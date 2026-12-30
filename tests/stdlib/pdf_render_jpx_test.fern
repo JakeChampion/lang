@@ -1,0 +1,303 @@
+// Tests of std/pdf/render: the images with the filter `JPXDecode`. The
+// JPEG 2000 data is from tests/stdlib/jpeg2000_vectors.fern, and each
+// image has 36 by 28 samples.
+import "std/base64";
+import "std/hex";
+import "std/i32";
+import "std/jpeg2000";
+import "std/option";
+import "std/pdf/read";
+import "std/pdf/render";
+import "std/result";
+import "std/test";
+import "./jpeg2000_vectors";
+
+const WIDTH: i32 = 36;
+
+const HEIGHT: i32 = 28;
+
+const COUNT: i32 = 1008;
+
+const SIZE: string = "/Width 36 /Height 28";
+
+// The JP2 file `name` of the vectors.
+function file_named(name: string): u8[] {
+  for c in jpeg2000_vectors.files() {
+    if (c.name == name) {
+      return base64.decode(c.data).unwrap_or([]);
+    }
+  }
+  return [];
+}
+
+// The codestream `name` of the vectors.
+function stream_named(name: string): u8[] {
+  for c in jpeg2000_vectors.cases() {
+    if (c.name == name) {
+      return base64.decode(c.data).unwrap_or([]);
+    }
+  }
+  return [];
+}
+
+// The text of a PDF file with one page of 36 by 28 units as the objects
+// 1 to 4, and the objects `extra` after them. The page has the content
+// `content`, and the object 5 is its image `Im1`.
+function file_of(content: string, extra: string[]): string {
+  let out = "%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+  out += "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+  out += "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 36 28] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>\nendobj\n";
+  out += "4 0 obj\n<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream\nendobj\n";
+  for k in 0..extra.len() {
+    out += (5 + k).to_string() + " 0 obj\n" + extra[k] + "\nendobj\n";
+  }
+  return out + "trailer\n<< /Root 1 0 R >>\n";
+}
+
+// The picture of the first page of the file `file`, or `None` for a file
+// with no picture. `limit` is the limit of the document.
+function drawn(file: string, limit: i32): Option[render.Picture] {
+  let Ok(d) = read.open_with(file.bytes(), read.Options { ...read.options(), limit: limit }) else {
+    return None;
+  };
+  let Some(p) = d.page(0) else {
+    return None;
+  };
+  if let Ok(picture) = render.page(d, p, 1.0) {
+    return Some(picture);
+  }
+  return None;
+}
+
+// The object of an image with the keys `keys`, whose bytes are the JPEG
+// 2000 data `data`.
+function jpx_image(keys: string, data: [u8]): string {
+  let digits = hex.encode(data);
+  return "<< /Type /XObject /Subtype /Image " + keys + " /Length " + (digits.len() + 1).to_string() + " /Filter [/ASCIIHexDecode /JPXDecode] >>\nstream\n" + digits + ">\nendstream";
+}
+
+// An image of the whole page.
+const WHOLE: string = "q 36 0 0 28 0 0 cm /Im1 Do Q";
+
+// Paints the JPEG 2000 data `data` as an image with the keys `keys` on
+// the whole page. The file has the objects `more` from object 6. The
+// result is "" when each level of the picture is `near` or less from its
+// level in `want`, or what is wrong. `want` has `parts` bytes for each
+// pixel, and a pixel with one byte is gray.
+function painted(keys: string, data: [u8], more: string[], want: [u8], parts: i32, near: i32): string {
+  let Some(p) = drawn(file_of(WHOLE, [jpx_image(keys, data)].concat(more)), read.LIMIT) else {
+    return "no picture";
+  };
+  if (p.width != WIDTH || p.height != HEIGHT || want.len() != COUNT * parts) {
+    return "size";
+  }
+  for i in 0..COUNT {
+    for c in 0..3 {
+      if ((p.rgba[4 * i + c] as i32 - want[parts * i + c % parts] as i32).abs() > near) {
+        return f"pixel {i} of {keys}";
+      }
+    }
+  }
+  return "";
+}
+
+// The pixels that `std/jpeg2000` gives for `data`.
+function pixels_of(data: [u8]): jpeg2000.Pixels {
+  let Ok(image) = jpeg2000.decode(data, 1000000i64, 0) else {
+    return jpeg2000.Pixels { width: 0, height: 0, channels: 0, bytes: [], alpha: [] };
+  };
+  return image.pixels();
+}
+
+// The red, the green and the blue that the standard gives for the
+// levels `levels` of the four inks of each pixel.
+function ink_colours(levels: [u8]): u8[] {
+  let out: u8[] = [];
+  for i in 0..levels.len() / 4 {
+    for c in 0..3 {
+      out = out.append((255 - (levels[4 * i + c] as i32 + levels[4 * i + 3] as i32).min(255)) as u8);
+    }
+  }
+  return out;
+}
+
+// One byte of each `step` bytes of `bytes`, from the byte `first`.
+function each(bytes: [u8], first: i32, step: i32): u8[] {
+  let out: u8[] = [];
+  for i in 0..bytes.len() / step {
+    out = out.append(bytes[step * i + first]);
+  }
+  return out;
+}
+
+// An image with no `ColorSpace` entry has the colour space of its file.
+// The image needs no `BitsPerComponent` entry.
+function test_own_space(): test.TestOutcome {
+  let colours = file_named("red, green and blue");
+  let inks = file_named("cyan, magenta, yellow and black");
+  let got = [
+    painted(SIZE, colours, [], pixels_of(colours).bytes, 3, 0),
+    painted(SIZE, file_named("gray"), [], pixels_of(file_named("gray")).bytes, 1, 0),
+    painted(SIZE, file_named("the sYCC colour space"), [], pixels_of(file_named("the sYCC colour space")).bytes, 3, 0),
+    painted(SIZE, inks, [], ink_colours(pixels_of(inks).bytes), 3, 0),
+    painted(SIZE, file_named("a palette"), [], pixels_of(file_named("a palette")).bytes, 3, 0),
+    painted(SIZE, file_named("16 bits in a file"), [], pixels_of(file_named("16 bits in a file")).bytes, 3, 0),
+    // A codestream has no colour space. Three components are a red, a
+    // green and a blue, and five components give a gray image.
+    painted(SIZE, stream_named("three components with the colour transform"), [], pixels_of(stream_named("three components with the colour transform")).bytes, 3, 0),
+    painted(SIZE, stream_named("five components"), [], pixels_of(stream_named("five components")).bytes, 1, 0),
+  ];
+  let counts = f"{pixels_of(colours).channels} {pixels_of(inks).channels} {pixels_of(stream_named("five components")).channels}";
+  return test.assert_eq(got.join("|") + " " + counts, "||||||| 3 4 1");
+}
+
+// The `ColorSpace` entry of an image applies to the levels of its file.
+// A file with one component gives its level to each number of a space
+// with three, and a file with three components gives its reds to a space
+// with one.
+function test_spaces(): test.TestOutcome {
+  let colours = file_named("red, green and blue");
+  let gray = stream_named("one component");
+  let small = stream_named("2 bits");
+  let Ok(indexes) = jpeg2000.decode(small, 1000000i64, 0) else {
+    return test.fail("the image of 2 bits");
+  };
+  let levels = pixels_of(gray).bytes;
+  let table: u8[] = [255, 0, 0, 0, 255, 0, 0, 0, 255, 128, 128, 128];
+  let entries: u8[] = [];
+  let dark: u8[] = [];
+  for i in 0..COUNT {
+    let at = 3 * indexes.samples[i];
+    entries = entries.append(table[at]).append(table[at + 1]).append(table[at + 2]);
+    dark = dark.append(255u8 - levels[i]);
+  }
+  let tint = "<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>";
+  let got = [
+    painted(SIZE + " /BitsPerComponent 8 /ColorSpace /DeviceRGB", colours, [], pixels_of(colours).bytes, 3, 0),
+    painted(SIZE + " /ColorSpace /DeviceGray", colours, [], each(pixels_of(colours).bytes, 0, 3), 1, 0),
+    painted(SIZE + " /ColorSpace /DeviceRGB", gray, [], levels, 1, 0),
+    painted(SIZE + " /ColorSpace [/Separation /Spot /DeviceGray " + tint + "]", gray, [], dark, 1, 0),
+    // The samples of the file are the entries of the table.
+    painted(SIZE + " /ColorSpace [/Indexed /DeviceRGB 3 <FF0000 00FF00 0000FF 808080>]", small, [], entries, 3, 0),
+  ];
+  return test.assert_eq(got.join("|"), "||||");
+}
+
+// The file gives the size of the image, and the `Decode` array does not
+// apply. The mask of a colour key applies to the levels of the file. An
+// image with `ImageMask` paints nothing.
+function test_keys(): test.TestOutcome {
+  let colours = file_named("red, green and blue");
+  let gray = file_named("gray");
+  let none: u8[] = [];
+  for i in 0..COUNT {
+    none = none.append(255u8);
+  }
+  let got = [
+    painted("/Width 1 /Height 1 /ColorSpace /DeviceRGB", colours, [], pixels_of(colours).bytes, 3, 0),
+    painted(SIZE + " /ColorSpace /DeviceRGB /Decode [1 0 1 0 1 0]", colours, [], pixels_of(colours).bytes, 3, 0),
+    painted(SIZE + " /ColorSpace /DeviceGray /Mask [0 255]", gray, [], none, 1, 0),
+    painted(SIZE + " /ImageMask true", gray, [], none, 1, 0),
+  ];
+  return test.assert_eq(got.join("|"), "|||");
+}
+
+// The levels `colours` with `parts` bytes for each pixel, on a white
+// page, with the alpha `alpha`. With `factor`, the levels have the alpha
+// as a factor.
+function on_white(colours: [u8], alpha: [u8], parts: i32, factor: bool): u8[] {
+  let out: u8[] = [];
+  for i in 0..alpha.len() {
+    let a = alpha[i] as i32;
+    for k in 0..parts {
+      let c = colours[parts * i + k] as i32;
+      let level = if (factor && a > 0) { (c * 255 / a).min(255) } else { c };
+      out = out.append(((level * a + 255 * (255 - a) + 127) / 255) as u8);
+    }
+  }
+  return out;
+}
+
+// The `SMaskInData` entry of an image gives the opacity of its file to
+// the image. An image with no such entry is opaque. The `SMask` image of
+// an image applies as it does for each other image.
+function test_opacity(): test.TestOutcome {
+  let data = file_named("opacity after the colours");
+  let p = pixels_of(data);
+  let factor = file_named("opacity that the colours have as a factor");
+  let f = pixels_of(factor);
+  let half = __alloc_u8(COUNT);
+  for i in 0..COUNT {
+    half = half.with(i, 128u8);
+  }
+  let soft = "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Length 3 /Filter /ASCIIHexDecode >>\nstream\n80>\nendstream";
+  let got = [
+    painted(SIZE, data, [], p.bytes, 3, 0),
+    painted(SIZE + " /SMaskInData 0", data, [], p.bytes, 3, 0),
+    painted(SIZE + " /SMaskInData 1", data, [], on_white(p.bytes, p.alpha, 3, false), 3, 2),
+    painted(SIZE + " /SMaskInData 2", factor, [], on_white(f.bytes, f.alpha, 1, true), 1, 2),
+    painted(SIZE + " /SMask 6 0 R", data, [soft], on_white(p.bytes, half, 3, false), 3, 2),
+  ];
+  return test.assert_eq(got.join("|") + f" {p.channels} {p.alpha.len()} {f.channels} {f.alpha.len()}", "|||| 3 1008 1 1008");
+}
+
+// Whether the page paints its last operator, which fills the page with
+// blue. The page first paints the JPEG 2000 data `data` as an image with
+// the keys `keys`, and `limit` is the limit of the document.
+function reaches(keys: string, data: [u8], limit: i32): bool {
+  let Some(p) = drawn(file_of(WHOLE + " 0 0 1 rg 0 0 36 28 re f", [jpx_image(keys, data)]), limit) else {
+    return false;
+  };
+  return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+}
+
+// The offset in `data` of the first marker `marker`, or -1.
+function marker_at(data: [u8], marker: i32): i32 {
+  for k in 0..data.len() - 1 {
+    if (data[k] == 0xffu8 && data[k + 1] as i32 == marker) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// Data that `std/jpeg2000` does not read paint nothing, and the page
+// continues. Data that stops early gives the image of its first part.
+function test_not_read(): test.TestOutcome {
+  let stream = stream_named("one component");
+  // Code-blocks of Part 15, which the decoder does not read.
+  let other = stream.with(marker_at(stream, 0x52) + 12, 0x40u8);
+  let cut: u8[] = [];
+  cut = cut.concat(stream[0:stream.len() / 2]);
+  let none: u8[] = [];
+  for i in 0..COUNT {
+    none = none.append(255u8);
+  }
+  let got = [
+    painted(SIZE, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], [], none, 1, 0),
+    painted(SIZE, other, [], none, 1, 0),
+    painted(SIZE, cut, [], pixels_of(cut).bytes, 1, 0),
+  ];
+  let reached = f"{reaches(SIZE, other, read.LIMIT)} {reaches(SIZE, [1, 2, 3], read.LIMIT)} {reaches(SIZE, stream, read.LIMIT)}";
+  return test.assert_eq(got.join("|") + " " + reached + f" {pixels_of(cut).bytes.len()}", "|| true true true 1008");
+}
+
+// A JPEG 2000 image uses the budget for its samples and for the work of
+// its decoder. The page stops at an image that needs more.
+function test_budget(): test.TestOutcome {
+  let data = file_named("red, green and blue");
+  let (image, work) = jpeg2000.decode_with_work(data, 1000000i64, 0);
+  let fits = work > 40000i64 && work < 300000i64 && image.is_ok();
+  return test.assert_eq(f"{fits} {reaches(SIZE, data, 400000)} {reaches(SIZE, data, 40000)}", "true true false");
+}
+
+function main(): i32 {
+  let r = test.new("std/pdf/render JPEG 2000 images");
+  r = r.it("an image with the colour space of its file", test_own_space);
+  r = r.it("an image with a colour space of the PDF file", test_spaces);
+  r = r.it("the keys of an image", test_keys);
+  r = r.it("the opacity of an image", test_opacity);
+  r = r.it("images that the module does not read", test_not_read);
+  r = r.it("the budget of an image", test_budget);
+  return r.finish();
+}

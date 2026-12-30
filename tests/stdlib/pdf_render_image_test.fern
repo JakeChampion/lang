@@ -653,7 +653,7 @@ function test_not_read(): test.TestOutcome {
     test.assert_eq(pixels(WHOLE, [image("/Width 1 /Height 1 /BitsPerComponent 3 /ColorSpace /DeviceGray", "80")], [0, 0]), none),
     test.assert_eq(pixels(WHOLE, [image("/Width 1 /Height 1 /BitsPerComponent 8", "80")], [0, 0]), none),
     test.assert_eq(pixels(WHOLE, [image("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /Pattern", "80")], [0, 0]), none),
-    // The module has no decoder for this filter.
+    // Bytes that are not a JPEG 2000 image.
     test.assert_eq(pixels(WHOLE, ["<< /Subtype /Image /Width 1 /Height 1 " + gray + " /Length 2 /Filter /JPXDecode >>\nstream\n80\nendstream"], [0, 0]), none),
     // Bytes that are not a JPEG file.
     test.assert_eq(pixels(WHOLE, ["<< /Subtype /Image /Width 1 /Height 1 " + gray + " /Length 2 /Filter /DCTDecode >>\nstream\n80\nendstream"], [0, 0]), none),
