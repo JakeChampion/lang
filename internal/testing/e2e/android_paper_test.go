@@ -125,12 +125,13 @@ func TestAndroidPaperApk(t *testing.T) {
 			t.Errorf("the manifest has no string %q", s)
 		}
 	}
-	// The file of the accessibility service lets it read the windows.
+	// The file of the accessibility service lets it read the windows, and
+	// gives it the events of a change to them.
 	access := readZipEntry(t, zr, "res/xml/accessibility.xml")
 	if n := xmlElements(t, "res/xml/accessibility.xml", access); n != 1 {
 		t.Errorf("the file of the accessibility service has %d elements, want 1", n)
 	}
-	for _, s := range []string{"accessibility-service", "canRetrieveWindowContent", "accessibilityFeedbackType"} {
+	for _, s := range []string{"accessibility-service", "canRetrieveWindowContent", "accessibilityEventTypes", "accessibilityFeedbackType"} {
 		if !bytes.Contains(access, utf16le(s)) {
 			t.Errorf("the file of the accessibility service has no string %q", s)
 		}

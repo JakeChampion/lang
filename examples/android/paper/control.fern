@@ -142,8 +142,9 @@ struct Slide { active: bool, opening: bool, t0: i64 }
 // one in work first, the step of that one, the time at which the step
 // gives up, the time since which its "Force stop" button is disabled, or 0,
 // the number of apps stopped, the number of the last request to the UI
-// thread, and whether its answer has not come.
-struct Stopping { queue: string[], step: i32, until: i64, off_since: i64, done: i32, seq: i32, asked: bool }
+// thread, whether its answer has not come, and the time of the next
+// request.
+struct Stopping { queue: string[], step: i32, until: i64, off_since: i64, done: i32, seq: i32, asked: bool, ask_at: i64 }
 
 const STEP_FORCE: i32 = 0;
 
@@ -212,7 +213,7 @@ function no_fling(): Fling {
 }
 
 function no_stopping(): Stopping {
-  return Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0, seq: 0, asked: false };
+  return Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0, seq: 0, asked: false, ask_at: 0i64 };
 }
 
 function no_slide(): Slide {
@@ -867,7 +868,7 @@ function stop_tick(own s: App, now: i64): App {
   if (late) {
     return stop_next(s);
   }
-  if (st.asked) {
+  if (st.asked || now < st.ask_at) {
     return s;
   }
   s.dev.stop_ask(st.queue[0], if (st.step == STEP_FORCE) { "force" } else { "ok" }, st.seq + 1);
@@ -882,7 +883,7 @@ function stop_answer(own s: App, answer: i32, now: i64): App {
     return s;
   }
   let r = answer & 255;
-  let next = Stopping { ...st, asked: false };
+  let next = Stopping { ...st, asked: false, ask_at: now + STOP_POLL_MS as i64 };
   if (st.step == STEP_OK) {
     if (r == PRESS_DONE) {
       next = Stopping { ...next, step: STEP_SETTLE, until: now + STOP_SETTLE_MS, done: st.done + 1 };

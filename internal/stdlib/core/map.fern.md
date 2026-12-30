@@ -105,7 +105,23 @@ pub(package) function __map_pow2_ceil(n: i32): i32 {
 }
 
 pub(package) function __map_hdr_bytes(keyKind: i32): i32 {
-  return 24;
+  return 32;
+}
+
+// The number of empty slots that an insert can take before a rehash. A
+// delete does not give its slot back, so the table always has empty slots,
+// and one of them ends each probe.
+function __map_room(buf: usize): i32 {
+  unsafe {
+    return __load_i32(buf + 24);
+  }
+}
+
+// Sets the room of a table of `cap` slots, which has `len_` entries and no deleted slot.
+function __map_reset_room(buf: usize, cap: i32, len_: i32): () {
+  unsafe {
+    __store_i32(buf + 24, (cap >> 2) * 3 - 1 - len_);
+  }
 }
 ```
 
@@ -254,6 +270,7 @@ pub(package) function map_new_impl(cap_hint: i32, keyTag: i32, valKind: i32): us
     }
     __store_i32(buf + 16, seed);
     __store_i32(buf + 20, keyCell);
+    __map_reset_room(buf, cap, 0);
     __memset(buf + hdr as usize, 255, cap * 4);
     __memset(__map_ctrl_base(buf, cap), 128, cap + 8);
     let base = __alloc(16);
@@ -1210,6 +1227,7 @@ pub(package) function __map_clear_impl(m: usize): () {
       }
     }
     __store_i32(buf + 4, 0);
+    __map_reset_room(buf, cap, 0);
     __memset(buf + __map_hdr(buf) as usize, 255, cap * 4);
     __memset(__map_ctrl_base(buf, cap), 128, cap + 8);
   }
@@ -1360,10 +1378,8 @@ function __map_grow_keyed(m: usize, hash_fn: (usize) => i32): usize {
     let ptrW = __ptr_width();
     let entryStride = 2 * ptrW;
     let oldEntries = oldBuf + hdr as usize + (oldCap * 4) as usize;
-    let newCap = 4;
-    if (oldCap != 0) {
-      newCap = oldCap << 1;
-    }
+    // With less than half of the capacity in use, the deleted slots filled the table.
+    let newCap = if ((oldLen + 1) * 2 < oldCap) { oldCap } else { oldCap << 1 };
     let newMask = newCap - 1;
     let newBuf = __alloc(__map_buf_bytes(newCap, hdr));
     __store_i32(newBuf, newCap);
@@ -1372,6 +1388,7 @@ function __map_grow_keyed(m: usize, hash_fn: (usize) => i32): usize {
     __store_i32(newBuf + 12, oldVK);
     __store_i32(newBuf + 16, seed);
     __store_i32(newBuf + 20, __load_i32(oldBuf + 20));
+    __map_reset_room(newBuf, newCap, oldLen);
     __memset(newBuf + hdr as usize, 255, newCap * 4);
     let newCtrl = __map_ctrl_base(newBuf, newCap);
     __memset(newCtrl, 128, newCap + 8);
@@ -1416,12 +1433,10 @@ pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (us
   unsafe {
     let buf = __load_ptr(m);
     let cap = __load_i32(buf);
-    let len_ = __load_i32(buf + 4);
-    if ((len_ + 1) * 4 >= cap * 3) {
+    if (__map_room(buf) == 0) {
       __map_grow_keyed(m, hash_fn);
       buf = __load_ptr(m);
       cap = __load_i32(buf);
-      len_ = __load_i32(buf + 4);
     }
     let mask = cap - 1;
     let ptrW = __ptr_width();
@@ -1481,9 +1496,14 @@ pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (us
         probed += 8;
       }
     }
+    let len_ = __load_i32(buf + 4);
     __store_ptr(entriesBase + (len_ * entryStride) as usize, k);
     __store_ptr(entriesBase + (len_ * entryStride) as usize + ptrW as usize, v);
-    __store_i32(buf + __map_hdr(buf) as usize + (insertSlot * 4) as usize, len_);
+    let slot = buf + __map_hdr(buf) as usize + (insertSlot * 4) as usize;
+    if (__load_i32(slot) == 0 - 1) {
+      __store_i32(buf + 24, __map_room(buf) - 1);
+    }
+    __store_i32(slot, len_);
     __map_ctrl_set(ctrlBase, cap, insertSlot, h2);
     __store_i32(buf + 4, len_ + 1);
     return 0;

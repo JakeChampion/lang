@@ -978,6 +978,19 @@ function test_the_same_screen_is_published_one_time(): test.TestOutcome {
   return test.assert_eq((first > 0).to_string() + " " + same.to_string() + " " + moved.to_string() + " " + s.shell.app.picked.to_string(), "true 0 true 1");
 }
 
+// The system asks a hidden app for memory: the shell gives the images of
+// its painter back and asks for a frame, which makes them again. A level
+// of an app that shows changes nothing.
+function test_a_hidden_app_gives_memory_back(): test.TestOutcome {
+  let s = sim.frame(sim.start(Feed { picked: -1, frames: 0 }, feed(), fonts(), 200, 400, 1.0));
+  let before = sim.frames_asked(s);
+  s = sim.event(s, android.Posted(android.MEMORY, android.TRIM_RUNNING_LOW as usize));
+  let shows = sim.trimmed(s);
+  s = sim.event(s, android.Posted(android.MEMORY, android.TRIM_UI_HIDDEN as usize));
+  let hidden = sim.trimmed(s).to_string() + " " + (sim.frames_asked(s) > before).to_string();
+  return test.assert_eq(shows.to_string() + ", " + hidden, "0, 1 true");
+}
+
 function test_animating_gives_frames(): test.TestOutcome {
   let p = feed().with_frames((m: Feed): bool => m.frames < 3, (ns: i64): Msg => Frame);
   let s = sim.start(Feed { picked: -1, frames: 0 }, p, fonts(), 200, 400, 1.0);
@@ -1819,6 +1832,7 @@ function main(): i32 {
   r = r.it("a program that animates gets frames", test_animating_gives_frames);
   r = r.it("a program with no window asks for no frame", test_no_window_asks_no_frame);
   r = r.it("the same screen goes to the accessibility service one time", test_the_same_screen_is_published_one_time);
+  r = r.it("a hidden app gives the memory of its painter back", test_a_hidden_app_gives_memory_back);
   r = r.it("the theme follows the system", test_theme_follows_the_system);
   r = r.it("a text follows the font size of the system", test_text_follows_the_font_scale);
   r = r.it("a field has its text, its line and its caret", test_field_layout);

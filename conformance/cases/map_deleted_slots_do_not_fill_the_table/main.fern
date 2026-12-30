@@ -1,0 +1,109 @@
+import "core/cmp";
+import "core/map";
+import "std/i32";
+import "std/i64";
+import "std/string";
+
+struct Point { x: i32, y: i32 }
+
+impl cmp.Eq for Point {
+  function (self: Self) eq(other: Self): bool {
+    return self.x == other.x && self.y == other.y;
+  }
+}
+
+impl cmp.Hash for Point {
+  function (self: Self) hash(): i32 {
+    return self.x * 31 + self.y;
+  }
+}
+
+function text_key(i: i32): string {
+  return f"key {i}";
+}
+
+// The keys and values that the map must hold, in its order: a remove puts the
+// last entry in the place of the removed one.
+function same[K: cmp.Eq](m: Map[K, i32], keys: K[], values: i32[], absent: K): bool {
+  if (m.len() != keys.len() || m.contains(absent)) {
+    return false;
+  }
+  let stored = m.keys();
+  for i in 0..keys.len() {
+    if (stored[i] != keys[i] || m.get_or(keys[i], -1) != values[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function next(seed: i64): i64 {
+  return (seed * 1103515245i64 + 12345i64) % 2147483648i64;
+}
+
+// Each step removes one entry and inserts a new key, so the number of entries
+// stays the same and the deleted slots would fill the table.
+function churn[K: cmp.Eq + cmp.Hash](key: (i32) => K, live: i32, steps: i32): string {
+  let m: Map[K, i32] = map_new(4);
+  let keys: K[] = [];
+  let values: i32[] = [];
+  for i in 0..live {
+    m = m.insert(key(i), i);
+    keys = keys.append(key(i));
+    values = values.append(i);
+  }
+  let held = m;
+  let held_keys = keys;
+  let held_values = values;
+  let seed = 7i64;
+  let checks = 0;
+  for step in 0..steps {
+    seed = next(seed);
+    let at = (seed / 65536i64) as i32 % live;
+    m = m.remove(keys[at]);
+    keys = keys.with(at, keys[live - 1]);
+    values = values.with(at, values[live - 1]);
+    let fresh = key(live + step);
+    m = m.insert(fresh, step);
+    keys = keys.with(live - 1, fresh);
+    values = values.with(live - 1, step);
+    if (step % 97 == 0) {
+      if (!same(m, keys, values, key(-1))) {
+        return f"different at step {step}";
+      }
+      if (step % 194 == 0) {
+        if (!same(held, held_keys, held_values, key(-1))) {
+          return f"the copy is different at step {step}";
+        }
+        held = m;
+        held_keys = keys;
+        held_values = values;
+      }
+      checks += 1;
+    }
+  }
+  m = m.cleared();
+  for i in 0..live {
+    m = m.insert(keys[i], values[i]);
+  }
+  if (!same(m, keys, values, key(-1)) || !same(held, held_keys, held_values, key(-1))) {
+    return "different after a clear";
+  }
+  for i in 0..live {
+    m = m.remove(keys[i]);
+    if (m.contains(keys[i])) {
+      return "a removed key is present";
+    }
+  }
+  return f"{live} live, {checks} checks, {m.len()} left";
+}
+
+function main(): i32 {
+  for live in [1, 2, 5, 11, 12, 23, 47, 95] {
+    print(churn((i: i32) => i, live, 1000));
+  }
+  print("i64 " + churn((i: i32) => i as i64 * 4294967311i64, 40, 1000));
+  print("string " + churn(text_key, 40, 1000));
+  print("struct " + churn((i: i32) => Point { x: i, y: i % 7 }, 40, 1000));
+  return 0;
+}

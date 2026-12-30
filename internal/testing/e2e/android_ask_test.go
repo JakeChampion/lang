@@ -51,7 +51,7 @@ func TestAndroidAskModules(t *testing.T) {
 		{"calc_test.fern", "# pass 3\n"},
 		{"document_test.fern", "# pass 3\n"},
 		{"ears_test.fern", "# pass 4\n"},
-		{"markdown_test.fern", "# pass 6\n"},
+		{"markdown_test.fern", "# pass 7\n"},
 		{"news_test.fern", "# pass 3\n"},
 		{"passages_test.fern", "# pass 5\n"},
 		{"score_test.fern", "# pass 3\n"},

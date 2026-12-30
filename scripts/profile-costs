@@ -34,6 +34,7 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 REPORT="${1:-/dev/stdout}"
 BENCH_DIR="$(cd "${FERN_BENCH_DIR:-bench}" && pwd)"
+STDLIB="$ROOT/internal/stdlib"
 make bin/fern >&2
 SELFHOST="$ROOT/bin/fern"
 
@@ -62,7 +63,7 @@ printf 'function main(): i32 {\n  return 0;\n}\n' > "$work/startup.fern"
 measure() {
   local target="$1" profile="$2" name="$3" src="$4"
   local asm="$work/$target-$profile-$name.s" bin="$work/$target-$profile-$name"
-  if ! "$SELFHOST" -target "$target" -profile "$profile" -emit asm -o "$asm" "$src" > "$work/err" 2>&1; then
+  if ! "$SELFHOST" -target "$target" -profile "$profile" -stdlib "$STDLIB" -emit asm -o "$asm" "$src" > "$work/err" 2>&1; then
     echo "profile-costs: $name failed to emit for $target under $profile" >&2
     cat "$work/err" >&2
     exit 1
@@ -74,7 +75,7 @@ measure() {
     exit 1
   fi
   printf 'profile/%s/%s.%s.emit\t%s\n' "$target" "$name" "$profile" "$n" >> "$work/report"
-  if ! "$SELFHOST" -target "$target" -profile "$profile" -o "$bin" "$src" > "$work/err" 2>&1; then
+  if ! "$SELFHOST" -target "$target" -profile "$profile" -stdlib "$STDLIB" -o "$bin" "$src" > "$work/err" 2>&1; then
     echo "profile-costs: $name failed to link for $target under $profile" >&2
     cat "$work/err" >&2
     exit 1
