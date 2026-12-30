@@ -299,13 +299,13 @@ function swatch(i: i32, m: Model): ui.El[Msg] {
   let t = dim.tints()[i];
   let picked = i == m.set.tint;
   let fill = if (i == 0) { draw.rgb(0, 0, 0) } else { draw.rgb(t.color >> 16 & 255, t.color >> 8 & 255, t.color & 255) };
-  let dot: ui.El[Msg] = ui.box().width(36.0).height(36.0).rounded(18.0).background(fill).border(ui.OUTLINE, 1.0);
-  let ring: ui.El[Msg] = ui.row([dot]).centered().width(48.0).height(48.0).rounded(24.0);
+  let dot: ui.El[Msg] = ui.box().width(30.0).height(30.0).rounded(15.0).background(fill).border(ui.OUTLINE, 1.0);
+  let ring: ui.El[Msg] = ui.row([dot]).centered().width(40.0).height(40.0).rounded(20.0);
   if (picked) {
     ring = ring.border(ui.PRIMARY, 3.0);
   }
   let state = if (picked) { "selected" } else { "not selected" };
-  return ui.column([ring, ui.text(t.name).sized(12.0).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(4.0).on_tap(Tint(i)).described(t.name + " tint, " + state);
+  return ui.column([ring, ui.text(t.name).sized(12.0).colored(ui.MUTED).fitted()]).aligned(ui.CENTER).spaced(4.0).grow(1.0).on_tap(Tint(i)).described(t.name + " tint, " + state);
 }
 
 function amount(title: string, value: i32): ui.El[Msg] {
@@ -324,7 +324,7 @@ function home(m: Model): ui.El[Msg][] {
   for i in 0..dim.tints().len() {
     swatches = swatches.append(swatch(i, m));
   }
-  let tint: ui.El[Msg][] = [ui.text("Colour"), ui.row(swatches).justified(ui.BETWEEN).wide()];
+  let tint: ui.El[Msg][] = [ui.text("Colour"), ui.row(swatches).wide()];
   if (m.set.tint > 0) {
     tint = tint.append(amount("Strength of the colour", m.set.strength)).append(ui.slider(m.set.strength as f64 / (dim.STRONGEST as f64), (part: f64): Msg => Strength(part)).described("Strength of the colour"));
   }

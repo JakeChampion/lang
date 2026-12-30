@@ -1,0 +1,1 @@
+`return` is not allowed to leave a `defer` action
