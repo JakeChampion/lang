@@ -236,6 +236,20 @@ It also reads pattern dictionaries and halftone regions.
 A symbol dictionary and a text region can have refinement, and they can have the Huffman code with the tables of codes of the file.
 `max_pixels` is the limit of the pixels of the page, and four times that value is the budget of the work of its segments.
 
+`std/jpeg2000.decode(data, max_pixels, reduce)` gives the samples of a JPEG 2000 image, from a JP2 file or from a codestream.
+It reads the 5/3 and the 9/7 wavelet transforms, tiles, tile-parts, layers, precincts, each progression order and each mode switch of the code-blocks.
+It also reads a region of interest and components with fewer samples than the image.
+A sample has 1 to 16 bits, with a sign or without one.
+
+`reduce` is the count of the last levels of the transform that the decoder does not keep. Each level makes the width and the height one half, and the decode is faster.
+`Image.pixels()` gives 8-bit pixels and the opacity, with the palette, the channel order and the colour space of a JP2 file.
+`size_of(data)` gives the width and the height from the header only.
+
+`max_pixels` is the limit of the samples of the image that the decoder keeps, and it also sets the budget of the work.
+The module does not read the code-blocks of Part 15 (HTJ2K) or the extensions of Part 2.
+
+`std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.
+
 `Document.page(index)` gives the boxes, the rotation, the unit, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.

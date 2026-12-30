@@ -17764,19 +17764,19 @@ function label_in_scope(labels: string[], name: string): bool {
   return false;
 }
 
-function loop_diags_in_exprs(st: ast.Stmt, in_loop: bool, labels: string[]): util.Diag[] {
+function loop_diags_in_exprs(st: ast.Stmt, in_loop: bool, labels: string[], held: string, outer: string[]): util.Diag[] {
   return astwalk.fold_stmt_pruned(
     st, no_diags(), (e: ast.Expr, own a: util.Diag[]): util.Diag[] => {
       match e {
         ast.ExprCall(c) => {
           if ast.is_value_block(c) {
-            return util.append_diags(a, loop_diags(ast.vb_body(c), in_loop, labels));
+            return util.append_diags(a, loop_diags(ast.vb_body(c), in_loop, labels, held, outer));
           }
           return a;
         },
         ast.ExprLambda(lm) => {
           let nolabels: string[] = [];
-          return util.append_diags(a, loop_diags(lm.body, false, nolabels));
+          return util.append_diags(a, loop_diags(lm.body, false, nolabels, "", nolabels));
         },
         _ => {
           return a;
@@ -17801,53 +17801,83 @@ function not_a_scope_root(e: ast.Expr): bool {
   }
 }
 
-function loop_diags(stmts: ast.Stmt[], in_loop: bool, labels: string[]): util.Diag[] {
+// A jump that leaves a deferred action. `held` names the action.
+function held_exit(word: string, held: string, line: i32, col: i32): util.Diag {
+  return dg_at("E079", "`" + word + "` is not allowed to leave " + held + " action: a deferred action must run to its end", line, col);
+}
+
+// The diagnostic for a `break` or a `continue`, or no diagnostic.
+function jump_diags(word: string, label: string, line: i32, col: i32, in_loop: bool, labels: string[], held: string, outer: string[]): util.Diag[] {
+  if !in_loop {
+    if held.len() > 0 {
+      return [held_exit(word, held, line, col)];
+    }
+    return [dg_at("E011", word + " outside of a loop", line, col)];
+  }
+  if label.len() == 0 || label_in_scope(labels, label) {
+    return [];
+  }
+  if label_in_scope(outer, label) {
+    return [held_exit(word, held, line, col)];
+  }
+  return [dg_at("E058", word + " label \"" + label + "\" does not match any enclosing loop", line, col)];
+}
+
+// `held` is "a `defer`" or "an `errdefer`" in a deferred action, and `outer`
+// holds the labels of the loops around that action.
+function loop_diags(stmts: ast.Stmt[], in_loop: bool, labels: string[], held: string, outer: string[]): util.Diag[] {
   let out: util.Diag[] = [];
   for stmt in stmts {
     match stmt {
       ast.StmtBreak(bk) => {
-        if !in_loop {
-          out = out.append(dg_at("E011", "break outside of a loop", bk.line, bk.col));
-        } else if bk.label.len() > 0 && !label_in_scope(labels, bk.label) {
-          out = out.append(dg_at("E058", "break label \"" + bk.label + "\" does not match any enclosing loop", bk.line, bk.col));
-        }
+        out = util.append_diags(out, jump_diags("break", bk.label, bk.line, bk.col, in_loop, labels, held, outer));
       },
       ast.StmtContinue(ck) => {
-        if !in_loop {
-          out = out.append(dg_at("E011", "continue outside of a loop", ck.line, ck.col));
-        } else if ck.label.len() > 0 && !label_in_scope(labels, ck.label) {
-          out = out.append(dg_at("E058", "continue label \"" + ck.label + "\" does not match any enclosing loop", ck.line, ck.col));
+        out = util.append_diags(out, jump_diags("continue", ck.label, ck.line, ck.col, in_loop, labels, held, outer));
+      },
+      ast.StmtReturn(rt) => {
+        if held.len() > 0 && rt.line > 0 {
+          out = out.append(held_exit("return", held, rt.line, rt.col));
         }
+        out = util.append_diags(out, loop_diags_in_exprs(stmt, in_loop, labels, held, outer));
       },
       ast.StmtWhile(w) => {
         let wl = labels;
         if w.label.len() > 0 {
           wl = labels.append(w.label);
         }
-        out = util.append_diags(out, loop_diags(w.body, true, wl));
+        out = util.append_diags(out, loop_diags(w.body, true, wl, held, outer));
       },
       ast.StmtFor(fr) => {
         let fl = labels;
         if fr.label.len() > 0 {
           fl = labels.append(fr.label);
         }
-        out = util.append_diags(out, loop_diags(fr.body, true, fl));
+        out = util.append_diags(out, loop_diags(fr.body, true, fl, held, outer));
       },
       ast.StmtIf(f) => {
-        out = util.append_diags(out, loop_diags(f.then_body, in_loop, labels));
-        out = util.append_diags(out, loop_diags(f.else_body, in_loop, labels));
+        out = util.append_diags(out, loop_diags(f.then_body, in_loop, labels, held, outer));
+        out = util.append_diags(out, loop_diags(f.else_body, in_loop, labels, held, outer));
       },
       ast.StmtMatch(m) => {
         for arm in m.arms {
-          out = util.append_diags(out, loop_diags(arm.body, in_loop, labels));
+          out = util.append_diags(out, loop_diags(arm.body, in_loop, labels, held, outer));
         }
       },
       ast.StmtDefer(d) => {
         let one: ast.Stmt[] = [d.action];
-        out = util.append_diags(out, loop_diags(one, in_loop, labels));
+        let kind = "a `defer`";
+        if d.on_error != 0 {
+          kind = "an `errdefer`";
+        }
+        let around = outer;
+        for label in labels {
+          around = around.append(label);
+        }
+        out = util.append_diags(out, loop_diags(one, false, [], kind, around));
       },
       _ => {
-        out = util.append_diags(out, loop_diags_in_exprs(stmt, in_loop, labels));
+        out = util.append_diags(out, loop_diags_in_exprs(stmt, in_loop, labels, held, outer));
       }
     }
   }
@@ -49052,7 +49082,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     function_diags = util.append_diags(function_diags, stmts_call_diags(dbody, dsc));
     function_diags = util.append_diags(function_diags, unsafe_stmts(dbody, dsc, fsc.sigs.raw_allowed));
     function_diags = util.append_diags(function_diags, stmts_assign_diags(dbody, dsc, unions));
-    function_diags = util.append_diags(function_diags, loop_diags(dbody, false, []));
+    function_diags = util.append_diags(function_diags, loop_diags(dbody, false, [], "", []));
     function_diags = util.append_diags(function_diags, dupvar_diags(dbody));
     function_diags = util.append_diags(function_diags, match_diags(dbody, stt, ut, const_names));
     let pdi = 0;

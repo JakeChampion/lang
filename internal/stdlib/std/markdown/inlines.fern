@@ -253,6 +253,8 @@ pub struct Work {
   nl: i32,
   found: refs.Ref[],
   nf: i32,
+  // The bytes of the definitions that the links of the document used.
+  spent: i32,
   bottoms: i32[],
   ticks: i32[],
   scanned: bool,
@@ -305,7 +307,7 @@ pub function work(opt: i32): Work {
   for _ in 0..16 {
     bottoms = bottoms.append(0);
   }
-  return Work { t: tables(), opt: opt, tk: [], nt: 0, dl: [], nd: 0, tail: -1, em: [], ne: 0, br: [], nb: 0, ln: [], nl: 0, found: [], nf: 0, bottoms: bottoms, ticks: ticks, scanned: false, skip: 0, no_links: true };
+  return Work { t: tables(), opt: opt, tk: [], nt: 0, dl: [], nd: 0, tail: -1, em: [], ne: 0, br: [], nb: 0, ln: [], nl: 0, found: [], nf: 0, spent: 0, bottoms: bottoms, ticks: ticks, scanned: false, skip: 0, no_links: true };
 }
 
 // Writes `s[a:b]` with `"`, `&`, `<` and `>` escaped.
@@ -1918,25 +1920,38 @@ function close_bracket(w: Work, s: u8[], j: i32, e: i32, d: blocks.Doc): (Work, 
 
 // Makes a link to the definition of the label `s[la:lb]`, which ends at
 // `stop`, when there is one. As in cmark, a label of more than 1000 bytes
-// has no definition.
+// has no definition. The links of a document also use at most
+// `ref_budget` bytes of definitions, and a link past that has no
+// definition. Thus many links to one long definition cannot make the
+// output much larger than the input.
 function reference_link(w: Work, s: u8[], la: i32, lb: i32, j: i32, stop: i32, d: blocks.Doc): (Work, i32) {
   if lb - la < 1 || lb - la > 1000 || d.refs.len() == 0 {
     return (pop_bracket(w), j + 1);
   }
   match d.refs.get(refs.normalize(s[la:lb])) {
     Some(r) => {
+      let size = r.dest.len() + r.title.len();
+      if size > ref_budget(d.src.len()) - w.spent {
+        return (pop_bracket(w), j + 1);
+      }
       let found = w.found;
       if w.nf < found.len() {
         found = found.with(w.nf, r);
       } else {
         found = found.append(r);
       }
-      return (link(Work { ...w, found: found, nf: w.nf + 1 }, j, stop, w.nf, 0, 0, 0, 0), stop);
+      return (link(Work { ...w, found: found, nf: w.nf + 1, spent: w.spent + size }, j, stop, w.nf, 0, 0, 0, 0), stop);
     },
     None => {
       return (pop_bracket(w), j + 1);
     }
   }
+}
+
+// The bytes of definitions that the links of a source of `n` bytes can
+// use: the size of the source, or 100000 for a small source, as in cmark.
+pub function ref_budget(n: i32): i32 {
+  return n.max(100000);
 }
 
 // The end of `(destination "title")` at `p`, and the start and the end of
