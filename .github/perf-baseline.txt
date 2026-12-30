@@ -67,11 +67,11 @@ x86_64/http_hello.text	18964
 x86_64/http_hello.ir	19868352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
-x86_64/map_int.text	5262
+x86_64/map_int.text	5253
 x86_64/map_int.ir	21723642
-x86_64/map_probe_chain.text	5268
+x86_64/map_probe_chain.text	5259
 x86_64/map_probe_chain.ir	214919946
-x86_64/map_string.text	6544
+x86_64/map_string.text	6535
 x86_64/map_string.ir	42201494	2
 x86_64/ordmap_insert.text	6418
 x86_64/ordmap_insert.ir	62112979
