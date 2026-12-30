@@ -6,6 +6,7 @@ import "./astwalk";
 import "./util";
 import "./instkey";
 import "./consttable";
+import "./blockspans";
 import "./lexer";
 import "./vecimpls";
 import "./typesubst";
@@ -83,195 +84,7 @@ pub struct FieldLines { name: string, decl_line: i32, lines: i32[] }
 
 pub struct FunctionInlineHint { line: i32, col: i32, never: bool }
 
-pub struct ParsedFmt { pmod: ast.Module, ptraits: ast.TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: BlockSpans }
-
-// close is the line of the brace that closes the arms of the `match` at line
-// and col.
-pub struct MatchSpan { line: i32, col: i32, close: i32 }
-
-// else_of[i] is the span whose `}` comes just before `else` and span i, or -1.
-// heads and commas give the column of the first token and of the first comma
-// on each line, or 0.
-pub struct BlockSpans { opens: i32[], firsts: i32[], closes: i32[], else_of: i32[], heads: i32[], commas: i32[], matches: MatchSpan[] }
-
-function token_line(t: lexer.Token): i32 {
-  let (line, _) = token_place(t);
-  return line;
-}
-
-function token_place(t: lexer.Token): (i32, i32) {
-  match t {
-    lexer.TokEof(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokNumber(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokIdent(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokKeyword(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokPunct(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokString(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokError(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokFString(x) => {
-      return (x.line, x.col);
-    }
-  }
-}
-
-function opens_non_block(t: lexer.Token): bool {
-  if let lexer.TokKeyword(k) = t {
-    return k.name == "match" || k.name == "struct" || k.name == "enum" || k.name == "trait" || k.name == "impl";
-  }
-  return false;
-}
-
-function token_text(toks: lexer.Token[], i: i32): string {
-  if i >= toks.len() {
-    return "";
-  }
-  return lexer.tok_spelling(toks[i]);
-}
-
-// Whether the brace at `i` opens the fields of a struct literal: a spread, or
-// a name and a colon. A label also has a colon, and a loop follows it.
-function opens_literal(toks: lexer.Token[], i: i32): bool {
-  if token_text(toks, i + 1) == "..." {
-    return true;
-  }
-  let next = token_text(toks, i + 3);
-  return token_text(toks, i + 2) == ":" && next != "while" && next != "for" && next != "loop";
-}
-
-// The line of the token after `i`, or 0.
-function line_after(toks: lexer.Token[], i: i32): i32 {
-  return if i + 1 < toks.len() { token_line(toks[i + 1]) } else { 0 };
-}
-
-// A construct whose "{" comes later. at is its token, and nest is the number
-// of open brackets and braces around it. An if is there only in the head of
-// another construct.
-struct OpenHead { at: i32, nest: i32, is_if: bool }
-
-function keyword_name(t: lexer.Token): string {
-  if let lexer.TokKeyword(k) = t {
-    return k.name;
-  }
-  return "";
-}
-
-function block_spans(toks: lexer.Token[]): BlockSpans {
-  let opens: i32[] = [];
-  let firsts: i32[] = [];
-  let closes: i32[] = [];
-  let else_of: i32[] = [];
-  let stack: i32[] = [];
-  let closed = -1;
-  let nest = 0;
-  let heads_open: OpenHead[] = [];
-  let let_at = -1;
-  let matches: MatchSpan[] = [];
-  for i in 0..toks.len() {
-    let word = if heads_open.len() > 0 { keyword_name(toks[i]) } else { "" };
-    if opens_non_block(toks[i]) || word == "if" && token_text(toks, i + 1) != "let" {
-      heads_open = heads_open.append(OpenHead { at: i, nest: nest, is_if: word == "if" });
-    } else if word == "let" {
-      let_at = i;
-    }
-    if let lexer.TokPunct(x) = toks[i] {
-      if x.text == "(" || x.text == "[" {
-        nest += 1;
-      } else if x.text == ")" || x.text == "]" {
-        nest -= 1;
-      } else if x.text == ";" {
-        while heads_open.len() > 0 && heads_open[heads_open.len() - 1].nest >= nest {
-          heads_open = heads_open.truncate(heads_open.len() - 1);
-        }
-      } else if x.text == "=" && let_at >= 0 {
-        if let_at > 0 && keyword_name(toks[let_at - 1]) == "if" {
-          heads_open = heads_open.append(OpenHead { at: i, nest: nest, is_if: true });
-        }
-        let_at = -1;
-      } else if x.text == "{" {
-        let at = -1;
-        let owner = -1;
-        let last = heads_open.len() - 1;
-        if last >= 0 && let_at < 0 && heads_open[last].nest == nest && token_text(toks, i - 1) != "else" {
-          owner = if heads_open[last].is_if { -1 } else { heads_open[last].at };
-          heads_open = heads_open.truncate(last);
-        }
-        nest += 1;
-        if owner >= 0 {
-          let (line, col) = token_place(toks[owner]);
-          at = -2 - matches.len();
-          matches = matches.append(MatchSpan { line: line, col: col, close: 0 });
-        } else if let_at < 0 && !opens_literal(toks, i) {
-          at = opens.len();
-          opens = opens.append(x.line);
-          firsts = firsts.append(line_after(toks, i));
-          closes = closes.append(0);
-          else_of = else_of.append(else_owner(toks, i, closed));
-        }
-        stack = stack.append(at);
-      } else if x.text == "}" && stack.len() > 0 {
-        nest -= 1;
-        let at = stack[stack.len() - 1];
-        stack = stack.truncate(stack.len() - 1);
-        if at >= 0 {
-          closes = closes.with(at, x.line);
-        } else if at < -1 {
-          let k = -2 - at;
-          matches = matches.with(k, MatchSpan { ...matches[k], close: x.line });
-        }
-        closed = if at < 0 { -1 } else { at };
-      }
-    }
-  }
-  let (heads, commas) = line_columns(toks);
-  return BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas, matches: matches };
-}
-
-function line_columns(toks: lexer.Token[]): (i32[], i32[]) {
-  let heads: i32[] = [];
-  let commas: i32[] = [];
-  for i in 0..toks.len() {
-    let (line, col) = token_place(toks[i]);
-    if heads.len() <= line {
-      while heads.len() <= line {
-        heads = heads.append(0);
-        commas = commas.append(0);
-      }
-      heads = heads.with(line, col);
-    }
-    if commas[line] == 0 && token_text(toks, i) == "," {
-      commas = commas.with(line, col);
-    }
-  }
-  return (heads, commas);
-}
-
-function else_owner(toks: lexer.Token[], i: i32, closed: i32): i32 {
-  if i < 2 {
-    return -1;
-  }
-  if let lexer.TokKeyword(k) = toks[i - 1] {
-    if let lexer.TokPunct(x) = toks[i - 2] {
-      if k.name == "else" && x.text == "}" {
-        return closed;
-      }
-    }
-  }
-  return -1;
-}
+pub struct ParsedFmt { pmod: ast.Module, ptraits: ast.TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: blockspans.BlockSpans }
 
 // Whether code outside the program names the function: an export, or an
 // `@interrupt` handler, which the vector table calls.
@@ -14392,7 +14205,7 @@ pub function parse_module(toks: lexer.Token[]): ast.Module {
 
 pub function parse_module_verbatim(toks: lexer.Token[]): ParsedFmt {
   let (m, t, im, fl, ih) = parse_module_flagged(toks, true);
-  return ParsedFmt { pmod: m, ptraits: t, pimpls: im, pflines: fl, pinline: ih, pspans: block_spans(toks) };
+  return ParsedFmt { pmod: m, ptraits: t, pimpls: im, pflines: fl, pinline: ih, pspans: blockspans.block_spans(toks) };
 }
 
 function field_lines(fields: ast.StructFieldDecl[]): i32[] {
