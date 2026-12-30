@@ -220,6 +220,32 @@ function test_picture(): test.TestOutcome {
   ]);
 }
 
+// A letter of Latin on a vertical page is on its side. The first line is
+// at the right of the page and starts at the top.
+function test_vertical(): test.TestOutcome {
+  let down = "html{writing-mode:vertical-rl}p{line-height:20px}";
+  let text = "<p>Lxxxxxxxxxxxxxxxxx</p>";
+  let ink = paint.day().ink;
+  let s = seen(one(down, text), 0, 1.0, ink);
+  let flat = seen(one("", text), 0, 1.0, ink);
+  let one_l = seen(one(down, "<p>L</p>"), 0, 4.0, ink);
+  let lined = seen(one(down + "p{text-decoration:underline}", text), 0, 1.0, ink);
+  let rule = seen(one(down + "hr{margin:10px;border:none}", "<hr/>"), 0, 1.0, ink);
+  let picture = seen(one(down, "<p><svg width='10' height='30'/></p>" + text), 0, 1.0, ink);
+  return all_of([
+    test.assert_ge(s.left, WIDTH - 20),
+    test.assert_le(s.top, 2),
+    test.assert_le((s.bottom - s.top - (flat.right - flat.left)).abs(), 1),
+    test.assert_le((s.right - s.left - (flat.bottom - flat.top)).abs(), 1),
+    test.assert_gt(one_l.right - one_l.left, one_l.bottom - one_l.top),
+    // The stem of the L goes along a row of the frame.
+    test.assert_gt(one_l.run, (one_l.right - one_l.left) * 3 / 4),
+    test.assert_gt(lined.right, s.right),
+    test.assert_eq(f"{rule.left} {rule.right} {rule.top} {rule.bottom}", f"{WIDTH - 11} {WIDTH - 11} 10 {HEIGHT - 11}"),
+    test.assert_gt(picture.ink, 0),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read paint");
   r = r.it("the text of a line", test_text);
@@ -228,6 +254,7 @@ function main(): i32 {
   r = r.it("colours and lines", test_colours);
   r = r.it("the colours of the night theme", test_night);
   r = r.it("a rule", test_rule);
+  r = r.it("a vertical page", test_vertical);
   r = r.it("a picture", test_picture);
   return r.finish();
 }
