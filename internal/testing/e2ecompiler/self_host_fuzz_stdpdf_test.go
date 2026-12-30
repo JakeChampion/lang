@@ -237,7 +237,7 @@ func pdfGoodSeeds(tb testing.TB) []pdfSeed {
 	v, shared, page := jbig2Split(tb)
 	var width, height int
 	var sum uint32
-	if _, err := fmt.Sscanf(v.want, "%d %d crc %d", &width, &height, &sum); err != nil {
+	if _, err := fmt.Sscanf(v.want, "ok %d %d crc %d", &width, &height, &sum); err != nil {
 		tb.Fatalf("the page %q has no size: %v", v.want, err)
 	}
 	images.stream(6, fmt.Sprintf("/Width %d /Height %d %s /DecodeParms << /JBIG2Globals 7 0 R >>", width, height, gray), page)
