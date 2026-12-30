@@ -258,16 +258,18 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 // A map literal is a chain of N calls, as is a written chain of `insert`, and
 // the receiver of each call is the rest of the chain. The time grew with the
 // fourth power of N when each query on a call read that chain again (#21646).
+// A written chain has a smaller limit: the memo of the checker compares two
+// calls by address first, and then reads no more of the chain (#21903).
 func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 	// The time of the entries must be large beside the start of the compiler.
 	// The parser refuses a written chain of 2500 calls.
 	for _, tc := range []struct {
 		name, head, entry, tail string
-		entries                 int
+		entries, limit          int
 	}{
-		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 900},
-		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 900},
-		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n", 600},
+		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 900, 16},
+		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 900, 16},
+		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n", 600, 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program := func(entries int) string {
@@ -279,9 +281,9 @@ func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 				b.WriteString(tc.tail + "  return m.len();\n}\n")
 				return b.String()
 			}
-			short, long, over := compileGrowth(t, program, tc.entries, 16)
+			short, long, over := compileGrowth(t, program, tc.entries, tc.limit)
 			if over {
-				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the square of the count", tc.entries, short, 4*tc.entries, long)
+				t.Errorf("%d entries take %v and %d entries take %v, more than %d times as long", tc.entries, short, 4*tc.entries, long, tc.limit)
 			}
 		})
 	}
