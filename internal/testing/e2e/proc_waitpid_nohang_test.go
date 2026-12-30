@@ -4,18 +4,20 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 const procWaitpidNohangSource = `import "std/signal";
 import "std/clock";
+import "std/process";
 function main(): i32 {
     // No children at all: -ECHILD, the same failure the blocking sibling
     // reports. Not -1, which would claim a child is still running.
-    if (proc_waitpid_nohang(0 - 1) != 0 - 10) { return 1; }
+    if (process.wait_code_now(0 - 1) != 0 - 10) { return 1; }
 
-    let kid: i32 = proc_fork();
+    let kid: i32 = process.fork();
     if (kid < 0) { return 2; }
     if (kid == 0) {
         clock.sleep_millis(400 as i64);
@@ -24,18 +26,18 @@ function main(): i32 {
     // The child is alive and has nothing to report, so the call returns
     // rather than blocking — and returns -1, where wait4 itself answers 0
     // and 0 is what a clean exit decodes to.
-    if (proc_waitpid_nohang(kid) != 0 - 1) { return 3; }
+    if (process.wait_code_now(kid) != 0 - 1) { return 3; }
 
     // The blocking wait on -1 reaps whoever exits first and reports the
     // status without the pid; the probe below is how the pid comes back.
-    if (proc_waitpid(0 - 1) != 7) { return 4; }
-    if (proc_waitpid_nohang(kid) != 0 - 10) { return 5; }
+    if (process.wait_code(0 - 1) != 7) { return 4; }
+    if (process.wait_code_now(kid) != 0 - 10) { return 5; }
 
     // A signal death decodes to 128+signal, as proc_waitpid does. The kill
     // is asynchronous, so this polls for reapability rather than assuming
     // the child is already gone — which is also the only shape in which a
     // dropped WNOHANG would hang instead of failing.
-    let k2: i32 = proc_fork();
+    let k2: i32 = process.fork();
     if (k2 < 0) { return 6; }
     if (k2 == 0) {
         clock.sleep_millis(60000 as i64);
@@ -48,7 +50,7 @@ function main(): i32 {
     let tries: i32 = 0;
     let got: i32 = 0 - 1;
     while (tries < 5000) {
-        got = proc_waitpid_nohang(k2);
+        got = process.wait_code_now(k2);
         if (got != 0 - 1) { break; }
         clock.sleep_millis(1 as i64);
         tries = tries + 1;
@@ -71,9 +73,10 @@ func TestArm64ProcWaitpidNohang(t *testing.T) {
 	}
 }
 
-const procWaitpidNohangInterpSource = `function main(): i32 {
-    if (proc_waitpid_nohang(0 - 1) != 0 - 10) { return 1; }
-    if (proc_waitpid_nohang(1) != 0 - 10) { return 2; }
+const procWaitpidNohangInterpSource = `import "std/process";
+function main(): i32 {
+    if (process.wait_code_now(0 - 1) != 0 - 10) { return 1; }
+    if (process.wait_code_now(1) != 0 - 10) { return 2; }
     return 0;
 }
 `
@@ -85,14 +88,17 @@ func TestInterpProcWaitpidNohang(t *testing.T) {
 }
 
 func TestWASMProcWaitpidNohangRefused(t *testing.T) {
-	src := `function main(): i32 { return proc_waitpid_nohang(1); }`
-	prog, err := parser.Parse(src)
+	src := `import "std/process";
+function main(): i32 { return process.wait_code_now(1); }`
+	prog, _, err := modload.LoadSource(src)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {

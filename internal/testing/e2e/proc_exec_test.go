@@ -3,40 +3,43 @@ package e2e
 import "testing"
 
 const procExecSpawnSrc = `
+import "std/process";
 function main(): i32 {
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 70; }
     if (pid == 0) {
-        let rc: i32 = proc_exec("/bin/sh", ["-c", "exit 23"]);
+        let rc: i32 = process.exec("/bin/sh", ["-c", "exit 23"]);
         return 71;
     }
-    return proc_waitpid(pid);
+    return process.wait_code(pid);
 }`
 
 const procExecFailAndArgvSrc = `
+import "std/process";
 function main(): i32 {
-    let rc: i32 = proc_exec("/nonexistent/binary", ["x"]);
+    let rc: i32 = process.exec("/nonexistent/binary", ["x"]);
     if (rc >= 0) { return 70; }
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 71; }
     if (pid == 0) {
-        let r2: i32 = proc_exec("/bin/sh", ["-c", "test \"$0\" = zeroname && test \"$1\" = one && exit 17", "zeroname", "one"]);
+        let r2: i32 = process.exec("/bin/sh", ["-c", "test \"$0\" = zeroname && test \"$1\" = one && exit 17", "zeroname", "one"]);
         return 72;
     }
-    return proc_waitpid(pid);
+    return process.wait_code(pid);
 }`
 
 const procExecEmptyArgsSrc = `
+import "std/process";
 function main(): i32 {
-    let rc: i32 = proc_exec("/nonexistent/binary", []);
+    let rc: i32 = process.exec("/nonexistent/binary", []);
     if (rc >= 0) { return 70; }
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 71; }
     if (pid == 0) {
-        let r2: i32 = proc_exec("/bin/true", []);
+        let r2: i32 = process.exec("/bin/true", []);
         return 72;
     }
-    return proc_waitpid(pid);
+    return process.wait_code(pid);
 }`
 
 func runProcExecChecks(t *testing.T, run func(*testing.T, string) int) {
@@ -80,8 +83,9 @@ func TestArm64ProcExec(t *testing.T) {
 
 func TestInterpProcExecENOSYS(t *testing.T) {
 	src := `
+import "std/process";
 function main(): i32 {
-    let rc: i32 = proc_exec("/bin/true", []);
+    let rc: i32 = process.exec("/bin/true", []);
     if (rc == 0 - 38) { return 9; }
     return 8;
 }`

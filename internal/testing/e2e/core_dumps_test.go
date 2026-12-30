@@ -19,17 +19,17 @@ import (
 const coreDumpsSource = `import "std/process";
 import "std/signal";
 function main(): i32 {
-    let a: i32 = proc_fork();
+    let a: i32 = process.fork();
     if (a < 0) { return 2; }
     if (a == 0) { exit(5); }
-    if (proc_waitpid_status(a) != 1280) { return 3; }
-    let b: i32 = proc_fork();
+    if (process.wait_status(a) != 1280) { return 3; }
+    let b: i32 = process.fork();
     if (b == 0) {
         signal.raise(15);
         exit(9);
     }
-    if (proc_waitpid_status(b) != 15) { return 4; }
-    if (proc_waitpid_status(a) != 0 - 10) { return 5; }
+    if (process.wait_status(b) != 15) { return 4; }
+    if (process.wait_status(a) != 0 - 10) { return 5; }
     if (!process.disable_dumps()) { return 6; }
     if (args().len() > 1) { return 0; }
     signal.raise(3);
@@ -92,7 +92,7 @@ func TestArm64DarwinCoreDumps(t *testing.T) {
 func TestInterpCoreDumps(t *testing.T) {
 	src := `import "std/process";
 function main(): i32 {
-    if (proc_waitpid_status(0 - 1) != 0 - 10) { return 2; }
+    if (process.wait_status(0 - 1) != 0 - 10) { return 2; }
     if (!process.disable_dumps()) { return 3; }
     return 0;
 }
@@ -108,7 +108,8 @@ func TestWASMCoreDumpsRefused(t *testing.T) {
 	for _, tc := range []struct{ builtin, capability, src string }{
 		{"disable_core_dumps", "rlimit", `import "std/process";
 function main(): i32 { if (process.disable_dumps()) { return 0; } return 1; }`},
-		{"proc_waitpid_status", "proc", `function main(): i32 { return proc_waitpid_status(1); }`},
+		{"proc_waitpid_status", "proc", `import "std/process";
+function main(): i32 { return process.wait_status(1); }`},
 	} {
 		prog, _, err := modload.LoadSource(tc.src)
 		if err != nil {
