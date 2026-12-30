@@ -10830,6 +10830,12 @@ func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
 		return true
 	})
 	w := fn.ReturnType
+	for _, v := range vals {
+		if wide := c.widenGenericBinding(v, w); wide != nil {
+			w = wide
+			break
+		}
+	}
 	if wide := c.widenCompositeByLiterals(w, vals...); wide != nil {
 		w = wide
 	}

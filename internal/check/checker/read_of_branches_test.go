@@ -60,3 +60,16 @@ func TestBuiltReceiverFollowsItsLocals(t *testing.T) {
 		}
 	}
 }
+
+// The result of a lambda is widened as the value of a let is.
+func TestLambdaResultWidensAReceiver(t *testing.T) {
+	src := boxSrc + "enum Opt[T] { Has(T), Not }\nfunction (o: Opt[T]) or_else(d: T): T { return match (o) { Has(x) => x, Not => d }; }\n"
+	for _, stmt := range []string{
+		"let f = (x: i32) => Has(wrap(5000000000)).or_else(wrap(7000000000)); let r = f(1).v == 5000000000;",
+		"let f = (x: i32) => Has([wrap(5000000000)]).or_else([wrap(2)]); let r = f(1)[0].v == 5000000000;",
+	} {
+		if msg := checkSrc(t, src+"function main(): i32 { "+stmt+" return 0; }\n"); msg != "" {
+			t.Errorf("%s: %s", stmt, msg)
+		}
+	}
+}
