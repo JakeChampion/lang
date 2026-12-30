@@ -63,8 +63,8 @@ function main(): i32 {
   // One compiled pattern serves each text, so the searches also reuse the
   // tables that the earlier searches filled.
   let ts: string[] = texts();
-  let spans_agree: boolean = true;
-  let counts_agree: boolean = true;
+  let spans_agree: bool = true;
+  let counts_agree: bool = true;
   for p in patterns() {
     let re: regex.Regex = match (regex.compile(p)) { Ok(compiled) => compiled, Err(error) => { eprint(error.to_string()); return 98; } };
     for t in ts {
@@ -88,7 +88,7 @@ function main(): i32 {
 
 // same_span is whether both engines found a match with one span, or neither
 // found one.
-function same_span(c: Option[regex.Captures], s: Option[regex.Match]): boolean {
+function same_span(c: Option[regex.Captures], s: Option[regex.Match]): bool {
   match (c) {
     Some(caps) => {
       if let Some(m) = s {
@@ -115,7 +115,7 @@ function require_caps(result: Option[regex.Captures]): regex.Captures {
   return regex.Captures { text: "", starts: [], ends: [], names: [] };
 }
 
-function at(o: Option[i32], want: i32): boolean {
+function at(o: Option[i32], want: i32): bool {
   if let Some(v) = o {
     return v == want;
   }

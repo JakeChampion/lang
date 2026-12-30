@@ -4,11 +4,11 @@ import "../packages/codecs/jpeg/header";
 import "../packages/codecs/jpeg/mcu_order";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function table(ac: boolean): header.HuffmanTable {
+function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
     if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
@@ -50,7 +50,7 @@ function values(count: i32): i32[] {
   return result;
 }
 
-function produced(input: [i32], components: [frame.Component], tables: frame.ComponentTables, options: frame.Options, cancelled: () => boolean): Result[u8[], frame.ProducedError[writer.EncodeError]] {
+function produced(input: [i32], components: [frame.Component], tables: frame.ComponentTables, options: frame.Options, cancelled: () => bool): Result[u8[], frame.ProducedError[writer.EncodeError]] {
   return frame.encode_components_produced(
     input, components, tables, options, cancelled,
     (source: [i32], consume: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
@@ -65,7 +65,7 @@ function produced(input: [i32], components: [frame.Component], tables: frame.Com
   );
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -137,7 +137,7 @@ function admission(): test.TestOutcome {
   let t = tables();
   let input = values(1);
   let calls = cell_new(0);
-  let cancelled = (): boolean => {
+  let cancelled = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -161,7 +161,7 @@ function admission(): test.TestOutcome {
 function table_admission(): test.TestOutcome {
   let t = tables();
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -207,7 +207,7 @@ function cancellation(): test.TestOutcome {
   let input = values(12);
   let components = [component(0, 2, 2), component(255, 1, 1), component(42, 1, 1)];
   let calls = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     calls.set(calls.get() + 1);
     return false;
   };
@@ -217,7 +217,7 @@ function cancellation(): test.TestOutcome {
   let total = calls.get();
   for stop in 1..total + 1 {
     calls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };

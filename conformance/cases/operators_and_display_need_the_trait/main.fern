@@ -10,7 +10,7 @@ function (a: V) neg(): V {
   return V { x: 0 - a.x };
 }
 
-function (a: V) eq(b: V): boolean {
+function (a: V) eq(b: V): bool {
   return a.x == b.x;
 }
 

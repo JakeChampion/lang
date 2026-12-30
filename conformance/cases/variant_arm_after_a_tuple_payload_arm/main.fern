@@ -11,7 +11,7 @@ function tuple_payload(o: Option[(i32, i32)]): string {
   };
 }
 
-function guarded_between(o: Option[(i32, i32)], flag: boolean): string {
+function guarded_between(o: Option[(i32, i32)], flag: bool): string {
   match (o) {
     Some((1, b)) => {
       return "one " + b.to_string();

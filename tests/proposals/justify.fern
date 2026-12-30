@@ -2,7 +2,7 @@ import "std/test";
 import "std/i32";
 import "std/string";
 
-function is_blank(c: u8): boolean {
+function is_blank(c: u8): bool {
   return c == 32 || c == 9 || c == 10 || c == 13;
 }
 
@@ -54,7 +54,7 @@ function wrap(words: string[], width: i32): i32[] {
   return breaks;
 }
 
-function justify_line(words: string[], from: i32, to: i32, width: i32, last: boolean): string {
+function justify_line(words: string[], from: i32, to: i32, width: i32, last: bool): string {
   let count = to - from;
   if (count == 0) {
     return "";

@@ -38,7 +38,7 @@ function drained(own d: engine.Deck): (i32[], i32, engine.Deck) {
   return (all, parts, deck);
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -178,7 +178,7 @@ function test_a_file_plays_from_a_window(): test.TestOutcome {
     let Some(part) = streamed(file, 32768) else {
       return test.fail("the file did not open from a window");
     };
-    got = got.append([same(part.samples, whole.samples) && part.samples.len() > 40000, part.most <= 32768, part.half == whole.half && same(part.after, whole.after)].map((b: boolean): string => b.to_string()).join(","));
+    got = got.append([same(part.samples, whole.samples) && part.samples.len() > 40000, part.most <= 32768, part.half == whole.half && same(part.after, whole.after)].map((b: bool): string => b.to_string()).join(","));
   }
   return test.assert_eq(got.join(" "), "true,true,true true,true,true true,true,true true,true,true true,true,true");
 }
@@ -197,7 +197,7 @@ function test_indexed_files_play_from_a_window(): test.TestOutcome {
     let Some(part) = streamed(file, 4096) else {
       return test.fail("the file did not open from a window");
     };
-    got = got.append([same(part.samples, whole.samples) && part.samples.len() >= 4000, part.most < file.len(), part.half == whole.half && same(part.after, whole.after)].map((b: boolean): string => b.to_string()).join(","));
+    got = got.append([same(part.samples, whole.samples) && part.samples.len() >= 4000, part.most < file.len(), part.half == whole.half && same(part.after, whole.after)].map((b: bool): string => b.to_string()).join(","));
   }
   return test.assert_eq(got.join(" "), "true,true,true true,true,true true,true,true true,true,true true,true,true");
 }
@@ -274,7 +274,7 @@ function played(file: u8[]): string {
   return head + " " + near((all.len() / end.channels) as i64 * 1000i64 / (end.rate as i64), 1000i64, 120i64).to_string() + " " + (loud > all.len() / 4).to_string() + " " + near((half.len() / last.channels) as i64 * 1000i64 / (last.rate as i64), 500i64, 120i64).to_string();
 }
 
-function near(got: i64, want: i64, by: i64): boolean {
+function near(got: i64, want: i64, by: i64): bool {
   return got >= want - by && got <= want + by;
 }
 

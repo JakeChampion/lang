@@ -1,5 +1,5 @@
 // spec: VT-03
-// Each integer type, each float type, `boolean`, `char` and `string` is
+// Each integer type, each float type, `bool`, `char` and `string` is
 // immutable copyable data. Thus a `@value` record can hold a field of each
 // one, and an `own` parameter takes a copy of the record.
 
@@ -15,7 +15,7 @@ struct Scalars {
   i: usize,
   k: f32,
   l: f64,
-  m: boolean,
+  m: bool,
   n: char,
   o: string,
   p: (u8, i16)[],

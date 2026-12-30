@@ -22,7 +22,7 @@ import "std/string";
 // `tables` has the name of each constant array of scalars.
 // `in_value` is true in the body of an `if` that gives a value, whose returns
 // give that value.
-struct Ctx { attr: string, fname: string, module: string, callable: string[], methods: string[], tuples: string[], layouts: string[], tables: string[], in_value: boolean }
+struct Ctx { attr: string, fname: string, module: string, callable: string[], methods: string[], tuples: string[], layouts: string[], tables: string[], in_value: bool }
 
 // The breaches that the walk of a body finds, and the key of each function
 // that the body calls.
@@ -75,11 +75,11 @@ pub function x86_vector(slot: string): i32 {
 
 // The CPU pushes an error code for these x86-64 exceptions, and the trampoline
 // drops it before iretq.
-pub function x86_error_code(vector: i32): boolean {
+pub function x86_error_code(vector: i32): bool {
   return vector == 8 || vector >= 10 && vector <= 14 || vector == 17 || vector == 21;
 }
 
-function slot_of(target: string, slot: string): boolean {
+function slot_of(target: string, slot: string): bool {
   if (target == "arm64-kernel") {
     return util.has_str(arm64_slots(), slot);
   }
@@ -203,17 +203,17 @@ function early_text(m: parser.FuncMark): string {
 
 // Whether the mark is this function's: a method may share a name with a
 // marked free function, so the mark's position decides.
-function marks_function(fd: ast.FuncDecl, m: parser.FuncMark): boolean {
+function marks_function(fd: ast.FuncDecl, m: parser.FuncMark): bool {
   return fd.name == m.func_name && fd.line == m.line && fd.col == m.col;
 }
 
 // `fd` has a mark of the `@norc` rule. Such a function touches no heap, so
 // another thread can call it while the lock of the heap is held.
-pub function marked(mod: parser.Module, fd: ast.FuncDecl): boolean {
+pub function marked(mod: parser.Module, fd: ast.FuncDecl): bool {
   return marked_by(marks(mod), fd);
 }
 
-function marked_by(rule: parser.FuncMark[], fd: ast.FuncDecl): boolean {
+function marked_by(rule: parser.FuncMark[], fd: ast.FuncDecl): bool {
   for m in rule {
     if (marks_function(fd, m)) {
       return true;
@@ -236,7 +236,7 @@ function interrupt_shape(mod: parser.Module, m: parser.FuncMark, what: string, m
 const MAX_RESULTS: i32 = 4;
 
 // `ty` is a tuple of two to four scalars.
-pub function scalar_tuple(ty: string): boolean {
+pub function scalar_tuple(ty: string): bool {
   if (!ty.starts_with("(") || !ty.ends_with(")")) {
     return false;
   }
@@ -244,8 +244,8 @@ pub function scalar_tuple(ty: string): boolean {
   return parts.len() >= 2 && parts.len() <= MAX_RESULTS && parts.all(scalar);
 }
 
-pub function scalar(ty: string): boolean {
-  return util.has_str(["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "boolean", "char"], ty);
+pub function scalar(ty: string): bool {
+  return util.has_str(["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char"], ty);
 }
 
 // The intrinsics that a `@norc` function may call. Each takes and returns
@@ -262,9 +262,9 @@ pub function intrinsics(): string[] {
 
 // The functions whose bodies the rule reads: `out[k]` is true when the
 // function `k` of `mod` has a mark of the rule.
-pub function read(mod: parser.Module): boolean[] {
+pub function read(mod: parser.Module): bool[] {
   let rule = marks(mod);
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for fd in mod.funcs {
     out = out.append(marked_by(rule, fd));
   }
@@ -296,7 +296,7 @@ pub function diags(mod: parser.Module): util.Diag[] {
   let methods = scalar_methods(mod, rule);
   let tuples = tuple_functions(mod, rule);
   let layouts = mod.funcs.filter(derive.clayout_scalar_function).map((fd: ast.FuncDecl): string => method_key(fd.receiver_type, fd.name));
-  let tables = mod.funcs.filter((fd: ast.FuncDecl): boolean => fd.is_const && fd.ret_type.ends_with("[]") && scalar(fd.ret_type.remove_suffix("[]"))).map((fd: ast.FuncDecl): string => fd.name);
+  let tables = mod.funcs.filter((fd: ast.FuncDecl): bool => fd.is_const && fd.ret_type.ends_with("[]") && scalar(fd.ret_type.remove_suffix("[]"))).map((fd: ast.FuncDecl): string => fd.name);
   let bodies: Body[] = [];
   for m in rule {
     for fd in mod.funcs {
@@ -370,7 +370,7 @@ function recursion_diags(bodies: Body[], own out: util.Diag[]): util.Diag[] {
   return out;
 }
 
-function earlier(a: parser.FuncMark, b: parser.FuncMark): boolean {
+function earlier(a: parser.FuncMark, b: parser.FuncMark): bool {
   return a.line < b.line || a.line == b.line && a.col < b.col;
 }
 
@@ -403,7 +403,7 @@ function scalar_methods(mod: parser.Module, rule: parser.FuncMark[]): string[] {
       }
     }
   }
-  return with_mark.filter((key: string): boolean => !util.has_str(no_mark, key));
+  return with_mark.filter((key: string): bool => !util.has_str(no_mark, key));
 }
 
 // The mark of a body that the build gave a direct C import, whose call to C
@@ -413,7 +413,7 @@ pub const DIRECT_C_IMPORT: string = "direct_c_import";
 // `fd` is an import from a C library that passes at most six integers and
 // returns a scalar or nothing, and is not variadic. Its call moves registers only: it makes no
 // argument block, so it touches no heap.
-pub function direct_c_import(fd: ast.FuncDecl): boolean {
+pub function direct_c_import(fd: ast.FuncDecl): bool {
   if (!parser.is_c_library(fd.import_iface) || fd.params.len() > 6 || fd.import_form.fixed >= 0) {
     return false;
   }
@@ -605,7 +605,7 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
   }
 }
 
-function constant_table(e: ast.Expr, cx: Ctx): boolean {
+function constant_table(e: ast.Expr, cx: Ctx): bool {
   if let ast.ExprIdent(id) = e {
     return util.has_str(cx.tables, id.name);
   }
@@ -687,7 +687,7 @@ function check_args(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
 }
 
 // `fa` names a derived function of a struct, as in `Voice.c_load_pitch(v)`.
-function layout_call(fa: ast.ExprFieldAccess, cx: Ctx): boolean {
+function layout_call(fa: ast.ExprFieldAccess, cx: Ctx): bool {
   if let ast.ExprIdent(id) = fa.obj {
     return id.ty.len() == 0 && util.has_str(cx.layouts, method_key(id.name, fa.field));
   }

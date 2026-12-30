@@ -215,7 +215,7 @@ impl mem.Drop for Root {
   }
 }
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     print("root lease check failed");
     exit(1);
@@ -350,7 +350,7 @@ function local_fields(): i32 {
     print(g.name);
     return g.n;
 }
-function joined(c: boolean): i32 {
+function joined(c: bool): i32 {
     let g: Guard = Guard { name: "else", n: 11 };
     if (c) {
         g = Guard { name: "then", n: 10 };

@@ -90,7 +90,7 @@ function test_get_i32(): test.TestOutcome {
 function test_get_bool(): test.TestOutcome {
   match (json.parse(doc())) {
     Ok(obj) => {
-      match (json.get[boolean](obj, "active")) {
+      match (json.get[bool](obj, "active")) {
         Some(v) => {
           return test.assert_true(v);
         },
@@ -589,7 +589,7 @@ function main(): i32 {
   r = r.it("escape matches encoder", test_escape_matches_encoder);
   r = r.it("get[string]", test_get_string);
   r = r.it("get[i32]", test_get_i32);
-  r = r.it("get[boolean]", test_get_bool);
+  r = r.it("get[bool]", test_get_bool);
   r = r.it("get missing", test_get_missing);
   r = r.it("get[JsonValue]", test_get_raw_value);
   r = r.it("get infers T", test_get_inferred);

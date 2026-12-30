@@ -132,7 +132,7 @@ const WIDGET_PREVIOUS: string = "dev.fern.plexmusic.widget.PREVIOUS";
 // What the widget shows while the player runs: the item 0 is the track
 // and opens the app, and the items 1 to 3 are the buttons. The middle
 // button plays or stops.
-function widget_look(title: string, playing: boolean): widget.Look {
+function widget_look(title: string, playing: bool): widget.Look {
   if (playing) {
     return widget.Look { texts: [(0, title), (2, "Pause")], actions: [(1, WIDGET_PREVIOUS), (2, WIDGET_PAUSE), (3, WIDGET_NEXT)], opens: [0], starts: [] };
   }

@@ -8,7 +8,7 @@ import "./keys";
 import "./language";
 import "./recognizer";
 
-function overlap(a: look.Rect, b: look.Rect): boolean {
+function overlap(a: look.Rect, b: look.Rect): bool {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
@@ -384,10 +384,10 @@ function test_emoji_search(): test.TestOutcome {
 // before the first version that it does not draw.
 function test_emoji_versions(): test.TestOutcome {
   let (old, new) = (emoji.set(emoji.OLDEST), emoji.set(180));
-  let has = (s: emoji.Set, e: string): boolean => s.all.any((g: string[]): boolean => g.contains(e));
+  let has = (s: emoji.Set, e: string): bool => s.all.any((g: string[]): bool => g.contains(e));
   let got = [has(old, "🥱"), has(new, "🥱"), has(old, "❤️"), has(old, "🇬🇧"), has(old, "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}")];
-  let versions = [emoji.newest((e: string): boolean => false), emoji.newest((e: string): boolean => true), emoji.newest((e: string): boolean => e != "🥲")];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(",") + " " + versions.map((v: i32): string => v.to_string()).join(","), "false,true,true,true,true 110,180,121");
+  let versions = [emoji.newest((e: string): bool => false), emoji.newest((e: string): bool => true), emoji.newest((e: string): bool => e != "🥲")];
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(",") + " " + versions.map((v: i32): string => v.to_string()).join(","), "false,true,true,true,true 110,180,121");
 }
 
 // Page 0 is not in a group. The pages of the groups follow one another,

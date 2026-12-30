@@ -30,15 +30,15 @@ function help_text(): string {
   return out;
 }
 
-function errno_rmdir_non_empty(n: i32): boolean {
+function errno_rmdir_non_empty(n: i32): bool {
   return n == errno.ENOTEMPTY || n == errno.EEXIST;
 }
 
-function errno_may_be_non_empty(n: i32): boolean {
+function errno_may_be_non_empty(n: i32): bool {
   return n == errno.EACCES || n == errno.EPERM || n == errno.EROFS || n == errno.EEXIST || n == errno.EBUSY;
 }
 
-function is_non_empty_dir(dir: string): boolean {
+function is_non_empty_dir(dir: string): bool {
   match (read_dir(dir)) {
     Ok(names) => {
       return names.len() > 0;
@@ -49,7 +49,7 @@ function is_non_empty_dir(dir: string): boolean {
   }
 }
 
-function ignorable_failure(ignore: boolean, n: i32, dir: string): boolean {
+function ignorable_failure(ignore: bool, n: i32, dir: string): bool {
   if (!ignore) {
     return false;
   }
@@ -59,7 +59,7 @@ function ignorable_failure(ignore: boolean, n: i32, dir: string): boolean {
   return errno_may_be_non_empty(n) && is_non_empty_dir(dir);
 }
 
-function ends_with_slash(s: string): boolean {
+function ends_with_slash(s: string): bool {
   return s.len() > 0 && s[s.len() - 1] as i32 == 47;
 }
 
@@ -71,7 +71,7 @@ function strip_trailing_slashes(s: string): string {
   return slice_unchecked(s, 0, n) + "";
 }
 
-function is_symlink_with_slash(dir: string): boolean {
+function is_symlink_with_slash(dir: string): bool {
   if (!ends_with_slash(dir)) {
     return false;
   }
@@ -100,9 +100,9 @@ function failure_text(dir: string, e: IoError): string {
   return gnu.io_error_text(e);
 }
 
-struct Out { s: gnu.Stdio, ok: boolean }
+struct Out { s: gnu.Stdio, ok: bool }
 
-function announce(o: Out, verbose: boolean, dir: string): Out {
+function announce(o: Out, verbose: bool, dir: string): Out {
   if (!verbose) {
     return o;
   }
@@ -132,7 +132,7 @@ function parent_of(dir: string): Option[string] {
   return Some(slice_unchecked(dir, 0, k + 1) + "");
 }
 
-function remove_parents(o0: Out, dir0: string, verbose: boolean, ignore: boolean): Out {
+function remove_parents(o0: Out, dir0: string, verbose: bool, ignore: bool): Out {
   let o = o0;
   let dir = strip_trailing_slashes(dir0);
   while (true) {

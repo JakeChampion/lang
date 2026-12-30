@@ -50,7 +50,7 @@ struct Counts { ns: i32[] }
   while (i < n) { out = out.append(out[j]); i = i + 1; j = j + 1; }
   return out;
 }
-@noinline function same(a: u8[], b: u8[]): boolean {
+@noinline function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) { return false; }
   let i = 0;
   while (i < a.len()) { if (a[i] != b[i]) { return false; } i = i + 1; }
@@ -476,7 +476,7 @@ const byteCopyArraySlice = `import "std/array";
   return a;
 }
 
-@noinline function same(a: u8[], from: i32, b: u8[]): boolean {
+@noinline function same(a: u8[], from: i32, b: u8[]): bool {
   for i in 0..b.len() {
     if (a[from + i] != b[i]) {
       return false;
@@ -548,7 +548,7 @@ const byteCopyStartFunctions = `@noinline function bytes(n: i32): u8[] {
   let out: u8[] = [];
   return out;
 }
-@noinline function holds(a: u8[], src: u8[], from: i32, n: i32): boolean {
+@noinline function holds(a: u8[], src: u8[], from: i32, n: i32): bool {
   if (a.len() != n) { return false; }
   let i = 0;
   while (i < n) { if (a[i] != src[from + i]) { return false; } i = i + 1; }

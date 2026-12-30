@@ -28,7 +28,7 @@ function posix_path_max(): i32 {
   return 256;
 }
 
-function is_portable(b: i32): boolean {
+function is_portable(b: i32): bool {
   if (b >= 97 && b <= 122) {
     return true;
   }
@@ -41,7 +41,7 @@ function is_portable(b: i32): boolean {
   return b == 46 || b == 95 || b == 45 || b == 47;
 }
 
-function is_slash(s: string, i: i32): boolean {
+function is_slash(s: string, i: i32): bool {
   return s[i] as i32 == 47;
 }
 
@@ -66,7 +66,7 @@ function diagnostic_printable(): i32[] {
   return if (locale.utf8()) { libc_ctype.class_ranges("print") } else { [] };
 }
 
-function check_leading_dash(name: string): boolean {
+function check_leading_dash(name: string): bool {
   let i = 0;
   while (i < name.len()) {
     let start = component_start(name, i);
@@ -95,7 +95,7 @@ function nonportable(name: string, at: i32): void {
     + " in file name " + gnu.quote_style_with(name, 4, ":", printable));
 }
 
-function check_posix_minimums(name: string): boolean {
+function check_posix_minimums(name: string): bool {
   let i = 0;
   while (i < name.len()) {
     let b = name[i] as i32;
@@ -126,7 +126,7 @@ function check_posix_minimums(name: string): boolean {
   return true;
 }
 
-function has_long_component(name: string): boolean {
+function has_long_component(name: string): bool {
   let i = 0;
   while (i < name.len()) {
     let start = component_start(name, i);
@@ -142,7 +142,7 @@ function has_long_component(name: string): boolean {
   return false;
 }
 
-function check_filesystem_lengths(name: string): boolean {
+function check_filesystem_lengths(name: string): bool {
   if (!has_long_component(name)) {
     return true;
   }
@@ -178,7 +178,7 @@ function check_filesystem_lengths(name: string): boolean {
   return true;
 }
 
-function check_filesystem(name: string): boolean {
+function check_filesystem(name: string): bool {
   match (lstat(name)) {
     Ok(_) => {
       return true;
@@ -193,7 +193,7 @@ function check_filesystem(name: string): boolean {
   }
 }
 
-function check_name(name: string, posix: boolean, shape: boolean): boolean {
+function check_name(name: string, posix: bool, shape: bool): bool {
   if (posix || shape) {
     if (name.len() == 0) {
       gnu.error("empty file name");

@@ -81,11 +81,11 @@ function global_items(s: checker.Scope, mod: parser.Module, m: i32, own: string,
   return acc;
 }
 
-function offered_func(fd: ast.FuncDecl, shown: string): boolean {
+function offered_func(fd: ast.FuncDecl, shown: string): bool {
   return fd.receiver_type.len() == 0 && visible(shown);
 }
 
-function offered_struct(sd: ast.StructDecl): boolean {
+function offered_struct(sd: ast.StructDecl): bool {
   return sd.enum_owner.len() == 0 && visible(sd.name);
 }
 
@@ -114,7 +114,7 @@ function enum_items(s: checker.Scope, name: string, variants: string[], own: str
   return acc;
 }
 
-function visible(name: string): boolean {
+function visible(name: string): bool {
   return name.len() > 0 && !util.is_reserved_name(name);
 }
 
@@ -177,7 +177,7 @@ function export_items(s: checker.Scope, mod: parser.Module, prefix: string): Ite
   return out;
 }
 
-function exported(is_pub: boolean, name: string, prefix: string): boolean {
+function exported(is_pub: bool, name: string, prefix: string): bool {
   return is_pub && util.has_mangled_head(name, prefix);
 }
 
@@ -269,14 +269,14 @@ function method_item(name: string, parts: Option[lspquery.Parts]): Item {
   return Item { label: name, kind: lsp.MethodItem, detail: util.show_type_vars(detail) };
 }
 
-struct Bound { name: string, t: typeinfo.Type, param: boolean, let_line: i32, let_col: i32, annotated: boolean }
+struct Bound { name: string, t: typeinfo.Type, param: bool, let_line: i32, let_col: i32, annotated: bool }
 
 function bound_in_func(v: checker.QueryView, fd: ast.FuncDecl): Bound[] {
   let s = checker.func_scope(v, fd);
   return bound_in(fd.body, s, added(0, s, true, 0, 0, true, []));
 }
 
-function added(from: i32, s: checker.Scope, param: boolean, line: i32, col: i32, annotated: boolean, own acc: Bound[]): Bound[] {
+function added(from: i32, s: checker.Scope, param: bool, line: i32, col: i32, annotated: bool, own acc: Bound[]): Bound[] {
   for i in from..s.bound_count() {
     acc = acc.append(Bound { name: lexical.source_name(s.bound_name(i)), t: s.bound_type(i), param: param, let_line: line, let_col: col, annotated: annotated });
   }
@@ -394,11 +394,11 @@ function call_at(toks: lspquery.Tok[], line: i32, col: i32): (i32, i32) {
   return (-1, 0);
 }
 
-function opens(t: string): boolean {
+function opens(t: string): bool {
   return t == "(" || t == "[" || t == "{";
 }
 
-function closes(t: string): boolean {
+function closes(t: string): bool {
   return t == ")" || t == "]" || t == "}";
 }
 
@@ -515,7 +515,7 @@ function type_symbols(p: lspquery.Program, m: i32, mod: parser.Module, toks: lsp
   return out;
 }
 
-function decl_symbol(toks: lspquery.Tok[], line: i32, col: i32, name: string, detail: string, kind: lsp.SymbolKind, statement: boolean): Symbol {
+function decl_symbol(toks: lspquery.Tok[], line: i32, col: i32, name: string, detail: string, kind: lsp.SymbolKind, statement: bool): Symbol {
   let start = lspquery.after(toks, line, col);
   if (start > 0 && toks[start - 1].text == "pub" && !toks[start - 1].ident) {
     start -= 1;
@@ -672,7 +672,7 @@ function func_hints(toks: lspquery.Tok[], quals: flatten.Qualifiers, bs: Bound[]
 
 // The checker can write the settled type of a literal on a `let` that has no
 // type in the source. The source has a type when a `:` comes before the `=`.
-function written_type(toks: lspquery.Tok[], name: i32): boolean {
+function written_type(toks: lspquery.Tok[], name: i32): bool {
   for i in name + 1..toks.len() {
     if (toks[i].text == ":") {
       return true;
@@ -684,7 +684,7 @@ function written_type(toks: lspquery.Tok[], name: i32): boolean {
   return false;
 }
 
-function known(t: typeinfo.Type): boolean {
+function known(t: typeinfo.Type): bool {
   if let typeinfo.TypeUnknown(_) = t {
     return false;
   }
@@ -700,7 +700,7 @@ function known(t: typeinfo.Type): boolean {
   return true;
 }
 
-function hinted(hs: Hint[], line: i32, col: i32): boolean {
+function hinted(hs: Hint[], line: i32, col: i32): bool {
   for h in hs {
     if (h.line == line && h.col == col) {
       return true;

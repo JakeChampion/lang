@@ -1,7 +1,7 @@
 import "../packages/codecs/jpeg/entropy";
 import "std/i32";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

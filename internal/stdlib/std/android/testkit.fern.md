@@ -73,7 +73,7 @@ pub function differ(a: draw.Frame, b: draw.Frame, tolerance: i32): i32 {
 
 // The pixels `p` and `q` differ by at most `tolerance` in each of red,
 // green and blue.
-pub function near(p: i32, q: i32, tolerance: i32): boolean {
+pub function near(p: i32, q: i32, tolerance: i32): bool {
   for shift in [0, 8, 16] {
     if (((p >> shift & 255) - (q >> shift & 255)).abs() > tolerance) {
       return false;
@@ -101,7 +101,7 @@ pub function rgba(f: draw.Frame): u8[] {
 
 // Writes `f` to `path` as a PNG file with an alpha channel. It is false
 // when the file cannot be written.
-pub function save_png(f: draw.Frame, path: string): boolean {
+pub function save_png(f: draw.Frame, path: string): bool {
   match (png.encode_rgba8(f.width, f.height, rgba(f))) {
     Ok(bytes) => {
       return write_file_bytes(path, bytes).is_ok();

@@ -92,7 +92,7 @@ pub function everything(s: page.Shaped): string {
   return out;
 }
 
-function same_lengths(p: page.Pages): boolean {
+function same_lengths(p: page.Pages): bool {
   let n = p.block.len();
   return p.line.len() == n && p.x.len() == n && p.y.len() == n && p.width.len() == n && p.height.len() == n && p.base.len() == n;
 }
@@ -115,7 +115,7 @@ function wrong_lists(p: page.Pages): string {
 }
 
 // Is the row `k` of `p` a row of a block and a line that are there?
-function is_there(s: page.Shaped, p: page.Pages, k: i32): boolean {
+function is_there(s: page.Shaped, p: page.Pages, k: i32): bool {
   let b = p.block[k];
   if (b < 0 || b >= s.source.blocks.len() || p.line[k] < -1) {
     return false;
@@ -156,7 +156,7 @@ function wrong_rows(s: page.Shaped, p: page.Pages): string {
 }
 
 // Are the face, the run and the picture of the glyph `k` of `i` there?
-function glyph_is_there(s: page.Shaped, i: page.Ink, k: i32): boolean {
+function glyph_is_there(s: page.Shaped, i: page.Ink, k: i32): bool {
   if (i.faces[k] < -1 || i.faces[k] >= s.faces.len() || i.runs[k] < -1 || i.runs[k] >= s.source.runs.len()) {
     return false;
   }

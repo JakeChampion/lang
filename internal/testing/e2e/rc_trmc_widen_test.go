@@ -15,14 +15,14 @@ function build_signed(n: i32): List {
 function sum(l: List): i32 {
     let acc: i32 = 0;
     let cur: List = l;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } }
     return acc;
 }
 function sum_rev(r: Rev): i32 {
     let acc: i32 = 0;
     let cur: Rev = r;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) { match (cur) { Node(nx, v) => { acc = acc + v; cur = nx; }, End => { go = false; } } }
     return acc;
 }
@@ -115,7 +115,7 @@ function drop_neg(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 {
     if (sum(drop_neg(build(300000))) != 600000) { return 1; }
     return 0;

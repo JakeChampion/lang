@@ -35,8 +35,8 @@ const resultAreaMain = `import "std/bench";
 
 struct Five { a: i32, b: i32, c: i32, d: i32, e: i32 }
 struct Inner { k: i32, d: u8[] }
-struct Six { n: i32, body: u8[], name: string, inner: Inner, m: i64, ok: boolean }
-struct Table { names: string[], classes: i32[], argc: i32[], host: boolean[], pops: i32[] }
+struct Six { n: i32, body: u8[], name: string, inner: Inner, m: i64, ok: bool }
+struct Table { names: string[], classes: i32[], argc: i32[], host: bool[], pops: i32[] }
 
 @noinline function five(i: i32): Five {
   return Five { a: i, b: i + 1, c: i + 2, d: i + 3, e: i + 4 };
@@ -58,7 +58,7 @@ struct Table { names: string[], classes: i32[], argc: i32[], host: boolean[], po
 }
 
 struct Step { kind: i32, a: i32, b: i32 }
-struct Cursor { i: i32, st: i32, fresh: boolean }
+struct Cursor { i: i32, st: i32, fresh: bool }
 
 // A flat array of records, and a record result part that the area takes with its count.
 @noinline function step(items: Step[], c: Cursor): (i32, i32, Cursor) {
@@ -92,7 +92,7 @@ struct Cursor { i: i32, st: i32, fresh: boolean }
   let names: string[] = [];
   let classes: i32[] = [];
   let argc: i32[] = [];
-  let host: boolean[] = [];
+  let host: bool[] = [];
   for id in 0..40 {
     names = names.append("k" + id.to_string());
     classes = classes.append(id % 3);

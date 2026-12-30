@@ -113,7 +113,7 @@ pub struct StartInfo {
 // One entry of the memory map. `kind` is its E820 type.
 pub struct MemoryRegion { address: u64, size: u64, kind: u32 }
 
-pub function (r: MemoryRegion) is_ram(): boolean {
+pub function (r: MemoryRegion) is_ram(): bool {
   return r.kind == RAM;
 }
 

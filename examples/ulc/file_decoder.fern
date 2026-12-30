@@ -7,7 +7,7 @@ import "./audio";
 import "./codec";
 import "./packed_decoder";
 
-struct Index { offsets: i32[], noise: i32[], last_size: i32[], silent: boolean }
+struct Index { offsets: i32[], noise: i32[], last_size: i32[], silent: bool }
 
 // The caller fills every data byte before the buffer can leave this module.
 unsafe function decoded_buffer(h: audio.Header, bits: i32, blocks: i32): Result[u8[], string] {

@@ -21,7 +21,7 @@ func copyRangeToSource(dir string, copied bool) string {
 // every byte was read and written, negative on a failure.
 function copy(r: Reader, w: Writer): i32 {
     let copied: i32 = 0;
-    let more: boolean = true;
+    let more: bool = true;
     while (more) {
         match (r.copy_range_to(w, 65536)) {
             Ok(n) => {

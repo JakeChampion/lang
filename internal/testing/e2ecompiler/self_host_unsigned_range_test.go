@@ -59,22 +59,22 @@ function joined(xs: i32[], i: i32): i32 {
 }
 
 @noinline
-function digit(c: i32): boolean {
+function digit(c: i32): bool {
   return c >= 0 && c < 10;
 }
 
 @noinline
-function not_digit(c: i32): boolean {
+function not_digit(c: i32): bool {
   return c < 0 || c >= 10;
 }
 
 @noinline
-function upto(c: i32): boolean {
+function upto(c: i32): bool {
   return c >= 0 && c <= 255;
 }
 
 @noinline
-function signed_bound(c: i32, n: i32): boolean {
+function signed_bound(c: i32, n: i32): bool {
   return c >= 0 && c < n;
 }
 
@@ -87,7 +87,7 @@ function byte_in(s: string, i: i32): i32 {
 }
 
 @noinline
-function wide(c: i64): boolean {
+function wide(c: i64): bool {
   return c >= 0i64 && c < 1000i64;
 }
 
@@ -100,7 +100,7 @@ function byte_or(s: string, i: i32, j: i32): i32 {
   return first;
 }
 
-function show(b: boolean): string {
+function show(b: bool): string {
   return if (b) { "T" } else { "F" };
 }
 

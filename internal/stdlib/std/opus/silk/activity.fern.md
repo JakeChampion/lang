@@ -165,7 +165,7 @@ function ratios(st: State, energies: [i32]): Ratios {
 }
 
 // Lowers the activity of a quiet frame.
-function scaled_activity(own activity: i32, st: State, energies: [i32], long: boolean): i32 {
+function scaled_activity(own activity: i32, st: State, energies: [i32], long: bool): i32 {
   let speech = 0;
   for b in 0..BANDS {
     speech += (b + 1) * (energies[b] - st.noise[b] >> 4);

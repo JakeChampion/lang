@@ -42,7 +42,7 @@ function main(): i32 {
         i = i + 1;
     }
     let again: usize = map_new_impl(4, 1, 0);
-    let same: boolean = again == last;
+    let same: bool = again == last;
     __map_drop_impl(again);
     if (same) { return 0; }
     return 3;
@@ -79,7 +79,7 @@ function main(): i32 {
     }
     let ks: i32[] = __map_i32_column(h, 0);
     let vs: i32[] = __map_i32_column(h, __ptr_width());
-    let bs: boolean[] = __map_bool_column(h, __ptr_width());
+    let bs: bool[] = __map_bool_column(h, __ptr_width());
     let s: i32 = ks.len() + vs.len() + bs.len();
     i = 0;
     while (i < ks.len()) {

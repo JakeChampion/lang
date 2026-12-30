@@ -4,7 +4,7 @@ import "std/test";
 import "std/hex";
 import "video_av1_vectors";
 
-function reference_fields(unit: av1.Unit, v: video_av1_vectors.Vector, i: i32): boolean {
+function reference_fields(unit: av1.Unit, v: video_av1_vectors.Vector, i: i32): bool {
   return unit.kind == v.kinds[i] && unit.offset == v.offsets[i] && unit.size == v.sizes[i] && unit.temporal_id == v.temporal[i] && unit.spatial_id == v.spatial[i];
 }
 
@@ -113,7 +113,7 @@ function permitted_layer_extensions(): test.TestOutcome {
   return test.pass();
 }
 
-function extent(unit: av1.Unit, offset: i32, size: i32, end: i32): boolean {
+function extent(unit: av1.Unit, offset: i32, size: i32, end: i32): bool {
   return unit.offset == offset && unit.size == size && unit.next_offset == end;
 }
 

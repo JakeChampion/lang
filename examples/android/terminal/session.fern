@@ -10,7 +10,7 @@ import "./term";
 // `ended` is true after the end of the output of the program. `status` is
 // the exit status of the program, after `reap` saw that the program
 // stopped.
-pub struct Session { child: pty.Child, term: term.Term, ended: boolean, status: Option[i32] }
+pub struct Session { child: pty.Child, term: term.Term, ended: bool, status: Option[i32] }
 
 // Starts `program` on a new pseudo-terminal of `rows` by `cols` cells. The
 // terminal has a scrollback of `lines` lines.

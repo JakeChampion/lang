@@ -131,7 +131,7 @@ pub const ANNOTATION: i32 = 0x2000;
 pub const ENUM: i32 = 0x4000;
 
 // True when the access flags `access` have the bit `flag`.
-pub function has(access: i32, flag: i32): boolean {
+pub function has(access: i32, flag: i32): bool {
   return (access & flag) != 0;
 }
 ```
@@ -140,7 +140,7 @@ pub function has(access: i32, flag: i32): boolean {
 
 ```fern
 <<pub struct Class>>=
-// The value of a field that is a compile-time constant. A `boolean`, a
+// The value of a field that is a compile-time constant. A `bool`, a
 // `byte`, a `char` and a `short` are each an `Int`.
 pub enum Constant { Int(i32), Long(i64), Float(f32), Double(f64), Text(string) }
 

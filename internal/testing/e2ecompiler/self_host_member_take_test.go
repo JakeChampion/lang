@@ -78,7 +78,7 @@ function fresh(): Env {
   return Env { names: ["i", "xs"], values: [VI(VI { v: 0 }), VA(VA { items: none, tag: "" })] };
 }
 
-function check(env: Env): boolean {
+function check(env: Env): bool {
   if let VA(a) = env.values[1] {
     if (a.items.len() != 20000) {
       return false;

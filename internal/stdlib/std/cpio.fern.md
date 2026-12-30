@@ -172,15 +172,15 @@ pub function (e: Entry) kind(): u32 {
   return e.mode & KIND_MASK;
 }
 
-pub function (e: Entry) is_file(): boolean {
+pub function (e: Entry) is_file(): bool {
   return e.kind() == KIND_FILE;
 }
 
-pub function (e: Entry) is_dir(): boolean {
+pub function (e: Entry) is_dir(): bool {
   return e.kind() == KIND_DIRECTORY;
 }
 
-pub function (e: Entry) is_symlink(): boolean {
+pub function (e: Entry) is_symlink(): bool {
   return e.kind() == KIND_SYMLINK;
 }
 
@@ -368,7 +368,7 @@ function check_sum(b: u8[], at: i32, e: Entry): Result[Entry, CpioError] {
 }
 
 // Checks that a whole header starts at `at`. True for the 070702 format.
-function header(b: u8[], at: i32): Result[boolean, CpioError] {
+function header(b: u8[], at: i32): Result[bool, CpioError] {
   if (at >= b.len()) {
     return Err(CpioError { offset: at, reason: "the archive has no trailer" });
   }
@@ -418,7 +418,7 @@ function fields(b: u8[], at: i32, name: string, start: i32, size: i32): Result[E
   });
 }
 
-function magic(b: u8[], at: i32, want: string): boolean {
+function magic(b: u8[], at: i32, want: string): bool {
   let w = want.as_bytes();
   for i in 0..w.len() {
     if (b[at + i] != w[i]) {

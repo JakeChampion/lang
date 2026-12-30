@@ -92,11 +92,11 @@ function parts_of(prompt: string, limit: i32, tokens: i32, reads: i32): string {
   let seen = cell_new("");
   let parts = cell_new(0);
   let calls = cell_new(0);
-  let left = session.answer(session.held(dir()), session.request_of(prompt, limit, sample.greedy()), (part: u8[]): boolean => {
+  let left = session.answer(session.held(dir()), session.request_of(prompt, limit, sample.greedy()), (part: u8[]): bool => {
     seen.set(seen.get() + part[0].to_string());
     parts.set(parts.get() + 1);
     return parts.get() < tokens;
-  }, (): boolean => {
+  }, (): bool => {
     calls.set(calls.get() + 1);
     return calls.get() != reads;
   });
@@ -166,7 +166,7 @@ function test_a_check_tells_the_load(): test.TestOutcome {
 function turn_of(own h: session.Held, prompt: string, limit: i32): (session.Held, string) {
   let seen: string[] = [];
   let got = cell_new(seen);
-  let after = session.answer(h, session.request_of(prompt, limit, sample.greedy()), (part: u8[]): boolean => {
+  let after = session.answer(h, session.request_of(prompt, limit, sample.greedy()), (part: u8[]): bool => {
     match (part[0]) {
       1u8 => {
         got.set(got.get().append((part[1] as i32 | part[2] as i32 << 8 | part[3] as i32 << 16 | part[4] as i32 << 24).to_string()));
@@ -174,7 +174,7 @@ function turn_of(own h: session.Held, prompt: string, limit: i32): (session.Held
       _ => {}
     }
     return true;
-  }, (): boolean => true);
+  }, (): bool => true);
   return (after, got.get().join(" "));
 }
 
@@ -204,10 +204,10 @@ function test_the_cache_stays(): test.TestOutcome {
 function read_of(own h: session.Held, prompt: string, stop: i32): (session.Held, string) {
   let seen = cell_new("");
   let calls = cell_new(0);
-  let after = session.answer(h, session.read_request(prompt, 6, 0), (part: u8[]): boolean => {
+  let after = session.answer(h, session.read_request(prompt, 6, 0), (part: u8[]): bool => {
     seen.set(seen.get() + part[0].to_string());
     return true;
-  }, (): boolean => {
+  }, (): bool => {
     calls.set(calls.get() + 1);
     return calls.get() != stop;
   });
@@ -249,7 +249,7 @@ function fresh(at: string, prompt: string, want: string): string {
 }
 
 // Whether the directory `at` has a file that agrees with its weights.
-function has_start(at: string): boolean {
+function has_start(at: string): bool {
   return match (session.load(dir())) {
     session.Ready(c) => files.saved_start(at, c.model).is_some(),
     session.NotReady(_) => false,
@@ -268,12 +268,12 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
   let at = copy_of_dir("start");
   let file = at + "/" + files.START;
   let stop = cell_new(0);
-  let stopped = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): boolean => true, (): boolean => {
+  let stopped = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): bool => true, (): bool => {
     stop.set(stop.get() + 1);
     return stop.get() < 2;
   });
   let none = stat(file).is_err();
-  let h = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): boolean => true, (): boolean => true);
+  let h = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): bool => true, (): bool => true);
   let bytes = read_file_bytes(file).unwrap_or([]);
   let (rest, got) = turn_of(session.held(at), more, 6);
   let good = got == want && rest.read < 16;
@@ -296,7 +296,7 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
   let status = s.close();
   let by_question = fresh(asked_at, more, want) == rest.read.to_string() + "true";
   let _ = remove_dir_all(asked_at);
-  return test.assert_eq([by_question, none, bytes.len() > 0, good, short, again, other.ends_with("true"), weights].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true true");
+  return test.assert_eq([by_question, none, bytes.len() > 0, good, short, again, other.ends_with("true"), weights].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true");
 }
 
 // The session tells the most memory of its worker after a load and after
@@ -326,7 +326,7 @@ function test_a_session_tells_its_tokens(): test.TestOutcome {
   let (s2, _) = answer_of(s1, QUESTION, 4);
   let after = s2.tokens();
   let _ = s2.close();
-  let kept = session.answer(session.held(dir()), session.request_of(QUESTION, 4, sample.greedy()), (part: u8[]): boolean => true, (): boolean => true).tokens.len();
+  let kept = session.answer(session.held(dir()), session.request_of(QUESTION, 4, sample.greedy()), (part: u8[]): bool => true, (): bool => true).tokens.len();
   let script = session.scripted([session.Line { has: "", text: "The other answer." }]);
   let (script1, _) = text_to_end(script.ask("one two", 4, sample.greedy()));
   let words = script1.tokens();
@@ -379,7 +379,7 @@ function test_a_scripted_session(): test.TestOutcome {
 // options `o`.
 function parts_with(o: sample.Options): string {
   let seen = cell_new("");
-  let left = session.answer(session.held(dir()), session.request_of(QUESTION, 12, o), (part: u8[]): boolean => {
+  let left = session.answer(session.held(dir()), session.request_of(QUESTION, 12, o), (part: u8[]): bool => {
     // A part of the kind 1 is a token. The end has the memory of the
     // worker, which changes.
     if (part[0] == 1u8) {
@@ -390,7 +390,7 @@ function parts_with(o: sample.Options): string {
       seen.set(seen.get() + line + " ");
     }
     return true;
-  }, (): boolean => true);
+  }, (): bool => true);
   return seen.get();
 }
 
@@ -440,7 +440,7 @@ function other_picture(): u8[] {
 function seen_of(own h: session.Held, request: u8[]): (session.Held, string) {
   let seen: string[] = [];
   let got = cell_new(seen);
-  let after = session.answer_seen(h, request, (part: u8[]): boolean => {
+  let after = session.answer_seen(h, request, (part: u8[]): bool => {
     match (part[0]) {
       1u8 => {
         got.set(got.get().append((part[1] as i32 | part[2] as i32 << 8 | part[3] as i32 << 16 | part[4] as i32 << 24).to_string()));
@@ -451,7 +451,7 @@ function seen_of(own h: session.Held, request: u8[]): (session.Held, string) {
       _ => {}
     }
     return true;
-  }, (): boolean => true);
+  }, (): bool => true);
   return (after, got.get().join(" "));
 }
 
@@ -489,10 +489,10 @@ function test_a_worker_refuses_a_picture(): test.TestOutcome {
   let (h3, good) = seen_of(h2, look(house(), prompt));
   let parts: string[] = [];
   let got = cell_new(parts);
-  let after = session.answer(session.held(dir()), look(house(), prompt), (part: u8[]): boolean => {
+  let after = session.answer(session.held(dir()), look(house(), prompt), (part: u8[]): bool => {
     got.set(got.get().append(utf8.from_bytes_lossy(part.slice(1, part.len()))));
     return true;
-  }, (): boolean => true);
+  }, (): bool => true);
   return test.assert_eq([bad.starts_with("failed: picture: the file is not a picture that the module reads: ").to_string(), low, good, got.get().join("+")].join(" | "), ["true", "failed: session: the limit of an answer must be 1 or more", FIRST, "session: this model does not read pictures"].join(" | "));
 }
 

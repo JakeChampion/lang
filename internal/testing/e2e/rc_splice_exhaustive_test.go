@@ -9,11 +9,11 @@ func spliceExhaustiveSrc(n int) string {
 	return fmt.Sprintf(`enum Color { Red, Black }
 
 enum Tree {
-  Node(Color, Tree, i32, boolean, Tree),
+  Node(Color, Tree, i32, bool, Tree),
   Leaf,
 }
 
-function is_red(t: Tree): boolean {
+function is_red(t: Tree): bool {
   match (t) {
     Node(Red(), _, _, _, _) => {
       return true;
@@ -24,7 +24,7 @@ function is_red(t: Tree): boolean {
   }
 }
 
-function balance_left(l: Tree, k: i32, v: boolean, r: Tree): Tree {
+function balance_left(l: Tree, k: i32, v: bool, r: Tree): Tree {
   match (l) {
     Node(_, Node(Red(), lx, kx, vx, rx), ky, vy, ry) => {
       return Node(Red, Node(Black, lx, kx, vx, rx), ky, vy, Node(Black, ry, k, v, r));
@@ -41,7 +41,7 @@ function balance_left(l: Tree, k: i32, v: boolean, r: Tree): Tree {
   }
 }
 
-function balance_right(l: Tree, k: i32, v: boolean, r: Tree): Tree {
+function balance_right(l: Tree, k: i32, v: bool, r: Tree): Tree {
   match (r) {
     Node(_, Node(Red(), lx, kx, vx, rx), ky, vy, ry) => {
       return Node(Red, Node(Black, l, k, v, lx), kx, vx, Node(Black, rx, ky, vy, ry));
@@ -58,7 +58,7 @@ function balance_right(l: Tree, k: i32, v: boolean, r: Tree): Tree {
   }
 }
 
-function ins(t: Tree, k: i32, v: boolean): Tree {
+function ins(t: Tree, k: i32, v: bool): Tree {
   match (t) {
     Node(Red(), l, kx, vx, r) => {
       if (k < kx) {
@@ -101,11 +101,11 @@ function set_black(t: Tree): Tree {
   }
 }
 
-function insert(t: Tree, k: i32, v: boolean): Tree {
+function insert(t: Tree, k: i32, v: bool): Tree {
   return set_black(ins(t, k, v));
 }
 
-function fold(t: Tree, b: i32, f: (i32, boolean, i32) => i32): i32 {
+function fold(t: Tree, b: i32, f: (i32, bool, i32) => i32): i32 {
   match (t) {
     Node(_, l, k, v, r) => {
       return fold(r, f(k, v, fold(l, b, f)), f);
@@ -129,7 +129,7 @@ function make_tree(n: i32): Tree {
 }
 
 function count_true(t: Tree): i32 {
-  return fold(t, 0, (k: i32, v: boolean, r: i32): i32 => {
+  return fold(t, 0, (k: i32, v: bool, r: i32): i32 => {
     if (v) {
       return r + 1;
     }
@@ -154,11 +154,11 @@ function main(): i32 {
 func spliceCarriedSrc(n int) string {
 	return fmt.Sprintf(`enum Color { Red, Black }
 
-enum Tree { Leaf, Node(Color, Tree, i64, boolean, Tree) }
+enum Tree { Leaf, Node(Color, Tree, i64, bool, Tree) }
 
 enum Trees { NoTrees, Cons(Tree, Trees) }
 
-function fold(t: Tree, acc: i64, f: (i64, boolean, i64) => i64): i64 {
+function fold(t: Tree, acc: i64, f: (i64, bool, i64) => i64): i64 {
   match (t) {
     Leaf => {
       return acc;
@@ -169,7 +169,7 @@ function fold(t: Tree, acc: i64, f: (i64, boolean, i64) => i64): i64 {
   }
 }
 
-function balance1(kv: i64, vv: boolean, t: Tree, s: Tree): Tree {
+function balance1(kv: i64, vv: bool, t: Tree, s: Tree): Tree {
   match (s) {
     Leaf => {
       return Leaf;
@@ -186,7 +186,7 @@ function balance1(kv: i64, vv: boolean, t: Tree, s: Tree): Tree {
   }
 }
 
-function balance2(t: Tree, kv: i64, vv: boolean, s: Tree): Tree {
+function balance2(t: Tree, kv: i64, vv: bool, s: Tree): Tree {
   match (s) {
     Leaf => {
       return Leaf;
@@ -203,7 +203,7 @@ function balance2(t: Tree, kv: i64, vv: boolean, s: Tree): Tree {
   }
 }
 
-function is_red(t: Tree): boolean {
+function is_red(t: Tree): bool {
   match (t) {
     Node(Red(), _, _, _, _) => {
       return true;
@@ -214,7 +214,7 @@ function is_red(t: Tree): boolean {
   }
 }
 
-function ins(t: Tree, kx: i64, vx: boolean): Tree {
+function ins(t: Tree, kx: i64, vx: bool): Tree {
   match (t) {
     Leaf => {
       return Node(Red, Leaf, kx, vx, Leaf);
@@ -257,7 +257,7 @@ function set_black(t: Tree): Tree {
   }
 }
 
-function insert(t: Tree, k: i64, v: boolean): Tree {
+function insert(t: Tree, k: i64, v: bool): Tree {
   if (is_red(t)) {
     return set_black(ins(t, k, v));
   }
@@ -280,7 +280,7 @@ function make_tree(freq: i64, n: i64): Trees {
 }
 
 function count_true(t: Tree): i64 {
-  return fold(t, 0i64, (k: i64, v: boolean, r: i64): i64 => {
+  return fold(t, 0i64, (k: i64, v: bool, r: i64): i64 => {
     if (v) {
       return r + 1i64;
     }

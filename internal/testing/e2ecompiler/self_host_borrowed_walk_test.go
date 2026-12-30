@@ -13,15 +13,15 @@ import (
 // probe keeps its list after each walk.
 const borrowedWalkProg = `enum List { Nil, Cons(i32, List) }
 
-function has(xs: List, k: i32): boolean {
+function has(xs: List, k: i32): bool {
   return match (xs) { Nil => false, Cons(v, rest) => v == k || has(rest, k) };
 }
 
-function below(xs: List, k: i32): boolean {
+function below(xs: List, k: i32): bool {
   return match (xs) { Nil => true, Cons(v, rest) => v < k && below(rest, k) };
 }
 
-function far(xs: List, k: i32, gap: i32): boolean {
+function far(xs: List, k: i32, gap: i32): bool {
   match (xs) {
     Nil => {
       return true;

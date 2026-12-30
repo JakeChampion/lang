@@ -2,7 +2,7 @@ import "./ssa";
 import "./util";
 import "std/string";
 
-function readable(row: boolean[], values: i32[], id: i32): boolean {
+function readable(row: bool[], values: i32[], id: i32): bool {
   let slot = util.index_of_i32(values, id);
   return slot >= 0 && row[slot];
 }
@@ -43,14 +43,14 @@ pub function check(f: ssa.SFunc, producers: ssa.SFunc[], parameter_count: i32): 
 
 function availability(f: ssa.SFunc, values: i32[]): Graph {
   let bad = Graph { order: [], values: [], error: "invalid caller origin graph" };
-  let empty: boolean[] = [];
+  let empty: bool[] = [];
   let i = 0;
   while (i < values.len()) {
     empty = empty.append(false);
     i += 1;
   }
-  let rows: boolean[][] = [];
-  let done: boolean[] = [];
+  let rows: bool[][] = [];
+  let done: bool[] = [];
   for b in f.blocks {
     rows = rows.append(empty);
     done = done.append(false);

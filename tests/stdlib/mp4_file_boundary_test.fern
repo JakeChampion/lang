@@ -80,7 +80,7 @@ function large_offsets(): test.TestOutcome {
   return test.pass();
 }
 
-function rejects(bytes: u8[], length: i64, limits: mp4file.Limits): boolean {
+function rejects(bytes: u8[], length: i64, limits: mp4file.Limits): bool {
   let io = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 3);
   return match (mp4file.inspect_with(length, io.seek, io.read, limits)) { Err(_) => true, _ => false };
 }
@@ -284,7 +284,7 @@ function packet_budget(): test.TestOutcome {
   return test.fail("individual encoded packet exceeds metadata input budget");
 }
 
-function classified(bytes: u8[], wanted: pcm.AudioError): boolean {
+function classified(bytes: u8[], wanted: pcm.AudioError): bool {
   let reader = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 3);
   return match (mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits())) { Err(source.ReadAudio(actual)) => actual == wanted, _ => false };
 }

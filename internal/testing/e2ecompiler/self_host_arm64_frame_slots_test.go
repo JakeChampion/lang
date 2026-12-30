@@ -18,7 +18,7 @@ const arm64FrameSlotsProgram = `enum List { Nil, Cons(i64, List) }
 @noinline function total(xs: List): i64 {
     let sum: i64 = 0i64;
     let cur: List = xs;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
         match (cur) {
             Cons(x, rest) => { sum = noise(sum) % 1000i64 + x; cur = rest; },

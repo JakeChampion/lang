@@ -32,7 +32,7 @@ pub struct Entry { offset: i64, position: i64, bytes: i32, frames: i32 }
 
 pub opaque struct Index { info: wavpack.Info, entries: Entry[], bytes: i64, limits: Limits }
 
-pub opaque struct Builder { decoder: Option[input.Input], entries: Entry[], samples: i32[], started: boolean, done: boolean, limits: Limits }
+pub opaque struct Builder { decoder: Option[input.Input], entries: Entry[], samples: i32[], started: bool, done: bool, limits: Limits }
 
 pub enum BuildEvent { BuildPending, BuildReady(Index), BuildFinished }
 

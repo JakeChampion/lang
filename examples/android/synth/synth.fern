@@ -14,7 +14,7 @@ import "./patch";
 // the engine is full. `rate` is the frames of a second of the stream.
 // `play` starts the stream or stops it. `renewed` opens a new stream when
 // the device of the old one went away, and tells that it did.
-pub struct Device { send: (i64) => boolean, rate: () => f64, play: (boolean) => void, renewed: () => boolean }
+pub struct Device { send: (i64) => bool, rate: () => f64, play: (bool) => void, renewed: () => bool }
 
 // A finger on the keyboard: the note of its key, or -1 for no key, and how
 // loud it hit the key, from 0 to 1.
@@ -33,9 +33,9 @@ pub struct Point { x: f64, y: f64 }
 // screen, and `play` what the stream must do now. `check` tells that the
 // time came to look at the stream. `lost` counts the events that the
 // engine did not take.
-pub struct Model { preset: i32, low: i32, touches: Touch[], hold: boolean, point: Option[Point], out: i64[], load: boolean, shown: boolean, play: Option[boolean], check: boolean, lost: i32 }
+pub struct Model { preset: i32, low: i32, touches: Touch[], hold: bool, point: Option[Point], out: i64[], load: bool, shown: bool, play: Option[bool], check: bool, lost: i32 }
 
-pub enum Msg { Keys(Touch[]), Pad(ui.Finger[]), Sound(i32), Octave(i32), Hold, Shown(boolean), Tick }
+pub enum Msg { Keys(Touch[]), Pad(ui.Finger[]), Sound(i32), Octave(i32), Hold, Shown(bool), Tick }
 
 pub function start(): Model {
   return Model { preset: 0, low: 48, touches: [], hold: false, point: None, out: [], load: true, shown: true, play: None, check: false, lost: 0 };
@@ -76,7 +76,7 @@ function notes_of(touches: [Touch]): i32[] {
   return out;
 }
 
-function has(notes: [i32], note: i32): boolean {
+function has(notes: [i32], note: i32): bool {
   for n in notes {
     if (n == note) {
       return true;
@@ -117,7 +117,7 @@ function with_events(own m: Model, events: [i64]): own Model {
 
 // The app left the screen or came back. A stream that plays to nobody
 // uses the battery, so it stops, and each note stops with it.
-function shown(own m: Model, on: boolean): own Model {
+function shown(own m: Model, on: bool): own Model {
   if (on) {
     return Model { ...m, shown: true, play: Some(true) };
   }

@@ -157,7 +157,7 @@ function pairs(): string[] {
   ];
 }
 
-function positions_equal(a: i32[], b: i32[]): boolean {
+function positions_equal(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -184,7 +184,7 @@ function show(xs: i32[]): string {
   return out + "]";
 }
 
-function occurs_at(h: string, p: string, i: i32): boolean {
+function occurs_at(h: string, p: string, i: i32): bool {
   if (i + p.len() > h.len()) {
     return false;
   }
@@ -198,7 +198,7 @@ function occurs_at(h: string, p: string, i: i32): boolean {
   return true;
 }
 
-function contains_pos(xs: i32[], v: i32): boolean {
+function contains_pos(xs: i32[], v: i32): bool {
   let i = 0;
   while (i < xs.len()) {
     if (xs[i] == v) {

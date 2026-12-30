@@ -95,7 +95,7 @@ pub function event(e: android.Event): Option[Event] {
 
 // An item that a browser shows. A playable item plays, and an item that
 // is not playable opens to the items under it.
-pub struct Item { id: string, title: string, subtitle: string, playable: boolean }
+pub struct Item { id: string, title: string, subtitle: string, playable: bool }
 ```
 
 ### `the service`
@@ -106,7 +106,7 @@ A call that no loop takes deletes the reference that it made. A request that no 
 <<the service>>=
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
-function begin(e: jni.Env): boolean {
+function begin(e: jni.Env): bool {
   if (e.is_null()) {
     return false;
   }
@@ -201,7 +201,7 @@ pub function destroyed(e: jni.Env, service: usize): void {
 <<the loop>>=
 // Gives the service the token of the media session, and lets the service
 // go. A browser that waits connects then.
-pub function connect(ctx: usize, s: Service, token: jni.Global): boolean {
+pub function connect(ctx: usize, s: Service, token: jni.Global): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -231,7 +231,7 @@ pub function parent(ctx: usize, r: Request): string {
 
 // Answers the request `r` with `items`. It is false when the browser did
 // not get them.
-pub function answer(ctx: usize, r: Request, items: Item[]): boolean {
+pub function answer(ctx: usize, r: Request, items: Item[]): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -240,7 +240,7 @@ pub function answer(ctx: usize, r: Request, items: Item[]): boolean {
   return send(e, r, items);
 }
 
-function send(e: jni.Env, r: Request, items: Item[]): boolean {
+function send(e: jni.Env, r: Request, items: Item[]): bool {
   defer jni.delete_global_ref(e, r.held);
   match (bindings.classes(e)) {
     Ok(c) => {

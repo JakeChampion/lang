@@ -43,7 +43,7 @@ pub function (e: ReadError) to_string(): string {
 
 pub struct Limits { chunk_size: i32, max_buffer_bytes: i32 }
 
-pub struct Buffer { bytes: u8[], position: i32, eof: boolean, limits: Limits }
+pub struct Buffer { bytes: u8[], position: i32, eof: bool, limits: Limits }
 
 pub function default_limits(): Limits {
   return Limits { chunk_size: 16384, max_buffer_bytes: 65536 };
@@ -96,7 +96,7 @@ function extend(own buffer: Buffer, own chunk: u8[], count: i32): Buffer {
   return Buffer { bytes: bytes, position: 0, eof: chunk.len() == 0, limits: buffer.limits };
 }
 
-pub function (own buffer: Buffer) ensure(needed: i32, read: (i32) => Result[u8[], IoError]): Result[(Buffer, boolean), ReadError] {
+pub function (own buffer: Buffer) ensure(needed: i32, read: (i32) => Result[u8[], IoError]): Result[(Buffer, bool), ReadError] {
   if (needed < 0 || needed > buffer.limits.max_buffer_bytes) {
     return Err(ReadSize);
   }
@@ -115,7 +115,7 @@ pub function (own buffer: Buffer) ensure(needed: i32, read: (i32) => Result[u8[]
   return Ok((next, ready));
 }
 
-pub function (own buffer: Buffer) ensure_reader(needed: i32, reader: Reader): Result[(Buffer, boolean), ReadError] {
+pub function (own buffer: Buffer) ensure_reader(needed: i32, reader: Reader): Result[(Buffer, bool), ReadError] {
   return buffer.ensure(needed, (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
 }
 ```

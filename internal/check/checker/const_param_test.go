@@ -38,7 +38,7 @@ func TestConstParamStructAccepted(t *testing.T) {
 	for name, src := range map[string]string{
 		"annotation": `function f(): i32 { let r: Ring[4, string] = Ring { items: ["a"], head: 0 }; return cap(r); }`,
 		"written":    `function f(): i32 { return cap(Ring[0x10, i32] { items: [], head: 0 }); }`,
-		"method":     `function (r: Ring[N, T]) full(): boolean { return r.items.len() >= N; }`,
+		"method":     `function (r: Ring[N, T]) full(): bool { return r.items.len() >= N; }`,
 		"passed on":  `function g[const M: i32](x: i32): Ring[M, i32] { let r: Ring[M, i32] = Ring { items: [x], head: 0 }; return r; }`,
 		"nested":     `struct Pair[const N: i32] { a: Ring[N, i32], b: i32 } function f(): i32 { let p: Pair[3] = Pair { a: Ring { items: [1], head: 0 }, b: 1 }; return p.b; }`,
 	} {

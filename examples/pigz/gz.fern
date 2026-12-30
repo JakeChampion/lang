@@ -23,9 +23,9 @@ pub struct Options {
   strategy: i32,
   // The input bytes of one block (-b).
   block: i32,
-  rsync: boolean,
+  rsync: bool,
   // False for -i.
-  setdict: boolean,
+  setdict: bool,
   // 0 is one process for each CPU.
   procs: i32,
   // 0 for -q, 1 by default, and one more for each -v.
@@ -33,24 +33,24 @@ pub struct Options {
   // Bits 0 and 1 store the name and the time. Bits 2 and 3 restore them.
   // This is g.headis of pigz.
   headis: i32,
-  pipeout: boolean,
+  pipeout: bool,
   sufx: string,
   comment: Option[string],
   alias: string,
   // 0 compresses, 1 decompresses and 2 tests.
   decode: i32,
-  list: boolean,
-  keep: boolean,
-  force: boolean,
-  sync: boolean,
-  recurse: boolean,
+  list: bool,
+  keep: bool,
+  force: bool,
+  sync: bool,
+  recurse: bool,
   // 0 is gzip, 1 is zlib (-z) and 2 is zip (-K).
   form: i32,
   // The zopfli settings of -11: -I, -J, -O and -F.
   iterations: i32,
   maxsplits: i32,
-  blocksplitting: boolean,
-  splitlast: boolean,
+  blocksplitting: bool,
+  splitlast: bool,
   files: Option[string][],
   // The option that waits for its parameter, as a 1-based index into
   // "bpSIJAC", or 0.
@@ -198,7 +198,7 @@ function long_option(name: string): Option[string] {
 // The result of one argument: the options after it, and whether it was an
 // option or its parameter.
 enum Step {
-  Took(Options, boolean),
+  Took(Options, bool),
   Failed(Parsed),
 }
 
@@ -324,7 +324,7 @@ function letter(o: Options, c: u8): Step {
   };
 }
 
-function digit(c: u8): boolean {
+function digit(c: u8): bool {
   return c >= b'0' && c <= b'9';
 }
 
@@ -546,7 +546,7 @@ pub function justname(path: string): string {
 
 // The name that a decompression of `path` writes: the name in the header
 // for -N, else `path` without its compressed suffix, with .tar for .tgz.
-pub function decompressed_name(path: string, header_name: Option[u8[]], restore_name: boolean): string {
+pub function decompressed_name(path: string, header_name: Option[u8[]], restore_name: bool): string {
   if (restore_name) {
     if let Some(name) = header_name {
       // Filesystem names retain each byte of the member basename.
@@ -822,13 +822,13 @@ pub struct Header {
   zip_crc: i64,
   zip_clen: i64,
   zip_ulen: i64,
-  zip64: boolean,
+  zip64: bool,
 }
 
 // The read position of GET: a read past the end gives 0 and sets eof.
 struct In {
   at: i32,
-  eof: boolean,
+  eof: bool,
 }
 
 function get1(data: u8[], r: In): (i64, In) {
@@ -851,7 +851,7 @@ function get4(data: u8[], r: In): (i64, In) {
 }
 
 // SKIP: false when the input ends first.
-function skip(data: u8[], r: In, n: i64): (boolean, In) {
+function skip(data: u8[], r: In, n: i64): (bool, In) {
   if (r.at as i64 + n > data.len() as i64) {
     return (false, In { at: data.len(), eof: true });
   }
@@ -870,7 +870,7 @@ function no_header(form: i32, at: i32): Header {
 // get_header() at data[at:]. `save` keeps the name, the comment and the
 // time. `form` is the form before it, and `now` is the time for a zip time
 // of 0.
-pub function get_header(data: u8[], at: i32, save: boolean, form: i32, now: i64): Header {
+pub function get_header(data: u8[], at: i32, save: bool, form: i32, now: i64): Header {
   let h = no_header(form, at);
   if (at >= data.len()) {
     return h;
@@ -898,7 +898,7 @@ pub function get_header(data: u8[], at: i32, save: boolean, form: i32, now: i64)
 
 // It keeps the branches of get_header() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function zip_header_of(data: u8[], at: i32, save: boolean, h0: Header, now: i64): Header {
+function zip_header_of(data: u8[], at: i32, save: bool, h0: Header, now: i64): Header {
   let h = h0;
   let (sig, r) = get2(data, In { at: at, eof: false });
   if (r.eof) {
@@ -959,7 +959,7 @@ function zip_header_of(data: u8[], at: i32, save: boolean, h0: Header, now: i64)
 // read_extra(): the Zip64 lengths and the Unix time in a zip extra field.
 // It keeps the branches of read_extra() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function read_extra(data: u8[], r0: In, len0: i64, save: boolean, h0: Header): (Header, In) {
+function read_extra(data: u8[], r0: In, len0: i64, save: bool, h0: Header): (Header, In) {
   let h = h0;
   let r = r0;
   let len = len0;
@@ -1025,7 +1025,7 @@ function read_extra(data: u8[], r0: In, len0: i64, save: boolean, h0: Header): (
 }
 
 // Gzip's fixed prefix and optional length-delimited extra field fit in HEADER_NEED.
-function gzip_prefix(data: u8[], at: i32, save: boolean, h0: Header): (Header, i64, In) {
+function gzip_prefix(data: u8[], at: i32, save: bool, h0: Header): (Header, i64, In) {
   let h = h0;
   let (method, r1) = get1(data, In { at: at + 2, eof: false });
   let (flags, r2) = get1(data, r1);
@@ -1118,7 +1118,7 @@ pub struct Fail {
 pub struct Feed {
   buf: u8[],
   at: i32,
-  ended: boolean,
+  ended: bool,
   // The offset in the input of buf[0].
   start: i64,
   read: (i32) => Result[u8[], Fail],
@@ -1201,7 +1201,7 @@ pub struct Decoded {
   // The text after "pigz: " for a warning after the output, or "".
   warning: string,
   // True when a zip file holds more entries, which keeps the input.
-  keep: boolean,
+  keep: bool,
   // The comment of the first zip entry, from its central directory.
   comment: Option[u8[]],
 }
@@ -1241,7 +1241,7 @@ const SIG: i64 = 134695760;
 pub const HEADER_NEED: i32 = 131136;
 
 // The fixed prefix of each supported format fits in the initial read.
-pub function read_header(own feed: Feed, save: boolean, form: i32, now: i64): Result[(Feed, Header), Fail] {
+pub function read_header(own feed: Feed, save: bool, form: i32, now: i64): Result[(Feed, Header), Fail] {
   let f = fill(feed, HEADER_NEED)?;
   let at = f.at;
   if (f.buf.len() - at >= 2 && f.buf[at] == 31u8 && f.buf[at + 1] == 139u8) {
@@ -1253,7 +1253,7 @@ pub function read_header(own feed: Feed, save: boolean, form: i32, now: i64): Re
 
 // Gzip names and comments end at a NUL and can span any number of reads.
 // Discard unsaved fields as they arrive and include the terminators in FHCRC.
-function gzip_fields(own feed: Feed, save: boolean, first: Header): Result[(Feed, Header), Fail] {
+function gzip_fields(own feed: Feed, save: bool, first: Header): Result[(Feed, Header), Fail] {
   let f = feed;
   let at = f.at;
   let (h, flags, prefix) = gzip_prefix(f.buf, at, save, first);
@@ -1287,7 +1287,7 @@ function gzip_fields(own feed: Feed, save: boolean, first: Header): Result[(Feed
 }
 
 // None means the input ended before the terminating NUL.
-function gzip_text(own feed: Feed, crc: crc32.Crc32, checked: boolean, save: boolean): Result[(Feed, crc32.Crc32, Option[u8[]]), Fail] {
+function gzip_text(own feed: Feed, crc: crc32.Crc32, checked: bool, save: bool): Result[(Feed, crc32.Crc32, Option[u8[]]), Fail] {
   let f = feed;
   let value: u8[] = [];
   loop {
@@ -1313,7 +1313,7 @@ function gzip_text(own feed: Feed, crc: crc32.Crc32, checked: boolean, save: boo
   }
 }
 
-function finish_gzip_header(own feed: Feed, h: Header, checked: boolean, crc: crc32.Crc32): Result[(Feed, Header), Fail] {
+function finish_gzip_header(own feed: Feed, h: Header, checked: bool, crc: crc32.Crc32): Result[(Feed, Header), Fail] {
   if (!checked) {
     let header = Header { ...h, form: 0, next: feed.at };
     return Ok((feed, header));
@@ -1332,13 +1332,13 @@ function finish_gzip_header(own feed: Feed, h: Header, checked: boolean, crc: cr
 
 // The check of data in parts: CRC-32, or Adler-32 for zlib.
 struct Check {
-  adler: boolean,
+  adler: bool,
   crc: crc32.Crc32,
   value: u32,
   len: i64,
 }
 
-function new_check(adler: boolean): Check {
+function new_check(adler: bool): Check {
   return Check { adler: adler, crc: crc32.new(), value: 1u32, len: 0i64 };
 }
 
@@ -1363,7 +1363,7 @@ struct Inflated {
   error: Option[deflate.InflateError],
 }
 
-function inflate_member(own feed: Feed, adler: boolean, out: (u8[]) => Result[void, Fail]): Result[Inflated, Fail] {
+function inflate_member(own feed: Feed, adler: bool, out: (u8[]) => Result[void, Fail]): Result[Inflated, Fail] {
   let f = feed;
   let st = deflate.inflate_stream();
   let c = new_check(adler);
@@ -1393,7 +1393,7 @@ pub function infchk(own feed: Feed, first: Header, path: string, o: Options, now
 
 // Validate each trailer even when the caller does not need member statistics.
 // fern-lint: allow cyclomatic-complexity
-pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Options, now: i64, collect_members: boolean, out: (u8[]) => Result[void, Fail]): Result[Decoded, Fail] {
+pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Options, now: i64, collect_members: bool, out: (u8[]) => Result[void, Fail]): Result[Decoded, Fail] {
   let f = Feed { ...feed, at: first.next };
   let members: Member[] = [];
   let h = first;
@@ -1544,13 +1544,13 @@ function inflate_refusal(e: deflate.InflateError): string {
 }
 
 // The comment lookup for an input already in memory.
-pub function zip_comment(data: u8[], at: i32, check: u32, find: boolean): (boolean, Option[u8[]]) {
+pub function zip_comment(data: u8[], at: i32, check: u32, find: bool): (bool, Option[u8[]]) {
   let feed = Feed { ...memory_feed(data), at: at };
   return zip_entries(feed, check, find).unwrap_or((false, None));
 }
 
 // Whether a second local header follows, and optionally the first entry’s comment.
-pub function zip_entries(own f: Feed, check: u32, find: boolean): Result[(boolean, Option[u8[]]), Fail] {
+pub function zip_entries(own f: Feed, check: u32, find: bool): Result[(bool, Option[u8[]]), Fail] {
   f = fill(f, 4)?;
   let (sig, r) = get4(f.buf, In { at: f.at, eof: false });
   let another = !r.eof && sig == 67324752i64;
@@ -1842,7 +1842,7 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[void, Fai
 
 // The lines of a listing. `first` prints the title line before them.
 pub struct Listing {
-  first: boolean,
+  first: bool,
   text: u8[],
 }
 
@@ -1859,7 +1859,7 @@ pub function listing_time(now: i64): ListingTime {
 // `len` its compressed and original lengths, and `cont` for a member after
 // the first. `name` is the name in the header, if any.
 // It keeps the branches of show_info() of pigz in their order, to check against it.
-pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): Listing {
+pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): Listing {
   if (o.verbosity == 0) {
     return Listing { ...l, first: false };
   }
@@ -1873,7 +1873,7 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
 
 // Append one visible row directly to the caller's output buffer.
 // fern-lint: allow cyclomatic-complexity
-pub function append_info(row: usize, first: boolean, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: boolean, comment: Option[u8[]]): void {
+pub function append_info(row: usize, first: bool, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): void {
   if (first) {
     if (o.verbosity > 1) {
       buf_push(row, "method    check    timestamp    ");
@@ -1926,7 +1926,7 @@ function append_lengths(row: usize, clen: i64, len: i64): void {
 
 // The name in a listing: the name in the header, or the name of the input
 // without its suffix, cut to 48 bytes, or to 16 with -v.
-function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], cont: boolean): void {
+function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], cont: bool): void {
   if (cont) {
     buf_push(row, "<...>");
     return;
@@ -1957,7 +1957,7 @@ function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], co
 
 // The time in a listing: the month, the day and the time, or the year for
 // another year than now.
-function stamp_text(stamp: i64, clock: ListingTime, cont: boolean): string {
+function stamp_text(stamp: i64, clock: ListingTime, cont: bool): string {
   if (stamp == 0i64 || cont) {
     return "------ -----";
   }
@@ -2098,7 +2098,7 @@ const X2N_TABLE: u32[] = [
 
 // COMB of pigz: the check of two runs of data from the check of each, and
 // the length of the second. `adler` combines Adler-32, else CRC-32.
-pub function crc_combine(check1: u32, check2: u32, len2: i64, adler: boolean): u32 {
+pub function crc_combine(check1: u32, check2: u32, len2: i64, adler: bool): u32 {
   if (!adler) {
     // Each set bit in the byte count advances the first CRC by one
     // table factor. A power-of-two worker block needs just one multiply.

@@ -42,7 +42,7 @@ pub function words(bs: u8[]): string {
   }
 }
 
-pub function valid(text: string, count: i32): boolean {
+pub function valid(text: string, count: i32): bool {
   if (count < 0) {
     return false;
   }
@@ -71,7 +71,7 @@ pub function valid(text: string, count: i32): boolean {
   return digits > 0 && value <= 255 && words + 1 == count;
 }
 
-function invalid_digit(b: u8, digits: i32, value: i32): boolean {
+function invalid_digit(b: u8, digits: i32, value: i32): bool {
   return b < 48 as u8 || b > 57 as u8 || digits == 3 || digits > 0 && value == 0;
 }
 

@@ -135,7 +135,7 @@ pub struct Reading { kind: Kind, text: string }
 // A symbol in a line of runs. The symbol has the `count` runs from the run
 // `first`. `reversed` is true when the symbol reads from the end of the
 // line to its start.
-pub struct Span { reading: Reading, first: i32, count: i32, reversed: boolean }
+pub struct Span { reading: Reading, first: i32, count: i32, reversed: bool }
 
 impl error.Error for BarcodeError {}
 
@@ -228,12 +228,12 @@ const CODE39_STAR: i32 = 43;
 <<patterns>>=
 // Width `i` of the pattern `p` of `n` widths. With `flipped`, the pattern
 // has its widths in the opposite sequence.
-function width_at(p: i32, n: i32, i: i32, flipped: boolean): i32 {
+function width_at(p: i32, n: i32, i: i32, flipped: bool): i32 {
   let from_end = if (flipped) { i } else { n - 1 - i };
   return p >> 4 * from_end & 15;
 }
 
-function with_pattern(own out: u8[], p: i32, n: i32, flipped: boolean): u8[] {
+function with_pattern(own out: u8[], p: i32, n: i32, flipped: bool): u8[] {
   for i in 0..n {
     out = out.append(width_at(p, n, i, flipped) as u8);
   }
@@ -242,8 +242,8 @@ function with_pattern(own out: u8[], p: i32, n: i32, flipped: boolean): u8[] {
 
 // One boolean for each module of a symbol with these widths. A module of a
 // bar is true.
-pub function modules(widths: [u8]): boolean[] {
-  let out: boolean[] = [];
+pub function modules(widths: [u8]): bool[] {
+  let out: bool[] = [];
   for i in 0..widths.len() {
     let w = widths[i] as i32;
     for k in 0..w {
@@ -620,12 +620,12 @@ const PLUS: i32 = 43;
 
 const SLASH: i32 = 47;
 
-function code39_shift(c: i32): boolean {
+function code39_shift(c: i32): bool {
   return c == DOLLAR || c == PERCENT || c == PLUS || c == SLASH;
 }
 
 // Whether the full ASCII form writes the character `c` as itself.
-function code39_plain(c: i32): boolean {
+function code39_plain(c: i32): bool {
   return c != STAR && !code39_shift(c) && code39_index(c as u8) >= 0;
 }
 
@@ -791,7 +791,7 @@ function sum(runs: [f64], at: i32, n: i32): f64 {
 
 // The modules of the bars of the pattern `p` of `n` widths, whose first
 // width is a bar when `bar_first`.
-function bars_of(p: i32, n: i32, flipped: boolean, bar_first: boolean): i32 {
+function bars_of(p: i32, n: i32, flipped: bool, bar_first: bool): i32 {
   let bars = 0;
   for i in 0..n {
     if (i % 2 == 0 == bar_first) {
@@ -805,7 +805,7 @@ function bars_of(p: i32, n: i32, flipped: boolean, bar_first: boolean): i32 {
 // two adjacent runs, in modules of the width `unit`. With `flipped`, the
 // key is the key of the runs in the opposite sequence. It is -1 when a
 // sum is more than 15 modules.
-function key_of(runs: [f64], at: i32, n: i32, unit: f64, flipped: boolean): i32 {
+function key_of(runs: [f64], at: i32, n: i32, unit: f64, flipped: bool): i32 {
   let key = 0;
   let per = 1.0 / unit;
   for i in 0..n - 1 {
@@ -820,7 +820,7 @@ function key_of(runs: [f64], at: i32, n: i32, unit: f64, flipped: boolean): i32 
 
 // The distance from `bars`, which is the modules of the bars of some
 // runs, to the modules of the bars of the pattern `p`.
-function bars_off(bars: f64, p: i32, n: i32, flipped: boolean, bar_first: boolean): f64 {
+function bars_off(bars: f64, p: i32, n: i32, flipped: bool, bar_first: bool): f64 {
   let d = bars - bars_of(p, n, flipped, bar_first) as f64;
   return if (d < 0.0) { -d } else { d };
 }
@@ -828,7 +828,7 @@ function bars_off(bars: f64, p: i32, n: i32, flipped: boolean, bar_first: boolea
 // The index in `patterns` of the pattern that the `n` runs from `at` have,
 // or -1. Each pattern has `m` modules, and `n` is even. Each bar of the runs
 // is `grow` pixels wider than its modules.
-function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped: boolean, grow: f64): i32 {
+function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped: bool, grow: f64): i32 {
   let unit = sum(runs, at, n) / (m as f64);
   let key = if (unit <= 0.0) { -1 } else { key_of(runs, at, n, unit, flipped) };
   let mask = (1 << 4 * (n - 1)) - 1;
@@ -877,7 +877,7 @@ function bars_at(runs: [f64], at: i32, n: i32): f64 {
 
 // True when each sum of two adjacent runs of the `n` runs from `at` is 2
 // modules, as in a guard of an EAN symbol.
-function guard(runs: [f64], at: i32, n: i32, unit: f64): boolean {
+function guard(runs: [f64], at: i32, n: i32, unit: f64): bool {
   for i in 0..n - 1 {
     let pair = (runs[at + i] + runs[at + i + 1]) / unit;
     if (pair <= 1.25 || pair >= 2.75) {
@@ -934,7 +934,7 @@ function ean_half(runs: [f64], at: i32, half: i32, sets: i32, grow: f64): Option
 // True when the light run `i` is a quiet zone of `zone` pixels. A run at an
 // end of the line needs the width `unit` of one module only: the line does
 // not show the rest of the zone.
-function quiet(runs: [f64], i: i32, zone: f64, unit: f64): boolean {
+function quiet(runs: [f64], i: i32, zone: f64, unit: f64): bool {
   if (i == 0 || i == runs.len() - 1) {
     return runs[i] >= unit;
   }
@@ -943,7 +943,7 @@ function quiet(runs: [f64], i: i32, zone: f64, unit: f64): boolean {
 
 // True when the runs from `at` have the guards and the quiet zones of an
 // EAN symbol with `half` digits in each half.
-function ean_frame(runs: [f64], at: i32, half: i32): boolean {
+function ean_frame(runs: [f64], at: i32, half: i32): bool {
   let count = 11 + 8 * half;
   if (at + count >= runs.len()) {
     return false;
@@ -1004,7 +1004,7 @@ The reader finds the width that each bar gains from the two guards, as the EAN r
 <<upc-e decode>>=
 // True when the runs from `at` have the guards and the quiet zones of a
 // UPC-E symbol.
-function upc_e_frame(runs: [f64], at: i32): boolean {
+function upc_e_frame(runs: [f64], at: i32): bool {
   if (at + 33 >= runs.len()) {
     return false;
   }
@@ -1065,7 +1065,7 @@ function upc_e(runs: [f64], at: i32): Option[Span] {
 <<code 128 text>>=
 // The state of the reader of the characters of a Code 128 symbol. `once`
 // is true after one FNC4, and `latch` is true between two pairs of FNC4.
-struct Text128 { out: u8[], set: i32, shift: boolean, once: boolean, latch: boolean }
+struct Text128 { out: u8[], set: i32, shift: bool, once: bool, latch: bool }
 
 // `out` with the character U+0000 to U+00FF `c` in UTF-8.
 function with_latin(own out: u8[], c: i32): u8[] {
@@ -1084,7 +1084,7 @@ function fnc4(own t: Text128): Text128 {
 
 // The state after the function character `c` of set A or set B. `now` is
 // the set of this character.
-function control_ab(own t: Text128, c: i32, now: i32, first: boolean): Text128 {
+function control_ab(own t: Text128, c: i32, now: i32, first: bool): Text128 {
   if (c == SHIFT) {
     return Text128 { ...t, shift: true };
   }
@@ -1102,7 +1102,7 @@ function control_ab(own t: Text128, c: i32, now: i32, first: boolean): Text128 {
 }
 
 // The state after the character `c` of set A or set B.
-function text_ab(own t: Text128, c: i32, now: i32, first: boolean): Text128 {
+function text_ab(own t: Text128, c: i32, now: i32, first: bool): Text128 {
   if (c >= 96) {
     return control_ab(t, c, now, first);
   }
@@ -1112,7 +1112,7 @@ function text_ab(own t: Text128, c: i32, now: i32, first: boolean): Text128 {
 }
 
 // The state after the character `c` of set C.
-function text_c(own t: Text128, c: i32, first: boolean): Text128 {
+function text_c(own t: Text128, c: i32, first: bool): Text128 {
   if (c < 100) {
     return Text128 { ...t, out: t.out.append((48 + c / 10) as u8).append((48 + c % 10) as u8) };
   }

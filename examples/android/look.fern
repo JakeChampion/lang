@@ -8,7 +8,7 @@ import "./matrix";
 
 pub struct Rect { x: i32, y: i32, w: i32, h: i32 }
 
-pub function contains(r: Rect, x: f32, y: f32): boolean {
+pub function contains(r: Rect, x: f32, y: f32): bool {
   return x >= r.x as f32 && y >= r.y as f32 && x < (r.x + r.w) as f32 && y < (r.y + r.h) as f32;
 }
 

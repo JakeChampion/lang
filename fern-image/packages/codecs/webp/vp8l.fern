@@ -233,7 +233,7 @@ function add_channel(a: u8, b: u8): u8 {
   return (a as i32 + b as i32 & 255) as u8;
 }
 
-function read_palette(input: [u8], next: i64, restore_green: boolean): Result[(pixels.Pixel[], i64), DecodeError] {
+function read_palette(input: [u8], next: i64, restore_green: bool): Result[(pixels.Pixel[], i64), DecodeError] {
   let size = field(input, next, 8)?;
   let count = size.value as i32 + 1;
   // An auxiliary image has a color-cache flag and no meta-prefix flag.
@@ -260,7 +260,7 @@ function copy_first_row(own data: u8[], row: i32, stride: i32): u8[] {
   return data;
 }
 
-pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => boolean): Result[pixels.Image, DecodeError] {
+pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => bool): Result[pixels.Image, DecodeError] {
   if (cancelled()) {
     return Err(Cancelled);
   }

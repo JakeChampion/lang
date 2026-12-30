@@ -22,7 +22,7 @@ function bytes(h: string): u8[] {
 
 // One vector. A key, nonce or tag size the module does not take must be
 // refused, so a valid vector of such a size passes only through an error.
-function check(key: string, iv: string, aad: string, msg: string, sealed: string, want: i32, supported: boolean, id: i32): string {
+function check(key: string, iv: string, aad: string, msg: string, sealed: string, want: i32, supported: bool, id: i32): string {
   let tc = "tc " + id.to_string() + ": ";
   let Ok(k) = chacha20poly1305.key(bytes(key)) else {
     if (supported) {

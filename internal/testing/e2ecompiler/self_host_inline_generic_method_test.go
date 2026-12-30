@@ -10,7 +10,7 @@ import (
 
 const inlineGenericMethodProgram = `import "std/result";
 trait Num { function of(s: str, k: i32): Result[Self, i32]; }
-function work(s: str, k: i32, signed: boolean, limit: i32): (i32, boolean) {
+function work(s: str, k: i32, signed: bool, limit: i32): (i32, bool) {
   let v = 0;
   let i = 0;
   if (s.len() == 0) { return (0, false); }

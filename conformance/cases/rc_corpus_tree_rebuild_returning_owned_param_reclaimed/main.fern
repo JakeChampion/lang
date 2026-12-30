@@ -56,7 +56,7 @@ function join(l: Node, k: i32, v: i32, r: Node): Node {
 }
 
 @noinline
-function filter(t: Node, keep_even: boolean): Node {
+function filter(t: Node, keep_even: bool): Node {
     match (t) {
         Tip => { return t; },
         Bin(l, k, v, r, s) => {

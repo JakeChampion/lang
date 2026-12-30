@@ -15,7 +15,7 @@ const shapeTestProg = `enum Shape { Dot, Line(i64), Box(i64, i64), Cube(i64, i64
   return match (s) { Dot => 1i64, Line(a) => 10i64 + a, Box(a, b) => 100i64 + a + b, Cube(a, b, c) => 1000i64 + a + b + c };
 }
 
-@noinline function is_box(s: Shape): boolean {
+@noinline function is_box(s: Shape): bool {
   return match (s) { Box(_, _) => true, _ => false };
 }
 

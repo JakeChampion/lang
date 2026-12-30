@@ -14,7 +14,7 @@ pub function at(fields: Field[], name: string): i32 {
   return -1;
 }
 
-pub function has(fields: Field[], name: string): boolean {
+pub function has(fields: Field[], name: string): bool {
   return at(fields, name) >= 0;
 }
 

@@ -128,7 +128,7 @@ function small(b: [u8]): i64 {
 
 // The magnitude of an SSH mpint, big-endian with no leading zeros, and
 // whether the mpint is negative. Go's parseInt reads a two's complement.
-function magnitude(m: [u8]): (u8[], boolean) {
+function magnitude(m: [u8]): (u8[], bool) {
   if (m.len() == 0 || m[0] < 128) {
     let at = 0;
     while (at < m.len() && m[at] == 0) {
@@ -311,7 +311,7 @@ const W_U32: i32 = 4;
 // Go's ssh.Unmarshal of the struct `name` with the fields `spec`: the value
 // of each field, and the bytes after them. A struct with no `ssh:"rest"`
 // field must use all of the bytes.
-function unmarshal_wire(w: Wire, name: string, spec: WireField[], has_rest: boolean): Result[(u8[][], u8[]), string] {
+function unmarshal_wire(w: Wire, name: string, spec: WireField[], has_rest: bool): Result[(u8[][], u8[]), string] {
   if (w.at == w.b.len()) {
     return Err("ssh: parse error in message type 0");
   }
@@ -368,7 +368,7 @@ function nist_curve(name: string): Option[Curve] {
 
 // elliptic.Unmarshal of a NIST curve: an uncompressed point with each
 // coordinate below p, on the curve y² = x³ - 3x + b.
-function on_curve(c: Curve, point: [u8]): boolean {
+function on_curve(c: Curve, point: [u8]): bool {
   if (point.len() != 1 + 2 * c.size || point[0] != 4u8) {
     return false;
   }
@@ -509,7 +509,7 @@ function tuples(b: [u8]): Result[void, string] {
 
 // ssh's parseSignatureBody with no bytes after it: a format and a blob. A
 // signature of a security key keeps the bytes after its blob.
-function signature_body(b: [u8]): boolean {
+function signature_body(b: [u8]): bool {
   let Some((v, format)) = read_string(wire_of(b)) else {
     return false;
   };
@@ -606,7 +606,7 @@ pub function parse_public(b: [u8]): Result[Public, string] {
   return Ok(OtherPublic(t));
 }
 
-function blank(c: u8): boolean {
+function blank(c: u8): bool {
   return c == b' ' || c == b'\t';
 }
 
@@ -1056,7 +1056,7 @@ pub function unwrap(st: format.Stanza, id: Identity): format.Unwrapped {
 
 // The check of an encrypted SSH key on the stanzas: age asks for its
 // passphrase only when a stanza has its type and its fingerprint.
-pub function encrypted_match(stanzas: format.Stanza[], k: Public): Result[boolean, string] {
+pub function encrypted_match(stanzas: format.Stanza[], k: Public): Result[bool, string] {
   let kind = k.kind();
   let wire = match (k) {
     Ed25519Public(w, _) => w,
@@ -1079,7 +1079,7 @@ pub function encrypted_match(stanzas: format.Stanza[], k: Public): Result[boolea
 
 // A PEM block: its type, whether its headers mark it encrypted, its
 // DEK-Info header, and its bytes.
-struct Pem { kind: string, encrypted: boolean, dek: Option[string], bytes: u8[] }
+struct Pem { kind: string, encrypted: bool, dek: Option[string], bytes: u8[] }
 
 function index_from(b: [u8], s: string, from: i32): i32 {
   let n = s.len();
@@ -1105,7 +1105,7 @@ function line_end(b: [u8], at: i32): i32 {
 // The body of a PEM block, with its header lines. A line with a ":" is a
 // header, before the first line that has none. The result holds whether the
 // Proc-Type header says ENCRYPTED, the DEK-Info header, and the body.
-function pem_body(b: [u8], from: i32, to: i32): (boolean, Option[string], u8[]) {
+function pem_body(b: [u8], from: i32, to: i32): (bool, Option[string], u8[]) {
   let encrypted = false;
   let dek: Option[string] = None;
   let body: u8[] = [];
@@ -1320,7 +1320,7 @@ pub enum Parsed {
 const OPENSSH_MAGIC: string = "openssh-key-v1\x00";
 
 // ssh's checkOpenSSHKeyPadding: the bytes 1, 2, 3 and on.
-function padding_ok(pad: [u8]): boolean {
+function padding_ok(pad: [u8]): bool {
   for i in 0..pad.len() {
     if (pad[i] as i32 != i + 1) {
       return false;
@@ -1489,7 +1489,7 @@ function openssh_with(b: [u8], passphrase: Option[u8[]]): Parsed {
 }
 
 // The private key matches the public key.
-pub function same_public(k: Private, p: Public): boolean {
+pub function same_public(k: Private, p: Public): bool {
   let (a, b) = match (k) {
     Ed25519Private(q, _) => (wire_of_public(q), wire_of_public(p)),
     RsaPrivate(q, _) => (wire_of_public(q), wire_of_public(p)),
@@ -1576,12 +1576,12 @@ function key_types(): goasn1.Type[] {
 }
 
 // True when asn1.Unmarshal of `der` into the type `t` gives no error.
-function parses_as(der: [u8], t: i32): boolean {
+function parses_as(der: [u8], t: i32): bool {
   return goasn1.unmarshal(der, key_types(), t).is_ok();
 }
 
 // True for an INTEGER above zero: big.Int's Sign() > 0.
-function above_zero(v: goasn1.Value): boolean {
+function above_zero(v: goasn1.Value): bool {
   if (v.content.len() == 0 || v.content[0] >= 128u8) {
     return false;
   }
@@ -1620,7 +1620,7 @@ function mark_rsa(secrets: [u8[]]): void {
 
 // Go's x509.ParsePKCS1PrivateKey, and true when its error is an
 // asn1.StructuralError.
-function pkcs1_parse(der: [u8]): (Parsed, boolean) {
+function pkcs1_parse(der: [u8]): (Parsed, bool) {
   let v = match (goasn1.unmarshal(der, key_types(), PKCS1)) {
     Ok((values, end)) => {
       if (end < der.len()) {

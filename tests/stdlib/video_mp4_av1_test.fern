@@ -37,7 +37,7 @@ function reference(): test.TestOutcome {
   return test.pass();
 }
 
-function expect(bytes: [u8], error: frame.VideoError): boolean {
+function expect(bytes: [u8], error: frame.VideoError): bool {
   return match (configuration.inspect(bytes, frame.default_limits())) { Err(value) => value == error, _ => false };
 }
 
@@ -60,7 +60,7 @@ function headers(): test.TestOutcome {
   return test.pass();
 }
 
-function sequence_envelope(bytes: u8[]): boolean {
+function sequence_envelope(bytes: u8[]): bool {
   for cut in 5..bytes.len() {
     if (configuration.inspect(bytes[:cut], frame.default_limits()).is_ok()) {
       return false;
@@ -119,15 +119,15 @@ function opaque_obus(): test.TestOutcome {
   return test.pass();
 }
 
-function same_packet(p: mp4.Packet, e: vectors.Packet): boolean {
+function same_packet(p: mp4.Packet, e: vectors.Packet): bool {
   return p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0;
 }
 
-function same_description(config: mp4.Description, v: vectors.File): boolean {
+function same_description(config: mp4.Description, v: vectors.File): bool {
   return config.codec == mp4.AV1 && config.format == frame.Format { width: 64, height: 36 } && config.config.length_size == 0 && hex.encode(config.config.csd0) == v.config && config.config.csd1.len() == 0;
 }
 
-function packet_metadata(index: mp4.Index, v: vectors.File): boolean {
+function packet_metadata(index: mp4.Index, v: vectors.File): bool {
   if (index.tracks.len() != 1) {
     return false;
   }

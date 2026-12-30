@@ -21,7 +21,7 @@ function main(): i32 {
     let w: W = W { n: 1 };
     let names: string[] = w.empty[string]();
     let bag: Bag[i32] = Bag { items: [1, 2, 3] };
-    let flags: boolean[] = bag.none[boolean]();
+    let flags: bool[] = bag.none[bool]();
     print((names.len() + flags.len() + bag.items.len() + w.n).to_string());
     return 0;
 }

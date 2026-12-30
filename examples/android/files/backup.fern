@@ -74,7 +74,7 @@ pub function open(text: string, password: string): Result[(files.Prefs, files.Sa
 }
 
 // Writes the backup file at `path`, and gives true when the file is there.
-pub function write(p: files.Prefs, servers: files.Saved[], password: string, salt: u8[], path: string): boolean {
+pub function write(p: files.Prefs, servers: files.Saved[], password: string, salt: u8[], path: string): bool {
   let Ok(text) = seal(p, servers, password, salt) else {
     return false;
   };

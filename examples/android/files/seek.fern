@@ -19,7 +19,7 @@ pub const MOST_BYTES: i32 = 262144;
 const MOST_PARTS: i32 = 40;
 
 // True when the bytes are text: they have no byte 0.
-pub function is_text(data: u8[]): boolean {
+pub function is_text(data: u8[]): bool {
   for b in data {
     if (b == 0u8) {
       return false;
@@ -28,7 +28,7 @@ pub function is_text(data: u8[]): boolean {
   return data.len() > 0;
 }
 
-function document_holds(place: store.Place, path: string, want: string): boolean {
+function document_holds(place: store.Place, path: string, want: string): bool {
   let part = 0;
   let parts = 1;
   while (part < parts && part < MOST_PARTS) {
@@ -45,7 +45,7 @@ function document_holds(place: store.Place, path: string, want: string): boolean
 }
 
 // True when the file at `path` holds `want`, a text in small letters.
-pub function holds(place: store.Place, path: string, want: string): boolean {
+pub function holds(place: store.Place, path: string, want: string): bool {
   if (doc.reads(path)) {
     return document_holds(place, path, want);
   }
@@ -58,7 +58,7 @@ pub function holds(place: store.Place, path: string, want: string): boolean {
 // The files below `path` that hold `needle`, with no regard to the size of
 // the letters, and false when the folder has more files than the search
 // reads. The name of each file is its path below the folder.
-pub function inside(place: store.Place, path: string, needle: string): Result[(smb.Entry[], boolean), string] {
+pub function inside(place: store.Place, path: string, needle: string): Result[(smb.Entry[], bool), string] {
   let want = needle.to_lower();
   let (files, all) = usage.walk(place, path)?;
   let out: smb.Entry[] = [];

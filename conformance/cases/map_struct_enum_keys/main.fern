@@ -31,7 +31,7 @@ function main(): i32 {
     m = m.insert(Name { first: "ada", rank: 1 }, 99);
     if (m.len() != 2) { return 6; }
     if (m.get_or(Name { first: "ada", rank: 1 }, -1) != 99) { return 7; }
-    let removed: boolean = m.contains(Name { first: "ada", rank: 1 });
+    let removed: bool = m.contains(Name { first: "ada", rank: 1 });
     let m2 = m.remove(Name { first: "ada", rank: 1 });
     m = m2;
     if (!removed) { return 8; }

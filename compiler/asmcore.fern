@@ -72,11 +72,11 @@ pub struct EmitState {
   str_ns: string,
   // The state emits one part of the functions, and its numbers are not final.
   // `with_part` puts the numbers of the whole output in their places.
-  part: boolean,
+  part: bool,
   switches: Switches,
   // The output is one unit of several, and another unit can have the runtime.
   // A unit cannot ask that runtime for a routine that only some programs use.
-  split_units: boolean,
+  split_units: bool,
   sym_addrs: string[],
   cfi_stubs: string[],
   cfi_sigs: i32[],
@@ -93,7 +93,7 @@ pub struct EmitState {
   secondary: string,
   // The program calls __user_run: a kernel image then holds the lower-level
   // trap entries.
-  user_mode: boolean,
+  user_mode: bool,
   const_aggs: string[],
   const_agg_ix: util.NameIndex,
   ssa_frame: i32,
@@ -101,9 +101,9 @@ pub struct EmitState {
   // For each frame slot of an SSA function, the %rbp offset of the stack
   // argument that has the slot as its home, or 0.
   ssa_arg_homes: i32[],
-  lane_consts: boolean,
+  lane_consts: bool,
   shuffle_masks: string[],
-  ssa_lane_slots: boolean[],
+  ssa_lane_slots: bool[],
   ssa_trap_suffix: string,
   ssa_x0: i32,
   // The last 64-bit load from a frame slot, and the output position after
@@ -111,20 +111,20 @@ pub struct EmitState {
   slot_load_at: i32,
   slot_load_reg: string,
   slot_load_disp: i32,
-  ssa_boxed: boolean[],
-  ssa_even: boolean[],
+  ssa_boxed: bool[],
+  ssa_even: bool[],
   // The integer constants of the function and their values. A read of a
   // spilled constant writes the value again and does not load its slot.
-  ssa_konst: boolean[],
+  ssa_konst: bool[],
   ssa_konst_value: i64[],
   reg_entries: irtables.SigReg,
   float_abi: irtables.SigReg,
   float_abi_masks: string[],
   leaves: ssa.Leaves,
-  retain_prepared: boolean,
+  retain_prepared: bool,
   prepared: ssaprepare.Emitted[],
   memo: rcmemo.Memo,
-  retain_sites: boolean,
+  retain_sites: bool,
   native_sites: ssaprepare.UniqueSite[],
   capture: usize,
   missed: usize,
@@ -134,46 +134,46 @@ pub struct EmitState {
   cold_out: usize,
   cold_recs: usize,
   cold_home: usize,
-  cold_in: boolean,
+  cold_in: bool,
   cold_dw: i64,
   nlab: i32,
   rt_lower: (parser.Module) => physicalbody.Lowered,
   runtime_units: RuntimeUnits,
   runtime_target: string,
   named: util.NameIndex,
-  rc_free_debug: boolean,
-  rc_trace: boolean,
-  rc_trace_deep: boolean,
-  sanitize: boolean,
-  sandbox: boolean,
-  leak_check: boolean,
-  backtrace: boolean,
+  rc_free_debug: bool,
+  rc_trace: bool,
+  rc_trace_deep: bool,
+  sanitize: bool,
+  sandbox: bool,
+  leak_check: bool,
+  backtrace: bool,
   profile: i32,
   // The bit of each register that the SSA allocator does not use.
   ssa_deny: i64,
-  ssa_report: boolean,
+  ssa_report: bool,
   ssa_alloc: string,
   // False when x86-64 SHA-256 and SHA-1 take std/crypto's rounds in place of
   // the SHA extensions, which valgrind cannot decode.
-  sha_ext: boolean,
-  cover: boolean,
-  symbols: boolean,
-  optimize: boolean,
-  var_rows: boolean,
-  shared: boolean,
-  size: boolean,
-  harden: boolean,
-  pie: boolean,
+  sha_ext: bool,
+  cover: bool,
+  symbols: bool,
+  optimize: bool,
+  var_rows: bool,
+  shared: bool,
+  size: bool,
+  harden: bool,
+  pie: bool,
   heap_limit: i64,
   cpu_limit: i64,
   quarantine: i64,
-  dw_first: boolean,
+  dw_first: bool,
   // The last position, as sourcepos.pack gives it.
   dw_pos: i64,
   inlines: InlineTab,
   line_maps: util.LineMap[],
   debug_rows: string[],
-  rt_owned_allocs: boolean,
+  rt_owned_allocs: bool,
   syscalls: i32[],
   raw_syscall: string,
 }
@@ -205,7 +205,7 @@ pub function finish_unique_site(s: EmitState, h: usize, outer: usize, site: ssap
   return s.write(text);
 }
 
-pub function finish_native_text(s: EmitState, h: usize, outer: usize, sites: ssaprepare.UniqueSite[], retaining: boolean): EmitState {
+pub function finish_native_text(s: EmitState, h: usize, outer: usize, sites: ssaprepare.UniqueSite[], retaining: bool): EmitState {
   let text = buf_take(h);
   buf_free(h);
   let at = s.prepared.len() - 1;
@@ -439,7 +439,7 @@ function bpf_jump(s: EmitState, code: i32, jt: i32, jf: i32, k: string): EmitSta
   return s.write("    .long " + util.i32_to_string(code + jt * 65536 + jf * 16777216) + ", " + k + "\n");
 }
 
-pub function (s: EmitState) has_named(name: string): boolean {
+pub function (s: EmitState) has_named(name: string): bool {
   return s.named.has(name);
 }
 
@@ -550,19 +550,19 @@ pub function (s: EmitState) float_mask(label: string): string {
   return s.float_abi_masks[i];
 }
 
-pub function float_param(mask: string, p: i32): boolean {
+pub function float_param(mask: string, p: i32): bool {
   return p < mask.len() && mask[p] == b'f';
 }
 
-pub function float_result(mask: string): boolean {
+pub function float_result(mask: string): bool {
   return mask.len() > 0 && mask[mask.len() - 1] == b'f';
 }
 
-pub function lane_param(mask: string, p: i32): boolean {
+pub function lane_param(mask: string, p: i32): bool {
   return p < mask.len() && mask[p] == b'v';
 }
 
-pub function has_lane_param(mask: string): boolean {
+pub function has_lane_param(mask: string): bool {
   let p = 0;
   while (p < mask.len() && mask[p] != b'|') {
     if (mask[p] == b'v') {
@@ -573,7 +573,7 @@ pub function has_lane_param(mask: string): boolean {
   return false;
 }
 
-pub function lane_result(mask: string): boolean {
+pub function lane_result(mask: string): bool {
   return mask.len() > 0 && mask[mask.len() - 1] == b'v';
 }
 
@@ -774,11 +774,11 @@ function ssa_deny_env(): i64 {
   }
 }
 
-pub function sanitize_on(): boolean {
+pub function sanitize_on(): bool {
   return envflag.on("FERN_SANITIZE");
 }
 
-pub function sandbox_on(): boolean {
+pub function sandbox_on(): bool {
   return envflag.on("FERN_SANDBOX");
 }
 
@@ -797,18 +797,18 @@ pub function max_owned_stack_depth(): i32 {
 
 // Under -sanitize the heap census checks that the context that runs it owns
 // the heap. An executable owns the stack mapping that its start makes.
-pub function owner_by_stack(s: EmitState): boolean {
+pub function owner_by_stack(s: EmitState): bool {
   return s.sanitize && owns_stack(s);
 }
 
 // The start code maps a stack of stack_size() bytes, with a guard of
 // stack_guard() bytes at its foot, and __fern_stack_top holds its top.
-pub function owns_stack(s: EmitState): boolean {
+pub function owns_stack(s: EmitState): bool {
   return !s.shared && process_entry(s);
 }
 
 // A shared object owns the thread that holds the turn on the busy lock.
-pub function owner_by_thread(s: EmitState): boolean {
+pub function owner_by_thread(s: EmitState): bool {
   return s.sanitize && s.shared;
 }
 
@@ -819,7 +819,7 @@ pub function san_owner_message(): string {
 
 // Under -sanitize on a host an atomic access checks that its address is a
 // multiple of 8. arm64 faults on a misaligned atomic, and x86-64 splits the lock.
-pub function san_atomic_check(s: EmitState): boolean {
+pub function san_atomic_check(s: EmitState): bool {
   return s.sanitize && process_entry(s);
 }
 
@@ -843,7 +843,7 @@ pub function san_misaligned_message(): string {
   return "fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)";
 }
 
-pub function backtrace_on(): boolean {
+pub function backtrace_on(): bool {
   match (env("FERN_BACKTRACE")) {
     Some(v) => {
       return envflag.value_on(v);
@@ -854,15 +854,15 @@ pub function backtrace_on(): boolean {
   }
 }
 
-pub function size_on(): boolean {
+pub function size_on(): bool {
   return envflag.on("FERN_SIZE");
 }
 
-pub function leak_check_on(): boolean {
+pub function leak_check_on(): bool {
   return envflag.on("FERN_LEAKCHECK");
 }
 
-pub struct Switches { backtrace: boolean, sanitize: boolean, sandbox: boolean, cover: boolean, symbols: boolean, optimize: boolean, leak_check: boolean, rc_free_debug: boolean, rc_trace: boolean, rc_trace_deep: boolean, var_rows: boolean, shared: boolean, size: boolean, harden: boolean, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: boolean, profile: string, target: string, line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: boolean, jobs: i32, quick: boolean }
+pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: string, line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool }
 
 // The -sanitize quarantine budget in bytes when no -quarantine was given: 64 MiB.
 pub function quarantine_default(): i64 {
@@ -976,7 +976,7 @@ pub function inline_table(s: EmitState): string {
   return lines.join("");
 }
 
-function flag01(on: boolean): string {
+function flag01(on: bool): string {
   if (on) {
     return "1";
   }
@@ -997,7 +997,7 @@ pub function switches_manifest(sw: Switches): string {
 
 // flags: harden, pie, sanitize, backtrace, size, shared, sandbox, cover,
 // symbols, optimize, in that order. profiling is the FERN_PROFILE mode.
-function manifest_line(target: string, profile: string, flags: boolean[], heap_limit: i64, quarantine: i64, cpu_limit: i64, profiling: i32): string {
+function manifest_line(target: string, profile: string, flags: bool[], heap_limit: i64, quarantine: i64, cpu_limit: i64, profiling: i32): string {
   let names = ["harden", "pie", "sanitize", "backtrace", "size", "shared", "sandbox", "cover", "symbols", "optimize"];
   let out = "FERNBUILD1 target=" + target + " profile=" + profile;
   for i in 0..names.len() {
@@ -1010,15 +1010,15 @@ pub function emit_build_manifest(s: EmitState): EmitState {
   return s.write("    .section .rodata\n__fern_build:\n    .ascii \"" + build_manifest(s) + "\\n\"\n    .text\n");
 }
 
-pub function rc_free_debug_on(): boolean {
+pub function rc_free_debug_on(): bool {
   return util.debug_flag("FERN_DEBUG_RC_FREE", "FERN_RC_FREE_DEBUG");
 }
 
-pub function rc_trace_on(): boolean {
+pub function rc_trace_on(): bool {
   return util.debug_flag("FERN_DEBUG_RC_TRACE", "FERN_RC_TRACE");
 }
 
-pub function rc_trace_deep_on(): boolean {
+pub function rc_trace_deep_on(): bool {
   return util.debug_flag("FERN_DEBUG_RC_TRACE_DEEP", "FERN_RC_TRACE_DEEP");
 }
 
@@ -1169,7 +1169,7 @@ pub function buf_helper(kind: i32): string {
   return "__fern_" + ir.kind_name(kind);
 }
 
-pub function buf_table_helper(kind: i32, packed: boolean): string {
+pub function buf_table_helper(kind: i32, packed: bool): string {
   if (packed && kind == ir.K_BUF_TAKE_BYTES) {
     return "__fern_buf_take_bytes_u8";
   }
@@ -1228,7 +1228,7 @@ pub function (s: EmitState) cold_flush(): EmitState {
   return s.write(text);
 }
 
-pub struct ColdStart { state: EmitState, moved: boolean }
+pub struct ColdStart { state: EmitState, moved: bool }
 
 // Sends the writes to the slow-path section when the function has one and
 // the body sink is current. moved is false when the writes stay in line.
@@ -1250,7 +1250,7 @@ pub function (s: EmitState) cold_begin(): ColdStart {
 }
 
 // Ends the writes that cold_begin moved.
-pub function (s: EmitState) cold_end(moved: boolean): EmitState {
+pub function (s: EmitState) cold_end(moved: bool): EmitState {
   if (!moved) {
     return s;
   }
@@ -1275,7 +1275,7 @@ pub function (s: EmitState) runtime_pass(missed: usize): EmitState {
 
 // Ends the runtime pass `t` that started from `home`. When `keep` is true,
 // the text and the records of the pass go to the sinks of `home`.
-pub function runtime_kept(t: EmitState, home: EmitState, keep: boolean): EmitState {
+pub function runtime_kept(t: EmitState, home: EmitState, keep: bool): EmitState {
   let sink = if (home.capture != 0 as usize) { t.capture } else { t.out };
   let text = buf_take(sink);
   buf_free(sink);
@@ -1304,7 +1304,7 @@ pub function (s: EmitState) release(): void {
   buf_free(s.out);
 }
 
-pub function (s: EmitState) records(): boolean {
+pub function (s: EmitState) records(): bool {
   return s.recs != 0 as usize && s.capture == 0 as usize;
 }
 
@@ -1984,7 +1984,7 @@ pub function with_providers(s: EmitState, mod: parser.Module): EmitState {
 
 // A kernel or a loader enters the artifact as a process. Only then can the
 // runtime make syscalls and own the startup.
-pub function process_entry(s: EmitState): boolean {
+pub function process_entry(s: EmitState): bool {
   return platforms.entry_shape(s.build_target) == "process";
 }
 
@@ -1995,7 +1995,7 @@ pub function irq_region_bytes(): i32 {
 }
 
 // A kernel image starts at a reset vector, with no stack and no process.
-pub function reset_entry(s: EmitState): boolean {
+pub function reset_entry(s: EmitState): bool {
   return platforms.entry_shape(s.build_target) == "reset";
 }
 
@@ -2024,15 +2024,15 @@ pub const KERNEL_SHARED: string = "262144";
 pub const KERNEL_PART: string = "16";
 
 // True for a target whose matrix kernels start helper threads.
-pub function kernel_threads(s: EmitState): boolean {
+pub function kernel_threads(s: EmitState): bool {
   return s.build_target == "x86-64-linux" || s.build_target == "arm64-linux" || is_android(s.build_target);
 }
 
-pub function is_android(target: string): boolean {
+pub function is_android(target: string): bool {
   return target == "arm64-android" || target == "x86-64-android";
 }
 
-pub function vdso_wanted(s: EmitState, t: string): boolean {
+pub function vdso_wanted(s: EmitState, t: string): bool {
   return t != "arm64-darwin" && s.any_need(["monotonic_ns", "now_unix_ms", "now_ns"]);
 }
 
@@ -2047,7 +2047,7 @@ function statfs_bufsize_n(t: string): i32 {
   return 128;
 }
 
-pub function scratch_size(t: string, needs_statfs: boolean, minimum: i32): string {
+pub function scratch_size(t: string, needs_statfs: bool, minimum: i32): string {
   let n = minimum;
   if (needs_statfs && statfs_bufsize_n(t) > n) {
     n = statfs_bufsize_n(t);
@@ -2109,7 +2109,7 @@ pub function (s: EmitState) need_array_helper(name: string): EmitState {
   };
 }
 
-function array_helper_need(name: string): boolean {
+function array_helper_need(name: string): bool {
   return util.has_str(rtbytecopy.KERNEL_NAMES, name) || name == "arr_str_join" || name == "arr_concat" || name == "bytes_owned" || name == "bytes_range" || name == "bytes_into" || name == "byte_append" || name == "byte_write" || name == "byte_back";
 }
 
@@ -2133,7 +2133,7 @@ pub function (s: EmitState) byte_copy_roots(): string {
   return roots;
 }
 
-pub function packed_suffix(packed: boolean): string {
+pub function packed_suffix(packed: bool): string {
   if (packed) {
     return "_u8";
   }
@@ -2267,11 +2267,11 @@ pub function match_payload_type(scrut: ast.Expr, s: EmitState): Ty {
   }
 }
 
-pub function is_struct_decl_name(name: string, s: EmitState): boolean {
+pub function is_struct_decl_name(name: string, s: EmitState): bool {
   return irtables.stab_first(s.struct_decls, name) >= 0;
 }
 
-pub function recv_is_array(rt: string): boolean {
+pub function recv_is_array(rt: string): bool {
   let n = rt.len();
   if (n < 2) {
     return false;
@@ -2449,7 +2449,7 @@ pub function ty_cell(x: Ty): Ty {
   return TyCell(x);
 }
 
-pub function is_cell(t: Ty): boolean {
+pub function is_cell(t: Ty): bool {
   match (t) {
     TyCell(_) => {
       return true;
@@ -2560,7 +2560,7 @@ pub function ty_ord(t: Ty): i32 {
   }
 }
 
-pub function is_int_tag(t: Ty): boolean {
+pub function is_int_tag(t: Ty): bool {
   match (t) {
     TyI32 => {
       return true;
@@ -2586,7 +2586,7 @@ pub function is_int_tag(t: Ty): boolean {
   }
 }
 
-pub function is_int_array_tag(t: Ty): boolean {
+pub function is_int_array_tag(t: Ty): bool {
   match (t) {
     TyArrayI32 => {
       return true;
@@ -2606,7 +2606,7 @@ pub function is_int_array_tag(t: Ty): boolean {
   }
 }
 
-pub function is_map(t: Ty): boolean {
+pub function is_map(t: Ty): bool {
   match (t) {
     TyMapAny => {
       return true;
@@ -2623,7 +2623,7 @@ pub function is_map(t: Ty): boolean {
   }
 }
 
-pub function map_key_is_i32(t: Ty): boolean {
+pub function map_key_is_i32(t: Ty): bool {
   match (t) {
     TyMapI32(_) => {
       return true;
@@ -2634,7 +2634,7 @@ pub function map_key_is_i32(t: Ty): boolean {
   }
 }
 
-pub function is_option(t: Ty): boolean {
+pub function is_option(t: Ty): bool {
   match (t) {
     TyOption(_) => {
       return true;
@@ -2645,7 +2645,7 @@ pub function is_option(t: Ty): boolean {
   }
 }
 
-pub function is_result(t: Ty): boolean {
+pub function is_result(t: Ty): bool {
   match (t) {
     TyResult(_) => {
       return true;
@@ -2656,7 +2656,7 @@ pub function is_result(t: Ty): boolean {
   }
 }
 
-pub function is_fn(t: Ty): boolean {
+pub function is_fn(t: Ty): bool {
   match (t) {
     TyFn(_) => {
       return true;
@@ -2670,7 +2670,7 @@ pub function is_fn(t: Ty): boolean {
   }
 }
 
-pub function ty_is_i32(t: Ty): boolean {
+pub function ty_is_i32(t: Ty): bool {
   match (t) {
     TyI32 => {
       return true;
@@ -2681,7 +2681,7 @@ pub function ty_is_i32(t: Ty): boolean {
   }
 }
 
-pub function ty_is_u8(t: Ty): boolean {
+pub function ty_is_u8(t: Ty): bool {
   match (t) {
     TyU8 => {
       return true;
@@ -2692,7 +2692,7 @@ pub function ty_is_u8(t: Ty): boolean {
   }
 }
 
-pub function ty_is_bool(t: Ty): boolean {
+pub function ty_is_bool(t: Ty): bool {
   match (t) {
     TyBool => {
       return true;
@@ -2703,7 +2703,7 @@ pub function ty_is_bool(t: Ty): boolean {
   }
 }
 
-pub function ty_is_string(t: Ty): boolean {
+pub function ty_is_string(t: Ty): bool {
   match (t) {
     TyString => {
       return true;
@@ -2714,7 +2714,7 @@ pub function ty_is_string(t: Ty): boolean {
   }
 }
 
-pub function ty_is_f64(t: Ty): boolean {
+pub function ty_is_f64(t: Ty): bool {
   match (t) {
     TyF64 => {
       return true;
@@ -2725,7 +2725,7 @@ pub function ty_is_f64(t: Ty): boolean {
   }
 }
 
-pub function ty_is_unknown(t: Ty): boolean {
+pub function ty_is_unknown(t: Ty): bool {
   match (t) {
     TyUnknown => {
       return true;
@@ -2736,7 +2736,7 @@ pub function ty_is_unknown(t: Ty): boolean {
   }
 }
 
-pub function ty_is_array(t: Ty): boolean {
+pub function ty_is_array(t: Ty): bool {
   match (t) {
     TyArray => {
       return true;
@@ -2747,7 +2747,7 @@ pub function ty_is_array(t: Ty): boolean {
   }
 }
 
-pub function ty_is_array_i32(t: Ty): boolean {
+pub function ty_is_array_i32(t: Ty): bool {
   match (t) {
     TyArrayI32 => {
       return true;
@@ -2758,7 +2758,7 @@ pub function ty_is_array_i32(t: Ty): boolean {
   }
 }
 
-pub function ty_is_array_u32(t: Ty): boolean {
+pub function ty_is_array_u32(t: Ty): bool {
   match (t) {
     TyArrayU32 => {
       return true;
@@ -2769,7 +2769,7 @@ pub function ty_is_array_u32(t: Ty): boolean {
   }
 }
 
-pub function ty_is_array_u64(t: Ty): boolean {
+pub function ty_is_array_u64(t: Ty): bool {
   match (t) {
     TyArrayU64 => {
       return true;
@@ -2780,7 +2780,7 @@ pub function ty_is_array_u64(t: Ty): boolean {
   }
 }
 
-pub function ty_is_array_i64(t: Ty): boolean {
+pub function ty_is_array_i64(t: Ty): bool {
   match (t) {
     TyArrayI64 => {
       return true;
@@ -2791,7 +2791,7 @@ pub function ty_is_array_i64(t: Ty): boolean {
   }
 }
 
-pub function ty_is_array_string(t: Ty): boolean {
+pub function ty_is_array_string(t: Ty): bool {
   match (t) {
     TyArrayString => {
       return true;
@@ -2935,7 +2935,7 @@ pub function ty_tag(t: Ty): string {
   }
 }
 
-pub function ty_eq(a: Ty, b: Ty): boolean {
+pub function ty_eq(a: Ty, b: Ty): bool {
   match (a) {
     TyOption(x) => {
       match (b) {
@@ -3030,7 +3030,7 @@ pub function ty_from_ref(t: typeref.TypeRef): Ty {
     if (t.base == "string") {
       return ty_array_string();
     }
-    if (t.base == "bool" || t.base == "boolean") {
+    if (t.base == "bool") {
       return ty_array_i32();
     }
   }
@@ -3092,7 +3092,7 @@ pub function ty_from_ref(t: typeref.TypeRef): Ty {
   if (t.base == "f64" || t.base == "f32") {
     return ty_f64();
   }
-  if (t.base == "bool" || t.base == "boolean") {
+  if (t.base == "bool") {
     return ty_bool();
   }
   if (t.base == "string") {
@@ -3160,7 +3160,7 @@ pub function ty_friendly(t: Ty): string {
       return "string[]";
     },
     TyBool => {
-      return "boolean";
+      return "bool";
     },
     TyStructNamed(x) => {
       return x;
@@ -4108,7 +4108,7 @@ pub function (s: EmitState) reset_locals(): EmitState {
   return EmitState { ...s, local_names: ln, local_ix: util.no_last_index(), local_types: lts };
 }
 
-pub function (s: EmitState) has_local(name: string): boolean {
+pub function (s: EmitState) has_local(name: string): bool {
   return s.local_ix.find(s.local_names, name) >= 0;
 }
 
@@ -4158,7 +4158,7 @@ pub function fresh_label(s: EmitState): LabelOut {
 
 // What another process needs to emit a part of the functions of `s`. The state
 // itself holds a function value, which cannot go to a worker.
-pub struct PartSource { switches: Switches, runtime_target: string, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: boolean, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: boolean, memo: rcmemo.Memo }
+pub struct PartSource { switches: Switches, runtime_target: string, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: bool, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: bool, memo: rcmemo.Memo }
 
 pub function part_source(s: EmitState): PartSource {
   return PartSource { switches: s.switches, runtime_target: s.runtime_target, struct_decls: s.struct_decls, funcs: s.funcs, str_ns: s.str_ns, split_units: s.split_units, log_provider: s.log_provider, exit_provider: s.exit_provider, reg_entries: s.reg_entries, float_abi: s.float_abi, float_abi_masks: s.float_abi_masks, leaves: s.leaves, words: s.recs != 0 as usize, memo: s.memo };
@@ -4171,7 +4171,7 @@ pub function part_state(p: PartSource): EmitState {
 }
 
 // The text, the words and the tables of a part of the output.
-pub struct Part { text: string, words: u8[], label_n: i32, nlab: i32, string_lits: string[], const_aggs: string[], shuffle_masks: string[], needed: string[], sym_addrs: string[], cfi_stubs: string[], cfi_sigs: i32[], lane_consts: boolean, debug_rows: string[], syscalls: i32[], raw_syscall: string, inlines: InlineTab, memo: rcmemo.Branch }
+pub struct Part { text: string, words: u8[], label_n: i32, nlab: i32, string_lits: string[], const_aggs: string[], shuffle_masks: string[], needed: string[], sym_addrs: string[], cfi_stubs: string[], cfi_sigs: i32[], lane_consts: bool, debug_rows: string[], syscalls: i32[], raw_syscall: string, inlines: InlineTab, memo: rcmemo.Branch }
 
 pub function part_of(s: EmitState): Part {
   let words: u8[] = [];
@@ -4315,7 +4315,7 @@ pub function part_bounds(costs: i32[], jobs: i32): i32[] {
 // The bounds of the parts of the functions from `lo` to `hi`. One part holds
 // all of them when a report on each function needs one process, as
 // `reported` tells for the report of the verifiers.
-pub function body_bounds(s: EmitState, cache: irtables.LowerResult[], lo: i32, hi: i32, reported: boolean): i32[] {
+pub function body_bounds(s: EmitState, cache: irtables.LowerResult[], lo: i32, hi: i32, reported: bool): i32[] {
   if (s.switches.jobs < 2 || s.retain_prepared || s.ssa_report || s.ssa_alloc != "" || s.capture != 0 as usize || reported || !worker.parallel()) {
     return [lo, hi];
   }
@@ -4415,7 +4415,7 @@ pub function const_agg_label(s: EmitState, idx: i32): string {
   return ".K" + s.str_ns + "_" + number_text(s, "k", idx);
 }
 
-function fieldless_record(e: string): boolean {
+function fieldless_record(e: string): bool {
   return e.len() > 2 && e[0] == b't' && e[e.len() - 1] == b'|';
 }
 
@@ -4552,7 +4552,7 @@ pub function runtime_need_deps(name: string): string[] {
   return deps;
 }
 
-function validates_utf8(name: string): boolean {
+function validates_utf8(name: string): bool {
   return name == "read_file" || name == "getxattr" || name == "lgetxattr" || name == "reader"
     || name == "read_dir" || name == "read_dir_all" || name == "read_dir_ino" || name == "read_dir_ino_all"
     || name == "dir_entries" || name == "read_link" || name == "getcwd" || name == "hostname"
@@ -4657,7 +4657,7 @@ function direct_need_deps(name: string): string[] {
   return none;
 }
 
-function (s: EmitState) holds(name: string): boolean {
+function (s: EmitState) holds(name: string): bool {
   for i in 0..s.needed.len() {
     if (s.needed[i] == name) {
       return true;
@@ -4666,7 +4666,7 @@ function (s: EmitState) holds(name: string): boolean {
   return false;
 }
 
-pub function (s: EmitState) has_need(name: string): boolean {
+pub function (s: EmitState) has_need(name: string): bool {
   if (s.holds(name)) {
     return true;
   }
@@ -4678,7 +4678,7 @@ pub function (s: EmitState) has_need(name: string): boolean {
 }
 
 // A pass settles unless a need it added was asked for before it was added.
-pub function settles(t: EmitState, before: i32, missed: usize): boolean {
+pub function settles(t: EmitState, before: i32, missed: usize): bool {
   let names = "\n" + buf_take(missed);
   buf_free(missed);
   for i in before..t.needed.len() {
@@ -4689,7 +4689,7 @@ pub function settles(t: EmitState, before: i32, missed: usize): boolean {
   return true;
 }
 
-pub function (s: EmitState) any_need(names: string[]): boolean {
+pub function (s: EmitState) any_need(names: string[]): bool {
   for i in 0..names.len() {
     if (s.has_need(names[i])) {
       return true;
@@ -4698,7 +4698,7 @@ pub function (s: EmitState) any_need(names: string[]): boolean {
   return false;
 }
 
-pub struct ScanShape { nibble: boolean, invert: boolean, range: boolean, bytes: i32[] }
+pub struct ScanShape { nibble: bool, invert: bool, range: bool, bytes: i32[] }
 
 pub function scan_set_shape(members: string): ScanShape {
   let inside = scan_shape_of(members, b'1', false);
@@ -4719,7 +4719,7 @@ pub function scan_shape_cost(sh: ScanShape): i32 {
   return 2 * sh.bytes.len() - 1;
 }
 
-function scan_shape_of(members: string, mark: u8, invert: boolean): ScanShape {
+function scan_shape_of(members: string, mark: u8, invert: bool): ScanShape {
   let marked: i32[] = [];
   let lo = 0;
   let span: i32 = -1;
@@ -4871,11 +4871,11 @@ pub function escape_for_ascii(s: string): string {
   }
 }
 
-pub function has_main(mod: parser.Module): boolean {
+pub function has_main(mod: parser.Module): bool {
   return declares_main(mod.funcs);
 }
 
-pub function declares_main(funcs: ast.FuncDecl[]): boolean {
+pub function declares_main(funcs: ast.FuncDecl[]): bool {
   for fd in funcs {
     if (fd.name == "main") {
       return true;
@@ -4886,16 +4886,16 @@ pub function declares_main(funcs: ast.FuncDecl[]): boolean {
 
 pub struct CheckCtx { st: EmitState, diags: util.Diag[] }
 
-pub function is_wrapper(tag: Ty): boolean {
+pub function is_wrapper(tag: Ty): bool {
   return is_option(tag) || is_result(tag);
 }
 
-pub function is_concrete(tag: Ty): boolean {
+pub function is_concrete(tag: Ty): bool {
   return is_int_tag(tag) || ty_is_string(tag) || ty_is_bool(tag) || ty_is_f64(tag)
     || is_int_array_tag(tag) || ty_is_array_string(tag) || ty_is_array(tag);
 }
 
-pub function assignable(want: Ty, got: Ty): boolean {
+pub function assignable(want: Ty, got: Ty): bool {
   if (ty_eq(want, got)) {
     return true;
   }
@@ -5055,11 +5055,11 @@ pub function parse_unknown_errors_module(mod: parser.Module): util.Diag[] {
   return unknown_errors_stmts(mod.faults, errs);
 }
 
-function display_is_dyn(label: string): boolean {
+function display_is_dyn(label: string): bool {
   return label.len() >= 4 && label.starts_with("dyn ");
 }
 
-function display_named(label: string): boolean {
+function display_named(label: string): bool {
   if (label.len() == 0) {
     return false;
   }
@@ -5363,7 +5363,7 @@ function check_module(mod: parser.Module, s: EmitState): util.Diag[] {
   return errs;
 }
 
-struct CallGate { names: string[], names_ix: util.NameIndex, argc: i32[], known: string[], check_arity: boolean, check_undef: boolean }
+struct CallGate { names: string[], names_ix: util.NameIndex, argc: i32[], known: string[], check_arity: bool, check_undef: bool }
 
 function emitter_call_names(): string[] {
   return [
@@ -5408,7 +5408,7 @@ function callgate_module_ns(name: string, names: string[], known: string[]): str
   return ns;
 }
 
-function callgate_ns_present(ns: string, names: string[]): boolean {
+function callgate_ns_present(ns: string, names: string[]): bool {
   for nm in names {
     if (parser.is_clone_of(nm, ns)) {
       return true;
@@ -5517,7 +5517,7 @@ function callgate_expr(e: ast.Expr, g: CallGate, bound: util.NameLayers, errs: u
   }
 }
 
-function callgate_known_callee(name: string, known: string[]): boolean {
+function callgate_known_callee(name: string, known: string[]): bool {
   if (name.len() == 0) {
     return true;
   }
@@ -5694,7 +5694,7 @@ function insert_by_position(ds: util.Diag[], d: util.Diag): util.Diag[] {
   return out;
 }
 
-pub function refuse_parse_errors(mods: parser.Module[]): boolean {
+pub function refuse_parse_errors(mods: parser.Module[]): bool {
   let errs: util.Diag[] = [];
   for m in mods {
     errs = util.append_diags(errs, parse_errors(m));
@@ -5733,14 +5733,14 @@ pub function check_undefined_calls(mod: parser.Module): util.Diag[] {
 // in `.data.rel.ro`. The assembler places that section at the front of the
 // data segment. Fixed-address images map it read-only at load time. PIE
 // images protect it after relocation.
-pub function relro_wanted(s: EmitState): boolean {
+pub function relro_wanted(s: EmitState): bool {
   return !s.shared && (s.build_target == "x86-64-linux" || s.build_target == "arm64-linux" || is_android(s.build_target));
 }
 
 // Without constants or runtime needs, the region has no bytes to protect.
 // Keep the conservative runtime test: a runtime body can add constant boxes.
 // Only images that relocate at startup need the protection syscall.
-pub function relro_protection_needed(s: EmitState): boolean {
+pub function relro_protection_needed(s: EmitState): bool {
   return relro_wanted(s) && (s.pie || is_android(s.build_target))
     && (s.needed.len() > 0 || s.string_lits.len() > 0 || s.const_aggs.len() > 0 || s.sym_addrs.len() > 0);
 }
@@ -5817,7 +5817,7 @@ pub function emit_const_agg_blocks(s: EmitState, first: i32, only: i32): EmitSta
   return st;
 }
 
-function emit_const_agg_block(st: EmitState, i: i32, e: string, array: boolean): EmitState {
+function emit_const_agg_block(st: EmitState, i: i32, e: string, array: bool): EmitState {
   let bar = 0;
   while (bar < e.len() && e[bar] != 124) {
     bar += 1;
@@ -5872,7 +5872,7 @@ function emit_const_agg_field(st: EmitState, idx: i32, vi: i32, word: string): E
   return st.write("    .quad " + word + "\n");
 }
 
-function const_agg_holds_box(word: string): boolean {
+function const_agg_holds_box(word: string): bool {
   return word.len() > 0 && word[0] == b'.';
 }
 
@@ -5936,7 +5936,7 @@ pub function sized_rec_box(words: i32): string {
 }
 
 // A box of 1 to 255 words has a free list of its own block size.
-pub function sized_rec_box_words(words: i64): boolean {
+pub function sized_rec_box_words(words: i64): bool {
   return words >= 1i64 && words <= 255i64;
 }
 
@@ -6069,9 +6069,9 @@ pub function emit_runtime_globls(s: EmitState): EmitState {
   return s;
 }
 
-pub struct DbgVars { at: boolean[], rows: string[] }
+pub struct DbgVars { at: bool[], rows: string[] }
 
-function has_dbg_vars(slots: i32[], pieces: irtables.DebugPieces[]): boolean {
+function has_dbg_vars(slots: i32[], pieces: irtables.DebugPieces[]): bool {
   return slots.len() > 0 || pieces.len() > 0;
 }
 
@@ -6313,7 +6313,7 @@ pub function sha256_k(): u32[] {
 }
 
 // The roots of `pipe` and of `pty_open`. Darwin enters `pipe` through its own stub.
-pub function runtime_pipe_roots(s: EmitState, darwin: boolean): string {
+pub function runtime_pipe_roots(s: EmitState, darwin: bool): string {
   let out = "";
   if (s.has_need("pipe")) {
     out = out + " " + (if (darwin) { "__fern_pipe_from" } else { "__fern_pipe" });
@@ -6391,7 +6391,7 @@ pub function reset_stack_bytes(): i64 {
   return 1048576i64;
 }
 
-pub function ssa_unary_known(ins: ssa.SInst): boolean {
+pub function ssa_unary_known(ins: ssa.SInst): bool {
   let k = ins.ir_kind;
   if (k == ir.K_NOT || k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP || k == ir.K_U32_WRAP || ssa.is_unary_load(ins)) {
     return true;
@@ -6403,7 +6403,7 @@ pub function ssa_unary_known(ins: ssa.SInst): boolean {
   return ssa.rotr_count(ins) >= 0 || ir.is_bit_count_or_swap(k) && ssa.op_width(ins) != 0 || ssa_funary_known(ins);
 }
 
-function ssa_funary_known(ins: ssa.SInst): boolean {
+function ssa_funary_known(ins: ssa.SInst): bool {
   let k = ins.ir_kind;
   if (ssa.int_to_float(k)) {
     return ssa.op_width(ins) != 0;
@@ -6412,7 +6412,7 @@ function ssa_funary_known(ins: ssa.SInst): boolean {
   return util.index_of_i32(un, k) >= 0;
 }
 
-pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begin: i32, tailed: boolean, s: EmitState): EmitState {
+pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begin: i32, tailed: bool, s: EmitState): EmitState {
   for mi in begin..blk.insts.len() {
     s = ssa_prepared_loc(source.values, blk.insts[mi].result, s);
   }
@@ -6422,7 +6422,7 @@ pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begi
   return s;
 }
 
-pub function ssa_host_bare(op: string): boolean {
+pub function ssa_host_bare(op: string): bool {
   if (op.starts_with("proc_")) {
     return util.has_str(ir.proc_leaf_names(), op);
   }
@@ -6434,11 +6434,11 @@ pub function ssa_host_bare(op: string): boolean {
 }
 
 // A descriptor or handle op. Its helper reads the reader runtime.
-pub function ssa_host_fd(op: string): boolean {
+pub function ssa_host_fd(op: string): bool {
   return util.has_str(["fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "fd_dup_onto", "fd_drop_cache", "reader_from_fd", "reader_seek", "reader_splice", "reader_copy_range", "writer_truncate", "writer_nonblocking"], op);
 }
 
-pub function ssa_host_kind(op: string): boolean {
+pub function ssa_host_kind(op: string): bool {
   return op.starts_with("syscall") || op == "exit" || op == "raw_string" || op == "raw_mapped_string" || op.starts_with("dev_");
 }
 
@@ -6476,7 +6476,7 @@ pub function ssa_host_need(op: string): string {
 
 // A call of an open helper or of a constant-time mark. Its need has a name
 // that is not the name of the helper.
-pub function ssa_open_call(op: string): boolean {
+pub function ssa_open_call(op: string): bool {
   return op == "open_res" || op == "open_with" || op == "ct_secret" || op == "ct_public";
 }
 
@@ -6507,16 +6507,16 @@ function ssa_socket_kind(op: string): i32 {
   return if (ir.is_socket_call(t)) { t } else { -1 };
 }
 
-function socket_needs_heap(t: i32): boolean {
+function socket_needs_heap(t: i32): bool {
   return t == ir.K_UDP_RECVFROM || t == ir.K_REACTOR_WAIT || t == ir.K_TCP_RECV_INTO || t == ir.K_TCP_SEND_BYTES || t == ir.K_UDP_SENDTO_BYTES || t == ir.K_UDP_SENDMMSG || t == ir.K_UDP_RECVMMSG || t >= ir.K_RING_WAIT && t <= ir.K_RING_RECV;
 }
 
-pub function ssa_inline_back(s: EmitState): boolean {
+pub function ssa_inline_back(s: EmitState): bool {
   return !s.size && top_level_fn("__fern_bytes_append_back", s) < 0;
 }
 
 // A release whose count test is inline, so only its freeing call is slow.
-pub function ssa_inline_rc_dec(ins: ssa.SInst, s: EmitState): boolean {
+pub function ssa_inline_rc_dec(ins: ssa.SInst, s: EmitState): bool {
   return ins.kind_tag == ssa.CALL && (ins.str == "__fern_rc_dec" || ins.str == "__fern_str_free") && ins.args.len() == 1 && !s.rc_free_debug && !s.size && !ssa.sole_release(ins) && !ssa.rc_inlined(ins);
 }
 
@@ -6538,8 +6538,8 @@ pub function ssa_lane_index(what: string): i32 {
   return n;
 }
 
-pub function ssa_lane_slot_table(reg_of: i32[], lanes: boolean[]): boolean[] {
-  let units: boolean[] = [];
+pub function ssa_lane_slot_table(reg_of: i32[], lanes: bool[]): bool[] {
+  let units: bool[] = [];
   for v in 0..lanes.len() {
     if (lanes[v] && reg_of[v] < -1) {
       let u = ssa.spill_slot(reg_of[v]);
@@ -6584,7 +6584,7 @@ pub function ssa_entry_loc(source: sourcepos.SourceInfo, s: EmitState): EmitStat
   return s.write(loc_row(s, source.entry) + "\n");
 }
 
-pub function ssa_move_blocked(srcs: i32[], dsts: i32[], done: boolean[], i: i32, parking: boolean, parked: i32): boolean {
+pub function ssa_move_blocked(srcs: i32[], dsts: i32[], done: bool[], i: i32, parking: bool, parked: i32): bool {
   for k in 0..srcs.len() {
     if (k != i && !done[k] && srcs[k] == dsts[i] && !(parking && srcs[k] == parked)) {
       return true;
@@ -6600,15 +6600,15 @@ pub function ssa_prepared_loc(rows: sourcepos.SourcePos[], id: i32, s: EmitState
   return ssa_line_loc(rows[id], s);
 }
 
-pub function ssa_sext32(ins: ssa.SInst): boolean {
+pub function ssa_sext32(ins: ssa.SInst): bool {
   return ssa.cast_target(ins) == "i32" || (ins.ir_kind == ir.K_INT_EXTEND || ins.ir_kind == ir.K_INT_WRAP) && ins.imm != 1;
 }
 
-pub function ssa_shift_tag(tag: i32): boolean {
+pub function ssa_shift_tag(tag: i32): bool {
   return tag == ir.K_SHL || tag == ir.K_SHR_S || tag == ir.K_SHR_U;
 }
 
-pub function ssa_still_read(srcs: string[], done: boolean[], reg: string, self: i32): boolean {
+pub function ssa_still_read(srcs: string[], done: bool[], reg: string, self: i32): bool {
   for j in 0..srcs.len() {
     if (j != self && !done[j] && srcs[j] == reg) {
       return true;
@@ -6619,13 +6619,13 @@ pub function ssa_still_read(srcs: string[], done: boolean[], reg: string, self: 
 
 // Whether a count of v needs no test that v is a box (ssadeps.boxed_values).
 // A sanitizer build keeps the test.
-pub function ssa_is_boxed(s: EmitState, v: i32): boolean {
+pub function ssa_is_boxed(s: EmitState, v: i32): bool {
   return !s.rc_free_debug && v >= 0 && v < s.ssa_boxed.len() && s.ssa_boxed[v];
 }
 
 // Whether v is never an odd address (ssadeps.even_values), so a count of it
 // needs no test of bit 0. A sanitizer build keeps the test.
-pub function ssa_is_even(s: EmitState, v: i32): boolean {
+pub function ssa_is_even(s: EmitState, v: i32): bool {
   return !s.rc_free_debug && v >= 0 && v < s.ssa_even.len() && s.ssa_even[v];
 }
 
@@ -6669,7 +6669,7 @@ pub function emit_shuffle_masks(s: EmitState): EmitState {
 }
 
 // An instruction that only names a constant. A backend gives an immediate no code.
-pub function immediate_inst(ins: ssa.SInst): boolean {
+pub function immediate_inst(ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssa.SHAPE_ADDR;
 }
 
@@ -6683,7 +6683,7 @@ pub function before_immediates(imm: ssa.Imms, blk: ssa.SBlock, k: i32, stop: i32
 
 // A compare that a branch fuses, as the count of instructions it covers and
 // its two operands. `narrow` means that it reads only the low 32 bits.
-pub struct FusedCompare { n: i32, a: i32, b: i32, narrow: boolean }
+pub struct FusedCompare { n: i32, a: i32, b: i32, narrow: bool }
 
 // A compare of two values of 32 bits or less reads only their low 32 bits. A
 // wrap to 32 bits next to the compare, which gives its value to no other
@@ -6706,13 +6706,13 @@ pub function narrow_compare(uses: i32[], imm: ssa.Imms, blk: ssa.SBlock, cmp: ss
 
 // A wrap to 32 bits with the sign, of a value that is not an immediate, that
 // gives its value to one instruction.
-function lone_wrap(uses: i32[], imm: ssa.Imms, ins: ssa.SInst): boolean {
+function lone_wrap(uses: i32[], imm: ssa.Imms, ins: ssa.SInst): bool {
   if (ins.kind_tag != ssa.UNARY || ins.args.len() != 1 || ins.imm != 0 || uses[ins.result] != 1) {
     return false;
   }
   return (ssa.cast_target(ins) == "i32" || ins.ir_kind == ir.K_INT_WRAP) && !imm.is_imm[ins.args[0]];
 }
 
-function signed_order(tag: i32): boolean {
+function signed_order(tag: i32): bool {
   return tag == ir.K_EQ || tag == ir.K_NE || tag == ir.K_LT_S || tag == ir.K_LE_S || tag == ir.K_GT_S || tag == ir.K_GE_S;
 }

@@ -8,7 +8,7 @@ import "video_mp4_vp9_vectors" as vectors;
 import "video_vp9_configuration_fields" as fields;
 import "video_mp4_file_check" as source;
 
-function expect(bytes: [u8], error: frame.VideoError): boolean {
+function expect(bytes: [u8], error: frame.VideoError): bool {
   return match (configuration.inspect(bytes, frame.default_limits())) { Err(value) => value == error, _ => false };
 }
 
@@ -144,15 +144,15 @@ function color_fields(): test.TestOutcome {
   return test.pass();
 }
 
-function same_packet(p: mp4.Packet, e: vectors.Packet): boolean {
+function same_packet(p: mp4.Packet, e: vectors.Packet): bool {
   return p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0;
 }
 
-function same_description(d: mp4.Description, v: vectors.File): boolean {
+function same_description(d: mp4.Description, v: vectors.File): bool {
   return d.codec == mp4.VP9 && d.format == frame.Format { width: 64, height: 36 } && d.depth == 0 && d.config.length_size == 0 && hex.encode(d.config.csd0) == v.private && d.config.csd1.len() == 0;
 }
 
-function packet_metadata(index: mp4.Index, v: vectors.File): boolean {
+function packet_metadata(index: mp4.Index, v: vectors.File): bool {
   if (index.tracks.len() != 1) {
     return false;
   }
@@ -215,7 +215,7 @@ function locate(bytes: [u8], tag: string): i32 {
   return found;
 }
 
-function refusal(bytes: [u8], error: frame.VideoError): boolean {
+function refusal(bytes: [u8], error: frame.VideoError): bool {
   let complete = match (mp4.inspect(bytes, mp4.default_limits())) { Err(value) => value == error, _ => false };
   let reader = source.memory([source.Segment { at: 0i64, bytes: source.copy(bytes) }], [], 7);
   let seekable = match (mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits())) { Err(mp4file.ReadVideo(value)) => value == error, _ => false };

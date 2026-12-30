@@ -1,6 +1,6 @@
 // The loop sets `s` from a literal based on the borrowed parameter `b`. Thus
 // `s` can hold the reader of `b`, and it cannot go to an `own` parameter.
-struct S { r: Reader, open: boolean, n: i32 }
+struct S { r: Reader, open: bool, n: i32 }
 
 function close_it(own s: S): S {
   return S { ...s, open: false };

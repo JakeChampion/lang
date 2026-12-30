@@ -12,7 +12,7 @@ function main(): i32 {
     let i: i32 = 0;
     while (i < 5) { m = m.insert(i, i * 10); i = i + 1; }
 
-    let gone: boolean = m.contains(1);
+    let gone: bool = m.contains(1);
     let m1 = m.remove(1);
     if (!gone) { return 91; }
     if (m1.contains(1)) { return 92; }
@@ -34,7 +34,7 @@ function main(): i32 {
 
     let e: Map[i32, i32] = map_new(4);
     e = e.insert(5, 50);
-    let missing: boolean = e.contains(99);
+    let missing: bool = e.contains(99);
     let e1 = e.remove(99);
     if (missing) { return 96; }
     if (e1.len() != 1) { return 97; }

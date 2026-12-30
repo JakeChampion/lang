@@ -2,11 +2,11 @@ import "./ssa";
 import "./ssadeps";
 import "./util";
 
-pub struct Layout { ok: boolean, order: i32[], loop_end: i32[] }
+pub struct Layout { ok: bool, order: i32[], loop_end: i32[] }
 
 // members[h] has the blocks of the loop of header h in rising order, with h.
 // It is empty for a block that is not a header.
-struct Loops { n: i32, header: boolean[], members: i32[][], at: i32[], succ: i32[][] }
+struct Loops { n: i32, header: bool[], members: i32[][], at: i32[], succ: i32[][] }
 
 function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
   let out: i32[][] = [];
@@ -27,7 +27,7 @@ function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
 
 // The blocks of the loop of h, which the back edges from `tails` close.
 // `mark` must hold no h + 1.
-function loop_of(f: ssa.SFunc, at: i32[], h: i32, tails: i32[], reachable: boolean[], own mark: i32[]): (i32[], i32[]) {
+function loop_of(f: ssa.SFunc, at: i32[], h: i32, tails: i32[], reachable: bool[], own mark: i32[]): (i32[], i32[]) {
   let found: i32[] = [h];
   mark = mark.with(h, h + 1);
   let work = tails;
@@ -48,10 +48,10 @@ function loop_of(f: ssa.SFunc, at: i32[], h: i32, tails: i32[], reachable: boole
       }
     }
   }
-  return (util.sorted_by(found, (a: i32, b: i32): boolean => a > b), mark);
+  return (util.sorted_by(found, (a: i32, b: i32): bool => a > b), mark);
 }
 
-function find_loops(f: ssa.SFunc, reachable: boolean[], dom: ssadeps.Dom): Loops {
+function find_loops(f: ssa.SFunc, reachable: bool[], dom: ssadeps.Dom): Loops {
   let n = f.blocks.len();
   let at = ssa.block_positions(f);
   let succ = successor_table(f, at);
@@ -91,7 +91,7 @@ function find_loops(f: ssa.SFunc, reachable: boolean[], dom: ssadeps.Dom): Loops
 // or x. first[r] and next[x] list the blocks that r stands for. index[x] is
 // the position of x in the list of the region. pending[r] counts the edges from
 // blocks not yet placed.
-struct Work { owner: i32[], rep: i32[], inner: boolean[], first: i32[], next: i32[], index: i32[], pending: i32[], done: boolean[] }
+struct Work { owner: i32[], rep: i32[], inner: bool[], first: i32[], next: i32[], index: i32[], pending: i32[], done: bool[] }
 
 function no_work(n: i32): Work {
   return Work {
@@ -236,7 +236,7 @@ function next_ready(l: Loops, list: i32[], root: i32, w: Work, own heap: i32[], 
   return (-1, heap);
 }
 
-function complete(list: i32[], w: Work): boolean {
+function complete(list: i32[], w: Work): bool {
   for x in list {
     if (!w.done[w.rep[x]]) {
       return false;
@@ -303,7 +303,7 @@ pub function compute(f: ssa.SFunc, dom: ssadeps.Dom): Layout {
   return out;
 }
 
-function marked(region: boolean[]): i32[] {
+function marked(region: bool[]): i32[] {
   let out: i32[] = [];
   for i in 0..region.len() {
     if (region[i]) {

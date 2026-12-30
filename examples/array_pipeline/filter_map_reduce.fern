@@ -25,7 +25,7 @@ function modulus(): i64 {
   return 1000003 as i64;
 }
 
-function keep(x: i64): boolean {
+function keep(x: i64): bool {
   return x % (3 as i64) == 0 as i64;
 }
 
@@ -46,7 +46,7 @@ function build_input(n: i32): i64[] {
 }
 
 function run_pipeline(xs: i64[]): i64 {
-  let out: Option[i64] = xs.filter((x: i64): boolean => keep(x)).map((x: i64): i64 => elem_g(x)).reduce((a: i64, b: i64): i64 => combine(a, b));
+  let out: Option[i64] = xs.filter((x: i64): bool => keep(x)).map((x: i64): i64 => elem_g(x)).reduce((a: i64, b: i64): i64 => combine(a, b));
   match (out) {
     Some(v) => {
       return v;
@@ -57,11 +57,11 @@ function run_pipeline(xs: i64[]): i64 {
   }
 }
 
-function pick_p(sel: i32): (i64) => boolean {
+function pick_p(sel: i32): (i64) => bool {
   if (sel == 1) {
-    return (x: i64): boolean => keep(x + 0 as i64);
+    return (x: i64): bool => keep(x + 0 as i64);
   }
-  return (x: i64): boolean => keep(x);
+  return (x: i64): bool => keep(x);
 }
 
 function pick_g(sel: i32): (i64) => i64 {
@@ -79,7 +79,7 @@ function pick_h(sel: i32): (i64, i64) => i64 {
 }
 
 function run_closure_loop(sel: i32, xs: i64[]): i64 {
-  let p: (i64) => boolean = pick_p(sel);
+  let p: (i64) => bool = pick_p(sel);
   let g: (i64) => i64 = pick_g(sel);
   let h: (i64, i64) => i64 = pick_h(sel);
   let acc = 0 as i64;

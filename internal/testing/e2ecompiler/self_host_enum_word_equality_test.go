@@ -18,7 +18,7 @@ enum Shade { Red, Green, Blue, Black }
 @derive(cmp.Eq)
 enum One { Only }
 enum Own { Left, Right }
-impl cmp.Eq for Own { function (self: Self) eq(other: Self): boolean { return true; } }
+impl cmp.Eq for Own { function (self: Self) eq(other: Self): bool { return true; } }
 @derive(cmp.Eq)
 enum Sum { Num(i32), Zero }
 @derive(cmp.Eq)
@@ -28,8 +28,8 @@ enum Held { HeldA, HeldB }
 impl mem.Drop for Held { function (self: Self) drop(): void { } }
 
 function pick(i: i32): Shade { return [Red, Green, Blue, Black][i % 4]; }
-function same[T: cmp.Eq](a: T, b: T): boolean { return a == b; }
-function holds(xs: Shade[], x: Shade): boolean {
+function same[T: cmp.Eq](a: T, b: T): bool { return a == b; }
+function holds(xs: Shade[], x: Shade): bool {
     for v in xs { if (v == x) { return true; } }
     return false;
 }
@@ -70,7 +70,7 @@ func TestSelfHostEnumWordEqualityIsOneCompare(t *testing.T) {
 @derive(cmp.Eq)
 enum Shade { Red, Green, Blue, Black, White, Pink }
 @noinline
-function equal(a: Shade, b: Shade): boolean { return a == b; }
+function equal(a: Shade, b: Shade): bool { return a == b; }
 @noinline
 function is_blue(a: Shade, n: i32): i32 { if (a == Blue) { return 77; } return n; }
 function main(): i32 {

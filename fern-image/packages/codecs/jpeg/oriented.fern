@@ -37,7 +37,7 @@ function moves_pixels(stored: Option[exif.Orientation]): Option[exif.Orientation
 }
 
 // The decode plan and the orientation plan are separate logical byte sums.
-pub function inspect(input: [u8], limits: OrientedLimits, cancelled: () => boolean): Result[OrientedPlan, OrientedError] {
+pub function inspect(input: [u8], limits: OrientedLimits, cancelled: () => bool): Result[OrientedPlan, OrientedError] {
   let planned = match (rgb.inspect_exif(input, limits.rgb, limits.exif, cancelled)) { Ok(v) => v, Err(e) => { return Err(decode_error(e)); } };
   let stored = declared(planned.exif);
   let layout = match (moves_pixels(stored)) {
@@ -48,7 +48,7 @@ pub function inspect(input: [u8], limits: OrientedLimits, cancelled: () => boole
 }
 
 // Row 0 of the result is the visual top, and column 0 is the visual left side.
-pub function decode(input: [u8], filter: chroma.Filter, limits: OrientedLimits, cancelled: () => boolean): Result[OrientedImage, OrientedError] {
+pub function decode(input: [u8], filter: chroma.Filter, limits: OrientedLimits, cancelled: () => bool): Result[OrientedImage, OrientedError] {
   let plan = inspect(input, limits, cancelled)?;
   let decoded = match (rgb.decode_exif(input, filter, limits.rgb, limits.exif, cancelled)) { Ok(v) => v, Err(e) => { return Err(decode_error(e)); } };
   let image = match (moves_pixels(plan.stored)) {

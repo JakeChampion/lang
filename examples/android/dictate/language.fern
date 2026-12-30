@@ -12,7 +12,7 @@ import "std/utf8";
 // that only a noun can be gets its capital. `words` is
 // the asset with the list of words, and `learned` the file of the words
 // that the person typed.
-pub struct Language { name: string, rows: string[], vowels: string, slips: (string, string)[], always: string, nouns: boolean, words: string, learned: string }
+pub struct Language { name: string, rows: string[], vowels: string, slips: (string, string)[], always: string, nouns: bool, words: string, learned: string }
 
 // The names of the languages that can be the second one, for the settings.
 // The language `k` is at the index `k`, and none is at 0.
@@ -74,7 +74,7 @@ pub function (l: Language) place(c: string): (i32, i32) {
   return (-1, 0);
 }
 
-function word_byte(c: u8): boolean {
+function word_byte(c: u8): bool {
   return c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 39u8;
 }
 

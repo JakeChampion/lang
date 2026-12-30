@@ -43,8 +43,8 @@ pub function fit(library: api.Card[], catalog: offline.Catalog, saved: listening
       api.Radio => {},
       api.Podcast => {
         for track in card.tracks {
-          let has_audio = entry.tracks.any((file: offline.Track): boolean => file.chapter == track.chapter_key && file.key == track.track_key);
-          let position = mark.filter((m: listening.Bookmark): boolean => m.chapter == track.chapter_key && m.key == track.track_key).map((m: listening.Bookmark): i64 => m.position).unwrap_or(0i64);
+          let has_audio = entry.tracks.any((file: offline.Track): bool => file.chapter == track.chapter_key && file.key == track.track_key);
+          let position = mark.filter((m: listening.Bookmark): bool => m.chapter == track.chapter_key && m.key == track.track_key).map((m: listening.Bookmark): i64 => m.position).unwrap_or(0i64);
           let seconds = track.seconds - position / 1000i64;
           if (has_audio && seconds > 0i64 && seconds <= maximum) {
             let title = listening.Item { ...item, title: track.title + " · " + card.title };
@@ -69,8 +69,8 @@ pub function surprise(saved: listening.Saved, catalog: offline.Catalog, current:
   let choice: Option[listening.Item] = None;
   let oldest = 9223372036854775807i64;
   for item in saved.favourites {
-    if (item.id != current && catalog.entries.any((entry: offline.Entry): boolean => entry.ready && entry.id == item.id)) {
-      let date = saved.history.find((row: listening.Heard): boolean => row.card.id == item.id).map((row: listening.Heard): i64 => row.at).unwrap_or(0i64);
+    if (item.id != current && catalog.entries.any((entry: offline.Entry): bool => entry.ready && entry.id == item.id)) {
+      let date = saved.history.find((row: listening.Heard): bool => row.card.id == item.id).map((row: listening.Heard): i64 => row.at).unwrap_or(0i64);
       if (choice.is_none() || date < oldest) {
         choice = Some(item);
         oldest = date;
@@ -80,20 +80,20 @@ pub function surprise(saved: listening.Saved, catalog: offline.Catalog, current:
   return choice;
 }
 
-pub function protected(saved: listening.Saved, id: string): boolean {
+pub function protected(saved: listening.Saved, id: string): bool {
   let (origin, _) = api.download_selection(id);
   return listening.favourite(saved, id) || listening.favourite(saved, origin)
-    || saved.lineups.any((line: listening.Lineup): boolean => line.cards.any((card: listening.Item): boolean => card.id == id || card.id == origin))
-    || saved.other_profiles.any((profile: listening.Profile): boolean => profile.favourites.any((card: listening.Item): boolean => card.id == id || card.id == origin))
-    || saved.routines.any((row: listening.Routine): boolean => row.story.id == id || row.sound.id == id);
+    || saved.lineups.any((line: listening.Lineup): bool => line.cards.any((card: listening.Item): bool => card.id == id || card.id == origin))
+    || saved.other_profiles.any((profile: listening.Profile): bool => profile.favourites.any((card: listening.Item): bool => card.id == id || card.id == origin))
+    || saved.routines.any((row: listening.Routine): bool => row.story.id == id || row.sound.id == id);
 }
 
 pub function largest(saved: listening.Saved, report: listening.Trip[]): listening.Trip[] {
-  let safe = report.filter((row: listening.Trip): boolean => row.bytes > 0i64 && !protected(saved, row.id));
+  let safe = report.filter((row: listening.Trip): bool => row.bytes > 0i64 && !protected(saved, row.id));
   return cmp.sort_by(safe, (a: listening.Trip, b: listening.Trip): i32 => if (a.bytes > b.bytes) { -1 } else { if (a.bytes < b.bytes) { 1 } else { 0 } });
 }
 
 pub function routine(saved: listening.Saved): listening.Routine {
   let empty = listening.Item { id: "", title: "" };
-  return saved.routines.find((r: listening.Routine): boolean => r.profile == saved.profile).unwrap_or(listening.Routine { profile: saved.profile, story: empty, sound: empty, minutes: 30 });
+  return saved.routines.find((r: listening.Routine): bool => r.profile == saved.profile).unwrap_or(listening.Routine { profile: saved.profile, story: empty, sound: empty, minutes: 30 });
 }

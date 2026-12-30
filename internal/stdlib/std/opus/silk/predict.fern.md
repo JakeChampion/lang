@@ -30,7 +30,7 @@ function zeros(count: i32): i32[] {
 
 // The bounded adjustment loop follows the reference minimum-gap repair order.
 // fern-lint: allow cyclomatic-complexity
-pub function stabilize(own values: i32[], wideband: boolean): Result[i32[], pcm.AudioError] {
+pub function stabilize(own values: i32[], wideband: bool): Result[i32[], pcm.AudioError] {
   let order = if (wideband) { 16 } else { 10 };
   if (values.len() != order) {
     return Err(pcm.Header);
@@ -204,7 +204,7 @@ function quantize(coefficients: [i32]): i32[] {
   return output;
 }
 
-function cosines(normalized: [i32], wideband: boolean): Result[i32[], pcm.AudioError] {
+function cosines(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioError] {
   let order = if (wideband) { 16 } else { 10 };
   if (normalized.len() != order) {
     return Err(pcm.Header);
@@ -225,7 +225,7 @@ function cosines(normalized: [i32], wideband: boolean): Result[i32[], pcm.AudioE
   return Ok(cosine);
 }
 
-pub function to_lpc(normalized: [i32], wideband: boolean): Result[i32[], pcm.AudioError] {
+pub function to_lpc(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioError] {
   let cosine = match (cosines(normalized, wideband)) {
     Ok(values) => values,
     Err(error) => { return Err(error); },
@@ -395,7 +395,7 @@ function find_roots(p: [i32], q: [i32], order: i32): Option[i32[]] {
 // Gives the NLSFs in Q15 of the prediction filter `coefficients` in Q16, as
 // `silk_A2NLSF` of libopus does. When the search does not find each root, it
 // expands the bandwidth of the filter and searches again.
-pub function to_nlsf(coefficients: [i32], wideband: boolean): Result[i32[], pcm.AudioError] {
+pub function to_nlsf(coefficients: [i32], wideband: bool): Result[i32[], pcm.AudioError] {
   let order = if (wideband) { 16 } else { 10 };
   if (coefficients.len() != order) {
     return Err(pcm.Header);

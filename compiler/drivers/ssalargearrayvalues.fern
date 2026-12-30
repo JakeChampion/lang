@@ -1,13 +1,13 @@
 import "../ssalargearrayvalue" as value;
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("large-array capacity controls failed: " + group);
     exit(180);
   }
 }
 
-function same(a: value.Value, b: value.Value): boolean {
+function same(a: value.Value, b: value.Value): bool {
   return a.factor == b.factor && a.offset == b.offset;
 }
 

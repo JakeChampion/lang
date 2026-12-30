@@ -120,7 +120,7 @@ function suffix_power(c: i32): i32 {
   return 0;
 }
 
-struct Digits { value: i64, end: i32, over: boolean }
+struct Digits { value: i64, end: i32, over: bool }
 
 function scan_digits(s: string): Digits {
   let i = 0;
@@ -163,7 +163,7 @@ function scan_digits(s: string): Digits {
   return Digits { value: v, end: i, over: over };
 }
 
-function scale(v: i64, base: i64, power: i32): (i64, boolean) {
+function scale(v: i64, base: i64, power: i32): (i64, bool) {
   let out = v;
   let over = false;
   let k = 0;
@@ -201,7 +201,7 @@ function parse_len(s: string): Parsed {
       base = 1000 as i64;
       eaten = 2;
     }
-    let scaled: (i64, boolean) = scale(v, base, suffix_power(s[p] as i32));
+    let scaled: (i64, bool) = scale(v, base, suffix_power(s[p] as i32));
     v = scaled.0;
     over = over || scaled.1;
     p += eaten;
@@ -260,7 +260,7 @@ function parse_size(text: string): Size {
   return Size { rel: rel, value: p.value };
 }
 
-struct Cfg { rel: i32, size: i64, ref_size: i64, has_ref: boolean, no_create: boolean, io_blocks: boolean }
+struct Cfg { rel: i32, size: i64, ref_size: i64, has_ref: bool, no_create: bool, io_blocks: bool }
 
 struct Info { size: i64, blksize: i64 }
 
@@ -271,7 +271,7 @@ function block_size(info: Info): i64 {
   return info.blksize;
 }
 
-function scale_blocks(cfg: Cfg, info: Info, name: string): (i64, boolean) {
+function scale_blocks(cfg: Cfg, info: Info, name: string): (i64, bool) {
   if (!cfg.io_blocks) {
     return (cfg.size, true);
   }
@@ -291,7 +291,7 @@ function round_up(fsize: i64, ssize: i64): i64 {
   return (q as u64 * (ssize as u64)) as i64;
 }
 
-struct Target { size: i64, ok: boolean }
+struct Target { size: i64, ok: bool }
 
 function relative_target(cfg: Cfg, info: Info, ssize: i64, name: string): Target {
   let fsize = info.size;
@@ -329,7 +329,7 @@ function relative_target(cfg: Cfg, info: Info, ssize: i64, name: string): Target
   return Target { size: nsize, ok: true };
 }
 
-function measure(w: Writer, cfg: Cfg, name: string): (Info, boolean) {
+function measure(w: Writer, cfg: Cfg, name: string): (Info, bool) {
   let needed = cfg.io_blocks || cfg.rel != rm_abs() && !cfg.has_ref;
   if (!needed) {
     return (Info { size: 0 as i64, blksize: 0 as i64 }, true);
@@ -357,8 +357,8 @@ function measure(w: Writer, cfg: Cfg, name: string): (Info, boolean) {
   }
 }
 
-function resize(w: Writer, cfg: Cfg, info: Info, name: string): boolean {
-  let scaled: (i64, boolean) = scale_blocks(cfg, info, name);
+function resize(w: Writer, cfg: Cfg, info: Info, name: string): bool {
+  let scaled: (i64, bool) = scale_blocks(cfg, info, name);
   if (!scaled.1) {
     return false;
   }
@@ -381,14 +381,14 @@ function resize(w: Writer, cfg: Cfg, info: Info, name: string): boolean {
   }
 }
 
-function do_file(cfg: Cfg, name: string): boolean {
+function do_file(cfg: Cfg, name: string): bool {
   // Open for writing without truncation. A FIFO with no reader must fail
   // immediately, and -c must never create the target of a dangling link.
   let flags = if (cfg.no_create) { 2 } else { 3 };
   match (open_writer_with(name, flags)) {
     Ok(w) => {
       let ok = false;
-      let got: (Info, boolean) = measure(w, cfg, name);
+      let got: (Info, bool) = measure(w, cfg, name);
       if (got.1) {
         ok = resize(w, cfg, got.0, name);
       }
@@ -405,7 +405,7 @@ function do_file(cfg: Cfg, name: string): boolean {
   }
 }
 
-struct Scan { size: Size, size_given: boolean, ref_text: string, ref_given: boolean, no_create: boolean, io_blocks: boolean }
+struct Scan { size: Size, size_given: bool, ref_text: string, ref_given: bool, no_create: bool, io_blocks: bool }
 
 function scan_options(): (Scan, string[]) {
   let opts: gnu.Opt[] = [];

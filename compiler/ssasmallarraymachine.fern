@@ -5,7 +5,7 @@ import "./ssacapacityisa" as isa;
 import "./ssacapacityvalue" as value;
 import "./ssacapacitymachine" as capacity;
 
-function initial(r: value.Interval, register_entry: boolean): machine.State {
+function initial(r: value.Interval, register_entry: bool): machine.State {
   let regs: machine.Word[] = [];
   let cells: machine.Half[] = [];
   let i = 0;
@@ -184,7 +184,7 @@ function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
   return cells;
 }
 
-function finished(s: machine.State, r: value.Interval, register_entry: boolean): boolean {
+function finished(s: machine.State, r: value.Interval, register_entry: bool): bool {
   if (s.zeros != 1 || s.links != 1 || s.slots != 1 || r.low > 256 != s.call_return >= 0 || !machine.final_registers(s, r, expected_register)) {
     return false;
   }
@@ -202,12 +202,12 @@ function finished(s: machine.State, r: value.Interval, register_entry: boolean):
   return true;
 }
 
-function path(p: isa.ArrayProgram, r: value.Interval, register_entry: boolean): boolean {
+function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool): bool {
   let ops = machine.Instructions { movement: movement, arithmetic: arithmetic, lea: lea, number: capacityword.number, nonnegative: capacityword.nonnegative, compare: value.compare, extended: extended };
   return machine.path(p, r, register_entry, initial(r, register_entry), ops, expected_register, finished);
 }
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   let p = isa.array_program(output);
   if (p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0 || !capacity.check(output)) {
     return false;
@@ -221,7 +221,7 @@ pub function check(output: string): boolean {
   return true;
 }
 
-pub function check_native_record(output: string): boolean {
+pub function check_native_record(output: string): bool {
   let p = isa.native_array_program(output);
   if (p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0) {
     return false;

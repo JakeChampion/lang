@@ -19,8 +19,8 @@ func TestEnumConstructionContracts(t *testing.T) {
 		{"bare and qualified", `function f(): Option[i64] { let a: Option[string] = Option.None; return None; }`,
 			[]string{"Option[i64]/None()", "Option[string]/None()"}},
 		{"partial and phantom arguments", `enum Mark[T, P] { Marked(T), Blank }
-function f(): Result[i64, string] { let m: Mark[i32, boolean] = Marked(1); let b: Mark[string, i64] = Blank; return Ok(2); }`,
-			[]string{"Mark[i32, boolean]/Marked(i32)", "Mark[string, i64]/Blank()", "Result[i64, string]/Ok(i64)"}},
+function f(): Result[i64, string] { let m: Mark[i32, bool] = Marked(1); let b: Mark[string, i64] = Blank; return Ok(2); }`,
+			[]string{"Mark[i32, bool]/Marked(i32)", "Mark[string, i64]/Blank()", "Result[i64, string]/Ok(i64)"}},
 		{"qualified constructor", `enum Wide[T] { Value(T) } function f(): Wide[f32] { return Wide.Value(3.14); }`,
 			[]string{"Wide[f32]/Value(f32)"}},
 		{"qualified builtin behind function", `function Ok(n: i32): Result[u8, string] { return Result.Ok(1u8); }
@@ -46,13 +46,13 @@ function f(): B { let direct = Value(3); let call = Value; return call(3); }`,
 		{"declared payload context without destination", `enum Outer { Wrap((Option[i64], Option[string][])) }
 function f(): i32 { let value = Wrap((None, [None])); return 0; }`,
 			[]string{"Outer/Wrap((Option[i64], Option[string][]))", "Option[i64]/None()", "Option[string]/None()"}},
-		{"nested array and tuple", `function f(): (Option[i64][], Result[string, boolean]) { return ([None, Some(2)], Err(true)); }`,
-			[]string{"Option[i64]/None()", "Option[i64]/Some(i64)", "Result[string, boolean]/Err(boolean)"}},
+		{"nested array and tuple", `function f(): (Option[i64][], Result[string, bool]) { return ([None, Some(2)], Err(true)); }`,
+			[]string{"Option[i64]/None()", "Option[i64]/Some(i64)", "Result[string, bool]/Err(bool)"}},
 		{"inferred array join", `function f(): i32 { let values = [None, Some(2i64)]; return 0; }`,
 			[]string{"Option[i64]/None()", "Option[i64]/Some(i64)"}},
-		{"inferred if join", `function f(b: boolean): i32 { let value = if (b) { None } else { Some(2i64) }; return 0; }`,
+		{"inferred if join", `function f(b: bool): i32 { let value = if (b) { None } else { Some(2i64) }; return 0; }`,
 			[]string{"Option[i64]/None()", "Option[i64]/Some(i64)"}},
-		{"match destination", `function f(b: boolean): Result[i64, string] { return match (b) { true => Ok(2), _ => Err("no") }; }`,
+		{"match destination", `function f(b: bool): Result[i64, string] { return match (b) { true => Ok(2), _ => Err("no") }; }`,
 			[]string{"Result[i64, string]/Ok(i64)", "Result[i64, string]/Err(string)"}},
 		{"arguments assignment and fields", `struct Holder { value: Option[i64] }
 function take(x: Option[i64]): i32 { return 0; }
@@ -162,11 +162,11 @@ func TestVariantPayloadTakesTheDestinationTypeArgument(t *testing.T) {
 		{"nested", "let c: Chain[str] = Chain.Cons(t, Chain.Cons(s, Chain.End));", ""},
 		{"variant literal", "let nil: Link[str] = Link.Nil; let l: Link[str] = Link.Node { head: s, tail: nil };", ""},
 		{"dyn payloads of two types", "let d: Pair[dyn Area] = Pair.Two(Sq { side: 2 }, Rect { w: 2, h: 3 });", ""},
-		{"payload that does not fit", "let p: Pair[str] = Pair.Two(true, s);", "variant Two payload 0 type boolean, expected str"},
+		{"payload that does not fit", "let p: Pair[str] = Pair.Two(true, s);", "variant Two payload 0 type bool, expected str"},
 		{"nested payload that does not fit", "let c: Chain[str] = Chain.Cons(s, Chain.Cons(1.5, Chain.End));", "variant Cons payload 0 type f64, expected str"},
 		{"dyn payload that does not box", "let d: Pair[dyn Area] = Pair.Two(Sq { side: 2 }, 3);", "variant Two payload 1 type i32, expected dyn Area"},
-		{"variant literal field that does not fit", "let l: Link[str] = Link.Node { head: true, tail: Link.Nil };", "variant Node field \"head\" type boolean, expected str"},
-		{"nested variant literal field that does not fit", "let l: Link[str] = Link.Node { head: s, tail: Link.Node { head: true, tail: Link.Nil } };", "variant Node field \"head\" type boolean, expected str"},
+		{"variant literal field that does not fit", "let l: Link[str] = Link.Node { head: true, tail: Link.Nil };", "variant Node field \"head\" type bool, expected str"},
+		{"nested variant literal field that does not fit", "let l: Link[str] = Link.Node { head: s, tail: Link.Node { head: true, tail: Link.Nil } };", "variant Node field \"head\" type bool, expected str"},
 		{"no destination", "let w: i32 = 3; let r: Chain[i64] = Chain.End; let c = Chain.Cons(w, r);", "variant Cons payload 1 type Chain[i64], expected Chain[i32]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

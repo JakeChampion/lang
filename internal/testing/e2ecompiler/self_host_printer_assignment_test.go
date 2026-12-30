@@ -22,7 +22,7 @@ function format(body: ast.Stmt[]): string {
   return printer.print_module(parser.Module { ...mod, funcs: [fd] });
 }
 
-function unchanged(body: ast.Stmt[]): boolean {
+function unchanged(body: ast.Stmt[]): bool {
   return format([tagged(body, "chain_assign")]) == format([tagged(body, "block")]);
 }
 

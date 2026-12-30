@@ -2394,16 +2394,16 @@ pub struct Bands { start: i32, count: i32 }
 // The sampling rate index and the samples of one frame, 1024 or 960, select the band edges.
 pub struct Grid { rate: i32, frame: i32 }
 
-pub function valid(grid: Grid): boolean {
+pub function valid(grid: Grid): bool {
   return grid.rate >= 0 && grid.rate < 13 && (grid.frame == 1024 || grid.frame == 960);
 }
 
 // The samples of one window: the frame, or one eighth of it for a short window.
-pub function window(grid: Grid, short: boolean): i32 {
+pub function window(grid: Grid, short: bool): i32 {
   return if (short) { grid.frame / 8 } else { grid.frame };
 }
 
-pub function bands(grid: Grid, short: boolean): Bands {
+pub function bands(grid: Grid, short: bool): Bands {
   let index = grid.rate + (if (short) { 13 } else { 0 }) + (if (grid.frame == 960) { 26 } else { 0 });
   let start = BAND_START[index];
   return Bands { start: start, count: BAND_LENGTH[index] };

@@ -27,7 +27,7 @@ pub function left(input: [u8], reader: Reader): i64 {
   return (input.len() as i64 - reader.at as i64) * 8i64 - reader.bit as i64;
 }
 
-function valid(input: [u8], reader: Reader): boolean {
+function valid(input: [u8], reader: Reader): bool {
   return reader.at >= 0 && reader.at <= input.len() && reader.bit >= 0 && reader.bit < 8 && (reader.at < input.len() || reader.bit == 0);
 }
 

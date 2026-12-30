@@ -364,7 +364,7 @@ function c_string(bs: [u8], at: i32): Option[string] {
 
 // Whether the bytes at `at` start with the part of `name` from `from` to
 // `to`.
-function c_starts(bs: [u8], at: i32, name: string, from: i32, to: i32): boolean {
+function c_starts(bs: [u8], at: i32, name: string, from: i32, to: i32): bool {
   if (at < 0 || at + to - from > bs.len()) {
     return false;
   }
@@ -378,7 +378,7 @@ function c_starts(bs: [u8], at: i32, name: string, from: i32, to: i32): boolean 
 
 // Whether the text with a NUL at its end at `at` is the part of `name` from
 // `from` to `to`.
-function c_equals(bs: [u8], at: i32, name: string, from: i32, to: i32): boolean {
+function c_equals(bs: [u8], at: i32, name: string, from: i32, to: i32): bool {
   let end = at + to - from;
   return c_starts(bs, at, name, from, to) && end < bs.len() && bs[end] as i32 == 0;
 }

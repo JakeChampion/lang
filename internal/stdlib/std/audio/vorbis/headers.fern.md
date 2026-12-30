@@ -126,7 +126,7 @@ function folded(byte: u8): u8 {
   return if (byte >= 65u8 && byte <= 90u8) { byte + 32u8 } else { byte };
 }
 
-function named(comment: [u8], key: [u8]): boolean {
+function named(comment: [u8], key: [u8]): bool {
   if (comment.len() <= key.len() || comment[key.len()] != 61u8) {
     return false;
   }

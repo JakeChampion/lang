@@ -8,7 +8,7 @@ function zero(r: value.Interval): machine.Half {
   return machine.numeric_half(value.number(r, 0 as i64));
 }
 
-function nonnegative(r: value.Interval, v: value.Value): boolean {
+function nonnegative(r: value.Interval, v: value.Value): bool {
   return value.valid(r, v) && v.factor as i64 * (r.low as i64) + v.offset >= 0;
 }
 
@@ -31,7 +31,7 @@ function number(r: value.Interval, w: machine.Word, width: i32): value.Value {
   return if (w.high.kind == 1) { value.join32(r, w.low.number, w.high.number) } else { value.unknown() };
 }
 
-function initial(r: value.Interval, register_entry: boolean): machine.State {
+function initial(r: value.Interval, register_entry: bool): machine.State {
   let regs: machine.Word[] = [];
   for i in 0..16 {
     regs = regs.append(if (i == 4) { machine.identity(3, 0) } else { machine.identity(2, i) });
@@ -143,7 +143,7 @@ function bytes(r: value.Interval): value.Value {
   return value.times_eight(r, words(r));
 }
 
-function call_arguments(s: machine.State, r: value.Interval, op: isa.Op): boolean {
+function call_arguments(s: machine.State, r: value.Interval, op: isa.Op): bool {
   return op.symbol == "__fern_large_push" && s.call_return < 0 && machine.same_word(s.regs[4], machine.identity(3, 0)) && machine.same_word(s.regs[8], machine.identity(6, -16)) && machine.same_word(s.regs[6], numeric(r, bytes(r)));
 }
 
@@ -193,7 +193,7 @@ function expected_register(r: value.Interval, reg: i32): machine.Word {
   };
 }
 
-function finished(s: machine.State, r: value.Interval, register_entry: boolean): boolean {
+function finished(s: machine.State, r: value.Interval, register_entry: bool): bool {
   let recycled = if (value.expected_class(r) >= 0) { 1 } else { 0 };
   if (s.zeros != 1 || s.links != recycled || s.slots != recycled || s.call_return < 0 || !machine.final_registers(s, r, expected_register)) {
     return false;
@@ -213,12 +213,12 @@ function finished(s: machine.State, r: value.Interval, register_entry: boolean):
   return true;
 }
 
-function path(p: isa.ArrayProgram, r: value.Interval, register_entry: boolean): boolean {
+function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool): bool {
   let ops = machine.Instructions { movement: movement, arithmetic: arithmetic, lea: lea, number: number, nonnegative: nonnegative, compare: value.compare, extended: extended };
   return machine.path(p, r, register_entry, initial(r, register_entry), ops, expected_register, finished);
 }
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   let p = isa.array_program(output);
   if (p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0 || !large.check(output)) {
     return false;

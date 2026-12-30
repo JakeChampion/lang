@@ -14,7 +14,7 @@ pub function read_optional(path: string): Result[Option[u8[]], string] {
   };
 }
 
-function has_peers(dir: string): Result[boolean, string] {
+function has_peers(dir: string): Result[bool, string] {
   if let Some(peers) = read_optional(dir + "/peers")? {
     return Ok(peers.len() > 0);
   }
@@ -70,7 +70,7 @@ pub function remove_plain(dir: string, name: string): Result[void, string] {
   };
 }
 
-function load_seed(keys: string, old: string, has_key: () => Result[boolean, string], seal: (u8[]) => Result[u8[], string], open: (u8[]) => Result[u8[], string]): Result[u8[], string] {
+function load_seed(keys: string, old: string, has_key: () => Result[bool, string], seal: (u8[]) => Result[u8[], string], open: (u8[]) => Result[u8[], string]): Result[u8[], string] {
   let path = keys + "/identity.sealed";
   if let Some(envelope) = read_optional(path)? {
     return open(envelope);
@@ -88,7 +88,7 @@ function load_seed(keys: string, old: string, has_key: () => Result[boolean, str
   return Ok(seed);
 }
 
-pub function load(keys: string, old: string, has_key: () => Result[boolean, string], seal: (u8[]) => Result[u8[], string], open: (u8[]) => Result[u8[], string]): Result[u8[], string] {
+pub function load(keys: string, old: string, has_key: () => Result[bool, string], seal: (u8[]) => Result[u8[], string], open: (u8[]) => Result[u8[], string]): Result[u8[], string] {
   if (keys == "") {
     return Err("no identity storage directory");
   }

@@ -13,7 +13,7 @@ var monoIndexArgIRCases = []struct {
 	src  string
 }{
 	{"bounded-elem-args", `import "core/cmp";
-function after[T: cmp.Ord](x: T, y: T): boolean { return x.cmp(y) > 0; }
+function after[T: cmp.Ord](x: T, y: T): bool { return x.cmp(y) > 0; }
 function count_desc[T: cmp.Ord](a: T[]): i32 {
     let c: i32 = 0;
     let i: i32 = 1;
@@ -26,7 +26,7 @@ function count_desc[T: cmp.Ord](a: T[]): i32 {
 function main(): i32 { let xs: i32[] = [3, 1, 2]; return count_desc(xs); }`},
 
 	{"bounded-elem-args-condition", `import "core/cmp";
-function bigger[T: cmp.Ord](x: T, y: T): boolean { return x.cmp(y) > 0; }
+function bigger[T: cmp.Ord](x: T, y: T): bool { return x.cmp(y) > 0; }
 function main(): i32 {
     let xs: i32[] = [9, 4];
     if (bigger(xs[0], xs[1])) { return 7; }
@@ -34,7 +34,7 @@ function main(): i32 {
 }`},
 
 	{"bounded-elem-args-string", `import "core/cmp";
-function bigger[T: cmp.Ord](x: T, y: T): boolean { return x.cmp(y) > 0; }
+function bigger[T: cmp.Ord](x: T, y: T): bool { return x.cmp(y) > 0; }
 function main(): i32 {
     let xs: string[] = ["b", "a"];
     if (bigger(xs[0], xs[1])) { return 7; }
@@ -43,7 +43,7 @@ function main(): i32 {
 
 	{"typevar-elem-stays-generic", `import "std/array";
 import "core/cmp";
-function bigger[T: cmp.Ord](x: T, y: T): boolean { return x.cmp(y) > 0; }
+function bigger[T: cmp.Ord](x: T, y: T): bool { return x.cmp(y) > 0; }
 function main(): i32 {
     let xs: i32[] = [1, 2, 3];
     if (bigger(array.reverse(xs)[0], 1)) { return 7; }
@@ -53,7 +53,7 @@ function main(): i32 {
 	{"method-result-args", `import "core/cmp";
 struct S { n: u32 }
 function (s: S) finish(): u32 { return s.n * 2u32; }
-function bigger[T: cmp.Ord](x: T, y: T): boolean { return x.cmp(y) > 0; }
+function bigger[T: cmp.Ord](x: T, y: T): bool { return x.cmp(y) > 0; }
 function main(): i32 {
     let a: S = S { n: 4u32 };
     let b: S = S { n: 3u32 };
@@ -63,7 +63,7 @@ function main(): i32 {
 
 	{"method-result-args-imported", `import "core/cmp";
 import "std/hash/sysv_sum";
-function bigger[T: cmp.Ord](x: T, y: T): boolean { return x.cmp(y) > 0; }
+function bigger[T: cmp.Ord](x: T, y: T): bool { return x.cmp(y) > 0; }
 function main(): i32 {
     let s: sysv_sum.SysvSum = sysv_sum.new().update("abc".as_bytes());
     let e: sysv_sum.SysvSum = sysv_sum.new();

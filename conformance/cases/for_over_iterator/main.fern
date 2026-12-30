@@ -28,7 +28,7 @@ function main(): i32 {
   for (i, w) in iter.of(["a", "b"]).enumerate() {
     print(f"enumerate {i} {w}");
   }
-  for sq in iter.range(0, 6).filter((v: i32): boolean => v % 2 == 0).map((v: i32): i32 => v * v) {
+  for sq in iter.range(0, 6).filter((v: i32): bool => v % 2 == 0).map((v: i32): i32 => v * v) {
     print(f"chain {sq}");
   }
   outer: for a in iter.range(0, 3) {

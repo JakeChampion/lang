@@ -91,7 +91,7 @@ function help_text(): string {
   return out;
 }
 
-struct Cfg { symbolic: boolean, force: boolean, interactive: boolean, no_deref: boolean, deref_src: boolean, hard_dir: boolean, relative: boolean, verbose: boolean, backups: boolean, control: i32, suffix: string }
+struct Cfg { symbolic: bool, force: bool, interactive: bool, no_deref: bool, deref_src: bool, hard_dir: bool, relative: bool, verbose: bool, backups: bool, control: i32, suffix: string }
 
 function resolved(p: string): string {
   match (canon.canonicalize(p, canon.missing(), false)) {
@@ -108,9 +108,9 @@ function relativise(target: string, dest: string): string {
   return canon.relative(resolved(target), resolved(gnu.dir_name(dest)));
 }
 
-struct StatInfo { ok: boolean, is_dir: boolean, dev: i64, ino: i64, err: string }
+struct StatInfo { ok: bool, is_dir: bool, dev: i64, ino: i64, err: string }
 
-function stat_info(path: string, follow: boolean): StatInfo {
+function stat_info(path: string, follow: bool): StatInfo {
   if (follow) {
     match (stat(path)) {
       Ok(st) => {
@@ -131,7 +131,7 @@ function stat_info(path: string, follow: boolean): StatInfo {
   }
 }
 
-function same_entry(cfg: Cfg, src: string, dest: string): boolean {
+function same_entry(cfg: Cfg, src: string, dest: string): bool {
   let s = stat_info(src, cfg.symbolic || cfg.deref_src);
   let d = stat_info(dest, false);
   if (!s.ok || !d.ok || s.dev != d.dev || s.ino != d.ino) {
@@ -145,7 +145,7 @@ function same_entry(cfg: Cfg, src: string, dest: string): boolean {
   return sd.ok && dd.ok && sd.dev == dd.dev && sd.ino == dd.ino;
 }
 
-function hard_link_no_arrow(n: i32): boolean {
+function hard_link_no_arrow(n: i32): bool {
   return n == errno.EEXIST || n == errno.ENOSPC || n == errno.EROFS || n == errno.EDQUOT;
 }
 
@@ -212,7 +212,7 @@ function temp_link(cfg: Cfg, src: string, text: string, dest: string): Result[st
   return Err(AlreadyExists(dest));
 }
 
-struct Replaced { ok: boolean, backup: string, out: io_buffered.BufWriter }
+struct Replaced { ok: bool, backup: string, out: io_buffered.BufWriter }
 
 function replace_existing(cfg: Cfg, target: string, src: string, text: string, shown: string, dest: string, err: IoError, o: io_buffered.BufWriter): Replaced {
   let w = o;
@@ -335,7 +335,7 @@ function do_link(cfg: Cfg, target: string, dest: string, o: io_buffered.BufWrite
   return LinkOut { status: 0, out: w };
 }
 
-function require_directory(dir: string, follow: boolean): void {
+function require_directory(dir: string, follow: bool): void {
   let st = stat_info(dir, follow);
   if (!st.ok) {
     gnu.error("target " + gnu.quotea(dir) + ": " + st.err);
@@ -378,7 +378,7 @@ function option_table(): gnu.Opt[] {
   return opts;
 }
 
-struct Scan { cfg: Cfg, control_given: boolean, control_text: string, suffix_given: boolean, target_dir: string, have_target_dir: boolean, no_target_dir: boolean }
+struct Scan { cfg: Cfg, control_given: bool, control_text: string, suffix_given: bool, target_dir: string, have_target_dir: bool, no_target_dir: bool }
 
 function scan_options(argv: string[]): (Scan, string[]) {
   let cfg = Cfg { symbolic: false, force: false, interactive: false, no_deref: false, deref_src: target_os() == "darwin", hard_dir: false, relative: false, verbose: false, backups: false, control: gnu.backup_existing(), suffix: "~" };

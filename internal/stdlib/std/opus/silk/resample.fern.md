@@ -137,7 +137,7 @@ pub function input_resampler(output_rate: i32): Result[State, pcm.AudioError] {
   });
 }
 
-function allpass(input: i32, state: i32, coefficient: i32, high: boolean): (i32, i32) {
+function allpass(input: i32, state: i32, coefficient: i32, high: bool): (i32, i32) {
   let difference = input - state;
   let delta = math.smulwb(difference, coefficient);
   if (high) {
@@ -305,7 +305,7 @@ function run(own previous: State, input: [i32], own output: i32[], at: i32): (St
   return (previous, output);
 }
 
-function valid_storage(previous: State): boolean {
+function valid_storage(previous: State): bool {
   let order = if (previous.input_rate == 48) { 36 } else { 24 };
   let batch = if (previous.input_rate == 48) { 480 } else { 160 };
   return previous.iir.len() == 6 && previous.fir.len() == order && previous.hq_history.len() == 8
@@ -313,7 +313,7 @@ function valid_storage(previous: State): boolean {
 }
 
 // fern-lint: allow cyclomatic-complexity
-function valid_configuration(previous: State): boolean {
+function valid_configuration(previous: State): bool {
   let input = previous.input_rate;
   let output = previous.output_rate;
   if (input != 8 && input != 12 && input != 16 && input != 48) {
@@ -330,7 +330,7 @@ function valid_configuration(previous: State): boolean {
   return previous.ratio_q16 == ((input << 16 + up) + output - 1) / output;
 }
 
-function valid_filter(previous: State): boolean {
+function valid_filter(previous: State): bool {
   if (previous.delay < 0 || previous.delay >= previous.input_rate) {
     return false;
   }
@@ -341,7 +341,7 @@ function valid_filter(previous: State): boolean {
   return previous.order == order && previous.fractions == fractions && previous.coefficients.len() == coefficients.len();
 }
 
-function valid_input(input: [i32]): boolean {
+function valid_input(input: [i32]): bool {
   for sample in input {
     if (sample < -32768 || sample > 32767) {
       return false;
@@ -350,7 +350,7 @@ function valid_input(input: [i32]): boolean {
   return true;
 }
 
-function valid_state(previous: State): boolean {
+function valid_state(previous: State): bool {
   return valid_configuration(previous) && valid_storage(previous) && valid_filter(previous);
 }
 

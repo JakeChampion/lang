@@ -18,7 +18,7 @@ function expand_set(s: string): u8[] {
   return out;
 }
 
-function transform(set1: u8[], set2: u8[], del: boolean, squeeze: boolean): i32 {
+function transform(set1: u8[], set2: u8[], del: bool, squeeze: bool): i32 {
   let member = __alloc_u8(256);
   let mapped = __alloc_u8(256);
   for i in 0..256 {

@@ -60,7 +60,7 @@ function known_client(own l: link.Link, key: i32, host_key: [u8]): peer.Peer {
   return peer.client(l, session.KNOWN, opening);
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

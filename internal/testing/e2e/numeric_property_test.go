@@ -68,7 +68,7 @@ func printInt(t numType, expr string) string {
 }
 
 func wrapMain(body string) string {
-	return numImports + "function pb(x: boolean): string { if (x) { return \"T\"; } return \"F\"; }\n" +
+	return numImports + "function pb(x: bool): string { if (x) { return \"T\"; } return \"F\"; }\n" +
 		"function main(): i32 {\n" + body + "    return 0;\n}\n"
 }
 

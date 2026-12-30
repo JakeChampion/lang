@@ -106,7 +106,7 @@ function (n: Net) post(i: i32): void {
 
 // Sends one Ethernet frame. False when the frame does not fit a slot, or when
 // every transmit slot is still with the device.
-pub function (n: Net) send(frame: u8[]): boolean {
+pub function (n: Net) send(frame: u8[]): bool {
   if (frame.len() as usize + HEADER_BYTES > SLOT_BYTES) {
     return false;
   }
@@ -139,7 +139,7 @@ pub function (n: Net) send(frame: u8[]): boolean {
 // used buffer. The bottom half of the device's IRQ calls it, and then takes
 // every frame with `receive`: a buffer the device returns after the
 // acknowledgement raises the line again.
-pub function (n: Net) interrupt(): boolean {
+pub function (n: Net) interrupt(): bool {
   return (n.dev.interrupt_ack() & 1) != 0;
 }
 

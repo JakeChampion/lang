@@ -18,7 +18,7 @@ function format(): frame.Format {
 struct Ends { client: endpoint.ClientEnd, host: endpoint.HostEnd, listener: Socket }
 
 // A pairing on a new connection, with no step yet.
-function ends(view_only: boolean): Ends {
+function ends(view_only: bool): Ends {
   let w = loopback.connect();
   let Ok(opening) = session.client_pair(loopback.id(1), loopback.fill(100)) else {
     eprint("no pairing");

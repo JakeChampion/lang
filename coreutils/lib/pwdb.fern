@@ -53,7 +53,7 @@ function record_bounds(text: string, start: i32): (i32, i32) {
   return (stop, if (lf < 0) { end } else { lf + 1 });
 }
 
-function named_record(line: string, name: string): boolean {
+function named_record(line: string, name: string): bool {
   let colon = __memchr(line, 58, 0);
   return colon == name.len() && slice_unchecked(line, 0, colon) == name;
 }
@@ -310,7 +310,7 @@ pub function group_names_in(text: string, gids: i64[]): Option[string][] {
   return out;
 }
 
-function has_member(members: string, name: string): boolean {
+function has_member(members: string, name: string): bool {
   if (members.len() == 0) {
     return false;
   }
@@ -357,7 +357,7 @@ pub function group_list_in(text: string, name: string, gid: i64): i64[] {
   return out;
 }
 
-pub function contains_gid(gids: i64[], gid: i64): boolean {
+pub function contains_gid(gids: i64[], gid: i64): bool {
   let i = 0;
   while (i < gids.len()) {
     if (gids[i] == gid) {
@@ -381,9 +381,9 @@ pub function process_groups(): i64[] {
   return out;
 }
 
-pub struct Names { want_user: boolean, want_group: boolean, passwd: string, group: string, uids: i64[], users: string[], gids: i64[], groups: string[] }
+pub struct Names { want_user: bool, want_group: bool, passwd: string, group: string, uids: i64[], users: string[], gids: i64[], groups: string[] }
 
-pub function names_new(want_user: boolean, want_group: boolean): Names {
+pub function names_new(want_user: bool, want_group: bool): Names {
   let passwd = "";
   if (want_user) {
     passwd = passwd_text();
@@ -437,7 +437,7 @@ pub function (n: Names) group(gid: i64): (string, Names) {
   return (name, Names { ...n, gids: n.gids.append(gid), groups: n.groups.append(name) });
 }
 
-function darwin(): boolean {
+function darwin(): bool {
   return target_os() == "darwin";
 }
 

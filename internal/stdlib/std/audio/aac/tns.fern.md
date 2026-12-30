@@ -19,7 +19,7 @@ import "std/audio/aac/dsp";
 import "std/audio/aac/tables";
 import "std/audio/pcm";
 
-pub struct Filter { window: i32, top: i32, bottom: i32, reverse: boolean, coefficients: f32[] }
+pub struct Filter { window: i32, top: i32, bottom: i32, reverse: bool, coefficients: f32[] }
 
 function coefficients(input: [u8], reader: bits.Reader, order: i32, resolution: i32, compressed: i32): Result[(bits.Reader, f32[]), pcm.AudioError] {
   let width = resolution - compressed;
@@ -46,7 +46,7 @@ function coefficients(input: [u8], reader: bits.Reader, order: i32, resolution: 
 
 // Read each TNS filter with its resolution and compression fields.
 // fern-lint: allow cyclomatic-complexity
-function filter(input: [u8], reader: bits.Reader, short: boolean, resolution: i32, window: i32, top: i32): Result[(bits.Reader, Filter), pcm.AudioError] {
+function filter(input: [u8], reader: bits.Reader, short: bool, resolution: i32, window: i32, top: i32): Result[(bits.Reader, Filter), pcm.AudioError] {
   let (b1, length) = bits.read(input, reader, if (short) { 4 } else { 6 })?;
   let (b2, order) = bits.read(input, b1, if (short) { 3 } else { 5 })?;
   let maximum = if (short) { 7 } else { 12 };
@@ -65,7 +65,7 @@ function filter(input: [u8], reader: bits.Reader, short: boolean, resolution: i3
 
 // Read per-window TNS filters with the short and long block bounds.
 // fern-lint: allow cyclomatic-complexity
-pub function read(input: [u8], reader: bits.Reader, grid: tables.Grid, short: boolean): Result[(bits.Reader, Filter[]), pcm.AudioError] {
+pub function read(input: [u8], reader: bits.Reader, grid: tables.Grid, short: bool): Result[(bits.Reader, Filter[]), pcm.AudioError] {
   if (!tables.valid(grid)) {
     return Err(pcm.Header);
   }
@@ -111,7 +111,7 @@ function apply_filter(own values: f32[], f: Filter, start: i32, end: i32): f32[]
 
 // Check filter spans before each forward or reverse spectral filter.
 // fern-lint: allow cyclomatic-complexity
-pub function apply(own values: f32[], filters: Filter[], grid: tables.Grid, short: boolean, max_sfb: i32): Result[f32[], pcm.AudioError] {
+pub function apply(own values: f32[], filters: Filter[], grid: tables.Grid, short: bool, max_sfb: i32): Result[f32[], pcm.AudioError] {
   if (!tables.valid(grid) || values.len() < grid.frame) {
     return Err(pcm.Header);
   }

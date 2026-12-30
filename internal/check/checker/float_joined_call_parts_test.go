@@ -24,8 +24,8 @@ func TestFloatJoinsLiteralPartsOfACallWithNoDestination(t *testing.T) {
 			`E009 operator "+" requires float, got i32`},
 		{"refused argument of a local", "let b = id(mk(2)); let f = gr(b, 2.5);",
 			`E038 argument 2 to "gr": expected i32, got f64`},
-		{"boolean part", "print(pr(mk(true), mk(2.5)).v);",
-			`E038 argument 2 to "pr": expected Box[boolean], got Box[f64]`},
+		{"bool part", "print(pr(mk(true), mk(2.5)).v);",
+			`E038 argument 2 to "pr": expected Box[bool], got Box[f64]`},
 		{"integer local part", "let n = 2; print(pr(mk(n), mk(2.5)).v);",
 			`E038 argument 2 to "pr": expected Box[i32], got Box[f64]`},
 	} {

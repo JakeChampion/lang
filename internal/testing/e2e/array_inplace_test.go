@@ -29,7 +29,7 @@ function loop_twice(xs: i64[]): i64[] {
 	return out;
 }
 
-function same(a: i64[], b: i64[]): boolean {
+function same(a: i64[], b: i64[]): bool {
 	if (a.len() != b.len()) { return false; }
 	let i: i32 = 0;
 	while (i < a.len()) {

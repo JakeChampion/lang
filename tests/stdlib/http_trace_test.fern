@@ -39,7 +39,7 @@ function test_the_spec_example_round_trips(): test.TestOutcome {
   return test.fail("unreachable");
 }
 
-function refused(v: string): boolean {
+function refused(v: string): bool {
   match (trace.parse(v)) {
     Ok(c) => {
       return false;

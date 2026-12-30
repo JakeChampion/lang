@@ -70,7 +70,7 @@ const CLOSED: i32 = 3;
 // `kem` holds the ML-KEM secret of this side: the decapsulation key of the
 // initiator or the random value of the responder, and then the shared
 // secret. `ek` and `ct` are the public ML-KEM values of the exchange.
-pub struct Handshake { initiator: boolean, private: Cell[u8[]], kem: Cell[u8[]], phase: Cell[i32], public: u8[], nonce: u8[], ek: u8[], ct: u8[], commit: u8[], peer_key: u8[], peer_nonce: u8[], done: boolean, failed: boolean }
+pub struct Handshake { initiator: bool, private: Cell[u8[]], kem: Cell[u8[]], phase: Cell[i32], public: u8[], nonce: u8[], ek: u8[], ct: u8[], commit: u8[], peer_key: u8[], peer_nonce: u8[], done: bool, failed: bool }
 
 // `binding` names this exchange for the proofs of identity, and the two id
 // keys seal them, one in each direction.
@@ -80,7 +80,7 @@ pub struct Keys { send_ctl: Cell[u8[]], recv_ctl: Cell[u8[]], send_voice: Cell[u
 // receiver, `high` is the highest number seen and `seen` marks the numbers
 // below it in the window. `epoch` counts the rekeys, `chain` makes the key of
 // the next epoch, and a receiver keeps the key of the epoch before in `old`.
-struct Way { key: u8[], next: i64, high: i64, seen: boolean[], epoch: i32, old: u8[], chain: u8[] }
+struct Way { key: u8[], next: i64, high: i64, seen: bool[], epoch: i32, old: u8[], chain: u8[] }
 
 // The speaker's half of a rekey: an X25519 key pair for the next epoch of
 // its sending direction, used once.
@@ -120,7 +120,7 @@ function commitment(public: [u8], nonce: [u8]): u8[] {
 // The ML-KEM secret and encapsulation key of a side, from KEM_RANDOM bytes.
 // The initiator makes a key pair. The responder keeps 32 bytes for its
 // encapsulation.
-function kem_start(initiator: boolean, own random: u8[]): (u8[], u8[]) {
+function kem_start(initiator: bool, own random: u8[]): (u8[], u8[]) {
   if (random.len() != KEM_RANDOM) {
     crypto.erase(random);
     return ([], []);
@@ -143,7 +143,7 @@ function kem_start(initiator: boolean, own random: u8[]): (u8[], u8[]) {
 
 // A handshake from 32 random bytes for the X25519 private key, 16 for the
 // nonce, and KEM_RANDOM for ML-KEM.
-pub function start(initiator: boolean, own random_key: u8[], random_nonce: u8[], own random_kem: u8[]): Handshake {
+pub function start(initiator: bool, own random_key: u8[], random_nonce: u8[], own random_kem: u8[]): Handshake {
   let public: u8[] = [];
   match (x25519.public_key(random_key)) {
     Ok(p) => {
@@ -309,7 +309,7 @@ pub function keys(h: Handshake): Option[Keys] {
 }
 
 function way(own key: u8[]): Way {
-  let seen: boolean[] = [];
+  let seen: bool[] = [];
   for k in 0..WINDOW {
     seen = seen.append(false);
   }
@@ -634,7 +634,7 @@ pub function pin_message(c: Channel, identity: ed25519.PrivateKey): (u8[], u8[])
 }
 
 // True when `signature` is good for `public` and the exchange of `c`.
-pub function check_pin(c: Channel, public: [u8], signature: [u8]): boolean {
+pub function check_pin(c: Channel, public: [u8], signature: [u8]): bool {
   let Ok(key) = ed25519.public_key(public) else {
     return false;
   };
@@ -690,7 +690,7 @@ function next_epoch(chain: [u8], epoch: i32, own shared: u8[], speaker: [u8], li
 // The way with the key of a new epoch. A receiving way keeps the key of the
 // epoch before for the frames in flight. The older keys and the old chain
 // are erased.
-function rekeyed(own w: Way, epoch: i32, own chain: u8[], own key: u8[], keep: boolean): Way {
+function rekeyed(own w: Way, epoch: i32, own chain: u8[], own key: u8[], keep: bool): Way {
   let Way { key: last, next, high, seen, epoch: _, old, chain: spent } = w;
   crypto.erase(old);
   crypto.erase(spent);

@@ -16,7 +16,7 @@ func TestNumericJoinDestinationWidensConcreteArm(t *testing.T) {
 		{"tuple", "", "(i32, i32)", "match (tag) { (0, _) => %s, _ => %s }"},
 		{"struct", "struct Tag { n: i32 }", "Tag", "match (tag) { Tag { n: 0 } => %s, _ => %s }"},
 		{"enum", "enum Tag { A, B }", "Tag", "match (tag) { A => %s, B => %s }"},
-		{"if", "", "boolean", "if (tag) { %s } else { %s }"},
+		{"if", "", "bool", "if (tag) { %s } else { %s }"},
 	}
 	for _, form := range forms {
 		for _, reverse := range []bool{false, true} {
@@ -43,7 +43,7 @@ func TestNumericJoinStampsResolvedArmWidths(t *testing.T) {
 		{"tuple", "", "(i32, i32)", "match (tag) { (0, _) => %s, _ => %s }"},
 		{"struct", "struct Tag { n: i32 }", "Tag", "match (tag) { Tag { n: 0 } => %s, _ => %s }"},
 		{"enum", "enum Tag { A, B }", "Tag", "match (tag) { A => %s, B => %s }"},
-		{"if", "", "boolean", "if (tag) { %s } else { %s }"},
+		{"if", "", "bool", "if (tag) { %s } else { %s }"},
 	}
 	numerics := []struct {
 		ty, literal string
@@ -110,7 +110,7 @@ func TestNumericJoinKeepsUnconstrainedLiteralsPolymorphic(t *testing.T) {
 		"match (tag) { true => (13.25, 3), _ => (14.5, 4) }",
 	} {
 		t.Run(expr, func(t *testing.T) {
-			prog, err := parser.Parse("function f(tag: boolean): i32 { let value = " + expr + "; return 0; }")
+			prog, err := parser.Parse("function f(tag: bool): i32 { let value = " + expr + "; return 0; }")
 			if err != nil {
 				t.Fatal(err)
 			}

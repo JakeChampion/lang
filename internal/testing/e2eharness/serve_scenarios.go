@@ -1038,7 +1038,7 @@ function free_port(): i32 {
     tcp_close(fd);
     return port;
 }
-function rebinds(port: i32): boolean {
+function rebinds(port: i32): bool {
     let fd: Socket = tcp_listen(port);
     if (fd.fd < 0) {
         return false;

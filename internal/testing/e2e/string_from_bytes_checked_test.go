@@ -13,7 +13,7 @@ function must(b: u8[], code: i32): string {
     return "";
 }
 
-function rejects(b: u8[]): boolean {
+function rejects(b: u8[]): bool {
     match (utf8.from_bytes(b)) {
         Ok(s) => { return false; },
         Err(_) => { return true; }
@@ -54,8 +54,8 @@ function main(): i32 {
         let q: i32 = 0;
         while (q < 256) {
             let pair: u8[] = [p as u8, q as u8];
-            let accepted: boolean = !rejects(pair);
-            let valid: boolean = utf8.is_valid(unsafe { string_from_bytes_unchecked(pair) });
+            let accepted: bool = !rejects(pair);
+            let valid: bool = utf8.is_valid(unsafe { string_from_bytes_unchecked(pair) });
             if (accepted != valid) { return 16; }
             q = q + 1;
         }

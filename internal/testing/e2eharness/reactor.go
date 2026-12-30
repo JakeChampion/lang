@@ -63,8 +63,8 @@ function expect_both(r: i32, want_a: i32, ready_a: i32, want_b: i32, ready_b: i3
     let events: i32[] = [0, 0, 0, 0, 0, 0, 0, 0];
     let n: i32 = wait_until(r, events, timeout_ms);
     if (n < 2 || n > 4) { return fail(check); }
-    let seen_a: boolean = false;
-    let seen_b: boolean = false;
+    let seen_a: bool = false;
+    let seen_b: bool = false;
     let i: i32 = 0;
     while (i < n) {
         if (events[i * 2] == want_a && (events[i * 2 + 1] & ready_a) == ready_a) { seen_a = true; }

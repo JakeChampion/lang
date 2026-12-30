@@ -73,7 +73,7 @@ function to_samples(pcm: [f32]): i32[] {
 }
 
 // True when `data` is an Opus packet of 20 ms.
-function is_frame(data: [u8]): boolean {
+function is_frame(data: [u8]): bool {
   let Ok(n) = packet.sample_count(data, RATE) else {
     return false;
   };

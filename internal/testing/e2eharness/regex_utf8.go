@@ -7,7 +7,7 @@ import "std/array";
 import "std/string";
 import "std/utf8";
 
-function same_bytes(a: u8[], b: u8[]): boolean {
+function same_bytes(a: u8[], b: u8[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) {
@@ -17,30 +17,30 @@ function same_bytes(a: u8[], b: u8[]): boolean {
     return true;
 }
 
-function text_is(value: Result[string, regex.TextError], expected: string): boolean {
+function text_is(value: Result[string, regex.TextError], expected: string): bool {
     match (value) {
         Ok(text) => { return text == expected && utf8.is_valid(text); },
         Err(_) => { return false; },
     }
 }
 
-function at(value: Option[i32], want: i32): boolean {
+function at(value: Option[i32], want: i32): bool {
     match (value) { Some(v) => { return v == want; }, None => { return false; } }
 }
 
-function text_error(value: Result[string, regex.TextError]): boolean {
+function text_error(value: Result[string, regex.TextError]): bool {
     match (value) { Err(InvalidUtf8Output()) => { return true; }, _ => { return false; } }
 }
-function capture_error(value: Result[Option[string], regex.TextError]): boolean {
+function capture_error(value: Result[Option[string], regex.TextError]): bool {
     match (value) { Err(InvalidUtf8Output()) => { return true; }, _ => { return false; } }
 }
-function capture_text(value: Result[Option[string], regex.TextError], expected: string): boolean {
+function capture_text(value: Result[Option[string], regex.TextError], expected: string): bool {
     match (value) { Ok(Some(text)) => { return text == expected; }, _ => { return false; } }
 }
-function capture_absent(value: Result[Option[string], regex.TextError]): boolean {
+function capture_absent(value: Result[Option[string], regex.TextError]): bool {
     match (value) { Ok(None()) => { return true; }, _ => { return false; } }
 }
-function parts_error(value: Result[string[], regex.TextError]): boolean {
+function parts_error(value: Result[string[], regex.TextError]): bool {
     match (value) { Err(InvalidUtf8Output()) => { return true; }, _ => { return false; } }
 }
 

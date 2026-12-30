@@ -4,7 +4,7 @@ import "testing"
 
 const arrayComboProg = `
 import "std/array" as array;
-function is_even(x: i32): boolean { return x % 2 == 0; }
+function is_even(x: i32): bool { return x % 2 == 0; }
 function add(a: i32, x: i32): i32 { return a + x; }
 function main(): i32 {
     let f: i32[] = array.flatten([[1, 2], [], [3, 4]]);

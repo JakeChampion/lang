@@ -1,6 +1,6 @@
 function note(tag: string): void { print(tag); }
 
-function then_returns(n: i32, stop: boolean): void {
+function then_returns(n: i32, stop: bool): void {
   match (n) {
     1 => if (stop) { note("stop"); return; } else { note("go") },
     _ => note("other"),
@@ -8,7 +8,7 @@ function then_returns(n: i32, stop: boolean): void {
   note("after");
 }
 
-function else_returns(n: i32, stop: boolean): void {
+function else_returns(n: i32, stop: bool): void {
   match (n) {
     1 => if (stop) { note("go") } else { note("stop"); return; },
     _ => note("other"),
@@ -16,7 +16,7 @@ function else_returns(n: i32, stop: boolean): void {
   note("after");
 }
 
-function valued(stop: boolean): i32 {
+function valued(stop: bool): i32 {
   let v = if (stop) { note("stop"); return 9; } else { 5 };
   return v + 1;
 }

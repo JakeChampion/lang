@@ -34,7 +34,7 @@ func TestSelfHostOwnFieldMoveReachCheck(t *testing.T) {
 	const decls = `struct Box { items: i32[] }
 struct Two { a: Box, b: Box }
 function eat(own b: Box): void { let n = b.items.len(); }
-function (own self: Box) send(m: i32): (Box, boolean) { return (Box { items: self.items.append(m) }, true); }
+function (own self: Box) send(m: i32): (Box, bool) { return (Box { items: self.items.append(m) }, true); }
 function whole(own t: Two): void { eat(t.a); eat(t.b); }
 function peek(t: Two): i32 { return t.a.items.len() as i32; }
 function make(): Two { return Two { a: Box { items: [1] }, b: Box { items: [2, 3] } }; }

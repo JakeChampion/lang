@@ -3,11 +3,11 @@ package e2ecompiler
 import "testing"
 
 const iifeLocalFnValueSrc = `import "std/i32";
-function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }
+function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }
 function apply(f: (i32) => i32, v: i32): i32 { return f(v); }
 function main(): i32 {
     let k: i32 = 100;
-    let c: boolean = true;
+    let c: bool = true;
     let v0: (i32) => i32 = (x: i32) => x + 650;
     let v1: (i32) => i32 = (x: i32) => x + k;
     let mixed: i32 = apply(if (c) { v0 } else { (x: i32) => 690 }, 1);

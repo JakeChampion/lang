@@ -4,7 +4,7 @@ import "testing"
 
 const arrayDistanceNormalizeProg = `
 import "std/array" as array;
-function approx(a: f64, b: f64): boolean { let d: f64 = a - b; if (d < 0.0) { d = 0.0 - d; } return d < 0.0001; }
+function approx(a: f64, b: f64): bool { let d: f64 = a - b; if (d < 0.0) { d = 0.0 - d; } return d < 0.0001; }
 function main(): i32 {
     if (!approx([0.0, 0.0].distance([3.0, 4.0]), 5.0)) { return 1; }
     if (!approx([1.0, 2.0].distance([1.0, 2.0]), 0.0)) { return 2; }  // equal -> 0

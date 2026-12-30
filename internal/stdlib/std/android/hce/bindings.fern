@@ -4,7 +4,7 @@ import "std/jni";
 // A android.nfc.cardemulation.HostApduService.
 pub struct HostApduService { ref: usize }
 
-pub function (x: HostApduService) is_null(): boolean {
+pub function (x: HostApduService) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

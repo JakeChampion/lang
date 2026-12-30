@@ -80,7 +80,7 @@ func TestSelfHostLockParseParity(t *testing.T) {
 	src.WriteString(`import "./fern_toml";
 import "./docsummary";
 import "./util";
-function after(a: fern_toml.LockEntry, b: fern_toml.LockEntry): boolean { return util.str_less(b.name, a.name); }
+function after(a: fern_toml.LockEntry, b: fern_toml.LockEntry): bool { return util.str_less(b.name, a.name); }
 function render(src: string): string {
   match (fern_toml.parse_lock(src)) {
     Ok(lock) => {

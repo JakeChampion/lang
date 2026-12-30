@@ -8,7 +8,7 @@ function id[T](x: T): T { return x; }
 function gen_f0(): (i32) => i32 { return (x: i32) => x + 1; }
 function main(): i32 {
     let k: i64 = 7i64 << 33i64;
-    let c: boolean = false;
+    let c: bool = false;
     let f: (i32) => i32 = if (c) { id(gen_f0()) } else { id((x: i32) => ((k >> 32i64) as i32) + x) };
     let g: (i32) => i32 = if (!c) { id((x: i32) => x) } else { id((x: i32) => ((k >> 32i64) as i32)) };
     let m: Map[i32, i32] = Map { 1: 2, 3: 4 };

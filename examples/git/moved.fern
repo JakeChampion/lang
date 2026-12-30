@@ -48,8 +48,8 @@ const BLANK: i32 = -2147483648;
 // of git, where a boolean is no or the default.
 pub function parse(v: string): i32 {
   let low = v.to_ascii_lower();
-  let number = v.len() > 0 && v.bytes().all((b: u8): boolean => b >= b'0' && b <= b'9');
-  if (low == "" || low == "false" || low == "no" || low == "off" || number && v.bytes().all((b: u8): boolean => b == b'0')) {
+  let number = v.len() > 0 && v.bytes().all((b: u8): bool => b >= b'0' && b <= b'9');
+  if (low == "" || low == "false" || low == "no" || low == "off" || number && v.bytes().all((b: u8): bool => b == b'0')) {
     return NO;
   }
   if (low == "true" || low == "yes" || low == "on" || number || v == "default" || v == "zebra") {
@@ -218,7 +218,7 @@ function lines_of(kinds: i32[], texts: string[], tab_widths: i32[], mode: i32): 
 // The marks with the block of `length` lines before line `n` unmarked when
 // it holds fewer than MIN_ALNUM letters and digits, and true when the
 // block stays: `adjust_last_block` of git.
-function adjust_last(flags_in: i32[], l: Lines, n: i32, length: i32, form: i32): (i32[], boolean) {
+function adjust_last(flags_in: i32[], l: Lines, n: i32, length: i32, form: i32): (i32[], bool) {
   if (form == PLAIN) {
     return (flags_in, length > 0);
   }

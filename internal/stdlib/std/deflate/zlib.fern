@@ -132,7 +132,7 @@ pub struct Z {
   match_start: i32,
   prev_length: i32,
   prev_match: i32,
-  match_available: boolean,
+  match_available: bool,
   high_water: i32,
   matches: i32,
   // One symbol for each entry: the distance shifted left by 8, and the
@@ -151,7 +151,7 @@ pub struct Z {
   // The room of the output buffer of the caller.
   avail: i32,
   last_flush: i32,
-  finished: boolean,
+  finished: bool,
   data: u8[],
   in_pos: i32,
   in_avail: i32,
@@ -159,7 +159,7 @@ pub struct Z {
   // deflate (the wrap field of zlib).
   wrap: i32,
   // True when the zlib header is written.
-  begun: boolean,
+  begun: bool,
   // The Adler-32 of the input of a zlib stream.
   adler: u32,
   t: Tables,
@@ -374,7 +374,7 @@ pub function zlib(own z: Z): Z {
 
 // True when the stream has ended and all of its bytes are delivered: the
 // Z_STREAM_END of zlib.
-pub function done(z: Z): boolean {
+pub function done(z: Z): bool {
   return z.finished && z.wrap <= 0 && pending(z) == 0;
 }
 
@@ -777,7 +777,7 @@ function compress(own z: Z, flush: i32): (Z, i32) {
 }
 
 // _tr_stored_block of window[from:from + len] into the pending bytes.
-function stored_block(own z: Z, from: i32, len: i32, last: boolean): Z {
+function stored_block(own z: Z, from: i32, len: i32, last: bool): Z {
   let h = windup(put(z, if (last) { 1 } else { 0 }, 3));
   h = put_short(put_short(h, len), len ^ 65535);
   if (len == 0) {
@@ -787,7 +787,7 @@ function stored_block(own z: Z, from: i32, len: i32, last: boolean): Z {
 }
 
 // FLUSH_BLOCK_ONLY.
-function flush_block(own z: Z, last: boolean): Z {
+function flush_block(own z: Z, last: bool): Z {
   let from = z.block_start;
   let len = z.strstart - from;
   let f = tr_flush_block(z, from, len, last);
@@ -932,7 +932,7 @@ function finish_lz(own z: Z, flush: i32, insert: i32): (Z, i32) {
 // deflate_fast (`fast`) or deflate_slow.
 // It keeps the branches of deflate_fast() and deflate_slow() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function deflate_lz(own z: Z, flush: i32, fast: boolean): (Z, i32) {
+function deflate_lz(own z: Z, flush: i32, fast: bool): (Z, i32) {
   loop {
     if (z.lookahead < MIN_LOOKAHEAD) {
       z = fill_window(z);
@@ -1123,7 +1123,7 @@ function le64(data: u8[], at: i32): u64 {
 // With `one`, a single step.
 // It keeps the branches of deflate_slow() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function slow_run(own z: Z, one: boolean): (Z, i32) {
+function slow_run(own z: Z, one: bool): (Z, i32) {
   let win = z.window;
   let head = z.head;
   let prev = z.prev;
@@ -1243,7 +1243,7 @@ function slow_run(own z: Z, one: boolean): (Z, i32) {
 // The loop of deflate_fast.
 // It keeps the branches of deflate_fast() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function fast_run(own z: Z, one: boolean): (Z, i32) {
+function fast_run(own z: Z, one: bool): (Z, i32) {
   let win = z.window;
   let head = z.head;
   let prev = z.prev;
@@ -1555,7 +1555,7 @@ function build_tree(freq0: i32[], elems: i32, slen: i32[], extra: i32[], base: i
   return Tree { len: len, code: gen_codes(len, max_code, bl_count), max_code: max_code, opt: opt, stat: stat };
 }
 
-function smaller(freq: i32[], depth: i32[], n: i32, m: i32): boolean {
+function smaller(freq: i32[], depth: i32[], n: i32, m: i32): bool {
   return freq[n] < freq[m] || freq[n] == freq[m] && depth[n] <= depth[m];
 }
 
@@ -1678,7 +1678,7 @@ function send_tree(own z: Z, len: i32[], max_code: i32, bl: Tree): Z {
 // block whose bytes left the window.
 // It keeps the branches of _tr_flush_block() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function tr_flush_block(own z: Z, from: i32, stored_len: i32, last: boolean): Z {
+function tr_flush_block(own z: Z, from: i32, stored_len: i32, last: bool): Z {
   let t = z.t;
   let lt = build_tree(z.lfreq, L_CODES, t.static_llen, t.lbits, 257, MAX_BITS);
   let dt = build_tree(z.dfreq, D_CODES, t.static_dlen, t.dbits, 0, MAX_BITS);

@@ -20,7 +20,7 @@ pub function entry(pkg: string, cls: string, original: string, name: string): En
   return Entry { key: pkg + "/" + cls, pkg: pkg, original: original, label: label, folded: fold(label), folded_original: fold(original) };
 }
 
-pub function renamed(e: Entry): boolean {
+pub function renamed(e: Entry): bool {
   return e.label != e.original;
 }
 
@@ -83,7 +83,7 @@ function sort_entries(xs: Entry[]): Entry[] {
   return out;
 }
 
-function before(a: Entry, b: Entry): boolean {
+function before(a: Entry, b: Entry): bool {
   if (a.folded != b.folded) {
     return a.folded < b.folded;
   }
@@ -124,7 +124,7 @@ pub function search(apps: Entry[], query: string, settings: Settings): Entry[] {
   let candidates = apps;
   let hidden = settings.hidden;
   if (hidden.len() > 0 && (q.len() == 0 || !settings.search_hidden)) {
-    candidates = apps.filter((a: Entry): boolean => !has(hidden, a.key));
+    candidates = apps.filter((a: Entry): bool => !has(hidden, a.key));
   }
   if (q.len() == 0) {
     return candidates;
@@ -161,7 +161,7 @@ pub function find_package(apps: Entry[], pkg: string): Option[Entry] {
 
 // --- lists of keys
 
-pub function has(xs: string[], v: string): boolean {
+pub function has(xs: string[], v: string): bool {
   for x in xs {
     if (x == v) {
       return true;
@@ -233,16 +233,16 @@ pub struct Settings {
   blocks: Block[],
   music: string,
   units: string,
-  auto_open: boolean,
-  search_hidden: boolean,
-  filter_on: boolean,
+  auto_open: bool,
+  search_hidden: bool,
+  filter_on: bool,
   allowed: string[],
-  allowed_set: boolean,
-  asked_location: boolean,
-  system_wallpaper: boolean,
-  weather: boolean,
-  music_button: boolean,
-  rotate: boolean,
+  allowed_set: bool,
+  asked_location: bool,
+  system_wallpaper: bool,
+  weather: bool,
+  music_button: bool,
+  rotate: bool,
 }
 
 pub function defaults(): Settings {
@@ -301,7 +301,7 @@ pub function with_block(s: Settings, key: string, until: i64, now: i64): Setting
 
 // `units` resolved: true for Fahrenheit. `country` is the country of the
 // locale, such as "US".
-pub function fahrenheit(s: Settings, country: string): boolean {
+pub function fahrenheit(s: Settings, country: string): bool {
   if (s.units == "f") {
     return true;
   }
@@ -316,7 +316,7 @@ pub function flat(s: string): string {
   return s.replace("\t", " ").replace("\r", " ").replace("\n", " ");
 }
 
-function bit(b: boolean): string {
+function bit(b: bool): string {
   if (b) {
     return "1";
   }
@@ -423,7 +423,7 @@ pub function digits(s: string): i64 {
 
 // Whether the filter holds a notification of package `pkg` in `category`
 // that the user can clear and that is not ongoing.
-pub function holds(s: Settings, own_pkg: string, pkg: string, category: string, clearable: boolean, ongoing: boolean): boolean {
+pub function holds(s: Settings, own_pkg: string, pkg: string, category: string, clearable: bool, ongoing: bool): bool {
   if (!s.filter_on || pkg == own_pkg || has(s.allowed, pkg) || !clearable || ongoing) {
     return false;
   }
@@ -496,7 +496,7 @@ pub struct Weather { temp: f64, high: f64, low: f64, code: i32 }
 pub enum Sky { Clear, Partly, Cloudy, Fog, Rain, Snow, Storm }
 
 // The Open-Meteo request for latitude `lat` and longitude `lon`.
-pub function weather_url(lat: f64, lon: f64, fahrenheit: boolean): string {
+pub function weather_url(lat: f64, lon: f64, fahrenheit: bool): string {
   let unit = "celsius";
   if (fahrenheit) {
     unit = "fahrenheit";
@@ -679,7 +679,7 @@ pub function date_text(local_ms: i64): string {
 
 // The time of the local time `local_ms`, such as "9:06", or "21:06" on a
 // 24-hour clock.
-pub function time_text(local_ms: i64, h24: boolean): string {
+pub function time_text(local_ms: i64, h24: bool): string {
   let minute = floor_div(local_ms, 60000i64);
   let mins = (minute % 1440i64 + 1440i64) % 1440i64;
   let h = (mins / 60i64) as i32;

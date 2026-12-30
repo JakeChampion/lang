@@ -18,44 +18,44 @@ function copy(input: [u8]): u8[] {
   return out;
 }
 
-@noinline function record(pair: Pair, left: boolean): u8[] {
+@noinline function record(pair: Pair, left: bool): u8[] {
   let view = if (left) { pair.left[:] } else { pair.right[:] };
   return copy(view[1:]);
 }
 
-@noinline function tuple(pair: (u8[], u8[]), left: boolean): u8[] {
+@noinline function tuple(pair: (u8[], u8[]), left: bool): u8[] {
   let view = if (left) { pair.0[:] } else { pair.1[:] };
   return copy(view[1:]);
 }
 
-@noinline function array(pair: u8[][], left: boolean): u8[] {
+@noinline function array(pair: u8[][], left: bool): u8[] {
   let view = if (left) { pair[0][:] } else { pair[1][:] };
   return copy(view[1:]);
 }
 
-@noinline function nested(value: Nested, left: boolean): u8[] {
+@noinline function nested(value: Nested, left: bool): u8[] {
   let view = if (left) { value.pair.left[:] } else { value.pair.right[:] };
   return copy(view[1:]);
 }
 
-@noinline function payload(value: Payload, left: boolean): u8[] {
+@noinline function payload(value: Payload, left: bool): u8[] {
   let Payload.Bytes(pair) = value else { return []; };
   let view = if (left) { pair.left[:] } else { pair.right[:] };
   return copy(view[1:]);
 }
 
-@noinline function reader(pair: Pair): (boolean) => u8[] {
-  return (left: boolean): u8[] => {
+@noinline function reader(pair: Pair): (bool) => u8[] {
+  return (left: bool): u8[] => {
     let view = if (left) { pair.left[:] } else { pair.right[:] };
     return copy(view[1:]);
   };
 }
 
-@noinline function returned_view(pair: Pair, left: boolean): [u8] {
+@noinline function returned_view(pair: Pair, left: bool): [u8] {
   return if (left) { pair.left[1:] } else { pair.right[1:] };
 }
 
-function check(values: [u8], left: boolean): boolean {
+function check(values: [u8], left: bool): bool {
   return values.len() == 2 && values[0] == (if (left) { 13u8 } else { 23u8 }) && values[1] == (if (left) { 17u8 } else { 29u8 });
 }
 

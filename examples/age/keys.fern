@@ -38,7 +38,7 @@ pub enum Recipient {
   TagTo(tag.TagKey),
   // A plugin recipient: the name of the plugin, the text of the recipient,
   // and true for the recipient of a plugin identity.
-  PluginTo(string, string, boolean),
+  PluginTo(string, string, bool),
 }
 
 // The lines of a file as Go's bufio.ScanLines splits them: at each "\n",
@@ -243,7 +243,7 @@ pub function hybrid_line(line: [u8]): Result[Identity, string] {
 
 // The key of one line of an identity file, by its prefix. Only age's CLI
 // (cmd) has plugins.
-function identity_line(line: [u8], cmd: boolean): Result[Identity, string] {
+function identity_line(line: [u8], cmd: bool): Result[Identity, string] {
   if (cmd && text.has_prefix(line, "AGE-PLUGIN-")) {
     __ct_public(line);
     let s = text.ascii(line);
@@ -263,7 +263,7 @@ function identity_line(line: [u8], cmd: boolean): Result[Identity, string] {
 
 // True when b is valid UTF-8. A key line is ASCII, so the check looks at the
 // bytes only when one of them is not ASCII.
-function valid_utf8(b: [u8]): boolean {
+function valid_utf8(b: [u8]): bool {
   let high = 0u8;
   for c in b {
     high |= c;
@@ -281,7 +281,7 @@ function valid_utf8(b: [u8]): boolean {
 pub const FILE_LIMIT: i32 = 16777216;
 
 // The key of line n of an identity file, or the message for the file.
-function numbered_identity(line: [u8], n: i32, cmd: boolean): Result[Identity, string] {
+function numbered_identity(line: [u8], n: i32, cmd: bool): Result[Identity, string] {
   if (!valid_utf8(line)) {
     return Err("identities file is not valid UTF-8");
   }
@@ -295,7 +295,7 @@ function numbered_identity(line: [u8], n: i32, cmd: boolean): Result[Identity, s
   };
 }
 
-function identity_lines(content: [u8], cmd: boolean): Result[Identity[], string] {
+function identity_lines(content: [u8], cmd: bool): Result[Identity[], string] {
   let ids: Identity[] = [];
   let lines = scan_lines(content);
   for n in 0..lines.len() {

@@ -279,7 +279,7 @@ function round(r: i32): i32 {
 		}
 		t.Run(tc.name+"_prior_snapshot", func(t *testing.T) {
 			const snapshot = `@noinline
-function snapshot(s: S, n: i32, first: i32, last: i32, size: i32): boolean {
+function snapshot(s: S, n: i32, first: i32, last: i32, size: i32): bool {
     return s.n == n && s.xs.len() == size && s.xs[0] == first && s.xs[size - 1] == last;
 }
 `

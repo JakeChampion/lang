@@ -2,7 +2,7 @@ import "../ssacapacitymachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("capacity machine controls failed: " + group);
     exit(180);
@@ -19,11 +19,11 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fern_capw:\n" + parts.join(to) + "__fern_raw_free:\n" + next[1];
 }
 
-function check(s: string, ok: boolean, group: string): void {
+function check(s: string, ok: bool, group: string): void {
   require(machine.check(s) == ok, group);
 }
 
-function mutation(s: string, from: string, to: string, ok: boolean): void {
+function mutation(s: string, from: string, to: string, ok: bool): void {
   check(change(s, from, to), ok, from + " -> " + to);
 }
 

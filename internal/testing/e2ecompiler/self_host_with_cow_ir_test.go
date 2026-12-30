@@ -143,8 +143,8 @@ function main(): i32 {
     let d: f64[] = c;
     let e: i64[] = [10000000000i64, 2i64];
     let f: i64[] = e;
-    let g: boolean[] = [true, false];
-    let h: boolean[] = g;
+    let g: bool[] = [true, false];
+    let h: bool[] = g;
     let i: i32 = 0;
     while (i < 100) {
         a = a.with(0, 9u8);
@@ -470,12 +470,12 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 3},
-	{"if-expression-boolean-field-leaf-exit-sweep", `struct Box { flags: boolean[], n: i32 }
+	{"if-expression-bool-field-leaf-exit-sweep", `struct Box { flags: bool[], n: i32 }
 @noinline
 function exercise(): i32 {
     let box: Box = Box { flags: [true, false], n: 0 };
-    let d: boolean[] = [false];
-    let b: boolean[] = if (box.n == 0) { box.flags } else { d };
+    let d: bool[] = [false];
+    let b: bool[] = if (box.n == 0) { box.flags } else { d };
     if (!b[0]) { return 1; }
     if (!box.flags[0]) { return 2; }
     return 0;
@@ -717,9 +717,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 0},
-	{"struct-handback-bind", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-bind", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -735,9 +735,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 2},
-	{"struct-handback-readthrough", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-readthrough", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -751,9 +751,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 4},
-	{"struct-handback-fwd-method", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-fwd-method", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -769,9 +769,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 4},
-	{"struct-handback-fwd-mixed", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-fwd-mixed", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -787,9 +787,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 4},
-	{"struct-handback-fwd-identity", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-fwd-identity", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -805,9 +805,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 4},
-	{"struct-handback-fwd-two-layers", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-fwd-two-layers", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -825,9 +825,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 4},
-	{"struct-handback-bind-unannotated", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-bind-unannotated", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -843,9 +843,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 2},
-	{"struct-handback-free-fn", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-free-fn", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -861,9 +861,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 2},
-	{"struct-handback-last-use", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-last-use", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -879,9 +879,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 2},
-	{"struct-handback-rebind-loop", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-rebind-loop", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -898,9 +898,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 3},
-	{"struct-handback-fresh-path", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-fresh-path", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }
@@ -916,9 +916,9 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 3},
-	{"struct-handback-alias-then-fresh", `struct Big { neg: boolean, mag: u64[] }
+	{"struct-handback-alias-then-fresh", `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }

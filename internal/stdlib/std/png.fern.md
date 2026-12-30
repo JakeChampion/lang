@@ -413,7 +413,7 @@ function be32(b: [u8], at: i32): i64 {
   return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
 }
 
-function is_chunk(b: [u8], at: i32, name: string): boolean {
+function is_chunk(b: [u8], at: i32, name: string): bool {
   return b[at] == name[0] && b[at + 1] == name[1] && b[at + 2] == name[2] && b[at + 3] == name[3];
 }
 
@@ -434,7 +434,7 @@ function samples(color: i32, depth: i32): i32 {
   return if (known) { SAMPLES[color] } else { 0 };
 }
 
-function has_signature(b: [u8]): boolean {
+function has_signature(b: [u8]): bool {
   if (b.len() < 8) {
     return false;
   }

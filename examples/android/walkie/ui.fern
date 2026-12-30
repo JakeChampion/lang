@@ -13,11 +13,11 @@ import "./modes";
 import "./rooms";
 import "./screen";
 
-pub struct Peer { name: string, invited: boolean }
+pub struct Peer { name: string, invited: bool }
 
 pub enum DirectDiscovery { Searching, Disabled, PermissionNeeded, Unavailable, RequestFailed }
 
-pub function direct_search_status(state: DirectDiscovery, grouped: boolean, peers: i32): string {
+pub function direct_search_status(state: DirectDiscovery, grouped: bool, peers: i32): string {
   if let Disabled = state {
     return "Wi-Fi Direct is off";
   }
@@ -36,7 +36,7 @@ pub function direct_search_status(state: DirectDiscovery, grouped: boolean, peer
 }
 
 // A successful connect call submits the request. The group event confirms the connection.
-pub function invitation_notice(name: string, requested: boolean): string {
+pub function invitation_notice(name: string, requested: bool): string {
   if (requested) {
     return "inviting " + name + ": accept on the other phone";
   }
@@ -52,10 +52,10 @@ pub struct View {
   // The code that the users compare, or "".
   code: string,
   // True while the phone looks for a peer.
-  searching: boolean,
+  searching: bool,
   peers: Peer[],
-  more_peers: boolean,
-  room_buttons: boolean,
+  more_peers: bool,
+  room_buttons: bool,
   // The code that the user types, while the keypad shows.
   typing: Option[string],
   // The short name of the mode on the button that opens the settings
@@ -64,13 +64,13 @@ pub struct View {
   // The position of the chosen mode while the settings screen shows, and
   // whether each mode can be chosen.
   menu: Option[i32],
-  available: boolean[],
+  available: bool[],
   // The room server on the settings screen, and the name that the user types
   // while the keyboard for it shows.
   server: string,
   editing: Option[string],
   // True when this phone knows other phones, so that FORGET has work.
-  known: boolean,
+  known: bool,
 }
 
 // The colour of the state that the talk button shows: red while it talks or
@@ -190,7 +190,7 @@ function peer_label(name: string, width: i32): string {
 }
 
 // The Wi-Fi Direct peers, one card each.
-function peers(f: draw.Frame, list: Peer[], more: boolean, sc: i32): void {
+function peers(f: draw.Frame, list: Peer[], more: bool, sc: i32): void {
   let rows = if (more) { screen.PEER_ROWS - 1 } else { screen.PEER_ROWS };
   for k in 0..list.len().min(rows) {
     let row: screen.Rect = screen.peer_row(f.width, f.height, k);
@@ -264,7 +264,7 @@ function keypad(f: draw.Frame, typed: string): void {
 }
 
 // One key: a dark cap with its label in dots, red for a key that removes.
-function key_cap(f: draw.Frame, key: screen.Rect, label: string, removes: boolean): void {
+function key_cap(f: draw.Frame, key: screen.Rect, label: string, removes: bool): void {
   let color: i32 = look.ink();
   if (removes) {
     color = look.red();
@@ -276,7 +276,7 @@ function key_cap(f: draw.Frame, key: screen.Rect, label: string, removes: boolea
 // The settings screen: a card for each mode with what it does, the chosen
 // mode outlined in white with a red dot, the room server, BACK, and FORGET,
 // red while this phone knows other phones.
-function settings(f: draw.Frame, chosen: i32, available: [boolean], server: string, known: boolean, sc: i32): void {
+function settings(f: draw.Frame, chosen: i32, available: [bool], server: string, known: bool, sc: i32): void {
   let list: modes.Mode[] = modes.all();
   let help_scale: i32 = small_scale(sc);
   let width: i32 = screen.mode_row(f.width, f.height, 0).w * 9 / 10;
@@ -286,7 +286,7 @@ function settings(f: draw.Frame, chosen: i32, available: [boolean], server: stri
   help_scale = imin(help_scale, fit_scale(NO_SERVER, width, small_scale(sc)));
   for k in 0..list.len() {
     let row: screen.Rect = screen.mode_row(f.width, f.height, k);
-    let open: boolean = k < available.len() && available[k];
+    let open: bool = k < available.len() && available[k];
     let edge: i32 = look.surface();
     if (k == chosen) {
       edge = look.ink();
@@ -314,7 +314,7 @@ function imin(a: i32, b: i32): i32 {
 
 // The name and the help of one mode in its card. Each help line has the
 // same scale `small`.
-function mode_card(f: draw.Frame, row: screen.Rect, m: modes.Mode, chosen: boolean, open: boolean, small: i32): void {
+function mode_card(f: draw.Frame, row: screen.Rect, m: modes.Mode, chosen: bool, open: bool, small: i32): void {
   let color: i32 = look.ink();
   let help: string = modes.help(m);
   if (!open) {

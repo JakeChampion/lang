@@ -88,7 +88,7 @@ pub function trust_of(text: string): i32 {
 // is false for a commit with no signature,
 // and `failed` is the status of `check_signature`. `died` is the message of
 // git when it stops at a signature of no known format.
-pub struct Check { has_output: boolean, signed: boolean, result: u8, trust: i32, output: string, key: string, signer: string, fingerprint: string, primary: string, failed: boolean, died: string }
+pub struct Check { has_output: bool, signed: bool, result: u8, trust: i32, output: string, key: string, signer: string, fingerprint: string, primary: string, failed: bool, died: string }
 
 pub function unsigned(): Check {
   return Check { has_output: false, signed: false, result: b'N', trust: TRUST_UNDEFINED, output: "", key: "", signer: "", fingerprint: "", primary: "", failed: true, died: "" };
@@ -108,7 +108,7 @@ pub function format_of(signature: u8[]): i32 {
 // line that starts a signature, and the text from that line, or no
 // signature (`parse_signature` of git). The payload has no signature lines
 // in its header.
-pub function split_tag(body: u8[], width: i32): (u8[], u8[], boolean) {
+pub function split_tag(body: u8[], width: i32): (u8[], u8[], bool) {
   let at = 0;
   let found = -1;
   while (at < body.len()) {
@@ -130,7 +130,7 @@ pub function split_tag(body: u8[], width: i32): (u8[], u8[], boolean) {
 // repository (`gpgsig`, or `gpgsig-sha256` for SHA-256 names), with the
 // space at the start of each continued line taken off. There is no
 // signature when the commit has none (`parse_buffer_signed_by_header`).
-pub function split(body: u8[], width: i32): (u8[], u8[], boolean) {
+pub function split(body: u8[], width: i32): (u8[], u8[], bool) {
   let header = if (width == objects.SHA1) { "gpgsig" } else { "gpgsig-sha256" };
   let payload = buf_new(body.len());
   let signature = buf_new(256);
@@ -174,7 +174,7 @@ pub function split(body: u8[], width: i32): (u8[], u8[], boolean) {
   return (p, s, saw);
 }
 
-function starts(body: u8[], at: i32, text: string): boolean {
+function starts(body: u8[], at: i32, text: string): bool {
   if (at + text.len() > body.len()) {
     return false;
   }
@@ -198,7 +198,7 @@ function field(line: string, at: i32): string {
 // The check after gpg: the lines `[GNUPG:] ...` of `status`, and the text
 // `output` that gpg writes for a person (`parse_gpg_output` of git). A
 // second result line of one kind is an error.
-pub function parse(status: string, output: string, ran_ok: boolean): Check {
+pub function parse(status: string, output: string, ran_ok: bool): Check {
   let c = Check { ...unsigned(), has_output: true, signed: true, output: output };
   let seen = 0;
   let codes = ["GOODSIG ", "BADSIG ", "ERRSIG ", "EXPSIG ", "EXPKEYSIG ", "REVKEYSIG "];
@@ -253,7 +253,7 @@ pub function parse(status: string, output: string, ran_ok: boolean): Check {
 // (`parse_ssh_output` of git): a good signature of a principal of the
 // allowed signers, a good signature of a key that no principal has, or a
 // bad signature.
-pub function parse_ssh(output: string, ran_ok: boolean): Check {
+pub function parse_ssh(output: string, ran_ok: bool): Check {
   let c = Check { ...unsigned(), has_output: true, signed: true, output: output, result: b'B', trust: TRUST_NEVER, failed: !ran_ok };
   let line = objects.part(output, 0, output.index_of("\n").unwrap_or(output.len()));
   let known = "Good \"git\" signature for ";
@@ -319,7 +319,7 @@ pub function stripspace(text: string): string {
 
 // The output of a program that a check runs, and false when it did not
 // start. git writes the message of a program that does not start.
-struct Ran { started: boolean, status: i32, out: string, err: string }
+struct Ran { started: bool, status: i32, out: string, err: string }
 
 function run_program(program: string, args: string[], input: string): Ran {
   return match (process.run(program, args, input)) {
@@ -338,7 +338,7 @@ function run_program(program: string, args: string[], input: string): Ran {
 // The time of the person of the header `name` in the payload, and false
 // when the payload has no such person (`parse_payload_metadata` of git).
 // The time is 0 when the line has no digits after the address.
-function payload_time(payload: u8[], name: string): (boolean, i64) {
+function payload_time(payload: u8[], name: string): (bool, i64) {
   let at = 0;
   while (at < payload.len() && payload[at] != b'\n') {
     let nl = __memchr_bytes(payload, 10, at);

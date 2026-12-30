@@ -64,11 +64,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub function spawn[T: Send](send body: () => T): Worker[T]>>
 
-<<15 pub function parallel(): boolean>>
+<<15 pub function parallel(): bool>>
 
 <<4 function __spawn_process[T: Send](own body: () => T): Worker[T]>>
 
-<<14 function __stat_pid(of_parent: boolean): i32>>
+<<14 function __stat_pid(of_parent: bool): i32>>
 
 <<20 pub function (own w: Worker[T: Send]) outcome(): Outcome[T]>>
 
@@ -90,7 +90,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<8 function __adopt_region[T](root: usize): Option[T]>>
 
-<<9 function __unmap_region(region: i64, size: i64, reaped: boolean): void>>
+<<9 function __unmap_region(region: i64, size: i64, reaped: bool): void>>
 
 <<10 pub trait Scheduler>>
 
@@ -137,14 +137,14 @@ pub function spawn[T: Send](send body: () => T): Worker[T] {
 }
 ```
 
-### `15 pub function parallel(): boolean`
+### `15 pub function parallel(): bool`
 
 A worker runs beside its caller on the engines that `spawn` gives a process. The interpreters map no region, so the test maps a small region and removes it again.
 
 ```fern
-<<15 pub function parallel(): boolean>>=
+<<15 pub function parallel(): bool>>=
 /// Whether `spawn` runs a worker beside its caller. When it is false, `spawn` runs the body before it returns.
-pub function parallel(): boolean {
+pub function parallel(): bool {
   if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
     let size = 65536i64;
     let region = 0i64;
@@ -220,13 +220,13 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
 }
 ```
 
-### `14 function __stat_pid(of_parent: boolean): i32`
+### `14 function __stat_pid(of_parent: bool): i32`
 
 `/proc/self/stat` starts with the pid, the command name in parentheses, the state and the pid of the parent. The command name can hold a space or a parenthesis, so the fields after it start at the last `)`. The answer is 0 when the file cannot be read, and for a field that an emulator leaves at 0.
 
 ```fern
-<<14 function __stat_pid(of_parent: boolean): i32>>=
-function __stat_pid(of_parent: boolean): i32 {
+<<14 function __stat_pid(of_parent: bool): i32>>=
+function __stat_pid(of_parent: bool): i32 {
   let stat = "";
   match (read_file("/proc/self/stat")) {
     Ok(text) => {
@@ -764,7 +764,7 @@ function __pool_read_n(r: Reader, n: i32): Option[u8[]] {
   return Some(out);
 }
 
-function __pool_write(w: Writer, bytes: u8[]): boolean {
+function __pool_write(w: Writer, bytes: u8[]): bool {
   let n = bytes.len() as i64;
   let head: u8[] = [];
   for k in 0..8 {
@@ -788,7 +788,7 @@ When the kernel refuses a fork, the workers that started and the caller do all t
 <<21 pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[]>>=
 /// The items of `divide` that one worker takes, and the parts that workers
 /// give to each other.
-pub struct Share { tickets: Option[Reader], parts: Option[__Link], step: i32, count: i32, at: Cell[i32], end: Cell[i32], gives: Cell[boolean] }
+pub struct Share { tickets: Option[Reader], parts: Option[__Link], step: i32, count: i32, at: Cell[i32], end: Cell[i32], gives: Cell[bool] }
 
 /// The bytes that one offer can hold.
 pub const OFFER_BYTES: i32 = 510;
@@ -822,7 +822,7 @@ pub function (s: Share) next(): Option[i32] {
 /// Gives `part` to a worker that has no items. Returns false when the caller
 /// must do the part itself: too many parts wait, the part is longer than
 /// `OFFER_BYTES`, or the caller has called `take`.
-pub function (s: Share) offer(part: u8[]): boolean {
+pub function (s: Share) offer(part: u8[]): bool {
   let n = part.len();
   if (!s.gives.get() || n > OFFER_BYTES) {
     return false;
@@ -960,11 +960,11 @@ pub enum Event {
 struct __Link { to: Writer, from: Reader }
 
 /// What the handler of a service uses to give parts to the parent.
-pub struct Outbox { link: Option[__Link], stop: Cell[boolean], kept: Cell[u8[][]] }
+pub struct Outbox { link: Option[__Link], stop: Cell[bool], kept: Cell[u8[][]] }
 
 /// Gives `part` to the parent. Returns false when the handler must stop:
 /// the parent asked for a cancel, or the parent is not there.
-pub function (o: Outbox) emit(part: u8[]): boolean {
+pub function (o: Outbox) emit(part: u8[]): bool {
   match (o.link) {
     Some(l) => {
       let one: u8[] = [1 as u8];
@@ -982,7 +982,7 @@ pub function (o: Outbox) emit(part: u8[]): boolean {
 }
 
 /// True when the handler must stop. The call does not wait.
-pub function (o: Outbox) cancelled(): boolean {
+pub function (o: Outbox) cancelled(): bool {
   if (o.stop.get()) {
     return true;
   }
@@ -1001,7 +1001,7 @@ pub function (o: Outbox) cancelled(): boolean {
 
 /// One worker that keeps a state and serves one request at a time. The
 /// worker ends at `close` or `stop`, or when the program ends.
-pub struct Service[S] { slot: Option[__Slot], busy: boolean, gone: Option[i32], state: Option[S], handle: (own S, u8[], Outbox) => S, ready: Event[] }
+pub struct Service[S] { slot: Option[__Slot], busy: bool, gone: Option[i32], state: Option[S], handle: (own S, u8[], Outbox) => S, ready: Event[] }
 
 struct __ServiceBody[S] { start: () => S, handle: (own S, u8[], Outbox) => S }
 
@@ -1043,7 +1043,7 @@ function __service_serve[S](from: Reader, to: Writer, start: () => S, handle: (o
 }
 
 /// True from a request to the read of its `End`.
-pub function (s: Service[S]) busy(): boolean {
+pub function (s: Service[S]) busy(): bool {
   return s.busy;
 }
 
@@ -1146,7 +1146,7 @@ pub function (own s: Service[S]) wait_for(ms: i32): (Service[S], Event) {
 
 // True when the pipe `fd` has a message or is at its end. A timeout below
 // 0 waits for that, and a signal does not end the wait.
-function __service_readable(fd: i32, timeout: i32): boolean {
+function __service_readable(fd: i32, timeout: i32): bool {
   let hit = poll([fd], timeout);
   while (hit < 0 && timeout < 0) {
     hit = poll([fd], timeout);
@@ -1193,7 +1193,7 @@ pub function (own s: Service[S]) stop(): i32 {
   return __service_end(s, true);
 }
 
-function __service_end[S](own s: Service[S], kill: boolean): i32 {
+function __service_end[S](own s: Service[S], kill: bool): i32 {
   let Some(slot) = s.slot else {
     return s.gone.unwrap_or(0);
   };
@@ -1236,13 +1236,13 @@ function __adopt_region[T](root: usize): Option[T] {
 ```
 
 
-### `9 function __unmap_region(region: i64, size: i64, reaped: boolean): void`
+### `9 function __unmap_region(region: i64, size: i64, reaped: bool): void`
 
 Removes the region before a fallback, failure, or completed join. A completed join imports the child counters first. Only a successful removal records the reclamation of the live child allocations.
 
 ```fern
-<<9 function __unmap_region(region: i64, size: i64, reaped: boolean): void>>=
-function __unmap_region(region: i64, size: i64, reaped: boolean): void {
+<<9 function __unmap_region(region: i64, size: i64, reaped: bool): void>>=
+function __unmap_region(region: i64, size: i64, reaped: bool): void {
   unsafe {
     let rc = __worker_unmap(region, size, reaped);
     if (rc != 0) {

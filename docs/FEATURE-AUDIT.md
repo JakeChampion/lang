@@ -111,7 +111,7 @@ programs through the self-hosted x86-64 driver + CI-gated arm64); native
 | Integer overflow / wrapping semantics | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | runtime narrowing cast wraps mod 2ⁿ |
 | Float types `f32 f64` arithmetic | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `+ * /`, f32 + f64 |
 | Float comparison + NaN semantics | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `< > <= >= == !=` + IEEE NaN: every ordered compare with a NaN is false, only `!=` (incl. `NaN != NaN`) true. Self-host IR pin `TestSelfHostFloatNanIR` (x86-64 + wasm) — x86-64 `ucomisd`+`setcc` folds the unordered/parity flag correctly; wasm `f64.*` is IEEE-direct |
-| `boolean` type + literals | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | exercised throughout audit fixture |
+| `bool` type + literals | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | exercised throughout audit fixture |
 | `string` type: `+`, `==`/`!=`, indexing, slice | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | concat, eq/neq, byte index, `.len()`, and slicing: `s[i:j]` is `Option[str]` (`None` out of range or on a split code point), `slice_unchecked(s, i, j)` the byte-indexed `str` that aborts instead |
 | String literals + escape sequences | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `\t \n \r \0 \\ \" \'`, `\xNN` up to `\x7F` and `\u{...}` for any scalar — the escapes a character literal takes, each appended as UTF-8 (embedded NUL counts — not C strings; #12666). Byte-exact `.len()` / index / concat — native `string_escapes` fixture (4 backends) + self-host IR pin (x86-64 + wasm). Control bytes through the self-host's two GAS assemblers are pinned separately by `self_host_string_escape_test.go`; that half was ✅ and broken until 2026-09-01 |
 | f-strings / interpolation | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `f"...{e}..."` desugars (parser) to literal parts + `(e).to_string()` folded with `+`. Native: `TestWASMFStringInterpolation` + closure-capture f-string mirrors. Self-host IR pin (x86-64 + wasm): `TestSelfHostFStringIR` — i32 + string interpolants (the two `to_string` receivers the importless IR path lowers), literal/empty parts, byte offsets, equality |
@@ -250,7 +250,7 @@ records their bugs in the audit log.
 |--------|---|---|---|---|---|--------|-------|
 | `core/int` | ✅ | ✅ | ✅ | ✅ | 🔧 | 🔧 | radix **parse** direction (`parse_int_radix` / `__radix_digit`, bases 2–36, sign handling) — native via the `core_int_parse` fixture (interp / x86-64 / arm64 / wasm); self-host via the IR path (x86-64 + wasm): `TestSelfHostCoreIntParseIR` — `Option[i32]` `Some`/`None` + payload-binding `match`, string indexing with char-class compares, multiply-accumulate loop, sign + negation. The **to-string radix** direction (`int_to_string_radix`) ALSO lowers on the IR path — it builds via `__alloc_u8` + `.with` + `string_from_bytes_unchecked` (no `__memcpy`/`usize`), the same builder std/hex / std/base64 use — native via the `core_int_radix` fixture, self-host via `TestSelfHostCoreIntRadixIR` (x86-64 + wasm, oracle-checked). Only `int_to_string` / `__int_to_string_u64` (decimal) stay AST — those poke raw memory via `__memcpy` over a `usize` pointer (same caveat as std/u64 `to_string`) |
 | `core/cmp` (traits) | ✅ | ✅ | | | ✅ | 🔧 | Trait foundation (`Display`/`Eq`/`Ord`/`Hash`/`Default`/`Debug`) + primitive impls, used by `std/test`. **Generic `Ord` helpers** added — `min`/`max`/`clamp`/`lt`/`lte`/`gt`/`gte`/`cmp`, plus the one sort family: `sort`/`sort_desc[T: Ord]`, `sort_by(xs, order)`, `sort_by_key(xs, key)` (each a stable adaptive natural-run merge sort returning a new array), their `_in_place` twins (take the array `own` and heapsort it in its own buffer, not stable), and `is_sorted`/`is_sorted_by` (`tests/stdlib/sort_family_test.fern`, `TestNativeSortBy{,Module,Arm64}`, `TestSelfHostSortByIR{X86_64,Wasm}`, `TestSelfHostSortIR`, `TestNativeOrdSort{,Module,Arm64}`, `TestSelfHostOrdSortIR{X86_64,Wasm}`) — and **`Eq` helpers** `contains`/`index_of`/`distinct[T: Eq]` (#3699) — all derived from the single `cmp`/`eq` primitives — work over the primitive impls AND any user/`@derive` type, on native (interp/x86-64/wasm) AND the self-host **IR path** (`TestNativeCmpHelpers{,Arm64}` + `TestNativeCmpModule` + `TestSelfHostCmpHelpersIR{X86_64,Wasm}`, routing-pinned to `ir`). **#5348** made `core/cmp` the single home for these generic verbs — the duplicate `sort`/`contains`/`index_of`/`distinct`/`equal` copies that had grown up in `std/array` were removed, and `index_of` now returns `Option[i32]` (the modern out-of-band shape) rather than a `-1` sentinel; `std/array`'s method form `xs.is_sorted` delegates to `core/cmp`. `core/cmp` also implements `Eq`, `Ord` and `Hash` for `Option`, `Result`, arrays and tuples of 2 to 4 elements, so `==` compares two arrays (#12703). Full trait/derive audit of the rest is a follow-up |
-| `core/iter` (Iterator trait) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | **Generic** `Iterator[T]` protocol + integer `Range` (`impl Iterator[i32]`) + `ArrayIter` (`iter.of`) ([#2686](https://github.com/JakeChampion/lang/issues/2686) / tail of [#2699](https://github.com/JakeChampion/lang/issues/2699)). Value-semantic `next(self): Option[(T, Self)]`. The trait carries the lazy adapters `map` / `filter` / `take` / `skip` / `flat_map` / `enumerate` / `zip` and the sinks `fold` / `len` / `collect` / `find` / `any` / `all` as methods, so a chain reads `iter.of(xs).filter(p).map(f).collect()` (#6795). Free functions generic over the element type: `position` / `count_where`, and the closure-free adapters `nth`/`last[T, I: Iterator[T]]: Option[T]`, `sum`/`product[T: num.Add + num.Zero` / `num.Mul + num.One, I: Iterator[T]]`, `min`/`max[T: cmp.Ord, I: Iterator[T]]: Option[T]`, and `index_of`/`count`/`contains[T: cmp.Eq, I: Iterator[T]](it, target)` round out the set (#6793). Works on native (interp / x86-64 / arm64 / wasm) AND the self-host **IR path** (x86-64 + wasm): parametrised-trait bounds parse on the self-host (#3558) and the native checker recovers the bound-only `T` by bound-driven inference (#3596). Coverage: `TestNativeIteratorTrait{,Module,ModuleGeneric,Arm64}`, `TestSelfHostIteratorTraitIR{X86_64,Wasm}`, `TestNativeGenericIteratorCollector{,Arm64}` + `TestSelfHostGenericCollectorIR{X86_64,Wasm}` (incl. a `boolean`-element impl + `to_array` returning a generic `T[]`), all routing-pinned to `ir` on the self-host |
+| `core/iter` (Iterator trait) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | **Generic** `Iterator[T]` protocol + integer `Range` (`impl Iterator[i32]`) + `ArrayIter` (`iter.of`) ([#2686](https://github.com/JakeChampion/lang/issues/2686) / tail of [#2699](https://github.com/JakeChampion/lang/issues/2699)). Value-semantic `next(self): Option[(T, Self)]`. The trait carries the lazy adapters `map` / `filter` / `take` / `skip` / `flat_map` / `enumerate` / `zip` and the sinks `fold` / `len` / `collect` / `find` / `any` / `all` as methods, so a chain reads `iter.of(xs).filter(p).map(f).collect()` (#6795). Free functions generic over the element type: `position` / `count_where`, and the closure-free adapters `nth`/`last[T, I: Iterator[T]]: Option[T]`, `sum`/`product[T: num.Add + num.Zero` / `num.Mul + num.One, I: Iterator[T]]`, `min`/`max[T: cmp.Ord, I: Iterator[T]]: Option[T]`, and `index_of`/`count`/`contains[T: cmp.Eq, I: Iterator[T]](it, target)` round out the set (#6793). Works on native (interp / x86-64 / arm64 / wasm) AND the self-host **IR path** (x86-64 + wasm): parametrised-trait bounds parse on the self-host (#3558) and the native checker recovers the bound-only `T` by bound-driven inference (#3596). Coverage: `TestNativeIteratorTrait{,Module,ModuleGeneric,Arm64}`, `TestSelfHostIteratorTraitIR{X86_64,Wasm}`, `TestNativeGenericIteratorCollector{,Arm64}` + `TestSelfHostGenericCollectorIR{X86_64,Wasm}` (incl. a `bool`-element impl + `to_array` returning a generic `T[]`), all routing-pinned to `ir` on the self-host |
 | `core/map` | | | | | | ⬜ | |
 | `core/no_prelude` | | | | | | ⬜ | no-op sentinel |
 
@@ -720,7 +720,7 @@ monomorphise the free generic `from` (a `register_map_freefn_generics` mirroring
 #4016's receiver-method fold, plus the two missing monomorphiser pieces a
 tuple-array literal needs — a `mono_infer` `ExprTuple` arm and a `bind_unify`
 paren-tuple arm — verified absent). map_verbs has no *IR* blocker beyond `from`
-(the `assert_eq[boolean]` → `bool.eq`/`bool.to_string` link error only appears on
+(the `assert_eq[bool]` → `bool.eq`/`bool.to_string` link error only appears on
 the **AST** path; the IR path emits them, and per the legacy-AST-gap policy that
 AST gap is out of scope). So Path A alone flips the module — once it lands,
 `map_verbs` should be added to `selfHostStdTestCases` (it is absent today, which
@@ -1343,7 +1343,7 @@ interp oracle); `TestSelfHostBootstrapsItself`, `TestSelfHostArrayMethodSyntaxX8
 ### 2026-06-28 — `@derive(json.Json)`'s `from_json` extracts `i64` fields (#2695 follow-up)
 
 The deserialise half of `@derive(json.Json)` (the `from_json` synthesis) handled
-`i32` / `string` / `boolean` fields but downgraded any struct with a wider
+`i32` / `string` / `bool` fields but downgraded any struct with a wider
 numeric field to serialise-only. 64-bit integer fields — timestamps, ids beyond
 the i32 range — are the common case that gap blocked.
 
@@ -1402,7 +1402,7 @@ half was missing. It now also synthesises a receiver-less associated
 extracts each field by name — so `User.from_json(body)` round-trips with
 `user.to_json()`, the most-requested capability for the edge-handler use case.
 
-Scope (v1): flat structs whose fields are `i32` / `string` / `boolean` (the types
+Scope (v1): flat structs whose fields are `i32` / `string` / `bool` (the types
 with a `std/json.json_get_*` accessor); a missing field or invalid JSON returns
 `Err("missing field: <name>")` / `Err("invalid JSON")`. The synthesised body
 nests one `match` per field over its accessor `Option`, so a missing field
@@ -1635,7 +1635,7 @@ access and bailed `main` to AST (the `string__repeat_char` function itself
 lowered fine; with `-no-treeshake` it shows `: ir`). The native `-interp` parser
 already accepts the form, masking it.
 
-Fixed in `parse_primary`: a TYPE keyword (`string` / `boolean` / `i8`…`u64` /
+Fixed in `parse_primary`: a TYPE keyword (`string` / `bool` / `i8`…`u64` /
 `f32` / `f64` / …) immediately followed by `.` is parsed as a module-qualified
 reference base (a bare ident routed through `parse_postfix`), so
 `flatten_qualified` collapses `string.f` → `string__f`. Guarded by the following
@@ -2184,7 +2184,7 @@ not a codegen issue.)
 New `tests/stdlib/string_classify_transform_test.fern` covers the std/string
 surface `strings_test` (find / split / to_lower / to_upper / rfind) leaves out —
 the classification predicates and case/format transforms, all concrete
-`string -> boolean` / `string -> string` / `string -> i32` methods (no generics):
+`string -> bool` / `string -> string` / `string -> i32` methods (no generics):
 `is_int` / `is_float` / `is_numeric` / `is_alpha_only` / `is_blank` /
 `is_email_like` / `is_url_like` (shape predicates), `capitalize` / `title_case` /
 `snake_case` / `kebab_case` (case transforms), `word_count` (tokenisation), and
@@ -2465,7 +2465,7 @@ through the self-host differential gate (`TestSelfHostStdTestE2E/option_combinat
 x86 + arm64), which oracle-checks TAP-13 stdout + exit code against the
 interpreter **byte-for-byte**. Notable: the **closure-taking** generic methods
 (`map` / `and_then` / `filter` / `map_or` / `is_some_and` / `or_else` /
-`unwrap_or_else` — each `(T) => U` / `() => T` / `(T) => boolean`) lower cleanly
+`unwrap_or_else` — each `(T) => U` / `() => T` / `(T) => bool`) lower cleanly
 end-to-end through the self-host IR (closure + generic-method-on-enum
 monomorphisation), no AST fallback — a meaningfully richer surface than the
 plain receiver-method modules.
@@ -3050,7 +3050,7 @@ compilers agree on.)
 
 ### 2026-06-21 — core/cmp: generic `Eq` array helper `eq_arrays` ([#2691](https://github.com/JakeChampion/lang/issues/2691))
 
-Adds `eq_arrays[T: Eq](a: T[], b: T[]): boolean` — pairwise array equality over
+Adds `eq_arrays[T: Eq](a: T[], b: T[]): bool` — pairwise array equality over
 any `T: Eq` — alongside the `contains`/`index_of`/`distinct[T: Eq]` helpers that
 landed in #3699. The value-equality analogue of the `Ord` array verbs, derived
 from the single `eq` primitive; same erased-generic-array shape as `Ord`
@@ -3063,7 +3063,7 @@ Self-host fixpoint re-verified byte-identical.
 ### 2026-06-21 — core/cmp: generic `sort` / `is_sorted` over `Ord` ([#2691](https://github.com/JakeChampion/lang/issues/2691))
 
 Added `sort[T: Ord](arr: T[]): T[]` (a stable insertion sort) and
-`is_sorted[T: Ord](arr: T[]): boolean` to `core/cmp` — the type-erased,
+`is_sorted[T: Ord](arr: T[]): bool` to `core/cmp` — the type-erased,
 any-`Ord` counterparts to std/sort's monomorphic `sort_i32_asc` etc. Exercises
 an array of erased generic elements (`arr[i].cmp(arr[j])` + `out.with(...)`)
 on a bounded generic; lowers on native AND the self-host IR path. Insertion
@@ -3079,7 +3079,7 @@ Self-host fixpoint re-verified byte-identical.
 `core/cmp` already shipped the `Ord` trait (`cmp(self, other): i32`) + primitive
 impls (used by `std/test`) but no free helpers. Added generic functions over any
 `T: Ord`, all derived from the single `cmp` primitive: `min` / `max` / `clamp`
-(return `T`), and `lt` / `lte` / `gt` / `gte` (return `boolean`) + a named `cmp`.
+(return `T`), and `lt` / `lte` / `gt` / `gte` (return `bool`) + a named `cmp`.
 A bounded generic whose body calls a trait method on the bound parameter
 monomorphises to a direct call, so these lower on native AND the self-host IR
 path — the comparison analogue of the `core/iter` generics. They work over the
@@ -3094,7 +3094,7 @@ self-host compiler doesn't import `core/cmp`).
 
 Two i32 equality queries, no closure: `contains[I: Iterator[i32]](it, target):
 boolean` and `count_value[I: Iterator[i32]](it, target): i32`. Notably
-`contains` returns `boolean` from a *direct* bounded-generic function — which
+`contains` returns `bool` from a *direct* bounded-generic function — which
 lowers fine on the self-host IR path (routing `ir`), confirming the
 boolean-return self-host gap is specific to *indirect* closure-through-fn-param
 calls (#3628), not boolean returns in general. Coverage: `contains-count-value`
@@ -3134,20 +3134,20 @@ native (interp/x86-64/wasm) and the self-host **wasm** IR path but crashes on
 the self-host **x86-64** IR backend — returning an erased generic struct value
 `I` hits an x86-specific gap; held back pending that fix.
 
-### 2026-06-21 — self-host IR gap characterised: `boolean`-returning closures called through a function-typed param ([#2686](https://github.com/JakeChampion/lang/issues/2686) tail)
+### 2026-06-21 — self-host IR gap characterised: `bool`-returning closures called through a function-typed param ([#2686](https://github.com/JakeChampion/lang/issues/2686) tail)
 
 Root-caused the self-host IR crash first seen as the `fold` "A≠T" case (#3618).
 The real trigger is narrower and type-specific: **a closure whose RETURN type
-is `boolean`, invoked INDIRECTLY through a function-typed parameter,
+is `bool`, invoked INDIRECTLY through a function-typed parameter,
 miscompiles on the self-host IR path** — it routes `ir` and emits, then
 crashes at runtime (exit -1). A return-type sweep over the minimal repro
 `function apply(x: i32, f: (i32) => R): R { return f(x); }` pins it: `R = i32`,
 `R = f64`, and `R = string` all lower and run correctly on the self-host IR
 path; `R = i64` routes to the AST emitter (correct via fallback); only
-`R = boolean` stays on the IR path and crashes. So the #3618 "A≠T" framing was
-the symptom — that closure was `(boolean, i32) => boolean`, i.e. a
+`R = bool` stays on the IR path and crashes. So the #3618 "A≠T" framing was
+the symptom — that closure was `(bool, i32) => bool`, i.e. a
 boolean-return indirect call. This blocks the predicate iterator adapters
-(`any` / `all` / `find`, all `(T) => boolean`) from the self-host IR path; they
+(`any` / `all` / `find`, all `(T) => bool`) from the self-host IR path; they
 work on every native backend and are pinned by `TestNativeGenericPredicateAdapters{,Arm64}`
 as the behavioural spec, kept OUT of the shipped `core/iter` until the codegen
 gap is fixed (a focused follow-up — a conservative AST-fallback guard is
@@ -3185,7 +3185,7 @@ element type (`sum[I: Iterator[i32]]` stays i32 — it needs `+`). Backward
 compatible: `iter.sum/count/to_array(iter.range(…))` still infer `T = i32`
 and return the same types (the module test still returns 27). The generic
 face is exercised by `TestNativeIteratorTraitModuleGeneric` — a user
-`impl iter.Iterator[boolean]` driven through the module's generic
+`impl iter.Iterator[bool]` driven through the module's generic
 `count`/`to_array` — plus a `to_array` (generic `T[]` return) case added to
 `TestNativeGenericIteratorCollector` / `TestSelfHostGenericCollectorIR`
 (routing-pinned to `ir`, runs on the self-host). `core/iter` imports nothing
@@ -3200,7 +3200,7 @@ parametrised-trait bound. Previously the native checker reported `E040:
 could not infer type parameter T`. Now **bound-driven inference** recovers
 `T` from the impl the bound resolves to: once `I` is pinned to a concrete
 type, the bound's trait args (`Iterator[T]`) unify against that type's
-impl's trait args (`Iterator[i32]` / `Iterator[boolean]`) to bind `T`, with
+impl's trait args (`Iterator[i32]` / `Iterator[bool]`) to bind `T`, with
 a fixpoint loop so one bound param can feed another. The lever is
 normalising bound type-arg leaves to `ParamType` (`normalizeParamRefs`) so
 `bindBoundParam` / `substBoundArg` treat `T` uniformly; E021 bound-
@@ -3209,7 +3209,7 @@ the impl. The native backend monomorphises fully so it needs the inferred
 `T`; the **self-host IR path** erases the unbounded `T` (uniform 8-byte
 slot) and monomorphises on `I`, so #3558's parametrised-bound parsing
 already suffices there — no self-host change. The SAME generic `last` runs
-at `T=i32` and `T=boolean`, proving genuine genericity. Coverage:
+at `T=i32` and `T=bool`, proving genuine genericity. Coverage:
 `TestCheckBoundDrivenInference` (checker), `TestNativeGenericIteratorCollector{,Arm64}`
 (interp/x86-64/wasm/arm64), `TestSelfHostGenericCollectorIR{X86_64,Wasm}`
 (routing-pinned to `ir`). Self-host fixpoint unaffected (checker change is
@@ -3472,7 +3472,7 @@ fixpoint byte-identical (22534765 bytes).
 ### 2026-06-21 — std/sort: generic comparator `sort_by` / `is_sorted_by` ([#2686](https://github.com/JakeChampion/lang/issues/2686))
 
 `sort_by[T](arr: T[], cmp: (T, T) => i32): T[]` (stable insertion sort) and
-`is_sorted_by[T](arr, cmp): boolean` — the comparator-closure form the std/sort
+`is_sorted_by[T](arr, cmp): bool` — the comparator-closure form the std/sort
 module header had deferred ("avoids the closure-arg infrastructure a generic
 `sort_by` would need"). That infrastructure has since landed (fn-typed args lower
 on every backend, incl. in loop conditions — #2686 tail), so the comparator is a
@@ -3576,7 +3576,7 @@ away from zero, computed entirely in the float domain (`__float_to_string_prec`
 → `__float_int_part`, no `f64→i64` trap boundary). Native across all four
 backends via the `format_specs` fixture; self-host via the IR path (x86-64 +
 wasm) with `TestSelfHostFormatSpecIR{X86_64,Wasm}` — the inlined spec machinery
-(forward `}`-scan, `s[a:b]` slices, byte compares, `boolean`-returning helpers
+(forward `}`-scan, `s[a:b]` slices, byte compares, `bool`-returning helpers
 with `||`, int-coded align, fill-repeat concat loop) oracle-checked against the
 interpreter, pinned to the `"ir"` path. No compiler change.
 

@@ -2,7 +2,7 @@
 // peer, so its TOS byte rides IP_TOS, and 0 when it rides IPV6_TCLASS. A
 // message with no address goes to the connected peer, which getpeername
 // names; `sa` is scratch room for the answer.
-function __fern_udp_v4_peer(fd: i32, named: boolean, a: usize, sa: usize): i32 {
+function __fern_udp_v4_peer(fd: i32, named: bool, a: usize, sa: usize): i32 {
   if (named) {
     if (__raw_load8(a, 0) == 4) {
       return 1;

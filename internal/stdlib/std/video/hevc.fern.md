@@ -39,13 +39,13 @@ pub struct Crop { left: i32, top: i32, right: i32, bottom: i32 }
 
 pub struct AspectRatio { numerator: u32, denominator: u32 }
 
-pub struct Vui { aspect_ratio: AspectRatio, video_signal_present: boolean, colour_description_present: boolean, video_format: i32, full_range: boolean, colour_primaries: i32, transfer_characteristics: i32, matrix_coefficients: i32, field_sequence: boolean, num_units_in_tick: u32, time_scale: u32 }
+pub struct Vui { aspect_ratio: AspectRatio, video_signal_present: bool, colour_description_present: bool, video_format: i32, full_range: bool, colour_primaries: i32, transfer_characteristics: i32, matrix_coefficients: i32, field_sequence: bool, num_units_in_tick: u32, time_scale: u32 }
 
-pub struct Sequence { profile_space: i32, tier: boolean, profile_idc: i32, level_idc: i32, compatibility_flags: u32, vps_id: i32, sequence_id: i32, max_sub_layers: i32, temporal_nesting: boolean, chroma_format_idc: i32, separate_colour_plane: boolean, bit_depth_luma: i32, bit_depth_chroma: i32, coded: frame.Format, visible: frame.Format, crop: Crop, log2_max_poc_lsb: i32, max_dec_pic_buffering: i32, max_num_reorder_pics: i32, vui: Vui }
+pub struct Sequence { profile_space: i32, tier: bool, profile_idc: i32, level_idc: i32, compatibility_flags: u32, vps_id: i32, sequence_id: i32, max_sub_layers: i32, temporal_nesting: bool, chroma_format_idc: i32, separate_colour_plane: bool, bit_depth_luma: i32, bit_depth_chroma: i32, coded: frame.Format, visible: frame.Format, crop: Crop, log2_max_poc_lsb: i32, max_dec_pic_buffering: i32, max_num_reorder_pics: i32, vui: Vui }
 
-struct Prefix { at: i64, space: i32, tier: boolean, profile: i32, level: i32, compatibility: u32, vps: i32, sub: i32, nesting: boolean }
+struct Prefix { at: i64, space: i32, tier: bool, profile: i32, level: i32, compatibility: u32, vps: i32, sub: i32, nesting: bool }
 
-struct Picture { at: i64, id: i32, chroma: i32, separate: boolean, luma: i32, chroma_depth: i32, coded: frame.Format, visible: frame.Format, crop: Crop, poc: i32 }
+struct Picture { at: i64, id: i32, chroma: i32, separate: bool, luma: i32, chroma_depth: i32, coded: frame.Format, visible: frame.Format, crop: Crop, poc: i32 }
 
 struct Ordering { at: i64, buffering: i32, reorder: i32 }
 
@@ -53,7 +53,7 @@ struct Blocks { at: i64, minimum: i32, ctb: i32, transform: i32 }
 
 pub(package) struct SequenceContext { sequence: Sequence, minimum: i32, ctb: i32, transform: i32 }
 
-struct Hrd { at: i64, nal: boolean, vcl: boolean, sub_picture: boolean }
+struct Hrd { at: i64, nal: bool, vcl: bool, sub_picture: bool }
 
 function skip(input: [u8], at: i64, count: i32): Result[i64, frame.VideoError] {
   while (count > 0) {
@@ -140,14 +140,14 @@ function prefix(input: [u8]): Result[Prefix, frame.VideoError] {
   return Ok(Prefix { at: end, space: (profile >> 6u32) as i32, tier: (profile & 32u32) != 0u32, profile: (profile & 31u32) as i32, level: level as i32, compatibility: compatibility, vps: (head >> 4u32) as i32, sub: sub, nesting: (head & 1u32) != 0u32 });
 }
 
-function chroma_units(chroma: i32, separate: boolean): (i32, i32) {
+function chroma_units(chroma: i32, separate: bool): (i32, i32) {
   if (separate || chroma == 0) {
     return (1, 1);
   }
   return (if (chroma == 3) { 1 } else { 2 }, if (chroma == 1) { 2 } else { 1 });
 }
 
-function crop(input: [u8], at: i64, chroma: i32, separate: boolean, format: frame.Format): Result[(i64, Crop), frame.VideoError] {
+function crop(input: [u8], at: i64, chroma: i32, separate: bool, format: frame.Format): Result[(i64, Crop), frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
   if (present == 0u32) {
     return Ok((at, Crop { left: 0, top: 0, right: 0, bottom: 0 }));
@@ -463,7 +463,7 @@ function hrd_common(input: [u8], at: i64): Result[Hrd, frame.VideoError] {
   return Ok(Hrd { at: at, nal: (flags & 2u32) != 0u32, vcl: (flags & 1u32) != 0u32, sub_picture: sub != 0u32 });
 }
 
-function cpb_entries(input: [u8], at: i64, count: i32, sub_picture: boolean): Result[i64, frame.VideoError] {
+function cpb_entries(input: [u8], at: i64, count: i32, sub_picture: bool): Result[i64, frame.VideoError] {
   for _ in 0..count {
     let (a, _) = bits.ue(input, at)?;
     let (b, _) = bits.ue(input, a)?;

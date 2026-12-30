@@ -1,7 +1,7 @@
 // A match on a const has a scrutinee that folds to a literal. Each arm of
 // the match value stays, so the match still has a value.
 
-const YES: boolean = true;
+const YES: bool = true;
 
 const ONE: i32 = 1;
 

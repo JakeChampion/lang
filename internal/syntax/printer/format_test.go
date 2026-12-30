@@ -103,7 +103,7 @@ func TestFormatIfElseIndents(t *testing.T) {
 func TestFormatKeepsElseIfLetChain(t *testing.T) {
 	const src = `enum Box { Full(i32), Half(i32), Empty }
 
-function chain(flag: boolean, box: Box): i32 {
+function chain(flag: bool, box: Box): i32 {
   if let Full(v) = box {
     return v;
   } else if let Half(h) = box {
@@ -189,7 +189,7 @@ func TestFormatMinimalParens(t *testing.T) {
 		{`a && (b || c)`, `a && (b || c)`},
 	}
 	for _, tc := range cases {
-		got := formatSrc(t, "function f(a: boolean, b: boolean, c: boolean): i32 { return "+tc.in+"; }")
+		got := formatSrc(t, "function f(a: bool, b: bool, c: bool): i32 { return "+tc.in+"; }")
 		if !strings.Contains(got, "return "+tc.want+";") {
 			t.Errorf("input %q → expected `return %s;` in:\n%s", tc.in, tc.want, got)
 		}
@@ -381,13 +381,13 @@ func TestFormatBlockExprBranches(t *testing.T) {
 }
 
 func TestFormatBlockExprBranchSpansLines(t *testing.T) {
-	src := `function f(c: boolean): i32 {
+	src := `function f(c: bool): i32 {
   let x: i32 = if (c) { let s = 0; while (s < 3) { s = s + 1; } s } else { 0 };
   let y: i32 = match (c) { true => { { let q = 4; } 5 }, false => 0 };
   return x + y;
 }
 `
-	want := `function f(c: boolean): i32 {
+	want := `function f(c: bool): i32 {
   let x: i32 = if (c) {
     let s = 0;
     while (s < 3) {
@@ -435,7 +435,7 @@ func TestFormatRoundTripsThroughParser(t *testing.T) {
 		`function f(): i64 { return 42i64; }`,
 		`function f(): u8 { return 7u8; }`,
 		`function f(): f64 { return 1.5f64; }`,
-		`function f(s: string): boolean { return s == "x"; }`,
+		`function f(s: string): bool { return s == "x"; }`,
 		`function f(): i32 { let a: i32[] = [1, 2, 3]; return a[1]; }`,
 		`function f(n: i32): i32 {
 			if (n == 0) { return 1; }
@@ -469,13 +469,13 @@ resource Pollable;
 function subscribe(ns: u64): own Pollable;
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 `
 	got := formatSrc(t, src)
 	for _, want := range []string{
 		"@import(\"wasi:io/poll@0.2.0\", \"pollable\")\nresource Pollable;",
 		"function subscribe(ns: u64): own Pollable;",
-		"function ready(h: borrow Pollable): boolean;",
+		"function ready(h: borrow Pollable): bool;",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("formatted output missing %q:\n%s", want, got)
@@ -662,7 +662,7 @@ func TestFormatGenericStructRoundTrip(t *testing.T) {
 func TestFormatGenericFreeFunctionRoundTrip(t *testing.T) {
 	for _, want := range []string{
 		"function id[T](x: T): T",
-		"function eq2[T: Eq + Display](a: T, b: T): boolean",
+		"function eq2[T: Eq + Display](a: T, b: T): bool",
 		"function conv[T: From[i32]](x: T): T",
 	} {
 		src := want + " { return x; }"
@@ -678,8 +678,8 @@ func TestFormatGenericFreeFunctionRoundTrip(t *testing.T) {
 
 func TestFormatGenericMethodRoundTrip(t *testing.T) {
 	cases := []struct{ src, want string }{
-		{"struct Box[T] { xs: T[] }\npub function (b: Box[T: Eq]) has(x: T): boolean { return false; }",
-			"function (b: Box[T: Eq]) has(x: T): boolean"},
+		{"struct Box[T] { xs: T[] }\npub function (b: Box[T: Eq]) has(x: T): bool { return false; }",
+			"function (b: Box[T: Eq]) has(x: T): bool"},
 		{"struct Box[T] { xs: T[] }\nfunction (b: Box[T: Eq + Show]) pick[U: Show](u: U): U { return u; }",
 			"function (b: Box[T: Eq + Show]) pick[U: Show](u: U): U"},
 		{"struct M[K, V] { k: K, v: V }\nfunction (m: M[K, V: Into[string]]) fold[A](a: A): A { return a; }",
@@ -863,7 +863,7 @@ return Ok(0);
 
 func TestFormatLambdaArgumentRoundTrip(t *testing.T) {
 	srcs := []string{
-		`function f(): Option[string] { return check([1, 2, 3], (n: i32): boolean => { return n > 0; }); }`,
+		`function f(): Option[string] { return check([1, 2, 3], (n: i32): bool => { return n > 0; }); }`,
 		`function f(): i32 { let g = (x: i32): i32 => { return x + 1; }; return g(41); }`,
 		`function f(): i32 { let g = (x: i32): i32 => { let y = x * 2; return y + 1; }; return g(20); }`,
 	}
@@ -1546,7 +1546,7 @@ function f(): i32 {
 }
 
 func TestFormatKeepsBinaryLineBreaks(t *testing.T) {
-	src := `function f(a: i32, b: i32): boolean {
+	src := `function f(a: i32, b: i32): bool {
   let s: string = "x"
       + "y" + a.to_string()
       + "z";

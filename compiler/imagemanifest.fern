@@ -68,7 +68,7 @@ function image_manifest_line(image: u8[]): string {
 
 // A candidate ends in a newline, names its target, and holds printable ASCII
 // only, so a hostile file cannot send control bytes to the terminal.
-function manifest_candidate(b: u8[], start: i32, end: i32): boolean {
+function manifest_candidate(b: u8[], start: i32, end: i32): bool {
   if (end >= b.len() || b[end] != b'\n' || b[start + 7] == b' ') {
     return false;
   }

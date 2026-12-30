@@ -42,7 +42,7 @@ function token_at(s: string, at: i32): Option[(string, i32)] {
   return Some(("" + slice_unchecked(s, i, j), j));
 }
 
-function all_digits(s: string): boolean {
+function all_digits(s: string): bool {
   if (s.len() == 0) {
     return false;
   }

@@ -464,8 +464,8 @@ func TestDWARFInPlaceOptionVars(t *testing.T) {
 				got = append(got, fmt.Sprintf("%s@%d:%s", f.Name, f.ByteOffset, dwarfShape(f.Type)))
 			}
 			want := []string{
-				"timeout@0:Option[i64]{some@0:boolean value@8:i64}",
-				"since@16:Option[Gap]{some@0:boolean value@8:Gap{nanos@0:i64}}",
+				"timeout@0:Option[i64]{some@0:bool value@8:i64}",
+				"since@16:Option[Gap]{some@0:bool value@8:Gap{nanos@0:i64}}",
 				"n@32:i32",
 			}
 			if strings.Join(got, " ") != strings.Join(want, " ") {

@@ -14,7 +14,7 @@ function keep(own box: Box): Box {
   return box;
 }
 
-function positive(box: Box): boolean {
+function positive(box: Box): bool {
   return box.data.len() > 0;
 }
 
@@ -42,11 +42,11 @@ function guarded(own box: Box, tag: i32): i32 {
   return match (tag) { 0 when positive(box) => consume(box), _ => consume(box) + tag };
 }
 
-function conditional(own box: Box, flag: boolean): i32 {
+function conditional(own box: Box, flag: bool): i32 {
   return if (flag) { consume(box) } else { consume(box) + 1 };
 }
 
-function early(own box: Box, flag: boolean): i32 {
+function early(own box: Box, flag: bool): i32 {
   let value = if (flag) { return consume(box); } else { 0 };
   return value + consume(box);
 }
@@ -61,7 +61,7 @@ function sum_bytes(own bytes: u8[]): i32 {
 
 // An array local moves to an own parameter in a branch that returns. The
 // path after the branch reads it and moves it again (#14227).
-function early_array(data: u8[], flag: boolean): i32 {
+function early_array(data: u8[], flag: bool): i32 {
   let copy: u8[] = [];
   for b in data {
     copy = copy.append(b);
@@ -74,7 +74,7 @@ function early_array(data: u8[], flag: boolean): i32 {
   return n + sum_bytes(copy);
 }
 
-function early_field(own w: Wrap, flag: boolean): Wrap {
+function early_field(own w: Wrap, flag: bool): Wrap {
   if (flag) {
     let state = keep(w.state);
     return Wrap { ...w, state: state, tag: w.tag + 1 };
@@ -82,7 +82,7 @@ function early_field(own w: Wrap, flag: boolean): Wrap {
   return w;
 }
 
-function nested(own box: Box, flag: boolean): i32 {
+function nested(own box: Box, flag: bool): i32 {
   let value = if (flag) { let helper = (own box: Box): i32 => consume(box); helper(Box { data: [7 as u8] }) } else { 0 };
   return value + consume(box);
 }

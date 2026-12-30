@@ -29,7 +29,7 @@ function reference(input: [u8]): i32[] {
 
 // The device takes `frames` frames. True when they are the frames of `want`
 // from the frame `from`, where the first frame follows the last.
-function tone(want: [i32], from: i32, frames: i32): boolean {
+function tone(want: [i32], from: i32, frames: i32): bool {
   if (pull(frames) != 0) {
     return false;
   }

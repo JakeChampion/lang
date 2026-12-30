@@ -4,21 +4,21 @@ function must(r: Result[guard.Built, guard.BuildError]): guard.Built {
   return match (r) { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
 }
 
-function is_failed(r: Result[guard.Built, guard.BuildError]): boolean {
+function is_failed(r: Result[guard.Built, guard.BuildError]): bool {
   return match (r) { Ok(_) => false, Err(_) => true };
 }
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
 }
 
-function is_value(r: Option[i32], expected: i32): boolean {
+function is_value(r: Option[i32], expected: i32): bool {
   return match (r) { Some(value) => value == expected, None => false };
 }
 
-function is_absent(r: Option[i32]): boolean {
+function is_absent(r: Option[i32]): bool {
   return match (r) { Some(_) => false, None => true };
 }
 
@@ -41,7 +41,7 @@ function main(): i32 {
     let pv = mask & 1;
     let qv = mask >> 1 & 1;
     let rv = mask >> 2 & 1;
-    let values: boolean[] = [pv != 0, qv != 0, rv != 0];
+    let values: bool[] = [pv != 0, qv != 0, rv != 0];
     let total = guard.evaluate(less.arena, sum.id, [17, 3, 2147483647], values);
     let delta = guard.evaluate(less.arena, diff.id, [17, 3, 2147483647], values);
     let equal = guard.evaluate(less.arena, eq.id, [17, 3, 2147483647], values);
@@ -106,7 +106,7 @@ function main(): i32 {
     let pv = mask & 1;
     let qv = mask >> 1 & 1;
     let rv = mask >> 2 & 1;
-    let values: boolean[] = [pv != 0, qv != 0, rv != 0];
+    let values: bool[] = [pv != 0, qv != 0, rv != 0];
     let expected = -2147483648;
     if (pv != 0) {
       expected = 2147483647;

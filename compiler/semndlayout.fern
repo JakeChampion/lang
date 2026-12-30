@@ -19,14 +19,14 @@ function meet(a: Layout, b: Layout): Layout {
   return b;
 }
 
-function handle(t: typeinfo.Type): boolean {
+function handle(t: typeinfo.Type): bool {
   if let typeinfo.TypeStruct(s) = t {
     return s.name.starts_with("ndarray__NdArray__");
   }
   return false;
 }
 
-function seed(types: typeinfo.Type[], open: boolean): Layout[] {
+function seed(types: typeinfo.Type[], open: bool): Layout[] {
   let out: Layout[] = [];
   for t in types {
     let fact = Unknown;
@@ -59,11 +59,11 @@ pub function operation(name: string): string {
 
 // Whether the layout pass and the kernel pass read a call to the trusted
 // function `name`. The splice keeps such a call.
-pub function reads_call(name: string): boolean {
+pub function reads_call(name: string): bool {
   return from_flat(name) || operation(name) != "";
 }
 
-function from_flat(name: string): boolean {
+function from_flat(name: string): bool {
   return name.starts_with("ndarray__from_flat__") || name.starts_with("ndarray__from_flat$");
 }
 
@@ -101,11 +101,11 @@ function called_layout(ins: ssa.SInst, values: Layout[], returns: Layout[], inde
   return Unknown;
 }
 
-function packed_result(v: string): boolean {
+function packed_result(v: string): bool {
   return v == "packed" || v == "map" || v == "zip_with" || v == "outer" || v == "inner" || v == "reduce_axis" || v == "scan_axis" || v == "map_rank";
 }
 
-function strided_result(v: string): boolean {
+function strided_result(v: string): bool {
   return v == "transpose" || v == "permute" || v == "reverse" || v == "slice" || v == "select" || v == "broadcast_to";
 }
 
@@ -126,7 +126,7 @@ function transfer(ins: ssa.SInst, values: Layout[], params: Layout[], returns: L
   return Unknown;
 }
 
-pub function analyze(funcs: ssasem.Func[], names: string[], usable: boolean[], open: boolean[], trusted: util.NameIndex): Facts {
+pub function analyze(funcs: ssasem.Func[], names: string[], usable: bool[], open: bool[], trusted: util.NameIndex): Facts {
   let index = util.name_index(names);
   let values: Layout[][] = [];
   let params: Layout[][] = [];
@@ -165,9 +165,9 @@ function finish(row: Layout[]): Layout[] {
   return out;
 }
 
-struct Step { facts: Facts, changed: boolean }
+struct Step { facts: Facts, changed: bool }
 
-function feed_call(ins: ssa.SInst, values: Layout[], usable: boolean[], index: util.NameIndex, facts: Facts): Step {
+function feed_call(ins: ssa.SInst, values: Layout[], usable: bool[], index: util.NameIndex, facts: Facts): Step {
   let at = index.find(ins.str);
   if (at < 0 || !usable[at] || ins.args.len() != facts.params[at].len()) {
     return Step { facts: facts, changed: false };
@@ -184,7 +184,7 @@ function feed_call(ins: ssa.SInst, values: Layout[], usable: boolean[], index: u
   return Step { facts: Facts { ...facts, params: facts.params.with(at, row) }, changed: changed };
 }
 
-function step(f: ssasem.Func, i: i32, usable: boolean[], index: util.NameIndex, trusted: util.NameIndex, initial: Facts): Step {
+function step(f: ssasem.Func, i: i32, usable: bool[], index: util.NameIndex, trusted: util.NameIndex, initial: Facts): Step {
   let facts = initial;
   let values = facts.values[i];
   let result = facts.returns[i];
@@ -211,7 +211,7 @@ function step(f: ssasem.Func, i: i32, usable: boolean[], index: util.NameIndex, 
   return Step { facts: Facts { ...facts, values: facts.values.with(i, values), returns: facts.returns.with(i, result) }, changed: changed || result != facts.returns[i] };
 }
 
-function settle(funcs: ssasem.Func[], usable: boolean[], index: util.NameIndex, trusted: util.NameIndex, initial: Facts): Facts {
+function settle(funcs: ssasem.Func[], usable: bool[], index: util.NameIndex, trusted: util.NameIndex, initial: Facts): Facts {
   let facts = initial;
   let changed = true;
   while (changed) {

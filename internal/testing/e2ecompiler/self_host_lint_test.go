@@ -79,7 +79,7 @@ func TestSelfHostLintScoreModel(t *testing.T) {
 		{"break and continue", 2, `while (n > 0) { n = n - 1; continue; } return n;`},
 		{"assert", 1, `assert(n > 0); return n;`},
 		{"todo", 1, `todo;`},
-		{"boolean match", 3, `match (n > 0) { true => { return 1; }, false => { return 0; } }`},
+		{"bool match", 3, `match (n > 0) { true => { return 1; }, false => { return 0; } }`},
 		{"literal match", 3, `match (n) { 0 => { return 1; }, 1 => { return 2; }, _ => { return 0; } }`},
 	}
 	for _, tc := range cases {

@@ -30,7 +30,7 @@ function test_hex_value(): test.TestOutcome {
   return test.assert_is_none((120 as u8).hex_value());
 }
 
-function hex_is(o: Option[i32], want: i32): boolean {
+function hex_is(o: Option[i32], want: i32): bool {
   if let Some(v) = o {
     return v == want;
   }

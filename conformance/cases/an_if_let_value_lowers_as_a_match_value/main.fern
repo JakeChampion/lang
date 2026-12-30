@@ -33,7 +33,7 @@ function nested_in_arm(o: Option[i32]): i64 {
   let w = match (o) { None => t, _ => if (true) { (2, 3) } else { (4, 5) } };
   return w.1;
 }
-function nested_in_branch(c: boolean): i64 {
+function nested_in_branch(c: bool): i64 {
   let t: (u8, i64) = (1, 3000000000);
   let w = if (c) { t } else { if (true) { (2, 3) } else { (4, 5) } };
   return w.1;

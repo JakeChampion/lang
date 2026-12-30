@@ -27,7 +27,7 @@ function usage(): i32 {
   return 1;
 }
 
-function processed(header: boolean, commit: string): lucky.Processed {
+function processed(header: bool, commit: string): lucky.Processed {
   if (header) {
     return lucky.process_header(commit);
   }
@@ -53,7 +53,7 @@ function git(argv: string[], input: string): Option[string] {
 
 // benchmark makes a search that does not succeed, so it always costs 2^28
 // hashes. Time it with `time lucky_commit --benchmark`.
-function benchmark(header: boolean): i32 {
+function benchmark(header: bool): i32 {
   let commit = "tree 6f4e79123e206448f80ec73b9a53e07eb0784fef\n"
     + "author Foo Bar <foo@example.com> 1611912738 -0500\n"
     + "committer Foo Bar <foo@example.com> 1611912738 -0500\n"
@@ -70,7 +70,7 @@ function benchmark(header: boolean): i32 {
   return 0;
 }
 
-function run(header: boolean, prefix: Option[string]): i32 {
+function run(header: bool, prefix: Option[string]): i32 {
   let Some(existing) = git(["cat-file", "commit", "HEAD"], "") else {
     return 1;
   };

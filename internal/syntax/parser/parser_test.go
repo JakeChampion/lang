@@ -727,8 +727,8 @@ function g(b: bool.Flag): void { b.bool(); }`)
 	if _, ok := f.Params[1].Type.(ast.VoidType); !ok {
 		t.Errorf("`()` param = %T, want VoidType", f.Params[1].Type)
 	}
-	if got := f.ReturnType.String(); got != "Result[void, boolean]" {
-		t.Errorf("return type = %s, want Result[void, boolean]", got)
+	if got := f.ReturnType.String(); got != "Result[void, bool]" {
+		t.Errorf("return type = %s, want Result[void, bool]", got)
 	}
 	st, ok := prog.Funcs[1].Params[0].Type.(ast.StructType)
 	if !ok || st.Name != "bool.Flag" {
@@ -894,7 +894,7 @@ function main(): i32 { return 0; }`)
 }
 
 func TestIfExpr(t *testing.T) {
-	prog, err := Parse(`function f(b: boolean): i32 { return if (b) { 1 } else { 2 }; }`)
+	prog, err := Parse(`function f(b: bool): i32 { return if (b) { 1 } else { 2 }; }`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1067,7 +1067,7 @@ func TestNumericLiteralSuffixRejectsUnknown(t *testing.T) {
 }
 
 func TestIfExprNested(t *testing.T) {
-	prog, err := Parse(`function f(a: boolean, c: boolean): i32 {
+	prog, err := Parse(`function f(a: bool, c: bool): i32 {
 		return if (a) { 1 } else { if (c) { 2 } else { 3 } };
 	}`)
 	if err != nil {
@@ -1135,7 +1135,7 @@ func TestBlockExprIfBranch(t *testing.T) {
 }
 
 func TestBlockExprSingleExprUnchanged(t *testing.T) {
-	prog, err := Parse(`function f(b: boolean): i32 { return if (b) { 1 } else { 2 }; }`)
+	prog, err := Parse(`function f(b: bool): i32 { return if (b) { 1 } else { 2 }; }`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1149,7 +1149,7 @@ func TestBlockExprSingleExprUnchanged(t *testing.T) {
 }
 
 func TestBlockExprNoTail(t *testing.T) {
-	prog, err := Parse(`function f(b: boolean): i32 {
+	prog, err := Parse(`function f(b: bool): i32 {
 		return if (b) { let k = 1; } else { 0 };
 	}`)
 	if err != nil {
@@ -2588,7 +2588,7 @@ func TestArenaIsNotReserved(t *testing.T) {
 func TestTraitDeclParses(t *testing.T) {
 	prog, err := Parse(`trait Display {
     function (self: Self) to_string(): string;
-    function (self: Self) debug(verbose: boolean): string;
+    function (self: Self) debug(verbose: bool): string;
 }`)
 	if err != nil {
 		t.Fatalf("trait decl should parse: %v", err)
@@ -2762,9 +2762,9 @@ function first[I: Iterator](it: I): I::Item { return it.next(); }`)
 }
 
 func TestTraitSupertraitsParse(t *testing.T) {
-	prog, err := Parse(`trait Eq { function (self: Self) eq(other: Self): boolean; }
+	prog, err := Parse(`trait Eq { function (self: Self) eq(other: Self): bool; }
 trait Hash { function (self: Self) hash(): i32; }
-trait Ord: Eq + Hash { function (self: Self) lt(other: Self): boolean; }`)
+trait Ord: Eq + Hash { function (self: Self) lt(other: Self): bool; }`)
 	if err != nil {
 		t.Fatalf("trait with supertraits should parse: %v", err)
 	}
@@ -3023,7 +3023,7 @@ resource Pollable;
 function subscribe(ns: u64): own Pollable;
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
 function take(hs: own Pollable[]): i32 { return 0; }`)
 	if err != nil {
@@ -3796,7 +3796,7 @@ func TestParseControlFlowInBlockExpr(t *testing.T) {
 		t.Errorf("block-expr tail is nil, want the `e + 1` value")
 	}
 
-	prog2, err := Parse(`function g(c: boolean): i32 { let x: i32 = if (c) { 1 } else { 2 }; return x; }`)
+	prog2, err := Parse(`function g(c: bool): i32 { let x: i32 = if (c) { 1 } else { 2 }; return x; }`)
 	if err != nil {
 		t.Fatalf("parse if-expr branch: %v", err)
 	}

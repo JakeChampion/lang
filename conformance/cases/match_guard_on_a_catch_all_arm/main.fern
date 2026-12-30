@@ -2,7 +2,7 @@
 // the next arm.
 struct P { x: i32, s: string }
 
-function tuple(o: (i32, i32), big: boolean): string {
+function tuple(o: (i32, i32), big: bool): string {
   return match (o) {
     (1, a) when a > 5 => "one-big",
     (1, _) => "one",
@@ -12,7 +12,7 @@ function tuple(o: (i32, i32), big: boolean): string {
   };
 }
 
-function record(p: P, flag: boolean): string {
+function record(p: P, flag: bool): string {
   return match (p) {
     P { x: 1, s } when s == "k" => "one-k",
     _ when flag => "flag",
@@ -21,7 +21,7 @@ function record(p: P, flag: boolean): string {
   };
 }
 
-function nested(o: Option[(i32, i32)], flag: boolean): string {
+function nested(o: Option[(i32, i32)], flag: bool): string {
   return match (o) {
     Some((1, b)) when b > 0 => "one-positive",
     Some(_) => "some",
@@ -30,7 +30,7 @@ function nested(o: Option[(i32, i32)], flag: boolean): string {
   };
 }
 
-function literal(x: i32, flag: boolean): string {
+function literal(x: i32, flag: bool): string {
   return match (x) {
     1 => "one",
     _ when flag => "flag",

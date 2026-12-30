@@ -24,7 +24,7 @@ function mutate_guard(): i32 {
     return tag;
   };
   let result = match (next()) {
-    n when ((): boolean => {
+    n when ((): bool => {
       n += 10;
       tag = 9;
       return false;
@@ -38,7 +38,7 @@ function mutate_guard(): i32 {
 function snapshot(): i32 {
   let tag = 3;
   match (tag) {
-    n when ((): boolean => {
+    n when ((): bool => {
     n += 10;
     tag = 9;
     return false;
@@ -57,7 +57,7 @@ function snapshot(): i32 {
 function true_guard(): i32 {
   let tag = 3;
   return match (tag) {
-    n when ((): boolean => {
+    n when ((): bool => {
       n += 10;
       tag = 9;
       return true;
@@ -69,11 +69,11 @@ function true_guard(): i32 {
 function range_guard(tag: i32): i32 {
   let calls = 0;
   return match (tag) {
-    n when ((): boolean => {
+    n when ((): bool => {
       calls += 1;
       return false;
     })() => n,
-    0..5 when ((): boolean => {
+    0..5 when ((): bool => {
       calls += 2;
       return false;
     })() => 100,
@@ -81,7 +81,7 @@ function range_guard(tag: i32): i32 {
   };
 }
 
-function boolean_binding(tag: boolean): i32 {
+function boolean_binding(tag: bool): i32 {
   return match (tag) { value when false => if (value) { 9 } else { 8 }, true => 1, false => 2 };
 }
 
@@ -100,7 +100,7 @@ function literal_alias(): i32 {
   let tag = 3;
   return match (tag) {
     value when false => value,
-    whole @ 3 when ((): boolean => {
+    whole @ 3 when ((): bool => {
       whole += 2;
       return true;
     })() => whole,
@@ -142,11 +142,11 @@ function reassigned_string(): string {
   return read();
 }
 
-function boolean_value_fallback(tag: boolean): i32 {
+function boolean_value_fallback(tag: bool): i32 {
   return match (tag) { n when false => if (n) { 9 } else { 8 }, true => 1, false => 2, _ => 3 };
 }
 
-function boolean_statement_fallback(tag: boolean): i32 {
+function boolean_statement_fallback(tag: bool): i32 {
   match (tag) {
     n when false => {
       return if (n) { 9 } else { 8 };

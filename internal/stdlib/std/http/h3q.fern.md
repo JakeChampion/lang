@@ -78,7 +78,7 @@ pub struct Step { conn: Conn, output: u8[][], events: Event[], tickets: conn.Tic
 
 struct Partial { id: i64, fields: qpack.Field[], chunks: u8[][], size: i32, trailers: qpack.Field[] }
 
-pub struct Conn { quic: conn.Conn, session: h3.Session, started: boolean, stopping: boolean, max_body: i64, partials: Partial[], next: i64, parked: i64[], events: Event[], date: string, date_line: u8[] }
+pub struct Conn { quic: conn.Conn, session: h3.Session, started: bool, stopping: bool, max_body: i64, partials: Partial[], next: i64, parked: i64[], events: Event[], date: string, date_line: u8[] }
 ```
 
 ### `4 pub function transport(c: conn.Config): conn.Config`
@@ -127,18 +127,18 @@ pub function (c: Conn) deadline(): Option[time.Instant] {
   return c.quic.deadline();
 }
 
-pub function (c: Conn) done(): boolean {
+pub function (c: Conn) done(): bool {
   return c.quic.done();
 }
 
-pub function (c: Conn) ready(): boolean {
+pub function (c: Conn) ready(): bool {
   return c.started && c.quic.connected() && c.session.goaway_received() < 0;
 }
 
 // early says a client can send a request in 0-RTT before the handshake
 // ends. Only a request that is safe to replay may go early (RFC 8470
 // section 2.1).
-pub function (c: Conn) early(): boolean {
+pub function (c: Conn) early(): bool {
   return c.started && !c.quic.connected() && c.quic.sending_early() && c.session.goaway_received() < 0;
 }
 
@@ -168,7 +168,7 @@ pub function (c: Conn) received(id: i64): i32 {
 
 // Parked is a connection between requests, without its events, so a client
 // pool can keep it in a cell. The events are read before it is parked.
-pub struct Parked { quic: conn.Conn, session: h3.Session, started: boolean, stopping: boolean, max_body: i64, partials: Partial[], next: i64, parked: i64[], date: string, date_line: u8[] }
+pub struct Parked { quic: conn.Conn, session: h3.Session, started: bool, stopping: bool, max_body: i64, partials: Partial[], next: i64, parked: i64[], date: string, date_line: u8[] }
 
 pub function (c: Conn) park(): Parked {
   return Parked { quic: c.quic, session: c.session, started: c.started, stopping: c.stopping, max_body: c.max_body, partials: c.partials, next: c.next, parked: c.parked, date: c.date, date_line: c.date_line };
@@ -466,7 +466,7 @@ function (c: Conn) __whole(id: i64, e: h3.Event): Conn {
 }
 
 // __rejects says a server that is shutting down refuses request stream id.
-function (c: Conn) __rejects(id: i64): boolean {
+function (c: Conn) __rejects(id: i64): bool {
   return c.session.is_server() && c.stopping && id >= c.next;
 }
 
@@ -621,7 +621,7 @@ function __response_section(enc: qpack.Encoder, resp: HttpResponse, length: i64,
   return out;
 }
 
-function __connection_specific(name: string): boolean {
+function __connection_specific(name: string): bool {
   return name == "connection" || name == "keep-alive" || name == "proxy-connection" || name == "transfer-encoding" || name == "upgrade";
 }
 ```
@@ -720,7 +720,7 @@ pub function (c: Conn) request_producing(out: http.Outgoing): Result[(Conn, i64)
   return Ok((cur.__applied(time.instant_from_nanos(0)), id));
 }
 
-function (c: Conn) __asked(out: http.Outgoing, whole: boolean): Result[(Conn, i64), string] {
+function (c: Conn) __asked(out: http.Outgoing, whole: bool): Result[(Conn, i64), string] {
   if (!c.ready() && !c.early()) {
     return Err("h3: the connection takes no requests");
   }

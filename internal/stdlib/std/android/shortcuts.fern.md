@@ -58,7 +58,7 @@ function build_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity
   return c.shortcut_info_builder.build(e, pointed);
 }
 
-function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, list: bindings.ArrayList, item: Shortcut): Result[boolean, jni.JavaError] {
+function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, list: bindings.ArrayList, item: Shortcut): Result[bool, jni.JavaError] {
   if (!jni.push_local_frame(e, 32)) {
     return Ok(false);
   }
@@ -68,7 +68,7 @@ function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activit
 }
 
 // Gives the launcher the shortcuts in place of those it has.
-pub function set(ctx: usize, items: Shortcut[]): boolean {
+pub function set(ctx: usize, items: Shortcut[]): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -97,7 +97,7 @@ pub function set(ctx: usize, items: Shortcut[]): boolean {
 }
 
 // Asks the launcher to pin a shortcut to the home screen.
-pub function pin(ctx: usize, item: Shortcut): boolean {
+pub function pin(ctx: usize, item: Shortcut): bool {
   if (android.detached(ctx)) {
     return false;
   }

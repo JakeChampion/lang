@@ -61,7 +61,7 @@ function outer[T](x: T): T { return ga(gb(gc(gd(ge(x))))); }
 function main(): i32 {
 	let a: i32 = outer[i32](1);
 	let b: string = outer[string]("s");
-	let c: boolean = outer[boolean](true);
+	let c: bool = outer[bool](true);
 	let n: i32 = 0;
 	if (c) { n = 1; }
 	return a + b.len() + n;

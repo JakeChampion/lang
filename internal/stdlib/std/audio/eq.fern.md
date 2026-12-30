@@ -68,7 +68,7 @@ pub struct Filter { b0: f64, b1: f64, b2: f64, a1: f64, a2: f64 }
 
 // `state` has two values for each filter on each channel: those of the
 // channel 0 first, then those of the channel 1, and so on.
-pub opaque struct Equalizer { rate: i32, channels: i32, bands: Band[], filters: Filter[], state: f64[], flat: boolean }
+pub opaque struct Equalizer { rate: i32, channels: i32, bands: Band[], filters: Filter[], state: f64[], flat: bool }
 ```
 
 ### `coefficients`
@@ -138,7 +138,7 @@ function zeros(count: i32): f64[] {
   return out;
 }
 
-function all_flat(bands: Band[]): boolean {
+function all_flat(bands: Band[]): bool {
   for b in bands {
     if (b.db != 0.0) {
       return false;
@@ -165,7 +165,7 @@ pub function (e: Equalizer) bands(): Band[] {
 }
 
 // The gains of all the bands are 0 dB, so `run` changes nothing.
-pub function (e: Equalizer) flat(): boolean {
+pub function (e: Equalizer) flat(): bool {
   return e.flat;
 }
 

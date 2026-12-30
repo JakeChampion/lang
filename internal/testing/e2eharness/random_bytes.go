@@ -3,7 +3,7 @@ package e2eharness
 const SeededRandomBytesProgram = `import "std/rand" as rand;
 import "std/array";
 import "std/utf8" as utf8;
-function same_bytes(a: u8[], b: u8[]): boolean {
+function same_bytes(a: u8[], b: u8[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) {

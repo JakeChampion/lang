@@ -70,7 +70,7 @@ func TestSelfHostRcCertifyNoMutantOfALiteral(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "main.fern")
 	prog := `enum Node { Leaf(string), Pair(Node[]), One(Node[]) }
 
-function walk[T](n: Node, own acc: T, visit: (string, own T) => T, enter: (Node) => boolean): T {
+function walk[T](n: Node, own acc: T, visit: (string, own T) => T, enter: (Node) => bool): T {
   if (!enter(n)) {
     return acc;
   }
@@ -90,7 +90,7 @@ function walk[T](n: Node, own acc: T, visit: (string, own T) => T, enter: (Node)
   }
 }
 
-function walk_all[T](ns: Node[], own acc: T, visit: (string, own T) => T, enter: (Node) => boolean): T {
+function walk_all[T](ns: Node[], own acc: T, visit: (string, own T) => T, enter: (Node) => bool): T {
   for k in ns {
     acc = walk(k, acc, visit, enter);
   }
@@ -101,7 +101,7 @@ function keep(s: string, own names: string[]): string[] {
   return names.append(s);
 }
 
-function all(n: Node): boolean {
+function all(n: Node): bool {
   return true;
 }
 
@@ -163,7 +163,7 @@ function take(s: Option[Scope], k: i32): Held {
 }
 
 @noinline
-function f(s: Option[Scope], xs: i32[]): boolean {
+function f(s: Option[Scope], xs: i32[]): bool {
   let n = take(s, 1);
   if let None = s {
     if (n.k > 3) { return true; }
@@ -268,7 +268,7 @@ function find_big(xs: Big[], name: string): Option[Big] {
 }
 
 @noinline
-function special(name: string): boolean {
+function special(name: string): bool {
   return name.len() == 3;
 }
 
@@ -601,7 +601,7 @@ function finish(o: u8[], bytes: u8[]): u8[] {
 }
 
 @noinline
-function put_string(out: u8[], packed: boolean, s: string): u8[] {
+function put_string(out: u8[], packed: bool, s: string): u8[] {
   let bytes = s.bytes();
   if (packed) {
     return finish(put_integer(out, 128, 7, bytes.len()), bytes);
@@ -1225,9 +1225,9 @@ func TestSelfHostRcCertifyJoinOfTwoTokens(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
 	prog := `struct Origins { origin: i32[], why: i32[], opened: i32[], tag: i32[], mask: i32[], pair_words: i32[] }
-struct Base { on: boolean, origin: i32[], why: i32[], opened: i32[], tag: i32[], mask: i32[], pair_words: i32[] }
+struct Base { on: bool, origin: i32[], why: i32[], opened: i32[], tag: i32[], mask: i32[], pair_words: i32[] }
 
-function outside(n: i32, v: i32): boolean {
+function outside(n: i32, v: i32): bool {
   return v % n == 1;
 }
 

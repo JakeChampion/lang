@@ -13,7 +13,7 @@ import "./breaker";
 // `scores` is the table of the best scores. `place` is the place in it of
 // the score of the game that ended, or -1. `top` is the height of the part
 // of the window that the system covers. `sound` tells that the sound is on.
-pub struct View { page: i32, game: breaker.Game, scores: i32[], place: i32, top: i32, sound: boolean }
+pub struct View { page: i32, game: breaker.Game, scores: i32[], place: i32, top: i32, sound: bool }
 
 // Where the field is on the window. The field starts at `x0` and `y0`, and
 // `scale` pixels are one unit of it. The scores are in the bar at `bar_y`,

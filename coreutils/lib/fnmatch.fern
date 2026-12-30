@@ -29,7 +29,7 @@ impl PatternInput for BytePattern {
   }
 }
 
-pub function (pat: BytePattern) matches(text: string): boolean {
+pub function (pat: BytePattern) matches(text: string): bool {
   return fn_match(pat, 0, text, 0, 0) > 0;
 }
 
@@ -48,7 +48,7 @@ const WIDE_CHARS: i32 = 2;
 
 const C_COLLATION: i32 = 4;
 
-function fold_flag(fold: boolean): i32 {
+function fold_flag(fold: bool): i32 {
   return if (fold) { FOLD_CASE } else { 0 };
 }
 
@@ -63,11 +63,11 @@ impl PatternInput for WideInput {
   }
 }
 
-function fn_is_space(c: i32): boolean {
+function fn_is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
-function fn_name[P: PatternInput](p: P, lo: i32, hi: i32, expected: string): boolean {
+function fn_name[P: PatternInput](p: P, lo: i32, hi: i32, expected: string): bool {
   if (hi - lo != expected.len()) {
     return false;
   }
@@ -81,14 +81,14 @@ function fn_name[P: PatternInput](p: P, lo: i32, hi: i32, expected: string): boo
   return true;
 }
 
-function fn_verdict(hit: boolean): i32 {
+function fn_verdict(hit: bool): i32 {
   if (hit) {
     return 1;
   }
   return 0;
 }
 
-function fn_class[P: PatternInput](p: P, lo: i32, hi: i32, c: i32, wide: boolean): i32 {
+function fn_class[P: PatternInput](p: P, lo: i32, hi: i32, c: i32, wide: bool): i32 {
   if (wide && c >= 128) {
     let bytes: u8[] = [];
     for i in lo..hi {
@@ -162,7 +162,7 @@ function fn_fold(c: i32, flags: i32): i32 {
   return if ((flags & FOLD_CASE) != 0 && c >= 65 && c <= 90) { c + 32 } else { c };
 }
 
-function fn_equal(a: i32, b: i32, flags: i32): boolean {
+function fn_equal(a: i32, b: i32, flags: i32): bool {
   return a == b || (flags & FOLD_CASE) != 0 && fn_fold(a, flags) == fn_fold(b, flags);
 }
 
@@ -240,7 +240,7 @@ function fn_bracket[P: PatternInput](p: P, start: i32, ch: i32, flags: i32): i32
         hit = hit || ch == lo;
         continue;
       }
-      let r: (i32, boolean) = fn_range(p, i, lo, fn_fold(ch, flags), hit, flags);
+      let r: (i32, bool) = fn_range(p, i, lo, fn_fold(ch, flags), hit, flags);
       i = r.0;
       hit = r.1;
       continue;
@@ -255,7 +255,7 @@ function fn_bracket[P: PatternInput](p: P, start: i32, ch: i32, flags: i32): i32
     } else {
       i += 1;
     }
-    let r2: (i32, boolean) = fn_range(p, i, fn_fold(lo2, flags), fn_fold(ch, flags), hit, flags);
+    let r2: (i32, bool) = fn_range(p, i, fn_fold(lo2, flags), fn_fold(ch, flags), hit, flags);
     i = r2.0;
     hit = r2.1;
   }
@@ -268,7 +268,7 @@ function fn_bracket[P: PatternInput](p: P, start: i32, ch: i32, flags: i32): i32
   return 0;
 }
 
-function fn_range[P: PatternInput](p: P, at: i32, lo: i32, ch: i32, hit: boolean, flags: i32): (i32, boolean) {
+function fn_range[P: PatternInput](p: P, at: i32, lo: i32, ch: i32, hit: bool, flags: i32): (i32, bool) {
   let n = p.unit_count();
   let i = at;
   if (i + 1 < n && p.unit_at(i) == 45 && p.unit_at(i + 1) != 93) {
@@ -370,33 +370,33 @@ function fn_match[P: PatternInput, S: PatternInput](p: P, pi0: i32, s: S, si0: i
   return fn_verdict(si == sn);
 }
 
-pub function fnmatch(pat: string, s: string, fold_case: boolean = false): boolean {
+pub function fnmatch(pat: string, s: string, fold_case: bool = false): bool {
   return fn_match(pat, 0, s, 0, fold_flag(fold_case)) > 0;
 }
 
 // Match the suffix starting at a byte offset without copying it.
-pub function fnmatch_from(pat: string, s: string, start: i32, fold_case: boolean): boolean {
+pub function fnmatch_from(pat: string, s: string, start: i32, fold_case: bool): bool {
   return start >= 0 && start <= s.len() && fn_match(pat, 0, s, start, fold_flag(fold_case)) > 0;
 }
 
-pub function fnmatch_bytes(pat: [u8], s: [u8]): boolean {
+pub function fnmatch_bytes(pat: [u8], s: [u8]): bool {
   let r = fn_match(BytesInput { data: pat }, 0, BytesInput { data: s }, 0, 0);
   return r > 0;
 }
 
-pub function fnmatch_bytes_text(pat: [u8], s: string): boolean {
+pub function fnmatch_bytes_text(pat: [u8], s: string): bool {
   return fn_match(BytesInput { data: pat }, 0, s, 0, 0) > 0;
 }
 
 // glibc's C collation orders wide bracket ranges by code point.
-pub function c_collation(): boolean {
+pub function c_collation(): bool {
   let name = locale.category_name("LC_COLLATE").to_ascii_lower();
   return target_os() == "linux" && (name == "c" || name == "posix" || name == "c.utf-8" || name == "c.utf8");
 }
 
 // The caller has already validated and decoded the pattern. Like GNU
 // fnmatch, fall back to bytes if the candidate cannot be decoded.
-pub function fnmatch_wide(pat: string, chars: char[], text: string, fold: boolean, c_collation: boolean): boolean {
+pub function fnmatch_wide(pat: string, chars: char[], text: string, fold: bool, c_collation: bool): bool {
   if (!utf8.is_valid(text)) {
     return fnmatch(pat, text, fold);
   }

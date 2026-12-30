@@ -58,7 +58,7 @@ function test_roundtrip(): test.TestOutcome {
 }
 
 // The digits of `bs`, one byte at a time.
-function scalar_hex(bs: [u8], upper: boolean): string {
+function scalar_hex(bs: [u8], upper: bool): string {
   let digits = "0123456789abcdef";
   if (upper) {
     digits = "0123456789ABCDEF";
@@ -161,7 +161,7 @@ function test_decode_checked_valid(): test.TestOutcome {
   }
 }
 
-function hex_is_err(s: string): boolean {
+function hex_is_err(s: string): bool {
   match (hex.decode(s)) {
     Ok(v) => {
       return false;

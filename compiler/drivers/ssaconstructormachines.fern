@@ -14,7 +14,7 @@ import "./ssaboxroutinecontrols" as routines;
 import "../util";
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     eprint("constructor machine controls failed: " + group);
     exit(180);
@@ -26,7 +26,7 @@ function change(s: string, from: string, to: string): string {
   return s.split(from).join(to);
 }
 
-function emit(single: boolean, runtime: boolean): ssaprepare.Output {
+function emit(single: bool, runtime: bool): ssaprepare.Output {
   let record = if (single) { "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; }" } else { "struct Parent { left: i32, right: i32 } @noinline function parent(left: i32, right: i32): Parent { return Parent { left: left, right: right }; }" };
   let m = parser.parse_module(lexer.tokenize(record + " function main(): i32 { return 0; }"));
   require(!asmcore.refuse_parse_errors([m]), "parsed");
@@ -54,7 +54,7 @@ function coherent(output: ssaprepare.Output, from: string, to: string): ssaprepa
   return ssaprepare.Output { text: change(output.text, row.assembly, assembly), bodies: [ssaprepare.Emitted { ...row, assembly: assembly }] };
 }
 
-function altered(output: ssaprepare.Output, from: string, to: string, expected: boolean): void {
+function altered(output: ssaprepare.Output, from: string, to: string, expected: bool): void {
   require(machine.check(coherent(output, from, to), "parent") == expected, from + " -> " + to);
 }
 
@@ -108,7 +108,7 @@ function tag_store(text: string): string {
   return "";
 }
 
-function stores(output: ssaprepare.Output, single: boolean): void {
+function stores(output: ssaprepare.Output, single: bool): void {
   let tag = tag_store(output.text);
   let value = slice_unchecked(tag, 5, tag.len() - 10).to_owned();
   let first = field_store(output.text, "0");
@@ -138,7 +138,7 @@ function stores(output: ssaprepare.Output, single: boolean): void {
   }
 }
 
-function frame(output: ssaprepare.Output, single: boolean): void {
+function frame(output: ssaprepare.Output, single: bool): void {
   let call = box_call(output);
   altered(output, call, "pushq %rcx\n" + call, false);
   altered(output, "ret\n", "leaq 8(%rsp), %rsp\nret\n", false);

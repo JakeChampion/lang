@@ -30,7 +30,7 @@ function same(label: string, got: i32, want: i32): test.TestOutcome {
   return test.fail(f"{label}: got {got}, expected {want}");
 }
 
-function yes(label: string, cond: boolean): test.TestOutcome {
+function yes(label: string, cond: bool): test.TestOutcome {
   if (cond) {
     return test.pass();
   }
@@ -137,7 +137,7 @@ function row(a: control.App, y: i32): string {
   return "";
 }
 
-function has_row(a: control.App, text: string): boolean {
+function has_row(a: control.App, text: string): bool {
   if let Some(s) = a.session {
     for y in 0..s.term.screen.rows {
       if (s.term.screen.row_text(y) == text) {
@@ -155,14 +155,14 @@ function fd_of(a: control.App): i32 {
   return -1;
 }
 
-function ended(a: control.App): boolean {
+function ended(a: control.App): bool {
   if let Some(s) = a.session {
     return s.ended;
   }
   return true;
 }
 
-function stopped(a: control.App): boolean {
+function stopped(a: control.App): bool {
   if let Some(_) = control.status(a) {
     return true;
   }
@@ -172,7 +172,7 @@ function stopped(a: control.App): boolean {
 // Gives the app the events of the loop until `done`, for 20 seconds at
 // most: `Ready` when the program wrote, and `Tick` after the timeout of
 // the app.
-function pumped(own r: Run, done: (control.App) => boolean): Run {
+function pumped(own r: Run, done: (control.App) => bool): Run {
   let start = clock.unix_millis();
   while (!done(r.app) && clock.unix_millis() - start < WAIT_MS) {
     let wait = control.timeout(r.app);
@@ -192,7 +192,7 @@ function pumped(own r: Run, done: (control.App) => boolean): Run {
 }
 
 function until_row(own r: Run, text: string): Run {
-  return pumped(r, (a: control.App): boolean => has_row(a, text));
+  return pumped(r, (a: control.App): bool => has_row(a, text));
 }
 
 function until_stopped(own r: Run): Run {

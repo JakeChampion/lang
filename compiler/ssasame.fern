@@ -18,13 +18,13 @@ import "./ssadeps";
 //   move to the second target.
 
 // value is -1 when the condition is not a test against zero.
-struct Test { value: i32, eq: boolean, width: i32 }
+struct Test { value: i32, eq: bool, width: i32 }
 
 function no_test(): Test {
   return Test { value: -1, eq: false, width: 0 };
 }
 
-function is_zero(defs: ssa.SInst[], v: i32): boolean {
+function is_zero(defs: ssa.SInst[], v: i32): bool {
   return v >= 0 && v < defs.len() && defs[v].kind_tag == ssa.CONST_INT && defs[v].imm == 0 && defs[v].str == "";
 }
 
@@ -81,7 +81,7 @@ function picked(first: First, again: Test, term: ssa.STerm, side: i32): i32 {
   return term.f;
 }
 
-function same_value(a: Test, b: Test): boolean {
+function same_value(a: Test, b: Test): bool {
   return a.value >= 0 && a.value == b.value && a.width == b.width;
 }
 
@@ -118,7 +118,7 @@ function own_test(b: ssa.SBlock): i32 {
 // Whether two branches of f test one value against zero. It reads each test
 // in the block of its branch. A function with fewer than two such blocks
 // costs one read of its blocks and no array.
-function tested_twice(f: ssa.SFunc): boolean {
+function tested_twice(f: ssa.SFunc): bool {
   let one = false;
   let two = false;
   for b in f.blocks {
@@ -243,7 +243,7 @@ function reachable(f: ssa.SFunc): ssa.SFunc {
 
 // Whether the join holds only phis, zeros and its test, and nothing but the
 // join reads a zero or the test.
-function only_tests(b: ssa.SBlock, uses: i32[]): boolean {
+function only_tests(b: ssa.SBlock, uses: i32[]): bool {
   for ins in b.insts {
     if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.LINE) {
       continue;
@@ -290,12 +290,12 @@ function at_join(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, f
 
 // The block at s has the block `from` as its one predecessor, has no phi, and
 // ends in a jump to `to`.
-function only_jumps(f: ssa.SFunc, s: i32, from: i32, to: i32): boolean {
+function only_jumps(f: ssa.SFunc, s: i32, from: i32, to: i32): bool {
   let b = f.blocks[s];
   return b.preds.len() == 1 && b.preds[0] == from && b.term.kind_tag == ssa.BrTerm && b.term.target == to;
 }
 
-function two_preds(b: ssa.SBlock, x: i32, y: i32): boolean {
+function two_preds(b: ssa.SBlock, x: i32, y: i32): bool {
   return b.preds.len() == 2 && x != y && util.index_of_i32(b.preds, x) >= 0 && util.index_of_i32(b.preds, y) >= 0;
 }
 

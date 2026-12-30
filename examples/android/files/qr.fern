@@ -5,7 +5,7 @@ import "std/array";
 
 // The modules of a code: `size` rows of `size` modules, each true when it
 // is dark.
-pub struct Code { size: i32, dark: boolean[] }
+pub struct Code { size: i32, dark: bool[] }
 
 // The most bytes of text that a code holds.
 pub const MOST: i32 = 106;
@@ -108,7 +108,7 @@ function far_of(a: i32, b: i32): i32 {
 
 // True when the mask `mask` turns the module at the column `x` and the
 // row `y`.
-function masked(mask: i32, x: i32, y: i32): boolean {
+function masked(mask: i32, x: i32, y: i32): bool {
   if (mask == 0) {
     return (x + y) % 2 == 0;
   }
@@ -135,7 +135,7 @@ function masked(mask: i32, x: i32, y: i32): boolean {
 
 // The penalty of a code: long runs of one colour in a row or a column,
 // and blocks of 2 by 2 modules of one colour.
-function penalty(size: i32, dark: boolean[]): i32 {
+function penalty(size: i32, dark: bool[]): i32 {
   let out = 0;
   for a in 0..size {
     let run_row = 1;
@@ -176,9 +176,9 @@ function penalty(size: i32, dark: boolean[]): i32 {
 
 // The modules of a code that the function builds. `fixed` is true for a
 // module that holds no data.
-struct Grid { size: i32, dark: boolean[], fixed: boolean[] }
+struct Grid { size: i32, dark: bool[], fixed: bool[] }
 
-function put(g: Grid, x: i32, y: i32, on: boolean): Grid {
+function put(g: Grid, x: i32, y: i32, on: bool): Grid {
   if (x < 0 || x >= g.size || y < 0 || y >= g.size) {
     return g;
   }
@@ -200,7 +200,7 @@ function rings(g: Grid, cx: i32, cy: i32, reach: i32, light: i32[]): Grid {
 // The code of version `version` for `text` with the mask `mask`.
 pub function build(text: u8[], version: i32, mask: i32): Code {
   let size = 17 + 4 * version;
-  let blank: boolean[] = [];
+  let blank: bool[] = [];
   for i in 0..size * size {
     blank = blank.append(false);
   }
@@ -219,7 +219,7 @@ pub function build(text: u8[], version: i32, mask: i32): Code {
     rest = rest << 1 ^ (rest >> 9) * 1335;
   }
   let word = (format << 10 | rest) ^ 21522;
-  let bit = (i: i32): boolean => (word >> i & 1) == 1;
+  let bit = (i: i32): bool => (word >> i & 1) == 1;
   for i in 0..6 {
     g = put(g, 8, i, bit(i));
   }

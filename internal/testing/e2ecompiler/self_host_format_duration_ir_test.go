@@ -6,7 +6,7 @@ const formatDurationIRPrelude = `import "std/i32";
 function i32_abs(n: i32): i32 { if (n < 0) { return 0 - n; } return n; }
 function fmt_duration_ms(ms: i32): string {
     if (ms == 0) { return "0ms"; }
-    let neg: boolean = (ms < 0);
+    let neg: bool = (ms < 0);
     let mag: i32 = ms;
     if (neg) { mag = i32_abs(ms); }
     let sign: string = "";

@@ -11,9 +11,9 @@
 import "std/number_parse";
 import "std/string";
 
-struct Decimal { negative: boolean, digits: string, exponent: i32, ok: boolean }
+struct Decimal { negative: bool, digits: string, exponent: i32, ok: bool }
 
-function is_digit(b: u8): boolean {
+function is_digit(b: u8): bool {
   return b >= b'0' && b <= b'9';
 }
 
@@ -78,7 +78,7 @@ function decimal(s: string): Decimal {
 }
 
 // Whether `s` is a decimal literal as jq reads one: `1`, `1.`, `.5`, `+1e2`.
-pub function is_decimal(s: string): boolean {
+pub function is_decimal(s: string): bool {
   return decimal(s).ok;
 }
 
@@ -177,7 +177,7 @@ function infinity_sign(t: string): i32 {
 }
 
 // Whether `t` is the text of a computed number.
-pub function is_computed(t: string): boolean {
+pub function is_computed(t: string): bool {
   return t.len() > 0 && t[0] == b'~';
 }
 
@@ -213,7 +213,7 @@ pub function written(t: string): str {
 
 // Whether the literal `t` is its own decNumber form: it has no exponent, and
 // not six zeros after a leading `0.`.
-pub function in_canonical_form(t: string): boolean {
+pub function in_canonical_form(t: string): bool {
   let zeros = -1;
   let start = 0;
   if (t.len() > 0 && t[0] == b'-') {
@@ -318,7 +318,7 @@ function rounded(s: string): string {
 
 // The digits `digits` plus one in the last place, with the same count of
 // digits, and whether the sum is a power of ten.
-function increment(digits: string): (string, boolean) {
+function increment(digits: string): (string, bool) {
   let i = digits.len() - 1;
   while (i >= 0 && digits[i] == b'9') {
     i -= 1;
@@ -466,7 +466,7 @@ function order(x: f64, y: f64): i32 {
 // fraction, with no exponent. It gives whether it is negative, and the start
 // and the end of the whole part with no leading zero. The end is -1 when the
 // text is not plain.
-function plain_parts(s: string): (boolean, i32, i32) {
+function plain_parts(s: string): (bool, i32, i32) {
   let i = 0;
   let negative = false;
   if (s.len() > 0 && s[0] == b'-') {

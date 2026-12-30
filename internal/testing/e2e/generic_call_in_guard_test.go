@@ -19,7 +19,7 @@ enum Shape { Dot(i32), Line(i32, i32), Blank }
 
 struct Holder[T] { v: T }
 
-function big(h: Holder[i32]): boolean {
+function big(h: Holder[i32]): bool {
   return h.v > 3;
 }
 
@@ -27,7 +27,7 @@ function g[T: Tr](a: T, b: T, x: i32): i32 {
   return a.m(x) + b.m(x);
 }
 
-function pick[T](a: T, b: T, first: boolean): T {
+function pick[T](a: T, b: T, first: bool): T {
   if (first) {
     return a;
   }

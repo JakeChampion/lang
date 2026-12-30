@@ -16,7 +16,7 @@ struct Half { buf: u8[], at: i64 }
 struct Item { id: i64, half: Half }
 struct Table { items: Item[], limit: i64, refused: i64 }
 
-@noinline function (t: Table) past(h: Half, n: i64): boolean {
+@noinline function (t: Table) past(h: Half, n: i64): bool {
   return h.at + n > t.limit;
 }
 

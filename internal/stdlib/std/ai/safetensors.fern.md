@@ -233,7 +233,7 @@ pub function (e: Entry) size(): i32 {
 // Whether a loader keeps the values of the entry as BF16. A matrix of BF16
 // stays in the type of the file, which is half the memory of `f32`. Each
 // other tensor is small and becomes `f32`.
-pub function (e: Entry) keeps_half(): boolean {
+pub function (e: Entry) keeps_half(): bool {
   let bf16 = match (e.dtype) {
     BF16 => true,
     _ => false,

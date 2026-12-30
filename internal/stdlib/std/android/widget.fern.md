@@ -109,7 +109,7 @@ function action_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteVi
   return launch_button(e, c, views, context, item, 128 + item, intent);
 }
 
-function populate(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, look: Look): Result[boolean, jni.JavaError] {
+function populate(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, look: Look): Result[bool, jni.JavaError] {
   for pair in look.texts {
     let (item, text) = pair;
     set_text(e, c, views, item, text)?;
@@ -137,7 +137,7 @@ function populate(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, 
   return Ok(true);
 }
 
-function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, provider: string, look: Look): Result[boolean, jni.JavaError] {
+function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, provider: string, look: Look): Result[bool, jni.JavaError] {
   let package = c.context.get_package_name(e, context)?;
   let views = c.remote_views.new(e, package, LAYOUT)?;
   let ready = populate(e, c, views, context, package, provider, look)?;
@@ -154,7 +154,7 @@ function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, prov
 }
 
 // Shows the layout on every widget for the given provider.
-pub function show(e: jni.Env, context: usize, provider: string, look: Look): boolean {
+pub function show(e: jni.Env, context: usize, provider: string, look: Look): bool {
   if (context == 0 as usize || !jni.push_local_frame(e, 32)) {
     return false;
   }

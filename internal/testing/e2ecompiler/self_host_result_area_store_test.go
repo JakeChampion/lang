@@ -48,7 +48,7 @@ func TestSelfHostResultAreaStore(t *testing.T) {
 }
 
 const resultAreaStoreMain = `struct Five { a: i32, b: i32, c: i32, d: i32, e: i32 }
-struct Named { n: i32, name: string, tags: string[], k: i64, ok: boolean }
+struct Named { n: i32, name: string, tags: string[], k: i64, ok: bool }
 
 @noinline function five(i: i32): Five {
   return Five { a: i, b: i + 1, c: i + 2, d: i + 3, e: i + 4 };

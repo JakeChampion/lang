@@ -259,7 +259,7 @@ function check(src: string): Verdict {
   return analyze(src).verdict;
 }
 
-function is_balanced(src: string): boolean {
+function is_balanced(src: string): bool {
   return verdict_code(check(src)) == 0;
 }
 

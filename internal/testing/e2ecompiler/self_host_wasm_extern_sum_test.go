@@ -37,7 +37,7 @@ func TestSelfHostWasmExternSum(t *testing.T) {
 		"ok  Foo sum=0 opt=0\n" +
 		"ok  u8[] sum=0 opt=0\n" +
 		"ok   sum=0 opt=0\n" +
-		"ok  boolean[] sum=0 opt=0\n" +
+		"ok  bool[] sum=0 opt=0\n" +
 		"ok  Map[string, i32] sum=0 opt=0\n" +
 		"mismatches=0\n"
 

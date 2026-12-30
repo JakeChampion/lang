@@ -24,11 +24,11 @@ import "std/audio/wire";
 
 pub struct Limits { audio: pcm.Limits, max_boxes: i32, max_tracks: i32, max_packets: i32, max_descriptions: i32, max_edits: i32 }
 
-pub struct Track { id: u32, enabled: boolean, clock: time.Clock, configurations: boxes.Box[], packets: tables.Packet[], edits: time.Edit[] }
+pub struct Track { id: u32, enabled: bool, clock: time.Clock, configurations: boxes.Box[], packets: tables.Packet[], edits: time.Edit[] }
 
 pub struct Index { movie: time.Clock, tracks: Track[], bytes: i64, budget: boxes.Budget }
 
-struct Scan { budget: boxes.Budget, media: tables.Media[], limits: Limits, packets: i32, file_bytes: i64, fragmented: boolean }
+struct Scan { budget: boxes.Budget, media: tables.Media[], limits: Limits, packets: i32, file_bytes: i64, fragmented: bool }
 
 pub function default_limits(): Limits {
   return Limits { audio: pcm.default_limits(), max_boxes: 65536, max_tracks: 32, max_packets: 1048576, max_descriptions: 64, max_edits: 64 };
@@ -226,7 +226,7 @@ function packets_end(packets: [tables.Packet]): i64 {
 }
 
 // The media duration of a fragmented track can cover only its `moov` packets.
-function check_duration(track: Track, initial: i64, fragmented: boolean): Result[void, pcm.AudioError] {
+function check_duration(track: Track, initial: i64, fragmented: bool): Result[void, pcm.AudioError] {
   if (track.packets.len() == 0) {
     return Err(pcm.Header);
   }

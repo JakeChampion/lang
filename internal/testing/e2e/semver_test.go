@@ -10,7 +10,7 @@ function cmp(x: string, y: string): i32 {
         Err(_) => { return 99; }
     }
 }
-function parses(s: string): boolean {
+function parses(s: string): bool {
     match (semver.parse(s)) { Ok(v) => { return true; }, Err(_) => { return false; } }
 }
 function main(): i32 {

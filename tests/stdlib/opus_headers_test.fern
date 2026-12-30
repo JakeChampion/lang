@@ -10,7 +10,7 @@ function word(bytes: [u8], at: i32): i32 {
   return wire.le(bytes, at, 4) as i32;
 }
 
-function equal_blob(actual: [u8], expected: [u8], at: i32): (i32, boolean) {
+function equal_blob(actual: [u8], expected: [u8], at: i32): (i32, bool) {
   let size = word(expected, at);
   if (size != actual.len()) {
     return (at + 4 + size, false);
@@ -23,7 +23,7 @@ function equal_blob(actual: [u8], expected: [u8], at: i32): (i32, boolean) {
   return (at + 4 + size, true);
 }
 
-function header_case(input: [u8], expected: [u8], at: i32, valid: boolean): (i32, boolean) {
+function header_case(input: [u8], expected: [u8], at: i32, valid: bool): (i32, bool) {
   match (headers.inspect(input)) {
     Err(_) => {
       return (at, !valid);
@@ -43,7 +43,7 @@ function header_case(input: [u8], expected: [u8], at: i32, valid: boolean): (i32
   }
 }
 
-function tag_fields(actual: headers.Tags, expected: [u8], at: i32): (i32, boolean) {
+function tag_fields(actual: headers.Tags, expected: [u8], at: i32): (i32, bool) {
   let (next, vendor) = equal_blob(actual.vendor, expected, at);
   at = next;
   if (!vendor || actual.comments.len() != word(expected, at)) {
@@ -60,7 +60,7 @@ function tag_fields(actual: headers.Tags, expected: [u8], at: i32): (i32, boolea
   return equal_blob(actual.suffix, expected, at);
 }
 
-function tags_case(input: [u8], expected: [u8], at: i32, valid: boolean): (i32, boolean) {
+function tags_case(input: [u8], expected: [u8], at: i32, valid: bool): (i32, bool) {
   match (headers.tags(input, headers.default_tag_limits())) {
     Err(_) => {
       return (at, !valid);

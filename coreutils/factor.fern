@@ -185,7 +185,7 @@ function mr_base(i: i32): u64 {
   return "\x02\x03\x05\x07\x0b\r\x11\x13\x17\x1d\x1f%"[i] as u64;
 }
 
-function is_prime_u64(n: u64): boolean {
+function is_prime_u64(n: u64): bool {
   if (n < 2 as u64) {
     return false;
   }
@@ -221,7 +221,7 @@ function is_prime_u64(n: u64): boolean {
   return true;
 }
 
-function mr_witness(base: u64, d: u64, s: i32, n: u64, ninv: u64, one: u64, n_minus_1: u64): boolean {
+function mr_witness(base: u64, d: u64, s: i32, n: u64, ninv: u64, one: u64, n_minus_1: u64): bool {
   let x = mont_pow(base, d, n, ninv, one);
   if (x == one || x == n_minus_1) {
     return true;
@@ -311,7 +311,7 @@ function rho_try(n: u64, ninv: u64, one: u64, a: u64): u64 {
   return g;
 }
 
-function push_line_u64(h: usize, n0: u64, pr: Primes, exponents: boolean): void {
+function push_line_u64(h: usize, n0: u64, pr: Primes, exponents: bool): void {
   if (n0 <= 1 as u64) {
     buf_push_byte(h, 10);
     return;
@@ -339,7 +339,7 @@ function push_line_u64(h: usize, n0: u64, pr: Primes, exponents: boolean): void 
   push_sorted_u64(h, split_u64([], n), pr, exponents, true);
 }
 
-function push_small(h: usize, n0: u64, pr: Primes, exponents: boolean): u64 {
+function push_small(h: usize, n0: u64, pr: Primes, exponents: bool): u64 {
   let n = n0;
   let bound = 0 as u64;
   if (pr.spf.len() > 0) {
@@ -380,7 +380,7 @@ function push_small(h: usize, n0: u64, pr: Primes, exponents: boolean): u64 {
   return n;
 }
 
-function push_table(h: usize, n0: u64, pr: Primes, exponents: boolean): void {
+function push_table(h: usize, n0: u64, pr: Primes, exponents: bool): void {
   let n = n0;
   while (true) {
     let k = pr.spf[(n >> 1 as u64) as i32] as i32;
@@ -453,7 +453,7 @@ function bi_gcd(a: bigint.BigInt, b: bigint.BigInt): bigint.BigInt {
   return x;
 }
 
-function is_prime_big(n: bigint.BigInt): boolean {
+function is_prime_big(n: bigint.BigInt): bool {
   let one = bigint.from_i64(1 as i64);
   if (n.cmp(one) <= 0) {
     return false;
@@ -486,7 +486,7 @@ function is_prime_big(n: bigint.BigInt): boolean {
   return true;
 }
 
-function mr_witness_big(n: bigint.BigInt, n1: bigint.BigInt, d: bigint.BigInt, s: i32, base: bigint.BigInt): boolean {
+function mr_witness_big(n: bigint.BigInt, n1: bigint.BigInt, d: bigint.BigInt, s: i32, base: bigint.BigInt): bool {
   let one = bigint.from_i64(1 as i64);
   let x = bi_powmod(base, d, n);
   if (x.cmp(one) == 0 || x.cmp(n1) == 0) {
@@ -573,7 +573,7 @@ function rho_recover_big(n: bigint.BigInt, c: bigint.BigInt, start_x: bigint.Big
 
 struct Wide { small: u64[], big: bigint.BigInt[] }
 
-function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: boolean): void {
+function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: bool): void {
   let n = n0;
   let twos = 0;
   while (!n.bit(0)) {
@@ -652,7 +652,7 @@ function split_big(f: Wide, n: bigint.BigInt): Wide {
   return split_big(out, n.divmod(d).0);
 }
 
-function push_run(h: usize, pr: Primes, k: i32, count: i32, exponents: boolean, nl: boolean): void {
+function push_run(h: usize, pr: Primes, k: i32, count: i32, exponents: bool, nl: bool): void {
   if (exponents) {
     if (count == 1) {
       push_text(h, pr, k, nl);
@@ -671,7 +671,7 @@ function push_run(h: usize, pr: Primes, k: i32, count: i32, exponents: boolean, 
   push_text(h, pr, k, nl);
 }
 
-function push_text(h: usize, pr: Primes, k: i32, nl: boolean): void {
+function push_text(h: usize, pr: Primes, k: i32, nl: bool): void {
   if (nl) {
     buf_push(h, pr.textnl[k]);
   } else {
@@ -679,7 +679,7 @@ function push_text(h: usize, pr: Primes, k: i32, nl: boolean): void {
   }
 }
 
-function push_num(h: usize, n: u64, pr: Primes, space: boolean, nl: boolean): void {
+function push_num(h: usize, n: u64, pr: Primes, space: bool, nl: bool): void {
   let tail = 0;
   if (nl) {
     tail = 1;
@@ -706,7 +706,7 @@ function push_num(h: usize, n: u64, pr: Primes, space: boolean, nl: boolean): vo
   buf_push_range(h, pr.grp, r * 4, r * 4 + 3 + tail);
 }
 
-function push_prime_run(h: usize, p: u64, count: i32, pr: Primes, exponents: boolean, nl: boolean): void {
+function push_prime_run(h: usize, p: u64, count: i32, pr: Primes, exponents: bool, nl: bool): void {
   if (exponents) {
     if (count == 1) {
       push_num(h, p, pr, true, nl);
@@ -725,7 +725,7 @@ function push_prime_run(h: usize, p: u64, count: i32, pr: Primes, exponents: boo
   push_num(h, p, pr, true, nl);
 }
 
-function push_sorted_u64(h: usize, xs: u64[], pr: Primes, exponents: boolean, nl: boolean): void {
+function push_sorted_u64(h: usize, xs: u64[], pr: Primes, exponents: bool, nl: bool): void {
   let fs = xs;
   let i = 1;
   while (i < fs.len()) {
@@ -766,7 +766,7 @@ function sort_big(xs: bigint.BigInt[]): bigint.BigInt[] {
   return out;
 }
 
-function handle(h: usize, text: u8[], lo: i32, hi: i32, split: boolean, exponents: boolean, pr: Primes): i64 {
+function handle(h: usize, text: u8[], lo: i32, hi: i32, split: bool, exponents: bool, pr: Primes): i64 {
   let i = lo;
   let c = -1;
   if (i < hi) {
@@ -848,7 +848,7 @@ function handle(h: usize, text: u8[], lo: i32, hi: i32, split: boolean, exponent
   return end as i64 << 3 as i64 | code;
 }
 
-function handle_wide(out: usize, text: u8[], sig: i32, end: i32, b: bigint.BigInt, exponents: boolean, pr: Primes): i64 {
+function handle_wide(out: usize, text: u8[], sig: i32, end: i32, b: bigint.BigInt, exponents: bool, pr: Primes): i64 {
   buf_push_bytes_range(out, text, sig, end);
   buf_push_byte(out, 58);
   if (b.bit_length() <= 64) {
@@ -859,7 +859,7 @@ function handle_wide(out: usize, text: u8[], sig: i32, end: i32, b: bigint.BigIn
   return 0 as i64;
 }
 
-function token_end(text: u8[], i: i32, hi: i32, split: boolean): i32 {
+function token_end(text: u8[], i: i32, hi: i32, split: bool): i32 {
   if (!split) {
     return hi;
   }
@@ -878,11 +878,11 @@ function nul_end(text: u8[], lo: i32, hi: i32): i32 {
   return i;
 }
 
-function is_blank(b: i32): boolean {
+function is_blank(b: i32): bool {
   return b == 32 || b == 9 || b == 10;
 }
 
-struct Out { w: Writer, h: usize, tty: boolean }
+struct Out { w: Writer, h: usize, tty: bool }
 
 function pipe_buf(): i32 {
   return 512;
@@ -954,7 +954,7 @@ function chunk_bytes(): i32 {
   return 65536;
 }
 
-function handle_stdin(st: State, exponents: boolean): State {
+function handle_stdin(st: State, exponents: bool): State {
   let r = stdin();
   let o = st.o;
   let status = st.status;

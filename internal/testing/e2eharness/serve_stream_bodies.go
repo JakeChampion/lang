@@ -21,7 +21,7 @@ function sum_body(req: HttpRequest): HttpResponse {
     let s: ByteStream = req.body_stream();
     let count: i32 = 0;
     let sum: i32 = 0;
-    let going: boolean = true;
+    let going: bool = true;
     while (going) {
         let (piece, next) = s.read_n(1024);
         s = next;

@@ -13,7 +13,7 @@ function main(): i32 {
     if (!m.contains("a")) { return 90; }
     if (m.contains("zz")) { return 91; }
     m = m.insert("b", 2);
-    let d_had: boolean = m.contains("q");
+    let d_had: bool = m.contains("q");
     let d: Map[string, i32] = m.remove("q");
     if (d_had) { return 91; }
     return m.get_or("a", 0) * 100 + m.get_or("zz", 5) * 10 + m.get_or("b", 0);
@@ -27,7 +27,7 @@ function main(): i32 {
     if (!m.contains(10)) { return 90; }
     if (m.contains(99)) { return 91; }
     m = m.insert(20, 2);
-    let d_had: boolean = m.contains(77);
+    let d_had: bool = m.contains(77);
     let d: Map[i32, i32] = m.remove(77);
     if (d_had) { return 91; }
     return m.get_or(10, 0) * 100 + m.get_or(99, 5) * 10 + m.get_or(20, 0);
@@ -44,7 +44,7 @@ function main(): i32 {
     if (!m.contains(K { a: 1, b: 1 })) { return 90; }
     if (m.contains(K { a: 9, b: 9 })) { return 91; }
     m = m.insert(K { a: 2, b: 2 }, 2);
-    let d_had: boolean = m.contains(K { a: 7, b: 7 });
+    let d_had: bool = m.contains(K { a: 7, b: 7 });
     let d: Map[K, i32] = m.remove(K { a: 7, b: 7 });
     if (d_had) { return 91; }
     return m.get_or(K { a: 1, b: 1 }, 0) * 100 + m.get_or(K { a: 9, b: 9 }, 5) * 10 + m.get_or(K { a: 2, b: 2 }, 0);

@@ -28,7 +28,7 @@ const TYPES: (string, string)[] = [
 ];
 
 // True when a player shows the file `name` a part at a time: sound or film.
-pub function plays(name: string): boolean {
+pub function plays(name: string): bool {
   let kind = mime(name);
   return kind.starts_with("audio/") || kind.starts_with("video/");
 }
@@ -144,7 +144,7 @@ function shared_uri(e: jni.Env, path: string): jni.Local {
 // Asks Android to show the file `path` in another app. With `choose`,
 // Android shows the list of the apps that show a file of that type. It is
 // false when no app on the phone opens a file of that type.
-pub function view(ctx: usize, path: string, choose: boolean): boolean {
+pub function view(ctx: usize, path: string, choose: bool): bool {
   return shown(ctx, "android.intent.action.VIEW", shared_uri(android.env(ctx), path).ref, mime(path), choose);
 }
 
@@ -154,13 +154,13 @@ const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
 // asks the person before it installs. It also asks, one time, for the
 // permission of this app to install apps. This app also takes a VIEW of an
 // APK, so a VIEW here makes Android ask which app opens the file.
-pub function install(ctx: usize, path: string): boolean {
+pub function install(ctx: usize, path: string): bool {
   return shown(ctx, "android.intent.action.INSTALL_PACKAGE", shared_uri(android.env(ctx), path).ref, PACKAGE_ARCHIVE, false);
 }
 
 // Asks Android to show the HTTP address `address` in a player. `name` is
 // the name of the file, for its type.
-pub function play(ctx: usize, address: string, name: string): boolean {
+pub function play(ctx: usize, address: string, name: string): bool {
   let e = android.env(ctx);
   let class = jni.find_class(e, "android/net/Uri");
   let parse = jni.get_static_method_id(e, class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
@@ -190,7 +190,7 @@ function intent_of(e: jni.Env, action: string): jni.Local {
 
 // Starts the activity of `intent`. With `choose`, Android first shows the
 // list of the apps that take the intent.
-function started(ctx: usize, intent: jni.Local, choose: boolean): boolean {
+function started(ctx: usize, intent: jni.Local, choose: bool): bool {
   let e = android.env(ctx);
   let target = intent;
   if (choose) {
@@ -210,7 +210,7 @@ function started(ctx: usize, intent: jni.Local, choose: boolean): boolean {
 
 // Starts the app that does `action` with `uri`, a file of the type
 // `kind_text`.
-function shown(ctx: usize, action: string, uri: usize, kind_text: string, choose: boolean): boolean {
+function shown(ctx: usize, action: string, uri: usize, kind_text: string, choose: bool): bool {
   let e = android.env(ctx);
   if (uri == 0 as usize) {
     return false;
@@ -228,7 +228,7 @@ function shown(ctx: usize, action: string, uri: usize, kind_text: string, choose
 
 // Asks Android for the apps that take the file `path`, such as a mail app,
 // and gives the file to the one that the person picks.
-pub function send(ctx: usize, path: string): boolean {
+pub function send(ctx: usize, path: string): bool {
   let e = android.env(ctx);
   let uri = shared_uri(e, path);
   if (uri.is_null()) {

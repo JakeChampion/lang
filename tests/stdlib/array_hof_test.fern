@@ -99,7 +99,7 @@ function test_intersperse_strings(): test.TestOutcome {
   return test.assert_eq_array(xs.intersperse("-"), ["a", "-", "b", "-", "c"]);
 }
 
-function flatten_is_even(x: i32): boolean {
+function flatten_is_even(x: i32): bool {
   return x % 2 == 0;
 }
 

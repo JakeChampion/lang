@@ -10,7 +10,7 @@ function rows(): ssaunits.Keeps {
   };
 }
 
-function matches(w: ssakeepregion.Witness, row: i32, slot: i32, tested: boolean): boolean {
+function matches(w: ssakeepregion.Witness, row: i32, slot: i32, tested: bool): bool {
   return w.ok && w.why == "" && w.row == row && w.slot == slot && w.tested == tested;
 }
 
@@ -21,14 +21,14 @@ function region_dimensions(b: ssakeepregion.Bound): i32 {
   return 0;
 }
 
-function assigned_slots(b: ssakeepregion.Bound, block: i32): boolean {
+function assigned_slots(b: ssakeepregion.Bound, block: i32): bool {
   return matches(ssakeepregion.at(b, block, 0), 0, 1001, false)
     && matches(ssakeepregion.at(b, block, 1), 1, 1002, false)
     && matches(ssakeepregion.at(b, block, 2), 2, 1003, true)
     && matches(ssakeepregion.at(b, block, 3), 3, 1001, false);
 }
 
-function value_slots(b: ssakeepregion.Bound, block: i32): boolean {
+function value_slots(b: ssakeepregion.Bound, block: i32): bool {
   return matches(ssakeepregion.for_value(b, block, 4, 20), 0, 1001, false)
     && matches(ssakeepregion.for_value(b, block, 4, 21), 0, 1001, false)
     && matches(ssakeepregion.for_value(b, block, 4, 22), 1, 1002, false)
@@ -36,7 +36,7 @@ function value_slots(b: ssakeepregion.Bound, block: i32): boolean {
     && matches(ssakeepregion.for_value(b, block, 8, 24), 3, 1001, false);
 }
 
-function donor_slots(b: ssakeepregion.Bound, block: i32): boolean {
+function donor_slots(b: ssakeepregion.Bound, block: i32): bool {
   return matches(ssakeepregion.for_donor(b, block, 7, 10), 0, 1001, false)
     && matches(ssakeepregion.for_donor(b, block, 4, 11), 1, 1002, false)
     && matches(ssakeepregion.for_donor(b, block, 6, 12), 2, 1003, true);

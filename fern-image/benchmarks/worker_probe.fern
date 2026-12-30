@@ -4,7 +4,7 @@ import "../packages/pipeline/pipeline";
 import "../packages/pipeline/regions";
 import "std/i32";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -90,7 +90,7 @@ function work(mode: string): i32 {
     if (mode == "pressure-cancel") {
       for stop in [1, 8, 24, 64] {
         let polls = cell_new(0);
-        let cancelled = (): boolean => {
+        let cancelled = (): bool => {
           polls.set(polls.get() + 1);
           return polls.get() >= stop;
         };

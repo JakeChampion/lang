@@ -24,7 +24,7 @@ pub const MOST_TEXT: i32 = 262144;
 const CUT: string = "\n\n… the app shows the first part of this text.";
 
 // True for a name of a document that the app reads.
-pub function reads(name: string): boolean {
+pub function reads(name: string): bool {
   return name.to_lower().ends_with_any(ENDS);
 }
 
@@ -116,7 +116,7 @@ function hashes(level: i32): string {
 
 // The paragraphs of the text, with one empty line between them.
 function joined(lines: string[]): string {
-  return lines.filter((l: string): boolean => l.trim().len() > 0).join("\n\n");
+  return lines.filter((l: string): bool => l.trim().len() > 0).join("\n\n");
 }
 
 // The level of the title that a Word style names, or 0.
@@ -325,7 +325,7 @@ pub function sheet(xml: string, shared: string[]): string {
 
 function spaced(text: string): string {
   let flat = utf8.from_bytes_lossy(text.bytes().map((b: u8): u8 => if (b == 10u8 || b == 13u8 || b == 9u8) { 32u8 } else { b }));
-  return flat.split(" ").filter((word: string): boolean => word.len() > 0).join(" ");
+  return flat.split(" ").filter((word: string): bool => word.len() > 0).join(" ");
 }
 
 // The text of one XHTML file of a book.
@@ -404,19 +404,19 @@ pub function spine(package: string, at: string): string[] {
 
 // The number in a name such as `slide12.xml`.
 function number_of(name: string): i32 {
-  let digits = utf8.from_bytes_lossy(store.base(name).bytes().filter((b: u8): boolean => b >= 48u8 && b <= 57u8));
+  let digits = utf8.from_bytes_lossy(store.base(name).bytes().filter((b: u8): bool => b >= 48u8 && b <= 57u8));
   return digits.parse[i32]().unwrap_or(0);
 }
 
 // The members whose names start with `lead` and end with `.xml`, in the
 // order of their numbers.
 function numbered_members(all: archive.Member[], lead: string): archive.Member[] {
-  let kept = all.filter((m: archive.Member): boolean => m.name.starts_with(lead) && m.name.ends_with(".xml") && !m.name.drop(lead.len()).contains("/"));
+  let kept = all.filter((m: archive.Member): bool => m.name.starts_with(lead) && m.name.ends_with(".xml") && !m.name.drop(lead.len()).contains("/"));
   return cmp.sort_by(kept, (a: archive.Member, b: archive.Member): i32 => number_of(a.name) - number_of(b.name));
 }
 
 function xml_of(src: archive.Source, all: archive.Member[], name: string): Result[string, string] {
-  let Some(found) = all.find((m: archive.Member): boolean => m.name == name) else {
+  let Some(found) = all.find((m: archive.Member): bool => m.name == name) else {
     return Err("The document has no file " + name + ".");
   };
   return Ok(utf8.from_bytes_lossy(archive.bytes(src, found, MOST_XML)?));
@@ -451,7 +451,7 @@ pub function read(place: store.Place, path: string, part: i32): Result[Part, str
     if (part < 0 || part >= sheets.len()) {
       return Err("The workbook has no such sheet.");
     }
-    let shared = if (all.any((m: archive.Member): boolean => m.name == "xl/sharedStrings.xml")) { strings(xml_of(src, all, "xl/sharedStrings.xml")?) } else { [] };
+    let shared = if (all.any((m: archive.Member): bool => m.name == "xl/sharedStrings.xml")) { strings(xml_of(src, all, "xl/sharedStrings.xml")?) } else { [] };
     return Ok(Part { text: cut(sheet(utf8.from_bytes_lossy(archive.bytes(src, sheets[part], MOST_XML)?), shared)), parts: sheets.len() });
   }
   let at = root_file(xml_of(src, all, "META-INF/container.xml")?);

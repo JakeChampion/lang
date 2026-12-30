@@ -12,27 +12,27 @@ var predVerbCases = []struct {
 	main string
 	want int
 }{
-	{"position", `function position[T](xs: T[], pred: (T) => boolean): Option[i32] { let i: i32 = 0; while (i < xs.len()) { if (pred(xs[i])) { return Some(i); } i = i + 1; } return None; }
-function is_even(x: i32): boolean { return x % 2 == 0; }
+	{"position", `function position[T](xs: T[], pred: (T) => bool): Option[i32] { let i: i32 = 0; while (i < xs.len()) { if (pred(xs[i])) { return Some(i); } i = i + 1; } return None; }
+function is_even(x: i32): bool { return x % 2 == 0; }
 function main(): i32 { let a: i32[] = [1, 3, 4, 6, 7]; match (position(a, is_even)) { Some(i) => { return i; }, None => { return 0 - 1; } } }`, 2},
-	{"position-none", `function position[T](xs: T[], pred: (T) => boolean): Option[i32] { let i: i32 = 0; while (i < xs.len()) { if (pred(xs[i])) { return Some(i); } i = i + 1; } return None; }
-function is_even(x: i32): boolean { return x % 2 == 0; }
+	{"position-none", `function position[T](xs: T[], pred: (T) => bool): Option[i32] { let i: i32 = 0; while (i < xs.len()) { if (pred(xs[i])) { return Some(i); } i = i + 1; } return None; }
+function is_even(x: i32): bool { return x % 2 == 0; }
 function main(): i32 { let a: i32[] = [1, 3, 5]; match (position(a, is_even)) { Some(i) => { return i; }, None => { return 9; } } }`, 9},
-	{"take-while", `function take_while[T](xs: T[], pred: (T) => boolean): T[] { let out: T[] = []; let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { out = out.append(xs[i]); i = i + 1; } return out; }
-function lt5(x: i32): boolean { return x < 5; }
+	{"take-while", `function take_while[T](xs: T[], pred: (T) => bool): T[] { let out: T[] = []; let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { out = out.append(xs[i]); i = i + 1; } return out; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 { let b: i32[] = [2, 4, 1, 6, 3]; let tw = take_while(b, lt5); return tw.len() * 10 + tw[0] + tw[2]; }`, 33},
-	{"drop-while", `function drop_while[T](xs: T[], pred: (T) => boolean): T[] { let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { i = i + 1; } let out: T[] = []; while (i < xs.len()) { out = out.append(xs[i]); i = i + 1; } return out; }
-function lt5(x: i32): boolean { return x < 5; }
+	{"drop-while", `function drop_while[T](xs: T[], pred: (T) => bool): T[] { let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { i = i + 1; } let out: T[] = []; while (i < xs.len()) { out = out.append(xs[i]); i = i + 1; } return out; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 { let b: i32[] = [2, 4, 1, 6, 3]; let dw = drop_while(b, lt5); return dw.len() * 10 + dw[0] + dw[1]; }`, 29},
-	{"take-while-chained-len", `function take_while[T](xs: T[], pred: (T) => boolean): T[] { let out: T[] = []; let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { out = out.append(xs[i]); i = i + 1; } return out; }
-function drop_while[T](xs: T[], pred: (T) => boolean): T[] { let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { i = i + 1; } let out: T[] = []; while (i < xs.len()) { out = out.append(xs[i]); i = i + 1; } return out; }
-function lt5(x: i32): boolean { return x < 5; }
+	{"take-while-chained-len", `function take_while[T](xs: T[], pred: (T) => bool): T[] { let out: T[] = []; let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { out = out.append(xs[i]); i = i + 1; } return out; }
+function drop_while[T](xs: T[], pred: (T) => bool): T[] { let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { i = i + 1; } let out: T[] = []; while (i < xs.len()) { out = out.append(xs[i]); i = i + 1; } return out; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 { let b: i32[] = [2, 4, 1, 6, 3]; return take_while(b, lt5).len() * 10 + drop_while(b, lt5).len(); }`, 32},
-	{"take-while-edges", `function take_while[T](xs: T[], pred: (T) => boolean): T[] { let out: T[] = []; let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { out = out.append(xs[i]); i = i + 1; } return out; }
-function lt5(x: i32): boolean { return x < 5; }
+	{"take-while-edges", `function take_while[T](xs: T[], pred: (T) => bool): T[] { let out: T[] = []; let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { out = out.append(xs[i]); i = i + 1; } return out; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 { let c: i32[] = [9, 1, 2]; let d: i32[] = [1, 2, 3]; let e = take_while(c, lt5); let f = take_while(d, lt5); let r = 0; if (e.len() == 0) { r = r + 1; } if (f.len() == 3) { r = r + 2; } return r; }`, 3},
-	{"drop-while-edges", `function drop_while[T](xs: T[], pred: (T) => boolean): T[] { let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { i = i + 1; } let out: T[] = []; while (i < xs.len()) { out = out.append(xs[i]); i = i + 1; } return out; }
-function lt5(x: i32): boolean { return x < 5; }
+	{"drop-while-edges", `function drop_while[T](xs: T[], pred: (T) => bool): T[] { let i: i32 = 0; while (i < xs.len() && pred(xs[i])) { i = i + 1; } let out: T[] = []; while (i < xs.len()) { out = out.append(xs[i]); i = i + 1; } return out; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 { let c: i32[] = [9, 1, 2]; let d: i32[] = [1, 2, 3]; let e = drop_while(c, lt5); let f = drop_while(d, lt5); let r = 0; if (e.len() == 3) { r = r + 1; } if (f.len() == 0) { r = r + 2; } return r; }`, 3},
 }
 
@@ -59,8 +59,8 @@ func TestNativeArrayPredicateVerbs(t *testing.T) {
 
 func TestNativeArrayPredicateVerbsModule(t *testing.T) {
 	src := `import "std/array" as arr;
-function is_even(x: i32): boolean { return x % 2 == 0; }
-function lt5(x: i32): boolean { return x < 5; }
+function is_even(x: i32): bool { return x % 2 == 0; }
+function lt5(x: i32): bool { return x < 5; }
 function main(): i32 {
     let r = 0;
     let a: i32[] = [1, 3, 4, 6, 7];

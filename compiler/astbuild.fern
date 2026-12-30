@@ -1,18 +1,18 @@
 import "./ast";
 import "./util";
 
-pub function e_number(text: string, suffix: string, is_float: boolean): ast.Expr {
+pub function e_number(text: string, suffix: string, is_float: bool): ast.Expr {
   return ast.ExprNumber(ast.ExprNumber { text: text, suffix: suffix, raw: "", is_float: is_float, bits: literal_bits(text, is_float), line: 0, col: 0 });
 }
 
-pub function literal_bits(text: string, is_float: boolean): i64 {
+pub function literal_bits(text: string, is_float: bool): i64 {
   if (!is_float) {
     return util.lit_to_i64(text);
   }
   return util.parse_f64_bits(text);
 }
 
-pub function e_spelled_at(text: string, suffix: string, raw: string, is_float: boolean, line: i32, col: i32): ast.Expr {
+pub function e_spelled_at(text: string, suffix: string, raw: string, is_float: bool, line: i32, col: i32): ast.Expr {
   return ast.ExprNumber(ast.ExprNumber { text: text, suffix: suffix, raw: raw, is_float: is_float, bits: literal_bits(text, is_float), line: line, col: col });
 }
 
@@ -36,11 +36,11 @@ pub function e_string_at(value: string, line: i32, col: i32): ast.Expr {
   return ast.ExprString(ast.ExprString { value: value, line: line, col: col });
 }
 
-pub function e_bool(value: boolean): ast.Expr {
+pub function e_bool(value: bool): ast.Expr {
   return ast.ExprBool(ast.ExprBool { value: value, line: 0, col: 0 });
 }
 
-pub function e_bool_at(value: boolean, line: i32, col: i32): ast.Expr {
+pub function e_bool_at(value: bool, line: i32, col: i32): ast.Expr {
   return ast.ExprBool(ast.ExprBool { value: value, line: line, col: col });
 }
 
@@ -120,7 +120,7 @@ pub function e_field_access_at(obj: ast.Expr, field: string, line: i32, col: i32
   return ast.ExprFieldAccess(ast.ExprFieldAccess { obj: obj, field: field, line: line, col: col, ty: "", const_read: false, display: false });
 }
 
-pub function e_lambda_at(params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], origin: string, line: i32, col: i32, ret_fn_ret: string, ret_fn_param_types: string[], ret_own: boolean): ast.Expr {
+pub function e_lambda_at(params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], origin: string, line: i32, col: i32, ret_fn_ret: string, ret_fn_param_types: string[], ret_own: bool): ast.Expr {
   return ast.ExprLambda(ast.ExprLambda { params: params, ret_own: ret_own, ret_type: ret_type, body: body, use_infer: false, origin: origin, line: line, col: col, captures: [], captures_known: false, ret_fn_ret: ret_fn_ret, ret_fn_param_types: ret_fn_param_types, once: false });
 }
 
@@ -182,7 +182,7 @@ pub function s_if_match(body: ast.Stmt[], sugar: ast.MatchSugar): ast.Stmt {
   return ast.StmtIf(ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: sugar.line, kw_line: sugar.line, kw_col: sugar.col, else_chained: false, sugar: sugar, origin: "" });
 }
 
-pub function s_if_chained(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[], chained: boolean): ast.Stmt {
+pub function s_if_chained(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[], chained: bool): ast.Stmt {
   return ast.StmtIf(ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, kw_line: 0, kw_col: 0, else_chained: chained, sugar: no_match_sugar(), origin: "" });
 }
 

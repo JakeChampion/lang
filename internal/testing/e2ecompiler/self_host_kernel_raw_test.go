@@ -29,7 +29,7 @@ function probe(a: usize): string {
 
 // Stores and loads at every width through the MMIO intrinsics, which the
 // mmio capability grants a kernel. The 32-bit load sign-extends.
-function mmio(p: usize): boolean {
+function mmio(p: usize): bool {
   unsafe {
     __mmio_store8(p, 200);
     __mmio_store16(p + 2 as usize, 40000);

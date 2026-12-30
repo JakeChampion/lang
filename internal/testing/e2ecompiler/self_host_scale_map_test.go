@@ -30,12 +30,12 @@ const scaleMapSrc = `import "std/array";
 }
 
 // All NaNs count as equal: the payload is not guaranteed across backends.
-@noinline function same_f64(a: f64, b: f64): boolean {
+@noinline function same_f64(a: f64, b: f64): bool {
     if (a != a) { return b != b; }
     return a == b;
 }
 
-@noinline function same(a: f64[], b: f64[]): boolean {
+@noinline function same(a: f64[], b: f64[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) {

@@ -45,8 +45,8 @@ pub struct Game {
   right: f64,
   left_score: i32,
   right_score: i32,
-  running: boolean,
-  solo: boolean,
+  running: bool,
+  solo: bool,
 }
 
 @derive(json.Json, json.FromJson)
@@ -74,7 +74,7 @@ pub function state(): State {
   return State { rooms: cell_new([] as Room[]), messages: cell_new(0 as i64), live: live.state() };
 }
 
-pub function initial(solo: boolean): Game {
+pub function initial(solo: bool): Game {
   return Game { x: 0.5, y: 0.5, vx: 0.42, vy: 0.21, left: 0.5, right: 0.5, left_score: 0, right_score: 0, running: false, solo: solo };
 }
 
@@ -143,7 +143,7 @@ function join(state: State, input: Input, peer: string): Result[Joined, string] 
   } else {
     let rooms = state.rooms.get();
     if (rooms.len() >= 16) {
-      rooms = rooms |> array.filter((candidate: Room): boolean => candidate.seats[0] != "" || candidate.seats[1] != "");
+      rooms = rooms |> array.filter((candidate: Room): bool => candidate.seats[0] != "" || candidate.seats[1] != "");
     }
     if (rooms.len() >= 16) {
       return Err("all game rooms are in use");
@@ -175,7 +175,7 @@ function store(state: State, room: Room): void {
 }
 
 function occupied(room: Room): i32 {
-  return room.seats |> array.count_where((seat: string): boolean => seat != "");
+  return room.seats |> array.count_where((seat: string): bool => seat != "");
 }
 
 function find(state: State, id: string): Option[Room] {

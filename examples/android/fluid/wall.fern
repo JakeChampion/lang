@@ -31,8 +31,8 @@ pub struct Walls {
   surfaces: Surface[],
   fluid: Option[sim.Fluid],
   shape: paper.Shape,
-  unfit: boolean,
-  lost: boolean,
+  unfit: bool,
+  lost: bool,
   frames: i32,
   longest_ns: i64,
   since_ns: i64,
@@ -175,7 +175,7 @@ function canvas_of(w: Walls, slot: i32): Option[gl.Canvas] {
 // Shows one frame of the fluid on each engine that the rules show, or
 // black for a GPU that cannot run the simulation. It is false when the
 // device lost the context.
-function shown(w: Walls, effects: boolean): boolean {
+function shown(w: Walls, effects: bool): bool {
   let cfg = w.paper.config();
   let first = effects;
   for v in w.paper.shown() {

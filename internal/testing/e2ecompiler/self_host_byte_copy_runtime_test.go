@@ -59,7 +59,7 @@ const byteCopyRuntimeData = `@noinline function bytes(n: i32): i32[] {
   while (i < n) { __raw_store8(p + 8, i, i + 1); i = i + 1; }
   return __raw_array(p);
 }
-@noinline function check(a: i32[], want: i32, start: i32, source: i32): boolean {
+@noinline function check(a: i32[], want: i32, start: i32, source: i32): bool {
   if (a.len() != want) { return false; }
   let i: i32 = 0;
   while (i < want) {
@@ -130,7 +130,7 @@ const byteCopyRuntimeSuccess = `function main(): i32 {
   while (i < n) { __raw_store8(p + 8, i, i * 7 + 1); i = i + 1; }
   return __raw_array(p);
 }
-@noinline function back_ok(own a: i32[], dist: i32, n: i32): boolean {
+@noinline function back_ok(own a: i32[], dist: i32, n: i32): bool {
   let len = a.len();
   let out = __fern_bytes_append_back(a, dist, n);
   if (out.len() != len + n) { return false; }

@@ -7,15 +7,15 @@ import (
 
 func TestStringOrderingAccepted(t *testing.T) {
 	for _, src := range []string{
-		`function f(): boolean { return "abc" < "abd"; }`,
-		`function f(): boolean { return "abc" <= "abd"; }`,
-		`function f(): boolean { return "abc" > "abd"; }`,
-		`function f(): boolean { return "abc" >= "abd"; }`,
-		`function f(s: string): boolean { return s < "abd"; }`,
-		`function f(v: str): boolean { return v < "abd"; }`,
-		`function f(v: str, s: string): boolean { return v < s; }`,
-		`function f(v: str, s: string): boolean { return s < v; }`,
-		`function f(a: str, b: str): boolean { return a >= b; }`,
+		`function f(): bool { return "abc" < "abd"; }`,
+		`function f(): bool { return "abc" <= "abd"; }`,
+		`function f(): bool { return "abc" > "abd"; }`,
+		`function f(): bool { return "abc" >= "abd"; }`,
+		`function f(s: string): bool { return s < "abd"; }`,
+		`function f(v: str): bool { return v < "abd"; }`,
+		`function f(v: str, s: string): bool { return v < s; }`,
+		`function f(v: str, s: string): bool { return s < v; }`,
+		`function f(a: str, b: str): bool { return a >= b; }`,
 	} {
 		if err := checkSource(t, src); err != nil {
 			t.Errorf("%q: unexpected error: %v", src, err)
@@ -25,10 +25,10 @@ func TestStringOrderingAccepted(t *testing.T) {
 
 func TestStringOrderingMixedOperandsRejected(t *testing.T) {
 	for _, src := range []string{
-		`function f(): boolean { return "abc" < 1; }`,
-		`function f(): boolean { return 1 < "abc"; }`,
-		`function f(): boolean { return "abc" < 1.5; }`,
-		`function f(): boolean { return "abc" < true; }`,
+		`function f(): bool { return "abc" < 1; }`,
+		`function f(): bool { return 1 < "abc"; }`,
+		`function f(): bool { return "abc" < 1.5; }`,
+		`function f(): bool { return "abc" < true; }`,
 	} {
 		err := checkSource(t, src)
 		if err == nil {

@@ -6,7 +6,7 @@ const countedStringViewProgram = `@noinline function join(a: string, b: string):
 @noinline function middle(s: string): str {
   return slice_unchecked(s, 1, s.len() - 1);
 }
-@noinline function inside(at: usize, want: usize): boolean { return at == want; }
+@noinline function inside(at: usize, want: usize): bool { return at == want; }
 @noinline function check(p: usize, v: str): i32 {
   let before: i32 = __load_i32(p - 8);
   if (before < 1) { return 11; }

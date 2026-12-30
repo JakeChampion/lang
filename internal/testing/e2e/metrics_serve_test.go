@@ -251,7 +251,7 @@ function main(): i32 {
     }
   };
   print("listening on " + ex.port().to_string());
-  let quit: Cell[boolean] = cell_new(false);
+  let quit: Cell[bool] = cell_new(false);
   while (!quit.get()) {
     let events: i32[] = drv.wait(16, None);
     let at: i32 = 0;

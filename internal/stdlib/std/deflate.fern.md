@@ -86,7 +86,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<24 function __put_sym(w: __Bits, c: __Code, sym: i32): __Bits>>
 
-<<25 function __deflated(input: [u8], window_bits: i32, final: boolean): u8[]>>
+<<25 function __deflated(input: [u8], window_bits: i32, final: bool): u8[]>>
 
 <<26 struct __Span>>
 
@@ -299,7 +299,7 @@ function __produced(own out: u8[], n: i32): u8[] {
 
 ```fern
 <<7 struct __State>>=
-struct __State { pos: i32, bitbuf: i32, bitcnt: i32, out: u8[], n: i32, max_out: i32, last: i32, failed: boolean, error: InflateError, lengths: i32[], counts: i32[] }
+struct __State { pos: i32, bitbuf: i32, bitcnt: i32, out: u8[], n: i32, max_out: i32, last: i32, failed: bool, error: InflateError, lengths: i32[], counts: i32[] }
 ```
 
 ### `8 function __fail(own s: __State, e: InflateError): __State`
@@ -435,7 +435,7 @@ function __left(count: i32[], at: i32): i32 {
 
 // RFC 1951 lets an incomplete code have one code of one bit, and lets a
 // distance code have no codes.
-function __invalid(count: i32[], at: i32, left: i32, symbols: i32, empty: boolean): boolean {
+function __invalid(count: i32[], at: i32, left: i32, symbols: i32, empty: bool): bool {
   if (left <= 0) {
     return left < 0;
   }
@@ -1386,7 +1386,7 @@ pub function deflate_level(input: [u8], level: i32): u8[] {
 // `input`, whose matches can reach into the last 32 KiB of `dict`. A block
 // that is not the last ends on a byte boundary with an empty stored block,
 // so the next block can follow it directly.
-pub function deflate_block(dict: [u8], input: [u8], level: i32, last: boolean): u8[] {
+pub function deflate_block(dict: [u8], input: [u8], level: i32, last: bool): u8[] {
   let keep = cmp.min(dict.len(), 32768);
   let none: u8[] = [];
   let buf = __joined(__joined(none, dict[dict.len() - keep:dict.len()]), input);
@@ -1599,17 +1599,17 @@ function __log2(x: i32): i32 {
 }
 ```
 
-### `25 function __deflated(input: [u8], window_bits: i32, final: boolean): u8[]`
+### `25 function __deflated(input: [u8], window_bits: i32, final: bool): u8[]`
 
 ```fern
-<<25 function __deflated(input: [u8], window_bits: i32, final: boolean): u8[]>>=
-function __deflated(input: [u8], window_bits: i32, final: boolean): u8[] {
+<<25 function __deflated(input: [u8], window_bits: i32, final: bool): u8[]>>=
+function __deflated(input: [u8], window_bits: i32, final: bool): u8[] {
   let e = __effort(6);
   return __deflated_tokens(input, __tokens(input, 1 << window_bits, e.depth, e.nice, 0), final, 0);
 }
 
 // The tokens of input[from:], whose matches can reach back before `from`.
-function __deflated_tokens(input: [u8], toks: i32[], final: boolean, from: i32): u8[] {
+function __deflated_tokens(input: [u8], toks: i32[], final: bool, from: i32): u8[] {
   let fixed = (__fixed_lit(), __fixed_dist());
   let empty: u8[] = [];
   let w = __Bits { out: empty, acc: 0, n: 0 };
@@ -1638,7 +1638,7 @@ function __deflated_tokens(input: [u8], toks: i32[], final: boolean, from: i32):
 
 ```fern
 <<26 struct __Span>>=
-struct __Span { from: i32, len: i32, at: i32, end: i32, last: boolean }
+struct __Span { from: i32, len: i32, at: i32, end: i32, last: bool }
 ```
 
 ### `27 function __span(toks: i32[], at: i32, end: i32): i32`
@@ -2340,9 +2340,9 @@ pub function (e: InflateReadError) to_string(): string {
   return e.message();
 }
 
-pub struct InflateChunk { bytes: u8[], done: boolean, consumed: i32, total: i32, history_bytes: i32 }
+pub struct InflateChunk { bytes: u8[], done: bool, consumed: i32, total: i32, history_bytes: i32 }
 
-pub struct InflateReader { read: (i32, () => boolean) => Result[InflateChunk, InflateReadError] }
+pub struct InflateReader { read: (i32, () => bool) => Result[InflateChunk, InflateReadError] }
 
 @derive(cmp.Eq)
 enum __ReadPhase { ReadHeader, ReadStored, ReadCodes, ReadCopy, ReadEnd }
@@ -2355,11 +2355,11 @@ struct __ReadCursor {
   window_mask: i32,
   total: i32,
   phase: __ReadPhase,
-  final_block: boolean,
+  final_block: bool,
   remaining: i32,
   distance: i32,
   byte: i32,
-  cancelled: boolean,
+  cancelled: bool,
 }
 
 pub function inflate_reader(input: u8[], max_out: i32): Result[InflateReader, InflateReadError] {
@@ -2376,11 +2376,11 @@ pub function inflate_reader_window(input: u8[], max_out: i32, window_bits: i32):
     final_block: false, remaining: 0, distance: 0, byte: -1, cancelled: false,
   };
   let state = cell_new(Some(initial));
-  let read = (count: i32, cancelled: () => boolean): Result[InflateChunk, InflateReadError] => __read_request(state, input, count, cancelled);
+  let read = (count: i32, cancelled: () => bool): Result[InflateChunk, InflateReadError] => __read_request(state, input, count, cancelled);
   return Ok(InflateReader { read: read });
 }
 
-function __read_request(state: Cell[Option[__ReadCursor]], input: [u8], count: i32, cancelled: () => boolean): Result[InflateChunk, InflateReadError] {
+function __read_request(state: Cell[Option[__ReadCursor]], input: [u8], count: i32, cancelled: () => bool): Result[InflateChunk, InflateReadError] {
   if (count <= 0 || count > 32768) {
     return Err(ReadRequest);
   }
@@ -2402,7 +2402,7 @@ function __read_answer(cursor: __ReadCursor, bytes: u8[]): Result[InflateChunk, 
   return Ok(InflateChunk { bytes: bytes, done: cursor.phase == ReadEnd, consumed: cursor.state.pos, total: cursor.total, history_bytes: cursor.history.len() });
 }
 
-function __read_run(own cursor: __ReadCursor, input: [u8], count: i32, cancelled: () => boolean): (__ReadCursor, u8[]) {
+function __read_run(own cursor: __ReadCursor, input: [u8], count: i32, cancelled: () => bool): (__ReadCursor, u8[]) {
   let output: u8[] = [];
   let steps = 0;
   while (output.len() < count && cursor.phase != ReadEnd && !cursor.state.failed && !cursor.cancelled) {
@@ -2629,7 +2629,7 @@ pub struct InflateStream {
   bitbuf: i32,
   bitcnt: i32,
   phase: i32,
-  final_block: boolean,
+  final_block: bool,
   // The bytes left in a stored block.
   remaining: i32,
   literal: i32[],
@@ -2640,7 +2640,7 @@ pub struct InflatePart {
   stream: InflateStream,
   out: u8[],
   used: i32,
-  done: boolean,
+  done: bool,
   error: Option[InflateError],
 }
 
@@ -2649,7 +2649,7 @@ pub function inflate_stream(): InflateStream {
 }
 
 // fern-lint: allow cyclomatic-complexity
-pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: boolean): InflatePart {
+pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: bool): InflatePart {
   if (from < 0) {
     return InflatePart { stream: st, out: [], used: 0, done: false, error: Some(Malformed("an offset below zero")) };
   }

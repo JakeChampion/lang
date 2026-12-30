@@ -20,7 +20,7 @@ Each native method of the engine class calls the function of this module for it:
 | `void onSurfaceCreated(android.view.SurfaceHolder)` | `surface_created` |
 | `void onSurfaceChanged(android.view.SurfaceHolder, int, int, int)` | `surface_changed` |
 | `void onSurfaceDestroyed(android.view.SurfaceHolder)` | `surface_destroyed` |
-| `void onVisibilityChanged(boolean)` | `visibility` |
+| `void onVisibilityChanged(bool)` | `visibility` |
 | `void onOffsetsChanged(float, float, float, float, int, int)` | `offsets` |
 | `void onTouchEvent(android.view.MotionEvent)` | `touched` |
 | `void onDestroy()` | `engine_destroyed` |
@@ -120,11 +120,11 @@ pub struct Offsets { x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_
 // has the action of a touch, the index of the pointer of an action 5 or 6,
 // and the pointers.
 pub enum Event {
-  Created(Engine, boolean),
+  Created(Engine, bool),
   SurfaceCreated(Engine, android.Window),
   SurfaceChanged(Engine, android.Window, i32, i32),
   SurfaceDestroyed(Engine, android.Window),
-  Visible(Engine, boolean),
+  Visible(Engine, bool),
   Moved(Engine, Offsets),
   Destroyed(Engine),
   Touched(Engine, i32, i32, android.TouchPointer[]),
@@ -140,7 +140,7 @@ function note_of(slot: i32): Note {
   return Note { slot: slot, flag: 0, width: 0, height: 0, window: 0 as usize, x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0, points: 0 as usize };
 }
 
-function flag_of(on: boolean): i32 {
+function flag_of(on: bool): i32 {
   return if (on) { 1 } else { 0 };
 }
 
@@ -238,7 +238,7 @@ pub function release(e: android.Event): void {
 <<engines>>=
 // What the events told about one engine. `width` and `height` are 0 until
 // the first SurfaceChanged of a surface.
-pub struct View { engine: Engine, preview: boolean, visible: boolean, window: Option[android.Window], width: i32, height: i32, offsets: Offsets }
+pub struct View { engine: Engine, preview: bool, visible: bool, window: Option[android.Window], width: i32, height: i32, offsets: Offsets }
 
 // The engines that live now, in the order of their Created events.
 pub struct Engines { views: View[] }
@@ -247,7 +247,7 @@ pub function no_engines(): Engines {
   return Engines { views: [] };
 }
 
-function new_view(en: Engine, preview: boolean): View {
+function new_view(en: Engine, preview: bool): View {
   return View { engine: en, preview: preview, visible: false, window: None, width: 0, height: 0, offsets: Offsets { x: 0.0 as f32, y: 0.0 as f32, x_step: 0.0 as f32, y_step: 0.0 as f32, x_pixels: 0, y_pixels: 0 } };
 }
 
@@ -338,7 +338,7 @@ pub function (es: Engines) drawable(): View[] {
 // `std/android/draw` makes it. `dark_text` tells that dark text is clear on
 // the wallpaper, and `dark_theme` tells that the wallpaper is dark. Android
 // gets those two from API level 31.
-pub struct Colors { primary: i32, secondary: Option[i32], tertiary: Option[i32], dark_text: boolean, dark_theme: boolean }
+pub struct Colors { primary: i32, secondary: Option[i32], tertiary: Option[i32], dark_text: bool, dark_theme: bool }
 
 // WallpaperColors.HINT_SUPPORTS_DARK_TEXT and HINT_SUPPORTS_DARK_THEME.
 const HINT_DARK_TEXT: i32 = 1;
@@ -383,7 +383,7 @@ const ENGINE_CTOR: string = "(Landroid/service/wallpaper/WallpaperService;)V";
 
 // The table of the engine class `class`, which this call makes when
 // `make` is true and the class has none. It is 0 when there is none.
-function table_of(e: jni.Env, class: jni.Class, make: boolean): usize {
+function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
   let field = jni.get_static_field_id(e, class, "fern", "J");
   if (jni.check(e).is_err()) {
     return 0 as usize;
@@ -465,7 +465,7 @@ function place(e: jni.Env, engine: usize): (usize, i32) {
 
 // Sends `ev` to the live loop and waits for its step. It is false when no
 // loop took the event.
-function send(e: jni.Env, ev: Event): boolean {
+function send(e: jni.Env, ev: Event): bool {
   let (kind, n) = packed(ev);
   let at = stored(n);
   let sent = android.tell(e, kind, at);
@@ -623,7 +623,7 @@ pub function offsets(e: jni.Env, engine: usize, o: Offsets): void {
 
 // Asks Android for the touches of the home screen, or for none. Call it in
 // the onCreate of the engine.
-pub function touchable(e: jni.Env, engine: usize, on: boolean): void {
+pub function touchable(e: jni.Env, engine: usize, on: bool): void {
   let asked = jni.call_void(e, engine, "setTouchEventsEnabled", "(Z)V", [if (on) { 1 as usize } else { 0 as usize }]);
 }
 
@@ -699,7 +699,7 @@ const HINTS_SDK: i32 = 31;
 
 // A new android.app.WallpaperColors of `c`, or null when the device has no
 // such class. `hinted` tells that the constructor takes the hints.
-function java_colors(e: jni.Env, c: Colors, hinted: boolean): jni.Local {
+function java_colors(e: jni.Env, c: Colors, hinted: bool): jni.Local {
   let class = jni.find_class(e, "android/app/WallpaperColors");
   if (jni.check(e).is_err() || class.is_null()) {
     return jni.Local { ref: 0 as usize };
@@ -734,7 +734,7 @@ function java_colors(e: jni.Env, c: Colors, hinted: boolean): jni.Local {
 // 27, or the engine class does not implement android.os.Handler$Callback,
 // or the engine is gone. A device below API level 31 gets the colours with
 // no hints. Call it on the loop thread.
-pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): boolean {
+pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): bool {
   if (en.slot < 0 || en.slot >= SLOTS) {
     return false;
   }
@@ -749,7 +749,7 @@ pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): 
 
 // Sends a new WallpaperColors of `c` to the Handler of the slot `slot` of
 // the engine class `class_name`.
-function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, c: Colors, hinted: boolean): boolean {
+function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, c: Colors, hinted: bool): bool {
   let class = jni.load_class(e, context, class_name);
   if (jni.check(e).is_err() || class.is_null()) {
     return false;

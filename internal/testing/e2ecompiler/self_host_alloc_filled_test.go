@@ -60,7 +60,7 @@ function main(): i32 {
     return (t + b[1] + b[0]) as i32;
 }`},
 	{"bool", `function main(): i32 {
-    let c: boolean[] = __alloc_bool(4);
+    let c: bool[] = __alloc_bool(4);
     let t: i32 = c.len() * 10;
     let i: i32 = 0;
     while (i < c.len()) { if (c[i]) { t = t + 100; } i = i + 1; }
@@ -71,7 +71,7 @@ function main(): i32 {
 	{"beside_each_other", `function main(): i32 {
     let a: i32[] = __alloc_i32(5);
     let b: i64[] = __alloc_i64(3);
-    let c: boolean[] = __alloc_bool(4);
+    let c: bool[] = __alloc_bool(4);
     let d: u8[] = __alloc_u8(6);
     let t: i32 = a.len() + b.len() * 10 + c.len() * 20 + d.len();
     let i: i32 = 0;
@@ -90,7 +90,7 @@ function main(): i32 {
 function junk_i64(own a: i64[]): i64[] { for i in 0..a.len() { a = a.with(i, -5i64); } return a; }
 function junk_u16(own a: u16[]): u16[] { for i in 0..a.len() { a = a.with(i, 51 as u16); } return a; }
 function junk_u8(own a: u8[]): u8[] { for i in 0..a.len() { a = a.with(i, 7 as u8); } return a; }
-function junk_bool(own a: boolean[]): boolean[] { for i in 0..a.len() { a = a.with(i, true); } return a; }
+function junk_bool(own a: bool[]): bool[] { for i in 0..a.len() { a = a.with(i, true); } return a; }
 function main(): i32 {
     let bad: i32 = 0;
     for n in 1..90 {

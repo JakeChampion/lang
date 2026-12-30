@@ -145,7 +145,7 @@ function main(): i32 {
 `, 44, ""},
 	{"try-unit-success", `function ok(): Result[void, IoError] { return Ok(()); }
 function bad(): Result[void, IoError] { return Err(Interrupted); }
-function chain(fail: boolean): Result[void, IoError] {
+function chain(fail: bool): Result[void, IoError] {
     ok()?;
     if (fail) { bad()?; }
     return Ok(());

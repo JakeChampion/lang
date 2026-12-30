@@ -532,7 +532,7 @@ function test_assert_body_fail(): test.TestOutcome {
   return expect_fail_containing(testing.assert_body(http_resp(), "bye"), "assert_body: got \"hello\", expected \"bye\"");
 }
 
-function is_even(n: i32): boolean {
+function is_even(n: i32): bool {
   return n % 2 == 0;
 }
 

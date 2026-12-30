@@ -6,11 +6,11 @@ import "./fixtures/png_adam7" as fixtures;
 import "std/test";
 import "core/cmp";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

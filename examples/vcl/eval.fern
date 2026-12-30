@@ -36,7 +36,7 @@ pub function action(name: string): Action {
 
 pub enum Flow { FNext, FReturn(Action) }
 
-pub struct EvalOut { txn: runtime.Txn, val: value.Value, ok: boolean, err: string }
+pub struct EvalOut { txn: runtime.Txn, val: value.Value, ok: bool, err: string }
 
 pub function fell_through(t: runtime.Txn): ExecOut {
   return ExecOut { txn: t, flow: FNext, ok: true, err: "" };
@@ -54,7 +54,7 @@ pub function synth_action(name: string, status: i64, reason: string): Action {
   return Action { name: name, status: status, reason: reason };
 }
 
-pub struct ExecOut { txn: runtime.Txn, flow: Flow, ok: boolean, err: string }
+pub struct ExecOut { txn: runtime.Txn, flow: Flow, ok: bool, err: string }
 
 function eok(t: runtime.Txn, v: value.Value): EvalOut {
   return EvalOut { txn: t, val: v, ok: true, err: "" };
@@ -94,11 +94,11 @@ pub function find_acl(ctx: Ctx, name: string): Option[ast.AclDecl] {
   return None;
 }
 
-pub function has_acl(ctx: Ctx, name: string): boolean {
+pub function has_acl(ctx: Ctx, name: string): bool {
   return find_acl(ctx, name).is_some();
 }
 
-pub function has_backend(ctx: Ctx, name: string): boolean {
+pub function has_backend(ctx: Ctx, name: string): bool {
   for d in ctx.decls {
     if let DBackend(b) = d {
       if (b.name == name) {
@@ -142,7 +142,7 @@ pub function mask_of(bits: i32): i64 {
   return 4294967295 - (low - 1);
 }
 
-struct EntryHit { covers: boolean, bits: i32 }
+struct EntryHit { covers: bool, bits: i32 }
 
 function entry_matches(e: ast.AclEntry, ip: i64): Result[EntryHit, string] {
   let Some(base) = parse_ipv4(e.host) else {
@@ -162,7 +162,7 @@ function entry_matches(e: ast.AclEntry, ip: i64): Result[EntryHit, string] {
   return Ok(EntryHit { covers: (base & m) == (ip & m), bits: bits });
 }
 
-pub function acl_match(ctx: Ctx, name: string, addr: string): Result[boolean, string] {
+pub function acl_match(ctx: Ctx, name: string, addr: string): Result[bool, string] {
   let Some(a) = find_acl(ctx, name) else {
     return Err(f"unknown ACL '{name}'");
   };
@@ -172,7 +172,7 @@ pub function acl_match(ctx: Ctx, name: string, addr: string): Result[boolean, st
   return acl_walk(a, ip);
 }
 
-function acl_walk(a: ast.AclDecl, ip: i64): Result[boolean, string] {
+function acl_walk(a: ast.AclDecl, ip: i64): Result[bool, string] {
   let best_bits = -1;
   let best_negated = false;
   for e in a.entries {
@@ -217,7 +217,7 @@ pub function builtin_names(): string[] {
   return ["regsub", "regsuball", "std.tolower", "std.toupper", "std.integer", "std.log", "hash_data", "synthetic"];
 }
 
-pub function is_builtin(name: string): boolean {
+pub function is_builtin(name: string): bool {
   return cmp.contains(builtin_names(), name);
 }
 
@@ -368,7 +368,7 @@ function eval_logical(ctx: Ctx, t: runtime.Txn, sub: string, b: ast.BinExpr): Ev
   return eok(right.txn, VBool(value.to_bool(right.val)));
 }
 
-function ordering_holds(op: string, c: i32): boolean {
+function ordering_holds(op: string, c: i32): bool {
   return match (op) { "<" => c < 0, "<=" => c <= 0, ">" => c > 0, _ => c >= 0 };
 }
 
@@ -616,6 +616,6 @@ function compile_pattern(pattern: string): Result[regex.Regex, regex.CompileErro
 }
 
 // Match errors use the evaluator's existing error channel.
-pub function match_pattern(pattern: string, text: string, negate: boolean): Result[value.Value, string] {
+pub function match_pattern(pattern: string, text: string, negate: bool): Result[value.Value, string] {
   return match (compile_pattern(pattern)) { Ok(compiled) => Ok(VBool(compiled.is_match(text) != negate)), Err(e) => Err(e.to_string()) };
 }

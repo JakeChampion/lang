@@ -4,7 +4,7 @@ import "../packages/codecs/jpeg/header";
 import "./fixtures/jpeg_entropy";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -16,7 +16,7 @@ function zeros(count: i32): i32[] {
   return output;
 }
 
-function table(ac: boolean): header.HuffmanTable {
+function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
     if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
@@ -76,7 +76,7 @@ function shape_and_options(): test.TestOutcome {
   let dc = table(false);
   let ac = table(true);
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -221,7 +221,7 @@ function cancellation(): test.TestOutcome {
   let dc = table(false);
   let ac = table(true);
   let total = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     total.set(total.get() + 1);
     return false;
   };
@@ -230,7 +230,7 @@ function cancellation(): test.TestOutcome {
   };
   for at in 1..total.get() + 1 {
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() == at;
     };

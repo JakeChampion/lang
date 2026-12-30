@@ -73,7 +73,7 @@ function region_plan(graph: pipeline.Graph, region: Region, limits: pipeline.Lim
 }
 
 // Planning bounds the crop and the pipeline supplies a validated row in the output format.
-function copy_tile_row(tile: pixels.Image, y: i32, row: pixels.Image, region: Region, cancelled: () => boolean): Result[pixels.Image, pipeline.PipelineError] {
+function copy_tile_row(tile: pixels.Image, y: i32, row: pixels.Image, region: Region, cancelled: () => bool): Result[pixels.Image, pipeline.PipelineError] {
   let channels = pixels.channels(tile.layout.format);
   let data = tile.data;
   let x = 0;
@@ -94,7 +94,7 @@ function allocate_tile(request: Plan): pixels.Image {
   return pixels.Image { layout: request.layout, data: __alloc_u8(request.layout.bytes) };
 }
 
-pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cancelled: () => boolean): Result[pixels.Image, pipeline.PipelineError] {
+pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cancelled: () => bool): Result[pixels.Image, pipeline.PipelineError] {
   if (cancelled()) {
     return Err(pipeline.Cancelled);
   }
@@ -110,15 +110,15 @@ pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline
   return Ok(tile);
 }
 
-pub function render_cached_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, cancelled: () => boolean): Result[CachedTile, pipeline.PipelineError] {
+pub function render_cached_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, cancelled: () => bool): Result[CachedTile, pipeline.PipelineError] {
   return render_cached_tile_mode(graph, region, limits, cache_bytes, false, cancelled);
 }
 
-pub function render_cached_tile_fused(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, cancelled: () => boolean): Result[CachedTile, pipeline.PipelineError] {
+pub function render_cached_tile_fused(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, cancelled: () => bool): Result[CachedTile, pipeline.PipelineError] {
   return render_cached_tile_mode(graph, region, limits, cache_bytes, true, cancelled);
 }
 
-function render_cached_tile_mode(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, fused: boolean, cancelled: () => boolean): Result[CachedTile, pipeline.PipelineError] {
+function render_cached_tile_mode(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, fused: bool, cancelled: () => bool): Result[CachedTile, pipeline.PipelineError] {
   if (cancelled()) {
     return Err(pipeline.Cancelled);
   }

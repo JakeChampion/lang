@@ -9,7 +9,7 @@ function hop_by_hop(): string[] {
   return ["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host", "content-length"];
 }
 
-function is_hop_by_hop(name: string): boolean {
+function is_hop_by_hop(name: string): bool {
   return array.any(hop_by_hop(), (hop: string) => name.eq_ignore_ascii_case(hop));
 }
 

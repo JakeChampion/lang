@@ -10,7 +10,7 @@ import (
 // A boolean array holds one byte for each element, as a u8 array does.
 const bytePackedBoolProgram = `import "std/array";
 
-function show(name: string, a: boolean[]): void {
+function show(name: string, a: bool[]): void {
   let s = name + " " + a.len().to_string() + ":";
   for x in a {
     s = s + if (x) { "1" } else { "0" };
@@ -18,11 +18,11 @@ function show(name: string, a: boolean[]): void {
   print(s);
 }
 
-function flip(own a: boolean[], i: i32): boolean[] {
+function flip(own a: bool[], i: i32): bool[] {
   return a.with(i, !a[i]);
 }
 
-struct Holder { flags: boolean[], n: i32 }
+struct Holder { flags: bool[], n: i32 }
 
 @noinline function ten(): i32 { return 10; }
 
@@ -40,7 +40,7 @@ function main(): void {
   show("lit", lit);
   let dv = [n > 3, n < 3, n == 10, true];
   show("dv", dv);
-  let grown: boolean[] = [];
+  let grown: bool[] = [];
   for i in 0..37 {
     grown = grown.append(i % 3 == 0);
   }
@@ -60,7 +60,7 @@ function main(): void {
   let h2 = Holder { ...h, flags: h.flags.with(1, true) };
   show("h", h.flags);
   show("h2", h2.flags);
-  let rows: boolean[][] = [];
+  let rows: bool[][] = [];
   for r in 0..4 {
     let row = __alloc_bool(r + 2);
     rows = rows.append(row.with(r, true));
@@ -82,11 +82,11 @@ function main(): void {
   show("trunc", grown.truncate(4));
   show("clone", grown.clone());
   show("windows0", grown.windows(3)[2]);
-  show("filter", grown.filter((x: boolean): boolean => x));
-  show("map", lit.map((x: boolean): boolean => !x));
+  show("filter", grown.filter((x: bool): bool => x));
+  show("map", lit.map((x: bool): bool => !x));
   show("rev", lit.reverse());
   show("take", grown.take(7));
-  show("zipped", lit.zip(lit.reverse()).map((p: (boolean, boolean)): boolean => p.0 && !p.1));
+  show("zipped", lit.zip(lit.reverse()).map((p: (bool, bool)): bool => p.0 && !p.1));
   let before = __heap_bump_bytes();
   let wide = __alloc_bool(100000 + n).with(99999, true);
   let used = __heap_bump_bytes() - before;

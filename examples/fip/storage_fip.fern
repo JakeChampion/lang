@@ -1,6 +1,6 @@
 import "./storage_core";
 
-pub fip function submit(own s: storage_core.State, kind: i32, page: i32, offset: i32, value: i64, delay: i32, fault: boolean): storage_core.State {
+pub fip function submit(own s: storage_core.State, kind: i32, page: i32, offset: i32, value: i64, delay: i32, fault: bool): storage_core.State {
   if (kind < 0 || kind > 3 || page < 0 || page >= s.pages || offset < 0 || offset >= s.width || delay < 0 || delay > 1024) {
     return storage_core.result(s, 1, -1, 0i64, 0i64);
   }

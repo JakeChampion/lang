@@ -62,14 +62,14 @@ pub struct Live {
   scale: i32,
   next_frame: i64,
   frame_ns: i64,
-  color: boolean,
+  color: bool,
   saved: i64[],
-  quit: boolean,
+  quit: bool,
 }
 
 // Starts the display: the terminal goes to raw mode and to its alternate
 // screen, as ratatui does. `total` is -n, or `duration` the time of -z.
-pub function start(start_ns: i64, total: i64, duration: i64, fps: i32, color: boolean): Live {
+pub function start(start_ns: i64, total: i64, duration: i64, fps: i32, color: bool): Live {
   let saved: i64[] = [];
   if let Ok(t) = terminal.attributes(0) {
     saved = t;

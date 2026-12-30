@@ -309,7 +309,7 @@ reclaim variants tied to the parallel-array layout, against nine core/map entry
 points that own reclaim internally.
 
 Routing has started. Under the typed lowering, a map whose key is a string,
-`i32`, `u32` or `boolean`, and whose value is one of those or a box (a record,
+`i32`, `u32` or `bool`, and whose value is one of those or a box (a record,
 an enum, a tuple, a `dyn` value or an array), runs on core/map
 (`ssarc.routed_map`): 20,000 inserts and 40,000 lookups went from 3.05 s to
 5 ms, against native's 4 ms; `tsort` over a 20,000-edge DAG from 1.68 s to

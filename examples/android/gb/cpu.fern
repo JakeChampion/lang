@@ -84,18 +84,18 @@ function set_pair(g: mem.Gb, p: i32, v: i32): void {
   }
 }
 
-function flag(g: mem.Gb, bit: i32): boolean {
+function flag(g: mem.Gb, bit: i32): bool {
   return (mem.get(g, mem.F) & bit) != 0;
 }
 
-function bit_of(on: boolean, bit: i32): i32 {
+function bit_of(on: bool, bit: i32): i32 {
   if (on) {
     return bit;
   }
   return 0;
 }
 
-function set_flags(g: mem.Gb, zero: boolean, neg: boolean, half: boolean, carry: boolean): void {
+function set_flags(g: mem.Gb, zero: bool, neg: bool, half: bool, carry: bool): void {
   mem.set(g, mem.F, bit_of(zero, ZERO) | bit_of(neg, NEG) | bit_of(half, HALF) | bit_of(carry, CARRY));
 }
 
@@ -115,7 +115,7 @@ function pop16(g: mem.Gb): i32 {
 }
 
 // The condition `cc` of a jump: NZ, Z, NC and C.
-function cond(g: mem.Gb, cc: i32): boolean {
+function cond(g: mem.Gb, cc: i32): bool {
   if (cc < 2) {
     return flag(g, ZERO) == (cc == 1);
   }
@@ -131,7 +131,7 @@ function add(g: mem.Gb, v: i32, carry: i32): void {
 }
 
 // A minus `v` minus `carry`. `keep` tells that A gets the result.
-function sub(g: mem.Gb, v: i32, carry: i32, keep: boolean): void {
+function sub(g: mem.Gb, v: i32, carry: i32, keep: bool): void {
   let a = mem.get(g, mem.A);
   let diff = a - v - carry;
   set_flags(g, (diff & 255) == 0, true, (a & 15) < (v & 15) + carry, diff < 0);
@@ -216,7 +216,7 @@ function prefixed(g: mem.Gb): void {
 }
 
 // A jump by the byte at PC when `taken`.
-function jr(g: mem.Gb, taken: boolean): void {
+function jr(g: mem.Gb, taken: bool): void {
   let d = fetch_signed(g);
   if (taken) {
     bus.tick(g);
@@ -523,7 +523,7 @@ function halt(g: mem.Gb): void {
 
 // The processor takes the first interrupt that waits. It gives false when
 // it takes none.
-function interrupted(g: mem.Gb): boolean {
+function interrupted(g: mem.Gb): bool {
   let bits = waiting(g);
   if (bits == 0) {
     return false;

@@ -948,7 +948,7 @@ function turn_error(m: f64[]): (i32, i32) {
 // True when the picture of a pattern with the matrix `m` is near its
 // exact levels: no level is 100 away, and the mean difference is below
 // 9.
-function turns_well(m: f64[]): boolean {
+function turns_well(m: f64[]): bool {
   let (most, sum) = turn_error(m);
   return most < 100 && sum < 9 * 256;
 }
@@ -1705,7 +1705,7 @@ function test_paint_rates(): test.TestOutcome {
 
 // The content `content`, then a fill of the page. The result is true when
 // the budget `limit` permits the fill.
-function reaches(resources: string, content: string, extra: string[], limit: i32): boolean {
+function reaches(resources: string, content: string, extra: string[], limit: i32): bool {
   let Some(p) = drawn(file_of(BOX, resources, content + " 0 0 1 rg 0 0 16 16 re f", extra), 1.0, limit) else {
     return false;
   };

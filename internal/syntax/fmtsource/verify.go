@@ -175,8 +175,6 @@ func tokenItem(t lexer.Token) item {
 		it.key = "w" + t.Text
 		it.show = "`" + t.Text + "`"
 		switch t.Text {
-		case "bool":
-			it.key = "wboolean"
 		case "return", "void":
 			it.class = separator
 		}

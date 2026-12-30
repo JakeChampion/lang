@@ -30,7 +30,7 @@ function ts_op_root(method: string): string {
 
 // `fd` can be the method of an operator: unary minus takes no argument, and
 // each other operator takes one.
-function ts_operator_shaped(fd: ast.FuncDecl): boolean {
+function ts_operator_shaped(fd: ast.FuncDecl): bool {
   if (fd.receiver_type.len() == 0) {
     return true;
   }
@@ -40,7 +40,7 @@ function ts_operator_shaped(fd: ast.FuncDecl): boolean {
   return fd.params.len() == 1;
 }
 
-function ts_op_overloads(op: string): boolean {
+function ts_op_overloads(op: string): bool {
   return ast.operator_method(op) != "";
 }
 
@@ -53,7 +53,7 @@ pub function canonical_tag(tag: string): string {
     return "string";
   }
   if (tag == "bool") {
-    return "boolean";
+    return "bool";
   }
   return tag;
 }
@@ -62,7 +62,7 @@ function ts_free_root(name: string): string {
   return "|" + name;
 }
 
-function ts_named_tag(tag: string): boolean {
+function ts_named_tag(tag: string): bool {
   if (tag.len() == 0) {
     return false;
   }
@@ -98,7 +98,7 @@ function ts_with_key_roots(mod: parser.Module, keys: string[][], rs: util.NameIn
   return rs;
 }
 
-function ts_key_method(fd: ast.FuncDecl): boolean {
+function ts_key_method(fd: ast.FuncDecl): bool {
   return fd.impl_trait == "Eq" && fd.name == "eq" || fd.impl_trait == "Hash" && fd.name == "hash";
 }
 
@@ -109,7 +109,7 @@ function ts_with_root(rs: util.NameIndex, root: string): util.NameIndex {
   return rs.added(root);
 }
 
-function ts_nominal(mod: parser.Module, t: string): boolean {
+function ts_nominal(mod: parser.Module, t: string): bool {
   for st in mod.structs {
     if (st.name == t || st.enum_owner == t) {
       return true;
@@ -518,7 +518,7 @@ function body_recv_tag(e: ast.Expr, lt: LocalTypes): string {
   return ast.receiver_tag(e);
 }
 
-function builtin_len(tag: string, field: string): boolean {
+function builtin_len(tag: string, field: string): bool {
   return field == "len" && (tag == "string" || tag == "str" || tag.ends_with("[]") || tag.starts_with("["));
 }
 
@@ -606,7 +606,7 @@ pub function ref_index(funcs: ast.FuncDecl[]): RefIndex {
 pub function referenced(ix: RefIndex, br: BodyRefs): i32[] {
   let hits = ts_rows_of(ix.any, ix.any_rows, br.any.names, ts_rows_of(ix.methods, ix.method_rows, br.methods.names, []));
   let out: i32[] = [];
-  for fi in util.sorted_by(hits, (a: i32, b: i32): boolean => a > b) {
+  for fi in util.sorted_by(hits, (a: i32, b: i32): bool => a > b) {
     if (out.len() == 0 || out[out.len() - 1] != fi) {
       out = out.append(fi);
     }
@@ -634,7 +634,7 @@ function ts_method_name_of(e: ast.Expr, own acc: string[]): string[] {
   return ts_name_of(e, acc);
 }
 
-function ts_any_held(refs: util.NameIndex, keys: string[]): boolean {
+function ts_any_held(refs: util.NameIndex, keys: string[]): bool {
   for k in keys {
     if (refs.has(k)) {
       return true;
@@ -737,7 +737,7 @@ function ts_grow(mod: parser.Module, kept_keys: string[][], rs0: util.NameIndex,
 }
 
 // The types that each function names, read once per function.
-struct TsNamed { done: boolean[], types: string[][] }
+struct TsNamed { done: bool[], types: string[][] }
 
 function ts_no_named(n: i32): TsNamed {
   let types: string[][] = [];
@@ -754,7 +754,7 @@ function ts_named_of(own m: TsNamed, mod: parser.Module, fi: i32): TsNamed {
   return TsNamed { done: m.done.with(fi, true), types: m.types.with(fi, ts_named_types(mod.funcs[fi])) };
 }
 
-struct TsReach { reaches: boolean, named: TsNamed }
+struct TsReach { reaches: bool, named: TsNamed }
 
 function ts_reaches_map(mod: parser.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): TsReach {
   if (rs.has("map_new") || rs.has(ts_free_root("map_new"))) {
@@ -810,7 +810,7 @@ function ts_live_type_names(mod: parser.Module, keys: string[][], rs: util.NameI
     if (owner.len() > 0) {
       key = owner;
     }
-    let named: boolean = rs.has(st.name) || rs.has(ts_free_root(st.name))
+    let named: bool = rs.has(st.name) || rs.has(ts_free_root(st.name))
       || rs.has(owner) || rs.has(ts_free_root(owner));
     if (named && !live.has(key)) {
       live = util.grown(live, key);
@@ -859,7 +859,7 @@ function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
   return names;
 }
 
-function ts_holds_map(st: ast.StructDecl): boolean {
+function ts_holds_map(st: ast.StructDecl): bool {
   for fl in st.fields {
     if (util.contains(fl.type_name, "Map[")) {
       return true;
@@ -868,7 +868,7 @@ function ts_holds_map(st: ast.StructDecl): boolean {
   return false;
 }
 
-function ts_mentions_map(types: string[]): boolean {
+function ts_mentions_map(types: string[]): bool {
   for t in types {
     if (util.contains(t, "Map[")) {
       return true;
@@ -933,7 +933,7 @@ pub function treeshake_roots(mod: parser.Module, own roots: string[]): parser.Mo
 // The standard library functions with a body that no entry root and no
 // function of the program reaches. The module is not typed yet, so a method
 // call keeps each method of its name.
-pub function unreached(mod: parser.Module): boolean[] {
+pub function unreached(mod: parser.Module): bool[] {
   let roots = entry_roots(mod);
   for fd in mod.funcs {
     if (fd.stdlib.len() == 0) {
@@ -941,7 +941,7 @@ pub function unreached(mod: parser.Module): boolean[] {
     }
   }
   let keep = ts_kept_mask(mod, roots);
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for ki in 0..mod.funcs.len() {
     let fd = mod.funcs[ki];
     out = out.append(!keep[ki] && fd.stdlib.len() > 0 && fd.body.len() > 0);
@@ -950,7 +950,7 @@ pub function unreached(mod: parser.Module): boolean[] {
 }
 
 // `mod` with no body in each function of `drop`.
-pub function without_bodies(mod: parser.Module, drop: boolean[]): parser.Module {
+pub function without_bodies(mod: parser.Module, drop: bool[]): parser.Module {
   let funcs: ast.FuncDecl[] = [];
   for ki in 0..mod.funcs.len() {
     let fd = mod.funcs[ki];
@@ -966,7 +966,7 @@ function ts_source_key(fd: ast.FuncDecl): string {
 }
 
 // The source keys of the functions of `drop`.
-pub function source_keys(mod: parser.Module, drop: boolean[]): util.NameIndex {
+pub function source_keys(mod: parser.Module, drop: bool[]): util.NameIndex {
   let keys: string[] = [];
   for ki in 0..drop.len() {
     if (drop[ki]) {
@@ -990,7 +990,7 @@ pub function first_at(mod: parser.Module, keys: util.NameIndex): string {
   return "";
 }
 
-function ts_kept_mask(mod: parser.Module, own roots: string[]): boolean[] {
+function ts_kept_mask(mod: parser.Module, own roots: string[]): bool[] {
   let refs = roots;
   for ei in 0..mod.exports.len() {
     refs = refs.append(mod.exports[ei].func_name);
@@ -1029,7 +1029,7 @@ function ts_kept_mask(mod: parser.Module, own roots: string[]): boolean[] {
   }
   let rs = grown.rs;
 
-  let keep: boolean[] = [];
+  let keep: bool[] = [];
   for k in keys {
     keep = keep.append(ts_any_held(rs, k));
   }

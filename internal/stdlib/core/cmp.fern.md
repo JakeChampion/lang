@@ -71,7 +71,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<10 function __cmp_min_run(): i32>>
 
-<<11 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: boolean): T[]>>
+<<11 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[]>>
 
 <<12 pub function sort[T: Ord](arr: T[]): T[]>>
 
@@ -81,7 +81,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<15 function __cmp_ascending[T: Ord](a: T, b: T): i32>>
 
-<<16 pub function contains[T: Eq](xs: T[], target: T): boolean>>
+<<16 pub function contains[T: Eq](xs: T[], target: T): bool>>
 
 ```
 ### `module introduction`
@@ -108,7 +108,7 @@ pub trait Display {
 }
 
 pub trait Eq {
-  function (self: Self) eq(other: Self): boolean;
+  function (self: Self) eq(other: Self): bool;
 }
 
 pub trait Ord {
@@ -214,8 +214,8 @@ impl Display for i16 {
   }
 }
 
-impl Display for boolean {
-  function (self: boolean) to_string(): string {
+impl Display for bool {
+  function (self: bool) to_string(): string {
     if (self) {
       return "true";
     }
@@ -232,73 +232,73 @@ impl Display for char {
 // ---- Eq --------------------------------------------------------
 
 impl Eq for i32 {
-  function (self: i32) eq(other: i32): boolean {
+  function (self: i32) eq(other: i32): bool {
     return self == other;
   }
 }
 
 impl Eq for i64 {
-  function (self: i64) eq(other: i64): boolean {
+  function (self: i64) eq(other: i64): bool {
     return self == other;
   }
 }
 
 impl Eq for u32 {
-  function (self: u32) eq(other: u32): boolean {
+  function (self: u32) eq(other: u32): bool {
     return self == other;
   }
 }
 
 impl Eq for u64 {
-  function (self: u64) eq(other: u64): boolean {
+  function (self: u64) eq(other: u64): bool {
     return self == other;
   }
 }
 
 impl Eq for usize {
-  function (self: usize) eq(other: usize): boolean {
+  function (self: usize) eq(other: usize): bool {
     return self == other;
   }
 }
 
 impl Eq for u8 {
-  function (self: u8) eq(other: u8): boolean {
+  function (self: u8) eq(other: u8): bool {
     return self == other;
   }
 }
 
 impl Eq for u16 {
-  function (self: u16) eq(other: u16): boolean {
+  function (self: u16) eq(other: u16): bool {
     return self == other;
   }
 }
 
 impl Eq for i16 {
-  function (self: i16) eq(other: i16): boolean {
+  function (self: i16) eq(other: i16): bool {
     return self == other;
   }
 }
 
 impl Eq for string {
-  function (self: string) eq(other: string): boolean {
+  function (self: string) eq(other: string): bool {
     return self == other;
   }
 }
 
-impl Eq for boolean {
-  function (self: boolean) eq(other: boolean): boolean {
+impl Eq for bool {
+  function (self: bool) eq(other: bool): bool {
     return self == other;
   }
 }
 
 impl Eq for char {
-  function (self: char) eq(other: char): boolean {
+  function (self: char) eq(other: char): bool {
     return self == other;
   }
 }
 
 impl Eq for f64 {
-  function (self: f64) eq(other: f64): boolean {
+  function (self: f64) eq(other: f64): bool {
     if (self != self) {
       return other != other;
     }
@@ -307,7 +307,7 @@ impl Eq for f64 {
 }
 
 impl Eq for f32 {
-  function (self: f32) eq(other: f32): boolean {
+  function (self: f32) eq(other: f32): bool {
     if (self != self) {
       return other != other;
     }
@@ -317,8 +317,8 @@ impl Eq for f32 {
 
 // ---- Ord -------------------------------------------------------
 
-impl Ord for boolean {
-  function (self: boolean) cmp(other: boolean): i32 {
+impl Ord for bool {
+  function (self: bool) cmp(other: bool): i32 {
     if (self == other) {
       return 0;
     }
@@ -328,7 +328,7 @@ impl Ord for boolean {
     return -1;
   }
 
-  function (self: boolean) cmp_prefix(offset: i32): u64 {
+  function (self: bool) cmp_prefix(offset: i32): u64 {
     if (self) {
       return 1u64;
     }
@@ -340,7 +340,7 @@ impl Ord for boolean {
 // The orders follow declaration order, as in Rust: None < Some, Ok < Err.
 
 impl[T: Eq] Eq for Option[T] {
-  function (self: Option[T]) eq(other: Option[T]): boolean {
+  function (self: Option[T]) eq(other: Option[T]): bool {
     match (self) {
       Some(a) => {
         if let Some(b) = other {
@@ -387,7 +387,7 @@ impl[T: Hash] Hash for Option[T] {
 }
 
 impl[T: Eq, E: Eq] Eq for Result[T, E] {
-  function (self: Result[T, E]) eq(other: Result[T, E]): boolean {
+  function (self: Result[T, E]) eq(other: Result[T, E]): bool {
     match (self) {
       Ok(a) => {
         if let Ok(b) = other {
@@ -450,7 +450,7 @@ impl[T: Hash, E: Hash] Hash for Result[T, E] {
 // by its first element, then by the next.
 
 impl[T: Eq] Eq for T[] {
-  function (self: T[]) eq(other: T[]): boolean {
+  function (self: T[]) eq(other: T[]): bool {
     if (self.len() != other.len()) {
       return false;
     }
@@ -490,7 +490,7 @@ impl[T: Hash] Hash for T[] {
 }
 
 impl[A: Eq, B: Eq] Eq for (A, B) {
-  function (self: (A, B)) eq(other: (A, B)): boolean {
+  function (self: (A, B)) eq(other: (A, B)): bool {
     return self.0.eq(other.0) && self.1.eq(other.1);
   }
 }
@@ -512,7 +512,7 @@ impl[A: Hash, B: Hash] Hash for (A, B) {
 }
 
 impl[A: Eq, B: Eq, C: Eq] Eq for (A, B, C) {
-  function (self: (A, B, C)) eq(other: (A, B, C)): boolean {
+  function (self: (A, B, C)) eq(other: (A, B, C)): bool {
     return self.0.eq(other.0) && self.1.eq(other.1) && self.2.eq(other.2);
   }
 }
@@ -538,7 +538,7 @@ impl[A: Hash, B: Hash, C: Hash] Hash for (A, B, C) {
 }
 
 impl[A: Eq, B: Eq, C: Eq, D: Eq] Eq for (A, B, C, D) {
-  function (self: (A, B, C, D)) eq(other: (A, B, C, D)): boolean {
+  function (self: (A, B, C, D)) eq(other: (A, B, C, D)): bool {
     return self.0.eq(other.0) && self.1.eq(other.1) && self.2.eq(other.2) && self.3.eq(other.3);
   }
 }
@@ -902,8 +902,8 @@ impl Hash for usize {
   }
 }
 
-impl Hash for boolean {
-  function (self: boolean) hash(): i32 {
+impl Hash for bool {
+  function (self: bool) hash(): i32 {
     if (self) {
       return 1;
     }
@@ -970,8 +970,8 @@ impl Default for string {
   }
 }
 
-impl Default for boolean {
-  function default(): boolean {
+impl Default for bool {
+  function default(): bool {
     return false;
   }
 }
@@ -1046,8 +1046,8 @@ impl Debug for f32 {
   }
 }
 
-impl Debug for boolean {
-  function (self: boolean) to_debug(): string {
+impl Debug for bool {
+  function (self: bool) to_debug(): string {
     if (self) {
       return "true";
     }
@@ -1149,23 +1149,23 @@ pub function min_of[T: Ord](xs: T[]): Option[T] {
   return Some(best);
 }
 
-pub function lt[T: Ord](a: T, b: T): boolean {
+pub function lt[T: Ord](a: T, b: T): bool {
   return a.cmp(b) < 0;
 }
 
-pub function lte[T: Ord](a: T, b: T): boolean {
+pub function lte[T: Ord](a: T, b: T): bool {
   return a.cmp(b) <= 0;
 }
 
-pub function gt[T: Ord](a: T, b: T): boolean {
+pub function gt[T: Ord](a: T, b: T): bool {
   return a.cmp(b) > 0;
 }
 
-pub function gte[T: Ord](a: T, b: T): boolean {
+pub function gte[T: Ord](a: T, b: T): bool {
   return a.cmp(b) >= 0;
 }
 
-pub function is_sorted[T: Ord](arr: T[]): boolean {
+pub function is_sorted[T: Ord](arr: T[]): bool {
   let i = 1;
   let n = arr.len();
   while (i < n) {
@@ -1185,7 +1185,7 @@ function __cmp_min_run(): i32 {
   return 32;
 }
 
-function __cmp_insertion[T: Ord](own a: T[], lo: i32, hi: i32, desc: boolean): T[] {
+function __cmp_insertion[T: Ord](own a: T[], lo: i32, hi: i32, desc: bool): T[] {
   let i = lo + 1;
   while (i < hi) {
     let j = i;
@@ -1207,11 +1207,11 @@ function __cmp_insertion[T: Ord](own a: T[], lo: i32, hi: i32, desc: boolean): T
   return a;
 }
 ```
-### `11 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: boolean): T[]`
+### `11 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[]`
 
 ```fern
-<<11 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: boolean): T[]>>=
-function __cmp_sort_adaptive[T: Ord](arr: T[], desc: boolean): T[] {
+<<11 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[]>>=
+function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[] {
   let n = arr.len();
   if (n < 2) {
     return arr;
@@ -1509,7 +1509,7 @@ function __cmp_insertion_by[T](own a: T[], lo: i32, hi: i32, order: (T, T) => i3
 
 ```fern
 <<14 pub function is_sorted_by[T](arr: T[], order: (T, T)>>=
-pub function is_sorted_by[T](arr: T[], order: (T, T) => i32): boolean {
+pub function is_sorted_by[T](arr: T[], order: (T, T) => i32): bool {
   let i = 1;
   let n = arr.len();
   while (i < n) {
@@ -1654,11 +1654,11 @@ function __cmp_sift_down[T](own a: T[], root: i32, n: i32, order: (T, T) => i32)
   return a;
 }
 ```
-### `16 pub function contains[T: Eq](xs: T[], target: T): boolean`
+### `16 pub function contains[T: Eq](xs: T[], target: T): bool`
 
 ```fern
-<<16 pub function contains[T: Eq](xs: T[], target: T): boolean>>=
-pub function contains[T: Eq](xs: T[], target: T): boolean {
+<<16 pub function contains[T: Eq](xs: T[], target: T): bool>>=
+pub function contains[T: Eq](xs: T[], target: T): bool {
   for x in xs {
     if (x.eq(target)) {
       return true;

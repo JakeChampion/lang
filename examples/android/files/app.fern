@@ -160,7 +160,7 @@ function notice(text: string): service.Notice {
 
 // Tells Android what a copy does: the first text starts the service and
 // keeps the loop of the app alive, and "" ends both.
-function busy(ctx: usize, running: Cell[boolean], text: string): boolean {
+function busy(ctx: usize, running: Cell[bool], text: string): bool {
   if (text.len() == 0) {
     if (running.get()) {
       service.stop(ctx, COPYING);
@@ -248,7 +248,7 @@ function roots(): files.Root[] {
 
 // True when the app has access to all files. Without it Android shows the
 // directories of a storage and hides their files.
-function has_access(ctx: usize): boolean {
+function has_access(ctx: usize): bool {
   let e = android.env(ctx);
   let environment = jni.find_class(e, "android/os/Environment");
   let method = jni.get_static_method_id(e, environment.borrow(), "isExternalStorageManager", "()Z");
@@ -258,7 +258,7 @@ function has_access(ctx: usize): boolean {
 }
 
 // Opens the screen of Android that gives this app access to all files.
-function ask_access(ctx: usize): boolean {
+function ask_access(ctx: usize): bool {
   let e = android.env(ctx);
   let uri_class = jni.find_class(e, "android/net/Uri");
   let parse = jni.get_static_method_id(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
@@ -316,23 +316,23 @@ function app_main(ctx: usize): usize {
   let show = video.new();
   let platform = files.Platform {
     roots: (): files.Root[] => roots(),
-    access: (): boolean => has_access(ctx),
-    ask_access: (): boolean => ask_access(ctx),
-    save: (servers: files.Saved[]): boolean => vault.save(dir, android.env(ctx), servers),
-    keep: (p: files.Prefs): boolean => prefs.save(dir, p),
-    open: (path: string, choose: boolean): boolean => open.view(ctx, path, choose),
-    install: (path: string): boolean => open.install(ctx, path),
+    access: (): bool => has_access(ctx),
+    ask_access: (): bool => ask_access(ctx),
+    save: (servers: files.Saved[]): bool => vault.save(dir, android.env(ctx), servers),
+    keep: (p: files.Prefs): bool => prefs.save(dir, p),
+    open: (path: string, choose: bool): bool => open.view(ctx, path, choose),
+    install: (path: string): bool => open.install(ctx, path),
     installed: (package: string): Option[files.Have] => open.installed(ctx, package).map((got: (string, i64, string)): files.Have => files.Have { version: got.0, code: got.1, signer: got.2 }),
-    install_parts: (): boolean => installer.install(ctx),
+    install_parts: (): bool => installer.install(ctx),
     incoming: (): Option[files.Incoming] => open.incoming(ctx).map((got: (i32, string, string)): files.Incoming => files.Incoming { fd: got.0, name: got.1, action: got.2 }),
-    share: (path: string): boolean => open.send(ctx, path),
-    play: (address: string, name: string): boolean => open.play(ctx, address, name),
-    busy: (text: string): boolean => busy(ctx, running, text),
+    share: (path: string): bool => open.send(ctx, path),
+    play: (address: string, name: string): bool => open.play(ctx, address, name),
+    busy: (text: string): bool => busy(ctx, running, text),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => picture(bytes, wide),
     film: (command: i32, uri: string, ms: i64): files.Film => film(ctx, show, command, uri, ms),
     apps: (): apps.App[] => apps.list(ctx),
-    app_act: (command: i32, package: string): boolean => apps.act(ctx, command, package),
-    backup: (p: files.Prefs, servers: files.Saved[], password: string, path: string): boolean => backup.write(p, servers, password, rand.bytes(16), path),
+    app_act: (command: i32, package: string): bool => apps.act(ctx, command, package),
+    backup: (p: files.Prefs, servers: files.Saved[], password: string, path: string): bool => backup.write(p, servers, password, rand.bytes(16), path),
     restore: (path: string, password: string): Result[(files.Prefs, files.Saved[]), string] => backup.read(path, password),
     pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => paper(ctx, path, at, wide, password),
   };

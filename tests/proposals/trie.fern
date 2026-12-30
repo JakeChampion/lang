@@ -3,7 +3,7 @@ import "std/i32";
 import "std/i64";
 import "std/string";
 
-struct Node { labels: i32[], kids: i32[], terminal: boolean, count: i32 }
+struct Node { labels: i32[], kids: i32[], terminal: bool, count: i32 }
 
 struct Trie { nodes: Node[] }
 
@@ -112,7 +112,7 @@ function node_for(t: Trie, p: string): i32 {
   return cur;
 }
 
-function contains(t: Trie, w: string): boolean {
+function contains(t: Trie, w: string): bool {
   let at = node_for(t, w);
   if (at < 0) {
     return false;
@@ -120,7 +120,7 @@ function contains(t: Trie, w: string): boolean {
   return t.nodes[at].terminal;
 }
 
-function has_prefix(t: Trie, p: string): boolean {
+function has_prefix(t: Trie, p: string): bool {
   return node_for(t, p) >= 0;
 }
 
@@ -204,7 +204,7 @@ function longest_prefix_of(t: Trie, q: string): Option[string] {
   return Some(q.take(best).to_owned());
 }
 
-function bf_contains(words: string[], w: string): boolean {
+function bf_contains(words: string[], w: string): bool {
   let i = 0;
   while (i < words.len()) {
     if (words[i] == w) {

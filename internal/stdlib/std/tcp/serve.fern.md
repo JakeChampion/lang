@@ -43,7 +43,7 @@ A connection keeps the bytes the server has not framed yet, whether the pending 
 
 ```fern
 <<pub struct Server>>=
-struct Conn { buf: u8[], continued: boolean, requests: i32 }
+struct Conn { buf: u8[], continued: bool, requests: i32 }
 
 pub struct Server { listener: tcp.Listener, limits: http.HttpLimits, conns: Conn[], handler: (HttpRequest) => HttpResponse, answered: i32 }
 

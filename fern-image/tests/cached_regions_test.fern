@@ -5,7 +5,7 @@ import "../packages/color/color";
 import "../packages/resize/resize";
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -41,9 +41,9 @@ function reuse(): test.TestOutcome {
     && result.stats.peak_cache_bytes == 96 && result.stats.peak_cache_entries == 4);
 }
 
-function rejected(source: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, bytes: i32, error: pipeline.PipelineError): boolean {
+function rejected(source: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, bytes: i32, error: pipeline.PipelineError): bool {
   let polls = cell_new(0);
-  let cancelled = (): boolean => {
+  let cancelled = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -68,7 +68,7 @@ function admission(): test.TestOutcome {
     && rejected(forged, regions.Region { x: 0, y: 0, width: 1, height: 1 }, limits, 0, pipeline.Pixel(pixels.Storage)));
 }
 
-function agrees(format: pixels.Format, bytes: i32): boolean {
+function agrees(format: pixels.Format, bytes: i32): bool {
   let limits = pipeline.default_limits();
   let Ok(source) = pixels.create(3, 3, pixels.channels(format) * 3 + 2, format, pixels.default_limits()) else {
     return false;
@@ -130,7 +130,7 @@ function cancellation(): test.TestOutcome {
   let good = true;
   for stop in [1, 2, 3, 8, 14, 18, 19, 20, 24, 32] {
     let polls = cell_new(0);
-    let cancelled = (): boolean => {
+    let cancelled = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };

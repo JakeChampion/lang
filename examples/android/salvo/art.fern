@@ -215,7 +215,7 @@ function row_of(k: i32, n: i32, how: i32): i32 {
 
 // Draws the picture `rows` with its middle at (cx, cy). `white` draws each
 // pixel white, for a foe that takes a hit.
-pub function picture(f: draw.Frame, cx: i32, cy: i32, rows: [string], colors: [i32], how: i32, white: boolean): void {
+pub function picture(f: draw.Frame, cx: i32, cy: i32, rows: [string], colors: [i32], how: i32, white: bool): void {
   let n = rows.len();
   let high = if (how == MIRRORED) { 2 * n - 1 } else { n };
   let left = cx - rows[n - 1].len() / 2;

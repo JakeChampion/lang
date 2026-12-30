@@ -13,8 +13,8 @@ var deriveDefaultEnumIRCases = []struct {
 		`trait Default { function default(): Self; } @derive(Default) enum E { Wrap(i32), Other } function main(): i32 { let e: E = E.default(); match (e) { Wrap(n) => { return n + 4; }, Other => { return 1; } } }`, 4},
 	{"payload-string",
 		`trait Default { function default(): Self; } @derive(Default) enum E { Msg(string), None } function main(): i32 { let e: E = E.default(); match (e) { Msg(s) => { return s.len() + 9; }, None => { return 1; } } }`, 9},
-	{"payload-boolean",
-		`trait Default { function default(): Self; } @derive(Default) enum E { Flag(boolean), Off } function main(): i32 { let e: E = E.default(); match (e) { Flag(b) => { if (b) { return 1; } return 6; }, Off => { return 2; } } }`, 6},
+	{"payload-bool",
+		`trait Default { function default(): Self; } @derive(Default) enum E { Flag(bool), Off } function main(): i32 { let e: E = E.default(); match (e) { Flag(b) => { if (b) { return 1; } return 6; }, Off => { return 2; } } }`, 6},
 	{"inferred-binding",
 		`trait Default { function default(): Self; } @derive(Default) enum E { A, B(i32) } function main(): i32 { let e = E.default(); match (e) { A => { return 7; }, B(n) => { return n; } } }`, 7},
 }

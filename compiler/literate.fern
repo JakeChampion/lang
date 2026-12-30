@@ -6,7 +6,7 @@ import "std/option";
 import "std/unicode";
 import "std/array";
 
-function is_backtick(b: u8): boolean {
+function is_backtick(b: u8): bool {
   return b == b'`';
 }
 
@@ -78,7 +78,7 @@ function split_ws(s: string): string[] {
   return words;
 }
 
-struct Directives { file: string, name: string, entry: boolean, test: boolean }
+struct Directives { file: string, name: string, entry: bool, test: bool }
 
 function apply_directive(d: Directives, w: string): Directives {
   if (w.starts_with("file=")) {
@@ -125,12 +125,12 @@ function trim_quotes(s: string): string {
 
 // False when the first byte of `line` after its spaces and tabs shows that
 // the trimmed line does not start with `b`.
-function can_start_with(line: string, b: u8): boolean {
+function can_start_with(line: string, b: u8): bool {
   let k = leading_ws_len(line);
   return k == line.len() || line[k] == b || line[k] < b'!' || line[k] > b'~';
 }
 
-function is_fence_close(line: string, open_len: i32): boolean {
+function is_fence_close(line: string, open_len: i32): bool {
   if (!can_start_with(line, b'`')) {
     return false;
   }
@@ -147,7 +147,7 @@ function is_fence_close(line: string, open_len: i32): boolean {
   return true;
 }
 
-function is_header(t: string): boolean {
+function is_header(t: string): bool {
   if (!t.starts_with("<<") || !t.ends_with(">>=")) {
     return false;
   }
@@ -162,7 +162,7 @@ function header_name(t: string): string {
   return slice_unchecked(t, 2, t.len() - 3).trim();
 }
 
-pub function is_ref(t: string): boolean {
+pub function is_ref(t: string): bool {
   if (!t.starts_with("<<") || !t.ends_with(">>")) {
     return false;
   }
@@ -193,7 +193,7 @@ pub function de_escape(text: string): string {
 @derive(cmp.Eq)
 pub enum BlockKind { Prose, Display, Chunk, File, Test }
 
-pub struct Block { kind: BlockKind, name: string, raw: string, line: i32, is_entry: boolean, first: i32, count: i32 }
+pub struct Block { kind: BlockKind, name: string, raw: string, line: i32, is_entry: bool, first: i32, count: i32 }
 
 pub struct Doc { blocks: Block[], lines: string[] }
 
@@ -307,11 +307,11 @@ pub function defined_chunks(d: Doc): string[] {
   return names;
 }
 
-function chunk_defined(d: Doc, name: string): boolean {
+function chunk_defined(d: Doc, name: string): bool {
   return chunk_line(d, name) > 0;
 }
 
-function stack_has(stack: string[], name: string): boolean {
+function stack_has(stack: string[], name: string): bool {
   for i in 0..stack.len() {
     if (stack[i] == name) {
       return true;
@@ -393,10 +393,10 @@ function tangled(d: Doc, parts: Block[]): Result[Tangled, Error] {
 }
 
 function blocks_named(d: Doc, kind: BlockKind, name: string): Block[] {
-  return d.blocks.filter((b: Block): boolean => b.kind == kind && b.name == name);
+  return d.blocks.filter((b: Block): bool => b.kind == kind && b.name == name);
 }
 
-pub function is_program(src: string): boolean {
+pub function is_program(src: string): bool {
   for b in parse(src).blocks {
     if (b.count > 0 && (b.kind == File || b.kind == Chunk && b.name == "*")) {
       return true;
@@ -473,7 +473,7 @@ pub function file_paths(d: Doc): string[] {
   return paths;
 }
 
-function path_escapes(path: string): boolean {
+function path_escapes(path: string): bool {
   if (path.len() == 0 || path[0] == b'/' || path[0] == b'\\') {
     return true;
   }
@@ -498,7 +498,7 @@ pub function fence_line(d: Doc, path: string): i32 {
   return 1;
 }
 
-pub struct FileResult { path: string, code: string, is_entry: boolean, lits: i32[], shifts: i32[] }
+pub struct FileResult { path: string, code: string, is_entry: bool, lits: i32[], shifts: i32[] }
 
 pub function tangle_files(d: Doc): Result[FileResult[], Error] {
   let paths = file_paths(d);
@@ -512,7 +512,7 @@ pub function tangle_files(d: Doc): Result[FileResult[], Error] {
     }
     let parts = blocks_named(d, File, p);
     let o = tangled(d, parts)?;
-    results = results.append(FileResult { path: p, code: o.code, is_entry: parts.any((b: Block): boolean => b.is_entry && b.count > 0), lits: o.lits, shifts: o.shifts });
+    results = results.append(FileResult { path: p, code: o.code, is_entry: parts.any((b: Block): bool => b.is_entry && b.count > 0), lits: o.lits, shifts: o.shifts });
   }
   return Ok(results);
 }
@@ -555,7 +555,7 @@ pub function entry_file(files: FileResult[]): string {
   return "";
 }
 
-function defines_main(code: string): boolean {
+function defines_main(code: string): bool {
   let lines = split_lines(code);
   for i in 0..lines.len() {
     let w = split_ws(lines[i]);
@@ -570,7 +570,7 @@ function defines_main(code: string): boolean {
   return false;
 }
 
-function is_main_name(word: string): boolean {
+function is_main_name(word: string): bool {
   if (!word.starts_with("main")) {
     return false;
   }

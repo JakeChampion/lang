@@ -91,7 +91,7 @@ function output_limits(config: video.Config, limits: frame.Limits): i32 {
   return 0;
 }
 
-function fields_match(f: video.OutputFormat, full: boolean): boolean {
+function fields_match(f: video.OutputFormat, full: bool): bool {
   return f.width == 16 && f.height == 8 && f.crop_left == 2 && f.crop_top == (if (full) { 1 } else { 0 }) && f.crop_right == 13 && f.crop_bottom == (if (full) { 6 } else { 7 }) && f.color_standard == 1 && f.color_range == (if (full) { 2 } else { 0 }) && f.color_transfer == (if (full) { 3 } else { 0 }) && f.stride == (if (full) { 32 } else { 16 }) && f.slice_height == (if (full) { 10 } else { 8 }) && f.color_format == (if (full) { 19 } else { 0 });
 }
 

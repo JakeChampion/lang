@@ -23,7 +23,7 @@ func TestSHAHWBuiltinSignatures(t *testing.T) {
 			{"the kernel refuses an i32[]", `function main(): i32 { let s: i32[] = [1, 2]; let out: u8[] = KERNEL(s, s); return 0; }`, "argument"},
 			{"the kernel takes two arguments", `function main(): i32 { let s: u8[] = __alloc_u8(32); let out: u8[] = KERNEL(s); return 0; }`, "argument"},
 			{"the predicate takes nothing", `function main(): i32 { if (PRED(1)) { return 1; } return 0; }`, "argument"},
-			{"the predicate is not an i32", `function main(): i32 { let r: i32 = PRED(); return r; }`, "boolean"},
+			{"the predicate is not an i32", `function main(): i32 { let r: i32 = PRED(); return r; }`, "bool"},
 		} {
 			cases = append(cases, sigCase{alg + ": " + c.name, r.Replace(c.src), c.want})
 		}

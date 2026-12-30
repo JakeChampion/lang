@@ -96,12 +96,12 @@ pub function help(m: Mode): string {
 }
 
 // True when the phone looks for the other phone on its Wi-Fi network.
-pub function uses_wifi(m: Mode): boolean {
+pub function uses_wifi(m: Mode): bool {
   return index(m) == 0 || index(m) == 1;
 }
 
 // True when the phone looks for Wi-Fi Direct peers.
-pub function uses_direct(m: Mode): boolean {
+pub function uses_direct(m: Mode): bool {
   return index(m) == 0 || index(m) == 2;
 }
 
@@ -115,12 +115,12 @@ pub function discovery_permission(m: Mode, sdk: i32): Option[string] {
 
 // True when the phone can make or join a room. A build with no server has
 // no rooms.
-pub function uses_rooms(m: Mode, server: string): boolean {
+pub function uses_rooms(m: Mode, server: string): bool {
   return server.len() > 0 && (index(m) == 0 || index(m) == 3);
 }
 
 // True when the settings screen can choose `m` in a build with `server`.
-pub function available(m: Mode, server: string): boolean {
+pub function available(m: Mode, server: string): bool {
   return index(m) != 3 || server.len() > 0;
 }
 
@@ -141,7 +141,7 @@ pub function beacon_targets(m: Mode, group: Option[net.IpAddr]): net.IpAddr[] {
 
 // True when `from` is in the subnet a.b.c.0/24 of the group's broadcast
 // address a.b.c.255.
-pub function in_group(group: Option[net.IpAddr], from: net.SocketAddr): boolean {
+pub function in_group(group: Option[net.IpAddr], from: net.SocketAddr): bool {
   let Some(net.V4(g)) = group else {
     return false;
   };
@@ -154,7 +154,7 @@ pub function in_group(group: Option[net.IpAddr], from: net.SocketAddr): boolean 
 // True when the phone takes a datagram from `from`. In a room it comes from
 // the relay. The internet mode takes nothing before a room, and Wi-Fi Direct
 // takes only the subnet of its group.
-pub function accepts(m: Mode, room: Option[internet.Room], group: Option[net.IpAddr], from: net.SocketAddr): boolean {
+pub function accepts(m: Mode, room: Option[internet.Room], group: Option[net.IpAddr], from: net.SocketAddr): bool {
   if let Some(r) = room {
     return from.eq(r.relay);
   }
@@ -182,7 +182,7 @@ pub function of_bytes(b: [u8]): Mode {
 
 // A room server has lowercase DNS labels, each 1..63 bytes. The empty
 // name selects the server of the build.
-pub function valid_host(name: string): boolean {
+pub function valid_host(name: string): bool {
   if (name.len() == 0) {
     return true;
   }
@@ -204,6 +204,6 @@ pub function valid_host(name: string): boolean {
 }
 
 // True for a-z and 0-9.
-function host_end(c: u8): boolean {
+function host_end(c: u8): bool {
   return c >= 97u8 && c <= 122u8 || c >= 48u8 && c <= 57u8;
 }

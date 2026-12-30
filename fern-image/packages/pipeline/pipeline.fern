@@ -8,7 +8,7 @@ pub enum SourceAccess { RandomRows, ForwardRows }
 
 pub struct SourceRow { index: i32, image: pixels.Image }
 
-pub struct RowProvider { read: (i32, () => boolean) => Result[SourceRow, PipelineError] }
+pub struct RowProvider { read: (i32, () => bool) => Result[SourceRow, PipelineError] }
 
 pub struct ProviderSpec {
   access: SourceAccess,
@@ -16,7 +16,7 @@ pub struct ProviderSpec {
   scratch_bytes: i32,
   samples_per_row: i32,
   setup_samples: i32,
-  open: (() => boolean) => Result[RowProvider, PipelineError],
+  open: (() => bool) => Result[RowProvider, PipelineError],
 }
 
 pub struct Node { width: i32, height: i32, format: pixels.Format, operation: Operation }
@@ -36,7 +36,7 @@ struct Cost { scratch: i64, samples: i64, setup_samples: i64, min_cache: i64, pr
 
 struct ProviderSession { node: i32, provider: RowProvider, last: Cell[i32] }
 
-struct NearestChain { root: i32, depth: i32, width_sum: i64, vertical_only: boolean }
+struct NearestChain { root: i32, depth: i32, width_sum: i64, vertical_only: bool }
 
 pub struct RowStats { rows: i32, hits: i32, misses: i32, peak_cache_bytes: i32, peak_cache_entries: i32 }
 
@@ -46,7 +46,7 @@ pub enum RowFailure[E] { GraphFailure(PipelineError), ConsumerFailure(E) }
 
 struct CacheEntry { node: i32, y: i32, row: pixels.Image }
 
-struct RowCache { entries: CacheEntry[], bytes: i32, limit: i32, max_entries: i32, stats: RowStats, fused: boolean }
+struct RowCache { entries: CacheEntry[], bytes: i32, limit: i32, max_entries: i32, stats: RowStats, fused: bool }
 
 pub function default_limits(): Limits {
   return Limits { max_pixels: 16777216, max_row_bytes: 65536, max_scratch_bytes: 1048576, max_nodes: 16, max_samples: 1048576 };
@@ -223,7 +223,7 @@ function put_pixel(own data: u8[], at: i32, channels: i32, pixel: pixels.Pixel):
 }
 
 // Graph analysis validates the source pixel, including opaque alpha for RGB.
-function solid_row(node: Node, pixel: pixels.Pixel, limits: Limits, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+function solid_row(node: Node, pixel: pixels.Pixel, limits: Limits, cancelled: () => bool): Result[pixels.Image, PipelineError] {
   let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
   let channels = pixels.channels(layout.format);
   let at = 0;
@@ -237,7 +237,7 @@ function solid_row(node: Node, pixel: pixels.Pixel, limits: Limits, cancelled: (
   return Ok(pixels.Image { layout: layout, data: data });
 }
 
-function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
+function fill_row(node: Node, limits: Limits, cancelled: () => bool, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
   let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
   let channels = pixels.channels(layout.format);
   let at = 0;
@@ -257,7 +257,7 @@ function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: 
 
 // analyze checked the source layout and storage. Copy only the visible
 // pixels into a packed row, preserving the cancellation interval of fill_row.
-function image_row(image: pixels.Image, y: i32, limits: Limits, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+function image_row(image: pixels.Image, y: i32, limits: Limits, cancelled: () => bool): Result[pixels.Image, PipelineError] {
   let pixels.Image { layout, data } = packed_row(image.layout.width, image.layout.format, limits)?;
   let channels = pixels.channels(layout.format);
   let source = y * image.layout.stride;
@@ -281,7 +281,7 @@ function row_pixel(row: pixels.Image, x: i32): pixels.Pixel {
   return pixels.packed_pixel(row.data, x * channels, channels);
 }
 
-function render_bilinear(graph: Graph, node: Node, parent: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+function render_bilinear(graph: Graph, node: Node, parent: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => bool): Result[pixels.Image, PipelineError] {
   let input = graph.nodes[parent];
   let axis = match (resize.bilinear_axis(y, input.height, node.height)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
   let first = render_node(graph, parent, axis.first, limits, provider, cache, cancelled)?;
@@ -319,7 +319,7 @@ function nearest_chain(graph: Graph, at: i32): NearestChain {
   }
 }
 
-function nearest_coordinate(graph: Graph, at: i32, root: i32, index: i32, vertical: boolean, cancelled: () => boolean): Result[i32, PipelineError] {
+function nearest_coordinate(graph: Graph, at: i32, root: i32, index: i32, vertical: bool, cancelled: () => bool): Result[i32, PipelineError] {
   let cursor = at;
   let mapped = index;
   while (cursor != root) {
@@ -340,7 +340,7 @@ function nearest_coordinate(graph: Graph, at: i32, root: i32, index: i32, vertic
 
 // The source row is already packed in the output format. Preserve the
 // cancellation points of fill_row when sharing its bytes.
-function share_nearest_row(row: pixels.Image, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+function share_nearest_row(row: pixels.Image, cancelled: () => bool): Result[pixels.Image, PipelineError] {
   for _ in 0..1 + (row.layout.width - 1) / 64 {
     if (cancelled()) {
       return Err(Cancelled);
@@ -349,7 +349,7 @@ function share_nearest_row(row: pixels.Image, cancelled: () => boolean): Result[
   return Ok(row);
 }
 
-function render_nearest_chain(graph: Graph, at: i32, chain: NearestChain, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+function render_nearest_chain(graph: Graph, at: i32, chain: NearestChain, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => bool): Result[pixels.Image, PipelineError] {
   let source_y = nearest_coordinate(graph, at, chain.root, y, true, cancelled)?;
   let row = render_node(graph, chain.root, source_y, limits, provider, cache, cancelled)?;
   if (chain.vertical_only) {
@@ -362,11 +362,11 @@ function render_nearest_chain(graph: Graph, at: i32, chain: NearestChain, y: i32
   return fill_row(graph.nodes[at], limits, cancelled, sample);
 }
 
-function fusion_enabled(cache: Option[Cell[RowCache]]): boolean {
+function fusion_enabled(cache: Option[Cell[RowCache]]): bool {
   return match (cache) { None => true, Some(cell) => cell.get().fused };
 }
 
-function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => bool): Result[pixels.Image, PipelineError] {
   let node = graph.nodes[at];
   match (node.operation) {
     ImageSource(image) => {
@@ -475,7 +475,7 @@ function cache_put(cache: Option[Cell[RowCache]], at: i32, y: i32, row: pixels.I
   }
 }
 
-function open_provider(graph: Graph, cancelled: () => boolean): Result[Option[ProviderSession], PipelineError] {
+function open_provider(graph: Graph, cancelled: () => bool): Result[Option[ProviderSession], PipelineError] {
   let cursor = graph.nodes.len() - 1;
   loop {
     if (cancelled()) {
@@ -515,7 +515,7 @@ function provider_row(row: SourceRow, node: Node, y: i32): Result[pixels.Image, 
   return Ok(image);
 }
 
-function render_provider(provider: Option[ProviderSession], node: Node, at: i32, y: i32, access: SourceAccess, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+function render_provider(provider: Option[ProviderSession], node: Node, at: i32, y: i32, access: SourceAccess, cancelled: () => bool): Result[pixels.Image, PipelineError] {
   if (y < 0 || y >= node.height) {
     return Err(PipelineError.Bounds);
   }
@@ -541,7 +541,7 @@ function render_provider(provider: Option[ProviderSession], node: Node, at: i32,
   return Err(InvalidGraph);
 }
 
-function render_node(graph: Graph, at: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+function render_node(graph: Graph, at: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => bool): Result[pixels.Image, PipelineError] {
   if (cancelled()) {
     return Err(Cancelled);
   }
@@ -553,7 +553,7 @@ function render_node(graph: Graph, at: i32, y: i32, limits: Limits, provider: Op
   return Ok(row);
 }
 
-pub function render_row(graph: Graph, y: i32, limits: Limits, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+pub function render_row(graph: Graph, y: i32, limits: Limits, cancelled: () => bool): Result[pixels.Image, PipelineError] {
   if (cancelled()) {
     return Err(Cancelled);
   }
@@ -569,7 +569,7 @@ pub function render_row(graph: Graph, y: i32, limits: Limits, cancelled: () => b
   return render_node(graph, output, y, limits, provider, None, cancelled);
 }
 
-pub function render_rows[E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => boolean, consume: (pixels.Image) => Result[void, E]): Result[RowStats, RowFailure[E]] {
+pub function render_rows[E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => bool, consume: (pixels.Image) => Result[void, E]): Result[RowStats, RowFailure[E]] {
   let result = fold_rows(
     graph, first, count, limits, cache_bytes, cancelled, 0,
     (_state: i32, row: pixels.Image): Result[i32, E] => {
@@ -580,15 +580,15 @@ pub function render_rows[E](graph: Graph, first: i32, count: i32, limits: Limits
   return Ok(result.stats);
 }
 
-pub function fold_rows[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => boolean, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
+pub function fold_rows[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
   return fold_rows_mode(graph, first, count, limits, cache_bytes, false, cancelled, value, consume);
 }
 
-pub function fold_rows_fused[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => boolean, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
+pub function fold_rows_fused[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
   return fold_rows_mode(graph, first, count, limits, cache_bytes, true, cancelled, value, consume);
 }
 
-function fold_rows_mode[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, fused: boolean, cancelled: () => boolean, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
+function fold_rows_mode[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, fused: bool, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
   if (cancelled()) {
     return Err(GraphFailure(Cancelled));
   }

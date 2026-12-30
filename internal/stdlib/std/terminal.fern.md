@@ -29,7 +29,7 @@ A program reaches these builtins only through this module. They are reserved for
 
 ```fern
 <<the terminal and its size>>=
-pub function is_terminal(fd: i32): boolean {
+pub function is_terminal(fd: i32): bool {
   return isatty(fd);
 }
 
@@ -59,7 +59,7 @@ pub function set_attributes(fd: i32, action: i32, words: i64[]): Result[void, Io
 
 // Tells the driver of the terminal that another program edits the lines
 // (the EXTPROC flag).
-pub function set_external_processing(fd: i32, on: boolean): Result[void, IoError] {
+pub function set_external_processing(fd: i32, on: bool): Result[void, IoError] {
   return set_extproc(fd, on);
 }
 ```

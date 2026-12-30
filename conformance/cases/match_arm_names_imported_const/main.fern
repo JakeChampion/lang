@@ -48,7 +48,7 @@ function alternatives(n: i32): string {
   };
 }
 
-function guarded(n: i32, on: boolean): string {
+function guarded(n: i32, on: bool): string {
   return match (n) {
     k.ONE when on => "one-on",
     k.ONE => "one-off",

@@ -2,7 +2,7 @@ import "../packages/codecs/icc/matrix_eval";
 import "std/test";
 import "std/f64";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -14,7 +14,7 @@ function eval(coefficients: i32[], input: matrix_eval.LinearRGB): Result[matrix_
   return matrix_eval.evaluate(coefficients[:], input, never);
 }
 
-function same(value: matrix_eval.XYZ, x: f64, y: f64, z: f64): boolean {
+function same(value: matrix_eval.XYZ, x: f64, y: f64, z: f64): bool {
   return f64_bits(value.x) == f64_bits(x) && f64_bits(value.y) == f64_bits(y) && f64_bits(value.z) == f64_bits(z);
 }
 
@@ -45,7 +45,7 @@ function single_coefficient(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   for stop in 1..3 {
     let polls = cell_new(0);
-    let result = matrix_eval.evaluate([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], rgb(0.25, 0.5, 0.75), (): boolean => {
+    let result = matrix_eval.evaluate([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], rgb(0.25, 0.5, 0.75), (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
@@ -59,7 +59,7 @@ function cancellation(): test.TestOutcome {
 function admission(): test.TestOutcome {
   for coefficients in [[], [1], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]] {
     let polls = cell_new(0);
-    let result = matrix_eval.evaluate(coefficients[:], rgb(0.0, 0.0, 0.0), (): boolean => {
+    let result = matrix_eval.evaluate(coefficients[:], rgb(0.0, 0.0, 0.0), (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
@@ -70,7 +70,7 @@ function admission(): test.TestOutcome {
   for v in [-0.1, 1.1, f64_from_bits(0x7ff0000000000000), -f64_from_bits(0x7ff0000000000000), f64_from_bits(0x7ff8000000000000)] {
     for input in [rgb(v, 0.0, 0.0), rgb(0.0, v, 0.0), rgb(0.0, 0.0, v)] {
       let polls = cell_new(0);
-      let result = matrix_eval.evaluate([0, 0, 0, 0, 0, 0, 0, 0, 0], input, (): boolean => {
+      let result = matrix_eval.evaluate([0, 0, 0, 0, 0, 0, 0, 0, 0], input, (): bool => {
         polls.set(polls.get() + 1);
         return false;
       });
@@ -102,7 +102,7 @@ function ownership(): test.TestOutcome {
   let coefficients = [65536, 0, 0, 0, 65536, 0, 0, 0, 65536];
   let shared = cell_new(coefficients);
   let polls = cell_new(0);
-  let result = matrix_eval.evaluate(coefficients[:], rgb(-0.0, 0.5, 1.0), (): boolean => {
+  let result = matrix_eval.evaluate(coefficients[:], rgb(-0.0, 0.5, 1.0), (): bool => {
     polls.set(polls.get() + 1);
     shared.set(shared.get().with(4, -65536));
     return false;

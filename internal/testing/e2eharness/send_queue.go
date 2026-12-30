@@ -27,7 +27,7 @@ function main(): i32 {
         if (tcp_socket_ctl(a, 3, 1) != 0) { return fail(7); }
         let chunk: u8[] = "x".repeat(65536).bytes();
         let sent: i32 = 0;
-        let refused: boolean = false;
+        let refused: bool = false;
         let rounds: i32 = 0;
         while (rounds < 1024) {
             let n: i32 = tcp_send_bytes(a, chunk);

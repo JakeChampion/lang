@@ -69,7 +69,7 @@ function main(): i32 {
 `, 39, true},
 	{"shared_results", `struct Ints { n: i32, ys: i32[] }
 @noinline function pass(p: Ints): Ints { return p; }
-function pick(a: Ints, b: Ints, c: boolean): Ints { if (c) { return a; } return b; }
+function pick(a: Ints, b: Ints, c: bool): Ints { if (c) { return a; } return b; }
 function stash(k: i32, keep: Ints[]): Ints {
     let s: Ints = Ints { n: k, ys: [k, k] };
     let more: Ints[] = keep.append(s);

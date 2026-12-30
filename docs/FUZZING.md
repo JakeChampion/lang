@@ -346,7 +346,7 @@ regression test where the bug lived:
   with #12656). `elemSettleable` let a destination element naming the
   enclosing declaration's own parameter take any literal. Only a callee's
   parameter does now. `TestArrayLiteralSettlingStillWorks`.
-- **A missing method on a `boolean` had no diagnostic** (self-host checker;
+- **A missing method on a `bool` had no diagnostic** (self-host checker;
   found with #12656), so a generic body, which gets no well-typedness hint,
   accepted it. Row `bool-method-missing-in-generic`.
 - **A function or tuple type could not be a call's type argument** (#12775,

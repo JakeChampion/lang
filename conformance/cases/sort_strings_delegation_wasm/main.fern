@@ -46,7 +46,7 @@ function main(): i32 {
         print("ci FAILED");
         return 1;
     }
-    let seen_apple_upper: boolean = false;
+    let seen_apple_upper: bool = false;
     for x in ci {
         if (x == "Apple") { seen_apple_upper = true; }
         if (x == "apple") {

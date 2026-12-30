@@ -50,7 +50,7 @@ function requests(spec: string): bind.Request[] {
   return out;
 }
 
-function known(classes: classfile.Class[], name: string): boolean {
+function known(classes: classfile.Class[], name: string): bool {
   for c in classes {
     if (c.name == name) {
       return true;

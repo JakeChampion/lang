@@ -26,7 +26,7 @@ pub function decoder(name: string): whatwg.Decoder {
 
 // Whether `decode` gives the bytes of a file as they are, from the encoding
 // `name` and the first bytes of the file.
-pub function passes_through(first: u8[], name: string): boolean {
+pub function passes_through(first: u8[], name: string): bool {
   if (name == "none") {
     return true;
   }
@@ -40,7 +40,7 @@ pub function passes_through(first: u8[], name: string): boolean {
 // name of the encoding, "none" or "". UTF-16 marks select the byte order;
 // a UTF-8 mark leaves an explicit decoder in effect. With automatic UTF-8
 // detection the remaining bytes pass through, including malformed bytes.
-pub function decode(bytes: string, name: string, d: whatwg.Decoder): (string, boolean) {
+pub function decode(bytes: string, name: string, d: whatwg.Decoder): (string, bool) {
   if (name == "none") {
     return (bytes, false);
   }
@@ -84,7 +84,7 @@ function decode_marked(bytes: string, at: i32, name: string, d: whatwg.Decoder):
   return d.decode_view(bytes.as_bytes()[start:bytes.len()]);
 }
 
-function starts(bytes: string, at: i32, mark: u8[]): boolean {
+function starts(bytes: string, at: i32, mark: u8[]): bool {
   if (bytes.len() - at < mark.len()) {
     return false;
   }

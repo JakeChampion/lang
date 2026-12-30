@@ -106,7 +106,7 @@ impl cmp.Display for ParseNumberError {}
 
 // Return the integer bits after a range check before each multiply.
 // Signed callers cast these bits to their own result type.
-pub(package) function _integer(s: str, radix: i32, signed: boolean, positive_limit: u64, negative_limit: u64): (u64, i32) {
+pub(package) function _integer(s: str, radix: i32, signed: bool, positive_limit: u64, negative_limit: u64): (u64, i32) {
   if (radix < 2 || radix > 36) {
     return (0 as u64, -3);
   }
@@ -161,7 +161,7 @@ pub(package) function _integer(s: str, radix: i32, signed: boolean, positive_lim
 }
 
 // A 32-bit limit leaves room for the next radix multiply in a 64-bit value.
-function _small_integer_value(s: str, from: i32, radix: i32, limit: u64, negative: boolean): (u64, i32) {
+function _small_integer_value(s: str, from: i32, radix: i32, limit: u64, negative: bool): (u64, i32) {
   let value = 0 as u64;
   let i = from;
   while (i < s.len()) {
@@ -367,9 +367,9 @@ impl Number for f64 {
 
 ```fern
 <<binary32 parsing>>=
-struct DecimalParts { digits: string, exponent: i32, negative: boolean }
+struct DecimalParts { digits: string, exponent: i32, negative: bool }
 
-function _signed64(value: f64, negative: boolean): f64 {
+function _signed64(value: f64, negative: bool): f64 {
   let bits = f64_bits(value);
   if (negative) {
     bits |= 1 as i64 << 63;
@@ -377,7 +377,7 @@ function _signed64(value: f64, negative: boolean): f64 {
   return f64_from_bits(bits);
 }
 
-function _signed32(bits_in: i32, negative: boolean): f32 {
+function _signed32(bits_in: i32, negative: bool): f32 {
   let bits = bits_in;
   if (negative) {
     bits |= 1 << 31;
@@ -385,7 +385,7 @@ function _signed32(bits_in: i32, negative: boolean): f32 {
   return f32_from_bits(bits);
 }
 
-function _word_is(s: str, from: i32, word: string): boolean {
+function _word_is(s: str, from: i32, word: string): bool {
   if (s.len() - from != word.len()) {
     return false;
   }
@@ -488,7 +488,7 @@ pub(package) function _float32(s: str): (f32, i32) {
 }
 
 // Compare the full decimal input when its binary64 estimate equals a binary32 midpoint.
-function _float32_midpoint(s: str, midpoint: f64, lower: i32, upper: i32, negative: boolean): (f32, i32) {
+function _float32_midpoint(s: str, midpoint: f64, lower: i32, upper: i32, negative: bool): (f32, i32) {
   match (_decimal_parts(s)) {
     Ok(parts) => {
       let mid_bits = f64_bits(midpoint);

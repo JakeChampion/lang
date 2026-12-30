@@ -34,7 +34,7 @@ function opt(): Option[i32[]] {
   return Some(arr(1));
 }
 
-function pick(c: boolean): i32[] {
+function pick(c: bool): i32[] {
   return if (c) { arr(1) } else { [1] };
 }
 

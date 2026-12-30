@@ -15,7 +15,7 @@ func selfHostHelperRows(t *testing.T) []string {
 	if err != nil {
 		t.Fatalf("reading %s: %v", selfHostFlattenSrc, err)
 	}
-	m := regexp.MustCompile(`(?s)pub function is_runtime_helper_name\(name: string\): boolean \{(.*?)\n\}`).
+	m := regexp.MustCompile(`(?s)pub function is_runtime_helper_name\(name: string\): bool \{(.*?)\n\}`).
 		FindStringSubmatch(string(b))
 	if m == nil {
 		t.Fatalf("no is_runtime_helper_name body found in %s — the extraction pattern has gone stale, "+

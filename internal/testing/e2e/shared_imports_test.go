@@ -748,7 +748,7 @@ function c_late_vec2(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, v: 
 // A struct that the registers of its kind cannot hold whole goes on the
 // stack. The scalar after it takes a register on x86-64 and the stack on
 // arm64.
-function late(): boolean {
+function late(): bool {
   let ints = c_late_pair(1i64, 1i64, 1i64, 1i64, 1i64, 1i64, 1i64, Pair { a: 2i64, b: 3i64 }, 4i64);
   let floats = c_late_vec2(1.0f64, 1.0f64, 1.0f64, 1.0f64, 1.0f64, 1.0f64, 1.0f64, Vec2 { x: 2.0f64, y: 3.0f64 }, 4.0f64);
   return ints == 4327i64 && floats == 4327.0f64;

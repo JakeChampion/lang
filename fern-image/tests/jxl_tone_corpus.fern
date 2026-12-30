@@ -3,7 +3,7 @@ import "../packages/codecs/jxl/tone_metadata";
 import "std/hex";
 import "core/cmp";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

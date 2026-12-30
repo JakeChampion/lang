@@ -192,9 +192,9 @@ struct EAdd { left: Expr, right: Expr }
 struct ELam { body: Expr }
 enum Expr { ENum(ENum), EAdd(EAdd), ELam(ELam) }
 
-function descend_all(e: Expr): boolean { return true; }
+function descend_all(e: Expr): bool { return true; }
 
-function not_lambda(e: Expr): boolean {
+function not_lambda(e: Expr): bool {
     match (e) {
         ELam(_) => { return false; },
         _ => { return true; }
@@ -206,7 +206,7 @@ function fold_expr[T](e: Expr, acc: T, visit: (Expr, T) => T): T {
     return fold_expr_pruned(e, acc, visit, descend_all);
 }
 
-function fold_expr_pruned[T](e: Expr, acc: T, visit: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_expr_pruned[T](e: Expr, acc: T, visit: (Expr, T) => T, descend: (Expr) => bool): T {
     acc = visit(e, acc);
     if (!descend(e)) { return acc; }
     match (e) {
@@ -237,9 +237,9 @@ struct EAdd { left: Expr, right: Expr }
 struct ELam { param: string, body: Expr }
 enum Expr { EIdent(EIdent), EAdd(EAdd), ELam(ELam) }
 
-function descend_all(e: Expr): boolean { return true; }
+function descend_all(e: Expr): bool { return true; }
 
-function not_lambda(e: Expr): boolean {
+function not_lambda(e: Expr): bool {
     match (e) {
         ELam(_) => { return false; },
         _ => { return true; }
@@ -251,7 +251,7 @@ function fold_expr[T](e: Expr, acc: T, visit: (Expr, T) => T): T {
     return fold_expr_pruned(e, acc, visit, descend_all);
 }
 
-function fold_expr_pruned[T](e: Expr, acc: T, visit: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_expr_pruned[T](e: Expr, acc: T, visit: (Expr, T) => T, descend: (Expr) => bool): T {
     acc = visit(e, acc);
     if (!descend(e)) { return acc; }
     match (e) {
@@ -298,9 +298,9 @@ struct EAdd { left: Expr, right: Expr }
 struct ELam { body: Expr }
 enum Expr { EIdent(EIdent), EAdd(EAdd), ELam(ELam) }
 
-function descend_all(e: Expr): boolean { return true; }
+function descend_all(e: Expr): bool { return true; }
 
-function not_lambda(e: Expr): boolean {
+function not_lambda(e: Expr): bool {
     match (e) {
         ELam(_) => { return false; },
         _ => { return true; }
@@ -312,7 +312,7 @@ function fold_expr[T](e: Expr, acc: T, visit: (Expr, T) => T): T {
     return fold_expr_pruned(e, acc, visit, descend_all);
 }
 
-function fold_expr_pruned[T](e: Expr, acc: T, visit: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_expr_pruned[T](e: Expr, acc: T, visit: (Expr, T) => T, descend: (Expr) => bool): T {
     acc = visit(e, acc);
     if (!descend(e)) { return acc; }
     match (e) {
@@ -365,13 +365,13 @@ enum Expr { ENum(ENum), EStr(EStr), EAdd(EAdd) }
 
 struct Hit { v: i32 }
 
-function descend_all(e: Expr): boolean { return true; }
+function descend_all(e: Expr): bool { return true; }
 
 function fold_expr[T](e: Expr, acc: T, visit: (Expr, T) => T): T {
     return fold_expr_pruned(e, acc, visit, descend_all);
 }
 
-function fold_expr_pruned[T](e: Expr, acc: T, visit: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_expr_pruned[T](e: Expr, acc: T, visit: (Expr, T) => T, descend: (Expr) => bool): T {
     acc = visit(e, acc);
     if (!descend(e)) { return acc; }
     match (e) {
@@ -423,10 +423,10 @@ struct SExpr { value: Expr }
 struct SAssign { target: string, value: Expr }
 enum Stmt { SVar(SVar), SExpr(SExpr), SAssign(SAssign) }
 
-function descend_all(e: Expr): boolean { return true; }
-function descend_none(e: Expr): boolean { return false; }
+function descend_all(e: Expr): bool { return true; }
+function descend_none(e: Expr): bool { return false; }
 
-function fold_expr_nodes[T](e: Expr, acc: T, visit_stmt: (Stmt, T) => T, visit_expr: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_expr_nodes[T](e: Expr, acc: T, visit_stmt: (Stmt, T) => T, visit_expr: (Expr, T) => T, descend: (Expr) => bool): T {
     acc = visit_expr(e, acc);
     if (!descend(e)) { return acc; }
     match (e) {
@@ -448,7 +448,7 @@ function fold_expr_nodes[T](e: Expr, acc: T, visit_stmt: (Stmt, T) => T, visit_e
     return acc;
 }
 
-function fold_stmt_nodes[T](st: Stmt, acc: T, visit_stmt: (Stmt, T) => T, visit_expr: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_stmt_nodes[T](st: Stmt, acc: T, visit_stmt: (Stmt, T) => T, visit_expr: (Expr, T) => T, descend: (Expr) => bool): T {
     acc = visit_stmt(st, acc);
     match (st) {
         SVar(v) => { return fold_expr_nodes(v.init, acc, visit_stmt, visit_expr, descend); },
@@ -491,7 +491,7 @@ function reads(body: Stmt[]): string[] {
     return acc;
 }
 
-function binders(body: Stmt[], into_lambdas: boolean): string[] {
+function binders(body: Stmt[], into_lambdas: bool): string[] {
     let acc: string[] = [];
     let i: i32 = 0;
     while (i < body.len()) {
@@ -522,9 +522,9 @@ enum Stmt { SExpr(SExpr), SRet(SRet) }
 
 struct Hit { v: i32 }
 
-function descend_all(e: Expr): boolean { return true; }
+function descend_all(e: Expr): bool { return true; }
 
-function fold_expr_nodes[T](e: Expr, acc: T, visit_stmt: (Stmt, T) => T, visit_expr: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_expr_nodes[T](e: Expr, acc: T, visit_stmt: (Stmt, T) => T, visit_expr: (Expr, T) => T, descend: (Expr) => bool): T {
     acc = visit_expr(e, acc);
     if (!descend(e)) { return acc; }
     match (e) {
@@ -538,7 +538,7 @@ function fold_expr_nodes[T](e: Expr, acc: T, visit_stmt: (Stmt, T) => T, visit_e
     return acc;
 }
 
-function fold_stmt_nodes[T](st: Stmt, acc: T, visit_stmt: (Stmt, T) => T, visit_expr: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_stmt_nodes[T](st: Stmt, acc: T, visit_stmt: (Stmt, T) => T, visit_expr: (Expr, T) => T, descend: (Expr) => bool): T {
     acc = visit_stmt(st, acc);
     match (st) {
         SExpr(s) => { return fold_expr_nodes(s.value, acc, visit_stmt, visit_expr, descend); },
@@ -547,7 +547,7 @@ function fold_stmt_nodes[T](st: Stmt, acc: T, visit_stmt: (Stmt, T) => T, visit_
     return acc;
 }
 
-function fold_stmt_pruned[T](st: Stmt, acc: T, visit: (Expr, T) => T, descend: (Expr) => boolean): T {
+function fold_stmt_pruned[T](st: Stmt, acc: T, visit: (Expr, T) => T, descend: (Expr) => bool): T {
     return fold_stmt_nodes(st, acc, (s: Stmt, a: T) => a, visit, descend);
 }
 

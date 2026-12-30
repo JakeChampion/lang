@@ -64,7 +64,7 @@ function lone_byte(piece: [u8]): i32 {
 
 // A piece of the form <name> that is not a byte: a mark of the model, not
 // text.
-function mark(piece: [u8]): boolean {
+function mark(piece: [u8]): bool {
   return piece.len() > 2 && piece[0] == 60u8 && piece[piece.len() - 1] == 62u8;
 }
 

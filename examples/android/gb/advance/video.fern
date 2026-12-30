@@ -17,7 +17,7 @@ const MOSAIC: i32 = 0x4C;
 
 // The size of the blocks of the mosaic effect from the bits at `shift` of
 // its register, or 1 when `on` is false.
-function block(g: state.Gba, shift: i32, on: boolean): i32 {
+function block(g: state.Gba, shift: i32, on: bool): i32 {
   return if (on) { (state.io(g, MOSAIC) >> shift & 15) + 1 } else { 1 };
 }
 
@@ -78,7 +78,7 @@ function color(g: state.Gba, palette: i32, index: i32): i32 {
 
 // The pixel at `x` and `y` of the tile of the map entry `entry`, from the
 // tiles at `tiles`. `wide` tells that a pixel of a tile is a byte.
-function tile_pixel(g: state.Gba, tiles: i32, entry: i32, wide: boolean, x: i32, y: i32): i32 {
+function tile_pixel(g: state.Gba, tiles: i32, entry: i32, wide: bool, x: i32, y: i32): i32 {
   let tx = if ((entry & 0x0400) != 0) { 7 - x } else { x };
   let ty = if ((entry & 0x0800) != 0) { 7 - y } else { y };
   let tile = entry & 0x03FF;
@@ -306,7 +306,7 @@ function objects(g: state.Gba, y: i32): void {
 }
 
 // `v` is from `from` to before `to` on a ring of numbers.
-function inside(v: i32, from: i32, to: i32): boolean {
+function inside(v: i32, from: i32, to: i32): bool {
   if (from <= to) {
     return v >= from && v < to;
   }
@@ -352,7 +352,7 @@ function weight(v: i32): i32 {
 // front and the colour `below` of the layer `second` behind it. `effects`
 // tells that the windows let the effects of colour through. An object
 // that mixes does so when the layer behind it is a second target.
-function effect(g: state.Gba, top: i32, first: i32, below: i32, second: i32, effects: boolean): i32 {
+function effect(g: state.Gba, top: i32, first: i32, below: i32, second: i32, effects: bool): i32 {
   let blend = state.io(g, 0x50);
   let behind = (blend >> 8 + second & 1) != 0;
   let kind = blend >> 6 & 3;
@@ -389,7 +389,7 @@ function seen(g: state.Gba, shown: i32, which: i32): void {
 // front at the pixel, and the effect of colour on them. `count` is the
 // count of the backgrounds in ORDER. `windows` tells that a window is on.
 // The objects are in front of a background with the same priority.
-function pixel(g: state.Gba, x: i32, y: i32, count: i32, windows: boolean): void {
+function pixel(g: state.Gba, x: i32, y: i32, count: i32, windows: bool): void {
   let mask = if (windows) { window_mask(g, x, y) } else { 0x3F };
   let flags = state.byte(g, FLAGS + x);
   let object = if ((flags & SOLID) != 0 && (mask & 0x10) != 0) { flags & 3 } else { 9 };

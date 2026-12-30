@@ -53,7 +53,7 @@ func TestDisplayOwnerToStringIsOwnerBuiltin(t *testing.T) {
 	if _, ok := builtinScalarMethod("i8", "to_string"); ok {
 		t.Error("i8.to_string resolves to a builtin, but no table names i8")
 	}
-	if got, _ := builtinScalarMethod("boolean", "to_string"); got != "__method_boolean_to_string" {
-		t.Errorf("boolean.to_string resolves to %q", got)
+	if got, _ := builtinScalarMethod("bool", "to_string"); got != "__method_bool_to_string" {
+		t.Errorf("bool.to_string resolves to %q", got)
 	}
 }

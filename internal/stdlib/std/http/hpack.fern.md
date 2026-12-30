@@ -110,7 +110,7 @@ import "core/cmp";
 
 ```fern
 <<3 pub struct Field>>=
-pub struct Field { name: string, value: string, sensitive: boolean }
+pub struct Field { name: string, value: string, sensitive: bool }
 ```
 
 ### `4 pub function field(name: string, value: string): Field`
@@ -337,7 +337,7 @@ function __find_static(name: string, value: string): i32 {
 
 ```fern
 <<14 pub struct Decoder>>=
-pub struct Decoder { table: Table, settings_max: i32, max_list: i32, max_fields: i32, at: i32, end: i32, count: i32, total: i32, started: boolean, num: i32, text: string, has: boolean, name: string, value: string, sensitive: boolean, add: boolean, failed: boolean, error: Option[HpackError] }
+pub struct Decoder { table: Table, settings_max: i32, max_list: i32, max_fields: i32, at: i32, end: i32, count: i32, total: i32, started: bool, num: i32, text: string, has: bool, name: string, value: string, sensitive: bool, add: bool, failed: bool, error: Option[HpackError] }
 ```
 
 ### `15 pub function decoder(max_table: i32, max_list: i32): Decoder`
@@ -402,7 +402,7 @@ pub function (d: Decoder) start_in(from: i32, end: i32): Decoder {
   return Decoder { ...d, at: from, end: end, count: 0, total: 0, started: false, text: "", has: false, name: "", value: "", failed: false, error: None };
 }
 
-pub function (st: Decoder) more(): boolean {
+pub function (st: Decoder) more(): bool {
   return st.at < st.end && !st.failed;
 }
 
@@ -478,7 +478,7 @@ function __size_update(st: Decoder, block: u8[]): Decoder {
   return Decoder { ...st, table: __resized(st.table, size), has: false };
 }
 
-function __literal(st: Decoder, block: u8[], prefix: i32, add: boolean, sensitive: boolean): Decoder {
+function __literal(st: Decoder, block: u8[], prefix: i32, add: bool, sensitive: bool): Decoder {
   st = __integer(st, block, prefix);
   if (st.failed) {
     return st;
@@ -580,7 +580,7 @@ function __string(st: Decoder, block: u8[]): Decoder {
 
 ```fern
 <<19 pub struct Encoder>>=
-pub struct Encoder { table: Table, update: i32, huffman: boolean }
+pub struct Encoder { table: Table, update: i32, huffman: bool }
 ```
 
 ### `20 pub function encoder(max_table: i32): Encoder`
@@ -646,7 +646,7 @@ pub function (e: Encoder) begin_in(own out: u8[]): Encoding {
   return Encoding { encoder: Encoder { ...e, update: -1 }, out: __put_integer(out, 32, 5, e.update) };
 }
 
-pub function (en: Encoding) put(name: string, value: string, sensitive: boolean): Encoding {
+pub function (en: Encoding) put(name: string, value: string, sensitive: bool): Encoding {
   let e = en.encoder;
   let out = en.out;
   let found = __find(e.table, name, value);

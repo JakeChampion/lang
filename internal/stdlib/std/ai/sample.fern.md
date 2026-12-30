@@ -98,12 +98,12 @@ pub function greedy(): Options {
 }
 
 // True if the repetition penalty changes a score.
-pub function (o: Options) penalises(): boolean {
+pub function (o: Options) penalises(): bool {
   return o.repeat > 0.0f32 && o.repeat != 1.0f32;
 }
 
 // True if the options give `tensor.argmax` of the scores for all scores.
-pub function (o: Options) is_greedy(): boolean {
+pub function (o: Options) is_greedy(): bool {
   return o.temperature <= 0.0f32 && !o.penalises();
 }
 
@@ -202,7 +202,7 @@ function kept(scores: [f32], k: i32): i32[] {
 <<order>>=
 // True if the token `a` comes after the token `b`: a smaller score, or an
 // equal score and a larger number.
-function after(scores: [f32], a: i32, b: i32): boolean {
+function after(scores: [f32], a: i32, b: i32): bool {
   return scores[a] < scores[b] || scores[a] == scores[b] && a > b;
 }
 

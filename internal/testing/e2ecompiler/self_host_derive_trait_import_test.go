@@ -17,7 +17,7 @@ func TestSelfHostDeriveTraitImportCheck(t *testing.T) {
 	primary := e2eharness.SelfHostCLI(t)
 	oracle := e2eharness.BuildLangBinForInterp(t)
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
-	const derived = "@derive(QUALIFIER.Eq)\npub enum Ink { Color, Gray }\npub function same(a: Ink, b: Ink): boolean { return a == b; }\n"
+	const derived = "@derive(QUALIFIER.Eq)\npub enum Ink { Color, Gray }\npub function same(a: Ink, b: Ink): bool { return a == b; }\n"
 	const entry = "function main(): i32 { return 0; }\n"
 	for _, tc := range []struct {
 		name string

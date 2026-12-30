@@ -1,7 +1,7 @@
 import "std/json";
 
 @derive(json.Json, json.FromJson)
-struct User { id: i32, name: string, admin: boolean }
+struct User { id: i32, name: string, admin: bool }
 
 function main(): i32 {
   let u: User = User { id: 7, name: "Gloin", admin: true };

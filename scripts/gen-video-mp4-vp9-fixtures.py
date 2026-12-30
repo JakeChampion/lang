@@ -90,7 +90,7 @@ def generate(directory):
 
 def main():
     lines = ['// Fresh FFmpeg muxer records, CBS keyframes, and FFprobe packet references.',
-             'pub struct Packet { offset: i64, bytes: i32, dts: i64, pts: i64, duration: u32, sync: boolean }',
+             'pub struct Packet { offset: i64, bytes: i32, dts: i64, pts: i64, duration: u32, sync: bool }',
              'pub struct File { name: string, bytes: string, config: string, private: string, values: i32[], scale: u32, packets: Packet[] }',
              'pub function files(): File[] {', '  return [']
     with tempfile.TemporaryDirectory() as temporary:

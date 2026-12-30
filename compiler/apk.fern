@@ -44,7 +44,7 @@ import "./util";
 // more than CONFIG_CHANGES.
 // `aids` are the application identifiers for which its Host Card
 // Emulation service answers, as hex digits in upper case.
-pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: boolean, programs: string[], cleartext: boolean, backup: boolean, debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[], config_changes: i32, aids: string[] }
+pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: bool, programs: string[], cleartext: bool, backup: bool, debuggable: bool, home: bool, tv: bool, pip: bool, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[], config_changes: i32, aids: string[] }
 
 // One more activity of the app: the Java class `name`, which extends
 // android.app.NativeActivity and loads the library of the app. `label` is
@@ -52,7 +52,7 @@ pub struct App { package: string, label: string, lib: string, version_code: i32,
 // Other apps can start an exported activity. `filter` is its intent filter,
 // and an activity with no action has no filter. `wallpaper_settings` makes
 // it the settings activity of the live wallpaper of the app.
-pub struct Activity { name: string, label: string, exported: boolean, filter: IntentFilter, wallpaper_settings: boolean }
+pub struct Activity { name: string, label: string, exported: bool, filter: IntentFilter, wallpaper_settings: bool }
 
 // An intent filter: the label that a menu of Android shows for it, or "" for
 // the label of the activity, its actions, its categories, and the data that
@@ -75,7 +75,7 @@ pub const NEVER_FOR_LOCATION: i32 = 65536;
 
 // A feature of the device that the app uses. `version` is the lowest
 // version of the feature that the app needs, or -1 for none.
-pub struct Feature { name: string, required: boolean, version: i32 }
+pub struct Feature { name: string, required: bool, version: i32 }
 
 // The names of android:configChanges that an app can give, and the bit of
 // each one. With a bit, Android keeps each activity of the app at that
@@ -129,7 +129,7 @@ pub struct Widget { provider: string, items: Item[] }
 // An item of the row of a widget: a text that takes the room that is left,
 // or a button. `name` is the name of its ID, and `label` is the text that
 // it shows first.
-pub struct Item { button: boolean, name: string, label: string }
+pub struct Item { button: bool, name: string, label: string }
 
 pub function no_widget(): Widget {
   return Widget { provider: "", items: [] };
@@ -152,7 +152,7 @@ pub const WIDGET_ITEM_ID: i32 = 2130968576;
 // resource, and `root` is its root element, each "" for none. `icon` is the
 // name of the drawable resource of the icon of its services, or "" for a
 // kind whose services show no icon.
-pub struct ServiceKind { superclass: string, foreground: boolean, permission: string, action: string, exported: boolean, meta: string, xml: string, root: string, icon: string }
+pub struct ServiceKind { superclass: string, foreground: bool, permission: string, action: string, exported: bool, meta: string, xml: string, root: string, icon: string }
 
 // The action of a media browser service, which Android Auto binds.
 pub const BROWSE_ACTION: string = "android.media.browse.MediaBrowserService";
@@ -260,8 +260,8 @@ const CAR_META: string = "com.google.android.gms.car.application";
 pub const CAR_PATH: string = "res/xml/automotive_app_desc.xml";
 
 // True when the app has a media browser service, so Android Auto shows it.
-pub function for_car(app: App): boolean {
-  return app.services.any((sv: Service): boolean => sv.kind.action == BROWSE_ACTION);
+pub function for_car(app: App): bool {
+  return app.services.any((sv: Service): bool => sv.kind.action == BROWSE_ACTION);
 }
 
 // The file of Android Auto: the app uses the media templates.
@@ -284,8 +284,8 @@ function backup_exclusions(): androidxml.Element[] {
 }
 
 // The app has a Host Card Emulation service.
-pub function has_card_service(app: App): boolean {
-  return app.services.any((sv: Service): boolean => sv.kind.xml == CARD_XML);
+pub function has_card_service(app: App): bool {
+  return app.services.any((sv: Service): bool => sv.kind.xml == CARD_XML);
 }
 
 // The content of the file of a Host Card Emulation service: one group
@@ -435,7 +435,7 @@ function text_attr(name: string, text: string): androidxml.Attr {
   return androidxml.text_attr(name, ATTR_IDS[util.index_of_str(ATTR_NAMES, name)], text);
 }
 
-function flag(name: string, on: boolean): androidxml.Attr {
+function flag(name: string, on: bool): androidxml.Attr {
   return attr(name, androidxml.BOOLEAN, if (on) { -1 } else { 0 });
 }
 
@@ -523,7 +523,7 @@ function features(app: App): Feature[] {
   let out: Feature[] = [];
   if (app.tv) {
     for name in [LEANBACK, TOUCHSCREEN] {
-      if (!app.features.any((f: Feature): boolean => f.name == name)) {
+      if (!app.features.any((f: Feature): bool => f.name == name)) {
         out = out.append(Feature { name: name, required: false, version: -1 });
       }
     }
@@ -827,7 +827,7 @@ pub function resource_id(app: App, kind: string, key: string): i32 {
 }
 
 // True when the app has a resource.
-pub function has_resources(app: App): boolean {
+pub function has_resources(app: App): bool {
   return !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app) || service_xml(app).len() > 0 || iconed(app).len() > 0 || app.usb.len() > 0;
 }
 
@@ -928,7 +928,7 @@ pub function widget_info(): androidxml.Element {
 // pages can map it, and 4 bytes for the rest. The 0xd935 extra field holds
 // the padding, as zipalign writes it. A deflated entry has method 8.
 
-pub struct Entry { name: string, data: u8[], deflated: boolean }
+pub struct Entry { name: string, data: u8[], deflated: bool }
 
 pub struct Zip { body: u8[], central: u8[], count: i32 }
 

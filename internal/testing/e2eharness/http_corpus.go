@@ -67,7 +67,7 @@ import "std/hex";
 import "std/i32";
 import "std/string";
 
-function flag(b: boolean): string {
+function flag(b: bool): string {
     if (b) { return "1"; }
     return "0";
 }

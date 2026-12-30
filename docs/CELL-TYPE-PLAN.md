@@ -9,7 +9,7 @@ Date: 2026-06-07 (scalar-array extension 2026-10-06, composite extension
 ## The rule today
 
 `Cell[T]` admits every **cycle-free** `T`: a type built only from scalars
-(integers, floats, `boolean`, `char`), `string`, arrays, tuples, `Map[K, V]`,
+(integers, floats, `bool`, `char`), `string`, arrays, tuples, `Map[K, V]`,
 and structs and enums whose fields and payloads are built the same way.
 Recursive types are fine. The element is refused (E057) when any part of it
 is a function type, a `Cell`, `dyn Trait`, a type parameter, a borrowed view
@@ -55,7 +55,7 @@ fresh value, so snapshots hold by construction.
 ## The scalar-array extension (2026-10-06)
 
 It admitted **Cell[T[]]** for scalar `T`: `u8`, `i32`, `u32`,
-`i64`, `u64`, `usize`, `f32`, `f64` and `boolean`. See
+`i64`, `u64`, `usize`, `f32`, `f64` and `bool`. See
 [the scalar-array specification](contexts/compiler/specs/scalar-array-cells.md)
 for that contract. The earlier
 [byte-array slice](contexts/compiler/specs/byte-array-cells.md) also migrated

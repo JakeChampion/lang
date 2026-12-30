@@ -32,7 +32,7 @@ function test_fonts(): text.Fonts {
   return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
 }
 
-function screen(dark: boolean): ui.Screen {
+function screen(dark: bool): ui.Screen {
   return ui.Screen { w: W, h: H, d: 2.0, dark: dark, theme: ui.theme(dark), left: 0, top: 24, right: 0, bottom: 48, font: 1.0, rtl: false };
 }
 
@@ -96,7 +96,7 @@ function gpu_frame(own p: painter.Painter, passes: scene.Pass[], background: i32
 }
 
 // The frames match. With UI_CHECK_PNG set, it writes both as PNG files.
-function same(got: draw.Frame, want: draw.Frame, name: string): boolean {
+function same(got: draw.Frame, want: draw.Frame, name: string): bool {
   if let Some(out) = env("UI_CHECK_PNG") {
     let a = testkit.save_png(got, out + "/" + name + "-gpu.png");
     let b = testkit.save_png(want, out + "/" + name + "-cpu.png");

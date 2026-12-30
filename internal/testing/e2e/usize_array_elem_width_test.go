@@ -9,7 +9,7 @@ import (
 )
 
 func TestUsizeArrayElementsKeepTheirHighWord(t *testing.T) {
-	const prelude = `function same(a: usize, b: usize): boolean { return (a as u64) == (b as u64); }
+	const prelude = `function same(a: usize, b: usize): bool { return (a as u64) == (b as u64); }
 function first(xs: usize[]): usize { return xs[0]; }
 function main(): i32 {
     let seed: u64 = 8589934599 as u64;

@@ -167,7 +167,7 @@ import "std/rand";
 import "std/video/frame";
 import "std/video/qtrle";
 
-function peer(initiator: boolean): noise.Handshake {
+function peer(initiator: bool): noise.Handshake {
   let Ok(s) = noise.setup("Noise_XX_25519_ChaChaPoly_SHA256", initiator) else { eprint("setup"); exit(1); };
   let Ok(k) = s.with_static_key(rand.bytes(32)) else { eprint("static"); exit(1); };
   let Ok(h) = k.start() else { eprint("start"); exit(1); };

@@ -58,18 +58,18 @@ func TestSelfHostWitValtypeRoundTrip(t *testing.T) {
 }
 
 const witValtypeSelfTestMain = `
-function wit_eq(a: i32[], b: i32[]): boolean {
+function wit_eq(a: i32[], b: i32[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) { if (a[i] != b[i]) { return false; } i = i + 1; }
     return true;
 }
-function wit_rt_def(v: i32[]): boolean {
+function wit_rt_def(v: i32[]): bool {
     let r: WitDefR = wit_decode_def(v, 0);
     if (r.next != v.len()) { return false; }
     return wit_eq(wit_encode_def([], r.def), v);
 }
-function wit_rt_func(v: i32[]): boolean {
+function wit_rt_func(v: i32[]): bool {
     let r: WitFuncR = wit_decode_func(v, 0);
     if (r.next != v.len()) { return false; }
     return wit_eq(wit_encode_func([], r.fn), v);
@@ -111,7 +111,7 @@ func witPayloadFunc(t *testing.T, fn, world string) string {
 }
 
 const witWorldSelfTestMain = `
-function wit_eq2(a: i32[], b: i32[]): boolean {
+function wit_eq2(a: i32[], b: i32[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) { if ((a[i] as i32) != (b[i] as i32)) { return false; } i = i + 1; }
@@ -292,7 +292,7 @@ function wit_ly_whole(n: i32): string[] {
     while (i < n) { o = o.append(""); i = i + 1; }
     return o;
 }
-function wit_ly_at(found: Option[i32], want: i32): boolean {
+function wit_ly_at(found: Option[i32], want: i32): bool {
     return match (found) { Some(i) => i == want, None => false };
 }
 function main(): i32 {

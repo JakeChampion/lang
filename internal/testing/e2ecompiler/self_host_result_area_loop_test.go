@@ -35,7 +35,7 @@ func TestSelfHostResultAreaLoop(t *testing.T) {
 
 const resultAreaLoopMain = `import "std/bench";
 
-struct Out { output: u8[], data: u8[], events: i32[], closed: boolean }
+struct Out { output: u8[], data: u8[], events: i32[], closed: bool }
 struct Conn { id: i32, buf: u8[] }
 struct Absorbed { conn: Conn, out: Out }
 struct Run { conn: Conn, out: Out }

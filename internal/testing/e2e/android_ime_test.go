@@ -59,7 +59,7 @@ pub function on_insets(e: usize, view: usize, insets: usize): usize {
 pub function on_touch(e: usize, view: usize, motion: usize): i32 {
   return ime.touched(jni.Env { ptr: e }, view, motion) as i32;
 }
-function flag(on: boolean): i32 {
+function flag(on: bool): i32 {
   return if (on) { 1 } else { 0 };
 }
 pub function do_commit(ctx: usize): i32 {

@@ -213,7 +213,7 @@ function parse_imax(s: string): (i64, i32) {
   return (mag as i64, 0);
 }
 
-function number_option(value: string, what: string, min: i64, max: i64, min_range: boolean, max_quiet: boolean): i64 {
+function number_option(value: string, what: string, min: i64, max: i64, min_range: bool, max_quiet: bool): i64 {
   let r: (i64, i32) = parse_imax(value);
   if (r.1 == 1) {
     gnu.error("invalid " + what + ": " + gnu.quote(value));
@@ -252,7 +252,7 @@ struct Opts {
   start: i64,
   incr: i64,
   join_blank: i64,
-  renumber: boolean,
+  renumber: bool,
   del1: u8[],
   del2: u8[],
   del3: u8[],
@@ -300,7 +300,7 @@ function push_lineno(h: usize, n: i64, o: Opts): void {
   buf_push_decimal(h, mag);
 }
 
-struct State { section: i32, line_no: i64, blanks: i64, over: boolean, status: i32 }
+struct State { section: i32, line_no: i64, blanks: i64, over: bool, status: i32 }
 
 function section_header(): i32 {
   return 0;
@@ -344,12 +344,12 @@ function check_section(buf: u8[], lo: i32, hi: i32, o: Opts): i32 {
   return -1;
 }
 
-function span_is(buf: u8[], lo: i32, hi: i32, s: u8[]): boolean {
+function span_is(buf: u8[], lo: i32, hi: i32, s: u8[]): bool {
   let n = hi - lo;
   return n == s.len() && __mismatch_bytes(buf, lo, s, 0, n) == n;
 }
 
-function numbered(buf: u8[], lo: i32, hi: i32, st: State, sty: Style, o: Opts): (boolean, i64) {
+function numbered(buf: u8[], lo: i32, hi: i32, st: State, sty: Style, o: Opts): (bool, i64) {
   if (sty.kind == style_none()) {
     return (false, st.blanks);
   }
@@ -372,7 +372,7 @@ function numbered(buf: u8[], lo: i32, hi: i32, st: State, sty: Style, o: Opts): 
   return (false, run);
 }
 
-function numbered_here(buf: u8[], lo: i32, hi: i32, st: State, o: Opts): (boolean, i64) {
+function numbered_here(buf: u8[], lo: i32, hi: i32, st: State, o: Opts): (bool, i64) {
   if (st.section == section_header()) {
     return numbered(buf, lo, hi, st, o.header, o);
   }
@@ -395,7 +395,7 @@ function proc_line(buf: u8[], lo: i32, hi: i32, st0: State, o: Opts, w0: io_buff
     }
     return Emit { st: next, w: gnu.put(w, "\n") };
   }
-  let r: (boolean, i64) = numbered_here(buf, lo, hi, st, o);
+  let r: (bool, i64) = numbered_here(buf, lo, hi, st, o);
   st = State { ...st, blanks: r.1 };
   if (!r.0) {
     let hb = w.handle();
@@ -426,14 +426,14 @@ function proc_line(buf: u8[], lo: i32, hi: i32, st0: State, o: Opts, w0: io_buff
   return Emit { st: st, w: w };
 }
 
-function fast_style(kind: i32, o: Opts): boolean {
+function fast_style(kind: i32, o: Opts): bool {
   if (kind == style_all()) {
     return o.join_blank <= 1 as i64;
   }
   return true;
 }
 
-function matches_here(buf: u8[], lo: i32, hi: i32, st: State, o: Opts): boolean {
+function matches_here(buf: u8[], lo: i32, hi: i32, st: State, o: Opts): bool {
   if (st.section == section_header()) {
     return o.header.re.search_range_bytes(buf, lo, hi);
   }
@@ -460,7 +460,7 @@ function field_for(q: i64, o: Opts): Field {
   return Field { q: q, head: slice_unchecked(o.pad, 0, need) + digits, tail: o.sep };
 }
 
-function next_line_no(n: i64, incr: i64): (boolean, i64) {
+function next_line_no(n: i64, incr: i64): (bool, i64) {
   if (incr >= 0 as i64) {
     if (n > 9223372036854775807 as i64 - incr) {
       return (false, n);
@@ -495,7 +495,7 @@ function fast_lines(buf: u8[], pos0: i32, st: State, o: Opts, w0: io_buffered.Bu
     if (kind == style_none() || kind == style_nonempty() && j == pos || kind == style_regex() && !matches_here(buf, pos, j, st, o)) {
       buf_push(h, o.blank);
     } else {
-      let nx: (boolean, i64) = next_line_no(line_no, incr);
+      let nx: (bool, i64) = next_line_no(line_no, incr);
       if (!nx.0) {
         break;
       }

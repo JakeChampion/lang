@@ -27,7 +27,7 @@ const RUNS: i32 = 15;
 
 // A frame with the modules `m` of `cols` columns in its middle. A module is
 // `wide` pixels by `tall` pixels.
-function frame(m: [boolean], cols: i32, wide: i32, tall: i32): vision.Gray {
+function frame(m: [bool], cols: i32, wide: i32, tall: i32): vision.Gray {
   let pixels = __alloc_u8(WIDTH * HEIGHT);
   for i in 0..WIDTH * HEIGHT {
     pixels = pixels.with(i, 200u8);

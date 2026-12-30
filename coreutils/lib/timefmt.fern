@@ -59,7 +59,7 @@ function width_add(h: usize, text: string, width: i32, pad: i32): void {
   buf_push(h, text);
 }
 
-function cased(s: string, up: boolean, low: boolean): string {
+function cased(s: string, up: bool, low: bool): string {
   if (low) {
     return lower_ascii(s);
   }
@@ -181,7 +181,7 @@ function digits_of(v: i64, mask: i32): string {
   return unsafe { string_from_bytes_unchecked(rev) };
 }
 
-function number(h: usize, digits: string, negative: boolean, sign_always: boolean, width_in: i32, pad_in: i32, d: i32): void {
+function number(h: usize, digits: string, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): void {
   let width = number_sign(h, digits.len(), negative, sign_always, width_in, pad_in, d);
   width_add(h, digits, width, pad_or_zero(pad_in));
 }
@@ -193,7 +193,7 @@ function pad_or_zero(pad: i32): i32 {
   return pad;
 }
 
-function number_sign(h: usize, ndigits: i32, negative: boolean, sign_always: boolean, width_in: i32, pad_in: i32, d: i32): i32 {
+function number_sign(h: usize, ndigits: i32, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): i32 {
   let pad = pad_or_zero(pad_in);
   let width = width_in;
   if (width < 0) {
@@ -231,7 +231,7 @@ function digit_count(v: i64): i32 {
   return n;
 }
 
-function plain_number(h: usize, v: i64, negative: boolean, sign_always: boolean, width_in: i32, pad_in: i32, d: i32): void {
+function plain_number(h: usize, v: i64, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): void {
   let n = digit_count(v);
   let width = number_sign(h, n, negative, sign_always, width_in, pad_in, d);
   let pad = pad_or_zero(pad_in);
@@ -251,9 +251,9 @@ function plain_number(h: usize, v: i64, negative: boolean, sign_always: boolean,
   buf_push_decimal(h, v as u64);
 }
 
-struct Spec { pad: i32, width: i32, up: boolean, low: boolean, change: boolean, modifier: i32, c: i32, at: i32, end: i32 }
+struct Spec { pad: i32, width: i32, up: bool, low: bool, change: bool, modifier: i32, c: i32, at: i32, end: i32 }
 
-function parse_spec(fmt: u8[], i: i32, upcase: boolean, width: i32): Spec {
+function parse_spec(fmt: u8[], i: i32, upcase: bool, width: i32): Spec {
   let pad = pad_zero();
   let up = upcase;
   let change = false;
@@ -305,7 +305,7 @@ function parse_spec(fmt: u8[], i: i32, upcase: boolean, width: i32): Spec {
   return Spec { pad: pad, width: w, up: up, low: false, change: change, modifier: modifier, c: c, at: i, end: j };
 }
 
-function yearish(h: usize, s: Spec, v: i64, negative: boolean, d: i32, yr_spec: i32): void {
+function yearish(h: usize, s: Spec, v: i64, negative: bool, d: i32, yr_spec: i32): void {
   let pad = s.pad;
   if (pad == pad_zero()) {
     pad = yr_spec;
@@ -395,7 +395,7 @@ function nanoseconds(h: usize, s: Spec, nsec: i64): void {
   width_add(h, "", width - ndigs, pad);
 }
 
-function century(tm: Tm): (i64, boolean) {
+function century(tm: Tm): (i64, bool) {
   let tm_year = tm.year - 1900 as i64;
   let negative = tm_year < 0 as i64 - 1900 as i64;
   let adjust: i64 = 0;
@@ -421,7 +421,7 @@ pub function c_year(year: i64): string {
   return c_int(c_int(year - 1900 as i64) + 1900 as i64).to_string();
 }
 
-pub function apple_yconv(tm_year: i64, yy: boolean): string {
+pub function apple_yconv(tm_year: i64, yy: bool): string {
   let trail = tm_year % (100 as i64);
   let lead = tm_year / (100 as i64) + 19 as i64;
   if (trail < 0 as i64 && lead > 0 as i64) {
@@ -467,11 +467,11 @@ function two_digit_year(y: i64): i64 {
   return yy;
 }
 
-function is_e(s: Spec): boolean {
+function is_e(s: Spec): bool {
   return s.modifier == 69;
 }
 
-function is_o(s: Spec): boolean {
+function is_o(s: Spec): bool {
   return s.modifier == 79;
 }
 
@@ -484,11 +484,11 @@ function subformat(h: usize, s: Spec, sub: string, tm: Tm, t: i64, nsec: i64, yr
   width_add(h, inner, s.width, s.pad);
 }
 
-function text(h: usize, s: Spec, value: string, up: boolean, low: boolean): void {
+function text(h: usize, s: Spec, value: string, up: bool, low: bool): void {
   width_add(h, cased(value, up, low), s.width, s.pad);
 }
 
-function convert(h: usize, s: Spec, tm: Tm, t: i64, nsec: i64, yr_spec: i32): boolean {
+function convert(h: usize, s: Spec, tm: Tm, t: i64, nsec: i64, yr_spec: i32): bool {
   let c = s.c;
   let year = tm.year;
   let e = is_e(s);
@@ -533,7 +533,7 @@ function convert(h: usize, s: Spec, tm: Tm, t: i64, nsec: i64, yr_spec: i32): bo
       text(h, s, c_century(year), false, false);
       return true;
     }
-    let cen: (i64, boolean) = century(tm);
+    let cen: (i64, bool) = century(tm);
     yearish(h, s, cen.0, cen.1, 2, yr_spec);
     return true;
   }
@@ -763,7 +763,7 @@ function padded(lo: i32, hi: i32, s: Spec): Piece {
   return Piece { kind: 1, lo: lo, hi: hi, s: s, colons: 0 };
 }
 
-function compile_with(fmt: u8[], upcase: boolean, width0: i32): Format {
+function compile_with(fmt: u8[], upcase: bool, width0: i32): Format {
   let ps: Piece[] = [];
   let i = 0;
   let width = width0;
@@ -880,7 +880,7 @@ function render(f: Format, tm: Tm, t: i64, nsec: i64, yr_spec: i32): string {
   return text;
 }
 
-function format_with(fmt: string, tm: Tm, t: i64, nsec: i64, upcase: boolean, yr_spec: i32, width0: i32): string {
+function format_with(fmt: string, tm: Tm, t: i64, nsec: i64, upcase: bool, yr_spec: i32, width0: i32): string {
   return render(compile_with(fmt.bytes(), upcase, width0), tm, t, nsec, yr_spec);
 }
 

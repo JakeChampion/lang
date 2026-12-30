@@ -29,7 +29,7 @@ function describe(t: lexer.Tok): string {
   return f"'{t.text}'";
 }
 
-struct EParse { node: ast.Expr, pos: i32, ok: boolean, err: diag.Diag }
+struct EParse { node: ast.Expr, pos: i32, ok: bool, err: diag.Diag }
 
 function eok(n: ast.Expr, pos: i32): EParse {
   return EParse { node: n, pos: pos, ok: true, err: no_diag() };
@@ -40,7 +40,7 @@ function eerr(msg: string, t: lexer.Tok, pos: i32): EParse {
   return EParse { node: dummy, pos: pos, ok: false, err: diag.at(msg, t.line, t.col) };
 }
 
-struct AParse { args: ast.Expr[], pos: i32, ok: boolean, err: diag.Diag }
+struct AParse { args: ast.Expr[], pos: i32, ok: bool, err: diag.Diag }
 
 function parse_args(toks: lexer.Tok[], i: i32): AParse {
   let args: ast.Expr[] = [];
@@ -197,7 +197,7 @@ function parse_mul(toks: lexer.Tok[], i: i32): EParse {
   return parse_left_assoc(toks, i, ["*", "/"], false);
 }
 
-function parse_left_assoc(toks: lexer.Tok[], i: i32, ops: string[], additive: boolean): EParse {
+function parse_left_assoc(toks: lexer.Tok[], i: i32, ops: string[], additive: bool): EParse {
   let left = parse_operand(toks, i, additive);
   if (!left.ok) {
     return left;
@@ -216,7 +216,7 @@ function parse_left_assoc(toks: lexer.Tok[], i: i32, ops: string[], additive: bo
   return eok(node, pos);
 }
 
-function parse_operand(toks: lexer.Tok[], i: i32, additive: boolean): EParse {
+function parse_operand(toks: lexer.Tok[], i: i32, additive: bool): EParse {
   if (additive) {
     return parse_mul(toks, i);
   }
@@ -239,7 +239,7 @@ pub function parse_expr(toks: lexer.Tok[], i: i32): EParse {
   return parse_or(toks, i);
 }
 
-struct SParse { node: ast.Stmt, pos: i32, ok: boolean, err: diag.Diag, errs: diag.Diag[] }
+struct SParse { node: ast.Stmt, pos: i32, ok: bool, err: diag.Diag, errs: diag.Diag[] }
 
 function sok(n: ast.Stmt, pos: i32): SParse {
   let none: diag.Diag[] = [];
@@ -262,7 +262,7 @@ function serr_from(d: diag.Diag, pos: i32): SParse {
   return SParse { node: dummy, pos: pos, ok: false, err: d, errs: none };
 }
 
-struct BParse { blk: ast.Block, pos: i32, ok: boolean, err: diag.Diag, errs: diag.Diag[] }
+struct BParse { blk: ast.Block, pos: i32, ok: bool, err: diag.Diag, errs: diag.Diag[] }
 
 function expect_semi(toks: lexer.Tok[], pos: i32, what: string): SParse {
   let t = at(toks, pos);
@@ -501,7 +501,7 @@ function stmt_keywords(): string[] {
   return ["set", "unset", "if", "return", "call", "new", "include"];
 }
 
-function is_keyword_stmt(w: string): boolean {
+function is_keyword_stmt(w: string): bool {
   return cmp.contains(stmt_keywords(), w);
 }
 
@@ -572,7 +572,7 @@ pub function parse_block(toks: lexer.Tok[], i: i32): BParse {
   return BParse { blk: done, pos: pos + 1, ok: true, err: no_diag(), errs: errs };
 }
 
-struct PParse { blk: ast.PropBlock, pos: i32, ok: boolean, err: diag.Diag }
+struct PParse { blk: ast.PropBlock, pos: i32, ok: bool, err: diag.Diag }
 
 function perr(msg: string, t: lexer.Tok, pos: i32, props: ast.Prop[]): PParse {
   let blk = ast.PropBlock { props: props, line: t.line, col: t.col };
@@ -634,7 +634,7 @@ function parse_prop(toks: lexer.Tok[], i: i32, props: ast.Prop[]): PParse {
   return PParse { blk: ast.PropBlock { props: props.append(ep), line: name.line, col: name.col }, pos: v.pos + 1, ok: true, err: no_diag() };
 }
 
-struct DParse { decl: ast.Decl, pos: i32, ok: boolean, err: diag.Diag, errs: diag.Diag[] }
+struct DParse { decl: ast.Decl, pos: i32, ok: bool, err: diag.Diag, errs: diag.Diag[] }
 
 function dok(d: ast.Decl, pos: i32, errs: diag.Diag[]): DParse {
   return DParse { decl: d, pos: pos, ok: true, err: no_diag(), errs: errs };
@@ -754,7 +754,7 @@ function parse_sub(toks: lexer.Tok[], i: i32): DParse {
   return dok(d, body.pos, body.errs);
 }
 
-struct EntryParse { entry: ast.AclEntry, pos: i32, ok: boolean, err: diag.Diag }
+struct EntryParse { entry: ast.AclEntry, pos: i32, ok: bool, err: diag.Diag }
 
 function parse_acl_entry(toks: lexer.Tok[], i: i32): EntryParse {
   let start = at(toks, i);

@@ -1,7 +1,7 @@
 import "std/test";
 import "std/string";
 
-function triple_is(t: (string, string, string), a: string, b: string, c: string): boolean {
+function triple_is(t: (string, string, string), a: string, b: string, c: string): bool {
   return t.0 == a && t.1 == b && t.2 == c;
 }
 

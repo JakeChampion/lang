@@ -18,12 +18,12 @@ impl Iterator[i32] for Range {
         return Some((self.lo, Range { lo: self.lo + 1, hi: self.hi }));
     }
 }
-pub function position[T, I: Iterator[T]](it: I, pred: (T) => boolean): Option[i32] {
+pub function position[T, I: Iterator[T]](it: I, pred: (T) => bool): Option[i32] {
     let cur = it; let i = 0; let go = true;
     while (go) { match (cur.next()) { Some(t) => { if (pred(t.0)) { return Some(i); } i = i + 1; cur = t.1; }, None => { go = false; }, } }
     return None;
 }
-pub function count_where[T, I: Iterator[T]](it: I, pred: (T) => boolean): i32 {
+pub function count_where[T, I: Iterator[T]](it: I, pred: (T) => bool): i32 {
     let cur = it; let n = 0; let go = true;
     while (go) { match (cur.next()) { Some(t) => { if (pred(t.0)) { n = n + 1; } cur = t.1; }, None => { go = false; }, } }
     return n;
@@ -35,10 +35,10 @@ var iterPositionCountWhereCases = []struct {
 	main string
 	want int
 }{
-	{"position-hit", `function main(): i32 { match (position(range(0, 10), (x: i32): boolean => { return x * x > 8; })) { Some(i) => { return i; }, None => { return 9; } } }`, 3},
-	{"position-miss", `function main(): i32 { match (position(range(0, 4), (x: i32): boolean => { return x > 99; })) { Some(i) => { return i; }, None => { return 5; } } }`, 5},
-	{"count", `function main(): i32 { return count_where(range(0, 10), (x: i32): boolean => { return x % 3 == 0; }); }`, 4},
-	{"count-none", `function main(): i32 { return count_where(range(0, 5), (x: i32): boolean => { return x > 99; }) + 7; }`, 7},
+	{"position-hit", `function main(): i32 { match (position(range(0, 10), (x: i32): bool => { return x * x > 8; })) { Some(i) => { return i; }, None => { return 9; } } }`, 3},
+	{"position-miss", `function main(): i32 { match (position(range(0, 4), (x: i32): bool => { return x > 99; })) { Some(i) => { return i; }, None => { return 5; } } }`, 5},
+	{"count", `function main(): i32 { return count_where(range(0, 10), (x: i32): bool => { return x % 3 == 0; }); }`, 4},
+	{"count-none", `function main(): i32 { return count_where(range(0, 5), (x: i32): bool => { return x > 99; }) + 7; }`, 7},
 }
 
 func iterPositionCountWhereProg(mainBody string) string {
@@ -77,9 +77,9 @@ func TestNativeIterPositionCountWhereModule(t *testing.T) {
 	src := `import "core/iter" as iter;
 function main(): i32 {
     let p = 0;
-    match (iter.position(iter.range(0, 10), (x: i32): boolean => { return x * x > 8; })) { Some(i) => { p = i; }, None => {} }  // 3
-    let c = iter.count_where(iter.range(0, 10), (x: i32): boolean => { return x % 3 == 0; });                                  // 4
-    match (iter.position(iter.range(0, 4), (x: i32): boolean => { return x > 99; })) { Some(_) => { return 1; }, None => {} }
+    match (iter.position(iter.range(0, 10), (x: i32): bool => { return x * x > 8; })) { Some(i) => { p = i; }, None => {} }  // 3
+    let c = iter.count_where(iter.range(0, 10), (x: i32): bool => { return x % 3 == 0; });                                  // 4
+    match (iter.position(iter.range(0, 4), (x: i32): bool => { return x > 99; })) { Some(_) => { return 1; }, None => {} }
     return p * 10 + c;                                                                                                          // 30+4 = 34
 }
 `

@@ -162,7 +162,7 @@ func TestSelfHostRingEventLoop(t *testing.T) {
 			}
 			source := "import \"./event_loop_ring\";\n" + fixtures.String() + `
 function snapshot(s:event_loop_ring.State):event_loop_ring.State{return s;}
-function matches(s:event_loop_ring.State,v:i64[]):boolean {
+function matches(s:event_loop_ring.State,v:i64[]):bool {
  if(s.live as i64!=v[0] || s.ok!=v[1] || s.missing!=v[2] || s.full!=v[3] || s.dropped!=v[4] || s.input.count as i64!=v[5] || s.output.count as i64!=v[6]){return false;}
  let id:i32=0;while(id<9){let at:i32=event_loop_ring.lookup(s,id as i64);if(at<0){if(v[7+id*2]!=0i64){return false;}}else{if(v[7+id*2]!=1i64 || s.table[s.entries+at]!=v[8+id*2]){return false;}}id=id+1;}
  let at:i32=25;let i:i32=0;

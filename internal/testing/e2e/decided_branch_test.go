@@ -25,16 +25,16 @@ enum Chain {
 
 enum Pick {
   Plain,
-  Flagged(boolean, i32),
+  Flagged(bool, i32),
 }
 
-struct Rec { n: i64, res: Result[i32, i32], ok: boolean }
+struct Rec { n: i64, res: Result[i32, i32], ok: bool }
 
 function same[T](x: T): T {
   return x;
 }
 
-function is_red(t: Tree): boolean {
+function is_red(t: Tree): bool {
   match (t) {
     Node(Red(), _, _, _) => {
       return true;

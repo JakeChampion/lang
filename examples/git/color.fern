@@ -76,7 +76,7 @@ pub function decoration(kind: i32): string {
 // The value of one color word, as `parse_color` of git reads it: the
 // code for the foreground, with `background` the code for the
 // background. Normal is an empty code. An unknown word gives none.
-function color_word(word: string, background: boolean): Option[string] {
+function color_word(word: string, background: bool): Option[string] {
   let names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
   let base = if (background) { 40 } else { 30 };
   if (word == "normal") {
@@ -185,7 +185,7 @@ pub function parse(spec: string): Option[string] {
   if (words.len() == 1 && words[0] == "reset") {
     return Some(RESET);
   }
-  let attrs: boolean[] = __alloc_i32(32).map((v: i32): boolean => false);
+  let attrs: bool[] = __alloc_i32(32).map((v: i32): bool => false);
   let fg = "";
   let bg = "";
   let colors = 0;

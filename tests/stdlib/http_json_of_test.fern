@@ -3,7 +3,7 @@ import "std/http";
 import "std/json";
 
 @derive(json.Json)
-struct User { id: i32, name: string, admin: boolean }
+struct User { id: i32, name: string, admin: bool }
 
 function header(resp: HttpResponse, name: string): string {
   match (resp.headers.get(name)) {

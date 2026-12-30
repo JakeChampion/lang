@@ -29,9 +29,9 @@ function help_text(): string {
   return out;
 }
 
-struct Settings { sep: u8[], before: boolean, regex: boolean, re: bre.Bre }
+struct Settings { sep: u8[], before: bool, regex: bool, re: bre.Bre }
 
-struct Out { w: Writer, buf: usize, ok: boolean }
+struct Out { w: Writer, buf: usize, ok: bool }
 
 function write_size(): i32 {
   return 8192;
@@ -82,9 +82,9 @@ function initial_read_size(): i64 {
   return 8192 as i64;
 }
 
-struct Src { r: Reader, held: u8[], seekable: boolean }
+struct Src { r: Reader, held: u8[], seekable: bool }
 
-function read_block(src: Src, name: string, at: i64, n: i64, o: Out): (Out, u8[], boolean) {
+function read_block(src: Src, name: string, at: i64, n: i64, o: Out): (Out, u8[], bool) {
   let out = o;
   let empty: u8[] = [];
   if (!src.seekable) {
@@ -156,7 +156,7 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
   if (!src.seekable && !s.regex) {
     file_pos = 0 as i64;
   } else {
-    let rb: (Out, u8[], boolean) = read_block(src, name, file_pos, block, out);
+    let rb: (Out, u8[], bool) = read_block(src, name, file_pos, block, out);
     out = rb.0;
     if (!rb.2) {
       return out;
@@ -220,7 +220,7 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
         block = file_pos;
         file_pos = 0 as i64;
       }
-      let next: (Out, u8[], boolean) = read_block(src, name, file_pos, block, out);
+      let next: (Out, u8[], bool) = read_block(src, name, file_pos, block, out);
       out = next.0;
       if (!next.2) {
         return out;

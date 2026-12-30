@@ -37,8 +37,8 @@ function wide(n: i32): i64[] { return [n as i64, -1i64]; }
 @export("fern:test/bytes", "text")
 function text(n: i32): string { return "number " + n.to_string(); }
 @export("fern:test/bytes", "invert")
-function invert(data: boolean[]): boolean[] {
-  let out: boolean[] = [];
+function invert(data: bool[]): bool[] {
+  let out: bool[] = [];
   for x in data { out = out.append(!x); }
   return out;
 }

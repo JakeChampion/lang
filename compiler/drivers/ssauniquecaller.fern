@@ -3,13 +3,13 @@ import "../ssaprepare";
 import "../ssa";
 import "std/string";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function check(text: string, arch: string, f: ssa.SFunc, expected: boolean): void {
+function check(text: string, arch: string, f: ssa.SFunc, expected: bool): void {
   let p = caller.check_body(text, arch, f);
   let rows = caller.check_lines(text.split("\n"), arch, f);
   require(rows.ok == p.ok && rows.function_name == p.function_name && rows.message == p.message, 188);
@@ -59,7 +59,7 @@ function indexed_paths(text: string, arch: string, f: ssa.SFunc): void {
   check(change(text, reg, reg + jump + "\n"), arch, f, false);
 }
 
-pub function run(row: ssaprepare.Emitted, aligned: boolean): void {
+pub function run(row: ssaprepare.Emitted, aligned: bool): void {
   let f = row.body.formed.f;
   let text = row.assembly;
   let arch = row.context.architecture;

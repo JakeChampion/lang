@@ -3,13 +3,13 @@ import "core/cmp";
 @derive(cmp.Debug, cmp.Eq)
 pub enum PaletteError { Depth, Palette, Transparency, Shape, Index, Limit, Cancelled }
 
-pub struct IndexedPalette { rgba: u8[], depth: i32, has_alpha: boolean }
+pub struct IndexedPalette { rgba: u8[], depth: i32, has_alpha: bool }
 
-function valid_depth(depth: i32): boolean {
+function valid_depth(depth: i32): bool {
   return depth == 1 || depth == 2 || depth == 4 || depth == 8;
 }
 
-function table_shape(colors: [u8], alpha: [u8], has_alpha: boolean, depth: i32): Result[void, PaletteError] {
+function table_shape(colors: [u8], alpha: [u8], has_alpha: bool, depth: i32): Result[void, PaletteError] {
   if (!valid_depth(depth)) {
     return Err(PaletteError.Depth);
   }
@@ -23,7 +23,7 @@ function table_shape(colors: [u8], alpha: [u8], has_alpha: boolean, depth: i32):
 }
 
 // PLTE triples and optional tRNS bytes retain their exact sample values.
-pub function prepare(colors: [u8], alpha: [u8], has_alpha: boolean, depth: i32, cancelled: () => boolean): Result[IndexedPalette, PaletteError] {
+pub function prepare(colors: [u8], alpha: [u8], has_alpha: bool, depth: i32, cancelled: () => bool): Result[IndexedPalette, PaletteError] {
   table_shape(colors, alpha, has_alpha, depth)?;
   if (cancelled()) {
     return Err(PaletteError.Cancelled);
@@ -62,7 +62,7 @@ function sample(row: [u8], x: i32, depth: i32): i32 {
   return row[x / per_byte] as i32 >> shift & (1 << depth) - 1;
 }
 
-pub function validate_row(row: [u8], width: i32, palette: IndexedPalette, cancelled: () => boolean): Result[void, PaletteError] {
+pub function validate_row(row: [u8], width: i32, palette: IndexedPalette, cancelled: () => bool): Result[void, PaletteError] {
   row_shape(row, width, palette)?;
   if (cancelled()) {
     return Err(PaletteError.Cancelled);
@@ -89,7 +89,7 @@ function output_size(width: i32, channels: i32, max_output_bytes: i32): Result[i
   return Ok(output_bytes as i32);
 }
 
-pub function expand_row(row: [u8], width: i32, palette: IndexedPalette, max_output_bytes: i32, cancelled: () => boolean): Result[u8[], PaletteError] {
+pub function expand_row(row: [u8], width: i32, palette: IndexedPalette, max_output_bytes: i32, cancelled: () => bool): Result[u8[], PaletteError] {
   row_shape(row, width, palette)?;
   let channels = if (palette.has_alpha) { 4 } else { 3 };
   let output_bytes = output_size(width, channels, max_output_bytes)?;

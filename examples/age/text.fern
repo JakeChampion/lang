@@ -23,11 +23,11 @@ pub function ascii(b: [u8]): string {
 }
 
 // Go's utf8.Valid.
-pub function valid_utf8(b: [u8]): boolean {
+pub function valid_utf8(b: [u8]): bool {
   return utf8.from_bytes(b).is_ok();
 }
 
-pub function has_prefix(b: [u8], p: string): boolean {
+pub function has_prefix(b: [u8], p: string): bool {
   if (b.len() < p.len()) {
     return false;
   }
@@ -39,7 +39,7 @@ pub function has_prefix(b: [u8], p: string): boolean {
   return true;
 }
 
-pub function equals(b: [u8], s: string): boolean {
+pub function equals(b: [u8], s: string): bool {
   return b.len() == s.len() && has_prefix(b, s);
 }
 
@@ -107,7 +107,7 @@ function hex_digits(own out: u8[], v: i32, n: i32): u8[] {
 // Go's unicode.IsPrint for a rune above U+007F, for the runes that age's
 // messages can meet. The C1 controls and the format characters are not
 // printable.
-function printable(r: i32): boolean {
+function printable(r: i32): bool {
   if (r < 0xa0 || r == 0xad || r == 0xfeff) {
     return false;
   }
@@ -247,7 +247,7 @@ function padded(s: [u8], at: i32, j: i32, value: i32): Quantum {
   return Quantum { next: si, count: j, value: value << 6 * (4 - j), fail: trailing };
 }
 
-function quantum(s: [u8], from: i32, pad: boolean): Quantum {
+function quantum(s: [u8], from: i32, pad: bool): Quantum {
   let si = from;
   let value = 0;
   let j = 0;
@@ -280,7 +280,7 @@ function quantum(s: [u8], from: i32, pad: boolean): Quantum {
 // base64.RawStdEncoding.Strict() when pad is false, with the error offset
 // that Go reports. Go skips "\r" and "\n" in the input. This decoder refuses
 // them, as the age specification requires.
-pub function b64_decode(s: [u8], pad: boolean): Result[u8[], i32] {
+pub function b64_decode(s: [u8], pad: bool): Result[u8[], i32] {
   return b64_decode_with(s, pad, true);
 }
 
@@ -292,7 +292,7 @@ pub function b64_lax(s: [u8]): Result[u8[], i32] {
 
 // The bytes of a quantum after out. A strict decoder refuses bits after the
 // last byte.
-function quantum_bytes(own out: u8[], q: Quantum, strict: boolean): Result[u8[], i32] {
+function quantum_bytes(own out: u8[], q: Quantum, strict: bool): Result[u8[], i32] {
   let b0 = (q.value >> 16 & 255) as u8;
   let b1 = (q.value >> 8 & 255) as u8;
   let b2 = (q.value & 255) as u8;
@@ -311,7 +311,7 @@ function quantum_bytes(own out: u8[], q: Quantum, strict: boolean): Result[u8[],
   return Ok(out.append(b0));
 }
 
-function b64_decode_with(s: [u8], pad: boolean, strict: boolean): Result[u8[], i32] {
+function b64_decode_with(s: [u8], pad: bool, strict: bool): Result[u8[], i32] {
   let out: u8[] = [];
   let si = 0;
   while (si < s.len()) {
@@ -387,7 +387,7 @@ pub function errno_text(e: IoError): string {
 }
 
 // Go's bytes.TrimSpace(b) is empty, for ASCII white space.
-pub function blank(b: [u8]): boolean {
+pub function blank(b: [u8]): bool {
   for c in b {
     if (c != b' ' && c != b'\t' && c != b'\n' && c != b'\r' && c != 11 as u8 && c != 12 as u8) {
       return false;

@@ -20,7 +20,7 @@ function unpinned(): ftp.Server {
   return ftp.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(21), user: parts[2], password: parts[3], root: "", secure: secure(), pin: "" };
 }
 
-function secure(): boolean {
+function secure(): bool {
   return env("FILES_FTP_FINGERPRINT").unwrap_or("").len() > 0;
 }
 
@@ -90,13 +90,13 @@ function test_round_trip(): test.TestOutcome {
   let listed = store.list(remote, "live").unwrap_or([]);
   let down = copied(remote, "live/Ünï up.bin", store.Local, dir + "/down.bin");
   let back = read_file_bytes(dir + "/down.bin").unwrap_or([]);
-  let part = store.read(remote, "live/Ünï up.bin", 70001i64, 5).map((p: smb.Part): boolean => p.data == sent.drop(70001).take(5) && p.size == size as i64).unwrap_or(false);
+  let part = store.read(remote, "live/Ünï up.bin", 70001i64, 5).map((p: smb.Part): bool => p.data == sent.drop(70001).take(5) && p.size == size as i64).unwrap_or(false);
   let removed = remove_dir_all(dir);
   if (up.is_err() || down.is_err()) {
     return test.fail("the copy failed: " + up.err().unwrap_or("") + down.err().unwrap_or(""));
   }
   let sized = listed.len() == 1 && listed[0].name == "Ünï up.bin" && listed[0].size == size as i64 && !listed[0].dir && listed[0].modified > 1700000000i64;
-  return test.assert_eq([wrote, sized, back == sent, part].map((b: boolean): string => b.to_string()).join(" "), "true true true true");
+  return test.assert_eq([wrote, sized, back == sent, part].map((b: bool): string => b.to_string()).join(" "), "true true true true");
 }
 
 function test_folders(): test.TestOutcome {
@@ -107,7 +107,7 @@ function test_folders(): test.TestOutcome {
   let below = store.list(store.Remote(store.Ftp(ftp.Server { ...s, root: "live/c" })), "b").unwrap_or([]).map((e: smb.Entry): string => e.name).join(" ");
   let missing = store.list(remote, "live/none").err().unwrap_or("");
   let gone = store.remove(remote, "live", true).is_ok() && store.list(remote, "live").is_err();
-  return test.assert_eq([made, renamed, gone].map((b: boolean): string => b.to_string()).join(" ") + " " + below + " | " + missing, "true true true note.txt | The server has no such file or folder, or it refused access.");
+  return test.assert_eq([made, renamed, gone].map((b: bool): string => b.to_string()).join(" ") + " " + below + " | " + missing, "true true true note.txt | The server has no such file or folder, or it refused access.");
 }
 
 function main(): i32 {

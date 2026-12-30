@@ -106,8 +106,8 @@ function arrival(a: Socket, b: Socket, n: i32, from: u8[]): i32 {
     let buf: u8[] = zeros(16);
     let tries: i32 = 0;
     while (tries < 400) {
-        let got_a: boolean = udp_count(net.recv_into(a, buf, from)) == n;
-        let got_b: boolean = udp_count(net.recv_into(b, buf, from)) == n;
+        let got_a: bool = udp_count(net.recv_into(a, buf, from)) == n;
+        let got_b: bool = udp_count(net.recv_into(b, buf, from)) == n;
         if (got_a && got_b) { return 3; }
         if (got_a) { return 1; }
         if (got_b) { return 2; }
@@ -391,7 +391,7 @@ function settle(c: Socket): i32 {
     return 0 - 1;
 }
 
-function refused(code: i32): boolean {
+function refused(code: i32): bool {
     return code == errno.ECONNREFUSED;
 }
 

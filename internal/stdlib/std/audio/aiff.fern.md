@@ -48,7 +48,7 @@ function sample_rate(input: [u8], at: i32): Result[i32, pcm.AudioError] {
 // Each compression tag selects one complete scalar sample representation.
 // in24 and in32 carry fixed-width signed integers in big-endian order.
 // fern-lint: allow cyclomatic-complexity
-function encoding(input: [u8], at: i32): Result[(linear.Kind, i32, boolean), pcm.AudioError] {
+function encoding(input: [u8], at: i32): Result[(linear.Kind, i32, bool), pcm.AudioError] {
   if (wire.tag(input, at, "NONE") || wire.tag(input, at, "twos")) {
     return Ok((linear.Signed, 0, false));
   }
@@ -81,7 +81,7 @@ function encoding(input: [u8], at: i32): Result[(linear.Kind, i32, boolean), pcm
 
 // Keep the Pascal compression name and its padding inside the common chunk.
 // fern-lint: allow cyclomatic-complexity
-pub function common_prefix(input: [u8], size: i32, compressed: boolean): Result[Common, pcm.AudioError] {
+pub function common_prefix(input: [u8], size: i32, compressed: bool): Result[Common, pcm.AudioError] {
   if (size < 18 || input.len() < 18 || compressed && (size < 24 || input.len() < 23)) {
     return Err(pcm.Truncated);
   }
@@ -120,7 +120,7 @@ pub function common_prefix(input: [u8], size: i32, compressed: boolean): Result[
 }
 
 // A FORM with zero frames can omit SSND. Anchor its empty range at EOF.
-pub function sound_index(size: i32, desc: Option[Common], sound: i32, sound_bytes: i32, compressed: boolean, version: boolean, limits: pcm.Limits, block_aligned: boolean = false): Result[linear.Index, pcm.AudioError] {
+pub function sound_index(size: i32, desc: Option[Common], sound: i32, sound_bytes: i32, compressed: bool, version: bool, limits: pcm.Limits, block_aligned: bool = false): Result[linear.Index, pcm.AudioError] {
   let Some(description) = desc else {
     return Err(pcm.Header);
   };

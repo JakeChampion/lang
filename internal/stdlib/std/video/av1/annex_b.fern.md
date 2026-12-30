@@ -41,7 +41,7 @@ function extent(input: [u8], at: i32, end: i32): Result[(i32, i32), frame.VideoE
   return Ok((start, start + size as i32));
 }
 
-function frame_unit(input: [u8], start: i32, end: i32, first: boolean, maximum: i32): Result[FrameUnit, frame.VideoError] {
+function frame_unit(input: [u8], start: i32, end: i32, first: bool, maximum: i32): Result[FrameUnit, frame.VideoError] {
   let at = start;
   let units: av1.Unit[] = [];
   while (at < end) {

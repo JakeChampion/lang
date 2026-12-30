@@ -46,7 +46,7 @@ struct Work { first: i32[], second: i32[], first_taps: i32[], second_taps: i32[]
 // The coefficient count is a 5-bit field.
 const MAX_TAPS: i32 = 31;
 
-struct ElementHeader { at: i64, frames: i32, shift: i32, raw: boolean }
+struct ElementHeader { at: i64, frames: i32, shift: i32, raw: bool }
 
 pub function create(configuration: [u8], limits: pcm.Limits): Result[Decoder, pcm.AudioError] {
   let info = config.read(configuration, limits)?;
@@ -180,7 +180,7 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
 
 // Residuals, prediction, and low bits share one checked element extent.
 // fern-lint: allow cyclomatic-complexity
-function compressed_element(input: [u8], info: config.Info, paired: boolean, fields: ElementHeader, own work: Work): Result[(i64, Work), pcm.AudioError] {
+function compressed_element(input: [u8], info: config.Info, paired: bool, fields: ElementHeader, own work: Work): Result[(i64, Work), pcm.AudioError] {
   let at = fields.at;
   let count = fields.frames;
   let shift = fields.shift;

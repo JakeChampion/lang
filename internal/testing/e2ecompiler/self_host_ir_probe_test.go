@@ -219,7 +219,7 @@ function main(): i32 {
   let mod: parser.Module = rundriver.parse_stdin("verdict_boolean");
   for target in ["x86-64-linux", "arm64-linux", "arm64-darwin", "wasm32-wasi"] {
     let detailed: semlower.Verdict = semlower.verdict(mod, target);
-    let ok: boolean = semlower.verdict_ok(mod, target);
+    let ok: bool = semlower.verdict_ok(mod, target);
     if (ok != detailed.ok) {
       eprint(target + ": verdict mismatch\n" + semlower.verdict_text(detailed));
       return 1;

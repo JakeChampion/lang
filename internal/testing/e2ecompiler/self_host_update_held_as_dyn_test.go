@@ -12,7 +12,7 @@ var castDonorCases = []struct {
 	src       string
 	maxAllocs int64
 }{
-	{"retained-before-the-update", `struct Row { id: i64, cells: i64[], open: boolean, kept: boolean }
+	{"retained-before-the-update", `struct Row { id: i64, cells: i64[], open: bool, kept: bool }
 trait Seen { function (self: Self) kept(): i32; }
 impl Seen for Row { function (self: Self) kept(): i32 { if (self.kept) { return 1; } return 0; } }
 @noinline
@@ -28,7 +28,7 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 4},
-	{"retained-where-the-record-dies", `struct Row { id: i64, cells: i64[], open: boolean, kept: boolean }
+	{"retained-where-the-record-dies", `struct Row { id: i64, cells: i64[], open: bool, kept: bool }
 trait Seen { function (self: Self) kept(): i32; }
 impl Seen for Row { function (self: Self) kept(): i32 { if (self.kept) { return 1; } return 0; } }
 @noinline
@@ -45,7 +45,7 @@ function main(): i32 {
     if (__rc_underflow_count() != 0) { return 99; }
     return 0;
 }`, 4},
-	{"retained-two-times", `struct Row { id: i64, cells: i64[], open: boolean, kept: boolean }
+	{"retained-two-times", `struct Row { id: i64, cells: i64[], open: bool, kept: bool }
 trait Seen { function (self: Self) kept(): i32; }
 impl Seen for Row { function (self: Self) kept(): i32 { if (self.kept) { return 1; } return 0; } }
 @noinline

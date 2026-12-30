@@ -17,7 +17,7 @@ import "std/video/av1";
 import "std/video/av1/sequence";
 import "std/video/frame";
 
-pub struct Header { profile: i32, level: i32, tier: i32, bit_depth: i32, monochrome: boolean, subsampling_x: i32, subsampling_y: i32, chroma_sample_position: i32, presentation_delay: i32, maximum: Option[frame.Format] }
+pub struct Header { profile: i32, level: i32, tier: i32, bit_depth: i32, monochrome: bool, subsampling_x: i32, subsampling_y: i32, chroma_sample_position: i32, presentation_delay: i32, maximum: Option[frame.Format] }
 
 function precision(profile: i32, flags: u8): Result[i32, frame.VideoError] {
   let high = (flags & 64u8) != 0u8;
@@ -28,14 +28,14 @@ function precision(profile: i32, flags: u8): Result[i32, frame.VideoError] {
   return Ok(if (twelve) { 12 } else if (high) { 10 } else { 8 });
 }
 
-function professional_chroma(h: Header): boolean {
+function professional_chroma(h: Header): bool {
   if (h.bit_depth != 12) {
     return h.subsampling_x == 1 && h.subsampling_y == 0 && h.chroma_sample_position == 0;
   }
   return (h.subsampling_x != 0 || h.subsampling_y == 0) && (h.subsampling_x == 1 && h.subsampling_y == 1 || h.chroma_sample_position == 0);
 }
 
-function chroma_matches(h: Header): boolean {
+function chroma_matches(h: Header): bool {
   if (h.monochrome) {
     return h.profile != 1 && h.subsampling_x == 1 && h.subsampling_y == 1 && h.chroma_sample_position == 0;
   }
@@ -48,11 +48,11 @@ function chroma_matches(h: Header): boolean {
   return professional_chroma(h);
 }
 
-function reserved_ok(value: u8): boolean {
+function reserved_ok(value: u8): bool {
   return (value & 224u8) == 0u8 && ((value & 16u8) != 0u8 || (value & 15u8) == 0u8);
 }
 
-function fields_ok(value: Header): boolean {
+function fields_ok(value: Header): bool {
   return value.chroma_sample_position != 3 && (value.level > 7 || value.tier == 0) && chroma_matches(value);
 }
 

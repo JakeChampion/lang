@@ -9,7 +9,7 @@ import (
 )
 
 // A usize is a word, so its array uses the word append. An i32[] packs.
-const arrPushCopyProg = `function check(xs: usize[], n: i32): boolean {
+const arrPushCopyProg = `function check(xs: usize[], n: i32): bool {
     if (xs.len() != n) { return false; }
     let i: i32 = 0;
     while (i < n) {

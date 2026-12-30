@@ -49,9 +49,9 @@ function main(): i32 { let a: i32[] = [1, 2, 3]; let b = forward(a); if (a[0] !=
 	{"own-caller-snapshot-f32", `@noinline
 function update(own xs: f32[]): f32[] { xs = xs.with(0, 9.5f32); return xs; }
 function main(): i32 { let xs: f32[] = [1.5f32, 2.5f32]; let old = xs; xs = update(xs); if (old[0] != 1.5f32 || old[1] != 2.5f32 || xs[0] != 9.5f32 || xs[1] != 2.5f32) { return 1; } if (__rc_underflow_count() != 0) { return 99; } return 0; }`},
-	{"own-caller-snapshot-boolean", `@noinline
-function update(own xs: boolean[]): boolean[] { xs = xs.with(0, false); return xs; }
-function main(): i32 { let xs: boolean[] = [true, false]; let old = xs; xs = update(xs); if (!old[0] || old[1] || xs[0] || xs[1]) { return 1; } if (__rc_underflow_count() != 0) { return 99; } return 0; }`},
+	{"own-caller-snapshot-bool", `@noinline
+function update(own xs: bool[]): bool[] { xs = xs.with(0, false); return xs; }
+function main(): i32 { let xs: bool[] = [true, false]; let old = xs; xs = update(xs); if (!old[0] || old[1] || xs[0] || xs[1]) { return 1; } if (__rc_underflow_count() != 0) { return 99; } return 0; }`},
 	{"own-caller-snapshot-u32", `@noinline
 function update(own xs: u32[]): u32[] { xs = xs.with(0, 4294967295u32); return xs; }
 function main(): i32 { let xs: u32[] = [1u32, 2147483648u32]; let old = xs; xs = update(xs); if (old[0] != 1u32 || old[1] != 2147483648u32 || xs[0] != 4294967295u32 || xs[1] != 2147483648u32) { return 1; } if (__rc_underflow_count() != 0) { return 99; } return 0; }`},
@@ -73,7 +73,7 @@ function main(): i32 { let rows = [[1, 2], [3, 4]]; if (churn(rows) != 0) { retu
 	{"own-caller-lifetime-match-projection", `enum E { Data(i32[]) }
 @noinline
 function update(own xs: i32[]): i32[] { xs = xs.with(0, 9); return xs; }
-function forward(e: E, change: boolean): i32[] { match (e) { Data(xs) => { if (change) { xs = update(xs); xs = update(xs); } return xs; } } return []; }
+function forward(e: E, change: bool): i32[] { match (e) { Data(xs) => { if (change) { xs = update(xs); xs = update(xs); } return xs; } } return []; }
 function churn(e: E): i32 { let i = 0; while (i < 32) { let xs = forward(e, i % 2 == 0); if (i % 2 == 0) { if (xs[0] != 9) { return 1; } } else { if (xs[0] != 1) { return 2; } } if (xs[1] != 2) { return 3; } i = i + 1; } return 0; }
 function main(): i32 { let e = Data([1, 2]); if (churn(e) != 0) { return 1; } let before = __heap_bump_bytes(); if (churn(e) != 0) { return 2; } if (__heap_bump_bytes() != before) { return 3; } match (e) { Data(old) => { if (old[0] != 1 || old[1] != 2) { return 4; } } } return 0; }`},
 	{"own-caller-lifetime-option-projection", `@noinline

@@ -90,7 +90,7 @@ A type is send-safe when every part of it is:
 
 | Send-safe | Not send-safe, and why |
 |---|---|
-| a scalar, `boolean`, `string` | `Cell[T]`: a Cell is shared by aliasing |
+| a scalar, `bool`, `string` | `Cell[T]`: a Cell is shared by aliasing |
 | an owned array `T[]` of send-safe elements | a function or closure type: a function value carries its environment |
 | a tuple of send-safe parts | `dyn Trait`: a dyn value hides its concrete type |
 | a struct or enum whose fields and payloads are send-safe, with its type arguments applied | a view, `[T]` or `str`: a view borrows another value's storage |

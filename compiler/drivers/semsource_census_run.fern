@@ -30,7 +30,7 @@ function hist_bump(h: Hist, k: string): Hist {
 function hist_print(label: string, h: Hist): void {
   print(label);
   let order: i32[] = [];
-  let used: boolean[] = [];
+  let used: bool[] = [];
   let i = 0;
   while (i < h.keys.len()) {
     used = used.append(false);
@@ -70,7 +70,7 @@ function leaf(why: string): string {
   return out;
 }
 
-struct Stage { planned: boolean, lowered: boolean, plan_why: string, rc_why: string }
+struct Stage { planned: bool, lowered: bool, plan_why: string, rc_why: string }
 
 function stage_of(p: semsource.Produced, tab: irtables.StructTab): Stage {
   let plan = ssaunits.plan(p.func, p.modes, ssaunits.no_view());
