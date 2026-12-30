@@ -3711,10 +3711,10 @@ function diff_option(o: LogOpts, argv: string[], i: i32): (LogOpts, i32) {
     return (LogOpts { ...o, patch: patch.Opts { ...d, algo: linediff.Options { ...algo, minimal: true } } }, 1);
   }
   if x == "--patience" {
-    return (LogOpts { ...o, patch: patch.Opts { ...d, algo: linediff.Options { ...algo, algorithm: linediff.PATIENCE } } }, 1);
+    return (LogOpts { ...o, patch: patch.Opts { ...d, algo: linediff.Options { ...algo, algorithm: linediff.Patience } } }, 1);
   }
   if x == "--histogram" {
-    return (LogOpts { ...o, patch: patch.Opts { ...d, algo: linediff.Options { ...algo, algorithm: linediff.HISTOGRAM } } }, 1);
+    return (LogOpts { ...o, patch: patch.Opts { ...d, algo: linediff.Options { ...algo, algorithm: linediff.Histogram } } }, 1);
   }
   if x == "--indent-heuristic" || x == "--no-indent-heuristic" {
     return (LogOpts { ...o, patch: patch.Opts { ...d, algo: linediff.Options { ...algo, indent_heuristic: x == "--indent-heuristic" } } }, 1);
@@ -3762,10 +3762,9 @@ function diff_option(o: LogOpts, argv: string[], i: i32): (LogOpts, i32) {
         return (LogOpts { ...o, patch: patch.Opts { ...d, dst: v } }, taken);
       }
       if name == "--diff-algorithm" {
-        let a = diff_algorithm(algo, v);
-        if a.algorithm < 0 {
+        let Some(a) = merge.diff_algorithm(algo, v) else {
           return (LogOpts { ...o, bad: "option diff-algorithm accepts \"myers\", \"minimal\", \"patience\" and \"histogram\"" }, taken);
-        }
+        };
         return (LogOpts { ...o, patch: patch.Opts { ...d, algo: a } }, taken);
       }
       let n = log_limit(v);
@@ -4042,8 +4041,7 @@ function diff_config(r: refs.Repo, d: patch.Opts): patch.Opts {
     }
   }
   if let Some(v) = c.get("diff.algorithm") {
-    let a = diff_algorithm(out.algo, v);
-    if a.algorithm >= 0 {
+    if let Some(a) = merge.diff_algorithm(out.algo, v) {
       out = patch.Opts { ...out, algo: a };
     }
   }
@@ -4055,25 +4053,6 @@ function diff_config(r: refs.Repo, d: patch.Opts): patch.Opts {
     out = patch.Opts { ...out, stat_graph_width: log_limit(v) };
   }
   return out;
-}
-
-// The search that `--diff-algorithm=NAME` selects, with an algorithm of
-// -1 for a name that git does not know.
-function diff_algorithm(a: linediff.Options, name: string): linediff.Options {
-  let n = name.to_ascii_lower();
-  if n == "myers" || n == "default" {
-    return linediff.Options { ...a, algorithm: linediff.MYERS };
-  }
-  if n == "minimal" {
-    return linediff.Options { ...a, algorithm: linediff.MYERS, minimal: true };
-  }
-  if n == "patience" {
-    return linediff.Options { ...a, algorithm: linediff.PATIENCE };
-  }
-  if n == "histogram" {
-    return linediff.Options { ...a, algorithm: linediff.HISTOGRAM };
-  }
-  return linediff.Options { ...a, algorithm: -1 };
 }
 
 // Reads the option at `i`, and gives the count of arguments that it takes,
@@ -5556,7 +5535,7 @@ function log_in(argv: string[], r: refs.Repo): i32 {
         eprint("error: " + config.missing_value(e));
         return fatal(r.config.bad(e));
       }
-      if diff_algorithm(o.patch.algo, e.value).algorithm < 0 {
+      if merge.diff_algorithm(o.patch.algo, e.value).is_none() {
         eprint("error: unknown value for config 'diff.algorithm': " + e.value);
         return fatal(r.config.bad(e));
       }

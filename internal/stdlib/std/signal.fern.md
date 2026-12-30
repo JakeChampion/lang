@@ -24,9 +24,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub function ignore(sig: i32): i32>>
 
-<<4 pub const DFL: i32>>
+<<4 pub enum Disposition>>
 
-<<5 pub function disposition(sig: i32): i32>>
+<<5 pub function disposition(sig: i32): Option[Disposition]>>
 
 <<6 const HOW_BLOCK: i32>>
 ```
@@ -36,6 +36,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<module introduction>>=
 // This module configures process signals and reports caught signals.
+
+import "core/cmp";
 ```
 
 ### `2 pub const SIGINT: i32`
@@ -115,23 +117,28 @@ pub function bit(sig: i32): i64 {
 }
 ```
 
-### `4 pub const DFL: i32`
+### `4 pub enum Disposition`
 
 ```fern
-<<4 pub const DFL: i32>>=
-pub const DFL: i32 = 0;
-
-pub const IGN: i32 = 1;
-
-pub const HANDLER: i32 = 2;
+<<4 pub enum Disposition>>=
+// What the process does with a signal: the action of the system, nothing, or a
+// record for `taken`.
+@derive(cmp.Eq)
+pub enum Disposition { Default, Ignored, Caught }
 ```
 
-### `5 pub function disposition(sig: i32): i32`
+### `5 pub function disposition(sig: i32): Option[Disposition]`
 
 ```fern
-<<5 pub function disposition(sig: i32): i32>>=
-pub function disposition(sig: i32): i32 {
-  return signal_disposition(sig);
+<<5 pub function disposition(sig: i32): Option[Disposition]>>=
+// The disposition of `sig`, or None for a signal that the host does not have.
+pub function disposition(sig: i32): Option[Disposition] {
+  return match signal_disposition(sig) {
+    0 => Some(Default),
+    1 => Some(Ignored),
+    2 => Some(Caught),
+    _ => None,
+  };
 }
 ```
 

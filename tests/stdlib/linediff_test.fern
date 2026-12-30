@@ -27,7 +27,7 @@ function myers(): linediff.Options {
 function test_empty_side(): test.TestOutcome {
   let empty = linediff.lines_of([]);
   let text = linediff.lines_of("first\nlast".bytes());
-  for algorithm in [linediff.MYERS, linediff.PATIENCE, linediff.HISTOGRAM] {
+  for algorithm in [linediff.Myers, linediff.Patience, linediff.Histogram] {
     let opts = linediff.Options { ...linediff.defaults(), algorithm: algorithm };
     let add = linediff.diff(empty, text, opts);
     let del = linediff.diff(text, empty, opts);
@@ -107,7 +107,7 @@ function test_patience(): test.TestOutcome {
   if hunks(a, b, myers(), 3) != "@@ -1,7 +1,13 @@\n \n \ty;\n d\n+d\n+c\n+\n+\tx;\n }\n a() {\n-d\n+}\n+\n+a() {\n b() {\n" {
     return test.fail("myers");
   }
-  let p = linediff.Options { ...myers(), algorithm: linediff.PATIENCE };
+  let p = linediff.Options { ...myers(), algorithm: linediff.Patience };
   return test.assert_eq(hunks(a, b, p, 3), "@@ -1,7 +1,13 @@\n \n \ty;\n d\n-}\n-a() {\n d\n+c\n+\n+\tx;\n+}\n+a() {\n+}\n+\n+a() {\n b() {\n");
 }
 
@@ -117,14 +117,14 @@ function test_histogram(): test.TestOutcome {
   if hunks(a, b, myers(), 3) != "@@ -1,6 +1,8 @@\n }\n b() {\n }\n+a() {\n d\n+b() {\n d\n d\n" {
     return test.fail("myers");
   }
-  let h = linediff.Options { ...myers(), algorithm: linediff.HISTOGRAM };
+  let h = linediff.Options { ...myers(), algorithm: linediff.Histogram };
   return test.assert_eq(hunks(a, b, h, 3), "@@ -1,6 +1,8 @@\n }\n b() {\n }\n+a() {\n d\n+b() {\n d\n d\n");
 }
 
 // A group that the compaction moves gets a Myers diff again with
 // histogram (t4074 of git).
 function test_histogram_rediff(): test.TestOutcome {
-  let h = linediff.Options { ...myers(), algorithm: linediff.HISTOGRAM };
+  let h = linediff.Options { ...myers(), algorithm: linediff.Histogram };
   let shifted = hunks("A\nx\nA\nA\nA\nx\nA\nA\nA\n", "A\nx\nA\nZ\nA\nx\nA\nA\nA\n", h, 3);
   if shifted != "@@ -1,7 +1,7 @@\n A\n x\n A\n-A\n+Z\n A\n x\n A\n" {
     return test.fail("a shifted group: " + shifted);
@@ -248,19 +248,19 @@ function test_merge_styles(): test.TestOutcome {
   if merged(base, ours, theirs, o) != "1:a\n<<<<<<< x\nB1\nc\nd\n}\nF1\n=======\nB2\nc\nd\n}\nF2\n>>>>>>> y\ng\n" {
     return test.fail("merge");
   }
-  if merged(base, ours, theirs, linediff.Merge { ...o, style: linediff.STYLE_DIFF3 }) != "2:a\n<<<<<<< x\nB1\n||||||| b\nb\n=======\nB2\n>>>>>>> y\nc\nd\n<<<<<<< x\n}\nF1\n||||||| b\ne\nf\n=======\n}\nF2\n>>>>>>> y\ng\n" {
+  if merged(base, ours, theirs, linediff.Merge { ...o, style: linediff.Diff3 }) != "2:a\n<<<<<<< x\nB1\n||||||| b\nb\n=======\nB2\n>>>>>>> y\nc\nd\n<<<<<<< x\n}\nF1\n||||||| b\ne\nf\n=======\n}\nF2\n>>>>>>> y\ng\n" {
     return test.fail("diff3");
   }
-  if merged(base, ours, theirs, linediff.Merge { ...o, style: linediff.STYLE_ZDIFF3 }) != "2:a\n<<<<<<< x\nB1\n||||||| b\nb\n=======\nB2\n>>>>>>> y\nc\nd\n}\n<<<<<<< x\nF1\n||||||| b\ne\nf\n=======\nF2\n>>>>>>> y\ng\n" {
+  if merged(base, ours, theirs, linediff.Merge { ...o, style: linediff.Zdiff3 }) != "2:a\n<<<<<<< x\nB1\n||||||| b\nb\n=======\nB2\n>>>>>>> y\nc\nd\n}\n<<<<<<< x\nF1\n||||||| b\ne\nf\n=======\nF2\n>>>>>>> y\ng\n" {
     return test.fail("zdiff3");
   }
-  if merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.FAVOR_UNION }) != "0:a\nB1\nc\nd\n}\nF1\nB2\nc\nd\n}\nF2\ng\n" {
+  if merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.Union }) != "0:a\nB1\nc\nd\n}\nF1\nB2\nc\nd\n}\nF2\ng\n" {
     return test.fail("union");
   }
-  if merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.FAVOR_OURS }) != "0:" + ours {
+  if merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.Ours }) != "0:" + ours {
     return test.fail("ours");
   }
-  return test.assert_eq(merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.FAVOR_THEIRS }), "0:" + theirs);
+  return test.assert_eq(merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.Theirs }), "0:" + theirs);
 }
 
 // MERGE_ZEALOUS_ALNUM joins two conflicts with 4 lines between them that
@@ -274,14 +274,14 @@ function test_merge_levels(): test.TestOutcome {
     return test.fail("zealous alnum");
   }
   let two = "2:1\n<<<<<<< x\nX\n=======\nY\n>>>>>>> y\n;\n{\n}\n\n<<<<<<< x\nA\n=======\nB\n>>>>>>> y\n8\n";
-  if merged(base, ours, theirs, linediff.Merge { ...o, level: linediff.MERGE_ZEALOUS }) != two {
+  if merged(base, ours, theirs, linediff.Merge { ...o, level: linediff.Zealous }) != two {
     return test.fail("zealous");
   }
   let same = "a\nX\nc\n";
-  if merged("a\nb\nc\n", same, same, linediff.Merge { ...o, level: linediff.MERGE_EAGER }) != "0:" + same {
+  if merged("a\nb\nc\n", same, same, linediff.Merge { ...o, level: linediff.Eager }) != "0:" + same {
     return test.fail("eager");
   }
-  return test.assert_eq(merged("a\nb\nc\n", same, same, linediff.Merge { ...o, level: linediff.MERGE_MINIMAL }), "1:a\n<<<<<<< x\nX\n=======\nX\n>>>>>>> y\nc\n");
+  return test.assert_eq(merged("a\nb\nc\n", same, same, linediff.Merge { ...o, level: linediff.Minimal }), "1:a\n<<<<<<< x\nX\n=======\nX\n>>>>>>> y\nc\n");
 }
 
 function main(): i32 {
