@@ -19,6 +19,8 @@ Two letters of a scan are almost the same shape. A refinement makes a bitmap fro
 
 A symbol dictionary can make a symbol from other symbols with a refinement. A text region can change a symbol for one letter, and a refinement region changes the pixels of the page.
 
+The numbers of a symbol dictionary and of a text region have one of two codes also: the arithmetic code or a Huffman code. A Huffman code has a table of codes for each kind of number. The standard has 15 tables, and a table of codes segment brings a table of the file.
+
 A scan of a photograph has dots of different sizes. A pattern dictionary holds small bitmaps of one size: the patterns. A halftone region has a grid, and the grid can be at an angle. The region gives the number of a pattern for each place of the grid.
 
 ## Contracts
@@ -33,6 +35,8 @@ The segments of a page have a budget of work: four times `max_pixels`. A pixel o
 
 A pixel of a symbol is one unit, and each symbol of a dictionary and of a text region is 64 units more. A copy of a symbol is the same work as the symbol.
 
+With the Huffman code, a dictionary has the symbols of one height together in one bitmap. A pixel of that bitmap is one unit more. Each symbol that a text region can use is 64 units for its code. Each line of a table of codes is 64 units.
+
 A pixel of a pattern is two units, and each pattern is 64 units more. A halftone region has the work of its pixels, of the search for its dictionary, and of each place of its grid. A place of the grid is one unit for each bit of its number, and one unit for each byte of its pattern.
 
 `decode_with_work` also gives the work of the decoder in those units, for a caller that has a budget of its own. An error gives the whole budget, because the decoder does not keep the work of a segment that it stops in.
@@ -46,13 +50,20 @@ The module reads these segments in this version:
 - the immediate refinement regions
 - the pattern dictionaries
 - the immediate halftone regions
+- the tables of codes
 - the end of a stripe, the end of the page and the end of the file
 
-It ignores the profiles and the extensions. An intermediate region and a table of codes give `Unsupported`. So does a generic region with the extended template. So do a symbol dictionary and a text region with the Huffman code. So does a symbol dictionary that keeps the contexts of a different dictionary. So does a refinement region that refers to a different region.
+It ignores the profiles and the extensions. An intermediate region gives `Unsupported`. So does a generic region with the extended template. So does a symbol dictionary that starts with the contexts of a different dictionary. So does a refinement region that refers to a different region.
 
 The reference of a refinement region is the pixels of the page at the place of the region.
 
 A segment refers to a dictionary by its number. The first dictionary with a number is the dictionary of that number. A text region uses no symbols for a number that is not the number of a symbol dictionary.
+
+A segment with the Huffman code takes the tables of the file in the order of the table segments that it refers to. A field of its flags that is not valid, and a field that needs more tables than those, give `BadSegment`. A table of codes whose lower limit is above its upper limit gives `BadSegment` also.
+
+A code of a table has 32 bits at most, and so do the bits after a code. A table of more bits gives `BadData`. So do a sequence of bits that is no code of its table, and a code after the end of the segment.
+
+A symbol dictionary with the Huffman code gives the count of the bytes of the MMR data of the symbols of one height. The pixels of a refinement have such a count also, and the next code starts after those bytes.
 
 A halftone region refers to one pattern dictionary. A different count, and a number that is not the number of a pattern dictionary, give `BadSegment`. A number above the last pattern paints the last pattern. The number of a pattern has one bit at least, and the region has the data of that bit for a dictionary of one pattern.
 
@@ -100,6 +111,8 @@ import "std/i32";
 <<the arithmetic decoder>>
 
 <<the integers>>
+
+<<the tables of codes>>
 
 <<the generic region>>
 
@@ -343,8 +356,9 @@ const AFTER_LESS: u8[] = [
 // The state of the decoder: the code register, the interval, the count
 // of the bits before the next byte, the offset of the byte that the
 // decoder took last, the end of the data, the last bit, and the
-// contexts.
-struct Coder { c: i64, a: i32, ct: i32, at: i32, end: i32, bit: i32, cx: u8[] }
+// contexts. `pos` is the bit of the data that the next Huffman code
+// starts at.
+struct Coder { c: i64, a: i32, ct: i32, at: i32, end: i32, bit: i32, cx: u8[], pos: i64 }
 
 function byte_at(data: [u8], at: i32, end: i32): i64 {
   return if (at < end) { data[at] as i64 } else { 0xffi64 };
@@ -369,7 +383,20 @@ function fed(data: [u8], c: i64, at: i32, end: i32): (i64, i32, i32) {
 // contexts.
 function coder(data: [u8], at: i32, end: i32, count: i32): Coder {
   let (c, ct, next) = fed(data, byte_at(data, at, end) << 16, at, end);
-  return Coder { c: c << 7, a: 0x8000, ct: ct - 7, at: next, end: end, bit: 0, cx: __alloc_u8(count) };
+  return Coder { c: c << 7, a: 0x8000, ct: ct - 7, at: next, end: end, bit: 0, cx: __alloc_u8(count), pos: 8i64 * (at as i64) };
+}
+
+// `s` with the arithmetic decoder at its start for the bytes of `data`
+// from `at`. The contexts stay.
+function (own s: Coder) restarted(data: [u8], at: i32): Coder {
+  let Coder { end, cx, pos, .. } = s;
+  let (c, ct, next) = fed(data, byte_at(data, at, end) << 16, at, end);
+  return Coder { c: c << 7, a: 0x8000, ct: ct - 7, at: next, end: end, bit: 0, cx: cx, pos: pos };
+}
+
+// `s` with its next Huffman code at the bit `pos` of the data.
+function (own s: Coder) at_bit(pos: i64): Coder {
+  return Coder { ...s, pos: pos };
 }
 
 // The registers of the decoder, a context byte and a bit.
@@ -401,15 +428,15 @@ function step(data: [u8], code: i64, a: i32, count: i32, place: i32, end: i32, v
 
 // `s` after one bit with the context `k`. The bit is `bit`.
 function (own s: Coder) next(data: [u8], k: i32): Coder {
-  let Coder { c, a, ct, at, end, cx, .. } = s;
+  let Coder { c, a, ct, at, end, cx, pos, .. } = s;
   let v = cx[k] as i32;
   let qe = QE[v];
   a -= qe;
   if (c >> 16 >= qe as i64 && (a & 0x8000) != 0) {
-    return Coder { c: c - (qe as i64 << 16), a: a, ct: ct, at: at, end: end, bit: v & 1, cx: cx };
+    return Coder { c: c - (qe as i64 << 16), a: a, ct: ct, at: at, end: end, bit: v & 1, cx: cx, pos: pos };
   }
   let n = step(data, c, a, ct, at, end, v, qe);
-  return Coder { c: n.c, a: n.a, ct: n.ct, at: n.at, end: end, bit: n.bit, cx: cx.with(k, n.v) };
+  return Coder { c: n.c, a: n.a, ct: n.ct, at: n.at, end: end, bit: n.bit, cx: cx.with(k, n.v), pos: pos };
 }
 ```
 
@@ -488,6 +515,259 @@ function spent(used: i64, more: i64, limit: i64): Result[i64, DecodeError] {
 // numbers that give its size or its place.
 function symbol_work(width: i32, height: i32): i64 {
   return 64i64 + (width as i64 + 7i64) / 8i64 * 8i64 * (height as i64);
+}
+```
+
+### `the tables of codes`
+
+A symbol dictionary and a text region can have their numbers in a Huffman code in place of the arithmetic code. Each kind of number has a table of codes. The standard has 15 tables, and a file can bring its own tables in segments.
+
+A line of a table has a code and a range of values. The bits after the code give the place of a value in the range. The lengths of the codes give the codes. The codes of one length are consecutive numbers in the order of the lines. A shorter code is not the start of a longer code.
+
+```fern
+<<the tables of codes>>=
+// A table of codes. For each line, `low` is the first value of its
+// range, and `range` is the count of the bits after its code. The
+// values of the line `lower` go down from its first value, and the
+// line `oob` is the value "out of band". Each of the two is -1 for a
+// table with no such line.
+//
+// `order` has the lines with a code, by the length of the code. For
+// each length, `first` is the first code, `count` is the count of the
+// codes, and `start` is the place of the first line in `order`.
+struct Codes { low: i64[], range: i32[], lower: i32, oob: i32, order: i32[], first: i64[], count: i32[], start: i32[] }
+
+// The table of the lines whose codes have the lengths `lengths`. A
+// length of 0 is a line with no code, and a code has 32 bits at most.
+function codes_of(lengths: [i32], own low: i64[], own range: i32[], lower: i32, oob: i32): Result[Codes, DecodeError] {
+  let count = __alloc_i32(33);
+  for n in lengths {
+    if (n < 0 || n > 32) {
+      return Err(BadData);
+    }
+    count = count.with(n, count[n] + 1);
+  }
+  count = count.with(0, 0);
+  let first: i64[] = [0i64];
+  let start: i32[] = [0];
+  for n in 1..33 {
+    first = first.append((first[n - 1] + count[n - 1] as i64 << 1).min(0x200000000i64));
+    start = start.append(start[n - 1] + count[n - 1]);
+  }
+  let next = __alloc_i32(33);
+  let order = __alloc_i32(start[32] + count[32]);
+  for k in 0..lengths.len() {
+    let n = lengths[k];
+    if (n > 0) {
+      order = order.with(start[n] + next[n], k);
+      next = next.with(n, next[n] + 1);
+    }
+  }
+  return Ok(Codes { low: low, range: range, lower: lower, oob: oob, order: order, first: first, count: count, start: start });
+}
+
+// The 32 bits of `data` from the bit `pos`. A bit at the byte `end` or
+// after it is 0.
+function bits_32(data: [u8], pos: i64, end: i32): i64 {
+  let at = (pos >> 3) as i32;
+  let out = 0i64;
+  for k in 0..5 {
+    out = out << 8 | (if (at + k < end) { data[at + k] as i64 } else { 0i64 });
+  }
+  return out >> 8i64 - (pos & 7i64) & 0xffffffffi64;
+}
+
+// `s` after `n` bits of the data, and their value. `n` is 32 at most.
+function (own s: Coder) raw(data: [u8], n: i32): Result[(Coder, i64), DecodeError] {
+  let after = s.pos + n as i64;
+  if (after > 8i64 * (s.end as i64)) {
+    return Err(BadData);
+  }
+  let v = bits_32(data, s.pos, s.end) >> 32 - n;
+  return Ok((s.at_bit(after), v));
+}
+
+// `s` after the bits of the line `k` of `t`, and the value of the
+// line. The code of the line has `n` bits.
+function (own s: Coder) valued(data: [u8], t: Codes, k: i32, n: i32): Result[(Coder, Option[i64]), DecodeError] {
+  let from = s.pos + n as i64;
+  let (after, v) = s.at_bit(from).raw(data, t.range[k])?;
+  if (k == t.oob) {
+    return Ok((after, None));
+  }
+  return Ok((after, Some(if (k == t.lower) { t.low[k] - v } else { t.low[k] + v })));
+}
+
+// `s` after a value in the code of the table `t`, and the value.
+// `None` is the value "out of band".
+function (own s: Coder) coded(data: [u8], t: Codes): Result[(Coder, Option[i64]), DecodeError] {
+  let bits = bits_32(data, s.pos, s.end);
+  for n in 1..t.first.len() {
+    let k = (bits >> 32 - n) - t.first[n];
+    if (k >= 0i64 && k < t.count[n] as i64) {
+      return s.valued(data, t, t.order[t.start[n] + k as i32], n);
+    }
+  }
+  return Err(BadData);
+}
+
+// A table of codes of `n` bits. Each code is its value.
+function plain(n: i32): Result[Codes, DecodeError] {
+  let lengths: i32[] = [];
+  let low: i64[] = [];
+  let range: i32[] = [];
+  let lines = 1 << n;
+  for k in 0..lines {
+    lengths = lengths.append(n);
+    low = low.append(k as i64);
+    range = range.append(0);
+  }
+  return codes_of(lengths, low, range, -1, -1);
+}
+
+// The lines of the standard tables B.1 to B.15. A line has four
+// numbers: the length of its code, the count of the bits after its
+// code, its first value, and its type. The type 1 is the line whose
+// values go down, and the type 2 is the value "out of band".
+const STANDARD: i32[] = [
+  // B.1
+  1, 4, 0, 0, 2, 8, 16, 0, 3, 16, 272, 0, 3, 32, 65808, 0,
+  // B.2
+  1, 0, 0, 0, 2, 0, 1, 0, 3, 0, 2, 0, 4, 3, 3, 0, 5, 6, 11, 0, 6, 32, 75, 0, 6, 0, 0, 2,
+  // B.3
+  8, 8, -256, 0, 1, 0, 0, 0, 2, 0, 1, 0, 3, 0, 2, 0, 4, 3, 3, 0, 5, 6, 11, 0, 8, 32, -257, 1, 7, 32, 75, 0,
+  6, 0, 0, 2,
+  // B.4
+  1, 0, 1, 0, 2, 0, 2, 0, 3, 0, 3, 0, 4, 3, 4, 0, 5, 6, 12, 0, 5, 32, 76, 0,
+  // B.5
+  7, 8, -255, 0, 1, 0, 1, 0, 2, 0, 2, 0, 3, 0, 3, 0, 4, 3, 4, 0, 5, 6, 12, 0, 7, 32, -256, 1, 6, 32, 76, 0,
+  // B.6
+  5, 10, -2048, 0, 4, 9, -1024, 0, 4, 8, -512, 0, 4, 7, -256, 0, 5, 6, -128, 0, 5, 5, -64, 0, 4, 5, -32, 0,
+  2, 7, 0, 0, 3, 7, 128, 0, 3, 8, 256, 0, 4, 9, 512, 0, 4, 10, 1024, 0, 6, 32, -2049, 1, 6, 32, 2048, 0,
+  // B.7
+  4, 9, -1024, 0, 3, 8, -512, 0, 4, 7, -256, 0, 5, 6, -128, 0, 5, 5, -64, 0, 4, 5, -32, 0, 4, 5, 0, 0, 5, 5, 32, 0,
+  5, 6, 64, 0, 4, 7, 128, 0, 3, 8, 256, 0, 3, 9, 512, 0, 3, 10, 1024, 0, 5, 32, -1025, 1, 5, 32, 2048, 0,
+  // B.8
+  8, 3, -15, 0, 9, 1, -7, 0, 8, 1, -5, 0, 9, 0, -3, 0, 7, 0, -2, 0, 4, 0, -1, 0, 2, 1, 0, 0, 5, 0, 2, 0, 6, 0, 3, 0,
+  3, 4, 4, 0, 6, 1, 20, 0, 4, 4, 22, 0, 4, 5, 38, 0, 5, 6, 70, 0, 5, 7, 134, 0, 6, 7, 262, 0, 7, 8, 390, 0,
+  6, 10, 646, 0, 9, 32, -16, 1, 9, 32, 1670, 0, 2, 0, 0, 2,
+  // B.9
+  8, 4, -31, 0, 9, 2, -15, 0, 8, 2, -11, 0, 9, 1, -7, 0, 7, 1, -5, 0, 4, 1, -3, 0, 3, 1, -1, 0, 3, 1, 1, 0,
+  5, 1, 3, 0, 6, 1, 5, 0, 3, 5, 7, 0, 6, 2, 39, 0, 4, 5, 43, 0, 4, 6, 75, 0, 5, 7, 139, 0, 5, 8, 267, 0, 6, 8, 523, 0,
+  7, 9, 779, 0, 6, 11, 1291, 0, 9, 32, -32, 1, 9, 32, 3339, 0, 2, 0, 0, 2,
+  // B.10
+  7, 4, -21, 0, 8, 0, -5, 0, 7, 0, -4, 0, 5, 0, -3, 0, 2, 2, -2, 0, 5, 0, 2, 0, 6, 0, 3, 0, 7, 0, 4, 0, 8, 0, 5, 0,
+  2, 6, 6, 0, 5, 5, 70, 0, 6, 5, 102, 0, 6, 6, 134, 0, 6, 7, 198, 0, 6, 8, 326, 0, 6, 9, 582, 0, 6, 10, 1094, 0,
+  7, 11, 2118, 0, 8, 32, -22, 1, 8, 32, 4166, 0, 2, 0, 0, 2,
+  // B.11
+  1, 0, 1, 0, 2, 1, 2, 0, 4, 0, 4, 0, 4, 1, 5, 0, 5, 1, 7, 0, 5, 2, 9, 0, 6, 2, 13, 0, 7, 2, 17, 0, 7, 3, 21, 0,
+  7, 4, 29, 0, 7, 5, 45, 0, 7, 6, 77, 0, 7, 32, 141, 0,
+  // B.12
+  1, 0, 1, 0, 2, 0, 2, 0, 3, 1, 3, 0, 5, 0, 5, 0, 5, 1, 6, 0, 6, 1, 8, 0, 7, 0, 10, 0, 7, 1, 11, 0, 7, 2, 13, 0,
+  7, 3, 17, 0, 7, 4, 25, 0, 8, 5, 41, 0, 8, 32, 73, 0,
+  // B.13
+  1, 0, 1, 0, 3, 0, 2, 0, 4, 0, 3, 0, 5, 0, 4, 0, 4, 1, 5, 0, 3, 3, 7, 0, 6, 1, 15, 0, 6, 2, 17, 0, 6, 3, 21, 0,
+  6, 4, 29, 0, 6, 5, 45, 0, 7, 6, 77, 0, 7, 32, 141, 0,
+  // B.14
+  3, 0, -2, 0, 3, 0, -1, 0, 1, 0, 0, 0, 3, 0, 1, 0, 3, 0, 2, 0,
+  // B.15
+  7, 4, -24, 0, 6, 2, -8, 0, 5, 1, -4, 0, 4, 0, -2, 0, 3, 0, -1, 0, 1, 0, 0, 0, 3, 0, 1, 0, 4, 0, 2, 0, 5, 1, 3, 0,
+  6, 2, 5, 0, 7, 4, 9, 0, 7, 32, -25, 1, 7, 32, 25, 0,
+];
+
+// For each standard table, the place of its first line in `STANDARD`.
+const STANDARD_AT: i32[] = [0, 4, 11, 20, 26, 34, 48, 63, 84, 106, 127, 140, 153, 166, 171, 184];
+
+// The standard table of the number `n`, from 1 to 15.
+function standard(n: i32): Result[Codes, DecodeError] {
+  let lengths: i32[] = [];
+  let low: i64[] = [];
+  let range: i32[] = [];
+  let lower = -1;
+  let oob = -1;
+  for k in STANDARD_AT[n - 1]..STANDARD_AT[n] {
+    if (STANDARD[4 * k + 3] == 1) {
+      lower = lengths.len();
+    }
+    if (STANDARD[4 * k + 3] == 2) {
+      oob = lengths.len();
+    }
+    lengths = lengths.append(STANDARD[4 * k]);
+    range = range.append(STANDARD[4 * k + 1]);
+    low = low.append(STANDARD[4 * k + 2] as i64);
+  }
+  return codes_of(lengths, low, range, lower, oob);
+}
+
+// The table of each field of the flags `flags` of a segment with the
+// Huffman code. `choice` has six numbers for each field: its first
+// bit, its mask, and the standard table of each of its four values.
+// The table 0 is the next table of `user`, which has the tables of the
+// file that the segment refers to. The table -1 is a value that is not
+// valid.
+function chosen(flags: i32, choice: [i32], user: [Codes]): Result[Codes[], DecodeError] {
+  let out: Codes[] = [];
+  let used = 0;
+  for k in 0..choice.len() / 6 {
+    let n = choice[6 * k + 2 + (flags >> choice[6 * k] & choice[6 * k + 1])];
+    if (n < 0 || used + (if (n == 0) { 1 } else { 0 }) > user.len()) {
+      return Err(BadSegment);
+    }
+    if (n == 0) {
+      out = out.append(user[used]);
+      used += 1;
+    } else {
+      out = out.append(standard(n)?);
+    }
+  }
+  return Ok(out);
+}
+
+// The table of codes of the segment whose data is the bytes of `b`
+// from `at` to `end`. The data has the two limits of the values, and
+// then a line for each range between them. After those lines are the
+// line of the values below the lower limit and the line of the values
+// from the upper limit. The value "out of band" has the last line.
+function table_of(b: [u8], at: i32, end: i32): Result[Codes, DecodeError] {
+  if (end - at < 9) {
+    return Err(BadSegment);
+  }
+  let flags = b[at] as i32;
+  let prefix = (flags >> 1 & 7) + 1;
+  let high = i32_at(b, at + 5);
+  let cur = i32_at(b, at + 1);
+  if (cur > high) {
+    return Err(BadSegment);
+  }
+  let c = coder(b, at + 9, end, 0);
+  let lengths: i32[] = [];
+  let low: i64[] = [];
+  let range: i32[] = [];
+  let more = true;
+  while (more) {
+    let (c1, n) = c.raw(b, prefix)?;
+    let (c2, bits) = c1.raw(b, (flags >> 4 & 7) + 1)?;
+    c = c2;
+    if (bits > 32i64) {
+      return Err(BadData);
+    }
+    lengths = lengths.append(n as i32);
+    low = low.append(cur);
+    range = range.append(bits as i32);
+    cur += 1i64 << bits;
+    more = cur < high;
+  }
+  let lower = lengths.len();
+  let (c3, below) = c.raw(b, prefix)?;
+  let (c4, above) = c3.raw(b, prefix)?;
+  lengths = lengths.append(below as i32).append(above as i32);
+  low = low.append(i32_at(b, at + 1) - 1i64).append(high);
+  range = range.append(32).append(32);
+  if ((flags & 1) == 0) {
+    return codes_of(lengths, low, range, lower, -1);
+  }
+  let (_, last) = c4.raw(b, prefix)?;
+  return codes_of(lengths.append(last as i32), low.append(0i64), range.append(0), lower, lower + 2);
 }
 ```
 
@@ -606,7 +886,7 @@ function pair(bits: [u8], stride: i32, y: i32, k: i32): i32 {
 function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i32, usual: boolean): (u8[], Coder) {
   let t = g.template;
   let stride = (g.width + 7) / 8;
-  let Coder { c, a, ct, at, end, cx, .. } = s;
+  let Coder { c, a, ct, at, end, cx, pos, .. } = s;
   let low = LEFT[t];
   let high = LEFT[t] + ABOVE[t];
   let keep = (1 << high + TOP[t]) - 1 & (0xfffe ^ 1 << low ^ 1 << high);
@@ -645,7 +925,7 @@ function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i3
     }
     bits = bits.with(y * stride + k, (byte << 8 - count) as u8);
   }
-  return (bits, Coder { c: c, a: a, ct: ct, at: at, end: end, bit: d, cx: cx });
+  return (bits, Coder { c: c, a: a, ct: ct, at: at, end: end, bit: d, cx: cx, pos: pos });
 }
 
 // `bits` with a copy of the row `y - 1` in the row `y`. The row 0 stays
@@ -831,16 +1111,16 @@ function u32_at(b: [u8], at: i32): i64 {
   return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
 }
 
-struct Kinds { symbols: i32, text: i32, text_lossless: i32, patterns: i32, halftone: i32, halftone_lossless: i32, generic: i32, generic_lossless: i32, refinement: i32, refinement_lossless: i32, page: i32, end_of_page: i32, end_of_stripe: i32, end_of_file: i32, profiles: i32, extension: i32 }
+struct Kinds { symbols: i32, text: i32, text_lossless: i32, patterns: i32, halftone: i32, halftone_lossless: i32, generic: i32, generic_lossless: i32, tables: i32, refinement: i32, refinement_lossless: i32, page: i32, end_of_page: i32, end_of_stripe: i32, end_of_file: i32, profiles: i32, extension: i32 }
 
 // The type of each segment that the module reads or ignores.
-const KINDS: Kinds = Kinds { symbols: 0, text: 6, text_lossless: 7, patterns: 16, halftone: 22, halftone_lossless: 23, generic: 38, generic_lossless: 39, refinement: 42, refinement_lossless: 43, page: 48, end_of_page: 49, end_of_stripe: 50, end_of_file: 51, profiles: 52, extension: 62 };
+const KINDS: Kinds = Kinds { symbols: 0, text: 6, text_lossless: 7, patterns: 16, halftone: 22, halftone_lossless: 23, generic: 38, generic_lossless: 39, tables: 53, refinement: 42, refinement_lossless: 43, page: 48, end_of_page: 49, end_of_stripe: 50, end_of_file: 51, profiles: 52, extension: 62 };
 
 // The types of the segments that the module does not read: the
 // intermediate text region, the intermediate halftone region, the
 // intermediate generic region, the intermediate refinement region and
 // the table of codes.
-const NOT_READ: i32[] = [4, 20, 36, 40, 53];
+const NOT_READ: i32[] = [4, 20, 36, 40];
 
 // A segment: its number, its type, the numbers of the segments that it
 // refers to, its page, and the offset and the length of its data. A
@@ -1022,10 +1302,11 @@ A dictionary with refinement makes each new symbol from the symbols before it: t
 // the rows of each symbol in `bits`.
 struct Symbols { width: i32[], height: i32[], at: i32[], bits: u8[] }
 
-// The symbols that a symbol dictionary exports, and the number of its
-// segment. A pattern dictionary has `patterns`, and its symbols are
-// its patterns.
-struct Dictionary { number: i64, symbols: Symbols, patterns: boolean }
+// What a later segment can refer to, and the number of its segment.
+// `kind` is the type of the segment. A symbol dictionary has the
+// symbols that it exports. The symbols of a pattern dictionary are its
+// patterns, and a table of codes has its one table in `codes`.
+struct Dictionary { number: i64, symbols: Symbols, kind: i32, codes: Codes[] }
 
 function no_symbols(): Symbols {
   return Symbols { width: [], height: [], at: [], bits: [] };
@@ -1053,6 +1334,24 @@ function (g: Symbols) shape(k: i32): Shape {
   return Shape { at: g.at[k], width: g.width[k], height: g.height[k] };
 }
 
+// `g` with the pixels of each symbol from the symbol `first`. `rows` has
+// those symbols side by side in rows of `total` pixels.
+function (own g: Symbols) with_cut(rows: [u8], first: i32, total: i32): Symbols {
+  let Symbols { width, height, at, bits } = g;
+  let x = 0;
+  for k in first..at.len() {
+    let stride = (width[k] + 7) / 8;
+    for y in 0..height[k] {
+      for i in 0..stride {
+        let keep = 0xff00 >> (width[k] - 8 * i).min(8) & 0xff;
+        bits = bits.with(at[k] + y * stride + i, (eight(rows, y * ((total + 7) / 8), total, x + 8 * i) & keep) as u8);
+      }
+    }
+    x += width[k];
+  }
+  return Symbols { width: width, height: height, at: at, bits: bits };
+}
+
 // The work of a copy of the symbols `g`.
 function (g: Symbols) work(): i64 {
   return 64i64 * (g.at.len() as i64) + 8i64 * (g.bits.len() as i64);
@@ -1068,6 +1367,16 @@ struct SymbolContexts { height: i32, width: i32, run: i32, instances: i32, text:
 // has no contexts from `instances`.
 const SYMBOL_CX: SymbolContexts = SymbolContexts { height: 65536, width: 66048, run: 66560, instances: 67072, text: 67584 };
 
+// The fields of the flags of a symbol dictionary with the Huffman
+// code, for `chosen`: the tables of a difference of height, of a
+// difference of width, of the size of a bitmap, and of the count of
+// the instances of a symbol.
+const SYMBOL_CHOICE: i32[] = [2, 3, 4, 5, -1, 0, 4, 3, 2, 3, -1, 0, 6, 1, 1, 0, -1, -1, 7, 1, 1, 0, -1, -1];
+
+// The place of the table of the size of a bitmap in the tables of a
+// symbol dictionary.
+const BITMAP_CODES: i32 = 4;
+
 // The header of a symbol dictionary. `template` and `at` are for the
 // pixels of its symbols. `refined` tells that the dictionary makes
 // each symbol from other symbols, and `change` and `places` are the
@@ -1076,24 +1385,47 @@ const SYMBOL_CX: SymbolContexts = SymbolContexts { height: 65536, width: 66048, 
 // `exported` and `fresh` are the count of the symbols that it exports
 // and the count of its new symbols. The number of a symbol has
 // `length` bits. The code starts at `from`.
-struct SymbolHead { template: i32, at: i32[], refined: boolean, change: i32, places: i32[], inputs: i64, exported: i64, fresh: i64, length: i32, from: i32 }
+//
+// A dictionary with the Huffman code has its tables in `codes`, in the
+// order of the contexts from `SYMBOL_CX.height`, and then the table at
+// `BITMAP_CODES`. `joined` has the tables of the text region that
+// makes a symbol.
+struct SymbolHead { template: i32, at: i32[], refined: boolean, change: i32, places: i32[], inputs: i64, exported: i64, fresh: i64, length: i32, from: i32, codes: Codes[], joined: Codes[] }
+
+// The tables of a symbol dictionary with the flags `flags`, and the
+// tables of the text region that makes a symbol. A dictionary with the
+// arithmetic code has no tables.
+function symbol_tables(flags: i32, user: [Codes]): Result[(Codes[], Codes[]), DecodeError] {
+  if ((flags & 1) == 0) {
+    return Ok(([], []));
+  }
+  let f = chosen(flags, SYMBOL_CHOICE, user)?;
+  let codes = [f[0], f[1], standard(1)?, f[3], f[2]];
+  if ((flags & 2) == 0) {
+    return Ok((codes, []));
+  }
+  let move = standard(15)?;
+  return Ok((codes, [standard(11)?, standard(6)?, standard(8)?, plain(0)?, plain(1)?, move, move, move, move, standard(1)?]));
+}
 
 // The header of the symbol dictionary `s`, which refers to
-// dictionaries with `inputs` symbols. The module does not read two
-// kinds of dictionary: one with the Huffman code, and one that starts
-// with the contexts of a different dictionary.
-function symbol_head(b: [u8], s: Segment, inputs: i64): Result[SymbolHead, DecodeError] {
+// dictionaries with `inputs` symbols and to the tables `user`. The
+// module does not read a dictionary that starts with the contexts of a
+// different dictionary. A dictionary with the Huffman code has no
+// template and no adaptive pixels for its symbols.
+function symbol_head(b: [u8], s: Segment, inputs: i64, user: [Codes]): Result[SymbolHead, DecodeError] {
   if (s.length < 2) {
     return Err(BadSegment);
   }
   let flags = b[s.at] as i32 << 8 | b[s.at + 1] as i32;
-  if ((flags & 0x0101) != 0) {
+  if ((flags & 0x0100) != 0) {
     return Err(Unsupported);
   }
-  let template = flags >> 10 & 3;
+  let coded = flags & 1;
+  let template = (flags >> 10 & 3) * (1 - coded);
   let refined = (flags & 2) != 0;
   let change = if (refined) { flags >> 12 & 1 } else { 1 };
-  let places = s.at + 2 + 2 * AT_COUNT[template];
+  let places = s.at + 2 + 2 * AT_COUNT[template] * (1 - coded);
   let from = places + 4 * (1 - change);
   if (from + 8 > s.at + s.length) {
     return Err(BadSegment);
@@ -1102,17 +1434,37 @@ function symbol_head(b: [u8], s: Segment, inputs: i64): Result[SymbolHead, Decod
   if (refined && inputs + fresh > 0x3fffffffi64) {
     return Err(TooLarge);
   }
-  return Ok(SymbolHead { template: template, at: adaptive(b, s.at + 2, template)?, refined: refined, change: change, places: refine_places(b, places, change)?, inputs: inputs, exported: u32_at(b, from), fresh: fresh, length: id_length(inputs + fresh), from: from + 8 });
+  let at = if (coded == 0) { adaptive(b, s.at + 2, template)? } else { usual_places(0) };
+  let (codes, joined) = symbol_tables(flags, user)?;
+  return Ok(SymbolHead { template: template, at: at, refined: refined, change: change, places: refine_places(b, places, change)?, inputs: inputs, exported: u32_at(b, from), fresh: fresh, length: id_length(inputs + fresh).max(coded), from: from + 8, codes: codes, joined: joined });
+}
+
+// `s` after a number of the symbol dictionary of `head`, and the
+// number. `cx` is the offset of the contexts of the number in the
+// arithmetic code.
+function dictionary_number(b: [u8], own s: Coder, head: SymbolHead, cx: i32): Result[(Coder, Option[i64]), DecodeError] {
+  if (head.codes.len() == 0) {
+    return Ok(integer(b, s, cx));
+  }
+  return s.coded(b, head.codes[cx - SYMBOL_CX.height >> 9]);
+}
+
+// The text region that makes a symbol of `width` by `height` pixels
+// from `count` instances of the symbols so far.
+function joined_text(head: SymbolHead, width: i32, height: i32, count: i64): Text {
+  return Text { width: width, height: height, strips: 1, corner: 1, transposed: false, op: OP_OR, fill: 0, offset: 0i64, count: count, length: head.length, from: 0, refined: true, change: head.change, places: head.places, cx: SYMBOL_CX.text, ids: SYMBOL_CX.text + TEXT_CX.id, codes: head.joined };
 }
 
 // The decoder, the symbols so far and the work so far.
 struct Making { s: Coder, out: Symbols, used: i64 }
 
 // The rows of a symbol of `width` by `height` pixels, and the decoder
-// after them. A symbol of no pixels has no rows.
+// after them. A symbol of no pixels has no rows. With the Huffman
+// code, the pixels of a symbol come after all the symbols of its
+// height, and the rows are white until then.
 function symbol_rows(b: [u8], own s: Coder, head: SymbolHead, width: i32, height: i32): (u8[], Coder) {
-  if (width == 0 || height == 0) {
-    return (__alloc_u8(0), s);
+  if (width == 0 || height == 0 || head.codes.len() > 0) {
+    return (__alloc_u8((width + 7) / 8 * height), s);
   }
   return generic_rows(b, s, Generic { width: width, height: height, template: head.template, typical: false, at: head.at });
 }
@@ -1122,10 +1474,10 @@ function symbol_rows(b: [u8], own s: Coder, head: SymbolHead, width: i32, height
 // of the new symbol on it.
 function with_refined(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32): Result[Making, DecodeError] {
   let Making { s, out, used } = m;
-  let base = SYMBOL_CX.text;
-  let (c1, id) = identifier(b, s, base + TEXT_CX.id, head.length);
-  let (c2, x) = integer(b, c1, base + TEXT_CX.dx);
-  let (c3, y) = integer(b, c2, base + TEXT_CX.dy);
+  let t = joined_text(head, width, height, 1i64);
+  let (c1, id) = symbol_id(b, s, t)?;
+  let (c2, x) = c1.number(b, t, TEXT_CX.dx)?;
+  let (c3, y) = c2.number(b, t, TEXT_CX.dy)?;
   let Some(dx) = x else {
     return Err(BadData);
   };
@@ -1135,17 +1487,17 @@ function with_refined(b: [u8], own m: Making, head: SymbolHead, width: i32, heig
   if (id >= out.at.len() as i64) {
     return Err(BadData);
   }
-  let g = Refine { width: width, height: height, template: head.change, typical: false, at: head.places, dx: dx, dy: dy, cx: base + TEXT_CX.pixels };
-  let (rows, c4) = refined_rows(b, c3, out.bits, out.shape(id as i32), g);
-  return Ok(Making { s: c4, out: out.with_symbol(width, height, rows), used: used });
+  let (c4, after) = sized(b, c3, t.codes)?;
+  let g = Refine { width: width, height: height, template: head.change, typical: false, at: head.places, dx: dx, dy: dy, cx: t.cx + TEXT_CX.pixels };
+  let (rows, c5) = refined_rows(b, c4, out.bits, out.shape(id as i32), g);
+  return Ok(Making { s: c5.at_bit(after), out: out.with_symbol(width, height, rows), used: used });
 }
 
 // `m` with a symbol of `width` by `height` pixels that is a text
 // region of `count` instances of the symbols so far.
 function with_joined(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32, count: i64, limit: i64): Result[Making, DecodeError] {
   let Making { s, out, used } = m;
-  let t = Text { width: width, height: height, strips: 1, corner: 1, transposed: false, op: OP_OR, fill: 0, offset: 0i64, count: count, length: head.length, from: 0, refined: true, change: head.change, places: head.places, cx: SYMBOL_CX.text, ids: SYMBOL_CX.text + TEXT_CX.id };
-  let (rows, after, work) = text_strips(b, s, t, out, used, limit)?;
+  let (rows, after, work) = text_strips(b, s, joined_text(head, width, height, count), out, used, limit)?;
   return Ok(Making { s: after, out: out.with_symbol(width, height, rows), used: work });
 }
 
@@ -1154,7 +1506,7 @@ function with_joined(b: [u8], own m: Making, head: SymbolHead, width: i32, heigh
 // refinement of a symbol, and more instances are a text region.
 function with_made(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32, limit: i64): Result[Making, DecodeError] {
   let Making { s, out, used } = m;
-  let (after, n) = integer(b, s, SYMBOL_CX.instances);
+  let (after, n) = dictionary_number(b, s, head, SYMBOL_CX.instances)?;
   let Some(count) = n else {
     return Err(BadData);
   };
@@ -1178,14 +1530,47 @@ function with_new(b: [u8], own m: Making, head: SymbolHead, width: i32, height: 
   return Ok(Making { s: next, out: out.with_symbol(width, height, rows), used: used });
 }
 
+// `m` after the bitmap of the symbols of the height `height` from the
+// symbol `first`, for a dictionary with the Huffman code and no
+// refinement. The bitmap has those symbols side by side, and it starts
+// at a byte. The count of its bytes is before it. The count 0 is a
+// bitmap with no compression, and a different count is MMR data.
+function with_class(b: [u8], own m: Making, head: SymbolHead, first: i32, height: i32, limit: i64): Result[Making, DecodeError] {
+  let Making { s, out, used } = m;
+  let (c, v) = s.coded(b, head.codes[BITMAP_CODES])?;
+  let Some(size) = v else {
+    return Err(BadData);
+  };
+  let total = 0i64;
+  for k in first..out.at.len() {
+    total += out.width[k] as i64;
+  }
+  let work = spent(used, total * (height as i64), limit)?;
+  let from = c.pos + 7i64 >> 3;
+  let length = if (size == 0i64) { (total + 7i64) / 8i64 * (height as i64) } else { size };
+  if (size < 0i64 || from + length > c.end as i64) {
+    return Err(BadData);
+  }
+  if (total > 0x7fffffffi64) {
+    return Err(TooLarge);
+  }
+  let after = c.at_bit(8i64 * (from + length));
+  if (size == 0i64) {
+    return Ok(Making { s: after, out: out.with_cut(b[from as i32:(from + length) as i32], first, total as i32), used: work });
+  }
+  let (rows, _) = mmr_rows(b, from as i32, (from + length) as i32, total as i32, height)?;
+  return Ok(Making { s: after, out: out.with_cut(rows, first, total as i32), used: work });
+}
+
 // `m` after the symbols of the height `height`. The value "out of
 // band" ends them.
 function class_symbols(b: [u8], own m: Making, head: SymbolHead, height: i32, limit: i64): Result[Making, DecodeError] {
   let width = 0i64;
+  let first = m.out.at.len();
   let more = true;
   while (more) {
     let Making { s, out, used } = m;
-    let (after, delta) = integer(b, s, SYMBOL_CX.width);
+    let (after, delta) = dictionary_number(b, s, head, SYMBOL_CX.width)?;
     match (delta) {
       Some(d) => {
         width += d;
@@ -1201,19 +1586,33 @@ function class_symbols(b: [u8], own m: Making, head: SymbolHead, height: i32, li
       }
     }
   }
+  if (head.codes.len() > 0 && !head.refined) {
+    return with_class(b, m, head, first, height, limit);
+  }
   return Ok(m);
+}
+
+// The count of the contexts of the dictionary of `head`. A dictionary
+// with the Huffman code has contexts for the pixels of a refinement
+// only.
+function symbol_contexts(head: SymbolHead): i32 {
+  let coded = head.codes.len() > 0;
+  if (!head.refined) {
+    return if (coded) { 0 } else { SYMBOL_CX.instances };
+  }
+  return SYMBOL_CX.text + TEXT_CX.id + (if (coded) { 0 } else { 1 << head.length });
 }
 
 // The symbols `inputs` and then the new symbols of the dictionary `s`,
 // the decoder after them, and the work after them.
 function new_symbols(b: [u8], s: Segment, head: SymbolHead, inputs: Symbols, used: i64, limit: i64): Result[Making, DecodeError] {
-  let count = if (head.refined) { SYMBOL_CX.text + TEXT_CX.id + (1 << head.length) } else { SYMBOL_CX.instances };
-  let start = spent(used, inputs.work() + (count - SYMBOL_CX.instances) as i64, limit)?;
+  let count = symbol_contexts(head);
+  let start = spent(used, inputs.work() + (count - SYMBOL_CX.instances).max(0) as i64, limit)?;
   let m = Making { s: coder(b, head.from, s.at + s.length, count), out: no_symbols().with_all(inputs), used: start };
   let height = 0i64;
   while (m.out.at.len() as i64 < head.inputs + head.fresh) {
     let Making { s: c, out, used: before } = m;
-    let (after, delta) = integer(b, c, SYMBOL_CX.height);
+    let (after, delta) = dictionary_number(b, c, head, SYMBOL_CX.height)?;
     let Some(d) = delta else {
       return Err(BadData);
     };
@@ -1254,7 +1653,7 @@ function exported(b: [u8], own s: Coder, all: Symbols, head: SymbolHead, used: i
   let keep = false;
   while (index < total) {
     let Making { s: c, out, used: before } = m;
-    let (after, run) = integer(b, c, SYMBOL_CX.run);
+    let (after, run) = dictionary_number(b, c, head, SYMBOL_CX.run)?;
     let Some(n) = run else {
       return Err(BadData);
     };
@@ -1294,6 +1693,22 @@ struct TextContexts { strip: i32, first: i32, next: i32, row: i32, refined: i32,
 // of the number of a symbol at `refined`.
 const TEXT_CX: TextContexts = TextContexts { strip: 0, first: 512, next: 1024, row: 1536, refined: 2048, dw: 2560, dh: 3072, dx: 3584, dy: 4096, pixels: 4608, id: 12800 };
 
+// The fields of the flags of a text region with the Huffman code, for
+// `chosen`: the tables of the place of the first symbol of a strip, of
+// each other symbol and of a strip, the four tables of a refinement,
+// and the table of the size of the pixels of a refinement.
+const TEXT_CHOICE: i32[] = [
+  0, 3, 6, 7, -1, 0, 2, 3, 8, 9, 10, 0, 4, 3, 11, 12, 13, 0, 6, 3, 14, 15, -1, 0, 8, 3, 14, 15, -1, 0, 10, 3, 14, 15, -1, 0,
+  12, 3, 14, 15, -1, 0, 14, 1, 1, 0, -1, -1,
+];
+
+// The place of the table of the size of the pixels of a refinement in
+// the tables of a text region, and the place of the table of the
+// numbers of the symbols.
+const SIZE_CODES: i32 = 9;
+
+const ID_CODES: i32 = 10;
+
 // A text region. `strips` is the count of the rows of a strip, and
 // `corner` is the corner of a symbol that its place gives. `op` paints
 // a symbol, and `fill` is the value of the pixels at the start. Each
@@ -1305,7 +1720,12 @@ const TEXT_CX: TextContexts = TextContexts { strip: 0, first: 512, next: 1024, r
 // and `places` are the template and the adaptive pixels of such a
 // refinement. The contexts are at `cx`, and the contexts of the number
 // of a symbol are at `ids`.
-struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: boolean, op: i32, fill: i32, offset: i64, count: i64, length: i32, from: i32, refined: boolean, change: i32, places: i32[], cx: i32, ids: i32 }
+//
+// A region with the Huffman code has its tables in `codes`. The table
+// of a number is at the offset of its contexts divided by 512, and the
+// last two tables are at `SIZE_CODES` and at `ID_CODES`. With no table
+// at `ID_CODES`, the number of a symbol is `length` bits of the data.
+struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: boolean, op: i32, fill: i32, offset: i64, count: i64, length: i32, from: i32, refined: boolean, change: i32, places: i32[], cx: i32, ids: i32, codes: Codes[] }
 
 // The count of the bits of the number of a symbol, for `count` symbols.
 function id_length(count: i64): i32 {
@@ -1318,28 +1738,136 @@ function id_length(count: i64): i32 {
   return n;
 }
 
+// The tables of a text region with the Huffman code and the flags
+// `flags`, with no table of the numbers of the symbols. A strip has
+// `1 << log` rows. The row in a strip and the bit that tells that an
+// instance refines its symbol have no code: they are bits of the data.
+function text_tables(flags: i32, log: i32, user: [Codes]): Result[Codes[], DecodeError] {
+  let f = chosen(flags, TEXT_CHOICE, user)?;
+  return Ok([f[2], f[0], f[1], plain(log)?, plain(1)?, f[3], f[4], f[5], f[6], f[7]]);
+}
+
 // The header of the text region `s` at the place `p`, for `symbols`
-// symbols. The module does not read a text region with the Huffman
-// code.
-function text_head(b: [u8], s: Segment, p: Place, symbols: i64): Result[Text, DecodeError] {
+// symbols. `user` has the tables of codes that the segment refers to.
+// A region with the Huffman code has two more bytes of flags, and the
+// table of the numbers of its symbols is at the start of its code.
+function text_head(b: [u8], s: Segment, p: Place, symbols: i64, user: [Codes]): Result[Text, DecodeError] {
   if (s.length < 23) {
     return Err(BadSegment);
   }
   let flags = b[s.at + 17] as i32 << 8 | b[s.at + 18] as i32;
-  if ((flags & 1) != 0) {
-    return Err(Unsupported);
-  }
   if (symbols > 0x3fffffffi64) {
     return Err(TooLarge);
   }
+  let coded = flags & 1;
   let refined = (flags & 2) != 0;
   let change = if (refined) { flags >> 15 } else { 1 };
-  let count = s.at + 19 + 4 * (1 - change);
+  let places = s.at + 19 + 2 * coded;
+  let count = places + 4 * (1 - change);
   if (count + 4 > s.at + s.length) {
     return Err(BadSegment);
   }
+  let codes: Codes[] = [];
+  if (coded == 1) {
+    codes = text_tables(b[s.at + 19] as i32 << 8 | b[s.at + 20] as i32, flags >> 2 & 3, user)?;
+  }
   let offset = ((flags >> 10 & 31 ^ 16) - 16) as i64;
-  return Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, s.at + 19, change)?, cx: 0, ids: if (refined) { TEXT_CX.id } else { TEXT_CX.refined } });
+  return Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, places, change)?, cx: 0, ids: if (refined) { TEXT_CX.id } else { TEXT_CX.refined }, codes: codes });
+}
+
+// `s` after a number of the text region `t`, and the number. `cx` is
+// the offset of the contexts of the number in the arithmetic code.
+function (own s: Coder) number(b: [u8], t: Text, cx: i32): Result[(Coder, Option[i64]), DecodeError] {
+  if (t.codes.len() == 0) {
+    return Ok(integer(b, s, t.cx + cx));
+  }
+  return s.coded(b, t.codes[cx >> 9]);
+}
+
+// `s` after the number of a symbol of the text region `t`, and the
+// number.
+function symbol_id(b: [u8], own s: Coder, t: Text): Result[(Coder, i64), DecodeError] {
+  if (t.codes.len() == 0) {
+    return Ok(identifier(b, s, t.ids, t.length));
+  }
+  if (t.codes.len() == ID_CODES) {
+    return s.raw(b, t.length);
+  }
+  let (after, v) = s.coded(b, t.codes[ID_CODES])?;
+  return Ok((after, v.unwrap_or(0i64)));
+}
+
+// For the codes from 31 that give the lengths of the codes of the
+// symbols: the count of the bits after the code, and the least count of
+// the symbols that the code gives a length to.
+const RUN_BITS: i32[] = [0, 2, 3, 7];
+
+const RUN_FIRST: i32[] = [1, 3, 3, 11];
+
+// `s` after the lengths of the codes of `count` symbols, and the
+// lengths. The table `runs` has 35 codes. A code up to 31 is the
+// length of one symbol. The code 32 gives the length before it to 3
+// symbols or more. The codes 33 and 34 give the length 0 to a run of
+// symbols: such a symbol has no code.
+function run_lengths(b: [u8], own s: Coder, runs: Codes, count: i32): Result[(Coder, i32[]), DecodeError] {
+  let out: i32[] = [];
+  while (out.len() < count) {
+    let (c1, v) = s.coded(b, runs)?;
+    let code = v.unwrap_or(0i64) as i32;
+    let (c2, more) = c1.raw(b, RUN_BITS[(code - 31).max(0)])?;
+    s = c2;
+    let n = RUN_FIRST[(code - 31).max(0)] + more as i32;
+    if (out.len() + n > count || code == 32 && out.len() == 0) {
+      return Err(BadData);
+    }
+    let length = if (code < 32) { code } else if (code == 32) { out[out.len() - 1] } else { 0 };
+    for _ in 0..n {
+      out = out.append(length);
+    }
+  }
+  return Ok((s, out));
+}
+
+// `s` after the table of the numbers of `count` symbols, which is at
+// the start of the code of a text region with the Huffman code, and
+// the table. First are the lengths of the 35 codes of `run_lengths` in
+// 4 bits each. The code of the region starts at the next byte.
+function symbol_codes(b: [u8], own s: Coder, count: i32): Result[(Coder, Codes), DecodeError] {
+  let sizes: i32[] = [];
+  let low: i64[] = [];
+  for k in 0..35 {
+    let (after, n) = s.raw(b, 4)?;
+    s = after;
+    sizes = sizes.append(n as i32);
+    low = low.append(k as i64);
+  }
+  let (c, lengths) = run_lengths(b, s, codes_of(sizes, low, __alloc_i32(35), -1, -1)?, count)?;
+  let ids: i64[] = [];
+  for k in 0..count {
+    ids = ids.append(k as i64);
+  }
+  let from = c.pos + 7i64 >> 3 << 3;
+  return Ok((c.at_bit(from), codes_of(lengths, ids, __alloc_i32(count), -1, -1)?));
+}
+
+// The decoder `s` at the start of the pixels of a refinement, and the
+// bit of the data after them. With the Huffman code, the count of the
+// bytes of the pixels is before them. The pixels start at a byte, and
+// the arithmetic decoder starts again there.
+function sized(b: [u8], own s: Coder, codes: [Codes]): Result[(Coder, i64), DecodeError] {
+  if (codes.len() == 0) {
+    let pos = s.pos;
+    return Ok((s, pos));
+  }
+  let (c, v) = s.coded(b, codes[SIZE_CODES])?;
+  let Some(size) = v else {
+    return Err(BadData);
+  };
+  let from = c.pos + 7i64 >> 3;
+  if (size < 0i64 || from + size > c.end as i64) {
+    return Err(BadData);
+  }
+  return Ok((c.restarted(b, from as i32), 8i64 * (from + size)));
 }
 
 // The decoder, the rows of the region and the work so far. `placed`
@@ -1347,11 +1875,12 @@ function text_head(b: [u8], s: Segment, p: Place, symbols: i64): Result[Text, De
 // and `first` is the place of the first symbol of the strip.
 struct Writing { s: Coder, bits: u8[], used: i64, placed: i64, top: i64, first: i64 }
 
-// `w` after an integer with its contexts at `base`, and the integer.
-function (own w: Writing) read(b: [u8], base: i32): (Writing, Option[i64]) {
+// `w` after a number of the text region `t`, and the number. `cx` is
+// the offset of the contexts of the number.
+function (own w: Writing) read(b: [u8], t: Text, cx: i32): Result[(Writing, Option[i64]), DecodeError] {
   let Writing { s, bits, used, placed, top, first } = w;
-  let (after, v) = integer(b, s, base);
-  return (Writing { s: after, bits: bits, used: used, placed: placed, top: top, first: first }, v);
+  let (after, v) = s.number(b, t, cx)?;
+  return Ok((Writing { s: after, bits: bits, used: used, placed: placed, top: top, first: first }, v));
 }
 
 // The place of a symbol is the place of its far side along the strip:
@@ -1408,17 +1937,17 @@ function change_of(b: [u8], own s: Coder, t: Text): Result[(Coder, Option[Change
   if (!t.refined) {
     return Ok((s, None));
   }
-  let (c0, v) = integer(b, s, t.cx + TEXT_CX.refined);
+  let (c0, v) = s.number(b, t, TEXT_CX.refined)?;
   let Some(flag) = v else {
     return Err(BadData);
   };
   if (flag == 0i64) {
     return Ok((c0, None));
   }
-  let (c1, dw) = integer(b, c0, t.cx + TEXT_CX.dw);
-  let (c2, dh) = integer(b, c1, t.cx + TEXT_CX.dh);
-  let (c3, dx) = integer(b, c2, t.cx + TEXT_CX.dx);
-  let (c4, dy) = integer(b, c3, t.cx + TEXT_CX.dy);
+  let (c1, dw) = c0.number(b, t, TEXT_CX.dw)?;
+  let (c2, dh) = c1.number(b, t, TEXT_CX.dh)?;
+  let (c3, dx) = c2.number(b, t, TEXT_CX.dx)?;
+  let (c4, dy) = c3.number(b, t, TEXT_CX.dy)?;
   return Ok((c4, Some(change_from(dw, dh, dx, dy)?)));
 }
 
@@ -1441,10 +1970,11 @@ function with_changed(b: [u8], own w: Writing, t: Text, all: Symbols, k: i32, g:
   let Writing { s, bits, used, placed, top, first } = w;
   let r = refine_of(t, all, k, g)?;
   let work = spent(used, symbol_work(r.width, r.height), limit)?;
-  let (rows, after) = refined_rows(b, s, all.bits, all.shape(k), r);
+  let (c, next) = sized(b, s, t.codes)?;
+  let (rows, after) = refined_rows(b, c, all.bits, all.shape(k), r);
   let (x, y, end) = place_of(t, r.width, r.height, cur, across);
   let out = drawn(bits, t.width, t.height, rows, Shape { at: 0, width: r.width, height: r.height }, x, y, t.op);
-  return Ok((Writing { s: after, bits: out, used: work, placed: placed + 1i64, top: top, first: first }, end));
+  return Ok((Writing { s: after.at_bit(next), bits: out, used: work, placed: placed + 1i64, top: top, first: first }, end));
 }
 
 // `w` with the symbol `k` of `all` at the place `cur` along the strip
@@ -1460,12 +1990,12 @@ function with_plain(own w: Writing, t: Text, all: Symbols, k: i32, cur: i64, acr
 // `w` with one symbol at the place `cur` along the strip, and the place
 // after the symbol.
 function with_instance(b: [u8], own w: Writing, t: Text, all: Symbols, cur: i64, limit: i64): Result[(Writing, i64), DecodeError] {
-  let (w1, v) = if (t.strips > 1) { w.read(b, t.cx + TEXT_CX.row) } else { (w, Some(0i64)) };
+  let (w1, v) = if (t.strips > 1) { w.read(b, t, TEXT_CX.row)? } else { (w, Some(0i64)) };
   let Some(row) = v else {
     return Err(BadData);
   };
   let Writing { s, bits, used, placed, top, first } = w1;
-  let (c1, id) = identifier(b, s, t.ids, t.length);
+  let (c1, id) = symbol_id(b, s, t)?;
   if (id >= all.at.len() as i64) {
     return Err(BadData);
   }
@@ -1485,11 +2015,11 @@ function with_instance(b: [u8], own w: Writing, t: Text, all: Symbols, cur: i64,
 // strip. The code has a number after the last symbol of the region
 // also.
 function with_strip(b: [u8], own w: Writing, t: Text, all: Symbols, limit: i64): Result[Writing, DecodeError] {
-  let (w1, dt) = w.read(b, t.cx + TEXT_CX.strip);
+  let (w1, dt) = w.read(b, t, TEXT_CX.strip)?;
   let Some(down) = dt else {
     return Err(BadData);
   };
-  let (w2, df) = w1.read(b, t.cx + TEXT_CX.first);
+  let (w2, df) = w1.read(b, t, TEXT_CX.first)?;
   let Some(along) = df else {
     return Err(BadData);
   };
@@ -1499,7 +2029,7 @@ function with_strip(b: [u8], own w: Writing, t: Text, all: Symbols, limit: i64):
   let more = true;
   while (more) {
     let (next, end) = with_instance(b, now, t, all, cur, limit)?;
-    let (after, gap) = next.read(b, t.cx + TEXT_CX.next);
+    let (after, gap) = next.read(b, t, TEXT_CX.next)?;
     now = after;
     more = gap.is_some() && now.placed < t.count;
     cur = end + gap.unwrap_or(0i64) + t.offset;
@@ -1510,7 +2040,7 @@ function with_strip(b: [u8], own w: Writing, t: Text, all: Symbols, limit: i64):
 // The rows of the text region `t` from the code of the decoder `c`,
 // the decoder after them, and the work after them.
 function text_strips(b: [u8], own c: Coder, t: Text, all: Symbols, used: i64, limit: i64): Result[(u8[], Coder, i64), DecodeError] {
-  let (first, v) = integer(b, c, t.cx + TEXT_CX.strip);
+  let (first, v) = c.number(b, t, TEXT_CX.strip)?;
   let Some(start) = v else {
     return Err(BadData);
   };
@@ -1564,20 +2094,12 @@ function pattern_bits(b: [u8], s: Segment, h: PatternHead): Result[u8[], DecodeE
 
 // The patterns of the bitmap `all` of a pattern dictionary.
 function patterns_of(all: [u8], h: PatternHead): Symbols {
-  let wide = (h.count * h.width + 7) / 8;
-  let stride = (h.width + 7) / 8;
+  let white = __alloc_u8((h.width + 7) / 8 * h.height);
   let out = no_symbols();
-  for k in 0..h.count {
-    let rows = __alloc_u8(stride * h.height);
-    for y in 0..h.height {
-      for i in 0..stride {
-        let keep = 0xff00 >> (h.width - 8 * i).min(8) & 0xff;
-        rows = rows.with(y * stride + i, (eight(all, y * wide, h.count * h.width, k * h.width + 8 * i) & keep) as u8);
-      }
-    }
-    out = out.with_symbol(h.width, h.height, rows);
+  for _ in 0..h.count {
+    out = out.with_symbol(h.width, h.height, white);
   }
-  return out;
+  return out.with_cut(all, 0, h.count * h.width);
 }
 
 // A halftone region of `width` by `height` pixels. Its grid has `rows`
@@ -1808,17 +2330,6 @@ function painted(own r: Reading, bits: [u8], p: Place, most: i64): Result[Readin
   return Ok(Reading { page: Bitmap { width: width, height: height, stride: stride, bits: after }, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries });
 }
 
-// The 24 bits of `b` from the bit `pos` after the byte `at`. A bit at
-// the byte `end` or after it is 0.
-function bits_24(b: [u8], at: i32, end: i32, pos: i32): i32 {
-  let first = at + (pos >> 3);
-  let out = 0i64;
-  for k in 0..4 {
-    out = out << 8 | (if (first + k < end) { b[first + k] as i64 } else { 0i64 });
-  }
-  return (out >> 8 - (pos & 7) & 0xffffffi64) as i32;
-}
-
 // The rows of `width` by `height` pixels from the MMR data of `b` from
 // `at` to `end`, and the byte after the data. Data with fewer rows
 // gives white rows after them. The data can end with the two
@@ -1833,7 +2344,7 @@ function mmr_rows(b: [u8], at: i32, end: i32, width: i32, height: i32): Result[(
     return Err(BadData);
   }
   let out: u8[] = d.out;
-  let after = d.end + (if (bits_24(b, at, end, d.end) == 0x001001) { 24 } else { 0 });
+  let after = d.end + (if (bits_32(b, 8i64 * (at as i64) + d.end as i64, end) >> 8 == 0x001001i64) { 24 } else { 0 });
   return Ok((out.concat(__alloc_u8(size - out.len())), (at + (after + 7) / 8).min(end)));
 }
 
@@ -1917,15 +2428,14 @@ function with_generic(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
 
 // The places in `all` of the dictionaries that a segment refers to, in
 // the order of `numbers`. The first dictionary with a number is the
-// dictionary of that number. `patterns` tells that the segment uses
-// pattern dictionaries, and a dictionary of the other type has no
-// place.
-function referred_at(all: [Dictionary], numbers: [i64], patterns: boolean): i32[] {
+// dictionary of that number. `kind` is the type of the segments that
+// the caller uses, and a dictionary of a different type has no place.
+function referred_at(all: [Dictionary], numbers: [i64], kind: i32): i32[] {
   let out: i32[] = [];
   for n in numbers {
     for k in 0..all.len() {
       if (all[k].number == n) {
-        if (all[k].patterns == patterns) {
+        if (all[k].kind == kind) {
           out = out.append(k);
         }
         break;
@@ -1940,7 +2450,7 @@ function referred_at(all: [Dictionary], numbers: [i64], patterns: boolean): i32[
 // copy.
 function referred(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Result[(Symbols, i64), DecodeError] {
   let work = spent(used, symbol_work(0, 0) + all.len() as i64 * (numbers.len() as i64), limit)?;
-  let places = referred_at(all, numbers, false);
+  let places = referred_at(all, numbers, KINDS.symbols);
   if (places.len() == 1) {
     return Ok((all[places[0]].symbols, work));
   }
@@ -1955,16 +2465,53 @@ function referred(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Res
   return Ok((out, work));
 }
 
+// The tables of codes of `all` that a segment refers to, in the order
+// of `numbers`, and the work after the search.
+function tables_of(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Result[(Codes[], i64), DecodeError] {
+  let work = spent(used, all.len() as i64 * (numbers.len() as i64), limit)?;
+  let out: Codes[] = [];
+  for k in referred_at(all, numbers, KINDS.tables) {
+    out = out.append(all[k].codes[0]);
+  }
+  return Ok((out, work));
+}
+
+// `r` with one more thing that a later segment can refer to, and the
+// work `used`.
+function (own r: Reading) with_dictionary(d: Dictionary, used: i64): Reading {
+  let Reading { page, seen, grows, fill, done, dictionaries, .. } = r;
+  return Reading { page: page, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries.append(d) };
+}
+
 // `r` with the symbol dictionary `s`.
 function with_symbols(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
   let limit = budget(most);
   let (inputs, looked) = referred(r.dictionaries, s.refers, r.used, limit)?;
-  let head = symbol_head(b, s, inputs.at.len() as i64)?;
-  let Making { s: c, out: all, used } = new_symbols(b, s, head, inputs, looked, limit)?;
+  let (user, found) = tables_of(r.dictionaries, s.refers, looked, limit)?;
+  let head = symbol_head(b, s, inputs.at.len() as i64, user)?;
+  let Making { s: c, out: all, used } = new_symbols(b, s, head, inputs, found, limit)?;
   let (symbols, work) = exported(b, c, all, head, used, limit)?;
-  let Reading { page, seen, grows, fill, done, dictionaries, .. } = r;
-  let more = dictionaries.append(Dictionary { number: s.number, symbols: symbols, patterns: false });
-  return Ok(Reading { page: page, seen: seen, grows: grows, fill: fill, done: done, used: work, dictionaries: more });
+  return Ok(r.with_dictionary(Dictionary { number: s.number, symbols: symbols, kind: KINDS.symbols, codes: [] }, work));
+}
+
+// `r` with the table of codes `s`. Each line of the table is 64 units
+// of work.
+function with_table(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
+  let table = table_of(b, s.at, s.at + s.length)?;
+  let used = spent(r.used, 64i64 * (table.low.len() as i64), budget(most))?;
+  return Ok(r.with_dictionary(Dictionary { number: s.number, symbols: no_symbols(), kind: KINDS.tables, codes: [table] }, used));
+}
+
+// The decoder at the code of the text region `t`, whose segment ends
+// at `end`, and the region with all its tables. `symbols` is the count
+// of the symbols of the region.
+function text_start(b: [u8], own t: Text, end: i32, symbols: i32): Result[(Coder, Text), DecodeError] {
+  if (t.codes.len() == 0) {
+    return Ok((coder(b, t.from, end, t.ids + (1 << t.length)), t));
+  }
+  let (c, ids) = symbol_codes(b, coder(b, t.from, end, TEXT_CX.id), symbols)?;
+  let codes = t.codes.append(ids);
+  return Ok((c, Text { ...t, codes: codes }));
 }
 
 // `r` with the text region `s`.
@@ -1975,9 +2522,12 @@ function with_text(own r: Reading, b: [u8], s: Segment, most: i64): Result[Readi
   let p = place_at(b, s, most)?;
   let limit = budget(most);
   let (all, looked) = referred(r.dictionaries, s.refers, r.used, limit)?;
-  let t = text_head(b, s, p, all.at.len() as i64)?;
-  let work = spent(looked, p.width as i64 * (p.height as i64) + (1i64 << t.length), limit)?;
-  let (rows, _, used) = text_strips(b, coder(b, t.from, s.at + s.length, t.ids + (1 << t.length)), t, all, work, limit)?;
+  let (user, found) = tables_of(r.dictionaries, s.refers, looked, limit)?;
+  let head = text_head(b, s, p, all.at.len() as i64, user)?;
+  let numbers = if (head.codes.len() == 0) { 1i64 << head.length } else { 64i64 * (all.at.len() as i64) };
+  let work = spent(found, p.width as i64 * (p.height as i64) + numbers, limit)?;
+  let (c, t) = text_start(b, head, s.at + s.length, all.at.len())?;
+  let (rows, _, used) = text_strips(b, c, t, all, work, limit)?;
   return painted(Reading { ...r, used: used }, rows, p, most);
 }
 
@@ -2019,9 +2569,7 @@ function with_patterns(own r: Reading, b: [u8], s: Segment, most: i64): Result[R
     return Err(TooLarge);
   }
   let symbols = patterns_of(pattern_bits(b, s, head)?, head);
-  let Reading { page, seen, grows, fill, done, dictionaries, .. } = r;
-  let more = dictionaries.append(Dictionary { number: s.number, symbols: symbols, patterns: true });
-  return Ok(Reading { page: page, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: more });
+  return Ok(r.with_dictionary(Dictionary { number: s.number, symbols: symbols, kind: KINDS.patterns, codes: [] }, used));
 }
 
 // `r` with the halftone region `s`, which refers to one pattern
@@ -2031,7 +2579,7 @@ function with_halftone(own r: Reading, b: [u8], s: Segment, most: i64): Result[R
     return Err(BadSegment);
   }
   let looked = spent(r.used, r.dictionaries.len() as i64, budget(most))?;
-  let places = referred_at(r.dictionaries, s.refers, true);
+  let places = referred_at(r.dictionaries, s.refers, KINDS.patterns);
   if (places.len() != 1) {
     return Err(BadSegment);
   }
@@ -2083,6 +2631,9 @@ function with_other(own r: Reading, b: [u8], s: Segment, most: i64): Result[Read
   }
   if (s.kind == KINDS.patterns) {
     return with_patterns(r, b, s, most);
+  }
+  if (s.kind == KINDS.tables) {
+    return with_table(r, b, s, most);
   }
   if (s.kind == KINDS.halftone || s.kind == KINDS.halftone_lossless) {
     return with_halftone(r, b, s, most);

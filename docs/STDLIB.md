@@ -233,7 +233,7 @@ The result has the rows before the first error, the error, and the bit of the da
 `data` is the stream of a PDF image or a JBIG2 file, and `globals` is the shared segments.
 It reads generic regions with the arithmetic code and with the MMR code, symbol dictionaries, text regions and refinement regions.
 It also reads pattern dictionaries and halftone regions.
-A symbol dictionary and a text region can have refinement.
+A symbol dictionary and a text region can have refinement, and they can have the Huffman code with the tables of codes of the file.
 `max_pixels` is the limit of the pixels of the page, and four times that value is the budget of the work of its segments.
 
 `Document.page(index)` gives the boxes, the rotation, the unit, the resources and the content streams of a page, with the values that the page tree gives it.
