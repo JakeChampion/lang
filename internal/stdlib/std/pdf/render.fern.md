@@ -94,7 +94,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The module paints each other procedure from its content, each time that the text shows the glyph. The content has the resources of the font. A font with no resources has those of the content that shows the text.
 - Each text render mode other than 3 paints the glyphs of a Type 3 font as their procedures give them. Such text does not change the clip at `ET`.
 - Glyph procedures, patterns of tiles and forms are 16 deep at most together. Text of a Type 3 font in a glyph of that font paints nothing, and its widths still move the text.
-- A vertical font has the usual metrics only. Each glyph moves the text down by the font size. The origin of a glyph is at the middle of its width, and 0.88 of the font size above its baseline.
+- A vertical font has the metrics of its `W2` array and of its `DW2` array. A glyph with no such metrics moves the text down by the font size. Its origin is at the middle of its width, and 0.88 of the font size above its baseline.
 - The text render modes 0, 1 and 2 fill the glyphs, stroke them, or do the two. The mode 3 paints nothing. The modes from 4 do the same, and `ET` then adds the glyphs of the text object to the clip. A text object with no such glyph does not change the clip.
 - The module *stamps* upright text that a fill paints with no alpha, when the em of the font is 64 pixels at most. It paints each glyph from a mask that it keeps. The origin of such a glyph goes to the nearest 1/8 of a pixel across and the nearest 1/4 of a pixel down.
 - A glyph with an outline more than 128 pixels from its origin has no mask. The module fills its outline.
@@ -2495,25 +2495,21 @@ struct Ink { stamps: boolean, w: i32, within: vector.Region, clip: Clip, color: 
 // stamps changed.
 struct Shown { path: vector.Path, text: vector.Matrix, cost: i64, out: u8[], strike: Strike, mark: Mark }
 
-// The part of an em from the origin of a glyph of a vertical font down to
-// its baseline.
-const ABOVE: f64 = 0.88;
+// The metrics of a glyph of a font that is not vertical.
+const FLAT: font.Vertical = font.Vertical { fall: 0.0, x: 0.0, y: 0.0 };
 
-// The matrix from the units of the program of `c` to the units of the
-// text, for a glyph with the width `w`.
-function shape_of(c: Face, t: Style, upem: i32, w: f64): vector.Matrix {
+// The matrix from the units of a program to the units of the text, for a
+// glyph with the metrics `v`.
+function shape_of(t: Style, upem: i32, v: font.Vertical): vector.Matrix {
   let unit = 1.0 / (upem as f64);
-  if (c.font.vertical) {
-    return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: -0.5 * w * t.size * t.scale, f: t.rise - ABOVE * t.size };
-  }
-  return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: 0.0, f: t.rise };
+  return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: -v.x * t.size * t.scale, f: t.rise - v.y * t.size };
 }
 
-// The move of the text after a glyph with the width `w`. `word` is the
-// word spacing for that glyph.
-function advance_of(c: Face, t: Style, w: f64, word: f64): vector.Matrix {
+// The move of the text after a glyph with the width `w` and the metrics
+// `v`. `word` is the word spacing for that glyph.
+function advance_of(c: Face, t: Style, w: f64, v: font.Vertical, word: f64): vector.Matrix {
   if (c.font.vertical) {
-    return vector.translation(0.0, t.spacing + word - t.size);
+    return vector.translation(0.0, v.fall * t.size + t.spacing + word);
   }
   return vector.translation((w * t.size + t.spacing + word) * t.scale, 0.0);
 }
@@ -2574,15 +2570,16 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
 // mask. `most` is the budget of the string.
 function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64, most: i64): Shown {
   let w = if (c.font.composite) { c.font.wide(code) } else { c.font.width(code as i32) };
+  let v = if (c.font.vertical) { c.font.tall(code) } else { FLAT };
   let g = c.glyph(code);
   let upem = c.program.units();
   if (upem > 0 && g > 0 && t.mode != 3) {
-    let shape = shape_of(c, t, upem, w).then(s.text);
+    let shape = shape_of(t, upem, v).then(s.text);
     s = if (ink.stamps) { s.with_stamp(c.program, g, shape.then(ink.matrix), ink, most) } else { s.with_outline(c.program, g, shape) };
   }
   let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
   let Shown { path, text, cost, out, strike, mark } = s;
-  return Shown { path: path, text: advance_of(c, t, w, word).then(text), cost: cost + 1i64, out: out, strike: strike, mark: mark };
+  return Shown { path: path, text: advance_of(c, t, w, v, word).then(text), cost: cost + 1i64, out: out, strike: strike, mark: mark };
 }
 
 // `s` after the string `b` in the font `c`. The string stops when its
@@ -2647,7 +2644,7 @@ function (r: Run) ink_of(c: Face, t: Style): (Ink, Strike, i32) {
   if (upem == 0 || t.mode != 0 || r.g.fill.none || r.g.fill_alpha != 255) {
     return (ink, none, -1);
   }
-  let m = shape_of(c, t, upem, 0.0).then(r.text).then(r.g.matrix);
+  let m = shape_of(t, upem, FLAT).then(r.text).then(r.g.matrix);
   let em = upem as f64;
   if (m.b == 0.0 && m.c == 0.0 && m.a.abs() * em <= LARGEST && m.d.abs() * em <= LARGEST) {
     return (Ink { ...ink, stamps: true }, strike(t.face, m.a, m.d), strike_at(r.known.strikes, t.face, m.a, m.d));
@@ -6044,11 +6041,11 @@ function (own r: Run) glyphed(d: read.Document, number: i32, m: vector.Matrix, s
 // `CONTENT`. The glyph uses 1 of the budget, and the cost of its content.
 function (own r: Run) content_glyph(d: read.Document, c: Face, p: Procedures, scope: Scope, t: Style, code: i32): Run {
   if (t.mode != 3 && r.budget >= 0i64) {
-    let m = p.matrix.then(shape_of(c, t, 1, 0.0)).then(r.text).then(r.g.matrix);
+    let m = p.matrix.then(shape_of(t, 1, FLAT)).then(r.text).then(r.g.matrix);
     r = r.glyphed(d, p.procs[c.glyph(code as i64)], m, scope);
   }
   let word = if (code == 32) { t.word } else { 0.0 };
-  return Run { ...r, text: advance_of(c, t, c.font.width(code), word).then(r.text), budget: r.budget - 1i64 };
+  return Run { ...r, text: advance_of(c, t, c.font.width(code), FLAT, word).then(r.text), budget: r.budget - 1i64 };
 }
 
 // The string of the bytes of `b` from `from` to `to`.
