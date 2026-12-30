@@ -1,5 +1,6 @@
 // The keyboard as a state and the effects of each message. It does no
 // I/O: the app sends the effects to the editor and to the recognizer.
+import "core/cmp";
 import "std/string";
 import "std/unicode";
 import "std/utf8";
@@ -16,6 +17,7 @@ import "./transcript";
 // `Typing` shows the keys for text. `Asking` waits for the text before the
 // cursor. `Listening` shows the keys of a dictation while the recognizer
 // listens. `Stopping` waits for the last result after a stop.
+@derive(cmp.Eq)
 pub enum Phase { Typing, Asking, Listening, Stopping }
 
 // `notice` is a line for the person, such as the reason of a failure.
@@ -56,6 +58,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // `stale` tells that a dictation changed the editor after the last `Look`.
 // `held` tells that the editor had the text of this dictation before the
 // cursor.
+@derive(cmp.Eq)
 pub struct Model { phase: Phase, shift: bool, text: transcript.Transcript, notice: string, level: i32, said: bool, secret: bool, signs: bool, action: i32, word: string, before: string, from: string, corrected: string, spaced: bool, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, tail: string, keep: string, caps: bool, gap: bool, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: bool, menu: bool, offer: bool, lock: bool, finding: bool, query: string, others: bool, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set, checks: string[], sought: string, stale: bool, held: bool }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text

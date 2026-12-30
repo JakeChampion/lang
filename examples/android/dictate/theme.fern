@@ -1,4 +1,5 @@
 // The colors of the keyboard, in a dark theme and in a light theme.
+import "core/cmp";
 import "std/android/draw";
 import "../look";
 
@@ -7,6 +8,7 @@ import "../look";
 // is a second label. `on` and `off` are a setting in the menu. `live` is
 // what is active, and `on_live` is a label on it. `light` tells that the
 // background is light.
+@derive(cmp.Eq)
 pub struct Theme { light: bool, back: i32, key: i32, raised: i32, edge: i32, ink: i32, dim: i32, on: i32, off: i32, live: i32, on_live: i32 }
 
 // The values of the setting for the theme.

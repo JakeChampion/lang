@@ -2,6 +2,7 @@
 // recognizer gives partial results and final results. The provisional
 // text is the composing text of the editor, so a new result replaces it,
 // and the text that the editor already has does not change.
+import "core/cmp";
 import "std/string";
 import "std/utf8";
 import "./spoken";
@@ -20,10 +21,12 @@ pub enum Edit { Compose(string), Commit(string), Clear, Keep, Replace(i32, i32, 
 // work. `said` is the number of bytes of the last result in `tail`.
 // `spans` has the final results that a second recognizer did not check,
 // and it stays after the end of the dictation.
+@derive(cmp.Eq)
 pub struct Transcript { listening: bool, closing: bool, provisional: string, tail: string, marks: bool, said: i32, spans: Span[] }
 
 // The words of a final result, at the byte `at` of `tail`. A result that
 // did more than add its words has none.
+@derive(cmp.Eq)
 struct Span { at: i32, words: string }
 
 // The most characters that the keyboard reads before the cursor.
