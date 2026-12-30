@@ -52,7 +52,7 @@ pub enum Control {
 // seconds after the start of 1970. `save` puts a PDF file with a name in
 // the documents of the phone. `share` gives such a file to the share sheet.
 // `heat` is the thermal level of the phone, as `std/android/thermal` gives
-// it.
+// it. `awake` keeps the screen on, or lets it go off again.
 pub struct Device {
   now: () => i64,
   allowed: () => bool,
@@ -67,6 +67,7 @@ pub struct Device {
   save: (string, u8[]) => bool,
   share: (string, u8[]) => bool,
   heat: () => i32,
+  awake: (bool) => (),
 }
 
 // What the app reads in the picture: the codes, or the pages of a document.
@@ -685,10 +686,12 @@ function started(own m: Model, d: Device): Model {
     };
   }
   let (width, height) = frame_size(m.mode);
-  return match (d.open(width, height)) {
-    Some(o) => Model { ...m, stage: On, cam: Some(o.cam), turn: o.turn, pace: rules.idle() },
-    None => Model { ...m, stage: Missing },
+  let Some(o) = d.open(width, height) else {
+    return Model { ...m, stage: Missing };
   };
+  // The screen stays on only while it shows the picture of the camera.
+  d.awake(true);
+  return Model { ...m, stage: On, cam: Some(o.cam), turn: o.turn, pace: rules.idle() };
 }
 
 function stopped(own m: Model, d: Device): Model {
@@ -696,6 +699,7 @@ function stopped(own m: Model, d: Device): Model {
     return m;
   };
   d.close(c);
+  d.awake(false);
   return Model { ...m, stage: Off, cam: None, outlines: [], named: false, adding: false, torch: false, zoom: 1.0, hand: no_hand(), aimed: 0i64 };
 }
 
