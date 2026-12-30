@@ -46,7 +46,7 @@ function __read_all(z: [u8]): string {
     return "err reader";
   };
   let all: u8[] = [];
-  let never = (): boolean => false;
+  let never = (): bool => false;
   while (true) {
     match (r.read(32768, never)) {
       Ok(chunk) => {

@@ -120,7 +120,7 @@ function decode_op(own d: range.Decoder, o: Op): (range.Decoder, u32) {
   return d.raw(o.c as i32);
 }
 
-function flag(b: boolean): string {
+function flag(b: bool): string {
   if (b) {
     return "1";
   }
@@ -142,7 +142,7 @@ function garbled(packet: [u8]): u8[] {
 // The CRC-32 of the trace of a script of `n` calls on a packet of `size`
 // bytes. `patch` replaces the first 2 bits with 3, and `garble` changes each
 // byte before the decoder reads it.
-function trace(seed: u32, n: i32, size: i32, patch: boolean, garble: boolean): u32 {
+function trace(seed: u32, n: i32, size: i32, patch: bool, garble: bool): u32 {
   let ops = script(seed, n);
   let c = crc32.new();
   let e = range.encoder(size);

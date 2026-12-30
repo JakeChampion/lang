@@ -4,7 +4,7 @@ import "../packages/codecs/jxl/u64_fields";
 import "std/hex";
 import "core/cmp";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

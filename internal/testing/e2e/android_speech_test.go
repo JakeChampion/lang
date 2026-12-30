@@ -15,7 +15,7 @@ import "std/jni";
 function of(l: usize, h: usize): speech.Recognizer {
   return speech.Recognizer { listener: jni.Global { ref: l }, handler: handler.Handler { held: jni.Global { ref: h } } };
 }
-function flag(on: boolean): i32 {
+function flag(on: bool): i32 {
   if (on) {
     return 1;
   }

@@ -37,7 +37,7 @@ function test_flat_map_after_skip(): test.TestOutcome {
 }
 
 function test_find(): test.TestOutcome {
-  match (iter.range(0, 10).find((x: i32): boolean => x > 5)) {
+  match (iter.range(0, 10).find((x: i32): bool => x > 5)) {
     Some(v) => {
       return test.assert_eq(v, 6);
     },
@@ -48,7 +48,7 @@ function test_find(): test.TestOutcome {
 }
 
 function test_find_miss(): test.TestOutcome {
-  match (iter.range(0, 5).find((x: i32): boolean => x > 99)) {
+  match (iter.range(0, 5).find((x: i32): bool => x > 99)) {
     Some(v) => {
       return test.fail("expected None");
     },
@@ -71,7 +71,7 @@ function test_index_of(): test.TestOutcome {
 
 function test_position(): test.TestOutcome {
   let xs: i32[] = [10, 20, 30];
-  match (iter.position(iter.of(xs), (x: i32): boolean => x == 20)) {
+  match (iter.position(iter.of(xs), (x: i32): bool => x == 20)) {
     Some(v) => {
       return test.assert_eq(v, 1);
     },
@@ -83,7 +83,7 @@ function test_position(): test.TestOutcome {
 
 function test_position_miss(): test.TestOutcome {
   let xs: i32[] = [10, 20, 30];
-  match (iter.position(iter.of(xs), (x: i32): boolean => x > 99)) {
+  match (iter.position(iter.of(xs), (x: i32): bool => x > 99)) {
     Some(v) => {
       return test.fail("position expected None");
     },
@@ -95,7 +95,7 @@ function test_position_miss(): test.TestOutcome {
 
 function test_count_where(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4, 5, 6];
-  return test.assert_eq(iter.count_where(iter.of(xs), (x: i32): boolean => x % 2 == 0), 3);
+  return test.assert_eq(iter.count_where(iter.of(xs), (x: i32): bool => x % 2 == 0), 3);
 }
 
 function main(): i32 {

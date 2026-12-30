@@ -151,7 +151,7 @@ function format_result(v: f64): string {
   return v.to_string();
 }
 
-function eval_line(line: string): boolean {
+function eval_line(line: string): bool {
   let t = line.trim();
   if (t.is_empty()) {
     return true;

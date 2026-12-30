@@ -55,13 +55,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 pub function days_from_civil(y: i64, m: i32, d: i32): i64>>
 
-<<6 pub function is_leap_year(y: i32): boolean>>
+<<6 pub function is_leap_year(y: i32): bool>>
 
 <<7 function __pad2(n: i32): string>>
 
 <<8 pub function (d: Date) format_iso(): string>>
 
-<<9 function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i32): boolean>>
+<<9 function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i32): bool>>
 
 <<10 pub function timestamp_parse_rfc3339(s: string): Result[Timestamp, TimeParseError]>>
 
@@ -161,7 +161,7 @@ pub function (t: Timestamp) since(earlier: Timestamp): Duration {
   return Duration { sec: t.sec, nsec: t.nsec }.sub(Duration { sec: earlier.sec, nsec: earlier.nsec });
 }
 
-pub function (a: Timestamp) eq(b: Timestamp): boolean {
+pub function (a: Timestamp) eq(b: Timestamp): bool {
   return a.sec == b.sec && a.nsec == b.nsec;
 }
 
@@ -318,7 +318,7 @@ function __cmp_parts(a_sec: i64, a_nsec: i32, b_sec: i64, b_nsec: i32): i32 {
   return 0;
 }
 
-pub function (a: Duration) eq(b: Duration): boolean {
+pub function (a: Duration) eq(b: Duration): bool {
   return a.sec == b.sec && a.nsec == b.nsec;
 }
 
@@ -355,11 +355,11 @@ impl cmp.Ord for Duration {}
 
 impl cmp.Display for Duration {}
 
-pub function (d: Duration) is_zero(): boolean {
+pub function (d: Duration) is_zero(): bool {
   return d.sec == 0 && d.nsec == 0;
 }
 
-pub function (d: Duration) is_negative(): boolean {
+pub function (d: Duration) is_negative(): bool {
   return d.sec < 0;
 }
 
@@ -451,7 +451,7 @@ function __duration_bound(sign: i64): Duration {
 // A reading of a monotonic clock. `nsec` is 0 to 999,999,999.
 pub struct Instant { sec: i64, nsec: i32 }
 
-pub function (a: Instant) eq(b: Instant): boolean {
+pub function (a: Instant) eq(b: Instant): bool {
   return a.sec == b.sec && a.nsec == b.nsec;
 }
 
@@ -569,11 +569,11 @@ pub function (t: Timestamp) to_datetime(): DateTime {
 }
 ```
 
-### `6 pub function is_leap_year(y: i32): boolean`
+### `6 pub function is_leap_year(y: i32): bool`
 
 ```fern
-<<6 pub function is_leap_year(y: i32): boolean>>=
-pub function is_leap_year(y: i32): boolean {
+<<6 pub function is_leap_year(y: i32): bool>>=
+pub function is_leap_year(y: i32): bool {
   if (y % 4 != 0) {
     return false;
   }
@@ -626,7 +626,7 @@ pub function days_in_month(y: i32, m: i32): i32 {
   return 0;
 }
 
-pub function (d: Date) is_valid(): boolean {
+pub function (d: Date) is_valid(): bool {
   if (d.month < 1) {
     return false;
   }
@@ -814,11 +814,11 @@ function __fraction(ns: i32): string {
 }
 ```
 
-### `9 function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i32): boolean`
+### `9 function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i32): bool`
 
 ```fern
-<<9 function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i32): boolean>>=
-function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i32): boolean {
+<<9 function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i32): bool>>=
+function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i32): bool {
   if (!Date { year: y, month: mo, day: d }.is_valid()) {
     return false;
   }
@@ -1114,7 +1114,7 @@ function __rfc850_date(s: string, now: Timestamp): Option[Timestamp] {
   return __http_timestamp(__rfc850_year(yy, now), __month_from_short(s, c + 5), __parse_digits(s, c + 2, c + 4), __parse_digits(s, c + 12, c + 14), __parse_digits(s, c + 15, c + 17), __parse_digits(s, c + 18, c + 20));
 }
 
-function __rfc850_punctuation(s: string, c: i32): boolean {
+function __rfc850_punctuation(s: string, c: i32): bool {
   if (s[c + 1] != 32 || s[c + 4] != 45 || s[c + 8] != 45 || s[c + 11] != 32) {
     return false;
   }
@@ -1133,7 +1133,7 @@ function __rfc850_year(yy: i32, now: Timestamp): i32 {
   return y;
 }
 
-function __time_of_day_ok(h: i32, mn: i32, sc: i32): boolean {
+function __time_of_day_ok(h: i32, mn: i32, sc: i32): bool {
   return h >= 0 && h <= 23 && mn >= 0 && mn <= 59 && sc >= 0 && sc <= 60;
 }
 
@@ -1144,7 +1144,7 @@ function __imf_fixdate(s: string): Option[Timestamp] {
   return __http_timestamp(__parse_digits(s, 12, 16), __month_from_short(s, 8), __parse_digits(s, 5, 7), __parse_digits(s, 17, 19), __parse_digits(s, 20, 22), __parse_digits(s, 23, 25));
 }
 
-function __imf_punctuation(s: string): boolean {
+function __imf_punctuation(s: string): bool {
   if (s[3] != 44 || s[4] != 32 || s[7] != 32 || s[11] != 32 || s[16] != 32 || s[25] != 32) {
     return false;
   }

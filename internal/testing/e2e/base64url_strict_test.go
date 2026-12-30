@@ -11,7 +11,7 @@ function opt(o: Result[u8[], codec.DecodeError], fb: string): string {
     // std/utf8.from_bytes instead of the unchecked read.
     match (o) { Ok(v) => { return unsafe { string_from_bytes_unchecked(v) }; }, Err(_) => { return fb; } }
 }
-function isnone(o: Result[u8[], codec.DecodeError]): boolean {
+function isnone(o: Result[u8[], codec.DecodeError]): bool {
     match (o) { Ok(v) => { return false; }, Err(_) => { return true; } }
 }
 // Re-encodes decoded bytes so a non-UTF-8 payload can be compared

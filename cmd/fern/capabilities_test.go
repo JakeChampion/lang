@@ -9,6 +9,7 @@ import (
 
 	"github.com/jakechampion/lang/internal/check/checker"
 	"github.com/jakechampion/lang/internal/check/constfold"
+	"github.com/jakechampion/lang/internal/pkg/platforms"
 	"github.com/jakechampion/lang/internal/syntax/diag"
 	"github.com/jakechampion/lang/internal/tools/gates"
 )
@@ -46,7 +47,7 @@ function main(): i32 {
 }`,
 	})
 	var out strings.Builder
-	if err := runCapabilities(filepath.Join(root, "app", "main.fern"), &out); err != nil {
+	if err := runCapabilities(filepath.Join(root, "app", "main.fern"), platforms.Host(), &out); err != nil {
 		t.Fatal(err)
 	}
 	want := "app  fs,net  (example: main → lib__save → write_file)\n" +
@@ -289,7 +290,7 @@ function main(): i32 {
 }`,
 	})
 	var out strings.Builder
-	if err := runCapabilities(filepath.Join(root, "main.fern"), &out); err != nil {
+	if err := runCapabilities(filepath.Join(root, "main.fern"), platforms.Host(), &out); err != nil {
 		t.Fatal(err)
 	}
 	want := "(root)  time  (example: main → clock__sleep_millis → sleep_ms)\n"

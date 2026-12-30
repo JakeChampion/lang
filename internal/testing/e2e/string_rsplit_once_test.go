@@ -4,10 +4,10 @@ import "testing"
 
 const stringRsplitOnceProg = `
 import "std/string";
-function chk(o: Option[(string, string)], h: string, t: string): boolean {
+function chk(o: Option[(string, string)], h: string, t: string): bool {
     match (o) { Some(p) => { return p.0 == h && p.1 == t; }, None => { return false; } }
 }
-function non(o: Option[(string, string)]): boolean {
+function non(o: Option[(string, string)]): bool {
     match (o) { Some(p) => { return false; }, None => { return true; } }
 }
 function main(): i32 {

@@ -74,7 +74,7 @@ pub function save(dir: string, pins: [u8[]], wrap: (u8[]) => Result[u8[], string
   return mark();
 }
 
-pub function load(dir: string, old: string, has_key: () => Result[boolean, string], wrap: (u8[]) => Result[u8[], string], unwrap: (u8[]) => Result[u8[], string], mark: () => Result[void, string]): Result[u8[][], string] {
+pub function load(dir: string, old: string, has_key: () => Result[bool, string], wrap: (u8[]) => Result[u8[], string], unwrap: (u8[]) => Result[u8[], string], mark: () => Result[void, string]): Result[u8[][], string] {
   let pins: u8[][] = [];
   if let Some(data) = store.read_optional(dir + "/peers.sealed")? {
     pins = unpack(data, unwrap)?;

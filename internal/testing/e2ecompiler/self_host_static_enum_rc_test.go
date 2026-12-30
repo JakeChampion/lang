@@ -56,7 +56,7 @@ function recolor(l: Lens): Lens {
 }
 
 @noinline
-function red(c: Color): boolean {
+function red(c: Color): bool {
   match (c) {
     Red => { return true; },
     Black => { return false; }

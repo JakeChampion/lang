@@ -14,7 +14,7 @@ func WriteSortComparatorBytesFixture(t testing.TB) string {
 import "./ld";
 import "std/string";
 
-function same(a: ld.Parse, b: ld.Parse): boolean {
+function same(a: ld.Parse, b: ld.Parse): bool {
   return a.end == b.end && a.erange == b.erange && a.v.kind == b.v.kind && a.v.neg == b.v.neg && a.v.hi == b.v.hi && a.v.lo == b.v.lo && a.v.e == b.v.e;
 }
 

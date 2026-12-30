@@ -61,7 +61,7 @@ pub function bytes(g: state.Gba): i32 {
 
 // A file of `n` bytes is a file of this memory. The size of the file of
 // a small memory tells the width of its addresses.
-pub function takes(g: state.Gba, n: i32): boolean {
+pub function takes(g: state.Gba, n: i32): bool {
   if (state.get(g, KIND) == SMALL && (n == 0x200 || n == 0x2000)) {
     state.set(g, WIDTH, if (n == 0x200) { 6 } else { 14 });
   }
@@ -131,7 +131,7 @@ pub function read(g: state.Gba, a: i32): i32 {
 }
 
 // Clears the whole memory, or the part of 4 KB that has the address `a`.
-function cleared(g: state.Gba, a: i32, whole: boolean): void {
+function cleared(g: state.Gba, a: i32, whole: bool): void {
   if (whole) {
     fill(g, 0, bytes(g));
   } else {
@@ -158,7 +158,7 @@ function command(g: state.Gba, a: i32, v: i32): void {
 
 // A write that an earlier command waits for: a byte to store, or the
 // half of the memory. The result is false when no command waits.
-function awaited(g: state.Gba, a: i32, v: i32): boolean {
+function awaited(g: state.Gba, a: i32, v: i32): bool {
   if (state.get(g, STORES) != 0) {
     state.set_byte(g, place(g, a), v);
     state.set(g, STORES, 0);
@@ -202,7 +202,7 @@ pub function write(g: state.Gba, a: i32, v: i32): void {
 }
 
 // The cartridge has the small memory.
-pub function small(g: state.Gba): boolean {
+pub function small(g: state.Gba): bool {
   return state.get(g, KIND) == SMALL;
 }
 
@@ -282,7 +282,7 @@ pub function bit_in(g: state.Gba, bit: i32): void {
 }
 
 // The program changed the memory after the last call of `kept`.
-pub function dirty(g: state.Gba): boolean {
+pub function dirty(g: state.Gba): bool {
   return state.get(g, DIRTY) != 0;
 }
 

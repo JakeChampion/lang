@@ -175,7 +175,7 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     set_field: (field: string): void => keyboard.set_text(ctx, field),
     copy: (words: string): void => copied(ctx, words),
     now: (): i64 => clock.monotonic_nanos() / 1000000i64,
-    night: (): boolean => android.night_mode(ctx),
+    night: (): bool => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),
     finish: (): void => android.finish(ctx),

@@ -52,7 +52,7 @@ function request_fields(n: i32): hpack.Field[] {
   return [hpack.field(":method", "GET"), hpack.field(":scheme", "https"), hpack.field(":path", "/index.html"), hpack.field(":authority", "www.example.com"), hpack.field("custom-key", "custom-value")];
 }
 
-function three_requests(blocks: string[], huffman: boolean): string {
+function three_requests(blocks: string[], huffman: bool): string {
   let e = hpack.encoder(4096);
   if (!huffman) {
     e = e.without_huffman();
@@ -101,7 +101,7 @@ function response_fields(n: i32): hpack.Field[] {
   return [hpack.field(":status", "200"), hpack.field("cache-control", "private"), hpack.field("date", "Mon, 21 Oct 2013 20:13:22 GMT"), hpack.field("location", "https://www.example.com"), hpack.field("content-encoding", "gzip"), hpack.field("set-cookie", "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1")];
 }
 
-function three_responses(blocks: string[], huffman: boolean): string {
+function three_responses(blocks: string[], huffman: bool): string {
   let e = hpack.encoder(4096).with_max_table(256);
   if (!huffman) {
     e = e.without_huffman();

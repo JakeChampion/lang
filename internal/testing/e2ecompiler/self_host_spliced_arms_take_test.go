@@ -15,11 +15,11 @@ import (
 // and the update in each arm writes in place. Each round allocates the
 // event box and the events buffer, and nothing for the Req.
 const splicedArmsTakeProg = `import "std/array";
-struct Req { phase: i32, length: i64, head: boolean, buf: u8[] }
+struct Req { phase: i32, length: i64, head: bool, buf: u8[] }
 enum Event { Headers(i64, string[]), Trailers(i64, string[]) }
-struct Session { server: boolean, reqs: Req[], events: Event[], n: i32 }
+struct Session { server: bool, reqs: Req[], events: Event[], n: i32 }
 
-function headed(r: Req, server: boolean, fields: string[], length: i64): Req {
+function headed(r: Req, server: bool, fields: string[], length: i64): Req {
   if (server) {
     return Req { ...r, phase: 2, length: length };
   }

@@ -15,8 +15,8 @@ func TestIsattyIsTypedAsAPredicate(t *testing.T) {
 		want string
 	}{
 		{"used as a condition", `import "std/terminal"; function main(): i32 { if (terminal.is_terminal(1)) { return 1; } return 0; }`, ""},
-		{"assigned to a boolean", `import "std/terminal"; function main(): i32 { let b: boolean = terminal.is_terminal(0); if (b) { return 1; } return 0; }`, ""},
-		{"not a number", `import "std/terminal"; function main(): i32 { return terminal.is_terminal(1) + 1; }`, "boolean"},
+		{"assigned to a boolean", `import "std/terminal"; function main(): i32 { let b: bool = terminal.is_terminal(0); if (b) { return 1; } return 0; }`, ""},
+		{"not a number", `import "std/terminal"; function main(): i32 { return terminal.is_terminal(1) + 1; }`, "bool"},
 		{"takes an fd", `import "std/terminal"; function main(): i32 { if (terminal.is_terminal()) { return 1; } return 0; }`, "argument"},
 	}
 	for _, tc := range cases {

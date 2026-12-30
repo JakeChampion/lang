@@ -73,7 +73,7 @@ function ambiguous_ape(): test.TestOutcome {
   return match (mp3_input_check.run(tagged, ref, 17, true)) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
 }
 
-function rejected(bytes: u8[], limits: input.Limits, expected: pcm.AudioError): boolean {
+function rejected(bytes: u8[], limits: input.Limits, expected: pcm.AudioError): bool {
   let state = match (input.create(limits)) { Ok(value) => value, Err(source.ReadAudio(e)) => { return e == expected; }, Err(_) => { return false; } };
   let read = mp3_input_check.bytes_reader(bytes, cell_new(0), cell_new(0), true);
   while (true) {

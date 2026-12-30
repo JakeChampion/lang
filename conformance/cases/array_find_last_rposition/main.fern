@@ -2,8 +2,8 @@ import "std/array";
 
 
 
-function is_even(x: i32): boolean { return x % 2 == 0; }
-function gt10(x: i32): boolean { return x > 10; }
+function is_even(x: i32): bool { return x % 2 == 0; }
+function gt10(x: i32): bool { return x > 10; }
 function main(): i32 {
     let xs: i32[] = [1, 4, 3, 8, 5, 6, 7];
 

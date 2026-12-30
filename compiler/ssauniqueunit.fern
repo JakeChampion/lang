@@ -7,7 +7,7 @@ import "./ssaprepare";
 import "./asmcore";
 import "std/string";
 
-struct Unit { lines: string[], ok: boolean }
+struct Unit { lines: string[], ok: bool }
 
 function refuse(name: string): helper.Proof {
   return helper.Proof { ok: false, function_name: name, message: "unproved uniqueness final unit" };
@@ -17,7 +17,7 @@ function empty_pools(): string {
   return ".section .data\n.balign 8\n.Lfern_relanchor:\n.quad .Lfern_relanchor\n.section .data\n.balign 8\n.Lfern_sbox_begin:\n.Lfern_sbox_end:\n.balign 8\n.Lfern_cfn_begin:\n.Lfern_cfn_end:\n.balign 8\n.Lfern_cref_begin:\n.Lfern_cref_end:\n.text\n";
 }
 
-function pools_match(tail: string[], architecture: string): boolean {
+function pools_match(tail: string[], architecture: string): bool {
   let expected = if (architecture == "arm64") { empty_pools().split("\n") } else { [""] };
   if (tail.len() != expected.len() - 1) {
     return false;
@@ -106,7 +106,7 @@ function collection(output: string, architecture: string, functions: ssa.SFunc[]
     return refuse("");
   }
   let entries: string[] = [];
-  let seen: boolean[] = [];
+  let seen: bool[] = [];
   for f in functions {
     let entry = "__fn_" + asmcore.sanitize_label(f.name) + ":";
     entries = entries.append(entry);

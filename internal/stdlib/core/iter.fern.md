@@ -79,7 +79,7 @@ pub trait Iterator[T] {
   function (self: Self) map[U](f: (T) => U): Mapped[Self, T, U] {
     return Mapped { it: self, f: f };
   }
-  function (self: Self) filter(keep: (T) => boolean): Filtered[Self, T] {
+  function (self: Self) filter(keep: (T) => bool): Filtered[Self, T] {
     return Filtered { it: self, keep: keep };
   }
   function (self: Self) take(n: i32): Taken[Self, T] {
@@ -139,7 +139,7 @@ pub trait Iterator[T] {
     }
     return out;
   }
-  function (self: Self) find(pred: (T) => boolean): Option[T] {
+  function (self: Self) find(pred: (T) => bool): Option[T] {
     let cur = self;
     let go = true;
     while (go) {
@@ -157,7 +157,7 @@ pub trait Iterator[T] {
     }
     return None;
   }
-  function (self: Self) any(pred: (T) => boolean): boolean {
+  function (self: Self) any(pred: (T) => bool): bool {
     match (self.find(pred)) {
       Some(_) => {
         return true;
@@ -167,8 +167,8 @@ pub trait Iterator[T] {
       }
     }
   }
-  function (self: Self) all(pred: (T) => boolean): boolean {
-    match (self.find((v: T): boolean => !pred(v))) {
+  function (self: Self) all(pred: (T) => bool): bool {
+    match (self.find((v: T): bool => !pred(v))) {
       Some(_) => {
         return false;
       },
@@ -194,7 +194,7 @@ impl[I: Iterator[T], T, U] Iterator[U] for Mapped[I, T, U] {
   }
 }
 
-pub struct Filtered[I, T] { it: I, keep: (T) => boolean }
+pub struct Filtered[I, T] { it: I, keep: (T) => bool }
 ```
 
 ### `4 impl[I: Iterator[T], T] Iterator[T] for Filtered[I, T]`
@@ -262,7 +262,7 @@ impl[I: Iterator[T], T] Iterator[T] for Skipped[I, T] {
 }
 
 // A step below 1 yields nothing.
-pub struct Stepped[I, T] { it: I, step: i32, first: boolean }
+pub struct Stepped[I, T] { it: I, step: i32, first: bool }
 
 impl[I: Iterator[T], T] Iterator[T] for Stepped[I, T] {
   function (self: Stepped[I, T]) next(): Option[(T, Stepped[I, T])] {
@@ -430,7 +430,7 @@ pub function sum[T: ops.Add + ops.Zero, I: Iterator[T]](it: I): T {
   return total;
 }
 
-pub function position[T, I: Iterator[T]](it: I, pred: (T) => boolean): Option[i32] {
+pub function position[T, I: Iterator[T]](it: I, pred: (T) => bool): Option[i32] {
   let cur = it;
   let i = 0;
   let go = true;
@@ -451,7 +451,7 @@ pub function position[T, I: Iterator[T]](it: I, pred: (T) => boolean): Option[i3
   return None;
 }
 
-pub function count_where[T, I: Iterator[T]](it: I, pred: (T) => boolean): i32 {
+pub function count_where[T, I: Iterator[T]](it: I, pred: (T) => bool): i32 {
   let cur = it;
   let n = 0;
   let go = true;
@@ -608,7 +608,7 @@ pub function index_of[T: cmp.Eq, I: Iterator[T]](it: I, target: T): Option[i32] 
   return None;
 }
 
-pub function contains[T: cmp.Eq, I: Iterator[T]](it: I, target: T): boolean {
+pub function contains[T: cmp.Eq, I: Iterator[T]](it: I, target: T): bool {
   let cur = it;
   let go = true;
   while (go) {

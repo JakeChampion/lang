@@ -55,11 +55,11 @@ function digit_of(id: i32): string {
   return slice_unchecked("0123456789", id - 10, id - 9) + "";
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_blank(c: i32): boolean {
+function is_blank(c: i32): bool {
   return c == 32 || c == 9;
 }
 
@@ -151,7 +151,7 @@ function advance(column: u64, lastw: i32, c: i32, mode: i32): (u64, i32) {
 }
 
 // Both byte and character widths keep a complete locale character on one line.
-function character_step(buf: u8[], at: i32, column: u64, lastw: i32, mode: i32, wide: boolean, widths: u8[], rescan: boolean = false): (u64, i32, i32) {
+function character_step(buf: u8[], at: i32, column: u64, lastw: i32, mode: i32, wide: bool, widths: u8[], rescan: bool = false): (u64, i32, i32) {
   if (wide && buf[at] >= 128u8) {
     let (cp, n) = bre.utf8_decode(buf, at);
     // Input decoding uses an invalid byte's value. GNU's scan of the
@@ -211,7 +211,7 @@ pub function main(): i32 {
   return run(files, width, mode, break_spaces);
 }
 
-function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32 {
+function run(files: string[], width: u64, mode: i32, break_spaces: bool): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let nul: u8 = 0;
@@ -498,7 +498,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
   return 0;
 }
 
-function break_before(s: u8[], start: i32, limit: i32, break_spaces: boolean, blanks: locale.Class): i32 {
+function break_before(s: u8[], start: i32, limit: i32, break_spaces: bool, blanks: locale.Class): i32 {
   if (!break_spaces) {
     return limit;
   }

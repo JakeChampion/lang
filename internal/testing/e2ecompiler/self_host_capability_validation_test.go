@@ -27,7 +27,7 @@ func TestSelfHostCapabilityGrantValidation(t *testing.T) {
 	}{
 		{"string", `"env"`, false},
 		{"integer", `1`, false},
-		{"boolean", `true`, false},
+		{"bool", `true`, false},
 		{"table", `{}`, false},
 		{"mixed-array", `["env", 1]`, false},
 		{"unquoted-name", `[env]`, false},

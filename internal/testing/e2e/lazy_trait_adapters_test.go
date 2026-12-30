@@ -13,13 +13,13 @@ pub trait Iter[T] {
   function (self: Self) map[U](f: (T) => U): MapIt[Self, T, U] {
     return MapIt { it: self, f: f };
   }
-  function (self: Self) filter(keep: (T) => boolean): FilterIt[Self, T] {
+  function (self: Self) filter(keep: (T) => bool): FilterIt[Self, T] {
     return FilterIt { it: self, keep: keep };
   }
   function (self: Self) fold[A](init: A, f: (A, T) => A): A {
     let acc: A = init;
     let cur: Self = self;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
       match (cur.next()) {
         Some(t) => { acc = f(acc, t.0); cur = t.1; },
@@ -50,7 +50,7 @@ impl[I: Iter[T], T, U] Iter[U] for MapIt[I, T, U] {
   }
 }
 
-pub struct FilterIt[I, T] { it: I, keep: (T) => boolean }
+pub struct FilterIt[I, T] { it: I, keep: (T) => bool }
 
 impl[I: Iter[T], T] Iter[T] for FilterIt[I, T] {
   function (self: FilterIt[I, T]) next(): Option[(T, FilterIt[I, T])] {
@@ -69,14 +69,14 @@ impl[I: Iter[T], T] Iter[T] for FilterIt[I, T] {
 }
 
 function evens_total[I: Iter[i64]](it: I): i64 {
-  return it.filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+  return it.filter((x: i64): bool => x % (2 as i64) == (0 as i64))
            .fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 
 function main(): i32 {
   let xs: i64[] = [1 as i64, 2 as i64, 3 as i64, 4 as i64, 5 as i64, 6 as i64];
   let total: i64 = ArrIt { xs: xs, idx: 0 }
-    .filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+    .filter((x: i64): bool => x % (2 as i64) == (0 as i64))
     .map((x: i64): i64 => x * (10 as i64))
     .fold(0 as i64, (a: i64, b: i64): i64 => a + b);
   print(total.to_string());
@@ -86,8 +86,8 @@ function main(): i32 {
   print(words);
   print(evens_total(ArrIt { xs: xs, idx: 0 }.map((x: i64): i64 => x + (1 as i64))).to_string());
   let none: i64 = ArrIt { xs: xs, idx: 0 }
-    .filter((x: i64): boolean => x > (100 as i64))
-    .filter((x: i64): boolean => x > (200 as i64))
+    .filter((x: i64): bool => x > (100 as i64))
+    .filter((x: i64): bool => x > (200 as i64))
     .fold(0 as i64, (a: i64, b: i64): i64 => a + b);
   print(none.to_string());
   return 0;

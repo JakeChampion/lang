@@ -12,7 +12,7 @@ function probe(reads: i32): ssa.Alloc {
   return probe_costs(reads, false, false, []);
 }
 
-function probe_func(reads: i32, rhs: boolean): ssa.SFunc {
+function probe_func(reads: i32, rhs: bool): ssa.SFunc {
   let ops: ssa.SInst[] = [inst(ssa.CONST_INT, 0, []), inst(ssa.CONST_INT, 1, []), inst(ssa.CONST_INT, 2, []), inst(ssa.CONST_INT, 3, []), inst(ssa.UNARY, 4, [1])];
   for i in 5..100 {
     if (i < 5 + reads) {
@@ -29,9 +29,9 @@ function probe_func(reads: i32, rhs: boolean): ssa.SFunc {
 }
 
 // spilled names the values of an earlier allocation in frame slots.
-function probe_costs(reads: i32, folded: boolean, rhs: boolean, spilled: boolean[]): ssa.Alloc {
+function probe_costs(reads: i32, folded: bool, rhs: bool, spilled: bool[]): ssa.Alloc {
   let f = probe_func(reads, rhs);
-  let no_home: boolean[] = [false, false];
+  let no_home: bool[] = [false, false];
   for i in 2..100 {
     no_home = no_home.append(true);
   }
@@ -58,14 +58,14 @@ function ret_of(v: i32): ssa.STerm {
 // Value 0 is read only as a factor of a product and its high half, and value 1
 // by one plain read. With one register, the factor takes the slot when the
 // reads of a product cost nothing.
-function factor_probe(fold: boolean): ssa.Alloc {
+function factor_probe(fold: bool): ssa.Alloc {
   let ops: ssa.SInst[] = [inst(ssa.CONST_INT, 0, []), inst(ssa.CONST_INT, 1, []), inst(ssa.UNARY, 2, [1])];
   for i in 0..4 {
     ops = ops.append(ssa.binary_inst(3 + 2 * i, [0, 0], 64, ir.K_MUL)).append(ssa.binary_inst(4 + 2 * i, [0, 0], 64, ir.K_MULHI_U));
   }
   ops = ops.append(inst(ssa.UNARY, 11, [1])).append(inst(ssa.UNARY, 12, [0]));
   let f = ssa.SFunc { name: "factor", nparams: 0, nvals: 13, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ret_of(12) }] };
-  let no_home: boolean[] = [false, false];
+  let no_home: bool[] = [false, false];
   for i in 2..13 {
     no_home = no_home.append(true);
   }

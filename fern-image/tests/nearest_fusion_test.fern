@@ -4,7 +4,7 @@ import "../packages/resize/resize";
 import "../packages/color/color";
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -22,7 +22,7 @@ function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] 
   return Ok(image);
 }
 
-function golden(format: pixels.Format): boolean {
+function golden(format: pixels.Format): bool {
   let Ok(input) = source(format) else {
     return false;
   };
@@ -61,7 +61,7 @@ function coordinates(): test.TestOutcome {
   return test.assert_true(golden(pixels.RGB8) && golden(pixels.RGBA8));
 }
 
-function agrees(format: pixels.Format, widths: i32[], heights: i32[], bilinear_at: i32): boolean {
+function agrees(format: pixels.Format, widths: i32[], heights: i32[], bilinear_at: i32): bool {
   let Ok(input) = source(format) else {
     return false;
   };
@@ -140,7 +140,7 @@ function cancellation(): test.TestOutcome {
   let good = true;
   for stop in [1, 3, 4, 6, 10, 12, 13] {
     let calls = cell_new(0);
-    let cancelled = (): boolean => {
+    let cancelled = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() >= stop;
     };

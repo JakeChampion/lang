@@ -20,7 +20,7 @@ function via_match(s: Status): (i32) => i32 {
     });
 }
 
-function via_if(c: boolean): (i32) => i32 {
+function via_if(c: bool): (i32) => i32 {
 
     return (if (c) { ((x: i32) => x) } else { ((y: i32) => 72i32) });
 }

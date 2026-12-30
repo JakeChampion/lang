@@ -15,7 +15,7 @@ function mk(i: i32): Option[u8[]] {
 
 function round(i: i32): i32 {
     let chunk: u8[] = [];
-    let missing: boolean = false;
+    let missing: bool = false;
     ` + scrut + `
         Some(c) => { ` + arm + ` },
         None => { missing = true; },
@@ -45,7 +45,7 @@ function mk(i: i32): Chunk {
 
 function round(i: i32): i32 {
     let chunk: u8[] = [];
-    let missing: boolean = false;
+    let missing: bool = false;
     match (mk(i)) {
         Got(c, n) => { chunk = c; },
         Nope => { missing = true; },

@@ -73,11 +73,11 @@ const stringAdoptsBytesProgram = `@noinline function exact(n: i32): u8[] {
   let b: u8[] = exact(1048576);
   let before: i64 = __heap_bump_bytes();
   let s: string = unsafe { string_from_bytes_unchecked(b) };
-  let adopted: boolean = __heap_bump_bytes() - before < 4096;
+  let adopted: bool = __heap_bump_bytes() - before < 4096;
   let c: u8[] = exact(1048576);
   before = __heap_bump_bytes();
   let t: string = unsafe { string_from_bytes_unchecked(c) };
-  let copied: boolean = __heap_bump_bytes() - before >= 1048576;
+  let copied: bool = __heap_bump_bytes() - before >= 1048576;
   return adopted.to_string() + " " + copied.to_string() + " " + s.len().to_string() + " " + c.len().to_string() + " " + (s == t).to_string();
 }
 

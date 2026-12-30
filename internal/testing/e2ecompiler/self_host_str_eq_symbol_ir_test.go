@@ -17,10 +17,10 @@ function box(s: string): usize {
     return p;
 }
 
-function eq_boxed(x: string, y: string): boolean {
+function eq_boxed(x: string, y: string): bool {
     let p: usize = box(x);
     let q: usize = box(y);
-    let r: boolean = __fern_str_eq(p, q);
+    let r: bool = __fern_str_eq(p, q);
     __free(p, 16);
     __free(q, 16);
     return r;

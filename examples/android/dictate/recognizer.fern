@@ -32,7 +32,7 @@ pub const STUB_WORDS: string = "this is the stub recognizer";
 
 // A recognizer with no microphone. `said` is the number of words that it
 // gave. `next_ms` is the time of its next step on the clock of the caller.
-pub struct Stub { on: boolean, said: i32, next_ms: i64 }
+pub struct Stub { on: bool, said: i32, next_ms: i64 }
 
 // The time between two steps of the stub.
 pub const STUB_STEP_MS: i64 = 600i64;

@@ -10,8 +10,8 @@ func TestBoolToStringBuiltin(t *testing.T) {
 		`function main(): i32 { let b = true; write(f"<{b}>"); return 0; }`,
 		`function main(): i32 { let s: string = (1 == 2).to_string(); return s.len(); }`,
 		`function main(): i32 { print(false); return 0; }`,
-		`function (b: boolean) to_string(): string { return "y"; } function main(): i32 { write(f"{true}"); return 0; }`,
-		`function (b: boolean) to_string(): i32 { return 1; } function main(): i32 { let n: i32 = true.to_string(); return n; }`,
+		`function (b: bool) to_string(): string { return "y"; } function main(): i32 { write(f"{true}"); return 0; }`,
+		`function (b: bool) to_string(): i32 { return 1; } function main(): i32 { let n: i32 = true.to_string(); return n; }`,
 	}
 	for _, src := range ok {
 		if err := checkSource(t, src); err != nil {
@@ -20,8 +20,8 @@ func TestBoolToStringBuiltin(t *testing.T) {
 	}
 	bad := []struct{ src, want string }{
 		{`function main(): i32 { let n: i32 = true.to_string(); return n; }`, "string"},
-		{`function main(): i32 { let b = true; return b.nope(); }`, `no method "nope" on boolean, and no stdlib module declares one`},
-		{`function (b: boolean) to_string(): string { return "y"; } function (b: boolean) to_string(): string { return "z"; } function main(): i32 { return 0; }`, "redeclared"},
+		{`function main(): i32 { let b = true; return b.nope(); }`, `no method "nope" on bool, and no stdlib module declares one`},
+		{`function (b: bool) to_string(): string { return "y"; } function (b: bool) to_string(): string { return "z"; } function main(): i32 { return 0; }`, "redeclared"},
 	}
 	for _, tc := range bad {
 		err := checkSource(t, tc.src)

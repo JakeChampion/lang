@@ -50,7 +50,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub function bearer[U](req: HttpRequest, verify: (string)>>
 
-<<4 function __has_control(bytes: u8[]): boolean>>
+<<4 function __has_control(bytes: u8[]): bool>>
 ```
 
 ### `module introduction`
@@ -140,7 +140,7 @@ pub function credential(req: HttpRequest, scheme: string): Option[string] {
   }
 }
 
-pub function token_eq(a: string, b: string): boolean {
+pub function token_eq(a: string, b: string): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -156,11 +156,11 @@ pub function token_eq(a: string, b: string): boolean {
 }
 ```
 
-### `4 function __has_control(bytes: u8[]): boolean`
+### `4 function __has_control(bytes: u8[]): bool`
 
 ```fern
-<<4 function __has_control(bytes: u8[]): boolean>>=
-function __has_control(bytes: u8[]): boolean {
+<<4 function __has_control(bytes: u8[]): bool>>=
+function __has_control(bytes: u8[]): bool {
   for b in bytes {
     if (b < 32 || b == 127) {
       return true;
@@ -197,7 +197,7 @@ function __user_pass(encoded: string): Option[(string, string)] {
   }
 }
 
-function __token68(s: string): boolean {
+function __token68(s: string): bool {
   let i = 0;
   while (i < s.len() && __token68_byte(s[i] as i32)) {
     i += 1;
@@ -214,11 +214,11 @@ function __token68(s: string): boolean {
   return true;
 }
 
-function __token68_byte(c: i32): boolean {
+function __token68_byte(c: i32): bool {
   return __alnum(c) || c == 45 || c == 46 || c == 95 || c == 126 || c == 43 || c == 47;
 }
 
-function __alnum(c: i32): boolean {
+function __alnum(c: i32): bool {
   return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 

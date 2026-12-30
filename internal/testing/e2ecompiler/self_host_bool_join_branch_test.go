@@ -9,15 +9,15 @@ import (
 	"testing"
 )
 
-const boolJoinBranchProg = `function is_digit(c: i32): boolean {
+const boolJoinBranchProg = `function is_digit(c: i32): bool {
     return c >= 48 && c <= 57;
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
     return c == 32 || c == 9 || c == 10;
 }
 
-function is_lower(c: i32): boolean {
+function is_lower(c: i32): bool {
     return c >= 97 && c <= 122;
 }
 
@@ -47,7 +47,7 @@ function is_lower(c: i32): boolean {
     return 0;
 }
 
-@noinline function flag(c: i32): boolean {
+@noinline function flag(c: i32): bool {
     return is_digit(c);
 }
 

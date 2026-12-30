@@ -36,7 +36,7 @@ function merge(recv: Clock, sent: Clock, node: i32): Clock {
   return tick(Clock { t: v }, node);
 }
 
-function dominates(a: Clock, b: Clock): boolean {
+function dominates(a: Clock, b: Clock): bool {
   let i = 0;
   while (i < a.t.len()) {
     if (a.t[i] > b.t[i]) {
@@ -47,7 +47,7 @@ function dominates(a: Clock, b: Clock): boolean {
   return true;
 }
 
-function equal(a: Clock, b: Clock): boolean {
+function equal(a: Clock, b: Clock): bool {
   let i = 0;
   while (i < a.t.len()) {
     if (a.t[i] != b.t[i]) {

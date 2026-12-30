@@ -94,8 +94,8 @@ function main(): i32 { return i32.default(); }`)
 }
 
 func TestTraitMethodTablesDerivedMethod(t *testing.T) {
-	info := checkInfo(t, `trait Eq { function (self: Self) eq(other: Self): boolean; }
-impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
+	info := checkInfo(t, `trait Eq { function (self: Self) eq(other: Self): bool; }
+impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } }
 @derive(Eq)
 struct P { x: i32 }
 function main(): i32 { let a = P { x: 1 }; let b = P { x: 2 }; if (a.eq(b)) { return 1; } return 0; }`)
@@ -339,8 +339,8 @@ func TestResolveMethodOwnerRoundTripsToSameImpl(t *testing.T) {
 
 func TestAmbiguousDeclReportedAtTheProgramsImpl(t *testing.T) {
 	err := checkModuleSource(t, `import "std/i32";
-trait Parity { function (self: Self) is_even(): boolean; }
-impl Parity for i32 { function (self: Self) is_even(): boolean { return true; } }
+trait Parity { function (self: Self) is_even(): bool; }
+impl Parity for i32 { function (self: Self) is_even(): bool { return true; } }
 function main(): i32 { return 0; }`)
 	var errs diag.Errors
 	if !errors.As(err, &errs) || len(errs) == 0 {

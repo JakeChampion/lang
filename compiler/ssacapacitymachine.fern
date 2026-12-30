@@ -78,7 +78,7 @@ function arithmetic_source(s: machine.State, r: value.Interval, op: isa.Op): val
   return if (op.source < 0) { value.number(r, op.immediate as i64) } else { capacityword.number(r, s.regs[op.source], op.width) };
 }
 
-function add_sub(r: value.Interval, a: value.Value, b: value.Value, subtract: boolean, width: i32): value.Value {
+function add_sub(r: value.Interval, a: value.Value, b: value.Value, subtract: bool, width: i32): value.Value {
   if (!value.valid(r, b) || b.factor != 0) {
     return value.unknown();
   }
@@ -86,7 +86,7 @@ function add_sub(r: value.Interval, a: value.Value, b: value.Value, subtract: bo
   return if (width == 64 || capacityword.nonnegative(r, v)) { v } else { value.unknown() };
 }
 
-function shift(r: value.Interval, v: value.Value, count: value.Value, left: boolean): value.Value {
+function shift(r: value.Interval, v: value.Value, count: value.Value, left: bool): value.Value {
   if (!capacityword.nonnegative(r, v) || v.factor != 0 || !value.valid(r, count) || count.factor != 0) {
     return value.unknown();
   }
@@ -180,7 +180,7 @@ function step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   return machine.State { ...s, ok: false };
 }
 
-function finished(s: machine.State, r: value.Interval): boolean {
+function finished(s: machine.State, r: value.Interval): bool {
   for i in 0..16 {
     let expected = if (i == 4) { machine.identity(3, 0) } else { machine.identity(2, i) };
     if (!machine.same_word(s.regs[i], expected)) {
@@ -196,9 +196,9 @@ function finished(s: machine.State, r: value.Interval): boolean {
   return machine.same_word(capacityword.read(s, r, 6, 64), machine.identity(4, 0)) && machine.same_word(capacityword.read(s, r, 8, 64), capacityword.numeric(r, value.expected(r)));
 }
 
-function path(p: isa.Program, r: value.Interval): boolean {
+function path(p: isa.Program, r: value.Interval): bool {
   let s = initial(r);
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }
@@ -229,7 +229,7 @@ function path(p: isa.Program, r: value.Interval): boolean {
   return false;
 }
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   let p = isa.program(output);
   if (p.error != "") {
     return false;

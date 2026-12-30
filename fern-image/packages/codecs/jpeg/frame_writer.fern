@@ -18,7 +18,7 @@ pub struct ComponentTables { quantization: header.QuantTable[], huffman: entropy
 
 struct Output { bytes: u8[], limit: i32 }
 
-function append(output: Output, bytes: [u8], cancelled: () => boolean): Result[Output, FrameError] {
+function append(output: Output, bytes: [u8], cancelled: () => bool): Result[Output, FrameError] {
   if (bytes.len() > output.limit - output.bytes.len()) {
     return Err(FrameError.Limit);
   }
@@ -32,7 +32,7 @@ function append(output: Output, bytes: [u8], cancelled: () => boolean): Result[O
   return Ok(Output { ...output, bytes: result });
 }
 
-function segment(output: Output, kind: u8, payload: [u8], cancelled: () => boolean): Result[Output, FrameError] {
+function segment(output: Output, kind: u8, payload: [u8], cancelled: () => bool): Result[Output, FrameError] {
   let length = payload.len() + 2;
   let prefix: u8[] = [255, kind, (length >> 8) as u8, length as u8];
   let result = append(output, prefix, cancelled)?;
@@ -89,7 +89,7 @@ function entropy_error(error: entropy_writer.EncodeError): FrameError {
   return match (error) { entropy_writer.Cancelled => FrameError.Cancelled, entropy_writer.Limit => FrameError.Limit, _ => FrameError.Entropy(error) };
 }
 
-function prefix(tables: Tables, options: Options, cancelled: () => boolean): Result[Output, FrameError] {
+function prefix(tables: Tables, options: Options, cancelled: () => bool): Result[Output, FrameError] {
   let result = append(Output { bytes: [], limit: options.max_output_bytes }, [255u8, 216u8], cancelled)?;
   let jfif: u8[] = [74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0];
   result = segment(result, 224, jfif, cancelled)?;
@@ -114,7 +114,7 @@ function prefix(tables: Tables, options: Options, cancelled: () => boolean): Res
 }
 
 // Serialize one-component baseline frames from complete natural-order blocks.
-pub function encode_blocks(coefficients: [i32], tables: Tables, options: Options, cancelled: () => boolean): Result[u8[], FrameError] {
+pub function encode_blocks(coefficients: [i32], tables: Tables, options: Options, cancelled: () => bool): Result[u8[], FrameError] {
   admit(coefficients, tables, options)?;
   if (cancelled()) {
     return Err(FrameError.Cancelled);
@@ -136,7 +136,7 @@ pub function encode_blocks(coefficients: [i32], tables: Tables, options: Options
   return Ok(output.bytes);
 }
 
-function produced_prefix(tables: Tables, options: Options, cancelled: () => boolean): Result[(i32, Output), FrameError] {
+function produced_prefix(tables: Tables, options: Options, cancelled: () => bool): Result[(i32, Output), FrameError] {
   let count = block_count(options)?;
   admit_tables(tables)?;
   if (options.restart_interval < 0 || options.restart_interval > 65535 || options.max_output_bytes < 0) {
@@ -152,7 +152,7 @@ function produced_prefix(tables: Tables, options: Options, cancelled: () => bool
   return Ok((count, output));
 }
 
-function produced_finish(output: Output, encoded: [u8], cancelled: () => boolean): Result[u8[], FrameError] {
+function produced_finish(output: Output, encoded: [u8], cancelled: () => bool): Result[u8[], FrameError] {
   let result = append(output, encoded, cancelled)?;
   result = append(result, [255u8, 217u8], cancelled)?;
   if (cancelled()) {
@@ -161,7 +161,7 @@ function produced_finish(output: Output, encoded: [u8], cancelled: () => boolean
   return Ok(result.bytes);
 }
 
-pub function encode_produced[S, E](source: S, tables: Tables, options: Options, cancelled: () => boolean, produce: (S, ([i32]) => Result[void, entropy_writer.EncodeError]) => Result[void, E]): Result[u8[], ProducedError[E]] {
+pub function encode_produced[S, E](source: S, tables: Tables, options: Options, cancelled: () => bool, produce: (S, ([i32]) => Result[void, entropy_writer.EncodeError]) => Result[void, E]): Result[u8[], ProducedError[E]] {
   let (count, output) = match (produced_prefix(tables, options, cancelled)) { Ok(v) => v, Err(e) => { return Err(FrameEncode(e)); } };
   let remaining = options.max_output_bytes - output.bytes.len() - 2;
   let encoded = match (entropy_writer.encode_produced(source, count, tables.dc, tables.ac, options.restart_interval, remaining, cancelled, produce)) {
@@ -289,7 +289,7 @@ function component_scan(components: [Component]): u8[] {
   return bytes.append(0).append(63).append(0);
 }
 
-function component_huffman(output: Output, tables: header.HuffmanTable[], kind: i32, cancelled: () => boolean): Result[Output, FrameError] {
+function component_huffman(output: Output, tables: header.HuffmanTable[], kind: i32, cancelled: () => bool): Result[Output, FrameError] {
   let result = output;
   for i in 0..tables.len() {
     result = segment(result, 196, huffman_payload(tables[i], (kind * 16 + i) as u8), cancelled)?;
@@ -297,7 +297,7 @@ function component_huffman(output: Output, tables: header.HuffmanTable[], kind: 
   return Ok(result);
 }
 
-function component_prefix(components: [Component], tables: ComponentTables, options: Options, cancelled: () => boolean): Result[Output, FrameError] {
+function component_prefix(components: [Component], tables: ComponentTables, options: Options, cancelled: () => bool): Result[Output, FrameError] {
   let result = append(Output { bytes: [], limit: options.max_output_bytes }, [255u8, 216u8], cancelled)?;
   for i in 0..tables.quantization.len() {
     let values = tables.quantization[i].values;
@@ -316,7 +316,7 @@ function component_prefix(components: [Component], tables: ComponentTables, opti
   return segment(result, 218, component_scan(components), cancelled);
 }
 
-function component_start(components: [Component], tables: ComponentTables, options: Options, cancelled: () => boolean): Result[(i32, entropy_writer.ScanComponent[], Output), FrameError] {
+function component_start(components: [Component], tables: ComponentTables, options: Options, cancelled: () => bool): Result[(i32, entropy_writer.ScanComponent[], Output), FrameError] {
   component_admit(components, tables, options)?;
   if (cancelled()) {
     return Err(FrameError.Cancelled);
@@ -330,7 +330,7 @@ function component_start(components: [Component], tables: ComponentTables, optio
 }
 
 // Explicit component metadata does not assign a color space or claim JFIF.
-pub function encode_components_produced[S, E](source: S, components: [Component], tables: ComponentTables, options: Options, cancelled: () => boolean, produce: (S, ([i32]) => Result[void, entropy_writer.EncodeError]) => Result[void, E]): Result[u8[], ProducedError[E]] {
+pub function encode_components_produced[S, E](source: S, components: [Component], tables: ComponentTables, options: Options, cancelled: () => bool, produce: (S, ([i32]) => Result[void, entropy_writer.EncodeError]) => Result[void, E]): Result[u8[], ProducedError[E]] {
   let (mcus, scan, output) = match (component_start(components, tables, options, cancelled)) { Ok(v) => v, Err(e) => { return Err(FrameEncode(e)); } };
   let remaining = options.max_output_bytes - output.bytes.len() - 2;
   let config = entropy_writer.ScanOptions { mcus: mcus, restart_interval: options.restart_interval, max_output_bytes: remaining };

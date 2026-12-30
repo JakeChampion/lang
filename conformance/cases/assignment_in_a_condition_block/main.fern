@@ -64,7 +64,7 @@ function variant_guard(k: Option[i32]): string {
   return r + ":" + n.to_string();
 }
 
-function catch_all_guard(k: Option[i32], some: boolean): string {
+function catch_all_guard(k: Option[i32], some: bool): string {
   let n = 0;
   let r = "start";
   match (k) {

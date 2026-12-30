@@ -7,7 +7,7 @@ pub function db_load(): Db {
   return Db { pw: pwdb.passwd_text(), gr: pwdb.group_text() };
 }
 
-pub struct Spec { uid: i64, gid: i64, uname: string, has_uname: boolean, gname: string, has_gname: boolean }
+pub struct Spec { uid: i64, gid: i64, uname: string, has_uname: bool, gname: string, has_gname: bool }
 
 pub function spec_none(): Spec {
   return Spec { uid: 0 - 1 as i64, gid: 0 - 1 as i64, uname: "", has_uname: false, gname: "", has_gname: false };
@@ -29,7 +29,7 @@ pub function err_spec(): i32 {
   return 3;
 }
 
-pub struct Parsed { ok: boolean, spec: Spec, kind: i32, warn_dot: boolean }
+pub struct Parsed { ok: bool, spec: Spec, kind: i32, warn_dot: bool }
 
 function fail(kind: i32): Parsed {
   return Parsed { ok: false, spec: spec_none(), kind: kind, warn_dot: false };
@@ -49,7 +49,7 @@ pub function (p: Parsed) message(spec: string): string {
   return p.reason() + ": " + gnu.quote(spec);
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -78,7 +78,7 @@ pub function parse_number(s: string): Option[i64] {
   return Some(v);
 }
 
-function forced_numeric(tok: string): boolean {
+function forced_numeric(tok: string): bool {
   return tok.len() > 0 && tok[0] as i32 == 43;
 }
 
@@ -273,7 +273,7 @@ pub function dot_warning(spec: string): string {
   return dot_warning_reason() + ": " + gnu.quote(spec);
 }
 
-pub function (sp: Spec) group_verb(chgrp_mode: boolean): boolean {
+pub function (sp: Spec) group_verb(chgrp_mode: bool): bool {
   if (sp.uid < 0 as i64 && sp.gid < 0 as i64) {
     return false;
   }
@@ -286,7 +286,7 @@ pub function (sp: Spec) group_verb(chgrp_mode: boolean): boolean {
   return false;
 }
 
-pub function (sp: Spec) render(chgrp_mode: boolean): string {
+pub function (sp: Spec) render(chgrp_mode: bool): string {
   if (sp.uid < 0 as i64 && sp.gid < 0 as i64) {
     return "";
   }
@@ -315,7 +315,7 @@ pub function (sp: Spec) render(chgrp_mode: boolean): string {
   return sp.uid.to_string();
 }
 
-pub function (sp: Spec) names_group(): boolean {
+pub function (sp: Spec) names_group(): bool {
   return sp.gid >= 0 as i64 || sp.has_gname;
 }
 
@@ -341,7 +341,7 @@ pub function group_label(db: Db, gid: i64): string {
   }
 }
 
-pub function current_label(db: Db, uid: i64, gid: i64, with_group: boolean, group_verb: boolean): string {
+pub function current_label(db: Db, uid: i64, gid: i64, with_group: bool, group_verb: bool): string {
   if (group_verb) {
     return group_label(db, gid);
   }

@@ -3,11 +3,11 @@ import "std/string";
 import "std/u64";
 import "./gnu";
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_blank(c: i32): boolean {
+function is_blank(c: i32): bool {
   return c == 32 || c == 9;
 }
 
@@ -19,7 +19,7 @@ pub struct Ranges { los: u64[], his: u64[] }
 
 // The ranges of a LIST in the order of the list. `fields` selects the words of the faults.
 // With `lone_dash`, a `-` that has no endpoint is the range from 1 to the end.
-pub function parse(spec: string, fields: boolean, lone_dash: boolean): Ranges {
+pub function parse(spec: string, fields: bool, lone_dash: bool): Ranges {
   let los: u64[] = [];
   let his: u64[] = [];
   let i = 0;
@@ -122,28 +122,28 @@ pub function parse(spec: string, fields: boolean, lone_dash: boolean): Ranges {
   return Ranges { los: los, his: his };
 }
 
-function from_one_word(fields: boolean): string {
+function from_one_word(fields: bool): string {
   if (fields) {
     return "fields are numbered from 1";
   }
   return "byte/character positions are numbered from 1";
 }
 
-function range_word(fields: boolean): string {
+function range_word(fields: bool): string {
   if (fields) {
     return "invalid field range";
   }
   return "invalid byte or character range";
 }
 
-function too_large_word(fields: boolean): string {
+function too_large_word(fields: bool): string {
   if (fields) {
     return "field number";
   }
   return "byte/character offset";
 }
 
-function bad_value_word(fields: boolean): string {
+function bad_value_word(fields: bool): string {
   if (fields) {
     return "invalid field value";
   }

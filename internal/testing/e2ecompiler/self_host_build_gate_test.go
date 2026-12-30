@@ -317,7 +317,7 @@ func TestSelfHostBuildGateX86_64(t *testing.T) {
 		},
 		{
 			name:     "if-expr-in-generic-compiles",
-			src:      "function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }\nfunction main(): i32 { return pick(true, 1, 2); }\n",
+			src:      "function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }\nfunction main(): i32 { return pick(true, 1, 2); }\n",
 			wantDiag: "",
 		},
 		{

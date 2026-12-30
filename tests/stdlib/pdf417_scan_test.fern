@@ -579,7 +579,7 @@ function test_patterns_only(): test.TestOutcome {
 
 // The columns from `from` to before `to` of the modules of `code`, with
 // one more dark column when `bar` is true.
-function part(code: pdf417.Code, from: i32, to: i32, bar: boolean): pdf417.Code {
+function part(code: pdf417.Code, from: i32, to: i32, bar: bool): pdf417.Code {
   let width = to - from + (if (bar) { 1 } else { 0 });
   let modules = __alloc_bool(code.rows * width);
   for y in 0..code.rows {
@@ -607,7 +607,7 @@ function columns(corners: (f64, f64)[], width: i32, from: i32, to: i32): (f64, f
 
 // A picture of the columns from `from` to before `to` of `code`, with 3
 // pixels for each module, and the corners of the full symbol.
-function cut(code: pdf417.Code, from: i32, to: i32, bar: boolean, degrees: f64, mirror: boolean): (vision.Gray, (f64, f64)[]) {
+function cut(code: pdf417.Code, from: i32, to: i32, bar: bool, degrees: f64, mirror: bool): (vision.Gray, (f64, f64)[]) {
   let (width, height, p) = fitted(code.width as f64 * 3.0, code.rows as f64 * 9.0, degrees, 0.0, 44.0);
   let corners = if (mirror) { [p[1], p[0], p[3], p[2]] } else { p };
   let shown = part(code, from, to, bar);

@@ -99,7 +99,7 @@ function res_mark(): i32 {
   return 2;
 }
 
-struct Settings { interactive: i32, ignore_missing: boolean, one_file_system: boolean, preserve_root: boolean, preserve_all: boolean, recursive: boolean, dir: boolean, verbose: boolean, tty: boolean }
+struct Settings { interactive: i32, ignore_missing: bool, one_file_system: bool, preserve_root: bool, preserve_all: bool, recursive: bool, dir: bool, verbose: bool, tty: bool }
 
 struct St { out: gnu.Stdio, status: i32 }
 
@@ -165,7 +165,7 @@ function parent_name(p: string): string {
   return slice_unchecked(p, 0, end) + "";
 }
 
-function nonexistent_errno(e: IoError): boolean {
+function nonexistent_errno(e: IoError): bool {
   let n = errno.of(e);
   return n == errno.ENOENT || n == errno.ENOTDIR;
 }
@@ -239,7 +239,7 @@ function cannot_remove(st: St, path: string, e: IoError): St {
   return fail(st, "cannot remove " + gnu.quotea(path) + ": " + gnu.io_error_text(e));
 }
 
-function write_protected(e: Ent, mode: u32): boolean {
+function write_protected(e: Ent, mode: u32): bool {
   if (filetype.is_link(mode)) {
     return false;
   }
@@ -253,14 +253,14 @@ function write_protected(e: Ent, mode: u32): boolean {
   }
 }
 
-function prompt_stats(s: Settings, top: boolean): boolean {
+function prompt_stats(s: Settings, top: bool): bool {
   if (s.interactive == rmi_always()) {
     return true;
   }
   return s.interactive == rmi_sometimes() && s.tty && !top;
 }
 
-function confirm(s: Settings, e: Ent, mode: u32, verb: string, what: string): boolean {
+function confirm(s: Settings, e: Ent, mode: u32, verb: string, what: string): bool {
   if (s.interactive == rmi_never()) {
     return true;
   }
@@ -277,7 +277,7 @@ function confirm(s: Settings, e: Ent, mode: u32, verb: string, what: string): bo
   return gnu.prompt(verb + " " + prefix + what + " " + gnu.quotea(e.path) + "? ");
 }
 
-function verbose(st: St, s: Settings, path: string, is_dir: boolean): St {
+function verbose(st: St, s: Settings, path: string, is_dir: bool): St {
   if (!s.verbose) {
     return st;
   }
@@ -288,7 +288,7 @@ function verbose(st: St, s: Settings, path: string, is_dir: boolean): St {
   return St { ...st, out: st.out.fwrite(what + gnu.quotea(path) + "\n") };
 }
 
-function rm_entry(st0: St, s: Settings, ent: Ent, top: boolean, cl_dev: i64): (St, i32) {
+function rm_entry(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64): (St, i32) {
   let st = st0;
   let path = ent.path;
   match (ent_lstat(ent)) {
@@ -330,7 +330,7 @@ function rm_entry(st0: St, s: Settings, ent: Ent, top: boolean, cl_dev: i64): (S
   }
 }
 
-function refuse_dir(st: St, s: Settings, path: string, top: boolean, cl_dev: i64, info: FileStat): Option[St] {
+function refuse_dir(st: St, s: Settings, path: string, top: bool, cl_dev: i64, info: FileStat): Option[St] {
   if (!s.recursive) {
     if (!s.dir) {
       return Some(fail(st, "cannot remove " + gnu.quotea(path) + ": Is a directory"));
@@ -360,7 +360,7 @@ function refuse_dir(st: St, s: Settings, path: string, top: boolean, cl_dev: i64
   return None;
 }
 
-function is_root_dir(info: FileStat): boolean {
+function is_root_dir(info: FileStat): bool {
   match (lstat("/")) {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
@@ -371,7 +371,7 @@ function is_root_dir(info: FileStat): boolean {
   }
 }
 
-function crosses_device(path: string, info: FileStat): boolean {
+function crosses_device(path: string, info: FileStat): bool {
   match (lstat(parent_name(path))) {
     Ok(parent) => {
       return info.dev != parent.dev;
@@ -407,7 +407,7 @@ function rm_open(s: Settings, ent: Ent): (Option[Dir], string[], Option[IoError]
   }
 }
 
-function rm_dir(st0: St, s: Settings, ent: Ent, top: boolean, cl_dev: i64, info: FileStat): (St, i32) {
+function rm_dir(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64, info: FileStat): (St, i32) {
   let st = st0;
   let path = ent.path;
   let (held, names, unread) = rm_open(s, ent);
@@ -436,7 +436,7 @@ function rm_dir(st0: St, s: Settings, ent: Ent, top: boolean, cl_dev: i64, info:
     if (top) {
       dev = info.dev;
     }
-    let below: (St, boolean) = rm_children(st, s, path, held, names, dev);
+    let below: (St, bool) = rm_children(st, s, path, held, names, dev);
     st = below.0;
     if (below.1) {
       release(held);
@@ -472,7 +472,7 @@ function release(own held: Option[Dir]): void {
   }
 }
 
-function rm_children(st0: St, s: Settings, path: string, held: Option[Dir], names: string[], dev: i64): (St, boolean) {
+function rm_children(st0: St, s: Settings, path: string, held: Option[Dir], names: string[], dev: i64): (St, bool) {
   let st = st0;
   let marked = false;
   let i = 0;
@@ -597,7 +597,7 @@ function parse(argv: string[]): (Settings, gnu.Getopt) {
   return (Settings { ...s, tty: presume || terminal.is_terminal(0) }, g);
 }
 
-function prompt_once(s: Settings, n: i32): boolean {
+function prompt_once(s: Settings, n: i32): bool {
   if (s.interactive != rmi_once() || !(s.recursive || n > 3)) {
     return true;
   }

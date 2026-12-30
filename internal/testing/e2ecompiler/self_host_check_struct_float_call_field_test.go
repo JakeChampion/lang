@@ -19,16 +19,16 @@ func TestSelfHostCheckStructFloatCallFieldAgreesWithGo(t *testing.T) {
 		"let t = W { b: Box { v: 2 }, c: idt(2.5) }; print(t.b.v / 4.0);",
 		"let t = W { b: mk(2), c: -idt(2.5) }; print(t.b.v / 4.0);",
 		"let t = W { b: mk(2), c: idt(2.5) + 1.0 }; print(t.b.v / 4.0);",
-		"let t = W { b: mk(2), c: idt(2.5) + 1.0 }; let g: boolean = t.b.v;",
+		"let t = W { b: mk(2), c: idt(2.5) + 1.0 }; let g: bool = t.b.v;",
 		"let t: W[f32] = W { b: mk(2), c: idt(2.5) };",
 		// The part is a float, and an integer destination refuses it.
-		"let t = W { b: mk(2), c: idt(2.5) }; let g: boolean = t.b.v;",
+		"let t = W { b: mk(2), c: idt(2.5) }; let g: bool = t.b.v;",
 		"let t: W[u8] = W { b: mk(2), c: idt(2.5) };",
 		// A typed float gives its width.
-		"let t = W { b: mk(2), c: idt(2.5f32) }; let g: boolean = t.b.v;",
-		"let y: f32 = 1.5; let t = W { b: mk(2), c: idt(y) }; let g: boolean = t.b.v;",
+		"let t = W { b: mk(2), c: idt(2.5f32) }; let g: bool = t.b.v;",
+		"let y: f32 = 1.5; let t = W { b: mk(2), c: idt(y) }; let g: bool = t.b.v;",
 		// Integers only stay i32.
-		"let t = W { b: mk(2), c: idt(3) }; let g: boolean = t.c;",
+		"let t = W { b: mk(2), c: idt(3) }; let g: bool = t.c;",
 	})
 }
 

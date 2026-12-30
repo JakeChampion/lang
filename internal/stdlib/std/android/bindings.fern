@@ -5,7 +5,7 @@ import "std/option";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -172,7 +172,7 @@ pub function (c: ContextClass) register_component_callbacks(e: jni.Env, self: Co
 // A android.app.Activity.
 pub struct Activity { ref: usize }
 
-pub function (x: Activity) is_null(): boolean {
+pub function (x: Activity) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -233,7 +233,7 @@ pub function (c: ActivityClass) add_content_view(e: jni.Env, self: Activity, a0:
 }
 
 // False when the device does not have the member of `get_on_back_invoked_dispatcher`.
-pub function (c: ActivityClass) has_get_on_back_invoked_dispatcher(): boolean {
+pub function (c: ActivityClass) has_get_on_back_invoked_dispatcher(): bool {
   return c.id_get_on_back_invoked_dispatcher.is_some();
 }
 
@@ -268,12 +268,12 @@ pub function (c: ActivityClass) get_window_manager(e: jni.Env, self: Activity): 
 }
 
 // False when the device does not have the member of `is_in_picture_in_picture_mode`.
-pub function (c: ActivityClass) has_is_in_picture_in_picture_mode(): boolean {
+pub function (c: ActivityClass) has_is_in_picture_in_picture_mode(): bool {
   return c.id_is_in_picture_in_picture_mode.is_some();
 }
 
 // android.app.Activity.isInPictureInPictureMode()Z
-pub function (c: ActivityClass) is_in_picture_in_picture_mode(e: jni.Env, self: Activity): Result[boolean, jni.JavaError] {
+pub function (c: ActivityClass) is_in_picture_in_picture_mode(e: jni.Env, self: Activity): Result[bool, jni.JavaError] {
   let Some(id) = c.id_is_in_picture_in_picture_mode else {
     return Err(jni.absent("android.app.Activity.isInPictureInPictureMode"));
   };
@@ -285,7 +285,7 @@ pub function (c: ActivityClass) is_in_picture_in_picture_mode(e: jni.Env, self: 
 }
 
 // android.app.Activity.moveTaskToBack(Z)Z
-pub function (c: ActivityClass) move_task_to_back(e: jni.Env, self: Activity, a0: boolean): Result[boolean, jni.JavaError] {
+pub function (c: ActivityClass) move_task_to_back(e: jni.Env, self: Activity, a0: bool): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   let got = jni.invoke(e, 1, self.ref, c.id_move_task_to_back, args);
@@ -306,7 +306,7 @@ pub function (c: ActivityClass) request_permissions(e: jni.Env, self: Activity, 
 }
 
 // False when the device does not have the member of `set_picture_in_picture_params`.
-pub function (c: ActivityClass) has_set_picture_in_picture_params(): boolean {
+pub function (c: ActivityClass) has_set_picture_in_picture_params(): bool {
   return c.id_set_picture_in_picture_params.is_some();
 }
 
@@ -346,7 +346,7 @@ pub function (c: ActivityClass) set_volume_control_stream(e: jni.Env, self: Acti
 // A java.io.File.
 pub struct File { ref: usize }
 
-pub function (x: File) is_null(): boolean {
+pub function (x: File) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -390,7 +390,7 @@ pub function (c: FileClass) get_absolute_path(e: jni.Env, self: File): Result[st
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
-pub function (x: Intent) is_null(): boolean {
+pub function (x: Intent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -434,7 +434,7 @@ pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[strin
 // A android.content.pm.ApplicationInfo.
 pub struct ApplicationInfo { ref: usize }
 
-pub function (x: ApplicationInfo) is_null(): boolean {
+pub function (x: ApplicationInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -483,7 +483,7 @@ pub function (c: ApplicationInfoClass) set_native_library_dir(e: jni.Env, self: 
 // A android.content.pm.PackageManager.
 pub struct PackageManager { ref: usize }
 
-pub function (x: PackageManager) is_null(): boolean {
+pub function (x: PackageManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -515,7 +515,7 @@ pub function (c: PackageManagerClass) release(e: jni.Env): void {
 // A android.view.KeyCharacterMap.
 pub struct KeyCharacterMap { ref: usize }
 
-pub function (x: KeyCharacterMap) is_null(): boolean {
+pub function (x: KeyCharacterMap) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -571,7 +571,7 @@ pub function (c: KeyCharacterMapClass) load(e: jni.Env, a0: i32): Result[KeyChar
 // A android.provider.Settings.System.
 pub struct Settings_System { ref: usize }
 
-pub function (x: Settings_System) is_null(): boolean {
+pub function (x: Settings_System) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -620,7 +620,7 @@ pub function (c: Settings_SystemClass) get_int(e: jni.Env, a0: jni.Object, a1: s
 // A android.media.AudioManager.
 pub struct AudioManager { ref: usize }
 
-pub function (x: AudioManager) is_null(): boolean {
+pub function (x: AudioManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -691,7 +691,7 @@ pub function (c: AudioManagerClass) set_stream_volume(e: jni.Env, self: AudioMan
 // A android.os.PowerManager.
 pub struct PowerManager { ref: usize }
 
-pub function (x: PowerManager) is_null(): boolean {
+pub function (x: PowerManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -722,7 +722,7 @@ pub function (c: PowerManagerClass) release(e: jni.Env): void {
 }
 
 // android.os.PowerManager.isPowerSaveMode()Z
-pub function (c: PowerManagerClass) is_power_save_mode(e: jni.Env, self: PowerManager): Result[boolean, jni.JavaError] {
+pub function (c: PowerManagerClass) is_power_save_mode(e: jni.Env, self: PowerManager): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_power_save_mode, args);
   jni.free_buffer(args);
@@ -733,7 +733,7 @@ pub function (c: PowerManagerClass) is_power_save_mode(e: jni.Env, self: PowerMa
 // A java.util.TimeZone.
 pub struct TimeZone { ref: usize }
 
-pub function (x: TimeZone) is_null(): boolean {
+pub function (x: TimeZone) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -787,7 +787,7 @@ pub function (c: TimeZoneClass) get_offset(e: jni.Env, self: TimeZone, a0: i64):
 // A android.content.res.Resources.
 pub struct Resources { ref: usize }
 
-pub function (x: Resources) is_null(): boolean {
+pub function (x: Resources) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -829,7 +829,7 @@ pub function (c: ResourcesClass) get_configuration(e: jni.Env, self: Resources):
 // A android.content.res.Configuration.
 pub struct Configuration { ref: usize }
 
-pub function (x: Configuration) is_null(): boolean {
+pub function (x: Configuration) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -956,7 +956,7 @@ pub function (c: ConfigurationClass) set_ui_mode(e: jni.Env, self: Configuration
 // A android.os.LocaleList.
 pub struct LocaleList { ref: usize }
 
-pub function (x: LocaleList) is_null(): boolean {
+pub function (x: LocaleList) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1000,7 +1000,7 @@ pub function (c: LocaleListClass) to_language_tags(e: jni.Env, self: LocaleList)
 // A android.view.Window.
 pub struct Window { ref: usize }
 
-pub function (x: Window) is_null(): boolean {
+pub function (x: Window) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1078,7 +1078,7 @@ pub function (c: WindowClass) set_flags(e: jni.Env, self: Window, a0: i32, a1: i
 // A android.view.View.
 pub struct View { ref: usize }
 
-pub function (x: View) is_null(): boolean {
+pub function (x: View) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1241,7 +1241,7 @@ pub function (c: ViewClass) on_initialize_accessibility_node_info(e: jni.Env, se
 }
 
 // android.view.View.performAccessibilityAction(ILandroid/os/Bundle;)Z
-pub function (c: ViewClass) perform_accessibility_action(e: jni.Env, self: View, a0: i32, a1: Bundle): Result[boolean, jni.JavaError] {
+pub function (c: ViewClass) perform_accessibility_action(e: jni.Env, self: View, a0: i32, a1: Bundle): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -1261,7 +1261,7 @@ pub function (c: ViewClass) request_apply_insets(e: jni.Env, self: View): Result
 }
 
 // android.view.View.requestFocus()Z
-pub function (c: ViewClass) request_focus(e: jni.Env, self: View): Result[boolean, jni.JavaError] {
+pub function (c: ViewClass) request_focus(e: jni.Env, self: View): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_request_focus, args);
   jni.free_buffer(args);
@@ -1270,7 +1270,7 @@ pub function (c: ViewClass) request_focus(e: jni.Env, self: View): Result[boolea
 }
 
 // False when the device does not have the member of `request_unbuffered_dispatch`.
-pub function (c: ViewClass) has_request_unbuffered_dispatch(): boolean {
+pub function (c: ViewClass) has_request_unbuffered_dispatch(): bool {
   return c.id_request_unbuffered_dispatch.is_some();
 }
 
@@ -1340,7 +1340,7 @@ pub function (c: ViewClass) set_system_ui_visibility(e: jni.Env, self: View, a0:
 // A android.view.View.AccessibilityDelegate.
 pub struct View_AccessibilityDelegate { ref: usize }
 
-pub function (x: View_AccessibilityDelegate) is_null(): boolean {
+pub function (x: View_AccessibilityDelegate) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1370,7 +1370,7 @@ pub function (c: View_AccessibilityDelegateClass) release(e: jni.Env): void {
 // A android.view.View.OnApplyWindowInsetsListener.
 pub struct View_OnApplyWindowInsetsListener { ref: usize }
 
-pub function (x: View_OnApplyWindowInsetsListener) is_null(): boolean {
+pub function (x: View_OnApplyWindowInsetsListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1400,7 +1400,7 @@ pub function (c: View_OnApplyWindowInsetsListenerClass) release(e: jni.Env): voi
 // A android.view.WindowInsets.
 pub struct WindowInsets { ref: usize }
 
-pub function (x: WindowInsets) is_null(): boolean {
+pub function (x: WindowInsets) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1431,7 +1431,7 @@ pub function (c: WindowInsetsClass) release(e: jni.Env): void {
 }
 
 // False when the device does not have the member of `get_insets`.
-pub function (c: WindowInsetsClass) has_get_insets(): boolean {
+pub function (c: WindowInsetsClass) has_get_insets(): bool {
   return c.id_get_insets.is_some();
 }
 
@@ -1449,12 +1449,12 @@ pub function (c: WindowInsetsClass) get_insets(e: jni.Env, self: WindowInsets, a
 }
 
 // False when the device does not have the member of `is_visible`.
-pub function (c: WindowInsetsClass) has_is_visible(): boolean {
+pub function (c: WindowInsetsClass) has_is_visible(): bool {
   return c.id_is_visible.is_some();
 }
 
 // android.view.WindowInsets.isVisible(I)Z
-pub function (c: WindowInsetsClass) is_visible(e: jni.Env, self: WindowInsets, a0: i32): Result[boolean, jni.JavaError] {
+pub function (c: WindowInsetsClass) is_visible(e: jni.Env, self: WindowInsets, a0: i32): Result[bool, jni.JavaError] {
   let Some(id) = c.id_is_visible else {
     return Err(jni.absent("android.view.WindowInsets.isVisible"));
   };
@@ -1469,7 +1469,7 @@ pub function (c: WindowInsetsClass) is_visible(e: jni.Env, self: WindowInsets, a
 // A android.view.WindowInsets.Type.
 pub struct WindowInsets_Type { ref: usize }
 
-pub function (x: WindowInsets_Type) is_null(): boolean {
+pub function (x: WindowInsets_Type) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1533,7 +1533,7 @@ pub function (c: WindowInsets_TypeClass) system_bars(e: jni.Env): Result[i32, jn
 // A android.graphics.Insets.
 pub struct Insets { ref: usize }
 
-pub function (x: Insets) is_null(): boolean {
+pub function (x: Insets) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1600,7 +1600,7 @@ pub function (c: InsetsClass) top(e: jni.Env, self: Insets): Result[i32, jni.Jav
 // A android.window.OnBackInvokedDispatcher.
 pub struct OnBackInvokedDispatcher { ref: usize }
 
-pub function (x: OnBackInvokedDispatcher) is_null(): boolean {
+pub function (x: OnBackInvokedDispatcher) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1644,7 +1644,7 @@ pub function (c: OnBackInvokedDispatcherClass) register_on_back_invoked_callback
 // A android.window.OnBackInvokedCallback.
 pub struct OnBackInvokedCallback { ref: usize }
 
-pub function (x: OnBackInvokedCallback) is_null(): boolean {
+pub function (x: OnBackInvokedCallback) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1674,7 +1674,7 @@ pub function (c: OnBackInvokedCallbackClass) release(e: jni.Env): void {
 // A android.view.WindowManager.
 pub struct WindowManager { ref: usize }
 
-pub function (x: WindowManager) is_null(): boolean {
+pub function (x: WindowManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1716,7 +1716,7 @@ pub function (c: WindowManagerClass) get_default_display(e: jni.Env, self: Windo
 // A android.view.WindowManager.LayoutParams.
 pub struct WindowManager_LayoutParams { ref: usize }
 
-pub function (x: WindowManager_LayoutParams) is_null(): boolean {
+pub function (x: WindowManager_LayoutParams) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1783,7 +1783,7 @@ pub function (c: WindowManager_LayoutParamsClass) set_screen_brightness(e: jni.E
 // A android.view.Display.
 pub struct Display { ref: usize }
 
-pub function (x: Display) is_null(): boolean {
+pub function (x: Display) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1836,7 +1836,7 @@ pub function (c: DisplayClass) get_supported_modes(e: jni.Env, self: Display): R
 // A android.view.Display.Mode.
 pub struct Display_Mode { ref: usize }
 
-pub function (x: Display_Mode) is_null(): boolean {
+pub function (x: Display_Mode) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1911,7 +1911,7 @@ pub function (c: Display_ModeClass) get_refresh_rate(e: jni.Env, self: Display_M
 // A android.app.PictureInPictureParams.Builder.
 pub struct PictureInPictureParams_Builder { ref: usize }
 
-pub function (x: PictureInPictureParams_Builder) is_null(): boolean {
+pub function (x: PictureInPictureParams_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1975,12 +1975,12 @@ pub function (c: PictureInPictureParams_BuilderClass) set_aspect_ratio(e: jni.En
 }
 
 // False when the device does not have the member of `set_auto_enter_enabled`.
-pub function (c: PictureInPictureParams_BuilderClass) has_set_auto_enter_enabled(): boolean {
+pub function (c: PictureInPictureParams_BuilderClass) has_set_auto_enter_enabled(): bool {
   return c.id_set_auto_enter_enabled.is_some();
 }
 
 // android.app.PictureInPictureParams.Builder.setAutoEnterEnabled(Z)Landroid/app/PictureInPictureParams$Builder;
-pub function (c: PictureInPictureParams_BuilderClass) set_auto_enter_enabled(e: jni.Env, self: PictureInPictureParams_Builder, a0: boolean): Result[PictureInPictureParams_Builder, jni.JavaError] {
+pub function (c: PictureInPictureParams_BuilderClass) set_auto_enter_enabled(e: jni.Env, self: PictureInPictureParams_Builder, a0: bool): Result[PictureInPictureParams_Builder, jni.JavaError] {
   let Some(id) = c.id_set_auto_enter_enabled else {
     return Err(jni.absent("android.app.PictureInPictureParams.Builder.setAutoEnterEnabled"));
   };
@@ -1995,7 +1995,7 @@ pub function (c: PictureInPictureParams_BuilderClass) set_auto_enter_enabled(e: 
 // A android.util.Rational.
 pub struct Rational { ref: usize }
 
-pub function (x: Rational) is_null(): boolean {
+pub function (x: Rational) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2039,7 +2039,7 @@ pub function (c: RationalClass) new(e: jni.Env, a0: i32, a1: i32): Result[Ration
 // A android.view.InputDevice.
 pub struct InputDevice { ref: usize }
 
-pub function (x: InputDevice) is_null(): boolean {
+pub function (x: InputDevice) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2071,7 +2071,7 @@ pub function (c: InputDeviceClass) release(e: jni.Env): void {
 // A java.lang.System.
 pub struct System { ref: usize }
 
-pub function (x: System) is_null(): boolean {
+pub function (x: System) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2153,7 +2153,7 @@ pub function (c: SystemClass) set_property(e: jni.Env, a0: string, a1: string): 
 // A android.os.Build.VERSION.
 pub struct Build_VERSION { ref: usize }
 
-pub function (x: Build_VERSION) is_null(): boolean {
+pub function (x: Build_VERSION) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2193,7 +2193,7 @@ pub function (c: Build_VERSIONClass) sdk_int(e: jni.Env): Result[i32, jni.JavaEr
 // A android.widget.EditText.
 pub struct EditText { ref: usize }
 
-pub function (x: EditText) is_null(): boolean {
+pub function (x: EditText) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2267,7 +2267,7 @@ pub function (c: EditTextClass) set_selection(e: jni.Env, self: EditText, a0: i3
 // A android.widget.TextView.
 pub struct TextView { ref: usize }
 
-pub function (x: TextView) is_null(): boolean {
+pub function (x: TextView) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2363,7 +2363,7 @@ pub function (c: TextViewClass) set_on_editor_action_listener(e: jni.Env, self: 
 }
 
 // android.widget.TextView.setSingleLine(Z)V
-pub function (c: TextViewClass) set_single_line(e: jni.Env, self: TextView, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: TextViewClass) set_single_line(e: jni.Env, self: TextView, a0: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_single_line, args);
@@ -2385,7 +2385,7 @@ pub function (c: TextViewClass) set_text(e: jni.Env, self: TextView, a0: CharSeq
 // A android.text.Editable.
 pub struct Editable { ref: usize }
 
-pub function (x: Editable) is_null(): boolean {
+pub function (x: Editable) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2434,7 +2434,7 @@ pub function (c: EditableClass) replace(e: jni.Env, self: Editable, a0: i32, a1:
 // A android.text.TextWatcher.
 pub struct TextWatcher { ref: usize }
 
-pub function (x: TextWatcher) is_null(): boolean {
+pub function (x: TextWatcher) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2464,7 +2464,7 @@ pub function (c: TextWatcherClass) release(e: jni.Env): void {
 // A android.widget.TextView.OnEditorActionListener.
 pub struct TextView_OnEditorActionListener { ref: usize }
 
-pub function (x: TextView_OnEditorActionListener) is_null(): boolean {
+pub function (x: TextView_OnEditorActionListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2494,7 +2494,7 @@ pub function (c: TextView_OnEditorActionListenerClass) release(e: jni.Env): void
 // A android.view.ViewGroup.LayoutParams.
 pub struct ViewGroup_LayoutParams { ref: usize }
 
-pub function (x: ViewGroup_LayoutParams) is_null(): boolean {
+pub function (x: ViewGroup_LayoutParams) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2538,7 +2538,7 @@ pub function (c: ViewGroup_LayoutParamsClass) new(e: jni.Env, a0: i32, a1: i32):
 // A android.view.inputmethod.InputMethodManager.
 pub struct InputMethodManager { ref: usize }
 
-pub function (x: InputMethodManager) is_null(): boolean {
+pub function (x: InputMethodManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2571,7 +2571,7 @@ pub function (c: InputMethodManagerClass) release(e: jni.Env): void {
 }
 
 // android.view.inputmethod.InputMethodManager.hideSoftInputFromWindow(Landroid/os/IBinder;I)Z
-pub function (c: InputMethodManagerClass) hide_soft_input_from_window(e: jni.Env, self: InputMethodManager, a0: IBinder, a1: i32): Result[boolean, jni.JavaError] {
+pub function (c: InputMethodManagerClass) hide_soft_input_from_window(e: jni.Env, self: InputMethodManager, a0: IBinder, a1: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -2582,7 +2582,7 @@ pub function (c: InputMethodManagerClass) hide_soft_input_from_window(e: jni.Env
 }
 
 // android.view.inputmethod.InputMethodManager.showSoftInput(Landroid/view/View;I)Z
-pub function (c: InputMethodManagerClass) show_soft_input(e: jni.Env, self: InputMethodManager, a0: View, a1: i32): Result[boolean, jni.JavaError] {
+pub function (c: InputMethodManagerClass) show_soft_input(e: jni.Env, self: InputMethodManager, a0: View, a1: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -2595,7 +2595,7 @@ pub function (c: InputMethodManagerClass) show_soft_input(e: jni.Env, self: Inpu
 // A android.os.IBinder.
 pub struct IBinder { ref: usize }
 
-pub function (x: IBinder) is_null(): boolean {
+pub function (x: IBinder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2625,7 +2625,7 @@ pub function (c: IBinderClass) release(e: jni.Env): void {
 // A java.lang.CharSequence.
 pub struct CharSequence { ref: usize }
 
-pub function (x: CharSequence) is_null(): boolean {
+pub function (x: CharSequence) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2669,7 +2669,7 @@ pub function (c: CharSequenceClass) to_string(e: jni.Env, self: CharSequence): R
 // A android.os.Bundle.
 pub struct Bundle { ref: usize }
 
-pub function (x: Bundle) is_null(): boolean {
+pub function (x: Bundle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2699,7 +2699,7 @@ pub function (c: BundleClass) release(e: jni.Env): void {
 // A android.view.accessibility.AccessibilityEvent.
 pub struct AccessibilityEvent { ref: usize }
 
-pub function (x: AccessibilityEvent) is_null(): boolean {
+pub function (x: AccessibilityEvent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2758,7 +2758,7 @@ pub function (c: AccessibilityEventClass) set_package_name(e: jni.Env, self: Acc
 // A android.view.accessibility.AccessibilityRecord.
 pub struct AccessibilityRecord { ref: usize }
 
-pub function (x: AccessibilityRecord) is_null(): boolean {
+pub function (x: AccessibilityRecord) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2814,7 +2814,7 @@ pub function (c: AccessibilityRecordClass) set_class_name(e: jni.Env, self: Acce
 }
 
 // android.view.accessibility.AccessibilityRecord.setEnabled(Z)V
-pub function (c: AccessibilityRecordClass) set_enabled(e: jni.Env, self: AccessibilityRecord, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: AccessibilityRecordClass) set_enabled(e: jni.Env, self: AccessibilityRecord, a0: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_enabled, args);
@@ -2837,7 +2837,7 @@ pub function (c: AccessibilityRecordClass) set_source(e: jni.Env, self: Accessib
 // A android.view.ViewParent.
 pub struct ViewParent { ref: usize }
 
-pub function (x: ViewParent) is_null(): boolean {
+pub function (x: ViewParent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2868,7 +2868,7 @@ pub function (c: ViewParentClass) release(e: jni.Env): void {
 }
 
 // android.view.ViewParent.requestSendAccessibilityEvent(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z
-pub function (c: ViewParentClass) request_send_accessibility_event(e: jni.Env, self: ViewParent, a0: View, a1: AccessibilityEvent): Result[boolean, jni.JavaError] {
+pub function (c: ViewParentClass) request_send_accessibility_event(e: jni.Env, self: ViewParent, a0: View, a1: AccessibilityEvent): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -2881,7 +2881,7 @@ pub function (c: ViewParentClass) request_send_accessibility_event(e: jni.Env, s
 // A java.util.List.
 pub struct List { ref: usize }
 
-pub function (x: List) is_null(): boolean {
+pub function (x: List) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2912,7 +2912,7 @@ pub function (c: ListClass) release(e: jni.Env): void {
 }
 
 // java.util.List.add(Ljava/lang/Object;)Z
-pub function (c: ListClass) add(e: jni.Env, self: List, a0: jni.Object): Result[boolean, jni.JavaError] {
+pub function (c: ListClass) add(e: jni.Env, self: List, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_add, args);
@@ -2924,7 +2924,7 @@ pub function (c: ListClass) add(e: jni.Env, self: List, a0: jni.Object): Result[
 // A android.view.accessibility.AccessibilityNodeInfo.
 pub struct AccessibilityNodeInfo { ref: usize }
 
-pub function (x: AccessibilityNodeInfo) is_null(): boolean {
+pub function (x: AccessibilityNodeInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -3026,7 +3026,7 @@ pub function (c: AccessibilityNodeInfoClass) obtain_view_int(e: jni.Env, a0: Vie
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setAccessibilityFocused(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: jni.Env, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_accessibility_focused, args);
@@ -3066,7 +3066,7 @@ pub function (c: AccessibilityNodeInfoClass) set_class_name(e: jni.Env, self: Ac
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setClickable(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_clickable, args);
@@ -3076,7 +3076,7 @@ pub function (c: AccessibilityNodeInfoClass) set_clickable(e: jni.Env, self: Acc
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setEnabled(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_enabled(e: jni.Env, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_enabled(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_enabled, args);
@@ -3086,7 +3086,7 @@ pub function (c: AccessibilityNodeInfoClass) set_enabled(e: jni.Env, self: Acces
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setLongClickable(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_long_clickable, args);
@@ -3126,12 +3126,12 @@ pub function (c: AccessibilityNodeInfoClass) set_text(e: jni.Env, self: Accessib
 }
 
 // False when the device does not have the member of `set_text_entry_key`.
-pub function (c: AccessibilityNodeInfoClass) has_set_text_entry_key(): boolean {
+pub function (c: AccessibilityNodeInfoClass) has_set_text_entry_key(): bool {
   return c.id_set_text_entry_key.is_some();
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setTextEntryKey(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
   let Some(id) = c.id_set_text_entry_key else {
     return Err(jni.absent("android.view.accessibility.AccessibilityNodeInfo.setTextEntryKey"));
   };
@@ -3144,7 +3144,7 @@ pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setVisibleToUser(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_visible_to_user(e: jni.Env, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_visible_to_user(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_visible_to_user, args);
@@ -3156,7 +3156,7 @@ pub function (c: AccessibilityNodeInfoClass) set_visible_to_user(e: jni.Env, sel
 // A android.graphics.Rect.
 pub struct Rect { ref: usize }
 
-pub function (x: Rect) is_null(): boolean {
+pub function (x: Rect) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

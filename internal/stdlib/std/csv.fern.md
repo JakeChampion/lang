@@ -174,7 +174,7 @@ The parser copies field bytes without changes to their UTF-8 representation.
 
 ```fern
 <<__parse>>=
-function __parse(s: string, single: boolean): Result[string[][], ParseError] {
+function __parse(s: string, single: bool): Result[string[][], ParseError] {
   let rows: string[][] = [];
   let record: string[] = [];
   let field: u8[] = [];

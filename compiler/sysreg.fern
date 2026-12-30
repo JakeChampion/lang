@@ -11,7 +11,7 @@ enum Permits { ReadOnly, WriteOnly, ReadWrite }
 
 // __sysreg_read(name) and __sysreg_write(name, value), where the name is a
 // string literal.
-pub function intrinsic(name: string): boolean {
+pub function intrinsic(name: string): bool {
   return name == "__sysreg_read" || name == "__sysreg_write";
 }
 
@@ -82,7 +82,7 @@ pub function arm64_encoding(name: string, access: Access): i32 {
   return arm64_generic(name);
 }
 
-function permitted(p: Permits, access: Access): boolean {
+function permitted(p: Permits, access: Access): bool {
   return match (p) {
     ReadOnly => match (access) { Read => true, Write => false },
     WriteOnly => match (access) { Read => false, Write => true },
@@ -91,7 +91,7 @@ function permitted(p: Permits, access: Access): boolean {
 }
 
 // Whether `name` is an arm64 system register.
-pub function arm64_register(name: string): boolean {
+pub function arm64_register(name: string): bool {
   return arm64_encoding(name, Read) >= 0 || arm64_encoding(name, Write) >= 0;
 }
 
@@ -104,7 +104,7 @@ function arm64_generic(name: string): i32 {
 }
 
 // Whether `part` is `prefix` and then a decimal number from lo to hi.
-function field(part: string, prefix: string, lo: i32, hi: i32): boolean {
+function field(part: string, prefix: string, lo: i32, hi: i32): bool {
   if (!part.starts_with(prefix) || part.len() == prefix.len() || part.len() > prefix.len() + 2) {
     return false;
   }
@@ -184,6 +184,6 @@ function hex_digit(b: u8): i32 {
 
 // Whether `name` is a system register of any ISA that permits `access`. The
 // backend of an ISA refuses a register of another ISA.
-pub function known(name: string, access: Access): boolean {
+pub function known(name: string, access: Access): bool {
   return arm64_encoding(name, access) >= 0 || x86_control(name) >= 0 || x86_msr(name) >= 0i64;
 }

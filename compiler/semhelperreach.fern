@@ -5,9 +5,9 @@ import "./util";
 
 // `declared` says which declarations are live. `indices` has the index in
 // the extra bodies of each body of `bodies`.
-pub struct Kept { declared: boolean[], bodies: irtables.LowerResult[], indices: i32[] }
+pub struct Kept { declared: bool[], bodies: irtables.LowerResult[], indices: i32[] }
 
-struct Marked { live: boolean[], queue: i32[] }
+struct Marked { live: bool[], queue: i32[] }
 
 function mark(own m: Marked, at: i32): Marked {
   if (at < 0 || m.live[at]) {
@@ -19,7 +19,7 @@ function mark(own m: Marked, at: i32): Marked {
 // The labels by their first `width` bytes. `width` is the length of the
 // shortest label, so each place where a label starts has its head. `pairs`
 // holds the first two bytes of each head.
-struct Heads { width: i32, pairs: boolean[], index: util.NameIndex }
+struct Heads { width: i32, pairs: bool[], index: util.NameIndex }
 
 function heads_of(labels: string[]): Heads {
   let width = 0;
@@ -118,7 +118,7 @@ pub function select(declarations: irtables.LowerResult[], late: string[], extra:
   return kept_of(m.live, first, extra);
 }
 
-function kept_of(live: boolean[], first: i32, extra: irtables.LowerResult[]): Kept {
+function kept_of(live: bool[], first: i32, extra: irtables.LowerResult[]): Kept {
   let kept = Kept { declared: [], bodies: [], indices: [] };
   for i in 0..first {
     kept = Kept { ...kept, declared: kept.declared.append(live[i]) };
@@ -138,13 +138,13 @@ function body_at(declarations: irtables.LowerResult[], extra: irtables.LowerResu
   return extra[i - declarations.len()];
 }
 
-function usable(body: irtables.LowerResult): boolean {
+function usable(body: irtables.LowerResult): bool {
   return body.ok && !body.superseded;
 }
 
 // `first` is the index of the first extra body. Of the bodies that have one
 // label, only the body that the index finds can be a candidate.
-function candidate(labels: string[], names: util.NameIndex, i: i32, first: i32, origins: physicalbody.Origin[]): boolean {
+function candidate(labels: string[], names: util.NameIndex, i: i32, first: i32, origins: physicalbody.Origin[]): bool {
   if (labels[i] == "" || names.find(labels[i]) != i) {
     return false;
   }

@@ -3,7 +3,7 @@ package e2e
 import "testing"
 
 const indexedProjectionPrelude = `struct St { block: i32, drops: i32[] }
-struct Pl { ok: boolean, steps: St[] }
+struct Pl { ok: bool, steps: St[] }
 function mk(n: i32): Pl[] {
     let out: Pl[] = [];
     let k: i32 = 0;

@@ -24,7 +24,7 @@ function dim_none(): Dim {
   return Dim { l: 0, m: 0, t: 0 };
 }
 
-function dim_eq(a: Dim, b: Dim): boolean {
+function dim_eq(a: Dim, b: Dim): bool {
   return a.l == b.l && a.m == b.m && a.t == b.t;
 }
 
@@ -130,7 +130,7 @@ function div(a: Quantity, b: Quantity): Quantity {
   return Quantity { si: a.si / b.si, dim: dim_sub(a.dim, b.dim) };
 }
 
-function close(a: f64, b: f64, tol: f64): boolean {
+function close(a: f64, b: f64, tol: f64): bool {
   return (a - b).abs() <= tol;
 }
 
@@ -190,7 +190,7 @@ function test_cross_dimension_conversion_is_refused(): test.TestOutcome {
   return test.pass();
 }
 
-function contains(hay: string, needle: string): boolean {
+function contains(hay: string, needle: string): bool {
   if (needle.len() == 0) {
     return true;
   }

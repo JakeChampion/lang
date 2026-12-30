@@ -3,7 +3,7 @@ import "../packages/pixels/pixels";
 import "../packages/color/color";
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -42,7 +42,7 @@ function graph(): Result[pipeline.Graph, pipeline.PipelineError] {
   return pipeline.bilinear(source, 8, 8, limits);
 }
 
-function rejected(first: i32, count: i32, cache_bytes: i32, limits: pipeline.Limits, error: pipeline.PipelineError): boolean {
+function rejected(first: i32, count: i32, cache_bytes: i32, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
   let Ok(input) = graph() else {
     return false;
   };
@@ -157,7 +157,7 @@ function cancellation(): test.TestOutcome {
     completed.set(completed.get() + 1);
     return Ok(());
   };
-  let cancelled = (): boolean => completed.get() >= 2;
+  let cancelled = (): bool => completed.get() >= 2;
   let stopped = match (pipeline.render_rows(input, 0, 8, pipeline.default_limits(), 96, cancelled, consume)) { Err(pipeline.GraphFailure(e)) => e == pipeline.Cancelled, _ => false };
   let after = match (pipeline.render_rows(input, 0, 8, pipeline.default_limits(), 96, never_cancel, discard)) { Ok(v) => v.rows == 8, Err(_) => false };
   let Ok(wide) = pipeline.solid(4, 2, pixels.RGBA8, color.rgb(17, 23, 99), pipeline.default_limits()) else {
@@ -166,7 +166,7 @@ function cancellation(): test.TestOutcome {
   wide = match (pipeline.bilinear(wide, 128, 8, pipeline.default_limits())) { Ok(v) => v, Err(_) => { return test.fail("wide graph"); } };
   let finished = cell_new(0);
   let polls = cell_new(0);
-  let partial_cancel = (): boolean => {
+  let partial_cancel = (): bool => {
     if (finished.get() == 1) {
       polls.set(polls.get() + 1);
       // One output request, one cached parent, then the two 64-pixel blocks.
@@ -182,7 +182,7 @@ function cancellation(): test.TestOutcome {
   return test.assert_true(stopped && completed.get() == 2 && after && partial && finished.get() == 1 && polls.get() == 4);
 }
 
-function agrees(format: pixels.Format): boolean {
+function agrees(format: pixels.Format): bool {
   let Ok(source) = pixels.create(3, 3, pixels.channels(format) * 3 + 2, format, pixels.default_limits()) else {
     return false;
   };

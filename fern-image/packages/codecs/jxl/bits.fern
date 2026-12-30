@@ -46,7 +46,7 @@ pub function align(input: [u8], position: i64, extent: i64): Result[i64, BitErro
   return Ok(padding.next);
 }
 
-function admit(fields: [Field], max_bytes: i32, cancelled: () => boolean): Result[i64, BitError] {
+function admit(fields: [Field], max_bytes: i32, cancelled: () => bool): Result[i64, BitError] {
   if (max_bytes < 0) {
     return Err(BitError.Limit);
   }
@@ -84,7 +84,7 @@ function store(field: Field, position: i64, own output: u8[]): u8[] {
   return output;
 }
 
-pub function pack(fields: [Field], max_bytes: i32, cancelled: () => boolean): Result[Packed, BitError] {
+pub function pack(fields: [Field], max_bytes: i32, cancelled: () => bool): Result[Packed, BitError] {
   if (cancelled()) {
     return Err(BitError.Cancelled);
   }

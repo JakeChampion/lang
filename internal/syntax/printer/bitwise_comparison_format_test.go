@@ -5,7 +5,7 @@ import "testing"
 // Where a bitwise operator and a comparison meet, the formatter writes the
 // parentheses, in either order.
 func TestFormatParenthesizesBitwiseInComparison(t *testing.T) {
-	const src = `function f(a: i32, b: i32, c: boolean, d: boolean): boolean {
+	const src = `function f(a: i32, b: i32, c: bool, d: bool): bool {
   let x = a & b != 0;
   let y = (a | 1) == b;
   let z = c & (a < b);
@@ -13,7 +13,7 @@ func TestFormatParenthesizesBitwiseInComparison(t *testing.T) {
   return x && y && z && w == 0 && d;
 }
 `
-	const want = `function f(a: i32, b: i32, c: boolean, d: boolean): boolean {
+	const want = `function f(a: i32, b: i32, c: bool, d: bool): bool {
   let x = (a & b) != 0;
   let y = (a | 1) == b;
   let z = c & (a < b);

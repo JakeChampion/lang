@@ -247,11 +247,11 @@ function test_seed_replays_its_draws(): test.TestOutcome {
   return test.assert_eq(__draws(1), "127 54 76 67 ");
 }
 
-function __not_seven(seed: i64): boolean {
+function __not_seven(seed: i64): bool {
   return seed != 7;
 }
 
-function __always(seed: i64): boolean {
+function __always(seed: i64): bool {
   return true;
 }
 

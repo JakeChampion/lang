@@ -103,7 +103,7 @@ const DOUBLE_WIDTH: i32[] = [
   129784, 131072, 196605, 196608, 262141,
 ];
 
-function in_table(table: i32[], c: i32): boolean {
+function in_table(table: i32[], c: i32): bool {
   let n = table.len() / 2;
   if (n == 0 || c < table[0] || c > table[2 * n - 1]) {
     return false;
@@ -312,11 +312,11 @@ pub function replaced(b: u8[], pos: i32, width: i32, subst: string): u8[] {
   return taken(out);
 }
 
-function is_alnum(b: u8): boolean {
+function is_alnum(b: u8): bool {
   return b >= b'0' && b <= b'9' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
 }
 
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
 }
 
@@ -375,7 +375,7 @@ pub function wrapped(b_in: u8[], indent1: i32, indent2: i32, width: i32): u8[] {
 
 // The loop of `wrapped`. It gives false when it finds bytes that are not
 // sound UTF-8 with `utf8`, and the caller then starts again without it.
-function wrap_into(out: usize, b: u8[], indent1: i32, indent2: i32, width: i32, utf8: boolean): boolean {
+function wrap_into(out: usize, b: u8[], indent1: i32, indent2: i32, width: i32, utf8: bool): bool {
   let s = Wrap { text: 0, bol: 0, space: -1, indent: indent1, w: indent1 };
   if (indent1 < 0) {
     s = Wrap { ...s, w: -indent1, space: 0 };

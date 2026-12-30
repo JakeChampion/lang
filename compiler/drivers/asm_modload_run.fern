@@ -146,7 +146,7 @@ function view_keys(v: View, cache_dir: string): ircore.UnitKeys {
   return ircore.unit_keys(v.u, v.stab, v.contracts);
 }
 
-function emit_unit(v: View, idx: i32, is_entry: boolean, ns: string, extra: string[], lo: i32, hi: i32, target: string): string {
+function emit_unit(v: View, idx: i32, is_entry: bool, ns: string, extra: string[], lo: i32, hi: i32, target: string): string {
   ircore.refuse_claims(v.refused);
   if (target == "arm64-linux") {
     return asm_arm64_ir.emit_module_ir_unit_arm64_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, asmcore.env_switches());
@@ -169,7 +169,7 @@ function unit_cache_file(cache_dir: string, parts: flatten.PerModule[], v: View,
   return cache_dir + "/" + parts[midx].ns + shard_tag + "__" + util.hash_key(key) + ".s";
 }
 
-function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: flatten.PerModule[], midx: i32, needs: string[], target: string, cachefile: string): boolean {
+function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: flatten.PerModule[], midx: i32, needs: string[], target: string, cachefile: string): bool {
   let wlo = nth_field_i32(unit_spec, 1);
   let whi = nth_field_i32(unit_spec, 2);
   let is_entry = parts[midx].is_entry;

@@ -179,7 +179,7 @@ function plus(own a: f32[], b: f32[]): Result[f32[], string] {
 
 // Whether the query `q` reads the key `k`. `back` is EVERY when each
 // query reads each key.
-function reads(q: i32, k: i32, back: i32, ahead: i32): boolean {
+function reads(q: i32, k: i32, back: i32, ahead: i32): bool {
   if (back == EVERY) {
     return true;
   }

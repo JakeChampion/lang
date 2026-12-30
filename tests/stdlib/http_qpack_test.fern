@@ -6,7 +6,7 @@ import "std/hex";
 import "std/codec";
 import "std/option";
 
-struct Got { decoder: qpack.Decoder, fields: qpack.Field[], blocked: boolean }
+struct Got { decoder: qpack.Decoder, fields: qpack.Field[], blocked: bool }
 
 function decode_on(d: qpack.Decoder, stream: i64, section: u8[]): Result[Got, qpack.QpackError] {
   let next = d.decode(stream, section);

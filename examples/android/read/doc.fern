@@ -44,7 +44,7 @@ pub struct Passage { text: string, x: i32, y: i32, width: i32, height: i32 }
 
 // True for the bytes of a PDF file: `%PDF` is in the first 1024 bytes,
 // and the bytes do not start as a ZIP archive does.
-function is_pdf(bytes: [u8]): boolean {
+function is_pdf(bytes: [u8]): bool {
   if (bytes.len() >= 2 && bytes[0] == b'P' && bytes[1] == b'K') {
     return false;
   }
@@ -108,7 +108,7 @@ pub function (d: Reading) id(): string {
 }
 
 // True for a document whose pages go from right to left.
-pub function (d: Reading) turns_left(): boolean {
+pub function (d: Reading) turns_left(): bool {
   return match (d) {
     Epub(r) => r.book.direction == "rtl",
     Pdf(_) => false,
@@ -199,7 +199,7 @@ pub function (own d: Reading) previous(): Reading {
 // The document at the next page for a voice, and true. The document
 // stays, with false, at its end. A PDF file goes to its next page that
 // has text.
-pub function (own d: Reading) spoken_next(): (Reading, boolean) {
+pub function (own d: Reading) spoken_next(): (Reading, bool) {
   match (d) {
     Epub(r) => {
       let to = r.next();
@@ -216,7 +216,7 @@ pub function (own d: Reading) spoken_next(): (Reading, boolean) {
 // True while the document has work that is not complete: a worker makes
 // the picture of the open page of a PDF file, or a search looks in the
 // other documents of a book.
-pub function (d: Reading) busy(): boolean {
+pub function (d: Reading) busy(): bool {
   return match (d) {
     Epub(r) => r.seeks(),
     Pdf(r) => r.busy(),
@@ -271,7 +271,7 @@ pub function (own d: Reading) at_mark(m: book.Mark): Reading {
 }
 
 // True when the place `m` is on the open page.
-pub function (d: Reading) holds(m: book.Mark): boolean {
+pub function (d: Reading) holds(m: book.Mark): bool {
   return match (d) {
     Epub(r) => m.spine == r.chapter.spine && r.chapter.shaped.page_at(r.chapter.pages, m.place) == r.page,
     Pdf(r) => m.spine == r.page,
@@ -318,7 +318,7 @@ pub function (d: Reading) link_at(x: i32, y: i32, m: Room): string {
 
 // The document at the target of the link `href`, and true. The document
 // stays, with false, for a target that is not in it.
-pub function (own d: Reading) followed(href: string): (Reading, boolean) {
+pub function (own d: Reading) followed(href: string): (Reading, bool) {
   match (d) {
     Epub(r) => {
       if let Some(to) = r.followed(href) {
@@ -368,7 +368,7 @@ pub function (own d: Reading) searched(query: string, step: i32): Reading {
 }
 
 // True when the last search found no page.
-pub function (d: Reading) missed(): boolean {
+pub function (d: Reading) missed(): bool {
   return match (d) {
     Epub(r) => r.missed,
     Pdf(r) => r.missed,
@@ -376,7 +376,7 @@ pub function (d: Reading) missed(): boolean {
 }
 
 // True while a search looks for a page.
-pub function (d: Reading) seeks(): boolean {
+pub function (d: Reading) seeks(): bool {
   return match (d) {
     Epub(r) => r.seeks(),
     Pdf(r) => r.seek != 0,
@@ -384,7 +384,7 @@ pub function (d: Reading) seeks(): boolean {
 }
 
 // True for a page that is wider than the column.
-pub function (d: Reading) wide(): boolean {
+pub function (d: Reading) wide(): bool {
   return match (d) {
     Epub(_) => false,
     Pdf(r) => r.wide(),
@@ -414,7 +414,7 @@ pub function (d: Reading) passages(m: Room): Passage[] {
 
 // True for a document whose text a person can select: a book, and a
 // page of a PDF file that has the places of its words.
-pub function (d: Reading) selects(): boolean {
+pub function (d: Reading) selects(): bool {
   return match (d) {
     Epub(_) => true,
     Pdf(r) => r.words.len() > 0,

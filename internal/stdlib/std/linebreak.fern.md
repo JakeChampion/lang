@@ -85,7 +85,7 @@ The rules read the class of a character and two more properties: an East Asian w
 <<the symbol of a character>>=
 // `true` when the byte `c` is not the first byte of a character.
 @inline
-function is_tail(c: i32): boolean {
+function is_tail(c: i32): bool {
   return (c & 0xc0) == 0x80;
 }
 
@@ -289,7 +289,7 @@ pub function offset(found: i32): i32 {
 
 // `true` when a value of `breaks` is a mandatory break.
 @inline
-pub function mandatory(found: i32): boolean {
+pub function mandatory(found: i32): bool {
   return (found & 1) != 0;
 }
 ```

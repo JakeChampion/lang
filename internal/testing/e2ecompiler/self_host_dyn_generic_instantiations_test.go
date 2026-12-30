@@ -40,7 +40,7 @@ function main(): i32 {
     for (k, v) in m { t = t + v.fst() + (v.snd() as i32); }
     for (k, v) in n { t = t + v.fst() + v.snd(); }
     let ds: dyn Pair[i32, i32][] = [Q { t: "x" + "y", b: 1 as u32 }];
-    let flags: boolean[] = [true, false];
+    let flags: bool[] = [true, false];
     t = t + ds[0].fst() + flags.len();
     print(t.to_string());
     return 0;

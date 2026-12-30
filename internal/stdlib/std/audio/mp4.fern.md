@@ -31,7 +31,7 @@ import "std/audio/mp4/time";
 import "std/audio/pcm";
 pub use "std/audio/mp4/index".{Limits};
 
-pub struct Track { id: u32, enabled: boolean, clock: time.Clock, configurations: aac_config.Config[], specific_configs: u8[][], packets: tables.Packet[], edits: time.Edit[] }
+pub struct Track { id: u32, enabled: bool, clock: time.Clock, configurations: aac_config.Config[], specific_configs: u8[][], packets: tables.Packet[], edits: time.Edit[] }
 
 pub struct Index { movie: time.Clock, tracks: Track[], bytes: i64 }
 

@@ -5,7 +5,7 @@ import "../ssafixed";
 import "../util";
 
 // v2 = v0 - v1, then v3 = v0 + v2. v1 dies at the subtract and v0 lives on.
-function probe(nregs: i32, two_address: boolean): ssa.Alloc {
+function probe(nregs: i32, two_address: bool): ssa.Alloc {
   let ops: ssa.SInst[] = [
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 0, args: [], imm: 7, str: "", counted: false },
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 1, args: [], imm: 9, str: "", counted: false },

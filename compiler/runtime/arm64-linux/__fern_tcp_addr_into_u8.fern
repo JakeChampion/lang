@@ -1,4 +1,4 @@
-function __fern_tcp_addr_into_u8(fd: i32, peer: boolean, out: i32[]): i32 {
+function __fern_tcp_addr_into_u8(fd: i32, peer: bool, out: i32[]): i32 {
   if (out.len() < 19) {
     return -22;
   }

@@ -20,7 +20,7 @@ function opened(cfg: h2.Config): Opened {
   return Opened { conn: step.conn, client: client(), output: start.output.concat(step.output), events: step.events };
 }
 
-function request(c: Client, stream: i32, fields: hpack.Field[], end_stream: boolean): (Client, u8[]) {
+function request(c: Client, stream: i32, fields: hpack.Field[], end_stream: bool): (Client, u8[]) {
   let enc = c.enc.encode(fields);
   return (Client { ...c, enc: enc.encoder }, frame.encode(frame.Headers(frame.HeadersFrame { stream: stream, end_stream: end_stream, end_headers: true, priority: None, block: enc.bytes, padding: 0 })));
 }
@@ -37,7 +37,7 @@ function post(path: string, length: string): hpack.Field[] {
   return [hpack.field(":method", "POST"), hpack.field(":scheme", "http"), hpack.field(":path", path), hpack.field(":authority", "example.test"), hpack.field("content-length", length)];
 }
 
-function data(stream: i32, body: string, end_stream: boolean): u8[] {
+function data(stream: i32, body: string, end_stream: bool): u8[] {
   return frame.encode(frame.Data(frame.DataFrame { stream: stream, end_stream: end_stream, data: body.bytes(), padding: 0 }));
 }
 
@@ -76,7 +76,7 @@ function shown(c: Client, output: u8[]): Shown {
   return Shown { client: cl, text: text };
 }
 
-function flag(on: boolean, name: string): string {
+function flag(on: bool, name: string): string {
   if (on) {
     return " " + name;
   }
@@ -514,7 +514,7 @@ function test_control_frames(): test.TestOutcome {
   return test.assert_eq(got, "PING ACK 0102030405060708\nacked 1\ngoaway 0\noutput 0\nGOAWAY last 1 0 \nclosed 0");
 }
 
-function __bool(b: boolean): i32 {
+function __bool(b: bool): i32 {
   if (b) {
     return 1;
   }
@@ -918,7 +918,7 @@ function upload(path: string): hpack.Field[] {
   return [hpack.field(":method", "POST"), hpack.field(":scheme", "http"), hpack.field(":path", path), hpack.field(":authority", "example.test")];
 }
 
-function block(stream: i32, n: i32, end_stream: boolean): u8[] {
+function block(stream: i32, n: i32, end_stream: bool): u8[] {
   return frame.encode(frame.Data(frame.DataFrame { stream: stream, end_stream: end_stream, data: __alloc_u8(n), padding: 0 }));
 }
 

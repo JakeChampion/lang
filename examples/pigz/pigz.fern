@@ -121,16 +121,16 @@ function settings(o: gz.Options): layout.Settings {
 struct Check {
   crc: u32,
   adler: u32,
-  zlib: boolean,
+  zlib: bool,
   ulen: i64,
 }
 
-function new_check(zlib: boolean): Check {
+function new_check(zlib: bool): Check {
   return Check { crc: 0u32, adler: 1u32, zlib: zlib, ulen: 0i64 };
 }
 
 // The check of one chunk of the input alone.
-function chunk_check(zlib: boolean, chunk: [u8]): u32 {
+function chunk_check(zlib: bool, chunk: [u8]): u32 {
   if (zlib) {
     return zd.adler32_update(1u32, chunk);
   }
@@ -233,7 +233,7 @@ function single_to(s: layout.Settings, rd: Reader, w: Writer, path: string, outf
 struct Feed {
   next: u8[],
   dict: u8[],
-  eof: boolean,
+  eof: bool,
   failed: Option[gz.Fail],
 }
 
@@ -242,7 +242,7 @@ struct Taken {
   feed: Feed,
   dict: u8[],
   cur: u8[],
-  more: boolean,
+  more: bool,
 }
 
 // What a job gives back: its deflate data, and the length and the check of
@@ -256,7 +256,7 @@ struct JobOut {
 
 // The next job of the feed. A read that fails ends the feed, and the job
 // before it does not start, as a read error stops a compression.
-function take(own f: Feed, rd: Reader, size: i32, setdict: boolean, path: string): Taken {
+function take(own f: Feed, rd: Reader, size: i32, setdict: bool, path: string): Taken {
   let cur = f.next;
   let next: u8[] = [];
   let failed = f.failed;
@@ -302,7 +302,7 @@ function job_bytes(t: Taken): u8[] {
 // A worker compresses the job and takes the check of its input, so the
 // parent only reads, gives, waits and writes. It gives back the deflate
 // data, then the check and the length of the input in 4 bytes each.
-function run_job(s: layout.Settings, zlib: boolean, job: u8[]): u8[] {
+function run_job(s: layout.Settings, zlib: bool, job: u8[]): u8[] {
   let end = job.len() - 5;
   let dlen = gz.le32_of(job, end) as i32;
   let more = job[end + 4] == 1 as u8;
@@ -449,7 +449,7 @@ struct RsyncOut {
 
 // Writes a block of single_compress with -R. A read error or a write error
 // stops the compression.
-function rsync_put(w: Writer, bytes: u8[], outf: string, s: layout.Settings, inp: RsyncIn, out: Cell[RsyncOut]): boolean {
+function rsync_put(w: Writer, bytes: u8[], outf: string, s: layout.Settings, inp: RsyncIn, out: Cell[RsyncOut]): bool {
   if (inp.err.get().is_some()) {
     return false;
   }
@@ -472,7 +472,7 @@ function rsync_single_to(s: layout.Settings, rd: Reader, w: Writer, path: string
   let inp = rsync_input(c0);
   let none: Option[gz.Fail] = None;
   let out = cell_new(RsyncOut { clen: 0i64, failed: none });
-  layout.single_rsync_to(s, layout.lazy_reader((n: i32): u8[] => rsync_read(rd, n, path, inp)), (b: u8[]): boolean => rsync_put(w, b, outf, s, inp, out));
+  layout.single_rsync_to(s, layout.lazy_reader((n: i32): u8[] => rsync_read(rd, n, path, inp)), (b: u8[]): bool => rsync_put(w, b, outf, s, inp, out));
   if let Some(e) = inp.err.get() {
     return Err(e);
   }
@@ -489,7 +489,7 @@ function rsync_single_to(s: layout.Settings, rd: Reader, w: Writer, path: string
 // of its lengths in 4 bytes each, then each length in 4 bytes.
 struct RsyncGroup {
   packet: u8[],
-  last: boolean,
+  last: bool,
 }
 
 function put32_at(own b: u8[], at: i32, v: i32): u8[] {
@@ -681,7 +681,7 @@ function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string):
 
 // A streamed compression to the standard output or to `outf`. A file that
 // a fatal error leaves is removed.
-function streamed(r: Run, src: Source, own rd: Reader, to_stdout: boolean, outf: string): Result[Run, gz.Fail] {
+function streamed(r: Run, src: Source, own rd: Reader, to_stdout: bool, outf: string): Result[Run, gz.Fail] {
   if (to_stdout) {
     let done = compress_to(r, src, rd, stdout(), outf);
     if (src.st.is_some()) {
@@ -974,7 +974,7 @@ function open_source(r: Run, operand: Option[string]): Result[Opened, gz.Fail] {
   }
 }
 
-function is_missing(looked: Result[FileStat, IoError]): boolean {
+function is_missing(looked: Result[FileStat, IoError]): bool {
   match (looked) {
     Err(e) => {
       return errno.of(e) == errno.ENOENT;
@@ -1218,7 +1218,7 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
 // The question of pigz when the output exists and the standard input is a
 // terminal: the first character of the answer that is not a blank must be
 // y or Y.
-function overwrite(r: Run, outf: string): boolean {
+function overwrite(r: Run, outf: string): bool {
   if (!terminal.is_terminal(0) || r.o.verbosity == 0) {
     return false;
   }

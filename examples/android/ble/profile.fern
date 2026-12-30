@@ -284,7 +284,7 @@ pub function (t: Turn) cadence(): i32 {
 
 // The features of a cycling sensor (0x2A5C).
 @derive(cmp.Eq)
-pub struct CscFeature { wheel: boolean, crank: boolean, locations: boolean }
+pub struct CscFeature { wheel: bool, crank: bool, locations: bool }
 
 pub function csc_feature(b: [u8]): Result[CscFeature, Error] {
   let bits = binary.read_u16_le(b, 0)?;
@@ -310,7 +310,7 @@ pub function (f: CscFeature) encode(): u8[] {
 // second, and `cadence` is in revolutions for each minute. `stride` is the
 // length of a stride in centimetres, and `distance` is in units of 1/10
 // metre.
-pub struct Rsc { speed: u16, cadence: u8, stride: Option[u16], distance: Option[u32], running: boolean }
+pub struct Rsc { speed: u16, cadence: u8, stride: Option[u16], distance: Option[u32], running: bool }
 
 const RSC_STRIDE: u8 = 0x01;
 

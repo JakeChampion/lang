@@ -25,20 +25,20 @@ func TestSelfHostCheckLiteralCallPartBesideAFloatAgreesWithGo(t *testing.T) {
 		"let f: f32 = gb(mk(2), 2.5).v;",
 		"let a = [idt(mk(2)), mk(2.5)]; print(a[0].v / 4.0);",
 		// The result is a float, and an integer destination refuses it.
-		"let f = gr(mk(2), 2.5); let g: boolean = f;",
-		"let f = gb(mk(2), 2.5); let g: boolean = f;",
-		"let f = gr(idt(mk(2)), 2.5); let g: boolean = f;",
+		"let f = gr(mk(2), 2.5); let g: bool = f;",
+		"let f = gb(mk(2), 2.5); let g: bool = f;",
+		"let f = gr(idt(mk(2)), 2.5); let g: bool = f;",
 		"let f: u8 = gr(mk(2), 2.5);",
 		"let f: u8 = gr(idt(mk(2)), 2.5);",
 		// Integers only take the destination, or stay i32.
 		"let f: f32 = gr(idt(mk(2)), 3);",
 		"let f: u8 = gr(idt(mk(2)), 3);",
 		"let f: u8 = gr(idt(mk(300)), 3);",
-		"let f = gr(idt(mk(2)), 3); let g: boolean = f;",
-		"let f = idt(mk(2)); let g: boolean = f;",
+		"let f = gr(idt(mk(2)), 3); let g: bool = f;",
+		"let f = idt(mk(2)); let g: bool = f;",
 		// A typed argument binds the type parameter.
-		"let u: u8 = 3; let f = gr(idt(mk(250)), u); let g: boolean = f;",
-		"let y: f32 = 1.5; let f = gr(idt(mk(2)), y); let g: boolean = f;",
+		"let u: u8 = 3; let f = gr(idt(mk(250)), u); let g: bool = f;",
+		"let y: f32 = 1.5; let f = gr(idt(mk(2)), y); let g: bool = f;",
 	})
 }
 

@@ -4,7 +4,7 @@ import "testing"
 
 const stringPartitionProg = `
 import "std/string";
-function chk(t: (string, string, string), a: string, b: string, c: string): boolean {
+function chk(t: (string, string, string), a: string, b: string, c: string): bool {
     return t.0 == a && t.1 == b && t.2 == c;
 }
 function main(): i32 {

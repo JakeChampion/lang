@@ -17,7 +17,7 @@ import "std/audio/wire";
 
 pub struct Clock { scale: u32, duration: i64 }
 
-pub struct TrackId { id: u32, enabled: boolean }
+pub struct TrackId { id: u32, enabled: bool }
 
 pub struct Edit { duration: i64, media_time: i64 }
 

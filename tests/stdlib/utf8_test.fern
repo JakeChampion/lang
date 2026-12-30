@@ -103,12 +103,12 @@ function test_encode_invalid_is_replacement(): test.TestOutcome {
 }
 
 function test_char_from_i32(): test.TestOutcome {
-  let ok_ascii: boolean = match (utf8.char_from_i32(65)) { Some(c) => c as i32 == 65, None => false };
-  let ok_max: boolean = match (utf8.char_from_i32(1114111)) { Some(c) => c as i32 == 1114111, None => false };
-  let no_big: boolean = match (utf8.char_from_i32(1114112)) { Some(_) => false, None => true };
-  let no_lo: boolean = match (utf8.char_from_i32(55296)) { Some(_) => false, None => true };
-  let no_hi: boolean = match (utf8.char_from_i32(57343)) { Some(_) => false, None => true };
-  let no_neg: boolean = match (utf8.char_from_i32(-1)) { Some(_) => false, None => true };
+  let ok_ascii: bool = match (utf8.char_from_i32(65)) { Some(c) => c as i32 == 65, None => false };
+  let ok_max: bool = match (utf8.char_from_i32(1114111)) { Some(c) => c as i32 == 1114111, None => false };
+  let no_big: bool = match (utf8.char_from_i32(1114112)) { Some(_) => false, None => true };
+  let no_lo: bool = match (utf8.char_from_i32(55296)) { Some(_) => false, None => true };
+  let no_hi: bool = match (utf8.char_from_i32(57343)) { Some(_) => false, None => true };
+  let no_neg: bool = match (utf8.char_from_i32(-1)) { Some(_) => false, None => true };
   return test.assert_true(ok_ascii && ok_max && no_big && no_lo && no_hi && no_neg);
 }
 

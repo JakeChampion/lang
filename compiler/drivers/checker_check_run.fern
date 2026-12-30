@@ -5,7 +5,7 @@ import "../typeinfo";
 import "../util";
 import "std/test";
 
-struct ModuleCase { src: string, ok: boolean }
+struct ModuleCase { src: string, ok: bool }
 
 struct TypesCase { src: string, want: string[] }
 
@@ -65,10 +65,10 @@ function shapes(tys: typeinfo.Type[]): string {
 
 function test_statement_types(): test.TestOutcome {
   let cases: TypesCase[] = [
-    TypesCase { src: "let a = 1 + 2 * 3; let b = \"hi\" + \" there\"; let c = a < 10; let d = !c; return a + 1;", want: ["i32", "text", "boolean", "boolean", "i32"] },
+    TypesCase { src: "let a = 1 + 2 * 3; let b = \"hi\" + \" there\"; let c = a < 10; let d = !c; return a + 1;", want: ["i32", "text", "bool", "bool", "i32"] },
     TypesCase { src: "let x = 1 + \"no\";", want: ["unknown"] },
     TypesCase { src: "let p = q; let q = 5; let r = q;", want: ["unknown", "i32", "i32"] },
-    TypesCase { src: "let f = true && false; let g = (1 < 2) || f;", want: ["boolean", "boolean"] },
+    TypesCase { src: "let f = true && false; let g = (1 < 2) || f;", want: ["bool", "bool"] },
     TypesCase { src: "let a = [1, 2, 3]; return a[0];", want: ["i32[]", "i32"] },
     TypesCase { src: "let a = [\"x\", \"y\"]; return a.len();", want: ["text[]", "i32"] },
     TypesCase { src: "let a = [1, \"oops\"]; return a[0];", want: ["i32[]", "i32"] },
@@ -109,7 +109,7 @@ function test_module_verdicts(): test.TestOutcome {
     ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Square(_) => { return 1; } } return 0; }", ok: false },
     ModuleCase { src: "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Circle { r } => { return r; } } return 0; }", ok: true },
     ModuleCase { src: "function main(): i32 { let n: i32 = \"hi\"; return 0; }", ok: false },
-    ModuleCase { src: "function main(): i32 { let n: i32 = 7; let b: boolean = true; let s: string = \"x\"; return n; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let n: i32 = 7; let b: bool = true; let s: string = \"x\"; return n; }", ok: true },
     ModuleCase { src: "function main(): i32 { let w: NotAType = 1; return 0; }", ok: false },
     ModuleCase { src: "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function main(): i32 { let k: Circle = Circle { r: 5 }; return k.area(); }", ok: true },
     ModuleCase { src: "struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x: Box = Box { v: 4 }; return x.scale(3); }", ok: true },
@@ -118,7 +118,7 @@ function test_module_verdicts(): test.TestOutcome {
     ModuleCase { src: "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function area(): i32 { return 100; } function main(): i32 { let k: Circle = Circle { r: 5 }; let m: i32 = area(); let n: i32 = k.area(); return m + n; }", ok: true },
     ModuleCase { src: "function main(): i32 { let f: f64 = 1.5 + 2.5; let g: f64 = f * 2.0; return 0; }", ok: true },
     ModuleCase { src: "function main(): i32 { let f: f64 = 1 + 2.5; return 0; }", ok: false },
-    ModuleCase { src: "function main(): i32 { let b: boolean = 3.14 > 3.0; return 0; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let b: bool = 3.14 > 3.0; return 0; }", ok: true },
     ModuleCase { src: "function main(): i32 { let f: f64 = 5.5 % 2.0; return 0; }", ok: false },
     ModuleCase { src: "function main(): i32 { let arr = [1, 2, 3]; let s: i32 = 0; for n in arr { s = s + n; } return s; }", ok: true },
     ModuleCase { src: "function main(): i32 { for n in 7 { } return 0; }", ok: false },
@@ -137,11 +137,11 @@ function test_module_verdicts(): test.TestOutcome {
     ModuleCase { src: "function main(): i32 { let f = (x: i32): i32 => { return x + 1; }; return f(\"hi\"); }", ok: false },
     ModuleCase { src: "function lookup(m: Map[string, i32], k: string): i32 { return 0; } function main(): i32 { return 0; }", ok: true },
     ModuleCase { src: "function lookup(m: Map[string, i32], k: string): i32 { return m.get_or(k, 0 - 1); } function main(): i32 { return 0; }", ok: true },
-    ModuleCase { src: "function check(m: Map[string, i32], k: string): boolean { return m.contains(k); } function main(): i32 { return 0; }", ok: true },
+    ModuleCase { src: "function check(m: Map[string, i32], k: string): bool { return m.contains(k); } function main(): i32 { return 0; }", ok: true },
     ModuleCase { src: "function size(m: Map[string, i32]): i32 { return m.len(); } function main(): i32 { return 0; }", ok: true },
     ModuleCase { src: "function f(): i32 { return \"hello\"; } function main(): i32 { return 0; }", ok: false },
     ModuleCase { src: "function f(x: i32): i32 { if (x < 0) { return true; } return x; } function main(): i32 { return 0; }", ok: false },
-    ModuleCase { src: "struct Circle { r: i32 } function (c: Circle) area(): boolean { return c.r; } function main(): i32 { return 0; }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } function (c: Circle) area(): bool { return c.r; } function main(): i32 { return 0; }", ok: false },
   ];
   for c in cases {
     let mt = check_source(c.src);

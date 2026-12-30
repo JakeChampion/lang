@@ -1,4 +1,4 @@
-function g(c: boolean): f64[] {
+function g(c: bool): f64[] {
   return if (c) { [3000000000] } else { [7] };
 }
 

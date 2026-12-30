@@ -73,7 +73,7 @@ function require_match(result: Option[regex.Match]): regex.Match {
   return regex.Match { start: 0, end: 0 };
 }
 
-function at(o: Option[i32], want: i32): boolean {
+function at(o: Option[i32], want: i32): bool {
   if let Some(v) = o {
     return v == want;
   }

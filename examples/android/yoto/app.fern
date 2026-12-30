@@ -49,7 +49,7 @@ struct Media {
   focus: Option[focus.Focus],
   last: Cell[string],
   metadata: Cell[string],
-  showing: Cell[boolean],
+  showing: Cell[bool],
   awake: Cell[Option[service.Awake]],
 }
 
@@ -147,7 +147,7 @@ function media_notice(title: string, text: string): service.Notice {
   return service.Notice { channel: "story-deck", channel_name: "Playback", title: title, text: text, action: "", stop: "", unlock: false };
 }
 
-function media_buttons(playing: boolean): service.MediaButton[] {
+function media_buttons(playing: bool): service.MediaButton[] {
   let toggle = if (playing) {
     service.MediaButton { label: "Pause", action: MEDIA_PAUSE_ACTION, icon: 17301539 }
   } else {
@@ -229,7 +229,7 @@ function open_stream(ctx: usize, address: string): Option[player.Player] {
   return Some(media);
 }
 
-function open_browser(ctx: usize, address: string): boolean {
+function open_browser(ctx: usize, address: string): bool {
   let e = android.env(ctx);
   let uri_class = jni.find_class(e, "android/net/Uri");
   let parse = jni.get_static_method_id(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
@@ -304,7 +304,7 @@ function car_event(ctx: usize, event: android.Event, catalog: offline.Catalog, m
       },
       browse.PlayFrom(item) => {
         let id = browse.media_id(ctx, item);
-        if (catalog.entries.any((entry: offline.Entry): boolean => entry.ready && entry.id == id)) {
+        if (catalog.entries.any((entry: offline.Entry): bool => entry.ready && entry.id == id)) {
           if (android.detached(ctx) && !media.token.is_null()) {
             let foreground = service.start_media(ctx, PLAYING, media.token);
           }
@@ -334,7 +334,7 @@ function release_media(ctx: usize, media: Media): void {
   }
 }
 
-function start_audio(ctx: usize, audio: player.Player, media: Media): boolean {
+function start_audio(ctx: usize, audio: player.Player, media: Media): bool {
   if let Some(held) = media.focus {
     if (!focus.request(ctx, held)) {
       return false;
@@ -516,28 +516,28 @@ function app_main(ctx: usize): usize {
   let stored_listening = listening.load(dir);
   let wifi_only = cell_new(stored_listening.wifi_only);
   let initial = deck.program(
-    (address: string): boolean => open_browser(ctx, address),
+    (address: string): bool => open_browser(ctx, address),
     (data: u8[], limit: i32): Option[draw.Image] => cover.decode(android.env(ctx), data, limit),
-    (value: Option[api.Session]): boolean => session.save(dir, env, value),
+    (value: Option[api.Session]): bool => session.save(dir, env, value),
     phone.Output {
       open: (address: string): Option[player.Player] => open_stream(ctx, address),
-      start: (audio: player.Player): boolean => start_audio(ctx, audio, media),
-      pause: (media: player.Player): boolean => player.pause(ctx, media),
+      start: (audio: player.Player): bool => start_audio(ctx, audio, media),
+      pause: (media: player.Player): bool => player.pause(ctx, media),
       close: (media: player.Player): void => player.close(ctx, media),
-      seek: (media: player.Player, ms: i64): boolean => player.seek(ctx, media, ms, player.Exact),
+      seek: (media: player.Player, ms: i64): bool => player.seek(ctx, media, ms, player.Exact),
       position: (media: player.Player): i64 => player.position_ms(ctx, media),
       duration: (media: player.Player): i64 => player.duration_ms(ctx, media),
-      speed: (media: player.Player, rate: f32): boolean => player.set_speed(ctx, media, rate),
-      volume: (media: player.Player, gain: f32): boolean => player.set_volume(ctx, media, gain),
-      link: (media: player.Player, adjacent: Option[player.Player]): boolean => player.set_next(ctx, media, adjacent),
+      speed: (media: player.Player, rate: f32): bool => player.set_speed(ctx, media, rate),
+      volume: (media: player.Player, gain: f32): bool => player.set_volume(ctx, media, gain),
+      link: (media: player.Player, adjacent: Option[player.Player]): bool => player.set_next(ctx, media, adjacent),
     },
     offline.Output {
       start: (address: string, name: string, title: string): i64 => download.start_with_network(ctx, address, [], name, title, wifi_only.get()),
       status: (id: i64): i32 => download.progress(ctx, id).status,
-      remove: (ids: i64[]): boolean => download.remove_many(ctx, ids),
-      save: (entries: offline.Entry[], cleanup: i64[]): boolean => offline.save(dir, entries, cleanup),
+      remove: (ids: i64[]): bool => download.remove_many(ctx, ids),
+      save: (entries: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, entries, cleanup),
     },
-    (state: listening.Saved): boolean => listening.save(dir, state),
+    (state: listening.Saved): bool => listening.save(dir, state),
   );
   let p = initial.with_system((event: android.Event): Option[deck.Msg] => {
     if let android.Pause = event {

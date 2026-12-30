@@ -205,7 +205,7 @@ function dictionary(): usize {
 }
 
 // A new dictionary that identifies the item. The caller releases it.
-function query(service: string, account: string, protected: boolean): usize {
+function query(service: string, account: string, protected: bool): usize {
   let dict = dictionary();
   cf_set(dict, constant(sec_class()), constant(sec_generic_password()));
   set_text(dict, sec_service(), service);
@@ -229,7 +229,7 @@ function set_value(dict: usize, value: secret.Pages): void {
 
 ```fern
 <<operations>>=
-function store_in(service: string, account: string, value: secret.Pages, protected: boolean): i32 {
+function store_in(service: string, account: string, value: secret.Pages, protected: bool): i32 {
   let item = query(service, account, protected);
   set_value(item, value);
   let status = sec_add(item, 0 as usize);
@@ -261,7 +261,7 @@ pub function store(service: string, account: string, value: secret.Pages): Resul
 
 struct Found { status: i32, data: usize }
 
-function load_from(service: string, account: string, protected: boolean): Found {
+function load_from(service: string, account: string, protected: bool): Found {
   let item = query(service, account, protected);
   cf_set(item, constant(sec_return_data()), constant(cf_true()));
   cf_set(item, constant(sec_limit()), constant(sec_limit_one()));
@@ -308,7 +308,7 @@ pub function load(service: string, account: string): Result[secret.Pages, Keycha
   return out;
 }
 
-function remove_from(service: string, account: string, protected: boolean): i32 {
+function remove_from(service: string, account: string, protected: bool): i32 {
   let item = query(service, account, protected);
   let status = sec_delete(item);
   cf_release(item);

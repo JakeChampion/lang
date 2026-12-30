@@ -29,19 +29,19 @@ This reader rejects that form under the specification's termination rule.
 // Read bounded AV1 low-overhead OBU ranges without payload copies.
 import "std/video/frame";
 
-pub struct Unit { kind: i32, extension: boolean, temporal_id: i32, spatial_id: i32, offset: i32, size: i32, next_offset: i32 }
+pub struct Unit { kind: i32, extension: bool, temporal_id: i32, spatial_id: i32, offset: i32, size: i32, next_offset: i32 }
 
-struct Header { kind: i32, extension: boolean, temporal_id: i32, spatial_id: i32, next: i32 }
+struct Header { kind: i32, extension: bool, temporal_id: i32, spatial_id: i32, next: i32 }
 
-function valid_extension(kind: i32, extension: boolean): boolean {
+function valid_extension(kind: i32, extension: bool): bool {
   return !extension || kind != 1 && kind != 2 && kind != 8;
 }
 
-function supported_header(kind: i32, sized: boolean, unsized: boolean): boolean {
+function supported_header(kind: i32, sized: bool, unsized: bool): bool {
   return (kind >= 1 && kind <= 8 || kind == 15) && (sized || unsized);
 }
 
-function header(input: [u8], at: i32, unsized: boolean): Result[Header, frame.VideoError] {
+function header(input: [u8], at: i32, unsized: bool): Result[Header, frame.VideoError] {
   let byte = input[at];
   if ((byte & 129u8) != 0u8) {
     return Err(frame.Header);

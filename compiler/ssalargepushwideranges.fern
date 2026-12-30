@@ -1,6 +1,6 @@
 pub struct Interval { low: i64, high: i64 }
 
-pub function valid(r: Interval): boolean {
+pub function valid(r: Interval): bool {
   return r.low >= 0 && r.low <= r.high && r.high <= 17179869184 as i64;
 }
 

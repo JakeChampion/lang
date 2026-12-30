@@ -12,7 +12,7 @@ import "./ssacreditboxed" as boxed;
 import "./ssacreditsparse" as sparse;
 import "./ssacreditbranch" as branch;
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
@@ -32,7 +32,7 @@ function body(sub: ircore.Sub, name: string): ssa.SFunc {
 }
 
 function source(): string {
-  return source_with_assertion("@noinline\nfunction require(ok: boolean, code: i32): void { if (!ok) { exit(code); } }\n");
+  return source_with_assertion("@noinline\nfunction require(ok: bool, code: i32): void { if (!ok) { exit(code); } }\n");
 }
 
 function source_with_assertion(assertion: string): string {
@@ -40,7 +40,7 @@ function source_with_assertion(assertion: string): string {
     + assertion
     + "@noinline\nfunction parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: Leaf): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
-    + "@noinline\nfunction handoff(flag: boolean, left: Leaf, right: Leaf, incoming: Leaf): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
+    + "@noinline\nfunction handoff(flag: bool, left: Leaf, right: Leaf, incoming: Leaf): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
     + "@noinline\nfunction boxed_result(p: Other): i32 { return p.first.n - 7; }\n"
     + "function main(): i32 { let c = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n";
 }
@@ -64,7 +64,7 @@ function check(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): helper.Proo
   return p;
 }
 
-function reference_id(f: ssa.SFunc, allocation: boolean): i32 {
+function reference_id(f: ssa.SFunc, allocation: bool): i32 {
   for b in f.blocks {
     for op in b.insts {
       if (allocation && op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" || !allocation && op.kind_tag == ssa.PARAM && op.imm == 0) {
@@ -86,7 +86,7 @@ function extra_use(op: ssa.SInst, old: i32, mode: i32, id: i32): ssa.SInst {
   };
 }
 
-struct Edit { op: ssa.SInst, changed: boolean }
+struct Edit { op: ssa.SInst, changed: bool }
 
 function erased(op: ssa.SInst): Edit {
   return Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false }, changed: true };
@@ -174,7 +174,7 @@ function controls(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): void {
   expect(check(sub, f, assertion), "replace", "proved checked-capacity consumer invocation");
 }
 
-function unsafe_storage(name: string, unique: boolean): ssa.SFunc {
+function unsafe_storage(name: string, unique: bool): ssa.SFunc {
   let p = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false };
   let c = ssa.SInst { ...p, result: 1, imm: 1 };
   let size = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 3, str: "", counted: false };
@@ -193,11 +193,11 @@ function unsafe_storage(name: string, unique: boolean): ssa.SFunc {
 
 function target_checks(target: string): void {
   let sub = semlower.driven(boxed.parsed(source(), ["parent", "replace", "handoff"]), target).sub;
-  branch.run(source_with_assertion("function require(ok: boolean, code: i32): void { return; }\n"), target);
+  branch.run(source_with_assertion("function require(ok: bool, code: i32): void { return; }\n"), target);
   let f = body(sub, "replace");
   let assertion = body(sub, "require");
   expect(check(sub, f, assertion), "replace", "scalar call may exit with unproved caller obligations");
-  let safe = semlower.driven(parser.parse_module(lexer.tokenize("@noinline\nfunction require(ok: boolean, code: i32): void { return; }\nfunction main(): i32 { require(true,1); return 0; }\n")), target).sub;
+  let safe = semlower.driven(parser.parse_module(lexer.tokenize("@noinline\nfunction require(ok: bool, code: i32): void { return; }\nfunction main(): i32 { require(true,1); return 0; }\n")), target).sub;
   expect(check(sub, f, body(safe, "require")), "replace", "proved checked-capacity consumer invocation");
   expect(check(sub, ssa.form(f).f, body(safe, "require")), "replace", "proved checked-capacity consumer invocation");
   controls(sub, f, body(safe, "require"));

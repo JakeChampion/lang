@@ -145,7 +145,7 @@ pub function fold_stmt[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => 
   return fold_stmt_pruned(st, acc, visit, descend_all);
 }
 
-pub function descend_all(e: ast.Expr): boolean {
+pub function descend_all(e: ast.Expr): bool {
   return true;
 }
 
@@ -157,19 +157,19 @@ pub function keep_lambdas(st: ast.Stmt, own acc: ast.ExprLambda[]): ast.ExprLamb
   return acc;
 }
 
-pub function keep_flag(e: ast.Expr, own acc: boolean): boolean {
+pub function keep_flag(e: ast.Expr, own acc: bool): bool {
   return acc;
 }
 
-pub function fold_expr_pruned[T](e: ast.Expr, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => boolean): T {
+pub function fold_expr_pruned[T](e: ast.Expr, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
   return fold_expr_nodes(e, acc, (st: ast.Stmt, own a: T) => a, visit, descend);
 }
 
-pub function fold_stmt_pruned[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => boolean): T {
+pub function fold_stmt_pruned[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
   return fold_stmt_nodes(st, acc, (s: ast.Stmt, own a: T) => a, visit, descend);
 }
 
-pub function fold_expr_nodes[T](e: ast.Expr, own acc: T, visit_stmt: (ast.Stmt, own T) => T, visit_expr: (ast.Expr, own T) => T, descend: (ast.Expr) => boolean): T {
+pub function fold_expr_nodes[T](e: ast.Expr, own acc: T, visit_stmt: (ast.Stmt, own T) => T, visit_expr: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
   acc = visit_expr(e, acc);
   if (!descend(e)) {
     return acc;
@@ -269,7 +269,7 @@ pub function fold_expr_nodes[T](e: ast.Expr, own acc: T, visit_stmt: (ast.Stmt, 
   }
 }
 
-pub function fold_stmt_nodes[T](st: ast.Stmt, own acc: T, visit_stmt: (ast.Stmt, own T) => T, visit_expr: (ast.Expr, own T) => T, descend: (ast.Expr) => boolean): T {
+pub function fold_stmt_nodes[T](st: ast.Stmt, own acc: T, visit_stmt: (ast.Stmt, own T) => T, visit_expr: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
   acc = visit_stmt(st, acc);
   match (st) {
     ast.StmtDefer(d) => {
@@ -401,7 +401,7 @@ pub function fold_stmt_own[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T)
   return fold_stmt_own_pruned(st, acc, visit, descend_all);
 }
 
-pub function fold_stmt_own_pruned[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => boolean): T {
+pub function fold_stmt_own_pruned[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
   match (st) {
     ast.StmtVar(v) => {
       return fold_expr_pruned(v.init, acc, visit, descend);
@@ -610,7 +610,7 @@ pub function map_stmts(stmts: ast.Stmt[], visit: (ast.Expr) => ast.Expr): ast.St
 // The expression visitor runs on the nodes `applies` admits. A pass that
 // touches one node kind names it, so the map does not call the visitor,
 // and box its answer, on every other node.
-pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, boolean), visit: (ast.Expr, T) => (ast.Expr, T, boolean), applies: (ast.Expr) => boolean): (ast.Expr, T, boolean) {
+pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Expr, T, bool) {
   let a = acc;
   if (applies(e)) {
     let (ve, va, vh) = visit(e, acc);
@@ -752,7 +752,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
   return (out, a, changed);
 }
 
-function map_exprs_where[T](es: ast.Expr[], acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, boolean), visit: (ast.Expr, T) => (ast.Expr, T, boolean), applies: (ast.Expr) => boolean): (ast.Expr[], T, boolean) {
+function map_exprs_where[T](es: ast.Expr[], acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Expr[], T, bool) {
   let out: ast.Expr[] = [];
   let changed = false;
   for i in 0..es.len() {
@@ -774,7 +774,7 @@ function map_exprs_where[T](es: ast.Expr[], acc: T, visit_stmt: (ast.Stmt, T) =>
   return (out, acc, true);
 }
 
-pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, boolean), visit: (ast.Expr, T) => (ast.Expr, T, boolean), applies: (ast.Expr) => boolean): (ast.Stmt, T, boolean) {
+pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Stmt, T, bool) {
   let (vs, va, vh) = visit_stmt(st, acc);
   if (vh) {
     return (vs, va, true);
@@ -881,12 +881,12 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
   return (out, a, changed);
 }
 
-pub function map_stmts_where[T](stmts: ast.Stmt[], acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, boolean), visit: (ast.Expr, T) => (ast.Expr, T, boolean), applies: (ast.Expr) => boolean): (ast.Stmt[], T) {
+pub function map_stmts_where[T](stmts: ast.Stmt[], acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Stmt[], T) {
   let (out, a, changed) = map_stmts_where_changed(stmts, acc, visit_stmt, visit, applies);
   return (out, a);
 }
 
-function map_stmts_where_changed[T](stmts: ast.Stmt[], acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, boolean), visit: (ast.Expr, T) => (ast.Expr, T, boolean), applies: (ast.Expr) => boolean): (ast.Stmt[], T, boolean) {
+function map_stmts_where_changed[T](stmts: ast.Stmt[], acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Stmt[], T, bool) {
   let out: ast.Stmt[] = [];
   let changed = false;
   for i in 0..stmts.len() {
@@ -1001,7 +1001,7 @@ function binding_reads_expr(e: ast.Expr, own acc: string[]): string[] {
   return fold_expr_pruned(e, acc, binding_read_of, not_lambda);
 }
 
-pub function not_lambda(e: ast.Expr): boolean {
+pub function not_lambda(e: ast.Expr): bool {
   match (e) {
     ast.ExprLambda(_) => {
       return false;
@@ -1231,7 +1231,7 @@ pub function append_bound_name(own acc: string[], name: string): string[] {
   return acc;
 }
 
-pub struct CallSite { name: string, line: i32, col: i32, method: boolean }
+pub struct CallSite { name: string, line: i32, col: i32, method: bool }
 
 function call_site_of(e: ast.Expr, want: util.NameIndex, own acc: CallSite[]): CallSite[] {
   match (e) {
@@ -1281,7 +1281,7 @@ pub function pattern_exprs(p: ast.Pattern): ast.Expr[] {
 
 // map_pattern_where maps the expressions of a literal pattern. The flag it
 // gives is `changed`, or true when the pattern changed.
-function map_pattern_where[T](p: ast.Pattern, acc: T, changed: boolean, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, boolean), visit: (ast.Expr, T) => (ast.Expr, T, boolean), applies: (ast.Expr) => boolean): (ast.Pattern, T, boolean) {
+function map_pattern_where[T](p: ast.Pattern, acc: T, changed: bool, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Pattern, T, bool) {
   let ast.PatLiteral(lp) = p else {
     return (p, acc, changed);
   };
@@ -1387,9 +1387,9 @@ pub function collect_bound_stmts(stmts: ast.Stmt[], acc: string[]): string[] {
 }
 
 // args is the argument count of a call.
-pub struct QualRef { qual: string, name: string, line: i32, col: i32, call: boolean, args: i32 }
+pub struct QualRef { qual: string, name: string, line: i32, col: i32, call: bool, args: i32 }
 
-function qualref_at(fa: ast.ExprFieldAccess, quals: string[], own acc: QualRef[], call: boolean, args: i32): QualRef[] {
+function qualref_at(fa: ast.ExprFieldAccess, quals: string[], own acc: QualRef[], call: bool, args: i32): QualRef[] {
   if let ast.ExprIdent(id) = fa.obj {
     if (util.has_str(quals, id.name)) {
       // Pre-order visits a call before its callee. Record that reference once.
@@ -1532,7 +1532,7 @@ pub struct ConstSubst { consts: util.NameIndex, values: ast.Expr[], bound: strin
 // The type names of a module, and the type parameters of one function.
 pub struct TypeNames { index: util.NameIndex, params: string[] }
 
-pub function (t: TypeNames) has(name: string): boolean {
+pub function (t: TypeNames) has(name: string): bool {
   return t.index.has(name) || util.has_str(t.params, name);
 }
 
@@ -1541,10 +1541,10 @@ function no_type_names(): TypeNames {
   return TypeNames { index: util.name_index(none), params: none };
 }
 
-struct NameHit { names: util.NameIndex, found: boolean }
+struct NameHit { names: util.NameIndex, found: bool }
 
 // Some identifier in stmts spells one of names.
-pub function names_any(stmts: ast.Stmt[], names: util.NameIndex): boolean {
+pub function names_any(stmts: ast.Stmt[], names: util.NameIndex): bool {
   for st in stmts {
     if (fold_stmt(st, NameHit { names: names, found: false }, spells_name).found) {
       return true;
@@ -1596,7 +1596,7 @@ pub function rewrite_assoc_const_reads(stmts: ast.Stmt[], bound: string[], types
 // net counts the field reads on a type name that are not the callee of a call.
 struct TypeFieldScan { types: TypeNames, net: i32 }
 
-function reads_type_field(stmts: ast.Stmt[], types: TypeNames): boolean {
+function reads_type_field(stmts: ast.Stmt[], types: TypeNames): bool {
   let scan = TypeFieldScan { types: types, net: 0 };
   for st in stmts {
     scan = fold_stmt_nodes(st, scan, type_field_stmt, type_field_expr, descend_all);
@@ -1624,7 +1624,7 @@ function type_field_expr(e: ast.Expr, own scan: TypeFieldScan): TypeFieldScan {
   return scan;
 }
 
-function names_type(e: ast.Expr, types: TypeNames): boolean {
+function names_type(e: ast.Expr, types: TypeNames): bool {
   if let ast.ExprIdent(id) = e {
     return types.has(id.name);
   }
@@ -1658,7 +1658,7 @@ function cs_body(stmts: ast.Stmt[], c: ConstSubst): ast.Stmt[] {
   return out;
 }
 
-function cs_expr_at(e: ast.Expr, c: ConstSubst): (ast.Expr, ConstSubst, boolean) {
+function cs_expr_at(e: ast.Expr, c: ConstSubst): (ast.Expr, ConstSubst, bool) {
   match (e) {
     ast.ExprIdent(i) => {
       if (c.consts.names.len() > 0 && !util.has_str(c.bound, i.name)) {
@@ -1688,7 +1688,7 @@ function cs_expr_at(e: ast.Expr, c: ConstSubst): (ast.Expr, ConstSubst, boolean)
   }
 }
 
-function cs_call_at(e: ast.Expr, call: ast.ExprCall, c: ConstSubst): (ast.Expr, ConstSubst, boolean) {
+function cs_call_at(e: ast.Expr, call: ast.ExprCall, c: ConstSubst): (ast.Expr, ConstSubst, bool) {
   if let ast.ExprFieldAccess(cfa) = call.callee {
     let args: ast.Expr[] = [];
     for a in call.args {
@@ -1699,7 +1699,7 @@ function cs_call_at(e: ast.Expr, call: ast.ExprCall, c: ConstSubst): (ast.Expr, 
   return (e, c, false);
 }
 
-function cs_field_read_at(e: ast.Expr, fa: ast.ExprFieldAccess, c: ConstSubst): (ast.Expr, ConstSubst, boolean) {
+function cs_field_read_at(e: ast.Expr, fa: ast.ExprFieldAccess, c: ConstSubst): (ast.Expr, ConstSubst, bool) {
   if let ast.ExprIdent(oid) = fa.obj {
     if (util.has_str(c.bound, oid.name) || !c.types.has(oid.name)) {
       return (e, c, false);
@@ -1732,7 +1732,7 @@ function placed_at(e: ast.Expr, line: i32, col: i32): ast.Expr {
   }
 }
 
-function cs_stmt_at(st: ast.Stmt, c: ConstSubst): (ast.Stmt, ConstSubst, boolean) {
+function cs_stmt_at(st: ast.Stmt, c: ConstSubst): (ast.Stmt, ConstSubst, bool) {
   match (st) {
     ast.StmtVar(v) => {
       let before = c;

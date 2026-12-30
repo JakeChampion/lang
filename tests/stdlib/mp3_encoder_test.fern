@@ -8,7 +8,7 @@ import "std/f64";
 import "std/test";
 
 // Each table with no escape codes values up to its capacity. Tables 16 and 24 code 0 through 15.
-function complete(c: codes.Codes, table: i32, size: i32): boolean {
+function complete(c: codes.Codes, table: i32, size: i32): bool {
   let sum = 0i64;
   let count = 0;
   for at in 0..256 {
@@ -67,7 +67,7 @@ function plan_cost(): test.TestOutcome {
     let top = [1, 2, 3, 5, 7, 15, 16, 30, 100, 1000, 8206, 40][round % 12];
     let end = [576, 400, 288, 100, 30, 2][round % 6];
     let ix: i32[] = [];
-    let negative: boolean[] = [];
+    let negative: bool[] = [];
     for i in 0..576 {
       state = next_random(state);
       let limit = if (i < end / 2) { top } else if (i < end) { 1 } else { 0 };
@@ -125,7 +125,7 @@ function tag_size(bytes: [u8]): i32 {
 }
 
 // Each frame header is valid, and the padding gives the mean frame size of the bitrate.
-function frames_valid(bytes: [u8], rate: i32, channels: i32, bitrate: i32, count: i32): boolean {
+function frames_valid(bytes: [u8], rate: i32, channels: i32, bitrate: i32, count: i32): bool {
   let unit = 125i64 * (frame_samples(rate) as i64);
   let version = if (rate >= 32000) { 1 } else if (rate >= 16000) { 2 } else { 25 };
   let at = 0;
@@ -183,7 +183,7 @@ function round_trip(): test.TestOutcome {
   return test.pass();
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -431,7 +431,7 @@ function silence(): test.TestOutcome {
   return test.pass();
 }
 
-function error_is(r: Result[u8[], pcm.AudioError], want: pcm.AudioError): boolean {
+function error_is(r: Result[u8[], pcm.AudioError], want: pcm.AudioError): bool {
   return match (r) { Ok(_) => false, Err(e) => e.message() == want.message() };
 }
 

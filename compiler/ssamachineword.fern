@@ -5,7 +5,7 @@ import "./ssareleasestate" as shared;
 pub use "./ssaaffinehalf".{Half};
 pub use "./ssareleasestate".{Word, State, from_halves};
 
-pub function half(kind: i32, identity: i64, high: boolean): halves.Half {
+pub function half(kind: i32, identity: i64, high: bool): halves.Half {
   return halves.Half { kind: kind, identity: identity, part: if (high) { 1 } else { 0 }, number: affine.unknown() };
 }
 
@@ -18,11 +18,11 @@ pub function number(n: i64): shared.Word {
   return shared.from_halves(half(0, if (low < 0) { low + 4294967296 } else { low }, false), half(0, if (n < 0) { 4294967295 } else { n / 4294967296 }, false));
 }
 
-pub function same(a: halves.Half, b: halves.Half): boolean {
+pub function same(a: halves.Half, b: halves.Half): bool {
   return halves.same_half(a, b);
 }
 
-pub function equal(a: shared.Word, b: shared.Word): boolean {
+pub function equal(a: shared.Word, b: shared.Word): bool {
   return shared.same_word(a, b);
 }
 
@@ -30,7 +30,7 @@ pub function narrowed(w: shared.Word, width: i32): shared.Word {
   return if (width == 32) { shared.Word { ...w, high: number(0).high } } else { w };
 }
 
-pub function unsigned(w: shared.Word): boolean {
+pub function unsigned(w: shared.Word): bool {
   return w.low.kind == 0 && same(w.high, number(0).high);
 }
 

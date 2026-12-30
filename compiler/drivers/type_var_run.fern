@@ -1,7 +1,7 @@
 import "../checker";
 import "../typeinfo";
 
-function flag(b: boolean): string {
+function flag(b: bool): string {
   if (b) {
     return "yes";
   }

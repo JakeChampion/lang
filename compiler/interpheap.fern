@@ -6,7 +6,7 @@ import "./deferlower";
 pub struct Ref { slot: i32, generation: i64 }
 
 // Closure code has no runtime values. Captures use heap edges.
-pub struct ClosureCode { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], try_cleanup: deferlower.Cleanup, tynames: boolean, moves: MoveKeys, bound_fn: string, bound_tps: string[], bound_traits: string[] }
+pub struct ClosureCode { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: bool, captures: string[][], try_cleanup: deferlower.Cleanup, tynames: bool, moves: MoveKeys, bound_fn: string, bound_tps: string[], bound_traits: string[] }
 
 // The last-use keys of one function: the positions of the reads that move
 // their value, of the field reads that move, each with its field, and of the
@@ -25,19 +25,19 @@ pub function move_at(line: i32, col: i32): i64 {
   return line as i64 * 4294967296 + col as i64;
 }
 
-pub function (k: MoveKeys) has(line: i32, col: i32): boolean {
+pub function (k: MoveKeys) has(line: i32, col: i32): bool {
   return sorted_has(k.at, move_at(line, col));
 }
 
-pub function (k: MoveKeys) has_shared(line: i32, col: i32): boolean {
+pub function (k: MoveKeys) has_shared(line: i32, col: i32): bool {
   return sorted_has(k.shared, move_at(line, col));
 }
 
-pub function (k: MoveKeys) has_late(line: i32, col: i32): boolean {
+pub function (k: MoveKeys) has_late(line: i32, col: i32): bool {
   return sorted_has(k.late, move_at(line, col));
 }
 
-function sorted_has(xs: i64[], want: i64): boolean {
+function sorted_has(xs: i64[], want: i64): bool {
   let lo = 0;
   let hi = xs.len();
   while (lo < hi) {
@@ -51,7 +51,7 @@ function sorted_has(xs: i64[], want: i64): boolean {
   return lo < xs.len() && xs[lo] == want;
 }
 
-pub function (k: MoveKeys) has_field(line: i32, col: i32, field: string): boolean {
+pub function (k: MoveKeys) has_field(line: i32, col: i32, field: string): bool {
   let want = move_at(line, col);
   let lo = 0;
   let hi = k.fields.len();
@@ -71,7 +71,7 @@ pub struct NativeHandle { reader: Option[Reader], writer: Option[Writer], direct
 
 pub struct Payload { text: string, words: i64[], edges: Ref[], closure: Option[ClosureCode], handle: Option[NativeHandle] }
 
-struct Node { generation: i64, active: boolean, payload: Payload, next_free: i32 }
+struct Node { generation: i64, active: bool, payload: Payload, next_free: i32 }
 
 struct State { nodes: Node[], first_free: i32, next_collection: i32, collections: i64, scanned: i64 }
 
@@ -79,7 +79,7 @@ struct Counts { generations: i64[], values: i32[] }
 
 // The raw blocks a program took from `__alloc`. A release is checked here
 // before it reaches the allocator the interpreter itself runs on.
-pub struct RawBlocks { addrs: i64[], sizes: i32[], live: boolean[] }
+pub struct RawBlocks { addrs: i64[], sizes: i32[], live: bool[] }
 
 // `depth` is the number of Fern calls that are active, and `call_at` is the
 // line and the column of the call expression that is being dispatched.
@@ -90,7 +90,7 @@ pub struct Root { heap: Heap, reference: Ref }
 
 pub struct Stats { slots: i32, live: i32, text_bytes: i64, words: i64, edges: i64, collections: i64, scanned: i64 }
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     eprint("interpreter heap invariant failed");
     exit(1);
@@ -154,7 +154,7 @@ pub function raw_release(h: Heap, addr: i64): i32 {
 
 // A count transaction has no Root values. A finalizer cannot interrupt it.
 @noinline
-function change_count(counter: Cell[Counts], r: Ref, delta: i32, fresh: boolean): void {
+function change_count(counter: Cell[Counts], r: Ref, delta: i32, fresh: bool): void {
   let counts = counter.get();
   counter.set(empty_counts());
   if (fresh && r.slot == counts.values.len()) {
@@ -180,12 +180,12 @@ impl mem.Drop for Root {
   }
 }
 
-function live(s: State, r: Ref): boolean {
+function live(s: State, r: Ref): bool {
   return r.slot >= 0 && r.slot < s.nodes.len() && s.nodes[r.slot].active && s.nodes[r.slot].generation == r.generation;
 }
 
 function reclaimed(own s: State, counts: Counts): State {
-  let marked: boolean[] = [];
+  let marked: bool[] = [];
   let work: i32[] = [];
   for i in 0..s.nodes.len() {
     let root = s.nodes[i].active && counts.values[i] > 0;

@@ -7,7 +7,7 @@
 
 
 enum N { L(i32), B(i32, N[]) }
-function mk(c: i32, flag: boolean): N {
+function mk(c: i32, flag: bool): N {
     let ks: N[] = [];
     ks = ks.append(L(1));
     ks = ks.append(L(2));

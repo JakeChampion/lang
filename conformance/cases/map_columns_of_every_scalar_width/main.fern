@@ -38,7 +38,7 @@ function main(): void {
   g = g.insert('z', 2.25);
   print(g.keys()[0]);
   print(g.values()[0]);
-  let h: Map[boolean, i32] = map_new(8);
+  let h: Map[bool, i32] = map_new(8);
   h = h.insert(true, -3);
   print(h.keys()[0]);
   print(h.values()[0]);

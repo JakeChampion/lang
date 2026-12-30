@@ -120,7 +120,7 @@ A piece ends after a full stop, a question mark, an exclamation mark or a line f
 // engine takes.
 pub const PIECE: i32 = 3000;
 
-function ends_sentence(c: string): boolean {
+function ends_sentence(c: string): bool {
   return c == "." || c == "?" || c == "!" || c == "\n";
 }
 
@@ -248,7 +248,7 @@ pub function new(ctx: usize): Option[Voice] {
   return Some(v);
 }
 
-function send(ctx: usize, v: Voice, what: i32): boolean {
+function send(ctx: usize, v: Voice, what: i32): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -259,7 +259,7 @@ function send(ctx: usize, v: Voice, what: i32): boolean {
 
 // Sends the command `what` with the number `bits` and the text `words`
 // to the main thread.
-function send_text(ctx: usize, v: Voice, what: i32, bits: i32, words: string): boolean {
+function send_text(ctx: usize, v: Voice, what: i32, bits: i32, words: string): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -275,7 +275,7 @@ function send_text(ctx: usize, v: Voice, what: i32, bits: i32, words: string): b
 // Speaks `text` in the language of the voice, in the place of the text
 // of an earlier `say`. Done comes after the last word. A text with no
 // words speaks nothing, and gives false.
-pub function say(ctx: usize, v: Voice, text: string): boolean {
+pub function say(ctx: usize, v: Voice, text: string): bool {
   let parts = pieces(text, PIECE);
   for i in 0..parts.len() {
     let bits = (if (i == 0) { FIRST } else { 0 }) | (if (i == parts.len() - 1) { LAST } else { 0 });
@@ -290,12 +290,12 @@ pub function say(ctx: usize, v: Voice, text: string): boolean {
 // "pt-BR". The tag "" is the language of the device. An engine that
 // does not have the language speaks in the language of the device. No
 // event comes.
-pub function set_language(ctx: usize, v: Voice, tag: string): boolean {
+pub function set_language(ctx: usize, v: Voice, tag: string): bool {
   return if (tag == "") { send(ctx, v, LANGUAGE) } else { send_text(ctx, v, LANGUAGE, 0, tag) };
 }
 
 // Tells the engine to speak no more. No event comes.
-pub function stop(ctx: usize, v: Voice): boolean {
+pub function stop(ctx: usize, v: Voice): bool {
   return send(ctx, v, STOP);
 }
 
@@ -417,7 +417,7 @@ function language(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, tag
 
 // Whether the utterance identifier `id`, a Java string, is the one of the
 // last piece of a text.
-function last(e: jni.Env, id: usize): boolean {
+function last(e: jni.Env, id: usize): bool {
   if (id == 0 as usize || !jni.push_local_frame(e, 8)) {
     return false;
   }

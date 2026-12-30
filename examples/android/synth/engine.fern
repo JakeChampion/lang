@@ -603,7 +603,7 @@ function note_off(block: usize, note: i32): void {
 // Releases each voice in `state`. With `all`, releases each held voice
 // also.
 @norc
-function release_each(block: usize, all: boolean): void {
+function release_each(block: usize, all: bool): void {
   unsafe {
     for n in 0..VOICES {
       let v = voice_at(block, n);
@@ -616,7 +616,7 @@ function release_each(block: usize, all: boolean): void {
 }
 
 @norc
-function pedal(block: usize, down: boolean): void {
+function pedal(block: usize, down: bool): void {
   unsafe {
     Header.c_store_pedal(block, if (down) { 1 } else { 0 });
     if (!down) {
@@ -690,7 +690,7 @@ function drain(block: usize): void {
 // Puts an event in the ring for the audio thread. One thread at a time can
 // send. The result is false when the ring is full.
 @norc
-pub function send(block: usize, event: i64): boolean {
+pub function send(block: usize, event: i64): bool {
   unsafe {
     let write = __atomic_load_acquire(block + Header.c_offset_write());
     if (write - __atomic_load_acquire(block + Header.c_offset_read()) >= RING) {
@@ -724,7 +724,7 @@ pub function param_event(index: i32, value: f32): i64 {
 }
 
 @norc
-pub function pedal_event(down: boolean): i64 {
+pub function pedal_event(down: bool): i64 {
   return event(EV_PEDAL, if (down) { 1 } else { 0 }, 0.0f32);
 }
 

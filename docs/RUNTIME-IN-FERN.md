@@ -485,7 +485,7 @@ The trap: **you cannot write a helper in terms of the operation it
 implements.** `__fern_str_eq` implements `a == b` for strings; if you write
 
 ```fern
-function __fern_str_eq(a: string, b: string): boolean { return a == b; }
+function __fern_str_eq(a: string, b: string): bool { return a == b; }
 ```
 
 the compiler lowers `a == b` to `call __fern_str_eq` — infinite regress.

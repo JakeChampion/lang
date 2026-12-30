@@ -50,7 +50,7 @@ const TAG_LABEL: u32 = 0x50;
 // `selected` is true from a selection of the application to the end of the
 // connection.
 @derive(cmp.Eq)
-pub struct Card { number: u8[], points: i32, selected: boolean }
+pub struct Card { number: u8[], points: i32, selected: bool }
 
 pub function new(number: [u8], points: i32): Card {
   let copy: u8[] = [];
@@ -73,7 +73,7 @@ function owned(s: string): u8[] {
   return out;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -86,7 +86,7 @@ function same(a: [u8], b: [u8]): boolean {
 }
 
 // False when the reader expects fewer bytes than `size`.
-function fits(command: apdu.Command, size: i32): boolean {
+function fits(command: apdu.Command, size: i32): bool {
   return command.expects.unwrap_or(size) >= size;
 }
 

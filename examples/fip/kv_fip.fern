@@ -162,7 +162,7 @@ fip function home_slot(h: i64): i32 {
   return ((h ^ h >> 29i64) & slot_mask() as i64) as i32;
 }
 
-fip function key_equal(keys: u8[], slot: i32, reqs: u8[], at: i32): boolean {
+fip function key_equal(keys: u8[], slot: i32, reqs: u8[], at: i32): bool {
   let base = slot * key_size();
   let j = 0;
   while (j < key_size()) {

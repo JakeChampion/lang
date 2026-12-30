@@ -84,7 +84,7 @@ function ch_mtime(): i32 {
   return 2;
 }
 
-struct Times { asec: i64, ansec: i64, msec: i64, mnsec: i64, now: boolean }
+struct Times { asec: i64, ansec: i64, msec: i64, mnsec: i64, now: bool }
 
 function now(): Times {
   let ns = clock.unix_nanos();
@@ -102,7 +102,7 @@ function date_relative(text: string, sec: i64, nsec: i64, hint: i64): datetime.R
   return r;
 }
 
-function touch_flags(t: Times, change: i32, no_deref: boolean): i32 {
+function touch_flags(t: Times, change: i32, no_deref: bool): i32 {
   let flags = 0;
   if (no_deref) {
     flags = flags | filetime.NO_FOLLOW;
@@ -118,7 +118,7 @@ function touch_flags(t: Times, change: i32, no_deref: boolean): i32 {
   return flags;
 }
 
-function touch_handle(w: Writer, file: string, t: Times, flags: i32, no_create: boolean): boolean {
+function touch_handle(w: Writer, file: string, t: Times, flags: i32, no_create: bool): bool {
   match (w.set_times(t.asec, t.ansec, t.msec, t.mnsec, flags)) {
     Ok(_) => {
       return true;
@@ -133,7 +133,7 @@ function touch_handle(w: Writer, file: string, t: Times, flags: i32, no_create: 
   }
 }
 
-function touch_one(file: string, t: Times, change: i32, no_create: boolean, no_deref: boolean): boolean {
+function touch_one(file: string, t: Times, change: i32, no_create: bool, no_deref: bool): bool {
   let flags = touch_flags(t, change, no_deref);
   if (file == "-") {
     return touch_handle(stdout(), file, t, flags, no_create);
@@ -227,7 +227,7 @@ pub function main(): i32 {
           use_ref = true;
           ref_file = m.value;
         } else if (m.id == opt_stamp()) {
-          let pt: (boolean, i64, i64) = datetime.posixtime(m.value, 1 + 4 + 8, zone, t.asec, hint);
+          let pt: (bool, i64, i64) = datetime.posixtime(m.value, 1 + 4 + 8, zone, t.asec, hint);
           if (!pt.0) {
             gnu.error("invalid date format " + gnu.quote(m.value));
             exit(1);
@@ -322,7 +322,7 @@ pub function main(): i32 {
   let operands = g.operands();
   let first = 0;
   if (!date_set && operands.len() >= 2 && gnu.posix2_version() < 200112 as i64) {
-    let pt: (boolean, i64, i64) = datetime.posixtime(operands[0], 2 + 16, zone, t.asec, hint);
+    let pt: (bool, i64, i64) = datetime.posixtime(operands[0], 2 + 16, zone, t.asec, hint);
     if (pt.0) {
       hint = pt.2;
       t = Times { asec: pt.1, ansec: 0, msec: pt.1, mnsec: 0, now: false };

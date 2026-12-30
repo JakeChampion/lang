@@ -36,7 +36,7 @@ function alternate_table(): u8[] {
     while (z < 256) { t = t.with(z, (z % 2) as u8); z = z + 1; }
     return t;
 }
-function check_filtered(b: usize, held: string, s: string, drop: u8[]): boolean {
+function check_filtered(b: usize, held: string, s: string, drop: u8[]): bool {
     buf_push(b, held);
     buf_push_filtered(b, s, drop);
     return same_bytes(buf_take_bytes(b), held, ref_filtered(s, drop));
@@ -73,7 +73,7 @@ function expand_table(): u8[] {
     }
     return t;
 }
-function check_expanded(b: usize, held: string, s: string, t: u8[]): boolean {
+function check_expanded(b: usize, held: string, s: string, t: u8[]): bool {
     buf_push(b, held);
     buf_push_expanded(b, s, t);
     return same_bytes(buf_take_bytes(b), held, ref_expanded(s, t));
@@ -84,12 +84,12 @@ function rot_table(): u8[] {
     while (z < 256) { t = t.with(z, ((z + 13) % 256) as u8); z = z + 1; }
     return t;
 }
-function check(b: usize, held: string, s: string, table: u8[]): boolean {
+function check(b: usize, held: string, s: string, table: u8[]): bool {
     buf_push(b, held);
     buf_push_mapped(b, s, table);
     return same_bytes(buf_take_bytes(b), held, ref(s, table));
 }
-function check_bytes(b: usize, src: u8[], table: u8[]): boolean {
+function check_bytes(b: usize, src: u8[], table: u8[]): bool {
     buf_push_bytes_mapped(b, src, table);
     let out: u8[] = buf_take_bytes(b);
     if (out.len() != src.len()) { return false; }
@@ -97,7 +97,7 @@ function check_bytes(b: usize, src: u8[], table: u8[]): boolean {
     while (i < src.len()) { if (out[i] != table[src[i] as i32]) { return false; } i = i + 1; }
     return true;
 }
-function same_bytes(actual: u8[], held: string, tail: u8[]): boolean {
+function same_bytes(actual: u8[], held: string, tail: u8[]): bool {
     if (actual.len() != held.len() + tail.len()) { return false; }
     let i: i32 = 0;
     while (i < held.len()) { if (actual[i] != held[i]) { return false; } i = i + 1; }

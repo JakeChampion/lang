@@ -9,7 +9,7 @@ import "std/video/frame";
 import "std/log";
 import "./latency";
 
-struct Model { lines: string[], ran: boolean }
+struct Model { lines: string[], ran: bool }
 
 enum Msg { Run }
 

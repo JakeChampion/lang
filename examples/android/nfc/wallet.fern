@@ -25,7 +25,7 @@ pub const PASSPORT_TAB: i32 = 3;
 // What the app asks of the phone.
 pub struct Device {
   // Gives the bytes of a response to the reader that sent a command.
-  respond: (hce.Card, u8[]) => boolean,
+  respond: (hce.Card, u8[]) => bool,
   // Keeps the points of the card for the next start of the app.
   keep: (i32) => void,
   tags: tag.Device,
@@ -42,7 +42,7 @@ pub struct Answer { to: hce.Card, bytes: u8[] }
 pub struct Model {
   card: card.Card,
   kept: i32,
-  near: boolean,
+  near: bool,
   commands: i32,
   outbox: Answer[],
   tab: i32,

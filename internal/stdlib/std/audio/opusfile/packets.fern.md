@@ -19,7 +19,7 @@ import "std/audio/wire";
 
 pub struct Location { page_offset: i32, offset: i32, bytes: i32 }
 
-struct Page { at: i32, body: i32, end: i32, segments: i32, serial: u32, sequence: u32, continued: boolean, eos: boolean }
+struct Page { at: i32, body: i32, end: i32, segments: i32, serial: u32, sequence: u32, continued: bool, eos: bool }
 
 function page(input: [u8], at: i32): Result[Page, pcm.AudioError] {
   if (at < 0 || at > input.len() || input.len() - at < 27) {
@@ -51,7 +51,7 @@ function validate(span: Location, value: Page): Result[void, pcm.AudioError] {
   return Ok(());
 }
 
-pub function contiguous(input: [u8], span: Location): Result[boolean, pcm.AudioError] {
+pub function contiguous(input: [u8], span: Location): Result[bool, pcm.AudioError] {
   let value = page(input, span.page_offset)?;
   validate(span, value)?;
   return Ok(span.bytes <= value.end - span.offset);
@@ -70,7 +70,7 @@ function segment(input: [u8], value: Page, offset: i32): Result[i32, pcm.AudioEr
   return Err(pcm.Header);
 }
 
-function append_page(input: [u8], value: Page, first: i32, at: i32, bytes: i32, own output: u8[]): Result[(u8[], boolean), pcm.AudioError] {
+function append_page(input: [u8], value: Page, first: i32, at: i32, bytes: i32, own output: u8[]): Result[(u8[], bool), pcm.AudioError] {
   let cursor = at;
   for i in first..value.segments {
     let count = input[value.at + 27 + i] as i32;

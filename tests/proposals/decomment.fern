@@ -8,7 +8,7 @@ struct Doc { src: string, want: string }
 
 struct Fault { at: i32, code: i32, msg: string }
 
-struct StripR { ok: boolean, out: string, err: Fault }
+struct StripR { ok: bool, out: string, err: Fault }
 
 function no_fault(): Fault {
   return Fault { at: 0, code: 0, msg: "" };
@@ -143,7 +143,7 @@ function combos(): i32[][] {
   return out;
 }
 
-function is_subsequence(sub: string, sup: string): boolean {
+function is_subsequence(sub: string, sup: string): bool {
   let i = 0;
   let j = 0;
   while (i < sub.len() && j < sup.len()) {

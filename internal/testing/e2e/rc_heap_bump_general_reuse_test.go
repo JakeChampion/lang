@@ -166,7 +166,7 @@ function main(): i32 {
 }`
 
 const genReuseCrossBlockScalarSrc = `struct Point { x: i32, y: i32 }
-function run(go_: boolean): i32 {
+function run(go_: bool): i32 {
     let a: Point = Point { x: 10, y: 20 };
     let s: i32 = a.x + a.y;          // a's last use, before the if
     let acc: i32 = 0;
@@ -185,7 +185,7 @@ function main(): i32 {
 }`
 
 const genReuseCrossBlockPtrSrc = `struct Holder { id: i32, items: i32[] }
-function runp(go_: boolean): i32 {
+function runp(go_: bool): i32 {
     let a: Holder = Holder { id: 1, items: [7, 8] };
     let s: i32 = a.id + a.items[0] + a.items[1];   // a's last use
     let acc: i32 = 0;

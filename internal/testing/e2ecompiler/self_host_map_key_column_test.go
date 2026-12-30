@@ -112,7 +112,7 @@ function main(): i32 {
     return s + m.len();
 }
 `, 144},
-	{"boolean-literal", `import "core/map";
+	{"bool-literal", `import "core/map";
 function main(): i32 {
     let m = Map { true: 5, false: 9 };
     let s: i32 = m.get_or(true, 0) + m.get_or(false, 0);
@@ -121,7 +121,7 @@ function main(): i32 {
     return s + m.len();
 }
 `, 17},
-	{"boolean-literal-absent-key", `import "core/map";
+	{"bool-literal-absent-key", `import "core/map";
 function main(): i32 {
     let m = Map { true: 5 };
     let s: i32 = m.get_or(true, 0) + m.get_or(false, 0);
@@ -148,9 +148,9 @@ function main(): i32 {
     return s + m.len();
 }
 `, 116},
-	{"boolean-annotated", `import "core/map";
+	{"bool-annotated", `import "core/map";
 function main(): i32 {
-    let m: Map[boolean, i32] = map_new(2);
+    let m: Map[bool, i32] = map_new(2);
     m = m.insert(true, 5);
     m = m.insert(false, 9);
     let s: i32 = m.get_or(true, 0) + m.get_or(false, 0);
@@ -158,9 +158,9 @@ function main(): i32 {
     return s + m.len();
 }
 `, 17},
-	{"boolean-annotated-literal", `import "core/map";
+	{"bool-annotated-literal", `import "core/map";
 function main(): i32 {
-    let m: Map[boolean, i32] = Map { true: 5, false: 9 };
+    let m: Map[bool, i32] = Map { true: 5, false: 9 };
     return m.get_or(false, 0) + m.get_or(true, 0) + m.len();
 }
 `, 16},

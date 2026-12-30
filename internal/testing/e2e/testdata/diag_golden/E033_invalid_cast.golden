@@ -1,3 +1,3 @@
-E033_invalid_cast.fern:1:56: error[E033]: cannot cast boolean to i32: `as` converts only between numeric types
-    function main(): i32 { let b: boolean = true; return b as i32; }
-                                                           ^
+E033_invalid_cast.fern:1:53: error[E033]: cannot cast bool to i32: `as` converts only between numeric types
+    function main(): i32 { let b: bool = true; return b as i32; }
+                                                        ^

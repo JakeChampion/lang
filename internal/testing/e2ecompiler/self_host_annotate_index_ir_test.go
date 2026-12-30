@@ -12,12 +12,12 @@ var annotateIndexCases = []struct {
 	src  string
 }{
 	{"if_expr_index_f64", `function main(): i32 {
-    let c: boolean = true;
+    let c: bool = true;
     let v: f64 = (if (c) { [1.5, 2.5] } else { [3.5, 4.5] })[1];
     return (v * 10.0) as i32;
 }`},
 	{"if_expr_index_i32", `function main(): i32 {
-    let c: boolean = false;
+    let c: bool = false;
     let v: i32 = (if (c) { [1, 2] } else { [30, 40] })[1];
     return v + 2;
 }`},

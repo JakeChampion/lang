@@ -175,7 +175,7 @@ import "std/utf8";
 // Why a file or a stream does not read, and the offset in the file where
 // the reader stopped. `password` is true when the file is encrypted and
 // the password of the caller does not open it.
-pub struct ReadError { offset: i32, reason: string, password: boolean }
+pub struct ReadError { offset: i32, reason: string, password: bool }
 
 impl error.Error for ReadError {}
 
@@ -214,19 +214,19 @@ PDF has six white-space characters and ten delimiters. Each other byte is a *reg
 
 ```fern
 <<bytes>>=
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == 32u8 || b == 10u8 || b == 13u8 || b == 9u8 || b == 12u8 || b == 0u8;
 }
 
-function is_delimiter(b: u8): boolean {
+function is_delimiter(b: u8): bool {
   return b == 40u8 || b == 41u8 || b == 60u8 || b == 62u8 || b == 91u8 || b == 93u8 || b == 123u8 || b == 125u8 || b == 47u8 || b == 37u8;
 }
 
-function is_regular(b: u8): boolean {
+function is_regular(b: u8): bool {
   return !is_space(b) && !is_delimiter(b);
 }
 
-function is_digit(b: u8): boolean {
+function is_digit(b: u8): bool {
   return b >= 48u8 && b <= 57u8;
 }
 
@@ -259,7 +259,7 @@ function skip(b: [u8], at: i32): i32 {
 }
 
 // Whether the bytes of `word` are at `at`.
-function at_word(b: [u8], at: i32, word: string): boolean {
+function at_word(b: [u8], at: i32, word: string): bool {
   let w = word.as_bytes();
   if (at < 0 || at + w.len() > b.len()) {
     return false;
@@ -274,7 +274,7 @@ function at_word(b: [u8], at: i32, word: string): boolean {
 
 // Whether the keyword `word` is at `at`: its bytes, and no regular
 // character after them.
-function keyword(b: [u8], at: i32, word: string): boolean {
+function keyword(b: [u8], at: i32, word: string): bool {
   return at_word(b, at, word) && (at + word.len() >= b.len() || !is_regular(b[at + word.len()]));
 }
 
@@ -335,7 +335,7 @@ Two integers and the keyword `R` are a reference. Thus the reader looks ahead af
 <<syntax>>=
 // The digits at `at` as an integer and as a real number, the position
 // after them, and whether the integer is above the range of an `i64`.
-function whole_at(b: [u8], at: i32): (i64, f64, i32, boolean) {
+function whole_at(b: [u8], at: i32): (i64, f64, i32, bool) {
   let i = at;
   let whole = 0i64;
   let real = 0.0;
@@ -633,7 +633,7 @@ function word_at(b: [u8], i: i32): Result[(pdf.Object, i32), ReadError] {
 }
 
 // Whether a number can start with the byte `c`.
-function starts_number(c: u8): boolean {
+function starts_number(c: u8): bool {
   return is_digit(c) || c == 43u8 || c == 45u8 || c == 46u8;
 }
 
@@ -1007,7 +1007,7 @@ A *predictor* comes after `FlateDecode` or `LZWDecode`. Each byte of the data is
 // What the decoder of DEFLATE gives for `input` from `from`, part by
 // part, up to an error. The second result is whether the stream came to
 // its end.
-function salvaged(input: [u8], from: i32, limit: i32): (u8[], boolean) {
+function salvaged(input: [u8], from: i32, limit: i32): (u8[], bool) {
   let st = deflate.inflate_stream();
   let out: u8[] = [];
   let at = from;
@@ -1029,7 +1029,7 @@ function salvaged(input: [u8], from: i32, limit: i32): (u8[], boolean) {
 // The bytes of the damaged DEFLATE stream `input` before the damage, and
 // whether the stream is damaged. Also the count of the bytes that the
 // search made. `first` is the error of the decoder.
-function damaged_flate(input: [u8], header: boolean, limit: i32, at: i32, first: deflate.InflateError): (Result[(u8[], boolean), ReadError], i64) {
+function damaged_flate(input: [u8], header: bool, limit: i32, at: i32, first: deflate.InflateError): (Result[(u8[], bool), ReadError], i64) {
   let (out, ended) = salvaged(input, if (header) { 2 } else { 0 }, limit);
   if (header && !ended && out.len() == 0) {
     // The first two bytes can be data that looks like a header.
@@ -1052,7 +1052,7 @@ function damaged_flate(input: [u8], header: boolean, limit: i32, at: i32, first:
 // or with bytes after its end, is not damaged: the reader does not
 // compute the checksum. A damaged stream gives the bytes before the
 // damage.
-function inflated(input: [u8], limit: i32, at: i32): (Result[(u8[], boolean), ReadError], i64) {
+function inflated(input: [u8], limit: i32, at: i32): (Result[(u8[], bool), ReadError], i64) {
   if (input.len() == 0) {
     return (Ok(([], false)), 0i64);
   }
@@ -1104,7 +1104,7 @@ function made(own out: u8[]): (Result[u8[], ReadError], i64) {
 // makes that necessary.
 // One loop holds the bits and the table.
 // fern-lint: allow cyclomatic-complexity
-function lzw(input: [u8], early: boolean, limit: i32, at: i32): (Result[u8[], ReadError], i64) {
+function lzw(input: [u8], early: bool, limit: i32, at: i32): (Result[u8[], ReadError], i64) {
   let before = __alloc_i32(4097);
   let last = __alloc_u8(4097);
   let first = __alloc_u8(4097);
@@ -1402,12 +1402,12 @@ function long_name(name: string): string {
 
 // Whether the filter with the long name `name` is an image filter, which
 // the module does not decode.
-function is_codec(name: string): boolean {
+function is_codec(name: string): bool {
   return name == "DCTDecode" || name == "JPXDecode" || name == "JBIG2Decode";
 }
 
 // Whether `o` is the boolean value true.
-function is_true(o: pdf.Object): boolean {
+function is_true(o: pdf.Object): bool {
   if let pdf.Bool(b) = o {
     return b;
   }
@@ -1417,7 +1417,7 @@ function is_true(o: pdf.Object): boolean {
 // The rows of the fax data `input` with the parameters `parms`, whether
 // the data is damaged, and the count of the bytes that the filter made.
 // Damaged data gives the rows before the damage.
-function faxed(input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8[], boolean), ReadError], i64) {
+function faxed(input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8[], bool), ReadError], i64) {
   let k = int_of(get(parms, "K"), 0);
   let scheme = if (k < 0) { fax.TwoD } else if (k == 0) { fax.OneD } else { fax.Mixed };
   let rows = int_of(get(parms, "Rows"), 0).max(0);
@@ -1456,12 +1456,12 @@ function unpacked(name: string, input: [u8], limit: i32, at: i32): (Result[u8[],
 }
 
 // The result `step` of a filter with no flag for damaged data.
-function plain_step(step: Result[u8[], ReadError]): Result[(u8[], boolean), ReadError] {
+function plain_step(step: Result[u8[], ReadError]): Result[(u8[], bool), ReadError] {
   return Ok((step?, false));
 }
 
 // The result `step` of a filter after the predictor of `parms`.
-function predicted(step: Result[(u8[], boolean), ReadError], parms: pdf.Object, at: i32): Result[(u8[], boolean), ReadError] {
+function predicted(step: Result[(u8[], bool), ReadError], parms: pdf.Object, at: i32): Result[(u8[], bool), ReadError] {
   let (out, damaged) = step?;
   return Ok((unpredicted(out, parms, at)?, damaged));
 }
@@ -1470,7 +1470,7 @@ function predicted(step: Result[(u8[], boolean), ReadError], parms: pdf.Object, 
 // `parms`, and whether the data of the filter is damaged. Also the count
 // of the bytes that the filter made. A filter that gives an error also
 // made bytes.
-function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8[], boolean), ReadError], i64) {
+function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8[], bool), ReadError], i64) {
   if (name == "FlateDecode") {
     let (step, made) = inflated(input, limit, at);
     return (predicted(step, parms, at), made);
@@ -1499,7 +1499,7 @@ function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: 
 // image filter that the bytes still have, or the empty text. `damaged` is
 // true when a filter came to damaged data: `bytes` then has only the
 // bytes before the damage.
-pub struct Data { bytes: u8[], codec: string, damaged: boolean }
+pub struct Data { bytes: u8[], codec: string, damaged: bool }
 
 // The first byte and the end of the data of a stream, and the cost of the
 // search. The stream has the dictionary `dict` and starts at `from`.
@@ -1561,7 +1561,7 @@ function (d: Document) settled(o: pdf.Object, depth: i32, spent: i64): (pdf.Obje
 // The parameters of the filter `k` from the `DecodeParms` value `given`:
 // a dictionary, or null. A value that is not an array is the parameters
 // of a filter that is `single`: the `Filter` value is a name.
-function parms_at(given: pdf.Object, k: i32, single: boolean): pdf.Object {
+function parms_at(given: pdf.Object, k: i32, single: bool): pdf.Object {
   let one = if (single) { given } else { pdf.Null };
   if let pdf.List(each) = given {
     one = if (k < each.len()) { each[k] } else { pdf.Null };
@@ -1651,7 +1651,7 @@ function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pd
 }
 
 // Whether the object `number` is a stream.
-pub function (d: Document) is_stream(number: i32): boolean {
+pub function (d: Document) is_stream(number: i32): bool {
   if let Some(found) = d.indirect(number) {
     return found.data >= 0;
   }
@@ -1724,7 +1724,7 @@ const UNKNOWN: i32 = -1;
 // of each: a file has them from the algorithm 4. `metadata` is false when
 // the metadata streams are not encrypted. `dictionary` is the number of
 // the object of the encryption dictionary, or 0.
-struct Crypt { key: u8[], strings: i32, streams: i32, filters: boolean, names: string[], ciphers: i32[], metadata: boolean, dictionary: i32, permissions: i32 }
+struct Crypt { key: u8[], strings: i32, streams: i32, filters: bool, names: string[], ciphers: i32[], metadata: bool, dictionary: i32, permissions: i32 }
 
 // The values of a file with no encryption.
 function clear(): Crypt {
@@ -1734,7 +1734,7 @@ function clear(): Crypt {
 // The values of the encryption dictionary that the key comes from.
 // `length` is the length of the key in bytes. `id` is the first
 // identifier of the file.
-struct Lock { revision: i32, length: i32, owner: u8[], user: u8[], owner_key: u8[], user_key: u8[], permissions: i32, id: u8[], metadata: boolean }
+struct Lock { revision: i32, length: i32, owner: u8[], user: u8[], owner_key: u8[], user_key: u8[], permissions: i32, id: u8[], metadata: bool }
 
 // The bytes that fill a password of the revisions 2 to 4 to 32 bytes.
 const FILL: u8[] = [0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08, 0x2e, 0x2e, 0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c, 0xa9, 0xfe, 0x64, 0x53, 0x69, 0x7a];
@@ -1768,7 +1768,7 @@ function xored(key: [u8], with: i32): u8[] {
 }
 
 // Whether the first `count` bytes of `a` and of `b` are equal.
-function same(a: [u8], b: [u8], count: i32): boolean {
+function same(a: [u8], b: [u8], count: i32): bool {
   if (a.len() < count || b.len() < count) {
     return false;
   }
@@ -1802,7 +1802,7 @@ function (l: Lock) old_key(password: [u8]): u8[] {
 
 // Whether `key` is the key of the file, from the entry `U`: Algorithms 4
 // and 5.
-function (l: Lock) old_matches(key: [u8]): boolean {
+function (l: Lock) old_matches(key: [u8]): bool {
   if (l.revision == 2) {
     return same(arcfour(key, FILL), l.user, 32);
   }
@@ -1836,7 +1836,7 @@ function (l: Lock) user_of_owner(password: [u8]): u8[] {
 // The key of the file for the password `password`, which is the user
 // password or the owner password, and whether it is the owner password.
 // For the revisions 2 to 4.
-function (l: Lock) old_opened(password: [u8]): Option[(u8[], boolean)] {
+function (l: Lock) old_opened(password: [u8]): Option[(u8[], bool)] {
   let key = l.old_key(filled(password));
   if (l.old_matches(key)) {
     return Some((key, false));
@@ -1910,7 +1910,7 @@ function (l: Lock) unsealed(password: [u8], check: [u8], extra: [u8], sealed: [u
 }
 
 // As `old_opened`, for the revisions 5 and 6: Algorithm 2.A.
-function (l: Lock) new_opened(password: [u8]): Option[(u8[], boolean)] {
+function (l: Lock) new_opened(password: [u8]): Option[(u8[], bool)] {
   let short = password[0:password.len().min(127)];
   if let Some(key) = l.unsealed(short, l.user, [], l.user_key) {
     return Some((key, false));
@@ -1937,7 +1937,7 @@ function latin(password: string): u8[] {
 // The key of the file for the password `password`, and whether it is the
 // owner password. A password of the revisions 2 to 4 is in UTF-8 or in
 // Latin-1.
-function (l: Lock) opened(password: string): Option[(u8[], boolean)] {
+function (l: Lock) opened(password: string): Option[(u8[], bool)] {
   if (l.revision >= 5) {
     return l.new_opened(password.as_bytes());
   }
@@ -2147,7 +2147,7 @@ function deciphered(cipher: i32, key: [u8], data: [u8]): u8[] {
 }
 
 // Whether `o` has a string.
-function has_string(o: pdf.Object): boolean {
+function has_string(o: pdf.Object): bool {
   match (o) {
     pdf.Text(_) => {
       return true;
@@ -2273,7 +2273,7 @@ function grown(own places: Place[], count: i32): Place[] {
 
 // Whether the 20 bytes at `i` have the spaces of a table entry.
 @inline
-function entry_spaces(b: [u8], i: i32): boolean {
+function entry_spaces(b: [u8], i: i32): bool {
   return i + 20 <= b.len() && b[i + 10] == 32u8 && b[i + 16] == 32u8 && is_space(b[i + 18]) && is_space(b[i + 19]);
 }
 
@@ -2416,7 +2416,7 @@ function with_fields(own places: Place[], data: [u8], at: i32, first: i32, end: 
 }
 
 // Whether a field of a cross-reference stream can have `width` bytes.
-function is_width(width: i32): boolean {
+function is_width(width: i32): bool {
   return width >= 0 && width <= 8;
 }
 
@@ -2745,7 +2745,7 @@ function after_digits(b: [u8], at: i32): i32 {
 
 // Whether a number can start at `i`: a digit that has no regular byte
 // before it.
-function number_start(b: [u8], i: i32): boolean {
+function number_start(b: [u8], i: i32): bool {
   return is_digit(b[i]) && (i == 0 || !is_regular(b[i - 1]));
 }
 
@@ -2789,7 +2789,7 @@ function searched(b: [u8]): Found {
 
 // What the object streams of a search give: the places, and the number of
 // a catalog. With `wanted`, the search for a catalog reads the objects.
-struct Claims { places: Place[], catalog: i32, wanted: boolean }
+struct Claims { places: Place[], catalog: i32, wanted: bool }
 
 // `c` with the objects of the object stream `p`, which is the object
 // `stream`. An object that the search found in the file keeps its place.
@@ -2813,7 +2813,7 @@ function (own c: Claims) with_pack(p: Pack, stream: i32, most: i32): Claims {
 }
 
 // Whether the object at the index `k` of the object stream is a catalog.
-function (p: Pack) is_catalog(k: i32): boolean {
+function (p: Pack) is_catalog(k: i32): bool {
   if let Ok((object, _)) = object_at(p.data, p.offsets[k], 0) {
     return name_of(get(object, "Type")) == "Catalog";
   }
@@ -3105,7 +3105,7 @@ function image_at(b: [u8], at: i32): Operation {
 }
 
 // Whether an operand can start with the byte `c`.
-function starts_operand(c: u8): boolean {
+function starts_operand(c: u8): bool {
   return c == 47u8 || c == 40u8 || c == 60u8 || c == 91u8 || starts_number(c);
 }
 
@@ -3189,7 +3189,7 @@ pub function operation_at(content: [u8], at: i32): Option[Operation] {
 ```fern
 <<open>>=
 // Whether the catalog of `d` is a dictionary.
-function (d: Document) has_catalog(): boolean {
+function (d: Document) has_catalog(): bool {
   if let pdf.Dict(_) = d.catalog() {
     return true;
   }
@@ -3244,7 +3244,7 @@ pub function open_with(bytes: u8[], o: Options): Result[Document, ReadError] {
 }
 
 // Whether the file is encrypted.
-pub function (d: Document) is_encrypted(): boolean {
+pub function (d: Document) is_encrypted(): bool {
   return d.crypt.key.len() > 0;
 }
 
@@ -3834,7 +3834,7 @@ const OPERATORS: string[] = ["And", "Or", "Not"];
 
 // The result of a visibility expression: whether it is true, the cost of
 // the reads, and the count of the operands that the module read.
-struct Verdict { shows: boolean, cost: i64, count: i32 }
+struct Verdict { shows: bool, cost: i64, count: i32 }
 
 // `hidden` with `value` at the number of each reference of the array `o`.
 function with_groups(own hidden: u8[], o: pdf.Object, value: u8): u8[] {
@@ -3852,7 +3852,7 @@ function with_groups(own hidden: u8[], o: pdf.Object, value: u8): u8[] {
 }
 
 // Whether `o` is the name `name` or an array with that name.
-function names(o: pdf.Object, name: string): boolean {
+function names(o: pdf.Object, name: string): bool {
   if let pdf.List(items) = o {
     for item in items {
       if (name_of(item) == name) {
@@ -3920,7 +3920,7 @@ pub function (d: Document) layers(): Layers {
 // Whether the content of the group that `o` refers to shows, and the
 // cost of the reads. A group that is off hides its content only when
 // its `Intent` has `View` or `All`. A group with no `Intent` has `View`.
-function (d: Document) group_shows(l: Layers, o: pdf.Object, spent: i64): (boolean, i64) {
+function (d: Document) group_shows(l: Layers, o: pdf.Object, spent: i64): (bool, i64) {
   let pdf.Ref(n) = o else {
     return (true, 0i64);
   };
@@ -3968,7 +3968,7 @@ function (d: Document) expressed(l: Layers, o: pdf.Object, depth: i32, spent: i6
 
 // Whether the counts `on` and `off` of the groups of a membership
 // dictionary show its content with the policy `policy`.
-function agreed(policy: string, on: i32, off: i32): boolean {
+function agreed(policy: string, on: i32, off: i32): bool {
   if (on + off == 0) {
     return true;
   }
@@ -3984,7 +3984,7 @@ function agreed(policy: string, on: i32, off: i32): boolean {
 // Whether the content of the membership dictionary `dict` shows, and the
 // cost of the reads. The content of an expression with too many operands
 // shows.
-function (d: Document) member_shows(l: Layers, dict: pdf.Object, spent: i64): (boolean, i64) {
+function (d: Document) member_shows(l: Layers, dict: pdf.Object, spent: i64): (bool, i64) {
   let (expression, first) = d.resolved_within(get(dict, "VE"), spent);
   if let pdf.List(_) = expression {
     let found = d.expressed(l, expression, 0, spent + first, 0);
@@ -4016,7 +4016,7 @@ function (d: Document) member_shows(l: Layers, dict: pdf.Object, spent: i64): (b
 // Whether content with the `OC` value `o` shows, and the cost of the
 // reads. `o` refers to a group or to a membership dictionary. `spent` is
 // the cost of the reads before these.
-pub function (d: Document) shows_with_cost(l: Layers, o: pdf.Object, spent: i64): (boolean, i64) {
+pub function (d: Document) shows_with_cost(l: Layers, o: pdf.Object, spent: i64): (bool, i64) {
   if (l.hidden.len() == 0) {
     return (true, 0i64);
   }
@@ -4030,7 +4030,7 @@ pub function (d: Document) shows_with_cost(l: Layers, o: pdf.Object, spent: i64)
 }
 
 // Whether content with the `OC` value `o` shows.
-pub function (d: Document) shows(l: Layers, o: pdf.Object): boolean {
+pub function (d: Document) shows(l: Layers, o: pdf.Object): bool {
   let (shows, _) = d.shows_with_cost(l, o, 0i64);
   return shows;
 }

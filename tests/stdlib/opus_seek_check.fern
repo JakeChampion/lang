@@ -20,7 +20,7 @@ function finished_links(ref: opus_file_check.Reference, p: Progress): Progress {
   return Progress { ...p, link: link, position: position };
 }
 
-function same_samples(audio: opusfile.Audio, want: opus_file_check.Expected, progress: Progress, delta: [u8]): boolean {
+function same_samples(audio: opusfile.Audio, want: opus_file_check.Expected, progress: Progress, delta: [u8]): bool {
   let start = progress.position as i32 * audio.info.header.channels;
   for i in 0..audio.samples.len() {
     let bits = wire.le(want.pcm, (start + i) * 4, 4) as u32;
@@ -37,7 +37,7 @@ function same_samples(audio: opusfile.Audio, want: opus_file_check.Expected, pro
   return true;
 }
 
-function same(audio: opusfile.Audio, want: opus_file_check.Expected, progress: Progress, delta: [u8]): boolean {
+function same(audio: opusfile.Audio, want: opus_file_check.Expected, progress: Progress, delta: [u8]): bool {
   if (audio.info.index != progress.link || audio.info.serial != want.serial || audio.position != progress.position || audio.frames <= 0) {
     return false;
   }
@@ -48,7 +48,7 @@ function same(audio: opusfile.Audio, want: opus_file_check.Expected, progress: P
   return audio.granule == want.initial + want.fields[2] + progress.position && same_samples(audio, want, progress, delta);
 }
 
-function read_tail(own cursor: opusfile.SeekCursor, bytes: [u8], cooperative: boolean): Result[(opusfile.SeekCursor, opusfile.SeekEvent), pcm.AudioError] {
+function read_tail(own cursor: opusfile.SeekCursor, bytes: [u8], cooperative: bool): Result[(opusfile.SeekCursor, opusfile.SeekEvent), pcm.AudioError] {
   if (!cooperative) {
     let (next, value) = cursor.next(bytes)?;
     return Ok((next, match (value) { Some(audio) => opusfile.SeekSamples(audio), None => opusfile.SeekEnd }));
@@ -62,11 +62,11 @@ function read_tail(own cursor: opusfile.SeekCursor, bytes: [u8], cooperative: bo
   return Ok((next, event));
 }
 
-function tail_finished(ref: opus_file_check.Reference, progress: Progress, delta: [u8]): boolean {
+function tail_finished(ref: opus_file_check.Reference, progress: Progress, delta: [u8]): bool {
   return progress.link == ref.links.len() && (delta.len() == 0 || progress.samples * 4 == delta.len());
 }
 
-function tail(own cursor: opusfile.SeekCursor, ref: opus_file_check.Reference, link: i32, position: i64, delta: [u8], cooperative: boolean): Result[opusfile.SeekCursor, pcm.AudioError] {
+function tail(own cursor: opusfile.SeekCursor, ref: opus_file_check.Reference, link: i32, position: i64, delta: [u8], cooperative: bool): Result[opusfile.SeekCursor, pcm.AudioError] {
   let progress = Progress { link: link, position: position, samples: 0 };
   while (true) {
     let (next, value) = read_tail(cursor, ref.bytes, cooperative)?;
@@ -121,7 +121,7 @@ function remaining_samples(ref: opus_file_check.Reference, link: i32, position: 
   return count;
 }
 
-function index_matches(index: opusfile.SeekIndex, ref: opus_file_check.Reference): boolean {
+function index_matches(index: opusfile.SeekIndex, ref: opus_file_check.Reference): bool {
   if (index.tracks.len() != ref.links.len() || index.locations.len() != 3 * index.positions.len() || index.durations.len() != index.positions.len()) {
     return false;
   }

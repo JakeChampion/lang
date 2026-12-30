@@ -344,7 +344,7 @@ func TestAValueThatDoesNotJoinHasOneDiagnostic(t *testing.T) {
 		{"value if of tuples of calls", "let u: u8 = 1; let a = if (u == 1) { (mk(u), 1) } else { (mk(2.5), 1) };", "E031"},
 		{"value if of tuples, a literal local", "let n = 2; let a = if (n == 2) { (mk(n), 1) } else { (mk(2.5), 1) };", "E031"},
 		{"value match of calls", "let m: i32 = 2; let a = match (m) { 1 => mk(m), _ => mk(2.5) };", "E031"},
-		{"a later use has the type of the first value", "let u: u8 = 1; let a = [(mk(u), 1), (mk(2.5), 1)]; let g: boolean = a;", "E034,E003"},
+		{"a later use has the type of the first value", "let u: u8 = 1; let a = [(mk(u), 1), (mk(2.5), 1)]; let g: bool = a;", "E034,E003"},
 		{"a literal call takes the type of the typed call beside it", "let u: u8 = 1; let a = [mk(u), mk(3)]; let b = [(mk(u), 1), (mk(3), 1)]; let x: f32 = 1.0; let c = [mk(x), mk(3.5)];", ""},
 		{"an element that joins keeps its range check", "let u: u8 = 1; let a = [u, \"s\", 300];", "E034,E047"},
 	} {
@@ -425,11 +425,11 @@ func TestAnArrayThatDoesNotJoinFollowsItsLiteralLocal(t *testing.T) {
 	for _, test := range []struct {
 		name, body, want string
 	}{
-		{"calls", "let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n; let g: boolean = a;", "Box[u8][]"},
-		{"nested arrays", "let n = 2; let a = [[mk(n)], [mk(2.5)]]; let m: u8 = n; let g: boolean = a;", "Box[u8][][]"},
-		{"the float first", "let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n; let g: boolean = a;", "Box[f64][]"},
-		{"no later use of the local", "let n = 2; let a = [mk(n), mk(2.5)]; let g: boolean = a;", "Box[i32][]"},
-		{"an integer literal part of a tuple", "let n = 2; let a = [(mk(n), 1), (mk(2.5), 2.5)]; let m: u8 = n; let g: boolean = a;", "(Box[u8], i32)[]"},
+		{"calls", "let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n; let g: bool = a;", "Box[u8][]"},
+		{"nested arrays", "let n = 2; let a = [[mk(n)], [mk(2.5)]]; let m: u8 = n; let g: bool = a;", "Box[u8][][]"},
+		{"the float first", "let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n; let g: bool = a;", "Box[f64][]"},
+		{"no later use of the local", "let n = 2; let a = [mk(n), mk(2.5)]; let g: bool = a;", "Box[i32][]"},
+		{"an integer literal part of a tuple", "let n = 2; let a = [(mk(n), 1), (mk(2.5), 2.5)]; let m: u8 = n; let g: bool = a;", "(Box[u8], i32)[]"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
@@ -437,7 +437,7 @@ func TestAnArrayThatDoesNotJoinFollowsItsLiteralLocal(t *testing.T) {
 			if got := errCodes(err); got != "E034,E003" && got != "E003,E034" {
 				t.Fatalf("want codes E034 and E003, got %q: %v", got, err)
 			}
-			if want := `variable "g": expected boolean, got ` + test.want; !strings.Contains(err.Error(), want) {
+			if want := `variable "g": expected bool, got ` + test.want; !strings.Contains(err.Error(), want) {
 				t.Fatalf("want %q in %v", want, err)
 			}
 		})

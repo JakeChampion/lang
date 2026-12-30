@@ -45,7 +45,7 @@ pub function put_bytes(out: u8[], data: u8[]): u8[] {
 }
 
 // A reader of XDR values. `bad` is true after a read past the end.
-pub struct Xdr { data: u8[], at: i32, bad: boolean }
+pub struct Xdr { data: u8[], at: i32, bad: bool }
 
 pub function xdr(data: u8[]): Xdr {
   return Xdr { data: data, at: 0, bad: false };
@@ -135,7 +135,7 @@ pub function reply_results(body: u8[], xid: i64): Result[Xdr, string] {
   return Ok(f);
 }
 
-function send_all(sock: Socket, data: u8[]): boolean {
+function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
   while (rest.len() > 0) {
     let sent = tcp_send_bytes(sock, rest);
@@ -292,7 +292,7 @@ function checked(x: Xdr): Result[Xdr, string] {
 }
 
 function parts_of(path: string): string[] {
-  return path.split("/").filter((part: string): boolean => part.len() > 0 && part != ".");
+  return path.split("/").filter((part: string): bool => part.len() > 0 && part != ".");
 }
 
 // The handle of the file `name` of the directory `dir`, and its
@@ -420,7 +420,7 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
 
 // The arguments that set the mode of a new file or directory. `empty`
 // also sets the size to 0.
-function new_attr(mode: i64, empty: boolean): u8[] {
+function new_attr(mode: i64, empty: bool): u8[] {
   let head = put32(put32(put32(put32([], 1i64), mode), 0i64), 0i64);
   let size = if (empty) { put64(put32(head, 1i64), 0i64) } else { put32(head, 0i64) };
   return put32(put32(size, 0i64), 0i64);
@@ -489,7 +489,7 @@ function emptied(c: Conn, handle: u8[]): Result[Conn, string] {
 }
 
 // Removes the file, or the directory and all that it holds.
-pub function remove(s: Server, path: string, dir: boolean): Result[void, string] {
+pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
   return nfs(s, (c: Conn, root: u8[]): Result[void, string] => {
     let (conn, up, name) = above(c, root, path)?;
     if (dir) {

@@ -73,7 +73,7 @@ pub function (o: Origin) url_of(r: request.Request): string {
   return o.base + r.source;
 }
 
-function redirect(status: i32): boolean {
+function redirect(status: i32): bool {
   return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
 

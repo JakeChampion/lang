@@ -79,7 +79,7 @@ import "std/utf8";
 <<fonts>>=
 // `weights` has the weight of each face, and `slanted` tells which faces
 // are for italic text.
-pub struct Fonts { faces: truetype.Font[], weights: i32[], slanted: boolean[], more: Fallback }
+pub struct Fonts { faces: truetype.Font[], weights: i32[], slanted: bool[], more: Fallback }
 
 // The fonts for the characters that the faces do not have: the fonts that
 // are loaded and the name of each, the font for each code point and weight
@@ -94,8 +94,8 @@ pub function from_faces(faces: truetype.Font[], weights: i32[]): Fonts {
   return Fonts { faces: faces, weights: weights, slanted: uprights(weights.len()), more: fallback([]) };
 }
 
-function uprights(n: i32): boolean[] {
-  let out: boolean[] = [];
+function uprights(n: i32): bool[] {
+  let out: bool[] = [];
   for i in 0..n {
     out = out.append(false);
   }
@@ -254,11 +254,11 @@ pub function load(found: Option[fonts.Found][], ws: i32[], read: (string) => u8[
 // after them, one for each weight of `italic_ws`. Each of `italics` is a
 // file and true when it has an italic design, as `fonts.find_italic`
 // gives. A file with no italic design gives a font with a slant.
-pub function load_with_italics(found: Option[fonts.Found][], ws: i32[], italics: Option[(fonts.Found, boolean)][], italic_ws: i32[], read: (string) => u8[]): Fonts {
+pub function load_with_italics(found: Option[fonts.Found][], ws: i32[], italics: Option[(fonts.Found, bool)][], italic_ws: i32[], read: (string) => u8[]): Fonts {
   let files = Files { paths: [], parsed: [] };
   let got: Option[truetype.Font][] = [];
   let weights: i32[] = [];
-  let slanted: boolean[] = [];
+  let slanted: bool[] = [];
   for i in 0..found.len().min(ws.len()) {
     let face: Option[truetype.Font] = None;
     if let Some(f) = found[i] {
@@ -325,7 +325,7 @@ function filled(got: Option[truetype.Font][]): truetype.Font[] {
   return faces;
 }
 
-function has(fs: Fonts): boolean {
+function has(fs: Fonts): bool {
   return fs.faces.len() > 0;
 }
 
@@ -380,7 +380,7 @@ pub function system_with_italics(ctx: usize, family: string, ws: i32[], italic_w
   for w in ws {
     found = found.append(fonts.find(ctx, family, w));
   }
-  let italics: Option[(fonts.Found, boolean)][] = [];
+  let italics: Option[(fonts.Found, bool)][] = [];
   for w in italic_ws {
     italics = italics.append(fonts.find_italic(ctx, family, w));
   }
@@ -405,7 +405,7 @@ pub function italic_for(fs: Fonts, weight: i32): i32 {
 
 // The face with the weight nearest to `weight` among the faces that are
 // for italic text or not, as `slanted` tells, or -1.
-function nearest(fs: Fonts, weight: i32, slanted: boolean): i32 {
+function nearest(fs: Fonts, weight: i32, slanted: bool): i32 {
   let best = -1;
   let far = 1 << 20;
   for i in 0..fs.weights.len().min(fs.slanted.len()) {
@@ -534,7 +534,7 @@ function letter_script(c: char): string {
 // Whether the run of the font `id` holds `c`: a letter of that font, or a
 // mark or a joiner that the font has. A mark takes the font of its letter,
 // as Minikin gives it.
-function run_face(fs: Fonts, w: i32, c: char, id: i32, script: string): boolean {
+function run_face(fs: Fonts, w: i32, c: char, id: i32, script: string): bool {
   if (face_of(fs, w, c as i32) == id) {
     return true;
   }
@@ -560,7 +560,7 @@ const JT_T: i32 = 5;
 // the Arabic letters that join, and the characters that join with no
 // script, such as a mark. A run of another script holds the characters of
 // the blocks of its script, the marks, the ZWNJ and the ZWJ.
-function in_run(c: char, script: string): boolean {
+function in_run(c: char, script: string): bool {
   if (script != "arab") {
     let n = c as i32;
     return block_script(c) == script || c.is_mark() || n == 0x200C || n == 0x200D;
@@ -592,7 +592,7 @@ function block_script(c: char): string {
 }
 
 // Whether `c` is in a block of the Arabic script.
-function arabic(c: char): boolean {
+function arabic(c: char): bool {
   let n = c as i32;
   return n >= 0x600 && n <= 0x6FF || n >= 0x750 && n <= 0x77F || n >= 0x870 && n <= 0x8FF || n >= 0xFB50 && n <= 0xFDFF || n >= 0xFE70 && n <= 0xFEFF;
 }
@@ -647,7 +647,7 @@ pub function fit(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   }
   let cs = letters(s);
   let cut = (n: i32): string => cs.take(n).join("").trim() + "…";
-  let n = most(cs.len(), (n: i32): boolean => width(fs, w, px, cut(n)) <= room);
+  let n = most(cs.len(), (n: i32): bool => width(fs, w, px, cut(n)) <= room);
   return if (n < 0) { "" } else { cut(n) };
 }
 
@@ -655,7 +655,7 @@ pub function fit(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
 // count of characters fits. The search doubles the count to the first one
 // that does not fit, and then goes down from a little above it. Thus the
 // cost does not grow with a text that is much longer than its room.
-function most(len: i32, fits: (i32) => boolean): i32 {
+function most(len: i32, fits: (i32) => bool): i32 {
   let over = 1;
   while (over < len && fits(over)) {
     over *= 2;
@@ -675,7 +675,7 @@ pub function fit_end(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   }
   let cs = letters(s);
   let cut = (n: i32): string => "…" + cs.drop(cs.len() - n).join("");
-  let n = most(cs.len(), (n: i32): boolean => width(fs, w, px, cut(n)) <= room);
+  let n = most(cs.len(), (n: i32): bool => width(fs, w, px, cut(n)) <= room);
   return if (n < 1) { "" } else { cut(n) };
 }
 ```
@@ -705,12 +705,12 @@ function at_char(cs: char[], i: i32): i32 {
   return if (i < cs.len()) { cs[i] as i32 } else { 0 };
 }
 
-function regional(n: i32): boolean {
+function regional(n: i32): bool {
   return n >= 0x1F1E6 && n <= 0x1F1FF;
 }
 
 // Whether `n` can start a sequence with a selector, a skin tone or a ZWJ.
-function pictured(n: i32): boolean {
+function pictured(n: i32): bool {
   return n >= 0x1F000 && n <= 0x1FAFF || n >= 0x203C && n <= 0x3299 || n == 0xA9 || n == 0xAE;
 }
 
@@ -733,7 +733,7 @@ function element_end(cs: char[], i: i32): i32 {
 }
 
 // Whether `n` is a digit, "#" or "*", the start of a key of the emoji.
-function key_char(n: i32): boolean {
+function key_char(n: i32): bool {
   return n >= 48 && n <= 57 || n == 35 || n == 42;
 }
 
@@ -766,7 +766,7 @@ function emoji_font(fs: Fonts, w: i32, cs: char[], i: i32): i32 {
 }
 
 // Whether `f` draws the first glyph of the sequence `s` in colors.
-function in_colors(f: truetype.Font, s: string): boolean {
+function in_colors(f: truetype.Font, s: string): bool {
   let glyphs = shape.shape(f, s, "DFLT").glyphs;
   return glyphs.len() > 0 && f.has_colors(glyphs[0]);
 }
@@ -774,7 +774,7 @@ function in_colors(f: truetype.Font, s: string): boolean {
 // Whether `s` draws as one glyph in colors, as an emoji that the fonts have.
 // A font can keep a glyph with no width for a selector. Call `covering` for
 // `s` first.
-pub function is_picture(fs: Fonts, w: i32, s: string): boolean {
+pub function is_picture(fs: Fonts, w: i32, s: string): bool {
   if (!has(fs)) {
     return false;
   }
@@ -1114,7 +1114,7 @@ pub function shadow(own c: Cache, fs: Fonts, w: i32, px: i32, s: string, r: i32)
 }
 
 // A box blur of radius r along the rows, or along the columns.
-function box_blur(src: i32[], w: i32, h: i32, r: i32, rows: boolean): i32[] {
+function box_blur(src: i32[], w: i32, h: i32, r: i32, rows: bool): i32[] {
   let out: i32[] = [];
   for i in 0..w * h {
     out = out.append(0);

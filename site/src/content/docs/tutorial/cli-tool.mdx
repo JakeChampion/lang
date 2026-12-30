@@ -72,7 +72,7 @@ We'll collect the recognised flags into a small `struct` and use the
 immutably — structs are immutable, so an update produces a new value.
 
 ```fern
-struct Opts { ignore_case: boolean, show_num: boolean, pattern: string }
+struct Opts { ignore_case: bool, show_num: bool, pattern: string }
 
 // ... inside the argv loop, for an argument like "-in":
 for f in 1..a.len() {
@@ -111,13 +111,13 @@ panel, or change the program, and press Run.
   code={`import "std/io";
 import "std/string";
 
-struct Opts { ignore_case: boolean, show_num: boolean, pattern: string }
+struct Opts { ignore_case: bool, show_num: bool, pattern: string }
 
 // parse_args reads the flags and the pattern out of argv, or says
 // what is wrong with them.
 function parse_args(argv: string[]): Result[Opts, string] {
     let o: Opts = Opts { ignore_case: false, show_num: false, pattern: "" };
-    let have_pat: boolean = false;
+    let have_pat: bool = false;
     for i in 1..argv.len() {
         let a: string = argv[i];
         if (a.starts_with("-") && a.len() > 1 && !have_pat) {
@@ -139,11 +139,11 @@ function parse_args(argv: string[]): Result[Opts, string] {
 // grep prints the lines of text that match, and returns grep's exit
 // code: 0 if any line matched, 1 if none did.
 function grep(o: Opts, text: string): i32 {
-    let any: boolean = false;
+    let any: bool = false;
     let lines: string[] = text.lines();
     for ln in 0..lines.len() {
         let line: string = lines[ln];
-        let hit: boolean = if (o.ignore_case) {
+        let hit: bool = if (o.ignore_case) {
             line.contains_ci(o.pattern)
         } else {
             line.contains(o.pattern)
@@ -254,10 +254,10 @@ function main(): i32 {
         Ok(t) => t,
         Err(_) => { eprint("grep: cannot open " + path); return 2; },
     };
-    let any: boolean = false;
+    let any: bool = false;
     let lines: string[] = text.lines();
     for ln in 0..lines.len() {
-        let hit: boolean = if (a.is_set("ignore-case")) {
+        let hit: bool = if (a.is_set("ignore-case")) {
             lines[ln].contains_ci(pat)
         } else {
             lines[ln].contains(pat)

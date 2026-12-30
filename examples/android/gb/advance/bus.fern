@@ -61,13 +61,13 @@ function other16(g: state.Gba, a: i32): i32 {
 // The memory of the cartridge has a bus of 8 bits: each byte of a read
 // is the byte at the address, and a write stores the byte of the value
 // that the low bits of the address choose.
-function saves(a: i32): boolean {
+function saves(a: i32): bool {
   return (region(a) & 0xFE) == 14;
 }
 
 // The address `a` is that of the small memory of a cartridge. A ROM of
 // more than 16 MB leaves only its last 256 bytes to that memory.
-function wired(g: state.Gba, a: i32): boolean {
+function wired(g: state.Gba, a: i32): bool {
   return region(a) == 13 && save.small(g) && (state.get(g, state.ROM_BYTES) <= 0x1000000 || (a & 0xFFFF00) == 0xFFFF00);
 }
 
@@ -124,7 +124,7 @@ function other_write16(g: state.Gba, a: i32, v: i32): void {
 
 // The program cannot write to the ROM of the system or to the ROM of the
 // cartridge.
-function writable(a: i32): boolean {
+function writable(a: i32): bool {
   let r = region(a);
   return r >= 2 && r <= 7;
 }

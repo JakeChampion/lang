@@ -1,4 +1,4 @@
-function __fern_dir_stat(dirfd: i32, path: string, follow: boolean): Result[FileStat, IoError] {
+function __fern_dir_stat(dirfd: i32, path: string, follow: bool): Result[FileStat, IoError] {
   if (__count_byte(path, 0) > 0) {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }

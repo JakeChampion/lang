@@ -15,7 +15,7 @@ const NAMES: goflag.Names = goflag.Names { bools: ["version", "json"], values: [
 
 // age's inspect.Metadata. The minimum and the maximum of the payload are the
 // same, and the padding is zero.
-struct Metadata { postquantum: string, armor: boolean, stanza_types: string[], header: i64, armor_size: i64, overhead: i64, payload: i64 }
+struct Metadata { postquantum: string, armor: bool, stanza_types: string[], header: i64, armor_size: i64, overhead: i64, payload: i64 }
 
 function q(s: string): string {
   return text.quote(s.as_bytes());
@@ -191,7 +191,7 @@ function json_output(m: Metadata): string {
   return f"{{\n    \"version\": \"age-encryption.org/v1\",\n    \"postquantum\": {json_string(m.postquantum)},\n    \"armor\": {m.armor},\n    \"stanza_types\": {types},\n    \"sizes\": {{\n        \"header\": {m.header},\n        \"armor\": {m.armor_size},\n        \"overhead\": {m.overhead},\n        \"min_payload\": {m.payload},\n        \"max_payload\": {m.payload},\n        \"min_padding\": 0,\n        \"max_padding\": 0\n    }}\n}}\n";
 }
 
-function run(json: boolean, inputs: string[]): i32 {
+function run(json: bool, inputs: string[]): i32 {
   if (inputs.len() > 1) {
     eprint(USAGE);
     return 1;

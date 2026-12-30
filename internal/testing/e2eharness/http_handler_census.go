@@ -93,7 +93,7 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	burst = strings.Replace(burst, answered, answered+"\n                        completed = completed + 1;", 1)
 	burst = strings.Replace(burst, burstReturn, "return (conns, flights, completed);", 1)
 	return src[:start] + body + burst + src[end:] + UdpCalls + `
-function census_udp_bind(ip: u8[], port: i32, shared: boolean): Socket {
+function census_udp_bind(ip: u8[], port: i32, shared: bool): Socket {
     return udp_open(net.udp_socket_with(udp_address(ip, port), shared));
 }
 function census_millis_timeout(ms: i32): Option[time.Duration] {

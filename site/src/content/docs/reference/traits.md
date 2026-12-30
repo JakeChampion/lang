@@ -382,7 +382,7 @@ common traits so you rarely declare your own from scratch:
 | Trait     | Method                                  | Meaning                  |
 | --------- | --------------------------------------- | ------------------------ |
 | `Display` | `to_string(self): string`               | Render as text.          |
-| `Eq`      | `eq(self, other): boolean`              | Equality.                |
+| `Eq`      | `eq(self, other): bool`              | Equality.                |
 | `Ord`     | `cmp(self, other): i32`                 | Three-way ordering.      |
 | `Hash`    | `hash(self): i32`                       | Hash code.               |
 | `Default` | `default(): Self`                       | A zero/empty value.      |
@@ -476,7 +476,7 @@ comparisons, while its `cmp` and `eq` methods are a total order.
 
 | Operator | Trait | Method |
 | -------- | ----- | ------ |
-| `==` `!=` | `cmp.Eq` | `eq(other): boolean` |
+| `==` `!=` | `cmp.Eq` | `eq(other): bool` |
 | `<` `<=` `>` `>=` | `cmp.Ord` | `cmp(other): i32` |
 | `+` `-` `*` `/` `%` | `ops.Add` `ops.Sub` `ops.Mul` `ops.Div` `ops.Rem` | `add` `sub` `mul` `div` `rem` |
 | `&` `\|` `^` `<<` `>>` | `ops.BitAnd` `ops.BitOr` `ops.BitXor` `ops.Shl` `ops.Shr` | `bitand` `bitor` `bitxor` `shl` `shr` |

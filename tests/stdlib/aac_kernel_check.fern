@@ -21,7 +21,7 @@ pub function floats(bytes: [u8], at: i32, count: i32): f32[] {
   return values;
 }
 
-pub function compare(values: [f32], count: i32, bytes: [u8], at: i32): boolean {
+pub function compare(values: [f32], count: i32, bytes: [u8], at: i32): bool {
   for i in 0..count {
     let expected = f32_from_bits(word(bytes, at + 4 * i));
     let error = values[i] - expected;

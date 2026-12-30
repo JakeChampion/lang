@@ -55,23 +55,23 @@ const fillMoveLoopFunctions = `@noinline function fill8(own a: u8[], at: i32, n:
   while (i < n) { w = w.with(at + i, w[from + i]); i += 1; }
   return w;
 }
-@noinline function moveb(own w: boolean[], at: i32, from: i32, n: i32): boolean[] {
+@noinline function moveb(own w: bool[], at: i32, from: i32, n: i32): bool[] {
   let i = 0;
   while (i < n) { w = w.with(at + i, w[from + i]); i += 1; }
   return w;
 }
-@noinline function setb(own a: boolean[], i: i32, v: boolean): boolean[] { return a.with(i, v); }
-@noinline function rmoveb(own w: boolean[], at: i32, from: i32, n: i32): boolean[] {
+@noinline function setb(own a: bool[], i: i32, v: bool): bool[] { return a.with(i, v); }
+@noinline function rmoveb(own w: bool[], at: i32, from: i32, n: i32): bool[] {
   let i = 0;
   while (i < n) { let x = w[from + i]; w = setb(w, at + i, x); i += 1; }
   return w;
 }
-@noinline function seqb(n: i32): boolean[] {
-  let a: boolean[] = [];
+@noinline function seqb(n: i32): bool[] {
+  let a: bool[] = [];
   for i in 0..n { a = a.append((i * 7 + 3) % 5 < 2); }
   return a;
 }
-@noinline function sameb(a: boolean[], b: boolean[]): boolean {
+@noinline function sameb(a: bool[], b: bool[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
@@ -185,7 +185,7 @@ const fillMoveLoopFunctions = `@noinline function fill8(own a: u8[], at: i32, n:
   for i in 0..n { a = a.append(i as i64 * 1000000007i64 - 5i64); }
   return a;
 }
-@noinline function same64(a: i64[], b: i64[]): boolean {
+@noinline function same64(a: i64[], b: i64[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
@@ -220,27 +220,27 @@ const fillMoveLoopFunctions = `@noinline function fill8(own a: u8[], at: i32, n:
   for i in 0..n { a = a.append('a'); }
   return a;
 }
-@noinline function same8(a: u8[], b: u8[]): boolean {
+@noinline function same8(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function same16(a: u16[], b: u16[]): boolean {
+@noinline function same16(a: u16[], b: u16[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function samei16(a: i16[], b: i16[]): boolean {
+@noinline function samei16(a: i16[], b: i16[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function same32(a: i32[], b: i32[]): boolean {
+@noinline function same32(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function samef(a: f64[], b: f64[]): boolean {
+@noinline function samef(a: f64[], b: f64[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;

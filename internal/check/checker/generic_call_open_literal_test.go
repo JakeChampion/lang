@@ -105,10 +105,10 @@ func TestIntegerLiteralOfAGenericArgumentStaysAnInteger(t *testing.T) {
 
 func TestGenericCallRefusesAValueThatIsNotAnOpenLiteral(t *testing.T) {
 	for name, tc := range map[string]struct{ body, want string }{
-		"string":            {`gg(Box { v: 2 }, "a");`, `argument 2 to "gg": expected i32, got string`},
-		"boolean":           {`gg(Box { v: true }, 2.5);`, `argument 2 to "gg": expected boolean, got f64`},
-		"typed integer":     {`let x: i32 = 5; gg(Box { v: x }, 2.5);`, `argument 2 to "gg": expected i32, got f64`},
-		"boolean in a call": {`let t = W { b: idt(Box { v: true }), c: 2.5 };`, `field "c": expected boolean, got f64`},
+		"string":         {`gg(Box { v: 2 }, "a");`, `argument 2 to "gg": expected i32, got string`},
+		"bool":           {`gg(Box { v: true }, 2.5);`, `argument 2 to "gg": expected bool, got f64`},
+		"typed integer":  {`let x: i32 = 5; gg(Box { v: x }, 2.5);`, `argument 2 to "gg": expected i32, got f64`},
+		"bool in a call": {`let t = W { b: idt(Box { v: true }), c: 2.5 };`, `field "c": expected bool, got f64`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := checkSource(t, openLiteralDecls+"function main(): void { "+tc.body+" }\n")

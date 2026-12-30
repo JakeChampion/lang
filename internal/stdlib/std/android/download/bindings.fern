@@ -5,7 +5,7 @@ import "std/option";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -67,7 +67,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 // A android.app.DownloadManager.
 pub struct DownloadManager { ref: usize }
 
-pub function (x: DownloadManager) is_null(): boolean {
+pub function (x: DownloadManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -134,7 +134,7 @@ pub function (c: DownloadManagerClass) remove(e: jni.Env, self: DownloadManager,
 // A android.app.DownloadManager.Request.
 pub struct DownloadManager_Request { ref: usize }
 
-pub function (x: DownloadManager_Request) is_null(): boolean {
+pub function (x: DownloadManager_Request) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -251,7 +251,7 @@ pub function (c: DownloadManager_RequestClass) set_title(e: jni.Env, self: Downl
 // A android.app.DownloadManager.Query.
 pub struct DownloadManager_Query { ref: usize }
 
-pub function (x: DownloadManager_Query) is_null(): boolean {
+pub function (x: DownloadManager_Query) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -305,7 +305,7 @@ pub function (c: DownloadManager_QueryClass) set_filter_by_id(e: jni.Env, self: 
 // A android.database.Cursor.
 pub struct Cursor { ref: usize }
 
-pub function (x: Cursor) is_null(): boolean {
+pub function (x: Cursor) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -385,7 +385,7 @@ pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Resul
 }
 
 // android.database.Cursor.moveToFirst()Z
-pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[boolean, jni.JavaError] {
+pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_move_to_first, args);
   jni.free_buffer(args);
@@ -396,7 +396,7 @@ pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[bo
 // A android.net.Uri.
 pub struct Uri { ref: usize }
 
-pub function (x: Uri) is_null(): boolean {
+pub function (x: Uri) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -441,7 +441,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
 // A java.io.File.
 pub struct File { ref: usize }
 
-pub function (x: File) is_null(): boolean {
+pub function (x: File) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

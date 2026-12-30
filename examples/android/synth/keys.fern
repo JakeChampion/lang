@@ -38,7 +38,7 @@ pub function white_note(b: Board, k: i32): i32 {
 
 // The white key `k` has a black key at its right edge. An E and a B have
 // none, and the last key of the board shows none.
-pub function has_black(b: Board, k: i32): boolean {
+pub function has_black(b: Board, k: i32): bool {
   let at = k % 7;
   return at != 2 && at != 6 && k < b.whites - 1;
 }
@@ -73,7 +73,7 @@ pub function note_at(b: Board, x: f64, y: f64): i32 {
 
 // A key from `x0` to `x1` across the keyboard. A black key has the height
 // BLACK_HEIGHT, and a white key has the full height.
-pub struct Key { note: i32, x0: f64, x1: f64, black: boolean }
+pub struct Key { note: i32, x0: f64, x1: f64, black: bool }
 
 // The keys of the board: the white keys, then the black keys, which lie
 // over them.

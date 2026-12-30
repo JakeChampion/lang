@@ -13,7 +13,7 @@ func TestSelfHostTypeinfoAnyChild(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	dir := copySelfHostTree(t)
 	const driver = `import "./typeinfo";
-function erased(t: typeinfo.Type): boolean {
+function erased(t: typeinfo.Type): bool {
   if let typeinfo.TypeErased(_) = t {
     return true;
   }

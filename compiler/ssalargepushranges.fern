@@ -2,7 +2,7 @@ import "core/cmp";
 
 pub struct Interval { low: i32, high: i32 }
 
-pub function valid(r: Interval): boolean {
+pub function valid(r: Interval): bool {
   return r.low >= 0 && r.low <= r.high && r.high <= 1073741824;
 }
 

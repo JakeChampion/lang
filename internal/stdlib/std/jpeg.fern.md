@@ -166,7 +166,7 @@ function zigzag(): i32[] {
 // each number of STEP_BITS bits that starts with a code. Where a longer code
 // starts, the number is less than zero, and less it is the index of a second
 // table for the LONG_BITS bits after them.
-struct Huffman { steps: i32[], ok: boolean }
+struct Huffman { steps: i32[], ok: bool }
 
 // A table with only the end of block, which has no bits.
 function no_table(): Huffman {
@@ -251,7 +251,7 @@ struct Decoder {
   data: u8[],
   width: i32,
   height: i32,
-  progressive: boolean,
+  progressive: bool,
   comps: Component[],
   quant: i32[][],
   dc_tables: Huffman[],
@@ -261,7 +261,7 @@ struct Decoder {
   vmax: i32,
   mcux: i32,
   mcuy: i32,
-  frame: boolean,
+  frame: bool,
   max_pixels: i64,
   // The samples of the image in one row of one MCU, for each factor of 1: 8,
   // 4, 2 or 1.
@@ -271,7 +271,7 @@ struct Decoder {
   // are YCbCr, and with 2 they are YCCK.
   adobe: i32,
   // The pixels of the result are RGBA.
-  opaque: boolean,
+  opaque: bool,
 }
 
 // The size of the image that the decoder gives.
@@ -456,7 +456,7 @@ function frame_size(b: [u8], seg: i32, end: i32): Option[(i32, i32)] {
 
 // The image in `data`, with `size` samples for each 8 of the frame. With
 // `opaque`, it has four bytes for each pixel.
-function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): Result[Pixels, DecodeError] {
+function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: bool): Result[Pixels, DecodeError] {
   let b = copy(data);
   if (!starts_jpeg(b)) {
     return Err(NotJpeg);
@@ -538,12 +538,12 @@ function copy(data: [u8]): u8[] {
   return b.concat(data);
 }
 
-function starts_jpeg(b: [u8]): boolean {
+function starts_jpeg(b: [u8]): bool {
   return b.len() >= 4 && b[0] == 255u8 && b[1] == 216u8;
 }
 
 // A marker with no segment after it: SOI, TEM and the restart markers.
-function standalone(marker: i32): boolean {
+function standalone(marker: i32): bool {
   return marker == 216 || marker == 1 || marker >= 208 && marker <= 215;
 }
 
@@ -566,11 +566,11 @@ function next_marker(b: [u8], at: i32): i32 {
   return -1;
 }
 
-function exif16(data: [u8], at: i32, little: boolean): i32 {
+function exif16(data: [u8], at: i32, little: bool): i32 {
   return if (little) { data[at] as i32 + data[at + 1] as i32 * 256 } else { data[at] as i32 * 256 + data[at + 1] as i32 };
 }
 
-function exif32(data: [u8], at: i32, little: boolean): i32 {
+function exif32(data: [u8], at: i32, little: bool): i32 {
   return if (little) { exif16(data, at, true) + exif16(data, at + 2, true) * 65536 } else { exif16(data, at, false) * 65536 + exif16(data, at + 2, false) };
 }
 
@@ -599,7 +599,7 @@ function tiff_orientation(data: [u8], from: i32, to: i32): i32 {
 }
 
 // True when the segment at the index `at` of `data` is an EXIF segment.
-function is_exif(data: [u8], at: i32): boolean {
+function is_exif(data: [u8], at: i32): bool {
   if (data[at + 1] != 225u8 || at + 10 > data.len()) {
     return false;
   }
@@ -632,12 +632,12 @@ pub function orientation(data: [u8]): i32 {
 
 // The frame markers that this module decodes: baseline, extended and
 // progressive Huffman coding.
-function huffman_frame(marker: i32): boolean {
+function huffman_frame(marker: i32): bool {
   return marker == 192 || marker == 193 || marker == 194;
 }
 
 // The frame markers of lossless and arithmetic coding.
-function other_frame(marker: i32): boolean {
+function other_frame(marker: i32): bool {
   return marker == 195 || marker >= 197 && marker <= 207 && marker != 200 && marker != 204;
 }
 
@@ -764,7 +764,7 @@ function huffman_tables(own d: Decoder, seg: i32, end: i32): Decoder {
   return Decoder { ...d, dc_tables: dcs, ac_tables: acs };
 }
 
-function frame(own d: Decoder, seg: i32, end: i32, progressive: boolean): Result[Decoder, DecodeError] {
+function frame(own d: Decoder, seg: i32, end: i32, progressive: bool): Result[Decoder, DecodeError] {
   let b = d.data;
   if (d.frame) {
     return Err(Corrupt("a second frame"));
@@ -935,7 +935,7 @@ function word_at(b: [u8], at: i32): u32 {
 
 // True when a byte of `w` is 255.
 @inline
-function has_marker(w: u32): boolean {
+function has_marker(w: u32): bool {
   return (w & (w + 0x01010101u32 ^ w) & 0x80808080u32) != 0u32;
 }
 
@@ -982,7 +982,7 @@ struct Coder { dc: i32[], ac: i32[], places: i32[] }
 // coefficients, multiplied by their factors. It stays zero when the block has
 // only its first coefficient, or with `only_first`.
 @noinline
-function read_block(b: u8[], own r: Reader, own work: u8[], c: Coder, only_first: boolean): (Reader, u8[]) {
+function read_block(b: u8[], own r: Reader, own work: u8[], c: Coder, only_first: bool): (Reader, u8[]) {
   if (work.len() < WORK) {
     return (r, work);
   }
@@ -1049,7 +1049,7 @@ function places(d: Decoder, c: Component): i32[] {
 // have one row of MCUs, and each row goes to `image` before the next one
 // replaces it, so that the samples stay in the cache. The function gives the
 // planes, the image, and the offset of the marker after the data of the scan.
-function sequential_scan(d: Decoder, seg: i32, own planes: u8[], own image: u8[], channels: i32, direct: boolean): (u8[], u8[], i32) {
+function sequential_scan(d: Decoder, seg: i32, own planes: u8[], own image: u8[], channels: i32, direct: bool): (u8[], u8[], i32) {
   let b = d.data;
   let (sc, start) = scan_header(d, seg);
   let r = Reader { pos: start, buf: 0u64, cnt: 0, dc: 0, seen: 0 };
@@ -1475,7 +1475,7 @@ function low_pass(own work: u8[], from: i32, to: i32, bias: i32, shift: i32): u8
 // `out` from `at`. Each write of a row also changes the 8 samples after it.
 // `low` is true when the last four values of each row are zero.
 @inline
-function four_rows(own work: u8[], from: i32, low: boolean, own out: u8[], at: i32, w: i32): (u8[], u8[]) {
+function four_rows(own work: u8[], from: i32, low: bool, own out: u8[], at: i32, w: i32): (u8[], u8[]) {
   work = turn(work, from, 0);
   // The bias rounds the result, and moves the samples from -128 up to 0.
   if (low) {
@@ -1840,7 +1840,7 @@ function scaled(a: i32, b: i32): u8 {
 // the black. A decoder that is not `opaque` writes the four levels. An
 // `opaque` decoder writes the red, the green and the blue: the level of
 // an ink is the light that the ink lets through.
-function ink_row(own out: u8[], to: i32, width: i32, opaque: boolean, inks: [u8], key: [u8]): u8[] {
+function ink_row(own out: u8[], to: i32, width: i32, opaque: bool, inks: [u8], key: [u8]): u8[] {
   for x in 0..width {
     let at = to + 4 * x;
     let k = key[x];
@@ -2259,7 +2259,7 @@ function edge(own out: u8[], at: i32, s: Source, y: i32, from: i32, to: i32): u8
 
 // The samples of the image, for `mcux` by `mcuy` units. A row past the edge of
 // the image repeats the last row.
-function planes(s: Source, mcux: i32, mcuy: i32, half: boolean): Planes {
+function planes(s: Source, mcux: i32, mcuy: i32, half: bool): Planes {
   let cw = mcux * 8;
   let w = if (half) { cw * 2 } else { cw };
   let h = if (half) { mcuy * 16 } else { mcuy * 8 };
@@ -2320,7 +2320,7 @@ struct Tokens { list: i32[], counts: i32[] }
 // Each block of each component, in the order of the scan, as tokens. A
 // token is the table << 28, the symbol << 16 and the extra bits of the
 // value. The counts give how often each symbol of each table comes.
-function tokenize(p: Planes, mcux: i32, mcuy: i32, half: boolean, lq: [f32], cq: [f32]): (i32[], i32[]) {
+function tokenize(p: Planes, mcux: i32, mcuy: i32, half: bool, lq: [f32], cq: [f32]): (i32[], i32[]) {
   let zz = turned_zigzag();
   let places = places_of(zz);
   let out = Tokens { list: [], counts: __alloc_i32(4 * SYMBOLS) };
@@ -2689,7 +2689,7 @@ function marker(own out: u8[], m: i32, length: i32): u8[] {
 // The markers before the data of the scan: the start of the image, the
 // JFIF header, the quantization tables, the frame, the Huffman tables and
 // the header of the scan.
-function headers(width: i32, height: i32, half: boolean, lq: [i32], cq: [i32], tables: [Table]): u8[] {
+function headers(width: i32, height: i32, half: bool, lq: [i32], cq: [i32], tables: [Table]): u8[] {
   let zz = zigzag();
   let out: u8[] = [255u8, 216u8];
   out = marker(out, 224, 16);

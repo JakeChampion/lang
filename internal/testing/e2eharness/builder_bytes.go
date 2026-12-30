@@ -1,7 +1,7 @@
 package e2eharness
 
 const BuilderBytesProgram = `import "std/array";
-function same_bytes(a: u8[], b: u8[]): boolean {
+function same_bytes(a: u8[], b: u8[]): bool {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;
     while (i < a.len()) {

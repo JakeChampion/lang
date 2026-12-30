@@ -73,7 +73,7 @@ const KEPT_FILE: string = "/remote-kept";
 
 // `why` tells why the session is over. `again` is the state of the
 // connections after a lost link, or None when the link is not lost.
-struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, edges: screen.Edges, drawn: i64, pushed_ms: i64, open: boolean, streams: boolean, again: Option[again.Again], over: boolean, why: string }
+struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, edges: screen.Edges, drawn: i64, pushed_ms: i64, open: bool, streams: bool, again: Option[again.Again], over: bool, why: string }
 
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
@@ -488,7 +488,7 @@ function check(ctx: usize, wanted: settings.Settings, keys: kept.Kept, remote: [
 
 // A new pairing in place of a session that ended before it opened, when
 // the plan permits one. Else the same session.
-function retry(own end: endpoint.ClientEnd, open: boolean, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan): (endpoint.ClientEnd, settings.Plan) {
+function retry(own end: endpoint.ClientEnd, open: bool, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan): (endpoint.ClientEnd, settings.Plan) {
   if (open || !end.over()) {
     return (end, plan);
   }
@@ -534,7 +534,7 @@ function dial(own end: endpoint.ClientEnd, state: Option[again.Again], now: i64,
 }
 
 // True between two connections after a lost link.
-function waits(a: Option[again.Again]): boolean {
+function waits(a: Option[again.Again]): bool {
   return match (a) { Some(v) => !v.live, None => false };
 }
 

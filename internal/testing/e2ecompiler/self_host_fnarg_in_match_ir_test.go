@@ -54,13 +54,13 @@ func TestSelfHostFnArgInMatchIR(t *testing.T) {
 		return inner.ProcessState.ExitCode()
 	}
 
-	const src = `function count_pred(arr: i32[], pred: (i32) => boolean): i32 {
+	const src = `function count_pred(arr: i32[], pred: (i32) => bool): i32 {
     let h: i32 = 0; let i: i32 = 0;
     while (i < arr.len()) { if (pred(arr[i])) { h = h + 1; } i = i + 1; }
     return h;
 }
-function is_even(x: i32): boolean { return x % 2 == 0; }
-function is_pos(x: i32): boolean { return x > 0; }
+function is_even(x: i32): bool { return x % 2 == 0; }
+function is_pos(x: i32): bool { return x > 0; }
 function main(): i32 {
     match (count_pred([1, 2, 3, 4, 5, 6], is_even)) {
         3 => {

@@ -57,7 +57,7 @@ function test_variants_differ(): test.TestOutcome {
   let (one, _) = drawn(icons.repeat(c, true));
   let (back, _) = drawn(icons.chevron(c, true));
   let (down, _) = drawn(icons.chevron(c, false));
-  return test.assert_eq([edge < filled, one > circle, back > 0 && down > 0].map((b: boolean): string => b.to_string()).join(" "), "true true true");
+  return test.assert_eq([edge < filled, one > circle, back > 0 && down > 0].map((b: bool): string => b.to_string()).join(" "), "true true true");
 }
 
 // The mean column of the pixels of `paint` that are not white, in tenths
@@ -88,7 +88,7 @@ function test_forward_mirrors_back(): test.TestOutcome {
   let (b, _) = drawn(icons.back(c));
   let (f, edge) = drawn(icons.forward(c));
   let same = (b - f).abs() * 20 <= b;
-  return test.assert_eq([same, edge == 0, middle_column(icons.back(c)) < 235, middle_column(icons.forward(c)) > 235].map((x: boolean): string => x.to_string()).join(" "), "true true true true");
+  return test.assert_eq([same, edge == 0, middle_column(icons.back(c)) < 235, middle_column(icons.forward(c)) > 235].map((x: bool): string => x.to_string()).join(" "), "true true true true");
 }
 
 function main(): i32 {

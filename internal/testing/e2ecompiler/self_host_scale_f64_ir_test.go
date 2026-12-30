@@ -18,7 +18,7 @@ const scaleF64IRProg = `function build(n: i32, seed: f64): f64[] {
     }
     return xs;
 }
-function same(a: f64, b: f64): boolean {
+function same(a: f64, b: f64): bool {
     if (a == b) { return true; }
     return a != a && b != b;
 }

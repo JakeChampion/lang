@@ -198,7 +198,7 @@ func handleStatSeekSource(path, out, app string) string {
     match (open_reader(%[1]q)) {
         Err(_) => { return 100; },
         Ok(r) => {
-            let t: boolean = r.isatty();
+            let t: bool = r.isatty();
             r.close();
             if (t) { return 101; }
         }
@@ -206,7 +206,7 @@ func handleStatSeekSource(path, out, app string) string {
     match (open_writer(%[2]q)) {
         Err(_) => { return 102; },
         Ok(w) => {
-            let t: boolean = w.isatty();
+            let t: bool = w.isatty();
             w.close();
             if (t) { return 103; }
         }
@@ -468,7 +468,7 @@ func handleStatSeekWasmSource() string {
     match (open_reader("hello.txt")) {
         Err(_) => { return 100; },
         Ok(r) => {
-            let t: boolean = r.isatty();
+            let t: bool = r.isatty();
             r.close();
             if (t) { return 101; }
         }

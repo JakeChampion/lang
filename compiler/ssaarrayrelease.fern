@@ -4,7 +4,7 @@ import "./ssadecrementmachine" as decrement;
 import "./ssasmallarraymachine" as small;
 import "./ssalargearraymachine" as large;
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   return text.release_storage(output)
     && guards.check(output, false)
     && decrement.check(output, "__fn___fern_arr_dec")

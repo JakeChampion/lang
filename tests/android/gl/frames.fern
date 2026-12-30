@@ -64,7 +64,7 @@ function frame_times(display: usize, surface: usize, frame: i64, count: i32, nam
   return 1;
 }
 
-function same(t: gl.FrameTimes, done: i64, taken: i64, shown: i64): boolean {
+function same(t: gl.FrameTimes, done: i64, taken: i64, shown: i64): bool {
   return t.done_ns == done && t.taken_ns == taken && t.shown_ns == shown;
 }
 

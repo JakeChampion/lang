@@ -38,13 +38,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<url shape predicate>>
 
-<<3 function __url_unreserved(b: i32): boolean>>
+<<3 function __url_unreserved(b: i32): bool>>
 
 <<4 pub function encode(s: string): string>>
 
 <<5 pub function form_encode(s: string): string>>
 
-<<6 function __url_scheme_char(b: i32, first: boolean): boolean>>
+<<6 function __url_scheme_char(b: i32, first: bool): bool>>
 
 <<7 pub function resolve(base: string, reference: string): Result[string, UrlError]>>
 
@@ -81,11 +81,11 @@ import "std/utf8" as utf8;
 import "std/string";
 ```
 
-### `3 function __url_unreserved(b: i32): boolean`
+### `3 function __url_unreserved(b: i32): bool`
 
 ```fern
-<<3 function __url_unreserved(b: i32): boolean>>=
-function __url_unreserved(b: i32): boolean {
+<<3 function __url_unreserved(b: i32): bool>>=
+function __url_unreserved(b: i32): bool {
   if (b >= 65 && b <= 90) {
     return true;
   }
@@ -289,11 +289,11 @@ pub function form_encode(s: string): string {
 }
 ```
 
-### `6 function __url_scheme_char(b: i32, first: boolean): boolean`
+### `6 function __url_scheme_char(b: i32, first: bool): bool`
 
 ```fern
-<<6 function __url_scheme_char(b: i32, first: boolean): boolean>>=
-function __url_scheme_char(b: i32, first: boolean): boolean {
+<<6 function __url_scheme_char(b: i32, first: bool): bool>>=
+function __url_scheme_char(b: i32, first: bool): bool {
   if (b >= 65 && b <= 90) {
     return true;
   }
@@ -309,7 +309,7 @@ function __url_scheme_char(b: i32, first: boolean): boolean {
   return b == 43 || b == 45 || b == 46;
 }
 
-function __url_ip_literal_char(b: i32): boolean {
+function __url_ip_literal_char(b: i32): bool {
   if (b >= 48 && b <= 57) {
     return true;
   }
@@ -325,7 +325,7 @@ function __url_ip_literal_char(b: i32): boolean {
   return b == 58 || b == 46 || b == 37;
 }
 
-function __url_reg_name_char(b: i32): boolean {
+function __url_reg_name_char(b: i32): bool {
   if (__url_unreserved(b)) {
     return true;
   }
@@ -483,7 +483,7 @@ function __drop_last(own segments: string[]): string[] {
   return segments.truncate(segments.len() - 1);
 }
 
-function __joined_path(segments: string[], absolute: boolean): string {
+function __joined_path(segments: string[], absolute: bool): string {
   let out = "";
   let i = 0;
   while (i < segments.len()) {
@@ -808,7 +808,7 @@ pub function query_get(query: string, key: string): Option[string] {
   return None;
 }
 
-pub function query_has(query: string, key: string): boolean {
+pub function query_has(query: string, key: string): bool {
   let n = query.len();
   let pair_start = 0;
   let i = 0;
@@ -907,7 +907,7 @@ pub function query_encode(pairs: (string, string)[]): string {
 
 ```fern
 <<url shape predicate>>=
-pub function (s: string) is_url_like(): boolean {
+pub function (s: string) is_url_like(): bool {
   let rest = "";
   if (s.starts_with("https://")) {
     rest = s.remove_prefix("https://");

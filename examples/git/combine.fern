@@ -215,13 +215,13 @@ function reuse(st: Lines, i: i32, j: i32): Lines {
   return Lines { ...st, flag: flag, lost: lost, plno: plno };
 }
 
-function interesting(st: Lines, i: i32, all: i32): boolean {
+function interesting(st: Lines, i: i32, all: i32): bool {
   return (st.flag[i] & all) != 0 || st.lost[i].len() > 0;
 }
 
 // The first line from `i` that is marked, or that is not marked with
 // `unmarked`: `find_next` of git.
-function find_next(st: Lines, mark: i32, i_in: i32, unmarked: boolean): i32 {
+function find_next(st: Lines, mark: i32, i_in: i32, unmarked: bool): i32 {
   let i = i_in;
   while (i <= st.cnt) {
     let marked = (st.flag[i] & mark) != 0;
@@ -248,7 +248,7 @@ function marked(st: Lines, i: i32, bits: i32): Lines {
 
 // The lines of context around the marked lines, and true when a line is
 // marked: `give_context` of git.
-function give_context(st_in: Lines, context: i32): (Lines, boolean) {
+function give_context(st_in: Lines, context: i32): (Lines, bool) {
   let st = st_in;
   let all = (1 << st.parents) - 1;
   let mark = 1 << st.parents;
@@ -298,7 +298,7 @@ function give_context(st_in: Lines, context: i32): (Lines, boolean) {
 // The marks of the hunks, and true when there is one: `make_hunks` of git.
 // With `dense`, a hunk that has the changes of one parent only, or the
 // same changes from each parent but one, is not shown.
-function make_hunks(st_in: Lines, dense: boolean, context: i32): (Lines, boolean) {
+function make_hunks(st_in: Lines, dense: bool, context: i32): (Lines, bool) {
   let st = st_in;
   let all = (1 << st.parents) - 1;
   let mark = 1 << st.parents;
@@ -374,7 +374,7 @@ function make_hunks(st_in: Lines, dense: boolean, context: i32): (Lines, boolean
 
 // The line with a carriage return at its end after the color reset:
 // `show_line_to_eol` of git.
-function to_eol(line: string, reset: string, lost: boolean): string {
+function to_eol(line: string, reset: string, lost: bool): string {
   let prefix = line.index_of("\x00").unwrap_or(line.len());
   let end = if (lost) { prefix } else { line.len() };
   if (end > 0 && line[end - 1] == b'\r') {
@@ -383,7 +383,7 @@ function to_eol(line: string, reset: string, lost: boolean): string {
   return objects.part(line, 0, prefix) + reset;
 }
 
-function is_alpha(b: u8): boolean {
+function is_alpha(b: u8): bool {
   return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
 }
 
@@ -517,7 +517,7 @@ function dump(t_in: patch.Text, at_call: i32, st: Lines, lb: linediff.Lines, c: 
 // The header of the combined patch of a path: `show_combined_header` of
 // git. A change of mode that is not a deletion has its line without the
 // graph, as in git.
-function header(t_in: patch.Text, at_call: i32, s: store.Store, p: Path, o: patch.Opts, dense: boolean, least: i32, mode_differs: boolean, file_header: boolean, c: Colors): patch.Text {
+function header(t_in: patch.Text, at_call: i32, s: store.Store, p: Path, o: patch.Opts, dense: bool, least: i32, mode_differs: bool, file_header: bool, c: Colors): patch.Text {
   let t = patch.add(t_in, at_call, c.meta + (if (dense) { "diff --cc " } else { "diff --combined " }) + patch.quote_two("", p.path, o.quote_high) + c.reset);
   let index = c.meta + "index ";
   for i in 0..p.parents.len() {
@@ -525,7 +525,7 @@ function header(t_in: patch.Text, at_call: i32, s: store.Store, p: Path, o: patc
   }
   t = patch.add(t, at_call, index + ".." + patch.abbrev_of(s, p.hash, least, o.full_index) + c.reset);
   let deleted = p.mode.len() == 0;
-  let added = !deleted && p.parents.all((q: Parent): boolean => q.status == b'A');
+  let added = !deleted && p.parents.all((q: Parent): bool => q.status == b'A');
   if (mode_differs) {
     if (added) {
       t = patch.add(t, at_call, c.meta + "new file mode " + patch.mode6(p.mode) + c.reset);
@@ -547,14 +547,14 @@ function header(t_in: patch.Text, at_call: i32, s: store.Store, p: Path, o: patc
 
 // The combined patch of one path, as `show_patch_diff` of git writes it,
 // with one graph line for each of its lines. `dense` is `--cc`.
-pub function show(s_in: store.Store, p: Path, o: patch.Opts, dense: boolean, least: i32, t_in: patch.Text): (store.Store, patch.Text) {
+pub function show(s_in: store.Store, p: Path, o: patch.Opts, dense: bool, least: i32, t_in: patch.Text): (store.Store, patch.Text) {
   let (t0, at_call) = patch.call(t_in);
   let t = t0;
   let c = colors_of(o);
   let np = p.parents.len();
   let (s1, result) = patch.blob(s_in, p.mode, p.hash);
   let s = s1;
-  let mode_differs = p.parents.any((q: Parent): boolean => q.mode != p.mode);
+  let mode_differs = p.parents.any((q: Parent): bool => q.mode != p.mode);
   let binary_mode = patch.binary_mode(o, p.path, true);
   let binary = binary_mode == 1 || binary_mode < 0 && patch.is_binary(result);
   let blobs: u8[][] = [];

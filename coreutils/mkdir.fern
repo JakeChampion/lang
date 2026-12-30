@@ -74,9 +74,9 @@ function ancestor_mode(mask: i32): i32 {
   return mode.s_irwxugo() & mode.complement(mask) | 192;
 }
 
-struct Out { s: gnu.Stdio, ok: boolean }
+struct Out { s: gnu.Stdio, ok: bool }
 
-function announce(o: Out, verbose: boolean, dir: string): Out {
+function announce(o: Out, verbose: bool, dir: string): Out {
   if (!verbose) {
     return o;
   }
@@ -91,7 +91,7 @@ function cannot_create(o: Out, dir: string, text: string): Out {
   return report(o, "cannot create directory " + gnu.quote(dir) + ": " + text);
 }
 
-struct Cfg { plan: Plan, ancestor: i32, parents: boolean, verbose: boolean }
+struct Cfg { plan: Plan, ancestor: i32, parents: bool, verbose: bool }
 
 function enterable(dir: string): Option[IoError] {
   match (stat(dir + "/.")) {
@@ -104,7 +104,7 @@ function enterable(dir: string): Option[IoError] {
   }
 }
 
-function make_ancestor(o0: Out, cfg: Cfg, prefix: string): (Out, boolean) {
+function make_ancestor(o0: Out, cfg: Cfg, prefix: string): (Out, bool) {
   let o = o0;
   match (create_dir(prefix, cfg.ancestor)) {
     Ok(_) => {
@@ -196,7 +196,7 @@ function make(o0: Out, cfg: Cfg, dir: string): Out {
     while (i < last) {
       if (fts.is_slash(dir, i)) {
         if (!fts.is_traversed(dir, start, i)) {
-          let step: (Out, boolean) = make_ancestor(o, cfg, slice_unchecked(dir, 0, i) + "");
+          let step: (Out, bool) = make_ancestor(o, cfg, slice_unchecked(dir, 0, i) + "");
           o = step.0;
           if (!step.1) {
             return o;
@@ -210,7 +210,7 @@ function make(o0: Out, cfg: Cfg, dir: string): Out {
   return make_final(o, cfg, dir);
 }
 
-struct Scan { mode_text: string, mode_given: boolean, parents: boolean, verbose: boolean }
+struct Scan { mode_text: string, mode_given: bool, parents: bool, verbose: bool }
 
 function scan_options(): (Scan, string[]) {
   let opts: gnu.Opt[] = [];
@@ -245,7 +245,7 @@ function scan_options(): (Scan, string[]) {
   return (s, g.operands());
 }
 
-function security_context(named: boolean): void {
+function security_context(named: bool): void {
   if (selinux.enabled()) {
     gnu.error("setting a security context is not supported on this system");
     exit(1);

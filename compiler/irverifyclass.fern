@@ -286,7 +286,7 @@ function forms_of(t: i32): string[] {
   return scalar_forms(t).concat(memory_forms(t));
 }
 
-pub function has_rule(t: i32): boolean {
+pub function has_rule(t: i32): bool {
   return t == ir.K_F64_TO_I64 || forms_of(t).len() > 0;
 }
 

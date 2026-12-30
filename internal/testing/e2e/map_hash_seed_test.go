@@ -37,7 +37,7 @@ function main(): i32 {
     // probe and the last-entry rehash must agree with the map's seed.
     let d: i32 = 0;
     while (d < 60) {
-        let okd: boolean = m.contains("key" + d.to_string());
+        let okd: bool = m.contains("key" + d.to_string());
         let md = m.remove("key" + d.to_string());
         if (!okd) { return 8; }
         m = md;

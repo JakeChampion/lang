@@ -284,7 +284,7 @@ function output(own frame: mp3.Frame, begin: i64, start: i64, end: i64, skip: i6
   return seek.Audio { sample_rate: frame.sample_rate, channels: frame.channels, position: start - skip, frames: (end - start) as i32, samples: samples };
 }
 
-function frame_matches(frame: mp3.Frame, index: Index, entry: i32): boolean {
+function frame_matches(frame: mp3.Frame, index: Index, entry: i32): bool {
   return frame.sample_rate == index.info.sample_rate && frame.channels == index.info.channels && frame.bytes_read == index.entries[entry].bytes;
 }
 

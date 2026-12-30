@@ -700,7 +700,7 @@ function suffix_of(q: string): string {
   return slice_unchecked(q, dot + 1, q.len()) + "";
 }
 
-function has_loopback(xs: net.IpAddr[]): boolean {
+function has_loopback(xs: net.IpAddr[]): bool {
   let i = 0;
   while (i < xs.len()) {
     if (xs[i].is_loopback()) {
@@ -756,7 +756,7 @@ function shown(ips: net.IpAddr[]): string {
   return out.join(" ");
 }
 
-function policy_is(s: string, precedence: i32, label: i32): boolean {
+function policy_is(s: string, precedence: i32, label: i32): bool {
   let p = dns.policy_of(addr(s));
   return p.precedence == precedence && p.label == label;
 }
@@ -780,7 +780,7 @@ function test_policy_table(): test.TestOutcome {
   return test.pass();
 }
 
-function scope_is(s: string, scope: i32): boolean {
+function scope_is(s: string, scope: i32): bool {
   return dns.scope_of(addr(s)) == scope;
 }
 
@@ -851,7 +851,7 @@ function answer_of(name: string, data: dns.RData, rtype: i32): Result[dns.Answer
   return Ok(dns.Answer { canonical: name, records: [dns.Record { name: name, rtype: rtype, rclass: dns.CLASS_IN, ttl: 60, data: data }] });
 }
 
-function pair_fails_with(a: Result[dns.Answer, dns.DnsError], aaaa: Result[dns.Answer, dns.DnsError], want: dns.DnsError): boolean {
+function pair_fails_with(a: Result[dns.Answer, dns.DnsError], aaaa: Result[dns.Answer, dns.DnsError], want: dns.DnsError): bool {
   match (dns.combine_pair(a, aaaa)) {
     Ok(_) => {
       return false;
@@ -919,7 +919,7 @@ function test_dial_options(): test.TestOutcome {
   return test.pass();
 }
 
-function prefix_is(aaaa: string, want: string, bits: i32): boolean {
+function prefix_is(aaaa: string, want: string, bits: i32): bool {
   match (dns.nat64_prefix_of(addr(aaaa))) {
     Some(p) => {
       match (net.ipv6(p.bytes)) {

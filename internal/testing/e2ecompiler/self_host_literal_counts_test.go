@@ -19,7 +19,7 @@ const literalCountsProgram = `@noinline function grow(x: i32): i32[] {
 
 enum Node { Leaf(string), Pair(Node[]), One(Node[]) }
 
-function walk[T](n: Node, own acc: T, visit: (string, own T) => T, enter: (Node) => boolean): T {
+function walk[T](n: Node, own acc: T, visit: (string, own T) => T, enter: (Node) => bool): T {
   if (!enter(n)) {
     return acc;
   }
@@ -39,7 +39,7 @@ function walk[T](n: Node, own acc: T, visit: (string, own T) => T, enter: (Node)
   }
 }
 
-function walk_all[T](ns: Node[], own acc: T, visit: (string, own T) => T, enter: (Node) => boolean): T {
+function walk_all[T](ns: Node[], own acc: T, visit: (string, own T) => T, enter: (Node) => bool): T {
   for k in ns {
     acc = walk(k, acc, visit, enter);
   }
@@ -50,7 +50,7 @@ function keep(s: string, own names: string[]): string[] {
   return names.append(s);
 }
 
-function all(n: Node): boolean {
+function all(n: Node): bool {
   return true;
 }
 

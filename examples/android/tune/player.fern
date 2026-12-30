@@ -43,7 +43,7 @@ pub struct Device {
   grant: () => void,
   roots: string[],
   names: (string) => string[],
-  is_dir: (string) => boolean,
+  is_dir: (string) => bool,
   demo: () => string[],
   now: () => i64,
   dirs: (string) => string[],
@@ -53,11 +53,11 @@ pub struct Device {
   keep_lists: (string) => void,
   keep_prefs: (string) => void,
   keep_place: (string) => void,
-  write_bytes: (string, u8[]) => boolean,
-  ask_write: (string) => boolean,
+  write_bytes: (string, u8[]) => bool,
+  ask_write: (string) => bool,
   to_back: () => void,
   asked: () => tune.Msg[],
-  write_text: (string, string) => boolean,
+  write_text: (string, string) => bool,
   kept: (string) => u8[],
   put: (string, u8[]) => void,
   show: (tune.Now) => void,
@@ -123,7 +123,7 @@ function opened(dev: Device, m: tune.Model, i: i32): Option[Opened] {
 // The file of the track `i` with the tags of the draft of `m`, written. It
 // is false for a format that the player does not write, and for a file
 // that the phone does not let the app write.
-function wrote_tags(dev: Device, m: tune.Model, i: i32): boolean {
+function wrote_tags(dev: Device, m: tune.Model, i: i32): bool {
   if (i < 0 || i >= m.tracks.len()) {
     return false;
   }
@@ -158,7 +158,7 @@ function lyrics(dev: Device, path: string, words: string): tune.Line[] {
 // The deck reads a window of the file at a time, so a long file does not
 // fill the memory or hold up the screen when it starts. Its first bytes
 // are the start of the file, with the tags.
-function loaded(dev: Device, own m: tune.Model, i: i32, follow: boolean): Player {
+function loaded(dev: Device, own m: tune.Model, i: i32, follow: bool): Player {
   let Some(o) = opened(dev, m, i) else {
     dev.close(m.sound);
     return wrap(tune.update(tune.Model { ...m, sound: tune.no_sound(), pending: [] }, tune.Failed("Tune cannot play " + m.tracks[i].title)));
@@ -328,7 +328,7 @@ function cover_bytes(image: Option[draw.Image]): u8[] {
 }
 
 // A width and a height that a picture of a row can have.
-function sized(w: i32, h: i32): boolean {
+function sized(w: i32, h: i32): bool {
   return w > 0 && h > 0 && w <= 4096 && h <= 4096;
 }
 
@@ -792,5 +792,5 @@ function step(dev: Device, own p: Player, msg: tune.Msg): own Player {
 }
 
 pub function program(dev: Device): ui.Program[Player, tune.Msg] {
-  return ui.program((p: Player, s: ui.Screen): ui.El[tune.Msg] => tune.view(p.model, s), (own p: Player, msg: tune.Msg): own Player => step(dev, p, msg)).with_tick((p: Player): i32 => tune.beat(p.model), tune.Beat).with_back((p: Player): Option[tune.Msg] => tune.back(p.model)).with_theme_of((p: Player, dark: boolean): ui.Theme => tune.theme(p.model, dark)).with_close((own p: Player): own Player => wrap(closed(dev, p.model)));
+  return ui.program((p: Player, s: ui.Screen): ui.El[tune.Msg] => tune.view(p.model, s), (own p: Player, msg: tune.Msg): own Player => step(dev, p, msg)).with_tick((p: Player): i32 => tune.beat(p.model), tune.Beat).with_back((p: Player): Option[tune.Msg] => tune.back(p.model)).with_theme_of((p: Player, dark: bool): ui.Theme => tune.theme(p.model, dark)).with_close((own p: Player): own Player => wrap(closed(dev, p.model)));
 }

@@ -5,7 +5,7 @@ import "testing"
 const f32LiteralSrc = `import "std/f64";
 import "std/i32";
 function id[T](x: T): T { return x; }
-function pick[T](c: boolean, a: T, b: T): T { return if (c) { a } else { b }; }
+function pick[T](c: bool, a: T, b: T): T { return if (c) { a } else { b }; }
 function half(x: f32): f32 { return x / 2.0; }
 function tag(n: i32): f32 { return match (n) { 0 => 0.25f32, _ => id(1.5f32) }; }
 function main(): i32 {

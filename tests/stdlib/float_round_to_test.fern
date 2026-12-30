@@ -37,7 +37,7 @@ function test_f32(): test.TestOutcome {
   return test.assert_eq_f64_near((3.14159 as f32).round_to(2) as f64, 3.14, 0.001);
 }
 
-function float_near(a: f64, b: f64): boolean {
+function float_near(a: f64, b: f64): bool {
   let d = a - b;
   if (d < 0.0) {
     d = 0.0 - d;

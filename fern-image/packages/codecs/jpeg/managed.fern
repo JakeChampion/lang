@@ -18,7 +18,7 @@ pub struct ManagedLimits { rgb: rgb.RgbLimits, exif: exif.ExifLimits, app2: icc_
 pub struct ManagedPlan { rgb: rgb.RgbPlan, exif: Option[exif.ExifInfo], source: Option[matrix_model.ForwardData], transform: Option[srgb_image.ImagePlan] }
 
 // `managed` is true when the pixels are encoded sRGB from an ICC transform, and false when they are the device RGB of a file with no profile.
-pub struct ManagedImage { image: pixels.Image, exif: Option[exif.ExifInfo], managed: boolean }
+pub struct ManagedImage { image: pixels.Image, exif: Option[exif.ExifInfo], managed: bool }
 
 pub function default_limits(): ManagedLimits {
   return ManagedLimits { rgb: rgb.default_limits(), exif: exif.default_limits(), app2: icc_app2.default_limits(), model: matrix_model.default_limits(), eval: matrix_trc_eval.default_limits(), max_table_bytes: srgb_image.table_bytes(), image: srgb_image.default_limits() };
@@ -38,7 +38,7 @@ function transform_error(error: srgb_image.ImageError): ManagedError {
 
 // The decode plan and the transform plan are separate logical byte sums.
 // Only Relative intent is admitted, also for a file with no profile.
-pub function inspect(input: [u8], intent: envelope.Intent, limits: ManagedLimits, cancelled: () => boolean): Result[ManagedPlan, ManagedError] {
+pub function inspect(input: [u8], intent: envelope.Intent, limits: ManagedLimits, cancelled: () => bool): Result[ManagedPlan, ManagedError] {
   if (intent != envelope.Intent.Relative) {
     return Err(ManagedError.Model(matrix_model.ModelError.Intent));
   }
@@ -55,7 +55,7 @@ pub function inspect(input: [u8], intent: envelope.Intent, limits: ManagedLimits
 }
 
 // Decision 0003, steps 1 to 9. The pixels keep their stored orientation.
-pub function decode(input: [u8], filter: chroma.Filter, intent: envelope.Intent, limits: ManagedLimits, cancelled: () => boolean): Result[ManagedImage, ManagedError] {
+pub function decode(input: [u8], filter: chroma.Filter, intent: envelope.Intent, limits: ManagedLimits, cancelled: () => bool): Result[ManagedImage, ManagedError] {
   let plan = inspect(input, intent, limits, cancelled)?;
   let decoded = match (rgb.decode_icc(input, filter, limits.rgb, limits.exif, limits.app2, cancelled)) { Ok(v) => v, Err(e) => { return Err(decode_error(e)); } };
   let Some(source) = plan.source else {

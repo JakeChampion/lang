@@ -80,7 +80,7 @@ pub enum Event {
   Joined(string),
   Left(string),
   ReadAsked(Request),
-  WriteAsked(Request, u8[], boolean, boolean),
+  WriteAsked(Request, u8[], bool, bool),
   ExecuteAsked(string, i32),
   Sent(string, i32),
 }
@@ -101,7 +101,7 @@ pub enum Command {
   Add(Service),
   // An advertisement with the UUIDs of these services. With true, the
   // scan response has the name of the phone.
-  Advertise(uuid.Uuid[], boolean),
+  Advertise(uuid.Uuid[], bool),
   Respond { address: string, id: i32, status: i32, offset: i32, value: u8[] },
   Notify { address: string, ch: queue.Characteristic, value: u8[] },
   Shut,
@@ -137,12 +137,12 @@ pub const DATA_TOO_LARGE: i32 = 1;
 // `Adding` has the index of the service that the server takes now.
 // `Starting` is true while the advertisement that starts has the name of
 // the phone. `Failed` has the cause for the person.
-pub enum Stage { Off, Opening, Adding(i32), Starting(boolean), On, Failed(string) }
+pub enum Stage { Off, Opening, Adding(i32), Starting(bool), On, Failed(string) }
 
 // A central that has a connection: the values that it asked for, and
 // whether a notification to it is on its way. `level_due` is true when the
 // battery level changed and the central does not have the new one.
-pub struct Central { address: string, rate: queue.Mode, level: queue.Mode, busy: boolean, level_due: boolean }
+pub struct Central { address: string, rate: queue.Mode, level: queue.Mode, busy: bool, level_due: bool }
 
 pub struct Simulator {
   stage: Stage,
@@ -256,7 +256,7 @@ function mode_of(value: [u8]): Result[queue.Mode, i32] {
 // status for a write that the phone refuses. The only thing that a
 // central can write is the descriptor 2902 of a characteristic that
 // notifies.
-function written(c: Central, r: Request, value: [u8], prepared: boolean): Result[Central, i32] {
+function written(c: Central, r: Request, value: [u8], prepared: bool): Result[Central, i32] {
   if (prepared) {
     return Err(REQUEST_NOT_SUPPORTED);
   }
@@ -293,7 +293,7 @@ function joined(own s: Simulator, address: string): (Simulator, i32) {
   return (Simulator { ...s, centrals: s.centrals.append(new_central(address)) }, k);
 }
 
-function write(own s0: Simulator, now: i64, r: Request, value: [u8], respond: boolean, prepared: boolean): (Simulator, Command[]) {
+function write(own s0: Simulator, now: i64, r: Request, value: [u8], respond: bool, prepared: bool): (Simulator, Command[]) {
   let (s, k) = joined(s0, r.address);
   let before = s.deadline().is_some();
   let status = SUCCESS;
@@ -468,7 +468,7 @@ function event(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
 }
 
 // True from Start to Stop, and false after a failure.
-pub function (s: Simulator) running(): boolean {
+pub function (s: Simulator) running(): bool {
   return match (s.stage) {
     Off => false,
     Failed(_) => false,

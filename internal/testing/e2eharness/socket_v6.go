@@ -34,7 +34,7 @@ function port_of(from: u8[]): i32 {
 }
 
 // The sender record names ::1 as family 6.
-function is_lo6(from: u8[]): boolean {
+function is_lo6(from: u8[]): bool {
     if (from[0] != 6u8 || from[16] != 1u8) { return false; }
     let i: i32 = 1;
     while (i < 16) {
@@ -45,7 +45,7 @@ function is_lo6(from: u8[]): boolean {
 }
 
 // The host has no IPv6: EAFNOSUPPORT, or wasmtime's not-supported.
-function no_v6(rc: i32): boolean {
+function no_v6(rc: i32): bool {
     if (target_os() == "darwin") { return rc == 0 - 47; }
     if (target_os() == "wasi") { return rc == 0 - 5 || rc == 0 - 58; }
     return rc == 0 - 97;
@@ -169,7 +169,7 @@ function lo6(port: i32): net.SocketAddr {
 }
 
 // The host has no IPv6: EAFNOSUPPORT, or wasmtime's not-supported.
-function no_v6(e: net.NetError): boolean {
+function no_v6(e: net.NetError): bool {
     return e.errno() == errno.EAFNOSUPPORT || e.errno() == errno.ENOTSUP;
 }
 

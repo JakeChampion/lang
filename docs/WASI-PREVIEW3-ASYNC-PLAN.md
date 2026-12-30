@@ -128,7 +128,7 @@ verified in `component_test.go`):
 component, lifted with the async option under its name in kebab case
 (`async function scale_by(x: f32, k: i32): f32` exports `scale-by: async
 func(x: f32, k: s32) -> f32`). Its parameters and result are the scalars
-`boolean`, `u8`, `i32`, `u32`, `i64`, `u64`, `f32` and `f64`, or no result.
+`bool`, `u8`, `i32`, `u32`, `i64`, `u64`, `f32` and `f64`, or no result.
 Anything else, an async method or generic, or a name with no kebab-case form
 is refused, as is any async export on `wasm32-wasi-http`, whose proxy world
 exports only the handler.

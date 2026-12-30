@@ -19,11 +19,11 @@ function mk[T](): T {
 
 function main(): void {
   let a = [mk(), one(1, 2)];
-  let b: boolean = one();
+  let b: bool = one();
   let p = Pt { x: 1 };
-  let c: boolean = p.get(1, 2);
+  let c: bool = p.get(1, 2);
   let f = (x: i32): i32 => x;
-  let d: boolean = f(1, 2);
+  let d: bool = f(1, 2);
   let s = "ab";
-  let e: boolean = s.len(1);
+  let e: bool = s.len(1);
 }

@@ -73,7 +73,7 @@ function fnv(b: u8[]): i64 {
   return h;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

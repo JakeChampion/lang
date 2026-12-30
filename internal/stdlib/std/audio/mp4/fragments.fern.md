@@ -34,7 +34,7 @@ pub struct Scan { budget: boxes.Budget, packets: i32, max_packets: i32, max_byte
 
 pub struct Fragment { box: boxes.Box, at: i64 }
 
-struct Header { track: u32, base: i64, description: u32, duration: u32, bytes: u32, empty: boolean }
+struct Header { track: u32, base: i64, description: u32, duration: u32, bytes: u32, empty: bool }
 
 struct Run { at: i64, position: i64, packets: tables.Packet[] }
 
@@ -115,7 +115,7 @@ function sequence(input: [u8], mfhd: boxes.Box): Result[i64, pcm.AudioError] {
   return Ok(wire.be(input, mfhd.data + 4, 4) as i64);
 }
 
-function field(input: [u8], at: i32, present: boolean, fallback: u32): (i32, u32) {
+function field(input: [u8], at: i32, present: bool, fallback: u32): (i32, u32) {
   if (present) {
     return (at + 4, wire.be(input, at, 4) as u32);
   }
@@ -187,7 +187,7 @@ function signed(value: u64): i64 {
 // Check the run layout, then build one packet per sample. Runs of tracks that
 // are not indexed only advance the data offset.
 // fern-lint: allow cyclomatic-complexity
-function sample_run(input: [u8], trun: boxes.Box, header: Header, tracked: boolean, descriptions: i32, media: [tables.Media], ordered: boolean, own run: Run, own scan: Scan): Result[(Scan, Run), pcm.AudioError] {
+function sample_run(input: [u8], trun: boxes.Box, header: Header, tracked: bool, descriptions: i32, media: [tables.Media], ordered: bool, own run: Run, own scan: Scan): Result[(Scan, Run), pcm.AudioError] {
   if (trun.data < 0 || trun.end > input.len() || trun.end < trun.data) {
     return Err(pcm.Header);
   }
@@ -277,7 +277,7 @@ function end(packets: [tables.Packet]): i64 {
 }
 
 // Append the runs of one track fragment and return where its data ends.
-function track_fragment(input: [u8], moof: Fragment, traf: boxes.Box, previous: i64, defaults: [Defaults], own targets: Target[], media: [tables.Media], ordered: boolean, own scan: Scan): Result[(Scan, Target[], i64), pcm.AudioError] {
+function track_fragment(input: [u8], moof: Fragment, traf: boxes.Box, previous: i64, defaults: [Defaults], own targets: Target[], media: [tables.Media], ordered: bool, own scan: Scan): Result[(Scan, Target[], i64), pcm.AudioError] {
   let (budget, children) = boxes.children(input, traf.data, traf.end, scan.budget)?;
   scan = Scan { ...scan, budget: budget };
   let header = track_header(input, boxes.required(children, "tfhd")?, moof, previous, scan.file_bytes, defaults)?;

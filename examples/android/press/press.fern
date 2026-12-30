@@ -35,12 +35,12 @@ pub const PREVIEW: i32 = 960;
 pub struct Picked { name: string, bytes: i32, image: draw.Image, preview: draw.Image, frames: draw.Image[], delays: i32[] }
 
 // The image is an animation.
-pub function animated(p: Picked): boolean {
+pub function animated(p: Picked): bool {
   return p.frames.len() > 1;
 }
 
 // The formats that keep an animation: APNG, animated WebP and GIF.
-pub function animates(f: i32): boolean {
+pub function animates(f: i32): bool {
   return f == PNG || f == WEBP || f == GIF;
 }
 
@@ -55,7 +55,7 @@ function frames_for(p: Picked, format: i32): (draw.Image[], i32[]) {
 // The choices of the person: the format, the quality from 1 to 100, the
 // size in percent of the sides, all the chroma samples for JPEG, lossless
 // WebP, and the colors and the dithering of GIF.
-pub struct Settings { format: i32, quality: i32, scale: i32, full_chroma: boolean, lossless: boolean, colors: i32, dither: boolean }
+pub struct Settings { format: i32, quality: i32, scale: i32, full_chroma: bool, lossless: bool, colors: i32, dither: bool }
 
 pub function settings(): Settings {
   return Settings { format: JPEG, quality: 75, scale: 100, full_chroma: false, lossless: false, colors: 256, dither: true };
@@ -67,14 +67,14 @@ pub struct Output { format: i32, bytes: u8[], width: i32, height: i32, frames: i
 
 // The work of a worker: the settings of `generation` for the frames, one
 // for a still image.
-pub struct Job { generation: i32, frames: draw.Image[], delays: i32[], settings: Settings, opaque: boolean }
+pub struct Job { generation: i32, frames: draw.Image[], delays: i32[], settings: Settings, opaque: bool }
 
 // What the program asks of the phone after a message. `effects` does it.
 pub enum Want { Nothing, Pick, Webp(i32, draw.Image[], i32[]), Preview(Output), Keep, Send }
 
 pub struct Model {
   source: Option[Picked],
-  opaque: boolean,
+  opaque: bool,
   settings: Settings,
   output: Option[Output],
   shown: draw.Image,
@@ -83,7 +83,7 @@ pub struct Model {
   generation: i32,
   done: i32,
   quiet: i32,
-  busy: boolean,
+  busy: bool,
   job: Option[Job],
   want: Want,
   note: string,
@@ -123,11 +123,11 @@ pub enum Msg {
 // `save` and `share` take the name, the MIME type, the folder and the bytes
 // of a file.
 pub struct Device {
-  pick: () => boolean,
+  pick: () => bool,
   decode: (u8[], i32, i32) => Option[draw.Image],
-  webp: (draw.Image, i32, boolean) => Option[u8[]],
-  save: (string, string, string, u8[]) => boolean,
-  share: (string, string, string, u8[]) => boolean,
+  webp: (draw.Image, i32, bool) => Option[u8[]],
+  save: (string, string, string, u8[]) => bool,
+  share: (string, string, string, u8[]) => bool,
 }
 
 // The ticks of no change before a new encoding starts, so that a slider
@@ -311,7 +311,7 @@ function png_options(): png.Options {
 
 // The file of `img` in a format that Fern encodes, or no bytes when the
 // encoder refuses it.
-pub function encoded(img: draw.Image, s: Settings, opaque: boolean): u8[] {
+pub function encoded(img: draw.Image, s: Settings, opaque: bool): u8[] {
   if (s.format == QOI) {
     let made = if (opaque) { qoi.encode_rgb8(img.width, img.height, pixels.rgb(img)) } else { qoi.encode_rgba8(img.width, img.height, pixels.unpremultiplied(img)) };
     return match (made) {

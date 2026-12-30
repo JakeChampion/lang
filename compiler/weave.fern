@@ -30,7 +30,7 @@ function users_of(u: UsedIn, name: string): string[] {
   return util.sorted_strings(out);
 }
 
-function has(xs: string[], s: string): boolean {
+function has(xs: string[], s: string): bool {
   for x in xs {
     if (x == s) {
       return true;
@@ -39,7 +39,7 @@ function has(xs: string[], s: string): boolean {
   return false;
 }
 
-function marker(continuation: boolean): string {
+function marker(continuation: bool): string {
   if (continuation) {
     return "+≡";
   }
@@ -160,7 +160,7 @@ pub function weave_html(src: string): string {
     + "</head>\n<body>\n<main>\n" + toc_html(d) + body + index_html(d, u) + "</main>\n</body>\n</html>\n";
 }
 
-function chunk_html(d: literate.Doc, b: literate.Block, continuation: boolean, users: string[]): string {
+function chunk_html(d: literate.Doc, b: literate.Block, continuation: bool, users: string[]): string {
   let id = "";
   if (!continuation) {
     id = " id=\"" + chunk_anchor(b.name) + "\"";
@@ -217,7 +217,7 @@ function chunk_anchor(name: string): string {
   }
 }
 
-function is_alphanumeric(c: u8): boolean {
+function is_alphanumeric(c: u8): bool {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9';
 }
 
@@ -441,7 +441,7 @@ function quote_html(lines: string[], i: i32): (string, i32) {
   return ("<blockquote>" + s + "</blockquote>\n", k);
 }
 
-function list_html(lines: string[], i: i32, unordered: boolean): (string, i32) {
+function list_html(lines: string[], i: i32, unordered: bool): (string, i32) {
   let tag = "ol";
   if (unordered) {
     tag = "ul";
@@ -481,7 +481,7 @@ function heading_level(t: string): i32 {
   return 0;
 }
 
-function is_thematic_break(t: string): boolean {
+function is_thematic_break(t: string): bool {
   if (t.len() < 3) {
     return false;
   }
@@ -489,7 +489,7 @@ function is_thematic_break(t: string): boolean {
   return (c == b'-' || c == b'*' || c == b'_') && run_len(t, c) == t.len();
 }
 
-function is_unordered_item(t: string): boolean {
+function is_unordered_item(t: string): bool {
   return t.len() >= 2 && (t[0] == b'-' || t[0] == b'*' || t[0] == b'+') && t[1] == b' ';
 }
 
@@ -508,7 +508,7 @@ function ordered_item(t: string): string {
   return slice_unchecked(t, k, t.len()).to_owned();
 }
 
-function is_space(c: u8): boolean {
+function is_space(c: u8): bool {
   return c == b' ' || c == b'\t' || c == b'\r' || c == 12;
 }
 
@@ -587,7 +587,7 @@ function delimited(s: string, d: string, open: string, close: string): string {
   return out + slice_unchecked(s, run, s.len());
 }
 
-function at(s: string, i: i32, d: string): boolean {
+function at(s: string, i: i32, d: string): bool {
   return i + d.len() <= s.len() && util.str_eq_at(s, i, d);
 }
 
@@ -637,7 +637,7 @@ function index_from(s: string, from: i32, c: u8): Option[i32] {
 
 // A browser drops leading control bytes and spaces, and every tab and line
 // break, before it reads the scheme.
-function safe_link_url(url: string): boolean {
+function safe_link_url(url: string): bool {
   let scheme = "";
   let i = 0;
   while (i < url.len()) {
@@ -659,15 +659,15 @@ function safe_link_url(url: string): boolean {
   return true;
 }
 
-function is_keyword(w: string): boolean {
+function is_keyword(w: string): bool {
   return has(["function", "fn", "let", "const", "return", "if", "else", "while", "for", "in", "match", "struct", "enum", "type", "pub", "import", "as", "own", "fip", "fbip", "async", "defer", "errdefer", "break", "continue", "true", "false"], w);
 }
 
-function is_type_name(w: string): boolean {
-  return has(["i32", "i64", "f32", "f64", "f32x4", "f64x2", "u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "u8", "u16", "i16", "u32", "u64", "usize", "char", "bool", "boolean", "string", "void", "Option", "Result", "Cell"], w);
+function is_type_name(w: string): bool {
+  return has(["i32", "i64", "f32", "f64", "f32x4", "f64x2", "u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "u8", "u16", "i16", "u32", "u64", "usize", "char", "bool", "string", "void", "Option", "Result", "Cell"], w);
 }
 
-function is_word(c: u8): boolean {
+function is_word(c: u8): bool {
   return c == b'_' || is_alphanumeric(c);
 }
 

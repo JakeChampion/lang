@@ -22,7 +22,7 @@ An established extent permits isolated-frame decode and the final frame of a str
 import "std/audio/mp3/header";
 import "std/audio/pcm";
 
-pub struct Search { next: i32, first: i32, signature: i32, rate: i32, mono: boolean, padding: i32, slot: i32, side: i32, eof: boolean }
+pub struct Search { next: i32, first: i32, signature: i32, rate: i32, mono: bool, padding: i32, slot: i32, side: i32, eof: bool }
 
 pub enum Probe { Found(i32), Need(Search, i32), Pending(Search) }
 
@@ -32,13 +32,13 @@ pub function begin(h: header.Header): Search {
 }
 
 // `layer` and `version` are the two-bit header fields. `side` counts the bytes every frame holds after its header and CRC.
-pub function layered(layer: i32, version: i32, rate_index: i32, mono: boolean, padding: i32, crc: boolean, side: i32): Search {
+pub function layered(layer: i32, version: i32, rate_index: i32, mono: bool, padding: i32, crc: bool, side: i32): Search {
   let slot = if (layer == 3) { 4 } else { 1 };
   let first = 4 + side + (if (crc) { 2 } else { 0 });
   return Search { next: first, first: first, signature: 224 | version << 3 | layer << 1, rate: rate_index << 2, mono: mono, padding: padding * slot, slot: slot, side: side, eof: false };
 }
 
-function compatible(input: [u8], at: i32, state: Search): boolean {
+function compatible(input: [u8], at: i32, state: Search): bool {
   return at >= 0 && at <= input.len() - 4 && input[at] == 255 && (input[at + 1] as i32 & 254) == state.signature && (input[at + 2] as i32 & 252) == state.rate && (input[at + 3] & 3u8) != 2u8 && input[at + 3] as i32 >> 6 == 3 == state.mono;
 }
 
@@ -50,16 +50,16 @@ function ceiling(maximum: i32): i32 {
   return if (maximum > 1073741820) { 1073741820 } else { maximum };
 }
 
-function valid_search(state: Search, eof: boolean): boolean {
+function valid_search(state: Search, eof: bool): bool {
   return state.first >= 4 && state.next >= state.first && (state.slot == 1 || state.slot == 4) && (state.padding == 0 || state.padding == state.slot) && (!state.eof || eof);
 }
 
-function at_eof(state: Search, eof: boolean): Search {
+function at_eof(state: Search, eof: bool): Search {
   // Physical EOF can identify trailing metadata and shorten the audio view.
   return if (eof && !state.eof) { Search { ...state, next: state.first, eof: true } } else { state };
 }
 
-function following(input: [u8], state: Search, next: i32, eof: boolean): Option[Probe] {
+function following(input: [u8], state: Search, next: i32, eof: bool): Option[Probe] {
   let base = next - state.padding;
   if (base % state.slot != 0) {
     return None;
@@ -84,7 +84,7 @@ function following(input: [u8], state: Search, next: i32, eof: boolean): Option[
   return None;
 }
 
-pub function probe(input: [u8], state: Search, maximum: i32, eof: boolean): Result[Probe, pcm.AudioError] {
+pub function probe(input: [u8], state: Search, maximum: i32, eof: bool): Result[Probe, pcm.AudioError] {
   let maximum = ceiling(maximum);
   if (maximum < 1) {
     return Err(pcm.Limit);

@@ -10,7 +10,7 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const ownedLocalMatchDecls = `struct Window { bytes: u8[], ready: boolean }
+const ownedLocalMatchDecls = `struct Window { bytes: u8[], ready: bool }
 struct Index { entries: i64[], limit: i32 }
 struct Cursor { index: Index, entry: i32, target: i64, window: Option[Window] }
 function take(own index: Index, entry: i32, target: i64, own w: Window): Result[(Cursor, i32), string] { return Ok((Cursor { index: index, entry: entry, target: target, window: None }, w.bytes.len())); }
@@ -37,11 +37,11 @@ func ownedLocalMatchCases(t *testing.T, bin string, runner []string, dir string)
 		{"borrowed-reassignment", "own value: Option[Window], other: Window", "i32", `let current = match (value) { Some(w) => w, None => Window { bytes: [], ready: false } }; current = other; return consume(current);`, true},
 		{"payload-reassigned", "own value: Option[Window], other: Window", "i32", `let current = match (value) { Some(w) => { w = other; w }, None => Window { bytes: [], ready: false } }; return consume(current);`, true},
 		{"captured-source", "own value: Option[Window]", "i32", `let later = () => match (value) { Some(w) => w.bytes.len(), None => 0 }; let current = match (value) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current) + later();`, true},
-		{"variant-in-a-value-if", "flag: boolean", "i32", `let value: Option[Window] = if (flag) { Some(Window { bytes: [1u8], ready: true }) } else { None }; let current = match (value) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current);`, false},
-		{"variant-in-a-literal-field", "flag: boolean", "i32", `let cursor = Cursor { index: Index { entries: [0i64], limit: 1 }, entry: 0, target: 0i64, window: if (flag) { Some(Window { bytes: [1u8], ready: true }) } else { None } }; let Cursor { index, entry, target, window } = cursor; let current = match (window) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current) + index.limit + entry + target as i32;`, false},
-		{"borrowed-variant-in-a-value-if", "flag: boolean, other: Window", "i32", `let value: Option[Window] = if (flag) { Some(other) } else { None }; let current = match (value) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current);`, true},
-		{"borrowed-call-in-a-variant", "flag: boolean, other: Window", "i32", `let value: Option[Window] = if (flag) { Some(borrowed(other)) } else { None }; let current = match (value) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current);`, true},
-		{"guarded-fallback", "own value: Option[Window], flag: boolean", "i32", `let current = match (value) { Some(w) when flag => w, Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current);`, false},
+		{"variant-in-a-value-if", "flag: bool", "i32", `let value: Option[Window] = if (flag) { Some(Window { bytes: [1u8], ready: true }) } else { None }; let current = match (value) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current);`, false},
+		{"variant-in-a-literal-field", "flag: bool", "i32", `let cursor = Cursor { index: Index { entries: [0i64], limit: 1 }, entry: 0, target: 0i64, window: if (flag) { Some(Window { bytes: [1u8], ready: true }) } else { None } }; let Cursor { index, entry, target, window } = cursor; let current = match (window) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current) + index.limit + entry + target as i32;`, false},
+		{"borrowed-variant-in-a-value-if", "flag: bool, other: Window", "i32", `let value: Option[Window] = if (flag) { Some(other) } else { None }; let current = match (value) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current);`, true},
+		{"borrowed-call-in-a-variant", "flag: bool, other: Window", "i32", `let value: Option[Window] = if (flag) { Some(borrowed(other)) } else { None }; let current = match (value) { Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current);`, true},
+		{"guarded-fallback", "own value: Option[Window], flag: bool", "i32", `let current = match (value) { Some(w) when flag => w, Some(w) => w, None => Window { bytes: [], ready: false } }; return consume(current);`, false},
 	}
 
 	for _, tc := range cases {
@@ -89,7 +89,7 @@ func TestSelfHostOwnedLocalMatchWasm(t *testing.T) {
 func TestSelfHostOwnedLocalMatchRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedLocalMatchDecls + `
-function run(own bytes: u8[], flag: boolean): Result[i32, string] {
+function run(own bytes: u8[], flag: bool): Result[i32, string] {
  let cursor = Cursor { index: Index { entries: [0i64], limit: 1 }, entry: 0, target: 0i64, window: if (flag) { Some(Window { bytes: bytes, ready: flag }) } else { None } };
  let Cursor { index, entry, target, window } = cursor;
  let current = match (window) { Some(value) => value, None => make(index.entries[entry], index.limit)? };

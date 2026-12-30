@@ -71,7 +71,7 @@ function all(outcomes: test.TestOutcome[]): test.TestOutcome {
   return test.pass();
 }
 
-function holds(fact: boolean, otherwise: string): test.TestOutcome {
+function holds(fact: bool, otherwise: string): test.TestOutcome {
   return if (fact) { test.pass() } else { test.fail(otherwise) };
 }
 
@@ -101,7 +101,7 @@ function test_challenge(): test.TestOutcome {
 }
 
 // One record of a directory listing: a directory with the name "docs".
-function record(name: string, dir: boolean, size: i64, next: i32): u8[] {
+function record(name: string, dir: bool, size: i64, next: i32): u8[] {
   let wide = ntlm.utf16(name);
   let out = ntlm.put32(ntlm.put32([], next as i64), 0i64);
   // 2026-11-22 in the 100 ns units of Windows, for each of the four times.
@@ -151,7 +151,7 @@ function test_top_of_server(): test.TestOutcome {
   return all([
     test.assert_eq(at(top, "") + " " + at(top, "/") + " " + at(top, "media") + " " + at(top, "media/a/b"), "| | media| media|a/b"),
     test.assert_eq(at(media, "") + " " + at(media, "a/b") + " " + at(smb.Server { ...top, share: "\\media\\Films" }, "a"), "media| media|a/b media|Films/a"),
-    test.assert_eq(notes.filter((r: Result[void, string]): boolean => r.err().unwrap_or("") == note).len(), notes.len()),
+    test.assert_eq(notes.filter((r: Result[void, string]): bool => r.err().unwrap_or("") == note).len(), notes.len()),
     test.assert_eq(smb.rename(top, "media/a", "home/a").err().unwrap_or(""), "A server does not rename an item from one share to another."),
     test.assert_eq(store.renames(store.Remote(store.Smb(top)), "media/a", "media") && !store.renames(store.Remote(store.Smb(top)), "media", "home"), true),
   ]);
@@ -802,7 +802,7 @@ function test_folder_server(): test.TestOutcome {
   };
   let top = dir + "/top";
   let made = create_dir_all(top + "/sub").is_ok() && write_file(dir + "/secret.txt", "secret").is_ok() && write_file(top + "/in.txt", "inside").is_ok();
-  let ask = (method: string, path: string, takes: boolean): string => {
+  let ask = (method: string, path: string, takes: bool): string => {
     let reply = stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("X-At", "0").with_text("new"));
     return reply.status.to_string();
   };
@@ -827,14 +827,14 @@ function test_folder_server_dav(): test.TestOutcome {
   };
   let top = dir + "/top";
   let made = create_dir_all(top + "/sub dir").is_ok() && write_file(top + "/a & b.txt", "inside").is_ok() && write_file(top + "/sub dir/deep.txt", "x").is_ok();
-  let ask = (method: string, path: string, depth: string, takes: boolean): HttpResponse => stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("Depth", depth));
+  let ask = (method: string, path: string, depth: string, takes: bool): HttpResponse => stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("Depth", depth));
   let root = ask("PROPFIND", "/tok/", "1", false);
   let listed = dav.entries(root.body_text().unwrap_or(""), "/tok/").map((e: smb.Entry): string => e.name + (if (e.dir) { "/" } else { ":" + e.size.to_string() }));
   let below = dav.entries(ask("PROPFIND", "/tok/sub%20dir/", "1", false).body_text().unwrap_or(""), "/tok/sub%20dir/").map((e: smb.Entry): string => e.name).join(",");
   let alone = dav.entries(ask("PROPFIND", "/tok/", "0", false).body_text().unwrap_or(""), "/tok/").len();
   let file = ask("PROPFIND", "/tok/a%20%26%20b.txt", "0", false);
   let codes = [ask("OPTIONS", "/tok/", "", false).status, root.status, ask("PROPFIND", "/tok/none", "0", false).status, ask("PROPFIND", "/tok/../", "1", false).status, ask("MKCOL", "/tok/new", "", false).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/none/new", "", true).status, ask("DELETE", "/tok/a%20%26%20b.txt", "", true).status, ask("MOVE", "/tok/a%20%26%20b.txt", "", true).status].map((c: i32): string => c.to_string()).join(" ");
-  let kept = stat(top + "/new").map((st: FileStat): boolean => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
+  let kept = stat(top + "/new").map((st: FileStat): bool => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
   let removed = remove_dir_all(dir);
   return all([
     test.assert_eq(made, true),
@@ -909,7 +909,7 @@ function test_web(): test.TestOutcome {
 
 // Makes the archive `to` from the files of `parts`: each has a path in
 // the archive and a text.
-function packed_as(dir: string, to: string, parts: (string, string)[]): boolean {
+function packed_as(dir: string, to: string, parts: (string, string)[]): bool {
   let top = dir + "/" + to + ".d";
   let tops: string[] = [];
   for part in parts {
@@ -1499,7 +1499,7 @@ function test_bundle(): test.TestOutcome {
   let old = (names: string[]): archive.Member[] => names.map((n: string): archive.Member => archive.member(n, 0, 1i64, 1i64, 0i64, 0i64));
   let whole = bundle.plan(old(["toc.pb", "standalones/standalone-x86_hdpi.apk", "standalones/standalone-arm64_v8a_hdpi.apk", "standalones/standalone-arm64_v8a_xhdpi.apk"]), ["arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string());
   let both = bundle.plan(old(["splits/base-master.apk", "splits/base-x86.apk", "standalones/standalone-x86.apk"]), ["x86"]).map((p: bundle.Plan): string => names_of(p.parts));
-  let none = bundle.plan(members.filter((m: archive.Member): boolean => !m.name.ends_with(".apk")), ["x86_64"]).is_err();
+  let none = bundle.plan(members.filter((m: archive.Member): bool => !m.name.ends_with(".apk")), ["x86_64"]).is_err();
   let app = match (bundle.read(store.Local, path, ["x86_64"])) {
     Ok(info) => info.app.map((a: apkinfo.Info): string => a.package + " " + a.version).unwrap_or("no app"),
     Err(e) => e,
@@ -1523,7 +1523,7 @@ function test_bundle(): test.TestOutcome {
     test.assert_eq(whole.unwrap_or_else((e: string): string => e), "standalone-arm64_v8a_hdpi.apk | 2"),
     test.assert_eq(both.unwrap_or_else((e: string): string => e), "base-master.apk base-x86.apk"),
     test.assert_eq(app, "dev.fern.sample 2.5"),
-    test.assert_eq(["0.apk", "1.apk", "2.apk"].all((p: string): boolean => parts.contains(p)) && parts.len() == 3, true),
+    test.assert_eq(["0.apk", "1.apk", "2.apk"].all((p: string): bool => parts.contains(p)) && parts.len() == 3, true),
     test.assert_eq(same, true),
     test.assert_eq(data, "data ".repeat(40000)),
   ]);
@@ -1573,7 +1573,7 @@ function test_tar(): test.TestOutcome {
     test.assert_eq(listed[1], wanted),
     test.assert_eq(listed[2], "one.txt"),
     test.assert_eq(plain.to_string() + " " + packed.to_string(), "3 3"),
-    test.assert_eq([same, one, single, bad].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
+    test.assert_eq([same, one, single, bad].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
     test.assert_eq(unpack.opens("a.TAR.GZ") && unpack.opens("b.zip") && unpack.opens("c.xz") && !unpack.opens("d.txt"), true),
     test.assert_eq(unpack.plain_name("a.tar.gz") + " " + unpack.plain_name("b.zip") + " " + unpack.plain_name("c.txt.xz") + " " + unpack.plain_name("d"), "a b c.txt d files"),
   ]);

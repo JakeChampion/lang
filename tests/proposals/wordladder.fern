@@ -6,7 +6,7 @@ function unreachable(): i32 {
   return 1000000;
 }
 
-function differs_by_one(a: string, b: string): boolean {
+function differs_by_one(a: string, b: string): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -126,7 +126,7 @@ function distance_matrix(dict: string[]): i32[] {
   return m;
 }
 
-function reachable_within(dict: string[], from: i32, to: i32, budget: i32, path: i32[]): boolean {
+function reachable_within(dict: string[], from: i32, to: i32, budget: i32, path: i32[]): bool {
   if (from == to) {
     return true;
   }
@@ -170,7 +170,7 @@ function island(): string[] {
   return ["zzqx", "zzqy"];
 }
 
-function is_island(w: string): boolean {
+function is_island(w: string): bool {
   let xs = island();
   let i = 0;
   while (i < xs.len()) {

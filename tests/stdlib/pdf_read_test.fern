@@ -200,7 +200,7 @@ function test_written_file(): Result[test.TestOutcome, test.TestOutcome] {
     test.assert_eq(pages_of(d).contains(":0,0,72,72:0:") && pages_of(d).contains(":0,0,595,842:0:"), true),
     test.assert_eq(samples, "4 85 255 2"),
     test.assert_eq([got.title, got.author, got.creator].join("|"), "Café 😀|A (b) c|"),
-    test.assert_eq(d.contents(first).map((b: u8[]): boolean => b.len() > 0).unwrap_or(false), true),
+    test.assert_eq(d.contents(first).map((b: u8[]): bool => b.len() > 0).unwrap_or(false), true),
     test.assert_eq(d.page(2).is_none() && d.page(-1).is_none(), true),
   ]));
 }
@@ -324,13 +324,13 @@ function test_cost_limits(): Result[test.TestOutcome, test.TestOutcome] {
 // are the objects 1 to 3 in the object stream 5, and the content is the
 // stream 4. With `predictor`, the cross-reference stream has the PNG
 // predictor Up.
-function packed_file(predictor: boolean): u8[] {
+function packed_file(predictor: bool): u8[] {
   return packed_file_with(predictor, [0, 1, 2]);
 }
 
 // The file of `packed_file`, with the indexes `indexes` for the objects 1
 // to 3 in the cross-reference stream.
-function packed_file_with(predictor: boolean, indexes: [i32]): u8[] {
+function packed_file_with(predictor: bool, indexes: [i32]): u8[] {
   let objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] /Contents 4 0 R >>"];
   let head = "";
   let body = "";
@@ -537,7 +537,7 @@ function test_lzw(): Result[test.TestOutcome, test.TestOutcome] {
   let long = with_stream("/Filter /LZWDecode", lzw_plain(data))?;
   // A code that is not in the table.
   let wrong = with_stream("/Filter /LZWDecode", [128u8, 11u8, 127u8, 255u8])?;
-  let same = long.stream(5).map((got: read.Data): boolean => got.bytes.len() == 1000 && got.bytes[999] == data[999] && got.bytes[500] == data[500]).unwrap_or(false);
+  let same = long.stream(5).map((got: read.Data): bool => got.bytes.len() == 1000 && got.bytes[999] == data[999] && got.bytes[500] == data[500]).unwrap_or(false);
   return Ok(all_of([test.assert_eq(same, true), test.assert_eq(wrong.stream(5).is_err(), true)]));
 }
 
@@ -819,7 +819,7 @@ function test_named_destinations(): Result[test.TestOutcome, test.TestOutcome] {
 
 // A file with an outline of `count` items, each with the title `title`.
 // Each item is below the item before it for `nested`, or after it.
-function chained(count: i32, nested: boolean, title: string): Made {
+function chained(count: i32, nested: bool, title: string): Made {
   let m = three_pages("/Outlines 6 0 R").object(6, "<< /First 7 0 R >>");
   let link = if (nested) { "/First " } else { "/Next " };
   for k in 0..count {

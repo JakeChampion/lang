@@ -130,7 +130,7 @@ function display(): test.TestOutcome {
   let ltr = bidi.display(text, bidi.LTR);
   let rtl = bidi.display(text, bidi.RTL);
   let flags = [bidi.paragraph_level(text, bidi.AUTO) == 0, bidi.paragraph_level("ש car", bidi.AUTO) == 1, bidi.paragraph_level("123", bidi.AUTO) == 0];
-  return test.assert_eq(ltr + "|" + rtl + "|" + flags.map((b: boolean): string => b.to_string()).join(" "), "car (םולש)|(םולש) car|true true true");
+  return test.assert_eq(ltr + "|" + rtl + "|" + flags.map((b: bool): string => b.to_string()).join(" "), "car (םולש)|(םולש) car|true true true");
 }
 
 // Two paragraphs: "abc", then the Hebrew letters alef and bet, a space,

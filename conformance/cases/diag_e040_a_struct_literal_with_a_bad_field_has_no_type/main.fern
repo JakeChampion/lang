@@ -23,7 +23,7 @@ function main(): void {
   let a = [mk(), Box { v: true + 1 }];
   let b = [mk(), Box { v: 1 + 2.5 }];
   let c = firstb([boxed(), Box { v: true + 1 }]);
-  let d: boolean = Box { v: true + 1 };
+  let d: bool = Box { v: true + 1 };
   let e: i32 = Some(1 + 2.5);
   let f: i32 = Err(true + 1);
 }

@@ -25,7 +25,7 @@ The first input calls one generic function with unsuffixed integer arguments.
 Its three destinations require distinct types.
 
 ```fern
-function choose[T](a: T, b: T, first: boolean): T {
+function choose[T](a: T, b: T, first: bool): T {
   if (first) { return a; }
   return b;
 }

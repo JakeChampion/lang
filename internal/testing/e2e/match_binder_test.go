@@ -54,7 +54,7 @@ function main(): i32 { return f(0) + f(75) + f(5); }`, 174},
   return match (k) { 0 => 10, _ when k > 100 => k, _ => 14 };
 }
 function main(): i32 { return f(0) + f(150) + f(5); }`, 174},
-	{"guarded-wildcard-mid-enum", `function f(o: Option[i32], c: boolean): i32 {
+	{"guarded-wildcard-mid-enum", `function f(o: Option[i32], c: bool): i32 {
   match (o) {
     _ when c => { return 1; },
     Some(x) => { return x; },

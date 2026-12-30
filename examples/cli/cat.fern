@@ -3,7 +3,7 @@ import "std/i32";
 import "std/io";
 import "std/array";
 
-struct Opts { number: boolean, number_nonblank: boolean, squeeze: boolean, show_ends: boolean, show_tabs: boolean }
+struct Opts { number: bool, number_nonblank: bool, squeeze: bool, show_ends: bool, show_tabs: bool }
 
 function render_line(line: string, o: Opts): string {
   let body = line;
@@ -16,7 +16,7 @@ function render_line(line: string, o: Opts): string {
   return body;
 }
 
-function emit(text: string, o: Opts, counter: i32, prev_blank: boolean): (i32, boolean) {
+function emit(text: string, o: Opts, counter: i32, prev_blank: bool): (i32, bool) {
   for line in text.lines() {
     let is_blank = line.is_empty();
     if (o.squeeze && is_blank && prev_blank) {

@@ -28,7 +28,7 @@ function inst(kind: i32, result: i32, args: i32[], imm: i32, op: string): ssa.SI
   return ssa.lifted_inst(kind, result, args, imm, op);
 }
 
-function graph(side_entry: boolean): ssa.SFunc {
+function graph(side_entry: bool): ssa.SFunc {
   let entry = if (side_entry) { ssa.t_brif(1, 1, 2) } else { ssa.t_br(1) };
   let body = [
     inst(ssa.CONST_INT, 3, [], 8, ""),
@@ -84,7 +84,7 @@ function nested(): ssa.SFunc {
   return ssa.SFunc { name: "nested", nparams: 2, nvals: 13, blocks: blocks, entry: 0, takes_env: false };
 }
 
-function lengths(stores: boolean): ssa.SFunc {
+function lengths(stores: bool): ssa.SFunc {
   let head = [
     inst(ssa.PHI, 2, [1, 8], 0, ""),
     inst(ssa.LD_AT, 3, [0], 0, ""),
@@ -127,7 +127,7 @@ function fields(store: ssa.SInst[]): ssa.SFunc {
 }
 
 // Each operand of an instruction of the block is defined in front of it in the block.
-function ordered(b: ssa.SBlock): boolean {
+function ordered(b: ssa.SBlock): bool {
   let seen: i32[] = [];
   for ins in b.insts {
     for a in ins.args {
@@ -144,7 +144,7 @@ function results(insts: ssa.SInst[]): i32[] {
   return insts.map((i: ssa.SInst): i32 => i.result);
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

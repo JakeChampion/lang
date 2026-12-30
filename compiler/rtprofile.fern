@@ -28,7 +28,7 @@ pub function name(mode: i32): string {
   return MODE_NAMES[mode];
 }
 
-pub function allocation(mode: i32): boolean {
+pub function allocation(mode: i32): bool {
   return mode == 2 || mode == 4;
 }
 
@@ -54,7 +54,7 @@ function file_error(mode: i32): string {
   return "";
 }
 
-pub function error(mode: i32, target: string, shared: boolean): string {
+pub function error(mode: i32, target: string, shared: bool): string {
   if (mode < 0) {
     return "fern: FERN_PROFILE must be cpu, alloc, cpu-pprof, alloc-pprof, or an off value (empty, 0, false, off, no)";
   }
@@ -64,10 +64,10 @@ pub function error(mode: i32, target: string, shared: boolean): string {
   return file_error(mode);
 }
 
-function native_target(target: string): boolean {
+function native_target(target: string): bool {
   return target == "x86-64-linux" || target == "arm64-linux" || target == "arm64-darwin";
 }
 
-pub function symbols(requested: boolean, mode: i32): boolean {
+pub function symbols(requested: bool, mode: i32): bool {
   return requested || mode > 0;
 }

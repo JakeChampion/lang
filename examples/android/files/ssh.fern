@@ -57,9 +57,9 @@ struct Keys { key: aes_gcm.Key, iv: u8[] }
 // the largest data of one packet. `used` counts the bytes that came, and
 // `held` has the bytes of the channel that no reader took.
 // `session` is the hash of the first key exchange.
-pub struct Conn { sock: Socket, forth: Option[Keys], back: Option[Keys], peer: i64, window: i64, most: i32, used: i64, held: u8[], ended: boolean, session: u8[] }
+pub struct Conn { sock: Socket, forth: Option[Keys], back: Option[Keys], peer: i64, window: i64, most: i32, used: i64, held: u8[], ended: bool, session: u8[] }
 
-function send_all(sock: Socket, data: u8[]): boolean {
+function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
   while (rest.len() > 0) {
     let sent = tcp_send_bytes(sock, rest);
@@ -118,7 +118,7 @@ pub function get32(data: u8[], at: i32): i64 {
 
 // A place in the bytes of a message. A read past the end makes `ok`
 // false, and each read after it gives a zero or an empty value.
-pub struct Cursor { data: u8[], at: i32, ok: boolean }
+pub struct Cursor { data: u8[], at: i32, ok: bool }
 
 pub function reader(data: u8[], at: i32): Cursor {
   return Cursor { data: data, at: at, ok: at <= data.len() };
@@ -376,7 +376,7 @@ function der_int(n: u8[]): u8[] {
 }
 
 // True when `sig` is the signature of the host key `blob` on `hash`.
-function signed(blob: u8[], sig: u8[], hash: u8[]): boolean {
+function signed(blob: u8[], sig: u8[], hash: u8[]): bool {
   let (kind, key) = reader(blob, 0).text();
   let (how, s) = reader(sig, 0).text();
   let (mark, end) = s.bytes();
@@ -442,7 +442,7 @@ function keys_of(secret: u8[], hash: u8[], iv: string, key: string, size: i32): 
 
 // The names of a KEXINIT message: the 10 lists, then the flag that says
 // that a guessed packet comes after it.
-function lists_of(payload: u8[]): (string[], boolean) {
+function lists_of(payload: u8[]): (string[], bool) {
   let r = reader(payload, 17);
   let lists: string[] = [];
   for i in 0..10 {
@@ -594,7 +594,7 @@ function signed_in(c: Conn, s: Server): Result[Conn, string] {
     }
     if (kind == 51) {
       let (methods, end) = reader(reply, 1).text();
-      if (asks || !methods.split(",").any((m: string): boolean => m == "keyboard-interactive")) {
+      if (asks || !methods.split(",").any((m: string): bool => m == "keyboard-interactive")) {
         return Err(refused);
       }
       asks = true;

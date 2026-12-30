@@ -36,7 +36,7 @@ pub function bytes_word_bytes(text: u8[], lo: i32, hi: i32): i64 {
   return w;
 }
 
-pub function by_word(own idx: i64[], words: i64[], n: i32, signed: boolean, rev: boolean): i64[] {
+pub function by_word(own idx: i64[], words: i64[], n: i32, signed: bool, rev: bool): i64[] {
   let flip = 0;
   if (rev) {
     flip = 65535;

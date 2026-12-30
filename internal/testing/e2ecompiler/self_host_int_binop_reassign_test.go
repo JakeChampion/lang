@@ -26,7 +26,7 @@ function main(): i32 {
     return 0;
 }`},
 	{"field-plus-call", `
-struct V { neg: boolean, kind: i32, hi: u64, lo: u64, e: i32 }
+struct V { neg: bool, kind: i32, hi: u64, lo: u64, e: i32 }
 function tz(hi: u64, lo: u64): i32 {
     if (lo != 0 as u64) {
         return __ctz64(lo);

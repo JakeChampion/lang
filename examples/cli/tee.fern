@@ -1,14 +1,14 @@
 import "std/io";
 import "std/array";
 
-function open_output(path: string, append: boolean): Result[Writer, IoError] {
+function open_output(path: string, append: bool): Result[Writer, IoError] {
   if (append) {
     return open_appender(path);
   }
   return open_writer(path);
 }
 
-function write_output(path: string, append: boolean, bytes: u8[]): Result[void, IoError] {
+function write_output(path: string, append: bool, bytes: u8[]): Result[void, IoError] {
   let w = open_output(path, append)?;
   let written = w.write_bytes(bytes);
   let closed = w.close();
@@ -16,7 +16,7 @@ function write_output(path: string, append: boolean, bytes: u8[]): Result[void, 
   return closed;
 }
 
-function copy_outputs(data: u8[], files: string[], append: boolean): i32 {
+function copy_outputs(data: u8[], files: string[], append: bool): i32 {
   let status = 0;
   if let Err(_) = stdout().write_bytes(data) {
     eprint("tee: cannot write stdout");

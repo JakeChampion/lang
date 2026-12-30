@@ -2,11 +2,11 @@ import "../packages/codecs/jxl/bits";
 import "std/test";
 import "core/cmp";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -156,7 +156,7 @@ function budgets(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   let fields: bits.Field[] = [bits.Field { value: 0u64, width: 0 }, bits.Field { value: 7u64, width: 3 }, bits.Field { value: 987654321u64, width: 56 }];
   let calls = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     calls.set(calls.get() + 1);
     return false;
   };
@@ -166,7 +166,7 @@ function cancellation(): test.TestOutcome {
   let total = calls.get();
   for stop in 1..total + 1 {
     calls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() >= stop;
     };

@@ -1,17 +1,17 @@
 // impl[T: Eq] Eq for T[] covers an array only when its element type is Eq.
 trait Eq {
-  function (self: Self) eq(other: Self): boolean;
+  function (self: Self) eq(other: Self): bool;
 }
 
 impl[T: Eq] Eq for T[] {
-  function (self: T[]) eq(other: T[]): boolean {
+  function (self: T[]) eq(other: T[]): bool {
     return self.len() == other.len();
   }
 }
 
 struct S { a: i32 }
 
-function same[T: Eq](a: T, b: T): boolean {
+function same[T: Eq](a: T, b: T): bool {
   return a.eq(b);
 }
 

@@ -218,7 +218,7 @@ pub function unpack_float(value: u32): Result[f32, pcm.AudioError] {
   return Ok(result);
 }
 
-function power_fits(base: i32, exponent: i32, maximum: i32): boolean {
+function power_fits(base: i32, exponent: i32, maximum: i32): bool {
   let value = 1;
   for _ in 0..exponent {
     if (value > maximum / base) {

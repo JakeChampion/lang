@@ -11,18 +11,18 @@ import (
 const semInlineProgram = `struct Range { lo: i32, hi: i32 }
 function span(r: Range): (i32, i32) { return (r.lo, r.hi - r.lo); }
 @noinline function kept_span(r: Range): (i32, i32) { return (r.lo, r.hi - r.lo); }
-function pick(c: boolean, a: Range, b: Range): (i32, i32) {
+function pick(c: bool, a: Range, b: Range): (i32, i32) {
     let r: Range = a;
     if (c) { r = b; }
     return (r.lo, r.hi);
 }
 function divmod(a: i32, b: i32): (i32, i32) { return (a / b, a % b); }
-function scan(n: i32): (boolean, i32) {
+function scan(n: i32): (bool, i32) {
     if (n > 50) { return (true, n - 50); }
     return (false, n);
 }
 enum Got { Hit(i32), Miss }
-function kind(g: Got, fallback: i32): (boolean, i32) {
+function kind(g: Got, fallback: i32): (bool, i32) {
     match (g) { Hit(n) => { return (true, n); }, Miss => { return (false, fallback); } }
     return (false, fallback);
 }
@@ -208,7 +208,7 @@ func TestSelfHostSplicedUpdateNamesItsBase(t *testing.T) {
 	}
 }
 
-const builderUpdateProgram = `struct Env { names: string[], vals: i32[], tag: string, depth: i32, cells: boolean }
+const builderUpdateProgram = `struct Env { names: string[], vals: i32[], tag: string, depth: i32, cells: bool }
 function fresh(n: string[], t: string): Env {
     let vs: i32[] = [];
     return Env { names: n, vals: vs, tag: t, depth: 0, cells: true };

@@ -6,23 +6,23 @@ import "testing"
 // backends make each chain of 64 entries or fewer one bit test, and main
 // compares each answer with a test of one constant at a time.
 const orChainSource = `
-@noinline function kinds(k: i32): boolean {
+@noinline function kinds(k: i32): bool {
     return k == 11 || k == 12 || k == 17 || k == 18 || k == 48 || k == 49 || k == 50 || k == 51 || k == 56 || k == 59 || k == 60;
 }
 
-@noinline function negatives(k: i32): boolean {
+@noinline function negatives(k: i32): bool {
     return k == -3 || -1 == k || k == 2 || k == 4 || k == -3;
 }
 
-@noinline function widest(k: i32): boolean {
+@noinline function widest(k: i32): bool {
     return k == 0 || k == 1 || k == 2 || k == 62 || k == 63 || k == 5;
 }
 
-@noinline function too_wide(k: i32): boolean {
+@noinline function too_wide(k: i32): bool {
     return k == 0 || k == 1 || k == 2 || k == 63 || k == 64 || k == 5;
 }
 
-@noinline function not_any(k: i32): boolean {
+@noinline function not_any(k: i32): bool {
     return k != 3 && k != 4 && k != 8 && k != 9 && k != 20;
 }
 
@@ -30,7 +30,7 @@ const orChainSource = `
     return if (k == 5 || k == 7 || k == 9 || k == 11) { a } else { b };
 }
 
-@noinline function one_at_a_time(k: i32, set: i32[]): boolean {
+@noinline function one_at_a_time(k: i32, set: i32[]): bool {
     for c in set {
         if (k == c) {
             return true;

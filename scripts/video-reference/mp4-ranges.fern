@@ -2,7 +2,7 @@
 import "std/audio/mp4/tables";
 import "std/number_parse";
 
-function run(ranges: i32, count: i32, rounds: i32, scattered: boolean): i32 {
+function run(ranges: i32, count: i32, rounds: i32, scattered: bool): i32 {
   let media: tables.Media[] = [];
   for i in 0..ranges {
     let at = 8589934592i64 + i as i64 * 16i64;
@@ -31,7 +31,7 @@ function run(ranges: i32, count: i32, rounds: i32, scattered: boolean): i32 {
   return 0;
 }
 
-function bounded(ranges: i32, count: i32, rounds: i32): boolean {
+function bounded(ranges: i32, count: i32, rounds: i32): bool {
   return ranges >= 1 && ranges <= 65536 && count >= 1 && count <= 1048576 && rounds >= 1 && rounds <= 100;
 }
 

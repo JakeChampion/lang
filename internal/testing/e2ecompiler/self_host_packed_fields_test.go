@@ -15,11 +15,11 @@ import (
 // the colour of the arm, another colour, and a colour after the inner match.
 const packedFieldsProg = `enum Color { Red, Black }
 
-enum Tree { Leaf, Node(Color, Tree, i32, boolean, Tree) }
+enum Tree { Leaf, Node(Color, Tree, i32, bool, Tree) }
 
-enum Wide { Plain(i64), Mixed(u8, i64, boolean, u32, Color) }
+enum Wide { Plain(i64), Mixed(u8, i64, bool, u32, Color) }
 
-@noinline function mk(c: Color, k: i32, v: boolean): Tree {
+@noinline function mk(c: Color, k: i32, v: bool): Tree {
   return Node(c, Leaf, k, v, Leaf);
 }
 
@@ -109,7 +109,7 @@ enum Wide { Plain(i64), Mixed(u8, i64, boolean, u32, Color) }
   }
 }
 
-@noinline function mixed(a: u8, b: i64, c: boolean, d: u32, e: Color): Wide {
+@noinline function mixed(a: u8, b: i64, c: bool, d: u32, e: Color): Wide {
   return Mixed(a, b, c, d, e);
 }
 

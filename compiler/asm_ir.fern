@@ -107,15 +107,15 @@ function emit_ccallv_shim(s: asmcore.EmitState): asmcore.EmitState {
   return s.write(".Lfern_ccallv_done:\n    movq %rbp, %rsp\n    popq %rbp\n    ret\n");
 }
 
-function envp_wanted(s: asmcore.EmitState): boolean {
+function envp_wanted(s: asmcore.EmitState): bool {
   return s.any_need(["env", "subprocess", "environ", "raw_environ", "temp_dir"]);
 }
 
 // A shared object has no _start. The loader calls each entry of
 // .init_array with argc, argv and envp, so this entry keeps them.
 function emit_shared_init_x86(s: asmcore.EmitState): asmcore.EmitState {
-  let args: boolean = s.has_need("args");
-  let env: boolean = envp_wanted(s);
+  let args: bool = s.has_need("args");
+  let env: bool = envp_wanted(s);
   if (!args && !env) {
     return s;
   }
@@ -178,7 +178,7 @@ function emit_ccall_shims(s: asmcore.EmitState): asmcore.EmitState {
   return s;
 }
 
-function any_ccall_need(s: asmcore.EmitState): boolean {
+function any_ccall_need(s: asmcore.EmitState): bool {
   for name in ircore.c_call_shims() {
     if (s.has_need("ccall:" + name)) {
       return true;
@@ -213,7 +213,7 @@ function rc_poison64(): string {
   return "9146242183059077838";
 }
 
-function quarantine_rc(addr: string, on: boolean): string {
+function quarantine_rc(addr: string, on: bool): string {
   if (on) {
     return "    movl $" + rc_poison() + ", " + addr + "\n";
   }
@@ -352,7 +352,7 @@ function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
 // the class hold the poison pattern
 // from its allocation to its release. A block grows in place only inside its
 // class, so the end of the class does not move.
-function san_redzone_on(s: asmcore.EmitState): boolean {
+function san_redzone_on(s: asmcore.EmitState): bool {
   return s.sanitize;
 }
 
@@ -802,17 +802,17 @@ function emit_sized_rec_box(own s: asmcore.EmitState, words: i32): asmcore.EmitS
 // A call names the routine of its size when the box routines are compact
 // and no allocation hook watches them. A unit of several keeps the general
 // routine, because the unit with the runtime does not see its calls.
-function sized_box_call(s: asmcore.EmitState, words: i64): boolean {
+function sized_box_call(s: asmcore.EmitState, words: i64): bool {
   return compact_boxes(s) && !hev_on(s) && !s.split_units && asmcore.sized_rec_box_words(words);
 }
 
 // The box routines take and give a small block themselves when the
 // allocator counts nothing.
-function direct_boxes(s: asmcore.EmitState): boolean {
+function direct_boxes(s: asmcore.EmitState): bool {
   return compact_boxes(s) && !hev_on(s) && !s.has_need("alloc_count");
 }
 
-function compact_boxes(s: asmcore.EmitState): boolean {
+function compact_boxes(s: asmcore.EmitState): bool {
   return !s.rc_trace && !rtprofile.allocation(s.profile) && !s.harden && !s.rc_free_debug;
 }
 
@@ -911,7 +911,7 @@ function san_owner_guard(s: asmcore.EmitState): string {
   return "";
 }
 
-function hev_on(s: asmcore.EmitState): boolean {
+function hev_on(s: asmcore.EmitState): bool {
   return s.rc_trace || s.leak_check || rtprofile.allocation(s.profile);
 }
 
@@ -1514,7 +1514,7 @@ function packed_room_of(a: string, dst: string, shift: i32): string {
   return "    imulq $" + util.i32_to_string(1 << shift) + ", -16(" + a + "), " + dst + "\n";
 }
 
-function arr_push_fast_packed(slow: string, on: boolean, shift: i32): string {
+function arr_push_fast_packed(slow: string, on: bool, shift: i32): string {
   if (on) {
     return "";
   }
@@ -1540,7 +1540,7 @@ function arr_copy_elems(l: string, count: string): string {
     + l + "_copy_done:\n";
 }
 
-function arr_push_fast(slow: string, on: boolean): string {
+function arr_push_fast(slow: string, on: bool): string {
   if (on) {
     return "";
   }
@@ -2588,7 +2588,7 @@ function x86_ghash_reduce(): string {
     + "    pxor %xmm4, %xmm2\n    pxor %xmm5, %xmm2\n    pxor %xmm8, %xmm2\n    pxor %xmm2, %xmm3\n    pxor %xmm3, %xmm6\n    movdqa %xmm6, %xmm0\n";
 }
 
-function x86_ghash_prod(hk: string, first: boolean): string {
+function x86_ghash_prod(hk: string, first: bool): string {
   let mv: string = if (first) { "movdqa" } else { "pxor" };
   return "    movdqa %xmm2, %xmm5\n    pclmulqdq $0, " + hk + ", %xmm5\n    " + mv + " %xmm5, %xmm3\n"
     + "    movdqa %xmm2, %xmm5\n    pclmulqdq $17, " + hk + ", %xmm5\n    " + mv + " %xmm5, %xmm6\n"
@@ -2625,7 +2625,7 @@ function x86_ghash_blocks_at(p: string, done: string): string {
 // Seals or opens buf[at:at + n] in place under the nonce iv ^ seq, authenticating buf[aad_at:aad_at + aad_n],
 // with the tag at buf[at + n:at + n + 16]; an open leaves its verdict in buf[at + n], 0 when the tag verifies.
 // rdi rk, rsi h, rdx iv (views), rcx seq, r8 buf, r9 aad_at, r10 aad_n, r11 at, rax n; returns buf, copied first if shared.
-function x86_aes_gcm(seal: boolean): string {
+function x86_aes_gcm(seal: bool): string {
   let name: string = if (seal) { "__fern_aes_gcm_seal_into" } else { "__fern_aes_gcm_open_into" };
   let p: string = if (seal) { ".Lxgs" } else { ".Lxgo" };
   let o: string = "    .globl " + name + "\n    .type " + name + ", @function\n" + name + ":\n    pushq %rbp\n    movq %rsp, %rbp\n    subq $208, %rsp\n"
@@ -3154,7 +3154,7 @@ function x86_chacha_finish(): string {
 
 // Transposes key stream words 8 * half to 8 * half + 7 into block order and XORs them over the text at rsi,
 // or with `full` false writes them to the area at 1024.
-function x86_chacha_out(half: i32, full: boolean): string {
+function x86_chacha_out(half: i32, full: bool): string {
   let o = "";
   for i in 0..8 {
     o = o + "    vmovdqu " + util.i32_to_string(512 + 32 * (8 * half + i)) + "(%rsp), " + ymm(i) + "\n";
@@ -3507,7 +3507,7 @@ function x86_half_of(): string {
 // precision, one for each place in a run of 16 numbers, and each step rounds once. The sums and the numbers after
 // the last full run are added in single precision. With `bf16`, x has f32 numbers and w has BF16 numbers, and
 // the range routine is __fern_bf16_range.
-function x86_half_rows(bf16: boolean): string {
+function x86_half_rows(bf16: bool): string {
   let name = if (bf16) { "__fern_bf16" } else { "__fern_half" };
   let tag = if (bf16) { ".Lfr" } else { ".Lhr" };
   // r12 is the count of x for each number of a row: two bytes, or one f32 number.
@@ -3705,7 +3705,7 @@ function x86_block_bytes(form: BlockForm): i32 {
 }
 
 // Whether the values of w are the numbers from 0 to 15, 8 more than what they stand for.
-function x86_block_raised(form: BlockForm): boolean {
+function x86_block_raised(form: BlockForm): bool {
   return match (form) {
     Bytes => false,
     Nibbles | Spread => true,
@@ -3848,7 +3848,7 @@ function x86_nibble_many(): string {
 // arrays, edx the query heads, ecx the places of a head of the cache, and r8d the keys to read or the numbers of
 // a head. The frame has the 8 words that the range routine reads: the two arrays, the heads, the places, the
 // keys, the numbers of a head, the query heads for each head of the cache, and the result.
-function x86_attend(dots: boolean): string {
+function x86_attend(dots: bool): string {
   let name = if (dots) { "__fern_attend_dots" } else { "__fern_attend_sums" };
   let tag = if (dots) { ".Ladd" } else { ".Lads" };
   // rcx gets the count that the length of the first array gives. r13 has the other count.
@@ -4103,7 +4103,7 @@ function x86_cp_xor(p: string, ks: i32): string {
 // Eight blocks of key stream into the key stream rows. With `hash`, the 512 bytes at rdi go into h among the
 // rounds. Each double round takes three blocks, and two blocks follow the rounds. rdi moves past the 512
 // bytes, and r12 counts the rounds.
-function x86_cp_group(p: string, hash: boolean): string {
+function x86_cp_group(p: string, hash: bool): string {
   let o = x86_chacha_load() + "    movq $10, %r12\n" + p + "_round:\n" + x86_chacha_qr2([0, 4, 12], [1, 5, 13]);
   if (hash) {
     o += x86_cp_block(0);
@@ -4140,7 +4140,7 @@ function x86_cp_group(p: string, hash: boolean): string {
 // block at a time. h is in r14, r15 and r8, and rdi points at the next ciphertext for Poly1305. rsi points at
 // the text of the group, and r13 counts the bytes from there. Below the aligned rsp, the area is the one of
 // __fern_chacha20_xor_into and the Poly1305 values above it. The code zeroes the area before it returns.
-function x86_chacha20_poly1305(seal: boolean): string {
+function x86_chacha20_poly1305(seal: bool): string {
   let name: string = if (seal) { "__fern_chacha20_poly1305_seal_into" } else { "__fern_chacha20_poly1305_open_into" };
   let p: string = if (seal) { ".Lxcs" } else { ".Lxco" };
   let o: string = "    .globl " + name + "\n    .type " + name + ", @function\n" + name + ":\n"
@@ -4532,7 +4532,7 @@ function crc32_ieee_table_rows(): string {
   return out;
 }
 
-function needs_fs_runtime(s: asmcore.EmitState): boolean {
+function needs_fs_runtime(s: asmcore.EmitState): bool {
   return s.any_need([
     "hostname", "uname_field",
     "stat", "lstat", "statfs", "mounts", "sysctl", "access", "read_file",
@@ -4547,7 +4547,7 @@ function needs_fs_runtime(s: asmcore.EmitState): boolean {
   ]);
 }
 
-function needs_heap_runtime(s: asmcore.EmitState): boolean {
+function needs_heap_runtime(s: asmcore.EmitState): bool {
   return s.any_need([
     "heap", "i32_to_string", "u32_to_string",
     "buf", "reader",
@@ -4575,7 +4575,7 @@ function buf_copy_tail(s: asmcore.EmitState, label: string): asmcore.EmitState {
   return s.write(label + "_long:\n    movq %rcx, %rdx\n    jmp __fern_memcpy\n");
 }
 
-function emit_buf_push_bytes_range(s: asmcore.EmitState, packed: boolean): asmcore.EmitState {
+function emit_buf_push_bytes_range(s: asmcore.EmitState, packed: bool): asmcore.EmitState {
   let suffix = asmcore.packed_suffix(packed);
   let sym = "__fern_buf_push_bytes_range" + suffix;
   let label = ".Lbufbyterange" + suffix;
@@ -4604,7 +4604,7 @@ function emit_buf_push_bytes_range_packed(s: asmcore.EmitState, sym: string, lab
   return s.write(label + "_done:\n    ret\n.size " + sym + ", .-" + sym + "\n");
 }
 
-function emit_buf_take_bytes(s: asmcore.EmitState, packed: boolean): asmcore.EmitState {
+function emit_buf_take_bytes(s: asmcore.EmitState, packed: bool): asmcore.EmitState {
   let suffix = asmcore.packed_suffix(packed);
   let sym = "__fern_buf_take_bytes" + suffix;
   let done = ".Lbufbytes_done" + suffix;
@@ -4902,7 +4902,7 @@ function emit_buf_push_decimal(s: asmcore.EmitState): asmcore.EmitState {
   return s.write("    .section .text\n");
 }
 
-function emit_buf_table_helpers(s: asmcore.EmitState, raw: boolean): asmcore.EmitState {
+function emit_buf_table_helpers(s: asmcore.EmitState, raw: bool): asmcore.EmitState {
   let prefix = "__fern_buf_push_";
   let label = "";
   if (raw) {
@@ -5255,7 +5255,7 @@ function emit_trap_stubs(s: asmcore.EmitState): asmcore.EmitState {
   return s;
 }
 
-function trap_stub_needed(s: asmcore.EmitState, stub: string): boolean {
+function trap_stub_needed(s: asmcore.EmitState, stub: string): bool {
   return s.has_need("trap_stubs") || s.has_need(stub);
 }
 
@@ -6985,7 +6985,7 @@ function ir_bin_asm(tag: i32, width: i32, d: string, r: string): string {
 }
 
 // The condition for the flags of an unsigned, a signed or a float compare.
-function ir_cmp_cond(tag: i32, when_true: boolean): Cond {
+function ir_cmp_cond(tag: i32, when_true: bool): Cond {
   if (tag == ir.K_EQ) {
     return if (when_true) { IfE } else { IfNe };
   }
@@ -7043,7 +7043,7 @@ struct DivRegs {
   bits: i32,
 }
 
-function div_regs(w64: boolean): DivRegs {
+function div_regs(w64: bool): DivRegs {
   if (w64) {
     return DivRegs { a: "%rax", c: "%rcx", d: "%rdx", sfx: "q", bits: 64 };
   }
@@ -7099,7 +7099,7 @@ function ir_div_const(tag: i32, width: i32, k: i64): string {
   return body;
 }
 
-function ir_div_const_body(w64: boolean, uns: boolean, is_rem: boolean, k: i64): string {
+function ir_div_const_body(w64: bool, uns: bool, is_rem: bool, k: i64): string {
   let r = div_regs(w64);
   let d = k;
   if (!w64) {
@@ -7118,7 +7118,7 @@ function ir_div_const_body(w64: boolean, uns: boolean, is_rem: boolean, k: i64):
   };
 }
 
-function ir_div_const_pow2(r: DivRegs, uns: boolean, is_rem: boolean, neg: boolean, sh: i32): string {
+function ir_div_const_pow2(r: DivRegs, uns: bool, is_rem: bool, neg: bool, sh: i32): string {
   let shs = util.i32_to_string(sh);
   if (uns) {
     if (is_rem) {
@@ -7142,7 +7142,7 @@ function ir_div_const_pow2(r: DivRegs, uns: boolean, is_rem: boolean, neg: boole
   return s;
 }
 
-function mask_low_bits(r: DivRegs, reg: string, sh: i32, keep: boolean): string {
+function mask_low_bits(r: DivRegs, reg: string, sh: i32, keep: bool): string {
   if (keep && sh <= 31) {
     return "    and" + r.sfx + " $" + util.i64_to_string((1i64 << sh) - 1i64) + ", " + reg + "\n";
   }
@@ -7157,7 +7157,7 @@ function mask_low_bits(r: DivRegs, reg: string, sh: i32, keep: boolean): string 
   return "    shr" + r.sfx + " $" + shs + ", " + reg + "\n    shl" + r.sfx + " $" + shs + ", " + reg + "\n";
 }
 
-function ir_div_const_magic(r: DivRegs, uns: boolean, is_rem: boolean, k: i64): string {
+function ir_div_const_magic(r: DivRegs, uns: bool, is_rem: bool, k: i64): string {
   let x = r.sfx;
   let s = "    mov" + x + " " + r.a + ", " + r.c + "\n";
   let load = "    movl $";
@@ -7245,7 +7245,7 @@ function ir_div_s32_quotient(d: i64): string {
   return s + "    addl %edx, %eax\n";
 }
 
-function ir_div_const_generic(r: DivRegs, uns: boolean, is_rem: boolean, k: i64): string {
+function ir_div_const_generic(r: DivRegs, uns: bool, is_rem: bool, k: i64): string {
   let s = "    movl $" + util.i64_to_string(k) + ", %ecx\n";
   if (r.bits == 64) {
     s = "    movabsq $" + util.i64_to_string(k) + ", %rcx\n";
@@ -8161,7 +8161,7 @@ function ssa_binary_nospill_mask(ins: ssa.SInst, imm: ssa.Imms): i32 {
   return -1;
 }
 
-function ssa_integer_unary(ins: ssa.SInst): boolean {
+function ssa_integer_unary(ins: ssa.SInst): bool {
   let k = ins.ir_kind;
   let to = ssa.cast_target(ins);
   return k == ir.K_NOT || k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP || k == ir.K_U32_WRAP
@@ -8169,7 +8169,7 @@ function ssa_integer_unary(ins: ssa.SInst): boolean {
     || ins.ir_kind == ir.K_ROTR;
 }
 
-function ssa_fixed_mask(ins: ssa.SInst, imm: ssa.Imms, no_spills: boolean): i32 {
+function ssa_fixed_mask(ins: ssa.SInst, imm: ssa.Imms, no_spills: bool): i32 {
   if (ssa.never_returns(ins)) {
     return 0;
   }
@@ -8201,13 +8201,13 @@ function ssa_read_fixed_mask(ins: ssa.SInst, imm: ssa.Imms): i32 {
   return 7;
 }
 
-function ssa_fixed_registers(f: ssa.SFunc, imm: ssa.Imms, no_spills: boolean, extra: boolean, clobbers: i32[], words: i32[], deny: i64): ssafixed.Table {
+function ssa_fixed_registers(f: ssa.SFunc, imm: ssa.Imms, no_spills: bool, extra: bool, clobbers: i32[], words: i32[], deny: i64): ssafixed.Table {
   return ssafixed.with_deny(ssafixed.with_clobbers(ssafixed.table(6, 3, ssa_fixed_masks(f, imm, no_spills, extra, words)), 0, ssa_nregs(), clobbers), deny);
 }
 
 // For each position, the registers from rcx that no value live there can
 // hold: bit 0 is rcx, bit 1 is rdx and bit 2 is r11.
-function ssa_fixed_masks(f: ssa.SFunc, imm: ssa.Imms, no_spills: boolean, extra: boolean, words: i32[]): i32[] {
+function ssa_fixed_masks(f: ssa.SFunc, imm: ssa.Imms, no_spills: bool, extra: bool, words: i32[]): i32[] {
   let masks: i32[] = [];
   for b in f.blocks {
     for ins in b.insts {
@@ -8228,7 +8228,7 @@ function ssa_fixed_masks(f: ssa.SFunc, imm: ssa.Imms, no_spills: boolean, extra:
 // Stops the compile when the allocation of `f` fails the check of
 // ssaalloccheck. The rules are those of the emitter for this allocation: an
 // allocation with no slot can hold r11 where no instruction writes it.
-function ssa_check_allocation(f: ssa.SFunc, imm: ssa.Imms, floats: boolean[], alloc: ssa.Alloc, carry: i32[], ops: ir.Op[], label_name: string, s: asmcore.EmitState): void {
+function ssa_check_allocation(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], alloc: ssa.Alloc, carry: i32[], ops: ir.Op[], label_name: string, s: asmcore.EmitState): void {
   let no_spills = ssa.spill_count(alloc.reg_of) == 0 && ssa_can_borrow_r11(f, imm, floats);
   let rules = ssaalloccheck.Rules {
     nregs: ssa_nregs(), nsaved: ssa_nsaved(), nf: ssa_nfregs(), nfs: 0, abi_reg: 0,
@@ -8276,7 +8276,7 @@ function ssa_cold_clobbers(cold: i32[], kernels: i32[]): i32[] {
 }
 
 // The byte kernels that emit_str_op writes inline.
-function ssa_inline_kernel(tag: i32): boolean {
+function ssa_inline_kernel(tag: i32): bool {
   return tag == ir.K_ASCII_RUN || tag == ir.K_MEMCHR || tag == ir.K_MEMCHR_BYTES || tag == ir.K_RMEMCHR || tag == ir.K_RMEMCHR_BYTES
     || tag == ir.K_COUNT_BYTE || tag == ir.K_COUNT_BYTE_BYTES || tag == ir.K_COUNT_BELOW_U64 || tag == ir.K_STR_HASH
     || tag == ir.K_BSD_SUM || tag == ir.K_BSD_SUM_BYTES || tag == ir.K_COUNT_RUNS || tag == ir.K_COUNT_RUNS_BYTES
@@ -8362,7 +8362,7 @@ function ssa_name_at(line: string, from: i32): string {
 
 // Whether the instruction of the line changes a register that it does not
 // name.
-function ssa_implicit_operands(line: string): boolean {
+function ssa_implicit_operands(line: string): bool {
   for prefix in ["call", "syscall", "rep", "mul", "div", "idiv", "stos", "lods", "scas", "cmps"] {
     if (line.starts_with(prefix)) {
       return true;
@@ -8401,7 +8401,7 @@ function ssa_caller_index(name: string): i32 {
 // largest set: a word for an integer and two for a float.
 struct ColdSaves { by_pos: i64[], by_val: i64[], words: i32 }
 
-function ssa_slotless(nspill: i32, views: i32[], cold: ColdSaves): boolean {
+function ssa_slotless(nspill: i32, views: i32[], cold: ColdSaves): bool {
   return nspill == 0 && ssa.view_count(views) == 0 && cold.words == 0;
 }
 
@@ -8448,7 +8448,7 @@ function ssa_cold_mask(fr: SsaFrame, ins: ssa.SInst): i64 {
   return fr.cold.by_val[ins.result];
 }
 
-function ssa_cold_save(s: asmcore.EmitState, mask: i64, base: i32, save: i32, load: boolean): asmcore.EmitState {
+function ssa_cold_save(s: asmcore.EmitState, mask: i64, base: i32, save: i32, load: bool): asmcore.EmitState {
   let j = 0;
   for k in 0..ssa_nregs() {
     if ((mask & 1i64 << k as i64) != 0i64) {
@@ -8475,7 +8475,7 @@ function ssa_call_saving(s: asmcore.EmitState, sym: string, saves: SlowSaves): a
   return ssa_cold_save(s, saves.mask, saves.base, saves.save, true);
 }
 
-function ssa_can_borrow_r11(f: ssa.SFunc, imm: ssa.Imms, floats: boolean[]): boolean {
+function ssa_can_borrow_r11(f: ssa.SFunc, imm: ssa.Imms, floats: bool[]): bool {
   for b in f.blocks {
     for ins in b.insts {
       if (ssa_nospill_mask(ins, imm) < 0) {
@@ -8491,7 +8491,7 @@ function ssa_can_borrow_r11(f: ssa.SFunc, imm: ssa.Imms, floats: boolean[]): boo
   return true;
 }
 
-function ssa_has_integer_saved(reg_of: i32[]): boolean {
+function ssa_has_integer_saved(reg_of: i32[]): bool {
   for r in reg_of {
     if (r >= ssa_nregs() && r < ssa_fbase()) {
       return true;
@@ -8502,7 +8502,7 @@ function ssa_has_integer_saved(reg_of: i32[]): boolean {
 
 // Whether the select at `ii` starts a run that reads the flags of the compare
 // just before it.
-function ssa_select_head(fv: FuseView, blk: ssa.SBlock, ii: i32): boolean {
+function ssa_select_head(fv: FuseView, blk: ssa.SBlock, ii: i32): bool {
   if (!ssa.select_at(blk, ii)) {
     return false;
   }
@@ -8512,7 +8512,7 @@ function ssa_select_head(fv: FuseView, blk: ssa.SBlock, ii: i32): boolean {
 
 // The immediates, and the compares a branch or a select fuses: the emitter
 // writes none of them, so none needs a register.
-function ssa_homeless(f: ssa.SFunc, imm: ssa.Imms): boolean[] {
+function ssa_homeless(f: ssa.SFunc, imm: ssa.Imms): bool[] {
   let out = imm.is_imm;
   let fv = FuseView { uses: ssa.use_counts(f), imm: imm };
   for blk in f.blocks {
@@ -8540,11 +8540,11 @@ function ssa_imms(f: ssa.SFunc, s: asmcore.EmitState): ssa.Imms {
 
 // The costs of a home in a frame slot on x86-64. The arguments after the
 // first ssa_nargs() arrive in the frame of the caller.
-function ssa_spill_costs(spilled: boolean[]): ssa.SpillCosts {
+function ssa_spill_costs(spilled: bool[]): ssa.SpillCosts {
   return ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: spilled, stack_params: ssa_nargs() };
 }
 
-function ssa_allocate(f: ssa.SFunc, imm: ssa.Imms, floats: boolean[], ops: ir.Op[], s: asmcore.EmitState): ssa.Alloc {
+function ssa_allocate(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], ops: ir.Op[], s: asmcore.EmitState): ssa.Alloc {
   let words = ssa.result_word_masks(f, ops);
   let homeless = ssa_homeless(f, imm);
   let prefs = ssa_arg_prefs(f, s);
@@ -8578,7 +8578,7 @@ function ssa_allocate(f: ssa.SFunc, imm: ssa.Imms, floats: boolean[], ops: ir.Op
   return borrowed;
 }
 
-function ssa_small_extra_homes(regs: i32[]): boolean {
+function ssa_small_extra_homes(regs: i32[]): bool {
   let seen = 0;
   let count = 0;
   let extra = false;
@@ -8612,7 +8612,7 @@ function ssa_nfregs(): i32 {
   return 13;
 }
 
-function ssa_is_xmm(r: string): boolean {
+function ssa_is_xmm(r: string): bool {
   return r.len() > 4 && r[1] == b'x' && r[2] == b'm';
 }
 
@@ -8623,7 +8623,7 @@ function ssa_fhome(reg_of: i32[], v: i32): string {
   return "";
 }
 
-function ssa_in_x(reg_of: i32[], v: i32): boolean {
+function ssa_in_x(reg_of: i32[], v: i32): bool {
   return reg_of[v] >= 0 && reg_of[v] < ssa_fbase();
 }
 
@@ -8673,7 +8673,7 @@ function ssa_frame_slots(homes: i32[], nslots: i32): i32 {
   return n;
 }
 
-function ssa_arg_at_home(reg_of: i32[], p: i32, s: asmcore.EmitState): boolean {
+function ssa_arg_at_home(reg_of: i32[], p: i32, s: asmcore.EmitState): bool {
   let slot = ssa.spill_slot(reg_of[p]);
   return reg_of[p] < -1 && slot < s.ssa_arg_homes.len() && s.ssa_arg_homes[slot] != 0;
 }
@@ -8959,7 +8959,7 @@ function ssa_mov_rr(s: asmcore.EmitState, dst: string, src: string): asmcore.Emi
   return s.write("    movq " + src + ", " + dst + "\n");
 }
 
-function ssa_mov_slot(s: asmcore.EmitState, load: boolean, reg: string, disp: i32): asmcore.EmitState {
+function ssa_mov_slot(s: asmcore.EmitState, load: bool, reg: string, disp: i32): asmcore.EmitState {
   if (ssa_is_xmm(reg)) {
     let m = "movsd";
     let at = disp;
@@ -8978,15 +8978,15 @@ function ssa_mov_slot(s: asmcore.EmitState, load: boolean, reg: string, disp: i3
   return ssa_mov_rm(s, 64, load, reg, "%rbp", disp);
 }
 
-function ssa_mov_rm(s: asmcore.EmitState, size: i32, load: boolean, reg: string, base: string, disp: i32): asmcore.EmitState {
+function ssa_mov_rm(s: asmcore.EmitState, size: i32, load: bool, reg: string, base: string, disp: i32): asmcore.EmitState {
   return ssa_mov_rm_at(s, size, load, reg, base, disp, false);
 }
 
-function ssa_mov_rm0(s: asmcore.EmitState, size: i32, load: boolean, reg: string, base: string): asmcore.EmitState {
+function ssa_mov_rm0(s: asmcore.EmitState, size: i32, load: bool, reg: string, base: string): asmcore.EmitState {
   return ssa_mov_rm_at(s, size, load, reg, base, 0, true);
 }
 
-function ssa_mov_rm_at(s: asmcore.EmitState, size: i32, load: boolean, reg: string, base: string, disp: i32, bare: boolean): asmcore.EmitState {
+function ssa_mov_rm_at(s: asmcore.EmitState, size: i32, load: bool, reg: string, base: string, disp: i32, bare: bool): asmcore.EmitState {
   let slot = size == 64 && base == "%rbp" && !bare;
   if (slot && !load && s.slot_load_at >= 0 && s.slot_load_at == s.out_pos() && s.slot_load_reg == reg && s.slot_load_disp == disp) {
     return s;
@@ -8998,7 +8998,7 @@ function ssa_mov_rm_at(s: asmcore.EmitState, size: i32, load: boolean, reg: stri
   return s;
 }
 
-function ssa_mov_rm_emit(s: asmcore.EmitState, size: i32, load: boolean, reg: string, base: string, disp: i32, bare: boolean): asmcore.EmitState {
+function ssa_mov_rm_emit(s: asmcore.EmitState, size: i32, load: bool, reg: string, base: string, disp: i32, bare: bool): asmcore.EmitState {
   if (s.records()) {
     let r = ssa_xreg(reg);
     let b = ssa_xreg(base);
@@ -9013,7 +9013,7 @@ function ssa_mov_rm_emit(s: asmcore.EmitState, size: i32, load: boolean, reg: st
   return s.write("    " + ssa_mov_text(size) + " " + ssa_wreg(size, reg) + ", " + mem + "\n");
 }
 
-function ssa_mov_rmi(s: asmcore.EmitState, size: i32, load: boolean, reg: string, base: string, index: string, scale: i32, disp: i32): asmcore.EmitState {
+function ssa_mov_rmi(s: asmcore.EmitState, size: i32, load: bool, reg: string, base: string, index: string, scale: i32, disp: i32): asmcore.EmitState {
   if (s.records()) {
     let r = ssa_xreg(reg);
     let b = ssa_xreg(base);
@@ -9139,7 +9139,7 @@ function ssa_leave(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 // An address `disp(base)`, or `(base,index)` when index is not empty.
-struct LeaForm { ok: boolean, base: string, index: string, disp: i64 }
+struct LeaForm { ok: bool, base: string, index: string, disp: i64 }
 
 function lea_at(base: string, disp: i32): LeaForm {
   return LeaForm { ok: true, base: base, index: "", disp: disp as i64 };
@@ -9284,7 +9284,7 @@ function ssa_alu_im0(s: asmcore.EmitState, ext: i32, size: i32, imm: i32, base: 
   return ssa_alu_im_at(s, ext, size, imm, base, 0, true);
 }
 
-function ssa_alu_im_at(s: asmcore.EmitState, ext: i32, size: i32, imm: i32, base: string, disp: i32, bare: boolean): asmcore.EmitState {
+function ssa_alu_im_at(s: asmcore.EmitState, ext: i32, size: i32, imm: i32, base: string, disp: i32, bare: bool): asmcore.EmitState {
   if (s.records()) {
     let b = ssa_xreg(base);
     if (b >= 0) {
@@ -9294,15 +9294,15 @@ function ssa_alu_im_at(s: asmcore.EmitState, ext: i32, size: i32, imm: i32, base
   return s.write("    " + ssa_alu_text(ext, size) + " $" + util.i32_to_string(imm) + ", " + ssa_mem(base, disp, bare) + "\n");
 }
 
-function ssa_alu_rm(s: asmcore.EmitState, ext: i32, size: i32, load: boolean, reg: string, base: string, disp: i32): asmcore.EmitState {
+function ssa_alu_rm(s: asmcore.EmitState, ext: i32, size: i32, load: bool, reg: string, base: string, disp: i32): asmcore.EmitState {
   return ssa_alu_rm_at(s, ext, size, load, reg, base, disp, false);
 }
 
-function ssa_alu_rm0(s: asmcore.EmitState, ext: i32, size: i32, load: boolean, reg: string, base: string): asmcore.EmitState {
+function ssa_alu_rm0(s: asmcore.EmitState, ext: i32, size: i32, load: bool, reg: string, base: string): asmcore.EmitState {
   return ssa_alu_rm_at(s, ext, size, load, reg, base, 0, true);
 }
 
-function ssa_alu_rm_at(s: asmcore.EmitState, ext: i32, size: i32, load: boolean, reg: string, base: string, disp: i32, bare: boolean): asmcore.EmitState {
+function ssa_alu_rm_at(s: asmcore.EmitState, ext: i32, size: i32, load: bool, reg: string, base: string, disp: i32, bare: bool): asmcore.EmitState {
   if (s.records()) {
     let r = ssa_xreg(reg);
     let b = ssa_xreg(base);
@@ -9330,7 +9330,7 @@ function ssa_wreg(size: i32, reg: string): string {
   return reg;
 }
 
-function ssa_mem(base: string, disp: i32, bare: boolean): string {
+function ssa_mem(base: string, disp: i32, bare: bool): string {
   if (bare && disp == 0) {
     return "(" + base + ")";
   }
@@ -9441,7 +9441,7 @@ function ssa_dst(reg_of: i32[], v: i32): string {
 // A result in a frame slot can compute in the register of an operand that
 // dies here. For a commutative operation that operand can be the right one:
 // the operands swap, so that no scratch copies the left one first.
-function dying_right(fr: SsaFrame, reg_of: i32[], a: i32, b: i32, v: i32): boolean {
+function dying_right(fr: SsaFrame, reg_of: i32[], a: i32, b: i32, v: i32): bool {
   if (ssa_in_x(reg_of, v) || reg_of[v] == -1 || fr.read_next[v] || fr.imm.is_imm[a] || fr.imm.is_imm[b] || reg_of[v] == reg_of[a]) {
     return false;
   }
@@ -9470,11 +9470,11 @@ function ssa_read(reg_of: i32[], v: i32, scratch: string, s: asmcore.EmitState):
   return ssa_load(reg_of, v, scratch, s);
 }
 
-function ssa_direct_bin(tag: i32): boolean {
+function ssa_direct_bin(tag: i32): bool {
   return tag == ir.K_ADD || tag == ir.K_SUB || tag == ir.K_MUL || tag == ir.K_AND || tag == ir.K_OR || tag == ir.K_XOR || ir.is_int_cmp_kind(tag);
 }
 
-function ssa_commutative(tag: i32): boolean {
+function ssa_commutative(tag: i32): bool {
   return tag == ir.K_ADD || tag == ir.K_MUL || tag == ir.K_AND || tag == ir.K_OR || tag == ir.K_XOR || tag == ir.K_EQ || tag == ir.K_NE;
 }
 
@@ -9717,7 +9717,7 @@ function ssa_const_reg(text: string, d: string, s: asmcore.EmitState): asmcore.E
   return s.write("    movabsq $" + text + ", " + d + "\n");
 }
 
-function ssa_inst_known(ins: ssa.SInst): boolean {
+function ssa_inst_known(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
   if (ssa.lane_inst(ins)) {
     return true;
@@ -9808,7 +9808,7 @@ function ssa_unary_asm(ins: ssa.SInst, lb: string, d: string): string {
   return "";
 }
 
-function ssa_unary_load(ins: ssa.SInst): boolean {
+function ssa_unary_load(ins: ssa.SInst): bool {
   return ins.ir_kind == ir.K_LOAD_I32 || ins.ir_kind == ir.K_LOAD;
 }
 
@@ -10017,7 +10017,7 @@ function ssa_ucomis(kind: i32): string {
   return if (ssa.single_cmp(kind)) { "ucomiss" } else { "ucomisd" };
 }
 
-function ssa_lane_disp(disp: i32, s: asmcore.EmitState): boolean {
+function ssa_lane_disp(disp: i32, s: asmcore.EmitState): bool {
   if (s.ssa_lane_slots.len() == 0) {
     return false;
   }
@@ -10162,7 +10162,7 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
-function ssa_vint_commutes(b: i32): boolean {
+function ssa_vint_commutes(b: i32): bool {
   return b == ir.K_VIADD || b == ir.K_VIADDS || b == ir.K_VIADDU || b == ir.K_VIMINS || b == ir.K_VIMINU || b == ir.K_VIMAXS || b == ir.K_VIMAXU || b == ir.K_VIAVG || b == ir.K_VIEQ || b == ir.K_VIMUL;
 }
 
@@ -10462,7 +10462,7 @@ function ssa_vpermute(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
-function ssa_lane_arm_at(ins: ssa.SInst, fr: SsaFrame): boolean {
+function ssa_lane_arm_at(ins: ssa.SInst, fr: SsaFrame): bool {
   return ssa.lane_inst(ins) || ins.kind_tag == ssa.COPY && ins.result < fr.lanes.len() && fr.lanes[ins.result];
 }
 
@@ -10544,13 +10544,13 @@ function ssa_vreplace(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
-struct VBinForm { mnem: string, pred: i32, right: boolean }
+struct VBinForm { mnem: string, pred: i32, right: bool }
 
 function ssa_vbin_form(b: i32): VBinForm {
   let kinds: i32[] = [ir.K_VADD, ir.K_VSUB, ir.K_VMUL, ir.K_VDIV, ir.K_VAND, ir.K_VOR, ir.K_VXOR, ir.K_VMIN, ir.K_VMAX, ir.K_VANDNOT, ir.K_VEQ, ir.K_VLT, ir.K_VLE, ir.K_VNE, ir.K_VGT, ir.K_VGE];
   let mnems: string[] = ["add", "sub", "mul", "div", "and", "or", "xor", "min", "max", "andn", "cmp", "cmp", "cmp", "cmp", "cmp", "cmp"];
   let preds: i32[] = [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 1, 2, 4, 1, 2];
-  let rights: boolean[] = [false, false, false, false, false, false, false, true, true, true, false, false, false, false, true, true];
+  let rights: bool[] = [false, false, false, false, false, false, false, true, true, true, false, false, false, false, true, true];
   let i = util.index_of_i32(kinds, b);
   return VBinForm { mnem: mnems[i], pred: preds[i], right: rights[i] };
 }
@@ -10687,7 +10687,7 @@ function ssa_vstore(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[1], "%xmm1") + ", (" + ssa_src(reg_of, ins.args[0], "%rcx") + ")\n");
 }
 
-function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitState): asmcore.EmitState {
   let a = ssa_src(reg_of, ins.args[0], "%r11");
   s = ssa_load(reg_of, ins.args[0], a, s);
   let b = ssa_src(reg_of, ins.args[1], "%rcx");
@@ -10803,7 +10803,7 @@ function ssa_fmath_op(k: i32): string {
 }
 
 // The size or the negative of a float whose two values are in float registers.
-function ssa_fsign_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+function ssa_fsign_direct(ins: ssa.SInst, reg_of: i32[]): bool {
   let k = ins.ir_kind;
   return (k == ir.K_FABS || k == ir.K_FNEG || k == ir.K_FS_ABS || k == ir.K_FS_NEG) && ssa_fhome(reg_of, ins.args[0]) != "" && ssa_fhome(reg_of, ins.result) != "";
 }
@@ -10817,7 +10817,7 @@ function ssa_fsign(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore
 }
 
 // The bits of an f32 move between a general register and a float register.
-function ssa_single_bits_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+function ssa_single_bits_direct(ins: ssa.SInst, reg_of: i32[]): bool {
   if (ins.ir_kind == ir.K_FS_FROM_BITS) {
     return ssa_in_x(reg_of, ins.args[0]) && ssa_fhome(reg_of, ins.result) != "";
   }
@@ -10834,7 +10834,7 @@ function ssa_single_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): a
 
 // An integer converts in the float register of its result. The exception
 // is an unsigned integer of 64 bits, which needs two paths.
-function ssa_i2f_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+function ssa_i2f_direct(ins: ssa.SInst, reg_of: i32[]): bool {
   let w = ssa.op_width(ins);
   if (w == 0 || w == 64 && ins.imm == 1 || ssa_fhome(reg_of, ins.result) == "") {
     return false;
@@ -10866,7 +10866,7 @@ function ssa_i2f(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.E
 
 // A float in a float register converts to an integer with no copy through
 // a general register.
-function ssa_f2i_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+function ssa_f2i_direct(ins: ssa.SInst, reg_of: i32[]): bool {
   let k = ins.ir_kind;
   return (k == ir.K_F64_TO_I32 || k == ir.K_F64_TO_I64) && ssa_fhome(reg_of, ins.args[0]) != "";
 }
@@ -11091,7 +11091,7 @@ function ssa_rc_prim_emit(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.
   return ssa_store(reg_of, ins.result, p, s);
 }
 
-function ssa_rc_guard(s: asmcore.EmitState, v: i32, p: string, done: asmcore.Lab, strip: boolean): asmcore.EmitState {
+function ssa_rc_guard(s: asmcore.EmitState, v: i32, p: string, done: asmcore.Lab, strip: bool): asmcore.EmitState {
   if (!asmcore.ssa_is_boxed(s, v)) {
     if (!asmcore.ssa_is_even(s, v)) {
       s = ssa_branch(ssa_test_bit(s, 1, p), IfNe, done);
@@ -11159,7 +11159,7 @@ function ssa_back_copy(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSav
 // and calls the allocator directly when the token is null. The inline test
 // compares the 16 bits of the number of words in the tag of the token, so
 // it is only for a size that `narrow` says is a constant of 16 bits.
-function ssa_reuse_alloc(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves, narrow: boolean, words: i64, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_reuse_alloc(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves, narrow: bool, words: i64, s: asmcore.EmitState): asmcore.EmitState {
   let id = util.i32_to_string(ins.result);
   let fresh = asmcore.lab_new(helper_arg_moves(ins, reg_of, s), lp + "raf" + id);
   let en = asmcore.lab_new(fresh.state, lp + "rae" + id);
@@ -11204,7 +11204,7 @@ function ssa_saved_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
 
 // The helper release of a record or a variant, which `ssa_rc_dec` tests
 // inline: a shared box or a static one needs no call.
-function ssa_box_release(ins: ssa.SInst, s: asmcore.EmitState): boolean {
+function ssa_box_release(ins: ssa.SInst, s: asmcore.EmitState): bool {
   return ssa.inline_release(ins) && ins.imm == 7 && !s.rc_free_debug && !s.size;
 }
 
@@ -11538,7 +11538,7 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
 
 // A runtime function compiled from Fern has a `.r` entry that takes its
 // arguments in registers. One written in assembly has none.
-function ssa_register_runtime(ins: ssa.SInst, reg_of: i32[], target: string, s: asmcore.EmitState): boolean {
+function ssa_register_runtime(ins: ssa.SInst, reg_of: i32[], target: string, s: asmcore.EmitState): bool {
   for a in ins.args {
     if (reg_of[a] == -1) {
       return false;
@@ -11604,10 +11604,10 @@ function ssa_str_eq_flags(ins: ssa.SInst, reg_of: i32[], join: string, fr: SsaFr
 
 // `called` says that the test calls the runtime, which leaves the result in
 // %rax. When it does not, ZF is set at the end when the strings are equal.
-struct StrEqTest { s: asmcore.EmitState, called: boolean }
+struct StrEqTest { s: asmcore.EmitState, called: bool }
 
 // Each early mismatch of the test is a jump to `ne`.
-function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcore.Lab, flags: boolean, s: asmcore.EmitState): StrEqTest {
+function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcore.Lab, flags: bool, s: asmcore.EmitState): StrEqTest {
   s = asmcore.ssa_x0_forget(s);
   s = ssa_read(reg_of, ins.args[0], "%r11", s);
   let a = ssa_src(reg_of, ins.args[0], "%r11");
@@ -11813,7 +11813,7 @@ function ssa_atomic(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
 // The address of the atomic is in %rcx. An aligned word of a released block
 // reports as a raw load or a raw store does: the acquire load reads the word,
 // and each other atomic writes it.
-function san_atomic_access(s: asmcore.EmitState, write: boolean): asmcore.EmitState {
+function san_atomic_access(s: asmcore.EmitState, write: bool): asmcore.EmitState {
   if (!asmcore.san_atomic_check(s)) {
     return s;
   }
@@ -12026,7 +12026,7 @@ function ssa_dyn_dispatch(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): 
 
 // The hash of the string at %rax, in %rdx. A `constant` seed is folded into
 // the start value. Otherwise %rcx holds the seed.
-function str_hash_kernel(s: asmcore.EmitState, seed: i64, constant: boolean): asmcore.EmitState {
+function str_hash_kernel(s: asmcore.EmitState, seed: i64, constant: bool): asmcore.EmitState {
   let hlo = asmcore.fresh_label(s);
   let h_loop = hlo.name;
   let hlo2 = asmcore.fresh_label(hlo.state);
@@ -12149,7 +12149,7 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, imm: ss
 
 // The operands and the result of a flat op. A probe has none: it writes only
 // the names of the registers, for ssa_kernel_mask.
-struct Flat { ins: ssa.SInst, reg_of: i32[], probe: boolean }
+struct Flat { ins: ssa.SInst, reg_of: i32[], probe: bool }
 
 // Puts operand i in regs[i].
 function flat_in(f: Flat, regs: string[], s: asmcore.EmitState): asmcore.EmitState {
@@ -12501,12 +12501,12 @@ function lc_rt_uncount(s: asmcore.EmitState, bytes: string, count: string): asmc
 
 // An append whose array and value are in registers that the fast path does
 // not change. Only the slow path moves them to the registers of the call.
-function push_in_place(reg_of: i32[], args: i32[]): boolean {
+function push_in_place(reg_of: i32[], args: i32[]): bool {
   return args.len() == 2 && ssa_in_x(reg_of, args[0]) && push_keeps(reg_of[args[0]]) && push_keeps(reg_of[args[1]]);
 }
 
 // Whether `home` is a register that the fast path does not change.
-function push_keeps(home: i32): boolean {
+function push_keeps(home: i32): bool {
   return home >= 0 && ssa_reg(home) != "%rcx" && ssa_reg(home) != "%rdx";
 }
 
@@ -12522,7 +12522,7 @@ function arr_push_in_place(ins: ssa.SInst, reg_of: i32[], sym: string, l: string
 }
 
 // `shift` is 0 for an array of words, or the log2 of the elements a word holds.
-function arr_push_inline(sym: string, l: string, unique: boolean, shift: i32, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+function arr_push_inline(sym: string, l: string, unique: bool, shift: i32, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
   let ls = arr_push_labs(l, s);
   s = arr_push_store("%rdi", "%rsi", shift, unique, ls, ls.state);
   let c = ssa_slow_begin(ssa_mov_rr(s, "%rax", "%rdi"), ls.slow, ls.end);
@@ -12540,7 +12540,7 @@ function ssa_slow_begin(s: asmcore.EmitState, slow: asmcore.Lab, end: asmcore.La
   return asmcore.ColdStart { state: ssa_jmp(c.state, end).lab_def(slow), moved: false };
 }
 
-function ssa_slow_end(s: asmcore.EmitState, moved: boolean, end: asmcore.Lab): asmcore.EmitState {
+function ssa_slow_end(s: asmcore.EmitState, moved: bool, end: asmcore.Lab): asmcore.EmitState {
   if (moved) {
     s = ssa_jmp(s, end).cold_end(true);
   }
@@ -12549,7 +12549,7 @@ function ssa_slow_end(s: asmcore.EmitState, moved: boolean, end: asmcore.Lab): a
 
 // Append `v` to the array in `a` in place, or go to ls.slow when the array
 // has no room or another holder. The append changes only rcx and rdx.
-function arr_push_store(a: string, v: string, shift: i32, unique: boolean, ls: ArrPushLabs, s: asmcore.EmitState): asmcore.EmitState {
+function arr_push_store(a: string, v: string, shift: i32, unique: bool, ls: ArrPushLabs, s: asmcore.EmitState): asmcore.EmitState {
   s = ssa_mov_rm0(s, 64, true, "%rdx", a);
   if (shift > 0) {
     s = s.write(packed_room_of(a, "%rcx", shift));
@@ -12575,7 +12575,7 @@ function arr_push_labs(l: string, s: asmcore.EmitState): ArrPushLabs {
   return ArrPushLabs { state: en.state, store: on.lab, slow: sn.lab, end: en.lab };
 }
 
-function push_count_test(a: string, unique: boolean, ls: ArrPushLabs, s: asmcore.EmitState): asmcore.EmitState {
+function push_count_test(a: string, unique: bool, ls: ArrPushLabs, s: asmcore.EmitState): asmcore.EmitState {
   if (unique) {
     return s;
   }
@@ -12583,7 +12583,7 @@ function push_count_test(a: string, unique: boolean, ls: ArrPushLabs, s: asmcore
   return ssa_branch(ssa_test_rr(s, 32, "%rcx", "%rcx"), IfNs, ls.slow);
 }
 
-function ssa_is_rt_call(ins: ssa.SInst): boolean {
+function ssa_is_rt_call(ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.RT_CALL && !asmcore.ssa_host_kind(ins.str);
 }
 
@@ -12630,7 +12630,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
   return ssa_store(reg_of, ins.result, "%rdx", asmcore.ssa_x0_forget(s));
 }
 
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_last: boolean[], read_next: boolean[], carry: i32[], nsave: i32, saved: i32[], leaf: boolean, bare: boolean, epilogue: string, imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, lanes: boolean[], cold: ColdSaves, cold_base: i32, canary: i32 }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_last: bool[], read_next: bool[], carry: i32[], nsave: i32, saved: i32[], leaf: bool, bare: bool, epilogue: string, imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32 }
 
 // With `test`, `b` is the immediate mask of an `and` whose result the compare tested against zero.
 // load_bits is not 0 when the compare reads one operand from memory, with a
@@ -12638,7 +12638,7 @@ struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], local_
 // `b` when load_right is set, and in `a` when it is not. `narrow` says the
 // compare reads the low 32 bits of each operand. `eq` is the index in the block
 // of a string equality that the test makes, or -1.
-struct SsaFuse { n: i32, tag: i32, inverted: boolean, a: i32, b: i32, unique: boolean, aligned: boolean, test: boolean, load_bits: i32, load_at: i32, load_right: boolean, narrow: boolean, eq: i32 }
+struct SsaFuse { n: i32, tag: i32, inverted: bool, a: i32, b: i32, unique: bool, aligned: bool, test: bool, load_bits: i32, load_at: i32, load_right: bool, narrow: bool, eq: i32 }
 
 // What deciding a fusion reads: the use counts and the immediates. The
 // allocator decides with it before a frame exists.
@@ -12652,7 +12652,7 @@ function ssa_no_fuse(): SsaFuse {
   return SsaFuse { n: 0, tag: 0, inverted: false, a: 0, b: 0, unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false, eq: -1 };
 }
 
-function ssa_retain_fusion(rows: ssaprepare.Fusion[], fu: SsaFuse, retain: boolean): ssaprepare.Fusion[] {
+function ssa_retain_fusion(rows: ssaprepare.Fusion[], fu: SsaFuse, retain: bool): ssaprepare.Fusion[] {
   if (!retain) {
     return rows;
   }
@@ -12797,15 +12797,15 @@ function ssa_narrow_compare_bits(fv: FuseView, ld: ssa.SInst, fu: SsaFuse): i32 
   return ssa_bits_if(v >= -2147483648i64 && v <= 2147483647i64, 32);
 }
 
-function ssa_bits_if(ok: boolean, bits: i32): i32 {
+function ssa_bits_if(ok: bool, bits: i32): i32 {
   return if (ok) { bits } else { 0 };
 }
 
-function ssa_zero_compare(fv: FuseView, fu: SsaFuse): boolean {
+function ssa_zero_compare(fv: FuseView, fu: SsaFuse): bool {
   return (fu.tag == ir.K_EQ || fu.tag == ir.K_NE) && fv.imm.is_imm[fu.b] && fv.imm.value[fu.b] == 0i64 && ssa.imm_sym(fv.imm, fu.b) == "";
 }
 
-function ssa_single_and(fv: FuseView, ins: ssa.SInst, v: i32): boolean {
+function ssa_single_and(fv: FuseView, ins: ssa.SInst, v: i32): bool {
   return ins.result == v && ins.kind_tag == ssa.BINARY && ins.ir_kind == 28 && fv.uses[ins.result] == 1;
 }
 
@@ -12822,7 +12822,7 @@ function ssa_mask_at(fv: FuseView, ins: ssa.SInst): i32 {
   return at;
 }
 
-function ssa_fusable_cmp(ins: ssa.SInst): boolean {
+function ssa_fusable_cmp(ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.BINARY && (ir.is_int_cmp_kind(ins.ir_kind) || ssa.float_cmp(ins.ir_kind));
 }
 
@@ -12908,7 +12908,7 @@ function ssa_mul_hi_dst(hi: ssa.SInst, reg_of: i32[]): string {
   return if (hi.result >= 0 && ssa_in_x(reg_of, hi.result)) { ssa_reg(reg_of[hi.result]) } else { "%rdx" };
 }
 
-function ssa_homed_in_rdx(reg_of: i32[], v: i32): boolean {
+function ssa_homed_in_rdx(reg_of: i32[], v: i32): bool {
   return v >= 0 && ssa_in_x(reg_of, v) && ssa_reg(reg_of[v]) == "%rdx";
 }
 
@@ -12936,7 +12936,7 @@ function ssa_rdx_factor(blk: ssa.SBlock, ii: i32, reg_of: i32[]): i32 {
 
 // Integer ALU work, a constant, a copy or a carry writes only its own home
 // and the scratch registers, and none of those is `%rdx`.
-function ssa_keeps_rdx(ins: ssa.SInst, reg_of: i32[]): boolean {
+function ssa_keeps_rdx(ins: ssa.SInst, reg_of: i32[]): bool {
   let k = ins.kind_tag;
   if (k == ssa.LINE) {
     return true;
@@ -12961,7 +12961,7 @@ function ssa_keeps_rdx(ins: ssa.SInst, reg_of: i32[]): boolean {
 // slot through `%rdx`, because no value holds them at the product. A low
 // half with no home shares the register of the high half: `mulxq` then
 // writes the high half.
-function ssa_mul_wide(lo: ssa.SInst, hi: ssa.SInst, reg_of: i32[], rdx_holds: boolean, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_mul_wide(lo: ssa.SInst, hi: ssa.SInst, reg_of: i32[], rdx_holds: bool, s: asmcore.EmitState): asmcore.EmitState {
   let hi_dst = ssa_mul_hi_dst(hi, reg_of);
   let lo_dst = ssa_mul_lo_dst(lo, reg_of, hi_dst);
   if (!rdx_holds) {
@@ -12992,11 +12992,11 @@ function ssa_widening_mul(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): 
 }
 
 // `first`: the select starts its run, so it makes the flags that the run reads.
-struct SelectCond { fu: SsaFuse, first: boolean }
+struct SelectCond { fu: SsaFuse, first: bool }
 
 // Whether the instruction at ii is a select that takes the flags of the compare
 // before it, so that the compare emits nothing of its own.
-function ssa_feeds_select(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
+function ssa_feeds_select(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   return ssa.select_at(blk, ii) && ssa_select_fuse(ssa_fuse_view(fr), blk, ii).fu.n > 0;
 }
 
@@ -13025,7 +13025,7 @@ function ssa_select_fuse(fv: FuseView, blk: ssa.SBlock, ii: i32): SelectCond {
 
 // One condition code reads each of these after `ucomisd`. Equality also needs
 // the parity flag, so a select cannot take it.
-function ssa_ordered_float(tag: i32): boolean {
+function ssa_ordered_float(tag: i32): bool {
   let kind = ssa.double_cmp(tag);
   return kind == ir.K_FLT || kind == ir.K_FLE || kind == ir.K_FGT || kind == ir.K_FGE;
 }
@@ -13118,7 +13118,7 @@ function ssa_low_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
 
 // The add or the subtract of the operands of `ins` into `result`, which
 // makes the flags. With `carried`, it also adds the carry of the flags.
-function ssa_carried_sum(ins: ssa.SInst, result: i32, carried: boolean, reg_of: i32[], fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_carried_sum(ins: ssa.SInst, result: i32, carried: bool, reg_of: i32[], fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
   let op: string = if (ins.ir_kind == ir.K_SUB) { "subq" } else { "addq" };
   if (carried) {
     op = if (ins.ir_kind == ir.K_SUB) { "sbbq" } else { "adcq" };
@@ -13656,7 +13656,7 @@ function ssa_parallel_moves(srcs: i32[], dsts: i32[], s: asmcore.EmitState): asm
   return asmcore.ssa_x0_forget(s);
 }
 
-function ssa_vec_loc(loc: i32, s: asmcore.EmitState): boolean {
+function ssa_vec_loc(loc: i32, s: asmcore.EmitState): bool {
   if (loc >= 0) {
     return loc >= ssa_fbase();
   }
@@ -13673,7 +13673,7 @@ function ssa_park(loc: i32, s: asmcore.EmitState): asmcore.EmitState {
   return ssa_mov_slot(s, true, "%xmm2", ssa_slot_disp(ssa.spill_slot(loc), s));
 }
 
-function ssa_unpark(loc: i32, vec: boolean, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_unpark(loc: i32, vec: bool, s: asmcore.EmitState): asmcore.EmitState {
   if (!vec) {
     return s.write("    movq %r11, " + ssa_loc(loc, s) + "\n");
   }
@@ -13730,7 +13730,7 @@ function ssa_branch_true(s: asmcore.EmitState, reg_of: i32[], cond: i32, fu: Ssa
 }
 
 // `v` is only in its frame slot: no register and no scratch holds it.
-function ssa_only_in_slot(reg_of: i32[], v: i32, s: asmcore.EmitState): boolean {
+function ssa_only_in_slot(reg_of: i32[], v: i32, s: asmcore.EmitState): bool {
   return reg_of[v] < -1 && s.ssa_x0 != v && !(v < s.ssa_konst.len() && s.ssa_konst[v]);
 }
 
@@ -13853,7 +13853,7 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
   return s;
 }
 
-function ssa_cmp_branch(s: asmcore.EmitState, fu: SsaFuse, when_true: boolean, target: asmcore.Lab): asmcore.EmitState {
+function ssa_cmp_branch(s: asmcore.EmitState, fu: SsaFuse, when_true: bool, target: asmcore.Lab): asmcore.EmitState {
   let tag = ssa.double_cmp(fu.tag);
   if (!ssa.float_cmp(tag) || tag == ir.K_FGT || tag == ir.K_FGE) {
     return ssa_branch(s, ir_cmp_cond(tag, when_true), target);
@@ -13947,7 +13947,7 @@ function ssa_load_compare(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, s: asmcore.E
   return ssa_alu_rm(s, 7, 64, false, b, a, fu.load_at);
 }
 
-function ssa_unique_flags(reg_of: i32[], v: i32, aligned: boolean, join: string, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_unique_flags(reg_of: i32[], v: i32, aligned: bool, join: string, s: asmcore.EmitState): asmcore.EmitState {
   s = helper_call_needs("__fern_rc_is_unique", s);
   s = ssa_read(reg_of, v, "%r11", s);
   let p = ssa_src(reg_of, v, "%r11");
@@ -13975,7 +13975,7 @@ function ssa_rc_is_one(s: asmcore.EmitState, rb: string): asmcore.EmitState {
   return ssa_alu_im(s, 7, 32, 1, rb, -8);
 }
 
-function ssa_rotates(f: ssa.SFunc, fr: SsaFrame, from: i32, to: i32): boolean {
+function ssa_rotates(f: ssa.SFunc, fr: SsaFrame, from: i32, to: i32): bool {
   let ti = ssa.block_index(fr.blk_pos, to);
   if (ti < 0 || ti > from) {
     return false;
@@ -14005,7 +14005,7 @@ function ssa_rotates(f: ssa.SFunc, fr: SsaFrame, from: i32, to: i32): boolean {
 // The blocks that a backward jump reaches, by block index: the tops of the
 // loops as the terminators emit them, after rotation and forwarding. Each
 // top starts a 64-byte line, so the code before a loop does not move it.
-function ssa_loop_tops(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[] {
+function ssa_loop_tops(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): bool[] {
   let out = __alloc_bool(f.blocks.len());
   for bi in 0..f.blocks.len() {
     let t = f.blocks[bi].term;
@@ -14033,7 +14033,7 @@ function ssa_loop_tops(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[] {
 // A block that holds only phis and a branch with no edge moves is not laid
 // out, because each jump to it goes to its forward target. The entry block,
 // a block that a forward chain stops at, and a rotated latch are laid out.
-function ssa_skipped_blocks(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[] {
+function ssa_skipped_blocks(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): bool[] {
   let landed = __alloc_bool(f.blocks.len());
   for b in f.blocks {
     for id in ssa.successors(b.term) {
@@ -14160,14 +14160,14 @@ function ssa_entry_shim(f: ssa.SFunc, name: string, s: asmcore.EmitState): asmco
   return s.write("__fn_" + name + ".r:\n");
 }
 
-function ssa_reg_helper(sym: string, argc: i32): boolean {
+function ssa_reg_helper(sym: string, argc: i32): bool {
   if (argc == 2) {
     return sym == "__fn___fern_str_eq" || sym == "__fn___fern_alloc_reuse";
   }
   return argc == 1 && (sym == "__fn___fern_arr_dec" || sym == "__fn___fern_box_dec" || sym == "__fn___fern_str_free" || sym == "__fn___fern_arr_inc_elems");
 }
 
-function ssa_reg_call(ins: ssa.SInst, s: asmcore.EmitState): boolean {
+function ssa_reg_call(ins: ssa.SInst, s: asmcore.EmitState): bool {
   let argc = ins.args.len();
   if (ins.kind_tag != ssa.CALL || argc == 0 || ssa.rc_inlined(ins)) {
     return false;
@@ -14210,12 +14210,12 @@ function ssa_arg_prefs(f: ssa.SFunc, s: asmcore.EmitState): i32[] {
 
 struct ShapePlan { vals: i32[], names: string[] }
 
-function ssa_shape_plan(f: ssa.SFunc, imm: ssa.Imms, shared: boolean): ShapePlan {
+function ssa_shape_plan(f: ssa.SFunc, imm: ssa.Imms, shared: bool): ShapePlan {
   let plan = ShapePlan { vals: [], names: [] };
   if (shared) {
     return plan;
   }
-  let shape: boolean[] = [];
+  let shape: bool[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == ssa.SHAPE_ADDR) {
@@ -14256,7 +14256,7 @@ function ssa_shape_plan(f: ssa.SFunc, imm: ssa.Imms, shared: boolean): ShapePlan
   return plan;
 }
 
-function ssa_shape_compare(ins: ssa.SInst, o: i32, imm: ssa.Imms, shape: boolean[]): boolean {
+function ssa_shape_compare(ins: ssa.SInst, o: i32, imm: ssa.Imms, shape: bool[]): bool {
   if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2) {
     return false;
   }
@@ -14525,7 +14525,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   return ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, homes, fusions);
 }
 
-function ssa_retain_allocation(s: asmcore.EmitState, prepared: ssaprepare.Body, label_name: string, context: Option[ssaprepare.Context], entry: ssaprepare.ReleaseEntry, alloc: ssa.Alloc, fr: SsaFrame, frame: i32, framed: boolean, homes: i32[], fusions: ssaprepare.Fusion[]): asmcore.EmitState {
+function ssa_retain_allocation(s: asmcore.EmitState, prepared: ssaprepare.Body, label_name: string, context: Option[ssaprepare.Context], entry: ssaprepare.ReleaseEntry, alloc: ssa.Alloc, fr: SsaFrame, frame: i32, framed: bool, homes: i32[], fusions: ssaprepare.Fusion[]): asmcore.EmitState {
   if (s.retain_prepared) {
     let allocation = ssaprepare.Allocation { alloc: alloc, imm: fr.imm, saved: fr.saved, save_bytes: fr.nsave, frame_bytes: if (framed) { frame } else { 0 }, arg_homes: homes, frame_record_bytes: 0, framed: framed, views: fr.views, block_positions: fr.blk_pos, block_label_base: fr.lbase, fusions: fusions };
     s = asmcore.retain_body(s, prepared, label_name, context, entry, allocation);
@@ -14533,7 +14533,7 @@ function ssa_retain_allocation(s: asmcore.EmitState, prepared: ssaprepare.Body, 
   return s;
 }
 
-function ssa_dbg_locs(reg_of: i32[], s: asmcore.EmitState, want: boolean): string[] {
+function ssa_dbg_locs(reg_of: i32[], s: asmcore.EmitState, want: bool): string[] {
   let out: string[] = [];
   if (!want) {
     return out;
@@ -14603,7 +14603,7 @@ function ssa_frame_split(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: Early
   if (early.homes.len() == 0) {
     return ssa.FrameSplit { early: [], sites: [] };
   }
-  let ok: boolean[] = [];
+  let ok: bool[] = [];
   let tied: i32[] = [];
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
@@ -14665,7 +14665,7 @@ function ssa_late_params(reg_of: i32[], early: EarlyHomes, s: asmcore.EmitState)
 }
 
 // A home that the frame saves: a callee register, or a slot.
-function ssa_frame_home(h: i32): boolean {
+function ssa_frame_home(h: i32): bool {
   return h < -1 || h >= ssa_nregs() && h < ssa_nregs() + ssa_nsaved();
 }
 
@@ -14674,7 +14674,7 @@ function ssa_frame_home(h: i32): boolean {
 // has a home that the frame saves, and no instruction writes the register
 // that holds a late parameter. A phi of a successor is written on the edge,
 // so its home counts too.
-function ssa_frameless(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: EarlyHomes, blk: ssa.SBlock): boolean {
+function ssa_frameless(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: EarlyHomes, blk: ssa.SBlock): bool {
   let t = blk.term;
   if (t.kind_tag != ssa.RetTerm && t.kind_tag != ssa.BrTerm && t.kind_tag != ssa.BrIfTerm) {
     return false;
@@ -14717,7 +14717,7 @@ struct EarlyHomes { late: i32[], homes: i32[], entry: i32[] }
 
 // A home that an early block must not write: one that the frame saves, or
 // the register of the argument of a late parameter.
-function ssa_taken_home(late: i32[], h: i32): boolean {
+function ssa_taken_home(late: i32[], h: i32): bool {
   return ssa_frame_home(h) || h >= 0 && util.index_of_i32(late, h) >= 0;
 }
 
@@ -14787,11 +14787,11 @@ function ssa_resolve_tails(text: string, epilogue: string): string {
   return out + slice_unchecked(text, from, text.len());
 }
 
-function ssa_tail_call(blk: ssa.SBlock, ins: ssa.SInst, s: asmcore.EmitState, tails: ssa.Tails): boolean {
+function ssa_tail_call(blk: ssa.SBlock, ins: ssa.SInst, s: asmcore.EmitState, tails: ssa.Tails): bool {
   return ssa.may_tail(tails, ins) && blk.insts.len() > 0 && ssa.returns_call(blk, blk.insts.len() - 1) && blk.insts[blk.insts.len() - 1].result == ins.result && (ssa_reg_call(ins, s) && ins.args.len() <= ssa_nargs() || asmcore.tail_allocator(ins) != "");
 }
 
-function ssa_calls_besides_tails(f: ssa.SFunc, s: asmcore.EmitState, tails: ssa.Tails): boolean {
+function ssa_calls_besides_tails(f: ssa.SFunc, s: asmcore.EmitState, tails: ssa.Tails): bool {
   for blk in f.blocks {
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
@@ -14831,7 +14831,7 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   return ssa_emit_exit(fr, s, target);
 }
 
-function ssa_needs_frame(text: string): boolean {
+function ssa_needs_frame(text: string): bool {
   let start = 0;
   while (start < text.len()) {
     let end = start;
@@ -14847,7 +14847,7 @@ function ssa_needs_frame(text: string): boolean {
   return false;
 }
 
-function ssa_line_needs_frame(line: string): boolean {
+function ssa_line_needs_frame(line: string): bool {
   for m in ["    call", "    push", "    pop"] {
     if (line.starts_with(m)) {
       return true;
@@ -14935,7 +14935,7 @@ function emit_function_via_ir_pre(r: irtables.LowerResult, selected: physicalbod
   return emit_function_via_ir_named(r, selected, pre, parser.decl_key(fd), false, s, vgate);
 }
 
-function emit_function_via_ir_named(r: irtables.LowerResult, selected: physicalbody.Selected, pre: asmcore.Prelift, label_name: string, weak: boolean, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
+function emit_function_via_ir_named(r: irtables.LowerResult, selected: physicalbody.Selected, pre: asmcore.Prelift, label_name: string, weak: bool, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
   let body = ircore.body_for_emit(label_name, r);
   if (weak) {
     s = s.write(".weak __fn_" + asmcore.sanitize_label(label_name) + "\n.weak __fn_" + asmcore.sanitize_label(label_name) + ".r\n");
@@ -15114,7 +15114,7 @@ function emit_ir_op_heap_adopt(f: Flat, s: asmcore.EmitState): asmcore.EmitState
 
 // After a fork, the pages of a block below __fern_fork_mark are shared with
 // the other process, and each write to one of them copies a 4 KiB page.
-function fork_reclaim(s: asmcore.EmitState): boolean {
+function fork_reclaim(s: asmcore.EmitState): bool {
   return s.has_need("proc_fork") && asmcore.process_entry(s);
 }
 
@@ -15464,7 +15464,7 @@ function emit_ir_op_dyn_box(o: ir.Op, f: Flat, own s: asmcore.EmitState): asmcor
 // that holds it.
 // `single` rounds to an f32. `wide` gives the result as an f64, and an f32
 // result that is not wide stays an f32.
-function ir_i2f_rax(width: i32, unsigned: boolean, single: boolean, wide: boolean, lb: string, d: string): string {
+function ir_i2f_rax(width: i32, unsigned: bool, single: bool, wide: bool, lb: string, d: string): string {
   let cvt = "    cvtsi2sd ";
   let double = "    addsd %xmm0, %xmm0\n";
   let done = "    movq %xmm0, " + d + "\n";
@@ -15585,7 +15585,7 @@ function emit_runtime_module(m: parser.Module, lowered: physicalbody.Lowered, s:
 }
 
 // The functions of a unit, ready for emission.
-struct Bodies { funcs: ast.FuncDecl[], cache: irtables.LowerResult[], physical: physicalbody.Collection, pre: asmcore.Prelift[], vgate: irverifygate.Gate, globl_defs: boolean }
+struct Bodies { funcs: ast.FuncDecl[], cache: irtables.LowerResult[], physical: physicalbody.Collection, pre: asmcore.Prelift[], vgate: irverifygate.Gate, globl_defs: bool }
 
 // Emits the functions between the first bound and the last one. This process
 // emits the first part, and a worker emits each other part.
@@ -15633,7 +15633,7 @@ function emit_range(work: Bodies, from: i32, to: i32, s: asmcore.EmitState): asm
   return s;
 }
 
-function emit_module_funcs(mod: parser.Module, all_funcs: ast.FuncDecl[], s: asmcore.EmitState, globl_defs: boolean, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection): asmcore.EmitState {
+function emit_module_funcs(mod: parser.Module, all_funcs: ast.FuncDecl[], s: asmcore.EmitState, globl_defs: bool, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection): asmcore.EmitState {
   let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
   let hh = hi;
   if (hh < 0 || hh > mod.funcs.len()) {
@@ -15703,11 +15703,11 @@ pub function emit_module_ir_gated_sub(mod: parser.Module, sub: ircore.Sub, recs:
   return emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent), g.physical, sub.rt_lower, recs, sub.switches);
 }
 
-pub function emit_module_ir_unit_flat(mod: parser.Module, is_entry: boolean, globl_defs: boolean, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (parser.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches): string {
+pub function emit_module_ir_unit_flat(mod: parser.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (parser.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches): string {
   return emit_module_ir_unit_prepared(mod, is_entry, globl_defs, str_ns, extra_needs, all_funcs, all_structs, lo, hi, cache, physical, rt, recs, sw, false).text;
 }
 
-pub function emit_module_ir_unit_prepared(mod: parser.Module, is_entry: boolean, globl_defs: boolean, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (parser.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches, retain: boolean): ssaprepare.Output {
+pub function emit_module_ir_unit_prepared(mod: parser.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (parser.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches, retain: bool): ssaprepare.Output {
   let s = asmcore.new_state();
   s = asmcore.EmitState { ...s, retain_prepared: retain, memo: irverifygate.open_memo("x86-64") };
   s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, struct_decls: all_structs, str_ns: str_ns, split_units: globl_defs, rt_lower: rt, recs: recs }, sw), mod), all_funcs);
@@ -16157,7 +16157,7 @@ function kernel_vector_target(interrupts: string[], v: i32): string {
 // The 16 general registers of the trap frame in `base`, in the order of their
 // numbers, without %rsp and without `base`. A load reads each register from
 // the frame, and a store writes it to the frame.
-function user_frame_gprs(load: boolean, base: string): string {
+function user_frame_gprs(load: bool, base: string): string {
   let names = ["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"];
   let out = "";
   for i in 0..names.len() {
@@ -16174,7 +16174,7 @@ function user_frame_gprs(load: boolean, base: string): string {
 }
 
 // ymm0 to ymm15 of the trap frame in %rdi.
-function user_frame_vectors(load: boolean): string {
+function user_frame_vectors(load: bool): string {
   let out = "";
   for i in 0..16 {
     let at = util.i32_to_string(192 + 32 * i) + "(%rdi)";
@@ -16281,7 +16281,7 @@ function emit_user_run(s: asmcore.EmitState): asmcore.EmitState {
 // caller-saved general registers and ymm0 to ymm15. The frame keeps %rsp
 // 16-byte aligned at the call. It drops the error code that the CPU pushed for
 // some exceptions, and returns with iretq.
-function emit_idt_trampoline(s: asmcore.EmitState, slot: string, handler: string, error_code: boolean): asmcore.EmitState {
+function emit_idt_trampoline(s: asmcore.EmitState, slot: string, handler: string, error_code: bool): asmcore.EmitState {
   let gprs = ["rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"];
   let frame = "512";
   if (error_code) {

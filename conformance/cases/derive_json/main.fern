@@ -7,7 +7,7 @@ import "std/json";
 import "std/string";
 
 @derive(json.Json)
-struct User { id: i32, name: string, admin: boolean }
+struct User { id: i32, name: string, admin: bool }
 
 @derive(json.Json)
 enum Shape { Empty, Circle(i32), Rect(i32, i32) }

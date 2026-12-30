@@ -27,7 +27,7 @@ function expected(at: i32): i32[] {
 // The device takes 1000 frames, and `heard` counts those with sound. A
 // frame of silence is a frame that the ring did not hold. Gives false for
 // a frame that the device must not play.
-function take(heard: Cell[i32]): boolean {
+function take(heard: Cell[i32]): bool {
   if (pull(1000) != 0) {
     return false;
   }
@@ -44,7 +44,7 @@ function take(heard: Cell[i32]): boolean {
   return correct;
 }
 
-function plays_each_frame(): boolean {
+function plays_each_frame(): bool {
   let m = audio.buffered(44100, 2);
   let heard = cell_new(0);
   let wrong = cell_new(0);
@@ -59,7 +59,7 @@ function plays_each_frame(): boolean {
 
 // A device that takes no sample: the player reports it and does not wait
 // without end.
-function reports_a_stalled_device(): boolean {
+function reports_a_stalled_device(): bool {
   let m = audio.buffered(44100, 2);
   let waits = cell_new(0);
   let report = ring.play(m, (): void => waits.set(waits.get() + 1));
@@ -67,7 +67,7 @@ function reports_a_stalled_device(): boolean {
   return report.line() == "wrote 44100 samples, 4 before the flush, played false, last , kept 0, 4 after the flush, played false, last " && waits.get() == 300;
 }
 
-function reports_a_stream_that_did_not_open(): boolean {
+function reports_a_stream_that_did_not_open(): bool {
   let report = ring.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, (): void => {});
   return !report.started && report.wrote == 0;
 }

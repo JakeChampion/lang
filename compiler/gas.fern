@@ -36,7 +36,7 @@ pub function words_i32(words: u8[], at: i32): i32 {
   return words[at] as i32 | words[at + 1] as i32 << 8 | words[at + 2] as i32 << 16 | words[at + 3] as i32 << 24;
 }
 
-pub function data_like(section: i32): boolean {
+pub function data_like(section: i32): bool {
   return section == 1 || section == 3 || section == 4;
 }
 
@@ -157,7 +157,7 @@ pub struct CfiProfile {
 
 pub struct CfiState {
   profile: CfiProfile,
-  open: boolean,
+  open: bool,
   fde_start: i32[],
   fde_end: i32[],
   fde_rule_first: i32[],
@@ -172,7 +172,7 @@ pub function cfi_new(p: CfiProfile): CfiState {
   return CfiState { profile: p, open: false, fde_start: [], fde_end: [], fde_rule_first: [], rule_off: [], rule_pos: [], rule_len: [], rule_bytes: [], bad: [] };
 }
 
-pub function cfi_empty(s: CfiState): boolean {
+pub function cfi_empty(s: CfiState): bool {
   return s.fde_start.len() == 0;
 }
 
@@ -211,7 +211,7 @@ function cfi_split_ops(rest: string): string[] {
   return out;
 }
 
-function cfi_is_int(s: string): boolean {
+function cfi_is_int(s: string): bool {
   let i = 0;
   if (s.len() > 0 && (s[0] == b'-' || s[0] == b'+')) {
     i = 1;

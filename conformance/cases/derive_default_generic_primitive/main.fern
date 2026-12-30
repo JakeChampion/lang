@@ -13,7 +13,7 @@ import "core/cmp";
 function main(): i32 {
     let a: Box[i32] = Box.default();
     let b: Box[string] = Box.default();
-    let c: Box[boolean] = Box.default();
+    let c: Box[bool] = Box.default();
     let d: Box[i64] = Box.default();
     let e: Box[f64] = Box.default();
 

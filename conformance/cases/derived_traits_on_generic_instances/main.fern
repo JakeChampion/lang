@@ -14,7 +14,7 @@ enum Opt[T] {
   Nope,
 }
 
-function eqs[T: cmp.Eq](a: T, b: T): boolean {
+function eqs[T: cmp.Eq](a: T, b: T): bool {
   return a == b;
 }
 

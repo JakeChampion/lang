@@ -258,7 +258,7 @@ pub const USAGE_ALARM: i32 = 4;
 
 pub const USAGE_NOTIFICATION: i32 = 5;
 
-function open(input: boolean, rate: i32, usage: i32): Stream {
+function open(input: bool, rate: i32, usage: i32): Stream {
   let content = 4;
   if (usage == USAGE_MEDIA) {
     content = 1;
@@ -284,10 +284,10 @@ const MODE_LOW_LATENCY: i32 = 12;
 // more, or the frames that the device chooses for 0. `callback` is the C
 // entry of the data callback, or 0 for a stream that the app reads or
 // writes. The callback gets the word `user`.
-struct Plan { input: boolean, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32, format: i32, mode: i32, callback: usize, user: usize }
+struct Plan { input: bool, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32, format: i32, mode: i32, callback: usize, user: usize }
 
 // The plan of a stream of 16-bit samples that the app reads or writes.
-function plain(input: boolean, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32): Plan {
+function plain(input: bool, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32): Plan {
   return Plan { input: input, rate: rate, usage: usage, channels: channels, content: content, capacity: capacity, format: FORMAT_I16, mode: MODE_NONE, callback: 0 as usize, user: 0 as usize };
 }
 
@@ -370,7 +370,7 @@ pub function playback_for(rate: i32, usage: i32): Stream {
   return open(false, rate, usage);
 }
 
-pub function (s: Stream) start(): boolean {
+pub function (s: Stream) start(): bool {
   return s.ptr != 0 as usize && c_request_start(s.ptr) == 0;
 }
 
@@ -389,12 +389,12 @@ pub function (s: Stream) close(): void {
 // AAUDIO_STREAM_STATE_DISCONNECTED.
 const DISCONNECTED: i32 = 13;
 
-function read_disconnected(ptr: usize): boolean {
+function read_disconnected(ptr: usize): bool {
   return ptr != 0 as usize && c_state(ptr) == DISCONNECTED;
 }
 
 // True when the device of the stream went away. Close the stream then.
-pub function (s: Stream) disconnected(): boolean {
+pub function (s: Stream) disconnected(): bool {
   return read_disconnected(s.ptr);
 }
 
@@ -553,7 +553,7 @@ function write_frames(ptr: usize, samples: [i32], frames: i32, timeout_ms: i32):
 // frame are one after the other.
 pub struct Music { ptr: usize, rate: i32, channels: i32 }
 
-pub function (m: Music) disconnected(): boolean {
+pub function (m: Music) disconnected(): bool {
   return read_disconnected(m.ptr);
 }
 
@@ -591,7 +591,7 @@ pub function music(rate: i32, channels: i32): Music {
   return Music { ptr: ptr, rate: c_sample_rate(ptr), channels: count };
 }
 
-pub function (m: Music) start(): boolean {
+pub function (m: Music) start(): bool {
   return m.ptr != 0 as usize && c_request_start(m.ptr) == 0;
 }
 
@@ -653,7 +653,7 @@ A `Buffered` stream has the fields of a `Music` stream and the address of its ri
 // after the other.
 pub struct Buffered { ptr: usize, rate: i32, channels: i32, ring: usize }
 
-pub function (m: Buffered) disconnected(): boolean {
+pub function (m: Buffered) disconnected(): bool {
   return read_disconnected(m.ptr);
 }
 
@@ -834,7 +834,7 @@ pub function (m: Buffered) reopen(): Buffered {
   return Buffered { ...m, ptr: ptr, rate: c_sample_rate(ptr) };
 }
 
-pub function (m: Buffered) start(): boolean {
+pub function (m: Buffered) start(): bool {
   return m.ptr != 0 as usize && c_request_start(m.ptr) == 0;
 }
 
@@ -1033,7 +1033,7 @@ pub function driven(rate: i32, channels: i32, entry: usize, user: usize): Driven
   return Driven { ptr: sized(ptr, burst * DRIVEN_BURSTS), rate: c_sample_rate(ptr), channels: count, burst: burst };
 }
 
-pub function (d: Driven) start(): boolean {
+pub function (d: Driven) start(): bool {
   return d.ptr != 0 as usize && c_request_start(d.ptr) == 0;
 }
 
@@ -1050,7 +1050,7 @@ pub function (d: Driven) close(): void {
   }
 }
 
-pub function (d: Driven) disconnected(): boolean {
+pub function (d: Driven) disconnected(): bool {
   return read_disconnected(d.ptr);
 }
 

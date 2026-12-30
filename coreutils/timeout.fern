@@ -149,7 +149,7 @@ function with_handled(sigs: i32[], n: i32, term: i32): i32[] {
   return sigs.append(n);
 }
 
-function has(sigs: i32[], n: i32): boolean {
+function has(sigs: i32[], n: i32): bool {
   let i = 0;
   while (i < sigs.len()) {
     if (sigs[i] == n) {
@@ -172,7 +172,7 @@ function wait_status(r: i64): i32 {
   return (r & 65535) as i32;
 }
 
-function deliver(sig: i32, cmd: string, cpid: i32, foreground: boolean, verbose: boolean): void {
+function deliver(sig: i32, cmd: string, cpid: i32, foreground: bool, verbose: bool): void {
   if (verbose) {
     let shown = signals.name(sig);
     if (sig == 0 || shown == "") {
@@ -211,7 +211,7 @@ function run_child(cmd: string, argv: string[]): void {
   exit(126);
 }
 
-struct Cfg { sig: i32, kill_after: ld.LD, preserve: boolean, foreground: boolean, verbose: boolean }
+struct Cfg { sig: i32, kill_after: ld.LD, preserve: bool, foreground: bool, verbose: bool }
 
 function parse_options(f: ld.Format): (Cfg, string[]) {
   let opts: gnu.Opt[] = [];
@@ -312,14 +312,14 @@ pub function main(): i32 {
   return supervise(f, cfg, wait_for, cmd, cpid, fwd);
 }
 
-function over_setitimer_bound(f: ld.Format, seconds: ld.LD): boolean {
+function over_setitimer_bound(f: ld.Format, seconds: ld.LD): bool {
   if (seconds.is_inf()) {
     return true;
   }
   return seconds.cmp(f.from_i64(100000000 as i64)) > 0;
 }
 
-struct Watch { tpid: i32, timer_sig: i32, kill_after: ld.LD, timed_out: boolean }
+struct Watch { tpid: i32, timer_sig: i32, kill_after: ld.LD, timed_out: bool }
 
 function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i32, fwd: i32[]): i32 {
   let w = Watch { tpid: 0, timer_sig: cfg.sig, kill_after: cfg.kill_after, timed_out: false };

@@ -13,9 +13,9 @@ var closureArrUniformCases = []struct {
 	src  string
 	exit int
 }{
-	{"cross-return-plain-and-passthrough", `function id[T](x: T): T { return x; } function gen(c: boolean, p1: i32): ((i32) => i32)[] { return if (c) { [((x: i32) => x)] } else { [id(((y: i32) => (y + p1)))] }; } function main(): i32 { let fs: ((i32) => i32)[] = gen(false, 5i32); return fs[0i32](1i32) & 63i32; }`, 6},
-	{"arm-array-passthrough-element", `function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; } function main(): i32 { let p: i32 = 4i32; let fs: ((i32) => i32)[] = (if (true) { [pick(true, ((x: i32) => (x + p)), ((y: i32) => y))] } else { [((z: i32) => z)] }); return fs[0i32](1i32) & 63i32; }`, 5},
-	{"all-plain-returns", `function gen(c: boolean): ((i32) => i32)[] { return if (c) { [((x: i32) => x)] } else { [((y: i32) => (y + 1i32))] }; } function main(): i32 { let fs: ((i32) => i32)[] = gen(false); return fs[0i32](1i32) & 63i32; }`, 2},
+	{"cross-return-plain-and-passthrough", `function id[T](x: T): T { return x; } function gen(c: bool, p1: i32): ((i32) => i32)[] { return if (c) { [((x: i32) => x)] } else { [id(((y: i32) => (y + p1)))] }; } function main(): i32 { let fs: ((i32) => i32)[] = gen(false, 5i32); return fs[0i32](1i32) & 63i32; }`, 6},
+	{"arm-array-passthrough-element", `function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; } function main(): i32 { let p: i32 = 4i32; let fs: ((i32) => i32)[] = (if (true) { [pick(true, ((x: i32) => (x + p)), ((y: i32) => y))] } else { [((z: i32) => z)] }); return fs[0i32](1i32) & 63i32; }`, 5},
+	{"all-plain-returns", `function gen(c: bool): ((i32) => i32)[] { return if (c) { [((x: i32) => x)] } else { [((y: i32) => (y + 1i32))] }; } function main(): i32 { let fs: ((i32) => i32)[] = gen(false); return fs[0i32](1i32) & 63i32; }`, 2},
 
 	{"with-lambda-into-plain-fn-array", `function main(): i32 { let s: ((i32) => i32)[] = [((a: i32) => a), ((c: i32) => (c + 2i32))]; let w: ((i32) => i32)[] = s.with(0i32, ((b: i32) => (b + 1i32))); return ((w[0i32](5i32) + w[1i32](5i32) + s[0i32](5i32)) & 63i32); }`, 18},
 	{"with-capturing-lambda-into-plain-fn-array", `function main(): i32 { let n: i32 = 3i32; let s: ((i32) => i32)[] = [((a: i32) => a), ((c: i32) => (c + 2i32))]; let w: ((i32) => i32)[] = s.with(0i32, ((b: i32) => (b + n))); return ((w[0i32](5i32) + w[1i32](5i32)) & 63i32); }`, 15},

@@ -21,7 +21,7 @@ pub function functions(): Function[] {
 // `roles` has "system", "user", "assistant" or "tool" for each message.
 // `texts` and `prompt` are UTF-8 in hexadecimal. With `thinks`, the model
 // writes its thoughts before the answer.
-pub struct Case { tools: i32, roles: string[], texts: string[], start_answer: boolean, thinks: boolean, prompt: string }
+pub struct Case { tools: i32, roles: string[], texts: string[], start_answer: bool, thinks: bool, prompt: string }
 
 pub function cases(): Case[] {
   return [

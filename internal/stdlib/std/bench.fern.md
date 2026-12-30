@@ -85,7 +85,7 @@ pub function fresh_bytes_after(b: i64): i64 {
   return __heap_bump_bytes() - b;
 }
 
-pub function no_allocs_after(a: i64): boolean {
+pub function no_allocs_after(a: i64): bool {
   return allocs_after(a) == 0 as i64;
 }
 
@@ -396,7 +396,7 @@ pub function (s: Summary) to_json(): string {
     + "}";
 }
 
-pub function (s: Summary) allocation_is_stable(): boolean {
+pub function (s: Summary) allocation_is_stable(): bool {
   return s.min_allocs == s.max_allocs;
 }
 ```

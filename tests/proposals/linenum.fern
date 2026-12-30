@@ -8,7 +8,7 @@ function sep(): string {
   return "  ";
 }
 
-function is_blank(line: string): boolean {
+function is_blank(line: string): bool {
   let i = 0;
   while (i < line.len()) {
     let c = line[i];

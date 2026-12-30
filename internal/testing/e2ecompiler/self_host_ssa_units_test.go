@@ -26,12 +26,12 @@ function replace(p: ssaunits.Plan, replacement: ssaunits.Step): ssaunits.Plan {
     }
     return ssaunits.Plan { ...p, steps: steps };
 }
-function supply(s: ssaunits.Step, at: i32, value: i32, slot: i32, mode: ssaunits.Transfer): boolean {
+function supply(s: ssaunits.Step, at: i32, value: i32, slot: i32, mode: ssaunits.Transfer): bool {
     if (at < 0 || at >= s.supplies.len()) { return false; }
     let item = s.supplies[at];
     return item.value == value && item.slot == slot && item.mode == mode;
 }
-function drops(s: ssaunits.Step, expected: i32[]): boolean {
+function drops(s: ssaunits.Step, expected: i32[]): bool {
     if (s.drops.len() != expected.len()) { return false; }
     let i: i32 = 0;
     while (i < expected.len()) { if (s.drops[i] != expected[i]) { return false; } i = i + 1; }

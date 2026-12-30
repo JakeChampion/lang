@@ -39,16 +39,16 @@ import "./uuid";
 pub struct Device {
   now: () => i64,
   wall: () => i64,
-  allowed: () => boolean,
+  allowed: () => bool,
   ask: () => void,
-  scan: (boolean) => boolean,
-  gatt: (string, queue.Command) => boolean,
-  keep: (boolean) => boolean,
+  scan: (bool) => bool,
+  gatt: (string, queue.Command) => bool,
+  keep: (bool) => bool,
   hide: () => void,
-  save: (string, string, u8[]) => boolean,
-  share: (string, string, u8[]) => boolean,
+  save: (string, string, u8[]) => bool,
+  share: (string, string, u8[]) => bool,
   offset: (i64) => i32,
-  serve: (simulator.Command) => boolean,
+  serve: (simulator.Command) => bool,
 }
 
 // The two files of a session.
@@ -56,7 +56,7 @@ pub enum File { Csv, Fit }
 
 // A file that the person wants: in the downloads, or in the share sheet
 // also.
-pub struct Export { file: File, share: boolean }
+pub struct Export { file: File, share: bool }
 
 // The folder of the files in the shared storage of the phone.
 pub const FOLDER: string = "Download/Sensors/";
@@ -77,9 +77,9 @@ pub enum Page { Home, Scan, Explore(string), Simulate }
 pub struct Model {
   hub: hub.Hub,
   page: Page,
-  allowed: boolean,
-  ask: boolean,
-  hide: boolean,
+  allowed: bool,
+  ask: bool,
+  hide: bool,
   keep: Keep,
   todo: hub.Effect[],
   out: Option[Export],
@@ -122,7 +122,7 @@ pub enum Msg {
   Read(string, i32),
   // The person wants the new values of the characteristic, or does not
   // want them.
-  Watch(string, i32, boolean),
+  Watch(string, i32, bool),
   // The person typed the bytes for the characteristic in hex digits.
   Typed(i32, string),
   // The person writes the bytes of the field to the characteristic.
@@ -136,7 +136,7 @@ pub enum Msg {
 pub const SCAN_REFUSED: i32 = 0;
 
 // `allowed` is true when the app has the Bluetooth permissions.
-pub function start(now: i64, allowed: boolean): Model {
+pub function start(now: i64, allowed: bool): Model {
   return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), draft_part: -1, draft: "", sim: simulator_screen.start(), now: now };
 }
 
@@ -311,7 +311,7 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
 }
 
 // A session records, or the phone is a sensor.
-function in_use(m: Model): boolean {
+function in_use(m: Model): bool {
   return m.hub.recording || m.sim.sim.running();
 }
 

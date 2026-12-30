@@ -8,12 +8,12 @@
 
 
 
-function rule_bit(rule: i32, k: i32): boolean {
+function rule_bit(rule: i32, k: i32): bool {
     return ((rule >> k) & 1) == 1;
 }
 
 
-function neighbourhood(cells: boolean[], i: i32): i32 {
+function neighbourhood(cells: bool[], i: i32): i32 {
     let n: i32 = cells.len();
     let v: i32 = 0;
     if (cells[(i + n - 1) % n]) { v = v + 4; }
@@ -22,8 +22,8 @@ function neighbourhood(cells: boolean[], i: i32): i32 {
     return v;
 }
 
-function step(cells: boolean[], rule: i32): boolean[] {
-    let next: boolean[] = [];
+function step(cells: bool[], rule: i32): bool[] {
+    let next: bool[] = [];
     let i: i32 = 0;
     while (i < cells.len()) {
         next = next.append(rule_bit(rule, neighbourhood(cells, i)));
@@ -32,7 +32,7 @@ function step(cells: boolean[], rule: i32): boolean[] {
     return next;
 }
 
-function live(cells: boolean[]): i32 {
+function live(cells: bool[]): i32 {
     let n: i32 = 0;
     let i: i32 = 0;
     while (i < cells.len()) {
@@ -42,8 +42,8 @@ function live(cells: boolean[]): i32 {
     return n;
 }
 
-function blank(width: i32): boolean[] {
-    let c: boolean[] = [];
+function blank(width: i32): bool[] {
+    let c: bool[] = [];
     let i: i32 = 0;
     while (i < width) { c = c.append(false); i = i + 1; }
     return c;
@@ -56,7 +56,7 @@ function main(): i32 {
     for r in 0..rules.len() {
         let rule: i32 = rules[r];
         for k in 0..8 {
-            let cells: boolean[] = blank(3);
+            let cells: bool[] = blank(3);
             if (k >= 4) { cells = cells.with(0, true); }
             if ((k % 4) >= 2) { cells = cells.with(1, true); }
             if ((k % 2) == 1) { cells = cells.with(2, true); }
@@ -65,33 +65,33 @@ function main(): i32 {
             let pow: i32 = 1;
             let e: i32 = 0;
             while (e < k) { pow = pow * 2; e = e + 1; }
-            let want: boolean = ((rule / pow) % 2) == 1;
+            let want: bool = ((rule / pow) % 2) == 1;
             if (step(cells, rule)[1] != want) { return 2; }
         }
     }
 
 
-    let seeded: boolean[] = blank(16).with(8, true);
+    let seeded: bool[] = blank(16).with(8, true);
     if (live(step(seeded, 0)) != 0) { return 3; }
     if (live(step(step(seeded, 0), 0)) != 0) { return 4; }
     if (live(step(blank(16), 255)) != 16) { return 5; }
     if (live(step(step(blank(16), 255), 255)) != 16) { return 6; }
 
 
-    let w: boolean[] = blank(32).with(16, true);
+    let w: bool[] = blank(32).with(16, true);
     for t in 0..12 {
-        let after: boolean[] = step(w, 90);
+        let after: bool[] = step(w, 90);
         let n: i32 = w.len();
         for i in 0..n {
-            let l: boolean = w[(i + n - 1) % n];
-            let rr: boolean = w[(i + 1) % n];
+            let l: bool = w[(i + n - 1) % n];
+            let rr: bool = w[(i + 1) % n];
             if (after[i] != (l != rr)) { return 7; }
         }
         w = after;
     }
 
 
-    let v: boolean[] = blank(48).with(47, true);
+    let v: bool[] = blank(48).with(47, true);
     for t2 in 0..40 {
         v = step(v, 110);
         if (live(v) == 0) { return 8; }

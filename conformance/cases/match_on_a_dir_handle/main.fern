@@ -1,6 +1,6 @@
 // A Dir is a built-in handle. A struct pattern binds its descriptor.
 
-function dir_is_open(d: Dir): boolean {
+function dir_is_open(d: Dir): bool {
   match (d) {
     Dir { fd } => {
       return fd >= 0;

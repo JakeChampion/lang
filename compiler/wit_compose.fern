@@ -11,7 +11,7 @@ function drop_prefix(): string {
   return "[resource-drop]";
 }
 
-function is_resource_drop(name: string): boolean {
+function is_resource_drop(name: string): bool {
   let pre = drop_prefix();
   if (name.len() <= pre.len()) {
     return false;
@@ -72,7 +72,7 @@ function wire_world(tbody: i32[], ci: wit_decode.WitCoreImports, req_ifaces: str
   return w;
 }
 
-function world_supplied(iface: string, name: string): boolean {
+function world_supplied(iface: string, name: string): bool {
   return iface != task_return_iface() && iface != intrinsic_iface() && !is_async_lower(name);
 }
 
@@ -80,7 +80,7 @@ function intrinsic_iface(): string {
   return "$root";
 }
 
-function is_async_lower(name: string): boolean {
+function is_async_lower(name: string): bool {
   return watbin.lowered_name(name) != name;
 }
 
@@ -224,7 +224,7 @@ function wire_async_lower(w: WorldWired, lowers: watbin.AsyncLower[], iface: str
   return refuse(w, "core imports " + name + " from " + iface + " for no async import");
 }
 
-function lower_result_in_memory(lowers: watbin.AsyncLower[], iface: string, name: string): boolean {
+function lower_result_in_memory(lowers: watbin.AsyncLower[], iface: string, name: string): bool {
   for l in lowers {
     if (l.iface == iface && l.name == name && l.result.len() > 0) {
       return l.result[0] == 115 || l.result[0] == 112;
@@ -250,13 +250,13 @@ function task_return_result(lifts: watbin.AsyncLift[], name: string): Option[i32
 pub struct ExportDecl { iface: string, name: string, params: string[], result: string }
 
 function primitive_name(v: i32): string {
-  let names: string[] = ["boolean", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "char", "string"];
+  let names: string[] = ["bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "char", "string"];
   return if (v < 0 && v >= -names.len()) { names[-1 - v] } else { "" };
 }
 
 // Exported function types live in their interface's type space. Rebuild
 // primitive lists in the component type space before encoding the signature.
-function export_val(w: WorldWired, tbody: i32[], scope: wit_decode.WitScope, v: i32, fern: string): (WorldWired, i32, boolean) {
+function export_val(w: WorldWired, tbody: i32[], scope: wit_decode.WitScope, v: i32, fern: string): (WorldWired, i32, bool) {
   if (v < 0) {
     if (primitive_name(v) != fern) {
       return (refuse(w, "WIT expects " + primitive_name(v) + " where Fern declares " + fern), v, false);

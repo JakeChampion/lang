@@ -23,7 +23,7 @@ pub function map[T, U, I: Iterator[T]](it: I, f: (T) => U): U[] {
     while (go) { match (cur.next()) { Some(t) => { out = out.append(f(t.0)); cur = t.1; }, None => { go = false; }, } }
     return out;
 }
-pub function filter[T, I: Iterator[T]](it: I, keep: (T) => boolean): T[] {
+pub function filter[T, I: Iterator[T]](it: I, keep: (T) => bool): T[] {
     let out: T[] = []; let cur = it; let go = true;
     while (go) { match (cur.next()) { Some(t) => { if (keep(t.0)) { out = out.append(t.0); } cur = t.1; }, None => { go = false; }, } }
     return out;
@@ -36,8 +36,8 @@ var iterMapFilterCases = []struct {
 	want int
 }{
 	{"map-square", `function main(): i32 { let sq = map(range(0, 4), (x: i32): i32 => { return x * x; }); let s = 0; for v in sq { s = s + v; } return s + sq.len(); }`, 18},
-	{"filter-even", `function main(): i32 { let ev = filter(range(0, 8), (x: i32): boolean => { return x % 2 == 0; }); let t = 0; for v in ev { t = t + v; } return t + ev.len(); }`, 16},
-	{"map-to-bool", `function main(): i32 { let bs = map(range(0, 5), (x: i32): boolean => { return x % 2 == 0; }); let c = 0; for b in bs { if (b) { c = c + 1; } } return c; }`, 3},
+	{"filter-even", `function main(): i32 { let ev = filter(range(0, 8), (x: i32): bool => { return x % 2 == 0; }); let t = 0; for v in ev { t = t + v; } return t + ev.len(); }`, 16},
+	{"map-to-bool", `function main(): i32 { let bs = map(range(0, 5), (x: i32): bool => { return x % 2 == 0; }); let c = 0; for b in bs { if (b) { c = c + 1; } } return c; }`, 3},
 	{"map-empty", `function main(): i32 { let e = map(range(3, 3), (x: i32): i32 => { return x + 1; }); return e.len() + 7; }`, 7},
 }
 
@@ -76,7 +76,7 @@ func TestNativeIterMapFilterModule(t *testing.T) {
 function main(): i32 {
     let sq = iter.range(0, 4).map((x: i32): i32 => { return x * x; }).collect();              // [0,1,4,9]
     let s = 0; for v in sq { s = s + v; }                                                     // 14
-    let ev = iter.range(0, 8).filter((x: i32): boolean => { return x % 2 == 0; }).collect();  // [0,2,4,6]
+    let ev = iter.range(0, 8).filter((x: i32): bool => { return x % 2 == 0; }).collect();  // [0,2,4,6]
     let t = 0; for v in ev { t = t + v; }                                                     // 12
     return s + t + sq.len() + ev.len();                                                       // 14+12+4+4 = 34
 }

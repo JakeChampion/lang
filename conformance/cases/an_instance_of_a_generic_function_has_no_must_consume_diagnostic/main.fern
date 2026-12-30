@@ -6,7 +6,7 @@ struct Tok { v: i32 }
 
 struct Box[T] { v: Option[T] }
 
-function has[T](o: Option[T]): boolean {
+function has[T](o: Option[T]): bool {
   match (o) {
     Some(x) => {
       return true;
@@ -17,7 +17,7 @@ function has[T](o: Option[T]): boolean {
   }
 }
 
-function (b: Box[T]) full(): boolean {
+function (b: Box[T]) full(): bool {
   match (b.v) {
     Some(x) => {
       return true;

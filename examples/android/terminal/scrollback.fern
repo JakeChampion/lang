@@ -53,7 +53,7 @@ pub function (s: Scrollback) len(i: i32): i32 {
 
 // Line `i` continues on the next line: it left the screen with a character
 // in its last cell, and the next character went to the row below.
-pub function (s: Scrollback) wrapped(i: i32): boolean {
+pub function (s: Scrollback) wrapped(i: i32): bool {
   return (s.size[s.slot(i)] & WRAPPED) != 0;
 }
 
@@ -141,7 +141,7 @@ function put(own xs: i32[], i: i32, v: i32): i32[] {
 
 // Adds a line: `n` cells of `src` from the word `from`. The oldest line
 // goes away when the scrollback has `limit` lines.
-pub function (own s: Scrollback) push(src: [i32], from: i32, n: i32, wrapped: boolean): Scrollback {
+pub function (own s: Scrollback) push(src: [i32], from: i32, n: i32, wrapped: bool): Scrollback {
   if (s.limit == 0) {
     return s;
   }

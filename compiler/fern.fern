@@ -79,8 +79,8 @@ import "std/system";
 import "std/terminal";
 import "std/workdir";
 
-function blank_line_map(src: string): boolean[] {
-  let out: boolean[] = [false];
+function blank_line_map(src: string): bool[] {
+  let out: bool[] = [false];
   let blank = true;
   for i in 0..src.len() {
     let b = src[i] as i32;
@@ -153,7 +153,7 @@ function fmt_wrap(body: string): string {
   return FMT_WRAP_OPEN + body + "\n}\n";
 }
 
-function parses_as_decls(src: string): boolean {
+function parses_as_decls(src: string): bool {
   let m = parser.parse_module(lexer.tokenize(src));
   return parse_findings(m).len() == 0;
 }
@@ -182,7 +182,7 @@ function unwrap_formatted(formatted: string): string {
   return util.str_join_chunks(out);
 }
 
-function format_chunk_body(body: string): (boolean, string) {
+function format_chunk_body(body: string): (bool, string) {
   if (body.trim().len() == 0) {
     return (false, "");
   }
@@ -198,7 +198,7 @@ function format_chunk_body(body: string): (boolean, string) {
   return (false, "");
 }
 
-function formats_body(b: literate.Block): boolean {
+function formats_body(b: literate.Block): bool {
   return b.kind == literate.Chunk || b.kind == literate.File;
 }
 
@@ -310,7 +310,7 @@ function read_source(path: string): Result[string, lexer.TokError] {
   return read_source_file(path, true);
 }
 
-function read_source_file(path: string, stdin_allowed: boolean): Result[string, lexer.TokError] {
+function read_source_file(path: string, stdin_allowed: bool): Result[string, lexer.TokError] {
   if (path == "-" && stdin_allowed) {
     return decode_source_read(io.read_all_stdin_bytes());
   }
@@ -358,14 +358,14 @@ function report_entry_read_failure(st: DiagStyle, path: string, e: lexer.TokErro
 
 // With -d, exit 1 means that a file differs. A file with no diff to show
 // exits 2, as diff(1) does.
-function fmt_failure_code(fmt_diff: boolean): i32 {
+function fmt_failure_code(fmt_diff: bool): i32 {
   if (fmt_diff) {
     return 2;
   }
   return 1;
 }
 
-function fmt_file(st: DiagStyle, path: string, fmt_write: boolean, fmt_diff: boolean, out_path: string): i32 {
+function fmt_file(st: DiagStyle, path: string, fmt_write: bool, fmt_diff: bool, out_path: string): i32 {
   if (path == "-" && fmt_write) {
     eprint("fern: -fmt -w cannot write back stdin; drop -w to print the result");
     return 2;
@@ -443,9 +443,9 @@ function with_debug_fault(formatted: string): string {
   }
 }
 
-struct Finding { diag: util.Diag, warning: boolean, path: string }
+struct Finding { diag: util.Diag, warning: bool, path: string }
 
-struct Checked { findings: Finding[], entry: string, files: string[], maps: util.LineMap[], ok: boolean }
+struct Checked { findings: Finding[], entry: string, files: string[], maps: util.LineMap[], ok: bool }
 
 function errors_of(ds: util.Diag[]): Finding[] {
   let out: Finding[] = [];
@@ -459,7 +459,7 @@ function refusal(msg: string): Finding {
   return Finding { diag: util.Diag { related: [], length: 0, code: "", message: msg, line: 0, col: 0, fix: None }, warning: false, path: "" };
 }
 
-function has_error(fs: Finding[]): boolean {
+function has_error(fs: Finding[]): bool {
   for f in fs {
     if (!f.warning) {
       return true;
@@ -468,13 +468,13 @@ function has_error(fs: Finding[]): boolean {
   return false;
 }
 
-pub struct DiagStyle { color: boolean, ascii: boolean, terse: boolean, json: boolean }
+pub struct DiagStyle { color: bool, ascii: bool, terse: bool, json: bool }
 
 pub function plain_style(): DiagStyle {
   return DiagStyle { color: false, ascii: true, terse: false, json: false };
 }
 
-function diag_style(mode: string, force_ascii: boolean, format: string): DiagStyle {
+function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle {
   if (format != "full") {
     return DiagStyle { color: false, ascii: true, terse: true, json: format == "json" };
   }
@@ -594,7 +594,7 @@ function snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, 
   return marked_snippet(st, path, line, col, sgr, length, false);
 }
 
-function marked_snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, length: i32, related: boolean): string {
+function marked_snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, length: i32, related: bool): string {
   let text = source_line(path, line);
   if (text.len() == 0) {
     return "";
@@ -620,7 +620,7 @@ function marked_snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: s
   return "\n " + util.i32_to_string(line) + " " + gutter_sep(st) + " " + text + "\n" + note_prefix(st, line) + pad + mark;
 }
 
-function snippet_mark(length: i32, room: i32, related: boolean): string {
+function snippet_mark(length: i32, room: i32, related: bool): string {
   let n = length;
   if (n > room) {
     n = room;
@@ -729,7 +729,7 @@ function entry_display(entry_path: string): string {
   return entry_path;
 }
 
-function eprint_findings(st: DiagStyle, fs: Finding[], entry: string, files: string[], maps: util.LineMap[]): boolean {
+function eprint_findings(st: DiagStyle, fs: Finding[], entry: string, files: string[], maps: util.LineMap[]): bool {
   for f in by_position(fs, maps) {
     eprint(finding_text(st, f, entry, files, maps));
   }
@@ -740,14 +740,14 @@ function by_position(fs: Finding[], maps: util.LineMap[]): Finding[] {
   return util.sorted_by(fs, (a: Finding, b: Finding) => finding_after(a, b, maps));
 }
 
-function finding_after(a: Finding, b: Finding, maps: util.LineMap[]): boolean {
+function finding_after(a: Finding, b: Finding, maps: util.LineMap[]): bool {
   if (a.path != b.path) {
     return util.str_less(b.path, a.path);
   }
   return util.diag_after(util.doc_diag(maps, a.diag), util.doc_diag(maps, b.diag));
 }
 
-function word_buf(emit_text: boolean): usize {
+function word_buf(emit_text: bool): usize {
   if (emit_text) {
     return 0 as usize;
   }
@@ -935,7 +935,7 @@ pub function native_import_refusal(m: parser.Module, target: string): string {
 // arm64-darwin executable has one, dyld. A declaration that nothing reaches
 // is not refused, so a host program can use the types of a module for
 // Android.
-function reached_native_refusal(m: parser.Module, target: string, shared: boolean): string {
+function reached_native_refusal(m: parser.Module, target: string, shared: bool): string {
   let darwin = target == "arm64-darwin";
   for f in m.funcs {
     if (is_callback(f) && !is_native_target(target)) {
@@ -960,7 +960,7 @@ function got_label(stub: string): string {
   return "__fern_got" + slice_unchecked(stub, "__fern_import".len(), stub.len());
 }
 
-function is_callback(f: ast.FuncDecl): boolean {
+function is_callback(f: ast.FuncDecl): bool {
   return f.import_iface == parser.CALLBACK_IFACE;
 }
 
@@ -1066,7 +1066,7 @@ function callback_exports(merged: parser.Module): parser.Module {
 // The C entries of the callback targets of an executable. No entry takes the
 // busy lock: C code calls the entry on the thread that runs the program,
 // during a call that the program made.
-function executable_entries(merged: parser.Module, arm64: boolean, harden: boolean, apple: boolean): string {
+function executable_entries(merged: parser.Module, arm64: bool, harden: bool, apple: bool): string {
   let out = "";
   for n in callback_targets(merged) {
     let Some(k) = export_func_index(merged, n) else {
@@ -1085,7 +1085,7 @@ function executable_entries(merged: parser.Module, arm64: boolean, harden: boole
 
 // The body of each callback declaration of an ELF executable, which has no
 // import stubs.
-function callback_entries(merged: parser.Module, arm64: boolean): string {
+function callback_entries(merged: parser.Module, arm64: bool): string {
   let out = "";
   for f in merged.funcs {
     if (is_callback(f)) {
@@ -1097,7 +1097,7 @@ function callback_entries(merged: parser.Module, arm64: boolean): string {
 
 // The body of callback declaration `f`: it returns the address of the C
 // entry of its target.
-function callback_entry(f: ast.FuncDecl, arm64: boolean): string {
+function callback_entry(f: ast.FuncDecl, arm64: bool): string {
   let entry = "__fern_export_" + f.import_wit;
   if (arm64) {
     return "__fn_" + f.name + ":\n    adrp x0, " + entry + "\n    add x0, x0, :lo12:" + entry + "\n    ret\n";
@@ -1226,7 +1226,7 @@ function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], targe
     + stub_decl(f, k);
 }
 
-function has_c_imports(m: parser.Module): boolean {
+function has_c_imports(m: parser.Module): bool {
   for f in m.funcs {
     if (parser.is_c_library(f.import_iface)) {
       return true;
@@ -1235,7 +1235,7 @@ function has_c_imports(m: parser.Module): boolean {
   return false;
 }
 
-pub function native_imports(m: parser.Module, target: string, shared: boolean): parser.Module {
+pub function native_imports(m: parser.Module, target: string, shared: bool): parser.Module {
   if (!is_native_target(target) || !(shared || target == "arm64-darwin") || !has_c_imports(m)) {
     return m;
   }
@@ -1331,7 +1331,7 @@ function norc_redirected(m: parser.Module, funcs: ast.FuncDecl[], from: string[]
 // A JNI method from @jni(class, declaration). The declaration is Java:
 // "[static] result name(type, ...)". `symbol` is the JNI symbol of the
 // generated wrapper that calls `func`.
-struct JniMethod { func: ast.FuncDecl, class: string, ctor: string[], outer: boolean, superclass: string, interfaces: string[], is_static: boolean, result: string, name: string, types: string[], params: string[], symbol: string }
+struct JniMethod { func: ast.FuncDecl, class: string, ctor: string[], outer: bool, superclass: string, interfaces: string[], is_static: bool, result: string, name: string, types: string[], params: string[], symbol: string }
 
 // The class argument of @jni: a class name, with "extends S" and
 // "implements A, B" after it as a Java class head has them. `superclass` is
@@ -1339,14 +1339,14 @@ struct JniMethod { func: ast.FuncDecl, class: string, ctor: string[], outer: boo
 // parameters of the constructor, which "(T, ...)" after the name gives.
 // `outer` tells that the first one is the outer instance of a superclass
 // that is an inner class. `why` tells why a head with `ok` false is bad.
-struct JavaClassHead { ok: boolean, why: string, name: string, ctor: string[], outer: boolean, superclass: string, interfaces: string[] }
+struct JavaClassHead { ok: bool, why: string, name: string, ctor: string[], outer: bool, superclass: string, interfaces: string[] }
 
 const HEAD_SHAPE: string = "is not \"name[(type, ...)] [extends class] [implements interface, ...]\"";
 
 // The parameters of the constructor in the head `head`, which starts as
 // "name(": the name, the types, whether the first type has "outer" before
 // it, and "" or why the parameters are bad.
-function java_ctor(head: string, open: i32): (string, string[], boolean, string) {
+function java_ctor(head: string, open: i32): (string, string[], bool, string) {
   let types: string[] = [];
   if (head[head.len() - 1] != b')') {
     return ("", types, false, HEAD_SHAPE);
@@ -1372,7 +1372,7 @@ function java_ctor(head: string, open: i32): (string, string[], boolean, string)
 
 // A Java type of a parameter: a primitive type or a class, with "[]" after
 // it for each dimension of an array.
-function jni_type_ok(t: string): boolean {
+function jni_type_ok(t: string): bool {
   let base = t;
   while (base.ends_with("[]")) {
     base = slice_unchecked(base, 0, base.len() - 2).to_owned();
@@ -1423,7 +1423,7 @@ function java_class_head(text: string): JavaClassHead {
   return JavaClassHead { ok: true, why: "", name: rest, ctor: ctor, outer: outer, superclass: superclass, interfaces: interfaces };
 }
 
-function has_head(jm: JniMethod): boolean {
+function has_head(jm: JniMethod): bool {
   return jm.superclass.len() > 0 || jm.interfaces.len() > 0;
 }
 
@@ -1479,7 +1479,7 @@ function jni_unify_heads(methods: JniMethod[]): (JniMethod[], string) {
 // String or int[], is a usize. A byte, char or short is an i32, and the
 // wrapper extends it with jni_extend.
 function jni_fern_type(t: string): string {
-  let java: string[] = ["void", "boolean", "byte", "char", "short", "int", "long", "float", "double"];
+  let java: string[] = ["void", "bool", "byte", "char", "short", "int", "long", "float", "double"];
   let fern: string[] = ["", "u8", "i32", "i32", "i32", "i32", "i64", "f32", "f64"];
   let k = util.index_of_str(java, t);
   if (k >= 0) {
@@ -1501,17 +1501,17 @@ function handle_field(structs: ast.StructDecl[], t: string): Option[string] {
 }
 
 // True when `t` is a handle with the name Env, such as the one of std/jni.
-function jni_env_handle(structs: ast.StructDecl[], t: string): boolean {
+function jni_env_handle(structs: ast.StructDecl[], t: string): bool {
   return (t == "Env" || util.has_mangled_tail(t, "Env")) && handle_field(structs, t).is_some();
 }
 
 // True when `t` can hold a reference to a Java object.
-function jni_ref_type(structs: ast.StructDecl[], t: string): boolean {
+function jni_ref_type(structs: ast.StructDecl[], t: string): bool {
   return t == "usize" || handle_field(structs, t).is_some() && !jni_env_handle(structs, t);
 }
 
 // True when the Fern type `t` fits the Java type `java`.
-function jni_type_fits(structs: ast.StructDecl[], t: string, java: string): boolean {
+function jni_type_fits(structs: ast.StructDecl[], t: string, java: string): bool {
   let want = jni_fern_type(java);
   return t == want || want == "usize" && jni_ref_type(structs, t);
 }
@@ -1527,17 +1527,17 @@ function jni_extend(t: string, e: string): string {
   };
 }
 
-function jni_name_char(c: u8): boolean {
+function jni_name_char(c: u8): bool {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'.';
 }
 
 // A superclass or an interface can be a nested type, such as
 // "android.media.AudioManager$OnAudioFocusChangeListener".
-function jni_type_name_ok(s: string): boolean {
+function jni_type_name_ok(s: string): bool {
   return s.len() > 0 && jni_name_ok(s.replace("$", "_"));
 }
 
-function jni_name_ok(s: string): boolean {
+function jni_name_ok(s: string): bool {
   if (s.len() == 0) {
     return false;
   }
@@ -1573,7 +1573,7 @@ function jni_bad(f: ast.FuncDecl, why: string): (JniMethod, string) {
 
 // A parsed Java declaration "[static] result name(type, ...)". `ok` is
 // false when it does not parse.
-struct JavaDecl { ok: boolean, is_static: boolean, result: string, name: string, types: string[] }
+struct JavaDecl { ok: bool, is_static: bool, result: string, name: string, types: string[] }
 
 function java_decl(class: string, decl: string): JavaDecl {
   let none: string[] = [];
@@ -1653,7 +1653,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string, structs: 
 
 // The module with its C imports and its JNI wrappers, and the JNI methods,
 // or the first refusal of either.
-function native_bindings(m: parser.Module, target: string, shared: boolean, java_dir: string): (parser.Module, JniMethod[], string) {
+function native_bindings(m: parser.Module, target: string, shared: bool, java_dir: string): (parser.Module, JniMethod[], string) {
   let none: JniMethod[] = [];
   let callback_bad = callback_refusal(m);
   if (callback_bad.len() > 0) {
@@ -1673,7 +1673,7 @@ function native_bindings(m: parser.Module, target: string, shared: boolean, java
 
 // The JNI methods of a build, or a refusal: they need a native -shared
 // build, and -jni-java needs at least one.
-function jni_build_methods(m: parser.Module, target: string, shared: boolean, java_dir: string): (JniMethod[], string) {
+function jni_build_methods(m: parser.Module, target: string, shared: bool, java_dir: string): (JniMethod[], string) {
   let (jni, bad) = jni_methods(m);
   if (bad.len() > 0) {
     return (jni, bad);
@@ -1862,7 +1862,7 @@ function jni_java_method(jm: JniMethod): string {
 // The header and the static block of `class`. A class with a head, such as
 // "implements Runnable", is public. A class of static methods alone and no
 // head is final, with a private constructor.
-function jni_java_head(class: string, library: string, all_static: boolean, head: string, ctor_body: string): string {
+function jni_java_head(class: string, library: string, all_static: bool, head: string, ctor_body: string): string {
   let dot: i32 = -1;
   for i in 0..class.len() {
     if (class[i] == b'.') {
@@ -2031,7 +2031,7 @@ function write_jni_dex(path: string, out_path: string, methods: JniMethod[]): st
 // The Fern types with the width of a JNI type: usize for a reference or a
 // JNIEnv*, and the scalars jbyte, jboolean, jshort, jchar, jint, jlong,
 // jfloat and jdouble.
-function jni_width(t: string): boolean {
+function jni_width(t: string): bool {
   return util.has_str(["usize", "i8", "u8", "i16", "u16", "i32", "i64", "f32", "f64"], t);
 }
 
@@ -2072,7 +2072,7 @@ pub function provider_entries(m: parser.Module, target: string): parser.Module {
   return m;
 }
 
-function shared_exports(merged: parser.Module, shared: boolean, export_list: string, jni: JniMethod[]): (parser.Module, string[], string) {
+function shared_exports(merged: parser.Module, shared: bool, export_list: string, jni: JniMethod[]): (parser.Module, string[], string) {
   let roots: string[] = [];
   if (!shared) {
     return (merged, roots, "");
@@ -2102,7 +2102,7 @@ function export_func_index(merged: parser.Module, name: string): Option[i32] {
   return None;
 }
 
-function export_entries(merged: parser.Module, names: string[], arm64: boolean, harden: boolean): string {
+function export_entries(merged: parser.Module, names: string[], arm64: bool, harden: bool): string {
   let out = "";
   for n in names {
     let Some(k) = export_func_index(merged, n) else {
@@ -2122,7 +2122,7 @@ function export_entries(merged: parser.Module, names: string[], arm64: boolean, 
 // The export entries of a freestanding artifact. Each one is a global symbol
 // with the name of its function, and no lock, because only one context calls
 // in.
-pub function freestanding_exports(merged: parser.Module, names: string[], arm64: boolean): string {
+pub function freestanding_exports(merged: parser.Module, names: string[], arm64: bool): string {
   let out = "";
   for n in names {
     let Some(k) = export_func_index(merged, n) else {
@@ -2142,7 +2142,7 @@ pub function freestanding_exports(merged: parser.Module, names: string[], arm64:
 // from more than one thread. The entry of a `@norc` function is `unshared`:
 // that function touches no heap, so the entry takes no lock and leaves the
 // state of the thread that holds the heap alone.
-function export_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean): string {
+function export_entry(f: ast.FuncDecl, name: string, harden: bool, locked: bool, unshared: bool): string {
   if (f.name.starts_with(cabi.FRAME_PREFIX)) {
     return frame_entry(f, name, harden, locked);
   }
@@ -2179,12 +2179,12 @@ function export_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: bo
   return out + entry_close_x86(locked, unshared);
 }
 
-function entry_close_x86(locked: boolean, unshared: boolean): string {
+function entry_close_x86(locked: bool, unshared: bool): string {
   return text_when(!unshared, "    movq -8(%rbp), %rcx\n    movq %rcx, __fern_stack_top(%rip)\n" + text_when(locked, asm_ir.busy_give_x86())) + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n";
 }
 
 // The C entry of `f`, which takes a register frame.
-function frame_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean): string {
+function frame_entry(f: ast.FuncDecl, name: string, harden: bool, locked: bool): string {
   let ints: string[] = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
   let out = "__fern_export_" + name + ":\n" + text_when(harden, "    endbr64\n") + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $16, %rsp\n" + entry_open_x86(name, harden, locked);
   out += "    subq $" + cabi.FRAME_BYTES.to_string() + ", %rsp\n";
@@ -2203,7 +2203,7 @@ function frame_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: boo
 // on the busy lock, the stack top of the thread, and the start of the
 // hardened runtime. Only a locked entry starts it: an entry with no lock is
 // in an executable, whose start code did.
-function entry_open_x86(name: string, harden: boolean, locked: boolean): string {
+function entry_open_x86(name: string, harden: bool, locked: bool): string {
   return text_when(locked, asm_ir.busy_take_x86()) + "    movq __fern_stack_top(%rip), %rax\n    movq %rax, -8(%rbp)\n    movq %rbp, __fern_stack_top(%rip)\n" + text_when(harden && locked, "    cmpq $0, __fern_rng_state(%rip)\n    jne .Lfern_export_ready_" + name + "\n    call __fern_harden_start\n.Lfern_export_ready_" + name + ":\n");
 }
 
@@ -2221,7 +2221,7 @@ function export_arg(src: string, t: string): string {
   if (t == "u32") {
     return load + "    movl %eax, %eax\n";
   }
-  if (t == "u8" || t == "boolean") {
+  if (t == "u8" || t == "bool") {
     return load + "    movzbl %al, %eax\n";
   }
   return load;
@@ -2229,7 +2229,7 @@ function export_arg(src: string, t: string): string {
 
 // `apple` gives each stack argument its own size and alignment, as the
 // arm64 convention of Apple does. The other targets give it 8 bytes.
-function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean, apple: boolean): string {
+function export_entry_arm64(f: ast.FuncDecl, name: string, harden: bool, locked: bool, unshared: bool, apple: bool): string {
   if (f.name.starts_with(cabi.FRAME_PREFIX)) {
     return frame_entry_arm64(f, name, harden, locked);
   }
@@ -2269,12 +2269,12 @@ function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, lock
   return out + entry_close_arm64(harden, locked, unshared);
 }
 
-function entry_close_arm64(harden: boolean, locked: boolean, unshared: boolean): string {
+function entry_close_arm64(harden: bool, locked: bool, unshared: bool): string {
   return text_when(!unshared, "    ldr x17, [x29, #-16]\n    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    str x17, [x16]\n" + text_when(locked, asm_arm64_ir.busy_give_arm64())) + "    mov sp, x29\n    ldp x29, x30, [sp], #16\n" + text_when(harden, "    autiasp\n") + "    ret\n";
 }
 
 // The C entry of `f`, which takes a register frame.
-function frame_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean): string {
+function frame_entry_arm64(f: ast.FuncDecl, name: string, harden: bool, locked: bool): string {
   let out = "__fern_export_" + name + ":\n" + text_when(harden, "    bti c\n    paciasp\n") + "    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n" + entry_open_arm64(name, harden, locked, false);
   out += "    sub sp, sp, #" + cabi.FRAME_BYTES.to_string() + "\n";
   for i in 0..8 {
@@ -2292,7 +2292,7 @@ function frame_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, locke
 // the busy lock, the stack top of the thread, and the start of the hardened
 // runtime. The entry of a `@norc` function keeps only the slot of the stack
 // top, so its frame has the same shape.
-function entry_open_arm64(name: string, harden: boolean, locked: boolean, unshared: boolean): string {
+function entry_open_arm64(name: string, harden: bool, locked: bool, unshared: bool): string {
   if (unshared) {
     return "    sub sp, sp, #16\n";
   }
@@ -2300,14 +2300,14 @@ function entry_open_arm64(name: string, harden: boolean, locked: boolean, unshar
 }
 
 // `text` when `on`, else nothing.
-function text_when(on: boolean, text: string): string {
+function text_when(on: bool, text: string): string {
   if (on) {
     return text;
   }
   return "";
 }
 
-function export_arg_arm64(src: string, t: string, apple: boolean): string {
+function export_arg_arm64(src: string, t: string, apple: bool): string {
   if (src.starts_with("[")) {
     if (t == "f32") {
       return "    ldr s16, " + src + "\n    fcvt d16, s16\n    fmov x16, d16\n";
@@ -2337,7 +2337,7 @@ function export_widen_arm64(x: string, w: string, t: string): string {
   if (t == "u32") {
     return "    mov w16, " + w + "\n";
   }
-  if (t == "u8" || t == "boolean") {
+  if (t == "u8" || t == "bool") {
     return "    and x16, " + x + ", #255\n";
   }
   if (x == "x16") {
@@ -2363,7 +2363,7 @@ function shared_symbol_ranges(names: string[], sym_names: string[], sym_offs: i3
   return (vals, sizes);
 }
 
-function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: parser.Module, note: boolean): u8[] {
+function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: parser.Module, note: bool): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if (p.unknown.len() > 0) {
     return elfimage.arm64_refusals(target, "assembler", p.unknown);
@@ -2405,7 +2405,7 @@ function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: str
   return util.to_u8(so);
 }
 
-function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: parser.Module, note: boolean): u8[] {
+function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: parser.Module, note: bool): u8[] {
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   let tv = elf.elf_text_off_so(note);
   let hdr_len = x86_native.x86_eh_frame_hdr_len(a);
@@ -2460,9 +2460,9 @@ function le64_at(b: i32[], off: i32): i64 {
   return v;
 }
 
-struct ImportQueue { paths: string[], dirs: string[], lines: i32[], cols: i32[], stdlibs: boolean[], unrooted: string, display_queued: boolean }
+struct ImportQueue { paths: string[], dirs: string[], lines: i32[], cols: i32[], stdlibs: bool[], unrooted: string, display_queued: bool }
 
-function queued(paths: string[], dirs: string[], ip: string, from_dir: string): boolean {
+function queued(paths: string[], dirs: string[], ip: string, from_dir: string): bool {
   for i in 0..paths.len() {
     if (paths[i] == ip && dirs[i] == from_dir) {
       return true;
@@ -2486,7 +2486,7 @@ function queue_display(q: ImportQueue, mod: parser.Module, from_dir: string, roo
   };
 }
 
-function queue_imports(q: ImportQueue, mod: parser.Module, from_dir: string, root: string, deps: string[], parent_stdlib: boolean): ImportQueue {
+function queue_imports(q: ImportQueue, mod: parser.Module, from_dir: string, root: string, deps: string[], parent_stdlib: bool): ImportQueue {
   let paths = q.paths;
   let dirs = q.dirs;
   let lines = q.lines;
@@ -2513,7 +2513,7 @@ function queue_imports(q: ImportQueue, mod: parser.Module, from_dir: string, roo
   return queue_display(ImportQueue { paths: paths, dirs: dirs, lines: lines, cols: cols, stdlibs: stdlibs, unrooted: unrooted, display_queued: display_queued }, mod, from_dir, root);
 }
 
-function is_flag(a: string): boolean {
+function is_flag(a: string): bool {
   if (a.len() < 2) {
     return false;
   }
@@ -2522,17 +2522,17 @@ function is_flag(a: string): boolean {
 
 // A target with no host: its artifact is assembly that an embedder links and
 // calls through the -export functions.
-pub function is_freestanding(t: string): boolean {
+pub function is_freestanding(t: string): bool {
   return platforms.for_target(t).environment == "freestanding";
 }
 
 // A target with no host under the program: freestanding or a kernel image.
-function is_hostless(t: string): boolean {
+function is_hostless(t: string): bool {
   return platforms.for_target(t).capabilities.len() == 0 && platforms.for_target(t).known;
 }
 
 // The targets with a native backend and a binary image.
-function is_native_target(t: string): boolean {
+function is_native_target(t: string): bool {
   return t == "x86-64-linux" || t == "arm64-linux" || t == "x86-64-android" || t == "arm64-android" || t == "arm64-darwin";
 }
 
@@ -2556,7 +2556,7 @@ function dw_file_table(entry: string, files: string[], remaps: PathRemap[]): str
 struct PathRemap { from: string, to: string }
 
 // The -remap-path-prefix pairs, and false after a refusal for a malformed one.
-function path_remaps(specs: string[]): (PathRemap[], boolean) {
+function path_remaps(specs: string[]): (PathRemap[], bool) {
   let out: PathRemap[] = [];
   for spec in specs {
     let eq = util.index_of_sub(spec, "=");
@@ -2602,7 +2602,7 @@ function remap_path(remaps: PathRemap[], path: string): string {
   return path;
 }
 
-function harden_refused(harden: boolean, target: string): boolean {
+function harden_refused(harden: bool, target: string): bool {
   if (!harden || target == "arm64-linux" || target == "x86-64-linux" || asmcore.is_android(target) || target == "wasm32-wasi" || target == "wasm32-wasi-http") {
     return false;
   }
@@ -2612,12 +2612,12 @@ function harden_refused(harden: boolean, target: string): boolean {
 
 // The -harden, -pie, -heap-limit and -quarantine refusals as one answer; the
 // two size values are below zero after their own refusal.
-function switches_refused(harden: boolean, pie: boolean, target: string, shared: boolean, heap_limit: i64, quarantine: i64, cpu_limit: i64): boolean {
+function switches_refused(harden: bool, pie: bool, target: string, shared: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64): bool {
   return harden_refused(harden, target) || pie_refused(pie, target, shared) || heap_limit < 0i64 || quarantine < 0i64 || cpu_limit < 0i64;
 }
 
 // An Android executable is position independent with or without the flag.
-function pie_refused(pie: boolean, target: string, shared: boolean): boolean {
+function pie_refused(pie: bool, target: string, shared: bool): bool {
   if (!pie || (target == "arm64-linux" || target == "x86-64-linux" || asmcore.is_android(target)) && !shared) {
     return false;
   }
@@ -2694,7 +2694,7 @@ function heap_limit_bytes(text: string, target: string): i64 {
 // The -ram layout of a kernel image: its base and its size in bytes. The base
 // is a multiple of 64K, the end is in the 40-bit physical address space, and
 // the size holds the 1M stack and some heap.
-function ram_layout(text: string, target: string): (i64, i64, boolean) {
+function ram_layout(text: string, target: string): (i64, i64, bool) {
   let kernel = platforms.entry_shape(target) == "reset";
   if (text.len() == 0) {
     if (kernel) {
@@ -2814,7 +2814,7 @@ function run_stack_report(text: string, target: string, limit_text: string, boun
 
 // The -quarantine value in bytes: the default without the flag, zero for an
 // unbounded quarantine, below zero after a refusal.
-function quarantine_bytes(text: string, sanitize: boolean): i64 {
+function quarantine_bytes(text: string, sanitize: bool): i64 {
   if (text.len() == 0) {
     return asmcore.quarantine_default();
   }
@@ -2864,21 +2864,21 @@ function size_bytes(text: string): i64 {
   return value * scale;
 }
 
-function branch_protection_text(on: boolean): string {
+function branch_protection_text(on: bool): string {
   if (!on) {
     return "";
   }
   return "    .section .note.gnu.property,\"a\"\n    .p2align 3\n    .word 4\n    .word 16\n    .word 5\n    .asciz \"GNU\"\n    .word 0xc0000000\n    .word 4\n    .word 3\n    .word 0\n    .text\n";
 }
 
-function flag_after_entry(a: string, embedded: boolean): i32 {
+function flag_after_entry(a: string, embedded: bool): i32 {
   eprint("fern: " + a + " comes after the source file, where driver flags are no longer parsed");
   eprint("  a driver flag goes before FILE; an argument for the program goes after a `--` separator:");
   eprint("    fern FILE.fern" + unless_embedded(embedded, " STDLIB") + " -- " + a);
   return 2;
 }
 
-function unless_embedded(embedded: boolean, text: string): string {
+function unless_embedded(embedded: bool, text: string): string {
   if (embedded) {
     return "";
   }
@@ -2889,7 +2889,7 @@ function unless_embedded(embedded: boolean, text: string): string {
 // flag with `needs` takes effect only beside one of the flags it names.
 // `needs` holds the flags that one of must be given with this one, and
 // `not_with` the flags that cannot be.
-struct CliFlag { name: string, also: string[], value: string, help: string, mode: boolean, needs: string[], not_with: string[] }
+struct CliFlag { name: string, also: string[], value: string, help: string, mode: bool, needs: string[], not_with: string[] }
 
 struct FlagGroup { title: string, flags: CliFlag[] }
 
@@ -3059,7 +3059,7 @@ function flag_spelling(f: CliFlag): string {
   return s + " " + f.value;
 }
 
-struct CliArg { name: string, value: string, on: boolean, last: i32, err: string }
+struct CliArg { name: string, value: string, on: bool, last: i32, err: string }
 
 function find_flag(name: string): CliFlag {
   for g in flag_groups() {
@@ -3163,7 +3163,7 @@ function flag_combination_error(given: string[]): Option[string] {
   return None;
 }
 
-function gives_any(given: string[], names: string[]): boolean {
+function gives_any(given: string[], names: string[]): bool {
   for n in names {
     if (util.has_str(given, n)) {
       return true;
@@ -3180,7 +3180,7 @@ function either(names: string[]): string {
   return out;
 }
 
-function read_bool(arg: CliArg, has_eq: boolean, given: string): CliArg {
+function read_bool(arg: CliArg, has_eq: bool, given: string): CliArg {
   if (!has_eq || util.has_str(["1", "t", "T", "true", "TRUE", "True"], given)) {
     return arg;
   }
@@ -3190,7 +3190,7 @@ function read_bool(arg: CliArg, has_eq: boolean, given: string): CliArg {
   return CliArg { ...arg, err: arg.name + " is a boolean: write " + arg.name + "=true or " + arg.name + "=false (got \"" + given + "\")" };
 }
 
-function usage_lines(embedded: boolean): string[] {
+function usage_lines(embedded: bool): string[] {
   let root = unless_embedded(embedded, " [STDLIB]");
   let lines: string[] = [
     "usage: fern [FLAG...] FILE.fern" + unless_embedded(embedded, " [STDLIB") + " [--] [ARG...]" + unless_embedded(embedded, "]"),
@@ -3207,7 +3207,7 @@ function usage_lines(embedded: boolean): string[] {
     "       fern -explain [CODE]" + root,
     "       fern -targets | -lint-rules | -version | -h",
     "Flags go before FILE. The program's arguments follow FILE" + unless_embedded(embedded, " and STDLIB") + ", behind -- when the first begins with -.",
-    "A flag takes one dash or two. A value follows as -flag VALUE or -flag=VALUE; a flag without one is a boolean, also written -flag=true or -flag=false.",
+    "A flag takes one dash or two. A value follows as -flag VALUE or -flag=VALUE; a flag without one is a bool, also written -flag=true or -flag=false.",
   ];
   for g in flag_groups() {
     lines = lines.append(g.title + ":");
@@ -3222,14 +3222,14 @@ function usage_lines(embedded: boolean): string[] {
   return lines;
 }
 
-function usage(embedded: boolean): i32 {
+function usage(embedded: bool): i32 {
   for l in usage_lines(embedded) {
     eprint(l);
   }
   return 2;
 }
 
-function help(embedded: boolean): i32 {
+function help(embedded: bool): i32 {
   for l in usage_lines(embedded) {
     write(l + "\n");
   }
@@ -3289,7 +3289,7 @@ function main(): i32 {
   return util.arr_push_cliff_report("fern", run());
 }
 
-function target_writes_binary(t: string, emit: string): boolean {
+function target_writes_binary(t: string, emit: string): bool {
   if (emit.len() > 0) {
     return false;
   }
@@ -3332,14 +3332,22 @@ function write_output(out_path: string, text: string, image: u8[], t: string, em
   return write_image_exec(out_path, image);
 }
 
+function host_target(): string {
+  return target_arch() + "-" + target_os();
+}
+
+// The module without the branches that a build for `target` does not take.
+function built_for(merged: parser.Module, target: string): parser.Module {
+  let desc = platforms.for_target(target);
+  return constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa));
+}
+
 pub function capability_diags(merged: parser.Module, target: string): util.Diag[] {
   let out = util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target));
   if (out.len() > 0 || platforms.enforce(merged, target).len() == 0) {
     return out;
   }
-  let desc = platforms.for_target(target);
-  let built = constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa));
-  for v in platforms.enforce(treeshake.treeshake(checker.annotate_module(built)), target) {
+  for v in platforms.enforce(treeshake.treeshake(checker.annotate_module(built_for(merged, target))), target) {
     out = out.append(platforms.violation_diag(v));
   }
   return out;
@@ -3357,7 +3365,7 @@ function interrupt_entries(merged: parser.Module): string[] {
 
 // Whether a function calls __user_run. A kernel image then holds the
 // lower-level trap entries that return to it.
-function calls_user_run(merged: parser.Module): boolean {
+function calls_user_run(merged: parser.Module): bool {
   let want = util.name_index(["__user_run"]);
   for fd in merged.funcs {
     let calls: astwalk.CallSite[] = [];
@@ -3548,7 +3556,7 @@ function manifest_reqs(man: fern_toml.Manifest): mvs.Req[] {
   return out;
 }
 
-struct Governed { man: fern_toml.Manifest, dir: string, found: boolean }
+struct Governed { man: fern_toml.Manifest, dir: string, found: bool }
 
 function governing_manifest(dir_slash: string): Governed {
   match (modloader.find_manifest(dir_slash)) {
@@ -3763,7 +3771,7 @@ function run_add(pos: string[], grant: string, fetcher: Fetcher): i32 {
   return 0;
 }
 
-function add_args_refused(pos: string[]): boolean {
+function add_args_refused(pos: string[]): bool {
   for a in pos {
     if (is_flag(a)) {
       eprint("fern: " + a + " comes after -add's arguments, where flags are no longer parsed; put it before -add");
@@ -4179,7 +4187,7 @@ function dir_or_empty(p: string): string {
   return "";
 }
 
-function has_manifest(dir: string): boolean {
+function has_manifest(dir: string): bool {
   match (read_file(dir + "/fern.toml")) {
     Ok(s) => {
       return true;
@@ -4260,7 +4268,7 @@ function copy_package(src: string, dst: string): string {
   return "";
 }
 
-function is_vendorable(name: string): boolean {
+function is_vendorable(name: string): bool {
   if (name == "fern.toml") {
     return true;
   }
@@ -4289,7 +4297,7 @@ struct Bundle {
 
 struct Sources { paths: string[], srcs: string[], maps: util.LineMap[], open: modloader.Buffers }
 
-function is_literate(path: string): boolean {
+function is_literate(path: string): bool {
   return path.ends_with(".fern.md");
 }
 
@@ -4412,7 +4420,7 @@ function read_bundle_module(s: Sources, mpath: string, from: string, ipath: stri
   return modloader.try_manifest(ov, from, ipath);
 }
 
-function module_package_at(mdir: string, module_gov: Governed, root_gov_dir: string, root_package: caps.Pkg, is_stdlib: boolean): pkggrants.ModuleAt {
+function module_package_at(mdir: string, module_gov: Governed, root_gov_dir: string, root_package: caps.Pkg, is_stdlib: bool): pkggrants.ModuleAt {
   let package_dir = root_package.dir;
   let package_name = root_package.name;
   if (module_gov.found && module_gov.dir != root_gov_dir) {
@@ -4624,7 +4632,7 @@ function fold_embedded_assets(b: Bundle, embed_dir: string): (Bundle, Finding[])
   return (Bundle { ...b, merged: folded.module }, errs);
 }
 
-function check_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: string, target_given: boolean, embed_dir: string): Checked {
+function check_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: string, target_given: bool, embed_dir: string): Checked {
   return check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given);
 }
 
@@ -4637,7 +4645,7 @@ function load_source(entry_path: string, src: string, open: modloader.Buffers, r
   return load_checked(Sources { ...s, open: open }, root, target, embed_dir);
 }
 
-function check_loaded(ld: Loaded, entry_path: string, target: string, target_given: boolean): Checked {
+function check_loaded(ld: Loaded, entry_path: string, target: string, target_given: bool): Checked {
   if (ld.refused.len() > 0) {
     return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false };
   }
@@ -4652,7 +4660,7 @@ function report_checked(st: DiagStyle, c: Checked): i32 {
   return 1;
 }
 
-function executable_entry_diags(mod: parser.Module, target: string, shared: boolean, form: string): util.Diag[] {
+function executable_entry_diags(mod: parser.Module, target: string, shared: bool, form: string): util.Diag[] {
   if (shared || form == "asm" || platforms.for_target(target).environment == "wasi-http") {
     return [];
   }
@@ -4667,7 +4675,7 @@ function executable_entry_diags(mod: parser.Module, target: string, shared: bool
   return [util.Diag { code: "E001", message: "an executable requires a top-level `main` or `handle`", line: 1, col: 1, length: 0, related: [], fix: None }];
 }
 
-function check_bundle(b: Bundle, entry_path: string, target: string, target_given: boolean): Checked {
+function check_bundle(b: Bundle, entry_path: string, target: string, target_given: bool): Checked {
   let merged = b.merged;
   let entry_diags = errors_of(flatten.handler_serve_diags(b.entry, target));
   if (entry_diags.len() > 0) {
@@ -4678,7 +4686,7 @@ function check_bundle(b: Bundle, entry_path: string, target: string, target_give
   if (target_given) {
     bounds = errors_of(capability_diags(merged, target));
   }
-  bounds = util.append_all(bounds, package_findings(merged, b.pkgs));
+  bounds = util.append_all(bounds, package_findings(merged, b.pkgs, target));
   bounds = util.append_all(bounds, errors_of(annotated_diags(merged)));
   let fs = util.append_all(errors_of(mt.diags), bounds);
   if (mt.all_well_typed) {
@@ -4717,7 +4725,7 @@ function package_entry(dir: string): string {
   return "";
 }
 
-function file_readable(path: string): boolean {
+function file_readable(path: string): bool {
   match (read_file(path)) {
     Ok(s) => {
       return true;
@@ -4735,7 +4743,7 @@ function interp_findings(merged: parser.Module, pkgs: caps.Pkg[]): Finding[] {
 function interp_findings_with_file(merged: parser.Module, pkgs: caps.Pkg[], entry_file: string): Finding[] {
   let fs = errors_of(checker.build_gate_diags_with_file(merged, entry_file));
   if (!has_error(fs)) {
-    fs = with_findings(fs, package_findings(merged, pkgs));
+    fs = with_findings(fs, package_findings(merged, pkgs, host_target()));
   }
   if (!has_error(fs)) {
     fs = with_findings(fs, errors_of(annotated_diags(merged)));
@@ -4827,7 +4835,7 @@ function repl_line(s: interp.Session, line: string, line_number: i32, st: DiagSt
   return next;
 }
 
-function repl_declares(line: string): boolean {
+function repl_declares(line: string): bool {
   for kw in ["function ", "fn ", "pub ", "const ", "struct ", "enum ", "type "] {
     if (line.starts_with(kw)) {
       return true;
@@ -4836,7 +4844,7 @@ function repl_declares(line: string): boolean {
   return false;
 }
 
-function repl_parse_error(m: parser.Module, st: DiagStyle, line_number: i32, length: i32, prefix: i32): boolean {
+function repl_parse_error(m: parser.Module, st: DiagStyle, line_number: i32, length: i32, prefix: i32): bool {
   let fs = parse_findings(m);
   for f in fs {
     let col = f.diag.col - prefix;
@@ -4925,7 +4933,7 @@ function run_doctest(path: string, tc: literate.Doctest, root: string, target: s
   return "";
 }
 
-function read_document(path: string): (string, boolean) {
+function read_document(path: string): (string, bool) {
   match (read_file(path)) {
     Ok(s) => {
       return (s, true);
@@ -4943,7 +4951,7 @@ function warn_unused_chunks(path: string, d: literate.Doc): void {
   }
 }
 
-function run_tangle(path: string, out_path: string, chunk: string, weave_it: boolean, html: boolean): i32 {
+function run_tangle(path: string, out_path: string, chunk: string, weave_it: bool, html: bool): i32 {
   let (src, ok) = read_document(path);
   if (!ok) {
     return 1;
@@ -5180,7 +5188,7 @@ function doc_tree(dir: string, out_dir: string, links: string): i32 {
   return status;
 }
 
-function is_doc_module(name: string): boolean {
+function is_doc_module(name: string): bool {
   if (!name.ends_with(".fern") && !is_literate(name)) {
     return false;
   }
@@ -5230,7 +5238,7 @@ function flatten_path(p: string): string {
   return p.replace("/", "_");
 }
 
-function check_dir(st: DiagStyle, dir: string, root: string, target: string, target_given: boolean, embed_dir: string): i32 {
+function check_dir(st: DiagStyle, dir: string, root: string, target: string, target_given: bool, embed_dir: string): i32 {
   let mdir = find_manifest_dir(dir);
   if (mdir.len() == 0) {
     eprint(mode_message("-check", dir + " is a directory with no fern.toml — pass a .fern file, or run inside a package"));
@@ -5276,7 +5284,7 @@ function check_dir(st: DiagStyle, dir: string, root: string, target: string, tar
   return 0;
 }
 
-function check_file(st: DiagStyle, entry_path: string, root: string, target: string, target_given: boolean, embed_dir: string): i32 {
+function check_file(st: DiagStyle, entry_path: string, root: string, target: string, target_given: bool, embed_dir: string): i32 {
   match (read_source_file(entry_path, false)) {
     Ok(src) => {
       return report_checked(st, check_source(entry_path, src, modloader.no_buffers(), root, target, target_given, embed_dir));
@@ -5292,18 +5300,18 @@ struct Server {
   root: string,
   stdlib: modloader.Buffers,
   target: string,
-  target_given: boolean,
+  target_given: bool,
   embed_dir: string,
   uris: string[],
   srcs: string[],
   published: string[],
   docs: Doc[],
-  shutdown: boolean,
+  shutdown: bool,
 }
 
-struct Doc { loaded: boolean, prog: lspquery.Program, files: string[], maps: util.LineMap[] }
+struct Doc { loaded: bool, prog: lspquery.Program, files: string[], maps: util.LineMap[] }
 
-function serve_lsp(pos: string[], embedded_root: string, target: string, target_given: boolean, embed_dir: string): i32 {
+function serve_lsp(pos: string[], embedded_root: string, target: string, target_given: bool, embed_dir: string): i32 {
   let root = embedded_root;
   if (pos.len() > 1 || pos.len() == 1 && root.len() > 0) {
     return usage(embedded_root.len() > 0);
@@ -5314,7 +5322,7 @@ function serve_lsp(pos: string[], embedded_root: string, target: string, target_
   return run_lsp(Server { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], published: [], docs: [], shutdown: false });
 }
 
-pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target: string, target_given: boolean): i32 {
+pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target: string, target_given: bool): i32 {
   return run_lsp(Server { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], published: [], docs: [], shutdown: false });
 }
 
@@ -5518,7 +5526,7 @@ function lsp_query(s: Server, m: lsp.Message): (Server, string) {
 
 struct Asked { uri: string, path: string, text: lsp.Text, d: Doc }
 
-function lsp_answers(method: string): boolean {
+function lsp_answers(method: string): bool {
   return method == "textDocument/hover" || method == "textDocument/definition" || method == "textDocument/completion"
     || method == "textDocument/signatureHelp" || method == "textDocument/documentSymbol" || method == "textDocument/inlayHint"
     || method == "textDocument/references" || method == "textDocument/rename" || method == "textDocument/semanticTokens/full";
@@ -5576,7 +5584,7 @@ function lsp_definition(s: Server, q: Asked, line: i32, col: i32): string {
   return lsp.location(lsp.file_uri(target), lsp_answer_range(q.d, lsp.text_of(lsp_doc_text(s, target)), a.line, a.col, a.len));
 }
 
-function lsp_references(s: Server, q: Asked, refs: lsprefs.Ref[], with_decl: boolean): string {
+function lsp_references(s: Server, q: Asked, refs: lsprefs.Ref[], with_decl: bool): string {
   let out: string[] = [];
   let at = ref_doc_none();
   for r in refs {
@@ -5617,11 +5625,11 @@ function lsp_rename(s: Server, q: Asked, refs: lsprefs.Ref[], name: string): str
   return lsp.workspace_edit(uris, edits);
 }
 
-function lsp_identifier(name: string): boolean {
+function lsp_identifier(name: string): bool {
   return util.is_ident(name) && !util.has_str(lexer.keywords(), name);
 }
 
-struct RefDoc { m: i32, uri: string, text: lsp.Text, stdlib: boolean }
+struct RefDoc { m: i32, uri: string, text: lsp.Text, stdlib: bool }
 
 function ref_doc_none(): RefDoc {
   return RefDoc { m: -1, uri: "", text: lsp.text_of(""), stdlib: false };
@@ -5759,7 +5767,7 @@ function lsp_bundle_lines(d: Doc, m: i32, first: i32, last: i32): (i32, i32) {
   return (lo, hi);
 }
 
-function lsp_in_range(line: i32, ch: i32, l0: i32, c0: i32, l1: i32, c1: i32): boolean {
+function lsp_in_range(line: i32, ch: i32, l0: i32, c0: i32, l1: i32, c1: i32): bool {
   if (line < l0 || line > l1) {
     return false;
   }
@@ -5885,12 +5893,16 @@ function root_pkg(man: fern_toml.Manifest, dir: string): caps.Pkg {
   return caps.Pkg { module: "", dir: dir, name: name, root: true, governed: false, grants: no_grants };
 }
 
-function package_findings(merged: parser.Module, pkgs: caps.Pkg[]): Finding[] {
+function package_rows(merged: parser.Module, pkgs: caps.Pkg[], target: string): caps.Row[] {
+  return caps.analyze(checker.annotate_module(built_for(merged, target)), pkgs);
+}
+
+function package_findings(merged: parser.Module, pkgs: caps.Pkg[], target: string): Finding[] {
   let out: Finding[] = [];
   if (!caps.enforceable(merged, pkgs)) {
     return out;
   }
-  let vs = caps.enforce(caps.analyze(checker.annotate_module(merged), pkgs), pkgs);
+  let vs = caps.enforce(package_rows(merged, pkgs, target), pkgs);
   for v in vs {
     if (!v.governed) {
       out = out.append(Finding { diag: util.Diag { ...violation_diag(merged, v), code: "W002" }, warning: true, path: "" });
@@ -6007,7 +6019,7 @@ function print_version(root: string): i32 {
       commit = v.trim();
     }
   }
-  write("fern " + commit + "\nbuilt for " + target_arch() + "-" + target_os() + "\n");
+  write("fern " + commit + "\nbuilt for " + host_target() + "\n");
   return 0;
 }
 
@@ -6096,7 +6108,7 @@ function explain_text(canonical: string, body: string): string {
   return header + " " + slice_unchecked(body, heading.len(), nl) + "\n\n" + slice_unchecked(body, at, body.len()) + "\n";
 }
 
-function cover_report(path: string, have_path: boolean, as_lcov: boolean): i32 {
+function cover_report(path: string, have_path: bool, as_lcov: bool): i32 {
   if (!have_path) {
     eprint("usage: fern -cover-report [-lcov] FILE   (FILE is a saved -cover run's stderr, or - for stdin)");
     return 2;
@@ -6133,28 +6145,28 @@ function cover_report(path: string, have_path: boolean, as_lcov: boolean): i32 {
 }
 
 struct ToolFlags {
-  run_it: boolean,
+  run_it: bool,
   qemu: string,
-  version: boolean,
-  explain: boolean,
+  version: bool,
+  explain: bool,
   explain_code: string,
-  cover_report: boolean,
-  lcov: boolean,
+  cover_report: bool,
+  lcov: bool,
   color_mode: string,
-  ascii: boolean,
+  ascii: bool,
   diag_format: string,
-  lint: boolean,
-  lint_rules: boolean,
+  lint: bool,
+  lint_rules: bool,
   lint_sets: string[],
   lint_opts: string[],
   lint_cover: string,
-  weave: boolean,
-  html: boolean,
-  doctest: boolean,
+  weave: bool,
+  html: bool,
+  doctest: bool,
   dex: string,
 }
 
-function tool_flag(f: CliArg): boolean {
+function tool_flag(f: CliArg): bool {
   return f.name == "-run" || f.name == "-qemu" || f.name == "-version" || f.name == "-explain"
     || f.name == "-cover-report" || f.name == "-lcov" || f.name == "-color" || f.name == "-ascii"
     || f.name == "-q" || f.name == "-diag-format" || f.name == "-lint" || f.name == "-lint-rules" || f.name == "-lint-set"
@@ -6290,7 +6302,7 @@ pub function emit_refusal(target: string, emit: string): string {
   return "";
 }
 
-function output_form(target: string, emit: string, has_out: boolean): (string, string) {
+function output_form(target: string, emit: string, has_out: bool): (string, string) {
   if (is_freestanding(target) && has_out && emit != "asm") {
     return ("", "-target " + target + " writes assembly only; pass -emit asm");
   }
@@ -6313,7 +6325,7 @@ pub function core_form(emit: string): string {
   return emit;
 }
 
-function run_output(target: string, emit: string, shared: boolean, out_path: string): (string, string, i32) {
+function run_output(target: string, emit: string, shared: bool, out_path: string): (string, string, i32) {
   if (emit == "asm" || shared) {
     eprint("fern: -run executes the built program; it cannot be combined with -emit asm or -shared");
     return ("", "", 2);
@@ -6366,9 +6378,9 @@ function run_and_clean(target: string, out: string, dir: string, prog_args: stri
   return status;
 }
 
-function source_files(paths: string[]): (string[], boolean[], string) {
+function source_files(paths: string[]): (string[], bool[], string) {
   let out: string[] = [];
-  let walked: boolean[] = [];
+  let walked: bool[] = [];
   for p in paths {
     if (util.is_dir(p)) {
       for f in dir_sources(p) {
@@ -6381,7 +6393,7 @@ function source_files(paths: string[]): (string[], boolean[], string) {
     }
     if (p != "-" && !p.ends_with(".fern") && !is_literate(p)) {
       let no: string[] = [];
-      let none: boolean[] = [];
+      let none: bool[] = [];
       if let Err(e) = read_file(p) {
         return (no, none, p + ": " + e.message());
       }
@@ -6550,7 +6562,7 @@ function lint_text(st: DiagStyle, f: lint.Finding, src: string): string {
   return out;
 }
 
-function lint_module(st: DiagStyle, cfg: lint.Config, shown: string, code: string, lm: util.LineMap, cov_files: coverreport.File[]): (lint.Finding[], boolean) {
+function lint_module(st: DiagStyle, cfg: lint.Config, shown: string, code: string, lm: util.LineMap, cov_files: coverreport.File[]): (lint.Finding[], bool) {
   let lx = lexer.tokenize_full(code);
   let m = parser.parse_module(lx.tokens);
   let perrs: Finding[] = [];
@@ -6720,7 +6732,7 @@ pub function run_with(av: string[], embedded_root: string, fetcher: Fetcher): i3
   return run_with_gate(av, embedded_root, fetcher, checker.build_gate_reached);
 }
 
-function run_format_files(st: DiagStyle, pos: string[], fmt_write: boolean, fmt_diff: boolean, out_path: string): i32 {
+function run_format_files(st: DiagStyle, pos: string[], fmt_write: bool, fmt_diff: bool, out_path: string): i32 {
   let (files, _, ferr) = source_files(pos);
   if (ferr.len() > 0) {
     eprint("fern: " + ferr);
@@ -6744,7 +6756,7 @@ function run_format_files(st: DiagStyle, pos: string[], fmt_write: boolean, fmt_
   return code;
 }
 
-function coverage_refusal(cover_on: boolean, mode_interp: boolean, mode_check: boolean, target: string): string {
+function coverage_refusal(cover_on: bool, mode_interp: bool, mode_check: bool, target: string): string {
   if (cover_on && mode_interp) {
     return "fern: -cover instruments compiled code; -interp does not lower, so it has no coverage to report";
   }
@@ -6755,7 +6767,7 @@ function coverage_refusal(cover_on: boolean, mode_interp: boolean, mode_check: b
 }
 
 // An x86 Android executable uses PIE, like its ARM counterpart.
-function executable_pie(pie: boolean, target: string, shared: boolean): boolean {
+function executable_pie(pie: bool, target: string, shared: bool): bool {
   return pie || target == "x86-64-android" && !shared;
 }
 
@@ -6766,7 +6778,7 @@ function x86_executable_page_align(target: string): i32 {
   return elf.elf_x86_page_align();
 }
 
-function shared_refusal(shared: boolean, target: string, out_path: string, emit: string): string {
+function shared_refusal(shared: bool, target: string, out_path: string, emit: string): string {
   if (!shared) {
     return "";
   }
@@ -6795,9 +6807,9 @@ function cli_backend_refusal(backend: string, target: string): string {
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: boolean }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: bool, cleartext: bool, backup: Option[bool], debuggable: bool, home: bool, tv: bool, pip: bool, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: bool }
 
-function is_android_flag(name: string): boolean {
+function is_android_flag(name: string): bool {
   return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name);
 }
 
@@ -6970,7 +6982,7 @@ function apk_abis(): (string, string)[] {
   return [("arm64-v8a", "arm64-android"), ("x86_64", "x86-64-android")];
 }
 
-function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): (apk.Lib[], u8[], i32) {
+function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): (apk.Lib[], u8[], i32) {
   let libs: apk.Lib[] = [];
   let status = 0;
   let dex_path = dir + "/classes.dex";
@@ -7051,7 +7063,7 @@ function apk_program_names(programs: ApkProgram[]): string[] {
 // The executable of each program for each ABI. `rest` has the arguments of
 // the build of the app, and each build has the file of its program in the
 // position of `entry_path`.
-function apk_program_libs(fern: string, rest: string[], entry_path: string, dir: string, programs: ApkProgram[], abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): (apk.Lib[], i32) {
+function apk_program_libs(fern: string, rest: string[], entry_path: string, dir: string, programs: ApkProgram[], abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): (apk.Lib[], i32) {
   let libs: apk.Lib[] = [];
   if (programs.len() == 0) {
     return (libs, 0);
@@ -7100,12 +7112,12 @@ function apk_key_path(o: ApkOpts): string {
   return o.out + ".key.pem";
 }
 
-function apk_level_ok(n: i64): boolean {
+function apk_level_ok(n: i64): bool {
   return n >= apk.MIN_SDK as i64 && n <= apk.TARGET_SDK as i64;
 }
 
 // A version code is digits only, from 1 to the most that Google Play takes.
-function apk_version_ok(text: string): boolean {
+function apk_version_ok(text: string): bool {
   if (text.len() == 0 || text.len() > 10) {
     return false;
   }
@@ -7235,7 +7247,7 @@ function apk_features(list: string): (apk.Feature[], string) {
     if (bad.len() > 0) {
       return (out, bad);
     }
-    if (out.any((seen: apk.Feature): boolean => seen.name == f.name)) {
+    if (out.any((seen: apk.Feature): bool => seen.name == f.name)) {
       return (out, "fern: -apk-feature: the feature " + f.name + " is there two times");
     }
     out = out.append(f);
@@ -7299,7 +7311,7 @@ function apk_config_changes(list: string): (i32, string) {
 }
 
 // An application identifier has 5 to 16 bytes, as hex digits.
-function is_aid(text: string): boolean {
+function is_aid(text: string): bool {
   if (text.len() < 10 || text.len() > 32 || text.len() % 2 != 0) {
     return false;
   }
@@ -7353,7 +7365,7 @@ function apk_queries(list: string): (string[], string) {
 
 // A name of letters, digits and "_" with one "." or more in it, and no
 // empty part.
-function is_action_name(name: string): boolean {
+function is_action_name(name: string): bool {
   let parts = name.split(".");
   if (parts.len() < 2) {
     return false;
@@ -7419,7 +7431,7 @@ function apk_detail(o: ApkOpts): (ApkDetail, string) {
 function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk.App {
   let activity = NATIVE_ACTIVITY;
   for name in dex.subclasses_of(classes, NATIVE_ACTIVITY) {
-    if (activity == NATIVE_ACTIVITY && !o.activities.any((t: fern_toml.Table): boolean => fern_toml.table_get(t, "name") == name)) {
+    if (activity == NATIVE_ACTIVITY && !o.activities.any((t: fern_toml.Table): bool => fern_toml.table_get(t, "name") == name)) {
       activity = name;
     }
   }
@@ -7461,7 +7473,7 @@ function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk
 }
 
 // A name of a resource: small letters, digits and `_`, with a letter first.
-function resource_name(name: string): boolean {
+function resource_name(name: string): bool {
   if (name.len() == 0 || name[0] < b'a' || name[0] > b'z') {
     return false;
   }
@@ -7531,7 +7543,7 @@ const NATIVE_ACTIVITY: string = "android.app.NativeActivity";
 
 // True when `name` is the full name of a Java class: two or more Java
 // identifiers with a dot between them.
-function java_class_name(name: string): boolean {
+function java_class_name(name: string): bool {
   let parts = util.split_char(name, b'.');
   for p in parts {
     if (p.len() == 0 || p[0] >= b'0' && p[0] <= b'9') {
@@ -7566,7 +7578,7 @@ const DATA_ATTRS: string[] = ["scheme", "host", "path", "pathPrefix", "pathPatte
 // True when `text` is the scheme of a URI in the form that Android
 // compares: a lower-case letter, then lower-case letters, digits, "+", "-"
 // and ".".
-function uri_scheme(text: string): boolean {
+function uri_scheme(text: string): bool {
   for i in 0..text.len() {
     let c = text[i];
     let letter = c >= b'a' && c <= b'z';
@@ -7602,7 +7614,7 @@ function apk_filter_data(items: string[]): (apk.Data[], string) {
     }
     out = out.append(apk.Data { attr: attr, value: value });
   }
-  let has = (attr: string): boolean => out.any((d: apk.Data): boolean => d.attr == attr);
+  let has = (attr: string): bool => out.any((d: apk.Data): bool => d.attr == attr);
   if (has("host") && !has("scheme")) {
     return (out, "a host needs a scheme, and the items have none");
   }
@@ -7657,7 +7669,7 @@ function apk_activity(t: fern_toml.Table, seen: apk.Activity[]): (apk.Activity, 
   if (!java_class_name(name)) {
     return (a, "fern: [[android.activity]] name takes the full name of a Java class, such as dev.fern.app.Settings (got \"" + name + "\")");
   }
-  if (name == NATIVE_ACTIVITY || seen.any((s: apk.Activity): boolean => s.name == name)) {
+  if (name == NATIVE_ACTIVITY || seen.any((s: apk.Activity): bool => s.name == name)) {
     return (a, "fern: [[android.activity]] name: " + name + " is the class of another activity of the app");
   }
   if (filter_bad.len() > 0) {
@@ -7666,7 +7678,7 @@ function apk_activity(t: fern_toml.Table, seen: apk.Activity[]): (apk.Activity, 
   if (filter.actions.len() > 0 && !a.exported) {
     return (a, "fern: [[android.activity]] actions: other apps send the intents of an intent filter, and " + name + " does not have exported = true");
   }
-  if (a.wallpaper_settings && seen.any((s: apk.Activity): boolean => s.wallpaper_settings)) {
+  if (a.wallpaper_settings && seen.any((s: apk.Activity): bool => s.wallpaper_settings)) {
     return (a, "fern: [[android.activity]] wallpaper_settings: a live wallpaper has one settings activity, and " + name + " is a second one");
   }
   return (a, "");
@@ -7696,7 +7708,7 @@ function apk_activities(app: apk.App, activities: apk.Activity[]): (apk.App, str
     if (dex.has_class(app.dex, a.name) && !util.has_str(dex.subclasses_of(app.dex, NATIVE_ACTIVITY), a.name)) {
       return (app, "fern: [[android.activity]] name: the @jni class " + a.name + " does not extend " + NATIVE_ACTIVITY);
     }
-    if (a.wallpaper_settings && !app.services.any((sv: apk.Service): boolean => sv.kind.xml == apk.WALLPAPER_XML)) {
+    if (a.wallpaper_settings && !app.services.any((sv: apk.Service): bool => sv.kind.xml == apk.WALLPAPER_XML)) {
       return (app, "fern: [[android.activity]] wallpaper_settings needs a @jni class that extends android.service.wallpaper.WallpaperService, and the app has none");
     }
     if (!dex.has_class(app.dex, a.name)) {
@@ -7899,7 +7911,7 @@ function toml_path(dir: string, path: string): string {
 
 // fern -apk: builds the library of the app for each Android ABI, then
 // writes the signed APK.
-function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): i32 {
+function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): i32 {
   let (rest, bad) = mode_build_args(av, "-apk", "fern: -apk builds the library for both Android ABIs itself, so it takes no ");
   if (bad.len() > 0) {
     eprint(bad);
@@ -8028,7 +8040,7 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
 }
 
 // The macOS flags: the output, Info.plist, resources and signature of -app.
-struct AppOpts { out: string, id: string, name: string, version: string, build: string, agent: boolean, local_network: string, resources: string, entitlements: string, cert: string, key: string, hardened: boolean }
+struct AppOpts { out: string, id: string, name: string, version: string, build: string, agent: bool, local_network: string, resources: string, entitlements: string, cert: string, key: string, hardened: bool }
 
 function macos_flag(o: AppOpts, f: CliArg): AppOpts {
   return match (f.name) {
@@ -8118,7 +8130,7 @@ function list_names(list: string): string[] {
 
 // fern -app: builds the executable for arm64-darwin into a new bundle, writes
 // the files beside it, and signs it with a seal of those files.
-function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): i32 {
+function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): i32 {
   let (rest, bad) = mode_build_args(av, "-app", "fern: -app builds the executable for arm64-darwin itself, so it takes no ");
   if (bad.len() > 0) {
     eprint(bad);
@@ -8261,7 +8273,7 @@ function run_repl_paths(pos: string[], embedded_root: string, target: string, st
   return run_repl(embedded_root, target, st);
 }
 
-function run_document_mode(entry_path: string, have_entry: boolean, embedded: boolean, prog_args: string[], tf: ToolFlags, root: string, target: string, embed_dir: string, out_path: string, chunk: string): i32 {
+function run_document_mode(entry_path: string, have_entry: bool, embedded: bool, prog_args: string[], tf: ToolFlags, root: string, target: string, embed_dir: string, out_path: string, chunk: string): i32 {
   if (!have_entry) {
     return usage(embedded);
   }
@@ -8300,68 +8312,68 @@ struct CliFlags {
   entry_path: string,
   out_path: string,
   root: string,
-  have_root: boolean,
+  have_root: bool,
   prog_args: string[],
   target: string,
   emit: string,
-  mode_check: boolean,
-  mode_interp: boolean,
+  mode_check: bool,
+  mode_interp: bool,
   tf: ToolFlags,
-  mode_fmt: boolean,
-  fmt_write: boolean,
-  fmt_diff: boolean,
-  mode_caps: boolean,
-  mode_manifest: boolean,
-  mode_sign_index: boolean,
-  mode_index_keygen: boolean,
+  mode_fmt: bool,
+  fmt_write: bool,
+  fmt_diff: bool,
+  mode_caps: bool,
+  mode_manifest: bool,
+  mode_sign_index: bool,
+  mode_index_keygen: bool,
   sign_key: string,
   profile_name: string,
-  mode_effects: boolean,
-  mode_targets: boolean,
-  mode_resolve: boolean,
-  mode_tangle: boolean,
+  mode_effects: bool,
+  mode_targets: bool,
+  mode_resolve: bool,
+  mode_tangle: bool,
   chunk: string,
   grant: string,
-  mode_doc: boolean,
+  mode_doc: bool,
   doc_links: string,
-  mode_add: boolean,
-  mode_vendor: boolean,
-  mode_fetch: boolean,
-  mode_lsp: boolean,
-  mode_repl: boolean,
+  mode_add: bool,
+  mode_vendor: bool,
+  mode_fetch: bool,
+  mode_lsp: bool,
+  mode_repl: bool,
   pos: string[],
   backend: string,
   embed_dir: string,
   wit_path: string,
-  optimize: boolean,
-  emit_syms: boolean,
-  sections: boolean,
-  backtrace: boolean,
-  backtrace_set: boolean,
-  size: boolean,
-  sanitize_flag: boolean,
-  shared: boolean,
+  optimize: bool,
+  emit_syms: bool,
+  sections: bool,
+  backtrace: bool,
+  backtrace_set: bool,
+  size: bool,
+  sanitize_flag: bool,
+  shared: bool,
   export_list: string,
   apk_opts: ApkOpts,
   app_opts: AppOpts,
-  harden: boolean,
+  harden: bool,
   heap_limit_text: string,
   cpu_limit_text: string,
   ram_text: string,
   quarantine_text: string,
-  pie: boolean,
+  pie: bool,
   remap_specs: string[],
-  cover_on: boolean,
+  cover_on: bool,
   array_report: semarrayreport.Sink,
-  stack_report: boolean,
+  stack_report: bool,
   stack_limit: string,
   stack_bounds: string,
-  phase_report: boolean,
-  quick: boolean,
+  phase_report: bool,
+  quick: bool,
   jobs_text: string,
-  have_entry: boolean,
-  target_given: boolean,
-  prog_sep: boolean,
+  have_entry: bool,
+  target_given: bool,
+  prog_sep: bool,
   status: i32,
 }
 
@@ -8581,7 +8593,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     root: embedded_root,
     have_root: embedded,
     prog_args: [],
-    target: target_arch() + "-" + target_os(),
+    target: host_target(),
     emit: "",
     mode_check: false,
     mode_interp: false,
@@ -8715,14 +8727,14 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
   return o;
 }
 
-function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): i32 {
+function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): i32 {
   return run_gated(av, embedded_root, fetcher, gate, true, phasereport.off());
 }
 
 // With `lean`, the gate does not read the body of a standard library function
 // that the program cannot reach. The run starts again without `lean` when the
 // tree shake of the typed module keeps such a function.
-function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult, lean: boolean, clock: phasereport.Clock): i32 {
+function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult, lean: bool, clock: phasereport.Clock): i32 {
   let o = parse_cli_flags(av, embedded_root);
   if (o.status >= 0) {
     return o.status;
@@ -9011,7 +9023,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let pkgs = b.pkgs;
 
   if (mode_caps) {
-    write(caps.format_rows(caps.analyze(checker.annotate_module(merged), pkgs)));
+    write(caps.format_rows(package_rows(merged, pkgs, target)));
     return 0;
   }
 
@@ -9039,14 +9051,14 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 1;
   }
 
-  let pkg_findings = package_findings(merged, pkgs);
+  let pkg_findings = package_findings(merged, pkgs, target);
   let (bound, jni, bind_bad) = native_bindings(merged, target, shared, apk_opts.jni_java);
   if (bind_bad.len() > 0) {
     eprint("fern: " + bind_bad);
     return 2;
   }
   merged = bound;
-  let unread: boolean[] = [];
+  let unread: bool[] = [];
   if (lean && !cover_on && !shared && !util.debug_flag("FERN_DEBUG_GATE_ALL", "FERN_GATE_ALL")) {
     unread = treeshake.unreached(merged);
     merged = treeshake.without_bodies(merged, unread);

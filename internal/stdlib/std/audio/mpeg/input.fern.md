@@ -86,7 +86,7 @@ function leading_tags(own buffer: source.Buffer, budget: i32, read: (i32) => Res
   return Ok((buffer, budget));
 }
 
-function extent(input: [u8], one: boolean, free: i32, maximum: i32): Result[i32, pcm.AudioError] {
+function extent(input: [u8], one: bool, free: i32, maximum: i32): Result[i32, pcm.AudioError] {
   if (one) {
     return mp1.frame_bytes(input, free, maximum);
   }
@@ -150,7 +150,7 @@ function decode(own codec: Codec, packet: [u8], own output: f32[], limits: pcm.L
   }
 }
 
-function packet(own buffer: source.Buffer, one: boolean, size: i32, free: i32, limits: pcm.Limits, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, i32, i32), source.ReadError] {
+function packet(own buffer: source.Buffer, one: bool, size: i32, free: i32, limits: pcm.Limits, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, i32, i32), source.ReadError] {
   if (size == 0) {
     let (next, base) = discover(buffer, limits.max_input_bytes, read)?;
     buffer = next;
@@ -199,7 +199,7 @@ function packet_or_end(own buffer: source.Buffer, codec: Codec, free: i32, limit
   }
 }
 
-function consistent(rate: i32, channels: i32, frame: Frame): boolean {
+function consistent(rate: i32, channels: i32, frame: Frame): bool {
   return rate == 0 || frame.rate == rate && frame.channels == channels;
 }
 

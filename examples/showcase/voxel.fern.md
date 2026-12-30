@@ -47,7 +47,7 @@ fip function noise(x: i32, z: i32, scale: i32, range: i32): i32 {
   return (a * (scale - dz) + b * dz) / (scale * scale);
 }
 
-function plaza(x: i32, z: i32, radius: i32): boolean {
+function plaza(x: i32, z: i32, radius: i32): bool {
   return (x - 256).abs() <= radius && (z - 256).abs() <= radius
     || (x - 96).abs() <= radius && (z - 96).abs() <= radius
     || (x - 416).abs() <= radius && (z - 96).abs() <= radius

@@ -23,7 +23,7 @@ function main(): i32 {
   let q: Two[u8, Option[i32]] = p;
   print((q.a + 250).to_string());
   let n = (None, 1.5);
-  let f: (Option[boolean], f32) = n;
+  let f: (Option[bool], f32) = n;
   print((f.1 * 2.0).to_string());
   return 0;
 }

@@ -251,7 +251,7 @@ pub function text(): string {
   return out;
 }
 
-pub function term_known(term: string): boolean {
+pub function term_known(term: string): bool {
   if (term.len() == 0) {
     return false;
   }

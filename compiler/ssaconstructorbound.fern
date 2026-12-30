@@ -34,7 +34,7 @@ function schema(m: physicalbody.Metadata, c: ssasem.Contract): semrecords.Record
   return found;
 }
 
-function field_matches(field: semrecords.Field, parameter: typeinfo.Type, mode: passing.Mode): boolean {
+function field_matches(field: semrecords.Field, parameter: typeinfo.Type, mode: passing.Mode): bool {
   return field.name != "" && typeinfo.is_exact_i32(field.ty) && semtypes.equal(field.ty, parameter) && mode == passing.Value;
 }
 
@@ -122,7 +122,7 @@ function bind_fields(output: ssaprepare.Output, name: string, row: ssaprepare.Em
     return failure("unsupported ordered i32 constructor fields");
   }
   let shape = semrecords.name_of(record.ty);
-  let refs: boolean[] = [];
+  let refs: bool[] = [];
   for field in names {
     refs = refs.append(false);
   }

@@ -419,7 +419,7 @@ func TestSelfHostLSPHoverLiterateAndStdlibX86_64(t *testing.T) {
 		hoverAsk("moved-chunk-local", "chunks.fern.md", 15, 7, "(var) v: i32", rng(15, 7, 8)),
 		defAsk("moved-chunk-local", "chunks.fern.md", 15, 7, "chunks.fern.md", rng(14, 4, 5)),
 		hoverAsk("prose", "chunks.fern.md", 10, 2, "", lspRange{}),
-		documented(hoverAsk("stdlib-method", "std.fern", 4, 10, "(method on string) function starts_with(string): boolean", rng(4, 8, 19)), stringFern, "pub function (s: string) starts_with("),
+		documented(hoverAsk("stdlib-method", "std.fern", 4, 10, "(method on string) function starts_with(string): bool", rng(4, 8, 19)), stringFern, "pub function (s: string) starts_with("),
 		defAsk("stdlib-method", "std.fern", 4, 10, stringFern, declAt(stringFern, "pub function (s: string) starts_with(", "starts_with")),
 		documented(hoverAsk("stdlib-function", "std.fern", 3, 28, "(from string) function repeat_char(char, i32): string", rng(3, 18, 36)), stringFern, "pub function repeat_char("),
 		defAsk("stdlib-function", "std.fern", 3, 28, stringFern, declAt(stringFern, "pub function repeat_char(", "repeat_char")),

@@ -1,6 +1,6 @@
 import "std/f64";
 
-function verify(a: i32, b: i32, c: i32, d: i32): boolean {
+function verify(a: i32, b: i32, c: i32, d: i32): bool {
   let lo = __f64x2_splat(0.0);
   let hi = __f64x2_splat(0.0);
   unsafe {
@@ -31,7 +31,7 @@ function verify(a: i32, b: i32, c: i32, d: i32): boolean {
   return true;
 }
 
-function changed_memory(): boolean {
+function changed_memory(): bool {
   unsafe {
     let p = __alloc(8);
     __store_i32(p, f32_bits(1.0 as f32));

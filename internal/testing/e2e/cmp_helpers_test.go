@@ -28,8 +28,8 @@ function main(): i32 { let c = clamp(P { v: 9 }, P { v: 1 }, P { v: 6 }); return
 	{"lt-gte", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
 struct P { v: i32 }
 impl Ord for P { function (self: Self) cmp(other: Self): i32 { if (self.v < other.v) { return 0 - 1; } if (self.v > other.v) { return 1; } return 0; } }
-function lt[T: Ord](a: T, b: T): boolean { return a.cmp(b) < 0; }
-function gte[T: Ord](a: T, b: T): boolean { return a.cmp(b) >= 0; }
+function lt[T: Ord](a: T, b: T): bool { return a.cmp(b) < 0; }
+function gte[T: Ord](a: T, b: T): bool { return a.cmp(b) >= 0; }
 function main(): i32 { let r = 0; if (lt(P { v: 2 }, P { v: 9 })) { r = r + 5; } if (gte(P { v: 9 }, P { v: 9 })) { r = r + 2; } return r; }`, 7},
 	{"sort", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
 struct P { v: i32 }
@@ -39,12 +39,12 @@ function main(): i32 { let xs: P[] = [P { v: 3 }, P { v: 1 }, P { v: 2 }]; let s
 	{"is-sorted", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
 struct P { v: i32 }
 impl Ord for P { function (self: Self) cmp(other: Self): i32 { if (self.v < other.v) { return 0 - 1; } if (self.v > other.v) { return 1; } return 0; } }
-function is_sorted[T: Ord](arr: T[]): boolean { let i = 1; let n = arr.len(); while (i < n) { if (arr[i].cmp(arr[i - 1]) < 0) { return false; } i = i + 1; } return true; }
+function is_sorted[T: Ord](arr: T[]): bool { let i = 1; let n = arr.len(); while (i < n) { if (arr[i].cmp(arr[i - 1]) < 0) { return false; } i = i + 1; } return true; }
 function main(): i32 { let a: P[] = [P { v: 1 }, P { v: 2 }, P { v: 3 }]; let b: P[] = [P { v: 3 }, P { v: 1 }]; let r = 0; if (is_sorted(a)) { r = r + 5; } if (!is_sorted(b)) { r = r + 2; } return r; }`, 7},
-	{"eq-arrays", `pub trait Eq { function (self: Self) eq(other: Self): boolean; }
+	{"eq-arrays", `pub trait Eq { function (self: Self) eq(other: Self): bool; }
 struct P { v: i32 }
-impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.v == other.v; } }
-function eq_arrays[T: Eq](a: T[], b: T[]): boolean { let n = a.len(); if (n != b.len()) { return false; } let i = 0; while (i < n) { if (!a[i].eq(b[i])) { return false; } i = i + 1; } return true; }
+impl Eq for P { function (self: Self) eq(other: Self): bool { return self.v == other.v; } }
+function eq_arrays[T: Eq](a: T[], b: T[]): bool { let n = a.len(); if (n != b.len()) { return false; } let i = 0; while (i < n) { if (!a[i].eq(b[i])) { return false; } i = i + 1; } return true; }
 function main(): i32 { let xs: P[] = [P { v: 1 }, P { v: 2 }]; let ys: P[] = [P { v: 1 }, P { v: 2 }]; let zs: P[] = [P { v: 1 }]; let r = 0; if (eq_arrays(xs, ys)) { r = r + 5; } if (!eq_arrays(xs, zs)) { r = r + 2; } return r; }`, 7},
 }
 

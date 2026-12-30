@@ -60,7 +60,7 @@ struct F { xs: i32[], n: i32 }
 function main(): i32 {
     let f = F { xs: [1, 2, 3, 4], n: 1 };
     let F { xs, n } = f;
-    return xs.drop(n).len() * 10 + xs.filter((x: i32): boolean => x > 2).len();
+    return xs.drop(n).len() * 10 + xs.filter((x: i32): bool => x > 2).len();
 }`},
 	{"struct_pattern_bytes_own_param", `import "std/array";
 struct F { held: u8[], used: i32 }

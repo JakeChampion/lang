@@ -68,11 +68,11 @@ function unknown_and_metadata(): test.TestOutcome {
   return match (flac_input_check.run(tagged, ref, 4096, true, header.max_block * ref.format.channels)) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
 }
 
-function matches(e: pcm.AudioError, expected: Option[pcm.AudioError]): boolean {
+function matches(e: pcm.AudioError, expected: Option[pcm.AudioError]): bool {
   return match (expected) { Some(want) => want == e, None => true };
 }
 
-function rejected(bytes: u8[], limits: input.Limits, expected: Option[pcm.AudioError]): boolean {
+function rejected(bytes: u8[], limits: input.Limits, expected: Option[pcm.AudioError]): bool {
   let state = match (input.create(limits)) { Ok(value) => value, Err(source.ReadAudio(e)) => { return matches(e, expected); }, Err(_) => { return false; } };
   let read = flac_input_check.bytes_reader(bytes, cell_new(0), cell_new(0), true);
   while (true) {

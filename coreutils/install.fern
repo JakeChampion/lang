@@ -171,7 +171,7 @@ function help_text(): string {
   return out;
 }
 
-struct Scan { target_dir: string, have_target_dir: boolean, no_target_dir: boolean, directory: boolean, create_leading: boolean, compare: boolean, mode_spec: string, have_mode: boolean, owner_spec: string, have_owner: boolean, group_spec: string, have_group: boolean, preserve_timestamps: boolean, strip: boolean, strip_program: string, verbose: boolean, debug: boolean, backups: boolean, control: i32, suffix: string, backup_given: boolean, control_given: boolean, control_text: string, suffix_given: boolean, warn_context: boolean, warn_preserve_context: boolean, warn_strip_program: boolean }
+struct Scan { target_dir: string, have_target_dir: bool, no_target_dir: bool, directory: bool, create_leading: bool, compare: bool, mode_spec: string, have_mode: bool, owner_spec: string, have_owner: bool, group_spec: string, have_group: bool, preserve_timestamps: bool, strip: bool, strip_program: string, verbose: bool, debug: bool, backups: bool, control: i32, suffix: string, backup_given: bool, control_given: bool, control_text: string, suffix_given: bool, warn_context: bool, warn_preserve_context: bool, warn_strip_program: bool }
 
 function scan_new(): Scan {
   return Scan { target_dir: "", have_target_dir: false, no_target_dir: false, directory: false, create_leading: false, compare: false, mode_spec: "", have_mode: false, owner_spec: "", have_owner: false, group_spec: "", have_group: false, preserve_timestamps: false, strip: false, strip_program: "strip", verbose: false, debug: false, backups: false, control: gnu.backup_existing(), suffix: "~", backup_given: false, control_given: false, control_text: "", suffix_given: false, warn_context: false, warn_preserve_context: false, warn_strip_program: false };
@@ -266,7 +266,7 @@ function default_mode(): i32 {
   return 493;
 }
 
-function resolve_mode(spec: string, is_dir: boolean): Option[i32] {
+function resolve_mode(spec: string, is_dir: bool): Option[i32] {
   match (mode.compile(spec)) {
     None => {
       return None;
@@ -310,7 +310,7 @@ function created_directory(s: Scan, path: string, o: io_buffered.BufWriter): io_
 
 struct DirOut { status: i32, out: io_buffered.BufWriter }
 
-function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: boolean, o: io_buffered.BufWriter): DirOut {
+function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: bool, o: io_buffered.BufWriter): DirOut {
   let w = o;
   match (lstat(path)) {
     Ok(info) => {
@@ -346,7 +346,7 @@ function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: bool
   return apply_attributes(path, want, ids, true, w);
 }
 
-function apply_attributes(path: string, want: i32, ids: Ids, directory: boolean, o: io_buffered.BufWriter): DirOut {
+function apply_attributes(path: string, want: i32, ids: Ids, directory: bool, o: io_buffered.BufWriter): DirOut {
   let w = o;
   let mode_error = "cannot change permissions of ";
   if (ids.uid >= 0 || ids.gid >= 0) {
@@ -373,7 +373,7 @@ function apply_attributes(path: string, want: i32, ids: Ids, directory: boolean,
   return DirOut { status: 0, out: w };
 }
 
-function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, leading: boolean, o: io_buffered.BufWriter): DirOut {
+function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, leading: bool, o: io_buffered.BufWriter): DirOut {
   let w = o;
   let last = fts.last_component_end(path);
   if (last < 0) {
@@ -417,7 +417,7 @@ function make_leading(s: Scan, dest: string, ids: Ids, o: io_buffered.BufWriter)
   return make_path(s, parent, default_mode(), Ids { uid: 0 - 1, gid: 0 - 1, err: "" }, true, o);
 }
 
-function same_already(src: string, dest: string, want: i32, ids: Ids): boolean {
+function same_already(src: string, dest: string, want: i32, ids: Ids): bool {
   match (stat(src)) {
     Ok(si) => {
       match (stat(dest)) {
@@ -438,7 +438,7 @@ function same_already(src: string, dest: string, want: i32, ids: Ids): boolean {
   }
 }
 
-function same_metadata(si: FileStat, di: FileStat, want: i32, ids: Ids): boolean {
+function same_metadata(si: FileStat, di: FileStat, want: i32, ids: Ids): bool {
   if (!si.is_file || !di.is_file) {
     return false;
   }
@@ -457,7 +457,7 @@ function same_metadata(si: FileStat, di: FileStat, want: i32, ids: Ids): boolean
   return true;
 }
 
-function same_bytes(a: string, b: string): boolean {
+function same_bytes(a: string, b: string): bool {
   match (open_reader(a)) {
     Ok(ra) => {
       match (open_reader(b)) {
@@ -479,7 +479,7 @@ function same_bytes(a: string, b: string): boolean {
   }
 }
 
-function compare_streams(ra: Reader, rb: Reader): boolean {
+function compare_streams(ra: Reader, rb: Reader): bool {
   while (true) {
     match (ra.read_chunk_bytes(131072)) {
       Ok(ba) => {

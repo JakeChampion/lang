@@ -64,7 +64,7 @@ pub function set(newest: i32): Set {
 // The newest version, times 10, that the font of a phone has. `draws` tells
 // if the font draws an emoji. A version counts when the font has an emoji
 // of it and of each version before it.
-pub function newest(draws: (string) => boolean): i32 {
+pub function newest(draws: (string) => bool): i32 {
   let out = OLDEST;
   for (version, sample) in emoji_list.SAMPLES {
     if (!draws(sample)) {
@@ -157,7 +157,7 @@ pub function tones(e: string): string[] {
 }
 
 // True when each word of `wanted` starts a word of the names `name`.
-function named(name: string, wanted: string[]): boolean {
+function named(name: string, wanted: string[]): bool {
   for w in wanted {
     if (!name.starts_with(w) && !name.contains(" " + w)) {
       return false;

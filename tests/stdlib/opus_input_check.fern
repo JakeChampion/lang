@@ -10,7 +10,7 @@ function copied(bytes: [u8], first: i32, count: i32): u8[] {
   return result;
 }
 
-function source(bytes: u8[], position: Cell[i32], calls: Cell[i32], partial: boolean): (i32) => Result[u8[], IoError] {
+function source(bytes: u8[], position: Cell[i32], calls: Cell[i32], partial: bool): (i32) => Result[u8[], IoError] {
   return (requested: i32): Result[u8[], IoError] => {
     let sizes = [1, 3, 27, 255, 4096];
     let count = if (partial && requested > sizes[calls.get() % sizes.len()]) { sizes[calls.get() % sizes.len()] } else { requested };
@@ -51,7 +51,7 @@ function checked_step(own state: input.Input, read: (i32) => Result[u8[], IoErro
   return Ok((next, event));
 }
 
-pub function progress_event(own event: input.ReadEvent, ref: opus_file_check.Reference, progress: opus_file_check.Progress): Result[(opus_file_check.Progress, boolean), string] {
+pub function progress_event(own event: input.ReadEvent, ref: opus_file_check.Reference, progress: opus_file_check.Progress): Result[(opus_file_check.Progress, bool), string] {
   match (event) {
     input.Output(value) => {
       return Ok((opus_file_check.event_progress(Some(value), ref, progress)?, false));
@@ -65,11 +65,11 @@ pub function progress_event(own event: input.ReadEvent, ref: opus_file_check.Ref
   }
 }
 
-function complete_progress(ref: opus_file_check.Reference, progress: opus_file_check.Progress, position: i32): boolean {
+function complete_progress(ref: opus_file_check.Reference, progress: opus_file_check.Progress, position: i32): bool {
   return progress.link == ref.links.len() && progress.stage == 0 && position == ref.bytes.len();
 }
 
-pub function run(ref: opus_file_check.Reference, chunk_size: i32, partial: boolean): Result[void, string] {
+pub function run(ref: opus_file_check.Reference, chunk_size: i32, partial: bool): Result[void, string] {
   let state = match (input.create(opusfile.default_limits(), chunk_size)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let position = cell_new(0);
   let calls = cell_new(0);

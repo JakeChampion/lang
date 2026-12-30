@@ -15,7 +15,7 @@ import (
 // runs on a node that has two counts.
 const testedFieldProg = `enum Color { Red, Black }
 
-enum Tree { Leaf, Node(Color, Tree, i32, boolean, Tree) }
+enum Tree { Leaf, Node(Color, Tree, i32, bool, Tree) }
 
 @noinline function grow(t: Tree, k: i32): Tree {
     return match (t) {

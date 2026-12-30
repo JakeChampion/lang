@@ -20,7 +20,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function keep(dir: string, c: boolean): Result[i32, IoError] {
+function keep(dir: string, c: bool): Result[i32, IoError] {
   let w: Writer = open_writer(dir + "/a.txt")?;
   if let Some(a) = opt(w) {
     a.write("a")?;

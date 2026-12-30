@@ -244,7 +244,7 @@ function test_dot_font(): test.TestOutcome {
     }
     rows = rows + "/";
   }
-  let lower: boolean = matrix.lit(97u8, 0, 1) == matrix.lit(65u8, 0, 1);
+  let lower: bool = matrix.lit(97u8, 0, 1) == matrix.lit(65u8, 0, 1);
   return test.assert_eq(rows + " " + lower.to_string() + " " + matrix.lit(35u8, 2, 3).to_string() + " " + matrix.width("AB", 3).to_string(), ".###./#...#/#...#/#...#/#####/#...#/#...#/ true false 33");
 }
 

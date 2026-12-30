@@ -809,7 +809,7 @@ whole self-compile in one pass**.
 Both predicates are §4's shape in a third file:
 
 ```fern
-function lift_callee_param_is_fn(mfuncs: ast.FuncDecl[], callee: string, idx: i32): boolean {
+function lift_callee_param_is_fn(mfuncs: ast.FuncDecl[], callee: string, idx: i32): bool {
     while (i < mfuncs.len()) {
         if (mfuncs[i].name == callee && … ) { return true; }
 ```
@@ -1530,7 +1530,7 @@ That made the follow-up both smaller and more tractable than the 52 suggested,
 and it is **done**. It is `+` `-` `*` `/` `%` and unary `-` that wanted
 qualifying, not the comparisons — and for plain arithmetic the type was already
 there: `ExprBinary.ty` carries the RESULT type, which for a non-overloaded
-scalar operator IS the operand type. (For `==` it is `boolean`, which is why the
+scalar operator IS the operand type. (For `==` it is `bool`, which is why the
 comparisons could not be qualified this way even if they were worth it; the
 operand's own type is on the operand NODE, since `ExprIdent`, `ExprCall`,
 `ExprIndex` and `ExprFieldAccess` each carry a `ty` too.) `ts_kept_name` now

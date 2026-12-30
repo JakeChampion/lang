@@ -8,7 +8,7 @@ import "std/string";
 import "std/bench";
 import "std/clock";
 
-function hash(samples: [f32], count: i32, previous: u32, decode_only: boolean): u32 {
+function hash(samples: [f32], count: i32, previous: u32, decode_only: bool): u32 {
   let value = previous;
   let end = if (decode_only && count > 0) { 1 } else { count };
   for i in 0..end {
@@ -20,7 +20,7 @@ function hash(samples: [f32], count: i32, previous: u32, decode_only: boolean): 
   return value;
 }
 
-function frames(input: [u8], previous: u32, decode_only: boolean): Result[(u32, i64), pcm.AudioError] {
+function frames(input: [u8], previous: u32, decode_only: bool): Result[(u32, i64), pcm.AudioError] {
   let codec = mp3.decoder();
   let buffer = spectral.zeros(2304);
   let at = 0;
@@ -42,7 +42,7 @@ function frames(input: [u8], previous: u32, decode_only: boolean): Result[(u32, 
   return Ok((value, samples));
 }
 
-function decode(input: [u8], mode: string, previous: u32, decode_only: boolean): Result[(u32, i64), pcm.AudioError] {
+function decode(input: [u8], mode: string, previous: u32, decode_only: bool): Result[(u32, i64), pcm.AudioError] {
   if (mode == "frames") {
     return frames(input, previous, decode_only);
   }

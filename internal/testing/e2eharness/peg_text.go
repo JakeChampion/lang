@@ -31,12 +31,12 @@ function reached(r: Result[peg.PegMatch, peg.PegError]): i32 {
   return 0;
 }
 
-function fails_at(r: Result[peg.PegMatch, peg.PegError], at: i32): boolean {
+function fails_at(r: Result[peg.PegMatch, peg.PegError], at: i32): bool {
   if let Err(e) = r { return e.furthest == at; }
   return false;
 }
 
-function check(input: string, a: i32, b: i32, valid: boolean, want: string): boolean {
+function check(input: string, a: i32, b: i32, valid: bool, want: string): bool {
   let p: peg.Pattern = PSeq([any_n(a), PCap("value", any_n(b - a)), PStar(PAny), PEof]);
   let r: Result[peg.PegMatch, peg.PegError] = peg.parse_pattern(p, input);
   if (reached(r) != input.len()) { return false; }
@@ -48,7 +48,7 @@ function check(input: string, a: i32, b: i32, valid: boolean, want: string): boo
   }
 }
 
-function special(): boolean {
+function special(): bool {
   // Matching remains byte-oriented when no text capture is requested.
   let Ok(bare) = peg.parse_pattern(PAny, "é") else { return false; };
   if (bare.pos != 1 || bare.caps.len() != 0) { return false; }

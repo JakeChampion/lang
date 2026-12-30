@@ -8,7 +8,7 @@ function label(n: i32): Option[string] {
     return Some("n" + n.to_string());
 }
 function shift(label: string): string { return label + "!"; }
-function pick(c: boolean, n: i32): string {
+function pick(c: bool, n: i32): string {
     if (c) {
         let label: string = "local";
         return label;

@@ -101,7 +101,7 @@ func genNamedTables() string {
 			continue
 		}
 		allowLongTable(&b, len(spellings))
-		fmt.Fprintf(&b, "function %s(mnem: string): boolean {\n    return ", f.PredicateName())
+		fmt.Fprintf(&b, "function %s(mnem: string): bool {\n    return ", f.PredicateName())
 		for i, t := range spellings {
 			if i > 0 {
 				if i%4 == 0 {
@@ -134,7 +134,7 @@ func genGPRTables() string {
 	group("x86_gas_incdec_ext", x86tbl.IncDec)
 	group("x86_gas_shift_ext", x86tbl.Shift)
 	group("x86_gas_bt_idx", x86tbl.BitTest)
-	b.WriteString(`function x86_gas_lockable(mnem: string): boolean {
+	b.WriteString(`function x86_gas_lockable(mnem: string): bool {
     let names: string[] = [
 `)
 
@@ -169,7 +169,7 @@ func genFixedTable() string {
 	lookup(&b, "x86_gas_fixed_op", "mnem", rows)
 
 	b.WriteString(`
-function x86_gas_rep_ok(mnem: string): boolean {
+function x86_gas_rep_ok(mnem: string): bool {
 `)
 	for _, f := range x86tbl.FixedOps {
 		if !f.Repeatable {
@@ -193,7 +193,7 @@ func genSSETables() string {
 	for _, m := range x86tbl.SSERegOnly {
 		terms = append(terms, fmt.Sprintf("mnem == %q", m))
 	}
-	fmt.Fprintf(&b, "function x86_gas_sse_reg_only(mnem: string): boolean {\n    return %s;\n}\n", strings.Join(terms, " || "))
+	fmt.Fprintf(&b, "function x86_gas_sse_reg_only(mnem: string): bool {\n    return %s;\n}\n", strings.Join(terms, " || "))
 	return b.String()
 }
 

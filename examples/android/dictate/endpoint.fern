@@ -37,7 +37,7 @@ pub enum Event { Started, Ended, Silent }
 // the time of all the loud frames. `level` is
 // the loudness of the last frame, from 0 to 10. `frames` counts the frames
 // up to `CALIBRATE_FRAMES`.
-pub struct Endpoint { rate: i32, rest: i32[], floor: i64, frames: i32, loud: i32, spoke: boolean, done: boolean, quiet_ms: i32, loud_ms: i32, level: i32 }
+pub struct Endpoint { rate: i32, rest: i32[], floor: i64, frames: i32, loud: i32, spoke: bool, done: bool, quiet_ms: i32, loud_ms: i32, level: i32 }
 
 // A detector for samples at `rate` samples a second.
 pub function start(rate: i32): Endpoint {

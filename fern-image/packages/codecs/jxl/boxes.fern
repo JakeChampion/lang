@@ -75,7 +75,7 @@ pub function read(input: [u8], at: i32): Result[Header, BoxError] {
   return extent(input, at, be(input, at + 8, 8), 16, Extended);
 }
 
-pub function scan(input: [u8], max_input_bytes: i32, max_boxes: i32, cancelled: () => boolean): Result[Header[], BoxError] {
+pub function scan(input: [u8], max_input_bytes: i32, max_boxes: i32, cancelled: () => bool): Result[Header[], BoxError] {
   if (cancelled()) {
     return Err(BoxError.Cancelled);
   }
@@ -124,7 +124,7 @@ function prepare_output(kind: u32, bytes: i32, size: Size, max_bytes: i32): Resu
   return Ok(output);
 }
 
-pub function write(kind: u32, payload: [u8], size: Size, max_bytes: i32, cancelled: () => boolean): Result[u8[], BoxError] {
+pub function write(kind: u32, payload: [u8], size: Size, max_bytes: i32, cancelled: () => bool): Result[u8[], BoxError] {
   if (cancelled()) {
     return Err(BoxError.Cancelled);
   }

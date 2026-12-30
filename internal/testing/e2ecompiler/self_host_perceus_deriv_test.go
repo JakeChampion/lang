@@ -52,7 +52,7 @@ func TestSelfHostPerceusDerivative(t *testing.T) {
 	}
 	var src strings.Builder
 	src.WriteString(`import "./deriv";
-function same(a: deriv.Expr, b: deriv.Expr): boolean {
+function same(a: deriv.Expr, b: deriv.Expr): bool {
   match (a) {
     deriv.Val(v) => { match (b) { deriv.Val(w) => { return v == w; }, _ => { return false; } } },
     deriv.Var(v) => { match (b) { deriv.Var(w) => { return v == w; }, _ => { return false; } } },
@@ -72,7 +72,7 @@ function at_one(e: deriv.Expr): i64 {
     deriv.Ln(f) => { if (at_one(f) != 1i64) { exit(91); } return 0i64; }
   }
 }
-function bounded(e: deriv.Expr): boolean {
+function bounded(e: deriv.Expr): bool {
   match (e) {
     deriv.Val(v) => { return v >= -1i64 && v <= 1i64; },
     deriv.Var(_) => { return true; },

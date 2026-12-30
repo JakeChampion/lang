@@ -4,11 +4,11 @@ import "testing"
 
 func TestAndroidNotifyBindings(t *testing.T) {
 	const src = `import "std/android/notify";
-pub function send(ctx: usize): boolean {
+pub function send(ctx: usize): bool {
   let n = notify.note(42, "news", "Title", "Body");
   return notify.post(ctx, notify.Note { ...n, progress: 110 });
 }
-pub function send_to(ctx: usize): boolean {
+pub function send_to(ctx: usize): bool {
   return notify.post(ctx, notify.Note { ...notify.note(42, "news", "Title", "Body"), action: "dev.fern.OPEN" });
 }
 pub function channel(ctx: usize): void {

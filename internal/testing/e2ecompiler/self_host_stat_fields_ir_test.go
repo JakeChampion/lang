@@ -116,7 +116,7 @@ func TestSelfHostAccessAndIdsIR(t *testing.T) {
 	}
 	missing := filepath.Join(dir, "not-here.txt")
 
-	src := fmt.Sprintf(`function ok(p: string, m: i32): boolean {
+	src := fmt.Sprintf(`function ok(p: string, m: i32): bool {
     match (access(p, m)) {
         Ok(_) => { return true; },
         Err(e) => { return false; },

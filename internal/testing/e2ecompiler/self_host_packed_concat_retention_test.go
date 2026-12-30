@@ -6,7 +6,7 @@ import (
 )
 
 const packedConcatRetentionProgram = `import "std/string";
-enum Item { Empty, Text(u8, boolean, i32, string), Pull(u8, () => string) }
+enum Item { Empty, Text(u8, bool, i32, string), Pull(u8, () => string) }
 @noinline function capture(text: string): () => string { return (): string => text; }
 @noinline function pack(view: string, n: i32): Item[] {
   return [Text(231u8, true, n, view), Pull(17u8, capture(view)), Empty];

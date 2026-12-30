@@ -19,13 +19,13 @@ function no_def(): Def {
   return Def { end: -1, label: "", dest: [], title: [] };
 }
 
-pub function is_punct(c: i32): boolean {
+pub function is_punct(c: i32): bool {
   return c >= 33 && c <= 47 || c >= 58 && c <= 64 || c >= 91 && c <= 96 || c >= 123 && c <= 126;
 }
 
 // The whitespace of cmark: space, tab, line feed, vertical tab, form feed and
 // carriage return.
-pub function is_space(c: i32): boolean {
+pub function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -178,7 +178,7 @@ pub function title_end(s: u8[], i: i32, end: i32): i32 {
   return last;
 }
 
-function has_text(s: u8[], a: i32, b: i32): boolean {
+function has_text(s: u8[], a: i32, b: i32): bool {
   for i in a..b {
     if (!is_space(s[i] as i32)) {
       return true;
@@ -281,7 +281,7 @@ function folded_text(label: [u8]): string {
 
 // True when `normalize` gives the label as it is: ASCII with no capital
 // letter, and one space between two words.
-function is_normal(label: string): boolean {
+function is_normal(label: string): bool {
   let n = label.len();
   if (n == 0 || label[0] == b' ' || label[n - 1] == b' ') {
     return false;
@@ -296,7 +296,7 @@ function is_normal(label: string): boolean {
 }
 
 // True for a printable ASCII byte that is not a capital letter.
-function keeps(c: i32): boolean {
+function keeps(c: i32): bool {
   return c > 32 && c < 127 && (c < 65 || c > 90);
 }
 

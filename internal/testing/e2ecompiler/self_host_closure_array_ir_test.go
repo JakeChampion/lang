@@ -44,9 +44,9 @@ var closureArrayIRCases = []struct {
 	{"local-elem-two", `function main(): i32 { let n = 20; let f: () => i32 = (): i32 => { return n; }; let g: () => i32 = (): i32 => { return n + 1; }; let fs: (() => i32)[] = [f, g]; return fs[0]() + fs[1]() + 1; }`, 42},
 	{"local-elem-namedfn", `function h(): i32 { return 42; } function main(): i32 { let fs: (() => i32)[] = [h]; return fs[0](); }`, 42},
 
-	{"iife-cond-closure-arg", `function g(fs: ((i32) => i32)[], n: i64): boolean { return fs[0i32](1i32) > n as i32; }
+	{"iife-cond-closure-arg", `function g(fs: ((i32) => i32)[], n: i64): bool { return fs[0i32](1i32) > n as i32; }
 function main(): i32 { let v2: i32 = 5i32; return (if (g([((x: i32) => (x + v2))], 1i64)) { 9i32 } else { 1i32 }); }`, 9},
-	{"stmt-cond-closure-arg", `function g(fs: ((i32) => i32)[], n: i64): boolean { return fs[0i32](1i32) > n as i32; }
+	{"stmt-cond-closure-arg", `function g(fs: ((i32) => i32)[], n: i64): bool { return fs[0i32](1i32) > n as i32; }
 function main(): i32 { let v2: i32 = 5i32; if (g([((x: i32) => (x + v2))], 1i64)) { return 9i32; } return 1i32; }`, 9},
 	{"passthrough-iife-elem-mixed", `function id[T](x: T): T { return x; }
 function main(): i32 { let fs: ((i32) => i32)[] = [id((if (false) { ((x: i32) => 1i32) } else { ((x: i32) => 2i32) })), ((x: i32) => 40i32)]; return fs[1i32](0i32) + fs[0i32](0i32); }`, 42},
@@ -65,7 +65,7 @@ function main(): i32 {
 	{"fnarr-param-single-site-no-capture", `function apply_all(fs: ((i32) => i32)[]): i32 { let acc: i32 = 0i32; for f in fs { acc = acc + f(1i32); } return acc; }
 function main(): i32 { return apply_all([((x: i32) => 1i32), ((y: i32) => 41i32)]); }`, 42},
 
-	{"iife-scrutinee-closure-arg", `function g(fs: ((i32) => i32)[], n: i64): boolean { return fs[0i32](1i32) > n as i32; }
+	{"iife-scrutinee-closure-arg", `function g(fs: ((i32) => i32)[], n: i64): bool { return fs[0i32](1i32) > n as i32; }
 function main(): i32 { let v2: i32 = 5i32; return (match (g([((x: i32) => (x + v2))], 1i64)) { true => 7i32, _ => 1i32 }); }`, 7},
 }
 

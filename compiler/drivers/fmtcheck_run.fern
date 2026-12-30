@@ -23,7 +23,7 @@ function check_accepts(): test.TestOutcome {
     Case { name: "redundant parentheses", src: "function f(a: i32): i32 { return (a + 1); }\n", out: "function f(a: i32): i32 { return a + 1; }\n", want: "" },
     Case { name: "lambda with one return", src: "function f(): i32 { let g = (x: i32) => { return x; }; return g(1); }\n", out: "function f(): i32 { let g = (x: i32) => x; return g(1); }\n", want: "" },
     Case { name: "match arm in a block", src: "function f(a: i32): void { match (a) { 1 => print(a), _ => print(0) } }\n", out: "function f(a: i32): void {\n  match (a) {\n    1 => {\n      print(a);\n    },\n    _ => {\n      print(0);\n    }\n  }\n}\n", want: "" },
-    Case { name: "boolean alias", src: "function f(a: bool): boolean { return a; }\n", out: "function f(a: boolean): boolean { return a; }\n", want: "" },
+    Case { name: "bool alias", src: "function f(a: boolean): bool { return a; }\n", out: "function f(a: bool): bool { return a; }\n", want: "" },
     Case { name: "field shorthand", src: "struct P { x: i32 }\nfunction f(p: P): i32 { let P { x: x } = p; return x; }\n", out: "struct P { x: i32 }\nfunction f(p: P): i32 { let P { x } = p; return x; }\n", want: "" },
     Case { name: "comment after a block of one line", src: "function f(a: i32): i32 {\n  while (a > 9) { a = a - 1; } // shrink\n  return a;\n}\n", out: "function f(a: i32): i32 {\n  while (a > 9) { // shrink\n    a = a - 1;\n  }\n  return a;\n}\n", want: "" },
     Case { name: "comment after a block goes to its own line", src: "function f(a: i32): i32 {\n  if (a > 9) {\n    a = 1;\n  } // end if\n  return a;\n}\n", out: "function f(a: i32): i32 {\n  if (a > 9) {\n    a = 1;\n  }\n  // end if\n  return a;\n}\n", want: "" },

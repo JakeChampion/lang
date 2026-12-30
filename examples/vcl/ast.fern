@@ -4,7 +4,7 @@ pub struct NumLit { text: string, line: i32, col: i32 }
 
 pub struct QtyLit { text: string, unit: string, line: i32, col: i32 }
 
-pub struct BoolLit { value: boolean, line: i32, col: i32 }
+pub struct BoolLit { value: bool, line: i32, col: i32 }
 
 pub struct VarRef { name: string, line: i32, col: i32 }
 
@@ -24,9 +24,9 @@ pub struct UnsetStmt { target: string, line: i32, col: i32 }
 
 pub struct IfArm { cond: Expr, body: Block, kw: string, line: i32, col: i32 }
 
-pub struct IfStmt { arms: IfArm[], else_blk: Block, has_else: boolean, line: i32, col: i32 }
+pub struct IfStmt { arms: IfArm[], else_blk: Block, has_else: bool, line: i32, col: i32 }
 
-pub struct ReturnStmt { action: string, args: Expr[], has_args: boolean, line: i32, col: i32 }
+pub struct ReturnStmt { action: string, args: Expr[], has_args: bool, line: i32, col: i32 }
 
 pub struct CallStmt { name: string, line: i32, col: i32 }
 
@@ -42,7 +42,7 @@ pub enum Stmt { SSet(SetStmt), SUnset(UnsetStmt), SIf(IfStmt), SReturn(ReturnStm
 
 pub struct VclDecl { version: string, line: i32, col: i32 }
 
-pub struct ImportDecl { module: string, from: string, has_from: boolean, line: i32, col: i32 }
+pub struct ImportDecl { module: string, from: string, has_from: bool, line: i32, col: i32 }
 
 pub struct Prop { name: string, value: PropValue, line: i32, col: i32 }
 
@@ -50,11 +50,11 @@ pub struct PropBlock { props: Prop[], line: i32, col: i32 }
 
 pub enum PropValue { PVExpr(Expr), PVBlock(PropBlock) }
 
-pub struct BackendDecl { name: string, props: PropBlock, none: boolean, line: i32, col: i32 }
+pub struct BackendDecl { name: string, props: PropBlock, none: bool, line: i32, col: i32 }
 
 pub struct ProbeDecl { name: string, props: PropBlock, line: i32, col: i32 }
 
-pub struct AclEntry { negated: boolean, parens: boolean, host: string, mask: string, line: i32, col: i32 }
+pub struct AclEntry { negated: bool, parens: bool, host: string, mask: string, line: i32, col: i32 }
 
 pub struct AclDecl { name: string, entries: AclEntry[], line: i32, col: i32 }
 

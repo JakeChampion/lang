@@ -115,7 +115,7 @@ pub function gray(width: i32, height: i32, pixels: u8[]): Option[Gray] {
 }
 
 // The pixel at column `x` and row `y`. A pixel outside the picture is light.
-pub function (m: Mask) at(x: i32, y: i32): boolean {
+pub function (m: Mask) at(x: i32, y: i32): bool {
   if (x < 0 || y < 0 || x >= m.width || y >= m.height) {
     return false;
   }
@@ -125,7 +125,7 @@ pub function (m: Mask) at(x: i32, y: i32): boolean {
 // The first column from `x` of row `y` whose pixel is not `dark`. It is
 // the width of the picture when the row has no such pixel. The pixel at
 // column `x` of row `y` must be in the picture.
-pub function (m: Mask) run_end(x: i32, y: i32, dark: boolean): i32 {
+pub function (m: Mask) run_end(x: i32, y: i32, dark: bool): i32 {
   let row = y * m.width;
   let same = simd.splat_u8x16(if (dark) { 255u8 } else { 0u8 });
   let at = x;

@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -60,7 +60,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 // A android.bluetooth.BluetoothManager.
 pub struct BluetoothManager { ref: usize }
 
-pub function (x: BluetoothManager) is_null(): boolean {
+pub function (x: BluetoothManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -115,7 +115,7 @@ pub function (c: BluetoothManagerClass) open_gatt_server(e: jni.Env, self: Bluet
 // A android.bluetooth.BluetoothAdapter.
 pub struct BluetoothAdapter { ref: usize }
 
-pub function (x: BluetoothAdapter) is_null(): boolean {
+pub function (x: BluetoothAdapter) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -171,7 +171,7 @@ pub function (c: BluetoothAdapterClass) get_remote_device(e: jni.Env, self: Blue
 // A android.bluetooth.le.BluetoothLeAdvertiser.
 pub struct BluetoothLeAdvertiser { ref: usize }
 
-pub function (x: BluetoothLeAdvertiser) is_null(): boolean {
+pub function (x: BluetoothLeAdvertiser) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -229,7 +229,7 @@ pub function (c: BluetoothLeAdvertiserClass) stop_advertising(e: jni.Env, self: 
 // A android.bluetooth.le.AdvertiseCallback.
 pub struct AdvertiseCallback { ref: usize }
 
-pub function (x: AdvertiseCallback) is_null(): boolean {
+pub function (x: AdvertiseCallback) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -259,7 +259,7 @@ pub function (c: AdvertiseCallbackClass) release(e: jni.Env): void {
 // A android.bluetooth.le.AdvertiseSettings.
 pub struct AdvertiseSettings { ref: usize }
 
-pub function (x: AdvertiseSettings) is_null(): boolean {
+pub function (x: AdvertiseSettings) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -289,7 +289,7 @@ pub function (c: AdvertiseSettingsClass) release(e: jni.Env): void {
 // A android.bluetooth.le.AdvertiseSettings.Builder.
 pub struct AdvertiseSettings_Builder { ref: usize }
 
-pub function (x: AdvertiseSettings_Builder) is_null(): boolean {
+pub function (x: AdvertiseSettings_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -358,7 +358,7 @@ pub function (c: AdvertiseSettings_BuilderClass) set_advertise_mode(e: jni.Env, 
 }
 
 // android.bluetooth.le.AdvertiseSettings.Builder.setConnectable(Z)Landroid/bluetooth/le/AdvertiseSettings$Builder;
-pub function (c: AdvertiseSettings_BuilderClass) set_connectable(e: jni.Env, self: AdvertiseSettings_Builder, a0: boolean): Result[AdvertiseSettings_Builder, jni.JavaError] {
+pub function (c: AdvertiseSettings_BuilderClass) set_connectable(e: jni.Env, self: AdvertiseSettings_Builder, a0: bool): Result[AdvertiseSettings_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   let got = jni.invoke(e, 0, self.ref, c.id_set_connectable, args);
@@ -390,7 +390,7 @@ pub function (c: AdvertiseSettings_BuilderClass) set_tx_power_level(e: jni.Env, 
 // A android.bluetooth.le.AdvertiseData.
 pub struct AdvertiseData { ref: usize }
 
-pub function (x: AdvertiseData) is_null(): boolean {
+pub function (x: AdvertiseData) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -420,7 +420,7 @@ pub function (c: AdvertiseDataClass) release(e: jni.Env): void {
 // A android.bluetooth.le.AdvertiseData.Builder.
 pub struct AdvertiseData_Builder { ref: usize }
 
-pub function (x: AdvertiseData_Builder) is_null(): boolean {
+pub function (x: AdvertiseData_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -485,7 +485,7 @@ pub function (c: AdvertiseData_BuilderClass) build(e: jni.Env, self: AdvertiseDa
 }
 
 // android.bluetooth.le.AdvertiseData.Builder.setIncludeDeviceName(Z)Landroid/bluetooth/le/AdvertiseData$Builder;
-pub function (c: AdvertiseData_BuilderClass) set_include_device_name(e: jni.Env, self: AdvertiseData_Builder, a0: boolean): Result[AdvertiseData_Builder, jni.JavaError] {
+pub function (c: AdvertiseData_BuilderClass) set_include_device_name(e: jni.Env, self: AdvertiseData_Builder, a0: bool): Result[AdvertiseData_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   let got = jni.invoke(e, 0, self.ref, c.id_set_include_device_name, args);
@@ -497,7 +497,7 @@ pub function (c: AdvertiseData_BuilderClass) set_include_device_name(e: jni.Env,
 // A android.os.ParcelUuid.
 pub struct ParcelUuid { ref: usize }
 
-pub function (x: ParcelUuid) is_null(): boolean {
+pub function (x: ParcelUuid) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -542,7 +542,7 @@ pub function (c: ParcelUuidClass) from_string(e: jni.Env, a0: string): Result[Pa
 // A android.bluetooth.BluetoothDevice.
 pub struct BluetoothDevice { ref: usize }
 
-pub function (x: BluetoothDevice) is_null(): boolean {
+pub function (x: BluetoothDevice) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -586,7 +586,7 @@ pub function (c: BluetoothDeviceClass) get_address(e: jni.Env, self: BluetoothDe
 // A android.bluetooth.BluetoothGattServerCallback.
 pub struct BluetoothGattServerCallback { ref: usize }
 
-pub function (x: BluetoothGattServerCallback) is_null(): boolean {
+pub function (x: BluetoothGattServerCallback) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -616,7 +616,7 @@ pub function (c: BluetoothGattServerCallbackClass) release(e: jni.Env): void {
 // A android.bluetooth.BluetoothGattServer.
 pub struct BluetoothGattServer { ref: usize }
 
-pub function (x: BluetoothGattServer) is_null(): boolean {
+pub function (x: BluetoothGattServer) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -657,7 +657,7 @@ pub function (c: BluetoothGattServerClass) release(e: jni.Env): void {
 }
 
 // android.bluetooth.BluetoothGattServer.addService(Landroid/bluetooth/BluetoothGattService;)Z
-pub function (c: BluetoothGattServerClass) add_service(e: jni.Env, self: BluetoothGattServer, a0: BluetoothGattService): Result[boolean, jni.JavaError] {
+pub function (c: BluetoothGattServerClass) add_service(e: jni.Env, self: BluetoothGattServer, a0: BluetoothGattService): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_add_service, args);
@@ -696,7 +696,7 @@ pub function (c: BluetoothGattServerClass) get_service(e: jni.Env, self: Bluetoo
 }
 
 // android.bluetooth.BluetoothGattServer.notifyCharacteristicChanged(Landroid/bluetooth/BluetoothDevice;Landroid/bluetooth/BluetoothGattCharacteristic;Z)Z
-pub function (c: BluetoothGattServerClass) notify_characteristic_changed(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice, a1: BluetoothGattCharacteristic, a2: boolean): Result[boolean, jni.JavaError] {
+pub function (c: BluetoothGattServerClass) notify_characteristic_changed(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice, a1: BluetoothGattCharacteristic, a2: bool): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -708,7 +708,7 @@ pub function (c: BluetoothGattServerClass) notify_characteristic_changed(e: jni.
 }
 
 // android.bluetooth.BluetoothGattServer.sendResponse(Landroid/bluetooth/BluetoothDevice;III[B)Z
-pub function (c: BluetoothGattServerClass) send_response(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice, a1: i32, a2: i32, a3: i32, a4: jni.Object): Result[boolean, jni.JavaError] {
+pub function (c: BluetoothGattServerClass) send_response(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice, a1: i32, a2: i32, a3: i32, a4: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(5);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -724,7 +724,7 @@ pub function (c: BluetoothGattServerClass) send_response(e: jni.Env, self: Bluet
 // A android.bluetooth.BluetoothGattService.
 pub struct BluetoothGattService { ref: usize }
 
-pub function (x: BluetoothGattService) is_null(): boolean {
+pub function (x: BluetoothGattService) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -772,7 +772,7 @@ pub function (c: BluetoothGattServiceClass) new(e: jni.Env, a0: UUID, a1: i32): 
 }
 
 // android.bluetooth.BluetoothGattService.addCharacteristic(Landroid/bluetooth/BluetoothGattCharacteristic;)Z
-pub function (c: BluetoothGattServiceClass) add_characteristic(e: jni.Env, self: BluetoothGattService, a0: BluetoothGattCharacteristic): Result[boolean, jni.JavaError] {
+pub function (c: BluetoothGattServiceClass) add_characteristic(e: jni.Env, self: BluetoothGattService, a0: BluetoothGattCharacteristic): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_add_characteristic, args);
@@ -803,7 +803,7 @@ pub function (c: BluetoothGattServiceClass) get_uuid(e: jni.Env, self: Bluetooth
 // A android.bluetooth.BluetoothGattCharacteristic.
 pub struct BluetoothGattCharacteristic { ref: usize }
 
-pub function (x: BluetoothGattCharacteristic) is_null(): boolean {
+pub function (x: BluetoothGattCharacteristic) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -854,7 +854,7 @@ pub function (c: BluetoothGattCharacteristicClass) new(e: jni.Env, a0: UUID, a1:
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.addDescriptor(Landroid/bluetooth/BluetoothGattDescriptor;)Z
-pub function (c: BluetoothGattCharacteristicClass) add_descriptor(e: jni.Env, self: BluetoothGattCharacteristic, a0: BluetoothGattDescriptor): Result[boolean, jni.JavaError] {
+pub function (c: BluetoothGattCharacteristicClass) add_descriptor(e: jni.Env, self: BluetoothGattCharacteristic, a0: BluetoothGattDescriptor): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_add_descriptor, args);
@@ -882,7 +882,7 @@ pub function (c: BluetoothGattCharacteristicClass) get_uuid(e: jni.Env, self: Bl
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.setValue([B)Z
-pub function (c: BluetoothGattCharacteristicClass) set_value(e: jni.Env, self: BluetoothGattCharacteristic, a0: jni.Object): Result[boolean, jni.JavaError] {
+pub function (c: BluetoothGattCharacteristicClass) set_value(e: jni.Env, self: BluetoothGattCharacteristic, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_set_value, args);
@@ -894,7 +894,7 @@ pub function (c: BluetoothGattCharacteristicClass) set_value(e: jni.Env, self: B
 // A android.bluetooth.BluetoothGattDescriptor.
 pub struct BluetoothGattDescriptor { ref: usize }
 
-pub function (x: BluetoothGattDescriptor) is_null(): boolean {
+pub function (x: BluetoothGattDescriptor) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -960,7 +960,7 @@ pub function (c: BluetoothGattDescriptorClass) get_uuid(e: jni.Env, self: Blueto
 // A java.util.UUID.
 pub struct UUID { ref: usize }
 
-pub function (x: UUID) is_null(): boolean {
+pub function (x: UUID) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1018,7 +1018,7 @@ pub function (c: UUIDClass) to_string(e: jni.Env, self: UUID): Result[string, jn
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1060,7 +1060,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

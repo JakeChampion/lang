@@ -5,7 +5,7 @@ import "std/codec";
 import "core/error";
 import "core/cmp";
 
-function matches(value: Result[u8[], codec.DecodeError], expected: u8[]): boolean {
+function matches(value: Result[u8[], codec.DecodeError], expected: u8[]): bool {
   match (value) {
     Err(_) => {
       return false;
@@ -25,7 +25,7 @@ function matches(value: Result[u8[], codec.DecodeError], expected: u8[]): boolea
   return false;
 }
 
-function invalid(value: Result[u8[], codec.DecodeError], kind: codec.DecodeErrorKind, offset: i32): boolean {
+function invalid(value: Result[u8[], codec.DecodeError], kind: codec.DecodeErrorKind, offset: i32): bool {
   match (value) {
     Err(e) => {
       return e.kind == kind && e.offset == offset && e.message() == e.to_string();

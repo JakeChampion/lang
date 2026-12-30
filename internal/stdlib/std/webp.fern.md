@@ -275,7 +275,7 @@ function u32_at(b: [u8], at: i32): i32 {
   return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
 }
 
-function tag_at(b: [u8], at: i32, tag: string): boolean {
+function tag_at(b: [u8], at: i32, tag: string): bool {
   let t = tag.as_bytes();
   return b[at] == t[0] && b[at + 1] == t[1] && b[at + 2] == t[2] && b[at + 3] == t[3];
 }
@@ -294,12 +294,12 @@ function chunk(own out: u8[], tag: string, data: [u8]): u8[] {
   return out;
 }
 
-function is_webp(file: [u8]): boolean {
+function is_webp(file: [u8]): bool {
   return file.len() >= 20 && tag_at(file, 0, "RIFF") && tag_at(file, 8, "WEBP");
 }
 
 // The chunk at `at` is a chunk of the image: `ALPH`, `VP8 ` or `VP8L`.
-function is_image(file: [u8], at: i32): boolean {
+function is_image(file: [u8], at: i32): bool {
   return tag_at(file, at, "ALPH") || tag_at(file, at, "VP8 ") || tag_at(file, at, "VP8L");
 }
 
@@ -477,7 +477,7 @@ The lossless bitstream packs its fields from the low bit of each byte. The reade
 
 ```fern
 <<bits>>=
-struct Bits { at: i32, end: i32, padded: i32, word: i64, count: i32, failed: boolean, error: DecodeError }
+struct Bits { at: i32, end: i32, padded: i32, word: i64, count: i32, failed: bool, error: DecodeError }
 
 function failed(own b: Bits, e: DecodeError): Bits {
   if (b.failed) {
@@ -525,7 +525,7 @@ function no_code(): Code {
 
 // The counts of codes of each length fill the code space, with no code left
 // over and no code short.
-function complete(counts: [i32]): boolean {
+function complete(counts: [i32]): bool {
   let left = 1;
   for n in 1..16 {
     left = left * 2 - counts[n];
@@ -815,7 +815,7 @@ function cache_bits_of(own b: Bits, data: [u8]): (i32, Bits) {
 // blocks in a row. It is empty when one group of codes covers the image.
 struct Groups { meta: i32[], bits: i32, across: i32 }
 
-function entropy_image(own b: Bits, data: [u8], width: i32, height: i32, main: boolean): (Groups, Bits) {
+function entropy_image(own b: Bits, data: [u8], width: i32, height: i32, main: bool): (Groups, Bits) {
   let (has, b1) = if (main) { take(b, data, 1) } else { (0, b) };
   if (has == 0) {
     return (Groups { meta: [], bits: 0, across: 0 }, b1);
@@ -854,7 +854,7 @@ function literal(own d: Decoded, own b: Bits, data: [u8], codes: [Code], g: i32,
   return (Decoded { px: d.px.with(at, argb), colors: remembered(d.colors, argb, cache_bits), pos: at + 1 }, b3);
 }
 
-function copy_fits(d: Decoded, dist: i32, length: i32): boolean {
+function copy_fits(d: Decoded, dist: i32, length: i32): bool {
   return dist <= d.pos && length <= d.px.len() - d.pos;
 }
 
@@ -947,7 +947,7 @@ The reader of libwebp then holds the last 8 bytes of the stream in a word of 64 
 ```fern
 <<the end of an alpha stream>>=
 // No color cache, and one symbol in each code of red, blue and alpha.
-function plain_green(codes: [Code]): boolean {
+function plain_green(codes: [Code]): bool {
   let g = 0;
   while (g < codes.len()) {
     if (codes[g + 1].symbols.len() != 1 || codes[g + 2].symbols.len() != 1 || codes[g + 3].symbols.len() != 1) {
@@ -958,7 +958,7 @@ function plain_green(codes: [Code]): boolean {
   return true;
 }
 
-struct Tail { word: u64, pos: i32, ended: boolean }
+struct Tail { word: u64, pos: i32, ended: bool }
 
 function peek(t: Tail, pos: i32): u64 {
   return t.word >> (pos & 63) as u64;
@@ -996,7 +996,7 @@ function tail_amount(own t: Tail, sym: i32): (i32, Tail) {
   return ((2 + (sym & 1) << extra) + v + 1, t1);
 }
 
-function ran_out(b: Bits): boolean {
+function ran_out(b: Bits): bool {
   return b.failed && match (b.error) {
     Truncated => true,
     _ => false,
@@ -1498,7 +1498,7 @@ The decoder has the form of libwebp: `range` is the range minus one, and `value`
 
 ```fern
 <<lossy bits>>=
-struct Bool { at: i32, end: i32, value: i32, range: i32, bits: i32, eof: boolean }
+struct Bool { at: i32, end: i32, value: i32, range: i32, bits: i32, eof: bool }
 
 function bool_reader(data: [u8], at: i32, end: i32): Bool {
   return loaded(Bool { at: at, end: end, value: 0, range: 254, bits: -8, eof: false }, data);
@@ -1754,9 +1754,9 @@ The header gives the segments, the loop filter, the quantizers and the token pro
 // for a 16x16 macroblock and then for a 4x4 one. `filter_type` is 0 for no
 // filter, 1 for the simple filter and 2 for the normal filter. `skip_prob`
 // is -1 when the macroblocks have no skip flag.
-struct Lossy { width: i32, height: i32, mb_w: i32, mb_h: i32, update_map: boolean, segment_probs: i32[], quant: i32[], filter_type: i32, filters: i32[], probs: i32[], skip_prob: i32 }
+struct Lossy { width: i32, height: i32, mb_w: i32, mb_h: i32, update_map: bool, segment_probs: i32[], quant: i32[], filter_type: i32, filters: i32[], probs: i32[], skip_prob: i32 }
 
-struct Segments { enabled: boolean, update_map: boolean, absolute: boolean, quant: i32[], strength: i32[], probs: i32[] }
+struct Segments { enabled: bool, update_map: bool, absolute: bool, quant: i32[], strength: i32[], probs: i32[] }
 
 function segments_of(own r: Bool, data: [u8]): (Segments, Bool) {
   let s = Segments { enabled: false, update_map: false, absolute: true, quant: [0, 0, 0, 0], strength: [0, 0, 0, 0], probs: [255, 255, 255] };
@@ -1800,7 +1800,7 @@ function segments_of(own r: Bool, data: [u8]): (Segments, Bool) {
 // The level of the frame, the sharpness, whether the filter is simple, and
 // the deltas of the first reference frame and of the 4x4 mode. Only these
 // deltas apply to a key frame.
-struct Filtering { simple: boolean, level: i32, sharpness: i32, ref_delta: i32, mode_delta: i32 }
+struct Filtering { simple: bool, level: i32, sharpness: i32, ref_delta: i32, mode_delta: i32 }
 
 function filtering_of(own r: Bool, data: [u8]): (Filtering, Bool) {
   let (simple, r1) = bit(r, data, 128);
@@ -1938,7 +1938,7 @@ function frame_size(data: [u8], start: i32, chunk: i32, end: i32): Result[(i32, 
 
 // Whether the frame tag `tag` is of a key frame that is shown, with a version
 // from 0 to 3.
-function shown_key_frame(tag: i32): boolean {
+function shown_key_frame(tag: i32): bool {
   return (tag & 1) == 0 && (tag >> 1 & 7) <= 3 && (tag >> 4 & 1) == 1;
 }
 
@@ -1979,7 +1979,7 @@ const HE_PRED: i32 = 3;
 
 // The modes of one macroblock. `y` holds the mode of each 4x4 block, or
 // the 16x16 mode 16 times.
-struct Modes { segment: i32, skip: boolean, i4: boolean, y: i32[], uv: i32 }
+struct Modes { segment: i32, skip: bool, i4: bool, y: i32[], uv: i32 }
 
 // The mode of a 4x4 block, by the tree of section 11.2.
 function submode(own r: Bool, data: [u8], probs: [i32], at: i32): (i32, Bool) {
@@ -2051,7 +2051,7 @@ function modes_of(own r: Bool, data: [u8], h: Lossy, tab: Tables, own above: i32
 }
 
 // The segment and the skip flag of a macroblock.
-function segment_and_skip(own r: Bool, data: [u8], h: Lossy): (i32, boolean, Bool) {
+function segment_and_skip(own r: Bool, data: [u8], h: Lossy): (i32, bool, Bool) {
   let cur = r;
   let segment = 0;
   if (h.update_map) {
@@ -2228,7 +2228,7 @@ struct Nz { top: i32[], top_dc: i32[], left: i32, left_dc: i32 }
 
 // The coefficients of a macroblock, and whether the macroblock has no block
 // with a coefficient. `q` holds the steps of its segment at `qs`.
-function residuals(own r: Bool, data: [u8], tab: Tables, probs: [i32], q: [i32], qs: i32, i4: boolean, own nz: Nz, mb_x: i32): (i32[], boolean, Nz, Bool) {
+function residuals(own r: Bool, data: [u8], tab: Tables, probs: [i32], q: [i32], qs: i32, i4: bool, own nz: Nz, mb_x: i32): (i32[], bool, Nz, Bool) {
   let top = nz.top[mb_x];
   let left = nz.left;
   let (coef, dc, cur) = if (i4) { (__alloc_i32(384), -1, r) } else { y2_coeffs(r, data, tab, probs, q, qs, nz.top_dc[mb_x] + nz.left_dc) };
@@ -2261,7 +2261,7 @@ function y2_coeffs(own r: Bool, data: [u8], tab: Tables, probs: [i32], q: [i32],
 
 // The coefficients so far, whether a block has a coefficient that is not 0,
 // and a context bit for each column (`top`) and each row (`left`) of blocks.
-struct Blocks { coef: i32[], any: boolean, top: i32, left: i32 }
+struct Blocks { coef: i32[], any: bool, top: i32, left: i32 }
 
 // The 16 luma blocks of plane type `t`, from the coefficient `first`.
 function luma_coeffs(own r: Bool, data: [u8], tab: Tables, probs: [i32], q: [i32], qs: i32, first: i32, t: i32, own b: Blocks): (Blocks, Bool) {
@@ -2692,20 +2692,20 @@ function diff(px: [u8], a: i32, b: i32): i32 {
 }
 
 // Whether the edge at `p` is below the limit `t` of the simple filter.
-function edge_below(px: [u8], p: i32, step: i32, t: i32): boolean {
+function edge_below(px: [u8], p: i32, step: i32, t: i32): bool {
   return 4 * diff(px, p - step, p) + diff(px, p - 2 * step, p + step) <= t;
 }
 
 // Whether the edge at `p` is below the limit `t` and each step inside it is
 // below the interior limit `it`.
-function edge_below2(px: [u8], p: i32, step: i32, t: i32, it: i32): boolean {
+function edge_below2(px: [u8], p: i32, step: i32, t: i32, it: i32): bool {
   if (!edge_below(px, p, step, t)) {
     return false;
   }
   return diff(px, p - 4 * step, p - 3 * step) <= it && diff(px, p - 3 * step, p - 2 * step) <= it && diff(px, p - 2 * step, p - step) <= it && diff(px, p + 3 * step, p + 2 * step) <= it && diff(px, p + 2 * step, p + step) <= it && diff(px, p + step, p) <= it;
 }
 
-function high_variance(px: [u8], p: i32, step: i32, t: i32): boolean {
+function high_variance(px: [u8], p: i32, step: i32, t: i32): bool {
   return diff(px, p - 2 * step, p - step) > t || diff(px, p + step, p) > t;
 }
 
@@ -2724,7 +2724,7 @@ function simple_edge(own px: u8[], p: i32, step: i32, along: i32, n: i32, limit:
 
 // The normal filter of `n` pixels along an edge. An edge between macroblocks
 // (`outer`) changes three pixels on each side, and an inner edge two.
-function normal_edge(own px: u8[], p: i32, step: i32, along: i32, n: i32, limit: i32, interior: i32, hev: i32, outer: boolean): u8[] {
+function normal_edge(own px: u8[], p: i32, step: i32, along: i32, n: i32, limit: i32, interior: i32, hev: i32, outer: bool): u8[] {
   let t = 2 * limit + 1;
   for i in 0..n {
     let at = p + i * along;
@@ -2737,7 +2737,7 @@ function normal_edge(own px: u8[], p: i32, step: i32, along: i32, n: i32, limit:
 
 // The edges of the macroblock at `o` in a plane `stride` pixels across, of
 // `size` pixels. The parameters are those of the normal filter.
-function plane_edges(own px: u8[], o: i32, stride: i32, size: i32, left: boolean, above: boolean, inner: boolean, limit: i32, interior: i32, hev: i32): u8[] {
+function plane_edges(own px: u8[], o: i32, stride: i32, size: i32, left: bool, above: bool, inner: bool, limit: i32, interior: i32, hev: i32): u8[] {
   if (left) {
     px = normal_edge(px, o, 1, stride, size, limit + 4, interior, hev, true);
   }
@@ -2762,7 +2762,7 @@ function plane_edges(own px: u8[], o: i32, stride: i32, size: i32, left: boolean
 }
 
 // The luma of a macroblock with the simple filter.
-function simple_edges(own px: u8[], o: i32, stride: i32, left: boolean, above: boolean, inner: boolean, limit: i32): u8[] {
+function simple_edges(own px: u8[], o: i32, stride: i32, left: bool, above: bool, inner: bool, limit: i32): u8[] {
   if (left) {
     px = simple_edge(px, o, 1, stride, 16, limit + 4);
   }
@@ -2856,7 +2856,7 @@ function lossy_planes(data: [u8], h: Lossy, own first: Bool, own parts: Bool[]):
 
 // The coefficients of the macroblock with the modes `m`, and whether it has no
 // coefficient that is not 0. A skipped macroblock has none and reads no token.
-function macroblock_coeffs(own tokens: Bool, data: [u8], tab: Tables, h: Lossy, m: Modes, own nz: Nz, mb_x: i32): (i32[], boolean, Nz, Bool) {
+function macroblock_coeffs(own tokens: Bool, data: [u8], tab: Tables, h: Lossy, m: Modes, own nz: Nz, mb_x: i32): (i32[], bool, Nz, Bool) {
   if (!m.skip) {
     return residuals(tokens, data, tab, h.probs, h.quant, m.segment * 6, m.i4, nz, mb_x);
   }
@@ -2868,7 +2868,7 @@ function macroblock_coeffs(own tokens: Bool, data: [u8], tab: Tables, h: Lossy, 
 // The filter parameters at `at` for the macroblock with the modes `m`. The
 // inner edges are filtered in a macroblock of 4x4 blocks or with a
 // coefficient that is not 0.
-function with_filter(own info: i32[], h: Lossy, m: Modes, empty: boolean, at: i32): i32[] {
+function with_filter(own info: i32[], h: Lossy, m: Modes, empty: bool, at: i32): i32[] {
   let f = (m.segment * 2 + (if (m.i4) { 1 } else { 0 })) * 3;
   let inner = if (m.i4 || !empty) { 1 } else { 0 };
   return info.with(at, h.filters[f]).with(at + 1, h.filters[f + 1]).with(at + 2, h.filters[f + 2]).with(at + 3, inner);
@@ -2987,7 +2987,7 @@ function lossless_alpha(file: [u8], at: i32, end: i32, width: i32, height: i32):
   return Ok(raw);
 }
 
-function paletted(t: Transform): boolean {
+function paletted(t: Transform): bool {
   return match (t) {
     Index(_, _, _) => true,
     _ => false,
@@ -3053,20 +3053,20 @@ The canvas has the same bytes as the canvas of the animation decoder of libwebp,
 
 ```fern
 <<animated decoding>>=
-struct Placed { image: Image, x: i32, y: i32, duration_ms: i32, flags: i32, alpha: boolean }
+struct Placed { image: Image, x: i32, y: i32, duration_ms: i32, flags: i32, alpha: bool }
 
-function covers(f: Placed, width: i32, height: i32): boolean {
+function covers(f: Placed, width: i32, height: i32): bool {
   return f.image.width == width && f.image.height == height;
 }
 
-function inside(f: Placed, x: i32, y: i32): boolean {
+function inside(f: Placed, x: i32, y: i32): bool {
   return x >= f.x && x < f.x + f.image.width && y >= f.y && y < f.y + f.image.height;
 }
 
 // The image of the `VP8 ` or `VP8L` chunk from `at` to `end`, which must be
 // `width` by `height`, and whether the image uses alpha. One `ALPH` chunk can
 // come before a `VP8 ` chunk, as the demuxer of libwebp reads a frame.
-function frame_image(file: [u8], at: i32, end: i32, width: i32, height: i32): Result[(Image, boolean), DecodeError] {
+function frame_image(file: [u8], at: i32, end: i32, width: i32, height: i32): Result[(Image, bool), DecodeError] {
   let inner = at;
   let alpha = -1;
   while (inner + 8 <= end) {
@@ -3088,7 +3088,7 @@ function frame_image(file: [u8], at: i32, end: i32, width: i32, height: i32): Re
 
 // The image of the `VP8 ` or `VP8L` chunk at `at` with `size` bytes of data
 // in a frame, with the `ALPH` chunk at `alpha` before it, or -1.
-function framed(file: [u8], at: i32, size: i32, alpha: i32, width: i32, height: i32): Result[(Image, boolean), DecodeError] {
+function framed(file: [u8], at: i32, size: i32, alpha: i32, width: i32, height: i32): Result[(Image, bool), DecodeError] {
   if (tag_at(file, at, "VP8 ")) {
     let image = lossy_image(file, at + 8, size, at + 8 + size, alpha, width, height)?;
     return Ok((image, alpha >= 0));
@@ -3142,7 +3142,7 @@ function replaced(own canvas: u8[], at: i32, px: [u8], p: i32): u8[] {
 
 // The canvas, `width` pixels wide, with the frame `f` drawn on it. A pixel
 // inside the rectangle of `no_blend` is not blended.
-function drawn(own canvas: u8[], width: i32, f: Placed, blend: boolean, no_blend: Option[Placed]): u8[] {
+function drawn(own canvas: u8[], width: i32, f: Placed, blend: bool, no_blend: Option[Placed]): u8[] {
   let px = f.image.pixels;
   for row in 0..f.image.height {
     for col in 0..f.image.width {
@@ -3172,13 +3172,13 @@ function disposed(own canvas: u8[], width: i32, f: Placed): u8[] {
 
 // The canvas after the frames so far, the last frame, and whether that frame
 // was a key frame.
-struct Canvas { width: i32, height: i32, pixels: u8[], last: Option[Placed], last_key: boolean }
+struct Canvas { width: i32, height: i32, pixels: u8[], last: Option[Placed], last_key: bool }
 
-function disposes(f: Placed): boolean {
+function disposes(f: Placed): bool {
   return (f.flags & 1) != 0;
 }
 
-function is_key(c: Canvas, f: Placed, blend: boolean): boolean {
+function is_key(c: Canvas, f: Placed, blend: bool): bool {
   return match (c.last) {
     None => true,
     Some(prev) => (!f.alpha || !blend) && covers(f, c.width, c.height) || disposes(prev) && (covers(prev, c.width, c.height) || c.last_key),
@@ -3566,7 +3566,7 @@ function put_simple_code(own w: Writer, used: i32, s0: i32, s1: i32): Writer {
 
 // The count of symbols with a length, the first two of them, and whether
 // one of those two is 256 or more.
-function used_symbols(lengths: [i32]): (i32, i32, i32, boolean) {
+function used_symbols(lengths: [i32]): (i32, i32, i32, bool) {
   let used = 0;
   let s0 = 0;
   let s1 = 0;
@@ -3939,7 +3939,7 @@ function green_subtracted(image: Image): i32[] {
   return px;
 }
 
-function has_alpha(image: Image): boolean {
+function has_alpha(image: Image): bool {
   for i in 0..image.width * image.height {
     if (image.pixels[i * 4 + 3] != 255u8) {
       return true;
@@ -4181,7 +4181,7 @@ function bit_count(w: Writer): i64 {
 
 // The color cache, the codes and the pixels of `px`, an image `width` pixels
 // across. Only the main image has the flag of an entropy image.
-function put_image(own w: Writer, px: [i32], width: i32, main: boolean): Writer {
+function put_image(own w: Writer, px: [i32], width: i32, main: bool): Writer {
   let tokens = matched(px, width);
   let coding = cheapest_coding(px, tokens);
   w = if (coding.cache_bits > 0) { put(put(w, 1, 1), coding.cache_bits, 4) } else { put(w, 0, 1) };

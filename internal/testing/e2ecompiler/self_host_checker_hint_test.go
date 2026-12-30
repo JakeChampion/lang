@@ -51,8 +51,8 @@ impl Greet for Dog { function (self: Self) hi(): i32 { return 7; } }
 		{"option-inferred-local", `function main(): i32 { let o = Some("ab"); match (o) { Some(v) => { return v.len(); }, None => { return 0; } } }`, 0},
 		{"dyn-binding", dynPrelude + `function main(): i32 { let d: dyn Greet = Dog {}; return 0; }`, 0},
 		{"dyn-method", dynPrelude + `function main(): i32 { let d: dyn Greet = Dog {}; return d.hi(); }`, 0},
-		{"map-literal-arms-settle-wide", `import "core/map"; function main(): i32 { let c: boolean = true; let m: Map[string, i64] = if (c) { Map { "a": 1234567890123 } } else { Map { "a": 0 } }; return 0; }`, 0},
-		{"map-literal-arms-settle-float", `import "core/map"; function main(): i32 { let c: boolean = true; let m = if (c) { Map { "a": 1 } } else { Map { "a": 2.5 } }; return 0; }`, 0},
+		{"map-literal-arms-settle-wide", `import "core/map"; function main(): i32 { let c: bool = true; let m: Map[string, i64] = if (c) { Map { "a": 1234567890123 } } else { Map { "a": 0 } }; return 0; }`, 0},
+		{"map-literal-arms-settle-float", `import "core/map"; function main(): i32 { let c: bool = true; let m = if (c) { Map { "a": 1 } } else { Map { "a": 2.5 } }; return 0; }`, 0},
 		{"generic-struct-callable-field-call", `struct S[T] { f: (T) => T } function main(): i32 { let s = S[i32] { f: (x: i32): i32 => x }; return s.f(3); }`, 0},
 		{"iife", `function main(): i32 { return ((x: i32): i32 => { return x * 2; })(4); }`, 0},
 		{"iife-in-loop", `function main(): i32 {
@@ -62,8 +62,8 @@ impl Greet for Dog { function (self: Self) hi(): i32 { return 7; } }
     }
     return n;
 }`, 0},
-		{"builtin-struct-field", `function isdir(p: string): boolean {
-    let d: boolean = false;
+		{"builtin-struct-field", `function isdir(p: string): bool {
+    let d: bool = false;
     match (stat(p)) { Ok(st) => { d = st.is_dir; }, Err(e) => { } }
     return d;
 }
@@ -94,37 +94,37 @@ function main(): i32 { let a: A = unit(); return a.v + geta().v; }`, 0},
 		{"value-if-literal-settles-at-i64", `function main(): i32 { let a: i64 = 5; let x = if (true) { a } else { -1 }; return 0; }`, 0},
 		{"value-if-wide-array-arms", `function main(): i32 { let arr: i64[] = if (true) { [1234567890123] } else { [0, 0] }; return 0; }`, 0},
 		{"value-match-literal-array-assigns", `function main(): i32 { let k: i32 = 1; let a: i64 = 2; let x = match (k) { 1 => [a], _ => [3] }; return 0; }`, 0},
-		{"value-if-block-arm-settles-at-float", `function main(): i32 { let c: boolean = true; let x = if (c) { ({ 1 }) } else { 2.5 }; if (x > 2.0) { return 1; } return 0; }`, 0},
+		{"value-if-block-arm-settles-at-float", `function main(): i32 { let c: bool = true; let x = if (c) { ({ 1 }) } else { 2.5 }; if (x > 2.0) { return 1; } return 0; }`, 0},
 		{"value-if-block-arm-leading-statement", `function main(): i32 { let x = if (true) { ({ let q: i32 = 3; 1 }) } else { 2.5 }; return 0; }`, 0},
 		{"value-if-nested-block-arm", `function main(): i32 { let x = if (true) { ({ ({ 1 }) }) } else { 2.5 }; return 0; }`, 0},
 		{"value-if-block-arm-after-float", `function main(): i32 { let x = if (true) { 2.5 } else { ({ 1 }) }; return 0; }`, 0},
 		{"value-if-block-arm-literal-local", `function main(): i32 { let x = if (true) { ({ let q = 2; q }) } else { 2.5 }; return 0; }`, 0},
 		{"value-if-nested-arm-literal-local", `function main(): i32 { let x = if (true) { if (false) { let q = 2; q } else { 2 } } else { 2.5 }; return 0; }`, 0},
 		{"value-match-block-arm", `function main(): i32 { let k: i32 = 1; let x = match (k) { 1 => ({ 1 }), _ => 2.5 }; return 0; }`, 0},
-		{"value-if-block-arm-return", `function g(c: boolean): f64 { return if (c) { ({ 1 }) } else { 2.5 }; }
+		{"value-if-block-arm-return", `function g(c: bool): f64 { return if (c) { ({ 1 }) } else { 2.5 }; }
 function main(): i32 { return 0; }`, 0},
 		{"value-block-return", `function g(): f64 { return ({ 1 }); }
 function main(): i32 { return 0; }`, 0},
 		{"value-if-block-arm-argument", `function take(v: f64): i32 { return 0; }
 function main(): i32 { return take(if (true) { ({ 1 }) } else { 2.5 }); }`, 0},
-		{"value-if-tuple-elem-settles-at-float", `function main(): i32 { let c: boolean = true; let t = if (c) { (1, 2) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
-		{"value-if-tuple-elem-after-float", `function main(): i32 { let c: boolean = true; let t = if (c) { (3.5, 4) } else { (1, 2) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
-		{"value-if-tuple-typed-sibling-elem", `function main(): i32 { let c: boolean = true; let n: i32 = 4; let t = if (c) { (1, n) } else { (3.5, 4) }; if (t.0 > 0.5 && t.1 == 4) { return 1; } return 0; }`, 0},
-		{"value-if-nested-tuple-elem", `function main(): i32 { let c: boolean = true; let t = if (c) { ((1, 2), 3) } else { ((3.5, 4), 5) }; if (t.0.0 > 0.5) { return 1; } return 0; }`, 0},
+		{"value-if-tuple-elem-settles-at-float", `function main(): i32 { let c: bool = true; let t = if (c) { (1, 2) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
+		{"value-if-tuple-elem-after-float", `function main(): i32 { let c: bool = true; let t = if (c) { (3.5, 4) } else { (1, 2) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
+		{"value-if-tuple-typed-sibling-elem", `function main(): i32 { let c: bool = true; let n: i32 = 4; let t = if (c) { (1, n) } else { (3.5, 4) }; if (t.0 > 0.5 && t.1 == 4) { return 1; } return 0; }`, 0},
+		{"value-if-nested-tuple-elem", `function main(): i32 { let c: bool = true; let t = if (c) { ((1, 2), 3) } else { ((3.5, 4), 5) }; if (t.0.0 > 0.5) { return 1; } return 0; }`, 0},
 		{"value-match-tuple-elem", `function main(): i32 { let k: i32 = 1; let t = match (k) { 1 => (1, 2), _ => (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
-		{"value-if-block-tuple-arm", `function main(): i32 { let c: boolean = true; let t = if (c) { ({ (1, 2) }) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
-		{"value-if-block-tuple-literal-local", `function main(): i32 { let c: boolean = true; let t = if (c) { ({ let q = 2; (q, 2) }) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
-		{"value-if-nested-if-tuple-arm", `function main(): i32 { let c: boolean = true; let t = if (c) { if (false) { (1, 2) } else { (3, 4) } } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
-		{"value-if-nested-if-tuple-elem", `function main(): i32 { let c: boolean = true; let t = if (c) { (if (false) { 1 } else { 2 }, 3) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
-		{"value-if-literal-tuple-widens", `function main(): i32 { let c: boolean = true; let t = if (c) { (1, 2) } else { (3, 4) }; let u: (i64, i32) = t; return 0; }`, 0},
-		{"value-if-some-payload-settles-at-float", `function main(): i32 { let c: boolean = true; let o = if (c) { Some(1) } else { Some(2.5) }; match (o) { Some(v) => { if (v > 0.5) { return 1; } }, None => {} } return 0; }`, 0},
-		{"value-if-some-payload-after-float", `function main(): i32 { let c: boolean = true; let o = if (c) { Some(2.5) } else { Some(1) }; match (o) { Some(v) => { if (v > 0.5) { return 1; } }, None => {} } return 0; }`, 0},
-		{"value-if-some-tuple-payload", `function main(): i32 { let c: boolean = true; let o = if (c) { Some((1, 2)) } else { Some((3.5, 4)) }; match (o) { Some(v) => { if (v.0 > 0.5) { return 1; } }, None => {} } return 0; }`, 0},
-		{"value-if-ok-payload-settles-at-float", `function main(): i32 { let c: boolean = true; let r = if (c) { Ok(1) } else { Ok(2.5) }; match (r) { Ok(v) => { if (v > 0.5) { return 1; } }, Err(e) => {} } return 0; }`, 0},
+		{"value-if-block-tuple-arm", `function main(): i32 { let c: bool = true; let t = if (c) { ({ (1, 2) }) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
+		{"value-if-block-tuple-literal-local", `function main(): i32 { let c: bool = true; let t = if (c) { ({ let q = 2; (q, 2) }) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
+		{"value-if-nested-if-tuple-arm", `function main(): i32 { let c: bool = true; let t = if (c) { if (false) { (1, 2) } else { (3, 4) } } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
+		{"value-if-nested-if-tuple-elem", `function main(): i32 { let c: bool = true; let t = if (c) { (if (false) { 1 } else { 2 }, 3) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
+		{"value-if-literal-tuple-widens", `function main(): i32 { let c: bool = true; let t = if (c) { (1, 2) } else { (3, 4) }; let u: (i64, i32) = t; return 0; }`, 0},
+		{"value-if-some-payload-settles-at-float", `function main(): i32 { let c: bool = true; let o = if (c) { Some(1) } else { Some(2.5) }; match (o) { Some(v) => { if (v > 0.5) { return 1; } }, None => {} } return 0; }`, 0},
+		{"value-if-some-payload-after-float", `function main(): i32 { let c: bool = true; let o = if (c) { Some(2.5) } else { Some(1) }; match (o) { Some(v) => { if (v > 0.5) { return 1; } }, None => {} } return 0; }`, 0},
+		{"value-if-some-tuple-payload", `function main(): i32 { let c: bool = true; let o = if (c) { Some((1, 2)) } else { Some((3.5, 4)) }; match (o) { Some(v) => { if (v.0 > 0.5) { return 1; } }, None => {} } return 0; }`, 0},
+		{"value-if-ok-payload-settles-at-float", `function main(): i32 { let c: bool = true; let r = if (c) { Ok(1) } else { Ok(2.5) }; match (r) { Ok(v) => { if (v > 0.5) { return 1; } }, Err(e) => {} } return 0; }`, 0},
 		{"value-if-generic-enum-payload", `enum Bx[T] { Full(T), Empty }
-function main(): i32 { let c: boolean = true; let b = if (c) { Full(1) } else { Full(2.5) }; match (b) { Full(v) => { if (v > 0.5) { return 1; } }, Empty => {} } return 0; }`, 0},
-		{"value-if-literal-local-arm", `function main(): i32 { let c: boolean = true; let x = 1; let y = if (c) { x } else { 2.5 }; if (y > 0.5) { return 1; } return 0; }`, 0},
-		{"value-if-literal-local-tuple-elem", `function main(): i32 { let c: boolean = true; let x = 1; let t = if (c) { (x, 2) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
+function main(): i32 { let c: bool = true; let b = if (c) { Full(1) } else { Full(2.5) }; match (b) { Full(v) => { if (v > 0.5) { return 1; } }, Empty => {} } return 0; }`, 0},
+		{"value-if-literal-local-arm", `function main(): i32 { let c: bool = true; let x = 1; let y = if (c) { x } else { 2.5 }; if (y > 0.5) { return 1; } return 0; }`, 0},
+		{"value-if-literal-local-tuple-elem", `function main(): i32 { let c: bool = true; let x = 1; let t = if (c) { (x, 2) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
 		{"generic-impl-operator-result", `import "core/ops";
 struct Pair[T] { a: T, b: T }
 impl[T] ops.Add for Pair[T] { function (self: Pair[T]) add(o: Pair[T]): Pair[T] { return Pair { a: o.a, b: self.b }; } }

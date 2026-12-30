@@ -215,7 +215,7 @@ pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
 // conversation, the facts that the model keeps, with the oldest first,
 // and the assistants. Without `memory`, the model reads no fact and keeps
 // none. `daily` is the summary of the day.
-pub struct Person { name: string, notes: string, facts: string[], memory: boolean, suggests: boolean, assistants: assistants.Assistant[], daily: daily.Daily }
+pub struct Person { name: string, notes: string, facts: string[], memory: bool, suggests: bool, assistants: assistants.Assistant[], daily: daily.Daily }
 
 // A person who told the app nothing.
 pub function nobody(): Person {
@@ -481,7 +481,7 @@ function day_read(text: string): Outcome {
 // calendar.
 pub function run(u: Use): Outcome {
   if (actions.has(u.name)) {
-    return only(actions.done(u.name, u.text, (a: actions.Action): boolean => true));
+    return only(actions.done(u.name, u.text, (a: actions.Action): bool => true));
   }
   if (u.name == agenda.READ) {
     return only(agenda.read(u.text, tz.local_zone(), agenda.today(), (from: i64, to: i64): agenda.Reply => agenda.Failed));

@@ -89,7 +89,7 @@ fip function find_byte(buf: u8[], from: i32, end: i32, b: u8): i32 {
   return -1;
 }
 
-fip function name_is(buf: u8[], from: i32, end: i32, lit: string): boolean {
+fip function name_is(buf: u8[], from: i32, end: i32, lit: string): bool {
   if (end - from != lit.len()) {
     return false;
   }
@@ -103,7 +103,7 @@ fip function name_is(buf: u8[], from: i32, end: i32, lit: string): boolean {
   return true;
 }
 
-fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): boolean {
+fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): bool {
   if (end - from != lit.len()) {
     return false;
   }
@@ -117,7 +117,7 @@ fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): boolean {
   return true;
 }
 
-fip function starts_with(buf: u8[], from: i32, end: i32, lit: string): boolean {
+fip function starts_with(buf: u8[], from: i32, end: i32, lit: string): bool {
   if (end - from < lit.len()) {
     return false;
   }
@@ -131,7 +131,7 @@ fip function starts_with(buf: u8[], from: i32, end: i32, lit: string): boolean {
   return true;
 }
 
-fip function is_space(b: u8): boolean {
+fip function is_space(b: u8): bool {
   return b == sp() || b == b'\t';
 }
 

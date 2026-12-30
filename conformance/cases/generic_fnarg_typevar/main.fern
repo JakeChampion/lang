@@ -39,7 +39,7 @@
 import "core/iter" as iter;
 import "core/cmp" as cmp;
 
-function filter[T, I: iter.Iterator[T]](it: I, keep: (T) => boolean): T[] {
+function filter[T, I: iter.Iterator[T]](it: I, keep: (T) => bool): T[] {
     let out: T[] = [];
     let cur = it;
     let go = true;
@@ -74,7 +74,7 @@ function map[T, U, I: iter.Iterator[T]](it: I, f: (T) => U): U[] {
 
 function filter_chain(i: i32): i32 {
     let xs: i32[] = [5, 2, 8, 1, 4];
-    let evens = filter(iter.of(xs), (x: i32): boolean => { return x % 2 == 0; });
+    let evens = filter(iter.of(xs), (x: i32): bool => { return x % 2 == 0; });
     let asc = cmp.sort(evens);
     if (asc.len() != 3) { return 253; }
     return asc[0];
@@ -92,7 +92,7 @@ function map_chain(i: i32): i32 {
 
 function annotated(i: i32): i32 {
     let xs: i32[] = [5, 2, 8];
-    let evens: i32[] = filter(iter.of(xs), (x: i32): boolean => { return x % 2 == 0; });
+    let evens: i32[] = filter(iter.of(xs), (x: i32): bool => { return x % 2 == 0; });
     let asc = cmp.sort(evens);
     return asc[0];
 }
@@ -100,7 +100,7 @@ function annotated(i: i32): i32 {
 
 function strings(i: i32): i32 {
     let ss: string[] = ["pear", "fig", "plum"];
-    let keep = filter(iter.of(ss), (s: string): boolean => { return s.len() > 3; });
+    let keep = filter(iter.of(ss), (s: string): bool => { return s.len() > 3; });
     let asc = cmp.sort(keep);
     if (asc.len() != 2) { return 252; }
     return asc[0].len();
@@ -109,7 +109,7 @@ function strings(i: i32): i32 {
 
 function floats(i: i32): i32 {
     let xs: f64[] = [5.5, 2.25, 8.5, 1.75, 4.5];
-    let big = filter(iter.of(xs), (x: f64): boolean => { return x > 3.0; });
+    let big = filter(iter.of(xs), (x: f64): bool => { return x > 3.0; });
     if (big.len() != 3) { return 253; }
     return (big[0] as i32) + (big[1] as i32) + (big[2] as i32);
 }
@@ -117,7 +117,7 @@ function floats(i: i32): i32 {
 
 function env_lambda(i: i32): i32 {
     let xs: f64[] = [5.5, 2.25, 8.5, 1.75, 4.5];
-    let keep = (x: f64): boolean => { return x > 3.0; };
+    let keep = (x: f64): bool => { return x > 3.0; };
     let big = filter(iter.of(xs), keep);
     if (big.len() != 3) { return 253; }
     return big[0] as i32;

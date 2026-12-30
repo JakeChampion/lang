@@ -119,12 +119,12 @@ A row crosses the middle 3 modules of a pattern, so the rows of one pattern are 
 // True when `count` pixels are `n` modules, for a module of `module / 256`
 // pixels. The tolerance is half a module for each module of the run, and
 // half a pixel for the edges of the run.
-function wide(count: i32, n: i32, module: i32): boolean {
+function wide(count: i32, n: i32, module: i32): bool {
   return count > 0 && ((count << 8) - n * module).abs() <= n * (module / 2) + 128;
 }
 
 // True when five runs have the ratio 1:1:3:1:1.
-function finder_ratio(r0: i32, r1: i32, r2: i32, r3: i32, r4: i32): boolean {
+function finder_ratio(r0: i32, r1: i32, r2: i32, r3: i32, r4: i32): bool {
   let total = r0 + r1 + r2 + r3 + r4;
   if (total < 7) {
     return false;
@@ -141,7 +141,7 @@ function finder_ratio(r0: i32, r1: i32, r2: i32, r3: i32, r4: i32): boolean {
 
 // The number of pixels with the color `dark` from (x, y) along the step
 // (dx, dy). It stops at the edge of the picture, and at `most + 1`.
-function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: boolean, most: i32): i32 {
+function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: bool, most: i32): i32 {
   let n = 0;
   let px = x;
   let py = y;
@@ -454,7 +454,7 @@ function changes(m: vision.Mask, x0: f64, y0: f64, x1: f64, y1: f64): i32 {
   return count;
 }
 
-function permitted(size: i32): boolean {
+function permitted(size: i32): bool {
   return size >= 21 && size <= 177 && size % 4 == 1;
 }
 
@@ -637,7 +637,7 @@ The scanner looks in a square around the place that the fourth corner gives. The
 ```fern
 <<alignment pattern>>=
 // True when three runs are one module each.
-function ring(r0: i32, r1: i32, r2: i32, module: f64): boolean {
+function ring(r0: i32, r1: i32, r2: i32, module: f64): bool {
   let slack = module / 2.0;
   return (r0 as f64 - module).abs() < slack && (r1 as f64 - module).abs() < slack && (r2 as f64 - module).abs() < slack;
 }
@@ -732,14 +732,14 @@ The data of a large symbol can have shapes with the runs of a finder pattern. Af
 <<read>>=
 // Whether the module in column `u` and row `v` is dark: the brightness at
 // its middle, through the transform `t` from modules to pixels.
-function dark_module(p: vision.Picture, t: vision.Transform, u: i32, v: i32): boolean {
+function dark_module(p: vision.Picture, t: vision.Transform, u: i32, v: i32): bool {
   let (x, y) = t.map(u as f64 + 0.5, v as f64 + 0.5);
   // The pixels `level - 1` and `level` are on the two sides of a level.
   return p.gray.sample(x, y) < p.levels.at(x.floor() as i32, y.floor() as i32) as f64 - 0.5;
 }
 
 // The modules of a symbol of `size` modules.
-function sample(p: vision.Picture, t: vision.Transform, size: i32): boolean[] {
+function sample(p: vision.Picture, t: vision.Transform, size: i32): bool[] {
   let out = __alloc_bool(size * size);
   for v in 0..size {
     for u in 0..size {
@@ -752,7 +752,7 @@ function sample(p: vision.Picture, t: vision.Transform, size: i32): boolean[] {
 }
 
 // Whether the module in column `u` and row `v` of a finder pattern is dark.
-function finder_module(u: i32, v: i32): boolean {
+function finder_module(u: i32, v: i32): bool {
   let ring = u == 0 || u == 6 || v == 0 || v == 6;
   return ring || u >= 2 && u <= 4 && v >= 2 && v <= 4;
 }
@@ -791,7 +791,7 @@ function timing_errors(p: vision.Picture, t: vision.Transform, size: i32): i32 {
 // patterns of a symbol of `size` modules. Shapes that are not finder
 // patterns, or a size that is not correct, stop here, before the scanner
 // reads each module of a symbol.
-function shows_patterns(p: vision.Picture, t: vision.Transform, size: i32): boolean {
+function shows_patterns(p: vision.Picture, t: vision.Transform, size: i32): bool {
   let errors = finder_errors(p, t, 0, 0) + finder_errors(p, t, size - 7, 0) + finder_errors(p, t, 0, size - 7);
   // An eighth of the 147 modules, and a quarter of the timing patterns.
   return errors <= 18 && timing_errors(p, t, size) * 4 <= 2 * (size - 16);
@@ -815,7 +815,7 @@ function shown(p: vision.Picture, size: i32, t: Option[vision.Transform]): Optio
 // The transform through the alignment pattern near the place that the
 // transform `guess` gives, and whether that place is less than a module
 // from the pattern.
-function through_alignment(m: vision.Mask, tl: Finder, tr: Finder, bl: Finder, size: i32, guess: vision.Transform): Option[(vision.Transform, boolean)] {
+function through_alignment(m: vision.Mask, tl: Finder, tr: Finder, bl: Finder, size: i32, guess: vision.Transform): Option[(vision.Transform, bool)] {
   let s = size as f64;
   let (px, py) = guess.map(s - 6.5, s - 6.5);
   // Perspective changes the width of a module across the symbol.
@@ -838,7 +838,7 @@ function read_through(p: vision.Picture, t: vision.Transform, size: i32): Option
 // The symbol of `size` modules through its alignment pattern near the place
 // that `guess` gives. With no symbol, the result tells whether the pattern is
 // less than a module from that place.
-function read_aligned(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, size: i32, guess: vision.Transform): (Option[Symbol], boolean) {
+function read_aligned(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, size: i32, guess: vision.Transform): (Option[Symbol], bool) {
   let Some((t, near)) = through_alignment(p.mask, tl, tr, bl, size, guess) else {
     return (None, false);
   };
@@ -885,7 +885,7 @@ function read_group(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder): Opti
 
 // True when the point (x, y) is in the shape with the corners `c`, which
 // has no corner that points in.
-function within(c: [(f64, f64)], x: f64, y: f64): boolean {
+function within(c: [(f64, f64)], x: f64, y: f64): bool {
   let left = 0;
   let right = 0;
   for k in 0..c.len() {
@@ -903,7 +903,7 @@ function within(c: [(f64, f64)], x: f64, y: f64): boolean {
 
 // `used` with each finder pattern in the symbol `s`. A shape there that is
 // not one of its three finder patterns is a part of its data.
-function with_used(own used: boolean[], found: Finder[], s: Symbol): boolean[] {
+function with_used(own used: bool[], found: Finder[], s: Symbol): bool[] {
   for i in 0..found.len() {
     if (within(s.corners, found[i].x, found[i].y)) {
       used = used.with(i, true);

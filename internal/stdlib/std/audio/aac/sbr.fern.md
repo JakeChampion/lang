@@ -87,7 +87,7 @@ struct Bands { k0: i32, master: i32[], low: i32[], high: i32[], noise: i32[], li
 struct Grid { class: i32, envelopes: i32, noises: i32, amp_res: i32, freq_res: i32[], t_env: i32[], t_q: i32[], t_env_old: i32, e_a0: i32, e_a1: i32 }
 
 // Row 0 of `env_q`, `noise_q` and `s_index` holds the last row of the previous frame.
-struct Data { grid: Grid, df_env: i32[], df_noise: i32[], invf: i32[], invf_prev: i32[], harmonic: boolean, harmonics: i32[], env_q: i32[], noise_q: i32[], env: f32[], noise: f32[], bw: f32[], s_index: i32[], index_noise: i32, index_sine: i32 }
+struct Data { grid: Grid, df_env: i32[], df_noise: i32[], invf: i32[], invf_prev: i32[], harmonic: bool, harmonics: i32[], env_q: i32[], noise_q: i32[], env: f32[], noise: f32[], bw: f32[], s_index: i32[], index_noise: i32, index_sine: i32 }
 
 // `w` and `y` each hold two frames of QMF values, and `ypos` selects the current one.
 struct Signal { analysis: f32[], w: f32[], y: f32[], synth: f32[], synth_at: i32, ypos: i32, g_temp: f32[], q_temp: f32[] }
@@ -96,7 +96,7 @@ struct Signal { analysis: f32[], w: f32[], y: f32[], synth: f32[], synth_at: i32
 pub opaque struct Kernel { analysis_re: f32[], analysis_im: f32[], synthesis_re: f32[], synthesis_im: f32[], stereo: ps.Kernel }
 
 // `wide` is true from the first parametric stereo data. `right` is then the synthesis history of the right channel.
-pub opaque struct Element { kind: i32, rate: i32, start: boolean, ready: boolean, reset: boolean, coupling: boolean, header: Header, bands: Bands, kx: i32, m: i32, kx_prev: i32, m_prev: i32, pushed: boolean, data: Data[], signals: Signal[], wide: boolean, stereo: ps.Stereo, right: f32[], right_at: i32 }
+pub opaque struct Element { kind: i32, rate: i32, start: bool, ready: bool, reset: bool, coupling: bool, header: Header, bands: Bands, kx: i32, m: i32, kx_prev: i32, m_prev: i32, pushed: bool, data: Data[], signals: Signal[], wide: bool, stereo: ps.Stereo, right: f32[], right_at: i32 }
 
 // The adjustment values of one channel and frame: a row of 48 for each envelope.
 struct Adjust { e_orig: f32[], q_mapped: f32[], s_mapped: i32[], e_curr: f32[], gain: f32[], q_m: f32[], s_m: f32[] }
@@ -130,7 +130,7 @@ function sorted(own values: i32[]): i32[] {
   return values;
 }
 
-function contains(values: [i32], value: i32): boolean {
+function contains(values: [i32], value: i32): bool {
   for v in values {
     if (v == value) {
       return true;
@@ -179,7 +179,7 @@ pub function empty_kernel(): Kernel {
   return Kernel { analysis_re: [], analysis_im: [], synthesis_re: [], synthesis_im: [], stereo: ps.empty_kernel() };
 }
 
-pub function (k: Kernel) is_empty(): boolean {
+pub function (k: Kernel) is_empty(): bool {
   return k.analysis_re.len() == 0;
 }
 
@@ -213,7 +213,7 @@ pub function with_stereo_kernel(own k: Kernel): Kernel {
   return if (k.stereo.is_empty()) { Kernel { ...k, stereo: ps.kernel() } } else { k };
 }
 
-pub function (e: Element) is_stereo(): boolean {
+pub function (e: Element) is_stereo(): bool {
   return e.wide;
 }
 
@@ -647,7 +647,7 @@ function borders(input: [u8], reader: bits.Reader, own t: i32[], from: i32, coun
   return Ok((reader, t));
 }
 
-function resolutions(input: [u8], reader: bits.Reader, own res: i32[], count: i32, backward: boolean): Result[(bits.Reader, i32[]), audio.AudioError] {
+function resolutions(input: [u8], reader: bits.Reader, own res: i32[], count: i32, backward: bool): Result[(bits.Reader, i32[]), audio.AudioError] {
   let values = ints(count);
   for i in 0..count {
     let (next, v) = codes.read(input, reader, 1)?;
@@ -831,13 +831,13 @@ function coded_value(input: [u8], reader: bits.Reader, c: Coding, q: [i32], earl
   return Ok((next, value));
 }
 
-function envelope_coding(balance: boolean, amp: boolean): Coding {
+function envelope_coding(balance: bool, amp: bool): Coding {
   let t_book = (if (balance) { T_BAL_15 } else { T_ENV_15 }) + (if (amp) { 4 } else { 0 });
   let width = (if (balance) { 5 } else { 6 }) + (if (amp) { 0 } else { 1 });
   return Coding { delta: if (balance) { 2 } else { 1 }, width: width, t_book: t_book, f_book: t_book + 1, top: 127 };
 }
 
-function read_envelope(input: [u8], reader: bits.Reader, own d: Data, b: Bands, balance: boolean): Result[(bits.Reader, Data), audio.AudioError] {
+function read_envelope(input: [u8], reader: bits.Reader, own d: Data, b: Bands, balance: bool): Result[(bits.Reader, Data), audio.AudioError] {
   let c = envelope_coding(balance, d.grid.amp_res == 1);
   let n_high = b.high.len() - 1;
   let q = d.env_q;
@@ -859,7 +859,7 @@ function read_envelope(input: [u8], reader: bits.Reader, own d: Data, b: Bands, 
   return Ok((reader, Data { ...d, env_q: q }));
 }
 
-function read_noise(input: [u8], reader: bits.Reader, own d: Data, n_q: i32, balance: boolean): Result[(bits.Reader, Data), audio.AudioError] {
+function read_noise(input: [u8], reader: bits.Reader, own d: Data, n_q: i32, balance: bool): Result[(bits.Reader, Data), audio.AudioError] {
   let c = if (balance) { Coding { delta: 2, width: 5, t_book: T_NOISE_BAL_30, f_book: F_BAL_30, top: 30 } } else { Coding { delta: 1, width: 5, t_book: T_NOISE_30, f_book: F_ENV_30, top: 30 } };
   let q = d.noise_q;
   for i in 0..d.grid.noises {
@@ -1028,7 +1028,7 @@ function verified(input: [u8], at: bits.Reader, count: i32): Result[bits.Reader,
 
 // Read one SBR payload. `at` is just after the extension type, and `bytes` is the length of the fill payload.
 // `kind` is the element that the payload follows: 0 for a single channel element and 1 for a channel pair.
-pub function read_payload(input: [u8], at: bits.Reader, bytes: i32, crc: boolean, own e: Element): Result[Element, audio.AudioError] {
+pub function read_payload(input: [u8], at: bits.Reader, bytes: i32, crc: bool, own e: Element): Result[Element, audio.AudioError] {
   e = ready_channels(Element { ...e, reset: false });
   let reader = if (crc) { verified(input, at, bytes * 8 - 14)? } else { at };
   let (b1, next) = read_tables(input, reader, Element { ...e, kx_prev: e.kx, m_prev: e.m, pushed: true })?;
@@ -1422,7 +1422,7 @@ function energy(x: [f32], k: i32, from: i32, to: i32): f32 {
   return sum0 + sum1;
 }
 
-function estimate(x: [f32], grid: Grid, b: Bands, kx: i32, m: i32, interpolate: boolean): f32[] {
+function estimate(x: [f32], grid: Grid, b: Bands, kx: i32, m: i32, interpolate: bool): f32[] {
   let e_curr = floats(5 * ROW);
   for e in 0..grid.envelopes {
     let from = 2 * grid.t_env[e] + 2;
@@ -1525,7 +1525,7 @@ function shift_rows(own values: f32[], to_row: i32, from_row: i32): f32[] {
 
 // Smooth the gains in time, then write the adjusted high band and the noise or sinusoids to `Y`.
 // fern-lint: allow cyclomatic-complexity
-function assemble(own s: Signal, own d: Data, x: [f32], a: Adjust, kx: i32, m: i32, h: Header, reset: boolean): (Signal, Data) {
+function assemble(own s: Signal, own d: Data, x: [f32], a: Adjust, kx: i32, m: i32, h: Header, reset: bool): (Signal, Data) {
   let Signal { analysis: x_kept, w, y, synth, synth_at, ypos, g_temp, q_temp } = s;
   let grid = d.grid;
   let h_sl = if (h.smoothing == 1) { 0 } else { 4 };
@@ -1693,7 +1693,7 @@ function channel(own e: Element, side: i32, k: Kernel, own pcm: f32[], base: i32
   return Ok((Element { ...e, signals: signals, data: data.with(side, d) }, next_pcm));
 }
 
-function fits(outputs: i32, channels: i32, length: i32, base: i32, stride: i32): boolean {
+function fits(outputs: i32, channels: i32, length: i32, base: i32, stride: i32): bool {
   return outputs == channels && base >= 0 && stride >= 1 && base + 2048 * stride <= length;
 }
 

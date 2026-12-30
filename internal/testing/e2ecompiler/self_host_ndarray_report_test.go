@@ -39,7 +39,7 @@ function unknown(a: ndarray.NdArray[f64]): ndarray.NdArray[f64] {
 @noinline function axes(a: ndarray.NdArray[f64], axis: i32): ndarray.NdArray[f64] {
   return a.reduce_axis(axis, 0.0, (a: f64, b: f64): f64 => a + b);
 }
-@noinline function algebra(xs: f64[]): boolean {
+@noinline function algebra(xs: f64[]): bool {
   let a: ndarray.NdArray[f64] = ndarray.from_flat(xs, [2, 3]);
   let b: ndarray.NdArray[f64] = a.transpose();
   let zipped: ndarray.NdArray[f64] = a.zip_with(a, (x: f64, y: f64): f64 => x + y);

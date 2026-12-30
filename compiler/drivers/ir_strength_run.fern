@@ -12,7 +12,7 @@ function render(ops: ir.Op[]): string {
   return s;
 }
 
-function bool_word(b: boolean): string {
+function bool_word(b: bool): string {
   if (b) {
     return "true";
   }

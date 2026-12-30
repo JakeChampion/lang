@@ -26,7 +26,7 @@ enum Shape { Dot, Box(i32, i32) }
   for i in 0..n { out = out.append(none); }
   return out;
 }
-@noinline function chosen(n: i32, wide: boolean): Shape[] {
+@noinline function chosen(n: i32, wide: bool): Shape[] {
   let out: Shape[] = [];
   let fill = if (wide) { Shape.Box(4, 5) } else { Shape.Dot };
   for i in 0..n { out = out.append(fill); }

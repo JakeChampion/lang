@@ -42,7 +42,7 @@ function main(): i32 { let k: i32 = 5; let c = (x: i32) => x * k; return apply1(
     let d = c;
     let e = d;
     let r1: i32 = e();
-    let pick: boolean = true;
+    let pick: bool = true;
     let f = c;
     if (pick) { f = d; }
     return r1 * 10 + f();

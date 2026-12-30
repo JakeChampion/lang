@@ -90,7 +90,7 @@ import "std/http";
 
 ```fern
 <<3 pub struct MockPlatform>>=
-pub struct MockPlatform { sink: Cell[MockCall[]], envs: Map[string, string], configs: Map[string, string], secrets: Map[string, string], wall: time.Timestamp, mono: time.Instant, random: i32, answers: Map[string, Result[HttpResponse, fetch.FetchError]], files: Map[string, MockFile], dirs: Map[string, boolean], peer: Option[net.SocketAddr], deadline: Option[time.Instant], trace: Option[trace.Context], cancelled: boolean }
+pub struct MockPlatform { sink: Cell[MockCall[]], envs: Map[string, string], configs: Map[string, string], secrets: Map[string, string], wall: time.Timestamp, mono: time.Instant, random: i32, answers: Map[string, Result[HttpResponse, fetch.FetchError]], files: Map[string, MockFile], dirs: Map[string, bool], peer: Option[net.SocketAddr], deadline: Option[time.Instant], trace: Option[trace.Context], cancelled: bool }
 
 pub struct MockCall { name: string, args: string }
 
@@ -155,7 +155,7 @@ pub function (m: MockPlatform) with_trace(span: trace.Context): MockPlatform {
   return MockPlatform { ...m, trace: Some(span) };
 }
 
-pub function (m: MockPlatform) with_cancelled(cancelled: boolean): MockPlatform {
+pub function (m: MockPlatform) with_cancelled(cancelled: bool): MockPlatform {
   return MockPlatform { ...m, cancelled: cancelled };
 }
 ```
@@ -244,7 +244,7 @@ impl platform.Platform for MockPlatform {
     return self.trace;
   }
 
-  function (self: MockPlatform) cancelled(): boolean {
+  function (self: MockPlatform) cancelled(): bool {
     self.record("cancelled", "");
     return self.cancelled;
   }
@@ -278,7 +278,7 @@ pub function (m: MockPlatform) reset(): void {
   m.sink.set(none);
 }
 
-pub function (m: MockPlatform) has_call(name: string): boolean {
+pub function (m: MockPlatform) has_call(name: string): bool {
   match (m.find_call(name)) {
     Some(c) => {
       return true;
@@ -356,7 +356,7 @@ function __canned_range(content: string, offset: i64, len: i64): Option[u8[]] {
   return Some((slice_unchecked(content, offset as i32, (offset + len) as i32) + "").bytes());
 }
 
-function __file_stat(is_dir: boolean, size: i64, mtime: time.Timestamp): FileStat {
+function __file_stat(is_dir: bool, size: i64, mtime: time.Timestamp): FileStat {
   let z = 0 as i64;
   let u = 0 as u32;
   let sec = mtime.sec;

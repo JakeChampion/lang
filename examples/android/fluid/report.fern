@@ -37,7 +37,7 @@ pub function (t: Touch) starved_frame(): Touch {
 // What the app knows after one second of frames. `work` is the pixels that
 // the passes of the GPU wrote and the texels that they read in the second.
 // `priority` tells that the loop has the priority of a thread that draws.
-pub struct Facts { second: pace.Second, touch: Touch, work: i64, priority: boolean }
+pub struct Facts { second: pace.Second, touch: Touch, work: i64, priority: bool }
 
 // The frame rate, for the top of the dialog.
 pub function header(s: pace.Second): string {

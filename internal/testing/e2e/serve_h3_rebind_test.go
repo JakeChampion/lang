@@ -62,9 +62,9 @@ import "std/string";
 import "std/utf8";
 
 import "std/rand";
-struct Leg { c: h3q.Conn, sock: Socket, answer: string, dropped: boolean }
+struct Leg { c: h3q.Conn, sock: Socket, answer: string, dropped: bool }
 
-function has_id(ids: u8[][], id: u8[]): boolean {
+function has_id(ids: u8[][], id: u8[]): bool {
   for k in ids {
     if (hex.encode(k) == hex.encode(id)) {
       return true;

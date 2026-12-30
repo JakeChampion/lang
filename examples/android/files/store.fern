@@ -30,7 +30,7 @@ pub enum Place { Local, Remote(Link), Web }
 // The most bytes that one step of a copy moves.
 pub const STEP: i32 = 8388608;
 
-pub function same_place(a: Place, b: Place): boolean {
+pub function same_place(a: Place, b: Place): bool {
   return match ((a, b)) {
     (Local(), Local()) => true,
     (Web(), Web()) => true,
@@ -41,14 +41,14 @@ pub function same_place(a: Place, b: Place): boolean {
 
 // True when `place` can rename an item of the directory `from` into the
 // directory `to`. An SMB server does that in one share only.
-pub function renames(place: Place, from: string, to: string): boolean {
+pub function renames(place: Place, from: string, to: string): bool {
   return match (place) {
     Remote(Smb(s)) => smb.located(s, from).0 == smb.located(s, to).0,
     _ => true,
   };
 }
 
-function same_link(a: Link, b: Link): boolean {
+function same_link(a: Link, b: Link): bool {
   return match ((a, b)) {
     (Smb(x), Smb(y)) => x.host == y.host && x.share == y.share && x.user == y.user && x.port == y.port,
     (Dav(x), Dav(y)) => x.url == y.url && x.user == y.user,
@@ -109,7 +109,7 @@ pub function join(dir: string, name: string): string {
 
 // The directory that holds `path`, or "" for a path with one part.
 pub function parent(path: string): string {
-  let parts = path.split("/").filter((p: string): boolean => p.len() > 0);
+  let parts = path.split("/").filter((p: string): bool => p.len() > 0);
   if (parts.len() <= 1) {
     return if (path.starts_with("/")) { "/" } else { "" };
   }
@@ -119,7 +119,7 @@ pub function parent(path: string): string {
 
 // The last part of `path`.
 pub function base(path: string): string {
-  let parts = path.split("/").filter((p: string): boolean => p.len() > 0);
+  let parts = path.split("/").filter((p: string): bool => p.len() > 0);
   if (parts.len() == 0) {
     return "";
   }
@@ -346,7 +346,7 @@ pub function make_dir(place: Place, path: string): Result[void, string] {
 }
 
 // Removes the file, or the directory and all that it holds.
-pub function remove(place: Place, path: string, dir: boolean): Result[void, string] {
+pub function remove(place: Place, path: string, dir: bool): Result[void, string] {
   match (place) {
     Web => {
       return Err(READ_ONLY);
@@ -405,7 +405,7 @@ pub function rename_to(place: Place, from: string, to: string): Result[void, str
 }
 
 // One step of a copy: a directory to make, or a file to copy.
-pub struct Step { from: string, to: string, size: i64, dir: boolean }
+pub struct Step { from: string, to: string, size: i64, dir: bool }
 
 // The steps that copy `item` of the directory `from` to the name `name` of
 // the directory `to`: each directory before what it holds.
@@ -478,7 +478,7 @@ pub function plan_rest(src: Place, from: string, items: smb.Entry[], names: stri
   let offset = 0i64;
   for step in all {
     let dir = parent(step.to);
-    let have = match (seen.find((s: (string, smb.Entry[])): boolean => s.0 == dir)) {
+    let have = match (seen.find((s: (string, smb.Entry[])): bool => s.0 == dir)) {
       Some(s) => s.1,
       None => {
         let read = list(dst, dir).unwrap_or([]);
@@ -486,7 +486,7 @@ pub function plan_rest(src: Place, from: string, items: smb.Entry[], names: stri
         read
       },
     };
-    let found = have.find((e: smb.Entry): boolean => e.name == base(step.to) && e.dir == step.dir);
+    let found = have.find((e: smb.Entry): bool => e.name == base(step.to) && e.dir == step.dir);
     if (step.dir && found.is_none()) {
       // A folder that `dst` does not have holds nothing.
       seen = seen.append((step.to, []));
@@ -505,7 +505,7 @@ pub function plan_rest(src: Place, from: string, items: smb.Entry[], names: stri
 }
 
 // True when `place` takes a file whole and not in parts.
-function takes_whole(place: Place): boolean {
+function takes_whole(place: Place): bool {
   return match (place) {
     Remote(Dav(_)) | Remote(S3(_)) => true,
     _ => false,
@@ -682,7 +682,7 @@ pub const TRASH_DAYS: i64 = 30i64;
 // make stays.
 pub function stale(names: string[], now: i64): string[] {
   let limit = now - TRASH_DAYS * 86400000i64;
-  return names.filter((name: string): boolean => {
+  return names.filter((name: string): bool => {
     if (trashed(name).is_none()) {
       return false;
     }

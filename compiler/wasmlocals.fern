@@ -6,7 +6,7 @@ pub struct Frame { ops: ir.Op[], n_locals: i32, i64_slots: i32[], f64_slots: i32
 
 struct Scopes { scope_of: i32[], parent: i32[], depth: i32[], loop_start: i32[], loop_end: i32[] }
 
-struct Slots { first: i32[], last: i32[], share: boolean[], pinned: boolean[] }
+struct Slots { first: i32[], last: i32[], share: bool[], pinned: bool[] }
 
 pub function coalesce(ops: ir.Op[], n_params: i32, n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[]): Frame {
   let sc = scopes(ops);
@@ -104,14 +104,14 @@ function slots(ops: ir.Op[], n_params: i32, n_locals: i32, sc: Scopes): Slots {
     }
   }
   let pinned = dyn_dispatch_slots(ops, n_locals);
-  let share: boolean[] = [];
+  let share: bool[] = [];
   for s in 0..n_locals {
     share = share.append(s >= n_params && !pinned[s] && stored_first[s] && first_scope[s] == inner[s]);
   }
   return Slots { first: first, last: last, share: share, pinned: pinned };
 }
 
-function dyn_dispatch_slots(ops: ir.Op[], n_locals: i32): boolean[] {
+function dyn_dispatch_slots(ops: ir.Op[], n_locals: i32): bool[] {
   let k_dyn = ir.K_DYN_DISPATCH;
   let pinned = filled_bool(n_locals, false);
   for o in ops {
@@ -242,8 +242,8 @@ function max_i32(a: i32, b: i32): i32 {
   return b;
 }
 
-function filled_bool(n: i32, v: boolean): boolean[] {
-  let out: boolean[] = [];
+function filled_bool(n: i32, v: bool): bool[] {
+  let out: bool[] = [];
   for i in 0..n {
     out = out.append(v);
   }

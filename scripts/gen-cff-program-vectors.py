@@ -211,7 +211,7 @@ def main():
         '// `names` has the name of each glyph, and `codes` has each code of the',
         '// encoding with its glyph. `box` has the least x, the least y, the largest',
         '// x and the largest y of glyph 1.',
-        'pub struct Case { name: string, data: string, cid: boolean, units: i32, names: string, codes: string, box: i32[] }',
+        'pub struct Case { name: string, data: string, cid: bool, units: i32, names: string, codes: string, box: i32[] }',
         '',
         'pub function cases(): Case[] {',
         '  return [',

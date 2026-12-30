@@ -17,31 +17,31 @@ import "std/result";
 import "core/cmp";
 
 ` + HostErrnoFern() + `
-function v6rt(s: string, want: string): boolean {
+function v6rt(s: string, want: string): bool {
     match (net.ipv6_parse(s)) {
         Ok(ip) => { return ip.is_v6() && ip.to_string() == want; },
         Err(_) => { return false; },
     }
 }
-function v6bad(s: string): boolean {
+function v6bad(s: string): bool {
     match (net.ipv6_parse(s)) { Ok(ip) => { return false; }, Err(_) => { return true; } }
 }
-function v4rt(s: string, want: string): boolean {
+function v4rt(s: string, want: string): bool {
     match (net.ipv4_parse(s)) {
         Ok(ip) => { return ip.is_v4() && ip.to_string() == want; },
         Err(_) => { return false; },
     }
 }
-function v4bad(s: string): boolean {
+function v4bad(s: string): bool {
     match (net.ipv4_parse(s)) { Ok(ip) => { return false; }, Err(_) => { return true; } }
 }
-function sart(s: string, want: string): boolean {
+function sart(s: string, want: string): bool {
     match (net.socket_addr_parse(s)) {
         Ok(sa) => { return sa.to_string() == want; },
         Err(_) => { return false; },
     }
 }
-function sabad(s: string): boolean {
+function sabad(s: string): bool {
     match (net.socket_addr_parse(s)) { Ok(sa) => { return false; }, Err(_) => { return true; } }
 }
 function ip(s: string): net.IpAddr {
@@ -51,29 +51,29 @@ function ip(s: string): net.IpAddr {
     }
 }
 function show[T: cmp.Display](v: T): string { return v.to_string(); }
-function same[T: cmp.Eq](a: T, b: T): boolean { return a.eq(b); }
+function same[T: cmp.Eq](a: T, b: T): bool { return a.eq(b); }
 function describe[E: error.Error](e: E): string { return e.message(); }
-function roundtrips(e: net.NetError): boolean {
+function roundtrips(e: net.NetError): bool {
     let host: i32 = host_errno(e.errno());
     let back: net.NetError = net.error_from_host(0 - host);
     return back.eq(e) && net.error_from_host(host).eq(e) && back.errno() == e.errno();
 }
-function is_other(e: net.NetError, want: i32): boolean {
+function is_other(e: net.NetError, want: i32): bool {
     match (e) {
         Other(n) => { return n == want; },
         _ => { return false; },
     }
 }
-function is_interrupted(e: net.NetError): boolean {
+function is_interrupted(e: net.NetError): bool {
     match (e) {
         Interrupted => { return true; },
         _ => { return false; },
     }
 }
-function on_wasi(): boolean {
+function on_wasi(): bool {
     return target_os() == "wasi" || target_os() == "wasi-http";
 }
-function linux_numbered(): boolean {
+function linux_numbered(): bool {
     return target_os() != "darwin" && !on_wasi();
 }
 function intr(): net.NetError {

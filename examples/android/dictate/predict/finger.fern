@@ -214,7 +214,7 @@ pub struct Slots { ascii: i32[], accents: (i32, i32)[] }
 
 // The slots of the letters of the language `l`. With `plain`, a letter with an
 // accent has the key of the letter that a person types in its place.
-pub function slots(l: language.Language, plain: boolean): Slots {
+pub function slots(l: language.Language, plain: bool): Slots {
   let ascii: i32[] = [];
   for _ in 0..26 {
     ascii = ascii.append(-1);

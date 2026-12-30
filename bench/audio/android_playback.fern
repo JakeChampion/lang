@@ -16,7 +16,7 @@ function block(first: i32, frames: i32): void;
 @import("libaaudio.so", "mock_write_plan")
 function plan(direct: i32, offset: i32, result: i32): void;
 
-function measure(stream: audio.Music, decoder: codec.Decoder, buffer: video.OutputBuffer, samples: [i32], direct: boolean, rounds: i32): void {
+function measure(stream: audio.Music, decoder: codec.Decoder, buffer: video.OutputBuffer, samples: [i32], direct: bool, rounds: i32): void {
   let format = codec.Format { sample_rate: 48000, channels: 2, encoding: codec.PCM_I16, channel_mask: 12 };
   plan(if (direct) { 1 } else { 0 }, 0, -1);
   let allocations = bench.alloc_count();

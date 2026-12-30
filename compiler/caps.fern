@@ -264,11 +264,11 @@ pub function capability_of(name: string): string {
 }
 
 // internal/pkg/caps's IsBuiltin is the same test.
-pub function is_builtin(name: string): boolean {
+pub function is_builtin(name: string): bool {
   return capability_of(name).len() > 0 || util.has_str(direct_privileged(), name) || util.has_str(ungated(), name);
 }
 
-pub function classified(name: string): boolean {
+pub function classified(name: string): bool {
   if (name.len() >= 2 && name[0] == b'_' && name[1] == b'_') {
     return true;
   }
@@ -282,8 +282,8 @@ pub struct Pkg {
   module: string,
   dir: string,
   name: string,
-  root: boolean,
-  governed: boolean,
+  root: bool,
+  governed: bool,
   grants: string[],
 }
 
@@ -324,7 +324,7 @@ function pkg_head(pkgs: Pkg[], module: string): Option[i32] {
   return None;
 }
 
-pub function enforceable(mod: parser.Module, pkgs: Pkg[]): boolean {
+pub function enforceable(mod: parser.Module, pkgs: Pkg[]): bool {
   let non_root = false;
   for p in pkgs {
     if (!p.root) {
@@ -348,7 +348,7 @@ pub struct Use { capability: string, chain: string[] }
 
 pub struct Row { key: string, pkg: string, uses: Use[] }
 
-function has_i32(xs: i32[], v: i32): boolean {
+function has_i32(xs: i32[], v: i32): bool {
   for i in 0..xs.len() {
     if (xs[i] == v) {
       return true;
@@ -543,7 +543,7 @@ pub struct Violation {
   pkg: string,
   capability: string,
   chain: string[],
-  governed: boolean,
+  governed: bool,
 }
 
 pub function enforce(rows: Row[], pkgs: Pkg[]): Violation[] {

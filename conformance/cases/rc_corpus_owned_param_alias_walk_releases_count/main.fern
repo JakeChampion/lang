@@ -11,7 +11,7 @@ struct PV { len: i32, root: N, tail: i32[] }
 function leaf_for(root: N, shift: i32, i: i32): i32[] {
     let cur: N = root;
     let level: i32 = shift;
-    let descending: boolean = true;
+    let descending: bool = true;
     while (descending) {
         match (cur) {
             B(kids) => { cur = kids[i >> level & 31]; level = level - 5; },

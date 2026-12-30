@@ -994,7 +994,7 @@ the offset of the first byte where the two ranges differ, or `n` when they are
 equal.
 
 **One kernel, not two, and that is the design.** The obvious shape is
-`__memeq(...) -> boolean`, and it is the wrong one: a boolean lifts `uniq` and
+`__memeq(...) -> bool`, and it is the wrong one: a boolean lifts `uniq` and
 leaves every ordering caller — `comm`, `sort`, `join` — back on an indexed byte
 loop, because it cannot say WHERE the difference is. The first differing offset
 answers both, since an equality test is a comparison against `n` and an ordering

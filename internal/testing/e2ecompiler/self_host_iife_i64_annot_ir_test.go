@@ -18,7 +18,7 @@ var iifeI64AnnotIRCases = []struct {
 	{"matchexpr-i64-binary-arm-taken", `function main(): i32 { let x: i64 = match ((1i64) /? (0i64)) { Some(w) => w, None => (5000000000i64 / 1000000000i64) }; return x as i32; }`},
 	{"matchexpr-i64-shift-arm", `function main(): i32 { let x: i64 = match ((1i64) /? (0i64)) { Some(w) => w, None => (5000000000i64 >> 30i64) }; return x as i32; }`},
 	{"matchexpr-cast-arm-narrows", `function main(): i32 { return (match ((1i64) /? (0i64)) { Some(w) => (w as i32), None => (((5000000000i64 >> 30i64) as i32) & 7i32) } & 255i32); }`},
-	{"ifexpr-bool-not-arm", `function main(): i32 { let n = 5; let b: boolean = if (n > 3) { !(n > 100) } else { false }; let x: i32 = 0; if (b) { x = 5; } return x; }`},
+	{"ifexpr-bool-not-arm", `function main(): i32 { let n = 5; let b: bool = if (n > 3) { !(n > 100) } else { false }; let x: i32 = 0; if (b) { x = 5; } return x; }`},
 }
 
 func TestSelfHostIifeI64AnnotIR(t *testing.T) {

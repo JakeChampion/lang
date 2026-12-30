@@ -1,6 +1,6 @@
 import "std/json";
 
-function located(doc: string, line: i32, col: i32): boolean {
+function located(doc: string, line: i32, col: i32): bool {
   match (json.parse(doc)) {
     Ok(_) => {
       return false;
@@ -11,7 +11,7 @@ function located(doc: string, line: i32, col: i32): boolean {
   }
 }
 
-function rejected(doc: string): boolean {
+function rejected(doc: string): bool {
   match (json.parse(doc)) {
     Ok(_) => {
       return false;
@@ -22,7 +22,7 @@ function rejected(doc: string): boolean {
   }
 }
 
-function accepted(doc: string): boolean {
+function accepted(doc: string): bool {
   match (json.parse(doc)) {
     Ok(_) => {
       return true;

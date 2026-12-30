@@ -1,4 +1,4 @@
-function pick(cond: boolean): (i64, i32) {
+function pick(cond: bool): (i64, i32) {
     return if (cond) { (1234567890123, 42) } else { (9876543210, 0 - 1) };
 }
 function main(): i32 {

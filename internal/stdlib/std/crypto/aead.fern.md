@@ -106,7 +106,7 @@ pub function (e: AeadError) message(): string {
 // An in-place call writes the text and the 16-byte tag over buf[at:at + n + 16].
 // The additional data at buf[aad_at:aad_at + aad_n] must not be in that range:
 // the tag then covers bytes that the call changes.
-pub function overlaps(aad_at: i32, aad_n: i32, at: i32, n: i32): boolean {
+pub function overlaps(aad_at: i32, aad_n: i32, at: i32, n: i32): bool {
   return aad_n > 0 && aad_at < at + n + 16 && at < aad_at + aad_n;
 }
 ```

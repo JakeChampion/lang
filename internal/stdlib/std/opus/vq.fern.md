@@ -118,7 +118,7 @@ function rotation1(own x: f32[], at: i32, len: i32, stride: i32, c: f32, s: f32)
   return x;
 }
 
-function rotation_cos(x: f32, legacy_encoder: boolean): f32 {
+function rotation_cos(x: f32, legacy_encoder: bool): f32 {
   if (legacy_encoder) {
     return ((0.5f32 * PI * x) as f64).cos() as f32;
   }
@@ -131,7 +131,7 @@ pub function exp_rotation(own x: f32[], len: i32, dir: i32, stride: i32, k: i32,
 
 // Rotates the `len` values of `x`, in `stride` blocks, for a codeword of `k`
 // pulses. `dir` is 1 before the search and -1 after the decode.
-function exp_rotation_reference(own x: f32[], len: i32, dir: i32, stride: i32, k: i32, spread: i32, legacy_encoder: boolean): f32[] {
+function exp_rotation_reference(own x: f32[], len: i32, dir: i32, stride: i32, k: i32, spread: i32, legacy_encoder: bool): f32[] {
   if (2 * k >= len || spread == SPREAD_NONE) {
     return x;
   }
@@ -247,7 +247,7 @@ function best_pulse(x: [f32], y: [f32], xy: f32, yy: f32, n: i32): i32 {
 // The codeword of `k` pulses nearest to the shape `x`, and the sum of its
 // squares. The search changes `x`.
 pub function pvq_search(own x: f32[], k: i32, n: i32): Search {
-  let neg: boolean[] = [];
+  let neg: bool[] = [];
   for j in 0..n {
     neg = neg.append(x[j] < 0.0f32);
     x = x.with(j, x[j].abs());
@@ -315,7 +315,7 @@ pub struct Quant { e: range.Encoder, x: f32[], mask: i32 }
 
 // Codes the shape `x` with `k` pulses. With `resynth`, the result holds the
 // shape that the decoder gets.
-function quant_reference(own e: range.Encoder, own x: f32[], n: i32, k: i32, spread: i32, b: i32, gain: f32, resynth: boolean, legacy_encoder: boolean): Quant {
+function quant_reference(own e: range.Encoder, own x: f32[], n: i32, k: i32, spread: i32, b: i32, gain: f32, resynth: bool, legacy_encoder: bool): Quant {
   x = exp_rotation_reference(x, n, 1, b, k, spread, legacy_encoder);
   let s = pvq_search(x, k, n);
   e = pvq.encode_pulses(e, s.iy, k);
@@ -326,11 +326,11 @@ function quant_reference(own e: range.Encoder, own x: f32[], n: i32, k: i32, spr
   return Quant { e: e, x: out, mask: collapse_mask(s.iy, n, b) };
 }
 
-pub function alg_quant(own e: range.Encoder, own x: f32[], n: i32, k: i32, spread: i32, b: i32, gain: f32, resynth: boolean): Quant {
+pub function alg_quant(own e: range.Encoder, own x: f32[], n: i32, k: i32, spread: i32, b: i32, gain: f32, resynth: bool): Quant {
   return quant_reference(e, x, n, k, spread, b, gain, resynth, false);
 }
 
-pub function alg_quant_encoder(own e: range.Encoder, own x: f32[], n: i32, k: i32, spread: i32, b: i32, gain: f32, resynth: boolean): Quant {
+pub function alg_quant_encoder(own e: range.Encoder, own x: f32[], n: i32, k: i32, spread: i32, b: i32, gain: f32, resynth: bool): Quant {
   return quant_reference(e, x, n, k, spread, b, gain, resynth, true);
 }
 
@@ -395,7 +395,7 @@ function atan_ratio(y: f32, x: f32): f32 {
 
 // The angle between the two channels of a band, from 0 to 16384. With
 // `stereo`, the angle is that of the mid and side of `x` and `y`.
-function stereo_energy(x: [f32], y: [f32], stereo: boolean, n: i32, epsilon: f32): (f32, f32) {
+function stereo_energy(x: [f32], y: [f32], stereo: bool, n: i32, epsilon: f32): (f32, f32) {
   let emid = epsilon;
   let eside = epsilon;
   if (stereo) {
@@ -414,12 +414,12 @@ function stereo_energy(x: [f32], y: [f32], stereo: boolean, n: i32, epsilon: f32
   return (mid, side);
 }
 
-pub function stereo_itheta(x: [f32], y: [f32], stereo: boolean, n: i32): i32 {
+pub function stereo_itheta(x: [f32], y: [f32], stereo: bool, n: i32): i32 {
   let (mid, side) = stereo_energy(x, y, stereo, n, 0.0f32);
   return (0.5f32 + 1073741824.0f32 * atan_ratio(side, mid)).floor() as i32 >> 16;
 }
 
-pub function stereo_itheta_encoder(x: [f32], y: [f32], stereo: boolean, n: i32): i32 {
+pub function stereo_itheta_encoder(x: [f32], y: [f32], stereo: bool, n: i32): i32 {
   let (mid, side) = stereo_energy(x, y, stereo, n, EPSILON);
   return (0.5f32 + 16384.0f32 * 0.63662f32 * fast_atan2f(side, mid)).floor() as i32;
 }

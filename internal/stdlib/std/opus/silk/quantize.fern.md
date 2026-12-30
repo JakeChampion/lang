@@ -67,7 +67,7 @@ pub struct Request {
   warping_q16: i32,
   shaping_order: i32,
   signal: i32,
-  high_offset: boolean,
+  high_offset: bool,
   seed: i32,
   input: i32[],
   first_lpc: i32[],
@@ -85,7 +85,7 @@ pub struct Request {
 
 pub struct Quantized { state: State, pulses: i32[], seed: i32 }
 
-function offset_q10(signal: i32, high: boolean): i32 {
+function offset_q10(signal: i32, high: bool): i32 {
   if (signal == 3) {
     return if (high) { 100 } else { 32 };
   }
@@ -301,7 +301,7 @@ struct Subframe { index: i32, lag: i32, since_reset: i32, delay: i32, memory: i3
 // state, difference, shaped error, and excitation.
 const CHOICE: i32 = 7;
 
-function choice(own choices: i32[], at: i32, level: i32, cost: i32, negative: boolean, ltp: i32, lpc: i32, x_q10: i32, ar_q14: i32, low_q14: i32): i32[] {
+function choice(own choices: i32[], at: i32, level: i32, cost: i32, negative: bool, ltp: i32, lpc: i32, x_q10: i32, ar_q14: i32, low_q14: i32): i32[] {
   let excitation = (if (negative) { -(level << 4) } else { level << 4 }) + ltp;
   let xq = excitation + lpc;
   let diff = xq - (x_q10 << 4);
@@ -328,7 +328,7 @@ function reject(own choices: i32[], random: [i32], n: i32, last: i32): (i32[], i
 
 // The candidate with the worst first choice, the one with the best second
 // choice, and if the second is better.
-function exchange(choices: [i32], n: i32): (i32, i32, boolean) {
+function exchange(choices: [i32], n: i32): (i32, i32, bool) {
   let worst = 0;
   let best = 0;
   for k in 1..n {
@@ -487,7 +487,7 @@ function restart(own c: Candidates): Candidates {
   return Candidates { ...c, cost: cost };
 }
 
-function valid_rows(r: Request): boolean {
+function valid_rows(r: Request): bool {
   let n = r.gains_q16.len();
   if (n != 2 && n != 4 || r.lags.len() != n || r.ltp_q14.len() != 5 * n || r.shaping_q13.len() != r.shaping_order * n) {
     return false;
@@ -495,7 +495,7 @@ function valid_rows(r: Request): boolean {
   return r.harmonic_q14.len() == n && r.tilt_q14.len() == n && r.low_q14.len() == n;
 }
 
-function valid_filters(st: State, r: Request): boolean {
+function valid_filters(st: State, r: Request): bool {
   let order = if (st.rate == 16) { 16 } else { 10 };
   if (r.lpc.len() != order || r.first_lpc.len() != 0 && r.first_lpc.len() != order) {
     return false;
@@ -503,7 +503,7 @@ function valid_filters(st: State, r: Request): boolean {
   return r.shaping_order >= 2 && r.shaping_order <= 24;
 }
 
-function valid_values(st: State, r: Request): boolean {
+function valid_values(st: State, r: Request): bool {
   for gain in r.gains_q16 {
     if (gain <= 0) {
       return false;
@@ -520,7 +520,7 @@ function valid_values(st: State, r: Request): boolean {
   return true;
 }
 
-function valid(st: State, r: Request): boolean {
+function valid(st: State, r: Request): bool {
   if (st.rate != 8 && st.rate != 12 && st.rate != 16 || st.output.len() != 40 * st.rate || r.candidates < 1 || r.candidates > 4) {
     return false;
   }

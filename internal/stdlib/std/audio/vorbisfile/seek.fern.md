@@ -47,7 +47,7 @@ pub struct Link { info: vorbisfile.Info, identification: packets.Location, setup
 
 pub opaque struct Index { links: Link[], locations: i32[], raw_frames: i32[], starts: i32[], frames: i32[], positions: i64[], ends: i32[], header_ends: i32[], bytes: i32, limits: Limits }
 
-pub opaque struct Cursor { index: Index, codec: Option[vorbis.Decoder], link: i32, packet: i32, target: i64, cold: boolean }
+pub opaque struct Cursor { index: Index, codec: Option[vorbis.Decoder], link: i32, packet: i32, target: i64, cold: bool }
 
 pub enum ReadEvent { Pending, Samples(vorbisfile.Audio), Finished }
 
@@ -237,7 +237,7 @@ function selected(index: Index, link: Link, position: i64): i32 {
   return lo;
 }
 
-function valid_position(index: Index, link: i32, position: i64): boolean {
+function valid_position(index: Index, link: i32, position: i64): bool {
   return link >= 0 && link < index.links.len() && position >= 0i64 && position <= index.links[link].frames;
 }
 

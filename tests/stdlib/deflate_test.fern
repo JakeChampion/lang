@@ -593,7 +593,7 @@ function part(input: u8[], from: i32, end: i32): u8[] {
 
 // input in blocks of `size` bytes, each with the bytes before it as its
 // dictionary, or with no dictionary.
-function blocks(input: u8[], size: i32, level: i32, dictionary: boolean): u8[] {
+function blocks(input: u8[], size: i32, level: i32, dictionary: bool): u8[] {
   let out: u8[] = [];
   let at = 0;
   while (at < input.len() || at == 0) {

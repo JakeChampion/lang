@@ -168,7 +168,7 @@ function help_text(): string {
   return out;
 }
 
-struct Settings { count: u64, lines: boolean, from_start: boolean, forever: boolean, by_name: boolean, retry: boolean, header: i32, term: i32, sleep_ms: i64, max_unchanged: u64, pids: u64[], presume_pipe: boolean, debug: boolean }
+struct Settings { count: u64, lines: bool, from_start: bool, forever: bool, by_name: bool, retry: bool, header: i32, term: i32, sleep_ms: i64, max_unchanged: u64, pids: u64[], presume_pipe: bool, debug: bool }
 
 function header_auto(): i32 {
   return 0;
@@ -182,7 +182,7 @@ function header_always(): i32 {
   return 2;
 }
 
-function count_of(value: string, lines: boolean, s: Settings): Settings {
+function count_of(value: string, lines: bool, s: Settings): Settings {
   let body = value;
   let from_start = s.from_start;
   if (value.len() > 0 && value[0] as i32 == 43) {
@@ -243,7 +243,7 @@ function pid_max(): u64 {
   return 2147483647 as u64;
 }
 
-function follow_by_name(value: string): boolean {
+function follow_by_name(value: string): bool {
   return gnu.argmatch(value, ["descriptor", "name"], "--follow") == 1;
 }
 
@@ -312,7 +312,7 @@ function parse_seconds(text: string): Option[f64] {
   return Some(v);
 }
 
-function decimal_float_syntax(s: string): boolean {
+function decimal_float_syntax(s: string): bool {
   let i = 0;
   let digits = 0;
   while (i < s.len() && gnu.is_digit(s[i] as i32)) {
@@ -412,7 +412,7 @@ function parse_hex_float(s: string): Option[f64] {
   return Some(v);
 }
 
-function obsolete(argv: string[], s: Settings): (boolean, Settings) {
+function obsolete(argv: string[], s: Settings): (bool, Settings) {
   let argc = argv.len();
   let shape = argc == 2;
   if (argc == 3) {
@@ -490,17 +490,17 @@ function obsolete(argv: string[], s: Settings): (boolean, Settings) {
   return (true, Settings { ...s, count: count, lines: lines, from_start: from_start, forever: forever });
 }
 
-struct File { name: string, pretty: string, r: Reader, has_fd: boolean, is_stdin: boolean, size: i64, mtime: i64, mtime_nsec: i64, mode: u32, dev: i64, ino: i64, errnum: i32, err_text: string, ignore: boolean, tailable: boolean, unchanged: u64 }
+struct File { name: string, pretty: string, r: Reader, has_fd: bool, is_stdin: bool, size: i64, mtime: i64, mtime_nsec: i64, mode: u32, dev: i64, ino: i64, errnum: i32, err_text: string, ignore: bool, tailable: bool, unchanged: u64 }
 
-function is_regular(mode: u32): boolean {
+function is_regular(mode: u32): bool {
   return (mode & 61440 as u32) == 32768 as u32;
 }
 
-function is_fifo(mode: u32): boolean {
+function is_fifo(mode: u32): bool {
   return (mode & 61440 as u32) == 4096 as u32;
 }
 
-function is_tailable(mode: u32): boolean {
+function is_tailable(mode: u32): bool {
   let fmt = mode & 61440 as u32;
   return fmt == 32768 as u32 || fmt == 4096 as u32 || fmt == 49152 as u32 || fmt == 8192 as u32;
 }
@@ -509,13 +509,13 @@ function read_size(): i32 {
   return 8192;
 }
 
-struct Copy { o: gnu.Stream, pos: i64, ok: boolean }
+struct Copy { o: gnu.Stream, pos: i64, ok: bool }
 
-function dump_rest(own c: Copy, r: Reader, pretty: string, one: boolean, fatal: boolean): Copy {
+function dump_rest(own c: Copy, r: Reader, pretty: string, one: bool, fatal: bool): Copy {
   return dump_bytes(c, r, pretty, one, fatal, count_max());
 }
 
-function dump_bytes(own c: Copy, r: Reader, pretty: string, one: boolean, fatal: boolean, limit: u64): Copy {
+function dump_bytes(own c: Copy, r: Reader, pretty: string, one: bool, fatal: bool, limit: u64): Copy {
   let out = c;
   let remaining = limit;
   while (remaining > 0u64) {
@@ -846,7 +846,7 @@ function close_file(own f: File): File {
   return closed;
 }
 
-function tail_file(f: File, own o: gnu.Stream, s: Settings, show: boolean): (File, gnu.Stream) {
+function tail_file(f: File, own o: gnu.Stream, s: Settings, show: bool): (File, gnu.Stream) {
   let spec = f;
   let r = stdin();
   if (!spec.is_stdin) {
@@ -885,7 +885,7 @@ function tail_file(f: File, own o: gnu.Stream, s: Settings, show: boolean): (Fil
     Ok(st) => {
       if (!is_tailable(st.mode)) {
         ok = false;
-        let giving_up: boolean = !(s.retry && s.by_name);
+        let giving_up: bool = !(s.retry && s.by_name);
         let suffix = "";
         if (giving_up) {
           suffix = "; giving up on this name";
@@ -956,7 +956,7 @@ function recheck(own f: File, s: Settings): File {
     }
   } else if (!is_tailable(st.mode)) {
     ok = false;
-    let giving_up: boolean = !(s.retry && s.by_name);
+    let giving_up: bool = !(s.retry && s.by_name);
     let suffix = "";
     if (giving_up) {
       suffix = "; giving up on this name";
@@ -1003,7 +1003,7 @@ function recheck(own f: File, s: Settings): File {
   return spec;
 }
 
-function any_live(files: File[], s: Settings): boolean {
+function any_live(files: File[], s: Settings): bool {
   if (s.retry && s.by_name) {
     return true;
   }
@@ -1020,7 +1020,7 @@ function any_live(files: File[], s: Settings): boolean {
   return false;
 }
 
-function changed(f: File, st: FileStat): boolean {
+function changed(f: File, st: FileStat): bool {
   if (f.mode != st.mode) {
     return true;
   }
@@ -1030,7 +1030,7 @@ function changed(f: File, st: FileStat): boolean {
   return f.mtime != st.mtime || f.mtime_nsec != st.mtime_nsec;
 }
 
-function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: boolean): gnu.Stream {
+function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool): gnu.Stream {
   let out = o;
   let last = fs.len() - 1;
   let blocking = s.pids.len() == 0 && !s.by_name && fs.len() == 1 && fs[0].has_fd && !is_regular(fs[0].mode);
@@ -1165,7 +1165,7 @@ pub function main(): i32 {
   let s = Settings { count: 10 as u64, lines: true, from_start: false, forever: false, by_name: false, retry: false, header: header_auto(), term: 10, sleep_ms: 1000 as i64, max_unchanged: 5 as u64, pids: [], presume_pipe: false, debug: false };
 
   let scan = argv;
-  let ob: (boolean, Settings) = obsolete(argv, s);
+  let ob: (bool, Settings) = obsolete(argv, s);
   if (ob.0) {
     s = ob.1;
     scan = [];

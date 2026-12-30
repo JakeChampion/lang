@@ -30,7 +30,7 @@ pub struct Machine { g: state.Gba, title: string }
 const INTERRUPT: i32[] = [-382906353, -476052735, -493887488, -451874812, -390246385, -497094652];
 
 // The ROM `rom` has the header of a cartridge of this console.
-pub function fits(rom: [u8]): boolean {
+pub function fits(rom: [u8]): bool {
   return rom.len() >= 0xC0 && rom[0xB2] as i32 == 0x96;
 }
 
@@ -171,7 +171,7 @@ pub function sound(m: Machine): i32[] {
 
 // The program changed the memory of the cartridge after the last call of
 // `saved`.
-pub function unsaved(m: Machine): boolean {
+pub function unsaved(m: Machine): bool {
   return save.dirty(m.g);
 }
 
@@ -183,7 +183,7 @@ pub function saved(m: Machine): u8[] {
 
 // Puts the bytes of a file in the memory of the cartridge. The result is
 // false for a file of a different size.
-pub function restore(m: Machine, bytes: [u8]): boolean {
+pub function restore(m: Machine, bytes: [u8]): bool {
   if (!save.takes(m.g, bytes.len())) {
     return false;
   }
@@ -208,7 +208,7 @@ pub function snapshot(m: Machine): u8[] {
 
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of a ROM of this size.
-pub function resume(m: Machine, bytes: [u8]): boolean {
+pub function resume(m: Machine, bytes: [u8]): bool {
   if (bytes.len() != state.ROM + audio.STATE_BYTES) {
     return false;
   }

@@ -34,7 +34,7 @@ func ownedIfExpressionCases(t *testing.T, bin string, runner []string, dir strin
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			source := ownedIfDecls + `function work(flag: boolean, other: boolean): Box { let box = Box { values: [1u8] }; ` + tc.body + ` } function main(): i32 { return 0; }`
+			source := ownedIfDecls + `function work(flag: bool, other: bool): Box { let box = Box { values: [1u8] }; ` + tc.body + ` } function main(): i32 { return 0; }`
 			check := func(label string, ds []driverDiag) {
 				t.Helper()
 				if tc.want == "" && len(ds) == 0 {
@@ -74,7 +74,7 @@ func TestSelfHostOwnedIfExpressionWasm(t *testing.T) {
 
 func TestSelfHostOwnedIfExpressionRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	source := ownedIfDecls + `function work(flag: boolean): Box {
+	source := ownedIfDecls + `function work(flag: bool): Box {
   let box = Box { values: [7u8] };
   let next = if (flag) { take(box) } else { take(box) };
   return next;

@@ -38,7 +38,7 @@ pub function read(input: [u8], position: i64, extent: i64, distributions: [Distr
   return Ok(bits.Read { value: value, next: payload.next });
 }
 
-function contains(distribution: Distribution, value: u32): boolean {
+function contains(distribution: Distribution, value: u32): bool {
   if (distribution.width == 0) {
     return value == distribution.offset;
   }

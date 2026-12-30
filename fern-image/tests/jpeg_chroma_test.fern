@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/chroma";
 import "../packages/codecs/jpeg/planes";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -10,7 +10,7 @@ function plane(width: i32, height: i32, stride: i32, horizontal: i32, vertical: 
   return planes.SamplePlane { layout: planes.PlaneLayout { component: 201, width: width, height: height, stride: stride, bytes: stride * height, horizontal: horizontal, vertical: vertical }, data: data };
 }
 
-function equals(actual: [u8], expected: [u8]): boolean {
+function equals(actual: [u8], expected: [u8]): bool {
   if (actual.len() != expected.len()) {
     return false;
   }
@@ -22,7 +22,7 @@ function equals(actual: [u8], expected: [u8]): boolean {
   return true;
 }
 
-function row_equals(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32, filter: chroma.Filter, expected: [u8]): boolean {
+function row_equals(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32, filter: chroma.Filter, expected: [u8]): bool {
   return match (chroma.reconstruct_row(source, grid, y, filter, grid.width, never)) { Ok(v) => equals(v, expected), Err(_) => false };
 }
 
@@ -67,9 +67,9 @@ function fractional_and_crop(): test.TestOutcome {
   return test.assert_true(row_equals(cropped, odd, 0, chroma.Filter.Bilinear, [0 as u8, 25 as u8, 75 as u8, 125 as u8, 175 as u8]));
 }
 
-function rejects(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32, limit: i32, error: chroma.ChromaError): boolean {
+function rejects(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32, limit: i32, error: chroma.ChromaError): bool {
   let polls = cell_new(0);
-  let result = chroma.reconstruct_row(source, grid, y, chroma.Filter.Bilinear, limit, (): boolean => {
+  let result = chroma.reconstruct_row(source, grid, y, chroma.Filter.Bilinear, limit, (): bool => {
     polls.set(polls.get() + 1);
     return true;
   });
@@ -103,7 +103,7 @@ function ownership(): test.TestOutcome {
   let source = plane(2, 1, 2, 1, 1, [0 as u8, 200 as u8]);
   let grid = chroma.FrameGrid { width: 4, height: 1, max_horizontal: 2, max_vertical: 1 };
   let shared = cell_new(source);
-  let first = match (chroma.reconstruct_row(source, grid, 0, chroma.Filter.Bilinear, 4, (): boolean => {
+  let first = match (chroma.reconstruct_row(source, grid, 0, chroma.Filter.Bilinear, 4, (): bool => {
     let old = shared.get();
     shared.set(planes.SamplePlane { layout: old.layout, data: old.data.with(0, 255) });
     return false;
@@ -135,7 +135,7 @@ function cancellation(): test.TestOutcome {
 function cancellation_at(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32): test.TestOutcome {
   for filter in [chroma.Filter.Nearest, chroma.Filter.Bilinear] {
     let count = cell_new(0);
-    match (chroma.reconstruct_row(source, grid, y, filter, 257, (): boolean => {
+    match (chroma.reconstruct_row(source, grid, y, filter, 257, (): bool => {
       count.set(count.get() + 1);
       return false;
     })) {
@@ -149,7 +149,7 @@ function cancellation_at(source: planes.SamplePlane, grid: chroma.FrameGrid, y: 
     }
     for stop in 1..=count.get() {
       let seen = cell_new(0);
-      match (chroma.reconstruct_row(source, grid, y, filter, 257, (): boolean => {
+      match (chroma.reconstruct_row(source, grid, y, filter, 257, (): bool => {
         seen.set(seen.get() + 1);
         return seen.get() == stop;
       })) {

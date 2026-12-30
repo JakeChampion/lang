@@ -13,13 +13,13 @@ import (
 const ownedValueMatchDecls = `struct State { values: i32[] }
 struct Wrapper { state: State, selected: Option[i32] }
 function consume(own state: State): i32 { return state.values.len(); }
-function guard(own state: State): boolean { return state.values.len() > 0; }
+function guard(own state: State): bool { return state.values.len() > 0; }
 function take_bytes(own value: u8[]): i32 { return value.len(); }
 function take_handles(own value: Writer[]): i32 { return value.len(); }
 function copied(input: [u8]): u8[] { let result: u8[] = []; for byte in input { result = result.append(byte); } return result; }
 struct Held { out: Writer[], n: i32 }
 function step(own held: Held, n: i32): Held { return Held { ...held, n: n }; }
-function few(own held: Held): boolean { return held.n < 4; }
+function few(own held: Held): bool { return held.n < 4; }
 struct Pair { a: i32, b: i32 }
 struct Maybe { o: Option[i32], b: i32 }
 struct Kept { a: i32, held: Held }
@@ -55,7 +55,7 @@ func ownedValueMatchCases(t *testing.T, bin string, runner []string, dir string)
 		{"if-let-alternatives", "own held: Held, k: Result[i32, i32]", "Held", `held = if let Ok(n) | Err(n) = k { step(held, n) } else { held }; return held;`, false},
 		{"if-let-literal", "own held: Held, k: i32", "Held", `held = if let 1 | 2 = k { step(held, 1) } else { step(held, 2) }; return held;`, false},
 		{"if-let-literal-of-a-call", "own held: Held, k: i32", "Held", `held = if let 4 = k + 1 { step(held, 1) } else { step(held, 2) }; return held;`, false},
-		{"if-let-after-else", "own held: Held, k: Option[i32], on: boolean", "Held", `held = if (on) { step(held, 0) } else if let Some(n) = k { step(held, n) } else { held }; return held;`, false},
+		{"if-let-after-else", "own held: Held, k: Option[i32], on: bool", "Held", `held = if (on) { step(held, 0) } else if let Some(n) = k { step(held, n) } else { held }; return held;`, false},
 		{"if-let-tuple-payload", "own held: Held, k: Option[(i32, i32)]", "Held", `held = if let Some((1, n)) = k { step(held, n) } else { held }; return held;`, false},
 		{"if-let-nested-variant", "own held: Held, k: Option[Option[i32]]", "Held", `held = if let Some(Some(n)) = k { step(held, n) } else { held }; return held;`, false},
 		{"if-let-tuple", "own held: Held, k: (i32, i32)", "Held", `held = if let (1, n) | (n, 1) = k { step(held, n) } else { held }; return held;`, false},
@@ -78,8 +78,8 @@ func ownedValueMatchCases(t *testing.T, bin string, runner []string, dir string)
 		{"match-variant-arm-returns-borrowed", "own held: Held, other: Held, k: Option[i32]", "own Held", `held = match (k) { Some(n) => step(held, n), None => { return other; } }; return held;`, true},
 		{"match-variant-arm-breaks", "own held: Held, ks: Option[i32][]", "Held", `for k in ks { held = match (k) { Some(n) => step(held, n), None => { break; } }; } return held;`, false},
 		{"match-struct-arm-returns-borrowed", "own held: Held, other: Held, p: Pair", "own Held", `held = match (p) { Pair { a: 1, b } => step(held, b), _ => { return other; } }; return held;`, true},
-		{"if-branch-exits", "own held: Held, on: boolean", "Held", `held = if (on) { step(held, 1) } else { exit(3); }; return held;`, false},
-		{"if-branch-exits-other-borrows", "own held: Held, other: Held, on: boolean", "Held", `held = if (on) { other } else { exit(3); }; return held;`, true},
+		{"if-branch-exits", "own held: Held, on: bool", "Held", `held = if (on) { step(held, 1) } else { exit(3); }; return held;`, false},
+		{"if-branch-exits-other-borrows", "own held: Held, other: Held, on: bool", "Held", `held = if (on) { other } else { exit(3); }; return held;`, true},
 		{"match-struct-one-arm", "own held: Held, p: Pair", "Held", `held = match (p) { Pair { a, b } => step(held, a + b) }; return held;`, false},
 		{"match-struct-returned", "own held: Held, p: Pair", "own Held", `return match (p) { Pair { a: 1, b } => step(held, b), _ => step(held, 2) };`, false},
 		{"match-struct-statement", "own held: Held, p: Pair", "i32", `let n = 0; match (p) { Pair { a: 1, b } => { n = step(held, b).n; }, _ => { n = step(held, 1).n; } } return n;`, false},

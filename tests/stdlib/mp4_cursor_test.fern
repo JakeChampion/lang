@@ -75,7 +75,7 @@ function drain(own state: cursor.Cursor, input: memory.Source, want: mp4.Decoded
   return Err("cursor did not finish");
 }
 
-function outcome(own event: cursor.BufferEvent, old: [f32], want: mp4.Decoded, position: i64): Result[(f32[], i64, boolean), string] {
+function outcome(own event: cursor.BufferEvent, old: [f32], want: mp4.Decoded, position: i64): Result[(f32[], i64, bool), string] {
   match (event) {
     cursor.BufferPending(value) => {
       unchanged(value, old, 0)?;

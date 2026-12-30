@@ -33,7 +33,7 @@ pub function (s: Schedule) part(first: i64, stride: i64): Schedule {
 }
 
 // Whether the requests have times at which they are due.
-pub function (s: Schedule) timed(): boolean {
+pub function (s: Schedule) timed(): bool {
   return s.rate.is_some() || s.burst > 0;
 }
 

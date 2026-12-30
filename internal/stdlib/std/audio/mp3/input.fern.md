@@ -95,7 +95,7 @@ function consume(own state: Input, count: i32): Result[Input, source.ReadError] 
   return Ok(Input { ...state, buffer: state.buffer.advance(count)?, offset: offset });
 }
 
-function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoError]): Result[(Input, boolean), source.ReadError] {
+function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoError]): Result[(Input, bool), source.ReadError] {
   let (buffer, ready) = state.buffer.ensure(count, read)?;
   if (!ready && buffer.eof) {
     return Err(audio_error(pcm.Truncated));
@@ -223,7 +223,7 @@ function frame_header(own ready: Input): Result[(Input, ReadEvent), source.ReadE
   return framed(ready, h);
 }
 
-function declared_complete(state: Input): boolean {
+function declared_complete(state: Input): bool {
   return match (state.info) { Some(info) => info.declared_frames != 0u32 && state.encoded_frames == info.declared_frames as i64, None => false };
 }
 

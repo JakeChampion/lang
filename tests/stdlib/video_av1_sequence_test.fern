@@ -7,7 +7,7 @@ import "std/test";
 import "video_av1_sequence_vectors" as vectors;
 import "video_av1_sequence_fields" as fields;
 
-function wrap(payload: [u8], extension: boolean): u8[] {
+function wrap(payload: [u8], extension: bool): u8[] {
   let out: u8[] = if (extension) { [14, 0] } else { [10] };
   out = leb128.uleb_u32(out, payload.len() as u32);
   for byte in payload {
@@ -27,7 +27,7 @@ function field(bytes: u8[], at: i32, width: i32, value: u32): u8[] {
   return bytes;
 }
 
-function header_error(bytes: [u8]): boolean {
+function header_error(bytes: [u8]): bool {
   return match (sequence.inspect(bytes, frame.default_limits())) { Err(frame.Header) => true, _ => false };
 }
 

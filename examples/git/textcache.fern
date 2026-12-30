@@ -16,7 +16,7 @@ pub function ref_name(driver: string): string {
   if (driver == "" || driver.contains("@{")) {
     return "";
   }
-  if (driver.bytes().any((b: u8): boolean => b <= 32 || b == 127 || __memchr("~^:?*[\\/", b as i32, 0) >= 0)) {
+  if (driver.bytes().any((b: u8): bool => b <= 32 || b == 127 || __memchr("~^:?*[\\/", b as i32, 0) >= 0)) {
     return "";
   }
   return "refs/notes/textconv/" + driver;
@@ -37,7 +37,7 @@ function root(r: refs.Repo, s: store.Store, name: string, command: string): stri
   return if (c.message.trim() == command) { c.tree } else { "" };
 }
 
-function fanout(part: string, key: string, directory: boolean): boolean {
+function fanout(part: string, key: string, directory: bool): bool {
   return directory && part.len() == 2 && key.len() > 2 && key.starts_with(part);
 }
 
@@ -134,7 +134,7 @@ pub function put(r: refs.Repo, name: string, command: string, oid: string, outpu
 function identity(r: refs.Repo, role: string): Result[string, string] {
   let name = env("GIT_" + role + "_NAME").unwrap_or(r.config.get("user.name").unwrap_or(""));
   let email = env("GIT_" + role + "_EMAIL").unwrap_or(r.config.get("user.email").unwrap_or(env("EMAIL").unwrap_or("")));
-  if (name == "" || email == "" || (name + email).bytes().any((b: u8): boolean => b < 32 || b == b'<' || b == b'>')) {
+  if (name == "" || email == "" || (name + email).bytes().any((b: u8): bool => b < 32 || b == b'<' || b == b'>')) {
     return Err("invalid cache commit identity");
   }
   return Ok(name + " <" + email + "> " + clock.now().sec.to_string() + " +0000\n");

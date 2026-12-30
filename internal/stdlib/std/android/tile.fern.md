@@ -142,7 +142,7 @@ A callback can be the first call into a new process. Each callback that can come
 <<the service>>=
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
-function begin(e: jni.Env): boolean {
+function begin(e: jni.Env): bool {
   if (e.is_null()) {
     return false;
   }
@@ -164,7 +164,7 @@ function end(e: jni.Env): void {
 // Starts the loop of the app with no activity, or holds the live loop,
 // until `destroyed`. It is false for a service after its onDestroy, which
 // holds no loop.
-function hold(e: jni.Env, service: usize, thread_main: usize): boolean {
+function hold(e: jni.Env, service: usize, thread_main: usize): bool {
   if (android.service_ended(e, service)) {
     return false;
   }
@@ -255,7 +255,7 @@ const PENDING_FLAGS: i32 = 201326592;
 // numbers below it.
 const PENDING_OPEN: i32 = 256;
 
-function opened(e: jni.Env, c: bindings.Classes, service: bindings.TileService, action: string): Result[boolean, jni.JavaError] {
+function opened(e: jni.Env, c: bindings.Classes, service: bindings.TileService, action: string): Result[bool, jni.JavaError] {
   let context = service.as_context();
   let manager = c.context.get_package_manager(e, context)?;
   if (manager.is_null()) {
@@ -278,7 +278,7 @@ function opened(e: jni.Env, c: bindings.Classes, service: bindings.TileService, 
 // Closes the Quick Settings panel, and starts the first activity of the app
 // with the action `action`. Call it in the onClick of the service. It is
 // false when Android did not start the activity.
-pub function open(e: jni.Env, service: usize, action: string): boolean {
+pub function open(e: jni.Env, service: usize, action: string): bool {
   if (!begin(e)) {
     return false;
   }
@@ -306,7 +306,7 @@ pub function open(e: jni.Env, service: usize, action: string): boolean {
 ```fern
 <<the loop>>=
 // Makes the tile `t` show `look`. It is false when Android did not get it.
-pub function show(ctx: usize, t: Tile, look: Look): boolean {
+pub function show(ctx: usize, t: Tile, look: Look): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;

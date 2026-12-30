@@ -12,14 +12,14 @@ pub const MAX_PIXELS: i32 = 8388608;
 // was lost: the viewer shows no frame until a key frame comes. `error` is
 // the code of an Error message from the host, or 0.
 pub struct Viewer {
-  greeted: boolean,
-  closed: boolean,
-  can_send_input: boolean,
+  greeted: bool,
+  closed: bool,
+  can_send_input: bool,
   format: frame.Format,
   depth: i32,
   pixels: u32[],
   next: u32,
-  waits_for_key: boolean,
+  waits_for_key: bool,
   shown: i64,
   dropped: i64,
   error: u16,

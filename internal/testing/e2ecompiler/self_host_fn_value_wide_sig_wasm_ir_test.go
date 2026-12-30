@@ -13,7 +13,7 @@ var fnValueWideSigCases = []struct {
 	name string
 	src  string
 }{
-	{"wide-param-loop", `function sweep(n: i64, prop: (i64) => boolean): i64 {
+	{"wide-param-loop", `function sweep(n: i64, prop: (i64) => bool): i64 {
     let s: i64 = 1;
     while (s <= n) {
         if (!prop(s)) { return s; }

@@ -24,7 +24,7 @@ function timed(own h: session.Held, prompt: string, limit: i32): Timed {
   let count = cell_new(0);
   let text = cell_new("");
   let failed = cell_new("");
-  let after = session.answer(h, session.request_of(prompt, limit, sample.greedy()), (part: u8[]): boolean => {
+  let after = session.answer(h, session.request_of(prompt, limit, sample.greedy()), (part: u8[]): bool => {
     if (part[0] == 1u8) {
       if (first.get() < 0i64) {
         first.set(clock.monotonic_nanos() / 1000000i64 - start);
@@ -36,7 +36,7 @@ function timed(own h: session.Held, prompt: string, limit: i32): Timed {
       failed.set(utf8.from_bytes_lossy(part.slice(1, part.len())));
     }
     return true;
-  }, (): boolean => true);
+  }, (): bool => true);
   return Timed { h: after, text: text.get(), first: first.get(), tokens: count.get(), failed: failed.get() };
 }
 

@@ -83,7 +83,7 @@ function main(): i32 { let m: Map[string, i64] = map_new(4); m = m.insert("abc",
 			`struct H { f: () => i64 } function main(): i32 { let xs: (i64, string)[] = [(5000000000i64, "abc")]; for (n, text) in xs { let h = H { f: (): i64 => { return n + text.len(); } }; return (h.f() - 4999999961i64) as i32; } return 1; }`,
 			42, ".Lssa_main"},
 		{"forin-nested-tuple-capture",
-			`struct H { f: () => i64 } function main(): i32 { let xs: ((i64, string), boolean)[] = [((5000000000i64, "abc"), true)]; for ((n, text), flag) in xs { let h = H { f: (): i64 => { if (flag) { return n + text.len(); } return 0; } }; return (h.f() - 4999999961i64) as i32; } return 1; }`,
+			`struct H { f: () => i64 } function main(): i32 { let xs: ((i64, string), bool)[] = [((5000000000i64, "abc"), true)]; for ((n, text), flag) in xs { let h = H { f: (): i64 => { if (flag) { return n + text.len(); } return 0; } }; return (h.f() - 4999999961i64) as i32; } return 1; }`,
 			42, ".Lssa_main"},
 	}
 	for _, tc := range cases {
