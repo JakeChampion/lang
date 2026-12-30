@@ -174,7 +174,7 @@ function test_compressible(): test.TestOutcome {
 
 function handler(req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
   use req <- compress.compressed(req);
-  return Ok(html());
+  Ok(html())
 }
 
 function test_middleware(): test.TestOutcome {

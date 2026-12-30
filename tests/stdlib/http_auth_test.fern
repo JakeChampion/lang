@@ -17,7 +17,7 @@ function by_token(token: string): Option[string] {
 
 function whoami(req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
   use user <- auth.bearer(req, by_token);
-  return Ok(http.ok("you are " + user));
+  Ok(http.ok("you are " + user))
 }
 
 function summary(resp: HttpResponse): string {
@@ -48,7 +48,7 @@ function by_password(user: string, password: string): Option[string] {
 
 function admin(req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
   use user <- auth.basic(req, "api \"v2\"", by_password);
-  return Ok(http.ok("hello " + user));
+  Ok(http.ok("hello " + user))
 }
 
 function basic_header(text: string): string {

@@ -39,7 +39,7 @@ function essay(req: HttpRequest, params: router.Params, plat: platform.Host): Re
   for i in 0..40 {
     text += f"Line {i}: the quick brown fox jumps over the lazy dog.\n";
   }
-  return Ok(http.text(200, text).with_header("Content-Type", "text/plain; charset=utf-8"));
+  Ok(http.text(200, text).with_header("Content-Type", "text/plain; charset=utf-8"))
 }
 
 function files(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {

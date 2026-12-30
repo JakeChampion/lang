@@ -162,7 +162,7 @@ function whoami(req: HttpRequest, params: router.Params, plat: platform.Host): R
   use req1 <- stamped(req, plat);
   use req2 <- gated(req1, plat);
   let who = req2.headers.get("x-request-id").ok_or(http.fail(500, "unstamped"))?;
-  return Ok(http.ok("request " + who));
+  Ok(http.ok("request " + who))
 }
 
 function test_middleware_chain(): test.TestOutcome {

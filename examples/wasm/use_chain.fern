@@ -20,7 +20,7 @@ function chain(start: i32): Option[i32] {
   use b <- maybe_double(a);
   use c <- maybe_double(b);
   use d <- maybe_plus2(c);
-  return Some(d);
+  Some(d)
 }
 
 function main(): i32 {

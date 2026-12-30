@@ -348,7 +348,7 @@ function test_a_handler_runs_over_the_simulation(): test.TestOutcome {
 
 function __user(req: HttpRequest, params: router.Params, plat: sim_platform.SimPlatform): Result[HttpResponse, dyn http.ToResponse] {
   use logged <- accesslog.logged(req, plat);
-  return Ok(http.ok("user " + params.values[0]));
+  Ok(http.ok("user " + params.values[0]))
 }
 
 function test_router_served_in_memory(): test.TestOutcome {

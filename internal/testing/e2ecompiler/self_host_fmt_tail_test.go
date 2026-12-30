@@ -190,7 +190,7 @@ function each(f: (i32) => i32): i32 {
 
 function used(): i32 {
   use n <- each();
-  return n + 1;
+  n + 1
 }
 
 function trusted(b: u8[]): i32 {

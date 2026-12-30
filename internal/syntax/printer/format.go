@@ -1125,25 +1125,14 @@ func (f *formatter) formatFuncBody(blk *ast.Block, depth int, tail bool) {
 // line after. With tail, the last `return e;` is written as the tail `e`.
 func (f *formatter) formatFuncLines(stmts []ast.Stmt, depth, after int, tail bool) {
 	if !tail {
-		f.formatStmtLines(stmts, depth, after, 0)
-		return
-	}
-	n := len(stmts) - 1
-	if m, ok := stmts[n].(*ast.Match); ok && m.Origin == ast.OriginLetElse && len(m.Arms) >= 2 {
-		f.formatStmtLines(stmts[:n], depth, after, m.P.Line)
-		if n > 0 {
-			f.b.WriteByte('\n')
-			after = stmts[n-1].Pos().Line
-		}
-		if after > 0 && after != m.P.Line && f.blankBefore(m.P.Line) {
-			f.b.WriteByte('\n')
-		}
-		f.drainLeading(m.P.Line, depth)
-		f.indent(depth)
-		f.formatLetElse(m, depth, true)
+		f.formatStmtLines(stmts, depth, after, 0, false)
 		return
 	}
 	stmts, value := splitTail(stmts)
+	if value == nil {
+		f.formatStmtLines(stmts, depth, after, 0, true)
+		return
+	}
 	f.formatBodyContent(stmts, value, depth, after, true)
 }
 
@@ -1179,8 +1168,9 @@ func (f *formatter) formatEmptyBlock(blk *ast.Block, depth int) {
 
 // formatStmtLines writes one statement to a line. after is the line of the
 // statement that the first one follows, or 0 when it opens a block. end is the
-// line of the value that follows the last one, or 0.
-func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth, after, end int) {
+// line of the value that follows the last one, or 0. With tail, the last
+// statement ends the body of a function that gives a value.
+func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth, after, end int, tail bool) {
 	for i := 0; i < len(stmts); i++ {
 		s := stmts[i]
 		if i > 0 {
@@ -1192,8 +1182,8 @@ func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth, after, end int) {
 			f.b.WriteByte('\n')
 		}
 		if fd, ok := s.(*ast.FuncDecl); ok && fd.UseSource != nil && i+1 < len(stmts) && returnsCall(stmts[i+1], fd.UseSource) {
-			f.formatUse(fd, depth)
 			i++
+			f.formatUse(fd, depth, tail && i == len(stmts)-1)
 			continue
 		}
 		next := end
@@ -1201,7 +1191,7 @@ func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth, after, end int) {
 			next = stmts[i+1].Pos().Line
 		}
 		restore := f.limitTo(next)
-		f.formatStmtLine(s, depth)
+		f.formatStmtLine(s, depth, tail && i == len(stmts)-1)
 		restore()
 	}
 }
@@ -1211,7 +1201,7 @@ func returnsCall(s ast.Stmt, call *ast.Call) bool {
 	return ok && r.Value == ast.Expr(call)
 }
 
-func (f *formatter) formatUse(fd *ast.FuncDecl, depth int) {
+func (f *formatter) formatUse(fd *ast.FuncDecl, depth int, tail bool) {
 	f.drainLeading(fd.P.Line, depth)
 	f.indent(depth)
 	f.b.WriteString("use ")
@@ -1228,13 +1218,17 @@ func (f *formatter) formatUse(fd *ast.FuncDecl, depth int) {
 	f.emitTrailing(fd.P.Line)
 	if fd.Body != nil && len(fd.Body.Stmts) > 0 {
 		f.b.WriteByte('\n')
-		f.formatStmtLines(fd.Body.Stmts, depth, fd.P.Line, 0)
+		f.formatFuncLines(fd.Body.Stmts, depth, fd.P.Line, tail)
 	}
 }
 
-func (f *formatter) formatStmtLine(s ast.Stmt, depth int) {
+func (f *formatter) formatStmtLine(s ast.Stmt, depth int, tail bool) {
 	f.drainLeading(s.Pos().Line, depth)
 	f.indent(depth)
+	if m, ok := s.(*ast.Match); ok && m.Origin == ast.OriginLetElse && len(m.Arms) >= 2 {
+		f.formatLetElse(m, depth, tail)
+		return
+	}
 	f.formatStmt(s, depth)
 	if isSingleLineStmt(s) {
 		f.emitAfter(s.Pos().Line)
@@ -1349,7 +1343,7 @@ func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, af
 	if tail != nil {
 		ln = firstLine(tail)
 	}
-	f.formatStmtLines(stmts, depth, after, ln)
+	f.formatStmtLines(stmts, depth, after, ln, false)
 	if tail == nil {
 		return
 	}
@@ -1375,18 +1369,18 @@ func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, af
 // is a statement, so a longer value that starts with one has parentheses. With
 // operand, a tail that starts with an operator is a `return`.
 func (f *formatter) formatTail(tail ast.Expr, operand bool) {
-	start := f.b.Len()
+	outer := f.b
+	f.b = strings.Builder{}
 	f.formatExpr(tail, 0)
-	text := f.b.String()
-	head, value := text[:start], text[start:]
+	value := f.b.String()
+	f.b = outer
 	if _, block := asBlock(tail); !block && strings.HasPrefix(value, "unsafe {") {
 		value = "(" + value + ")"
 	}
 	if operand && strings.IndexByte("([-", value[0]) >= 0 {
 		value = "return " + value + ";"
 	}
-	f.b.Reset()
-	f.b.WriteString(head + value)
+	f.b.WriteString(value)
 }
 
 // takesOperand is true when a value on the next line can continue s: a match,

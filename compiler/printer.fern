@@ -2436,7 +2436,7 @@ function as_use(e: ast.Expr): Option[UseSugar] {
   None
 }
 
-function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
+function print_use(us: UseSugar, line: i32, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   let out = "use " + parser.written_name(us.name);
   if us.type_name.len() > 0 {
     out = out + ": " + us.type_name;
@@ -2448,7 +2448,7 @@ function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
     out += tr;
     g = g0;
   }
-  let (rest, gr) = print_rest(us.body, line, false, depth, g);
+  let (rest, gr) = print_rest(us.body, line, tail, depth, g);
   (out + rest, gr)
 }
 
@@ -2898,7 +2898,7 @@ function print_stmt_body(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string,
       }
       match as_use(r.value) {
         Some(us) => {
-          return print_use(us, r.line, depth, f);
+          return print_use(us, r.line, tail, depth, f);
         },
         None => {}
       }

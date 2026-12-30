@@ -23,24 +23,24 @@ function area(s: Shape, k: i32): f64 {
     a
   };
   let c = match k { 0 => 1.0, _ => 2.0 };
-  return a + b + c;
+  a + b + c
 }
 `},
 		{"or-pattern group and guard", `enum Op { Add, Sub, Mul, Div }
 
 function rank(o: Op, n: i32): i32 {
-  return match o {
+  match o {
     Add | Sub => 1,
     Mul when n > 0 => 2,
     _ => 3,
-  };
+  }
 }
 `},
 		{"arms that share a line", `function pick(k: i32): i32 {
-  return match k {
+  match k {
     0 => 10, 1 => 11,
     _ => 12,
-  };
+  }
 }
 `},
 		{"block-bodied arm", `function grow(k: i32): i32 {
@@ -52,19 +52,19 @@ function rank(o: Op, n: i32): i32 {
     },
     _ => k,
   };
-  return v;
+  v
 }
 `},
 		{"nested value match", `enum Shape { Circle(f64), Square(f64) }
 
 function size(s: Shape, k: i32): f64 {
-  return match s {
+  match s {
     Circle(r) => match k {
       0 => r,
       _ => r * 2.0,
     },
     Square(w) => w,
-  };
+  }
 }
 `},
 		{"else-if chain", `function sign(k: i32): i32 {
@@ -75,7 +75,7 @@ function size(s: Shape, k: i32): f64 {
   } else {
     0
   };
-  return s;
+  s
 }
 `},
 		{"if let", `function unwrap(o: Option[i32]): i32 {
@@ -84,21 +84,21 @@ function size(s: Shape, k: i32): f64 {
   } else {
     0
   };
-  return v;
+  v
 }
 `},
 		{"one line", `function pick(k: i32, o: Option[i32]): i32 {
   let a = match k { 0 => 1, _ => 2 };
   let b = if k > 0 { let t = k * 2; t + 1 } else { k };
   let c = if let Some(x) = o { x } else { 0 };
-  return a + b + c;
+  a + b + c
 }
 `},
 		{"scrutinee on several lines", `function pick(k: i32): i32 {
   let d = match pick(
     k,
   ) { 0 => 1, _ => 2 };
-  return d;
+  d
 }
 `},
 		{"let-else in a value branch", `enum Shape { Circle(i32), Square(i32), Dot }
@@ -116,11 +116,11 @@ function two(a: Option[i32], b: Option[i32]): i32 {
     let z = x + y;
     z * 2
   };
-  return r;
+  r
 }
 
 function arm(x: Shape): Result[i32, string] {
-  return match x {
+  match x {
     Shape.Dot => Err("dot"),
     _ => {
       let Shape.Circle(c) | Shape.Square(c) = x else {
@@ -128,7 +128,7 @@ function arm(x: Shape): Result[i32, string] {
       };
       Ok(c * 2)
     },
-  };
+  }
 }
 `},
 	} {

@@ -4783,7 +4783,9 @@ function parse_lambda_body(p: Par, void_branches: bool): (ast.Stmt[], Par) {
   (lb_body, p)
 }
 
-function parse_use_stmt(p: Par, body: ast.Stmt[]): (ast.Stmt[], Par) {
+// parse_use_stmt reads a `use` and the statements after it, which are the body
+// of its callback. That body ends as the block around it does.
+function parse_use_stmt(p: Par, body: ast.Stmt[], tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
   let ustart = p.pos;
   let uline = p.peek_line();
   let ucol = p.peek_col();
@@ -4823,7 +4825,7 @@ function parse_use_stmt(p: Par, body: ast.Stmt[]): (ast.Stmt[], Par) {
   let (usrc_expr, usrc_p) = parse_expr(p);
   p = usrc_p;
   p = p.end_of(usrc_expr);
-  let (rest_body, rest_p) = parse_block_body(p, false);
+  let (rest_body, rest_p) = parse_block_body_mode(p, tail_value, discard_tail, void_branches);
   p = rest_p;
   let cbparam = ast.ParamDecl { recv: false, name: uname, type_name: utype, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
   let cbparams: ast.ParamDecl[] = [cbparam];
@@ -4844,7 +4846,7 @@ function parse_block_body_nested(p: Par, tail_value: bool, discard_tail: bool, v
   let body: ast.Stmt[] = [];
   while p.peek_punct() != "}" && !p.at_end() {
     if p.peek_keyword() == "use" {
-      return parse_use_stmt(p, body);
+      return parse_use_stmt(p, body, tail_value, discard_tail, void_branches);
     }
     if (discard_tail || void_branches) && (p.peek_keyword() == "if" || p.peek_keyword() == "match") {
       let (stmt, next) = parse_stmt(p);
