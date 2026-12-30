@@ -3887,8 +3887,10 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
   let nimpls = mod.impls;
   let done = parser.no_insts();
   let lineage = Lineage { parents: [] }.reach(ins, -1);
-  let wi = 0;
-  while wi < ins.inames.len() {
+  let next = 0;
+  while next < ins.inames.len() {
+    let wi = next;
+    next += 1;
     lineage = lineage.reach(ins, wi - 1);
     let base = ins.inames[wi];
     let key = ins.itypes[wi];
@@ -3896,7 +3898,6 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
       return MonoPass { mod: mod, grown: base };
     }
     if done.ihas(base, key) {
-      wi += 1;
       continue;
     }
     done = done.iadd(base, key);
@@ -3904,7 +3905,6 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
       let cm = ms_clone_method(on_call_template(mod.funcs, base), key, gstructs, mod, sfns, ins);
       ins = cm.fins;
       nfuncs = nfuncs.append(cm.ffn);
-      wi += 1;
       continue;
     }
     let idx = parser.gstruct_index(gstructs, base);
@@ -3941,7 +3941,6 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
       nfuncs = cms.fns;
       nimpls = util.append_all(nimpls, instance_impls(mod.impls, base, cts, mang));
     }
-    wi += 1;
   }
 
   return MonoPass { mod: ast.Module { ...mod, funcs: nfuncs, structs: nstructs, impls: nimpls }, grown: "" };
