@@ -8,7 +8,7 @@ import "./internet";
 import "./lan";
 import "./node";
 import "./rooms";
-import "./secure";
+import "../secure";
 import "./session";
 import "./voice";
 

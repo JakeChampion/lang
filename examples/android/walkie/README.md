@@ -145,7 +145,7 @@ with the freezer of cached apps off. It taps MATCH in each copy, holds the
 talk button of each, presses BACK in one copy, and reads the result in
 logcat.
 
-## `control.fern`
+## `../tcp.fern`
 
 The control stream of a Wi-Fi Direct group. When the group forms, the group
 owner listens on TCP port 47120, and the other phone connects to it. The key
@@ -155,7 +155,7 @@ voice stay on UDP, because a late voice frame has no use.
 
 When the connection closes, the phone loses its peer at once. It does not
 wait 5 seconds for the heartbeats. The other phone connects again each
-second while it has no connection. `control_test.fern` tests the frames, and
+second while it has no connection. `tcp_test.fern` tests the frames, and
 a connection on the loopback address.
 
 ## `direct.fern`
@@ -229,7 +229,7 @@ thus shows an error that the peer uses another audio codec.
 `voice_test.fern` checks the round trip, the rate, the packet format, the
 concealment and the use of the copy.
 
-## `secure.fern`
+## `../secure.fern`
 
 The secure channel. Its key exchange is a hybrid of ephemeral X25519 and
 ML-KEM-768. The initiator commits to its X25519 key before it sees the other
