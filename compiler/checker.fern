@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./monofns";
 import "./typesubst";
 import "./instkey";
 import "./reserved";
@@ -49079,7 +49080,7 @@ struct Clones { funcs: ast.FuncDecl[], written: util.Diag[], refused: string[], 
 
 // What the instances are made from. `written` holds the generic functions
 // before the checker gives a local the type of its value.
-struct InstSource { written: Templates, env: ModuleEnv, msc: Scope, gens: Templates, mf: parser.MFns }
+struct InstSource { written: Templates, env: ModuleEnv, msc: Scope, gens: Templates, mf: monofns.MFns }
 
 // The type variables of the template of fd. A function that is not generic
 // has none.
@@ -49123,7 +49124,7 @@ function instantiated_clones(mod: ast.Module, source: ast.Module, env: ModuleEnv
       calls = body_insts(fd, env, msc, gens, calls);
     }
   }
-  let from = InstSource { written: generic_funcs(source, msc), env: env, msc: msc, gens: gens, mf: parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls) };
+  let from = InstSource { written: generic_funcs(source, msc), env: env, msc: msc, gens: gens, mf: monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls) };
   return make_instances(calls, from, made);
 }
 
