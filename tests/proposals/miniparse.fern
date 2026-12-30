@@ -43,7 +43,7 @@ function keywords(): string[] {
 function is_keyword(w: string): bool {
   let ks = keywords();
   for i in 0..ks.len() {
-    if (ks[i] == w) {
+    if ks[i] == w {
       return true;
     }
   }
@@ -65,30 +65,30 @@ function lex(src: string): Lexed {
   let i = 0;
   let line = 1;
   let col = 1;
-  while (i < src.len()) {
+  while i < src.len() {
     let b = src[i] as i32;
-    if (b == 10) {
+    if b == 10 {
       line += 1;
       col = 1;
       i += 1;
       continue;
     }
-    if (b == 32 || b == 9 || b == 13) {
+    if b == 32 || b == 9 || b == 13 {
       col += 1;
       i += 1;
       continue;
     }
-    if (b == 35) {
-      while (i < src.len() && src[i] as i32 != 10) {
+    if b == 35 {
+      while i < src.len() && src[i] as i32 != 10 {
         i += 1;
         col += 1;
       }
       continue;
     }
-    if (is_digit(b)) {
+    if is_digit(b) {
       let start = i;
       let v = 0;
-      while (i < src.len() && is_digit(src[i] as i32)) {
+      while i < src.len() && is_digit(src[i] as i32) {
         v = v * 10 + (src[i] as i32 - 48);
         i += 1;
       }
@@ -100,14 +100,14 @@ function lex(src: string): Lexed {
       col += i - start;
       continue;
     }
-    if (is_ident_start(b)) {
+    if is_ident_start(b) {
       let start2 = i;
-      while (i < src.len() && is_ident_part(src[i] as i32)) {
+      while i < src.len() && is_ident_part(src[i] as i32) {
         i += 1;
       }
       let word = slice_unchecked(src, start2, i).to_owned();
       let k = tk_ident();
-      if (is_keyword(word)) {
+      if is_keyword(word) {
         k = tk_keyword();
       }
       toks = toks.append(Token {
@@ -120,7 +120,7 @@ function lex(src: string): Lexed {
     let matched = false;
     let twos = two_char_ops();
     for k in 0..twos.len() {
-      if (!matched && i + 2 <= src.len() && slice_unchecked(src, i, i + 2) == twos[k]) {
+      if !matched && i + 2 <= src.len() && slice_unchecked(src, i, i + 2) == twos[k] {
         toks = toks.append(Token {
           kind: tk_punct(), text: twos[k],
           value: 0, line: line, col: col,
@@ -130,12 +130,12 @@ function lex(src: string): Lexed {
         matched = true;
       }
     }
-    if (matched) {
+    if matched {
       continue;
     }
     let ones = one_char_ops();
     for k in 0..ones.len() {
-      if (!matched && slice_unchecked(src, i, i + 1) == ones[k]) {
+      if !matched && slice_unchecked(src, i, i + 1) == ones[k] {
         toks = toks.append(Token {
           kind: tk_punct(), text: ones[k],
           value: 0, line: line, col: col,
@@ -145,7 +145,7 @@ function lex(src: string): Lexed {
         matched = true;
       }
     }
-    if (matched) {
+    if matched {
       continue;
     }
     return Lexed { tokens: [], error: "unexpected character", line: line, col: col };
@@ -179,7 +179,7 @@ function failed(p: P): bool {
 }
 
 function fail(p: P, msg: string): P {
-  if (failed(p)) {
+  if failed(p) {
     return p;
   }
   let t = p.toks[p.pos];
@@ -205,10 +205,10 @@ function advance(p: P): P {
 }
 
 function expect_punct(p: P, s: string): P {
-  if (failed(p)) {
+  if failed(p) {
     return p;
   }
-  if (!at_punct(p, s)) {
+  if !at_punct(p, s) {
     return fail(p, "expected \"" + s + "\"");
   }
   return advance(p);
@@ -237,13 +237,13 @@ function parse_factor(p: P): ExprResult {
 }
 
 function parse_next_level(p: P, level: i32): ExprResult {
-  if (level == 1) {
+  if level == 1 {
     return parse_comparison(p);
   }
-  if (level == 2) {
+  if level == 2 {
     return parse_term(p);
   }
-  if (level == 3) {
+  if level == 3 {
     return parse_factor(p);
   }
   return parse_unary(p);
@@ -251,23 +251,23 @@ function parse_next_level(p: P, level: i32): ExprResult {
 
 function parse_binary_level(p: P, ops: string[], level: i32): ExprResult {
   let r = parse_next_level(p, level);
-  if (failed(r.p)) {
+  if failed(r.p) {
     return r;
   }
   let cur = r.p;
   let lhs = r.e;
-  while (true) {
+  while true {
     let op = "";
     for k in 0..ops.len() {
-      if (op.len() == 0 && at_punct(cur, ops[k])) {
+      if op.len() == 0 && at_punct(cur, ops[k]) {
         op = ops[k];
       }
     }
-    if (op.len() == 0) {
+    if op.len() == 0 {
       break;
     }
     let rhs = parse_next_level(advance(cur), level);
-    if (failed(rhs.p)) {
+    if failed(rhs.p) {
       return rhs;
     }
     lhs = Bin(op, lhs, rhs.e);
@@ -277,9 +277,9 @@ function parse_binary_level(p: P, ops: string[], level: i32): ExprResult {
 }
 
 function parse_unary(p: P): ExprResult {
-  if (at_punct(p, "-")) {
+  if at_punct(p, "-") {
     let inner = parse_unary(advance(p));
-    if (failed(inner.p)) {
+    if failed(inner.p) {
       return inner;
     }
     return ExprResult { p: inner.p, e: Neg(inner.e) };
@@ -289,15 +289,15 @@ function parse_unary(p: P): ExprResult {
 
 function parse_primary(p: P): ExprResult {
   let t = peek(p);
-  if (t.kind == tk_num()) {
+  if t.kind == tk_num() {
     return ExprResult { p: advance(p), e: Num(t.value) };
   }
-  if (t.kind == tk_ident()) {
+  if t.kind == tk_ident() {
     return ExprResult { p: advance(p), e: Var(t.text) };
   }
-  if (at_punct(p, "(")) {
+  if at_punct(p, "(") {
     let inner = parse_expr(advance(p));
-    if (failed(inner.p)) {
+    if failed(inner.p) {
       return inner;
     }
     let after = expect_punct(inner.p, ")");
@@ -312,13 +312,13 @@ struct BlockResult { p: P, body: Stmt[] }
 
 function parse_block(p: P): BlockResult {
   let cur = expect_punct(p, "{");
-  if (failed(cur)) {
+  if failed(cur) {
     return BlockResult { p: cur, body: [] };
   }
   let body: Stmt[] = [];
-  while (!at_punct(cur, "}") && peek(cur).kind != tk_eof()) {
+  while !at_punct(cur, "}") && peek(cur).kind != tk_eof() {
     let r = parse_stmt(cur);
-    if (failed(r.p)) {
+    if failed(r.p) {
       return BlockResult { p: r.p, body: [] };
     }
     body = body.append(r.s);
@@ -329,10 +329,10 @@ function parse_block(p: P): BlockResult {
 }
 
 function parse_stmt(p: P): StmtResult {
-  if (at_keyword(p, "var")) {
+  if at_keyword(p, "var") {
     let cur = advance(p);
     let name = peek(cur);
-    if (name.kind != tk_ident()) {
+    if name.kind != tk_ident() {
       return StmtResult {
         p: fail(cur, "expected a variable name"),
         s: Print(Num(0)),
@@ -340,34 +340,34 @@ function parse_stmt(p: P): StmtResult {
     }
     cur = expect_punct(advance(cur), "=");
     let r = parse_expr(cur);
-    if (failed(r.p)) {
+    if failed(r.p) {
       return StmtResult { p: r.p, s: Print(Num(0)) };
     }
     return StmtResult { p: expect_punct(r.p, ";"), s: Declare(name.text, r.e) };
   }
-  if (at_keyword(p, "print")) {
+  if at_keyword(p, "print") {
     let r2 = parse_expr(advance(p));
-    if (failed(r2.p)) {
+    if failed(r2.p) {
       return StmtResult { p: r2.p, s: Print(Num(0)) };
     }
     return StmtResult { p: expect_punct(r2.p, ";"), s: Print(r2.e) };
   }
-  if (at_keyword(p, "if")) {
+  if at_keyword(p, "if") {
     let c = expect_punct(advance(p), "(");
     let cond = parse_expr(c);
-    if (failed(cond.p)) {
+    if failed(cond.p) {
       return StmtResult { p: cond.p, s: Print(Num(0)) };
     }
     let afterc = expect_punct(cond.p, ")");
     let then_b = parse_block(afterc);
-    if (failed(then_b.p)) {
+    if failed(then_b.p) {
       return StmtResult { p: then_b.p, s: Print(Num(0)) };
     }
     let else_body: Stmt[] = [];
     let tail = then_b.p;
-    if (at_keyword(tail, "else")) {
+    if at_keyword(tail, "else") {
       let else_b = parse_block(advance(tail));
-      if (failed(else_b.p)) {
+      if failed(else_b.p) {
         return StmtResult { p: else_b.p, s: Print(Num(0)) };
       }
       else_body = else_b.body;
@@ -375,10 +375,10 @@ function parse_stmt(p: P): StmtResult {
     }
     return StmtResult { p: tail, s: If(cond.e, then_b.body, else_body) };
   }
-  if (at_keyword(p, "while")) {
+  if at_keyword(p, "while") {
     let w = expect_punct(advance(p), "(");
     let wc = parse_expr(w);
-    if (failed(wc.p)) {
+    if failed(wc.p) {
       return StmtResult { p: wc.p, s: Print(Num(0)) };
     }
     let afterw = expect_punct(wc.p, ")");
@@ -386,10 +386,10 @@ function parse_stmt(p: P): StmtResult {
     return StmtResult { p: wb.p, s: While(wc.e, wb.body) };
   }
   let lhs = peek(p);
-  if (lhs.kind == tk_ident()) {
+  if lhs.kind == tk_ident() {
     let a = expect_punct(advance(p), "=");
     let rv = parse_expr(a);
-    if (failed(rv.p)) {
+    if failed(rv.p) {
       return StmtResult { p: rv.p, s: Print(Num(0)) };
     }
     return StmtResult { p: expect_punct(rv.p, ";"), s: Assign(lhs.text, rv.e) };
@@ -401,14 +401,14 @@ struct Parsed { body: Stmt[], error: string, line: i32, col: i32 }
 
 function parse(src: string): Parsed {
   let lx = lex(src);
-  if (lx.error.len() > 0) {
+  if lx.error.len() > 0 {
     return Parsed { body: [], error: lx.error, line: lx.line, col: lx.col };
   }
   let cur = P { toks: lx.tokens, pos: 0, error: "", line: 0, col: 0 };
   let body: Stmt[] = [];
-  while (peek(cur).kind != tk_eof()) {
+  while peek(cur).kind != tk_eof() {
     let r = parse_stmt(cur);
-    if (failed(r.p)) {
+    if failed(r.p) {
       return Parsed { body: [], error: r.p.error, line: r.p.line, col: r.p.col };
     }
     body = body.append(r.s);
@@ -418,7 +418,7 @@ function parse(src: string): Parsed {
 }
 
 function print_expr(e: Expr): string {
-  match (e) {
+  match e {
     Num(v) => {
       return v.to_string();
     },
@@ -452,7 +452,7 @@ function print_block(body: Stmt[], depth: i32): string {
 
 function print_stmt(s: Stmt, depth: i32): string {
   let pad = indent(depth);
-  match (s) {
+  match s {
     Declare(n, e) => {
       return pad + "var " + n + " = " + print_expr(e) + ";\n";
     },
@@ -465,7 +465,7 @@ function print_stmt(s: Stmt, depth: i32): string {
     If(c, t, f) => {
       let out: string = pad + "if (" + print_expr(c) + ") {\n"
         + print_block(t, depth + 1) + pad + "}";
-      if (f.len() > 0) {
+      if f.len() > 0 {
         out = out + " else {\n" + print_block(f, depth + 1) + pad + "}";
       }
       return out + "\n";
@@ -485,7 +485,7 @@ struct Env { names: string[], values: i32[], output: i32[], steps: i32 }
 
 function env_get(env: Env, name: string): i32 {
   for i in 0..env.names.len() {
-    if (env.names[i] == name) {
+    if env.names[i] == name {
       return env.values[i];
     }
   }
@@ -494,7 +494,7 @@ function env_get(env: Env, name: string): i32 {
 
 function env_set(env: Env, name: string, v: i32): Env {
   for i in 0..env.names.len() {
-    if (env.names[i] == name) {
+    if env.names[i] == name {
       return Env { ...env, values: env.values.with(i, v) };
     }
   }
@@ -505,7 +505,7 @@ function env_set(env: Env, name: string, v: i32): Env {
 }
 
 function eval_expr(env: Env, e: Expr): i32 {
-  match (e) {
+  match e {
     Num(v) => {
       return v;
     },
@@ -518,58 +518,58 @@ function eval_expr(env: Env, e: Expr): i32 {
     Bin(op, l, r) => {
       let a = eval_expr(env, l);
       let b = eval_expr(env, r);
-      if (op == "+") {
+      if op == "+" {
         return a + b;
       }
-      if (op == "-") {
+      if op == "-" {
         return a - b;
       }
-      if (op == "*") {
+      if op == "*" {
         return a * b;
       }
-      if (op == "/") {
-        if (b == 0) {
+      if op == "/" {
+        if b == 0 {
           return 0;
         }
         return a / b;
       }
-      if (op == "%") {
-        if (b == 0) {
+      if op == "%" {
+        if b == 0 {
           return 0;
         }
         return a % b;
       }
-      if (op == "<") {
-        if (a < b) {
+      if op == "<" {
+        if a < b {
           return 1;
         }
         return 0;
       }
-      if (op == ">") {
-        if (a > b) {
+      if op == ">" {
+        if a > b {
           return 1;
         }
         return 0;
       }
-      if (op == "<=") {
-        if (a <= b) {
+      if op == "<=" {
+        if a <= b {
           return 1;
         }
         return 0;
       }
-      if (op == ">=") {
-        if (a >= b) {
+      if op == ">=" {
+        if a >= b {
           return 1;
         }
         return 0;
       }
-      if (op == "==") {
-        if (a == b) {
+      if op == "==" {
+        if a == b {
           return 1;
         }
         return 0;
       }
-      if (a != b) {
+      if a != b {
         return 1;
       }
       return 0;
@@ -586,11 +586,11 @@ function exec_block(env: Env, body: Stmt[]): Env {
 }
 
 function exec_stmt(env: Env, s: Stmt): Env {
-  if (env.steps > 100000) {
+  if env.steps > 100000 {
     return env;
   }
   let st = Env { ...env, steps: env.steps + 1 };
-  match (s) {
+  match s {
     Declare(n, e) => {
       return env_set(st, n, eval_expr(st, e));
     },
@@ -601,14 +601,14 @@ function exec_stmt(env: Env, s: Stmt): Env {
       return Env { ...st, output: st.output.append(eval_expr(st, e)) };
     },
     If(c, t, f) => {
-      if (eval_expr(st, c) != 0) {
+      if eval_expr(st, c) != 0 {
         return exec_block(st, t);
       }
       return exec_block(st, f);
     },
     While(c, b) => {
       let e2 = st;
-      while (eval_expr(e2, c) != 0 && e2.steps <= 100000) {
+      while eval_expr(e2, c) != 0 && e2.steps <= 100000 {
         e2 = Env { ...e2, steps: e2.steps + 1 };
         e2 = exec_block(e2, b);
       }
@@ -619,7 +619,7 @@ function exec_stmt(env: Env, s: Stmt): Env {
 
 function run(src: string): i32[] {
   let p = parse(src);
-  if (p.error.len() > 0) {
+  if p.error.len() > 0 {
     return [];
   }
   let env = Env { names: [], values: [], output: [], steps: 0 };
@@ -652,20 +652,20 @@ function test_printing_is_a_fixpoint(): test.TestOutcome {
   let ss = valid_sources();
   for i in 0..ss.len() {
     let first = parse(ss[i]);
-    if (first.error.len() > 0) {
+    if first.error.len() > 0 {
       return test.fail("source " + i.to_string() + " did not parse: "
         + first.error + " at " + first.line.to_string() + ":"
         + first.col.to_string());
     }
     let once = print_program(first);
     let second = parse(once);
-    if (second.error.len() > 0) {
+    if second.error.len() > 0 {
       return test.fail("source " + i.to_string()
         + " printed to something unparseable: " + second.error
         + "\n" + once);
     }
     let twice = print_program(second);
-    if (once != twice) {
+    if once != twice {
       return test.fail("source " + i.to_string() + " is not a fixpoint:\n"
         + once + "--- vs ---\n" + twice);
     }
@@ -681,12 +681,12 @@ function test_the_tree_means_what_the_source_says(): test.TestOutcome {
   ];
   for i in 0..ss.len() {
     let got = run(ss[i]);
-    if (!same(got, expected[i])) {
+    if !same(got, expected[i]) {
       return test.fail("source " + i.to_string() + " printed ["
         + join_ints(got) + "], wanted [" + join_ints(expected[i]) + "]");
     }
     let reprinted = run(print_program(parse(ss[i])));
-    if (!same(reprinted, got)) {
+    if !same(reprinted, got) {
       return test.fail("source " + i.to_string()
         + " changed meaning when reprinted: [" + join_ints(reprinted)
         + "] vs [" + join_ints(got) + "]");
@@ -696,11 +696,11 @@ function test_the_tree_means_what_the_source_says(): test.TestOutcome {
 }
 
 function same(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -710,7 +710,7 @@ function same(a: i32[], b: i32[]): bool {
 function join_ints(xs: i32[]): string {
   let s = "";
   for i in 0..xs.len() {
-    if (i > 0) {
+    if i > 0 {
       s += ", ";
     }
     s += xs[i].to_string();
@@ -725,12 +725,12 @@ function test_layout_does_not_reach_the_tree(): test.TestOutcome {
     "  # lead\n  var   x\n = 1\n+ 2 ;  # trailing\n\n\tprint\tx ;  ",
   ];
   let first = print_program(parse(same_program[0]));
-  if (first.len() == 0) {
+  if first.len() == 0 {
     return test.fail("the reference spelling did not parse");
   }
   for i in 1..same_program.len() {
     let got = print_program(parse(same_program[i]));
-    if (got != first) {
+    if got != first {
       return test.fail("spelling " + i.to_string() + " printed:\n" + got
         + "--- but spelling 0 printed ---\n" + first);
     }
@@ -756,10 +756,10 @@ function test_errors_carry_a_position(): test.TestOutcome {
   let want_col: i32[] = [5, 7, 9, 10, 13, 8, 7, 12, 1, 12, 19];
   for i in 0..bad.len() {
     let p = parse(bad[i]);
-    if (p.error.len() == 0) {
+    if p.error.len() == 0 {
       return test.fail("\"" + bad[i] + "\" parsed without error");
     }
-    if (p.line != want_line[i] || p.col != want_col[i]) {
+    if p.line != want_line[i] || p.col != want_col[i] {
       return test.fail("\"" + bad[i] + "\": error at " + p.line.to_string()
         + ":" + p.col.to_string() + ", wanted " + want_line[i].to_string()
         + ":" + want_col[i].to_string() + " (" + p.error + ")");
@@ -770,15 +770,15 @@ function test_errors_carry_a_position(): test.TestOutcome {
 
 function test_the_first_error_wins(): test.TestOutcome {
   let p = parse("var x = ; var y = ; var z = ;");
-  if (p.error.len() == 0) {
+  if p.error.len() == 0 {
     return test.fail("expected an error");
   }
-  if (p.col != 9) {
+  if p.col != 9 {
     return test.fail("reported column " + p.col.to_string()
       + ", wanted the first failure at 9");
   }
   let q = parse("var x = 1;\nvar y = 2;\nvar z = ;");
-  if (q.line != 3 || q.col != 9) {
+  if q.line != 3 || q.col != 9 {
     return test.fail("multi-line error at " + q.line.to_string() + ":"
       + q.col.to_string() + ", wanted 3:9");
   }
@@ -791,16 +791,16 @@ function test_truncations_are_rejected(): test.TestOutcome {
   for cut in 1..src.len() {
     let head = slice_unchecked(src, 0, cut).to_owned();
     let p = parse(head);
-    if (p.error.len() == 0) {
+    if p.error.len() == 0 {
       let reprinted = print_program(p);
-      if (reprinted.len() == 0 && head.trim().len() > 0) {
+      if reprinted.len() == 0 && head.trim().len() > 0 {
         return test.fail("prefix of length " + cut.to_string()
           + " parsed to an empty program: \"" + head + "\"");
       }
       accepted += 1;
     }
   }
-  if (accepted > 20) {
+  if accepted > 20 {
     return test.fail(accepted.to_string()
       + " truncated prefixes were accepted — the parser is falling off"
       + " the end of the token stream");
@@ -813,7 +813,7 @@ function test_parsing_is_deterministic(): test.TestOutcome {
   for i in 0..ss.len() {
     let a = print_program(parse(ss[i]));
     let b = print_program(parse(ss[i]));
-    if (a != b) {
+    if a != b {
       return test.fail("source " + i.to_string() + " parsed differently twice");
     }
   }
@@ -829,14 +829,14 @@ function main(): i32 {
     eprint("    " + srclines[i]);
   }
   let p = parse(src);
-  if (p.error.len() > 0) {
+  if p.error.len() > 0 {
     eprint("  parse error: " + p.error + " at " + p.line.to_string()
       + ":" + p.col.to_string());
   } else {
     eprint("  printed back (fully parenthesised):");
     let out = print_program(p).split("\n");
     for i in 0..out.len() {
-      if (out[i].len() > 0) {
+      if out[i].len() > 0 {
         eprint("    " + out[i]);
       }
     }

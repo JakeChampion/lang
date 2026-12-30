@@ -40,7 +40,7 @@ function usage(): i32 {
 // Prints the invite as a line of text and as a QR code.
 function show(v: invite.Invite): () {
   print("invite " + v.text());
-  match (qr.encode(v.text().as_bytes(), qr.Medium)) {
+  match qr.encode(v.text().as_bytes(), qr.Medium) {
     Ok(code) => {
       print(code.text(2, true));
     },
@@ -52,11 +52,11 @@ function show(v: invite.Invite): () {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() == 3 && argv[1] == "forget") {
+  if argv.len() == 3 && argv[1] == "forget" {
     store.forget(argv[2]);
     return 0;
   }
-  if (argv.len() < 4) {
+  if argv.len() < 4 {
     return usage();
   }
   let Ok(address) = net.ip_parse(argv[1]) else {
@@ -67,14 +67,14 @@ function main(): i32 {
   };
   let service = argv[3];
   let sessions = 0;
-  if (argv.len() > 4) {
+  if argv.len() > 4 {
     let Ok(n) = argv[4].parse[i32]() else {
       return usage();
     };
     sessions = n;
   }
   let iface = 0;
-  if (argv.len() > 5) {
+  if argv.len() > 5 {
     let Ok(n) = argv[5].parse[i32]() else {
       return usage();
     };
@@ -89,7 +89,7 @@ function main(): i32 {
     return 1;
   };
   let secret = rand.bytes(session.KEY_LEN);
-  let c = match (capture.open(OPEN_MILLIS)) {
+  let c = match capture.open(OPEN_MILLIS) {
     Ok(c) => c,
     Err(e) => {
       eprint("remote_host: " + e.message());
@@ -97,20 +97,20 @@ function main(): i32 {
     },
   };
   let control = input.request();
-  if (!control) {
+  if !control {
     eprint("remote_host: no Accessibility permission, the host prints the input events");
   }
   let format = c.size();
   let down = 0;
   let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: system.host_name(), iface: iface };
   let code = serve.run(settings, "remote_host", format, (tick: i32): Option[u32[]] => capture.newest(c), (event: host.Input): () => {
-    if (control) {
+    if control {
       down = input.give(format, down, event);
     } else {
       print(serve.describe(event));
     }
   }, (bound: i32, public_key: u8[]): () => { show(invite.Invite { address: argv[1], port: bound, key: public_key, secret: secret }); }, (client: u8[]): () => {
-    match (store.add_client(service, client)) {
+    match store.add_client(service, client) {
       Ok(_) => {},
       Err(e) => {
         eprint("remote_host: the Keychain did not keep the client: " + e.message());

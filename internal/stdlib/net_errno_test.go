@@ -100,7 +100,7 @@ func TestNetErrorVariantsFollowErrnoList(t *testing.T) {
 	}
 	for i, name := range names {
 		v, n := regexp.QuoteMeta(netVariants[name]), strconv.Itoa(i)
-		if !regexp.MustCompile(`if \(i == ` + n + `\) \{\s*return (NetError\.)?` + v + `\b`).MatchString(s) {
+		if !regexp.MustCompile(`if i == ` + n + ` \{\s*return (NetError\.)?` + v + `\b`).MatchString(s) {
 			t.Errorf("__net_error_at has no arm returning %s at index %d", netVariants[name], i)
 		}
 		if !regexp.MustCompile(`\b` + v + ` => \{\s*return ` + n + `;\s*\}`).MatchString(s) {

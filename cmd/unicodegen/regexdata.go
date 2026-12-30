@@ -501,7 +501,7 @@ func emitAge(b *strings.Builder) int {
 		table.WriteByte(enc6(span[2]))
 	}
 	emitTable(b, "_age_table", table.String())
-	b.WriteString("function _age_rank(value: string): i32 {\n    return match (value) {\n")
+	b.WriteString("function _age_rank(value: string): i32 {\n    return match value {\n")
 	for rank, names := range ageVersions {
 		fmt.Fprintf(b, "        %q => %d,\n        %q => %d,\n", names[0], enc6(rank), names[1], enc6(rank))
 	}
@@ -538,25 +538,25 @@ function _prop_key(name: string): string {
     let from = _prop_is(name);
     let n = 0;
     for i in from..name.len() {
-        if (_prop_kept(name[i] as i32)) { n += 1; }
+        if _prop_kept(name[i] as i32) { n += 1; }
     }
     let out = __alloc_u8(n);
     n = 0;
     for i in from..name.len() {
         let c = name[i] as i32;
-        if (_prop_kept(c)) {
-            if (c >= 65 && c <= 90) { c += 32; }
+        if _prop_kept(c) {
+            if c >= 65 && c <= 90 { c += 32; }
             out = out.with(n, c as u8);
             n += 1;
         }
     }
     let key = unsafe { string_from_bytes_unchecked(out) };
-    return if (from == 2 && key == "c") { "isc" } else { key };
+    return if from == 2 && key == "c" { "isc" } else { key };
 }
 
 // _prop_is gives 2 for a name that starts with "is" in any case, else 0.
 function _prop_is(name: string): i32 {
-    return if (name.len() >= 2 && (name[0] | 32u8) == 105u8 && (name[1] | 32u8) == 115u8) { 2 } else { 0 };
+    return if name.len() >= 2 && (name[0] | 32u8) == 105u8 && (name[1] | 32u8) == 115u8 { 2 } else { 0 };
 }
 
 // _prop_index gives the offset and the count of the ranges of a key, or -1
@@ -564,9 +564,9 @@ function _prop_is(name: string): i32 {
 function _prop_index(key: string): (i32, i32) {
     let t = _prop_names_table();
     let i = 0;
-    while (i < t.len()) {
+    while i < t.len() {
         let eq = __memchr(t, 61, i);
-        if (eq - i == key.len() && _same_at(t, i, key)) {
+        if eq - i == key.len() && _same_at(t, i, key) {
             return (_fld(t, eq + 1), _fld(t, eq + 5));
         }
         i = eq + 10;
@@ -576,13 +576,13 @@ function _prop_index(key: string): (i32, i32) {
 
 function _same_at(t: string, at: i32, key: string): bool {
     for k in 0..key.len() {
-        if (t[at + k] != key[k]) { return false; }
+        if t[at + k] != key[k] { return false; }
     }
     return true;
 }
 
 function _prop_decode(span: (i32, i32)): Option[i32[]] {
-    if (span.0 < 0) { return None; }
+    if span.0 < 0 { return None; }
     let t = _prop_table();
     let out = __alloc_i32(2 * span.1);
     for k in 0..2 * span.1 {
@@ -594,16 +594,16 @@ function _prop_decode(span: (i32, i32)): Option[i32[]] {
 // Age matches characters first assigned in the named release or earlier.
 function _age_ranges(value: string): Option[i32[]] {
     let rank = _age_rank(value);
-    if (rank < 0) { return None; }
+    if rank < 0 { return None; }
     let t = _age_table();
     let out: i32[] = [];
     for j in 0..t.len() / 9 {
         let at = j * 9;
-        if (t[at + 8] as i32 <= rank) {
+        if t[at + 8] as i32 <= rank {
             let lo = _fld(t, at);
             let hi = _fld(t, at + 4);
             let n = out.len();
-            if (n > 0 && out[n - 1] + 1 == lo) {
+            if n > 0 && out[n - 1] + 1 == lo {
                 out = out.with(n - 1, hi);
             } else {
                 out = out.append(lo).append(hi);
@@ -627,16 +627,16 @@ function _age_ranges(value: string): Option[i32[]] {
 // name gives None.
 pub function property_ranges(name: string): Option[i32[]] {
     let (op, width) = _prop_op(name);
-    if (op >= 0) {
+    if op >= 0 {
         let kind = _prop_key(slice_unchecked(name, 0, op) + "");
         let value = _prop_key(slice_unchecked(name, op + width, name.len()) + "");
-        if (kind == "age") { return _age_ranges(value); }
+        if kind == "age" { return _age_ranges(value); }
         return _prop_decode(_prop_valued(kind, value));
     }
     let key = _prop_key(name);
-    let span = if (key != "cf" && key != "sc" && key != "lc") { _prop_index("bp:" + key) } else { (-1, 0) };
-    if (span.0 < 0) { span = _prop_index("gc:" + key); }
-    if (span.0 < 0) { span = _prop_index("sc:" + key); }
+    let span = if key != "cf" && key != "sc" && key != "lc" { _prop_index("bp:" + key) } else { (-1, 0) };
+    if span.0 < 0 { span = _prop_index("gc:" + key); }
+    if span.0 < 0 { span = _prop_index("sc:" + key); }
     return _prop_decode(span);
 }
 
@@ -644,14 +644,14 @@ pub function property_ranges(name: string): Option[i32[]] {
 // kind: a general category, Any, Assigned and ASCII for gc, a script, or a
 // class of Grapheme_Cluster_Break, Word_Break or Sentence_Break other than Other.
 function _prop_valued(kind: string, value: string): (i32, i32) {
-    if (kind == "scx" || kind == "scriptextensions") { return _prop_index("scx:" + value); }
-    if (kind == "sc" || kind == "script") { return _prop_index("sc:" + value); }
-    if (kind == "gcb" || kind == "graphemeclusterbreak") { return _prop_index("gcb:" + value); }
-    if (kind == "sb" || kind == "sentencebreak") { return _prop_index("sb:" + value); }
-    if (kind == "wb" || kind == "wordbreak") { return _prop_index("wb:" + value); }
-    if (kind != "gc" && kind != "generalcategory") { return (-1, 0); }
+    if kind == "scx" || kind == "scriptextensions" { return _prop_index("scx:" + value); }
+    if kind == "sc" || kind == "script" { return _prop_index("sc:" + value); }
+    if kind == "gcb" || kind == "graphemeclusterbreak" { return _prop_index("gcb:" + value); }
+    if kind == "sb" || kind == "sentencebreak" { return _prop_index("sb:" + value); }
+    if kind == "wb" || kind == "wordbreak" { return _prop_index("wb:" + value); }
+    if kind != "gc" && kind != "generalcategory" { return (-1, 0); }
     let span = _prop_index("gc:" + value);
-    if (span.0 < 0 && (value == "any" || value == "assigned" || value == "ascii")) { return _prop_index("bp:" + value); }
+    if span.0 < 0 && (value == "any" || value == "assigned" || value == "ascii") { return _prop_index("bp:" + value); }
     return span;
 }
 
@@ -659,10 +659,10 @@ function _prop_valued(kind: string, value: string): (i32, i32) {
 // kind: the first "!=", else the first ":", else the first "=", or -1.
 function _prop_op(name: string): (i32, i32) {
     for i in 0..name.len() {
-        if (name[i] == 33u8 && i + 1 < name.len() && name[i + 1] == 61u8) { return (i, 2); }
+        if name[i] == 33u8 && i + 1 < name.len() && name[i + 1] == 61u8 { return (i, 2); }
     }
     let colon = __memchr(name, 58, 0);
-    if (colon >= 0) { return (colon, 1); }
+    if colon >= 0 { return (colon, 1); }
     return (__memchr(name, 61, 0), 1);
 }
 
@@ -677,15 +677,15 @@ function _fold_next(cp: i32): i32 {
     let t = _fold_runs_table();
     let lo = 0;
     let hi = t.len() / 16 - 1;
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 16;
         let rlo = _fld(t, base);
-        if (cp < rlo) {
+        if cp < rlo {
             hi = mid - 1;
-        } else if (cp > _fld(t, base + 4)) {
+        } else if cp > _fld(t, base + 4) {
             lo = mid + 1;
-        } else if ((cp - rlo & 1) == 0) {
+        } else if (cp - rlo & 1) == 0 {
             return cp + _fld(t, base + 8) - 8388608;
         } else {
             return cp + _fld(t, base + 12) - 8388608;
@@ -711,17 +711,17 @@ pub function fold_equivalents(lo: char, hi: char): char[] {
     let last = hi as i32;
     let k = 0;
     let runs = t.len() / 16;
-    while (k < runs && _fld(t, 16 * k + 4) < first) {
+    while k < runs && _fld(t, 16 * k + 4) < first {
         k += 1;
     }
-    while (k < runs && _fld(t, 16 * k) <= last) {
+    while k < runs && _fld(t, 16 * k) <= last {
         let from = _fld(t, 16 * k);
         let to = _fld(t, 16 * k + 4);
-        if (from < first) { from = first; }
-        if (to > last) { to = last; }
+        if from < first { from = first; }
+        if to > last { to = last; }
         for cp in from..to + 1 {
             let x = _fold_next(cp);
-            while (x != cp) {
+            while x != cp {
                 out = out.append(x as char);
                 x = _fold_next(x);
             }

@@ -11,7 +11,7 @@ const LIMIT: i64 = 1000000i64;
 
 function vector(name: string): u8[] {
   for c in jbig2_vectors.cases() {
-    if (c.name == name) {
+    if c.name == name {
       return base64.decode(c.data).unwrap_or([]);
     }
   }
@@ -21,7 +21,7 @@ function vector(name: string): u8[] {
 // The size of the page of `data` and the CRC-32 of its rows, or the
 // error.
 function page(data: [u8], globals: [u8], most: i64): string {
-  return match (jbig2.decode(data, globals, most)) {
+  return match jbig2.decode(data, globals, most) {
     Ok(b) => b.width.to_string() + "x" + b.height.to_string() + " " + crc32.of(b.bits).to_string(),
     Err(e) => e.message(),
   };
@@ -32,7 +32,7 @@ function page(data: [u8], globals: [u8], most: i64): string {
 function test_vectors(): test.TestOutcome {
   for c in jbig2_vectors.cases() {
     let got = page(base64.decode(c.data).unwrap_or([]), [], LIMIT);
-    if (got != c.want) {
+    if got != c.want {
       return test.fail(c.name + ": " + got + ", and not " + c.want);
     }
   }
@@ -269,7 +269,7 @@ function test_refinement_errors(): test.TestOutcome {
     // place is valid for it.
     page(data.with(r + 30, 1u8), [], LIMIT),
     page(data.with(r + 29, 0u8).with(r + 30, 0u8), [], LIMIT),
-    if (page(data.with(r + 31, 0u8).with(r + 32, 1u8), [], LIMIT) == page(data, [], LIMIT)) { "the page" } else { "a different page" },
+    if page(data.with(r + 31, 0u8).with(r + 32, 1u8), [], LIMIT) == page(data, [], LIMIT) { "the page" } else { "a different page" },
     page(text.with(t + 20, 1u8), [], LIMIT),
     page(made.with(m + 11, 1u8), [], LIMIT),
     // A refinement region that refers to the generic region, one before
@@ -279,7 +279,7 @@ function test_refinement_errors(): test.TestOutcome {
     page(patched(data, r + 33, []), [], LIMIT),
     // The refinement region one time and two times, with a limit of the
     // pixels of the page.
-    if (page(data, [], 5760i64) == page(data, [], LIMIT)) { "the page" } else { "a different page" },
+    if page(data, [], 5760i64) == page(data, [], LIMIT) { "the page" } else { "a different page" },
     page(patched(data, r, repeated(region, 2)), [], 5760i64),
   ];
   let want = [
@@ -338,7 +338,7 @@ function test_halftone_errors(): test.TestOutcome {
     page(fax.with(f, 3u8).with(f + 1, 255u8), [], LIMIT),
     // The region one time and two times, with a limit of the pixels of
     // the page.
-    if (page(data, [], 3744i64) == page(data, [], LIMIT)) { "the page" } else { "a different page" },
+    if page(data, [], 3744i64) == page(data, [], LIMIT) { "the page" } else { "a different page" },
     page(patched(data, h, repeated(region, 2)), [], 3744i64),
   ];
   let want = [

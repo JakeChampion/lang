@@ -14,9 +14,9 @@ import "std/audio/source";
 import "std/audio/opusfile";
 
 pub function inspect(reader: Reader, limits: opusfile.SeekLimits): Result[opusfile.SeekIndex, source.ReadError] {
-  let size = match (reader.seek(0i64, 2)) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
-  let start = match (reader.seek(0i64, 0)) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
-  if (start != 0i64) {
+  let size = match reader.seek(0i64, 2) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
+  let start = match reader.seek(0i64, 0) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
+  if start != 0i64 {
     return Err(source.ReadSize);
   }
   return opusfile.inspect_seek_with(size, (_offset: i64, count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), limits);
@@ -24,13 +24,13 @@ pub function inspect(reader: Reader, limits: opusfile.SeekLimits): Result[opusfi
 
 pub function step(reader: Reader, own cursor: opusfile.SeekCursor, limits: source.Limits): Result[(opusfile.SeekCursor, opusfile.SeekEvent), source.ReadError] {
   let (offset, count) = cursor.want();
-  if (count == 0) {
-    return match (cursor.step_view([], offset)) { Ok(value) => Ok(value), Err(e) => Err(source.ReadAudio(e)) };
+  if count == 0 {
+    return match cursor.step_view([], offset) { Ok(value) => Ok(value), Err(e) => Err(source.ReadAudio(e)) };
   }
   let window = packet_file.create(offset, count, limits)?;
-  while (!window.ready) {
+  while !window.ready {
     window = window.step(reader)?;
   }
-  return match (cursor.step_view(window.view(), offset)) { Ok(value) => Ok(value), Err(e) => Err(source.ReadAudio(e)) };
+  return match cursor.step_view(window.view(), offset) { Ok(value) => Ok(value), Err(e) => Err(source.ReadAudio(e)) };
 }
 ```

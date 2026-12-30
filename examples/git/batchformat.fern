@@ -10,32 +10,32 @@ pub struct Format { standard: bool, pieces: Piece[], object_type: bool, object_s
 
 pub function parse(text: string): Result[Format, string] {
   let f = Format { standard: text == DEFAULT, pieces: [], object_type: text == DEFAULT, object_size: text == DEFAULT, rest: false, disk: false, base: false };
-  if (f.standard) {
+  if f.standard {
     return Ok(f);
   }
   let start = 0;
   let i = 0;
-  while (i + 1 < text.len()) {
-    if (text[i] != b'%' || text[i + 1] != b'%' && text[i + 1] != b'(') {
+  while i + 1 < text.len() {
+    if text[i] != b'%' || text[i + 1] != b'%' && text[i + 1] != b'(' {
       i += 1;
       continue;
     }
-    if (i > start) {
+    if i > start {
       f = Format { ...f, pieces: f.pieces.append(Piece { text: objects.part(text, start, i), atom: false }) };
     }
-    if (text[i + 1] == b'%') {
+    if text[i + 1] == b'%' {
       f = Format { ...f, pieces: f.pieces.append(Piece { text: "%", atom: false }) };
       i += 2;
     } else {
       let end = i + 2;
-      while (end < text.len() && text[end] != b')') {
+      while end < text.len() && text[end] != b')' {
         end += 1;
       }
-      if (end == text.len()) {
+      if end == text.len() {
         return Err("bad cat-file format: element '" + objects.part(text, i + 1, end) + "' does not end in ')'");
       }
       let atom = objects.part(text, i + 2, end);
-      if (!["objectname", "objecttype", "objectmode", "objectsize", "objectsize:disk", "deltabase", "rest"].contains(atom)) {
+      if !["objectname", "objecttype", "objectmode", "objectsize", "objectsize:disk", "deltabase", "rest"].contains(atom) {
         return Err("bad cat-file format: %(" + atom + ")");
       }
       f = Format { ...f, pieces: f.pieces.append(Piece { text: atom, atom: true }), object_type: f.object_type || atom == "objecttype", object_size: f.object_size || atom == "objectsize", rest: f.rest || atom == "rest", disk: f.disk || atom == "objectsize:disk", base: f.base || atom == "deltabase" };
@@ -43,7 +43,7 @@ pub function parse(text: string): Result[Format, string] {
     }
     start = i;
   }
-  if (start < text.len()) {
+  if start < text.len() {
     f = Format { ...f, pieces: f.pieces.append(Piece { text: objects.part(text, start, text.len()), atom: false }) };
   }
   return Ok(f);
@@ -51,27 +51,27 @@ pub function parse(text: string): Result[Format, string] {
 
 pub function split(text: string): (string, string) {
   let end = 0;
-  while (end < text.len() && text[end] != b' ' && text[end] != b'\t') {
+  while end < text.len() && text[end] != b' ' && text[end] != b'\t' {
     end += 1;
   }
   let i = end;
-  while (i < text.len() && (text[i] == b' ' || text[i] == b'\t')) {
+  while i < text.len() && (text[i] == b' ' || text[i] == b'\t') {
     i += 1;
   }
   return (objects.part(text, 0, end), objects.part(text, i, text.len()));
 }
 
 pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64, base: string, mode: string, rest: string, term: string): string {
-  if (f.standard) {
+  if f.standard {
     return hash + " " + kind + " " + size.to_string() + term;
   }
   let line = buf_new(64);
   for p in f.pieces {
-    if (!p.atom) {
+    if !p.atom {
       buf_push(line, p.text);
       continue;
     }
-    match (p.text) {
+    match p.text {
       "objectname" => {
         buf_push(line, hash);
       },

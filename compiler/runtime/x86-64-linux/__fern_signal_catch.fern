@@ -1,11 +1,11 @@
 function __fern_signal_catch(sig: i32, handler: usize, ret: usize, restart: i32): i32 {
-  if (sig < 1 || sig > 64) {
+  if sig < 1 || sig > 64 {
     return -22;
   }
   let act = __raw_scratch(32);
   __raw_store_ptr(act, 0, handler);
   let flags = 67108864 as usize;
-  if (restart != 0) {
+  if restart != 0 {
     flags = 335544320 as usize;
   }
   __raw_store_ptr(act, 1, flags);

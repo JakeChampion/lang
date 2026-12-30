@@ -6,7 +6,7 @@ import "core/iter";
 
 function test_of_dedup(): test.TestOutcome {
   let s = ordset.of([3, 1, 2, 3, 1]);
-  if (s.len() != 3 || !s.is_valid()) {
+  if s.len() != 3 || !s.is_valid() {
     return test.fail("len " + s.len().to_string() + " != 3");
   }
   let arr = s.to_array();
@@ -16,7 +16,7 @@ function test_of_dedup(): test.TestOutcome {
 function test_insert_is_persistent(): test.TestOutcome {
   let a = ordset.of([1, 2]);
   let b = a.insert(3);
-  if (a.len() != 2 || b.len() != 3) {
+  if a.len() != 2 || b.len() != 3 {
     return test.fail("insert mutated receiver");
   }
   return test.assert_true(!a.contains(3) && b.contains(3) && b.insert(3).len() == 3);
@@ -25,22 +25,22 @@ function test_insert_is_persistent(): test.TestOutcome {
 function test_remove(): test.TestOutcome {
   let s: ordset.OrdSet[i32] = ordset.new();
   let i = 0;
-  while (i < 500) {
+  while i < 500 {
     s = s.insert(i * 31 % 500);
     i += 1;
   }
   let keep = s;
   i = 0;
-  while (i < 500) {
-    if (i % 2 == 0) {
+  while i < 500 {
+    if i % 2 == 0 {
       s = s.remove(i);
     }
     i += 1;
   }
-  if (s.len() != 250 || keep.len() != 500 || !s.is_valid()) {
+  if s.len() != 250 || keep.len() != 500 || !s.is_valid() {
     return test.fail("remove");
   }
-  if (s.contains(4) || !s.contains(5) || !keep.contains(4)) {
+  if s.contains(4) || !s.contains(5) || !keep.contains(4) {
     return test.fail("membership");
   }
   return test.assert_eq(s.remove(4).len(), 250);
@@ -49,13 +49,13 @@ function test_remove(): test.TestOutcome {
 function test_order_and_rank(): test.TestOutcome {
   let s = ordset.of([50, 10, 40, 20, 30]);
   let arr = s.to_array();
-  if (arr[0] != 10 || arr[4] != 50) {
+  if arr[0] != 10 || arr[4] != 50 {
     return test.fail("order");
   }
-  if (s.min().unwrap_or(-1) != 10 || s.max().unwrap_or(-1) != 50) {
+  if s.min().unwrap_or(-1) != 10 || s.max().unwrap_or(-1) != 50 {
     return test.fail("min/max");
   }
-  if (s.at(2).unwrap_or(-1) != 30 || s.at(5).is_some() || s.index_of(40).unwrap_or(-1) != 3 || s.index_of(41).is_some()) {
+  if s.at(2).unwrap_or(-1) != 30 || s.at(5).is_some() || s.index_of(40).unwrap_or(-1) != 3 || s.index_of(41).is_some() {
     return test.fail("rank");
   }
   return test.assert_eq(s.fold(0, (a: i32, x: i32) => a + x), 150);
@@ -67,17 +67,17 @@ function test_algebra(): test.TestOutcome {
   let u = a.union(b);
   let x = a.intersection(b);
   let d = a.difference(b);
-  if (u.len() != 6 || x.len() != 2 || d.len() != 2) {
+  if u.len() != 6 || x.len() != 2 || d.len() != 2 {
     return test.fail("sizes");
   }
-  if (!u.is_valid() || !x.is_valid() || !d.is_valid()) {
+  if !u.is_valid() || !x.is_valid() || !d.is_valid() {
     return test.fail("invalid");
   }
   let ux = x.to_array();
-  if (ux[0] != 3 || ux[1] != 4 || !d.contains(1) || d.contains(3)) {
+  if ux[0] != 3 || ux[1] != 4 || !d.contains(1) || d.contains(3) {
     return test.fail("members");
   }
-  if (!ordset.of([3, 1]).is_subset(a) || a.is_subset(b) || a != ordset.of([4, 3, 2, 1])) {
+  if !ordset.of([3, 1]).is_subset(a) || a.is_subset(b) || a != ordset.of([4, 3, 2, 1]) {
     return test.fail("subset/equals");
   }
   return test.assert_true(a.len() == 4 && b.len() == 4);
@@ -86,7 +86,7 @@ function test_algebra(): test.TestOutcome {
 function test_filter_strings(): test.TestOutcome {
   let s = ordset.of(["pear", "apple", "fig", "apple"]);
   let arr = s.to_array();
-  if (arr.len() != 3 || arr[0] != "apple" || arr[2] != "pear") {
+  if arr.len() != 3 || arr[0] != "apple" || arr[2] != "pear" {
     return test.fail("string order");
   }
   let short: ordset.OrdSet[string] = s.filter((x: string) => x.len() <= 4);
@@ -96,7 +96,7 @@ function test_filter_strings(): test.TestOutcome {
 function test_iteration(): test.TestOutcome {
   let s: ordset.OrdSet[i32] = ordset.new();
   let i = 0;
-  while (i < 300) {
+  while i < 300 {
     s = s.insert(299 - i);
     i += 1;
   }

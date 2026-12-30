@@ -48,7 +48,7 @@ pub function parse(text: string): Option[Invite] {
   let Ok(secret) = hex.decode(field(fields, "secret")) else {
     return None;
   };
-  if (address == "" || port < 1 || port > 65535 || key.len() != session.KEY_LEN || secret.len() != session.KEY_LEN) {
+  if address == "" || port < 1 || port > 65535 || key.len() != session.KEY_LEN || secret.len() != session.KEY_LEN {
     return None;
   }
   return Some(Invite { address: address, port: port, key: key, secret: secret });

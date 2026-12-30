@@ -340,8 +340,8 @@ Two consequences (Rust's semantics):
 
   ```fern
   function rank[T: Ord](a: T, b: T): i32 {
-      if (a.eq(b)) { return 0; }       // Eq method, reached via Ord's supertrait
-      if (a.lt(b)) { return -1; }
+      if a.eq(b) { return 0; }       // Eq method, reached via Ord's supertrait
+      if a.lt(b) { return -1; }
       return 1;
   }
   ```

@@ -17,7 +17,7 @@ function test_copies_share_the_count(): test.TestOutcome {
   let again = c;
   again.inc();
   c.inc();
-  if (c.get() != 2 as i64) {
+  if c.get() != 2 as i64 {
     return test.fail("the copy counts into the same cell");
   }
   return test.assert_eq(reg.render(), "# HELP x_total x\n# TYPE x_total counter\nx_total 2\n");
@@ -76,16 +76,16 @@ function test_server_metrics_by_method_and_status(): test.TestOutcome {
   m.open.inc();
   m.open.dec();
   let text = m.render();
-  if (!text.contains("http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_response_status_code=\"200\",le=\"0.005\"} 1\n")) {
+  if !text.contains("http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_response_status_code=\"200\",le=\"0.005\"} 1\n") {
     return test.fail("the 4 ms request is in the 5 ms bucket: " + text);
   }
-  if (!text.contains("http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_response_status_code=\"200\",le=\"0.5\"} 2\n")) {
+  if !text.contains("http_server_request_duration_seconds_bucket{http_request_method=\"GET\",http_response_status_code=\"200\",le=\"0.5\"} 2\n") {
     return test.fail("the 300 ms request is in the 500 ms bucket: " + text);
   }
-  if (!text.contains("http_server_request_duration_seconds_count{http_request_method=\"POST\",http_response_status_code=\"404\"} 1\n")) {
+  if !text.contains("http_server_request_duration_seconds_count{http_request_method=\"POST\",http_response_status_code=\"404\"} 1\n") {
     return test.fail("the POST has its own series: " + text);
   }
-  if (!text.contains("http_server_connections_accepted_total 1\n") || !text.contains("http_server_open_connections 0\n")) {
+  if !text.contains("http_server_connections_accepted_total 1\n") || !text.contains("http_server_open_connections 0\n") {
     return test.fail("connection counts: " + text);
   }
   return test.assert_eq(text.split("# TYPE http_server_request_duration_seconds histogram").len(), 2);
@@ -105,7 +105,7 @@ function test_merge_of_one_is_itself(): test.TestOutcome {
   let c = metrics.counter("jobs_total", "Jobs.");
   c.inc();
   let text = metrics.registry().with_counter(c).with_histogram(h).render();
-  if (metrics.merge([text]) != text) {
+  if metrics.merge([text]) != text {
     return test.fail("merged alone:\n" + metrics.merge([text]) + "\nwant:\n" + text);
   }
   return test.assert_eq(metrics.merge([]), "");
@@ -113,7 +113,7 @@ function test_merge_of_one_is_itself(): test.TestOutcome {
 
 function test_frames_split_at_eof(): test.TestOutcome {
   let fr: (string[], string) = metrics.frames("a 1\n" + metrics.EOF + "a 2\n" + metrics.EOF + "a 3\n");
-  if (fr.0.len() != 2 || fr.0[0] != "a 1\n" || fr.0[1] != "a 2\n") {
+  if fr.0.len() != 2 || fr.0[0] != "a 1\n" || fr.0[1] != "a 2\n" {
     return test.fail("frames: " + fr.0.len().to_string());
   }
   return test.assert_eq(fr.1, "a 3\n");
@@ -122,12 +122,12 @@ function test_frames_split_at_eof(): test.TestOutcome {
 function test_scrape_answers(): test.TestOutcome {
   let body: () => string = (): string => "x 1\n";
   let m = metrics.scrape("/metrics", body, true);
-  if (m.status != 200 || m.body_text_lossy() != "x 1\n") {
+  if m.status != 200 || m.body_text_lossy() != "x 1\n" {
     return test.fail("/metrics");
   }
-  match (m.headers.get("content-type")) {
+  match m.headers.get("content-type") {
     Some(ct) => {
-      if (ct != "text/plain; version=0.0.4; charset=utf-8") {
+      if ct != "text/plain; version=0.0.4; charset=utf-8" {
         return test.fail("content type " + ct);
       }
     },
@@ -135,10 +135,10 @@ function test_scrape_answers(): test.TestOutcome {
       return test.fail("no content type");
     }
   }
-  if (metrics.scrape("/healthz", body, false).status != 200) {
+  if metrics.scrape("/healthz", body, false).status != 200 {
     return test.fail("/healthz answers while the process does");
   }
-  if (metrics.scrape("/readyz", body, true).status != 200 || metrics.scrape("/readyz", body, false).status != 503) {
+  if metrics.scrape("/readyz", body, true).status != 200 || metrics.scrape("/readyz", body, false).status != 503 {
     return test.fail("/readyz follows readiness");
   }
   return test.assert_eq(metrics.scrape("/other", body, true).status, 404);

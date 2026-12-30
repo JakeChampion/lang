@@ -22,23 +22,23 @@ function base(k: string): string {
 }
 
 function test_base_point(): test.TestOutcome {
-  if (base(one_hot(31, 1 as u8)) != G) {
+  if base(one_hot(31, 1 as u8)) != G {
     return test.fail("[1]G: " + base(one_hot(31, 1 as u8)));
   }
-  if (base(one_hot(31, 2 as u8)) != "047cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1") {
+  if base(one_hot(31, 2 as u8)) != "047cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1" {
     return test.fail("[2]G");
   }
-  if (base(N_MINUS_1) != "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a") {
+  if base(N_MINUS_1) != "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a" {
     return test.fail("[n - 1]G");
   }
-  if (base(MIXED) != "04bab47346ed163f061ac6d2191c3deea7bd5070ca32f929656837d6ba05d64b27c14cf0f1f6041d29ee085d4a6a2b9df4665a45cdb50ec7dbf89f6130b49c8aed") {
+  if base(MIXED) != "04bab47346ed163f061ac6d2191c3deea7bd5070ca32f929656837d6ba05d64b27c14cf0f1f6041d29ee085d4a6a2b9df4665a45cdb50ec7dbf89f6130b49c8aed" {
     return test.fail("every nibble value");
   }
   return test.assert_eq(base(TOP_BIT), "0477b20a912e6b23135066e911891524bc4efe3560e3e92350b52dec8f375f2b54a3dc291825cea3f7f7b10bfcdd038a72df623da1e850e0f1caa801fcd6cc67ff");
 }
 
 function times_x(k: string, point: string): string {
-  return match (p256.scalar_mul_x(__codec_bytes(hex.decode(k)), __codec_bytes(hex.decode(point)))) {
+  return match p256.scalar_mul_x(__codec_bytes(hex.decode(k)), __codec_bytes(hex.decode(point))) {
     Some(x) => hex.encode(x),
     None => "refused",
   };
@@ -56,14 +56,14 @@ function test_scalar_mul_refusals(): test.TestOutcome {
 }
 
 function test_scalar_mul(): test.TestOutcome {
-  if (times_x(one_hot(31, 1 as u8), G) != "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296") {
+  if times_x(one_hot(31, 1 as u8), G) != "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296" {
     return test.fail("[1]G");
   }
-  if (times_x(N_MINUS_1, G) != "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296") {
+  if times_x(N_MINUS_1, G) != "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296" {
     return test.fail("[n - 1]G");
   }
   let seven = "048e533b6fa0bf7b4625bb30667c01fb607ef9f8b8a80fef5b300628703187b2a373eb1dbde03318366d069f83a6f5900053c73633cb041b21c55e1a86c1f400b4";
-  if (base(one_hot(31, 7 as u8)) != seven) {
+  if base(one_hot(31, 7 as u8)) != seven {
     return test.fail("[7]G");
   }
   return test.assert_eq(times_x(MIXED, seven), "c4ccdcb662d2d661f39c978bdc1aee18134f25c596b32e343461adc7c6b75871");
@@ -74,10 +74,10 @@ function range(k: string): i64 {
 }
 
 function test_scalar_range(): test.TestOutcome {
-  if (range(one_hot(0, 0 as u8)) != 0 as i64 || range(N) != 0 as i64 || range("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff") != 0 as i64) {
+  if range(one_hot(0, 0 as u8)) != 0 as i64 || range(N) != 0 as i64 || range("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff") != 0 as i64 {
     return test.fail("0, n or 2^256 - 1 is in range");
   }
-  if (range(one_hot(31, 1 as u8)) != 1 as i64 || range(N_MINUS_1) != 1 as i64) {
+  if range(one_hot(31, 1 as u8)) != 1 as i64 || range(N_MINUS_1) != 1 as i64 {
     return test.fail("1 or n - 1 is out of range");
   }
   return test.assert_eq(range(TOP_BIT), 1 as i64);
@@ -88,7 +88,7 @@ function reduced(k: string): string {
 }
 
 function test_scalar_reduce(): test.TestOutcome {
-  if (reduced(N) != one_hot(0, 0 as u8) || reduced(N_MINUS_1) != N_MINUS_1) {
+  if reduced(N) != one_hot(0, 0 as u8) || reduced(N_MINUS_1) != N_MINUS_1 {
     return test.fail("n or n - 1");
   }
   return test.assert_eq(reduced("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"), "00000000ffffffff00000000000000004319055258e8617b0c46353d039cdaae");
@@ -163,7 +163,7 @@ function test_on_curve(): test.TestOutcome {
 }
 
 function decompressed(h: string): string {
-  return match (p256.decompress(bytes(h))) {
+  return match p256.decompress(bytes(h)) {
     Some(point) => hex.encode(point),
     None => "none",
   };
@@ -187,19 +187,19 @@ function sub_mod_n(a: u8[], b: u8[]): u8[] {
   let out = __alloc_u8(32);
   let borrow = 0;
   let i = 31;
-  while (i >= 0) {
+  while i >= 0 {
     let d = a[i] as i32 - b[i] as i32 - borrow;
-    borrow = if (d < 0) { 1 } else { 0 };
+    borrow = if d < 0 { 1 } else { 0 };
     out = out.with(i, (d + 256 * borrow) as u8);
     i -= 1;
   }
-  if (borrow == 0) {
+  if borrow == 0 {
     return out;
   }
   let n = bytes(N);
   let carry = 0;
   i = 31;
-  while (i >= 0) {
+  while i >= 0 {
     let t = out[i] as i32 + n[i] as i32 + carry;
     carry = t / 256;
     out = out.with(i, (t % 256) as u8);
@@ -258,7 +258,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

@@ -38,7 +38,7 @@ function test_count(): test.TestOutcome {
 
 function test_index_of_last(): test.TestOutcome {
   let runs: Point[] = [p(1, 2), p(3, 4), p(1, 2)];
-  match (runs.index_of_last(p(1, 2))) {
+  match runs.index_of_last(p(1, 2)) {
     Some(i) => {
       return test.assert_eq(i, 2);
     },
@@ -61,7 +61,7 @@ function test_ends_with(): test.TestOutcome {
 
 function test_set_membership(): test.TestOutcome {
   let s = pset.of([p(1, 2), p(3, 4), p(1, 2)]);
-  if (s.len() != 2) {
+  if s.len() != 2 {
     return test.fail("pset.of kept a duplicate");
   }
   return test.assert_true(s.contains(p(1, 2)) && !s.contains(p(9, 9)));

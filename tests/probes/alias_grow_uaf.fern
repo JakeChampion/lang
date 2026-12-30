@@ -3,13 +3,13 @@ import "std/i32";
 function scan(names: string[], extra: string[]): i32 {
   let g: string[] = [];
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     g = g.append(names[i]);
     i += 1;
   }
   let lg = g;
   let j = 0;
-  while (j < extra.len()) {
+  while j < extra.len() {
     lg = lg.append(extra[j]);
     j += 1;
   }
@@ -19,24 +19,24 @@ function scan(names: string[], extra: string[]): i32 {
 function main(): i32 {
   let names: string[] = [];
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     names = names.append("a_long_mangled_function_name_" + i.to_string());
     i += 1;
   }
   let extra: string[] = ["e0", "e1"];
   let seen = scan(names, extra);
-  if (seen != 18) {
+  if seen != 18 {
     return 1;
   }
   let again: string[] = [];
   let m = 0;
-  while (m < names.len()) {
+  while m < names.len() {
     again = again.append(names[m]);
     m += 1;
   }
   let n = 0;
-  while (n < again.len()) {
-    if (again[n].len() != 30) {
+  while n < again.len() {
+    if again[n].len() != 30 {
       return 1;
     }
     n += 1;

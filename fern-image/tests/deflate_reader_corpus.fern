@@ -8,15 +8,15 @@ function never_cancel(): bool {
 }
 
 function error_name(error: deflate.InflateError): string {
-  return match (error) { deflate.Truncated => "truncated", deflate.Malformed(_) => "malformed", deflate.OutputLimit => "limit", deflate.BadChecksum => "checksum", deflate.BadLength => "length", deflate.BadHeader(_) => "header" };
+  return match error { deflate.Truncated => "truncated", deflate.Malformed(_) => "malformed", deflate.OutputLimit => "limit", deflate.BadChecksum => "checksum", deflate.BadLength => "length", deflate.BadHeader(_) => "header" };
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -28,11 +28,11 @@ function drain(input: u8[], chunk_size: i32): Result[Drained, deflate.InflateRea
   let bytes: u8[] = [];
   let consumed = 0;
   let done = false;
-  while (!done) {
+  while !done {
     let chunk = reader.read(chunk_size, never_cancel)?;
-    let history = if (chunk.total < 32768) { chunk.total } else { 32768 };
-    if (chunk.bytes.len() > chunk_size || chunk.total != bytes.len() + chunk.bytes.len() || chunk.history_bytes != history
-      || chunk.consumed < consumed || chunk.consumed > input.len() || chunk.bytes.len() == 0 && !chunk.done) {
+    let history = if chunk.total < 32768 { chunk.total } else { 32768 };
+    if chunk.bytes.len() > chunk_size || chunk.total != bytes.len() + chunk.bytes.len() || chunk.history_bytes != history
+      || chunk.consumed < consumed || chunk.consumed > input.len() || chunk.bytes.len() == 0 && !chunk.done {
       return Err(deflate.ReadRequest);
     }
     for byte in chunk.bytes {
@@ -54,11 +54,11 @@ function inspect(path: string, index: i32): i32 {
   let expected: u8[] = [];
   let consumed = 0;
   for size in [1, 7, 257, 4096, 32768] {
-    match (drain(data, size)) {
+    match drain(data, size) {
       Ok(v) => {
-        match (eager) {
+        match eager {
           Ok(reference) => {
-            if (!same(v.bytes, reference.out) || v.consumed != reference.consumed) {
+            if !same(v.bytes, reference.out) || v.consumed != reference.consumed {
               return 3;
             }
           },
@@ -66,23 +66,23 @@ function inspect(path: string, index: i32): i32 {
             return 4;
           }
         }
-        if (size == 1) {
+        if size == 1 {
           expected = v.bytes;
           consumed = v.consumed;
-        } else if (expected_error != "" || !same(v.bytes, expected) || consumed != v.consumed) {
+        } else if expected_error != "" || !same(v.bytes, expected) || consumed != v.consumed {
           return 5;
         }
       },
       Err(deflate.ReadCodec(e)) => {
-        match (eager) {
+        match eager {
           Ok(_) => {
             return 6;
           },
           Err(_) => {}
         }
-        if (size == 1) {
+        if size == 1 {
           expected_error = error_name(e);
-        } else if (expected_error != error_name(e)) {
+        } else if expected_error != error_name(e) {
           return 7;
         }
       },
@@ -91,8 +91,8 @@ function inspect(path: string, index: i32): i32 {
       }
     }
   }
-  if (expected_error != "") {
-    let eager_error = match (eager) { Err(e) => error_name(e), _ => "unexpected" };
+  if expected_error != "" {
+    let eager_error = match eager { Err(e) => error_name(e), _ => "unexpected" };
     print(f"{prefix} status=error error={expected_error} eager_error={eager_error}");
   } else {
     if let Err(_) = write_file_bytes(path + ".raw", expected) {
@@ -105,12 +105,12 @@ function inspect(path: string, index: i32): i32 {
 
 function main(): i32 {
   let av = args();
-  if (av.len() < 2 || av.len() > 9) {
+  if av.len() < 2 || av.len() > 9 {
     return 1;
   }
   for i in 1..av.len() {
     let code = inspect(av[i], i - 1);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

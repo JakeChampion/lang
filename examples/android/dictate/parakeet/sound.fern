@@ -23,14 +23,14 @@ struct Bands { starts: i32[], counts: i32[], weights: f64[] }
 // The place of `hz` on the mel scale of Slaney: linear to 1000 Hz, and a
 // logarithm after that.
 function mel(hz: f64): f64 {
-  if (hz < 1000.0) {
+  if hz < 1000.0 {
     return hz * 3.0 / 200.0;
   }
   return 15.0 + (hz / 1000.0).log() * 27.0 / 6.4.log();
 }
 
 function hertz(m: f64): f64 {
-  if (m < 15.0) {
+  if m < 15.0 {
     return m * 200.0 / 3.0;
   }
   return 1000.0 * ((m - 15.0) * 6.4.log() / 27.0).exp();
@@ -54,8 +54,8 @@ function bands(count: i32): Bands {
     for k in 0..SIZE / 2 + 1 {
       let hz = k as f64 * step;
       let part = ((hz - low) / (middle - low)).min((high - hz) / (high - middle));
-      if (part > 0.0) {
-        if (start < 0) {
+      if part > 0.0 {
+        if start < 0 {
           start = k;
         }
         seen += 1;
@@ -87,7 +87,7 @@ function tables(): Tables {
   for i in 0..SIZE {
     let place = 0;
     let bit = 1;
-    while (bit < SIZE) {
+    while bit < SIZE {
       place = place * 2 + i / bit % 2;
       bit *= 2;
     }
@@ -103,12 +103,12 @@ function powers(t: Tables, x: [f64], middle: i32): f64[] {
   let im = __alloc_f64(SIZE);
   for i in 0..WINDOW {
     let from = middle - WINDOW / 2 + i;
-    if (from >= 0 && from < x.len()) {
+    if from >= 0 && from < x.len() {
       re = re.with(t.places[i], x[from] * t.window[i]);
     }
   }
   let half = 1;
-  while (half < SIZE) {
+  while half < SIZE {
     let turn = SIZE / 2 / half;
     for block in 0..SIZE / (2 * half) {
       let base = block * 2 * half;

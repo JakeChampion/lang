@@ -39,12 +39,12 @@ const DOC: string = "<html><body id='b'><h1 id='h'>T <em id='he'>e</em></h1><p i
 
 // The element of `d` with the ID `id` that is `node` or in it, or -1.
 function found(d: xml.Document, node: i32, id: string): i32 {
-  if (d.attribute(node, "id") == Some(id)) {
+  if d.attribute(node, "id") == Some(id) {
     return node;
   }
   for c in d.elements(node) {
     let below = found(d, c, id);
-    if (below >= 0) {
+    if below >= 0 {
       return below;
     }
   }
@@ -230,7 +230,7 @@ function test_pixels(): test.TestOutcome {
 function shown(list: css.Declaration[]): string {
   let out = "";
   for d in list {
-    out += d.name + "=" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+    out += d.name + "=" + d.value + (if d.important { "!" } else { "" }) + ";";
   }
   return out;
 }
@@ -302,23 +302,23 @@ function entries_of(st: css.Styler, text: string): string {
   let out = "";
   let before = -1;
   let todo = [d.root()];
-  while (todo.len() > 0) {
+  while todo.len() > 0 {
     let n = todo[todo.len() - 1];
     todo = todo.truncate(todo.len() - 1);
     let k = s.place_after(n, before);
-    if (k != s.place_after(n, -1) || k != s.place_after(n, k + 3)) {
+    if k != s.place_after(n, -1) || k != s.place_after(n, k + 3) {
       return "the place of an element changes with the place before it";
     }
     before = k;
     let (from, to) = s.entries(k);
     out += d.name(n) + ":";
     for i in from..to {
-      out += " " + names[s.entry_name(i)] + "=" + (if (s.entry_text(i) < 0) { "initial" } else { texts[s.entry_text(i)] });
+      out += " " + names[s.entry_name(i)] + "=" + (if s.entry_text(i) < 0 { "initial" } else { texts[s.entry_text(i)] });
     }
     out += " " + s.size_at(k).to_string() + "|";
     let kids = d.elements(n);
     let c = kids.len() - 1;
-    while (c >= 0) {
+    while c >= 0 {
       todo = todo.append(kids[c]);
       c -= 1;
     }
@@ -385,7 +385,7 @@ struct Plain { names: string[], values: string[], size: f64 }
 // The place of `name` in `names`, or -1.
 function place(names: string[], name: string): i32 {
   for k in 0..names.len() {
-    if (names[k] == name) {
+    if names[k] == name {
       return k;
     }
   }
@@ -395,7 +395,7 @@ function place(names: string[], name: string): i32 {
 // `p` with the value `value` for the property `name`.
 function with_value(p: Plain, name: string, value: string): Plain {
   let at = place(p.names, name);
-  if (at >= 0) {
+  if at >= 0 {
     return Plain { names: p.names, values: p.values.with(at, value), size: p.size };
   }
   return Plain { names: p.names.append(name), values: p.values.append(value), size: p.size };
@@ -404,7 +404,7 @@ function with_value(p: Plain, name: string, value: string): Plain {
 // The value of `name` in `p`, or `-`.
 function value_in(p: Plain, name: string): string {
   let at = place(p.names, name);
-  return if (at < 0) { "-" } else { p.values[at] };
+  return if at < 0 { "-" } else { p.values[at] };
 }
 
 // The declarations that win for the element at `path`: the last
@@ -414,7 +414,7 @@ function winners(st: css.Styler, d: xml.Document, path: i32[]): Plain {
   let out = Plain { names: [], values: [], size: 0.0 };
   for decl in st.declarations(d, path, d.attribute(node, "style").unwrap_or("")) {
     for long in css.expand(decl) {
-      if (long.name != "font-size" || long.value != "bad") {
+      if long.name != "font-size" || long.value != "bad" {
         out = with_value(out, long.name, long.value);
       }
     }
@@ -425,7 +425,7 @@ function winners(st: css.Styler, d: xml.Document, path: i32[]): Plain {
 // The font size that the value `value` gives an element whose parent has
 // the size `parent`.
 function plain_size(value: string, parent: f64, root: f64): f64 {
-  if (value == "larger") {
+  if value == "larger" {
     return parent * 1.2;
   }
   let Some(l) = css.length(value) else {
@@ -440,7 +440,7 @@ function plain_computed(name: string, value: string, size: f64, root: f64): stri
   let Some(l) = css.length(value) else {
     return value;
   };
-  if (name == "--v" || l.unit == css.Px || l.unit == css.Unitless || l.unit == css.Percent && name != "line-height") {
+  if name == "--v" || l.unit == css.Px || l.unit == css.Unitless || l.unit == css.Percent && name != "line-height" {
     return value;
   }
   return l.pixels(size, root, size, device()).to_string() + "px";
@@ -451,32 +451,32 @@ function plain_computed(name: string, value: string, size: f64, root: f64): stri
 // `inherit`.
 function plain_handed(name: string, up: Plain, root: f64): string {
   let value = value_in(up, name);
-  return if (css.inherits(name) || value == "-") { value } else { plain_computed("", value, up.size, root) };
+  return if css.inherits(name) || value == "-" { value } else { plain_computed("", value, up.size, root) };
 }
 
 // The value of the property `name` for an element whose declaration that
 // wins has the value `value`, or `-`.
 function plain_value(name: string, value: string, up: Plain, size: f64, root: f64): string {
-  if (value == "initial" || value == "unset" && !css.inherits(name)) {
+  if value == "initial" || value == "unset" && !css.inherits(name) {
     return "-";
   }
-  if (value == "inherit" || value == "unset") {
+  if value == "inherit" || value == "unset" {
     return plain_handed(name, up, root);
   }
-  if (name == "font-size") {
+  if name == "font-size" {
     return size.to_string() + "px";
   }
-  return if (css.inherits(name)) { plain_computed(name, value, size, root) } else { value };
+  return if css.inherits(name) { plain_computed(name, value, size, root) } else { value };
 }
 
 // The font size of an element whose declaration of `font-size` that wins
 // has the value `value`, or `-` for no declaration. `up` is the font size
 // of its parent, and `root` that of the root element.
 function plain_font(value: string, up: f64, root: f64): f64 {
-  if (value == "initial") {
+  if value == "initial" {
     return 16.0;
   }
-  if (value == "-" || value == "inherit" || value == "unset") {
+  if value == "-" || value == "inherit" || value == "unset" {
     return up;
   }
   return plain_size(value, up, root);
@@ -487,13 +487,13 @@ function plain_font(value: string, up: f64, root: f64): f64 {
 // the root element.
 function plain_style(st: css.Styler, d: xml.Document, path: i32[], up: Plain, root: f64): Plain {
   let won = winners(st, d, path);
-  let size = plain_font(value_in(won, "font-size"), up.size, if (root == 0.0) { 16.0 } else { root });
-  let rem = if (root == 0.0) { size } else { root };
+  let size = plain_font(value_in(won, "font-size"), up.size, if root == 0.0 { 16.0 } else { root });
+  let rem = if root == 0.0 { size } else { root };
   let out = Plain { names: [], values: [], size: size };
   for name in NAMES {
     let value = value_in(won, name);
-    let got = if (value != "-") { plain_value(name, value, up, size, rem) } else if (css.inherits(name)) { value_in(up, name) } else { "-" };
-    if (got != "-") {
+    let got = if value != "-" { plain_value(name, value, up, size, rem) } else if css.inherits(name) { value_in(up, name) } else { "-" };
+    if got != "-" {
       out = with_value(out, name, got);
     }
   }
@@ -508,16 +508,16 @@ function differs(s: css.Styles, st: css.Styler, d: xml.Document, path: i32[], up
   let id = d.attribute(node, "id").unwrap_or("?");
   for name in NAMES {
     let got = s.value(node, name).unwrap_or("-");
-    if (got != value_in(want, name)) {
+    if got != value_in(want, name) {
       return "the element " + id + ": " + name + " is " + got + " and not " + value_in(want, name);
     }
   }
-  if (s.properties(node).len() != want.names.len() || s.font_size(node) != want.size) {
+  if s.properties(node).len() != want.names.len() || s.font_size(node) != want.size {
     return "the element " + id + ": " + shown(s.properties(node)) + " with the size " + s.font_size(node).to_string() + " and not " + want.size.to_string();
   }
   for c in d.elements(node) {
-    let below = differs(s, st, d, path.append(c), want, if (root == 0.0) { want.size } else { root });
-    if (below != "") {
+    let below = differs(s, st, d, path.append(c), want, if root == 0.0 { want.size } else { root });
+    if below != "" {
       return below;
     }
   }
@@ -529,7 +529,7 @@ function differs(s: css.Styles, st: css.Styler, d: xml.Document, path: i32[], up
 function sheets_of(input: u8[]): string[] {
   let texts = [""];
   for b in input {
-    if (b == 255u8) {
+    if b == 255u8 {
       texts = texts.append("");
     } else {
       let last = texts.len() - 1;

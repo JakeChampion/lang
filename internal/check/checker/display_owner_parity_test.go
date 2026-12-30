@@ -29,7 +29,7 @@ func TestDisplayOwnersMatchCompiler(t *testing.T) {
 		t.Fatal("display_owner has no closing brace")
 	}
 	compiler := map[string]string{}
-	pair := regexp.MustCompile(`if \(name == "([a-z0-9]+)"\) \{\s*return "([a-z0-9]+)";`)
+	pair := regexp.MustCompile(`if name == "([a-z0-9]+)" \{\s*return "([a-z0-9]+)";`)
 	for _, m := range pair.FindAllStringSubmatch(body[:end], -1) {
 		compiler[m[1]] = m[2]
 	}

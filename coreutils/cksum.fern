@@ -51,40 +51,40 @@ function takes_length(sel: i32): bool {
 }
 
 function digest_algo(sel: i32, bits: i32): digest.Algo {
-  if (sel == 4) {
+  if sel == 4 {
     return digest.algo_md5();
   }
-  if (sel == 5) {
+  if sel == 5 {
     return digest.algo_sha1();
   }
-  if (sel == 6) {
+  if sel == 6 {
     return digest.algo_sha224();
   }
-  if (sel == 7) {
+  if sel == 7 {
     return digest.algo_sha256();
   }
-  if (sel == 8) {
+  if sel == 8 {
     return digest.algo_sha384();
   }
-  if (sel == 9) {
+  if sel == 9 {
     return digest.algo_sha512();
   }
-  if (sel == sel_sha2()) {
-    if (bits == 224) {
+  if sel == sel_sha2() {
+    if bits == 224 {
       return digest.algo_sha224();
     }
-    if (bits == 256) {
+    if bits == 256 {
       return digest.algo_sha256();
     }
-    if (bits == 384) {
+    if bits == 384 {
       return digest.algo_sha384();
     }
     return digest.algo_sha512();
   }
-  if (sel == sel_sha3()) {
+  if sel == sel_sha3() {
     return digest.algo_sha3();
   }
-  if (sel == sel_blake2b()) {
+  if sel == sel_blake2b() {
     return digest.algo_blake2b();
   }
   return digest.algo_sm3();
@@ -93,20 +93,20 @@ function digest_algo(sel: i32, bits: i32): digest.Algo {
 enum Plain { PCrc(cksum.Cksum), PCrc32(crc32.Crc32), PBsd(bsd_sum.BsdSum), PSysv(sysv_sum.SysvSum) }
 
 function plain_new(sel: i32): Plain {
-  if (sel == sel_bsd()) {
+  if sel == sel_bsd() {
     return PBsd(bsd_sum.new());
   }
-  if (sel == sel_sysv()) {
+  if sel == sel_sysv() {
     return PSysv(sysv_sum.new());
   }
-  if (sel == sel_crc32b()) {
+  if sel == sel_crc32b() {
     return PCrc32(crc32.new());
   }
   return PCrc(cksum.new());
 }
 
 function plain_update(p: Plain, chunk: u8[]): Plain {
-  match (p) {
+  match p {
     PCrc(c) => {
       return PCrc(c.update(chunk));
     },
@@ -123,7 +123,7 @@ function plain_update(p: Plain, chunk: u8[]): Plain {
 }
 
 function plain_value(p: Plain): u32 {
-  match (p) {
+  match p {
     PCrc(c) => {
       return c.finish();
     },
@@ -140,7 +140,7 @@ function plain_value(p: Plain): u32 {
 }
 
 function plain_count(p: Plain): u64 {
-  match (p) {
+  match p {
     PCrc(c) => {
       return c.byte_count();
     },
@@ -159,7 +159,7 @@ function plain_count(p: Plain): u64 {
 function plain_fields(sel: i32, p: Plain): string {
   let v = plain_value(p);
   let n = plain_count(p);
-  if (sel == sel_bsd()) {
+  if sel == sel_bsd() {
     return pad_left(v.to_string(), 5, "0") + " " + pad_left(n.to_string(), 5, " ");
   }
   return v.to_string() + " " + n.to_string();
@@ -168,7 +168,7 @@ function plain_fields(sel: i32, p: Plain): string {
 function pad_left(s: string, width: i32, fill: string): string {
   let out = "";
   let i = s.len();
-  while (i < width) {
+  while i < width {
     out += fill;
     i += 1;
   }
@@ -178,7 +178,7 @@ function pad_left(s: string, width: i32, fill: string): string {
 function plain_raw(sel: i32, p: Plain): u8[] {
   let v = plain_value(p);
   let out: u8[] = [];
-  if (sel == sel_crc() || sel == sel_crc32b()) {
+  if sel == sel_crc() || sel == sel_crc32b() {
     out = out.append((v >> 24 & 255) as u8);
     out = out.append((v >> 16 & 255) as u8);
   }
@@ -189,33 +189,33 @@ function plain_raw(sel: i32, p: Plain): u8[] {
 
 function plain_reader(own r: Reader, sel: i32, owned: bool): Result[Plain, IoError] {
   let p = plain_new(sel);
-  while (true) {
-    match (r.read_chunk_bytes(65536)) {
+  while true {
+    match r.read_chunk_bytes(65536) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         p = plain_update(p, chunk);
       },
       Err(e) => {
-        if (owned) {
+        if owned {
           r.close();
         }
         return Err(e);
       }
     }
   }
-  if (owned) {
+  if owned {
     r.close();
   }
   return Ok(p);
 }
 
 function plain_path(path: string, sel: i32): Result[Plain, IoError] {
-  if (path == "-") {
+  if path == "-" {
     return plain_reader(stdin(), sel, false);
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       return plain_reader(r, sel, true);
     },
@@ -313,117 +313,117 @@ function options(): gnu.Opt[] {
 }
 
 function apply(c: Conf, m: gnu.OptMatch): Conf {
-  if (m.id == opt_algorithm()) {
+  if m.id == opt_algorithm() {
     return Conf { ...c, sel: gnu.argmatch_exact(m.value, algo_names(), "--algorithm"), specified: true };
   }
-  if (m.id == opt_length()) {
+  if m.id == opt_length() {
     let bits = digest.parse_bits_value(m.value);
     return Conf { ...c, bits: bits, named_bits: bits != 0, bits_text: m.value };
   }
-  if (m.id == opt_check()) {
+  if m.id == opt_check() {
     return Conf { ...c, s: digest.Settings { ...c.s, check: true } };
   }
-  if (m.id == opt_tag()) {
+  if m.id == opt_tag() {
     return Conf { ...c, s: digest.Settings { ...c.s, tag: true }, tag_given: true };
   }
-  if (m.id == opt_untagged()) {
+  if m.id == opt_untagged() {
     return Conf { ...c, s: digest.Settings { ...c.s, tag: false } };
   }
-  if (m.id == opt_binary()) {
+  if m.id == opt_binary() {
     return Conf { ...c, s: digest.Settings { ...c.s, binary: 1 } };
   }
-  if (m.id == opt_text()) {
+  if m.id == opt_text() {
     return Conf { ...c, s: digest.Settings { ...c.s, binary: 0 } };
   }
-  if (m.id == opt_zero()) {
+  if m.id == opt_zero() {
     return Conf { ...c, s: digest.Settings { ...c.s, zero: true } };
   }
-  if (m.id == opt_base64()) {
+  if m.id == opt_base64() {
     return Conf { ...c, b64: true };
   }
-  if (m.id == opt_raw()) {
+  if m.id == opt_raw() {
     return Conf { ...c, raw: true };
   }
-  if (m.id == opt_debug()) {
+  if m.id == opt_debug() {
     return c;
   }
-  if (m.id == opt_ignore_missing()) {
+  if m.id == opt_ignore_missing() {
     return Conf { ...c, s: digest.Settings { ...c.s, ignore_missing: true } };
   }
-  if (m.id == opt_status()) {
+  if m.id == opt_status() {
     return Conf { ...c, s: digest.Settings { ...c.s, status: true, warn: false, quiet: false } };
   }
-  if (m.id == opt_warn()) {
+  if m.id == opt_warn() {
     return Conf { ...c, s: digest.Settings { ...c.s, status: false, warn: true, quiet: false } };
   }
-  if (m.id == opt_quiet()) {
+  if m.id == opt_quiet() {
     return Conf { ...c, s: digest.Settings { ...c.s, status: false, warn: false, quiet: true } };
   }
   return Conf { ...c, s: digest.Settings { ...c.s, strict: true } };
 }
 
 function family_tag(sel: i32): string {
-  if (sel == sel_sha2()) {
+  if sel == sel_sha2() {
     return "SHA2";
   }
   return "SHA3";
 }
 
 function validate(c: Conf, operands: i32): () {
-  if (c.named_bits && !takes_length(c.sel)) {
+  if c.named_bits && !takes_length(c.sel) {
     gnu.error("--length is only supported with --algorithm blake2b, sha2, or sha3");
     exit(1);
   }
-  if (c.sel == sel_sha2() || c.sel == sel_sha3()) {
-    if (c.bits == 0 && c.bits_text.len() == 0 && !c.s.check) {
+  if c.sel == sel_sha2() || c.sel == sel_sha3() {
+    if c.bits == 0 && c.bits_text.len() == 0 && !c.s.check {
       gnu.error("--algorithm=" + algo_names()[c.sel] + " requires specifying --length 224, 256, 384, or 512");
       exit(1);
     }
-    if ((!c.s.check || c.bits_text.len() > 0) && c.bits != 224 && c.bits != 256 && c.bits != 384 && c.bits != 512) {
+    if (!c.s.check || c.bits_text.len() > 0) && c.bits != 224 && c.bits != 256 && c.bits != 384 && c.bits != 512 {
       gnu.error("invalid length: " + gnu.quote(c.bits_text));
       gnu.error("digest length for " + gnu.quote(family_tag(c.sel)) + " must be 224, 256, 384, or 512");
       exit(1);
     }
-  } else if (c.named_bits) {
+  } else if c.named_bits {
     digest.check_bits_max(digest.algo_blake2b(), c.bits, c.bits_text);
   }
-  if (c.s.check && c.specified && !is_digest(c.sel)) {
+  if c.s.check && c.specified && !is_digest(c.sel) {
     gnu.error("--check is not supported with --algorithm={bsd,sysv,crc,crc32b}");
     exit(1);
   }
-  if (c.b64 && c.raw) {
+  if c.b64 && c.raw {
     gnu.die_usage("--base64 and --raw are mutually exclusive", 1);
   }
-  if (c.s.zero && c.s.check) {
+  if c.s.zero && c.s.check {
     gnu.die_usage("the --zero option is not supported when verifying checksums", 1);
   }
-  if (c.tag_given && c.s.check) {
+  if c.tag_given && c.s.check {
     gnu.die_usage("the --tag option is meaningless when verifying checksums", 1);
   }
-  if (c.s.binary >= 0 && c.s.check) {
+  if c.s.binary >= 0 && c.s.check {
     gnu.die_usage("the --binary and --text options are meaningless when verifying checksums", 1);
   }
-  if (!c.s.check) {
-    if (c.s.ignore_missing) {
+  if !c.s.check {
+    if c.s.ignore_missing {
       gnu.die_usage("the --ignore-missing option is meaningful only when verifying checksums", 1);
     }
-    if (c.s.status) {
+    if c.s.status {
       gnu.die_usage("the --status option is meaningful only when verifying checksums", 1);
     }
-    if (c.s.warn) {
+    if c.s.warn {
       gnu.die_usage("the --warn option is meaningful only when verifying checksums", 1);
     }
-    if (c.s.quiet) {
+    if c.s.quiet {
       gnu.die_usage("the --quiet option is meaningful only when verifying checksums", 1);
     }
-    if (c.s.strict) {
+    if c.s.strict {
       gnu.die_usage("the --strict option is meaningful only when verifying checksums", 1);
     }
   }
-  if (c.s.tag && c.s.binary == 0) {
+  if c.s.tag && c.s.binary == 0 {
     gnu.die_usage("--text mode is only supported with --untagged", 1);
   }
-  if (c.raw && operands > 1) {
+  if c.raw && operands > 1 {
     gnu.error("the --raw option is not supported with multiple files");
     exit(1);
   }
@@ -478,21 +478,21 @@ function help_text(): string {
 }
 
 function digest_text(c: Conf, bin: u8[]): string {
-  if (c.b64) {
+  if c.b64 {
     return base64.encode(bin);
   }
   return hex.encode(bin);
 }
 
 function delim(c: Conf): string {
-  if (c.s.zero) {
+  if c.s.zero {
     return "\x00";
   }
   return "\n";
 }
 
 function plain_line(c: Conf, fields: string, name: string, named: bool): string {
-  if (!named) {
+  if !named {
     return fields + delim(c);
   }
   return fields + " " + name + delim(c);
@@ -500,20 +500,20 @@ function plain_line(c: Conf, fields: string, name: string, named: bool): string 
 
 function compute_one(c: Conf, name: string, named: bool, o: io_buffered.BufWriter): (bool, io_buffered.BufWriter) {
   let out = o;
-  if (is_digest(c.sel)) {
+  if is_digest(c.sel) {
     let a = digest_algo(c.sel, c.s.bits);
     let sum = digest.digest_path(name, a.kind, c.s.bits);
-    if (sum.failed) {
+    if sum.failed {
       return (false, gnu.error_out(out, gnu.quotef(name) + ": " + digest.sum_error_text(sum)));
     }
-    if (c.raw) {
+    if c.raw {
       return (true, gnu.put(out, unsafe { string_from_bytes_unchecked(sum.bin) }));
     }
     return (true, gnu.put(out, digest.sum_line(a, c.s, digest_text(c, sum.bin), name)));
   }
-  match (plain_path(name, c.sel)) {
+  match plain_path(name, c.sel) {
     Ok(p) => {
-      if (c.raw) {
+      if c.raw {
         return (true, gnu.put(out, unsafe { string_from_bytes_unchecked(plain_raw(c.sel, p)) }));
       }
       return (true, gnu.put(out, plain_line(c, plain_fields(c.sel, p), name, named)));
@@ -528,10 +528,10 @@ function compute(c: Conf, names: string[], named: bool, o: io_buffered.BufWriter
   let out = o;
   let ok = true;
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     let r: (bool, io_buffered.BufWriter) = compute_one(c, names[i], named, out);
     out = gnu.flush(r.1);
-    if (!r.0) {
+    if !r.0 {
       ok = false;
     }
     i += 1;
@@ -541,8 +541,8 @@ function compute(c: Conf, names: string[], named: bool, o: io_buffered.BufWriter
 
 function verify(c: Conf, names: string[], o: io_buffered.BufWriter): (bool, io_buffered.BufWriter) {
   let a = digest.algo_crc();
-  if (c.specified) {
-    if (c.sel == sel_sha2()) {
+  if c.specified {
+    if c.sel == sel_sha2() {
       a = digest.algo_sha2();
     } else {
       a = digest_algo(c.sel, c.s.bits);
@@ -556,10 +556,10 @@ pub function main(): i32 {
   let c = Conf { s: digest.settings_new(0), sel: sel_crc(), specified: false, bits: 0, named_bits: false, bits_text: "", raw: false, b64: false, tag_given: false };
   c = Conf { ...c, s: digest.Settings { ...c.s, tag: true, cksum: true } };
   let g = gnu.getopt_new(argv, options(), "cksum", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
         c = apply(c, m);
       },
@@ -572,16 +572,16 @@ pub function main(): i32 {
   let names = g.operands();
   let named = names.len() > 0;
   validate(c, names.len());
-  if (c.s.binary < 0) {
+  if c.s.binary < 0 {
     c = Conf { ...c, s: digest.Settings { ...c.s, binary: 0 } };
   }
-  if (!named) {
+  if !named {
     names = ["-"];
   }
   let bits = 0;
-  if (is_digest(c.sel)) {
+  if is_digest(c.sel) {
     bits = digest_algo(c.sel, c.bits).bits;
-    if (c.named_bits) {
+    if c.named_bits {
       bits = c.bits;
     }
   }
@@ -589,7 +589,7 @@ pub function main(): i32 {
 
   let out = gnu.out_new();
   let ok = true;
-  if (c.s.check) {
+  if c.s.check {
     let rv: (bool, io_buffered.BufWriter) = verify(c, names, out);
     ok = rv.0;
     out = rv.1;
@@ -599,7 +599,7 @@ pub function main(): i32 {
     out = rc.1;
   }
   gnu.close_stdout(out, false);
-  if (!ok) {
+  if !ok {
     return 1;
   }
   return 0;

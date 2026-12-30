@@ -55,17 +55,17 @@ Parse failures return `Result` with HTTP status 400. Validate before any sample 
 pub function parse_pattern(req: HttpRequest): Result[Pattern, http.HttpError] {
   let bpm = common.integer(req, "bpm", 112, 60, 180)?;
   let voice = common.query(req, "voice", "sine");
-  if (voice != "sine" && voice != "triangle" && voice != "square" && voice != "saw") {
+  if voice != "sine" && voice != "triangle" && voice != "square" && voice != "saw" {
     return Err(http.fail(400, "unknown oscillator"));
   }
   let notes: i32[] = [];
   let fields = common.query(req, "notes", "0,-1,2,-1,4,-1,5,4,2,-1,1,-1,0,2,4,-1").split(",");
-  if (fields.len() != 16) {
+  if fields.len() != 16 {
     return Err(http.fail(400, "a pattern needs sixteen steps"));
   }
   for field in fields {
     let note = field.parse[i64]().map_err((e: number_parse.ParseNumberError): http.HttpError => http.fail(400, "invalid note"))?;
-    if (note < -1 || note > 7) {
+    if note < -1 || note > 7 {
       return Err(http.fail(400, "note is outside the scale"));
     }
     notes = notes.append(note as i32);
@@ -92,7 +92,7 @@ function little32(own bytes: u8[], at: i32, value: i32): u8[] {
 
 function oscillator(phase: f64, voice: string): f64 {
   let p = phase - phase.floor();
-  return match (voice) { "square" => if (p < 0.5) { 0.7 } else { -0.7 }, "saw" => (p * 2.0 - 1.0) * 0.7, "triangle" => (1.0 - 4.0 * (p - 0.5).abs()) * 0.9, _ => (p * 6.283185307179586).sin() };
+  return match voice { "square" => if p < 0.5 { 0.7 } else { -0.7 }, "saw" => (p * 2.0 - 1.0) * 0.7, "triangle" => (1.0 - 4.0 * (p - 0.5).abs()) * 0.9, _ => (p * 6.283185307179586).sin() };
 }
 ```
 
@@ -124,14 +124,14 @@ pub function render(pattern: Pattern): u8[] {
   for at in 0..samples {
     let note = pattern.notes[at / step];
     let value = 0.0;
-    if (note >= 0) {
+    if note >= 0 {
       let local = at % step;
       let t = local as f64 / (RATE as f64);
       let envelope = (local as f64 / 160.0).min(1.0) * ((step - local) as f64 / 700.0).min(1.0);
       value = oscillator(t * FREQUENCIES[note], pattern.voice) * envelope * 0.65;
     }
     bytes = little16(bytes, 44 + at * 2, (value * 32767.0) as i32);
-    if (at % 4096 == 0 && async.in_task()) {
+    if at % 4096 == 0 && async.in_task() {
       let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(1))));
     }
   }
@@ -150,14 +150,14 @@ pub function audio(req: HttpRequest): Result[HttpResponse, http.HttpError] {
   let pattern = parse_pattern(req)?;
   let digest = hex.encode(crypto.sha256(req.path.bytes())).take(24);
   let etag = f"\"{digest}\"";
-  if (req.headers.get("If-None-Match").unwrap_or("") == etag) {
+  if req.headers.get("If-None-Match").unwrap_or("") == etag {
     return Ok(http.bytes(304, []).with_header("ETag", etag));
   }
   let started = clock.unix_nanos();
   let bytes = render(pattern);
   let elapsed = (clock.unix_nanos() - started) as f64 / 1000000.0;
   let response = http.bytes(200, bytes).with_content_type("audio/wav").with_header("ETag", etag).with_header("Cache-Control", "public, max-age=3600").with_header("X-Fern-Audio-Samples", ((bytes.len() - 44) / 2).to_string()).with_header("Server-Timing", f"synthesis;dur={elapsed}");
-  if (common.query(req, "download", "0") == "1") {
+  if common.query(req, "download", "0") == "1" {
     response = response.with_header("Content-Disposition", "attachment; filename=fern-loop.wav");
   }
   return Ok(response);

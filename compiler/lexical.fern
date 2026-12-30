@@ -15,14 +15,14 @@ pub struct ResolvedFunction { func: ast.FuncDecl, bindings: Binding[] }
 struct Scope { bindings: Cell[Binding[]], visible: i32[], by_name: util.LastIndex, reserved: string[] }
 
 pub function source_name(symbol: string): string {
-  if (symbol.len() < 12 || !symbol.starts_with("$binding$")) {
+  if symbol.len() < 12 || !symbol.starts_with("$binding$") {
     return symbol;
   }
   let end = 9;
-  while (end < symbol.len() && symbol[end] >= b'0' && symbol[end] <= b'9') {
+  while end < symbol.len() && symbol[end] >= b'0' && symbol[end] <= b'9' {
     end += 1;
   }
-  if (end == 9 || end + 1 >= symbol.len() || symbol[end] != b'$') {
+  if end == 9 || end + 1 >= symbol.len() || symbol[end] != b'$' {
     return symbol;
   }
   return source_name(slice_unchecked(symbol, end + 1, symbol.len()).to_owned());
@@ -30,11 +30,11 @@ pub function source_name(symbol: string): string {
 
 function lookup(s: Scope, name: string): string {
   let all = s.bindings.get();
-  if (s.by_name.on()) {
+  if s.by_name.on() {
     let at = s.by_name.head(name);
-    while (at >= 0) {
+    while at >= 0 {
       let b = all[s.visible[at]];
-      if (b.name == name) {
+      if b.name == name {
         return b.symbol;
       }
       at = s.by_name.prior[at];
@@ -42,10 +42,10 @@ function lookup(s: Scope, name: string): string {
     return name;
   }
   let i = s.visible.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     let b = all[s.visible[i]];
-    if (b.name == name) {
+    if b.name == name {
       return b.symbol;
     }
   }
@@ -53,13 +53,13 @@ function lookup(s: Scope, name: string): string {
 }
 
 function bind(s: Scope, name: string, line: i32, col: i32): Scope {
-  if (name == "" || name == "_") {
+  if name == "" || name == "_" {
     return s;
   }
   let all = s.bindings.get();
   let id = all.len();
   let symbol = "$binding$" + util.i32_to_string(id) + "$" + name;
-  while (util.has_str(s.reserved, symbol)) {
+  while util.has_str(s.reserved, symbol) {
     symbol += "$";
   }
   let b = Binding { id: id, name: name, symbol: symbol, line: line, col: col };
@@ -78,10 +78,10 @@ const VISIBLE_INDEX_FROM: i32 = 32;
 // The index of the visible names of `s` after `name` joins them.
 function visible_with(s: Scope, all: Binding[], name: string): util.LastIndex {
   let k = s.visible.len();
-  if (!s.by_name.on() && k < VISIBLE_INDEX_FROM) {
+  if !s.by_name.on() && k < VISIBLE_INDEX_FROM {
     return s.by_name;
   }
-  if (s.by_name.on() && s.by_name.room(k)) {
+  if s.by_name.on() && s.by_name.room(k) {
     return s.by_name.with_entry(name);
   }
   let out = util.last_index_for(2 * (k + 1));
@@ -92,7 +92,7 @@ function visible_with(s: Scope, all: Binding[], name: string): util.LastIndex {
 }
 
 function bind_one(s: Scope, name: string, line: i32, col: i32): Scope {
-  if (name.len() == 0 || name == "_") {
+  if name.len() == 0 || name == "_" {
     return s;
   }
   return bind(s, name, line, col);
@@ -109,7 +109,7 @@ function bind_all(s: Scope, bound: string[], line: i32, col: i32): Scope {
 // A packed name holds several names: `a,(b,c)`.
 function packed_name(name: string): bool {
   for i in 0..name.len() {
-    if (name[i] == b',' || name[i] == b'(' || name[i] == b')') {
+    if name[i] == b',' || name[i] == b'(' || name[i] == b')' {
       return true;
     }
   }
@@ -117,15 +117,15 @@ function packed_name(name: string): bool {
 }
 
 function names(s: Scope, packed: string): string {
-  if (!packed_name(packed)) {
+  if !packed_name(packed) {
     return lookup(s, packed);
   }
   let out = "";
   let start = 0;
   for i in 0..=packed.len() {
-    if (i == packed.len() || packed[i] == b',' || packed[i] == b'(' || packed[i] == b')') {
+    if i == packed.len() || packed[i] == b',' || packed[i] == b'(' || packed[i] == b')' {
       out += lookup(s, slice_unchecked(packed, start, i).to_owned());
-      if (i < packed.len()) {
+      if i < packed.len() {
         out += slice_unchecked(packed, i, i + 1).to_owned();
       }
       start = i + 1;
@@ -152,9 +152,9 @@ function body(stmts: ast.Stmt[], s: Scope): (ast.Stmt[], Scope) {
     // A local is bound here rather than through the walker, so that cur is
     // at its last use and the bind grows its arrays in place.
     if let ast.StmtVar(v) = st {
-      if (util.has_str(mutual, v.name)) {
+      if util.has_str(mutual, v.name) {
         let cycle = localfuncs.nested_fn_cycle(fns, v.name);
-        if (cycle[0] == v.name) {
+        if cycle[0] == v.name {
           cur = bind_cycle(stmts, cycle, cur);
         }
       }
@@ -175,7 +175,7 @@ function params(ps: ast.ParamDecl[], s: Scope, line: i32, col: i32): (ast.ParamD
   let cur = s;
   for p in ps {
     let d = p.default_value;
-    if (p.has_default) {
+    if p.has_default {
       let (nd, tail) = expr(d, cur);
       d = nd;
       cur = tail;
@@ -187,15 +187,15 @@ function params(ps: ast.ParamDecl[], s: Scope, line: i32, col: i32): (ast.ParamD
 }
 
 function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
-  match (e) {
+  match e {
     ast.ExprIdent(i) => {
       // An identifier that keeps its name is not a change, so the walker
       // does not rebuild the expressions that hold it.
-      if (i.builtin) {
+      if i.builtin {
         return (e, s, false);
       }
       let symbol = lookup(s, i.name);
-      if (symbol == i.name) {
+      if symbol == i.name {
         return (e, s, false);
       }
       return (ast.ExprIdent(ast.ExprIdent { ...i, name: symbol }), s, true);
@@ -216,7 +216,7 @@ function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
 }
 
 function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
-  match (p) {
+  match p {
     ast.PatLiteral(literal) => {
       return ast.PatLiteral(ast.PatLiteral { ...literal, at_binding: names(s, literal.at_binding) });
     },
@@ -238,7 +238,7 @@ function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
         tuple_pats = tuple_pats.append(pattern(p, s));
       }
       return ast.PatVariant(ast.PatVariant {
-        ...v, type_name: if (v.scalar_binding) {
+        ...v, type_name: if v.scalar_binding {
           names(s, v.type_name)
         } else { v.type_name },
         binding: names(s, v.binding),
@@ -255,12 +255,12 @@ function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
 // Nested functions that call each other are in scope from the first of them.
 function mutual_names(stmts: ast.Stmt[], fns: localfuncs.NestedFn[]): string[] {
   let names: string[] = [];
-  if (fns.len() < 2) {
+  if fns.len() < 2 {
     return names;
   }
   for st in stmts {
     if let ast.StmtVar(v) = st {
-      if (ast.var_binds_itself(v) && localfuncs.nested_fn_cycle(fns, v.name).len() > 1) {
+      if ast.var_binds_itself(v) && localfuncs.nested_fn_cycle(fns, v.name).len() > 1 {
         names = names.append(v.name);
       }
     }
@@ -271,7 +271,7 @@ function mutual_names(stmts: ast.Stmt[], fns: localfuncs.NestedFn[]): string[] {
 function bind_cycle(stmts: ast.Stmt[], cycle: string[], own s: Scope): Scope {
   for st in stmts {
     if let ast.StmtVar(v) = st {
-      if (ast.var_binds_itself(v) && util.has_str(cycle, v.name)) {
+      if ast.var_binds_itself(v) && util.has_str(cycle, v.name) {
         s = bind_all(s, ast.append_var_names([], v), v.line, v.col);
       }
     }
@@ -280,14 +280,14 @@ function bind_cycle(stmts: ast.Stmt[], cycle: string[], own s: Scope): Scope {
 }
 
 function bind_var(s: Scope, v: ast.StmtVar): Scope {
-  if (ast.destructures(v)) {
+  if ast.destructures(v) {
     return bind_all(s, ast.append_var_names([], v), v.line, v.col);
   }
   return bind_one(s, v.name, v.line, v.col);
 }
 
 function destr_in(d: ast.Destr, s: Scope): ast.Destr {
-  if (d.binds.len() == 0) {
+  if d.binds.len() == 0 {
     return d;
   }
   return ast.rename_destr(d, (n: string): string => lookup(s, n));
@@ -296,18 +296,18 @@ function destr_in(d: ast.Destr, s: Scope): ast.Destr {
 function var_at(v: ast.StmtVar, s: Scope, mutual: string[]): (ast.Stmt, Scope) {
   let before = s;
   let recursive = ast.var_binds_itself(v) && !util.has_str(mutual, v.name);
-  if (recursive) {
+  if recursive {
     before = bind_var(before, v);
   }
   let (init, tail) = expr(v.init, before);
-  if (!recursive && !util.has_str(mutual, v.name)) {
+  if !recursive && !util.has_str(mutual, v.name) {
     tail = bind_var(tail, v);
   }
   return (ast.StmtVar(ast.StmtVar { ...v, name: lookup(tail, v.name), init: init, destr: destr_in(v.destr, tail) }), tail);
 }
 
 function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, bool) {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       let (local, tail) = var_at(v, s, []);
       return (local, tail, true);
@@ -345,7 +345,7 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, bool) {
         }
         let p = pattern(arm.pattern, inner);
         let guard = arm.guard;
-        if (arm.has_guard) {
+        if arm.has_guard {
           let (g, gs) = expr(guard, inner);
           guard = g;
           inner = gs;
@@ -371,7 +371,7 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, bool) {
 // each body is resolved one time. Another arm is resolved again, and its
 // bindings are not kept. A match on a struct pattern keeps its scrutinee.
 function written_sugar(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast.MatchSugar {
-  if (f.sugar.lits.len() == 0 && f.sugar.strct.len() == 0) {
+  if f.sugar.lits.len() == 0 && f.sugar.strct.len() == 0 {
     return f.sugar;
   }
   let kept = s.bindings.get();
@@ -382,8 +382,8 @@ function written_sugar(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast.Match
 
 function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast.MatchSugar {
   let sugar = f.sugar;
-  if (sugar.lits.len() == 0) {
-    if (sugar.strct.len() > 0) {
+  if sugar.lits.len() == 0 {
+    if sugar.strct.len() > 0 {
       let (scrut, _) = expr(sugar.scrut, s);
       return ast.MatchSugar { ...sugar, scrut: scrut };
     }
@@ -392,7 +392,7 @@ function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast
   let chain: ast.Stmt[] = [ast.StmtIf(resolved)];
   let scrut = sugar.scrut;
   let cur = s;
-  if (scrut_local_head(f)) {
+  if scrut_local_head(f) {
     chain = [resolved.then_body[1]];
     if let ast.StmtVar(v) = resolved.then_body[0] {
       scrut = v.init;
@@ -406,9 +406,9 @@ function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast
   let lits: ast.LitArm[] = [];
   for k in 0..sugar.lits.len() {
     let arm = sugar.lits[k];
-    if (shared[k].found) {
+    if shared[k].found {
       let guard = arm.guard;
-      if (arm.has_guard) {
+      if arm.has_guard {
         let (g, _) = expr(guard, cur);
         guard = g;
       }
@@ -417,7 +417,7 @@ function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast
     }
     let inner = bind_one(cur, arm.at_binding, arm.line, arm.col);
     let guard = arm.guard;
-    if (arm.has_guard) {
+    if arm.has_guard {
       let (g, gs) = expr(guard, inner);
       guard = g;
       inner = gs;
@@ -431,7 +431,7 @@ function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast
 
 // A match on a scrutinee that is not a name binds it to a local first.
 function scrut_local_head(f: ast.StmtIf): bool {
-  if (f.then_body.len() != 2) {
+  if f.then_body.len() != 2 {
     return false;
   }
   if let ast.StmtVar(v) = f.then_body[0] {
@@ -455,7 +455,7 @@ function chain_arms(arms: ast.LitArm[], chain: ast.Stmt[]): ChainArm[] {
   let closed = parser.close_bool_arms(arms);
   let lasts: i32[] = [];
   let i = closed.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     lasts = lasts.append(i);
     i = parser.alternation_start(closed, i) - 1;
   }
@@ -464,22 +464,22 @@ function chain_arms(arms: ast.LitArm[], chain: ast.Stmt[]): ChainArm[] {
   for gi in 0..lasts.len() {
     let last = lasts[lasts.len() - 1 - gi];
     let a = closed[last];
-    if (a.is_wild && !a.has_guard) {
+    if a.is_wild && !a.has_guard {
       // A first arm of this kind is the whole chain, and the parser gives the
       // sugar to the first statement of its body.
-      if (first > 0) {
+      if first > 0 {
         out = with_chain_arm(out, arms, first, last, ChainArm { found: true, at: "", body: rest });
       }
       return out;
     }
-    if (rest.len() != 1) {
+    if rest.len() != 1 {
       return out;
     }
     let ast.StmtIf(node) = rest[0] else {
       return out;
     };
     let found = ChainArm { found: true, at: "", body: node.then_body };
-    if (!a.is_wild && parser.shared_at_binding(closed, first, last).len() > 0) {
+    if !a.is_wild && parser.shared_at_binding(closed, first, last).len() > 0 {
       found = header_arm(node.then_body);
     }
     out = with_chain_arm(out, arms, first, last, found);
@@ -492,7 +492,7 @@ function chain_arms(arms: ast.LitArm[], chain: ast.Stmt[]): ChainArm[] {
 // header_arm is the body of an arm that the chain gives an `@` local.
 function header_arm(stmts: ast.Stmt[]): ChainArm {
   let none = ChainArm { found: false, at: "", body: [] };
-  if (stmts.len() == 0) {
+  if stmts.len() == 0 {
     return none;
   }
   let ast.StmtVar(v) = stmts[0] else {
@@ -510,7 +510,7 @@ function header_arm(stmts: ast.Stmt[]): ChainArm {
 function with_chain_arm(own out: ChainArm[], arms: ast.LitArm[], first: i32, last: i32, found: ChainArm): ChainArm[] {
   for k in first..last + 1 {
     let named = arms[k].at_binding.len() > 0;
-    if (found.found && (!named || found.at.len() > 0 && !arms[k].has_guard)) {
+    if found.found && (!named || found.at.len() > 0 && !arms[k].has_guard) {
       out = out.with(k, found);
     }
   }
@@ -518,7 +518,7 @@ function with_chain_arm(own out: ChainArm[], arms: ast.LitArm[], first: i32, las
 }
 
 function reserve(name: string, own acc: string[]): string[] {
-  if (name.len() >= 9 && name.starts_with("$binding$")) {
+  if name.len() >= 9 && name.starts_with("$binding$") {
     return acc.append(name);
   }
   return acc;
@@ -556,12 +556,12 @@ pub function binds_a_name_twice(fd: ast.FuncDecl): bool {
   for p in fd.params {
     names = astwalk.append_bound_name(names, p.name);
   }
-  if (fd.receiver_name.len() > 0) {
+  if fd.receiver_name.len() > 0 {
     names = names.append(fd.receiver_name);
   }
   for i in 0..names.len() {
     for j in i + 1..names.len() {
-      if (names[i] == names[j]) {
+      if names[i] == names[j] {
         return true;
       }
     }

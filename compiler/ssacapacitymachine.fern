@@ -8,8 +8,8 @@ function initial(r: value.Interval): machine.State {
   let regs: machine.Word[] = [];
   let cells: machine.Half[] = [];
   let i = 0;
-  while (i < 16) {
-    regs = regs.append(if (i == 4) { machine.identity(3, 0) } else { machine.identity(2, i) });
+  while i < 16 {
+    regs = regs.append(if i == 4 { machine.identity(3, 0) } else { machine.identity(2, i) });
     i += 1;
   }
   for i in 0..6 {
@@ -22,35 +22,35 @@ function initial(r: value.Interval): machine.State {
 
 function address(s: machine.State, base: i32, offset: i32, width: i32): i32 {
   let w = s.regs[base];
-  if (!machine.pointer(w, 3)) {
+  if !machine.pointer(w, 3) {
     return -1;
   }
   let at = w.low.identity as i64 + offset as i64;
-  if (!machine.extent(at, -24, 16, width)) {
+  if !machine.extent(at, -24, 16, width) {
     return -1;
   }
   return (at as i32 + 24) / 4;
 }
 
 function store(s: machine.State, at: i32, width: i32, w: machine.Word): machine.State {
-  if (at < 0 || at <= 7 && at + width / 32 > 6) {
+  if at < 0 || at <= 7 && at + width / 32 > 6 {
     return machine.State { ...s, ok: false };
   }
   return machine.put(s, at, width, w);
 }
 
 function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if (!machine.pointer(s.regs[4], 3)) {
+  if !machine.pointer(s.regs[4], 3) {
     return machine.State { ...s, ok: false };
   }
   let sp = s.regs[4].low.identity as i32;
-  if (op.kind == 6) {
+  if op.kind == 6 {
     let saved = s.regs[op.source];
     let at = address(s, 4, -8, 64);
     let pushed = store(s, at, 64, saved);
     return machine.write(pushed, 4, machine.identity(3, sp - 8));
   }
-  if (op.destination == 4) {
+  if op.destination == 4 {
     return machine.State { ...s, ok: false };
   }
   let loaded = capacityword.read(s, r, address(s, 4, 0, 64), 64);
@@ -58,16 +58,16 @@ function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.St
 }
 
 function movement(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if (op.kind == 2) {
+  if op.kind == 2 {
     return machine.write(s, op.destination, capacityword.narrowed(r, s.regs[op.source], op.width));
   }
-  if (op.kind == 3) {
+  if op.kind == 3 {
     return machine.write(s, op.destination, capacityword.read(s, r, address(s, op.base, op.offset, op.width), op.width));
   }
-  if (op.kind == 4) {
+  if op.kind == 4 {
     return store(s, address(s, op.base, op.offset, op.width), op.width, s.regs[op.source]);
   }
-  if (op.kind == 5) {
+  if op.kind == 5 {
     let w = capacityword.numeric(r, value.number(r, op.immediate as i64));
     return machine.write(s, op.destination, capacityword.narrowed(r, w, op.width));
   }
@@ -75,26 +75,26 @@ function movement(s: machine.State, r: value.Interval, op: isa.Op): machine.Stat
 }
 
 function arithmetic_source(s: machine.State, r: value.Interval, op: isa.Op): value.Value {
-  return if (op.source < 0) { value.number(r, op.immediate as i64) } else { capacityword.number(r, s.regs[op.source], op.width) };
+  return if op.source < 0 { value.number(r, op.immediate as i64) } else { capacityword.number(r, s.regs[op.source], op.width) };
 }
 
 function add_sub(r: value.Interval, a: value.Value, b: value.Value, subtract: bool, width: i32): value.Value {
-  if (!value.valid(r, b) || b.factor != 0) {
+  if !value.valid(r, b) || b.factor != 0 {
     return value.unknown();
   }
-  let v = value.add(r, a, if (subtract) { -b.offset } else { b.offset });
-  return if (width == 64 || capacityword.nonnegative(r, v)) { v } else { value.unknown() };
+  let v = value.add(r, a, if subtract { -b.offset } else { b.offset });
+  return if width == 64 || capacityword.nonnegative(r, v) { v } else { value.unknown() };
 }
 
 function shift(r: value.Interval, v: value.Value, count: value.Value, left: bool): value.Value {
-  if (!capacityword.nonnegative(r, v) || v.factor != 0 || !value.valid(r, count) || count.factor != 0) {
+  if !capacityword.nonnegative(r, v) || v.factor != 0 || !value.valid(r, count) || count.factor != 0 {
     return value.unknown();
   }
   let n = v.offset;
   let i = 0 as i64;
-  while (i < count.offset) {
-    n = if (left) { n * (2 as i64) } else { n / (2 as i64) };
-    if (n > 4294967295 as i64) {
+  while i < count.offset {
+    n = if left { n * (2 as i64) } else { n / (2 as i64) };
+    if n > 4294967295 as i64 {
       return value.unknown();
     }
     i += 1 as i64;
@@ -104,36 +104,36 @@ function shift(r: value.Interval, v: value.Value, count: value.Value, left: bool
 
 function shifted(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   let count = capacityword.number(r, s.regs[1], 32);
-  if (!value.valid(r, count) || count.factor != 0) {
+  if !value.valid(r, count) || count.factor != 0 {
     return machine.State { ...s, ok: false };
   }
   let masked = value.number(r, count.offset % (op.width as i64));
-  let flags = if (masked.offset == 0) { s.flags.order } else { condition.unknown_order() };
+  let flags = if masked.offset == 0 { s.flags.order } else { condition.unknown_order() };
   let v = capacityword.number(r, s.regs[op.destination], op.width);
-  let result = if (masked.offset == 0) { capacityword.narrowed(r, s.regs[op.destination], op.width) } else { capacityword.numeric(r, shift(r, v, masked, op.kind == 13)) };
+  let result = if masked.offset == 0 { capacityword.narrowed(r, s.regs[op.destination], op.width) } else { capacityword.numeric(r, shift(r, v, masked, op.kind == 13)) };
   return machine.write(machine.with_order(s, flags), op.destination, result);
 }
 
 function calculated(s: machine.State, r: value.Interval, op: isa.Op): value.Value {
   let a = capacityword.number(r, s.regs[op.destination], op.width);
-  if (op.kind == 12) {
+  if op.kind == 12 {
     return value.negate(r, a);
   }
   let b = arithmetic_source(s, r, op);
-  if (op.kind == 11) {
-    return if (op.width == 64) { value.mask(r, a, b) } else { value.unknown() };
+  if op.kind == 11 {
+    return if op.width == 64 { value.mask(r, a, b) } else { value.unknown() };
   }
   return add_sub(r, a, b, op.kind == 9, op.width);
 }
 
 function arithmetic(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if (op.kind == 13 || op.kind == 14) {
+  if op.kind == 13 || op.kind == 14 {
     return shifted(s, r, op);
   }
   let v = value.unknown();
-  if (op.kind == 8) {
+  if op.kind == 8 {
     let bit = value.bit_scan(r, capacityword.number(r, s.regs[op.source], op.width));
-    if (bit >= 0) {
+    if bit >= 0 {
       v = value.number(r, bit as i64);
     }
   } else {
@@ -145,8 +145,8 @@ function arithmetic(s: machine.State, r: value.Interval, op: isa.Op): machine.St
 
 function lea(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   let base = capacityword.number(r, s.regs[op.base], 64);
-  let index = if (op.index < 0) { value.number(r, 0 as i64) } else { capacityword.number(r, s.regs[op.index], 64) };
-  if (!value.valid(r, index) || index.factor != 0) {
+  let index = if op.index < 0 { value.number(r, 0 as i64) } else { capacityword.number(r, s.regs[op.index], 64) };
+  if !value.valid(r, index) || index.factor != 0 {
     return machine.State { ...s, ok: false };
   }
   let result = value.add(r, base, index.offset * (op.scale as i64) + op.offset as i64);
@@ -155,26 +155,26 @@ function lea(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
 
 function comparison(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   let v = capacityword.number(r, s.regs[op.source], op.width);
-  if (!capacityword.nonnegative(r, v) || op.immediate < 0) {
+  if !capacityword.nonnegative(r, v) || op.immediate < 0 {
     return machine.with_order(s, condition.unknown_order());
   }
   return machine.with_order(s, value.compare(r, v, op.immediate as i64));
 }
 
 function step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if (op.kind == 1) {
+  if op.kind == 1 {
     return s;
   }
-  if (op.kind >= 2 && op.kind <= 7) {
+  if op.kind >= 2 && op.kind <= 7 {
     return movement(s, r, op);
   }
-  if (op.kind >= 8 && op.kind <= 14) {
+  if op.kind >= 8 && op.kind <= 14 {
     return arithmetic(s, r, op);
   }
-  if (op.kind == 15) {
+  if op.kind == 15 {
     return lea(s, r, op);
   }
-  if (op.kind == 16) {
+  if op.kind == 16 {
     return comparison(s, r, op);
   }
   return machine.State { ...s, ok: false };
@@ -182,14 +182,14 @@ function step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
 
 function finished(s: machine.State, r: value.Interval): bool {
   for i in 0..16 {
-    let expected = if (i == 4) { machine.identity(3, 0) } else { machine.identity(2, i) };
-    if (!machine.same_word(s.regs[i], expected)) {
+    let expected = if i == 4 { machine.identity(3, 0) } else { machine.identity(2, i) };
+    if !machine.same_word(s.regs[i], expected) {
       return false;
     }
   }
   for reg in [2, 1, 0] {
     let at = (2 - reg) * 2;
-    if (!machine.same_word(capacityword.read(s, r, at, 64), machine.identity(2, reg))) {
+    if !machine.same_word(capacityword.read(s, r, at, 64), machine.identity(2, reg)) {
       return false;
     }
   }
@@ -203,24 +203,24 @@ function path(p: isa.Program, r: value.Interval): bool {
     visited = visited.append(false);
   }
   let pc = 0;
-  while (pc >= 0 && pc < p.ops.len()) {
-    if (visited[pc]) {
+  while pc >= 0 && pc < p.ops.len() {
+    if visited[pc] {
       return false;
     }
     visited = visited.with(pc, true);
     let op = p.ops[pc];
-    if (op.kind == 18) {
+    if op.kind == 18 {
       return finished(s, r);
     }
-    if (op.kind == 17) {
+    if op.kind == 17 {
       let taken = condition.unsigned_branch(s.flags.order, op.condition);
-      if (taken < 0) {
+      if taken < 0 {
         return false;
       }
-      pc = if (taken == 1) { op.target } else { pc + 1 };
+      pc = if taken == 1 { op.target } else { pc + 1 };
     } else {
       s = step(s, r, op);
-      if (!s.ok) {
+      if !s.ok {
         return false;
       }
       pc += 1;
@@ -231,11 +231,11 @@ function path(p: isa.Program, r: value.Interval): bool {
 
 pub function check(output: string): bool {
   let p = isa.program(output);
-  if (p.error != "") {
+  if p.error != "" {
     return false;
   }
   for r in value.intervals() {
-    if (!path(p, r)) {
+    if !path(p, r) {
       return false;
     }
   }

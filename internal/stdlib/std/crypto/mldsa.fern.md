@@ -108,7 +108,7 @@ impl error.Error for MlDsaError {}
 impl cmp.Display for MlDsaError {}
 
 pub function (e: MlDsaError) message(): string {
-  match (e) {
+  match e {
     SeedLength(n) => {
       return "mldsa: the seed is " + n.to_string() + " bytes, want 32";
     },
@@ -278,7 +278,7 @@ function __public(flag: i32): bool {
 function __zeros(n: i32): i32[] {
   let a = __alloc_i32(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     a = a.with(i, 0);
     i += 1;
   }
@@ -288,7 +288,7 @@ function __zeros(n: i32): i32[] {
 function __zero_bytes(n: i32): u8[] {
   let a = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     a = a.with(i, 0 as u8);
     i += 1;
   }
@@ -298,7 +298,7 @@ function __zero_bytes(n: i32): u8[] {
 function __copy(f: [i32]): i32[] {
   let a = __alloc_i32(f.len());
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     a = a.with(i, f[i]);
     i += 1;
   }
@@ -307,7 +307,7 @@ function __copy(f: [i32]): i32[] {
 
 function __add(own f: i32[], g: [i32]): i32[] {
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     f = f.with(i, __csubq(f[i] + g[i]));
     i += 1;
   }
@@ -316,7 +316,7 @@ function __add(own f: i32[], g: [i32]): i32[] {
 
 function __sub(own f: i32[], g: [i32]): i32[] {
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     f = f.with(i, __csubq(f[i] - g[i] + Q));
     i += 1;
   }
@@ -333,13 +333,13 @@ Algorithms 41 and 42 of FIPS 204. A polynomial is 256 coefficients at an offset 
 function __ntt(own f: i32[], at: i32): i32[] {
   let m = 0;
   let len = 128;
-  while (len >= 1) {
+  while len >= 1 {
     let start = at;
-    while (start < at + 256) {
+    while start < at + 256 {
       m += 1;
       let z = ZETAS[m];
       let j = start;
-      while (j < start + len) {
+      while j < start + len {
         let t = __zmul(z, f[j + len]);
         let a = f[j];
         f = f.with(j + len, __csubq(a - t + Q));
@@ -356,13 +356,13 @@ function __ntt(own f: i32[], at: i32): i32[] {
 function __inv_ntt(own f: i32[], at: i32): i32[] {
   let m = 256;
   let len = 1;
-  while (len < 256) {
+  while len < 256 {
     let start = at;
-    while (start < at + 256) {
+    while start < at + 256 {
       m -= 1;
       let z = Q - ZETAS[m];
       let j = start;
-      while (j < start + len) {
+      while j < start + len {
         let t = f[j];
         let u = f[j + len];
         f = f.with(j, __csubq(t + u));
@@ -374,7 +374,7 @@ function __inv_ntt(own f: i32[], at: i32): i32[] {
     len <<= 1;
   }
   let i = at;
-  while (i < at + 256) {
+  while i < at + 256 {
     f = f.with(i, __zmul(F_MONT, f[i]));
     i += 1;
   }
@@ -383,7 +383,7 @@ function __inv_ntt(own f: i32[], at: i32): i32[] {
 
 function __ntt_all(own v: i32[], count: i32): i32[] {
   let i = 0;
-  while (i < count) {
+  while i < count {
     v = __ntt(v, 256 * i);
     i += 1;
   }
@@ -392,7 +392,7 @@ function __ntt_all(own v: i32[], count: i32): i32[] {
 
 function __inv_ntt_all(own v: i32[], count: i32): i32[] {
   let i = 0;
-  while (i < count) {
+  while i < count {
     v = __inv_ntt(v, 256 * i);
     i += 1;
   }
@@ -403,12 +403,12 @@ function __inv_ntt_all(own v: i32[], count: i32): i32[] {
 function __mat_vec(a: [i32], v: [i32]): i32[] {
   let out = __alloc_i32(256 * K);
   let i = 0;
-  while (i < K) {
+  while i < K {
     let n = 0;
-    while (n < 256) {
+    while n < 256 {
       let acc: i64 = 0;
       let j = 0;
-      while (j < L) {
+      while j < L {
         acc += a[256 * (L * i + j) + n] as i64 * (v[256 * j + n] as i64);
         j += 1;
       }
@@ -424,7 +424,7 @@ function __mat_vec(a: [i32], v: [i32]): i32[] {
 function __scale(c: [i32], v: [i32]): i32[] {
   let out = __alloc_i32(v.len());
   let i = 0;
-  while (i < v.len()) {
+  while i < v.len() {
     out = out.with(i, __mul(c[i & 255], v[i]));
     i += 1;
   }
@@ -443,10 +443,10 @@ function __encode(own out: u8[], at: i32, f: [i32], d: i32): u8[] {
   let bits = 0;
   let pos = at;
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     acc |= f[i] as i64 << bits;
     bits += d;
-    while (bits >= 8) {
+    while bits >= 8 {
       out = out.with(pos, (acc & 255) as u8);
       acc >>= 8;
       bits -= 8;
@@ -464,8 +464,8 @@ function __decode(b: [u8], from: i32, count: i32, d: i32): i32[] {
   let bits = 0;
   let pos = from;
   let i = 0;
-  while (i < count) {
-    while (bits < d) {
+  while i < count {
+    while bits < d {
       acc |= b[pos] as i64 << bits;
       bits += 8;
       pos += 1;
@@ -482,7 +482,7 @@ function __decode(b: [u8], from: i32, count: i32, d: i32): i32[] {
 function __offset(f: [i32], b: i32): i32[] {
   let out = __alloc_i32(f.len());
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     out = out.with(i, b - __centered(f[i]));
     i += 1;
   }
@@ -492,7 +492,7 @@ function __offset(f: [i32], b: i32): i32[] {
 // The coefficients b - x of each x of f, as canonical values.
 function __unoffset(own f: i32[], b: i32): i32[] {
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     f = f.with(i, __canon(b - f[i]));
     i += 1;
   }
@@ -513,14 +513,14 @@ function __seed_with(seed: [u8], n: i32, a: i32, b: i32): u8[] {
 function __rej_ntt_poly(own a: i32[], at: i32, rho: [u8], s: i32, r: i32): i32[] {
   let x = crypto.shake128_new().update(__seed_with(rho, 32, s, r)).reader();
   let n = 0;
-  while (n < 256) {
+  while n < 256 {
     let next = x.squeeze(168);
     let b = next.0;
     x = next.1;
     let k = 0;
-    while (k < 168 && n < 256) {
+    while k < 168 && n < 256 {
       let z = b[k] as i32 | b[k + 1] as i32 << 8 | (b[k + 2] as i32 & 127) << 16;
-      if (z < Q) {
+      if z < Q {
         a = a.with(at + n, z);
         n += 1;
       }
@@ -534,9 +534,9 @@ function __rej_ntt_poly(own a: i32[], at: i32, rho: [u8], s: i32, r: i32): i32[]
 function __expand_a(rho: [u8]): i32[] {
   let a = __alloc_i32(256 * K * L);
   let r = 0;
-  while (r < K) {
+  while r < K {
     let s = 0;
-    while (s < L) {
+    while s < L {
       a = __rej_ntt_poly(a, 256 * (L * r + s), rho, s, r);
       s += 1;
     }
@@ -551,21 +551,21 @@ function __expand_a(rho: [u8]): i32[] {
 function __rej_bounded_poly(own a: i32[], at: i32, rhop: [u8], r: i32): i32[] {
   let x = crypto.shake256_new().update(__seed_with(rhop, 64, r & 255, r >> 8)).reader();
   let n = 0;
-  while (n < 256) {
+  while n < 256 {
     let next = x.squeeze(136);
     let b = next.0;
     x = next.1;
     let keep = __alloc_u8(272);
     let k = 0;
-    while (k < 136) {
+    while k < 136 {
       keep = keep.with(2 * k, ((b[k] as i32 & 15) - 9 >> 31 & 1) as u8);
       keep = keep.with(2 * k + 1, ((b[k] as i32 >> 4) - 9 >> 31 & 1) as u8);
       k += 1;
     }
     __ct_public(keep);
     k = 0;
-    while (k < 272 && n < 256) {
-      if (keep[k] == 1) {
+    while k < 272 && n < 256 {
+      if keep[k] == 1 {
         let z = b[k >> 1] as i32 >> 4 * (k & 1) & 15;
         a = a.with(at + n, __csubq(ETA - z + Q));
         n += 1;
@@ -580,7 +580,7 @@ function __rej_bounded_poly(own a: i32[], at: i32, rhop: [u8], r: i32): i32[] {
 function __expand_s(rhop: [u8], first: i32, count: i32): i32[] {
   let s = __alloc_i32(256 * count);
   let r = 0;
-  while (r < count) {
+  while r < count {
     s = __rej_bounded_poly(s, 256 * r, rhop, first + r);
     r += 1;
   }
@@ -590,12 +590,12 @@ function __expand_s(rhop: [u8], first: i32, count: i32): i32[] {
 function __expand_mask(rhopp: [u8], kappa: i32): i32[] {
   let y = __alloc_i32(256 * L);
   let r = 0;
-  while (r < L) {
+  while r < L {
     let v = kappa + r;
     let b = crypto.shake256_new().update(__seed_with(rhopp, 64, v & 255, v >> 8 & 255)).reader().squeeze(640).0;
     let c = __decode(b, 0, 256, 20);
     let i = 0;
-    while (i < 256) {
+    while i < 256 {
       y = y.with(256 * r + i, __csubq(GAMMA1 - c[i] + Q));
       i += 1;
     }
@@ -616,10 +616,10 @@ function __sample_in_ball(ctilde: [u8]): i32[] {
   let signs = __bytes_into(__alloc_u8(8), 0, b, 0, 8);
   let pos = 8;
   let i = 256 - TAU;
-  while (i < 256) {
+  while i < 256 {
     let j = 256;
-    while (j > i) {
-      if (pos == 136) {
+    while j > i {
+      if pos == 136 {
         next = x.squeeze(136);
         b = next.0;
         x = next.1;
@@ -658,10 +658,10 @@ function __low(a: i32): i32 {
 
 function __use_hint(h: i32, r: i32): i32 {
   let r1 = __high(r);
-  if (h == 0) {
+  if h == 0 {
     return r1;
   }
-  if (__low(r) > 0) {
+  if __low(r) > 0 {
     return r1 + 1 & 15;
   }
   return r1 - 1 & 15;
@@ -670,7 +670,7 @@ function __use_hint(h: i32, r: i32): i32 {
 function __w1_encode(w: [i32]): u8[] {
   let w1 = __alloc_i32(w.len());
   let i = 0;
-  while (i < w.len()) {
+  while i < w.len() {
     w1 = w1.with(i, __high(w[i]));
     i += 1;
   }
@@ -683,16 +683,16 @@ function __challenge(mu: [u8], w1: [u8]): u8[] {
 
 function __pack_hints(own out: u8[], h: [u8]): u8[] {
   let i = 0;
-  while (i < OMEGA + K) {
+  while i < OMEGA + K {
     out = out.with(HINTS_AT + i, 0 as u8);
     i += 1;
   }
   let index = 0;
   i = 0;
-  while (i < K) {
+  while i < K {
     let j = 0;
-    while (j < 256) {
-      if (h[256 * i + j] != 0) {
+    while j < 256 {
+      if h[256 * i + j] != 0 {
         out = out.with(HINTS_AT + index, j as u8);
         index += 1;
       }
@@ -709,14 +709,14 @@ function __unpack_hints(sig: [u8]): (i32[], bool) {
   let h = __zeros(256 * K);
   let index = 0;
   let i = 0;
-  while (i < K) {
+  while i < K {
     let end = sig[HINTS_AT + OMEGA + i] as i32;
-    if (end < index || end > OMEGA) {
+    if end < index || end > OMEGA {
       return (h, false);
     }
     let first = index;
-    while (index < end) {
-      if (index > first && sig[HINTS_AT + index - 1] >= sig[HINTS_AT + index]) {
+    while index < end {
+      if index > first && sig[HINTS_AT + index - 1] >= sig[HINTS_AT + index] {
         return (h, false);
       }
       h = h.with(256 * i + sig[HINTS_AT + index] as i32, 1);
@@ -724,8 +724,8 @@ function __unpack_hints(sig: [u8]): (i32[], bool) {
     }
     i += 1;
   }
-  while (index < OMEGA) {
-    if (sig[HINTS_AT + index] != 0) {
+  while index < OMEGA {
+    if sig[HINTS_AT + index] != 0 {
       return (h, false);
     }
     index += 1;
@@ -754,7 +754,7 @@ function __keygen(xi: [u8]): KeyPair {
   let t1 = __alloc_i32(256 * K);
   let t0 = __alloc_i32(256 * K);
   let i = 0;
-  while (i < 256 * K) {
+  while i < 256 * K {
     let hi = t[i] + 4095 >> 13;
     t1 = t1.with(i, hi);
     t0 = t0.with(i, 4096 - (t[i] - (hi << 13)));
@@ -789,7 +789,7 @@ ML-DSA.Sign_internal, algorithm 7 of FIPS 204. A private key with a coefficient 
 function __eta_out_of_range(sk: [u8]): i32 {
   let bad = 0;
   let i = 128;
-  while (i < 1536) {
+  while i < 1536 {
     let b = sk[i] as i32;
     bad |= 2 * ETA - (b & 15) >> 31 & 1 | 2 * ETA - (b >> 4) >> 31 & 1;
     i += 1;
@@ -798,13 +798,13 @@ function __eta_out_of_range(sk: [u8]): i32 {
 }
 
 function __sign(sk: [u8], mu: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
-  if (sk.len() != PRIVATE_KEY_SIZE) {
+  if sk.len() != PRIVATE_KEY_SIZE {
     return Err(PrivateKeyLength(sk.len()));
   }
-  if (rnd.len() != 32) {
+  if rnd.len() != 32 {
     return Err(RandomnessLength(rnd.len()));
   }
-  if (__public(__eta_out_of_range(sk))) {
+  if __public(__eta_out_of_range(sk)) {
     return Err(PrivateKeyRange);
   }
   let rho = __bytes_into(__alloc_u8(32), 0, sk, 0, 32);
@@ -815,7 +815,7 @@ function __sign(sk: [u8], mu: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
   let t0h = __ntt_all(__unoffset(__decode(sk, 1536, 256 * K, 13), 4096), K);
   let rhopp = crypto.shake256_new().update(sk[32:64]).update(rnd).update(mu).reader().squeeze(64).0;
   let kappa = 0;
-  while (true) {
+  while true {
     let y = __expand_mask(rhopp, kappa);
     kappa += L;
     let w = __inv_ntt_all(__mat_vec(a, __ntt_all(__copy(y), L)), K);
@@ -826,21 +826,21 @@ function __sign(sk: [u8], mu: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
     let r = __sub(w, __inv_ntt_all(__scale(ch, s2h), K));
     let bad = 0;
     let i = 0;
-    while (i < 256 * L) {
+    while i < 256 * L {
       bad |= __over(z[i], GAMMA1 - BETA);
       i += 1;
     }
     i = 0;
-    while (i < 256 * K) {
+    while i < 256 * K {
       bad |= __abs_over(__low(r[i]), GAMMA2 - BETA);
       i += 1;
     }
-    if (!__public(bad)) {
+    if !__public(bad) {
       let ct0 = __inv_ntt_all(__scale(ch, t0h), K);
       let h = __alloc_u8(256 * K);
       let count = 0;
       i = 0;
-      while (i < 256 * K) {
+      while i < 256 * K {
         bad |= __over(ct0[i], GAMMA2);
         let hint = -(__high(r[i]) ^ __high(__csubq(r[i] + ct0[i]))) >> 31 & 1;
         h = h.with(i, hint as u8);
@@ -848,7 +848,7 @@ function __sign(sk: [u8], mu: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
         i += 1;
       }
       bad |= OMEGA - count >> 31 & 1;
-      if (!__public(bad)) {
+      if !__public(bad) {
         __ct_public(h);
         let sig = __bytes_into(__alloc_u8(SIGNATURE_SIZE), 0, ctilde, 0, CTILDE);
         sig = __pack_hints(__encode(sig, CTILDE, __offset(z, GAMMA1), 20), h);
@@ -877,18 +877,18 @@ ML-DSA.Verify_internal, algorithm 8 of FIPS 204. All the inputs are public.
 ```fern
 <<verification>>=
 function __verify(pk: [u8], mu: [u8], sig: [u8]): bool {
-  if (pk.len() != PUBLIC_KEY_SIZE || sig.len() != SIGNATURE_SIZE || mu.len() != 64) {
+  if pk.len() != PUBLIC_KEY_SIZE || sig.len() != SIGNATURE_SIZE || mu.len() != 64 {
     return false;
   }
   let (h, well_formed) = __unpack_hints(sig);
-  if (!well_formed) {
+  if !well_formed {
     return false;
   }
   let z = __decode(sig, CTILDE, 256 * L, 20);
   let i = 0;
-  while (i < 256 * L) {
+  while i < 256 * L {
     let c = GAMMA1 - z[i];
-    if (__abs_over(c, GAMMA1 - BETA) == 1) {
+    if __abs_over(c, GAMMA1 - BETA) == 1 {
       return false;
     }
     z = z.with(i, __canon(c));
@@ -896,7 +896,7 @@ function __verify(pk: [u8], mu: [u8], sig: [u8]): bool {
   }
   let t1 = __decode(pk, 32, 256 * K, 10);
   i = 0;
-  while (i < 256 * K) {
+  while i < 256 * K {
     t1 = t1.with(i, t1[i] << 13);
     i += 1;
   }
@@ -905,14 +905,14 @@ function __verify(pk: [u8], mu: [u8], sig: [u8]): bool {
   let az = __mat_vec(__expand_a(pk[0:32]), __ntt_all(z, L));
   let w = __inv_ntt_all(__sub(az, __scale(ch, __ntt_all(t1, K))), K);
   i = 0;
-  while (i < 256 * K) {
+  while i < 256 * K {
     w = w.with(i, __use_hint(h[i], w[i]));
     i += 1;
   }
   let again = __challenge(mu, __encode(__alloc_u8(128 * K), 0, w, 4));
   let diff = 0;
   i = 0;
-  while (i < CTILDE) {
+  while i < CTILDE {
     diff |= (ctilde[i] ^ again[i]) as i32;
     i += 1;
   }
@@ -928,7 +928,7 @@ function __verify(pk: [u8], mu: [u8], sig: [u8]): bool {
 <<public interface>>=
 // mu = H(tr || M') of FIPS 204, with M' = 0 || len(context) || context || message.
 function __mu(tr: [u8], message: [u8], context: [u8]): Result[u8[], MlDsaError] {
-  if (context.len() > 255) {
+  if context.len() > 255 {
     return Err(ContextLength(context.len()));
   }
   return Ok(crypto.shake256_new().update(tr).update([0 as u8, context.len() as u8]).update(context).update(message).reader().squeeze(64).0);
@@ -939,7 +939,7 @@ function __tr(public_key: [u8]): u8[] {
 }
 
 function __tr_of_private(private_key: [u8]): Result[u8[], MlDsaError] {
-  if (private_key.len() != PRIVATE_KEY_SIZE) {
+  if private_key.len() != PRIVATE_KEY_SIZE {
     return Err(PrivateKeyLength(private_key.len()));
   }
   return Ok(__bytes_into(__alloc_u8(64), 0, private_key, 64, 64));
@@ -947,7 +947,7 @@ function __tr_of_private(private_key: [u8]): Result[u8[], MlDsaError] {
 
 // ML-DSA.KeyGen_internal of FIPS 204 for the 32-byte seed xi.
 pub function keygen_derand(seed: [u8]): Result[KeyPair, MlDsaError] {
-  if (seed.len() != SEED_SIZE) {
+  if seed.len() != SEED_SIZE {
     return Err(SeedLength(seed.len()));
   }
   return Ok(__keygen(seed));
@@ -990,7 +990,7 @@ pub function sign_internal(private_key: [u8], message_prime: [u8], rnd: [u8]): R
 // ML-DSA.Sign_internal of FIPS 204 for a 64-byte mu that the caller computed,
 // for example with external_mu.
 pub function sign_mu(private_key: [u8], mu: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
-  if (mu.len() != 64) {
+  if mu.len() != 64 {
     return Err(MuLength(mu.len()));
   }
   return __sign(private_key, mu, rnd);
@@ -1004,7 +1004,7 @@ pub function external_mu(public_key: [u8], message: [u8], context: [u8]): Result
 // ML-DSA.Verify of FIPS 204. A key, a signature or a context of the wrong
 // length gives false.
 pub function verify(public_key: [u8], message: [u8], context: [u8], signature: [u8]): bool {
-  if (public_key.len() != PUBLIC_KEY_SIZE) {
+  if public_key.len() != PUBLIC_KEY_SIZE {
     return false;
   }
   let Ok(mu) = __mu(__tr(public_key), message, context) else {
@@ -1015,7 +1015,7 @@ pub function verify(public_key: [u8], message: [u8], context: [u8], signature: [
 
 // ML-DSA.Verify_internal of FIPS 204, for the formatted message m'.
 pub function verify_internal(public_key: [u8], message_prime: [u8], signature: [u8]): bool {
-  if (public_key.len() != PUBLIC_KEY_SIZE) {
+  if public_key.len() != PUBLIC_KEY_SIZE {
     return false;
   }
   return __verify(public_key, crypto.shake256_new().update(__tr(public_key)).update(message_prime).reader().squeeze(64).0, signature);

@@ -33,15 +33,15 @@ pub function reread_before_spends(f: ssasem.Func, facts: ssadeps.Facts): Late {
   let g = f.graph;
   let gr = graph_of(g, facts);
   let above = reads_above(f, gr);
-  if (above.len() == 0) {
+  if above.len() == 0 {
     return Late { f: f, reread: 0 };
   }
   let live = ssalive.compute_checked(g, no_chains(g.nvals));
-  if (!live.ok) {
+  if !live.ok {
     return Late { f: f, reread: 0 };
   }
   let cands = candidates(f, gr, above, live);
-  while (cands.len() > 0) {
+  while cands.len() > 0 {
     let out = applied(f, gr, cands);
     let Some(bad) = first_still_live(out, cands) else {
       return Late { f: out, reread: cands.len() };
@@ -59,17 +59,17 @@ function graph_of(g: ssa.SFunc, facts: ssadeps.Facts): Graph {
     let b = g.blocks[bi];
     for k in 0..b.insts.len() {
       let ins = b.insts[k];
-      if (ins.result >= 0 && ins.result < g.nvals) {
+      if ins.result >= 0 && ins.result < g.nvals {
         defs = defs.with(ins.result, k);
         def_block = def_block.with(ins.result, bi);
       }
-      if (ins.kind_tag == ssa.PHI) {
+      if ins.kind_tag == ssa.PHI {
         joined = marked(joined, ins.args);
       }
     }
   }
   let dom = facts.dom;
-  if (!facts.checked) {
+  if !facts.checked {
     dom = ssadeps.dominates(g);
   }
   return Graph { defs: defs, def_block: def_block, joined: joined, dom: dom };
@@ -77,7 +77,7 @@ function graph_of(g: ssa.SFunc, facts: ssadeps.Facts): Graph {
 
 function marked(own flags: bool[], vs: i32[]): bool[] {
   for v in vs {
-    if (v >= 0 && v < flags.len()) {
+    if v >= 0 && v < flags.len() {
       flags = flags.with(v, true);
     }
   }
@@ -92,7 +92,7 @@ function reads_above(f: ssasem.Func, gr: Graph): Above[] {
     for k in 0..b.insts.len() {
       for r in spent_args(f, b.insts[k]) {
         for v in below[r] {
-          if (read_above(gr, bi, v)) {
+          if read_above(gr, bi, v) {
             out = out.append(Above { block: bi, at: k, spent: r, value: v });
           }
         }
@@ -108,7 +108,7 @@ function candidates(f: ssasem.Func, gr: Graph, above: Above[], live: ssalive.Flo
   let taken = __alloc_bool(f.graph.nvals);
   for a in above {
     let v = a.value;
-    if (!taken[v] && !block_named(out, a.block) && (ssalive.live_out_has(live, a.block, v) || used_after(f.graph.blocks[a.block], a.at, v))) {
+    if !taken[v] && !block_named(out, a.block) && (ssalive.live_out_has(live, a.block, v) || used_after(f.graph.blocks[a.block], a.at, v)) {
       out = out.append(Cand { block: a.block, at: a.at, chain: chain_of(f, gr, a.spent, v) });
       taken = taken.with(v, true);
     }
@@ -123,9 +123,9 @@ function reads_below(f: ssasem.Func, gr: Graph): i32[][] {
   for v in 0..f.graph.nvals {
     let x = v;
     let depth = 0;
-    while (depth < 4 && x >= 0 && counted_read(f, gr, x)) {
+    while depth < 4 && x >= 0 && counted_read(f, gr, x) {
       x = def(f, gr, x).args[0];
-      if (x >= 0 && x < out.len()) {
+      if x >= 0 && x < out.len() {
         out = out.with(x, out[x].append(v));
       }
       depth += 1;
@@ -137,7 +137,7 @@ function reads_below(f: ssasem.Func, gr: Graph): i32[][] {
 // block_named says block bi already has a candidate.
 function block_named(cands: Cand[], bi: i32): bool {
   for c in cands {
-    if (c.block == bi) {
+    if c.block == bi {
       return true;
     }
   }
@@ -147,15 +147,15 @@ function block_named(cands: Cand[], bi: i32): bool {
 // The arguments a call consumes, by its callee's contract.
 function spent_args(f: ssasem.Func, ins: ssa.SInst): i32[] {
   let out: i32[] = [];
-  if (ins.kind_tag != ssasem.call()) {
+  if ins.kind_tag != ssasem.call() {
     return out;
   }
   let c = f.calls.find(ins.str);
-  if (c < 0) {
+  if c < 0 {
     return out;
   }
   for k in 0..ins.args.len() {
-    if (k < f.calls.list[c].modes.len() && f.calls.list[c].modes[k] == passing.Counted && ins.args[k] >= 0) {
+    if k < f.calls.list[c].modes.len() && f.calls.list[c].modes[k] == passing.Counted && ins.args[k] >= 0 {
       out = out.append(ins.args[k]);
     }
   }
@@ -170,7 +170,7 @@ function read_above(gr: Graph, bi: i32, v: i32): bool {
 }
 
 function counted_read(f: ssasem.Func, gr: Graph, v: i32): bool {
-  if (gr.def_block[v] < 0) {
+  if gr.def_block[v] < 0 {
     return false;
   }
   let d = def(f, gr, v);
@@ -186,13 +186,13 @@ function def(f: ssasem.Func, gr: Graph, v: i32): ssa.SInst {
 function chain_of(f: ssasem.Func, gr: Graph, r: i32, v: i32): i32[] {
   let up: i32[] = [];
   let x = v;
-  while (x != r) {
+  while x != r {
     up = up.append(x);
     x = def(f, gr, x).args[0];
   }
   let out: i32[] = [r];
   let i = up.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.append(up[i]);
     i -= 1;
   }
@@ -201,7 +201,7 @@ function chain_of(f: ssasem.Func, gr: Graph, r: i32, v: i32): i32[] {
 
 function used_after(b: ssa.SBlock, k: i32, v: i32): bool {
   for j in k + 1..b.insts.len() {
-    if (util.has_i32(b.insts[j].args, v)) {
+    if util.has_i32(b.insts[j].args, v) {
       return true;
     }
   }
@@ -240,7 +240,7 @@ function applied(f: ssasem.Func, gr: Graph, cands: Cand[]): ssasem.Func {
 function inserted(insts: ssa.SInst[], at: i32, pre: ssa.SInst[]): ssa.SInst[] {
   let out: ssa.SInst[] = [];
   for k in 0..insts.len() {
-    if (k == at) {
+    if k == at {
       for p in pre {
         out = out.append(p);
       }
@@ -257,9 +257,9 @@ function renamed_blocks(g: ssa.SFunc, gr: Graph, cands: Cand[], blocks: ssa.SBlo
     let insts: ssa.SInst[] = [];
     let k = 0;
     for ins in b.insts {
-      match (original_at(cands, bi, k)) {
+      match original_at(cands, bi, k) {
         Some(at) => {
-          if (ins.kind_tag == ssa.PHI) {
+          if ins.kind_tag == ssa.PHI {
             insts = insts.append(ssa.SInst { ...ins, args: renamed_phi_args(g, gr, cands, fresh, b, ins.args) });
           } else {
             insts = insts.append(ssa.SInst { ...ins, args: renamed_args(gr, cands, fresh, bi, at, ins.args) });
@@ -283,12 +283,12 @@ function renamed_blocks(g: ssa.SFunc, gr: Graph, cands: Cand[], blocks: ssa.SBlo
 // the original block, or None for an inserted read.
 function original_at(cands: Cand[], bi: i32, k: i32): Option[i32] {
   for c in cands {
-    if (c.block == bi) {
+    if c.block == bi {
       let n = c.chain.len() - 1;
-      if (k < c.at) {
+      if k < c.at {
         return Some(k);
       }
-      if (k < c.at + n) {
+      if k < c.at + n {
         return None;
       }
       return Some(k - n);
@@ -309,7 +309,7 @@ function renamed_phi_args(g: ssa.SFunc, gr: Graph, cands: Cand[], fresh: i32[], 
   let pos = ssa.block_positions(g);
   let out = args;
   for i in 0..args.len() {
-    if (i < b.preds.len()) {
+    if i < b.preds.len() {
       out = out.with(i, renamed(gr, cands, fresh, pos[b.preds[i]], 1 << 30, args[i]));
     }
   }
@@ -319,11 +319,11 @@ function renamed_phi_args(g: ssa.SFunc, gr: Graph, cands: Cand[], fresh: i32[], 
 // renamed gives the re-read for a use of v at position at of block bi when
 // the call that re-reads v dominates that use.
 function renamed(gr: Graph, cands: Cand[], fresh: i32[], bi: i32, at: i32, v: i32): i32 {
-  if (v < 0 || v >= fresh.len() || fresh[v] < 0) {
+  if v < 0 || v >= fresh.len() || fresh[v] < 0 {
     return v;
   }
   for c in cands {
-    if (c.chain[c.chain.len() - 1] == v && (bi == c.block && at > c.at || bi != c.block && ssadeps.dom_holds(gr.dom, bi, c.block))) {
+    if c.chain[c.chain.len() - 1] == v && (bi == c.block && at > c.at || bi != c.block && ssadeps.dom_holds(gr.dom, bi, c.block)) {
       return fresh[v];
     }
   }
@@ -334,14 +334,14 @@ function renamed(gr: Graph, cands: Cand[], fresh: i32[], bi: i32, at: i32, v: i3
 // call, which a use that the call does not dominate makes so, or -1.
 function first_still_live(f: ssasem.Func, cands: Cand[]): Option[i32] {
   let live = ssalive.compute_checked(f.graph, no_chains(f.graph.nvals));
-  if (!live.ok) {
+  if !live.ok {
     return Some(0);
   }
   for i in 0..cands.len() {
     let c = cands[i];
     let v = c.chain[c.chain.len() - 1];
     let call_at = c.at + c.chain.len() - 1;
-    if (ssalive.live_out_has(live, c.block, v) || used_after(f.graph.blocks[c.block], call_at, v)) {
+    if ssalive.live_out_has(live, c.block, v) || used_after(f.graph.blocks[c.block], call_at, v) {
       return Some(i);
     }
   }
@@ -351,7 +351,7 @@ function first_still_live(f: ssasem.Func, cands: Cand[]): Option[i32] {
 function without(cands: Cand[], i: i32): Cand[] {
   let out: Cand[] = [];
   for j in 0..cands.len() {
-    if (j != i) {
+    if j != i {
       out = out.append(cands[j]);
     }
   }

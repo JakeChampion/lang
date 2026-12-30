@@ -18,7 +18,7 @@ function sine(hz: f64, amp: f64, frames: i32, channels: i32, rate: i32): i32[] {
 function loudest(xs: f64[]): i32 {
   let top = 0;
   for i in 0..xs.len() {
-    if (xs[i] > xs[top]) {
+    if xs[i] > xs[top] {
       top = i;
     }
   }

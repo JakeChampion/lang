@@ -5,7 +5,7 @@ import "std/f64";
 pub enum Value { VString(string), VInt(i64), VReal(f64), VDuration(f64), VBytes(i64), VBool(bool), VBackend(string), VAcl(string), VNone }
 
 pub function type_name(v: Value): string {
-  match (v) {
+  match v {
     VString(_) => {
       return "STRING";
     },
@@ -38,7 +38,7 @@ pub function type_name(v: Value): string {
 
 // fern-lint: allow cyclomatic-complexity
 pub function to_str(v: Value): string {
-  match (v) {
+  match v {
     VString(s) => {
       return s;
     },
@@ -73,51 +73,51 @@ pub function to_str(v: Value): string {
 }
 
 pub function to_bool(v: Value): bool {
-  return match (v) { VBool(b) => b, VNone => false, VInt(n) => n != 0, _ => true };
+  return match v { VBool(b) => b, VNone => false, VInt(n) => n != 0, _ => true };
 }
 
 function is_string(v: Value): bool {
-  return match (v) { VString(_) | VNone => true, _ => false };
+  return match v { VString(_) | VNone => true, _ => false };
 }
 
 function as_f64(v: Value): f64 {
-  return match (v) { VInt(n) => n as f64, VBytes(b) => b as f64, VReal(r) => r, VDuration(d) => d, VBool(true) => 1.0, VBool(false) => 0.0, _ => 0.0 };
+  return match v { VInt(n) => n as f64, VBytes(b) => b as f64, VReal(r) => r, VDuration(d) => d, VBool(true) => 1.0, VBool(false) => 0.0, _ => 0.0 };
 }
 
 function as_i64(v: Value): i64 {
-  return match (v) { VInt(n) => n, VBytes(b) => b, _ => 0 };
+  return match v { VInt(n) => n, VBytes(b) => b, _ => 0 };
 }
 
 function is_int(v: Value): bool {
-  return match (v) { VInt(_) | VBytes(_) => true, _ => false };
+  return match v { VInt(_) | VBytes(_) => true, _ => false };
 }
 
 function is_duration(v: Value): bool {
-  return match (v) { VDuration(_) => true, _ => false };
+  return match v { VDuration(_) => true, _ => false };
 }
 
 function wrap_real(x: f64, a: Value, b: Value): Value {
-  if (is_duration(a) || is_duration(b)) {
+  if is_duration(a) || is_duration(b) {
     return VDuration(x);
   }
   return VReal(x);
 }
 
 pub function arith(op: string, a: Value, b: Value): Result[Value, string] {
-  if (op == "+" && (is_string(a) || is_string(b))) {
+  if op == "+" && (is_string(a) || is_string(b)) {
     return Ok(VString(to_str(a) + to_str(b)));
   }
-  if (is_string(a) || is_string(b)) {
+  if is_string(a) || is_string(b) {
     return Err(f"cannot apply '{op}' to {type_name(a)} and {type_name(b)}");
   }
-  if (is_int(a) && is_int(b)) {
+  if is_int(a) && is_int(b) {
     return arith_int(op, as_i64(a), as_i64(b), a, b);
   }
   return arith_real(op, as_f64(a), as_f64(b), a, b);
 }
 
 function arith_int(op: string, x: i64, y: i64, a: Value, b: Value): Result[Value, string] {
-  match (op) {
+  match op {
     "+" => {
       return Ok(retag_int(x + y, a, b));
     },
@@ -128,7 +128,7 @@ function arith_int(op: string, x: i64, y: i64, a: Value, b: Value): Result[Value
       return Ok(retag_int(x * y, a, b));
     },
     "/" => {
-      return if (y == 0) { Err("division by zero") } else { Ok(retag_int(x / y, a, b)) };
+      return if y == 0 { Err("division by zero") } else { Ok(retag_int(x / y, a, b)) };
     },
     _ => {
       return Err(f"unknown arithmetic operator '{op}'");
@@ -147,7 +147,7 @@ function retag_int(x: i64, a: Value, b: Value): Value {
 }
 
 function arith_real(op: string, x: f64, y: f64, a: Value, b: Value): Result[Value, string] {
-  match (op) {
+  match op {
     "+" => {
       return Ok(wrap_real(x + y, a, b));
     },
@@ -158,7 +158,7 @@ function arith_real(op: string, x: f64, y: f64, a: Value, b: Value): Result[Valu
       return Ok(wrap_real(x * y, a, b));
     },
     "/" => {
-      return if (y == 0.0) { Err("division by zero") } else { Ok(wrap_real(x / y, a, b)) };
+      return if y == 0.0 { Err("division by zero") } else { Ok(wrap_real(x / y, a, b)) };
     },
     _ => {
       return Err(f"unknown arithmetic operator '{op}'");
@@ -167,35 +167,35 @@ function arith_real(op: string, x: f64, y: f64, a: Value, b: Value): Result[Valu
 }
 
 pub function equal(a: Value, b: Value): bool {
-  if (is_string(a) || is_string(b)) {
+  if is_string(a) || is_string(b) {
     return to_str(a) == to_str(b);
   }
   if let VBool(_) = a {
     return to_bool(a) == to_bool(b);
   }
-  if (is_int(a) && is_int(b)) {
+  if is_int(a) && is_int(b) {
     return as_i64(a) == as_i64(b);
   }
   return as_f64(a) == as_f64(b);
 }
 
 pub function compare(a: Value, b: Value): Result[i32, string] {
-  if (is_string(a) || is_string(b)) {
+  if is_string(a) || is_string(b) {
     return Err(f"cannot order {type_name(a)} and {type_name(b)}");
   }
   let x = as_f64(a);
   let y = as_f64(b);
-  if (x < y) {
+  if x < y {
     return Ok(-1);
   }
-  if (x > y) {
+  if x > y {
     return Ok(1);
   }
   return Ok(0);
 }
 
 pub function duration_seconds(n: f64, unit: string): Result[f64, string] {
-  match (unit) {
+  match unit {
     "ms" => {
       return Ok(n / 1000.0);
     },
@@ -224,7 +224,7 @@ pub function duration_seconds(n: f64, unit: string): Result[f64, string] {
 }
 
 pub function byte_count(n: f64, unit: string): Result[i64, string] {
-  match (unit) {
+  match unit {
     "B" => {
       return Ok(n as i64);
     },

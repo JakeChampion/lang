@@ -59,15 +59,15 @@ function logged(module: string, file: string, line: i32, text: string): Item {
 // The log of the decision of the walk for an entry: an entry that a rule
 // ignores or keeps.
 function decision_log(w: Walk, stack: ignore.Stack, path: string, is_dir: bool, own items: Item[]): Item[] {
-  if (w.log == 0) {
+  if w.log == 0 {
     return items;
   }
   let (v, text) = ignore.reason(stack, w.cfg, path, is_dir);
-  if (text == "") {
+  if text == "" {
     return items;
   }
   let file = logs.source("ignore-0.4.22", "walk.rs");
-  if (v == ignore.IGNORE) {
+  if v == ignore.IGNORE {
     return items.append(logged("ignore::walk", file, 1799, "ignoring " + path + ": " + text));
   }
   return items.append(logged("ignore::walk", file, 1802, "whitelisting " + path + ": " + text));
@@ -89,7 +89,7 @@ function filtered_log(path: string): Item {
 // Whether `path` is a directory or a link to one, which ripgrep does not
 // log.
 function points_to_dir(path: string): bool {
-  return match (stat(path)) {
+  return match stat(path) {
     Ok(st) => st.is_dir,
     Err(_) => false,
   };
@@ -102,7 +102,7 @@ function system_time(sec: i64, nsec: i64): string {
 // The logs of the glob sets of the ignore files of a level, in the order
 // that the ignore crate reads them.
 function level_logs(w: Walk, l: ignore.Level, own items: Item[]): Item[] {
-  if (w.log == 0) {
+  if w.log == 0 {
     return items;
   }
   for m in [l.custom, l.dot, l.git, l.exclude] {
@@ -120,7 +120,7 @@ function message(text: string, error: bool): Item {
 // The message for a path that the walk cannot read. With one thread,
 // ripgrep's walk names the operation.
 pub function io_message(w: Walk, path: string, e: IoError): string {
-  if (w.threads == 1) {
+  if w.threads == 1 {
     return path + ": IO error for operation on " + path + ": " + ignore.os_error(e);
   }
   return path + ": " + ignore.os_error(e);
@@ -129,16 +129,16 @@ pub function io_message(w: Walk, path: string, e: IoError): string {
 // The kind of an entry: DT_DIR, DT_REG, or another kind. An unknown kind
 // comes from lstat.
 function kind_of(path: string, e: DirEntry): u32 {
-  if (e.kind != DT_UNKNOWN) {
+  if e.kind != DT_UNKNOWN {
     return e.kind;
   }
   let Ok(st) = lstat(path) else {
     return DT_UNKNOWN;
   };
-  if (st.is_dir) {
+  if st.is_dir {
     return DT_DIR;
   }
-  if (st.is_file) {
+  if st.is_file {
     return DT_REG;
   }
   return st.mode & 0o170000u32;
@@ -146,7 +146,7 @@ function kind_of(path: string, e: DirEntry): u32 {
 
 // Whether the file is larger than --max-filesize.
 function too_big(w: Walk, path: string): bool {
-  if (w.max_filesize < 0i64) {
+  if w.max_filesize < 0i64 {
     return false;
   }
   let Ok(st) = stat(path) else {
@@ -159,7 +159,7 @@ function too_big(w: Walk, path: string): bool {
 function is_stdout(w: Walk, path: string, e: DirEntry): bool {
   // A followed link has its own directory-entry inode, distinct from its target.
   let may_follow = w.follow && (e.kind == DT_LNK || e.kind == DT_UNKNOWN);
-  if (w.stdout_ino == 0i64 || !may_follow && e.ino != w.stdout_ino) {
+  if w.stdout_ino == 0i64 || !may_follow && e.ino != w.stdout_ino {
     return false;
   }
   let Ok(st) = stat(path) else {
@@ -176,7 +176,7 @@ function entries(w: Walk, dir: string): Result[DirEntry[], IoError] {
     let name = unsafe { string_from_bytes_unchecked(e.name) };
     list = list.append(DirEntry { name: name, ino: e.ino, kind: e.kind });
   }
-  if (w.sorted) {
+  if w.sorted {
     return Ok(cmp.sort_by_key(list, (e: DirEntry): string => e.name));
   }
   return Ok(list);
@@ -185,7 +185,7 @@ function entries(w: Walk, dir: string): Result[DirEntry[], IoError] {
 // The ignore files that a directory with the entries `listed` can have. It
 // can have each of them when its entries cannot be read.
 function ignore_names(listed: Result[DirEntry[], IoError]): ignore.Names {
-  return match (listed) {
+  return match listed {
     Ok(list) => list.fold(ignore.NO_NAMES, (n: ignore.Names, e: DirEntry): ignore.Names => n.with_entry(e.name)),
     Err(_) => ignore.ALL_NAMES,
   };
@@ -194,14 +194,14 @@ function ignore_names(listed: Result[DirEntry[], IoError]): ignore.Names {
 // Search the directories entered by this walk, starting with the nearest parent.
 function ancestor_path(stack: ignore.Stack, device: i64, inode: i64): Option[string] {
   let i = stack.levels.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     let level = stack.levels[i];
-    if (level.absolute) {
+    if level.absolute {
       break;
     }
     if let Ok(parent) = stat(level.dir) {
-      if (parent.dev == device && parent.ino == inode) {
+      if parent.dev == device && parent.ino == inode {
         return Some(level.dir);
       }
     }
@@ -211,15 +211,15 @@ function ancestor_path(stack: ignore.Stack, device: i64, inode: i64): Option[str
 
 // The kind of the target of a link for -L, or an error message.
 function follow_kind(w: Walk, path: string, stack: ignore.Stack): Result[u32, string] {
-  match (stat(path)) {
+  match stat(path) {
     Ok(st) => {
-      if (st.is_dir) {
+      if st.is_dir {
         if let Some(ancestor) = ancestor_path(stack, st.dev, st.ino) {
           return Err(f"File system loop found: {path} points to an ancestor {ancestor}");
         }
         return Ok(DT_DIR);
       }
-      return Ok(if (st.is_file) { DT_REG } else { DT_UNKNOWN });
+      return Ok(if st.is_file { DT_REG } else { DT_UNKNOWN });
     },
     Err(e) => {
       return Err(io_message(w, path, e));
@@ -230,7 +230,7 @@ function follow_kind(w: Walk, path: string, stack: ignore.Stack): Result[u32, st
 // The kind of an entry, with -L the kind of the target of a link.
 function resolved_kind(w: Walk, path: string, e: DirEntry, stack: ignore.Stack): Result[u32, string] {
   let kind = kind_of(path, e);
-  if (kind == DT_LNK && w.follow) {
+  if kind == DT_LNK && w.follow {
     return follow_kind(w, path, stack);
   }
   return Ok(kind);
@@ -239,11 +239,11 @@ function resolved_kind(w: Walk, path: string, e: DirEntry, stack: ignore.Stack):
 // Adds the items of one entry of a directory at `depth`. With `later`, a
 // directory is not read: it goes to `later`.
 function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i32, later: Option[Cell[Pending[]]], own items: Item[]): Item[] {
-  if (w.max_depth >= 0 && depth > w.max_depth) {
+  if w.max_depth >= 0 && depth > w.max_depth {
     return items;
   }
   let path = ignore.join(dir, e.name);
-  let kind = match (resolved_kind(w, path, e, stack)) {
+  let kind = match resolved_kind(w, path, e, stack) {
     Ok(k) => k,
     Err(why) => {
       return items.append(message(why, true));
@@ -251,30 +251,30 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
   };
   let is_dir = kind == DT_DIR;
   items = decision_log(w, stack, path, is_dir, items);
-  if (ignore.verdict(stack, w.cfg, path, is_dir) == ignore.IGNORE) {
-    if (is_dir && w.log > 0) {
+  if ignore.verdict(stack, w.cfg, path, is_dir) == ignore.IGNORE {
+    if is_dir && w.log > 0 {
       // ripgrep reads the ignore files of a directory that it skips.
       let (skipped, why) = ignore.level(w.cfg, path, false, ignore.ALL_NAMES);
       items = level_logs(w, skipped, items);
     }
     return items;
   }
-  if (is_dir) {
+  if is_dir {
     let Some(pending) = later else {
       return descend(w, path, stack, depth + 1, None, items);
     };
     pending.set(pending.get().append(Pending { dir: path, stack: stack, depth: depth + 1, root_dev: w.root_dev }));
     return items;
   }
-  if (kind != DT_REG && w.log > 0 && !points_to_dir(path)) {
+  if kind != DT_REG && w.log > 0 && !points_to_dir(path) {
     return items.append(filtered_log(path));
   }
-  if (kind != DT_REG || is_stdout(w, path, e)) {
+  if kind != DT_REG || is_stdout(w, path, e) {
     return items;
   }
-  if (too_big(w, path)) {
-    if (w.log > 0) {
-      let size = match (stat(path)) {
+  if too_big(w, path) {
+    if w.log > 0 {
+      let size = match stat(path) {
         Ok(st) => st.size,
         Err(_) => 0i64,
       };
@@ -288,7 +288,7 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
 // Adds the items of a directory below the root, which --one-file-system
 // skips on another device.
 function descend(w: Walk, dir: string, parent: ignore.Stack, depth: i32, later: Option[Cell[Pending[]]], own items: Item[]): Item[] {
-  if (w.same_fs && !on_device(dir, w.root_dev)) {
+  if w.same_fs && !on_device(dir, w.root_dev) {
     return items;
   }
   return directory(w, dir, parent, depth, later, items);
@@ -304,13 +304,13 @@ function on_device(path: string, dev: i64): bool {
 // Adds the items of the directory `dir`, whose entries are at `depth`.
 function directory(w: Walk, dir: string, parent: ignore.Stack, depth: i32, later: Option[Cell[Pending[]]], own items: Item[]): Item[] {
   let listed = entries(w, dir);
-  let (l, why) = ignore.level(w.cfg, dir, false, if (w.log > 0) { ignore.ALL_NAMES } else { ignore_names(listed) });
+  let (l, why) = ignore.level(w.cfg, dir, false, if w.log > 0 { ignore.ALL_NAMES } else { ignore_names(listed) });
   items = level_logs(w, l, items);
-  if (why != "") {
+  if why != "" {
     items = items.append(message(why, false));
   }
   let stack = parent.push(l);
-  match (listed) {
+  match listed {
     Ok(list) => {
       for e in list {
         items = entry(w, dir, e, stack, depth, later, items);
@@ -336,7 +336,7 @@ pub function split(w: Walk, roots: string[], want: i32): Found {
   let later: Cell[Pending[]] = cell_new([]);
   let items = roots_of(w, roots, Some(later));
   let rounds = 0;
-  while (later.get().len() > 0 && later.get().len() < want && rounds < 8) {
+  while later.get().len() > 0 && later.get().len() < want && rounds < 8 {
     let level = later.get();
     later.set([]);
     for p in level {
@@ -355,13 +355,13 @@ pub function rest(w: Walk, p: Pending): Item[] {
 function roots_of(w: Walk, roots: string[], later: Option[Cell[Pending[]]]): Item[] {
   let items: Item[] = [];
   for root in roots {
-    if (root == "-") {
+    if root == "-" {
       items = items.append(file(root, true));
       continue;
     }
-    match (stat(root)) {
+    match stat(root) {
       Ok(st) => {
-        if (!st.is_dir) {
+        if !st.is_dir {
           items = items.append(file(root, true));
           continue;
         }
@@ -369,7 +369,7 @@ function roots_of(w: Walk, roots: string[], later: Option[Cell[Pending[]]]): Ite
         for l in stack.levels {
           items = level_logs(w, l, items);
         }
-        if (why != "") {
+        if why != "" {
           items = items.append(message(why, true));
         }
         items = directory(Walk { ...w, root_dev: st.dev }, root, stack, 1, later, items);

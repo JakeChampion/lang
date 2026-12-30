@@ -42,11 +42,11 @@ This reduces aliasing without a large oscillator table.
 ```fern
 <<Band-limited edges>>=
 function blep(phase: f64, step: f64): f64 {
-  if (phase < step) {
+  if phase < step {
     let x = phase / step;
     return x + x - x * x - 1.0;
   }
-  if (phase > 1.0 - step) {
+  if phase > 1.0 - step {
     let x = (phase - 1.0) / step;
     return x * x + x + x + 1.0;
   }
@@ -63,7 +63,7 @@ Soft clipping bounds the driven signal. The delay uses a separate fixed ring buf
 <<Filter and drive>>=
 @export("fern:showcase/patchbay", "coefficient")
 pub function coefficient(cutoff: f64, rate: i32): f64 {
-  if (rate < 8000 || rate > 192000) {
+  if rate < 8000 || rate > 192000 {
     return 0.0;
   }
   return 1.0 - (-6.283185307179586 * cutoff.max(20.0).min(rate as f64 * 0.45) / (rate as f64)).exp();
@@ -96,7 +96,7 @@ An attack and exponential decay form the envelope. A released key adds a faster 
 <<Prepare a voice>>=
 @export("fern:showcase/patchbay", "frequency")
 pub function frequency(note: i32, rate: i32): f64 {
-  if (note < 0 || note > 127 || rate < 8000 || rate > 192000) {
+  if note < 0 || note > 127 || rate < 8000 || rate > 192000 {
     return 0.0;
   }
   return (440.0 * 2.0.pow((note - 69) as f64 / 12.0)).min(rate as f64 * 0.45);
@@ -109,24 +109,24 @@ pub function sample(frame: i32, rate: i32, note: i32, wave: i32, age: f64, relea
 
 function square(cycle: f64, step: f64): f64 {
   let shifted = cycle + 0.5;
-  if (shifted >= 1.0) {
+  if shifted >= 1.0 {
     shifted -= 1.0;
   }
-  let level = if (cycle < 0.5) { 1.0 } else { -1.0 };
+  let level = if cycle < 0.5 { 1.0 } else { -1.0 };
   return level + blep(cycle, step) - blep(shifted, step);
 }
 
 @export("fern:showcase/patchbay", "sample-hz")
 pub function sample_hz(frame: i32, rate: i32, frequency: f64, wave: i32, age: f64, release: f64): f64 {
-  if (frame < 0 || rate < 8000 || rate > 192000 || frequency <= 0.0 || frequency > rate as f64 * 0.45 || age < 0.0) {
+  if frame < 0 || rate < 8000 || rate > 192000 || frequency <= 0.0 || frequency > rate as f64 * 0.45 || age < 0.0 {
     return 0.0;
   }
   let phase = frame as f64 * frequency / (rate as f64);
   let cycle = phase - phase.floor();
   let step = frequency / (rate as f64);
-  let value = match (wave) { 1 => 1.0 - 4.0 * (cycle - 0.5).abs(), 2 => 2.0 * cycle - 1.0 - blep(cycle, step), 3 => square(cycle, step), _ => (phase * 6.283185307179586).sin() };
+  let value = match wave { 1 => 1.0 - 4.0 * (cycle - 0.5).abs(), 2 => 2.0 * cycle - 1.0 - blep(cycle, step), 3 => square(cycle, step), _ => (phase * 6.283185307179586).sin() };
   let envelope = (age * 100.0).min(1.0) * (-age * 2.0).exp();
-  if (release >= 0.0) {
+  if release >= 0.0 {
     envelope *= (-release * 25.0).exp();
   }
   return value * envelope * 0.12;

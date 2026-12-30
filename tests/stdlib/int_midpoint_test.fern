@@ -3,31 +3,31 @@ import "std/i32" as i32m;
 import "std/i64" as i64m;
 
 function test_i32_basic(): test.TestOutcome {
-  if (4.midpoint(6) != 5) {
+  if 4.midpoint(6) != 5 {
     return test.fail("4,6");
   }
-  if (2.midpoint(4) != 3) {
+  if 2.midpoint(4) != 3 {
     return test.fail("2,4");
   }
   return test.assert_true(7.midpoint(7) == 7);
 }
 
 function test_i32_negatives(): test.TestOutcome {
-  if ((-4).midpoint(-2) != -3) {
+  if (-4).midpoint(-2) != -3 {
     return test.fail("-4,-2");
   }
   return test.assert_true((-2).midpoint(4) == 1);
 }
 
 function test_i32_no_overflow(): test.TestOutcome {
-  if (2147483647.midpoint(2147483645) != 2147483646) {
+  if 2147483647.midpoint(2147483645) != 2147483646 {
     return test.fail("near MAX");
   }
   return test.assert_true(2000000000.midpoint(2000000000) == 2000000000);
 }
 
 function test_i64_basic(): test.TestOutcome {
-  if ((4 as i64).midpoint(6 as i64) != 5 as i64) {
+  if (4 as i64).midpoint(6 as i64) != 5 as i64 {
     return test.fail("4,6");
   }
   return test.assert_true((0 as i64 - 100).midpoint(50 as i64) == 0 as i64 - 25);
@@ -35,7 +35,7 @@ function test_i64_basic(): test.TestOutcome {
 
 function test_i64_no_overflow(): test.TestOutcome {
   let mx = 9223372036854775807 as i64;
-  if (mx.midpoint(mx - 2 as i64) != mx - 1 as i64) {
+  if mx.midpoint(mx - 2 as i64) != mx - 1 as i64 {
     return test.fail("near i64::MAX");
   }
   return test.assert_true((5000000000 as i64).midpoint(5000000000 as i64) == 5000000000 as i64);

@@ -251,7 +251,7 @@ pub function voice_pitch(block: usize, n: i32): f32 {
 pub function sounding(block: usize): i32 {
   let count = 0;
   for n in 0..VOICES {
-    if (voice_state(block, n) != FREE) {
+    if voice_state(block, n) != FREE {
       count += 1;
     }
   }
@@ -262,7 +262,7 @@ pub function sounding(block: usize): i32 {
 // sine wave takes one, and this is faster than the `sin` of the library.
 @norc
 pub function sine(t: f32): f32 {
-  let z = if (t < 0.25f32) { 4.0f32 * t } else if (t < 0.75f32) { 2.0f32 - 4.0f32 * t } else { 4.0f32 * t - 4.0f32 };
+  let z = if t < 0.25f32 { 4.0f32 * t } else if t < 0.75f32 { 2.0f32 - 4.0f32 * t } else { 4.0f32 * t - 4.0f32 };
   let z2 = z * z;
   return z * (1.5707964f32 + z2 * (-0.6459641f32 + z2 * (0.07969263f32 + z2 * (-0.0046817541f32 + z2 * 0.00016044118f32))));
 }
@@ -272,11 +272,11 @@ pub function sine(t: f32): f32 {
 // the part that one frame goes.
 @norc
 function blep(t: f32, dt: f32): f32 {
-  if (t < dt) {
+  if t < dt {
     let x = t / dt;
     return x + x - x * x - 1.0f32;
   }
-  if (t > 1.0f32 - dt) {
+  if t > 1.0f32 - dt {
     let x = (t - 1.0f32) / dt;
     return x * x + x + x + 1.0f32;
   }
@@ -286,11 +286,11 @@ function blep(t: f32, dt: f32): f32 {
 // The same for a corner at the start of a cycle.
 @norc
 function blamp(t: f32, dt: f32): f32 {
-  if (t < dt) {
+  if t < dt {
     let x = 1.0f32 - t / dt;
     return x * x * x;
   }
-  if (t > 1.0f32 - dt) {
+  if t > 1.0f32 - dt {
     let x = 1.0f32 + (t - 1.0f32) / dt;
     return x * x * x;
   }
@@ -300,22 +300,22 @@ function blamp(t: f32, dt: f32): f32 {
 // The part of a cycle a half cycle after `t`.
 @norc
 function half_on(t: f32): f32 {
-  return if (t < 0.5f32) { t + 0.5f32 } else { t - 0.5f32 };
+  return if t < 0.5f32 { t + 0.5f32 } else { t - 0.5f32 };
 }
 
 // One sample of a wave, from -1 to 1.
 @norc
 pub function wave(kind: i32, t: f32, dt: f32): f32 {
-  match (kind) {
+  match kind {
     SAW => {
       return t + t - 1.0f32 - blep(t, dt);
     },
     SQUARE => {
-      let level = if (t < 0.5f32) { 1.0f32 } else { -1.0f32 };
+      let level = if t < 0.5f32 { 1.0f32 } else { -1.0f32 };
       return level + blep(t, dt) - blep(half_on(t), dt);
     },
     TRIANGLE => {
-      let side = if (t < 0.5f32) { 0.5f32 - t } else { t - 0.5f32 };
+      let side = if t < 0.5f32 { 0.5f32 - t } else { t - 0.5f32 };
       return 1.0f32 - 4.0f32 * side + 1.3333334f32 * dt * (blamp(t, dt) - blamp(half_on(t), dt));
     },
     _ => {
@@ -334,7 +334,7 @@ function oscillate(block: usize, phase_at: usize, kind: i32, dt: f32, level: f32
     let at = to + n as usize * 4;
     set_f32(at, f32_at(at) + level * wave(kind, t, dt));
     t += dt;
-    if (t >= 1.0f32) {
+    if t >= 1.0f32 {
       t -= 1.0f32;
     }
   }
@@ -347,17 +347,17 @@ function oscillate(block: usize, phase_at: usize, kind: i32, dt: f32, level: f32
 function step_of(block: usize, pitch: f32): f32 {
   unsafe {
     let dt = ((pitch - 69.0f32) / 12.0f32 + Header.c_load_tune(block)).exp2();
-    return if (dt > 0.45f32) { 0.45f32 } else { dt };
+    return if dt > 0.45f32 { 0.45f32 } else { dt };
   }
 }
 
 // One step of an envelope: its stage and its level after one chunk.
 @norc
 function envelope(stage: i32, level: f32, attack: f32, decay: f32, sustain: f32, release: f32): (i32, f32) {
-  match (stage) {
+  match stage {
     ATTACK => {
       let risen = level + attack;
-      if (risen >= 1.0f32) {
+      if risen >= 1.0f32 {
         return (DECAY, 1.0f32);
       }
       return (ATTACK, risen);
@@ -382,7 +382,7 @@ function layers(block: usize, which: i32, pitch: f32): () {
     set_f32(scratch(block) + n as usize * 4, 0.0f32);
   }
   for layer in 0..count {
-    let off = if (count > 1) { spread * ((layer + layer) as f32 / ((count - 1) as f32) - 1.0f32) } else { 0.0f32 };
+    let off = if count > 1 { spread * ((layer + layer) as f32 / ((count - 1) as f32) - 1.0f32) } else { 0.0f32 };
     let phases = layer_at(block, which, layer);
     oscillate(block, phases + Layer.c_offset_first(), param(block, OSC1_WAVE) as i32, step_of(block, pitch + off), level * (1.0f32 - second));
     oscillate(block, phases + Layer.c_offset_second(), param(block, OSC2_WAVE) as i32, step_of(block, pitch + off + param(block, OSC2_PITCH)), level * second);
@@ -455,7 +455,7 @@ function voice(block: usize, which: i32): () {
     let k = 2.0f32 - 1.96f32 * param(block, RESONANCE);
     filter(block, v, cutoff(block, v, pitch), k, Voice.c_load_amp_out(v), amp);
     Voice.c_store_amp_out(v, amp);
-    if (stage == RELEASE && level < 0.0001f32) {
+    if stage == RELEASE && level < 0.0001f32 {
       Voice.c_store_state(v, FREE);
     }
   }
@@ -465,7 +465,7 @@ function voice(block: usize, which: i32): () {
 @norc
 function playing(block: usize, note: i32): i32 {
   for n in 0..VOICES {
-    if (voice_state(block, n) != FREE && voice_note(block, n) == note) {
+    if voice_state(block, n) != FREE && voice_note(block, n) == note {
       return n;
     }
   }
@@ -476,7 +476,7 @@ function playing(block: usize, note: i32): i32 {
 @norc
 function unused(block: usize): i32 {
   for n in 0..VOICES {
-    if (voice_state(block, n) == FREE) {
+    if voice_state(block, n) == FREE {
       return n;
     }
   }
@@ -488,7 +488,7 @@ function unused(block: usize): i32 {
 function quietest(block: usize): i32 {
   let found = -1;
   for n in 0..VOICES {
-    if (voice_state(block, n) == RELEASED && (found < 0 || voice_level(block, n) < voice_level(block, found))) {
+    if voice_state(block, n) == RELEASED && (found < 0 || voice_level(block, n) < voice_level(block, found)) {
       found = n;
     }
   }
@@ -501,7 +501,7 @@ function oldest(block: usize): i32 {
   unsafe {
     let found = 0;
     for n in 1..VOICES {
-      if (Voice.c_load_age(voice_at(block, n)) < Voice.c_load_age(voice_at(block, found))) {
+      if Voice.c_load_age(voice_at(block, n)) < Voice.c_load_age(voice_at(block, found)) {
         found = n;
       }
     }
@@ -515,15 +515,15 @@ function oldest(block: usize): i32 {
 @norc
 function pick(block: usize, note: i32): i32 {
   let same = playing(block, note);
-  if (same >= 0) {
+  if same >= 0 {
     return same;
   }
   let free = unused(block);
-  if (free >= 0) {
+  if free >= 0 {
     return free;
   }
   let quiet = quietest(block);
-  return if (quiet >= 0) { quiet } else { oldest(block) };
+  return if quiet >= 0 { quiet } else { oldest(block) };
 }
 
 // Starts each oscillator of a voice at a different place in its cycle, so
@@ -560,12 +560,12 @@ function note_on(block: usize, note: i32, velocity: f32): () {
     Voice.c_store_env_stage(v, ATTACK);
     let last = Header.c_load_last_pitch(block);
     Header.c_store_last_pitch(block, note as f32);
-    if (again) {
+    if again {
       return;
     }
     // A voice that was free, or that played a different note, starts from
     // silence. With a glide, it starts at the pitch of the note before.
-    Voice.c_store_pitch(v, if (last > 0.0f32 && param(block, GLIDE) < 1.0f32) { last } else { note as f32 });
+    Voice.c_store_pitch(v, if last > 0.0f32 && param(block, GLIDE) < 1.0f32 { last } else { note as f32 });
     Voice.c_store_amp(v, 0.0f32);
     Voice.c_store_amp_out(v, 0.0f32);
     Voice.c_store_env(v, 0.0f32);
@@ -589,8 +589,8 @@ function note_off(block: usize, note: i32): () {
   unsafe {
     for n in 0..VOICES {
       let v = voice_at(block, n);
-      if (Voice.c_load_state(v) == HELD && Voice.c_load_note(v) == note) {
-        if (Header.c_load_pedal(block) != 0) {
+      if Voice.c_load_state(v) == HELD && Voice.c_load_note(v) == note {
+        if Header.c_load_pedal(block) != 0 {
           Voice.c_store_state(v, SUSTAINED);
         } else {
           release(v);
@@ -608,7 +608,7 @@ function release_each(block: usize, all: bool): () {
     for n in 0..VOICES {
       let v = voice_at(block, n);
       let state = Voice.c_load_state(v);
-      if (state == SUSTAINED || all && state == HELD) {
+      if state == SUSTAINED || all && state == HELD {
         release(v);
       }
     }
@@ -618,8 +618,8 @@ function release_each(block: usize, all: bool): () {
 @norc
 function pedal(block: usize, down: bool): () {
   unsafe {
-    Header.c_store_pedal(block, if (down) { 1 } else { 0 });
-    if (!down) {
+    Header.c_store_pedal(block, if down { 1 } else { 0 });
+    if !down {
       release_each(block, false);
     }
   }
@@ -632,7 +632,7 @@ function silence(block: usize): () {
     Header.c_store_pedal(block, 0);
     for n in 0..VOICES {
       let v = voice_at(block, n);
-      if (Voice.c_load_state(v) != FREE) {
+      if Voice.c_load_state(v) != FREE {
         release(v);
         Voice.c_store_amp(v, 0.0f32);
       }
@@ -646,7 +646,7 @@ function apply(block: usize, event: i64): () {
     let kind = event & 255i64;
     let a = (event >> 8i64 & 255i64) as i32;
     let value = f32_from_bits((event >> 32i64) as i32);
-    match (kind) {
+    match kind {
       EV_NOTE_ON => {
         note_on(block, a, value);
       },
@@ -654,7 +654,7 @@ function apply(block: usize, event: i64): () {
         note_off(block, a);
       },
       EV_PARAM => {
-        if (a < PARAMS) {
+        if a < PARAMS {
           set_f32(param_at(block, a), value);
         }
       },
@@ -679,7 +679,7 @@ function drain(block: usize): () {
   unsafe {
     let read = __atomic_load_acquire(block + Header.c_offset_read());
     let write = __atomic_load_acquire(block + Header.c_offset_write());
-    while (read < write) {
+    while read < write {
       apply(block, __load_i64(ring(block) + (read % RING) as usize * 8));
       read += 1i64;
     }
@@ -693,7 +693,7 @@ function drain(block: usize): () {
 pub function send(block: usize, event: i64): bool {
   unsafe {
     let write = __atomic_load_acquire(block + Header.c_offset_write());
-    if (write - __atomic_load_acquire(block + Header.c_offset_read()) >= RING) {
+    if write - __atomic_load_acquire(block + Header.c_offset_read()) >= RING {
       return false;
     }
     __store_i64(ring(block) + (write % RING) as usize * 8, event);
@@ -725,7 +725,7 @@ pub function param_event(index: i32, value: f32): i64 {
 
 @norc
 pub function pedal_event(down: bool): i64 {
-  return event(EV_PEDAL, if (down) { 1 } else { 0 }, 0.0f32);
+  return event(EV_PEDAL, if down { 1 } else { 0 }, 0.0f32);
 }
 
 // Releases each voice.
@@ -748,7 +748,7 @@ pub function silence_event(): i64 {
 pub function start(block: usize, tune: f32): () {
   unsafe {
     let at = 0 as usize;
-    while (at < size()) {
+    while at < size() {
       __store_i32(block + at, 0);
       at += 4;
     }
@@ -776,8 +776,8 @@ function output(block: usize, out: usize, from: i32, frames: i32): () {
     let gain = param(block, GAIN);
     for n in 0..frames {
       let x = f32_at(mix(block) + (from + n) as usize * 4) * gain;
-      let top = if (x > 1.5f32) { 1.5f32 } else { x };
-      let held = if (top < -1.5f32) { -1.5f32 } else { top };
+      let top = if x > 1.5f32 { 1.5f32 } else { x };
+      let held = if top < -1.5f32 { -1.5f32 } else { top };
       let y = held - 0.14814815f32 * held * held * held;
       let frame = Frame.c_at(out, n);
       Frame.c_store_left(frame, y);
@@ -795,7 +795,7 @@ function chunk(block: usize): () {
     set_f32(mix(block) + n as usize * 4, 0.0f32);
   }
   for which in 0..VOICES {
-    if (voice_state(block, which) != FREE) {
+    if voice_state(block, which) != FREE {
       voice(block, which);
     }
   }
@@ -809,13 +809,13 @@ pub function render(block: usize, out: usize, frames: i32): () {
   unsafe {
     let pending = Header.c_load_pending(block);
     let done = 0;
-    while (done < frames) {
-      if (pending == 0) {
+    while done < frames {
+      if pending == 0 {
         chunk(block);
         pending = CHUNK;
       }
       let left = frames - done;
-      let n = if (left > pending) { pending } else { left };
+      let n = if left > pending { pending } else { left };
       output(block, Frame.c_at(out, done), CHUNK - pending, n);
       pending -= n;
       done += n;

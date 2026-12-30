@@ -32,7 +32,7 @@ pub function stream(s: string): Stream {
 }
 
 function bom_end(s: string): i32 {
-  if (s.len() >= 3 && s[0] == 0xef as u8 && s[1] == 0xbb as u8 && s[2] == 0xbf as u8) {
+  if s.len() >= 3 && s[0] == 0xef as u8 && s[1] == 0xbb as u8 && s[2] == 0xbf as u8 {
     return 3;
   }
   return 0;
@@ -42,9 +42,9 @@ function bom_end(s: string): i32 {
 function lines_read(s: string, end: i32): i32 {
   let n = 0;
   for k in 0..s.len() {
-    if (s[k] == b'\n') {
+    if s[k] == b'\n' {
       n += 1;
-      if (k >= end) {
+      if k >= end {
         return n;
       }
     }
@@ -127,7 +127,7 @@ pub function source(names: string[], raw: bool, seq: bool): Source {
   for n in names {
     files = files.append(File { name: n, text: "", loaded: false });
   }
-  if (files.len() == 0) {
+  if files.len() == 0 {
     files = [File { name: "", text: "", loaded: false }];
   }
   return of_files(files, raw, seq);
@@ -139,7 +139,7 @@ function of_files(files: File[], raw: bool, seq: bool): Source {
 
 // The text of the C library for an error of the system, as jq prints it.
 pub function os_message(e: IoError): string {
-  return match (errno.of(e)) {
+  return match errno.of(e) {
     1 => "Operation not permitted",
     2 => "No such file or directory",
     5 => "Input/output error",
@@ -155,16 +155,16 @@ pub function os_message(e: IoError): string {
 // and the exit status 2 at the end.
 function (src: Source) loaded(at: i32): Source {
   let f = src.files[at];
-  if (f.loaded) {
+  if f.loaded {
     return src;
   }
-  let bytes = if (f.name.len() == 0) { io.read_all_stdin_bytes() } else { io.read_input_bytes(f.name) };
-  match (bytes) {
+  let bytes = if f.name.len() == 0 { io.read_all_stdin_bytes() } else { io.read_input_bytes(f.name) };
+  match bytes {
     Ok(b) => {
       return Source { ...src, files: src.files.with(at, File { ...f, text: unsafe { string_from_bytes_unchecked(b) }, loaded: true }) };
     },
     Err(e) => {
-      let name = if (f.name.len() == 0) { "<stdin>" } else { "file " + f.name };
+      let name = if f.name.len() == 0 { "<stdin>" } else { "file " + f.name };
       eprint("jq: error: Could not open " + name + ": " + os_message(e));
       return Source { ...src, files: src.files.with(at, File { ...f, loaded: true }), unreadable: true };
     }
@@ -180,16 +180,16 @@ function next_of(kind: i32, v: json.JsonValue, message: string): Next {
 // only, and not in raw input.
 function (src: Source) next_file(): Source {
   let at = src.at + 1;
-  if (at >= src.files.len()) {
+  if at >= src.files.len() {
     let named = at == src.files.len() && src.at >= 0 && (!src.gave || src.end < last_read_start(src.text, src.carried));
     return Source { ...src, at: at, text: "", pos: 0, slow: false, pending: [], error: "", end: 0, named_at_end: named };
   }
   let (lines, column) = src.place_at(src.text.len() - src.carry.len());
   let s = src.loaded(at);
-  let text = if (s.carry.len() == 0) { s.files[at].text } else { s.carry + s.files[at].text };
+  let text = if s.carry.len() == 0 { s.files[at].text } else { s.carry + s.files[at].text };
   let carried = s.carry.len();
   let fast = !s.seq && utf8.is_valid(text) && !has_high_surrogate(text);
-  let pos = if (!s.raw && lines == 1 && column == 0 && carried == 0) { bom_end(text) } else { 0 };
+  let pos = if !s.raw && lines == 1 && column == 0 && carried == 0 { bom_end(text) } else { 0 };
   return Source { ...s, at: at, text: text, pos: pos, fast: fast, slow: false, pending: [], next_pending: 0, base: 0, error: "", end: 0, started: true, gave: false, carry: "", open: -1, carried: carried, lines_before: lines - 1, column_before: column };
 }
 
@@ -204,7 +204,7 @@ function (src: Source) place_at(i: i32): (i32, i32) {
   let line = src.lines_before + 1;
   let column = src.column_before;
   for k in 0..i {
-    if (src.text[k] == b'\n') {
+    if src.text[k] == b'\n' {
       line += 1;
       column = 0;
     } else {
@@ -219,15 +219,15 @@ function (src: Source) place_at(i: i32): (i32, i32) {
 // it, in each read, and the file starts at `from`.
 function last_read_start(text: string, from: i32): i32 {
   let n = text.len();
-  if (n == from || text[n - 1] == b'\n') {
+  if n == from || text[n - 1] == b'\n' {
     return n;
   }
   let line = n;
-  while (line > from && text[line - 1] != b'\n') {
+  while line > from && text[line - 1] != b'\n' {
     line -= 1;
   }
   let size = n - line;
-  if (size % 4095 == 0) {
+  if size % 4095 == 0 {
     return n;
   }
   return line + size / 4095 * 4095;
@@ -236,10 +236,10 @@ function last_read_start(text: string, from: i32): i32 {
 // Whether `s` has a `\u` escape of a high surrogate.
 function has_high_surrogate(s: string): bool {
   let i = 0;
-  while (i + 3 < s.len()) {
-    if (s[i] == b'\\' && s[i + 1] == b'u' && (s[i + 2] == b'd' || s[i + 2] == b'D')) {
+  while i + 3 < s.len() {
+    if s[i] == b'\\' && s[i + 1] == b'u' && (s[i + 2] == b'd' || s[i + 2] == b'D') {
       let c = s[i + 3];
-      if (c == b'8' || c == b'9' || c == b'a' || c == b'b' || c == b'A' || c == b'B') {
+      if c == b'8' || c == b'9' || c == b'a' || c == b'b' || c == b'A' || c == b'B' {
         return true;
       }
     }
@@ -255,7 +255,7 @@ function is_space(b: u8): bool {
 // Whether a literal can end before the byte at `i`: jq ends a literal at
 // white space and at the start of a string, an array or an object.
 function literal_ends(s: string, i: i32): bool {
-  if (i >= s.len()) {
+  if i >= s.len() {
     return true;
   }
   let b = s[i];
@@ -270,7 +270,7 @@ pub function slurped(src: Source): Source {
 
 // The value of `-s`, and the source at its end.
 function (src: Source) next_slurped(): (Source, Next) {
-  if (src.raw) {
+  if src.raw {
     let s = src;
     let all = "";
     for i in 0..s.files.len() {
@@ -282,13 +282,13 @@ function (src: Source) next_slurped(): (Source, Next) {
   }
   let s = Source { ...src, slurp: false };
   let items: json.JsonValue[] = [];
-  while (true) {
+  while true {
     let (after, next) = s.next();
     s = after;
-    if (next.kind == FAILED) {
+    if next.kind == FAILED {
       return (s, next);
     }
-    if (next.kind == END) {
+    if next.kind == END {
       return (s, next_of(VALUE, json.JArray(items), ""));
     }
     items = items.append(next.value);
@@ -297,78 +297,78 @@ function (src: Source) next_slurped(): (Source, Next) {
 
 // The next value of the input, and the source after it.
 pub function (src: Source) next(): (Source, Next) {
-  if (src.slurp) {
+  if src.slurp {
     return src.next_slurped();
   }
   let s = src;
-  if (s.stopped) {
+  if s.stopped {
     return (s, next_of(END, json.JNull, ""));
   }
-  if (s.at < 0) {
+  if s.at < 0 {
     s = s.next_file();
-  } else if (s.at >= s.files.len()) {
+  } else if s.at >= s.files.len() {
     s = Source { ...s, named_at_end: false };
   }
-  while (s.at < s.files.len()) {
-    if (s.slow) {
-      if (s.next_pending < s.pending.len()) {
+  while s.at < s.files.len() {
+    if s.slow {
+      if s.next_pending < s.pending.len() {
         let v = s.pending[s.next_pending];
         return (Source { ...s, next_pending: s.next_pending + 1, end: s.base + v.end, gave: true }, next_of(VALUE, v.value, ""));
       }
-      if (s.error.len() > 0) {
+      if s.error.len() > 0 {
         let message = s.error;
-        if (s.resume >= 0) {
+        if s.resume >= 0 {
           return (Source { ...s, error: "", pos: s.resume, slow: false, end: s.error_at, resumed: true }, next_of(FAILED, json.JNull, message));
         }
         return (Source { ...s, error: "", pos: s.text.len(), slow: false, stopped: true, end: s.error_at }, next_of(FAILED, json.JNull, message));
       }
-      if (s.open >= 0) {
+      if s.open >= 0 {
         s = s.carrying(s.open);
         continue;
       }
-      if (s.resume >= 0) {
+      if s.resume >= 0 {
         return (Source { ...s, pos: s.resume, slow: false, resume: -1, resumed: true }, next_of(END, json.JNull, ""));
       }
       s = s.next_file();
       continue;
     }
-    if (s.raw) {
-      if (s.pos >= s.text.len()) {
+    if s.raw {
+      if s.pos >= s.text.len() {
         s = s.next_file();
         continue;
       }
       let i = line_end(s.text, s.pos);
-      if (i == s.text.len() && s.at + 1 < s.files.len()) {
+      if i == s.text.len() && s.at + 1 < s.files.len() {
         s = s.carrying(s.pos);
         continue;
       }
       return s.raw_line(i);
     }
-    if (s.waiting) {
+    if s.waiting {
       let (after, failed) = s.resynced();
-      if (failed.kind != VALUE) {
+      if failed.kind != VALUE {
         return (after, failed);
       }
       s = after;
       continue;
     }
     let i = s.pos;
-    while (i < s.text.len() && is_space(s.text[i])) {
+    while i < s.text.len() && is_space(s.text[i]) {
       i += 1;
     }
-    if (i >= s.text.len()) {
+    if i >= s.text.len() {
       s = Source { ...s, pos: i };
       s = s.next_file();
       continue;
     }
-    if (s.fast) {
+    if s.fast {
       if let Ok(found) = json.parse_at(s.text, i) {
         let (v, end) = found;
-        if (is_scalar(v) && end == s.text.len() && s.at + 1 < s.files.len()) {
+        if is_scalar(v) && end == s.text.len() && s.at + 1 < s.files.len() {
           s = s.carrying(i);
           continue;
         }
-        if (!is_scalar(v) || literal_ends(s.text, end)) {
+        if !is_scalar(v) || literal_ends(s.text, end) {
           return (Source { ...s, pos: end, end: end, gave: true }, next_of(VALUE, literals(v), ""));
         }
       }
@@ -388,9 +388,9 @@ function literals(v: json.JsonValue): json.JsonValue {
 
 // `v` with its literals in the form of jq, and whether one changed.
 function canonical_literals(v: json.JsonValue): (json.JsonValue, bool) {
-  match (v) {
+  match v {
     json.JNumber(t) => {
-      if (number.in_canonical_form(t)) {
+      if number.in_canonical_form(t) {
         return (v, false);
       }
       return (json.JNumber(number.canonical(t)), true);
@@ -400,17 +400,17 @@ function canonical_literals(v: json.JsonValue): (json.JsonValue, bool) {
       let changed = false;
       for i in 0..items.len() {
         let (x, c) = canonical_literals(items[i]);
-        if (c && !changed) {
+        if c && !changed {
           changed = true;
           for k in 0..i {
             out = out.append(items[k]);
           }
         }
-        if (changed) {
+        if changed {
           out = out.append(x);
         }
       }
-      if (!changed) {
+      if !changed {
         return (v, false);
       }
       return (json.JArray(out), true);
@@ -421,17 +421,17 @@ function canonical_literals(v: json.JsonValue): (json.JsonValue, bool) {
       let changed = false;
       for i in 0..values.len() {
         let (x, c) = canonical_literals(values[i]);
-        if (c && !changed) {
+        if c && !changed {
           changed = true;
           for k in 0..i {
             out = out.append(values[k]);
           }
         }
-        if (changed) {
+        if changed {
           out = out.append(x);
         }
       }
-      if (!changed) {
+      if !changed {
         return (v, false);
       }
       return (json.JObject(json.object_of(o.keys(), out)), true);
@@ -443,7 +443,7 @@ function canonical_literals(v: json.JsonValue): (json.JsonValue, bool) {
 }
 
 function is_scalar(v: json.JsonValue): bool {
-  return match (v) {
+  return match v {
     json.JArray(_) => false,
     json.JObject(_) => false,
     json.JString(_) => false,
@@ -455,10 +455,10 @@ function is_scalar(v: json.JsonValue): bool {
 function (src: Source) read_slowly(i: i32): Source {
   let (line, column) = src.place_at(i);
   let start = last_read_start(src.text, src.carried);
-  let last_read = if (src.at + 1 < src.files.len()) { -1 } else if (src.resumed && i > start) { src.text.len() - i + 1 } else if (start > i) { start - i } else { 0 };
+  let last_read = if src.at + 1 < src.files.len() { -1 } else if src.resumed && i > start { src.text.len() - i + 1 } else if start > i { start - i } else { 0 };
   let r = reader.read_at(slice_unchecked(src.text, i, src.text.len()).to_owned(), line, column, last_read, src.seq);
-  let open = if (r.open >= 0) { i + r.open } else { -1 };
-  let resume = if (r.resume >= 0) { i + r.resume } else { -1 };
+  let open = if r.open >= 0 { i + r.open } else { -1 };
+  let resume = if r.resume >= 0 { i + r.resume } else { -1 };
   return Source { ...src, slow: true, pending: r.values, next_pending: 0, base: i, error: r.error, error_at: i + r.at, open: open, resume: resume, resumed: false };
 }
 
@@ -466,13 +466,13 @@ function (src: Source) read_slowly(i: i32): Source {
 // kind VALUE. At the end of the input with no separator, jq gives an error.
 function (src: Source) resynced(): (Source, Next) {
   let j = src.pos;
-  while (j < src.text.len() && src.text[j] != reader.RS) {
+  while j < src.text.len() && src.text[j] != reader.RS {
     j += 1;
   }
-  if (j < src.text.len()) {
+  if j < src.text.len() {
     return (Source { ...src, pos: j + 1, waiting: false }, next_of(VALUE, json.JNull, ""));
   }
-  if (src.at + 1 < src.files.len()) {
+  if src.at + 1 < src.files.len() {
     return (Source { ...src, pos: j }.next_file(), next_of(VALUE, json.JNull, ""));
   }
   let (line, column) = src.place_at(j);
@@ -484,7 +484,7 @@ function (src: Source) resynced(): (Source, Next) {
 // length of `s` when no newline ends it.
 function line_end(s: string, pos: i32): i32 {
   let i = pos;
-  while (i < s.len() && s[i] != b'\n') {
+  while i < s.len() && s[i] != b'\n' {
     i += 1;
   }
   return i;
@@ -494,13 +494,13 @@ function line_end(s: string, pos: i32): i32 {
 // last line also when no newline ends it. jq repairs the part of a line in
 // each file by itself.
 function (src: Source) raw_line(i: i32): (Source, Next) {
-  let cut = if (src.pos < src.carried) { src.carried } else { src.pos };
+  let cut = if src.pos < src.carried { src.carried } else { src.pos };
   let line = reader.repaired(slice_unchecked(src.text, cut, i).to_owned());
-  if (cut > src.pos) {
+  if cut > src.pos {
     line = reader.repaired(slice_unchecked(src.text, src.pos, cut).to_owned()) + line;
   }
   let next = i;
-  if (i < src.text.len()) {
+  if i < src.text.len() {
     next = i + 1;
   }
   return (Source { ...src, pos: next, end: i, gave: true }, next_of(VALUE, json.JString(line), ""));
@@ -509,13 +509,13 @@ function (src: Source) raw_line(i: i32): (Source, Next) {
 // The number of lines that jq has read in the file when it gives the last
 // value.
 pub function (src: Source) line(): i32 {
-  if (src.at < 0 || src.at >= src.files.len() && !src.started) {
+  if src.at < 0 || src.at >= src.files.len() && !src.started {
     return 0;
   }
-  if (src.at >= src.files.len()) {
+  if src.at >= src.files.len() {
     return lines_read(src.files[src.files.len() - 1].text, src.files[src.files.len() - 1].text.len());
   }
-  if (src.carried == 0) {
+  if src.carried == 0 {
     return lines_read(src.text, src.end);
   }
   return lines_read(slice_unchecked(src.text, src.carried, src.text.len()).to_owned(), src.end - src.carried);
@@ -524,13 +524,13 @@ pub function (src: Source) line(): i32 {
 // The name of the file of the last value, or null for stdin.
 pub function (src: Source) filename(): json.JsonValue {
   let at = src.at;
-  if (at >= src.files.len()) {
+  if at >= src.files.len() {
     at = src.files.len() - 1;
   }
-  if (at < 0) {
+  if at < 0 {
     return json.JNull;
   }
-  if (src.files[at].name.len() == 0) {
+  if src.files[at].name.len() == 0 {
     return json.JString("<stdin>");
   }
   return json.JString(src.files[at].name);
@@ -541,15 +541,15 @@ pub function (src: Source) filename(): json.JsonValue {
 // After the end of the input, jq names the last file until its next read,
 // when its last read gave no value.
 pub function (src: Source) location(): string {
-  if (src.at < 0 || src.at >= src.files.len() && !src.named_at_end) {
+  if src.at < 0 || src.at >= src.files.len() && !src.named_at_end {
     return "<unknown>";
   }
   let name = "<stdin>";
   let at = src.at;
-  if (at >= src.files.len()) {
+  if at >= src.files.len() {
     at = src.files.len() - 1;
   }
-  if (at >= 0 && src.files[at].name.len() > 0) {
+  if at >= 0 && src.files[at].name.len() > 0 {
     name = src.files[at].name;
   }
   return name + ":" + src.line().to_string();
@@ -560,12 +560,12 @@ pub function (src: Source) location(): string {
 pub function values_of(s: string): Stream {
   let src = of_files([File { name: "", text: s, loaded: true }], false, false);
   let texts: Text[] = [];
-  while (true) {
+  while true {
     let (after, next) = src.next();
     src = after;
-    if (next.kind == VALUE) {
+    if next.kind == VALUE {
       texts = texts.append(Text { value: next.value, line: 0 });
-    } else if (next.kind == FAILED) {
+    } else if next.kind == FAILED {
       return Stream { texts: texts, error: next.message };
     } else {
       return Stream { texts: texts, error: "" };

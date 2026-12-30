@@ -24,7 +24,7 @@ const SIZE: string = "/Width 36 /Height 28";
 // The JP2 file `name` of the vectors.
 function file_named(name: string): u8[] {
   for c in jpeg2000_vectors.files() {
-    if (c.name == name) {
+    if c.name == name {
       return base64.decode(c.data).unwrap_or([]);
     }
   }
@@ -34,7 +34,7 @@ function file_named(name: string): u8[] {
 // The codestream `name` of the vectors.
 function stream_named(name: string): u8[] {
   for c in jpeg2000_vectors.cases() {
-    if (c.name == name) {
+    if c.name == name {
       return base64.decode(c.data).unwrap_or([]);
     }
   }
@@ -89,12 +89,12 @@ function painted(keys: string, data: [u8], more: string[], want: [u8], parts: i3
   let Some(p) = drawn(file_of(WHOLE, [jpx_image(keys, data)].concat(more)), read.LIMIT) else {
     return "no picture";
   };
-  if (p.width != WIDTH || p.height != HEIGHT || want.len() != COUNT * parts) {
+  if p.width != WIDTH || p.height != HEIGHT || want.len() != COUNT * parts {
     return "size";
   }
   for i in 0..COUNT {
     for c in 0..3 {
-      if ((p.rgba[4 * i + c] as i32 - want[parts * i + c % parts] as i32).abs() > near) {
+      if (p.rgba[4 * i + c] as i32 - want[parts * i + c % parts] as i32).abs() > near {
         return f"pixel {i} of {keys}";
       }
     }
@@ -220,7 +220,7 @@ function on_white(colours: [u8], alpha: [u8], parts: i32, factor: bool): u8[] {
     let a = alpha[i] as i32;
     for k in 0..parts {
       let c = colours[parts * i + k] as i32;
-      let level = if (factor && a > 0) { (c * 255 / a).min(255) } else { c };
+      let level = if factor && a > 0 { (c * 255 / a).min(255) } else { c };
       out = out.append(((level * a + 255 * (255 - a) + 127) / 255) as u8);
     }
   }
@@ -263,7 +263,7 @@ function reaches(keys: string, data: [u8], limit: i32): bool {
 // The offset in `data` of the first marker `marker`, or -1.
 function marker_at(data: [u8], marker: i32): i32 {
   for k in 0..data.len() - 1 {
-    if (data[k] == 0xffu8 && data[k + 1] as i32 == marker) {
+    if data[k] == 0xffu8 && data[k + 1] as i32 == marker {
       return k;
     }
   }

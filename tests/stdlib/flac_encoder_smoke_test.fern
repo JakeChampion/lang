@@ -16,13 +16,13 @@ function roundtrip(): test.TestOutcome {
         }
       }
       let options = encoder.Options { ...encoder.default_options(), block_frames: 16, max_partition_order: 4 };
-      let encoded = match (encoder.encode(input, format, options, pcm.default_limits())) { Ok(value) => value, Err(e) => { return test.fail("encode: " + e.message()); } };
-      let decoded = match (flac.decode(encoded, pcm.default_limits())) { Ok(value) => value, Err(e) => { return test.fail("decode: " + e.message()); } };
-      if (decoded.samples.len() != input.len() || decoded.format.bits_per_sample != depth || decoded.format.channels != channels || decoded.format.sample_rate != format.sample_rate) {
+      let encoded = match encoder.encode(input, format, options, pcm.default_limits()) { Ok(value) => value, Err(e) => { return test.fail("encode: " + e.message()); } };
+      let decoded = match flac.decode(encoded, pcm.default_limits()) { Ok(value) => value, Err(e) => { return test.fail("decode: " + e.message()); } };
+      if decoded.samples.len() != input.len() || decoded.format.bits_per_sample != depth || decoded.format.channels != channels || decoded.format.sample_rate != format.sample_rate {
         return test.fail("encoded stream format or length");
       }
       for i in 0..input.len() {
-        if (decoded.samples[i] != input[i]) {
+        if decoded.samples[i] != input[i] {
           return test.fail("lossless sample " + i.to_string());
         }
       }
@@ -32,11 +32,11 @@ function roundtrip(): test.TestOutcome {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -59,7 +59,7 @@ function writer_chunks(): test.TestOutcome {
   let Ok((state, start)) = encoder.writer(format, options, pcm.default_limits()) else {
     return test.fail("writer");
   };
-  if (start.len() != 42) {
+  if start.len() != 42 {
     return test.fail("writer header length");
   }
   let bytes = start;
@@ -69,14 +69,14 @@ function writer_chunks(): test.TestOutcome {
     let Ok((next, appended)) = state.push(input[at * 2:(at + count) * 2], bytes) else {
       return test.fail("push " + count.to_string());
     };
-    if (at / 16 == (at + count) / 16 && appended.len() != before) {
+    if at / 16 == (at + count) / 16 && appended.len() != before {
       return test.fail("push wrote a frame before a block was complete");
     }
     state = next;
     bytes = appended;
     at += count;
   }
-  if (at != 83) {
+  if at != 83 {
     return test.fail("chunk total");
   }
   let unknown = bytes;
@@ -86,16 +86,16 @@ function writer_chunks(): test.TestOutcome {
   let Ok(decoded) = flac.decode(complete, pcm.default_limits()) else {
     return test.fail("decode of a stream with an unknown total");
   };
-  if (decoded.samples.len() != input.len()) {
+  if decoded.samples.len() != input.len() {
     return test.fail("unknown-total stream length");
   }
   for i in 0..header.len() {
     complete = complete.with(i, header[i]);
   }
-  if (!same(complete, whole)) {
+  if !same(complete, whole) {
     return test.fail("chunked stream differs from encode");
   }
-  if (unknown.len() > complete.len()) {
+  if unknown.len() > complete.len() {
     return test.fail("finish lost bytes");
   }
   return test.pass();

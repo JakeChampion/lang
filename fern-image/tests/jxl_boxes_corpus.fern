@@ -6,7 +6,7 @@ function never(): bool {
 }
 
 function signature_code(value: boxes.Signature): i32 {
-  return match (value) { boxes.NeedMore => 0, boxes.Invalid => 1, boxes.Codestream => 2, boxes.Container => 3 };
+  return match value { boxes.NeedMore => 0, boxes.Invalid => 1, boxes.Codestream => 2, boxes.Container => 3 };
 }
 
 function inspect(path: string, index: i32): i32 {
@@ -14,7 +14,7 @@ function inspect(path: string, index: i32): i32 {
     return 1;
   };
   let signature = signature_code(boxes.signature(input));
-  let headers = match (boxes.scan(input, 1048576, 4096, never)) {
+  let headers = match boxes.scan(input, 1048576, 4096, never) {
     Ok(v) => v,
     Err(error) => { print(f"{index} {signature} error {error.to_debug()}"); return 0; },
   };
@@ -46,12 +46,12 @@ function inspect(path: string, index: i32): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 4;
   }
   for i in 1..paths.len() {
     let status = inspect(paths[i], i - 1);
-    if (status != 0) {
+    if status != 0 {
       return status;
     }
   }

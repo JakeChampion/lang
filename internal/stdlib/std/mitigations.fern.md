@@ -119,7 +119,7 @@ pub enum State {
 
 pub function (s: State) to_string(): string {
   let out = "unknown";
-  match (s) {
+  match s {
     State.Yes => {
       out = "yes";
     },
@@ -153,12 +153,12 @@ The kernel queries run only inside the Linux branch, so the other targets do not
 <<4 pub function report(): Support[]>>=
 pub function report(): Support[] {
   let rows: Support[] = [];
-  if (target_os() == "linux" || target_os() == "android") {
+  if target_os() == "linux" || target_os() == "android" {
     let cpuinfo = __text("/proc/cpuinfo");
-    if (target_arch() == "x86-64") {
+    if target_arch() == "x86-64" {
       rows = __x86_rows(cpuinfo, __text("/proc/self/status"));
     }
-    if (target_arch() == "arm64") {
+    if target_arch() == "arm64" {
       rows = __arm64_rows(cpuinfo, __bytes("/proc/self/auxv"), __text("/proc/self/smaps"), prctl_query(61), prctl_query(56));
     }
   }
@@ -174,11 +174,11 @@ function __x86_rows(cpuinfo: string, status: string): Support[] {
   let kernel = State.Unknown;
   let shstk = State.Unknown;
   let ibt = State.Unknown;
-  if (status.len() > 0) {
+  if status.len() > 0 {
     kernel = State.No;
     shstk = State.No;
     ibt = State.No;
-    match (thread_features(status)) {
+    match thread_features(status) {
       Some(features) => {
         kernel = State.Yes;
         shstk = __listed(features, "shstk");
@@ -226,10 +226,10 @@ function __arm64_rows(cpuinfo: string, auxv: u8[], smaps: string, pac_keys: i64,
 }
 
 function __both(a: State, b: State): State {
-  if (a.to_string() == "unknown" || b.to_string() == "unknown") {
+  if a.to_string() == "unknown" || b.to_string() == "unknown" {
     return State.Unknown;
   }
-  if (a.to_string() == "yes" && b.to_string() == "yes") {
+  if a.to_string() == "yes" && b.to_string() == "yes" {
     return State.Yes;
   }
   return State.No;
@@ -237,10 +237,10 @@ function __both(a: State, b: State): State {
 
 function __bits(word: Option[i64], mask: i64): State {
   let out = State.Unknown;
-  match (word) {
+  match word {
     Some(w) => {
       out = State.No;
-      if ((w & mask) == mask) {
+      if (w & mask) == mask {
         out = State.Yes;
       }
     },
@@ -251,10 +251,10 @@ function __bits(word: Option[i64], mask: i64): State {
 
 // A kernel answer below zero is an errno. Otherwise the bits under the mask say whether the feature is active.
 function __answer(answer: i64, mask: i64): State {
-  if (answer < 0i64) {
+  if answer < 0i64 {
     return State.Unknown;
   }
-  if ((answer & mask) != 0i64) {
+  if (answer & mask) != 0i64 {
     return State.Yes;
   }
   return State.No;
@@ -269,12 +269,12 @@ The auxiliary vector is a sequence of little-endian key and value words that end
 <<7 pub function auxv_value(auxv: [u8], key: i64): Option[i64]>>=
 pub function auxv_value(auxv: [u8], key: i64): Option[i64] {
   let i = 0;
-  while (i + 16 <= auxv.len()) {
+  while i + 16 <= auxv.len() {
     let k = __word(auxv, i);
-    if (k == 0i64) {
+    if k == 0i64 {
       return None;
     }
-    if (k == key) {
+    if k == key {
       return Some(__word(auxv, i + 8));
     }
     i += 16;
@@ -285,7 +285,7 @@ pub function auxv_value(auxv: [u8], key: i64): Option[i64] {
 function __word(bytes: [u8], at: i32): i64 {
   let v: i64 = 0i64;
   let j = 7;
-  while (j >= 0) {
+  while j >= 0 {
     v = v << 8 | bytes[at + j] as i64;
     j -= 1;
   }
@@ -301,7 +301,7 @@ The first `flags` line on x86-64 or `Features` line on arm64 lists the features 
 <<8 pub function feature_listed(cpuinfo: string, flag: string): State>>=
 pub function feature_listed(cpuinfo: string, flag: string): State {
   for line in cpuinfo.split("\n") {
-    if (line.starts_with("flags") || line.starts_with("Features")) {
+    if line.starts_with("flags") || line.starts_with("Features") {
       return __listed(__tokens(line), flag);
     }
   }
@@ -310,7 +310,7 @@ pub function feature_listed(cpuinfo: string, flag: string): State {
 
 function __listed(tokens: string[], flag: string): State {
   for tok in tokens {
-    if (tok == flag) {
+    if tok == flag {
       return State.Yes;
     }
   }
@@ -324,7 +324,7 @@ function __listed(tokens: string[], flag: string): State {
 <<9 pub function thread_features(status: string): Option[string[]]>>=
 pub function thread_features(status: string): Option[string[]] {
   for line in status.split("\n") {
-    if (line.starts_with("x86_Thread_features:")) {
+    if line.starts_with("x86_Thread_features:") {
       return Some(__tokens(line));
     }
   }
@@ -339,14 +339,14 @@ pub function thread_features(status: string): Option[string[]] {
 pub function mapping_flag(smaps: string, flag: string): State {
   let seen = false;
   for line in smaps.split("\n") {
-    if (line.starts_with("VmFlags:")) {
+    if line.starts_with("VmFlags:") {
       seen = true;
-      if (__listed(__tokens(line), flag).to_string() == "yes") {
+      if __listed(__tokens(line), flag).to_string() == "yes" {
         return State.Yes;
       }
     }
   }
-  if (seen) {
+  if seen {
     return State.No;
   }
   return State.Unknown;
@@ -360,11 +360,11 @@ pub function mapping_flag(smaps: string, flag: string): State {
 function __tokens(line: string): string[] {
   let out: string[] = [];
   let parts = line.split(":");
-  if (parts.len() < 2) {
+  if parts.len() < 2 {
     return out;
   }
   for tok in parts[1].trim().split(" ") {
-    if (tok.len() > 0) {
+    if tok.len() > 0 {
       out = out.append(tok);
     }
   }
@@ -380,7 +380,7 @@ An unreadable file is an empty text, which every parser reports as `Unknown`.
 <<12 function __text(path: string): string>>=
 function __text(path: string): string {
   let out = "";
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(s) => {
       out = s;
     },
@@ -391,7 +391,7 @@ function __text(path: string): string {
 
 function __bytes(path: string): u8[] {
   let out: u8[] = [];
-  match (read_file_bytes(path)) {
+  match read_file_bytes(path) {
     Ok(b) => {
       out = b;
     },
@@ -417,21 +417,21 @@ The line ends at the first newline after the magic. The magic is built from byte
 pub function build_line(image: [u8]): Option[string] {
   let magic = unsafe { string_from_bytes_unchecked([70, 69, 82, 78, 66, 85, 73, 76, 68, 49, 32, 116, 97, 114, 103, 101, 116, 61]) };
   let i = 0;
-  while (i + magic.len() <= image.len()) {
+  while i + magic.len() <= image.len() {
     let j = 0;
-    while (j < magic.len() && image[i + j] == magic[j]) {
+    while j < magic.len() && image[i + j] == magic[j] {
       j += 1;
     }
-    if (j == magic.len()) {
+    if j == magic.len() {
       let start = i + magic.len() - 7;
       let end = start;
-      while (end < image.len() && end - start < 512 && image[end] != b'\n') {
+      while end < image.len() && end - start < 512 && image[end] != b'\n' {
         end += 1;
       }
-      if (end < image.len() && image[end] == b'\n') {
-        match (utf8.from_bytes(image[start:end])) {
+      if end < image.len() && image[end] == b'\n' {
+        match utf8.from_bytes(image[start:end]) {
           Ok(line) => {
-            if (__manifest_shape(line)) {
+            if __manifest_shape(line) {
               return Some(line);
             }
           },
@@ -473,7 +473,7 @@ pub function (e: BuildLineError) to_string(): string {
 }
 
 pub function parse_build(line: string): Result[Build, BuildLineError] {
-  match (__parse_build(line)) {
+  match __parse_build(line) {
     Some(v) => {
       return Ok(v);
     },
@@ -488,42 +488,42 @@ function __parse_build(line: string): Option[Build] {
   let seen = false;
   for field in line.trim().split(" ") {
     let eq = __memchr(field, 61, 0);
-    if (eq < 0) {
+    if eq < 0 {
       eq = field.len();
     } else {
       seen = true;
     }
     let key = slice_unchecked(field, 0, eq) + "";
     let value = "";
-    if (eq < field.len()) {
+    if eq < field.len() {
       value = slice_unchecked(field, eq + 1, field.len()) + "";
     }
     let on = value == "1";
-    if (key == "target") {
+    if key == "target" {
       b = Build { ...b, target: value };
-    } else if (key == "profile") {
+    } else if key == "profile" {
       b = Build { ...b, profile: value };
-    } else if (key == "harden") {
+    } else if key == "harden" {
       b = Build { ...b, harden: on };
-    } else if (key == "pie") {
+    } else if key == "pie" {
       b = Build { ...b, pie: on };
-    } else if (key == "sanitize") {
+    } else if key == "sanitize" {
       b = Build { ...b, sanitize: on };
-    } else if (key == "backtrace") {
+    } else if key == "backtrace" {
       b = Build { ...b, backtrace: on };
-    } else if (key == "size") {
+    } else if key == "size" {
       b = Build { ...b, size: on };
-    } else if (key == "shared") {
+    } else if key == "shared" {
       b = Build { ...b, shared: on };
-    } else if (key == "heap_limit") {
+    } else if key == "heap_limit" {
       b = Build { ...b, heap_limit: __digits(value) };
-    } else if (key == "quarantine") {
+    } else if key == "quarantine" {
       b = Build { ...b, quarantine: __digits(value) };
-    } else if (key == "cpu_limit") {
+    } else if key == "cpu_limit" {
       b = Build { ...b, cpu_limit: __digits(value) };
     }
   }
-  if (!seen) {
+  if !seen {
     return None;
   }
   return Some(b);
@@ -547,8 +547,8 @@ pub function (s: Status) line(): string {
 <<17 pub function manifest(): Status[]>>=
 pub function manifest(): Status[] {
   let build: Option[Build] = None;
-  if (target_os() == "linux" || target_os() == "android") {
-    match (build_line(__bytes("/proc/self/exe"))) {
+  if target_os() == "linux" || target_os() == "android" {
+    match build_line(__bytes("/proc/self/exe")) {
       Some(line) => {
         build = __parse_build(line);
       },
@@ -570,7 +570,7 @@ function __status_rows(build: Option[Build], support: Support[]): Status[] {
   let pie = "unknown";
   let sanitize = "unknown";
   let compiled = "unknown";
-  match (build) {
+  match build {
     Some(b) => {
       harden = __flag(b.harden);
       pie = __flag(b.pie);
@@ -589,15 +589,15 @@ function __status_rows(build: Option[Build], support: Support[]): Status[] {
   for row in support {
     let have = __both(row.cpu, row.kernel).to_string();
     let process = row.process.to_string();
-    if (row.name == "shstk") {
+    if row.name == "shstk" {
       rows = rows.append(Status { name: "shadow-stack", compiled: harden, supported: have, requested: harden, enabled: process, verified: "unverified (no host with the feature yet)" });
-    } else if (row.name == "ibt") {
+    } else if row.name == "ibt" {
       rows = rows.append(Status { name: "ibt", compiled: harden, supported: have, requested: "no", enabled: process, verified: "unavailable (Linux enforces no user-space IBT)" });
-    } else if (row.name == "pac") {
+    } else if row.name == "pac" {
       rows = rows.append(Status { name: "pac", compiled: harden, supported: have, requested: harden, enabled: process, verified: "native, one host (TestSelfHostHardenArm64)" });
-    } else if (row.name == "bti") {
+    } else if row.name == "bti" {
       rows = rows.append(Status { name: "bti", compiled: harden, supported: have, requested: harden, enabled: process, verified: "emulated (TestSelfHostHardenArm64 under QEMU)" });
-    } else if (row.name == "mte") {
+    } else if row.name == "mte" {
       rows = rows.append(Status { name: "mte", compiled: harden, supported: have, requested: harden, enabled: process, verified: "emulated, a tag for each block (TestSelfHostMteFaults under QEMU)" });
     }
   }
@@ -605,7 +605,7 @@ function __status_rows(build: Option[Build], support: Support[]): Status[] {
 }
 
 function __flag(on: bool): string {
-  if (on) {
+  if on {
     return "yes";
   }
   return "no";
@@ -614,7 +614,7 @@ function __flag(on: bool): string {
 function __digits(text: string): i64 {
   let n = 0i64;
   for c in text.bytes() {
-    if (c < b'0' || c > b'9') {
+    if c < b'0' || c > b'9' {
       return 0i64;
     }
     n = n * 10i64 + (c - b'0') as i64;

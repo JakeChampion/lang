@@ -37,22 +37,22 @@ pub enum Framed { Done(Reply), Partial, Bad(string) }
 // the connection after these bytes.
 pub function frame(buf: u8[], method: string, eof: bool): Framed {
   let limits = http.HttpLimits { ...http.limits(), body: 1 << 30 };
-  match (http.parse_response_framed(buf, method, eof, limits)) {
+  match http.parse_response_framed(buf, method, eof, limits) {
     http.Complete(f) => {
       let location = f.response.headers.get("Location").unwrap_or("");
       return Done(Reply { status: f.response.status, len: f.len, keep_alive: f.keep_alive, body: f.response.body_len() as i64, location: location });
     },
     http.Incomplete => {
-      if (eof) {
+      if eof {
         return Bad(INCOMPLETE);
       }
       return Partial;
     },
     http.Malformed(code) => {
-      if (code == 431) {
+      if code == 431 {
         return Bad("the response head is too large");
       }
-      if (code == 413) {
+      if code == 413 {
         return Bad("the response body is too large");
       }
       return Bad("malformed response");
@@ -63,7 +63,7 @@ pub function frame(buf: u8[], method: string, eof: bool): Framed {
 // The offset after the blank line that ends the head of a response, or -1.
 pub function head_end(buf: u8[]): i32 {
   for k in 3..buf.len() {
-    if (buf[k] == 10 as u8 && buf[k - 1] == 13 as u8 && buf[k - 2] == 10 as u8 && buf[k - 3] == 13 as u8) {
+    if buf[k] == 10 as u8 && buf[k - 1] == 13 as u8 && buf[k - 2] == 10 as u8 && buf[k - 3] == 13 as u8 {
       return k + 1;
     }
   }
@@ -73,13 +73,13 @@ pub function head_end(buf: u8[]): i32 {
 // The status code of the status line `HTTP/1.x NNN ...` at the start of
 // `buf`, or 0.
 pub function status_of(buf: u8[]): i32 {
-  if (buf.len() < 12 || buf[8] != 32 as u8) {
+  if buf.len() < 12 || buf[8] != 32 as u8 {
     return 0;
   }
   let n = 0;
   for k in 9..12 {
     let d = buf[k];
-    if (d < 48 as u8 || d > 57 as u8) {
+    if d < 48 as u8 || d > 57 as u8 {
       return 0;
     }
     n = n * 10 + (d - 48 as u8) as i32;
@@ -95,20 +95,20 @@ pub function stat(): Stat {
 }
 
 pub function (s: Stat) add(v: i64): Stat {
-  let min = if (s.n == 0 || v < s.min) { v } else { s.min };
-  let max = if (s.n == 0 || v > s.max) { v } else { s.max };
+  let min = if s.n == 0 || v < s.min { v } else { s.min };
+  let max = if s.n == 0 || v > s.max { v } else { s.max };
   return Stat { n: s.n + 1, sum: s.sum + v, min: min, max: max };
 }
 
 pub function (s: Stat) merge(o: Stat): Stat {
-  if (o.n == 0) {
+  if o.n == 0 {
     return s;
   }
-  if (s.n == 0) {
+  if s.n == 0 {
     return o;
   }
-  let min = if (o.min < s.min) { o.min } else { s.min };
-  let max = if (o.max > s.max) { o.max } else { s.max };
+  let min = if o.min < s.min { o.min } else { s.min };
+  let max = if o.max > s.max { o.max } else { s.max };
   return Stat { n: s.n + o.n, sum: s.sum + o.sum, min: min, max: max };
 }
 
@@ -165,22 +165,22 @@ pub function tally_for(split: bool, keep: bool): Tally {
 }
 
 pub function (t: Tally) response(r: Response): Tally {
-  let dialup = if (r.dialup >= 0) { t.dialup.add(r.dialup) } else { t.dialup };
-  let lookup = if (r.lookup >= 0) { t.lookup.add(r.lookup) } else { t.lookup };
+  let dialup = if r.dialup >= 0 { t.dialup.add(r.dialup) } else { t.dialup };
+  let lookup = if r.lookup >= 0 { t.lookup.add(r.lookup) } else { t.lookup };
   let out = Tally {
     ...t,
     latency: t.latency.record(r.latency),
-    first_byte: if (r.first_byte >= 0) { t.first_byte.record(r.first_byte) } else { t.first_byte },
+    first_byte: if r.first_byte >= 0 { t.first_byte.record(r.first_byte) } else { t.first_byte },
     statuses: t.statuses.with(r.status, t.statuses[r.status] + 1),
     bytes: t.bytes + r.bytes,
     dialup: dialup,
     lookup: lookup,
     ends: t.ends.append(r.ended),
   };
-  if (out.split) {
-    out = if (r.status >= 200 && r.status < 300) { Tally { ...out, ok: out.ok.record(r.latency) } } else { Tally { ...out, not_ok: out.not_ok.record(r.latency) } };
+  if out.split {
+    out = if r.status >= 200 && r.status < 300 { Tally { ...out, ok: out.ok.record(r.latency) } } else { Tally { ...out, not_ok: out.not_ok.record(r.latency) } };
   }
-  if (out.keep) {
+  if out.keep {
     let words: i64[] = [r.sent, r.due, r.ended, r.latency, r.dialup, r.first_byte, r.bytes, r.status as i64, r.lookup];
     out = Tally { ...out, records: out.records.concat(words), urls: out.urls.append(r.url) };
   }
@@ -193,7 +193,7 @@ pub function (t: Tally) error(message: string): Tally {
 
 function (t: Tally) errors_of(message: string, n: i64): Tally {
   for i in 0..t.errors.len() {
-    if (t.errors[i] == message) {
+    if t.errors[i] == message {
       return Tally { ...t, error_counts: t.error_counts.with(i, t.error_counts[i] + n) };
     }
   }
@@ -204,7 +204,7 @@ function (t: Tally) errors_of(message: string, n: i64): Tally {
 pub function (t: Tally) merge(o: Tally): Tally {
   let statuses = t.statuses;
   for code in 0..statuses.len() {
-    if (o.statuses[code] != 0) {
+    if o.statuses[code] != 0 {
       statuses = statuses.with(code, statuses[code] + o.statuses[code]);
     }
   }
@@ -242,7 +242,7 @@ pub function (t: Tally) failed(): i64 {
 
 function (t: Tally) aborted(): i64 {
   for i in 0..t.errors.len() {
-    if (t.errors[i] == ABORTED) {
+    if t.errors[i] == ABORTED {
       return t.error_counts[i];
     }
   }
@@ -254,7 +254,7 @@ function (t: Tally) aborted(): i64 {
 pub function unit(slowest_ns: i64): (string, f64) {
   let units: (string, i64)[] = [("h", 3600000000000), ("m", 60000000000), ("s", 1000000000), ("ms", 1000000), ("us", 1000)];
   for u in units {
-    if (slowest_ns > u.1) {
+    if slowest_ns > u.1 {
       return unit_named(u.0);
     }
   }
@@ -263,7 +263,7 @@ pub function unit(slowest_ns: i64): (string, f64) {
 
 // The unit of -u.
 pub function unit_named(name: string): (string, f64) {
-  return match (name) {
+  return match name {
     "h" => ("hr", 3600000000000.0),
     "m" => ("min", 60000000000.0),
     "s" => ("sec", 1000000000.0),
@@ -283,7 +283,7 @@ function ranked(labels: string[], counts: i64[]): (i64, string)[] {
   for i in 0..labels.len() {
     rows = rows.append((counts[i], labels[i]));
   }
-  return cmp.sort_by(rows, (a: (i64, string), b: (i64, string)): i32 => if (a.0 != b.0) { if (a.0 > b.0) { -1 } else { 1 } } else { a.1.cmp(b.1) });
+  return cmp.sort_by(rows, (a: (i64, string), b: (i64, string)): i32 => if a.0 != b.0 { if a.0 > b.0 { -1 } else { 1 } } else { a.1.cmp(b.1) });
 }
 
 // The summary of a run that took `elapsed_ns`. `unit_name` is the unit of
@@ -307,36 +307,36 @@ const CYAN: string = "14";
 const WHITE: string = "15";
 
 function (s: Style) heading(text: string): string {
-  return if (s.on) { "\x1b[1m\x1b[4m" + text + "\x1b[0m" } else { text };
+  return if s.on { "\x1b[1m\x1b[4m" + text + "\x1b[0m" } else { text };
 }
 
 function (s: Style) color(code: string, text: string): string {
-  return if (s.on) { f"\x1b[38;5;{code}m" + text + "\x1b[39m" } else { text };
+  return if s.on { f"\x1b[38;5;{code}m" + text + "\x1b[39m" } else { text };
 }
 
 function (s: Style) bold(code: string, text: string): string {
-  return if (s.on) { f"\x1b[38;5;{code}m\x1b[1m" + text + "\x1b[0m" } else { text };
+  return if s.on { f"\x1b[38;5;{code}m\x1b[1m" + text + "\x1b[0m" } else { text };
 }
 
 // The color of a latency of `seconds`, as oha selects it.
 function latency_color(seconds: f64): string {
-  if (seconds <= 0.1) {
+  if seconds <= 0.1 {
     return GREEN;
   }
-  if (seconds <= 0.4) {
+  if seconds <= 0.4 {
     return YELLOW;
   }
   return RED;
 }
 
 function status_color(code: i32): string {
-  if (code >= 200 && code < 300) {
+  if code >= 200 && code < 300 {
     return GREEN;
   }
-  if (code >= 400 && code < 500) {
+  if code >= 400 && code < 500 {
     return YELLOW;
   }
-  if (code >= 500 && code < 600) {
+  if code >= 500 && code < 600 {
     return RED;
   }
   return WHITE;
@@ -345,11 +345,11 @@ function status_color(code: i32): string {
 // The summary, with the colors of oha when `style` is on.
 pub function (t: Tally) styled_summary(elapsed_ns: i64, unit_name: string, style: Style): string {
   let h = t.latency;
-  let u = if (unit_name.len() > 0) { unit_named(unit_name) } else { unit(h.max) };
+  let u = if unit_name.len() > 0 { unit_named(unit_name) } else { unit(h.max) };
   let out = t.totals(elapsed_ns, u, style) + "\n" + t.sizes(elapsed_ns);
   out += "\n" + style.heading("Response time histogram:") + "\n" + bars(h, u, style);
   out += "\n" + style.heading("Response time distribution:") + "\n" + distribution(h, u, style);
-  if (t.split) {
+  if t.split {
     out += "\n" + style.heading("Response time histogram (2xx only):") + "\n" + bars(t.ok, u, style);
     out += "\n" + style.heading("Response time distribution (2xx only):") + "\n" + distribution(t.ok, u, style);
     out += "\n" + style.heading("Response time histogram (4xx + 5xx only):") + "\n" + bars(t.not_ok, u, style);
@@ -360,13 +360,13 @@ pub function (t: Tally) styled_summary(elapsed_ns: i64, unit_name: string, style
   out += "  DNS-lookup:\t" + triple(t.lookup, u) + "\n";
   out += "\n" + style.heading("Status code distribution:") + "\n";
   for row in t.codes() {
-    let code = match (row.1.parse[i32]()) {
+    let code = match row.1.parse[i32]() {
       Ok(n) => n,
       Err(_) => 0,
     };
     out += style.color(status_color(code), f"  [{row.1}] {row.0} responses") + "\n";
   }
-  if (t.errors.len() > 0) {
+  if t.errors.len() > 0 {
     out += "\nError distribution:\n";
     for row in ranked(t.errors, t.error_counts) {
       out += f"  [{row.0}] {row.1}\n";
@@ -378,7 +378,7 @@ pub function (t: Tally) styled_summary(elapsed_ns: i64, unit_name: string, style
 // The mean, the fastest and the slowest of `s`. With no values they are NaN,
 // inf and -inf, as oha writes them.
 function triple(s: Stat, u: (string, f64)): string {
-  if (s.n == 0) {
+  if s.n == 0 {
     return f"NaN {u.0}, inf {u.0}, -inf {u.0}";
   }
   return in_unit(s.sum / s.n, u) + ", " + in_unit(s.min, u) + ", " + in_unit(s.max, u);
@@ -390,8 +390,8 @@ function distribution(h: histogram.Histogram, u: (string, f64), style: Style): s
   let values = h.percentiles(PERCENTS);
   for i in 0..PERCENTS.len() {
     let percent = (PERCENTS[i] as f64 / 100.0).to_string_prec(2);
-    let at = if (h.total == 0) { f"NaN {u.0}" } else { in_unit(values[i], u) };
-    let seconds = if (h.total == 0) { f64.NAN } else { histogram.secs_f64(values[i]) };
+    let at = if h.total == 0 { f"NaN {u.0}" } else { in_unit(values[i], u) };
+    let seconds = if h.total == 0 { f64.NAN } else { histogram.secs_f64(values[i]) };
     out += style.color(latency_color(seconds), f"  {percent}% in {at}") + "\n";
   }
   return out;
@@ -400,7 +400,7 @@ function distribution(h: histogram.Histogram, u: (string, f64), style: Style): s
 // The response time histogram of oha: each bin, its count and a bar of up to
 // 32 squares. With no values, each bin has the label NaN.
 function bars(h: histogram.Histogram, u: (string, f64), style: Style): string {
-  if (h.total == 0) {
+  if h.total == 0 {
     return (style.color(RED, f"    NaN {u.0} [0] |") + "\n").repeat(BINS);
   }
   let counts = h.bins(BINS);
@@ -408,11 +408,11 @@ function bars(h: histogram.Histogram, u: (string, f64), style: Style): string {
   let most: i64 = 1;
   let wide = 0;
   for i in 0..BINS {
-    if (counts[i] > most) {
+    if counts[i] > most {
       most = counts[i];
     }
     let whole = ((labels[i] / (u.1 / 1000000000.0)) as i64).to_string().len();
-    if (whole > wide) {
+    if whole > wide {
       wide = whole;
     }
   }
@@ -443,7 +443,7 @@ pub function (t: Tally) codes(): (i64, string)[] {
   let codes: string[] = [];
   let counts: i64[] = [];
   for code in 0..t.statuses.len() {
-    if (t.statuses[code] > 0) {
+    if t.statuses[code] > 0 {
       codes = codes.append(code.to_string());
       counts = counts.append(t.statuses[code]);
     }
@@ -456,12 +456,12 @@ function (t: Tally) totals(elapsed_ns: i64, u: (string, f64), style: Style): str
   let h = t.latency;
   let out = style.heading("Summary:") + "\n";
   let rate = t.success() * 100.0;
-  let tone = if (rate >= 100.0) { GREEN } else if (rate >= 99.0) { YELLOW } else { RED };
-  out += style.bold(tone, "  Success rate:\t" + (if (rate.is_nan()) { "NaN" } else { rate.to_string_prec(2) }) + "%") + "\n";
+  let tone = if rate >= 100.0 { GREEN } else if rate >= 99.0 { YELLOW } else { RED };
+  out += style.bold(tone, "  Success rate:\t" + (if rate.is_nan() { "NaN" } else { rate.to_string_prec(2) }) + "%") + "\n";
   out += "  Total:\t" + in_unit(elapsed_ns, u) + "\n";
-  let slowest = if (h.total > 0) { in_unit(h.max, u) } else { f"-inf {u.0}" };
-  let fastest = if (h.total > 0) { in_unit(h.min, u) } else { f"inf {u.0}" };
-  let average = if (h.total > 0) { in_unit(h.mean(), u) } else { f"NaN {u.0}" };
+  let slowest = if h.total > 0 { in_unit(h.max, u) } else { f"-inf {u.0}" };
+  let fastest = if h.total > 0 { in_unit(h.min, u) } else { f"inf {u.0}" };
+  let average = if h.total > 0 { in_unit(h.mean(), u) } else { f"NaN {u.0}" };
   out += style.color(YELLOW, "  Slowest:\t" + slowest) + "\n";
   out += style.color(GREEN, "  Fastest:\t" + fastest) + "\n";
   out += style.color(CYAN, "  Average:\t" + average) + "\n";
@@ -471,7 +471,7 @@ function (t: Tally) totals(elapsed_ns: i64, u: (string, f64), style: Style): str
 // The block of the sizes of the bodies.
 function (t: Tally) sizes(elapsed_ns: i64): string {
   let out = "  Total data:\t" + size(t.bytes) + "\n";
-  if (t.responses() > 0) {
+  if t.responses() > 0 {
     out += "  Size/request:\t" + size(t.bytes / t.responses()) + "\n";
   } else {
     out += "  Size/request:\tNaN\n";
@@ -481,12 +481,12 @@ function (t: Tally) sizes(elapsed_ns: i64): string {
 
 // A number of bytes in the largest binary unit that it is at least one of.
 pub function size(n: i64): string {
-  if (n < 1024) {
+  if n < 1024 {
     return f"{n} B";
   }
   let v = n as f64 / 1024.0;
   for name in ["KiB", "MiB", "GiB", "TiB"] {
-    if (v < 1024.0 || name == "TiB") {
+    if v < 1024.0 || name == "TiB" {
       return v.to_string_prec(2) + " " + name;
     }
     v /= 1024.0;
@@ -495,7 +495,7 @@ pub function size(n: i64): string {
 }
 
 function seconds_of(ns: i64): f64 {
-  if (ns <= 0) {
+  if ns <= 0 {
     return 1.0e-9;
   }
   return histogram.secs_f64(ns);
@@ -505,7 +505,7 @@ function seconds_of(ns: i64): f64 {
 // end of -z is not in it. With no request that ended, it is NaN, as in oha.
 function (t: Tally) success(): f64 {
   let counted = t.latency.total + t.failed() - t.aborted();
-  if (counted == 0) {
+  if counted == 0 {
     return f64.NAN;
   }
   return t.latency.total as f64 / (counted as f64);
@@ -514,7 +514,7 @@ function (t: Tally) success(): f64 {
 // The requests that ended for each second. A request aborted at the end of
 // -z is in it.
 function (t: Tally) rps(elapsed_ns: i64): f64 {
-  if (elapsed_ns <= 0) {
+  if elapsed_ns <= 0 {
     return 0.0;
   }
   return (t.latency.total + t.failed()) as f64 * 1000000000.0 / (elapsed_ns as f64);
@@ -532,31 +532,31 @@ pub function (t: Tally) rates(): f64[] {
   }
   let out: f64[] = [];
   let r = 0;
-  while (true) {
+  while true {
     let prev = r;
-    if (r + 1 < ends.len()) {
+    if r + 1 < ends.len() {
       r += 1;
     }
-    while (r + 1 < ends.len() && ends[prev] + INTERVAL > ends[r + 1]) {
+    while r + 1 < ends.len() && ends[prev] + INTERVAL > ends[r + 1] {
       r += 1;
     }
-    if (r == prev) {
+    if r == prev {
       break;
     }
     out = out.append((r - prev) as f64 / (ends[r] - ends[prev]));
   }
-  return cmp.sort_by(out, (a: f64, b: f64): i32 => if (a < b) { -1 } else if (a > b) { 1 } else { 0 });
+  return cmp.sort_by(out, (a: f64, b: f64): i32 => if a < b { -1 } else if a > b { 1 } else { 0 });
 }
 
 // A number as serde_json writes an f64: an integral value has `.0`, and a
 // value that is not finite is null.
 pub function number(x: f64): json.JsonValue {
-  if (!x.is_finite()) {
+  if !x.is_finite() {
     return json.JNull;
   }
   let text = x.to_string();
   for c in text.bytes() {
-    if (c == 46 as u8 || c == 101 as u8) {
+    if c == 46 as u8 || c == 101 as u8 {
       return json.JNumber(text);
     }
   }
@@ -572,9 +572,9 @@ pub function plain(x: f64): string {
     return text;
   };
   let negative = text.starts_with("-");
-  let mantissa = if (negative) { text.take(e).drop(1) } else { text.take(e) };
+  let mantissa = if negative { text.take(e).drop(1) } else { text.take(e) };
   let exp = text.drop(e + 1);
-  let shift = match (exp.parse[i32]()) {
+  let shift = match exp.parse[i32]() {
     Ok(n) => n,
     Err(_) => 0,
   };
@@ -582,14 +582,14 @@ pub function plain(x: f64): string {
   let digits = mantissa.take(dot) + mantissa.drop(dot + 1);
   let point = dot + shift;
   let out = "";
-  if (point <= 0) {
+  if point <= 0 {
     out = "0." + "0".repeat(-point) + digits;
-  } else if (point >= digits.len()) {
+  } else if point >= digits.len() {
     out = digits + "0".repeat(point - digits.len());
   } else {
     out = digits.take(point) + "." + digits.drop(point);
   }
-  if (negative) {
+  if negative {
     return "-" + out;
   }
   return out;
@@ -601,7 +601,7 @@ function seconds(ns: i64): json.JsonValue {
 
 // A time in seconds, or null when `none` is true.
 function maybe_seconds(ns: i64, none: bool): json.JsonValue {
-  if (none) {
+  if none {
     return json.JNull;
   }
   return seconds(ns);
@@ -610,7 +610,7 @@ function maybe_seconds(ns: i64, none: bool): json.JsonValue {
 // A latency in milliseconds with three decimals, as in the `metrics` object
 // of oha, or null when there was no response.
 function (t: Tally) in_millis(ns: i64): json.JsonValue {
-  if (t.latency.total == 0) {
+  if t.latency.total == 0 {
     return json.JNull;
   }
   return number(((ns + 500) / 1000) as f64 / 1000.0);
@@ -630,7 +630,7 @@ function counts(rows: (i64, string)[]): json.JsonValue {
 // oha does, so with no values the one key is NaN.
 function histogram_json(h: histogram.Histogram): json.JsonValue {
   let o = json.object();
-  if (h.total == 0) {
+  if h.total == 0 {
     return json.JObject(o.insert("NaN", json.JNumber("0")));
   }
   let labels = bin_labels(h);
@@ -640,12 +640,12 @@ function histogram_json(h: histogram.Histogram): json.JsonValue {
     let key = plain(labels[i]);
     let found = false;
     for j in 0..rows.len() {
-      if (rows[j].0 == key) {
+      if rows[j].0 == key {
         rows = rows.with(j, (key, bins[i]));
         found = true;
       }
     }
-    if (!found) {
+    if !found {
       rows = rows.append((key, bins[i]));
     }
   }
@@ -667,7 +667,7 @@ function percentiles_json(h: histogram.Histogram): json.JsonValue {
 
 function triple_json(s: Stat): json.JsonValue {
   let none = s.n == 0;
-  let mean = if (none) { 0 } else { s.sum / s.n };
+  let mean = if none { 0 } else { s.sum / s.n };
   return json.JObject(json.from([("average", maybe_seconds(mean, none)), ("fastest", maybe_seconds(s.min, none)), ("slowest", maybe_seconds(s.max, none))]));
 }
 
@@ -685,16 +685,16 @@ pub function rps_json(rates: f64[]): json.JsonValue {
     mean += delta;
     sum_2 += delta * delta * seen * (seen - 1.0);
   }
-  if (n == 0) {
+  if n == 0 {
     mean = f64.NAN;
   }
-  let deviation = if (n < 2) { f64.NAN } else { (sum_2 / ((n - 1) as f64)).sqrt() };
-  let low = if (n > 0) { rates[0] } else { f64.NAN };
-  let high = if (n > 0) { rates[n - 1] } else { f64.NAN };
+  let deviation = if n < 2 { f64.NAN } else { (sum_2 / ((n - 1) as f64)).sqrt() };
+  let low = if n > 0 { rates[0] } else { f64.NAN };
+  let high = if n > 0 { rates[n - 1] } else { f64.NAN };
   let p = json.object();
   for i in 0..PERCENTS.len() {
     let at = histogram.index_at(PERCENTS[i], n as i64) as i32;
-    let v = if (at < n) { rates[at] } else { f64.NAN };
+    let v = if at < n { rates[at] } else { f64.NAN };
     p = p.insert(PERCENT_NAMES[i], number(v));
   }
   return json.JObject(json.from([("mean", number(mean)), ("stddev", number(deviation)), ("max", number(high)), ("min", number(low)), ("percentiles", json.JObject(p))]));
@@ -705,7 +705,7 @@ pub function rps_json(rates: f64[]): json.JsonValue {
 pub function (t: Tally) json(elapsed_ns: i64): string {
   let h = t.latency;
   let none = h.total == 0;
-  let per_request = if (none) { json.JNull } else { json.JNumber((t.bytes / h.total).to_string()) };
+  let per_request = if none { json.JNull } else { json.JNumber((t.bytes / h.total).to_string()) };
   let summary = json.from([
     ("successRate", number(t.success())),
     ("total", seconds(elapsed_ns)),
@@ -738,7 +738,7 @@ pub function (t: Tally) json(elapsed_ns: i64): string {
     ("firstByteHistogram", histogram_json(fb)),
     ("firstBytePercentiles", percentiles_json(fb)),
   ];
-  if (t.split) {
+  if t.split {
     parts = parts.concat([
       ("responseTimeHistogramSuccessful", histogram_json(t.ok)),
       ("latencyPercentilesSuccessful", percentiles_json(t.ok)),
@@ -778,14 +778,14 @@ pub function (t: Tally) csv(): string {
   for i in 0..n {
     order = order.append((t.records[i * RECORD], i));
   }
-  order = cmp.sort_by(order, (a: (i64, i32), b: (i64, i32)): i32 => if (a.0 < b.0) { -1 } else if (a.0 > b.0) { 1 } else { a.1 - b.1 });
+  order = cmp.sort_by(order, (a: (i64, i32), b: (i64, i32)): i32 => if a.0 < b.0 { -1 } else if a.0 > b.0 { 1 } else { a.1 - b.1 });
   let out = "request-start,DNS,DNS+dialup,Response-delay,request-duration,bytes,status\n";
   for row in order {
     let at = row.1 * RECORD;
     let r = t.records;
-    let dialup = if (r[at + 4] >= 0) { plain_seconds(r[at + 4]) } else { "0" };
-    let first = if (r[at + 5] >= 0) { plain_seconds(r[at + 5]) } else { "0" };
-    let lookup = if (r[at + 8] >= 0) { plain_seconds(r[at + 8]) } else { "0" };
+    let dialup = if r[at + 4] >= 0 { plain_seconds(r[at + 4]) } else { "0" };
+    let first = if r[at + 5] >= 0 { plain_seconds(r[at + 5]) } else { "0" };
+    let lookup = if r[at + 8] >= 0 { plain_seconds(r[at + 8]) } else { "0" };
     out += plain_seconds(r[at]) + "," + lookup + "," + dialup + "," + first + "," + plain_seconds(r[at + 3]) + "," + r[at + 6].to_string() + "," + r[at + 7].to_string() + "\n";
   }
   return out;

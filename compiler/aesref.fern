@@ -2,12 +2,12 @@ function gf_mul(a: i32, b: i32): i32 {
   let p = 0;
   let x = a;
   let y = b;
-  while (y != 0) {
-    if ((y & 1) != 0) {
+  while y != 0 {
+    if (y & 1) != 0 {
       p ^= x;
     }
     x <<= 1;
-    if ((x & 256) != 0) {
+    if (x & 256) != 0 {
       x ^= 283;
     }
     y >>= 1;
@@ -21,7 +21,7 @@ function rotl8(x: i32, k: i32): i32 {
 
 function sbox_byte(x: i32): i32 {
   let inv = 0;
-  if (x != 0) {
+  if x != 0 {
     inv = 1;
     for k in 0..254 {
       inv = gf_mul(inv, x);
@@ -42,12 +42,12 @@ function sub_rot_word(w: u8[], at: i32, sb: i32[], rot: bool, rcon: i32): u8[] {
   let out = __alloc_u8(4);
   for k in 0..4 {
     let src = k;
-    if (rot) {
+    if rot {
       src = k + 1 & 3;
     }
     out = out.with(k, sb[w[at + src] as i32] as u8);
   }
-  if (rot) {
+  if rot {
     out = out.with(0, out[0] ^ rcon as u8);
   }
   return out;
@@ -63,12 +63,12 @@ pub function expand_key(key: u8[]): u8[] {
   }
   let rcon = 1;
   let word = nk;
-  while (word * 4 < total) {
+  while word * 4 < total {
     let t = sub_rot_word(w, 4 * word - 4, sb, word % nk == 0, rcon);
-    if (word % nk == 0) {
+    if word % nk == 0 {
       rcon = gf_mul(rcon, 2);
     } else {
-      if (nk != 8 || word % nk != 4) {
+      if nk != 8 || word % nk != 4 {
         t = word_at(w, 4 * word - 4);
       }
     }
@@ -96,7 +96,7 @@ function cipher_round(st: u8[], rk: u8[], at: i32, sb: i32[], last: bool): u8[] 
     let a2 = sb[st[4 * (c + 2 & 3) + 2] as i32];
     let a3 = sb[st[4 * (c + 3 & 3) + 3] as i32];
     let m: i32[] = [a0, a1, a2, a3];
-    if (!last) {
+    if !last {
       m = mix_column(a0, a1, a2, a3);
     }
     for r in 0..4 {
@@ -151,7 +151,7 @@ function inverse_round(st: u8[], rk: u8[], at: i32, inv: i32[], last: bool): u8[
     let a2 = inv[st[4 * (c + 2 & 3) + 2] as i32] ^ rk[at + 4 * c + 2] as i32;
     let a3 = inv[st[4 * (c + 1 & 3) + 3] as i32] ^ rk[at + 4 * c + 3] as i32;
     let m: i32[] = [a0, a1, a2, a3];
-    if (!last) {
+    if !last {
       m = inverse_mix_column(a0, a1, a2, a3);
     }
     for r in 0..4 {
@@ -168,13 +168,13 @@ pub function dec_blocks(rk: u8[], data: u8[]): u8[] {
   let n = data.len() / 16 * 16;
   let out = __alloc_u8(n);
   let at = 0;
-  while (at < n) {
+  while at < n {
     let st = __alloc_u8(16);
     for i in 0..16 {
       st = st.with(i, data[at + i] ^ rk[16 * rounds + i]);
     }
     let r = rounds - 1;
-    while (r >= 0) {
+    while r >= 0 {
       st = inverse_round(st, rk, 16 * r, inv, r == 0);
       r -= 1;
     }
@@ -189,7 +189,7 @@ pub function dec_blocks(rk: u8[], data: u8[]): u8[] {
 function inc32(cb: u8[]): u8[] {
   let k = 15;
   let carry = true;
-  while (k >= 12 && carry) {
+  while k >= 12 && carry {
     let v = cb[k] as i32 + 1;
     cb = cb.with(k, (v & 255) as u8);
     carry = v > 255;
@@ -200,10 +200,10 @@ function inc32(cb: u8[]): u8[] {
 
 // The rounds of the cipher that made a schedule of this length.
 function rounds_of(rk: u8[]): i32 {
-  if (rk.len() >= 240) {
+  if rk.len() >= 240 {
     return 14;
   }
-  if (rk.len() >= 208) {
+  if rk.len() >= 208 {
     return 12;
   }
   return 10;
@@ -215,10 +215,10 @@ pub function ctr32(rk: u8[], counter: u8[], data: u8[]): u8[] {
   let cb = block_at(counter, 0, 16);
   let out = __alloc_u8(data.len());
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let ks = encrypt_block(rk, rounds, cb, sb);
     let k = 0;
-    while (k < 16 && at + k < data.len()) {
+    while k < 16 && at + k < data.len() {
       out = out.with(at + k, data[at + k] ^ ks[k]);
       k += 1;
     }
@@ -231,7 +231,7 @@ pub function ctr32(rk: u8[], counter: u8[], data: u8[]): u8[] {
 function block_at(src: u8[], at: i32, n: i32): u8[] {
   let out = __alloc_u8(16);
   let k = 0;
-  while (k < n && at + k < src.len()) {
+  while k < n && at + k < src.len() {
     out = out.with(k, src[at + k]);
     k += 1;
   }
@@ -242,7 +242,7 @@ function gf128_mul(x: u8[], y: u8[]): u8[] {
   let z = __alloc_u8(16);
   let v = block_at(y, 0, 16);
   for i in 0..128 {
-    if ((x[i / 8] as i32 >> 7 - i % 8 & 1) != 0) {
+    if (x[i / 8] as i32 >> 7 - i % 8 & 1) != 0 {
       for k in 0..16 {
         z = z.with(k, z[k] ^ v[k]);
       }
@@ -255,12 +255,12 @@ function gf128_mul(x: u8[], y: u8[]): u8[] {
 function shift_right1(v: u8[]): u8[] {
   let lsb = v[15] as i32 & 1;
   let k = 15;
-  while (k > 0) {
+  while k > 0 {
     v = v.with(k, ((v[k] as i32 >> 1 | v[k - 1] as i32 << 7) & 255) as u8);
     k -= 1;
   }
   v = v.with(0, v[0] >> 1);
-  if (lsb != 0) {
+  if lsb != 0 {
     v = v.with(0, v[0] ^ 225 as u8);
   }
   return v;
@@ -269,7 +269,7 @@ function shift_right1(v: u8[]): u8[] {
 pub function ghash(h: u8[], y: u8[], data: u8[]): u8[] {
   let acc = block_at(y, 0, 16);
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let blk = block_at(data, at, 16);
     for k in 0..16 {
       acc = acc.with(k, acc[k] ^ blk[k]);
@@ -281,18 +281,18 @@ pub function ghash(h: u8[], y: u8[], data: u8[]): u8[] {
 }
 
 pub function gcm(rk: u8[], h: u8[], nonce: u8[], aad: u8[], data: u8[], seal: bool): u8[] {
-  if (rk.len() < 176 || h.len() < 16 || nonce.len() != 12) {
+  if rk.len() < 176 || h.len() < 16 || nonce.len() != 12 {
     return __alloc_u8(0);
   }
   let j0 = block_at(nonce, 0, 12).with(15, 1 as u8);
   let out = ctr32(rk, inc32(j0), data);
-  let ct: u8[] = if (seal) { out } else { data };
+  let ct: u8[] = if seal { out } else { data };
   let y = ghash(h, ghash(h, __alloc_u8(16), aad), ct);
   let lens = __alloc_u8(16);
   let abits = aad.len() as i64 * 8;
   let cbits = ct.len() as i64 * 8;
   let k = 0;
-  while (k < 8) {
+  while k < 8 {
     lens = lens.with(7 - k, (abits >> (8 * k) as i64 & 255) as u8);
     lens = lens.with(15 - k, (cbits >> (8 * k) as i64 & 255) as u8);
     k += 1;
@@ -300,7 +300,7 @@ pub function gcm(rk: u8[], h: u8[], nonce: u8[], aad: u8[], data: u8[], seal: bo
   let tag = ctr32(rk, j0, ghash(h, y, lens));
   let all = __alloc_u8(out.len() + 16);
   k = 0;
-  while (k < out.len()) {
+  while k < out.len() {
     all = all.with(k, out[k]);
     k += 1;
   }

@@ -12,21 +12,21 @@ function capped(count: i32, limit: string, period: string): i32 {
   let Ok(d) = period.parse[u64]() else {
     return count;
   };
-  if (d == 0u64) {
+  if d == 0u64 {
     return count;
   }
   let cores = n / d;
-  return if (cores >= count as u64) { count } else if (cores == 0u64) { 1 } else { cores as i32 };
+  return if cores >= count as u64 { count } else if cores == 0u64 { 1 } else { cores as i32 };
 }
 
 function hierarchy(root: string, group: string, unified: bool, cpus: i32): i32 {
   let count = cpus;
-  let dir = if (group == "/") { root } else { root + group };
+  let dir = if group == "/" { root } else { root + group };
   loop {
-    if (unified) {
+    if unified {
       if let Ok(text) = read_file(dir + "/cpu.max") {
         let fields = text.fields();
-        if (fields.len() == 2) {
+        if fields.len() == 2 {
           count = capped(count, fields[0], fields[1]);
         }
       }
@@ -35,7 +35,7 @@ function hierarchy(root: string, group: string, unified: bool, cpus: i32): i32 {
         count = capped(count, limit.trim(), period.trim());
       }
     }
-    if (dir == root || count == 1) {
+    if dir == root || count == 1 {
       return count;
     }
     let Some(parent) = path.parent(dir) else {
@@ -48,7 +48,7 @@ function hierarchy(root: string, group: string, unified: bool, cpus: i32): i32 {
 function legacy(group: string, root: string, mountinfo: string, cpus: i32): i32 {
   for mount in [root + "/cpu", root + "/cpu,cpuacct"] {
     if let Ok(st) = stat(mount + group) {
-      if (st.is_dir) {
+      if st.is_dir {
         return hierarchy(mount, group, false, cpus);
       }
     }
@@ -59,15 +59,15 @@ function legacy(group: string, root: string, mountinfo: string, cpus: i32): i32 
   for line in table.lines() {
     let fields = line.fields();
     let n = fields.len();
-    if (n < 10 || fields[n - 3] != "cgroup" || !fields[n - 1].split(",").contains("cpu")) {
+    if n < 10 || fields[n - 3] != "cgroup" || !fields[n - 1].split(",").contains("cpu") {
       continue;
     }
     let bound = fields[3];
-    if (bound == "/") {
+    if bound == "/" {
       return hierarchy(fields[4], group, false, cpus);
     }
-    if (group == bound || group.starts_with(bound + "/")) {
-      let sub = if (group == bound) { "/" } else { slice_unchecked(group, bound.len(), group.len()).to_owned() };
+    if group == bound || group.starts_with(bound + "/") {
+      let sub = if group == bound { "/" } else { slice_unchecked(group, bound.len(), group.len()).to_owned() };
       return hierarchy(fields[4], sub, false, cpus);
     }
   }
@@ -78,26 +78,26 @@ pub function linux_limit(groups: string, root: string, mountinfo: string, cpus: 
   let unified = "";
   for line in groups.lines() {
     let first = __memchr(line, 58, 0);
-    if (first < 0) {
+    if first < 0 {
       continue;
     }
     let second = __memchr(line, 58, first + 1);
-    if (second < 0) {
+    if second < 0 {
       continue;
     }
     let group = slice_unchecked(line, second + 1, line.len());
-    if (!group.starts_with("/") || group.split("/").contains("..")) {
+    if !group.starts_with("/") || group.split("/").contains("..") {
       continue;
     }
     let controllers = slice_unchecked(line, first + 1, second);
-    if (controllers.split(",").contains("cpu")) {
+    if controllers.split(",").contains("cpu") {
       return legacy(group, root, mountinfo, cpus);
     }
-    if (controllers == "") {
+    if controllers == "" {
       unified = group.to_owned();
     }
   }
-  if (unified != "") {
+  if unified != "" {
     if let Ok(_) = stat(root + unified + "/cgroup.controllers") {
       return hierarchy(root, unified, true, cpus);
     }
@@ -107,7 +107,7 @@ pub function linux_limit(groups: string, root: string, mountinfo: string, cpus: 
 
 pub function available(): i32 {
   let cpus = (system.cpus() as i32).max(1).min(12);
-  if (cpus > 1 && target_os() == "linux") {
+  if cpus > 1 && target_os() == "linux" {
     if let Ok(groups) = read_file("/proc/self/cgroup") {
       return linux_limit(groups, "/sys/fs/cgroup", "/proc/self/mountinfo", cpus);
     }

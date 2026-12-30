@@ -113,18 +113,18 @@ function budgets(): test.TestOutcome {
 }
 
 function callback_error(kind: i32): Result[source.ReadError, string] {
-  let state = match (file.create(4096i64, file.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let state = match file.create(4096i64, file.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let seek = (at: i64): Result[i64, IoError] => {
-    if (kind == 0) {
+    if kind == 0 {
       return Err(IoError.Interrupted);
     }
-    return Ok(if (kind == 1) { at + 1i64 } else { at });
+    return Ok(if kind == 1 { at + 1i64 } else { at });
   };
   let read = (count: i32): Result[u8[], IoError] => {
-    if (kind == 2) {
+    if kind == 2 {
       return Err(IoError.Interrupted);
     }
-    if (kind == 3) {
+    if kind == 3 {
       return Ok([]);
     }
     let bytes: u8[] = [];
@@ -134,7 +134,7 @@ function callback_error(kind: i32): Result[source.ReadError, string] {
     return Ok(bytes);
   };
   for _ in 0..8 {
-    match (state.step_with(seek, read)) {
+    match state.step_with(seek, read) {
       Err(e) => {
         return Ok(e);
       },
@@ -183,7 +183,7 @@ function seek_and_output(): test.TestOutcome {
     return test.fail("cursor");
   };
   for _ in 0..1000 {
-    match (cursor.step_into_with([], io.seek_source(src), io.read_source(src))) {
+    match cursor.step_into_with([], io.seek_source(src), io.read_source(src)) {
       Err(source.ReadAudio(pcm.Buffer)) => {
         return test.pass();
       },
@@ -201,7 +201,7 @@ function seek_and_output(): test.TestOutcome {
 struct Sparse { prefix: u8[], suffix: u8[], base: i64, bytes: i64, position: Cell[i64], operations: Cell[i32] }
 
 function sparse(bytes: [u8]): Result[Sparse, string] {
-  let file = match (chunks.inspect(bytes, 16)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let file = match chunks.inspect(bytes, 16) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let prefix = copy(bytes[:file.description.end]);
   for byte in [102u8, 114u8, 101u8, 101u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8] {
     prefix = prefix.append(byte);
@@ -214,7 +214,7 @@ function sparse(bytes: [u8]): Result[Sparse, string] {
 function sparse_seek(src: Sparse): (i64) => Result[i64, IoError] {
   return (at: i64): Result[i64, IoError] => {
     src.operations.set(src.operations.get() + 1);
-    if (at < 0i64 || at > src.bytes) {
+    if at < 0i64 || at > src.bytes {
       return Err(IoError.Interrupted);
     }
     src.position.set(at);
@@ -226,13 +226,13 @@ function sparse_read(src: Sparse): (i32) => Result[u8[], IoError] {
   return (requested: i32): Result[u8[], IoError] => {
     src.operations.set(src.operations.get() + 1);
     let at = src.position.get();
-    let input = if (at < src.prefix.len() as i64) { src.prefix[:] } else { src.suffix[:] };
-    let local = if (at < src.prefix.len() as i64) { at } else { at - src.base };
-    if (local < 0i64 || local > input.len() as i64) {
+    let input = if at < src.prefix.len() as i64 { src.prefix[:] } else { src.suffix[:] };
+    let local = if at < src.prefix.len() as i64 { at } else { at - src.base };
+    if local < 0i64 || local > input.len() as i64 {
       return Err(IoError.Interrupted);
     }
-    let count = if (requested > 17) { 17 } else { requested };
-    count = if (count > input.len() - local as i32) { input.len() - local as i32 } else { count };
+    let count = if requested > 17 { 17 } else { requested };
+    count = if count > input.len() - local as i32 { input.len() - local as i32 } else { count };
     let result = copy(input[local as i32:local as i32 + count]);
     src.position.set(at + count as i64);
     return Ok(result);
@@ -265,15 +265,15 @@ function beyond_32_bits(): test.TestOutcome {
       return test.fail("64-bit source playback");
     };
     cursor = next;
-    if (src.operations.get() - before > 1) {
+    if src.operations.get() - before > 1 {
       return test.fail("sparse cooperative work bound");
     }
-    match (event) {
+    match event {
       caf.BufferPending(value) => {
         storage = value;
       },
       caf.BufferSamples(value) => {
-        if (value.frames != vector.frames || value.position != 0i64 || src.position.get() <= 4294967296i64) {
+        if value.frames != vector.frames || value.position != 0i64 || src.position.get() <= 4294967296i64 {
           return test.fail("64-bit packet offset or range");
         }
         if let Err(e) = caf_check.samples(value.samples, value.start, value.frames, value.position, expected, source.channels, reference) {

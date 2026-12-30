@@ -166,7 +166,7 @@ function format_transition(): test.TestOutcome {
   let Ok(frame) = result else {
     return test.fail("new format");
   };
-  if (frame.sample_rate != vector.rate || frame.channels != vector.channels) {
+  if frame.sample_rate != vector.rate || frame.channels != vector.channels {
     return test.fail("format metadata");
   }
   if let Err(e) = mp2_check.samples(frame.samples, 1152 * vector.channels, expected, 0) {
@@ -185,11 +185,11 @@ function malformed_payloads(): test.TestOutcome {
     let (next, result) = state.decode_frame_into(bytes, 0, spectral.zeros(1153).with(1152, 321.5f32), pcm.default_limits());
     state = next;
     if let Ok(frame) = result {
-      if (frame.bytes_read != input.len() || frame.frames != 1152 || frame.channels != 1 || frame.samples[1152] != 321.5f32) {
+      if frame.bytes_read != input.len() || frame.frames != 1152 || frame.channels != 1 || frame.samples[1152] != 321.5f32 {
         return test.fail("malformed frame bounds");
       }
       for sample in frame.samples[:1152] {
-        if (!sample.is_finite()) {
+        if !sample.is_finite() {
           return test.fail("nonfinite malformed output");
         }
       }
@@ -209,11 +209,11 @@ function workspace_recovery(): test.TestOutcome {
   let state = mp2.decoder();
   let work = mp2.workspace();
   for corrupt in [false, true, false, true, false] {
-    let bytes = if (corrupt) { changed(input, 4, input[4] ^ 1u8) } else { changed(input, 4, input[4]) };
+    let bytes = if corrupt { changed(input, 4, input[4] ^ 1u8) } else { changed(input, 4, input[4]) };
     let (next, scratch, result) = state.decode_frame_with(bytes, 0, spectral.zeros(2304), work, pcm.default_limits());
     state = next;
     work = scratch;
-    if (corrupt) {
+    if corrupt {
       let Err(pcm.Checksum) = result else {
         return test.fail("workspace CRC error");
       };

@@ -34,7 +34,7 @@ function vectors(): Vector[] {
 }
 
 function nibble(c: u8): i32 {
-  return if (c >= 97u8) { c as i32 - 87 } else { c as i32 - 48 };
+  return if c >= 97u8 { c as i32 - 87 } else { c as i32 - 48 };
 }
 
 // The modules of a vector: the bits after the first bit that is 1.
@@ -45,7 +45,7 @@ function modules_of(v: Vector): bool[] {
   for i in 0..h.len() {
     for b in 0..4 {
       let bit = (nibble(h[i]) >> 3 - b & 1) == 1;
-      if (started) {
+      if started {
         out = out.append(bit);
       }
       started = started || bit;
@@ -62,7 +62,7 @@ function shown(got: Result[pdf417.Reading, pdf417.Pdf417Error]): string {
   };
   let out = hex.encode(r.bytes());
   for p in r.parts {
-    if (p.eci >= 0 || r.parts.len() > 1) {
+    if p.eci >= 0 || r.parts.len() > 1 {
       out += " eci " + p.eci.to_string() + ":" + p.bytes.len().to_string();
     }
   }
@@ -71,14 +71,14 @@ function shown(got: Result[pdf417.Reading, pdf417.Pdf417Error]): string {
     for x in a.id {
       out += " " + x.to_string();
     }
-    out += if (a.last) { " last" } else { "" };
+    out += if a.last { " last" } else { "" };
   }
   return out;
 }
 
 // What the symbol of the data codewords `words` holds.
 function of_words(words: i32[]): string {
-  return match (pdf417.encode_codewords(words, pdf417.options())) {
+  return match pdf417.encode_codewords(words, pdf417.options()) {
     Ok(c) => shown(c.read()),
     Err(e) => e.to_string(),
   };
@@ -92,15 +92,15 @@ function words_of(text: string): string {
 function joined(words: i32[]): string {
   let out = "";
   for i in 0..words.len() {
-    out += (if (i > 0) { " " } else { "" }) + words[i].to_string();
+    out += (if i > 0 { " " } else { "" }) + words[i].to_string();
   }
   return out;
 }
 
 function all_of(got: string[], want: string[]): test.TestOutcome {
   for i in 0..want.len() {
-    if (i >= got.len() || got[i] != want[i]) {
-      return test.fail("case " + i.to_string() + ": got " + (if (i < got.len()) { got[i] } else { "nothing" }) + ", want " + want[i]);
+    if i >= got.len() || got[i] != want[i] {
+      return test.fail("case " + i.to_string() + ": got " + (if i < got.len() { got[i] } else { "nothing" }) + ", want " + want[i]);
     }
   }
   return test.assert_eq(got.len(), want.len());
@@ -126,8 +126,8 @@ function digits(n: i32): u8[] {
 // The shape of the symbol of `data`, and "ok" when the symbol holds the
 // data.
 function symbol_of(data: [u8], o: pdf417.Options): string {
-  return match (pdf417.encode_with(data, o)) {
-    Ok(c) => f"{c.cols} by {c.rows}, level {c.level}, " + (if (shown(c.read()) == hex.encode(data)) { "ok" } else { shown(c.read()) }),
+  return match pdf417.encode_with(data, o) {
+    Ok(c) => f"{c.cols} by {c.rows}, level {c.level}, " + (if shown(c.read()) == hex.encode(data) { "ok" } else { shown(c.read()) }),
     Err(e) => e.to_string(),
   };
 }
@@ -137,8 +137,8 @@ function test_reference(): test.TestOutcome {
     let got = shown(pdf417.decode(v.width, modules_of(v)));
     // The reference marks its binary data with the ECI 899.
     let binary = v.name == "a byte in text" || v.name == "6 bytes" || v.name == "9 bytes" || v.name == "bytes and text, level 3";
-    let want = if (binary) { v.data + " eci 899:" + (v.data.len() / 2).to_string() } else { v.data };
-    if (got != want) {
+    let want = if binary { v.data + " eci 899:" + (v.data.len() / 2).to_string() } else { v.data };
+    if got != want {
       return test.fail(f"{v.name}: got {got}");
     }
   }
@@ -151,14 +151,14 @@ function test_reference(): test.TestOutcome {
 function test_writes_the_reference(): test.TestOutcome {
   let count = 0;
   for v in vectors() {
-    if (v.exact) {
+    if v.exact {
       let Ok(data) = hex.decode(v.data) else {
         return test.fail(f"{v.name}: bad data");
       };
       let Ok(c) = pdf417.encode(data) else {
         return test.fail(f"{v.name}: no symbol");
       };
-      if (c.width != v.width || c.modules != modules_of(v)) {
+      if c.width != v.width || c.modules != modules_of(v) {
         return test.fail(f"{v.name}: a different symbol of width {c.width}");
       }
       count += 1;
@@ -175,7 +175,7 @@ function test_each_symbol(): test.TestOutcome {
     let Ok(c) = pdf417.encode(data) else {
       return test.fail(f"{v.name}: no symbol");
     };
-    if (shown(c.read()) != v.data) {
+    if shown(c.read()) != v.data {
       return test.fail(f"{v.name}: got " + shown(c.read()));
     }
   }
@@ -189,11 +189,11 @@ function runs(bits: i32): i32[] {
   let last = 0;
   for i in 0..17 {
     let bit = bits >> 16 - i & 1;
-    if (bit != last) {
+    if bit != last {
       out = out.append(0);
       last = bit;
     }
-    if (out.len() == 0) {
+    if out.len() == 0 {
       return out;
     }
     out = out.with(out.len() - 1, out[out.len() - 1] + 1);
@@ -205,22 +205,22 @@ function runs(bits: i32): i32[] {
 // the bars give the cluster.
 function test_patterns(): test.TestOutcome {
   let p = pdf417.patterns();
-  if (p.len() != 2787) {
+  if p.len() != 2787 {
     return test.fail(f"{p.len()} patterns");
   }
   for k in 0..3 {
     for v in 0..929 {
       let bits = p[k * 929 + v];
       let r = runs(bits);
-      if (r.len() != 8 || (r[0] - r[2] + r[4] - r[6] + 9) % 9 != 3 * k) {
+      if r.len() != 8 || (r[0] - r[2] + r[4] - r[6] + 9) % 9 != 3 * k {
         return test.fail(f"the pattern {v} of the cluster {k}");
       }
       for x in r {
-        if (x > 6) {
+        if x > 6 {
           return test.fail(f"a wide element in the pattern {v} of the cluster {k}");
         }
       }
-      if (pdf417.codeword_of(k, bits) != v || pdf417.codeword_of((k + 1) % 3, bits) != -1) {
+      if pdf417.codeword_of(k, bits) != v || pdf417.codeword_of((k + 1) % 3, bits) != -1 {
         return test.fail(f"the codeword of the pattern {v} of the cluster {k}");
       }
     }
@@ -245,7 +245,7 @@ function test_indicators(): test.TestOutcome {
 function bits_at(c: pdf417.Code, row: i32, x: i32, count: i32): i32 {
   let bits = 0;
   for i in 0..count {
-    bits = bits << 1 | (if (c.dark(x + i, row)) { 1 } else { 0 });
+    bits = bits << 1 | (if c.dark(x + i, row) { 1 } else { 0 });
   }
   return bits;
 }
@@ -254,16 +254,16 @@ function test_layout(): test.TestOutcome {
   let Ok(c) = pdf417.encode_with("Fern grows in the shade".as_bytes(), pdf417.Options { cols: 4, level: 3 }) else {
     return test.fail("no symbol");
   };
-  if (c.width != pdf417.width_of(4) || c.width != 137 || c.modules.len() != c.width * c.rows) {
+  if c.width != pdf417.width_of(4) || c.width != 137 || c.modules.len() != c.width * c.rows {
     return test.fail(f"the width {c.width}");
   }
   for row in 0..c.rows {
     let (left, right) = pdf417.indicators(row, c.rows, 4, 3);
     let k = row % 3;
-    if (bits_at(c, row, 0, 17) != pdf417.START || bits_at(c, row, c.width - 18, 18) != pdf417.STOP) {
+    if bits_at(c, row, 0, 17) != pdf417.START || bits_at(c, row, c.width - 18, 18) != pdf417.STOP {
       return test.fail(f"the start or the stop of the row {row}");
     }
-    if (pdf417.codeword_of(k, bits_at(c, row, 17, 17)) != left || pdf417.codeword_of(k, bits_at(c, row, c.width - 35, 17)) != right) {
+    if pdf417.codeword_of(k, bits_at(c, row, 17, 17)) != left || pdf417.codeword_of(k, bits_at(c, row, c.width - 35, 17)) != right {
       return test.fail(f"an indicator of the row {row}");
     }
   }
@@ -292,7 +292,7 @@ function test_shapes(): test.TestOutcome {
   for cols in 1..31 {
     let rows = ((words + 9 + cols - 1) / cols).max(3);
     let got = symbol_of(data, pdf417.Options { cols: cols, level: 2 });
-    if (got != f"{cols} by {rows}, level 2, ok") {
+    if got != f"{cols} by {rows}, level 2, ok" {
       return test.fail(f"{cols} columns: {got}");
     }
   }
@@ -378,7 +378,7 @@ function test_digits(): test.TestOutcome {
   }
   for n in 1..100 {
     let zeros = fill(n, 48u8);
-    if (of_words(pdf417.codewords(zeros)) != hex.encode(zeros) || of_words(pdf417.codewords(digits(n))) != hex.encode(digits(n))) {
+    if of_words(pdf417.codewords(zeros)) != hex.encode(zeros) || of_words(pdf417.codewords(digits(n))) != hex.encode(digits(n)) {
       return test.fail(f"{n} digits");
     }
   }
@@ -398,7 +398,7 @@ function test_bytes(): test.TestOutcome {
     for i in 0..n {
       data = data.with(i, (128 + i * 37 % 128) as u8);
     }
-    if (of_words(pdf417.codewords(data)) != hex.encode(data)) {
+    if of_words(pdf417.codewords(data)) != hex.encode(data) {
       return test.fail(f"{n} bytes");
     }
   }
@@ -429,7 +429,7 @@ function test_each_byte(): test.TestOutcome {
   for b in 0..256 {
     let one = [b as u8];
     let pair = [65u8, b as u8, 97u8];
-    if (of_words(pdf417.codewords(one)) != hex.encode(one) || of_words(pdf417.codewords(pair)) != hex.encode(pair)) {
+    if of_words(pdf417.codewords(one)) != hex.encode(one) || of_words(pdf417.codewords(pair)) != hex.encode(pair) {
       return test.fail(f"the byte {b}");
     }
   }
@@ -444,7 +444,7 @@ function test_pairs_of_characters(): test.TestOutcome {
   for a in t {
     for b in t {
       let data = [a, b, a, a, b];
-      if (of_words(pdf417.codewords(data)) != hex.encode(data)) {
+      if of_words(pdf417.codewords(data)) != hex.encode(data) {
         return test.fail("the characters " + hex.encode(data));
       }
     }
@@ -465,7 +465,7 @@ function test_mixed_data(): test.TestOutcome {
   for round in 0..120 {
     let data: u8[] = [];
     let size = 1 + round * 3;
-    while (data.len() < size) {
+    while data.len() < size {
       seed = seed * 1103515245 + 12345 & 0x7fffffff;
       let set = sets[(seed >> 8) % sets.len()].as_bytes();
       let run = 1 + (seed >> 16) % 9;
@@ -474,15 +474,15 @@ function test_mixed_data(): test.TestOutcome {
         data = data.append(set[(seed >> 8) % set.len()]);
       }
       // Bytes that are not characters.
-      if ((seed >> 20) % 7 == 0) {
+      if (seed >> 20) % 7 == 0 {
         data = data.append((128 + (seed >> 9) % 128) as u8);
       }
     }
     let words = pdf417.codewords(data);
-    if (words.len() > byte_words(data.len())) {
+    if words.len() > byte_words(data.len()) {
       return test.fail(f"round {round}: {words.len()} codewords for {data.len()} bytes");
     }
-    if (symbol_of(data, pdf417.options()).ends_with(", ok") == false) {
+    if symbol_of(data, pdf417.options()).ends_with(", ok") == false {
       return test.fail(f"round {round}: " + symbol_of(data, pdf417.options()));
     }
   }
@@ -597,7 +597,7 @@ function wrong(c: pdf417.Code, modules: bool[], at: [(i32, i32)]): bool[] {
 
 // The reading of `modules`, with its `corrected` and its `spare`.
 function repair_of(c: pdf417.Code, modules: bool[]): string {
-  return match (pdf417.decode(c.width, modules)) {
+  return match pdf417.decode(c.width, modules) {
     Ok(r) => f"{hex.encode(r.bytes())} {r.corrected} {r.spare}",
     Err(e) => e.to_string(),
   };
@@ -630,7 +630,7 @@ function test_error_correction(): test.TestOutcome {
   let Ok(r) = pdf417.decode(c.width, changed(c, erasures[0:6])) else {
     return test.fail("no reading");
   };
-  if (r.rows != c.rows || r.cols != 4 || r.level != 2) {
+  if r.rows != c.rows || r.cols != 4 || r.level != 2 {
     return test.fail(f"{r.cols} by {r.rows}, level {r.level}");
   }
   let want = hex.encode(text.as_bytes());
@@ -721,11 +721,11 @@ function test_dark(): test.TestOutcome {
   };
   for y in 0..c.rows {
     for x in 0..c.width {
-      if (c.dark(x, y) != c.modules[y * c.width + x]) {
+      if c.dark(x, y) != c.modules[y * c.width + x] {
         return test.fail(f"the module {x}, {y}");
       }
     }
-    if (c.dark(-1, y) || c.dark(c.width, y)) {
+    if c.dark(-1, y) || c.dark(c.width, y) {
       return test.fail(f"a module out of the row {y}");
     }
   }
@@ -733,7 +733,7 @@ function test_dark(): test.TestOutcome {
   // that are not in the symbol.
   let got = "";
   for (x, y) in [(0, 0), (7, 0), (8, 0), (c.width - 1, c.rows - 1), (0, -1), (0, c.rows)] {
-    got += if (c.dark(x, y)) { "1" } else { "0" };
+    got += if c.dark(x, y) { "1" } else { "0" };
   }
   return test.assert_eq(got, "110100");
 }

@@ -8,34 +8,34 @@ import "../ssacreditguard" as guard;
 import "../ssacreditphi" as phi;
 
 function built(r: Result[guard.Built, guard.BuildError]): guard.Built {
-  return match (r) { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
+  return match r { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
 }
 
 function build_failed(r: Result[guard.Built, guard.BuildError], expected: string): bool {
-  return match (r) { Ok(_) => false, Err(error) => error.message == expected };
+  return match r { Ok(_) => false, Err(error) => error.message == expected };
 }
 
 function is_failed(r: Result[guard.Built, guard.BuildError]): bool {
-  return match (r) { Ok(_) => false, Err(_) => true };
+  return match r { Ok(_) => false, Err(_) => true };
 }
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function must(j: Result[phi.Joined, guard.BuildError], id: i32): phi.Joined {
-  return match (j) { Ok(value) => value, Err(error) => { print(error.message); exit(id); } };
+  return match j { Ok(value) => value, Err(error) => { print(error.message); exit(id); } };
 }
 
 function reject(j: Result[phi.Joined, guard.BuildError], why: string, id: i32): () {
-  match (j) {
+  match j {
     Ok(_) => {
       exit(id);
     },
     Err(error) => {
-      if (error.message != why) {
+      if error.message != why {
         print(error.message);
         exit(id);
       }
@@ -60,13 +60,13 @@ function inst(result: i32, args: i32[]): ssa.SInst {
 }
 
 function sparse_id(id: i32, nvals: i32): i32 {
-  if (id < 0) {
+  if id < 0 {
     return id;
   }
-  if (id >= nvals) {
+  if id >= nvals {
     return 2147483647;
   }
-  if (id == 0) {
+  if id == 0 {
     return 2147483646;
   }
   return id * 17;
@@ -76,7 +76,7 @@ function both(a: guard.Arena, block: ssa.SBlock, edges: phi.Edge[], nvals: i32):
   let dense = phi.merge(a, block, edges, nvals);
   let ids: i32[] = [];
   let i = nvals - 1;
-  while (i >= 0) {
+  while i >= 0 {
     ids = ids.append(sparse_id(i, nvals));
     i -= 1;
   }
@@ -92,16 +92,16 @@ function both(a: guard.Arena, block: ssa.SBlock, edges: phi.Edge[], nvals: i32):
   for e in edges {
     let values: phi.Value[] = [];
     i = e.values.len() - 1;
-    while (i >= 0) {
+    while i >= 0 {
       values = values.append(e.values[i]);
       i -= 1;
     }
     mapped = mapped.append(phi.Edge { ...e, values: values });
   }
   let sparse = phi.merge_mapped(a, ssa.SBlock { ...block, insts: insts }, mapped, 2147483647, ids);
-  match (dense) {
+  match dense {
     Ok(value) => {
-      let other: phi.Joined = match (sparse) { Ok(found) => found, Err(_) => { exit(60); } };
+      let other: phi.Joined = match sparse { Ok(found) => found, Err(_) => { exit(60); } };
       require(other.bindings.len() == value.bindings.len(), 60);
       require(other.path == value.path, 61);
       i = 0;
@@ -113,7 +113,7 @@ function both(a: guard.Arena, block: ssa.SBlock, edges: phi.Edge[], nvals: i32):
       return Ok(value);
     },
     Err(error) => {
-      match (sparse) {
+      match sparse {
         Ok(_) => {
           exit(60);
         },
@@ -221,7 +221,7 @@ function unit_checks(): () {
   let extremes = must(both(max.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(0, min.id, u.id)) }, phi.Edge { ...no, values: shared_values.with(1, value(0, max.id, shared.id)) }], 3), 37);
   let low = guard.evaluate(extremes.arena, extremes.bindings[0].value.identity, [2147483647], [true]);
   let high = guard.evaluate(extremes.arena, extremes.bindings[0].value.identity, [2147483647], [false]);
-  require(match (low) { Some(value) => value == -2147483648, None => false } && match (high) { Some(value) => value == 2147483647, None => false }, 38);
+  require(match low { Some(value) => value == -2147483648, None => false } && match high { Some(value) => value == 2147483647, None => false }, 38);
 }
 
 function actual_checks(target: string): () {
@@ -229,9 +229,9 @@ function actual_checks(target: string): () {
   let lowered = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let graphs: ssa.SFunc[] = [];
   for body in lowered.sub.bodies {
-    if (body.name == "replace") {
+    if body.name == "replace" {
       require(body.ok, 40);
-      let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), body.name, body.n_params, body.n_locals, body.ops, false)) { Ok(l) => l, Err(message) => { eprint(message); exit(41); } };
+      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), body.name, body.n_params, body.n_locals, body.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(41); } };
       graphs = graphs.append(lifted.func);
     }
   }
@@ -240,11 +240,11 @@ function actual_checks(target: string): () {
   let blocks: ssa.SBlock[] = [];
   let fresh_value = -1;
   for b in graph.blocks {
-    if (b.insts.len() > 0 && b.insts[0].kind_tag == ssa.PHI) {
+    if b.insts.len() > 0 && b.insts[0].kind_tag == ssa.PHI {
       blocks = blocks.append(b);
     }
     for op in b.insts {
-      if (op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse") {
+      if op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" {
         fresh_value = op.result;
       }
     }
@@ -275,7 +275,7 @@ function actual_checks(target: string): () {
   require(guard.is_constant(result_null.arena, result_null.id, 0), 48);
   for unique in [false, true] {
     let got = guard.evaluate(result_null.arena, result.bindings[0].value.identity, [71], [unique]);
-    require(match (got) { Some(value) => unique && value == 17 || !unique && value == 29, None => false }, 49);
+    require(match got { Some(value) => unique && value == 17 || !unique && value == 29, None => false }, 49);
   }
   let wrong = ssa.SBlock { ...result_block, preds: [result_block.preds[1], result_block.preds[0]] };
   reject(both(result_null.arena, wrong, [reused, allocated], graph.nvals), "unreadable phi operand", 50);

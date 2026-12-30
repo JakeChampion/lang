@@ -7,7 +7,7 @@ import "std/string";
 import "std/clock";
 
 function process(variant: i32, own s: etl_core.State, data: u8[], offset: i32, count: i32): etl_core.State {
-  match (variant) {
+  match variant {
     0 => {
       return etl_variants.process_baseline(s, data, offset, count);
     },
@@ -25,21 +25,21 @@ function process(variant: i32, own s: etl_core.State, data: u8[], offset: i32, c
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 4 || argv.len() > 5) {
+  if argv.len() < 4 || argv.len() > 5 {
     return 2;
   }
-  let variant = match (argv[1]) { "baseline" => 0, "batched" => 1, "fbip" => 2, "fip" => 3, _ => -1 };
+  let variant = match argv[1] { "baseline" => 0, "batched" => 1, "fbip" => 2, "fip" => 3, _ => -1 };
   let Ok(records) = argv[2].parse[i32]() else {
     return 2;
   };
   let Ok(batch) = argv[3].parse[i32]() else {
     return 2;
   };
-  if (variant < 0 || records <= 0 || records > 268435455 || batch <= 0 || batch > 268435455) {
+  if variant < 0 || records <= 0 || records > 268435455 || batch <= 0 || batch > 268435455 {
     return 2;
   }
   let export_samples = argv.len() == 5;
-  if (export_samples && argv[4] != "samples") {
+  if export_samples && argv[4] != "samples" {
     return 2;
   }
   let start_allocs = bench.alloc_count();
@@ -47,7 +47,7 @@ function main(): i32 {
   let start_ns = clock.monotonic_nanos();
   let data = etl_core.dataset(records);
   let s = etl_core.new_state(batch);
-  let warm = if (batch > records) { records } else { batch };
+  let warm = if batch > records { records } else { batch };
   s = process(variant, s, data, 0, warm);
   s = etl_core.reset(s);
   let rounds = (records - 1) / batch + 1;
@@ -62,8 +62,8 @@ function main(): i32 {
   let first = 0;
   let r = 0;
   let checksum = 0i64;
-  while (first < records) {
-    let count = if (batch > records - first) { records - first } else { batch };
+  while first < records {
+    let count = if batch > records - first { records - first } else { batch };
     let t0 = clock.monotonic_nanos();
     s = process(variant, s, data, first * 8, count);
     samples = samples.with(r, clock.monotonic_nanos() - t0);
@@ -76,7 +76,7 @@ function main(): i32 {
   let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark_allocs);
   let fresh = bench.fresh_bytes_after(mark_fresh);
-  if (export_samples) {
+  if export_samples {
     for r in 0..rounds {
       print(f"sample,{r},{samples[r]}");
     }
@@ -103,10 +103,10 @@ function main(): i32 {
     + f",\"batch_p99_ns\":{rep.p99_ns()}"
     + f",\"batch_p999_ns\":{rep.p999_ns()}"
     + f",\"batch_max_ns\":{rep.max_ns()}}}");
-  if (s.seen != records as i64 || s.refused != 0i64) {
+  if s.seen != records as i64 || s.refused != 0i64 {
     return 1;
   }
-  if (variant >= 2 && allocations != 0i64) {
+  if variant >= 2 && allocations != 0i64 {
     return 1;
   }
   return 0;

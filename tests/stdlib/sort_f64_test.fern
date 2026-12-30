@@ -3,7 +3,7 @@ import "core/cmp" as cmp;
 
 function near(a: f64, b: f64): bool {
   let d = a - b;
-  if (d < 0.0) {
+  if d < 0.0 {
     d = 0.0 - d;
   }
   return d < 0.0001;
@@ -12,10 +12,10 @@ function near(a: f64, b: f64): bool {
 function test_ascending(): test.TestOutcome {
   let xs: f64[] = [3.5, 1.2, 4.8, 1.1, 5.9, 2.6];
   let asc = cmp.sort(xs);
-  if (!near(asc[0], 1.1)) {
+  if !near(asc[0], 1.1) {
     return test.fail("min first");
   }
-  if (!near(asc[1], 1.2)) {
+  if !near(asc[1], 1.2) {
     return test.fail("second");
   }
   return test.assert_true(near(asc[5], 5.9));
@@ -24,7 +24,7 @@ function test_ascending(): test.TestOutcome {
 function test_descending(): test.TestOutcome {
   let xs: f64[] = [3.5, 1.2, 4.8, 1.1, 5.9, 2.6];
   let desc = cmp.sort_desc(xs);
-  if (!near(desc[0], 5.9)) {
+  if !near(desc[0], 5.9) {
     return test.fail("max first");
   }
   return test.assert_true(near(desc[5], 1.1));
@@ -33,7 +33,7 @@ function test_descending(): test.TestOutcome {
 function test_immutable(): test.TestOutcome {
   let xs: f64[] = [3.5, 1.2, 4.8];
   let sorted = cmp.sort(xs);
-  if (!near(xs[0], 3.5)) {
+  if !near(xs[0], 3.5) {
     return test.fail("input mutated");
   }
   return test.assert_true(near(sorted[0], 1.2));
@@ -41,7 +41,7 @@ function test_immutable(): test.TestOutcome {
 
 function test_edge_cases(): test.TestOutcome {
   let one: f64[] = [42.0];
-  if (!near(cmp.sort(one)[0], 42.0)) {
+  if !near(cmp.sort(one)[0], 42.0) {
     return test.fail("single");
   }
   let empty: f64[] = [];
@@ -51,7 +51,7 @@ function test_edge_cases(): test.TestOutcome {
 function test_negatives(): test.TestOutcome {
   let neg: f64[] = [0.0 - 1.0, 2.0, 0.0 - 3.0, 0.0];
   let nasc = cmp.sort(neg);
-  if (!near(nasc[0], 0.0 - 3.0)) {
+  if !near(nasc[0], 0.0 - 3.0) {
     return test.fail("most negative first");
   }
   return test.assert_true(near(nasc[3], 2.0));

@@ -210,11 +210,11 @@ function continues(t: Text, face: i32): bool {
 // `t` with `part` after it, in the face `face` of the list of faces. Bytes
 // of `part` that are not UTF-8 become U+FFFD.
 pub function (own t: Text) add(part: string, face: i32): Text {
-  if (part.len() == 0) {
+  if part.len() == 0 {
     return t;
   }
   let all = t.text + utf8.from_bytes_lossy(part.as_bytes());
-  if (continues(t, face)) {
+  if continues(t, face) {
     return Text { ...t, text: all, ends: t.ends.with(t.ends.len() - 1, all.len()) };
   }
   return Text { ...t, text: all, ends: t.ends.append(all.len()), faces: t.faces.append(face), tracks: t.tracks.append(t.track), whole: t.whole.append(t.unbroken), boxes: t.boxes.append(-1) };
@@ -234,7 +234,7 @@ pub function (own t: Text) joined(on: bool): Text {
 
 // A number from 0 to `LIMIT`.
 function size_of(v: i32): i32 {
-  return if (v < 0) { 0 } else { clamped(v as i64) };
+  return if v < 0 { 0 } else { clamped(v as i64) };
 }
 
 // `t` with a box after it: a picture or a different object in the line.
@@ -265,7 +265,7 @@ function has_script(faces: Face[], k: i32, tag: string): bool {
 // tag `tag`, or with each one that does not have it when `with` is false.
 function with_faces(own order: i32[], faces: Face[], tag: string, face: i32, with: bool): i32[] {
   for k in 0..faces.len() {
-    if (k != face && has_script(faces, k, tag) == with) {
+    if k != face && has_script(faces, k, tag) == with {
       order = order.append(k);
     }
   }
@@ -276,11 +276,11 @@ function with_faces(own order: i32[], faces: Face[], tag: string, face: i32, wit
 // first: `face` when it has the script, each other face with the script,
 // `face` when it does not have the script, and then each other face.
 function faces_for(faces: Face[], tag: string, face: i32): i32[] {
-  if (has_script(faces, face, tag)) {
+  if has_script(faces, face, tag) {
     return with_faces(with_faces([face], faces, tag, face, true), faces, tag, face, false);
   }
   let order = with_faces([], faces, tag, face, true);
-  if (face >= 0 && face < faces.len()) {
+  if face >= 0 && face < faces.len() {
     order = order.append(face);
   }
   return with_faces(order, faces, tag, face, false);
@@ -290,17 +290,17 @@ function faces_for(faces: Face[], tag: string, face: i32): i32[] {
 // has one, it is the first face of `order`, or `other` with no face.
 function face_with(faces: Face[], order: i32[], c: i32, other: i32): i32 {
   for k in order {
-    if (faces[k].shaper.font.glyph(c) != 0) {
+    if faces[k].shaper.font.glyph(c) != 0 {
       return k;
     }
   }
-  return if (order.len() > 0) { order[0] } else { other };
+  return if order.len() > 0 { order[0] } else { other };
 }
 
 // Whether `c` stays in the face `k` of the character before it: a mark or
 // a joiner that the font of that face has.
 function stays(faces: Face[], k: i32, c: i32): bool {
-  if (k < 0 || k >= faces.len() || faces[k].shaper.font.glyph(c) == 0) {
+  if k < 0 || k >= faces.len() || faces[k].shaper.font.glyph(c) == 0 {
     return false;
   }
   return (c as char).is_mark() || c == 0x200C || c == 0x200D;
@@ -313,10 +313,10 @@ function add_covered(own t: Text, part: string, from: i32, to: i32, faces: Face[
   let start = from;
   let current = -1;
   let i = from;
-  while (i < to) {
+  while i < to {
     let (c, size) = utf8.decode_at(part, i).unwrap_or((0xFFFD, 1));
-    let k = if (stays(faces, current, c)) { current } else { face_with(faces, order, c, other) };
-    if (k != current && i > start) {
+    let k = if stays(faces, current, c) { current } else { face_with(faces, order, c, other) };
+    if k != current && i > start {
       t = t.add(part[start:i].unwrap_or(""), current);
       start = i;
     }
@@ -390,7 +390,7 @@ struct Levels { of: u8[], starts: i32[], paras: i32[] }
 // U+0590 or after it.
 function may_turn(b: [u8]): bool {
   for i in 0..b.len() {
-    if (b[i] >= 0xd6u8) {
+    if b[i] >= 0xd6u8 {
       return true;
     }
   }
@@ -399,13 +399,13 @@ function may_turn(b: [u8]): bool {
 
 // The count of the bytes of the code point `cp` in UTF-8.
 function utf8_size(cp: i32): i32 {
-  if (cp < 0x80) {
+  if cp < 0x80 {
     return 1;
   }
-  if (cp < 0x800) {
+  if cp < 0x800 {
     return 2;
   }
-  return if (cp < 0x10000) { 3 } else { 4 };
+  return if cp < 0x10000 { 3 } else { 4 };
 }
 
 // `l` with the levels `lv` of the code points of `r` from `a` to `b`, which
@@ -417,7 +417,7 @@ function with_paragraph(own l: Levels, r: bidi.Resolved, lv: i32[], a: i32, para
   l = Levels { of: [], starts: [], paras: [] };
   let level = para;
   for i in 0..lv.len() {
-    if (lv[i] != bidi.REMOVED) {
+    if lv[i] != bidi.REMOVED {
       level = lv[i];
     }
     for k in 0..utf8_size(r.cps[a + i]) {
@@ -431,7 +431,7 @@ function with_paragraph(own l: Levels, r: bidi.Resolved, lv: i32[], a: i32, para
 // point `a`. A paragraph ends after a character of the class B.
 function paragraph_end(cls: i32[], a: i32): i32 {
   for b in a..cls.len() {
-    if (cls[b] == bidi.B) {
+    if cls[b] == bidi.B {
       return b + 1;
     }
   }
@@ -441,7 +441,7 @@ function paragraph_end(cls: i32[], a: i32): i32 {
 // `true` when no level of `lv` is more than 0.
 function flat(lv: i32[]): bool {
   for v in lv {
-    if (v > 0) {
+    if v > 0 {
       return false;
     }
   }
@@ -451,14 +451,14 @@ function flat(lv: i32[]): bool {
 // The levels of `text` in a paragraph of the direction `direction`.
 function levels_of(text: string, direction: i32): Levels {
   let none = Levels { of: [], starts: [], paras: [] };
-  if (direction != bidi.RTL && !may_turn(text.as_bytes())) {
+  if direction != bidi.RTL && !may_turn(text.as_bytes()) {
     return none;
   }
   let r = bidi.resolve(text, direction);
   let out = none;
   let all_flat = true;
   let a = 0;
-  while (a < r.cls.len()) {
+  while a < r.cls.len() {
     let b = paragraph_end(r.cls, a);
     let para = r.paragraph_level_at(a);
     let lv = bidi.line_levels(r.cls.take(b).drop(a), r.levels.take(b).drop(a), para);
@@ -467,14 +467,14 @@ function levels_of(text: string, direction: i32): Levels {
     out = with_paragraph(out, r, lv, a, para, at);
     a = b;
   }
-  return if (all_flat) { none } else { out };
+  return if all_flat { none } else { out };
 }
 
 // The level of the paragraph that has the byte `at`.
 function paragraph_level(starts: i32[], paras: i32[], at: i32): i32 {
   let level = 0;
   for k in 0..starts.len() {
-    if (starts[k] <= at) {
+    if starts[k] <= at {
       level = paras[k];
     }
   }
@@ -508,10 +508,10 @@ Each part is shaped alone. A ligature or a kern is thus not possible between the
 struct Shaped { face: i32[], glyph: i32[], at: i32[], dx: i32[], dy: i32[], pen: i64[], level: u8[] }
 
 function clamped(v: i64): i32 {
-  if (v > LIMIT) {
+  if v > LIMIT {
     return LIMIT as i32;
   }
-  if (v < -LIMIT) {
+  if v < -LIMIT {
     return -(LIMIT as i32);
   }
   return v as i32;
@@ -519,7 +519,7 @@ function clamped(v: i64): i32 {
 
 // The units of an em of the font of `f`.
 function em_of(f: Face): i64 {
-  return if (f.shaper.font.units_per_em > 0) { f.shaper.font.units_per_em as i64 } else { 1000i64 };
+  return if f.shaper.font.units_per_em > 0 { f.shaper.font.units_per_em as i64 } else { 1000i64 };
 }
 
 // `a / em` for an `a` that is not negative. `inverse` is 1 divided by `em`.
@@ -527,23 +527,23 @@ function em_of(f: Face): i64 {
 // 51 bits, and a product is faster than a division.
 @inline
 function quotient(a: i64, em: i64, inverse: f64): i64 {
-  if (a >= 0x8000000000000i64) {
+  if a >= 0x8000000000000i64 {
     return a / em;
   }
   let q = (a as f64 * inverse) as i64;
   let rest = a - q * em;
-  return if (rest < 0i64) { q - 1i64 } else if (rest >= em) { q + 1i64 } else { q };
+  return if rest < 0i64 { q - 1i64 } else if rest >= em { q + 1i64 } else { q };
 }
 
 // `v` units of a font in the units of the program, for a face of the size
 // `size` whose font has `em` units for each em.
 @inline
 function scaled_by(v: i32, size: i64, em: i64, inverse: f64): i32 {
-  if (v == 0) {
+  if v == 0 {
     return 0;
   }
   let n = v as i64 * size;
-  if (n >= 0i64) {
+  if n >= 0i64 {
     return clamped(quotient(n + em / 2i64, em, inverse));
   }
   return clamped(-quotient(em / 2i64 - n, em, inverse));
@@ -559,7 +559,7 @@ function scaled(v: i32, f: Face): i32 {
 function starts_of(b: [u8], from: i32, to: i32): i32[] {
   let out: i32[] = [];
   for i in from..to {
-    if ((b[i] as i32 & 0xc0) != 0x80) {
+    if (b[i] as i32 & 0xc0) != 0x80 {
       out = out.append(i);
     }
   }
@@ -568,7 +568,7 @@ function starts_of(b: [u8], from: i32, to: i32): i32[] {
 
 // The value `j` of `xs`, or 0 for a run with no positions.
 function value(xs: i32[], j: i32): i32 {
-  return if (j < xs.len()) { xs[j] } else { 0 };
+  return if j < xs.len() { xs[j] } else { 0 };
 }
 
 // `s` with the glyphs of the part of `text` from `from` to `to`, which has
@@ -577,7 +577,7 @@ function value(xs: i32[], j: i32): i32 {
 // A face with a number in `ids` takes its words from the store.
 function shaped_part(own w: Work, text: string, from: i32, to: i32, f: Face, face: i32, level: i32, track: i32): Work {
   let turned = level >= 0 && (level & 1) == 1;
-  if (turned || face >= w.ids.len() || !f.shaper.has_words_apart()) {
+  if turned || face >= w.ids.len() || !f.shaper.has_words_apart() {
     return Work { ...w, shaped: shaped_anew(w.shaped, text, from, to, f, face, level, track) };
   }
   let words = with_words(w.words, text, from, to, f, w.ids[face]);
@@ -595,7 +595,7 @@ function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
     return s;
   };
   let turned = level >= 0 && (level & 1) == 1;
-  let r = if (turned != shape.rtl(f.shaper.script)) { f.shaper.shape(mirrored(part)) } else { f.shaper.shape(part) };
+  let r = if turned != shape.rtl(f.shaper.script) { f.shaper.shape(mirrored(part)) } else { f.shaper.shape(part) };
   let starts = starts_of(text.as_bytes(), from, to);
   let faces = s.face;
   let glyphs = s.glyph;
@@ -612,10 +612,10 @@ function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
   let inverse = 1.0 / (em as f64);
   for j in 0..r.glyphs.len() {
     let c = r.clusters[j];
-    let at = if (c >= 0 && c < starts.len()) { starts[c] } else { to };
+    let at = if c >= 0 && c < starts.len() { starts[c] } else { to };
     // The offsets must not decrease: the items of a paragraph are in the
     // order of the text.
-    last = if (at > last) { at } else { last };
+    last = if at > last { at } else { last };
     faces = faces.append(face);
     glyphs = glyphs.append(r.glyphs[j]);
     ats = ats.append(last);
@@ -624,7 +624,7 @@ function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
     let advance = scaled_by(value(r.pos.advances, j), size, em, inverse);
     pen += tracked(advance, track);
     pens = pens.append(pen);
-    if (level >= 0) {
+    if level >= 0 {
       levels = levels.append(level as u8);
     }
   }
@@ -635,7 +635,7 @@ function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
 // advance, and it gets no space after it.
 @inline
 function tracked(advance: i32, track: i32): i64 {
-  return (if (advance != 0) { (advance + track).max(0) } else { 0 }) as i64;
+  return (if advance != 0 { (advance + track).max(0) } else { 0 }) as i64;
 }
 
 function no_glyphs(): Shaped {
@@ -645,13 +645,13 @@ function no_glyphs(): Shaped {
 // `w` with the glyphs of the part of `text` from `from` to `to`. Each
 // sequence of bytes with one level is shaped alone.
 function shaped_levels(own w: Work, text: string, from: i32, to: i32, f: Face, face: i32, of: u8[], track: i32): Work {
-  if (of.len() == 0) {
+  if of.len() == 0 {
     return shaped_part(w, text, from, to, f, face, -1, track);
   }
   let a = from;
-  while (a < to) {
+  while a < to {
     let b = a + 1;
-    while (b < to && of[b] == of[a]) {
+    while b < to && of[b] == of[a] {
       b += 1;
     }
     w = shaped_part(w, text, a, b, f, face, of[a] as i32, track);
@@ -664,7 +664,7 @@ function shaped_levels(own w: Work, text: string, from: i32, to: i32, f: Face, f
 // The glyph of a box is a negative number: -1 for the box 0.
 function shaped_box(own s: Shaped, at: i32, face: i32, box: i32, width: i32, of: u8[]): Shaped {
   let pen = s.pen[s.pen.len() - 1] + width as i64;
-  let levels = if (of.len() == 0) { s.level } else { s.level.append(of[at]) };
+  let levels = if of.len() == 0 { s.level } else { s.level.append(of[at]) };
   return Shaped { face: s.face.append(face), glyph: s.glyph.append(-1 - box), at: s.at.append(at), dx: s.dx.append(0), dy: s.dy.append(0), pen: s.pen.append(pen), level: levels };
 }
 
@@ -677,9 +677,9 @@ function shaped(t: Text, faces: Face[], of: u8[], own words: Words, ids: i32[]):
   for k in 0..t.ends.len() {
     let face = t.faces[k];
     let known = face >= 0 && face < faces.len();
-    if (known && t.boxes[k] >= 0) {
+    if known && t.boxes[k] >= 0 {
       w = Work { ...w, shaped: shaped_box(w.shaped, from, face, t.boxes[k], t.sizes[3 * t.boxes[k]], of) };
-    } else if (known) {
+    } else if known {
       w = shaped_levels(w, t.text, from, t.ends[k], faces[face], face, of, t.tracks[k]);
     }
     from = t.ends[k];
@@ -690,7 +690,7 @@ function shaped(t: Text, faces: Face[], of: u8[], own words: Words, ids: i32[]):
 // The first glyph from `from` whose character is at `offset` or after it.
 function glyph_at(s: Shaped, from: i32, offset: i32): i32 {
   for g in from..s.at.len() {
-    if (s.at[g] >= offset) {
+    if s.at[g] >= offset {
       return g;
     }
   }
@@ -738,7 +738,7 @@ pub function words(): Words {
 // The number `j` of the entry before `e`, or 0 for the first entry.
 @inline
 function before(w: Words, e: i32, j: i32): i32 {
-  return if (e == 0) { 0 } else { w.entries[3 * e - 3 + j] };
+  return if e == 0 { 0 } else { w.entries[3 * e - 3 + j] };
 }
 
 // The state of `shaped`.
@@ -749,7 +749,7 @@ struct Work { shaped: Shaped, words: Words, ids: i32[] }
 // no such mark permits it.
 @inline
 function divides(b: [u8], i: i32): bool {
-  if (b[i] != 32u8 || i + 1 >= b.len()) {
+  if b[i] != 32u8 || i + 1 >= b.len() {
     return false;
   }
   let c = b[i + 1] as i32;
@@ -769,7 +769,7 @@ function word_slot(w: Words, id: i32, b: [u8], a: i32, z: i32): i32 {
   }
   let mask = w.slots.len() - 1;
   let k = (h ^ h >> 15u32) as i32 & mask;
-  while (w.slots[k] != 0 && !is_entry(w, w.slots[k] - 1, id, b, a, z)) {
+  while w.slots[k] != 0 && !is_entry(w, w.slots[k] - 1, id, b, a, z) {
     k = k + 1 & mask;
   }
   return k;
@@ -778,11 +778,11 @@ function word_slot(w: Words, id: i32, b: [u8], a: i32, z: i32): i32 {
 // Whether the entry `e` is for the bytes of `b` from `a` to `z` and `id`.
 function is_entry(w: Words, e: i32, id: i32, b: [u8], a: i32, z: i32): bool {
   let first = before(w, e, 1);
-  if (w.entries[3 * e] != id || w.entries[3 * e + 1] - first != z - a) {
+  if w.entries[3 * e] != id || w.entries[3 * e + 1] - first != z - a {
     return false;
   }
   for i in a..z {
-    if (w.bytes[first + i - a] != b[i]) {
+    if w.bytes[first + i - a] != b[i] {
       return false;
     }
   }
@@ -791,7 +791,7 @@ function is_entry(w: Words, e: i32, id: i32, b: [u8], a: i32, z: i32): bool {
 
 // `w`, or no word when `w` is full.
 function (own w: Words) with_room(): Words {
-  return if (w.entries.len() >= 3 * MAX_WORDS || w.bytes.len() >= MAX_WORD_BYTES) { words() } else { w };
+  return if w.entries.len() >= 3 * MAX_WORDS || w.bytes.len() >= MAX_WORD_BYTES { words() } else { w };
 }
 
 // `w` with a table of two times the size.
@@ -835,11 +835,11 @@ function (own w: Words) with_glyphs(text: string, ats: i32[], to: i32, f: Face):
   let e = 0;
   for j in 0..r.glyphs.len() {
     let c = r.clusters[j];
-    last = last.max(if (c >= 0 && c < from.len()) { from[c] } else { to });
-    if (last >= to) {
+    last = last.max(if c >= 0 && c < from.len() { from[c] } else { to });
+    if last >= to {
       break;
     }
-    while (e + 1 < ats.len() && last >= ats[e + 1]) {
+    while e + 1 < ats.len() && last >= ats[e + 1] {
       entries = entries.with(3 * (end + e) + 2, glyphs.len());
       e += 1;
     }
@@ -869,15 +869,15 @@ function with_words(own w: Words, text: string, from: i32, to: i32, f: Face, id:
   let a = from;
   w = w.with_room();
   for i in from + 1..to + 1 {
-    if (i < to && !divides(b, i)) {
+    if i < to && !divides(b, i) {
       continue;
     }
-    let kind = 2 * id + (if (i < to) { 1 } else { 0 });
-    if (2 * w.entries.len() >= 3 * w.slots.len()) {
+    let kind = 2 * id + (if i < to { 1 } else { 0 });
+    if 2 * w.entries.len() >= 3 * w.slots.len() {
       w = w.grown();
     }
     let k = word_slot(w, kind, b, a, i);
-    if (w.slots[k] == 0) {
+    if w.slots[k] == 0 {
       w = w.with_entry(k, kind, b, a, i);
       fresh = fresh.append(text[a:i].unwrap_or("").to_owned());
       ats = ats.append(size);
@@ -888,8 +888,8 @@ function with_words(own w: Words, text: string, from: i32, to: i32, f: Face, id:
     starts = starts.append(a);
     a = i;
   }
-  if (ats.len() > 0) {
-    w = w.with_glyphs(fresh.append(if (spaced == 1) { " " } else { "" }).join(""), ats, size, f);
+  if ats.len() > 0 {
+    w = w.with_glyphs(fresh.append(if spaced == 1 { " " } else { "" }).join(""), ats, size, f);
   }
   return Words { ...w, found: found, starts: starts.append(to) };
 }
@@ -904,7 +904,7 @@ function with_known(own s: Shaped, w: Words, face: i32, level: i32, track: i32):
     k += 1;
     let end = w.entries[3 * e + 2];
     let j = before(w, e, 2);
-    while (j < end) {
+    while j < end {
       faces = faces.append(face);
       glyphs = glyphs.append(w.glyphs[j]);
       ats = ats.append(a + w.glyphs[j + 1]);
@@ -912,7 +912,7 @@ function with_known(own s: Shaped, w: Words, face: i32, level: i32, track: i32):
       dys = dys.append(w.glyphs[j + 3]);
       pen += tracked(w.glyphs[j + 4], track);
       pens = pens.append(pen);
-      if (level >= 0) {
+      if level >= 0 {
         levels = levels.append(level as u8);
       }
       j += 5;
@@ -934,13 +934,13 @@ The spaces before a place are not text of the line that ends there. `content_end
 // its bytes.
 function char_at(b: [u8], i: i32): i32 {
   let c = b[i] as i32;
-  if (c < 0x80) {
+  if c < 0x80 {
     return c << 3 | 1;
   }
-  if (c < 0xe0) {
+  if c < 0xe0 {
     return ((c & 0x1f) << 6 | b[i + 1] as i32 & 0x3f) << 3 | 2;
   }
-  if (c < 0xf0) {
+  if c < 0xf0 {
     return ((c & 15) << 12 | (b[i + 1] as i32 & 0x3f) << 6 | b[i + 2] as i32 & 0x3f) << 3 | 3;
   }
   return ((c & 7) << 18 | (b[i + 1] as i32 & 0x3f) << 12 | (b[i + 2] as i32 & 0x3f) << 6 | b[i + 3] as i32 & 0x3f) << 3 | 4;
@@ -948,7 +948,7 @@ function char_at(b: [u8], i: i32): i32 {
 
 // `true` for a character of a word: a letter or a mark.
 function is_word(cp: i32): bool {
-  if (cp < 128) {
+  if cp < 128 {
     return (cp | 32) >= 97 && (cp | 32) <= 122;
   }
   let Some(c) = utf8.char_from_i32(cp) else {
@@ -963,18 +963,18 @@ function hyphenated(own out: i32[], p: hyphen.Patterns, text: string, from: i32,
   let b = text.as_bytes();
   let i = from;
   let start = -1;
-  while (i <= to) {
+  while i <= to {
     let size = 1;
     let word = false;
-    if (i < to) {
+    if i < to {
       let d = char_at(b, i);
       size = d & 7;
       word = is_word(d >> 3);
     }
-    if (word && start < 0) {
+    if word && start < 0 {
       start = i;
     }
-    if (!word && start >= 0) {
+    if !word && start >= 0 {
       for at in p.breaks_in(text, start, i) {
         out = out.append(at << 2 | HYPHENATION);
       }
@@ -995,7 +995,7 @@ function places(text: string, patterns: Option[hyphen.Patterns]): i32[] {
     if let Some(p) = patterns {
       out = hyphenated(out, p, text, prev, at);
     }
-    out = out.append(at << 2 | (if (linebreak.mandatory(f)) { MANDATORY } else { BREAK }));
+    out = out.append(at << 2 | (if linebreak.mandatory(f) { MANDATORY } else { BREAK }));
     prev = at;
   }
   return out;
@@ -1004,7 +1004,7 @@ function places(text: string, patterns: Option[hyphen.Patterns]): i32[] {
 // `true` when a part of `t` is a part in which no line ends.
 function has_whole(t: Text): bool {
   for w in t.whole {
-    if (w) {
+    if w {
       return true;
     }
   }
@@ -1015,27 +1015,27 @@ function has_whole(t: Text): bool {
 // part `k`: the part `k` is a part in which no line ends, and so is the
 // part of the character before `at`.
 function in_whole(t: Text, k: i32, at: i32): bool {
-  if (k >= t.ends.len() || !t.whole[k]) {
+  if k >= t.ends.len() || !t.whole[k] {
     return false;
   }
-  return if (k > 0 && t.ends[k - 1] == at) { t.whole[k - 1] } else { true };
+  return if k > 0 && t.ends[k - 1] == at { t.whole[k - 1] } else { true };
 }
 
 // The places of `all` where a line of `t` can end. A place in a part in
 // which no line ends is not one of them, and neither is a place between two
 // such parts. A place where a line must end stays.
 function permitted(t: Text, all: i32[]): i32[] {
-  if (!has_whole(t)) {
+  if !has_whole(t) {
     return all;
   }
   let out: i32[] = [];
   let k = 0;
   for place in all {
     let at = place >> 2;
-    while (k < t.ends.len() && t.ends[k] <= at) {
+    while k < t.ends.len() && t.ends[k] <= at {
       k += 1;
     }
-    if ((place & 3) == MANDATORY || !in_whole(t, k, at)) {
+    if (place & 3) == MANDATORY || !in_whole(t, k, at) {
       out = out.append(place);
     }
   }
@@ -1046,10 +1046,10 @@ function permitted(t: Text, all: i32[]): i32[] {
 // U+0085, U+2028 or U+2029, which end a line. If not, 0.
 function line_end_before(b: [u8], from: i32, s: i32): i32 {
   let c = b[s - 1] as i32;
-  if (c == 0x85 && s - from >= 2 && b[s - 2] == 0xc2u8) {
+  if c == 0x85 && s - from >= 2 && b[s - 2] == 0xc2u8 {
     return 2;
   }
-  if ((c == 0xa8 || c == 0xa9) && s - from >= 3 && b[s - 3] == 0xe2u8 && b[s - 2] == 0x80u8) {
+  if (c == 0xa8 || c == 0xa9) && s - from >= 3 && b[s - 3] == 0xe2u8 && b[s - 2] == 0x80u8 {
     return 3;
   }
   return 0;
@@ -1059,7 +1059,7 @@ function line_end_before(b: [u8], from: i32, s: i32): i32 {
 // space or a character that ends a line. If not, 0.
 function space_before(b: [u8], from: i32, s: i32): i32 {
   let c = b[s - 1] as i32;
-  if (c == 0x20 || c >= 0x09 && c <= 0x0d) {
+  if c == 0x20 || c >= 0x09 && c <= 0x0d {
     return 1;
   }
   return line_end_before(b, from, s);
@@ -1069,9 +1069,9 @@ function space_before(b: [u8], from: i32, s: i32): i32 {
 // the characters that end a line.
 function content_end(b: [u8], from: i32, to: i32): i32 {
   let s = to;
-  while (s > from) {
+  while s > from {
     let size = space_before(b, from, s);
-    if (size == 0) {
+    if size == 0 {
       break;
     }
     s -= size;
@@ -1083,13 +1083,13 @@ function content_end(b: [u8], from: i32, to: i32): i32 {
 // for a soft hyphen, and 0 for other text.
 function hyphen_end(b: [u8], from: i32, end: i32): i32 {
   let n = end - from;
-  if (n >= 1 && b[end - 1] == 0x2du8) {
+  if n >= 1 && b[end - 1] == 0x2du8 {
     return 1;
   }
-  if (n >= 3 && b[end - 3] == 0xe2u8 && b[end - 2] == 0x80u8 && b[end - 1] == 0x90u8) {
+  if n >= 3 && b[end - 3] == 0xe2u8 && b[end - 2] == 0x80u8 && b[end - 1] == 0x90u8 {
     return 1;
   }
-  return if (n >= 2 && b[end - 2] == 0xc2u8 && b[end - 1] == 0xadu8) { 2 } else { 0 };
+  return if n >= 2 && b[end - 2] == 0xc2u8 && b[end - 1] == 0xadu8 { 2 } else { 0 };
 }
 ```
 
@@ -1165,20 +1165,20 @@ function box_to(own p: Parts, s: Shaped, end: i32): Parts {
 // Plass show. Thus the stretch is at the end of a line only. A penalty
 // before the first glue forbids a line that ends there, with no stretch.
 function gap(own p: Parts, c: Setup, r: i32, space: i32, kind: u8, width: i32, cost: i32, mark: i32, last: i32, to: i32): Parts {
-  if (c.justify) {
-    if (space >= 0) {
+  if c.justify {
+    if space >= 0 {
       return part(p, paragraph.GLUE, space, space / 2, space / 3, last, to, 0);
     }
     return part(p, kind, width, cost, 0, last, to, mark);
   }
   p = mark_part(p, paragraph.PENALTY, 0, paragraph.INFINITE, 0, 0);
   p = mark_part(p, paragraph.GLUE, 0, r, 0, 0);
-  if (space >= 0) {
+  if space >= 0 {
     p = mark_part(p, paragraph.PENALTY, 0, 0, 0, 0);
     return part(p, paragraph.GLUE, space, -r, 0, last, to, 0);
   }
   p = mark_part(p, kind, width, cost, 0, mark);
-  if (kind != paragraph.PENALTY) {
+  if kind != paragraph.PENALTY {
     // Without this item, a line can end at the glue after the hyphen, and
     // it gets no hyphen.
     p = mark_part(p, paragraph.PENALTY, 0, paragraph.INFINITE, 0, 0);
@@ -1188,7 +1188,7 @@ function gap(own p: Parts, c: Setup, r: i32, space: i32, kind: u8, width: i32, c
 
 // The face of the glyph before the glyph `g`, or the face 0.
 function face_before(s: Shaped, g: i32): i32 {
-  return if (g > 0 && g <= s.face.len()) { s.face[g - 1] } else { 0 };
+  return if g > 0 && g <= s.face.len() { s.face[g - 1] } else { 0 };
 }
 
 // `p` with a box up to the byte `cur` and a place where a word can break
@@ -1196,11 +1196,11 @@ function face_before(s: Shaped, g: i32): i32 {
 // face with no hyphen.
 function with_hyphenation(own p: Parts, s: Shaped, c: Setup, cur: i32): Parts {
   let last = glyph_at(s, p.g, cur);
-  if (last == p.g || last >= s.at.len() || s.at[last] != cur) {
+  if last == p.g || last >= s.at.len() || s.at[last] != cur {
     return p;
   }
   let face = s.face[last - 1];
-  if (c.marks[face] == 0) {
+  if c.marks[face] == 0 {
     return p;
   }
   p = box_to(p, s, cur);
@@ -1212,7 +1212,7 @@ function with_hyphenation(own p: Parts, s: Shaped, c: Setup, cur: i32): Parts {
 function space_width(s: Shaped, b: [u8], first: i32, last: i32): i32 {
   let width = 0i64;
   for j in first..last {
-    if (b[s.at[j]] == 0x20u8) {
+    if b[s.at[j]] == 0x20u8 {
       width += s.pen[j + 1] - s.pen[j];
     }
   }
@@ -1223,11 +1223,11 @@ function space_width(s: Shaped, b: [u8], first: i32, last: i32): i32 {
 // the text has no space there. `ends` tells what the box ends with, as
 // `hyphen_end` gives it.
 function with_break(own p: Parts, c: Setup, face: i32, ends: i32, last: i32, to: i32): Parts {
-  let r = if (face < c.sizes.len()) { c.sizes[face] } else { 0 };
-  if (ends == 1) {
+  let r = if face < c.sizes.len() { c.sizes[face] } else { 0 };
+  if ends == 1 {
     return gap(p, c, r, -1, paragraph.EXPLICIT, 0, c.explicit_hyphen_cost, 0, last, to);
   }
-  if (ends == 2 && face < c.marks.len() && c.marks[face] != 0) {
+  if ends == 2 && face < c.marks.len() && c.marks[face] != 0 {
     return gap(p, c, r, -1, paragraph.EXPLICIT, c.mark_widths[face], c.explicit_hyphen_cost, face + 1, last, to);
   }
   return gap(p, c, r, -1, paragraph.PENALTY, 0, 0, 0, last, to);
@@ -1245,22 +1245,22 @@ function at_line_start(p: Parts): bool {
 function with_place(own p: Parts, s: Shaped, c: Setup, b: [u8], cur: i32, forced: bool): Parts {
   let from = p.at;
   let end = content_end(b, from, cur);
-  if (end == from && !forced && at_line_start(p)) {
+  if end == from && !forced && at_line_start(p) {
     // No line ends in the spaces at the start of a paragraph or after a
     // mandatory break. They are text, and their width does not change.
     return box_to(p, s, cur);
   }
   // An empty line needs a box: the algorithm discards a forced break that
   // follows a break.
-  if (end > from || forced) {
+  if end > from || forced {
     p = box_to(p, s, end);
   }
-  if (cur == b.len()) {
+  if cur == b.len() {
     return p;
   }
   let first = p.g;
   let last = glyph_at(s, first, cur);
-  if (forced) {
+  if forced {
     // Without the first penalty, a line that is too wide can end at the
     // glue, and the break after the glue then gives an empty line.
     p = mark_part(p, paragraph.PENALTY, 0, paragraph.INFINITE, 0, 0);
@@ -1268,8 +1268,8 @@ function with_place(own p: Parts, s: Shaped, c: Setup, b: [u8], cur: i32, forced
     return part(p, paragraph.PENALTY, 0, -paragraph.INFINITE, 0, last, cur, 0);
   }
   let face = face_before(s, first);
-  if (end < cur) {
-    let r = if (face < c.sizes.len()) { c.sizes[face] } else { 0 };
+  if end < cur {
+    let r = if face < c.sizes.len() { c.sizes[face] } else { 0 };
     return gap(p, c, r, space_width(s, b, first, last), paragraph.PENALTY, 0, 0, 0, last, cur);
   }
   return with_break(p, c, face, hyphen_end(b, from, end), last, cur);
@@ -1282,7 +1282,7 @@ function parts_of(t: Text, s: Shaped, c: Setup, patterns: Option[hyphen.Patterns
   for place in permitted(t, places(t.text, patterns)) {
     let cur = place >> 2;
     let kind = place & 3;
-    if (kind == HYPHENATION) {
+    if kind == HYPHENATION {
       p = with_hyphenation(p, s, c, cur);
     } else {
       p = with_place(p, s, c, b, cur, kind == MANDATORY);
@@ -1298,7 +1298,7 @@ function setup_of(faces: Face[], o: Options): Setup {
   let widths: i32[] = [];
   for f in faces {
     let g = f.shaper.font.glyph(0x2010);
-    if (g == 0) {
+    if g == 0 {
       g = f.shaper.font.glyph(0x2d);
     }
     sizes = sizes.append(f.size);
@@ -1351,11 +1351,11 @@ pub struct Prepared {
 // The index of each glyph of `glyph` that is a box.
 function boxes_of(t: Text, glyph: i32[]): i32[] {
   let out: i32[] = [];
-  if (t.sizes.len() == 0) {
+  if t.sizes.len() == 0 {
     return out;
   }
   for j in 0..glyph.len() {
-    if (glyph[j] < 0) {
+    if glyph[j] < 0 {
       out = out.append(j);
     }
   }
@@ -1397,7 +1397,7 @@ pub function prepare_with(t: Text, faces: Face[], o: Options, own known: Words, 
     dx: s.dx,
     dy: s.dy,
     pen: s.pen,
-    items: if (count > 0) { items.finish() } else { items },
+    items: if count > 0 { items.finish() } else { items },
     count: count,
     first: p.first,
     last: p.last,
@@ -1443,22 +1443,22 @@ TeX gives a line that is too wide when its two passes find no set of lines, unle
 pub struct Line { from: i32, to: i32, hyphen: bool, width: i32, ascent: i32, descent: i32, rtl: bool, first: i32, last: i32, ratio: f64 }
 
 function rounded(v: f64): i64 {
-  return if (v >= 0.0) { (v + 0.5) as i64 } else { -((0.5 - v) as i64) };
+  return if v >= 0.0 { (v + 0.5) as i64 } else { -((0.5 - v) as i64) };
 }
 
 // The face of the byte `offset` of the text.
 function face_at(t: Text, offset: i32): i32 {
   for k in 0..t.ends.len() {
-    if (offset < t.ends[k]) {
+    if offset < t.ends[k] {
       return t.faces[k];
     }
   }
-  return if (t.faces.len() > 0) { t.faces[t.faces.len() - 1] } else { 0 };
+  return if t.faces.len() > 0 { t.faces[t.faces.len() - 1] } else { 0 };
 }
 
 // The larger of `have` and the value of the face `face` in `of`.
 function larger(have: i32, of: i32[], face: i32): i32 {
-  if (face < 0 || face >= of.len() || of[face] <= have) {
+  if face < 0 || face >= of.len() || of[face] <= have {
     return have;
   }
   return of[face];
@@ -1467,7 +1467,7 @@ function larger(have: i32, of: i32[], face: i32): i32 {
 // The largest value in `of` for the faces of the items from `first` to
 // `last`. A line with no glyph has the value of the face of its text.
 function height(p: Prepared, of: i32[], first: i32, last: i32): i32 {
-  if (p.text.faces.len() == 1) {
+  if p.text.faces.len() == 1 {
     return larger(0, of, p.text.faces[0]);
   }
   let out = 0;
@@ -1478,16 +1478,16 @@ function height(p: Prepared, of: i32[], first: i32, last: i32): i32 {
       found = true;
     }
   }
-  return if (found) { out } else { larger(0, of, face_at(p.text, p.from[first])) };
+  return if found { out } else { larger(0, of, face_at(p.text, p.from[first])) };
 }
 
 // The first box of `p` whose glyph is `g` or a later glyph.
 function box_from(p: Prepared, g: i32): i32 {
   let low = 0;
   let high = p.box_at.len();
-  while (low < high) {
+  while low < high {
     let mid = (low + high) / 2;
-    if (p.box_at[mid] < g) {
+    if p.box_at[mid] < g {
       low = mid + 1;
     } else {
       high = mid;
@@ -1501,12 +1501,12 @@ function box_from(p: Prepared, g: i32): i32 {
 function box_heights(p: Prepared, first: i32, last: i32): (i32, i32) {
   let ascent = 0;
   let descent = 0;
-  if (p.box_at.len() == 0 || last <= first) {
+  if p.box_at.len() == 0 || last <= first {
     return (ascent, descent);
   }
   let end = p.last[last - 1];
   let k = box_from(p, p.first[first]);
-  while (k < p.box_at.len() && p.box_at[k] < end) {
+  while k < p.box_at.len() && p.box_at[k] < end {
     let box = -1 - p.glyph[p.box_at[k]];
     ascent = ascent.max(p.text.sizes[3 * box + 1]);
     descent = descent.max(p.text.sizes[3 * box + 2]);
@@ -1518,32 +1518,32 @@ function box_heights(p: Prepared, first: i32, last: i32): (i32, i32) {
 // How much wider the glue of the item `i` is than its width, for a line
 // with `ratio`: its stretch or its shrink, as `ratio` selects.
 function change(p: Prepared, i: i32, ratio: f64): i32 {
-  if (p.items.kind[i] != paragraph.GLUE) {
+  if p.items.kind[i] != paragraph.GLUE {
     return 0;
   }
-  return if (ratio >= 0.0) { p.items.stretch[i] } else { p.items.shrink[i] };
+  return if ratio >= 0.0 { p.items.stretch[i] } else { p.items.shrink[i] };
 }
 
 function line_of(p: Prepared, l: paragraph.Line): Line {
-  let last = if (l.to < p.count) { l.to } else { p.count };
+  let last = if l.to < p.count { l.to } else { p.count };
   // The spaces of a line that is not justified do not change.
-  let ratio = if (p.justify) { l.ratio } else { 0.0 };
+  let ratio = if p.justify { l.ratio } else { 0.0 };
   let width = 0i64;
   let changes = 0i64;
   let from = p.from[l.from];
   let to = from;
   for i in l.from..last {
     let kind = p.items.kind[i];
-    if (kind == paragraph.BOX) {
+    if kind == paragraph.BOX {
       to = p.to[i];
     }
-    if (kind == paragraph.BOX || kind == paragraph.GLUE) {
+    if kind == paragraph.BOX || kind == paragraph.GLUE {
       width += p.items.width[i] as i64;
     }
     changes += change(p, i, ratio) as i64;
   }
   let hyphen = last < p.count && p.mark[last] != 0;
-  if (hyphen) {
+  if hyphen {
     width += p.items.width[last] as i64;
   }
   width += rounded(ratio * (changes as f64));
@@ -1567,12 +1567,12 @@ const FRACTION: i32 = 8;
 function parameters(p: Prepared, widths: i32[]): paragraph.Options {
   let most = p.breaks.emergency_stretch;
   for w in widths {
-    if (w > most) {
+    if w > most {
       most = w;
     }
   }
   let given = p.breaks.first_stretch.max(p.breaks.emergency_stretch);
-  return paragraph.Options { ...p.breaks, emergency_stretch: most, first_stretch: if (given > 0) { given } else { most / FRACTION } };
+  return paragraph.Options { ...p.breaks, emergency_stretch: most, first_stretch: if given > 0 { given } else { most / FRACTION } };
 }
 
 // The lines of the paragraph. The line `k` has the width `widths[k]`, and
@@ -1580,11 +1580,11 @@ function parameters(p: Prepared, widths: i32[]): paragraph.Options {
 // text has no line, and so does a call with no width.
 pub function (p: Prepared) lines(widths: i32[]): Line[] {
   let out: Line[] = [];
-  if (p.count == 0 || widths.len() == 0) {
+  if p.count == 0 || widths.len() == 0 {
     return out;
   }
   for l in paragraph.lines_shaped(p.items, widths, parameters(p, widths)).lines {
-    if (l.from < p.count) {
+    if l.from < p.count {
       out = out.append(line_of(p, l));
     }
   }
@@ -1637,16 +1637,16 @@ function with_piece(own q: Pieces, level: i32, first: i32, last: i32, width: i64
 
 // The level of the glyph `j`.
 function level_of(p: Prepared, j: i32): i32 {
-  return if (j < p.level.len()) { p.level[j] as i32 } else { 0 };
+  return if j < p.level.len() { p.level[j] as i32 } else { 0 };
 }
 
 // `q` with one piece for each sequence of glyphs from `a` to `b` that has
 // one level.
 function with_box(own q: Pieces, p: Prepared, a: i32, b: i32): Pieces {
   let from = a;
-  while (from < b) {
+  while from < b {
     let to = from + 1;
-    while (to < b && level_of(p, to) == level_of(p, from)) {
+    while to < b && level_of(p, to) == level_of(p, from) {
       to += 1;
     }
     q = with_piece(q, level_of(p, from), from, to, p.pen[to] - p.pen[from], 0);
@@ -1658,10 +1658,10 @@ function with_box(own q: Pieces, p: Prepared, a: i32, b: i32): Pieces {
 // The level of the last piece of `q`, or that of the paragraph of `l`.
 function last_level(q: Pieces, l: Line): i32 {
   let n = q.level.len();
-  if (n > 0) {
+  if n > 0 {
     return q.level[n - 1];
   }
-  return if (l.rtl) { 1 } else { 0 };
+  return if l.rtl { 1 } else { 0 };
 }
 
 // `q` with the space of the item `i`. The space has the level of its first
@@ -1669,10 +1669,10 @@ function last_level(q: Pieces, l: Line): i32 {
 function with_space(own q: Pieces, p: Prepared, l: Line, i: i32): Pieces {
   let width = p.items.width[i];
   let change = change(p, i, l.ratio);
-  if (width == 0 && change == 0) {
+  if width == 0 && change == 0 {
     return q;
   }
-  let level = if (p.first[i] < p.last[i]) { level_of(p, p.first[i]) } else { last_level(q, l) };
+  let level = if p.first[i] < p.last[i] { level_of(p, p.first[i]) } else { last_level(q, l) };
   return with_piece(q, level, 0, 0, width as i64, change);
 }
 
@@ -1681,14 +1681,14 @@ function pieces_of(p: Prepared, l: Line): Pieces {
   let q = Pieces { level: [], first: [], last: [], width: [], change: [] };
   for i in l.first..l.last {
     let kind = p.items.kind[i];
-    if (kind == paragraph.BOX) {
+    if kind == paragraph.BOX {
       q = with_box(q, p, p.first[i], p.last[i]);
     }
-    if (kind == paragraph.GLUE) {
+    if kind == paragraph.GLUE {
       q = with_space(q, p, l, i);
     }
   }
-  if (l.hyphen && l.last < p.count && p.mark[l.last] != 0) {
+  if l.hyphen && l.last < p.count && p.mark[l.last] != 0 {
     let level = last_level(q, l);
     q = with_piece(q, level, -1, -1, p.items.width[l.last] as i64, 0);
   }
@@ -1699,20 +1699,20 @@ function pieces_of(p: Prepared, l: Line): Pieces {
 function order_of(p: Prepared, l: Line, levels: i32[]): i32[] {
   let plain: i32[] = [];
   for k in 0..levels.len() {
-    plain = plain.append(if (p.level.len() == 0) { k } else { bidi.L });
+    plain = plain.append(if p.level.len() == 0 { k } else { bidi.L });
   }
-  if (p.level.len() == 0) {
+  if p.level.len() == 0 {
     return plain;
   }
-  return bidi.visual_order_of(plain, levels, if (l.rtl) { 1 } else { 0 });
+  return bidi.visual_order_of(plain, levels, if l.rtl { 1 } else { 0 });
 }
 
 // `g` with the glyphs from `a` to `b`, whose piece starts at `x`. With
 // `turned`, the glyphs go from right to left.
 function with_run(own g: Glyphs, p: Prepared, a: i32, b: i32, x: i64, turned: bool): Glyphs {
   for k in 0..b - a {
-    let j = if (turned) { b - 1 - k } else { a + k };
-    let before = if (turned) { p.pen[b] - p.pen[j + 1] } else { p.pen[j] - p.pen[a] };
+    let j = if turned { b - 1 - k } else { a + k };
+    let before = if turned { p.pen[b] - p.pen[j + 1] } else { p.pen[j] - p.pen[a] };
     g = with_glyph(g, p.face[j], p.glyph[j], x + before + p.dx[j] as i64, p.dy[j], p.at[j]);
   }
   return g;
@@ -1721,7 +1721,7 @@ function with_run(own g: Glyphs, p: Prepared, a: i32, b: i32, x: i64, turned: bo
 // The glyphs of the line `l` of the paragraph.
 pub function (p: Prepared) glyphs(l: Line): Glyphs {
   let g = Glyphs { faces: [], glyphs: [], xs: [], ys: [], offsets: [] };
-  if (l.first < 0 || l.last > p.count) {
+  if l.first < 0 || l.last > p.count {
     return g;
   }
   let q = pieces_of(p, l);
@@ -1729,7 +1729,7 @@ pub function (p: Prepared) glyphs(l: Line): Glyphs {
   let changes = 0i64;
   for k in order_of(p, l, q.level) {
     let x = pen + rounded(l.ratio * (changes as f64));
-    if (q.first[k] < 0) {
+    if q.first[k] < 0 {
       let face = p.mark[l.last] - 1;
       g = with_glyph(g, face, p.marks[face], x, 0, l.to);
     } else {

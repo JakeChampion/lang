@@ -20,7 +20,7 @@ function numbers(ids: i32[]): string {
 // it.
 function weight_of(c: sample.Choices, id: i32): f64 {
   for i in 0..c.ids.len() {
-    if (c.ids[i] == id) {
+    if c.ids[i] == id {
       return c.weights[i];
     }
   }
@@ -31,7 +31,7 @@ function weight_of(c: sample.Choices, id: i32): f64 {
 function set_of(c: sample.Choices): string {
   let ids: i32[] = [];
   for id in 0..ai_sample_vectors.scores().len() {
-    if (weight_of(c, id) >= 0.0) {
+    if weight_of(c, id) >= 0.0 {
       ids = ids.append(id);
     }
   }
@@ -49,11 +49,11 @@ function test_reference(): test.TestOutcome {
   let at = 0;
   for v in ai_sample_vectors.cases() {
     let c = sample.choices(ai_sample_vectors.scores(), ai_sample_vectors.seen(), options_of(v));
-    if (c.ids.len() != v.ids.len() || set_of(c) != numbers(v.ids)) {
+    if c.ids.len() != v.ids.len() || set_of(c) != numbers(v.ids) {
       bad = bad.append(at.to_string() + ": the tokens " + set_of(c));
     } else {
       for i in 0..v.ids.len() {
-        if ((weight_of(c, v.ids[i]) - v.weights[i]).abs() > 0.000001) {
+        if (weight_of(c, v.ids[i]) - v.weights[i]).abs() > 0.000001 {
           bad = bad.append(at.to_string() + ": the probability of " + v.ids[i].to_string());
         }
       }
@@ -80,7 +80,7 @@ function test_greedy(): test.TestOutcome {
   let got: i32[] = [];
   for seed in 0..8 {
     let (_, token) = sample.pick(scores, [], o, rand.rng_seed(seed as i64));
-    if (token != want) {
+    if token != want {
       got = got.append(token);
     }
   }
@@ -132,7 +132,7 @@ function test_distribution(): test.TestOutcome {
   let bad: string[] = [];
   for id in 0..scores.len() {
     let want = weight_of(c, id).max(0.0);
-    if ((counts[id] as f64 / 10000.0 - want).abs() > 0.02) {
+    if (counts[id] as f64 / 10000.0 - want).abs() > 0.02 {
       bad = bad.append(id.to_string() + ": " + counts[id].to_string());
     }
   }

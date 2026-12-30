@@ -40,15 +40,15 @@ pub function extent(at: i64, low: i32, high: i32, width: i32): bool {
 }
 
 pub function read(s: State, at: i32, width: i32, zero: half.Half): Word {
-  if (at < 0) {
+  if at < 0 {
     return identity(0, 0);
   }
-  return from_halves(s.cells[at], if (width == 64) { s.cells[at + 1] } else { zero });
+  return from_halves(s.cells[at], if width == 64 { s.cells[at + 1] } else { zero });
 }
 
 pub function put(s: State, at: i32, width: i32, w: Word): State {
   let cells = s.cells.with(at, w.low);
-  if (width == 64) {
+  if width == 64 {
     cells = cells.with(at + 1, w.high);
   }
   return State { ...s, cells: cells };

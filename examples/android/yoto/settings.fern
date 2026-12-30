@@ -55,7 +55,7 @@ function fields(): (string, Field[])[] {
 function field_for(key: string): Option[Field] {
   for section in fields() {
     for field in section.1 {
-      if (field.key == key) {
+      if field.key == key {
         return Some(field);
       }
     }
@@ -84,13 +84,13 @@ pub function light_key(key: string): bool {
 }
 
 pub function choices(key: string): Choice[] {
-  if (key == "displayDimTimeout") {
+  if key == "displayDimTimeout" {
     return [Choice { label: "1 minute", value: "60" }, Choice { label: "5 minutes", value: "300" }];
   }
-  if (key == "shutdownTimeout") {
+  if key == "shutdownTimeout" {
     return [Choice { label: "15 minutes", value: "900" }, Choice { label: "30 minutes", value: "1800" }, Choice { label: "1 hour", value: "3600" }];
   }
-  if (is_shortcut(key)) {
+  if is_shortcut(key) {
     return [
       Choice { label: "Yoto Daily", value: "3nC80/daily/<yyyymmdd>" },
       Choice { label: "Yoto Radio", value: "3nC80/radio-day/01" },
@@ -117,15 +117,15 @@ pub function setting_value(config: api.PlayerConfig, draft: Map[string, string],
 
 pub function choice_caption(key: string, value: string, cards: api.Card[]): string {
   for item in choices(key) {
-    if (item.value == value) {
+    if item.value == value {
       return item.label;
     }
   }
-  if (key == "clockFace" && value == "digital-sun") {
+  if key == "clockFace" && value == "digital-sun" {
     return "Digital clock with sun and moon";
   }
-  if (key == "locale") {
-    match (value) {
+  if key == "locale" {
+    match value {
       "en" => {
         return "English";
       },
@@ -138,16 +138,16 @@ pub function choice_caption(key: string, value: string, cards: api.Card[]): stri
       _ => {}
     }
   }
-  if (is_shortcut(key)) {
-    if (value.len() == 0) {
+  if is_shortcut(key) {
+    if value.len() == 0 {
       return "No shortcut";
     }
     let parts = value.split("/");
-    if (parts.len() == 3) {
+    if parts.len() == 3 {
       for card in cards {
-        if (card.id == parts[0]) {
+        if card.id == parts[0] {
           for track in card.tracks {
-            if (track.chapter_key == parts[1] && track.track_key == parts[2] && track.title != card.title) {
+            if track.chapter_key == parts[1] && track.track_key == parts[2] && track.title != card.title {
               return card.title + " · " + track.title;
             }
           }
@@ -157,12 +157,12 @@ pub function choice_caption(key: string, value: string, cards: api.Card[]): stri
     }
     return "Custom shortcut";
   }
-  if (key == "displayDimTimeout" || key == "shutdownTimeout") {
+  if key == "displayDimTimeout" || key == "shutdownTimeout" {
     if let Ok(seconds) = value.parse[i32]() {
-      if (seconds > 0 && seconds % 3600 == 0) {
+      if seconds > 0 && seconds % 3600 == 0 {
         return (seconds / 3600).to_string() + " hours";
       }
-      if (seconds > 0 && seconds % 60 == 0) {
+      if seconds > 0 && seconds % 60 == 0 {
         return (seconds / 60).to_string() + " minutes";
       }
       return seconds.to_string() + " seconds";
@@ -172,9 +172,9 @@ pub function choice_caption(key: string, value: string, cards: api.Card[]): stri
 }
 
 function as_text(value: json.JsonValue): string {
-  match (value) {
+  match value {
     json.JBool(on) => {
-      return if (on) { "1" } else { "0" };
+      return if on { "1" } else { "0" };
     },
     json.JString(text) | json.JNumber(text) => {
       return text;
@@ -186,7 +186,7 @@ function as_text(value: json.JsonValue): string {
 }
 
 function original(config: api.PlayerConfig, key: string): Option[json.JsonValue] {
-  if (key == "name") {
+  if key == "name" {
     return Some(json.JString(config.name));
   }
   return json.get[json.JsonValue](config.values, key);
@@ -194,7 +194,7 @@ function original(config: api.PlayerConfig, key: string): Option[json.JsonValue]
 
 function clock_time(s: string): bool {
   let parts = s.split(":");
-  if (parts.len() != 2 || parts[0].len() != 2 || parts[1].len() != 2) {
+  if parts.len() != 2 || parts[0].len() != 2 || parts[1].len() != 2 {
     return false;
   }
   let h = parts[0].parse[i32]().unwrap_or(-1);
@@ -204,7 +204,7 @@ function clock_time(s: string): bool {
 
 function valid(field: Field, text: string): bool {
   let n = text.parse[i32]().unwrap_or(-1);
-  match (field.kind) {
+  match field.kind {
     Text => {
       return text.len() > 0 && text.len() <= 80;
     },
@@ -245,15 +245,15 @@ pub function changes(config: api.PlayerConfig, draft: Map[string, string]): Resu
     for field in section.1 {
       if let (Some(old), Some(raw)) = (original(config, field.key), draft.get(field.key)) {
         let text = raw.trim();
-        if (text == as_text(old)) {
+        if text == as_text(old) {
           continue;
         }
-        if (!valid(field, text)) {
+        if !valid(field, text) {
           return Err("Check " + field.label.to_lower() + ".");
         }
-        let value = match (old) {
+        let value = match old {
           json.JBool(_) => json.JBool(text == "1"),
-          json.JNumber(_) => if (text.parse[i32]().is_ok()) { json.JNumber(text.parse[i32]().unwrap_or(0).to_string()) } else { json.JString(text) },
+          json.JNumber(_) => if text.parse[i32]().is_ok() { json.JNumber(text.parse[i32]().unwrap_or(0).to_string()) } else { json.JString(text) },
           _ => json.JString(text),
         };
         out = out.append((field.key, value));
@@ -262,7 +262,7 @@ pub function changes(config: api.PlayerConfig, draft: Map[string, string]): Resu
   }
   if let (Some(old), Some(raw)) = (json.get_array(config.values, "alarms"), draft.get("alarms")) {
     if let Ok(json.JArray(next)) = json.parse(raw) {
-      if (json.encode(json.JArray(old)) != json.encode(json.JArray(next))) {
+      if json.encode(json.JArray(old)) != json.encode(json.JArray(next)) {
         out = out.append(("alarms", json.JArray(next)));
       }
     }
@@ -285,13 +285,13 @@ function field_view[M](field: Field, value: string, edit: (string, string) => M)
     let yes = if let ClockFormat = field.kind { "24" } else { "1" };
     let no = if let ClockFormat = field.kind { "12" } else { "0" };
     let on = value == yes;
-    return ui.row([ui.text[M](label).wide(), ui.toggle(on, label, edit(key, if (on) { no } else { yes }))]).aligned(ui.CENTER).height(48.0);
+    return ui.row([ui.text[M](label).wide(), ui.toggle(on, label, edit(key, if on { no } else { yes }))]).aligned(ui.CENTER).height(48.0);
   }
   if let Brightness | Limit = field.kind {
     let max = if let Limit = field.kind { 16 } else { 100 };
     let at = value.parse[i32]().unwrap_or(max).min(max).max(0);
     let head: ui.El[M][] = [ui.text[M](label).wide(), ui.text[M](value).colored(ui.MUTED)];
-    if ((key == "dayDisplayBrightness" || key == "nightDisplayBrightness") && value != "auto") {
+    if (key == "dayDisplayBrightness" || key == "nightDisplayBrightness") && value != "auto" {
       head = head.append(ui.text_button("Auto", edit(key, "auto")));
     }
     return ui.column([
@@ -312,7 +312,7 @@ function field_view[M](field: Field, value: string, edit: (string, string) => M)
 // below stays as it is.
 pub function dimmed(from: string, step: i32, target: i32): string {
   let start = from.parse[i32]().unwrap_or(100);
-  if (start <= target) {
+  if start <= target {
     return from;
   }
   return (start - step).max(target).to_string();
@@ -329,7 +329,7 @@ pub function dim_steps(from: string, target: i32): i32 {
 pub function shifted_time(value: string, minutes: i32): string {
   let parts = value.trim().split(":");
   let at = 420;
-  if (parts.len() == 2) {
+  if parts.len() == 2 {
     at = parts[0].parse[i32]().unwrap_or(7) * 60 + parts[1].parse[i32]().unwrap_or(0);
   }
   let total = ((at + minutes) % 1440 + 1440) % 1440;
@@ -365,34 +365,34 @@ pub function alarm_change(config: api.PlayerConfig, draft: Map[string, string], 
     return Err("Alarm settings are unavailable on this player.");
   };
   let next = items;
-  match (edit) {
+  match edit {
     Add => {
       let time = draft.get("alarm-time").unwrap_or("07:00").trim();
       let days = draft.get("alarm-days").unwrap_or("1111111").trim();
       let card = draft.get("alarm-card").unwrap_or("").trim();
       let volume = draft.get("alarm-volume").unwrap_or("5").parse[i32]().unwrap_or(-1);
-      if (items.len() == 10) {
+      if items.len() == 10 {
         return Err("This player already has ten alarms.");
       }
-      if (!clock_time(time) || !card.is_ascii_alphanumeric() || volume < 0 || volume > 8) {
+      if !clock_time(time) || !card.is_ascii_alphanumeric() || volume < 0 || volume > 8 {
         return Err("Enter a time, a card ID, and an alarm volume from 0 to 8.");
       }
-      if (days.len() != 7 || days.replace("1", "").replace("0", "").len() > 0 || days == "0000000") {
+      if days.len() != 7 || days.replace("1", "").replace("0", "").len() > 0 || days == "0000000" {
         return Err("Select at least one day for the alarm.");
       }
       next = next.append(json.JString(days + "," + time + "," + card + ",,," + volume.to_string() + ",1"));
     },
     Remove(i) => {
-      if (i >= 0 && i < next.len()) {
+      if i >= 0 && i < next.len() {
         next = next.take(i).concat(next.drop(i + 1));
       }
     },
     Toggle(i) => {
-      if (i >= 0 && i < next.len()) {
+      if i >= 0 && i < next.len() {
         if let json.JString(wire) = next[i] {
           let parts = wire.split(",");
-          if (parts.len() == 7) {
-            let mark = if (parts[6] == "1") { "0" } else { "1" };
+          if parts.len() == 7 {
+            let mark = if parts[6] == "1" { "0" } else { "1" };
             next = next.with(i, json.JString(parts.with(6, mark).join(",")));
           }
         }
@@ -418,14 +418,14 @@ pub function controls[M](config: api.PlayerConfig, draft: Map[string, string], c
         }
       }
     }
-    if (rows.len() > 0) {
+    if rows.len() > 0 {
       out = out.append(ui.card([look_ui.heading[M](section.0)].concat(rows)).spaced(10.0).wide());
     }
   }
-  if (config.timezone.len() > 0) {
+  if config.timezone.len() > 0 {
     out = out.append(ui.text[M]("Time zone · " + config.timezone).colored(ui.MUTED));
   }
-  if (config.version.len() > 0) {
+  if config.version.len() > 0 {
     out = out.append(ui.text[M]("Yoto OS · " + config.version).colored(ui.MUTED));
   }
   return out;

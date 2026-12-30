@@ -20,17 +20,17 @@ function main(): i32 {
   let failed: string[] = [];
   // A three-address ISA lets the result share the register of the right operand.
   let three = probe(4, false);
-  if (three.reg_of[2] < 0 || three.reg_of[2] != three.reg_of[1]) {
+  if three.reg_of[2] < 0 || three.reg_of[2] != three.reg_of[1] {
     failed = failed.append("three-address share");
   }
   // A two-address ISA puts the result in a free register.
   let two = probe(4, true);
-  if (two.reg_of[2] < 0 || two.reg_of[2] == two.reg_of[1] || two.reg_of[2] == two.reg_of[0]) {
+  if two.reg_of[2] < 0 || two.reg_of[2] == two.reg_of[1] || two.reg_of[2] == two.reg_of[0] {
     failed = failed.append("two-address free register");
   }
   // With no free register, the result shares the right operand's register and does not spill.
   let full = probe(2, true);
-  if (full.reg_of[2] < 0 || full.reg_of[2] != full.reg_of[1]) {
+  if full.reg_of[2] < 0 || full.reg_of[2] != full.reg_of[1] {
     failed = failed.append("two-address full");
   }
   for name in failed {

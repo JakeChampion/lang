@@ -38,7 +38,7 @@ pub struct Seal { ident: string, info_plist: u8[], resources: u8[], entitlements
 // The identity of the PEM certificate chain and the PEM key.
 pub function identity_of(chain_pem: string, key_pem: string): Result[Identity, string] {
   let chain: u8[][] = [];
-  match (pem.certificates(chain_pem)) {
+  match pem.certificates(chain_pem) {
     Ok(c) => {
       chain = c;
     },
@@ -46,16 +46,16 @@ pub function identity_of(chain_pem: string, key_pem: string): Result[Identity, s
       return Err(e.message());
     }
   }
-  if (chain.len() == 0) {
+  if chain.len() == 0 {
     return Err("the certificate file has no certificate");
   }
-  let leaf = match (x509.parse(chain[0])) {
+  let leaf = match x509.parse(chain[0]) {
     Ok(c) => c,
     Err(e) => {
       return Err(e.message());
     },
   };
-  match (identity.rsa_private_key_from_pem(key_pem)) {
+  match identity.rsa_private_key_from_pem(key_pem) {
     Ok(k) => {
       return Ok(Identity { chain: chain, leaf: leaf, key: RsaSigner(k) });
     },
@@ -64,9 +64,9 @@ pub function identity_of(chain_pem: string, key_pem: string): Result[Identity, s
       return Err(e.message());
     }
   }
-  match (identity.private_key_from_pem(key_pem)) {
+  match identity.private_key_from_pem(key_pem) {
     Ok(k) => {
-      if (k.scheme() != P256_SCHEME) {
+      if k.scheme() != P256_SCHEME {
         return Err("a code signing key is RSA or ECDSA on P-256");
       }
       return Ok(Identity { chain: chain, leaf: leaf, key: EcSigner(k) });
@@ -141,7 +141,7 @@ pub const RUNTIME: i64 = 65536;
 // The length of the code directory that `code_directory` makes.
 function code_directory_len(code_limit: i32, ident: string, team: string, n_special: i32, page_shift: i32): i32 {
   let n = 88 + ident.len() + 1 + 32 * n_special + 32 * (code_limit + (1 << page_shift) - 1 >> page_shift);
-  if (team.len() > 0) {
+  if team.len() > 0 {
     n += team.len() + 1;
   }
   return n;
@@ -156,7 +156,7 @@ pub function code_directory(image: [u8], code_limit: i32, exec_limit: i64, ident
   let ident_off = 88;
   let team_off = 0;
   let after = ident_off + ident.len() + 1;
-  if (team.len() > 0) {
+  if team.len() > 0 {
     team_off = after;
     after += team.len() + 1;
   }
@@ -181,13 +181,13 @@ pub function code_directory(image: [u8], code_limit: i32, exec_limit: i64, ident
   out = be64(out, exec_limit);
   out = be64(out, 1i64);
   out = util.put_u8(util.append_bytes(out, ident.as_bytes()), 0);
-  if (team.len() > 0) {
+  if team.len() > 0 {
     out = util.put_u8(util.append_bytes(out, team.as_bytes()), 0);
   }
   let k = special.len();
-  while (k >= 1) {
+  while k >= 1 {
     let h = special[k - 1];
-    if (h.len() == 0) {
+    if h.len() == 0 {
       out = util.append_bytes(out, __alloc_u8(32));
     } else {
       out = util.append_bytes(out, h);
@@ -196,7 +196,7 @@ pub function code_directory(image: [u8], code_limit: i32, exec_limit: i64, ident
   }
   for p in 0..n_code {
     let end = (p + 1) * page;
-    if (end > code_limit) {
+    if end > code_limit {
       end = code_limit;
     }
     out = util.append_bytes(out, crypto.sha256(image[p * page:end]));
@@ -231,7 +231,7 @@ const ISSUER: i64 = 1;
 // The bytes of a data argument: the length, and the bytes up to a multiple of 4.
 function data(out: u8[], b: [u8]): u8[] {
   out = util.append_bytes(be32(out, b.len() as i64), b);
-  while (out.len() % 4 != 0) {
+  while out.len() % 4 != 0 {
     out = util.put_u8(out, 0);
   }
   return out;
@@ -286,10 +286,10 @@ const DEVELOPMENT_ISSUER: string = "1.2.840.113635.100.6.2.1";
 // certificate gives a requirement on the SHA-1 hash of the leaf.
 pub function designated(ident: string, id: Identity): u8[] {
   let leaf = id.leaf;
-  if (has_extension(leaf, DEVELOPER_ID_LEAF)) {
+  if has_extension(leaf, DEVELOPER_ID_LEAF) {
     return all([ident_term(ident), be32([], OP_APPLE_GENERIC_ANCHOR), cert_oid_exists(ISSUER, DEVELOPER_ID_ISSUER), cert_oid_exists(LEAF, DEVELOPER_ID_LEAF), cert_field_equal(LEAF, "subject.OU", team_of(leaf))]);
   }
-  if (has_extension(leaf, DEVELOPMENT_LEAF)) {
+  if has_extension(leaf, DEVELOPMENT_LEAF) {
     return all([ident_term(ident), be32([], OP_APPLE_GENERIC_ANCHOR), cert_field_equal(LEAF, "subject.CN", leaf.subject.common_name), cert_oid_exists(ISSUER, DEVELOPMENT_ISSUER)]);
   }
   return all([ident_term(ident), data(be32(be32([], OP_ANCHOR_HASH), LEAF), crypto.sha1(id.chain[0]))]);
@@ -298,7 +298,7 @@ pub function designated(ident: string, id: Identity): u8[] {
 // The requirements blob with the designated requirement `expr`, or with no
 // requirement when `expr` is empty.
 pub function requirements(expr: [u8]): u8[] {
-  if (expr.len() == 0) {
+  if expr.len() == 0 {
     return blob(REQUIREMENTS, be32([], 0i64));
   }
   let req = blob(REQUIREMENT, util.append_bytes(be32([], 1i64), expr));
@@ -315,7 +315,7 @@ function has_extension(c: x509.Certificate, oid: string): bool {
 // The team identifier of a certificate from Apple: the organizational unit
 // of the subject. Another certificate has none.
 pub function team_of(c: x509.Certificate): string {
-  if (!has_extension(c, DEVELOPER_ID_LEAF) && !has_extension(c, DEVELOPMENT_LEAF)) {
+  if !has_extension(c, DEVELOPER_ID_LEAF) && !has_extension(c, DEVELOPMENT_LEAF) {
     return "";
   }
   return name_field(c.subject.raw, "2.5.4.11");
@@ -337,9 +337,9 @@ function name_field(raw: [u8], oid: string): string {
       let Ok(parts) = der.children(raw, pair) else {
         return "";
       };
-      if (parts.len() == 2) {
+      if parts.len() == 2 {
         if let Ok(name) = der.oid(raw, parts[0]) {
-          if (name == oid) {
+          if name == oid {
             if let Ok(text) = der.text(raw, parts[1]) {
               return text;
             }
@@ -369,10 +369,10 @@ pub function escaped(s: string): string {
 pub function sorted_names(names: string[]): string[] {
   let out: string[] = [];
   for n in names {
-    if (!util.has_str(out, n)) {
+    if !util.has_str(out, n) {
       out = out.append(n);
       let i = out.len() - 1;
-      while (i > 0 && out[i] < out[i - 1]) {
+      while i > 0 && out[i] < out[i - 1] {
         let t = out[i];
         out = out.with(i, out[i - 1]).with(i - 1, t);
         i -= 1;
@@ -421,7 +421,7 @@ function sorted(parts: u8[][]): u8[][] {
   for p in parts {
     out = out.append(p);
     let i = out.len() - 1;
-    while (i > 0 && bytes_less(out[i], out[i - 1])) {
+    while i > 0 && bytes_less(out[i], out[i - 1]) {
       let t = out[i];
       out = out.with(i, out[i - 1]).with(i - 1, t);
       i -= 1;
@@ -433,7 +433,7 @@ function sorted(parts: u8[][]): u8[][] {
 function bytes_less(a: [u8], b: [u8]): bool {
   let n = a.len().min(b.len());
   for i in 0..n {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return a[i] < b[i];
     }
   }
@@ -457,7 +457,7 @@ function signed_attributes(cd: [u8]): u8[][] {
 
 // The INTEGER of the unsigned big-endian `n`.
 function integer(n: [u8]): u8[] {
-  if (n.len() > 0 && n[0] >= 128u8) {
+  if n.len() > 0 && n[0] >= 128u8 {
     return derout.der(2, util.append_bytes([0 as u8], n));
   }
   return derout.der(2, n);
@@ -465,9 +465,9 @@ function integer(n: [u8]): u8[] {
 
 // The signature of `msg` and its AlgorithmIdentifier.
 function sign(key: Key, msg: [u8]): Result[(u8[], u8[]), string] {
-  match (key) {
+  match key {
     RsaSigner(k) => {
-      match (k.sign_pkcs1v15(sha2.Sha256, msg)) {
+      match k.sign_pkcs1v15(sha2.Sha256, msg) {
         Ok(sig) => {
           return Ok((sig, derout.seq([derout.object_id("1.2.840.113549.1.1.1"), derout.der(5, [])])));
         },
@@ -477,7 +477,7 @@ function sign(key: Key, msg: [u8]): Result[(u8[], u8[]), string] {
       }
     },
     EcSigner(k) => {
-      match (k.sign(P256_SCHEME, msg)) {
+      match k.sign(P256_SCHEME, msg) {
         Ok(sig) => {
           return Ok((sig, derout.seq([derout.object_id("1.2.840.10045.4.3.2")])));
         },
@@ -491,9 +491,9 @@ function sign(key: Key, msg: [u8]): Result[(u8[], u8[]), string] {
 
 // True when the public key of the leaf verifies `sig` of `msg`.
 function leaf_verifies(leaf: x509.Certificate, msg: [u8], sig: [u8]): bool {
-  match (leaf.key) {
+  match leaf.key {
     x509.PublicKey.RsaKey(n, e) => {
-      match (rsa.public_key(n, e)) {
+      match rsa.public_key(n, e) {
         Ok(k) => {
           return k.verify_pkcs1v15(sha2.Sha256, msg, sig);
         },
@@ -503,7 +503,7 @@ function leaf_verifies(leaf: x509.Certificate, msg: [u8], sig: [u8]): bool {
       }
     },
     x509.PublicKey.EcKey(curve, point) => {
-      match (ecdsa.public_key(curve, point)) {
+      match ecdsa.public_key(curve, point) {
         Ok(k) => {
           return k.verify(sha2.Sha256, msg, sig);
         },
@@ -526,7 +526,7 @@ function cms(cd: [u8], id: Identity): Result[u8[], string] {
   let attrs = signed_attributes(cd);
   let to_sign = derout.joined(49, attrs);
   let (sig, algorithm) = sign(id.key, to_sign)?;
-  if (!leaf_verifies(id.leaf, to_sign, sig)) {
+  if !leaf_verifies(id.leaf, to_sign, sig) {
     return Err("the key is not the key of the first certificate");
   }
   let signer = derout.seq([
@@ -580,37 +580,37 @@ const LC_SEGMENT_64: i64 = 0x19;
 const LC_CODE_SIGNATURE: i64 = 0x1d;
 
 function layout(image: [u8]): Result[Layout, string] {
-  if (image.len() < 32 || le32_at(image, 0) != MH_MAGIC_64) {
+  if image.len() < 32 || le32_at(image, 0) != MH_MAGIC_64 {
     return Err("not a 64-bit Mach-O executable");
   }
   let n = le32_at(image, 16) as i32;
   let at = 32;
   let l = Layout { sig_cmd: -1, code_limit: 0, linkedit_cmd: -1, linkedit_off: 0i64, text_size: 0i64 };
   for i in 0..n {
-    if (at + 8 > image.len()) {
+    if at + 8 > image.len() {
       return Err("a load command is past the end of the file");
     }
     let cmd = le32_at(image, at);
     let size = le32_at(image, at + 4) as i32;
-    let least = if (cmd == LC_SEGMENT_64) { 72 } else if (cmd == LC_CODE_SIGNATURE) { 16 } else { 8 };
-    if (size < least || at + size > image.len()) {
+    let least = if cmd == LC_SEGMENT_64 { 72 } else if cmd == LC_CODE_SIGNATURE { 16 } else { 8 };
+    if size < least || at + size > image.len() {
       return Err("a load command has a size that is not valid");
     }
-    if (cmd == LC_CODE_SIGNATURE) {
+    if cmd == LC_CODE_SIGNATURE {
       l = Layout { ...l, sig_cmd: at, code_limit: le32_at(image, at + 8) as i32 };
     }
-    if (cmd == LC_SEGMENT_64) {
+    if cmd == LC_SEGMENT_64 {
       let name = image[at + 8:at + 24];
-      if (segment_is(name, "__LINKEDIT")) {
+      if segment_is(name, "__LINKEDIT") {
         l = Layout { ...l, linkedit_cmd: at, linkedit_off: le64_at(image, at + 40) };
       }
-      if (segment_is(name, "__TEXT")) {
+      if segment_is(name, "__TEXT") {
         l = Layout { ...l, text_size: le64_at(image, at + 48) };
       }
     }
     at += size;
   }
-  if (l.sig_cmd < 0 || l.linkedit_cmd < 0 || l.code_limit <= 0 || l.code_limit > image.len()) {
+  if l.sig_cmd < 0 || l.linkedit_cmd < 0 || l.code_limit <= 0 || l.code_limit > image.len() {
     return Err("the executable has no code signature to replace");
   }
   return Ok(l);
@@ -618,8 +618,8 @@ function layout(image: [u8]): Result[Layout, string] {
 
 function segment_is(name: [u8], want: string): bool {
   for i in 0..16 {
-    let c = if (i < want.len()) { want[i] } else { 0u8 };
-    if (name[i] != c) {
+    let c = if i < want.len() { want[i] } else { 0u8 };
+    if name[i] != c {
       return false;
     }
   }
@@ -629,7 +629,7 @@ function segment_is(name: [u8], want: string): bool {
 // The hashes of the special slots up to the last one with content.
 function trimmed(special: u8[][]): u8[][] {
   let n = special.len();
-  while (n > 0 && special[n - 1].len() == 0) {
+  while n > 0 && special[n - 1].len() == 0 {
     n -= 1;
   }
   let out: u8[][] = [];
@@ -654,7 +654,7 @@ pub function adhoc(image: [u8], code_limit: i32, exec_limit: i64, ident: string)
 // `seal`, signed by `id`, or ad hoc with no identity.
 pub function sign_image(image: [u8], seal: Seal, id: Option[Identity]): Result[u8[], string] {
   let l = layout(image)?;
-  let flags = if (seal.hardened) { RUNTIME } else { 0i64 };
+  let flags = if seal.hardened { RUNTIME } else { 0i64 };
   let team = "";
   let req: u8[] = [];
   if let Some(who) = id {
@@ -668,7 +668,7 @@ pub function sign_image(image: [u8], seal: Seal, id: Option[Identity]): Result[u
   let rest: u8[][] = [reqs];
   let rest_slots = [2];
   let special: u8[][] = [seal.info_plist, crypto.sha256(reqs), seal.resources];
-  if (seal.entitlements.len() > 0) {
+  if seal.entitlements.len() > 0 {
     let xml = blob(ENTITLEMENTS, entitlements_xml(seal.entitlements).as_bytes());
     let derb = blob(DER_ENTITLEMENTS, entitlements_der(seal.entitlements));
     rest = rest.append(xml).append(derb);
@@ -706,7 +706,7 @@ pub function sign_image(image: [u8], seal: Seal, id: Option[Identity]): Result[u
     slots = slots.append(65536);
   }
   let sb = superblob(slots, blobs);
-  if (sb.len() > size) {
+  if sb.len() > size {
     return Err("the signature is larger than the space for it");
   }
   out = util.append_bytes(out, sb);

@@ -145,9 +145,9 @@ const MTU: i32 = 72;
 
 // The Bluetooth LE event in the event `e` of the loop, or None.
 pub function event(e: android.Event): Option[Event] {
-  match (e) {
+  match e {
     android.Posted(kind, arg) => {
-      if (kind < FOUND || kind > MTU) {
+      if kind < FOUND || kind > MTU {
         return None;
       }
       return decode(kind, android.taken_text(arg));
@@ -181,7 +181,7 @@ function discovered_text(address: string, status: i32, found: Characteristic[]):
 // has one arm for each event.
 // fern-lint: allow cyclomatic-complexity
 pub function encode(ev: Event): (i32, string) {
-  match (ev) {
+  match ev {
     Found(d) => {
       return (FOUND, d.address + "\t" + d.rssi.to_string() + "\t" + url.encode(d.name) + "\t" + d.services.join(","));
     },
@@ -235,7 +235,7 @@ function target_of(f: string[]): Target {
 }
 
 function uuids_of(s: string): string[] {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return [];
   }
   return s.split(",");
@@ -249,14 +249,14 @@ function found_of(f: string[]): Option[Event] {
 function discovered_of(text: string): Option[Event] {
   let lines: string[] = text.split("\n");
   let head: string[] = lines[0].split("\t");
-  if (head.len() != 2) {
+  if head.len() != 2 {
     return None;
   }
   let status = number(head[1])?;
   let found: Characteristic[] = [];
   for k in 1..lines.len() {
     let f: string[] = lines[k].split("\t");
-    if (f.len() != 4) {
+    if f.len() != 4 {
       return None;
     }
     found = found.append(Characteristic { service: f[0], uuid: f[1], properties: number(f[3])?, descriptors: uuids_of(f[2]) });
@@ -267,13 +267,13 @@ function discovered_of(text: string): Option[Event] {
 // An event of a characteristic: the three fields of the target, then the
 // status, the value, or both.
 function target_event(kind: i32, f: string[]): Option[Event] {
-  if (kind == READ) {
+  if kind == READ {
     return Some(Read(target_of(f), number(f[3])?, bytes_of(f[4])?));
   }
-  if (kind == CHANGED) {
+  if kind == CHANGED {
     return Some(Changed(target_of(f), bytes_of(f[3])?));
   }
-  if (kind == WRITTEN) {
+  if kind == WRITTEN {
     return Some(Written(target_of(f), number(f[3])?));
   }
   return Some(Subscribed(target_of(f), number(f[3])?));
@@ -281,10 +281,10 @@ function target_event(kind: i32, f: string[]): Option[Event] {
 
 // An event of a link: the address, then the numbers of the event.
 function link_event(kind: i32, f: string[]): Option[Event] {
-  if (kind == CONNECTED) {
+  if kind == CONNECTED {
     return Some(Connected(f[0]));
   }
-  if (kind == DISCONNECTED) {
+  if kind == DISCONNECTED {
     return Some(Disconnected(f[0], number(f[1])?));
   }
   return Some(Mtu(f[0], number(f[1])?, number(f[2])?));
@@ -297,23 +297,23 @@ const FIELDS: i32[] = [4, 1, 1, 2, 0, 5, 4, 4, 4, 3];
 // The event of the message with `kind` and `text`, or None when the text
 // is not what `encode` writes for that kind.
 pub function decode(kind: i32, text: string): Option[Event] {
-  if (kind < FOUND || kind > MTU) {
+  if kind < FOUND || kind > MTU {
     return None;
   }
-  if (kind == DISCOVERED) {
+  if kind == DISCOVERED {
     return discovered_of(text);
   }
   let f: string[] = text.split("\t");
-  if (f.len() != FIELDS[kind - FOUND]) {
+  if f.len() != FIELDS[kind - FOUND] {
     return None;
   }
-  if (kind == FOUND) {
+  if kind == FOUND {
     return found_of(f);
   }
-  if (kind == SCAN_FAILED) {
+  if kind == SCAN_FAILED {
     return Some(ScanFailed(number(f[0])?));
   }
-  if (kind >= READ && kind <= SUBSCRIBED) {
+  if kind >= READ && kind <= SUBSCRIBED {
     return target_event(kind, f);
   }
   return link_event(kind, f);
@@ -337,7 +337,7 @@ pub struct Radio { adapter: jni.Global, on_scan: jni.Global, on_gatt: jni.Global
 // The runtime permissions that this module needs on a device of API level
 // `sdk`.
 pub function permissions(sdk: i32): string[] {
-  if (sdk >= 31) {
+  if sdk >= 31 {
     return ["android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT"];
   }
   return ["android.permission.ACCESS_FINE_LOCATION"];
@@ -363,7 +363,7 @@ function new_object(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
 // A global reference to `ref`, or None when the VM refuses it.
 function global(e: jni.Env, ref: usize): Option[jni.Global] {
   let kept = jni.new_global_ref(e, ref);
-  if (kept.is_null()) {
+  if kept.is_null() {
     jni.exception_clear(e);
     return None;
   }
@@ -389,11 +389,11 @@ function kept(e: jni.Env, adapter: usize, on_scan: usize, on_gatt: usize): Optio
 
 function opened(e: jni.Env, c: bindings.Classes, activity: bindings.Context): Result[Option[Radio], jni.JavaError] {
   let service = c.context.get_system_service(e, activity, "bluetooth")?;
-  if (service.is_null()) {
+  if service.is_null() {
     return Ok(None);
   }
   let adapter = c.bluetooth_manager.get_adapter(e, bindings.BluetoothManager { ref: service.ref })?;
-  if (adapter.is_null()) {
+  if adapter.is_null() {
     return Ok(None);
   }
   let on_scan = new_object(e, c, activity, "dev.fern.android.BleScan")?;
@@ -405,7 +405,7 @@ function opened(e: jni.Env, c: bindings.Classes, activity: bindings.Context): Re
 // Call it on the loop thread.
 pub function open(ctx: usize): Option[Radio] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -471,7 +471,7 @@ function filters(e: jni.Env, c: bindings.Classes, services: string[]): Result[bi
 
 function started(e: jni.Env, c: bindings.Classes, r: Radio, services: string[], mode: i32): Result[bool, jni.JavaError] {
   let scanner = c.bluetooth_adapter.get_bluetooth_le_scanner(e, adapter_of(r))?;
-  if (scanner.is_null()) {
+  if scanner.is_null() {
     return Ok(false);
   }
   let list = filters(e, c, services)?;
@@ -489,7 +489,7 @@ function started(e: jni.Env, c: bindings.Classes, r: Radio, services: string[], 
 // when a UUID is not valid.
 pub function scan(ctx: usize, r: Radio, services: string[], mode: i32): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 16 + 4 * services.len())) {
+  if !jni.push_local_frame(e, 16 + 4 * services.len()) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -505,7 +505,7 @@ pub function scan(ctx: usize, r: Radio, services: string[], mode: i32): bool {
 
 function stopped(e: jni.Env, c: bindings.Classes, r: Radio): Result[(), jni.JavaError] {
   let scanner = c.bluetooth_adapter.get_bluetooth_le_scanner(e, adapter_of(r))?;
-  if (scanner.is_null()) {
+  if scanner.is_null() {
     return Ok(());
   }
   return c.bluetooth_le_scanner.stop_scan(e, scanner, scan_callback(r));
@@ -514,7 +514,7 @@ function stopped(e: jni.Env, c: bindings.Classes, r: Radio): Result[(), jni.Java
 // Stops the scan. It does nothing when no scan runs.
 pub function stop_scan(ctx: usize, r: Radio): () {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 8)) {
+  if !jni.push_local_frame(e, 8) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -544,7 +544,7 @@ function gatt_of(l: Link): bindings.BluetoothGatt {
 function connected(e: jni.Env, c: bindings.Classes, activity: bindings.Context, r: Radio, address: string, auto: bool): Result[Option[Link], jni.JavaError] {
   let device = c.bluetooth_adapter.get_remote_device(e, adapter_of(r), address)?;
   let gatt = c.bluetooth_device.connect_gatt(e, device, activity, auto, bindings.BluetoothGattCallback { ref: r.on_gatt.ref }, TRANSPORT_LE)?;
-  if (gatt.is_null()) {
+  if gatt.is_null() {
     return Ok(None);
   }
   let Some(ref) = global(e, gatt.ref) else {
@@ -560,7 +560,7 @@ function connected(e: jni.Env, c: bindings.Classes, activity: bindings.Context, 
 // when the address is not valid or without the permission.
 pub function connect(ctx: usize, r: Radio, address: string, auto: bool): Option[Link] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 16)) {
+  if !jni.push_local_frame(e, 16) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -614,11 +614,11 @@ const WRITE_DEFAULT: i32 = 2;
 // `Discovered`.
 function characteristic(e: jni.Env, c: bindings.Classes, l: Link, service: string, uuid: string): Result[bindings.BluetoothGattCharacteristic, jni.JavaError] {
   let found = c.bluetooth_gatt.get_service(e, gatt_of(l), c.uuid.from_string(e, service)?)?;
-  if (found.is_null()) {
+  if found.is_null() {
     return Err(jni.absent("service " + service));
   }
   let ch = c.bluetooth_gatt_service.get_characteristic(e, found, c.uuid.from_string(e, uuid)?)?;
-  if (ch.is_null()) {
+  if ch.is_null() {
     return Err(jni.absent("characteristic " + uuid));
   }
   return Ok(ch);
@@ -637,7 +637,7 @@ function java_bytes(e: jni.Env, value: [u8]): Result[jni.Object, jni.JavaError] 
 // frame of local references. It is false when the operation fails.
 function operation(ctx: usize, run: (jni.Env, bindings.Classes) => Result[bool, jni.JavaError]): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 16)) {
+  if !jni.push_local_frame(e, 16) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -704,7 +704,7 @@ pub function read(ctx: usize, l: Link, service: string, uuid: string): bool {
 function written(e: jni.Env, c: bindings.Classes, l: Link, t: Target, value: [u8], response: bool): Result[bool, jni.JavaError] {
   let ch = characteristic(e, c, l, t.service, t.characteristic)?;
   let set = c.bluetooth_gatt_characteristic.set_value(e, ch, java_bytes(e, value)?)?;
-  c.bluetooth_gatt_characteristic.set_write_type(e, ch, if (response) { WRITE_DEFAULT } else { WRITE_NO_RESPONSE })?;
+  c.bluetooth_gatt_characteristic.set_write_type(e, ch, if response { WRITE_DEFAULT } else { WRITE_NO_RESPONSE })?;
   return c.bluetooth_gatt.write_characteristic(e, gatt_of(l), ch);
 }
 
@@ -713,7 +713,7 @@ function written(e: jni.Env, c: bindings.Classes, l: Link, t: Target, value: [u8
 // follows.
 pub function write(ctx: usize, l: Link, service: string, uuid: string, value: [u8], response: bool): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 16)) {
+  if !jni.push_local_frame(e, 16) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -730,10 +730,10 @@ pub function write(ctx: usize, l: Link, service: string, uuid: string, value: [u
 // The value of the descriptor that turns the notifications or the
 // indications of a characteristic with `properties` on or off.
 function subscription(properties: i32, on: bool): u8[] {
-  if (!on) {
+  if !on {
     return [0u8, 0u8];
   }
-  if ((properties & PROPERTY_NOTIFY) != 0) {
+  if (properties & PROPERTY_NOTIFY) != 0 {
     return [1u8, 0u8];
   }
   return [2u8, 0u8];
@@ -747,7 +747,7 @@ pub function subscribe(ctx: usize, l: Link, service: string, uuid: string, on: b
   return operation(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     let ch = characteristic(e, c, l, service, uuid)?;
     let descriptor = c.bluetooth_gatt_characteristic.get_descriptor(e, ch, c.uuid.from_string(e, CCCD)?)?;
-    if (descriptor.is_null() || !c.bluetooth_gatt.set_characteristic_notification(e, gatt_of(l), ch, on)?) {
+    if descriptor.is_null() || !c.bluetooth_gatt.set_characteristic_notification(e, gatt_of(l), ch, on)? {
       return Ok(false);
     }
     let value = subscription(c.bluetooth_gatt_characteristic.get_properties(e, ch)?, on);
@@ -801,7 +801,7 @@ function target(e: jni.Env, n: Names, gatt: usize, ch: bindings.BluetoothGattCha
 
 // The bytes of the Java byte[] `array`, or no bytes for null.
 function bytes_from(e: jni.Env, array: usize): u8[] {
-  if (array == 0 as usize) {
+  if array == 0 as usize {
     return [];
   }
   return jni.byte_array_region(e, array, 0, jni.get_array_length(e, array));
@@ -853,7 +853,7 @@ function listed(e: jni.Env, n: Names, gatt: usize): Result[Characteristic[], jni
 // references, and sends the event that it gives to the loop. An error of
 // Java sends nothing.
 function report(e: jni.Env, read: (Names) => Result[Event, jni.JavaError]): () {
-  if (android.live_loop(e) == 0 as usize || !jni.push_local_frame(e, 32)) {
+  if android.live_loop(e) == 0 as usize || !jni.push_local_frame(e, 32) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -873,7 +873,7 @@ const STATE_CONNECTED: i32 = 2;
 pub function connection_changed(env: jni.Env, thiz: usize, gatt: usize, status: i32, state: i32): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => {
     let address = address_of(env, n, gatt)?;
-    if (state == STATE_CONNECTED) {
+    if state == STATE_CONNECTED {
       return Ok(Connected(address));
     }
     return Ok(Disconnected(address, status));
@@ -884,7 +884,7 @@ pub function connection_changed(env: jni.Env, thiz: usize, gatt: usize, status: 
 pub function services_discovered(env: jni.Env, thiz: usize, gatt: usize, status: i32): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => {
     let address = address_of(env, n, gatt)?;
-    if (status != SUCCESS) {
+    if status != SUCCESS {
       return Ok(Discovered(address, status, []));
     }
     return Ok(Discovered(address, status, listed(env, n, gatt)?));
@@ -930,7 +930,7 @@ pub function characteristic_written(env: jni.Env, thiz: usize, gatt: usize, ch: 
 pub function descriptor_written(env: jni.Env, thiz: usize, gatt: usize, descriptor: usize, status: i32): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => {
     let of = bindings.BluetoothGattDescriptor { ref: descriptor };
-    if (n.uuid.to_string(env, n.descriptor.get_uuid(env, of)?)? != CCCD) {
+    if n.uuid.to_string(env, n.descriptor.get_uuid(env, of)?)? != CCCD {
       return Err(jni.absent("descriptor"));
     }
     return Ok(Subscribed(target(env, n, gatt, n.descriptor.get_characteristic(env, of)?)?, status));
@@ -946,7 +946,7 @@ pub function mtu_changed(env: jni.Env, thiz: usize, gatt: usize, mtu: i32, statu
 function advertised(e: jni.Env, c: bindings.Classes, record: bindings.ScanRecord): Result[string[], jni.JavaError] {
   let services: string[] = [];
   let uuids = c.scan_record.get_service_uuids(e, record)?;
-  if (uuids.is_null()) {
+  if uuids.is_null() {
     return Ok(services);
   }
   for k in 0..c.list.size(e, uuids)? {
@@ -963,7 +963,7 @@ function device(e: jni.Env, c: bindings.Classes, result: bindings.ScanResult): R
   let address = c.bluetooth_device.get_address(e, c.scan_result.get_device(e, result)?)?;
   let rssi = c.scan_result.get_rssi(e, result)?;
   let record = c.scan_result.get_scan_record(e, result)?;
-  if (record.is_null()) {
+  if record.is_null() {
     return Ok(Device { address: address, name: "", rssi: rssi, services: [] });
   }
   let name = c.scan_record.get_device_name(e, record)?;
@@ -972,7 +972,7 @@ function device(e: jni.Env, c: bindings.Classes, result: bindings.ScanResult): R
 
 @jni("dev.fern.android.BleScan extends android.bluetooth.le.ScanCallback", "void onScanResult(int, android.bluetooth.le.ScanResult)")
 pub function scan_result(env: jni.Env, thiz: usize, kind: i32, result: usize): () {
-  if (android.live_loop(env) == 0 as usize || result == 0 as usize || !jni.push_local_frame(env, 32)) {
+  if android.live_loop(env) == 0 as usize || result == 0 as usize || !jni.push_local_frame(env, 32) {
     return;
   }
   defer jni.pop_local_frame(env, 0 as usize);

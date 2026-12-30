@@ -3,16 +3,16 @@ import "std/deflate";
 pub enum CompressionError { Limit, Header, Truncated, Trailing, Checksum, Deflate }
 
 pub function header_error(input: [u8], max_out: i32): Option[CompressionError] {
-  if (max_out < 0 || max_out > 67108864 || input.len() > 16777216) {
+  if max_out < 0 || max_out > 67108864 || input.len() > 16777216 {
     return Some(Limit);
   }
-  if (input.len() < 6) {
+  if input.len() < 6 {
     return Some(CompressionError.Truncated);
   }
   let cmf = input[0] as i32;
   let flg = input[1] as i32;
   let window_bits = cmf >> 4;
-  if ((cmf & 15) != 8 || window_bits > 7 || (cmf * 256 + flg) % 31 != 0 || (flg & 32) != 0) {
+  if (cmf & 15) != 8 || window_bits > 7 || (cmf * 256 + flg) % 31 != 0 || (flg & 32) != 0 {
     return Some(Header);
   }
   return None;
@@ -22,8 +22,8 @@ pub function header_error(input: [u8], max_out: i32): Option[CompressionError] {
 // limit with the same bounded history used for incremental PNG rows.
 function inflate_frame(input: [u8], max_out: i32): Result[deflate.Inflated, CompressionError] {
   let bits = 8 + (input[0] as i32 >> 4);
-  if (bits == 15 || max_out <= 1 << bits) {
-    return match (deflate.inflate_from(input, 2, max_out)) {
+  if bits == 15 || max_out <= 1 << bits {
+    return match deflate.inflate_from(input, 2, max_out) {
       Ok(v) => Ok(v),
       Err(deflate.OutputLimit) => Err(Limit),
       Err(deflate.Truncated) => Err(CompressionError.Truncated),
@@ -39,7 +39,7 @@ function inflate_frame(input: [u8], max_out: i32): Result[deflate.Inflated, Comp
   };
   let out: u8[] = [];
   loop {
-    let part = match (reader.read(32768, () => false)) {
+    let part = match reader.read(32768, () => false) {
       Ok(v) => v,
       Err(deflate.ReadCodec(deflate.OutputLimit)) => { return Err(Limit); },
       Err(deflate.ReadCodec(deflate.Truncated)) => { return Err(CompressionError.Truncated); },
@@ -48,7 +48,7 @@ function inflate_frame(input: [u8], max_out: i32): Result[deflate.Inflated, Comp
     for byte in part.bytes {
       out = out.append(byte);
     }
-    if (part.done) {
+    if part.done {
       return Ok(deflate.Inflated { out: out, consumed: part.consumed });
     }
   }
@@ -60,14 +60,14 @@ pub function decode(input: [u8], max_out: i32): Result[u8[], CompressionError] {
   }
   let value = inflate_frame(input, max_out)?;
   let trailer = 2 + value.consumed;
-  if (trailer < 2 || trailer > input.len() - 4) {
+  if trailer < 2 || trailer > input.len() - 4 {
     return Err(CompressionError.Truncated);
   }
-  if (trailer != input.len() - 4) {
+  if trailer != input.len() - 4 {
     return Err(Trailing);
   }
   let want = input[trailer] as u32 << 24 | input[trailer + 1] as u32 << 16 | input[trailer + 2] as u32 << 8 | input[trailer + 3] as u32;
-  if (want != deflate.adler32(value.out)) {
+  if want != deflate.adler32(value.out) {
     return Err(Checksum);
   }
   return Ok(value.out);

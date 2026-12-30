@@ -89,11 +89,11 @@ function seen_in(r: book.Reading, k: i32, scale: f64, find: i32, theme: paint.Th
     let run = 0;
     for x in 0..w {
       let v = fr.pixel(x, y);
-      if (v != theme.paper) {
+      if v != theme.paper {
         s = Seen { ...s, ink: s.ink + 1, left: s.left.min(x), top: s.top.min(y), right: s.right.max(x), bottom: s.bottom.max(y) };
       }
-      run = if (v == find) { run + 1 } else { 0 };
-      s = Seen { ...s, found: s.found + (if (v == find) { 1 } else { 0 }), run: s.run.max(run) };
+      run = if v == find { run + 1 } else { 0 };
+      s = Seen { ...s, found: s.found + (if v == find { 1 } else { 0 }), run: s.run.max(run) };
     }
   }
   draw.release(fr);
@@ -209,7 +209,7 @@ function test_picture(): test.TestOutcome {
   let w = WIDTH * 2;
   for at in 0..s.bytes.len() / 4 {
     let x = at % w;
-    if (s.bytes[at * 4] == 0x33u8 && s.bytes[at * 4 + 1] == 0x44u8 && s.bytes[at * 4 + 2] == 0x55u8 && (x - middle).abs() < 26) {
+    if s.bytes[at * 4] == 0x33u8 && s.bytes[at * 4 + 1] == 0x44u8 && s.bytes[at * 4 + 2] == 0x55u8 && (x - middle).abs() < 26 {
       found += 1;
     }
   }

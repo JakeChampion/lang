@@ -63,7 +63,7 @@ function new_log(): Log {
 function file(l: Log, path: string): u8[] {
   let paths = l.paths.get();
   for k in 0..paths.len() {
-    if (paths[k] == path) {
+    if paths[k] == path {
       return l.files.get()[k];
     }
   }
@@ -77,7 +77,7 @@ function text(l: Log, path: string): string {
 function put(l: Log, path: string, bytes: u8[]): () {
   let paths = l.paths.get();
   for k in 0..paths.len() {
-    if (paths[k] == path) {
+    if paths[k] == path {
       l.files.set(l.files.get().with(k, bytes));
       return;
     }
@@ -90,7 +90,7 @@ function take(l: Log, path: string): () {
   let paths: string[] = [];
   let files: u8[][] = [];
   for k in 0..l.paths.get().len() {
-    if (l.paths.get()[k] != path) {
+    if l.paths.get()[k] != path {
       paths = paths.append(l.paths.get()[k]);
       files = files.append(l.files.get()[k]);
     }
@@ -125,8 +125,8 @@ function fake(f: draw.Frame, l: Log): control.Device {
     read_bytes: (path: string): u8[] => file(l, path),
     write_bytes: (path: string, bytes: u8[]): () => put(l, path, bytes),
     remove: (path: string): () => take(l, path),
-    size: (window: usize): (i32, i32) => if (l.wide.get()) { (H, W) } else { (W, H) },
-    lock: (window: usize): draw.Frame => if (l.wide.get()) { draw.Frame { ...f, width: H, height: W, stride: H } } else { f },
+    size: (window: usize): (i32, i32) => if l.wide.get() { (H, W) } else { (W, H) },
+    lock: (window: usize): draw.Frame => if l.wide.get() { draw.Frame { ...f, width: H, height: W, stride: H } } else { f },
     post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
     immersive: (on: bool): () => {},
     keep_screen_on: (on: bool): () => l.on.set(on),
@@ -203,8 +203,8 @@ function save(f: draw.Frame, name: string): () {
 // action `action`.
 function fingers(s: control.App, l: Log, action: i32, points: f32[]): control.App {
   l.fingers.set(points);
-  let x = if (points.len() > 0) { points[0] } else { 0.0f32 };
-  let y = if (points.len() > 1) { points[1] } else { 0.0f32 };
+  let x = if points.len() > 0 { points[0] } else { 0.0f32 };
+  let y = if points.len() > 1 { points[1] } else { 0.0f32 };
   return at(s, android.Touch(action, x, y));
 }
 
@@ -878,7 +878,7 @@ function tap_cross(s: control.App, k: i32): control.App {
 function put_roms(l: Log): () {
   put(l, "/data/library", bytes_of("A\nB\nC\n"));
   for path in ["/data/A.gb", "/data/A.sav", "/data/A.state", "/data/B.gb", "/data/B.sav", "/data/C.gb"] {
-    put(l, path, if (path.ends_with(".gb")) { saving_rom() } else { [1u8] });
+    put(l, path, if path.ends_with(".gb") { saving_rom() } else { [1u8] });
   }
 }
 
@@ -927,7 +927,7 @@ function wrote(s: control.App, text: string): control.App {
   for c in text.as_bytes() {
     for k in 0..typing.COUNT {
       let r = typing.key_rect(W, H, ui.main_button(W, H).y, k);
-      if (typing.key_at(W, H, ui.main_button(W, H).y, (r.x + 2) as f32, (r.y + 2) as f32) == c as i32) {
+      if typing.key_at(W, H, ui.main_button(W, H).y, (r.x + 2) as f32, (r.y + 2) as f32) == c as i32 {
         t = tap_on(t, r);
       }
     }
@@ -1289,10 +1289,10 @@ function test_free_names(): test.TestOutcome {
   for game in free.GAMES {
     let name = control.file_name(game.title);
     for other in names {
-      bad += if (other == name) { name + " " } else { "" };
+      bad += if other == name { name + " " } else { "" };
     }
     names = names.append(name);
-    if (!free.url(game).starts_with("https://hh3.gbdev.io/static/database-") || game.licence.len() == 0 || game.bytes > 33554432) {
+    if !free.url(game).starts_with("https://hh3.gbdev.io/static/database-") || game.licence.len() == 0 || game.bytes > 33554432 {
       bad += game.title + " ";
     }
   }

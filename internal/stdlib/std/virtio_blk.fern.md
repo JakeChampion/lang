@@ -76,19 +76,19 @@ const HEADER_PAGE: usize = 4096;
 pub struct Block { dev: virtio.Device, q: virtio.Queue, buf: dma.Buffer, sectors: u64, read_only: bool, can_flush: bool }
 
 pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables): Option[Block] {
-  if (dev.id != virtio.ID_BLOCK) {
+  if dev.id != virtio.ID_BLOCK {
     return None;
   }
   let Some(features) = dev.negotiate(FEATURE_RO | FEATURE_FLUSH, virtio.FEATURE_VERSION_1_HIGH) else {
     return None;
   };
-  if ((features.high & virtio.FEATURE_VERSION_1_HIGH) == 0 as u32) {
+  if (features.high & virtio.FEATURE_VERSION_1_HIGH) == 0 as u32 {
     return None;
   }
   let Some(q) = dev.queue(0, 4, f, tables) else {
     return None;
   };
-  if (q.size < 3) {
+  if q.size < 3 {
     return None;
   }
   let Some(buf) = dma.alloc(f, tables, HEADER_PAGE + CHUNK_BYTES) else {
@@ -127,18 +127,18 @@ function (b: Block) request(kind: u32, sector: u64, len: usize): bool {
   b.buf.sync();
   let p = b.buf.physical;
   b.q.set(0, p, 16, virtio.DESC_NEXT, 1);
-  if (len == 0 as usize) {
+  if len == 0 as usize {
     b.q.set(1, p + 16 as usize, 1, virtio.DESC_WRITE, 0);
   } else {
     let flags = virtio.DESC_NEXT;
-    if (kind == T_IN) {
+    if kind == T_IN {
       flags |= virtio.DESC_WRITE;
     }
     b.q.set(1, p + HEADER_PAGE, len as i32, flags, 2);
     b.q.set(2, p + 16 as usize, 1, virtio.DESC_WRITE, 0);
   }
   b.q.submit(0);
-  while (b.q.pending() == 0) {}
+  while b.q.pending() == 0 {}
   let done = b.q.used();
   let acked = b.dev.interrupt_ack();
   return raw.load_u8(h + 16 as usize) == 0 as u8;
@@ -146,23 +146,23 @@ function (b: Block) request(kind: u32, sector: u64, len: usize): bool {
 
 // The bytes of count sectors from sector.
 pub function (b: Block) read(sector: u64, count: i32): Option[u8[]] {
-  if (count < 0 || !b.fits(sector, count as u64)) {
+  if count < 0 || !b.fits(sector, count as u64) {
     return None;
   }
   let out: u8[] = [];
   let at = sector;
   let left = count as usize * SECTOR_BYTES;
   let data = b.buf.virtual + HEADER_PAGE;
-  while (left > 0 as usize) {
+  while left > 0 as usize {
     let n = left;
-    if (n > CHUNK_BYTES) {
+    if n > CHUNK_BYTES {
       n = CHUNK_BYTES;
     }
-    if (!b.request(T_IN, at, n)) {
+    if !b.request(T_IN, at, n) {
       return None;
     }
     let i = 0 as usize;
-    while (i < n) {
+    while i < n {
       out = out.append(raw.load_u8(data + i));
       i += 1 as usize;
     }
@@ -175,23 +175,23 @@ pub function (b: Block) read(sector: u64, count: i32): Option[u8[]] {
 // Writes data, whole sectors, from sector.
 pub function (b: Block) write(sector: u64, data: u8[]): bool {
   let len = data.len() as usize;
-  if (b.read_only || len % SECTOR_BYTES != 0 as usize || !b.fits(sector, (len / SECTOR_BYTES) as u64)) {
+  if b.read_only || len % SECTOR_BYTES != 0 as usize || !b.fits(sector, (len / SECTOR_BYTES) as u64) {
     return false;
   }
   let at = sector;
   let done = 0 as usize;
   let chunk = b.buf.virtual + HEADER_PAGE;
-  while (done < len) {
+  while done < len {
     let n = len - done;
-    if (n > CHUNK_BYTES) {
+    if n > CHUNK_BYTES {
       n = CHUNK_BYTES;
     }
     let i = 0 as usize;
-    while (i < n) {
+    while i < n {
       raw.store_u8(chunk + i, data[(done + i) as i32]);
       i += 1 as usize;
     }
-    if (!b.request(T_OUT, at, n)) {
+    if !b.request(T_OUT, at, n) {
       return false;
     }
     at += (n / SECTOR_BYTES) as u64;
@@ -202,7 +202,7 @@ pub function (b: Block) write(sector: u64, data: u8[]): bool {
 
 // Asks the device to make every finished write durable.
 pub function (b: Block) flush(): bool {
-  if (!b.can_flush) {
+  if !b.can_flush {
     return true;
   }
   return b.request(T_FLUSH, 0 as u64, 0 as usize);

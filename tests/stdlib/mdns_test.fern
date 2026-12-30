@@ -24,7 +24,7 @@ function question(name: string, qtype: i32): dns.Message {
 }
 
 function data_text(d: dns.RData): string {
-  match (d) {
+  match d {
     A(ip) => {
       return "A";
     },
@@ -52,7 +52,7 @@ function section(rs: dns.Record[]): string {
   let out: string[] = [];
   for r in rs {
     let flush = "";
-    if ((r.rclass & dns.MDNS_CLASS_BIT) != 0) {
+    if (r.rclass & dns.MDNS_CLASS_BIT) != 0 {
       flush = "!";
     }
     out = out.append(data_text(r.data) + flush + " " + r.ttl.to_string());
@@ -61,7 +61,7 @@ function section(rs: dns.Record[]): string {
 }
 
 function shape(m: Option[dns.Message]): string {
-  match (m) {
+  match m {
     Some(r) => {
       return section(r.answers) + " | " + section(r.additional);
     },
@@ -94,7 +94,7 @@ function test_browse_query(): test.TestOutcome {
     return test.fail("the query does not encode");
   };
   // The identifier and the flags are 0, and the message has one question.
-  if (!wire.take(6).eq([0u8, 0u8, 0u8, 0u8, 0u8, 1u8])) {
+  if !wire.take(6).eq([0u8, 0u8, 0u8, 0u8, 0u8, 1u8]) {
     return test.fail("the header of the query");
   }
   return test.assert_eq(f"{q.questions[0].name} {q.questions[0].qtype}", "_remote._tcp.local 12");
@@ -102,7 +102,7 @@ function test_browse_query(): test.TestOutcome {
 
 function test_announcement(): test.TestOutcome {
   let m = mdns.announcement(office());
-  if (m.id != 0 || !m.response || !m.authoritative || m.questions.len() != 0) {
+  if m.id != 0 || !m.response || !m.authoritative || m.questions.len() != 0 {
     return test.fail("the header of the announcement");
   }
   return test.assert_eq(shape(Some(m)), "PTR 4500, SRV! 120, TXT! 4500, A! 120, AAAA! 120 | ");
@@ -110,7 +110,7 @@ function test_announcement(): test.TestOutcome {
 
 function test_goodbye(): test.TestOutcome {
   let seen = heard(mdns.goodbye(office()));
-  if (seen.len() != 1 || seen[0].ttl != 0) {
+  if seen.len() != 1 || seen[0].ttl != 0 {
     return test.fail("a goodbye is one sighting with the TTL 0");
   }
   return test.assert_eq(shape(Some(mdns.goodbye(office()))), "PTR 0, SRV! 0, TXT! 0, A! 0, AAAA! 0 | ");
@@ -161,7 +161,7 @@ function test_question_class(): test.TestOutcome {
   let q = mdns.browse_query(KIND);
   let unicast = dns.Message { ...q, questions: [dns.Question { ...q.questions[0], qclass: dns.CLASS_IN | dns.MDNS_CLASS_BIT }] };
   let any = dns.Message { ...q, questions: [dns.Question { ...q.questions[0], qclass: 255 }] };
-  if (mdns.response_to(s, unicast).is_none() || mdns.response_to(s, any).is_none()) {
+  if mdns.response_to(s, unicast).is_none() || mdns.response_to(s, any).is_none() {
     return test.fail("a question with the unicast-response bit or the class ANY gets no response");
   }
   return test.pass();
@@ -191,7 +191,7 @@ function test_legacy_response(): test.TestOutcome {
     return test.fail("no response");
   };
   let legacy = mdns.legacy_response(q, r);
-  if (legacy.id != 4660 || legacy.questions.len() != 1 || legacy.questions[0].qclass != dns.CLASS_IN) {
+  if legacy.id != 4660 || legacy.questions.len() != 1 || legacy.questions[0].qclass != dns.CLASS_IN {
     return test.fail("the legacy response does not repeat the identifier and the question");
   }
   return test.assert_eq(shape(Some(legacy)), "PTR 10 | SRV 10, TXT 10, A 10, AAAA 10");
@@ -200,7 +200,7 @@ function test_legacy_response(): test.TestOutcome {
 function test_sighting(): test.TestOutcome {
   let s = office();
   let seen = heard(mdns.announcement(s));
-  if (seen.len() != 1) {
+  if seen.len() != 1 {
     return test.fail("want one sighting, have " + seen.len().to_string());
   }
   let f = seen[0].service;
@@ -217,14 +217,14 @@ function test_sighting(): test.TestOutcome {
 function test_sighting_limits(): test.TestOutcome {
   let s = office();
   let other = mdns.Service { ...s, kind: "_other._tcp" };
-  if (heard(mdns.announcement(other)).len() != 0 || heard(mdns.browse_query(KIND)).len() != 0) {
+  if heard(mdns.announcement(other)).len() != 0 || heard(mdns.browse_query(KIND)).len() != 0 {
     return test.fail("a sighting from a message that names no instance of the type");
   }
   let Some(only_ptr) = mdns.response_to(s, known(s, "Other._remote._tcp.local", 4500)) else {
     return test.fail("no response");
   };
   let bare = heard(dns.Message { ...only_ptr, additional: [] });
-  if (bare.len() != 1) {
+  if bare.len() != 1 {
     return test.fail("want one sighting");
   }
   let f = bare[0].service;
@@ -232,7 +232,7 @@ function test_sighting_limits(): test.TestOutcome {
 }
 
 function value(txt: u8[][], key: string): string {
-  match (mdns.txt_value(txt, key)) {
+  match mdns.txt_value(txt, key) {
     Some(v) => {
       return "[" + v.len().to_string() + "]";
     },
@@ -245,7 +245,7 @@ function value(txt: u8[][], key: string): string {
 function test_txt_value(): test.TestOutcome {
   let txt = office().txt;
   let got = value(txt, "v") + " " + value(txt, "PATH") + " " + value(txt, "flag") + " " + value(txt, "fla") + " " + value(txt, "") + " " + value(txt, "missing");
-  if (got != "[1] [4] [0] none none none") {
+  if got != "[1] [4] [0] none none none" {
     return test.fail(got);
   }
   let Some(path) = mdns.txt_value(txt, "path") else {
@@ -259,10 +259,10 @@ function test_txt_value(): test.TestOutcome {
 function test_empty_txt(): test.TestOutcome {
   let s = mdns.Service { ...office(), txt: [], addrs: [] };
   let m = mdns.announcement(s);
-  if (shape(Some(m)) != "PTR 4500, SRV! 120, TXT! 4500 | ") {
+  if shape(Some(m)) != "PTR 4500, SRV! 120, TXT! 4500 | " {
     return test.fail(shape(Some(m)));
   }
-  match (m.answers[2].data) {
+  match m.answers[2].data {
     TXT(strings) => {
       return test.assert_true(strings.len() == 1 && strings[0].len() == 0);
     },

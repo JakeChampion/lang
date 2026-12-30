@@ -14,7 +14,7 @@ function utf(): pcre.Options {
 // The spans of each match of `pattern` in `text`, as "start-end", with the
 // spans of the groups after a ":", or the error.
 function all(pattern: string, text: string, o: pcre.Options): string {
-  let re = match (pcre.compile(pattern, o)) {
+  let re = match pcre.compile(pattern, o) {
     Ok(r) => r,
     Err(e) => {
       return "error " + e.offset.to_string() + ": " + e.message;
@@ -22,8 +22,8 @@ function all(pattern: string, text: string, o: pcre.Options): string {
   };
   let out: string[] = [];
   let at = 0;
-  while (at <= text.len()) {
-    let caps = match (re.captures_at(text, at)) {
+  while at <= text.len() {
+    let caps = match re.captures_at(text, at) {
       Ok(Some(c)) => c,
       Ok(None()) => {
         return out.join(" ");
@@ -34,12 +34,12 @@ function all(pattern: string, text: string, o: pcre.Options): string {
     };
     let one = caps[0].to_string() + "-" + caps[1].to_string();
     let k = 2;
-    while (k < caps.len()) {
+    while k < caps.len() {
       one = one + ":" + caps[k].to_string() + "-" + caps[k + 1].to_string();
       k += 2;
     }
     out = out.append(one);
-    at = if (caps[1] > caps[0]) { caps[1] } else { caps[1] + 1 };
+    at = if caps[1] > caps[0] { caps[1] } else { caps[1] + 1 };
   }
   return out.join(" ");
 }
@@ -938,11 +938,11 @@ function error_heap_churn(): i32 {
 
 function test_compile_error_contracts(): test.TestOutcome {
   let e = compile_error();
-  if (e.code != 114 || e.offset != 1 || e.message != "missing closing parenthesis") {
+  if e.code != 114 || e.offset != 1 || e.message != "missing closing parenthesis" {
     return test.fail("compile error fields");
   }
   let (a, b) = compile_interfaces();
-  if (error_heap_churn() != 10960) {
+  if error_heap_churn() != 10960 {
     return test.fail("heap churn");
   }
   let want = "PCRE2: error compiling pattern at offset 1: missing closing parenthesis";
@@ -952,7 +952,7 @@ function test_compile_error_contracts(): test.TestOutcome {
 function test_match_error_contracts(): test.TestOutcome {
   let e = match_error();
   let (a, b) = match_interfaces();
-  if (error_heap_churn() != 10960) {
+  if error_heap_churn() != 10960 {
     return test.fail("heap churn");
   }
   let want = "PCRE2: error matching: match limit exceeded";

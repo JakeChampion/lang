@@ -13,11 +13,11 @@ struct Pos { i: i32, line: i32, col: i32 }
 
 // True when the bytes of `t` are in `src` at byte offset `i`.
 function has_at(src: string, i: i32, t: string): bool {
-  if (i + t.len() > src.len()) {
+  if i + t.len() > src.len() {
     return false;
   }
   for k in 0..t.len() {
-    if (src[i + k] != t[k]) {
+    if src[i + k] != t[k] {
       return false;
     }
   }
@@ -28,7 +28,7 @@ function advance(src: string, p: Pos, to: i32): Pos {
   let line = p.line;
   let col = p.col;
   for i in p.i..to {
-    if (src[i] == b'\n') {
+    if src[i] == b'\n' {
       line += 1;
       col = 1;
     } else {
@@ -51,11 +51,11 @@ function is_alphanumeric(b: u8): bool {
 }
 
 function ident_end(src: string, i: i32): i32 {
-  let start = if (i < src.len() && src[i] == b'.') { i + 1 } else { i };
+  let start = if i < src.len() && src[i] == b'.' { i + 1 } else { i };
   for j in start..src.len() {
     let b = src[j];
     let dashed = b == b'-' && j + 1 < src.len() && is_alphanumeric(src[j + 1]);
-    if (!is_alphanumeric(b) && b != b'.' && !dashed) {
+    if !is_alphanumeric(b) && b != b'.' && !dashed {
       return j;
     }
   }
@@ -64,12 +64,12 @@ function ident_end(src: string, i: i32): i32 {
 
 function number_end(src: string, i: i32): i32 {
   let j = i;
-  while (j < src.len() && is_digit(src[j])) {
+  while j < src.len() && is_digit(src[j]) {
     j += 1;
   }
-  if (j + 1 < src.len() && src[j] == b'.' && is_digit(src[j + 1])) {
+  if j + 1 < src.len() && src[j] == b'.' && is_digit(src[j + 1]) {
     j += 1;
-    while (j < src.len() && is_digit(src[j])) {
+    while j < src.len() && is_digit(src[j]) {
       j += 1;
     }
   }
@@ -87,7 +87,7 @@ function byte_units(): string[] {
 function match_unit(src: string, i: i32, units: string[]): string {
   for unit in units {
     let e = i + unit.len();
-    if (has_at(src, i, unit) && (e == src.len() || !is_alphanumeric(src[e]))) {
+    if has_at(src, i, unit) && (e == src.len() || !is_alphanumeric(src[e])) {
       return unit;
     }
   }
@@ -98,7 +98,7 @@ struct Run { start: i32, end: i32, close: i32, ok: bool }
 
 function delimited(src: string, from: i32, closer: string): Run {
   for j in from..=src.len() - closer.len() {
-    if (has_at(src, j, closer)) {
+    if has_at(src, j, closer) {
       return Run { start: from, end: j, close: j + closer.len(), ok: true };
     }
   }
@@ -107,10 +107,10 @@ function delimited(src: string, from: i32, closer: string): Run {
 
 function short_string(src: string, from: i32): Run {
   let j = from;
-  while (j < src.len() && src[j] != b'"' && src[j] != b'\n') {
+  while j < src.len() && src[j] != b'"' && src[j] != b'\n' {
     j += 1;
   }
-  if (j >= src.len() || src[j] == b'\n') {
+  if j >= src.len() || src[j] == b'\n' {
     return Run { start: from, end: j, close: j, ok: false };
   }
   return Run { start: from, end: j, close: j + 1, ok: true };
@@ -118,13 +118,13 @@ function short_string(src: string, from: i32): Run {
 
 function comment_end(src: string, i: i32): Option[i32] {
   let b = src[i];
-  if (b == b'#') {
+  if b == b'#' {
     return Some(line_end(src, i));
   }
-  if (b != b'/' || i + 1 >= src.len()) {
+  if b != b'/' || i + 1 >= src.len() {
     return None;
   }
-  return match (src[i + 1]) { b'/' => Some(line_end(src, i)), b'*' => Some(delimited(src, i + 2, "*/").close), _ => None };
+  return match src[i + 1] { b'/' => Some(line_end(src, i)), b'*' => Some(delimited(src, i + 2, "*/").close), _ => None };
 }
 
 function is_space(b: u8): bool {
@@ -133,8 +133,8 @@ function is_space(b: u8): bool {
 
 function skip_trivia(src: string, p: Pos): Pos {
   let cur = p;
-  while (cur.i < src.len()) {
-    if (is_space(src[cur.i])) {
+  while cur.i < src.len() {
+    if is_space(src[cur.i]) {
       cur = advance(src, cur, cur.i + 1);
     } else {
       let Some(ce) = comment_end(src, cur.i) else {
@@ -148,7 +148,7 @@ function skip_trivia(src: string, p: Pos): Pos {
 
 function line_end(src: string, i: i32): i32 {
   let j = i;
-  while (j < src.len() && src[j] != b'\n') {
+  while j < src.len() && src[j] != b'\n' {
     j += 1;
   }
   return j;
@@ -164,7 +164,7 @@ function punct_bytes(): string {
 
 function is_punct_byte(b: u8): bool {
   for c in punct_bytes() {
-    if (c == b) {
+    if c == b {
       return true;
     }
   }
@@ -185,12 +185,12 @@ function scan_number(src: string, p: Pos): Scan {
   let e = number_end(src, p.i);
   let text = slice_unchecked(src, p.i, e).to_owned();
   let bu = match_unit(src, e, byte_units());
-  if (bu != "") {
+  if bu != "" {
     let t = Tok { kind: TBytes, text: text, aux: bu, line: p.line, col: p.col };
     return scanned(t, advance(src, p, e + bu.len()));
   }
   let du = match_unit(src, e, duration_units());
-  if (du != "") {
+  if du != "" {
     let d = Tok { kind: TDuration, text: text, aux: du, line: p.line, col: p.col };
     return scanned(d, advance(src, p, e + du.len()));
   }
@@ -202,18 +202,18 @@ function scan_string(src: string, p: Pos): Scan {
   let form = "short";
   let open = p.i + 1;
   let closer = "\"";
-  if (src[p.i] == b'{') {
+  if src[p.i] == b'{' {
     form = "brace";
     open = p.i + 2;
     closer = "\"}";
-  } else if (has_at(src, p.i, "\"\"\"")) {
+  } else if has_at(src, p.i, "\"\"\"") {
     form = "triple";
     open = p.i + 3;
     closer = "\"\"\"";
   }
-  let sp = if (form == "short") { short_string(src, open) } else { delimited(src, open, closer) };
+  let sp = if form == "short" { short_string(src, open) } else { delimited(src, open, closer) };
   let tok = Tok { kind: TString, text: slice_unchecked(src, sp.start, sp.end).to_owned(), aux: form, line: p.line, col: p.col };
-  if (!sp.ok) {
+  if !sp.ok {
     return scan_failed(tok, advance(src, p, sp.close), "unterminated string literal", p);
   }
   return scanned(tok, advance(src, p, sp.close));
@@ -221,7 +221,7 @@ function scan_string(src: string, p: Pos): Scan {
 
 function scan_punct(src: string, p: Pos): Scan {
   for op in two_byte_ops() {
-    if (has_at(src, p.i, op)) {
+    if has_at(src, p.i, op) {
       let t2 = Tok { kind: TPunct, text: op, aux: "", line: p.line, col: p.col };
       return scanned(t2, advance(src, p, p.i + 2));
     }
@@ -233,7 +233,7 @@ function scan_punct(src: string, p: Pos): Scan {
 function scan_c_source(src: string, p: Pos): Scan {
   let sp = delimited(src, p.i + 2, "}C");
   let tok = Tok { kind: TCSource, text: slice_unchecked(src, sp.start, sp.end).to_owned(), aux: "", line: p.line, col: p.col };
-  if (!sp.ok) {
+  if !sp.ok {
     return scan_failed(tok, advance(src, p, sp.close), "unterminated C{ … }C block", p);
   }
   return scanned(tok, advance(src, p, sp.close));
@@ -249,26 +249,26 @@ function at_brace_string(src: string, i: i32): bool {
 
 function scan_one(src: string, p: Pos): Scan {
   let b = src[p.i];
-  if (at_c_source(src, p.i)) {
+  if at_c_source(src, p.i) {
     return scan_c_source(src, p);
   }
-  if (at_brace_string(src, p.i) || b == b'"') {
+  if at_brace_string(src, p.i) || b == b'"' {
     return scan_string(src, p);
   }
-  if (is_digit(b)) {
+  if is_digit(b) {
     return scan_number(src, p);
   }
-  if (is_alpha(b)) {
+  if is_alpha(b) {
     let e = ident_end(src, p.i);
     let id = Tok { kind: TIdent, text: slice_unchecked(src, p.i, e).to_owned(), aux: "", line: p.line, col: p.col };
     return scanned(id, advance(src, p, e));
   }
-  if (b == b'.' && p.i + 1 < src.len() && is_alpha(src[p.i + 1])) {
+  if b == b'.' && p.i + 1 < src.len() && is_alpha(src[p.i + 1]) {
     let pe = ident_end(src, p.i);
     let prop = Tok { kind: TIdent, text: slice_unchecked(src, p.i, pe).to_owned(), aux: "", line: p.line, col: p.col };
     return scanned(prop, advance(src, p, pe));
   }
-  if (is_punct_byte(b)) {
+  if is_punct_byte(b) {
     return scan_punct(src, p);
   }
   let end = utf8.ceil_char_boundary(src, p.i + 1);
@@ -282,12 +282,12 @@ pub function lex(src: string): LexResult {
   let cur = Pos { i: 0, line: 1, col: 1 };
   loop {
     cur = skip_trivia(src, cur);
-    if (cur.i >= src.len()) {
+    if cur.i >= src.len() {
       toks = toks.append(Tok { kind: TEOF, text: "", aux: "", line: cur.line, col: cur.col });
       return LexResult { toks: toks, diags: diags };
     }
     let s = scan_one(src, cur);
-    if (!s.ok) {
+    if !s.ok {
       diags = diags.append(s.err);
     }
     toks = toks.append(s.tok);
@@ -296,19 +296,19 @@ pub function lex(src: string): LexResult {
 }
 
 pub function (t: Tok) is_eof(): bool {
-  return match (t.kind) { TEOF => true, _ => false };
+  return match t.kind { TEOF => true, _ => false };
 }
 
 pub function (t: Tok) is_ident(): bool {
-  return match (t.kind) { TIdent => true, _ => false };
+  return match t.kind { TIdent => true, _ => false };
 }
 
 pub function (t: Tok) is_string(): bool {
-  return match (t.kind) { TString => true, _ => false };
+  return match t.kind { TString => true, _ => false };
 }
 
 pub function (t: Tok) is_punct(): bool {
-  return match (t.kind) { TPunct => true, _ => false };
+  return match t.kind { TPunct => true, _ => false };
 }
 
 pub function (t: Tok) punct(s: string): bool {

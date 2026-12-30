@@ -25,9 +25,9 @@ function same_decl(v: ast.StmtVar, site: Option[ast.StmtVar]): bool {
 }
 
 pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bsites: Option[ast.StmtVar][], bound: string[]): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
-      if (util.index_of_str(boxed, id.name) >= 0 && util.index_of_str(bound, id.name) < 0) {
+      if util.index_of_str(boxed, id.name) >= 0 && util.index_of_str(bound, id.name) < 0 {
         return cell_read(id.name, id.line, id.col);
       }
       return e;
@@ -48,7 +48,7 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
     ast.ExprArray(a) => {
       let ne: ast.Expr[] = [];
       let i = 0;
-      while (i < a.elements.len()) {
+      while i < a.elements.len() {
         ne = ne.append(box_rewrite_expr(a.elements[i], boxed, btypes, bsites, bound));
         i += 1;
       }
@@ -73,7 +73,7 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
         nv = nv.append(box_rewrite_expr(fv, boxed, btypes, bsites, bound));
       }
       let nbase = sl.base;
-      if (sl.has_base) {
+      if sl.has_base {
         nbase = box_rewrite_expr(sl.base, boxed, btypes, bsites, bound);
       }
       return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase });
@@ -87,10 +87,10 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
         lb = lb.append(lm.params[lp].name);
       }
       let caps = lm.captures;
-      if (lm.captures_known) {
+      if lm.captures_known {
         caps = [];
         for cap in lm.captures {
-          if (util.has_str(boxed, cap.name) && !util.has_str(bound, cap.name)) {
+          if util.has_str(boxed, cap.name) && !util.has_str(bound, cap.name) {
             caps = caps.append(ast.TypedBinding { name: cell_name(cap.name), ty: typeinfo.t_cell(cap.ty) });
           } else {
             caps = caps.append(cap);
@@ -113,7 +113,7 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
     ast.ExprFString(f) => {
       let exprs: ast.Expr[] = [];
       for i in 0..f.exprs.len() {
-        if (f.is_expr[i]) {
+        if f.is_expr[i] {
           exprs = exprs.append(box_rewrite_expr(f.exprs[i], boxed, btypes, bsites, bound));
         } else {
           exprs = exprs.append(f.exprs[i]);
@@ -140,22 +140,22 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
 }
 
 function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsites: Option[ast.StmtVar][], bound: string[]): ast.Stmt {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       let bxi = util.index_of_str(boxed, v.name);
-      if (bxi >= 0 && !same_decl(v, bsites[bxi])) {
+      if bxi >= 0 && !same_decl(v, bsites[bxi]) {
         bxi = -1;
       }
-      if (bxi >= 0 && util.index_of_str(bound, v.name) >= 0) {
+      if bxi >= 0 && util.index_of_str(bound, v.name) >= 0 {
         bxi = -1;
       }
-      if (bxi >= 0) {
+      if bxi >= 0 {
         return cell_decl(v.name, btypes[bxi], box_rewrite_expr(v.init, boxed, btypes, bsites, bound), v.line, v.col);
       }
       return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: box_rewrite_expr(v.init, boxed, btypes, bsites, bound), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
     },
     ast.StmtAssign(a) => {
-      if (util.index_of_str(boxed, a.target) >= 0 && util.index_of_str(bound, a.target) < 0) {
+      if util.index_of_str(boxed, a.target) >= 0 && util.index_of_str(bound, a.target) < 0 {
         let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: cell_name(a.target), line: a.target_line, col: a.target_col, ty: "", builtin: false, slot: 0 });
         let scall: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: "set", line: a.line, col: a.col, ty: "", const_read: false, display: false }), args: [box_rewrite_expr(a.value, boxed, btypes, bsites, bound)], line: a.line, col: a.col, type_args: [], ty: "" });
         return ast.StmtExpr(ast.StmtExpr { value: scall, line: a.line, op: "" });
@@ -192,12 +192,12 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
           pattern = ast.PatLiteral(ast.PatLiteral { ...literal, scalar_cells: cells });
         }
         for bxj in 0..boxed.len() {
-          if (util.has_str(astwalk.pattern_binders(arm.pattern, []), boxed[bxj]) && !util.has_str(cells, boxed[bxj])) {
+          if util.has_str(astwalk.pattern_binders(arm.pattern, []), boxed[bxj]) && !util.has_str(cells, boxed[bxj]) {
             ab = ab.append(boxed[bxj]);
           }
         }
         let ng = arm.guard;
-        if (arm.has_guard) {
+        if arm.has_guard {
           ng = box_rewrite_expr(arm.guard, boxed, btypes, bsites, ab);
         }
         na = na.append(ast.MatchArm { ...arm, pattern: pattern, body: box_rewrite_stmts(arm.body, boxed, btypes, bsites, ab), guard: ng });
@@ -216,7 +216,7 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
 function scalar_pattern_cells(pattern: ast.Pattern, boxed: string[]): string[] {
   let cells: string[] = [];
   for name in astwalk.scalar_pattern_binders(pattern) {
-    if (util.has_str(boxed, name)) {
+    if util.has_str(boxed, name) {
       cells = cells.append(name);
     }
   }
@@ -239,7 +239,7 @@ function shadow_after(stmt: ast.Stmt, boxed: string[], bsites: Option[ast.StmtVa
     let names = ast.append_var_names([], v);
     for name in names {
       let i = util.index_of_str(boxed, name);
-      if (i >= 0 && !util.has_str(out, name) && !same_decl(v, bsites[i])) {
+      if i >= 0 && !util.has_str(out, name) && !same_decl(v, bsites[i]) {
         out = out.append(name);
       }
     }

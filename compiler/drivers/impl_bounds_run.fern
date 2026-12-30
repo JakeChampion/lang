@@ -4,7 +4,7 @@ import "./rundriver";
 import "../util";
 
 function bound_at(bt: string[], i: i32): string {
-  if (i < bt.len()) {
+  if i < bt.len() {
     return bt[i];
   }
   return "<missing>";
@@ -13,12 +13,12 @@ function bound_at(bt: string[], i: i32): string {
 function pairs_of(fd: ast.FuncDecl): string {
   let out = "";
   for i in 0..fd.type_params.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ",";
     }
     out = out + fd.type_params[i] + "=" + bound_at(fd.bound_traits, i);
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return "<none>";
   }
   return out;
@@ -29,7 +29,7 @@ function main(): i32 {
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
     let label = fd.name;
-    if (fd.receiver_type.len() > 0) {
+    if fd.receiver_type.len() > 0 {
       label = fd.receiver_type + "." + fd.name;
     }
     print(util.show_type_vars(label + "\t" + pairs_of(fd)));

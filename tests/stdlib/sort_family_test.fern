@@ -7,7 +7,7 @@ struct Tagged { key: string, tag: i32 }
 function reversed(n: i32): i32[] {
   let xs: i32[] = [];
   let i = n;
-  while (i > 0) {
+  while i > 0 {
     xs = xs.append(i);
     i -= 1;
   }
@@ -16,8 +16,8 @@ function reversed(n: i32): i32[] {
 
 function ascending_from(xs: i32[], first: i32): bool {
   let i = 0;
-  while (i < xs.len()) {
-    if (xs[i] != first + i) {
+  while i < xs.len() {
+    if xs[i] != first + i {
       return false;
     }
     i += 1;
@@ -59,7 +59,7 @@ function test_sort_in_place_strings(): test.TestOutcome {
 function test_sort_desc_in_place(): test.TestOutcome {
   let xs = cmp.sort_desc_in_place([2, 9, 4, 7]);
   let ys: i32[] = cmp.sort_desc_in_place([]);
-  if (ys.len() != 0) {
+  if ys.len() != 0 {
     return test.fail("empty");
   }
   return test.assert_eq_array(xs, [9, 7, 4, 2]);
@@ -68,7 +68,7 @@ function test_sort_desc_in_place(): test.TestOutcome {
 function test_sort_by_in_place(): test.TestOutcome {
   let xs: i32[] = cmp.sort_by_in_place(reversed(100), (a: i32, b: i32): i32 => a - b);
   let one: i32[] = cmp.sort_by_in_place([5], (a: i32, b: i32): i32 => b - a);
-  if (one[0] != 5) {
+  if one[0] != 5 {
     return test.fail("single");
   }
   return test.assert_true(ascending_from(xs, 1));
@@ -77,7 +77,7 @@ function test_sort_by_in_place(): test.TestOutcome {
 function test_sort_by_key_in_place(): test.TestOutcome {
   let ws: string[] = cmp.sort_by_key_in_place(["ccc", "a", "bb", ""], (w: string): i32 => w.len());
   let none: string[] = cmp.sort_by_key_in_place([], (w: string): i32 => w.len());
-  if (none.len() != 0) {
+  if none.len() != 0 {
     return test.fail("empty");
   }
   return test.assert_eq_array(ws, ["", "a", "bb", "ccc"]);

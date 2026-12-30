@@ -9,10 +9,10 @@ function leb128_mask25(): i32 {
 pub function leb_u32(buf: i32[], value: i32): i32[] {
   let v = value;
   let more = true;
-  while (more) {
+  while more {
     let b = v & 127;
     v = v >> 7 & leb128_mask25();
-    if (v == 0) {
+    if v == 0 {
       more = false;
     } else {
       b |= 128;
@@ -25,11 +25,11 @@ pub function leb_u32(buf: i32[], value: i32): i32[] {
 pub function leb_i32(buf: i32[], value: i32): i32[] {
   let v = value;
   let more = true;
-  while (more) {
+  while more {
     let b = v & 127;
     v >>= 7;
     let sign = b & 64;
-    if (v == 0 && sign == 0 || v == -1 && sign != 0) {
+    if v == 0 && sign == 0 || v == -1 && sign != 0 {
       more = false;
     } else {
       b |= 128;
@@ -42,11 +42,11 @@ pub function leb_i32(buf: i32[], value: i32): i32[] {
 function leb_i64(buf: i32[], value: i64): i32[] {
   let v = value;
   let more = true;
-  while (more) {
+  while more {
     let b = (v & 127) as i32;
     v >>= 7;
     let sign = b & 64;
-    if (v == 0 && sign == 0 || v == -1 && sign != 0) {
+    if v == 0 && sign == 0 || v == -1 && sign != 0 {
       more = false;
     } else {
       b |= 128;
@@ -66,21 +66,21 @@ function wat_tokenize(src: string): WatTok[] {
   let toks: WatTok[] = [];
   let i = 0;
   let n = src.len();
-  while (i < n) {
+  while i < n {
     let c = src[i] as i32;
-    if (wat_is_space(c)) {
+    if wat_is_space(c) {
       i += 1;
-    } else if (c == 40) {
+    } else if c == 40 {
       toks = toks.append(WatTok { kind: 0, text: "(" });
       i += 1;
-    } else if (c == 41) {
+    } else if c == 41 {
       toks = toks.append(WatTok { kind: 1, text: ")" });
       i += 1;
-    } else if (c == 34) {
+    } else if c == 34 {
       let start = i + 1;
       let j = start;
-      while (j < n && src[j] != b'"') {
-        if (src[j] == b'\\') {
+      while j < n && src[j] != b'"' {
+        if src[j] == b'\\' {
           j += 2;
         } else {
           j += 1;
@@ -90,9 +90,9 @@ function wat_tokenize(src: string): WatTok[] {
       i = j + 1;
     } else {
       let astart = i;
-      while (i < n) {
+      while i < n {
         let ch = src[i] as i32;
-        if (wat_is_space(ch) || ch == 40 || ch == 41 || ch == 34) {
+        if wat_is_space(ch) || ch == 40 || ch == 41 || ch == 34 {
           break;
         }
         i += 1;
@@ -109,12 +109,12 @@ pub struct ParseOne { node: SExpr, pos: i32 }
 
 function wat_parse_one(toks: WatTok[], i: i32): ParseOne {
   let t = toks[i];
-  if (t.kind != 0) {
+  if t.kind != 0 {
     return ParseOne { node: SExpr { kind: t.kind, text: t.text, items: [] }, pos: i + 1 };
   }
   let children: SExpr[] = [];
   let j = i + 1;
-  while (j < toks.len() && toks[j].kind != 1) {
+  while j < toks.len() && toks[j].kind != 1 {
     let r = wat_parse_one(toks, j);
     children = children.append(r.node);
     j = r.pos;
@@ -129,7 +129,7 @@ function wat_parse(toks: WatTok[]): SExpr {
 
 function wstr_bytes(buf: i32[], s: string): i32[] {
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     buf = buf.append(s[i] as i32);
     i += 1;
   }
@@ -155,21 +155,21 @@ function wvec(count: i32, elems: i32[]): i32[] {
 }
 
 function global_valtype(gn: SExpr): string {
-  if (gn.items.len() < 3) {
+  if gn.items.len() < 3 {
     return "i32";
   }
   let ty = gn.items[2];
-  if (ty.kind == 2) {
+  if ty.kind == 2 {
     return ty.text;
   }
-  if (node_head(ty) == "mut" && ty.items.len() > 1 && ty.items[1].kind == 2) {
+  if node_head(ty) == "mut" && ty.items.len() > 1 && ty.items[1].kind == 2 {
     return ty.items[1].text;
   }
   return "i32";
 }
 
 function valtype_byte(t: string): i32 {
-  return match (t) {
+  return match t {
     "i32" => 127,
     "i64" => 126,
     "f32" => 125,
@@ -195,7 +195,7 @@ function wmagic(): i32[] {
 
 function name_idx(names: util.NameIndex, n: string): i32 {
   let k = names.find(n);
-  if (k < 0) {
+  if k < 0 {
     eprint("watbin: reference to undefined " + n);
     exit(1);
   }
@@ -203,7 +203,7 @@ function name_idx(names: util.NameIndex, n: string): i32 {
 }
 
 function node_head(n: SExpr): string {
-  if (n.kind == 0 && n.items.len() > 0 && n.items[0].kind == 2) {
+  if n.kind == 0 && n.items.len() > 0 && n.items[0].kind == 2 {
     return n.items[0].text;
   }
   return "";
@@ -211,11 +211,11 @@ function node_head(n: SExpr): string {
 
 function parse_dec(s: string): i32 {
   let n = parse_integer(s);
-  if (n.magnitude > 4294967295) {
+  if n.magnitude > 4294967295 {
     bad_number(s);
   }
   let v = n.magnitude as i32;
-  if (n.neg) {
+  if n.neg {
     return -v;
   }
   return v;
@@ -224,7 +224,7 @@ function parse_dec(s: string): i32 {
 function parse_dec_i64(s: string): i64 {
   let n = parse_integer(s);
   let v = n.magnitude as i64;
-  if (n.neg) {
+  if n.neg {
     return 0i64 - v;
   }
   return v;
@@ -237,28 +237,28 @@ struct Integer { neg: bool, magnitude: u64 }
 function parse_integer(s: string): Integer {
   let neg = false;
   let i = 0;
-  if (s.len() > 0 && s[0] == b'-') {
+  if s.len() > 0 && s[0] == b'-' {
     neg = true;
     i = 1;
-  } else if (s.len() > 0 && s[0] == b'+') {
+  } else if s.len() > 0 && s[0] == b'+' {
     i = 1;
   }
   let base: u64 = 10;
-  if (s.len() > i + 2 && s[i] == b'0' && (s[i + 1] == b'x' || s[i + 1] == b'X')) {
+  if s.len() > i + 2 && s[i] == b'0' && (s[i + 1] == b'x' || s[i + 1] == b'X') {
     base = 16;
     i += 2;
   }
   let limit: u64 = 18446744073709551615;
   let v: u64 = 0;
   let digits = 0;
-  while (i < s.len()) {
-    if (s[i] != b'_') {
+  while i < s.len() {
+    if s[i] != b'_' {
       let Some(d) = digit_value(s[i] as i32, base as i32) else {
         bad_number(s);
         return Integer { neg: neg, magnitude: 0 };
       };
       let du = d as u64;
-      if (v > (limit - du) / base) {
+      if v > (limit - du) / base {
         bad_number(s);
       }
       v = v * base + du;
@@ -266,7 +266,7 @@ function parse_integer(s: string): Integer {
     }
     i += 1;
   }
-  if (digits == 0) {
+  if digits == 0 {
     bad_number(s);
   }
   return Integer { neg: neg, magnitude: v };
@@ -288,14 +288,14 @@ function hex_at(s: string, i: i32): i32 {
 
 function digit_value(c: i32, base: i32): Option[i32] {
   let d = base;
-  if (c >= b'0' as i32 && c <= b'9' as i32) {
+  if c >= b'0' as i32 && c <= b'9' as i32 {
     d = c - b'0' as i32;
-  } else if (c >= b'a' as i32 && c <= b'f' as i32) {
+  } else if c >= b'a' as i32 && c <= b'f' as i32 {
     d = c - b'a' as i32 + 10;
-  } else if (c >= b'A' as i32 && c <= b'F' as i32) {
+  } else if c >= b'A' as i32 && c <= b'F' as i32 {
     d = c - b'A' as i32 + 10;
   }
-  if (d >= base) {
+  if d >= base {
     return None;
   }
   return Some(d);
@@ -304,23 +304,23 @@ function digit_value(c: i32, base: i32): Option[i32] {
 function data_bytes(s: string): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 92 && i + 1 < s.len()) {
+    if c == 92 && i + 1 < s.len() {
       let n = s[i + 1] as i32;
-      if (n == 110) {
+      if n == 110 {
         out = out.append(10);
         i += 2;
-      } else if (n == 116) {
+      } else if n == 116 {
         out = out.append(9);
         i += 2;
-      } else if (n == 92) {
+      } else if n == 92 {
         out = out.append(92);
         i += 2;
-      } else if (n == 34) {
+      } else if n == 34 {
         out = out.append(34);
         i += 2;
-      } else if (i + 2 < s.len()) {
+      } else if i + 2 < s.len() {
         out = out.append(hex_at(s, i + 1) * 16 + hex_at(s, i + 2));
         i += 3;
       } else {
@@ -336,7 +336,7 @@ function data_bytes(s: string): i32[] {
 }
 
 function func_node(child: SExpr): SExpr {
-  if (node_head(child) == "import") {
+  if node_head(child) == "import" {
     return child.items[child.items.len() - 1];
   }
   return child;
@@ -349,14 +349,14 @@ function func_name(fnode: SExpr): string {
 function collect_func_names(mod: SExpr): string[] {
   let names: string[] = [];
   let i = 0;
-  while (i < mod.items.len()) {
-    if (node_head(mod.items[i]) == "import") {
+  while i < mod.items.len() {
+    if node_head(mod.items[i]) == "import" {
       names = names.append(func_name(func_node(mod.items[i])));
     }
     i += 1;
   }
   for i in 0..mod.items.len() {
-    if (node_head(mod.items[i]) == "func") {
+    if node_head(mod.items[i]) == "func" {
       names = names.append(func_name(mod.items[i]));
     }
   }
@@ -366,7 +366,7 @@ function collect_func_names(mod: SExpr): string[] {
 function func_header_end(fnode: SExpr): i32 {
   for i in 2..fnode.items.len() {
     let h = node_head(fnode.items[i]);
-    if (h != "param" && h != "result" && h != "local") {
+    if h != "param" && h != "result" && h != "local" {
       return i;
     }
   }
@@ -378,8 +378,8 @@ function func_param_types(fnode: SExpr): string[] {
   let stop = func_header_end(fnode);
   for i in 1..stop {
     let c = fnode.items[i];
-    if (node_head(c) == "param") {
-      if (c.items.len() >= 2 && c.items[1].text[0] == b'$') {
+    if node_head(c) == "param" {
+      if c.items.len() >= 2 && c.items[1].text[0] == b'$' {
         out = out.append(c.items[2].text);
       } else {
         for j in 1..c.items.len() {
@@ -396,7 +396,7 @@ function func_result_types(fnode: SExpr): string[] {
   let stop = func_header_end(fnode);
   for i in 1..stop {
     let c = fnode.items[i];
-    if (node_head(c) == "result") {
+    if node_head(c) == "result" {
       for j in 1..c.items.len() {
         out = out.append(c.items[j].text);
       }
@@ -409,14 +409,14 @@ function local_names(fnode: SExpr): string[] {
   let out: string[] = [];
   let stop = func_header_end(fnode);
   let i = 2;
-  while (i < stop) {
-    if (node_head(fnode.items[i]) == "param") {
+  while i < stop {
+    if node_head(fnode.items[i]) == "param" {
       out = add_slot_names(out, fnode.items[i]);
     }
     i += 1;
   }
   for i in 2..stop {
-    if (node_head(fnode.items[i]) == "local") {
+    if node_head(fnode.items[i]) == "local" {
       out = add_slot_names(out, fnode.items[i]);
     }
   }
@@ -424,7 +424,7 @@ function local_names(fnode: SExpr): string[] {
 }
 
 function add_slot_names(out: string[], c: SExpr): string[] {
-  if (c.items.len() >= 2 && c.items[1].text.len() > 0 && c.items[1].text[0] == b'$') {
+  if c.items.len() >= 2 && c.items[1].text.len() > 0 && c.items[1].text[0] == b'$' {
     return out.append(c.items[1].text);
   }
   for k in 1..c.items.len() {
@@ -438,8 +438,8 @@ function local_decl_types(fnode: SExpr): string[] {
   let stop = func_header_end(fnode);
   for i in 2..stop {
     let c = fnode.items[i];
-    if (node_head(c) == "local") {
-      if (c.items.len() >= 3 && c.items[1].text.len() > 0 && c.items[1].text[0] == b'$') {
+    if node_head(c) == "local" {
+      if c.items.len() >= 3 && c.items[1].text.len() > 0 && c.items[1].text[0] == b'$' {
         out = out.append(c.items[2].text);
       } else {
         for k in 1..c.items.len() {
@@ -483,7 +483,7 @@ const ARITH_CODES: i32[] = [
 
 function arith_opcode(op: string): i32 {
   for i in 0..ARITH_NAMES.len() {
-    if (ARITH_NAMES[i] == op) {
+    if ARITH_NAMES[i] == op {
       return ARITH_CODES[i];
     }
   }
@@ -501,8 +501,8 @@ function labels_push(labels: string[], x: string): string[] {
 
 function label_depth(labels: string[], name: string): i32 {
   let i = labels.len() - 1;
-  while (i >= 0) {
-    if (labels[i] == name) {
+  while i >= 0 {
+    if labels[i] == name {
       return labels.len() - 1 - i;
     }
     i -= 1;
@@ -511,7 +511,7 @@ function label_depth(labels: string[], name: string): i32 {
 }
 
 function sat_trunc_opcode(op: string): i32 {
-  return match (op) {
+  return match op {
     "i32.trunc_sat_f32_s" => 0,
     "i32.trunc_sat_f32_u" => 1,
     "i32.trunc_sat_f64_s" => 2,
@@ -549,7 +549,7 @@ const SIMD_CODES: i32[] = [
 
 function simd_opcode(op: string): i32 {
   for i in 0..SIMD_NAMES.len() {
-    if (SIMD_NAMES[i] == op) {
+    if SIMD_NAMES[i] == op {
       return SIMD_CODES[i];
     }
   }
@@ -568,34 +568,34 @@ function simd_int_opcode(op: string): i32 {
   let shape = slice_unchecked(op, 0, dot).to_owned();
   let verb = slice_unchecked(op, dot + 1, op.len()).to_owned();
   let fixed = simd_int_fixed(op);
-  if (fixed >= 0) {
+  if fixed >= 0 {
     return fixed;
   }
   // The compares start at 35, 45, 55 and 214. The arithmetic starts at
   // 96, 128, 160 and 192.
-  let at = match (shape) {
+  let at = match shape {
     "i8x16" => 0,
     "i16x8" => 1,
     "i32x4" => 2,
     "i64x2" => 3,
     _ => -1,
   };
-  if (at < 0) {
+  if at < 0 {
     return -1;
   }
-  if (at == 3) {
+  if at == 3 {
     let wide = simd_place(["eq", "ne", "lt_s", "gt_s", "le_s", "ge_s"], verb);
-    if (wide >= 0) {
+    if wide >= 0 {
       return 214 + wide;
     }
   } else {
     let compare = simd_place(["eq", "ne", "lt_s", "lt_u", "gt_s", "gt_u", "le_s", "le_u", "ge_s", "ge_u"], verb);
-    if (compare >= 0) {
+    if compare >= 0 {
       return 35 + 10 * at + compare;
     }
   }
   let math = simd_int_math(verb);
-  if (math < 0 || simd_int_absent(at, verb)) {
+  if math < 0 || simd_int_absent(at, verb) {
     return -1;
   }
   return 96 + 32 * at + math;
@@ -603,7 +603,7 @@ function simd_int_opcode(op: string): i32 {
 
 // The place of an arithmetic verb after the base of its shape, or -1.
 function simd_int_math(verb: string): i32 {
-  return match (verb) {
+  return match verb {
     "abs" => 0,
     "neg" => 1,
     "all_true" => 3,
@@ -631,10 +631,10 @@ function simd_int_math(verb: string): i32 {
 // have no multiply, lanes of 32 bits have no saturating arithmetic and no
 // average, and lanes of 64 bits also have no minimum and no maximum.
 function simd_int_absent(at: i32, verb: string): bool {
-  if (at == 0) {
+  if at == 0 {
     return verb == "mul";
   }
-  if (at == 3 && (verb.starts_with("min_") || verb.starts_with("max_"))) {
+  if at == 3 && (verb.starts_with("min_") || verb.starts_with("max_")) {
     return true;
   }
   return at >= 2 && (verb.contains("_sat_") || verb == "avgr_u");
@@ -642,7 +642,7 @@ function simd_int_absent(at: i32, verb: string): bool {
 
 // The opcode of an operation whose place does not follow the table.
 function simd_int_fixed(op: string): i32 {
-  return match (op) {
+  return match op {
     "i8x16.swizzle" => 14,
     "i16x8.splat" => 16,
     "i32x4.splat" => 17,
@@ -674,7 +674,7 @@ function simd_int_fixed(op: string): i32 {
 
 function simd_place(verbs: string[], verb: string): i32 {
   for i in 0..verbs.len() {
-    if (verbs[i] == verb) {
+    if verbs[i] == verb {
       return i;
     }
   }
@@ -685,8 +685,8 @@ function shuffle_digits(text: string, start: i32, radix: i32): Option[i32] {
   let value = 0;
   let previous_digit = false;
   for i in start..text.len() {
-    if (text[i] == b'_') {
-      if (!previous_digit) {
+    if text[i] == b'_' {
+      if !previous_digit {
         return None;
       }
       previous_digit = false;
@@ -696,21 +696,21 @@ function shuffle_digits(text: string, start: i32, radix: i32): Option[i32] {
       return None;
     };
     value = value * radix + digit;
-    if (value > 31) {
+    if value > 31 {
       return None;
     }
     previous_digit = true;
   }
-  return if (previous_digit) { Some(value) } else { None };
+  return if previous_digit { Some(value) } else { None };
 }
 
 function shuffle_index(text: string): Option[i32] {
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return None;
   }
-  let start = if (text[0] == b'+') { 1 } else { 0 };
+  let start = if text[0] == b'+' { 1 } else { 0 };
   let radix = 10;
-  if (text.len() > start + 1 && text[start] == b'0' && text[start + 1] == b'x') {
+  if text.len() > start + 1 && text[start] == b'0' && text[start + 1] == b'x' {
     start += 2;
     radix = 16;
   }
@@ -718,7 +718,7 @@ function shuffle_index(text: string): Option[i32] {
 }
 
 function shuffle_indices(own out: i32[], nodes: SExpr[], start: i32): i32[] {
-  if (start < 0 || start + 16 > nodes.len()) {
+  if start < 0 || start + 16 > nodes.len() {
     eprint("watbin: shuffle requires 16 byte indices");
     exit(1);
   }
@@ -743,15 +743,15 @@ function simd_has_lane(op: string): bool {
 
 function simd_lane_index(op: string, text: string): i32 {
   let lanes = 16;
-  if (op.starts_with("f64x2.") || op.starts_with("i64x2.")) {
+  if op.starts_with("f64x2.") || op.starts_with("i64x2.") {
     lanes = 2;
-  } else if (op.starts_with("f32x4.") || op.starts_with("i32x4.")) {
+  } else if op.starts_with("f32x4.") || op.starts_with("i32x4.") {
     lanes = 4;
-  } else if (op.starts_with("i16x8.")) {
+  } else if op.starts_with("i16x8.") {
     lanes = 8;
   }
   let idx = parse_dec(text);
-  if (idx < 0 || idx >= lanes) {
+  if idx < 0 || idx >= lanes {
     eprint("watbin: lane index out of range: " + op + " " + text);
     exit(1);
   }
@@ -759,16 +759,16 @@ function simd_lane_index(op: string, text: string): i32 {
 }
 
 function simd_arity(op: string): i32 {
-  if (op == "i8x16.shuffle") {
+  if op == "i8x16.shuffle" {
     return 2;
   }
-  if (op == "v128.bitselect") {
+  if op == "v128.bitselect" {
     return 3;
   }
-  if (op == "v128.store" || op.ends_with(".replace_lane")) {
+  if op == "v128.store" || op.ends_with(".replace_lane") {
     return 2;
   }
-  if (simd_binary_verb(op)) {
+  if simd_binary_verb(op) {
     return 2;
   }
   return 1;
@@ -794,10 +794,10 @@ function simd_int_binary(op: string): bool {
 }
 
 function bulk_mem_opcode(op: string): i32 {
-  if (op == "memory.copy") {
+  if op == "memory.copy" {
     return 10;
   }
-  if (op == "memory.fill") {
+  if op == "memory.fill" {
     return 11;
   }
   return -1;
@@ -806,17 +806,17 @@ function bulk_mem_opcode(op: string): i32 {
 function bulk_mem_tail(out: i32[], idx: i32): i32[] {
   let o = leb_u32(out, idx);
   o = o.append(0);
-  if (idx == 10) {
+  if idx == 10 {
     o = o.append(0);
   }
   return o;
 }
 
 function is_offset_atom(n: SExpr): bool {
-  if (n.kind == 0) {
+  if n.kind == 0 {
     return false;
   }
-  if (n.text.len() < 7) {
+  if n.text.len() < 7 {
     return false;
   }
   return n.text.starts_with("offset=");
@@ -829,23 +829,23 @@ function offset_atom_value(n: SExpr): i32 {
 // The natural alignment of a memory instruction, as a power of two: the
 // width that the name gives after `load` or `store`, or the width of the type.
 function memarg_align(op: string): i32 {
-  if (op.ends_with("load8_u") || op.ends_with("load8_s") || op.ends_with("store8")) {
+  if op.ends_with("load8_u") || op.ends_with("load8_s") || op.ends_with("store8") {
     return 0;
   }
-  if (op.ends_with("load16_u") || op.ends_with("load16_s") || op.ends_with("store16")) {
+  if op.ends_with("load16_u") || op.ends_with("load16_s") || op.ends_with("store16") {
     return 1;
   }
-  if (op.ends_with("load32_u") || op.ends_with("load32_s") || op.ends_with("store32")) {
+  if op.ends_with("load32_u") || op.ends_with("load32_s") || op.ends_with("store32") {
     return 2;
   }
-  if (op == "i64.load" || op == "f64.load" || op == "i64.store" || op == "f64.store") {
+  if op == "i64.load" || op == "f64.load" || op == "i64.store" || op == "f64.store" {
     return 3;
   }
   return 2;
 }
 
 function mem_load_opcode(op: string): i32 {
-  return match (op) {
+  return match op {
     "i32.load" => 40,
     "i64.load" => 41,
     "f32.load" => 42,
@@ -865,7 +865,7 @@ function mem_load_opcode(op: string): i32 {
 }
 
 function mem_store_opcode(op: string): i32 {
-  return match (op) {
+  return match op {
     "i32.store" => 54,
     "i64.store" => 55,
     "f32.store" => 56,
@@ -882,73 +882,73 @@ function mem_store_opcode(op: string): i32 {
 function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, gnames: util.NameIndex, labels: string[], tnames: util.NameIndex): i32[] {
   let out: i32[] = [];
   let op = node.items[0].text;
-  if (op == "i32.const") {
+  if op == "i32.const" {
     out = out.append(65);
     return leb_i32(out, parse_dec(node.items[1].text));
   }
-  if (op == "i64.const") {
+  if op == "i64.const" {
     out = out.append(66);
     return leb_i64(out, parse_dec_i64(node.items[1].text));
   }
-  if (op == "f64.const") {
+  if op == "f64.const" {
     out = out.append(68);
     let bits = util.parse_f64_bits(node.items[1].text);
     let k: i32 = 0;
-    while (k < 8) {
+    while k < 8 {
       out = out.append((bits >> k * 8 & 255) as i32);
       k += 1;
     }
     return out;
   }
-  if (op == "local.get") {
+  if op == "local.get" {
     out = out.append(32);
     return leb_u32(out, flat_idx(node.items[1].text, lnames));
   }
-  if (op == "local.set") {
+  if op == "local.set" {
     out = util.append_all(out, enc_instr(node.items[2], lnames, fnames, gnames, labels, tnames));
     out = out.append(33);
     return leb_u32(out, flat_idx(node.items[1].text, lnames));
   }
-  if (op == "local.tee") {
+  if op == "local.tee" {
     out = util.append_all(out, enc_instr(node.items[2], lnames, fnames, gnames, labels, tnames));
     out = out.append(34);
     return leb_u32(out, flat_idx(node.items[1].text, lnames));
   }
-  if (op == "global.get") {
+  if op == "global.get" {
     out = out.append(35);
     return leb_u32(out, name_idx(gnames, node.items[1].text));
   }
-  if (op == "global.set") {
+  if op == "global.set" {
     out = util.append_all(out, enc_instr(node.items[2], lnames, fnames, gnames, labels, tnames));
     out = out.append(36);
     return leb_u32(out, name_idx(gnames, node.items[1].text));
   }
-  if (op == "unreachable") {
+  if op == "unreachable" {
     out = out.append(0);
     return out;
   }
-  if (op == "return") {
-    if (node.items.len() > 1) {
+  if op == "return" {
+    if node.items.len() > 1 {
       out = util.append_all(out, enc_instr(node.items[1], lnames, fnames, gnames, labels, tnames));
     }
     out = out.append(15);
     return out;
   }
-  if (op == "drop") {
+  if op == "drop" {
     out = util.append_all(out, enc_instr(node.items[1], lnames, fnames, gnames, labels, tnames));
     out = out.append(26);
     return out;
   }
-  if (op == "call") {
+  if op == "call" {
     let k = 2;
-    while (k < node.items.len()) {
+    while k < node.items.len() {
       out = util.append_all(out, enc_instr(node.items[k], lnames, fnames, gnames, labels, tnames));
       k += 1;
     }
     out = out.append(16);
     return leb_u32(out, name_idx(fnames, node.items[1].text));
   }
-  if (op == "call_indirect") {
+  if op == "call_indirect" {
     let lasti = node.items.len() - 1;
     for k in 2..lasti {
       out = util.append_all(out, enc_instr(node.items[k], lnames, fnames, gnames, labels, tnames));
@@ -958,54 +958,54 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     out = leb_u32(out, name_idx(tnames, node.items[1].items[1].text));
     return leb_u32(out, 0);
   }
-  if (op == "memory.size") {
+  if op == "memory.size" {
     out = out.append(63);
     return out.append(0);
   }
-  if (op == "memory.grow") {
+  if op == "memory.grow" {
     out = util.append_all(out, enc_instr(node.items[1], lnames, fnames, gnames, labels, tnames));
     out = out.append(64);
     return out.append(0);
   }
-  if (op == "br") {
+  if op == "br" {
     out = out.append(12);
     return leb_u32(out, label_depth(labels, node.items[1].text));
   }
-  if (op == "br_if") {
+  if op == "br_if" {
     out = util.append_all(out, enc_instr(node.items[2], lnames, fnames, gnames, labels, tnames));
     out = out.append(13);
     return leb_u32(out, label_depth(labels, node.items[1].text));
   }
-  if (op == "block" || op == "loop") {
+  if op == "block" || op == "loop" {
     let bi = 1;
     let label = "";
-    if (node.items[1].kind == 2 && node.items[1].text[0] == b'$') {
+    if node.items[1].kind == 2 && node.items[1].text[0] == b'$' {
       label = node.items[1].text;
       bi = 2;
     }
     let bt = 64;
-    if (bi < node.items.len() && node_head(node.items[bi]) == "result") {
+    if bi < node.items.len() && node_head(node.items[bi]) == "result" {
       bt = valtype_byte(node.items[bi].items[1].text);
       bi += 1;
     }
-    if (op == "block") {
+    if op == "block" {
       out = out.append(2);
     } else {
       out = out.append(3);
     }
     out = out.append(bt);
     let inner = labels_push(labels, label);
-    while (bi < node.items.len()) {
+    while bi < node.items.len() {
       out = util.append_all(out, enc_instr(node.items[bi], lnames, fnames, gnames, inner, tnames));
       bi += 1;
     }
     out = out.append(11);
     return out;
   }
-  if (op == "if") {
+  if op == "if" {
     let ci = 1;
     let ibt = 64;
-    if (node_head(node.items[1]) == "result") {
+    if node_head(node.items[1]) == "result" {
       ibt = valtype_byte(node.items[1].items[1].text);
       ci = 2;
     }
@@ -1017,7 +1017,7 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     for tk in 1..thenN.items.len() {
       out = util.append_all(out, enc_instr(thenN.items[tk], lnames, fnames, gnames, iinner, tnames));
     }
-    if (node.items.len() > ci + 2 && node_head(node.items[ci + 2]) == "else") {
+    if node.items.len() > ci + 2 && node_head(node.items[ci + 2]) == "else" {
       out = out.append(5);
       let elseN = node.items[ci + 2];
       for ek in 1..elseN.items.len() {
@@ -1028,10 +1028,10 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     return out;
   }
   let ml = mem_load_opcode(op);
-  if (ml != 0) {
+  if ml != 0 {
     let loff = 0;
     let lopnd = 1;
-    if (node.items.len() > 2 && is_offset_atom(node.items[1])) {
+    if node.items.len() > 2 && is_offset_atom(node.items[1]) {
       loff = offset_atom_value(node.items[1]);
       lopnd = 2;
     }
@@ -1042,10 +1042,10 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     return out;
   }
   let ms = mem_store_opcode(op);
-  if (ms != 0) {
+  if ms != 0 {
     let soff = 0;
     let sbase = 1;
-    if (node.items.len() > 3 && is_offset_atom(node.items[1])) {
+    if node.items.len() > 3 && is_offset_atom(node.items[1]) {
       soff = offset_atom_value(node.items[1]);
       sbase = 2;
     }
@@ -1056,7 +1056,7 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     out = leb_u32(out, soff);
     return out;
   }
-  if (op == "select") {
+  if op == "select" {
     out = util.append_all(out, enc_instr(node.items[1], lnames, fnames, gnames, labels, tnames));
     out = util.append_all(out, enc_instr(node.items[2], lnames, fnames, gnames, labels, tnames));
     out = util.append_all(out, enc_instr(node.items[3], lnames, fnames, gnames, labels, tnames));
@@ -1064,23 +1064,23 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     return out;
   }
   let stf = sat_trunc_opcode(op);
-  if (stf >= 0) {
+  if stf >= 0 {
     out = util.append_all(out, enc_instr(node.items[1], lnames, fnames, gnames, labels, tnames));
     out = out.append(252);
     return leb_u32(out, stf);
   }
   let sop = simd_opcode(op);
-  if (sop >= 0) {
+  if sop >= 0 {
     let sa = simd_arity(op);
     let first = 1;
-    if (simd_has_lane(op)) {
+    if simd_has_lane(op) {
       first = 2;
     }
-    if (op == "i8x16.shuffle") {
+    if op == "i8x16.shuffle" {
       first = 17;
     }
     let offset = 0;
-    if (simd_has_memarg(op) && is_offset_atom(node.items[1])) {
+    if simd_has_memarg(op) && is_offset_atom(node.items[1]) {
       offset = offset_atom_value(node.items[1]);
       first = 2;
     }
@@ -1089,20 +1089,20 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     }
     out = out.append(253);
     out = leb_u32(out, sop);
-    if (op == "i8x16.shuffle") {
+    if op == "i8x16.shuffle" {
       out = shuffle_indices(out, node.items, 1);
     }
-    if (simd_has_memarg(op)) {
+    if simd_has_memarg(op) {
       out = leb_u32(out, 0);
       out = leb_u32(out, offset);
     }
-    if (simd_has_lane(op)) {
+    if simd_has_lane(op) {
       out = out.append(simd_lane_index(op, node.items[1].text));
     }
     return out;
   }
   let blk = bulk_mem_opcode(op);
-  if (blk >= 0) {
+  if blk >= 0 {
     out = util.append_all(out, enc_instr(node.items[1], lnames, fnames, gnames, labels, tnames));
     out = util.append_all(out, enc_instr(node.items[2], lnames, fnames, gnames, labels, tnames));
     out = util.append_all(out, enc_instr(node.items[3], lnames, fnames, gnames, labels, tnames));
@@ -1110,15 +1110,15 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     return bulk_mem_tail(out, blk);
   }
   let ao = arith_opcode(op);
-  if (ao != 0) {
+  if ao != 0 {
     out = util.append_all(out, enc_instr(node.items[1], lnames, fnames, gnames, labels, tnames));
-    if (op != "i32.eqz" && node.items.len() > 2) {
+    if op != "i32.eqz" && node.items.len() > 2 {
       out = util.append_all(out, enc_instr(node.items[2], lnames, fnames, gnames, labels, tnames));
     }
     out = out.append(ao);
     return out;
   }
-  if (op.len() > 0) {
+  if op.len() > 0 {
     eprint("watbin: unknown instruction: " + op);
     exit(1);
   }
@@ -1126,7 +1126,7 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
 }
 
 function flat_idx(text: string, names: util.NameIndex): i32 {
-  if (text.len() > 0 && text[0] == b'$') {
+  if text.len() > 0 && text[0] == b'$' {
     return name_idx(names, text);
   }
   return parse_dec(text);
@@ -1135,73 +1135,73 @@ function flat_idx(text: string, names: util.NameIndex): i32 {
 function enc_flat_body(instrs: SExpr[], lnames: util.NameIndex, fnames: util.NameIndex, gnames: util.NameIndex, tnames: util.NameIndex): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < instrs.len()) {
+  while i < instrs.len() {
     let op = instrs[i].text;
-    if (op == "i32.const") {
+    if op == "i32.const" {
       out = out.append(65);
       out = leb_i32(out, parse_dec(instrs[i + 1].text));
       i += 2;
-    } else if (op == "i64.const") {
+    } else if op == "i64.const" {
       out = out.append(66);
       out = leb_i64(out, parse_dec_i64(instrs[i + 1].text));
       i += 2;
-    } else if (op == "f64.const") {
+    } else if op == "f64.const" {
       out = out.append(68);
       let fbits = util.parse_f64_bits(instrs[i + 1].text);
       for fk in 0..8 {
         out = out.append((fbits >> fk * 8 & 255) as i32);
       }
       i += 2;
-    } else if (op == "local.get") {
+    } else if op == "local.get" {
       out = out.append(32);
       out = leb_u32(out, flat_idx(instrs[i + 1].text, lnames));
       i += 2;
-    } else if (op == "local.set") {
+    } else if op == "local.set" {
       out = out.append(33);
       out = leb_u32(out, flat_idx(instrs[i + 1].text, lnames));
       i += 2;
-    } else if (op == "local.tee") {
+    } else if op == "local.tee" {
       out = out.append(34);
       out = leb_u32(out, flat_idx(instrs[i + 1].text, lnames));
       i += 2;
-    } else if (op == "global.get") {
+    } else if op == "global.get" {
       out = out.append(35);
       out = leb_u32(out, name_idx(gnames, instrs[i + 1].text));
       i += 2;
-    } else if (op == "global.set") {
+    } else if op == "global.set" {
       out = out.append(36);
       out = leb_u32(out, name_idx(gnames, instrs[i + 1].text));
       i += 2;
-    } else if (op == "call") {
+    } else if op == "call" {
       out = out.append(16);
       out = leb_u32(out, name_idx(fnames, instrs[i + 1].text));
       i += 2;
-    } else if (op == "call_indirect") {
+    } else if op == "call_indirect" {
       out = out.append(17);
       out = leb_u32(out, name_idx(tnames, instrs[i + 1].items[1].text));
       out = leb_u32(out, 0);
       i += 2;
-    } else if (op == "return_call") {
+    } else if op == "return_call" {
       out = out.append(18);
       out = leb_u32(out, name_idx(fnames, instrs[i + 1].text));
       i += 2;
-    } else if (op == "return_call_indirect") {
+    } else if op == "return_call_indirect" {
       out = out.append(19);
       out = leb_u32(out, name_idx(tnames, instrs[i + 1].items[1].text));
       out = leb_u32(out, 0);
       i += 2;
-    } else if (op == "br") {
+    } else if op == "br" {
       out = out.append(12);
       out = leb_u32(out, parse_dec(instrs[i + 1].text));
       i += 2;
-    } else if (op == "br_if") {
+    } else if op == "br_if" {
       out = out.append(13);
       out = leb_u32(out, parse_dec(instrs[i + 1].text));
       i += 2;
-    } else if (op == "br_table") {
+    } else if op == "br_table" {
       let j = instrs.len();
       for k in i + 1..instrs.len() {
-        if (!util.is_all_digits(instrs[k].text)) {
+        if !util.is_all_digits(instrs[k].text) {
           j = k;
           break;
         }
@@ -1211,34 +1211,34 @@ function enc_flat_body(instrs: SExpr[], lnames: util.NameIndex, fnames: util.Nam
         out = leb_u32(out, parse_dec(instrs[k].text));
       }
       i = j;
-    } else if (op == "block" || op == "loop" || op == "if") {
-      if (op == "block") {
+    } else if op == "block" || op == "loop" || op == "if" {
+      if op == "block" {
         out = out.append(2);
-      } else if (op == "loop") {
+      } else if op == "loop" {
         out = out.append(3);
       } else {
         out = out.append(4);
       }
       let bt = 64;
-      if (i + 1 < instrs.len() && node_head(instrs[i + 1]) == "result") {
+      if i + 1 < instrs.len() && node_head(instrs[i + 1]) == "result" {
         bt = valtype_byte(instrs[i + 1].items[1].text);
         i += 1;
       }
       out = out.append(bt);
       i += 1;
-    } else if (op == "else") {
+    } else if op == "else" {
       out = out.append(5);
       i += 1;
-    } else if (op == "end") {
+    } else if op == "end" {
       out = out.append(11);
       i += 1;
-    } else if (op == "unreachable") {
+    } else if op == "unreachable" {
       out = out.append(0);
       i += 1;
-    } else if (op == "return") {
+    } else if op == "return" {
       out = out.append(15);
       i += 1;
-    } else if (op == "drop") {
+    } else if op == "drop" {
       out = out.append(26);
       i += 1;
     } else {
@@ -1249,38 +1249,38 @@ function enc_flat_body(instrs: SExpr[], lnames: util.NameIndex, fnames: util.Nam
       let blk = bulk_mem_opcode(op);
       let sop = simd_opcode(op);
       let offset = 0;
-      if (i + 1 < instrs.len() && is_offset_atom(instrs[i + 1])) {
+      if i + 1 < instrs.len() && is_offset_atom(instrs[i + 1]) {
         offset = offset_atom_value(instrs[i + 1]);
         i += 1;
       }
-      if (ml != 0 || ms != 0) {
-        out = out.append(if (ml != 0) { ml } else { ms });
+      if ml != 0 || ms != 0 {
+        out = out.append(if ml != 0 { ml } else { ms });
         out = leb_u32(out, memarg_align(op));
         out = leb_u32(out, offset);
-      } else if (sop >= 0) {
+      } else if sop >= 0 {
         out = out.append(253);
         out = leb_u32(out, sop);
-        if (op == "i8x16.shuffle") {
+        if op == "i8x16.shuffle" {
           out = shuffle_indices(out, instrs, i + 1);
           i += 16;
         }
-        if (simd_has_memarg(op)) {
+        if simd_has_memarg(op) {
           out = leb_u32(out, 0);
           out = leb_u32(out, offset);
         }
-        if (simd_has_lane(op)) {
+        if simd_has_lane(op) {
           out = out.append(simd_lane_index(op, instrs[i + 1].text));
           i += 1;
         }
-      } else if (stf >= 0) {
+      } else if stf >= 0 {
         out = out.append(252);
         out = leb_u32(out, stf);
-      } else if (blk >= 0) {
+      } else if blk >= 0 {
         out = out.append(252);
         out = bulk_mem_tail(out, blk);
-      } else if (ao != 0) {
+      } else if ao != 0 {
         out = out.append(ao);
-      } else if (op.len() > 0) {
+      } else if op.len() > 0 {
         eprint("watbin: unknown instruction: " + op);
         exit(1);
       }
@@ -1293,17 +1293,17 @@ function enc_flat_body(instrs: SExpr[], lnames: util.NameIndex, fnames: util.Nam
 function enc_locals_vec(types: string[]): i32[] {
   let runs = 0;
   let i = 0;
-  while (i < types.len()) {
-    if (i == 0 || types[i] != types[i - 1]) {
+  while i < types.len() {
+    if i == 0 || types[i] != types[i - 1] {
       runs += 1;
     }
     i += 1;
   }
   let body: i32[] = [];
   i = 0;
-  while (i < types.len()) {
+  while i < types.len() {
     let n = 1;
-    while (i + n < types.len() && types[i + n] == types[i]) {
+    while i + n < types.len() && types[i + n] == types[i] {
       n += 1;
     }
     body = leb_u32(body, n);
@@ -1318,7 +1318,7 @@ function enc_functype(params: string[], results: string[]): i32[] {
   o = o.append(96);
   let pb: i32[] = [];
   let i = 0;
-  while (i < params.len()) {
+  while i < params.len() {
     pb = pb.append(valtype_byte(params[i]));
     i += 1;
   }
@@ -1343,7 +1343,7 @@ function emit_binary(mod: SExpr): i32[] {
   let fnames = util.name_index(collect_func_names(mod));
   let global_names: string[] = [];
   for gi in 0..mod.items.len() {
-    if (node_head(mod.items[gi]) == "global") {
+    if node_head(mod.items[gi]) == "global" {
       global_names = global_names.append(mod.items[gi].items[1].text);
     }
   }
@@ -1352,11 +1352,11 @@ function emit_binary(mod: SExpr): i32[] {
   let importNodes: SExpr[] = [];
   let definedNodes: SExpr[] = [];
   let i = 0;
-  while (i < mod.items.len()) {
-    if (node_head(mod.items[i]) == "import") {
+  while i < mod.items.len() {
+    if node_head(mod.items[i]) == "import" {
       importNodes = importNodes.append(mod.items[i]);
     }
-    if (node_head(mod.items[i]) == "func") {
+    if node_head(mod.items[i]) == "func" {
       definedNodes = definedNodes.append(mod.items[i]);
     }
     i += 1;
@@ -1365,8 +1365,8 @@ function emit_binary(mod: SExpr): i32[] {
   let type_names: string[] = [];
   let namedTypeBody: i32[] = [];
   i = 0;
-  while (i < mod.items.len()) {
-    if (node_head(mod.items[i]) == "type") {
+  while i < mod.items.len() {
+    if node_head(mod.items[i]) == "type" {
       let tn = mod.items[i];
       type_names = type_names.append(tn.items[1].text);
       let tf = tn.items[2];
@@ -1380,20 +1380,20 @@ function emit_binary(mod: SExpr): i32[] {
   let nfuncs = importNodes.len() + definedNodes.len();
   let typeBody = namedTypeBody;
   i = 0;
-  while (i < importNodes.len()) {
+  while i < importNodes.len() {
     let fn = func_node(importNodes[i]);
     typeBody = util.append_all(typeBody, enc_functype(func_param_types(fn), func_result_types(fn)));
     i += 1;
   }
   i = 0;
-  while (i < definedNodes.len()) {
+  while i < definedNodes.len() {
     typeBody = util.append_all(typeBody, enc_functype(func_param_types(definedNodes[i]), func_result_types(definedNodes[i])));
     i += 1;
   }
 
   let impBody: i32[] = [];
   i = 0;
-  while (i < importNodes.len()) {
+  while i < importNodes.len() {
     let imp = importNodes[i];
     impBody = wname(impBody, imp.items[1].text);
     impBody = wname(impBody, imp.items[2].text);
@@ -1404,7 +1404,7 @@ function emit_binary(mod: SExpr): i32[] {
 
   let funcBody: i32[] = [];
   i = 0;
-  while (i < definedNodes.len()) {
+  while i < definedNodes.len() {
     funcBody = leb_u32(funcBody, ntypes + importNodes.len() + i);
     i += 1;
   }
@@ -1412,12 +1412,12 @@ function emit_binary(mod: SExpr): i32[] {
   let memBody: i32[] = [];
   let memCount = 0;
   i = 0;
-  while (i < mod.items.len()) {
-    if (node_head(mod.items[i]) == "memory") {
+  while i < mod.items.len() {
+    if node_head(mod.items[i]) == "memory" {
       let mn = mod.items[i];
       let limits: i32[] = [];
       for j in 1..mn.items.len() {
-        if (mn.items[j].kind == 2 && mn.items[j].text[0] != b'$') {
+        if mn.items[j].kind == 2 && mn.items[j].text[0] != b'$' {
           limits = limits.append(parse_dec(mn.items[j].text));
         }
       }
@@ -1433,8 +1433,8 @@ function emit_binary(mod: SExpr): i32[] {
   let globBody: i32[] = [];
   let globCount = 0;
   i = 0;
-  while (i < mod.items.len()) {
-    if (node_head(mod.items[i]) == "global") {
+  while i < mod.items.len() {
+    if node_head(mod.items[i]) == "global" {
       let gn = mod.items[i];
       globBody = globBody.append(valtype_byte(global_valtype(gn)));
       globBody = globBody.append(1);
@@ -1448,11 +1448,11 @@ function emit_binary(mod: SExpr): i32[] {
   let expBody: i32[] = [];
   let expCount = 0;
   i = 0;
-  while (i < mod.items.len()) {
-    if (node_head(mod.items[i]) == "memory") {
+  while i < mod.items.len() {
+    if node_head(mod.items[i]) == "memory" {
       let mm = mod.items[i];
       for j in 1..mm.items.len() {
-        if (node_head(mm.items[j]) == "export") {
+        if node_head(mm.items[j]) == "export" {
           expBody = wname(expBody, mm.items[j].items[1].text);
           expBody = expBody.append(2);
           expBody = leb_u32(expBody, 0);
@@ -1460,7 +1460,7 @@ function emit_binary(mod: SExpr): i32[] {
         }
       }
     }
-    if (node_head(mod.items[i]) == "export") {
+    if node_head(mod.items[i]) == "export" {
       let ex = mod.items[i];
       expBody = wname(expBody, ex.items[1].text);
       expBody = expBody.append(0);
@@ -1472,12 +1472,12 @@ function emit_binary(mod: SExpr): i32[] {
 
   let codeBody: i32[] = [];
   i = 0;
-  while (i < definedNodes.len()) {
+  while i < definedNodes.len() {
     let fnode = definedNodes[i];
     let lnames = util.name_index(local_names(fnode));
     let fbody = enc_locals_vec(local_decl_types(fnode));
     let instrs = body_instrs(fnode);
-    if (instrs.len() > 0 && instrs[0].kind != 0) {
+    if instrs.len() > 0 && instrs[0].kind != 0 {
       fbody = util.append_all(fbody, enc_flat_body(instrs, lnames, fnames, gnames, tnames));
     } else {
       for k in 0..instrs.len() {
@@ -1493,8 +1493,8 @@ function emit_binary(mod: SExpr): i32[] {
   let dataBody: i32[] = [];
   let dataCount = 0;
   i = 0;
-  while (i < mod.items.len()) {
-    if (node_head(mod.items[i]) == "data") {
+  while i < mod.items.len() {
+    if node_head(mod.items[i]) == "data" {
       let dn = mod.items[i];
       dataBody = dataBody.append(0);
       dataBody = util.append_all(dataBody, enc_instr(dn.items[1], util.name_index([]), fnames, gnames, [], util.name_index([])));
@@ -1510,8 +1510,8 @@ function emit_binary(mod: SExpr): i32[] {
   let tableBody: i32[] = [];
   let tableCount = 0;
   i = 0;
-  while (i < mod.items.len()) {
-    if (node_head(mod.items[i]) == "table") {
+  while i < mod.items.len() {
+    if node_head(mod.items[i]) == "table" {
       let tbn = mod.items[i];
       tableBody = tableBody.append(112);
       tableBody = tableBody.append(0);
@@ -1524,7 +1524,7 @@ function emit_binary(mod: SExpr): i32[] {
   let elemBody: i32[] = [];
   let elemCount = 0;
   for i in 0..mod.items.len() {
-    if (node_head(mod.items[i]) == "elem") {
+    if node_head(mod.items[i]) == "elem" {
       let en = mod.items[i];
       elemBody = elemBody.append(0);
       elemBody = util.append_all(elemBody, enc_instr(en.items[1], util.name_index([]), fnames, gnames, [], util.name_index([])));
@@ -1542,23 +1542,23 @@ function emit_binary(mod: SExpr): i32[] {
   out = util.append_all(out, wsection(1, wvec(ntypes + nfuncs, typeBody)));
   out = util.append_all(out, wsection(2, wvec(importNodes.len(), impBody)));
   out = util.append_all(out, wsection(3, wvec(definedNodes.len(), funcBody)));
-  if (tableCount > 0) {
+  if tableCount > 0 {
     out = util.append_all(out, wsection(4, wvec(tableCount, tableBody)));
   }
-  if (memCount > 0) {
+  if memCount > 0 {
     out = util.append_all(out, wsection(5, wvec(memCount, memBody)));
   }
-  if (globCount > 0) {
+  if globCount > 0 {
     out = util.append_all(out, wsection(6, wvec(globCount, globBody)));
   }
-  if (expCount > 0) {
+  if expCount > 0 {
     out = util.append_all(out, wsection(7, wvec(expCount, expBody)));
   }
-  if (elemCount > 0) {
+  if elemCount > 0 {
     out = util.append_all(out, wsection(9, wvec(elemCount, elemBody)));
   }
   out = util.append_all(out, wsection(10, wvec(definedNodes.len(), codeBody)));
-  if (dataCount > 0) {
+  if dataCount > 0 {
     out = util.append_all(out, wsection(11, wvec(dataCount, dataBody)));
   }
   return out;
@@ -1568,7 +1568,7 @@ function func_sig(fn: SExpr): string {
   let o = "";
   let ps = func_param_types(fn);
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     o = o + ps[i] + ",";
     i += 1;
   }
@@ -1581,14 +1581,14 @@ function func_sig(fn: SExpr): string {
 }
 
 function rename_atoms(n: SExpr, from: util.NameIndex, to: string[]): SExpr {
-  if (n.kind == 2) {
+  if n.kind == 2 {
     let k = from.find(n.text);
-    if (k >= 0) {
+    if k >= 0 {
       return SExpr { kind: 2, text: to[k], items: [] };
     }
     return n;
   }
-  if (n.kind != 0) {
+  if n.kind != 0 {
     return n;
   }
   let out: SExpr[] = [];
@@ -1604,9 +1604,9 @@ function merge_duplicate_imports(mod: SExpr): SExpr {
   let from: string[] = [];
   let to: string[] = [];
   let i = 0;
-  while (i < mod.items.len()) {
+  while i < mod.items.len() {
     let it = mod.items[i];
-    if (node_head(it) == "import" && it.items.len() == 4 && node_head(it.items[3]) == "func") {
+    if node_head(it) == "import" && it.items.len() == 4 && node_head(it.items[3]) == "func" {
       let fn = func_node(it);
       let key = it.items[1].text + "\n" + it.items[2].text + "\n" + func_sig(fn);
       if let Some(first) = imports.get(key) {
@@ -1620,7 +1620,7 @@ function merge_duplicate_imports(mod: SExpr): SExpr {
     keep = keep.append(it);
     i += 1;
   }
-  if (from.len() == 0) {
+  if from.len() == 0 {
     return mod;
   }
   return rename_atoms(SExpr { kind: mod.kind, text: mod.text, items: keep }, util.name_index(from), to);
@@ -1781,7 +1781,7 @@ function type_block(body: string, rest: string): i32[] {
 pub function hex_to_bytes(s: string): i32[] {
   let o: i32[] = [];
   let i = 0;
-  while (i + 1 < s.len()) {
+  while i + 1 < s.len() {
     o = o.append(hex_at(s, i) * 16 + hex_at(s, i + 1));
     i += 2;
   }
@@ -2108,7 +2108,7 @@ pub struct AsyncLower { iface: string, name: string, param_names: string[], para
 pub struct AsyncSurface { lifts: AsyncLift[], lowers: AsyncLower[] }
 
 function comp_resultlist(b: i32[], vt: i32[]): i32[] {
-  if (vt.len() == 0) {
+  if vt.len() == 0 {
     b = b.append(1);
     return b.append(0);
   }
@@ -2117,7 +2117,7 @@ function comp_resultlist(b: i32[], vt: i32[]): i32[] {
 
 function comp_canon_task_return(vt: i32): i32[] {
   let r: i32[] = [];
-  if (vt >= 0) {
+  if vt >= 0 {
     r = [vt];
   }
   let b = comp_resultlist([1, 9], r);
@@ -2141,7 +2141,7 @@ function comp_type_async_func(l: AsyncLift): i32[] {
 struct InstanceTypes { b: i32[], n: i32 }
 
 function instance_valtype(it: InstanceTypes, t: i32[]): (InstanceTypes, i32[]) {
-  if (t.len() <= 1) {
+  if t.len() <= 1 {
     return (it, t);
   }
   let b = util.append_all(it.b.append(1), t);
@@ -2187,13 +2187,13 @@ function comp_canon_lift_async(corefunc: i32, typeidx: i32): i32[] {
 }
 
 function comp_canon_typed(kind: i32, typeop: i32): i32[] {
-  if (kind == 3) {
+  if kind == 3 {
     return comp_canon_resource_drop(typeop);
   }
-  if (kind == 4) {
+  if kind == 4 {
     return comp_canon_task_return(typeop);
   }
-  if (kind >= 11) {
+  if kind >= 11 {
     let ops: i32[] = [14, 19, 20];
     return wsection(8, leb_u32([1, ops[kind - 11]], typeop));
   }
@@ -2210,7 +2210,7 @@ function lowers_realloc(k: i32): bool {
 
 pub function lowered_name(name: string): string {
   let pre = "[async-lower]";
-  if (name.len() <= pre.len() || !name.starts_with(pre)) {
+  if name.len() <= pre.len() || !name.starts_with(pre) {
     return name;
   }
   let bytes: u8[] = [];
@@ -2223,20 +2223,20 @@ pub function lowered_name(name: string): string {
 }
 
 function suffix_memory_canon(o: i32[], k: i32, inst: i32, name: string, typeop: i32, n_cfunc: i32, realloc_f: i32): (i32[], i32) {
-  if (k == 7) {
+  if k == 7 {
     return (util.append_all(o, wsection(8, [1, 32, 0, 0])), n_cfunc);
   }
-  if (k == 9 || k == 10) {
+  if k == 9 || k == 10 {
     return (util.append_all(o, wsection(8, util.append_all(leb_u32([1, k + 6], typeop), [2, 6, 3, 0]))), n_cfunc);
   }
   o = util.append_all(o, comp_alias_inst_func(inst, lowered_name(name)));
   let opts: i32[] = [3, 0];
   let n_opts = 1;
-  if (k == 5 || k == 6) {
+  if k == 5 || k == 6 {
     opts = [6, 3, 0];
     n_opts = 2;
   }
-  if (lowers_realloc(k)) {
+  if lowers_realloc(k) {
     opts = opts.append(4);
     opts = leb_u32(opts, realloc_f);
     n_opts += 1;
@@ -2258,7 +2258,7 @@ function comp_export_one_func(name: string, funcidx: i32): i32[] {
 
 function suffix_group_find(order: string[], iface: string): i32 {
   for i in 0..order.len() {
-    if (order[i] == iface) {
+    if order[i] == iface {
       return i;
     }
   }
@@ -2290,7 +2290,7 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
   let n_coretab = 0;
   let n_inst = n_inst0;
   for i in 0..n {
-    if (trampolined(imp_kind[i])) {
+    if trampolined(imp_kind[i]) {
       tramp_mod = tramp_mod.with(i, n_mod);
       n_mod += 1;
       o = util.append_all(o, comp_core_module_section(shim_trampoline_core(imp_params[i], imp_results[i])));
@@ -2300,7 +2300,7 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
     }
   }
   for i in 0..n {
-    if (trampolined(imp_kind[i])) {
+    if trampolined(imp_kind[i]) {
       tramp_inst = tramp_inst.with(i, n_coreinst);
       n_coreinst += 1;
       o = util.append_all(o, comp_core_instance_instantiate(tramp_mod[i]));
@@ -2312,14 +2312,14 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
   for i in 0..n {
     let k = imp_kind[i];
     let idx = 0;
-    if (k == 0) {
+    if k == 0 {
       o = util.append_all(o, comp_alias_inst_func(imp_inst[i], imp_name[i]));
       let cf = n_cfunc;
       n_cfunc += 1;
       idx = n_corefunc;
       o = util.append_all(o, comp_canon_lower_noopts(cf));
       n_corefunc += 1;
-    } else if (trampolined(k)) {
+    } else if trampolined(k) {
       idx = n_corefunc;
       o = util.append_all(o, comp_alias_core_func(tramp_inst[i], "0"));
       n_corefunc += 1;
@@ -2329,7 +2329,7 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
       n_corefunc += 1;
     }
     let gi = suffix_group_find(order, imp_iface[i]);
-    if (gi < 0) {
+    if gi < 0 {
       order = order.append(imp_iface[i]);
       group_names = group_names.append([imp_name[i]]);
       group_idxs = group_idxs.append([idx]);
@@ -2359,24 +2359,24 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
     need_mem = need_mem || trampolined(k);
     need_realloc = need_realloc || lowers_realloc(k);
   }
-  if (need_mem) {
+  if need_mem {
     o = util.append_all(o, comp_alias_core_export(2, user_inst, "memory"));
   }
   let realloc_f = 0;
-  if (need_realloc) {
+  if need_realloc {
     realloc_f = n_corefunc;
     o = util.append_all(o, comp_alias_core_export(0, user_inst, "cabi_realloc"));
     n_corefunc += 1;
   }
   for i in 0..n {
-    if (trampolined(imp_kind[i])) {
+    if trampolined(imp_kind[i]) {
       tbl = tbl.with(i, n_coretab);
       n_coretab += 1;
       o = util.append_all(o, comp_alias_core_export(1, tramp_inst[i], "$imports"));
     }
   }
   for i in 0..n {
-    if (trampolined(imp_kind[i])) {
+    if trampolined(imp_kind[i]) {
       let (o2, nc) = suffix_memory_canon(o, imp_kind[i], imp_inst[i], imp_name[i], imp_typeop[i], n_cfunc, realloc_f);
       o = o2;
       n_cfunc = nc;
@@ -2385,7 +2385,7 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
     }
   }
   for i in 0..n {
-    if (trampolined(imp_kind[i])) {
+    if trampolined(imp_kind[i]) {
       let arg = n_coreinst;
       o = util.append_all(o, comp_core_instance_from_exports(["$imports", "0"], [1, 0], [tbl[i], coref[i]]));
       n_coreinst += 1;
@@ -2393,7 +2393,7 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
       n_coreinst += 1;
     }
   }
-  return SuffixWired { o: o, n_cfunc: n_cfunc, n_corefunc: n_corefunc, n_inst: n_inst, user_inst: user_inst, memory: need_mem, realloc: if (need_realloc) { realloc_f } else { -1 } };
+  return SuffixWired { o: o, n_cfunc: n_cfunc, n_corefunc: n_corefunc, n_inst: n_inst, user_inst: user_inst, memory: need_mem, realloc: if need_realloc { realloc_f } else { -1 } };
 }
 
 pub struct SyncLift { iface: string, name: string, ty: i32, heap_arg: bool, heap_result: bool }
@@ -2406,14 +2406,14 @@ function sync_exports(w: SuffixWired, own o: i32[], lifts: SyncLift[], async_cou
   let realloc = w.realloc;
   let memory = w.memory;
   for l in lifts {
-    if (!util.has_str(ifaces, l.iface)) {
+    if !util.has_str(ifaces, l.iface) {
       ifaces = ifaces.append(l.iface);
     }
-    if ((l.heap_arg || l.heap_result) && !memory) {
+    if (l.heap_arg || l.heap_result) && !memory {
       o = util.append_all(o, comp_alias_core_export(2, w.user_inst, "memory"));
       memory = true;
     }
-    if (l.heap_arg && realloc < 0) {
+    if l.heap_arg && realloc < 0 {
       realloc = core_idx;
       o = util.append_all(o, comp_alias_core_func(w.user_inst, "cabi_realloc"));
       core_idx += 1;
@@ -2424,15 +2424,15 @@ function sync_exports(w: SuffixWired, own o: i32[], lifts: SyncLift[], async_cou
     core_idx += 1;
     let opts: i32[] = [];
     let count = 0;
-    if (l.heap_arg || l.heap_result) {
+    if l.heap_arg || l.heap_result {
       opts = [3, 0];
       count += 1;
     }
-    if (l.heap_arg) {
+    if l.heap_arg {
       opts = leb_u32(opts.append(4), realloc);
       count += 1;
     }
-    if (l.heap_result) {
+    if l.heap_result {
       o = util.append_all(o, comp_alias_core_func(w.user_inst, "cabi_post_" + name));
       opts = leb_u32(opts.append(5), core_idx);
       core_idx += 1;
@@ -2445,7 +2445,7 @@ function sync_exports(w: SuffixWired, own o: i32[], lifts: SyncLift[], async_cou
     let exports: i32[] = [];
     let count = 0;
     for i in 0..lifts.len() {
-      if (lifts[i].iface == iface) {
+      if lifts[i].iface == iface {
         exports = leb_u32(wname(exports.append(0), lifts[i].name).append(1), func_idx + i);
         count += 1;
       }
@@ -2478,7 +2478,7 @@ pub function component_suffix_exports(imp_iface: string[], imp_name: string[], i
     o = util.append_all(o, comp_canon_lift_async(run_core_f + 1 + i, n_type0 + 2 + i));
     o = util.append_all(o, comp_export_one_func(lifts[i].name, lifted + 1 + 2 * i));
   }
-  return if (sync.len() == 0) { o } else { sync_exports(w, o, sync, lifts.len()) };
+  return if sync.len() == 0 { o } else { sync_exports(w, o, sync, lifts.len()) };
 }
 
 pub function component_suffix_http(imp_iface: string[], imp_name: string[], imp_kind: i32[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, req_t: i32, out_t: i32): i32[] {
@@ -2508,8 +2508,8 @@ function no_results(n: i32): i32[][] {
 function component_suffix_io(imp_iface: string[], imp_name: string[], imp_kind: i32[], imp_inst: i32[], imp_params: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, core_export: string): i32[] {
   let at = 0;
   let i = 0;
-  while (i < imp_iface.len()) {
-    if (imp_iface[i] == "wasi:io/streams@0.2.0") {
+  while i < imp_iface.len() {
+    if imp_iface[i] == "wasi:io/streams@0.2.0" {
       at = i + 1;
     }
     i += 1;
@@ -2522,7 +2522,7 @@ function component_suffix_io(imp_iface: string[], imp_name: string[], imp_kind: 
   let params: i32[][] = [];
   let res: i32[] = [];
   for i in 0..=imp_iface.len() {
-    if (i == at) {
+    if i == at {
       iface = iface.append("wasi:io/error@0.2.0");
       name = name.append("[resource-drop]error");
       kind = kind.append(3);
@@ -2530,7 +2530,7 @@ function component_suffix_io(imp_iface: string[], imp_name: string[], imp_kind: 
       params = params.append(none);
       res = res.append(1);
     }
-    if (i < imp_iface.len()) {
+    if i < imp_iface.len() {
       iface = iface.append(imp_iface[i]);
       name = name.append(imp_name[i]);
       kind = kind.append(imp_kind[i]);

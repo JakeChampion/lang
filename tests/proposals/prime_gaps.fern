@@ -6,17 +6,17 @@ function sieve_bytes(n: i32): bool[] {
   for i in 0..n + 1 {
     s = s.append(true);
   }
-  if (n >= 0) {
+  if n >= 0 {
     s = s.with(0, false);
   }
-  if (n >= 1) {
+  if n >= 1 {
     s = s.with(1, false);
   }
   let i = 2;
-  while (i * i <= n) {
-    if (s[i]) {
+  while i * i <= n {
+    if s[i] {
       let j = i * i;
-      while (j <= n) {
+      while j <= n {
         s = s.with(j, false);
         j += i;
       }
@@ -41,17 +41,17 @@ function sieve_bits(n: i32): i32[] {
   for i in 0..words {
     w = w.append(-1);
   }
-  if (n >= 0) {
+  if n >= 0 {
     w = bit_clear(w, 0);
   }
-  if (n >= 1) {
+  if n >= 1 {
     w = bit_clear(w, 1);
   }
   let i = 2;
-  while (i * i <= n) {
-    if (bit_get(w, i)) {
+  while i * i <= n {
+    if bit_get(w, i) {
       let j = i * i;
-      while (j <= n) {
+      while j <= n {
         w = bit_clear(w, j);
         j += i;
       }
@@ -68,26 +68,26 @@ function segment(lo: i32, hi: i32, base: i32[]): bool[] {
   }
   for k in 0..base.len() {
     let p = base[k];
-    if (p * p > hi) {
+    if p * p > hi {
       break;
     }
     let start = lo / p * p;
-    if (start < lo) {
+    if start < lo {
       start += p;
     }
-    if (start < p * p) {
+    if start < p * p {
       start = p * p;
     }
     let j = start;
-    while (j <= hi) {
+    while j <= hi {
       seg = seg.with(j - lo, false);
       j += p;
     }
   }
-  if (lo <= 0 && hi >= 0) {
+  if lo <= 0 && hi >= 0 {
     seg = seg.with(-lo, false);
   }
-  if (lo <= 1 && hi >= 1) {
+  if lo <= 1 && hi >= 1 {
     seg = seg.with(1 - lo, false);
   }
   return seg;
@@ -97,7 +97,7 @@ function primes_up_to(n: i32): i32[] {
   let s = sieve_bytes(n);
   let out: i32[] = [];
   for i in 0..s.len() {
-    if (s[i]) {
+    if s[i] {
       out = out.append(i);
     }
   }
@@ -105,24 +105,24 @@ function primes_up_to(n: i32): i32[] {
 }
 
 function count_segmented(n: i32, window: i32): i32 {
-  if (n < 2) {
+  if n < 2 {
     return 0;
   }
   let root = 1;
-  while ((root + 1) * (root + 1) <= n) {
+  while (root + 1) * (root + 1) <= n {
     root += 1;
   }
   let base = primes_up_to(root);
   let total = 0;
   let lo = 0;
-  while (lo <= n) {
+  while lo <= n {
     let hi = lo + window - 1;
-    if (hi > n) {
+    if hi > n {
       hi = n;
     }
     let seg = segment(lo, hi, base);
     for i in 0..seg.len() {
-      if (seg[i]) {
+      if seg[i] {
         total += 1;
       }
     }
@@ -132,12 +132,12 @@ function count_segmented(n: i32, window: i32): i32 {
 }
 
 function is_prime_trial(v: i32): bool {
-  if (v < 2) {
+  if v < 2 {
     return false;
   }
   let d = 2;
-  while (d * d <= v) {
-    if (v % d == 0) {
+  while d * d <= v {
+    if v % d == 0 {
       return false;
     }
     d += 1;
@@ -148,7 +148,7 @@ function is_prime_trial(v: i32): bool {
 function count_trial(n: i32): i32 {
   let c = 0;
   for v in 0..n + 1 {
-    if (is_prime_trial(v)) {
+    if is_prime_trial(v) {
       c += 1;
     }
   }
@@ -159,7 +159,7 @@ struct Report { count: i32, max_gap: i32, gap_lo: i32, gap_hi: i32 }
 
 function report(n: i32): Report {
   let ps = primes_up_to(n);
-  if (ps.len() < 2) {
+  if ps.len() < 2 {
     return Report { count: ps.len(), max_gap: 0, gap_lo: 0, gap_hi: 0 };
   }
   let best = 0;
@@ -167,7 +167,7 @@ function report(n: i32): Report {
   let hi = 0;
   for i in 1..ps.len() {
     let g = ps[i] - ps[i - 1];
-    if (g > best) {
+    if g > best {
       best = g;
       lo = ps[i - 1];
       hi = ps[i];
@@ -180,7 +180,7 @@ function count_bits(n: i32): i32 {
   let w = sieve_bits(n);
   let c = 0;
   for i in 0..n + 1 {
-    if (bit_get(w, i)) {
+    if bit_get(w, i) {
       c += 1;
     }
   }
@@ -193,24 +193,24 @@ function test_every_route_gives_the_same_count(): test.TestOutcome {
   for i in 0..ns.len() {
     let n = ns[i];
     let by_bytes = report(n).count;
-    if (by_bytes != expected[i]) {
+    if by_bytes != expected[i] {
       return test.fail("byte sieve: pi(" + n.to_string() + ") = "
         + by_bytes.to_string() + ", wanted " + expected[i].to_string());
     }
     let by_bits = count_bits(n);
-    if (by_bits != expected[i]) {
+    if by_bits != expected[i] {
       return test.fail("bit sieve: pi(" + n.to_string() + ") = "
         + by_bits.to_string() + ", wanted " + expected[i].to_string());
     }
     let by_trial = count_trial(n);
-    if (by_trial != expected[i]) {
+    if by_trial != expected[i] {
       return test.fail("trial division: pi(" + n.to_string() + ") = "
         + by_trial.to_string() + ", wanted " + expected[i].to_string());
     }
     let windows: i32[] = [1, 2, 7, 30, 64, 1000];
     for k in 0..windows.len() {
       let by_seg = count_segmented(n, windows[k]);
-      if (by_seg != expected[i]) {
+      if by_seg != expected[i] {
         return test.fail("segmented (window " + windows[k].to_string()
           + "): pi(" + n.to_string() + ") = " + by_seg.to_string()
           + ", wanted " + expected[i].to_string());
@@ -227,20 +227,20 @@ function test_largest_gaps_match_the_published_values(): test.TestOutcome {
   let his: i32[] = [97, 907, 9587];
   for i in 0..ns.len() {
     let r = report(ns[i]);
-    if (r.max_gap != gaps[i]) {
+    if r.max_gap != gaps[i] {
       return test.fail("largest gap below " + ns[i].to_string() + " is "
         + r.max_gap.to_string() + ", wanted " + gaps[i].to_string());
     }
-    if (r.gap_lo != los[i] || r.gap_hi != his[i]) {
+    if r.gap_lo != los[i] || r.gap_hi != his[i] {
       return test.fail("the gap below " + ns[i].to_string() + " is between "
         + r.gap_lo.to_string() + " and " + r.gap_hi.to_string()
         + ", wanted " + los[i].to_string() + " and " + his[i].to_string());
     }
-    if (!is_prime_trial(r.gap_lo) || !is_prime_trial(r.gap_hi)) {
+    if !is_prime_trial(r.gap_lo) || !is_prime_trial(r.gap_hi) {
       return test.fail("a gap endpoint is not prime");
     }
     for v in r.gap_lo + 1..r.gap_hi {
-      if (is_prime_trial(v)) {
+      if is_prime_trial(v) {
         return test.fail("there is a prime at " + v.to_string()
           + " inside the reported gap");
       }
@@ -257,11 +257,11 @@ function test_the_sieves_agree_number_by_number(): test.TestOutcome {
     let a = s[v];
     let b = bit_get(w, v);
     let c = is_prime_trial(v);
-    if (a != c) {
+    if a != c {
       return test.fail("byte sieve disagrees with trial division at "
         + v.to_string());
     }
-    if (b != c) {
+    if b != c {
       return test.fail("bit sieve disagrees with trial division at "
         + v.to_string());
     }
@@ -274,13 +274,13 @@ function test_bertrands_postulate_holds(): test.TestOutcome {
   for n in 1..1000 {
     let found = false;
     let p = n + 1;
-    while (p <= 2 * n && !found) {
-      if (s[p]) {
+    while p <= 2 * n && !found {
+      if s[p] {
         found = true;
       }
       p += 1;
     }
-    if (!found) {
+    if !found {
       return test.fail("no prime between " + n.to_string() + " and "
         + (2 * n).to_string());
     }
@@ -292,14 +292,14 @@ function test_the_gap_is_consistent_with_the_count(): test.TestOutcome {
   let ns: i32[] = [10, 100, 1000, 5000];
   for i in 0..ns.len() {
     let r = report(ns[i]);
-    if (r.max_gap > ns[i]) {
+    if r.max_gap > ns[i] {
       return test.fail("gap " + r.max_gap.to_string() + " exceeds n = "
         + ns[i].to_string());
     }
-    if (r.gap_hi > ns[i]) {
+    if r.gap_hi > ns[i] {
       return test.fail("the gap ends past n");
     }
-    if (ns[i] >= 5 && r.max_gap % 2 != 0) {
+    if ns[i] >= 5 && r.max_gap % 2 != 0 {
       return test.fail("largest gap below " + ns[i].to_string()
         + " is odd (" + r.max_gap.to_string()
         + ") — past 3 every gap is even");
@@ -312,13 +312,13 @@ function test_a_bigger_sieve_agrees_with_a_smaller_one(): test.TestOutcome {
   let small = sieve_bytes(200);
   let large = sieve_bytes(3000);
   for v in 0..small.len() {
-    if (small[v] != large[v]) {
+    if small[v] != large[v] {
       return test.fail("the two sieves disagree at " + v.to_string());
     }
   }
   let again = sieve_bytes(200);
   for v in 0..small.len() {
-    if (small[v] != again[v]) {
+    if small[v] != again[v] {
       return test.fail("sieving twice differed");
     }
   }
@@ -330,12 +330,12 @@ function test_the_bound_is_inclusive(): test.TestOutcome {
   for i in 0..primes.len() {
     let p = primes[i];
     let ps = primes_up_to(p);
-    if (ps.len() == 0 || ps[ps.len() - 1] != p) {
+    if ps.len() == 0 || ps[ps.len() - 1] != p {
       return test.fail("sieve to " + p.to_string() + " excluded "
         + p.to_string() + " itself");
     }
     let below = primes_up_to(p - 1);
-    if (below.len() != ps.len() - 1) {
+    if below.len() != ps.len() - 1 {
       return test.fail("sieve to " + (p - 1).to_string()
         + " did not drop exactly one prime");
     }

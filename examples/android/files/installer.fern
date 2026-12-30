@@ -38,9 +38,9 @@ function property(e: jni.Env, value: usize): jni.Local {
   let class = jni.find_class(e, "java/lang/System");
   let key = jni.new_string(e, TOKEN);
   let set = value != 0 as usize;
-  let name = if (set) { "setProperty" } else { "getProperty" };
-  let sig = if (set) { "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" } else { "(Ljava/lang/String;)Ljava/lang/String;" };
-  let args = jni.jvalues(if (set) { [key.ref, value] } else { [key.ref] });
+  let name = if set { "setProperty" } else { "getProperty" };
+  let sig = if set { "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" } else { "(Ljava/lang/String;)Ljava/lang/String;" };
+  let args = jni.jvalues(if set { [key.ref, value] } else { [key.ref] });
   let out = jni.call_static_object_method_a(e, class.borrow(), jni.get_static_method_id(e, class.borrow(), name, sig), args);
   jni.free_buffer(args);
   return out;
@@ -63,11 +63,11 @@ function own_intent(e: jni.Env, context: usize, action: string): jni.Local {
 // thread.
 pub function start(ctx: usize): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  if (token(e).len() > 0) {
+  if token(e).len() > 0 {
     return true;
   }
   let made = hex.encode(rand.bytes(16));
@@ -76,7 +76,7 @@ pub function start(ctx: usize): bool {
   let started = jni.call_void(e, thread.ref, "start", "()V", []);
   let handler = new_object(e, "android/os/Handler", "(Landroid/os/Looper;)V", [jni.call_object(e, thread.ref, "getLooper", "()Landroid/os/Looper;", []).ref]);
   let class = jni.load_class(e, activity, CLASS);
-  if (jni.check(e).is_err() || class.is_null()) {
+  if jni.check(e).is_err() || class.is_null() {
     return false;
   }
   let receiver = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), 0 as usize);
@@ -86,7 +86,7 @@ pub function start(ctx: usize): bool {
   // 4 is RECEIVER_NOT_EXPORTED, which Android 13 and later know.
   let sig = "(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;Ljava/lang/String;Landroid/os/Handler;I)Landroid/content/Intent;";
   let sticky = jni.call_object(e, app.ref, "registerReceiver", sig, [receiver.ref, filter.ref, 0 as usize, handler.ref, 4 as usize]);
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return false;
   }
   let kept = property(e, jni.new_string(e, made).ref);
@@ -98,7 +98,7 @@ pub function start(ctx: usize): bool {
 // when Android does not send the request.
 pub function install(ctx: usize): bool {
   let e = android.env(ctx);
-  if (!start(ctx) || !jni.push_local_frame(e, 16)) {
+  if !start(ctx) || !jni.push_local_frame(e, 16) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -118,7 +118,7 @@ function int_of(e: jni.Env, obj: usize, name: string, sig: string, values: usize
 // Copies the file `path` to the session as the part `name`.
 function wrote(e: jni.Env, session: usize, path: string, name: string, size: i64): bool {
   let out = jni.call_object(e, session, "openWrite", "(Ljava/lang/String;JJ)Ljava/io/OutputStream;", [jni.new_string(e, name).ref, 0 as usize, size as usize]);
-  if (jni.check(e).is_err() || out.is_null()) {
+  if jni.check(e).is_err() || out.is_null() {
     return false;
   }
   let file = new_object(e, "java/io/File", "(Ljava/lang/String;)V", [jni.new_string(e, path).ref]);
@@ -145,7 +145,7 @@ function sent(e: jni.Env, context: usize, session: usize, id: i32): bool {
   let args = jni.jvalues([context, id as usize, own_intent(e, context, STATUS + token(e)).ref, 0x0a000000 as usize]);
   let pending = jni.call_static_object_method_a(e, pending_class.borrow(), jni.get_static_method_id(e, pending_class.borrow(), "getBroadcast", sig), args);
   jni.free_buffer(args);
-  if (jni.check(e).is_err() || pending.is_null()) {
+  if jni.check(e).is_err() || pending.is_null() {
     return false;
   }
   let sender = jni.call_object(e, pending.ref, "getIntentSender", "()Landroid/content/IntentSender;", []);
@@ -167,15 +167,15 @@ function committed(e: jni.Env, context: usize): bool {
   let installer = jni.call_object(e, manager.ref, "getPackageInstaller", "()Landroid/content/pm/PackageInstaller;", []);
   // 1 is MODE_FULL_INSTALL.
   let params = new_object(e, "android/content/pm/PackageInstaller$SessionParams", "(I)V", [1 as usize]);
-  if (jni.check(e).is_err() || parts.len() == 0) {
+  if jni.check(e).is_err() || parts.len() == 0 {
     return false;
   }
   let id = int_of(e, installer.ref, "createSession", "(Landroid/content/pm/PackageInstaller$SessionParams;)I", [params.ref]);
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return false;
   }
   let session = jni.call_object(e, installer.ref, "openSession", "(I)Landroid/content/pm/PackageInstaller$Session;", [id as usize]);
-  if (jni.check(e).is_err() || session.is_null()) {
+  if jni.check(e).is_err() || session.is_null() {
     return false;
   }
   let good = true;
@@ -183,7 +183,7 @@ function committed(e: jni.Env, context: usize): bool {
     good = good && wrote(e, session.ref, store.join(dir, part.name), part.name, part.size);
   }
   good = good && sent(e, context, session.ref, id);
-  if (!good) {
+  if !good {
     let dropped = jni.call_void(e, session.ref, "abandon", "()V", []);
     let cleared = jni.check(e);
   }
@@ -196,7 +196,7 @@ function committed(e: jni.Env, context: usize): bool {
 // `intent` holds.
 function asked(e: jni.Env, context: usize, intent: usize): bool {
   let ask = jni.call_object(e, intent, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;", [jni.new_string(e, "android.intent.extra.INTENT").ref]);
-  if (jni.check(e).is_err() || ask.is_null()) {
+  if jni.check(e).is_err() || ask.is_null() {
     return false;
   }
   // 0x10000000 is FLAG_ACTIVITY_NEW_TASK.
@@ -209,31 +209,31 @@ function asked(e: jni.Env, context: usize, intent: usize): bool {
 // makes the session. A result that asks for the person starts the screen
 // of Android that asks. Each other result goes to the loop.
 pub function received(e: jni.Env, context: usize, intent: usize): () {
-  if (intent == 0 as usize || !jni.push_local_frame(e, 64)) {
+  if intent == 0 as usize || !jni.push_local_frame(e, 64) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let action = jni.string_of(e, jni.call_object(e, intent, "getAction", "()Ljava/lang/String;", []).ref);
   let made = token(e);
-  if (made.len() == 0) {
+  if made.len() == 0 {
     return;
   }
-  if (action == COMMIT + made) {
-    if (!committed(e, context)) {
+  if action == COMMIT + made {
+    if !committed(e, context) {
       let told = android.tell(e, bundle.DONE, bundle.NO_SESSION as usize);
     }
     return;
   }
-  if (action != STATUS + made) {
+  if action != STATUS + made {
     return;
   }
   let status = int_of(e, intent, "getIntExtra", "(Ljava/lang/String;I)I", [jni.new_string(e, "android.content.pm.extra.STATUS").ref, 1 as usize]);
   // -1 is STATUS_PENDING_USER_ACTION.
-  if (status != -1) {
+  if status != -1 {
     let told = android.tell(e, bundle.DONE, status.max(0) as usize);
     return;
   }
-  if (!asked(e, context, intent)) {
+  if !asked(e, context, intent) {
     let told = android.tell(e, bundle.DONE, bundle.NO_SESSION as usize);
   }
 }

@@ -1,8 +1,8 @@
 function __fern_str_arr_free(p: usize): () {
-  if (p >= 65536 as usize && __load_i32(p - 8) == 1) {
+  if p >= 65536 as usize && __load_i32(p - 8) == 1 {
     let n = __load_i32(p);
     let i = 0;
-    while (i < n) {
+    while i < n {
       __fern_str_free(__raw_load_ptr(p, i + 1));
       i += 1;
     }

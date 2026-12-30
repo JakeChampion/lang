@@ -7,15 +7,15 @@ pub enum IntegerError { Distribution, Value, Input(bits.BitError) }
 pub struct Distribution { width: i32, offset: u32 }
 
 function admit(distributions: [Distribution]): Result[(), IntegerError] {
-  if (distributions.len() != 4) {
+  if distributions.len() != 4 {
     return Err(IntegerError.Distribution);
   }
   for distribution in distributions {
-    if (distribution.width < 0 || distribution.width > 32) {
+    if distribution.width < 0 || distribution.width > 32 {
       return Err(IntegerError.Distribution);
     }
-    let maximum = if (distribution.width == 0) { 2147483647u32 } else { 67108863u32 };
-    if (distribution.offset > maximum) {
+    let maximum = if distribution.width == 0 { 2147483647u32 } else { 67108863u32 };
+    if distribution.offset > maximum {
       return Err(IntegerError.Distribution);
     }
   }
@@ -23,7 +23,7 @@ function admit(distributions: [Distribution]): Result[(), IntegerError] {
 }
 
 function raw(input: [u8], position: i64, width: i32, extent: i64): Result[bits.Read, IntegerError] {
-  return match (bits.read(input, position, width, extent)) {
+  return match bits.read(input, position, width, extent) {
     Ok(value) => Ok(value),
     Err(error) => Err(IntegerError.Input(error)),
   };
@@ -39,7 +39,7 @@ pub function read(input: [u8], position: i64, extent: i64, distributions: [Distr
 }
 
 function contains(distribution: Distribution, value: u32): bool {
-  if (distribution.width == 0) {
+  if distribution.width == 0 {
     return value == distribution.offset;
   }
   return value >= distribution.offset && value as u64 - distribution.offset as u64 < 1u64 << distribution.width as u64;
@@ -51,12 +51,12 @@ pub function fields(value: u32, distributions: [Distribution]): Result[bits.Fiel
   let width = 33;
   for i in 0..4 {
     let distribution = distributions[i];
-    if (contains(distribution, value) && distribution.width < width) {
+    if contains(distribution, value) && distribution.width < width {
       selector = i;
       width = distribution.width;
     }
   }
-  if (selector < 0) {
+  if selector < 0 {
     return Err(IntegerError.Value);
   }
   let payload = value as u64 - distributions[selector].offset as u64;

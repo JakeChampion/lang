@@ -84,7 +84,7 @@ func TestSelfHostCoreBuiltinsMatch(t *testing.T) {
 
 func TestSelfHostCapabilityProfilesMatch(t *testing.T) {
 	src := readSelfHostPlatforms(t)
-	profRe := regexp.MustCompile(`(?s)if \(profile == "([a-z-]+)"\) \{.*?return \[(.*?)\];`)
+	profRe := regexp.MustCompile(`(?s)if profile == "([a-z-]+)" \{.*?return \[(.*?)\];`)
 	found := map[string][]string{}
 	for _, m := range profRe.FindAllStringSubmatch(src, -1) {
 		found[m[1]] = fernStringList(m[2])
@@ -152,7 +152,7 @@ func TestSelfHostListingMatches(t *testing.T) {
 		t.Fatalf("no handler_kinds() found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
 	}
 	kinds := map[string][]string{}
-	for _, m := range regexp.MustCompile(`(?s)if \(([^{]*)\) \{\s*return \[(.*?)\];`).FindAllStringSubmatch(kindsBody[1], -1) {
+	for _, m := range regexp.MustCompile(`(?s)if ([^{]*) \{\s*return \[(.*?)\];`).FindAllStringSubmatch(kindsBody[1], -1) {
 		for _, env := range fernStringList(m[1]) {
 			kinds[env] = fernStringList(m[2])
 		}
@@ -177,7 +177,7 @@ func TestSelfHostEntryShapesMatch(t *testing.T) {
 		t.Fatalf("no entry_shape() found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
 	}
 	shapes := map[string]EntryShape{}
-	for _, m := range regexp.MustCompile(`(?s)if \(([^{]*)\) \{\s*return "([^"]+)";`).FindAllStringSubmatch(body[1], -1) {
+	for _, m := range regexp.MustCompile(`(?s)if ([^{]*) \{\s*return "([^"]+)";`).FindAllStringSubmatch(body[1], -1) {
 		for _, env := range fernStringList(m[1]) {
 			shapes[env] = EntryShape(m[2])
 		}
@@ -206,7 +206,7 @@ func TestSelfHostProvidersMatch(t *testing.T) {
 	}
 	found := map[string]string{}
 	for _, capability := range fernStringList(list[1]) {
-		sig := regexp.MustCompile(`if \(capability == "` + regexp.QuoteMeta(capability) + `"\) \{\s*return "([^"]+)";`).FindStringSubmatch(src)
+		sig := regexp.MustCompile(`if capability == "` + regexp.QuoteMeta(capability) + `" \{\s*return "([^"]+)";`).FindStringSubmatch(src)
 		if sig == nil {
 			t.Errorf("the self-host provides %q with no provider_signature", capability)
 			continue

@@ -73,14 +73,14 @@ pub function defaults(input: [u8], mvex: boxes.Box, budget: boxes.Budget, maximu
   let (next, children) = boxes.children(input, mvex.data, mvex.end, budget)?;
   let out: Defaults[] = [];
   for box in children {
-    if (box.kind == boxes.tag("trex")) {
-      if (boxes.full(input, box, 24)? != 0) {
+    if box.kind == boxes.tag("trex") {
+      if boxes.full(input, box, 24)? != 0 {
         return Err(pcm.Unsupported);
       }
-      if (box.end - box.data != 24) {
+      if box.end - box.data != 24 {
         return Err(pcm.Header);
       }
-      if (out.len() >= maximum) {
+      if out.len() >= maximum {
         return Err(pcm.Limit);
       }
       let value = Defaults { track: wire.be(input, box.data + 4, 4) as u32, description: wire.be(input, box.data + 8, 4) as u32, duration: wire.be(input, box.data + 12, 4) as u32, bytes: wire.be(input, box.data + 16, 4) as u32 };
@@ -90,7 +90,7 @@ pub function defaults(input: [u8], mvex: boxes.Box, budget: boxes.Budget, maximu
       out = out.append(value);
     }
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return Err(pcm.Header);
   }
   return Ok((next, out));
@@ -98,7 +98,7 @@ pub function defaults(input: [u8], mvex: boxes.Box, budget: boxes.Budget, maximu
 
 function find(values: [Defaults], track: u32): Option[Defaults] {
   for value in values {
-    if (value.track == track) {
+    if value.track == track {
       return Some(value);
     }
   }
@@ -106,17 +106,17 @@ function find(values: [Defaults], track: u32): Option[Defaults] {
 }
 
 function sequence(input: [u8], mfhd: boxes.Box): Result[i64, pcm.AudioError] {
-  if (boxes.full(input, mfhd, 8)? != 0) {
+  if boxes.full(input, mfhd, 8)? != 0 {
     return Err(pcm.Unsupported);
   }
-  if (mfhd.end - mfhd.data != 8) {
+  if mfhd.end - mfhd.data != 8 {
     return Err(pcm.Header);
   }
   return Ok(wire.be(input, mfhd.data + 4, 4) as i64);
 }
 
 function field(input: [u8], at: i32, present: bool, fallback: u32): (i32, u32) {
-  if (present) {
+  if present {
     return (at + 4, wire.be(input, at, 4) as u32);
   }
   return (at, fallback);
@@ -125,23 +125,23 @@ function field(input: [u8], at: i32, present: bool, fallback: u32): (i32, u32) {
 // Resolve every optional `tfhd` field against the `trex` defaults of its track.
 // fern-lint: allow cyclomatic-complexity
 function track_header(input: [u8], tfhd: boxes.Box, moof: Fragment, previous: i64, file_bytes: i64, defaults: [Defaults]): Result[Header, pcm.AudioError] {
-  if (tfhd.data < 0 || tfhd.end > input.len() || tfhd.end < tfhd.data) {
+  if tfhd.data < 0 || tfhd.end > input.len() || tfhd.end < tfhd.data {
     return Err(pcm.Header);
   }
-  if (tfhd.end - tfhd.data < 8) {
+  if tfhd.end - tfhd.data < 8 {
     return Err(pcm.Truncated);
   }
   let flags = wire.be(input, tfhd.data + 1, 3);
-  if (input[tfhd.data] != 0u8 || (flags & (HEADER_FLAGS ^ 0xffffffu64)) != 0u64) {
+  if input[tfhd.data] != 0u8 || (flags & (HEADER_FLAGS ^ 0xffffffu64)) != 0u64 {
     return Err(pcm.Unsupported);
   }
   let words = 0;
   for bit in [DESCRIPTION_INDEX, DEFAULT_DURATION, DEFAULT_SIZE, DEFAULT_FLAGS] {
-    if ((flags & bit) != 0u64) {
+    if (flags & bit) != 0u64 {
       words += 1;
     }
   }
-  if (tfhd.end - tfhd.data != 8 + (if ((flags & BASE_DATA_OFFSET) != 0u64) { 8 } else { 0 }) + 4 * words) {
+  if tfhd.end - tfhd.data != 8 + (if (flags & BASE_DATA_OFFSET) != 0u64 { 8 } else { 0 }) + 4 * words {
     return Err(pcm.Header);
   }
   let track = wire.be(input, tfhd.data + 4, 4) as u32;
@@ -149,10 +149,10 @@ function track_header(input: [u8], tfhd: boxes.Box, moof: Fragment, previous: i6
     return Err(pcm.Header);
   };
   let at = tfhd.data + 8;
-  let base = if ((flags & BASE_IS_MOOF) != 0u64) { moof.at } else { previous };
-  if ((flags & BASE_DATA_OFFSET) != 0u64) {
+  let base = if (flags & BASE_IS_MOOF) != 0u64 { moof.at } else { previous };
+  if (flags & BASE_DATA_OFFSET) != 0u64 {
     let explicit = wire.be(input, at, 8);
-    if (explicit > file_bytes as u64) {
+    if explicit > file_bytes as u64 {
       return Err(pcm.Header);
     }
     base = explicit as i64;
@@ -170,57 +170,57 @@ function decode_time(input: [u8], children: [boxes.Box], position: i64): Result[
     return Ok(());
   };
   let version = boxes.full(input, tfdt, 8)?;
-  let width = if (version == 0) { 4 } else if (version == 1) { 8 } else { return Err(pcm.Unsupported); };
-  if (tfdt.end - tfdt.data != 4 + width) {
+  let width = if version == 0 { 4 } else if version == 1 { 8 } else { return Err(pcm.Unsupported); };
+  if tfdt.end - tfdt.data != 4 + width {
     return Err(pcm.Header);
   }
-  if (wire.be(input, tfdt.data + 4, width) != position as u64) {
+  if wire.be(input, tfdt.data + 4, width) != position as u64 {
     return Err(pcm.Unsupported);
   }
   return Ok(());
 }
 
 function signed(value: u64): i64 {
-  return if (value >= 2147483648u64) { value as i64 - 4294967296i64 } else { value as i64 };
+  return if value >= 2147483648u64 { value as i64 - 4294967296i64 } else { value as i64 };
 }
 
 // Check the run layout, then build one packet per sample. Runs of tracks that
 // are not indexed only advance the data offset.
 // fern-lint: allow cyclomatic-complexity
 function sample_run(input: [u8], trun: boxes.Box, header: Header, tracked: bool, descriptions: i32, media: [tables.Media], ordered: bool, own run: Run, own scan: Scan): Result[(Scan, Run), pcm.AudioError] {
-  if (trun.data < 0 || trun.end > input.len() || trun.end < trun.data) {
+  if trun.data < 0 || trun.end > input.len() || trun.end < trun.data {
     return Err(pcm.Header);
   }
-  if (trun.end - trun.data < 8) {
+  if trun.end - trun.data < 8 {
     return Err(pcm.Truncated);
   }
   let version = input[trun.data];
   let flags = wire.be(input, trun.data + 1, 3);
-  if (version > 1u8 || (flags & (RUN_FLAGS ^ 0xffffffu64)) != 0u64) {
+  if version > 1u8 || (flags & (RUN_FLAGS ^ 0xffffffu64)) != 0u64 {
     return Err(pcm.Unsupported);
   }
-  if (header.empty) {
+  if header.empty {
     return Err(pcm.Header);
   }
   let count = wire.be(input, trun.data + 4, 4);
-  if (count > (scan.max_packets - scan.packets) as u64) {
+  if count > (scan.max_packets - scan.packets) as u64 {
     return Err(pcm.Limit);
   }
   let fields = 0;
   for bit in [SAMPLE_DURATION, SAMPLE_SIZE, SAMPLE_FLAGS, SAMPLE_COMPOSITION] {
-    if ((flags & bit) != 0u64) {
+    if (flags & bit) != 0u64 {
       fields += 1;
     }
   }
-  let prefix = 8 + (if ((flags & DATA_OFFSET) != 0u64) { 4 } else { 0 }) + (if ((flags & FIRST_FLAGS) != 0u64) { 4 } else { 0 });
-  if ((trun.end - trun.data) as i64 != prefix as i64 + count as i64 * (4i64 * (fields as i64))) {
+  let prefix = 8 + (if (flags & DATA_OFFSET) != 0u64 { 4 } else { 0 }) + (if (flags & FIRST_FLAGS) != 0u64 { 4 } else { 0 });
+  if (trun.end - trun.data) as i64 != prefix as i64 + count as i64 * (4i64 * (fields as i64)) {
     return Err(pcm.Header);
   }
   let at = run.at;
-  if ((flags & DATA_OFFSET) != 0u64) {
+  if (flags & DATA_OFFSET) != 0u64 {
     at = header.base + signed(wire.be(input, trun.data + 8, 4));
   }
-  if (tracked && (header.description == 0u32 || header.description > descriptions as u32)) {
+  if tracked && (header.description == 0u32 || header.description > descriptions as u32) {
     return Err(pcm.Header);
   }
   let position = run.position;
@@ -229,23 +229,23 @@ function sample_run(input: [u8], trun: boxes.Box, header: Header, tracked: bool,
   for _ in 0..count as i32 {
     let (p1, duration) = field(input, p, (flags & SAMPLE_DURATION) != 0u64, header.duration);
     let (p2, bytes) = field(input, p1, (flags & SAMPLE_SIZE) != 0u64, header.bytes);
-    let p3 = if ((flags & SAMPLE_FLAGS) != 0u64) { p2 + 4 } else { p2 };
+    let p3 = if (flags & SAMPLE_FLAGS) != 0u64 { p2 + 4 } else { p2 };
     let (p4, offset) = field(input, p3, (flags & SAMPLE_COMPOSITION) != 0u64, 0u32);
     p = p4;
-    if (bytes == 0u32 || bytes > 2147483647u32) {
+    if bytes == 0u32 || bytes > 2147483647u32 {
       return Err(pcm.Header);
     }
-    if (tracked) {
-      if (duration == 0u32) {
+    if tracked {
+      if duration == 0u32 {
         return Err(pcm.Header);
       }
-      if (offset != 0u32) {
+      if offset != 0u32 {
         return Err(pcm.Unsupported);
       }
-      if (bytes as i32 > scan.max_bytes) {
+      if bytes as i32 > scan.max_bytes {
         return Err(pcm.Limit);
       }
-      if (!tables.contained(media, ordered, at, bytes as i32)) {
+      if !tables.contained(media, ordered, at, bytes as i32) {
         return Err(pcm.Header);
       }
       packets = packets.append(tables.Packet { offset: at, bytes: bytes as i32, description: header.description as i32 - 1, position: position, duration: duration });
@@ -261,7 +261,7 @@ function sample_run(input: [u8], trun: boxes.Box, header: Header, tracked: bool,
 
 function target(targets: [Target], track: u32): i32 {
   for i in 0..targets.len() {
-    if (targets[i].id == track) {
+    if targets[i].id == track {
       return i;
     }
   }
@@ -269,7 +269,7 @@ function target(targets: [Target], track: u32): i32 {
 }
 
 function end(packets: [tables.Packet]): i64 {
-  if (packets.len() == 0) {
+  if packets.len() == 0 {
     return 0i64;
   }
   let last = packets[packets.len() - 1];
@@ -285,7 +285,7 @@ function track_fragment(input: [u8], moof: Fragment, traf: boxes.Box, previous: 
   let tracked = number >= 0;
   let packets: tables.Packet[] = [];
   let descriptions = 0;
-  if (tracked) {
+  if tracked {
     let value = targets[number];
     packets = value.packets;
     descriptions = value.descriptions;
@@ -293,13 +293,13 @@ function track_fragment(input: [u8], moof: Fragment, traf: boxes.Box, previous: 
   }
   let run = Run { at: header.base, position: end(packets), packets: packets };
   for box in children {
-    if (box.kind == boxes.tag("trun")) {
+    if box.kind == boxes.tag("trun") {
       let (next, after) = sample_run(input, box, header, tracked, descriptions, media, ordered, run, scan)?;
       scan = next;
       run = after;
     }
   }
-  if (tracked) {
+  if tracked {
     let value = targets[number];
     targets = targets.with(number, Target { ...value, packets: run.packets });
   }
@@ -314,13 +314,13 @@ pub function append(input: [u8], moofs: [Fragment], defaults: [Defaults], own ta
     let (budget, children) = boxes.children(input, moof.box.data, moof.box.end, scan.budget)?;
     scan = Scan { ...scan, budget: budget };
     let number = sequence(input, boxes.required(children, "mfhd")?)?;
-    if (number <= previous_sequence) {
+    if number <= previous_sequence {
       return Err(pcm.Header);
     }
     previous_sequence = number;
     let data_end = moof.at;
     for box in children {
-      if (box.kind == boxes.tag("traf")) {
+      if box.kind == boxes.tag("traf") {
         let (next, values, after) = track_fragment(input, moof, box, data_end, defaults, targets, media, ordered, scan)?;
         scan = next;
         targets = values;

@@ -13,7 +13,7 @@ function byte_input(bytes: u8[]): Input {
 }
 
 function (s: Input) len(): i32 {
-  match (s) {
+  match s {
     Text(_, n) => {
       return n;
     },
@@ -24,7 +24,7 @@ function (s: Input) len(): i32 {
 }
 
 function (s: Input) at(k: i32): i32 {
-  match (s) {
+  match s {
     Text(t, _) => {
       return t[k] as i32;
     },
@@ -35,7 +35,7 @@ function (s: Input) at(k: i32): i32 {
 }
 
 function (s: Input) find_byte(byte: i32, from: i32): i32 {
-  match (s) {
+  match s {
     Text(t, _) => {
       return __memchr(t, byte, from);
     },
@@ -48,8 +48,8 @@ function (s: Input) find_byte(byte: i32, from: i32): i32 {
 // scan_first gives the first byte at or after `from` that can start a match,
 // or the length. The nibble masks of the set scan it with SIMD.
 function (s: Input) scan_first(from: i32, re: Bre): i32 {
-  if (re.masks.len() == 0) {
-    match (s) {
+  if re.masks.len() == 0 {
+    match s {
       Text(t, _) => {
         return __scan_set(t, from, re.first);
       },
@@ -60,7 +60,7 @@ function (s: Input) scan_first(from: i32, re: Bre): i32 {
   }
   let at = -1;
   let n = 0;
-  match (s) {
+  match s {
     Text(t, _) => {
       at = __scan_masks(t, from, re.masks);
       n = t.len();
@@ -70,14 +70,14 @@ function (s: Input) scan_first(from: i32, re: Bre): i32 {
       n = b.len();
     }
   }
-  if (at < 0) {
+  if at < 0 {
     return n;
   }
   return at;
 }
 
 function (s: Input) same_range(a: i32, b: i32, n: i32): bool {
-  match (s) {
+  match s {
     Text(t, _) => {
       return __mismatch(t, a, t, b, n) == n;
     },
@@ -90,11 +90,11 @@ function (s: Input) same_range(a: i32, b: i32, n: i32): bool {
 // same_text compares the `n` bytes at `a` with the bytes at `b`. Under icase
 // the two cases of a letter are equal.
 function same_text(re: Bre, s: Input, a: i32, b: i32, n: i32): bool {
-  if (!re.icase) {
+  if !re.icase {
     return s.same_range(a, b, n);
   }
   for k in 0..n {
-    if (fold_byte(s.at(a + k)) != fold_byte(s.at(b + k))) {
+    if fold_byte(s.at(a + k)) != fold_byte(s.at(b + k)) {
       return false;
     }
   }
@@ -105,25 +105,25 @@ function same_text(re: Bre, s: Input, a: i32, b: i32, n: i32): bool {
 // `s`, or -1. Under icase in UTF-8, glibc compares the upper cases, and an
 // upper case can have a different length.
 function backref_end(re: Bre, t: Input, pos: i32, s: i32, n: i32, hi: i32): i32 {
-  if (!re.upfold) {
-    if (pos + n > hi || !same_text(re, t, pos, s, n)) {
+  if !re.upfold {
+    if pos + n > hi || !same_text(re, t, pos, s, n) {
       return -1;
     }
     return pos + n;
   }
   let i = s;
   let j = pos;
-  while (i < s + n) {
-    if (j >= hi) {
+  while i < s + n {
+    if j >= hi {
       return -1;
     }
     let a: (i32, i32) = utf8_at(t, i, s + n);
     let b: (i32, i32) = utf8_at(t, j, hi);
-    if (a.0 < 0 || b.0 < 0) {
-      if (a.0 >= 0 || b.0 >= 0 || t.at(i) != t.at(j)) {
+    if a.0 < 0 || b.0 < 0 {
+      if a.0 >= 0 || b.0 >= 0 || t.at(i) != t.at(j) {
         return -1;
       }
-    } else if (libc_ctype.upper(a.0) != libc_ctype.upper(b.0)) {
+    } else if libc_ctype.upper(a.0) != libc_ctype.upper(b.0) {
       return -1;
     }
     i += a.1;
@@ -133,7 +133,7 @@ function backref_end(re: Bre, t: Input, pos: i32, s: i32, n: i32, hi: i32): i32 
 }
 
 function fold_byte(c: i32): i32 {
-  if (c >= 65 && c <= 90) {
+  if c >= 65 && c <= 90 {
     return c + 32;
   }
   return c;
@@ -145,15 +145,15 @@ function fold_byte(c: i32): i32 {
 pub function (re: Bre) search_groups_bytes(text: u8[], from: i32, hi: i32): BreMatch {
   let f = re.find_from(byte_input(text), from, hi, true);
   let no: i32[] = [];
-  if (f.start < 0) {
+  if f.start < 0 {
     return BreMatch { matched: false, end: 0, starts: no, ends: no };
   }
   let g = f.grown;
-  if (re.ngroups == 0) {
+  if re.ngroups == 0 {
     return caps_to_match(no, re, g.back(f.start + f.shift), g.back(f.end + f.shift));
   }
   let top = hi + g.grow;
-  if (re.backref) {
+  if re.backref {
     return grown_match(g, exec_backtrack_to(re, f.text, f.start, f.end, 0, top, true, -1, from));
   }
   return grown_match(g, shifted_match(groups_to(re, f.text, f.start, f.end, top, from), f.shift));
@@ -441,7 +441,7 @@ function group_done(p: P, n: i32): bool {
 }
 
 function mark_group_done(p: P, n: i32): P {
-  if (n > 9) {
+  if n > 9 {
     return p;
   }
   return P { ...p, done: p.done | group_bit(n) };
@@ -453,7 +453,7 @@ function add_node(p: P, n: Node): (P, i32) {
 }
 
 function fail(p: P, msg: string): P {
-  if (p.err.len() > 0) {
+  if p.err.len() > 0 {
     return p;
   }
   return P { ...p, err: msg };
@@ -464,7 +464,7 @@ function at_end(p: P): bool {
 }
 
 function byte_at(p: P, k: i32): i32 {
-  if (k >= p.pat.len()) {
+  if k >= p.pat.len() {
     return -1;
   }
   return p.pat.at(k);
@@ -482,14 +482,14 @@ function class_name_table(name: string): u8[] {
   let t = __alloc_u8(256);
   let b = 0;
   let known = false;
-  while (b < 256) {
-    if (class_has(name, b)) {
+  while b < 256 {
+    if class_has(name, b) {
       t = t.with(b, 1 as u8);
     }
     b += 1;
   }
   known = is_class_name(name);
-  if (!known) {
+  if !known {
     let none: u8[] = [];
     return none;
   }
@@ -521,40 +521,40 @@ function is_print(b: i32): bool {
 }
 
 function class_has(name: string, b: i32): bool {
-  if (name == "alpha") {
+  if name == "alpha" {
     return is_alpha(b);
   }
-  if (name == "digit") {
+  if name == "digit" {
     return is_digit(b);
   }
-  if (name == "alnum") {
+  if name == "alnum" {
     return is_alpha(b) || is_digit(b);
   }
-  if (name == "upper") {
+  if name == "upper" {
     return is_upper(b);
   }
-  if (name == "lower") {
+  if name == "lower" {
     return is_lower(b);
   }
-  if (name == "space") {
+  if name == "space" {
     return is_space_byte(b);
   }
-  if (name == "blank") {
+  if name == "blank" {
     return b == 32 || b == 9;
   }
-  if (name == "punct") {
+  if name == "punct" {
     return is_print(b) && b != 32 && !is_alpha(b) && !is_digit(b);
   }
-  if (name == "print") {
+  if name == "print" {
     return is_print(b);
   }
-  if (name == "graph") {
+  if name == "graph" {
     return is_print(b) && b != 32;
   }
-  if (name == "cntrl") {
+  if name == "cntrl" {
     return b < 32 || b == 127;
   }
-  if (name == "xdigit") {
+  if name == "xdigit" {
     return is_digit(b) || b >= 65 && b <= 70 || b >= 97 && b <= 102;
   }
   return false;
@@ -585,12 +585,12 @@ function range_ok(b: BItem): bool {
 function bracket_class(p: P, lo: i32, hi: i32): string {
   let names: string[] = ["alpha", "digit", "alnum", "upper", "lower", "space", "blank", "punct", "print", "graph", "cntrl", "xdigit"];
   for name in names {
-    if (name.len() == hi - lo) {
+    if name.len() == hi - lo {
       let i = 0;
-      while (i < name.len() && byte_at(p, lo + i) == name[i] as i32) {
+      while i < name.len() && byte_at(p, lo + i) == name[i] as i32 {
         i += 1;
       }
-      if (i == name.len()) {
+      if i == name.len() {
         return name;
       }
     }
@@ -600,32 +600,32 @@ function bracket_class(p: P, lo: i32, hi: i32): string {
 
 function bracket_item(p: P, k: i32): BItem {
   let none: u8[] = [];
-  if (byte_at(p, k) == 91) {
+  if byte_at(p, k) == 91 {
     let kind = byte_at(p, k + 1);
-    if (kind == 58 && p.emacs) {
+    if kind == 58 && p.emacs {
       kind = 0;
     }
-    if (kind == 58 || kind == 46 || kind == 61) {
+    if kind == 58 || kind == 46 || kind == 61 {
       let close = find_close(p, k + 2, kind);
-      if (close < 0) {
+      if close < 0 {
         return BItem { byte: 0, kind: bi_byte(), table: none, err: err_ebrack(), next: k };
       }
-      if (kind == 58) {
+      if kind == 58 {
         let name = bracket_class(p, k + 2, close);
-        if (p.icase && (name == "upper" || name == "lower")) {
+        if p.icase && (name == "upper" || name == "lower") {
           name = "alpha";
         }
         let t = class_name_table(name);
-        if (t.len() == 0) {
+        if t.len() == 0 {
           return BItem { byte: 0, kind: bi_byte(), table: none, err: err_ectype(), next: k };
         }
         return BItem { byte: 0, kind: bi_class(), table: t, err: "", next: close + 2 };
       }
-      if (close - k - 2 != 1) {
+      if close - k - 2 != 1 {
         return BItem { byte: 0, kind: bi_byte(), table: none, err: err_ecollate(), next: k };
       }
       let which = bi_collate();
-      if (kind == 61) {
+      if kind == 61 {
         which = bi_equiv();
       }
       return BItem { byte: byte_at(p, k + 2), kind: which, table: none, err: "", next: close + 2 };
@@ -636,8 +636,8 @@ function bracket_item(p: P, k: i32): BItem {
 
 function find_close(p: P, from: i32, kind: i32): i32 {
   let k = from;
-  while (k + 1 < p.pat.len()) {
-    if (byte_at(p, k) == kind && byte_at(p, k + 1) == 93) {
+  while k + 1 < p.pat.len() {
+    if byte_at(p, k) == kind && byte_at(p, k + 1) == 93 {
       return k;
     }
     k += 1;
@@ -649,21 +649,21 @@ function parse_bracket(p0: P): (P, i32) {
   let p = P { ...p0, vague: false };
   let t = __alloc_u8(256);
   let negate = false;
-  if (byte_at(p, p.i) == 94) {
+  if byte_at(p, p.i) == 94 {
     negate = true;
     p = P { ...p, i: p.i + 1 };
   }
-  if (at_end(p)) {
+  if at_end(p) {
     return (fail(p, err_badpat()), 0);
   }
   let first = true;
   let colons = 0;
-  while (true) {
+  while true {
     let b = byte_at(p, p.i);
-    if (b < 0) {
+    if b < 0 {
       return (fail(p, err_ebrack()), 0);
     }
-    if (b == 93 && !first) {
+    if b == 93 && !first {
       p = P { ...p, i: p.i + 1, hard: p.hard || p.vague, colon: p.colon || colons == 7 };
       break;
     }
@@ -671,26 +671,26 @@ function parse_bracket(p0: P): (P, i32) {
     let r: (P, u8[]) = bracket_one(p, t);
     p = r.0;
     t = r.1;
-    if (p.err.len() > 0) {
+    if p.err.len() > 0 {
       return (p, 0);
     }
     colons = colon_item(colons, p, at, first);
     first = false;
   }
-  if (p.icase) {
-    t = if (p.gate) { fold_table(t) } else { upper_table(t) };
+  if p.icase {
+    t = if p.gate { fold_table(t) } else { upper_table(t) };
   }
-  if (negate) {
+  if negate {
     let k = 0;
-    while (k < 256) {
-      if (t[k] as i32 == 0) {
+    while k < 256 {
+      if t[k] as i32 == 0 {
         t = t.with(k, 1 as u8);
       } else {
         t = t.with(k, 0 as u8);
       }
       k += 1;
     }
-    if (p.multiline) {
+    if p.multiline {
       t = t.with(10, 0 as u8);
     }
   }
@@ -701,7 +701,7 @@ function parse_bracket(p0: P): (P, i32) {
 // GNU sed does.
 function fold_table(own t: u8[]): u8[] {
   for b in 65..91 {
-    if (t[b] as i32 != 0 || t[b + 32] as i32 != 0) {
+    if t[b] as i32 != 0 || t[b + 32] as i32 != 0 {
       t = t.with(b, 1 as u8).with(b + 32, 1 as u8);
     }
   }
@@ -721,7 +721,7 @@ function add_table(p: P, t: u8[]): (P, i32) {
   let idx = p.classes.len() / 256;
   let cs = p.classes;
   let j = 0;
-  while (j < 256) {
+  while j < 256 {
     cs = cs.append(t[j]);
     j += 1;
   }
@@ -731,7 +731,7 @@ function add_table(p: P, t: u8[]): (P, i32) {
 // Under icase the regex of glibc reads the pattern in upper case, all but
 // the names of classes and the escaped bytes.
 function item_upper(p: P, b: BItem): BItem {
-  if (p.icase && !p.gate && b.kind != bi_class() && is_lower(b.byte)) {
+  if p.icase && !p.gate && b.kind != bi_class() && is_lower(b.byte) {
     return BItem { ...b, byte: b.byte - 32 };
   }
   return b;
@@ -743,12 +743,12 @@ function item_upper(p: P, b: BItem): BItem {
 // dfa refuses a bracket with the state 7, such as [:alpha:].
 function colon_item(state: i32, p: P, at: i32, first: bool): i32 {
   let s = state & 13;
-  if (p.i == at + 1 && byte_at(p, at) == 58) {
-    return if (first) { s | 3 } else { s | 2 };
+  if p.i == at + 1 && byte_at(p, at) == 58 {
+    return if first { s | 3 } else { s | 2 };
   }
-  if (p.i > at + 1) {
+  if p.i > at + 1 {
     for k in at..p.i {
-      if (byte_at(p, k) < 128) {
+      if byte_at(p, k) < 128 {
         return s | 8;
       }
     }
@@ -761,38 +761,38 @@ function bracket_one(p0: P, t0: u8[]): (P, u8[]) {
   let t = t0;
   let first = bracket_item(p, p.i);
   let lo = item_upper(p, first);
-  if (lo.err.len() > 0) {
+  if lo.err.len() > 0 {
     return (fail(p, lo.err), t);
   }
   p = P { ...p, i: lo.next, vague: p.vague || lo.kind == bi_collate() || lo.kind == bi_equiv() };
-  if (byte_at(p, p.i) != 45 || byte_at(p, p.i + 1) == 93 || byte_at(p, p.i + 1) < 0) {
-    if (lo.kind == bi_class()) {
+  if byte_at(p, p.i) != 45 || byte_at(p, p.i + 1) == 93 || byte_at(p, p.i + 1) < 0 {
+    if lo.kind == bi_class() {
       return (p, union_table(t, lo.table));
     }
     return (p, t.with(lo.byte, 1 as u8));
   }
-  if (!range_ok(lo)) {
+  if !range_ok(lo) {
     return (fail(p, err_erange()), t);
   }
   let last = bracket_item(p, p.i + 1);
   let hi = item_upper(p, last);
-  if (hi.err.len() > 0) {
+  if hi.err.len() > 0 {
     return (fail(p, hi.err), t);
   }
-  if (!range_ok(hi)) {
+  if !range_ok(hi) {
     return (fail(p, err_erange()), t);
   }
-  if (p.no_empty && !p.gate && lo.byte > hi.byte) {
+  if p.no_empty && !p.gate && lo.byte > hi.byte {
     return (fail(p, err_erange()), t);
   }
   // The dfa of GNU sed takes the range before the upper case.
   p = P { ...p, i: hi.next, gap: p.gap || p.icase && (is_lower(first.byte) || is_lower(last.byte)) };
   let b = lo.byte;
-  while (b <= hi.byte) {
+  while b <= hi.byte {
     t = t.with(b, 1 as u8);
     b += 1;
   }
-  if (byte_at(p, p.i) == 45 && byte_at(p, p.i + 1) != 93 && byte_at(p, p.i + 1) >= 0) {
+  if byte_at(p, p.i) == 45 && byte_at(p, p.i + 1) != 93 && byte_at(p, p.i + 1) >= 0 {
     return (fail(p, err_erange()), t);
   }
   return (p, t);
@@ -801,8 +801,8 @@ function bracket_one(p0: P, t0: u8[]): (P, u8[]) {
 function union_table(t0: u8[], other: u8[]): u8[] {
   let t = t0;
   let k = 0;
-  while (k < 256) {
-    if (other[k] as i32 != 0) {
+  while k < 256 {
+    if other[k] as i32 != 0 {
       t = t.with(k, 1 as u8);
     }
     k += 1;
@@ -813,7 +813,7 @@ function union_table(t0: u8[], other: u8[]): u8[] {
 function shorthand_table(p0: P, which: i32): (P, i32) {
   let t = __alloc_u8(256);
   for b in 0..256 {
-    if (shorthand_has(which, b)) {
+    if shorthand_has(which, b) {
       t = t.with(b, 1 as u8);
     }
   }
@@ -822,13 +822,13 @@ function shorthand_table(p0: P, which: i32): (P, i32) {
 
 function shorthand_has(which: i32, b: i32): bool {
   let word = is_alpha(b) || is_digit(b) || b == 95;
-  if (which == 0) {
+  if which == 0 {
     return word;
   }
-  if (which == 1) {
+  if which == 1 {
     return !word;
   }
-  if (which == 2) {
+  if which == 2 {
     return is_space_byte(b);
   }
   return !is_space_byte(b);
@@ -836,10 +836,10 @@ function shorthand_has(which: i32, b: i32): bool {
 
 function any_table(p0: P): (P, i32) {
   let t = all_bytes();
-  if (p0.emacs || p0.multiline) {
+  if p0.emacs || p0.multiline {
     t = t.with(10, 0 as u8);
   }
-  if (p0.dot_not_null) {
+  if p0.dot_not_null {
     t = t.with(0, 0 as u8);
   }
   return add_table(p0, t);
@@ -865,48 +865,48 @@ function utf8_at(s: Input, k: i32, hi: i32): (i32, i32) {
 // fern-lint: allow cyclomatic-complexity
 function utf8_read(s: Input, k: i32, hi: i32, long: bool): (i32, i32) {
   let b0 = s.at(k);
-  if (b0 < 128) {
+  if b0 < 128 {
     return (b0, 1);
   }
   let n = 0;
   let cp = 0;
   let lo1 = 128;
   let hi1 = 191;
-  if (b0 >= 194 && b0 <= 223) {
+  if b0 >= 194 && b0 <= 223 {
     n = 2;
     cp = b0 & 31;
-  } else if (b0 >= 224 && b0 <= 239) {
+  } else if b0 >= 224 && b0 <= 239 {
     n = 3;
     cp = b0 & 15;
-    lo1 = if (b0 == 224) { 160 } else { 128 };
-    hi1 = if (b0 == 237) { 159 } else { 191 };
-  } else if (b0 >= 240 && b0 <= 244) {
+    lo1 = if b0 == 224 { 160 } else { 128 };
+    hi1 = if b0 == 237 { 159 } else { 191 };
+  } else if b0 >= 240 && b0 <= 244 {
     n = 4;
     cp = b0 & 7;
-    lo1 = if (b0 == 240) { 144 } else { 128 };
-    hi1 = if (b0 == 244 && !long) { 143 } else { 191 };
-  } else if (!long || b0 < 245 || b0 > 253) {
+    lo1 = if b0 == 240 { 144 } else { 128 };
+    hi1 = if b0 == 244 && !long { 143 } else { 191 };
+  } else if !long || b0 < 245 || b0 > 253 {
     return (-1, 1);
-  } else if (b0 <= 247) {
+  } else if b0 <= 247 {
     n = 4;
     cp = b0 & 7;
-  } else if (b0 <= 251) {
+  } else if b0 <= 251 {
     n = 5;
     cp = b0 & 3;
-    lo1 = if (b0 == 248) { 136 } else { 128 };
+    lo1 = if b0 == 248 { 136 } else { 128 };
   } else {
     n = 6;
     cp = b0 & 1;
-    lo1 = if (b0 == 252) { 132 } else { 128 };
+    lo1 = if b0 == 252 { 132 } else { 128 };
   }
-  if (k + n > hi) {
+  if k + n > hi {
     return (-1, 1);
   }
   for j in 1..n {
     let b = s.at(k + j);
-    let lo = if (j == 1) { lo1 } else { 128 };
-    let top = if (j == 1) { hi1 } else { 191 };
-    if (b < lo || b > top) {
+    let lo = if j == 1 { lo1 } else { 128 };
+    let top = if j == 1 { hi1 } else { 191 };
+    if b < lo || b > top {
       return (-1, 1);
     }
     cp = cp << 6 | b & 63;
@@ -928,25 +928,25 @@ pub function mb_decode(b: u8[], k: i32): (i32, i32) {
 // inside a valid character. A multibyte delimiter starts with a lead byte.
 pub function utf8_delimiter(buf: u8[], from: i32, end: i32, delim: u8[]): i32 {
   let at = from;
-  while (at < end) {
-    if (delim.len() > 1) {
-      while (at < end && buf[at] != delim[0]) {
+  while at < end {
+    if delim.len() > 1 {
+      while at < end && buf[at] != delim[0] {
         at += 1;
       }
-      if (end - at < delim.len()) {
+      if end - at < delim.len() {
         return -1;
       }
       let i = 1;
-      while (i < delim.len() && buf[at + i] == delim[i]) {
+      while i < delim.len() && buf[at + i] == delim[i] {
         i += 1;
       }
-      if (i == delim.len()) {
+      if i == delim.len() {
         return at;
       }
       at += 1;
     } else {
-      let width = if (buf[at] < 128u8) { 1 } else { utf8_decode(buf, at).1 };
-      if (width == 1 && buf[at] == delim[0]) {
+      let width = if buf[at] < 128u8 { 1 } else { utf8_decode(buf, at).1 };
+      if width == 1 && buf[at] == delim[0] {
         return at;
       }
       at += width;
@@ -957,19 +957,19 @@ pub function utf8_delimiter(buf: u8[], from: i32, end: i32, delim: u8[]): i32 {
 
 // utf8_bytes gives the encoding of a code point.
 pub function utf8_bytes(cp: i32): i32[] {
-  if (cp < 128) {
+  if cp < 128 {
     return [cp];
   }
-  if (cp < 2048) {
+  if cp < 2048 {
     return [192 | cp >> 6, 128 | cp & 63];
   }
-  if (cp < 65536) {
+  if cp < 65536 {
     return [224 | cp >> 12, 128 | cp >> 6 & 63, 128 | cp & 63];
   }
-  if (cp < 2097152) {
+  if cp < 2097152 {
     return [240 | cp >> 18, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63];
   }
-  if (cp < 67108864) {
+  if cp < 67108864 {
     return [248 | cp >> 24, 128 | cp >> 18 & 63, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63];
   }
   return [252 | cp >> 30, 128 | cp >> 24 & 63, 128 | cp >> 18 & 63, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63];
@@ -980,8 +980,8 @@ pub function utf8_bytes(cp: i32): i32[] {
 
 function cps_push(own out: i32[], lo: i32, hi: i32): i32[] {
   let n = out.len();
-  if (n > 0 && lo <= out[n - 1] + 1) {
-    if (hi > out[n - 1]) {
+  if n > 0 && lo <= out[n - 1] + 1 {
+    if hi > out[n - 1] {
       return out.with(n - 1, hi);
     }
     return out;
@@ -993,8 +993,8 @@ function cps_union(a: i32[], b: i32[]): i32[] {
   let out: i32[] = [];
   let i = 0;
   let j = 0;
-  while (i < a.len() || j < b.len()) {
-    if (j >= b.len() || i < a.len() && a[i] <= b[j]) {
+  while i < a.len() || j < b.len() {
+    if j >= b.len() || i < a.len() && a[i] <= b[j] {
       out = cps_push(out, a[i], a[i + 1]);
       i += 2;
     } else {
@@ -1009,21 +1009,21 @@ function cps_minus(a: i32[], b: i32[]): i32[] {
   let out: i32[] = [];
   let j = 0;
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let lo = a[i];
     let hi = a[i + 1];
-    while (j < b.len() && b[j + 1] < lo) {
+    while j < b.len() && b[j + 1] < lo {
       j += 2;
     }
     let k = j;
-    while (lo <= hi && k < b.len() && b[k] <= hi) {
-      if (b[k] > lo) {
+    while lo <= hi && k < b.len() && b[k] <= hi {
+      if b[k] > lo {
         out = out.append(lo).append(b[k] - 1);
       }
       lo = b[k + 1] + 1;
       k += 2;
     }
-    if (lo <= hi) {
+    if lo <= hi {
       out = out.append(lo).append(hi);
     }
     i += 2;
@@ -1034,9 +1034,9 @@ function cps_minus(a: i32[], b: i32[]): i32[] {
 function cps_has(s: i32[], cp: i32): bool {
   let lo = 0;
   let hi = s.len() / 2;
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (s[2 * mid + 1] < cp) {
+    if s[2 * mid + 1] < cp {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -1047,7 +1047,7 @@ function cps_has(s: i32[], cp: i32): bool {
 
 // Each code point that utf8_at gives.
 function cps_valid(): i32[] {
-  if (libc_ctype.long_utf8()) {
+  if libc_ctype.long_utf8() {
     return [0, 55295, 57344, 2147483647];
   }
   return cps_strict();
@@ -1094,15 +1094,15 @@ function lone_lowers(): i32[] {
 function fold_index(f: Folds, cp: i32): i32 {
   let lo = 0;
   let hi = f.cps.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (f.cps[mid] < cp) {
+    if f.cps[mid] < cp {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  if (lo < f.cps.len() && f.cps[lo] == cp) {
+  if lo < f.cps.len() && f.cps[lo] == cp {
     return lo;
   }
   return -1;
@@ -1115,7 +1115,7 @@ function fold_classes(): Folds {
   for c in cps {
     let u = libc_ctype.upper(c);
     ups = ups.append(u);
-    if (u != c) {
+    if u != c {
       moved = cps_push(moved, c, c);
     }
   }
@@ -1126,7 +1126,7 @@ function fold_classes(): Folds {
 function upper_preimage(f: Folds, s: i32[]): i32[] {
   let kept: i32[] = [];
   for i in 0..f.cps.len() {
-    if (f.ups[i] != f.cps[i] && cps_has(s, f.ups[i])) {
+    if f.ups[i] != f.cps[i] && cps_has(s, f.ups[i]) {
       kept = cps_push(kept, f.cps[i], f.cps[i]);
     }
   }
@@ -1151,26 +1151,26 @@ function any_run(p0: P): (P, i32) {
 function fold_set(f: Folds, s: i32[]): i32[] {
   let mark = __alloc_u8(f.cps.len());
   for c in f.cps {
-    if (!cps_has(s, c)) {
+    if !cps_has(s, c) {
       continue;
     }
     let uc = libc_ctype.upper(c);
     let lc = libc_ctype.lower(uc);
-    if (uc != c) {
+    if uc != c {
       mark = mark.with(fold_index(f, uc), 1 as u8);
     }
-    if (lc != uc && lc != c && libc_ctype.upper(lc) == uc) {
+    if lc != uc && lc != c && libc_ctype.upper(lc) == uc {
       mark = mark.with(fold_index(f, lc), 1 as u8);
     }
     for li in lone_lowers() {
-      if (li != lc && li != uc && li != c && libc_ctype.upper(li) == uc) {
+      if li != lc && li != uc && li != c && libc_ctype.upper(li) == uc {
         mark = mark.with(fold_index(f, li), 1 as u8);
       }
     }
   }
   let extra: i32[] = [];
   for i in 0..f.cps.len() {
-    if (mark[i] as i32 != 0) {
+    if mark[i] as i32 != 0 {
       extra = cps_push(extra, f.cps[i], f.cps[i]);
     }
   }
@@ -1178,7 +1178,7 @@ function fold_set(f: Folds, s: i32[]): i32[] {
 }
 
 function folds_of(p: P): (P, Folds) {
-  if (p.folds.cps.len() == 0) {
+  if p.folds.cps.len() == 0 {
     let f = fold_classes();
     return (P { ...p, folds: f }, f);
   }
@@ -1190,7 +1190,7 @@ function folds_of(p: P): (P, Folds) {
 // then the first and the last value of each byte.
 function utf8_rows(own rows: i32[][], lo: i32, hi: i32): i32[][] {
   for m in [127, 2047, 65535, 2097151, 67108863] {
-    if (lo <= m && m < hi) {
+    if lo <= m && m < hi {
       return utf8_rows(utf8_rows(rows, lo, m), m + 1, hi);
     }
   }
@@ -1198,11 +1198,11 @@ function utf8_rows(own rows: i32[][], lo: i32, hi: i32): i32[][] {
   let n = a.len();
   for i in 1..n {
     let m = (1 << 6 * i) - 1;
-    if (lo >> 6 * i != hi >> 6 * i) {
-      if ((lo & m) != 0) {
+    if lo >> 6 * i != hi >> 6 * i {
+      if (lo & m) != 0 {
         return utf8_rows(utf8_rows(rows, lo, lo | m), (lo | m) + 1, hi);
       }
-      if ((hi & m) != m) {
+      if (hi & m) != m {
         return utf8_rows(utf8_rows(rows, lo, (hi >> 6 * i << 6 * i) - 1), hi >> 6 * i << 6 * i, hi);
       }
     }
@@ -1219,8 +1219,8 @@ function utf8_rows(own rows: i32[][], lo: i32, hi: i32): i32[][] {
 function range_node(p0: P, lo: i32, hi: i32): (P, i32) {
   let p = p0;
   let k = 0;
-  while (k < p.rtabs.len()) {
-    if (p.rtabs[k] == lo && p.rtabs[k + 1] == hi) {
+  while k < p.rtabs.len() {
+    if p.rtabs[k] == lo && p.rtabs[k + 1] == hi {
       return add_node(p, Node { kind: nd_class(), a: p.rtabs[k + 2], b: 0, c: 0 });
     }
     k += 3;
@@ -1240,23 +1240,23 @@ function rows_node(p0: P, rows: i32[][], depth: i32, from: i32, to: i32): (P, i3
   let p = p0;
   let node = -1;
   let k = from;
-  while (k < to) {
+  while k < to {
     let lo = rows[k][1 + 2 * depth];
     let hi = rows[k][2 + 2 * depth];
     let j = k + 1;
-    while (j < to && rows[j][1 + 2 * depth] == lo && rows[j][2 + 2 * depth] == hi) {
+    while j < to && rows[j][1 + 2 * depth] == lo && rows[j][2 + 2 * depth] == hi {
       j += 1;
     }
     let rn: (P, i32) = range_node(p, lo, hi);
     p = rn.0;
     let piece = rn.1;
-    if (depth + 1 < rows[k][0]) {
+    if depth + 1 < rows[k][0] {
       let rest: (P, i32) = rows_node(p, rows, depth + 1, k, j);
       let cat: (P, i32) = add_node(rest.0, Node { kind: nd_cat(), a: piece, b: rest.1, c: 0 });
       p = cat.0;
       piece = cat.1;
     }
-    if (node < 0) {
+    if node < 0 {
       node = piece;
     } else {
       let alt: (P, i32) = add_node(p, Node { kind: nd_alt(), a: node, b: piece, c: 0 });
@@ -1275,34 +1275,34 @@ function cps_node(p0: P, s: i32[]): (P, i32) {
   let ascii = false;
   let rows: i32[][] = [];
   let k = 0;
-  while (k < s.len()) {
+  while k < s.len() {
     let lo = s[k];
     let hi = s[k + 1];
-    if (lo < 128) {
-      let top = if (hi < 127) { hi } else { 127 };
+    if lo < 128 {
+      let top = if hi < 127 { hi } else { 127 };
       for b in lo..top + 1 {
         t = t.with(b, 1 as u8);
       }
       ascii = true;
       lo = 128;
     }
-    if (lo <= hi) {
+    if lo <= hi {
       rows = utf8_rows(rows, lo, hi);
     }
     k += 2;
   }
   let node = -1;
-  if (ascii || rows.len() == 0) {
+  if ascii || rows.len() == 0 {
     let tb: (P, i32) = add_table(p, t);
     let an: (P, i32) = add_node(tb.0, Node { kind: nd_class(), a: tb.1, b: 0, c: 0 });
     p = an.0;
     node = an.1;
   }
-  if (rows.len() == 0) {
+  if rows.len() == 0 {
     return (p, node);
   }
   let rn: (P, i32) = rows_node(p, rows, 0, 0, rows.len());
-  if (node < 0) {
+  if node < 0 {
     return unit_node(rn);
   }
   return unit_node(add_node(rn.0, Node { kind: nd_alt(), a: node, b: rn.1, c: 0 }));
@@ -1318,14 +1318,14 @@ function unit_node(r: (P, i32)): (P, i32) {
 // each character with the same upper case, and the dfa each counterpart.
 function utf8_char_node(p0: P, cp: i32): (P, i32) {
   let p = p0;
-  if (p.icase) {
+  if p.icase {
     let fs: (P, Folds) = folds_of(p);
     let u = libc_ctype.upper(cp);
-    let s = if (fs.0.gate) { fold_set(fs.1, [cp, cp]) } else { upper_preimage(fs.1, [u, u]) };
+    let s = if fs.0.gate { fold_set(fs.1, [cp, cp]) } else { upper_preimage(fs.1, [u, u]) };
     p = P { ...fs.0, gap: fs.0.gap || !fs.0.gate && gap_upper(u) };
-    if (s.len() != 2 || s[0] != cp || s[1] != cp) {
+    if s.len() != 2 || s[0] != cp || s[1] != cp {
       let cn: (P, i32) = cps_node(p, s);
-      if (u < 128) {
+      if u < 128 {
         return cn;
       }
       return (P { ...cn.0, chains: cn.0.chains.append(cn.1).append(utf8_bytes(u)[0]) }, cn.1);
@@ -1336,7 +1336,7 @@ function utf8_char_node(p0: P, cp: i32): (P, i32) {
   for b in bytes {
     let cn: (P, i32) = add_node(p, Node { kind: nd_char(), a: b, b: 0, c: 0 });
     p = cn.0;
-    if (node < 0) {
+    if node < 0 {
       node = cn.1;
     } else {
       let cat: (P, i32) = add_node(p, Node { kind: nd_cat(), a: node, b: cn.1, c: 0 });
@@ -1351,7 +1351,7 @@ function utf8_char_node(p0: P, cp: i32): (P, i32) {
 // that starts no character.
 function utf8_atom(p: P, k: i32): (P, i32) {
   let d: (i32, i32) = utf8_at(p.pat, k, p.pat.len());
-  if (d.0 < 0) {
+  if d.0 < 0 {
     return add_node(P { ...p, i: k + 1 }, Node { kind: nd_char(), a: p.pat.at(k), b: 0, c: 0 });
   }
   return utf8_char_node(P { ...p, i: k + d.1 }, d.0);
@@ -1361,21 +1361,21 @@ function utf8_atom(p: P, k: i32): (P, i32) {
 // upper case of the text, so a lower case letter matches nothing.
 function utf8_escaped(p0: P, c: i32): (P, i32) {
   let fs: (P, Folds) = folds_of(p0);
-  let s = if (fs.0.gate) { fold_set(fs.1, [c, c]) } else { upper_preimage(fs.1, [c, c]) };
+  let s = if fs.0.gate { fold_set(fs.1, [c, c]) } else { upper_preimage(fs.1, [c, c]) };
   return cps_node(fs.0, s);
 }
 
 function utf8_any(p0: P): (P, i32) {
-  let r: (P, i32) = period_node(p0, if (p0.gate) { cps_strict() } else { cps_valid() });
+  let r: (P, i32) = period_node(p0, if p0.gate { cps_strict() } else { cps_valid() });
   return (P { ...r.0, dots: r.0.dots.append(r.1) }, r.1);
 }
 
 function period_node(p0: P, all: i32[]): (P, i32) {
   let s = all;
-  if (p0.emacs || p0.multiline) {
+  if p0.emacs || p0.multiline {
     s = cps_minus(s, [10, 10]);
   }
-  if (p0.dot_not_null) {
+  if p0.dot_not_null {
     s = cps_minus(s, [0, 0]);
   }
   return cps_node(p0, s);
@@ -1397,7 +1397,7 @@ function form_periods(p0: P): P {
 function lax_from(text: Input, lo: i32, hi: i32): bool {
   for k in lo..hi {
     let b = text.at(k);
-    if (b >= 237 && (b >= 245 || k + 1 < hi && (b == 237 && text.at(k + 1) >= 160 || b == 244 && text.at(k + 1) >= 144))) {
+    if b >= 237 && (b >= 245 || k + 1 < hi && (b == 237 && text.at(k + 1) >= 160 || b == 244 && text.at(k + 1) >= 144)) {
       return true;
     }
   }
@@ -1405,8 +1405,8 @@ function lax_from(text: Input, lo: i32, hi: i32): bool {
 }
 
 function utf8_shorthand(p: P, which: i32): (P, i32) {
-  let s = if (which < 2) { uc_word() } else { uc_class("space") };
-  if (which == 1 || which == 3) {
+  let s = if which < 2 { uc_word() } else { uc_class("space") };
+  if which == 1 || which == 3 {
     s = cps_minus(cps_valid(), s);
   }
   return wide_node(cps_node(p, s));
@@ -1423,19 +1423,19 @@ function wide_node(r: (P, i32)): (P, i32) {
 // repeated zero times does not count.
 function reads_chars(nodes: Node[], wide: i32[], at: i32): bool {
   let n = nodes[at];
-  if (has_i32(wide, at)) {
+  if has_i32(wide, at) {
     return true;
   }
-  if (n.kind == nd_assert()) {
+  if n.kind == nd_assert() {
     return n.a != assert_buf_start() && n.a != assert_buf_end();
   }
-  if (n.kind == nd_cat() || n.kind == nd_alt()) {
+  if n.kind == nd_cat() || n.kind == nd_alt() {
     return reads_chars(nodes, wide, n.a) || reads_chars(nodes, wide, n.b);
   }
-  if (n.kind == nd_group()) {
+  if n.kind == nd_group() {
     return reads_chars(nodes, wide, n.a);
   }
-  if (n.kind == nd_rep()) {
+  if n.kind == nd_rep() {
     return n.c != 0 && reads_chars(nodes, wide, n.a);
   }
   return false;
@@ -1443,7 +1443,7 @@ function reads_chars(nodes: Node[], wide: i32[], at: i32): bool {
 
 function has_i32(a: i32[], v: i32): bool {
   for x in a {
-    if (x == v) {
+    if x == v {
       return true;
     }
   }
@@ -1465,27 +1465,27 @@ struct UItem { cp: i32, set: i32[], equiv: bool, err: string, next: i32, plain: 
 
 function utf8_item(p: P, k: i32): UItem {
   let none: i32[] = [];
-  if (byte_at(p, k) == 91) {
+  if byte_at(p, k) == 91 {
     let kind = byte_at(p, k + 1);
-    if (kind == 58 && p.emacs) {
+    if kind == 58 && p.emacs {
       kind = 0;
     }
-    if (kind == 58 || kind == 46 || kind == 61) {
+    if kind == 58 || kind == 46 || kind == 61 {
       let close = find_close(p, k + 2, kind);
-      if (close < 0) {
+      if close < 0 {
         return UItem { cp: 0, set: none, equiv: false, err: err_ebrack(), next: k, plain: false, known: false };
       }
-      if (kind == 58) {
+      if kind == 58 {
         let name = bracket_class(p, k + 2, close);
-        if (name == "") {
+        if name == "" {
           return UItem { cp: 0, set: none, equiv: false, err: err_ectype(), next: k, plain: false, known: false };
         }
-        if (p.icase && (name == "upper" || name == "lower")) {
+        if p.icase && (name == "upper" || name == "lower") {
           name = "alpha";
         }
         return UItem { cp: -2, set: uc_class(name), equiv: false, err: "", next: close + 2, plain: false, known: name == "digit" };
       }
-      if (close - k - 2 != 1 || byte_at(p, k + 2) >= 128) {
+      if close - k - 2 != 1 || byte_at(p, k + 2) >= 128 {
         return UItem { cp: 0, set: none, equiv: false, err: err_ecollate(), next: k, plain: false, known: false };
       }
       return UItem { cp: pat_upper(p, byte_at(p, k + 2)), set: none, equiv: kind == 61, err: "", next: close + 2, plain: false, known: false };
@@ -1498,7 +1498,7 @@ function utf8_item(p: P, k: i32): UItem {
 // Under icase the regex of glibc reads the pattern in upper case, all but
 // the names of classes and the escaped bytes.
 function pat_upper(p: P, cp: i32): i32 {
-  if (p.icase && !p.gate && cp >= 0) {
+  if p.icase && !p.gate && cp >= 0 {
     return libc_ctype.upper(cp);
   }
   return cp;
@@ -1507,11 +1507,11 @@ function pat_upper(p: P, cp: i32): i32 {
 function utf8_bracket(p0: P): (P, i32) {
   let p = p0;
   let negate = false;
-  if (byte_at(p, p.i) == 94) {
+  if byte_at(p, p.i) == 94 {
     negate = true;
     p = P { ...p, i: p.i + 1 };
   }
-  if (at_end(p)) {
+  if at_end(p) {
     return (fail(p, err_badpat()), 0);
   }
   let s: i32[] = [];
@@ -1519,12 +1519,12 @@ function utf8_bracket(p0: P): (P, i32) {
   let colons = 0;
   let wide = negate;
   p = P { ...p, vague: negate };
-  while (true) {
+  while true {
     let b = byte_at(p, p.i);
-    if (b < 0) {
+    if b < 0 {
       return (fail(p, err_ebrack()), 0);
     }
-    if (b == 93 && !first) {
+    if b == 93 && !first {
       p = P { ...p, i: p.i + 1, colon: p.colon || colons == 7 };
       break;
     }
@@ -1533,28 +1533,28 @@ function utf8_bracket(p0: P): (P, i32) {
     wide = wide || r.2;
     p = r.0;
     s = r.1;
-    if (p.err.len() > 0) {
+    if p.err.len() > 0 {
       return (p, 0);
     }
     colons = colon_item(colons, p, at, first);
     first = false;
   }
   p = P { ...p, hard: p.hard || p.vague };
-  if (p.gate && (p.vague || negate)) {
+  if p.gate && (p.vague || negate) {
     return any_run(p);
   }
-  if (p.icase) {
+  if p.icase {
     let fs: (P, Folds) = folds_of(p);
     p = fs.0;
-    s = if (p.gate) { fold_set(fs.1, s) } else { upper_preimage(fs.1, s) };
+    s = if p.gate { fold_set(fs.1, s) } else { upper_preimage(fs.1, s) };
   }
-  if (negate) {
+  if negate {
     s = cps_minus(cps_valid(), s);
-    if (p.multiline) {
+    if p.multiline {
       s = cps_minus(s, [10, 10]);
     }
   }
-  if (wide) {
+  if wide {
     return wide_node(cps_node(p, s));
   }
   return cps_node(p, s);
@@ -1571,48 +1571,48 @@ function utf8_bracket_one(p0: P, s: i32[]): (P, i32[], bool) {
   let p = p0;
   let lo_at = p.i;
   let lo = utf8_item(p, p.i);
-  if (lo.err.len() > 0) {
+  if lo.err.len() > 0 {
     return (fail(p, lo.err), s, false);
   }
   p = P { ...p, i: lo.next, vague: p.vague || !lo.known, gap: p.gap || lo.plain && !p.gate && gap_upper(lo.cp) };
-  if (byte_at(p, p.i) != 45 || byte_at(p, p.i + 1) == 93 || byte_at(p, p.i + 1) < 0) {
-    if (lo.cp == -2) {
+  if byte_at(p, p.i) != 45 || byte_at(p, p.i + 1) == 93 || byte_at(p, p.i + 1) < 0 {
+    if lo.cp == -2 {
       return (p, cps_union(s, lo.set), true);
     }
-    if (lo.cp < 0) {
+    if lo.cp < 0 {
       return (p, s, true);
     }
     return (p, cps_union(s, [lo.cp, lo.cp]), lo.cp >= 128);
   }
-  if (lo.cp == -2 || lo.equiv) {
+  if lo.cp == -2 || lo.equiv {
     return (fail(p, err_erange()), s, false);
   }
   let hi_at = p.i + 1;
   let hi = utf8_item(p, hi_at);
-  if (hi.err.len() > 0) {
+  if hi.err.len() > 0 {
     return (fail(p, hi.err), s, false);
   }
-  if (p.gate) {
+  if p.gate {
     let digits = lo.cp >= 48 && lo.cp <= 57 && hi.cp >= 48 && hi.cp <= 57;
     p = P { ...p, i: hi.next, vague: p.vague || !digits };
-    return (p, if (digits && lo.cp <= hi.cp) { cps_union(s, [lo.cp, hi.cp]) } else { s }, true);
+    return (p, if digits && lo.cp <= hi.cp { cps_union(s, [lo.cp, hi.cp]) } else { s }, true);
   }
-  if (hi.cp == -2 || hi.equiv) {
+  if hi.cp == -2 || hi.equiv {
     return (fail(p, err_erange()), s, false);
   }
   let first = range_end(p, lo, lo_at);
   let last = range_end(p, hi, hi_at);
-  if (first < 0 || last < 0) {
+  if first < 0 || last < 0 {
     return (fail(p, err_ecollate()), s, false);
   }
-  if (p.no_empty && first > last) {
+  if p.no_empty && first > last {
     return (fail(p, err_erange()), s, false);
   }
   p = P { ...p, i: hi.next, vague: p.vague || !(first >= 48 && last <= 57) };
-  if (byte_at(p, p.i) == 45 && byte_at(p, p.i + 1) != 93 && byte_at(p, p.i + 1) >= 0) {
+  if byte_at(p, p.i) == 45 && byte_at(p, p.i + 1) != 93 && byte_at(p, p.i + 1) >= 0 {
     return (fail(p, err_erange()), s, false);
   }
-  if (first > last) {
+  if first > last {
     return (p, s, true);
   }
   return (p, cps_union(s, [first, last]), true);
@@ -1621,13 +1621,13 @@ function utf8_bracket_one(p0: P, s: i32[]): (P, i32[], bool) {
 // The place of a range end in the order of the regex library, or -1 when
 // it has none. `at` is the offset of the item in the pattern.
 function range_end(p: P, item: UItem, at: i32): i32 {
-  if (p.gnulib) {
+  if p.gnulib {
     return item.cp;
   }
-  if (item.cp == -1) {
+  if item.cp == -1 {
     return byte_at(p, at);
   }
-  if (item.cp >= 128) {
+  if item.cp >= 128 {
     return -1;
   }
   return item.cp;
@@ -1639,15 +1639,15 @@ function range_end(p: P, item: UItem, at: i32): i32 {
 // the same value, as in glibc.
 function utf8_word_at(re: Bre, text: Input, k: i32, lo: i32, hi: i32, from: i32): bool {
   let cut = cut_end_cp(re, text, k, from, hi);
-  if (cut >= 0) {
+  if cut >= 0 {
     return cps_has(re.words, cut);
   }
   let d: (i32, i32) = utf8_at(text, k, hi);
-  if (d.0 >= 0) {
+  if d.0 >= 0 {
     return cps_has(re.words, d.0);
   }
   let at = char_holding(text, k, lo, hi);
-  if (at >= 0) {
+  if at >= 0 {
     return cps_has(re.words, utf8_at(text, at, hi).0);
   }
   return cps_has(re.words, text.at(k));
@@ -1662,12 +1662,12 @@ function utf8_word_at(re: Bre, text: Input, k: i32, lo: i32, hi: i32, from: i32)
 // or before the first byte. cut_end_cp gives the character at byte k, or -1.
 function cut_end_cp(re: Bre, text: Input, k: i32, from: i32, hi: i32): i32 {
   let j = k - 1;
-  if (!re.upfold || j < from || j < 0 || k >= hi) {
+  if !re.upfold || j < from || j < 0 || k >= hi {
     return -1;
   }
   let b = text.at(j) as i32;
-  let n = if (b >= 252 && b <= 253) { 6 } else if (b >= 248) { 5 } else if (b >= 240) { 4 } else if (b >= 224) { 3 } else { 0 };
-  if (n == 0 || hi - j != n - 1) {
+  let n = if b >= 252 && b <= 253 { 6 } else if b >= 248 { 5 } else if b >= 240 { 4 } else if b >= 224 { 3 } else { 0 };
+  if n == 0 || hi - j != n - 1 {
     return -1;
   }
   let c: u8[] = [];
@@ -1676,7 +1676,7 @@ function cut_end_cp(re: Bre, text: Input, k: i32, from: i32, hi: i32): i32 {
   }
   c = c.append(text.at(k) as u8);
   let d: (i32, i32) = utf8_at(byte_input(c), 0, c.len());
-  if (d.0 < 0 || d.1 != c.len()) {
+  if d.0 < 0 || d.1 != c.len() {
     return -1;
   }
   return d.0;
@@ -1684,10 +1684,10 @@ function cut_end_cp(re: Bre, text: Input, k: i32, from: i32, hi: i32): i32 {
 
 function char_holding(text: Input, k: i32, lo: i32, hi: i32): i32 {
   let j = k - 1;
-  while (j >= lo && j >= k - 5) {
+  while j >= lo && j >= k - 5 {
     let d: (i32, i32) = utf8_at(text, j, hi);
-    if (d.0 >= 0) {
-      return if (j + d.1 > k) { j } else { -1 };
+    if d.0 >= 0 {
+      return if j + d.1 > k { j } else { -1 };
     }
     j -= 1;
   }
@@ -1703,7 +1703,7 @@ function mb_slow(re: Bre, text: Input, lo: i32, hi: i32): bool {
 
 function has_high(text: Input, lo: i32, hi: i32): bool {
   for k in lo..hi {
-    if (text.at(k) >= 128) {
+    if text.at(k) >= 128 {
       return true;
     }
   }
@@ -1714,7 +1714,7 @@ function has_high(text: Input, lo: i32, hi: i32): bool {
 // is, and where a match can start, or -1.
 function find_start(re: Bre, text: Input, lo: i32, hi: i32): i32 {
   let at = find_literal(text, re.pre, lo, hi);
-  while (at >= 0 && mb_skip(re, text, at, hi)) {
+  while at >= 0 && mb_skip(re, text, at, hi) {
     at = find_literal(text, re.pre, at + 1, hi);
   }
   return at;
@@ -1723,35 +1723,35 @@ function find_start(re: Bre, text: Input, lo: i32, hi: i32): i32 {
 // The width of the group, alternation and interval operators: ( in ERE, \(
 // in BRE.
 function token_width(p: P): i32 {
-  if (p.ext) {
+  if p.ext {
     return 1;
   }
   return 2;
 }
 
 function alt_at(p: P, k: i32): bool {
-  if (p.ext) {
+  if p.ext {
     return byte_at(p, k) == 124;
   }
   return p.gnu && esc_at(p, k, 124);
 }
 
 function close_at(p: P, k: i32): bool {
-  if (p.ext) {
+  if p.ext {
     return byte_at(p, k) == 41;
   }
   return esc_at(p, k, 41);
 }
 
 function interval_at(p: P, k: i32): bool {
-  if (p.ext) {
+  if p.ext {
     return byte_at(p, k) == 123;
   }
   return !p.emacs && esc_at(p, k, 123);
 }
 
 function interval_close_at(p: P, k: i32): bool {
-  if (p.ext) {
+  if p.ext {
     return byte_at(p, k) == 125;
   }
   return esc_at(p, k, 125);
@@ -1760,17 +1760,17 @@ function interval_close_at(p: P, k: i32): bool {
 // The width of the repetition operator at `k`, or 0 when there is none.
 function dup_width(p: P, k: i32): i32 {
   let b = byte_at(p, k);
-  if (b == 42) {
+  if b == 42 {
     return 1;
   }
-  if (p.ext || p.emacs) {
-    if (b == 43 || b == 63) {
+  if p.ext || p.emacs {
+    if b == 43 || b == 63 {
       return 1;
     }
-  } else if (p.gnu && b == 92 && (byte_at(p, k + 1) == 43 || byte_at(p, k + 1) == 63)) {
+  } else if p.gnu && b == 92 && (byte_at(p, k + 1) == 43 || byte_at(p, k + 1) == 63) {
     return 2;
   }
-  if (interval_at(p, k)) {
+  if interval_at(p, k) {
     return token_width(p);
   }
   return 0;
@@ -1781,7 +1781,7 @@ function parse_alt(p0: P): (P, i32) {
   let r: (P, i32) = parse_branch(p0);
   let p = r.0;
   let left = r.1;
-  while (p.err.len() == 0 && alt_at(p, p.i)) {
+  while p.err.len() == 0 && alt_at(p, p.i) {
     let sofar = p.done;
     p = P { ...p, i: p.i + token_width(p), done: outer };
     let r2: (P, i32) = parse_branch(p);
@@ -1796,19 +1796,19 @@ function parse_alt(p0: P): (P, i32) {
 function parse_branch(p0: P): (P, i32) {
   let p = p0;
   let cur = -1;
-  while (true) {
-    if (p.err.len() > 0) {
+  while true {
+    if p.err.len() > 0 {
       return (p, empty_node(p, cur));
     }
-    if (at_end(p) || alt_at(p, p.i) || close_at(p, p.i)) {
+    if at_end(p) || alt_at(p, p.i) || close_at(p, p.i) {
       break;
     }
     let r: (P, i32) = parse_piece(p, cur < 0);
     p = r.0;
-    if (p.err.len() > 0) {
+    if p.err.len() > 0 {
       return (p, empty_node(p, cur));
     }
-    if (cur < 0) {
+    if cur < 0 {
       cur = r.1;
     } else {
       let n: (P, i32) = add_node(p, Node { kind: nd_cat(), a: cur, b: r.1, c: 0 });
@@ -1816,14 +1816,14 @@ function parse_branch(p0: P): (P, i32) {
       cur = n.1;
     }
   }
-  if (cur >= 0) {
+  if cur >= 0 {
     return (p, cur);
   }
   return (p, 0);
 }
 
 function empty_node(p: P, cur: i32): i32 {
-  if (cur >= 0) {
+  if cur >= 0 {
     return cur;
   }
   return 0;
@@ -1835,38 +1835,38 @@ function parse_piece(p0: P, first: bool): (P, i32) {
   let r: (P, i32) = parse_atom(p0, first);
   let p = r.0;
   let node = r.1;
-  if (p.err.len() > 0) {
+  if p.err.len() > 0 {
     return (p, node);
   }
   let kind = p.nodes[node].kind;
-  if (kind == nd_bol() || kind == nd_assert() || p.ext && kind == nd_eol()) {
-    if (p.ext && dup_width(p, p.i) > 0) {
+  if kind == nd_bol() || kind == nd_assert() || p.ext && kind == nd_eol() {
+    if p.ext && dup_width(p, p.i) > 0 {
       return (fail(p, err_badrpt()), node);
     }
     return (p, node);
   }
   let reps = 0;
-  while (true) {
+  while true {
     let w = dup_width(p, p.i);
-    if (w == 0) {
+    if w == 0 {
       break;
     }
-    if (reps > 0 && p.inv_dup && (byte_at(p, p.i) == 42 || interval_at(p, p.i))) {
+    if reps > 0 && p.inv_dup && (byte_at(p, p.i) == 42 || interval_at(p, p.i)) {
       return (fail(p, err_badrpt()), node);
     }
     reps += 1;
-    if (interval_at(p, p.i)) {
+    if interval_at(p, p.i) {
       let iv: (P, i32) = parse_interval(p, node);
       p = iv.0;
       node = iv.1;
-      if (p.err.len() > 0) {
+      if p.err.len() > 0 {
         return (p, node);
       }
       continue;
     }
     let op = byte_at(p, p.i + w - 1);
-    let min = if (op == 43) { 1 } else { 0 };
-    let max = if (op == 63) { 1 } else { -1 };
+    let min = if op == 43 { 1 } else { 0 };
+    let max = if op == 63 { 1 } else { -1 };
     p = P { ...p, i: p.i + w };
     let s: (P, i32) = add_node(p, Node { kind: nd_rep(), a: node, b: min, c: max });
     p = s.0;
@@ -1883,26 +1883,26 @@ function parse_interval(p0: P, node: i32): (P, i32) {
   let k = lo.1;
   let max = min;
   let comma = false;
-  if (byte_at(p, k) == 44) {
+  if byte_at(p, k) == 44 {
     comma = true;
     let hi: (i32, i32) = read_count(p, k + 1);
     max = hi.0;
     k = hi.1;
   }
-  if (!interval_close_at(p, k)) {
-    if (has_close_brace(p, k)) {
+  if !interval_close_at(p, k) {
+    if has_close_brace(p, k) {
       return (fail(p, err_badbr()), node);
     }
     return (fail(p, err_ebrace()), node);
   }
   p = P { ...p, i: k + w };
-  if (!valid_interval(min, max, comma)) {
+  if !valid_interval(min, max, comma) {
     return (fail(p, err_badbr()), node);
   }
-  if (min > dup_max() || max > dup_max()) {
+  if min > dup_max() || max > dup_max() {
     return (fail(p, err_esize()), node);
   }
-  if (comma && max < 0) {
+  if comma && max < 0 {
     return add_node(p, Node { kind: nd_rep(), a: node, b: min, c: -1 });
   }
   return add_node(p, Node { kind: nd_rep(), a: node, b: min, c: max });
@@ -1910,8 +1910,8 @@ function parse_interval(p0: P, node: i32): (P, i32) {
 
 function has_close_brace(p: P, from: i32): bool {
   let k = from;
-  while (k < p.pat.len()) {
-    if (interval_close_at(p, k)) {
+  while k < p.pat.len() {
+    if interval_close_at(p, k) {
       return true;
     }
     k += 1;
@@ -1922,11 +1922,11 @@ function has_close_brace(p: P, from: i32): bool {
 function read_count(p: P, from: i32): (i32, i32) {
   let k = from;
   let v = -1;
-  while (is_digit(byte_at(p, k))) {
-    if (v < 0) {
+  while is_digit(byte_at(p, k)) {
+    if v < 0 {
       v = 0;
     }
-    if (v <= dup_max()) {
+    if v <= dup_max() {
       v = v * 10 + (byte_at(p, k) - 48);
     }
     k += 1;
@@ -1935,20 +1935,20 @@ function read_count(p: P, from: i32): (i32, i32) {
 }
 
 function valid_interval(min: i32, max: i32, comma: bool): bool {
-  if (min < 0 && !comma) {
+  if min < 0 && !comma {
     return false;
   }
-  if (min < 0 && max < 0 && comma) {
+  if min < 0 && max < 0 && comma {
     return true;
   }
-  if (!comma) {
+  if !comma {
     return min >= 0;
   }
-  if (max < 0) {
+  if max < 0 {
     return true;
   }
   let lo = min;
-  if (lo < 0) {
+  if lo < 0 {
     lo = 0;
   }
   return lo <= max;
@@ -1960,46 +1960,46 @@ function valid_interval(min: i32, max: i32, comma: bool): bool {
 function parse_atom(p0: P, first: bool): (P, i32) {
   let p = p0;
   let b = byte_at(p, p.i);
-  if (b == 94 && (first || p.ext)) {
+  if b == 94 && (first || p.ext) {
     p = P { ...p, i: p.i + 1 };
     return add_node(p, Node { kind: nd_bol(), a: 0, b: 0, c: 0 });
   }
-  if (b == 36 && (p.ext || dollar_is_anchor(p, p.i + 1))) {
+  if b == 36 && (p.ext || dollar_is_anchor(p, p.i + 1)) {
     p = P { ...p, i: p.i + 1 };
     return add_node(p, Node { kind: nd_eol(), a: 0, b: 0, c: 0 });
   }
-  if (p.ext && dup_width(p, p.i) > 0) {
+  if p.ext && dup_width(p, p.i) > 0 {
     return (fail(p, err_badrpt()), 0);
   }
-  if (p.ext && b == 40) {
+  if p.ext && b == 40 {
     return parse_group(P { ...p, i: p.i + 1 });
   }
-  if (b == 46 && p.utf8) {
+  if b == 46 && p.utf8 {
     return utf8_any(P { ...p, i: p.i + 1 });
   }
-  if (b == 46) {
+  if b == 46 {
     p = P { ...p, i: p.i + 1 };
     let an: (P, i32) = any_table(p);
     return add_node(an.0, Node { kind: nd_class(), a: an.1, b: 0, c: 0 });
   }
-  if (b == 91 && p.utf8) {
+  if b == 91 && p.utf8 {
     return utf8_bracket(P { ...p, i: p.i + 1 });
   }
-  if (b == 91) {
+  if b == 91 {
     p = P { ...p, i: p.i + 1 };
     let br: (P, i32) = parse_bracket(p);
-    if (br.0.err.len() > 0) {
+    if br.0.err.len() > 0 {
       return (br.0, 0);
     }
-    if (br.0.gate && br.0.vague) {
+    if br.0.gate && br.0.vague {
       return any_run(br.0);
     }
     return add_node(br.0, Node { kind: nd_class(), a: br.1, b: 0, c: 0 });
   }
-  if (b == 92) {
+  if b == 92 {
     return parse_escape(p);
   }
-  if (p.utf8 && (b >= 128 || p.icase)) {
+  if p.utf8 && (b >= 128 || p.icase) {
     return utf8_atom(p, p.i);
   }
   return char_node(P { ...p, i: p.i + 1 }, b);
@@ -2008,7 +2008,7 @@ function parse_atom(p0: P, first: bool): (P, i32) {
 // An escaped byte keeps its case under icase. glibc compares it with the
 // upper case of the text, so a lower case letter matches nothing.
 function escaped_node(p: P, c: i32): (P, i32) {
-  if (p.icase && !p.gate && is_lower(c)) {
+  if p.icase && !p.gate && is_lower(c) {
     let tb: (P, i32) = add_table(p, __alloc_u8(256));
     return add_node(tb.0, Node { kind: nd_class(), a: tb.1, b: 0, c: 0 });
   }
@@ -2017,7 +2017,7 @@ function escaped_node(p: P, c: i32): (P, i32) {
 
 // A literal byte. Under icase a letter matches both of its cases.
 function char_node(p: P, c: i32): (P, i32) {
-  if (p.icase && is_alpha(c)) {
+  if p.icase && is_alpha(c) {
     let t = __alloc_u8(256).with(c | 32, 1 as u8).with(c & 223, 1 as u8);
     let tb: (P, i32) = add_table(p, t);
     return add_node(tb.0, Node { kind: nd_class(), a: tb.1, b: 0, c: 0 });
@@ -2026,7 +2026,7 @@ function char_node(p: P, c: i32): (P, i32) {
 }
 
 function dollar_is_anchor(p: P, next: i32): bool {
-  if (next >= p.pat.len()) {
+  if next >= p.pat.len() {
     return true;
   }
   return close_at(p, next) || alt_at(p, next);
@@ -2035,95 +2035,95 @@ function dollar_is_anchor(p: P, next: i32): bool {
 function parse_escape(p0: P): (P, i32) {
   let p = p0;
   let c = byte_at(p, p.i + 1);
-  if (c < 0) {
+  if c < 0 {
     return (fail(p, err_eescape()), 0);
   }
-  if (!p.ext && c == 40) {
+  if !p.ext && c == 40 {
     return parse_group(P { ...p, i: p.i + 2 });
   }
-  if (!p.ext && c == 41) {
+  if !p.ext && c == 41 {
     return (fail(p, err_eparen_close()), 0);
   }
-  if (!p.ext && c == 123 && p.inv_dup) {
+  if !p.ext && c == 123 && p.inv_dup {
     return (fail(p, err_badrpt()), 0);
   }
-  if (c >= 49 && c <= 57) {
+  if c >= 49 && c <= 57 {
     p = P { ...p, i: p.i + 2, hard: true };
-    if (!group_done(p, c - 48)) {
+    if !group_done(p, c - 48) {
       return (fail(p, err_esubreg()), 0);
     }
-    if (p.gate) {
+    if p.gate {
       return any_run(p);
     }
     return add_node(p, Node { kind: nd_backref(), a: c - 48, b: 0, c: 0 });
   }
-  let sh = if (p.gnu) { shorthand_index(c) } else { -1 };
-  if (sh >= 0 && p.utf8) {
+  let sh = if p.gnu { shorthand_index(c) } else { -1 };
+  if sh >= 0 && p.utf8 {
     p = P { ...p, i: p.i + 2, hard: true };
-    if (p.gate) {
+    if p.gate {
       return any_run(p);
     }
     return utf8_shorthand(p, sh);
   }
-  if (sh >= 0) {
+  if sh >= 0 {
     p = P { ...p, i: p.i + 2 };
     let st: (P, i32) = shorthand_table(p, sh);
     return add_node(st.0, Node { kind: nd_class(), a: st.1, b: 0, c: 0 });
   }
-  let az = if (p.gnu) { assert_index(c) } else { -1 };
-  if (az >= 0) {
+  let az = if p.gnu { assert_index(c) } else { -1 };
+  if az >= 0 {
     let buf = az == assert_buf_start() || az == assert_buf_end();
     p = P { ...p, i: p.i + 2, hard: p.hard || p.utf8 && !buf, bufs: p.bufs || buf };
-    if (p.gate && buf) {
-      return add_node(p, Node { kind: if (az == assert_buf_start()) { nd_bol() } else { nd_eol() }, a: 0, b: 0, c: 0 });
+    if p.gate && buf {
+      return add_node(p, Node { kind: if az == assert_buf_start() { nd_bol() } else { nd_eol() }, a: 0, b: 0, c: 0 });
     }
-    if (p.gate && p.utf8) {
+    if p.gate && p.utf8 {
       return add_node(p, Node { kind: nd_empty(), a: 0, b: 0, c: 0 });
     }
     return add_node(p, Node { kind: nd_assert(), a: az, b: 0, c: 0 });
   }
-  if (p.utf8 && p.icase && c < 128) {
+  if p.utf8 && p.icase && c < 128 {
     return utf8_escaped(P { ...p, i: p.i + 2 }, c);
   }
-  if (p.utf8 && c >= 128) {
+  if p.utf8 && c >= 128 {
     return utf8_atom(p, p.i + 1);
   }
   return escaped_node(P { ...p, i: p.i + 2 }, c);
 }
 
 function shorthand_index(c: i32): i32 {
-  if (c == 119) {
+  if c == 119 {
     return 0;
   }
-  if (c == 87) {
+  if c == 87 {
     return 1;
   }
-  if (c == 115) {
+  if c == 115 {
     return 2;
   }
-  if (c == 83) {
+  if c == 83 {
     return 3;
   }
   return -1;
 }
 
 function assert_index(c: i32): i32 {
-  if (c == 98) {
+  if c == 98 {
     return assert_wordb();
   }
-  if (c == 66) {
+  if c == 66 {
     return assert_not_wordb();
   }
-  if (c == 60) {
+  if c == 60 {
     return assert_word_start();
   }
-  if (c == 62) {
+  if c == 62 {
     return assert_word_end();
   }
-  if (c == 96) {
+  if c == 96 {
     return assert_buf_start();
   }
-  if (c == 39) {
+  if c == 39 {
     return assert_buf_end();
   }
   return -1;
@@ -2133,10 +2133,10 @@ function parse_group(p0: P): (P, i32) {
   let n = p0.ngroups + 1;
   let r: (P, i32) = parse_alt(P { ...p0, ngroups: n });
   let p = r.0;
-  if (p.err.len() > 0) {
+  if p.err.len() > 0 {
     return (p, 0);
   }
-  if (!close_at(p, p.i)) {
+  if !close_at(p, p.i) {
     return (fail(p, err_eparen_open()), 0);
   }
   p = mark_group_done(P { ...p, i: p.i + token_width(p) }, n);
@@ -2146,7 +2146,7 @@ function parse_group(p0: P): (P, i32) {
 struct C { insts: Inst[], nmarks: i32, err: string }
 
 function emit(c: C, in: Inst): C {
-  if (c.insts.len() >= inst_max()) {
+  if c.insts.len() >= inst_max() {
     return C { ...c, err: err_esize() };
   }
   return C { ...c, insts: c.insts.append(in) };
@@ -2164,38 +2164,38 @@ function patch_b(c: C, at: i32, target: i32): C {
 
 function compile_node(c0: C, nodes: Node[], node: i32): C {
   let c = c0;
-  if (c.err.len() > 0) {
+  if c.err.len() > 0 {
     return c;
   }
   let n = nodes[node];
-  if (n.kind == nd_empty()) {
+  if n.kind == nd_empty() {
     return c;
   }
-  if (n.kind == nd_char()) {
+  if n.kind == nd_char() {
     return emit(c, Inst { op: op_char(), a: n.a, b: 0 });
   }
-  if (n.kind == nd_class()) {
+  if n.kind == nd_class() {
     return emit(c, Inst { op: op_class(), a: n.a, b: 0 });
   }
-  if (n.kind == nd_bol()) {
+  if n.kind == nd_bol() {
     return emit(c, Inst { op: op_bol(), a: 0, b: 0 });
   }
-  if (n.kind == nd_eol()) {
+  if n.kind == nd_eol() {
     return emit(c, Inst { op: op_eol(), a: 0, b: 0 });
   }
-  if (n.kind == nd_assert()) {
+  if n.kind == nd_assert() {
     return emit(c, Inst { op: op_assert(), a: n.a, b: 0 });
   }
-  if (n.kind == nd_backref()) {
+  if n.kind == nd_backref() {
     return emit(c, Inst { op: op_backref(), a: n.a, b: 0 });
   }
-  if (n.kind == nd_cat()) {
+  if n.kind == nd_cat() {
     return compile_node(compile_node(c, nodes, n.a), nodes, n.b);
   }
-  if (n.kind == nd_group()) {
+  if n.kind == nd_group() {
     return compile_group(c, nodes, n, false);
   }
-  if (n.kind == nd_alt()) {
+  if n.kind == nd_alt() {
     return compile_alt(c, nodes, n);
   }
   return compile_rep(c, nodes, n);
@@ -2203,7 +2203,7 @@ function compile_node(c0: C, nodes: Node[], node: i32): C {
 
 function compile_group(c: C, nodes: Node[], n: Node, optional: bool): C {
   let flag = 0;
-  if (optional) {
+  if optional {
     flag = 1;
   }
   return emit(compile_node(emit(c, Inst { op: op_save(), a: (n.b - 1) * 2, b: 0 }), nodes, n.a), Inst { op: op_save(), a: (n.b - 1) * 2 + 1, b: flag });
@@ -2215,9 +2215,9 @@ function compile_alt(c0: C, nodes: Node[], n: Node): C {
   let first = c.insts.len();
   c = patch_a(c, split, first);
   c = compile_node(c, nodes, n.a);
-  if (c.insts.len() == first && c.err.len() == 0) {
+  if c.insts.len() == first && c.err.len() == 0 {
     c = compile_node(c, nodes, n.b);
-    if (c.err.len() > 0) {
+    if c.err.len() > 0 {
       return c;
     }
     return patch_b(c, split, c.insts.len());
@@ -2226,7 +2226,7 @@ function compile_alt(c0: C, nodes: Node[], n: Node): C {
   c = emit(c, Inst { op: op_jmp(), a: 0, b: 0 });
   c = patch_b(c, split, c.insts.len());
   c = compile_node(c, nodes, n.b);
-  if (c.err.len() > 0) {
+  if c.err.len() > 0 {
     return c;
   }
   return patch_a(c, jump, c.insts.len());
@@ -2234,10 +2234,10 @@ function compile_alt(c0: C, nodes: Node[], n: Node): C {
 
 function compile_rep(c0: C, nodes: Node[], n: Node): C {
   let c = compile_copies(c0, nodes, n.a, rep_min(n));
-  if (c.err.len() > 0) {
+  if c.err.len() > 0 {
     return c;
   }
-  if (n.c < 0) {
+  if n.c < 0 {
     return compile_star(c, nodes, n.a);
   }
   return compile_optionals(c, nodes, n.a, n.c - rep_min(n));
@@ -2245,35 +2245,35 @@ function compile_rep(c0: C, nodes: Node[], n: Node): C {
 
 function compile_optional_copy(c: C, nodes: Node[], body: i32): C {
   let n = nodes[body];
-  if (n.kind == nd_group()) {
+  if n.kind == nd_group() {
     return compile_group(c, nodes, n, true);
   }
   return compile_node(c, nodes, body);
 }
 
 function compile_copies(c0: C, nodes: Node[], body: i32, times: i32): C {
-  if (times <= 0) {
+  if times <= 0 {
     return c0;
   }
   let empty: Inst[] = [];
   let one = compile_node(C { insts: empty, nmarks: 0, err: "" }, nodes, body);
-  if (one.err.len() > 0) {
+  if one.err.len() > 0 {
     return C { ...c0, err: one.err };
   }
   return splice(C { ...c0, nmarks: c0.nmarks + one.nmarks * times }, one.insts, times, c0.nmarks, one.nmarks);
 }
 
 function splice(c: C, body: Inst[], times: i32, slot0: i32, slots: i32): C {
-  if (c.insts.len() + body.len() * times > inst_max()) {
+  if c.insts.len() + body.len() * times > inst_max() {
     return C { ...c, err: err_esize() };
   }
   let out = c.insts;
   let t = 0;
-  while (t < times) {
+  while t < times {
     let base = out.len();
     let slot_base = slot0 + slots * t;
     let k = 0;
-    while (k < body.len()) {
+    while k < body.len() {
       out = out.append(relocate(body[k], base, slot_base));
       k += 1;
     }
@@ -2283,23 +2283,23 @@ function splice(c: C, body: Inst[], times: i32, slot0: i32, slots: i32): C {
 }
 
 function relocate(in: Inst, base: i32, slot_base: i32): Inst {
-  if (in.op == op_split()) {
+  if in.op == op_split() {
     return Inst { op: in.op, a: in.a + base, b: in.b + base };
   }
-  if (in.op == op_jmp()) {
+  if in.op == op_jmp() {
     return Inst { ...in, a: in.a + base };
   }
-  if (in.op == op_mark()) {
+  if in.op == op_mark() {
     return Inst { ...in, a: in.a + slot_base };
   }
-  if (in.op == op_progress()) {
+  if in.op == op_progress() {
     return Inst { op: in.op, a: in.a + slot_base, b: in.b + base };
   }
   return in;
 }
 
 function rep_min(n: Node): i32 {
-  if (n.b < 0) {
+  if n.b < 0 {
     return 0;
   }
   return n.b;
@@ -2313,7 +2313,7 @@ function compile_star(c0: C, nodes: Node[], body: i32): C {
   c = patch_a(c, top, c.insts.len());
   c = emit(c, Inst { op: op_mark(), a: slot, b: 0 });
   c = compile_optional_copy(c, nodes, body);
-  if (c.err.len() > 0) {
+  if c.err.len() > 0 {
     return c;
   }
   let progress = c.insts.len();
@@ -2323,20 +2323,20 @@ function compile_star(c0: C, nodes: Node[], body: i32): C {
 }
 
 function compile_optionals(c0: C, nodes: Node[], body: i32, count: i32): C {
-  if (count <= 0) {
+  if count <= 0 {
     return c0;
   }
   let base = c0.insts.len();
   let c = c0;
   let k = 0;
-  while (k < count) {
+  while k < count {
     c = emit(c, Inst { op: op_split(), a: base + k + 1, b: 0 });
     k += 1;
   }
   c = compile_optional_copy(c, nodes, body);
   c = patch_b(c, base + count - 1, c.insts.len());
   let j = 2;
-  while (j <= count && c.err.len() == 0) {
+  while j <= count && c.err.len() == 0 {
     c = compile_node(c, nodes, body);
     c = patch_b(c, base + count - j, c.insts.len());
     j += 1;
@@ -2346,8 +2346,8 @@ function compile_optionals(c0: C, nodes: Node[], body: i32, count: i32): C {
 
 function has_backref(nodes: Node[]): bool {
   let k = 0;
-  while (k < nodes.len()) {
-    if (nodes[k].kind == nd_backref()) {
+  while k < nodes.len() {
+    if nodes[k].kind == nd_backref() {
       return true;
     }
     k += 1;
@@ -2398,45 +2398,45 @@ function compile_mode(pat: Input, syntax: Syntax, gate: bool): Bre {
   let p = P { pat: pat, i: 0, nodes: nodes, classes: cls, ngroups: 0, done: 0, err: "", emacs: syntax.emacs, ext: syntax.extended, icase: syntax.icase, gnu: syntax.gnu_ops, inv_dup: syntax.invalid_dup, multiline: syntax.multiline, no_empty: syntax.no_empty_ranges, dot_not_null: syntax.dot_not_null, utf8: syntax.utf8, gnulib: syntax.gnulib, rtabs: no_ints, folds: Folds { cps: no_ints, ups: no_ints, moved: no_ints }, wide: no_ints, gate: gate, gap: false, vague: false, hard: false, bufs: false, units: no_ints, chains: no_ints, dots: no_ints, colon: false };
   let r: (P, i32) = parse_alt(p);
   p = r.0;
-  if (p.err.len() == 0 && !at_end(p)) {
+  if p.err.len() == 0 && !at_end(p) {
     p = fail(p, err_eparen_close());
   }
-  if (p.err.len() > 0) {
+  if p.err.len() > 0 {
     return failed_bre(p.err, syntax);
   }
   let formed = !gate && p.dots.len() > 0 && !syntax.icase && !reads_chars(p.nodes, p.wide, r.1);
-  if (formed) {
+  if formed {
     p = form_periods(p);
   }
   let empty: Inst[] = [];
   let c = C { insts: empty, nmarks: 0, err: "" };
   c = compile_node(C { ...c, insts: empty }, p.nodes, r.1);
   c = emit(c, Inst { op: op_match(), a: 0, b: 0 });
-  if (c.err.len() > 0) {
+  if c.err.len() > 0 {
     return failed_bre(c.err, syntax);
   }
   let fm: (u8[], bool) = fastmap(c.insts, p.classes);
   let pre: (u8[], bool, i32) = prefix_scan(c.insts);
   let tail: (bool, bool) = literal_tail(c.insts, pre.2);
   let alts = no_alts;
-  if (pre.0.len() == 0) {
+  if pre.0.len() == 0 {
     alts = branch_literals(c.insts);
   }
   let cx_nl = syntax.newline_anchor && has_op(c.insts, op_bol());
   let read_nl = !gate && has_op(c.insts, op_bol());
   let read_eol = !gate && eol_before_nl(c.insts, p.classes);
   let cx_word = reads_word(c.insts);
-  let bclass = byte_classes(c.insts, p.classes, if (cx_nl || syntax.newline_anchor && has_op(c.insts, op_eol())) { syntax.anchor_byte } else { -1 }, read_nl || read_eol, cx_word);
+  let bclass = byte_classes(c.insts, p.classes, if cx_nl || syntax.newline_anchor && has_op(c.insts, op_eol()) { syntax.anchor_byte } else { -1 }, read_nl || read_eol, cx_word);
   // The line end of the dfa is the anchor byte: a NUL with -z of sed.
   let nul_lines = (read_nl || read_eol) && syntax.anchor_byte != 10;
   let gates: Bre[] = [];
-  if ((p.gap || p.dots.len() > 0 || nul_lines) && !gate) {
+  if (p.gap || p.dots.len() > 0 || nul_lines) && !gate {
     let g = compile_mode(p.pat, Syntax { ...syntax, newline_anchor: syntax.newline_anchor || syntax.anchor_byte == 10 }, true);
-    if (g.err.len() == 0) {
+    if g.err.len() == 0 {
       gates = [g];
     }
   }
-  return Bre { shift: shift_plan(p, r.1, syntax), insts: c.insts, classes: p.classes, ngroups: p.ngroups, nmarks: c.nmarks, backref: has_backref(p.nodes), err: "", newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: p.hard, buf_anchor: p.bufs, first: fm.0, empty_ok: fm.1, pre: pre.0, pre_bol: pre.1, pre_eol: tail.0, literal: tail.1, alts: alts, threads: thread_cache(), dfa: dfa_cache(), bclass: bclass, reps: class_reps(bclass), cx_lo: reads_lo(c.insts), bol_lead: !cx_nl && bol_leads(c.insts), cx_nl: cx_nl, cx_word: cx_word, icase: syntax.icase, sparse: !fm.1 && count_set(fm.0) <= sparse_max(), few_paths: few_paths(p.nodes, p.units), masks: set_masks(fm.0), mb_word: syntax.utf8 && cx_word, words: if (syntax.utf8 && cx_word) { uc_word() } else { no_ints }, mb_starts: syntax.utf8 && (syntax.icase || reads_chars(p.nodes, p.wide, r.1)), gate: gates, gate_lax: !p.gap && !nul_lines, upfold: syntax.utf8 && syntax.icase, colon_class: p.colon, read_nl: read_nl, read_eol: read_eol, plain_end: plain_end(c.insts) };
+  return Bre { shift: shift_plan(p, r.1, syntax), insts: c.insts, classes: p.classes, ngroups: p.ngroups, nmarks: c.nmarks, backref: has_backref(p.nodes), err: "", newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: p.hard, buf_anchor: p.bufs, first: fm.0, empty_ok: fm.1, pre: pre.0, pre_bol: pre.1, pre_eol: tail.0, literal: tail.1, alts: alts, threads: thread_cache(), dfa: dfa_cache(), bclass: bclass, reps: class_reps(bclass), cx_lo: reads_lo(c.insts), bol_lead: !cx_nl && bol_leads(c.insts), cx_nl: cx_nl, cx_word: cx_word, icase: syntax.icase, sparse: !fm.1 && count_set(fm.0) <= sparse_max(), few_paths: few_paths(p.nodes, p.units), masks: set_masks(fm.0), mb_word: syntax.utf8 && cx_word, words: if syntax.utf8 && cx_word { uc_word() } else { no_ints }, mb_starts: syntax.utf8 && (syntax.icase || reads_chars(p.nodes, p.wide, r.1)), gate: gates, gate_lax: !p.gap && !nul_lines, upfold: syntax.utf8 && syntax.icase, colon_class: p.colon, read_nl: read_nl, read_eol: read_eol, plain_end: plain_end(c.insts) };
 }
 
 function failed_bre(err: string, syntax: Syntax): Bre {
@@ -2454,27 +2454,27 @@ function fastmap(insts: Inst[], classes: u8[]): (u8[], bool) {
   let work: i32[] = [0];
   let empty_ok = false;
   let top = 1;
-  while (top > 0) {
+  while top > 0 {
     top -= 1;
     let pc = work[top];
-    if (seen[pc] != 0) {
+    if seen[pc] != 0 {
       continue;
     }
     seen = seen.with(pc, 1);
     let in = insts[pc];
-    if (in.op == op_char()) {
+    if in.op == op_char() {
       t = t.with(in.a, 1 as u8);
-    } else if (in.op == op_class()) {
+    } else if in.op == op_class() {
       t = union_table(t, class_table(classes, in.a));
-    } else if (in.op == op_match()) {
+    } else if in.op == op_match() {
       empty_ok = true;
-    } else if (in.op == op_backref()) {
+    } else if in.op == op_backref() {
       t = union_table(t, all_bytes());
       empty_ok = true;
-    } else if (in.op == op_jmp()) {
+    } else if in.op == op_jmp() {
       work = push_at(work, top, in.a);
       top += 1;
-    } else if (in.op == op_split()) {
+    } else if in.op == op_split() {
       work = push_at(work, top, in.a);
       work = push_at(work, top + 1, in.b);
       top += 2;
@@ -2487,7 +2487,7 @@ function fastmap(insts: Inst[], classes: u8[]): (u8[], bool) {
 }
 
 function push_at(own a: i32[], at: i32, v: i32): i32[] {
-  if (at < a.len()) {
+  if at < a.len() {
     return a.with(at, v);
   }
   return a.append(v);
@@ -2496,7 +2496,7 @@ function push_at(own a: i32[], at: i32, v: i32): i32[] {
 function class_table(classes: u8[], idx: i32): u8[] {
   let t = __alloc_u8(256);
   let b = 0;
-  while (b < 256) {
+  while b < 256 {
     t = t.with(b, classes[idx * 256 + b]);
     b += 1;
   }
@@ -2506,7 +2506,7 @@ function class_table(classes: u8[], idx: i32): u8[] {
 function all_bytes(): u8[] {
   let t = __alloc_u8(256);
   let b = 0;
-  while (b < 256) {
+  while b < 256 {
     t = t.with(b, 1 as u8);
     b += 1;
   }
@@ -2516,12 +2516,12 @@ function all_bytes(): u8[] {
 function prefix_scan(insts: Inst[]): (u8[], bool, i32) {
   let i = 0;
   let bol = false;
-  if (i < insts.len() && insts[i].op == op_bol()) {
+  if i < insts.len() && insts[i].op == op_bol() {
     bol = true;
     i += 1;
   }
   let bs: u8[] = [];
-  while (i < insts.len() && insts[i].op == op_char()) {
+  while i < insts.len() && insts[i].op == op_char() {
     bs = bs.append(insts[i].a as u8);
     i += 1;
   }
@@ -2531,11 +2531,11 @@ function prefix_scan(insts: Inst[]): (u8[], bool, i32) {
 function literal_tail(insts: Inst[], at: i32): (bool, bool) {
   let i = at;
   let eol = false;
-  if (i < insts.len() && insts[i].op == op_eol()) {
+  if i < insts.len() && insts[i].op == op_eol() {
     eol = true;
     i += 1;
   }
-  if (i + 1 != insts.len() || insts[i].op != op_match()) {
+  if i + 1 != insts.len() || insts[i].op != op_match() {
     return (false, false);
   }
   return (eol, true);
@@ -2551,33 +2551,33 @@ function branch_literals(insts: Inst[]): u8[][] {
   let seen = fill(insts.len(), 0);
   let work: i32[] = [0];
   let top = 1;
-  while (top > 0) {
+  while top > 0 {
     top -= 1;
     let pc = work[top];
-    if (seen[pc] != 0) {
+    if seen[pc] != 0 {
       continue;
     }
     seen = seen.with(pc, 1);
     let in = insts[pc];
-    if (in.op == op_char()) {
+    if in.op == op_char() {
       let bs: u8[] = [];
       let k = pc;
-      while (k < insts.len() && insts[k].op == op_char()) {
+      while k < insts.len() && insts[k].op == op_char() {
         bs = bs.append(insts[k].a as u8);
         k += 1;
       }
       out = out.append(bs);
-      if (out.len() > alt_max()) {
+      if out.len() > alt_max() {
         return none;
       }
-    } else if (in.op == op_jmp()) {
+    } else if in.op == op_jmp() {
       work = push_at(work, top, in.a);
       top += 1;
-    } else if (in.op == op_split()) {
+    } else if in.op == op_split() {
       work = push_at(work, top, in.a);
       work = push_at(work, top + 1, in.b);
       top += 2;
-    } else if (in.op == op_save() || in.op == op_mark() || in.op == op_progress() || in.op == op_bol() || in.op == op_eol() || in.op == op_assert()) {
+    } else if in.op == op_save() || in.op == op_mark() || in.op == op_progress() || in.op == op_bol() || in.op == op_eol() || in.op == op_assert() {
       work = push_at(work, top, pc + 1);
       top += 1;
     } else {
@@ -2590,11 +2590,11 @@ function branch_literals(insts: Inst[]): u8[][] {
 function find_any_literal(text: Input, lits: u8[][], lo: i32, hi: i32): i32 {
   let best = -1;
   let i = 0;
-  while (i < lits.len()) {
+  while i < lits.len() {
     let at = find_literal(text, lits[i], lo, hi);
-    if (at >= 0 && (best < 0 || at < best)) {
+    if at >= 0 && (best < 0 || at < best) {
       best = at;
-      if (best == lo) {
+      if best == lo {
         return best;
       }
     }
@@ -2605,8 +2605,8 @@ function find_any_literal(text: Input, lits: u8[][], lo: i32, hi: i32): i32 {
 
 function any_bytes_at(text: Input, at: i32, lits: u8[][], hi: i32): bool {
   let i = 0;
-  while (i < lits.len()) {
-    if (at + lits[i].len() <= hi && bytes_at(text, at, lits[i])) {
+  while i < lits.len() {
+    if at + lits[i].len() <= hi && bytes_at(text, at, lits[i]) {
       return true;
     }
     i += 1;
@@ -2615,11 +2615,11 @@ function any_bytes_at(text: Input, at: i32, lits: u8[][], hi: i32): bool {
 }
 
 function bytes_at(text: Input, at: i32, lit: u8[]): bool {
-  match (text) {
+  match text {
     Text(t, _) => {
       let k = 0;
-      while (k < lit.len()) {
-        if (t[at + k] as i32 != lit[k] as i32) {
+      while k < lit.len() {
+        if t[at + k] as i32 != lit[k] as i32 {
           return false;
         }
         k += 1;
@@ -2628,8 +2628,8 @@ function bytes_at(text: Input, at: i32, lit: u8[]): bool {
     },
     Bytes(b, _) => {
       let k = 0;
-      while (k < lit.len()) {
-        if (b[at + k] != lit[k]) {
+      while k < lit.len() {
+        if b[at + k] != lit[k] {
           return false;
         }
         k += 1;
@@ -2640,26 +2640,26 @@ function bytes_at(text: Input, at: i32, lit: u8[]): bool {
 }
 
 function find_literal(text: Input, lit: u8[], lo: i32, hi: i32): i32 {
-  if (lit.len() == 0) {
+  if lit.len() == 0 {
     return lo;
   }
   let first = lit[0] as i32;
   let last = hi - lit.len();
   let i = lo;
-  if (hi == text.len()) {
-    while (true) {
+  if hi == text.len() {
+    while true {
       let j = text.find_byte(first, i);
-      if (j < 0 || j > last) {
+      if j < 0 || j > last {
         return -1;
       }
-      if (bytes_at(text, j, lit)) {
+      if bytes_at(text, j, lit) {
         return j;
       }
       i = j + 1;
     }
   }
-  while (i <= last) {
-    if (text.at(i) as i32 == first && bytes_at(text, i, lit)) {
+  while i <= last {
+    if text.at(i) as i32 == first && bytes_at(text, i, lit) {
       return i;
     }
     i += 1;
@@ -2677,11 +2677,11 @@ function class_has_byte(re: Bre, idx: i32, b: i32): bool {
 
 // `from` is the start of the search.
 function is_word_at(re: Bre, text: Input, k: i32, lo: i32, hi: i32, from: i32): bool {
-  if (k < lo || k >= hi) {
+  if k < lo || k >= hi {
     return false;
   }
   let b = text.at(k) as i32;
-  if (b >= 128 && re.mb_word) {
+  if b >= 128 && re.mb_word {
     return utf8_word_at(re, text, k, lo, hi, from);
   }
   return is_alpha(b) || is_digit(b) || b == 95;
@@ -2701,7 +2701,7 @@ function bol_in_context(re: Bre, text: Input, pos: i32, lo: i32): bool {
 }
 
 function eol_holds(re: Bre, text: Input, pos: i32, hi: i32): bool {
-  if (pos >= hi) {
+  if pos >= hi {
     return true;
   }
   return re.newline_anchor && text.at(pos) as i32 == re.anchor_byte;
@@ -2716,26 +2716,26 @@ function eol_read(m: M, pos: i32): bool {
 function assert_holds(re: Bre, text: Input, which: i32, pos: i32, lo: i32, hi: i32, from: i32): bool {
   let before = is_word_at(re, text, pos - 1, lo, hi, from);
   let after = is_word_at(re, text, pos, lo, hi, from);
-  if (which == assert_wordb()) {
+  if which == assert_wordb() {
     return before != after;
   }
-  if (which == assert_not_wordb()) {
+  if which == assert_not_wordb() {
     return before == after;
   }
-  if (which == assert_word_start()) {
+  if which == assert_word_start() {
     return !before && after;
   }
-  if (which == assert_word_end()) {
+  if which == assert_word_end() {
     return before && !after;
   }
-  if (which == assert_buf_start()) {
+  if which == assert_buf_start() {
     return pos == lo;
   }
   return pos == hi;
 }
 
 function byte_matches(re: Bre, in: Inst, b: i32): bool {
-  if (in.op == op_char()) {
+  if in.op == op_char() {
     return in.a == b;
   }
   return class_has_byte(re, in.a, b);
@@ -2754,10 +2754,10 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: bool, tail0: i32, nl0: i32, ref_e
   let tail = tail0;
   let nl = nl0;
   let ref_end = ref_end0;
-  while (true) {
+  while true {
     let in = m.re.insts[pc];
-    if (in.op == op_char()) {
-      if (pos >= m.target || m.text.at(pos) as i32 != in.a) {
+    if in.op == op_char() {
+      if pos >= m.target || m.text.at(pos) as i32 != in.a {
         return (false, m);
       }
       pc += 1;
@@ -2766,8 +2766,8 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: bool, tail0: i32, nl0: i32, ref_e
       tail = 0;
       continue;
     }
-    if (in.op == op_class()) {
-      if (pos >= m.target || !class_has_byte(m.re, in.a, m.text.at(pos) as i32)) {
+    if in.op == op_class() {
+      if pos >= m.target || !class_has_byte(m.re, in.a, m.text.at(pos) as i32) {
         return (false, m);
       }
       pc += 1;
@@ -2776,84 +2776,84 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: bool, tail0: i32, nl0: i32, ref_e
       tail = 0;
       continue;
     }
-    if (in.op == op_jmp()) {
+    if in.op == op_jmp() {
       pc = in.a;
       continue;
     }
-    if (in.op == op_match()) {
-      if (pos != m.target || m.want >= 0 && tail != m.want) {
+    if in.op == op_match() {
+      if pos != m.target || m.want >= 0 && tail != m.want {
         return (false, m);
       }
-      if (!zw || !m.re.plain_end || m.want >= 0) {
+      if !zw || !m.re.plain_end || m.want >= 0 {
         return (true, m);
       }
-      if (m.have_zw) {
+      if m.have_zw {
         return (false, m);
       }
       return (false, M { ...m, have_zw: true, zw_caps: m.caps });
     }
-    if (in.op == op_bol()) {
-      if (!bol_holds(m.re, m.text, pos, m.lo, m.start)) {
+    if in.op == op_bol() {
+      if !bol_holds(m.re, m.text, pos, m.lo, m.start) {
         return (false, m);
       }
-      if (!bol_in_context(m.re, m.text, pos, m.lo)) {
-        if (pos == ref_end) {
+      if !bol_in_context(m.re, m.text, pos, m.lo) {
+        if pos == ref_end {
           return (false, m);
         }
         nl = pos;
       }
-      if (tail == 0) {
+      if tail == 0 {
         tail = pc + 1;
       }
       pc += 1;
       zw = true;
       continue;
     }
-    if (in.op == op_eol()) {
-      if (!eol_holds(m.re, m.text, pos, m.hi) && !eol_read(m, pos)) {
+    if in.op == op_eol() {
+      if !eol_holds(m.re, m.text, pos, m.hi) && !eol_read(m, pos) {
         return (false, m);
       }
-      if (tail == 0) {
+      if tail == 0 {
         tail = pc + 1;
       }
       pc += 1;
       zw = true;
       continue;
     }
-    if (in.op == op_assert()) {
-      if (!assert_holds(m.re, m.text, in.a, pos, m.lo, m.hi, m.from)) {
+    if in.op == op_assert() {
+      if !assert_holds(m.re, m.text, in.a, pos, m.lo, m.hi, m.from) {
         return (false, m);
       }
-      if (tail == 0) {
+      if tail == 0 {
         tail = pc + 1;
       }
       pc += 1;
       zw = true;
       continue;
     }
-    if (in.op == op_progress()) {
-      if (m.marks[in.a] == pos) {
+    if in.op == op_progress() {
+      if m.marks[in.a] == pos {
         pc = in.b;
       } else {
         pc += 1;
       }
       continue;
     }
-    if (in.op == op_backref()) {
+    if in.op == op_backref() {
       let s = m.caps[(in.a - 1) * 2];
       let e = m.caps[(in.a - 1) * 2 + 1];
-      if (s < 0 || e < 0 || nl >= s) {
+      if s < 0 || e < 0 || nl >= s {
         return (false, m);
       }
       let n = e - s;
       let to = backref_end(m.re, m.text, pos, s, n, m.hi);
-      if (to < 0 || to > m.target) {
+      if to < 0 || to > m.target {
         return (false, m);
       }
       pc += 1;
       pos = to;
       ref_end = to;
-      if (n > 0) {
+      if n > 0 {
         zw = false;
         tail = 0;
       }
@@ -2864,25 +2864,25 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: bool, tail0: i32, nl0: i32, ref_e
 }
 
 function branch(m0: M, pc: i32, pos: i32, in: Inst, zw: bool, tail: i32, nl: i32, ref_end: i32): (bool, M) {
-  if (in.op == op_split()) {
+  if in.op == op_split() {
     let r: (bool, M) = step(m0, in.a, pos, zw, tail, nl, ref_end);
-    if (r.0) {
+    if r.0 {
       return r;
     }
     return step(r.1, in.b, pos, zw, tail, nl, ref_end);
   }
-  if (in.op == op_save()) {
+  if in.op == op_save() {
     let old = m0.caps;
     let r2: (bool, M) = step(M { ...m0, caps: regs_at_save(slice_i32(old, 0, old.len()), in, pos, m0.re.ngroups) }, pc + 1, pos, zw, tail, nl, ref_end);
-    if (r2.0) {
+    if r2.0 {
       return r2;
     }
     return (false, M { ...r2.1, caps: old });
   }
-  if (in.op == op_mark()) {
+  if in.op == op_mark() {
     let oldm = m0.marks[in.a];
     let r3: (bool, M) = step(M { ...m0, marks: m0.marks.with(in.a, pos) }, pc + 1, pos, zw, tail, nl, ref_end);
-    if (r3.0) {
+    if r3.0 {
       return r3;
     }
     return (false, M { ...r3.1, marks: r3.1.marks.with(in.a, oldm) });
@@ -2892,23 +2892,23 @@ function branch(m0: M, pc: i32, pos: i32, in: Inst, zw: bool, tail: i32, nl: i32
 
 function regs_at_save(own caps: i32[], in: Inst, pos: i32, ngroups: i32): i32[] {
   let slot = in.a;
-  if (slot % 2 == 0) {
+  if slot % 2 == 0 {
     return caps.with(slot, pos).with(slot + 1, -1);
   }
   let n = ngroups * 2;
-  if (caps[slot - 1] < pos) {
+  if caps[slot - 1] < pos {
     let ended = caps.with(slot, pos);
     let k = 0;
-    while (k < n) {
+    while k < n {
       ended = ended.with(n + k, ended[k]);
       k += 1;
     }
     return ended;
   }
-  if (in.b == 1 && caps[n + slot - 1] != -1) {
+  if in.b == 1 && caps[n + slot - 1] != -1 {
     let back = caps;
     let j = 0;
-    while (j < n) {
+    while j < n {
       back = back.with(j, back[n + j]);
       j += 1;
     }
@@ -2930,15 +2930,15 @@ function (re: Bre) exec_input(text: Input): BreMatch {
 // `from`.
 function (re: Bre) match_at(text: Input, start: i32, hi: i32, regs: bool, from: i32): i32 {
   let end = -1;
-  if (!re.backref && !mb_slow(re, text, 0, hi)) {
+  if !re.backref && !mb_slow(re, text, 0, hi) {
     end = dfa_run(re, text, start, 0, hi, false);
   } else {
     let m = exec_backtrack(re, text, start, 0, hi, false, from);
-    if (m.matched) {
+    if m.matched {
       end = m.end;
     }
   }
-  if (regs || re.backref) {
+  if regs || re.backref {
     end = regs_end(re, text, start, end, 0, hi, from);
   }
   return end;
@@ -2966,7 +2966,7 @@ function thread_cache(): ThreadCache {
 // holds none.
 function take_ints(c: Cell[i32[]], n: i32): i32[] {
   let a = c.get();
-  if (a.len() == 0) {
+  if a.len() == 0 {
     return fill(n, 0);
   }
   let none: i32[] = [];
@@ -3014,37 +3014,37 @@ function plain_end(insts: Inst[]): bool {
   let work: i32[] = [0];
   let top = 1;
   let k = 0;
-  while (k < insts.len()) {
+  while k < insts.len() {
     let op = insts[k].op;
-    if (op == op_char() || op == op_class() || op == op_backref()) {
+    if op == op_char() || op == op_class() || op == op_backref() {
       work = push_at(work, top, k + 1);
       top += 1;
     }
     k += 1;
   }
-  while (top > 0) {
+  while top > 0 {
     top -= 1;
     let pc = work[top];
-    if (seen[pc] != 0) {
+    if seen[pc] != 0 {
       continue;
     }
     seen = seen.with(pc, 1);
     let op = insts[pc].op;
-    if (op == op_match()) {
+    if op == op_match() {
       return true;
     }
-    if (op == op_jmp()) {
+    if op == op_jmp() {
       work = push_at(work, top, insts[pc].a);
       top += 1;
-    } else if (op == op_split()) {
+    } else if op == op_split() {
       work = push_at(work, top, insts[pc].a);
       work = push_at(work, top + 1, insts[pc].b);
       top += 2;
-    } else if (op == op_progress()) {
+    } else if op == op_progress() {
       work = push_at(work, top, insts[pc].b);
       work = push_at(work, top + 1, pc + 1);
       top += 2;
-    } else if (op == op_save() || op == op_mark()) {
+    } else if op == op_save() || op == op_mark() {
       work = push_at(work, top, pc + 1);
       top += 1;
     }
@@ -3055,8 +3055,8 @@ function plain_end(insts: Inst[]): bool {
 // eol_before_nl tells whether the regex can read a newline just after a $.
 function eol_before_nl(insts: Inst[], classes: u8[]): bool {
   let k = 0;
-  while (k < insts.len()) {
-    if (insts[k].op == op_eol() && reads_nl_from(insts, classes, k + 1)) {
+  while k < insts.len() {
+    if insts[k].op == op_eol() && reads_nl_from(insts, classes, k + 1) {
       return true;
     }
     k += 1;
@@ -3070,36 +3070,36 @@ function reads_nl_from(insts: Inst[], classes: u8[], from: i32): bool {
   let seen = fill(insts.len(), 0);
   let work: i32[] = [from];
   let top = 1;
-  while (top > 0) {
+  while top > 0 {
     top -= 1;
     let pc = work[top];
-    if (seen[pc] != 0) {
+    if seen[pc] != 0 {
       continue;
     }
     seen = seen.with(pc, 1);
     let in = insts[pc];
-    if (in.op == op_char()) {
-      if (in.a == 10) {
+    if in.op == op_char() {
+      if in.a == 10 {
         return true;
       }
-    } else if (in.op == op_class()) {
-      if (classes[in.a * 256 + 10] as i32 != 0) {
+    } else if in.op == op_class() {
+      if classes[in.a * 256 + 10] as i32 != 0 {
         return true;
       }
-    } else if (in.op == op_backref()) {
+    } else if in.op == op_backref() {
       return true;
-    } else if (in.op == op_jmp()) {
+    } else if in.op == op_jmp() {
       work = push_at(work, top, in.a);
       top += 1;
-    } else if (in.op == op_split()) {
+    } else if in.op == op_split() {
       work = push_at(work, top, in.a);
       work = push_at(work, top + 1, in.b);
       top += 2;
-    } else if (in.op == op_progress()) {
+    } else if in.op == op_progress() {
       work = push_at(work, top, in.b);
       work = push_at(work, top + 1, pc + 1);
       top += 2;
-    } else if (in.op != op_match()) {
+    } else if in.op != op_match() {
       work = push_at(work, top, pc + 1);
       top += 1;
     }
@@ -3109,8 +3109,8 @@ function reads_nl_from(insts: Inst[], classes: u8[], from: i32): bool {
 
 function has_op(insts: Inst[], op: i32): bool {
   let k = 0;
-  while (k < insts.len()) {
-    if (insts[k].op == op) {
+  while k < insts.len() {
+    if insts[k].op == op {
       return true;
     }
     k += 1;
@@ -3120,9 +3120,9 @@ function has_op(insts: Inst[], op: i32): bool {
 
 function reads_lo(insts: Inst[]): bool {
   let k = 0;
-  while (k < insts.len()) {
+  while k < insts.len() {
     let in = insts[k];
-    if (in.op == op_bol() || in.op == op_assert() && in.a == assert_buf_start()) {
+    if in.op == op_bol() || in.op == op_assert() && in.a == assert_buf_start() {
       return true;
     }
     k += 1;
@@ -3132,9 +3132,9 @@ function reads_lo(insts: Inst[]): bool {
 
 function reads_word(insts: Inst[]): bool {
   let k = 0;
-  while (k < insts.len()) {
+  while k < insts.len() {
     let in = insts[k];
-    if (in.op == op_assert() && in.a != assert_buf_start() && in.a != assert_buf_end()) {
+    if in.op == op_assert() && in.a != assert_buf_start() && in.a != assert_buf_end() {
       return true;
     }
     k += 1;
@@ -3145,29 +3145,29 @@ function reads_word(insts: Inst[]): bool {
 // bol_leads: each path from the first pc meets a ^ before it reads a byte or
 // matches. Without newline anchoring such a match starts only at `lo`.
 function bol_leads(insts: Inst[]): bool {
-  if (insts.len() == 0) {
+  if insts.len() == 0 {
     return false;
   }
   let seen = fill(insts.len(), 0);
   let stack: i32[] = [0];
-  while (stack.len() > 0) {
+  while stack.len() > 0 {
     let pc = stack[stack.len() - 1];
     stack = stack.truncate(stack.len() - 1);
-    if (seen[pc] != 0) {
+    if seen[pc] != 0 {
       continue;
     }
     seen = seen.with(pc, 1);
     let in = insts[pc];
     let op = in.op;
-    if (op == op_bol()) {
+    if op == op_bol() {
       continue;
     }
-    if (op == op_char() || op == op_class() || op == op_match() || op == op_backref()) {
+    if op == op_char() || op == op_class() || op == op_match() || op == op_backref() {
       return false;
     }
-    if (op == op_jmp()) {
+    if op == op_jmp() {
       stack = stack.append(in.a);
-    } else if (op == op_split()) {
+    } else if op == op_split() {
       stack = stack.append(in.a).append(in.b);
     } else {
       stack = stack.append(pc + 1);
@@ -3185,24 +3185,24 @@ function byte_classes(insts: Inst[], classes: u8[], anchor: i32, newline: bool, 
   let chars = __alloc_u8(256);
   let tables = __alloc_u8(classes.len() / 256 + 1);
   let k = 0;
-  while (k < insts.len()) {
+  while k < insts.len() {
     let in = insts[k];
-    if (in.op == op_char() && chars[in.a] as i32 == 0) {
+    if in.op == op_char() && chars[in.a] as i32 == 0 {
       chars = chars.with(in.a, 1 as u8);
       cls = split_classes(cls, classes, -1, in.a);
-    } else if (in.op == op_class() && tables[in.a] as i32 == 0) {
+    } else if in.op == op_class() && tables[in.a] as i32 == 0 {
       tables = tables.with(in.a, 1 as u8);
       cls = split_classes(cls, classes, in.a, 0);
     }
     k += 1;
   }
-  if (anchor >= 0 && chars[anchor] as i32 == 0) {
+  if anchor >= 0 && chars[anchor] as i32 == 0 {
     cls = split_classes(cls, classes, -1, anchor);
   }
-  if (newline && anchor != 10 && chars[10] as i32 == 0) {
+  if newline && anchor != 10 && chars[10] as i32 == 0 {
     cls = split_classes(cls, classes, -1, 10);
   }
-  if (word) {
+  if word {
     cls = split_classes(cls, classes, -2, 0);
   }
   return cls;
@@ -3213,13 +3213,13 @@ function split_classes(own cls: u8[], classes: u8[], idx: i32, byte: i32): u8[] 
   let next = 0;
   let out = cls;
   let b = 0;
-  while (b < 256) {
+  while b < 256 {
     let inside = 0;
-    if (idx >= 0 && classes[idx * 256 + b] as i32 != 0 || idx == -2 && is_word_byte(b) || idx == -1 && b == byte) {
+    if idx >= 0 && classes[idx * 256 + b] as i32 != 0 || idx == -2 && is_word_byte(b) || idx == -1 && b == byte {
       inside = 1;
     }
     let key = out[b] as i32 * 2 + inside;
-    if (remap[key] < 0) {
+    if remap[key] < 0 {
       remap = remap.with(key, next);
       next += 1;
     }
@@ -3232,8 +3232,8 @@ function split_classes(own cls: u8[], classes: u8[], idx: i32, byte: i32): u8[] 
 function class_reps(cls: u8[]): i32[] {
   let reps: i32[] = [];
   let b = 0;
-  while (b < 256) {
-    if (cls[b] as i32 == reps.len()) {
+  while b < 256 {
+    if cls[b] as i32 == reps.len() {
       reps = reps.append(b);
     }
     b += 1;
@@ -3242,8 +3242,8 @@ function class_reps(cls: u8[]): i32[] {
 }
 
 function ctx_at(re: Bre, text: Input, pos: i32, lo: i32): i32 {
-  if (pos == lo) {
-    if (re.cx_lo) {
+  if pos == lo {
+    if re.cx_lo {
       return cx_lo();
     }
     return 0;
@@ -3253,13 +3253,13 @@ function ctx_at(re: Bre, text: Input, pos: i32, lo: i32): i32 {
 
 function ctx_after(re: Bre, b: i32): i32 {
   let c = 0;
-  if (re.cx_nl && b == re.anchor_byte) {
+  if re.cx_nl && b == re.anchor_byte {
     c += cx_nl();
   }
-  if (re.cx_word && is_word_byte(b)) {
+  if re.cx_word && is_word_byte(b) {
     c += cx_word();
   }
-  if (re.read_nl && b == 10) {
+  if re.read_nl && b == 10 {
     c += cx_read_nl();
   }
   return c;
@@ -3267,28 +3267,28 @@ function ctx_after(re: Bre, b: i32): i32 {
 
 function dfa_zw_holds(re: Bre, in: Inst, ctx: i32, sym: i32): bool {
   let at_lo = ctx % 2 == 1;
-  if (in.op == op_bol()) {
+  if in.op == op_bol() {
     return at_lo || (ctx & (cx_nl() | cx_read_nl())) != 0;
   }
-  if (in.op == op_eol()) {
+  if in.op == op_eol() {
     return sym == dfa_end() || re.newline_anchor && sym == re.anchor_byte;
   }
   let before = ctx / 4 % 2 == 1;
   let after = sym != dfa_end() && is_word_byte(sym);
   let which = in.a;
-  if (which == assert_wordb()) {
+  if which == assert_wordb() {
     return before != after;
   }
-  if (which == assert_not_wordb()) {
+  if which == assert_not_wordb() {
     return before == after;
   }
-  if (which == assert_word_start()) {
+  if which == assert_word_start() {
     return !before && after;
   }
-  if (which == assert_word_end()) {
+  if which == assert_word_end() {
     return before && !after;
   }
-  if (which == assert_buf_start()) {
+  if which == assert_buf_start() {
     return at_lo;
   }
   return sym == dfa_end();
@@ -3299,7 +3299,7 @@ function dfa_run(re: Bre, text: Input, start: i32, lo: i32, hi: i32, search: boo
   let endc = row - 1;
   let d = dfa_take(re);
   let key = ctx_at(re, text, start, lo);
-  if (search) {
+  if search {
     key += cx_search();
   }
   d = dfa_intern(d, key, [0], row);
@@ -3309,7 +3309,7 @@ function dfa_run(re: Bre, text: Input, start: i32, lo: i32, hi: i32, search: boo
   let is_text = false;
   let raw_t = "";
   let raw_b: u8[] = [];
-  match (text) {
+  match text {
     Text(t, _) => {
       is_text = true;
       raw_t = t;
@@ -3318,28 +3318,28 @@ function dfa_run(re: Bre, text: Input, start: i32, lo: i32, hi: i32, search: boo
       raw_b = b;
     }
   }
-  while (true) {
+  while true {
     let col = endc;
-    if (pos < hi) {
-      if (is_text) {
+    if pos < hi {
+      if is_text {
         col = re.bclass[raw_t[pos] as i32] as i32;
       } else {
         col = re.bclass[raw_b[pos] as i32] as i32;
       }
     }
     let e = d.trans[s * row + col];
-    if (e < 0) {
+    if e < 0 {
       d = dfa_step(d, re, s, col);
       e = d.found;
     }
-    if ((e & 1) == 1) {
+    if (e & 1) == 1 {
       best = pos;
-      if (search) {
+      if search {
         break;
       }
     }
     s = e >> 1;
-    if (col == endc || s == 0) {
+    if col == endc || s == 0 {
       break;
     }
     pos += 1;
@@ -3351,7 +3351,7 @@ function dfa_run(re: Bre, text: Input, start: i32, lo: i32, hi: i32, search: boo
 function dfa_step(own d0: Dfa, re: Bre, s: i32, col: i32): Dfa {
   let row = re.reps.len() + 1;
   let sym = dfa_end();
-  if (col < re.reps.len()) {
+  if col < re.reps.len() {
     sym = re.reps[col];
   }
   let key = d0.sets[d0.offs[s]];
@@ -3361,15 +3361,15 @@ function dfa_step(own d0: Dfa, re: Bre, s: i32, col: i32): Dfa {
   let none: i32[] = [];
   d = Dfa { ...d, out: none };
   let next = 0;
-  if (pcs.len() > 0) {
+  if pcs.len() > 0 {
     let nkey = ctx_after(re, sym);
-    if (key >= cx_search()) {
+    if key >= cx_search() {
       nkey += cx_search();
     }
     let epoch = d.epoch;
     d = dfa_intern(d, nkey, pcs, row);
     next = d.found;
-    if (d.epoch != epoch) {
+    if d.epoch != epoch {
       return Dfa { ...d, found: next * 2 + bit };
     }
   }
@@ -3380,7 +3380,7 @@ function dfa_step(own d0: Dfa, re: Bre, s: i32, col: i32): Dfa {
 function dfa_closure(own d0: Dfa, re: Bre, s: i32, sym: i32): Dfa {
   let d = d0;
   let gen = d.gen + 1;
-  if (d.seen.len() == 0 || gen > 100000000) {
+  if d.seen.len() == 0 || gen > 100000000 {
     d = Dfa { ...d, seen: fill(re.insts.len() + 1, 0) };
     gen = 1;
   }
@@ -3394,7 +3394,7 @@ function dfa_closure(own d0: Dfa, re: Bre, s: i32, sym: i32): Dfa {
   let fresh = len > 0 && d.sets[off + 1 + len] == 0;
   let stack: i32[] = [];
   let sp = 0;
-  while (sp < len) {
+  while sp < len {
     stack = stack.append(d.sets[off + 1 + len - sp]);
     sp += 1;
   }
@@ -3405,8 +3405,8 @@ function dfa_closure(own d0: Dfa, re: Bre, s: i32, sym: i32): Dfa {
   let later: i32[] = [];
   let lk = 0;
   let must_read = false;
-  while (sp > 0 || lk < later.len()) {
-    if (sp == 0) {
+  while sp > 0 || lk < later.len() {
+    if sp == 0 {
       stack = push_at(stack, 0, later[lk]);
       ctx = later[lk + 1];
       lk += 2;
@@ -3414,40 +3414,40 @@ function dfa_closure(own d0: Dfa, re: Bre, s: i32, sym: i32): Dfa {
       must_read = true;
     }
     sp -= 1;
-    if (sp == 0 && fresh && !must_read) {
+    if sp == 0 && fresh && !must_read {
       ctx &= ~cx_read_nl();
     }
     let pc = stack[sp];
     let mark = stamp_bits(d.seen[pc], base);
-    if (mark % 2 == 1) {
+    if mark % 2 == 1 {
       continue;
     }
     d = Dfa { ...d, seen: d.seen.with(pc, base + mark + 1) };
     let in = re.insts[pc];
     let op = in.op;
-    if (op == op_char() || op == op_class()) {
+    if op == op_char() || op == op_class() {
       let nx = stamp_bits(d.seen[pc + 1], base);
-      if (sym != dfa_end() && nx < 2 && byte_matches(re, in, sym)) {
+      if sym != dfa_end() && nx < 2 && byte_matches(re, in, sym) {
         d = Dfa { ...d, seen: d.seen.with(pc + 1, base + nx + 2) };
         out = out.append(pc + 1);
       }
-    } else if (op == op_jmp()) {
+    } else if op == op_jmp() {
       stack = push_at(stack, sp, in.a);
       sp += 1;
-    } else if (op == op_split()) {
+    } else if op == op_split() {
       stack = push_at(stack, sp, in.b);
       stack = push_at(stack, sp + 1, in.a);
       sp += 2;
-    } else if (op == op_match()) {
-      if (!must_read) {
+    } else if op == op_match() {
+      if !must_read {
         matched = 1;
       }
-    } else if (op == op_bol() || op == op_eol() || op == op_assert()) {
+    } else if op == op_bol() || op == op_eol() || op == op_assert() {
       let eol_read = op == op_eol() && re.read_eol && sym == 10;
-      if (dfa_zw_holds(re, in, ctx, sym) || must_read && eol_read) {
+      if dfa_zw_holds(re, in, ctx, sym) || must_read && eol_read {
         stack = push_at(stack, sp, pc + 1);
         sp += 1;
-      } else if (eol_read) {
+      } else if eol_read {
         later = later.append(pc + 1).append(ctx);
       }
     } else {
@@ -3455,14 +3455,14 @@ function dfa_closure(own d0: Dfa, re: Bre, s: i32, sym: i32): Dfa {
       sp += 1;
     }
   }
-  if (key >= cx_search() && sym != dfa_end() && stamp_bits(d.seen[0], base) < 2) {
+  if key >= cx_search() && sym != dfa_end() && stamp_bits(d.seen[0], base) < 2 {
     out = out.append(0);
   }
   return Dfa { ...d, gen: gen, out: out, found: matched };
 }
 
 function stamp_bits(v: i32, base: i32): i32 {
-  if (v < base) {
+  if v < base {
     return 0;
   }
   return v - base;
@@ -3471,7 +3471,7 @@ function stamp_bits(v: i32, base: i32): i32 {
 function dfa_hash(key: i32, pcs: i32[]): i32 {
   let h = key + 7;
   let k = 0;
-  while (k < pcs.len()) {
+  while k < pcs.len() {
     h = (h * 31 + pcs[k] + 1) % 1000003;
     k += 1;
   }
@@ -3482,7 +3482,7 @@ function dfa_hash_at(sets: i32[], off: i32): i32 {
   let h = sets[off] + 7;
   let len = sets[off + 1];
   let k = 0;
-  while (k < len) {
+  while k < len {
     h = (h * 31 + sets[off + 2 + k] + 1) % 1000003;
     k += 1;
   }
@@ -3490,12 +3490,12 @@ function dfa_hash_at(sets: i32[], off: i32): i32 {
 }
 
 function dfa_same(sets: i32[], off: i32, key: i32, pcs: i32[]): bool {
-  if (sets[off] != key || sets[off + 1] != pcs.len()) {
+  if sets[off] != key || sets[off + 1] != pcs.len() {
     return false;
   }
   let k = 0;
-  while (k < pcs.len()) {
-    if (sets[off + 2 + k] != pcs[k]) {
+  while k < pcs.len() {
+    if sets[off + 2 + k] != pcs[k] {
       return false;
     }
     k += 1;
@@ -3506,14 +3506,14 @@ function dfa_same(sets: i32[], off: i32, key: i32, pcs: i32[]): bool {
 function dfa_intern(own d0: Dfa, key: i32, pcs: i32[], row: i32): Dfa {
   let d = d0;
   let i = dfa_hash(key, pcs) % d.slots.len();
-  while (d.slots[i] != 0) {
+  while d.slots[i] != 0 {
     let id = d.slots[i] - 1;
-    if (dfa_same(d.sets, d.offs[id], key, pcs)) {
+    if dfa_same(d.sets, d.offs[id], key, pcs) {
       return Dfa { ...d, found: id };
     }
     i = (i + 1) % d.slots.len();
   }
-  if (d.trans.len() + row > dfa_max_cells() || d.sets.len() + pcs.len() + 2 > dfa_max_words()) {
+  if d.trans.len() + row > dfa_max_cells() || d.sets.len() + pcs.len() + 2 > dfa_max_words() {
     let fresh = dfa_reset(d.epoch + 1, row);
     return dfa_intern(Dfa { ...fresh, seen: d.seen, gen: d.gen }, key, pcs, row);
   }
@@ -3521,16 +3521,16 @@ function dfa_intern(own d0: Dfa, key: i32, pcs: i32[], row: i32): Dfa {
   d = Dfa { ...d, offs: d.offs.append(d.sets.len()), slots: d.slots.with(i, id2 + 1) };
   d = Dfa { ...d, sets: d.sets.append(key).append(pcs.len()) };
   let k = 0;
-  while (k < pcs.len()) {
+  while k < pcs.len() {
     d = Dfa { ...d, sets: d.sets.append(pcs[k]) };
     k += 1;
   }
   let c = 0;
-  while (c < row) {
+  while c < row {
     d = Dfa { ...d, trans: d.trans.append(-1) };
     c += 1;
   }
-  if (d.offs.len() * 2 > d.slots.len()) {
+  if d.offs.len() * 2 > d.slots.len() {
     d = Dfa { ...d, slots: dfa_rehash(d.sets, d.offs, d.slots.len() * 2) };
   }
   return Dfa { ...d, found: id2 };
@@ -3539,9 +3539,9 @@ function dfa_intern(own d0: Dfa, key: i32, pcs: i32[], row: i32): Dfa {
 function dfa_rehash(sets: i32[], offs: i32[], size: i32): i32[] {
   let slots = fill(size, 0);
   let id = 0;
-  while (id < offs.len()) {
+  while id < offs.len() {
     let i = dfa_hash_at(sets, offs[id]) % size;
-    while (slots[i] != 0) {
+    while slots[i] != 0 {
       i = (i + 1) % size;
     }
     slots = slots.with(i, id + 1);
@@ -3560,7 +3560,7 @@ function dfa_reset(epoch: i32, row: i32): Dfa {
 function dfa_take(re: Bre): Dfa {
   let trans = re.dfa.trans.get();
   let none: i32[] = [];
-  if (trans.len() == 0) {
+  if trans.len() == 0 {
     return dfa_reset(0, re.reps.len() + 1);
   }
   re.dfa.trans.set(none);
@@ -3593,18 +3593,18 @@ struct Found { text: Input, start: i32, end: i32, shift: i32, grown: Grown }
 function (re: Bre) find_from(text: Input, lo: i32, hi: i32, regs: bool): Found {
   let r: (i32, i32) = re.search_from_core(text, lo, hi, regs);
   let g = grown(re, text, lo, hi);
-  if (g.grow > 0) {
+  if g.grow > 0 {
     let s = g.forth(r.0);
     let e = g.forth(r.1);
     return Found { text: g.text, start: s, end: e, shift: shift_of(re, g.text, s, e, hi + g.grow, lo), grown: g };
   }
   let o = fold_tail(re, text, lo, hi);
-  if (o < 0 || r.0 >= 0 && r.0 < o) {
+  if o < 0 || r.0 >= 0 && r.0 < o {
     return Found { text: text, start: r.0, end: r.1, shift: shift_of(re, text, r.0, r.1, hi, lo), grown: g };
   }
   let lone = lone_tail(re, text, o, hi, lo);
   let end = re.match_at(lone, o, hi, regs, lo);
-  if (end < 0) {
+  if end < 0 {
     return Found { text: text, start: r.0, end: r.1, shift: shift_of(re, text, r.0, r.1, hi, lo), grown: g };
   }
   return Found { text: lone, start: o, end: end, shift: shift_of(re, lone, o, end, hi, lo), grown: g };
@@ -3616,16 +3616,16 @@ function (re: Bre) find_from(text: Input, lo: i32, hi: i32, regs: bool): Found {
 // the upper case, and reads that byte as one that starts no character.
 // fold_tail gives that byte, or -1.
 function fold_tail(re: Bre, text: Input, lo: i32, hi: i32): i32 {
-  if (!re.upfold || hi < 2 || text.at(hi - 1) < 128) {
+  if !re.upfold || hi < 2 || text.at(hi - 1) < 128 {
     return -1;
   }
   let cs = char_holding(text, hi - 1, 0, hi);
-  if (cs < lo) {
+  if cs < lo {
     return -1;
   }
   let d: (i32, i32) = utf8_at(text, cs, hi);
   let o = cs + utf8_bytes(libc_ctype.upper(d.0)).len();
-  if (cs + d.1 != hi || o >= hi) {
+  if cs + d.1 != hi || o >= hi {
     return -1;
   }
   return o;
@@ -3635,15 +3635,15 @@ function fold_tail(re: Bre, text: Input, lo: i32, hi: i32): i32 {
 // as ASCII bytes of the same word class. Then the bytes from `o` start no
 // character, and the context before `o` stays.
 function lone_tail(re: Bre, text: Input, o: i32, hi: i32, from: i32): Input {
-  let fill = if (is_word_at(re, text, o - 1, 0, hi, from)) { 97 as u8 } else { 32 as u8 };
-  match (text) {
+  let fill = if is_word_at(re, text, o - 1, 0, hi, from) { 97 as u8 } else { 32 as u8 };
+  match text {
     Text(_, _) => {
       return text;
     },
     Bytes(b, _) => {
       let out = b;
       let k = char_holding(text, o, 0, hi);
-      while (k < o) {
+      while k < o {
         out = out.with(k, fill);
         k += 1;
       }
@@ -3659,15 +3659,15 @@ function lone_tail(re: Bre, text: Input, o: i32, hi: i32, from: i32): Input {
 // those 2 bytes are one character, and the first byte starts no character.
 // cut_at gives the first byte of such a character at or after lo, or -1.
 function cut_at(re: Bre, text: Input, lo: i32, hi: i32): i32 {
-  if (!re.upfold) {
+  if !re.upfold {
     return -1;
   }
   let k = hi - 3;
-  if (k >= lo && text.at(k) >= 248 && text.at(k) <= 251 && joins(text, k, hi)) {
+  if k >= lo && text.at(k) >= 248 && text.at(k) <= 251 && joins(text, k, hi) {
     return k;
   }
   k = hi - 4;
-  if (k >= lo && text.at(k) >= 252 && text.at(k) <= 253 && joins(text, k, hi)) {
+  if k >= lo && text.at(k) >= 252 && text.at(k) <= 253 && joins(text, k, hi) {
     return k;
   }
   return -1;
@@ -3694,7 +3694,7 @@ struct Grown { text: Input, at: i32, grow: i32 }
 
 function grown(re: Bre, text: Input, lo: i32, hi: i32): Grown {
   let k = cut_at(re, text, lo, hi);
-  if (k < 0) {
+  if k < 0 {
     return Grown { text: text, at: hi, grow: 0 };
   }
   let c = joined(text, k, hi);
@@ -3713,12 +3713,12 @@ function grown(re: Bre, text: Input, lo: i32, hi: i32): Grown {
 
 // forth moves the offset p of the text of the caller into the grown text.
 function (g: Grown) forth(p: i32): i32 {
-  return if (p > g.at) { p + g.grow } else { p };
+  return if p > g.at { p + g.grow } else { p };
 }
 
 // back moves the offset p of the grown text into the text of the caller.
 function (g: Grown) back(p: i32): i32 {
-  return if (p > g.at) { p - g.grow } else { p };
+  return if p > g.at { p - g.grow } else { p };
 }
 
 // lax_read tells whether the text from s to e has a character that the
@@ -3731,22 +3731,22 @@ function lax_read(re: Bre, text: Input, s: i32, e: i32, hi: i32): bool {
 }
 
 function grown_match(g: Grown, m: BreMatch): BreMatch {
-  if (g.grow == 0 || !m.matched) {
+  if g.grow == 0 || !m.matched {
     return m;
   }
-  let back = (p: i32): i32 => if (p < 0) { p } else { g.back(p) };
+  let back = (p: i32): i32 => if p < 0 { p } else { g.back(p) };
   return BreMatch { matched: true, end: g.back(m.end), starts: m.starts.map(back), ends: m.ends.map(back) };
 }
 
 function (re: Bre) search_from_core(text: Input, lo: i32, hi: i32, regs: bool): (i32, i32) {
-  if (lo != 0 || re.gate.len() == 0) {
+  if lo != 0 || re.gate.len() == 0 {
     return re.search_from_regex(text, lo, hi, regs);
   }
-  if (!re.gate_lax && !re.gate[0].search_range_input(text, 0, hi)) {
+  if !re.gate_lax && !re.gate[0].search_range_input(text, 0, hi) {
     return (-1, -1);
   }
   let r: (i32, i32) = re.search_from_regex(text, lo, hi, regs);
-  if (re.gate_lax && r.0 >= 0 && lax_read(re, text, r.0, r.1, hi) && !re.gate[0].search_range_input(text, 0, hi)) {
+  if re.gate_lax && r.0 >= 0 && lax_read(re, text, r.0, r.1, hi) && !re.gate[0].search_range_input(text, 0, hi) {
     return (-1, -1);
   }
   return r;
@@ -3754,7 +3754,7 @@ function (re: Bre) search_from_core(text: Input, lo: i32, hi: i32, regs: bool): 
 
 function (re: Bre) search_from_regex(text: Input, lo: i32, hi: i32, regs: bool): (i32, i32) {
   let g = grown(re, text, lo, hi);
-  if (g.grow > 0) {
+  if g.grow > 0 {
     let r: (i32, i32) = re.search_text(g.text, lo, hi + g.grow, regs);
     return (g.back(r.0), g.back(r.1));
   }
@@ -3762,9 +3762,9 @@ function (re: Bre) search_from_regex(text: Input, lo: i32, hi: i32, regs: bool):
 }
 
 function (re: Bre) search_text(text: Input, lo: i32, hi: i32, regs: bool): (i32, i32) {
-  if (re.literal && !re.pre_bol && !re.pre_eol) {
+  if re.literal && !re.pre_bol && !re.pre_eol {
     let at = find_start(re, text, lo, hi);
-    if (at < 0) {
+    if at < 0 {
       return (-1, -1);
     }
     return (at, at + re.pre.len());
@@ -3774,25 +3774,25 @@ function (re: Bre) search_text(text: Input, lo: i32, hi: i32, regs: bool): (i32,
   // that reads to the end of the text costs a pass for each start.
   let scanned = re.backref || mb_slow(re, text, 0, hi);
   let start = lo;
-  while (start <= hi) {
+  while start <= hi {
     start = next_start(re, text, start, hi);
-    if (start < 0) {
+    if start < 0 {
       break;
     }
-    if (mb_skip(re, text, start, hi)) {
+    if mb_skip(re, text, start, hi) {
       start += 1;
       continue;
     }
     let end = re.match_at(text, start, hi, regs, lo);
-    if (end >= 0) {
+    if end >= 0 {
       return (start, end);
     }
-    if (!scanned && start < hi) {
-      if (re.bol_lead) {
+    if !scanned && start < hi {
+      if re.bol_lead {
         return (-1, -1);
       }
       scanned = true;
-      if (dfa_run(re, text, start + 1, 0, hi, true) < 0) {
+      if dfa_run(re, text, start + 1, 0, hi, true) < 0 {
         return (-1, -1);
       }
     }
@@ -3809,16 +3809,16 @@ function (re: Bre) search_text(text: Input, lo: i32, hi: i32, regs: bool): (i32,
 // with newline_anchor. With a backreference glibc then tries the shorter
 // ends. Else it drops the match, and the search goes on at the next start.
 function regs_end(re: Bre, text: Input, start: i32, end: i32, lo: i32, hi: i32, from: i32): i32 {
-  if (end < 0 || re.ngroups == 0 || !re.read_eol || find_literal(text, [10 as u8], start, end) < 0) {
+  if end < 0 || re.ngroups == 0 || !re.read_eol || find_literal(text, [10 as u8], start, end) < 0 {
     return end;
   }
   let e = end;
-  while (e >= start) {
+  while e >= start {
     let key = halt_key(re, text, start, e, lo, hi, from);
-    if (key >= 0 && exec_backtrack_to(re, text, start, e, lo, hi, true, key, from).matched) {
+    if key >= 0 && exec_backtrack_to(re, text, start, e, lo, hi, true, key, from).matched {
       return e;
     }
-    if (!re.backref) {
+    if !re.backref {
       return -1;
     }
     e -= 1;
@@ -3828,13 +3828,13 @@ function regs_end(re: Bre, text: Input, start: i32, end: i32, lo: i32, hi: i32, 
 
 // halt_key gives the least halt key of a match from `start` to `end`, or -1.
 function halt_key(re: Bre, text: Input, start: i32, end: i32, lo: i32, hi: i32, from: i32): i32 {
-  if (exec_backtrack_to(re, text, start, end, lo, hi, false, 0, from).matched) {
+  if exec_backtrack_to(re, text, start, end, lo, hi, false, 0, from).matched {
     return 0;
   }
   let pc = 0;
-  while (pc < re.insts.len()) {
+  while pc < re.insts.len() {
     let op = re.insts[pc].op;
-    if ((op == op_bol() || op == op_eol() || op == op_assert()) && exec_backtrack_to(re, text, start, end, lo, hi, false, pc + 1, from).matched) {
+    if (op == op_bol() || op == op_eol() || op == op_assert()) && exec_backtrack_to(re, text, start, end, lo, hi, false, pc + 1, from).matched {
       return pc + 1;
     }
     pc += 1;
@@ -3846,31 +3846,31 @@ function halt_key(re: Bre, text: Input, start: i32, end: i32, lo: i32, hi: i32, 
 function groups_to(re: Bre, text: Input, start: i32, end: i32, hi: i32, from: i32): BreMatch {
   // Even a single repeated byte can use one backtracking frame per byte.
   // Use the iterative thread matcher for long captures.
-  if (re.few_paths && end - start <= 256) {
+  if re.few_paths && end - start <= 256 {
     return exec_backtrack_to(re, text, start, end, 0, hi, true, -1, from);
   }
   return exec_threads_from(re, text, start, end, 0, hi, from);
 }
 
 function next_start(re: Bre, text: Input, pos: i32, hi: i32): i32 {
-  if (re.pre.len() > 0) {
+  if re.pre.len() > 0 {
     return find_literal(text, re.pre, pos, hi);
   }
-  if (re.alts.len() > 0) {
+  if re.alts.len() > 0 {
     return find_any_literal(text, re.alts, pos, hi);
   }
-  if (re.empty_ok) {
+  if re.empty_ok {
     return pos;
   }
   let i = pos;
-  if (hi == text.len()) {
+  if hi == text.len() {
     i = text.scan_first(pos, re);
   } else {
-    while (i < hi && re.first[text.at(i) as i32] as i32 == 0) {
+    while i < hi && re.first[text.at(i) as i32] as i32 == 0 {
       i += 1;
     }
   }
-  if (i >= hi) {
+  if i >= hi {
     return -1;
   }
   return i;
@@ -3878,10 +3878,10 @@ function next_start(re: Bre, text: Input, pos: i32, hi: i32): i32 {
 
 function (re: Bre) search_back_input(text: Input, hi: i32): (i32, i32) {
   let start = hi - 1;
-  while (start >= 0) {
-    if (can_start_at(re, text, start, hi) && !mb_skip(re, text, start, hi)) {
+  while start >= 0 {
+    if can_start_at(re, text, start, hi) && !mb_skip(re, text, start, hi) {
       let end = re.match_at(text, start, hi, false, start);
-      if (end >= 0) {
+      if end >= 0 {
         return (start, end);
       }
     }
@@ -3892,13 +3892,13 @@ function (re: Bre) search_back_input(text: Input, hi: i32): (i32, i32) {
 
 function can_start_at(re: Bre, text: Input, pos: i32, hi: i32): bool {
   let n = re.pre.len();
-  if (n > 0) {
+  if n > 0 {
     return pos + n <= hi && bytes_at(text, pos, re.pre);
   }
-  if (re.alts.len() > 0) {
+  if re.alts.len() > 0 {
     return any_bytes_at(text, pos, re.alts, hi);
   }
-  if (re.empty_ok) {
+  if re.empty_ok {
     return true;
   }
   return pos < hi && re.first[text.at(pos) as i32] as i32 != 0;
@@ -3909,68 +3909,68 @@ function (re: Bre) search_input(text: Input): bool {
 }
 
 function (re: Bre) search_range_input(text: Input, lo: i32, hi: i32): bool {
-  if (lo != 0 || re.gate.len() == 0) {
+  if lo != 0 || re.gate.len() == 0 {
     return re.search_range_regex(text, lo, hi);
   }
-  if (!re.gate_lax && !re.gate[0].search_range_input(text, 0, hi)) {
+  if !re.gate_lax && !re.gate[0].search_range_input(text, 0, hi) {
     return false;
   }
-  if (!re.search_range_regex(text, lo, hi)) {
+  if !re.search_range_regex(text, lo, hi) {
     return false;
   }
   return !re.gate_lax || !lax_read(re, text, 0, hi, hi) || re.gate[0].search_range_input(text, 0, hi);
 }
 
 function (re: Bre) search_range_regex(text: Input, lo: i32, hi: i32): bool {
-  if (fold_tail(re, text, lo, hi) >= 0 || cut_at(re, text, lo, hi) >= 0) {
+  if fold_tail(re, text, lo, hi) >= 0 || cut_at(re, text, lo, hi) >= 0 {
     return re.find_from(text, lo, hi, false).start >= 0;
   }
   let n = re.pre.len();
   let pinned = !re.newline_anchor;
-  if (re.literal && (pinned || !re.pre_bol && !re.pre_eol)) {
-    if (hi - lo < n) {
+  if re.literal && (pinned || !re.pre_bol && !re.pre_eol) {
+    if hi - lo < n {
       return false;
     }
-    if (re.pre_bol && re.pre_eol) {
+    if re.pre_bol && re.pre_eol {
       return hi - lo == n && bytes_at(text, lo, re.pre);
     }
-    if (re.pre_bol) {
+    if re.pre_bol {
       return bytes_at(text, lo, re.pre);
     }
-    if (re.pre_eol) {
+    if re.pre_eol {
       return bytes_at(text, hi - n, re.pre) && !mb_skip(re, text, hi - n, hi);
     }
     return find_start(re, text, lo, hi) >= 0;
   }
   let from = lo;
-  if (n > 0) {
-    if (hi - lo < n) {
+  if n > 0 {
+    if hi - lo < n {
       return false;
     }
-    if (re.pre_bol && pinned) {
-      if (!bytes_at(text, lo, re.pre)) {
+    if re.pre_bol && pinned {
+      if !bytes_at(text, lo, re.pre) {
         return false;
       }
     } else {
       let at = find_literal(text, re.pre, lo, hi);
-      if (at < 0) {
+      if at < 0 {
         return false;
       }
       from = at;
     }
-  } else if (re.alts.len() > 0) {
+  } else if re.alts.len() > 0 {
     let first_at = find_any_literal(text, re.alts, lo, hi);
-    if (first_at < 0) {
+    if first_at < 0 {
       return false;
     }
     from = first_at;
   }
-  if (re.backref || mb_slow(re, text, lo, hi)) {
+  if re.backref || mb_slow(re, text, lo, hi) {
     let i = from;
-    while (i <= hi) {
-      if (can_start_at(re, text, i, hi) && !mb_skip(re, text, i, hi)) {
+    while i <= hi {
+      if can_start_at(re, text, i, hi) && !mb_skip(re, text, i, hi) {
         let m = exec_backtrack(re, text, i, lo, hi, false, lo);
-        if (m.matched && (!re.backref || regs_end(re, text, i, m.end, lo, hi, lo) >= 0)) {
+        if m.matched && (!re.backref || regs_end(re, text, i, m.end, lo, hi, lo) >= 0) {
           return true;
         }
       }
@@ -3978,20 +3978,20 @@ function (re: Bre) search_range_regex(text: Input, lo: i32, hi: i32): bool {
     }
     return false;
   }
-  if (re.bol_lead) {
+  if re.bol_lead {
     return from == lo && dfa_run(re, text, lo, lo, hi, false) >= 0;
   }
-  if (re.mb_starts && has_high(text, from, hi)) {
+  if re.mb_starts && has_high(text, from, hi) {
     let i = from;
-    while (i <= hi) {
-      if (can_start_at(re, text, i, hi) && !mb_skip(re, text, i, hi) && dfa_run(re, text, i, lo, hi, false) >= 0) {
+    while i <= hi {
+      if can_start_at(re, text, i, hi) && !mb_skip(re, text, i, hi) && dfa_run(re, text, i, lo, hi, false) >= 0 {
         return true;
       }
       i += 1;
     }
     return false;
   }
-  if (re.sparse && hi == text.len()) {
+  if re.sparse && hi == text.len() {
     return sparse_search(re, text, from, lo, hi);
   }
   return dfa_run(re, text, from, lo, hi, true) >= 0;
@@ -4002,7 +4002,7 @@ function (re: Bre) search_range_regex(text: Input, lo: i32, hi: i32): bool {
 // A set with more than eight such rows has no masks, and an empty one too.
 function set_masks(set: u8[]): u8[] {
   let none: u8[] = [];
-  if (set.len() != 256) {
+  if set.len() != 256 {
     return none;
   }
   let rows: i32[] = [];
@@ -4012,31 +4012,31 @@ function set_masks(set: u8[]): u8[] {
   for h in 0..16 {
     let row = 0;
     for l in 0..16 {
-      if (set[h * 16 + l] as i32 != 0) {
+      if set[h * 16 + l] as i32 != 0 {
         row |= 1 << l;
       }
     }
-    if (row == 0) {
+    if row == 0 {
       continue;
     }
     let k = 0;
-    while (k < rows.len() && rows[k] != row) {
+    while k < rows.len() && rows[k] != row {
       k += 1;
     }
-    if (k == rows.len()) {
-      if (k == 8) {
+    if k == rows.len() {
+      if k == 8 {
         return none;
       }
       rows = rows.append(row);
     }
     high = high.with(h, (1 << k) as u8);
   }
-  if (rows.len() == 0) {
+  if rows.len() == 0 {
     return none;
   }
   for k in 0..rows.len() {
     for l in 0..16 {
-      if ((rows[k] >> l & 1) != 0) {
+      if (rows[k] >> l & 1) != 0 {
         low = low.with(l, (low[l] as i32 | 1 << k) as u8);
       }
     }
@@ -4053,7 +4053,7 @@ function sparse_max(): i32 {
 function count_set(t: u8[]): i32 {
   let n = 0;
   for b in t {
-    if (b as i32 != 0) {
+    if b as i32 != 0 {
       n += 1;
     }
   }
@@ -4067,16 +4067,16 @@ function sparse_search(re: Bre, text: Input, from: i32, lo: i32, hi: i32): bool 
   let i = from;
   let tries = 0;
   let limit = (hi - from) / 16 + 4;
-  while (i < hi) {
+  while i < hi {
     i = text.scan_first(i, re);
-    if (i >= hi) {
+    if i >= hi {
       return false;
     }
-    if (dfa_run(re, text, i, lo, hi, false) >= 0) {
+    if dfa_run(re, text, i, lo, hi, false) >= 0 {
       return true;
     }
     tries += 1;
-    if (tries > limit) {
+    if tries > limit {
       return dfa_run(re, text, i + 1, lo, hi, true) >= 0;
     }
     i += 1;
@@ -4087,27 +4087,27 @@ function sparse_search(re: Bre, text: Input, from: i32, lo: i32, hi: i32): bool 
 // exec_at gives the match from `start` with its groups.
 function exec_at(re: Bre, text: Input, start: i32, lo: i32, hi: i32): BreMatch {
   let slow = re.backref || mb_slow(re, text, lo, hi);
-  if (slow && !re.read_eol) {
+  if slow && !re.read_eol {
     return exec_backtrack(re, text, start, lo, hi, true, start);
   }
   let no: i32[] = [];
   let end = -1;
-  if (slow) {
+  if slow {
     let m = exec_backtrack(re, text, start, lo, hi, false, start);
-    if (m.matched) {
+    if m.matched {
       end = m.end;
     }
   } else {
     end = dfa_run(re, text, start, lo, hi, false);
   }
   end = regs_end(re, text, start, end, lo, hi, start);
-  if (end < 0) {
+  if end < 0 {
     return BreMatch { matched: false, end: 0, starts: no, ends: no };
   }
-  if (re.ngroups == 0) {
+  if re.ngroups == 0 {
     return caps_to_match(no, re, start, end);
   }
-  if (slow) {
+  if slow {
     return exec_backtrack_to(re, text, start, end, lo, hi, true, -1, start);
   }
   return exec_threads_from(re, text, start, end, lo, hi, start);
@@ -4115,9 +4115,9 @@ function exec_at(re: Bre, text: Input, start: i32, lo: i32, hi: i32): BreMatch {
 
 function exec_backtrack(re: Bre, text: Input, start: i32, lo: i32, hi: i32, regs: bool, from: i32): BreMatch {
   let end = hi;
-  while (end >= start) {
+  while end >= start {
     let m = exec_backtrack_to(re, text, start, end, lo, hi, regs, -1, from);
-    if (m.matched) {
+    if m.matched {
       return m;
     }
     end -= 1;
@@ -4131,10 +4131,10 @@ function exec_backtrack_to(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
   let no: i32[] = [];
   let m = M { text: text, lo: lo, hi: hi, start: start, from: from, re: re, target: end, regs: regs, want: want, caps: fresh_caps(re.ngroups * 4), marks: fresh_caps(re.nmarks), have_zw: false, zw_caps: no };
   let r: (bool, M) = step(m, 0, start, false, 0, -1, -1);
-  if (r.0) {
+  if r.0 {
     return caps_to_match(r.1.caps, re, start, end);
   }
-  if (r.1.have_zw) {
+  if r.1.have_zw {
     return caps_to_match(r.1.zw_caps, re, start, end);
   }
   return BreMatch { matched: false, end: 0, starts: no, ends: no };
@@ -4147,9 +4147,9 @@ function exec_backtrack_to(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
 function few_paths(nodes: Node[], units: i32[]): bool {
   let reps = 0;
   for n in nodes {
-    if (n.kind == nd_rep()) {
+    if n.kind == nd_rep() {
       reps += 1;
-      if (reps > 2 || !plain_body(nodes, units, n.a)) {
+      if reps > 2 || !plain_body(nodes, units, n.a) {
         return false;
       }
     }
@@ -4158,17 +4158,17 @@ function few_paths(nodes: Node[], units: i32[]): bool {
 }
 
 function plain_body(nodes: Node[], units: i32[], at: i32): bool {
-  if (has_i32(units, at)) {
+  if has_i32(units, at) {
     return true;
   }
   let n = nodes[at];
-  if (n.kind == nd_alt() || n.kind == nd_rep()) {
+  if n.kind == nd_alt() || n.kind == nd_rep() {
     return false;
   }
-  if (n.kind == nd_group()) {
+  if n.kind == nd_group() {
     return plain_body(nodes, units, n.a);
   }
-  if (n.kind == nd_cat()) {
+  if n.kind == nd_cat() {
     return plain_body(nodes, units, n.a) && plain_body(nodes, units, n.b);
   }
   return true;
@@ -4187,10 +4187,10 @@ function mark_base(re: Bre): i32 {
 }
 
 function zero_width_holds(re: Bre, text: Input, in: Inst, pos: i32, lo: i32, hi: i32, start: i32, from: i32): bool {
-  if (in.op == op_bol()) {
+  if in.op == op_bol() {
     return bol_holds(re, text, pos, lo, start);
   }
-  if (in.op == op_eol()) {
+  if in.op == op_eol() {
     return eol_holds(re, text, pos, hi);
   }
   return assert_holds(re, text, in.a, pos, lo, hi, from);
@@ -4216,9 +4216,9 @@ function exec_threads_from(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
   let best: i32[] = [];
   let pos = start;
   let seeding = true;
-  while (true) {
+  while true {
     let sources = 1;
-    if (!seeding) {
+    if !seeding {
       let tp = pcs;
       pcs = npcs;
       npcs = tp;
@@ -4231,24 +4231,24 @@ function exec_threads_from(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
       sources = n;
     }
     let k = 0;
-    while (k < sources) {
+    while k < sources {
       let pc0 = 0;
       let gen = start;
-      if (!seeding) {
+      if !seeding {
         let in0 = re.insts[pcs[k]];
-        if (in0.op == op_match()) {
-          if (pos == end && best.len() == 0) {
+        if in0.op == op_match() {
+          if pos == end && best.len() == 0 {
             best = slice_i32(caps, k * w, w);
           }
           k += 1;
           continue;
         }
-        if (!steps(re, in0, text, pos, end)) {
+        if !steps(re, in0, text, pos, end) {
           k += 1;
           continue;
         }
         let j = 0;
-        while (j < w) {
+        while j < w {
           cap = cap.with(j, caps[k * w + j]);
           j += 1;
         }
@@ -4257,35 +4257,35 @@ function exec_threads_from(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
       }
       stack = stack.with(0, pc0 * 2).with(1, visit());
       let sp = 2;
-      while (sp > 0) {
+      while sp > 0 {
         sp -= 2;
         let x = stack[sp];
         let y = stack[sp + 1];
-        if (y != visit()) {
+        if y != visit() {
           cap = cap.with(x, y);
           continue;
         }
         let pc = x >> 1;
         let zb = x & 1;
         let entry = entry_kind(seen[pc], gen, zb);
-        if (entry == 0) {
+        if entry == 0 {
           continue;
         }
         let over = entry == 2;
-        if (zb == 1) {
+        if zb == 1 {
           seen = seen.with(pc, zw_stamp(gen));
         } else {
           seen = seen.with(pc, gen);
         }
         let in = re.insts[pc];
         let op = in.op;
-        if (op == op_split()) {
+        if op == op_split() {
           stack = stack.with(sp, in.b * 2 + zb).with(sp + 1, visit()).with(sp + 2, in.a * 2 + zb).with(sp + 3, visit());
           sp += 4;
-        } else if (op == op_save()) {
+        } else if op == op_save() {
           let r = undo_from(in);
           let r_end = undo_to(in, nregs);
-          while (r < r_end) {
+          while r < r_end {
             stack = stack.with(sp, r).with(sp + 1, cap[r]);
             sp += 2;
             r += 1;
@@ -4293,30 +4293,30 @@ function exec_threads_from(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
           cap = regs_at_save(cap, in, gen, re.ngroups);
           stack = stack.with(sp, (pc + 1) * 2 + zb).with(sp + 1, visit());
           sp += 2;
-        } else if (op == op_mark()) {
+        } else if op == op_mark() {
           let slot = mark_base(re) + in.a;
           stack = stack.with(sp, slot).with(sp + 1, cap[slot]).with(sp + 2, (pc + 1) * 2 + zb).with(sp + 3, visit());
           sp += 4;
           cap = cap.with(slot, gen);
-        } else if (passes_through(op)) {
+        } else if passes_through(op) {
           let nv = successor(re, in, pc, zb, cap, text, gen, lo, hi, start, from);
-          if (nv >= 0) {
+          if nv >= 0 {
             stack = stack.with(sp, nv).with(sp + 1, visit());
             sp += 2;
           }
-        } else if (!over || op == op_match()) {
+        } else if !over || op == op_match() {
           let row = nn;
-          if (over) {
+          if over {
             row = match_at;
           } else {
-            if (op == op_match()) {
+            if op == op_match() {
               match_at = nn;
             }
             npcs = npcs.with(nn, pc);
             nn += 1;
           }
           let j2 = 0;
-          while (j2 < w) {
+          while j2 < w {
             ncaps = ncaps.with(row * w + j2, cap[j2]);
             j2 += 1;
           }
@@ -4324,11 +4324,11 @@ function exec_threads_from(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
       }
       k += 1;
     }
-    if (seeding) {
+    if seeding {
       seeding = false;
       continue;
     }
-    if (pos >= end) {
+    if pos >= end {
       break;
     }
     pos += 1;
@@ -4339,7 +4339,7 @@ function exec_threads_from(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
   re.threads.caps.set(caps);
   re.threads.npcs.set(npcs);
   re.threads.ncaps.set(ncaps);
-  if (best.len() == 0) {
+  if best.len() == 0 {
     return BreMatch { matched: false, end: 0, starts: best, ends: best };
   }
   return caps_to_match(best, re, start, end);
@@ -4350,30 +4350,30 @@ function steps(re: Bre, in: Inst, text: Input, pos: i32, end: i32): bool {
 }
 
 function entry_kind(was: i32, gen: i32, zb: i32): i32 {
-  if (was == gen) {
+  if was == gen {
     return 0;
   }
-  if (zb == 1) {
-    if (was == zw_stamp(gen)) {
+  if zb == 1 {
+    if was == zw_stamp(gen) {
       return 0;
     }
     return 1;
   }
-  if (was < -1 && was == zw_stamp(gen)) {
+  if was < -1 && was == zw_stamp(gen) {
     return 2;
   }
   return 1;
 }
 
 function undo_from(in: Inst): i32 {
-  if (in.a % 2 == 0) {
+  if in.a % 2 == 0 {
     return in.a;
   }
   return 0;
 }
 
 function undo_to(in: Inst, nregs: i32): i32 {
-  if (in.a % 2 == 0) {
+  if in.a % 2 == 0 {
     return in.a + 2;
   }
   return nregs;
@@ -4384,16 +4384,16 @@ function passes_through(op: i32): bool {
 }
 
 function successor(re: Bre, in: Inst, pc: i32, zb: i32, cap: i32[], text: Input, pos: i32, lo: i32, hi: i32, start: i32, from: i32): i32 {
-  if (in.op == op_jmp()) {
+  if in.op == op_jmp() {
     return in.a * 2 + zb;
   }
-  if (in.op == op_progress()) {
-    if (cap[mark_base(re) + in.a] == pos) {
+  if in.op == op_progress() {
+    if cap[mark_base(re) + in.a] == pos {
       return in.b * 2 + zb;
     }
     return (pc + 1) * 2 + zb;
   }
-  if (zero_width_holds(re, text, in, pos, lo, hi, start, from)) {
+  if zero_width_holds(re, text, in, pos, lo, hi, start, from) {
     return (pc + 1) * 2 + 1;
   }
   return -1;
@@ -4402,7 +4402,7 @@ function successor(re: Bre, in: Inst, pc: i32, zb: i32, cap: i32[], text: Input,
 function slice_i32(a: i32[], from: i32, n: i32): i32[] {
   let out: i32[] = [];
   let k = 0;
-  while (k < n) {
+  while k < n {
     out = out.append(a[from + k]);
     k += 1;
   }
@@ -4411,7 +4411,7 @@ function slice_i32(a: i32[], from: i32, n: i32): i32[] {
 
 function fill(n: i32, v: i32): i32[] {
   let a = __alloc_i32(n);
-  if (v != 0) {
+  if v != 0 {
     for k in 0..n {
       a = a.with(k, v);
     }
@@ -4423,7 +4423,7 @@ function caps_to_match(caps: i32[], re: Bre, start: i32, end: i32): BreMatch {
   let starts: i32[] = [start];
   let ends: i32[] = [end];
   let g = 0;
-  while (g < re.ngroups) {
+  while g < re.ngroups {
     starts = starts.append(caps[g * 2]);
     ends = ends.append(caps[g * 2 + 1]);
     g += 1;
@@ -4527,8 +4527,8 @@ function g_add(g: G, kind: i32, a: i32, e1: i32, e2: i32): (G, i32) {
 
 function chain_lead(chains: i32[], at: i32): i32 {
   let k = 0;
-  while (k < chains.len()) {
-    if (chains[k] == at) {
+  while k < chains.len() {
+    if chains[k] == at {
       return chains[k + 1];
     }
     k += 2;
@@ -4541,21 +4541,21 @@ function g_anchor(g: G, cons: i32, nxt: i32): (G, i32) {
 }
 
 function g_assert(g: G, which: i32, nxt: i32): (G, i32) {
-  if (which == assert_word_start()) {
+  if which == assert_word_start() {
     return g_anchor(g, sc_prev_notword() + sc_next_word(), nxt);
   }
-  if (which == assert_word_end()) {
+  if which == assert_word_end() {
     return g_anchor(g, sc_prev_word() + sc_next_notword(), nxt);
   }
-  if (which == assert_buf_start()) {
+  if which == assert_buf_start() {
     return g_anchor(g, sc_prev_begbuf(), nxt);
   }
-  if (which == assert_buf_end()) {
+  if which == assert_buf_end() {
     return g_anchor(g, sc_next_endbuf(), nxt);
   }
   let inside = which == assert_not_wordb();
-  let a: (G, i32) = g_anchor(g, if (inside) { sc_prev_word() + sc_next_word() } else { sc_prev_notword() + sc_next_word() }, nxt);
-  let b: (G, i32) = g_anchor(a.0, if (inside) { sc_prev_notword() + sc_next_notword() } else { sc_prev_word() + sc_next_notword() }, nxt);
+  let a: (G, i32) = g_anchor(g, if inside { sc_prev_word() + sc_next_word() } else { sc_prev_notword() + sc_next_word() }, nxt);
+  let b: (G, i32) = g_anchor(a.0, if inside { sc_prev_notword() + sc_next_notword() } else { sc_prev_word() + sc_next_notword() }, nxt);
   return g_add(b.0, gk_fork(), 0, a.1, b.1);
 }
 
@@ -4563,47 +4563,47 @@ function g_assert(g: G, which: i32, nxt: i32): (G, i32) {
 // after them. It gives the first node.
 // fern-lint: allow cyclomatic-complexity
 function g_build(g: G, p: P, at: i32, nxt: i32): (G, i32) {
-  if (g.bad) {
+  if g.bad {
     return (g, nxt);
   }
   let n = p.nodes[at];
   let lead = chain_lead(p.chains, at);
-  if (lead >= 0) {
+  if lead >= 0 {
     return g_add(g, gk_chain(), lead, nxt, -1);
   }
-  if (has_i32(p.units, at)) {
+  if has_i32(p.units, at) {
     return g_add(g, gk_unit(), at, nxt, -1);
   }
-  if (n.kind == nd_empty()) {
+  if n.kind == nd_empty() {
     return (g, nxt);
   }
-  if (n.kind == nd_char() || n.kind == nd_class()) {
+  if n.kind == nd_char() || n.kind == nd_class() {
     return g_add(g, gk_leaf(), at, nxt, -1);
   }
-  if (n.kind == nd_bol()) {
+  if n.kind == nd_bol() {
     return g_anchor(g, sc_prev_newline(), nxt);
   }
-  if (n.kind == nd_eol()) {
+  if n.kind == nd_eol() {
     return g_anchor(g, sc_next_newline(), nxt);
   }
-  if (n.kind == nd_assert()) {
+  if n.kind == nd_assert() {
     return g_assert(g, n.a, nxt);
   }
-  if (n.kind == nd_cat()) {
+  if n.kind == nd_cat() {
     let b: (G, i32) = g_build(g, p, n.b, nxt);
     return g_build(b.0, p, n.a, b.1);
   }
-  if (n.kind == nd_group()) {
+  if n.kind == nd_group() {
     let close: (G, i32) = g_add(g, gk_pass(), 0, nxt, -1);
     let body: (G, i32) = g_build(close.0, p, n.a, close.1);
     return g_add(body.0, gk_pass(), 0, body.1, -1);
   }
-  if (n.kind == nd_alt()) {
+  if n.kind == nd_alt() {
     let a: (G, i32) = g_build(g, p, n.a, nxt);
     let b: (G, i32) = g_build(a.0, p, n.b, nxt);
     return g_add(b.0, gk_fork(), 0, a.1, b.1);
   }
-  if (n.kind == nd_rep()) {
+  if n.kind == nd_rep() {
     return g_rep(g, p, n, nxt);
   }
   return (G { ...g, bad: true }, nxt);
@@ -4613,15 +4613,15 @@ function g_build(g: G, p: P, at: i32, nxt: i32): (G, i32) {
 function g_rep(g0: G, p: P, n: Node, nxt: i32): (G, i32) {
   let min = rep_min(n);
   let r: (G, i32) = (g0, nxt);
-  if (n.c < 0) {
+  if n.c < 0 {
     let star: (G, i32) = g_add(g0, gk_fork(), 0, -1, nxt);
     let body: (G, i32) = g_build(star.0, p, n.a, star.1);
     r = (G { ...body.0, e1: body.0.e1.with(star.1, body.1), star: body.0.star.with(star.1, 1) }, star.1);
-  } else if (n.c > min) {
+  } else if n.c > min {
     r = g_optionals(g0, p, n.a, n.c - min, nxt);
   }
   let k = 0;
-  while (k < min && !r.0.bad) {
+  while k < min && !r.0.bad {
     r = g_build(r.0, p, n.a, r.1);
     k += 1;
   }
@@ -4630,7 +4630,7 @@ function g_rep(g0: G, p: P, n: Node, nxt: i32): (G, i32) {
 
 function g_optionals(g: G, p: P, body: i32, count: i32, nxt: i32): (G, i32) {
   let last: (G, i32) = g_build(g, p, body, nxt);
-  if (count == 1 || last.0.bad) {
+  if count == 1 || last.0.bad {
     return g_add(last.0, gk_fork(), 0, last.1, nxt);
   }
   let inner: (G, i32) = g_optionals(last.0, p, body, count - 1, last.1);
@@ -4643,8 +4643,8 @@ struct Reach { keys: i32[], prev: i32[], last: i32[] }
 
 function (r: Reach) has(key: i32): bool {
   let at = r.last[key / 256];
-  while (at >= 0) {
-    if (r.keys[at] == key) {
+  while at >= 0 {
+    if r.keys[at] == key {
       return true;
     }
     at = r.prev[at];
@@ -4659,23 +4659,23 @@ function g_closure(g: G, from: i32): Reach {
   let out = Reach { keys: none, prev: none, last: fill(g.kind.len(), -1) };
   let stack = [from * 256];
   let sp = 1;
-  while (sp > 0) {
+  while sp > 0 {
     sp -= 1;
     let key = stack[sp];
-    if (out.has(key)) {
+    if out.has(key) {
       continue;
     }
     let node = key / 256;
     out = Reach { keys: out.keys.append(key), prev: out.prev.append(out.last[node]), last: out.last.with(node, out.keys.len()) };
     let cons = key % 256;
     let kind = g.kind[node];
-    if (kind == gk_fork()) {
+    if kind == gk_fork() {
       stack = push_at(push_at(stack, sp, g.e1[node] * 256 + cons), sp + 1, g.e2[node] * 256 + cons);
       sp += 2;
-    } else if (kind == gk_pass()) {
+    } else if kind == gk_pass() {
       stack = push_at(stack, sp, g.e1[node] * 256 + cons);
       sp += 1;
-    } else if (kind == gk_anchor()) {
+    } else if kind == gk_anchor() {
       stack = push_at(stack, sp, g.e1[node] * 256 + (cons | g.a[node]));
       sp += 1;
     }
@@ -4685,7 +4685,7 @@ function g_closure(g: G, from: i32): Reach {
 
 function (a: Reach) within(b: Reach): bool {
   for key in a.keys {
-    if (!b.has(key)) {
+    if !b.has(key) {
       return false;
     }
   }
@@ -4696,24 +4696,24 @@ function (a: Reach) within(b: Reach): bool {
 // can be a star. Only then a character leaves glibc in its initial state.
 function first_is_star(nodes: Node[], at: i32): bool {
   let n = nodes[at];
-  if (n.kind == nd_cat()) {
-    return first_is_star(nodes, if (nodes[n.a].kind == nd_empty()) { n.b } else { n.a });
+  if n.kind == nd_cat() {
+    return first_is_star(nodes, if nodes[n.a].kind == nd_empty() { n.b } else { n.a });
   }
-  if (n.kind == nd_rep()) {
+  if n.kind == nd_rep() {
     return n.c < 0 && rep_min(n) == 0 || rep_min(n) > 0 && first_is_star(nodes, n.a);
   }
   return false;
 }
 
 function shift_plan(p: P, root: i32, syntax: Syntax): Shift {
-  if (p.gate || has_backref(p.nodes) || !first_is_star(p.nodes, root)) {
+  if p.gate || has_backref(p.nodes) || !first_is_star(p.nodes, root) {
     return no_shift();
   }
   let none: i32[] = [];
   let end: (G, i32) = g_add(G { kind: none, a: none, e1: none, e2: none, star: none, bad: false }, gk_end(), 0, -1, -1);
   let b: (G, i32) = g_build(end.0, p, root, end.1);
   let g = b.0;
-  if (g.bad || g.star[b.1] == 0) {
+  if g.bad || g.star[b.1] == 0 {
     return no_shift();
   }
   let init = g_closure(g, b.1);
@@ -4721,14 +4721,14 @@ function shift_plan(p: P, root: i32, syntax: Syntax): Shift {
   for key in init.keys {
     anchored = anchored || g.kind[key / 256] == gk_anchor();
   }
-  if (!anchored) {
+  if !anchored {
     return no_shift();
   }
   let leaves: ShiftLeaf[] = [];
   for key in init.keys {
     let node = key / 256;
     let kind = g.kind[node];
-    if (kind == gk_leaf() || kind == gk_unit() || kind == gk_chain()) {
+    if kind == gk_leaf() || kind == gk_unit() || kind == gk_chain() {
       let after = g_closure(g, g.e1[node]);
       let sub = after.within(init);
       leaves = leaves.append(ShiftLeaf { kind: kind, a: g.a[node], cons: key % 256, full: sub && after.has(b.1 * 256), sub: sub });
@@ -4738,14 +4738,14 @@ function shift_plan(p: P, root: i32, syntax: Syntax): Shift {
 }
 
 function shifted_match(m: BreMatch, n: i32): BreMatch {
-  if (n == 0 || !m.matched) {
+  if n == 0 || !m.matched {
     return m;
   }
   let starts: i32[] = [];
   let ends: i32[] = [];
   for k in 0..m.starts.len() {
-    starts = starts.append(if (m.starts[k] < 0) { m.starts[k] } else { m.starts[k] + n });
-    ends = ends.append(if (m.ends[k] < 0) { m.ends[k] } else { m.ends[k] + n });
+    starts = starts.append(if m.starts[k] < 0 { m.starts[k] } else { m.starts[k] + n });
+    ends = ends.append(if m.ends[k] < 0 { m.ends[k] } else { m.ends[k] + n });
   }
   return BreMatch { matched: true, end: m.end + n, starts: starts, ends: ends };
 }
@@ -4753,37 +4753,37 @@ function shifted_match(m: BreMatch, n: i32): BreMatch {
 // shift_of gives the count of bytes that glibc moves the match start..end.
 // Only an empty match after the first byte of the subject moves.
 function shift_of(re: Bre, text: Input, start: i32, end: i32, hi: i32, from: i32): i32 {
-  if (!re.shift.on || start <= 0 || end != start) {
+  if !re.shift.on || start <= 0 || end != start {
     return 0;
   }
   let c0 = 0;
-  if (re.cx_word && is_word_at(re, text, start - 1, 0, hi, from)) {
+  if re.cx_word && is_word_at(re, text, start - 1, 0, hi, from) {
     c0 = 1;
-  } else if (re.newline_anchor && text.at(start - 1) as i32 == re.anchor_byte) {
+  } else if re.newline_anchor && text.at(start - 1) as i32 == re.anchor_byte {
     c0 = 2;
   }
   let n = 0;
   let p = start;
   let at = 0;
-  while (p < hi) {
+  while p < hi {
     let b = text.at(p) as i32;
     let cp = -1;
     let len = 1;
-    if (re.shift.utf8 && b >= 128) {
+    if re.shift.utf8 && b >= 128 {
       let d: (i32, i32) = utf8_at(text, p, hi);
-      if (d.0 >= 0) {
+      if d.0 >= 0 {
         cp = d.0;
         len = d.1;
       }
     }
     let word = re.cx_word && is_word_at(re, text, p + len - 1, 0, hi, from);
-    let c1 = if (b == 10) { 2 } else if (word) { 1 } else { 0 };
-    if (c1 != c0 || !shift_step(re, text, p, len, cp, c0, word)) {
+    let c1 = if b == 10 { 2 } else if word { 1 } else { 0 };
+    if c1 != c0 || !shift_step(re, text, p, len, cp, c0, word) {
       break;
     }
     n = at + 1;
     p += len;
-    at += if (re.shift.icase && cp >= 0) { utf8_bytes(libc_ctype.upper(cp)).len() } else { len };
+    at += if re.shift.icase && cp >= 0 { utf8_bytes(libc_ctype.upper(cp)).len() } else { len };
   }
   return n;
 }
@@ -4795,26 +4795,26 @@ function shift_step(re: Bre, text: Input, p: i32, len: i32, cp: i32, c0: i32, wo
   let lone = re.shift.utf8 && len == 1 && b >= 128;
   let full = false;
   for lf in re.shift.leaves {
-    if (!prev_holds(lf.cons, c0) || !next_holds(lf.cons, b, word, lone)) {
+    if !prev_holds(lf.cons, c0) || !next_holds(lf.cons, b, word, lone) {
       continue;
     }
-    if (lf.kind == gk_chain()) {
-      if (cp >= 0 && utf8_bytes(if (re.shift.icase) { libc_ctype.upper(cp) } else { cp })[0] == lf.a) {
+    if lf.kind == gk_chain() {
+      if cp >= 0 && utf8_bytes(if re.shift.icase { libc_ctype.upper(cp) } else { cp })[0] == lf.a {
         return false;
       }
       continue;
     }
-    if (lf.kind == gk_leaf()) {
-      if (!unit_reads(re, lf.a, text, p, p + 1)) {
+    if lf.kind == gk_leaf() {
+      if !unit_reads(re, lf.a, text, p, p + 1) {
         continue;
       }
-      if (len > 1) {
+      if len > 1 {
         return false;
       }
-    } else if (!unit_reads(re, lf.a, text, p, p + len)) {
+    } else if !unit_reads(re, lf.a, text, p, p + len) {
       continue;
     }
-    if (!lf.sub) {
+    if !lf.sub {
       return false;
     }
     full = full || lf.full;
@@ -4823,13 +4823,13 @@ function shift_step(re: Bre, text: Input, p: i32, len: i32, cp: i32, c0: i32, wo
 }
 
 function prev_holds(cons: i32, c0: i32): bool {
-  if ((cons & sc_prev_word()) != 0 && c0 != 1) {
+  if (cons & sc_prev_word()) != 0 && c0 != 1 {
     return false;
   }
-  if ((cons & sc_prev_notword()) != 0 && c0 == 1) {
+  if (cons & sc_prev_notword()) != 0 && c0 == 1 {
     return false;
   }
-  if ((cons & sc_prev_newline()) != 0 && c0 != 2) {
+  if (cons & sc_prev_newline()) != 0 && c0 != 2 {
     return false;
   }
   return (cons & sc_prev_begbuf()) == 0;
@@ -4838,16 +4838,16 @@ function prev_holds(cons: i32, c0: i32): bool {
 // A byte of UTF-8 text that starts no character passes each word
 // constraint of glibc.
 function next_holds(cons: i32, b: i32, word: bool, lone: bool): bool {
-  if ((cons & sc_next_endbuf()) != 0) {
+  if (cons & sc_next_endbuf()) != 0 {
     return false;
   }
-  if ((cons & sc_next_newline()) != 0 && b != 10) {
+  if (cons & sc_next_newline()) != 0 && b != 10 {
     return false;
   }
-  if (lone) {
+  if lone {
     return true;
   }
-  if ((cons & sc_next_word()) != 0 && !word) {
+  if (cons & sc_next_word()) != 0 && !word {
     return false;
   }
   return (cons & sc_next_notword()) == 0 || !word;
@@ -4856,16 +4856,16 @@ function next_holds(cons: i32, b: i32, word: bool, lone: bool): bool {
 // unit_reads tells whether the syntax node `at` reads the bytes p..end.
 function unit_reads(re: Bre, at: i32, text: Input, p: i32, end: i32): bool {
   let n = re.shift.nodes[at];
-  if (n.kind == nd_alt()) {
+  if n.kind == nd_alt() {
     return unit_reads(re, n.a, text, p, end) || unit_reads(re, n.b, text, p, end);
   }
-  if (n.kind == nd_cat()) {
+  if n.kind == nd_cat() {
     return p + 1 < end && unit_reads(re, n.a, text, p, p + 1) && unit_reads(re, n.b, text, p + 1, end);
   }
-  if (p + 1 != end) {
+  if p + 1 != end {
     return false;
   }
-  if (n.kind == nd_char()) {
+  if n.kind == nd_char() {
     return n.a == text.at(p) as i32;
   }
   return n.kind == nd_class() && class_has_byte(re, n.a, text.at(p) as i32);

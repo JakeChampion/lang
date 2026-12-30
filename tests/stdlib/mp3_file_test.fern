@@ -23,9 +23,9 @@ function tagged_case(index: i32): Result[(), string] {
   let Ok(bytes) = hex.decode(mp3_vectors.cases()[index].bytes) else {
     return Err("reference bytes");
   };
-  let ref = match (mp3.decode(bytes, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  let track = match (mp3.inspect_track(bytes, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  let h = match (mp3.inspect(bytes, track.data_offset, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let ref = match mp3.decode(bytes, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let track = match mp3.inspect_track(bytes, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let h = match mp3.inspect(bytes, track.data_offset, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   // The headerless APE payload starts with a complete MP3 frame, even when
   // the audio track has no Xing frame count. Tail inspection must exclude it.
   let payload = mp3_input_data.concat(mp3_input_data.concat([], bytes[track.data_offset:track.data_offset + h.bytes]), mp3_input_data.pattern(65537));

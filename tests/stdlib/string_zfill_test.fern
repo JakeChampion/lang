@@ -14,7 +14,7 @@ function test_positive_sign(): test.TestOutcome {
 }
 
 function test_already_wide(): test.TestOutcome {
-  if ("5".zfill(1) != "5") {
+  if "5".zfill(1) != "5" {
     return test.fail("width 1");
   }
   return test.assert_true("123".zfill(3) == "123");

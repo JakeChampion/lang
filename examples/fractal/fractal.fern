@@ -21,7 +21,7 @@ pub struct Tile {
 }
 
 pub fip function valid(z: i32, x: i64, y: i64): bool {
-  if (z < 0 || z > MAX_ZOOM) {
+  if z < 0 || z > MAX_ZOOM {
     return false;
   }
   let tiles_per_side = 1 as i64 << z as i64;
@@ -30,7 +30,7 @@ pub fip function valid(z: i32, x: i64, y: i64): bool {
 
 pub fip function max_iterations(z: i32): i32 {
   let limit = 256 + 64 * z;
-  if (limit > 3000) {
+  if limit > 3000 {
     return 3000;
   }
   return limit;
@@ -42,7 +42,7 @@ pub function render_reference(z: i32, x: i64, y: i64): Result[Tile, RenderError]
 
 function render_batch(z: i32, x: i64, y: i64, stop: () => bool, fast: bool): Result[Tile, RenderError] {
   let started = clock.unix_nanos();
-  if (!valid(z, x, y)) {
+  if !valid(z, x, y) {
     return Err(InvalidTile);
   }
   let step = 4.0 / ((1 as i64 << (z + 8) as i64) as f64);
@@ -55,12 +55,12 @@ function render_batch(z: i32, x: i64, y: i64, stop: () => bool, fast: bool): Res
   };
   let iterations: i64 = 0;
   for row in 0..SIZE {
-    if (stop()) {
+    if stop() {
       return Err(Cancelled);
     }
     let imaginary = 2.0 - ((y * (SIZE as i64) + row as i64) as f64 + 0.5) * step;
     let column = 0;
-    while (column < SIZE) {
+    while column < SIZE {
       let real0 = -2.5 + ((x * (SIZE as i64) + column as i64) as f64 + 0.5) * step;
       let real1 = -2.5 + ((x * (SIZE as i64) + (column + 1) as i64) as f64 + 0.5) * step;
       let real2 = -2.5 + ((x * (SIZE as i64) + (column + 2) as i64) as f64 + 0.5) * step;
@@ -97,10 +97,10 @@ fip function short_orbit(real: f64, imaginary: f64): bool {
   let zr = 0.0;
   let zi = 0.0;
   let steps = 0;
-  while (steps < 16) {
+  while steps < 16 {
     let rr = zr * zr;
     let ii = zi * zi;
-    if (rr + ii > 65536.0) {
+    if rr + ii > 65536.0 {
       return true;
     }
     zi = 2.0 * zr * zi + imaginary;
@@ -112,34 +112,34 @@ fip function short_orbit(real: f64, imaginary: f64): bool {
 
 function render_kernel(z: i32, x: i64, y: i64, approximate: bool, stop: () => bool): Result[Tile, RenderError] {
   let started = clock.unix_nanos();
-  if (stop()) {
+  if stop() {
     return Err(Cancelled);
   }
-  if (!valid(z, x, y)) {
+  if !valid(z, x, y) {
     return Err(InvalidTile);
   }
-  if (z < 12) {
+  if z < 12 {
     return render_batch(z, x, y, stop, approximate && z >= 20);
   }
   let step = 4.0 / ((1 as i64 << (z + 8) as i64) as f64);
   let view = kernel.View { size: SIZE, x: x * (SIZE as i64), y: y * (SIZE as i64), step: step, limit: max_iterations(z) };
   let real = -2.5 + ((view.x + 128) as f64 + 0.5) * step;
   let imaginary = 2.0 - ((view.y + 128) as f64 + 0.5) * step;
-  if (short_orbit(real, imaginary)) {
+  if short_orbit(real, imaginary) {
     return render_batch(z, x, y, stop, approximate && z >= 20);
   }
   let reference: Option[linear.Reference] = None;
   let reference_work: i64 = 0;
-  if (approximate && z >= 20) {
+  if approximate && z >= 20 {
     let ref = linear.reference(real, imaginary, 182.0 * step, view.limit, 1e-8);
     reference_work = ref.zr.len() as i64 - 1;
     let corner = linear.prefix(ref, -2.5 + (view.x as f64 + 0.5) * step, 2.0 - (view.y as f64 + 0.5) * step, view.limit);
-    if (ref.series.steps >= view.limit) {
+    if ref.series.steps >= view.limit {
       let counts = __alloc_i32(SIZE * SIZE);
       let magnitudes = __alloc_i64(SIZE * SIZE);
       return finish(kernel.Pixels { counts: counts, magnitudes: magnitudes, iterations: reference_work }, started, stop, approximate && z >= 20);
     }
-    if (corner.steps >= 64) {
+    if corner.steps >= 64 {
       reference = Some(ref);
     }
   }
@@ -152,22 +152,22 @@ function finish(pixels: kernel.Pixels, started: i64, stop: () => bool, fast: boo
   let color_start = clock.unix_nanos();
   let raw = __alloc_u8(SIZE * ROW_BYTES);
   for row in 0..SIZE {
-    if (stop()) {
+    if stop() {
       return Err(Cancelled);
     }
     for at in row * SIZE..(row + 1) * SIZE {
-      if (pixels.counts[at] > 0) {
+      if pixels.counts[at] > 0 {
         raw = color_pixel(raw, at * 3, f64_from_bits(pixels.magnitudes[at]), pixels.counts[at]);
       }
     }
   }
   let color_ns = clock.unix_nanos() - color_start;
-  if (stop()) {
+  if stop() {
     return Err(Cancelled);
   }
   let png_start = clock.unix_nanos();
   let opts = png.options();
-  if (fast) {
+  if fast {
     opts = png.Options { ...opts, compression: png.Compression.Fast };
   }
   let bytes = png.encode_rgb8_with_options(SIZE, SIZE, raw, opts).map_err((error: png.EncodeError): RenderError => Image(error))?;
@@ -199,25 +199,25 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
   let done = 0;
   let steps0 = result.limit;
   let magnitude0 = -1.0;
-  if (known_interior(real0, imaginary)) {
+  if known_interior(real0, imaginary) {
     done |= 1;
     steps0 = 0;
   }
   let steps1 = result.limit;
   let magnitude1 = -1.0;
-  if (known_interior(real1, imaginary)) {
+  if known_interior(real1, imaginary) {
     done |= 2;
     steps1 = 0;
   }
   let steps2 = result.limit;
   let magnitude2 = -1.0;
-  if (known_interior(real2, imaginary)) {
+  if known_interior(real2, imaginary) {
     done |= 4;
     steps2 = 0;
   }
   let steps3 = result.limit;
   let magnitude3 = -1.0;
-  if (known_interior(real3, imaginary)) {
+  if known_interior(real3, imaginary) {
     done |= 8;
     steps3 = 0;
   }
@@ -236,17 +236,17 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
   let saved_imaginary23 = z_real01;
   let checkpoint = 16;
   let steps = 0;
-  while (steps < result.limit && done != 15) {
+  while steps < result.limit && done != 15 {
     let first_real01 = z_real01;
     let first_imaginary01 = z_imaginary01;
     let first_real23 = z_real23;
     let first_imaginary23 = z_imaginary23;
     let end = steps + 4;
-    if (end > result.limit) {
+    if end > result.limit {
       end = result.limit;
     }
     let first = steps;
-    if (steps + 4 <= result.limit) {
+    if steps + 4 <= result.limit {
       {
         let rr01 = z_real01 * z_real01;
         let ii01 = z_imaginary01 * z_imaginary01;
@@ -289,7 +289,7 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
       }
       steps += 4;
     } else {
-      while (steps < end) {
+      while steps < end {
         let rr01 = z_real01 * z_real01;
         let ii01 = z_imaginary01 * z_imaginary01;
         z_imaginary01 = two * z_real01 * z_imaginary01 + imaginary_vector;
@@ -304,15 +304,15 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
     let mag01 = z_real01 * z_real01 + z_imaginary01 * z_imaginary01;
     let mag23 = z_real23 * z_real23 + z_imaginary23 * z_imaginary23;
     let escaped = (__f64x2_bitmask(__f64x2_lt(radius, mag01)) | __f64x2_bitmask(__f64x2_lt(radius, mag23)) << 2) & (15 ^ done);
-    if (escaped != 0) {
-      if ((escaped & 1) != 0) {
+    if escaped != 0 {
+      if (escaped & 1) != 0 {
         let zr = __f64x2_lane(first_real01, 0);
         let zi = __f64x2_lane(first_imaginary01, 0);
         let count = first;
-        while (count < end) {
+        while count < end {
           let rr = zr * zr;
           let ii = zi * zi;
-          if (rr + ii > 65536.0) {
+          if rr + ii > 65536.0 {
             magnitude0 = rr + ii;
             steps0 = count;
             done |= 1;
@@ -323,14 +323,14 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
           count += 1;
         }
       }
-      if ((escaped & 2) != 0) {
+      if (escaped & 2) != 0 {
         let zr = __f64x2_lane(first_real01, 1);
         let zi = __f64x2_lane(first_imaginary01, 1);
         let count = first;
-        while (count < end) {
+        while count < end {
           let rr = zr * zr;
           let ii = zi * zi;
-          if (rr + ii > 65536.0) {
+          if rr + ii > 65536.0 {
             magnitude1 = rr + ii;
             steps1 = count;
             done |= 2;
@@ -341,14 +341,14 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
           count += 1;
         }
       }
-      if ((escaped & 4) != 0) {
+      if (escaped & 4) != 0 {
         let zr = __f64x2_lane(first_real23, 0);
         let zi = __f64x2_lane(first_imaginary23, 0);
         let count = first;
-        while (count < end) {
+        while count < end {
           let rr = zr * zr;
           let ii = zi * zi;
-          if (rr + ii > 65536.0) {
+          if rr + ii > 65536.0 {
             magnitude2 = rr + ii;
             steps2 = count;
             done |= 4;
@@ -359,14 +359,14 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
           count += 1;
         }
       }
-      if ((escaped & 8) != 0) {
+      if (escaped & 8) != 0 {
         let zr = __f64x2_lane(first_real23, 1);
         let zi = __f64x2_lane(first_imaginary23, 1);
         let count = first;
-        while (count < end) {
+        while count < end {
           let rr = zr * zr;
           let ii = zi * zi;
-          if (rr + ii > 65536.0) {
+          if rr + ii > 65536.0 {
             magnitude3 = rr + ii;
             steps3 = count;
             done |= 8;
@@ -378,24 +378,24 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
         }
       }
     }
-    if ((steps & 15) == 0) {
-      if ((done & 1) == 0 && __f64x2_lane(z_real01, 0) == __f64x2_lane(saved_real01, 0) && __f64x2_lane(z_imaginary01, 0) == __f64x2_lane(saved_imaginary01, 0)) {
+    if (steps & 15) == 0 {
+      if (done & 1) == 0 && __f64x2_lane(z_real01, 0) == __f64x2_lane(saved_real01, 0) && __f64x2_lane(z_imaginary01, 0) == __f64x2_lane(saved_imaginary01, 0) {
         steps0 = steps;
         done |= 1;
       }
-      if ((done & 2) == 0 && __f64x2_lane(z_real01, 1) == __f64x2_lane(saved_real01, 1) && __f64x2_lane(z_imaginary01, 1) == __f64x2_lane(saved_imaginary01, 1)) {
+      if (done & 2) == 0 && __f64x2_lane(z_real01, 1) == __f64x2_lane(saved_real01, 1) && __f64x2_lane(z_imaginary01, 1) == __f64x2_lane(saved_imaginary01, 1) {
         steps1 = steps;
         done |= 2;
       }
-      if ((done & 4) == 0 && __f64x2_lane(z_real23, 0) == __f64x2_lane(saved_real23, 0) && __f64x2_lane(z_imaginary23, 0) == __f64x2_lane(saved_imaginary23, 0)) {
+      if (done & 4) == 0 && __f64x2_lane(z_real23, 0) == __f64x2_lane(saved_real23, 0) && __f64x2_lane(z_imaginary23, 0) == __f64x2_lane(saved_imaginary23, 0) {
         steps2 = steps;
         done |= 4;
       }
-      if ((done & 8) == 0 && __f64x2_lane(z_real23, 1) == __f64x2_lane(saved_real23, 1) && __f64x2_lane(z_imaginary23, 1) == __f64x2_lane(saved_imaginary23, 1)) {
+      if (done & 8) == 0 && __f64x2_lane(z_real23, 1) == __f64x2_lane(saved_real23, 1) && __f64x2_lane(z_imaginary23, 1) == __f64x2_lane(saved_imaginary23, 1) {
         steps3 = steps;
         done |= 8;
       }
-      if (steps == checkpoint) {
+      if steps == checkpoint {
         saved_real01 = z_real01;
         saved_imaginary01 = z_imaginary01;
         saved_real23 = z_real23;
@@ -415,7 +415,7 @@ function color_pixel(own raw: u8[], offset: i32, magnitude_squared: f64, steps: 
   let red: u8 = 0;
   let green: u8 = 0;
   let blue: u8 = 0;
-  if (magnitude_squared >= 0.0) {
+  if magnitude_squared >= 0.0 {
     let smooth_count = steps as f64 + 1.0 - (0.5 * magnitude_squared.log()).log2();
     let position = smooth_count.sqrt() * 0.09;
     position -= position.floor();
@@ -443,7 +443,7 @@ const RGB: f64[] = [
 
 fip function channel(position: f64, component: i32): u8 {
   let stop = 0;
-  while (position >= STOPS[stop + 1]) {
+  while position >= STOPS[stop + 1] {
     stop += 1;
   }
   let fraction = (position - STOPS[stop]) / (STOPS[stop + 1] - STOPS[stop]);

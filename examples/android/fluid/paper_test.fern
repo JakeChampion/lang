@@ -44,7 +44,7 @@ function paged(p: paper.Paper, x: f64): wallpaper.View {
 function wants(p: paper.Paper): string {
   let out: string[] = [];
   for w in p.wants {
-    match (w) {
+    match w {
       paper.Attach(en, win) => {
         out = out.append("attach " + en.slot.to_string() + " " + (win.ptr as i64).to_string());
       },
@@ -90,10 +90,10 @@ function ran(p: paper.Paper, from_ns: i64, to_ns: i64, period_ns: i64): (paper.P
   let out = p;
   let frames: paper.Frame[] = [];
   let ns = from_ns;
-  while (ns < to_ns) {
+  while ns < to_ns {
     let (next, fr) = out.frame(ns);
     out = next.done();
-    if (fr.draw) {
+    if fr.draw {
       frames = frames.append(fr);
     }
     ns += period_ns;
@@ -215,7 +215,7 @@ function test_a_finger_that_moves_pushes_the_fluid(): test.TestOutcome {
   let up = out.after(wallpaper.Touched(home(), 1, 0, [finger(3, 580.0, 1000.0, ns)]), ns);
   let held = 0;
   for f in up.fingers.all {
-    if (f.down) {
+    if f.down {
       held += 1;
     }
   }
@@ -236,7 +236,7 @@ function test_the_fingers_of_two_engines_are_apart(): test.TestOutcome {
 function down(p: paper.Paper): string {
   let ids: i32[] = [];
   for f in p.fingers.all {
-    if (f.down) {
+    if f.down {
       ids = ids.append(f.id);
     }
   }
@@ -256,10 +256,10 @@ function test_the_battery_saver_draws_fewer_frames_on_a_smaller_grid(): test.Tes
   let most = 0;
   let longest = 0.0;
   for fr in few {
-    if (fr.steps > most) {
+    if fr.steps > most {
       most = fr.steps;
     }
-    if (fr.step > longest) {
+    if fr.step > longest {
       longest = fr.step;
     }
   }
@@ -334,7 +334,7 @@ function recolored(p: paper.Paper, from_ns: i64, to_ns: i64): (paper.Paper, i32)
   let out = p;
   let told = 0;
   let ns = from_ns;
-  while (ns < to_ns) {
+  while ns < to_ns {
     let (next, _) = out.frame(ns);
     told += next.wants.len();
     out = next.done();

@@ -14,12 +14,12 @@ function reference(): test.TestOutcome {
       return test.fail("SPS fixture hex");
     };
     let result = pps.inspect(bytes, sps, frame.default_limits());
-    match (result) {
+    match result {
       Err(error) => {
         return test.fail(v.name + ": " + error.message());
       },
       Ok(value) => {
-        if (check.values(value) != v.values) {
+        if check.values(value) != v.values {
           return test.fail("independent PPS metadata: " + v.name);
         }
       }
@@ -29,7 +29,7 @@ function reference(): test.TestOutcome {
 }
 
 function error_name(result: Result[pps.PictureParameters, frame.VideoError]): string {
-  return match (result) {
+  return match result {
     Err(frame.Header) => "Header", Err(frame.Truncated) => "Truncated",
     Err(frame.Limit) => "Limit", Err(frame.Unsupported) => "Unsupported",
     _ => "unexpected success or error",
@@ -45,7 +45,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("SPS hex");
     };
     for cut in 0..bytes.len() {
-      if ((bytes.len() <= 256 || cut % 128 == 0 || cut >= bytes.len() - 8) && pps.inspect(bytes[:cut], sps, frame.default_limits()).is_ok()) {
+      if (bytes.len() <= 256 || cut % 128 == 0 || cut >= bytes.len() - 8) && pps.inspect(bytes[:cut], sps, frame.default_limits()).is_ok() {
         return test.fail("incomplete PPS " + v.name);
       }
     }
@@ -62,7 +62,7 @@ function syntax_errors(): test.TestOutcome {
       return test.fail("SPS hex");
     };
     let actual = error_name(pps.inspect(bytes, sps, frame.default_limits()));
-    if (actual != v.error) {
+    if actual != v.error {
       return test.fail(v.name + ": " + actual);
     }
   }
@@ -80,7 +80,7 @@ function envelope(): test.TestOutcome {
   let controls = [bytes.with(0, 196u8), bytes.with(1, 0u8), bytes.with(0, 66u8), bytes.with(0, 69u8), bytes.with(1, 9u8)];
   let errors = ["Header", "Header", "Unsupported", "Unsupported", "Unsupported"];
   for i in 0..controls.len() {
-    if (error_name(pps.inspect(controls[i], sps, frame.default_limits())) != errors[i]) {
+    if error_name(pps.inspect(controls[i], sps, frame.default_limits())) != errors[i] {
       return test.fail("NAL envelope");
     }
   }
@@ -100,7 +100,7 @@ function temporal_layers(): test.TestOutcome {
       let Ok(value) = pps.inspect(changed, sps, frame.default_limits()) else {
         return test.fail("all seven PPS temporal identifiers " + v.name);
       };
-      if (check.values(value) != v.values) {
+      if check.values(value) != v.values {
         return test.fail("temporal identifier preserves PPS syntax " + v.name);
       }
     }
@@ -116,18 +116,18 @@ function exact_limits(): test.TestOutcome {
   let Ok(sps) = hex.decode(v.sps) else {
     return test.fail("SPS hex");
   };
-  let maximum = if (bytes.len() > sps.len()) { bytes.len() } else { sps.len() };
+  let maximum = if bytes.len() > sps.len() { bytes.len() } else { sps.len() };
   let limits = frame.Limits { max_pixels: 49152, max_packet_bytes: maximum };
-  if (!pps.inspect(bytes, sps, limits).is_ok()) {
+  if !pps.inspect(bytes, sps, limits).is_ok() {
     return test.fail("exact budgets");
   }
-  if (error_name(pps.inspect(bytes, sps, frame.Limits { ...limits, max_packet_bytes: maximum - 1 })) != "Limit") {
+  if error_name(pps.inspect(bytes, sps, frame.Limits { ...limits, max_packet_bytes: maximum - 1 })) != "Limit" {
     return test.fail("SPS packet budget");
   }
-  if (error_name(pps.inspect(bytes, sps, frame.Limits { ...limits, max_pixels: 49151 })) != "Limit") {
+  if error_name(pps.inspect(bytes, sps, frame.Limits { ...limits, max_pixels: 49151 })) != "Limit" {
     return test.fail("coded picture budget");
   }
-  if (error_name(pps.inspect(bytes, sps, frame.Limits { ...limits, max_pixels: 46500 })) != "Limit") {
+  if error_name(pps.inspect(bytes, sps, frame.Limits { ...limits, max_pixels: 46500 })) != "Limit" {
     return test.fail("crop does not reduce the budget");
   }
   return test.pass();
@@ -142,12 +142,12 @@ function trailing(): test.TestOutcome {
       return test.fail("SPS hex");
     };
     for extra in [0u8, 255u8] {
-      if (error_name(pps.inspect(bytes.append(extra), sps, frame.default_limits())) != "Header") {
+      if error_name(pps.inspect(bytes.append(extra), sps, frame.default_limits())) != "Header" {
         return test.fail("trailing PPS bytes " + v.name);
       }
     }
     let last = bytes.len() - 1;
-    if ((bytes[last] & 1u8) == 0u8 && error_name(pps.inspect(bytes.with(last, bytes[last] | 1u8), sps, frame.default_limits())) != "Header") {
+    if (bytes[last] & 1u8) == 0u8 && error_name(pps.inspect(bytes.with(last, bytes[last] | 1u8), sps, frame.default_limits())) != "Header" {
       return test.fail("nonzero alignment " + v.name);
     }
   }
@@ -162,16 +162,16 @@ function ceilings(): test.TestOutcome {
   let Ok(sps) = hex.decode(v.sps) else {
     return test.fail("SPS hex");
   };
-  while (bytes.len() < pps.MAX_PPS_BYTES) {
+  while bytes.len() < pps.MAX_PPS_BYTES {
     bytes = bytes.append(255u8);
   }
-  if (error_name(pps.inspect(bytes, sps, frame.default_limits())) != "Header") {
+  if error_name(pps.inspect(bytes, sps, frame.default_limits())) != "Header" {
     return test.fail("ceiling is not an immediate size refusal");
   }
-  if (error_name(pps.inspect(bytes.append(255u8), [], frame.default_limits())) != "Limit") {
+  if error_name(pps.inspect(bytes.append(255u8), [], frame.default_limits())) != "Limit" {
     return test.fail("PPS ceiling precedes SPS access");
   }
-  if (error_name(pps.inspect([], [], frame.Limits { max_pixels: -1, max_packet_bytes: 0 })) != "Limit") {
+  if error_name(pps.inspect([], [], frame.Limits { max_pixels: -1, max_packet_bytes: 0 })) != "Limit" {
     return test.fail("invalid budget precedes NAL access");
   }
   return test.pass();
@@ -186,16 +186,16 @@ function context(): test.TestOutcome {
     return test.fail("SPS hex");
   };
   for cut in 0..sps.len() {
-    if (pps.inspect(bytes, sps[:cut], frame.default_limits()).is_ok()) {
+    if pps.inspect(bytes, sps[:cut], frame.default_limits()).is_ok() {
       return test.fail("incomplete matching SPS");
     }
   }
   for bad in [[68u8, 1, 0, 0, 0], [68u8, 1, 0, 0, 1], [68u8, 1, 0, 0, 2], [68u8, 1, 0, 0, 3, 4]] {
-    if (error_name(pps.inspect(bad, sps, frame.default_limits())) != "Header") {
+    if error_name(pps.inspect(bad, sps, frame.default_limits())) != "Header" {
       return test.fail("emulation prevention");
     }
   }
-  if (error_name(pps.inspect([68u8, 1, 0, 0, 3], sps, frame.default_limits())) != "Truncated") {
+  if error_name(pps.inspect([68u8, 1, 0, 0, 3], sps, frame.default_limits())) != "Truncated" {
     return test.fail("incomplete escape byte");
   }
   return test.pass();

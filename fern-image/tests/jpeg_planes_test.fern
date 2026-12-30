@@ -17,7 +17,7 @@ function zero_stream(): u8[] {
 
 function marker_at(input: [u8], wanted: i32): Option[i32] {
   for i in 2..input.len() - 1 {
-    if (input[i] == 255 && input[i + 1] as i32 == wanted) {
+    if input[i] == 255 && input[i + 1] as i32 == wanted {
       return Some(i);
     }
   }
@@ -25,7 +25,7 @@ function marker_at(input: [u8], wanted: i32): Option[i32] {
 }
 
 function rejected(input: [u8], limits: planes.PlaneLimits, error: planes.PlaneError): bool {
-  return match (planes.decode(input, limits, never)) { Err(e) => e == error, Ok(_) => false };
+  return match planes.decode(input, limits, never) { Err(e) => e == error, Ok(_) => false };
 }
 
 function reference(input: [u8], values: (i32) => u8[]): bool {
@@ -37,12 +37,12 @@ function reference(input: [u8], values: (i32) => u8[]): bool {
     let plane = image.planes[i];
     let wanted = values(i);
     let layout = plane.layout;
-    if (layout.width <= 0 || layout.height <= 0 || layout.stride != layout.width || plane.data.len() != layout.width * layout.height || wanted.len() != plane.data.len()) {
+    if layout.width <= 0 || layout.height <= 0 || layout.stride != layout.width || plane.data.len() != layout.width * layout.height || wanted.len() != plane.data.len() {
       return false;
     }
     for at in 0..wanted.len() {
       let delta = plane.data[at] as i32 - wanted[at] as i32;
-      if (delta < -1 || delta > 1) {
+      if delta < -1 || delta > 1 {
         return false;
       }
     }
@@ -56,18 +56,18 @@ function zero_and_layout(): test.TestOutcome {
   let Ok(plan) = planes.inspect(input, planes.default_limits(), never) else {
     return test.fail("zero plan");
   };
-  if (plan.width != 17 || plan.height != 9 || plan.bytes != 153 || plan.planes.len() != 1 || plan.blocks.output_blocks != 6) {
+  if plan.width != 17 || plan.height != 9 || plan.bytes != 153 || plan.planes.len() != 1 || plan.blocks.output_blocks != 6 {
     return test.fail("logical component layout");
   }
   let Ok(image) = planes.decode(input, planes.default_limits(), never) else {
     return test.fail("zero plane");
   };
   for value in image.planes[0].data {
-    if (value != 128) {
+    if value != 128 {
       return test.fail("independent zero coefficients");
     }
   }
-  match (planes.inspect(headers.synthetic_header(), planes.default_limits(), never)) {
+  match planes.inspect(headers.synthetic_header(), planes.default_limits(), never) {
     Ok(_) => {},
     _ => {
       return test.fail("inspection scope");
@@ -77,22 +77,22 @@ function zero_and_layout(): test.TestOutcome {
 }
 
 function reference_images(): test.TestOutcome {
-  if (!reference(streams.restart_gray(), expected.restart_gray)
+  if !reference(streams.restart_gray(), expected.restart_gray)
     || !reference(streams.restart_rgb444(), expected.restart_rgb444)
-    || !reference(streams.restart_rgb420(), expected.restart_rgb420)) {
+    || !reference(streams.restart_rgb420(), expected.restart_rgb420) {
     return test.fail("independent component sample observations");
   }
   let Ok(image) = planes.decode(streams.restart_rgb420(), planes.default_limits(), never) else {
     return test.fail("subsampled image");
   };
-  if (image.plan.width != 35 || image.plan.height != 33 || image.plan.max_horizontal != 2 || image.plan.max_vertical != 2 || image.plan.bytes != 1767 || image.planes.len() != 3) {
+  if image.plan.width != 35 || image.plan.height != 33 || image.plan.max_horizontal != 2 || image.plan.max_vertical != 2 || image.plan.bytes != 1767 || image.planes.len() != 3 {
     return test.fail("4:2:0 layout");
   }
   for i in 0..3 {
     let p = image.planes[i].layout;
-    let width = if (i == 0) { 35 } else { 18 };
-    let height = if (i == 0) { 33 } else { 17 };
-    if (p.component != i + 1 || p.width != width || p.height != height) {
+    let width = if i == 0 { 35 } else { 18 };
+    let height = if i == 0 { 33 } else { 17 };
+    if p.component != i + 1 || p.width != width || p.height != height {
       return test.fail("cropped subsampled component");
     }
   }
@@ -100,9 +100,9 @@ function reference_images(): test.TestOutcome {
 }
 
 function sampling_ids_and_tables(): test.TestOutcome {
-  if (!reference(streams.arbitrary_identifiers(), expected.arbitrary_identifiers)
+  if !reference(streams.arbitrary_identifiers(), expected.arbitrary_identifiers)
     || !reference(streams.fractional_sampling(), expected.fractional_sampling)
-    || !reference(streams.single_sampling(), expected.single_sampling)) {
+    || !reference(streams.single_sampling(), expected.single_sampling) {
     return test.fail("sampling and identifier references");
   }
   let Ok(fractional) = planes.decode(streams.fractional_sampling(), planes.default_limits(), never) else {
@@ -112,7 +112,7 @@ function sampling_ids_and_tables(): test.TestOutcome {
   let ids = [7, 2, 9];
   for i in 0..3 {
     let layout = fractional.planes[i].layout;
-    if (layout.width != widths[i] || layout.height != 9 || layout.component != ids[i] || layout.horizontal != 3 - i) {
+    if layout.width != widths[i] || layout.height != 9 || layout.component != ids[i] || layout.horizontal != 3 - i {
       return test.fail("fractional ceiling and frame order");
     }
   }
@@ -128,7 +128,7 @@ function sampling_ids_and_tables(): test.TestOutcome {
     return test.fail("quantizer destination 3");
   };
   for value in image.planes[0].data {
-    if (value != 128) {
+    if value != 128 {
       return test.fail("quantizer selection");
     }
   }
@@ -139,28 +139,28 @@ function limits(): test.TestOutcome {
   let input = zero_stream();
   let base = planes.default_limits();
   let exact = planes.PlaneLimits { ...base, max_plane_bytes: 153 };
-  match (planes.decode(input, exact, never)) {
+  match planes.decode(input, exact, never) {
     Ok(_) => {},
     _ => {
       return test.fail("exact plane budget");
     }
   }
-  if (!rejected(input, planes.PlaneLimits { ...base, max_plane_bytes: 152 }, planes.PlaneLimit)
-    || !rejected(input, planes.PlaneLimits { ...base, max_plane_bytes: 0 }, planes.PlaneLimit)) {
+  if !rejected(input, planes.PlaneLimits { ...base, max_plane_bytes: 152 }, planes.PlaneLimit)
+    || !rejected(input, planes.PlaneLimits { ...base, max_plane_bytes: 0 }, planes.PlaneLimit) {
     return test.fail("plane admission");
   }
   let short_blocks = planes.PlaneLimits { ...base, blocks: entropy.BlockLimits { ...base.blocks, max_blocks: 5 } };
   let short_mcus = planes.PlaneLimits { ...base, blocks: entropy.BlockLimits { ...base.blocks, max_mcus: 5 } };
-  if (!rejected(input, short_blocks, planes.PlaneEntropy(entropy.EntropyLimit)) || !rejected(input, short_mcus, planes.PlaneEntropy(entropy.EntropyLimit))) {
+  if !rejected(input, short_blocks, planes.PlaneEntropy(entropy.EntropyLimit)) || !rejected(input, short_mcus, planes.PlaneEntropy(entropy.EntropyLimit)) {
     return test.fail("decoded block admission");
   }
   let too_short = header.HeaderLimits { ...base.blocks.headers, max_input_bytes: input.len() - 1 };
   let short_headers = planes.PlaneLimits { ...base, blocks: entropy.BlockLimits { ...base.blocks, headers: too_short } };
-  if (!rejected(input, short_headers, planes.PlaneEntropy(entropy.EntropyHeader(header.Limit)))) {
+  if !rejected(input, short_headers, planes.PlaneEntropy(entropy.EntropyHeader(header.Limit))) {
     return test.fail("encoded input admission");
   }
   let rgb = streams.restart_rgb420();
-  match (planes.decode(rgb, planes.PlaneLimits { ...base, max_plane_bytes: 1767 }, never)) {
+  match planes.decode(rgb, planes.PlaneLimits { ...base, max_plane_bytes: 1767 }, never) {
     Ok(_) => {},
     _ => {
       return test.fail("exact total of three planes");
@@ -172,22 +172,22 @@ function limits(): test.TestOutcome {
 function late_errors(): test.TestOutcome {
   let input = zero_stream();
   for n in 0..input.len() {
-    match (planes.decode(input[:n], planes.default_limits(), never)) {
+    match planes.decode(input[:n], planes.default_limits(), never) {
       Err(_) => {},
       _ => {
         return test.fail("truncated prefix");
       }
     }
   }
-  if (!rejected(input.with(input.len() - 3, 14), planes.default_limits(), planes.PlaneEntropy(entropy.EntropyPadding))
-    || !rejected(input.append(0), planes.default_limits(), planes.PlaneEntropy(entropy.EntropyTrailing))) {
+  if !rejected(input.with(input.len() - 3, 14), planes.default_limits(), planes.PlaneEntropy(entropy.EntropyPadding))
+    || !rejected(input.append(0), planes.default_limits(), planes.PlaneEntropy(entropy.EntropyTrailing)) {
     return test.fail("padding and exact final consumption");
   }
   let rgb = streams.restart_rgb420();
   let Some(restart) = marker_at(rgb, 208) else {
     return test.fail("restart offset");
   };
-  if (!rejected(rgb.with(restart + 1, 213), planes.default_limits(), planes.PlaneEntropy(entropy.EntropyRestart))) {
+  if !rejected(rgb.with(restart + 1, 213), planes.default_limits(), planes.PlaneEntropy(entropy.EntropyRestart)) {
     return test.fail("late restart failure");
   }
   let base = streams.category_boundaries();
@@ -218,12 +218,12 @@ function ownership(): test.TestOutcome {
   backing = backing.append(8);
   let view = backing[1:backing.len() - 1];
   let shared = cell_new(backing);
-  let first = match (planes.decode(view, planes.default_limits(), (): bool => {
+  let first = match planes.decode(view, planes.default_limits(), (): bool => {
     shared.set(shared.get().with(1, 0));
     return false;
-  })) { Ok(v) => v, _ => { return test.fail("input window"); } };
+  }) { Ok(v) => v, _ => { return test.fail("input window"); } };
   backing = backing.with(1, 0);
-  if (view[0] != 255 || backing[1] != 0 || shared.get()[1] != 0) {
+  if view[0] != 255 || backing[1] != 0 || shared.get()[1] != 0 {
     return test.fail("borrowed encoded view");
   }
   let retained = first.planes[0].data;
@@ -241,14 +241,14 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     };
-    match (planes.decode(input, planes.default_limits(), count)) {
+    match planes.decode(input, planes.default_limits(), count) {
       Ok(_) => {},
       _ => {
         return test.fail("cancellation census");
       }
     }
     let total = polls.get();
-    if (total < 20) {
+    if total < 20 {
       return test.fail("missing cancellation polls");
     }
     for stop in 1..=total {
@@ -257,13 +257,13 @@ function cancellation(): test.TestOutcome {
         seen.set(seen.get() + 1);
         return seen.get() == stop;
       };
-      match (planes.decode(input, planes.default_limits(), cancel)) {
+      match planes.decode(input, planes.default_limits(), cancel) {
         Err(planes.PlaneCancelled) => {},
         _ => {
           return test.fail("every cancellation offset");
         }
       }
-      if (seen.get() != stop) {
+      if seen.get() != stop {
         return test.fail("work after cancellation");
       }
     }

@@ -10,13 +10,13 @@ function framing(): test.TestOutcome {
   let Ok(Some(first)) = nal.next_annex_b(bytes, 0, limits) else {
     return test.fail("first unit");
   };
-  if (first.offset != 5 || first.size != 6 || first.next_offset != 11) {
+  if first.offset != 5 || first.size != 6 || first.next_offset != 11 {
     return test.fail("leading zeros and emulation prevention");
   }
   let Ok(Some(second)) = nal.next_annex_b(bytes, first.next_offset, limits) else {
     return test.fail("second unit");
   };
-  if (second.offset != 17 || second.size != 2 || second.next_offset != bytes.len()) {
+  if second.offset != 17 || second.size != 2 || second.next_offset != bytes.len() {
     return test.fail("trailing zeros");
   }
   if let Ok(None()) = nal.next_annex_b(bytes, second.next_offset, limits) {} else {
@@ -35,13 +35,13 @@ function conversions(): test.TestOutcome {
     let Ok(packet) = nal.to_length_prefixed(annex, prefix, limits) else {
       return test.fail("length conversion");
     };
-    if (packet.len() != 4 + 2 * prefix) {
+    if packet.len() != 4 + 2 * prefix {
       return test.fail("output extent");
     }
     let Ok(restored) = nal.to_annex_b(packet, prefix, limits) else {
       return test.fail("start code conversion");
     };
-    if (restored != [0u8, 0, 0, 1, 103, 128, 0, 0, 0, 1, 104, 128]) {
+    if restored != [0u8, 0, 0, 1, 103, 128, 0, 0, 0, 1, 104, 128] {
       return test.fail("canonical start codes");
     }
   }
@@ -84,7 +84,7 @@ function budgets(): test.TestOutcome {
   let Ok(packet) = nal.to_length_prefixed(bytes, 4, exact) else {
     return test.fail("exact output limit");
   };
-  if (packet.len() != 10) {
+  if packet.len() != 10 {
     return test.fail("expanded output");
   }
   for budget in [-1, 7, 9] {
@@ -102,13 +102,13 @@ function budgets(): test.TestOutcome {
 
 function prefix_capacity(): test.TestOutcome {
   for prefix in [1, 2] {
-    let maximum = if (prefix == 1) { 255 } else { 65535 };
+    let maximum = if prefix == 1 { 255 } else { 65535 };
     let bytes: u8[] = [0, 0, 1];
     for _ in 0..maximum {
       bytes = bytes.append(128);
     }
     let limits = frame.Limits { max_pixels: 0, max_packet_bytes: maximum + 4 };
-    if (nal.to_length_prefixed(bytes, prefix, limits).is_err()) {
+    if nal.to_length_prefixed(bytes, prefix, limits).is_err() {
       return test.fail("exact prefix capacity");
     }
     bytes = bytes.append(128);
@@ -131,7 +131,7 @@ function reference(): test.TestOutcome {
     let Ok(restored) = nal.to_length_prefixed(annex, 4, limits) else {
       return test.fail("reference length prefixes");
     };
-    if (restored != packet) {
+    if restored != packet {
       return test.fail("FFmpeg packet equality");
     }
   }

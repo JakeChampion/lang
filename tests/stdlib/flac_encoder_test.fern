@@ -25,28 +25,28 @@ function references(): test.TestOutcome {
     let Ok(encoded) = encoder.encode(input, format, options, pcm.default_limits()) else {
       return test.fail(vector.name + ": encode");
     };
-    if (encoded.len() != expected.len()) {
+    if encoded.len() != expected.len() {
       return test.fail(vector.name + ": encoded extent");
     }
     for i in 0..encoded.len() {
-      if (encoded[i] != expected[i]) {
+      if encoded[i] != expected[i] {
         return test.fail(vector.name + ": independent bitstream");
       }
     }
     let Ok(decoded) = flac.decode(encoded, pcm.default_limits()) else {
       return test.fail(vector.name + ": decode or MD5");
     };
-    if (decoded.samples.len() != input.len() || decoded.format.sample_rate != vector.rate || decoded.format.channels != vector.channels || decoded.format.bits_per_sample != vector.depth) {
+    if decoded.samples.len() != input.len() || decoded.format.sample_rate != vector.rate || decoded.format.channels != vector.channels || decoded.format.bits_per_sample != vector.depth {
       return test.fail(vector.name + ": format or extent");
     }
     for i in 0..input.len() {
-      if (decoded.samples[i] != input[i]) {
+      if decoded.samples[i] != input[i] {
         return test.fail(vector.name + ": exact PCM");
       }
     }
     count += 1;
   }
-  if (count != 81) {
+  if count != 81 {
     return test.fail("incomplete encoder corpus");
   }
   return test.pass();

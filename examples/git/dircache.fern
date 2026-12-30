@@ -28,27 +28,27 @@ pub function read(path: string, gitdir: string, width: i32): Index {
   };
   let overlay = parse(b, width);
   let link = link_at(b, overlay.extensions_at, width);
-  if (link == 0) {
+  if link == 0 {
     return overlay;
   }
   let hash = hex.encode(array.slice(b, link, link + width));
-  if (hash.trim_start_matches("0") == "") {
+  if hash.trim_start_matches("0") == "" {
     return overlay;
   }
   let Ok(shared) = read_file_bytes(gitdir + "/sharedindex." + hash) else {
     return none;
   };
-  if (shared.len() < width || hex.encode(array.slice(shared, shared.len() - width, shared.len())) != hash) {
+  if shared.len() < width || hex.encode(array.slice(shared, shared.len() - width, shared.len())) != hash {
     return none;
   }
   let base = parse(shared, width);
-  if (base.extensions_at == 0) {
+  if base.extensions_at == 0 {
     return none;
   }
   let at = link + width;
   let end = link + be32(b, link - 4);
-  if (at == end) {
-    return if (overlay.entries.len() == 0) { base } else { none };
+  if at == end {
+    return if overlay.entries.len() == 0 { base } else { none };
   }
   let Some(deleted) = bitmap(b, at, end, base.entries.len()) else {
     return none;
@@ -56,26 +56,26 @@ pub function read(path: string, gitdir: string, width: i32): Index {
   let Some(replaced) = bitmap(b, deleted.next, end, base.entries.len()) else {
     return none;
   };
-  if (replaced.next != end || replaced.bits.len() > overlay.entries.len()) {
+  if replaced.next != end || replaced.bits.len() > overlay.entries.len() {
     return none;
   }
   let entries: Entry[] = [];
   let d = 0;
   let r = 0;
   for i in 0..base.entries.len() {
-    if (d < deleted.bits.len() && deleted.bits[d] == i) {
+    if d < deleted.bits.len() && deleted.bits[d] == i {
       d += 1;
-    } else if (r < replaced.bits.len() && replaced.bits[r] == i) {
+    } else if r < replaced.bits.len() && replaced.bits[r] == i {
       entries = entries.append(Entry { ...overlay.entries[r], path: base.entries[i].path });
       r += 1;
     } else {
       entries = entries.append(base.entries[i]);
     }
   }
-  if (r != replaced.bits.len()) {
+  if r != replaced.bits.len() {
     return none;
   }
-  if (r < overlay.entries.len()) {
+  if r < overlay.entries.len() {
     entries = entries.concat(array.slice(overlay.entries, r, overlay.entries.len()));
     entries = cmp.sort_by(entries, (a: Entry, b: Entry): i32 => entry_order(a, b));
   }
@@ -84,7 +84,7 @@ pub function read(path: string, gitdir: string, width: i32): Index {
 
 function entry_order(a: Entry, b: Entry): i32 {
   let order = compare(a.path, b.path);
-  return if (order == 0) { a.stage - b.stage } else { order };
+  return if order == 0 { a.stage - b.stage } else { order };
 }
 
 struct Bitmap { bits: i32[], next: i32 }
@@ -92,40 +92,40 @@ struct Bitmap { bits: i32[], next: i32 }
 // Each run-length word precedes its literal words. Git numbers bits from
 // the least significant end of each big-endian 64-bit word.
 function bitmap(b: u8[], start: i32, end: i32, limit: i32): Option[Bitmap] {
-  if (end - start < 12) {
+  if end - start < 12 {
     return None;
   }
   let size = be32(b, start);
   let words = be32(b, start + 4);
-  if (size < 0 || size > limit || words <= 0 || words > (end - start - 12) / 8) {
+  if size < 0 || size > limit || words <= 0 || words > (end - start - 12) / 8 {
     return None;
   }
   let at = start + 8;
   let stop = at + words * 8;
   let bits: i32[] = [];
   let bit: i64 = 0;
-  while (at < stop) {
+  while at < stop {
     let high = be32(b, at) as u32;
     let low = be32(b, at + 4) as u32;
     let run = (high & 1) as i64 << 31 | (low >> 1) as i64;
     let literal = (high >> 1) as i32;
     at += 8;
     let after = bit + run * 64;
-    if (after > size as i64 + 63 || literal > (stop - at) / 8) {
+    if after > size as i64 + 63 || literal > (stop - at) / 8 {
       return None;
     }
-    if ((low & 1) != 0) {
+    if (low & 1) != 0 {
       for i in bit as i32..after.min(size as i64) as i32 {
         bits = bits.append(i);
       }
     }
     bit = after;
     for w in 0..literal {
-      if (bit >= size as i64) {
+      if bit >= size as i64 {
         return None;
       }
       for j in 0..64 {
-        if (bit + j as i64 < size as i64 && (b[at + 7 - j / 8] as i32 >> j % 8 & 1) != 0) {
+        if bit + j as i64 < size as i64 && (b[at + 7 - j / 8] as i32 >> j % 8 & 1) != 0 {
           bits = bits.append(bit as i32 + j);
         }
       }
@@ -138,11 +138,11 @@ function bitmap(b: u8[], start: i32, end: i32, limit: i32): Option[Bitmap] {
 
 pub function parse(b: u8[], a: i32): Index {
   let none = Index { entries: [], extensions_at: 0 };
-  if (b.len() < 12 || b[0] != b'D' || b[1] != b'I' || b[2] != b'R' || b[3] != b'C') {
+  if b.len() < 12 || b[0] != b'D' || b[1] != b'I' || b[2] != b'R' || b[3] != b'C' {
     return none;
   }
   let version = be32(b, 4);
-  if (version < 2 || version > 4) {
+  if version < 2 || version > 4 {
     return none;
   }
   let count = be32(b, 8);
@@ -152,18 +152,18 @@ pub function parse(b: u8[], a: i32): Index {
   let last: u8[] = [];
   for k in 0..count {
     let start = at;
-    if (at + 40 + raw + 2 > b.len()) {
+    if at + 40 + raw + 2 > b.len() {
       return none;
     }
     let mode = be32(b, at + 24);
     let hash = hex.encode(array.slice(b, at + 40, at + 40 + raw));
     let flags = b[at + 40 + raw] as i32 << 8 | b[at + 41 + raw] as i32;
     at += 42 + raw;
-    if ((flags & 16384) != 0 && version >= 3) {
+    if (flags & 16384) != 0 && version >= 3 {
       at += 2;
     }
     let path: u8[] = [];
-    if (version == 4) {
+    if version == 4 {
       let drop = 0;
       let shift = 0;
       let c = 128;
@@ -172,13 +172,13 @@ pub function parse(b: u8[], a: i32): Index {
       // first.
       drop = 0;
       let first = true;
-      while ((c & 128) != 0) {
-        if (at >= b.len()) {
+      while (c & 128) != 0 {
+        if at >= b.len() {
           return none;
         }
         c = b[at] as i32;
         at += 1;
-        if (first) {
+        if first {
           drop = c & 127;
           first = false;
         } else {
@@ -186,10 +186,10 @@ pub function parse(b: u8[], a: i32): Index {
         }
       }
       let end = at;
-      while (end < b.len() && b[end] != 0) {
+      while end < b.len() && b[end] != 0 {
         end += 1;
       }
-      if (drop > last.len() || end >= b.len()) {
+      if drop > last.len() || end >= b.len() {
         return none;
       }
       path = array.slice(last, 0, last.len() - drop).concat(array.slice(b, at, end));
@@ -197,10 +197,10 @@ pub function parse(b: u8[], a: i32): Index {
       shift = 0;
     } else {
       let end = at;
-      while (end < b.len() && b[end] != 0) {
+      while end < b.len() && b[end] != 0 {
         end += 1;
       }
-      if (end >= b.len()) {
+      if end >= b.len() {
         return none;
       }
       path = array.slice(b, at, end);
@@ -218,17 +218,17 @@ pub function parse(b: u8[], a: i32): Index {
 // The link extension starts with the object name of the shared index.
 pub function shared_hash(b: u8[], width: i32): string {
   let at = link_at(b, parse(b, width).extensions_at, width);
-  return if (at == 0) { "" } else { hex.encode(array.slice(b, at, at + width)) };
+  return if at == 0 { "" } else { hex.encode(array.slice(b, at, at + width)) };
 }
 
 function link_at(b: u8[], at: i32, width: i32): i32 {
   let end = b.len() - width;
-  while (at >= 12 && at <= end - 8) {
+  while at >= 12 && at <= end - 8 {
     let size = be32(b, at + 4);
-    if (size < 0 || size > end - at - 8) {
+    if size < 0 || size > end - at - 8 {
       break;
     }
-    if (b[at] == b'l' && b[at + 1] == b'i' && b[at + 2] == b'n' && b[at + 3] == b'k' && size >= width) {
+    if b[at] == b'l' && b[at + 1] == b'i' && b[at + 2] == b'n' && b[at + 3] == b'k' && size >= width {
       return at + 8;
     }
     at += 8 + size;
@@ -239,11 +239,11 @@ function link_at(b: u8[], at: i32, width: i32): i32 {
 function compare(a: u8[], b: u8[]): i32 {
   let n = a.len().min(b.len());
   for i in 0..n {
-    if (a[i] != b[i]) {
-      return if (a[i] < b[i]) { -1 } else { 1 };
+    if a[i] != b[i] {
+      return if a[i] < b[i] { -1 } else { 1 };
     }
   }
-  return if (a.len() < b.len()) { -1 } else if (a.len() > b.len()) { 1 } else { 0 };
+  return if a.len() < b.len() { -1 } else if a.len() > b.len() { 1 } else { 0 };
 }
 
 // The place of the first entry of the path `path`, or of the entry after
@@ -251,9 +251,9 @@ function compare(a: u8[], b: u8[]): i32 {
 pub function first_of(ix: Index, path: u8[]): i32 {
   let lo = 0;
   let hi = ix.entries.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (compare(ix.entries[mid].path, path) < 0) {
+    if compare(ix.entries[mid].path, path) < 0 {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -271,10 +271,10 @@ pub function has_path(ix: Index, i: i32, path: u8[]): bool {
 // entry.
 pub function find(ix: Index, path: u8[], stage: i32): Option[Entry] {
   let i = first_of(ix, path);
-  while (has_path(ix, i, path)) {
+  while has_path(ix, i, path) {
     let e = ix.entries[i];
-    if (e.stage == stage) {
-      return if ((e.mode & 61440) == 16384) { None } else { Some(e) };
+    if e.stage == stage {
+      return if (e.mode & 61440) == 16384 { None } else { Some(e) };
     }
     i += 1;
   }

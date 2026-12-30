@@ -11,10 +11,10 @@ pub function local_ip(): Option[u8[]] {
     return None;
   };
   let out: Option[u8[]] = None;
-  if (net.set_peer(sock, net.socket_addr(net.ipv4(192, 0, 2, 1), 9)).is_ok()) {
+  if net.set_peer(sock, net.socket_addr(net.ipv4(192, 0, 2, 1), 9)).is_ok() {
     if let Ok(here) = net.local_addr(sock) {
       let ip = here.ip.to_canonical();
-      if (ip.is_v4() && !ip.is_unspecified() && !ip.is_loopback()) {
+      if ip.is_v4() && !ip.is_unspecified() && !ip.is_loopback() {
         out = Some(ip.bytes());
       }
     }
@@ -29,7 +29,7 @@ pub function local_ip(): Option[u8[]] {
 pub function open_hosts(ip: u8[], first: i32, last: i32, port: i32, wait_ms: i64): string[] {
   let started: (i32, Socket)[] = [];
   for d in first..last + 1 {
-    if (d != ip[3] as i32) {
+    if d != ip[3] as i32 {
       if let Ok(sock) = net.connect_start(net.socket_addr(net.ipv4(ip[0] as i32, ip[1] as i32, ip[2] as i32, d), port)) {
         started = started.append((d, sock));
       }
@@ -38,7 +38,7 @@ pub function open_hosts(ip: u8[], first: i32, last: i32, port: i32, wait_ms: i64
   clock.sleep_millis(wait_ms);
   let out: string[] = [];
   for pair in started {
-    if (net.connect_result(pair.1).is_ok()) {
+    if net.connect_result(pair.1).is_ok() {
       out = out.append(ip[0].to_string() + "." + ip[1].to_string() + "." + ip[2].to_string() + "." + pair.0.to_string());
     }
     let closed = tcp_close(pair.1);

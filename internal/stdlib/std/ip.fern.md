@@ -107,11 +107,11 @@ function bytes(data: u8[], start: i32, end: i32): u8[] {
 }
 
 function same(a: u8[], b: u8[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -123,14 +123,14 @@ function same(a: u8[], b: u8[]): bool {
 pub function checksum(data: u8[], start: i32, end: i32): i32 {
   let sum = 0;
   let i = start;
-  while (i + 1 < end) {
+  while i + 1 < end {
     sum += be16(data, i);
     i += 2;
   }
-  if (i < end) {
+  if i < end {
     sum += data[i] as i32 << 8;
   }
-  while (sum >> 16 != 0) {
+  while sum >> 16 != 0 {
     sum = (sum & 0xffff) + (sum >> 16);
   }
   return sum ^ 0xffff;
@@ -162,7 +162,7 @@ pub enum Packet { Udp(Datagram), Tcp(conn.Segment) }
 
 pub function open(net: virtio_net.Net, address: u8[], gateway: u8[], state: usize): Interface {
   let i = 0 as usize;
-  while (i < 4096 as usize) {
+  while i < 4096 as usize {
     raw.store_u64(state + i, 0 as u64);
     i += 8 as usize;
   }
@@ -198,20 +198,20 @@ function entry_live(i: Interface, n: i32): bool {
 }
 
 pub function (i: Interface) learn(address: u8[], mac: u8[]): () {
-  if (address.len() != 4 || mac.len() != 6) {
+  if address.len() != 4 || mac.len() != 6 {
     return;
   }
   let slot = -1;
   for n in 0..ARP_ENTRIES {
-    if (entry_live(i, n) && same(entry_address(i, n), address)) {
+    if entry_live(i, n) && same(entry_address(i, n), address) {
       slot = n;
       break;
     }
-    if (slot < 0 && !entry_live(i, n)) {
+    if slot < 0 && !entry_live(i, n) {
       slot = n;
     }
   }
-  if (slot < 0) {
+  if slot < 0 {
     slot = 0;
   }
   let e = entry(i, slot);
@@ -226,7 +226,7 @@ pub function (i: Interface) learn(address: u8[], mac: u8[]): () {
 
 pub function (i: Interface) resolve(address: u8[]): Option[u8[]] {
   for n in 0..ARP_ENTRIES {
-    if (entry_live(i, n) && same(entry_address(i, n), address)) {
+    if entry_live(i, n) && same(entry_address(i, n), address) {
       return Some(entry_mac(i, n));
     }
   }
@@ -235,7 +235,7 @@ pub function (i: Interface) resolve(address: u8[]): Option[u8[]] {
 
 function arp_frame(i: Interface, op: i32, target_mac: u8[], target: u8[]): u8[] {
   let dst = target_mac;
-  if (op == 1) {
+  if op == 1 {
     dst = broadcast();
   }
   let f = push_all(push_all([], dst), i.mac);
@@ -243,7 +243,7 @@ function arp_frame(i: Interface, op: i32, target_mac: u8[], target: u8[]): u8[] 
   f = push_all(f, [0u8, 1u8, 8u8, 0u8, 6u8, 4u8]);
   f = push_be16(f, op);
   f = push_all(push_all(f, i.mac), i.address);
-  if (op == 1) {
+  if op == 1 {
     f = push_all(f, [0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
   } else {
     f = push_all(f, target_mac);
@@ -266,56 +266,56 @@ pub function (i: Interface) poll(): Option[Packet] {
   let Some(frame) = i.net.receive() else {
     return None;
   };
-  if (frame.len() < 14) {
+  if frame.len() < 14 {
     return None;
   }
   let kind = be16(frame, 12);
-  if (kind == ETHER_ARP) {
+  if kind == ETHER_ARP {
     i.take_arp(frame);
     return None;
   }
-  if (kind == ETHER_IPV4) {
+  if kind == ETHER_IPV4 {
     return i.take_ipv4(frame);
   }
   return None;
 }
 
 function (i: Interface) take_arp(frame: u8[]): () {
-  if (frame.len() < 42 || be16(frame, 14) != 1 || be16(frame, 16) != ETHER_IPV4) {
+  if frame.len() < 42 || be16(frame, 14) != 1 || be16(frame, 16) != ETHER_IPV4 {
     return;
   }
   let op = be16(frame, 20);
   let sender_mac = bytes(frame, 22, 28);
   let sender = bytes(frame, 28, 32);
   let target = bytes(frame, 38, 42);
-  if (op == 2) {
+  if op == 2 {
     i.learn(sender, sender_mac);
-  } else if (op == 1 && same(target, i.address)) {
+  } else if op == 1 && same(target, i.address) {
     i.learn(sender, sender_mac);
     let sent = i.net.send(arp_frame(i, 2, sender_mac, sender));
   }
 }
 
 function (i: Interface) take_ipv4(frame: u8[]): Option[Packet] {
-  if (frame.len() < 34 || frame[14] as i32 != 0x45) {
+  if frame.len() < 34 || frame[14] as i32 != 0x45 {
     return None;
   }
   let total = be16(frame, 16);
-  if (total < 20 || 14 + total > frame.len()) {
+  if total < 20 || 14 + total > frame.len() {
     return None;
   }
   let destination = bytes(frame, 30, 34);
-  if (!same(destination, i.address)) {
+  if !same(destination, i.address) {
     return None;
   }
   let source = bytes(frame, 26, 30);
   i.learn(source, bytes(frame, 6, 12));
   let proto = frame[23] as i32;
   let segment = bytes(frame, 34, 14 + total);
-  if (proto == PROTO_TCP) {
+  if proto == PROTO_TCP {
     return take_tcp(source, destination, segment);
   }
-  if (proto == PROTO_UDP) {
+  if proto == PROTO_UDP {
     return take_udp(source, destination, segment);
   }
   return None;
@@ -324,15 +324,15 @@ function (i: Interface) take_ipv4(frame: u8[]): Option[Packet] {
 // Parses a UDP datagram. A checksum of zero means none, and a datagram with
 // a bad checksum is dropped.
 function take_udp(source: u8[], destination: u8[], segment: u8[]): Option[Packet] {
-  if (segment.len() < 8) {
+  if segment.len() < 8 {
     return None;
   }
   let length = be16(segment, 4);
-  if (length < 8 || length > segment.len()) {
+  if length < 8 || length > segment.len() {
     return None;
   }
   let datagram = bytes(segment, 0, length);
-  if (be16(datagram, 6) != 0 && transport_checksum(source, destination, PROTO_UDP, datagram) != 0) {
+  if be16(datagram, 6) != 0 && transport_checksum(source, destination, PROTO_UDP, datagram) != 0 {
     return None;
   }
   return Some(Udp(Datagram { source: source, source_port: be16(datagram, 0), port: be16(datagram, 2), payload: bytes(datagram, 8, length) }));
@@ -342,14 +342,14 @@ function take_udp(source: u8[], destination: u8[], segment: u8[]): Option[Packet
 // SYN, and the payload. A segment with a bad checksum is dropped.
 function take_tcp(source: u8[], destination: u8[], segment: u8[]): Option[Packet] {
   let n = segment.len();
-  if (n < 20) {
+  if n < 20 {
     return None;
   }
   let offset = (segment[12] as i32 >> 4) * 4;
-  if (offset < 20 || offset > n) {
+  if offset < 20 || offset > n {
     return None;
   }
-  if (transport_checksum(source, destination, PROTO_TCP, segment) != 0) {
+  if transport_checksum(source, destination, PROTO_TCP, segment) != 0 {
     return None;
   }
   return Some(Tcp(conn.Segment { source: source, source_port: be16(segment, 0), destination: destination, port: be16(segment, 2), seq: be32(segment, 4), ack: be32(segment, 8), flags: segment[13] as i32 & 63, window: be16(segment, 14), mss: tcp_mss(segment, offset), payload: bytes(segment, offset, n) }));
@@ -359,23 +359,23 @@ function take_tcp(source: u8[], destination: u8[], segment: u8[]): Option[Packet
 // `offset`, or 0 when the header carries none.
 function tcp_mss(segment: u8[], offset: i32): i32 {
   let at = 20;
-  while (at < offset) {
+  while at < offset {
     let kind = segment[at] as i32;
-    if (kind == 0) {
+    if kind == 0 {
       return 0;
     }
-    if (kind == 1) {
+    if kind == 1 {
       at += 1;
       continue;
     }
-    if (at + 1 >= offset) {
+    if at + 1 >= offset {
       return 0;
     }
     let len = segment[at + 1] as i32;
-    if (len < 2 || at + len > offset) {
+    if len < 2 || at + len > offset {
       return 0;
     }
-    if (kind == 2 && len == 4) {
+    if kind == 2 && len == 4 {
       return be16(segment, at + 2);
     }
     at += len;
@@ -404,7 +404,7 @@ function (i: Interface) on_link(address: u8[]): bool {
 
 pub function (i: Interface) send_ipv4(destination: u8[], proto: i32, segment: u8[]): bool {
   let hop = destination;
-  if (!i.on_link(destination)) {
+  if !i.on_link(destination) {
     hop = i.gateway;
   }
   let Some(mac) = i.resolve(hop) else {
@@ -426,7 +426,7 @@ pub function (i: Interface) send_ipv4(destination: u8[], proto: i32, segment: u8
 // UDP checksum of zero means none, so it is sent as all ones.
 function (i: Interface) with_checksum(destination: u8[], proto: i32, segment: u8[], at: i32): u8[] {
   let c = transport_checksum(i.address, destination, proto, segment);
-  if (c == 0 && proto == PROTO_UDP) {
+  if c == 0 && proto == PROTO_UDP {
     c = 0xffff;
   }
   return segment.with(at, (c >> 8) as u8).with(at + 1, (c & 255) as u8);
@@ -444,7 +444,7 @@ pub function (i: Interface) send_udp(destination: u8[], destination_port: i32, s
 // when the segment carries one. The segment's source is this interface.
 pub function (i: Interface) send_tcp(s: conn.Segment): bool {
   let header = 20;
-  if (s.mss > 0) {
+  if s.mss > 0 {
     header = 24;
   }
   let tcp: u8[] = [];
@@ -453,7 +453,7 @@ pub function (i: Interface) send_tcp(s: conn.Segment): bool {
   tcp = tcp.append((header / 4 << 4) as u8).append(s.flags as u8);
   tcp = push_be16(push_be16(tcp, s.window), 0);
   tcp = push_be16(tcp, 0);
-  if (s.mss > 0) {
+  if s.mss > 0 {
     tcp = push_be16(push_all(tcp, [2u8, 4u8]), s.mss);
   }
   tcp = push_all(tcp, s.payload);

@@ -51,7 +51,7 @@ import "core/error";
 pub enum Lz4Error { NotLz4, BadFrame, BadBlock, Truncated, OutputLimit }
 
 pub function (e: Lz4Error) message(): string {
-  return match (e) {
+  return match e {
     NotLz4 => "unrecognized header : file cannot be decoded",
     BadFrame => "frame descriptor is not valid",
     BadBlock => "corrupted block detected",
@@ -85,7 +85,7 @@ pub function decompress(input: [u8]): Result[u8[], Lz4Error] {
 // refuses output above `limit` bytes.
 pub function decompress_with_limit(input: [u8], limit: i32): Result[u8[], Lz4Error] {
   let d = decode_with_limit(input, limit);
-  return match (d.error) {
+  return match d.error {
     Some(e) => Err(e),
     None => Ok(d.out),
   };
@@ -106,30 +106,30 @@ pub function decode(input: [u8]): Decoded {
 pub function decode_with_limit(input: [u8], limit: i32): Decoded {
   let out: u8[] = [];
   let at = 0;
-  while (at < input.len()) {
-    if (at + 4 > input.len()) {
+  while at < input.len() {
+    if at + 4 > input.len() {
       return Decoded { out: out, error: Some(Truncated) };
     }
     let magic = __lz4_le(input, at);
-    let r = if (magic == 407708164i64) {
+    let r = if magic == 407708164i64 {
       __lz4_frame(input, at + 4, out, limit)
-    } else if (magic == 407642370i64) {
+    } else if magic == 407642370i64 {
       __lz4_legacy(input, at + 4, out, limit)
-    } else if ((magic & 4294967280i64) == 407710288i64) {
+    } else if (magic & 4294967280i64) == 407710288i64 {
       __lz4_skip(input, at + 4, out)
     } else {
-      __Lz4Run { out: out, at: -1, error: if (at == 0) { NotLz4 } else { BadFrame } }
+      __Lz4Run { out: out, at: -1, error: if at == 0 { NotLz4 } else { BadFrame } }
     };
     out = r.out;
-    if (out.len() > limit) {
+    if out.len() > limit {
       return Decoded { out: out.truncate(limit), error: Some(OutputLimit) };
     }
-    if (r.at < 0) {
+    if r.at < 0 {
       return Decoded { out: out, error: Some(r.error) };
     }
     at = r.at;
   }
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return Decoded { out: out, error: Some(NotLz4) };
   }
   return Decoded { out: out, error: None };
@@ -140,11 +140,11 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
 struct __Lz4Run { out: u8[], at: i32, error: Lz4Error }
 
 function __lz4_skip(input: [u8], at: i32, own out: u8[]): __Lz4Run {
-  if (at + 4 > input.len()) {
+  if at + 4 > input.len() {
     return __Lz4Run { out: out, at: -1, error: Truncated };
   }
   let end = at as i64 + 4i64 + __lz4_le(input, at);
-  if (end > input.len() as i64) {
+  if end > input.len() as i64 {
     return __Lz4Run { out: out, at: -1, error: Truncated };
   }
   return __Lz4Run { out: out, at: end as i32, error: Truncated };
@@ -152,63 +152,63 @@ function __lz4_skip(input: [u8], at: i32, own out: u8[]): __Lz4Run {
 
 // A frame from its descriptor at `at`.
 function __lz4_frame(input: [u8], at: i32, own out: u8[], limit: i32): __Lz4Run {
-  if (at + 3 > input.len()) {
+  if at + 3 > input.len() {
     return __Lz4Run { out: out, at: -1, error: Truncated };
   }
   let flg = input[at] as i32;
-  if (flg >> 6 != 1 || (flg & 2) != 0) {
+  if flg >> 6 != 1 || (flg & 2) != 0 {
     return __Lz4Run { out: out, at: -1, error: BadFrame };
   }
   let pos = at + 3 + (flg >> 3 & 1) * 8 + (flg & 1) * 4;
-  while (true) {
-    if (pos + 4 > input.len()) {
+  while true {
+    if pos + 4 > input.len() {
       return __Lz4Run { out: out, at: -1, error: Truncated };
     }
     let size = __lz4_le(input, pos);
-    if (size == 0i64) {
+    if size == 0i64 {
       break;
     }
     let r = __lz4_data(input, pos + 4, size, out, limit);
     out = r.out;
-    if (r.at < 0) {
+    if r.at < 0 {
       return r;
     }
     pos = r.at + (flg >> 4 & 1) * 4;
   }
   pos += 4 + (flg >> 2 & 1) * 4;
-  return __Lz4Run { out: out, at: if (pos > input.len()) { -1 } else { pos }, error: Truncated };
+  return __Lz4Run { out: out, at: if pos > input.len() { -1 } else { pos }, error: Truncated };
 }
 
 // The data of a block of `size` at `at`: stored when the high bit of the
 // size is set, else compressed.
 function __lz4_data(input: [u8], at: i32, size: i64, own out: u8[], limit: i32): __Lz4Run {
   let n = (size & 2147483647i64) as i32;
-  if (n > input.len() - at) {
+  if n > input.len() - at {
     return __Lz4Run { out: out, at: -1, error: Truncated };
   }
-  return if (size >= 2147483648i64) { __lz4_stored(input, at, n, out) } else { __lz4_block(input, at, at + n, out, limit) };
+  return if size >= 2147483648i64 { __lz4_stored(input, at, n, out) } else { __lz4_block(input, at, at + n, out, limit) };
 }
 
 // A legacy frame from its first block at `at`: blocks of compressed data,
 // each after its size, up to the next magic number or the end.
 function __lz4_legacy(input: [u8], at: i32, own out: u8[], limit: i32): __Lz4Run {
   let pos = at;
-  while (pos + 4 <= input.len()) {
+  while pos + 4 <= input.len() {
     let size = __lz4_le(input, pos);
-    if (size == 407642370i64 || size == 407708164i64) {
+    if size == 407642370i64 || size == 407708164i64 {
       break;
     }
-    if (pos as i64 + 4i64 + size > input.len() as i64) {
+    if pos as i64 + 4i64 + size > input.len() as i64 {
       return __Lz4Run { out: out, at: -1, error: Truncated };
     }
     let r = __lz4_block(input, pos + 4, pos + 4 + size as i32, out, limit);
     out = r.out;
-    if (r.at < 0) {
+    if r.at < 0 {
       return r;
     }
     pos += 4 + size as i32;
   }
-  return __Lz4Run { out: out, at: if (pos + 4 > input.len()) { input.len() } else { pos }, error: Truncated };
+  return __Lz4Run { out: out, at: if pos + 4 > input.len() { input.len() } else { pos }, error: Truncated };
 }
 
 function __lz4_stored(input: [u8], at: i32, n: i32, own out: u8[]): __Lz4Run {
@@ -229,22 +229,22 @@ A sequence of a block is a token, the literals, and a copy. The high four bits o
 // above `limit`.
 function __lz4_block(input: [u8], at: i32, end: i32, own out: u8[], limit: i32): __Lz4Run {
   let pos = at;
-  while (pos < end && out.len() <= limit) {
+  while pos < end && out.len() <= limit {
     let token = input[pos] as i32;
     let (lits, p) = __lz4_count(input, pos + 1, end, token >> 4);
-    if (p < 0 || lits > end - p) {
+    if p < 0 || lits > end - p {
       return __Lz4Run { out: out, at: -1, error: BadBlock };
     }
     for k in 0..lits {
       out = out.append(input[p + k]);
     }
     pos = p + lits;
-    if (pos == end) {
+    if pos == end {
       break;
     }
     let r = __lz4_copy(input, pos, end, token, out, limit);
     out = r.out;
-    if (r.at < 0) {
+    if r.at < 0 {
       return r;
     }
     pos = r.at;
@@ -254,17 +254,17 @@ function __lz4_block(input: [u8], at: i32, end: i32, own out: u8[], limit: i32):
 
 // The copy of a sequence from its distance at `pos`.
 function __lz4_copy(input: [u8], pos: i32, end: i32, token: i32, own out: u8[], limit: i32): __Lz4Run {
-  if (pos + 2 > end) {
+  if pos + 2 > end {
     return __Lz4Run { out: out, at: -1, error: BadBlock };
   }
   let dist = input[pos] as i32 | input[pos + 1] as i32 << 8;
   let (len, q) = __lz4_count(input, pos + 2, end, token & 15);
-  if (q < 0 || dist == 0 || dist > out.len()) {
+  if q < 0 || dist == 0 || dist > out.len() {
     return __Lz4Run { out: out, at: -1, error: BadBlock };
   }
   let from = out.len() - dist;
   let k = 0;
-  while (k < len + 4 && out.len() <= limit) {
+  while k < len + 4 && out.len() <= limit {
     out = out.append(out[from + k]);
     k += 1;
   }
@@ -275,22 +275,22 @@ function __lz4_copy(input: [u8], pos: i32, end: i32, token: i32, own out: u8[], 
 // after it, up to a byte below 255. It gives the count and the offset after
 // it, or -1.
 function __lz4_count(input: [u8], at: i32, end: i32, n: i32): (i32, i32) {
-  if (n < 15) {
+  if n < 15 {
     return (n, at);
   }
   let count = n;
   let pos = at;
-  while (true) {
-    if (pos >= end) {
+  while true {
+    if pos >= end {
       return (0, -1);
     }
     let b = input[pos] as i32;
     count += b;
     pos += 1;
-    if (count < 0) {
+    if count < 0 {
       return (0, -1);
     }
-    if (b != 255) {
+    if b != 255 {
       return (count, pos);
     }
   }

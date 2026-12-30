@@ -8,19 +8,19 @@ import "./util";
 function variant_field_names_of(structs: ast.StructDecl[], name: string): string[] {
   let bare = name;
   for c in 0..name.len() {
-    if (name[c] == b'.') {
+    if name[c] == b'.' {
       bare = slice_unchecked(name, c + 1, name.len()).to_owned();
     }
   }
   let found: string[] = [];
   for i in 0..structs.len() {
-    if (structs[i].name == name || structs[i].name == bare) {
-      if (structs[i].name == name && structs[i].enum_owner.len() == 0) {
+    if structs[i].name == name || structs[i].name == bare {
+      if structs[i].name == name && structs[i].enum_owner.len() == 0 {
         let empty: string[] = [];
         return empty;
       }
-      if (structs[i].variant_field_names.len() > 0) {
-        if (found.len() > 0 && !same_names(found, structs[i].variant_field_names)) {
+      if structs[i].variant_field_names.len() > 0 {
+        if found.len() > 0 && !same_names(found, structs[i].variant_field_names) {
           let empty: string[] = [];
           return empty;
         }
@@ -39,29 +39,29 @@ function variant_field_names_of(structs: ast.StructDecl[], name: string): string
 function literal_variant_index(decls: VariantDecls, sl: ast.ExprStructLit): Option[i32] {
   let structs = decls.structs;
   for sd in structs {
-    if (sd.name == sl.type_name && sd.enum_owner.len() == 0) {
+    if sd.name == sl.type_name && sd.enum_owner.len() == 0 {
       return None;
     }
   }
   let bare = variants_named(structs, sl.type_name, "");
-  if (bare.len() > 0) {
-    if (bare.len() > 1 || decls.imports_unknown || other_module_declares(structs, structs[bare[0]])) {
+  if bare.len() > 0 {
+    if bare.len() > 1 || decls.imports_unknown || other_module_declares(structs, structs[bare[0]]) {
       return None;
     }
     return Some(bare[0]);
   }
   let dot = -1;
   for c in 0..sl.type_name.len() {
-    if (sl.type_name[c] == b'.') {
+    if sl.type_name[c] == b'.' {
       dot = c;
     }
   }
-  if (dot < 0) {
+  if dot < 0 {
     return None;
   }
   let owner = slice_unchecked(sl.type_name, 0, dot).to_owned();
   let qualified = variants_named(structs, slice_unchecked(sl.type_name, dot + 1, sl.type_name.len()).to_owned(), owner);
-  if (qualified.len() != 1) {
+  if qualified.len() != 1 {
     return None;
   }
   return Some(qualified[0]);
@@ -78,7 +78,7 @@ struct VariantDecls { structs: ast.StructDecl[], imports_unknown: bool }
 function other_module_declares(structs: ast.StructDecl[], v: ast.StructDecl): bool {
   let bare = util.unqualified(v.name, v.module);
   for sd in structs {
-    if (sd.enum_owner.len() > 0 && sd.module != v.module && util.unqualified(sd.name, sd.module) == bare) {
+    if sd.enum_owner.len() > 0 && sd.module != v.module && util.unqualified(sd.name, sd.module) == bare {
       return true;
     }
   }
@@ -88,7 +88,7 @@ function other_module_declares(structs: ast.StructDecl[], v: ast.StructDecl): bo
 function variants_named(structs: ast.StructDecl[], name: string, owner: string): i32[] {
   let out: i32[] = [];
   for i in 0..structs.len() {
-    if (structs[i].name == name && structs[i].enum_owner.len() > 0 && (owner == "" || structs[i].enum_owner == owner)) {
+    if structs[i].name == name && structs[i].enum_owner.len() > 0 && (owner == "" || structs[i].enum_owner == owner) {
       out = out.append(i);
     }
   }
@@ -98,7 +98,7 @@ function variants_named(structs: ast.StructDecl[], name: string, owner: string):
 // A literal of a named-field variant writes the declared names of its
 // payloads. It takes the payload names, and the variant names its enum.
 function variant_literal(decls: VariantDecls, sl: ast.ExprStructLit): ast.ExprStructLit {
-  if (sl.enum_owner.len() > 0) {
+  if sl.enum_owner.len() > 0 {
     return sl;
   }
   let Some(vi) = literal_variant_index(decls, sl) else {
@@ -112,7 +112,7 @@ pub function payload_field_names(v: ast.StructDecl, names: string[]): string[] {
   let out: string[] = [];
   for name in names {
     let at = util.index_of_str(v.variant_field_names, name);
-    if (at >= 0 && at < v.fields.len()) {
+    if at >= 0 && at < v.fields.len() {
       out = out.append(v.fields[at].name);
     } else {
       out = out.append(name);
@@ -122,11 +122,11 @@ pub function payload_field_names(v: ast.StructDecl, names: string[]): string[] {
 }
 
 pub function same_names(a: string[], b: string[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -134,18 +134,18 @@ pub function same_names(a: string[], b: string[]): bool {
 }
 
 pub function record_pattern_settles(decl_names: string[], pv: ast.PatVariant): bool {
-  if (decl_names.len() == 0) {
+  if decl_names.len() == 0 {
     return false;
   }
   let named = 0;
   for decl in decl_names {
     let hits = 0;
     for f in pv.field_names {
-      if (f == decl) {
+      if f == decl {
         hits += 1;
       }
     }
-    if (hits > 1) {
+    if hits > 1 {
       return false;
     }
     named += hits;
@@ -160,16 +160,16 @@ pub function rebind_record_positional(pv: ast.PatVariant, decl_names: string[]):
     let q = util.index_of_str(pv.field_names, decl);
     let slot = "_";
     let sub = astbuild.p_wildcard();
-    if (q >= 0) {
+    if q >= 0 {
       slot = ast.payload_binder(pv, q);
-      if (q < pv.nested.len()) {
+      if q < pv.nested.len() {
         sub = pv.nested[q];
       }
     }
     slots = slots.append(slot);
     nested = nested.append(sub);
   }
-  if (pv.nested.len() == 0) {
+  if pv.nested.len() == 0 {
     nested = [];
   }
   let (binding, extra) = ast.split_payload_slots(slots);
@@ -178,14 +178,14 @@ pub function rebind_record_positional(pv: ast.PatVariant, decl_names: string[]):
 }
 
 pub function resolve_record_pattern(pv: ast.PatVariant, decl_names: string[]): ast.PatVariant {
-  if (!ast.is_record_pattern(pv) || !record_pattern_settles(decl_names, pv)) {
+  if !ast.is_record_pattern(pv) || !record_pattern_settles(decl_names, pv) {
     return pv;
   }
   return rebind_record_positional(pv, decl_names);
 }
 
 function rvf_pattern(pat: ast.Pattern, decls: VariantDecls): ast.Pattern {
-  match (pat) {
+  match pat {
     ast.PatVariant(pv) => {
       let np = resolve_record_pattern(pv, variant_field_names_of(decls.structs, pv.type_name));
       return ast.PatVariant(ast.PatVariant { ...np, nested: rvf_patterns(np.nested, decls), tup_pats: rvf_patterns(np.tup_pats, decls) });
@@ -231,7 +231,7 @@ function rvf_arms(arms: ast.MatchArm[], decls: VariantDecls): ast.MatchArm[] {
 }
 
 function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprBinary(b) => {
       return ast.binary(b.op, rvf_expr(b.left, decls), rvf_expr(b.right, decls), b.line, b.col, b.ty);
     },
@@ -271,7 +271,7 @@ function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
         vals = vals.append(rvf_expr(st.field_values[v], decls));
       }
       let nbase = st.base;
-      if (st.has_base) {
+      if st.has_base {
         nbase = rvf_expr(st.base, decls);
       }
       return ast.ExprStructLit(variant_literal(decls, ast.ExprStructLit { ...st, field_values: vals, base: nbase }));
@@ -289,7 +289,7 @@ function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
 }
 
 function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
     },
@@ -334,11 +334,11 @@ function rvf_block(stmts: ast.Stmt[], decls: VariantDecls): ast.Stmt[] {
 pub function resolve_variant_fields_module(mod: ast.Module): ast.Module {
   let any = false;
   for s in 0..mod.structs.len() {
-    if (mod.structs[s].variant_field_names.len() > 0) {
+    if mod.structs[s].variant_field_names.len() > 0 {
       any = true;
     }
   }
-  if (!any) {
+  if !any {
     return mod;
   }
   let shared = shared_variant_names(mod);
@@ -347,7 +347,7 @@ pub function resolve_variant_fields_module(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
-    let structs = if (shared.len() == 0) { mod.structs } else if (owns_one_of(fd.module, shared)) { structs_without(mod.structs, shared, fd.module) } else { foreign };
+    let structs = if shared.len() == 0 { mod.structs } else if owns_one_of(fd.module, shared) { structs_without(mod.structs, shared, fd.module) } else { foreign };
     funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, VariantDecls { structs: structs, imports_unknown: imports_unknown }) });
   }
   return ast.Module { ...mod, funcs: funcs };
@@ -357,12 +357,12 @@ pub function resolve_variant_fields_module(mod: ast.Module): ast.Module {
 // A different module names the two with one name, and the checker selects.
 function shared_variant_names(mod: ast.Module): string[] {
   let out: string[] = [];
-  if (mod.sights.len() == 0 || mod.sights[0].reexport_keys.len() == 0) {
+  if mod.sights.len() == 0 || mod.sights[0].reexport_keys.len() == 0 {
     return out;
   }
   let keys = util.name_index(mod.sights[0].reexport_keys);
   for sd in mod.structs {
-    if (sd.enum_owner.len() > 0 && keys.has(sd.name)) {
+    if sd.enum_owner.len() > 0 && keys.has(sd.name) {
       out = out.append(sd.name);
     }
   }
@@ -371,7 +371,7 @@ function shared_variant_names(mod: ast.Module): string[] {
 
 function owns_one_of(module: string, names: string[]): bool {
   for name in names {
-    if (util.unqualified(name, module) != name) {
+    if util.unqualified(name, module) != name {
       return true;
     }
   }
@@ -380,12 +380,12 @@ function owns_one_of(module: string, names: string[]): bool {
 
 // The declarations without the named variants that `module` does not own.
 function structs_without(structs: ast.StructDecl[], names: string[], module: string): ast.StructDecl[] {
-  if (names.len() == 0) {
+  if names.len() == 0 {
     return structs;
   }
   let out: ast.StructDecl[] = [];
   for sd in structs {
-    if (sd.enum_owner.len() == 0 || !util.has_str(names, sd.name) || util.unqualified(sd.name, module) != sd.name) {
+    if sd.enum_owner.len() == 0 || !util.has_str(names, sd.name) || util.unqualified(sd.name, module) != sd.name {
       out = out.append(sd);
     }
   }

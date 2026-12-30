@@ -18,7 +18,7 @@ pub const EPOCH: i64 = 631065600;
 pub enum Sport { Generic, Running, Cycling, Walking }
 
 function (s: Sport) number(): i64 {
-  return match (s) {
+  return match s {
     Generic => 0i64,
     Running => 1i64,
     Cycling => 2i64,
@@ -57,7 +57,7 @@ const UINT32: u8 = 0x86;
 const UINT32Z: u8 = 0x8c;
 
 function size(base: u8): i32 {
-  return match (base as i32) {
+  return match base as i32 {
     0x84 => 2,
     0x86 | 0x8c => 4,
     _ => 1,
@@ -66,7 +66,7 @@ function size(base: u8): i32 {
 
 // The number that tells that a field of this base type has no value.
 function invalid(base: u8): i64 {
-  return match (base as i32) {
+  return match base as i32 {
     0x01 => 0x7fi64,
     0x84 => 0xffffi64,
     0x86 => 0xffffffffi64,
@@ -150,7 +150,7 @@ function data(own out: u8[], local: u8, fields: [u8], values: [Option[i64]]): u8
   for k in 0..fields.len() / 2 {
     let base = fields[2 * k + 1];
     let v = values[k].unwrap_or(invalid(base));
-    out = match (size(base)) {
+    out = match size(base) {
       2 => binary.append_u16_le(out, v as u16),
       4 => binary.append_u32_le(out, v as u32),
       _ => out.append(v as u8),
@@ -170,8 +170,8 @@ function degrees(v: Option[i64]): Option[i64] {
   let Some(t) = v else {
     return None;
   };
-  let whole = if (t < 0) { -((50 - t) / 100) } else { (t + 50) / 100 };
-  return if (whole < -128 || whole > 126) { None } else { Some(whole) };
+  let whole = if t < 0 { -((50 - t) / 100) } else { (t + 50) / 100 };
+  return if whole < -128 || whole > 126 { None } else { Some(whole) };
 }
 
 function least(r: Option[session.Range]): Option[i64] {

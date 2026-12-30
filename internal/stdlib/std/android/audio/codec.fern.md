@@ -78,23 +78,23 @@ function valid_encoding(value: i32): bool {
 }
 
 function validate(config: Config, name: string, limits: Limits): Result[(), frame.VideoError] {
-  if (config.pcm_encoding != 0 && !valid_encoding(config.pcm_encoding)) {
+  if config.pcm_encoding != 0 && !valid_encoding(config.pcm_encoding) {
     return Err(frame.Unsupported);
   }
-  if (!capabilities.valid(config.request) || name.len() < 1 || name.len() > 512) {
+  if !capabilities.valid(config.request) || name.len() < 1 || name.len() > 512 {
     return Err(frame.Header);
   }
   for b in name.as_bytes() {
-    if (b == 0u8) {
+    if b == 0u8 {
       return Err(frame.Header);
     }
   }
-  if (!valid_limits(config.request, limits)) {
+  if !valid_limits(config.request, limits) {
     return Err(frame.Limit);
   }
   let remaining = limits.max_packet_bytes;
   for bytes in [config.csd0, config.csd1, config.csd2] {
-    if (bytes.len() > remaining) {
+    if bytes.len() > remaining {
       return Err(frame.Limit);
     }
     remaining -= bytes.len();
@@ -105,7 +105,7 @@ function validate(config: Config, name: string, limits: Limits): Result[(), fram
 pub function open_named(config: Config, name: string, limits: Limits): Result[Decoder, frame.VideoError] {
   validate(config, name, limits)?;
   let format = shared.c_format_new();
-  if (format == 0 as usize) {
+  if format == 0 as usize {
     return Err(frame.Platform);
   }
   let key = shared.c_string("mime");
@@ -116,11 +116,11 @@ pub function open_named(config: Config, name: string, limits: Limits): Result[De
   shared.set_i32(format, "sample-rate", config.request.sample_rate);
   shared.set_i32(format, "channel-count", config.request.channels);
   shared.set_i32(format, "max-input-size", limits.max_packet_bytes);
-  if (config.pcm_encoding != 0) {
+  if config.pcm_encoding != 0 {
     shared.set_i32(format, "pcm-encoding", config.pcm_encoding);
   }
-  if (config.request.profile > 0) {
-    shared.set_i32(format, if (config.request.mime == "audio/mp4a-latm") { "aac-profile" } else { "profile" }, config.request.profile);
+  if config.request.profile > 0 {
+    shared.set_i32(format, if config.request.mime == "audio/mp4a-latm" { "aac-profile" } else { "profile" }, config.request.profile);
   }
   shared.set_buffer(format, "csd-0", config.csd0);
   shared.set_buffer(format, "csd-1", config.csd1);
@@ -128,13 +128,13 @@ pub function open_named(config: Config, name: string, limits: Limits): Result[De
   let named = shared.c_string(name);
   let handle = shared.c_create_name(named);
   shared.free_string(named, name);
-  if (handle == 0 as usize) {
+  if handle == 0 as usize {
     let _ = shared.c_format_delete(format);
     return Err(frame.Unsupported);
   }
   let configured = shared.c_configure(handle, format, 0 as usize, 0 as usize, 0u32);
   let _ = shared.c_format_delete(format);
-  if (configured != 0 || shared.c_start(handle) != 0) {
+  if configured != 0 || shared.c_start(handle) != 0 {
     let _ = shared.c_delete(handle);
     return Err(frame.Platform);
   }
@@ -149,7 +149,7 @@ pub function open_selected(config: Config, infos: [capabilities.CodecInfo], sele
   }
   let attempts: Attempt[] = [];
   for info in capabilities.ordered(infos, config.request, selection) {
-    match (open_named(config, info.name, limits)) {
+    match open_named(config, info.name, limits) {
       Ok(decoder) => {
         return Ok(Selected { decoder: decoder, info: info, attempts: attempts });
       },
@@ -162,7 +162,7 @@ pub function open_selected(config: Config, infos: [capabilities.CodecInfo], sele
 }
 
 pub function open_preferred(env: jni.Env, api_level: i32, config: Config, limits: Limits): Result[Selected, OpenFailure] {
-  let infos = match (capabilities.discover(env, api_level, config.request, 256)) {
+  let infos = match capabilities.discover(env, api_level, config.request, 256) {
     Ok(value) => value,
     Err(error) => { return Err(OpenFailure { error: error, attempts: [] }); },
   };
@@ -174,7 +174,7 @@ pub function fallback_to_software(failed: Selected, config: Config, infos: [capa
   let _ = failed.decoder.close();
   let candidates: capabilities.CodecInfo[] = [];
   for info in infos {
-    if (info.name != failed.info.name) {
+    if info.name != failed.info.name {
       candidates = candidates.append(info);
     }
   }
@@ -186,7 +186,7 @@ pub function (decoder: Decoder) close(): Result[(), frame.VideoError] {
 }
 
 pub function (decoder: Decoder) flush(): Result[(), frame.VideoError] {
-  if (shared.c_flush(decoder.handle) != 0) {
+  if shared.c_flush(decoder.handle) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -202,7 +202,7 @@ pub function (decoder: Decoder) submit(slot: shared.InputBuffer, bytes: [u8], ti
 
 function output_format(decoder: Decoder): Result[Format, frame.VideoError] {
   let format = shared.c_output_format(decoder.handle);
-  if (format == 0 as usize) {
+  if format == 0 as usize {
     return Err(frame.Platform);
   }
   let result = Format {
@@ -212,40 +212,40 @@ function output_format(decoder: Decoder): Result[Format, frame.VideoError] {
     channel_mask: shared.get_i32_key(format, "channel-mask\x00", 0, decoder.scratch),
   };
   let _ = shared.c_format_delete(format);
-  if (result.sample_rate < 1 || result.channels < 1) {
+  if result.sample_rate < 1 || result.channels < 1 {
     return Err(frame.Platform);
   }
-  if (result.sample_rate > decoder.limits.max_sample_rate || result.channels > decoder.limits.max_channels) {
+  if result.sample_rate > decoder.limits.max_sample_rate || result.channels > decoder.limits.max_channels {
     return Err(frame.Limit);
   }
-  if (!valid_encoding(result.encoding) || decoder.pcm_encoding != 0 && result.encoding != decoder.pcm_encoding) {
+  if !valid_encoding(result.encoding) || decoder.pcm_encoding != 0 && result.encoding != decoder.pcm_encoding {
     return Err(frame.Unsupported);
   }
   return Ok(result);
 }
 
 pub function (decoder: Decoder) output(timeout_us: i64): Result[Output, frame.VideoError] {
-  if (timeout_us < 0i64) {
+  if timeout_us < 0i64 {
     return Err(frame.Header);
   }
   let index = shared.c_dequeue_output(decoder.handle, decoder.scratch, timeout_us);
-  if (index == -1i64) {
+  if index == -1i64 {
     return Ok(Retry);
   }
-  if (index == -2i64) {
+  if index == -2i64 {
     return Ok(FormatChanged(output_format(decoder)?));
   }
-  if (index == -3i64) {
+  if index == -3i64 {
     return Ok(BuffersChanged);
   }
-  if (index < 0i64 || index > 2147483647i64) {
+  if index < 0i64 || index > 2147483647i64 {
     return Err(frame.Platform);
   }
   unsafe {
     let info = shared.output_buffer(index as i32, decoder.scratch);
-    if (info.offset < 0 || info.size < 0 || info.size > decoder.limits.max_output_bytes) {
+    if info.offset < 0 || info.size < 0 || info.size > decoder.limits.max_output_bytes {
       let _ = shared.c_release(decoder.handle, index as usize, 0u8);
-      return Err(if (info.size > decoder.limits.max_output_bytes) { frame.Limit } else { frame.Platform });
+      return Err(if info.size > decoder.limits.max_output_bytes { frame.Limit } else { frame.Platform });
     }
     return Ok(Buffer(shared.OutputBuffer { index: index as i32, offset: info.offset, size: info.size, presentation_time_us: info.presentation_time_us, flags: info.flags }));
   }
@@ -260,10 +260,10 @@ pub function (decoder: Decoder) copy_output(buffer: shared.OutputBuffer, own byt
 }
 
 pub function (decoder: Decoder) release(buffer: shared.OutputBuffer): Result[(), frame.VideoError] {
-  if (buffer.index < 0) {
+  if buffer.index < 0 {
     return Err(frame.Header);
   }
-  if (shared.c_release(decoder.handle, buffer.index as usize, 0u8) != 0) {
+  if shared.c_release(decoder.handle, buffer.index as usize, 0u8) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());

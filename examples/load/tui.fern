@@ -78,14 +78,14 @@ pub function start(start_ns: i64, total: i64, duration: i64, fps: i32, color: bo
   }
   let _ = stdout().write("\x1b[?1049h\x1b[?25l");
   let none: i64[] = [];
-  let frame = if (fps > 0) { 1000000000 / (fps as i64) } else { 1000000000 };
+  let frame = if fps > 0 { 1000000000 / (fps as i64) } else { 1000000000 };
   return Live { start: start_ns, total: total, duration: duration, ends: none, latencies: none, bytes: none, slots: none, scale: -1, next_frame: start_ns, frame_ns: frame, color: color, saved: saved, quit: false };
 }
 
 // Ends the display, and gives the terminal its mode and its screen back.
 pub function (l: Live) stop(): () {
   let _ = stdout().write("\x1b[?25h\x1b[?1049l");
-  if (l.saved.len() > 0) {
+  if l.saved.len() > 0 {
     let _ = terminal.set_attributes(0, 0, l.saved);
   }
 }
@@ -94,7 +94,7 @@ pub function (l: Live) stop(): () {
 pub function (l: Live) response(r: report.Response): Live {
   let slot = (r.ended / 1000000) as i32;
   let slots = l.slots;
-  while (slots.len() <= slot) {
+  while slots.len() <= slot {
     slots = slots.append(0);
   }
   return Live { ...l, ends: l.ends.append(r.ended), latencies: l.latencies.append(r.latency), bytes: l.bytes.append(r.bytes), slots: slots.with(slot, slots[slot] + 1) };
@@ -105,14 +105,14 @@ pub function (l: Live) keys(keys: u8[], now: i64): Live {
   let out = l;
   for k in keys {
     let current = out.scale_at(now);
-    if (k == 113 as u8 || k == 3 as u8) {
+    if k == 113 as u8 || k == 3 as u8 {
       out = Live { ...out, quit: true };
-    } else if (k == 43 as u8) {
-      out = Live { ...out, scale: if (current - 1 < MILLISECOND) { MILLISECOND } else { current - 1 } };
-    } else if (k == 45 as u8) {
-      out = Live { ...out, scale: if (current + 1 >= SCALE_NS.len()) { current } else { current + 1 } };
-    } else if (k == 97 as u8) {
-      out = Live { ...out, scale: if (out.scale < 0) { current } else { -1 } };
+    } else if k == 43 as u8 {
+      out = Live { ...out, scale: if current - 1 < MILLISECOND { MILLISECOND } else { current - 1 } };
+    } else if k == 45 as u8 {
+      out = Live { ...out, scale: if current + 1 >= SCALE_NS.len() { current } else { current + 1 } };
+    } else if k == 97 as u8 {
+      out = Live { ...out, scale: if out.scale < 0 { current } else { -1 } };
     }
   }
   return out;
@@ -121,14 +121,14 @@ pub function (l: Live) keys(keys: u8[], now: i64): Live {
 // The time scale at `now`: the one of a key, or the largest that the time of
 // the run is more than, and not less than a millisecond.
 function (l: Live) scale_at(now: i64): i32 {
-  if (l.scale >= 0) {
+  if l.scale >= 0 {
     return l.scale;
   }
   let elapsed = now - l.start;
   for k in 0..SCALE_NS.len() {
     let at = SCALE_NS.len() - 1 - k;
-    if (elapsed > SCALE_NS[at]) {
-      return if (at < MILLISECOND) { MILLISECOND } else { at };
+    if elapsed > SCALE_NS[at] {
+      return if at < MILLISECOND { MILLISECOND } else { at };
     }
   }
   return MILLISECOND;
@@ -159,21 +159,21 @@ pub function (l: Live) frame(now: i64, rows: i32, cols: i32, codes: (i64, string
   }
   lines = lines.concat(box("Error distribution", error_rows, cols, RESET));
   let height = rows - lines.len();
-  if (height < 3) {
+  if height < 3 {
     height = 3;
   }
-  let auto = if (l.scale < 0) { " (auto)" } else { "" };
+  let auto = if l.scale < 0 { " (auto)" } else { "" };
   let chart = l.requests_chart(now, scale, left - 2, height - 2);
   let histo = l.histogram(recent, right - 2, height - 2);
   lines = lines.concat(side(box("Requests / past " + name + auto + ". press -/+/a to change", chart, left, GREEN), box("Response time histogram", histo, right, YELLOW)));
   let out = "";
   for k in 0..lines.len() {
-    if (k >= rows) {
+    if k >= rows {
       break;
     }
     out += f"\x1b[{k + 1};1H" + lines[k] + "\x1b[K";
   }
-  if (!l.color) {
+  if !l.color {
     out = strip_color(out);
   }
   return out + "\x1b[J";
@@ -183,9 +183,9 @@ pub function (l: Live) frame(now: i64, rows: i32, cols: i32, codes: (i64, string
 function (l: Live) since(from: i64): i32 {
   let lo = 0;
   let hi = l.ends.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (l.ends[mid] + l.start > from) {
+    if l.ends[mid] + l.start > from {
       hi = mid;
     } else {
       lo = mid + 1;
@@ -199,31 +199,31 @@ function (l: Live) gauge(now: i64, width: i32): string {
   let elapsed = now - l.start;
   let ratio = 0.0;
   let label = "";
-  if (l.duration > 0) {
+  if l.duration > 0 {
     ratio = elapsed as f64 / (l.duration as f64);
     label = humantime(elapsed / 1000000000 * 1000000000) + " / " + humantime(l.duration);
   } else {
-    ratio = if (l.total > 0) { l.ends.len() as f64 / (l.total as f64) } else { 1.0 };
+    ratio = if l.total > 0 { l.ends.len() as f64 / (l.total as f64) } else { 1.0 };
     label = f"{l.ends.len()} / {l.total}";
   }
-  if (ratio > 1.0) {
+  if ratio > 1.0 {
     ratio = 1.0;
   }
   // As the Gauge of ratatui draws it: each cell in the color of the gauge,
   // the filled cells as full blocks, and the cells of the label in the
   // filled part with the colors swapped.
   let end = (ratio * (width as f64)).round() as i32;
-  let lw = if (label.len() < width) { label.len() } else { width };
+  let lw = if label.len() < width { label.len() } else { width };
   let at = (width - lw) / 2;
   let out = "";
   let last = -2;
   for k in 0..width {
     let in_label = k >= at && k < at + lw;
     let swapped = k < end && k >= at && k <= at + lw;
-    let symbol = if (in_label) { label.drop(k - at).take(1) } else if (k < end && !swapped) { "█" } else { " " };
-    let mode = if (swapped) { 1 } else { 0 };
-    if (mode != last) {
-      out += if (swapped) { "\x1b[39m\x1b[48;5;6m" } else { "\x1b[38;5;6m\x1b[49m" };
+    let symbol = if in_label { label.drop(k - at).take(1) } else if k < end && !swapped { "█" } else { " " };
+    let mode = if swapped { 1 } else { 0 };
+    if mode != last {
+      out += if swapped { "\x1b[39m\x1b[48;5;6m" } else { "\x1b[38;5;6m\x1b[49m" };
       last = mode;
     }
     out += symbol;
@@ -234,17 +234,17 @@ function (l: Live) gauge(now: i64, width: i32): string {
 // A duration as humantime writes it, such as `1m 30s`.
 function humantime(ns: i64): string {
   let s = ns / 1000000000;
-  if (s == 0) {
+  if s == 0 {
     return "0s";
   }
   let parts: string[] = [];
   let units: (i64, string)[] = [(86400, "day"), (3600, "h"), (60, "m"), (1, "s")];
   let rest = s;
   for u in units {
-    if (rest >= u.0) {
+    if rest >= u.0 {
       let n = rest / u.0;
       rest %= u.0;
-      let unit = if (u.1 == "day" && n > 1) { "days" } else { u.1 };
+      let unit = if u.1 == "day" && n > 1 { "days" } else { u.1 };
       parts = parts.append(f"{n}{unit}");
     }
   }
@@ -260,16 +260,16 @@ function (l: Live) stats(from: i32, files: string): string[] {
   let data: i64 = 0;
   for k in from..l.ends.len() {
     let s = l.latencies[k] as f64 / 1000000000.0;
-    if (s > slowest) {
+    if s > slowest {
       slowest = s;
     }
-    if (s < fastest) {
+    if s < fastest {
       fastest = s;
     }
     sum += s;
     data += l.bytes[k];
   }
-  let average = if (n > 0) { sum / (n as f64) } else { f64.NAN };
+  let average = if n > 0 { sum / (n as f64) } else { f64.NAN };
   return [
     f"Requests : {n}",
     "\x1b[38;5;3mSlowest: " + fixed(slowest) + " secs\x1b[39m",
@@ -281,11 +281,11 @@ function (l: Live) stats(from: i32, files: string): string[] {
 }
 
 function fixed(x: f64): string {
-  if (x.is_nan()) {
+  if x.is_nan() {
     return "NaN";
   }
-  if (!x.is_finite()) {
-    return if (x > 0.0) { "inf" } else { "-inf" };
+  if !x.is_finite() {
+    return if x > 0.0 { "inf" } else { "-inf" };
   }
   return x.to_string_prec(4);
 }
@@ -301,10 +301,10 @@ function (l: Live) requests_chart(now: i64, scale: i32, width: i32, height: i32)
     counts = counts.append(0);
   }
   let k = l.ends.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let past = now - (l.ends[k] + l.start);
-    let i = if (past <= short) { 0 } else { 1 + ((past - short) / bin) as i32 };
-    if (i >= BARS) {
+    let i = if past <= short { 0 } else { 1 + ((past - short) / bin) as i32 };
+    if i >= BARS {
       break;
     }
     counts = counts.with(i, counts[i] + 1);
@@ -318,7 +318,7 @@ function (l: Live) requests_chart(now: i64, scale: i32, width: i32, height: i32)
   let wide = 0;
   for i in 0..BARS {
     let label = bar_label(i, scale);
-    if (digits > label.len()) {
+    if digits > label.len() {
       label += " ".repeat(digits - label.len());
     }
     labels = labels.append(label);
@@ -328,7 +328,7 @@ function (l: Live) requests_chart(now: i64, scale: i32, width: i32, height: i32)
 }
 
 function bar_label(x: i32, scale: i32): string {
-  return match (scale) {
+  return match scale {
     0 => f"{x}ns",
     1 => f"{x}us",
     2 => f"{x}ms",
@@ -345,17 +345,17 @@ function bar_label(x: i32, scale: i32): string {
 // each bin in seconds.
 function (l: Live) histogram(from: i32, width: i32, height: i32): string[] {
   let bins = width / 8;
-  if (bins < 2) {
+  if bins < 2 {
     bins = 2;
   }
   let lo = 0;
   let hi = 0;
   for k in from..l.ends.len() {
     let v = l.latencies[k];
-    if (k == from || v < lo) {
+    if k == from || v < lo {
       lo = v;
     }
-    if (k == from || v > hi) {
+    if k == from || v > hi {
       hi = v;
     }
   }
@@ -365,13 +365,13 @@ function (l: Live) histogram(from: i32, width: i32, height: i32): string[] {
   }
   let step = (hi - lo) as f64 / ((bins - 1) as f64);
   for k in from..l.ends.len() {
-    let at = if (step > 0.0) { ((l.latencies[k] - lo) as f64 / step).ceil() as i32 } else { 0 };
-    let i = if (at >= bins) { bins - 1 } else { at };
+    let at = if step > 0.0 { ((l.latencies[k] - lo) as f64 / step).ceil() as i32 } else { 0 };
+    let i = if at >= bins { bins - 1 } else { at };
     counts = counts.with(i, counts[i] + 1);
   }
   let labels: string[] = [];
   for i in 0..bins {
-    let label = if (l.ends.len() == from) { "NaN" } else { ((lo as f64 + step * (i as f64)) / 1000000000.0).to_string_prec(4) };
+    let label = if l.ends.len() == from { "NaN" } else { ((lo as f64 + step * (i as f64)) / 1000000000.0).to_string_prec(4) };
     labels = labels.append(label);
   }
   return bars(counts, labels, 7, width, height);
@@ -383,12 +383,12 @@ function (l: Live) histogram(from: i32, width: i32, height: i32): string[] {
 // and a row of the labels.
 function bars(counts: i64[], labels: string[], bar: i32, width: i32, height: i32): string[] {
   let n = counts.len();
-  if (width <= n * bar + (n - 1)) {
+  if width <= n * bar + (n - 1) {
     n = (width + 1) / (bar + 1);
   }
   let most: i64 = 1;
   for i in 0..n {
-    most = if (counts[i] > most) { counts[i] } else { most };
+    most = if counts[i] > most { counts[i] } else { most };
   }
   let tall = height - 1;
   let eighths = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
@@ -399,28 +399,28 @@ function bars(counts: i64[], labels: string[], bar: i32, width: i32, height: i32
     for i in 0..n {
       let ticks = counts[i] * (tall as i64) * 8 / most;
       let fill = ticks - below;
-      let symbol = if (fill <= 0) { " " } else if (fill >= 8) { "█" } else { eighths[fill as i32 - 1] };
+      let symbol = if fill <= 0 { " " } else if fill >= 8 { "█" } else { eighths[fill as i32 - 1] };
       let cells = symbol.repeat(bar);
       let text = counts[i].to_string();
-      if (row == tall - 1 && counts[i] != 0 && (text.len() < bar || text.len() == bar && ticks >= 8)) {
+      if row == tall - 1 && counts[i] != 0 && (text.len() < bar || text.len() == bar && ticks >= 8) {
         let at = (bar - text.len()) / 2;
         cells = symbol.repeat(at) + text + symbol.repeat(bar - at - text.len());
       }
-      line += cells + (if (i + 1 < n) { " " } else { "" });
+      line += cells + (if i + 1 < n { " " } else { "" });
     }
     out = out.append(line);
   }
   let names = "";
   for i in 0..n {
-    let label = if (labels[i].len() > bar) { labels[i].take(bar) } else { labels[i] };
+    let label = if labels[i].len() > bar { labels[i].take(bar) } else { labels[i] };
     let at = (bar - label.len()) / 2;
-    names += " ".repeat(at) + label + " ".repeat(bar - label.len() - at) + (if (i + 1 < n) { " " } else { "" });
+    names += " ".repeat(at) + label + " ".repeat(bar - label.len() - at) + (if i + 1 < n { " " } else { "" });
   }
   return out.append(names);
 }
 
 function centered(s: string, width: i32): string {
-  if (s.len() >= width) {
+  if s.len() >= width {
     return s.take(width);
   }
   let left = (width - s.len()) / 2;
@@ -428,12 +428,12 @@ function centered(s: string, width: i32): string {
 }
 
 function max(a: i32, b: i32): i32 {
-  return if (a > b) { a } else { b };
+  return if a > b { a } else { b };
 }
 
 function fill(rows: string[], n: i32): string[] {
   let out = rows;
-  while (out.len() < n) {
+  while out.len() < n {
     out = out.append("");
   }
   return out;
@@ -444,8 +444,8 @@ function fill(rows: string[], n: i32): string[] {
 // style of a Block of ratatui gives it.
 function box(title: string, rows: string[], width: i32, color: i32): string[] {
   let inner = width - 2;
-  let on = if (color >= 0) { f"\x1b[38;5;{color}m" } else { "" };
-  let off = if (color >= 0) { "\x1b[39m" } else { "" };
+  let on = if color >= 0 { f"\x1b[38;5;{color}m" } else { "" };
+  let off = if color >= 0 { "\x1b[39m" } else { "" };
   let top = "┌" + clip(title, inner);
   top += "─".repeat(inner - visible(clip(title, inner)));
   let out: string[] = [on + top + "┐" + off];
@@ -462,7 +462,7 @@ function side(a: string[], b: string[]): string[] {
   let out: string[] = [];
   let n = max(a.len(), b.len());
   for k in 0..n {
-    out = out.append((if (k < a.len()) { a[k] } else { "" }) + (if (k < b.len()) { b[k] } else { "" }));
+    out = out.append((if k < a.len() { a[k] } else { "" }) + (if k < b.len() { b[k] } else { "" }));
   }
   return out;
 }
@@ -473,15 +473,15 @@ function visible(s: string): i32 {
   let n = 0;
   let k = 0;
   let b = s.bytes();
-  while (k < b.len()) {
-    if (b[k] == 27 as u8) {
-      while (k < b.len() && b[k] != 109 as u8) {
+  while k < b.len() {
+    if b[k] == 27 as u8 {
+      while k < b.len() && b[k] != 109 as u8 {
         k += 1;
       }
       k += 1;
       continue;
     }
-    if (b[k] < 128 as u8 || b[k] >= 192 as u8) {
+    if b[k] < 128 as u8 || b[k] >= 192 as u8 {
       n += 1;
     }
     k += 1;
@@ -491,26 +491,26 @@ function visible(s: string): i32 {
 
 // `s` with no more than `width` visible characters.
 function clip(s: string, width: i32): string {
-  if (visible(s) <= width) {
+  if visible(s) <= width {
     return s;
   }
   let out: u8[] = [];
   let n = 0;
   let b = s.bytes();
   let k = 0;
-  while (k < b.len()) {
-    if (b[k] == 27 as u8) {
-      while (k < b.len() && b[k] != 109 as u8) {
+  while k < b.len() {
+    if b[k] == 27 as u8 {
+      while k < b.len() && b[k] != 109 as u8 {
         out = out.append(b[k]);
         k += 1;
       }
-    } else if (b[k] < 128 as u8 || b[k] >= 192 as u8) {
-      if (n == width) {
+    } else if b[k] < 128 as u8 || b[k] >= 192 as u8 {
+      if n == width {
         break;
       }
       n += 1;
     }
-    if (k < b.len()) {
+    if k < b.len() {
       out = out.append(b[k]);
     }
     k += 1;
@@ -523,13 +523,13 @@ function strip_color(s: string): string {
   let b = s.bytes();
   let out: u8[] = [];
   let k = 0;
-  while (k < b.len()) {
-    if (b[k] == 27 as u8 && k + 1 < b.len() && b[k + 1] == 91 as u8) {
+  while k < b.len() {
+    if b[k] == 27 as u8 && k + 1 < b.len() && b[k + 1] == 91 as u8 {
       let j = k + 2;
-      while (j < b.len() && (b[j] >= 48 as u8 && b[j] <= 57 as u8 || b[j] == 59 as u8)) {
+      while j < b.len() && (b[j] >= 48 as u8 && b[j] <= 57 as u8 || b[j] == 59 as u8) {
         j += 1;
       }
-      if (j < b.len() && b[j] == 109 as u8) {
+      if j < b.len() && b[j] == 109 as u8 {
         k = j + 1;
         continue;
       }

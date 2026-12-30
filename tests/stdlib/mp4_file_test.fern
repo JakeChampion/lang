@@ -26,7 +26,7 @@ function complete(): test.TestOutcome {
       let Ok(actual) = mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits()) else {
         return test.fail("metadata-only " + v.name);
       };
-      if (actual.bytes != bytes.len() as i64 || !check.same(actual, want, 0i64)) {
+      if actual.bytes != bytes.len() as i64 || !check.same(actual, want, 0i64) {
         return test.fail("complete and file index " + v.name);
       }
     }
@@ -35,13 +35,13 @@ function complete(): test.TestOutcome {
 }
 
 function packet_bytes(reader: memory.Source, bytes: [u8], packet: tables.Packet): Result[(), string] {
-  let window = match (file.create(packet.offset, packet.bytes, source.Limits { chunk_size: 7, max_buffer_bytes: 65536 })) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
-  while (!window.ready) {
-    window = match (window.step_with(reader.seek, reader.read)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+  let window = match file.create(packet.offset, packet.bytes, source.Limits { chunk_size: 7, max_buffer_bytes: 65536 }) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+  while !window.ready {
+    window = match window.step_with(reader.seek, reader.read) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   }
   let data = window.view();
   for i in 0..packet.bytes {
-    if (data[i] != bytes[packet.offset as i32 + i]) {
+    if data[i] != bytes[packet.offset as i32 + i] {
       return Err("original AAC packet bytes");
     }
   }

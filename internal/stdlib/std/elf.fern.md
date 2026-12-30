@@ -126,16 +126,16 @@ pub function (s: Segment) executable(): bool {
 // in the file than in memory is refused: a loader that copies them writes
 // beyond the memory of the segment.
 pub function (s: Segment) bytes(image: [u8]): Result[u8[], ElfError] {
-  if (s.offset > image.len() as u64 || s.file_size > image.len() as u64 - s.offset) {
+  if s.offset > image.len() as u64 || s.file_size > image.len() as u64 - s.offset {
     return Err(ElfError { offset: s.offset as i32, reason: "a segment ends beyond the image" });
   }
-  if (s.is_load() && s.file_size > s.memory_size) {
+  if s.is_load() && s.file_size > s.memory_size {
     return Err(ElfError { offset: s.offset as i32, reason: "a load segment has more bytes in the file than in memory" });
   }
   let out: u8[] = [];
   let i = s.offset as i32;
   let end = (s.offset + s.file_size) as i32;
-  while (i < end) {
+  while i < end {
     out = out.append(image[i]);
     i += 1;
   }
@@ -153,7 +153,7 @@ pub struct Image { kind: u32, machine: u32, entry: u64, table: i32, segments: Se
 pub function (i: Image) loads(): Segment[] {
   let out: Segment[] = [];
   for s in i.segments {
-    if (s.is_load()) {
+    if s.is_load() {
       out = out.append(s);
     }
   }
@@ -171,20 +171,20 @@ pub function (i: Image) loads(): Segment[] {
 // None. The offset is that of the program header at fault, or 24 for the entry.
 pub function (i: Image) layout_fault(): Option[ElfError] {
   let n = 0;
-  while (n < i.segments.len()) {
+  while n < i.segments.len() {
     let s = i.segments[n];
-    if (s.occupies()) {
-      if (s.address + s.memory_size < s.address) {
+    if s.occupies() {
+      if s.address + s.memory_size < s.address {
         return Some(ElfError { offset: i.table + n * PROGRAM_HEADER_BYTES, reason: "a load segment wraps the address space" });
       }
-      if (i.overlaps_earlier(n)) {
+      if i.overlaps_earlier(n) {
         return Some(ElfError { offset: i.table + n * PROGRAM_HEADER_BYTES, reason: "two load segments share memory" });
       }
     }
     n += 1;
   }
   for s in i.segments {
-    if (s.occupies() && s.executable() && i.entry >= s.address && i.entry - s.address < s.file_size) {
+    if s.occupies() && s.executable() && i.entry >= s.address && i.entry - s.address < s.file_size {
       return None;
     }
   }
@@ -195,9 +195,9 @@ pub function (i: Image) layout_fault(): Option[ElfError] {
 function (i: Image) overlaps_earlier(n: i32): bool {
   let s = i.segments[n];
   let k = 0;
-  while (k < n) {
+  while k < n {
     let e = i.segments[k];
-    if (e.occupies() && s.address < e.address + e.memory_size && e.address < s.address + s.memory_size) {
+    if e.occupies() && s.address < e.address + e.memory_size && e.address < s.address + s.memory_size {
       return true;
     }
     k += 1;
@@ -213,7 +213,7 @@ function (i: Image) overlaps_earlier(n: i32): bool {
 ```fern
 <<pub function parse>>=
 pub function parse(image: [u8]): Result[Image, ElfError] {
-  match (identification(image)) {
+  match identification(image) {
     Some(e) => {
       return Err(e);
     },
@@ -229,16 +229,16 @@ pub function parse(image: [u8]): Result[Image, ElfError] {
   };
   let size = word16(image, 54);
   let count = word16(image, 56);
-  if (size != PROGRAM_HEADER_BYTES as u32 && count != 0 as u32) {
+  if size != PROGRAM_HEADER_BYTES as u32 && count != 0 as u32 {
     return Err(ElfError { offset: 54, reason: "a program header is not " + PROGRAM_HEADER_BYTES.to_string() + " bytes" });
   }
   let table = count as u64 * (PROGRAM_HEADER_BYTES as u64);
-  if (offset > image.len() as u64 || table > image.len() as u64 - offset) {
+  if offset > image.len() as u64 || table > image.len() as u64 - offset {
     return Err(ElfError { offset: 32, reason: "the program headers lie beyond the image" });
   }
   let segments: Segment[] = [];
   let n = 0;
-  while (n < count as i32) {
+  while n < count as i32 {
     segments = segments.append(segment(image, offset as i32 + n * PROGRAM_HEADER_BYTES));
     n += 1;
   }
@@ -248,19 +248,19 @@ pub function parse(image: [u8]): Result[Image, ElfError] {
 // The fault of the first 16 bytes of the image, the ELF identification, or
 // None when they name a little-endian ELF64 image.
 function identification(image: [u8]): Option[ElfError] {
-  if (image.len() < HEADER_BYTES) {
+  if image.len() < HEADER_BYTES {
     return Some(ElfError { offset: 0, reason: "the image is shorter than an ELF64 header" });
   }
-  if (image[0] != 0x7fu8 || image[1] != 0x45u8 || image[2] != 0x4cu8 || image[3] != 0x46u8) {
+  if image[0] != 0x7fu8 || image[1] != 0x45u8 || image[2] != 0x4cu8 || image[3] != 0x46u8 {
     return Some(ElfError { offset: 0, reason: "the magic is not ELF" });
   }
-  if (image[4] != 2u8) {
+  if image[4] != 2u8 {
     return Some(ElfError { offset: 4, reason: "the class is not ELF64" });
   }
-  if (image[5] != 1u8) {
+  if image[5] != 1u8 {
     return Some(ElfError { offset: 5, reason: "the byte order is not little-endian" });
   }
-  if (image[6] != 1u8) {
+  if image[6] != 1u8 {
     return Some(ElfError { offset: 6, reason: "the ELF version is not 1" });
   }
   return None;

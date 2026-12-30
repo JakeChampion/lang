@@ -6,7 +6,7 @@
 // range.
 // fern-lint: allow cyclomatic-complexity
 pub function class_ranges(name: string): i32[] {
-  return match (name) {
+  return match name {
     "alpha" => [
       65, 90, 97, 122, 170, 170, 181, 181,
       186, 186, 192, 214, 216, 246, 248, 705,
@@ -1808,17 +1808,17 @@ pub function case_points(): i32[] {
 function mapped(runs: i32[], cp: i32): i32 {
   let lo = 0;
   let hi = runs.len() / 4;
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (runs[4 * mid + 1] < cp) {
+    if runs[4 * mid + 1] < cp {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  if (lo < runs.len() / 4) {
+  if lo < runs.len() / 4 {
     let k = 4 * lo;
-    if (runs[k] <= cp && (cp - runs[k]) % runs[k + 2] == 0) {
+    if runs[k] <= cp && (cp - runs[k]) % runs[k + 2] == 0 {
       return cp + runs[k + 3];
     }
   }
@@ -1827,16 +1827,16 @@ function mapped(runs: i32[], cp: i32): i32 {
 
 // glibc's towupper in C.UTF-8.
 pub function upper(cp: i32): i32 {
-  if (cp < 128) {
-    return if (cp >= 97 && cp <= 122) { cp - 32 } else { cp };
+  if cp < 128 {
+    return if cp >= 97 && cp <= 122 { cp - 32 } else { cp };
   }
   return mapped(upper_runs(), cp);
 }
 
 // glibc's towlower in C.UTF-8.
 pub function lower(cp: i32): i32 {
-  if (cp < 128) {
-    return if (cp >= 65 && cp <= 90) { cp + 32 } else { cp };
+  if cp < 128 {
+    return if cp >= 65 && cp <= 90 { cp + 32 } else { cp };
   }
   return mapped(lower_runs(), cp);
 }

@@ -56,7 +56,7 @@ pub function (p: Painter) kept(): i32 {
 // are those of one chapter at one size, so a different chapter starts
 // with no bitmap.
 function (own p: Painter) of(c: book.Chapter): Painter {
-  if (p.spine == c.spine && p.width == c.shaped.width && p.height == c.shaped.height) {
+  if p.spine == c.spine && p.width == c.shaped.width && p.height == c.shaped.height {
     return p;
   }
   return Painter { ...p, glyphs: map_new(512), pictures: map_new(16), spine: c.spine, width: c.shaped.width, height: c.shaped.height };
@@ -79,7 +79,7 @@ function luma(c: css.Color): i32 {
 // The pixel word of the colour `c` of a text.
 function (p: Painter) color(c: css.Color): i32 {
   let black = c.r == 0u8 && c.g == 0u8 && c.b == 0u8;
-  if (c.a == 255u8 && (black || p.theme.night && luma(c) < 128)) {
+  if c.a == 255u8 && (black || p.theme.night && luma(c) < 128) {
     return p.theme.ink;
   }
   return draw.rgba(c.r as i32, c.g as i32, c.b as i32, c.a as i32);
@@ -88,12 +88,12 @@ function (p: Painter) color(c: css.Color): i32 {
 // The style of the run `run` of the flow `f`, or of the block `block` for
 // the marker of a list item. -1 is no style.
 function style_of(f: flow.Flow, run: i32, block: i32): i32 {
-  let k = if (run >= 0 && run < f.runs.len()) { f.runs[run].style } else { f.blocks[block].style };
-  return if (k >= 0 && k < f.styles.len()) { k } else { -1 };
+  let k = if run >= 0 && run < f.runs.len() { f.runs[run].style } else { f.blocks[block].style };
+  return if k >= 0 && k < f.styles.len() { k } else { -1 };
 }
 
 function (p: Painter) color_of(f: flow.Flow, style: i32): i32 {
-  return if (style < 0) { p.theme.ink } else { p.color(f.styles[style].color) };
+  return if style < 0 { p.theme.ink } else { p.color(f.styles[style].color) };
 }
 
 // The picture `src` with each colour multiplied by its alpha, at `w` by
@@ -101,13 +101,13 @@ function (p: Painter) color_of(f: flow.Flow, style: i32): i32 {
 function fitted(src: book.Picture, w: i32, h: i32): draw.Image {
   let pixels = src.pixels;
   let n = src.width * src.height * 4;
-  if (pixels.len() < n) {
+  if pixels.len() < n {
     return draw.Image { width: 0, height: 0, pixels: [] };
   }
   let k = 0;
-  while (k < n) {
+  while k < n {
     let a = pixels[k + 3] as i32;
-    if (a != 255) {
+    if a != 255 {
       pixels = pixels.with(k, ((pixels[k] as i32 * a + 127) / 255) as u8).with(k + 1, ((pixels[k + 1] as i32 * a + 127) / 255) as u8).with(k + 2, ((pixels[k + 2] as i32 * a + 127) / 255) as u8);
     }
     k += 4;
@@ -118,7 +118,7 @@ function fitted(src: book.Picture, w: i32, h: i32): draw.Image {
 // Draws the picture `k` of `c` with its top left corner at (x, y), at `w`
 // by `h` pixels.
 function (own p: Painter) picture(fr: draw.Frame, c: book.Chapter, k: i32, x: i32, y: i32, w: i32, h: i32): Painter {
-  if (k < 0 || k >= c.pictures.len() || w <= 0 || h <= 0 || w > fr.width * 4 || h > fr.height * 4) {
+  if k < 0 || k >= c.pictures.len() || w <= 0 || h <= 0 || w > fr.width * 4 || h > fr.height * 4 {
     return p;
   }
   let key = k as i64 << 40 | w as i64 << 20 | h as i64;
@@ -153,14 +153,14 @@ function (own p: Painter) ink(fr: draw.Frame, c: book.Chapter, row: i32, block: 
     let x = x0 as f64 + p.pixels(ink.xs[j]);
     let y = rounded(y0 as f64 + p.pixels(ink.ys[j]));
     let face = ink.faces[j];
-    if (g < 0) {
+    if g < 0 {
       let k = -1 - g;
-      if (k < c.shaped.widths.len()) {
+      if k < c.shaped.widths.len() {
         let h = rounded(p.pixels(c.shaped.heights[k]));
         let w = rounded(p.pixels(c.shaped.widths[k]));
         p = p.picture(fr, c, k, rounded(x), y - h, w, h);
       }
-    } else if (face >= 0 && face < c.shaped.faces.len()) {
+    } else if face >= 0 && face < c.shaped.faces.len() {
       let quarters = (x * 4.0).floor() as i32;
       let (next, bm) = p.bitmap(c, face, g, quarters & 3);
       p = next;
@@ -176,15 +176,15 @@ function (p: Painter) lines(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32, 
   let f = c.shaped.source;
   for s in c.shaped.spans(c.pages, row) {
     let k = style_of(f, s.run, 0);
-    if (k >= 0 && (f.styles[k].underline || f.styles[k].strike)) {
+    if k >= 0 && (f.styles[k].underline || f.styles[k].strike) {
       let size = p.pixels(c.shaped.sizes[k]);
       let thick = rounded(size / 14.0).max(1);
       let x = rounded(x0 as f64 + p.pixels(s.from));
       let w = rounded(x0 as f64 + p.pixels(s.to)) - x;
-      if (f.styles[k].underline) {
+      if f.styles[k].underline {
         fr.fill(x, base + rounded(size / 9.0), w, thick, p.color(f.styles[k].color));
       }
-      if (f.styles[k].strike) {
+      if f.styles[k].strike {
         fr.fill(x, base - rounded(size * 0.3), w, thick, p.color(f.styles[k].color));
       }
     }
@@ -195,7 +195,7 @@ function (p: Painter) lines(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32, 
 function (own p: Painter) row(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32, y0: i32): Painter {
   let r = c.pages.row(row);
   let f = c.shaped.source;
-  if (r.block < 0 || r.block >= f.blocks.len()) {
+  if r.block < 0 || r.block >= f.blocks.len() {
     return p;
   }
   let b = f.blocks[r.block];
@@ -203,7 +203,7 @@ function (own p: Painter) row(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32
   let y = rounded(y0 as f64 + p.pixels(r.y));
   let w = rounded(p.pixels(r.width));
   let h = rounded(p.pixels(r.height));
-  return match (b.kind) {
+  return match b.kind {
     flow.Picture => p.picture(fr, c, b.picture, x, y, w, h),
     flow.Rule => {
       fr.fill(x, y, w, rounded(p.scale).max(1), p.theme.ink);
@@ -221,7 +221,7 @@ function (own p: Painter) row(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32
 // caller fills the frame first.
 pub function (own p: Painter) page(fr: draw.Frame, c: book.Chapter, k: i32, x0: i32, y0: i32): Painter {
   p = p.of(c);
-  if (k < 0 || k >= c.pages.count()) {
+  if k < 0 || k >= c.pages.count() {
     return p;
   }
   for row in c.pages.starts[k]..c.pages.starts[k + 1] {

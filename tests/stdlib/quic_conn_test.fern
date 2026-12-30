@@ -32,7 +32,7 @@ function at_ns(ns: i64): time.Instant {
 }
 
 function due_ns(at: Option[time.Instant]): i64 {
-  match (at) {
+  match at {
     Some(i) => {
       return i.since(START).as_nanos();
     },
@@ -49,9 +49,9 @@ const NOT_BEFORE_MS: i64 = 1577836800000;
 const NOT_AFTER_MS: i64 = 4102444800000;
 
 function server_config(alpn: string[]): conn.Config {
-  match (identity.private_key_from_pem(ED_PKCS8)) {
+  match identity.private_key_from_pem(ED_PKCS8) {
     Ok(k) => {
-      match (identity.pair([__codec_bytes(hex.decode(ED_LEAF))], k)) {
+      match identity.pair([__codec_bytes(hex.decode(ED_LEAF))], k) {
         Ok(id) => {
           return conn.config(alpn).server_side(id);
         },
@@ -70,7 +70,7 @@ function client_config(name: string, alpn: string[]): conn.Config {
 function entropy(seed: i32, n: i32): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append((seed + i * 7 & 255) as u8);
     i += 1;
   }
@@ -91,13 +91,13 @@ function start_at(cc: conn.Config, sc: conn.Config, unix_ms: i64): Result[Pair, 
 function noted(who: string, c: conn.Conn): string {
   let out = "";
   for e in c.events {
-    match (e) {
+    match e {
       conn.Connected => {
         out = out + who + " connected; ";
       },
       conn.Closed(why) => {
         let side = "local";
-        if (why.remote) {
+        if why.remote {
           side = "remote";
         }
         out = out + who + " closed " + side + " " + why.code.to_string() + " " + why.reason + "; ";
@@ -105,7 +105,7 @@ function noted(who: string, c: conn.Conn): string {
     }
   }
   for n in c.stream_events() {
-    match (n) {
+    match n {
       streams.Opened(id) => {
         out = out + who + " opened " + id.to_string() + "; ";
       },
@@ -122,13 +122,13 @@ function noted(who: string, c: conn.Conn): string {
 }
 
 function to_server(p: Pair, d: u8[]): Pair {
-  match (p.server) {
+  match p.server {
     Some(s) => {
       let step = s.receive_from(d, p.client_path, p.mark_in, at_ns(p.now));
       return Pair { ...p, server: Some(step.events_taken()), log: p.log + noted("server", step) };
     },
     None => {
-      match (packet.parse(d, 0, 8)) {
+      match packet.parse(d, 0, 8) {
         Ok(h) => {
           return first_initial(p, h, d);
         },
@@ -145,17 +145,17 @@ function to_server(p: Pair, d: u8[]): Pair {
 // and refuses a token it did not issue.
 function first_initial(p: Pair, h: packet.Header, d: u8[]): Pair {
   let odcid = h.dcid;
-  if (p.retry_key.len() > 0 && h.token.len() == 0) {
+  if p.retry_key.len() > 0 && h.token.len() == 0 {
     let r = conn.retry(p.server_cfg, p.retry_key, entropy(3, conn.retry_entropy(p.server_cfg)), h, p.client_path, wall_at(p));
     return to_client(Pair { ...p, log: p.log + "server retried; " }, r);
   }
-  if (h.token.len() > 0) {
+  if h.token.len() > 0 {
     let Some(o) = conn.validated(p.retry_key, h, p.client_path, wall_at(p)) else {
       return to_client(Pair { ...p, log: p.log + "server refused the token; " }, conn.invalid_token(h));
     };
     odcid = o;
   }
-  match (accepted(p, h, odcid)) {
+  match accepted(p, h, odcid) {
     Ok(s) => {
       return to_server(Pair { ...p, server: Some(s) }, d);
     },
@@ -167,7 +167,7 @@ function first_initial(p: Pair, h: packet.Header, d: u8[]): Pair {
 
 function accepted(p: Pair, h: packet.Header, odcid: u8[]): Result[conn.Conn, string] {
   let e = entropy(2, conn.server_entropy(p.server_cfg));
-  if (h.token.len() > 0) {
+  if h.token.len() > 0 {
     return conn.accept_validated(p.server_cfg, e, h, odcid, at_ns(p.now), wall_at(p));
   }
   return conn.accept(p.server_cfg, e, h, at_ns(p.now), wall_at(p));
@@ -192,14 +192,14 @@ function exchange(p: Pair): (Pair, bool) {
   for d in in_order(cur, out) {
     let (next, lost) = carried(cur);
     cur = next;
-    if (cur.drop_client > 0) {
+    if cur.drop_client > 0 {
       cur = Pair { ...cur, drop_client: cur.drop_client - 1 };
-    } else if (!lost) {
+    } else if !lost {
       cur = to_server(cur, d);
     }
   }
   let moved = out.len() > 0;
-  match (cur.server) {
+  match cur.server {
     Some(s) => {
       let s2 = s.transmit(at_ns(cur.now));
       let sout = s2.datagrams();
@@ -207,9 +207,9 @@ function exchange(p: Pair): (Pair, bool) {
       for d in in_order(cur, sout) {
         let (next, lost) = carried(cur);
         cur = next;
-        if (cur.drop_server > 0) {
+        if cur.drop_server > 0 {
           cur = Pair { ...cur, drop_server: cur.drop_server - 1 };
-        } else if (!lost) {
+        } else if !lost {
           cur = to_client(cur, d);
         }
       }
@@ -224,10 +224,10 @@ function exchange(p: Pair): (Pair, bool) {
 // carries it, 1 clears it, as a bleaching middlebox does, and 2 turns
 // ECT(0) into ECN-CE, as a congested router does.
 function on_path(p: Pair, mark: i32): i32 {
-  if (p.path_ecn == 1) {
+  if p.path_ecn == 1 {
     return 0;
   }
-  if (p.path_ecn == 2 && mark == 2) {
+  if p.path_ecn == 2 && mark == 2 {
     return 3;
   }
   return mark;
@@ -239,12 +239,12 @@ function carried(p: Pair): (Pair, bool) {
 }
 
 function in_order(p: Pair, out: u8[][]): u8[][] {
-  if (!p.reorder) {
+  if !p.reorder {
     return out;
   }
   let back: u8[][] = [];
   let i = out.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     back = back.append(out[i]);
     i -= 1;
   }
@@ -254,10 +254,10 @@ function in_order(p: Pair, out: u8[][]): u8[][] {
 function settle(p: Pair, rounds: i32, until: i64): Pair {
   let cur = p;
   let i = 0;
-  while (i < rounds) {
+  while i < rounds {
     let (next, moved) = exchange(cur);
     cur = next;
-    if (!moved) {
+    if !moved {
       cur = tick(cur, until);
     }
     i += 1;
@@ -267,25 +267,25 @@ function settle(p: Pair, rounds: i32, until: i64): Pair {
 
 function tick(p: Pair, until: i64): Pair {
   let due = due_ns(p.client.deadline());
-  match (p.server) {
+  match p.server {
     Some(s) => {
       let d = due_ns(s.deadline());
-      if (d != 0 && (due == 0 || d < due)) {
+      if d != 0 && (due == 0 || d < due) {
         due = d;
       }
     },
     None => {}
   }
-  if (due == 0 || due > until) {
+  if due == 0 || due > until {
     return p;
   }
   let now = due;
-  if (now < p.now) {
+  if now < p.now {
     now = p.now;
   }
   let cs = p.client.tick(at_ns(now));
   let cur = Pair { ...p, now: now, client: cs.events_taken(), log: p.log + noted("client", cs) };
-  match (cur.server) {
+  match cur.server {
     Some(s) => {
       let ss = s.tick(at_ns(now));
       return Pair { ...cur, server: Some(ss.events_taken()), log: cur.log + noted("server", ss) };
@@ -297,7 +297,7 @@ function tick(p: Pair, until: i64): Pair {
 }
 
 function server_of(p: Pair): conn.Conn {
-  match (p.server) {
+  match p.server {
     Some(s) => {
       return s;
     },
@@ -308,7 +308,7 @@ function server_of(p: Pair): conn.Conn {
 }
 
 function test_handshake(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       let s = server_of(p);
@@ -341,7 +341,7 @@ function test_resumption(): test.TestOutcome {
   let Ok(long_key) = base.with_tickets(__alloc_u8(33)) else {
     return test.fail("rejected a long ticket secret");
   };
-  if (long_key.ticket_key.len() != 32) {
+  if long_key.ticket_key.len() != 32 {
     return test.fail("wrong derived key size");
   }
   let cc0 = client_config("tls.example", ["h3"]);
@@ -350,7 +350,7 @@ function test_resumption(): test.TestOutcome {
     let Ok(pair) = start(cc0, bad) else {
       return test.fail("client setup");
     };
-    if (!settle(pair, 2, 10000 * MS).log.contains("session tickets require a key")) {
+    if !settle(pair, 2, 10000 * MS).log.contains("session tickets require a key") {
       return test.fail("accepted an invalid stored ticket key");
     }
   }
@@ -368,7 +368,7 @@ function test_resumption(): test.TestOutcome {
   let active = conn.Conn { ...p0.client, config: replacement };
   let first = settle(Pair { ...p0, client: active }, 12, 10000 * MS);
   let tickets = first.client.tickets();
-  if (tickets.len() == 0) {
+  if tickets.len() == 0 {
     return test.fail("no ticket: " + first.log);
   }
   let cc = client_config("tls.example", ["h3"]).with_ticket(tickets[0]);
@@ -400,18 +400,18 @@ function test_zero_rtt(): test.TestOutcome {
   };
   let first = settle(p0, 12, 10000 * MS);
   let tickets = first.client.tickets();
-  if (tickets.len() == 0) {
+  if tickets.len() == 0 {
     return test.fail("no ticket");
   }
   let untrusted = conn.config(["h3"]).client_side("tls.example", verify.no_roots()).with_early_data().with_ticket(tickets[0]);
   let Ok(blocked) = start_at(untrusted, taking, WALL_MS + 60000 as i64) else {
     return test.fail("full handshake did not start");
   };
-  if (blocked.client.open_stream(false).is_ok()) {
+  if blocked.client.open_stream(false).is_ok() {
     return test.fail("early data under a different trust policy");
   }
   let rejected = settle(blocked, 12, 10000 * MS);
-  if (rejected.client.connected() || rejected.client.resumed()) {
+  if rejected.client.connected() || rejected.client.resumed() {
     return test.fail("untrusted peer connected");
   }
   let line = "max " + tickets[0].tls.early_data_limit().to_string();
@@ -430,10 +430,10 @@ function test_zero_rtt(): test.TestOutcome {
     let early = false;
     let seen = false;
     let i = 0;
-    while (i < 40 && !e.fin) {
+    while i < 40 && !e.fin {
       let handshaking = e.p.server.is_some() && !server_of(e.p).connected();
       e = echo_round(e, e.p.now + 60000 * MS);
-      if (e.server_done && !seen) {
+      if e.server_done && !seen {
         seen = true;
         early = handshaking;
       }
@@ -468,7 +468,7 @@ function test_ecn(): test.TestOutcome {
 }
 
 function test_amplification(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let c = p0.client.transmit(at_ns(0 as i64));
       let out = c.datagrams();
@@ -491,7 +491,7 @@ function test_amplification(): test.TestOutcome {
 }
 
 function test_lost_datagram(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(Pair { ...p0, drop_server: 1 }, 20, 10000 * MS);
       return test.assert_eq(p.log + "| resent at " + (p.now / MS).to_string() + "ms", "client connected; server connected; | resent at 1ms");
@@ -503,7 +503,7 @@ function test_lost_datagram(): test.TestOutcome {
 }
 
 function test_lost_flight(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(Pair { ...p0, drop_server: 2 }, 30, 10000 * MS);
       return test.assert_eq(p.log + "| after a probe " + (p.now >= 999 * MS).to_string(), "client connected; server connected; | after a probe true");
@@ -515,7 +515,7 @@ function test_lost_flight(): test.TestOutcome {
 }
 
 function test_untrusted(): test.TestOutcome {
-  match (start(client_config("other.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("other.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       return test.assert_eq(p.log, "client closed local 298 tls handshake: the peer's certificate was refused; server closed remote 298 tls handshake: the peer's certificate was refused; ");
@@ -530,7 +530,7 @@ function test_untrusted(): test.TestOutcome {
 // with no root, and still checks the signature of the handshake.
 function test_unverified(): test.TestOutcome {
   let cfg = conn.config(["h3"]).client_side("other.example", verify.no_roots()).without_verification();
-  match (start(cfg, server_config(["h3"]))) {
+  match start(cfg, server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       return test.assert_eq(p.client.connected().to_string() + " " + p.log, "true client connected; server connected; ");
@@ -542,7 +542,7 @@ function test_unverified(): test.TestOutcome {
 }
 
 function verdict_at(unix_ms: i64): string {
-  match (start_at(client_config("tls.example", ["h3"]), server_config(["h3"]), unix_ms)) {
+  match start_at(client_config("tls.example", ["h3"]), server_config(["h3"]), unix_ms) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       return p.client.connected().to_string();
@@ -559,7 +559,7 @@ function test_validity_window(): test.TestOutcome {
 }
 
 function test_expired(): test.TestOutcome {
-  match (start_at(client_config("tls.example", ["h3"]), server_config(["h3"]), NOT_AFTER_MS + 1000)) {
+  match start_at(client_config("tls.example", ["h3"]), server_config(["h3"]), NOT_AFTER_MS + 1000) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       return test.assert_eq(p.log, "client closed local 298 tls handshake: the peer's certificate was refused; server closed remote 298 tls handshake: the peer's certificate was refused; ");
@@ -571,7 +571,7 @@ function test_expired(): test.TestOutcome {
 }
 
 function test_no_protocol(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["hq-interop"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["hq-interop"])) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       return test.assert_eq(p.log, "server closed local 376 tls handshake: no application protocol in common; client closed remote 376 tls handshake: no application protocol in common; ");
@@ -583,7 +583,7 @@ function test_no_protocol(): test.TestOutcome {
 }
 
 function test_close(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       p = Pair { ...p, client: p.client.close(256 as i64, "bye", true, at_ns(p.now)), log: "" };
@@ -598,7 +598,7 @@ function test_close(): test.TestOutcome {
 
 function test_retry(): test.TestOutcome {
   let cc = client_config("tls.example", ["h3"]);
-  match (start(cc, server_config(["h3"]))) {
+  match start(cc, server_config(["h3"])) {
     Ok(p0) => {
       let c = p0.client.transmit(at_ns(0 as i64));
       let out = c.datagrams();
@@ -612,7 +612,7 @@ function test_retry(): test.TestOutcome {
       c3 = c3.sent();
       let again = header_of(out2[0]);
       let opened = "no";
-      match (packet.open(out2[0], again, packet.initial_keys(again.dcid, true), -1i64)) {
+      match packet.open(out2[0], again, packet.initial_keys(again.dcid, true), -1i64) {
         Ok(o) => {
           opened = "pn " + o.pn.to_string();
         },
@@ -632,7 +632,7 @@ function test_retry(): test.TestOutcome {
 // fit one), and a server that keeps no state answers each with a Retry; the
 // client follows the first and ignores the second.
 function test_server_retry(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(Pair { ...p0, retry_key: entropy(9, 32) }, 12, 10000 * MS);
       let s = server_of(p);
@@ -653,7 +653,7 @@ function test_server_retry(): test.TestOutcome {
 function test_retry_token_checks(): test.TestOutcome {
   let cc = client_config("tls.example", ["h3"]);
   let sc = server_config(["h3"]);
-  match (start(cc, sc)) {
+  match start(cc, sc) {
     Ok(p0) => {
       let c = p0.client.transmit(at_ns(0 as i64));
       let first = header_of(c.datagrams()[0]);
@@ -661,7 +661,7 @@ function test_retry_token_checks(): test.TestOutcome {
       let at = time.timestamp_from_unix_millis(WALL_MS);
       let r = header_of(conn.retry(sc, key, entropy(3, conn.retry_entropy(sc)), first, [1u8], at));
       let kind = "other";
-      match (r.kind) {
+      match r.kind {
         packet.Retry => {
           kind = "retry";
         },
@@ -688,9 +688,9 @@ function test_retry_token_checks(): test.TestOutcome {
 }
 
 function odcid_of(v: Option[u8[]], want: u8[]): string {
-  match (v) {
+  match v {
     Some(o) => {
-      if (hex.encode(o) == hex.encode(want)) {
+      if hex.encode(o) == hex.encode(want) {
         return "odcid";
       }
       return "other";
@@ -702,7 +702,7 @@ function odcid_of(v: Option[u8[]], want: u8[]): string {
 }
 
 function test_invalid_token_closes(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let c = p0.client.transmit(at_ns(0 as i64));
       let first = header_of(c.datagrams()[0]);
@@ -719,7 +719,7 @@ function test_invalid_token_closes(): test.TestOutcome {
 }
 
 function test_retry_naming_own_dcid_ignored(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let c = p0.client.transmit(at_ns(0 as i64));
       let first = header_of(c.datagrams()[0]);
@@ -735,7 +735,7 @@ function test_retry_naming_own_dcid_ignored(): test.TestOutcome {
 }
 
 function header_of(d: u8[]): packet.Header {
-  match (packet.parse(d, 0, 8)) {
+  match packet.parse(d, 0, 8) {
     Ok(h) => {
       return h;
     },
@@ -746,7 +746,7 @@ function header_of(d: u8[]): packet.Header {
 }
 
 function test_idle(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       p = Pair { ...p, log: "" };
@@ -770,24 +770,24 @@ function echo_round(e: Echo, until: i64): Echo {
     cur = echoed(cur, s);
   }
   let (next, moved) = exchange(cur.p);
-  if (!moved) {
+  if !moved {
     next = tick(next, until);
   }
   return Echo { ...cur, p: next };
 }
 
 function echoed(e: Echo, s: conn.Conn): Echo {
-  if (e.server_done) {
+  if e.server_done {
     return e;
   }
   let r = s.read_into(0 as i64);
-  if (r.refused() != "") {
+  if r.refused() != "" {
     return e;
   }
   let data = r.read_data();
   let fin = r.read_fin();
   let w = r.read_taken().written(0 as i64, data, fin);
-  if (w.refused() != "") {
+  if w.refused() != "" {
     return e;
   }
   return Echo { ...e, p: Pair { ...e.p, server: Some(w) }, server_done: fin };
@@ -799,7 +799,7 @@ function streamed(p0: Pair, size: i32, rounds: i32): Result[Echo, string] {
   let w = c.write(id, entropy(5, size), true)?;
   let e = Echo { p: Pair { ...p, client: w }, size: size, got: [], fin: false, server_done: false };
   let i = 0;
-  while (i < rounds && !e.fin) {
+  while i < rounds && !e.fin {
     e = echo_round(e, e.p.now + 60000 * MS);
     i += 1;
   }
@@ -807,12 +807,12 @@ function streamed(p0: Pair, size: i32, rounds: i32): Result[Echo, string] {
 }
 
 function echo_report(r: Result[Echo, string]): string {
-  match (r) {
+  match r {
     Ok(e) => {
       let same = e.got.len() == e.size;
       let want = entropy(5, e.size);
       let i = 0;
-      while (same && i < e.size) {
+      while same && i < e.size {
         same = e.got[i] == want[i];
         i += 1;
       }
@@ -832,7 +832,7 @@ function stream_configs(): (conn.Config, conn.Config) {
 
 function test_stream_echo(): test.TestOutcome {
   let (cc, sc) = stream_configs();
-  match (start(cc, sc)) {
+  match start(cc, sc) {
     Ok(p0) => {
       return test.assert_eq(echo_report(streamed(p0, 20000, 400)), "20000 back, same true, fin true, streams left 0");
     },
@@ -844,7 +844,7 @@ function test_stream_echo(): test.TestOutcome {
 
 function test_stream_echo_lossy(): test.TestOutcome {
   let (cc, sc) = stream_configs();
-  match (start(cc, sc)) {
+  match start(cc, sc) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       return test.assert_eq(echo_report(streamed(Pair { ...p, lose_every: 7, reorder: true }, 20000, 2000)), "20000 back, same true, fin true, streams left 0");
@@ -857,7 +857,7 @@ function test_stream_echo_lossy(): test.TestOutcome {
 
 function test_bare_refusals(): test.TestOutcome {
   let (cc, sc) = stream_configs();
-  match (start(cc, sc)) {
+  match start(cc, sc) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
       let Ok(o) = p.client.open_stream(false) else {
@@ -878,7 +878,7 @@ function test_bare_refusals(): test.TestOutcome {
       seen = seen.append("[" + c.refused() + "] " + c.buffered(id).to_string());
       c = c.written(id, [3u8], false);
       seen = seen.append(c.refused());
-      match (c.write(id, [3u8], false)) {
+      match c.write(id, [3u8], false) {
         Ok(_) => {
           seen = seen.append("written after the end");
         },
@@ -895,10 +895,10 @@ function test_bare_refusals(): test.TestOutcome {
 }
 
 function test_no_streams(): test.TestOutcome {
-  match (start(client_config("tls.example", ["h3"]), server_config(["h3"]))) {
+  match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
-      match (p.client.open_stream(false)) {
+      match p.client.open_stream(false) {
         Ok(_) => {
           return test.fail("opened a stream the server does not allow");
         },
@@ -938,7 +938,7 @@ function updated_ack(p: Pair, datagrams: u8[][]): bool {
     for f in fs {
       if let frames.AckFrame(a) = f {
         for r in a.ranges {
-          if (o.key_phase && r.low <= want && want <= r.high) {
+          if o.key_phase && r.low <= want && want <= r.high {
             return true;
           }
         }
@@ -983,7 +983,7 @@ function test_one_path_response(): test.TestOutcome {
   let step = server_of(p).receive(peer_frame(p, payload), at_ns(p.now));
   let got = "";
   for f in step.pending {
-    match (f) {
+    match f {
       frames.PathResponse(data) => {
         got = got + hex.encode(data) + ";";
       },
@@ -1014,10 +1014,10 @@ function test_crypto_gap_limit(): test.TestOutcome {
   let out = "";
   let i = 0;
   let sent = 0;
-  while (i <= streams.MAX_HELD_SPANS) {
+  while i <= streams.MAX_HELD_SPANS {
     let payload: u8[] = [];
     let n = 0;
-    while (n < 150 && i <= streams.MAX_HELD_SPANS) {
+    while n < 150 && i <= streams.MAX_HELD_SPANS {
       payload = payload.concat(frames.encode(frames.Crypto(base + 2 * (i as i64), [1u8])));
       i += 1;
       n += 1;
@@ -1184,7 +1184,7 @@ function phase_packet(p: Pair, pn: i64, generations: i32): u8[] {
     return [];
   };
   let i = 0;
-  while (i < generations) {
+  while i < generations {
     k = k.updated();
     i += 1;
   }
@@ -1205,7 +1205,7 @@ function close_code(c: conn.Conn): i64 {
 
 function received_pn(c: conn.Conn, pn: i64): bool {
   for r in c.spaces[recovery.ApplicationSpace.index()].ranges {
-    if (r.low <= pn && pn <= r.high) {
+    if r.low <= pn && pn <= r.high {
       return true;
     }
   }
@@ -1217,7 +1217,7 @@ function test_local_key_update(): test.TestOutcome {
   let Ok(initial) = start(cc, sc) else {
     return test.fail("start");
   };
-  if (initial.client.update_keys(at_ns(initial.now)).is_ok()) {
+  if initial.client.update_keys(at_ns(initial.now)).is_ok() {
     return test.fail("updated before confirmation");
   }
   let p = settle(initial, 12, 10000 * MS);
@@ -1225,13 +1225,13 @@ function test_local_key_update(): test.TestOutcome {
   let Ok(updated) = old.update_keys(at_ns(p.now)) else {
     return test.fail("confirmed, acknowledged update refused");
   };
-  if (updated.update_keys(at_ns(p.now)).is_ok()) {
+  if updated.update_keys(at_ns(p.now)).is_ok() {
     return test.fail("second update before acknowledgement");
   }
   let queued = conn.Conn { ...updated, pending: updated.pending.append(frames.Ping) };
   let cur = Pair { ...p, server: Some(queued) };
   let i = 0;
-  while (i < 4) {
+  while i < 4 {
     let (next, _) = exchange(cur);
     cur = next;
     i += 1;
@@ -1248,12 +1248,12 @@ function test_key_update_reordering(): test.TestOutcome {
   let old = server_of(p);
   let promoted = old.receive(phase_packet(p, pn + 3, 1), at_ns(p.now));
   let reordered = promoted.receive(phase_packet(p, pn + 1, 0), at_ns(p.now));
-  if (reordered.failed_auth != 0 || !received_pn(reordered, pn + 1) || close_code(reordered) != -1i64) {
+  if reordered.failed_auth != 0 || !received_pn(reordered, pn + 1) || close_code(reordered) != -1i64 {
     return test.fail("old reordered packet refused");
   }
   let expired = reordered.tick(at_ns(reordered.key_discard_at));
   let without_tick = reordered.receive(phase_packet(p, pn + 2, 0), at_ns(reordered.key_discard_at));
-  if (without_tick.failed_auth != 1 || received_pn(without_tick, pn + 2)) {
+  if without_tick.failed_auth != 1 || received_pn(without_tick, pn + 2) {
     return test.fail("expired old keys used before tick");
   }
   let dropped = expired.receive(phase_packet(p, pn + 2, 0), at_ns(reordered.key_discard_at));
@@ -1351,7 +1351,7 @@ function test_key_encryption_limit(): test.TestOutcome {
   let rotated = near.transmit(at_ns(p.now));
   let out = rotated.datagrams();
   rotated = rotated.sent();
-  if (out.len() == 0 || !rotated.key_phase || rotated.key_sent != 1) {
+  if out.len() == 0 || !rotated.key_phase || rotated.key_sent != 1 {
     return test.fail("did not rotate before confidentiality limit");
   }
   let blocked = conn.Conn { ...near, recovery: recovery.Recovery { ...near.recovery, handshake_confirmed: false } };
@@ -1425,7 +1425,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

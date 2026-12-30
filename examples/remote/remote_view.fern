@@ -32,7 +32,7 @@ function usage(): i32 {
 }
 
 function opening(mode: string, id: session.Identity, other: [u8]): Result[(u8, session.Opening), session.SessionError] {
-  if (mode == "pair") {
+  if mode == "pair" {
     return Ok((session.PAIR, session.client_pair(id, other)?));
   }
   return Ok((session.KNOWN, session.client_known(id, other)?));
@@ -42,30 +42,30 @@ function watch(own e: endpoint.ClientEnd, want: i64, screen: bool): i32 {
   let seen = 0i64;
   let named = false;
   let last = clock.monotonic_nanos();
-  while (seen < want) {
+  while seen < want {
     e = e.step();
-    if (!named && e.peer.open()) {
+    if !named && e.peer.open() {
       print("host " + hex.encode(e.peer.remote_key()));
       named = true;
     }
-    if (e.viewer.shown > seen) {
+    if e.viewer.shown > seen {
       let n = (e.viewer.pixels[0] & 0xFFFFFF as u32) as i32;
-      if (screen && seen == 0i64) {
+      if screen && seen == 0i64 {
         print("picture " + e.viewer.format.width.to_string() + " x " + e.viewer.format.height.to_string());
       }
-      if (!screen && e.viewer.pixels != source.picture(e.viewer.format, n)) {
+      if !screen && e.viewer.pixels != source.picture(e.viewer.format, n) {
         eprint("remote_view: picture " + n.to_string() + " is not the picture of the source");
         e.close();
         return 1;
       }
-      if (seen == 0i64) {
+      if seen == 0i64 {
         let (next, _) = e.send(protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: KEY_A as u32, modifiers: 0u8 })));
         e = next;
       }
       seen = e.viewer.shown;
       last = clock.monotonic_nanos();
     }
-    if (e.over() || clock.monotonic_nanos() - last > QUIET_NANOS) {
+    if e.over() || clock.monotonic_nanos() - last > QUIET_NANOS {
       eprint("remote_view: the session ended after " + seen.to_string() + " pictures, error " + e.viewer.error.to_string());
       e.close();
       return 1;
@@ -80,7 +80,7 @@ function watch(own e: endpoint.ClientEnd, want: i64, screen: bool): i32 {
 function main(): i32 {
   let argv = args();
   let screen = argv.len() == 8 && argv[7] == "screen";
-  if (argv.len() != 7 && !screen || argv[4] != "pair" && argv[4] != "known") {
+  if argv.len() != 7 && !screen || argv[4] != "pair" && argv[4] != "known" {
     return usage();
   }
   let Ok(address) = net.ip_parse(argv[1]) else {

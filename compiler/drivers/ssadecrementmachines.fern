@@ -3,7 +3,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     print("decrement entry machine controls failed");
     exit(237);
   }
@@ -11,7 +11,7 @@ function require(ok: bool): () {
 
 function change(s: string, from: string, to: string): string {
   let parts = s.split(from);
-  if (parts.len() <= 1) {
+  if parts.len() <= 1 {
     print("missing mutation source: " + from);
   }
   require(parts.len() > 1);
@@ -20,7 +20,7 @@ function change(s: string, from: string, to: string): string {
 
 function check(s: string, entry: string, ok: bool): () {
   let result = machine.check(s, entry);
-  if (result != ok) {
+  if result != ok {
     print(entry + ": expected " + ok.to_string());
   }
   require(result == ok);
@@ -56,7 +56,7 @@ function registers_preserved(s: string, entry: string): () {
     check(prefix(s, entry, "movq %rax, " + regs[i]), entry, false);
     check(prefix(s, entry, "movq " + regs[i] + ", %rcx\nmovq %rax, " + regs[i] + "\nmovq %rcx, " + regs[i]), entry, true);
     check(prefix(s, entry, "movl " + words[i] + ", %ecx\nmovq %rcx, " + regs[i]), entry, false);
-    let other = if (i == 15) { 2 } else { i + 1 };
+    let other = if i == 15 { 2 } else { i + 1 };
     check(prefix(s, entry, "movq " + regs[other] + ", " + regs[i]), entry, false);
   }
 }

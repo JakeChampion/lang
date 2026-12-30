@@ -32,13 +32,13 @@ function label(name: string): string {
   let out: u8[] = [];
   for b in name.as_bytes() {
     let letter = b >= 0x61u8 && b <= 0x7Au8 || b >= 0x41u8 && b <= 0x5Au8;
-    if (letter || b >= 0x30u8 && b <= 0x39u8) {
+    if letter || b >= 0x30u8 && b <= 0x39u8 {
       out = out.append(b);
-    } else if (out.len() > 0 && out[out.len() - 1] != 0x2Du8) {
+    } else if out.len() > 0 && out[out.len() - 1] != 0x2Du8 {
       out = out.append(0x2Du8);
     }
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return "fern-remote";
   }
   return short(utf8.from_bytes_lossy(out));
@@ -48,11 +48,11 @@ function label(name: string): string {
 // whole characters only.
 function short(name: string): string {
   let bytes = name.as_bytes();
-  if (bytes.len() <= LABEL_MAX) {
+  if bytes.len() <= LABEL_MAX {
     return name;
   }
   let end = LABEL_MAX;
-  while (end > 0 && bytes[end] >= 0x80u8 && bytes[end] < 0xC0u8) {
+  while end > 0 && bytes[end] >= 0x80u8 && bytes[end] < 0xC0u8 {
     end -= 1;
   }
   let out: u8[] = [];
@@ -76,7 +76,7 @@ pub function service(name: string, port: i32, key: u8[], addrs: net.IpAddr[]): m
 // The host that the sighting `s` from the address `from` names. None for a
 // host that stopped, and for a sighting with no port or no valid key.
 pub function found(s: mdns.Sighting, from: net.IpAddr): Option[Found] {
-  if (s.ttl == 0 || s.service.port <= 0) {
+  if s.ttl == 0 || s.service.port <= 0 {
     return None;
   }
   let Some(text) = mdns.txt_value(s.service.txt, KEY) else {
@@ -85,11 +85,11 @@ pub function found(s: mdns.Sighting, from: net.IpAddr): Option[Found] {
   let Ok(key) = hex.decode(utf8.from_bytes_lossy(text)) else {
     return None;
   };
-  if (key.len() != session.KEY_LEN) {
+  if key.len() != session.KEY_LEN {
     return None;
   }
   let address = from;
-  if (s.service.addrs.len() > 0) {
+  if s.service.addrs.len() > 0 {
     address = s.service.addrs[0];
   }
   return Some(Found { name: s.service.instance, address: address, port: s.service.port, key: key });
@@ -103,7 +103,7 @@ pub struct Beacon { sock: Socket, service: mdns.Service, group: net.SocketAddr }
 // computer with no default route for the group refuses 0.
 pub function open(s: mdns.Service, iface: i32): Result[Beacon, string] {
   let group = mdns.group_v4();
-  match (mdns.open(group, iface)) {
+  match mdns.open(group, iface) {
     Ok(sock) => {
       return Ok(Beacon { sock: sock, service: s, group: group });
     },
@@ -116,7 +116,7 @@ pub function open(s: mdns.Service, iface: i32): Result[Beacon, string] {
 // Tells the group about the service. The error is the reason of the system
 // or of the encoder.
 pub function (b: Beacon) announce(): Result[(), string] {
-  match (mdns.announce(b.sock, b.service, b.group)) {
+  match mdns.announce(b.sock, b.service, b.group) {
     Ok(_) => {
       return Ok(());
     },
@@ -145,7 +145,7 @@ pub function ask(sock: Socket, group: net.SocketAddr): bool {
 
 function noted(seen: Found[], next: Found): Found[] {
   for i in 0..seen.len() {
-    if (seen[i].key == next.key) {
+    if seen[i].key == next.key {
       return seen.with(i, next);
     }
   }
@@ -157,9 +157,9 @@ function noted(seen: Found[], next: Found): Found[] {
 pub function heard(sock: Socket, millis: i64): Found[] {
   let end = clock.monotonic_nanos() + millis * 1000000i64;
   let seen: Found[] = [];
-  while (true) {
+  while true {
     let left = (end - clock.monotonic_nanos()) / 1000000i64;
-    if (left <= 0i64) {
+    if left <= 0i64 {
       break;
     }
     let Ok(next) = mdns.receive(sock, time.duration_millis(left)) else {
@@ -185,14 +185,14 @@ pub function browse(millis: i64, iface: i32): Result[Found[], string] {
     return Err("no socket");
   };
   let ready = net.set_nonblocking(sock, true).is_ok();
-  if (ready && iface != 0) {
+  if ready && iface != 0 {
     ready = net.set_multicast_loop(sock, true).is_ok() && net.set_multicast_interface(sock, iface).is_ok();
   }
-  if (!ready) {
+  if !ready {
     let closed = net.close(sock);
     return Err("the socket refused an option");
   }
-  if (!ask(sock, mdns.group_v4())) {
+  if !ask(sock, mdns.group_v4()) {
     let closed = net.close(sock);
     return Err("the query did not leave");
   }

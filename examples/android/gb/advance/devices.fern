@@ -12,13 +12,13 @@ import "./video";
 pub function sync(g: state.Gba): () {
   let cycles = state.get(g, state.LAG);
   state.set(g, state.LAG, 0);
-  if (cycles > 0) {
+  if cycles > 0 {
     audio.tick(g, cycles);
     timer.tick(g, cycles);
     video.tick(g, cycles);
   }
   let until = timer.until(g);
-  if (video.until(g) < until) {
+  if video.until(g) < until {
     until = video.until(g);
   }
   state.set(g, state.UNTIL, until);

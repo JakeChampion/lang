@@ -21,11 +21,11 @@ function layer1_frames(input: [u8], expected: [u8], channels: i32): Result[i32[]
   let output = spectral.zeros(count);
   let sizes: i32[] = [];
   let at = 0;
-  while (at < input.len()) {
+  while at < input.len() {
     let (next, result) = state.decode_frame_into(input[at:], output, pcm.default_limits());
     state = next;
-    let frame = match (result) { Ok(value) => value, Err(e) => { return Err("Layer I frame: " + e.message()); } };
-    if (frame.bytes_read % 4 != 0) {
+    let frame = match result { Ok(value) => value, Err(e) => { return Err("Layer I frame: " + e.message()); } };
+    if frame.bytes_read % 4 != 0 {
       return Err("Layer I slot alignment");
     }
     mp2_check.samples(frame.samples, count, expected, sizes.len() * count)?;
@@ -44,11 +44,11 @@ function references(): test.TestOutcome {
     let Ok(expected) = ref.unpack(v.pcm) else {
       return test.fail("reference");
     };
-    if (v.layer == 1) {
+    if v.layer == 1 {
       let Ok(audio) = mp1.decode_raw(input, pcm.default_limits()) else {
         return test.fail("Layer I whole decode");
       };
-      if (audio.sample_rate != v.rate || audio.channels != v.channels || audio.samples.len() != v.frames * 384 * v.channels) {
+      if audio.sample_rate != v.rate || audio.channels != v.channels || audio.samples.len() != v.frames * 384 * v.channels {
         return test.fail("Layer I format or sample count");
       }
       if let Err(e) = mp2_check.samples(audio.samples, audio.samples.len(), expected, 0) {
@@ -61,7 +61,7 @@ function references(): test.TestOutcome {
       let Ok(h) = header.parse(input, 0) else {
         return test.fail("Layer II header");
       };
-      if (h.bitrate != 0 || h.bytes != 0) {
+      if h.bitrate != 0 || h.bytes != 0 {
         return test.fail("free-format header extent");
       }
       if let Err(e) = mp2_check.run(input, expected, v.rate, v.channels, v.frames * 1152) {
@@ -91,14 +91,14 @@ function layer1_boundaries(): test.TestOutcome {
   let Ok(tail) = mp1.decode_raw(input[sizes[0]:], limits) else {
     return test.fail("two complete frames at the end of the input");
   };
-  if (tail.samples.len() != 768) {
+  if tail.samples.len() != 768 {
     return test.fail("two-frame sample count");
   }
   let second = sizes[0] + sizes[1];
   // One extra byte after each frame moves the extent off the four-byte slots.
   let unaligned: u8[] = [];
   for i in 0..input.len() {
-    if (i == sizes[0] || i == second) {
+    if i == sizes[0] || i == second {
       unaligned = unaligned.append(0u8);
     }
     unaligned = unaligned.append(input[i]);
@@ -137,14 +137,14 @@ function layer2_boundaries(): test.TestOutcome {
   let Ok(input) = ref.unpack(v.encoded) else {
     return test.fail("fixture");
   };
-  if (v.layer != 2 || v.rate != 48000 || v.channels != 2) {
+  if v.layer != 2 || v.rate != 48000 || v.channels != 2 {
     return test.fail("fixture order");
   }
   let limits = pcm.default_limits();
   let Ok(first) = mp2.inspect(input, 0, limits) else {
     return test.fail("discovered extent");
   };
-  if (first.bitrate != 0 || first.bytes < 6 || !first.crc) {
+  if first.bitrate != 0 || first.bytes < 6 || !first.crc {
     return test.fail("protected free-format header");
   }
   if let Err(pcm.Truncated) = mp2.inspect(input[:first.bytes], 0, limits) {} else {
@@ -179,7 +179,7 @@ function layer2_boundaries(): test.TestOutcome {
   };
   let last = second + middle.bytes;
   let (kept, final_frame) = failed.decode_frame_into(input[last:], 0, spectral.zeros(2304), limits);
-  if (final_frame.is_err()) {
+  if final_frame.is_err() {
     return test.fail("established extent after a CRC error");
   }
   let (_, cleared) = kept.reset().decode_frame_into(input[last:], 0, spectral.zeros(2304), limits);
@@ -229,7 +229,7 @@ function seek_layer2_ranges(input: [u8], expected: [u8], channels: i32, limits: 
     return Err("Layer II index");
   };
   let frames = expected.len() / 4 / channels;
-  if (index.frames() != frames as i64) {
+  if index.frames() != frames as i64 {
     return Err("seek length");
   }
   let count = 13 * channels;
@@ -239,7 +239,7 @@ function seek_layer2_ranges(input: [u8], expected: [u8], channels: i32, limits: 
       return Err("seek range");
     };
     mp2_check.samples(samples, count, expected, position * channels)?;
-    if (samples[count] != -123.5f32) {
+    if samples[count] != -123.5f32 {
       return Err("seek suffix");
     }
     output = samples;
@@ -254,7 +254,7 @@ function seek_bounds(index: mp2.SeekIndex, input: [u8], own output: f32[], count
   let Ok(end) = index.read_into(input, index.frames(), 0, output) else {
     return Err("empty read");
   };
-  if (end[count] != -123.5f32) {
+  if end[count] != -123.5f32 {
     return Err("empty suffix");
   }
   return Ok(());
@@ -266,7 +266,7 @@ function seek_references(): test.TestOutcome {
     return test.fail(e);
   }
   for v in vectors.vectors() {
-    if (v.layer == 2) {
+    if v.layer == 2 {
       if let Err(e) = seek_layer2(v.encoded, v.pcm, v.channels) {
         return test.fail(e);
       }
@@ -284,13 +284,13 @@ function stream_case(encoded: string, reference: string, one: bool, channels: i3
   let expected = ref.unpack(reference)?;
   let limits = pcm.default_limits();
   let window = source.Limits { chunk_size: 257, max_buffer_bytes: 8192 };
-  let init = if (one) { streaming.layer1(limits, window) } else { streaming.layer2(limits, window) };
+  let init = if one { streaming.layer1(limits, window) } else { streaming.layer2(limits, window) };
   let Ok(input) = init else {
     return Err("initialize reader");
   };
-  let frames = if (one) { 384 } else { 1152 };
+  let frames = if one { 384 } else { 1152 };
   stream_samples(input, bytes, expected, channels, frames)?;
-  let again = if (one) { streaming.layer1(limits, window) } else { streaming.layer2(limits, window) };
+  let again = if one { streaming.layer1(limits, window) } else { streaming.layer2(limits, window) };
   let Ok(second) = again else {
     return Err("initialize tagged reader");
   };
@@ -300,12 +300,12 @@ function stream_case(encoded: string, reference: string, one: bool, channels: i3
 }
 
 function whole_file(file: [u8], expected: [u8], one: bool, limits: pcm.Limits): Result[(), string] {
-  let samples = if (one) {
-    match (mp1.decode(file, limits)) { Ok(v) => v.samples, Err(e) => { return Err(e.message()); } }
+  let samples = if one {
+    match mp1.decode(file, limits) { Ok(v) => v.samples, Err(e) => { return Err(e.message()); } }
   } else {
-    match (mp2.decode(file, limits)) { Ok(v) => v.samples, Err(e) => { return Err(e.message()); } }
+    match mp2.decode(file, limits) { Ok(v) => v.samples, Err(e) => { return Err(e.message()); } }
   };
-  if (samples.len() != expected.len() / 4) {
+  if samples.len() != expected.len() / 4 {
     return Err("tagged file length");
   }
   return mp2_check.samples(samples, samples.len(), expected, 0);
@@ -325,13 +325,13 @@ function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8],
   let count = frames * channels;
   let output = spectral.zeros(count + 1).with(count, -112.0f32);
   let at = 0;
-  while (true) {
-    let (next, event) = match (input.next_with(read, output)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+  while true {
+    let (next, event) = match input.next_with(read, output) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
     input = next;
     let Some(frame) = event else {
       break;
     };
-    if (!valid_frame(frame, channels, frames)) {
+    if !valid_frame(frame, channels, frames) {
       return Err("reader format or suffix");
     }
     mp2_check.samples(frame.samples, count, expected, at)?;
@@ -342,14 +342,14 @@ function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8],
 }
 
 function finished(own input: streaming.Input, read: (i32) => Result[u8[], IoError], calls: Cell[i32], pcm_complete: bool, bytes_complete: bool): Result[(), string] {
-  if (!pcm_complete || !bytes_complete) {
+  if !pcm_complete || !bytes_complete {
     return Err("stream extent");
   }
   let prior = calls.get();
   let Ok((_, None())) = input.next_with(read, []) else {
     return Err("repeat EOF");
   };
-  if (calls.get() != prior) {
+  if calls.get() != prior {
     return Err("read after EOF");
   }
   return Ok(());
@@ -418,7 +418,7 @@ function embedded_tag(): test.TestOutcome {
   let Ok(file) = mp1.decode(bytes, limits) else {
     return test.fail("embedded TAG");
   };
-  if (file.samples != raw.samples || file.samples.len() != 384) {
+  if file.samples != raw.samples || file.samples.len() != 384 {
     return test.fail("embedded TAG samples");
   }
   let Ok(index) = mp1.seek_index(bytes, 1, limits) else {

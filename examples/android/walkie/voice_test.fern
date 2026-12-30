@@ -21,7 +21,7 @@ function speech(n: i32, start: i32): i32[] {
 struct Coded { input: i32[], output: i32[], bytes: i32, frames: i32 }
 
 function decode_frame(own dec: Option[opus.Decoder], p: [u8]): (Option[opus.Decoder], i32[]) {
-  match (dec) {
+  match dec {
     Some(d) => {
       let (d1, y) = voice.decode(d, p);
       return (Some(d1), y);
@@ -73,7 +73,7 @@ function best_correlation(c: Coded): f64 {
       yy = yy + y * y;
     }
     let r = xy / (xx * yy + 1.0).sqrt();
-    if (r > best) {
+    if r > best {
       best = r;
     }
   }
@@ -84,7 +84,7 @@ function best_correlation(c: Coded): f64 {
 function test_round_trip_keeps_the_voice(): test.TestOutcome {
   let c = code(50);
   let r = best_correlation(c);
-  if (c.output.len() != c.input.len() || r < 0.95) {
+  if c.output.len() != c.input.len() || r < 0.95 {
     return test.fail("the output has " + c.output.len().to_string() + " samples and a correlation of " + r.to_string());
   }
   return test.pass();
@@ -94,7 +94,7 @@ function test_round_trip_keeps_the_voice(): test.TestOutcome {
 function test_rate_is_near_the_target(): test.TestOutcome {
   let c = code(50);
   let kbits = c.bytes * 8 / 1000;
-  if (kbits < 18 || kbits > 30) {
+  if kbits < 18 || kbits > 30 {
     return test.fail("one second took " + kbits.to_string() + " kbit");
   }
   return test.pass();
@@ -106,7 +106,7 @@ function test_packet_is_one_voice_frame(): test.TestOutcome {
   let (_, p) = voice.encode(e, speech(voice.FRAME, voice.FRAME));
   let toc = p[0];
   let ok = packet.samples_per_frame(toc, voice.RATE) == voice.FRAME && !packet.stereo(toc);
-  match (packet.mode(toc)) {
+  match packet.mode(toc) {
     packet.Celt => {
       ok = false;
     },
@@ -117,7 +117,7 @@ function test_packet_is_one_voice_frame(): test.TestOutcome {
 
 // A packet of another duration gives no samples.
 function test_other_packet_gives_nothing(): test.TestOutcome {
-  match (voice.decoder()) {
+  match voice.decoder() {
     Some(d) => {
       let (_, y) = voice.decode(d, [0u8, 1u8, 2u8]);
       return test.assert_eq(y.len(), 0);
@@ -142,7 +142,7 @@ function playout(seqs: [i64]): string {
       ok = ok && f.len() == voice.FRAME;
     }
     out += frames.len().to_string();
-    if (!ok) {
+    if !ok {
       out += "!";
     }
     out += " ";
@@ -168,7 +168,7 @@ const LOST: i32 = 20;
 
 function changing(f: i32): i32[] {
   let x = speech(voice.FRAME, f * voice.FRAME);
-  if (f < LOST) {
+  if f < LOST {
     return x;
   }
   let out: i32[] = [];
@@ -185,7 +185,7 @@ function distance(a: [i32], b: [i32]): i32 {
   let sum = 0i64;
   for i in 0..a.len() {
     let d = a[i] - b[i];
-    sum += (if (d < 0) { -d } else { d }) as i64;
+    sum += (if d < 0 { -d } else { d }) as i64;
   }
   return (sum / (a.len() as i64)) as i32;
 }
@@ -205,32 +205,32 @@ function test_lost_frame_comes_from_the_next_packet(): test.TestOutcome {
     enc = e;
     let (r0, a) = voice.receive(full, f as i64, p);
     full = r0;
-    if (f == LOST + 1) {
+    if f == LOST + 1 {
       want = a[0];
     }
-    if (f != LOST + 1) {
+    if f != LOST + 1 {
       let (r1, b) = voice.receive(lossy, f as i64, p);
       lossy = r1;
-      if (f == LOST + 2) {
+      if f == LOST + 2 {
         got = b[0];
       }
     }
-    if (f <= LOST) {
+    if f <= LOST {
       let (r2, c) = voice.receive(blind, f as i64, p);
       blind = r2;
-    } else if (f == LOST + 2) {
+    } else if f == LOST + 2 {
       // A packet with no copy, so the decoder conceals the lost frame.
       let (r2, c) = voice.receive(blind, f as i64, [0u8]);
       blind = r2;
       concealed = c[0];
     }
   }
-  if (got.len() != voice.FRAME || concealed.len() != voice.FRAME) {
+  if got.len() != voice.FRAME || concealed.len() != voice.FRAME {
     return test.fail("the frames have " + got.len().to_string() + " and " + concealed.len().to_string() + " samples");
   }
   let near = distance(got, want);
   let far = distance(concealed, want);
-  if (near * 2 > far) {
+  if near * 2 > far {
     return test.fail("the copy differs by " + near.to_string() + " and the concealment by " + far.to_string());
   }
   return test.pass();

@@ -1,7 +1,7 @@
 function view_len(s: string): i64 {
   let total = 0i64;
   let i = 0;
-  while (i + 16 <= s.len()) {
+  while i + 16 <= s.len() {
     let part: str = slice_unchecked(s, i, i + 16);
     total += part.len() as i64;
     i += 4;

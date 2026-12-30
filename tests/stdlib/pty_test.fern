@@ -12,9 +12,9 @@ function text(b: u8[]): string {
 // output. A child that writes nothing for 20 seconds ends the read.
 function read_reply(c: pty.Child, n: i32): string {
   let got: u8[] = [];
-  while (got.len() < n && poll.wait([c.output.fd], 20000) == 0) {
+  while got.len() < n && poll.wait([c.output.fd], 20000) == 0 {
     let chunk = pty.read(c, n - got.len());
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     got = got.concat(chunk);
@@ -25,9 +25,9 @@ function read_reply(c: pty.Child, n: i32): string {
 // All the bytes that a child writes.
 function read_all(c: pty.Child): u8[] {
   let got: u8[] = [];
-  while (true) {
+  while true {
     let chunk = pty.read(c, 65536);
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     got = got.concat(chunk);
@@ -73,7 +73,7 @@ function test_window_size(): test.TestOutcome {
   let Ok(c) = pty.spawn("sh", ["-c", "stty size"], 31, 97) else {
     return test.fail("spawn stty");
   };
-  let seen = match (pty.size(c)) {
+  let seen = match pty.size(c) {
     Ok(ws) => ws.rows.to_string() + " " + ws.cols.to_string(),
     Err(_) => "error",
   };
@@ -90,7 +90,7 @@ function test_resize_signals_child(): test.TestOutcome {
     return test.fail("spawn sh");
   };
   let ready = read_reply(c, 7);
-  let resized = match (pty.resize(c, 40, 120)) {
+  let resized = match pty.resize(c, 40, 120) {
     Ok(_) => "resized",
     Err(_) => "error",
   };
@@ -127,7 +127,7 @@ function test_try_wait(): test.TestOutcome {
     clock.sleep_millis(1i64);
   }
   pty.close(c);
-  return test.assert_eq_array([if (running) { 1 } else { 0 }, status], [1, 130]);
+  return test.assert_eq_array([if running { 1 } else { 0 }, status], [1, 130]);
 }
 
 // The interrupt key gives SIGINT to the foreground process group. Only a
@@ -183,12 +183,12 @@ function test_errors_and_descriptors(): test.TestOutcome {
   };
   let available = probe.fd;
   probe.close();
-  let missing = match (pty.spawn("no-such-program-of-the-test", [], 24, 80)) {
+  let missing = match pty.spawn("no-such-program-of-the-test", [], 24, 80) {
     Ok(_) => "started",
     Err(NotFound(_)) => "not found",
     Err(_) => "other",
   };
-  let denied = match (pty.spawn("/", [], 24, 80)) {
+  let denied = match pty.spawn("/", [], 24, 80) {
     Ok(_) => "started",
     Err(PermissionDenied(_)) => "denied",
     Err(_) => "other",
@@ -196,7 +196,7 @@ function test_errors_and_descriptors(): test.TestOutcome {
   let Ok(p) = pty.open() else {
     return test.fail("open");
   };
-  let unstarted = match (pty.start(p, "no-such-program-of-the-test", [])) {
+  let unstarted = match pty.start(p, "no-such-program-of-the-test", []) {
     Ok(_) => "started",
     Err(NotFound(_)) => "not found",
     Err(_) => "other",
@@ -253,7 +253,7 @@ function test_spawn_in_directory(): test.TestOutcome {
   let same = text(read_all(d));
   let _ = pty.wait(d);
   pty.close(d);
-  let step = match (pty.spawn_in("sh", [], [], "/no/such/directory/of/the/test", 24, 80)) {
+  let step = match pty.spawn_in("sh", [], [], "/no/such/directory/of/the/test", 24, 80) {
     Ok(e) => {
       let _ = pty.finish(e);
       "started"

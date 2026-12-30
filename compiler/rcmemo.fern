@@ -37,9 +37,9 @@ pub function off(): Memo {
 }
 
 function root(): string {
-  match (util.debug_env("FERN_DEBUG_RC_CERTIFY_MEMO", "FERN_RC_CERTIFY_MEMO")) {
+  match util.debug_env("FERN_DEBUG_RC_CERTIFY_MEMO", "FERN_RC_CERTIFY_MEMO") {
     Some(v) => {
-      if (!envflag.value_on(v)) {
+      if !envflag.value_on(v) {
         return "";
       }
       return v;
@@ -51,7 +51,7 @@ function root(): string {
 
 pub function open(target: string): Memo {
   let dir = root();
-  if (dir == "") {
+  if dir == "" {
     return off();
   }
   let Some(stamp) = build_stamp(dir) else {
@@ -67,7 +67,7 @@ pub function open(target: string): Memo {
 // so a compile hashes its binary only the first time it runs.
 function build_stamp(dir: string): Option[string] {
   let path = own_binary();
-  if (path == "") {
+  if path == "" {
     return None;
   }
   let Ok(r) = open_reader(path) else {
@@ -83,7 +83,7 @@ function build_stamp(dir: string): Option[string] {
   let file = dir + "/certified/stamps-" + version() + ".txt";
   let lines = lines_of(file);
   for line in lines {
-    if (line.len() > meta.len() + 1 && line.starts_with(meta + " ")) {
+    if line.len() > meta.len() + 1 && line.starts_with(meta + " ") {
       return Some(slice_unchecked(line, meta.len() + 1, line.len()).to_owned());
     }
   }
@@ -100,7 +100,7 @@ function build_stamp(dir: string): Option[string] {
 function record_stamp(file: string, lines: string[], line: string): () {
   let chunks: string[] = [];
   let from = 0;
-  if (lines.len() >= 64) {
+  if lines.len() >= 64 {
     from = lines.len() - 63;
   }
   for i in from..lines.len() {
@@ -108,7 +108,7 @@ function record_stamp(file: string, lines: string[], line: string): () {
   }
   chunks = chunks.append(line + "\n");
   let cut = file.len();
-  while (cut > 0 && file[cut - 1] != b'/') {
+  while cut > 0 && file[cut - 1] != b'/' {
     cut -= 1;
   }
   let Ok(made) = create_dir_all(slice_unchecked(file, 0, cut).to_owned()) else {
@@ -118,11 +118,11 @@ function record_stamp(file: string, lines: string[], line: string): () {
 }
 
 function own_binary(): string {
-  if (target_os() == "linux" || target_os() == "android") {
+  if target_os() == "linux" || target_os() == "android" {
     return "/proc/self/exe";
   }
   let argv = args();
-  if (argv.len() > 0 && has_slash(argv[0])) {
+  if argv.len() > 0 && has_slash(argv[0]) {
     return argv[0];
   }
   return "";
@@ -130,7 +130,7 @@ function own_binary(): string {
 
 function has_slash(s: string): bool {
   for i in 0..s.len() {
-    if (s[i] == b'/') {
+    if s[i] == b'/' {
       return true;
     }
   }
@@ -162,7 +162,7 @@ function word_at(raw: [u8], at: i32): i64 {
 function bucket_has(raw: [u8], k: Key): bool {
   for e in 0..raw.len() / entry_bytes() {
     let at = e * entry_bytes();
-    if (word_at(raw, at) == k.a && word_at(raw, at + 8) == k.b) {
+    if word_at(raw, at) == k.a && word_at(raw, at + 8) == k.b {
       return true;
     }
   }
@@ -170,7 +170,7 @@ function bucket_has(raw: [u8], k: Key): bool {
 }
 
 function lines_of(path: string): string[] {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(text) => {
       return split_lines(text);
     },
@@ -184,14 +184,14 @@ function split_lines(text: string): string[] {
   let out: string[] = [];
   let start = 0;
   for i in 0..text.len() {
-    if (text[i] == b'\n') {
-      if (i > start) {
+    if text[i] == b'\n' {
+      if i > start {
         out = out.append(slice_unchecked(text, start, i).to_owned());
       }
       start = i + 1;
     }
   }
-  if (text.len() > start) {
+  if text.len() > start {
     out = out.append(slice_unchecked(text, start, text.len()).to_owned());
   }
   return out;
@@ -204,7 +204,7 @@ pub function key(m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rcc
   for o in ops {
     a = roll_op(a, o);
     b = roll_op(b, o);
-    if (o.kind_tag == m.call_kind) {
+    if o.kind_tag == m.call_kind {
       let callee = abis.lookup(o.str);
       a = roll_abi(a, callee);
       b = roll_abi(b, callee);
@@ -236,13 +236,13 @@ function roll_abi(d: i64, a: rccertify.Abi): i64 {
 }
 
 pub function hit(m: Memo, k: Key): bool {
-  if (!m.on) {
+  if !m.on {
     return false;
   }
   if let Ok(table) = open_reader(m.path) {
     let raw = bucket_of(table, k);
     table.close();
-    if (bucket_has(raw, k)) {
+    if bucket_has(raw, k) {
       buf_push_byte(m.hits, 1);
       return true;
     }
@@ -252,7 +252,7 @@ pub function hit(m: Memo, k: Key): bool {
 }
 
 pub function add(m: Memo, k: Key): () {
-  if (m.on) {
+  if m.on {
     buf_push_u64(m.adds, k.a as u64);
     buf_push_u64(m.adds, k.b as u64);
   }
@@ -261,7 +261,7 @@ pub function add(m: Memo, k: Key): () {
 // The memo for a part of the output that another process emits. It reads the
 // same file and keeps its own additions.
 pub function branched(m: Memo): Memo {
-  if (!m.on) {
+  if !m.on {
     return m;
   }
   return Memo { ...m, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64) };
@@ -271,14 +271,14 @@ pub function branched(m: Memo): Memo {
 pub struct Branch { adds: u8[], hits: i32, misses: i32 }
 
 pub function branch_of(m: Memo): Branch {
-  if (!m.on) {
+  if !m.on {
     return Branch { adds: [], hits: 0, misses: 0 };
   }
   return Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) };
 }
 
 pub function join_branch(m: Memo, b: Branch): () {
-  if (!m.on) {
+  if !m.on {
     return;
   }
   buf_push_bytes_range(m.adds, b.adds, 0, b.adds.len());
@@ -291,7 +291,7 @@ pub function join_branch(m: Memo, b: Branch): () {
 }
 
 pub function close(m: Memo): string {
-  if (!m.on) {
+  if !m.on {
     return "";
   }
   let summary = "hits=" + util.i32_to_string(buf_len(m.hits)) + " misses=" + util.i32_to_string(buf_len(m.misses));
@@ -299,7 +299,7 @@ pub function close(m: Memo): string {
   buf_free(m.adds);
   buf_free(m.hits);
   buf_free(m.misses);
-  if (adds.len() > 0) {
+  if adds.len() > 0 {
     write(m, adds[:]);
   }
   return summary;
@@ -309,7 +309,7 @@ pub function close(m: Memo): string {
 // bucket at one time can lose an entry, which costs one certification.
 function write(m: Memo, adds: [u8]): () {
   let cut = m.path.len();
-  while (cut > 0 && m.path[cut - 1] != b'/') {
+  while cut > 0 && m.path[cut - 1] != b'/' {
     cut -= 1;
   }
   let Ok(_) = create_dir_all(slice_unchecked(m.path, 0, cut).to_owned()) else {
@@ -323,7 +323,7 @@ function write(m: Memo, adds: [u8]): () {
       let at = e * entry_bytes();
       let k = Key { a: word_at(adds, at), b: word_at(adds, at + 8) };
       let old = bucket_of(table, k);
-      if (!bucket_has(old, k)) {
+      if !bucket_has(old, k) {
         let kept = old.len().min((bucket_entries() - 1) * entry_bytes());
         if let Ok(_) = out.seek(bucket_offset(k), 0) {
           let first = out.write_bytes(adds[at:at + entry_bytes()]);

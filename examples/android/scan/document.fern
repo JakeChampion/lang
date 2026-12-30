@@ -25,7 +25,7 @@ pub function upright(corners: [(f64, f64)], fw: i32, fh: i32, degrees: i32): (f6
   let least = 0.0;
   for n in 0..corners.len() {
     let (x, y) = shown.point(corners[n].0, corners[n].1);
-    if (n == 0 || x + y < least) {
+    if n == 0 || x + y < least {
       first = n;
       least = x + y;
     }
@@ -54,7 +54,7 @@ function halved(c: vision.Gray, g: vision.Gray): bool {
 // white paper. `flat` is the flat luma of the page, and `c` is the chroma
 // of the frame. None for chroma of a different size.
 function color_of(g: vision.Gray, flat: vision.Gray, c: Chroma, q: page.Quad): Option[vision.Color] {
-  if (!halved(c.cb, g) || !halved(c.cr, g)) {
+  if !halved(c.cb, g) || !halved(c.cr, g) {
     return None;
   }
   let half = page.Quad { corners: q.corners.map((at: (f64, f64)): (f64, f64) => (at.0 / 2.0, at.1 / 2.0)) };
@@ -69,7 +69,7 @@ function color_of(g: vision.Gray, flat: vision.Gray, c: Chroma, q: page.Quad): O
 // the frame has `chroma` of half its size. None for corners that are not a
 // quadrilateral.
 pub function page_of(g: vision.Gray, chroma: Option[Chroma], corners: [(f64, f64)], degrees: i32): Option[Page] {
-  if (corners.len() != 4) {
+  if corners.len() != 4 {
     return None;
   }
   let q = page.Quad { corners: upright(corners, g.width, g.height, degrees) };
@@ -101,7 +101,7 @@ function mean(p: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
 // when that is less.
 pub function small(p: Page, long: i32): draw.Image {
   let g = p.gray;
-  let planes = match (p.color) {
+  let planes = match p.color {
     Some(c) => [c.red, c.green, c.blue],
     None => [g, g, g],
   };
@@ -151,10 +151,10 @@ function color_image(p: Page): Option[pdf.Image] {
 // a file with color.
 function image_of(p: Page, ink: Ink): Option[pdf.Image] {
   let g = p.gray;
-  if (ink == Mono) {
+  if ink == Mono {
     return pdf.mono_image(g.width, g.height, g.pixels, INK);
   }
-  let colored = if (ink == Color) { color_image(p) } else { None };
+  let colored = if ink == Color { color_image(p) } else { None };
   return colored.or(pdf.gray_image(g.width, g.height, g.pixels));
 }
 

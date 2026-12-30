@@ -220,16 +220,16 @@ const AUDIO_FOLDERS: string[] = ["Music", "Podcasts", "Ringtones", "Alarms", "No
 // The collection of the MediaStore that holds the folder `dir`.
 function collection(e: jni.Env, c: bindings.Classes, dir: string): Result[bindings.Uri, jni.JavaError] {
   let top = dir.split("/")[0];
-  if (top == "Download") {
+  if top == "Download" {
     return c.media_store_downloads.get_content_uri(e, "external");
   }
-  if (top == "Pictures" || top == "DCIM") {
+  if top == "Pictures" || top == "DCIM" {
     return c.media_store_images_media.get_content_uri(e, "external");
   }
-  if (top == "Movies") {
+  if top == "Movies" {
     return c.media_store_video_media.get_content_uri(e, "external");
   }
-  if (AUDIO_FOLDERS.contains(top)) {
+  if AUDIO_FOLDERS.contains(top) {
     return c.media_store_audio_media.get_content_uri(e, "external");
   }
   return c.media_store_files.get_content_uri(e, "external");
@@ -237,7 +237,7 @@ function collection(e: jni.Env, c: bindings.Classes, dir: string): Result[bindin
 
 function fill(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, uri: bindings.Uri, bytes: [u8]): Result[bool, jni.JavaError] {
   let out = c.content_resolver.open_output_stream(e, resolver, uri, "w")?;
-  if (out.is_null()) {
+  if out.is_null() {
     return Ok(false);
   }
   let result = write_parts(e, c, out, bytes);
@@ -250,7 +250,7 @@ function fill(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolve
 function insert(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, name: string, mime: string, dir: string, bytes: [u8]): Result[bindings.Uri, jni.JavaError] {
   let none = bindings.Uri { ref: 0 as usize };
   let base = collection(e, c, dir)?;
-  if (base.is_null()) {
+  if base.is_null() {
     return Ok(none);
   }
   let values = c.content_values.new(e)?;
@@ -258,10 +258,10 @@ function insert(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResol
   c.content_values.put(e, values, "mime_type", mime)?;
   c.content_values.put(e, values, "relative_path", dir)?;
   let uri = c.content_resolver.insert(e, resolver, base, values)?;
-  if (uri.is_null()) {
+  if uri.is_null() {
     return Ok(none);
   }
-  if (fill(e, c, resolver, uri, bytes).unwrap_or(false)) {
+  if fill(e, c, resolver, uri, bytes).unwrap_or(false) {
     return Ok(uri);
   }
   let removed = c.content_resolver.delete(e, resolver, uri, None, jni.Object { ref: 0 as usize })?;
@@ -277,7 +277,7 @@ function add(e: jni.Env, context: bindings.Context, name: string, mime: string, 
 }
 
 pub function save(e: jni.Env, context: usize, name: string, mime: string, dir: string, bytes: [u8]): bool {
-  if (!jni.push_local_frame(e, 48)) {
+  if !jni.push_local_frame(e, 48) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -289,7 +289,7 @@ function send(e: jni.Env, activity: bindings.Activity, name: string, mime: strin
   defer c.release(e);
   let resolver = resolver_of(e, c, activity.as_context())?;
   let uri = insert(e, c, resolver, name, mime, dir, bytes)?;
-  if (uri.is_null()) {
+  if uri.is_null() {
     return Ok(false);
   }
   let intent = c.intent.new(e, "android.intent.action.SEND")?;
@@ -297,7 +297,7 @@ function send(e: jni.Env, activity: bindings.Activity, name: string, mime: strin
   let filled = c.intent.put_extra(e, intent, "android.intent.extra.STREAM", uri.as_parcelable())?;
   let flagged = c.intent.add_flags(e, intent, bindings.INTENT_FLAG_GRANT_READ_URI_PERMISSION)?;
   let chooser = c.intent.create_chooser(e, intent, bindings.CharSequence { ref: 0 as usize })?;
-  if (chooser.is_null()) {
+  if chooser.is_null() {
     return Ok(false);
   }
   c.activity.start_activity(e, activity, chooser)?;
@@ -306,7 +306,7 @@ function send(e: jni.Env, activity: bindings.Activity, name: string, mime: strin
 
 pub function share(ctx: usize, name: string, mime: string, dir: string, bytes: [u8]): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 48)) {
+  if !jni.push_local_frame(e, 48) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);

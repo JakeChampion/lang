@@ -20,7 +20,7 @@ function long_text(count: i32, at: i32, fact: string): string {
     for k in 0..100 {
       words = words.append("filler" + ((i * 7 + k) % 13).to_string());
     }
-    lines = lines.append(if (i == at) { fact + " " + words.join(" ") } else { words.join(" ") });
+    lines = lines.append(if i == at { fact + " " + words.join(" ") } else { words.join(" ") });
   }
   return lines.join("\n");
 }

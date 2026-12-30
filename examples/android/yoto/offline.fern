@@ -50,11 +50,11 @@ pub function empty(catalog: Catalog): State {
 }
 
 function safe_name(name: string): bool {
-  if (!name.starts_with(PREFIX) || !name.ends_with(".audio") || name.len() > 96) {
+  if !name.starts_with(PREFIX) || !name.ends_with(".audio") || name.len() > 96 {
     return false;
   }
   for c in name.bytes() {
-    if (!c.is_ascii_alphanumeric() && c != 45u8 && c != 95u8 && c != 46u8) {
+    if !c.is_ascii_alphanumeric() && c != 45u8 && c != 95u8 && c != 46u8 {
       return false;
     }
   }
@@ -64,7 +64,7 @@ function safe_name(name: string): bool {
 function decode_track(value: json.JsonValue): Option[Track] {
   let name = json.get[string](value, "name").unwrap_or("");
   let id = json.get[i64](value, "download").unwrap_or(-1i64);
-  if (id < 0i64 || !safe_name(name)) {
+  if id < 0i64 || !safe_name(name) {
     return None;
   }
   return Some(Track { id: id, name: name, title: json.get[string](value, "title").unwrap_or("Track"), chapter: json.get[string](value, "chapter").unwrap_or(""), key: json.get[string](value, "key").unwrap_or(""), art: json.get[string](value, "art").unwrap_or("") });
@@ -79,7 +79,7 @@ function decode_entry(value: json.JsonValue): Option[Entry] {
     };
     tracks = tracks.append(track);
   }
-  if (id.len() == 0 || tracks.len() == 0) {
+  if id.len() == 0 || tracks.len() == 0 {
     return None;
   }
   return Some(Entry { id: id, title: json.get[string](value, "title").unwrap_or("Untitled card"), creator: json.get[string](value, "creator").unwrap_or(""), tracks: tracks, ready: json.get[bool](value, "ready").unwrap_or(false), failed_at: json.get[i32](value, "failed").unwrap_or(-1), resume_from: json.get[i32](value, "resumeFrom").unwrap_or(-1), card: api.restore_card(json.get[json.JsonValue](value, "card").unwrap_or(json.JNull)) });
@@ -103,7 +103,7 @@ function encode_entry(entry: Entry): json.JsonValue {
 
 pub function load(store_dir: string, media_dir: string): Catalog {
   let blank = Catalog { dir: media_dir, entries: [], cleanup: [], note: "" };
-  if (store_dir.len() == 0 || media_dir.len() == 0) {
+  if store_dir.len() == 0 || media_dir.len() == 0 {
     return Catalog { ...blank, dir: "", note: "Download storage is unavailable." };
   }
   let Ok(store) = kv.open(store_dir + "/yoto-downloads") else {
@@ -125,7 +125,7 @@ pub function load(store_dir: string, media_dir: string): Catalog {
     for item in items {
       if let json.JNumber(raw) = item {
         let id = raw.parse[i64]().unwrap_or(-1i64);
-        if (id >= 0i64) {
+        if id >= 0i64 {
           cleanup = cleanup.append(id);
         }
       }
@@ -135,7 +135,7 @@ pub function load(store_dir: string, media_dir: string): Catalog {
 }
 
 pub function save(dir: string, entries: Entry[], cleanup: i64[]): bool {
-  if (dir.len() == 0) {
+  if dir.len() == 0 {
     return false;
   }
   let data = json.encode(json.JArray(entries.map(encode_entry)));
@@ -166,23 +166,23 @@ pub function picture(dir: string, address: string, online: bool): u8[] {
 }
 
 pub function picture_until(dir: string, address: string, online: bool, cancel: i32): u8[] {
-  if (dir.len() == 0) {
-    return if (online) { api.cover_bytes_until(address, cancel) } else { [] };
+  if dir.len() == 0 {
+    return if online { api.cover_bytes_until(address, cancel) } else { [] };
   }
   let key = base64.encode_url(crypto.sha256(address.bytes()));
   let path = dir + "/story-deck-art-" + key;
   if let Ok(data) = read_file_bytes(path) {
-    if (data.len() > 0 && data.len() <= 2000000) {
+    if data.len() > 0 && data.len() <= 2000000 {
       return data;
     }
   }
-  if (!online) {
+  if !online {
     return [];
   }
   let data = api.cover_bytes_until(address, cancel);
-  if (data.len() > 0) {
+  if data.len() > 0 {
     let temp = path + ".tmp";
-    if (write_file_bytes(temp, data).is_ok()) {
+    if write_file_bytes(temp, data).is_ok() {
       let moved = rename(temp, path);
     }
   }
@@ -191,7 +191,7 @@ pub function picture_until(dir: string, address: string, online: bool, cancel: i
 
 pub function saved(s: State, id: string): Option[Entry] {
   for entry in s.catalog.entries {
-    if (entry.id == id && entry.ready) {
+    if entry.id == id && entry.ready {
       return Some(entry);
     }
   }
@@ -200,7 +200,7 @@ pub function saved(s: State, id: string): Option[Entry] {
 
 function active(s: State): Option[Entry] {
   for entry in s.catalog.entries {
-    if (!entry.ready && entry.failed_at < 0) {
+    if !entry.ready && entry.failed_at < 0 {
       return Some(entry);
     }
   }
@@ -212,16 +212,16 @@ pub function busy(s: State): bool {
 }
 
 pub function contains(s: State, id: string): bool {
-  if (s.catalog.entries.any((entry: Entry): bool => entry.id == id)) {
+  if s.catalog.entries.any((entry: Entry): bool => entry.id == id) {
     return true;
   }
   if let Some(card) = s.fetching {
-    if (card.id == id) {
+    if card.id == id {
       return true;
     }
   }
   if let Some(install) = s.installing {
-    if (install.plan.id == id) {
+    if install.plan.id == id {
       return true;
     }
   }
@@ -229,12 +229,12 @@ pub function contains(s: State, id: string): bool {
 }
 
 pub function enqueue(s: State, cards: api.Card[]): State {
-  if (s.catalog.dir.len() == 0) {
+  if s.catalog.dir.len() == 0 {
     return State { ...s, note: "Download storage is unavailable." };
   }
-  let next = if (busy(s)) { s } else { State { ...s, note: "", failed: 0 } };
+  let next = if busy(s) { s } else { State { ...s, note: "", failed: 0 } };
   for card in cards {
-    if (!contains(next, card.id)) {
+    if !contains(next, card.id) {
       next = State { ...next, queue: next.queue.append(card) };
     }
   }
@@ -242,13 +242,13 @@ pub function enqueue(s: State, cards: api.Card[]): State {
 }
 
 pub function retry(s: State, id: string): State {
-  if (s.held.any((card: api.Card): bool => card.id == id)) {
+  if s.held.any((card: api.Card): bool => card.id == id) {
     return s;
   }
   let entry = s.catalog.entries.find((entry: Entry): bool => entry.id == id && entry.failed_at >= 0);
   if let Some(failed) = entry {
-    if (!s.queue.any((item: api.Card): bool => item.id == id) && !s.fetching.map((item: api.Card): bool => item.id == id).unwrap_or(false)
-      && !s.installing.map((item: Install): bool => item.plan.id == id).unwrap_or(false)) {
+    if !s.queue.any((item: api.Card): bool => item.id == id) && !s.fetching.map((item: api.Card): bool => item.id == id).unwrap_or(false)
+      && !s.installing.map((item: Install): bool => item.plan.id == id).unwrap_or(false) {
       return State { ...s, queue: s.queue.append(card(failed)), note: "", paused: false };
     }
   }
@@ -266,21 +266,21 @@ pub function current(s: State): Option[api.Card] {
 }
 
 pub function label(s: State, id: string): string {
-  if (s.held.any((item: api.Card): bool => item.id == id)) {
+  if s.held.any((item: api.Card): bool => item.id == id) {
     return "Paused";
   }
   if let Some(entry) = s.catalog.entries.find((item: Entry): bool => item.id == id) {
-    if (entry.ready) {
+    if entry.ready {
       return "Saved";
     }
-    if (entry.failed_at >= 0) {
+    if entry.failed_at >= 0 {
       return "Needs attention";
     }
   }
-  if (current(s).map((item: api.Card): bool => item.id == id).unwrap_or(false)) {
+  if current(s).map((item: api.Card): bool => item.id == id).unwrap_or(false) {
     return "Downloading";
   }
-  return if (s.queue.any((item: api.Card): bool => item.id == id)) { "Queued" } else { "" };
+  return if s.queue.any((item: api.Card): bool => item.id == id) { "Queued" } else { "" };
 }
 
 pub function hold(s: State, id: string): State {
@@ -288,8 +288,8 @@ pub function hold(s: State, id: string): State {
     return State { ...s, queue: s.queue.filter((item: api.Card): bool => item.id != id), held: s.held.append(item) };
   }
   if let Some(item) = current(s) {
-    if (item.id == id) {
-      if (active(s).is_some() && s.installing.is_none() && s.fetching.is_none()) {
+    if item.id == id {
+      if active(s).is_some() && s.installing.is_none() && s.fetching.is_none() {
         return State { ...s, action: Some(HoldActive(id)), held: s.held.append(item) };
       }
       let stopped = remove(s, id);
@@ -302,7 +302,7 @@ pub function hold(s: State, id: string): State {
 pub function restore_held(s: State, cards: api.Card[]): State {
   let next = State { ...s, held: cards };
   if let Some(entry) = active(next) {
-    if (cards.any((card: api.Card): bool => card.id == entry.id)) {
+    if cards.any((card: api.Card): bool => card.id == entry.id) {
       next = State { ...next, action: Some(HoldActive(entry.id)) };
     }
   }
@@ -310,7 +310,7 @@ pub function restore_held(s: State, cards: api.Card[]): State {
 }
 
 pub function repair(s: State, items: (string, i32)[]): State {
-  if (items.len() == 0) {
+  if items.len() == 0 {
     return s;
   }
   return State { ...s, action: Some(Repair(items)) };
@@ -319,7 +319,7 @@ pub function repair(s: State, items: (string, i32)[]): State {
 pub function resume_card(s: State, id: string): State {
   if let Some(item) = s.held.find((item: api.Card): bool => item.id == id) {
     let ready = State { ...s, held: s.held.filter((item: api.Card): bool => item.id != id) };
-    if (s.catalog.entries.any((entry: Entry): bool => entry.id == id && entry.failed_at >= 0)) {
+    if s.catalog.entries.any((entry: Entry): bool => entry.id == id && entry.failed_at >= 0) {
       return retry(ready, id);
     }
     return enqueue(ready, [item]);
@@ -348,7 +348,7 @@ pub function restore_pending(s: State, pending: api.Card[]): State {
   let next = s;
   for card in pending {
     if let Some(entry) = next.catalog.entries.find((item: Entry): bool => item.id == card.id) {
-      if (entry.failed_at >= 0) {
+      if entry.failed_at >= 0 {
         next = retry(next, card.id);
       }
     } else {
@@ -365,7 +365,7 @@ pub function has_failed(s: State): bool {
 pub function retry_on_wifi(s: State): State {
   let next = resume(s);
   for entry in s.catalog.entries {
-    if (entry.failed_at >= 0) {
+    if entry.failed_at >= 0 {
       next = retry(next, entry.id);
     }
   }
@@ -373,7 +373,7 @@ pub function retry_on_wifi(s: State): State {
 }
 
 pub function next(s: State): Option[api.Card] {
-  if (!s.paused && s.catalog.cleanup.len() == 0 && s.queue.len() > 0 && s.fetching.is_none() && s.installing.is_none() && active(s).is_none()) {
+  if !s.paused && s.catalog.cleanup.len() == 0 && s.queue.len() > 0 && s.fetching.is_none() && s.installing.is_none() && active(s).is_none() {
     return Some(s.queue[0]);
   }
   return None;
@@ -387,19 +387,19 @@ pub function received(s: State, revision: i64, result: Result[api.DownloadPlan, 
   let Some(card) = s.fetching else {
     return s;
   };
-  if (s.revision != revision) {
+  if s.revision != revision {
     return s;
   }
   let next = State { ...s, fetching: None };
-  match (result) {
+  match result {
     Ok(plan) => {
       let blank = Entry { id: plan.id, title: plan.title, creator: plan.creator, tracks: [], ready: false, failed_at: -1, resume_from: -1, card: plan.card };
       let entry = s.catalog.entries.find((entry: Entry): bool => entry.id == plan.id && entry.failed_at >= 0).unwrap_or(blank);
-      if (entry.resume_from >= 0) {
+      if entry.resume_from >= 0 {
         let count = entry.resume_from.min(entry.tracks.len()).min(plan.tracks.len());
         let good = entry.tracks.take(count);
         for i in 0..good.len() {
-          if (good[i].chapter != plan.tracks[i].chapter || good[i].key != plan.tracks[i].key) {
+          if good[i].chapter != plan.tracks[i].chapter || good[i].key != plan.tracks[i].key {
             return State { ...next, note: "The card changed. Remove this download and save the card again." };
           }
         }
@@ -409,7 +409,7 @@ pub function received(s: State, revision: i64, result: Result[api.DownloadPlan, 
       return State { ...next, installing: Some(setup), action: Some(Check) };
     },
     Err(error) => {
-      if (error.pause_index) {
+      if error.pause_index {
         return State { ...next, paused: !error.expired, queue: [card].concat(next.queue), note: error.message };
       }
       return State { ...next, failed: next.failed + 1, note: card.title + " · " + error.message };
@@ -418,7 +418,7 @@ pub function received(s: State, revision: i64, result: Result[api.DownloadPlan, 
 }
 
 pub function check(s: State): State {
-  if (s.action.is_none() && work_interval(s) >= 0) {
+  if s.action.is_none() && work_interval(s) >= 0 {
     return State { ...s, action: Some(Check) };
   }
   return s;
@@ -437,10 +437,10 @@ pub function resume(s: State): State {
 }
 
 pub function work_interval(s: State): i32 {
-  if (s.installing.is_some() || s.catalog.cleanup.len() > 0) {
+  if s.installing.is_some() || s.catalog.cleanup.len() > 0 {
     return 100;
   }
-  if (active(s).is_some()) {
+  if active(s).is_some() {
     return 750;
   }
   return -1;
@@ -451,13 +451,13 @@ pub function remove(s: State, id: string): State {
   let installing = s.installing.map((item: Install): bool => item.plan.id == id).unwrap_or(false);
   return State {
     ...s, action: Some(Remove(id)), queue: s.queue.filter((card: api.Card): bool => card.id != id), held: s.held.filter((card: api.Card): bool => card.id != id),
-    fetching: if (fetching) { None } else { s.fetching }, revision: if (fetching) { s.revision + 1i64 } else { s.revision },
-    installing: if (installing) { None } else { s.installing },
+    fetching: if fetching { None } else { s.fetching }, revision: if fetching { s.revision + 1i64 } else { s.revision },
+    installing: if installing { None } else { s.installing },
   };
 }
 
 function with_catalog(s: State, entries: Entry[], cleanup: i64[], output: Output): Result[State, string] {
-  if (!output.save(entries, cleanup)) {
+  if !output.save(entries, cleanup) {
     return Err("Could not save the download list.");
   }
   return Ok(State { ...s, catalog: Catalog { ...s.catalog, entries: entries, cleanup: cleanup } });
@@ -467,10 +467,10 @@ pub function enrich(s: State, cards: api.Card[], output: Output): State {
   let entries: Entry[] = [];
   let changed = false;
   for entry in s.catalog.entries {
-    if (entry.card.is_none()) {
+    if entry.card.is_none() {
       if let Some(info) = cards.find((card: api.Card): bool => card.id == entry.id) {
         let saved = card(entry);
-        let enriched = api.Card { ...info, tracks: if (info.indexed) { info.tracks } else { saved.tracks }, indexed: true };
+        let enriched = api.Card { ...info, tracks: if info.indexed { info.tracks } else { saved.tracks }, indexed: true };
         entries = entries.append(Entry { ...entry, card: Some(enriched) });
         changed = true;
         continue;
@@ -478,7 +478,7 @@ pub function enrich(s: State, cards: api.Card[], output: Output): State {
     }
     entries = entries.append(entry);
   }
-  if (changed) {
+  if changed {
     return with_catalog(s, entries, s.catalog.cleanup, output).unwrap_or(s);
   }
   return s;
@@ -488,11 +488,11 @@ function replace_track(s: State, setup: Install, output: Output): State {
   let entry = setup.entry;
   let plan = setup.plan;
   let i = entry.failed_at;
-  if (i >= entry.tracks.len() || plan.tracks.len() != entry.tracks.len()) {
+  if i >= entry.tracks.len() || plan.tracks.len() != entry.tracks.len() {
     return State { ...s, installing: None, note: "The card changed. Remove this download and save the card again." };
   }
   for j in 0..entry.tracks.len() {
-    if (plan.tracks[j].chapter != entry.tracks[j].chapter || plan.tracks[j].key != entry.tracks[j].key) {
+    if plan.tracks[j].chapter != entry.tracks[j].chapter || plan.tracks[j].key != entry.tracks[j].key {
       return State { ...s, installing: None, note: "The card changed. Remove this download and save the card again." };
     }
   }
@@ -500,12 +500,12 @@ function replace_track(s: State, setup: Install, output: Output): State {
   let previous = entry.tracks[i];
   let name = setup.prefix + i.to_string() + ".audio";
   let id = output.start(track.url, name, entry.title);
-  if (id < 0i64) {
+  if id < 0i64 {
     return State { ...s, installing: None, note: "Android could not retry " + track.title + "." };
   }
   let fixed = Entry { ...entry, failed_at: -1, card: plan.card, tracks: entry.tracks.with(i, Track { ...previous, id: id, name: name, art: track.art }) };
-  let entries = s.catalog.entries.map((item: Entry): Entry => if (item.id == entry.id) { fixed } else { item });
-  match (with_catalog(s, entries, s.catalog.cleanup.append(previous.id), output)) {
+  let entries = s.catalog.entries.map((item: Entry): Entry => if item.id == entry.id { fixed } else { item });
+  match with_catalog(s, entries, s.catalog.cleanup.append(previous.id), output) {
     Ok(next) => {
       return State { ...next, checked: 0, installing: None };
     },
@@ -517,7 +517,7 @@ function replace_track(s: State, setup: Install, output: Output): State {
 }
 
 function install(s: State, setup: Install, output: Output): State {
-  if (setup.entry.failed_at >= 0) {
+  if setup.entry.failed_at >= 0 {
     return replace_track(s, setup, output);
   }
   let entry = setup.entry;
@@ -528,7 +528,7 @@ function install(s: State, setup: Install, output: Output): State {
     let track = plan.tracks[i];
     let name = setup.prefix + i.to_string() + ".audio";
     let id = output.start(track.url, name, entry.title);
-    if (id < 0i64) {
+    if id < 0i64 {
       let removed = output.remove(ids);
       return State { ...s, installing: None, failed: s.failed + 1, note: "Android could not start the download for " + entry.title + "." };
     }
@@ -539,7 +539,7 @@ function install(s: State, setup: Install, output: Output): State {
   let pending = s.catalog.cleanup.concat(ids);
   let entries = s.catalog.entries;
   let installing = Some(Install { ...setup, entry: entry });
-  if (entry.tracks.len() == plan.tracks.len()) {
+  if entry.tracks.len() == plan.tracks.len() {
     let committed: Map[i64, bool] = map_new(entry.tracks.len());
     for track in entry.tracks {
       committed = committed.insert(track.id, true);
@@ -548,7 +548,7 @@ function install(s: State, setup: Install, output: Output): State {
     entries = entries.filter((item: Entry): bool => item.id != entry.id).append(entry);
     installing = None;
   }
-  match (with_catalog(s, entries, pending, output)) {
+  match with_catalog(s, entries, pending, output) {
     Ok(next) => {
       return State { ...next, installing: installing, checked: 0 };
     },
@@ -560,7 +560,7 @@ function install(s: State, setup: Install, output: Output): State {
 }
 
 function removed(s: State, entries: Entry[], output: Output): State {
-  if (entries.len() == 0) {
+  if entries.len() == 0 {
     return s;
   }
   let keep = s.catalog.entries.filter((entry: Entry): bool => !entries.any((drop: Entry): bool => drop.id == entry.id));
@@ -568,7 +568,7 @@ function removed(s: State, entries: Entry[], output: Output): State {
   for entry in entries {
     pending = pending.concat(entry.tracks.map((track: Track): i64 => track.id));
   }
-  match (with_catalog(s, keep, pending, output)) {
+  match with_catalog(s, keep, pending, output) {
     Ok(next) => {
       return next;
     },
@@ -584,9 +584,9 @@ function held_active(s: State, id: string, output: Output): State {
   };
   let count = s.checked.min((entry.tracks.len() - 1).max(0));
   let paused = Entry { ...entry, failed_at: count, resume_from: count };
-  let entries = s.catalog.entries.map((item: Entry): Entry => if (item.id == id) { paused } else { item });
+  let entries = s.catalog.entries.map((item: Entry): Entry => if item.id == id { paused } else { item });
   let cleanup = s.catalog.cleanup.concat(entry.tracks.drop(count).map((track: Track): i64 => track.id));
-  match (with_catalog(s, entries, cleanup, output)) {
+  match with_catalog(s, entries, cleanup, output) {
     Ok(next) => {
       return State { ...next, checked: 0, note: "" };
     },
@@ -605,7 +605,7 @@ function repair_ready(s: State, items: (string, i32)[], output: Output): State {
       repair_ids = repair_ids.append(id);
     }
   }
-  if (repair_ids.len() == 0) {
+  if repair_ids.len() == 0 {
     return s;
   }
   let Ok(next) = with_catalog(s, entries, s.catalog.cleanup, output) else {
@@ -622,8 +622,8 @@ function checked(s: State, output: Output): State {
     return install(s, setup, output);
   }
   let cleanup = s.catalog.cleanup;
-  if (cleanup.len() > 0) {
-    if (output.remove(cleanup.take(REMOVE_BATCH))) {
+  if cleanup.len() > 0 {
+    if output.remove(cleanup.take(REMOVE_BATCH)) {
       return with_catalog(s, s.catalog.entries, cleanup.drop(REMOVE_BATCH), output).unwrap_or(s);
     }
     return s;
@@ -635,22 +635,22 @@ function checked(s: State, output: Output): State {
   let limit = (n + BATCH).min(entry.tracks.len());
   for i in n..limit {
     let status = output.status(entry.tracks[i].id);
-    if (status == download.FAILED || status == download.GONE) {
+    if status == download.FAILED || status == download.GONE {
       let blocked = Entry { ...entry, failed_at: i };
-      let entries = s.catalog.entries.map((item: Entry): Entry => if (item.id == entry.id) { blocked } else { item });
+      let entries = s.catalog.entries.map((item: Entry): Entry => if item.id == entry.id { blocked } else { item });
       let saved = with_catalog(s, entries, cleanup, output).unwrap_or(s);
       return State { ...saved, checked: 0, failed: s.failed + 1, note: "Could not download " + entry.tracks[i].title + "." };
     }
-    if (status != download.DONE) {
+    if status != download.DONE {
       return State { ...s, checked: i };
     }
   }
-  if (limit < entry.tracks.len()) {
+  if limit < entry.tracks.len() {
     return State { ...s, checked: limit };
   }
   let ready = Entry { ...entry, ready: true };
-  let entries = s.catalog.entries.map((e: Entry): Entry => if (e.id == entry.id) { ready } else { e });
-  match (with_catalog(s, entries, cleanup, output)) {
+  let entries = s.catalog.entries.map((e: Entry): Entry => if e.id == entry.id { ready } else { e });
+  match with_catalog(s, entries, cleanup, output) {
     Ok(next) => {
       return State { ...next, checked: 0 };
     },
@@ -665,7 +665,7 @@ pub function apply(s: State, output: Output): State {
     return s;
   };
   let next = State { ...s, action: None };
-  match (action) {
+  match action {
     Check => {
       return checked(next, output);
     },
@@ -697,7 +697,7 @@ pub function message(s: State): string {
   if let Some(entry) = active(s) {
     return "Downloading " + entry.title + " · " + s.checked.to_string() + "/" + entry.tracks.len().to_string() + " tracks";
   }
-  if (s.failed > 1) {
+  if s.failed > 1 {
     return s.failed.to_string() + " downloads failed. " + s.note;
   }
   return s.note;
@@ -705,7 +705,7 @@ pub function message(s: State): string {
 
 pub function playlist(s: State, entry: Entry, from: i32): api.Stream[] {
   let tracks: api.Stream[] = [];
-  if (from < 0 || from >= entry.tracks.len() || s.catalog.dir.len() == 0) {
+  if from < 0 || from >= entry.tracks.len() || s.catalog.dir.len() == 0 {
     return tracks;
   }
   for track in entry.tracks.drop(from) {

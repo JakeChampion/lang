@@ -8,11 +8,11 @@ function main(): i32 {
     return 2;
   };
   let low = 4;
-  let high = if (n < low + 2) { low + 2 } else { n };
+  let high = if n < low + 2 { low + 2 } else { n };
   print(f"stretch tree of depth {high + 1} check: {binarytrees.check(binarytrees.make(0i64, high + 1))}");
   let long_lived = binarytrees.make(0i64, high);
   let depth = low;
-  while (depth <= high) {
+  while depth <= high {
     let iterations = 1i64 << (high - depth + low) as i64;
     print(f"{2i64 * iterations} trees of depth {depth} check: {binarytrees.sweep(iterations, depth)}");
     depth += 2;

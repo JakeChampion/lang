@@ -58,13 +58,13 @@ pub const CHUNK_BYTES: usize = 4096;
 pub struct Rng { dev: virtio.Device, q: virtio.Queue, buf: dma.Buffer }
 
 pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables): Option[Rng] {
-  if (dev.id != virtio.ID_ENTROPY) {
+  if dev.id != virtio.ID_ENTROPY {
     return None;
   }
   let Some(features) = dev.negotiate(0 as u32, virtio.FEATURE_VERSION_1_HIGH) else {
     return None;
   };
-  if ((features.high & virtio.FEATURE_VERSION_1_HIGH) == 0 as u32) {
+  if (features.high & virtio.FEATURE_VERSION_1_HIGH) == 0 as u32 {
     return None;
   }
   let Some(q) = dev.queue(0, 1, f, tables) else {
@@ -82,7 +82,7 @@ function (r: Rng) fill(): u8[] {
   r.buf.sync();
   r.q.set(0, r.buf.physical, CHUNK_BYTES as i32, virtio.DESC_WRITE, 0);
   r.q.submit(0);
-  while (r.q.pending() == 0) {}
+  while r.q.pending() == 0 {}
   let Some(done) = r.q.used() else {
     return [];
   };
@@ -90,7 +90,7 @@ function (r: Rng) fill(): u8[] {
   r.buf.sync();
   let out: u8[] = [];
   let i = 0;
-  while (i < done.len && i < CHUNK_BYTES as i32) {
+  while i < done.len && i < CHUNK_BYTES as i32 {
     out = out.append(raw.load_u8(r.buf.virtual + i as usize));
     i += 1;
   }
@@ -100,13 +100,13 @@ function (r: Rng) fill(): u8[] {
 // n random bytes from the device.
 pub function (r: Rng) read(n: i32): Option[u8[]] {
   let out: u8[] = [];
-  while (out.len() < n) {
+  while out.len() < n {
     let chunk = r.fill();
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       return None;
     }
     for b in chunk {
-      if (out.len() < n) {
+      if out.len() < n {
         out = out.append(b);
       }
     }

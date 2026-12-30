@@ -51,7 +51,7 @@ function test_contains(): test.TestOutcome {
 }
 
 function test_index_of(): test.TestOutcome {
-  match (cmp.index_of([10, 20, 30], 20)) {
+  match cmp.index_of([10, 20, 30], 20) {
     Some(i) => {
       return test.assert_eq(i, 1);
     },
@@ -62,7 +62,7 @@ function test_index_of(): test.TestOutcome {
 }
 
 function test_index_of_absent(): test.TestOutcome {
-  match (cmp.index_of([10, 20, 30], 99)) {
+  match cmp.index_of([10, 20, 30], 99) {
     Some(i) => {
       return test.fail("index_of expected None for absent value");
     },
@@ -102,7 +102,7 @@ function prefix_ordered[T: cmp.Ord](xs: T[], offset: i32): bool {
       let c = a.cmp(b);
       let wa = a.cmp_prefix(offset);
       let wb = b.cmp_prefix(offset);
-      if (c < 0 && wa > wb || c == 0 && wa != wb) {
+      if c < 0 && wa > wb || c == 0 && wa != wb {
         return false;
       }
     }
@@ -120,11 +120,11 @@ function test_integer_prefixes(): test.TestOutcome {
 
 function test_string_prefixes(): test.TestOutcome {
   let xs: string[] = ["", "a", "a\x00", "ab", "abcdefgh", "abcdefghi", "abcdefgz", "b", "é", "https://a/1", "https://a/10", "https://a/2"];
-  if (!prefix_ordered(xs, 0)) {
+  if !prefix_ordered(xs, 0) {
     return test.fail("offset 0");
   }
   let shared: string[] = ["https://a/1", "https://a/10", "https://a/2", "https://a/"];
-  if (!prefix_ordered(shared, 10)) {
+  if !prefix_ordered(shared, 10) {
     return test.fail("offset 10");
   }
   return test.assert_true("https://a/1".cmp_shared("https://a/2") == 10 && "ab".cmp_shared("abc") == 2 && "x".cmp_shared("y") == 0);

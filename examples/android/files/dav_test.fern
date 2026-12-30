@@ -15,7 +15,7 @@ function all(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function names(es: smb.Entry[]): string {
-  return es.map((e: smb.Entry): string => e.name + (if (e.dir) { "/" } else { ":" + e.size.to_string() }) + "@" + e.modified.to_string()).join(" ");
+  return es.map((e: smb.Entry): string => e.name + (if e.dir { "/" } else { ":" + e.size.to_string() }) + "@" + e.modified.to_string()).join(" ");
 }
 
 // The multistatus of the example of RFC 4918, 9.1.3, with a prefix D.

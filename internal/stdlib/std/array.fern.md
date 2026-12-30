@@ -109,7 +109,7 @@ pub function (arr: i32[]) abs_each(): i32[] {
   let n = arr.len();
   let out: i32[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(arr[i].abs());
     i += 1;
   }
@@ -118,17 +118,17 @@ pub function (arr: i32[]) abs_each(): i32[] {
 
 pub function (arr: i32[]) min_max(): Option[(i32, i32)] {
   let n = arr.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   let lo = arr[0];
   let hi = arr[0];
   let i = 1;
-  while (i < n) {
-    if (arr[i] < lo) {
+  while i < n {
+    if arr[i] < lo {
       lo = arr[i];
     }
-    if (arr[i] > hi) {
+    if arr[i] > hi {
       hi = arr[i];
     }
     i += 1;
@@ -139,8 +139,8 @@ pub function (arr: i32[]) min_max(): Option[(i32, i32)] {
 pub function (arr: i32[]) every_positive(): bool {
   let n = arr.len();
   let i = 0;
-  while (i < n) {
-    if (arr[i] <= 0) {
+  while i < n {
+    if arr[i] <= 0 {
       return false;
     }
     i += 1;
@@ -152,7 +152,7 @@ pub function (arr: i32[]) sum_squared(): i32 {
   let n = arr.len();
   let s = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     s = s + arr[i] * arr[i];
     i += 1;
   }
@@ -161,15 +161,15 @@ pub function (arr: i32[]) sum_squared(): i32 {
 
 pub function (arr: i32[]) mode(): Option[i32] {
   let n = arr.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   let best = arr[0];
   let best_count = 1;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let c = arr.count(arr[i]);
-    if (c > best_count) {
+    if c > best_count {
       best = arr[i];
       best_count = c;
     }
@@ -186,23 +186,23 @@ pub function (arr: i32[]) mode(): Option[i32] {
 // The result byte length must fit i32.
 pub function (arr: string[]) join(sep: string): string {
   let n = arr.len();
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
-  if (n == 1) {
+  if n == 1 {
     return arr[0];
   }
   let total = 0 as i64;
   let i = 0;
-  while (i < n) {
+  while i < n {
     total += arr[i].len() as i64;
     i += 1;
   }
   total = total + sep.len() as i64 * ((n - 1) as i64);
   let b = buf_new(__alloc_len(total));
   i = 0;
-  while (i < n) {
-    if (i > 0) {
+  while i < n {
+    if i > 0 {
       buf_push(b, sep);
     }
     buf_push(b, arr[i]);
@@ -217,8 +217,8 @@ pub function (arr: string[]) filter_non_empty(): string[] {
   let n = arr.len();
   let out: string[] = [];
   let i = 0;
-  while (i < n) {
-    if (arr[i].len() > 0) {
+  while i < n {
+    if arr[i].len() > 0 {
       out = out.append(arr[i]);
     }
     i += 1;
@@ -230,8 +230,8 @@ pub function (arr: string[]) count_non_empty(): i32 {
   let n = arr.len();
   let c = 0;
   let i = 0;
-  while (i < n) {
-    if (arr[i].len() > 0) {
+  while i < n {
+    if arr[i].len() > 0 {
       c += 1;
     }
     i += 1;
@@ -243,8 +243,8 @@ pub function (arr: string[]) distinct_count(): i32 {
   let n = arr.len();
   let seen: string[] = [];
   let i = 0;
-  while (i < n) {
-    if (!cmp.contains(seen, arr[i])) {
+  while i < n {
+    if !cmp.contains(seen, arr[i]) {
       seen = seen.append(arr[i]);
     }
     i += 1;
@@ -254,13 +254,13 @@ pub function (arr: string[]) distinct_count(): i32 {
 
 pub function (arr: string[]) max_by_len(): Option[string] {
   let n = arr.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   let best = arr[0];
   let i = 1;
-  while (i < n) {
-    if (arr[i].len() > best.len()) {
+  while i < n {
+    if arr[i].len() > best.len() {
       best = arr[i];
     }
     i += 1;
@@ -270,13 +270,13 @@ pub function (arr: string[]) max_by_len(): Option[string] {
 
 pub function (arr: string[]) min_by_len(): Option[string] {
   let n = arr.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   let best = arr[0];
   let i = 1;
-  while (i < n) {
-    if (arr[i].len() < best.len()) {
+  while i < n {
+    if arr[i].len() < best.len() {
       best = arr[i];
     }
     i += 1;
@@ -288,7 +288,7 @@ pub function (arr: string[]) sum_lens(): i32 {
   let n = arr.len();
   let s = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     s += arr[i].len();
     i += 1;
   }
@@ -298,8 +298,8 @@ pub function (arr: string[]) sum_lens(): i32 {
 pub function (arr: string[]) all_non_empty(): bool {
   let n = arr.len();
   let i = 0;
-  while (i < n) {
-    if (arr[i].len() == 0) {
+  while i < n {
+    if arr[i].len() == 0 {
       return false;
     }
     i += 1;
@@ -310,8 +310,8 @@ pub function (arr: string[]) all_non_empty(): bool {
 pub function (arr: string[]) any_contains(needle: string): bool {
   let n = arr.len();
   let i = 0;
-  while (i < n) {
-    if (arr[i].contains(needle)) {
+  while i < n {
+    if arr[i].contains(needle) {
       return true;
     }
     i += 1;
@@ -327,8 +327,8 @@ pub function (arr: string[]) any_contains(needle: string): bool {
 pub function (arr: string[]) all_starts_with(prefix: string): bool {
   let n = arr.len();
   let i = 0;
-  while (i < n) {
-    if (!arr[i].starts_with(prefix)) {
+  while i < n {
+    if !arr[i].starts_with(prefix) {
       return false;
     }
     i += 1;
@@ -339,8 +339,8 @@ pub function (arr: string[]) all_starts_with(prefix: string): bool {
 pub function (arr: string[]) all_ends_with(suffix: string): bool {
   let n = arr.len();
   let i = 0;
-  while (i < n) {
-    if (!arr[i].ends_with(suffix)) {
+  while i < n {
+    if !arr[i].ends_with(suffix) {
       return false;
     }
     i += 1;
@@ -351,35 +351,35 @@ pub function (arr: string[]) all_ends_with(suffix: string): bool {
 // The result byte length must fit i32.
 pub function (arr: string[]) join_with_last(sep: string, last_sep: string): string {
   let n = arr.len();
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
-  if (n == 1) {
+  if n == 1 {
     return arr[0];
   }
   let total = 0 as i64;
   let i = 0;
-  while (i < n) {
+  while i < n {
     total += arr[i].len() as i64;
     i += 1;
   }
   total = total + sep.len() as i64 * ((n - 2) as i64) + last_sep.len() as i64;
   let size = __alloc_len(total);
-  if (n == 2) {
+  if n == 2 {
     return arr[0] + last_sep + arr[1];
   }
   let buf = __alloc_u8(size);
   let pos = 0;
   i = 0;
-  while (i < n) {
-    if (i > 0) {
+  while i < n {
+    if i > 0 {
       let sp = sep;
-      if (i == n - 1) {
+      if i == n - 1 {
         sp = last_sep;
       }
       let spl = sp.len();
       let j = 0;
-      while (j < spl) {
+      while j < spl {
         buf = buf.with(pos, sp[j] as u8);
         pos += 1;
         j += 1;
@@ -388,7 +388,7 @@ pub function (arr: string[]) join_with_last(sep: string, last_sep: string): stri
     let e = arr[i];
     let el = e.len();
     let k = 0;
-    while (k < el) {
+    while k < el {
       buf = buf.with(pos, e[k] as u8);
       pos += 1;
       k += 1;
@@ -404,7 +404,7 @@ pub function (arr: i32[]) sum_abs(): i32 {
   let n = arr.len();
   let s = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     s += arr[i].abs();
     i += 1;
   }
@@ -414,8 +414,8 @@ pub function (arr: i32[]) sum_abs(): i32 {
 pub function (arr: i32[]) all_zero(): bool {
   let n = arr.len();
   let i = 0;
-  while (i < n) {
-    if (arr[i] != 0) {
+  while i < n {
+    if arr[i] != 0 {
       return false;
     }
     i += 1;
@@ -426,8 +426,8 @@ pub function (arr: i32[]) all_zero(): bool {
 pub function (arr: string[]) all_eq_str(target: string): bool {
   let n = arr.len();
   let i = 0;
-  while (i < n) {
-    if (arr[i] != target) {
+  while i < n {
+    if arr[i] != target {
       return false;
     }
     i += 1;
@@ -441,7 +441,7 @@ pub function (arr: string[]) all_eq_str(target: string): bool {
 ```fern
 <<6 pub function (arr: f64[]) stddev(): Option[f64]>>=
 pub function (arr: f64[]) stddev(): Option[f64] {
-  match (arr.variance()) {
+  match arr.variance() {
     Some(v) => {
       return Some(__sqrt_f64(v));
     },
@@ -455,7 +455,7 @@ pub function (arr: f64[]) norm(): f64 {
   let n = arr.len();
   let s: f64 = 0.0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     s = s + arr[i] * arr[i];
     i += 1;
   }
@@ -465,12 +465,12 @@ pub function (arr: f64[]) norm(): f64 {
 pub function (a: f64[]) distance(b: f64[]): f64 {
   let n = a.len();
   let m = b.len();
-  if (m < n) {
+  if m < n {
     n = m;
   }
   let s: f64 = 0.0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let d = a[i] - b[i];
     s = s + d * d;
     i += 1;
@@ -480,13 +480,13 @@ pub function (a: f64[]) distance(b: f64[]): f64 {
 
 pub function (arr: f64[]) normalize(): f64[] {
   let mag = arr.norm();
-  if (mag == 0.0) {
+  if mag == 0.0 {
     return arr;
   }
   let out: f64[] = [];
   let n = arr.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(arr[i] / mag);
     i += 1;
   }
@@ -516,7 +516,7 @@ pub function (xs: T[]) is_empty(): bool {
 <<7 pub function (xs: T[]) first(): Option[T]>>=
 // The first element, or None when the array is empty.
 pub function (xs: T[]) first(): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   return Some(xs[0]);
@@ -524,14 +524,14 @@ pub function (xs: T[]) first(): Option[T] {
 
 pub function (xs: T[]) last(): Option[T] {
   let n = xs.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   return Some(xs[n - 1]);
 }
 
 pub function (xs: T[]) get(i: i32): Option[T] {
-  if (i < 0 || i >= xs.len()) {
+  if i < 0 || i >= xs.len() {
     return None;
   }
   return Some(xs[i]);
@@ -548,7 +548,7 @@ pub function (xs: T[]) map[U](f: (T) => U): U[] {
 pub function (xs: T[]) filter(keep: (T) => bool): T[] {
   let out: T[] = [];
   for x in xs {
-    if (keep(x)) {
+    if keep(x) {
       out = out.append(x);
     }
   }
@@ -565,7 +565,7 @@ pub function (xs: T[]) fold[A](init: A, f: (A, T) => A): A {
 
 pub function (xs: T[]) any(pred: (T) => bool): bool {
   for x in xs {
-    if (pred(x)) {
+    if pred(x) {
       return true;
     }
   }
@@ -574,7 +574,7 @@ pub function (xs: T[]) any(pred: (T) => bool): bool {
 
 pub function (xs: T[]) all(pred: (T) => bool): bool {
   for x in xs {
-    if (!pred(x)) {
+    if !pred(x) {
       return false;
     }
   }
@@ -583,7 +583,7 @@ pub function (xs: T[]) all(pred: (T) => bool): bool {
 
 pub function (xs: T[]) none(pred: (T) => bool): bool {
   for x in xs {
-    if (pred(x)) {
+    if pred(x) {
       return false;
     }
   }
@@ -592,7 +592,7 @@ pub function (xs: T[]) none(pred: (T) => bool): bool {
 
 pub function (xs: T[]) find(pred: (T) => bool): Option[T] {
   for x in xs {
-    if (pred(x)) {
+    if pred(x) {
       return Some(x);
     }
   }
@@ -601,8 +601,8 @@ pub function (xs: T[]) find(pred: (T) => bool): Option[T] {
 
 pub function (xs: T[]) find_last(pred: (T) => bool): Option[T] {
   let i = xs.len() - 1;
-  while (i >= 0) {
-    if (pred(xs[i])) {
+  while i >= 0 {
+    if pred(xs[i]) {
       return Some(xs[i]);
     }
     i -= 1;
@@ -612,7 +612,7 @@ pub function (xs: T[]) find_last(pred: (T) => bool): Option[T] {
 
 pub function (xs: T[]) find_map[U](f: (T) => Option[U]): Option[U] {
   for x in xs {
-    match (f(x)) {
+    match f(x) {
       Some(v) => {
         return Some(v);
       },
@@ -623,15 +623,15 @@ pub function (xs: T[]) find_map[U](f: (T) => Option[U]): Option[U] {
 }
 
 pub function (xs: T[]) max_by_key[K: cmp.Ord](key: (T) => K): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let best = xs[0];
   let best_k = key(best);
   let i = 1;
-  while (i < xs.len()) {
+  while i < xs.len() {
     let k = key(xs[i]);
-    if (k.cmp(best_k) > 0) {
+    if k.cmp(best_k) > 0 {
       best = xs[i];
       best_k = k;
     }
@@ -646,15 +646,15 @@ pub function (xs: T[]) max_by_key[K: cmp.Ord](key: (T) => K): Option[T] {
 ```fern
 <<8 pub function (xs: T[]) min_by_key[K: cmp.Ord](key: (T)>>=
 pub function (xs: T[]) min_by_key[K: cmp.Ord](key: (T) => K): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let best = xs[0];
   let best_k = key(best);
   let i = 1;
-  while (i < xs.len()) {
+  while i < xs.len() {
     let k = key(xs[i]);
-    if (k.cmp(best_k) < 0) {
+    if k.cmp(best_k) < 0 {
       best = xs[i];
       best_k = k;
     }
@@ -664,13 +664,13 @@ pub function (xs: T[]) min_by_key[K: cmp.Ord](key: (T) => K): Option[T] {
 }
 
 pub function (xs: (T: cmp.Ord)[]) max_index(): Option[i32] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let best = 0;
   let i = 1;
-  while (i < xs.len()) {
-    if (xs[i].cmp(xs[best]) > 0) {
+  while i < xs.len() {
+    if xs[i].cmp(xs[best]) > 0 {
       best = i;
     }
     i += 1;
@@ -679,13 +679,13 @@ pub function (xs: (T: cmp.Ord)[]) max_index(): Option[i32] {
 }
 
 pub function (xs: (T: cmp.Ord)[]) min_index(): Option[i32] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let best = 0;
   let i = 1;
-  while (i < xs.len()) {
-    if (xs[i].cmp(xs[best]) < 0) {
+  while i < xs.len() {
+    if xs[i].cmp(xs[best]) < 0 {
       best = i;
     }
     i += 1;
@@ -695,13 +695,13 @@ pub function (xs: (T: cmp.Ord)[]) min_index(): Option[i32] {
 
 pub function (xs: (T: cmp.Ord)[]) running_max(): T[] {
   let out: T[] = [];
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return out;
   }
   let best = xs[0];
   let i = 0;
-  while (i < xs.len()) {
-    if (xs[i].cmp(best) > 0) {
+  while i < xs.len() {
+    if xs[i].cmp(best) > 0 {
       best = xs[i];
     }
     out = out.append(best);
@@ -712,13 +712,13 @@ pub function (xs: (T: cmp.Ord)[]) running_max(): T[] {
 
 pub function (xs: (T: cmp.Ord)[]) running_min(): T[] {
   let out: T[] = [];
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return out;
   }
   let best = xs[0];
   let i = 0;
-  while (i < xs.len()) {
-    if (xs[i].cmp(best) < 0) {
+  while i < xs.len() {
+    if xs[i].cmp(best) < 0 {
       best = xs[i];
     }
     out = out.append(best);
@@ -728,13 +728,13 @@ pub function (xs: (T: cmp.Ord)[]) running_min(): T[] {
 }
 
 pub function (xs: T[]) max_by(cmp: (T, T) => i32): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let best = xs[0];
   let i = 1;
-  while (i < xs.len()) {
-    if (cmp(xs[i], best) > 0) {
+  while i < xs.len() {
+    if cmp(xs[i], best) > 0 {
       best = xs[i];
     }
     i += 1;
@@ -743,13 +743,13 @@ pub function (xs: T[]) max_by(cmp: (T, T) => i32): Option[T] {
 }
 
 pub function (xs: T[]) min_by(cmp: (T, T) => i32): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let best = xs[0];
   let i = 1;
-  while (i < xs.len()) {
-    if (cmp(xs[i], best) < 0) {
+  while i < xs.len() {
+    if cmp(xs[i], best) < 0 {
       best = xs[i];
     }
     i += 1;
@@ -759,8 +759,8 @@ pub function (xs: T[]) min_by(cmp: (T, T) => i32): Option[T] {
 
 pub function (xs: T[]) position(pred: (T) => bool): Option[i32] {
   let i = 0;
-  while (i < xs.len()) {
-    if (pred(xs[i])) {
+  while i < xs.len() {
+    if pred(xs[i]) {
       return Some(i);
     }
     i += 1;
@@ -771,8 +771,8 @@ pub function (xs: T[]) position(pred: (T) => bool): Option[i32] {
 pub function (xs: T[]) find_indices(pred: (T) => bool): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < xs.len()) {
-    if (pred(xs[i])) {
+  while i < xs.len() {
+    if pred(xs[i]) {
       out = out.append(i);
     }
     i += 1;
@@ -787,8 +787,8 @@ pub function (xs: T[]) find_indices(pred: (T) => bool): i32[] {
 <<9 pub function (xs: T[]) rposition(pred: (T)>>=
 pub function (xs: T[]) rposition(pred: (T) => bool): Option[i32] {
   let i = xs.len() - 1;
-  while (i >= 0) {
-    if (pred(xs[i])) {
+  while i >= 0 {
+    if pred(xs[i]) {
       return Some(i);
     }
     i -= 1;
@@ -799,8 +799,8 @@ pub function (xs: T[]) rposition(pred: (T) => bool): Option[i32] {
 pub function (xs: T[]) count_where(pred: (T) => bool): i32 {
   let c = 0;
   let i = 0;
-  while (i < xs.len()) {
-    if (pred(xs[i])) {
+  while i < xs.len() {
+    if pred(xs[i]) {
       c += 1;
     }
     i += 1;
@@ -811,7 +811,7 @@ pub function (xs: T[]) count_where(pred: (T) => bool): i32 {
 pub function (xs: T[]) sum_by(key: (T) => i32): i32 {
   let total = 0;
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     total += key(xs[i]);
     i += 1;
   }
@@ -821,7 +821,7 @@ pub function (xs: T[]) sum_by(key: (T) => i32): i32 {
 pub function (xs: T[]) take_while(pred: (T) => bool): T[] {
   let out: T[] = [];
   let i = 0;
-  while (i < xs.len() && pred(xs[i])) {
+  while i < xs.len() && pred(xs[i]) {
     out = out.append(xs[i]);
     i += 1;
   }
@@ -830,11 +830,11 @@ pub function (xs: T[]) take_while(pred: (T) => bool): T[] {
 
 pub function (xs: T[]) drop_while(pred: (T) => bool): T[] {
   let i = 0;
-  while (i < xs.len() && pred(xs[i])) {
+  while i < xs.len() && pred(xs[i]) {
     i += 1;
   }
   let out: T[] = [];
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.append(xs[i]);
     i += 1;
   }
@@ -854,7 +854,7 @@ pub function (xs: T[]) enumerate(): (i32, T)[] {
 pub function (xs: T[]) reverse(): T[] {
   let out: T[] = [];
   let i = xs.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.append(xs[i]);
     i -= 1;
   }
@@ -864,12 +864,12 @@ pub function (xs: T[]) reverse(): T[] {
 pub function (xs: T[]) rotate_left(n: i32): T[] {
   let len = xs.len();
   let out: T[] = [];
-  if (len == 0) {
+  if len == 0 {
     return out;
   }
   let sh = (n % len + len) % len;
   let i = 0;
-  while (i < len) {
+  while i < len {
     out = out.append(xs[(i + sh) % len]);
     i += 1;
   }
@@ -878,7 +878,7 @@ pub function (xs: T[]) rotate_left(n: i32): T[] {
 
 pub function (xs: T[]) rotate_right(n: i32): T[] {
   let len = xs.len();
-  if (len == 0) {
+  if len == 0 {
     return [];
   }
   let shift = n % len;
@@ -889,7 +889,7 @@ pub function (xs: T[]) rotate_right(n: i32): T[] {
 // between the two keep their order. An index outside `xs` gives `xs`.
 pub function (xs: T[]) moved(from: i32, to: i32): T[] {
   let n = xs.len();
-  if (from < 0 || from >= n || to < 0 || to >= n) {
+  if from < 0 || from >= n || to < 0 || to >= n {
     return xs;
   }
   let rest = xs.slice(0, from).concat(xs.slice(from + 1, n));
@@ -917,11 +917,11 @@ function storage_bytes[T](xs: T[]): i32 {
 // transfer its array without an extra allocation for the inlined branches.
 @noinline
 pub function (own xs: T[]) bounded(max_bytes: i32): T[] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return [];
   }
   let size = storage_bytes(xs);
-  if (size >= 0 && size - 8 <= max_bytes.max(0)) {
+  if size >= 0 && size - 8 <= max_bytes.max(0) {
     return xs;
   }
   return xs.clone();
@@ -930,10 +930,10 @@ pub function (own xs: T[]) bounded(max_bytes: i32): T[] {
 pub function (xs: T[]) drop(n: i32): T[] {
   let out: T[] = [];
   let i = n;
-  if (i < 0) {
+  if i < 0 {
     i = 0;
   }
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.append(xs[i]);
     i += 1;
   }
@@ -946,11 +946,11 @@ pub function (own xs: T[]) swap_at(i: i32, own v: T): (T, T[]) {
 }
 
 pub function (xs: T[]) take_last(n: i32): T[] {
-  if (n <= 0) {
+  if n <= 0 {
     return [];
   }
   let start = xs.len() - n;
-  if (start < 0) {
+  if start < 0 {
     start = 0;
   }
   return xs.slice(start, xs.len());
@@ -962,7 +962,7 @@ pub function (xs: T[]) take_last(n: i32): T[] {
 ```fern
 <<10 pub function (xs: T[]) drop_last(n: i32): T[]>>=
 pub function (xs: T[]) drop_last(n: i32): T[] {
-  if (n <= 0) {
+  if n <= 0 {
     return xs.truncate(xs.len());
   }
   return xs.truncate(xs.len() - n);
@@ -971,15 +971,15 @@ pub function (xs: T[]) drop_last(n: i32): T[] {
 pub function (xs: T[]) slice(start: i32, end: i32): T[] {
   let lo = start;
   let hi = end;
-  if (lo < 0) {
+  if lo < 0 {
     lo = 0;
   }
-  if (hi > xs.len()) {
+  if hi > xs.len() {
     hi = xs.len();
   }
   let out: T[] = [];
   let i = lo;
-  while (i < hi) {
+  while i < hi {
     out = out.append(xs[i]);
     i += 1;
   }
@@ -989,14 +989,14 @@ pub function (xs: T[]) slice(start: i32, end: i32): T[] {
 // Return no chunks when size is zero or negative, including for a nonempty array.
 pub function (xs: T[]) chunks(size: i32): T[][] {
   let out: T[][] = [];
-  if (size <= 0) {
+  if size <= 0 {
     return out;
   }
   let n = xs.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     let hi = i + size;
-    if (hi > n) {
+    if hi > n {
       hi = n;
     }
     out = out.append(xs.slice(i, hi));
@@ -1007,12 +1007,12 @@ pub function (xs: T[]) chunks(size: i32): T[][] {
 
 pub function (xs: T[]) chunks_exact(size: i32): T[][] {
   let out: T[][] = [];
-  if (size <= 0) {
+  if size <= 0 {
     return out;
   }
   let n = xs.len();
   let i = 0;
-  while (i + size <= n) {
+  while i + size <= n {
     out = out.append(xs.slice(i, i + size));
     i += size;
   }
@@ -1021,12 +1021,12 @@ pub function (xs: T[]) chunks_exact(size: i32): T[][] {
 
 pub function (xs: T[]) windows(size: i32): T[][] {
   let out: T[][] = [];
-  if (size <= 0) {
+  if size <= 0 {
     return out;
   }
   let n = xs.len();
   let i = 0;
-  while (i + size <= n) {
+  while i + size <= n {
     out = out.append(xs.slice(i, i + size));
     i += 1;
   }
@@ -1044,11 +1044,11 @@ pub function (xs: T[]) concat(other: [T]): T[] {
 pub function (xs: T[]) zip[U](other: U[]): (T, U)[] {
   let out: (T, U)[] = [];
   let n = xs.len();
-  if (other.len() < n) {
+  if other.len() < n {
     n = other.len();
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append((xs[i], other[i]));
     i += 1;
   }
@@ -1079,7 +1079,7 @@ pub function (xs: T[]) partition(pred: (T) => bool): (T[], T[]) {
   let kept: T[] = [];
   let rejected: T[] = [];
   for x in xs {
-    if (pred(x)) {
+    if pred(x) {
       kept = kept.append(x);
     } else {
       rejected = rejected.append(x);
@@ -1107,8 +1107,8 @@ pub function (xs: T[]) intersperse(sep: T): T[] {
   let out: T[] = [];
   let i = 0;
   let n = xs.len();
-  while (i < n) {
-    if (i > 0) {
+  while i < n {
+    if i > 0 {
       out = out.append(sep);
     }
     out = out.append(xs[i]);
@@ -1119,11 +1119,11 @@ pub function (xs: T[]) intersperse(sep: T): T[] {
 
 pub function (xs: T[]) step_by(n: i32): T[] {
   let out: T[] = [];
-  if (n <= 0) {
+  if n <= 0 {
     return out;
   }
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.append(xs[i]);
     i += n;
   }
@@ -1131,12 +1131,12 @@ pub function (xs: T[]) step_by(n: i32): T[] {
 }
 
 pub function (xs: T[]) reduce(f: (T, T) => T): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let acc = xs[0];
   let i = 1;
-  while (i < xs.len()) {
+  while i < xs.len() {
     acc = f(acc, xs[i]);
     i += 1;
   }
@@ -1146,13 +1146,13 @@ pub function (xs: T[]) reduce(f: (T, T) => T): Option[T] {
 pub function (xs: (T: cmp.Ord)[]) binary_search(target: T): Option[i32] {
   let lo = 0;
   let hi = xs.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
     let c = xs[mid].cmp(target);
-    if (c == 0) {
+    if c == 0 {
       return Some(mid);
     }
-    if (c < 0) {
+    if c < 0 {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -1163,12 +1163,12 @@ pub function (xs: (T: cmp.Ord)[]) binary_search(target: T): Option[i32] {
 
 pub function (xs: (T: cmp.Eq)[]) all_equal(): bool {
   let n = xs.len();
-  if (n < 2) {
+  if n < 2 {
     return true;
   }
   let i = 1;
-  while (i < n) {
-    if (!xs[i].eq(xs[0])) {
+  while i < n {
+    if !xs[i].eq(xs[0]) {
       return false;
     }
     i += 1;
@@ -1179,8 +1179,8 @@ pub function (xs: (T: cmp.Eq)[]) all_equal(): bool {
 pub function (xs: (T: cmp.Eq)[]) dedup(): T[] {
   let out: T[] = [];
   let i = 0;
-  while (i < xs.len()) {
-    if (i == 0 || !xs[i].eq(xs[i - 1])) {
+  while i < xs.len() {
+    if i == 0 || !xs[i].eq(xs[i - 1]) {
       out = out.append(xs[i]);
     }
     i += 1;
@@ -1191,7 +1191,7 @@ pub function (xs: (T: cmp.Eq)[]) dedup(): T[] {
 pub function (xs: (T: cmp.Eq)[]) count(target: T): i32 {
   let c = 0;
   for x in xs {
-    if (x.eq(target)) {
+    if x.eq(target) {
       c += 1;
     }
   }
@@ -1201,12 +1201,12 @@ pub function (xs: (T: cmp.Eq)[]) count(target: T): i32 {
 pub function (a: (T: cmp.Eq)[]) union(b: T[]): T[] {
   let out: T[] = [];
   for x in a {
-    if (!cmp.contains(out, x)) {
+    if !cmp.contains(out, x) {
       out = out.append(x);
     }
   }
   for y in b {
-    if (!cmp.contains(out, y)) {
+    if !cmp.contains(out, y) {
       out = out.append(y);
     }
   }
@@ -1216,7 +1216,7 @@ pub function (a: (T: cmp.Eq)[]) union(b: T[]): T[] {
 pub function (a: (T: cmp.Eq)[]) intersection(b: T[]): T[] {
   let out: T[] = [];
   for x in a {
-    if (cmp.contains(b, x) && !cmp.contains(out, x)) {
+    if cmp.contains(b, x) && !cmp.contains(out, x) {
       out = out.append(x);
     }
   }
@@ -1231,7 +1231,7 @@ pub function (a: (T: cmp.Eq)[]) intersection(b: T[]): T[] {
 pub function (a: (T: cmp.Eq)[]) difference(b: T[]): T[] {
   let out: T[] = [];
   for x in a {
-    if (!cmp.contains(b, x) && !cmp.contains(out, x)) {
+    if !cmp.contains(b, x) && !cmp.contains(out, x) {
       out = out.append(x);
     }
   }
@@ -1240,8 +1240,8 @@ pub function (a: (T: cmp.Eq)[]) difference(b: T[]): T[] {
 
 pub function (xs: (T: cmp.Eq)[]) index_of_last(target: T): Option[i32] {
   let i = xs.len() - 1;
-  while (i >= 0) {
-    if (xs[i].eq(target)) {
+  while i >= 0 {
+    if xs[i].eq(target) {
       return Some(i);
     }
     i -= 1;
@@ -1250,12 +1250,12 @@ pub function (xs: (T: cmp.Eq)[]) index_of_last(target: T): Option[i32] {
 }
 
 pub function (xs: (T: cmp.Eq)[]) starts_with(prefix: T[]): bool {
-  if (prefix.len() > xs.len()) {
+  if prefix.len() > xs.len() {
     return false;
   }
   let i = 0;
-  while (i < prefix.len()) {
-    if (!xs[i].eq(prefix[i])) {
+  while i < prefix.len() {
+    if !xs[i].eq(prefix[i]) {
       return false;
     }
     i += 1;
@@ -1266,12 +1266,12 @@ pub function (xs: (T: cmp.Eq)[]) starts_with(prefix: T[]): bool {
 pub function (xs: (T: cmp.Eq)[]) ends_with(suffix: T[]): bool {
   let n = xs.len();
   let m = suffix.len();
-  if (m > n) {
+  if m > n {
     return false;
   }
   let i = 0;
-  while (i < m) {
-    if (!xs[n - m + i].eq(suffix[i])) {
+  while i < m {
+    if !xs[n - m + i].eq(suffix[i]) {
       return false;
     }
     i += 1;
@@ -1331,7 +1331,7 @@ function __count[T: ops.Add + ops.Zero + ops.One](xs: T[]): T {
 
 // The mean, summed in T as sum is, so an integer sum wraps; None when empty.
 pub function (xs: (T: ops.Add + ops.Div + ops.Zero + ops.One)[]) avg(): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   return Some(xs.sum().div(__count(xs)));
@@ -1339,7 +1339,7 @@ pub function (xs: (T: ops.Add + ops.Div + ops.Zero + ops.One)[]) avg(): Option[T
 
 // The population variance; None when empty.
 pub function (xs: (T: ops.Num + ops.Zero + ops.One)[]) variance(): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let n = __count(xs);
@@ -1356,11 +1356,11 @@ pub function (xs: (T: ops.Num + ops.Zero + ops.One)[]) variance(): Option[T] {
 // elements when the length is even; integers truncate.
 pub function (xs: (T: cmp.Ord + ops.Add + ops.Div + ops.One)[]) median(): Option[T] {
   let n = xs.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   let sorted = cmp.sort(xs);
-  if (n % 2 == 1) {
+  if n % 2 == 1 {
     return Some(sorted[n / 2]);
   }
   let two = T.one().add(T.one());
@@ -1370,12 +1370,12 @@ pub function (xs: (T: cmp.Ord + ops.Add + ops.Div + ops.One)[]) median(): Option
 // The dot product over the shorter of the two arrays.
 pub function (xs: (T: ops.Add + ops.Mul + ops.Zero)[]) dot(other: T[]): T {
   let n = xs.len();
-  if (other.len() < n) {
+  if other.len() < n {
     n = other.len();
   }
   let acc = T.zero();
   let i = 0;
-  while (i < n) {
+  while i < n {
     acc = acc.add(xs[i].mul(other[i]));
     i += 1;
   }
@@ -1385,12 +1385,12 @@ pub function (xs: (T: ops.Add + ops.Mul + ops.Zero)[]) dot(other: T[]): T {
 // Elementwise sum, as long as the shorter array.
 pub function (xs: (T: ops.Add)[]) add(other: T[]): T[] {
   let n = xs.len();
-  if (other.len() < n) {
+  if other.len() < n {
     n = other.len();
   }
   let out: T[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(xs[i].add(other[i]));
     i += 1;
   }
@@ -1428,7 +1428,7 @@ pub function (xs: (T: ops.Mul + ops.One)[]) cumproduct(): T[] {
 pub function (xs: (T: ops.Sub)[]) adjacent_diff(): T[] {
   let out: T[] = [];
   let i = 1;
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.append(xs[i].sub(xs[i - 1]));
     i += 1;
   }
@@ -1444,16 +1444,16 @@ pub function (xs: (T: cmp.Ord)[]) min(): Option[T] {
 }
 
 pub function (xs: (T: cmp.Ord + ops.Sub)[]) spread(): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let lo = xs[0];
   let hi = xs[0];
   for x in xs {
-    if (x.cmp(lo) < 0) {
+    if x.cmp(lo) < 0 {
       lo = x;
     }
-    if (x.cmp(hi) > 0) {
+    if x.cmp(hi) > 0 {
       hi = x;
     }
   }

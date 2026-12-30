@@ -4,7 +4,7 @@ import "std/string";
 
 pub function arity_message(subject: string, want: i32, got: i32, unit: string): string {
   let units = unit;
-  if (want != 1) {
+  if want != 1 {
     units = unit + "s";
   }
   return subject + " takes " + i32_to_string(want) + " " + units + " but was given " + i32_to_string(got);
@@ -18,17 +18,17 @@ pub function i32_to_string(n: i32): string {
 // code. The output is correct but depends on the cap.
 pub function report_unsettled(pass: string, rounds: i32, where: string): () {
   let at = "";
-  if (where != "") {
+  if where != "" {
     at = " in " + where;
   }
   eprint("fern: internal: " + pass + " stopped after " + i32_to_string(rounds) + " rounds before it settled" + at + " (#14583)");
 }
 
 pub function i64_to_string(n: i64): string {
-  if (n == 0) {
+  if n == 0 {
     return "0";
   }
-  if (n == -9223372036854775807i64 - 1i64) {
+  if n == -9223372036854775807i64 - 1i64 {
     return "-9223372036854775808";
   }
   return n.to_string();
@@ -64,7 +64,7 @@ pub function roll_words(d: i64, xs: i32[]): i64 {
 }
 
 pub function roll_flag(d: i64, x: bool): i64 {
-  if (x) {
+  if x {
     return roll(d, 1);
   }
   return roll(d, 0);
@@ -88,7 +88,7 @@ pub function hash_key(s: string): string {
 }
 
 pub function hash_bucket(s: string, n: i32): i32 {
-  if (n <= 1) {
+  if n <= 1 {
     return 0;
   }
   return (__str_hash(s, 0) & 1073741823) % n;
@@ -125,7 +125,7 @@ pub function grouped(keys: i32[], items: i32[], n: i32): Groups {
 
 // `stack` with `v` at `sp`, for a stack whose depth is `sp`.
 pub function pushed(own stack: i32[], sp: i32, v: i32): i32[] {
-  if (sp < stack.len()) {
+  if sp < stack.len() {
     return stack.with(sp, v);
   }
   return stack.append(v);
@@ -139,7 +139,7 @@ pub function name_bucket(s: string, mask: i32): i32 {
 
 pub function bucket_count(n: i32): i32 {
   let nb = 2;
-  while (nb <= n * 2) {
+  while nb <= n * 2 {
     nb *= 2;
   }
   return nb;
@@ -186,7 +186,7 @@ const LAST_INDEX_FROM: i32 = 32;
 
 // The index of `names`.
 pub function last_index_of(names: string[]): LastIndex {
-  if (names.len() < LAST_INDEX_FROM) {
+  if names.len() < LAST_INDEX_FROM {
     return no_last_index();
   }
   let out = last_index_for(2 * names.len());
@@ -199,7 +199,7 @@ pub function last_index_of(names: string[]): LastIndex {
 // The index of `names` after the last of them joined the list that `ix` is
 // the index of.
 pub function (ix: LastIndex) with_last_of(names: string[]): LastIndex {
-  if (ix.on() && ix.room(names.len() - 1)) {
+  if ix.on() && ix.room(names.len() - 1) {
     return ix.with_entry(names[names.len() - 1]);
   }
   return last_index_of(names);
@@ -208,7 +208,7 @@ pub function (ix: LastIndex) with_last_of(names: string[]): LastIndex {
 // The index of the first `count` of `names`, the list that `ix` is the index
 // of.
 pub function (ix: LastIndex) cut_to(names: string[], count: i32): LastIndex {
-  if (!ix.on() || count >= names.len()) {
+  if !ix.on() || count >= names.len() {
     return ix;
   }
   let heads = ix.heads;
@@ -226,10 +226,10 @@ pub function (ix: LastIndex) cut_to(names: string[], count: i32): LastIndex {
 // The last place of `name` in `names`, the list that `ix` is the index of,
 // or -1.
 pub function (ix: LastIndex) find(names: string[], name: string): i32 {
-  if (ix.on()) {
+  if ix.on() {
     let at = ix.head(name);
-    while (at >= 0) {
-      if (names[at] == name) {
+    while at >= 0 {
+      if names[at] == name {
         return at;
       }
       at = ix.prior[at];
@@ -237,8 +237,8 @@ pub function (ix: LastIndex) find(names: string[], name: string): i32 {
     return -1;
   }
   let i = names.len() - 1;
-  while (i >= 0) {
-    if (names[i] == name) {
+  while i >= 0 {
+    if names[i] == name {
       return i;
     }
     i -= 1;
@@ -259,7 +259,7 @@ function position_hash(at: i64): i32 {
 // list that `ix` is the index of.
 pub function (ix: LastIndex) with_last_position(list: i64[]): LastIndex {
   let from = list.len() - 1;
-  if (!ix.on() || !ix.room(from)) {
+  if !ix.on() || !ix.room(from) {
     ix = last_index_for(2 * list.len());
     from = 0;
   }
@@ -272,11 +272,11 @@ pub function (ix: LastIndex) with_last_position(list: i64[]): LastIndex {
 // The last place of the source position `at` in `list`, the list that `ix`
 // is the index of, or -1.
 pub function (ix: LastIndex) find_position(list: i64[], at: i64): i32 {
-  if (!ix.on()) {
+  if !ix.on() {
     return -1;
   }
   let k = ix.heads[position_hash(at) & ix.heads.len() - 1];
-  while (k >= 0 && list[k] != at) {
+  while k >= 0 && list[k] != at {
     k = ix.prior[k];
   }
   return k;
@@ -288,14 +288,14 @@ pub function spread_marks(seed: bool[], callers: i32[][]): bool[] {
   let marks = seed;
   let work: i32[] = [];
   for i in 0..marks.len() {
-    if (marks[i]) {
+    if marks[i] {
       work = work.append(i);
     }
   }
   let next = 0;
-  while (next < work.len()) {
+  while next < work.len() {
     for c in callers[work[next]] {
-      if (!marks[c]) {
+      if !marks[c] {
         marks = marks.with(c, true);
         work = work.append(c);
       }
@@ -306,14 +306,14 @@ pub function spread_marks(seed: bool[], callers: i32[][]): bool[] {
 }
 
 pub function name_index(names: string[]): NameIndex {
-  if (names.len() == 0) {
+  if names.len() == 0 {
     return NameIndex { names: names, head: [], next: [] };
   }
   let nb = bucket_count(names.len());
   let head = minus_ones(nb);
   let next = __alloc_i32(names.len());
   let k = names.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let b = name_bucket(names[k], nb - 1);
     next = next.with(k, head[b]);
     head = head.with(b, k);
@@ -323,7 +323,7 @@ pub function name_index(names: string[]): NameIndex {
 }
 
 pub function (ix: NameIndex) chain(name: string): i32 {
-  if (ix.head.len() == 0) {
+  if ix.head.len() == 0 {
     return -1;
   }
   return ix.head[name_bucket(name, ix.head.len() - 1)];
@@ -331,8 +331,8 @@ pub function (ix: NameIndex) chain(name: string): i32 {
 
 pub function (ix: NameIndex) find(name: string): i32 {
   let i = ix.chain(name);
-  while (i >= 0) {
-    if (ix.names[i] == name) {
+  while i >= 0 {
+    if ix.names[i] == name {
       return i;
     }
     i = ix.next[i];
@@ -353,7 +353,7 @@ pub function pair_index(owners: string[], names: string[]): PairIndex {
   let head = minus_ones(nb);
   let next = __alloc_i32(names.len());
   let k = names.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let b = pair_bucket(owners[k], names[k], nb - 1);
     next = next.with(k, head[b]);
     head = head.with(b, k);
@@ -373,7 +373,7 @@ pub function (ix: PairIndex) find(owner: string, name: string): i32 {
 
 function (ix: PairIndex) skip(from: i32, owner: string, name: string): i32 {
   let i = from;
-  while (i >= 0 && !(ix.names[i] == name && ix.owners[i] == owner)) {
+  while i >= 0 && !(ix.names[i] == name && ix.owners[i] == owner) {
     i = ix.next[i];
   }
   return i;
@@ -383,7 +383,7 @@ function (ix: PairIndex) skip(from: i32, owner: string, name: string): i32 {
 pub function (ix: PairIndex) entries(owner: string, name: string): i32[] {
   let out: i32[] = [];
   let i = ix.find(owner, name);
-  while (i >= 0) {
+  while i >= 0 {
     out = out.append(i);
     i = ix.skip(ix.next[i], owner, name);
   }
@@ -394,8 +394,8 @@ pub function (ix: PairIndex) entries(owner: string, name: string): i32[] {
 pub function (ix: NameIndex) entries(name: string): i32[] {
   let out: i32[] = [];
   let i = ix.chain(name);
-  while (i >= 0) {
-    if (ix.names[i] == name) {
+  while i >= 0 {
+    if ix.names[i] == name {
       out = out.append(i);
     }
     i = ix.next[i];
@@ -405,18 +405,18 @@ pub function (ix: NameIndex) entries(name: string): i32[] {
 
 pub function (ix: NameIndex) added(name: string): NameIndex {
   let names = ix.names.append(name);
-  if (names.len() > ix.head.len()) {
+  if names.len() > ix.head.len() {
     return name_index(names);
   }
   let k = names.len() - 1;
   let b = name_bucket(name, ix.head.len() - 1);
   let head = ix.head;
   let next = ix.next.append(-1);
-  if (head[b] < 0) {
+  if head[b] < 0 {
     head = head.with(b, k);
   } else {
     let t = head[b];
-    while (next[t] >= 0) {
+    while next[t] >= 0 {
       t = next[t];
     }
     next = next.with(t, k);
@@ -438,29 +438,29 @@ pub function callee_order(calls: string[][], names: NameIndex): i32[] {
     unread = unread.with(i, i);
   }
   for root in 0..calls.len() {
-    if (seen[root]) {
+    if seen[root] {
       continue;
     }
     seen = seen.with(root, true);
     stack = stack.with(0, root);
     edge = edge.with(0, 0);
     let depth = 1;
-    while (depth > 0) {
+    while depth > 0 {
       let v = stack[depth - 1];
       let e = edge[depth - 1];
-      if (e >= calls[v].len()) {
+      if e >= calls[v].len() {
         order = order.append(v);
         depth -= 1;
         continue;
       }
       let first = names.find(calls[v][e]);
-      let w = if (first < 0) { -1 } else { unread[first] };
-      if (w < 0) {
+      let w = if first < 0 { -1 } else { unread[first] };
+      if w < 0 {
         edge = edge.with(depth - 1, e + 1);
         continue;
       }
       unread = unread.with(first, names.after(w));
-      if (!seen[w]) {
+      if !seen[w] {
         seen = seen.with(w, true);
         stack = stack.with(depth, w);
         edge = edge.with(depth, 0);
@@ -474,7 +474,7 @@ pub function callee_order(calls: string[][], names: NameIndex): i32[] {
 // The next place of the name at place `i`, or -1.
 function (ix: NameIndex) after(i: i32): i32 {
   let k = ix.next[i];
-  while (k >= 0 && ix.names[k] != ix.names[i]) {
+  while k >= 0 && ix.names[k] != ix.names[i] {
     k = ix.next[k];
   }
   return k;
@@ -482,16 +482,16 @@ function (ix: NameIndex) after(i: i32): i32 {
 
 // `added` for a caller that gives up `ix`: the arrays grow in place.
 pub function grown(own ix: NameIndex, name: string): NameIndex {
-  if (ix.names.len() >= ix.head.len()) {
+  if ix.names.len() >= ix.head.len() {
     return name_index(ix.names.append(name));
   }
   let k = ix.names.len();
   let b = name_bucket(name, ix.head.len() - 1);
   let t = ix.head[b];
-  if (t < 0) {
+  if t < 0 {
     return NameIndex { names: ix.names.append(name), head: ix.head.with(b, k), next: ix.next.append(-1) };
   }
-  while (ix.next[t] >= 0) {
+  while ix.next[t] >= 0 {
     t = ix.next[t];
   }
   return NameIndex { names: ix.names.append(name), head: ix.head, next: ix.next.with(t, k).append(-1) };
@@ -501,7 +501,7 @@ pub function grown(own ix: NameIndex, name: string): NameIndex {
 pub function distinct(names: string[]): string[] {
   let seen = name_index([]);
   for name in names {
-    if (!seen.has(name)) {
+    if !seen.has(name) {
       seen = grown(seen, name);
     }
   }
@@ -516,11 +516,11 @@ pub function name_layers(names: string[]): NameLayers {
 }
 
 pub function (l: NameLayers) has(name: string): bool {
-  if (l.top.has(name)) {
+  if l.top.has(name) {
     return true;
   }
   for layer in l.below {
-    if (layer.has(name)) {
+    if layer.has(name) {
       return true;
     }
   }
@@ -529,7 +529,7 @@ pub function (l: NameLayers) has(name: string): bool {
 
 // The names of each layer, the outermost first.
 pub function (l: NameLayers) all_names(): string[] {
-  if (l.below.len() == 0) {
+  if l.below.len() == 0 {
     return l.top.names;
   }
   let out: string[] = [];
@@ -541,7 +541,7 @@ pub function (l: NameLayers) all_names(): string[] {
 
 // The layers of a scope in `l` that binds `names`. No index of `l` is copied.
 pub function (l: NameLayers) entered(names: string[]): NameLayers {
-  if (l.top.names.len() == 0) {
+  if l.top.names.len() == 0 {
     return NameLayers { below: l.below, top: name_index(names) };
   }
   return NameLayers { below: l.below.append(l.top), top: name_index(names) };
@@ -561,47 +561,47 @@ pub function layers_grown(own l: NameLayers, names: string[]): NameLayers {
 }
 
 pub function lit_to_i32(s: string): i32 {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return 0;
   }
   let neg = false;
   let start = 0;
-  if (s[0] == b'-') {
+  if s[0] == b'-' {
     neg = true;
     start = 1;
   }
-  if (start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'x' || s[start + 1] == b'X')) {
+  if start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'x' || s[start + 1] == b'X') {
     let acc = 0;
     for i in start + 2..s.len() {
       let b = s[i] as i32;
       let d: i32 = -1;
-      if (b >= 48 && b <= 57) {
+      if b >= 48 && b <= 57 {
         d = b - 48;
-      } else if (b >= 97 && b <= 102) {
+      } else if b >= 97 && b <= 102 {
         d = b - 97 + 10;
-      } else if (b >= 65 && b <= 70) {
+      } else if b >= 65 && b <= 70 {
         d = b - 65 + 10;
       }
-      if (d < 0) {
+      if d < 0 {
         break;
       }
       acc = acc * 16 + d;
     }
-    if (neg) {
+    if neg {
       return -acc;
     }
     return acc;
   }
-  if (start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'b' || s[start + 1] == b'B')) {
+  if start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'b' || s[start + 1] == b'B') {
     let bacc = 0;
     for bi in start + 2..s.len() {
       let bb = s[bi] as i32;
-      if (bb != 48 && bb != 49) {
+      if bb != 48 && bb != 49 {
         break;
       }
       bacc = bacc * 2 + (bb - 48);
     }
-    if (neg) {
+    if neg {
       return -bacc;
     }
     return bacc;
@@ -610,47 +610,47 @@ pub function lit_to_i32(s: string): i32 {
 }
 
 pub function lit_to_i64(s: string): i64 {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return 0;
   }
   let neg = false;
   let start = 0;
-  if (s[0] == b'-') {
+  if s[0] == b'-' {
     neg = true;
     start = 1;
   }
-  if (start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'x' || s[start + 1] == b'X')) {
+  if start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'x' || s[start + 1] == b'X') {
     let acc: i64 = 0;
     for i in start + 2..s.len() {
       let b = s[i] as i32;
       let d: i32 = -1;
-      if (b >= 48 && b <= 57) {
+      if b >= 48 && b <= 57 {
         d = b - 48;
-      } else if (b >= 97 && b <= 102) {
+      } else if b >= 97 && b <= 102 {
         d = b - 97 + 10;
-      } else if (b >= 65 && b <= 70) {
+      } else if b >= 65 && b <= 70 {
         d = b - 65 + 10;
       }
-      if (d < 0) {
+      if d < 0 {
         break;
       }
       acc = acc * 16 + d as i64;
     }
-    if (neg) {
+    if neg {
       return -acc;
     }
     return acc;
   }
-  if (start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'b' || s[start + 1] == b'B')) {
+  if start + 1 < s.len() && s[start] == b'0' && (s[start + 1] == b'b' || s[start + 1] == b'B') {
     let bacc: i64 = 0;
     for bi in start + 2..s.len() {
       let bb = s[bi] as i32;
-      if (bb != 48 && bb != 49) {
+      if bb != 48 && bb != 49 {
         break;
       }
       bacc = bacc * 2 + (bb - 48) as i64;
     }
-    if (neg) {
+    if neg {
       return -bacc;
     }
     return bacc;
@@ -659,27 +659,27 @@ pub function lit_to_i64(s: string): i64 {
 }
 
 pub function digits_to_i32(s: string): i32 {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return 0;
   }
   let neg = false;
   let start = 0;
-  if (s[0] == b'-') {
+  if s[0] == b'-' {
     neg = true;
     start = 1;
   }
   let acc = 0;
   for i in start..s.len() {
     let b = s[i] as i32;
-    if (b < 48 || b > 57) {
-      if (neg) {
+    if b < 48 || b > 57 {
+      if neg {
         return -acc;
       }
       return acc;
     }
     acc = acc * 10 + (b - 48);
   }
-  if (neg) {
+  if neg {
     return -acc;
   }
   return acc;
@@ -695,32 +695,32 @@ pub function is_decimal_i64(s: string): bool {
 
 function decimal_within(s: string, pos: string, neg: string): bool {
   let start = 0;
-  if (s.len() > 0 && s[0] == b'-') {
+  if s.len() > 0 && s[0] == b'-' {
     start = 1;
   }
   let n = s.len() - start;
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
   let i = start;
-  while (i < s.len()) {
-    if (s[i] < b'0' || s[i] > b'9') {
+  while i < s.len() {
+    if s[i] < b'0' || s[i] > b'9' {
       return false;
     }
     i += 1;
   }
-  if (s[start] == b'0') {
+  if s[start] == b'0' {
     return n == 1 && start == 0;
   }
   let limit = pos;
-  if (start == 1) {
+  if start == 1 {
     limit = neg;
   }
-  if (n != limit.len()) {
+  if n != limit.len() {
     return n < limit.len();
   }
   for i in 0..n {
-    if (s[start + i] != limit[i]) {
+    if s[start + i] != limit[i] {
       return s[start + i] < limit[i];
     }
   }
@@ -728,39 +728,39 @@ function decimal_within(s: string, pos: string, neg: string): bool {
 }
 
 pub function digits_to_i64(s: string): i64 {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return 0;
   }
   let neg = false;
   let start = 0;
-  if (s[0] == b'-') {
+  if s[0] == b'-' {
     neg = true;
     start = 1;
   }
   let acc: i64 = 0;
   for i in start..s.len() {
     let b = s[i] as i32;
-    if (b < 48 || b > 57) {
-      if (neg) {
+    if b < 48 || b > 57 {
+      if neg {
         return -acc;
       }
       return acc;
     }
     acc = acc * 10 + (b - 48) as i64;
   }
-  if (neg) {
+  if neg {
     return -acc;
   }
   return acc;
 }
 
 pub function is_all_digits(s: string): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return false;
   }
   for i in 0..s.len() {
     let b = s[i] as i32;
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       return false;
     }
   }
@@ -769,7 +769,7 @@ pub function is_all_digits(s: string): bool {
 
 pub function has_str(xs: string[], s: string): bool {
   for i in 0..xs.len() {
-    if (xs[i] == s) {
+    if xs[i] == s {
       return true;
     }
   }
@@ -778,7 +778,7 @@ pub function has_str(xs: string[], s: string): bool {
 
 pub function any_str(xs: string[], pred: (string) => bool): bool {
   for x in xs {
-    if (pred(x)) {
+    if pred(x) {
       return true;
     }
   }
@@ -787,7 +787,7 @@ pub function any_str(xs: string[], pred: (string) => bool): bool {
 
 pub function base_type_name(t: string): string {
   let i = __memchr(t, b'[' as i32, 0);
-  if (i >= 0) {
+  if i >= 0 {
     return slice_unchecked(t, 0, i).to_owned();
   }
   return t;
@@ -799,8 +799,8 @@ pub function is_tuple_type_name(t: string): bool {
 
 pub function mangled_module(name: string): string {
   let i = 1;
-  while (i + 1 < name.len()) {
-    if (name[i] == b'_' && name[i + 1] == b'_') {
+  while i + 1 < name.len() {
+    if name[i] == b'_' && name[i + 1] == b'_' {
       return slice_unchecked(name, 0, i).to_owned();
     }
     i += 1;
@@ -810,8 +810,8 @@ pub function mangled_module(name: string): string {
 
 pub function mangled_name(name: string): string {
   let i = 1;
-  while (i + 1 < name.len()) {
-    if (name[i] == b'_' && name[i + 1] == b'_') {
+  while i + 1 < name.len() {
+    if name[i] == b'_' && name[i + 1] == b'_' {
       return slice_unchecked(name, i + 2, name.len()).to_owned();
     }
     i += 1;
@@ -823,9 +823,9 @@ pub function mangled_name(name: string): string {
 pub function sorted_has(xs: string[], name: string): bool {
   let lo = 0;
   let hi = xs.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid: i32 = (lo + hi) / 2;
-    if (str_less(xs[mid], name)) {
+    if str_less(xs[mid], name) {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -836,11 +836,11 @@ pub function sorted_has(xs: string[], name: string): bool {
 
 pub function str_less(a: string, b: string): bool {
   let n = a.len();
-  if (b.len() < n) {
+  if b.len() < n {
     n = b.len();
   }
   for i in 0..n {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return a[i] < b[i];
     }
   }
@@ -854,7 +854,7 @@ pub function sorted_strings(xs: string[]): string[] {
 // True when the bytes of `t` are in `s` at byte offset `at`.
 pub function str_eq_at(s: string, at: i32, t: string): bool {
   let n = t.len();
-  if (at < 0 || at > s.len() - n) {
+  if at < 0 || at > s.len() - n {
     return false;
   }
   return __mismatch(s, at, t, 0, n) == n;
@@ -867,7 +867,7 @@ pub function str_range_eq(s: string, lo: i32, hi: i32, t: string): bool {
 
 pub function index_of_str(xs: string[], s: string): i32 {
   for i in 0..xs.len() {
-    if (xs[i] == s) {
+    if xs[i] == s {
       return i;
     }
   }
@@ -876,7 +876,7 @@ pub function index_of_str(xs: string[], s: string): i32 {
 
 pub function index_of_i32(xs: i32[], n: i32): i32 {
   for i in 0..xs.len() {
-    if (xs[i] == n) {
+    if xs[i] == n {
       return i;
     }
   }
@@ -890,7 +890,7 @@ pub function has_i32(xs: i32[], n: i32): bool {
 pub function count_str(xs: string[], s: string): i32 {
   let n = 0;
   for x in xs {
-    if (x == s) {
+    if x == s {
       n += 1;
     }
   }
@@ -899,7 +899,7 @@ pub function count_str(xs: string[], s: string): i32 {
 
 pub function any_true(xs: bool[]): bool {
   for x in xs {
-    if (x) {
+    if x {
       return true;
     }
   }
@@ -908,7 +908,7 @@ pub function any_true(xs: bool[]): bool {
 
 pub function filled[T](n: i32, v: T): T[] {
   let out: T[] = [];
-  while (out.len() < n) {
+  while out.len() < n {
     out = out.append(v);
   }
   return out;
@@ -916,14 +916,14 @@ pub function filled[T](n: i32, v: T): T[] {
 
 pub function empty_i32_lists(n: i32): i32[][] {
   let out: i32[][] = [];
-  while (out.len() < n) {
+  while out.len() < n {
     out = out.append([]);
   }
   return out;
 }
 
 pub function bool_i32(b: bool): i32 {
-  if (b) {
+  if b {
     return 1;
   }
   return 0;
@@ -958,7 +958,7 @@ pub function append_bytes(out: u8[], b: [u8]): u8[] {
 // index_of_byte is the first index at or after from that holds c, or -1.
 pub function index_of_byte(s: string, c: u8, from: i32): i32 {
   for i in from..s.len() {
-    if (s[i] == c) {
+    if s[i] == c {
       return i;
     }
   }
@@ -967,7 +967,7 @@ pub function index_of_byte(s: string, c: u8, from: i32): i32 {
 
 // hex_digit is the lower-case hex character for d in 0..16.
 pub function hex_digit(d: i32): u8 {
-  if (d < 10) {
+  if d < 10 {
     return (48 + d) as u8;
   }
   return (87 + d) as u8;
@@ -975,11 +975,11 @@ pub function hex_digit(d: i32): u8 {
 
 // hex_value is the value of the hex digit c in either case, or -1.
 pub function hex_value(c: u8): i32 {
-  if (c >= b'0' && c <= b'9') {
+  if c >= b'0' && c <= b'9' {
     return (c - b'0') as i32;
   }
   let lower = c | 32u8;
-  if (lower >= b'a' && lower <= b'f') {
+  if lower >= b'a' && lower <= b'f' {
     return (lower - b'a') as i32 + 10;
   }
   return -1;
@@ -987,11 +987,11 @@ pub function hex_value(c: u8): i32 {
 
 // hex_digits reports whether text has one or more bytes from `from` and each is a hex digit.
 pub function hex_digits(text: string, from: i32): bool {
-  if (from >= text.len()) {
+  if from >= text.len() {
     return false;
   }
   for i in from..text.len() {
-    if (hex_value(text[i]) < 0) {
+    if hex_value(text[i]) < 0 {
       return false;
     }
   }
@@ -1007,11 +1007,11 @@ pub function path_base(path: string): string {
 }
 
 pub function same_i32s(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -1030,7 +1030,7 @@ pub function stack_len(s: i32[]): i32 {
 
 pub function stack_push(own s: i32[], v: i32): i32[] {
   let n = s[0] + 1;
-  if (n < s.len()) {
+  if n < s.len() {
     return s.with(n, v).with(0, n);
   }
   return s.append(v).with(0, n);
@@ -1056,21 +1056,21 @@ pub function index_of_sub(haystack: string, needle: string): i32 {
 
 pub function index_of_sub_from(haystack: string, needle: string, from: i32): i32 {
   let start = from;
-  if (start < 0) {
+  if start < 0 {
     start = 0;
   }
-  if (start > haystack.len()) {
+  if start > haystack.len() {
     start = haystack.len();
   }
   let n = needle.len();
-  if (n == 0) {
+  if n == 0 {
     return start;
   }
   let last = haystack.len() - n;
   let first = needle[0] as i32;
   let i = __memchr(haystack, first, start);
-  while (i >= 0 && i <= last) {
-    if (__mismatch(haystack, i, needle, 0, n) == n) {
+  while i >= 0 && i <= last {
+    if __mismatch(haystack, i, needle, 0, n) == n {
       return i;
     }
     i = __memchr(haystack, first, i + 1);
@@ -1080,14 +1080,14 @@ pub function index_of_sub_from(haystack: string, needle: string, from: i32): i32
 
 // A decimal literal past the largest finite value gives infinity.
 pub function parse_f64_bits(s: string): i64 {
-  match (f64.from_text(s)) {
+  match f64.from_text(s) {
     Ok(value) => {
       return f64_bits(value);
     },
     Err(number_parse.OutOfRange) => {
       let inf: i64 = 2047;
       inf <<= 52;
-      if (s.len() > 0 && s[0] == b'-') {
+      if s.len() > 0 && s[0] == b'-' {
         let sign: i64 = 1;
         sign <<= 63;
         return sign | inf;
@@ -1101,7 +1101,7 @@ pub function parse_f64_bits(s: string): i64 {
 }
 
 pub function f64_lit_out_of_range(s: string): bool {
-  if (!f64_lit_reaches_1e309(s)) {
+  if !f64_lit_reaches_1e309(s) {
     return false;
   }
   let expmask: i64 = 2047;
@@ -1110,40 +1110,40 @@ pub function f64_lit_out_of_range(s: string): bool {
 
 function f64_lit_reaches_1e309(s: string): bool {
   let i = 0;
-  if (i < s.len() && (s[i] == b'-' || s[i] == b'+')) {
+  if i < s.len() && (s[i] == b'-' || s[i] == b'+') {
     i += 1;
   }
-  while (i < s.len() && s[i] == b'0') {
+  while i < s.len() && s[i] == b'0' {
     i += 1;
   }
   let intdigits = 0;
-  while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
+  while i < s.len() && s[i] >= b'0' && s[i] <= b'9' {
     intdigits += 1;
     i += 1;
   }
-  if (i < s.len() && s[i] == b'.') {
+  if i < s.len() && s[i] == b'.' {
     i += 1;
-    while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
+    while i < s.len() && s[i] >= b'0' && s[i] <= b'9' {
       i += 1;
     }
   }
   let exp = 0;
-  if (i < s.len() && (s[i] == b'e' || s[i] == b'E')) {
+  if i < s.len() && (s[i] == b'e' || s[i] == b'E') {
     i += 1;
     let eneg = false;
-    if (i < s.len() && s[i] == b'-') {
+    if i < s.len() && s[i] == b'-' {
       eneg = true;
       i += 1;
-    } else if (i < s.len() && s[i] == b'+') {
+    } else if i < s.len() && s[i] == b'+' {
       i += 1;
     }
-    while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
-      if (exp < 100000) {
+    while i < s.len() && s[i] >= b'0' && s[i] <= b'9' {
+      if exp < 100000 {
         exp = exp * 10 + (s[i] as i32 - 48);
       }
       i += 1;
     }
-    if (eneg) {
+    if eneg {
       exp = -exp;
     }
   }
@@ -1154,7 +1154,7 @@ pub const RC_UNDERFLOW_EXIT: i32 = 120;
 
 pub function rc_underflow_guard(who: string, code: i32): i32 {
   let n = __rc_underflow_count();
-  if (n == 0) {
+  if n == 0 {
     return code;
   }
   eprint(who + ": internal error: rc over-release detected (" + i32_to_string(n) + " dec(s) on an already-released block)");
@@ -1163,11 +1163,11 @@ pub function rc_underflow_guard(who: string, code: i32): i32 {
 
 // An explicitly set debug name takes precedence, including an empty value.
 pub function debug_env(name: string, legacy: string): Option[string] {
-  return match (env(name)) { Some(value) => Some(value), None => env(legacy) };
+  return match env(name) { Some(value) => Some(value), None => env(legacy) };
 }
 
 pub function debug_flag(name: string, legacy: string): bool {
-  return match (debug_env(name, legacy)) { Some(value) => envflag.value_on(value), None => false };
+  return match debug_env(name, legacy) { Some(value) => envflag.value_on(value), None => false };
 }
 
 // FERN_QUICK is the default for -quick.
@@ -1183,11 +1183,11 @@ pub function checks_on(quick: bool): bool {
 }
 
 function debug_env_set(name: string, legacy: string): bool {
-  return match (debug_env(name, legacy)) { Some(_) => true, None => false };
+  return match debug_env(name, legacy) { Some(_) => true, None => false };
 }
 
 pub function verify_on(): bool {
-  match (debug_env("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY")) {
+  match debug_env("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY") {
     Some(v) => {
       return envflag.value_on(v);
     },
@@ -1198,15 +1198,15 @@ pub function verify_on(): bool {
 }
 
 pub function certify_mode(): i32 {
-  match (debug_env("FERN_DEBUG_RC_CERTIFY", "FERN_RC_CERTIFY")) {
+  match debug_env("FERN_DEBUG_RC_CERTIFY", "FERN_RC_CERTIFY") {
     Some(v) => {
-      if (v == "report") {
+      if v == "report" {
         return 1;
       }
-      if (v == "mutate") {
+      if v == "mutate" {
         return 3;
       }
-      if (!envflag.value_on(v)) {
+      if !envflag.value_on(v) {
         return 0;
       }
       return 2;
@@ -1218,7 +1218,7 @@ pub function certify_mode(): i32 {
 }
 
 pub function arr_push_cliff_report(who: string, code: i32): i32 {
-  if (debug_flag("FERN_DEBUG_CLIFF_REPORT", "FERN_CLIFF_REPORT")) {
+  if debug_flag("FERN_DEBUG_CLIFF_REPORT", "FERN_CLIFF_REPORT") {
     let copied = __arr_push_shared_bytes();
     eprint(who + ": arr_push_shared_count=" + i32_to_string(__arr_push_shared_count())
       + " arr_push_shared_bytes=" + i64_to_string(copied)
@@ -1229,10 +1229,10 @@ pub function arr_push_cliff_report(who: string, code: i32): i32 {
 
 pub function str_join_range(parts: string[], lo: i32, hi: i32): string {
   let n = hi - lo;
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
-  if (n == 1) {
+  if n == 1 {
     return parts[lo];
   }
   let mid = lo + n / 2;
@@ -1250,23 +1250,23 @@ pub struct Related { line: i32, col: i32, length: i32, message: string }
 pub struct Fix { line: i32, col: i32, old: string, new_text: string, title: string }
 
 pub function violation_diag(code: string, msg: string, fn_module: string, line: i32, col: i32): Diag {
-  if (fn_module.len() > 0) {
+  if fn_module.len() > 0 {
     line = 0;
   }
   return Diag { related: [], length: 0, code: code, message: msg, line: line, col: col, fix: None };
 }
 
 pub function is_diagnostic_code(code: string): bool {
-  if (code.len() != 4) {
+  if code.len() != 4 {
     return false;
   }
   let head = code[0] as i32;
-  if (head != 69 && head != 80 && head != 87) {
+  if head != 69 && head != 80 && head != 87 {
     return false;
   }
   for i in 1..4 {
     let b = code[i] as i32;
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       return false;
     }
   }
@@ -1289,7 +1289,7 @@ pub function pos_file_index(line: i32): i32 {
 
 pub function pos_file(files: string[], line: i32): string {
   let k = line / LINE_SPAN - 1;
-  if (k < 0 || k >= files.len()) {
+  if k < 0 || k >= files.len() {
     return "";
   }
   return files[k];
@@ -1298,10 +1298,10 @@ pub function pos_file(files: string[], line: i32): string {
 pub function pos_str(entry: string, files: string[], line: i32, col: i32): string {
   let at = i32_to_string(pos_line(line)) + ":" + i32_to_string(col);
   let f = pos_file(files, line);
-  if (f.len() == 0) {
+  if f.len() == 0 {
     f = entry;
   }
-  if (f.len() == 0) {
+  if f.len() == 0 {
     return at;
   }
   return f + ":" + at;
@@ -1318,7 +1318,7 @@ pub function doc_diag(maps: LineMap[], d: Diag): Diag {
   let out = Diag { ...d, line: line, col: col, related: doc_related(maps, d.related) };
   if let Some(f) = d.fix {
     let (fl, fc) = doc_pos(maps, f.line, f.col);
-    if (fl == 0) {
+    if fl == 0 {
       return Diag { ...out, fix: None };
     }
     return Diag { ...out, fix: Some(Fix { ...f, line: fl, col: fc }) };
@@ -1330,7 +1330,7 @@ function doc_related(maps: LineMap[], related: Related[]): Related[] {
   let out: Related[] = [];
   for r in related {
     let (line, col) = doc_pos(maps, r.line, r.col);
-    if (line > 0) {
+    if line > 0 {
       out = out.append(Related { ...r, line: line, col: col });
     }
   }
@@ -1339,15 +1339,15 @@ function doc_related(maps: LineMap[], related: Related[]): Related[] {
 
 pub function doc_pos(maps: LineMap[], line: i32, col: i32): (i32, i32) {
   let m = pos_file_index(line);
-  if (m < 0 || m >= maps.len() || maps[m].doc.len() == 0) {
+  if m < 0 || m >= maps.len() || maps[m].doc.len() == 0 {
     return (line, col);
   }
   let k = pos_line(line);
-  if (k < 1 || k > maps[m].lits.len()) {
+  if k < 1 || k > maps[m].lits.len() {
     return (0, 0);
   }
   let c = col - maps[m].shifts[k - 1];
-  if (c < 1) {
+  if c < 1 {
     c = 1;
   }
   return (line - k + maps[m].lits[k - 1], c);
@@ -1358,10 +1358,10 @@ pub function format_diags(diags: Diag[]): string {
   for i in 0..diags.len() {
     let d = diags[i];
     let tag = "";
-    if (d.code.len() > 0) {
+    if d.code.len() > 0 {
       tag = "error[" + d.code + "]: ";
     }
-    if (i > 0) {
+    if i > 0 {
       out += "\n";
     }
     out = out + tag + d.message + " (" + pos_str("", [], d.line, d.col) + ")";
@@ -1373,13 +1373,13 @@ pub function format_diags(diags: Diag[]): string {
 }
 
 pub function diag_after(a: Diag, b: Diag): bool {
-  if (b.line <= 0) {
+  if b.line <= 0 {
     return a.line > 0;
   }
-  if (a.line <= 0) {
+  if a.line <= 0 {
     return false;
   }
-  if (a.line != b.line) {
+  if a.line != b.line {
     return a.line > b.line;
   }
   return a.col > b.col;
@@ -1389,26 +1389,26 @@ pub function diag_after(a: Diag, b: Diag): bool {
 pub function sorted_by[T](xs: T[], after: (T, T) => bool): T[] {
   let ordered = true;
   for i in 1..xs.len() {
-    if (after(xs[i - 1], xs[i])) {
+    if after(xs[i - 1], xs[i]) {
       ordered = false;
       break;
     }
   }
-  if (ordered) {
+  if ordered {
     return xs;
   }
   let src = xs;
   let width = 1;
-  while (width < src.len()) {
+  while width < src.len() {
     let dst: T[] = [];
     let lo = 0;
-    while (lo < src.len()) {
-      let mid = if (lo + width < src.len()) { lo + width } else { src.len() };
-      let hi = if (lo + 2 * width < src.len()) { lo + 2 * width } else { src.len() };
+    while lo < src.len() {
+      let mid = if lo + width < src.len() { lo + width } else { src.len() };
+      let hi = if lo + 2 * width < src.len() { lo + 2 * width } else { src.len() };
       let i = lo;
       let j = mid;
-      while (i < mid || j < hi) {
-        if (j >= hi || i < mid && !after(src[i], src[j])) {
+      while i < mid || j < hi {
+        if j >= hi || i < mid && !after(src[i], src[j]) {
           dst = dst.append(src[i]);
           i += 1;
         } else {
@@ -1433,8 +1433,8 @@ pub function append_diags(a: Diag[], b: Diag[]): Diag[] {
 
 pub function dunder_at(name: string): i32 {
   let i = 1;
-  while (i + 1 < name.len()) {
-    if (name[i] == b'_' && name[i + 1] == b'_') {
+  while i + 1 < name.len() {
+    if name[i] == b'_' && name[i + 1] == b'_' {
       return i;
     }
     i += 1;
@@ -1468,7 +1468,7 @@ pub function has_mangled_tail(name: string, tail: string): bool {
 // The part of `name` before its first separator, or `name` when it has none.
 pub function mangled_base(name: string): string {
   let cut = dunder_at(name);
-  if (cut < 0) {
+  if cut < 0 {
     return name;
   }
   return slice_unchecked(name, 0, cut).to_owned();
@@ -1477,7 +1477,7 @@ pub function mangled_base(name: string): string {
 // The part of `name` after `head` and the separator. An empty `head`, or a
 // name that is not `head`, the separator and more text, gives `name`.
 pub function unqualified(name: string, head: string): string {
-  if (head.len() > 0 && name.len() > head.len() + NAME_SEP.len() && has_mangled_head(name, head)) {
+  if head.len() > 0 && name.len() > head.len() + NAME_SEP.len() && has_mangled_head(name, head) {
     return slice_unchecked(name, head.len() + NAME_SEP.len(), name.len()).to_owned();
   }
   return name;
@@ -1495,9 +1495,9 @@ pub function show_type_vars(text: string): string {
   let out = "";
   let start = 0;
   let i = 0;
-  while (i + 2 < text.len()) {
+  while i + 2 < text.len() {
     let boundary = i == 0 || !(ident_start_byte(text[i - 1]) || text[i - 1] >= b'0' && text[i - 1] <= b'9');
-    if (boundary && text[i] == b'0' && text[i + 1] == b'_' && ident_start_byte(text[i + 2])) {
+    if boundary && text[i] == b'0' && text[i + 1] == b'_' && ident_start_byte(text[i + 2]) {
       out += slice_unchecked(text, start, i);
       start = i + 2;
       i += 2;
@@ -1505,7 +1505,7 @@ pub function show_type_vars(text: string): string {
       i += 1;
     }
   }
-  if (start == 0) {
+  if start == 0 {
     return text;
   }
   return out + slice_unchecked(text, start, text.len());
@@ -1513,12 +1513,12 @@ pub function show_type_vars(text: string): string {
 
 pub function ident_from(line: string, col: i32, name: string): i32 {
   let at = col - 1;
-  while (at >= 0 && at + name.len() <= line.len()) {
+  while at >= 0 && at + name.len() <= line.len() {
     at = index_of_sub_from(line, name, at);
-    if (at < 0) {
+    if at < 0 {
       return 0;
     }
-    if (!ident_byte_at(line, at - 1) && !ident_byte_at(line, at + name.len())) {
+    if !ident_byte_at(line, at - 1) && !ident_byte_at(line, at + name.len()) {
       return at + 1;
     }
     at += 1;
@@ -1535,11 +1535,11 @@ function ident_start_byte(c: u8): bool {
 }
 
 pub function is_ident(s: string): bool {
-  if (s.len() == 0 || !ident_start_byte(s[0])) {
+  if s.len() == 0 || !ident_start_byte(s[0]) {
     return false;
   }
   for i in 1..s.len() {
-    if (!ident_start_byte(s[i]) && !(s[i] >= b'0' && s[i] <= b'9')) {
+    if !ident_start_byte(s[i]) && !(s[i] >= b'0' && s[i] <= b'9') {
       return false;
     }
   }
@@ -1561,11 +1561,11 @@ pub function arm64_arch_line(line: string): bool {
 }
 
 pub function demangle(name: string): string {
-  if (name.starts_with(ENTRY_SHADOW_PREFIX)) {
+  if name.starts_with(ENTRY_SHADOW_PREFIX) {
     return slice_unchecked(name, ENTRY_SHADOW_PREFIX.len(), name.len()).to_owned();
   }
   let cut = dunder_at(name);
-  if (cut < 0) {
+  if cut < 0 {
     return name;
   }
   return slice_unchecked(name, 0, cut) + "." + slice_unchecked(name, cut + 2, name.len());
@@ -1577,23 +1577,23 @@ pub function demangle_named(text: string, mangled: NameIndex): string {
   let out = "";
   let kept = 0;
   let i = 0;
-  while (i < text.len()) {
-    if (!ident_byte_at(text, i)) {
+  while i < text.len() {
+    if !ident_byte_at(text, i) {
       i += 1;
       continue;
     }
     let j = i;
-    while (ident_byte_at(text, j)) {
+    while ident_byte_at(text, j) {
       j += 1;
     }
     let word = slice_unchecked(text, i, j).to_owned();
-    if (mangled.find(word) >= 0) {
+    if mangled.find(word) >= 0 {
       out = out + slice_unchecked(text, kept, i) + demangle(word);
       kept = j;
     }
     i = j;
   }
-  if (kept == 0) {
+  if kept == 0 {
     return text;
   }
   return out + slice_unchecked(text, kept, text.len());
@@ -1602,14 +1602,14 @@ pub function demangle_named(text: string, mangled: NameIndex): string {
 pub function derive_hint(tn: string, derive: string, trait_name: string): string {
   let cut = dunder_at(tn);
   let routes = "`@derive(" + derive + ")`";
-  if (cut < 0) {
-    if (trait_name.len() > 0) {
+  if cut < 0 {
+    if trait_name.len() > 0 {
       routes = routes + " (or `impl " + trait_name + " for " + tn + "`)";
     }
     return "add " + routes + ", which requires `import \"core/cmp\";`";
   }
   let orphan = "";
-  if (trait_name.len() > 0) {
+  if trait_name.len() > 0 {
     routes = routes + " (or `impl " + trait_name + " for " + slice_unchecked(tn, cut + 2, tn.len()) + "`)";
     orphan = " (an impl written here instead would be an orphan impl)";
   }
@@ -1628,10 +1628,10 @@ pub function module_name(import_path: string): string {
 }
 
 pub function without_fern_ext(path: string): string {
-  if (path.ends_with(".fern.md")) {
+  if path.ends_with(".fern.md") {
     return slice_unchecked(path, 0, path.len() - 8).to_owned();
   }
-  if (path.ends_with(".fern")) {
+  if path.ends_with(".fern") {
     return slice_unchecked(path, 0, path.len() - 5).to_owned();
   }
   return path;
@@ -1639,7 +1639,7 @@ pub function without_fern_ext(path: string): string {
 
 pub function dep_name(import_path: string): string {
   let slash = index_of_byte(import_path, b'/', 0);
-  if (slash < 0) {
+  if slash < 0 {
     return import_path;
   }
   return slice_unchecked(import_path, 0, slash).to_owned();
@@ -1647,7 +1647,7 @@ pub function dep_name(import_path: string): string {
 
 pub function dep_subpath(import_path: string): string {
   let slash = index_of_byte(import_path, b'/', 0);
-  if (slash < 0) {
+  if slash < 0 {
     return "";
   }
   return slice_unchecked(import_path, slash + 1, import_path.len()).to_owned();
@@ -1656,20 +1656,20 @@ pub function dep_subpath(import_path: string): string {
 pub function import_qualifier(path: string): string {
   let start = 0;
   let i = 0;
-  while (i < path.len()) {
-    if (path[i] == b'/') {
+  while i < path.len() {
+    if path[i] == b'/' {
       start = i + 1;
     }
     i += 1;
   }
   let end = path.len();
-  if (path.ends_with(".fern")) {
+  if path.ends_with(".fern") {
     end -= 5;
   }
   let out = "";
   let from = start;
   for i in start..end {
-    if (path[i] == b'-') {
+    if path[i] == b'-' {
       out = out + slice_unchecked(path, from, i) + "_";
       from = i + 1;
     }
@@ -1682,11 +1682,11 @@ pub function mangle_prefix(name: string): string {
   for i in 0..name.len() {
     let c = name[i] as i32;
     let ok = c >= 97 && c <= 122 || c >= 65 && c <= 90 || c == 95;
-    if (ok) {
+    if ok {
       out += slice_unchecked(name, i, i + 1);
     } else {
-      if (c >= 48 && c <= 57) {
-        if (i == 0) {
+      if c >= 48 && c <= 57 {
+        if i == 0 {
           out += "_";
         }
         out += slice_unchecked(name, i, i + 1);
@@ -1695,14 +1695,14 @@ pub function mangle_prefix(name: string): string {
       }
     }
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return "_";
   }
   return out;
 }
 
 pub function is_local(import_path: string): bool {
-  if (import_path.len() == 0) {
+  if import_path.len() == 0 {
     return false;
   }
   return import_path[0] == b'.';
@@ -1713,15 +1713,15 @@ pub function clean_path(p: string): string {
   let skip = 0;
   let end = p.len();
   let i = p.len() - 1;
-  while (i >= -1) {
-    if (i < 0 || p[i] == b'/') {
+  while i >= -1 {
+    if i < 0 || p[i] == b'/' {
       let seg = slice_unchecked(p, i + 1, end).to_owned();
-      if (seg == "..") {
+      if seg == ".." {
         skip += 1;
-      } else if (seg.len() > 0 && seg != ".") {
-        if (skip > 0) {
+      } else if seg.len() > 0 && seg != "." {
+        if skip > 0 {
           skip -= 1;
-        } else if (out.len() == 0) {
+        } else if out.len() == 0 {
           out = seg;
         } else {
           out = seg + "/" + out;
@@ -1731,38 +1731,38 @@ pub function clean_path(p: string): string {
     }
     i -= 1;
   }
-  if (p.len() > 0 && p[0] == b'/') {
+  if p.len() > 0 && p[0] == b'/' {
     return "/" + out;
   }
-  while (skip > 0) {
-    if (out.len() == 0) {
+  while skip > 0 {
+    if out.len() == 0 {
       out = "..";
     } else {
       out = "../" + out;
     }
     skip -= 1;
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return ".";
   }
   return out;
 }
 
 pub function module_path_join(dir: string, name: string): string {
-  if (dir.len() == 0) {
+  if dir.len() == 0 {
     return name + ".fern";
   }
   return dir + "/" + name + ".fern";
 }
 
 pub function should_load(import_path: string, root: string, deps: string[]): bool {
-  if (is_local(import_path)) {
+  if is_local(import_path) {
     return true;
   }
-  if (has_str(deps, dep_name(import_path))) {
+  if has_str(deps, dep_name(import_path)) {
     return true;
   }
-  if (root.len() == 0) {
+  if root.len() == 0 {
     return !is_stdlib_path(import_path);
   }
   return true;
@@ -1773,7 +1773,7 @@ pub function is_stdlib_path(import_path: string): bool {
 }
 
 pub function is_dir(path: string): bool {
-  match (read_dir(path)) {
+  match read_dir(path) {
     Ok(names) => {
       return true;
     },
@@ -1784,24 +1784,24 @@ pub function is_dir(path: string): bool {
 }
 
 pub function resolve_path(import_path: string, entry_dir: string, root: string): string {
-  if (is_stdlib_path(import_path) && root.len() > 0) {
+  if is_stdlib_path(import_path) && root.len() > 0 {
     return clean_path(root + "/" + without_fern_ext(import_path) + ".fern");
   }
   let rel = without_fern_ext(import_path);
-  if (rel.len() >= 2 && rel.starts_with("./")) {
+  if rel.len() >= 2 && rel.starts_with("./") {
     rel = slice_unchecked(rel, 2, rel.len()).to_owned();
   }
   return clean_path(module_path_join(entry_dir, rel));
 }
 
 pub function levenshtein(a: string, b: string): i32 {
-  if (a == b) {
+  if a == b {
     return 0;
   }
-  if (a.len() == 0) {
+  if a.len() == 0 {
     return b.len();
   }
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return a.len();
   }
   let prev: i32[] = [];
@@ -1812,14 +1812,14 @@ pub function levenshtein(a: string, b: string): i32 {
     let cur: i32[] = [i + 1];
     for k in 0..b.len() {
       let cost = 1;
-      if (a[i] == b[k]) {
+      if a[i] == b[k] {
         cost = 0;
       }
       let best = prev[k] + cost;
-      if (cur[k] + 1 < best) {
+      if cur[k] + 1 < best {
         best = cur[k] + 1;
       }
-      if (prev[k + 1] + 1 < best) {
+      if prev[k + 1] + 1 < best {
         best = prev[k + 1] + 1;
       }
       cur = cur.append(best);
@@ -1830,25 +1830,25 @@ pub function levenshtein(a: string, b: string): i32 {
 }
 
 pub function suggest(name: string, candidates: string[]): string {
-  if (name.len() == 0 || candidates.len() == 0) {
+  if name.len() == 0 || candidates.len() == 0 {
     return "";
   }
   let budget = 2;
-  if (name.len() <= 3) {
+  if name.len() <= 3 {
     budget = 1;
   }
   let best = "";
   let best_dist = budget + 1;
   for i in 0..candidates.len() {
-    if (candidates[i] != name) {
+    if candidates[i] != name {
       let d = levenshtein(name, candidates[i]);
-      if (d < best_dist) {
+      if d < best_dist {
         best = candidates[i];
         best_dist = d;
       }
     }
   }
-  if (best_dist > budget) {
+  if best_dist > budget {
     return "";
   }
   return best;
@@ -1871,7 +1871,7 @@ pub function le32(buf: i32[], v: i32): i32[] {
 // is_inner_label is true for an assembler label that stays out of the symbol table.
 pub function is_inner_label(s: string): bool {
   for i in 0..s.len() {
-    if (s[i] == b'.' || s[i] == b'#') {
+    if s[i] == b'.' || s[i] == b'#' {
       return true;
     }
   }
@@ -1890,7 +1890,7 @@ pub function to_u8(b: i32[]): u8[] {
 // loader compares the stdlib root with module ids.
 pub function cache_base(): string {
   let base = cache_dir();
-  if (base.len() == 0) {
+  if base.len() == 0 {
     return "";
   }
   return clean_path(base);
@@ -1901,13 +1901,13 @@ function cache_dir(): string {
     return d;
   }
   let darwin = target_os() == "darwin";
-  if (!darwin) {
+  if !darwin {
     if let Some(x) = envflag.value("XDG_CACHE_HOME") {
       return x + "/fern";
     }
   }
   if let Some(h) = envflag.value("HOME") {
-    if (darwin) {
+    if darwin {
       return h + "/Library/Caches/fern";
     }
     return h + "/.cache/fern";
@@ -1919,7 +1919,7 @@ pub function split_char(s: string, c: u8): string[] {
   let out: string[] = [];
   let start = 0;
   for i in 0..s.len() {
-    if (s[i] == c) {
+    if s[i] == c {
       out = out.append(slice_unchecked(s, start, i).to_owned());
       start = i + 1;
     }
@@ -1931,11 +1931,11 @@ pub function split_char(s: string, c: u8): string[] {
 // Writes text to a new file at path with mode 0600, and refuses a path that
 // exists, a symbolic link included.
 pub function write_new_file(path: string, text: string): Result[(), IoError] {
-  match (open_exclusive(path)) {
+  match open_exclusive(path) {
     Ok(writer) => {
       let written = writer.write(text);
       let closed = writer.close();
-      match (written) {
+      match written {
         Ok(_) => {
           return closed;
         },

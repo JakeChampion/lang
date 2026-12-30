@@ -10,18 +10,18 @@ function test_deadline_some_and_none(): test.TestOutcome {
     sim.future_at(sim.at(time.duration_nanos(10000000)), "early"),
   ];
   let got = sim.block_on(d, async.with_deadline(sim.at(time.duration_millis(25)), fs)).unwrap_or([]);
-  if (got.len() != 2) {
+  if got.len() != 2 {
     return test.fail("with_deadline ended cancelled");
   }
-  match (got[0]) {
+  match got[0] {
     Some(v) => {
       return test.fail("late slot resolved under a 25ms deadline");
     },
     None => {}
   }
-  match (got[1]) {
+  match got[1] {
     Some(v) => {
-      if (v != "early") {
+      if v != "early" {
         return test.fail("wrong winner value: " + v);
       }
     },
@@ -39,11 +39,11 @@ function test_deadline_all_in_time(): test.TestOutcome {
     sim.future_at(sim.at(time.duration_nanos(5000000)), 2),
   ];
   let got = sim.block_on(d, async.with_deadline(sim.at(time.duration_millis(100)), fs)).unwrap_or([]);
-  if (got.len() != 2) {
+  if got.len() != 2 {
     return test.fail("with_deadline ended cancelled");
   }
   let sum = 0;
-  match (got[0]) {
+  match got[0] {
     Some(v) => {
       sum += v;
     },
@@ -51,7 +51,7 @@ function test_deadline_all_in_time(): test.TestOutcome {
       return test.fail("slot 0 timed out");
     }
   }
-  match (got[1]) {
+  match got[1] {
     Some(v) => {
       sum += v;
     },
@@ -59,7 +59,7 @@ function test_deadline_all_in_time(): test.TestOutcome {
       return test.fail("slot 1 timed out");
     }
   }
-  if (sum != 42) {
+  if sum != 42 {
     return test.fail("wrong values gathered");
   }
   return test.assert_eq(d.elapsed().as_nanos(), 20000000 as i64);
@@ -71,12 +71,12 @@ function __tie_winner(seed: i64): i32 {
     sim.future_at(sim.at(time.duration_nanos(5000000)), 100),
     sim.future_at(sim.at(time.duration_nanos(5000000)), 200),
   ];
-  match (sim.block_on(d, async.race(fs))) {
+  match sim.block_on(d, async.race(fs)) {
     Some(won) => {
-      if (won.0 == 0 && won.1 != 100) {
+      if won.0 == 0 && won.1 != 100 {
         return -2;
       }
-      if (won.0 == 1 && won.1 != 200) {
+      if won.0 == 1 && won.1 != 200 {
         return -3;
       }
       return won.0;
@@ -91,7 +91,7 @@ function __tie_winner(seed: i64): i32 {
 // Inside one race a tie goes to the lower index, whatever the seed.
 function test_race_tie_lower_index(): test.TestOutcome {
   for seed in 1..21 {
-    if (__tie_winner(seed as i64) != 0) {
+    if __tie_winner(seed as i64) != 0 {
       return test.fail("seed " + seed.to_string() + " broke a tie to the higher index");
     }
   }
@@ -106,21 +106,21 @@ function __first_of(seed: i64): i32 {
   let entries: (() => i32)[] = [
     (): i32 => {
       let moved = d.advance_to(at);
-      if (order.get() < 0) {
+      if order.get() < 0 {
         order.set(0);
       }
       return 0;
     },
     (): i32 => {
       let moved = d.advance_to(at);
-      if (order.get() < 0) {
+      if order.get() < 0 {
         order.set(1);
       }
       return 1;
     },
   ];
   for st in sim.run_tasks(d, entries, [None, None]) {
-    match (st) {
+    match st {
       Done(_) => {},
       Suspended(_) => {}
     }
@@ -130,11 +130,11 @@ function __first_of(seed: i64): i32 {
 
 function test_task_tie_seeded(): test.TestOutcome {
   for seed in 1..21 {
-    if (__first_of(seed as i64) != __first_of(seed as i64)) {
+    if __first_of(seed as i64) != __first_of(seed as i64) {
       return test.fail("seed " + seed.to_string() + " ran a tie in two orders");
     }
   }
-  if (!async.parks()) {
+  if !async.parks() {
     return test.pass();
   }
   let saw: i32[] = [0, 0];
@@ -142,7 +142,7 @@ function test_task_tie_seeded(): test.TestOutcome {
     let w = __first_of(seed as i64);
     saw = saw.with(w, saw[w] + 1);
   }
-  if (saw[0] == 0 || saw[1] == 0) {
+  if saw[0] == 0 || saw[1] == 0 {
     return test.fail("twenty seeds broke a tie the same way");
   }
   return test.pass();
@@ -156,7 +156,7 @@ function test_gather_out_of_order(): test.TestOutcome {
     sim.future_at(sim.at(time.duration_nanos(20000000)), 30),
   ];
   let got = sim.block_on(d, async.gather(fs)).unwrap_or([0, 0, 0]);
-  if (got[0] != 10 || got[1] != 20 || got[2] != 30) {
+  if got[0] != 10 || got[1] != 20 || got[2] != 30 {
     return test.fail("results not in input order");
   }
   return test.assert_eq(d.elapsed().as_nanos(), 30000000 as i64);
@@ -166,7 +166,7 @@ function test_chain_resolves_after_resuspensions(): test.TestOutcome {
   let d = sim.new(1);
   let fs: async.Future[i32][] = [sim.future_chain(sim.at(time.duration_nanos(10000000)), time.duration_nanos(5000000), 3, 9)];
   let got = sim.block_on(d, async.gather(fs)).unwrap_or([0]);
-  if (got[0] != 9) {
+  if got[0] != 9 {
     return test.fail("chain resolved to wrong value");
   }
   return test.assert_eq(d.elapsed().as_nanos(), 25000000 as i64);
@@ -178,16 +178,16 @@ function test_chain_suspension_count(): test.TestOutcome {
   let wakes = 0;
   let toks: i64[] = [];
   let guard = 0;
-  while (guard < 10) {
-    match (f) {
+  while guard < 10 {
+    match f {
       Ready(v) => {
-        if (v != 9) {
+        if v != 9 {
           return test.fail("wrong resolved value");
         }
-        if (wakes != 4) {
+        if wakes != 4 {
           return test.fail("expected 4 wakes, got " + wakes.to_string());
         }
-        if (toks[0] != 10 || toks[1] != 15 || toks[2] != 20 || toks[3] != 25) {
+        if toks[0] != 10 || toks[1] != 15 || toks[2] != 20 || toks[3] != 25 {
           return test.fail("wrong deadline schedule");
         }
         return test.pass();
@@ -212,12 +212,12 @@ function test_chain_suspension_count(): test.TestOutcome {
 function test_time_only_advances_when_driven(): test.TestOutcome {
   let d = sim.new(3);
   let f = sim.future_at(sim.at(time.duration_millis(90)), 1);
-  if (d.elapsed().as_nanos() != 0 as i64) {
+  if d.elapsed().as_nanos() != 0 as i64 {
     async.cancel(f);
     return test.fail("making a future moved the clock");
   }
   let v = sim.block_on(d, f).unwrap_or(0);
-  if (v != 1) {
+  if v != 1 {
     return test.fail("the future did not resolve");
   }
   return test.assert_eq(d.elapsed().as_nanos(), 90000000 as i64);
@@ -227,7 +227,7 @@ function __draws(seed: i64): string {
   let s = sim.new(seed);
   let out = "";
   let i = 0;
-  while (i < 4) {
+  while i < 4 {
     out = out + (s.next_i32() & 255).to_string() + " ";
     i += 1;
   }
@@ -235,13 +235,13 @@ function __draws(seed: i64): string {
 }
 
 function test_seed_replays_its_draws(): test.TestOutcome {
-  if (sim.new(9).rng_state() != sim.new(9).rng_state()) {
+  if sim.new(9).rng_state() != sim.new(9).rng_state() {
     return test.fail("same-seed sims start with different PRNG states");
   }
-  if (__draws(9) != __draws(9)) {
+  if __draws(9) != __draws(9) {
     return test.fail("same seed drew different values");
   }
-  if (__draws(1) == __draws(2)) {
+  if __draws(1) == __draws(2) {
     return test.fail("seeds 1 and 2 drew identical values");
   }
   return test.assert_eq(__draws(1), "127 54 76 67 ");
@@ -256,7 +256,7 @@ function __always(seed: i64): bool {
 }
 
 function test_sweep_finds_first_failing_seed(): test.TestOutcome {
-  if (sim.sweep_seeds(20, __always) != 0 as i64) {
+  if sim.sweep_seeds(20, __always) != 0 as i64 {
     return test.fail("a property that always holds reported a failing seed");
   }
   return test.assert_eq(sim.sweep_seeds(20, __not_seven), 7 as i64);

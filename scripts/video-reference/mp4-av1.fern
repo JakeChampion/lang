@@ -5,10 +5,10 @@ import "./mp4-packet-input" as packets;
 
 function main(): i32 {
   let a = args();
-  if (a.len() != 3) {
+  if a.len() != 3 {
     return 1;
   }
-  if (a[1] == "file") {
+  if a[1] == "file" {
     return packets.status(packets.seekable(a[2], mp4.AV1));
   }
   let Ok(input) = io.read_input_bytes(a[2]) else {

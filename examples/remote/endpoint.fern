@@ -33,7 +33,7 @@ pub function (own e: HostEnd) step(): (HostEnd, host.Input[]) {
     }
   }
   let released = e.released;
-  if (!released && (p.ended() || h.closed)) {
+  if !released && (p.ended() || h.closed) {
     let (next, ups) = h.end();
     h = next;
     inputs = inputs.concat(ups);
@@ -46,7 +46,7 @@ pub function (own e: HostEnd) step(): (HostEnd, host.Input[]) {
 // it: the client did not send its greeting, the session ended, the socket
 // is busy, or the picture does not have the format of the stream.
 pub function (own e: HostEnd) show(pixels: [u32], timestamp_us: u64): (HostEnd, bool) {
-  if (!e.host.streams() || !e.peer.open() || e.peer.waiting() > BUSY) {
+  if !e.host.streams() || !e.peer.open() || e.peer.waiting() > BUSY {
     return (HostEnd { ...e, skipped: e.skipped + 1i64 }, false);
   }
   let Ok((h, message)) = e.host.picture(pixels, timestamp_us) else {
@@ -79,7 +79,7 @@ pub function (own e: ClientEnd) step(): ClientEnd {
   let (p, messages) = e.peer.step();
   let v = e.viewer;
   let hello_sent = e.hello_sent;
-  if (!hello_sent && p.open()) {
+  if !hello_sent && p.open() {
     let (sent, ok) = p.send(viewer.hello());
     p = sent;
     hello_sent = ok;
@@ -98,7 +98,7 @@ pub function (own e: ClientEnd) step(): ClientEnd {
 // Sends one encoded input message. The second result is false when the
 // host did not permit input, or when the session is not open.
 pub function (own e: ClientEnd) send(message: [u8]): (ClientEnd, bool) {
-  if (!e.viewer.greeted || !e.viewer.can_send_input || e.viewer.closed) {
+  if !e.viewer.greeted || !e.viewer.can_send_input || e.viewer.closed {
     return (e, false);
   }
   let v = e.viewer;

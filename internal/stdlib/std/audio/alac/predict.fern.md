@@ -32,7 +32,7 @@ function delta(own values: i32[], count: i32, depth: i32): i32[] {
 
 @inline
 function sign(value: i32): i32 {
-  return if (value > 0) { 1 } else if (value < 0) { -1 } else { 0 };
+  return if value > 0 { 1 } else if value < 0 { -1 } else { 0 };
 }
 
 // Order 4 keeps its coefficients in locals, as Apple's decoder does.
@@ -52,19 +52,19 @@ function restore4(own values: i32[], count: i32, coefficients: [i32], shift: i32
     let residual = values[i];
     values = values.with(i, residual + top + (round - a0 * b0 - a1 * b1 - a2 * b2 - a3 * b3 >> shift) << unused >> unused);
     let direction = sign(residual);
-    if (direction != 0) {
+    if direction != 0 {
       let s3 = direction * sign(b3);
       a3 = a3 - s3 << 16 >> 16;
       residual -= s3 * b3 >> shift;
-      if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+      if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
         let s2 = direction * sign(b2);
         a2 = a2 - s2 << 16 >> 16;
         residual -= 2 * (s2 * b2 >> shift);
-        if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+        if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
           let s1 = direction * sign(b1);
           a1 = a1 - s1 << 16 >> 16;
           residual -= 3 * (s1 * b1 >> shift);
-          if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+          if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
             let s0 = direction * sign(b0);
             a0 = a0 - s0 << 16 >> 16;
           }
@@ -100,35 +100,35 @@ function restore8(own values: i32[], count: i32, coefficients: [i32], shift: i32
     let residual = values[i];
     values = values.with(i, residual + top + (round - a0 * b0 - a1 * b1 - a2 * b2 - a3 * b3 - a4 * b4 - a5 * b5 - a6 * b6 - a7 * b7 >> shift) << unused >> unused);
     let direction = sign(residual);
-    if (direction != 0) {
+    if direction != 0 {
       let s7 = direction * sign(b7);
       a7 = a7 - s7 << 16 >> 16;
       residual -= s7 * b7 >> shift;
-      if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+      if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
         let s6 = direction * sign(b6);
         a6 = a6 - s6 << 16 >> 16;
         residual -= 2 * (s6 * b6 >> shift);
-        if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+        if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
           let s5 = direction * sign(b5);
           a5 = a5 - s5 << 16 >> 16;
           residual -= 3 * (s5 * b5 >> shift);
-          if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+          if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
             let s4 = direction * sign(b4);
             a4 = a4 - s4 << 16 >> 16;
             residual -= 4 * (s4 * b4 >> shift);
-            if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+            if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
               let s3 = direction * sign(b3);
               a3 = a3 - s3 << 16 >> 16;
               residual -= 5 * (s3 * b3 >> shift);
-              if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+              if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
                 let s2 = direction * sign(b2);
                 a2 = a2 - s2 << 16 >> 16;
                 residual -= 6 * (s2 * b2 >> shift);
-                if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+                if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
                   let s1 = direction * sign(b1);
                   a1 = a1 - s1 << 16 >> 16;
                   residual -= 7 * (s1 * b1 >> shift);
-                  if (direction > 0 && residual > 0 || direction < 0 && residual < 0) {
+                  if direction > 0 && residual > 0 || direction < 0 && residual < 0 {
                     let s0 = direction * sign(b0);
                     a0 = a0 - s0 << 16 >> 16;
                   }
@@ -146,20 +146,20 @@ function restore8(own values: i32[], count: i32, coefficients: [i32], shift: i32
 // Validate scratch and predictor extents before direct, delta, or adaptive reconstruction.
 // fern-lint: allow cyclomatic-complexity
 pub function restore(own values: i32[], count: i32, parameters: entropy.Parameters, own taps: i32[]): Result[(i32[], i32[]), pcm.AudioError] {
-  if (count < 1 || count > values.len() || parameters.depth < 1 || parameters.depth > 32 || parameters.shift < 0 || parameters.shift > 15 || parameters.order < 0 || parameters.order > 31 || parameters.order > taps.len() || parameters.mode != 0 && parameters.mode != 15) {
+  if count < 1 || count > values.len() || parameters.depth < 1 || parameters.depth > 32 || parameters.shift < 0 || parameters.shift > 15 || parameters.order < 0 || parameters.order > 31 || parameters.order > taps.len() || parameters.mode != 0 && parameters.mode != 15 {
     return Err(pcm.Header);
   }
-  if (parameters.mode == 15) {
+  if parameters.mode == 15 {
     values = delta(values, count, parameters.depth);
   }
   let order = parameters.order;
-  if (order == 0) {
+  if order == 0 {
     return Ok((values, taps));
   }
-  if (order == 31) {
+  if order == 31 {
     return Ok((delta(values, count, parameters.depth), taps));
   }
-  if (order >= count) {
+  if order >= count {
     return Err(pcm.Header);
   }
   for i in 1..order + 1 {
@@ -167,10 +167,10 @@ pub function restore(own values: i32[], count: i32, parameters: entropy.Paramete
   }
   let shift = parameters.shift;
   let unused = 32 - parameters.depth;
-  if (order == 8) {
+  if order == 8 {
     return Ok((restore8(values, count, taps, shift, unused), taps));
   }
-  if (order == 4) {
+  if order == 4 {
     return Ok((restore4(values, count, taps, shift, unused), taps));
   }
   let round = 1 << shift >> 1;
@@ -184,14 +184,14 @@ pub function restore(own values: i32[], count: i32, parameters: entropy.Paramete
     values = values.with(i, residual + top + (sum + round >> shift) << unused >> unused);
     // Adapt from the oldest tap until the residual changes sign.
     let direction = sign(residual);
-    if (direction != 0) {
+    if direction != 0 {
       let k = order - 1;
-      while (k >= 0) {
+      while k >= 0 {
         let difference = top - values[i - 1 - k];
         let adjustment = direction * sign(difference);
         taps = taps.with(k, taps[k] - adjustment << 16 >> 16);
         residual -= (order - k) * (adjustment * difference >> shift);
-        if (direction > 0 && residual <= 0 || direction < 0 && residual >= 0) {
+        if direction > 0 && residual <= 0 || direction < 0 && residual >= 0 {
           break;
         }
         k -= 1;

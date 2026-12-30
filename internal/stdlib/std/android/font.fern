@@ -66,14 +66,14 @@ const EXTRA: i32[] = [8211, 8212, 8216, 8217, 8220, 8221, 8226, 8230];
 // The glyph of code point `c`: printable ASCII from 0, the Latin letters from
 // 95, and EXTRA from 319. Any other code point has the glyph of "?".
 pub function glyph_index(c: i32): i32 {
-  if (c >= 32 && c <= 126) {
+  if c >= 32 && c <= 126 {
     return c - 32;
   }
-  if (c >= 160 && c <= 383) {
+  if c >= 160 && c <= 383 {
     return c - 65;
   }
   for i in 0..EXTRA.len() {
-    if (EXTRA[i] == c) {
+    if EXTRA[i] == c {
       return 319 + i;
     }
   }

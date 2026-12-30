@@ -20,7 +20,7 @@ function joined(ps: check.Problem[]): string {
 
 function only_problem(body: string): string {
   let ps = problems_of(body);
-  if (ps.len() != 1) {
+  if ps.len() != 1 {
     return f"expected exactly 1 problem, got {ps.len()}: {joined(ps)}";
   }
   return ps[0].msg;
@@ -50,10 +50,10 @@ function test_unset_scalar(): test.TestOutcome {
 function test_helper_checked_in_callers_scope(): test.TestOutcome {
   let body = "sub tag { set beresp.http.T = req.url; }\n" + "sub vcl_backend_response { call tag; return (deliver); }";
   let ps = problems_of(body);
-  if (ps.len() != 1) {
+  if ps.len() != 1 {
     return test.fail("expected 1 problem: " + joined(ps));
   }
-  if (ps[0].entry != "vcl_backend_response") {
+  if ps[0].entry != "vcl_backend_response" {
     return test.fail("wrong entry: " + ps[0].entry);
   }
   return test.assert_eq(ps[0].msg, "'req.url' is not readable in vcl_backend_response");
@@ -62,7 +62,7 @@ function test_helper_checked_in_callers_scope(): test.TestOutcome {
 function test_helper_illegal_for_only_one_caller(): test.TestOutcome {
   let body = "sub touch { set req.http.X = \"1\"; }\n" + "sub vcl_recv { call touch; return (hash); }\n" + "sub vcl_backend_response { call touch; return (deliver); }";
   let ps = problems_of(body);
-  if (ps.len() != 1) {
+  if ps.len() != 1 {
     return test.fail("expected exactly 1 problem: " + joined(ps));
   }
   return test.assert_eq(ps[0].entry + "|" + ps[0].msg, "vcl_backend_response|'req.http.X' is not writable in vcl_backend_response");
@@ -117,10 +117,10 @@ function test_unknown_function(): test.TestOutcome {
 
 function test_every_builtin_name_is_accepted(): test.TestOutcome {
   for name in eval_builtin_names() {
-    if (name != "hash_data") {
+    if name != "hash_data" {
       let body = f"sub vcl_recv {{ set req.http.X = {name}(\"a\", \"b\", \"c\"); return (hash); }}";
       let ps = problems_of(body);
-      if (ps.len() != 0) {
+      if ps.len() != 0 {
         return test.fail(f"builtin {name} rejected by the checker: {joined(ps)}");
       }
     }
@@ -190,7 +190,7 @@ function test_reports_every_problem(): test.TestOutcome {
 
 function test_problem_carries_a_position(): test.TestOutcome {
   let ps = problems_of("sub vcl_recv {\n  set resp.http.A = \"1\";\n  return (hash);\n}");
-  if (ps.len() != 1) {
+  if ps.len() != 1 {
     return test.fail("expected 1 problem: " + joined(ps));
   }
   return test.assert_eq(f"{ps[0].line}:{ps[0].col}", "4:3");

@@ -85,13 +85,13 @@ function agrees(t: width.Table, name: string, w: i32, or_joins: bool): test.Test
   let Some(ranges) = unicode.property_ranges(name) else {
     return test.fail(f"std/unicode has no property {name}");
   };
-  if (ranges.len() == 0) {
+  if ranges.len() == 0 {
     return test.fail(f"the property {name} has no range");
   }
   for r in 0..ranges.len() / 2 {
     for cp in ranges[r * 2]..=ranges[r * 2 + 1] {
       let got = t.of(cp);
-      if (cp >= 0x300 && got != w && !(or_joins && got == 0)) {
+      if cp >= 0x300 && got != w && !(or_joins && got == 0) {
         return test.fail(f"{name}: the code point {cp} has the width {got}, not {w}");
       }
     }
@@ -114,13 +114,13 @@ function test_the_east_asian_width(): test.TestOutcome {
   };
   let e = 0;
   for cp in 0x300..0x110000 {
-    while (e < emoji.len() && emoji[e + 1] < cp) {
+    while e < emoji.len() && emoji[e + 1] < cp {
       e += 2;
     }
     let ea = unicode.east_asian_width(cp as char);
     let wide = ea == unicode.EA_WIDE || ea == unicode.EA_FULLWIDTH || e < emoji.len() && emoji[e] <= cp;
     let got = t.of(cp);
-    if (got == 2 && !wide || got == 1 && wide) {
+    if got == 2 && !wide || got == 1 && wide {
       return test.fail(f"the code point {cp} has the width {got}, and its East_Asian_Width is {ea}");
     }
   }

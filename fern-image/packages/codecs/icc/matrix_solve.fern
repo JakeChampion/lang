@@ -34,33 +34,33 @@ function add(a: Pair, b: Pair): Pair {
 }
 
 function magnitude(value: f64): f64 {
-  return if (value < 0.0) { -value } else { value };
+  return if value < 0.0 { -value } else { value };
 }
 
 function dot(a: i64, b: i64, c: i64, denominator: i64, input: matrix_eval.XYZ): f64 {
-  if (b == 0 && c == 0 && (a == denominator || a == -denominator)) {
-    return if (a == denominator) { input.x } else { -input.x };
+  if b == 0 && c == 0 && (a == denominator || a == -denominator) {
+    return if a == denominator { input.x } else { -input.x };
   }
-  if (a == 0 && c == 0 && (b == denominator || b == -denominator)) {
-    return if (b == denominator) { input.y } else { -input.y };
+  if a == 0 && c == 0 && (b == denominator || b == -denominator) {
+    return if b == denominator { input.y } else { -input.y };
   }
-  if (a == 0 && b == 0 && (c == denominator || c == -denominator)) {
-    return if (c == denominator) { input.z } else { -input.z };
+  if a == 0 && b == 0 && (c == denominator || c == -denominator) {
+    return if c == denominator { input.z } else { -input.z };
   }
   let p = product(a, input.x);
   let q = product(b, input.y);
   let r = product(c, input.z);
-  if (magnitude(p.high) < magnitude(q.high)) {
+  if magnitude(p.high) < magnitude(q.high) {
     let swap = p;
     p = q;
     q = swap;
   }
-  if (magnitude(q.high) < magnitude(r.high)) {
+  if magnitude(q.high) < magnitude(r.high) {
     let swap = q;
     q = r;
     r = swap;
   }
-  if (magnitude(p.high) < magnitude(q.high)) {
+  if magnitude(p.high) < magnitude(q.high) {
     let swap = p;
     p = q;
     q = swap;
@@ -70,23 +70,23 @@ function dot(a: i64, b: i64, c: i64, denominator: i64, input: matrix_eval.XYZ): 
   let estimate = total.high / divisor;
   let residual = add(total, product(denominator, -estimate));
   let value = estimate + (residual.high / divisor + residual.low / divisor);
-  return if (value == 0.0) { 0.0 } else { value };
+  return if value == 0.0 { 0.0 } else { value };
 }
 
 // The bounded raw coefficients keep cofactors and the determinant exact in i64.
 pub function solve(coefficients: [i32], input: matrix_eval.XYZ, cancelled: () => bool): Result[matrix_eval.LinearRGB, SolveError] {
-  if (coefficients.len() != 9) {
+  if coefficients.len() != 9 {
     return Err(SolveError.Shape);
   }
-  if (!input.x.is_finite() || !input.y.is_finite() || !input.z.is_finite()) {
+  if !input.x.is_finite() || !input.y.is_finite() || !input.z.is_finite() {
     return Err(SolveError.Input);
   }
   for value in coefficients {
-    if (value < -98304 || value > 98304) {
+    if value < -98304 || value > 98304 {
       return Err(SolveError.Unsupported);
     }
   }
-  if (magnitude(input.x) > 2.0 || magnitude(input.y) > 2.0 || magnitude(input.z) > 2.0) {
+  if magnitude(input.x) > 2.0 || magnitude(input.y) > 2.0 || magnitude(input.z) > 2.0 {
     return Err(SolveError.Unsupported);
   }
   let a = coefficients[0] as i64;
@@ -108,10 +108,10 @@ pub function solve(coefficients: [i32], input: matrix_eval.XYZ, cancelled: () =>
   let c21 = c * d - a * f;
   let c22 = a * e - b * d;
   let determinant = a * c00 + b * c01 + c * c02;
-  if (determinant == 0) {
+  if determinant == 0 {
     return Err(SolveError.Singular);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(SolveError.Cancelled);
   }
   let output = matrix_eval.LinearRGB {
@@ -119,10 +119,10 @@ pub function solve(coefficients: [i32], input: matrix_eval.XYZ, cancelled: () =>
     g: dot(c01 * 65536i64, c11 * 65536i64, c21 * 65536i64, determinant, input),
     b: dot(c02 * 65536i64, c12 * 65536i64, c22 * 65536i64, determinant, input),
   };
-  if (!output.r.is_finite() || !output.g.is_finite() || !output.b.is_finite()) {
+  if !output.r.is_finite() || !output.g.is_finite() || !output.b.is_finite() {
     return Err(SolveError.Numeric);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(SolveError.Cancelled);
   }
   return Ok(output);

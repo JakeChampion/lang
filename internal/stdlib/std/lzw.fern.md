@@ -47,7 +47,7 @@ import "core/error";
 pub enum LzwError { NotLzw, BadWidth, BadCode, Truncated, OutputLimit }
 
 pub function (e: LzwError) message(): string {
-  return match (e) {
+  return match e {
     NotLzw => "not in compressed format",
     BadWidth => "compressed with more than 16 bits",
     BadCode => "corrupt input",
@@ -83,7 +83,7 @@ pub function decompress(input: [u8]): Result[u8[], LzwError] {
 // refuses output above `limit` bytes.
 pub function decompress_with_limit(input: [u8], limit: i32): Result[u8[], LzwError] {
   let d = decode_with_limit(input, limit);
-  return match (d.error) {
+  return match d.error {
     Some(e) => Err(e),
     None => Ok(d.out),
   };
@@ -109,28 +109,28 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
   }
   let maxbits = input[2] as i32 & 31;
   let block = (input[2] & 128u8) != 0u8;
-  let s = __Lzw { prefix: __alloc_i32(65536), suffix: __alloc_u8(65536), bits: 9, max: 511, free: if (block) { 257 } else { 256 }, pos: 24i64, base: 24i64 };
+  let s = __Lzw { prefix: __alloc_i32(65536), suffix: __alloc_u8(65536), bits: 9, max: 511, free: if block { 257 } else { 256 }, pos: 24i64, base: 24i64 };
   let total = input.len() as i64 * 8i64;
   let old = -1;
   let fin = 0;
-  while (true) {
-    s = if (s.free > s.max) { __lzw_widen(s, maxbits) } else { s };
-    if (s.pos + s.bits as i64 > total) {
+  while true {
+    s = if s.free > s.max { __lzw_widen(s, maxbits) } else { s };
+    if s.pos + s.bits as i64 > total {
       return Decoded { out: out, error: None };
     }
     let code = __lzw_code(input, s.pos, s.bits);
     s = __Lzw { ...s, pos: s.pos + s.bits as i64 };
-    if (block && __lzw_clear(code, old)) {
+    if block && __lzw_clear(code, old) {
       s = __Lzw { ...__lzw_align(s), bits: 9, max: 511, free: 256 };
       continue;
     }
-    if (!__lzw_known(code, s.free, old)) {
+    if !__lzw_known(code, s.free, old) {
       return Decoded { out: out, error: Some(BadCode) };
     }
     let kwk = code == s.free;
-    let (next, first) = __lzw_string(s, out, if (kwk) { old } else { code }, kwk, fin);
+    let (next, first) = __lzw_string(s, out, if kwk { old } else { code }, kwk, fin);
     out = next;
-    if (out.len() > limit) {
+    if out.len() > limit {
       return Decoded { out: out.truncate(limit), error: Some(OutputLimit) };
     }
     fin = first;
@@ -153,16 +153,16 @@ function __lzw_known(code: i32, free: i32, old: i32): bool {
 
 // The error of the header of a `.Z` file, or None.
 function __lzw_header(input: [u8]): Option[LzwError] {
-  if (input.len() < 3 || input[0] != 31u8 || input[1] != 157u8) {
+  if input.len() < 3 || input[0] != 31u8 || input[1] != 157u8 {
     return Some(NotLzw);
   }
-  return if ((input[2] & 31u8) > 16u8) { Some(BadWidth) } else { None };
+  return if (input[2] & 31u8) > 16u8 { Some(BadWidth) } else { None };
 }
 
 // The table with the string of `old` and the byte `fin` at the next free
 // code, while the table has room under `limit`.
 function __lzw_add(s: __Lzw, old: i32, fin: i32, limit: i32): __Lzw {
-  if (old < 0 || s.free >= limit) {
+  if old < 0 || s.free >= limit {
     return s;
   }
   return __Lzw { ...s, prefix: s.prefix.with(s.free, old), suffix: s.suffix.with(s.free, fin as u8), free: s.free + 1 };
@@ -172,7 +172,7 @@ function __lzw_add(s: __Lzw, old: i32, fin: i32, limit: i32): __Lzw {
 function __lzw_widen(s0: __Lzw, maxbits: i32): __Lzw {
   let s = __lzw_align(s0);
   let bits = s.bits + 1;
-  return __Lzw { ...s, bits: bits, max: if (bits == maxbits) { 1 << maxbits } else { (1 << bits) - 1 } };
+  return __Lzw { ...s, bits: bits, max: if bits == maxbits { 1 << maxbits } else { (1 << bits) - 1 } };
 }
 
 // The state with the next code at the start of the next group of eight
@@ -189,7 +189,7 @@ function __lzw_code(input: [u8], pos: i64, bits: i32): i32 {
   let at = (pos >> 3i64) as i32;
   let v = 0;
   for k in 0..3 {
-    if (at + k < input.len()) {
+    if at + k < input.len() {
       v |= input[at + k] as i32 << 8 * k;
     }
   }
@@ -200,17 +200,17 @@ function __lzw_code(input: [u8], pos: i64, bits: i32): i32 {
 // It gives the output and the first byte of the string.
 function __lzw_string(s: __Lzw, own out: u8[], code0: i32, kwk: bool, fin: i32): (u8[], i32) {
   let stack: u8[] = [];
-  if (kwk) {
+  if kwk {
     stack = stack.append(fin as u8);
   }
   let code = code0;
-  while (code >= 256) {
+  while code >= 256 {
     stack = stack.append(s.suffix[code]);
     code = s.prefix[code];
   }
   out = out.append(code as u8);
   let k = stack.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     out = out.append(stack[k]);
     k -= 1;
   }

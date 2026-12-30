@@ -9,7 +9,7 @@ import "std/i64";
 import "std/i32";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("wide large-push decoder controls failed: " + group);
     exit(180);
   }
@@ -51,7 +51,7 @@ function literals(): () {
 function comparisons(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
-    let name = if (width == 64) { "cmpq" } else { "cmpl" };
+    let name = if width == 64 { "cmpq" } else { "cmpl" };
     for source in 0..regs.len() {
       for destination in 0..regs.len() {
         let op = sample(name + " " + regs[source] + ", " + regs[destination]);
@@ -122,7 +122,7 @@ function actual(): () {
   for at in 0..p.ops.len() {
     let op = p.ops[at].instruction;
     require(op.kind == kinds[at], "actual instruction " + at.to_string());
-    if (op.kind == 17) {
+    if op.kind == 17 {
       require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].instruction.kind == 1 && body.lines[at].ends_with(body.lines[op.target].split(":")[0]), "actual branch identity");
     }
   }

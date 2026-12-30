@@ -67,7 +67,7 @@ function test_a_connection_on_loopback(): test.TestOutcome {
     heard_client += client.frames.len();
     owner = tcp.step(owner);
     heard_owner += owner.frames.len();
-    if (heard_owner > 0 && heard_client > 0) {
+    if heard_owner > 0 && heard_client > 0 {
       break;
     }
     clock.sleep_millis(5i64);
@@ -81,7 +81,7 @@ function test_a_connection_on_loopback(): test.TestOutcome {
   for k in 0..200 {
     owner = tcp.step(owner);
     final = final.concat(owner.frames);
-    if (owner.lost) {
+    if owner.lost {
       break;
     }
     clock.sleep_millis(5i64);
@@ -89,7 +89,7 @@ function test_a_connection_on_loopback(): test.TestOutcome {
   let lost = owner.lost;
   tcp.close(owner);
   let closed = net.close(listener);
-  if (!sent || final.len() != 2 || final[0] != [11u8] || final[1] != [12u8, 13u8]) {
+  if !sent || final.len() != 2 || final[0] != [11u8] || final[1] != [12u8, 13u8] {
     return test.fail("complete frames before close");
   }
   return test.assert_eq(heard_owner.to_string() + " " + heard_client.to_string() + " " + lost.to_string(), "1 1 true");

@@ -398,7 +398,7 @@ pub function session_text(s: Session): string {
 // The word before the first space of a line, and the text after it.
 function keyed(line: string): (string, string) {
   for i in 0..line.len() {
-    if (line[i] == b' ') {
+    if line[i] == b' ' {
       return (line.take(i).to_owned(), line.drop(i + 1).to_owned());
     }
   }
@@ -409,21 +409,21 @@ pub function session_from(text: string): Session {
   let s = no_session();
   for line in text.split("\n") {
     let (key, value) = keyed(line);
-    if (key == "id") {
+    if key == "id" {
       s = Session { ...s, id: value };
-    } else if (key == "token") {
+    } else if key == "token" {
       s = Session { ...s, token: value };
-    } else if (key == "server") {
+    } else if key == "server" {
       s = Session { ...s, server_id: value };
-    } else if (key == "name") {
+    } else if key == "name" {
       s = Session { ...s, server_name: value };
-    } else if (key == "access") {
+    } else if key == "access" {
       s = Session { ...s, server_token: value };
-    } else if (key == "uri") {
+    } else if key == "uri" {
       s = Session { ...s, uri: value };
-    } else if (key == "section") {
+    } else if key == "section" {
       s = Session { ...s, section: value };
-    } else if (key == "library") {
+    } else if key == "library" {
       s = Session { ...s, section_title: value };
     }
   }
@@ -454,21 +454,21 @@ pub function prefs_from(text: string): Prefs {
   let p = no_prefs();
   for line in text.split("\n") {
     let (key, value) = keyed(line);
-    if (key == "look") {
+    if key == "look" {
       p = Prefs { ...p, look: whole(value).max(0) % 3 };
-    } else if (key == "tint") {
+    } else if key == "tint" {
       p = Prefs { ...p, tint: value == "true" };
-    } else if (key == "fade") {
+    } else if key == "fade" {
       p = Prefs { ...p, fade: faded_to(whole(value)) };
-    } else if (key == "level") {
+    } else if key == "level" {
       p = Prefs { ...p, level: whole(value).max(0) % 3 };
-    } else if (key == "tone") {
+    } else if key == "tone" {
       p = Prefs { ...p, tone: toned(value.split(" ").map((v: string): i32 => whole(v))) };
-    } else if (key == "shuffle") {
+    } else if key == "shuffle" {
       p = Prefs { ...p, shuffle: value == "true" };
-    } else if (key == "repeat") {
+    } else if key == "repeat" {
       p = Prefs { ...p, repeat: whole(value).max(0) % 3 };
-    } else if (key == "sort") {
+    } else if key == "sort" {
       p = Prefs { ...p, sort: whole(value).max(0) % music.sorts().len() };
     }
   }
@@ -482,7 +482,7 @@ function track_line(t: music.Track): string {
 function long(s: string): i64 {
   let v = 0i64;
   for i in 0..s.len() {
-    if (s[i] < b'0' || s[i] > b'9') {
+    if s[i] < b'0' || s[i] > b'9' {
       return v;
     }
     v = v * 10i64 + (s[i] - b'0') as i64;
@@ -492,7 +492,7 @@ function long(s: string): i64 {
 
 function track_from(line: string): Option[music.Track] {
   let f = line.split("\t");
-  if (f.len() != 15 || f[0].len() == 0) {
+  if f.len() != 15 || f[0].len() == 0 {
     return None;
   }
   return Some(music.Track { key: f[0], title: f[1], artist: f[2], album: f[3], album_key: f[4], artist_key: f[5], thumb: f[6], ms: long(f[7]), number: whole(f[8]), disc: whole(f[9]), part: f[10], container: f[11], size: long(f[12]), rating: whole(f[13]), item: f[14] });
@@ -537,16 +537,16 @@ function is_pinned(m: Model, key: string): bool {
 function repinned(m: Model, tracks: music.Track[]): Model {
   let all = tracks.len() > 0 && tracks.all((t: music.Track): bool => is_pinned(m, t.key));
   let pins = m.pins;
-  if (all) {
+  if all {
     pins = pins.filter((p: music.Track): bool => !tracks.any((t: music.Track): bool => t.key == p.key));
   } else {
     for t in tracks {
-      if (!pins.any((p: music.Track): bool => p.key == t.key)) {
+      if !pins.any((p: music.Track): bool => p.key == t.key) {
         pins = pins.append(t);
       }
     }
   }
-  let pages = m.pages.map((p: Page): Page => if (p.entry.kind == DOWNLOADS) { Page { ...p, tracks: pins } } else { p });
+  let pages = m.pages.map((p: Page): Page => if p.entry.kind == DOWNLOADS { Page { ...p, tracks: pins } } else { p });
   return Model { ...m, pins: pins, pages: pages, failed: [], wants: m.wants.append(KeepPins) };
 }
 
@@ -570,19 +570,19 @@ pub function placed(m: Model, text: string): Model {
       queue = queue.append(t);
     }
   }
-  if (queue.len() == 0 || m.queue.len() > 0) {
+  if queue.len() == 0 || m.queue.len() > 0 {
     return m;
   }
   let (first, after) = keyed(lines[0]);
   let (time, name) = keyed(after);
   let spot = whole(first);
   let at = long(time);
-  if (spot < 0 || spot >= queue.len()) {
+  if spot < 0 || spot >= queue.len() {
     spot = 0;
     at = 0i64;
   }
   let length = queue[spot].ms;
-  let part = if (length > 0i64) { (at as f64 / (length as f64)).min(1.0) } else { 0.0 };
+  let part = if length > 0i64 { (at as f64 / (length as f64)).min(1.0) } else { 0.0 };
   return Model { ...m, queue: queue, plain: queue, queue_name: name, spot: spot, playing: false, waiting: true, at_ms: at, length_ms: length, wants: m.wants.append(Load(spot)).append(Seek(part)) };
 }
 
@@ -591,14 +591,14 @@ pub function placed(m: Model, text: string): Model {
 pub function start(id: string, device: string, s: Session, p: Prefs): Model {
   let client = plex.Client { id: first(s.id, id), device: device, token: s.token };
   let server = no_server();
-  if (s.uri.len() > 0) {
+  if s.uri.len() > 0 {
     server = plex.Server { ...plex.manual_server(s.uri, s.server_token), name: first(s.server_name, s.uri), id: s.server_id };
   }
   return Model {
     fresh: true, early: [],
     now_ms: 0i64,
     client: client,
-    stage: if (s.uri.len() > 0 || s.token.len() > 0) { FINDING } else { SIGNED_OUT },
+    stage: if s.uri.len() > 0 || s.token.len() > 0 { FINDING } else { SIGNED_OUT },
     pin: no_pin(),
     pin_at: 0i64,
     servers: [],
@@ -676,7 +676,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
 }
 
 function first(a: string, b: string): string {
-  if (a.len() > 0) {
+  if a.len() > 0 {
     return a;
   }
   return b;
@@ -687,7 +687,7 @@ function first(a: string, b: string): string {
 // The player with the request `r` for a worker, under the name `tag`. A
 // request whose name waits for a reply does not go again.
 function ask_in(m: Model, tag: string, r: plex.Request, seconds: i32): Model {
-  if (m.asked.contains(tag)) {
+  if m.asked.contains(tag) {
     return m;
   }
   return Model { ...m, asked: m.asked.append(tag), jobs: m.jobs.append(Ask(tag, music.named(r), seconds)) };
@@ -702,24 +702,24 @@ function ask(m: Model, tag: string, r: plex.Request): Model {
 // The first requests of a player: the libraries of the server that it
 // kept, or the servers of its account.
 function begun(m: Model): Model {
-  if (m.base.uri.len() > 0) {
+  if m.base.uri.len() > 0 {
     return ask(Model { ...m, stage: FINDING, probes: [], note: "Looking for " + m.server.name }, "sections", plex.sections(m.client, m.base));
   }
   return connect(m);
 }
 
 function connect(m: Model): Model {
-  if (m.client.token.len() == 0) {
+  if m.client.token.len() == 0 {
     return Model { ...m, stage: SIGNED_OUT };
   }
   return ask(Model { ...m, stage: FINDING, probes: [], note: "Looking for your servers" }, "resources", plex.resources_request(m.client));
 }
 
 function got_pin(m: Model, r: plex.Reply): Model {
-  if (m.stage != LINKING) {
+  if m.stage != LINKING {
     return m;
   }
-  if (!r.ok()) {
+  if !r.ok() {
     return Model { ...m, stage: SIGNED_OUT, note: "plex.tv: " + r.problem() };
   }
   let Some(pin) = plex.parse_pin(r.text()) else {
@@ -729,12 +729,12 @@ function got_pin(m: Model, r: plex.Reply): Model {
 }
 
 function got_pin_check(m: Model, r: plex.Reply): Model {
-  if (m.stage != LINKING || m.pin.id == 0i64) {
+  if m.stage != LINKING || m.pin.id == 0i64 {
     return m;
   }
   let later = Model { ...m, pin_at: m.now_ms + PIN_MS };
-  if (!r.ok()) {
-    if (r.status == 404) {
+  if !r.ok() {
+    if r.status == 404 {
       return Model { ...m, stage: SIGNED_OUT, pin: no_pin(), note: "The code ran out. Sign in again." };
     }
     return later;
@@ -742,7 +742,7 @@ function got_pin_check(m: Model, r: plex.Reply): Model {
   let Some(pin) = plex.parse_pin(r.text()) else {
     return later;
   };
-  if (pin.token.len() == 0) {
+  if pin.token.len() == 0 {
     return later;
   }
   let signed = Model { ...m, client: m.client.with_token(pin.token), pin: no_pin(), note: "" };
@@ -753,7 +753,7 @@ function got_pin_check(m: Model, r: plex.Reply): Model {
 // once.
 function race(m: Model, s: plex.Server): Model {
   let order = plex.connection_order(s);
-  if (order.len() == 0) {
+  if order.len() == 0 {
     return Model { ...m, stage: FINDING, server: s, probes: [], note: s.name + " has no address" };
   }
   return probed(Model { ...m, stage: FINDING, machine: s.id, note: "Looking for " + s.name }, s, order);
@@ -771,7 +771,7 @@ function probed(m: Model, s: plex.Server, order: string[]): Model {
 // The player after the file `key` lost its connection for the reason
 // `why`. The queue stays.
 function lost_file(m: Model, key: string, why: string): Model {
-  if (m.cut.contains(key)) {
+  if m.cut.contains(key) {
     return m;
   }
   return hunted(m, Model { ...m, cut: m.cut.append(key), cause: why });
@@ -780,7 +780,7 @@ function lost_file(m: Model, key: string, why: string): Model {
 // The player after the request of `u` lost its connection. The tag stays
 // in `asked`, so the request does not go again before there is an address.
 function lost_reply(m: Model, u: Unread): Model {
-  if (m.stage != READY || !u.request.url.starts_with(m.base.uri)) {
+  if m.stage != READY || !u.request.url.starts_with(m.base.uri) {
     return replied(m, u.tag, u.reply);
   }
   return hunted(m, Model { ...m, unread: m.unread.append(u) });
@@ -790,10 +790,10 @@ function lost_reply(m: Model, u: Unread): Model {
 // be on a different network, so the player asks for the addresses of the
 // server again.
 function hunted(m: Model, next: Model): Model {
-  if (hunting(m)) {
+  if hunting(m) {
     return next;
   }
-  if (m.stage != READY || m.now_ms < m.hunt_at || m.client.token.len() == 0) {
+  if m.stage != READY || m.now_ms < m.hunt_at || m.client.token.len() == 0 {
     return gave_up(next);
   }
   return ask(Model { ...next, hunt_at: m.now_ms + HUNT_MS, probes: [] }, "resources", plex.resources_request(m.client));
@@ -810,7 +810,7 @@ function gave_up(m: Model): Model {
   for u in m.unread {
     next = Model { ...replied(next, u.tag, u.reply), note: m.server.name + ": " + u.reply.problem() };
   }
-  if (!m.cut.contains(current_key(m))) {
+  if !m.cut.contains(current_key(m)) {
     return next;
   }
   return Model { ...next, playing: false, waiting: false, error: m.cause, wants: next.wants.append(Hold) };
@@ -830,14 +830,14 @@ function moved(m: Model, base: plex.Base): Model {
 // The addresses of the server of the library, with the address that lost
 // the connection last.
 function got_addresses(m: Model, r: plex.Reply): Model {
-  for s in if (r.ok()) { plex.parse_servers(r.text()) } else { [] } {
-    if (s.id.len() > 0 && (s.id == m.server.id || s.id == m.machine)) {
+  for s in if r.ok() { plex.parse_servers(r.text()) } else { [] } {
+    if s.id.len() > 0 && (s.id == m.server.id || s.id == m.machine) {
       let order = plex.connection_order(s);
       let others = order.filter((uri: string): bool => uri != m.base.uri);
-      if (others.len() < order.len()) {
+      if others.len() < order.len() {
         others = others.append(m.base.uri);
       }
-      if (others.len() > 0) {
+      if others.len() > 0 {
         return probed(m, s, others);
       }
     }
@@ -846,26 +846,26 @@ function got_addresses(m: Model, r: plex.Reply): Model {
 }
 
 function got_resources(m: Model, r: plex.Reply): Model {
-  if (hunting(m)) {
+  if hunting(m) {
     return got_addresses(m, r);
   }
-  if (!r.ok()) {
-    if (r.status == 401) {
+  if !r.ok() {
+    if r.status == 401 {
       return Model { ...m, stage: SIGNED_OUT, client: m.client.with_token(""), note: "The sign-in ran out. Sign in again.", wants: m.wants.append(KeepSession) };
     }
     return Model { ...m, note: "plex.tv: " + r.problem() };
   }
   let servers = plex.parse_servers(r.text());
   let known = Model { ...m, servers: servers };
-  if (servers.len() == 0) {
+  if servers.len() == 0 {
     return Model { ...known, note: "This account has no server" };
   }
   for s in servers {
-    if (s.id == m.server.id && m.server.id.len() > 0) {
+    if s.id == m.server.id && m.server.id.len() > 0 {
       return race(known, s);
     }
   }
-  if (servers.len() == 1) {
+  if servers.len() == 1 {
     return race(known, servers[0]);
   }
   return Model { ...known, stage: SERVERS, note: "" };
@@ -874,52 +874,52 @@ function got_resources(m: Model, r: plex.Reply): Model {
 // The address that the player takes: the first one of the order that
 // answers, when each address before it did not.
 function got_probe(m: Model, uri: string, r: plex.Reply): Model {
-  if (m.stage != FINDING && !hunting(m) || m.probes.len() == 0) {
+  if m.stage != FINDING && !hunting(m) || m.probes.len() == 0 {
     return m;
   }
-  let probes = m.probes.map((p: Probe): Probe => if (p.uri == uri) { Probe { uri: uri, state: if (r.ok()) { 1 } else { 2 } } } else { p });
+  let probes = m.probes.map((p: Probe): Probe => if p.uri == uri { Probe { uri: uri, state: if r.ok() { 1 } else { 2 } } } else { p });
   let next = Model { ...m, probes: probes };
   for p in probes {
-    if (p.state == 0) {
+    if p.state == 0 {
       return next;
     }
-    if (p.state == 1) {
+    if p.state == 1 {
       let base = plex.Base { uri: p.uri, token: m.server.token };
-      if (hunting(m)) {
+      if hunting(m) {
         return moved(next, base);
       }
       return ask(Model { ...next, base: base, probes: [] }, "sections", plex.sections(m.client, base));
     }
   }
-  if (hunting(m)) {
+  if hunting(m) {
     return gave_up(next);
   }
   return Model { ...next, probes: [], note: "No address of " + m.server.name + " answers" };
 }
 
 function got_sections(m: Model, r: plex.Reply): Model {
-  if (m.stage != FINDING) {
+  if m.stage != FINDING {
     return m;
   }
-  if (!r.ok()) {
+  if !r.ok() {
     // The address that the player kept does not answer: the account has
     // the addresses of the server as they are now.
-    if (m.servers.len() == 0 && m.client.token.len() > 0) {
+    if m.servers.len() == 0 && m.client.token.len() > 0 {
       return connect(m);
     }
     return Model { ...m, note: m.server.name + ": " + r.problem() };
   }
   let sections = plex.parse_sections(r.text()).filter((s: plex.Section): bool => s.kind == music.ARTIST);
   let known = Model { ...m, sections: sections };
-  if (sections.len() == 0) {
+  if sections.len() == 0 {
     return Model { ...known, note: m.server.name + " has no music library" };
   }
   for s in sections {
-    if (s.key == m.section.key) {
+    if s.key == m.section.key {
       return entered(known, s);
     }
   }
-  if (sections.len() == 1) {
+  if sections.len() == 1 {
     return entered(known, sections[0]);
   }
   return Model { ...known, stage: LIBRARIES, note: "" };
@@ -939,27 +939,27 @@ function entered(m: Model, s: plex.Section): Model {
 // The player with the request for the page of the artists or of the
 // albums that starts at `start`.
 function paged(m: Model, kind: string, start: i32): Model {
-  let sort = if (kind == music.ALBUM) { m.sort } else { 0 };
+  let sort = if kind == music.ALBUM { m.sort } else { 0 };
   return ask(m, "page:" + kind + ":" + sort.to_string() + ":" + start.to_string(), music.page(m.client, m.base, m.section.key, kind, music.sorts()[sort].param, start, PAGE));
 }
 
 function got_page(m: Model, tag: string, r: plex.Reply): Model {
   let f = tag.split(":");
-  if (f.len() != 4 || !r.ok()) {
+  if f.len() != 4 || !r.ok() {
     return m;
   }
   let start = whole(f[3]);
   let page = music.parse(r.text());
-  if (f[1] == music.ARTIST && start == m.artists.len()) {
+  if f[1] == music.ARTIST && start == m.artists.len() {
     let next = Model { ...m, artists: m.artists.concat(page.entries), artists_total: page.total };
-    if (page.entries.len() > 0 && next.artists.len() < page.total) {
+    if page.entries.len() > 0 && next.artists.len() < page.total {
       return paged(next, music.ARTIST, next.artists.len());
     }
     return next;
   }
-  if (f[1] == music.ALBUM && start == m.albums.len() && whole(f[2]) == m.sort) {
+  if f[1] == music.ALBUM && start == m.albums.len() && whole(f[2]) == m.sort {
     let next = Model { ...m, albums: m.albums.concat(page.entries), albums_total: page.total };
-    if (page.entries.len() > 0 && next.albums.len() < page.total) {
+    if page.entries.len() > 0 && next.albums.len() < page.total {
       return paged(next, music.ALBUM, next.albums.len());
     }
     return next;
@@ -969,19 +969,19 @@ function got_page(m: Model, tag: string, r: plex.Reply): Model {
 
 function got_children(m: Model, key: string, r: plex.Reply): Model {
   let page = music.parse(r.text());
-  return Model { ...m, pages: m.pages.map((p: Page): Page => if (p.entry.key == key && !p.loaded) { Page { ...p, entries: page.entries, tracks: page.tracks, loaded: true } } else { p }) };
+  return Model { ...m, pages: m.pages.map((p: Page): Page => if p.entry.key == key && !p.loaded { Page { ...p, entries: page.entries, tracks: page.tracks, loaded: true } } else { p }) };
 }
 
 function opened(m: Model, e: music.Entry): Model {
   let next = Model { ...m, pages: m.pages.append(Page { entry: e, entries: [], tracks: [], loaded: false }), chosen: [], open: false, lined: false, settings: false, tuning: false };
-  if (e.kind == music.PLAYLIST) {
+  if e.kind == music.PLAYLIST {
     return ask(next, "items:" + e.key, music.playlist_items(m.client, m.base, e.key));
   }
   return ask(next, "children:" + e.key, music.children(m.client, m.base, e.key));
 }
 
 function top(m: Model): Option[Page] {
-  if (m.pages.len() == 0) {
+  if m.pages.len() == 0 {
     return None;
   }
   return Some(m.pages[m.pages.len() - 1]);
@@ -990,7 +990,7 @@ function top(m: Model): Option[Page] {
 // --- the queue
 
 pub function current(m: Model): Option[music.Track] {
-  if (m.spot < 0 || m.spot >= m.queue.len()) {
+  if m.spot < 0 || m.spot >= m.queue.len() {
     return None;
   }
   return Some(m.queue[m.spot]);
@@ -1007,10 +1007,10 @@ pub function current_key(m: Model): string {
 // The gain in dB that the loudness of `m` gives to a track with the gains
 // `d`. A track whose server did not measure it plays as it is.
 pub function leveled(m: Model, d: music.Detail): f64 {
-  if (m.level == tune.LEVEL_OFF || !d.leveled) {
+  if m.level == tune.LEVEL_OFF || !d.leveled {
     return 0.0;
   }
-  if (m.level == tune.LEVEL_ALBUM) {
+  if m.level == tune.LEVEL_ALBUM {
     return d.album_gain as f64 / 100.0;
   }
   return d.gain as f64 / 100.0;
@@ -1018,12 +1018,12 @@ pub function leveled(m: Model, d: music.Detail): f64 {
 
 // The player with the track at the place `spot` of the queue.
 function played_at(m: Model, spot: i32): Model {
-  if (spot < 0 || spot >= m.queue.len()) {
+  if spot < 0 || spot >= m.queue.len() {
     return m;
   }
   let t = m.queue[spot];
   let next = Model { ...m, spot: spot, playing: true, waiting: true, at_ms: 0i64, length_ms: t.ms, error: "", lyrics: [], sung: false, detail: music.no_detail(), lost: false, scrobbled: "", failed: [], hunt_at: 0i64 };
-  if (t.thumb != m.art_of) {
+  if t.thumb != m.art_of {
     next = Model { ...next, art: None, art_of: "" };
   }
   return Model { ...next, wants: next.wants.append(Load(spot)) };
@@ -1036,14 +1036,14 @@ function mixed(order: music.Track[], keep: i32, salt: i32): music.Track[] {
   let out: music.Track[] = [];
   let rest: music.Track[] = [];
   for i in 0..order.len() {
-    if (i <= keep) {
+    if i <= keep {
       out = out.append(order[i]);
     } else {
       rest = rest.append(order[i]);
     }
   }
   let seed = (7 + order.len() * 31 + keep * 17) as i64 + salt as i64;
-  while (rest.len() > 0) {
+  while rest.len() > 0 {
     seed = seed * 1103515245i64 + 12345i64 & 2147483647i64;
     let pick = ((seed >> 16i64) % (rest.len() as i64)) as i32;
     out = out.append(rest[pick]);
@@ -1060,11 +1060,11 @@ function salt(m: Model): i32 {
 // The player with the tracks `tracks` as its queue, from the track `i`.
 // With shuffle, the tracks after it are in a new order.
 function started(m: Model, tracks: music.Track[], i: i32, name: string): Model {
-  if (i < 0 || i >= tracks.len()) {
+  if i < 0 || i >= tracks.len() {
     return m;
   }
   let next = Model { ...m, plain: tracks, queue_name: name, chosen: [], endless: false };
-  if (m.shuffle) {
+  if m.shuffle {
     let front = [tracks[i]].concat(tracks.take(i)).concat(tracks.drop(i + 1));
     return played_at(Model { ...next, queue: mixed(front, 0, salt(m)) }, 0);
   }
@@ -1073,17 +1073,17 @@ function started(m: Model, tracks: music.Track[], i: i32, name: string): Model {
 
 function shuffled(m: Model, on: bool): Model {
   let next = Model { ...m, shuffle: on, wants: m.wants.append(KeepPrefs) };
-  if (on) {
+  if on {
     return Model { ...next, queue: mixed(m.queue, m.spot, salt(m)) };
   }
   let key = current_key(m);
   let spot = m.spot;
   for i in 0..m.plain.len() {
-    if (m.plain[i].key == key) {
+    if m.plain[i].key == key {
       spot = i;
     }
   }
-  if (m.plain.len() != m.queue.len()) {
+  if m.plain.len() != m.queue.len() {
     return next;
   }
   return Model { ...next, queue: m.plain, spot: spot };
@@ -1092,10 +1092,10 @@ function shuffled(m: Model, on: bool): Model {
 // The player with the track of the menu at the place `at` of the queue. A
 // player with no queue plays it.
 function queued(m: Model, at: i32): Model {
-  if (m.chosen.len() == 0) {
+  if m.chosen.len() == 0 {
     return m;
   }
-  if (m.queue.len() == 0 || m.spot < 0) {
+  if m.queue.len() == 0 || m.spot < 0 {
     return started(Model { ...m, shuffle: m.shuffle }, m.chosen, 0, m.chosen[0].title);
   }
   let place = at.min(m.queue.len());
@@ -1105,19 +1105,19 @@ function queued(m: Model, at: i32): Model {
 // The player with no track at the place `spot` of the queue. The track
 // that plays stays in the queue.
 function dropped(m: Model, spot: i32): Model {
-  if (spot < 0 || spot >= m.queue.len() || spot == m.spot) {
+  if spot < 0 || spot >= m.queue.len() || spot == m.spot {
     return m;
   }
   let key = m.queue[spot].key;
   let plain = m.plain;
   for i in 0..plain.len() {
-    if (plain[i].key == key) {
+    if plain[i].key == key {
       plain = plain.take(i).concat(plain.drop(i + 1));
       break;
     }
   }
   let now = m.spot;
-  if (spot < now) {
+  if spot < now {
     now -= 1;
   }
   return Model { ...m, queue: m.queue.take(spot).concat(m.queue.drop(spot + 1)), plain: plain, spot: now };
@@ -1126,15 +1126,15 @@ function dropped(m: Model, spot: i32): Model {
 // The player with the place `from` of the queue moved to the place `to`.
 function shifted(m: Model, from: i32, to: i32): Model {
   let n = m.queue.len();
-  if (from < 0 || from >= n || to < 0 || to >= n) {
+  if from < 0 || from >= n || to < 0 || to >= n {
     return m;
   }
   let now = m.spot;
-  if (now == from) {
+  if now == from {
     now = to;
-  } else if (from < now && now <= to) {
+  } else if from < now && now <= to {
     now -= 1;
-  } else if (to <= now && now < from) {
+  } else if to <= now && now < from {
     now += 1;
   }
   return Model { ...m, queue: m.queue.moved(from, to), spot: now };
@@ -1147,23 +1147,23 @@ function stopped(m: Model): Model {
 }
 
 function went_on(m: Model, again: bool): Model {
-  if (m.queue.len() == 0) {
+  if m.queue.len() == 0 {
     return m;
   }
-  if (m.spot + 1 < m.queue.len()) {
+  if m.spot + 1 < m.queue.len() {
     return played_at(m, m.spot + 1);
   }
-  if (again || m.repeat == tune.REPEAT_ALL) {
+  if again || m.repeat == tune.REPEAT_ALL {
     return played_at(m, 0);
   }
   return stopped(m);
 }
 
 function toggled(m: Model): Model {
-  if (m.spot < 0) {
+  if m.spot < 0 {
     return m;
   }
-  if (m.playing) {
+  if m.playing {
     return Model { ...m, playing: false, lost: false, wants: m.wants.append(Hold).append(KeepPlace) };
   }
   return Model { ...m, playing: true, lost: false, error: "", failed: [], hunt_at: 0i64, wants: m.wants.append(Resume) };
@@ -1172,10 +1172,10 @@ function toggled(m: Model): Model {
 // The start of the track again, or the track before it in the first 3
 // seconds.
 function went_back(m: Model): Model {
-  if (m.spot < 0) {
+  if m.spot < 0 {
     return m;
   }
-  if (m.at_ms > 3000i64 || m.spot == 0) {
+  if m.at_ms > 3000i64 || m.spot == 0 {
     return Model { ...m, at_ms: 0i64, wants: m.wants.append(Seek(0.0)) };
   }
   return played_at(m, m.spot - 1);
@@ -1184,16 +1184,16 @@ function went_back(m: Model): Model {
 // The place in the queue of the track that plays when the track that
 // plays ends, or -1 when the player stops there.
 pub function following(m: Model): i32 {
-  if (m.spot < 0 || m.spot >= m.queue.len()) {
+  if m.spot < 0 || m.spot >= m.queue.len() {
     return -1;
   }
-  if (m.repeat == tune.REPEAT_ONE) {
+  if m.repeat == tune.REPEAT_ONE {
     return m.spot;
   }
-  if (m.spot + 1 < m.queue.len()) {
+  if m.spot + 1 < m.queue.len() {
     return m.spot + 1;
   }
-  if (m.repeat == tune.REPEAT_ALL) {
+  if m.repeat == tune.REPEAT_ALL {
     return 0;
   }
   return -1;
@@ -1203,15 +1203,15 @@ pub function following(m: Model): i32 {
 // new track follows the old one in the same stream of sound.
 function finished(m: Model): Model {
   let next = went_on(m, false);
-  if (m.repeat == tune.REPEAT_ONE) {
+  if m.repeat == tune.REPEAT_ONE {
     next = played_at(m, m.spot);
   }
-  return Model { ...next, wants: next.wants.map((w: Want): Want => match (w) { Load(i) => Follow(i), _ => w }) };
+  return Model { ...next, wants: next.wants.map((w: Want): Want => match w { Load(i) => Follow(i), _ => w }) };
 }
 
 // The part of the track that the player is at, from 0 to 1.
 pub function part(m: Model): f64 {
-  if (m.length_ms <= 0i64) {
+  if m.length_ms <= 0i64 {
     return 0.0;
   }
   return (m.at_ms as f64 / (m.length_ms as f64)).max(0.0).min(1.0);
@@ -1219,7 +1219,7 @@ pub function part(m: Model): f64 {
 
 // The player with `change` done to each copy of the track `key`.
 function with_track(m: Model, key: string, change: (music.Track) => music.Track): Model {
-  let each = (t: music.Track): music.Track => if (t.key == key) { change(t) } else { t };
+  let each = (t: music.Track): music.Track => if t.key == key { change(t) } else { t };
   return Model { ...m, queue: m.queue.map(each), plain: m.plain.map(each), pages: m.pages.map((p: Page): Page => Page { ...p, tracks: p.tracks.map(each) }) };
 }
 
@@ -1232,30 +1232,30 @@ function shown_entries(prefix: string, entries: music.Entry[]): Shown[] {
 // The items under the item `parent`, or None while the player waits for
 // the reply that has them.
 function shown_under(m: Model, parent: string): Option[Shown[]] {
-  if (parent == ROOT) {
+  if parent == ROOT {
     let items = [Shown { id: "radio", title: "Library Radio", subtitle: "", playable: true }, Shown { id: "playlists", title: "Playlists", subtitle: "", playable: false }, Shown { id: "albums", title: "Albums", subtitle: "", playable: false }, Shown { id: "artists", title: "Artists", subtitle: "", playable: false }];
-    if (m.pins.len() > 0) {
+    if m.pins.len() > 0 {
       items = items.append(Shown { id: DOWNLOADS, title: "Downloads", subtitle: count(m.pins.len(), "song"), playable: true });
     }
     return Some(items);
   }
-  if (m.stage != READY) {
+  if m.stage != READY {
     // With no request on its way, the library does not come.
-    if (m.asked.len() == 0 && !m.fresh) {
+    if m.asked.len() == 0 && !m.fresh {
       return Some([]);
     }
     return None;
   }
-  if (parent == "playlists" && !m.asked.contains("playlists")) {
+  if parent == "playlists" && !m.asked.contains("playlists") {
     return Some(shown_entries("playlist:", m.playlists));
   }
-  if (parent == "albums" && !m.asked.any((t: string): bool => t.starts_with("page:" + music.ALBUM))) {
+  if parent == "albums" && !m.asked.any((t: string): bool => t.starts_with("page:" + music.ALBUM)) {
     return Some(shown_entries("album:", m.albums));
   }
-  if (parent == "artists" && !m.asked.any((t: string): bool => t.starts_with("page:" + music.ARTIST))) {
+  if parent == "artists" && !m.asked.any((t: string): bool => t.starts_with("page:" + music.ARTIST)) {
     return Some(shown_entries("artist:", m.artists));
   }
-  if (parent != "playlists" && parent != "albums" && parent != "artists") {
+  if parent != "playlists" && parent != "albums" && parent != "artists" {
     return Some([]);
   }
   return None;
@@ -1263,7 +1263,7 @@ function shown_under(m: Model, parent: string): Option[Shown[]] {
 
 // The player with each answer that it can give to a media browser.
 function answered(m: Model): Model {
-  if (m.asking.len() == 0) {
+  if m.asking.len() == 0 {
     return m;
   }
   let next = Model { ...m, asking: [] };
@@ -1284,32 +1284,32 @@ function library_radio(m: Model): Model {
 
 // The player after a media browser chose the item `id`.
 function played_from(m: Model, id: string): Model {
-  if (id == "radio") {
+  if id == "radio" {
     return library_radio(m);
   }
-  if (id == DOWNLOADS) {
+  if id == DOWNLOADS {
     return started(m, m.pins, 0, "Downloads");
   }
   let cut = id.split(":");
-  if (cut.len() != 2 || m.stage != READY) {
+  if cut.len() != 2 || m.stage != READY {
     return m;
   }
   let key = cut[1];
   let named = (all: music.Entry[]): string => {
     for e in all {
-      if (e.key == key) {
+      if e.key == key {
         return flat(e.title).replace(":", " ");
       }
     }
     return "";
   };
-  if (cut[0] == "playlist") {
+  if cut[0] == "playlist" {
     return ask(m, "leaves:0:" + named(m.playlists), music.playlist_items(m.client, m.base, key));
   }
-  if (cut[0] == "album") {
+  if cut[0] == "album" {
     return ask(m, "leaves:0:" + named(m.albums), music.children(m.client, m.base, key));
   }
-  if (cut[0] == "artist") {
+  if cut[0] == "artist" {
     return ask(m, "leaves:0:" + named(m.artists), music.leaves(m.client, m.base, key));
   }
   return m;
@@ -1326,14 +1326,14 @@ function edited(m: Model, key: string, r: plex.Request): Model {
 
 function got_edit(m: Model, key: string, r: plex.Reply): Model {
   let next = ask(m, "playlists", music.playlists(m.client, m.base));
-  if (!r.ok()) {
+  if !r.ok() {
     next = Model { ...next, note: "The server did not change the playlist: " + r.problem() };
   }
   let shows = next.pages.any((p: Page): bool => p.entry.kind == music.PLAYLIST && p.entry.key == key);
-  if (!shows) {
+  if !shows {
     return next;
   }
-  let pages = next.pages.map((p: Page): Page => if (p.entry.kind == music.PLAYLIST && p.entry.key == key) { Page { ...p, loaded: false } } else { p });
+  let pages = next.pages.map((p: Page): Page => if p.entry.kind == music.PLAYLIST && p.entry.key == key { Page { ...p, loaded: false } } else { p });
   return ask(Model { ...next, pages: pages }, "items:" + key, music.playlist_items(m.client, m.base, key));
 }
 
@@ -1342,11 +1342,11 @@ function listed_at(m: Model): i32 {
   let Some(p) = top(m) else {
     return -1;
   };
-  if (p.entry.kind != music.PLAYLIST || m.chosen.len() == 0 || m.chosen[0].item.len() == 0) {
+  if p.entry.kind != music.PLAYLIST || m.chosen.len() == 0 || m.chosen[0].item.len() == 0 {
     return -1;
   }
   for i in 0..p.tracks.len() {
-    if (p.tracks[i].item == m.chosen[0].item) {
+    if p.tracks[i].item == m.chosen[0].item {
       return i;
     }
   }
@@ -1365,7 +1365,7 @@ function unlisted(m: Model): Model {
   let Some(p) = top(m) else {
     return m;
   };
-  if (at < 0) {
+  if at < 0 {
     return m;
   }
   let next = with_top(Model { ...m, chosen: [] }, p.tracks.take(at).concat(p.tracks.drop(at + 1)));
@@ -1379,11 +1379,11 @@ function lifted(m: Model, by: i32): Model {
     return m;
   };
   let to = at + by;
-  if (at < 0 || to < 0 || to >= p.tracks.len()) {
+  if at < 0 || to < 0 || to >= p.tracks.len() {
     return m;
   }
   let tracks = p.tracks.moved(at, to);
-  let after = if (to > 0) { tracks[to - 1].item } else { "" };
+  let after = if to > 0 { tracks[to - 1].item } else { "" };
   return edited(with_top(m, tracks), p.entry.key, music.playlist_move(m.client, m.base, p.entry.key, tracks[to].item, after));
 }
 
@@ -1391,7 +1391,7 @@ function lifted(m: Model, by: i32): Model {
 
 function got_station(m: Model, r: plex.Reply): Model {
   let station = music.parse_station(r.text());
-  if (r.ok() && station.len() > 0 && m.machine.len() > 0) {
+  if r.ok() && station.len() > 0 && m.machine.len() > 0 {
     return ask(m, "radioqueue", music.station_queue(m.client, m.base, m.machine, station));
   }
   return ask(m, "radiomix", music.random(m.client, m.base, m.section.key, m.radio.artist, RADIO));
@@ -1403,14 +1403,14 @@ function got_station(m: Model, r: plex.Reply): Model {
 function got_radio(m: Model, r: plex.Reply, mix: bool): Model {
   let tracks = m.radio.seed;
   for t in music.parse(r.text()).tracks {
-    if (!tracks.any((have: music.Track): bool => have.key == t.key)) {
+    if !tracks.any((have: music.Track): bool => have.key == t.key) {
       tracks = tracks.append(t);
     }
   }
-  if (tracks.len() > m.radio.seed.len()) {
+  if tracks.len() > m.radio.seed.len() {
     return Model { ...started(Model { ...m, shuffle: false, note: "" }, tracks, 0, m.radio.title), endless: true, refill_at: 0i64 };
   }
-  if (!mix) {
+  if !mix {
     return ask(m, "radiomix", music.random(m.client, m.base, m.section.key, m.radio.artist, RADIO));
   }
   return Model { ...m, note: "The server gave no track for " + m.radio.title };
@@ -1420,10 +1420,10 @@ function got_radio(m: Model, r: plex.Reply, mix: bool): Model {
 // last 2 tracks. The radio of a track asks for tracks near the track that
 // plays.
 function refilled(m: Model): Model {
-  if (!m.endless || m.stage != READY || m.spot + 2 < m.queue.len() || m.now_ms < m.refill_at) {
+  if !m.endless || m.stage != READY || m.spot + 2 < m.queue.len() || m.now_ms < m.refill_at {
     return m;
   }
-  if (m.radio.seed.len() > 0) {
+  if m.radio.seed.len() > 0 {
     return ask(m, "radiomore", music.nearest(m.client, m.base, current_key(m), RADIO / 2));
   }
   return ask(m, "radiomore", music.random(m.client, m.base, m.section.key, m.radio.artist, RADIO / 2));
@@ -1434,11 +1434,11 @@ function refilled(m: Model): Model {
 function got_more(m: Model, r: plex.Reply): Model {
   let fresh: music.Track[] = [];
   for t in music.parse(r.text()).tracks {
-    if (!m.queue.any((have: music.Track): bool => have.key == t.key) && !fresh.any((have: music.Track): bool => have.key == t.key)) {
+    if !m.queue.any((have: music.Track): bool => have.key == t.key) && !fresh.any((have: music.Track): bool => have.key == t.key) {
       fresh = fresh.append(t);
     }
   }
-  if (!m.endless || fresh.len() == 0) {
+  if !m.endless || fresh.len() == 0 {
     return Model { ...m, refill_at: m.now_ms + REFILL_MS };
   }
   return Model { ...m, queue: m.queue.concat(fresh), plain: m.plain.concat(fresh), wants: m.wants.append(KeepPlace) };
@@ -1448,7 +1448,7 @@ function got_more(m: Model, r: plex.Reply): Model {
 
 pub function cover_of(m: Model, thumb: string): Option[draw.Image] {
   for c in m.covers {
-    if (c.key == thumb) {
+    if c.key == thumb {
       return Some(c.image);
     }
   }
@@ -1464,7 +1464,7 @@ function knows(m: Model, thumb: string): bool {
 // that plays starts with BIG. The player keeps the newest pictures of the
 // rows.
 pub function with_cover(m: Model, thumb: string, image: Option[draw.Image]): Model {
-  if (thumb.starts_with(BIG)) {
+  if thumb.starts_with(BIG) {
     let of = thumb.drop(BIG.len()).to_owned();
     if let Some(img) = image {
       return Model { ...m, art: Some(img), art_of: of, accent: img.key_color(), told: "" };
@@ -1475,7 +1475,7 @@ pub function with_cover(m: Model, thumb: string, image: Option[draw.Image]): Mod
     return Model { ...m, bare: m.bare.append(thumb) };
   };
   let covers = m.covers;
-  if (covers.len() >= COVERS) {
+  if covers.len() >= COVERS {
     covers = covers.drop(COVERS / 6);
   }
   return Model { ...m, covers: covers.append(tune.Cover { key: thumb, image: img, color: None }) };
@@ -1485,7 +1485,7 @@ pub function with_cover(m: Model, thumb: string, image: Option[draw.Image]): Mod
 function shown_thumbs(m: Model, layout: ui.Layout): string[] {
   let rows = (name: string, count: i32, each: i32): (i32, i32) => {
     for s in layout.scrollers {
-      if (s.name == name && s.row > 0) {
+      if s.name == name && s.row > 0 {
         let (from, to) = s.visible_rows();
         return ((from - 2).max(0) * each, ((to + 4) * each).min(count));
       }
@@ -1493,10 +1493,10 @@ function shown_thumbs(m: Model, layout: ui.Layout): string[] {
     return (0, (12 * each).min(count));
   };
   let out: string[] = [];
-  if (m.stage != READY) {
+  if m.stage != READY {
     return out;
   }
-  if (m.lined || m.open) {
+  if m.lined || m.open {
     let (from, to) = rows("queue", m.queue.len(), 1);
     for i in from..to {
       out = out.append(m.queue[i].thumb);
@@ -1515,22 +1515,22 @@ function shown_thumbs(m: Model, layout: ui.Layout): string[] {
     }
     return out;
   }
-  if (m.tab == ARTISTS) {
+  if m.tab == ARTISTS {
     let (from, to) = rows("artists", m.artists.len(), 1);
     for i in from..to {
       out = out.append(m.artists[i].thumb);
     }
-  } else if (m.tab == ALBUMS) {
+  } else if m.tab == ALBUMS {
     let (from, to) = rows("albums", m.albums.len(), 2);
     for i in from..to {
       out = out.append(m.albums[i].thumb);
     }
-  } else if (m.tab == PLAYLISTS) {
+  } else if m.tab == PLAYLISTS {
     for e in m.playlists {
       out = out.append(e.thumb);
     }
   } else {
-    for s in if (m.tab == SEARCH) { m.found } else { m.shelves } {
+    for s in if m.tab == SEARCH { m.found } else { m.shelves } {
       for e in s.entries {
         out = out.append(e.thumb);
       }
@@ -1545,16 +1545,16 @@ function shown_thumbs(m: Model, layout: ui.Layout): string[] {
 // The message that asks for the pictures of the rows that show and that
 // the player does not have, or None. One worker gets pictures at a time.
 pub function visible(m: Model, layout: ui.Layout): Option[Msg] {
-  if (m.drawing.len() > 0 || m.base.uri.len() == 0) {
+  if m.drawing.len() > 0 || m.base.uri.len() == 0 {
     return None;
   }
   let want: string[] = [];
   for thumb in shown_thumbs(m, layout) {
-    if (want.len() < BATCH && !knows(m, thumb) && !want.contains(thumb)) {
+    if want.len() < BATCH && !knows(m, thumb) && !want.contains(thumb) {
       want = want.append(thumb);
     }
   }
-  if (want.len() == 0) {
+  if want.len() == 0 {
     return None;
   }
   return Some(Seen(want));
@@ -1568,24 +1568,24 @@ function supplied(m: Model): Model {
   let next = m;
   let keys: string[] = [];
   for spot in [m.spot, following(m)] {
-    if (spot >= 0 && spot < m.queue.len()) {
+    if spot >= 0 && spot < m.queue.len() {
       let t = m.queue[spot];
-      if (!keys.contains(t.key)) {
+      if !keys.contains(t.key) {
         keys = keys.append(t.key);
-        if (!next.have.contains(t.key) && !next.fetching.contains(t.key) && !next.failed.contains(t.key) && !next.cut.contains(t.key)) {
+        if !next.have.contains(t.key) && !next.fetching.contains(t.key) && !next.failed.contains(t.key) && !next.cut.contains(t.key) {
           next = Model { ...next, fetching: next.fetching.append(t.key), jobs: next.jobs.append(Fetch(m.client, m.base, t)) };
         }
       }
     }
   }
   // One download at a time, after the tracks that play.
-  if (m.stage == READY && !next.fetching.any((k: string): bool => is_pinned(m, k))) {
+  if m.stage == READY && !next.fetching.any((k: string): bool => is_pinned(m, k)) {
     for t in m.pins {
-      if (!next.have.contains(t.key) && !next.failed.contains(t.key) && !next.cut.contains(t.key)) {
-        if (!keys.contains(t.key)) {
+      if !next.have.contains(t.key) && !next.failed.contains(t.key) && !next.cut.contains(t.key) {
+        if !keys.contains(t.key) {
           keys = keys.append(t.key);
         }
-        if (!next.fetching.contains(t.key)) {
+        if !next.fetching.contains(t.key) {
           next = Model { ...next, fetching: next.fetching.append(t.key), jobs: next.jobs.append(Fetch(m.client, m.base, t)) };
         }
         break;
@@ -1593,18 +1593,18 @@ function supplied(m: Model): Model {
     }
   } else {
     for k in next.fetching {
-      if (is_pinned(m, k) && !keys.contains(k)) {
+      if is_pinned(m, k) && !keys.contains(k) {
         keys = keys.append(k);
       }
     }
   }
   let wanted = keys.join(" ");
-  if (wanted != m.wanted) {
+  if wanted != m.wanted {
     next = Model { ...next, wanted: wanted, wants: next.wants.append(Wanted(wanted)) };
   }
   if let Some(t) = current(m) {
     let name = BIG + t.thumb;
-    if (t.thumb.len() > 0 && t.thumb != m.art_of && m.base.uri.len() > 0 && !next.drawing.contains(name) && !next.raw.any((r: Raw): bool => r.thumb == name)) {
+    if t.thumb.len() > 0 && t.thumb != m.art_of && m.base.uri.len() > 0 && !next.drawing.contains(name) && !next.raw.any((r: Raw): bool => r.thumb == name) {
       next = Model { ...next, drawing: next.drawing.append(name), jobs: next.jobs.append(Art([Picture { thumb: name, url: music.cover_url(m.base, t.thumb, ART) }])) };
     }
   }
@@ -1618,16 +1618,16 @@ function reported(m: Model): Model {
   let Some(t) = current(m) else {
     return m;
   };
-  if (m.base.uri.len() == 0 || m.waiting || m.stage != READY) {
+  if m.base.uri.len() == 0 || m.waiting || m.stage != READY {
     return m;
   }
-  let state = if (m.playing) { "playing" } else { "paused" };
+  let state = if m.playing { "playing" } else { "paused" };
   let moved = m.at_ms - m.reported_ms;
   let next = m;
-  if (state + t.key != m.reported || moved >= REPORT_MS || moved <= 0i64 - REPORT_MS) {
+  if state + t.key != m.reported || moved >= REPORT_MS || moved <= 0i64 - REPORT_MS {
     next = ask(Model { ...m, reported: state + t.key, reported_ms: m.at_ms }, "timeline", plex.timeline(m.client, m.base, t.key, state, m.at_ms, m.length_ms, m.client.id));
   }
-  if (m.length_ms > 0i64 && m.at_ms * 10i64 >= m.length_ms * 9i64 && m.scrobbled != t.key) {
+  if m.length_ms > 0i64 && m.at_ms * 10i64 >= m.length_ms * 9i64 && m.scrobbled != t.key {
     next = ask(Model { ...next, scrobbled: t.key }, "scrobble:" + t.key, plex.scrobble(m.client, m.base, t.key, true));
   }
   return next;
@@ -1635,73 +1635,73 @@ function reported(m: Model): Model {
 
 function replied(m: Model, tag: string, r: plex.Reply): Model {
   let n = Model { ...m, asked: m.asked.filter((t: string): bool => t != tag) };
-  if (tag == "pin") {
+  if tag == "pin" {
     return got_pin(n, r);
   }
-  if (tag == "pincheck") {
+  if tag == "pincheck" {
     return got_pin_check(n, r);
   }
-  if (tag == "resources") {
+  if tag == "resources" {
     return got_resources(n, r);
   }
-  if (tag.starts_with("probe:")) {
+  if tag.starts_with("probe:") {
     return got_probe(n, tag.drop(6).to_owned(), r);
   }
-  if (tag == "sections") {
+  if tag == "sections" {
     return got_sections(n, r);
   }
-  if (tag == "identity") {
+  if tag == "identity" {
     return Model { ...n, machine: first(machine_of(r.text()), n.machine) };
   }
-  if (m.stage != READY) {
+  if m.stage != READY {
     // A reply for a library that the player left.
     return n;
   }
-  if (tag == "hubs") {
-    if (!r.ok()) {
+  if tag == "hubs" {
+    if !r.ok() {
       return Model { ...n, note: m.server.name + ": " + r.problem() };
     }
     return Model { ...n, shelves: music.parse_shelves(r.text()), note: "" };
   }
-  if (tag.starts_with("page:")) {
+  if tag.starts_with("page:") {
     return got_page(n, tag, r);
   }
-  if (tag == "playlists") {
+  if tag == "playlists" {
     return Model { ...n, playlists: music.parse(r.text()).entries };
   }
-  if (tag.starts_with("children:")) {
+  if tag.starts_with("children:") {
     return got_children(n, tag.drop(9).to_owned(), r);
   }
-  if (tag.starts_with("items:")) {
+  if tag.starts_with("items:") {
     return got_children(n, tag.drop(6).to_owned(), r);
   }
-  if (tag.starts_with("search:")) {
-    if (tag.drop(7) != m.query) {
+  if tag.starts_with("search:") {
+    if tag.drop(7) != m.query {
       return n;
     }
     return Model { ...n, found: music.parse_shelves(r.text()) };
   }
-  if (tag.starts_with("leaves:")) {
+  if tag.starts_with("leaves:") {
     let f = tag.split(":");
     let tracks = music.parse(r.text()).tracks;
     return started(Model { ...n, shuffle: f[1] == "1" }, tracks, 0, f[2]);
   }
-  if (tag == "station") {
+  if tag == "station" {
     return got_station(n, r);
   }
-  if (tag == "radioqueue" || tag == "nearest") {
+  if tag == "radioqueue" || tag == "nearest" {
     return got_radio(n, r, false);
   }
-  if (tag == "radiomix") {
+  if tag == "radiomix" {
     return got_radio(n, r, true);
   }
-  if (tag == "radiomore") {
+  if tag == "radiomore" {
     return got_more(n, r);
   }
-  if (tag.starts_with("edit:")) {
+  if tag.starts_with("edit:") {
     return got_edit(n, tag.split(":")[1], r);
   }
-  if (tag.starts_with("rate:") && !r.ok()) {
+  if tag.starts_with("rate:") && !r.ok() {
     return Model { ...n, note: "The server did not keep the rating: " + r.problem() };
   }
   return n;
@@ -1729,7 +1729,7 @@ const SLEEPS: i32[] = [0, 15, 30, 60];
 // The value after `now` in `values`, or the first one.
 function after(values: i32[], now: i32): i32 {
   for i in 0..values.len() - 1 {
-    if (values[i] == now) {
+    if values[i] == now {
       return values[i + 1];
     }
   }
@@ -1737,7 +1737,7 @@ function after(values: i32[], now: i32): i32 {
 }
 
 function faded_to(s: i32): i32 {
-  if (FADES.contains(s)) {
+  if FADES.contains(s) {
     return s;
   }
   return 0;
@@ -1747,7 +1747,7 @@ function faded_to(s: i32): i32 {
 function toned(tone: i32[]): i32[] {
   let out: i32[] = [];
   for i in 0..tune.TONE_HZ.len() {
-    out = out.append(if (i < tone.len()) { tone[i].max(-tune.TONE_DB).min(tune.TONE_DB) } else { 0 });
+    out = out.append(if i < tone.len() { tone[i].max(-tune.TONE_DB).min(tune.TONE_DB) } else { 0 });
   }
   return out;
 }
@@ -1759,7 +1759,7 @@ function kept(m: Model): Model {
 // The state after the message `msg`, with the files and the reports that
 // the new state needs.
 pub function update(own m: Model, msg: Msg): Model {
-  if (m.fresh) {
+  if m.fresh {
     let early = m.early;
     let next = begun(Model { ...m, fresh: false, early: [] });
     for e in early {
@@ -1773,14 +1773,14 @@ pub function update(own m: Model, msg: Msg): Model {
 // fern-lint: allow cyclomatic-complexity
 // One arm for each message.
 function changed(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     Beat => {
       let next = m;
-      if (next.stage == LINKING && next.pin.id != 0i64 && next.now_ms >= next.pin_at) {
+      if next.stage == LINKING && next.pin.id != 0i64 && next.now_ms >= next.pin_at {
         let check = plex.pin_check(next.client, next.pin.id);
         next = ask(next, "pincheck", check);
       }
-      if (next.search_at > 0i64 && next.now_ms >= next.search_at) {
+      if next.search_at > 0i64 && next.now_ms >= next.search_at {
         let query = next.query;
         let find = music.search(next.client, next.base, next.section.key, query);
         next = ask(Model { ...next, search_at: 0i64 }, "search:" + query, find);
@@ -1791,7 +1791,7 @@ function changed(own m: Model, msg: Msg): Model {
       return ask(Model { ...m, stage: LINKING, pin: no_pin(), note: "" }, "pin", plex.pin_request(m.client));
     },
     Retry => {
-      if (m.client.token.len() == 0 && m.base.uri.len() > 0) {
+      if m.client.token.len() == 0 && m.base.uri.len() > 0 {
         return begun(m);
       }
       return connect(Model { ...m, servers: [] });
@@ -1803,13 +1803,13 @@ function changed(own m: Model, msg: Msg): Model {
       return replied(m, tag, r);
     },
     PickServer(i) => {
-      if (i < 0 || i >= m.servers.len()) {
+      if i < 0 || i >= m.servers.len() {
         return m;
       }
       return race(Model { ...m, settings: false }, m.servers[i]);
     },
     PickSection(i) => {
-      if (i < 0 || i >= m.sections.len()) {
+      if i < 0 || i >= m.sections.len() {
         return m;
       }
       return entered(Model { ...m, settings: false }, m.sections[i]);
@@ -1827,22 +1827,22 @@ function changed(own m: Model, msg: Msg): Model {
       return opened(m, e);
     },
     Up => {
-      if (m.tuning) {
+      if m.tuning {
         return Model { ...m, tuning: false };
       }
-      if (m.settings) {
+      if m.settings {
         return Model { ...m, settings: false };
       }
-      if (m.stage == LINKING) {
+      if m.stage == LINKING {
         return Model { ...m, stage: SIGNED_OUT, pin: no_pin() };
       }
-      if (m.pages.len() > 0) {
+      if m.pages.len() > 0 {
         return Model { ...m, pages: m.pages.take(m.pages.len() - 1), chosen: [] };
       }
       return Model { ...m, tab: HOME };
     },
     Search(text) => {
-      if (text.trim().len() == 0) {
+      if text.trim().len() == 0 {
         return Model { ...m, query: text, search_at: 0i64, found: [] };
       }
       return Model { ...m, query: text, search_at: m.now_ms + SEARCH_MS };
@@ -1852,7 +1852,7 @@ function changed(own m: Model, msg: Msg): Model {
       return paged(kept(next), music.ALBUM, 0);
     },
     Seen(thumbs) => {
-      if (m.drawing.len() > 0 || thumbs.len() == 0) {
+      if m.drawing.len() > 0 || thumbs.len() == 0 {
         return m;
       }
       return Model { ...m, drawing: thumbs, jobs: m.jobs.append(Art(thumbs.map((t: string): Picture => Picture { thumb: t, url: music.cover_url(m.base, t, THUMB) }))) };
@@ -1868,8 +1868,8 @@ function changed(own m: Model, msg: Msg): Model {
       return started(m, p.tracks, i, p.entry.title);
     },
     PickShelf(s, i) => {
-      let shelves = if (m.tab == SEARCH) { m.found } else { m.shelves };
-      if (s < 0 || s >= shelves.len()) {
+      let shelves = if m.tab == SEARCH { m.found } else { m.shelves };
+      if s < 0 || s >= shelves.len() {
         return m;
       }
       return started(m, shelves[s].tracks, i, shelves[s].title);
@@ -1878,8 +1878,8 @@ function changed(own m: Model, msg: Msg): Model {
       let Some(p) = top(m) else {
         return m;
       };
-      if (p.entry.kind == music.ARTIST) {
-        return ask(m, "leaves:" + (if (shuffle) { "1" } else { "0" }) + ":" + flat(p.entry.title).replace(":", " "), music.leaves(m.client, m.base, p.entry.key));
+      if p.entry.kind == music.ARTIST {
+        return ask(m, "leaves:" + (if shuffle { "1" } else { "0" }) + ":" + flat(p.entry.title).replace(":", " "), music.leaves(m.client, m.base, p.entry.key));
       }
       return started(kept(Model { ...m, shuffle: shuffle }), p.tracks, 0, p.entry.title);
     },
@@ -1894,7 +1894,7 @@ function changed(own m: Model, msg: Msg): Model {
       return library_radio(m);
     },
     TrackRadio => {
-      if (m.chosen.len() == 0) {
+      if m.chosen.len() == 0 {
         return m;
       }
       let t = m.chosen[0];
@@ -1911,7 +1911,7 @@ function changed(own m: Model, msg: Msg): Model {
       return Model { ...m, picking: m.chosen.len() > 0 };
     },
     AddToPlaylist(i) => {
-      if (m.chosen.len() == 0 || i < 0 || i >= m.playlists.len()) {
+      if m.chosen.len() == 0 || i < 0 || i >= m.playlists.len() {
         return m;
       }
       let list = m.playlists[i];
@@ -1922,7 +1922,7 @@ function changed(own m: Model, msg: Msg): Model {
     },
     NewPlaylist => {
       let name = m.naming.trim().to_owned();
-      if (m.chosen.len() == 0 || name.len() == 0) {
+      if m.chosen.len() == 0 || name.len() == 0 {
         return m;
       }
       return edited(Model { ...m, chosen: [], picking: false, naming: "", note: "Added to " + name }, "", music.playlist_new(m.client, m.base, m.machine, name, m.chosen[0].key));
@@ -1959,14 +1959,14 @@ function changed(own m: Model, msg: Msg): Model {
       return queued(m, m.queue.len());
     },
     ToAlbum => {
-      if (m.chosen.len() == 0 || m.chosen[0].album_key.len() == 0) {
+      if m.chosen.len() == 0 || m.chosen[0].album_key.len() == 0 {
         return m;
       }
       let t = m.chosen[0];
       return opened(m, music.Entry { key: t.album_key, kind: music.ALBUM, title: t.album, by: t.artist, by_key: t.artist_key, thumb: t.thumb, year: 0, count: 0 });
     },
     ToArtist => {
-      if (m.chosen.len() == 0 || m.chosen[0].artist_key.len() == 0) {
+      if m.chosen.len() == 0 || m.chosen[0].artist_key.len() == 0 {
         return m;
       }
       let t = m.chosen[0];
@@ -1974,14 +1974,14 @@ function changed(own m: Model, msg: Msg): Model {
     },
     Fetched(key, ok, why) => {
       let next = Model { ...m, fetching: m.fetching.filter((k: string): bool => k != key) };
-      if (ok) {
+      if ok {
         return Model { ...next, have: next.have.append(key), hunt_at: 0i64 };
       }
-      if (why.len() == 0) {
+      if why.len() == 0 {
         return next;
       }
       next = Model { ...next, failed: next.failed.append(key) };
-      if (key == current_key(m)) {
+      if key == current_key(m) {
         return Model { ...next, playing: false, waiting: false, error: why, wants: next.wants.append(Hold) };
       }
       return next;
@@ -2009,19 +2009,19 @@ function changed(own m: Model, msg: Msg): Model {
       return Model { ...m, at_ms: (m.length_ms as f64 * to) as i64, wants: m.wants.append(Seek(to)) };
     },
     SeekMs(ms) => {
-      if (m.length_ms <= 0i64) {
+      if m.length_ms <= 0i64 {
         return m;
       }
       return Model { ...m, at_ms: ms.min(m.length_ms), wants: m.wants.append(Seek((ms as f64 / (m.length_ms as f64)).min(1.0))) };
     },
     Play(on) => {
-      if (on == m.playing) {
+      if on == m.playing {
         return Model { ...m, lost: false };
       }
       return toggled(m);
     },
     Focus(have) => {
-      if (have == m.playing || have && !m.lost) {
+      if have == m.playing || have && !m.lost {
         return m;
       }
       return Model { ...toggled(m), lost: !have };
@@ -2061,7 +2061,7 @@ function changed(own m: Model, msg: Msg): Model {
         return m;
       };
       // A tap on the rating that the track has takes the rating away.
-      let rating = if (stars * 2 == t.rating) { 0 } else { stars.max(0).min(5) * 2 };
+      let rating = if stars * 2 == t.rating { 0 } else { stars.max(0).min(5) * 2 };
       return ask(with_track(m, t.key, (old: music.Track): music.Track => music.Track { ...old, rating: rating }), "rate:" + t.key + ":" + rating.to_string(), music.rate(m.client, m.base, t.key, rating));
     },
     Sleep => {
@@ -2069,11 +2069,11 @@ function changed(own m: Model, msg: Msg): Model {
       return Model { ...m, sleep_min: minutes, sleep_us: minutes as i64 * 60000000i64 };
     },
     Slept(us) => {
-      if (m.sleep_us > us) {
+      if m.sleep_us > us {
         return Model { ...m, sleep_us: m.sleep_us - us };
       }
       let woke = Model { ...m, sleep_min: 0, sleep_us: 0i64 };
-      if (m.playing) {
+      if m.playing {
         return toggled(woke);
       }
       return woke;
@@ -2100,7 +2100,7 @@ function changed(own m: Model, msg: Msg): Model {
       return Model { ...m, tuning: on };
     },
     Boost(band, at) => {
-      if (band < 0 || band >= m.tone.len()) {
+      if band < 0 || band >= m.tone.len() {
         return m;
       }
       let db = ((at.max(0.0).min(1.0) * 2.0 - 1.0) * (tune.TONE_DB as f64)).round() as i32;
@@ -2108,7 +2108,7 @@ function changed(own m: Model, msg: Msg): Model {
     },
     Preset(k) => {
       let all = tune.presets();
-      if (k < 0 || k >= all.len()) {
+      if k < 0 || k >= all.len() {
         return m;
       }
       let (name, gains) = all[k];
@@ -2131,36 +2131,36 @@ function changed(own m: Model, msg: Msg): Model {
 
 // The milliseconds to the next Beat, or -1 for none.
 pub function beat(m: Model): i32 {
-  if (m.fresh || m.raw.len() > 0) {
+  if m.fresh || m.raw.len() > 0 {
     return 1;
   }
-  if (m.spot >= 0 && (m.playing || m.waiting)) {
+  if m.spot >= 0 && (m.playing || m.waiting) {
     return tune.playing_beat(m.settings && m.tuning);
   }
-  if (m.search_at > 0i64) {
+  if m.search_at > 0i64 {
     return 100;
   }
-  if (m.stage == LINKING) {
+  if m.stage == LINKING {
     return 500;
   }
   return -1;
 }
 
 pub function back(m: Model): Option[Msg] {
-  if (m.chosen.len() > 0) {
+  if m.chosen.len() > 0 {
     return Some(MenuClosed);
   }
-  if (m.lined) {
+  if m.lined {
     return Some(Lined(false));
   }
-  if (m.open) {
+  if m.open {
     return Some(Closed);
   }
-  if (m.settings || m.pages.len() > 0 || m.stage == LINKING || m.stage == READY && m.tab != HOME) {
+  if m.settings || m.pages.len() > 0 || m.stage == LINKING || m.stage == READY && m.tab != HOME {
     return Some(Up);
   }
   // The back key does not stop a track that plays.
-  if (m.playing) {
+  if m.playing {
     return Some(Background);
   }
   return None;
@@ -2173,7 +2173,7 @@ pub function back(m: Model): Option[Msg] {
 // plays.
 pub function theme(m: Model, dark: bool): ui.Theme {
   let d = m.look == tune.LOOK_DARK || m.look == tune.LOOK_SYSTEM && dark;
-  if (m.tint) {
+  if m.tint {
     if let Some(seed) = m.accent {
       return ui.seeded(seed, d);
     }
@@ -2182,7 +2182,7 @@ pub function theme(m: Model, dark: bool): ui.Theme {
 }
 
 function count(n: i32, one: string): string {
-  if (n == 1) {
+  if n == 1 {
     return "1 " + one;
   }
   return n.to_string() + " " + one + "s";
@@ -2229,18 +2229,18 @@ function icon(paint: (draw.Frame, i32, i32, i32, i32) => (), key: string, side: 
 
 // The color of a button that is on, or of one that is off.
 function lit(theme: ui.Theme, on: bool): i32 {
-  return if (on) { theme.primary } else { theme.ink };
+  return if on { theme.primary } else { theme.ink };
 }
 
 function toggle_label(name: string, on: bool): string {
-  if (on) {
+  if on {
     return name + " on";
   }
   return name + " off";
 }
 
 function play_label(m: Model): string {
-  if (m.playing) {
+  if m.playing {
     return "Pause";
   }
   return "Play";
@@ -2264,17 +2264,17 @@ function artist(m: Model): string {
 // What the player tells the person in the place of a summary: what went
 // wrong, or what it waits for.
 function told(m: Model, summary: string): string {
-  if (m.error.len() > 0) {
+  if m.error.len() > 0 {
     return m.error;
   }
-  if (m.note.len() > 0) {
+  if m.note.len() > 0 {
     return m.note;
   }
   return summary;
 }
 
 function told_lines(m: Model): i32 {
-  return if (m.error.len() > 0 || m.note.len() > 0) { 5 } else { 1 };
+  return if m.error.len() > 0 || m.note.len() > 0 { 5 } else { 1 };
 }
 
 // The button with three dots that shows the menu of a track.
@@ -2285,9 +2285,9 @@ function more_button(t: music.Track): ui.El[Msg] {
 // A track of a list. On the screen of an album, it has its number and its
 // length in the place of its picture.
 function song_row(m: Model, t: music.Track, i: i32, numbered: bool): ui.El[Msg] {
-  let color = if (t.key == current_key(m)) { ui.PRIMARY } else { ui.INK };
-  if (numbered) {
-    let name = if (t.number > 0) { t.number.to_string() + ". " + t.title } else { t.title };
+  let color = if t.key == current_key(m) { ui.PRIMARY } else { ui.INK };
+  if numbered {
+    let name = if t.number > 0 { t.number.to_string() + ". " + t.title } else { t.title };
     return ui.row([lines(name, tune.clock(t.ms) + " · " + t.artist, color), more_button(t)]).aligned(ui.CENTER).padding_xy(16.0, 0.0).on_tap(PickTrack(i)).on_long(Menu(t));
   }
   return ui.row([entry(thumb(m, t.thumb, t.album, 48.0), t.title, music.byline(t), color).padding_xy(0.0, 0.0), more_button(t)]).aligned(ui.CENTER).padding_xy(16.0, 0.0).on_tap(PickTrack(i)).on_long(Menu(t));
@@ -2298,8 +2298,8 @@ const GAP: f64 = 16.0;
 
 function album_detail(e: music.Entry): string {
   let detail = e.by;
-  if (e.year > 0) {
-    detail = if (detail.len() > 0) { detail + " · " + e.year.to_string() } else { e.year.to_string() };
+  if e.year > 0 {
+    detail = if detail.len() > 0 { detail + " · " + e.year.to_string() } else { e.year.to_string() };
   }
   return detail;
 }
@@ -2315,7 +2315,7 @@ function album_grid(m: Model, name: string, albums: music.Entry[], width: f64): 
   let side = ((width - 3.0 * GAP) / 2.0).max(80.0);
   return ui.list(name, (albums.len() + 1) / 2, side + 64.0, (row: i32): ui.El[Msg] => {
     let cells: ui.El[Msg][] = [album_cell(m, albums[2 * row], side)];
-    if (2 * row + 1 < albums.len()) {
+    if 2 * row + 1 < albums.len() {
       cells = cells.append(album_cell(m, albums[2 * row + 1], side));
     }
     return ui.row(cells).spaced(GAP).padding_xy(GAP, 0.0);
@@ -2330,10 +2330,10 @@ function card(m: Model, thumb_at: string, name: string, detail: string): ui.El[M
 }
 
 function entry_detail(e: music.Entry): string {
-  if (e.kind == music.ALBUM) {
+  if e.kind == music.ALBUM {
     return album_detail(e);
   }
-  if (e.kind == music.PLAYLIST) {
+  if e.kind == music.PLAYLIST {
     return count(e.count, "song");
   }
   return "Artist";
@@ -2365,11 +2365,11 @@ function tab_name(which: i32): string {
 // The title of the tab that shows, with the button of the settings.
 function heading(m: Model, theme: ui.Theme): ui.El[Msg] {
   let summary = m.section.title + " · " + m.server.name;
-  if (m.tab == ARTISTS) {
+  if m.tab == ARTISTS {
     summary = count(m.artists_total, "artist");
-  } else if (m.tab == ALBUMS) {
+  } else if m.tab == ALBUMS {
     summary = count(m.albums_total, "album");
-  } else if (m.tab == PLAYLISTS) {
+  } else if m.tab == PLAYLISTS {
     summary = count(m.playlists.len(), "playlist");
   }
   let top: ui.El[Msg][] = [ui.text(tab_name(m.tab)).sized(34.0).weighted(500).clamped(1), ui.text(told(m, summary)).colored(ui.MUTED).clamped(told_lines(m))];
@@ -2378,23 +2378,23 @@ function heading(m: Model, theme: ui.Theme): ui.El[Msg] {
 
 // The list of the tab that shows.
 function content(m: Model, s: ui.Screen): ui.El[Msg] {
-  if (m.tab == ARTISTS) {
+  if m.tab == ARTISTS {
     let all = m.artists;
     return ui.list("artists", all.len(), 72.0, (row: i32): ui.El[Msg] => entry(thumb(m, all[row].thumb, all[row].title, 48.0), all[row].title, "Artist", ui.INK).on_tap(Open(all[row])).described(all[row].title));
   }
-  if (m.tab == ALBUMS) {
+  if m.tab == ALBUMS {
     return ui.column([ui.row([ui.space(), ui.text_button(music.sorts()[m.sort].name, Sort)]).padding_xy(16.0, 0.0), album_grid(m, "albums", m.albums, s.width())]).spaced(4.0).aligned(ui.STRETCH).tall();
   }
-  if (m.tab == PLAYLISTS) {
+  if m.tab == PLAYLISTS {
     let all = m.playlists;
     return ui.list("playlists", all.len(), 72.0, (row: i32): ui.El[Msg] => entry(thumb(m, all[row].thumb, all[row].title, 48.0), all[row].title, count(all[row].count, "song"), ui.INK).on_tap(Open(all[row])).described(all[row].title));
   }
-  if (m.tab == SEARCH) {
+  if m.tab == SEARCH {
     let field: ui.El[Msg] = ui.row([ui.field("search", m.query, "Artists, albums and songs").on_edit((text: string): Msg => Search(text)).rounded(24.0)]).padding_xy(16.0, 0.0);
     return shelves_view(m, m.found, [field], "found");
   }
   let lead: ui.El[Msg][] = [ui.button("Library Radio", LibraryRadio)];
-  if (m.pins.len() > 0) {
+  if m.pins.len() > 0 {
     lead = lead.append(ui.outlined_button("Downloads", Downloads));
   }
   let radio: ui.El[Msg] = ui.row(lead.append(ui.space())).spaced(8.0).padding_xy(16.0, 0.0);
@@ -2406,26 +2406,26 @@ function content(m: Model, s: ui.Screen): ui.El[Msg] {
 function page_head(m: Model, p: Page): ui.El[Msg] {
   let e = p.entry;
   let detail = entry_detail(e);
-  if (!p.loaded) {
+  if !p.loaded {
     detail = "Loading";
-  } else if (e.kind == music.ARTIST) {
+  } else if e.kind == music.ARTIST {
     detail = count(p.entries.len(), "album");
-  } else if (p.tracks.len() > 0) {
-    detail = if (e.kind == music.ALBUM && album_detail(e).len() > 0) { album_detail(e) + " · " + count(p.tracks.len(), "song") } else { count(p.tracks.len(), "song") };
+  } else if p.tracks.len() > 0 {
+    detail = if e.kind == music.ALBUM && album_detail(e).len() > 0 { album_detail(e) + " · " + count(p.tracks.len(), "song") } else { count(p.tracks.len(), "song") };
   }
   let keys: ui.El[Msg][] = [ui.button("Play", PlayAll(false)), ui.outlined_button("Shuffle", PlayAll(true))];
-  if (e.kind == music.ARTIST) {
+  if e.kind == music.ARTIST {
     keys = keys.append(ui.outlined_button("Radio", ArtistRadio));
-  } else if (p.tracks.len() > 0) {
+  } else if p.tracks.len() > 0 {
     let kept = p.tracks.filter((t: music.Track): bool => is_pinned(m, t.key));
-    if (kept.len() == p.tracks.len()) {
+    if kept.len() == p.tracks.len() {
       keys = keys.append(ui.text_button("Remove download", Pin));
-    } else if (e.kind != DOWNLOADS) {
+    } else if e.kind != DOWNLOADS {
       keys = keys.append(ui.text_button("Download", Pin));
     }
-    if (kept.len() > 0 && m.error.len() == 0 && m.note.len() == 0) {
+    if kept.len() > 0 && m.error.len() == 0 && m.note.len() == 0 {
       let here = kept.filter((t: music.Track): bool => m.have.contains(t.key)).len();
-      detail = if (here == kept.len()) { count(p.tracks.len(), "song") + " · On the phone" } else { "Downloading " + (here + 1).to_string() + " of " + kept.len().to_string() };
+      detail = if here == kept.len() { count(p.tracks.len(), "song") + " · On the phone" } else { "Downloading " + (here + 1).to_string() + " of " + kept.len().to_string() };
     }
   }
   let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), thumb(m, e.thumb, e.title, 72.0), ui.column([ui.text(e.title).sized(22.0).weighted(500).clamped(2), ui.text(told(m, detail)).colored(ui.MUTED).clamped(told_lines(m))]).spaced(4.0).wide()]).spaced(12.0).aligned(ui.CENTER);
@@ -2433,7 +2433,7 @@ function page_head(m: Model, p: Page): ui.El[Msg] {
 }
 
 function page_list(m: Model, p: Page, width: f64): ui.El[Msg] {
-  if (p.entry.kind == music.ARTIST) {
+  if p.entry.kind == music.ARTIST {
     return album_grid(m, "page", p.entries, width);
   }
   let tracks = p.tracks;
@@ -2446,10 +2446,10 @@ function page_list(m: Model, p: Page, width: f64): ui.El[Msg] {
 // line for the time.
 function mini(m: Model, theme: ui.Theme): ui.El[Msg] {
   let cover: ui.El[Msg] = ui.canvas("mini:" + m.art_of + ":" + title(m) + ":" + theme.surface.to_string(), art.round_cover(m.art, title(m), tile_grey(), grey(), theme.surface)).width(48.0).height(48.0);
-  let sound = if (m.playing) { icons.pause(theme.primary) } else { icons.play(theme.primary) };
+  let sound = if m.playing { icons.pause(theme.primary) } else { icons.play(theme.primary) };
   let button: ui.El[Msg] = ui.canvas("sound:" + m.playing.to_string() + theme.primary.to_string(), sound).width(48.0).height(48.0).on_tap(Toggle).described(play_label(m));
   let line: ui.El[Msg] = ui.column([ui.progress(part(m))]).padding_xy(36.0, 0.0);
-  let detail = if (m.waiting && m.playing) { "Loading · " + artist(m) } else { artist(m) };
+  let detail = if m.waiting && m.playing { "Loading · " + artist(m) } else { artist(m) };
   let card = ui.row([cover, ui.column([ui.text(title(m)).sized(15.0).weighted(500).clamped(1), ui.text(detail).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide(), button]).spaced(12.0).aligned(ui.CENTER).padding_xy(8.0, 8.0);
   return ui.column([card, line]).spaced(2.0).padding_xy(0.0, 4.0).background(ui.SURFACE).rounded(32.0).on_tap(Opened).described("Now playing, " + title(m));
 }
@@ -2459,7 +2459,7 @@ function mini(m: Model, theme: ui.Theme): ui.El[Msg] {
 function tab_bar(m: Model): ui.El[Msg] {
   let tabs: ui.El[Msg][] = [];
   for which in [HOME, ARTISTS, ALBUMS, PLAYLISTS, SEARCH] {
-    let color = if (m.tab == which) { ui.PRIMARY } else { ui.INK };
+    let color = if m.tab == which { ui.PRIMARY } else { ui.INK };
     tabs = tabs.append(ui.text(tab_name(which)).sized(14.0).colored(color).padding_xy(5.0, 16.0).on_tap(Tab(which)));
   }
   return ui.row(tabs).aligned(ui.CENTER).justified(ui.BETWEEN).padding_xy(6.0, 0.0).scroll("tabs").height(56.0).background(ui.SURFACE).rounded(28.0);
@@ -2470,18 +2470,18 @@ function menu(m: Model): ui.El[Msg] {
   let t = m.chosen[0];
   let head = ui.row([ui.column([ui.text(t.title).weighted(700).clamped(1), ui.text(music.byline(t)).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(4.0).wide(), ui.text_button("Close", MenuClosed)]).spaced(8.0).aligned(ui.CENTER);
   let first = ui.row([ui.text_button("Play next", PlayNext), ui.text_button("Add to queue", Enqueue)]).spaced(8.0).aligned(ui.CENTER);
-  let more = ui.row([ui.text_button("Album", ToAlbum), ui.text_button("Artist", ToArtist), ui.text_button("Track radio", TrackRadio), ui.text_button(if (is_pinned(m, t.key)) { "Remove download" } else { "Download" }, PinTrack)]).spaced(8.0).aligned(ui.CENTER).scroll("menu");
+  let more = ui.row([ui.text_button("Album", ToAlbum), ui.text_button("Artist", ToArtist), ui.text_button("Track radio", TrackRadio), ui.text_button(if is_pinned(m, t.key) { "Remove download" } else { "Download" }, PinTrack)]).spaced(8.0).aligned(ui.CENTER).scroll("menu");
   let rows: ui.El[Msg][] = [head, first, more];
-  if (m.picking) {
+  if m.picking {
     let names: ui.El[Msg][] = [];
     for i in 0..m.playlists.len() {
       names = names.append(ui.text_button(m.playlists[i].title, AddToPlaylist(i)));
     }
     let fresh = ui.row([ui.field("playlist-name", m.naming, "New playlist").on_edit((text: string): Msg => NewName(text)).rounded(24.0), ui.text_button("Create", NewPlaylist)]).spaced(8.0).aligned(ui.CENTER);
     rows = [head, ui.text("Add to playlist").sized(13.0).colored(ui.MUTED), ui.column(names).aligned(ui.START).scroll("picker").height((m.playlists.len() as f64 * 48.0).min(192.0)), fresh];
-  } else if (m.stage == READY) {
+  } else if m.stage == READY {
     let lists: ui.El[Msg][] = [ui.text_button("Add to playlist", AddTo)];
-    if (listed_at(m) >= 0) {
+    if listed_at(m) >= 0 {
       lists = [ui.text_button("Move up", Lift(-1)), ui.text_button("Move down", Lift(1)), ui.text_button("Remove from playlist", Unlist)];
       rows = rows.append(ui.row([ui.text_button("Add to playlist", AddTo)]));
     }
@@ -2499,15 +2499,15 @@ function library(m: Model, s: ui.Screen): ui.El[Msg] {
     kids = [heading(m, s.theme), content(m, s)];
   }
   let foot: ui.El[Msg][] = [];
-  if (m.chosen.len() > 0) {
+  if m.chosen.len() > 0 {
     kids = kids.append(menu(m));
-  } else if (m.spot >= 0) {
+  } else if m.spot >= 0 {
     foot = foot.append(mini(m, s.theme));
   }
-  if (m.pages.len() == 0 && m.chosen.len() == 0) {
+  if m.pages.len() == 0 && m.chosen.len() == 0 {
     foot = foot.append(tab_bar(m));
   }
-  if (foot.len() > 0) {
+  if foot.len() > 0 {
     kids = kids.append(ui.column(foot).spaced(8.0).padding_xy(12.0, 0.0));
   }
   return ui.column(kids).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH);
@@ -2519,7 +2519,7 @@ function line(m: Model): ui.El[Msg] {
   let queue = m.queue;
   let rows = ui.list("queue", queue.len(), 64.0, (row: i32): ui.El[Msg] => {
     let t = queue[row];
-    let color = if (row == m.spot) { ui.PRIMARY } else { ui.INK };
+    let color = if row == m.spot { ui.PRIMARY } else { ui.INK };
     return entry(thumb(m, t.thumb, t.album, 44.0), t.title, music.byline(t), color).on_tap(Jump(row));
   }).on_move((from: i32, to: i32): Msg => Shift(from, to)).on_swipe((row: i32): Msg => Drop(row));
   let top: ui.El[Msg][] = [ui.text("Queue").sized(28.0).weighted(700), ui.text(first(m.queue_name, "Songs") + " · " + count(queue.len(), "song") + tune.MOVE_HINT).colored(ui.MUTED).clamped(1)];
@@ -2531,13 +2531,13 @@ function line(m: Model): ui.El[Msg] {
 // are a list that scrolls.
 function words(m: Model): ui.El[Msg] {
   let all = m.lyrics;
-  if (all[all.len() - 1].ms < 0i64) {
+  if all[all.len() - 1].ms < 0i64 {
     return ui.list("lyrics", all.len(), 30.0, (row: i32): ui.El[Msg] => ui.text(all[row].text).clamped(1)).tall();
   }
   let now = tune.line_at(all, m.at_ms);
   let shown: ui.El[Msg][] = [];
   for i in (now - 3).max(0)..(now + 4).min(all.len()) {
-    if (i == now) {
+    if i == now {
       shown = shown.append(ui.text(all[i].text).sized(20.0).weighted(700).colored(ui.PRIMARY).clamped(2));
     } else {
       shown = shown.append(ui.text(all[i].text).colored(ui.MUTED).clamped(1));
@@ -2552,7 +2552,7 @@ function repeat_label(repeat: i32): string {
 
 // The minutes that are left of the sleep timer, or "Sleep off".
 function sleep_label(m: Model): string {
-  if (m.sleep_us <= 0i64) {
+  if m.sleep_us <= 0i64 {
     return "Sleep off";
   }
   return "Sleep " + ((m.sleep_us + 59999999i64) / 60000000i64).to_string() + " min";
@@ -2564,7 +2564,7 @@ function star_shape(f: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): () {
   let ys: f64[] = [];
   for k in 0..10 {
     let turn = (k as f64 * 36.0 - 90.0) * 3.14159265 / 180.0;
-    let reach = if (k % 2 == 0) { r } else { r * 0.45 };
+    let reach = if k % 2 == 0 { r } else { r * 0.45 };
     xs = xs.append(cx + reach * turn.cos());
     ys = ys.append(cy + reach * turn.sin());
   }
@@ -2573,11 +2573,11 @@ function star_shape(f: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): () {
     let cuts: f64[] = [];
     for k in 0..10 {
       let (x0, y0, x1, y1) = (xs[k], ys[k], xs[(k + 1) % 10], ys[(k + 1) % 10]);
-      if (y0 <= row && row < y1 || y1 <= row && row < y0) {
+      if y0 <= row && row < y1 || y1 <= row && row < y0 {
         cuts = cuts.append(x0 + (row - y0) * (x1 - x0) / (y1 - y0));
       }
     }
-    cuts = cmp.sort_by(cuts, (a: f64, b: f64): i32 => if (a < b) { -1 } else { 1 });
+    cuts = cmp.sort_by(cuts, (a: f64, b: f64): i32 => if a < b { -1 } else { 1 });
     for k in 0..cuts.len() / 2 {
       f.fill(cuts[2 * k] as i32, y, (cuts[2 * k + 1] - cuts[2 * k]) as i32 + 1, 1, color);
     }
@@ -2589,7 +2589,7 @@ function star(color: i32, filled: bool, bg: i32): (draw.Frame, i32, i32, i32, i3
     let r = w.min(h) as f64 * 0.36;
     let (cx, cy) = (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0 + r * 0.06);
     star_shape(f, cx, cy, r, color);
-    if (!filled) {
+    if !filled {
       star_shape(f, cx, cy, r * 0.62, bg);
     }
   };
@@ -2601,8 +2601,8 @@ function stars(t: music.Track, theme: ui.Theme): ui.El[Msg] {
   let row: ui.El[Msg][] = [];
   for n in 1..6 {
     let on = t.rating >= n * 2 - 1;
-    let name = if (n == 1) { "1 star" } else { n.to_string() + " stars" };
-    row = row.append(ui.canvas("star:" + on.to_string() + theme.background.to_string() + theme.primary.to_string(), star(if (on) { theme.primary } else { theme.ink }, on, theme.background)).width(40.0).height(40.0).on_tap(Rate(n)).described(toggle_label(name, on)));
+    let name = if n == 1 { "1 star" } else { n.to_string() + " stars" };
+    row = row.append(ui.canvas("star:" + on.to_string() + theme.background.to_string() + theme.primary.to_string(), star(if on { theme.primary } else { theme.ink }, on, theme.background)).width(40.0).height(40.0).on_tap(Rate(n)).described(toggle_label(name, on)));
   }
   return ui.row(row);
 }
@@ -2620,13 +2620,13 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
   if let Some(img) = m.art {
     big = ui.picture("art:" + m.art_of, img).width(340.0).tall().square().rounded(20.0);
   }
-  if (m.sung && m.lyrics.len() > 0) {
+  if m.sung && m.lyrics.len() > 0 {
     big = words(m);
   }
-  let state = if (m.error.len() > 0) { m.error } else if (m.waiting && m.playing) { "Loading · " + t.album } else { t.album };
-  let about = ui.column([ui.text(t.title).sized(26.0).clamped(2), ui.text(t.artist).sized(16.0).colored(ui.PRIMARY).clamped(1), ui.text(state).sized(15.0).colored(ui.MUTED).clamped(if (m.error.len() > 0) { 5 } else { 1 }), stars(t, theme)]).spaced(2.0);
+  let state = if m.error.len() > 0 { m.error } else if m.waiting && m.playing { "Loading · " + t.album } else { t.album };
+  let about = ui.column([ui.text(t.title).sized(26.0).clamped(2), ui.text(t.artist).sized(16.0).colored(ui.PRIMARY).clamped(1), ui.text(state).sized(15.0).colored(ui.MUTED).clamped(if m.error.len() > 0 { 5 } else { 1 }), stars(t, theme)]).spaced(2.0);
   let time = ui.column([ui.slider(part(m), (at: f64): Msg => Sought((at * 1000.0 + 0.5) as i32)).described("Position"), ui.row([ui.text(tune.clock(m.at_ms)).sized(13.0), ui.space(), ui.text(tune.clock(m.length_ms)).sized(13.0)])]);
-  let sound = if (m.playing) { icons.pause(ink) } else { icons.play(ink) };
+  let sound = if m.playing { icons.pause(ink) } else { icons.play(ink) };
   let keys = ui.row(
     [
       icon(icons.shuffle(lit(theme, m.shuffle)), "shuffle:" + m.shuffle.to_string() + shade, 48.0, Shuffled, toggle_label("Shuffle", m.shuffle)),
@@ -2641,7 +2641,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
     ],
   ).aligned(ui.CENTER);
   let tools: ui.El[Msg][] = [icon(icons.timer(lit(theme, m.sleep_min > 0)), "timer:" + (m.sleep_min > 0).to_string() + shade, 48.0, Sleep, sleep_label(m))];
-  if (m.lyrics.len() > 0) {
+  if m.lyrics.len() > 0 {
     tools = tools.append(icon(icons.lyrics(lit(theme, m.sung)), "lyrics:" + m.sung.to_string() + shade, 48.0, Lyrics, toggle_label("Lyrics", m.sung)));
   }
   tools = tools.append(icon(icons.queue(ink, theme.track), "queue" + shade, 48.0, Lined(true), "Queue")).append(icon(icons.dots(ink, false), "dots" + shade, 48.0, Menu(t), "More"));
@@ -2652,7 +2652,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
     time,
     keys,
   ];
-  if (m.chosen.len() > 0) {
+  if m.chosen.len() > 0 {
     return ui.column(kids.append(menu(m))).spaced(16.0).padding(16.0).aligned(ui.STRETCH);
   }
   return ui.column(kids.append(ui.row([ui.space(), ui.row(tools).spaced(4.0).padding_xy(8.0, 2.0).background(ui.TRACK).rounded(26.0)]).aligned(ui.CENTER))).spaced(16.0).padding(16.0).aligned(ui.STRETCH);
@@ -2669,16 +2669,16 @@ function setting(name: string, detail: string, button: string, m: Msg): ui.El[Ms
 }
 
 function fade_label(s: i32): string {
-  if (s == 0) {
+  if s == 0 {
     return "Off";
   }
   return s.to_string() + " s";
 }
 
 function hz_label(hz: f64): string {
-  if (hz >= 1000.0) {
+  if hz >= 1000.0 {
     let tenths = (hz / 100.0).round() as i32;
-    if (tenths % 10 == 0) {
+    if tenths % 10 == 0 {
       return (tenths / 10).to_string() + " kHz";
     }
     return (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " kHz";
@@ -2687,7 +2687,7 @@ function hz_label(hz: f64): string {
 }
 
 function db_label(db: i32): string {
-  if (db > 0) {
+  if db > 0 {
     return "+" + db.to_string() + " dB";
   }
   return db.to_string() + " dB";
@@ -2710,14 +2710,14 @@ function spectrum(bars: f64[], ink: i32, dim: i32, live: i32): ui.El[Msg] {
     key = key + "," + lit_dots(b).to_string();
   }
   let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
-    let n = if (bars.len() == 0) { tune.BARS } else { bars.len() };
+    let n = if bars.len() == 0 { tune.BARS } else { bars.len() };
     let step = (w / n).min(h / LEVELS).max(2);
     let dot = (step * 2 / 5).max(1);
     let left = x + (w - step * n) / 2;
     for i in 0..n {
-      let on = if (i < bars.len()) { lit_dots(bars[i]) } else { 0 };
+      let on = if i < bars.len() { lit_dots(bars[i]) } else { 0 };
       for row in 0..LEVELS {
-        let color = if (row >= on) { dim } else if (row == on - 1) { live } else { ink };
+        let color = if row >= on { dim } else if row == on - 1 { live } else { ink };
         f.disc(left + i * step + step / 2, y + h - row * step - step / 2, dot, color);
       }
     }
@@ -2730,7 +2730,7 @@ function tuner(m: Model, theme: ui.Theme): ui.El[Msg] {
   let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), ui.text("Equalizer").sized(34.0).weighted(500).wide()]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
   let rows: ui.El[Msg][] = [head, spectrum(m.bars, theme.ink, theme.track, theme.primary).padding_xy(16.0, 0.0)];
   for i in 0..tune.TONE_HZ.len() {
-    let db = if (i < m.tone.len()) { m.tone[i] } else { 0 };
+    let db = if i < m.tone.len() { m.tone[i] } else { 0 };
     let at = (db + tune.TONE_DB) as f64 / ((2 * tune.TONE_DB) as f64);
     let name = hz_label(tune.TONE_HZ[i]);
     rows = rows.append(ui.column([ui.row([ui.text(name).weighted(500), ui.space(), ui.text(db_label(db)).colored(ui.MUTED)]), ui.slider(at, (to: f64): Msg => Boost(i, to)).described("Gain of " + name)]).spaced(2.0).padding_xy(16.0, 0.0));
@@ -2739,7 +2739,7 @@ function tuner(m: Model, theme: ui.Theme): ui.El[Msg] {
   let all = tune.presets();
   for k in 0..all.len() {
     let (name, gains) = all[k];
-    if (gains == m.tone) {
+    if gains == m.tone {
       chips = chips.append(ui.button(name, Preset(k)));
     } else {
       chips = chips.append(ui.outlined_button(name, Preset(k)));
@@ -2752,21 +2752,21 @@ function tuner(m: Model, theme: ui.Theme): ui.El[Msg] {
 // The screen of the settings: the sound, the library and the account. Its
 // screen of the equalizer shows in its place.
 function settings(m: Model, theme: ui.Theme): ui.El[Msg] {
-  if (m.tuning) {
+  if m.tuning {
     return tuner(m, theme);
   }
   let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), ui.text("Settings").sized(34.0).weighted(500).wide()]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
   let sound = sheet(
     [
       setting("Theme", "The colors of the player", ["System", "Light", "Dark"][m.look], Look),
-      setting("Album colors", "The colors of the picture of the track that plays", if (m.tint) { "On" } else { "Off" }, Tint),
+      setting("Album colors", "The colors of the picture of the track that plays", if m.tint { "On" } else { "Off" }, Tint),
       setting("Crossfade", "The end of a track fades into the next one", fade_label(m.fade_s), Fade),
       setting("Equalizer", "The loudness of the low, middle and high sounds", tune.tone_name(m.tone), Tuning(true)),
       setting("Loudness", "The same level for each track or each album that the server measured", ["Off", "Track", "Album"][m.level], Level),
     ],
   );
   let source: ui.El[Msg][] = [setting("Library", m.section.title, "Change", ChangeSection)];
-  if (m.client.token.len() > 0) {
+  if m.client.token.len() > 0 {
     source = source.append(setting("Server", m.server.name, "Change", ChangeServer));
   }
   source = source.append(setting("Account", "Forget the sign-in and the queue", "Sign out", SignOut));
@@ -2778,11 +2778,11 @@ function settings(m: Model, theme: ui.Theme): ui.El[Msg] {
 function lobby(m: Model, s: ui.Screen, name: string, texts: ui.El[Msg][], keys: ui.El[Msg][]): ui.El[Msg] {
   let kids: ui.El[Msg][] = [ui.space(), ui.text(name).sized(34.0).weighted(500)];
   kids = kids.concat(texts);
-  if (m.note.len() > 0) {
+  if m.note.len() > 0 {
     kids = kids.append(ui.text(m.note).colored(ui.MUTED).wrapped());
   }
   kids = kids.append(ui.row(keys).spaced(8.0)).append(ui.space());
-  if (m.spot >= 0) {
+  if m.spot >= 0 {
     kids = kids.append(mini(m, s.theme));
   }
   return ui.column(kids).spaced(16.0).padding(24.0).aligned(ui.STRETCH);
@@ -2796,39 +2796,39 @@ function chooser(m: Model, name: string, names: string[], pick: (i32) => Msg): u
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  if (m.settings) {
+  if m.settings {
     return settings(m, s.theme);
   }
-  if (m.lined) {
+  if m.lined {
     return line(m);
   }
-  if (m.open && m.spot >= 0) {
+  if m.open && m.spot >= 0 {
     return now_playing(m, s);
   }
   if let Some(p) = top(m) {
-    if (p.entry.kind == DOWNLOADS) {
+    if p.entry.kind == DOWNLOADS {
       // The downloads show with no server.
       return library(m, s);
     }
   }
-  if (m.stage == SIGNED_OUT) {
+  if m.stage == SIGNED_OUT {
     return lobby(m, s, "Fern Music", [ui.text("A music player for your Plex library.").colored(ui.MUTED).wrapped()], [ui.button("Sign in", SignIn)]);
   }
-  if (m.stage == LINKING) {
-    let code = if (m.pin.code.len() > 0) { m.pin.code } else { "····" };
+  if m.stage == LINKING {
+    let code = if m.pin.code.len() > 0 { m.pin.code } else { "····" };
     return lobby(m, s, "Sign in", [ui.text("Type this code at " + plex.LINK_PAGE).colored(ui.MUTED).wrapped(), ui.text(code).sized(56.0).weighted(700).described("Code " + code)], [ui.text_button("Cancel", Up)]);
   }
-  if (m.stage == FINDING) {
+  if m.stage == FINDING {
     let keys: ui.El[Msg][] = [ui.button("Try again", Retry)];
-    if (m.pins.len() > 0) {
+    if m.pins.len() > 0 {
       keys = keys.append(ui.outlined_button("Downloads", Downloads));
     }
     return lobby(m, s, "Fern Music", [], keys.append(ui.text_button("Sign out", SignOut)));
   }
-  if (m.stage == SERVERS) {
+  if m.stage == SERVERS {
     return chooser(m, "Choose a server", m.servers.map((v: plex.Server): string => v.name), (i: i32): Msg => PickServer(i));
   }
-  if (m.stage == LIBRARIES) {
+  if m.stage == LIBRARIES {
     return chooser(m, "Choose a library", m.sections.map((v: plex.Section): string => v.title), (i: i32): Msg => PickSection(i));
   }
   return library(m, s);

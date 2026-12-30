@@ -48,7 +48,7 @@ function tag_for_the_app(): bool {
   let card = tags.tag_of(seen(["IsoDep", "NfcA"]));
   let stored = nfc.Stored { kind: "", capacity: 8, writable: true, lockable: false, message: [0x01, 0x02] };
   let sticker = tags.tag_of(nfc.Seen { ...seen(["Ndef"]), stored: Some(stored) });
-  if (plain.held.ref != TAG || plain.card || plain.message().is_some() || plain.lines.len() != 2) {
+  if plain.held.ref != TAG || plain.card || plain.message().is_some() || plain.lines.len() != 2 {
     return false;
   }
   let Some(message) = sticker.message() else {
@@ -58,7 +58,7 @@ function tag_for_the_app(): bool {
 }
 
 function store_text(s: tag.Store): string {
-  return match (s) {
+  return match s {
     NoStore => "no store",
     Unformatted => "unformatted",
     Formatted { capacity, writable, lockable, message } => "formatted " + capacity.to_string() + " " + writable.to_string() + " " + lockable.to_string() + " " + message.len().to_string(),
@@ -78,7 +78,7 @@ function stores(): bool {
 }
 
 function tech_text(t: tag.Tech): string {
-  return match (t) {
+  return match t {
     Dep => "dep",
     Ndef => "ndef",
     Blank => "blank",
@@ -90,7 +90,7 @@ function link_text(l: tag.Link): string {
 }
 
 function text(ev: nfc.Event): string {
-  return match (tags.input(ev)) {
+  return match tags.input(ev) {
     Found(near) => "found " + number(near.held.ref) + " " + near.card.to_string(),
     Answer(l, bytes) => "answer " + link_text(l) + " " + reader.bytes_text(bytes),
     Wrote(l) => "wrote " + link_text(l),
@@ -129,7 +129,7 @@ function no_adapter(): bool {
 pub function check(): i32 {
   let n = 0;
   for ok in [tag_lines(), tag_for_the_app(), stores(), inputs(), no_adapter()] {
-    n = n * 10 + (if (ok) { 1 } else { 2 });
+    n = n * 10 + (if ok { 1 } else { 2 });
   }
   return n;
 }

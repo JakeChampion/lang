@@ -18,7 +18,7 @@ function app_main_entry(): usize;
 struct App { ctx: usize }
 
 function night(ctx: usize): string {
-  return if (android.night_mode(ctx)) { "night" } else { "day" };
+  return if android.night_mode(ctx) { "night" } else { "day" };
 }
 
 function app_main(ctx: usize): usize {
@@ -29,10 +29,10 @@ function app_main(ctx: usize): usize {
 
 function step(own s: App, e: android.Event): App {
   if let android.Posted(kind, arg) = e {
-    if (kind == android.CONFIGURATION) {
+    if kind == android.CONFIGURATION {
       log.warn("lifecycle: config " + night(s.ctx));
     }
-    if (kind == android.MEMORY) {
+    if kind == android.MEMORY {
       log.warn("lifecycle: memory " + (arg as i32).to_string());
     }
   }
@@ -40,7 +40,7 @@ function step(own s: App, e: android.Event): App {
     log.warn("lifecycle: window");
   }
   if let android.Key(code, action) = e {
-    if (code == 4 && action == 1) {
+    if code == 4 && action == 1 {
       android.finish(s.ctx);
     }
   }

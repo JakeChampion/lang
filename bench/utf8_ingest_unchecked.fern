@@ -15,10 +15,10 @@ function main(): i32 {
   let b = body_bytes();
   let acc = 0;
   let round = 0;
-  while (round < 200) {
-    match (Some(unsafe { string_from_bytes_unchecked(b) })) {
+  while round < 200 {
+    match Some(unsafe { string_from_bytes_unchecked(b) }) {
       Some(s) => {
-        match (json.parse(s)) {
+        match json.parse(s) {
           Ok(_) => {
             acc += 1;
           },
@@ -33,7 +33,7 @@ function main(): i32 {
     }
     round += 1;
   }
-  if (acc == 0) {
+  if acc == 0 {
     return 1;
   }
   return 0;

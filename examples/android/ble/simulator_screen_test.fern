@@ -74,7 +74,7 @@ function calls(f: Fake): string {
 }
 
 function update(own a: App, f: Fake, msg: Msg): App {
-  match (msg) {
+  match msg {
     Screen(of) => {
       return App { ...a, screen: simulator_screen.update(a.screen, f.now.get(), of) };
     },
@@ -115,7 +115,7 @@ function saved(s: sim.Sim[App, Msg], name: string): () {
 function state(s: sim.Sim[App, Msg]): string {
   let out: string[] = [];
   for t in sim.spoken(s) {
-    if (t.starts_with("Heart rate sensor, ")) {
+    if t.starts_with("Heart rate sensor, ") {
       out = out.append(t);
     }
   }
@@ -123,10 +123,10 @@ function state(s: sim.Sim[App, Msg]): string {
   // before the title of the next card.
   let lines: string[] = [];
   for t in sim.texts(s) {
-    if (t == "Heart rate") {
+    if t == "Heart rate" {
       break;
     }
-    if (lines.len() > 0 || t.starts_with("The sensor ") || t.starts_with("Android ")) {
+    if lines.len() > 0 || t.starts_with("The sensor ") || t.starts_with("Android ") {
       lines = lines.append(t);
     }
   }

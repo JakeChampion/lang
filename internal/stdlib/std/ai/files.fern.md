@@ -129,7 +129,7 @@ pub enum Error {
 }
 
 pub function (e: Error) message(): string {
-  match (e) {
+  match e {
     CannotOpen(path) => {
       return "files: the program cannot open " + path;
     },
@@ -177,14 +177,14 @@ const PART: i32 = 1048576;
 // The next `count` bytes of `r`. None when the file ends before them.
 function exactly(r: Reader, count: i32): Option[u8[]] {
   let out: u8[] = [];
-  while (out.len() < count) {
+  while out.len() < count {
     let Ok(more) = r.read_chunk_bytes(count - out.len()) else {
       return None;
     };
-    if (more.len() == 0) {
+    if more.len() == 0 {
       return None;
     }
-    out = if (out.len() == 0) { more } else { out.concat(more) };
+    out = if out.len() == 0 { more } else { out.concat(more) };
   }
   return Some(out);
 }
@@ -200,7 +200,7 @@ function part(r: Reader, count: i32, name: string): Result[u8[], Error] {
 // Reads and drops `count` bytes.
 function skip(r: Reader, count: i32, name: string): Result[(), Error] {
   let left = count;
-  while (left > 0) {
+  while left > 0 {
     let want = left.min(PART);
     part(r, want, name)?;
     left -= want;
@@ -214,7 +214,7 @@ function skip(r: Reader, count: i32, name: string): Result[(), Error] {
 ```fern
 <<load>>=
 function format[T](r: Result[T, safetensors.Error]): Result[T, Error] {
-  match (r) {
+  match r {
     Ok(value) => {
       return Ok(value);
     },
@@ -241,7 +241,7 @@ function header_from(r: Reader): Result[(safetensors.Header, i32), Error] {
 function values_from(r: Reader, e: safetensors.Entry): Result[f32[], Error] {
   let out = __alloc_f32(e.count);
   let done = 0;
-  while (done < e.count) {
+  while done < e.count {
     let count = (e.count - done).min(PART / e.dtype.width());
     let bytes = part(r, count * e.dtype.width(), e.name)?;
     out = safetensors.fill(out, done, bytes, 0, count, e.dtype);
@@ -260,15 +260,15 @@ function tensors_from(r: Reader, left_out: string[]): Result[safetensors.Tensors
   let all: tensor.Tensor[] = [];
   let places: Map[string, i32] = Map { };
   for e in h.entries {
-    if (left_out.contains(e.name)) {
+    if left_out.contains(e.name) {
       continue;
     }
     places = places.insert(e.name, all.len());
-    if (e.size() > 0) {
+    if e.size() > 0 {
       skip(r, e.start - at, e.name)?;
       at = e.start + e.size();
     }
-    if (e.keeps_half()) {
+    if e.keeps_half() {
       all = all.append(tensor.of_half(e.shape, part(r, e.size(), e.name)?));
     } else {
       all = all.append(tensor.of(e.shape, values_from(r, e)?));
@@ -321,21 +321,21 @@ const HEAD_LIMIT: i32 = 536870912;
 function blocks_header(r: Reader): Result[gguf.Header, Error] {
   let bytes: u8[] = [];
   let want = HEAD;
-  while (want <= HEAD_LIMIT) {
+  while want <= HEAD_LIMIT {
     let ended = false;
-    while (bytes.len() < want && !ended) {
+    while bytes.len() < want && !ended {
       let Ok(more) = r.read_chunk_bytes(PART) else {
         return Err(Blocks(gguf.TooShort));
       };
       ended = more.len() == 0;
       bytes = bytes.concat(more);
     }
-    match (gguf.header(bytes)) {
+    match gguf.header(bytes) {
       Ok(h) => {
         return Ok(h);
       },
       Err(gguf.TooShort) => {
-        if (ended) {
+        if ended {
           return Err(Blocks(gguf.TooShort));
         }
         want *= 2;
@@ -359,8 +359,8 @@ function block_part(r: Reader, count: i32, name: string): Result[u8[], Error] {
 // Reads and drops `count` bytes before the tensor `name`.
 function skip_far(r: Reader, count: i64, name: string): Result[(), Error] {
   let left = count;
-  while (left > 0i64) {
-    let want = if (left > PART as i64) { PART } else { left as i32 };
+  while left > 0i64 {
+    let want = if left > PART as i64 { PART } else { left as i32 };
     block_part(r, want, name)?;
     left -= want as i64;
   }
@@ -375,7 +375,7 @@ const MOST: i32 = PART / 34 / 256 * 256;
 function block_values(r: Reader, e: gguf.Entry): Result[f32[], Error] {
   let out = __alloc_f32(e.count);
   let done = 0;
-  while (done < e.count) {
+  while done < e.count {
     let count = (e.count - done).min(MOST);
     let bytes = block_part(r, e.kind.size(count), e.name)?;
     out = gguf.fill(out, done, bytes, 0, count, e.kind);
@@ -388,12 +388,12 @@ function block_values(r: Reader, e: gguf.Entry): Result[f32[], Error] {
 // where `r` is. The values go through memory one part at a time.
 function made_blocks(r: Reader, e: gguf.Entry): Result[u8[], Error] {
   let size = e.made_size();
-  if (size > 2147483647i64) {
+  if size > 2147483647i64 {
     return Err(Blocks(gguf.BadShape(e.name)));
   }
   let out = __alloc_u8(size as i32);
   let done = 0;
-  while (done < e.count) {
+  while done < e.count {
     let count = (e.count - done).min(MOST);
     let bytes = block_part(r, e.kind.size(count), e.name)?;
     out = gguf.fill_blocks(out, done / 32 * 34, bytes, 0, count, e.kind);
@@ -410,16 +410,16 @@ function blocks_from(r: Reader, h: gguf.Header): Result[safetensors.Tensors, Err
   let places: Map[string, i32] = Map { };
   for e in h.entries {
     places = places.insert(gguf.model_name(e.name), all.len());
-    if (e.size() > 0i64) {
+    if e.size() > 0i64 {
       skip_far(r, e.start - at, e.name)?;
       at = e.start + e.size();
     }
-    if (e.keeps_blocks()) {
-      if (e.size() > 2147483647i64) {
+    if e.keeps_blocks() {
+      if e.size() > 2147483647i64 {
         return Err(Blocks(gguf.BadShape(e.name)));
       }
       all = all.append(e.kept(block_part(r, e.size() as i32, e.name)?));
-    } else if (e.makes_blocks()) {
+    } else if e.makes_blocks() {
       all = all.append(tensor.of_blocks(e.shape, made_blocks(r, e)?));
     } else {
       all = all.append(tensor.of(e.shape, block_values(r, e)?));
@@ -459,12 +459,12 @@ function half_head(entries: safetensors.Entry[]): u8[] {
   let parts: string[] = [];
   let at = 0;
   for e in entries {
-    let size = if (halves(e)) { 2 * e.count } else { e.size() };
+    let size = if halves(e) { 2 * e.count } else { e.size() };
     let extents: string[] = [];
     for extent in e.shape {
       extents = extents.append(extent.to_string());
     }
-    let kind = if (halves(e)) { "F16" } else { e.dtype.name() };
+    let kind = if halves(e) { "F16" } else { e.dtype.name() };
     parts = parts.append(json.encode(json.JString(e.name)) + ":{\"dtype\":\"" + kind + "\",\"shape\":[" + extents.join(",") + "],\"data_offsets\":[" + at.to_string() + "," + (at + size).to_string() + "]}");
     at += size;
   }
@@ -480,11 +480,11 @@ function half_head(entries: safetensors.Entry[]): u8[] {
 function wrote(w: Writer, bytes: [u8], e: safetensors.Entry): bool {
   let width = e.dtype.width();
   let done = 0;
-  while (done < e.count) {
+  while done < e.count {
     let count = (e.count - done).min(PART / width);
     let at = e.start + done * width;
-    let ok = if (halves(e)) { w.write_bytes(__half_of(safetensors.fill(__alloc_f32(count), 0, bytes, at, count, e.dtype))).is_ok() } else { w.write_bytes(bytes[at:at + count * width]).is_ok() };
-    if (!ok) {
+    let ok = if halves(e) { w.write_bytes(__half_of(safetensors.fill(__alloc_f32(count), 0, bytes, at, count, e.dtype))).is_ok() } else { w.write_bytes(bytes[at:at + count * width]).is_ok() };
+    if !ok {
       return false;
     }
     done += count;
@@ -508,7 +508,7 @@ pub function halve(from: string, to: string): Result[(), Error] {
   for e in h.entries {
     ok = ok && wrote(w, bytes, e);
   }
-  if (w.close().is_err() || !ok) {
+  if w.close().is_err() || !ok {
     let _ = remove_file(to);
     return Err(CannotWrite(to));
   }
@@ -533,7 +533,7 @@ function text_of(path: string): Result[string, Error] {
 }
 
 function config_of(dir: string): Result[decoder.Config, Error] {
-  match (decoder.config(text_of(dir + "/config.json")?)) {
+  match decoder.config(text_of(dir + "/config.json")?) {
     Ok(c) => {
       return Ok(c);
     },
@@ -544,7 +544,7 @@ function config_of(dir: string): Result[decoder.Config, Error] {
 }
 
 function words_of(dir: string): Result[tokenizer.Tokenizer, Error] {
-  match (tokenizer.parse(text_of(dir + "/tokenizer.json")?)) {
+  match tokenizer.parse(text_of(dir + "/tokenizer.json")?) {
     Ok(t) => {
       return Ok(t);
     },
@@ -555,7 +555,7 @@ function words_of(dir: string): Result[tokenizer.Tokenizer, Error] {
 }
 
 function stops_of(dir: string): Result[i32[], Error] {
-  match (chat.stops(text_of(dir + "/generation_config.json")?)) {
+  match chat.stops(text_of(dir + "/generation_config.json")?) {
     Ok(ids) => {
       return Ok(ids);
     },
@@ -574,14 +574,14 @@ pub function open(dir: string): Result[Checkpoint, Error] {
   // The scores come from the embeddings, so the model does not use the
   // copy of them that a file can have for the output.
   let blocks = dir + "/model.gguf";
-  let all = match (open_reader(blocks)) {
+  let all = match open_reader(blocks) {
     Ok(r) => {
       r.close();
       load_blocks(blocks)?
     },
     Err(_) => load_without(dir + "/model.safetensors", ["lm_head.weight"])?,
   };
-  match (decoder.model(config, all)) {
+  match decoder.model(config, all) {
     Ok(model) => {
       return Ok(Checkpoint { model: model, words: words, stops: stops });
     },
@@ -611,9 +611,9 @@ const START_KIND: i32 = 827740486;
 const START_HEAD: i32 = 32;
 
 function start_mark(dir: string, m: decoder.Model): Option[i32[]] {
-  let found = match (stat(dir + "/model.gguf")) {
+  let found = match stat(dir + "/model.gguf") {
     Ok(s) => Some(s),
-    Err(_) => match (stat(dir + "/model.safetensors")) {
+    Err(_) => match stat(dir + "/model.safetensors") {
       Ok(s) => Some(s),
       Err(_) => None,
     },
@@ -641,7 +641,7 @@ function wrote_heads(w: Writer, values: [f32], heads: i32, limit: i32, dim: i32,
     for i in from..from + count * dim {
       out = with_word(out, f32_bits(values[i]));
     }
-    if (w.write_bytes(out).is_err()) {
+    if w.write_bytes(out).is_err() {
       return false;
     }
   }
@@ -656,7 +656,7 @@ pub function save_start(dir: string, m: decoder.Model, c: decoder.Cache, tokens:
   let Some(mark) = start_mark(dir, m) else {
     return false;
   };
-  if (count < 1 || count > c.used || start_bytes(m, count) > 2147483647i64) {
+  if count < 1 || count > c.used || start_bytes(m, count) > 2147483647i64 {
     return false;
   }
   let part = dir + "/" + START + ".part";
@@ -674,7 +674,7 @@ pub function save_start(dir: string, m: decoder.Model, c: decoder.Cache, tokens:
   let heads = m.config.layers * m.config.kv_heads;
   let dim = m.config.head_dim;
   let ok = w.write_bytes(head).is_ok() && wrote_heads(w, c.keys, heads, c.limit, dim, count) && wrote_heads(w, c.values, heads, c.limit, dim, count) && w.fsync().is_ok();
-  if (w.close().is_err() || !ok || rename(part, dir + "/" + START).is_err()) {
+  if w.close().is_err() || !ok || rename(part, dir + "/" + START).is_err() {
     let _ = remove_file(part);
     return false;
   }
@@ -700,16 +700,16 @@ pub function saved_start(dir: string, m: decoder.Model): Option[Start] {
     return None;
   };
   let bytes = file.as_bytes();
-  if (bytes.len() < START_HEAD) {
+  if bytes.len() < START_HEAD {
     return None;
   }
   for i in 0..mark.len() {
-    if (word_at(bytes, 4 * i) != mark[i]) {
+    if word_at(bytes, 4 * i) != mark[i] {
       return None;
     }
   }
   let count = word_at(bytes, START_HEAD - 4);
-  if (count < 1 || start_bytes(m, count) != bytes.len() as i64) {
+  if count < 1 || start_bytes(m, count) != bytes.len() as i64 {
     return None;
   }
   let tokens: i32[] = [];
@@ -723,7 +723,7 @@ pub function saved_start(dir: string, m: decoder.Model): Option[Start] {
 // `keep` tokens of the file.
 pub function (s: Start) cache(m: decoder.Model, limit: i32, keep: i32): Result[decoder.Cache, decoder.Error] {
   let count = s.tokens.len();
-  if (keep > count || keep > limit) {
+  if keep > count || keep > limit {
     return Err(decoder.BadLimit(limit));
   }
   let to = m.cache(limit)?;
@@ -762,7 +762,7 @@ pub const MOST_PIXELS: i32 = 262144;
 
 // The token that a row of a picture replaces.
 pub function (e: Eyes) mark(): i32 {
-  return match (e) {
+  return match e {
     Square(m) => m.config.mark,
     Scene(m) => m.config.mark,
   };
@@ -770,7 +770,7 @@ pub function (e: Eyes) mark(): i32 {
 
 // The number of values in a row for the language model.
 function (e: Eyes) width(): i32 {
-  return match (e) {
+  return match e {
     Square(m) => m.config.out,
     Scene(m) => m.config.out,
   };
@@ -780,7 +780,7 @@ function (e: Eyes) width(): i32 {
 // `data`. The rows of a `Square` encoder have the positions of tokens, so
 // its view has 0 for `high`.
 pub function (e: Eyes) view(data: [u8]): Result[scene.View, picture.Error] {
-  match (e) {
+  match e {
     Square(m) => {
       return Ok(scene.View { high: 0, wide: 0, rows: m.rows(picture.square(data, m.config.image)?)?, more: [] });
     },
@@ -793,7 +793,7 @@ pub function (e: Eyes) view(data: [u8]): Result[scene.View, picture.Error] {
 // The text of a conversation about one picture, for the model of the
 // encoder: the turns `earlier`, then `question`.
 pub function (e: Eyes) asked(earlier: [picture.Turn], question: string): string {
-  return match (e) {
+  return match e {
     Square(_) => picture.asked(earlier, question),
     Scene(_) => scene.asked(earlier, question),
   };
@@ -802,7 +802,7 @@ pub function (e: Eyes) asked(earlier: [picture.Turn], question: string): string 
 // The text `text` of `asked` with one mark for each row of `v`.
 pub function (e: Eyes) shown(text: string, v: scene.View): string {
   let count = v.rows.len() / e.width();
-  return match (e) {
+  return match e {
     Square(_) => picture.shown(text, count),
     Scene(_) => scene.shown(text, count),
   };
@@ -813,7 +813,7 @@ pub function (e: Eyes) shown(text: string, v: scene.View): string {
 pub struct Viewer { words: Checkpoint, eyes: Eyes }
 
 function seen[T](r: Result[T, picture.Error]): Result[T, Error] {
-  match (r) {
+  match r {
     Ok(v) => {
       return Ok(v);
     },
@@ -828,7 +828,7 @@ enum Sizes { OfSquare(picture.Config), OfScene(scene.Config) }
 
 // The configuration of the encoder in the `config.json` file `text`.
 function sizes_of(text: string): Result[Sizes, picture.Error] {
-  match (scene.config(text)) {
+  match scene.config(text) {
     Ok(c) => {
       return Ok(OfScene(c));
     },
@@ -842,7 +842,7 @@ function sizes_of(text: string): Result[Sizes, picture.Error] {
 }
 
 function eyes_of(sizes: Sizes, all: safetensors.Tensors): Result[Eyes, picture.Error] {
-  match (sizes) {
+  match sizes {
     OfSquare(c) => {
       return Ok(Square(picture.model(c, all)?));
     },
@@ -853,7 +853,7 @@ function eyes_of(sizes: Sizes, all: safetensors.Tensors): Result[Eyes, picture.E
 }
 
 function viewer_of(words: tokenizer.Tokenizer, stops: i32[], model: Result[decoder.Model, decoder.Error], eyes: Eyes): Result[Viewer, Error] {
-  match (model) {
+  match model {
     Ok(model) => {
       return Ok(Viewer { words: Checkpoint { model: model, words: words, stops: stops }, eyes: eyes });
     },
@@ -873,7 +873,7 @@ function weights_of(dir: string, sizes: Sizes, config: decoder.Config): Result[(
   }
   let all = load(dir + "/model.safetensors")?;
   let eyes = seen(eyes_of(sizes, all))?;
-  let from = match (eyes) {
+  let from = match eyes {
     Square(_) => "model.text_model.",
     Scene(_) => "model.language_model.",
   };

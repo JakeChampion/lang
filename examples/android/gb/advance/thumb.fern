@@ -26,11 +26,11 @@ function shift_fixed(g: state.Gba, op: i32): i32 {
 // register or a small number.
 function add_small(g: state.Gba, op: i32): i32 {
   let b = op >> 6 & 7;
-  if ((op & 0x0400) == 0) {
+  if (op & 0x0400) == 0 {
     b = arm.reg(g, b);
   }
   let a = arm.reg(g, op >> 3 & 7);
-  if ((op & 0x0200) != 0) {
+  if (op & 0x0200) != 0 {
     arm.set_reg(g, op & 7, arm.add3(g, a, ~b, 1, true));
   } else {
     arm.set_reg(g, op & 7, arm.add3(g, a, b, 0, true));
@@ -44,12 +44,12 @@ function with_byte(g: state.Gba, op: i32): i32 {
   let rd = op >> 8 & 7;
   let n = op & 0xFF;
   let a = arm.reg(g, rd);
-  if (kind == 0) {
+  if kind == 0 {
     arm.set_reg(g, rd, n);
     arm.set_nz(g, n);
-  } else if (kind == 1) {
+  } else if kind == 1 {
     let dropped = arm.add3(g, a, ~n, 1, true);
-  } else if (kind == 2) {
+  } else if kind == 2 {
     arm.set_reg(g, rd, arm.add3(g, a, n, 0, true));
   } else {
     arm.set_reg(g, rd, arm.add3(g, a, ~n, 1, true));
@@ -60,11 +60,11 @@ function with_byte(g: state.Gba, op: i32): i32 {
 // The operations of the format 4 that are a shift by a register, a
 // product or a negation.
 function special(g: state.Gba, kind: i32, rd: i32, a: i32, b: i32): i32 {
-  if (kind == 9) {
+  if kind == 9 {
     arm.set_reg(g, rd, arm.add3(g, 0, ~b, 1, true));
     return 0;
   }
-  if (kind == 13) {
+  if kind == 13 {
     arm.set_reg(g, rd, a * b);
     arm.set_nz(g, a * b);
     return arm.product_cycles(a, true);
@@ -83,17 +83,17 @@ function alu(g: state.Gba, op: i32): i32 {
   let a = arm.reg(g, rd);
   let b = arm.reg(g, op >> 3 & 7);
   let opc = SAME[kind];
-  if (opc < 0) {
+  if opc < 0 {
     return special(g, kind, rd, a, b);
   }
   let r = 0;
-  if (opc == 5 || opc == 6 || opc == 10 || opc == 11) {
+  if opc == 5 || opc == 6 || opc == 10 || opc == 11 {
     r = arm.sum(g, opc, a, b, true);
   } else {
     r = arm.logic(opc, a, b);
     arm.set_nz(g, r);
   }
-  if (opc < 8 || opc > 11) {
+  if opc < 8 || opc > 11 {
     arm.set_reg(g, rd, r);
   }
   return 0;
@@ -104,16 +104,16 @@ function high(g: state.Gba, op: i32): i32 {
   let kind = op >> 8 & 3;
   let rd = op & 7 | op >> 4 & 8;
   let b = arm.operand(g, op >> 3 & 15, 2);
-  if (kind == 3) {
+  if kind == 3 {
     arm.exchange(g, b);
     return 2;
   }
-  if (kind == 1) {
+  if kind == 1 {
     let dropped = arm.add3(g, arm.operand(g, rd, 2), ~b, 1, true);
     return 0;
   }
-  let v = if (kind == 0) { arm.operand(g, rd, 2) + b } else { b };
-  if (rd == 15) {
+  let v = if kind == 0 { arm.operand(g, rd, 2) + b } else { b };
+  if rd == 15 {
     arm.jump(g, v);
     return 2;
   }
@@ -129,35 +129,35 @@ function word_ahead(g: state.Gba): i32 {
 // A load or a store of the kind `kind` at `a` for the register `rd`: 0
 // STR, 1 STRH, 2 STRB, 3 LDRSB, 4 LDR, 5 LDRH, 6 LDRB and 7 LDRSH.
 function moved(g: state.Gba, kind: i32, rd: i32, a: i32): i32 {
-  if (kind == 0) {
+  if kind == 0 {
     bus.write32(g, a, arm.reg(g, rd));
-  } else if (kind == 1) {
+  } else if kind == 1 {
     bus.write16(g, a, arm.reg(g, rd));
-  } else if (kind == 2) {
+  } else if kind == 2 {
     bus.write8(g, a, arm.reg(g, rd));
-  } else if (kind == 3) {
+  } else if kind == 3 {
     arm.set_reg(g, rd, arm.load8_signed(g, a));
-  } else if (kind == 4) {
+  } else if kind == 4 {
     arm.set_reg(g, rd, arm.load32(g, a));
-  } else if (kind == 5) {
+  } else if kind == 5 {
     arm.set_reg(g, rd, arm.load16(g, a));
-  } else if (kind == 6) {
+  } else if kind == 6 {
     arm.set_reg(g, rd, bus.read8(g, a));
   } else {
     arm.set_reg(g, rd, arm.load16_signed(g, a));
   }
-  return if (kind < 3) { 1 } else { 2 };
+  return if kind < 3 { 1 } else { 2 };
 }
 
 // The instructions with the top bits 010.
 function group2(g: state.Gba, op: i32): i32 {
-  if ((op & 0x1000) != 0) {
+  if (op & 0x1000) != 0 {
     return moved(g, op >> 9 & 7, op & 7, arm.reg(g, op >> 3 & 7) + arm.reg(g, op >> 6 & 7));
   }
-  if ((op & 0x0800) != 0) {
+  if (op & 0x0800) != 0 {
     return moved(g, 4, op >> 8 & 7, word_ahead(g) + (op & 0xFF) * 4);
   }
-  if ((op & 0x0400) != 0) {
+  if (op & 0x0400) != 0 {
     return high(g, op);
   }
   return alu(g, op);
@@ -168,19 +168,19 @@ function group3(g: state.Gba, op: i32): i32 {
   let offset = op >> 6 & 31;
   let base = arm.reg(g, op >> 3 & 7);
   let load = (op & 0x0800) != 0;
-  if ((op & 0x1000) != 0) {
-    return moved(g, if (load) { 6 } else { 2 }, op & 7, base + offset);
+  if (op & 0x1000) != 0 {
+    return moved(g, if load { 6 } else { 2 }, op & 7, base + offset);
   }
-  return moved(g, if (load) { 4 } else { 0 }, op & 7, base + offset * 4);
+  return moved(g, if load { 4 } else { 0 }, op & 7, base + offset * 4);
 }
 
 // A load or a store of 16 bits, or one from the stack.
 function group4(g: state.Gba, op: i32): i32 {
   let load = (op & 0x0800) != 0;
-  if ((op & 0x1000) != 0) {
-    return moved(g, if (load) { 4 } else { 0 }, op >> 8 & 7, arm.reg(g, 13) + (op & 0xFF) * 4);
+  if (op & 0x1000) != 0 {
+    return moved(g, if load { 4 } else { 0 }, op >> 8 & 7, arm.reg(g, 13) + (op & 0xFF) * 4);
   }
-  return moved(g, if (load) { 5 } else { 1 }, op & 7, arm.reg(g, op >> 3 & 7) + (op >> 6 & 31) * 2);
+  return moved(g, if load { 5 } else { 1 }, op & 7, arm.reg(g, op >> 3 & 7) + (op >> 6 & 31) * 2);
 }
 
 function count_bits(list: i32): i32 {
@@ -197,8 +197,8 @@ function push(g: state.Gba, op: i32): i32 {
   let a = arm.reg(g, 13) - count_bits(list) * 4;
   arm.set_reg(g, 13, a);
   for r in 0..9 {
-    if ((list >> r & 1) != 0) {
-      bus.write32(g, a, arm.reg(g, if (r == 8) { 14 } else { r }));
+    if (list >> r & 1) != 0 {
+      bus.write32(g, a, arm.reg(g, if r == 8 { 14 } else { r }));
       a += 4;
     }
   }
@@ -210,9 +210,9 @@ function pop(g: state.Gba, op: i32): i32 {
   let list = op & 0x1FF;
   let a = arm.reg(g, 13);
   for r in 0..9 {
-    if ((list >> r & 1) != 0) {
+    if (list >> r & 1) != 0 {
       let v = bus.read32(g, a);
-      if (r == 8) {
+      if r == 8 {
         arm.jump(g, v);
       } else {
         arm.set_reg(g, r, v);
@@ -227,20 +227,20 @@ function pop(g: state.Gba, op: i32): i32 {
 // The address of a place near the next instruction or in the stack, a
 // change of the stack pointer, PUSH and POP.
 function group5(g: state.Gba, op: i32): i32 {
-  if ((op & 0x1000) == 0) {
-    let base = if ((op & 0x0800) != 0) { arm.reg(g, 13) } else { word_ahead(g) };
+  if (op & 0x1000) == 0 {
+    let base = if (op & 0x0800) != 0 { arm.reg(g, 13) } else { word_ahead(g) };
     arm.set_reg(g, op >> 8 & 7, base + (op & 0xFF) * 4);
     return 0;
   }
-  if ((op & 0x0F00) == 0) {
+  if (op & 0x0F00) == 0 {
     let n = (op & 0x7F) * 4;
-    arm.set_reg(g, 13, arm.reg(g, 13) + (if ((op & 0x80) != 0) { -n } else { n }));
+    arm.set_reg(g, 13, arm.reg(g, 13) + (if (op & 0x80) != 0 { -n } else { n }));
     return 0;
   }
-  if ((op & 0x0600) != 0x0400) {
+  if (op & 0x0600) != 0x0400 {
     return 0;
   }
-  if ((op & 0x0800) != 0) {
+  if (op & 0x0800) != 0 {
     return pop(g, op);
   }
   return push(g, op);
@@ -253,8 +253,8 @@ function many(g: state.Gba, op: i32): i32 {
   let list = op & 0xFF;
   let load = (op & 0x0800) != 0;
   let a = arm.reg(g, rb);
-  if (list == 0) {
-    if (load) {
+  if list == 0 {
+    if load {
       arm.jump(g, bus.read32(g, a));
     } else {
       bus.write32(g, a, arm.reg(g, 15) + 4);
@@ -265,16 +265,16 @@ function many(g: state.Gba, op: i32): i32 {
   let after = a + count_bits(list) * 4;
   let at = a;
   for r in 0..8 {
-    if ((list >> r & 1) != 0) {
-      if (load) {
+    if (list >> r & 1) != 0 {
+      if load {
         arm.set_reg(g, r, bus.read32(g, at));
       } else {
-        bus.write32(g, at, if (r == rb && at != a) { after } else { arm.reg(g, r) });
+        bus.write32(g, at, if r == rb && at != a { after } else { arm.reg(g, r) });
       }
       at += 4;
     }
   }
-  if (!(load && (list >> rb & 1) != 0)) {
+  if !(load && (list >> rb & 1) != 0) {
     arm.set_reg(g, rb, after);
   }
   return arm.block_cycles(count_bits(list), load, false);
@@ -282,15 +282,15 @@ function many(g: state.Gba, op: i32): i32 {
 
 // A jump on a condition, or a call of the system.
 function group6(g: state.Gba, op: i32): i32 {
-  if ((op & 0x1000) == 0) {
+  if (op & 0x1000) == 0 {
     return many(g, op);
   }
   let c = op >> 8 & 15;
-  if (c == 15) {
+  if c == 15 {
     bios.call(g, op & 0xFF, 2);
     return 2;
   }
-  if (c == 14 || !arm.holds(arm.flags(g), c)) {
+  if c == 14 || !arm.holds(arm.flags(g), c) {
     return 0;
   }
   arm.set_reg(g, 15, arm.reg(g, 15) + 2 + (op << 24 >> 23));
@@ -302,15 +302,15 @@ function group6(g: state.Gba, op: i32): i32 {
 function group7(g: state.Gba, op: i32): i32 {
   let next = arm.reg(g, 15);
   let kind = op >> 11 & 3;
-  if (kind == 0) {
+  if kind == 0 {
     arm.set_reg(g, 15, next + 2 + (op << 21 >> 20));
     return 2;
   }
-  if (kind == 2) {
+  if kind == 2 {
     arm.set_reg(g, 14, next + 2 + (op << 21 >> 9));
     return 0;
   }
-  if (kind == 3) {
+  if kind == 3 {
     arm.set_reg(g, 15, arm.reg(g, 14) + (op & 0x7FF) * 2 & ~1);
     arm.set_reg(g, 14, next | 1);
     return 2;
@@ -320,28 +320,28 @@ function group7(g: state.Gba, op: i32): i32 {
 
 function execute(g: state.Gba, op: i32): i32 {
   let top = op >> 13;
-  if (top == 0) {
-    if ((op & 0x1800) == 0x1800) {
+  if top == 0 {
+    if (op & 0x1800) == 0x1800 {
       return add_small(g, op);
     }
     return shift_fixed(g, op);
   }
-  if (top == 1) {
+  if top == 1 {
     return with_byte(g, op);
   }
-  if (top == 2) {
+  if top == 2 {
     return group2(g, op);
   }
-  if (top == 3) {
+  if top == 3 {
     return group3(g, op);
   }
-  if (top == 4) {
+  if top == 4 {
     return group4(g, op);
   }
-  if (top == 5) {
+  if top == 5 {
     return group5(g, op);
   }
-  if (top == 6) {
+  if top == 6 {
     return group6(g, op);
   }
   return group7(g, op);

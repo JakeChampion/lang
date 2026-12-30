@@ -113,23 +113,23 @@ function start_round(state: State, now: i64): () {
 pub function reserve(state: State): Result[Seat, http.HttpError] {
   let now = clock.monotonic_nanos();
   advance(state, now);
-  if (state.count.get() >= CAPACITY) {
+  if state.count.get() >= CAPACITY {
     return Err(http.fail(503, "the arena is full"));
   }
-  if (state.count.get() == 0) {
+  if state.count.get() == 0 {
     start_round(state, now);
     state.updated.set(None);
   }
   let players = state.players.get();
   state.players.set([] as Player[]);
   let at = 0;
-  while (at < players.len() && players[at].key != "") {
+  while at < players.len() && players[at].key != "" {
     at += 1;
   }
   let key = common.token();
   let point = new_seed(state, at % 64);
   let player = Player { key: key, x: point.x, y: point.y, tx: point.x, ty: point.y, seq: 0, applied: 0, score: 0, seen: now };
-  if (at == players.len()) {
+  if at == players.len() {
     players = players.append(player);
   } else {
     players = players.with(at, player);
@@ -141,7 +141,7 @@ pub function reserve(state: State): Result[Seat, http.HttpError] {
 
 pub function release(state: State, seat: Seat): () {
   let players = state.players.get();
-  if (seat.at >= players.len() || players[seat.at].key != seat.key) {
+  if seat.at >= players.len() || players[seat.at].key != seat.key {
     return;
   }
   state.players.set([] as Player[]);
@@ -173,7 +173,7 @@ pub function move(own player: Player, seconds: f64): Player {
   let dy = player.ty - player.y;
   let distance = (dx * dx + dy * dy).sqrt();
   let amount = (seconds.max(0.0).min(0.1) * 180.0).min(distance);
-  if (distance > 0.0) {
+  if distance > 0.0 {
     return Player { ...player, x: player.x + dx * amount / distance, y: player.y + dy * amount / distance, applied: player.seq };
   }
   return Player { ...player, applied: player.seq };
@@ -183,7 +183,7 @@ pub function collected(seed: Seed, before: Player, after: Player): bool {
   let dx = after.x - before.x;
   let dy = after.y - before.y;
   let length = dx * dx + dy * dy;
-  let projected = if (length > 0.0) { ((seed.x - before.x) * dx + (seed.y - before.y) * dy) / length } else { 0.0 };
+  let projected = if length > 0.0 { ((seed.x - before.x) * dx + (seed.y - before.y) * dy) / length } else { 0.0 };
   let fraction = projected.max(0.0).min(1.0);
   let x = before.x + dx * fraction - seed.x;
   let y = before.y + dy * fraction - seed.y;
@@ -191,12 +191,12 @@ pub function collected(seed: Seed, before: Player, after: Player): bool {
 }
 
 pub function advance(state: State, now: i64): () {
-  if (state.count.get() == 0) {
+  if state.count.get() == 0 {
     return;
   }
   let previous = state.updated.get();
   if let Some(last) = previous {
-    if (now - last < PERIOD) {
+    if now - last < PERIOD {
       return;
     }
   }
@@ -204,18 +204,18 @@ pub function advance(state: State, now: i64): () {
   state.updated.set(Some(now));
   state.tick.set(state.tick.get() + 1);
   if let Some(restart) = state.restart.get() {
-    if (now >= restart) {
+    if now >= restart {
       start_round(state, now);
     }
   }
-  if (state.restart.get().is_none() && now >= state.ends.get()) {
+  if state.restart.get().is_none() && now >= state.ends.get() {
     state.restart.set(Some(now + 10000000000));
   }
   let seeds = state.seeds.get();
   state.seeds.set([] as Seed[]);
   for index in 0..seeds.len() {
     if let Some(ready) = seeds[index].ready {
-      if (ready <= now) {
+      if ready <= now {
         seeds = seeds.with(index, new_seed(state, index));
       }
     }
@@ -225,12 +225,12 @@ pub function advance(state: State, now: i64): () {
   for visited in 0..players.len() {
     let at = (visited + (state.tick.get() % (players.len() as i64)) as i32) % players.len();
     let before = players[at];
-    if (before.key != "" && now - before.seen > 60000000000) {
+    if before.key != "" && now - before.seen > 60000000000 {
       players = players.with(at, empty_player());
       state.count.set(state.count.get() - 1);
       continue;
     }
-    if (before.key != "" && state.restart.get().is_none()) {
+    if before.key != "" && state.restart.get().is_none() {
       let player = move(Player { ...before }, seconds);
       let column = (player.x / 128.0) as i32;
       let row = (player.y / 80.0) as i32;
@@ -238,7 +238,7 @@ pub function advance(state: State, now: i64): () {
         for cx in (column - 1).max(0)..=(column + 1).min(7) {
           let pos = cy * 8 + cx;
           let seed = seeds[pos];
-          if (seed.ready.is_none() && collected(seed, before, player)) {
+          if seed.ready.is_none() && collected(seed, before, player) {
             seeds = seeds.with(pos, Seed { ...seed, ready: Some(now + 1200000000) });
             player = Player { ...player, score: player.score + 1 };
             state.pooled.set(state.pooled.get() + 1);
@@ -250,7 +250,7 @@ pub function advance(state: State, now: i64): () {
   }
   state.players.set(players);
   state.seeds.set(seeds);
-  if (state.pooled.get() >= GOAL && state.restart.get().is_none()) {
+  if state.pooled.get() >= GOAL && state.restart.get().is_none() {
     state.restart.set(Some(now + 10000000000));
   }
   state.packet.set(snapshot(state, now));
@@ -290,21 +290,21 @@ function read32(bytes: u8[], at: i32): i64 {
 }
 
 pub function input(state: State, seat: Seat, bytes: u8[]): Result[i64, string] {
-  if (bytes.len() != 8) {
+  if bytes.len() != 8 {
     return Err("send an eight-byte destination");
   }
   let seq = read32(bytes, 0);
   let x = read16(bytes, 4) as f64 / 16.0;
   let y = read16(bytes, 6) as f64 / 16.0;
-  if (seq == 0 || x > WIDTH as f64 || y > HEIGHT as f64) {
+  if seq == 0 || x > WIDTH as f64 || y > HEIGHT as f64 {
     return Err("invalid destination");
   }
   let players = state.players.get();
-  if (seat.at >= players.len() || players[seat.at].key != seat.key) {
+  if seat.at >= players.len() || players[seat.at].key != seat.key {
     return Err("seat expired");
   }
   let old = players[seat.at];
-  if (seq <= old.seq) {
+  if seq <= old.seq {
     return Err("input sequence must increase");
   }
   state.players.set([] as Player[]);
@@ -316,7 +316,7 @@ pub function input(state: State, seat: Seat, bytes: u8[]): Result[i64, string] {
 
 pub function snapshot(state: State, now: i64): u8[] {
   let out = __alloc_u8(32 + state.count.get() * 12 + 64 * 5);
-  let phase: u8 = if (state.restart.get().is_some()) { 1 } else { 0 };
+  let phase: u8 = if state.restart.get().is_some() { 1 } else { 0 };
   out = out.with(0, b'F').with(1, b'C').with(2, 1).with(3, phase).with(30, 0).with(31, 0);
   out = put32(out, 4, state.tick.get());
   out = put16(out, 8, state.round.get());
@@ -331,7 +331,7 @@ pub function snapshot(state: State, now: i64): u8[] {
   let at = 32;
   let id = 1;
   for player in state.players.get() {
-    if (player.key != "") {
+    if player.key != "" {
       out = put16(out, at, id);
       out = put16(out, at + 2, (player.x * 16.0) as i32);
       out = put16(out, at + 4, (player.y * 16.0) as i32);
@@ -344,7 +344,7 @@ pub function snapshot(state: State, now: i64): u8[] {
   for seed in state.seeds.get() {
     out = put16(out, at, (seed.x * 16.0) as i32);
     out = put16(out, at + 2, (seed.y * 16.0) as i32);
-    let available: u8 = if (seed.ready.is_none()) { 1 } else { 0 };
+    let available: u8 = if seed.ready.is_none() { 1 } else { 0 };
     out = out.with(at + 4, available);
     at += 5;
   }
@@ -389,9 +389,9 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
     },
     message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.monotonic_nanos();
-      match (message) {
+      match message {
         Binary(bytes) => {
-          match (input(state, seat, bytes)) {
+          match input(state, seat, bytes) {
             Ok(seq) => {
               let result = connection.send_binary(acknowledgement(seq, started));
               if let websocket.Dropped = result {
@@ -415,20 +415,20 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
     },
   };
   let options = websocket.Options { ...websocket.options(), compression: false, max_message: 8, backpressure: 65536, max_backpressure: 262144 };
-  match (websocket.accept_with_push(request, options, handlers, (connection: websocket.Conn): () => {
-    while (alive.get() && !async.task_cancelled()) {
-      if (!opened.get()) {
+  match websocket.accept_with_push(request, options, handlers, (connection: websocket.Conn): () => {
+    while alive.get() && !async.task_cancelled() {
+      if !opened.get() {
         let waited = async.wait_any([] as i32[], Some(clock.instant().add(time.duration_millis(1))));
         continue;
       }
       let now = clock.monotonic_nanos();
-      if (!connected(state, seat, now)) {
+      if !connected(state, seat, now) {
         connection.close(1001, "participant inactive");
         let result = connection.flush();
         break;
       }
       advance(state, now);
-      if (state.tick.get() != sent.get()) {
+      if state.tick.get() != sent.get() {
         let queued = connection.send_binary(state.packet.get());
         if let websocket.Dropped = queued {
           connection.close(1013, "participant cannot receive snapshots");
@@ -444,7 +444,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
     }
     alive.set(false);
     release(state, seat);
-  })) {
+  }) {
     Ok(response) => {
       return Ok(response);
     },
@@ -469,7 +469,7 @@ pub function spectate(state: State): HttpResponse {
   let now = clock.monotonic_nanos();
   advance(state, now);
   let packet = state.packet.get();
-  if (state.count.get() == 0 || packet.len() == 0) {
+  if state.count.get() == 0 || packet.len() == 0 {
     packet = snapshot(state, now);
   }
   return http.bytes(200, packet).with_content_type("application/octet-stream").with_header("Cache-Control", "no-store");

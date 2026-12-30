@@ -4,7 +4,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("string-release instruction controls failed: " + group);
     exit(180);
   }
@@ -42,7 +42,7 @@ function byte_tests(): () {
 function comparisons(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
-    let name = if (width == 32) { "cmpl" } else { "cmpq" };
+    let name = if width == 32 { "cmpl" } else { "cmpq" };
     let i = 0;
     for src in regs {
       let j = 0;
@@ -77,7 +77,7 @@ function heap_pair(symbol: string, reg: string, suffix: string, width: i32, i: i
 function heap_bounds(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
-    let suffix = if (width == 32) { "l" } else { "q" };
+    let suffix = if width == 32 { "l" } else { "q" };
     let i = 0;
     for reg in regs {
       for symbol in ["__fern_heap_base", "__fern_heap_end"] {
@@ -130,7 +130,7 @@ function boundaries(): () {
 }
 
 function actual_branch(op: isa.Op, p: isa.ArrayProgram, body: text.Body, i: i32): () {
-  if (op.kind == 17) {
+  if op.kind == 17 {
     require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].kind == 1, "actual branch " + i.to_string());
     require(body.lines[i].ends_with(body.lines[op.target].split(":")[0]), "actual target " + i.to_string());
   }

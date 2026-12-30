@@ -27,7 +27,7 @@ import "std/http";
 import "std/option";
 
 pub function request(req: HttpRequest, original_header: string): HttpRequest {
-  if (original_header != "") {
+  if original_header != "" {
     if let Some(value) = req.headers.get(original_header) {
       return HttpRequest { ...req, headers: req.headers.set("Accept-Encoding", value) };
     }

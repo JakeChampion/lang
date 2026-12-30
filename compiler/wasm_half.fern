@@ -179,7 +179,7 @@ function block_dot(off: i32, w: string): string {
   let o = "";
   for part in ["low", "high"] {
     let d = "(i32x4.dot_i16x8_s (i16x8.extend_" + part + "_i8x16_s (v128.load " + at + " " + g("xb") + ")) (i16x8.extend_" + part + "_i8x16_s " + w + "))";
-    o = if (o == "") { d } else { "(i32x4.add " + o + " " + d + ")" };
+    o = if o == "" { d } else { "(i32x4.add " + o + " " + d + ")" };
   }
   return o;
 }
@@ -187,7 +187,7 @@ function block_dot(off: i32, w: string): string {
 // The two groups of 16 values of the block of w at $wb. With `nibbles` the block has 16 bytes for 32 values of
 // 4 bits, which are in $n: the low halves are the first group, and a value is its 4 bits less 8.
 function block_values(nibbles: bool): (string, string) {
-  if (!nibbles) {
+  if !nibbles {
     return ("(v128.load offset=2 " + g("wb") + ")", "(v128.load offset=18 " + g("wb") + ")");
   }
   let eight = "(i8x16.splat (i32.const 8))";
@@ -207,12 +207,12 @@ function block_plus(a: string, b: string): string {
 // Adds the block at $xb and $wb to the sum `sum` when a block is left, and moves to the next block.
 function block_step(sum: string, nibbles: bool): string {
   let (low, high) = block_values(nibbles);
-  let load = if (nibbles) { set("n", "(v128.load offset=2 " + g("wb") + ")") } else { "" };
-  let wide = if (nibbles) { "18" } else { "34" };
+  let load = if nibbles { set("n", "(v128.load offset=2 " + g("wb") + ")") } else { "" };
+  let wide = if nibbles { "18" } else { "34" };
   let whole = "";
   for k in 0..4 {
     let lane = "(i32x4.extract_lane " + util.i32_to_string(k) + " " + g("v") + ")";
-    whole = if (whole == "") { lane } else { "(i32.add " + whole + " " + lane + ")" };
+    whole = if whole == "" { lane } else { "(i32.add " + whole + " " + lane + ")" };
   }
   return "      (br_if $kd (i32.ge_u " + g("k") + " " + g("blocks") + "))\n" + load + set("v", "(i32x4.add " + block_dot(2, low) + " " + block_dot(18, high) + ")")
     + set(sum, "(call $__fern_block_fma (f64.convert_i32_s " + whole + ") (f64.promote_f32 (f32x4.extract_lane 0 (f32x4.mul " + block_scale("wb") + " " + block_scale("xb") + "))) (f64.promote_f32 " + g(sum) + "))")
@@ -224,8 +224,8 @@ function block_step(sum: string, nibbles: bool): string {
 // adds to sum b % 4. $size is the bytes of a row of x, and $wide the bytes of a row of w. With `nibbles`, a block
 // of w has 18 bytes: a scale and 32 values of 4 bits.
 function block_rows_wat(nibbles: bool): string {
-  let name = if (nibbles) { "$__fern_nibble_rows" } else { "$__fern_block_rows" };
-  let each = if (nibbles) { "18" } else { "34" };
+  let name = if nibbles { "$__fern_nibble_rows" } else { "$__fern_block_rows" };
+  let each = if nibbles { "18" } else { "34" };
   let sums: string[] = ["s0", "s1", "s2", "s3"];
   let zero = "";
   let steps = "";
@@ -397,10 +397,10 @@ function attend_sums_wat(): string {
 // The kernels of the attention.
 pub function attend(dots: bool, sums: bool): string {
   let o = "";
-  if (dots) {
+  if dots {
     o += attend_dots_wat();
   }
-  if (sums) {
+  if sums {
     o += attend_sums_wat();
   }
   return o;
@@ -463,20 +463,20 @@ function bf16_rows_wat(): string {
 // The functions of the kernels that a module uses: those over half-precision numbers, those over blocks, and the
 // one over BF16 numbers.
 pub function funcs(halves: bool, blocks: bool, nibbles: bool, bf16: bool): string {
-  let o = if (halves || blocks || nibbles) { conversions() } else { "" };
-  if (halves) {
+  let o = if halves || blocks || nibbles { conversions() } else { "" };
+  if halves {
     o += steps() + half_of_wat() + half_rows_wat();
   }
-  if (blocks || nibbles || bf16) {
+  if blocks || nibbles || bf16 {
     o += block_fma_wat();
   }
-  if (bf16) {
+  if bf16 {
     o += bf16_rows_wat();
   }
-  if (blocks) {
+  if blocks {
     o += block_rows_wat(false);
   }
-  if (nibbles) {
+  if nibbles {
     o += block_rows_wat(true);
   }
   return o;

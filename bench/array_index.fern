@@ -6,7 +6,7 @@ function main(): i32 {
   let total = 0i64;
   for _ in 0..100 {
     let i = 0;
-    while (i < xs.len()) {
+    while i < xs.len() {
       total += xs[i] as i64;
       i += 1;
     }

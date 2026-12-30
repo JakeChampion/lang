@@ -37,11 +37,11 @@ pub function fresh(key: [u8]): Kept {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for n in 0..a.len() {
-    if (a[n] != b[n]) {
+    if a[n] != b[n] {
       return false;
     }
   }
@@ -60,7 +60,7 @@ pub function (k: Kept) encode(): u8[] {
 
 function host(text: string): Option[Host] {
   let fields = text.split(" ");
-  if (fields.len() != 3 || fields[0] == "") {
+  if fields.len() != 3 || fields[0] == "" {
     return None;
   }
   let Ok(port) = fields[1].parse[i32]() else {
@@ -69,7 +69,7 @@ function host(text: string): Option[Host] {
   let Ok(key) = hex.decode(fields[2]) else {
     return None;
   };
-  if (port < 1 || port > 65535 || key.len() != session.KEY_LEN) {
+  if port < 1 || port > 65535 || key.len() != session.KEY_LEN {
     return None;
   }
   return Some(Host { address: fields[0], port: port, key: key });
@@ -89,7 +89,7 @@ pub function decode(bytes: [u8]): Result[Kept, string] {
     return Err(damaged);
   };
   let count = s.int("hosts", -1i64);
-  if (key.len() != session.KEY_LEN || count < 0i64 || count > MAX_HOSTS as i64) {
+  if key.len() != session.KEY_LEN || count < 0i64 || count > MAX_HOSTS as i64 {
     return Err(damaged);
   }
   let hosts: Host[] = [];
@@ -108,7 +108,7 @@ pub function (k: Kept) with_host(address: string, port: i32, key: [u8]): Kept {
   let own_key: u8[] = [];
   let hosts = [Host { address: address, port: port, key: own_key.concat(key) }];
   for h in k.hosts {
-    if (hosts.len() < MAX_HOSTS && !(h.address == address && h.port == port) && !same(h.key, key)) {
+    if hosts.len() < MAX_HOSTS && !(h.address == address && h.port == port) && !same(h.key, key) {
       hosts = hosts.append(h);
     }
   }
@@ -120,7 +120,7 @@ pub function (k: Kept) with_host(address: string, port: i32, key: [u8]): Kept {
 function host_key(k: Kept, s: settings.Settings): Option[u8[]] {
   let address = s.address.to_string();
   for h in k.hosts {
-    if (s.host_key.len() > 0 && same(h.key, s.host_key) || s.host_key.len() == 0 && h.address == address && h.port == s.port) {
+    if s.host_key.len() > 0 && same(h.key, s.host_key) || s.host_key.len() == 0 && h.address == address && h.port == s.port {
       return Some(h.key);
     }
   }
@@ -133,7 +133,7 @@ pub function (k: Kept) plan(s: settings.Settings): Result[settings.Plan, string]
   if let Some(key) = host_key(k, s) {
     return Ok(settings.Known(key));
   }
-  if (s.secret.len() == 0) {
+  if s.secret.len() == 0 {
     return Err("the app does not know the host, and has no pairing secret");
   }
   return Ok(settings.Pair);
@@ -145,7 +145,7 @@ pub function (k: Kept) plan(s: settings.Settings): Result[settings.Plan, string]
 pub function (k: Kept) find(found: [discovery.Found]): Option[settings.Settings] {
   for h in k.hosts {
     for f in found {
-      if (same(h.key, f.key)) {
+      if same(h.key, f.key) {
         return Some(settings.Settings { address: f.address, port: f.port, secret: [], host_key: h.key });
       }
     }
@@ -156,11 +156,11 @@ pub function (k: Kept) find(found: [discovery.Found]): Option[settings.Settings]
 // The decision when the session with the host of the settings opens.
 // `remote` is the public key of the host.
 pub function (k: Kept) opened(s: settings.Settings, remote: [u8]): Opened {
-  if (!s.expects(remote)) {
+  if !s.expects(remote) {
     return Wrong;
   }
   let address = s.address.to_string();
-  if (k.hosts.len() > 0 && k.hosts[0].address == address && k.hosts[0].port == s.port && same(k.hosts[0].key, remote)) {
+  if k.hosts.len() > 0 && k.hosts[0].address == address && k.hosts[0].port == s.port && same(k.hosts[0].key, remote) {
     return Same;
   }
   return Keep(k.with_host(address, s.port, remote));

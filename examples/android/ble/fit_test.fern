@@ -41,16 +41,16 @@ function u32_at(b: [u8], at: i32): i64 {
 }
 
 function known(raw: i64, none: i64): Option[i64] {
-  return if (raw == none) { None } else { Some(raw) };
+  return if raw == none { None } else { Some(raw) };
 }
 
 // The value of the field at `at`, or an error for a size and a base type
 // that the reader does not know.
 function field_value(b: [u8], at: i32, f: Field): Result[Option[i64], string] {
-  return match (f.base) {
+  return match f.base {
     0x00 | 0x02 when f.size == 1 => Ok(known(b[at], 0xff)),
     // A sint8 above 127 is a negative number.
-    0x01 when f.size == 1 => Ok(known(b[at], 0x7f).map((v: i64) => if (v > 127) { v - 256 } else { v })),
+    0x01 when f.size == 1 => Ok(known(b[at], 0x7f).map((v: i64) => if v > 127 { v - 256 } else { v })),
     0x84 when f.size == 2 => Ok(known(u16_at(b, at), 0xffff)),
     0x86 when f.size == 4 => Ok(known(u32_at(b, at), 0xffffffff)),
     0x8c when f.size == 4 => Ok(known(u32_at(b, at), 0)),
@@ -60,20 +60,20 @@ function field_value(b: [u8], at: i32, f: Field): Result[Option[i64], string] {
 
 // The data messages of the file `b`, or the first fault of the file.
 function read(b: [u8]): Result[Message[], string] {
-  if (b.len() < 16 || b[0] != 14) {
+  if b.len() < 16 || b[0] != 14 {
     return Err("the header does not have 14 bytes");
   }
-  if (b[8] != b'.' || b[9] != b'F' || b[10] != b'I' || b[11] != b'T') {
+  if b[8] != b'.' || b[9] != b'F' || b[10] != b'I' || b[11] != b'T' {
     return Err("the header does not have the text .FIT");
   }
-  if (u16_at(b, 12) != fit.crc(0, b[0:12])) {
+  if u16_at(b, 12) != fit.crc(0, b[0:12]) {
     return Err("the CRC of the header is not correct");
   }
   let end = 14 + u32_at(b, 4) as i32;
-  if (b.len() != end + 2) {
+  if b.len() != end + 2 {
     return Err(f"the header gives {end - 14} bytes of messages, and the file has {b.len() - 16}");
   }
-  if (u16_at(b, end) != fit.crc(0, b[0:end])) {
+  if u16_at(b, end) != fit.crc(0, b[0:end]) {
     return Err("the CRC of the file is not correct");
   }
   let definitions: Option[Definition][] = [];
@@ -82,18 +82,18 @@ function read(b: [u8]): Result[Message[], string] {
   }
   let out: Message[] = [];
   let at = 14;
-  while (at < end) {
+  while at < end {
     let header = b[at];
     let local = header & 0x0f;
-    if ((header & 0xb0) != 0) {
+    if (header & 0xb0) != 0 {
       return Err(f"the record header {header} at {at} has a bit that the writer does not use");
     }
-    if ((header & 0x40) != 0) {
-      if (at + 6 > end || b[at + 2] != 0) {
+    if (header & 0x40) != 0 {
+      if at + 6 > end || b[at + 2] != 0 {
         return Err(f"the definition at {at} is not correct");
       }
       let count = b[at + 5] as i32;
-      if (at + 6 + 3 * count > end) {
+      if at + 6 + 3 * count > end {
         return Err(f"the definition at {at} goes past the end");
       }
       let fields: Field[] = [];
@@ -110,7 +110,7 @@ function read(b: [u8]): Result[Message[], string] {
       at += 1;
       let values: (i32, Option[i64])[] = [];
       for f in definition.fields {
-        if (at + f.size > end) {
+        if at + f.size > end {
           return Err(f"the data message at {at} goes past the end");
         }
         values = values.append((f.number, field_value(b, at, f)?));
@@ -123,7 +123,7 @@ function read(b: [u8]): Result[Message[], string] {
 }
 
 function message_text(m: Message): string {
-  let name = match (m.global) {
+  let name = match m.global {
     0 => "file_id",
     18 => "session",
     19 => "lap",
@@ -140,7 +140,7 @@ function message_text(m: Message): string {
 
 // One line for each data message of the file, or the fault of the file.
 function listing(b: [u8]): string {
-  return match (read(b)) {
+  return match read(b) {
     Ok(messages) => {
       let lines: string[] = [];
       for m in messages {
@@ -251,7 +251,7 @@ function test_temperature(): test.TestOutcome {
   }
   let degrees: string[] = [];
   for line in listing(fit.encode(l, cycling())).split("\n") {
-    if (line.starts_with("record ")) {
+    if line.starts_with("record ") {
       degrees = degrees.append(line.split(" 13=")[1]);
     }
   }
@@ -275,22 +275,22 @@ function test_large_values(): test.TestOutcome {
 function test_long_session(): test.TestOutcome {
   let l = session.new(1798797600000);
   for k in 0..14400 {
-    let rate = if (k % 50 == 49) { None } else { Some((100 + k % 80) as u8) };
+    let rate = if k % 50 == 49 { None } else { Some((100 + k % 80) as u8) };
     l = session.add(l, session.Sample { time: k as i64 * 1000, heart_rate: rate, cadence: Some((80 + k % 20) as u8), speed: Some((7000 + k % 3000) as u16), distance: Some((k * 830) as u32), temperature: Some((k % 4000 - 1000) as i16) });
   }
   let file = fit.encode(l, cycling());
   let Ok(messages) = read(file) else {
     return test.fail(listing(file));
   };
-  if (messages.len() != 14404 || file.len() != 14 + 296 + 14400 * 14 + 2) {
+  if messages.len() != 14404 || file.len() != 14 + 296 + 14400 * 14 + 2 {
     return test.fail(f"{messages.len()} messages in {file.len()} bytes");
   }
   for k in 0..14400 {
-    let rate = if (k % 50 == 49) { "-" } else { (100 + k % 80).to_string() };
+    let rate = if k % 50 == 49 { "-" } else { (100 + k % 80).to_string() };
     let tenths = k % 4000 - 1000;
-    let degrees = if (tenths < 0) { -((50 - tenths) / 100) } else { (tenths + 50) / 100 };
+    let degrees = if tenths < 0 { -((50 - tenths) / 100) } else { (tenths + 50) / 100 };
     let want = f"record 253={1167732000 + k} 3={rate} 4={80 + k % 20} 5={k * 830} 6={7000 + k % 3000} 13={degrees}";
-    if (message_text(messages[k + 1]) != want) {
+    if message_text(messages[k + 1]) != want {
       return test.fail(message_text(messages[k + 1]) + " is not " + want);
     }
   }

@@ -37,14 +37,14 @@ pub struct Display { red: Chromaticity, green: Chromaticity, blue: Chromaticity,
 pub enum Metadata { ContentLight(Light), MasteringDisplay(Display) }
 
 function trailing(input: [u8], at: i32): Result[(), frame.VideoError] {
-  if (at >= input.len()) {
+  if at >= input.len() {
     return Err(frame.Truncated);
   }
-  if (input[at] != 128u8) {
+  if input[at] != 128u8 {
     return Err(frame.Header);
   }
   for byte in input[at + 1:] {
-    if (byte != 0u8) {
+    if byte != 0u8 {
       return Err(frame.Header);
     }
   }
@@ -56,7 +56,7 @@ function chromaticity(input: [u8], at: i32): Chromaticity {
 }
 
 function light(input: [u8], at: i32): Result[Metadata, frame.VideoError] {
-  if (input.len() - at < 4) {
+  if input.len() - at < 4 {
     return Err(frame.Truncated);
   }
   trailing(input, at + 4)?;
@@ -64,7 +64,7 @@ function light(input: [u8], at: i32): Result[Metadata, frame.VideoError] {
 }
 
 function display(input: [u8], at: i32): Result[Metadata, frame.VideoError] {
-  if (input.len() - at < 24) {
+  if input.len() - at < 24 {
     return Err(frame.Truncated);
   }
   trailing(input, at + 24)?;
@@ -75,20 +75,20 @@ pub function inspect(input: [u8], limits: frame.Limits): Result[Metadata, frame.
   let Some(unit) = av1.next_obu(input, 0, limits)? else {
     return Err(frame.Truncated);
   };
-  if (unit.kind != 5) {
+  if unit.kind != 5 {
     return Err(frame.Unsupported);
   }
-  if (unit.next_offset != input.len()) {
+  if unit.next_offset != input.len() {
     return Err(frame.Header);
   }
   let payload = input[unit.offset:unit.next_offset];
   let (at, kind) = av1.leb128(payload, 0)?;
-  if (kind != 1u64 && kind != 2u64) {
+  if kind != 1u64 && kind != 2u64 {
     return Err(frame.Unsupported);
   }
-  if (unit.extension) {
+  if unit.extension {
     return Err(frame.Header);
   }
-  return if (kind == 1u64) { light(payload, at) } else { display(payload, at) };
+  return if kind == 1u64 { light(payload, at) } else { display(payload, at) };
 }
 ```

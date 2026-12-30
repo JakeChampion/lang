@@ -33,7 +33,7 @@ function bytes(h: string): u8[] {
 
 function filled(n: i32, b: i32): u8[] {
   let out: u8[] = [];
-  while (out.len() < n) {
+  while out.len() < n {
     out = out.append(b as u8);
   }
   return out;
@@ -41,7 +41,7 @@ function filled(n: i32, b: i32): u8[] {
 
 function counting(n: i32): u8[] {
   let out: u8[] = [];
-  while (out.len() < n) {
+  while out.len() < n {
     out = out.append(out.len() as u8);
   }
   return out;
@@ -65,12 +65,12 @@ function master(): u8[] {
 
 function contains(hay: [u8], needle: [u8]): bool {
   let i = 0;
-  while (i + needle.len() <= hay.len()) {
+  while i + needle.len() <= hay.len() {
     let j = 0;
-    while (j < needle.len() && hay[i + j] == needle[j]) {
+    while j < needle.len() && hay[i + j] == needle[j] {
       j += 1;
     }
-    if (j == needle.len()) {
+    if j == needle.len() {
       return true;
     }
     i += 1;
@@ -79,14 +79,14 @@ function contains(hay: [u8], needle: [u8]): bool {
 }
 
 function test_prf(): test.TestOutcome {
-  if (hex.encode(tls12.prf(keyschedule.Sha256, bytes(SECRET), "test label", bytes(SEED), 100)) != PRF256) {
+  if hex.encode(tls12.prf(keyschedule.Sha256, bytes(SECRET), "test label", bytes(SEED), 100)) != PRF256 {
     return test.fail("SHA-256");
   }
   return test.assert_eq(hex.encode(tls12.prf(keyschedule.Sha384, bytes(SECRET), "test label", bytes(SEED), 148)), PRF384);
 }
 
 function test_master_secret(): test.TestOutcome {
-  if (hex.encode(master()) != MASTER) {
+  if hex.encode(master()) != MASTER {
     return test.fail("master secret");
   }
   return test.assert_eq(hex.encode(tls12.master_secret(keyschedule.Sha256, counting(32), true, session_hash(), client_random(), server_random())), EXTENDED);
@@ -100,19 +100,19 @@ function test_verify_data(): test.TestOutcome {
 function sealed_record(suite: keyschedule.CipherSuite, want: string): test.TestOutcome {
   let k = tls12.keys(suite, master(), client_random(), server_random());
   let p = record.Protection { ...k.client, seq: 5 as u64 };
-  match (tls12.seal(p, record.ApplicationData, "hello, tls 1.2".bytes())) {
+  match tls12.seal(p, record.ApplicationData, "hello, tls 1.2".bytes()) {
     Ok(s) => {
-      if (hex.encode(s.record) != want) {
+      if hex.encode(s.record) != want {
         return test.fail("sealed " + hex.encode(s.record));
       }
-      if (s.next.seq != 6 as u64) {
+      if s.next.seq != 6 as u64 {
         return test.fail("next sequence number");
       }
-      match (record.record_at(s.record, 0)) {
+      match record.record_at(s.record, 0) {
         Ok(r) => {
-          match (tls12.open(p, r)) {
+          match tls12.open(p, r) {
             Ok(o) => {
-              if (o.content_type.code() != 23) {
+              if o.content_type.code() != 23 {
                 return test.fail("content type");
               }
               return test.assert_eq(hex.encode(o.content), hex.encode("hello, tls 1.2".bytes()));
@@ -147,7 +147,7 @@ function test_forged_record(): test.TestOutcome {
   let k = tls12.keys(keyschedule.Aes128GcmSha256, master(), client_random(), server_random());
   let good = bytes(GCM_RECORD);
   let p = record.Protection { ...k.client, seq: 6 as u64 };
-  match (record.record_at(good, 0)) {
+  match record.record_at(good, 0) {
     Ok(r) => {
       if let Ok(_) = tls12.open(p, r) {
         return test.fail("opened at the wrong sequence number");
@@ -158,7 +158,7 @@ function test_forged_record(): test.TestOutcome {
     }
   }
   let bad = good.with(20, good[20] ^ 1 as u8);
-  match (record.record_at(bad, 0)) {
+  match record.record_at(bad, 0) {
     Ok(r) => {
       if let Ok(_) = tls12.open(record.Protection { ...p, seq: 5 as u64 }, r) {
         return test.fail("opened a changed record");
@@ -173,7 +173,7 @@ function test_forged_record(): test.TestOutcome {
 
 // The TLS 1.3 suite code that a TLS 1.2 suite maps to, or 0.
 function mapped(code: i32): i32 {
-  match (tls12.suite(code)) {
+  match tls12.suite(code) {
     Some(suite) => {
       return suite.code();
     },
@@ -185,10 +185,10 @@ function mapped(code: i32): i32 {
 }
 
 function test_suites(): test.TestOutcome {
-  if (mapped(0xc02f) != 0x1301 || mapped(0xc02b) != 0x1301 || mapped(0xc030) != 0x1302) {
+  if mapped(0xc02f) != 0x1301 || mapped(0xc02b) != 0x1301 || mapped(0xc030) != 0x1302 {
     return test.fail("AES-GCM suites");
   }
-  if (mapped(0xcca9) != 0x1303) {
+  if mapped(0xcca9) != 0x1303 {
     return test.fail("ChaCha20-Poly1305 suite");
   }
   return test.assert_eq(mapped(0x009c), 0);
@@ -196,13 +196,13 @@ function test_suites(): test.TestOutcome {
 
 function test_downgraded(): test.TestOutcome {
   let marked = filled(24, 7).concat(bytes("444f574e47524401"));
-  if (!tls12.downgraded(marked)) {
+  if !tls12.downgraded(marked) {
     return test.fail("the sentinel");
   }
-  if (!tls12.downgraded(filled(24, 7).concat(bytes("444f574e47524400")))) {
+  if !tls12.downgraded(filled(24, 7).concat(bytes("444f574e47524400"))) {
     return test.fail("the sentinel of TLS 1.1 and below");
   }
-  if (tls12.downgraded(filled(24, 7).concat(bytes("444f574e47524402")))) {
+  if tls12.downgraded(filled(24, 7).concat(bytes("444f574e47524402"))) {
     return test.fail("another last byte");
   }
   return test.assert_false(tls12.downgraded(server_random()));
@@ -211,12 +211,12 @@ function test_downgraded(): test.TestOutcome {
 function test_key_exchange(): test.TestOutcome {
   // curve_type 3, x25519, a 32-byte point, rsa_pss_rsae_sha256 and a 3-byte signature.
   let body = bytes("03001d20").concat(filled(32, 9)).concat(bytes("08040003aabbcc"));
-  match (tls12.key_exchange(tls12.handshake_message(12, body))) {
+  match tls12.key_exchange(tls12.handshake_message(12, body)) {
     Ok(kx) => {
-      if (kx.group != 0x001d || kx.scheme != 0x0804 || hex.encode(kx.public) != hex.encode(filled(32, 9))) {
+      if kx.group != 0x001d || kx.scheme != 0x0804 || hex.encode(kx.public) != hex.encode(filled(32, 9)) {
         return test.fail("group, scheme or point");
       }
-      if (hex.encode(kx.params) != "03001d20" + hex.encode(filled(32, 9)) || hex.encode(kx.signature) != "aabbcc") {
+      if hex.encode(kx.params) != "03001d20" + hex.encode(filled(32, 9)) || hex.encode(kx.signature) != "aabbcc" {
         return test.fail("params or signature");
       }
     },
@@ -232,9 +232,9 @@ function test_key_exchange(): test.TestOutcome {
 }
 
 function test_certificate_chain(): test.TestOutcome {
-  match (tls12.certificate_chain(tls12.handshake_message(11, bytes("00000a000002aabb000002ccdd")))) {
+  match tls12.certificate_chain(tls12.handshake_message(11, bytes("00000a000002aabb000002ccdd"))) {
     Ok(chain) => {
-      if (chain.len() != 2 || hex.encode(chain[1]) != "ccdd") {
+      if chain.len() != 2 || hex.encode(chain[1]) != "ccdd" {
         return test.fail("chain");
       }
     },
@@ -250,12 +250,12 @@ function test_certificate_chain(): test.TestOutcome {
 
 function test_client_certificate_messages(): test.TestOutcome {
   let built = tls12.certificate([bytes("aabb"), bytes("ccddee")]);
-  if (hex.encode(built) != "0b00000e00000b000002aabb000003ccddee") {
+  if hex.encode(built) != "0b00000e00000b000002aabb000003ccddee" {
     return test.fail(f"certificate {hex.encode(built)}");
   }
-  match (tls12.certificate_chain(built)) {
+  match tls12.certificate_chain(built) {
     Ok(chain) => {
-      if (chain.len() != 2 || hex.encode(chain[1]) != "ccddee") {
+      if chain.len() != 2 || hex.encode(chain[1]) != "ccddee" {
         return test.fail("chain");
       }
     },
@@ -268,9 +268,9 @@ function test_client_certificate_messages(): test.TestOutcome {
 }
 
 function test_request_schemes(): test.TestOutcome {
-  match (tls12.request_schemes(tls12.handshake_message(13, bytes("024001" + "0004" + "04030804" + "0000")))) {
+  match tls12.request_schemes(tls12.handshake_message(13, bytes("024001" + "0004" + "04030804" + "0000"))) {
     Ok(schemes) => {
-      if (schemes.len() != 2 || schemes[0] != 1027 || schemes[1] != 2052) {
+      if schemes.len() != 2 || schemes[0] != 1027 || schemes[1] != 2052 {
         return test.fail("schemes");
       }
     },
@@ -292,7 +292,7 @@ function test_request_schemes(): test.TestOutcome {
 
 function started(tls12_offered: bool): handshake.ClientStep {
   let cfg = handshake.ClientConfig { ...handshake.client_config("example.com"), tls12: tls12_offered };
-  match (handshake.client_start(cfg, counting(handshake.client_entropy(cfg)))) {
+  match handshake.client_start(cfg, counting(handshake.client_entropy(cfg))) {
     Ok(step) => {
       return step;
     },
@@ -310,7 +310,7 @@ function server_hello(random: u8[], suite: i32, exts: message.Extension[]): u8[]
 
 // The alert of the error that reading wire gives, or 0 when the read succeeds.
 function alert_after(c: handshake.Client, wire: u8[]): i32 {
-  match (c.read(wire)) {
+  match c.read(wire) {
     Ok(_) => {
       return 0;
     },
@@ -323,11 +323,11 @@ function alert_after(c: handshake.Client, wire: u8[]): i32 {
 
 function test_hello_offers_tls12(): test.TestOutcome {
   let offered = started(true).output;
-  if (!contains(offered, bytes("002b00050403040303")) || !contains(offered, bytes("c02bc02fc02cc030cca9cca8")) || !contains(offered, bytes("00170000ff01000100"))) {
+  if !contains(offered, bytes("002b00050403040303")) || !contains(offered, bytes("c02bc02fc02cc030cca9cca8")) || !contains(offered, bytes("00170000ff01000100")) {
     return test.fail("versions, suites or extended_master_secret");
   }
   let plain = started(false).output;
-  if (contains(plain, bytes("c02f"))) {
+  if contains(plain, bytes("c02f")) {
     return test.fail("a TLS 1.3 client offers a TLS 1.2 suite");
   }
   return test.assert_true(contains(plain, bytes("002b0003020304")));
@@ -335,12 +335,12 @@ function test_hello_offers_tls12(): test.TestOutcome {
 
 function test_suite_signatures(): test.TestOutcome {
   for code in [0xc02f, 0xc030, 0xcca8] {
-    if (!tls12.allows_signature(code, 0x0401) || !tls12.allows_signature(code, 0x0804) || tls12.allows_signature(code, 0x0403) || tls12.allows_signature(code, 0x0807)) {
+    if !tls12.allows_signature(code, 0x0401) || !tls12.allows_signature(code, 0x0804) || tls12.allows_signature(code, 0x0403) || tls12.allows_signature(code, 0x0807) {
       return test.fail("ECDHE_RSA signature schemes");
     }
   }
   for code in [0xc02b, 0xc02c, 0xcca9] {
-    if (!tls12.allows_signature(code, 0x0403) || !tls12.allows_signature(code, 0x0807) || tls12.allows_signature(code, 0x0401) || tls12.allows_signature(code, 0x0804)) {
+    if !tls12.allows_signature(code, 0x0403) || !tls12.allows_signature(code, 0x0807) || tls12.allows_signature(code, 0x0401) || tls12.allows_signature(code, 0x0804) {
       return test.fail("ECDHE_ECDSA signature schemes");
     }
   }
@@ -349,22 +349,22 @@ function test_suite_signatures(): test.TestOutcome {
 
 function test_server_hello12(): test.TestOutcome {
   let ems = [message.Extension { kind: 23, data: [] }];
-  if (alert_after(started(true).client, server_hello(server_random(), 0xc02f, ems)) != 0) {
+  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, ems)) != 0 {
     return test.fail("a TLS 1.2 ServerHello");
   }
   // A ServerHello that leaves out its extensions: legacy_version, random, an empty session_id, the suite, no compression.
   let bare = record.frame(record.Handshake, 0x0303, bytes("02000026").concat(bytes("0303")).concat(server_random()).concat(bytes("00c02f00")));
-  if (alert_after(started(true).client, bare) != 40) {
+  if alert_after(started(true).client, bare) != 40 {
     return test.fail("a ServerHello without extended_master_secret must fail the handshake");
   }
   let marked = filled(24, 7).concat(bytes("444f574e47524401"));
-  if (alert_after(started(true).client, server_hello(marked, 0xc02f, ems)) != 47) {
+  if alert_after(started(true).client, server_hello(marked, 0xc02f, ems)) != 47 {
     return test.fail("the downgrade sentinel");
   }
-  if (alert_after(started(true).client, server_hello(server_random(), 0x009c, ems)) != 47) {
+  if alert_after(started(true).client, server_hello(server_random(), 0x009c, ems)) != 47 {
     return test.fail("a suite the client did not offer");
   }
-  if (alert_after(started(true).client, server_hello(server_random(), 0xc02f, [message.Extension { kind: 35, data: [] }])) != 110) {
+  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [message.Extension { kind: 35, data: [] }])) != 110 {
     return test.fail("an extension the client did not offer");
   }
   return test.assert_eq(alert_after(started(false).client, server_hello(server_random(), 0xc02f, ems)), 70);
@@ -372,7 +372,7 @@ function test_server_hello12(): test.TestOutcome {
 
 function asking(): handshake.Client {
   let cfg = handshake.ClientConfig { ...handshake.client_config("example.com"), tls12: true, extensions: [message.ext_status_request()] };
-  match (handshake.client_start(cfg, counting(handshake.client_entropy(cfg)))) {
+  match handshake.client_start(cfg, counting(handshake.client_entropy(cfg))) {
     Ok(step) => {
       return step.client;
     },
@@ -392,17 +392,17 @@ function handshake_record(m: u8[]): u8[] {
 function test_certificate_status(): test.TestOutcome {
   let ems = message.Extension { kind: 23, data: [] };
   let status = message.Extension { kind: message.EXT_STATUS_REQUEST, data: [] };
-  if (alert_after(started(true).client, server_hello(server_random(), 0xc02f, [ems, status])) != 110) {
+  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [ems, status])) != 110 {
     return test.fail("a status_request that the client did not offer");
   }
   let flight = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003")))));
-  match (asking().read(flight)) {
+  match asking().read(flight) {
     Ok(step) => {
-      if (hex.encode(step.client.stapled) != "3003") {
+      if hex.encode(step.client.stapled) != "3003" {
         return test.fail("stapled " + hex.encode(step.client.stapled));
       }
       let again = handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003"))));
-      if (alert_after(step.client, again) != 10) {
+      if alert_after(step.client, again) != 10 {
         return test.fail("a second CertificateStatus");
       }
     },
@@ -411,7 +411,7 @@ function test_certificate_status(): test.TestOutcome {
     }
   }
   let unannounced = server_hello(server_random(), 0xc02f, [ems]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003")))));
-  if (alert_after(asking(), unannounced) != 10) {
+  if alert_after(asking(), unannounced) != 10 {
     return test.fail("a CertificateStatus that the ServerHello did not announce");
   }
   let empty = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, bytes("01000000"))));
@@ -440,7 +440,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(b) => {
       return b;
     },

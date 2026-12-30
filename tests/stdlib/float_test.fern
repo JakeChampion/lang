@@ -31,7 +31,7 @@ function test_nan_detection(): test.TestOutcome {
 function test_nan_compares_unequal_to_itself(): test.TestOutcome {
   let z: f64 = 0.0;
   let nan = z / z;
-  if (nan == nan) {
+  if nan == nan {
     return test.fail("NaN compared equal to itself");
   }
   return test.pass();
@@ -62,22 +62,22 @@ function test_inf_handling(): test.TestOutcome {
 }
 
 function test_to_string_paths(): test.TestOutcome {
-  if (42.0.to_string() != "42") {
+  if 42.0.to_string() != "42" {
     return test.fail("42.0");
   }
-  if (1000000.0.to_string() != "1000000") {
+  if 1000000.0.to_string() != "1000000" {
     return test.fail("1e6");
   }
-  if (3.25.to_string() != "3.25") {
+  if 3.25.to_string() != "3.25" {
     return test.fail("3.25");
   }
-  if ((0.0 - 42.5).to_string() != "-42.5") {
+  if (0.0 - 42.5).to_string() != "-42.5" {
     return test.fail("-42.5");
   }
-  if (9223372036854775808.0.to_string() != "9223372036854776000") {
+  if 9223372036854775808.0.to_string() != "9223372036854776000" {
     return test.fail("2^63");
   }
-  if (1e20.to_string() != "100000000000000000000") {
+  if 1e20.to_string() != "100000000000000000000" {
     return test.fail("1e20");
   }
   return test.assert_eq(1.5e30.to_string(), "1.5e+30");
@@ -89,7 +89,7 @@ function test_to_string_prec_exact(): test.TestOutcome {
   let got = [1.45.to_string_prec(1), 0.49999999999999994.to_string_prec(0), 0.1.to_string_prec(20), 1.0e21.to_string_prec(2), 2.5.to_string_prec(0), 0.125.to_string_prec(2), 9.995.to_string_prec(2), 99.5.to_string_prec(0), 1.0e-7.to_string_prec(3), (0.0 - 0.001).to_string_prec(2)];
   let want = ["1.4", "0", "0.10000000000000000555", "1000000000000000000000.00", "3", "0.13", "9.99", "100", "0.000", "-0.00"];
   for i in 0..want.len() {
-    if (got[i] != want[i]) {
+    if got[i] != want[i] {
       return test.fail("case " + i.to_string() + ": got " + got[i] + ", want " + want[i]);
     }
   }

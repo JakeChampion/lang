@@ -41,7 +41,7 @@ function pump(own c: endpoint.ClientEnd, own h: endpoint.HostEnd, pictures: i64,
     let (h1, more) = h.step();
     h = h1;
     got = got.concat(more);
-    if (c.viewer.greeted && c.viewer.shown >= pictures && got.len() >= inputs || c.over() || h.over()) {
+    if c.viewer.greeted && c.viewer.shown >= pictures && got.len() >= inputs || c.over() || h.over() {
       break;
     }
     clock.sleep_millis(2i64);
@@ -52,9 +52,9 @@ function pump(own c: endpoint.ClientEnd, own h: endpoint.HostEnd, pictures: i64,
 function names(list: [host.Input]): string {
   let out = "";
   for i in list {
-    out += match (i) {
-      host.Key(k) => "key" + (k.usage & 0xFFFF as u32).to_string() + (if (k.down) { "down" } else { "up" }),
-      host.Pointer(p) => "button" + p.button.to_string() + (if (p.kind == protocol.POINTER_UP) { "up" } else { "down" }),
+    out += match i {
+      host.Key(k) => "key" + (k.usage & 0xFFFF as u32).to_string() + (if k.down { "down" } else { "up" }),
+      host.Pointer(p) => "button" + p.button.to_string() + (if p.kind == protocol.POINTER_UP { "up" } else { "down" }),
       host.Text(t) => "text" + t.len().to_string(),
     }
       + " ";
@@ -84,7 +84,7 @@ function test_pictures(): test.TestOutcome {
     let step = pump(c, h1, n as i64, 0);
     c = step.client;
     h = step.host;
-    if (sent && c.viewer.pixels == source.picture(format(), n)) {
+    if sent && c.viewer.pixels == source.picture(format(), n) {
       right += 1;
     }
   }
@@ -110,7 +110,7 @@ function test_a_lost_client_releases_its_input(): test.TestOutcome {
     let (next, more) = h.step();
     h = next;
     after = after.concat(more);
-    if (h.over()) {
+    if h.over() {
       break;
     }
     clock.sleep_millis(2i64);
@@ -170,7 +170,7 @@ function test_a_client_that_stops(): test.TestOutcome {
   for _ in 0..2000 {
     let (next, _) = h.step();
     h = next;
-    if (h.over()) {
+    if h.over() {
       break;
     }
     clock.sleep_millis(2i64);
@@ -191,7 +191,7 @@ function test_a_client_that_stops_when_it_opens(): test.TestOutcome {
   let h = e.host;
   for _ in 0..2000 {
     c = c.step();
-    if (c.peer.open()) {
+    if c.peer.open() {
       break;
     }
     let (h1, _) = h.step();
@@ -205,7 +205,7 @@ function test_a_client_that_stops_when_it_opens(): test.TestOutcome {
     let (next, _) = h.step();
     h = next;
     paired = paired || h.peer.open();
-    if (h.over()) {
+    if h.over() {
       break;
     }
     clock.sleep_millis(2i64);

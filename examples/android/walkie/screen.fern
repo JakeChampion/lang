@@ -19,7 +19,7 @@ pub const LINE_CHARS: i32 = 20;
 // pixels wide at scale 1: LINE_CHARS characters fit inside the margins.
 pub function text_scale(w: i32, cell_w: i32): i32 {
   let s = w * 9 / 10 / (LINE_CHARS * cell_w);
-  if (s < 1) {
+  if s < 1 {
     return 1;
   }
   return s;
@@ -33,7 +33,7 @@ pub function line_chars(w: i32, cell_w: i32, sc: i32): i32 {
 // The square around the round talk button.
 pub function talk_button(w: i32, h: i32): look.Rect {
   let d = w * 7 / 10;
-  if (h * 3 / 10 < d) {
+  if h * 3 / 10 < d {
     d = h * 3 / 10;
   }
   return look.Rect { x: (w - d) / 2, y: h * 68 / 100 - d / 2, w: d, h: d };
@@ -62,13 +62,13 @@ pub const PEER_ROWS: i32 = 3;
 
 // For longer lists the last row advances to the next page.
 pub function peer_page_end(start: i32, count: i32): i32 {
-  let rows = if (count > PEER_ROWS) { PEER_ROWS - 1 } else { PEER_ROWS };
+  let rows = if count > PEER_ROWS { PEER_ROWS - 1 } else { PEER_ROWS };
   return start + rows.min(count - start);
 }
 
 pub function next_peer_page(start: i32, count: i32): i32 {
   let end = peer_page_end(start, count);
-  return if (end == count) { 0 } else { end };
+  return if end == count { 0 } else { end };
 }
 
 // The row of peer `k` in the list, above the talk button.
@@ -103,7 +103,7 @@ pub function key_rect(w: i32, h: i32, k: i32): look.Rect {
 function grid_key(w: i32, h: i32, k: i32, rows: i32): look.Rect {
   let cell_w: i32 = w * 9 / 10 / KEY_COLS;
   let cell_h: i32 = h * 56 / 100 / rows;
-  if (cell_h > cell_w * 5 / 4) {
+  if cell_h > cell_w * 5 / 4 {
     cell_h = cell_w * 5 / 4;
   }
   // The keys sit just above the room buttons, as a keyboard does.
@@ -116,7 +116,7 @@ function grid_key(w: i32, h: i32, k: i32, rows: i32): look.Rect {
 // The key at (x, y), or -1.
 pub function key_at(w: i32, h: i32, x: f32, y: f32): i32 {
   for k in 0..DELETE_KEY + 1 {
-    if (look.contains(key_rect(w, h, k), x, y)) {
+    if look.contains(key_rect(w, h, k), x, y) {
       return k;
     }
   }
@@ -125,7 +125,7 @@ pub function key_at(w: i32, h: i32, x: f32, y: f32): i32 {
 
 // The label of key `k`.
 pub function key_label(k: i32): string {
-  if (k == DELETE_KEY) {
+  if k == DELETE_KEY {
     return "DEL";
   }
   let letters: [u8] = rooms.ALPHABET.as_bytes();
@@ -135,13 +135,13 @@ pub function key_label(k: i32): string {
 // The code after a press of key `k`: a letter adds itself up to the length of
 // a code, and DEL takes off the last letter.
 pub function typed(code: string, k: i32): string {
-  if (k == DELETE_KEY) {
-    if (code.len() == 0) {
+  if k == DELETE_KEY {
+    if code.len() == 0 {
       return code;
     }
     return code.take(code.len() - 1);
   }
-  if (k < 0 || k > DELETE_KEY || code.len() >= rooms.CODE_LEN) {
+  if k < 0 || k > DELETE_KEY || code.len() >= rooms.CODE_LEN {
     return code;
   }
   return code + key_label(k);
@@ -163,7 +163,7 @@ pub function mode_row(w: i32, h: i32, k: i32): look.Rect {
 // The row at (x, y), or -1.
 pub function mode_at(w: i32, h: i32, x: f32, y: f32): i32 {
   for k in 0..MODE_ROWS {
-    if (look.contains(mode_row(w, h, k), x, y)) {
+    if look.contains(mode_row(w, h, k), x, y) {
       return k;
     }
   }
@@ -203,7 +203,7 @@ pub function host_key_rect(w: i32, h: i32, k: i32): look.Rect {
 // The key of the host keyboard at (x, y), or -1.
 pub function host_key_at(w: i32, h: i32, x: f32, y: f32): i32 {
   for k in 0..HOST_DELETE_KEY + 1 {
-    if (look.contains(host_key_rect(w, h, k), x, y)) {
+    if look.contains(host_key_rect(w, h, k), x, y) {
       return k;
     }
   }
@@ -211,10 +211,10 @@ pub function host_key_at(w: i32, h: i32, x: f32, y: f32): i32 {
 }
 
 pub function host_key_label(k: i32): string {
-  if (k == CLEAR_KEY) {
+  if k == CLEAR_KEY {
     return "CLR";
   }
-  if (k == HOST_DELETE_KEY) {
+  if k == HOST_DELETE_KEY {
     return "DEL";
   }
   return unsafe { string_from_bytes_unchecked([HOST_CHARS.as_bytes()[k]]) };
@@ -225,16 +225,16 @@ pub const HOST_MAX: i32 = 253;
 
 // The name after a press of key `k`.
 pub function host_typed(name: string, k: i32): string {
-  if (k == CLEAR_KEY) {
+  if k == CLEAR_KEY {
     return "";
   }
-  if (k == HOST_DELETE_KEY) {
-    if (name.len() == 0) {
+  if k == HOST_DELETE_KEY {
+    if name.len() == 0 {
       return name;
     }
     return name.take(name.len() - 1);
   }
-  if (k < 0 || k > HOST_DELETE_KEY || name.len() >= HOST_MAX) {
+  if k < 0 || k > HOST_DELETE_KEY || name.len() >= HOST_MAX {
     return name;
   }
   return name + host_key_label(k);
@@ -255,10 +255,10 @@ pub function phone_keys_button(w: i32, h: i32): look.Rect {
 pub function host_text(text: string): string {
   let name: u8[] = [];
   for byte in text.as_bytes() {
-    let c = if (byte >= b'A' && byte <= b'Z') { byte + 32u8 } else { byte };
-    if (HOST_CHARS.count_byte(c) != 0) {
+    let c = if byte >= b'A' && byte <= b'Z' { byte + 32u8 } else { byte };
+    if HOST_CHARS.count_byte(c) != 0 {
       name = name.append(c);
-      if (name.len() == HOST_MAX) {
+      if name.len() == HOST_MAX {
         break;
       }
     }
@@ -270,20 +270,20 @@ pub function host_text(text: string): string {
 // come as lower case, as a host name is.
 pub function host_key_of_code(code: i32): i32 {
   // KEYCODE_A to KEYCODE_Z, and KEYCODE_0 to KEYCODE_9
-  if (code >= 29 && code <= 54) {
+  if code >= 29 && code <= 54 {
     return code - 29;
   }
-  if (code >= 7 && code <= 16) {
+  if code >= 7 && code <= 16 {
     return code - 7 + 26;
   }
   // KEYCODE_PERIOD, KEYCODE_MINUS and KEYCODE_DEL
-  if (code == 56) {
+  if code == 56 {
     return 36;
   }
-  if (code == 69) {
+  if code == 69 {
     return 37;
   }
-  if (code == 67) {
+  if code == 67 {
     return HOST_DELETE_KEY;
   }
   return -1;

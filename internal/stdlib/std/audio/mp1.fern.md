@@ -45,19 +45,19 @@ function invalid_header(input: [u8], a: i32, version: i32, rate_index: i32, bitr
 }
 
 function frame_length(bitrate: i32, rate: i32, base: i32, padding: i32): i32 {
-  if (bitrate != 0) {
+  if bitrate != 0 {
     return 4 * (12000 * bitrate / rate + padding);
   }
-  return if (base > 0) { base + 4 * padding } else { 0 };
+  return if base > 0 { base + 4 * padding } else { 0 };
 }
 
 function separate_bands(mode: i32, flags: u8): i32 {
-  return if (mode == 1) { 4 * (1 + (flags as i32 >> 4 & 3)) } else { 32 };
+  return if mode == 1 { 4 * (1 + (flags as i32 >> 4 & 3)) } else { 32 };
 }
 
 // A free-format header has zero bytes until its unpadded extent is known.
 function parsed(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioError] {
-  if (input.len() < 4) {
+  if input.len() < 4 {
     return Err(pcm.Truncated);
   }
   let a = input[1] as i32;
@@ -66,22 +66,22 @@ function parsed(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioE
   let version = a >> 3 & 3;
   let rate_index = b >> 2 & 3;
   let bitrate_index = b >> 4;
-  if (invalid_header(input, a, version, rate_index, bitrate_index)) {
+  if invalid_header(input, a, version, rate_index, bitrate_index) {
     return Err(pcm.Header);
   }
-  if (version == 0 || (a & 6) != 6) {
+  if version == 0 || (a & 6) != 6 {
     return Err(pcm.Unsupported);
   }
-  let rate = RATES[rate_index] / (if (version == 3) { 1 } else { 2 });
-  let bitrate = if (version == 3) { bitrate_index * 32 } else { LOW_BITRATES[bitrate_index] };
+  let rate = RATES[rate_index] / (if version == 3 { 1 } else { 2 });
+  let bitrate = if version == 3 { bitrate_index * 32 } else { LOW_BITRATES[bitrate_index] };
   let padding = b >> 1 & 1;
   let crc = (a & 1) == 0;
-  let base = if (bitrate_index == 0) { free } else { 0 };
-  if (base > maximum) {
+  let base = if bitrate_index == 0 { free } else { 0 };
+  if base > maximum {
     return Err(pcm.Limit);
   }
   let bytes = frame_length(bitrate, rate, base, padding);
-  return Ok(Header { rate: rate, channels: if (mode == 3) { 1 } else { 2 }, separate: separate_bands(mode, input[3]), bytes: bytes, free: base, crc: crc });
+  return Ok(Header { rate: rate, channels: if mode == 3 { 1 } else { 2 }, separate: separate_bands(mode, input[3]), bytes: bytes, free: base, crc: crc });
 }
 
 // Return the encoded frame length from its header, or zero when a free-format
@@ -92,7 +92,7 @@ pub function frame_bytes(input: [u8], free: i32, maximum: i32): Result[i32, pcm.
 }
 
 function packet_header(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioError] {
-  if (free < 0 || free % 4 != 0 || free > 1073741820) {
+  if free < 0 || free % 4 != 0 || free > 1073741820 {
     return Err(pcm.Header);
   }
   return parsed(input, free, maximum);
@@ -100,12 +100,12 @@ function packet_header(input: [u8], free: i32, maximum: i32): Result[Header, pcm
 
 function header(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioError] {
   let h = parsed(input, free, maximum)?;
-  if (h.bytes == 0) {
+  if h.bytes == 0 {
     let search = framing.layered(3, input[1] as i32 >> 3 & 3, input[2] as i32 >> 2 & 3, h.channels == 1, input[2] as i32 >> 1 & 1, h.crc, 0);
     let base = framing.discover(input, search, maximum)?;
     h = parsed(input, base, maximum)?;
   }
-  if (h.bytes > input.len()) {
+  if h.bytes > input.len() {
     return Err(pcm.Truncated);
   }
   return Ok(h);
@@ -113,15 +113,15 @@ function header(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioE
 
 // Decode a frame whose byte extent was established by a container or stream reader.
 pub function (own state: Decoder) decode_packet_into(packet: [u8], own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
-  if (packet.len() < 4) {
+  if packet.len() < 4 {
     return (state, Err(pcm.Truncated));
   }
   let free = state.free;
-  if (packet[2] >> 4u8 == 0u8 && free == 0) {
+  if packet[2] >> 4u8 == 0u8 && free == 0 {
     free = packet.len() - (packet[2] as i32 >> 1 & 1) * 4;
   }
-  let h = match (packet_header(packet, free, limits.max_input_bytes)) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
-  if (h.bytes < 4 + (if (h.crc) { 2 } else { 0 }) || h.bytes != packet.len()) {
+  let h = match packet_header(packet, free, limits.max_input_bytes) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
+  if h.bytes < 4 + (if h.crc { 2 } else { 0 }) || h.bytes != packet.len() {
     return (state, Err(pcm.Header));
   }
   if let Err(e) = pcm.check_input(packet, limits) {
@@ -135,19 +135,19 @@ function allocation(data: [u8], h: Header, own widths: u8[]): (u8[], Result[i32,
   for band in 0..32 {
     let width = 0;
     for ch in 0..2 {
-      if (ch == h.channels) {
+      if ch == h.channels {
         width = 0;
-      } else if (ch == 0 || band < h.separate) {
+      } else if ch == 0 || band < h.separate {
         let at = pos >> 3;
-        if (at >= data.len()) {
+        if at >= data.len() {
           return (widths, Err(pcm.Truncated));
         }
         let value = data[at] as i32 >> 4 - (pos & 4) & 15;
         pos += 4;
-        if (value == 15) {
+        if value == 15 {
           return (widths, Err(pcm.Header));
         }
-        width = if (value == 0) { 0 } else { value + 1 };
+        width = if value == 0 { 0 } else { value + 1 };
       }
       widths = widths.with(2 * band + ch, width as u8);
     }
@@ -161,10 +161,10 @@ function sample_code(data: [u8], pos: i32, width: i32): i32 {
   let at = pos >> 3;
   let end = (pos & 7) + width;
   let value = data[at] as i32 << 16;
-  if (end > 8) {
+  if end > 8 {
     value |= data[at + 1] as i32 << 8;
   }
-  if (end > 16) {
+  if end > 16 {
     value |= data[at + 2] as i32;
   }
   return value >> 24 - end & (1 << width) - 1;
@@ -173,18 +173,18 @@ function sample_code(data: [u8], pos: i32, width: i32): i32 {
 function scales_for(frame: [u8], data: [u8], h: Header, own widths: u8[], own scales: f32[]): (u8[], f32[], Result[i32, pcm.AudioError]) {
   let (filled, allocated) = allocation(data, h, widths);
   widths = filled;
-  let pos = match (allocated) { Ok(value) => value, Err(e) => { return (widths, scales, Err(e)); } };
-  if (h.crc && crc.checksum(frame[2:4], data, pos) != wire.be(frame, 4, 2) as i32) {
+  let pos = match allocated { Ok(value) => value, Err(e) => { return (widths, scales, Err(e)); } };
+  if h.crc && crc.checksum(frame[2:4], data, pos) != wire.be(frame, 4, 2) as i32 {
     return (widths, scales, Err(pcm.Checksum));
   }
   let slot_bits = 0;
   for i in 0..64 {
     let width = widths[i] as i32;
-    if (width != 0) {
-      if ((i & 1) == 0 || i / 2 < h.separate) {
+    if width != 0 {
+      if (i & 1) == 0 || i / 2 < h.separate {
         slot_bits += width;
       }
-      if ((pos + 5) / 8 >= data.len()) {
+      if (pos + 5) / 8 >= data.len() {
         return (widths, scales, Err(pcm.Truncated));
       }
       let index = sample_code(data, pos, 6);
@@ -193,7 +193,7 @@ function scales_for(frame: [u8], data: [u8], h: Header, own widths: u8[], own sc
       scales = scales.with(i, factor);
     }
   }
-  if ((pos + slot_bits * 12 + 7) / 8 > data.len()) {
+  if (pos + slot_bits * 12 + 7) / 8 > data.len() {
     return (widths, scales, Err(pcm.Truncated));
   }
   return (widths, scales, Ok(pos));
@@ -207,8 +207,8 @@ function decode_slots(data: [u8], h: Header, widths: [u8], scales: [f32], pos: i
         let i = 2 * band + ch;
         let width = widths[i] as i32;
         let sample = 0f32;
-        if (width > 0) {
-          if (ch == 0 || band < h.separate) {
+        if width > 0 {
+          if ch == 0 || band < h.separate {
             let code = sample_code(data, pos, width);
             pos += width;
             value = code - ((1 << width - 1) - 1);
@@ -223,33 +223,33 @@ function decode_slots(data: [u8], h: Header, widths: [u8], scales: [f32], pos: i
 }
 
 function render(own state: Decoder, input: [u8], h: Header, own output: f32[]): (Decoder, Result[Frame, pcm.AudioError]) {
-  if (state.rate != 0 && (h.rate != state.rate || h.channels != state.channels)) {
+  if state.rate != 0 && (h.rate != state.rate || h.channels != state.channels) {
     return (state, Err(pcm.Header));
   }
   let frame = input[:h.bytes];
-  let data = frame[if (h.crc) { 6 } else { 4 }:];
+  let data = frame[if h.crc { 6 } else { 4 }:];
   let Decoder { rate, channels, free, history, bands, lines, transform, widths, scales } = state;
   let (next_widths, next_scales, scaled) = scales_for(frame, data, h, widths, scales);
-  let pos = match (scaled) {
+  let pos = match scaled {
     Ok(value) => value,
     Err(e) => { return (Decoder { rate: rate, channels: channels, free: free, history: history, bands: bands, lines: lines, transform: transform, widths: next_widths, scales: next_scales }, Err(e)); },
   };
   bands = decode_slots(data, h, next_widths, next_scales, pos, bands);
   let (next, samples, next_bands, next_lines, next_transform) = synthesis.granule12_into(history, bands, h.channels, output, 0, lines, transform);
-  return (Decoder { rate: h.rate, channels: h.channels, free: if (h.free > 0) { h.free } else { free }, history: next, bands: next_bands, lines: next_lines, transform: next_transform, widths: next_widths, scales: next_scales }, Ok(Frame { sample_rate: h.rate, channels: h.channels, bytes_read: h.bytes, samples: samples }));
+  return (Decoder { rate: h.rate, channels: h.channels, free: if h.free > 0 { h.free } else { free }, history: next, bands: next_bands, lines: next_lines, transform: next_transform, widths: next_widths, scales: next_scales }, Ok(Frame { sample_rate: h.rate, channels: h.channels, bytes_read: h.bytes, samples: samples }));
 }
 
 pub function (own state: Decoder) decode_frame_into(input: [u8], own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
   if let Err(e) = pcm.check_input(input, limits) {
     return (state, Err(e));
   }
-  let h = match (header(input, state.free, limits.max_input_bytes)) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
+  let h = match header(input, state.free, limits.max_input_bytes) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
   return decode_header_into(state, input, h, output, limits);
 }
 
 function decode_header_into(own state: Decoder, input: [u8], h: Header, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
-  let count = match (pcm.sample_count(384, h.channels, limits)) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
-  if (output.len() < count) {
+  let count = match pcm.sample_count(384, h.channels, limits) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
+  if output.len() < count {
     return (state, Err(pcm.Buffer));
   }
   return render(state, input, h, output);
@@ -269,14 +269,14 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
   let samples: f32[] = [];
   let at = 0;
   let h = first;
-  while (true) {
-    if (count > limits.max_samples - samples.len()) {
+  while true {
+    if count > limits.max_samples - samples.len() {
       return Err(pcm.Limit);
     }
     let (next, result) = render(state, input[at:], h, frame);
     state = next;
     let decoded = result?;
-    if (first.bytes == input.len()) {
+    if first.bytes == input.len() {
       return Ok(Decoded { sample_rate: first.rate, channels: first.channels, samples: decoded.samples });
     }
     for sample in decoded.samples {
@@ -284,11 +284,11 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     }
     frame = decoded.samples;
     at += h.bytes;
-    if (at == input.len()) {
+    if at == input.len() {
       break;
     }
     h = header(input[at:], state.free, limits.max_input_bytes)?;
-    if (h.channels != first.channels || h.rate != first.rate) {
+    if h.channels != first.channels || h.rate != first.rate {
       return Err(pcm.Header);
     }
   }
@@ -313,7 +313,7 @@ pub function (value: SeekIndex) frames(): i64 {
 pub function (value: SeekIndex) read_into(input: [u8], position: i64, frames: i32, own output: f32[]): Result[f32[], pcm.AudioError] {
   let index = value.index;
   let range = index.range(input.len(), position, frames, output.len())?;
-  if (range.count == 0) {
+  if range.count == 0 {
     return Ok(output);
   }
   let state = Decoder { ...decoder(), free: index.free };
@@ -324,7 +324,7 @@ pub function (value: SeekIndex) read_into(input: [u8], position: i64, frames: i3
     let end = index.end(n);
     let (next, result) = state.decode_frame_into(input[start:end], scratch, index.limits);
     let decoded = result?;
-    if (decoded.bytes_read != end - start || decoded.channels != index.channels || decoded.sample_rate != index.rate) {
+    if decoded.bytes_read != end - start || decoded.channels != index.channels || decoded.sample_rate != index.rate {
       return Err(pcm.Header);
     }
     state = next;

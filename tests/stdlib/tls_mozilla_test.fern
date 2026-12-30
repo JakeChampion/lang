@@ -19,7 +19,7 @@ function cross(): u8[] {
 }
 
 function outcome(r: Result[x509.Certificate, verify.VerifyError]): string {
-  match (r) {
+  match r {
     Ok(c) => {
       return "ok " + c.subject.common_name;
     },
@@ -32,7 +32,7 @@ function outcome(r: Result[x509.Certificate, verify.VerifyError]): string {
 
 function has(r: verify.Roots, common_name: string): bool {
   for c in r.certs {
-    if (c.subject.common_name == common_name) {
+    if c.subject.common_name == common_name {
       return true;
     }
   }
@@ -40,7 +40,7 @@ function has(r: verify.Roots, common_name: string): bool {
 }
 
 function test_every_root_parses(): test.TestOutcome {
-  if (mozilla.COUNT < 100) {
+  if mozilla.COUNT < 100 {
     return test.fail("fewer than 100 roots bundled");
   }
   return test.assert_eq(mozilla.roots().certs.len(), mozilla.COUNT);
@@ -48,8 +48,8 @@ function test_every_root_parses(): test.TestOutcome {
 
 function index_of(r: verify.Roots, common_name: string): i32 {
   let i = 0;
-  while (i < r.certs.len()) {
-    if (r.certs[i].subject.common_name == common_name) {
+  while i < r.certs.len() {
+    if r.certs[i].subject.common_name == common_name {
       return i;
     }
     i += 1;
@@ -59,14 +59,14 @@ function index_of(r: verify.Roots, common_name: string): i32 {
 
 function test_mozillas_list(): test.TestOutcome {
   let r = mozilla.roots();
-  if (has(r, "Entrust Root Certification Authority - G2")) {
+  if has(r, "Entrust Root Certification Authority - G2") {
     return test.fail("a root whose distrust date is spent is bundled");
   }
-  if (r.distrust_after.len() != r.certs.len()) {
+  if r.distrust_after.len() != r.certs.len() {
     return test.fail("the dates do not pair with the roots");
   }
   let izenpe = index_of(r, "Izenpe.com");
-  if (izenpe < 0 || r.distrust_after[izenpe] != 1776297599 as i64) {
+  if izenpe < 0 || r.distrust_after[izenpe] != 1776297599 as i64 {
     return test.fail("Izenpe.com is not bundled with its distrust date");
   }
   return test.assert_eq(has(r, "ISRG Root X1"), true);
@@ -76,17 +76,17 @@ function test_public_chain(): test.TestOutcome {
   let now = time.timestamp_from_unix(1788220800);
   let chain: u8[][] = [leaf(), intermediate(), cross()];
   let r = mozilla.roots();
-  if (outcome(verify.server(chain, verify.roots([]), "raw.githubusercontent.com", now)) == "ok *.github.io") {
+  if outcome(verify.server(chain, verify.roots([]), "raw.githubusercontent.com", now)) == "ok *.github.io" {
     return test.fail("verified against no roots");
   }
-  if (outcome(verify.server(chain, r, "example.com", now)) == "ok *.github.io") {
+  if outcome(verify.server(chain, r, "example.com", now)) == "ok *.github.io" {
     return test.fail("verified for a name the leaf does not cover");
   }
   let x1 = index_of(r, "ISRG Root X1");
-  if (outcome(verify.server(chain, r.distrusting(x1, time.timestamp_from_unix(1)), "raw.githubusercontent.com", now)) != "tls verify: the leaf was issued after the date root 3 is distrusted from") {
+  if outcome(verify.server(chain, r.distrusting(x1, time.timestamp_from_unix(1)), "raw.githubusercontent.com", now)) != "tls verify: the leaf was issued after the date root 3 is distrusted from" {
     return test.fail("verified under a root distrusted before the leaf was issued");
   }
-  if (outcome(verify.server(chain, r.distrusting(x1, now), "raw.githubusercontent.com", now)) != "ok *.github.io") {
+  if outcome(verify.server(chain, r.distrusting(x1, now), "raw.githubusercontent.com", now)) != "ok *.github.io" {
     return test.fail("refused under a root distrusted after the leaf was issued");
   }
   return test.assert_eq(outcome(verify.server(chain, r, "raw.githubusercontent.com", now)), "ok *.github.io");
@@ -101,7 +101,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

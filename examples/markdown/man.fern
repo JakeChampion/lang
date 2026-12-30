@@ -7,7 +7,7 @@ import "./out";
 pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
   let r = out.new(out.MAN, o, o.width);
   let s = nodes.Step { node: 0, exit: false };
-  while (s.node != nodes.NONE) {
+  while s.node != nodes.NONE {
     r = node(r, t, s.node, !s.exit);
     s = t.step(s);
   }
@@ -22,12 +22,12 @@ function allow_wrap(r: out.R): bool {
 // with `.RS`. `numbers` counts the blocks of each open item.
 function count_block(r: out.R): out.R {
   let n = r.numbers.len();
-  if (n == 0) {
+  if n == 0 {
     return r;
   }
   let count = r.numbers[n - 1] + 1;
   let q = out.R { ...r, numbers: r.numbers.with(n - 1, count) };
-  if (count == 2) {
+  if count == 2 {
     q = q.cr().lit(".RS").cr();
   }
   return q;
@@ -35,23 +35,23 @@ function count_block(r: out.R): out.R {
 
 function node(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
   let k = t.kind(x);
-  if (k > nodes.RULE) {
+  if k > nodes.RULE {
     return inline(r0, t, x, k, entering);
   }
   let r = r0;
-  if (entering) {
+  if entering {
     r = count_block(r);
   }
-  if (k == nodes.ITEM) {
+  if k == nodes.ITEM {
     return item(r, t, x, entering);
   }
-  if (k == nodes.QUOTE || k == nodes.HEADING || k == nodes.PARAGRAPH) {
+  if k == nodes.QUOTE || k == nodes.HEADING || k == nodes.PARAGRAPH {
     return text_block(r, t, x, k, entering);
   }
-  if (k == nodes.CODE_BLOCK) {
+  if k == nodes.CODE_BLOCK {
     return r.cr().lit(".IP\n.nf\n\\f[C]\n").out(t.lit(x), false, out.NORMAL).cr().lit("\\f[]\n.fi").cr();
   }
-  if (k == nodes.RULE) {
+  if k == nodes.RULE {
     return r.cr().lit(".PP\n  *  *  *  *  *").cr();
   }
   return r;
@@ -61,22 +61,22 @@ function node(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
 // the other levels. A paragraph starts with `.PP`, except the first block
 // of a list item.
 function text_block(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
-  if (k == nodes.QUOTE && entering) {
+  if k == nodes.QUOTE && entering {
     return r.cr().lit(".RS").cr();
   }
-  if (k == nodes.QUOTE) {
+  if k == nodes.QUOTE {
     return r.cr().lit(".RE").cr();
   }
-  if (!entering) {
+  if !entering {
     return r.cr();
   }
-  if (k == nodes.HEADING && t.value(x) == 1) {
+  if k == nodes.HEADING && t.value(x) == 1 {
     return r.cr().lit(".SH").cr();
   }
-  if (k == nodes.HEADING) {
+  if k == nodes.HEADING {
     return r.cr().lit(".SS").cr();
   }
-  if (t.kind(t.parent(x)) == nodes.ITEM && t.prev(x) == nodes.NONE) {
+  if t.kind(t.parent(x)) == nodes.ITEM && t.prev(x) == nodes.NONE {
     return r;
   }
   return r.cr().lit(".PP").cr();
@@ -88,24 +88,24 @@ const STARTS: string[] = ["\\f[I]", "\\f[B]", "", "[IMAGE: "];
 const ENDS: string[] = ["\\f[]", "\\f[]", "", "]"];
 
 function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
-  if (k == nodes.TEXT) {
+  if k == nodes.TEXT {
     return r.out(t.lit(x), allow_wrap(r), out.NORMAL);
   }
-  if (k == nodes.LINEBREAK || k == nodes.SOFTBREAK) {
+  if k == nodes.LINEBREAK || k == nodes.SOFTBREAK {
     return line_break(r, k == nodes.LINEBREAK);
   }
-  if (k == nodes.CODE) {
+  if k == nodes.CODE {
     let wrap = allow_wrap(r);
     return r.lit("\\f[C]").out(t.lit(x), wrap, out.NORMAL).lit("\\f[]");
   }
-  if (k == nodes.LINK && !entering) {
+  if k == nodes.LINK && !entering {
     let wrap = allow_wrap(r);
     return r.lit(" (").out(t.lit(x), wrap, out.URL).lit(")");
   }
-  if (k == nodes.HTML) {
+  if k == nodes.HTML {
     return r;
   }
-  if (entering) {
+  if entering {
     return r.lit(STARTS[k - nodes.EMPH]);
   }
   return r.lit(ENDS[k - nodes.EMPH]);
@@ -115,10 +115,10 @@ function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R 
 // option `hardbreaks` makes a soft line break one. A soft line break is a
 // line feed, or a space where a line can wrap.
 function line_break(r: out.R, hard: bool): out.R {
-  if (hard || r.o.hardbreaks) {
+  if hard || r.o.hardbreaks {
     return r.lit(".PD 0\n.P\n.PD").cr();
   }
-  if (r.width == 0 && !r.o.nobreaks) {
+  if r.width == 0 && !r.o.nobreaks {
     return r.cr();
   }
   return r.out(" ".as_bytes(), allow_wrap(r), out.LITERAL);
@@ -126,10 +126,10 @@ function line_break(r: out.R, hard: bool): out.R {
 
 function item(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
   let r = r0;
-  if (!entering) {
+  if !entering {
     let n = r.numbers.len();
-    if (n > 0) {
-      if (r.numbers[n - 1] >= 2) {
+    if n > 0 {
+      if r.numbers[n - 1] >= 2 {
         r = r.cr().lit(".RE");
       }
       r = out.R { ...r, numbers: array.slice(r.numbers, 0, n - 1) };
@@ -138,12 +138,12 @@ function item(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
   }
   r = out.R { ...r, numbers: r.numbers.append(0) }.cr().lit(".IP ");
   let list = t.parent(x);
-  if (!t.has(list, nodes.ORDERED)) {
+  if !t.has(list, nodes.ORDERED) {
     return r.lit("\\[bu] 2").cr();
   }
   let n = t.value(list);
   let p = t.prev(x);
-  while (p != nodes.NONE) {
+  while p != nodes.NONE {
     n += 1;
     p = t.prev(p);
   }

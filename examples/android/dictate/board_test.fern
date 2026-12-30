@@ -9,7 +9,7 @@ import "./settings";
 import "./transcript";
 
 function name_of(e: board.Effect): string {
-  return match (e) {
+  return match e {
     board.Type(s) => "type(" + s + ")",
     board.Erase => "erase",
     board.Look => "look",
@@ -46,7 +46,7 @@ function run(m: board.Model, msgs: board.Msg[]): (board.Model, string) {
     at = next;
     for e in effects {
       // Each key of the keys for text looks at the editor: test_look.
-      if (name_of(e) != "look") {
+      if name_of(e) != "look" {
         names = names.append(name_of(e));
       }
     }
@@ -233,7 +233,7 @@ function test_editor(): test.TestOutcome {
   let (other, ended) = run(listening(""), [board.Shown(true, true, 0, false)]);
   let kinds = [board.secret(129), board.secret(145), board.secret(225), board.secret(18), board.secret(1), board.secret(33), board.secret(2)];
   let got = [none, m.status(), again, kept, same.dictating().to_string(), ended, other.dictating().to_string(), other.secret.to_string()];
-  if (kinds != [true, true, true, true, false, false, false]) {
+  if kinds != [true, true, true, true, false, false, false] {
     return test.fail("the input types of a password");
   }
   return test.assert_eq(got.join("|"), "|NO DICTATION IN A PASSWORD|ask||true|cancel|false|true");
@@ -246,7 +246,7 @@ function label_at(m: board.Model, at: i32): string {
 // The label of the Enter key.
 function enter_of(m: board.Model): string {
   for b in m.buttons(1080, 660) {
-    if (name_of_key(b.key) == "enter") {
+    if name_of_key(b.key) == "enter" {
       return b.label;
     }
   }
@@ -320,11 +320,11 @@ function test_new_editor(): test.TestOutcome {
     let first = name_of_key(fresh.buttons(1080, 660)[0].key);
     out = out.append(name_of_key(m.buttons(1080, 660)[0].key) != "q").append(name_of_key(same.buttons(1080, 660)[0].key) != "q").append(first == "q");
   }
-  return test.assert_eq(out.map((b: bool): string => if (b) { "1" } else { "0" }).join(""), "111111111111111");
+  return test.assert_eq(out.map((b: bool): string => if b { "1" } else { "0" }).join(""), "111111111111111");
 }
 
 function name_of_key(k: keys.Key): string {
-  return match (k) {
+  return match k {
     keys.Letter(c) => c,
     keys.Mark(c) => c,
     keys.Enter => "enter",
@@ -349,7 +349,7 @@ function looks(m: board.Model, msg: board.Msg): string {
   let (_, effects) = board.update(m, msg);
   let n = 0;
   for e in effects {
-    if (name_of(e) == "look") {
+    if name_of(e) == "look" {
       n += 1;
     }
   }
@@ -503,7 +503,7 @@ function test_emoji_search(): test.TestOutcome {
   let checks = [offer == board.FIND, first == board.FIND_HOW, e1.len() + e2.len() == 0, typed.query == "thu u", found.len() == 2 && found[0] == "thu u" && found[1] == "👍", letters && typed.searching(), less.query == "thu", e3.starts_with("type(👍)") && sent.searching() && sent.recent[0] == "👍", e4.len() == 0 && other.query == "thu u", e5.len() == 0 && swiped.offers().join(",") == "pizza,🍕", !done.searching() && done.faces >= 0 && done.query == "", !gone.searching() && gone.faces >= 0];
   let bad = "";
   for k in 0..checks.len() {
-    if (!checks[k]) {
+    if !checks[k] {
       bad += k.to_string() + " ";
     }
   }
@@ -547,7 +547,7 @@ function test_emoji_turns(): test.TestOutcome {
   let checks = [a.faces == 0 && a.leaf() == (1, 0), b.leaf() == (last, last - 1) && b.tab() == 1, c.leaf() == (last, 0), d.tab() == 2 && d.leaf().1 == 0, e.tab() == emoji.GROUPS && e.shown().len() > 0, f.faces == -1];
   let bad = "";
   for k in 0..checks.len() {
-    if (!checks[k]) {
+    if !checks[k] {
       bad += k.to_string() + " ";
     }
   }
@@ -634,7 +634,7 @@ function test_menu(): test.TestOutcome {
   let (i, _) = run(a, [board.Pressed(keys.Mic), board.Before(""), board.Pressed(keys.Cancel)]);
   let got: string[] = [];
   for m in [a, b, c, d, e, f, g, h, i] {
-    got = got.append(if (m.menu) { "menu" } else if (m.pasting) { "clips" } else if (m.searching() || m.faces >= 0) { "faces" } else { "text" });
+    got = got.append(if m.menu { "menu" } else if m.pasting { "clips" } else if m.searching() || m.faces >= 0 { "faces" } else { "text" });
   }
   return test.assert_eq(got.join(" ") + "|" + asked, "menu menu text clips text menu text menu text|set(6) menu(4) hand(2)");
 }

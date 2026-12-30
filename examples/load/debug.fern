@@ -7,7 +7,7 @@ import "./fields";
 
 // The version of HTTP as `http::Version` writes it.
 pub function version_text(http: i32): string {
-  return match (http) {
+  return match http {
     10 => "HTTP/1.0",
     20 => "HTTP/2.0",
     30 => "HTTP/3.0",
@@ -20,9 +20,9 @@ pub function version_text(http: i32): string {
 pub function value_text(v: u8[]): string {
   let out: u8[] = [34 as u8];
   for b in v {
-    if (b == 34 as u8) {
+    if b == 34 as u8 {
       out = out.concat("\\\"".bytes());
-    } else if (b >= 32 as u8 && b < 127 as u8 || b == 9 as u8) {
+    } else if b >= 32 as u8 && b < 127 as u8 || b == 9 as u8 {
       out = out.append(b);
     } else {
       out = out.concat(("\\x" + (b as i32).to_hex()).bytes());
@@ -36,7 +36,7 @@ pub function value_text(v: u8[]): string {
 pub function bytes_text(v: u8[]): string {
   let out: u8[] = "b\"".bytes();
   for b in v {
-    let escape = match (b as i32) {
+    let escape = match b as i32 {
       10 => "\\n",
       13 => "\\r",
       9 => "\\t",
@@ -45,9 +45,9 @@ pub function bytes_text(v: u8[]): string {
       0 => "\\0",
       _ => "",
     };
-    if (escape.len() > 0) {
+    if escape.len() > 0 {
       out = out.concat(escape.bytes());
-    } else if (b >= 32 as u8 && b < 127 as u8) {
+    } else if b >= 32 as u8 && b < 127 as u8 {
       out = out.append(b);
     } else {
       out = out.concat(("\\x" + (b as i32).to_hex().pad_start(2, '0')).bytes());
@@ -67,7 +67,7 @@ function headers_text(f: fields.Field[]): string {
 // The request of --debug.
 pub function request_text(method: string, uri: string, http: i32, f: fields.Field[], body: u8[]): string {
   let out = "Request {\n    method: " + method + ",\n    uri: " + uri + ",\n    version: " + version_text(http) + ",\n" + headers_text(f);
-  if (body.len() == 0) {
+  if body.len() == 0 {
     return out + "    body: Full {\n        data: None,\n    },\n}\n";
   }
   return out + "    body: Full {\n        data: Some(\n            " + bytes_text(body) + ",\n        ),\n    },\n}\n";

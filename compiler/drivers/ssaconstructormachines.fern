@@ -15,7 +15,7 @@ import "../util";
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     eprint("constructor machine controls failed: " + group);
     exit(180);
   }
@@ -27,7 +27,7 @@ function change(s: string, from: string, to: string): string {
 }
 
 function emit(single: bool, runtime: bool): ssaprepare.Output {
-  let record = if (single) { "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; }" } else { "struct Parent { left: i32, right: i32 } @noinline function parent(left: i32, right: i32): Parent { return Parent { left: left, right: right }; }" };
+  let record = if single { "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; }" } else { "struct Parent { left: i32, right: i32 } @noinline function parent(left: i32, right: i32): Parent { return Parent { left: left, right: right }; }" };
   let m = parser.parse_module(lexer.tokenize(record + " function main(): i32 { return 0; }"));
   require(!asmcore.refuse_parse_errors([m]), "parsed");
   let g = semlower.program(semlower.driven(m, "x86-64-linux"));
@@ -39,7 +39,7 @@ function emit(single: bool, runtime: bool): ssaprepare.Output {
 function box_call(output: ssaprepare.Output): string {
   for raw in output.text.split("\n") {
     let line = raw.trim();
-    if (line.starts_with("call __fern_rec_box")) {
+    if line.starts_with("call __fern_rec_box") {
       return line;
     }
   }
@@ -74,7 +74,7 @@ function boundary_only(output: ssaprepare.Output, capacity: string): () {
 function field_store(text: string, at: string): string {
   for raw in text.split("\n") {
     let line = raw.trim();
-    if (line.starts_with("movq %") && line.ends_with(", " + at + "(%rax)")) {
+    if line.starts_with("movq %") && line.ends_with(", " + at + "(%rax)") {
       return line;
     }
   }
@@ -88,10 +88,10 @@ function stored_reg(store: string): string {
 
 // The low 32 bits of a 64-bit register.
 function low_half(reg: string): string {
-  if (reg.len() == 4 && reg[1] == b'r' && reg[2] >= b'0' && reg[2] <= b'9') {
+  if reg.len() == 4 && reg[1] == b'r' && reg[2] >= b'0' && reg[2] <= b'9' {
     return reg + "d";
   }
-  if (reg.len() == 4 && reg[1] == b'r') {
+  if reg.len() == 4 && reg[1] == b'r' {
     return "%e" + slice_unchecked(reg, 2, 4).to_owned();
   }
   return reg + "d";
@@ -101,7 +101,7 @@ function low_half(reg: string): string {
 function tag_store(text: string): string {
   for raw in text.split("\n") {
     let line = raw.trim();
-    if (line.starts_with("movl $") && line.ends_with(", -4(%rax)")) {
+    if line.starts_with("movl $") && line.ends_with(", -4(%rax)") {
       return line;
     }
   }
@@ -114,7 +114,7 @@ function stores(output: ssaprepare.Output, single: bool): () {
   let first = field_store(output.text, "0");
   let left = stored_reg(first);
   let stores = [tag, first];
-  if (!single) {
+  if !single {
     stores = stores.append(field_store(output.text, "8"));
   }
   for store in stores {
@@ -131,7 +131,7 @@ function stores(output: ssaprepare.Output, single: bool): () {
   altered(output, tag, tag + "\nmovq 0(%rax), %rbx", false);
   altered(output, first, "movq 0(%rax), " + left + "\n" + first, false);
   altered(output, first, first + "\nmovq 0(%rax), " + left, true);
-  if (!single) {
+  if !single {
     let second = field_store(output.text, "8");
     altered(output, first, "movq " + stored_reg(second) + ", 0(%rax)", false);
     altered(output, second, "movq " + left + ", 8(%rax)", false);
@@ -153,7 +153,7 @@ function frame(output: ssaprepare.Output, single: bool): () {
   let left = stored_reg(field_store(output.text, "0"));
   altered(output, "movq %rax, " + left, "movl %eax, " + low_half(left), false);
   altered(output, "movq 8(%rsp), %rax", "movq 16(%rsp), %rax", false);
-  if (!single) {
+  if !single {
     altered(output, "movq 16(%rsp), %rsi", "movq 8(%rsp), %rsi", false);
   }
 }
@@ -228,7 +228,7 @@ pub function run(): () {
     chains.run(output);
     heaps.run(output);
     routines.run(output);
-    let capacity = if (single) { "1" } else { "2" };
+    let capacity = if single { "1" } else { "2" };
     boundary_only(output, capacity);
     stores(output, single);
     frame(output, single);

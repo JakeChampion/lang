@@ -22,7 +22,7 @@ function request(r: peripheral.Request): Option[simulator.Request] {
     return None;
   };
   let descriptor: Option[uuid.Uuid] = None;
-  if (r.descriptor.len() > 0) {
+  if r.descriptor.len() > 0 {
     let Ok(d) = uuid.parse(r.descriptor) else {
       return None;
     };
@@ -36,7 +36,7 @@ function request(r: peripheral.Request): Option[simulator.Request] {
 // The simulator has no use for the MTU. It has one arm for each event.
 // fern-lint: allow cyclomatic-complexity
 pub function event(e: peripheral.Event): Option[simulator.Event] {
-  match (e) {
+  match e {
     peripheral.Advertising => {
       return Some(simulator.Advertising);
     },
@@ -82,7 +82,7 @@ pub function input(e: peripheral.Event): Option[simulator.Input] {
 pub function service(s: simulator.Service): peripheral.Service {
   let parts: peripheral.Part[] = [];
   for p in s.parts {
-    let permissions = if ((p.properties & simulator.PROPERTY_READ) != 0) { peripheral.PERMISSION_READ } else { 0 };
+    let permissions = if (p.properties & simulator.PROPERTY_READ) != 0 { peripheral.PERMISSION_READ } else { 0 };
     parts = parts.append(peripheral.Part { uuid: p.id.to_string(), properties: p.properties, permissions: permissions });
   }
   return peripheral.Service { uuid: s.id.to_string(), parts: parts };
@@ -101,7 +101,7 @@ pub function advert(services: uuid.Uuid[], name: bool): peripheral.Advert {
 }
 
 function done(ctx: usize, s: peripheral.Server, c: simulator.Command): bool {
-  return match (c) {
+  return match c {
     simulator.Add(of) => peripheral.add(ctx, s, service(of)),
     simulator.Advertise(services, name) => peripheral.advertise(ctx, s, advert(services, name)),
     simulator.Respond { address, id, status, offset, value } => peripheral.respond(ctx, s, address, id, status, offset, value),

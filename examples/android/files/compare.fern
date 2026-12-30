@@ -30,12 +30,12 @@ pub function sides(a: smb.Entry[], b: smb.Entry[]): Sides {
   let both: Pair[] = [];
   let i = 0;
   let j = 0;
-  while (i < l.len() || j < r.len()) {
-    let order = if (i >= l.len()) { 1 } else if (j >= r.len()) { -1 } else { l[i].name.cmp(r[j].name) };
-    if (order < 0) {
+  while i < l.len() || j < r.len() {
+    let order = if i >= l.len() { 1 } else if j >= r.len() { -1 } else { l[i].name.cmp(r[j].name) };
+    if order < 0 {
       left = left.append(l[i]);
       i += 1;
-    } else if (order > 0) {
+    } else if order > 0 {
       right = right.append(r[j]);
       j += 1;
     } else {
@@ -70,13 +70,13 @@ pub function folders(pa: store.Place, a: string, pb: store.Place, b: string): Re
   let differ: string[] = [];
   let same = 0;
   for pair in found.both {
-    if (pair.left.size != pair.right.size) {
+    if pair.left.size != pair.right.size {
       differ = differ.append(pair.left.name);
       continue;
     }
     let one = store.sha256(pa, store.join(a, pair.left.name))?;
     let two = store.sha256(pb, store.join(b, pair.right.name))?;
-    if (one == two) {
+    if one == two {
       same += 1;
     } else {
       differ = differ.append(pair.left.name);

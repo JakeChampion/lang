@@ -8,9 +8,9 @@ function shown(block: string): string {
 }
 
 function read_at(buf: u8[], from: i32, max_frame: i32): string {
-  match (frame.read(buf, from, max_frame)) {
+  match frame.read(buf, from, max_frame) {
     Ok(r) => {
-      match (r) {
+      match r {
         frame.Got(f, n) => {
           return describe(f) + " [" + n.to_string() + "]";
         },
@@ -27,20 +27,20 @@ function read_at(buf: u8[], from: i32, max_frame: i32): string {
 }
 
 function flag(on: bool, name: string): string {
-  if (on) {
+  if on {
     return " " + name;
   }
   return "";
 }
 
 function describe(f: frame.Frame): string {
-  match (f) {
+  match f {
     frame.Data(d) => {
       return "DATA " + d.stream.to_string() + flag(d.end_stream, "END_STREAM") + " " + hex.encode(d.data) + " pad " + d.padding.to_string();
     },
     frame.Headers(h) => {
       let p = "";
-      match (h.priority) {
+      match h.priority {
         Some(pr) => {
           p = " dep " + pr.dependency.to_string() + " w " + pr.weight.to_string() + flag(pr.exclusive, "exclusive");
         },
@@ -145,7 +145,7 @@ function test_malformed(): test.TestOutcome {
 }
 
 function framed_whole(stream: i32, block: u8[], data: u8[]): string {
-  if (data.len() == 0) {
+  if data.len() == 0 {
     return hex.encode(frame.encode(frame.Headers(frame.HeadersFrame { stream: stream, end_stream: true, end_headers: true, priority: None, block: block, padding: 0 })));
   }
   return hex.encode(frame.encode(frame.Headers(frame.HeadersFrame { stream: stream, end_stream: false, end_headers: true, priority: None, block: block, padding: 0 })).concat(frame.encode(frame.Data(frame.DataFrame { stream: stream, end_stream: true, data: data, padding: 0 }))));
@@ -163,7 +163,7 @@ function test_headers_data(): test.TestOutcome {
   let small: u8[] = [136 as u8, 190 as u8];
   let large: u8[] = [];
   let i = 0;
-  while (i < frame.BLOCK_ROOM + 7) {
+  while i < frame.BLOCK_ROOM + 7 {
     large = large.append((64 + i % 32) as u8);
     i += 1;
   }
@@ -172,12 +172,12 @@ function test_headers_data(): test.TestOutcome {
   let got = "";
   for block in cases {
     for data in ["hello".bytes(), [], long] {
-      if (in_one_buffer(7, block, data) != framed_whole(7, block, data)) {
+      if in_one_buffer(7, block, data) != framed_whole(7, block, data) {
         got = got + "block " + block.len().to_string() + " data " + data.len().to_string() + " differs\n";
       }
     }
   }
-  if (hex.encode(frame.header_into(__alloc_u8(11), 2, frame.DATA, 1, 65537, 300)) != "0000" + "00012c" + "00" + "01" + "00010001") {
+  if hex.encode(frame.header_into(__alloc_u8(11), 2, frame.DATA, 1, 65537, 300)) != "0000" + "00012c" + "00" + "01" + "00010001" {
     got += "header_into\n";
   }
   return test.assert_eq(got, "");
@@ -189,7 +189,7 @@ function plain(block: string): string {
     return "-";
   };
   let out = len.to_string() + " on " + frame.stream_at(buf, 2).to_string();
-  if (frame.end_stream_at(buf, 2)) {
+  if frame.end_stream_at(buf, 2) {
     return out + " END_STREAM";
   }
   return out;
@@ -223,7 +223,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

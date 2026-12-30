@@ -65,13 +65,13 @@ const TX: i32 = 1;
 pub struct Net { dev: virtio.Device, rx: virtio.Queue, tx: virtio.Queue, slots: dma.Buffer, mac: u8[] }
 
 pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables): Option[Net] {
-  if (dev.id != virtio.ID_NET) {
+  if dev.id != virtio.ID_NET {
     return None;
   }
   let Some(features) = dev.negotiate(FEATURE_MAC, virtio.FEATURE_VERSION_1_HIGH) else {
     return None;
   };
-  if ((features.high & virtio.FEATURE_VERSION_1_HIGH) == 0 as u32) {
+  if (features.high & virtio.FEATURE_VERSION_1_HIGH) == 0 as u32 {
     return None;
   }
   let Some(rx) = dev.queue(RX, SLOTS, f, tables) else {
@@ -80,7 +80,7 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
   let Some(tx) = dev.queue(TX, SLOTS, f, tables) else {
     return None;
   };
-  if (rx.size < SLOTS || tx.size < SLOTS) {
+  if rx.size < SLOTS || tx.size < SLOTS {
     return None;
   }
   let Some(slots) = dma.alloc(f, tables, (2 * SLOTS) as usize * SLOT_BYTES) else {
@@ -107,22 +107,22 @@ function (n: Net) post(i: i32): () {
 // Sends one Ethernet frame. False when the frame does not fit a slot, or when
 // every transmit slot is still with the device.
 pub function (n: Net) send(frame: u8[]): bool {
-  if (frame.len() as usize + HEADER_BYTES > SLOT_BYTES) {
+  if frame.len() as usize + HEADER_BYTES > SLOT_BYTES {
     return false;
   }
   // The device returns a sent buffer on the used ring; take those back first.
-  while (n.tx.pending() > 0) {
+  while n.tx.pending() > 0 {
     let taken = n.tx.used();
   }
   let idx = n.tx.available();
   let device = raw.load_u16(n.tx.used + 2 as usize) as i32;
-  if ((idx - device & 0xffff) >= SLOTS) {
+  if (idx - device & 0xffff) >= SLOTS {
     return false;
   }
   let slot = idx % SLOTS;
   let at = n.slots.virtual + (SLOTS + slot) as usize * SLOT_BYTES;
   let i = 0 as usize;
-  while (i < HEADER_BYTES) {
+  while i < HEADER_BYTES {
     raw.store_u8(at + i, 0 as u8);
     i += 1 as usize;
   }
@@ -152,11 +152,11 @@ pub function (n: Net) receive(): Option[u8[]] {
   let at = n.slots.virtual + u.id as usize * SLOT_BYTES;
   let out: u8[] = [];
   let len = u.len as usize;
-  if (len > SLOT_BYTES) {
+  if len > SLOT_BYTES {
     len = SLOT_BYTES;
   }
   let i = HEADER_BYTES;
-  while (i < len) {
+  while i < len {
     out = out.append(raw.load_u8(at + i));
     i += 1 as usize;
   }

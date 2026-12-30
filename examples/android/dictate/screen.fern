@@ -18,11 +18,11 @@ function label_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect
   let px = (r.h * 2 / 5).max(8);
   let wide = text.width(fs, 0, px, label);
   let room = r.w * 9 / 10;
-  if (wide > room) {
+  if wide > room {
     px = (px * room / wide).max(8);
     wide = text.width(fs, 0, px, label);
   }
-  if (wide == 0) {
+  if wide == 0 {
     look.dots_in(f, r, label, look.label_pitch(r), color);
     return c;
   }
@@ -35,7 +35,7 @@ function label_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect
 function emoji_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, r: look.Rect, e: string): text.Cache {
   let px = (r.h * 3 / 5).min(r.w * 3 / 5).max(8);
   let wide = text.width(fs, 0, px, e);
-  if (wide == 0) {
+  if wide == 0 {
     return c;
   }
   let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
@@ -50,7 +50,7 @@ pub function preview(s: string): string {
   let cs = text.letters(s);
   let out = "";
   for k in 0..cs.len().min(CLIP_SHOWN) {
-    out += if (cs[k] == "\n" || cs[k] == "\r" || cs[k] == "\t") { " " } else { cs[k] };
+    out += if cs[k] == "\n" || cs[k] == "\r" || cs[k] == "\t" { " " } else { cs[k] };
   }
   return out;
 }
@@ -66,16 +66,16 @@ function clip_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Them
 
 // The icon of a key, or None for a key with a label.
 function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
-  return match (b.key) {
-    keys.Menu => Some(if (m.menu) { icons.Close } else { icons.Menu }),
+  return match b.key {
+    keys.Menu => Some(if m.menu { icons.Close } else { icons.Menu }),
     keys.Clips => Some(icons.Clipboard),
     keys.Mic => Some(icons.Mic),
-    keys.Hand(n) => Some(if (n == 0) { icons.Widen } else if (n == 1) { icons.Right } else { icons.Left }),
-    keys.Shift => Some(if (m.capital()) { icons.ShiftOn } else { icons.Shift }),
+    keys.Hand(n) => Some(if n == 0 { icons.Widen } else if n == 1 { icons.Right } else { icons.Left }),
+    keys.Shift => Some(if m.capital() { icons.ShiftOn } else { icons.Shift }),
     keys.Delete => Some(icons.Delete),
     keys.Faces => Some(icons.Face),
     keys.Globe => Some(icons.Globe),
-    keys.Enter => if (b.label == "enter") { Some(icons.Enter) } else if (b.label == "search") { Some(icons.Search) } else { None },
+    keys.Enter => if b.label == "enter" { Some(icons.Enter) } else if b.label == "search" { Some(icons.Search) } else { None },
     _ => None,
   };
 }
@@ -84,12 +84,12 @@ function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
 // texts show, are on a disc.
 function tool(f: draw.Frame, t: theme.Theme, b: keys.Button, m: board.Model): () {
   let r = b.rect;
-  let (disc, color) = match (b.key) {
+  let (disc, color) = match b.key {
     keys.Mic => (true, t.live),
     keys.Clips => (m.pasting, t.ink),
     _ => (false, t.ink),
   };
-  if (disc) {
+  if disc {
     f.disc(r.x + r.w / 2, r.y + r.h / 2, r.w.min(r.h) * 2 / 5, t.key);
   }
   if let Some(icon) = icon_of(b, m) {
@@ -101,14 +101,14 @@ function tool(f: draw.Frame, t: theme.Theme, b: keys.Button, m: board.Model): ()
 // it, or an icon with its label.
 function menu_key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b: keys.Button, value: string, icon: Option[icons.Icon]): text.Cache {
   let r = b.rect;
-  f.round_rect(r.x, r.y, r.w, r.h, r.h / 4, if (value == "off") { t.off } else { t.on });
+  f.round_rect(r.x, r.y, r.w, r.h, r.h / 4, if value == "off" { t.off } else { t.on });
   if let Some(i) = icon {
     icons.paint(f, look.Rect { x: r.x, y: r.y, w: r.h, h: r.h }, i, t.ink);
   }
-  let left = if (icon.is_some()) { r.h } else { r.h / 4 };
+  let left = if icon.is_some() { r.h } else { r.h / 4 };
   let px = fitted(fs, [b.label], r.h * 3 / 10, r.w - left - r.h / 4);
   let part = look.Rect { x: r.x + left, y: r.y, w: r.w - left, h: r.h };
-  if (value.len() == 0) {
+  if value.len() == 0 {
     return line_in(c, f, fs, part, b.label, px, t.ink);
   }
   let half = r.h / 2;
@@ -118,7 +118,7 @@ function menu_key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.The
 
 function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b: keys.Button, m: board.Model): text.Cache {
   let r = b.rect;
-  match (b.key) {
+  match b.key {
     keys.Emoji(e) => {
       return emoji_in(c, f, fs, t, r, e);
     },
@@ -142,13 +142,13 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b
       return menu_key(c, f, fs, t, b, m.prefs.value(k), None);
     },
     keys.Editing(k) => {
-      if (m.menu) {
-        return menu_key(c, f, fs, t, b, "", if (k == 4) { Some(icons.Undo) } else if (k == 5) { Some(icons.Redo) } else { None });
+      if m.menu {
+        return menu_key(c, f, fs, t, b, "", if k == 4 { Some(icons.Undo) } else if k == 5 { Some(icons.Redo) } else { None });
       }
     },
     keys.Clip(k) => {
       f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, t.key);
-      if (k >= m.kept.len()) {
+      if k >= m.kept.len() {
         return clip_in(c, f, fs, t, r, b.label);
       }
       // A kept text has a pin at its right.
@@ -157,11 +157,11 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b
     },
     keys.Tab(tab) => {
       // The tab of the page that shows has the color of a key.
-      if (m.tab() == tab) {
+      if m.tab() == tab {
         f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, t.key);
         // A line tells which page of the group shows.
         let (count, at) = m.leaf();
-        if (count > 1) {
+        if count > 1 {
           let (room, wide) = (r.w * 2 / 3, (r.w / 6).max(2));
           f.fill(r.x + r.w / 6 + (room - wide) * at / (count - 1), r.y + r.h * 7 / 8, wide, (r.h / 24).max(2), t.live);
         }
@@ -178,7 +178,7 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b
     },
     _ => {}
   }
-  let (fill, round) = match (b.key) {
+  let (fill, round) = match b.key {
     keys.Shift => (t.raised, r.h / 6),
     keys.Delete => (t.raised, r.h / 6),
     keys.More => (t.raised, r.h / 6),
@@ -190,13 +190,13 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b
   f.round_rect(r.x, r.y, r.w, r.h, round, fill);
   if let Some(icon) = icon_of(b, m) {
     icons.paint(f, r, icon, t.ink);
-    if (m.lock && b.label == "shift") {
+    if m.lock && b.label == "shift" {
       // A line under the arrow of the locked capitals.
       f.fill(r.x + r.w / 4, r.y + r.h - r.h / 6, r.w / 2, (r.h / 16).max(2), t.live);
     }
     return c;
   }
-  if (b.label.len() == 0) {
+  if b.label.len() == 0 {
     return c;
   }
   // A label stays away from the round ends of a key.
@@ -204,7 +204,7 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b
   let at = label_in(c, f, fs, look.Rect { ...r, x: r.x + side, w: r.w - 2 * side }, b.label, t.ink);
   // The first alternate of a long touch, in the top right corner.
   let first = keys.hint(m.language(), b.key);
-  if (first.len() == 0) {
+  if first.len() == 0 {
     return at;
   }
   return label_in(at, f, fs, look.Rect { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h / 2 }, first, t.dim);
@@ -217,10 +217,10 @@ function cells(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme,
   for k in 0..p.cells.len() {
     let r = p.cells[k].rect;
     let picked = k == p.pick;
-    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, if (picked) { t.ink } else { t.edge });
-    at = match (p.cells[k].key) {
+    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, if picked { t.ink } else { t.edge });
+    at = match p.cells[k].key {
       keys.Emoji(e) => emoji_in(at, f, fs, t, r, e),
-      _ => label_in(at, f, fs, r, p.cells[k].label, if (picked) { t.back } else { t.ink }),
+      _ => label_in(at, f, fs, r, p.cells[k].label, if picked { t.back } else { t.ink }),
     };
   }
   return at;
@@ -238,7 +238,7 @@ function meter(f: draw.Frame, t: theme.Theme, strip: look.Rect, level: i32): () 
   let pitch = meter_rect(strip).w / 12;
   let r = (pitch / 3).max(1);
   for k in 0..10 {
-    let color = if (k < level) { t.live } else { t.edge };
+    let color = if k < level { t.live } else { t.edge };
     f.disc(strip.w - pitch - (9 - k) * pitch, strip.h / 2, r, color);
   }
 }
@@ -261,28 +261,28 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Th
   let strip = keys.strip(f.width, h);
   let shape = m.shape(f.width, h);
   let color = t.dim;
-  if (m.dictating()) {
+  if m.dictating() {
     color = t.live;
     f.disc(strip.h / 2, strip.h / 2, strip.h / 5, color);
   }
   let status = m.status();
-  if (status.len() > 0) {
+  if status.len() > 0 {
     let side = meter_rect(strip).w;
-    let words = if (m.dictating()) { look.Rect { x: side, y: 0, w: strip.w - 2 * side, h: strip.h } } else { shape.moved(keys.middle(shape.w, h)) };
+    let words = if m.dictating() { look.Rect { x: side, y: 0, w: strip.w - 2 * side, h: strip.h } } else { shape.moved(keys.middle(shape.w, h)) };
     look.dots_in(f, words, status, (strip.h / 14).max(1), color);
   }
-  if (m.listening()) {
+  if m.listening() {
     meter(f, t, strip, m.level);
   }
   let at = c;
-  if (status.len() == 0 && !m.dictating()) {
+  if status.len() == 0 && !m.dictating() {
     for k in 0..hints.len() {
       let part = shape.moved(keys.hint_rect(shape.w, h, hints.len(), k));
-      if (k > 0) {
+      if k > 0 {
         f.fill(part.x, part.h / 4, 1, part.h / 2, t.edge);
       }
       at = label_in(at, f, fs, part, hints[k], t.ink);
-      if (hints[k] == m.fix && m.fix.len() > 0) {
+      if hints[k] == m.fix && m.fix.len() > 0 {
         // A line under the word that a space puts in.
         f.fill(part.x + part.w / 4, part.h - part.h / 6, part.w / 2, (part.h / 24).max(2), t.live);
       }
@@ -302,7 +302,7 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Th
 // permission for the microphone, the line `model` about the speech model,
 // and how to turn the keyboard on.
 pub function page_lines(allowed: bool, model: string): string[] {
-  let first = if (allowed) { "The microphone is allowed" } else { "Tap to allow the microphone" };
+  let first = if allowed { "The microphone is allowed" } else { "Tap to allow the microphone" };
   return ["Fern Dictate", first, sentence(model), "1. Open the settings of Android", "2. Find the on-screen keyboards", "3. Turn on Fern Dictate", "4. Select it in a text field"];
 }
 
@@ -320,10 +320,10 @@ function page_row(h: i32): i32 {
 // two rows.
 pub function line_rect(w: i32, h: i32, k: i32): look.Rect {
   let row = page_row(h);
-  if (k == 0) {
+  if k == 0 {
     return look.Rect { x: w / 14, y: row * 2, w: w - w / 7, h: row * 2 };
   }
-  let gap = if (k >= 3) { row / 2 } else { 0 };
+  let gap = if k >= 3 { row / 2 } else { 0 };
   return look.Rect { x: w / 14, y: row * 4 + row / 2 + (k - 1) * (row + row / 4) + gap, w: w - w / 7, h: row + row / 4 };
 }
 
@@ -332,7 +332,7 @@ pub function line_rect(w: i32, h: i32, k: i32): look.Rect {
 function fitted(fs: text.Fonts, lines: string[], px: i32, room: i32): i32 {
   let out = px.max(8);
   for line in lines {
-    while (out > 8 && text.width(fs, 0, out, line) > room) {
+    while out > 8 && text.width(fs, 0, out, line) > room {
       out -= 1;
     }
   }
@@ -342,7 +342,7 @@ function fitted(fs: text.Fonts, lines: string[], px: i32, room: i32): i32 {
 // Draws `s` at the left of `r` with the first font of `fs`. With no font,
 // it draws the line as dots, which have no small letters.
 function line_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, s: string, px: i32, color: i32): text.Cache {
-  if (text.width(fs, 0, px, s) == 0) {
+  if text.width(fs, 0, px, s) == 0 {
     look.dots_in(f, r, s.to_ascii_upper(), (r.h / 14).max(1), color);
     return c;
   }
@@ -370,15 +370,15 @@ pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: boo
   let at = line_in(c, f, fs, title, lines[0], fitted(fs, [lines[0]], title.h * 4 / 5, title.w), look.ink());
   let px = fitted(fs, lines.slice(1, lines.len()), row * 3 / 4, title.w);
   for k in 1..lines.len() {
-    let color = if (k == 1 && !allowed) { look.red() } else { look.ink() };
+    let color = if k == 1 && !allowed { look.red() } else { look.ink() };
     at = line_in(at, f, fs, line_rect(f.width, f.height, k), lines[k], px, color);
   }
   at = button(at, f, fs, settings_button(f.width, f.height), "Settings", look.ink());
   at = list(at, f, fs);
-  if (learned > 0) {
+  if learned > 0 {
     at = button(at, f, fs, forget_rect(f.width, f.height), forget_line(learned), look.ink());
   }
-  if (note.len() > 0) {
+  if note.len() > 0 {
     let top = look.Rect { x: f.width / 14, y: row / 2, w: f.width - f.width / 7, h: row };
     at = line_in(at, f, fs, top, sentence(note), fitted(fs, [note], row / 2, top.w), look.muted());
   }
@@ -507,8 +507,8 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
     at = line_in(at, f, fs, top, models.title(card), px, look.ink());
     let state = models.state(card);
     let wide = text.width(fs, 0, px, state);
-    if (wide > 0) {
-      let color = if (card.used) { look.red() } else if (card.there) { look.ink() } else { look.muted() };
+    if wide > 0 {
+      let color = if card.used { look.red() } else if card.there { look.ink() } else { look.muted() };
       at = line_in(at, f, fs, look.Rect { x: top.x + room - wide, y: top.y, w: wide, h: row }, state, px, color);
     }
     let lines = [card.about].concat(card.note.split("\n"));
@@ -516,10 +516,10 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
       at = line_in(at, f, fs, models.line_rect(r, n), lines[n], small, look.muted());
     }
     let (test, change) = models.card_buttons(f.width, f.height, k);
-    if (card.there) {
+    if card.there {
       at = button(at, f, fs, test, "Test", look.ink());
     }
-    at = button(at, f, fs, change, if (card.there) { "Remove" } else { "Get" }, look.ink());
+    at = button(at, f, fs, change, if card.there { "Remove" } else { "Get" }, look.ink());
   }
   let last = models.card_rect(f.width, f.height, cards.len());
   at = line_in(at, f, fs, look.Rect { x: last.x + row / 2, y: last.y, w: room, h: row }, hint, small, look.muted());
@@ -540,17 +540,17 @@ pub function words_page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, listed
   let top = words.add_rect(f.width, f.height);
   let shown = listed.slice(from, (from + words.ROWS).min(listed.len()));
   let px = fitted(fs, shown.append(NO_WORDS), top.h * 2 / 5, top.w * 2 / 3);
-  match (typing) {
+  match typing {
     Some(word) => {
       f.round_rect(top.x, top.y, top.w, top.h, top.h / 6, look.surface());
-      let line = if (word.len() == 0) { "Type a word, then Done" } else { word };
-      at = line_in(at, f, fs, look.Rect { ...top, x: top.x + top.h / 3 }, line, px, if (word.len() == 0) { look.muted() } else { look.red() });
+      let line = if word.len() == 0 { "Type a word, then Done" } else { word };
+      at = line_in(at, f, fs, look.Rect { ...top, x: top.x + top.h / 3 }, line, px, if word.len() == 0 { look.muted() } else { look.red() });
     },
     None => {
       at = button(at, f, fs, top, "Add a word", look.ink());
     }
   }
-  if (shown.len() == 0) {
+  if shown.len() == 0 {
     at = line_in(at, f, fs, words.row_rect(f.width, f.height, 0), NO_WORDS, px, look.muted());
   }
   for k in 0..shown.len() {
@@ -559,10 +559,10 @@ pub function words_page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, listed
     at = line_in(at, f, fs, look.Rect { ...r, x: r.x + r.h / 3 }, shown[k], px, look.ink());
     at = button(at, f, fs, words.remove_rect(f.width, f.height, k), "Remove", look.ink());
   }
-  if (from > 0) {
+  if from > 0 {
     at = button(at, f, fs, words.foot_rect(f.width, f.height, 0), "Before", look.ink());
   }
-  if (from + words.ROWS < listed.len()) {
+  if from + words.ROWS < listed.len() {
     at = button(at, f, fs, words.foot_rect(f.width, f.height, 2), "Next", look.ink());
   }
   return button(at, f, fs, words.foot_rect(f.width, f.height, 1), "Back", look.ink());
@@ -571,7 +571,7 @@ pub function words_page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, listed
 // The setting at x and y on the page of the settings, or -1.
 pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
   for k in 0..settings.COUNT {
-    if (look.contains(setting_rect(w, h, k), x, y)) {
+    if look.contains(setting_rect(w, h, k), x, y) {
       return k;
     }
   }
@@ -589,7 +589,7 @@ pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings
   let first = setting_rect(f.width, f.height, 0);
   let px = (first.h * 2 / 5).max(8);
   for k in 0..settings.COUNT {
-    while (px > 8 && text.width(fs, 0, px, settings.name(k)) > first.w * 2 / 3) {
+    while px > 8 && text.width(fs, 0, px, settings.name(k)) > first.w * 2 / 3 {
       px -= 1;
     }
   }
@@ -598,13 +598,13 @@ pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
     let value = s.value(k);
     let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
-    if (text.width(fs, 0, px, value) == 0) {
+    if text.width(fs, 0, px, value) == 0 {
       look.dots_in(f, r, settings.name(k).to_ascii_upper() + " " + value.to_ascii_upper(), look.label_pitch(r), look.ink());
       continue;
     }
     at = text.text(at, f, fs, 0, px, 0, r.x + r.h / 3, base, settings.name(k), look.ink());
     let wide = text.width(fs, 0, px, value);
-    at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if (value == "off") { look.muted() } else { look.red() });
+    at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if value == "off" { look.muted() } else { look.red() });
   }
   at = button(at, f, fs, models_button(f.width, f.height), "Speech models", look.ink());
   at = button(at, f, fs, words_button(f.width, f.height), "Learned words", look.ink());
@@ -643,16 +643,16 @@ pub enum Tap { Ignore, Ask, Forget, Leave, Settings, Model }
 // With the dialog, only its second button forgets the words: a tap at
 // each other place closes it.
 pub function forget_tap(open: bool, known: bool, w: i32, h: i32, x: f32, y: f32): Tap {
-  if (open) {
-    return if (look.contains(dialog_buttons(w, h).1, x, y)) { Forget } else { Leave };
+  if open {
+    return if look.contains(dialog_buttons(w, h).1, x, y) { Forget } else { Leave };
   }
-  if (look.contains(settings_button(w, h), x, y)) {
+  if look.contains(settings_button(w, h), x, y) {
     return Settings;
   }
-  if (look.contains(line_rect(w, h, 2), x, y)) {
+  if look.contains(line_rect(w, h, 2), x, y) {
     return Model;
   }
-  return if (known && look.contains(forget_rect(w, h), x, y)) { Ask } else { Ignore };
+  return if known && look.contains(forget_rect(w, h), x, y) { Ask } else { Ignore };
 }
 
 // Draws the dialog that asks before the keyboard forgets `learned`

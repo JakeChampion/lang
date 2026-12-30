@@ -8,10 +8,10 @@ function consume(own state: caf.Cursor, input: [u8], rounds: i32, checksum: u32)
   let samples = 0i64;
   for _ in 0..rounds {
     state = state.seek(0i64)?;
-    while (true) {
+    while true {
       let (next, event) = state.step(input)?;
       state = next;
-      match (event) {
+      match event {
         caf.Pending => {},
         caf.Samples(audio) => {
           let count = audio.frames * audio.format.channels;
@@ -28,7 +28,7 @@ function consume(own state: caf.Cursor, input: [u8], rounds: i32, checksum: u32)
 }
 
 function main(): i32 {
-  let data = match (common.load()) { Ok(value) => value, Err(e) => { print(e); return 1; } };
+  let data = match common.load() { Ok(value) => value, Err(e) => { print(e); return 1; } };
   let Ok(initial) = caf.cursor(data.index) else {
     return 1;
   };

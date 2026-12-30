@@ -12,14 +12,14 @@ func TestSelfHostFmtLeadingBlockValue(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	const head = "function one(): i32 {\n  return 1;\n}\n\nfunction main(): i32 {\n  let z = 1;\n"
 	const source = head +
-		"  let a = match (z) { 1 => { { one(); 5 } }, _ => { ({ one(); 5 }) + z } };\n" +
-		"  let b = match (z) { 1 => { one(); { one(); 5 } }, _ => { one(); ({ one(); 5 }) + z } };\n" +
+		"  let a = match z { 1 => { { one(); 5 } }, _ => { ({ one(); 5 }) + z } };\n" +
+		"  let b = match z { 1 => { one(); { one(); 5 } }, _ => { one(); ({ one(); 5 }) + z } };\n" +
 		"  let f = (x: i32): i32 => ({ one(); 5 });\n" +
 		"  let g = (x: i32): i32 => { ({ one(); 5 }) + x };\n" +
 		"  return a + b + f(1) + g(1);\n}\n"
 	const want = head +
-		"  let a = match (z) { 1 => ({ one(); 5 }), _ => ({ one(); 5 } + z) };\n" +
-		"  let b = match (z) { 1 => { one(); { one(); 5 } }, _ => { one(); ({ one(); 5 } + z) } };\n" +
+		"  let a = match z { 1 => ({ one(); 5 }), _ => ({ one(); 5 } + z) };\n" +
+		"  let b = match z { 1 => { one(); { one(); 5 } }, _ => { one(); ({ one(); 5 } + z) } };\n" +
 		"  let f = (x: i32): i32 => ({ one(); 5 });\n" +
 		"  let g = (x: i32): i32 => ({ one(); 5 } + x);\n" +
 		"  return a + b + f(1) + g(1);\n}\n"

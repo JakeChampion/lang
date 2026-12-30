@@ -72,27 +72,27 @@ function discovery(): i32 {
   let Ok(infos) = capabilities.discover(env, 29, request, capabilities.default_limits()) else {
     return 101;
   };
-  if (infos.len() != 3 || infos[0].implementation != capabilities.Hardware || infos[1].implementation != capabilities.Software || !infos[0].vendor || !infos[2].alias) {
+  if infos.len() != 3 || infos[0].implementation != capabilities.Hardware || infos[1].implementation != capabilities.Software || !infos[0].vendor || !infos[2].alias {
     return 102;
   }
-  if (infos[0].low_latency || !infos[1].low_latency) {
+  if infos[0].low_latency || !infos[1].low_latency {
     return 116;
   }
-  if (infos[0].profiles != [capabilities.ProfileLevel { profile: 1, level: 256 }] || infos[0].color_formats != [19, video.COLOR_SURFACE]) {
+  if infos[0].profiles != [capabilities.ProfileLevel { profile: 1, level: 256 }] || infos[0].color_formats != [19, video.COLOR_SURFACE] {
     return 103;
   }
-  if (capabilities.ordered(infos, request, capabilities.PreferHardware).len() != 2 || jni_frames() != 0 || jni_globals() != 0 || jni_pending() != 0) {
+  if capabilities.ordered(infos, request, capabilities.PreferHardware).len() != 2 || jni_frames() != 0 || jni_globals() != 0 || jni_pending() != 0 {
     return 104;
   }
   jni_mode(0);
   let Ok(old) = capabilities.discover(env, 28, request, capabilities.default_limits()) else {
     return 105;
   };
-  if (hardware_queries() != 0 || capabilities.ordered(old, request, capabilities.HardwareOnly).len() != 0) {
+  if hardware_queries() != 0 || capabilities.ordered(old, request, capabilities.HardwareOnly).len() != 0 {
     return 106;
   }
   for i in old {
-    if (i.implementation != capabilities.Unknown) {
+    if i.implementation != capabilities.Unknown {
       return 107;
     }
   }
@@ -102,40 +102,40 @@ function discovery(): i32 {
       return 108;
     };
     let selected = capabilities.ordered(filtered, request, capabilities.PreferHardware);
-    if (selected.len() != 1 || selected[0].implementation != capabilities.Software || jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0) {
+    if selected.len() != 1 || selected[0].implementation != capabilities.Software || jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0 {
       return 109;
     }
   }
   for failure in [3, 4, 5] {
     jni_mode(failure);
-    match (capabilities.discover(env, 29, request, capabilities.default_limits())) {
+    match capabilities.discover(env, 29, request, capabilities.default_limits()) {
       Err(_) => {},
       _ => {
         return 110;
       }
     }
-    if (jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0) {
+    if jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0 {
       return 111;
     }
   }
   jni_mode(6);
-  match (capabilities.discover(env, 29, request, capabilities.default_limits())) {
+  match capabilities.discover(env, 29, request, capabilities.default_limits()) {
     Err(frame.Platform) => {},
     _ => {
       return 112;
     }
   }
-  if (jni_pending() != 1 || jni_frames() != 0 || jni_globals() != 0) {
+  if jni_pending() != 1 || jni_frames() != 0 || jni_globals() != 0 {
     return 113;
   }
   jni_mode(0);
-  match (capabilities.discover(env, 29, request, capabilities.Limits { max_codecs: 5, max_profiles: 256, max_color_formats: 256 })) {
+  match capabilities.discover(env, 29, request, capabilities.Limits { max_codecs: 5, max_profiles: 256, max_color_formats: 256 }) {
     Err(frame.Limit) => {},
     _ => {
       return 114;
     }
   }
-  if (jni_frames() != 0 || jni_globals() != 0) {
+  if jni_frames() != 0 || jni_globals() != 0 {
     return 115;
   }
   return 0;
@@ -147,27 +147,27 @@ function decoders(): i32 {
   let Ok(types) = capabilities.decoder_types(env, capabilities.default_limits()) else {
     return 151;
   };
-  if (types != ["video/avc", "video/hevc"] || jni_frames() != 0 || jni_globals() != 0 || jni_pending() != 0) {
+  if types != ["video/avc", "video/hevc"] || jni_frames() != 0 || jni_globals() != 0 || jni_pending() != 0 {
     return 152;
   }
   jni_mode(5);
-  match (capabilities.decoder_types(env, capabilities.default_limits())) {
+  match capabilities.decoder_types(env, capabilities.default_limits()) {
     Err(_) => {},
     _ => {
       return 153;
     }
   }
-  if (jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0) {
+  if jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0 {
     return 154;
   }
   jni_mode(7);
-  match (capabilities.decoder_types(env, capabilities.default_limits())) {
+  match capabilities.decoder_types(env, capabilities.default_limits()) {
     Err(frame.Limit) => {},
     _ => {
       return 155;
     }
   }
-  if (jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0) {
+  if jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0 {
     return 156;
   }
   // The AVC type has a hardware decoder and software decoders. The HEVC
@@ -186,10 +186,10 @@ function decoders(): i32 {
   let Ok(all) = capabilities.decoder_types(env, capabilities.default_limits()) else {
     return 160;
   };
-  if (mixed != ["video/avc", "video/hevc"] || fast != ["video/avc"] || old != ["video/avc", "video/hevc"] || all != ["video/avc", "video/hevc"]) {
+  if mixed != ["video/avc", "video/hevc"] || fast != ["video/avc"] || old != ["video/avc", "video/hevc"] || all != ["video/avc", "video/hevc"] {
     return 161;
   }
-  if (jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0) {
+  if jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0 {
     return 162;
   }
   jni_mode(0);
@@ -203,13 +203,13 @@ function fallback(): i32 {
   let Ok(selected) = video.open_preferred(jni_env(), 29, config(), 123 as usize, limits) else {
     return 201;
   };
-  if (selected.info.implementation != capabilities.Software || selected.attempts.len() != 1 || selected.attempts[0].error != frame.Platform) {
+  if selected.info.implementation != capabilities.Software || selected.attempts.len() != 1 || selected.attempts[0].error != frame.Platform {
     return 202;
   }
   let Ok(_) = selected.decoder.close() else {
     return 203;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 204;
   }
   mode(10);
@@ -220,14 +220,14 @@ function fallback(): i32 {
   let Ok(hardware) = video.open_selected(config(), 123 as usize, request, infos, capabilities.HardwareOnly, limits) else {
     return 206;
   };
-  if (hardware.info.implementation != capabilities.Hardware) {
+  if hardware.info.implementation != capabilities.Hardware {
     return 207;
   }
   let Ok(Some(slot)) = hardware.decoder.input(1i64) else {
     return 208;
   };
   fail_queue();
-  match (hardware.decoder.submit(slot, [1, 2, 3], 123456i64, video.FLAG_KEY_FRAME)) {
+  match hardware.decoder.submit(slot, [1, 2, 3], 123456i64, video.FLAG_KEY_FRAME) {
     Err(frame.Platform) => {},
     _ => {
       return 209;
@@ -236,19 +236,19 @@ function fallback(): i32 {
   let Ok(software) = video.fallback_to_software(config(), 123 as usize, hardware, infos, limits) else {
     return 210;
   };
-  if (software.info.implementation != capabilities.Software) {
+  if software.info.implementation != capabilities.Software {
     return 211;
   }
   let Ok(_) = software.decoder.close() else {
     return 212;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 213;
   }
   mode(0);
-  match (video.open_selected(config(), 123 as usize, request, infos, capabilities.HardwareOnly, limits)) {
+  match video.open_selected(config(), 123 as usize, request, infos, capabilities.HardwareOnly, limits) {
     Err(failure) => {
-      if (failure.attempts.len() != 1 || failure.error != frame.Unsupported) {
+      if failure.attempts.len() != 1 || failure.error != frame.Unsupported {
         return 214;
       }
     },
@@ -256,7 +256,7 @@ function fallback(): i32 {
       return 215;
     }
   }
-  if (live() != 0) {
+  if live() != 0 {
     return 216;
   }
   return 0;
@@ -269,7 +269,7 @@ function low_latency(): i32 {
   let Ok(plain) = video.open_preferred(jni_env(), 28, config(), 123 as usize, limits) else {
     return 1001;
   };
-  if (plain.info.name != "c2.android.avc.decoder" || plain.attempts.len() != 1 || tuning_keys() != 0) {
+  if plain.info.name != "c2.android.avc.decoder" || plain.attempts.len() != 1 || tuning_keys() != 0 {
     return 1002;
   }
   let Ok(_) = plain.decoder.close() else {
@@ -281,7 +281,7 @@ function low_latency(): i32 {
   let Ok(selected) = video.open_preferred(jni_env(), 28, fast, 123 as usize, limits) else {
     return 1004;
   };
-  if (selected.info.name != "c2.android.avc.decoder" || selected.attempts.len() != 0 || tuning_keys() != 4) {
+  if selected.info.name != "c2.android.avc.decoder" || selected.attempts.len() != 0 || tuning_keys() != 4 {
     return 1005;
   }
   let Ok(_) = selected.decoder.close() else {
@@ -289,7 +289,7 @@ function low_latency(): i32 {
   };
   let bad = [video.Config { ...fast, operating_rate: -1 }, video.Config { ...fast, keys: [video.FormatKey { name: "low-latency", value: 1 }] }, video.Config { ...fast, keys: [vendor, vendor] }, video.Config { ...fast, keys: [video.FormatKey { name: "", value: 1 }] }, video.Config { ...fast, keys: [video.FormatKey { name: "a\x00b", value: 1 }] }];
   for config in bad {
-    match (video.open(config, 123 as usize, limits)) {
+    match video.open(config, 123 as usize, limits) {
       Err(frame.Header) => {},
       _ => {
         return 1007;
@@ -300,13 +300,13 @@ function low_latency(): i32 {
   for i in 0..video.MAX_FORMAT_KEYS + 1 {
     many = many.append(video.FormatKey { name: "vendor.key." + i.to_string(), value: 1 });
   }
-  match (video.open(video.Config { ...fast, keys: many }, 123 as usize, limits)) {
+  match video.open(video.Config { ...fast, keys: many }, 123 as usize, limits) {
     Err(frame.Header) => {},
     _ => {
       return 1008;
     }
   }
-  if (live() != 0 || tuning_keys() != 4) {
+  if live() != 0 || tuning_keys() != 4 {
     return 1009;
   }
   return 0;
@@ -321,13 +321,13 @@ function encode_and_mux(): i32 {
   let Ok(infos) = capabilities.discover(jni_env(), 29, request, capabilities.default_limits()) else {
     return 301;
   };
-  if (infos.len() != 2) {
+  if infos.len() != 2 {
     return 302;
   }
   let Ok(selected) = video.select_encoder(config, infos, capabilities.PreferHardware, limits) else {
     return 303;
   };
-  if (selected.info.implementation != capabilities.Software || selected.attempts.len() != 1) {
+  if selected.info.implementation != capabilities.Software || selected.attempts.len() != 1 {
     return 304;
   }
   let encoder = selected.encoder;
@@ -337,7 +337,7 @@ function encode_and_mux(): i32 {
   let Ok(_) = encoder.set_bitrate(200000) else {
     return 306;
   };
-  if (parameters() != 2) {
+  if parameters() != 2 {
     return 307;
   }
   let Ok(Some(slot)) = encoder.input(1i64) else {
@@ -345,15 +345,15 @@ function encode_and_mux(): i32 {
   };
   let pixels: u8[] = [];
   for i in 0..192 {
-    pixels = pixels.append(if (i < 128) { 16u8 } else { 128u8 });
+    pixels = pixels.append(if i < 128 { 16u8 } else { 128u8 });
   }
-  match (encoder.submit(slot, pixels[:191], 1000i64, 0u32)) {
+  match encoder.submit(slot, pixels[:191], 1000i64, 0u32) {
     Err(frame.Header) => {},
     _ => {
       return 309;
     }
   }
-  if (queued() != 0) {
+  if queued() != 0 {
     return 310;
   }
   let Ok(_) = encoder.submit(slot, pixels, 1000i64, 0u32) else {
@@ -362,7 +362,7 @@ function encode_and_mux(): i32 {
   let Ok(Some(eos)) = encoder.input(1i64) else {
     return 312;
   };
-  match (encoder.submit(eos, pixels, 1000i64, 0u32)) {
+  match encoder.submit(eos, pixels, 1000i64, 0u32) {
     Err(frame.Header) => {},
     _ => {
       return 313;
@@ -371,19 +371,19 @@ function encode_and_mux(): i32 {
   let Ok(_) = encoder.submit(eos, [], 1000i64, video.FLAG_END_OF_STREAM) else {
     return 314;
   };
-  match (encoder.input(1i64)) {
+  match encoder.input(1i64) {
     Err(frame.State) => {},
     _ => {
       return 315;
     }
   }
-  match (encoder.set_bitrate(100000)) {
+  match encoder.set_bitrate(100000) {
     Err(frame.State) => {},
     _ => {
       return 316;
     }
   }
-  match (encoder.output(0i64)) {
+  match encoder.output(0i64) {
     Ok(video.EncodingRetry) => {},
     _ => {
       return 317;
@@ -395,10 +395,10 @@ function encode_and_mux(): i32 {
   let Ok(csd) = format.buffer("csd-0", 5) else {
     return 319;
   };
-  if (csd != [0u8, 0, 0, 1, 103] || format.integer("width", 0) != 16) {
+  if csd != [0u8, 0, 0, 1, 103] || format.integer("width", 0) != 16 {
     return 320;
   }
-  match (format.buffer("csd-0", 4)) {
+  match format.buffer("csd-0", 4) {
     Err(frame.Limit) => {},
     _ => {
       return 321;
@@ -407,7 +407,7 @@ function encode_and_mux(): i32 {
   let Ok(writer) = muxer.create(77, muxer.MP4, 512) else {
     return 322;
   };
-  match (writer.start()) {
+  match writer.start() {
     Err(frame.State) => {},
     _ => {
       return 323;
@@ -425,7 +425,7 @@ function encode_and_mux(): i32 {
   let Ok(_) = writer.start() else {
     return 327;
   };
-  match (encoder.output(0i64)) {
+  match encoder.output(0i64) {
     Ok(video.EncodingBuffersChanged) => {},
     _ => {
       return 328;
@@ -437,16 +437,16 @@ function encode_and_mux(): i32 {
   let Ok(copy) = encoder.copy_output(buffer, [0u8, 0, 0, 88]) else {
     return 330;
   };
-  if (copy.bytes != [1u8, 2, 3, 88] || copy.size != 3 || copy.flags != video.FLAG_KEY_FRAME || copy.presentation_time_us != 123456i64) {
+  if copy.bytes != [1u8, 2, 3, 88] || copy.size != 3 || copy.flags != video.FLAG_KEY_FRAME || copy.presentation_time_us != 123456i64 {
     return 331;
   }
-  match (encoder.copy_output(buffer, [0u8, 0])) {
+  match encoder.copy_output(buffer, [0u8, 0]) {
     Err(frame.Buffer) => {},
     _ => {
       return 332;
     }
   }
-  match (encoder.output_view(video.OutputBuffer { ...buffer, offset: 6 })) {
+  match encoder.output_view(video.OutputBuffer { ...buffer, offset: 6 }) {
     Err(frame.Platform) => {},
     _ => {
       return 333;
@@ -455,7 +455,7 @@ function encode_and_mux(): i32 {
   let Ok(view) = encoder.output_view(buffer) else {
     return 334;
   };
-  match (writer.write_view(track, view, buffer.presentation_time_us, video.FLAG_CODEC_CONFIG)) {
+  match writer.write_view(track, view, buffer.presentation_time_us, video.FLAG_CODEC_CONFIG) {
     Err(frame.Header) => {},
     _ => {
       return 335;
@@ -464,7 +464,7 @@ function encode_and_mux(): i32 {
   let Ok(_) = writer.write_view(track, view, buffer.presentation_time_us, buffer.flags) else {
     return 336;
   };
-  if (writes() != 1) {
+  if writes() != 1 {
     return 337;
   }
   let Ok(_) = encoder.release(buffer) else {
@@ -473,7 +473,7 @@ function encode_and_mux(): i32 {
   let Ok(_) = writer.stop() else {
     return 339;
   };
-  match (writer.start()) {
+  match writer.start() {
     Err(frame.State) => {},
     _ => {
       return 340;
@@ -485,7 +485,7 @@ function encode_and_mux(): i32 {
   let Ok(_) = encoder.close() else {
     return 342;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 343;
   }
   return 0;
@@ -498,10 +498,10 @@ function surfaces(): i32 {
   let Ok(encoder) = video.open_surface_encoder(config, "c2.android.avc.encoder", limits) else {
     return 401;
   };
-  if (encoder.input_surface == 0 as usize) {
+  if encoder.input_surface == 0 as usize {
     return 402;
   }
-  match (encoder.input(0i64)) {
+  match encoder.input(0i64) {
     Err(frame.State) => {},
     _ => {
       return 403;
@@ -510,7 +510,7 @@ function surfaces(): i32 {
   let Ok(_) = encoder.signal_end_of_input() else {
     return 404;
   };
-  match (encoder.signal_end_of_input()) {
+  match encoder.signal_end_of_input() {
     Err(frame.State) => {},
     _ => {
       return 405;
@@ -519,18 +519,18 @@ function surfaces(): i32 {
   let Ok(_) = encoder.close() else {
     return 406;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 407;
   }
   for failure in [4, 7] {
     mode(failure);
-    match (video.open_surface_encoder(config, "c2.android.avc.encoder", limits)) {
+    match video.open_surface_encoder(config, "c2.android.avc.encoder", limits) {
       Err(frame.Platform) => {},
       _ => {
         return 408;
       }
     }
-    if (live() != 0) {
+    if live() != 0 {
       return 409;
     }
   }
@@ -541,13 +541,13 @@ function extract(): i32 {
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 64 };
   for failure in [11, 12] {
     mode(failure);
-    match (extractor.open(77, 0i64, 100i64, 512)) {
+    match extractor.open(77, 0i64, 100i64, 512) {
       Err(_) => {},
       _ => {
         return 501;
       }
     }
-    if (live() != 0) {
+    if live() != 0 {
       return 502;
     }
   }
@@ -556,7 +556,7 @@ function extract(): i32 {
   let Ok(reader) = extractor.open(77, 0i64, 100i64, 512) else {
     return 503;
   };
-  if (reader.tracks != 1) {
+  if reader.tracks != 1 {
     return 504;
   }
   let Ok(format) = reader.track_format(0) else {
@@ -579,31 +579,31 @@ function extract(): i32 {
   let Ok(Some(slot)) = decoder.input(1i64) else {
     return 510;
   };
-  match (reader.read_into(video.InputBuffer { ...slot, capacity: 2 })) {
+  match reader.read_into(video.InputBuffer { ...slot, capacity: 2 }) {
     Err(frame.Buffer) => {},
     _ => {
       return 511;
     }
   }
-  if (reads() != 0) {
+  if reads() != 0 {
     return 512;
   }
   let Ok(Some(sample)) = reader.read_into(slot) else {
     return 513;
   };
-  if (sample.size != 3 || sample.presentation_time_us != 123456i64 || sample.flags != 1u32 || sample.track != 0) {
+  if sample.size != 3 || sample.presentation_time_us != 123456i64 || sample.flags != 1u32 || sample.track != 0 {
     return 514;
   }
   let Ok(_) = decoder.submit_input(slot, sample.size, sample.presentation_time_us, sample.flags) else {
     return 515;
   };
-  if (!reader.advance() || reader.advance()) {
+  if !reader.advance() || reader.advance() {
     return 516;
   }
   let Ok(Some(last)) = decoder.input(1i64) else {
     return 517;
   };
-  match (reader.read_into(last)) {
+  match reader.read_into(last) {
     Ok(None()) => {},
     _ => {
       return 518;
@@ -621,7 +621,7 @@ function extract(): i32 {
   let Ok(_) = decoder.close() else {
     return 522;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 523;
   }
   for failure in [13, 14, 15] {
@@ -635,13 +635,13 @@ function extract(): i32 {
     let Ok(Some(input)) = d.input(1i64) else {
       return 526;
     };
-    match (r.read_into(input)) {
+    match r.read_into(input) {
       Err(_) => {},
       _ => {
         return 527;
       }
     }
-    if (failure != 15 && reads() != 0) {
+    if failure != 15 && reads() != 0 {
       return 528;
     }
     let Ok(_) = r.close() else {
@@ -650,7 +650,7 @@ function extract(): i32 {
     let Ok(_) = d.close() else {
       return 530;
     };
-    if (live() != 0) {
+    if live() != 0 {
       return 531;
     }
   }
@@ -665,18 +665,18 @@ function playback(): i32 {
     return 601;
   };
   let paused = p.pause(9876543210i64);
-  if (!paused.player.paused) {
+  if !paused.player.paused {
     return 602;
   }
   let idle = paused.player.tick(9876543210i64);
-  if (queued() != 0) {
+  if queued() != 0 {
     return 603;
   }
   let resumed = idle.player.resume(9876543210i64);
   p = resumed.player;
   for _ in 0..4 {
     let step = p.tick(9876543210i64);
-    match (step.event) {
+    match step.event {
       player.Failure(_) => {
         return 604;
       },
@@ -684,17 +684,17 @@ function playback(): i32 {
     }
     p = step.player;
   }
-  if (!p.output_eos || p.scheduled_frames != 1 || queued() != 3) {
+  if !p.output_eos || p.scheduled_frames != 1 || queued() != 3 {
     return 605;
   }
   let seek = p.seek(200000i64);
-  if (seek.player.pending.is_some() || seek.player.input_eos || seek.player.output_eos || seek.player.config_next != 0) {
+  if seek.player.pending.is_some() || seek.player.input_eos || seek.player.output_eos || seek.player.config_next != 0 {
     return 606;
   }
   p = seek.player;
   for _ in 0..4 {
     let step = p.tick(9876543210i64);
-    match (step.event) {
+    match step.event {
       player.Failure(_) => {
         return 607;
       },
@@ -702,26 +702,26 @@ function playback(): i32 {
     }
     p = step.player;
   }
-  if (!p.output_eos || p.dropped_frames != 1 || p.scheduled_frames != 1) {
+  if !p.output_eos || p.dropped_frames != 1 || p.scheduled_frames != 1 {
     return 608;
   }
   let Ok(_) = p.close() else {
     return 609;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 610;
   }
   mode(10);
   let Ok(hw) = player.open(jni_env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, limits) else {
     return 611;
   };
-  if (hw.info.implementation != capabilities.Hardware) {
+  if hw.info.implementation != capabilities.Hardware {
     return 612;
   }
   let recovered = hw.recover_software(jni_env(), 29);
-  match (recovered.event) {
+  match recovered.event {
     player.Recovered(info) => {
-      if (info.implementation != capabilities.Software) {
+      if info.implementation != capabilities.Software {
         return 613;
       }
     },
@@ -730,7 +730,7 @@ function playback(): i32 {
     }
   }
   let twice = recovered.player.recover_software(jni_env(), 29);
-  match (twice.event) {
+  match twice.event {
     player.Failure(frame.Unsupported) => {},
     _ => {
       return 615;
@@ -739,7 +739,7 @@ function playback(): i32 {
   let Ok(_) = twice.player.close() else {
     return 616;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 617;
   }
   return 0;
@@ -757,59 +757,59 @@ function scheduled_output(): i32 {
       let step = p.tick(9876543210i64);
       p = step.player;
     }
-    if (p.scheduled_frames != 1i64 || p.output_eos) {
+    if p.scheduled_frames != 1i64 || p.output_eos {
       return 702;
     }
     let pending = p.tick(9876543210i64);
     p = pending.player;
-    if (p.pending.is_none() || p.scheduled_frames != 1i64) {
+    if p.pending.is_none() || p.scheduled_frames != 1i64 {
       return 703;
     }
-    if (delayed) {
+    if delayed {
       let dropped = p.tick(10126543210i64);
       p = dropped.player;
-      match (dropped.event) {
+      match dropped.event {
         player.FrameDropped(223456i64) => {},
         _ => {
           return 704;
         }
       }
-      if (p.pending.is_some() || p.dropped_frames != 1i64) {
+      if p.pending.is_some() || p.dropped_frames != 1i64 {
         return 705;
       }
     } else {
       let paused = p.pause(9876543210i64);
       let resumed = paused.player.resume(10876543210i64);
       let waiting = resumed.player.tick(10876543210i64);
-      if (waiting.player.pending.is_none() || waiting.player.scheduled_frames != 1i64) {
+      if waiting.player.pending.is_none() || waiting.player.scheduled_frames != 1i64 {
         return 706;
       }
       let due = waiting.player.tick(10976543210i64);
       p = due.player;
-      match (due.event) {
+      match due.event {
         player.FrameScheduled(223456i64) => {},
         _ => {
           return 707;
         }
       }
-      if (p.pending.is_some() || p.scheduled_frames != 2i64 || p.dropped_frames != 0i64) {
+      if p.pending.is_some() || p.scheduled_frames != 2i64 || p.dropped_frames != 0i64 {
         return 708;
       }
     }
     let ended = p.tick(10976543210i64);
-    match (ended.event) {
+    match ended.event {
       player.End => {},
       _ => {
         return 709;
       }
     }
-    if (!ended.player.output_eos) {
+    if !ended.player.output_eos {
       return 710;
     }
     let Ok(_) = ended.player.close() else {
       return 711;
     };
-    if (live() != 0) {
+    if live() != 0 {
       return 712;
     }
   }
@@ -825,30 +825,30 @@ function playback_output_limit(): i32 {
   };
   output_format(32, 8, 15, 7);
   let step = p.tick(9876543210i64);
-  match (step.event) {
+  match step.event {
     player.Failure(frame.Limit) => {},
     _ => {
       return 802;
     }
   }
-  if (!step.player.failed || step.player.scheduled_frames != 0i64 || released() != 0) {
+  if !step.player.failed || step.player.scheduled_frames != 0i64 || released() != 0 {
     return 803;
   }
   let submitted = queued();
   let again = step.player.tick(9876543210i64);
-  match (again.event) {
+  match again.event {
     player.Failure(frame.State) => {},
     _ => {
       return 804;
     }
   }
-  if (queued() != submitted || released() != 0) {
+  if queued() != submitted || released() != 0 {
     return 805;
   }
   let Ok(_) = again.player.close() else {
     return 806;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 807;
   }
   return 0;
@@ -862,25 +862,25 @@ function recovery_source(rendered: bool, paused: bool): Result[player.Player, i3
   let Ok(p) = player.open(jni_env(), 29, 77, 0i64, 100i64, 123 as usize, capabilities.PreferHardware, limits) else {
     return Err(901);
   };
-  if (p.info.implementation != capabilities.Hardware) {
+  if p.info.implementation != capabilities.Hardware {
     let _ = p.close();
     return Err(902);
   }
-  for _ in 0..if (rendered) { 4 } else { 0 } {
+  for _ in 0..if rendered { 4 } else { 0 } {
     p = p.tick(9876543210i64).player;
   }
-  if (rendered && p.scheduled_frames != 1i64) {
+  if rendered && p.scheduled_frames != 1i64 {
     let _ = p.close();
     return Err(903);
   }
-  if (paused) {
+  if paused {
     p = p.pause(9876543210i64).player;
   }
   return Ok(p);
 }
 
 function recovery_at(value: player.Tick, target_us: i64, paused: bool): bool {
-  match (value.event) {
+  match value.event {
     player.Recovered(info) => {
       return info.implementation == capabilities.Software && value.player.target_us == target_us && seek_time() == target_us && value.player.paused == paused;
     },
@@ -896,10 +896,10 @@ function check_recovery(own p: player.Player, target_us: i64, paused: bool, prev
   let Ok(_) = recovered.player.close() else {
     return 904;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 905;
   }
-  if (!valid) {
+  if !valid {
     return 906;
   }
   return 0;
@@ -911,10 +911,10 @@ function recovery_seek_case(target_us: i64, rendered: bool, paused: bool, discar
   };
   let previous_frame = p.last_frame_us;
   p = p.seek(target_us).player;
-  for _ in 0..if (discard) { 4 } else { 0 } {
+  for _ in 0..if discard { 4 } else { 0 } {
     p = p.tick(9876543210i64).player;
   }
-  if (discard && p.dropped_frames != 1i64) {
+  if discard && p.dropped_frames != 1i64 {
     let _ = p.close();
     return 907;
   }
@@ -926,7 +926,7 @@ function recovery_after_seek(): i32 {
     for rendered in [false, true] {
       for paused in [false, true] {
         let code = recovery_seek_case(target, rendered, paused, false);
-        if (code != 0) {
+        if code != 0 {
           return code;
         }
       }
@@ -934,7 +934,7 @@ function recovery_after_seek(): i32 {
   }
   for rendered in [false, true] {
     let code = recovery_seek_case(200000i64, rendered, false, true);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }
@@ -947,7 +947,7 @@ function recovery_after_frame(): i32 {
       return 909;
     };
     let code = check_recovery(p, 123456i64, paused, 123456i64);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }
@@ -956,47 +956,47 @@ function recovery_after_frame(): i32 {
 
 function main(): i32 {
   let result = discovery();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = decoders();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = fallback();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = low_latency();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = encode_and_mux();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = surfaces();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = extract();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = playback();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = scheduled_output();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = playback_output_limit();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   result = recovery_after_seek();
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   return recovery_after_frame();

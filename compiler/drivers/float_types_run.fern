@@ -4,16 +4,16 @@ import "../parser";
 import "../typeinfo";
 
 function float_shape(t: typeinfo.Type): string {
-  match (t) {
+  match t {
     typeinfo.TypeFloat(f) => {
       let width = "invalid";
-      if (f.width == 32) {
+      if f.width == 32 {
         width = "f32";
       }
-      if (f.width == 64) {
+      if f.width == 64 {
         width = "f64";
       }
-      if (f.polymorphic) {
+      if f.polymorphic {
         return width + ":literal";
       }
       return width + ":concrete";
@@ -36,7 +36,7 @@ function float_shape(t: typeinfo.Type): string {
 function float_list(ts: typeinfo.Type[]): string {
   let out = "";
   for i in 0..ts.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ",";
     }
     out += float_shape(ts[i]);

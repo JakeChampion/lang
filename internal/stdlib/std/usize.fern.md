@@ -60,7 +60,7 @@ pub function (n: usize) to_string_padded(width: i32): string {
 }
 
 pub function (n: usize) to_string_radix(base: i32): string {
-  if (base == 10) {
+  if base == 10 {
     return n.to_string();
   }
   return int._format_integer(n as u64, false, base);

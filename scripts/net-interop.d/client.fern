@@ -6,11 +6,11 @@ function gzip_text(): string {
 }
 
 function base(): string {
-  return match (env("BASE")) { Some(b) => b, None => "http://127.0.0.1:8080" };
+  return match env("BASE") { Some(b) => b, None => "http://127.0.0.1:8080" };
 }
 
 function line(answer: Result[HttpResponse, fetch.FetchError]): string {
-  match (answer) {
+  match answer {
     Ok(resp) => {
       if let Ok(text) = resp.body_text() {
         return f"{resp.status} {text}";
@@ -27,7 +27,7 @@ function main(): i32 {
   print("hello: " + line(fetch.send(fetch.get(base() + "/hello"))));
   print("redirect: " + line(fetch.send(fetch.get(base() + "/redirect"))));
   let coded = line(fetch.send(fetch.get(base() + "/gzip")));
-  if (coded == "200 " + gzip_text()) {
+  if coded == "200 " + gzip_text() {
     print("gzip: 200 decoded");
   } else {
     print("gzip: " + coded);
@@ -37,7 +37,7 @@ function main(): i32 {
   let first = line(fetch.send_on(kept, fetch.get(base() + "/port"), open));
   let second = line(fetch.send_on(kept, fetch.get(base() + "/port"), open));
   fetch.close_idle(kept);
-  if (first == second && first.starts_with("200 ")) {
+  if first == second && first.starts_with("200 ") {
     print("reuse: one connection");
   } else {
     print(f"reuse: {first} then {second}");

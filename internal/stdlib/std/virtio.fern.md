@@ -127,11 +127,11 @@ pub struct Device { base: usize, id: u32 }
 
 pub function probe(base: usize): Option[Device] {
   unsafe {
-    if (__mmio_load32(base + REG_MAGIC) != MAGIC || __mmio_load32(base + REG_VERSION) != 2) {
+    if __mmio_load32(base + REG_MAGIC) != MAGIC || __mmio_load32(base + REG_VERSION) != 2 {
       return None;
     }
     let id = __mmio_load32(base + REG_DEVICE_ID);
-    if (id == 0) {
+    if id == 0 {
       return None;
     }
     return Some(Device { base: base, id: id as u32 });
@@ -152,7 +152,7 @@ pub struct Features { low: u32, high: u32 }
 pub function (d: Device) negotiate(low: u32, high: u32): Option[Features] {
   unsafe {
     __mmio_store32(d.base + REG_STATUS, 0);
-    while (__mmio_load32(d.base + REG_STATUS) != 0) {}
+    while __mmio_load32(d.base + REG_STATUS) != 0 {}
     __mmio_store32(d.base + REG_STATUS, STATUS_ACKNOWLEDGE);
     __mmio_store32(d.base + REG_STATUS, STATUS_ACKNOWLEDGE | STATUS_DRIVER);
     let accepted_low = d.features(0) & low;
@@ -162,7 +162,7 @@ pub function (d: Device) negotiate(low: u32, high: u32): Option[Features] {
     __mmio_store32(d.base + REG_DRIVER_FEATURES_SEL, 1);
     __mmio_store32(d.base + REG_DRIVER_FEATURES, accepted_high as i32);
     __mmio_store32(d.base + REG_STATUS, STATUS_ACKNOWLEDGE | STATUS_DRIVER | STATUS_FEATURES_OK);
-    if ((__mmio_load32(d.base + REG_STATUS) & STATUS_FEATURES_OK) == 0) {
+    if (__mmio_load32(d.base + REG_STATUS) & STATUS_FEATURES_OK) == 0 {
       return None;
     }
     return Some(Features { low: accepted_low, high: accepted_high });
@@ -218,14 +218,14 @@ pub function (d: Device) queue(index: i32, size: i32, f: frames.Frames, tables: 
   unsafe {
     __mmio_store32(d.base + REG_QUEUE_SEL, index);
     let max = __mmio_load32(d.base + REG_QUEUE_NUM_MAX);
-    if (max == 0) {
+    if max == 0 {
       return None;
     }
-    if (max < n) {
+    if max < n {
       n = max;
     }
   }
-  if (n > 128) {
+  if n > 128 {
     return None;
   }
   let Some(ring) = dma.alloc(f, tables, 4096 as usize) else {
@@ -233,7 +233,7 @@ pub function (d: Device) queue(index: i32, size: i32, f: frames.Frames, tables: 
   };
   let p = ring.virtual;
   let i = 0 as usize;
-  while (i < ring.bytes) {
+  while i < ring.bytes {
     raw.store_u64(p + i, 0 as u64);
     i += 8 as usize;
   }
@@ -292,7 +292,7 @@ pub function (q: Queue) pending(): i32 {
 // Takes the next used buffer: the head descriptor the driver submitted and
 // the bytes the device wrote.
 pub function (q: Queue) used(): Option[Used] {
-  if (q.pending() == 0) {
+  if q.pending() == 0 {
     return None;
   }
   __fence();

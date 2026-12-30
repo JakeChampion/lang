@@ -24,7 +24,7 @@ function app_main(ctx: usize): usize {
 }
 
 function timeout(s: App): i32 {
-  if (s.sum.is_some() || s.name.is_some()) {
+  if s.sum.is_some() || s.name.is_some() {
     return 20;
   }
   return -1;
@@ -39,7 +39,7 @@ function total(n: i64): i64 {
 }
 
 function resolved(host: string): string {
-  match (dns.resolve(host)) {
+  match dns.resolve(host) {
     Ok(addrs) => {
       return host + " has " + addrs.len().to_string() + " addresses";
     },
@@ -50,9 +50,9 @@ function resolved(host: string): string {
 }
 
 function step(ctx: usize, own s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.Resume => {
-      if (s.started) {
+      if s.started {
         return s;
       }
       let n = 1000000i64;
@@ -63,11 +63,11 @@ function step(ctx: usize, own s: App, e: android.Event): App {
     android.Tick => {
       let App { started, sum, name, polls } = s;
       let now = polls + 1;
-      let next_sum = match (sum) {
+      let next_sum = match sum {
         Some(w) => poll_sum(w, now),
         None => None,
       };
-      let next_name = match (name) {
+      let next_name = match name {
         Some(w) => poll_name(w),
         None => None,
       };
@@ -80,7 +80,7 @@ function step(ctx: usize, own s: App, e: android.Event): App {
 }
 
 function poll_sum(own w: worker.Worker[i64], polls: i32): Option[worker.Worker[i64]] {
-  match (w.poll()) {
+  match w.poll() {
     worker.Finished(v) => {
       log.warn("workertest: sum is " + v.to_string() + " after " + polls.to_string() + " polls");
       return None;
@@ -92,7 +92,7 @@ function poll_sum(own w: worker.Worker[i64], polls: i32): Option[worker.Worker[i
 }
 
 function poll_name(own w: worker.Worker[string]): Option[worker.Worker[string]] {
-  match (w.poll()) {
+  match w.poll() {
     worker.Finished(v) => {
       log.warn("workertest: " + v);
       return None;
@@ -104,7 +104,7 @@ function poll_name(own w: worker.Worker[string]): Option[worker.Worker[string]] 
 }
 
 function finish_when_done(ctx: usize, own s: App): App {
-  if (s.started && s.sum.is_none() && s.name.is_none()) {
+  if s.started && s.sum.is_none() && s.name.is_none() {
     log.warn("workertest: done");
     android.finish(ctx);
   }

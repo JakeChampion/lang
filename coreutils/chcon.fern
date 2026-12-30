@@ -133,13 +133,13 @@ function fail(st: St, msg: string): St {
 }
 
 function component_index(id: i32): i32 {
-  if (id == opt_user()) {
+  if id == opt_user() {
     return 0;
   }
-  if (id == opt_role()) {
+  if id == opt_role() {
     return 1;
   }
-  if (id == opt_type()) {
+  if id == opt_type() {
     return 2;
   }
   return 3;
@@ -165,33 +165,33 @@ function scan_options(): (Settings, string[], bool, string) {
   let s = Settings { recursive: false, preserve_root: false, verbose: false, walk: walk_physical(), deref: 0 - 1, referent: true, context: "", component: false, comps: ["", "", "", ""], set: [false, false, false, false] };
   let has_reference = false;
   let reference = "";
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_recursive()) {
+        if m.id == opt_recursive() {
           s = Settings { ...s, recursive: true };
-        } else if (m.id == opt_dereference()) {
+        } else if m.id == opt_dereference() {
           s = Settings { ...s, deref: 1 };
-        } else if (m.id == opt_no_dereference()) {
+        } else if m.id == opt_no_dereference() {
           s = Settings { ...s, deref: 0 };
-        } else if (m.id == opt_no_preserve_root()) {
+        } else if m.id == opt_no_preserve_root() {
           s = Settings { ...s, preserve_root: false };
-        } else if (m.id == opt_preserve_root()) {
+        } else if m.id == opt_preserve_root() {
           s = Settings { ...s, preserve_root: true };
-        } else if (m.id == opt_verbose()) {
+        } else if m.id == opt_verbose() {
           s = Settings { ...s, verbose: true };
-        } else if (m.id == opt_comfollow()) {
+        } else if m.id == opt_comfollow() {
           s = Settings { ...s, walk: walk_comfollow() };
-        } else if (m.id == opt_logical()) {
+        } else if m.id == opt_logical() {
           s = Settings { ...s, walk: walk_logical() };
-        } else if (m.id == opt_physical()) {
+        } else if m.id == opt_physical() {
           s = Settings { ...s, walk: walk_physical() };
-        } else if (m.id == opt_reference()) {
+        } else if m.id == opt_reference() {
           has_reference = true;
           reference = m.value;
-        } else if (m.id == opt_user() || m.id == opt_role() || m.id == opt_type() || m.id == opt_range()) {
+        } else if m.id == opt_user() || m.id == opt_role() || m.id == opt_type() || m.id == opt_range() {
           let k = component_index(m.id);
           s = Settings { ...s, component: true, comps: s.comps.with(k, m.value), set: s.set.with(k, true) };
         }
@@ -206,15 +206,15 @@ function scan_options(): (Settings, string[], bool, string) {
 
 function resolve_traversal(s0: Settings): Settings {
   let s = s0;
-  if (s.recursive) {
-    if (s.walk == walk_physical()) {
-      if (s.deref == 1) {
+  if s.recursive {
+    if s.walk == walk_physical() {
+      if s.deref == 1 {
         gnu.error("-R --dereference requires either -H or -L");
         exit(1);
       }
       return Settings { ...s, referent: false };
     }
-    if (s.deref == 0) {
+    if s.deref == 0 {
       gnu.error("-R -h requires -P");
       exit(1);
     }
@@ -224,7 +224,7 @@ function resolve_traversal(s0: Settings): Settings {
 }
 
 function is_root_dir(info: FileStat): bool {
-  match (stat("/")) {
+  match stat("/") {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
     },
@@ -236,7 +236,7 @@ function is_root_dir(info: FileStat): bool {
 
 function refuse_root(st0: St, path: string): St {
   let same = "";
-  if (path != "/") {
+  if path != "/" {
     same = " (same as '/')";
   }
   let st = fail(st0, "it is dangerous to operate recursively on " + gnu.quotea(path) + same);
@@ -249,24 +249,24 @@ function is_dir_mode(m: u32): bool {
 
 function change_one(st0: St, s: Settings, path: string, shown: string): St {
   let st = st0;
-  if (s.verbose) {
+  if s.verbose {
     st = St { ...st, out: st.out.fwrite("changing security context of " + gnu.quotea(path) + "\n") };
   }
   let target = s.context;
-  if (s.component) {
+  if s.component {
     let cur = "";
-    match (selinux.file_context(path, s.referent)) {
+    match selinux.file_context(path, s.referent) {
       Ok(c) => {
         cur = c;
       },
       Err(e) => {
-        if (errno.of(e) == errno.ENODATA) {
+        if errno.of(e) == errno.ENODATA {
           return fail(st, "can't apply partial context to unlabeled file " + gnu.quotea(shown));
         }
         return fail(st, "failed to get security context of " + gnu.quotea(shown) + ": " + gnu.io_error_text(e));
       }
     }
-    match (selinux.merge_context(cur, s.comps, s.set)) {
+    match selinux.merge_context(cur, s.comps, s.set) {
       Ok(c) => {
         target = c;
       },
@@ -277,11 +277,11 @@ function change_one(st0: St, s: Settings, path: string, shown: string): St {
         return st;
       }
     }
-    if (target == cur) {
+    if target == cur {
       return st;
     }
   }
-  match (selinux.set_file_context(path, target, s.referent)) {
+  match selinux.set_file_context(path, target, s.referent) {
     Ok(_) => {
       return st;
     },
@@ -295,27 +295,27 @@ function process(st0: St, s: Settings, path: string, shown: string, top: bool): 
   let st = st0;
   let follow = s.walk == walk_logical() || top && s.walk == walk_comfollow();
   let looked = lstat(path);
-  if (follow) {
+  if follow {
     looked = stat(path);
   }
-  match (looked) {
+  match looked {
     Ok(info) => {
-      if (!is_dir_mode(info.mode)) {
+      if !is_dir_mode(info.mode) {
         return change_one(st, s, path, shown);
       }
-      if (s.recursive && s.preserve_root && is_root_dir(info)) {
+      if s.recursive && s.preserve_root && is_root_dir(info) {
         return refuse_root(st, path);
       }
-      if (!s.recursive) {
+      if !s.recursive {
         return change_one(st, s, path, shown);
       }
-      match (read_dir(path)) {
+      match read_dir(path) {
         Ok(names) => {
           let i = 0;
-          while (i < names.len()) {
+          while i < names.len() {
             let child = fts.child_path(path, names[i]);
             let child_shown = names[i];
-            if (s.walk == walk_logical()) {
+            if s.walk == walk_logical() {
               child_shown = child;
             }
             st = process(st, s, child, child_shown, false);
@@ -342,18 +342,18 @@ pub function main(): i32 {
   let reference = scanned.3;
 
   let need = 2;
-  if (has_reference || s.component) {
+  if has_reference || s.component {
     need = 1;
   }
-  if (operands.len() < need) {
-    if (operands.len() == 0) {
+  if operands.len() < need {
+    if operands.len() == 0 {
       gnu.die_usage("missing operand", 1);
     }
     gnu.die_usage("missing operand after " + gnu.quote(operands[operands.len() - 1]), 1);
   }
 
-  if (has_reference) {
-    match (selinux.file_context(reference, true)) {
+  if has_reference {
+    match selinux.file_context(reference, true) {
       Ok(c) => {
         s = Settings { ...s, context: c };
       },
@@ -362,17 +362,17 @@ pub function main(): i32 {
         return 1;
       }
     }
-  } else if (!s.component) {
+  } else if !s.component {
     s = Settings { ...s, context: operands[0] };
     operands = array.slice(operands, 1, operands.len());
   }
-  if (has_reference && s.component) {
+  if has_reference && s.component {
     gnu.die_usage("conflicting security context specifiers given", 1);
   }
 
   let st = St { out: gnu.stdio_new(), status: 0 };
   let i = 0;
-  while (i < operands.len()) {
+  while i < operands.len() {
     let name = fts.trim(operands[i]);
     st = process(st, s, name, name, true);
     i += 1;

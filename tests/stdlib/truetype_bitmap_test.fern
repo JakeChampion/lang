@@ -25,7 +25,7 @@ function drawn(f: truetype.Font, c: string, px: f64): truetype.ColorBitmap {
 function shown(bm: truetype.ColorBitmap, x: i32, y: i32): string {
   let box = bm.width.to_string() + "," + bm.height.to_string() + "," + bm.left.to_string() + "," + bm.top.to_string();
   let k = 4 * (y * bm.width + x);
-  if (x < 0 || y < 0 || x >= bm.width || y >= bm.height || k + 3 >= bm.rgba.len()) {
+  if x < 0 || y < 0 || x >= bm.width || y >= bm.height || k + 3 >= bm.rgba.len() {
     return box + " outside";
   }
   return box + " " + bm.rgba[k].to_string() + "," + bm.rgba[k + 1].to_string() + "," + bm.rgba[k + 2].to_string() + "," + bm.rgba[k + 3].to_string();
@@ -39,7 +39,7 @@ function test_parses(): test.TestOutcome {
   };
   let got = "";
   for c in ["A", "B", "C", "D", "E", "F", "G", "H"] {
-    got = got + (if (f.has_colors(f.glyph(c[0] as i32))) { c } else { "-" });
+    got = got + (if f.has_colors(f.glyph(c[0] as i32)) { c } else { "-" });
   }
   let outline = f.render(f.glyph(65), 8.0, 0.0);
   return test.assert_eq(got + " " + f.has_colors(0).to_string() + " " + outline.width.to_string() + " " + f.advance(f.glyph(65)).to_string(), "ABCDEF-- false 0 1000");
@@ -109,7 +109,7 @@ function test_sbix(): test.TestOutcome {
   };
   let has = "";
   for c in ["A", "B", "C", "D", "E", "F"] {
-    has = has + (if (f.has_colors(f.glyph(c[0] as i32))) { c } else { "-" });
+    has = has + (if f.has_colors(f.glyph(c[0] as i32)) { c } else { "-" });
   }
   let got = [has, shown(drawn(f, "A", 8.0), 1, 0), shown(drawn(f, "C", 8.0), 3, 3), shown(drawn(f, "A", 16.0), 7, 7), shown(drawn(f, "B", 16.0), 7, 7), shown(drawn(f, "D", 8.0), 0, 0)];
   return test.assert_eq(got.join(" | "), "ABC--- | 4,4,1,-6 255,0,0,255 | 4,4,1,-6 255,0,0,255 | 8,8,2,-12 255,255,255,255 | 8,8,2,-12 0,0,255,255 | 0,0,0,0 outside");

@@ -401,7 +401,7 @@ function byte_glyphs(): Glyphs {
 }
 
 function locale_glyphs(): Glyphs {
-  if (!locale.wide()) {
+  if !locale.wide() {
     return byte_glyphs();
   }
   return Glyphs { printable: libc_ctype.class_ranges("print"), widths: locale.widths() };
@@ -420,14 +420,14 @@ function out_new(): Out {
 }
 
 function put(o: Out, s: string): Out {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return o;
   }
   return Out { ...o, w: gnu.put_with(o.w, s, status_usage()), pos: o.pos + s.len() as i64 };
 }
 
 function put_bytes(o: Out, bytes: u8[]): Out {
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return o;
   }
   return Out { ...o, w: gnu.put_bytes_with(o.w, bytes, status_usage()), pos: o.pos + bytes.len() as i64 };
@@ -436,7 +436,7 @@ function put_bytes(o: Out, bytes: u8[]): Out {
 function put_name(c: Cfg, o: Out, s: string): Out {
   let start = o.pos;
   let next = put(o, s);
-  if (!c.dired) {
+  if !c.dired {
     return next;
   }
   return Out { ...next, names: next.names.append(start).append(next.pos) };
@@ -445,14 +445,14 @@ function put_name(c: Cfg, o: Out, s: string): Out {
 function put_subdir(c: Cfg, o: Out, s: string): Out {
   let start = o.pos;
   let next = put(o, s);
-  if (!c.dired) {
+  if !c.dired {
     return next;
   }
   return Out { ...next, subs: next.subs.append(start).append(next.pos) };
 }
 
 function dired_indent(c: Cfg, o: Out): Out {
-  if (c.dired) {
+  if c.dired {
     return put(o, "  ");
   }
   return o;
@@ -460,23 +460,23 @@ function dired_indent(c: Cfg, o: Out): Out {
 
 function fail(o: Out, msg: string, status: i32): Out {
   let worst = o.status;
-  if (status > worst) {
+  if status > worst {
     worst = status;
   }
   return Out { ...o, w: gnu.error_out(o.w, msg), status: worst };
 }
 
 function spaces(n: i32): string {
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
   let pool = "                                                                ";
-  if (n <= pool.len()) {
+  if n <= pool.len() {
     return slice_unchecked(pool, 0, n) + "";
   }
   let bs: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     bs = bs.append(32 as u8);
     i += 1;
   }
@@ -494,8 +494,8 @@ function pad_right(s: string, w: i32): string {
 function indent(from: u64, to: u64, size: u64): string {
   let bs: u8[] = [];
   let f = from;
-  while (f < to) {
-    if (size != 0u64 && to / size > (f + 1u64) / size) {
+  while f < to {
+    if size != 0u64 && to / size > (f + 1u64) / size {
       bs = bs.append(9 as u8);
       f += size - f % size;
     } else {
@@ -595,7 +595,7 @@ pub struct Palette { on: bool, link_target: bool, lc: string, rc: string, rs: st
 function empty_caps(): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < cap_count()) {
+  while i < cap_count() {
     out = out.append("");
     i += 1;
   }
@@ -605,7 +605,7 @@ function empty_caps(): string[] {
 function unset_caps(): bool[] {
   let out: bool[] = [];
   let i = 0;
-  while (i < cap_count()) {
+  while i < cap_count() {
     out = out.append(false);
     i += 1;
   }
@@ -644,7 +644,7 @@ function cap_set(p: Palette, id: i32): bool {
 }
 
 function cap_on(p: Palette, id: i32): bool {
-  if (!p.set[id]) {
+  if !p.set[id] {
     return false;
   }
   let v = p.code[id];
@@ -654,63 +654,63 @@ function cap_on(p: Palette, id: i32): bool {
 function unescape(s: string, start: i32, end: i32): string {
   let bs: u8[] = [];
   let i = start;
-  while (i < end) {
+  while i < end {
     let c = s[i] as i32;
-    if (c == 92 && i + 1 < end) {
+    if c == 92 && i + 1 < end {
       let n = s[i + 1] as i32;
-      if (n == 97) {
+      if n == 97 {
         bs = bs.append(7 as u8);
         i += 2;
-      } else if (n == 98) {
+      } else if n == 98 {
         bs = bs.append(8 as u8);
         i += 2;
-      } else if (n == 101) {
+      } else if n == 101 {
         bs = bs.append(27 as u8);
         i += 2;
-      } else if (n == 102) {
+      } else if n == 102 {
         bs = bs.append(12 as u8);
         i += 2;
-      } else if (n == 110) {
+      } else if n == 110 {
         bs = bs.append(10 as u8);
         i += 2;
-      } else if (n == 114) {
+      } else if n == 114 {
         bs = bs.append(13 as u8);
         i += 2;
-      } else if (n == 116) {
+      } else if n == 116 {
         bs = bs.append(9 as u8);
         i += 2;
-      } else if (n == 118) {
+      } else if n == 118 {
         bs = bs.append(11 as u8);
         i += 2;
-      } else if (n == 63) {
+      } else if n == 63 {
         bs = bs.append(127 as u8);
         i += 2;
-      } else if (n == 95) {
+      } else if n == 95 {
         bs = bs.append(32 as u8);
         i += 2;
-      } else if (n >= 48 && n <= 55) {
+      } else if n >= 48 && n <= 55 {
         let v = 0;
         let k = i + 1;
-        while (k < end && k < i + 4 && s[k] as i32 >= 48 && s[k] as i32 <= 55) {
+        while k < end && k < i + 4 && s[k] as i32 >= 48 && s[k] as i32 <= 55 {
           v = v * 8 + (s[k] as i32 - 48);
           k += 1;
         }
         bs = bs.append((v & 255) as u8);
         i = k;
-      } else if (n == 120 || n == 88) {
+      } else if n == 120 || n == 88 {
         let hv = 0;
         let hk = i + 2;
         let any = false;
-        while (hk < end) {
+        while hk < end {
           let d = hex_value(s[hk] as i32);
-          if (d < 0) {
+          if d < 0 {
             break;
           }
           hv = hv * 16 + d;
           any = true;
           hk += 1;
         }
-        if (any) {
+        if any {
           bs = bs.append((hv & 255) as u8);
           i = hk;
         } else {
@@ -721,9 +721,9 @@ function unescape(s: string, start: i32, end: i32): string {
         bs = bs.append(n as u8);
         i += 2;
       }
-    } else if (c == 94 && i + 1 < end) {
+    } else if c == 94 && i + 1 < end {
       let m = s[i + 1] as i32;
-      if (m == 63) {
+      if m == 63 {
         bs = bs.append(127 as u8);
       } else {
         bs = bs.append((m & 31) as u8);
@@ -738,13 +738,13 @@ function unescape(s: string, start: i32, end: i32): string {
 }
 
 function hex_value(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  if (c >= 97 && c <= 102) {
+  if c >= 97 && c <= 102 {
     return c - 87;
   }
-  if (c >= 65 && c <= 70) {
+  if c >= 65 && c <= 70 {
     return c - 55;
   }
   return -1;
@@ -752,13 +752,13 @@ function hex_value(c: i32): i32 {
 
 function scan_to(s: string, i0: i32, end: i32, b: i32): i32 {
   let i = i0;
-  while (i < end) {
+  while i < end {
     let c = s[i] as i32;
-    if (c == 92 && i + 1 < end) {
+    if c == 92 && i + 1 < end {
       i += 2;
       continue;
     }
-    if (c == b) {
+    if c == b {
       return i;
     }
     i += 1;
@@ -771,45 +771,45 @@ function parse_ls_colors(spec: string): Palette {
   let names = cap_names();
   let n = spec.len();
   let i = 0;
-  while (i < n) {
-    if (spec[i] as i32 == 58) {
+  while i < n {
+    if spec[i] as i32 == 58 {
       i += 1;
       continue;
     }
     let stop = scan_to(spec, i, n, 58);
     let eq = scan_to(spec, i, stop, 61);
-    if (eq >= stop) {
+    if eq >= stop {
       gnu.error("unparsable value for LS_COLORS environment variable");
       return palette_off();
     }
     let key = unescape(spec, i, eq);
     let value = unescape(spec, eq + 1, stop);
-    if (key.len() > 1 && key[0] as i32 == 42) {
+    if key.len() > 1 && key[0] as i32 == 42 {
       p = Palette { ...p, suffix: p.suffix.append(slice_unchecked(key, 1, key.len()) + ""), suffix_code: p.suffix_code.append(value) };
     } else {
       let slot = -1;
       let k = 0;
-      while (k < names.len()) {
-        if (names[k] == key) {
+      while k < names.len() {
+        if names[k] == key {
           slot = k;
           break;
         }
         k += 1;
       }
-      if (slot < 0) {
+      if slot < 0 {
         gnu.error("unrecognized prefix: " + gnu.quote(key));
         gnu.error("unparsable value for LS_COLORS environment variable");
         return palette_off();
       }
-      if (slot == 20) {
+      if slot == 20 {
         p = Palette { ...p, lc: value };
-      } else if (slot == 21) {
+      } else if slot == 21 {
         p = Palette { ...p, rc: value };
-      } else if (slot == 22) {
+      } else if slot == 22 {
         p = Palette { ...p, ec: value, has_ec: true };
-      } else if (slot == 23) {
+      } else if slot == 23 {
         p = Palette { ...p, rs: value };
-      } else if (slot == cap_ln() && value == "target") {
+      } else if slot == cap_ln() && value == "target" {
         p = Palette { ...p, link_target: true };
         p = cap_put(p, cap_ln(), "");
       } else {
@@ -822,7 +822,7 @@ function parse_ls_colors(spec: string): Palette {
 }
 
 function reset_seq(p: Palette): string {
-  if (p.has_ec) {
+  if p.has_ec {
     return p.ec;
   }
   return p.lc + p.rs + p.rc;
@@ -851,24 +851,24 @@ function needs_record(c: Cfg): bool {
 }
 
 function stat_needed(c: Cfg, e: Ent): bool {
-  if (needs_record(c) || e.dkind == 0 as u32) {
+  if needs_record(c) || e.dkind == 0 as u32 {
     return true;
   }
   let link = filetype.is_link(e.dkind);
-  if (link && (c.deref == deref_all() || c.dirs_first)) {
+  if link && (c.deref == deref_all() || c.dirs_first) {
     return true;
   }
   return c.indicator == ind_classify() && filetype.is_reg(e.dkind);
 }
 
 function needs_link_mode(c: Cfg): bool {
-  if (c.format == fmt_long() && (c.indicator == ind_file_type() || c.indicator == ind_classify())) {
+  if c.format == fmt_long() && (c.indicator == ind_file_type() || c.indicator == ind_classify()) {
     return true;
   }
-  if (c.dirs_first) {
+  if c.dirs_first {
     return true;
   }
-  if (!c.color) {
+  if !c.color {
     return false;
   }
   return c.colors.link_target || cap_on(c.colors, cap_or()) || cap_on(c.colors, cap_mi());
@@ -876,7 +876,7 @@ function needs_link_mode(c: Cfg): bool {
 
 function stat_entry(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
   let r: (Ent, bool, string) = stat_record(c, e, cmdline);
-  if (!r.1 || !c.show_context) {
+  if !r.1 || !c.show_context {
     return r;
   }
   return (Ent { ...r.0, context: context_of(r.0) }, true, "");
@@ -886,8 +886,8 @@ function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
   let follow = c.deref == deref_all() || cmdline && c.deref == deref_cmd();
   let out = e;
   let path = ent_path(e);
-  if (follow) {
-    match (stat(path)) {
+  if follow {
+    match stat(path) {
       Ok(s) => {
         return (Ent { ...out, st: s, stated: true, followed: true }, true, "");
       },
@@ -896,7 +896,7 @@ function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
       }
     }
   }
-  match (lstat(path)) {
+  match lstat(path) {
     Ok(s) => {
       out = Ent { ...out, st: s, stated: true };
     },
@@ -904,29 +904,29 @@ function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
       return (out, false, gnu.io_error_text(err));
     }
   }
-  if (!filetype.is_link(out.st.mode)) {
+  if !filetype.is_link(out.st.mode) {
     return (out, true, "");
   }
-  if (cmdline && (c.deref == deref_cmd_dir() || c.deref == deref_cmd())) {
-    match (stat(path)) {
+  if cmdline && (c.deref == deref_cmd_dir() || c.deref == deref_cmd()) {
+    match stat(path) {
       Ok(s) => {
-        if (filetype.is_dir(s.mode)) {
+        if filetype.is_dir(s.mode) {
           return (Ent { ...out, st: s, followed: true }, true, "");
         }
       },
       Err(_) => {}
     }
   }
-  if (c.format == fmt_long()) {
-    match (filesystem.link_target(path)) {
+  if c.format == fmt_long() {
+    match filesystem.link_target(path) {
       Ok(t) => {
         out = Ent { ...out, target: t, has_target: true };
       },
       Err(_) => {}
     }
   }
-  if (needs_link_mode(c)) {
-    match (stat(path)) {
+  if needs_link_mode(c) {
+    match stat(path) {
       Ok(s) => {
         out = Ent { ...out, link_mode: s.mode, link_ok: true };
       },
@@ -937,14 +937,14 @@ function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
 }
 
 function ent_time(c: Cfg, e: Ent): i64 {
-  if (c.time_type == time_atime()) {
+  if c.time_type == time_atime() {
     return e.st.atime;
   }
-  if (c.time_type == time_ctime()) {
+  if c.time_type == time_ctime() {
     return e.st.ctime;
   }
-  if (c.time_type == time_birth()) {
-    if (no_birth(e)) {
+  if c.time_type == time_birth() {
+    if no_birth(e) {
       return -1i64;
     }
     return e.st.btime;
@@ -953,14 +953,14 @@ function ent_time(c: Cfg, e: Ent): i64 {
 }
 
 function ent_nsec(c: Cfg, e: Ent): i64 {
-  if (c.time_type == time_atime()) {
+  if c.time_type == time_atime() {
     return e.st.atime_nsec;
   }
-  if (c.time_type == time_ctime()) {
+  if c.time_type == time_ctime() {
     return e.st.ctime_nsec;
   }
-  if (c.time_type == time_birth()) {
-    if (no_birth(e)) {
+  if c.time_type == time_birth() {
+    if no_birth(e) {
       return -1i64;
     }
     return e.st.btime_nsec;
@@ -969,34 +969,34 @@ function ent_nsec(c: Cfg, e: Ent): i64 {
 }
 
 function no_birth(e: Ent): bool {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return e.st.btime == 0 as i64 || e.st.btime_nsec < 0 as i64 || e.st.btime_nsec >= 1000000000 as i64;
   }
   return e.st.btime == 0 as i64 && e.st.btime_nsec == 0 as i64;
 }
 
 function kind_mode(e: Ent): u32 {
-  if (e.stated) {
+  if e.stated {
     return e.st.mode;
   }
-  if (e.link_mode != 0 as u32) {
+  if e.link_mode != 0 as u32 {
     return e.link_mode;
   }
   return e.dkind;
 }
 
 function effective_mode(c: Cfg, e: Ent): u32 {
-  if (c.colors.link_target && e.link_ok) {
+  if c.colors.link_target && e.link_ok {
     return e.link_mode;
   }
   return e.st.mode;
 }
 
 function byte_cmp(a: string, b: string): i32 {
-  if (a < b) {
+  if a < b {
     return -1;
   }
-  if (a > b) {
+  if a > b {
     return 1;
   }
   return 0;
@@ -1004,8 +1004,8 @@ function byte_cmp(a: string, b: string): i32 {
 
 function extension(name: string): string {
   let i = name.len() - 1;
-  while (i > 0) {
-    if (name[i] as i32 == 46) {
+  while i > 0 {
+    if name[i] as i32 == 46 {
       return slice_unchecked(name, i, name.len()) + "";
     }
     i -= 1;
@@ -1014,46 +1014,46 @@ function extension(name: string): string {
 }
 
 function cmp_i64(a: i64, b: i64): i32 {
-  if (a < b) {
+  if a < b {
     return -1;
   }
-  if (a > b) {
+  if a > b {
     return 1;
   }
   return 0;
 }
 
 function cmp_key(c: Cfg, a: Ent, b: Ent): i32 {
-  if (c.sort_key == sort_name()) {
+  if c.sort_key == sort_name() {
     return byte_cmp(a.name, b.name);
   }
-  if (c.sort_key == sort_time()) {
+  if c.sort_key == sort_time() {
     let r = cmp_i64(ent_time(c, b), ent_time(c, a));
-    if (r == 0) {
+    if r == 0 {
       r = cmp_i64(ent_nsec(c, b), ent_nsec(c, a));
     }
-    if (r != 0) {
+    if r != 0 {
       return r;
     }
     return byte_cmp(a.name, b.name);
   }
-  if (c.sort_key == sort_size()) {
+  if c.sort_key == sort_size() {
     let s = cmp_i64(b.st.size, a.st.size);
-    if (s != 0) {
+    if s != 0 {
       return s;
     }
     return byte_cmp(a.name, b.name);
   }
-  if (c.sort_key == sort_ext()) {
+  if c.sort_key == sort_ext() {
     let e = byte_cmp(extension(a.name), extension(b.name));
-    if (e != 0) {
+    if e != 0 {
       return e;
     }
     return byte_cmp(a.name, b.name);
   }
-  if (c.sort_key == sort_width()) {
+  if c.sort_key == sort_width() {
     let w = (printable_width(c.glyphs, quoted_name(c, a.name)) - printable_width(c.glyphs, quoted_name(c, b.name))) as i32;
-    if (w != 0) {
+    if w != 0 {
       return w;
     }
     return byte_cmp(a.name, b.name);
@@ -1062,49 +1062,49 @@ function cmp_key(c: Cfg, a: Ent, b: Ent): i32 {
 }
 
 function before(c: Cfg, es: Ent[], a: i32, b: i32): bool {
-  if (c.dirs_first) {
+  if c.dirs_first {
     let ad = is_dir_entry(c, es[a]);
     let bd = is_dir_entry(c, es[b]);
-    if (ad != bd) {
+    if ad != bd {
       return ad;
     }
   }
-  if (c.reverse) {
+  if c.reverse {
     return key_before(c, es, b, a);
   }
   return key_before(c, es, a, b);
 }
 
 function key_before(c: Cfg, es: Ent[], a: i32, b: i32): bool {
-  if (c.sort_key == sort_name()) {
+  if c.sort_key == sort_name() {
     return es[a].name < es[b].name;
   }
   return cmp_key(c, es[a], es[b]) < 0;
 }
 
 function is_dir_entry(c: Cfg, e: Ent): bool {
-  if (filetype.is_dir(kind_mode(e))) {
+  if filetype.is_dir(kind_mode(e)) {
     return true;
   }
   return e.link_ok && filetype.is_dir(e.link_mode);
 }
 
 function version_before(c: Cfg, es: Ent[], prefixes: i32[], a: i32, b: i32): bool {
-  if (c.dirs_first) {
+  if c.dirs_first {
     let ad = is_dir_entry(c, es[a]);
     let bd = is_dir_entry(c, es[b]);
-    if (ad != bd) {
+    if ad != bd {
       return ad;
     }
   }
   let x = a;
   let y = b;
-  if (c.reverse) {
+  if c.reverse {
     x = b;
     y = a;
   }
   let r = vercmp.compare_text_prefixes(es[x].name, prefixes[x], es[y].name, prefixes[y]);
-  if (r == 0) {
+  if r == 0 {
     return es[x].name < es[y].name;
   }
   return r < 0;
@@ -1112,13 +1112,13 @@ function version_before(c: Cfg, es: Ent[], prefixes: i32[], a: i32, b: i32): boo
 
 function sort_entries(c: Cfg, es: Ent[]): Ent[] {
   let n = es.len();
-  if (n < 2 || c.sort_key == sort_none()) {
+  if n < 2 || c.sort_key == sort_none() {
     return es;
   }
   let prefixes: i32[] = [];
-  if (c.sort_key == sort_version()) {
+  if c.sort_key == sort_version() {
     let i = 0;
-    while (i < n) {
+    while i < n {
       prefixes = prefixes.append(vercmp.text_prefix(es[i].name));
       i += 1;
     }
@@ -1126,34 +1126,34 @@ function sort_entries(c: Cfg, es: Ent[]): Ent[] {
   let src: i32[] = [];
   let dst: i32[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     src = src.append(i);
     dst = dst.append(0);
     i += 1;
   }
   let width = 1;
-  while (width < n) {
+  while width < n {
     let start = 0;
     let at = 0;
-    while (start < n) {
+    while start < n {
       let mid = start + width;
-      if (mid > n) {
+      if mid > n {
         mid = n;
       }
       let end = mid + width;
-      if (end > n) {
+      if end > n {
         end = n;
       }
       let p = start;
       let q = mid;
-      while (p < mid && q < end) {
+      while p < mid && q < end {
         let first = false;
-        if (c.sort_key == sort_version()) {
+        if c.sort_key == sort_version() {
           first = version_before(c, es, prefixes, src[q], src[p]);
         } else {
           first = before(c, es, src[q], src[p]);
         }
-        if (first) {
+        if first {
           dst = dst.with(at, src[q]);
           q += 1;
         } else {
@@ -1162,12 +1162,12 @@ function sort_entries(c: Cfg, es: Ent[]): Ent[] {
         }
         at += 1;
       }
-      while (p < mid) {
+      while p < mid {
         dst = dst.with(at, src[p]);
         p += 1;
         at += 1;
       }
-      while (q < end) {
+      while q < end {
         dst = dst.with(at, src[q]);
         q += 1;
         at += 1;
@@ -1181,7 +1181,7 @@ function sort_entries(c: Cfg, es: Ent[]): Ent[] {
   }
   let out: Ent[] = [];
   let k = 0;
-  while (k < n) {
+  while k < n {
     out = out.append(es[src[k]]);
     k += 1;
   }
@@ -1197,15 +1197,15 @@ function qmark_applies(style: i32): bool {
 function qmark(g: Glyphs, s: string): string {
   let bs: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i] as i32;
-    if (b >= 32 && b < 127) {
+    if b >= 32 && b < 127 {
       bs = bs.append(b as u8);
       i += 1;
       continue;
     }
     let (cp, n) = char_at(g, s, i);
-    if (cp >= 0 && locale.width(g.widths, cp, -1) >= 0) {
+    if cp >= 0 && locale.width(g.widths, cp, -1) >= 0 {
       for j in i..i + n {
         bs = bs.append(s[j]);
       }
@@ -1221,23 +1221,23 @@ function qmark(g: Glyphs, s: string): string {
 // code point is -1 for a byte that starts no character. A tail that is the
 // start of a valid UTF-8 sequence is one character of -1.
 function char_at(g: Glyphs, s: string, i: i32): (i32, i32) {
-  if (g.printable.len() == 0) {
+  if g.printable.len() == 0 {
     return (-1, 1);
   }
   if let Some((cp, n)) = utf8.decode_at(s, i) {
     return (cp, n);
   }
   let b = s[i] as i32;
-  let need = if (b < 0xc2) { 0 } else if (b < 0xe0) { 2 } else if (b < 0xf0) { 3 } else if (b < 0xf5) { 4 } else { 0 };
+  let need = if b < 0xc2 { 0 } else if b < 0xe0 { 2 } else if b < 0xf0 { 3 } else if b < 0xf5 { 4 } else { 0 };
   let rest = s.len() - i;
-  if (need == 0 || rest >= need) {
+  if need == 0 || rest >= need {
     return (-1, 1);
   }
   for j in i + 1..s.len() {
     let c = s[j] as i32;
-    let lo = if (j > i + 1) { 0x80 } else if (b == 0xe0) { 0xa0 } else if (b == 0xf0) { 0x90 } else { 0x80 };
-    let hi = if (j > i + 1) { 0xbf } else if (b == 0xed) { 0x9f } else if (b == 0xf4) { 0x8f } else { 0xbf };
-    if (c < lo || c > hi) {
+    let lo = if j > i + 1 { 0x80 } else if b == 0xe0 { 0xa0 } else if b == 0xf0 { 0x90 } else { 0x80 };
+    let hi = if j > i + 1 { 0xbf } else if b == 0xed { 0x9f } else if b == 0xf4 { 0x8f } else { 0xbf };
+    if c < lo || c > hi {
       return (-1, 1);
     }
   }
@@ -1246,27 +1246,27 @@ function char_at(g: Glyphs, s: string, i: i32): (i32, i32) {
 
 function quoted_name(c: Cfg, name: string): string {
   let extra = "";
-  if (c.qstyle == 7) {
+  if c.qstyle == 7 {
     extra = " ";
   }
   let out = gnu.quote_style_with(name, c.qstyle, extra, c.glyphs.printable);
-  if (c.qmark && qmark_applies(c.qstyle)) {
+  if c.qmark && qmark_applies(c.qstyle) {
     return qmark(c.glyphs, out);
   }
-  if (qmark_applies(c.qstyle) && c.qmark_newline && !c.dired) {
+  if qmark_applies(c.qstyle) && c.qmark_newline && !c.dired {
     return newline_qmark(out);
   }
   return out;
 }
 
 function newline_qmark(s: string): string {
-  if (!s.contains("\n")) {
+  if !s.contains("\n") {
     return s;
   }
   let bs: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
-    if (s[i] as i32 == 10) {
+  while i < s.len() {
+    if s[i] as i32 == 10 {
       bs = bs.append(63 as u8);
     } else {
       bs = bs.append(s[i]);
@@ -1278,33 +1278,33 @@ function newline_qmark(s: string): string {
 
 function quoted_header(c: Cfg, name: string): string {
   let out = gnu.quote_style_with(name, c.qstyle, ":", c.glyphs.printable);
-  if (c.qmark && qmark_applies(c.qstyle)) {
+  if c.qmark && qmark_applies(c.qstyle) {
     return qmark(c.glyphs, out);
   }
   return out;
 }
 
 function indicator(c: Cfg, e: Ent): string {
-  if (c.indicator == ind_none()) {
+  if c.indicator == ind_none() {
     return "";
   }
   let m = kind_mode(e);
-  if (filetype.is_dir(m)) {
+  if filetype.is_dir(m) {
     return "/";
   }
-  if (c.indicator == ind_slash()) {
+  if c.indicator == ind_slash() {
     return "";
   }
-  if (filetype.is_link(m)) {
+  if filetype.is_link(m) {
     return "@";
   }
-  if (filetype.is_fifo(m)) {
+  if filetype.is_fifo(m) {
     return "|";
   }
-  if (filetype.is_sock(m)) {
+  if filetype.is_sock(m) {
     return "=";
   }
-  if (c.indicator == ind_classify() && filetype.is_reg(m) && (m & 0x49 as u32) != 0 as u32) {
+  if c.indicator == ind_classify() && filetype.is_reg(m) && (m & 0x49 as u32) != 0 as u32 {
     return "*";
   }
   return "";
@@ -1312,96 +1312,96 @@ function indicator(c: Cfg, e: Ent): string {
 
 function color_slot(c: Cfg, e: Ent): i32 {
   let p = c.colors;
-  if (filetype.is_link(e.st.mode)) {
-    if (!e.link_ok && (p.link_target || cap_on(p, cap_or()))) {
+  if filetype.is_link(e.st.mode) {
+    if !e.link_ok && (p.link_target || cap_on(p, cap_or())) {
       return cap_or();
     }
-    if (!p.link_target) {
+    if !p.link_target {
       return cap_ln();
     }
   }
   let m = effective_mode(c, e);
-  if (filetype.is_dir(m)) {
+  if filetype.is_dir(m) {
     let sticky = (m & 0x200 as u32) != 0 as u32;
     let other_w = (m & 2 as u32) != 0 as u32;
-    if (sticky && other_w && cap_on(p, cap_tw())) {
+    if sticky && other_w && cap_on(p, cap_tw()) {
       return cap_tw();
     }
-    if (other_w && cap_on(p, cap_ow())) {
+    if other_w && cap_on(p, cap_ow()) {
       return cap_ow();
     }
-    if (sticky && cap_on(p, cap_st())) {
+    if sticky && cap_on(p, cap_st()) {
       return cap_st();
     }
     return cap_di();
   }
-  if (filetype.is_fifo(m)) {
+  if filetype.is_fifo(m) {
     return cap_pi();
   }
-  if (filetype.is_sock(m)) {
+  if filetype.is_sock(m) {
     return cap_so();
   }
-  if (filetype.is_blk(m)) {
+  if filetype.is_blk(m) {
     return cap_bd();
   }
-  if (filetype.is_chr(m)) {
+  if filetype.is_chr(m) {
     return cap_cd();
   }
-  if (!filetype.is_reg(m)) {
+  if !filetype.is_reg(m) {
     return cap_or();
   }
-  if ((m & 0x800 as u32) != 0 as u32 && cap_on(p, cap_su())) {
+  if (m & 0x800 as u32) != 0 as u32 && cap_on(p, cap_su()) {
     return cap_su();
   }
-  if ((m & 0x400 as u32) != 0 as u32 && cap_on(p, cap_sg())) {
+  if (m & 0x400 as u32) != 0 as u32 && cap_on(p, cap_sg()) {
     return cap_sg();
   }
-  if ((m & 0x49 as u32) != 0 as u32 && cap_on(p, cap_ex())) {
+  if (m & 0x49 as u32) != 0 as u32 && cap_on(p, cap_ex()) {
     return cap_ex();
   }
-  if (e.st.nlink > 1 as u32 && cap_on(p, cap_mh())) {
+  if e.st.nlink > 1 as u32 && cap_on(p, cap_mh()) {
     return cap_mh();
   }
   return cap_fi();
 }
 
 function color_code(c: Cfg, e: Ent): (string, bool) {
-  if (!c.color) {
+  if !c.color {
     return ("", false);
   }
   let p = c.colors;
   let slot = color_slot(c, e);
-  if (slot == cap_fi()) {
+  if slot == cap_fi() {
     let i = p.suffix.len() - 1;
-    while (i >= 0) {
-      if (ends_with_fold(e.name, p.suffix[i])) {
+    while i >= 0 {
+      if ends_with_fold(e.name, p.suffix[i]) {
         return (p.suffix_code[i], true);
       }
       i -= 1;
     }
   }
-  if (slot < 0 || !cap_set(p, slot)) {
+  if slot < 0 || !cap_set(p, slot) {
     return ("", false);
   }
   return (p.code[slot], true);
 }
 
 function ends_with_fold(name: string, suffix: string): bool {
-  if (suffix.len() > name.len()) {
+  if suffix.len() > name.len() {
     return false;
   }
   let off = name.len() - suffix.len();
   let i = 0;
-  while (i < suffix.len()) {
+  while i < suffix.len() {
     let x = name[off + i] as i32;
     let y = suffix[i] as i32;
-    if (x >= 65 && x <= 90) {
+    if x >= 65 && x <= 90 {
       x += 32;
     }
-    if (y >= 65 && y <= 90) {
+    if y >= 65 && y <= 90 {
       y += 32;
     }
-    if (x != y) {
+    if x != y {
       return false;
     }
     i += 1;
@@ -1416,10 +1416,10 @@ function osc_end(): string {
 function uri_encode(s: string): string {
   let bs: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i] as i32;
     let plain = b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 45 || b == 46 || b == 95 || b == 126 || b == 47;
-    if (plain) {
+    if plain {
       bs = bs.append(b as u8);
     } else {
       bs = bs.append(37 as u8);
@@ -1432,22 +1432,22 @@ function uri_encode(s: string): string {
 }
 
 function hex_digit_byte(v: i32): u8 {
-  if (v < 10) {
+  if v < 10 {
     return (48 + v) as u8;
   }
   return (87 + v) as u8;
 }
 
 function canonical(path: string): string {
-  match (canon.canonicalize(path, canon.missing(), false)) {
+  match canon.canonicalize(path, canon.missing(), false) {
     Ok(p) => {
       return p;
     },
     Err(_) => {
-      if (path.len() > 0 && path[0] as i32 == 47) {
+      if path.len() > 0 && path[0] as i32 == 47 {
         return path;
       }
-      match (workdir.current()) {
+      match workdir.current() {
         Ok(wd) => {
           return gnu.join_path(wd, path);
         },
@@ -1466,7 +1466,7 @@ function widths_new(): Widths {
 }
 
 pub function dev_major(dev: u64): u64 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return dev >> 24 as u64 & 0xff as u64;
   }
   return linux_dev_major(dev);
@@ -1477,7 +1477,7 @@ function linux_dev_major(dev: u64): u64 {
 }
 
 pub function dev_minor(dev: u64): u64 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return dev & 0xffffff as u64;
   }
   return linux_dev_minor(dev);
@@ -1492,28 +1492,28 @@ function is_device(e: Ent): bool {
 }
 
 function id_names_new(c: Cfg): pwdb.Names {
-  if (c.format != fmt_long() || c.numeric_ids) {
+  if c.format != fmt_long() || c.numeric_ids {
     return pwdb.names_new(false, false);
   }
   return pwdb.names_new(c.show_owner || c.show_author, c.show_group);
 }
 
 function resolve_ids(c: Cfg, n: pwdb.Names, e: Ent): (Ent, pwdb.Names) {
-  if (c.format != fmt_long() || !e.stated) {
+  if c.format != fmt_long() || !e.stated {
     return (e, n);
   }
-  if (c.numeric_ids) {
+  if c.numeric_ids {
     return (Ent { ...e, owner: e.st.uid.to_string(), group: e.st.gid.to_string() }, n);
   }
   let names = n;
   let owner = "";
-  if (c.show_owner || c.show_author) {
+  if c.show_owner || c.show_author {
     let u: (string, pwdb.Names) = names.user(e.st.uid as i64);
     owner = u.0;
     names = u.1;
   }
   let group = "";
-  if (c.show_group) {
+  if c.show_group {
     let g: (string, pwdb.Names) = names.group(e.st.gid as i64);
     group = g.0;
     names = g.1;
@@ -1522,7 +1522,7 @@ function resolve_ids(c: Cfg, n: pwdb.Names, e: Ent): (Ent, pwdb.Names) {
 }
 
 function context_of(e: Ent): string {
-  match (selinux.file_context(ent_path(e), e.followed)) {
+  match selinux.file_context(ent_path(e), e.followed) {
     Ok(ctx) => {
       return ctx;
     },
@@ -1533,7 +1533,7 @@ function context_of(e: Ent): string {
 }
 
 function unit_suffix(u: blocks.Unit): string {
-  if (!u.show_suffix) {
+  if !u.show_suffix {
     return "";
   }
   return blocks.unit_text(u.block_size, u.base, u.with_b);
@@ -1541,7 +1541,7 @@ function unit_suffix(u: blocks.Unit): string {
 
 function render(u: blocks.Unit, numeric: locale.Numeric, n: u64): string {
   let text = blocks.format_size(n, u.block_size, unit_suffix(u), u.human, numeric.point);
-  return if (u.grouping) { locale.grouped(text, numeric).0 } else { text };
+  return if u.grouping { locale.grouped(text, numeric).0 } else { text };
 }
 
 function size_text(c: Cfg, e: Ent): string {
@@ -1555,19 +1555,19 @@ function block_text(c: Cfg, e: Ent): string {
 function time_width(c: Cfg): i32 {
   let a = timefmt.format_bytes(c.nonrecent_fmt, c.zone, c.now, 0 as i64).len();
   let b = timefmt.format_bytes(c.recent_fmt, c.zone, c.now, 0 as i64).len();
-  if (b > a) {
+  if b > a {
     return b;
   }
   return a;
 }
 
 function time_bytes(c: Cfg, e: Ent): u8[] {
-  if (!e.stated || c.time_type == time_birth() && no_birth(e)) {
+  if !e.stated || c.time_type == time_birth() && no_birth(e) {
     return pad_left("?", time_width(c)).bytes();
   }
   let t = ent_time(c, e);
   let recent = c.now - six_months() < t && t <= c.now;
-  if (recent) {
+  if recent {
     return timefmt.format_bytes(c.recent_fmt, c.zone, t, ent_nsec(c, e));
   }
   return timefmt.format_bytes(c.nonrecent_fmt, c.zone, t, ent_nsec(c, e));
@@ -1577,44 +1577,44 @@ function measure(c: Cfg, es: Ent[]): Widths {
   let w = widths_new();
   w = Widths { ...w, time: time_width(c), pad: some_quoted(c, es) };
   let i = 0;
-  while (i < es.len()) {
+  while i < es.len() {
     let e = es[i];
-    if (c.inode) {
+    if c.inode {
       let ino = "?";
-      if (e.stated) {
+      if e.stated {
         ino = e.st.ino.to_string();
       }
       w = Widths { ...w, inode: max_i32(w.inode, ino.len()) };
     }
-    if (c.show_blocks) {
+    if c.show_blocks {
       let blk = "?";
-      if (e.stated) {
+      if e.stated {
         blk = block_text(c, e);
       }
       w = Widths { ...w, blocks: max_i32(w.blocks, blocks.size_columns(c.size_locale, blk)) };
     }
-    if (c.show_context) {
+    if c.show_context {
       w = Widths { ...w, context: max_i32(w.context, e.context.len()) };
     }
-    if (c.format == fmt_long()) {
+    if c.format == fmt_long() {
       let nl = "?";
-      if (e.stated) {
+      if e.stated {
         nl = e.st.nlink.to_string();
       }
       w = Widths { ...w, nlink: max_i32(w.nlink, nl.len()) };
-      if (c.show_owner) {
+      if c.show_owner {
         w = Widths { ...w, owner: max_i32(w.owner, field_or_query(e.stated, e.owner).len()) };
       }
-      if (c.show_group) {
+      if c.show_group {
         w = Widths { ...w, group: max_i32(w.group, field_or_query(e.stated, e.group).len()) };
       }
-      if (c.show_author) {
+      if c.show_author {
         w = Widths { ...w, author: max_i32(w.author, field_or_query(e.stated, e.owner).len()) };
       }
-      if (!e.stated) {
+      if !e.stated {
         w = Widths { ...w, size: max_i32(w.size, 1) };
-      } else if (is_device(e)) {
-        if (target_os() == "darwin") {
+      } else if is_device(e) {
+        if target_os() == "darwin" {
           w = Widths { ...w, major: max_i32(w.major, digits_u64(e.st.rdev as u64 >> 24 as u64 & 0xff as u64)), minor: max_i32(w.minor, digits_u64(e.st.rdev as u64 & 0xffffff as u64)) };
         } else {
           w = Widths { ...w, major: max_i32(w.major, digits_u64(linux_dev_major(e.st.rdev as u64))), minor: max_i32(w.minor, digits_u64(linux_dev_minor(e.st.rdev as u64))) };
@@ -1625,21 +1625,21 @@ function measure(c: Cfg, es: Ent[]): Widths {
     }
     i += 1;
   }
-  if (w.major > 0 || w.minor > 0) {
+  if w.major > 0 || w.minor > 0 {
     w = Widths { ...w, size: max_i32(w.size, w.major + 2 + w.minor) };
   }
   return w;
 }
 
 function field_or_query(stated: bool, s: string): string {
-  if (stated) {
+  if stated {
     return s;
   }
   return "?";
 }
 
 function max_i32(a: i32, b: i32): i32 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -1650,11 +1650,11 @@ function unknown_mode_string(e: Ent): string {
 }
 
 function size_field(c: Cfg, w: Widths, e: Ent): string {
-  if (!e.stated) {
+  if !e.stated {
     return pad_left("?", w.size);
   }
-  if (is_device(e)) {
-    if (target_os() == "darwin") {
+  if is_device(e) {
+    if target_os() == "darwin" {
       return pad_left(pad_left((e.st.rdev as u64 >> 24 as u64 & 0xff as u64).to_string(), w.major) + ", " + pad_left((e.st.rdev as u64 & 0xffffff as u64).to_string(), w.minor), w.size);
     }
     return pad_left(pad_left(linux_dev_major(e.st.rdev as u64).to_string(), w.major) + ", " + pad_left(linux_dev_minor(e.st.rdev as u64).to_string(), w.minor), w.size);
@@ -1665,21 +1665,21 @@ function size_field(c: Cfg, w: Widths, e: Ent): string {
 
 function frills(c: Cfg, w: Widths, e: Ent): string {
   let out = "";
-  if (c.inode) {
+  if c.inode {
     let ino = "?";
-    if (e.stated) {
+    if e.stated {
       ino = e.st.ino.to_string();
     }
     out = out + pad_left(ino, w.inode) + " ";
   }
-  if (c.show_blocks) {
+  if c.show_blocks {
     let blk = "?";
-    if (e.stated) {
+    if e.stated {
       blk = block_text(c, e);
     }
     out = out + pad_left(blk, w.blocks + blk.len() - blocks.size_columns(c.size_locale, blk)) + " ";
   }
-  if (c.show_context && c.format != fmt_long()) {
+  if c.show_context && c.format != fmt_long() {
     out = out + pad_right(e.context, w.context) + " ";
   }
   return out;
@@ -1688,30 +1688,30 @@ function frills(c: Cfg, w: Widths, e: Ent): string {
 function long_prefix(c: Cfg, w: Widths, e: Ent): u8[] {
   let h = buf_new(96);
   buf_push(h, frills(c, w, e));
-  if (e.stated) {
+  if e.stated {
     buf_push(h, filetype.mode_string(e.st.mode));
   } else {
     buf_push(h, unknown_mode_string(e));
   }
   let nl = "?";
-  if (e.stated) {
+  if e.stated {
     nl = e.st.nlink.to_string();
   }
   buf_push(h, " ");
   push_left(h, nl, w.nlink);
-  if (c.show_owner) {
+  if c.show_owner {
     buf_push(h, " ");
     push_field(c, h, field_or_query(e.stated, e.owner), w.owner);
   }
-  if (c.show_group) {
+  if c.show_group {
     buf_push(h, " ");
     push_field(c, h, field_or_query(e.stated, e.group), w.group);
   }
-  if (c.show_author) {
+  if c.show_author {
     buf_push(h, " ");
     push_field(c, h, field_or_query(e.stated, e.owner), w.author);
   }
-  if (c.show_context) {
+  if c.show_context {
     buf_push(h, " ");
     push_right(h, e.context, w.context);
   }
@@ -1728,7 +1728,7 @@ function long_prefix(c: Cfg, w: Widths, e: Ent): u8[] {
 
 function push_pad(h: usize, n: i32): () {
   let i = 0;
-  while (i < n) {
+  while i < n {
     buf_push_byte(h, 32);
     i += 1;
   }
@@ -1745,7 +1745,7 @@ function push_right(h: usize, s: string, w: i32): () {
 }
 
 function push_field(c: Cfg, h: usize, s: string, w: i32): () {
-  if (c.numeric_ids) {
+  if c.numeric_ids {
     push_left(h, s, w);
   } else {
     push_right(h, s, w);
@@ -1764,50 +1764,50 @@ function write_name(c: Cfg, o: Out, p: Paint, e: Ent, colour: (string, bool), te
   let pal = c.colors;
   let has = colour.1;
   let coloured = c.color && (has || cap_on(pal, cap_no()));
-  if (coloured) {
-    if (!paint.started) {
+  if coloured {
+    if !paint.started {
       out = put(out, reset_seq(pal));
       paint = Paint { started: true, used: true };
     }
-    if (cap_on(pal, cap_no()) && has) {
+    if cap_on(pal, cap_no()) && has {
       out = put(out, pal.lc + pal.rc);
     }
-    if (has) {
+    if has {
       out = put(out, wrap_seq(pal, colour.0));
     }
   }
   let body = text;
-  if (hoist) {
+  if hoist {
     out = put(out, slice_unchecked(text, 0, 1) + "");
     body = slice_unchecked(text, 1, text.len() - 1) + "";
   }
-  if (c.hyperlink) {
+  if c.hyperlink {
     out = put(out, "\x1b]8;;file://" + system.host_name() + uri_encode(canonical(ent_path(e))) + osc_end());
   }
-  if (record) {
+  if record {
     out = put_name(c, out, body);
   } else {
     out = put(out, body);
   }
-  if (c.hyperlink) {
+  if c.hyperlink {
     out = put(out, "\x1b]8;;" + osc_end());
   }
-  if (hoist) {
+  if hoist {
     out = put(out, slice_unchecked(text, text.len() - 1, text.len()) + "");
   }
-  if (coloured) {
+  if coloured {
     out = put(out, reset_seq(pal));
   }
   return (out, paint);
 }
 
 function start_entry(c: Cfg, o: Out, p: Paint): (Out, Paint) {
-  if (!c.color || !cap_on(c.colors, cap_no())) {
+  if !c.color || !cap_on(c.colors, cap_no()) {
     return (o, p);
   }
   let out = o;
   let paint = p;
-  if (!paint.started) {
+  if !paint.started {
     out = put(out, reset_seq(c.colors));
     paint = Paint { started: true, used: true };
   }
@@ -1816,7 +1816,7 @@ function start_entry(c: Cfg, o: Out, p: Paint): (Out, Paint) {
 
 function aligns_quotes(c: Cfg): bool {
   let laid_out = c.format == fmt_long() || (c.format == fmt_vertical() || c.format == fmt_across()) && c.width != 0 as i64;
-  if (!laid_out) {
+  if !laid_out {
     return false;
   }
   return c.qstyle == 1 || c.qstyle == 3 || c.qstyle == 6;
@@ -1827,12 +1827,12 @@ function wears_quotes(text: string): bool {
 }
 
 function some_quoted(c: Cfg, es: Ent[]): bool {
-  if (!aligns_quotes(c)) {
+  if !aligns_quotes(c) {
     return false;
   }
   let i = 0;
-  while (i < es.len()) {
-    if (wears_quotes(quoted_name(c, es[i].name))) {
+  while i < es.len() {
+    if wears_quotes(quoted_name(c, es[i].name)) {
       return true;
     }
     i += 1;
@@ -1844,23 +1844,23 @@ function emit_name(c: Cfg, o: Out, p: Paint, e: Ent, long: bool, pad: bool): (Ou
   let text = quoted_name(c, e.name);
   let lead = o;
   let quoted = wears_quotes(text);
-  if (pad && !quoted) {
+  if pad && !quoted {
     lead = put(lead, " ");
   }
   let r: (Out, Paint) = write_name(c, lead, p, e, color_code(c, e), text, true, c.hyperlink && pad && quoted);
   let out = r.0;
   let paint = r.1;
-  if (!long || !filetype.is_link(kind_mode(e))) {
+  if !long || !filetype.is_link(kind_mode(e)) {
     out = put(out, indicator(c, e));
   }
-  if (long && e.has_target) {
+  if long && e.has_target {
     out = put(out, " -> ");
     let target = ent_new(e.target, ".");
-    if (e.link_ok) {
+    if e.link_ok {
       target = Ent { ...target, st: FileStat { ...e.st, mode: e.link_mode }, stated: true };
     }
     let code: (string, bool) = color_code(c, target);
-    if (!e.link_ok && cap_set(c.colors, cap_mi())) {
+    if !e.link_ok && cap_set(c.colors, cap_mi()) {
       code = (c.colors.code[cap_mi()], true);
     }
     let t: (Out, Paint) = write_name(c, out, paint, target, code, quoted_name(c, e.target), false, false);
@@ -1874,23 +1874,23 @@ function emit_name(c: Cfg, o: Out, p: Paint, e: Ent, long: bool, pad: bool): (Ou
 function display_len(c: Cfg, w: Widths, e: Ent): u64 {
   let text = quoted_name(c, e.name);
   let pad = 0;
-  if (w.pad && !wears_quotes(text)) {
+  if w.pad && !wears_quotes(text) {
     pad = 1;
   }
   let prefix = 0;
-  if (c.inode) {
+  if c.inode {
     prefix = prefix + w.inode + 1;
-    if (!e.stated) {
+    if !e.stated {
       prefix -= 1;
     }
   }
-  if (c.show_blocks) {
+  if c.show_blocks {
     prefix = prefix + w.blocks + 1;
-    if (!e.stated) {
+    if !e.stated {
       prefix -= 1;
     }
   }
-  if (c.show_context && c.format != fmt_long()) {
+  if c.show_context && c.format != fmt_long() {
     prefix = prefix + w.context + 1;
   }
   return prefix as u64 + pad as u64 + printable_width(c.glyphs, text) + indicator(c, e).len() as u64;
@@ -1903,14 +1903,14 @@ function display_len(c: Cfg, w: Widths, e: Ent): u64 {
 function printable_width(g: Glyphs, s: string): u64 {
   let n = 0u64;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i] as i32;
-    if (b >= 32 && b < 127) {
+    if b >= 32 && b < 127 {
       n += 1u64;
       i += 1;
       continue;
     }
-    if (g.printable.len() == 0) {
+    if g.printable.len() == 0 {
       i += 1;
       continue;
     }
@@ -1918,7 +1918,7 @@ function printable_width(g: Glyphs, s: string): u64 {
       return unknown_width();
     };
     let w = locale.width(g.widths, cp, -1);
-    if (w < 0) {
+    if w < 0 {
       return unknown_width();
     }
     n += w as u64;
@@ -1936,27 +1936,27 @@ function unknown_width(): u64 {
 // a + b, or None when the sum does not fit, as ckd_add tests it.
 function checked_add(a: u64, b: u64): Option[u64] {
   let sum = a + b;
-  return if (sum < a) { None } else { Some(sum) };
+  return if sum < a { None } else { Some(sum) };
 }
 
 function column_count(lens: u64[], by_columns: bool, width: u64): i32 {
   let n = lens.len();
   let floor = min_column_width() as u64;
   let max_cols = width / floor;
-  if (width % floor != 0u64) {
+  if width % floor != 0u64 {
     max_cols += 1u64;
   }
-  if (max_cols > n as u64) {
+  if max_cols > n as u64 {
     max_cols = n as u64;
   }
-  if (max_cols < 1u64) {
+  if max_cols < 1u64 {
     max_cols = 1u64;
   }
   let cols = max_cols as i32;
-  while (cols > 1) {
+  while cols > 1 {
     let widths: u64[] = [];
     let i = 0;
-    while (i < cols) {
+    while i < cols {
       widths = widths.append(floor);
       i += 1;
     }
@@ -1964,20 +1964,20 @@ function column_count(lens: u64[], by_columns: bool, width: u64): i32 {
     let rows = (n + cols - 1) / cols;
     let fits = true;
     let f = 0;
-    while (f < n) {
+    while f < n {
       let idx = 0;
-      if (by_columns) {
+      if by_columns {
         idx = f / rows;
       } else {
         idx = f % cols;
       }
       let want = lens[f];
-      if (idx != cols - 1) {
+      if idx != cols - 1 {
         want += 2u64;
       }
-      if (widths[idx] < want) {
+      if widths[idx] < want {
         total += want - widths[idx];
-        if (total > width) {
+        if total > width {
           fits = false;
           break;
         }
@@ -1985,7 +1985,7 @@ function column_count(lens: u64[], by_columns: bool, width: u64): i32 {
       }
       f += 1;
     }
-    if (fits) {
+    if fits {
       return cols;
     }
     cols -= 1;
@@ -1997,26 +1997,26 @@ function column_widths(lens: u64[], cols: i32, by_columns: bool): u64[] {
   let n = lens.len();
   let w: u64[] = [];
   let i = 0;
-  while (i < cols) {
+  while i < cols {
     w = w.append(min_column_width() as u64);
     i += 1;
   }
   let rows = (n + cols - 1) / cols;
   let f = 0;
-  while (f < n) {
+  while f < n {
     let idx = 0;
-    if (by_columns) {
-      if (rows > 0) {
+    if by_columns {
+      if rows > 0 {
         idx = f / rows;
       }
     } else {
       idx = f % cols;
     }
     let want = lens[f];
-    if (idx != cols - 1) {
+    if idx != cols - 1 {
       want += 2u64;
     }
-    if (w[idx] < want) {
+    if w[idx] < want {
       w = w.with(idx, want);
     }
     f += 1;
@@ -2027,7 +2027,7 @@ function column_widths(lens: u64[], cols: i32, by_columns: bool): u64[] {
 function column_start(w: u64[], col: i32): u64 {
   let s = 0u64;
   let i = 0;
-  while (i < col) {
+  while i < col {
     s += w[i];
     i += 1;
   }
@@ -2035,7 +2035,7 @@ function column_start(w: u64[], col: i32): u64 {
 }
 
 function eol(c: Cfg): string {
-  if (c.zero) {
+  if c.zero {
     return "\x00";
   }
   return "\n";
@@ -2045,7 +2045,7 @@ function emit_single(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths): (Out, Pain
   let out = o;
   let paint = p;
   let i = 0;
-  while (i < es.len()) {
+  while i < es.len() {
     let open: (Out, Paint) = start_entry(c, out, paint);
     out = put(open.0, frills(c, w, es[i]));
     paint = open.1;
@@ -2062,7 +2062,7 @@ function emit_long(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths): (Out, Paint)
   let out = o;
   let paint = p;
   let i = 0;
-  while (i < es.len()) {
+  while i < es.len() {
     out = dired_indent(c, out);
     let open: (Out, Paint) = start_entry(c, out, paint);
     out = put_bytes(open.0, long_prefix(c, w, es[i]));
@@ -2082,21 +2082,21 @@ function emit_separated(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, sep: str
   let width = c.width as u64;
   let pos = 0u64;
   let i = 0;
-  while (i < es.len()) {
+  while i < es.len() {
     let len = 0u64;
-    if (width != 0u64) {
+    if width != 0u64 {
       len = display_len(c, w, es[i]);
     }
-    if (i > 0) {
+    if i > 0 {
       out = put(out, sep);
-      let gap = if (sep == "," && i < es.len() - 1) { 3u64 } else { 2u64 };
+      let gap = if sep == "," && i < es.len() - 1 { 3u64 } else { 2u64 };
       let fits = width == 0u64;
       if let Some(at) = checked_add(gap, pos) {
         if let Some(end) = checked_add(at, len) {
           fits = fits || end <= width;
         }
       }
-      if (fits) {
+      if fits {
         pos += 2u64;
         out = put(out, " ");
       } else {
@@ -2113,7 +2113,7 @@ function emit_separated(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, sep: str
     pos += len;
     i += 1;
   }
-  if (es.len() > 0) {
+  if es.len() > 0 {
     out = put(out, eol(c));
   }
   return (out, paint);
@@ -2121,12 +2121,12 @@ function emit_separated(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, sep: str
 
 function emit_columns(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, by_columns: bool): (Out, Paint) {
   let n = es.len();
-  if (c.width == 0 as i64) {
+  if c.width == 0 as i64 {
     return emit_separated(c, o, p, es, w, " ");
   }
   let lens: u64[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     lens = lens.append(display_len(c, w, es[i]));
     i += 1;
   }
@@ -2136,17 +2136,17 @@ function emit_columns(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, by_columns
   let out = o;
   let paint = p;
   let r = 0;
-  while (r < rows) {
+  while r < rows {
     let pos = 0u64;
     let col = 0;
-    while (col < cols) {
+    while col < cols {
       let idx = 0;
-      if (by_columns) {
+      if by_columns {
         idx = col * rows + r;
       } else {
         idx = r * cols + col;
       }
-      if (idx >= n) {
+      if idx >= n {
         break;
       }
       let start = column_start(cw, col);
@@ -2171,16 +2171,16 @@ function emit_entries(c: Cfg, o: Out, p: Paint, es: Ent[]): (Out, Paint) {
 }
 
 function emit_measured(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths): (Out, Paint) {
-  if (es.len() == 0) {
+  if es.len() == 0 {
     return (o, p);
   }
-  if (c.format == fmt_long()) {
+  if c.format == fmt_long() {
     return emit_long(c, o, p, es, w);
   }
-  if (c.format == fmt_single()) {
+  if c.format == fmt_single() {
     return emit_single(c, o, p, es, w);
   }
-  if (c.format == fmt_commas()) {
+  if c.format == fmt_commas() {
     return emit_separated(c, o, p, es, w, ",");
   }
   return emit_columns(c, o, p, es, w, c.format == fmt_vertical());
@@ -2189,8 +2189,8 @@ function emit_measured(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths): (Out, Pa
 function emit_total(c: Cfg, o: Out, es: Ent[]): Out {
   let sum = 0 as i64;
   let i = 0;
-  while (i < es.len()) {
-    if (es[i].stated) {
+  while i < es.len() {
+    if es[i].stated {
       sum += es[i].st.blocks;
     }
     i += 1;
@@ -2201,7 +2201,7 @@ function emit_total(c: Cfg, o: Out, es: Ent[]): Out {
 }
 
 function hidden(c: Cfg, name: string): bool {
-  if (c.ignore_mode != ignore_default()) {
+  if c.ignore_mode != ignore_default() {
     return false;
   }
   return name.len() > 0 && name[0] as i32 == 46;
@@ -2209,8 +2209,8 @@ function hidden(c: Cfg, name: string): bool {
 
 function matches_any(pats: string[], name: string): bool {
   let i = 0;
-  while (i < pats.len()) {
-    if (fnmatch.fnmatch(pats[i], name)) {
+  while i < pats.len() {
+    if fnmatch.fnmatch(pats[i], name) {
       return true;
     }
     i += 1;
@@ -2219,20 +2219,20 @@ function matches_any(pats: string[], name: string): bool {
 }
 
 function ignored(c: Cfg, name: string): bool {
-  if (c.ignore_backups && name.len() > 0 && name[name.len() - 1] as i32 == 126) {
+  if c.ignore_backups && name.len() > 0 && name[name.len() - 1] as i32 == 126 {
     return true;
   }
-  if (matches_any(c.ignores, name)) {
+  if matches_any(c.ignores, name) {
     return true;
   }
-  if (c.ignore_mode == ignore_default() && matches_any(c.hides, name)) {
+  if c.ignore_mode == ignore_default() && matches_any(c.hides, name) {
     return true;
   }
   return false;
 }
 
 function attach(dir: string, name: string): string {
-  if (dir == ".") {
+  if dir == "." {
     return name;
   }
   return gnu.join_path(dir, name);
@@ -2246,29 +2246,29 @@ function dir_entries(c: Cfg, o: Out, path: string, seed: pwdb.Names, read: DirEn
   let out = o;
   let list: Ent[] = [];
   for d in read {
-    if (hidden(c, d.name) || ignored(c, d.name)) {
+    if hidden(c, d.name) || ignored(c, d.name) {
       continue;
     }
     list = list.append(Ent { ...ent_new(d.name, path), dkind: d.kind });
   }
-  if (!needs_stat(c)) {
+  if !needs_stat(c) {
     return (list, out, seed);
   }
   let ids = seed;
   let filled: Ent[] = [];
   let k = 0;
-  while (k < list.len()) {
-    if (!stat_needed(c, list[k])) {
+  while k < list.len() {
+    if !stat_needed(c, list[k]) {
       filled = filled.append(list[k]);
       k += 1;
       continue;
     }
     let r: (Ent, bool, string) = stat_entry(c, list[k], false);
     let e = r.0;
-    if (!r.1) {
+    if !r.1 {
       let at = ent_path(e);
       out = fail(out, "cannot access " + gnu.quotea(at) + ": " + r.2, status_minor());
-      match (lstat(at)) {
+      match lstat(at) {
         Ok(s) => {
           e = Ent { ...e, link_mode: s.mode };
         },
@@ -2289,8 +2289,8 @@ struct State { out: Out, paint: Paint, wrote: bool, queue: Pending[], names: pwd
 
 function dir_header(c: Cfg, st: State, path: string, header: bool): State {
   let state = st;
-  if (header) {
-    if (state.wrote) {
+  if header {
+    if state.wrote {
       state = State { ...state, out: put(state.out, "\n") };
     }
     let h = dired_indent(c, state.out);
@@ -2302,7 +2302,7 @@ function dir_header(c: Cfg, st: State, path: string, header: bool): State {
 
 // The entries of a directory that holds a name that is not UTF-8.
 function byte_entries(c: Cfg, path: string): Result[DirEntry[], IoError] {
-  let read = if (c.ignore_mode == ignore_minimal()) { read_dir_ino_all_bytes(path) } else { read_dir_ino_bytes(path) };
+  let read = if c.ignore_mode == ignore_minimal() { read_dir_ino_all_bytes(path) } else { read_dir_ino_bytes(path) };
   let entries: DirEntry[] = [];
   for e in read? {
     entries = entries.append(DirEntry { name: unsafe { string_from_bytes_unchecked(e.name) }, ino: e.ino, kind: e.kind });
@@ -2311,12 +2311,12 @@ function byte_entries(c: Cfg, path: string): Result[DirEntry[], IoError] {
 }
 
 function list_dir(c: Cfg, st: State, p: Pending, header: bool): State {
-  let read = if (c.ignore_mode == ignore_minimal()) { read_dir_ino_all(p.path) } else { read_dir_ino(p.path) };
-  let entries = match (read) {
+  let read = if c.ignore_mode == ignore_minimal() { read_dir_ino_all(p.path) } else { read_dir_ino(p.path) };
+  let entries = match read {
     Ok(es) => es,
     Err(e) => {
       let bytes = if let InvalidUtf8(_) = e { byte_entries(c, p.path) } else { Err(e) };
-      match (bytes) {
+      match bytes {
         Ok(es) => es,
         Err(e2) => { return State { ...st, out: fail(st.out, "cannot open directory " + gnu.quotea(p.path) + ": " + gnu.io_error_text(e2), status_minor()) }; },
       }
@@ -2326,26 +2326,26 @@ function list_dir(c: Cfg, st: State, p: Pending, header: bool): State {
   let es = r.0;
   let state = dir_header(c, State { ...st, out: r.1, names: r.2 }, p.path, header);
   es = sort_entries(c, es);
-  if (c.format == fmt_long() || c.show_blocks) {
+  if c.format == fmt_long() || c.show_blocks {
     state = State { ...state, out: emit_total(c, state.out, es) };
   }
   let e: (Out, Paint) = emit_entries(c, state.out, state.paint, es);
   state = State { ...state, out: e.0, paint: e.1 };
-  if (!c.recursive) {
+  if !c.recursive {
     return state;
   }
   let subs: Pending[] = [];
   let i = 0;
-  while (i < es.len()) {
+  while i < es.len() {
     let ent = es[i];
-    if (filetype.is_dir(kind_mode(ent)) && ent.name != "." && ent.name != "..") {
+    if filetype.is_dir(kind_mode(ent)) && ent.name != "." && ent.name != ".." {
       subs = subs.append(Pending { path: gnu.join_path(p.path, ent.name) });
     }
     i += 1;
   }
   let q = subs;
   let k = 0;
-  while (k < state.queue.len()) {
+  while k < state.queue.len() {
     q = q.append(state.queue[k]);
     k += 1;
   }
@@ -2360,15 +2360,15 @@ function run_operands(c: Cfg, o: Out, operands: string[]): Out {
   let ids = id_names_new(c);
   let explicit = operands.len() > 0;
   let args = operands;
-  if (!explicit) {
+  if !explicit {
     args = ["."];
   }
   let i = 0;
-  while (i < args.len()) {
+  while i < args.len() {
     let arg = args[i];
     let e = ent_new(arg, ".");
     let r: (Ent, bool, string) = stat_entry(c, e, true);
-    if (!r.1) {
+    if !r.1 {
       out = fail(out, "cannot access " + gnu.quotea(arg) + ": " + r.2, status_usage());
       i += 1;
       continue;
@@ -2381,9 +2381,9 @@ function run_operands(c: Cfg, o: Out, operands: string[]): Out {
   every = sort_entries(c, every);
   let operand_widths = measure(c, every);
   let k2 = 0;
-  while (k2 < every.len()) {
+  while k2 < every.len() {
     let got = every[k2];
-    if (filetype.is_dir(got.st.mode) && !c.immediate_dirs) {
+    if filetype.is_dir(got.st.mode) && !c.immediate_dirs {
       dirs = dirs.append(Pending { path: got.name });
     } else {
       files = files.append(got);
@@ -2391,16 +2391,16 @@ function run_operands(c: Cfg, o: Out, operands: string[]): Out {
     k2 += 1;
   }
   let state = State { out: out, paint: paint_new(), wrote: false, queue: dirs, names: ids };
-  if (files.len() > 0) {
+  if files.len() > 0 {
     let fe: (Out, Paint) = emit_measured(c, state.out, state.paint, files, operand_widths);
     state = State { ...state, out: fe.0, paint: fe.1, wrote: true };
   }
   let header = state.wrote || c.recursive || args.len() > 1 || dirs.len() > 1;
-  while (state.queue.len() > 0) {
+  while state.queue.len() > 0 {
     let next = state.queue[0];
     let rest: Pending[] = [];
     let k = 1;
-    while (k < state.queue.len()) {
+    while k < state.queue.len() {
       rest = rest.append(state.queue[k]);
       k += 1;
     }
@@ -2409,14 +2409,14 @@ function run_operands(c: Cfg, o: Out, operands: string[]): Out {
     header = true;
   }
   let done = state.out;
-  if (c.color && state.paint.used && (c.colors.lc != "\x1b[" || c.colors.rc != "m")) {
+  if c.color && state.paint.used && (c.colors.lc != "\x1b[" || c.colors.rc != "m") {
     done = put(done, c.colors.lc + c.colors.rc);
   }
-  if (c.dired) {
-    if (done.names.len() > 0) {
+  if c.dired {
+    if done.names.len() > 0 {
       done = put(done, dired_line("//DIRED//", done.names));
     }
-    if (done.subs.len() > 0) {
+    if done.subs.len() > 0 {
       done = put(done, dired_line("//SUBDIRED//", done.subs));
     }
     done = put(done, "//DIRED-OPTIONS// --quoting-style=" + gnu.quoting_style_names()[c.qstyle] + "\n");
@@ -2427,7 +2427,7 @@ function run_operands(c: Cfg, o: Out, operands: string[]): Out {
 function dired_line(tag: string, offs: i64[]): string {
   let out = tag;
   let i = 0;
-  while (i < offs.len()) {
+  while i < offs.len() {
     out = out + " " + offs[i].to_string();
     i += 1;
   }
@@ -2435,36 +2435,36 @@ function dired_line(tag: string, offs: i64[]): string {
 }
 
 function apply_time_style(c: Cfg, spec: string, from_env: bool): Cfg {
-  if (spec.len() > 0 && spec[0] as i32 == 43) {
+  if spec.len() > 0 && spec[0] as i32 == 43 {
     let body = slice_unchecked(spec, 1, spec.len()) + "";
     let parts = body.lines();
-    if (parts.len() > 2) {
+    if parts.len() > 2 {
       gnu.error("invalid time style format " + gnu.quote(body));
       exit(status_usage());
     }
-    if (parts.len() == 2) {
+    if parts.len() == 2 {
       return Cfg { ...c, nonrecent_fmt: timefmt.compile(parts[0]), recent_fmt: timefmt.compile(parts[1]) };
     }
     let f = timefmt.compile(body);
     return Cfg { ...c, nonrecent_fmt: f, recent_fmt: f };
   }
   let name = spec;
-  if (name.starts_with("posix-")) {
+  if name.starts_with("posix-") {
     name = slice_unchecked(name, 6, name.len()) + "";
-    if (name == "full-iso" || name == "long-iso" || name == "iso" || name == "locale") {
+    if name == "full-iso" || name == "long-iso" || name == "iso" || name == "locale" {
       return c;
     }
   }
-  if (name == "full-iso") {
+  if name == "full-iso" {
     return Cfg { ...c, nonrecent_fmt: timefmt.compile("%Y-%m-%d %H:%M:%S.%N %z"), recent_fmt: timefmt.compile("%Y-%m-%d %H:%M:%S.%N %z") };
   }
-  if (name == "long-iso") {
+  if name == "long-iso" {
     return Cfg { ...c, nonrecent_fmt: timefmt.compile("%Y-%m-%d %H:%M"), recent_fmt: timefmt.compile("%Y-%m-%d %H:%M") };
   }
-  if (name == "iso") {
+  if name == "iso" {
     return Cfg { ...c, nonrecent_fmt: timefmt.compile("%Y-%m-%d "), recent_fmt: timefmt.compile("%m-%d %H:%M") };
   }
-  if (name == "locale") {
+  if name == "locale" {
     return c;
   }
   gnu.error("invalid argument " + gnu.quote(spec) + " for 'time style'");
@@ -2550,17 +2550,17 @@ function when_values(): i32[] {
 }
 
 function parse_when(m: gnu.OptMatch, option: string): i32 {
-  if (!m.has_value) {
+  if !m.has_value {
     return when_always();
   }
   return gnu.argmatch_valued(m.value, when_names(), when_values(), option);
 }
 
 function when_on(w: i32): bool {
-  if (w == when_always()) {
+  if w == when_always() {
     return true;
   }
-  if (w == when_never()) {
+  if w == when_never() {
     return false;
   }
   return terminal.is_terminal(1);
@@ -2597,39 +2597,39 @@ function indicator_names(): string[] {
 function parse_ulong0(spec: string): (i64, bool) {
   let n = spec.len();
   let i = 0;
-  while (i < n && gnu.is_blank(spec[i] as i32)) {
+  while i < n && gnu.is_blank(spec[i] as i32) {
     i += 1;
   }
-  if (i < n && spec[i] as i32 == 43) {
+  if i < n && spec[i] as i32 == 43 {
     i += 1;
   }
-  if (i >= n) {
+  if i >= n {
     return (0 as i64, false);
   }
   let base = 10 as i64;
-  if (spec[i] as i32 == 48) {
-    if (i + 1 < n && (spec[i + 1] as i32 == 120 || spec[i + 1] as i32 == 88)) {
+  if spec[i] as i32 == 48 {
+    if i + 1 < n && (spec[i + 1] as i32 == 120 || spec[i + 1] as i32 == 88) {
       base = 16 as i64;
       i += 2;
-      if (i >= n) {
+      if i >= n {
         return (0 as i64, false);
       }
     } else {
       base = 8 as i64;
       i += 1;
-      if (i >= n) {
+      if i >= n {
         return (0 as i64, true);
       }
     }
   }
   let v = 0 as i64;
-  while (i < n) {
+  while i < n {
     let d = hex_value(spec[i] as i32);
-    if (d < 0 || d as i64 >= base) {
+    if d < 0 || d as i64 >= base {
       return (0 as i64, false);
     }
     v = v * base + d as i64;
-    if (v > 2147483647 as i64) {
+    if v > 2147483647 as i64 {
       v = 2147483647 as i64;
     }
     i += 1;
@@ -2639,7 +2639,7 @@ function parse_ulong0(spec: string): (i64, bool) {
 
 function parse_count(spec: string, what: string): i64 {
   let r: (i64, bool) = parse_ulong0(spec);
-  if (!r.1) {
+  if !r.1 {
     gnu.error("invalid " + what + ": " + gnu.quote(spec));
     exit(status_usage());
   }
@@ -2749,160 +2749,160 @@ function scan(argv: string[], start: Cfg): Scan {
   let block_spec_seen = false;
   let time_style = "";
   let time_style_seen = false;
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == op_all()) {
+        if m.id == op_all() {
           c = Cfg { ...c, ignore_mode: ignore_minimal() };
-        } else if (m.id == op_almost_all()) {
+        } else if m.id == op_almost_all() {
           c = Cfg { ...c, ignore_mode: ignore_dot_and_dotdot() };
-        } else if (m.id == op_author()) {
+        } else if m.id == op_author() {
           c = Cfg { ...c, show_author: true };
-        } else if (m.id == op_escape()) {
+        } else if m.id == op_escape() {
           c = Cfg { ...c, qstyle: 7 };
-        } else if (m.id == op_literal()) {
+        } else if m.id == op_literal() {
           c = Cfg { ...c, qstyle: 0 };
-        } else if (m.id == op_quote_name()) {
+        } else if m.id == op_quote_name() {
           c = Cfg { ...c, qstyle: 5 };
-        } else if (m.id == op_quoting()) {
+        } else if m.id == op_quoting() {
           c = Cfg { ...c, qstyle: gnu.argmatch(m.value, gnu.quoting_style_names(), "--quoting-style") };
-        } else if (m.id == op_hide_control()) {
+        } else if m.id == op_hide_control() {
           c = Cfg { ...c, qmark: true };
           hide_opt = 1;
-        } else if (m.id == op_show_control()) {
+        } else if m.id == op_show_control() {
           c = Cfg { ...c, qmark: false };
           hide_opt = 0;
-        } else if (m.id == op_directory()) {
+        } else if m.id == op_directory() {
           c = Cfg { ...c, immediate_dirs: true };
-        } else if (m.id == op_dired()) {
+        } else if m.id == op_dired() {
           c = Cfg { ...c, dired: true };
           format_opt = fmt_long();
           link_when = when_never();
-        } else if (m.id == op_full_time()) {
+        } else if m.id == op_full_time() {
           format_opt = fmt_long();
           time_style = "full-iso";
           time_style_seen = true;
-        } else if (m.id == op_group_dirs()) {
+        } else if m.id == op_group_dirs() {
           c = Cfg { ...c, dirs_first: true };
-        } else if (m.id == op_human()) {
+        } else if m.id == op_human() {
           c = Cfg { ...c, fsize: blocks.human_unit(1024 as u64), bsize: blocks.human_unit(1024 as u64) };
           block_spec_seen = true;
-        } else if (m.id == op_si()) {
+        } else if m.id == op_si() {
           c = Cfg { ...c, fsize: blocks.human_unit(1000 as u64), bsize: blocks.human_unit(1000 as u64) };
           block_spec_seen = true;
-        } else if (m.id == op_block_size()) {
+        } else if m.id == op_block_size() {
           let n = blocks.parse_num(m.value, false, true, false);
-          if (n.status != blocks.size_ok()) {
+          if n.status != blocks.size_ok() {
             blocks.die_size_with(n.status, "--block-size", m.value, status_usage());
           }
           c = Cfg { ...c, fsize: blocks.unit_from(n), bsize: blocks.unit_from(n) };
           block_spec_seen = true;
-        } else if (m.id == op_kibibytes()) {
+        } else if m.id == op_kibibytes() {
           kibibytes = true;
-        } else if (m.id == op_inode()) {
+        } else if m.id == op_inode() {
           c = Cfg { ...c, inode: true };
-        } else if (m.id == op_size()) {
+        } else if m.id == op_size() {
           c = Cfg { ...c, show_blocks: true };
-        } else if (m.id == op_numeric()) {
+        } else if m.id == op_numeric() {
           c = Cfg { ...c, numeric_ids: true };
           format_opt = fmt_long();
-        } else if (m.id == op_no_group()) {
+        } else if m.id == op_no_group() {
           c = Cfg { ...c, show_group: false };
-        } else if (m.id == op_no_owner()) {
+        } else if m.id == op_no_owner() {
           c = Cfg { ...c, show_owner: false };
           format_opt = fmt_long();
-        } else if (m.id == op_no_group_long()) {
+        } else if m.id == op_no_group_long() {
           c = Cfg { ...c, show_group: false };
           format_opt = fmt_long();
-        } else if (m.id == op_reverse()) {
+        } else if m.id == op_reverse() {
           c = Cfg { ...c, reverse: true };
-        } else if (m.id == op_recursive()) {
+        } else if m.id == op_recursive() {
           c = Cfg { ...c, recursive: true };
-        } else if (m.id == op_width()) {
+        } else if m.id == op_width() {
           c = Cfg { ...c, width: parse_count(m.value, "line width") };
           width_seen = true;
-        } else if (m.id == op_tabsize()) {
+        } else if m.id == op_tabsize() {
           c = Cfg { ...c, tabsize: parse_count(m.value, "tab size") };
-        } else if (m.id == op_ignore_backups()) {
+        } else if m.id == op_ignore_backups() {
           c = Cfg { ...c, ignore_backups: true };
-        } else if (m.id == op_ignore()) {
+        } else if m.id == op_ignore() {
           c = Cfg { ...c, ignores: c.ignores.append(m.value) };
-        } else if (m.id == op_hide()) {
+        } else if m.id == op_hide() {
           c = Cfg { ...c, hides: c.hides.append(m.value) };
-        } else if (m.id == op_classify()) {
-          if (when_on(parse_when(m, "--classify"))) {
+        } else if m.id == op_classify() {
+          if when_on(parse_when(m, "--classify")) {
             c = Cfg { ...c, indicator: ind_classify() };
           } else {
             c = Cfg { ...c, indicator: ind_none() };
           }
-        } else if (m.id == op_file_type()) {
+        } else if m.id == op_file_type() {
           c = Cfg { ...c, indicator: ind_file_type() };
-        } else if (m.id == op_slash()) {
+        } else if m.id == op_slash() {
           c = Cfg { ...c, indicator: ind_slash() };
-        } else if (m.id == op_indicator()) {
+        } else if m.id == op_indicator() {
           c = Cfg { ...c, indicator: gnu.argmatch(m.value, indicator_names(), "--indicator-style") };
-        } else if (m.id == op_deref()) {
+        } else if m.id == op_deref() {
           c = Cfg { ...c, deref: deref_all() };
           deref_seen = true;
-        } else if (m.id == op_deref_cmd()) {
+        } else if m.id == op_deref_cmd() {
           c = Cfg { ...c, deref: deref_cmd() };
           deref_seen = true;
-        } else if (m.id == op_deref_cmd_dir()) {
+        } else if m.id == op_deref_cmd_dir() {
           c = Cfg { ...c, deref: deref_cmd_dir() };
           deref_seen = true;
-        } else if (m.id == op_format()) {
+        } else if m.id == op_format() {
           format_opt = gnu.argmatch_valued(m.value, format_names(), format_values(), "--format");
-        } else if (m.id == op_long()) {
+        } else if m.id == op_long() {
           format_opt = fmt_long();
-        } else if (m.id == op_one()) {
-          if (format_opt != fmt_long()) {
+        } else if m.id == op_one() {
+          if format_opt != fmt_long() {
             format_opt = fmt_single();
           }
-        } else if (m.id == op_many()) {
+        } else if m.id == op_many() {
           format_opt = fmt_vertical();
-        } else if (m.id == op_across()) {
+        } else if m.id == op_across() {
           format_opt = fmt_across();
-        } else if (m.id == op_commas()) {
+        } else if m.id == op_commas() {
           format_opt = fmt_commas();
-        } else if (m.id == op_sort()) {
+        } else if m.id == op_sort() {
           sort_opt = gnu.argmatch_valued(m.value, sort_names(), sort_values(), "--sort");
-        } else if (m.id == op_sort_time()) {
+        } else if m.id == op_sort_time() {
           sort_opt = sort_time();
-        } else if (m.id == op_sort_size()) {
+        } else if m.id == op_sort_size() {
           sort_opt = sort_size();
-        } else if (m.id == op_sort_none()) {
+        } else if m.id == op_sort_none() {
           sort_opt = sort_none();
-        } else if (m.id == op_sort_version()) {
+        } else if m.id == op_sort_version() {
           sort_opt = sort_version();
-        } else if (m.id == op_sort_ext()) {
+        } else if m.id == op_sort_ext() {
           sort_opt = sort_ext();
-        } else if (m.id == op_unsorted_all()) {
+        } else if m.id == op_unsorted_all() {
           c = Cfg { ...c, ignore_mode: ignore_minimal() };
           sort_opt = sort_none();
-        } else if (m.id == op_time()) {
+        } else if m.id == op_time() {
           c = Cfg { ...c, time_type: gnu.argmatch_valued(m.value, time_names(), time_values(), "--time") };
           explicit_time = true;
-        } else if (m.id == op_ctime()) {
+        } else if m.id == op_ctime() {
           c = Cfg { ...c, time_type: time_ctime() };
           explicit_time = true;
-        } else if (m.id == op_atime()) {
+        } else if m.id == op_atime() {
           c = Cfg { ...c, time_type: time_atime() };
           explicit_time = true;
-        } else if (m.id == op_time_style()) {
+        } else if m.id == op_time_style() {
           time_style = m.value;
           time_style_seen = true;
-        } else if (m.id == op_zero()) {
+        } else if m.id == op_zero() {
           c = Cfg { ...c, zero: true, qmark: false, qstyle: 0 };
-          if (format_opt != fmt_long()) {
+          if format_opt != fmt_long() {
             format_opt = fmt_single();
           }
-        } else if (m.id == op_color()) {
+        } else if m.id == op_color() {
           color_when = parse_when(m, "--color");
-        } else if (m.id == op_hyperlink()) {
+        } else if m.id == op_hyperlink() {
           link_when = parse_when(m, "--hyperlink");
-        } else if (m.id == op_context()) {
+        } else if m.id == op_context() {
           c = Cfg { ...c, show_context: true };
         }
       },
@@ -2911,54 +2911,54 @@ function scan(argv: string[], start: Cfg): Scan {
       }
     }
   }
-  if (format_opt >= 0) {
+  if format_opt >= 0 {
     c = Cfg { ...c, format: format_opt };
   }
-  if (sort_opt >= 0) {
+  if sort_opt >= 0 {
     c = Cfg { ...c, sort_key: sort_opt };
-  } else if (c.format != fmt_long() && explicit_time) {
+  } else if c.format != fmt_long() && explicit_time {
     c = Cfg { ...c, sort_key: sort_time() };
   }
-  if (c.deref == deref_none() && !deref_seen) {
-    if (!c.immediate_dirs && c.indicator != ind_classify() && c.format != fmt_long()) {
+  if c.deref == deref_none() && !deref_seen {
+    if !c.immediate_dirs && c.indicator != ind_classify() && c.format != fmt_long() {
       c = Cfg { ...c, deref: deref_cmd_dir() };
     }
   }
-  if (c.dired && c.zero) {
+  if c.dired && c.zero {
     gnu.error("--dired and --zero are incompatible");
     exit(status_usage());
   }
   c = Cfg { ...c, color: when_on(color_when), hyperlink: when_on(link_when) };
-  if (c.hyperlink) {
+  if c.hyperlink {
     c = Cfg { ...c, dired: false };
   }
-  if (c.color) {
+  if c.color {
     let spec = "";
-    match (env("LS_COLORS")) {
+    match env("LS_COLORS") {
       Some(v) => {
         spec = v;
       },
       None => {}
     }
-    if (spec.len() > 0) {
+    if spec.len() > 0 {
       c = Cfg { ...c, colors: parse_ls_colors(spec) };
-    } else if (colorterm_set() || colordb.term_known(env_or_empty("TERM"))) {
+    } else if colorterm_set() || colordb.term_known(env_or_empty("TERM")) {
       c = Cfg { ...c, colors: palette_default() };
     } else {
       c = Cfg { ...c, colors: palette_off() };
     }
-    if (!c.colors.on) {
+    if !c.colors.on {
       c = Cfg { ...c, color: false };
     }
   }
-  if (c.color) {
+  if c.color {
     c = Cfg { ...c, tabsize: 0 as i64 };
   }
-  if (c.format != fmt_long()) {
+  if c.format != fmt_long() {
     c = Cfg { ...c, dired: false };
   }
-  if (!time_style_seen) {
-    match (env("TIME_STYLE")) {
+  if !time_style_seen {
+    match env("TIME_STYLE") {
       Some(v) => {
         time_style = v;
         time_style_seen = true;
@@ -2966,28 +2966,28 @@ function scan(argv: string[], start: Cfg): Scan {
       None => {}
     }
   }
-  if (time_style_seen) {
+  if time_style_seen {
     c = apply_time_style(c, time_style, false);
   }
-  if (!block_spec_seen) {
+  if !block_spec_seen {
     let u = blocks.env_unit(["LS_BLOCK_SIZE", "BLOCK_SIZE", "BLOCKSIZE"]);
     c = Cfg { ...c, bsize: u };
-    if (env_named_block_size()) {
+    if env_named_block_size() {
       c = Cfg { ...c, fsize: u };
     }
-    if (kibibytes) {
+    if kibibytes {
       c = Cfg { ...c, bsize: blocks.plain_unit(1024 as u64) };
     }
   }
   let grouping = c.fsize.grouping || c.bsize.grouping;
-  if (grouping || c.fsize.human != 0u64 || c.bsize.human != 0u64) {
+  if grouping || c.fsize.human != 0u64 || c.bsize.human != 0u64 {
     c = Cfg { ...c, size_locale: blocks.size_locale(grouping) };
   }
   return Scan { c: c, width_seen: width_seen, hide_opt: hide_opt, operands: g.operands() };
 }
 
 function env_or_empty(name: string): string {
-  match (env(name)) {
+  match env(name) {
     Some(v) => {
       return v;
     },
@@ -3002,13 +3002,13 @@ function colorterm_set(): bool {
 }
 
 function env_named_block_size(): bool {
-  match (env("LS_BLOCK_SIZE")) {
+  match env("LS_BLOCK_SIZE") {
     Some(_) => {
       return true;
     },
     None => {}
   }
-  match (env("BLOCK_SIZE")) {
+  match env("BLOCK_SIZE") {
     Some(_) => {
       return true;
     },
@@ -3018,22 +3018,22 @@ function env_named_block_size(): bool {
 }
 
 function resolve_width(c: Cfg, seen: bool): Cfg {
-  if (seen) {
+  if seen {
     return c;
   }
-  match (terminal.size(1)) {
+  match terminal.size(1) {
     Ok(ws) => {
-      if (ws.cols > 0 as i64) {
+      if ws.cols > 0 as i64 {
         return Cfg { ...c, width: ws.cols };
       }
     },
     Err(_) => {}
   }
-  match (env("COLUMNS")) {
+  match env("COLUMNS") {
     Some(v) => {
-      if (v.len() > 0) {
+      if v.len() > 0 {
         let r: (i64, bool) = parse_ulong0(v);
-        if (r.1) {
+        if r.1 {
           return Cfg { ...c, width: r.0 };
         }
         gnu.error("ignoring invalid width in environment variable COLUMNS: " + gnu.quote(v));
@@ -3045,7 +3045,7 @@ function resolve_width(c: Cfg, seen: bool): Cfg {
 }
 
 pub function ls(): i32 {
-  if (terminal.is_terminal(1)) {
+  if terminal.is_terminal(1) {
     return run(fmt_vertical(), qstyle_shell_escape(), true);
   }
   return run(fmt_single(), qstyle_literal(), false);

@@ -23,7 +23,7 @@ function b(s: string): u8[] {
 }
 
 function text_of(r: Result[u8[], des.DesError]): string {
-  return match (r) {
+  return match r {
     Ok(x) => hex.encode(x),
     Err(e) => e.message(),
   };
@@ -79,7 +79,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

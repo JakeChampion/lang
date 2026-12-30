@@ -35,7 +35,7 @@ function render(stream: usize, user: usize, data: usize, frames: i32): i32 {
 const NO_STREAM_RATE: i32 = 48000;
 
 function rate_of(stream: audio.Driven): i32 {
-  return if (stream.ptr == 0 as usize) { NO_STREAM_RATE } else { stream.rate };
+  return if stream.ptr == 0 as usize { NO_STREAM_RATE } else { stream.rate };
 }
 
 // A stream for the engine of `block`, at the rate of the phone. The engine
@@ -50,7 +50,7 @@ function opened(block: usize): audio.Driven {
 
 // Starts the stream or stops it.
 function play(stream: audio.Driven, on: bool): () {
-  if (on) {
+  if on {
     log.info("synth: play " + stream.start().to_string());
   } else {
     stream.stop();
@@ -64,13 +64,13 @@ function play(stream: audio.Driven, on: bool): () {
 function renewed(stream: Cell[audio.Driven], gaps: Cell[i32], sounding: Cell[i32], block: usize): bool {
   let now = stream.get();
   let voices = engine.sounding(block);
-  if (voices != sounding.get()) {
+  if voices != sounding.get() {
     sounding.set(voices);
     log.info("synth: voices " + voices.to_string());
   }
-  if (now.ptr != 0 as usize && !now.disconnected()) {
+  if now.ptr != 0 as usize && !now.disconnected() {
     let count = now.xrun_count().unwrap_or(0);
-    if (count > gaps.get()) {
+    if count > gaps.get() {
       gaps.set(count);
       log.info("synth: gaps " + count.to_string() + ", buffer " + now.grow().to_string());
     }

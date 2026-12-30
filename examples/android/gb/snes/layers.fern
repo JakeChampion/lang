@@ -46,27 +46,27 @@ pub function wide(g: block.Block): bool {
 function dot_word(g: block.Block, n: i32, high: bool): i32 {
   let m = mode(g);
   let depth = 0;
-  if (m < 2) {
-    depth = if (high) { HIGH_FOUR[n] } else { LOW_FOUR[n] };
-    if (m == 1 && n == 2 && high && (ppu.last(g, 5) & 8) != 0) {
+  if m < 2 {
+    depth = if high { HIGH_FOUR[n] } else { LOW_FOUR[n] };
+    if m == 1 && n == 2 && high && (ppu.last(g, 5) & 8) != 0 {
       depth = 13;
     }
   } else {
-    depth = if (high) { HIGH_TWO[n] } else { LOW_TWO[n] };
+    depth = if high { HIGH_TWO[n] } else { LOW_TWO[n] };
   }
   return depth << 20 | n << 16;
 }
 
 // The background `n` as the registers tell.
 function layer(g: block.Block, n: i32, bits: i32): Layer {
-  let tall = if ((ppu.last(g, 5) >> 4 + n & 1) != 0) { 4 } else { 3 };
+  let tall = if (ppu.last(g, 5) >> 4 + n & 1) != 0 { 4 } else { 3 };
   return Layer {
     bits: bits,
     tall: tall,
-    wide: if (wide(g) && n < 2) { 4 } else { tall },
+    wide: if wide(g) && n < 2 { 4 } else { tall },
     map: ppu.last(g, 7 + n),
     tiles: (ppu.last(g, 0x0B + (n >> 1)) >> (n & 1) * 4 & 15) << 13,
-    first: if (mode(g) == 0) { n * 32 } else { 0 },
+    first: if mode(g) == 0 { n * 32 } else { 0 },
     low: dot_word(g, n, false),
     high: dot_word(g, n, true),
     straight: (ppu.last(g, 0x30) & 1) != 0,
@@ -78,11 +78,11 @@ function entry(g: block.Block, l: Layer, x: i32, y: i32): i32 {
   let col = x >> l.wide;
   let down = y >> l.tall;
   let at = (l.map & 0xFC) << 9 | (down & 31) << 6 | (col & 31) << 1;
-  if ((l.map & 1) != 0 && (col & 32) != 0) {
+  if (l.map & 1) != 0 && (col & 32) != 0 {
     at += 0x800;
   }
-  if ((l.map & 2) != 0 && (down & 32) != 0) {
-    at += if ((l.map & 1) != 0) { 0x1000 } else { 0x800 };
+  if (l.map & 2) != 0 && (down & 32) != 0 {
+    at += if (l.map & 1) != 0 { 0x1000 } else { 0x800 };
   }
   return block.half(g, state.VRAM + (at & 0xFFFF));
 }
@@ -97,10 +97,10 @@ function deep_tile(g: block.Block, l: Layer, to: i32, at: i32, turned: bool, ext
   let low = row.nibbles(g, at, 4);
   let high = row.nibbles(g, at + 32, 4);
   for k in 0..8 {
-    let shift = (if (turned) { 7 - k } else { k }) * 4;
+    let shift = (if turned { 7 - k } else { k }) * 4;
     let v = low >> shift & 15 | (high >> shift & 15) << 4;
-    if (v != 0) {
-      row.in_front(g, to + k, word | (if (l.straight) { direct(v, extra) } else { row.color(g, v) }));
+    if v != 0 {
+      row.in_front(g, to + k, word | (if l.straight { direct(v, extra) } else { row.color(g, v) }));
     }
   }
 }
@@ -111,8 +111,8 @@ function plain_tile(g: block.Block, to: i32, dots: i32, turned: bool, base: i32,
   let left = dots;
   for k in 0..8 {
     let v = left & 15;
-    if (v != 0) {
-      row.in_front(g, to + (if (turned) { 7 - k } else { k }), word | row.color(g, base + v));
+    if v != 0 {
+      row.in_front(g, to + (if turned { 7 - k } else { k }), word | row.color(g, base + v));
     }
     left >>= 4;
   }
@@ -125,21 +125,21 @@ function cell(g: block.Block, l: Layer, to: i32, x: i32, y: i32): () {
   let turned = (e & 0x4000) != 0;
   let over = (e & 0x8000) != 0;
   let number = e & 0x3FF;
-  if (l.wide == 4 && (x & 8) != 0 != turned) {
+  if l.wide == 4 && (x & 8) != 0 != turned {
     number += 1;
   }
-  if (l.tall == 4 && (y & 8) != 0 != over) {
+  if l.tall == 4 && (y & 8) != 0 != over {
     number += 16;
   }
-  let at = l.tiles + (number & 0x3FF) * l.bits * 8 + (if (over) { 7 - (y & 7) } else { y & 7 }) * 2;
-  let word = if ((e & 0x2000) != 0) { l.high } else { l.low };
+  let at = l.tiles + (number & 0x3FF) * l.bits * 8 + (if over { 7 - (y & 7) } else { y & 7 }) * 2;
+  let word = if (e & 0x2000) != 0 { l.high } else { l.low };
   let palette = e >> 10 & 7;
-  if (l.bits == 8) {
+  if l.bits == 8 {
     deep_tile(g, l, to, at, turned, palette, word);
     return;
   }
   let dots = row.nibbles(g, at, l.bits);
-  if (dots != 0) {
+  if dots != 0 {
     plain_tile(g, to, dots, turned, l.first + (palette << l.bits), word);
   }
 }
@@ -154,22 +154,22 @@ const MOVED: i32 = 0x800;
 function column_scroll(g: block.Block, n: i32, columns: Layer, col: i32): i32 {
   let across = get(g, state.H_SCROLL + n);
   let down = get(g, state.V_SCROLL + n);
-  if (col == 0) {
+  if col == 0 {
     return down << 16 | across;
   }
   let x = (get(g, state.H_SCROLL + 2) & ~7) + col * 8 - 8;
   let y = get(g, state.V_SCROLL + 2);
   let first = entry(g, columns, x, y);
   let second = entry(g, columns, x, y + 8);
-  if (mode(g) == 4) {
+  if mode(g) == 4 {
     let vertical = (first & 0x8000) != 0;
-    second = if (vertical) { first } else { 0 };
-    first = if (vertical) { 0 } else { first };
+    second = if vertical { first } else { 0 };
+    first = if vertical { 0 } else { first };
   }
-  if ((first >> 13 + n & 1) != 0) {
+  if (first >> 13 + n & 1) != 0 {
     across = first & 0x3F8 | across & 7;
   }
-  if ((second >> 13 + n & 1) != 0) {
+  if (second >> 13 + n & 1) != 0 {
     down = second & 0x3FF | MOVED;
   }
   return down << 16 | across;
@@ -179,14 +179,14 @@ function column_scroll(g: block.Block, n: i32, columns: Layer, col: i32): i32 {
 // without it.
 function mosaic(g: block.Block, n: i32): i32 {
   let r = ppu.last(g, 6);
-  return if ((r >> n & 1) != 0) { (r >> 4) + 1 } else { 1 };
+  return if (r >> n & 1) != 0 { (r >> 4) + 1 } else { 1 };
 }
 
 // The squares of each background go on to the line `line`.
 pub function squares(g: block.Block, line: i32): () {
   for n in 0..4 {
     let left = get(g, state.SQUARE_LEFT + n) - 1;
-    if (line == 1 || left == 0) {
+    if line == 1 || left == 0 {
       left = mosaic(g, n);
       set(g, state.SQUARE_LINE + n, line);
     }
@@ -196,7 +196,7 @@ pub function squares(g: block.Block, line: i32): () {
 
 // Each dot of a square has the colour of its first dot.
 function squared(g: block.Block, size: i32, count: i32): () {
-  if (size == 1) {
+  if size == 1 {
     return;
   }
   for k in 0..count {
@@ -218,23 +218,23 @@ function background(g: block.Block, to: i32, n: i32, line: i32, bits: i32): () {
   let size = mosaic(g, n);
   let y = get(g, state.SQUARE_LINE + n);
   let twice = wide(g);
-  let dots = if (twice) { 512 } else { 256 };
+  let dots = if twice { 512 } else { 256 };
   let moves = columns_move(g);
-  if (twice && (ppu.last(g, 0x33) & 1) != 0) {
+  if twice && (ppu.last(g, 0x33) & 1) != 0 {
     y = y * 2 + get(g, state.FIELD);
   }
-  let scale = if (twice) { 2 } else { 1 };
+  let scale = if twice { 2 } else { 1 };
   let fine = get(g, state.H_SCROLL + n) * scale & 7;
   let scroll = get(g, state.V_SCROLL + n) << 16 | get(g, state.H_SCROLL + n);
   for col in 0..dots / 8 + 1 {
-    if (moves) {
+    if moves {
       scroll = column_scroll(g, n, columns, col / scale);
     }
     let x = (scroll & 0xFFFF) * scale + col * 8;
-    let down = if ((scroll >> 16 & MOVED) != 0) { line } else { y };
+    let down = if (scroll >> 16 & MOVED) != 0 { line } else { y };
     cell(g, l, to + col * 8 - fine, x, down + (scroll >> 16));
   }
-  squared(g, if (size == 1) { 1 } else { size * scale }, dots);
+  squared(g, if size == 1 { 1 } else { size * scale }, dots);
 }
 
 // The background `n` can go in the main row with no row of its own.
@@ -251,7 +251,7 @@ function signed_13(v: i32): i32 {
 
 // The distance from the centre, as the console cuts it.
 function cut(v: i32): i32 {
-  return if ((v & 0x2000) != 0) { v | ~0x3FF } else { v & 0x3FF };
+  return if (v & 0x2000) != 0 { v | ~0x3FF } else { v & 0x3FF };
 }
 
 // The colour of the turned background at `x` and `y`. After the edges, it
@@ -259,11 +259,11 @@ function cut(v: i32): i32 {
 function turned_dot(g: block.Block, x: i32, y: i32): i32 {
   let outside = ((x | y) & ~0x3FF) != 0;
   let edge = ppu.last(g, 0x1A) >> 6;
-  if (outside && edge == 2) {
+  if outside && edge == 2 {
     return 0;
   }
   let number = 0;
-  if (!outside || edge < 2) {
+  if !outside || edge < 2 {
     number = block.byte(g, state.VRAM + ((y >> 3 & 127) << 8 | (x >> 3 & 127) << 1));
   }
   return block.byte(g, state.VRAM + (number << 7 | (y & 7) << 4 | (x & 7) << 1 | 1));
@@ -285,7 +285,7 @@ function turned(g: block.Block, n: i32, line: i32): () {
   let size = mosaic(g, n);
   let r = ppu.last(g, 0x1A);
   let y = get(g, state.SQUARE_LINE);
-  y = if ((r & 2) != 0) { 255 - y } else { y };
+  y = if (r & 2) != 0 { 255 - y } else { y };
   let from_x = turned_start(g, 0, y, get(g, state.TURN + 4));
   let from_y = turned_start(g, 2, y, get(g, state.TURN + 5));
   let a = get(g, state.TURN);
@@ -294,11 +294,11 @@ function turned(g: block.Block, n: i32, line: i32): () {
   let low = dot_word(g, n, false);
   let high = dot_word(g, n, n == 1);
   for k in 0..256 {
-    let x = if ((r & 1) != 0) { 255 - k } else { k };
+    let x = if (r & 1) != 0 { 255 - k } else { k };
     let v = turned_dot(g, from_x + a * x >> 8, from_y + c * x >> 8);
-    let word = if (v > 127) { high } else { low };
-    v = if (n == 1) { v & 127 } else { v };
-    set(g, row.ROW_AT + k, if (v == 0) { 0 } else { word | (if (straight) { direct(v, 0) } else { row.color(g, v) }) });
+    let word = if v > 127 { high } else { low };
+    v = if n == 1 { v & 127 } else { v };
+    set(g, row.ROW_AT + k, if v == 0 { 0 } else { word | (if straight { direct(v, 0) } else { row.color(g, v) }) });
   }
   squared(g, size, 256);
 }
@@ -307,24 +307,24 @@ function turned(g: block.Block, n: i32, line: i32): () {
 // have it.
 function depth_of(g: block.Block, n: i32): i32 {
   let more = mode(g) == 7 && n == 1 && (ppu.last(g, 0x33) & 0x40) != 0;
-  return if (more) { 8 } else { DEPTHS[mode(g)] >> n * 4 & 15 };
+  return if more { 8 } else { DEPTHS[mode(g)] >> n * 4 & 15 };
 }
 
 // Draws the background `n`. The result is true if it is in the row of one
 // background, and false if the main row has it already or it does not show.
 pub function drawn(g: block.Block, n: i32, line: i32, second: bool): bool {
   let bits = depth_of(g, n);
-  if (bits == 0) {
+  if bits == 0 {
     return false;
   }
-  if (mode(g) == 7) {
+  if mode(g) == 7 {
     turned(g, n, line);
     return true;
   }
   let alone = direct_row(g, n, second);
-  if (!alone) {
+  if !alone {
     row.row_cleared(g);
   }
-  background(g, if (alone) { row.MAIN_AT } else { row.ROW_AT }, n, line, bits);
+  background(g, if alone { row.MAIN_AT } else { row.ROW_AT }, n, line, bits);
   return !alone;
 }

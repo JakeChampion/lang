@@ -88,7 +88,7 @@ pub enum Tech { IsoDep, NfcA, NfcB, NfcF, NfcV, Ultralight, Ndef, Formatable }
 const TECH_NAMES: string[] = ["IsoDep", "NfcA", "NfcB", "NfcF", "NfcV", "MifareUltralight", "Ndef", "NdefFormatable"];
 
 function code(t: Tech): i32 {
-  return match (t) {
+  return match t {
     IsoDep => 0,
     NfcA => 1,
     NfcB => 2,
@@ -101,7 +101,7 @@ function code(t: Tech): i32 {
 }
 
 function tech_of(n: i32): Option[Tech] {
-  return match (n) {
+  return match n {
     0 => Some(IsoDep),
     1 => Some(NfcA),
     2 => Some(NfcB),
@@ -229,7 +229,7 @@ function link_text(l: Link): string {
 }
 
 function flag(on: bool): string {
-  return if (on) { "1" } else { "0" };
+  return if on { "1" } else { "0" };
 }
 
 function pair_text(first: [u8], second: [u8]): string {
@@ -237,42 +237,42 @@ function pair_text(first: [u8], second: [u8]): string {
 }
 
 function a_text(a: Option[TypeA]): string {
-  return match (a) {
+  return match a {
     Some(x) => hex.encode(x.atqa) + "/" + x.sak.to_string(),
     None => "",
   };
 }
 
 function b_text(b: Option[TypeB]): string {
-  return match (b) {
+  return match b {
     Some(x) => pair_text(x.application, x.protocol),
     None => "",
   };
 }
 
 function f_text(f: Option[TypeF]): string {
-  return match (f) {
+  return match f {
     Some(x) => pair_text(x.manufacturer, x.system),
     None => "",
   };
 }
 
 function v_text(v: Option[TypeV]): string {
-  return match (v) {
+  return match v {
     Some(x) => x.dsf.to_string() + "/" + x.flags.to_string(),
     None => "",
   };
 }
 
 function dep_text(d: Option[Dep]): string {
-  return match (d) {
+  return match d {
     Some(x) => pair_text(x.historical, x.higher),
     None => "",
   };
 }
 
 function stored_text(s: Option[Stored]): string {
-  return match (s) {
+  return match s {
     Some(x) => url.encode(x.kind) + "/" + x.capacity.to_string() + "/" + flag(x.writable) + "/" + flag(x.lockable) + "/" + hex.encode(x.message),
     None => "",
   };
@@ -285,7 +285,7 @@ function seen_text(s: Seen): string {
 }
 
 function step_code(s: Step): i32 {
-  return match (s) {
+  return match s {
     Wrote => 0,
     Formatted => 1,
     Locked => 2,
@@ -293,7 +293,7 @@ function step_code(s: Step): i32 {
 }
 
 function fault_text(f: Fault): string {
-  return match (f) {
+  return match f {
     Lost => "0\t",
     Refused(text) => "1\t" + url.encode(text),
   };
@@ -301,7 +301,7 @@ function fault_text(f: Fault): string {
 
 // The kind and the text of the message that carries `ev` to the loop.
 pub function encode(ev: Event): (i32, string) {
-  match (ev) {
+  match ev {
     Found(s) => {
       return (FOUND, seen_text(s));
     },
@@ -340,10 +340,10 @@ function held_of(s: string): Option[jni.Global] {
 }
 
 function boolean_of(s: string): Option[bool] {
-  if (s == "1") {
+  if s == "1" {
     return Some(true);
   }
-  if (s == "0") {
+  if s == "0" {
     return Some(false);
   }
   return None;
@@ -352,14 +352,14 @@ function boolean_of(s: string): Option[bool] {
 // The parts of the field `s`, or None when it does not have `n` parts.
 function parts_of(s: string, n: i32): Option[string[]] {
   let parts: string[] = s.split("/");
-  if (parts.len() != n) {
+  if parts.len() != n {
     return None;
   }
   return Some(parts);
 }
 
 function a_of(s: string): Option[Option[TypeA]] {
-  if (s == "") {
+  if s == "" {
     return Some(None);
   }
   let p = parts_of(s, 2)?;
@@ -367,7 +367,7 @@ function a_of(s: string): Option[Option[TypeA]] {
 }
 
 function b_of(s: string): Option[Option[TypeB]] {
-  if (s == "") {
+  if s == "" {
     return Some(None);
   }
   let p = parts_of(s, 2)?;
@@ -375,7 +375,7 @@ function b_of(s: string): Option[Option[TypeB]] {
 }
 
 function f_of(s: string): Option[Option[TypeF]] {
-  if (s == "") {
+  if s == "" {
     return Some(None);
   }
   let p = parts_of(s, 2)?;
@@ -383,7 +383,7 @@ function f_of(s: string): Option[Option[TypeF]] {
 }
 
 function v_of(s: string): Option[Option[TypeV]] {
-  if (s == "") {
+  if s == "" {
     return Some(None);
   }
   let p = parts_of(s, 2)?;
@@ -391,7 +391,7 @@ function v_of(s: string): Option[Option[TypeV]] {
 }
 
 function dep_of(s: string): Option[Option[Dep]] {
-  if (s == "") {
+  if s == "" {
     return Some(None);
   }
   let p = parts_of(s, 2)?;
@@ -399,7 +399,7 @@ function dep_of(s: string): Option[Option[Dep]] {
 }
 
 function stored_of(s: string): Option[Option[Stored]] {
-  if (s == "") {
+  if s == "" {
     return Some(None);
   }
   let p = parts_of(s, 5)?;
@@ -407,7 +407,7 @@ function stored_of(s: string): Option[Option[Stored]] {
 }
 
 function names_of(s: string): string[] {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return [];
   }
   return s.split(",");
@@ -419,7 +419,7 @@ function typed(s: Seen, f: string[]): Option[Seen] {
 }
 
 function found_of(f: string[]): Option[Event] {
-  if (f.len() != 10) {
+  if f.len() != 10 {
     return None;
   }
   let tag = Tag { held: held_of(f[0])? };
@@ -433,7 +433,7 @@ function link_of(f: string[]): Option[Link] {
 }
 
 function step_of(n: i32): Option[Step] {
-  return match (n) {
+  return match n {
     0 => Some(Wrote),
     1 => Some(Formatted),
     2 => Some(Locked),
@@ -446,14 +446,14 @@ function done_of(f: string[]): Option[Event] {
 }
 
 function failed_of(f: string[]): Option[Event] {
-  if (f.len() != 4) {
+  if f.len() != 4 {
     return None;
   }
   let l = link_of(f)?;
-  if (f[2] == "0" && f[3] == "") {
+  if f[2] == "0" && f[3] == "" {
     return Some(Failed(l, Lost));
   }
-  if (f[2] == "1") {
+  if f[2] == "1" {
     return Some(Failed(l, Refused(url.decode(f[3]))));
   }
   return None;
@@ -463,19 +463,19 @@ function failed_of(f: string[]): Option[Event] {
 // is not what `encode` writes for that kind.
 pub function decode(kind: i32, text: string): Option[Event] {
   let f: string[] = text.split("\t");
-  if (kind == FOUND) {
+  if kind == FOUND {
     return found_of(f);
   }
-  if (kind == FAILED) {
+  if kind == FAILED {
     return failed_of(f);
   }
-  if (f.len() != 3) {
+  if f.len() != 3 {
     return None;
   }
-  if (kind == ANSWER) {
+  if kind == ANSWER {
     return Some(Answer(link_of(f)?, bytes_of(f[2])?));
   }
-  if (kind == DONE) {
+  if kind == DONE {
     return done_of(f);
   }
   return None;
@@ -486,7 +486,7 @@ pub function event(e: android.Event): Option[Event] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind < FOUND || kind > FAILED) {
+  if kind < FOUND || kind > FAILED {
     return None;
   }
   return decode(kind, android.taken_text(arg));
@@ -519,7 +519,7 @@ function new_object(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
 // A global reference to `ref`, or None when the VM refuses it.
 function global(e: jni.Env, ref: usize): Option[jni.Global] {
   let kept = jni.new_global_ref(e, ref);
-  if (kept.is_null()) {
+  if kept.is_null() {
     jni.exception_clear(e);
     return None;
   }
@@ -546,7 +546,7 @@ function kept(e: jni.Env, adapter: usize, on_tag: usize, worker: usize): Option[
 
 function opened(e: jni.Env, c: bindings.Classes, activity: bindings.Context): Result[Option[Adapter], jni.JavaError] {
   let adapter = c.nfc_adapter.get_default_adapter(e, activity)?;
-  if (adapter.is_null()) {
+  if adapter.is_null() {
     return Ok(None);
   }
   let on_tag = new_object(e, c, activity, "dev.fern.android.NfcReader")?;
@@ -558,7 +558,7 @@ function opened(e: jni.Env, c: bindings.Classes, activity: bindings.Context): Re
 // on the loop thread.
 pub function open(ctx: usize): Option[Adapter] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -576,7 +576,7 @@ pub function open(ctx: usize): Option[Adapter] {
 // references. It is false when `call` gives false or an error of Java.
 function with_classes(ctx: usize, call: (jni.Env, bindings.Classes) => Result[bool, jni.JavaError]): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -632,7 +632,7 @@ pub function shut(ctx: usize, a: Adapter): () {
 // has one arm for each technology.
 // fern-lint: allow cyclomatic-complexity
 function technology(e: jni.Env, c: bindings.Classes, tag: bindings.Tag, tech: Tech): Result[usize, jni.JavaError] {
-  match (tech) {
+  match tech {
     IsoDep => {
       return Ok(c.iso_dep.get(e, tag)?.ref);
     },
@@ -664,7 +664,7 @@ function linked(e: jni.Env, t: Tag, tech: Tech): Result[Option[Link], jni.JavaEr
   let c = bindings.classes(e)?;
   defer c.release(e);
   let made = technology(e, c, bindings.Tag { ref: t.held.ref }, tech)?;
-  if (made == 0 as usize) {
+  if made == 0 as usize {
     return Ok(None);
   }
   let Some(held) = global(e, made) else {
@@ -677,7 +677,7 @@ function linked(e: jni.Env, t: Tag, tech: Tech): Result[Option[Link], jni.JavaEr
 // does not have that technology. Close it with `close`.
 pub function link(ctx: usize, t: Tag, tech: Tech): Option[Link] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -743,17 +743,17 @@ function held_from(b: [u8]): jni.Global {
 // not go.
 function post(ctx: usize, a: Adapter, op: i32, l: Link, arg: i32, data: [u8]): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 8)) {
+  if !jni.push_local_frame(e, 8) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let array = jni.new_byte_array(e, HELD_SIZE + data.len());
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return false;
   }
   jni.set_byte_array_region(e, array.ref, 0, held_bytes(l.held));
   jni.set_byte_array_region(e, array.ref, HELD_SIZE, data);
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return false;
   }
   return a.work.send(e, op * TECH_ROOM + code(l.tech), arg, array.ref);
@@ -761,7 +761,7 @@ function post(ctx: usize, a: Adapter, op: i32, l: Link, arg: i32, data: [u8]): b
 
 // The link is to a technology that exchanges bytes with the tag.
 function exchanges(l: Link): bool {
-  return match (l.tech) {
+  return match l.tech {
     Ndef => false,
     Formatable => false,
     _ => true,
@@ -779,7 +779,7 @@ pub function transceive(ctx: usize, a: Adapter, l: Link, bytes: [u8]): bool {
 // milliseconds. It is for an `IsoDep` link, and it is false for each
 // other link. A failure comes as a `Failed` event.
 pub function set_timeout(ctx: usize, a: Adapter, l: Link, ms: i32): bool {
-  return match (l.tech) {
+  return match l.tech {
     IsoDep => post(ctx, a, OP_TIMEOUT, l, ms, []),
     _ => false,
   };
@@ -797,7 +797,7 @@ pub function write(ctx: usize, a: Adapter, l: Link, message: [u8]): bool {
 // can change it back. `Done` comes with `Locked`. It is false for each
 // other link.
 pub function lock(ctx: usize, a: Adapter, l: Link): bool {
-  return match (l.tech) {
+  return match l.tech {
     Ndef => post(ctx, a, OP_LOCK, l, 0, []),
     _ => false,
   };
@@ -806,7 +806,7 @@ pub function lock(ctx: usize, a: Adapter, l: Link): bool {
 // Closes the link after its operations that wait, and deletes its
 // reference. Do not use `l` after this call.
 pub function close(ctx: usize, a: Adapter, l: Link): () {
-  if (!post(ctx, a, OP_CLOSE, l, 0, [])) {
+  if !post(ctx, a, OP_CLOSE, l, 0, []) {
     jni.delete_global_ref(android.env(ctx), l.held);
   }
 }
@@ -820,7 +820,7 @@ Android calls `onTagDiscovered` on a binder thread. Each read here is of data th
 <<reader callback>>=
 // The bytes of the Java byte[] `array`, or no bytes for null.
 function bytes_from(e: jni.Env, array: usize): u8[] {
-  if (array == 0 as usize) {
+  if array == 0 as usize {
     return [];
   }
   return jni.byte_array_region(e, array, 0, jni.get_array_length(e, array));
@@ -830,7 +830,7 @@ function bytes_from(e: jni.Env, array: usize): u8[] {
 function tech_names(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[string[], jni.JavaError] {
   let out: string[] = [];
   let list = c.tag.get_tech_list(e, tag)?;
-  if (list.ref == 0 as usize) {
+  if list.ref == 0 as usize {
     return Ok(out);
   }
   for k in 0..jni.get_array_length(e, list.ref) {
@@ -846,7 +846,7 @@ function tech_names(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[
 
 function type_a(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[TypeA], jni.JavaError] {
   let of = c.nfc_a.get(e, tag)?;
-  if (of.is_null()) {
+  if of.is_null() {
     return Ok(None);
   }
   return Ok(Some(TypeA { atqa: bytes_from(e, c.nfc_a.get_atqa(e, of)?.ref), sak: c.nfc_a.get_sak(e, of)? }));
@@ -854,7 +854,7 @@ function type_a(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
 
 function type_b(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[TypeB], jni.JavaError] {
   let of = c.nfc_b.get(e, tag)?;
-  if (of.is_null()) {
+  if of.is_null() {
     return Ok(None);
   }
   return Ok(Some(TypeB { application: bytes_from(e, c.nfc_b.get_application_data(e, of)?.ref), protocol: bytes_from(e, c.nfc_b.get_protocol_info(e, of)?.ref) }));
@@ -862,7 +862,7 @@ function type_b(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
 
 function type_f(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[TypeF], jni.JavaError] {
   let of = c.nfc_f.get(e, tag)?;
-  if (of.is_null()) {
+  if of.is_null() {
     return Ok(None);
   }
   return Ok(Some(TypeF { manufacturer: bytes_from(e, c.nfc_f.get_manufacturer(e, of)?.ref), system: bytes_from(e, c.nfc_f.get_system_code(e, of)?.ref) }));
@@ -870,7 +870,7 @@ function type_f(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
 
 function type_v(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[TypeV], jni.JavaError] {
   let of = c.nfc_v.get(e, tag)?;
-  if (of.is_null()) {
+  if of.is_null() {
     return Ok(None);
   }
   return Ok(Some(TypeV { dsf: c.nfc_v.get_dsf_id(e, of)?, flags: c.nfc_v.get_response_flags(e, of)? }));
@@ -878,7 +878,7 @@ function type_v(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Opti
 
 function dep(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[Dep], jni.JavaError] {
   let of = c.iso_dep.get(e, tag)?;
-  if (of.is_null()) {
+  if of.is_null() {
     return Ok(None);
   }
   return Ok(Some(Dep { historical: bytes_from(e, c.iso_dep.get_historical_bytes(e, of)?.ref), higher: bytes_from(e, c.iso_dep.get_hi_layer_response(e, of)?.ref) }));
@@ -886,7 +886,7 @@ function dep(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[
 
 function ultralight(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[i32, jni.JavaError] {
   let of = c.mifare_ultralight.get(e, tag)?;
-  if (of.is_null()) {
+  if of.is_null() {
     return Ok(0);
   }
   return c.mifare_ultralight.get_type(e, of);
@@ -894,12 +894,12 @@ function ultralight(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[
 
 function stored(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[Option[Stored], jni.JavaError] {
   let of = c.ndef.get(e, tag)?;
-  if (of.is_null()) {
+  if of.is_null() {
     return Ok(None);
   }
   let message: u8[] = [];
   let cached = c.ndef.get_cached_ndef_message(e, of)?;
-  if (!cached.is_null()) {
+  if !cached.is_null() {
     message = bytes_from(e, c.ndef_message.to_byte_array(e, cached)?.ref);
   }
   let kind = c.ndef.get_type(e, of)?;
@@ -938,14 +938,14 @@ function found(e: jni.Env, held: jni.Global, tag: usize): bool {
 
 @jni("dev.fern.android.NfcReader implements android.nfc.NfcAdapter$ReaderCallback", "void onTagDiscovered(android.nfc.Tag)")
 pub function tag_discovered(env: jni.Env, thiz: usize, tag: usize): () {
-  if (android.live_loop(env) == 0 as usize || tag == 0 as usize || !jni.push_local_frame(env, 32)) {
+  if android.live_loop(env) == 0 as usize || tag == 0 as usize || !jni.push_local_frame(env, 32) {
     return;
   }
   defer jni.pop_local_frame(env, 0 as usize);
   let Some(held) = global(env, tag) else {
     return;
   };
-  if (!found(env, held, tag)) {
+  if !found(env, held, tag) {
     jni.delete_global_ref(env, held);
   }
 }
@@ -964,7 +964,7 @@ struct Job { op: i32, link: Link, arg: i32, data: u8[] }
 function job_of(e: jni.Env, cmd: handler.Command): Option[Job] {
   let tech = tech_of(cmd.what % TECH_ROOM)?;
   let bytes = bytes_from(e, cmd.obj.ref);
-  if (jni.check(e).is_err() || bytes.len() < HELD_SIZE) {
+  if jni.check(e).is_err() || bytes.len() < HELD_SIZE {
     return None;
   }
   return Some(Job { op: cmd.what / TECH_ROOM, link: Link { held: held_from(bytes), tech: tech }, arg: cmd.arg, data: bytes.drop(HELD_SIZE) });
@@ -983,7 +983,7 @@ function java_bytes(e: jni.Env, bytes: [u8]): Result[jni.Object, jni.JavaError] 
 // technology.
 // fern-lint: allow cyclomatic-complexity
 function exchange(e: jni.Env, c: bindings.Classes, l: Link, bytes: jni.Object): Result[jni.Object, jni.JavaError] {
-  match (l.tech) {
+  match l.tech {
     IsoDep => {
       return c.iso_dep.transceive(e, bindings.IsoDep { ref: l.held.ref }, bytes);
     },
@@ -1012,7 +1012,7 @@ function exchange(e: jni.Env, c: bindings.Classes, l: Link, bytes: jni.Object): 
 // with it.
 function written(e: jni.Env, c: bindings.Classes, l: Link, bytes: [u8]): Result[Step, jni.JavaError] {
   let message = c.ndef_message.new(e, java_bytes(e, bytes)?)?;
-  match (l.tech) {
+  match l.tech {
     Ndef => {
       c.ndef.write_ndef_message(e, bindings.Ndef { ref: l.held.ref }, message)?;
       return Ok(Wrote);
@@ -1030,7 +1030,7 @@ function written(e: jni.Env, c: bindings.Classes, l: Link, bytes: [u8]): Result[
 // Connects the technology of `l` when it is not connected.
 function connected(e: jni.Env, c: bindings.Classes, l: Link): Result[(), jni.JavaError] {
   let of = bindings.TagTechnology { ref: l.held.ref };
-  if (c.tag_technology.is_connected(e, of)?) {
+  if c.tag_technology.is_connected(e, of)? {
     return Ok(());
   }
   return c.tag_technology.connect(e, of);
@@ -1038,10 +1038,10 @@ function connected(e: jni.Env, c: bindings.Classes, l: Link): Result[(), jni.Jav
 
 // Does the write or the lock of `j`.
 function changed(e: jni.Env, c: bindings.Classes, j: Job): Result[Step, jni.JavaError] {
-  if (j.op == OP_WRITE) {
+  if j.op == OP_WRITE {
     return written(e, c, j.link, j.data);
   }
-  if (j.op == OP_LOCK && c.ndef.make_read_only(e, bindings.Ndef { ref: j.link.held.ref })?) {
+  if j.op == OP_LOCK && c.ndef.make_read_only(e, bindings.Ndef { ref: j.link.held.ref })? {
     return Ok(Locked);
   }
   return Err(jni.JavaError { text: "the tag refused the operation" });
@@ -1050,12 +1050,12 @@ function changed(e: jni.Env, c: bindings.Classes, j: Job): Result[Step, jni.Java
 // Does the operation of `j`, and gives its event. A change of the timeout
 // gives none.
 function done(e: jni.Env, c: bindings.Classes, j: Job): Result[Option[Event], jni.JavaError] {
-  if (j.op == OP_TIMEOUT) {
+  if j.op == OP_TIMEOUT {
     c.iso_dep.set_timeout(e, bindings.IsoDep { ref: j.link.held.ref }, j.arg)?;
     return Ok(None);
   }
   connected(e, c, j.link)?;
-  if (j.op == OP_TRANSCEIVE) {
+  if j.op == OP_TRANSCEIVE {
     let answer = exchange(e, c, j.link, java_bytes(e, j.data)?)?;
     return Ok(Some(Answer(j.link, bytes_from(e, answer.ref))));
   }
@@ -1066,7 +1066,7 @@ function done(e: jni.Env, c: bindings.Classes, j: Job): Result[Option[Event], jn
 // TagLostException for a tag that went away. It gives a SecurityException
 // with `out of date` for a tag that a newer tag replaced.
 function fault_of(text: string): Fault {
-  if (text.contains("TagLostException") || text.contains("out of date")) {
+  if text.contains("TagLostException") || text.contains("out of date") {
     return Lost;
   }
   return Refused(text);
@@ -1084,11 +1084,11 @@ function run(e: jni.Env, j: Job): () {
     return;
   };
   defer c.release(e);
-  if (j.op == OP_CLOSE) {
+  if j.op == OP_CLOSE {
     closed(e, c, j.link);
     return;
   }
-  match (done(e, c, j)) {
+  match done(e, c, j) {
     Ok(Some(ev)) => {
       let told = send(e, ev);
     },
@@ -1101,7 +1101,7 @@ function run(e: jni.Env, j: Job): () {
 
 @jni("dev.fern.android.NfcWork implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
 pub function work(env: jni.Env, thiz: usize, msg: usize): u8 {
-  if (!jni.push_local_frame(env, 32)) {
+  if !jni.push_local_frame(env, 32) {
     return 1u8;
   }
   defer jni.pop_local_frame(env, 0 as usize);

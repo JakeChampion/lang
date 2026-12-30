@@ -14,14 +14,14 @@ function decoded(data: string, max: i32): string {
   let Ok(bytes) = base64.decode(data) else {
     return "not base64";
   };
-  return match (png.decode_rgba8(bytes[:], max)) {
+  return match png.decode_rgba8(bytes[:], max) {
     Ok(img) => img.width.to_string() + "x" + img.height.to_string() + ":" + img.rgba.map((v: u8): string => v.to_string()).join(","),
     Err(e) => error_name(e),
   };
 }
 
 function error_name(e: png.DecodeError): string {
-  return match (e) {
+  return match e {
     png.NotPng => "NotPng",
     png.Truncated => "Truncated",
     png.BadChecksum => "BadChecksum",
@@ -38,7 +38,7 @@ function test_images(): test.TestOutcome {
   let n = 0;
   for (name, data, want) in png_vectors.images() {
     n += 1;
-    if (decoded(data, 1000) != want) {
+    if decoded(data, 1000) != want {
       wrong = wrong + name + " ";
     }
   }
@@ -49,7 +49,7 @@ function test_errors(): test.TestOutcome {
   let wrong = "";
   for (want, data) in png_vectors.errors() {
     let got = decoded(data, 1000);
-    if (got != want) {
+    if got != want {
       wrong = wrong + want + " gave " + got.split(":")[0] + ", ";
     }
   }

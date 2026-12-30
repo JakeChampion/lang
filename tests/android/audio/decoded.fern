@@ -27,7 +27,7 @@ pub function encode_tone(): Result[u8[], pcm.AudioError] {
   for k in 0..BLOCKS {
     let samples: i32[] = [];
     for i in k * BLOCK..(k + 1) * BLOCK {
-      samples = samples.append(if (i % 100 < 50) { 8000 } else { -8000 }).append(0);
+      samples = samples.append(if i % 100 < 50 { 8000 } else { -8000 }).append(0);
     }
     let frame = qoa.encode_frame(enc, samples, pcm.default_limits())?;
     enc = frame.encoder;
@@ -48,14 +48,14 @@ pub function histogram(): Histogram {
 }
 
 function bucket(v: i64): i32 {
-  if (v < 8i64) {
+  if v < 8i64 {
     return v.max(0i64) as i32;
   }
   let e = 3;
-  while (e < 39 && v >> (e + 1) as i64 != 0i64) {
+  while e < 39 && v >> (e + 1) as i64 != 0i64 {
     e += 1;
   }
-  if (v >> (e + 1) as i64 != 0i64) {
+  if v >> (e + 1) as i64 != 0i64 {
     return BUCKETS - 1;
   }
   return 8 * (e - 2) + (v >> (e - 3) as i64 & 7i64) as i32;
@@ -63,7 +63,7 @@ function bucket(v: i64): i32 {
 
 // The largest value of bucket `b`.
 function upper(b: i32): i64 {
-  if (b < 8) {
+  if b < 8 {
     return b as i64;
   }
   let e = b / 8 + 2;
@@ -82,7 +82,7 @@ pub function (h: Histogram) rank(per_mille: i32): i64 {
   let seen = 0i64;
   for b in 0..BUCKETS - 1 {
     seen += h.counts[b] as i64;
-    if (seen >= want && seen > 0i64) {
+    if seen >= want && seen > 0i64 {
       return upper(b).min(h.max);
     }
   }
@@ -111,9 +111,9 @@ function wait(own r: Run, pause: () => ()): Run {
 // Puts `samples` in the ring, and waits while the ring is full.
 function feed(own r: Run, m: audio.Buffered, samples: [i32], pause: () => ()): Run {
   let put = 0;
-  while (r.pauses < PAUSES) {
+  while r.pauses < PAUSES {
     put += m.write(samples[put:]);
-    if (put == samples.len()) {
+    if put == samples.len() {
       break;
     }
     r = wait(r, pause);
@@ -123,7 +123,7 @@ function feed(own r: Run, m: audio.Buffered, samples: [i32], pause: () => ()): R
 
 // Waits while the ring holds more than AHEAD frames.
 function ahead(own r: Run, m: audio.Buffered, idle: i32, pause: () => ()): Run {
-  while (m.queued() - idle > AHEAD && r.pauses < PAUSES) {
+  while m.queued() - idle > AHEAD && r.pauses < PAUSES {
     r = wait(r, pause);
   }
   return r;
@@ -131,8 +131,8 @@ function ahead(own r: Run, m: audio.Buffered, idle: i32, pause: () => ()): Run {
 
 // Adds one decode: its time, and its allocations to the first or the steady count.
 function counted(own r: Run, elapsed: i64, allocations: i64): Run {
-  let first = if (r.blocks == 0) { allocations } else { r.first };
-  let steady = if (r.blocks == 0) { r.steady } else { r.steady.max(allocations) };
+  let first = if r.blocks == 0 { allocations } else { r.first };
+  let steady = if r.blocks == 0 { r.steady } else { r.steady.max(allocations) };
   return Run { ...r, blocks: r.blocks + 1, decode: r.decode.add(elapsed), first: first, steady: steady };
 }
 
@@ -146,15 +146,15 @@ function report(r: Run, m: audio.Buffered, idle: i32): Report {
 // one decode after the first.
 pub function play(m: audio.Buffered, input: [u8], pause: () => ()): Report {
   let idle = m.queued();
-  if (!m.start()) {
+  if !m.start() {
     return Report { started: false, blocks: 0, wrote: 0, played: false, decode: histogram(), first_allocations: 0i64, steady_allocations: 0i64, callbacks: m.callbacks() };
   }
   let r = Run { pauses: 0, blocks: 0, wrote: 0, decode: histogram(), first: 0i64, steady: 0i64 };
   let out = pcm.zeros(BLOCK * 2);
   let at = 0;
-  while (at < input.len() && r.pauses < PAUSES) {
+  while at < input.len() && r.pauses < PAUSES {
     r = ahead(r, m, idle, pause);
-    if (r.pauses >= PAUSES) {
+    if r.pauses >= PAUSES {
       break;
     }
     let before = bench.alloc_count();
@@ -170,7 +170,7 @@ pub function play(m: audio.Buffered, input: [u8], pause: () => ()): Report {
     r = feed(r, m, out[0:frame.frames * frame.format.channels], pause);
     at += frame.bytes_read;
   }
-  while (m.queued() > idle && r.pauses < PAUSES) {
+  while m.queued() > idle && r.pauses < PAUSES {
     r = wait(r, pause);
   }
   return report(r, m, idle);

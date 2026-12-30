@@ -7,7 +7,7 @@ function main(): i32 {
     let seed = 12345 + r;
     for _ in 0..2000 {
       seed = (seed * 1103515 + 12345) % 100000;
-      if (seed < 0) {
+      if seed < 0 {
         seed = -seed;
       }
       xs = xs.append(seed);

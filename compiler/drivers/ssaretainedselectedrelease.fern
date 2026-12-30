@@ -10,14 +10,14 @@ import "./ssaretainedmutations" as mutations;
 import "./ssaretainedreleaseresults" as release_results;
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
 
 function check(rows: ssaprepare.Emitted[], arch: string, ok: bool): () {
   let p = bound.release_selected(rows, "__sem_release_Parent", "__sem_drop_Parent", arch);
-  if ((p.error == "" && p.rows.len() == 2) != ok) {
+  if (p.error == "" && p.rows.len() == 2) != ok {
     print("selected release: " + p.error);
     exit(220);
   }
@@ -77,10 +77,10 @@ function controls(pair: ssaprepare.Emitted[], arch: string): () {
 pub function run(rows: ssaprepare.Emitted[], arch: string): () {
   let pair: ssaprepare.Emitted[] = [];
   for row in rows {
-    if (row.label_name == "__sem_release_Parent" || row.label_name == "__sem_drop_Parent") {
+    if row.label_name == "__sem_release_Parent" || row.label_name == "__sem_drop_Parent" {
       let m = selected.metadata(row);
       pair = pair.append(metadata(row, physicalbody.Metadata { ...m, contracts: [] }));
-      if (row.release_entry.counted) {
+      if row.release_entry.counted {
         require(bound.resolve(rows, row.label_name, arch).error == "unproved native release entry effects", 222);
       }
     }

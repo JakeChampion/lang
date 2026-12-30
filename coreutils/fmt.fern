@@ -156,16 +156,16 @@ function is_end_punct(c: i32): bool {
 }
 
 function is_punct(c: i32): bool {
-  if (c < 33 || c > 126) {
+  if c < 33 || c > 126 {
     return false;
   }
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return false;
   }
-  if (c >= 65 && c <= 90) {
+  if c >= 65 && c <= 90 {
     return false;
   }
-  if (c >= 97 && c <= 122) {
+  if c >= 97 && c <= 122 {
     return false;
   }
   return true;
@@ -174,17 +174,17 @@ function is_punct(c: i32): bool {
 function byte_classes(): u8[] {
   let cls = __alloc_u8(256);
   let c = 0;
-  while (c < 256) {
+  while c < 256 {
     let k = 0;
-    if (is_closer(c)) {
+    if is_closer(c) {
       k = k | 1;
     }
-    if (is_end_punct(c)) {
+    if is_end_punct(c) {
       k = k | 2;
-    } else if (is_punct(c)) {
+    } else if is_punct(c) {
       k = k | 4;
     }
-    if (is_paren(c)) {
+    if is_paren(c) {
       k = k | 8;
     }
     cls = cls.with(c, k as u8);
@@ -195,20 +195,20 @@ function byte_classes(): u8[] {
 
 function word_flags(cls: u8[], line: u8[], lo: i32, hi: i32, gap: i32, at_eol: bool): i32 {
   let e = hi;
-  while (e > lo && (cls[line[e - 1] as i32] as i32 & 1) != 0) {
+  while e > lo && (cls[line[e - 1] as i32] as i32 & 1) != 0 {
     e -= 1;
   }
   let f = 0;
-  if (e > lo && (cls[line[e - 1] as i32] as i32 & 2) != 0) {
+  if e > lo && (cls[line[e - 1] as i32] as i32 & 2) != 0 {
     f = f_period();
-    if (at_eol || gap >= 2) {
+    if at_eol || gap >= 2 {
       f = f | f_sentence();
     }
   }
-  if ((cls[line[hi - 1] as i32] as i32 & 4) != 0) {
+  if (cls[line[hi - 1] as i32] as i32 & 4) != 0 {
     f = f | f_punct();
   }
-  if ((cls[line[lo] as i32] as i32 & 8) != 0) {
+  if (cls[line[lo] as i32] as i32 & 8) != 0 {
     f = f | f_paren();
   }
   return f;
@@ -219,8 +219,8 @@ struct Settings { max_width: i32, goal: i32, crown: bool, tagged: bool, split: b
 function byte_set(members: bool): u8[] {
   let set = __alloc_u8(256);
   let c = 0;
-  while (c < 256) {
-    if (is_blank_byte(c) == members) {
+  while c < 256 {
+    if is_blank_byte(c) == members {
       set = set.with(c, 1 as u8);
     }
     c += 1;
@@ -235,21 +235,21 @@ function finish_out(own o: Out): () {
 }
 
 function push_spacing(h: usize, col: i32, n: i32, tabs: bool): () {
-  if (n <= 0) {
+  if n <= 0 {
     return;
   }
   let target = col + n;
   let c = col;
-  if (tabs) {
+  if tabs {
     let last = target / tab_width() * tab_width();
-    if (last - c >= 2) {
-      while (c / tab_width() * tab_width() + tab_width() <= last) {
+    if last - c >= 2 {
+      while c / tab_width() * tab_width() + tab_width() <= last {
         buf_push_byte(h, 9);
         c = c / tab_width() * tab_width() + tab_width();
       }
     }
   }
-  while (c < target) {
+  while c < target {
     buf_push_byte(h, 32);
     c += 1;
   }
@@ -267,28 +267,28 @@ function para_reset(p: Para): Para {
 
 function base_cost(pos: i64[], meta: i64[], s: i32, sentence_at: i32): i64 {
   let c = LINE_COST_BASE;
-  if (s > 0) {
+  if s > 0 {
     let pf = (meta[s - 1] & 255 as i64) as i32;
-    if (s - 1 == sentence_at) {
+    if s - 1 == sentence_at {
       pf = pf | f_sentence();
     }
-    if ((pf & f_sentence()) != 0) {
+    if (pf & f_sentence()) != 0 {
       c -= SENTENCE_BONUS;
-    } else if ((pf & f_period()) != 0) {
+    } else if (pf & f_period()) != 0 {
       c += NOBREAK_COST;
-    } else if ((pf & f_punct()) != 0) {
+    } else if (pf & f_punct()) != 0 {
       c -= PUNCT_BONUS;
-    } else if (s > 1 && (meta[s - 2] & 2 as i64) != 0 as i64) {
+    } else if s > 1 && (meta[s - 2] & 2 as i64) != 0 as i64 {
       c = c + WIDOW_COST / ((lo32(pos[s - 1]) + 2) as i64);
     }
   }
   let f = (meta[s] & 255 as i64) as i32;
-  if (s == sentence_at) {
+  if s == sentence_at {
     f = f | f_sentence();
   }
-  if ((f & f_paren()) != 0) {
+  if (f & f_paren()) != 0 {
     c -= PAREN_BONUS;
-  } else if ((f & f_sentence()) != 0) {
+  } else if (f & f_sentence()) != 0 {
     c = c + ORPHAN_COST / ((lo32(pos[s]) + 2) as i64);
   }
   return c;
@@ -310,19 +310,19 @@ function choose(own ws: Words, n: i32, last: bool, p: Para, st: Settings, lead: 
   let breaks = ws.breaks;
   let costs = ws.costs;
   let sentence_at: i32 = -1;
-  if (last) {
+  if last {
     sentence_at = n - 1;
   }
-  while (at.len() <= n) {
+  while at.len() <= n {
     at = at.append(0);
   }
-  while (best.len() < n) {
+  while best.len() < n {
     best = best.append(0 as i64);
     link = link.append(0 as i64);
   }
   let sum = 0;
   let k = 0;
-  while (k < n) {
+  while k < n {
     sum = sum + (sp[k] >> 32 as i64) as i32 + (pos[k] & 4294967295 as i64) as i32;
     at = at.with(k + 1, sum);
     k += 1;
@@ -331,70 +331,70 @@ function choose(own ws: Words, n: i32, last: bool, p: Para, st: Settings, lead: 
   let top = 0;
   let r = n;
   let s = n - 1;
-  while (s >= 0) {
+  while s >= 0 {
     let wl = (pos[s] & 4294967295 as i64) as i32;
     let from = p.other_indent + wl - at[s + 1];
     let rag = 0;
-    if (s == 0) {
+    if s == 0 {
       from = p.first_indent + wl - at[s + 1];
       rag = p.last_len;
     }
-    while (r > s + 1 && from + at[r] > maxw) {
+    while r > s + 1 && from + at[r] > maxw {
       r -= 1;
     }
     let window = r;
-    while (r < n && from + at[r + 1] <= maxw) {
+    while r < n && from + at[r + 1] <= maxw {
       r += 1;
     }
-    if (s + 1 < n) {
+    if s + 1 < n {
       let v = best[s + 1];
-      while (top > bot && best[dq[top - 1]] >= v) {
+      while top > bot && best[dq[top - 1]] >= v {
         top -= 1;
       }
-      if (top < dq.len()) {
+      if top < dq.len() {
         dq = dq.with(top, s + 1);
       } else {
         dq = dq.append(s + 1);
       }
       top += 1;
     }
-    while (top > bot && dq[bot] > r) {
+    while top > bot && dq[bot] > r {
       bot += 1;
     }
     // The least rest cost a break in reach can carry. The deque holds
     // nothing past the window, and only a first line indented less than
     // the other lines reaches past it.
     let floor: i64 = 0 - COST_INFINITY;
-    if (r == window && top > bot) {
+    if r == window && top > bot {
       floor = best[dq[bot]];
     }
     let bcost = COST_INFINITY;
     let bnext = n;
     let blen = 0;
     let w = r;
-    while (w > s) {
+    while w > s {
       let ln = from + at[w];
       let c = 0 as i64;
       let rest = 0 as i64;
-      if (w != n) {
+      if w != n {
         let d = (goal - ln) as i64;
         let short = SHORT * d * d;
-        if (ln <= goal && short + floor > bcost) {
+        if ln <= goal && short + floor > bcost {
           break;
         }
         c = short;
         let lk = link[w];
-        if ((lk >> 32 as i64) as i32 != n) {
+        if (lk >> 32 as i64) as i32 != n {
           let dr = (ln - (lk & 4294967295 as i64) as i32) as i64;
           c = c + RAGGED * dr * dr;
         }
         rest = best[w];
       }
-      if (rag > 0) {
+      if rag > 0 {
         let df = (ln + lead - rag) as i64;
         c = c + RAGGED * df * df;
       }
-      if (c + rest <= bcost) {
+      if c + rest <= bcost {
         bcost = c + rest;
         bnext = w;
         blen = ln;
@@ -407,13 +407,13 @@ function choose(own ws: Words, n: i32, last: bool, p: Para, st: Settings, lead: 
   }
   let nb = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let j = hi32(link[i]);
     let after = 0 as i64;
-    if (j != n) {
+    if j != n {
       after = best[j];
     }
-    if (nb < breaks.len()) {
+    if nb < breaks.len() {
       breaks = breaks.with(nb, j);
       costs = costs.with(nb, best[i] - after);
     } else {
@@ -435,28 +435,28 @@ function emit(o0: Out, ws: Words, p: Para, st: Settings, upto: i32): (Out, i32) 
   let b = 0;
   let first = true;
   let last = 0;
-  while (i < upto) {
+  while i < upto {
     let j = ws.breaks[b];
     b += 1;
-    if (st.prefix.len() > 0 || st.prefix_lead > 0) {
+    if st.prefix.len() > 0 || st.prefix_lead > 0 {
       push_spacing(h, col, p.p_indent, tabs);
       col += p.p_indent;
       buf_push(h, st.prefix_out);
       col += st.prefix_out.len();
     }
     let ind = p.other_indent;
-    if (first) {
+    if first {
       ind = p.first_indent;
     }
-    if (ind > 0) {
+    if ind > 0 {
       push_spacing(h, col, ind, tabs);
       col += ind;
     }
     let k = i;
-    while (k < j) {
-      if (k > i) {
+    while k < j {
+      if k > i {
         let space = hi32(ws.sp[k]);
-        if (space == 1) {
+        if space == 1 {
           buf_push_byte(h, 32);
         } else {
           push_spacing(h, col, space, tabs);
@@ -484,20 +484,20 @@ function chunk(o0: Out, p0: Para, own ws: Words, n: i32, st: Settings, col: i32)
   let lead = p0.p_indent + st.prefix_out.len();
   let first = p0.first_indent + lead;
   let other = first;
-  if (st.split) {
+  if st.split {
     other = first;
-  } else if (st.crown) {
+  } else if st.crown {
     other = col;
-  } else if (st.tagged) {
+  } else if st.tagged {
     other = p0.other_indent + lead;
-    if (p0.pending) {
+    if p0.pending {
       other = p0.sticky;
     }
-    if (col != first) {
+    if col != first {
       other = col;
-    } else if (other == first) {
+    } else if other == first {
       other = 0;
-      if (first == 0) {
+      if first == 0 {
         other = 3;
       }
     }
@@ -508,12 +508,12 @@ function chunk(o0: Out, p0: Para, own ws: Words, n: i32, st: Settings, col: i32)
   let best = COST_MAX;
   let b = 1;
   let w = ws.breaks[0];
-  while (w != n) {
-    if (ws.costs[b] < best) {
+  while w != n {
+    if ws.costs[b] < best {
       split = w;
       best = ws.costs[b];
     }
-    if (best <= COST_MAX - LINE_CREDIT) {
+    if best <= COST_MAX - LINE_CREDIT {
       best += LINE_CREDIT;
     }
     w = ws.breaks[b];
@@ -536,20 +536,20 @@ function drop_front(own ws: Words, k: i32): Words {
   let dq = ws.dq;
   let breaks = ws.breaks;
   let costs = ws.costs;
-  if (k >= n) {
+  if k >= n {
     return Words { lines: lines, nl: 0, pos: pos, meta: meta, sp: sp, n: 0, at: at, best: best, link: link, dq: dq, breaks: breaks, costs: costs, nb: 0 };
   }
   let l0 = (meta[k] >> 8 as i64) as i32;
   let shift = l0 as i64 << 8 as i64;
   let i = k;
-  while (i < n) {
+  while i < n {
     pos = pos.with(i - k, pos[i]);
     meta = meta.with(i - k, meta[i] - shift);
     sp = sp.with(i - k, sp[i]);
     i += 1;
   }
   let j = l0;
-  while (j < nl) {
+  while j < nl {
     lines = lines.with(j - l0, lines[j]);
     j += 1;
   }
@@ -559,7 +559,7 @@ function drop_front(own ws: Words, k: i32): Words {
 function held_bytes(pos: i64[], n: i32): i32 {
   let total = 0;
   let k = 0;
-  while (k < n) {
+  while k < n {
     total += lo32(pos[k]);
     k += 1;
   }
@@ -569,26 +569,26 @@ function held_bytes(pos: i64[], n: i32): i32 {
 function flush_para(own s: State): State {
   let p = s.p;
   let st = s.st;
-  if (!p.open) {
+  if !p.open {
     return s;
   }
-  if (p.pending && !st.tagged) {
+  if p.pending && !st.tagged {
     p = Para { ...p, other_indent: p.first_indent };
   }
-  if (p.pending && st.tagged) {
+  if p.pending && st.tagged {
     let lead = p.p_indent + st.prefix_out.len();
     let first = p.first_indent + lead;
     let other = p.sticky;
-    if (other == first) {
+    if other == first {
       other = 0;
-      if (first == 0) {
+      if first == 0 {
         other = 3;
       }
     }
     p = Para { ...p, other_indent: other - lead };
   }
   p = Para { ...p, sticky: p.other_indent + p.p_indent + st.prefix_out.len() };
-  if (s.words.n == 0) {
+  if s.words.n == 0 {
     return State { ...s, p: para_reset(p) };
   }
   let ws = s.words;
@@ -603,12 +603,12 @@ function flush_para(own s: State): State {
 struct Head { kind: i32, p_indent: i32, indent: i32, at: i32, col: i32, pfx: bool }
 
 function starts_with_at(s: u8[], at: i32, pre: string): bool {
-  if (at + pre.len() > s.len()) {
+  if at + pre.len() > s.len() {
     return false;
   }
   let k = 0;
-  while (k < pre.len()) {
-    if (s[at + k] as i32 != pre[k] as i32) {
+  while k < pre.len() {
+    if s[at + k] as i32 != pre[k] as i32 {
       return false;
     }
     k += 1;
@@ -620,8 +620,8 @@ function eat_blanks(line: u8[], i0: i32, col0: i32, tabs0: bool): (i32, i32, boo
   let i = i0;
   let col = col0;
   let tabs = tabs0;
-  while (i < line.len() && is_blank_byte(line[i] as i32)) {
-    if (line[i] as i32 == 9) {
+  while i < line.len() && is_blank_byte(line[i] as i32) {
+    if line[i] as i32 == 9 {
       tabs = true;
       col = col / tab_width() * tab_width() + tab_width();
     } else {
@@ -636,8 +636,8 @@ function scan_head_blank_prefix(line: u8[], st: Settings, tabs0: bool): (Head, b
   let i = 0;
   let col = 0;
   let tabs = tabs0;
-  while (col < st.prefix_lead && i < line.len() && is_blank_byte(line[i] as i32)) {
-    if (line[i] as i32 == 9) {
+  while col < st.prefix_lead && i < line.len() && is_blank_byte(line[i] as i32) {
+    if line[i] as i32 == 9 {
       tabs = true;
       col = col / tab_width() * tab_width() + tab_width();
     } else {
@@ -645,9 +645,9 @@ function scan_head_blank_prefix(line: u8[], st: Settings, tabs0: bool): (Head, b
     }
     i += 1;
   }
-  if (col < st.prefix_lead || i >= line.len() && col == st.prefix_lead) {
+  if col < st.prefix_lead || i >= line.len() && col == st.prefix_lead {
     let e: (i32, i32, bool) = eat_blanks(line, i, col, tabs);
-    if (e.0 >= line.len()) {
+    if e.0 >= line.len() {
       return (Head { kind: 1, p_indent: 0, indent: 0, at: 0, col: 0, pfx: false }, e.2);
     }
     return (Head { kind: 0, p_indent: e.1, indent: 0, at: e.0, col: e.1, pfx: false }, e.2);
@@ -657,30 +657,30 @@ function scan_head_blank_prefix(line: u8[], st: Settings, tabs0: bool): (Head, b
   i = e2.0;
   col = e2.1;
   tabs = e2.2;
-  if (i >= line.len()) {
+  if i >= line.len() {
     return (Head { kind: 1, p_indent: lead, indent: 0, at: 0, col: 0, pfx: true }, tabs);
   }
   return (Head { kind: 2, p_indent: lead, indent: col - lead, at: i, col: col, pfx: true }, tabs);
 }
 
 function scan_head(line: u8[], st: Settings, tabs0: bool): (Head, bool) {
-  if (st.prefix.len() == 0 && st.prefix_lead > 0) {
+  if st.prefix.len() == 0 && st.prefix_lead > 0 {
     return scan_head_blank_prefix(line, st, tabs0);
   }
   let e: (i32, i32, bool) = eat_blanks(line, 0, 0, tabs0);
   let i = e.0;
   let col = e.1;
   let tabs = e.2;
-  if (st.prefix.len() == 0) {
-    if (i >= line.len()) {
+  if st.prefix.len() == 0 {
+    if i >= line.len() {
       return (Head { kind: 1, p_indent: 0, indent: 0, at: 0, col: 0, pfx: false }, tabs);
     }
     return (Head { kind: 2, p_indent: 0, indent: col, at: i, col: col, pfx: false }, tabs);
   }
-  if (i >= line.len()) {
+  if i >= line.len() {
     return (Head { kind: 1, p_indent: 0, indent: 0, at: 0, col: 0, pfx: false }, tabs);
   }
-  if (!starts_with_at(line, i, st.prefix)) {
+  if !starts_with_at(line, i, st.prefix) {
     return (Head { kind: 0, p_indent: col, indent: 0, at: i, col: col, pfx: false }, tabs);
   }
   let lead = col;
@@ -691,10 +691,10 @@ function scan_head(line: u8[], st: Settings, tabs0: bool): (Head, bool) {
   i = e2.0;
   col = e2.1;
   tabs = e2.2;
-  if (i >= line.len()) {
+  if i >= line.len() {
     return (Head { kind: 1, p_indent: lead, indent: 0, at: 0, col: 0, pfx: true }, tabs);
   }
-  if (lead < st.prefix_lead) {
+  if lead < st.prefix_lead {
     return (Head { kind: 0, p_indent: lead, indent: col - start, at: i, col: col, pfx: true }, tabs);
   }
   return (Head { kind: 2, p_indent: lead, indent: col - start, at: i, col: col, pfx: true }, tabs);
@@ -726,21 +726,21 @@ function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
   let n = line.len();
   let prev_sentence = false;
   let first = true;
-  if (nw > 0) {
+  if nw > 0 {
     prev_sentence = (meta[nw - 1] & 2 as i64) != 0 as i64;
   }
-  while (i < n) {
+  while i < n {
     let j = __scan_set_bytes(line, i, st.blank);
     let wcol = col;
     col += j - i;
     let lo = i;
     i = __scan_set_bytes(line, j, st.ink);
     let sp = i - j;
-    if (sp > 1 || sp == 1 && line[j] as i32 == 9) {
+    if sp > 1 || sp == 1 && line[j] as i32 == 9 {
       sp = 0;
       let b = j;
-      while (b < i) {
-        if (line[b] as i32 == 9) {
+      while b < i {
+        if line[b] as i32 == 9 {
           sp += (col + sp) / tab_width() * tab_width() + tab_width() - (col + sp);
         } else {
           sp += 1;
@@ -750,21 +750,21 @@ function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
     }
     col += sp;
     let space = 1;
-    if (first) {
-      if (nw == 0) {
+    if first {
+      if nw == 0 {
         space = 0;
-      } else if (prev_sentence) {
+      } else if prev_sentence {
         space = 2;
       }
-    } else if (uniform) {
-      if (prev_sentence) {
+    } else if uniform {
+      if prev_sentence {
         space = 2;
       }
     } else {
       space = lo32(gaps[nw - 1]);
     }
-    while (bytes + (j - lo) > buffer_bytes()) {
-      if (nw == 0) {
+    while bytes + (j - lo) > buffer_bytes() {
+      if nw == 0 {
         buf_push_bytes_range(o.w.handle(), line, lo, lo + buffer_bytes());
         lo += buffer_bytes();
       } else {
@@ -784,15 +784,15 @@ function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
         meta = hw.meta;
         gaps = hw.sp;
         nw = hw.n;
-        if (li >= 0) {
+        if li >= 0 {
           li = nl - 1;
         }
         bytes = held_bytes(pos, nw);
       }
     }
-    if (li < 0) {
+    if li < 0 {
       li = nl;
-      if (nl < lines.len()) {
+      if nl < lines.len() {
         lines = lines.with(nl, line);
       } else {
         lines = lines.append(line);
@@ -805,7 +805,7 @@ function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
     let wp = lo as i64 << 32 as i64 | (j - lo) as i64;
     let wm = li as i64 << 8 as i64 | f as i64;
     let wg = space as i64 << 32 as i64 | sp as i64;
-    if (nw < pos.len()) {
+    if nw < pos.len() {
       pos = pos.with(nw, wp);
       meta = meta.with(nw, wm);
       gaps = gaps.with(nw, wg);
@@ -816,7 +816,7 @@ function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
     }
     nw += 1;
     bytes += j - lo;
-    if (nw > buffer_words()) {
+    if nw > buffer_words() {
       let c1: (Out, Para, Words) = chunk(o, p, Words { lines: lines, nl: nl, pos: pos, meta: meta, sp: gaps, n: nw, at: tat, best: tbest, link: tlink, dq: tdq, breaks: tbr, costs: tco, nb: 0 }, buffer_words(), st, col);
       o = c1.0;
       p = c1.1;
@@ -834,7 +834,7 @@ function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
       gaps = hw1.sp;
       nw = hw1.n;
       li = -1;
-      if (nw > 0) {
+      if nw > 0 {
         li = nl - 1;
       }
       bytes = held_bytes(pos, nw);
@@ -850,33 +850,33 @@ function feed(own s: State, line: u8[], term: bool): State {
   let r: (Head, bool) = scan_head(line, st, s.o.tabs);
   let h = r.0;
   s = State { ...s, o: Out { ...s.o, tabs: r.1 } };
-  if (h.kind == 0) {
+  if h.kind == 0 {
     s = flush_para(s);
     let o0 = s.o;
     let h0 = o0.w.handle();
     let col = o0.col;
     push_spacing(h0, col, h.p_indent, o0.tabs);
     col += h.p_indent;
-    if (h.pfx) {
+    if h.pfx {
       buf_push(h0, st.prefix_out);
       col += st.prefix_out.len();
       push_spacing(h0, col, h.indent, o0.tabs);
       col += h.indent;
     }
     buf_push_bytes_range(h0, line, h.at, line.len());
-    if (term) {
+    if term {
       buf_push_byte(h0, 10);
     }
     return State { ...s, o: Out { ...o0, w: gnu.settle(o0.w), col: 0 }, bytes: 0 };
   }
-  if (h.kind == 1) {
+  if h.kind == 1 {
     s = flush_para(s);
     let o1 = s.o;
-    if (!term && (st.prefix.len() > 0 || st.prefix_lead > 0) && !h.pfx) {
+    if !term && (st.prefix.len() > 0 || st.prefix_lead > 0) && !h.pfx {
       return State { ...s, o: Out { ...o1, w: gnu.settle(o1.w), col: 0 }, bytes: 0 };
     }
     let h1 = o1.w.handle();
-    if (h.pfx) {
+    if h.pfx {
       push_spacing(h1, o1.col, h.p_indent, o1.tabs);
       buf_push(h1, st.prefix_out);
     }
@@ -885,28 +885,28 @@ function feed(own s: State, line: u8[], term: bool): State {
   }
   let p = s.p;
   let flush = st.split && p.open;
-  if (!flush && p.open) {
-    if (h.p_indent != p.p_indent) {
+  if !flush && p.open {
+    if h.p_indent != p.p_indent {
       flush = true;
-    } else if (p.pending) {
-      if (st.tagged && h.indent == p.first_indent) {
+    } else if p.pending {
+      if st.tagged && h.indent == p.first_indent {
         flush = true;
       } else {
         p = Para { ...p, other_indent: h.indent, pending: false };
       }
-    } else if (h.indent != p.other_indent) {
+    } else if h.indent != p.other_indent {
       flush = true;
     }
   }
-  if (flush) {
+  if flush {
     s = flush_para(State { ...s, p: p });
     p = s.p;
     s = State { ...s, bytes: 0 };
   }
-  if (!p.open) {
+  if !p.open {
     p = Para { ...p, first_indent: h.indent, other_indent: h.indent, p_indent: h.p_indent, pending: st.crown || st.tagged, open: true };
   }
-  if (!s.o.tabs && __memchr_bytes(line, 9, h.at) >= 0) {
+  if !s.o.tabs && __memchr_bytes(line, 9, h.at) >= 0 {
     s = State { ...s, o: Out { ...s.o, tabs: true } };
   }
   s = State { ...s, p: p };
@@ -915,30 +915,30 @@ function feed(own s: State, line: u8[], term: bool): State {
 
 function width_of(text: string, max: i32, range: bool): i32 {
   let i = 0;
-  while (i < text.len() && (text[i] as i32 == 32 || text[i] as i32 >= 9 && text[i] as i32 <= 13)) {
+  while i < text.len() && (text[i] as i32 == 32 || text[i] as i32 >= 9 && text[i] as i32 <= 13) {
     i += 1;
   }
-  if (i < text.len() && text[i] as i32 == 43) {
+  if i < text.len() && text[i] as i32 == 43 {
     i += 1;
   }
   let digits = i;
   let value = 0 as i64;
   let over = false;
-  while (i < text.len() && gnu.is_digit(text[i] as i32)) {
-    if (value > 200000000 as i64) {
+  while i < text.len() && gnu.is_digit(text[i] as i32) {
+    if value > 200000000 as i64 {
       over = true;
     } else {
       value = value * (10 as i64) + (text[i] as i32 - 48) as i64;
     }
     i += 1;
   }
-  if (i == digits || i != text.len()) {
+  if i == digits || i != text.len() {
     gnu.error("invalid width: " + gnu.quote(text));
     exit(1);
   }
-  if (over || value > max as i64) {
+  if over || value > max as i64 {
     let why = ": " + gnu.eoverflow_text();
-    if (range) {
+    if range {
       why = ": " + gnu.erange_text();
     }
     gnu.error("invalid width: " + gnu.quote(text) + why);
@@ -956,12 +956,12 @@ pub function main(): i32 {
 
   let obsolete = "";
   let have_obsolete = false;
-  if (argv.len() > 1 && argv[1].len() >= 2 && argv[1][0] as i32 == 45 && gnu.is_digit(argv[1][1] as i32)) {
+  if argv.len() > 1 && argv[1].len() >= 2 && argv[1][0] as i32 == 45 && gnu.is_digit(argv[1][1] as i32) {
     obsolete = slice_unchecked(argv[1], 1, argv[1].len()) + "";
     have_obsolete = true;
     let rest: string[] = [argv[0]];
     let k = 2;
-    while (k < argv.len()) {
+    while k < argv.len() {
       rest = rest.append(argv[k]);
       k += 1;
     }
@@ -977,7 +977,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.valued("w", "width", opt_width()));
   opts = opts.append(gnu.valued("g", "goal", opt_goal()));
   let d = 0;
-  while (d < 10) {
+  while d < 10 {
     opts = opts.append(gnu.flag(slice_unchecked("0123456789", d, d + 1) + "", "", opt_digit(d)));
     d += 1;
   }
@@ -993,31 +993,31 @@ pub function main(): i32 {
   let goal = 0;
   let goal_text = "";
   let have_goal = false;
-  if (have_obsolete) {
+  if have_obsolete {
     width_text = obsolete;
     have_width = true;
   }
 
   let g = gnu.getopt_new(argv, opts, "fmt", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_crown()) {
+        if m.id == opt_crown() {
           crown = true;
-        } else if (m.id == opt_prefix()) {
+        } else if m.id == opt_prefix() {
           prefix = m.value;
-        } else if (m.id == opt_split()) {
+        } else if m.id == opt_split() {
           split = true;
-        } else if (m.id == opt_tagged()) {
+        } else if m.id == opt_tagged() {
           tagged = true;
-        } else if (m.id == opt_uniform()) {
+        } else if m.id == opt_uniform() {
           uniform = true;
-        } else if (m.id == opt_width()) {
+        } else if m.id == opt_width() {
           width_text = m.value;
           have_width = true;
-        } else if (m.id == opt_goal()) {
+        } else if m.id == opt_goal() {
           goal_text = m.value;
           have_goal = true;
         } else {
@@ -1030,12 +1030,12 @@ pub function main(): i32 {
     }
   }
 
-  if (have_width) {
+  if have_width {
     width = width_of(width_text, max_width_limit(), true);
   }
-  if (have_goal) {
+  if have_goal {
     goal = width_of(goal_text, width, false);
-    if (!have_width) {
+    if !have_width {
       width = goal + 10;
     }
   } else {
@@ -1043,25 +1043,25 @@ pub function main(): i32 {
   }
 
   let lead = 0;
-  while (lead < prefix.len() && prefix[lead] as i32 == 32) {
+  while lead < prefix.len() && prefix[lead] as i32 == 32 {
     lead += 1;
   }
   let text = slice_unchecked(prefix, lead, prefix.len()) + "";
   let last = text.len();
-  while (last > 0 && text[last - 1] as i32 == 32) {
+  while last > 0 && text[last - 1] as i32 == 32 {
     last -= 1;
   }
   let st = Settings { max_width: width, goal: goal, crown: crown && !split, tagged: tagged && !crown && !split, split: split, uniform: uniform, prefix: text, prefix_out: slice_unchecked(text, 0, last) + "", prefix_lead: lead, blank: byte_set(true), ink: byte_set(false), cls: byte_classes() };
 
   let files = g.operands();
-  if (files.len() == 0) {
+  if files.len() == 0 {
     files = files.append("-");
   }
   return run(files, st);
 }
 
 function quoted_file(name: string): string {
-  let printable = if (locale.utf8()) { libc_ctype.class_ranges("print") } else { [] };
+  let printable = if locale.utf8() { libc_ctype.class_ranges("print") } else { [] };
   return gnu.quote_style_with(name, gnu.quoting_style_default(), "", printable);
 }
 
@@ -1070,17 +1070,17 @@ function run(files: string[], st: Settings): i32 {
 
   let used_stdin = false;
   let fi = 0;
-  while (fi < files.len()) {
+  while fi < files.len() {
     let name = files[fi];
     fi += 1;
     let is_stdin = name == "-";
     let r = stdin();
     let opened = true;
-    if (is_stdin) {
+    if is_stdin {
       used_stdin = true;
     }
-    if (!is_stdin) {
-      match (open_reader(name)) {
+    if !is_stdin {
+      match open_reader(name) {
         Ok(f) => {
           r = f;
         },
@@ -1090,31 +1090,31 @@ function run(files: string[], st: Settings): i32 {
         }
       }
     }
-    if (opened) {
+    if opened {
       let carry = buf_new(read_size());
-      while (true) {
+      while true {
         let piece: u8[] = [];
         let more = true;
-        match (r.read_chunk_bytes(read_size())) {
+        match r.read_chunk_bytes(read_size()) {
           Ok(c) => {
             piece = c;
           },
           Err(e) => {
             let why = "read error: " + gnu.io_error_text(e);
-            if (!is_stdin) {
+            if !is_stdin {
               why = "error reading " + quoted_file(name) + ": " + gnu.io_error_text(e);
             }
             s = State { ...s, o: report(s.o, why), ok: false };
             more = false;
           }
         }
-        if (!more || piece.len() == 0) {
+        if !more || piece.len() == 0 {
           break;
         }
         let i = 0;
-        while (i < piece.len()) {
+        while i < piece.len() {
           let j = __memchr_bytes(piece, 10, i);
-          if (j < 0) {
+          if j < 0 {
             buf_push_bytes_range(carry, piece, i, piece.len());
             break;
           }
@@ -1123,11 +1123,11 @@ function run(files: string[], st: Settings): i32 {
           i = j + 1;
         }
       }
-      if (buf_len(carry) > 0) {
+      if buf_len(carry) > 0 {
         s = feed(s, buf_take_bytes(carry), false);
       }
       buf_free(carry);
-      if (!is_stdin) {
+      if !is_stdin {
         r.close();
       }
       s = flush_para(s);
@@ -1135,14 +1135,14 @@ function run(files: string[], st: Settings): i32 {
     }
   }
 
-  if (used_stdin) {
+  if used_stdin {
     if let Err(e) = stdin().close() {
       s = State { ...s, o: report(s.o, "closing standard input: " + gnu.io_error_text(e)), ok: false };
     }
   }
 
   finish_out(s.o);
-  if (!s.ok) {
+  if !s.ok {
     return 1;
   }
   return 0;

@@ -32,7 +32,7 @@ function glyph(c: u8): i32[] {
   for row in 0..8 {
     let bits = 0;
     for col in 0..matrix.COLS {
-      if (row < matrix.ROWS && matrix.lit(c, col, row)) {
+      if row < matrix.ROWS && matrix.lit(c, col, row) {
         bits |= 0x40 >> col;
       }
     }
@@ -48,7 +48,7 @@ function tiles(): i32[] {
     out = out.append(0);
   }
   for row in 0..8 {
-    out = out.append(if (row == 3 || row == 4) { 0x18 } else { 0 }).append(0);
+    out = out.append(if row == 3 || row == 4 { 0x18 } else { 0 }).append(0);
   }
   let ball = [0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C];
   for row in ball {

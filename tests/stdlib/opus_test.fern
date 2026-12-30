@@ -7,14 +7,14 @@ import "std/test";
 
 function errors(): test.TestOutcome {
   for rate in [0, 44100, 96000] {
-    match (opus.decoder(rate, 2)) {
+    match opus.decoder(rate, 2) {
       Err(pcm.Unsupported) => {},
       _ => {
         return test.fail("decoder rate");
       }
     }
   }
-  match (opus.encoder(3, 128000, opus.Audio)) {
+  match opus.encoder(3, 128000, opus.Audio) {
     Err(pcm.Unsupported) => {},
     _ => {
       return test.fail("encoder channels");
@@ -24,16 +24,16 @@ function errors(): test.TestOutcome {
     return test.fail("decoder");
   };
   let (d1, a) = d.decode([]);
-  match (a) {
+  match a {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("empty packet");
     }
   }
   let (d2, b) = d1.reset().decode([0 as u8, 255 as u8]);
-  match (b) {
+  match b {
     Ok(samples) => {
-      if (samples.len() != 960) {
+      if samples.len() != 960 {
         return test.fail("SILK DTX length");
       }
     },
@@ -42,9 +42,9 @@ function errors(): test.TestOutcome {
     }
   }
   let (d3, c) = d2.decode([96 as u8, 255 as u8]);
-  match (c) {
+  match c {
     Ok(samples) => {
-      if (samples.len() != 960) {
+      if samples.len() != 960 {
         return test.fail("hybrid DTX length");
       }
     },
@@ -53,7 +53,7 @@ function errors(): test.TestOutcome {
     }
   }
   let (_, e) = d3.decode([227 as u8, 0 as u8]);
-  match (e) {
+  match e {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("zero frames");
@@ -62,7 +62,7 @@ function errors(): test.TestOutcome {
   let Ok(enc) = opus.encoder(1, 128000, opus.LowDelay) else {
     return test.fail("encoder");
   };
-  match (enc.encode([], 120, 1000)) {
+  match enc.encode([], 120, 1000) {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("PCM length");
@@ -95,7 +95,7 @@ function encode_packets(): test.TestOutcome {
         let Ok(p) = packet.parse(out.packet) else {
           return test.fail("standard packet");
         };
-        if (p.frames.len() != 1 || packet.samples_per_frame(p.toc, 48000) != n || packet.stereo(p.toc) != (cc == 2) || packet.bandwidth(p.toc) != packet.FULLBAND || out.packet.len() > 1000) {
+        if p.frames.len() != 1 || packet.samples_per_frame(p.toc, 48000) != n || packet.stereo(p.toc) != (cc == 2) || packet.bandwidth(p.toc) != packet.FULLBAND || out.packet.len() > 1000 {
           return test.fail("TOC and packet budget");
         }
         let (d, result) = dec.decode(out.packet);
@@ -108,11 +108,11 @@ function encode_packets(): test.TestOutcome {
         let Ok(expected) = direct else {
           return test.fail("CELT decode");
         };
-        if (pcm.len() != n * cc) {
+        if pcm.len() != n * cc {
           return test.fail("PCM size");
         }
         for i in 0..pcm.len() {
-          if (!pcm[i].is_finite() || f32_bits(pcm[i]) != f32_bits(expected[i])) {
+          if !pcm[i].is_finite() || f32_bits(pcm[i]) != f32_bits(expected[i]) {
             return test.fail("PCM and decoder continuity");
           }
         }
@@ -133,7 +133,7 @@ function dc_rejection(): test.TestOutcome {
     };
     let samples: f32[] = [];
     for i in 0..960 * cc {
-      samples = samples.append(if (i % cc == 0) { 0.25f32 } else { -0.5f32 });
+      samples = samples.append(if i % cc == 0 { 0.25f32 } else { -0.5f32 });
     }
     let last: f32[] = [];
     for _ in 0..50 {
@@ -154,7 +154,7 @@ function dc_rejection(): test.TestOutcome {
         sum += last[i * cc + c];
       }
       let mean = sum / 960.0f32;
-      if (!mean.is_finite() || mean.abs() > 0.005f32) {
+      if !mean.is_finite() || mean.abs() > 0.005f32 {
         return test.fail("DC remains in channel " + c.to_string() + ": mean " + mean.to_string());
       }
     }
@@ -174,11 +174,11 @@ function bandwidths(): test.TestOutcome {
       let Ok(samples) = result else {
         return test.fail("CELT bandwidth");
       };
-      if (samples.len() != rate / 400 * 2) {
+      if samples.len() != rate / 400 * 2 {
         return test.fail("sample rate");
       }
       for sample in samples {
-        if (!sample.is_finite() || sample.abs() > 1.0e-30f32) {
+        if !sample.is_finite() || sample.abs() > 1.0e-30f32 {
           return test.fail("silence");
         }
       }
@@ -189,11 +189,11 @@ function bandwidths(): test.TestOutcome {
       let Ok(same) = result2 else {
         return test.fail("padded decode");
       };
-      if (same.len() != samples.len()) {
+      if same.len() != samples.len() {
         return test.fail("padded duration");
       }
       for i in 0..same.len() {
-        if (f32_bits(same[i]) != f32_bits(samples[i])) {
+        if f32_bits(same[i]) != f32_bits(samples[i]) {
           return test.fail("padded PCM");
         }
       }
@@ -218,11 +218,11 @@ function multi_frame(): test.TestOutcome {
     let Ok(samples) = result else {
       return test.fail("multi-frame decode");
     };
-    if (samples.len() != 120 * frames) {
+    if samples.len() != 120 * frames {
       return test.fail("multi-frame duration");
     }
     for sample in samples {
-      if (!sample.is_finite() || sample.abs() > 1.0e-30f32) {
+      if !sample.is_finite() || sample.abs() > 1.0e-30f32 {
         return test.fail("multi-frame silence");
       }
     }

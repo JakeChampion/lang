@@ -85,7 +85,7 @@ function new_state(): State {
 }
 
 fbip function enqueue(own s: State, kind: i64, id: i64, value: i64): State {
-  if (s.q_count >= queue_cap()) {
+  if s.q_count >= queue_cap() {
     return State { ...s, m_dropped: s.m_dropped + 1i64 };
   }
   let slot = (s.q_head + s.q_count) % queue_cap();
@@ -99,7 +99,7 @@ fbip function enqueue(own s: State, kind: i64, id: i64, value: i64): State {
 }
 
 fbip function respond(own s: State, code: i64): State {
-  if (s.out_count >= out_cap()) {
+  if s.out_count >= out_cap() {
     return State { ...s, m_dropped: s.m_dropped + 1i64 };
   }
   return State { ...s, out: s.out.with(s.out_count, code), out_count: s.out_count + 1 };
@@ -107,8 +107,8 @@ fbip function respond(own s: State, code: i64): State {
 
 fip function find_slot(keys: i64[], used: i64[], id: i64): i32 {
   let i = 0;
-  while (i < max_entries()) {
-    if (used[i] != 0i64 && keys[i] == id) {
+  while i < max_entries() {
+    if used[i] != 0i64 && keys[i] == id {
       return i;
     }
     i += 1;
@@ -118,8 +118,8 @@ fip function find_slot(keys: i64[], used: i64[], id: i64): i32 {
 
 fip function free_slot(used: i64[]): i32 {
   let i = 0;
-  while (i < max_entries()) {
-    if (used[i] == 0i64) {
+  while i < max_entries() {
+    if used[i] == 0i64 {
       return i;
     }
     i += 1;
@@ -129,12 +129,12 @@ fip function free_slot(used: i64[]): i32 {
 
 fbip function apply_create(own s: State, id: i64, value: i64): State {
   let at = find_slot(s.keys, s.used, id);
-  if (at >= 0) {
+  if at >= 0 {
     s = State { ...s, vals: s.vals.with(at, value), m_ok: s.m_ok + 1i64 };
     return respond(s, rsp_ok());
   }
   let slot = free_slot(s.used);
-  if (slot < 0) {
+  if slot < 0 {
     s = State { ...s, m_full: s.m_full + 1i64 };
     return respond(s, rsp_full());
   }
@@ -151,7 +151,7 @@ fbip function apply_create(own s: State, id: i64, value: i64): State {
 
 fbip function apply_update(own s: State, id: i64, delta: i64): State {
   let at = find_slot(s.keys, s.used, id);
-  if (at < 0) {
+  if at < 0 {
     s = State { ...s, m_miss: s.m_miss + 1i64 };
     return respond(s, rsp_missing());
   }
@@ -162,7 +162,7 @@ fbip function apply_update(own s: State, id: i64, delta: i64): State {
 
 fbip function apply_read(own s: State, id: i64): State {
   let at = find_slot(s.keys, s.used, id);
-  if (at < 0) {
+  if at < 0 {
     s = State { ...s, m_miss: s.m_miss + 1i64 };
     return respond(s, rsp_missing());
   }
@@ -172,7 +172,7 @@ fbip function apply_read(own s: State, id: i64): State {
 
 fbip function apply_delete(own s: State, id: i64): State {
   let at = find_slot(s.keys, s.used, id);
-  if (at < 0) {
+  if at < 0 {
     s = State { ...s, m_miss: s.m_miss + 1i64 };
     return respond(s, rsp_missing());
   }
@@ -181,7 +181,7 @@ fbip function apply_delete(own s: State, id: i64): State {
 }
 
 fbip function iteration(own s: State): State {
-  if (s.q_count == 0) {
+  if s.q_count == 0 {
     return s;
   }
   let head = s.q_head;
@@ -189,16 +189,16 @@ fbip function iteration(own s: State): State {
   let id = s.q_id[head];
   let value = s.q_val[head];
   s = State { ...s, q_head: (head + 1) % queue_cap(), q_count: s.q_count - 1 };
-  if (kind == ev_create()) {
+  if kind == ev_create() {
     return apply_create(s, id, value);
   }
-  if (kind == ev_update()) {
+  if kind == ev_update() {
     return apply_update(s, id, value);
   }
-  if (kind == ev_read()) {
+  if kind == ev_read() {
     return apply_read(s, id);
   }
-  if (kind == ev_delete()) {
+  if kind == ev_delete() {
     return apply_delete(s, id);
   }
   return s;
@@ -217,7 +217,7 @@ fip function event_id(n: i64): i64 {
   x ^= x >> 15i64;
   x *= 2246822519i64;
   x ^= x >> 13i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x % (max_entries() as i64);
@@ -225,13 +225,13 @@ fip function event_id(n: i64): i64 {
 
 fip function event_kind(n: i64): i64 {
   let bucket = n % 10i64;
-  if (bucket == 0i64) {
+  if bucket == 0i64 {
     return ev_create();
   }
-  if (bucket == 1i64) {
+  if bucket == 1i64 {
     return ev_delete();
   }
-  if (bucket < 4i64) {
+  if bucket < 4i64 {
     return ev_update();
   }
   return ev_read();
@@ -239,7 +239,7 @@ fip function event_kind(n: i64): i64 {
 
 fbip function prefill(own s: State): State {
   let id = 0;
-  while (id < max_entries()) {
+  while id < max_entries() {
     s = apply_create(s, id as i64, id as i64 * 10i64);
     id += 1;
   }
@@ -248,13 +248,13 @@ fbip function prefill(own s: State): State {
 
 fbip function round(own s: State, seed: i64, batch: i32): State {
   let i = 0;
-  while (i < batch) {
+  while i < batch {
     let n = seed + i as i64;
     s = enqueue(s, event_kind(n), event_id(n), n);
     i += 1;
   }
   let worked = 0;
-  while (worked < batch) {
+  while worked < batch {
     s = iteration(s);
     worked += 1;
   }

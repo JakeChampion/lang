@@ -39,7 +39,7 @@ function errno_may_be_non_empty(n: i32): bool {
 }
 
 function is_non_empty_dir(dir: string): bool {
-  match (read_dir(dir)) {
+  match read_dir(dir) {
     Ok(names) => {
       return names.len() > 0;
     },
@@ -50,10 +50,10 @@ function is_non_empty_dir(dir: string): bool {
 }
 
 function ignorable_failure(ignore: bool, n: i32, dir: string): bool {
-  if (!ignore) {
+  if !ignore {
     return false;
   }
-  if (errno_rmdir_non_empty(n)) {
+  if errno_rmdir_non_empty(n) {
     return true;
   }
   return errno_may_be_non_empty(n) && is_non_empty_dir(dir);
@@ -65,25 +65,25 @@ function ends_with_slash(s: string): bool {
 
 function strip_trailing_slashes(s: string): string {
   let n = s.len();
-  while (n > 1 && s[n - 1] as i32 == 47) {
+  while n > 1 && s[n - 1] as i32 == 47 {
     n -= 1;
   }
   return slice_unchecked(s, 0, n) + "";
 }
 
 function is_symlink_with_slash(dir: string): bool {
-  if (!ends_with_slash(dir)) {
+  if !ends_with_slash(dir) {
     return false;
   }
-  match (stat(dir)) {
+  match stat(dir) {
     Ok(_) => {},
     Err(e) => {
-      if (errno.of(e) == errno.ENOTDIR) {
+      if errno.of(e) == errno.ENOTDIR {
         return false;
       }
     }
   }
-  match (lstat(strip_trailing_slashes(dir))) {
+  match lstat(strip_trailing_slashes(dir)) {
     Ok(st) => {
       return (st.mode & 61440 as u32) == 40960 as u32;
     },
@@ -94,7 +94,7 @@ function is_symlink_with_slash(dir: string): bool {
 }
 
 function failure_text(dir: string, e: IoError): string {
-  if (errno.of(e) == errno.ENOTDIR && is_symlink_with_slash(dir)) {
+  if errno.of(e) == errno.ENOTDIR && is_symlink_with_slash(dir) {
     return "Symbolic link not followed";
   }
   return gnu.io_error_text(e);
@@ -103,7 +103,7 @@ function failure_text(dir: string, e: IoError): string {
 struct Out { s: gnu.Stdio, ok: bool }
 
 function announce(o: Out, verbose: bool, dir: string): Out {
-  if (!verbose) {
+  if !verbose {
     return o;
   }
   return Out { ...o, s: o.s.fwrite(gnu.prog() + ": removing directory, " + gnu.quotea(dir) + "\n") };
@@ -116,17 +116,17 @@ function report(o: Out, msg: string): Out {
 function parent_of(dir: string): Option[string] {
   let slash = -1;
   let i = 0;
-  while (i < dir.len()) {
-    if (dir[i] as i32 == 47) {
+  while i < dir.len() {
+    if dir[i] as i32 == 47 {
       slash = i;
     }
     i += 1;
   }
-  if (slash < 0) {
+  if slash < 0 {
     return None;
   }
   let k = slash - 1;
-  while (k > 0 && dir[k] as i32 == 47) {
+  while k > 0 && dir[k] as i32 == 47 {
     k -= 1;
   }
   return Some(slice_unchecked(dir, 0, k + 1) + "");
@@ -135,8 +135,8 @@ function parent_of(dir: string): Option[string] {
 function remove_parents(o0: Out, dir0: string, verbose: bool, ignore: bool): Out {
   let o = o0;
   let dir = strip_trailing_slashes(dir0);
-  while (true) {
-    match (parent_of(dir)) {
+  while true {
+    match parent_of(dir) {
       Some(up) => {
         dir = up;
       },
@@ -145,11 +145,11 @@ function remove_parents(o0: Out, dir0: string, verbose: bool, ignore: bool): Out
       }
     }
     o = announce(o, verbose, dir);
-    match (remove_dir(dir)) {
+    match remove_dir(dir) {
       Ok(_) => {},
       Err(e) => {
         let text = failure_text(dir, e);
-        if (ignorable_failure(ignore, errno.of(e), dir)) {
+        if ignorable_failure(ignore, errno.of(e), dir) {
           return o;
         }
         return report(o, "failed to remove directory " + gnu.quotea(dir) + ": " + text);
@@ -169,14 +169,14 @@ pub function main(): i32 {
   let verbose = false;
   let ignore = false;
   let g = gnu.getopt_new(args(), opts, "rmdir", help_text(), 1);
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_parents()) {
+        if m.id == opt_parents() {
           parents = true;
-        } else if (m.id == opt_verbose()) {
+        } else if m.id == opt_verbose() {
           verbose = true;
         } else {
           ignore = true;
@@ -189,24 +189,24 @@ pub function main(): i32 {
   }
 
   let operands = g.operands();
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
 
   let o = Out { s: gnu.stdio_new(), ok: true };
   let i = 0;
-  while (i < operands.len()) {
+  while i < operands.len() {
     let dir = operands[i];
     o = announce(o, verbose, dir);
-    match (remove_dir(dir)) {
+    match remove_dir(dir) {
       Ok(_) => {
-        if (parents) {
+        if parents {
           o = remove_parents(o, dir, verbose, ignore);
         }
       },
       Err(e) => {
         let text = failure_text(dir, e);
-        if (!ignorable_failure(ignore, errno.of(e), dir)) {
+        if !ignorable_failure(ignore, errno.of(e), dir) {
           o = report(o, "failed to remove " + gnu.quotea(dir) + ": " + text);
         }
       }
@@ -214,7 +214,7 @@ pub function main(): i32 {
     i += 1;
   }
   o.s.close_stdout();
-  if (o.ok) {
+  if o.ok {
     return 0;
   }
   return 1;

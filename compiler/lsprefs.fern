@@ -12,7 +12,7 @@ import "std/string";
 pub struct Ref { line: i32, col: i32, len: i32, decl: bool }
 
 pub function references(p: lspquery.Program, line: i32, col: i32): Ref[] {
-  let t: Target = match (target_at(p, line, col)) { Some(value) => value, None => { return []; } };
+  let t: Target = match target_at(p, line, col) { Some(value) => value, None => { return []; } };
   return placed(p, t, uses(p, t));
 }
 
@@ -26,7 +26,7 @@ function named_target(kind: Role, name: string, decl: Option[lspquery.SourceSpan
 }
 
 function target_at(p: lspquery.Program, line: i32, col: i32): Option[Target] {
-  let q: lspquery.Query = match (lspquery.query(p, line, col)) { Some(value) => value, None => { return None; } };
+  let q: lspquery.Query = match lspquery.query(p, line, col) { Some(value) => value, None => { return None; } };
   let t: Option[Target] = None;
   if let Some(f) = q.f {
     t = node_target(p, q, f);
@@ -36,15 +36,15 @@ function target_at(p: lspquery.Program, line: i32, col: i32): Option[Target] {
       t = declared_target(p, q);
     }
   }
-  return match (t) { Some(value) => Some(Target { ...value, spelled: q.site.name }), None => None };
+  return match t { Some(value) => Some(Target { ...value, spelled: q.site.name }), None => None };
 }
 
 function node_target(p: lspquery.Program, q: lspquery.Query, f: lspquery.Found): Option[Target] {
   let fd = q.v.mod.funcs[f.fd];
   let s = lspquery.scope_at(q.v, fd, q.site);
-  match (f.expr) {
+  match f.expr {
     ast.ExprIdent(id) => {
-      if (f.kind == lspquery.IdentSite) {
+      if f.kind == lspquery.IdentSite {
         if let Some(b) = lspquery.binding_of(fd, q.site) {
           return Some(Target { ...named_target(LocalName, b.symbol, lspquery.local_def(p, b, lspquery.is_param(b, fd), q.site.name)), fd: f.fd });
         }
@@ -69,11 +69,11 @@ function node_target(p: lspquery.Program, q: lspquery.Query, f: lspquery.Found):
 
 function global_target(p: lspquery.Program, v: checker.QueryView, s: checker.Scope, name: string): Option[Target] {
   let owner = checker.variant_enum(s, name);
-  if (owner.len() > 0) {
+  if owner.len() > 0 {
     return Some(variant_target(p, v, s, owner, name));
   }
   for fd in v.mod.funcs {
-    if (fd.name == name && fd.receiver_type.len() == 0) {
+    if fd.name == name && fd.receiver_type.len() == 0 {
       return Some(named_target(GlobalName, name, lspquery.decl_def(p, fd.line, fd.col, name)));
     }
   }
@@ -82,7 +82,7 @@ function global_target(p: lspquery.Program, v: checker.QueryView, s: checker.Sco
 
 function type_named(p: lspquery.Program, v: checker.QueryView, name: string): Option[Target] {
   let decl = lspquery.type_decl_def(p, v, name);
-  match (decl) {
+  match decl {
     Some(_) => {},
     None => {
       return None;
@@ -97,12 +97,12 @@ function variant_target(p: lspquery.Program, v: checker.QueryView, s: checker.Sc
 
 function member_target(p: lspquery.Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): Option[Target] {
   let owner = lspquery.enum_qualifier(s, fa);
-  if (owner.len() > 0) {
+  if owner.len() > 0 {
     return Some(variant_target(p, v, s, owner, fa.field));
   }
-  if (called) {
+  if called {
     if let Some(ms) = method_of(s, fa) {
-      if (ms.line == 0) {
+      if ms.line == 0 {
         return None;
       }
       return Some(Target { ...named_target(MethodName, fa.field, lspquery.decl_def(p, ms.line, ms.col, fa.field)), at_line: ms.line, at_col: ms.col });
@@ -130,7 +130,7 @@ function type_target(p: lspquery.Program, v: checker.QueryView, candidates: stri
   let s = checker.module_scope(v);
   for c in candidates {
     let owner = checker.variant_enum(s, c);
-    let t: Option[Target] = if (owner.len() > 0) { Some(variant_target(p, v, s, owner, c)) } else { type_named(p, v, c) };
+    let t: Option[Target] = if owner.len() > 0 { Some(variant_target(p, v, s, owner, c)) } else { type_named(p, v, c) };
     if let Some(value) = t {
       return Some(value);
     }
@@ -139,7 +139,7 @@ function type_target(p: lspquery.Program, v: checker.QueryView, candidates: stri
 }
 
 function declared_target(p: lspquery.Program, q: lspquery.Query): Option[Target] {
-  if (q.site.dot_col > 0) {
+  if q.site.dot_col > 0 {
     return None;
   }
   let m = util.pos_file_index(q.site.line);
@@ -155,12 +155,12 @@ function declared_target(p: lspquery.Program, q: lspquery.Query): Option[Target]
 
 function func_declared(q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[Target] {
   for fd in q.v.mod.funcs {
-    if (lspquery.declared_in(fd.line, m) && util.unqualified(fd.name, q.quals.own) == q.site.name) {
+    if lspquery.declared_in(fd.line, m) && util.unqualified(fd.name, q.quals.own) == q.site.name {
       let a = named_after(toks, fd.line, fd.col, q.site.name);
-      if (at_site(a, q.site) && fd.receiver_type.len() > 0) {
+      if at_site(a, q.site) && fd.receiver_type.len() > 0 {
         return Some(Target { ...named_target(MethodName, q.site.name, a), at_line: fd.line, at_col: fd.col });
       }
-      if (at_site(a, q.site)) {
+      if at_site(a, q.site) {
         return Some(named_target(GlobalName, fd.name, a));
       }
     }
@@ -170,14 +170,14 @@ function func_declared(q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[
 
 function type_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[Target] {
   for sd in q.v.mod.structs {
-    if (lspquery.declared_in(sd.line, m) && sd.enum_owner.len() == 0) {
+    if lspquery.declared_in(sd.line, m) && sd.enum_owner.len() == 0 {
       if let Some(t) = struct_declared(q, toks, sd) {
         return Some(t);
       }
     }
   }
   for ed in q.v.mod.enums {
-    if (lspquery.declared_in(ed.line, m)) {
+    if lspquery.declared_in(ed.line, m) {
       if let Some(t) = enum_declared(p, q, toks, ed) {
         return Some(t);
       }
@@ -189,12 +189,12 @@ function type_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.To
 function struct_declared(q: lspquery.Query, toks: lspquery.Tok[], sd: ast.StructDecl): Option[Target] {
   let name = util.unqualified(sd.name, q.quals.own);
   let a = named_after(toks, sd.line, sd.col, name);
-  if (name == q.site.name && at_site(a, q.site)) {
+  if name == q.site.name && at_site(a, q.site) {
     return Some(named_target(TypeName, sd.name, a));
   }
-  let span: lspquery.SourceSpan = match (a) { Some(value) => value, None => { return None; } };
+  let span: lspquery.SourceSpan = match a { Some(value) => value, None => { return None; } };
   let f = tok_answer(toks, lspquery.field_tok(toks, lspquery.after(toks, span.line, span.col + span.len), q.site.name));
-  if (at_site(f, q.site)) {
+  if at_site(f, q.site) {
     return Some(Target { ...named_target(FieldName, q.site.name, f), owner: sd.name });
   }
   return None;
@@ -202,13 +202,13 @@ function struct_declared(q: lspquery.Query, toks: lspquery.Tok[], sd: ast.Struct
 
 function enum_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.Tok[], ed: ast.EnumDecl): Option[Target] {
   let a = named_after(toks, ed.line, ed.col, util.unqualified(ed.name, q.quals.own));
-  if (at_site(a, q.site)) {
+  if at_site(a, q.site) {
     return Some(named_target(TypeName, ed.name, a));
   }
   for vn in ed.variant_names {
-    if (util.unqualified(vn, q.quals.own) == q.site.name) {
+    if util.unqualified(vn, q.quals.own) == q.site.name {
       let va = lspquery.variant_def(p, q.v, ed.name, vn);
-      if (at_site(va, q.site)) {
+      if at_site(va, q.site) {
         return Some(Target { ...named_target(VariantName, q.site.name, va), owner: ed.name });
       }
     }
@@ -220,9 +220,9 @@ function local_declared(q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option
   let fi = lspquery.enclosing(q.v.mod, toks, m, q.site.line, q.site.col)?;
   let fd = q.v.mod.funcs[fi];
   for b in lexical.resolve_func(fd).bindings {
-    if (b.name == q.site.name) {
+    if b.name == q.site.name {
       let a = lspquery.binding_decl(toks, b, lspquery.is_param(b, fd), b.name);
-      if (at_site(a, q.site)) {
+      if at_site(a, q.site) {
         return Some(Target { ...named_target(LocalName, b.symbol, a), fd: fi });
       }
     }
@@ -235,28 +235,28 @@ function named_after(toks: lspquery.Tok[], line: i32, col: i32, name: string): O
 }
 
 function tok_answer(toks: lspquery.Tok[], at: Option[i32]): Option[lspquery.SourceSpan] {
-  let i: i32 = match (at) { Some(found) => found, None => { return None; } };
+  let i: i32 = match at { Some(found) => found, None => { return None; } };
   return Some(lspquery.SourceSpan { line: toks[i].line, col: toks[i].col, len: toks[i].text.len() });
 }
 
 function at_site(a: Option[lspquery.SourceSpan], site: lspquery.Site): bool {
-  return match (a) { Some(span) => span.line == site.line && span.col == site.name_col, None => false };
+  return match a { Some(span) => span.line == site.line && span.col == site.name_col, None => false };
 }
 
 struct Anchor { line: i32, col: i32, pattern: bool }
 
 function uses(p: lspquery.Program, t: Target): Anchor[] {
   let v = lspquery.view_of(p).types;
-  if (t.kind == LocalName) {
+  if t.kind == LocalName {
     return local_uses(v.mod.funcs[t.fd], t.name);
   }
-  if (t.kind == GlobalName) {
+  if t.kind == GlobalName {
     return global_uses(v.mod.funcs, t.name);
   }
-  if (t.kind == VariantName) {
+  if t.kind == VariantName {
     return variant_uses(v, t);
   }
-  if (t.kind == FieldName || t.kind == MethodName) {
+  if t.kind == FieldName || t.kind == MethodName {
     return member_uses(v, t);
   }
   return [];
@@ -266,7 +266,7 @@ struct Named { name: string, out: Anchor[] }
 
 function named_stmt(st: ast.Stmt, own n: Named): Named {
   if let ast.StmtAssign(a) = st {
-    if (a.target == n.name) {
+    if a.target == n.name {
       return Named { ...n, out: n.out.append(Anchor { line: a.target_line, col: a.target_col, pattern: false }) };
     }
   }
@@ -275,7 +275,7 @@ function named_stmt(st: ast.Stmt, own n: Named): Named {
 
 function named_expr(e: ast.Expr, own n: Named): Named {
   if let ast.ExprIdent(id) = e {
-    if (id.name == n.name) {
+    if id.name == n.name {
       return Named { ...n, out: n.out.append(Anchor { line: id.line, col: id.col, pattern: false }) };
     }
   }
@@ -296,7 +296,7 @@ function local_uses(fd: ast.FuncDecl, symbol: string): Anchor[] {
 function global_uses(funcs: ast.FuncDecl[], name: string): Anchor[] {
   let out: Anchor[] = [];
   for fd in funcs {
-    if (fd.line > 0 && named_in(fd.body, Named { name: name, out: [] }).out.len() > 0) {
+    if fd.line > 0 && named_in(fd.body, Named { name: name, out: [] }).out.len() > 0 {
       out = util.append_all(out, named_in(lexical.resolve_func(fd).func.body, Named { name: name, out: [] }).out);
     }
   }
@@ -309,7 +309,7 @@ function variant_uses(v: checker.QueryView, t: Target): Anchor[] {
   let s = checker.module_scope(v);
   let f = VariantFind { s: s, owner: t.owner, name: t.name, prefix: checker.union_module(s, t.owner), out: [] };
   for fd in v.mod.funcs {
-    if (fd.line > 0) {
+    if fd.line > 0 {
       for st in lexical.resolve_func(fd).func.body {
         f = astwalk.fold_stmt_nodes(st, f, variant_stmt, variant_expr, astwalk.descend_all);
       }
@@ -326,7 +326,7 @@ function variant_stmt(st: ast.Stmt, own f: VariantFind): VariantFind {
   if let ast.StmtMatch(m) = st {
     for arm in m.arms {
       if let ast.PatVariant(pv) = arm.pattern {
-        if (names_variant(f, pv.type_name)) {
+        if names_variant(f, pv.type_name) {
           f = VariantFind { ...f, out: f.out.append(Anchor { line: arm.line, col: arm.col, pattern: true }) };
         }
       }
@@ -336,14 +336,14 @@ function variant_stmt(st: ast.Stmt, own f: VariantFind): VariantFind {
 }
 
 function variant_expr(e: ast.Expr, own f: VariantFind): VariantFind {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
-      if (names_variant(f, id.name)) {
+      if names_variant(f, id.name) {
         return VariantFind { ...f, out: f.out.append(Anchor { line: id.line, col: id.col, pattern: false }) };
       }
     },
     ast.ExprFieldAccess(fa) => {
-      if (util.unqualified(fa.field, f.prefix) == f.name && lspquery.enum_qualifier(f.s, fa) == f.owner) {
+      if util.unqualified(fa.field, f.prefix) == f.name && lspquery.enum_qualifier(f.s, fa) == f.owner {
         return VariantFind { ...f, out: f.out.append(Anchor { line: fa.line, col: fa.col, pattern: false }) };
       }
     },
@@ -355,9 +355,9 @@ function variant_expr(e: ast.Expr, own f: VariantFind): VariantFind {
 function member_uses(v: checker.QueryView, t: Target): Anchor[] {
   let out: Anchor[] = [];
   for fd in v.mod.funcs {
-    if (fd.line > 0) {
+    if fd.line > 0 {
       for site in member_sites(fd.body, t.name) {
-        if (member_is(v, fd, site, t)) {
+        if member_is(v, fd, site, t) {
           out = out.append(Anchor { line: site.line, col: site.col, pattern: false });
         }
       }
@@ -383,22 +383,22 @@ function sites_stmt(st: ast.Stmt, own f: Sites): Sites {
 }
 
 function sites_expr(e: ast.Expr, own f: Sites): Sites {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
       if let ast.ExprFieldAccess(fa) = c.callee {
-        if (fa.field == f.name) {
+        if fa.field == f.name {
           return Sites { ...f, out: f.out.append(MemberSite { line: fa.line, col: fa.col, called: true, fa: fa, literal: "" }) };
         }
       }
     },
     ast.ExprFieldAccess(fa) => {
-      if (fa.field == f.name && !called_at(f.out, fa)) {
+      if fa.field == f.name && !called_at(f.out, fa) {
         return Sites { ...f, out: f.out.append(MemberSite { line: fa.line, col: fa.col, called: false, fa: fa, literal: "" }) };
       }
     },
     ast.ExprStructLit(sl) => {
       let i = util.index_of_str(sl.field_names, f.name);
-      if (i >= 0 && i < sl.field_lines.len()) {
+      if i >= 0 && i < sl.field_lines.len() {
         return Sites { ...f, out: f.out.append(MemberSite { line: sl.field_lines[i], col: sl.field_cols[i], called: false, fa: no_access(), literal: sl.type_name }) };
       }
     },
@@ -416,15 +416,15 @@ function called_at(acc: MemberSite[], fa: ast.ExprFieldAccess): bool {
 }
 
 function member_is(v: checker.QueryView, fd: ast.FuncDecl, site: MemberSite, t: Target): bool {
-  if (site.literal.len() > 0) {
+  if site.literal.len() > 0 {
     return t.kind == FieldName && site.literal == t.owner;
   }
-  if (site.called != (t.kind == MethodName)) {
+  if site.called != (t.kind == MethodName) {
     return false;
   }
   let at = lspquery.access_site(site.fa);
   let s = lspquery.scope_at(v, fd, at);
-  if (site.called) {
+  if site.called {
     if let Some(ms) = method_of(s, site.fa) {
       return ms.line == t.at_line && ms.col == t.at_col;
     }
@@ -441,13 +441,13 @@ function placed(p: lspquery.Program, t: Target, anchors: Anchor[]): Ref[] {
   for m in 0..p.srcs.len() {
     let mine: Anchor[] = [];
     for a in anchors {
-      if (util.pos_file_index(a.line) == m) {
+      if util.pos_file_index(a.line) == m {
         mine = mine.append(a);
       }
     }
     let quals = type_quals(p, t, m);
-    let declared: bool = match (t.decl) { Some(span) => util.pos_file_index(span.line) == m, None => false };
-    if (mine.len() > 0 || quals.len() > 0 || declared) {
+    let declared: bool = match t.decl { Some(span) => util.pos_file_index(span.line) == m, None => false };
+    if mine.len() > 0 || quals.len() > 0 || declared {
       out = module_refs(p, t, m, mine, quals, out);
     }
   }
@@ -461,7 +461,7 @@ function module_refs(p: lspquery.Program, t: Target, m: i32, anchors: Anchor[], 
     marks = marks.append(0);
   }
   for a in anchors {
-    if (a.pattern) {
+    if a.pattern {
       marks = pattern_marks(toks, a, t.spelled, marks);
     } else {
       if let Some(i) = spelling_at(toks, a, t.spelled) {
@@ -469,18 +469,18 @@ function module_refs(p: lspquery.Program, t: Target, m: i32, anchors: Anchor[], 
       }
     }
   }
-  if (quals.len() > 0) {
+  if quals.len() > 0 {
     marks = type_marks(p, t, m, toks, quals, marks);
   }
   if let Some(decl) = t.decl {
-    if (util.pos_file_index(decl.line) == m) {
+    if util.pos_file_index(decl.line) == m {
       if let Some(i) = decl_tok(toks, decl) {
         marks = marked(marks, i, 2);
       }
     }
   }
   for i in 0..toks.len() {
-    if (marks[i] > 0) {
+    if marks[i] > 0 {
       out = out.append(Ref { line: toks[i].line, col: toks[i].col, len: toks[i].text.len(), decl: marks[i] == 2 });
     }
   }
@@ -488,34 +488,34 @@ function module_refs(p: lspquery.Program, t: Target, m: i32, anchors: Anchor[], 
 }
 
 function marked(own marks: i32[], i: i32, mark: i32): i32[] {
-  if (marks[i] >= mark) {
+  if marks[i] >= mark {
     return marks;
   }
   return marks.with(i, mark);
 }
 
 function decl_tok(toks: lspquery.Tok[], a: lspquery.SourceSpan): Option[i32] {
-  let i: i32 = match (lspquery.tok_at(toks, a.line, a.col)) { Some(found) => found, None => { return None; } };
-  if (toks[i].ident) {
+  let i: i32 = match lspquery.tok_at(toks, a.line, a.col) { Some(found) => found, None => { return None; } };
+  if toks[i].ident {
     return Some(i);
   }
   return None;
 }
 
 function spelling_at(toks: lspquery.Tok[], a: Anchor, name: string): Option[i32] {
-  let at: i32 = match (lspquery.tok_at(toks, a.line, a.col)) { Some(found) => found, None => { return None; } };
+  let at: i32 = match lspquery.tok_at(toks, a.line, a.col) { Some(found) => found, None => { return None; } };
   let i = named_from(toks, at, name);
-  if (i < toks.len() && toks[i].ident && toks[i].text == name) {
+  if i < toks.len() && toks[i].ident && toks[i].text == name {
     return Some(i);
   }
   return None;
 }
 
 function pattern_marks(toks: lspquery.Tok[], a: Anchor, name: string, own marks: i32[]): i32[] {
-  let i: i32 = match (lspquery.tok_at(toks, a.line, a.col)) { Some(found) => found, None => { return marks; } };
+  let i: i32 = match lspquery.tok_at(toks, a.line, a.col) { Some(found) => found, None => { return marks; } };
   let end = lspquery.pattern_end(toks, i);
-  while (i < end) {
-    if (toks[i].ident && toks[i].text == name && lspquery.text_at(toks, i + 1) != ":") {
+  while i < end {
+    if toks[i].ident && toks[i].text == name && lspquery.text_at(toks, i + 1) != ":" {
       marks = marked(marks, i, 1);
     }
     i += 1;
@@ -524,10 +524,10 @@ function pattern_marks(toks: lspquery.Tok[], a: Anchor, name: string, own marks:
 }
 
 function named_from(toks: lspquery.Tok[], i: i32, name: string): i32 {
-  if (!toks[i].ident && toks[i].text == ".") {
+  if !toks[i].ident && toks[i].text == "." {
     return i + 1;
   }
-  if (toks[i].text != name && i + 2 < toks.len() && lspquery.punct_before(toks, i + 2, ".")) {
+  if toks[i].text != name && i + 2 < toks.len() && lspquery.punct_before(toks, i + 2, ".") {
     return i + 2;
   }
   return i;
@@ -535,15 +535,15 @@ function named_from(toks: lspquery.Tok[], i: i32, name: string): i32 {
 
 function type_quals(p: lspquery.Program, t: Target, m: i32): string[] {
   let out: string[] = [];
-  if (t.kind != TypeName) {
+  if t.kind != TypeName {
     return out;
   }
-  if (match (t.decl) { Some(span) => util.pos_file_index(span.line) == m, None => false }) {
+  if match t.decl { Some(span) => util.pos_file_index(span.line) == m, None => false } {
     out = out.append("");
   }
   let q = lspquery.quals_of(lspquery.view_of(p), m);
   for alias in q.aliases {
-    if (flatten.qualified_name(q, alias, t.spelled) == t.name) {
+    if flatten.qualified_name(q, alias, t.spelled) == t.name {
       out = out.append(alias);
     }
   }
@@ -555,14 +555,14 @@ function type_marks(p: lspquery.Program, t: Target, m: i32, toks: lspquery.Tok[]
   let scanned = false;
   for i in 0..toks.len() {
     if let Some(at) = type_ref_at(toks, i, t.spelled, quals) {
-      if (i + 1 < toks.len() && !toks[i + 1].ident && toks[i + 1].text == "(") {
+      if i + 1 < toks.len() && !toks[i + 1].ident && toks[i + 1].text == "(" {
         continue;
       }
-      if (!scanned) {
+      if !scanned {
         values = value_idents(lspquery.view_of(p).types.mod.funcs, m, t.spelled);
         scanned = true;
       }
-      if (!is_value(values, toks[at].line, toks[at].col)) {
+      if !is_value(values, toks[at].line, toks[at].col) {
         marks = marked(marks, i, 1);
       }
     }
@@ -571,16 +571,16 @@ function type_marks(p: lspquery.Program, t: Target, m: i32, toks: lspquery.Tok[]
 }
 
 function type_ref_at(toks: lspquery.Tok[], i: i32, name: string, quals: string[]): Option[i32] {
-  if (!toks[i].ident || toks[i].text != name) {
+  if !toks[i].ident || toks[i].text != name {
     return None;
   }
-  if (!lspquery.punct_before(toks, i, ".")) {
-    if (util.has_str(quals, "")) {
+  if !lspquery.punct_before(toks, i, ".") {
+    if util.has_str(quals, "") {
       return Some(i);
     }
     return None;
   }
-  if (i >= 2 && toks[i - 2].text.len() > 0 && util.has_str(quals, toks[i - 2].text) && !lspquery.punct_before(toks, i - 2, ".")) {
+  if i >= 2 && toks[i - 2].text.len() > 0 && util.has_str(quals, toks[i - 2].text) && !lspquery.punct_before(toks, i - 2, ".") {
     return Some(i - 2);
   }
   return None;
@@ -593,7 +593,7 @@ struct Reads { name: string, out: Read[] }
 function value_idents(funcs: ast.FuncDecl[], m: i32, name: string): Read[] {
   let f = Reads { name: name, out: [] };
   for fd in funcs {
-    if (lspquery.declared_in(fd.line, m)) {
+    if lspquery.declared_in(fd.line, m) {
       for st in fd.body {
         f = astwalk.fold_stmt_nodes(st, f, reads_stmt, reads_expr, astwalk.descend_all);
       }
@@ -607,17 +607,17 @@ function reads_stmt(st: ast.Stmt, own f: Reads): Reads {
 }
 
 function reads_expr(e: ast.Expr, own f: Reads): Reads {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
       let n = f.out.len();
       let qualifies = n > 0 && !f.out[n - 1].value && f.out[n - 1].line == id.line && f.out[n - 1].col == id.col;
-      if (!qualifies && id.name.ends_with(f.name)) {
+      if !qualifies && id.name.ends_with(f.name) {
         return Reads { ...f, out: f.out.append(Read { line: id.line, col: id.col, value: true }) };
       }
     },
     ast.ExprFieldAccess(fa) => {
       if let ast.ExprIdent(q) = fa.obj {
-        if (q.name.ends_with(f.name)) {
+        if q.name.ends_with(f.name) {
           return Reads { ...f, out: f.out.append(Read { line: q.line, col: q.col, value: false }) };
         }
       }
@@ -629,7 +629,7 @@ function reads_expr(e: ast.Expr, own f: Reads): Reads {
 
 function is_value(xs: Read[], line: i32, col: i32): bool {
   for r in xs {
-    if (r.line == line && r.col == col) {
+    if r.line == line && r.col == col {
       return r.value;
     }
   }

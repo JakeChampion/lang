@@ -3,7 +3,7 @@ import "std/http";
 import "std/string";
 
 function body_text(req: HttpRequest): string {
-  match (req.body_text()) {
+  match req.body_text() {
     Ok(text) => {
       return text;
     },
@@ -19,18 +19,18 @@ function wire_post(): string {
 }
 
 function test_bytes_parse_keeps_the_request(): test.TestOutcome {
-  match (http.parse_request_bytes(wire_post().bytes())) {
+  match http.parse_request_bytes(wire_post().bytes()) {
     Ok(req) => {
-      if (req.method != "POST") {
+      if req.method != "POST" {
         return test.fail("method: " + req.method);
       }
-      if (req.path != "/echo") {
+      if req.path != "/echo" {
         return test.fail("path: " + req.path);
       }
-      if (req.headers.len() != 3) {
+      if req.headers.len() != 3 {
         return test.fail("headers: " + req.headers.len().to_string());
       }
-      if (body_text(req) != "hello") {
+      if body_text(req) != "hello" {
         return test.fail("body: " + body_text(req));
       }
       return test.assert_is_some_eq(req.headers.get("x-request-id"), "42");
@@ -44,14 +44,14 @@ function test_bytes_parse_keeps_the_request(): test.TestOutcome {
 
 function test_text_and_bytes_agree(): test.TestOutcome {
   let wire = wire_post();
-  match (http.parse_request(wire)) {
+  match http.parse_request(wire) {
     Ok(a) => {
-      match (http.parse_request_bytes(wire.bytes())) {
+      match http.parse_request_bytes(wire.bytes()) {
         Ok(b) => {
-          if (a.method != b.method || a.path != b.path) {
+          if a.method != b.method || a.path != b.path {
             return test.fail("request line differs");
           }
-          if (a.headers.len() != b.headers.len()) {
+          if a.headers.len() != b.headers.len() {
             return test.fail("header count differs");
           }
           return test.assert_eq(body_text(a), body_text(b));
@@ -69,9 +69,9 @@ function test_text_and_bytes_agree(): test.TestOutcome {
 }
 
 function test_bare_request_has_no_headers(): test.TestOutcome {
-  match (http.parse_request_bytes("GET / HTTP/1.0\r\n\r\n".bytes())) {
+  match http.parse_request_bytes("GET / HTTP/1.0\r\n\r\n".bytes()) {
     Ok(req) => {
-      if (req.headers.len() != 0) {
+      if req.headers.len() != 0 {
         return test.fail("headers on a bare request");
       }
       return test.assert_eq(req.body_len(), 0);
@@ -86,7 +86,7 @@ function test_bare_request_has_no_headers(): test.TestOutcome {
 function fields(n: i32): string {
   let block = "";
   let i = 0;
-  while (i < n) {
+  while i < n {
     block = block + "X-" + i.to_string() + ": " + i.to_string() + "\r\n";
     i += 1;
   }
@@ -94,16 +94,16 @@ function fields(n: i32): string {
 }
 
 function repeat(s: string, n: i32): string {
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
   let out = s;
   let len = 1;
-  while (len * 2 <= n) {
+  while len * 2 <= n {
     out += out;
     len *= 2;
   }
-  while (len < n) {
+  while len < n {
     out += s;
     len += 1;
   }
@@ -120,7 +120,7 @@ function block_of(block_len: i32): string {
 }
 
 function accepted(wire: string): bool {
-  match (http.parse_request_bytes(wire.bytes())) {
+  match http.parse_request_bytes(wire.bytes()) {
     Ok(_) => {
       return true;
     },
@@ -132,9 +132,9 @@ function accepted(wire: string): bool {
 }
 
 function test_caps_admit_what_fits(): test.TestOutcome {
-  match (http.parse_request_bytes(("GET / HTTP/1.1\r\nHost: h\r\n" + fields(99) + "\r\n").bytes())) {
+  match http.parse_request_bytes(("GET / HTTP/1.1\r\nHost: h\r\n" + fields(99) + "\r\n").bytes()) {
     Ok(req) => {
-      if (req.headers.len() != 100) {
+      if req.headers.len() != 100 {
         return test.fail("100 fields kept as " + req.headers.len().to_string());
       }
     },
@@ -142,25 +142,25 @@ function test_caps_admit_what_fits(): test.TestOutcome {
       return test.fail("100 header fields refused");
     }
   }
-  if (!accepted(line_of(8192))) {
+  if !accepted(line_of(8192)) {
     return test.fail("a request line of 8192 bytes refused");
   }
-  if (accepted(line_of(8193))) {
+  if accepted(line_of(8193)) {
     return test.fail("a request line of 8193 bytes accepted");
   }
-  if (!accepted(block_of(32768))) {
+  if !accepted(block_of(32768)) {
     return test.fail("a header block of 32768 bytes refused");
   }
-  if (accepted(block_of(32769))) {
+  if accepted(block_of(32769)) {
     return test.fail("a header block of 32769 bytes accepted");
   }
-  if (!accepted("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 1048576\r\n\r\n" + repeat("b", 1048576))) {
+  if !accepted("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 1048576\r\n\r\n" + repeat("b", 1048576)) {
     return test.fail("a body of 1 MiB refused");
   }
-  if (accepted("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 1048577\r\n\r\n" + repeat("b", 1048577))) {
+  if accepted("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 1048577\r\n\r\n" + repeat("b", 1048577)) {
     return test.fail("a body a byte over 1 MiB accepted");
   }
-  if (http.request_bytes_cap(http.limits()) != 32768 + 4 + 1048576 + 32768) {
+  if http.request_bytes_cap(http.limits()) != 32768 + 4 + 1048576 + 32768 {
     return test.fail("request cap: " + http.request_bytes_cap(http.limits()).to_string());
   }
   return test.pass();
@@ -168,14 +168,14 @@ function test_caps_admit_what_fits(): test.TestOutcome {
 
 function refused(wire: string): bool {
   let text = true;
-  match (http.parse_request(wire)) {
+  match http.parse_request(wire) {
     Ok(_) => {
       text = false;
     },
     Err(_) => {}
   }
   let bytes = true;
-  match (http.parse_request_bytes(wire.bytes())) {
+  match http.parse_request_bytes(wire.bytes()) {
     Ok(_) => {
       bytes = false;
     },
@@ -185,119 +185,119 @@ function refused(wire: string): bool {
 }
 
 function test_refusals_agree(): test.TestOutcome {
-  if (!refused("GET/HTTP/1.1\r\nHost: h\r\n\r\n")) {
+  if !refused("GET/HTTP/1.1\r\nHost: h\r\n\r\n") {
     return test.fail("request line without a space accepted");
   }
-  if (!refused("GET /\r\n\r\n")) {
+  if !refused("GET /\r\n\r\n") {
     return test.fail("request line without a version accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n") {
     return test.fail("Transfer-Encoding beside Content-Length accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n") {
     return test.fail("duplicate Content-Length accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nContent-Length: 12a\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nContent-Length: 12a\r\n\r\n") {
     return test.fail("non-numeric Content-Length accepted");
   }
-  if (!refused("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 9\r\n\r\nhello")) {
+  if !refused("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 9\r\n\r\nhello") {
     return test.fail("a body shorter than declared accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h") {
     return test.fail("an unterminated header block accepted");
   }
-  if (!refused("POST / HTTP/1.1\r\nHost: h\r\nContent-Length : 5\r\n\r\nhello")) {
+  if !refused("POST / HTTP/1.1\r\nHost: h\r\nContent-Length : 5\r\n\r\nhello") {
     return test.fail("whitespace before a header's colon accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nnocolon\r\nHost: h\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nnocolon\r\nHost: h\r\n\r\n") {
     return test.fail("a header line without a colon accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\n: h\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\n: h\r\n\r\n") {
     return test.fail("an empty header name accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nX: a\r\n b\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nX: a\r\n b\r\n\r\n") {
     return test.fail("obs-fold accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\n\tX: a\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\n\tX: a\r\n\r\n") {
     return test.fail("a header line starting with HTAB accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nX Y: a\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nX Y: a\r\n\r\n") {
     return test.fail("a space inside a header name accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nX\"Y: a\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nX\"Y: a\r\n\r\n") {
     return test.fail("a quote inside a header name accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nX: a\x00b\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nX: a\x00b\r\n\r\n") {
     return test.fail("a NUL in a header value accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nX: a\x7f\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nX: a\x7f\r\n\r\n") {
     return test.fail("a DEL in a header value accepted");
   }
-  if (!accepted("GET / HTTP/1.1\r\nHost: h\r\nX: a\tb\r\n\r\n")) {
+  if !accepted("GET / HTTP/1.1\r\nHost: h\r\nX: a\tb\r\n\r\n") {
     return test.fail("an HTAB inside a header value refused");
   }
-  if (!refused(" / HTTP/1.1\r\nHost: h\r\n\r\n")) {
+  if !refused(" / HTTP/1.1\r\nHost: h\r\n\r\n") {
     return test.fail("an empty method accepted");
   }
-  if (!refused("   \r\n\r\n")) {
+  if !refused("   \r\n\r\n") {
     return test.fail("a request line of spaces accepted");
   }
-  if (!refused("GET  / HTTP/1.1\r\nHost: h\r\n\r\n")) {
+  if !refused("GET  / HTTP/1.1\r\nHost: h\r\n\r\n") {
     return test.fail("an empty request target accepted");
   }
-  if (!refused("GET / \r\n\r\n")) {
+  if !refused("GET / \r\n\r\n") {
     return test.fail("an empty version accepted");
   }
-  if (!refused("G(ET / HTTP/1.1\r\nHost: h\r\n\r\n")) {
+  if !refused("G(ET / HTTP/1.1\r\nHost: h\r\n\r\n") {
     return test.fail("a method that is not a token accepted");
   }
-  if (!refused("GET / HTTP/1.1\nHost: h\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\nHost: h\r\n\r\n") {
     return test.fail("a bare LF ending the request line accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\nX: y\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\nX: y\r\n\r\n") {
     return test.fail("a bare LF in the header block accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nX: a\rb\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nX: a\rb\r\n\r\n") {
     return test.fail("a bare CR in a value accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\n\rX\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\n\rX\r\n\r\n") {
     return test.fail("CR LF CR X accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100) + "\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100) + "\r\n") {
     return test.fail("101 header fields accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\n\r\n") {
     return test.fail("an HTTP/1.1 request without Host accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n") {
     return test.fail("two Host fields accepted");
   }
-  if (!refused("GET / HTTP/1.0\r\nHost: a\r\nHost: b\r\n\r\n")) {
+  if !refused("GET / HTTP/1.0\r\nHost: a\r\nHost: b\r\n\r\n") {
     return test.fail("two Host fields on HTTP/1.0 accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: a b\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: a b\r\n\r\n") {
     return test.fail("a Host with a space accepted");
   }
-  if (!accepted("GET / HTTP/1.1\r\nHost:\r\n\r\n")) {
+  if !accepted("GET / HTTP/1.1\r\nHost:\r\n\r\n") {
     return test.fail("an empty Host refused");
   }
-  if (!accepted("GET / HTTP/1.1\r\nHost: [::1]:8080\r\n\r\n")) {
+  if !accepted("GET / HTTP/1.1\r\nHost: [::1]:8080\r\n\r\n") {
     return test.fail("an IPv6 Host with a port refused");
   }
-  if (!accepted("GET / HTTP/1.0\r\n\r\n")) {
+  if !accepted("GET / HTTP/1.0\r\n\r\n") {
     return test.fail("an HTTP/1.0 request without Host refused");
   }
-  if (!refused("GET /" + repeat("a", 8192) + " HTTP/1.1\r\nHost: h\r\n\r\n")) {
+  if !refused("GET /" + repeat("a", 8192) + " HTTP/1.1\r\nHost: h\r\n\r\n") {
     return test.fail("a request line over 8 KiB accepted");
   }
-  if (!refused("GET / HTTP/1.1\r\nHost: h\r\nX: " + repeat("v", 32768) + "\r\n\r\n")) {
+  if !refused("GET / HTTP/1.1\r\nHost: h\r\nX: " + repeat("v", 32768) + "\r\n\r\n") {
     return test.fail("a header block over 32 KiB accepted");
   }
   return test.pass();
 }
 
 function framing_of(wire: string): i32 {
-  match (http.parse_request_framed(wire.bytes())) {
+  match http.parse_request_framed(wire.bytes()) {
     http.Complete(_) => {
       return 2;
     },
@@ -315,43 +315,43 @@ function framing_of(wire: string): i32 {
 }
 
 function test_framing_tells_incomplete_from_malformed(): test.TestOutcome {
-  if (framing_of("GET / HTTP/1.1\r\nHost: h") != 1) {
+  if framing_of("GET / HTTP/1.1\r\nHost: h") != 1 {
     return test.fail("an unterminated header block is not incomplete");
   }
-  if (framing_of("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 9\r\n\r\nhello") != 1) {
+  if framing_of("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 9\r\n\r\nhello") != 1 {
     return test.fail("a short body is not incomplete");
   }
-  if (framing_of("GET / HTTP/1.1\r\nHost: h\r\n\r\n") != 2) {
+  if framing_of("GET / HTTP/1.1\r\nHost: h\r\n\r\n") != 2 {
     return test.fail("a complete request is not framed");
   }
-  if (framing_of("GET / HTTP/1.1\nHost: h") != 0) {
+  if framing_of("GET / HTTP/1.1\nHost: h") != 0 {
     return test.fail("a bare LF is not malformed before the block ends");
   }
-  if (framing_of("GET / HTTP/1.1\r\nHost: h\r\nX: a\rb") != 0) {
+  if framing_of("GET / HTTP/1.1\r\nHost: h\r\nX: a\rb") != 0 {
     return test.fail("a bare CR is not malformed before the block ends");
   }
-  if (framing_of("GET / HTTP/1.1\r") != 1) {
+  if framing_of("GET / HTTP/1.1\r") != 1 {
     return test.fail("a CR at the end of the buffer is not incomplete");
   }
-  if (framing_of("GET  / HTTP/1.1\r\nHost: h\r\nContent-Length: 9\r\n\r\nhello") != 0) {
+  if framing_of("GET  / HTTP/1.1\r\nHost: h\r\nContent-Length: 9\r\n\r\nhello") != 0 {
     return test.fail("a bad request line with a short body is not malformed");
   }
-  if (framing_of("GET  / HTTP/1.1\r\nHost: h") != 0) {
+  if framing_of("GET  / HTTP/1.1\r\nHost: h") != 0 {
     return test.fail("a bad request line is not malformed before the block ends");
   }
-  if (framing_of("GET  / HTTP/1.1") != 1) {
+  if framing_of("GET  / HTTP/1.1") != 1 {
     return test.fail("an unterminated request line is not incomplete");
   }
-  if (framing_of("GET /" + repeat("a", 8192)) != 0) {
+  if framing_of("GET /" + repeat("a", 8192)) != 0 {
     return test.fail("a request line past the cap is not malformed before its end");
   }
-  if (framing_of("GET / HTTP/1.1\r\nHost: h\r\nX: " + repeat("v", 32768)) != 0) {
+  if framing_of("GET / HTTP/1.1\r\nHost: h\r\nX: " + repeat("v", 32768)) != 0 {
     return test.fail("a header block past the cap is not malformed before its end");
   }
-  if (framing_of("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100)) != 1) {
+  if framing_of("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100)) != 1 {
     return test.fail("101 unterminated fields are not incomplete");
   }
-  if (framing_of("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100) + "\r\n") != 0) {
+  if framing_of("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100) + "\r\n") != 0 {
     return test.fail("101 fields are not malformed");
   }
   return test.pass();
@@ -366,7 +366,7 @@ function chunked(body: string): string {
 }
 
 function body_of(wire: string): string {
-  match (http.parse_request_bytes(wire.bytes())) {
+  match http.parse_request_bytes(wire.bytes()) {
     Ok(req) => {
       return body_text(req);
     },
@@ -378,20 +378,20 @@ function body_of(wire: string): string {
 }
 
 function test_chunked_body_is_decoded(): test.TestOutcome {
-  match (http.parse_request_bytes(wire_chunked().bytes())) {
+  match http.parse_request_bytes(wire_chunked().bytes()) {
     Ok(req) => {
-      if (body_text(req) != "hello world") {
+      if body_text(req) != "hello world" {
         return test.fail("body: " + body_text(req));
       }
-      if (req.headers.len() != 2) {
+      if req.headers.len() != 2 {
         return test.fail("the trailer reached the headers: " + req.headers.len().to_string());
       }
-      if (req.trailers.len() != 1) {
+      if req.trailers.len() != 1 {
         return test.fail("trailers: " + req.trailers.len().to_string());
       }
-      match (req.trailers.get("x-sum")) {
+      match req.trailers.get("x-sum") {
         Some(v) => {
-          if (v != "11") {
+          if v != "11" {
             return test.fail("trailer value: " + v);
           }
         },
@@ -405,9 +405,9 @@ function test_chunked_body_is_decoded(): test.TestOutcome {
     }
   }
   let wire = wire_chunked() + "GET /next HTTP/1.1\r\nHost: h\r\n\r\n";
-  match (framed(wire)) {
+  match framed(wire) {
     Some(f) => {
-      if (f.len != wire_chunked().len()) {
+      if f.len != wire_chunked().len() {
         return test.fail("framed len: " + f.len.to_string());
       }
     },
@@ -415,9 +415,9 @@ function test_chunked_body_is_decoded(): test.TestOutcome {
       return test.fail("the chunked request was not framed");
     }
   }
-  match (http.parse_request_framed_from(wire.bytes(), wire_chunked().len(), http.limits(), http.framed_none())) {
+  match http.parse_request_framed_from(wire.bytes(), wire_chunked().len(), http.limits(), http.framed_none()) {
     http.Complete(f) => {
-      if (f.request.path != "/next") {
+      if f.request.path != "/next" {
         return test.fail("behind the chunked request: " + f.request.path);
       }
     },
@@ -431,15 +431,15 @@ function test_chunked_body_is_decoded(): test.TestOutcome {
       return test.fail("the request behind is malformed");
     }
   }
-  if (body_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: Chunked\r\n\r\n0A\r\n0123456789\r\n000\r\n\r\n") != "0123456789") {
+  if body_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: Chunked\r\n\r\n0A\r\n0123456789\r\n000\r\n\r\n") != "0123456789" {
     return test.fail("an uppercase coding, hex digit and leading zeros refused");
   }
-  if (body_of(chunked("0\r\n\r\n")) != "") {
+  if body_of(chunked("0\r\n\r\n")) != "" {
     return test.fail("an empty chunked body refused");
   }
-  match (http.parse_request(wire_post())) {
+  match http.parse_request(wire_post()) {
     Ok(req) => {
-      if (req.trailers.len() != 0) {
+      if req.trailers.len() != 0 {
         return test.fail("a Content-Length body has trailers");
       }
     },
@@ -447,121 +447,121 @@ function test_chunked_body_is_decoded(): test.TestOutcome {
       return test.fail("parse failed");
     }
   }
-  if (body_of(chunked("5 ;a=b\r\nhello\r\n0\r\n\r\n")) != "hello") {
+  if body_of(chunked("5 ;a=b\r\nhello\r\n0\r\n\r\n")) != "hello" {
     return test.fail("whitespace before a chunk extension refused");
   }
-  if (body_of(chunked("1\r\na\r\n1\r\nb\r\n1\r\nc\r\n0\r\n\r\n")) != "abc") {
+  if body_of(chunked("1\r\na\r\n1\r\nb\r\n1\r\nc\r\n0\r\n\r\n")) != "abc" {
     return test.fail("three chunks not joined");
   }
   return test.pass();
 }
 
 function test_chunked_refusals(): test.TestOutcome {
-  if (!refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n5\r\nhello\r\n0\r\n\r\n")) {
+  if !refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n5\r\nhello\r\n0\r\n\r\n") {
     return test.fail("Transfer-Encoding beside Content-Length accepted");
   }
-  if (!refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n")) {
+  if !refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n") {
     return test.fail("a coding other than chunked accepted");
   }
-  if (!refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")) {
+  if !refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n") {
     return test.fail("chunked twice accepted");
   }
-  if (!refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunKed\r\n\r\n5\r\nhello\r\n0\r\n\r\n")) {
+  if !refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunKed\r\n\r\n5\r\nhello\r\n0\r\n\r\n") {
     return test.fail("a Kelvin sign in the coding accepted");
   }
-  if (!refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: \x0bchunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n")) {
+  if !refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: \x0bchunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n") {
     return test.fail("a VT before the coding accepted");
   }
-  if (!refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\x0c\r\n\r\n5\r\nhello\r\n0\r\n\r\n")) {
+  if !refused("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\x0c\r\n\r\n5\r\nhello\r\n0\r\n\r\n") {
     return test.fail("a FF after the coding accepted");
   }
-  if (!accepted("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding:\t chunked \t\r\n\r\n0\r\n\r\n")) {
+  if !accepted("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding:\t chunked \t\r\n\r\n0\r\n\r\n") {
     return test.fail("SP and HTAB around the coding refused");
   }
-  if (!refused("POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")) {
+  if !refused("POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n") {
     return test.fail("chunked on HTTP/1.0 accepted");
   }
-  if (!refused(chunked("\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("an empty chunk-size line accepted");
   }
-  if (!refused(chunked("g\r\n0\r\n\r\n"))) {
+  if !refused(chunked("g\r\n0\r\n\r\n")) {
     return test.fail("a chunk size that is not hex accepted");
   }
-  if (!refused(chunked("5 x\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5 x\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("junk after a chunk size accepted");
   }
-  if (!refused(chunked("5\r\nhelloXX0\r\n\r\n"))) {
+  if !refused(chunked("5\r\nhelloXX0\r\n\r\n")) {
     return test.fail("chunk data not ended by CRLF accepted");
   }
-  if (!refused(chunked("5\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5\nhello\r\n0\r\n\r\n")) {
     return test.fail("a bare LF ending a chunk-size line accepted");
   }
-  if (!refused(chunked("5\r\nhello\r\n0\r\nnocolon\r\n\r\n"))) {
+  if !refused(chunked("5\r\nhello\r\n0\r\nnocolon\r\n\r\n")) {
     return test.fail("a trailer line without a colon accepted");
   }
-  if (!refused(chunked("5\r\nhello\r\n0\r\nX Y: 1\r\n\r\n"))) {
+  if !refused(chunked("5\r\nhello\r\n0\r\nX Y: 1\r\n\r\n")) {
     return test.fail("a trailer name that is not a token accepted");
   }
-  if (!refused(chunked("0\r\n" + fields(101) + "\r\n"))) {
+  if !refused(chunked("0\r\n" + fields(101) + "\r\n")) {
     return test.fail("101 trailer fields accepted");
   }
-  if (!refused(chunked("100000\r\n" + repeat("b", 1048576) + "\r\n1\r\nx\r\n0\r\n\r\n"))) {
+  if !refused(chunked("100000\r\n" + repeat("b", 1048576) + "\r\n1\r\nx\r\n0\r\n\r\n")) {
     return test.fail("a chunked body a byte over 1 MiB accepted");
   }
   return test.pass();
 }
 
 function test_chunked_framing_tells_incomplete_from_malformed(): test.TestOutcome {
-  if (framing_of(chunked("5")) != 1) {
+  if framing_of(chunked("5")) != 1 {
     return test.fail("an unterminated chunk-size line is not incomplete");
   }
-  if (framing_of(chunked("5\r\nhel")) != 1) {
+  if framing_of(chunked("5\r\nhel")) != 1 {
     return test.fail("short chunk data is not incomplete");
   }
-  if (framing_of(chunked("5\r\nhello\r")) != 1) {
+  if framing_of(chunked("5\r\nhello\r")) != 1 {
     return test.fail("a CR ending the buffer is not incomplete");
   }
-  if (framing_of(chunked("5\r\nhello\r\n")) != 1) {
+  if framing_of(chunked("5\r\nhello\r\n")) != 1 {
     return test.fail("a body without its last chunk is not incomplete");
   }
-  if (framing_of(chunked("0\r\n")) != 1) {
+  if framing_of(chunked("0\r\n")) != 1 {
     return test.fail("a last chunk without its trailer section is not incomplete");
   }
-  if (framing_of(chunked("0\r\nX: 1")) != 1) {
+  if framing_of(chunked("0\r\nX: 1")) != 1 {
     return test.fail("an unterminated trailer is not incomplete");
   }
-  if (framing_of(chunked("5\r\nhelloX")) != 0) {
+  if framing_of(chunked("5\r\nhelloX")) != 0 {
     return test.fail("a byte where a chunk's CR must be is not malformed before the LF");
   }
-  if (framing_of(chunked("5\r\nhello\rX")) != 0) {
+  if framing_of(chunked("5\r\nhello\rX")) != 0 {
     return test.fail("a byte where a chunk's LF must be is not malformed");
   }
-  if (framing_of(chunked("100001\r\n")) != 0) {
+  if framing_of(chunked("100001\r\n")) != 0 {
     return test.fail("a chunk past the body cap is not malformed before its data");
   }
-  if (framing_of(chunked("5;" + repeat("e", 32768))) != 0) {
+  if framing_of(chunked("5;" + repeat("e", 32768))) != 0 {
     return test.fail("chunk framing past its budget is not malformed before its end");
   }
-  if (framing_of(chunked("0\r\n" + fields(101))) != 1) {
+  if framing_of(chunked("0\r\n" + fields(101))) != 1 {
     return test.fail("101 unterminated trailers are not incomplete");
   }
-  if (!accepted(chunked("100000\r\n" + repeat("b", 1048576) + "\r\n0\r\n\r\n"))) {
+  if !accepted(chunked("100000\r\n" + repeat("b", 1048576) + "\r\n0\r\n\r\n")) {
     return test.fail("a chunked body of 1 MiB refused");
   }
-  if (accepted(chunked("100001\r\n" + repeat("b", 1048577) + "\r\n0\r\n\r\n"))) {
+  if accepted(chunked("100001\r\n" + repeat("b", 1048577) + "\r\n0\r\n\r\n")) {
     return test.fail("a chunk of 1 MiB and a byte accepted");
   }
-  if (!accepted(chunked("5;" + repeat("e", 32757) + "\r\nhello\r\n0\r\n\r\n"))) {
+  if !accepted(chunked("5;" + repeat("e", 32757) + "\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("chunk framing of 32768 bytes refused");
   }
-  if (accepted(chunked("5;" + repeat("e", 32758) + "\r\nhello\r\n0\r\n\r\n"))) {
+  if accepted(chunked("5;" + repeat("e", 32758) + "\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("chunk framing of 32769 bytes accepted");
   }
   return test.pass();
 }
 
 function status_of(wire: string): i32 {
-  match (http.parse_request_framed(wire.bytes())) {
+  match http.parse_request_framed(wire.bytes()) {
     http.Complete(_) => {
       return 0;
     },
@@ -579,55 +579,55 @@ function status_of(wire: string): i32 {
 }
 
 function test_refusal_statuses(): test.TestOutcome {
-  if (status_of("GET  / HTTP/1.1\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET  / HTTP/1.1\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("an empty target: " + status_of("GET  / HTTP/1.1\r\nHost: h\r\n\r\n").to_string());
   }
-  if (status_of("GET / HTTP/1.1\r\nnocolon\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET / HTTP/1.1\r\nnocolon\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("a header line without a colon");
   }
-  if (status_of("GET / HTTP/1.1\r\nHost: h\nX: y\r\n\r\n") != 400) {
+  if status_of("GET / HTTP/1.1\r\nHost: h\nX: y\r\n\r\n") != 400 {
     return test.fail("a bare LF");
   }
-  if (status_of("GET / HTTP/1.1\r\n\r\n") != 400) {
+  if status_of("GET / HTTP/1.1\r\n\r\n") != 400 {
     return test.fail("no Host");
   }
-  if (status_of("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 1048577\r\n\r\n") != 413) {
+  if status_of("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 1048577\r\n\r\n") != 413 {
     return test.fail("a body past the cap, before it arrives");
   }
-  if (status_of(chunked("100001\r\n")) != 413) {
+  if status_of(chunked("100001\r\n")) != 413 {
     return test.fail("a chunk past the cap");
   }
-  if (status_of("GET /" + repeat("a", 8192)) != 414) {
+  if status_of("GET /" + repeat("a", 8192)) != 414 {
     return test.fail("a request line past the cap");
   }
-  if (status_of("GET / HTTP/1.1\r\nHost: h\r\nX: " + repeat("v", 32768)) != 431) {
+  if status_of("GET / HTTP/1.1\r\nHost: h\r\nX: " + repeat("v", 32768)) != 431 {
     return test.fail("a header block past the cap");
   }
-  if (status_of("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100) + "\r\n") != 431) {
+  if status_of("GET / HTTP/1.1\r\nHost: h\r\n" + fields(100) + "\r\n") != 431 {
     return test.fail("101 fields");
   }
-  if (status_of(chunked("5;" + repeat("e", 32768))) != 431) {
+  if status_of(chunked("5;" + repeat("e", 32768))) != 431 {
     return test.fail("chunk framing past its budget");
   }
-  if (status_of(chunked("0\r\n" + fields(101) + "\r\n")) != 431) {
+  if status_of(chunked("0\r\n" + fields(101) + "\r\n")) != 431 {
     return test.fail("101 trailers");
   }
-  if (status_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n") != 501) {
+  if status_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n") != 501 {
     return test.fail("a coding the parser cannot decode");
   }
-  if (status_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked, gzip\r\n\r\n0\r\n\r\n") != 400) {
+  if status_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked, gzip\r\n\r\n0\r\n\r\n") != 400 {
     return test.fail("chunked that is not the final coding");
   }
-  if (status_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: gzip\r\n\r\n") != 400) {
+  if status_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: gzip\r\n\r\n") != 400 {
     return test.fail("a coding list without chunked");
   }
-  if (status_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n") != 400) {
+  if status_of("POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n") != 400 {
     return test.fail("Transfer-Encoding beside Content-Length");
   }
-  if (status_of(chunked("5\r\nhelloX")) != 400) {
+  if status_of(chunked("5\r\nhelloX")) != 400 {
     return test.fail("a byte where a chunk's CR must be");
   }
-  if (status_of("POST / HTTP/1.1\r\nHost: h\r\nExpect: nope\r\nContent-Length: 5\r\n\r\n") != 417) {
+  if status_of("POST / HTTP/1.1\r\nHost: h\r\nExpect: nope\r\nContent-Length: 5\r\n\r\n") != 417 {
     return test.fail("an expectation the server cannot meet");
   }
   return test.pass();
@@ -635,32 +635,32 @@ function test_refusal_statuses(): test.TestOutcome {
 
 function test_expect_continue(): test.TestOutcome {
   let head = "POST / HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n";
-  if (framing_of(head) != 3) {
+  if framing_of(head) != 3 {
     return test.fail("headers alone do not ask for 100");
   }
-  if (framing_of(head + "hel") != 3) {
+  if framing_of(head + "hel") != 3 {
     return test.fail("a short body does not ask for 100");
   }
-  if (framing_of(head + "hello") != 2) {
+  if framing_of(head + "hello") != 2 {
     return test.fail("a complete body is not framed");
   }
-  if (framing_of("POST / HTTP/1.1\r\nHost: h\r\nExpect: 100-Continue\r\nTransfer-Encoding: chunked\r\n\r\n") != 3) {
+  if framing_of("POST / HTTP/1.1\r\nHost: h\r\nExpect: 100-Continue\r\nTransfer-Encoding: chunked\r\n\r\n") != 3 {
     return test.fail("a chunked body does not ask for 100");
   }
-  if (framing_of("POST / HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 5\r\n") != 1) {
+  if framing_of("POST / HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 5\r\n") != 1 {
     return test.fail("an unterminated block asks for 100");
   }
-  if (framing_of("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 5\r\n\r\n") != 1) {
+  if framing_of("POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 5\r\n\r\n") != 1 {
     return test.fail("a request without Expect asks for 100");
   }
-  if (framing_of("POST / HTTP/1.0\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n") != 1) {
+  if framing_of("POST / HTTP/1.0\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\n") != 1 {
     return test.fail("an HTTP/1.0 request asks for 100");
   }
   return test.pass();
 }
 
 function framed(wire: string): Option[http.HttpFramed] {
-  match (http.parse_request_framed(wire.bytes())) {
+  match http.parse_request_framed(wire.bytes()) {
     http.Complete(f) => {
       return Some(f);
     },
@@ -678,7 +678,7 @@ function framed(wire: string): Option[http.HttpFramed] {
 }
 
 function refusal_of(text: string): string {
-  match (http.parse_request(text)) {
+  match http.parse_request(text) {
     Ok(_) => {
       return "parsed";
     },
@@ -697,9 +697,9 @@ function test_parse_names_why_it_refused(): test.TestOutcome {
 
 function test_framed_length_covers_headers_and_body(): test.TestOutcome {
   let wire = wire_post() + "GET /next HTTP/1.1\r\nHost: h\r\n\r\n";
-  match (framed(wire)) {
+  match framed(wire) {
     Some(f) => {
-      if (f.request.path != "/echo") {
+      if f.request.path != "/echo" {
         return test.fail("the first request was not framed first");
       }
       return test.assert_eq(f.len, wire_post().len());
@@ -713,12 +713,12 @@ function test_framed_length_covers_headers_and_body(): test.TestOutcome {
 
 function test_framed_from_reads_the_request_behind(): test.TestOutcome {
   let wire = wire_post() + "GET /next HTTP/1.1\r\nHost: h\r\n\r\n";
-  match (http.parse_request_framed_from(wire.bytes(), wire_post().len(), http.limits(), http.framed_none())) {
+  match http.parse_request_framed_from(wire.bytes(), wire_post().len(), http.limits(), http.framed_none()) {
     http.Complete(f) => {
-      if (f.request.path != "/next") {
+      if f.request.path != "/next" {
         return test.fail("the request behind the offset was not the one parsed: " + f.request.path);
       }
-      if (f.request.body_len() != 0) {
+      if f.request.body_len() != 0 {
         return test.fail("a body from the request in front");
       }
       return test.assert_eq(f.len, wire.len() - wire_post().len());
@@ -737,7 +737,7 @@ function test_framed_from_reads_the_request_behind(): test.TestOutcome {
 }
 
 function framed_after(wire: string, prev: http.HttpFramed): Option[http.HttpFramed] {
-  match (http.parse_request_framed_from(wire.bytes(), 0, http.limits(), prev)) {
+  match http.parse_request_framed_from(wire.bytes(), 0, http.limits(), prev) {
     http.Complete(f) => {
       return Some(f);
     },
@@ -749,28 +749,28 @@ function framed_after(wire: string, prev: http.HttpFramed): Option[http.HttpFram
 }
 
 function framed_differs(a: http.HttpFramed, b: http.HttpFramed): string {
-  if (a.request.method != b.request.method || a.request.path != b.request.path) {
+  if a.request.method != b.request.method || a.request.path != b.request.path {
     return "request line: " + a.request.method + " " + a.request.path + " against " + b.request.method + " " + b.request.path;
   }
-  if (a.len != b.len || a.keep_alive != b.keep_alive || a.version != b.version) {
+  if a.len != b.len || a.keep_alive != b.keep_alive || a.version != b.version {
     return "framing: " + a.len.to_string() + " " + a.version + " against " + b.len.to_string() + " " + b.version;
   }
-  if (body_text(a.request) != body_text(b.request)) {
+  if body_text(a.request) != body_text(b.request) {
     return "body: " + body_text(a.request) + " against " + body_text(b.request);
   }
-  if (a.request.headers.len() != b.request.headers.len() || a.request.trailers.len() != b.request.trailers.len()) {
+  if a.request.headers.len() != b.request.headers.len() || a.request.trailers.len() != b.request.trailers.len() {
     return "field counts: " + a.request.headers.len().to_string() + " against " + b.request.headers.len().to_string();
   }
   let i = 0;
-  while (i < a.request.headers.len()) {
-    if (a.request.headers.names[i] != b.request.headers.names[i] || a.request.headers.values[i] != b.request.headers.values[i]) {
+  while i < a.request.headers.len() {
+    if a.request.headers.names[i] != b.request.headers.names[i] || a.request.headers.values[i] != b.request.headers.values[i] {
       return "field " + i.to_string() + ": " + a.request.headers.names[i] + ": " + a.request.headers.values[i] + " against " + b.request.headers.names[i] + ": " + b.request.headers.values[i];
     }
     i += 1;
   }
   i = 0;
-  while (i < a.request.trailers.len()) {
-    if (a.request.trailers.names[i] != b.request.trailers.names[i] || a.request.trailers.values[i] != b.request.trailers.values[i]) {
+  while i < a.request.trailers.len() {
+    if a.request.trailers.names[i] != b.request.trailers.names[i] || a.request.trailers.values[i] != b.request.trailers.values[i] {
       return "trailer " + i.to_string();
     }
     i += 1;
@@ -802,13 +802,13 @@ function test_framed_after_a_request_is_framed_alone(): test.TestOutcome {
   let whole = http.framed_none();
   let kept = http.framed_none();
   let i = 0;
-  while (i < wires.len()) {
-    match (framed(wires[i])) {
+  while i < wires.len() {
+    match framed(wires[i]) {
       Some(alone) => {
-        match (framed_after(wires[i], whole)) {
+        match framed_after(wires[i], whole) {
           Some(f) => {
             let d = framed_differs(f, alone);
-            if (d != "") {
+            if d != "" {
               return test.fail("request " + i.to_string() + " after the one before it: " + d);
             }
             whole = f;
@@ -817,10 +817,10 @@ function test_framed_after_a_request_is_framed_alone(): test.TestOutcome {
             return test.fail("request " + i.to_string() + " did not frame after the one before it");
           }
         }
-        match (framed_after(wires[i], kept)) {
+        match framed_after(wires[i], kept) {
           Some(f) => {
             let d = framed_differs(f, alone);
-            if (d != "") {
+            if d != "" {
               return test.fail("request " + i.to_string() + " after what a serve loop kept: " + d);
             }
             kept = http.framed_kept(f);
@@ -843,7 +843,7 @@ function wire_prefix(wire: string, n: i32): u8[] {
   let all = wire.bytes();
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(all[i]);
     i += 1;
   }
@@ -851,7 +851,7 @@ function wire_prefix(wire: string, n: i32): u8[] {
 }
 
 function framed_outcome(wire: u8[], limits: http.HttpLimits, prev: http.HttpFramed): string {
-  match (http.parse_request_framed_from(wire, 0, limits, prev)) {
+  match http.parse_request_framed_from(wire, 0, limits, prev) {
     http.Complete(f) => {
       return "complete " + f.request.method + " " + f.request.path + " " + f.version + " " + f.len.to_string() + " " + f.request.headers.len().to_string() + " " + body_text(f.request);
     },
@@ -871,19 +871,19 @@ function framed_outcome(wire: u8[], limits: http.HttpLimits, prev: http.HttpFram
 function test_repeated_header_section_is_kept(): test.TestOutcome {
   let section = "Host: localhost:8080\r\nUser-Agent: curl/8.5.0\r\nAccept: */*\r\n\r\n";
   let first = "GET / HTTP/1.1\r\n" + section;
-  match (framed(first)) {
+  match framed(first) {
     Some(f) => {
-      if (f.fields != "") {
+      if f.fields != "" {
         return test.fail("a first request kept the section " + f.fields);
       }
-      match (framed_after(first, http.framed_kept(f))) {
+      match framed_after(first, http.framed_kept(f)) {
         Some(again) => {
-          if (again.fields != section) {
+          if again.fields != section {
             return test.fail("a repeated request kept " + again.fields);
           }
-          match (framed_after("GET /a HTTP/1.1\r\n" + section, again)) {
+          match framed_after("GET /a HTTP/1.1\r\n" + section, again) {
             Some(other) => {
-              if (other.fields != section || other.request.path != "/a" || other.request.headers.len() != 3) {
+              if other.fields != section || other.request.path != "/a" || other.request.headers.len() != 3 {
                 return test.fail("a new target lost the section: " + other.fields);
               }
             },
@@ -891,9 +891,9 @@ function test_repeated_header_section_is_kept(): test.TestOutcome {
               return test.fail("a new target did not frame");
             }
           }
-          match (framed_after("GET /a HTTP/1.1\r\nHost: localhost:8081\r\nUser-Agent: curl/8.5.0\r\nAccept: */*\r\n\r\n", again)) {
+          match framed_after("GET /a HTTP/1.1\r\nHost: localhost:8081\r\nUser-Agent: curl/8.5.0\r\nAccept: */*\r\n\r\n", again) {
             Some(other) => {
-              if (other.fields != "") {
+              if other.fields != "" {
                 return test.fail("a changed field kept the section " + other.fields);
               }
               return test.assert_eq(other.request.headers.values[0], "localhost:8081");
@@ -922,16 +922,16 @@ function test_repeated_header_section_changes_no_outcome(): test.TestOutcome {
   let prevs: http.HttpFramed[] = [];
   let sections: string[] = [section, body_section, "\r\n"];
   let k = 0;
-  while (k < sections.len()) {
+  while k < sections.len() {
     let first = "GET / HTTP/1.0\r\n" + sections[k];
-    if (k == 1) {
+    if k == 1 {
       first = first + "hello";
     }
-    match (framed(first)) {
+    match framed(first) {
       Some(f) => {
-        match (framed_after(first, http.framed_kept(f))) {
+        match framed_after(first, http.framed_kept(f)) {
           Some(again) => {
-            if (again.fields != sections[k]) {
+            if again.fields != sections[k] {
               return test.fail("section " + k.to_string() + " was not kept");
             }
             prevs = prevs.append(http.framed_kept(again));
@@ -974,33 +974,33 @@ function test_repeated_header_section_changes_no_outcome(): test.TestOutcome {
   let line_limits: i32[] = [13, 14, 15, 16, 17];
   let byte_limits: i32[] = [13, 14, 59, 60, 70, 73, 74, 85];
   let n = 0;
-  while (n < line_limits.len()) {
+  while n < line_limits.len() {
     limit_sets = limit_sets.append(http.HttpLimits { ...base, request_line: line_limits[n] });
     n += 1;
   }
   n = 0;
-  while (n < byte_limits.len()) {
+  while n < byte_limits.len() {
     limit_sets = limit_sets.append(http.HttpLimits { ...base, header_bytes: byte_limits[n] });
     n += 1;
   }
   let p = 0;
-  while (p < prevs.len()) {
+  while p < prevs.len() {
     let s = 0;
-    while (s < sections.len()) {
+    while s < sections.len() {
       let l = 0;
-      while (l < lines.len()) {
+      while l < lines.len() {
         let whole = lines[l] + sections[s];
         let v = 0;
-        while (v < 6) {
+        while v < 6 {
           let wire = (whole + tails[v % 3]).bytes();
-          if (v >= 3) {
+          if v >= 3 {
             wire = wire_prefix(whole, whole.len() - (v - 2));
           }
           let m = 0;
-          while (m < limit_sets.len()) {
+          while m < limit_sets.len() {
             let want = framed_outcome(wire, limit_sets[m], none);
             let got = framed_outcome(wire, limit_sets[m], prevs[p]);
-            if (got != want) {
+            if got != want {
               return test.fail("after section " + p.to_string() + ", line " + l.to_string() + " with section " + s.to_string() + ", variant " + v.to_string() + ", limits " + m.to_string() + ": " + got + " against " + want);
             }
             m += 1;
@@ -1017,13 +1017,13 @@ function test_repeated_header_section_changes_no_outcome(): test.TestOutcome {
 }
 
 function test_framed_kept_drops_the_body(): test.TestOutcome {
-  match (framed(wire_post())) {
+  match framed(wire_post()) {
     Some(f) => {
       let k = http.framed_kept(f);
-      if (k.request.body_len() != 0) {
+      if k.request.body_len() != 0 {
         return test.fail("the kept request has a body of " + k.request.body_len().to_string());
       }
-      if (k.request.method != "POST" || k.request.path != "/echo" || k.request.headers.len() != 3) {
+      if k.request.method != "POST" || k.request.path != "/echo" || k.request.headers.len() != 3 {
         return test.fail("the kept request lost its head");
       }
       return test.assert_eq(body_text(f.request), "hello");
@@ -1036,7 +1036,7 @@ function test_framed_kept_drops_the_body(): test.TestOutcome {
 }
 
 function persists(wire: string): Option[bool] {
-  match (framed(wire)) {
+  match framed(wire) {
     Some(f) => {
       return Some(f.keep_alive);
     },
@@ -1064,10 +1064,10 @@ function test_framed_persistence_follows_the_version_and_connection(): test.Test
   ];
   let want: bool[] = [true, false, true, false, true, false, true, false, false, false, false, true];
   let i = 0;
-  while (i < cases.len()) {
-    match (persists(cases[i])) {
+  while i < cases.len() {
+    match persists(cases[i]) {
       Some(k) => {
-        if (k != want[i]) {
+        if k != want[i] {
           return test.fail("persistence wrong for: " + cases[i]);
         }
       },
@@ -1083,11 +1083,11 @@ function test_framed_persistence_follows_the_version_and_connection(): test.Test
 function test_serialize_names_the_connection(): test.TestOutcome {
   let r = http.ok("ok");
   let kept = http.serialize_response_conn(r, true);
-  if (kept.contains("Connection:")) {
+  if kept.contains("Connection:") {
     return test.fail("a persisting HTTP/1.1 response named Connection: " + kept);
   }
   let closed = http.serialize_response_conn(r, false);
-  if (!closed.contains("\r\nConnection: close\r\n")) {
+  if !closed.contains("\r\nConnection: close\r\n") {
     return test.fail("a closing response did not say close: " + closed);
   }
   return test.assert_eq(http.serialize_response(r), closed);
@@ -1095,14 +1095,14 @@ function test_serialize_names_the_connection(): test.TestOutcome {
 
 function test_parse_holds_no_view_into_the_wire(): test.TestOutcome {
   let wire = wire_post().bytes();
-  match (http.parse_request_bytes(wire)) {
+  match http.parse_request_bytes(wire) {
     Ok(req) => {
       let i = 0;
-      while (i < wire.len()) {
+      while i < wire.len() {
         wire = wire.with(i, 120 as u8);
         i += 1;
       }
-      if (req.path != "/echo") {
+      if req.path != "/echo" {
         return test.fail("the path aliased the wire buffer");
       }
       return test.assert_eq(body_text(req), "hello");
@@ -1115,7 +1115,7 @@ function test_parse_holds_no_view_into_the_wire(): test.TestOutcome {
 }
 
 function target_of(method: string, target: string): string {
-  match (http.request_target(method, target)) {
+  match http.request_target(method, target) {
     Ok(p) => {
       return p;
     },
@@ -1127,58 +1127,58 @@ function target_of(method: string, target: string): string {
 }
 
 function test_target_is_normalised(): test.TestOutcome {
-  if (target_of("GET", "/a/./b/../c") != "/a/c") {
+  if target_of("GET", "/a/./b/../c") != "/a/c" {
     return test.fail("dot segments: " + target_of("GET", "/a/./b/../c"));
   }
-  if (target_of("GET", "/a/b/..") != "/a/") {
+  if target_of("GET", "/a/b/..") != "/a/" {
     return test.fail("a trailing .. keeps the slash: " + target_of("GET", "/a/b/.."));
   }
-  if (target_of("GET", "/a/.") != "/a/") {
+  if target_of("GET", "/a/.") != "/a/" {
     return test.fail("a trailing . keeps the slash: " + target_of("GET", "/a/."));
   }
-  if (target_of("GET", "/a/..") != "/") {
+  if target_of("GET", "/a/..") != "/" {
     return test.fail("back to the root: " + target_of("GET", "/a/.."));
   }
-  if (target_of("GET", "/%2e/a/%2E%2e/b") != "/b") {
+  if target_of("GET", "/%2e/a/%2E%2e/b") != "/b" {
     return test.fail("decoded before the dot segments go: " + target_of("GET", "/%2e/a/%2E%2e/b"));
   }
-  if (target_of("GET", "/%41../b") != "/A../b") {
+  if target_of("GET", "/%41../b") != "/A../b" {
     return test.fail("a segment that only ends in dots stays: " + target_of("GET", "/%41../b"));
   }
-  if (target_of("GET", "/.a/b../..c") != "/.a/b../..c") {
+  if target_of("GET", "/.a/b../..c") != "/.a/b../..c" {
     return test.fail("segments that only start or end in dots stay: " + target_of("GET", "/.a/b../..c"));
   }
-  if (target_of("GET", "/a/b/../../c/") != "/c/") {
+  if target_of("GET", "/a/b/../../c/") != "/c/" {
     return test.fail("two segments dropped: " + target_of("GET", "/a/b/../../c/"));
   }
-  if (target_of("GET", "/a%20b/%C3%A4") != "/a b/ä") {
+  if target_of("GET", "/a%20b/%C3%A4") != "/a b/ä" {
     return test.fail("decoded once: " + target_of("GET", "/a%20b/%C3%A4"));
   }
-  if (target_of("GET", "/a%2520b") != "/a%20b") {
+  if target_of("GET", "/a%2520b") != "/a%20b" {
     return test.fail("decoded only once: " + target_of("GET", "/a%2520b"));
   }
-  if (target_of("GET", "//a/") != "//a/") {
+  if target_of("GET", "//a/") != "//a/" {
     return test.fail("empty segments kept: " + target_of("GET", "//a/"));
   }
-  if (target_of("GET", "/a?b=%2F&c=../d") != "/a?b=%2F&c=../d") {
+  if target_of("GET", "/a?b=%2F&c=../d") != "/a?b=%2F&c=../d" {
     return test.fail("the query is kept as it came: " + target_of("GET", "/a?b=%2F&c=../d"));
   }
-  if (target_of("GET", "/a/../?x") != "/?x") {
+  if target_of("GET", "/a/../?x") != "/?x" {
     return test.fail("the query follows the resolved path: " + target_of("GET", "/a/../?x"));
   }
-  if (target_of("GET", "http://h:8080/x/./y?z") != "/x/y?z") {
+  if target_of("GET", "http://h:8080/x/./y?z") != "/x/y?z" {
     return test.fail("absolute-form: " + target_of("GET", "http://h:8080/x/./y?z"));
   }
-  if (target_of("GET", "HTTPS://h") != "/") {
+  if target_of("GET", "HTTPS://h") != "/" {
     return test.fail("absolute-form with no path: " + target_of("GET", "HTTPS://h"));
   }
-  if (target_of("GET", "http://h?q") != "/?q") {
+  if target_of("GET", "http://h?q") != "/?q" {
     return test.fail("absolute-form with a query and no path: " + target_of("GET", "http://h?q"));
   }
-  if (target_of("OPTIONS", "*") != "*") {
+  if target_of("OPTIONS", "*") != "*" {
     return test.fail("asterisk-form: " + target_of("OPTIONS", "*"));
   }
-  match (http.parse_request_bytes("GET /a/%2e%2e/b?c=%2F HTTP/1.1\r\nHost: h\r\n\r\n".bytes())) {
+  match http.parse_request_bytes("GET /a/%2e%2e/b?c=%2F HTTP/1.1\r\nHost: h\r\n\r\n".bytes()) {
     Ok(req) => {
       return test.assert_eq(req.path, "/b?c=%2F");
     },
@@ -1190,115 +1190,115 @@ function test_target_is_normalised(): test.TestOutcome {
 }
 
 function test_target_refusals(): test.TestOutcome {
-  if (target_of("GET", "*") != "refused 400") {
+  if target_of("GET", "*") != "refused 400" {
     return test.fail("* on a GET");
   }
-  if (target_of("GET", "a/b") != "refused 400") {
+  if target_of("GET", "a/b") != "refused 400" {
     return test.fail("a target starting with neither / nor a scheme");
   }
-  if (target_of("CONNECT", "h:443") != "refused 400") {
+  if target_of("CONNECT", "h:443") != "refused 400" {
     return test.fail("authority-form");
   }
-  if (target_of("GET", "http://") != "refused 400") {
+  if target_of("GET", "http://") != "refused 400" {
     return test.fail("an empty authority");
   }
-  if (target_of("GET", "http:/x") != "refused 400") {
+  if target_of("GET", "http:/x") != "refused 400" {
     return test.fail("a scheme without its authority");
   }
-  if (target_of("GET", "/../x") != "refused 400") {
+  if target_of("GET", "/../x") != "refused 400" {
     return test.fail("climbing above the root");
   }
-  if (target_of("GET", "/a/%2e%2e/%2e%2e/x") != "refused 400") {
+  if target_of("GET", "/a/%2e%2e/%2e%2e/x") != "refused 400" {
     return test.fail("climbing above the root, encoded");
   }
-  if (target_of("GET", "/a%2Fb") != "refused 400") {
+  if target_of("GET", "/a%2Fb") != "refused 400" {
     return test.fail("an encoded slash");
   }
-  if (target_of("GET", "/a%2fb") != "refused 400") {
+  if target_of("GET", "/a%2fb") != "refused 400" {
     return test.fail("an encoded slash, lower case");
   }
-  if (target_of("GET", "/account%3Fadmin=1") != "refused 400" || target_of("GET", "/account%3fadmin=1?admin=0") != "refused 400") {
+  if target_of("GET", "/account%3Fadmin=1") != "refused 400" || target_of("GET", "/account%3fadmin=1?admin=0") != "refused 400" {
     return test.fail("an encoded question mark in the path");
   }
-  if (target_of("GET", "/files/..%3F") != "refused 400") {
+  if target_of("GET", "/files/..%3F") != "refused 400" {
     return test.fail("an encoded question mark after a dot segment");
   }
-  if (target_of("GET", "/a%23b") != "refused 400") {
+  if target_of("GET", "/a%23b") != "refused 400" {
     return test.fail("an encoded number sign in the path");
   }
-  if (target_of("GET", "/a?b=%3F%23") != "/a?b=%3F%23") {
+  if target_of("GET", "/a?b=%3F%23") != "/a?b=%3F%23" {
     return test.fail("the query keeps its escapes: " + target_of("GET", "/a?b=%3F%23"));
   }
-  if (target_of("GET", "/a%00") != "refused 400") {
+  if target_of("GET", "/a%00") != "refused 400" {
     return test.fail("an encoded NUL");
   }
-  if (target_of("GET", "/a%zz") != "refused 400") {
+  if target_of("GET", "/a%zz") != "refused 400" {
     return test.fail("a % without two hex digits");
   }
-  if (target_of("GET", "/a%4") != "refused 400") {
+  if target_of("GET", "/a%4") != "refused 400" {
     return test.fail("a % cut short");
   }
-  if (target_of("GET", "/a\"b") != "refused 400") {
+  if target_of("GET", "/a\"b") != "refused 400" {
     return test.fail("a byte outside pchar");
   }
-  if (target_of("GET", "/a\\b") != "refused 400") {
+  if target_of("GET", "/a\\b") != "refused 400" {
     return test.fail("a backslash");
   }
-  if (target_of("GET", "/ä") != "refused 400") {
+  if target_of("GET", "/ä") != "refused 400" {
     return test.fail("a raw non-ASCII byte");
   }
-  if (target_of("GET", "/a?b\"c") != "refused 400") {
+  if target_of("GET", "/a?b\"c") != "refused 400" {
     return test.fail("a byte outside the query's grammar");
   }
-  if (target_of("GET", "/a?b%zz") != "refused 400") {
+  if target_of("GET", "/a?b%zz") != "refused 400" {
     return test.fail("a bad % in the query");
   }
-  if (!refused("GET /a%2Fb HTTP/1.1\r\nHost: h\r\n\r\n")) {
+  if !refused("GET /a%2Fb HTTP/1.1\r\nHost: h\r\n\r\n") {
     return test.fail("the parse accepted an encoded slash");
   }
-  if (framing_of("GET /../x HTTP/1.1\r\nHost") != 0) {
+  if framing_of("GET /../x HTTP/1.1\r\nHost") != 0 {
     return test.fail("a bad target is not refused as soon as its line has arrived");
   }
   return test.pass();
 }
 
 function test_version_rules(): test.TestOutcome {
-  if (status_of("GET / ICE/1.0\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET / ICE/1.0\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("another protocol");
   }
-  if (status_of("GET / IHTTP/1.0\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET / IHTTP/1.0\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("a protocol that only ends in HTTP");
   }
-  if (status_of("GET / http/1.1\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET / http/1.1\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("the name is case-sensitive");
   }
-  if (status_of("GET / HTTP/1.\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET / HTTP/1.\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("a missing minor");
   }
-  if (status_of("GET / HTTP/11\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET / HTTP/11\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("a missing dot");
   }
-  if (status_of("GET / HTTP/1.1 \r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET / HTTP/1.1 \r\nHost: h\r\n\r\n") != 400 {
     return test.fail("a byte after the version");
   }
-  if (status_of("GET /foo bar/ HTTP/1.1\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("GET /foo bar/ HTTP/1.1\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("a space in the target");
   }
-  if (status_of("GET /\r\n\r\n") != 400) {
+  if status_of("GET /\r\n\r\n") != 400 {
     return test.fail("no version at all");
   }
-  if (status_of("GET / HTTP/2.0\r\nHost: h\r\n\r\n") != 505) {
+  if status_of("GET / HTTP/2.0\r\nHost: h\r\n\r\n") != 505 {
     return test.fail("another major version: " + status_of("GET / HTTP/2.0\r\nHost: h\r\n\r\n").to_string());
   }
-  if (status_of("GET / HTTP/0.9\r\nHost: h\r\n\r\n") != 505) {
+  if status_of("GET / HTTP/0.9\r\nHost: h\r\n\r\n") != 505 {
     return test.fail("HTTP/0.9 named as a version");
   }
-  if (status_of("GET / HTTP/1.5\r\n\r\n") != 400) {
+  if status_of("GET / HTTP/1.5\r\n\r\n") != 400 {
     return test.fail("a higher minor version needs a Host like HTTP/1.1");
   }
-  match (http.parse_request_framed("GET / HTTP/1.5\r\nHost: h\r\n\r\n".bytes())) {
+  match http.parse_request_framed("GET / HTTP/1.5\r\nHost: h\r\n\r\n".bytes()) {
     http.Complete(f) => {
-      if (!f.keep_alive) {
+      if !f.keep_alive {
         return test.fail("a higher minor version persists like HTTP/1.1");
       }
     },
@@ -1316,46 +1316,46 @@ function test_version_rules(): test.TestOutcome {
 }
 
 function test_chunk_extension_grammar(): test.TestOutcome {
-  if (body_of(chunked("5;a\r\nhello\r\n0\r\n\r\n")) != "hello") {
+  if body_of(chunked("5;a\r\nhello\r\n0\r\n\r\n")) != "hello" {
     return test.fail("a bare name refused");
   }
-  if (body_of(chunked("5;a=b;c\r\nhello\r\n0\r\n\r\n")) != "hello") {
+  if body_of(chunked("5;a=b;c\r\nhello\r\n0\r\n\r\n")) != "hello" {
     return test.fail("a value and a second extension refused");
   }
-  if (body_of(chunked("5 ; a = b ; c\r\nhello\r\n0\r\n\r\n")) != "hello") {
+  if body_of(chunked("5 ; a = b ; c\r\nhello\r\n0\r\n\r\n")) != "hello" {
     return test.fail("whitespace around the parts refused");
   }
-  if (body_of(chunked("5;a=\"q \\\" x;=\";b\r\nhello\r\n0\r\n\r\n")) != "hello") {
+  if body_of(chunked("5;a=\"q \\\" x;=\";b\r\nhello\r\n0\r\n\r\n")) != "hello" {
     return test.fail("a quoted value with an escaped quote refused");
   }
-  if (!refused(chunked("5;\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5;\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("a semicolon with no name accepted");
   }
-  if (!refused(chunked("5; \r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5; \r\nhello\r\n0\r\n\r\n")) {
     return test.fail("a semicolon, whitespace and no name accepted");
   }
-  if (!refused(chunked("5;=b\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5;=b\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("a value with no name accepted");
   }
-  if (!refused(chunked("5;a=\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5;a=\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("an equals sign with no value accepted");
   }
-  if (!refused(chunked("5;a b\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5;a b\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("two tokens with nothing between accepted");
   }
-  if (!refused(chunked("5;a=\"open\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5;a=\"open\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("an unterminated quoted value accepted");
   }
-  if (!refused(chunked("5;a=\"\\\"\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5;a=\"\\\"\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("a quoted value ending in an escape accepted");
   }
-  if (!refused(chunked("5;a=\"x\"y\r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5;a=\"x\"y\r\nhello\r\n0\r\n\r\n")) {
     return test.fail("bytes after a quoted value accepted");
   }
-  if (!refused(chunked("5 \r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5 \r\nhello\r\n0\r\n\r\n")) {
     return test.fail("whitespace after the size with no extension accepted");
   }
-  if (!refused(chunked("5;a \r\nhello\r\n0\r\n\r\n"))) {
+  if !refused(chunked("5;a \r\nhello\r\n0\r\n\r\n")) {
     return test.fail("whitespace after the last extension accepted");
   }
   return test.pass();
@@ -1363,12 +1363,12 @@ function test_chunk_extension_grammar(): test.TestOutcome {
 
 function test_empty_line_before_the_request(): test.TestOutcome {
   let wire = "\r\nGET /a HTTP/1.1\r\nHost: h\r\n\r\n";
-  match (http.parse_request_framed(wire.bytes())) {
+  match http.parse_request_framed(wire.bytes()) {
     http.Complete(f) => {
-      if (f.request.path != "/a") {
+      if f.request.path != "/a" {
         return test.fail("path: " + f.request.path);
       }
-      if (f.len != wire.len()) {
+      if f.len != wire.len() {
         return test.fail("the empty line is not in the framed length: " + f.len.to_string());
       }
     },
@@ -1382,25 +1382,25 @@ function test_empty_line_before_the_request(): test.TestOutcome {
       return test.fail("refused: " + s.to_string());
     }
   }
-  if (status_of("\r\n\r\nGET /a HTTP/1.1\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("\r\n\r\nGET /a HTTP/1.1\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("two empty lines accepted");
   }
-  if (status_of("\nGET /a HTTP/1.1\r\nHost: h\r\n\r\n") != 400) {
+  if status_of("\nGET /a HTTP/1.1\r\nHost: h\r\n\r\n") != 400 {
     return test.fail("a bare LF before the request accepted");
   }
-  if (framing_of("\r") != 1) {
+  if framing_of("\r") != 1 {
     return test.fail("a lone CR is not incomplete");
   }
-  if (framing_of("\r\n") != 1) {
+  if framing_of("\r\n") != 1 {
     return test.fail("an empty line alone is not incomplete");
   }
   return test.pass();
 }
 
 function header_of(wire: string, name: string): string {
-  match (http.parse_request(wire)) {
+  match http.parse_request(wire) {
     Ok(req) => {
-      match (req.headers.get(name)) {
+      match req.headers.get(name) {
         Some(v) => {
           return v;
         },
@@ -1418,30 +1418,30 @@ function header_of(wire: string, name: string): string {
 
 function test_header_value_must_be_utf8(): test.TestOutcome {
   let accented = "GET / HTTP/1.1\r\nHost: h\r\nX-Name: José\r\n\r\n";
-  if (header_of(accented, "x-name") != "José") {
+  if header_of(accented, "x-name") != "José" {
     return test.fail("UTF-8 value: " + header_of(accented, "x-name"));
   }
   let broken = "GET / HTTP/1.1\r\nHost: h\r\nX-Name: " + unsafe { string_from_bytes_unchecked([74 as u8, 255 as u8]) } + "\r\n\r\n";
-  if (!refused(broken)) {
+  if !refused(broken) {
     return test.fail("an ill-formed value was accepted");
   }
   return test.assert_eq(status_of(broken), 400);
 }
 
 function test_path_escapes_must_be_utf8(): test.TestOutcome {
-  if (target_of("GET", "/caf%C3%A9?q=%FF") != "/café?q=%FF") {
+  if target_of("GET", "/caf%C3%A9?q=%FF") != "/café?q=%FF" {
     return test.fail("decoded path: " + target_of("GET", "/caf%C3%A9?q=%FF"));
   }
-  if (target_of("GET", "/%FF") != "refused 400") {
+  if target_of("GET", "/%FF") != "refused 400" {
     return test.fail("%FF: " + target_of("GET", "/%FF"));
   }
-  if (target_of("GET", "/a%C3/b") != "refused 400") {
+  if target_of("GET", "/a%C3/b") != "refused 400" {
     return test.fail("%C3 alone: " + target_of("GET", "/a%C3/b"));
   }
-  if (target_of("GET", "/%FF/../a") != "refused 400") {
+  if target_of("GET", "/%FF/../a") != "refused 400" {
     return test.fail("%FF in a segment a .. drops: " + target_of("GET", "/%FF/../a"));
   }
-  if (target_of("GET", "/%C3%A9/../a") != "/a") {
+  if target_of("GET", "/%C3%A9/../a") != "/a" {
     return test.fail("UTF-8 in a segment a .. drops: " + target_of("GET", "/%C3%A9/../a"));
   }
   return test.assert_eq(status_of("GET /%FF HTTP/1.1\r\nHost: h\r\n\r\n"), 400);

@@ -61,11 +61,11 @@ pub function set_text_at(ctx: usize, text: string, cursor: i32): () {
   let units = 0;
   let k = 0;
   for c in text.chars() {
-    if (k >= cursor) {
+    if k >= cursor {
       break;
     }
     units += 1;
-    if (c as i32 > 65535) {
+    if c as i32 > 65535 {
       units += 1;
     }
     k += 1;
@@ -98,7 +98,7 @@ pub function after_change(env: jni.Env, thiz: usize, editable: usize): () {
 
 @jni("dev.fern.android.TextField", "boolean onEditorAction(android.widget.TextView, int, android.view.KeyEvent)")
 pub function editor_action(env: jni.Env, thiz: usize, view: usize, action: i32, event: usize): u8 {
-  if (android.text_action(env, thiz, action)) {
+  if android.text_action(env, thiz, action) {
     return 1u8;
   }
   return 0u8;

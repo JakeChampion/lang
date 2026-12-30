@@ -53,7 +53,7 @@ function bluetooth(ctx: usize): string[] {
   let sdk = android.sdk_version(ctx);
   let names = ble.permissions(sdk);
   for name in peripheral.permissions(sdk) {
-    if (!names.contains(name)) {
+    if !names.contains(name) {
       names = names.append(name);
     }
   }
@@ -64,19 +64,19 @@ function bluetooth(ctx: usize): string[] {
 // permissions, and the permission for the notification of a session.
 function wanted(ctx: usize): string[] {
   let names = bluetooth(ctx);
-  return if (android.sdk_version(ctx) >= 33) { names.append(NOTIFY) } else { names };
+  return if android.sdk_version(ctx) >= 33 { names.append(NOTIFY) } else { names };
 }
 
 // Starts or stops the foreground service. While it runs, a lock keeps the
 // CPU awake with the screen off, so that each row gets its second.
 function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: bool): bool {
-  if (on && !service.start(ctx, SERVICE)) {
+  if on && !service.start(ctx, SERVICE) {
     return false;
   }
-  if (on && awake.get().is_none()) {
+  if on && awake.get().is_none() {
     awake.set(Some(service.cpu_awake(ctx, "fern:sensors")));
   }
-  if (!on) {
+  if !on {
     service.stop(ctx, SERVICE);
     if let Some(a) = awake.get() {
       service.release_awake(ctx, a);
@@ -90,7 +90,7 @@ function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: bool): bool {
 // True when the app has each Bluetooth permission of this Android version.
 function allowed(ctx: usize): bool {
   for name in bluetooth(ctx) {
-    if (!android.has_permission(ctx, name)) {
+    if !android.has_permission(ctx, name) {
       return false;
     }
   }

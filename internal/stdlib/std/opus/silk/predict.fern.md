@@ -31,36 +31,36 @@ function zeros(count: i32): i32[] {
 // The bounded adjustment loop follows the reference minimum-gap repair order.
 // fern-lint: allow cyclomatic-complexity
 pub function stabilize(own values: i32[], wideband: bool): Result[i32[], pcm.AudioError] {
-  let order = if (wideband) { 16 } else { 10 };
-  if (values.len() != order) {
+  let order = if wideband { 16 } else { 10 };
+  if values.len() != order {
     return Err(pcm.Header);
   }
   for value in values {
-    if (value < -32768 || value > 32767) {
+    if value < -32768 || value > 32767 {
       return Err(pcm.Header);
     }
   }
-  let gaps = if (wideband) { tables.CODEBOOK_MINIMUM_SPACING_FOR_NORMALIZED_LS_COEFFICIENTS_WIDEBAND } else { tables.CODEBOOK_MINIMUM_SPACING_FOR_NORMALIZED_LS_COEFFICIENTS_NARROWBAND_AND_MEDIUMBAND };
+  let gaps = if wideband { tables.CODEBOOK_MINIMUM_SPACING_FOR_NORMALIZED_LS_COEFFICIENTS_WIDEBAND } else { tables.CODEBOOK_MINIMUM_SPACING_FOR_NORMALIZED_LS_COEFFICIENTS_NARROWBAND_AND_MEDIUMBAND };
   for _ in 0..20 {
     let position = 0;
     let difference = math.MAX32;
     for i in 0..order + 1 {
-      let previous = if (i == 0) { 0 } else { values[i - 1] };
-      let current = if (i == order) { 32768 } else { values[i] };
+      let previous = if i == 0 { 0 } else { values[i - 1] };
+      let current = if i == order { 32768 } else { values[i] };
       let gap = current - previous - gaps[i];
-      if (gap < difference) {
+      if gap < difference {
         difference = gap;
         position = i;
       }
     }
-    if (difference >= 0) {
+    if difference >= 0 {
       return Ok(values);
     }
-    if (position == 0) {
+    if position == 0 {
       values = values.with(0, gaps[0]);
       continue;
     }
-    if (position == order) {
+    if position == order {
       values = values.with(order - 1, 32768 - gaps[order]);
       continue;
     }
@@ -79,24 +79,24 @@ pub function stabilize(own values: i32[], wideband: bool): Result[i32[], pcm.Aud
   for i in 1..order {
     let value = values[i];
     let at = i;
-    while (at > 0 && value < values[at - 1]) {
+    while at > 0 && value < values[at - 1] {
       values = values.with(at, values[at - 1]);
       at -= 1;
     }
     values = values.with(at, value);
   }
   for i in 0..order {
-    let previous = if (i == 0) { 0 } else { values[i - 1] };
+    let previous = if i == 0 { 0 } else { values[i - 1] };
     let minimum = math.sat16(previous + gaps[i]);
-    if (values[i] < minimum) {
+    if values[i] < minimum {
       values = values.with(i, minimum);
     }
   }
   let i = order - 1;
-  while (i >= 0) {
-    let next = if (i == order - 1) { 32768 } else { values[i + 1] };
+  while i >= 0 {
+    let next = if i == order - 1 { 32768 } else { values[i + 1] };
     let maximum = next - gaps[i + 1];
-    if (values[i] > maximum) {
+    if values[i] > maximum {
       values = values.with(i, maximum);
     }
     i -= 1;
@@ -106,19 +106,19 @@ pub function stabilize(own values: i32[], wideband: bool): Result[i32[], pcm.Aud
 
 function initial_coefficients(coefficients: [i32]): i32[] {
   let order = coefficients.len();
-  if (order < 1 || order > 16) {
+  if order < 1 || order > 16 {
     return [];
   }
   let current = zeros(16);
   let dc = 0;
   for i in 0..order {
-    if (coefficients[i] < -32768 || coefficients[i] > 32767) {
+    if coefficients[i] < -32768 || coefficients[i] > 32767 {
       return [];
     }
     dc += coefficients[i];
     current = current.with(i, coefficients[i] << 12);
   }
-  if (dc >= 4096) {
+  if dc >= 4096 {
     return [];
   }
   return current;
@@ -129,7 +129,7 @@ function inverse_step(previous: [i32], own current: i32[], reflection: i32, reci
     let correction = math.rshift_round64(previous[count - n - 1] as i64 * (reflection as i64), 31) as i32;
     let numerator = math.sub_sat32(previous[n], correction);
     let value = math.rshift_round64(numerator as i64 * (reciprocal as i64), scale_bits);
-    if (value > math.MAX32 as i64 || value < math.MIN32 as i64) {
+    if value > math.MAX32 as i64 || value < math.MIN32 as i64 {
       return [];
     }
     current = current.with(n, value as i32);
@@ -139,14 +139,14 @@ function inverse_step(previous: [i32], own current: i32[], reflection: i32, reci
 
 pub function inverse_gain(coefficients: [i32]): i32 {
   let current = initial_coefficients(coefficients);
-  if (current.len() == 0) {
+  if current.len() == 0 {
     return 0;
   }
   let previous = zeros(16);
   let inverse_q30 = 1 << 30;
   let index = coefficients.len() - 1;
-  while (index > 0) {
-    if (current[index] > 16773022 || current[index] < -16773022) {
+  while index > 0 {
+    if current[index] > 16773022 || current[index] < -16773022 {
       return 0;
     }
     let reflection_q31 = -(current[index] << 7);
@@ -157,12 +157,12 @@ pub function inverse_gain(coefficients: [i32]): i32 {
     let temporary = previous;
     previous = current;
     current = inverse_step(previous, temporary, reflection_q31, reciprocal, scale_bits, index);
-    if (current.len() == 0) {
+    if current.len() == 0 {
       return 0;
     }
     index -= 1;
   }
-  if (current[0] > 16773022 || current[0] < -16773022) {
+  if current[0] > 16773022 || current[0] < -16773022 {
     return 0;
   }
   let reflection_q31 = -(current[0] << 7);
@@ -175,16 +175,16 @@ function limit_range(own coefficients: i32[]): i32[] {
     let position = 0;
     for i in 0..coefficients.len() {
       let value = math.abs32(coefficients[i]);
-      if (value > maximum) {
+      if value > maximum {
         maximum = value;
         position = i;
       }
     }
     let q12 = maximum + 16 >> 5;
-    if (q12 > 163838) {
+    if q12 > 163838 {
       q12 = 163838;
     }
-    if (q12 <= 32767) {
+    if q12 <= 32767 {
       return coefficients;
     }
     let chirp = 65470 - (q12 - 32767 << 14) / (q12 * (position + 1) >> 2);
@@ -205,15 +205,15 @@ function quantize(coefficients: [i32]): i32[] {
 }
 
 function cosines(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioError] {
-  let order = if (wideband) { 16 } else { 10 };
-  if (normalized.len() != order) {
+  let order = if wideband { 16 } else { 10 };
+  if normalized.len() != order {
     return Err(pcm.Header);
   }
-  let ordering = if (wideband) { tables.LSF_ORDERING_FOR_POLYNOMIAL_EVALUATION_WIDEBAND } else { tables.LSF_ORDERING_FOR_POLYNOMIAL_EVALUATION_NARROWBAND_AND_MEDIUMBAND };
+  let ordering = if wideband { tables.LSF_ORDERING_FOR_POLYNOMIAL_EVALUATION_WIDEBAND } else { tables.LSF_ORDERING_FOR_POLYNOMIAL_EVALUATION_NARROWBAND_AND_MEDIUMBAND };
   let cosine = zeros(order);
   for k in 0..order {
     let value = normalized[k];
-    if (value < 0 || value > 32767) {
+    if value < 0 || value > 32767 {
       return Err(pcm.Header);
     }
     let index = value >> 8;
@@ -226,7 +226,7 @@ function cosines(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioErro
 }
 
 pub function to_lpc(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioError] {
-  let cosine = match (cosines(normalized, wideband)) {
+  let cosine = match cosines(normalized, wideband) {
     Ok(values) => values,
     Err(error) => { return Err(error); },
   };
@@ -238,7 +238,7 @@ pub function to_lpc(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioE
     p = p.with(k + 1, p[k - 1] * 2 - (cosine[2 * k] as i64 * (p[k] as i64) + 32768i64 >> 16) as i32);
     q = q.with(k + 1, q[k - 1] * 2 - (cosine[2 * k + 1] as i64 * (q[k] as i64) + 32768i64 >> 16) as i32);
     let j = k;
-    while (j > 1) {
+    while j > 1 {
       p = p.with(j, p[j] + p[j - 2] - (cosine[2 * k] as i64 * (p[j - 1] as i64) + 32768i64 >> 16) as i32);
       q = q.with(j, q[j] + q[j - 2] - (cosine[2 * k + 1] as i64 * (q[j - 1] as i64) + 32768i64 >> 16) as i32);
       j -= 1;
@@ -254,7 +254,7 @@ pub function to_lpc(normalized: [i32], wideband: bool): Result[i32[], pcm.AudioE
   coefficients = limit_range(coefficients);
   let result = quantize(coefficients);
   for i in 0..16 {
-    if (inverse_gain(result) >= 107374) {
+    if inverse_gain(result) >= 107374 {
       break;
     }
     coefficients = math.expand_lpc(coefficients, 65536 - (2 << i));
@@ -278,7 +278,7 @@ function grid_cosine(k: i32): i32 {
 function cosine_powers(own p: i32[], half: i32): i32[] {
   for k in 2..half + 1 {
     let n = half;
-    while (n > k) {
+    while n > k {
       p = p.with(n - 2, p[n - 2] - p[n]);
       n -= 1;
     }
@@ -292,7 +292,7 @@ function evaluate(p: [i32], x: i32): i32 {
   let n = p.len() - 1;
   let y = p[n];
   let x_q16 = x << 4;
-  while (n > 0) {
+  while n > 0 {
     n -= 1;
     y = (p[n] as i64 + (y as i64 * (x_q16 as i64) >> 16)) as i32;
   }
@@ -310,7 +310,7 @@ function polynomials(a: [i32]): (i32[], i32[]) {
     q = q.with(k, -a[half - k - 1] + a[half + k]);
   }
   let k = half;
-  while (k > 0) {
+  while k > 0 {
     p = p.with(k - 1, p[k - 1] - p[k]);
     q = q.with(k - 1, q[k - 1] + q[k]);
     k -= 1;
@@ -320,7 +320,7 @@ function polynomials(a: [i32]): (i32[], i32[]) {
 
 // Root `root` is a root of the even polynomial when it is even.
 function evaluate_for(p: [i32], q: [i32], root: i32, x: i32): i32 {
-  if ((root & 1) == 0) {
+  if (root & 1) == 0 {
     return evaluate(p, x);
   }
   return evaluate(q, x);
@@ -333,7 +333,7 @@ function root_between(p: [i32], q: [i32], root: i32, k: i32, own xlo: i32, own y
   for m in 0..ROOT_HALVINGS {
     let xmid = (xlo + xhi >> 1) + (xlo + xhi & 1);
     let ymid = evaluate_for(p, q, root, xmid);
-    if (ylo <= 0 && ymid >= 0 || ylo >= 0 && ymid <= 0) {
+    if ylo <= 0 && ymid >= 0 || ylo >= 0 && ymid <= 0 {
       xhi = xmid;
       yhi = ymid;
     } else {
@@ -342,16 +342,16 @@ function root_between(p: [i32], q: [i32], root: i32, k: i32, own xlo: i32, own y
       fraction += 128 >> m;
     }
   }
-  if (math.abs32(ylo) < 65536) {
+  if math.abs32(ylo) < 65536 {
     let den = ylo - yhi;
-    if (den != 0) {
+    if den != 0 {
       fraction += ((ylo << 8 - ROOT_HALVINGS) + (den >> 1)) / den;
     }
   } else {
     fraction += ylo / (ylo - yhi >> 8 - ROOT_HALVINGS);
   }
   let value = (k << 8) + fraction;
-  return if (value < 32767) { value } else { 32767 };
+  return if value < 32767 { value } else { 32767 };
 }
 
 // Finds the roots of the two polynomials on the NLSF grid. Gives None when
@@ -362,20 +362,20 @@ function find_roots(p: [i32], q: [i32], order: i32): Option[i32[]] {
   let root = 0;
   let xlo = grid_cosine(0);
   let ylo = evaluate(p, xlo);
-  if (ylo < 0) {
+  if ylo < 0 {
     root = 1;
     ylo = evaluate(q, xlo);
   }
   let k = 1;
   let threshold = 0;
-  while (true) {
+  while true {
     let xhi = grid_cosine(k);
     let yhi = evaluate_for(p, q, root, xhi);
-    if (ylo <= 0 && yhi >= threshold || ylo >= 0 && yhi <= -threshold) {
-      threshold = if (yhi == 0) { 1 } else { 0 };
+    if ylo <= 0 && yhi >= threshold || ylo >= 0 && yhi <= -threshold {
+      threshold = if yhi == 0 { 1 } else { 0 };
       output = output.with(root, root_between(p, q, root, k, xlo, ylo, xhi, yhi));
       root += 1;
-      if (root >= order) {
+      if root >= order {
         return Some(output);
       }
       xlo = grid_cosine(k - 1);
@@ -385,7 +385,7 @@ function find_roots(p: [i32], q: [i32], order: i32): Option[i32[]] {
       xlo = xhi;
       ylo = yhi;
       threshold = 0;
-      if (k > 128) {
+      if k > 128 {
         return None;
       }
     }
@@ -396,8 +396,8 @@ function find_roots(p: [i32], q: [i32], order: i32): Option[i32[]] {
 // `silk_A2NLSF` of libopus does. When the search does not find each root, it
 // expands the bandwidth of the filter and searches again.
 pub function to_nlsf(coefficients: [i32], wideband: bool): Result[i32[], pcm.AudioError] {
-  let order = if (wideband) { 16 } else { 10 };
-  if (coefficients.len() != order) {
+  let order = if wideband { 16 } else { 10 };
+  if coefficients.len() != order {
     return Err(pcm.Header);
   }
   let a: i32[] = [];
@@ -405,7 +405,7 @@ pub function to_nlsf(coefficients: [i32], wideband: bool): Result[i32[], pcm.Aud
     a = a.append(value);
   }
   for expansion in 0..ROOT_EXPANSIONS + 1 {
-    if (expansion > 0) {
+    if expansion > 0 {
       a = math.expand_lpc(a, 65536 - (1 << expansion));
     }
     let (p, q) = polynomials(a);

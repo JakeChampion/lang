@@ -94,7 +94,7 @@ function put64(out: u8[], v: i64): u8[] {
 }
 
 pub function encode(m: Message): u8[] {
-  match (m) {
+  match m {
     Hello(version, session, codec, caps) => {
       return put32(put8(put64(put16(put8([], T_HELLO), version), session), codec), caps);
     },
@@ -148,7 +148,7 @@ function key_message(t: i32, epoch: i32, public: [u8]): u8[] {
 
 // A rekey message: the type, the epoch, and a public key of KEY_LEN bytes.
 function decode_key(b: [u8]): Option[Message] {
-  if (b.len() != 5 + KEY_LEN) {
+  if b.len() != 5 + KEY_LEN {
     return None;
   }
   let epoch = b[1] as i32 << 24 | b[2] as i32 << 16 | b[3] as i32 << 8 | b[4] as i32;
@@ -156,7 +156,7 @@ function decode_key(b: [u8]): Option[Message] {
   for k in 5..b.len() {
     public = public.append(b[k]);
   }
-  if (b[0] as i32 == T_KEY_OFFER) {
+  if b[0] as i32 == T_KEY_OFFER {
     return Some(KeyOffer(epoch, public));
   }
   return Some(KeyAccept(epoch, public));
@@ -175,7 +175,7 @@ function span(b: [u8], at: i32, n: i32): u8[] {
 struct Cursor { b: u8[], at: i32, bad: bool }
 
 function take(r: Cursor, n: i32): (Cursor, i64) {
-  if (r.at + n > r.b.len()) {
+  if r.at + n > r.b.len() {
     return (Cursor { ...r, bad: true }, 0 as i64);
   }
   let v = 0 as i64;
@@ -192,66 +192,66 @@ function take32(r: Cursor): (Cursor, i32) {
 
 // The message in `b`, or None when `b` is not one whole message.
 pub function decode(b: u8[]): Option[Message] {
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return None;
   }
   let t = b[0] as i32;
-  if (t == T_KEY_OFFER || t == T_KEY_ACCEPT) {
+  if t == T_KEY_OFFER || t == T_KEY_ACCEPT {
     return decode_key(b);
   }
-  if (t == T_IDENTITY) {
-    if (b.len() != 1 + KEY_LEN + 64 + 1 || b[b.len() - 1] > 3u8) {
+  if t == T_IDENTITY {
+    if b.len() != 1 + KEY_LEN + 64 + 1 || b[b.len() - 1] > 3u8 {
       return None;
     }
     return Some(Identity(span(b, 1, KEY_LEN), span(b, 1 + KEY_LEN, 64), b[b.len() - 1] as i32));
   }
   let r = Cursor { b: b, at: 1, bad: false };
   let m = Bye(0);
-  if (t == T_HELLO) {
+  if t == T_HELLO {
     let (r1, version) = take(r, 2);
     let (r2, session) = take(r1, 8);
     let (r3, codec) = take(r2, 1);
     let (r4, caps) = take32(r3);
     r = r4;
     m = Hello(version as i32, session, codec as i32, caps);
-  } else if (t == T_REQUEST) {
+  } else if t == T_REQUEST {
     let (r1, session) = take(r, 8);
     let (r2, participant) = take32(r1);
     let (r3, request) = take32(r2);
     let (r4, ts) = take(r3, 8);
     r = r4;
     m = PttRequest(session, participant, request, ts);
-  } else if (t == T_GRANT) {
+  } else if t == T_GRANT {
     let (r1, request) = take32(r);
     let (r2, owner) = take32(r1);
     let (r3, lease) = take32(r2);
     r = r3;
     m = PttGrant(request, owner, lease);
-  } else if (t == T_DENY) {
+  } else if t == T_DENY {
     let (r1, request) = take32(r);
     let (r2, owner) = take32(r1);
     r = r2;
     m = PttDeny(request, owner);
-  } else if (t == T_RELEASE) {
+  } else if t == T_RELEASE {
     let (r1, request) = take32(r);
     r = r1;
     m = PttRelease(request);
-  } else if (t == T_HEARTBEAT) {
+  } else if t == T_HEARTBEAT {
     let (r1, session) = take(r, 8);
     let (r2, seq) = take32(r1);
     r = r2;
     m = Heartbeat(session, seq);
-  } else if (t == T_BYE || t == T_ERROR) {
+  } else if t == T_BYE || t == T_ERROR {
     let (r1, reason) = take(r, 2);
     r = r1;
     m = Bye(reason as i32);
-    if (t == T_ERROR) {
+    if t == T_ERROR {
       m = Error(reason as i32);
     }
   } else {
     return None;
   }
-  if (r.bad || r.at != b.len()) {
+  if r.bad || r.at != b.len() {
     return None;
   }
   return Some(m);

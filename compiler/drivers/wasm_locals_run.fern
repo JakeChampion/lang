@@ -5,11 +5,11 @@ import "../wasmlocals";
 function render(ops: ir.Op[]): string {
   let s = "";
   for i in 0..ops.len() {
-    if (i > 0) {
+    if i > 0 {
       s += " ; ";
     }
     s += ir.render_op(ops[i]);
-    if (ops[i].kind_tag == ir.kind_id("dyn_dispatch")) {
+    if ops[i].kind_tag == ir.kind_id("dyn_dispatch") {
       s = s + " from " + util.i32_to_string(ops[i].i32_imm);
     }
   }
@@ -19,7 +19,7 @@ function render(ops: ir.Op[]): string {
 function list(xs: i32[]): string {
   let s = "[";
   for i in 0..xs.len() {
-    if (i > 0) {
+    if i > 0 {
       s += " ";
     }
     s += util.i32_to_string(xs[i]);

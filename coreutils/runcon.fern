@@ -60,25 +60,25 @@ function die(msg: string): () {
 struct Seen { role: bool, type_: bool, user: bool, range: bool }
 
 function note(seen: Seen, id: i32): Seen {
-  if (id == opt_role()) {
-    if (seen.role) {
+  if id == opt_role() {
+    if seen.role {
       die("multiple roles");
     }
     return Seen { ...seen, role: true };
   }
-  if (id == opt_type()) {
-    if (seen.type_) {
+  if id == opt_type() {
+    if seen.type_ {
       die("multiple types");
     }
     return Seen { ...seen, type_: true };
   }
-  if (id == opt_user()) {
-    if (seen.user) {
+  if id == opt_user() {
+    if seen.user {
       die("multiple users");
     }
     return Seen { ...seen, user: true };
   }
-  if (seen.range) {
+  if seen.range {
     die("multiple levelranges");
   }
   return Seen { ...seen, range: true };
@@ -89,7 +89,7 @@ function any(seen: Seen): bool {
 }
 
 function print_current_context(): i32 {
-  match (selinux.context()) {
+  match selinux.context() {
     Ok(c) => {
       gnu.write_out_with(c + "\n", canceled());
       return 0;
@@ -112,12 +112,12 @@ pub function main(): i32 {
   let seen = Seen { role: false, type_: false, user: false, range: false };
   let compute = false;
   let g = gnu.getopt_new(args(), opts, "runcon", help_text(), canceled()).in_order();
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_compute()) {
+        if m.id == opt_compute() {
           compute = true;
         } else {
           seen = note(seen, m.id);
@@ -130,19 +130,19 @@ pub function main(): i32 {
   }
 
   let operands = g.operands();
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     return print_current_context();
   }
 
   let first_command = 0;
-  if (!any(seen) && !compute) {
+  if !any(seen) && !compute {
     first_command = 1;
   }
-  if (first_command >= operands.len()) {
+  if first_command >= operands.len() {
     gnu.die_usage("no command specified", canceled());
   }
 
-  if (!selinux.enabled()) {
+  if !selinux.enabled() {
     die(gnu.prog() + " may be used only on a SELinux kernel");
   }
   die("running a command in a security context is not supported on this system");

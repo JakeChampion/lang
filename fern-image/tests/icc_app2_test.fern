@@ -31,11 +31,11 @@ function payload(sequence: i32, total: i32, data: [u8]): icc_app2.Payload {
 }
 
 function equal(actual: [u8], expected: [u8]): bool {
-  if (actual.len() != expected.len()) {
+  if actual.len() != expected.len() {
     return false;
   }
   for index in 0..actual.len() {
-    if (actual[index] != expected[index]) {
+    if actual[index] != expected[index] {
       return false;
     }
   }
@@ -43,7 +43,7 @@ function equal(actual: [u8], expected: [u8]): bool {
 }
 
 function assembled(input: icc_app2.Payload[], expected: [u8], limits: icc_app2.AssemblyLimits): bool {
-  return match (icc_app2.assemble(input[:], limits, never)) { Ok(Some(bytes)) => equal(bytes[:], expected), _ => false };
+  return match icc_app2.assemble(input[:], limits, never) { Ok(Some(bytes)) => equal(bytes[:], expected), _ => false };
 }
 
 function error(input: icc_app2.Payload[], expected: icc_app2.App2Error, limits: icc_app2.AssemblyLimits): bool {
@@ -52,12 +52,12 @@ function error(input: icc_app2.Payload[], expected: icc_app2.App2Error, limits: 
     polls.set(polls.get() + 1);
     return false;
   });
-  return polls.get() == 0 && match (result) { Err(value) => value == expected, _ => false };
+  return polls.get() == 0 && match result { Err(value) => value == expected, _ => false };
 }
 
 function absence_and_empty(): test.TestOutcome {
   let none: icc_app2.Payload[] = [];
-  if (match (icc_app2.assemble(none[:], icc_app2.default_limits(), never)) { Ok(None()) => false, _ => true }) {
+  if match icc_app2.assemble(none[:], icc_app2.default_limits(), never) { Ok(None()) => false, _ => true } {
     return test.fail("absence remains distinct from empty profile bytes");
   }
   return test.assert_true(assembled([payload(1, 1, [])], [], icc_app2.default_limits())
@@ -69,7 +69,7 @@ function sequence_order(): test.TestOutcome {
   let second = payload(2, 3, []);
   let third = payload(3, 3, [3 as u8, 4 as u8, 5 as u8]);
   for parts in [[first, second, third], [third, first, second], [second, third, first]] {
-    if (!assembled(parts, [1 as u8, 2 as u8, 3 as u8, 4 as u8, 5 as u8], icc_app2.default_limits())) {
+    if !assembled(parts, [1 as u8, 2 as u8, 3 as u8, 4 as u8, 5 as u8], icc_app2.default_limits()) {
       return test.fail("sequence order, empty fragments, and every concatenated byte");
     }
   }
@@ -79,12 +79,12 @@ function sequence_order(): test.TestOutcome {
 function framing(): test.TestOutcome {
   let good = payload(1, 1, [8 as u8]);
   for length in 0..14 {
-    if (!error([icc_app2.Payload { bytes: copy(good.bytes[:length]) }], icc_app2.App2Error.Length, icc_app2.default_limits())) {
+    if !error([icc_app2.Payload { bytes: copy(good.bytes[:length]) }], icc_app2.App2Error.Length, icc_app2.default_limits()) {
       return test.fail("every incomplete framing prefix precedes callbacks");
     }
   }
   for index in 0..12 {
-    if (!error([icc_app2.Payload { bytes: good.bytes.with(index, 1) }], icc_app2.App2Error.Identifier, icc_app2.default_limits())) {
+    if !error([icc_app2.Payload { bytes: good.bytes.with(index, 1) }], icc_app2.App2Error.Identifier, icc_app2.default_limits()) {
       return test.fail("every identifier byte including its terminator");
     }
   }
@@ -100,7 +100,7 @@ function coherence(): test.TestOutcome {
     ([payload(1, 2, []), payload(1, 2, [])], icc_app2.App2Error.Duplicate),
     ([payload(2, 2, [])], icc_app2.App2Error.Missing),
   ] {
-    if (!error(parts, expected, icc_app2.default_limits())) {
+    if !error(parts, expected, icc_app2.default_limits()) {
       return test.fail("strict sequence/count/duplicate/completeness policy before callbacks");
     }
   }
@@ -116,16 +116,16 @@ function limits(): test.TestOutcome {
     expected = expected.with(index, (index + 1) as u8);
   }
   let exact = icc_app2.AssemblyLimits { max_profile_bytes: 255, max_chunks: 255 };
-  if (!assembled(parts, expected[:], exact)
+  if !assembled(parts, expected[:], exact)
     || !error(parts, icc_app2.App2Error.Limit, icc_app2.AssemblyLimits { max_profile_bytes: 254, max_chunks: 255 })
-    || !error(parts, icc_app2.App2Error.Limit, icc_app2.AssemblyLimits { max_profile_bytes: 255, max_chunks: 254 })) {
+    || !error(parts, icc_app2.App2Error.Limit, icc_app2.AssemblyLimits { max_profile_bytes: 255, max_chunks: 254 }) {
     return test.fail("exact caller allowances and the complete 255-chunk boundary");
   }
-  if (!error(parts.append(payload(1, 255, [])), icc_app2.App2Error.Limit, icc_app2.AssemblyLimits { max_profile_bytes: 2147483647, max_chunks: 2147483647 })) {
+  if !error(parts.append(payload(1, 255, [])), icc_app2.App2Error.Limit, icc_app2.AssemblyLimits { max_profile_bytes: 2147483647, max_chunks: 2147483647 }) {
     return test.fail("caller allowances cannot raise the wire chunk ceiling");
   }
   let full = blank(65519);
-  if (!assembled([payload(1, 1, full[:])], full[:], icc_app2.AssemblyLimits { max_profile_bytes: 65519, max_chunks: 1 })) {
+  if !assembled([payload(1, 1, full[:])], full[:], icc_app2.AssemblyLimits { max_profile_bytes: 65519, max_chunks: 1 }) {
     return test.fail("maximum individual marker payload");
   }
   let empty: icc_app2.Payload[] = [];
@@ -144,7 +144,7 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     });
-    if (polls.get() != total || match (result) { Err(_) => true, _ => false }) {
+    if polls.get() != total || match result { Err(_) => true, _ => false } {
       return test.fail("exact absent/empty/copied-byte poll counts");
     }
     for stop in 1..=total {
@@ -153,7 +153,7 @@ function cancellation(): test.TestOutcome {
         count.set(count.get() + 1);
         return count.get() == stop;
       });
-      if (count.get() != stop || match (result) { Err(icc_app2.App2Error.Cancelled) => false, _ => true }) {
+      if count.get() != stop || match result { Err(icc_app2.App2Error.Cancelled) => false, _ => true } {
         return test.fail("every unit poll including partial private output cleanup");
       }
     }
@@ -164,12 +164,12 @@ function cancellation(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let parts = [payload(2, 2, [3 as u8, 4 as u8]), payload(1, 2, [1 as u8, 2 as u8])];
   let shared = cell_new(parts);
-  let output = match (icc_app2.assemble(parts[:], icc_app2.default_limits(), (): bool => {
+  let output = match icc_app2.assemble(parts[:], icc_app2.default_limits(), (): bool => {
     let values = shared.get();
     shared.set(values.with(0, icc_app2.Payload { bytes: values[0].bytes.with(12, 1).with(14, 99) }));
     return false;
-  })) { Ok(Some(v)) => v, _ => { return test.fail("COW across outer and inner payload aliases"); } };
-  if (!equal(output[:], [1 as u8, 2 as u8, 3 as u8, 4 as u8]) || parts[0].bytes[12] != 2 || shared.get()[0].bytes[14] != 99) {
+  }) { Ok(Some(v)) => v, _ => { return test.fail("COW across outer and inner payload aliases"); } };
+  if !equal(output[:], [1 as u8, 2 as u8, 3 as u8, 4 as u8]) || parts[0].bytes[12] != 2 || shared.get()[0].bytes[14] != 99 {
     return test.fail("callbacks cannot change borrowed sequence or data bytes");
   }
   let retained = cell_new(output);
@@ -183,12 +183,12 @@ function profile_separation(): test.TestOutcome {
     return test.fail("frozen offline profile");
   };
   let parts = [payload(3, 3, profile[300:]), payload(1, 3, profile[:1]), payload(2, 3, profile[1:300])];
-  let joined = match (icc_app2.assemble(parts[:], icc_app2.default_limits(), never)) { Ok(Some(v)) => v, _ => { return test.fail("complete raw profile bytes"); } };
-  if (!equal(joined[:], profile[:]) || match (envelope.inspect(joined[:], envelope.default_limits(), never)) { Err(_) => true, _ => false }) {
+  let joined = match icc_app2.assemble(parts[:], icc_app2.default_limits(), never) { Ok(Some(v)) => v, _ => { return test.fail("complete raw profile bytes"); } };
+  if !equal(joined[:], profile[:]) || match envelope.inspect(joined[:], envelope.default_limits(), never) { Err(_) => true, _ => false } {
     return test.fail("assembly and explicit structural inspection remain separate");
   }
-  let empty = match (icc_app2.assemble([payload(1, 1, [])], icc_app2.default_limits(), never)) { Ok(Some(v)) => v, _ => { return test.fail("complete empty assembly"); } };
-  return test.assert_true(match (envelope.inspect(empty[:], envelope.default_limits(), never)) { Err(envelope.IccError.Truncated) => true, _ => false });
+  let empty = match icc_app2.assemble([payload(1, 1, [])], icc_app2.default_limits(), never) { Ok(Some(v)) => v, _ => { return test.fail("complete empty assembly"); } };
+  return test.assert_true(match envelope.inspect(empty[:], envelope.default_limits(), never) { Err(envelope.IccError.Truncated) => true, _ => false });
 }
 
 function main(): i32 {

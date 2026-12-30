@@ -7,7 +7,7 @@ pub struct Field { name: string, value: string }
 
 pub function at(fields: Field[], name: string): i32 {
   for i in 0..fields.len() {
-    if (fields[i].name == name) {
+    if fields[i].name == name {
       return i;
     }
   }
@@ -20,7 +20,7 @@ pub function has(fields: Field[], name: string): bool {
 
 pub function get(fields: Field[], name: string): Option[string] {
   let i = at(fields, name);
-  if (i < 0) {
+  if i < 0 {
     return None;
   }
   return Some(fields[i].value);
@@ -28,7 +28,7 @@ pub function get(fields: Field[], name: string): Option[string] {
 
 pub function insert(fields: Field[], name: string, value: string): Field[] {
   let i = at(fields, name);
-  if (i < 0) {
+  if i < 0 {
     return fields.append(Field { name: name, value: value });
   }
   return fields.with(i, Field { name: name, value: value });
@@ -36,7 +36,7 @@ pub function insert(fields: Field[], name: string, value: string): Field[] {
 
 // `insert` only when no field has the name.
 pub function or_insert(fields: Field[], name: string, value: string): Field[] {
-  if (has(fields, name)) {
+  if has(fields, name) {
     return fields;
   }
   return fields.append(Field { name: name, value: value });
@@ -45,14 +45,14 @@ pub function or_insert(fields: Field[], name: string, value: string): Field[] {
 // The fields without `name`, and its value when it was there.
 pub function remove(fields: Field[], name: string): (Field[], Option[string]) {
   let i = at(fields, name);
-  if (i < 0) {
+  if i < 0 {
     return (fields, None);
   }
   let value = fields[i].value;
   let last = fields.len() - 1;
   let out: Field[] = [];
   for k in 0..last {
-    out = out.append(if (k == i) { fields[last] } else { fields[k] });
+    out = out.append(if k == i { fields[last] } else { fields[k] });
   }
   return (out, Some(value));
 }

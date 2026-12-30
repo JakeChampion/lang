@@ -12,14 +12,14 @@ function is_char_device(st: FileStat): bool {
 }
 
 function proc_name(want: i64): Option[string] {
-  match (filesystem.link_target("/proc/self/fd/0")) {
+  match filesystem.link_target("/proc/self/fd/0") {
     Ok(target) => {
-      if (target.len() == 0 || target[0] as i32 != 47) {
+      if target.len() == 0 || target[0] as i32 != 47 {
         return None;
       }
-      match (stat(target)) {
+      match stat(target) {
         Ok(st) => {
-          if (is_char_device(st) && st.rdev == want) {
+          if is_char_device(st) && st.rdev == want {
             return Some(target);
           }
         },
@@ -32,7 +32,7 @@ function proc_name(want: i64): Option[string] {
 }
 
 function dev_stat(path: string): Result[FileStat, IoError] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return lstat(path);
   }
   return stat(path);
@@ -41,15 +41,15 @@ function dev_stat(path: string): Result[FileStat, IoError] {
 function walk_dev(want: i64): Option[string] {
   let ds = dirs();
   let d = 0;
-  while (d < ds.len()) {
-    match (read_dir(ds[d])) {
+  while d < ds.len() {
+    match read_dir(ds[d]) {
       Ok(names) => {
         let i = 0;
-        while (i < names.len()) {
+        while i < names.len() {
           let path = ds[d] + "/" + names[i];
-          match (dev_stat(path)) {
+          match dev_stat(path) {
             Ok(st) => {
-              if (is_char_device(st) && st.rdev == want) {
+              if is_char_device(st) && st.rdev == want {
                 return Some(path);
               }
             },
@@ -66,13 +66,13 @@ function walk_dev(want: i64): Option[string] {
 }
 
 pub function name_of_stdin(): Option[string] {
-  if (!terminal.is_terminal(0)) {
+  if !terminal.is_terminal(0) {
     return None;
   }
   let want: i64 = 0;
-  match (stdin().stat()) {
+  match stdin().stat() {
     Ok(st) => {
-      if (!is_char_device(st)) {
+      if !is_char_device(st) {
         return None;
       }
       want = st.rdev;
@@ -81,10 +81,10 @@ pub function name_of_stdin(): Option[string] {
       return None;
     }
   }
-  if (want == 0 as i64) {
+  if want == 0 as i64 {
     return None;
   }
-  match (proc_name(want)) {
+  match proc_name(want) {
     Some(path) => {
       return Some(path);
     },

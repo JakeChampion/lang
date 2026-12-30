@@ -15,7 +15,7 @@ import "std/truetype";
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 5) {
+  if argv.len() != 5 {
     print("usage: text RUNS FONT SCRIPT TEXT");
     return 2;
   }
@@ -45,7 +45,7 @@ function main(): i32 {
       }
     }
     let took = clock.monotonic_nanos() - start;
-    best = if (run == 0) { took } else { best.min(took) };
+    best = if run == 0 { took } else { best.min(took) };
   }
   print("ok " + glyphs.to_string() + " " + sum.to_string() + " " + best.to_string() + " " + prepared.to_string());
   return 0;

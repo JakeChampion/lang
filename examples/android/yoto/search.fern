@@ -18,7 +18,7 @@ pub const CLUB: i32 = 5;
 pub const SLEEP: i32 = 6;
 
 pub function category(kind: api.Kind): i32 {
-  match (kind) {
+  match kind {
     api.Standard => {
       return 1;
     },
@@ -35,7 +35,7 @@ pub function category(kind: api.Kind): i32 {
 }
 
 function in_collection(card: api.Card, filter: i32): bool {
-  match (filter) {
+  match filter {
     0 => {
       return true;
     },
@@ -55,10 +55,10 @@ function in_collection(card: api.Card, filter: i32): bool {
 }
 
 pub function section(hit: Hit, cards: api.Card[]): i32 {
-  if (category(cards[hit.card].kind) == 4) {
+  if category(cards[hit.card].kind) == 4 {
     return 2;
   }
-  return if (hit.track >= 0) { 1 } else { 0 };
+  return if hit.track >= 0 { 1 } else { 0 };
 }
 
 pub function sorted(hits: Hit[], cards: api.Card[], by_title: bool): Hit[] {
@@ -67,21 +67,21 @@ pub function sorted(hits: Hit[], cards: api.Card[], by_title: bool): Hit[] {
 
 pub function order(hits: Hit[], cards: api.Card[], by_title: bool, grouped: bool): Hit[] {
   return cmp.sort_by(hits, (a: Hit, b: Hit): i32 => {
-    if (grouped) {
+    if grouped {
       let group = section(a, cards) - section(b, cards);
-      if (group != 0) {
+      if group != 0 {
         return group;
       }
-    } else if (a.track < 0 != b.track < 0) {
-      return if (a.track < 0) { -1 } else { 1 };
+    } else if a.track < 0 != b.track < 0 {
+      return if a.track < 0 { -1 } else { 1 };
     }
     let alpha = cards[a.card];
     let beta = cards[b.card];
-    let order = if (by_title) { alpha.sort_title.cmp(beta.sort_title) } else { beta.last_played.cmp(alpha.last_played) };
-    if (order != 0) {
+    let order = if by_title { alpha.sort_title.cmp(beta.sort_title) } else { beta.last_played.cmp(alpha.last_played) };
+    if order != 0 {
       return order;
     }
-    if (a.card == b.card) {
+    if a.card == b.card {
       return a.track - b.track;
     }
     return a.card - b.card;
@@ -90,7 +90,7 @@ pub function order(hits: Hit[], cards: api.Card[], by_title: bool, grouped: bool
 
 function matches(terms: string[], card: string, track: string): bool {
   for term in terms {
-    if (!card.contains(term) && !track.contains(term)) {
+    if !card.contains(term) && !track.contains(term) {
       return false;
     }
   }
@@ -99,7 +99,7 @@ function matches(terms: string[], card: string, track: string): bool {
 
 function track_matches(terms: string[], card: string, track: string): bool {
   for term in terms {
-    if (track.contains(term)) {
+    if track.contains(term) {
       return matches(terms, card, track);
     }
   }
@@ -109,11 +109,11 @@ function track_matches(terms: string[], card: string, track: string): bool {
 pub function excerpt(query: string, visible: string, metadata: string): string {
   let shown = visible.to_lower();
   for term in query.to_lower().split(" ") {
-    if (term.len() == 0 || shown.contains(term)) {
+    if term.len() == 0 || shown.contains(term) {
       continue;
     }
     for word in metadata.split(" ") {
-      if (word.contains(term)) {
+      if word.contains(term) {
         return word;
       }
     }
@@ -123,11 +123,11 @@ pub function excerpt(query: string, visible: string, metadata: string): string {
 
 pub function highlight(query: string, visible: string, metadata: string): string {
   let extra = excerpt(query, visible, metadata);
-  if (extra.len() > 0) {
+  if extra.len() > 0 {
     return extra;
   }
   for term in query.trim().to_lower().split(" ") {
-    if (term.len() > 0 && visible.to_lower().contains(term)) {
+    if term.len() > 0 && visible.to_lower().contains(term) {
       return term;
     }
   }
@@ -148,23 +148,23 @@ pub function find_slice(cards: api.Card[], query: string, filter: i32, scope: i3
   let tracks: Hit[] = [];
   for i in first..last.min(cards.len()) {
     let card = cards[i];
-    if (!in_collection(card, filter)) {
+    if !in_collection(card, filter) {
       continue;
     }
-    if ((terms.len() == 0 || scope == ALL || scope == TITLES) && matches(terms, card.search, "")) {
+    if (terms.len() == 0 || scope == ALL || scope == TITLES) && matches(terms, card.search, "") {
       titles = titles.append(Hit { card: i, track: -1 });
     }
-    if (terms.len() > 0 && scope != TITLES) {
+    if terms.len() > 0 && scope != TITLES {
       let chapters: Map[string, bool] = map_new(16);
       for j in 0..card.tracks.len() {
         let track = card.tracks[j];
-        if (scope == CHAPTERS) {
-          let key = if (track.chapter_key.len() > 0) { track.chapter_key } else { track.chapter };
-          if (track.chapter.len() > 0 && !chapters.contains(key) && track_matches(terms, card.search, track.chapter.to_lower())) {
+        if scope == CHAPTERS {
+          let key = if track.chapter_key.len() > 0 { track.chapter_key } else { track.chapter };
+          if track.chapter.len() > 0 && !chapters.contains(key) && track_matches(terms, card.search, track.chapter.to_lower()) {
             chapters = chapters.insert(key, true);
             tracks = tracks.append(Hit { card: i, track: j });
           }
-        } else if (track_matches(terms, card.search, track.search)) {
+        } else if track_matches(terms, card.search, track.search) {
           tracks = tracks.append(Hit { card: i, track: j });
         }
       }

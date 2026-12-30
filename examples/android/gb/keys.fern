@@ -41,14 +41,14 @@ pub function plain(): i32[] {
 // the app.
 pub function held(own_keys: i32[], code: i32): i32 {
   for k in 0..BUTTONS.len() {
-    if (own_keys[k] == code) {
+    if own_keys[k] == code {
       return BUTTONS[k];
     }
   }
   for k in 0..CODES.len() {
-    if (CODES[k] == code) {
+    if CODES[k] == code {
       let place = BUTTONS.index_of(HELD[k]).unwrap_or(0);
-      return if (own_keys[place] == 0) { HELD[k] } else { 0 };
+      return if own_keys[place] == 0 { HELD[k] } else { 0 };
     }
   }
   return 0;
@@ -58,7 +58,7 @@ pub function held(own_keys: i32[], code: i32): i32 {
 // that had it gets the keys of the app again.
 pub function given(own own_keys: i32[], place: i32, code: i32): i32[] {
   for k in 0..own_keys.len() {
-    if (own_keys[k] == code) {
+    if own_keys[k] == code {
       own_keys = own_keys.with(k, 0);
     }
   }
@@ -69,13 +69,13 @@ const PAD_NAMES: string[] = ["PAD A", "PAD B", "PAD C", "PAD X", "PAD Y", "PAD Z
 
 // The name of the key `code`.
 pub function name(code: i32): string {
-  if (code >= 96 && code <= 109) {
+  if code >= 96 && code <= 109 {
     return PAD_NAMES[code - 96];
   }
-  if (code >= 29 && code <= 54) {
+  if code >= 29 && code <= 54 {
     return unsafe { string_from_bytes_unchecked([(code - 29 + 65) as u8]) };
   }
-  if (code >= 19 && code <= 22) {
+  if code >= 19 && code <= 22 {
     return ["UP", "DOWN", "LEFT", "RIGHT"][code - 19];
   }
   return "KEY " + code.to_string();
@@ -94,7 +94,7 @@ pub function parse(text: string): i32[] {
   let parts = text.split(" ");
   let out = plain();
   for k in 0..out.len() {
-    if (k < parts.len()) {
+    if k < parts.len() {
       out = out.with(k, parts[k].parse[i32]().unwrap_or(0));
     }
   }
@@ -108,16 +108,16 @@ const TILT: f32 = 0.45f32;
 // holds the two.
 function direction(x: f32, y: f32): i32 {
   let d2 = x * x + y * y;
-  if (d2 < TILT * TILT) {
+  if d2 < TILT * TILT {
     return 0;
   }
   // The cosine of 67.5 degrees, squared.
   let out = 0;
-  if (x * x >= d2 * 0.1464f32) {
-    out |= if (x > 0.0f32) { console.RIGHT } else { console.LEFT };
+  if x * x >= d2 * 0.1464f32 {
+    out |= if x > 0.0f32 { console.RIGHT } else { console.LEFT };
   }
-  if (y * y >= d2 * 0.1464f32) {
-    out |= if (y > 0.0f32) { console.DOWN } else { console.UP };
+  if y * y >= d2 * 0.1464f32 {
+    out |= if y > 0.0f32 { console.DOWN } else { console.UP };
   }
   return out;
 }
@@ -126,17 +126,17 @@ function direction(x: f32, y: f32): i32 {
 // of the left stick, of the right stick and of the pad, and then the left
 // and the right trigger.
 pub function sticks(own_keys: i32[], axes: f32[]): i32 {
-  if (axes.len() < 8) {
+  if axes.len() < 8 {
     return 0;
   }
   let out = 0;
   for k in 0..3 {
     out |= direction(axes[k * 2], axes[k * 2 + 1]);
   }
-  if (axes[6] > 0.5f32) {
+  if axes[6] > 0.5f32 {
     out |= held(own_keys, LEFT_TRIGGER);
   }
-  if (axes[7] > 0.5f32) {
+  if axes[7] > 0.5f32 {
     out |= held(own_keys, RIGHT_TRIGGER);
   }
   return out;

@@ -198,7 +198,7 @@ impl error.Error for QrError {}
 impl cmp.Display for QrError {}
 
 pub function (e: QrError) message(): string {
-  return match (e) {
+  return match e {
     TooLong(n) => "qr: no permitted version holds " + n.to_string() + " bytes",
     BadVersion(v) => "qr: version " + v.to_string() + " is not permitted",
     BadMask(m) => "qr: mask " + m.to_string() + " is not in -1 to 7",
@@ -269,7 +269,7 @@ const BLOCKS: i32[] = [
 
 // The row of a level in the tables.
 function level_row(ecc: Ecc): i32 {
-  return match (ecc) { Low => 0, Medium => 1, Quartile => 2, High => 3 };
+  return match ecc { Low => 0, Medium => 1, Quartile => 2, High => 3 };
 }
 
 // The two bits of a level in the format information, by its row.
@@ -285,10 +285,10 @@ A symbol of version `v` has `4v + 17` modules on each side. The function pattern
 // The modules that hold codewords and remainder bits.
 function raw_modules(v: i32): i32 {
   let n = (16 * v + 128) * v + 64;
-  if (v >= 2) {
+  if v >= 2 {
     let a = v / 7 + 2;
     n -= (25 * a - 10) * a - 55;
-    if (v >= 7) {
+    if v >= 7 {
       n -= 36;
     }
   }
@@ -306,12 +306,12 @@ function data_codewords(v: i32, e: i32): i32 {
 const COUNT_BITS: i32[] = [10, 12, 14, 9, 11, 13, 8, 16, 16, 8, 10, 12];
 
 function mode_row(mode: Mode): i32 {
-  return match (mode) { Numeric => 0, Alphanumeric => 1, Byte => 2, Kanji => 3 };
+  return match mode { Numeric => 0, Alphanumeric => 1, Byte => 2, Kanji => 3 };
 }
 
 // The bits of the character count of `mode` in version `v`.
 function count_bits(mode: Mode, v: i32): i32 {
-  let class = if (v < 10) { 0 } else if (v < 27) { 1 } else { 2 };
+  let class = if v < 10 { 0 } else if v < 27 { 1 } else { 2 };
   return COUNT_BITS[mode_row(mode) * 3 + class];
 }
 
@@ -340,13 +340,13 @@ pub function encode_with(data: [u8], ecc: Ecc, min_version: i32, max_version: i3
 
 // The error for a range of versions or a mask that is not permitted.
 function bad_range(min_version: i32, max_version: i32, mask: i32): Option[QrError] {
-  if (min_version < 1 || min_version > 40) {
+  if min_version < 1 || min_version > 40 {
     return Some(BadVersion(min_version));
   }
-  if (max_version < min_version || max_version > 40) {
+  if max_version < min_version || max_version > 40 {
     return Some(BadVersion(max_version));
   }
-  if (mask < -1 || mask > 7) {
+  if mask < -1 || mask > 7 {
     return Some(BadMask(mask));
   }
   return None;
@@ -359,14 +359,14 @@ pub function encode_message(m: Message, ecc: Ecc, min_version: i32, max_version:
   if let Some(e) = bad_range(min_version, max_version, mask) {
     return Err(e);
   }
-  if (!header_fits(m)) {
+  if !header_fits(m) {
     return Err(BadHeader);
   }
   let all = units_of(m)?;
   let e = level_row(ecc);
   let v = min_version;
-  while (!holds(m, all, v, e)) {
-    if (v == max_version) {
+  while !holds(m, all, v, e) {
+    if v == max_version {
       return Err(TooLong(m.bytes().len()));
     }
     v += 1;
@@ -374,13 +374,13 @@ pub function encode_message(m: Message, ecc: Ecc, min_version: i32, max_version:
   let size = v * 4 + 17;
   let grid = place(function_patterns(v, size), size, interleave(message_codewords(m, all, v, e), v, e));
   let m = mask;
-  if (m < 0) {
+  if m < 0 {
     m = best_mask(grid, size, e);
   }
   grid = draw_format(apply_mask(grid, size, m), size, format_bits(e, m));
   let modules = __alloc_bool(size * size);
   for i in 0..size * size {
-    if ((grid[i] & 1) != 0) {
+    if (grid[i] & 1) != 0 {
       modules = modules.with(i, true);
     }
   }
@@ -399,7 +399,7 @@ Numeric mode writes three digits in 10 bits. Alphanumeric mode writes two charac
 // Writes the low `len` bits of `value` at bit `at` of `out`, most significant bit first.
 function put_bits(own out: u8[], at: i32, value: i32, len: i32): u8[] {
   for i in 0..len {
-    if ((value >> len - 1 - i & 1) != 0) {
+    if (value >> len - 1 - i & 1) != 0 {
       let p = at + i;
       out = out.with(p >> 3, out[p >> 3] | (128 >> (p & 7)) as u8);
     }
@@ -422,14 +422,14 @@ const ALNUM_MARKS: i32[] = [32, 36, 37, 42, 43, 45, 46, 47, 58];
 // The value of a character in alphanumeric mode, or -1.
 function alnum_value(b: u8): i32 {
   let c = b as i32;
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  if (c >= 65 && c <= 90) {
+  if c >= 65 && c <= 90 {
     return c - 55;
   }
   for i in 0..9 {
-    if (ALNUM_MARKS[i] == c) {
+    if ALNUM_MARKS[i] == c {
       return 36 + i;
     }
   }
@@ -440,7 +440,7 @@ function digit_units(bytes: u8[]): Option[i32[]] {
   let out = __alloc_i32(bytes.len());
   for i in 0..bytes.len() {
     let d = bytes[i] as i32 - 48;
-    if (d < 0 || d > 9) {
+    if d < 0 || d > 9 {
       return None;
     }
     out = out.with(i, d);
@@ -456,12 +456,12 @@ function alnum_units(bytes: u8[], fnc1: bool): Option[i32[]] {
   let after_gs = false;
   for b in bytes {
     let gs = fnc1 && b == 29 as u8;
-    let v = if (gs) { 38 } else { alnum_value(b) };
-    if (v < 0 || after_gs && v == 38) {
+    let v = if gs { 38 } else { alnum_value(b) };
+    if v < 0 || after_gs && v == 38 {
       return None;
     }
     out = out.append(v);
-    if (fnc1 && b == 37 as u8) {
+    if fnc1 && b == 37 as u8 {
       out = out.append(38);
     }
     after_gs = gs;
@@ -480,15 +480,15 @@ function byte_units(bytes: u8[]): i32[] {
 // The 13-bit value of each Shift JIS code from 0x8140 to 0x9FFC and from
 // 0xE040 to 0xEBBF. The low byte of a code is 0x40 or more.
 function kanji_units(bytes: u8[]): Option[i32[]] {
-  if (bytes.len() % 2 != 0) {
+  if bytes.len() % 2 != 0 {
     return None;
   }
   let out = __alloc_i32(bytes.len() / 2);
   for i in 0..bytes.len() / 2 {
     let c = bytes[i * 2] as i32 << 8 | bytes[i * 2 + 1] as i32;
-    let base = if (c >= 0x8140 && c <= 0x9ffc) { 0x8140 } else if (c >= 0xe040 && c <= 0xebbf) { 0xc140 } else { 0x10000 };
+    let base = if c >= 0x8140 && c <= 0x9ffc { 0x8140 } else if c >= 0xe040 && c <= 0xebbf { 0xc140 } else { 0x10000 };
     let rest = c - base;
-    if (rest < 0 || (rest & 255) >= 192) {
+    if rest < 0 || (rest & 255) >= 192 {
       return None;
     }
     out = out.with(i, (rest >> 8) * 192 + (rest & 255));
@@ -499,7 +499,7 @@ function kanji_units(bytes: u8[]): Option[i32[]] {
 // The values that a segment writes, one for each character, or None when
 // its bytes do not fit its mode.
 function units(s: Segment, fnc1: bool): Option[i32[]] {
-  return match (s.mode) {
+  return match s.mode {
     Numeric => digit_units(s.bytes),
     Alphanumeric => alnum_units(s.bytes, fnc1),
     Byte => Some(byte_units(s.bytes)),
@@ -508,7 +508,7 @@ function units(s: Segment, fnc1: bool): Option[i32[]] {
 }
 
 function fnc1_on(f: Fnc1): bool {
-  return match (f) {
+  return match f {
     Off => false,
     _ => true,
   };
@@ -520,7 +520,7 @@ function units_of(m: Message): Result[i32[][], QrError] {
   let all: i32[][] = [];
   for k in 0..m.segments.len() {
     let s = m.segments[k];
-    if (s.eci < -1 || s.eci > 999999) {
+    if s.eci < -1 || s.eci > 999999 {
       return Err(BadSegment(k));
     }
     let Some(u) = units(s, fnc1) else {
@@ -533,7 +533,7 @@ function units_of(m: Message): Result[i32[][], QrError] {
 
 function header_fits(m: Message): bool {
   if let Application(n) = m.fnc1 {
-    if (n < 0 || n > 255) {
+    if n < 0 || n > 255 {
       return false;
     }
   }
@@ -548,7 +548,7 @@ const DIGIT_TAIL: i32[] = [0, 4, 7];
 
 // The bits of `n` characters of `mode`.
 function data_bits(mode: Mode, n: i32): i32 {
-  return match (mode) {
+  return match mode {
     Numeric => n / 3 * 10 + DIGIT_TAIL[n % 3],
     Alphanumeric => n / 2 * 11 + n % 2 * 6,
     Byte => n * 8,
@@ -558,18 +558,18 @@ function data_bits(mode: Mode, n: i32): i32 {
 
 // The bits of an ECI assignment number: one, two or three bytes.
 function eci_bits(n: i32): i32 {
-  return if (n < 128) { 8 } else if (n < 16384) { 16 } else { 24 };
+  return if n < 128 { 8 } else if n < 16384 { 16 } else { 24 };
 }
 
 // True when version `v` at the level in row `e` holds the message. `all`
 // has the values of each segment.
 function holds(m: Message, all: i32[][], v: i32, e: i32): bool {
-  let bits = match (m.fnc1) {
+  let bits = match m.fnc1 {
     Off => 0,
     Gs1 => 4,
     Application(_) => 12,
   };
-  if (m.append.is_some()) {
+  if m.append.is_some() {
     bits += 20;
   }
   let eci = -1;
@@ -577,10 +577,10 @@ function holds(m: Message, all: i32[][], v: i32, e: i32): bool {
     let s = m.segments[k];
     let n = all[k].len();
     let width = count_bits(s.mode, v);
-    if (n >= 1 << width) {
+    if n >= 1 << width {
       return false;
     }
-    if (s.eci >= 0 && s.eci != eci) {
+    if s.eci >= 0 && s.eci != eci {
       bits += 4 + eci_bits(s.eci);
       eci = s.eci;
     }
@@ -593,7 +593,7 @@ function write_header(own b: Bits, m: Message): Bits {
   if let Some(a) = m.append {
     b = push(push(push(push(b, 3, 4), a.index, 4), a.total - 1, 4), a.parity, 8);
   }
-  return match (m.fnc1) {
+  return match m.fnc1 {
     Off => b,
     Gs1 => push(b, 5, 4),
     Application(n) => push(push(b, 9, 4), n, 8),
@@ -604,20 +604,20 @@ function write_header(own b: Bits, m: Message): Bits {
 function write_eci(own b: Bits, n: i32): Bits {
   let len = eci_bits(n);
   // The bits at the top of the designator give its length.
-  let top = if (len == 8) { 0 } else if (len == 16) { 0x8000 } else { 0xc00000 };
+  let top = if len == 8 { 0 } else if len == 16 { 0x8000 } else { 0xc00000 };
   return push(push(b, 7, 4), top | n, len);
 }
 
 function write_digits(own b: Bits, u: i32[]): Bits {
   let i = 0;
-  while (i + 3 <= u.len()) {
+  while i + 3 <= u.len() {
     b = push(b, u[i] * 100 + u[i + 1] * 10 + u[i + 2], 10);
     i += 3;
   }
-  if (u.len() - i == 2) {
+  if u.len() - i == 2 {
     return push(b, u[i] * 10 + u[i + 1], 7);
   }
-  if (u.len() - i == 1) {
+  if u.len() - i == 1 {
     return push(b, u[i], 4);
   }
   return b;
@@ -625,11 +625,11 @@ function write_digits(own b: Bits, u: i32[]): Bits {
 
 function write_pairs(own b: Bits, u: i32[]): Bits {
   let i = 0;
-  while (i + 2 <= u.len()) {
+  while i + 2 <= u.len() {
     b = push(b, u[i] * 45 + u[i + 1], 11);
     i += 2;
   }
-  if (i < u.len()) {
+  if i < u.len() {
     return push(b, u[i], 6);
   }
   return b;
@@ -643,7 +643,7 @@ function write_each(own b: Bits, u: i32[], len: i32): Bits {
 }
 
 function write_units(own b: Bits, mode: Mode, u: i32[]): Bits {
-  return match (mode) {
+  return match mode {
     Numeric => write_digits(b, u),
     Alphanumeric => write_pairs(b, u),
     Byte => write_each(b, u, 8),
@@ -659,7 +659,7 @@ function message_codewords(m: Message, all: i32[][], v: i32, e: i32): u8[] {
   let eci = -1;
   for k in 0..all.len() {
     let s = m.segments[k];
-    if (s.eci >= 0 && s.eci != eci) {
+    if s.eci >= 0 && s.eci != eci {
       b = write_eci(b, s.eci);
       eci = s.eci;
     }
@@ -669,9 +669,9 @@ function message_codewords(m: Message, all: i32[][], v: i32, e: i32): u8[] {
   let k = ((b.at + 4 + 7) / 8).min(total);
   let out = b.data;
   let pad = 236 as u8;
-  while (k < total) {
+  while k < total {
     out = out.with(k, pad);
-    pad = if (pad == 236 as u8) { 17 as u8 } else { 236 as u8 };
+    pad = if pad == 236 as u8 { 17 as u8 } else { 236 as u8 };
     k += 1;
   }
   return out;
@@ -702,12 +702,12 @@ function layout(v: i32, e: i32): Layout {
 
 // The data codewords of block `b`.
 function (l: Layout) len(b: i32): i32 {
-  return if (b < l.short) { l.short_len } else { l.short_len + 1 };
+  return if b < l.short { l.short_len } else { l.short_len + 1 };
 }
 
 // The place in the symbol of data codeword `i` of block `b`.
 function (l: Layout) data_at(b: i32, i: i32): i32 {
-  return if (i < l.short_len) { i * l.blocks + b } else { l.short_len * l.blocks + b - l.short };
+  return if i < l.short_len { i * l.blocks + b } else { l.short_len * l.blocks + b - l.short };
 }
 
 // The place in the symbol of error correction codeword `j` of block `b`,
@@ -749,7 +749,7 @@ The function patterns are the three finder patterns with their separators, the t
 <<function patterns>>=
 // Sets the module at column `x` and row `y` as part of a function pattern.
 function fix(own g: u8[], size: i32, x: i32, y: i32, dark: bool): u8[] {
-  return g.with(y * size + x, if (dark) { 3 as u8 } else { 2 as u8 });
+  return g.with(y * size + x, if dark { 3 as u8 } else { 2 as u8 });
 }
 
 function function_patterns(v: i32, size: i32): u8[] {
@@ -766,13 +766,13 @@ function function_patterns(v: i32, size: i32): u8[] {
   for i in 0..n {
     for j in 0..n {
       let corner = i == 0 && j == 0 || i == 0 && j == n - 1 || i == n - 1 && j == 0;
-      if (!corner) {
+      if !corner {
         g = alignment(g, size, pos[i], pos[j]);
       }
     }
   }
   g = draw_format(g, size, 0);
-  if (v >= 7) {
+  if v >= 7 {
     g = draw_version(g, size, v);
   }
   return g;
@@ -789,7 +789,7 @@ function finder(own g: u8[], size: i32, cx: i32, cy: i32): u8[] {
     for dx in -4..5 {
       let x = cx + dx;
       let y = cy + dy;
-      if (x >= 0 && x < size && y >= 0 && y < size) {
+      if x >= 0 && x < size && y >= 0 && y < size {
         let d = ring(dx, dy);
         g = fix(g, size, x, y, d != 2 && d != 4);
       }
@@ -811,7 +811,7 @@ function alignment(own g: u8[], size: i32, cx: i32, cy: i32): u8[] {
 // The centers of the alignment patterns on each axis (annex E). The spaces
 // between centers are equal and even, and a larger space can come only first.
 function alignment_positions(v: i32, size: i32): i32[] {
-  if (v == 1) {
+  if v == 1 {
     return [];
   }
   let n = v / 7 + 2;
@@ -820,7 +820,7 @@ function alignment_positions(v: i32, size: i32): i32[] {
   out = out.with(0, 6);
   let pos = size - 7;
   let i = n - 1;
-  while (i >= 1) {
+  while i >= 1 {
     out = out.with(i, pos);
     pos -= step;
     i -= 1;
@@ -846,13 +846,13 @@ function bit(x: i32, i: i32): bool {
 // The column and the row of bit `i` of the format information, in the
 // copy at the top left finder pattern.
 function format_near(i: i32): (i32, i32) {
-  if (i < 6) {
+  if i < 6 {
     return (8, i);
   }
-  if (i < 8) {
+  if i < 8 {
     return (8, i + 1);
   }
-  if (i == 8) {
+  if i == 8 {
     return (7, 8);
   }
   return (14 - i, 8);
@@ -861,7 +861,7 @@ function format_near(i: i32): (i32, i32) {
 // The column and the row of bit `i` of the format information, in the
 // copy that the other two finder patterns share.
 function format_far(size: i32, i: i32): (i32, i32) {
-  if (i < 8) {
+  if i < 8 {
     return (size - 1 - i, 8);
   }
   return (8, size - 15 + i);
@@ -907,16 +907,16 @@ function data_places(g: u8[], size: i32): i32[] {
   let out = __alloc_i32(raw_modules((size - 17) / 4));
   let i = 0;
   let right = size - 1;
-  while (right >= 1) {
-    if (right == 6) {
+  while right >= 1 {
+    if right == 6 {
       right = 5;
     }
     let upward = (right + 1 & 2) == 0;
     for step in 0..size {
-      let y = if (upward) { size - 1 - step } else { step };
+      let y = if upward { size - 1 - step } else { step };
       for j in 0..2 {
         let x = right - j;
-        if ((g[y * size + x] & 2) == 0) {
+        if (g[y * size + x] & 2) == 0 {
           out = out.with(i, y << 8 | x);
           i += 1;
         }
@@ -930,7 +930,7 @@ function data_places(g: u8[], size: i32): i32[] {
 function place(own g: u8[], size: i32, words: u8[]): u8[] {
   let places = data_places(g, size);
   for i in 0..words.len() * 8 {
-    if ((words[i >> 3] >> 7 - (i & 7) & 1) != 0) {
+    if (words[i >> 3] >> 7 - (i & 7) & 1) != 0 {
       g = g.with((places[i] >> 8) * size + (places[i] & 255), 1 as u8);
     }
   }
@@ -945,7 +945,7 @@ A mask changes the color of each module that is not part of a function pattern, 
 ```fern
 <<masks>>=
 function mask_hit(mask: i32, x: i32, y: i32): bool {
-  return match (mask) {
+  return match mask {
     0 => (x + y) % 2 == 0,
     1 => y % 2 == 0,
     2 => x % 3 == 0,
@@ -961,7 +961,7 @@ function apply_mask(own g: u8[], size: i32, mask: i32): u8[] {
   for y in 0..size {
     for x in 0..size {
       let at = y * size + x;
-      if ((g[at] & 2) == 0 && mask_hit(mask, x, y)) {
+      if (g[at] & 2) == 0 && mask_hit(mask, x, y) {
         g = g.with(at, g[at] ^ 1 as u8);
       }
     }
@@ -976,7 +976,7 @@ function best_mask(g: u8[], size: i32, e: i32): i32 {
   let lowest = -1;
   for m in 0..8 {
     let p = penalty(draw_format(apply_mask(g.clone(), size, m), size, format_bits(e, m)), size);
-    if (lowest < 0 || p < lowest) {
+    if lowest < 0 || p < lowest {
       best = m;
       lowest = p;
     }
@@ -1006,7 +1006,7 @@ function penalty(g: u8[], size: i32): i32 {
     for x in 0..size - 1 {
       let at = y * size + x;
       let c = g[at] & 1;
-      if (c == (g[at + 1] & 1) && c == (g[at + size] & 1) && c == (g[at + size + 1] & 1)) {
+      if c == (g[at + 1] & 1) && c == (g[at + size] & 1) && c == (g[at + size + 1] & 1) {
         p += 3;
       }
     }
@@ -1026,22 +1026,22 @@ function line_penalty(g: u8[], size: i32, start: i32, stride: i32): i32 {
   let color = 2 as u8;
   for i in 0..size {
     let c = g[start + i * stride] & 1;
-    if (c == color) {
+    if c == color {
       run += 1;
     } else {
-      if (run >= 5) {
+      if run >= 5 {
         p += run - 2;
       }
       color = c;
       run = 1;
     }
   }
-  if (run >= 5) {
+  if run >= 5 {
     p += run - 2;
   }
   for i in 0..size - 6 {
-    if (finder_like(g, size, start, stride, i)) {
-      if (light_run(g, size, start, stride, i - 4) || light_run(g, size, start, stride, i + 7)) {
+    if finder_like(g, size, start, stride, i) {
+      if light_run(g, size, start, stride, i - 4) || light_run(g, size, start, stride, i + 7) {
         p += 40;
       }
     }
@@ -1053,7 +1053,7 @@ function line_penalty(g: u8[], size: i32, start: i32, stride: i32): i32 {
 function finder_like(g: u8[], size: i32, start: i32, stride: i32, i: i32): bool {
   for k in 0..7 {
     let want = k != 1 && k != 5;
-    if ((g[start + (i + k) * stride] & 1) != 0 != want) {
+    if (g[start + (i + k) * stride] & 1) != 0 != want {
       return false;
     }
   }
@@ -1063,7 +1063,7 @@ function finder_like(g: u8[], size: i32, start: i32, stride: i32, i: i32): bool 
 // Four light modules from position `i` of the line. A module outside the symbol is light.
 function light_run(g: u8[], size: i32, start: i32, stride: i32, i: i32): bool {
   for k in i..i + 4 {
-    if (k >= 0 && k < size && (g[start + k * stride] & 1) != 0) {
+    if k >= 0 && k < size && (g[start + k * stride] & 1) != 0 {
       return false;
     }
   }
@@ -1082,18 +1082,18 @@ The reader then takes the mask off the modules that hold codewords, and reads th
 // The data of the symbol of `size` by `size` modules. `modules` holds the
 // modules row by row, and true is a dark module.
 pub function decode(size: i32, modules: [bool]): Result[Reading, QrError] {
-  if (size < 21 || size > 177 || (size - 17) % 4 != 0 || modules.len() != size * size) {
+  if size < 21 || size > 177 || (size - 17) % 4 != 0 || modules.len() != size * size {
     return Err(BadSize(size));
   }
   let straight = read_format(size, modules, false);
   let mirrored = read_format(size, modules, true);
-  if (certain(straight)) {
+  if certain(straight) {
     return read_symbol(size, modules, straight, false);
   }
-  if (certain(mirrored)) {
+  if certain(mirrored) {
     return read_symbol(size, modules, mirrored, true);
   }
-  match (read_symbol(size, modules, straight, false)) {
+  match read_symbol(size, modules, straight, false) {
     Ok(r) => {
       return Ok(r);
     },
@@ -1109,7 +1109,7 @@ pub function decode(size: i32, modules: [bool]): Result[Reading, QrError] {
 // The place in the modules of column `x` and row `y`. A symbol in a mirror
 // has its rows and its columns exchanged.
 function place_of(size: i32, x: i32, y: i32, mirrored: bool): i32 {
-  return if (mirrored) { x * size + y } else { y * size + x };
+  return if mirrored { x * size + y } else { y * size + x };
 }
 
 // The data of the symbol.
@@ -1118,7 +1118,7 @@ pub function (c: Code) read(): Result[Reading, QrError] {
 }
 
 function read_symbol(size: i32, m: [bool], format: Format, mirrored: bool): Result[Reading, QrError] {
-  if (format.least > 3) {
+  if format.least > 3 {
     return Err(NoFormat);
   }
   let v = (size - 17) / 4;
@@ -1131,7 +1131,7 @@ function read_symbol(size: i32, m: [bool], format: Format, mirrored: bool): Resu
 }
 
 function level_of(e: i32): Ecc {
-  return match (e) {
+  return match e {
     0 => Low,
     1 => Medium,
     2 => Quartile,
@@ -1147,7 +1147,7 @@ function nearest_format(raw: i32): (i32, i32) {
   let least = 16;
   for k in 0..32 {
     let d = (format_bits(k >> 3, k & 7) ^ raw).count_ones();
-    if (d < least) {
+    if d < least {
       best = k;
       least = d;
     }
@@ -1166,17 +1166,17 @@ function read_format(size: i32, m: [bool], mirrored: bool): Format {
   let far = 0;
   for i in 0..15 {
     let (x, y) = format_near(i);
-    if (m[place_of(size, x, y, mirrored)]) {
+    if m[place_of(size, x, y, mirrored)] {
       near |= 1 << i;
     }
     let (fx, fy) = format_far(size, i);
-    if (m[place_of(size, fx, fy, mirrored)]) {
+    if m[place_of(size, fx, fy, mirrored)] {
       far |= 1 << i;
     }
   }
   let (a, da) = nearest_format(near);
   let (b, db) = nearest_format(far);
-  return Format { row: if (da <= db) { a } else { b }, least: da.min(db), sum: if (a == b) { da + db } else { 30 } };
+  return Format { row: if da <= db { a } else { b }, least: da.min(db), sum: if a == b { da + db } else { 30 } };
 }
 
 // Whether `f` shows that the symbol has the orientation of `f`. In the
@@ -1194,7 +1194,7 @@ function read_codewords(g: u8[], size: i32, m: [bool], mask: i32, mirrored: bool
   for i in 0..out.len() * 8 {
     let x = places[i] & 255;
     let y = places[i] >> 8;
-    if (m[place_of(size, x, y, mirrored)] != mask_hit(mask, x, y)) {
+    if m[place_of(size, x, y, mirrored)] != mask_hit(mask, x, y) {
       out = out.with(i >> 3, out[i >> 3] | (128 >> (i & 7)) as u8);
     }
   }
@@ -1263,9 +1263,9 @@ struct Stream { at: i32, end: i32, eci: i32, fnc1: Fnc1, append: Option[Append],
 
 function parse(data: u8[], v: i32): Result[Message, QrError] {
   let s = Stream { at: 0, end: data.len() * 8, eci: -1, fnc1: Off, append: None, segments: [] };
-  while (s.end - s.at >= 4) {
+  while s.end - s.at >= 4 {
     let mode = take(data, s.at, 4);
-    if (mode == 0) {
+    if mode == 0 {
       break;
     }
     let Some(next) = read_part(Stream { ...s, at: s.at + 4 }, data, mode, v) else {
@@ -1278,7 +1278,7 @@ function parse(data: u8[], v: i32): Result[Message, QrError] {
 
 // The stream after the part with the mode indicator `mode`.
 function read_part(own s: Stream, data: u8[], mode: i32, v: i32): Option[Stream] {
-  return match (mode) {
+  return match mode {
     1 => read_segment(s, data, Numeric, v),
     2 => read_segment(s, data, Alphanumeric, v),
     4 => read_segment(s, data, Byte, v),
@@ -1292,7 +1292,7 @@ function read_part(own s: Stream, data: u8[], mode: i32, v: i32): Option[Stream]
 }
 
 function read_append(own s: Stream, data: u8[]): Option[Stream] {
-  if (s.end - s.at < 16) {
+  if s.end - s.at < 16 {
     return None;
   }
   let a = Append { index: take(data, s.at, 4), total: take(data, s.at + 4, 4) + 1, parity: take(data, s.at + 8, 8) };
@@ -1300,19 +1300,19 @@ function read_append(own s: Stream, data: u8[]): Option[Stream] {
 }
 
 function read_application(own s: Stream, data: u8[]): Option[Stream] {
-  if (s.end - s.at < 8) {
+  if s.end - s.at < 8 {
     return None;
   }
   return Some(Stream { ...s, at: s.at + 8, fnc1: Application(take(data, s.at, 8)) });
 }
 
 function read_eci(own s: Stream, data: u8[]): Option[Stream] {
-  if (s.end - s.at < 8) {
+  if s.end - s.at < 8 {
     return None;
   }
   let first = take(data, s.at, 8);
-  let len = if (first < 128) { 8 } else if (first < 192) { 16 } else if (first < 224) { 24 } else { 0 };
-  if (len == 0 || s.end - s.at < len) {
+  let len = if first < 128 { 8 } else if first < 192 { 16 } else if first < 224 { 24 } else { 0 };
+  if len == 0 || s.end - s.at < len {
     return None;
   }
   // The bits of the length are at the top of the designator.
@@ -1322,15 +1322,15 @@ function read_eci(own s: Stream, data: u8[]): Option[Stream] {
 
 function read_segment(own s: Stream, data: u8[], mode: Mode, v: i32): Option[Stream] {
   let width = count_bits(mode, v);
-  if (s.end - s.at < width) {
+  if s.end - s.at < width {
     return None;
   }
   let n = take(data, s.at, width);
   let at = s.at + width;
-  if (s.end - at < data_bits(mode, n)) {
+  if s.end - at < data_bits(mode, n) {
     return None;
   }
-  let bytes = match (mode) {
+  let bytes = match mode {
     Numeric => read_digits(data, at, n),
     Alphanumeric => read_pairs(data, at, n, fnc1_on(s.fnc1)),
     Byte => read_bytes(data, at, n),
@@ -1342,8 +1342,8 @@ function read_segment(own s: Stream, data: u8[], mode: Mode, v: i32): Option[Str
 
 // The digits of `value`, which has `count` of them, as ASCII.
 function with_digits(own out: u8[], value: i32, count: i32): u8[] {
-  let scale = if (count == 3) { 100 } else if (count == 2) { 10 } else { 1 };
-  while (scale >= 1) {
+  let scale = if count == 3 { 100 } else if count == 2 { 10 } else { 1 };
+  while scale >= 1 {
     out = out.append((48 + value / scale % 10) as u8);
     scale /= 10;
   }
@@ -1354,11 +1354,11 @@ function read_digits(data: u8[], start: i32, n: i32): Option[u8[]] {
   let out: u8[] = [];
   let at = start;
   let left = n;
-  while (left > 0) {
+  while left > 0 {
     let count = left.min(3);
-    let len = if (count == 3) { 10 } else { DIGIT_TAIL[count] };
+    let len = if count == 3 { 10 } else { DIGIT_TAIL[count] };
     let value = take(data, at, len);
-    if (value >= (if (count == 3) { 1000 } else if (count == 2) { 100 } else { 10 })) {
+    if value >= (if count == 3 { 1000 } else if count == 2 { 100 } else { 10 }) {
       return None;
     }
     out = with_digits(out, value, count);
@@ -1370,10 +1370,10 @@ function read_digits(data: u8[], start: i32, n: i32): Option[u8[]] {
 
 // The character of a value of alphanumeric mode.
 function alnum_char(v: i32): u8 {
-  if (v < 10) {
+  if v < 10 {
     return (48 + v) as u8;
   }
-  if (v < 36) {
+  if v < 36 {
     return (55 + v) as u8;
   }
   return ALNUM_MARKS[v - 36] as u8;
@@ -1383,18 +1383,18 @@ function read_pairs(data: u8[], start: i32, n: i32, fnc1: bool): Option[u8[]] {
   let values: i32[] = [];
   let at = start;
   let left = n;
-  while (left >= 2) {
+  while left >= 2 {
     let pair = take(data, at, 11);
-    if (pair >= 2025) {
+    if pair >= 2025 {
       return None;
     }
     values = values.append(pair / 45).append(pair % 45);
     at += 11;
     left -= 2;
   }
-  if (left == 1) {
+  if left == 1 {
     let one = take(data, at, 6);
-    if (one >= 45) {
+    if one >= 45 {
       return None;
     }
     values = values.append(one);
@@ -1405,11 +1405,11 @@ function read_pairs(data: u8[], start: i32, n: i32, fnc1: bool): Option[u8[]] {
 function alnum_bytes(values: i32[], fnc1: bool): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < values.len()) {
-    if (fnc1 && values[i] == 38) {
+  while i < values.len() {
+    if fnc1 && values[i] == 38 {
       let twice = i + 1 < values.len() && values[i + 1] == 38;
-      out = out.append(if (twice) { 37 as u8 } else { 29 as u8 });
-      i += if (twice) { 2 } else { 1 };
+      out = out.append(if twice { 37 as u8 } else { 29 as u8 });
+      i += if twice { 2 } else { 1 };
     } else {
       out = out.append(alnum_char(values[i]));
       i += 1;
@@ -1431,9 +1431,9 @@ function read_kanji(data: u8[], start: i32, n: i32): Option[u8[]] {
   for i in 0..n {
     let value = take(data, start + i * 13, 13);
     let rest = value / 192 << 8 | value % 192;
-    let code = rest + (if (rest < 0x1f00) { 0x8140 } else { 0xc140 });
+    let code = rest + (if rest < 0x1f00 { 0x8140 } else { 0xc140 });
     // The codes 0x9FFD to 0x9FFF are in neither range of kanji mode.
-    if (code > 0x9ffc && code < 0xe040) {
+    if code > 0x9ffc && code < 0xe040 {
       return None;
     }
     out = out.with(i * 2, (code >> 8) as u8);
@@ -1449,7 +1449,7 @@ function read_kanji(data: u8[], start: i32, n: i32): Option[u8[]] {
 <<rendering>>=
 // The module at column `x` and row `y`. A module outside the symbol is light.
 pub function (c: Code) dark(x: i32, y: i32): bool {
-  if (x < 0 || y < 0 || x >= c.size || y >= c.size) {
+  if x < 0 || y < 0 || x >= c.size || y >= c.size {
     return false;
   }
   return c.modules[y * c.size + x];
@@ -1462,11 +1462,11 @@ pub function (c: Code) dark(x: i32, y: i32): bool {
 pub function (c: Code) text(border: i32, invert: bool): string {
   let out = "";
   let y = -border;
-  while (y < c.size + border) {
+  while y < c.size + border {
     for x in -border..c.size + border {
       let top = c.dark(x, y) != invert;
-      let bottom = if (y + 1 < c.size + border) { c.dark(x, y + 1) != invert } else { false };
-      out += if (top && bottom) { "█" } else if (top) { "▀" } else if (bottom) { "▄" } else { " " };
+      let bottom = if y + 1 < c.size + border { c.dark(x, y + 1) != invert } else { false };
+      out += if top && bottom { "█" } else if top { "▀" } else if bottom { "▄" } else { " " };
     }
     out += "\n";
     y += 2;

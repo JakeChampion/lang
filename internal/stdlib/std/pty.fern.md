@@ -122,7 +122,7 @@ pub function spawn_in(program: string, args: string[], env: string[], dir: strin
 
 // start starts `program` with the arguments `args` on the slave of `p`.
 pub function start(own p: Pty, program: string, args: string[]): Result[Child, IoError] {
-  match (process.program_paths(program)) {
+  match process.program_paths(program) {
     Ok(paths) => {
       return __pty_start(p, paths, program, args, environ(), "");
     },
@@ -136,7 +136,7 @@ pub function start(own p: Pty, program: string, args: string[]): Result[Child, I
 function __pty_start(own p: Pty, paths: string[], program: string, args: string[], envp: string[], dir: string): Result[Child, IoError] {
   let forked = __pty_fork(p.slave, paths, program, [program].concat(args), envp, dir);
   let _ = p.slave.close();
-  match (forked) {
+  match forked {
     Ok(pid) => {
       return Ok(Child { pid: pid, input: p.w, output: p.r });
     },
@@ -152,11 +152,11 @@ function __pty_start(own p: Pty, paths: string[], program: string, args: string[
 function __pty_fork(slave: Reader, paths: string[], program: string, argv: string[], envp: string[], dir: string): Result[i32, IoError] {
   let status = __pty_status_pipe()?;
   let pid = proc_fork();
-  if (pid == 0) {
+  if pid == 0 {
     __pty_child(slave, paths, argv, envp, dir, status.w);
   }
   let _ = status.w.close();
-  let started: Result[(), IoError] = if (pid < 0) { Err(Other("fork", program, -pid)) } else { process.await_start(pid, status.r, program) };
+  let started: Result[(), IoError] = if pid < 0 { Err(Other("fork", program, -pid)) } else { process.await_start(pid, status.r, program) };
   let _ = status.r.close();
   started?;
   return Ok(pid);
@@ -165,7 +165,7 @@ function __pty_fork(slave: Reader, paths: string[], program: string, argv: strin
 // A pipe whose write end is not a standard descriptor.
 function __pty_status_pipe(): Result[Pipe, IoError] {
   let p = pipe()?;
-  if (p.w.fd > 2) {
+  if p.w.fd > 2 {
     return Ok(p);
   }
   let next = __pty_status_pipe();
@@ -181,7 +181,7 @@ function __pty_child(slave: Reader, paths: string[], argv: string[], envp: strin
   let _ = slave.dup_onto(1);
   let _ = slave.dup_onto(2);
   let rc = new_session(0);
-  if (rc < 0) {
+  if rc < 0 {
     process.fail_child(status, "session", -rc);
   }
   process.exec_in_or_fail(paths, argv, envp, dir, status);
@@ -195,8 +195,8 @@ function __pty_child(slave: Reader, paths: string[], argv: string[], envp: strin
 // read gives the next bytes of the output of `c`, at most `max` of them,
 // and no bytes at the end of the output.
 pub function read(c: Child, max: i32): u8[] {
-  while (true) {
-    match (c.output.read_chunk_bytes(max)) {
+  while true {
+    match c.output.read_chunk_bytes(max) {
       Ok(chunk) => {
         return chunk;
       },

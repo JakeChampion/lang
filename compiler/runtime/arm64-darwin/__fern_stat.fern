@@ -1,27 +1,27 @@
 function __fern_stat(path: string): Result[FileStat, IoError] {
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }
   let plen = path.len();
   let pathz = __raw_alloc(plen + 1);
   let i = 0;
-  while (i < plen) {
+  while i < plen {
     __raw_store8(pathz, i, path[i] as i32);
     i += 1;
   }
   __raw_store8(pathz, plen, 0);
   let buf = __raw_scratch(160);
   let rc = __syscall4(470, -2, pathz as i64, buf as i64, 0) as i32;
-  if (rc >= 0 && plen > 0 && path[plen - 1] == 47) {
-    if ((__raw_load8(buf, 4 + 1) & 240) == 160) {
+  if rc >= 0 && plen > 0 && path[plen - 1] == 47 {
+    if (__raw_load8(buf, 4 + 1) & 240) == 160 {
       rc = __syscall4(470, -2, pathz as i64, buf as i64, 0) as i32;
     }
-    if (rc >= 0 && (__raw_load8(buf, 4 + 1) & 240) != 64) {
+    if rc >= 0 && (__raw_load8(buf, 4 + 1) & 240) != 64 {
       rc = -20;
     }
   }
   let pathz_own = __raw_string(pathz, plen + 1);
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
   let mode = __load_i32(buf + 4) & 65535;

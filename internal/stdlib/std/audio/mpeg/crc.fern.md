@@ -16,7 +16,7 @@ function crc_byte(crc: i32, byte: i32): i32 {
 
 function crc_bit(crc: i32, bit: i32): i32 {
   let feedback = (crc >> 15 ^ bit) & 1;
-  return (crc << 1 ^ (if (feedback != 0) { 32773 } else { 0 })) & 65535;
+  return (crc << 1 ^ (if feedback != 0 { 32773 } else { 0 })) & 65535;
 }
 
 pub function checksum(header: [u8], input: [u8], count: i32): i32 {

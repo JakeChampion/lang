@@ -18,29 +18,29 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 
 // `it` with the item of the kind `k`, as the vectors number the kinds.
 function with_kind(own it: paragraph.Items, k: i32, a: i32, b: i32, c: i32): paragraph.Items {
-  if (k == 0) {
+  if k == 0 {
     return it.box(a);
   }
-  if (k == 1) {
+  if k == 1 {
     return it.glue(a, b, c);
   }
-  if (k == 2) {
+  if k == 2 {
     return it.fil(a);
   }
-  if (k == 3) {
+  if k == 3 {
     return it.penalty(a);
   }
-  if (k == 4) {
+  if k == 4 {
     return it.hyphen(a, b);
   }
-  return if (k == 5) { it.explicit_hyphen(a, b) } else { it.finish() };
+  return if k == 5 { it.explicit_hyphen(a, b) } else { it.finish() };
 }
 
 // The items of a list of 4 numbers for each item.
 function built(flat: i32[]): paragraph.Items {
   let it = paragraph.items();
   let i = 0;
-  while (i + 3 < flat.len()) {
+  while i + 3 < flat.len() {
     it = with_kind(it, flat[i], flat[i + 1], flat[i + 2], flat[i + 3]);
     i += 4;
   }
@@ -72,7 +72,7 @@ function summary_of(pass: i32, demerits: i64, breaks: i32[]): string {
 function breaks_of(p: paragraph.Paragraph): string {
   let out = "";
   for l in p.lines {
-    out = if (out == "") { l.to.to_string() } else { out + " " + l.to.to_string() };
+    out = if out == "" { l.to.to_string() } else { out + " " + l.to.to_string() };
   }
   return out;
 }
@@ -356,7 +356,7 @@ function test_active(): test.TestOutcome {
 function items_of(input: u8[]): paragraph.Items {
   let it = paragraph.items();
   let i = 0;
-  while (i + 2 < input.len()) {
+  while i + 2 < input.len() {
     let a = input[i + 1] as i32;
     let b = input[i + 2] as i32;
     it = with_kind(it, input[i] as i32 % 7, a, b & 15, b >> 4);
@@ -369,27 +369,27 @@ function items_of(input: u8[]): paragraph.Items {
 // first item, a line starts at its break or after the break before it, each
 // break is after the break before it, and the last line ends at the end.
 function wrong_order(it: paragraph.Items, p: paragraph.Paragraph): string {
-  if (it.len() == 0) {
-    return if (p.lines.len() == 0) { "" } else { "a paragraph with no item has a line" };
+  if it.len() == 0 {
+    return if p.lines.len() == 0 { "" } else { "a paragraph with no item has a line" };
   }
   let at = -1;
   for l in p.lines {
-    if (l.from < at || at < 0 && l.from != 0 || l.to <= at || l.to > it.len() || l.ratio < -1.0) {
+    if l.from < at || at < 0 && l.from != 0 || l.to <= at || l.to > it.len() || l.ratio < -1.0 {
       return "the line from " + l.from.to_string() + " to " + l.to.to_string() + " is not in order";
     }
     at = l.to;
   }
-  return if (at == it.len()) { "" } else { "the last line ends at " + at.to_string() };
+  return if at == it.len() { "" } else { "the last line ends at " + at.to_string() };
 }
 
 // Any items give lines in order, with a limit of the active breaks and
 // without one.
 function check_any(input: u8[]): test.TestOutcome {
   let it = items_of(input);
-  let width = if (input.len() > 0) { input[0] as i32 } else { 40 };
+  let width = if input.len() > 0 { input[0] as i32 } else { 40 };
   let o = paragraph.options();
   let free = wrong_order(it, paragraph.lines_shaped(it, [width, 2 * width + 1], o));
-  let limit = if (input.len() > 1) { 1 + input[1] as i32 % 5 } else { 1 };
+  let limit = if input.len() > 1 { 1 + input[1] as i32 % 5 } else { 1 };
   let narrowed = wrong_order(it, paragraph.lines_shaped(it, [width, 2 * width + 1], paragraph.Options { ...o, active: limit }));
   return all_of([test.assert_eq(free, ""), test.assert_eq(narrowed, "")]);
 }

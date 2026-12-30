@@ -39,9 +39,9 @@ struct Reply { code: i32, text: string }
 
 function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
-  while (rest.len() > 0) {
+  while rest.len() > 0 {
     let sent = tcp_send_bytes(sock, rest);
-    if (sent <= 0) {
+    if sent <= 0 {
       return false;
     }
     rest = array.drop(rest, sent);
@@ -51,7 +51,7 @@ function send_all(sock: Socket, data: u8[]): bool {
 
 // The bytes that the server sent, or none when it closed the connection.
 function some(sock: Socket, most: i32): Result[u8[], string] {
-  match (net.read_deadline(sock, most, time.duration_seconds(WAIT_SECONDS))) {
+  match net.read_deadline(sock, most, time.duration_seconds(WAIT_SECONDS)) {
     Ok(net.Chunk(bytes)) => {
       return Ok(bytes);
     },
@@ -72,15 +72,15 @@ function tls_note(e: tls.TlsError): string {
 }
 
 function put(link: Link, data: u8[]): Result[Link, string] {
-  match (link) {
+  match link {
     Plain(sock) => {
-      if (!send_all(sock, data)) {
+      if !send_all(sock, data) {
         return Err("The server closed the connection.");
       }
       return Ok(link);
     },
     Secure(t) => {
-      return match (t.write(data)) {
+      return match t.write(data) {
         Ok(after) => Ok(Secure(after)),
         Err(_) => Err("The server closed the connection."),
       };
@@ -93,14 +93,14 @@ function put(link: Link, data: u8[]): Result[Link, string] {
 // end is the end of the data: the last reply of the control connection
 // tells if the transfer was complete.
 function get(link: Link, most: i32): Result[(Link, u8[]), string] {
-  match (link) {
+  match link {
     Plain(sock) => {
       return Ok((link, some(sock, most)?));
     },
     Secure(t) => {
-      match (t.read(time.duration_seconds(WAIT_SECONDS))) {
+      match t.read(time.duration_seconds(WAIT_SECONDS)) {
         Ok(got) => {
-          if (got.data.len() == 0 && !got.ended) {
+          if got.data.len() == 0 && !got.ended {
             return Err("The server did not answer in time.");
           }
           return Ok((Secure(got.conn), got.data));
@@ -118,7 +118,7 @@ function get(link: Link, most: i32): Result[(Link, u8[]), string] {
 
 function line_end(held: u8[]): i32 {
   for i in 0..held.len() {
-    if (held[i] == 10u8) {
+    if held[i] == 10u8 {
       return i;
     }
   }
@@ -129,13 +129,13 @@ function line_end(held: u8[]): i32 {
 function line(c: Conn): Result[(Conn, string), string] {
   let held = c.held;
   let link = c.link;
-  while (line_end(held) < 0) {
-    if (held.len() > 65536) {
+  while line_end(held) < 0 {
+    if held.len() > 65536 {
       return Err("The server sent a line that is too long.");
     }
     let (after, more) = get(link, 4096)?;
     link = after;
-    if (more.len() == 0) {
+    if more.len() == 0 {
       return Err("The server closed the connection.");
     }
     held = held.concat(more);
@@ -148,10 +148,10 @@ function line(c: Conn): Result[(Conn, string), string] {
 // A reply ends at the line that has its code and then a space.
 function reply(c: Conn): Result[(Conn, Reply), string] {
   let now = c;
-  while (true) {
+  while true {
     let (after, text) = line(now)?;
     now = after;
-    if (text.len() >= 4 && text.bytes()[3] == 32u8 || text.len() == 3) {
+    if text.len() >= 4 && text.bytes()[3] == 32u8 || text.len() == 3 {
       if let Ok(code) = text.take(3).parse[i32]() {
         return Ok((now, Reply { code: code, text: text.drop(3).trim().to_owned() }));
       }
@@ -161,16 +161,16 @@ function reply(c: Conn): Result[(Conn, Reply), string] {
 
 // What the app says for a reply that refuses a command.
 pub function refusal(code: i32, said: string): string {
-  if (code == 530 || code == 430) {
+  if code == 530 || code == 430 {
     return "The user name or the password is wrong.";
   }
-  if (code == 550) {
+  if code == 550 {
     return "The server has no such file or folder, or it refused access.";
   }
-  if (code == 552 || code == 452) {
+  if code == 552 || code == 452 {
     return "The server has no space.";
   }
-  if (code == 421) {
+  if code == 421 {
     return "The server is busy. Try again later.";
   }
   return "The server refused: " + code.to_string() + " " + said;
@@ -183,7 +183,7 @@ function one_line(text: string): bool {
 
 // Sends a command and gives its reply.
 function ask(c: Conn, command: string): Result[(Conn, Reply), string] {
-  if (!one_line(command)) {
+  if !one_line(command) {
     return Err("FTP cannot use a name that has a line end.");
   }
   let link = put(c.link, (command + "\r\n").bytes())?;
@@ -193,18 +193,18 @@ function ask(c: Conn, command: string): Result[(Conn, Reply), string] {
 // Sends a command that the server must complete with a 2xx reply.
 function done(c: Conn, command: string): Result[Conn, string] {
   let (after, r) = ask(c, command)?;
-  if (r.code < 200 || r.code > 299) {
+  if r.code < 200 || r.code > 299 {
     return Err(refusal(r.code, r.text));
   }
   return Ok(after);
 }
 
 function default_port(s: Server): i32 {
-  return if (s.port > 0) { s.port } else { 21 };
+  return if s.port > 0 { s.port } else { 21 };
 }
 
 function dialed(host: string, port: i32): Result[Socket, string] {
-  return match (dns.dial(host, port, dns.dial_options())) {
+  return match dns.dial(host, port, dns.dial_options()) {
     Ok(sock) => Ok(sock),
     Err(e) => Err("Could not reach " + host + ": " + e.message()),
   };
@@ -214,7 +214,7 @@ function dialed(host: string, port: i32): Result[Socket, string] {
 // certificate authorities of the phone.
 function roots_of(s: Server): verify.Roots {
   if let Ok(pin) = hex.decode(s.pin) {
-    if (s.pin.len() > 0) {
+    if s.pin.len() > 0 {
       return verify.pinned([pin]);
     }
   }
@@ -240,11 +240,11 @@ function settings(s: Server, roots: verify.Roots): client.Config {
 // Asks the server of the new control connection `start` for TLS.
 function agreed(start: Conn): Result[Conn, string] {
   let (c1, hello) = reply(start)?;
-  if (hello.code != 220) {
+  if hello.code != 220 {
     return Err(refusal(hello.code, hello.text));
   }
   let (c2, answer) = ask(c1, "AUTH TLS")?;
-  if (answer.code != 234) {
+  if answer.code != 234 {
     return Err("The server has no TLS. Turn the encryption off to use it as it is.");
   }
   return Ok(c2);
@@ -255,23 +255,23 @@ function agreed(start: Conn): Result[Conn, string] {
 // `greeted` is false.
 function signed_in(s: Server, start: Conn, greeted: bool): Result[Conn, string] {
   let first = start;
-  if (!greeted) {
+  if !greeted {
     let (c1, hello) = reply(start)?;
-    if (hello.code != 220) {
+    if hello.code != 220 {
       return Err(refusal(hello.code, hello.text));
     }
     first = c1;
   }
-  let user = if (s.user.len() > 0) { s.user } else { "anonymous" };
+  let user = if s.user.len() > 0 { s.user } else { "anonymous" };
   let (c2, named) = ask(first, "USER " + user)?;
   let now = c2;
-  if (named.code == 331) {
+  if named.code == 331 {
     let (c3, passed) = ask(c2, "PASS " + s.password)?;
-    if (passed.code != 230 && passed.code != 202) {
-      return Err(refusal(if (passed.code == 332) { 530 } else { passed.code }, passed.text));
+    if passed.code != 230 && passed.code != 202 {
+      return Err(refusal(if passed.code == 332 { 530 } else { passed.code }, passed.text));
     }
     now = c3;
-  } else if (named.code != 230) {
+  } else if named.code != 230 {
     return Err(refusal(named.code, named.text));
   }
   let (c4, utf) = ask(now, "OPTS UTF8 ON")?;
@@ -288,23 +288,23 @@ function worked[T](s: Server, t: client.Connection, work: (Conn) => Result[(Conn
 // each byte that was written before the socket closes.
 function ended(link: Link, wait: bool): () {
   if let Secure(t) = link {
-    let closed = if (wait) { t.finish(time.duration_seconds(WAIT_SECONDS)) } else { t.close() };
+    let closed = if wait { t.finish(time.duration_seconds(WAIT_SECONDS)) } else { t.close() };
   }
 }
 
 // Runs `work` on a new connection and closes it.
 function session[T](s: Server, work: (Conn) => Result[(Conn, T), string]): Result[T, string] {
-  if (s.host.len() == 0) {
+  if s.host.len() == 0 {
     return Err("Give the name of the server.");
   }
   let sock = dialed(s.host, default_port(s))?;
-  if (!s.secure) {
-    let out = match (signed_in(s, plain(sock), false)) {
+  if !s.secure {
+    let out = match signed_in(s, plain(sock), false) {
       Ok(c) => work(c),
       Err(e) => Err(e),
     };
     let closed = tcp_close(sock);
-    return match (out) {
+    return match out {
       Ok(pair) => Ok(pair.1),
       Err(e) => Err(e),
     };
@@ -313,9 +313,9 @@ function session[T](s: Server, work: (Conn) => Result[(Conn, T), string]): Resul
     let closed = tcp_close(sock);
     return Err(e);
   }
-  match (client.over(sock, settings(s, roots_of(s)), time.duration_seconds(WAIT_SECONDS))) {
+  match client.over(sock, settings(s, roots_of(s)), time.duration_seconds(WAIT_SECONDS)) {
     Ok(t) => {
-      match (worked(s, t, work)) {
+      match worked(s, t, work) {
         Ok(pair) => {
           ended(pair.0.link, false);
           return Ok(pair.1);
@@ -343,11 +343,11 @@ pub function fingerprint(s: Server): string {
   for i in 0..32 {
     none = none.append(0u8);
   }
-  if (agreed(plain(sock)).is_err()) {
+  if agreed(plain(sock)).is_err() {
     let closed = tcp_close(sock);
     return "";
   }
-  match (client.over(sock, settings(s, verify.pinned([none])), time.duration_seconds(WAIT_SECONDS))) {
+  match client.over(sock, settings(s, verify.pinned([none])), time.duration_seconds(WAIT_SECONDS)) {
     Ok(t) => {
       let closed = t.close();
       return "";
@@ -363,31 +363,31 @@ pub function fingerprint(s: Server): string {
 
 // The path on the server of `path` below the root of `s`.
 pub function full(s: Server, path: string): string {
-  let root = if (s.root.len() > 1) { s.root.trim_end_matches("/").to_owned() } else { s.root };
+  let root = if s.root.len() > 1 { s.root.trim_end_matches("/").to_owned() } else { s.root };
   let rest = path.trim_start_matches("/").trim_end_matches("/").to_owned();
-  if (root.len() == 0) {
-    return if (rest.len() == 0) { "." } else { rest };
+  if root.len() == 0 {
+    return if rest.len() == 0 { "." } else { rest };
   }
-  if (rest.len() == 0) {
+  if rest.len() == 0 {
     return root;
   }
-  return if (root == "/") { "/" + rest } else { root + "/" + rest };
+  return if root == "/" { "/" + rest } else { root + "/" + rest };
 }
 
 // The port of a passive data connection: `(|||port|)` of EPSV, or the
 // last two of the six numbers of PASV.
 pub function data_port(code: i32, text: string): i32 {
-  if (code == 229) {
+  if code == 229 {
     let inside = text.split_once("(").map((p: (string, string)): string => p.1).unwrap_or("");
     let parts = inside.split("|");
-    return if (parts.len() >= 4) { parts[3].parse[i32]().unwrap_or(0) } else { 0 };
+    return if parts.len() >= 4 { parts[3].parse[i32]().unwrap_or(0) } else { 0 };
   }
   let digits = "";
   for b in text.bytes() {
-    digits += if (b >= 48u8 && b <= 57u8) { utf8.from_bytes_lossy([b]) } else { " " };
+    digits += if b >= 48u8 && b <= 57u8 { utf8.from_bytes_lossy([b]) } else { " " };
   }
   let numbers = digits.split(" ").filter((part: string): bool => part.len() > 0);
-  if (code != 227 || numbers.len() < 6) {
+  if code != 227 || numbers.len() < 6 {
     return 0;
   }
   let n = numbers.len();
@@ -401,11 +401,11 @@ function passive(c: Conn, s: Server): Result[(Conn, Socket), string] {
   let (c1, wide) = ask(c, "EPSV")?;
   let now = c1;
   let port = data_port(wide.code, wide.text);
-  if (port == 0) {
+  if port == 0 {
     let (c2, narrow) = ask(c1, "PASV")?;
     now = c2;
     port = data_port(narrow.code, narrow.text);
-    if (port == 0) {
+    if port == 0 {
       return Err(refusal(narrow.code, narrow.text));
     }
   }
@@ -423,21 +423,21 @@ function on_data[T](c: Conn, s: Server, own sock: Socket, work: (Link) => Result
     tickets = control.tickets;
     secure = true;
   }
-  if (!secure) {
+  if !secure {
     let out = work(plain_link(sock));
     let closed = tcp_close(sock);
-    return match (out) {
+    return match out {
       Ok(pair) => Ok(pair.1),
       Err(e) => Err(e),
     };
   }
   let config = settings(s, roots_of(s));
-  if (tickets.len() > 0) {
+  if tickets.len() > 0 {
     config = config.with_ticket(tickets[tickets.len() - 1]);
   }
-  match (client.over(sock, config, time.duration_seconds(WAIT_SECONDS))) {
+  match client.over(sock, config, time.duration_seconds(WAIT_SECONDS)) {
     Ok(t) => {
-      match (work(secure_link(t))) {
+      match work(secure_link(t)) {
         Ok(pair) => {
           ended(pair.0, true);
           return Ok(pair.1);
@@ -458,10 +458,10 @@ function on_data[T](c: Conn, s: Server, own sock: Socket, work: (Link) => Result
 function drained(start: Link, most: i32): Result[(Link, u8[]), string] {
   let out: u8[] = [];
   let link = start;
-  while (out.len() < most) {
+  while out.len() < most {
     let (after, more) = get(link, (most - out.len()).min(65536))?;
     link = after;
-    if (more.len() == 0) {
+    if more.len() == 0 {
       break;
     }
     out = out.concat(more);
@@ -477,7 +477,7 @@ function fetched(c: Conn, s: Server, command: string, most: i32): Result[(Conn, 
     let closed = tcp_close(sock);
     return Err(asked.err().unwrap_or(""));
   };
-  if (first.code != 150 && first.code != 125) {
+  if first.code != 150 && first.code != 125 {
     let closed = tcp_close(sock);
     return Ok((c2, first, []));
   }
@@ -487,7 +487,7 @@ function fetched(c: Conn, s: Server, command: string, most: i32): Result[(Conn, 
 
 // The seconds from 1970 of a time such as 20240131235959, or 0.
 pub function stamp(text: string): i64 {
-  if (text.len() < 14) {
+  if text.len() < 14 {
     return 0i64;
   }
   let part = (from: i32, n: i32): i64 => text.drop(from).take(n).parse[i64]().unwrap_or(0i64);
@@ -507,15 +507,15 @@ pub function fact_entry(text: string): Option[smb.Entry] {
       continue;
     };
     let k = key.to_lower();
-    if (k == "type") {
+    if k == "type" {
       kind = value.to_lower();
-    } else if (k == "size") {
+    } else if k == "size" {
       entry = smb.Entry { ...entry, size: value.parse[i64]().unwrap_or(0i64) };
-    } else if (k == "modify") {
+    } else if k == "modify" {
       entry = smb.Entry { ...entry, modified: stamp(value) };
     }
   }
-  if (kind != "file" && kind != "dir" && !kind.starts_with("os.unix=slink") && !kind.starts_with("os.unix=symlink")) {
+  if kind != "file" && kind != "dir" && !kind.starts_with("os.unix=slink") && !kind.starts_with("os.unix=symlink") {
     return None;
   }
   return Some(smb.Entry { ...entry, dir: kind == "dir" });
@@ -529,7 +529,7 @@ function unix_stamp(month: string, day: string, last: string, now: i64): i64 {
   let Some(at) = MONTHS.index_of(month.to_lower()) else {
     return 0i64;
   };
-  if (month.len() != 3 || at % 3 != 0) {
+  if month.len() != 3 || at % 3 != 0 {
     return 0i64;
   }
   let m = at / 3 + 1;
@@ -541,7 +541,7 @@ function unix_stamp(month: string, day: string, last: string, now: i64): i64 {
   let year = time.timestamp_from_unix(now).to_datetime().date.year as i64;
   let this_year = time.days_from_civil(year, m, d) * 86400i64 + clock;
   // A day of slack is for a server whose clock is in a different zone.
-  return if (this_year <= now + 86400i64) { this_year } else { time.days_from_civil(year - 1i64, m, d) * 86400i64 + clock };
+  return if this_year <= now + 86400i64 { this_year } else { time.days_from_civil(year - 1i64, m, d) * 86400i64 + clock };
 }
 
 // The entry of a line of a Unix list, such as
@@ -551,7 +551,7 @@ function unix_stamp(month: string, day: string, last: string, now: i64): i64 {
 pub function unix_entry(text: string, now: i64): Option[smb.Entry] {
   let rest = text;
   let words: string[] = [];
-  while (words.len() < 8) {
+  while words.len() < 8 {
     let cut = rest.trim_start();
     let Some((word, after)) = cut.split_once(" ") else {
       return None;
@@ -561,10 +561,10 @@ pub function unix_entry(text: string, now: i64): Option[smb.Entry] {
   }
   let name = rest.trim_start().to_owned();
   let kind = words[0].take(1);
-  if (kind != "-" && kind != "d" && kind != "l" || name == "." || name == ".." || name.len() == 0) {
+  if kind != "-" && kind != "d" && kind != "l" || name == "." || name == ".." || name.len() == 0 {
     return None;
   }
-  let shown = if (kind == "l") { name.split_once(" -> ").map((p: (string, string)): string => p.0).unwrap_or(name) } else { name };
+  let shown = if kind == "l" { name.split_once(" -> ").map((p: (string, string)): string => p.0).unwrap_or(name) } else { name };
   return Some(smb.Entry { name: shown, dir: kind == "d", size: words[4].parse[i64]().unwrap_or(0i64), modified: unix_stamp(words[5], words[6], words[7], now) });
 }
 
@@ -575,31 +575,31 @@ function listed(c: Conn, s: Server, dir: string): Result[(Conn, smb.Entry[]), st
   let now = c1;
   let exact = first.code == 150 || first.code == 125;
   let lines = bytes;
-  if (!exact) {
-    if (first.code == 550) {
+  if !exact {
+    if first.code == 550 {
       return Err(refusal(first.code, first.text));
     }
     // A server without MLSD lists the folder that the client is in, and
     // the client goes back to where it was.
     let (c2, was) = ask(now, "PWD")?;
     let back = was.text.split("\"");
-    if (was.code != 257 || back.len() < 3) {
+    if was.code != 257 || back.len() < 3 {
       return Err(refusal(was.code, was.text));
     }
     let c3 = done(c2, "CWD " + dir)?;
     let (c4, second, plain) = fetched(c3, s, "LIST -a", LIST_MOST)?;
-    if (second.code != 150 && second.code != 125) {
+    if second.code != 150 && second.code != 125 {
       return Err(refusal(second.code, second.text));
     }
     let (c5, end) = reply(c4)?;
-    if (end.code < 200 || end.code > 299) {
+    if end.code < 200 || end.code > 299 {
       return Err(refusal(end.code, end.text));
     }
     now = done(c5, "CWD " + back[1])?;
     lines = plain;
   } else {
     let (c2, end) = reply(now)?;
-    if (end.code < 200 || end.code > 299) {
+    if end.code < 200 || end.code > 299 {
       return Err(refusal(end.code, end.text));
     }
     now = c2;
@@ -608,7 +608,7 @@ function listed(c: Conn, s: Server, dir: string): Result[(Conn, smb.Entry[]), st
   let today = clock.unix_millis() / 1000i64;
   for raw in utf8.from_bytes_lossy(lines).split("\n") {
     let text = raw.trim_end_matches("\r");
-    let entry = if (exact) { fact_entry(text) } else { unix_entry(text, today) };
+    let entry = if exact { fact_entry(text) } else { unix_entry(text, today) };
     if let Some(e) = entry {
       out = out.append(e);
     }
@@ -617,7 +617,7 @@ function listed(c: Conn, s: Server, dir: string): Result[(Conn, smb.Entry[]), st
 }
 
 function settled(r: Result[bool, string]): Result[(), string] {
-  return match (r) {
+  return match r {
     Ok(_) => Ok(()),
     Err(e) => Err(e),
   };
@@ -633,19 +633,19 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
   return session(s, (c: Conn): Result[(Conn, smb.Part), string] => {
     let name = full(s, path);
     let (c1, sized) = ask(c, "SIZE " + name)?;
-    if (sized.code != 213) {
+    if sized.code != 213 {
       return Err(refusal(sized.code, sized.text));
     }
     let size = sized.text.parse[i64]().unwrap_or(0i64);
-    if (offset >= size || limit <= 0) {
+    if offset >= size || limit <= 0 {
       return Ok((c1, smb.Part { data: [], size: size }));
     }
     let (c2, from) = ask(c1, "REST " + offset.to_string())?;
-    if (from.code != 350) {
+    if from.code != 350 {
       return Err(refusal(from.code, from.text));
     }
     let (c3, first, bytes) = fetched(c2, s, "RETR " + name, limit)?;
-    if (first.code != 150 && first.code != 125) {
+    if first.code != 150 && first.code != 125 {
       return Err(refusal(first.code, first.text));
     }
     return Ok((c3, smb.Part { data: bytes, size: size }));
@@ -656,9 +656,9 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
 pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(), string] {
   return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let now = c;
-    if (offset > 0i64) {
+    if offset > 0i64 {
       let (c1, from) = ask(c, "REST " + offset.to_string())?;
-      if (from.code != 350) {
+      if from.code != 350 {
         return Err(refusal(from.code, from.text));
       }
       now = c1;
@@ -669,13 +669,13 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(),
       let closed = tcp_close(sock);
       return Err(asked.err().unwrap_or(""));
     };
-    if (first.code != 150 && first.code != 125) {
+    if first.code != 150 && first.code != 125 {
       let closed = tcp_close(sock);
       return Err(refusal(first.code, first.text));
     }
     let sent = on_data(c3, s, sock, (link: Link): Result[(Link, bool), string] => Ok((put(link, data)?, true)))?;
     let (c4, end) = reply(c3)?;
-    if (end.code < 200 || end.code > 299) {
+    if end.code < 200 || end.code > 299 {
       return Err(refusal(end.code, end.text));
     }
     return Ok((c4, true));
@@ -688,14 +688,14 @@ pub function make_dir(s: Server, path: string): Result[(), string] {
 
 // Removes the folder `dir` and all that it holds.
 function emptied(c: Conn, s: Server, dir: string, depth: i32): Result[Conn, string] {
-  if (depth > 64) {
+  if depth > 64 {
     return Err("The folders are too deep.");
   }
   let (c1, entries) = listed(c, s, dir)?;
   let now = c1;
   for e in entries {
     let path = dir + "/" + e.name;
-    now = if (e.dir) { emptied(now, s, path, depth + 1)? } else { done(now, "DELE " + path)? };
+    now = if e.dir { emptied(now, s, path, depth + 1)? } else { done(now, "DELE " + path)? };
   }
   return done(now, "RMD " + dir);
 }
@@ -704,7 +704,7 @@ function emptied(c: Conn, s: Server, dir: string, depth: i32): Result[Conn, stri
 pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
   return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let name = full(s, path);
-    let after = if (dir) { emptied(c, s, name, 0)? } else { done(c, "DELE " + name)? };
+    let after = if dir { emptied(c, s, name, 0)? } else { done(c, "DELE " + name)? };
     return Ok((after, true));
   }));
 }
@@ -712,7 +712,7 @@ pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
 pub function rename(s: Server, from: string, to: string): Result[(), string] {
   return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let (c1, found) = ask(c, "RNFR " + full(s, from))?;
-    if (found.code != 350) {
+    if found.code != 350 {
       return Err(refusal(found.code, found.text));
     }
     return Ok((done(c1, "RNTO " + full(s, to))?, true));

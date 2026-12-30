@@ -125,7 +125,7 @@ function append(t: Tree, kind: i32, a: i32, b: i32, line: i32, sc: i32, ec: i32)
   let last = get(t, p, F_LAST);
   let n = t.n.append(kind).append(p).append(NONE).append(NONE).append(NONE).append(last).append(a).append(b);
   n = n.append(NONE).append(NONE).append(0).append(0).append(line).append(sc).append(line).append(ec);
-  if (last == NONE) {
+  if last == NONE {
     n = n.with(p * NF + F_FIRST, x);
   } else {
     n = n.with(last * NF + F_NEXT, x);
@@ -197,7 +197,7 @@ pub function (t: Tree) set_extra(x: i32, a: i32, b: i32): Tree {
 pub function (t: Tree) add_text(a: i32, line: i32, sc: i32, ec: i32): Tree {
   let end = buf_len(t.b);
   let last = get(t, t.open, F_LAST);
-  if (last != NONE && get(t, last, F_KIND) == TEXT) {
+  if last != NONE && get(t, last, F_KIND) == TEXT {
     return set(set(t, last, F_LIT_END, end), last, F_EC, ec);
   }
   return append(t, TEXT, a, end, line, sc, ec);
@@ -245,7 +245,7 @@ pub function (t: Tree) has_extra(x: i32): bool {
 // The title of a link or the info string of a code block, or "".
 pub function (t: Tree) extra(x: i32): [u8] {
   let a = get(t, x, F_EXTRA);
-  if (a == NONE) {
+  if a == NONE {
     return t.text[0:0];
   }
   return t.text[a:get(t, x, F_EXTRA_END)];
@@ -277,18 +277,18 @@ pub struct Step { node: i32, exit: bool }
 // at the end.
 pub function (t: Tree) step(s: Step): Step {
   let x = s.node;
-  if (!s.exit && !is_leaf(t.kind(x))) {
+  if !s.exit && !is_leaf(t.kind(x)) {
     let f = t.first(x);
-    if (f == NONE) {
+    if f == NONE {
       return Step { node: x, exit: true };
     }
     return Step { node: f, exit: false };
   }
-  if (x == 0) {
+  if x == 0 {
     return Step { node: NONE, exit: true };
   }
   let n = t.next(x);
-  if (n != NONE) {
+  if n != NONE {
     return Step { node: n, exit: false };
   }
   return Step { node: t.parent(x), exit: true };

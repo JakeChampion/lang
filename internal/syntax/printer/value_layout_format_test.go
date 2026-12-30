@@ -9,27 +9,27 @@ func TestFormatKeepsValueLayout(t *testing.T) {
 		{"match and if with comments", `enum Shape { Circle(f64), Square(f64), Rect(f64, f64), Empty }
 
 function area(s: Shape, k: i32): f64 {
-  let a = match (s) {
+  let a = match s {
     // round
     Circle(r) => 3.14159 * r * r,
     Square(w) => w * w,
     Rect(w, h) => w * h,  // two sides
     Empty => 0.0,
   };
-  let b = if (k > 0) {
+  let b = if k > 0 {
     let t = a * 2.0;
     t + 1.0
   } else {
     a
   };
-  let c = match (k) { 0 => 1.0, _ => 2.0 };
+  let c = match k { 0 => 1.0, _ => 2.0 };
   return a + b + c;
 }
 `},
 		{"or-pattern group and guard", `enum Op { Add, Sub, Mul, Div }
 
 function rank(o: Op, n: i32): i32 {
-  return match (o) {
+  return match o {
     Add | Sub => 1,
     Mul when n > 0 => 2,
     _ => 3,
@@ -37,14 +37,14 @@ function rank(o: Op, n: i32): i32 {
 }
 `},
 		{"arms that share a line", `function pick(k: i32): i32 {
-  return match (k) {
+  return match k {
     0 => 10, 1 => 11,
     _ => 12,
   };
 }
 `},
 		{"block-bodied arm", `function grow(k: i32): i32 {
-  let v = match (k) {
+  let v = match k {
     0 => {
       let z = k + 1;
       // doubled
@@ -58,8 +58,8 @@ function rank(o: Op, n: i32): i32 {
 		{"nested value match", `enum Shape { Circle(f64), Square(f64) }
 
 function size(s: Shape, k: i32): f64 {
-  return match (s) {
-    Circle(r) => match (k) {
+  return match s {
+    Circle(r) => match k {
       0 => r,
       _ => r * 2.0,
     },
@@ -68,9 +68,9 @@ function size(s: Shape, k: i32): f64 {
 }
 `},
 		{"else-if chain", `function sign(k: i32): i32 {
-  let s = if (k > 0) {
+  let s = if k > 0 {
     1
-  } else if (k < 0) {
+  } else if k < 0 {
     -1
   } else {
     0
@@ -88,16 +88,16 @@ function size(s: Shape, k: i32): f64 {
 }
 `},
 		{"one line", `function pick(k: i32, o: Option[i32]): i32 {
-  let a = match (k) { 0 => 1, _ => 2 };
-  let b = if (k > 0) { let t = k * 2; t + 1 } else { k };
+  let a = match k { 0 => 1, _ => 2 };
+  let b = if k > 0 { let t = k * 2; t + 1 } else { k };
   let c = if let Some(x) = o { x } else { 0 };
   return a + b + c;
 }
 `},
 		{"scrutinee on several lines", `function pick(k: i32): i32 {
-  let d = match (pick(
+  let d = match pick(
     k,
-  )) { 0 => 1, _ => 2 };
+  ) { 0 => 1, _ => 2 };
   return d;
 }
 `},
@@ -120,7 +120,7 @@ function two(a: Option[i32], b: Option[i32]): i32 {
 }
 
 function arm(x: Shape): Result[i32, string] {
-  return match (x) {
+  return match x {
     Shape.Dot => Err("dot"),
     _ => {
       let Shape.Circle(c) | Shape.Square(c) = x else {

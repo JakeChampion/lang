@@ -89,7 +89,7 @@ impl error.Error for PacketError {}
 impl cmp.Display for PacketError {}
 
 pub function (e: PacketError) message(): string {
-  match (e) {
+  match e {
     BadArg => {
       return "bad Opus packet argument";
     },
@@ -108,7 +108,7 @@ pub function (e: PacketError) to_string(): string {
 
 // The libopus error number.
 pub function (e: PacketError) code(): i32 {
-  match (e) {
+  match e {
     BadArg => {
       return 0 - 1;
     },
@@ -142,10 +142,10 @@ pub enum Mode { Silk, Hybrid, Celt }
 
 pub function mode(toc: u8): Mode {
   let t = toc as i32;
-  if ((t & 128) != 0) {
+  if (t & 128) != 0 {
     return Celt;
   }
-  if ((t & 96) == 96) {
+  if (t & 96) == 96 {
     return Hybrid;
   }
   return Silk;
@@ -153,15 +153,15 @@ pub function mode(toc: u8): Mode {
 
 pub function bandwidth(toc: u8): i32 {
   let t = toc as i32;
-  if ((t & 128) != 0) {
+  if (t & 128) != 0 {
     let bw = MEDIUMBAND + (t >> 5 & 3);
-    if (bw == MEDIUMBAND) {
+    if bw == MEDIUMBAND {
       return NARROWBAND;
     }
     return bw;
   }
-  if ((t & 96) == 96) {
-    if ((t & 16) != 0) {
+  if (t & 96) == 96 {
+    if (t & 16) != 0 {
       return FULLBAND;
     }
     return SUPERWIDEBAND;
@@ -176,17 +176,17 @@ pub function stereo(toc: u8): bool {
 // The samples in one frame at `rate` samples a second.
 pub function samples_per_frame(toc: u8, rate: i32): i32 {
   let t = toc as i32;
-  if ((t & 128) != 0) {
+  if (t & 128) != 0 {
     return (rate << (t >> 3 & 3)) / 400;
   }
-  if ((t & 96) == 96) {
-    if ((t & 8) != 0) {
+  if (t & 96) == 96 {
+    if (t & 8) != 0 {
       return rate / 50;
     }
     return rate / 100;
   }
   let size = t >> 3 & 3;
-  if (size == 3) {
+  if size == 3 {
     return rate * 60 / 1000;
   }
   return (rate << size) / 100;
@@ -194,17 +194,17 @@ pub function samples_per_frame(toc: u8, rate: i32): i32 {
 
 // The number of frames in a packet.
 pub function frame_count(packet: [u8]): Result[i32, PacketError] {
-  if (packet.len() < 1) {
+  if packet.len() < 1 {
     return Err(BadArg);
   }
   let code = packet[0] as i32 & 3;
-  if (code == 0) {
+  if code == 0 {
     return Ok(1);
   }
-  if (code != 3) {
+  if code != 3 {
     return Ok(2);
   }
-  if (packet.len() < 2) {
+  if packet.len() < 2 {
     return Err(Invalid);
   }
   return Ok(packet[1] as i32 & 63);
@@ -213,10 +213,10 @@ pub function frame_count(packet: [u8]): Result[i32, PacketError] {
 // The samples in a packet at `rate` samples a second. A packet of more than
 // 120 ms is not valid.
 pub function sample_count(packet: [u8], rate: i32): Result[i32, PacketError] {
-  match (frame_count(packet)) {
+  match frame_count(packet) {
     Ok(count) => {
       let samples = count * samples_per_frame(packet[0], rate);
-      if (samples * 25 > rate * 3) {
+      if samples * 25 > rate * 3 {
         return Err(Invalid);
       }
       return Ok(samples);
@@ -243,14 +243,14 @@ pub struct Delimited { packet: u8[], consumed: i32 }
 struct Layout { at: i32, len: i32, sizes: i32[], last: i32, pad: i32 }
 
 function size_at(data: [u8], at: i32, len: i32): (i32, i32) {
-  if (len < 1) {
+  if len < 1 {
     return (-1, -1);
   }
   let first = data[at] as i32;
-  if (first < 252) {
+  if first < 252 {
     return (first, 1);
   }
-  if (len < 2) {
+  if len < 2 {
     return (-1, -1);
   }
   return (4 * (data[at + 1] as i32) + first, 2);
@@ -258,7 +258,7 @@ function size_at(data: [u8], at: i32, len: i32): (i32, i32) {
 
 // Code 1: two frames of one size.
 function layout_two_same(len: i32): Result[Layout, PacketError] {
-  if ((len & 1) != 0) {
+  if (len & 1) != 0 {
     return Err(Invalid);
   }
   return Ok(Layout { at: 1, len: len, sizes: [len / 2], last: len / 2, pad: 0 });
@@ -268,7 +268,7 @@ function layout_two_same(len: i32): Result[Layout, PacketError] {
 function layout_two(data: [u8], len: i32): Result[Layout, PacketError] {
   let (size, bytes) = size_at(data, 1, len);
   let left = len - bytes;
-  if (size < 0 || size > left) {
+  if size < 0 || size > left {
     return Err(Invalid);
   }
   return Ok(Layout { at: 1 + bytes, len: left, sizes: [size], last: left - size, pad: 0 });
@@ -279,15 +279,15 @@ function layout_two(data: [u8], len: i32): Result[Layout, PacketError] {
 function padding_at(data: [u8], own at: i32, own len: i32): Result[(i32, i32, i32), PacketError] {
   let pad = 0;
   let p = 255;
-  while (p == 255) {
-    if (len <= 0) {
+  while p == 255 {
+    if len <= 0 {
       return Err(Invalid);
     }
     p = data[at] as i32;
     at += 1;
     len -= 1;
     let tmp = p;
-    if (p == 255) {
+    if p == 255 {
       tmp = 254;
     }
     len -= tmp;
@@ -305,14 +305,14 @@ function sizes_at(data: [u8], own l: Layout, count: i32): Result[Layout, PacketE
   for i in 0..count - 1 {
     let (size, bytes) = size_at(data, at, len);
     len -= bytes;
-    if (size < 0 || size > len) {
+    if size < 0 || size > len {
       return Err(Invalid);
     }
     at += bytes;
     last = last - bytes - size;
     sizes = sizes.append(size);
   }
-  if (last < 0) {
+  if last < 0 {
     return Err(Invalid);
   }
   return Ok(Layout { ...l, at: at, len: len, sizes: sizes, last: last });
@@ -320,17 +320,17 @@ function sizes_at(data: [u8], own l: Layout, count: i32): Result[Layout, PacketE
 
 // Code 3: the count byte, the padding length, and the frame sizes.
 function layout_many(data: [u8], len: i32, framesize: i32): Result[Layout, PacketError] {
-  if (len < 1) {
+  if len < 1 {
     return Err(Invalid);
   }
   let ch = data[1] as i32;
   let count = ch & 63;
-  if (count <= 0 || framesize * count > 5760) {
+  if count <= 0 || framesize * count > 5760 {
     return Err(Invalid);
   }
   let l = Layout { at: 2, len: len - 1, sizes: [], last: 0, pad: 0 };
-  if ((ch & 64) != 0) {
-    match (padding_at(data, l.at, l.len)) {
+  if (ch & 64) != 0 {
+    match padding_at(data, l.at, l.len) {
       Ok((at, left, pad)) => {
         l = Layout { ...l, at: at, len: left, pad: pad };
       },
@@ -339,10 +339,10 @@ function layout_many(data: [u8], len: i32, framesize: i32): Result[Layout, Packe
       }
     }
   }
-  if (l.len < 0) {
+  if l.len < 0 {
     return Err(Invalid);
   }
-  if ((ch & 128) != 0) {
+  if (ch & 128) != 0 {
     return sizes_at(data, l, count);
   }
   return same_sizes(l, count);
@@ -351,7 +351,7 @@ function layout_many(data: [u8], len: i32, framesize: i32): Result[Layout, Packe
 // The sizes of `count` frames of one size in the bytes that are left.
 function same_sizes(own l: Layout, count: i32): Result[Layout, PacketError] {
   let size = l.len / count;
-  if (size * count != l.len) {
+  if size * count != l.len {
     return Err(Invalid);
   }
   let sizes: i32[] = [];
@@ -364,13 +364,13 @@ function same_sizes(own l: Layout, count: i32): Result[Layout, PacketError] {
 function layout(data: [u8]): Result[Layout, PacketError] {
   let len = data.len() - 1;
   let code = data[0] as i32 & 3;
-  if (code == 1) {
+  if code == 1 {
     return layout_two_same(len);
   }
-  if (code == 2) {
+  if code == 2 {
     return layout_two(data, len);
   }
-  if (code == 3) {
+  if code == 3 {
     return layout_many(data, len, samples_per_frame(data[0], 48000));
   }
   return Ok(Layout { at: 1, len: len, sizes: [], last: len, pad: 0 });
@@ -379,24 +379,24 @@ function layout(data: [u8]): Result[Layout, PacketError] {
 // Read frame sizes without inferring the final size from the input length.
 // The remaining bytes can contain other streams.
 function delimited_many(data: [u8]): Result[(Layout, i32, bool), PacketError] {
-  if (data.len() < 2) {
+  if data.len() < 2 {
     return Err(Invalid);
   }
   let flags = data[1] as i32;
   let count = flags & 63;
-  if (count == 0 || samples_per_frame(data[0], 48000) * count > 5760) {
+  if count == 0 || samples_per_frame(data[0], 48000) * count > 5760 {
     return Err(Invalid);
   }
   let l = Layout { at: 2, len: data.len() - 2, sizes: [], last: 0, pad: 0 };
-  if ((flags & 64) != 0) {
+  if (flags & 64) != 0 {
     let (at, left, pad) = padding_at(data, l.at, l.len)?;
     l = Layout { ...l, at: at, len: left, pad: pad };
   }
-  if (l.len < 0) {
+  if l.len < 0 {
     return Err(Invalid);
   }
   let cbr = (flags & 128) == 0;
-  if (!cbr) {
+  if !cbr {
     l = sizes_at(data, l, count)?;
   }
   return Ok((l, count, cbr));
@@ -405,13 +405,13 @@ function delimited_many(data: [u8]): Result[(Layout, i32, bool), PacketError] {
 function delimited_layout(data: [u8]): Result[(Layout, i32, bool), PacketError] {
   let len = data.len() - 1;
   let code = data[0] as i32 & 3;
-  if (code == 3) {
+  if code == 3 {
     return delimited_many(data);
   }
-  if (code == 2) {
+  if code == 2 {
     return Ok((layout_two(data, len)?, 2, false));
   }
-  return Ok((Layout { at: 1, len: len, sizes: [], last: len, pad: 0 }, if (code == 1) { 2 } else { 1 }, code == 1));
+  return Ok((Layout { at: 1, len: len, sizes: [], last: len, pad: 0 }, if code == 1 { 2 } else { 1 }, code == 1));
 }
 
 function strip_delimiter(data: [u8], at: i32, bytes: i32, consumed: i32): Delimited {
@@ -426,22 +426,22 @@ function strip_delimiter(data: [u8], at: i32, bytes: i32, consumed: i32): Delimi
 }
 
 pub function parse_delimited(data: [u8]): Result[Delimited, PacketError] {
-  if (data.len() == 0) {
+  if data.len() == 0 {
     return Err(Invalid);
   }
   let (l, count, cbr) = delimited_layout(data)?;
   let (size, bytes) = size_at(data, l.at, l.len);
-  if (size < 0 || size > l.len - bytes) {
+  if size < 0 || size > l.len - bytes {
     return Err(Invalid);
   }
   let payload = size;
-  if (cbr) {
+  if cbr {
     payload = size * count;
-    if (payload > l.len - bytes) {
+    if payload > l.len - bytes {
       return Err(Invalid);
     }
   } else {
-    if (bytes + size > l.last) {
+    if bytes + size > l.last {
       return Err(Invalid);
     }
     for previous in l.sizes {
@@ -453,13 +453,13 @@ pub function parse_delimited(data: [u8]): Result[Delimited, PacketError] {
 }
 
 pub function parse(data: [u8]): Result[Packet, PacketError] {
-  if (data.len() == 0) {
+  if data.len() == 0 {
     return Err(Invalid);
   }
-  match (layout(data)) {
+  match layout(data) {
     Ok(l) => {
       // The size of the last frame is not in the packet, so check it here.
-      if (l.last > 1275) {
+      if l.last > 1275 {
         return Err(Invalid);
       }
       let at = l.at;
@@ -488,7 +488,7 @@ pub function parse(data: [u8]): Result[Packet, PacketError] {
 ```fern
 <<write>>=
 function put_size(own out: u8[], size: i32): u8[] {
-  if (size < 252) {
+  if size < 252 {
     return out.append(size as u8);
   }
   let first: i32 = 252 + (size & 3);
@@ -496,7 +496,7 @@ function put_size(own out: u8[], size: i32): u8[] {
 }
 
 function big(size: i32): i32 {
-  if (size >= 252) {
+  if size >= 252 {
     return 1;
   }
   return 0;
@@ -506,7 +506,7 @@ function big(size: i32): i32 {
 // valid.
 function frames_valid(toc: u8, frames: [u8[]]): bool {
   for f in frames {
-    if (f.len() > 1275) {
+    if f.len() > 1275 {
       return false;
     }
   }
@@ -519,12 +519,12 @@ function short_header(base: i32, frames: [u8[]], max: i32): Result[(u8[], i32), 
   let len0 = frames[0].len();
   let out: u8[] = [];
   let tot = 0;
-  if (frames.len() == 1) {
+  if frames.len() == 1 {
     tot = len0 + 1;
     out = [base as u8];
-  } else if (frames.len() == 2) {
+  } else if frames.len() == 2 {
     let len1 = frames[1].len();
-    if (len1 == len0) {
+    if len1 == len0 {
       tot = 2 * len0 + 1;
       out = [(base | 1) as u8];
     } else {
@@ -532,7 +532,7 @@ function short_header(base: i32, frames: [u8[]], max: i32): Result[(u8[], i32), 
       out = put_size([(base | 2) as u8], len0);
     }
   }
-  if (tot > max) {
+  if tot > max {
     return Err(BufferTooSmall);
   }
   return Ok((out, tot));
@@ -540,7 +540,7 @@ function short_header(base: i32, frames: [u8[]], max: i32): Result[(u8[], i32), 
 
 function sizes_differ(frames: [u8[]]): bool {
   for f in frames {
-    if (f.len() != frames[0].len()) {
+    if f.len() != frames[0].len() {
       return true;
     }
   }
@@ -550,7 +550,7 @@ function sizes_differ(frames: [u8[]]): bool {
 // The size of the code 3 packet of `frames` with no padding.
 function long_size(frames: [u8[]], vbr: bool): i32 {
   let count = frames.len();
-  if (!vbr) {
+  if !vbr {
     return count * frames[0].len() + 2;
   }
   let tot = 2 + frames[count - 1].len();
@@ -576,25 +576,25 @@ function long_header(base: i32, frames: [u8[]], max: i32, pad: bool): Result[u8[
   let count = frames.len();
   let vbr = sizes_differ(frames);
   let tot = long_size(frames, vbr);
-  if (tot > max) {
+  if tot > max {
     return Err(BufferTooSmall);
   }
   let flags = count;
-  if (vbr) {
+  if vbr {
     flags = count | 128;
   }
   let amount = 0;
-  if (pad) {
+  if pad {
     amount = max - tot;
   }
-  if (amount != 0) {
+  if amount != 0 {
     flags |= 64;
   }
   let out = [(base | 3) as u8, flags as u8];
-  if (amount != 0) {
+  if amount != 0 {
     out = put_padding(out, amount);
   }
-  if (vbr) {
+  if vbr {
     for i in 0..count - 1 {
       out = put_size(out, frames[i].len());
     }
@@ -605,13 +605,13 @@ function long_header(base: i32, frames: [u8[]], max: i32, pad: bool): Result[u8[
 // The packet of `frames` with the TOC `toc`, in at most `max` bytes. With
 // `pad`, the packet is padded to `max` bytes.
 pub function write(toc: u8, frames: [u8[]], max: i32, pad: bool): Result[u8[], PacketError] {
-  if (frames.len() == 0) {
+  if frames.len() == 0 {
     return Err(BadArg);
   }
-  if (!frames_valid(toc, frames)) {
+  if !frames_valid(toc, frames) {
     return Err(Invalid);
   }
-  match (header(toc as i32 & 252, frames, max, pad)) {
+  match header(toc as i32 & 252, frames, max, pad) {
     Ok(head) => {
       return Ok(with_frames(head, frames, max, pad));
     },
@@ -623,9 +623,9 @@ pub function write(toc: u8, frames: [u8[]], max: i32, pad: bool): Result[u8[], P
 
 // The header of the smallest code for `frames`, or of code 3 with padding.
 function header(base: i32, frames: [u8[]], max: i32, pad: bool): Result[u8[], PacketError] {
-  match (short_header(base, frames, max)) {
+  match short_header(base, frames, max) {
     Ok((head, tot)) => {
-      if (frames.len() > 2 || pad && tot < max) {
+      if frames.len() > 2 || pad && tot < max {
         return long_header(base, frames, max, pad);
       }
       return Ok(head);
@@ -643,7 +643,7 @@ function with_frames(own out: u8[], frames: [u8[]], max: i32, pad: bool): u8[] {
       out = out.append(b);
     }
   }
-  while (pad && out.len() < max) {
+  while pad && out.len() < max {
     out = out.append(0u8);
   }
   return out;
@@ -651,17 +651,17 @@ function with_frames(own out: u8[], frames: [u8[]], max: i32, pad: bool): u8[] {
 
 // `packet` padded to `len` bytes.
 pub function pad(packet: [u8], len: i32): Result[u8[], PacketError] {
-  if (packet.len() < 1 || packet.len() > len) {
+  if packet.len() < 1 || packet.len() > len {
     return Err(BadArg);
   }
-  if (packet.len() == len) {
+  if packet.len() == len {
     let same: u8[] = [];
     for b in packet {
       same = same.append(b);
     }
     return Ok(same);
   }
-  match (parse(packet)) {
+  match parse(packet) {
     Ok(p) => {
       return write(p.toc, p.frames, len, true);
     },

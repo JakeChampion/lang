@@ -84,7 +84,7 @@ pub function (decoder: Decoder) block_size(input: [u8], limits: pcm.Limits): Res
 
 pub function (own decoder: Decoder) decode_packet_into(input: [u8], own output: f32[], limits: pcm.Limits): Result[(Decoder, Frame), pcm.AudioError] {
   let frames = decoder.packet_frames(input, limits)?;
-  if (output.len() < frames * decoder.info.channels) {
+  if output.len() < frames * decoder.info.channels {
     return Err(pcm.Buffer);
   }
   let Decoder { info, config, previous, scratch, delay, spectra, floors, curve, lists } = decoder;

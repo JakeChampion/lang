@@ -71,11 +71,11 @@ pub function event(e: android.Event): Option[Command] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind == SEEK_TO) {
+  if kind == SEEK_TO {
     return Some(SeekTo(arg as i64));
   }
   let plain = [Play, Hold, Next, Previous, End];
-  if (kind < PLAY || kind > STOP) {
+  if kind < PLAY || kind > STOP {
     return None;
   }
   return Some(plain[kind - PLAY]);
@@ -155,7 +155,7 @@ function attach(e: jni.Env, c: bindings.Classes, activity: bindings.Context, ses
 // is None when Android gives no session.
 pub function new(ctx: usize, class: string, tag: string): Option[Session] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, FRAME)) {
+  if !jni.push_local_frame(e, FRAME) {
     return None;
   }
   defer end_frame(e);
@@ -167,10 +167,10 @@ pub function new(ctx: usize, class: string, tag: string): Option[Session] {
   let Ok(session) = c.media_session.new(e, activity, tag) else {
     return None;
   };
-  if (session.is_null()) {
+  if session.is_null() {
     return None;
   }
-  match (attach(e, c, activity, session, class)) {
+  match attach(e, c, activity, session, class) {
     Ok(s) => {
       return Some(s);
     },
@@ -190,11 +190,11 @@ const ART_SIDE: i32 = 320;
 function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadata_Builder, img: draw.Image): Result[(), jni.JavaError] {
   let small = img;
   let longest = img.width.max(img.height);
-  if (longest > ART_SIDE) {
+  if longest > ART_SIDE {
     small = img.scaled((img.width * ART_SIDE / longest).max(1), (img.height * ART_SIDE / longest).max(1));
   }
   let n = small.width * small.height;
-  if (n <= 0 || small.pixels.len() < n * 4) {
+  if n <= 0 || small.pixels.len() < n * 4 {
     return Ok(());
   }
   let colors: i32[] = [];
@@ -204,13 +204,13 @@ function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadat
   }
   let array = jni.new_int_array(e, n);
   jni.check(e)?;
-  if (array.is_null()) {
+  if array.is_null() {
     return Ok(());
   }
   jni.set_int_array_region(e, array.ref, 0, colors);
   let config = c.bitmap_config.argb_8888(e)?;
   let picture = c.bitmap.create_bitmap(e, jni.Object { ref: array.ref }, small.width, small.height, config)?;
-  if (picture.is_null()) {
+  if picture.is_null() {
     return Ok(());
   }
   let same = c.media_metadata_builder.put_bitmap(e, builder, bindings.MEDIA_METADATA_METADATA_KEY_ALBUM_ART, picture)?;
@@ -235,7 +235,7 @@ function publish_track(e: jni.Env, c: bindings.Classes, s: Session, title: strin
 // album, its length in ms, and the picture of its album or None.
 pub function set_track(ctx: usize, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): () {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, FRAME)) {
+  if !jni.push_local_frame(e, FRAME) {
     return;
   }
   defer end_frame(e);
@@ -254,8 +254,8 @@ function default_actions(): i64 {
 
 // Gives the session the state of the player, with its default controls.
 pub function set_state(ctx: usize, s: Session, playing: bool, at_ms: i64): () {
-  let state = if (playing) { bindings.PLAYBACK_STATE_STATE_PLAYING } else { bindings.PLAYBACK_STATE_STATE_PAUSED };
-  let rate = if (playing) { 1.0f32 } else { 0.0f32 };
+  let state = if playing { bindings.PLAYBACK_STATE_STATE_PLAYING } else { bindings.PLAYBACK_STATE_STATE_PAUSED };
+  let rate = if playing { 1.0f32 } else { 0.0f32 };
   set_transport(ctx, s, state, at_ms, rate, default_actions());
 }
 
@@ -281,7 +281,7 @@ function publish_state(e: jni.Env, sessions: bindings.MediaSessionClass, builder
 // Adds custom media controls to the published Android playback state.
 pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): () {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, FRAME)) {
+  if !jni.push_local_frame(e, FRAME) {
     return;
   }
   defer end_frame(e);
@@ -308,7 +308,7 @@ pub function token(ctx: usize, s: Session): jni.Global {
   let Ok(local) = sessions.get_session_token(e, session_of(s)) else {
     return jni.Global { ref: 0 as usize };
   };
-  if (local.is_null()) {
+  if local.is_null() {
     return jni.Global { ref: 0 as usize };
   }
   let global = jni.new_global_ref(e, local.ref);

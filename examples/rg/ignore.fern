@@ -40,7 +40,7 @@ pub struct Loaded { m: Matcher, errors: string[] }
 
 // The text of an error from the operating system, as ripgrep writes it.
 pub function os_error(e: IoError): string {
-  match (e) {
+  match e {
     NotFound(_) => {
       return "No such file or directory (os error 2)";
     },
@@ -58,7 +58,7 @@ pub function os_error(e: IoError): string {
 
 // `path` without a leading "./".
 pub function strip_dot(path: string): string {
-  if (path.starts_with("./")) {
+  if path.starts_with("./") {
     return slice_unchecked(path, 2, path.len()).to_owned();
   }
   return path;
@@ -66,10 +66,10 @@ pub function strip_dot(path: string): string {
 
 // `dir` joined with `name`, as Rust's Path::join does it.
 pub function join(dir: string, name: string): string {
-  if (name.starts_with("/") || dir.len() == 0) {
+  if name.starts_with("/") || dir.len() == 0 {
     return name;
   }
-  if (dir.ends_with("/")) {
+  if dir.ends_with("/") {
     return dir + name;
   }
   return dir + "/" + name;
@@ -85,7 +85,7 @@ function is_space(c: u8): bool {
 
 function trim_end(s: string): string {
   let end = s.len();
-  while (end > 0 && is_space(s[end - 1])) {
+  while end > 0 && is_space(s[end - 1]) {
     end -= 1;
   }
   return slice_unchecked(s, 0, end).to_owned();
@@ -94,12 +94,12 @@ function trim_end(s: string): string {
 // Rust trims ignore patterns by Unicode scalar, except for an escaped space.
 function trim_pattern_end(s: string): string {
   let end = s.len();
-  while (end > 0) {
+  while end > 0 {
     let start = utf8.floor_char_boundary(s, end - 1);
     let Some(c) = utf8.codepoint_at(s, start) else {
       break;
     };
-    if (!c.is_whitespace()) {
+    if !c.is_whitespace() {
       break;
     }
     end = start;
@@ -117,21 +117,21 @@ struct Marks { text: string, whitelist: bool, anchored: bool, dir_only: bool }
 
 function marks_of(line: string): Marks {
   let m = Marks { text: line, whitelist: false, anchored: false, dir_only: false };
-  if (line.starts_with("\\!") || line.starts_with("\\#")) {
+  if line.starts_with("\\!") || line.starts_with("\\#") {
     m = Marks { ...m, text: rest(line, 1) };
   } else {
-    if (m.text.starts_with("!")) {
+    if m.text.starts_with("!") {
       m = Marks { ...m, text: rest(m.text, 1), whitelist: true };
     }
-    if (m.text.starts_with("/")) {
+    if m.text.starts_with("/") {
       m = Marks { ...m, text: rest(m.text, 1), anchored: true };
     }
   }
-  if (!m.text.ends_with("/")) {
+  if !m.text.ends_with("/") {
     return m;
   }
   let text = slice_unchecked(m.text, 0, m.text.len() - 1).to_owned();
-  if (text.ends_with("\\")) {
+  if text.ends_with("\\") {
     text = slice_unchecked(text, 0, text.len() - 1).to_owned();
   }
   return Marks { ...m, text: text, dir_only: true };
@@ -141,10 +141,10 @@ function marks_of(line: string): Marks {
 // that ends with `/**` matches what is in the directory only.
 function glob_text(m: Marks): string {
   let actual = m.text;
-  if (!m.anchored && __memchr(m.text, 47, 0) < 0 && !m.text.starts_with("**/") && m.text != "**") {
+  if !m.anchored && __memchr(m.text, 47, 0) < 0 && !m.text.starts_with("**/") && m.text != "**" {
     actual = "**/" + m.text;
   }
-  if (actual.ends_with("/**")) {
+  if actual.ends_with("/**") {
     actual += "/*";
   }
   return actual;
@@ -153,17 +153,17 @@ function glob_text(m: Marks): string {
 // The rule of one line, as the gitignore builder of the ignore crate makes
 // it. A line that starts with `#` or that is empty has no rule.
 function rule_of(raw: string, ci: bool): Result[Option[Rule], string] {
-  if (raw.starts_with("#")) {
+  if raw.starts_with("#") {
     return Ok(None);
   }
-  let line = if (raw.ends_with("\\ ")) { raw } else { trim_pattern_end(raw) };
-  if (line.len() == 0) {
+  let line = if raw.ends_with("\\ ") { raw } else { trim_pattern_end(raw) };
+  if line.len() == 0 {
     return Ok(None);
   }
   let m = marks_of(line);
   let actual = glob_text(m);
   let opts = glob.GlobOptions { literal_separator: true, backslash_escape: true, case_insensitive: ci };
-  match (glob.compile(actual, opts)) {
+  match glob.compile(actual, opts) {
     Ok(g) => {
       return Ok(Some(Rule { glob: g, whitelist: m.whitelist, dir_only: m.dir_only, original: line, actual: actual, ci: ci }));
     },
@@ -175,16 +175,16 @@ function rule_of(raw: string, ci: bool): Result[Option[Rule], string] {
 
 // Ignore files report the line number. Command-line overrides use line zero.
 function add_line(l: Loaded, raw: string, ci: bool, file: string, line: i32): Loaded {
-  match (rule_of(raw, ci)) {
+  match rule_of(raw, ci) {
     Ok(Some(r)) => {
-      let ignores = if (r.whitelist) { l.m.ignores } else { l.m.ignores + 1 };
+      let ignores = if r.whitelist { l.m.ignores } else { l.m.ignores + 1 };
       return Loaded { ...l, m: Matcher { ...l.m, rules: l.m.rules.append(r), ignores: ignores } };
     },
     Ok(None()) => {
       return l;
     },
     Err(why) => {
-      let message = if (line > 0) { f"{file}: line {line}: {why}" } else { why };
+      let message = if line > 0 { f"{file}: line {line}: {why}" } else { why };
       return Loaded { ...l, errors: l.errors.append(message) };
     }
   }
@@ -195,12 +195,12 @@ function add_text(l: Loaded, text: string, ci: bool, file: string): Loaded {
   let out = l;
   let start = 0;
   let n = 1;
-  while (start < text.len()) {
+  while start < text.len() {
     let end = __memchr(text, 10, start);
-    if (end < 0) {
+    if end < 0 {
       end = text.len();
     }
-    let stop = if (end > start && text[end - 1] == b'\r') { end - 1 } else { end };
+    let stop = if end > start && text[end - 1] == b'\r' { end - 1 } else { end };
     out = add_line(out, slice_unchecked(text, start, stop).to_owned(), ci, file, n);
     start = end + 1;
     n += 1;
@@ -227,7 +227,7 @@ pub function parse(root: string, text: string, ci: bool, file: string): Loaded {
 // Keep earlier rules and diagnostics. The walker suppresses a lone I/O
 // diagnostic for an automatically discovered file.
 function parse_file_bytes(root: string, bytes: u8[], ci: bool, file: string): Loaded {
-  match (utf8.from_bytes(bytes)) {
+  match utf8.from_bytes(bytes) {
     Ok(text) => {
       return parse(root, text, ci, file);
     },
@@ -235,14 +235,14 @@ function parse_file_bytes(root: string, bytes: u8[], ci: bool, file: string): Lo
       let line = 1;
       let start = 0;
       for i in 0..e.offset {
-        if (bytes[i] == b'\n') {
+        if bytes[i] == b'\n' {
           start = i + 1;
           line += 1;
         }
       }
       let prefix = unsafe { string_from_bytes_unchecked(bytes.slice(0, start)) };
       let l = parse(root, prefix, ci, file);
-      if (l.errors.len() > 0) {
+      if l.errors.len() > 0 {
         return Loaded { ...l, errors: l.errors.append(f"{file}: line {line}: stream did not contain valid UTF-8") };
       }
       return l;
@@ -252,7 +252,7 @@ function parse_file_bytes(root: string, bytes: u8[], ci: bool, file: string): Lo
 
 // The globset diagnostics for these ignore rules.
 pub function (m: Matcher) glob_logs(): (i32, string)[] {
-  if (m.rules.len() == 0) {
+  if m.rules.len() == 0 {
     return [];
   }
   let globs: string[] = [];
@@ -269,12 +269,12 @@ pub function (m: Matcher) glob_logs(): (i32, string)[] {
 function (m: Matcher) described_rule(path: string, is_dir: bool): (i32, string) {
   let p = m.strip(path);
   let k = m.rules.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let r = m.rules[k];
-    if ((!r.dir_only || is_dir) && r.glob.matches(p)) {
-      let from = if (m.file == "") { "None" } else { "Some(" + logs.quoted(m.file, true) + ")" };
+    if (!r.dir_only || is_dir) && r.glob.matches(p) {
+      let from = if m.file == "" { "None" } else { "Some(" + logs.quoted(m.file, true) + ")" };
       let text = "Glob { from: " + from + ", original: " + logs.quoted(r.original) + ", actual: " + logs.quoted(r.actual) + f", is_whitelist: {r.whitelist}, is_only_dir: {r.dir_only} " + "}";
-      return (if (r.whitelist) { KEEP } else { IGNORE }, text);
+      return (if r.whitelist { KEEP } else { IGNORE }, text);
     }
     k -= 1;
   }
@@ -283,33 +283,33 @@ function (m: Matcher) described_rule(path: string, is_dir: bool): (i32, string) 
 
 pub function (m: Matcher) described(path: string, is_dir: bool): (i32, string) {
   let (v, text) = m.described_rule(path, is_dir);
-  return if (v == NONE) { (NONE, "") } else { (v, "Gitignore(" + text + ")") };
+  return if v == NONE { (NONE, "") } else { (v, "Gitignore(" + text + ")") };
 }
 
 function (m: Matcher) described_override(path: string, is_dir: bool): (i32, string) {
-  if (m.rules.len() == 0) {
+  if m.rules.len() == 0 {
     return (NONE, "");
   }
   let (v, rule) = m.described_rule(path, is_dir);
-  if (v == NONE) {
-    if (m.ignores > 0 && !is_dir) {
+  if v == NONE {
+    if m.ignores > 0 && !is_dir {
       return (IGNORE, "Ignore(IgnoreMatch(Override(Glob(UnmatchedIgnore))))");
     }
     return (NONE, "");
   }
   let text = "IgnoreMatch(Override(Glob(Matched(" + rule + "))))";
-  return if (v == IGNORE) { (KEEP, "Whitelist(" + text + ")") } else { (IGNORE, "Ignore(" + text + ")") };
+  return if v == IGNORE { (KEEP, "Whitelist(" + text + ")") } else { (IGNORE, "Ignore(" + text + ")") };
 }
 
 // `path` relative to the root of the matcher, as the ignore crate strips
 // it: by bytes, and only when the path has a `/`.
 function (m: Matcher) strip(path: string): string {
   let p = strip_dot(path);
-  if (m.root == "." || __memchr(p, 47, 0) < 0 || !p.starts_with(m.root)) {
+  if m.root == "." || __memchr(p, 47, 0) < 0 || !p.starts_with(m.root) {
     return p;
   }
   let q = rest(p, m.root.len());
-  if (q.starts_with("/")) {
+  if q.starts_with("/") {
     return rest(q, 1);
   }
   return q;
@@ -317,15 +317,15 @@ function (m: Matcher) strip(path: string): string {
 
 // The answer of the last rule that matches `path`.
 pub function (m: Matcher) matched(path: string, is_dir: bool): i32 {
-  if (m.rules.len() == 0) {
+  if m.rules.len() == 0 {
     return NONE;
   }
   let p = m.strip(path);
   let k = m.rules.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let r = m.rules[k];
-    if ((!r.dir_only || is_dir) && r.glob.matches(p)) {
-      return if (r.whitelist) { KEEP } else { IGNORE };
+    if (!r.dir_only || is_dir) && r.glob.matches(p) {
+      return if r.whitelist { KEEP } else { IGNORE };
     }
     k -= 1;
   }
@@ -343,24 +343,24 @@ pub function overrides(cwd: string, globs: string[], iglobs: string[], ci: bool)
   for g in iglobs {
     l = add_line(l, g, true, "", 0);
   }
-  if (l.errors.len() > 0) {
+  if l.errors.len() > 0 {
     return Err(l.errors[0]);
   }
   return Ok(l.m);
 }
 
 pub function (m: Matcher) override(path: string, is_dir: bool): i32 {
-  if (m.rules.len() == 0) {
+  if m.rules.len() == 0 {
     return NONE;
   }
   let v = m.matched(path, is_dir);
-  if (v == KEEP) {
+  if v == KEEP {
     return IGNORE;
   }
-  if (v == IGNORE) {
+  if v == IGNORE {
     return KEEP;
   }
-  if (m.ignores > 0 && !is_dir) {
+  if m.ignores > 0 && !is_dir {
     return IGNORE;
   }
   return NONE;
@@ -387,7 +387,7 @@ function default_defs(): TypeDef[] {
 
 function find_def(defs: TypeDef[], name: string): i32 {
   for i in 0..defs.len() {
-    if (defs[i].name == name) {
+    if defs[i].name == name {
       return i;
     }
   }
@@ -396,7 +396,7 @@ function find_def(defs: TypeDef[], name: string): i32 {
 
 function add_globs(defs: TypeDef[], name: string, globs: string[]): TypeDef[] {
   let i = find_def(defs, name);
-  if (i < 0) {
+  if i < 0 {
     return defs.append(TypeDef { name: name, globs: globs });
   }
   return defs.with(i, TypeDef { name: name, globs: array_concat(defs[i].globs, globs) });
@@ -411,12 +411,12 @@ function array_concat(a: string[], b: string[]): string[] {
 }
 
 function is_type_name(name: string): bool {
-  if (name == "all" || name.len() == 0) {
+  if name == "all" || name.len() == 0 {
     return false;
   }
   for i in 0..name.len() {
     let c = name[i];
-    if (c >= 128) {
+    if c >= 128 {
       // Rust's Unicode 15.0 alphanumeric property is Alphabetic or Number.
       // These two existing mark ranges gained Alphabetic after that release.
       let pattern = "\\A[[[\\p{Alphabetic}\\p{N}]&&\\p{Age=15.0}]--[\\x{363}-\\x{36F}\\x{1DD3}-\\x{1DE6}]]+\\z";
@@ -425,7 +425,7 @@ function is_type_name(name: string): bool {
       };
       return re.is_match(name);
     }
-    if (!c.is_ascii_alphanumeric()) {
+    if !c.is_ascii_alphanumeric() {
       return false;
     }
   }
@@ -435,13 +435,13 @@ function is_type_name(name: string): bool {
 // --type-add: `name:glob`, or `name:include:a,b`.
 function add_def(defs: TypeDef[], def: string): Result[TypeDef[], string] {
   let parts = def.split(":");
-  if (parts.len() == 2 && parts[0].len() > 0 && parts[1].len() > 0) {
-    if (!is_type_name(parts[0])) {
+  if parts.len() == 2 && parts[0].len() > 0 && parts[1].len() > 0 {
+    if !is_type_name(parts[0]) {
       return Err(INVALID_TYPE);
     }
     return Ok(add_globs(defs, parts[0], [parts[1]]));
   }
-  if (parts.len() != 3 || parts[0].len() == 0 || parts[1] != "include" || parts[2].len() == 0) {
+  if parts.len() != 3 || parts[0].len() == 0 || parts[1] != "include" || parts[2].len() == 0 {
     return Err(INVALID_TYPE);
   }
   return add_include(defs, parts[0], parts[2]);
@@ -449,14 +449,14 @@ function add_def(defs: TypeDef[], def: string): Result[TypeDef[], string] {
 
 // `name:include:a,b`: the globs of the types a and b.
 function add_include(defs: TypeDef[], name: string, types: string): Result[TypeDef[], string] {
-  if (!is_type_name(name)) {
+  if !is_type_name(name) {
     return Err(INVALID_TYPE);
   }
   let updated = defs;
   for t in types.split(",") {
     // The source must exist before the include. A self-include sees earlier additions.
     let i = find_def(defs, t);
-    if (i < 0) {
+    if i < 0 {
       return Err(INVALID_TYPE);
     }
     updated = add_globs(updated, name, updated[i].globs);
@@ -466,7 +466,7 @@ function add_include(defs: TypeDef[], name: string, types: string): Result[TypeD
 
 function without_def(defs: TypeDef[], name: string): TypeDef[] {
   let i = find_def(defs, name);
-  if (i < 0) {
+  if i < 0 {
     return defs;
   }
   for k in i..defs.len() - 1 {
@@ -477,7 +477,7 @@ function without_def(defs: TypeDef[], name: string): TypeDef[] {
 
 function type_glob(pattern: string): Result[glob.Glob, string] {
   let opts = glob.GlobOptions { literal_separator: true, backslash_escape: true, case_insensitive: false };
-  match (glob.compile(pattern, opts)) {
+  match glob.compile(pattern, opts) {
     Ok(g) => {
       return Ok(g);
     },
@@ -501,16 +501,16 @@ pub function build_types(changes: string[]): Result[Types, string] {
   let defs = default_defs();
   let choices: string[] = [];
   for c in changes {
-    if (c.starts_with("add:")) {
+    if c.starts_with("add:") {
       defs = add_def(defs, rest(c, 4))?;
-    } else if (c.starts_with("clear:")) {
+    } else if c.starts_with("clear:") {
       defs = without_def(defs, rest(c, 6));
-    } else if (c == "+all" || c == "-all") {
+    } else if c == "+all" || c == "-all" {
       let sign = c.take(1);
       for d in defs {
         choices = choices.append(sign + d.name);
       }
-    } else if (c.starts_with("+") || c.starts_with("-")) {
+    } else if c.starts_with("+") || c.starts_with("-") {
       choices = choices.append(c);
     }
   }
@@ -520,7 +520,7 @@ pub function build_types(changes: string[]): Result[Types, string] {
     let negated = choice.starts_with("-");
     let name = rest(choice, 1);
     let i = find_def(defs, name);
-    if (i < 0) {
+    if i < 0 {
       return Err("unrecognized file type: " + name);
     }
     selected = selected || !negated;
@@ -547,17 +547,17 @@ pub function (t: Types) glob_logs(): (i32, string)[] {
       ci = ci.append(false);
     }
   }
-  return if (globs.len() == 0) { [] } else { logs.glob_set_logs(globs, true, ci) };
+  return if globs.len() == 0 { [] } else { logs.glob_set_logs(globs, true, ci) };
 }
 
 // A later type selection wins over an earlier one.
 function (t: Types) matching_selection(path: string, is_dir: bool): i32 {
-  if (!is_dir && t.selections.len() > 0) {
+  if !is_dir && t.selections.len() > 0 {
     let name = base_name(path);
     let k = t.selections.len() - 1;
-    while (k >= 0) {
+    while k >= 0 {
       for g in t.selections[k].globs {
-        if (g.matches(name)) {
+        if g.matches(name) {
           return k;
         }
       }
@@ -568,10 +568,10 @@ function (t: Types) matching_selection(path: string, is_dir: bool): i32 {
 }
 
 function (t: Types) selection_verdict(k: i32, is_dir: bool): i32 {
-  if (k >= 0) {
-    return if (t.selections[k].negated) { IGNORE } else { KEEP };
+  if k >= 0 {
+    return if t.selections[k].negated { IGNORE } else { KEEP };
   }
-  return if (!is_dir && t.selected) { IGNORE } else { NONE };
+  return if !is_dir && t.selected { IGNORE } else { NONE };
 }
 
 pub function (t: Types) matched(path: string, is_dir: bool): i32 {
@@ -581,20 +581,20 @@ pub function (t: Types) matched(path: string, is_dir: bool): i32 {
 function (t: Types) described(path: string, is_dir: bool): (i32, string) {
   let k = t.matching_selection(path, is_dir);
   let v = t.selection_verdict(k, is_dir);
-  if (v == NONE) {
+  if v == NONE {
     return (NONE, "");
   }
   let glob = "UnmatchedIgnore";
-  if (k >= 0) {
+  if k >= 0 {
     let d = t.defs[t.selections[k].def_index];
     glob = "Matched { def: FileTypeDef { name: " + logs.quoted(d.name) + ", globs: " + logs.quoted_list(d.globs) + " } }";
   }
-  let kind = if (v == IGNORE) { "Ignore" } else { "Whitelist" };
+  let kind = if v == IGNORE { "Ignore" } else { "Whitelist" };
   return (v, kind + "(IgnoreMatch(Types(Glob(" + glob + "))))");
 }
 
 pub function base_name(path: string): string {
-  if (path.len() == 0) {
+  if path.len() == 0 {
     return path;
   }
   return rest(path, __rmemchr(path, 47, path.len() - 1) + 1);
@@ -635,7 +635,7 @@ pub struct Config {
 pub struct Stack { levels: Level[], base: string }
 
 function exists(path: string): bool {
-  match (stat(path)) {
+  match stat(path) {
     Ok(_) => {
       return true;
     },
@@ -647,7 +647,7 @@ function exists(path: string): bool {
 
 function trimmed(s: string): string {
   let start = 0;
-  while (start < s.len() && is_space(s[start])) {
+  while start < s.len() && is_space(s[start]) {
     start += 1;
   }
   return trim_end(rest(s, start));
@@ -664,20 +664,20 @@ function git_dir(cfg: Config, dir: string): Result[Option[string], string] {
   let Ok(st) = stat(dot_git) else {
     return Ok(Some(dot_git));
   };
-  if (!cfg.require_git || !st.is_file) {
+  if !cfg.require_git || !st.is_file {
     return Ok(Some(dot_git));
   }
   let Some(line) = first_line(dot_git, false)? else {
     return Ok(None);
   };
-  if (!line.starts_with("gitdir: ")) {
+  if !line.starts_with("gitdir: ") {
     return Ok(None);
   }
   let real = rest(line, 8);
   let Some(c) = first_line(join(real, "commondir"), true)? else {
     return Ok(None);
   };
-  if (c.starts_with(".")) {
+  if c.starts_with(".") {
     return Ok(Some(join(real, c)));
   }
   return Ok(Some(c));
@@ -685,13 +685,13 @@ function git_dir(cfg: Config, dir: string): Result[Option[string], string] {
 
 // BufRead::lines validates just this line and strips a CR only before LF.
 function first_line(path: string, optional: bool): Result[Option[string], string] {
-  let reader = match (open_reader(path)) {
+  let reader = match open_reader(path) {
     Ok(r) => r,
-    Err(e) => { return if (optional) { Ok(None) } else { Err(path + ": " + os_error(e)) }; },
+    Err(e) => { return if optional { Ok(None) } else { Err(path + ": " + os_error(e)) }; },
   };
   let result = io.read_line(reader);
   reader.close();
-  let record = match (result) {
+  let record = match result {
     Ok(value) => value,
     Err(InvalidUtf8(_)) => { return Err(path + ": stream did not contain valid UTF-8"); },
     Err(e) => { return Err(path + ": " + os_error(e)); },
@@ -700,9 +700,9 @@ function first_line(path: string, optional: bool): Result[Option[string], string
     return Ok(None);
   };
   let end = line.len();
-  if (line.ends_with("\n")) {
+  if line.ends_with("\n") {
     end -= 1;
-    if (end > 0 && line[end - 1] == b'\r') {
+    if end > 0 && line[end - 1] == b'\r' {
       end -= 1;
     }
   }
@@ -724,10 +724,10 @@ pub const NO_NAMES: Names = Names { rgignore: false, ignore: false, gitignore: f
 // `n` with the entry `name` of the directory. A file system can ignore the
 // case of a name.
 pub function (n: Names) with_entry(name: string): Names {
-  if (!name.starts_with(".")) {
+  if !name.starts_with(".") {
     return n;
   }
-  return match (name.to_lower()) {
+  return match name.to_lower() {
     ".rgignore" => Names { ...n, rgignore: true },
     ".ignore" => Names { ...n, ignore: true },
     ".gitignore" => Names { ...n, gitignore: true },
@@ -737,7 +737,7 @@ pub function (n: Names) with_entry(name: string): Names {
 }
 
 function load_listed(listed: bool, dir: string, name: string, ci: bool): Loaded {
-  return if (listed) { load(dir, join(dir, name), ci) } else { Loaded { m: empty(dir), errors: [] } };
+  return if listed { load(dir, join(dir, name), ci) } else { Loaded { m: empty(dir), errors: [] } };
 }
 
 // The level of `dir` and the message of its ignore files ("" for none).
@@ -748,20 +748,20 @@ pub function level(cfg: Config, dir: string, absolute: bool, names: Names): (Lev
   let dot = empty(dir);
   let git = empty(dir);
   let ex = empty(dir);
-  if (cfg.dot) {
+  if cfg.dot {
     let c = load_listed(names.rgignore, dir, ".rgignore", cfg.ci);
     let d = load_listed(names.ignore, dir, ".ignore", cfg.ci);
     custom = c.m;
     dot = d.m;
     errors = array_concat(array_concat(errors, c.errors), d.errors);
   }
-  if (cfg.vcs) {
+  if cfg.vcs {
     let g = load_listed(names.gitignore, dir, ".gitignore", cfg.ci);
     git = g.m;
     errors = array_concat(errors, g.errors);
   }
-  if (cfg.exclude && names.git) {
-    match (git_dir(cfg, dir)) {
+  if cfg.exclude && names.git {
+    match git_dir(cfg, dir) {
       Ok(Some(gd)) => {
         let x = load(dir, join(gd, "info/exclude"), cfg.ci);
         ex = x.m;
@@ -773,7 +773,7 @@ pub function level(cfg: Config, dir: string, absolute: bool, names: Names): (Lev
       _ => {}
     }
   }
-  let check = if (absolute) { cfg.vcs } else { cfg.vcs || cfg.exclude };
+  let check = if absolute { cfg.vcs } else { cfg.vcs || cfg.exclude };
   let has_git = cfg.require_git && check && names.git && exists(join(dir, ".git"));
   let l = Level { dir: dir, custom: custom, dot: dot, git: git, exclude: ex, has_git: has_git, absolute: absolute };
   return (l, message_of(errors));
@@ -783,16 +783,16 @@ pub function level(cfg: Config, dir: string, absolute: bool, names: Names): (Lev
 // first, and the message of their ignore files ("" for none).
 pub function parents(cfg: Config, root: string): (Stack, string) {
   let none: Level[] = [];
-  if (!cfg.parents && !cfg.vcs && !cfg.exclude && !cfg.global) {
+  if !cfg.parents && !cfg.vcs && !cfg.exclude && !cfg.global {
     return (Stack { levels: none, base: "" }, "");
   }
   let base = paths.canonical(root);
-  if (base == "") {
+  if base == "" {
     return (Stack { levels: none, base: "" }, "");
   }
   let up: string[] = [];
   let at = base;
-  while (at != "/") {
+  while at != "/" {
     at = parent_of(at);
     up = up.append(at);
   }
@@ -802,7 +802,7 @@ pub function parents(cfg: Config, root: string): (Stack, string) {
   for d in dirs {
     let (l, why) = level(cfg, d, true, ALL_NAMES);
     levels = levels.append(l);
-    if (why != "") {
+    if why != "" {
       errors = errors.append(why);
     }
   }
@@ -811,7 +811,7 @@ pub function parents(cfg: Config, root: string): (Stack, string) {
 
 function parent_of(abs: string): string {
   let slash = __rmemchr(abs, 47, abs.len() - 1);
-  if (slash <= 0) {
+  if slash <= 0 {
     return "/";
   }
   return slice_unchecked(abs, 0, slash).to_owned();
@@ -823,7 +823,7 @@ pub function (s: Stack) push(l: Level): Stack {
 
 // The first answer that is not NONE.
 function first(a: i32, b: i32): i32 {
-  return if (a != NONE) { a } else { b };
+  return if a != NONE { a } else { b };
 }
 
 // The answers of one level's four ignore files, in their order of
@@ -833,12 +833,12 @@ struct Found { custom: i32, dot: i32, git: i32, exclude: i32, saw_git: bool }
 function look(f: Found, l: Level, path: string, is_dir: bool, any_git: bool): Found {
   let use_git = any_git && !f.saw_git;
   let custom = l.custom.matched(path, is_dir);
-  if (custom != NONE) {
+  if custom != NONE {
     return Found { ...f, custom: custom };
   }
-  let dot = if (f.dot == NONE) { l.dot.matched(path, is_dir) } else { f.dot };
-  let git = if (use_git && f.git == NONE) { l.git.matched(path, is_dir) } else { f.git };
-  let ex = if (use_git && f.exclude == NONE) { l.exclude.matched(path, is_dir) } else { f.exclude };
+  let dot = if f.dot == NONE { l.dot.matched(path, is_dir) } else { f.dot };
+  let git = if use_git && f.git == NONE { l.git.matched(path, is_dir) } else { f.git };
+  let ex = if use_git && f.exclude == NONE { l.exclude.matched(path, is_dir) } else { f.exclude };
   return Found { custom: custom, dot: dot, git: git, exclude: ex, saw_git: f.saw_git || l.has_git };
 }
 
@@ -847,22 +847,22 @@ function look(f: Found, l: Level, path: string, is_dir: bool, any_git: bool): Fo
 // level.
 function parent_path(s: Stack, path: string): string {
   let dir = strip_dot(s.levels[s.levels.len() - 1].dir);
-  if (!path.starts_with(dir)) {
+  if !path.starts_with(dir) {
     return join(s.base, path);
   }
   let p = rest(path, dir.len());
-  if (p.starts_with("/")) {
+  if p.starts_with("/") {
     p = rest(p, 1);
   }
   return join(s.base, p);
 }
 
 function any_git(s: Stack, cfg: Config): bool {
-  if (!cfg.require_git) {
+  if !cfg.require_git {
     return true;
   }
   for l in s.levels {
-    if (l.has_git) {
+    if l.has_git {
       return true;
     }
   }
@@ -874,25 +874,25 @@ function matched_ignore(s: Stack, cfg: Config, path: string, is_dir: bool): i32 
   let git = any_git(s, cfg);
   let f = Found { custom: NONE, dot: NONE, git: NONE, exclude: NONE, saw_git: false };
   let k = s.levels.len() - 1;
-  while (k >= 0 && !s.levels[k].absolute) {
+  while k >= 0 && !s.levels[k].absolute {
     f = look(f, s.levels[k], path, is_dir, git);
-    if (f.custom != NONE) {
+    if f.custom != NONE {
       return f.custom;
     }
     k -= 1;
   }
-  if (cfg.parents && s.base != "" && k >= 0) {
+  if cfg.parents && s.base != "" && k >= 0 {
     let abs = parent_path(s, path);
-    while (k >= 0) {
+    while k >= 0 {
       f = look(f, s.levels[k], abs, is_dir, git);
-      if (f.custom != NONE) {
+      if f.custom != NONE {
         return f.custom;
       }
       k -= 1;
     }
   }
   let local = first(f.dot, first(f.git, f.exclude));
-  if (local != NONE) {
+  if local != NONE {
     return local;
   }
   return matched_fallback(cfg, path, is_dir, git);
@@ -900,14 +900,14 @@ function matched_ignore(s: Stack, cfg: Config, path: string, is_dir: bool): i32 
 
 // Global rules take precedence over explicit ignore files.
 function matched_fallback(cfg: Config, path: string, is_dir: bool, git: bool): i32 {
-  let global = if (git) { cfg.global_rules.matched(path, is_dir) } else { NONE };
-  if (global != NONE) {
+  let global = if git { cfg.global_rules.matched(path, is_dir) } else { NONE };
+  if global != NONE {
     return global;
   }
   let e = cfg.explicit.len() - 1;
-  while (e >= 0) {
+  while e >= 0 {
     let explicit = cfg.explicit[e].matched(path, is_dir);
-    if (explicit != NONE) {
+    if explicit != NONE {
       return explicit;
     }
     e -= 1;
@@ -926,17 +926,17 @@ function described_ignore(s: Stack, cfg: Config, path: string, is_dir: bool): (i
   let found: (i32, string)[] = [(NONE, ""), (NONE, ""), (NONE, ""), (NONE, "")];
   let saw_git = false;
   let k = s.levels.len() - 1;
-  let abs = if (cfg.parents && s.base != "") { parent_path(s, path) } else { path };
-  while (k >= 0) {
+  let abs = if cfg.parents && s.base != "" { parent_path(s, path) } else { path };
+  while k >= 0 {
     let l = s.levels[k];
-    if (l.absolute && !(cfg.parents && s.base != "")) {
+    if l.absolute && !(cfg.parents && s.base != "") {
       break;
     }
-    let p = if (l.absolute) { abs } else { path };
+    let p = if l.absolute { abs } else { path };
     let use_git = git && !saw_git;
     let ms = [l.custom, l.dot, l.git, l.exclude];
     for i in 0..4 {
-      if (found[i].0 == NONE && (i < 2 || use_git)) {
+      if found[i].0 == NONE && (i < 2 || use_git) {
         found = found.with(i, ms[i].described(p, is_dir));
       }
     }
@@ -944,18 +944,18 @@ function described_ignore(s: Stack, cfg: Config, path: string, is_dir: bool): (i
     k -= 1;
   }
   for f in found {
-    if (f.0 != NONE) {
+    if f.0 != NONE {
       return f;
     }
   }
-  let global = if (git) { cfg.global_rules.described(path, is_dir) } else { (NONE, "") };
-  if (global.0 != NONE) {
+  let global = if git { cfg.global_rules.described(path, is_dir) } else { (NONE, "") };
+  if global.0 != NONE {
     return global;
   }
   let e = cfg.explicit.len() - 1;
-  while (e >= 0) {
+  while e >= 0 {
     let d = cfg.explicit[e].described(path, is_dir);
-    if (d.0 != NONE) {
+    if d.0 != NONE {
       return d;
     }
     e -= 1;
@@ -968,25 +968,25 @@ function described_ignore(s: Stack, cfg: Config, path: string, is_dir: bool): (i
 pub function reason(s: Stack, cfg: Config, path: string, is_dir: bool): (i32, string) {
   let p = strip_dot(path);
   let o = cfg.overrides.described_override(p, is_dir);
-  if (o.0 != NONE) {
+  if o.0 != NONE {
     return o;
   }
   let kept = (NONE, "");
-  if (has_rules(cfg)) {
+  if has_rules(cfg) {
     let m = described_ignore(s, cfg, p, is_dir);
-    if (m.0 == IGNORE) {
+    if m.0 == IGNORE {
       return (IGNORE, "Ignore(IgnoreMatch(" + m.1 + "))");
     }
     kept = m;
   }
   let t = cfg.types.described(p, is_dir);
-  if (t.0 != NONE) {
+  if t.0 != NONE {
     return t;
   }
-  if (kept.0 == NONE && cfg.skip_hidden && base_name(p).starts_with(".")) {
+  if kept.0 == NONE && cfg.skip_hidden && base_name(p).starts_with(".") {
     return (IGNORE, "Ignore(IgnoreMatch(Hidden))");
   }
-  return if (kept.0 == NONE) { kept } else { (kept.0, "Whitelist(IgnoreMatch(" + kept.1 + "))") };
+  return if kept.0 == NONE { kept } else { (kept.0, "Whitelist(IgnoreMatch(" + kept.1 + "))") };
 }
 
 // The answer for an entry of a walk: the -g globs first, then the ignore
@@ -994,22 +994,22 @@ pub function reason(s: Stack, cfg: Config, path: string, is_dir: bool): (i32, st
 pub function verdict(s: Stack, cfg: Config, path: string, is_dir: bool): i32 {
   let p = strip_dot(path);
   let o = cfg.overrides.override(p, is_dir);
-  if (o != NONE) {
+  if o != NONE {
     return o;
   }
   let kept = NONE;
-  if (has_rules(cfg)) {
+  if has_rules(cfg) {
     let m = matched_ignore(s, cfg, p, is_dir);
-    if (m == IGNORE) {
+    if m == IGNORE {
       return m;
     }
     kept = m;
   }
   let t = cfg.types.matched(p, is_dir);
-  if (t != NONE) {
+  if t != NONE {
     return t;
   }
-  if (kept == NONE && cfg.skip_hidden && base_name(p).starts_with(".")) {
+  if kept == NONE && cfg.skip_hidden && base_name(p).starts_with(".") {
     return IGNORE;
   }
   return kept;
@@ -1019,15 +1019,15 @@ pub function verdict(s: Stack, cfg: Config, path: string, is_dir: bool): i32 {
 // $XDG_CONFIG_HOME/git/ignore, or $HOME/.config/git/ignore.
 pub function global_path(): string {
   let home = env("HOME");
-  if (target_os() != "wasi") {
-    if (home.is_none()) {
+  if target_os() != "wasi" {
+    if home.is_none() {
       if let Some(user) = pwdb.user_by_uid(identity.user() as i64) {
         home = Some(user.dir);
       }
     }
   }
   let xdg = env("XDG_CONFIG_HOME").unwrap_or("");
-  let config_dir = if (xdg != "") { Some(xdg) } else { home.map((dir: string): string => join(dir, ".config")) };
+  let config_dir = if xdg != "" { Some(xdg) } else { home.map((dir: string): string => join(dir, ".config")) };
   let configs: string[] = [];
   if let Some(dir) = home {
     configs = configs.append(join(dir, ".gitconfig"));
@@ -1038,12 +1038,12 @@ pub function global_path(): string {
   for c in configs {
     if let Ok(bytes) = read_file_bytes(c) {
       let p = excludes_file(bytes);
-      if (p != "") {
-        return match (home) { Some(dir) => p.replace("~", dir), None => p };
+      if p != "" {
+        return match home { Some(dir) => p.replace("~", dir), None => p };
       }
     }
   }
-  return match (config_dir) { Some(dir) => join(dir, "git/ignore"), None => "" };
+  return match config_dir { Some(dir) => join(dir, "git/ignore"), None => "" };
 }
 
 // The ignore crate matches the setting as bytes and decodes the captured path.
@@ -1053,9 +1053,9 @@ function excludes_file(bytes: u8[]): string {
   };
   // Only ASCII bytes have syntax in the setting. Preserve byte offsets when
   // unrelated lines contain invalid UTF-8 so the captured path can be validated.
-  let text = match (utf8.from_bytes(bytes)) {
+  let text = match utf8.from_bytes(bytes) {
     Ok(valid) => valid,
-    Err(_) => utf8.from_bytes(bytes.map((b: u8): u8 => if (b < 128u8) { b } else { b'!' })).unwrap_or(""),
+    Err(_) => utf8.from_bytes(bytes.map((b: u8): u8 => if b < 128u8 { b } else { b'!' })).unwrap_or(""),
   };
   let Some(captures) = re.captures(text) else {
     return "";
@@ -1069,9 +1069,9 @@ function excludes_file(bytes: u8[]): string {
 pub function global(ci: bool): Loaded {
   let none: string[] = [];
   let path = global_path();
-  match (stat(path)) {
+  match stat(path) {
     Ok(st) => {
-      if (st.is_file) {
+      if st.is_file {
         return load("", path, ci);
       }
     },
@@ -1084,15 +1084,15 @@ pub function global(ci: bool): Loaded {
 pub function explicit_file(path: string): Loaded {
   let none: string[] = [];
   let l = Loaded { m: Matcher { ...empty(""), file: path }, errors: none };
-  let reader = match (open_reader(path)) {
+  let reader = match open_reader(path) {
     Ok(r) => r,
     Err(e) => { return Loaded { ...l, errors: [path + ": " + os_error(e)] }; },
   };
   defer reader.close();
   let lines = io_buffered.byte_line_reader_new(reader, 10, 8192);
   let n = 1;
-  while (true) {
-    let (line, next) = match (lines.next_line_bytes()) {
+  while true {
+    let (line, next) = match lines.next_line_bytes() {
       Ok(pair) => pair,
       Err(e) => { return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: {os_error(e)}") }; },
     };
@@ -1107,7 +1107,7 @@ pub function explicit_file(path: string): Loaded {
     let Ok(text) = utf8.from_bytes(bytes) else {
       return Loaded { ...l, errors: l.errors.append(f"{path}: line {n}: stream did not contain valid UTF-8") };
     };
-    let rule = if (text.ends_with("\n")) { text.remove_suffix("\n").remove_suffix("\r") } else { text };
+    let rule = if text.ends_with("\n") { text.remove_suffix("\n").remove_suffix("\r") } else { text };
     l = add_line(l, rule, false, path, n);
     n += 1;
   }

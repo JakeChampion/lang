@@ -173,14 +173,14 @@ formatter emits.
 Statements end with `;` and group in `{ ... }` blocks. Whitespace
 isn't significant.
 
-- **`if (cond) { ... } else { ... }`** — statement or expression. As an
+- **`if cond { ... } else { ... }`** — statement or expression. As an
   expression it needs the `else`, and each branch is a braced block.
 - **`if let Pat = expr { ... } else { ... }`** — one-arm match; the
   pattern's bindings are in scope for the `then` block only. `Pat` is
   the same grammar `match` arms use, so struct patterns, tuple
   patterns, nested patterns, or-patterns, `@` bindings, literals and
   ranges all work here.
-- **`while (cond) { ... }`** — pre-test loop.
+- **`while cond { ... }`** — pre-test loop.
 - **`for x in expr { ... }`** — foreach over an array, slice, range or
   iterator.
 - **`for Pat in expr { ... }`** — foreach with a destructuring binder,
@@ -195,7 +195,7 @@ isn't significant.
 - **`label: while … `** / **`label: for … `** / **`label: loop …`** —
   a named loop, so a nested `break label` / `continue label` can target
   it instead of the innermost one.
-- **`match (expr) { Pat(b) => { ... }, ... }`** — pattern dispatch,
+- **`match expr { Pat(b) => { ... }, ... }`** — pattern dispatch,
   statement or expression. Arms may carry a `when` guard.
 - **`{ stmt; stmt; value }`** — a block in value position. Its statements
   run first; the final expression, written without a `;`, is its value.

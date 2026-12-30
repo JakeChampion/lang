@@ -15,7 +15,7 @@ function two_reads(held: string, n: i32, m: i32): string {
   };
   let out = "";
   for want in [n, m] {
-    match (io.read_up_to(r, want)) {
+    match io.read_up_to(r, want) {
       Ok(bytes) => {
         out = out + "[" + utf8.from_bytes_lossy(bytes) + "]";
       },

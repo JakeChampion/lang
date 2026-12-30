@@ -3,7 +3,7 @@ import "./util";
 import "std/string";
 
 pub function equal(a: typeinfo.Type, b: typeinfo.Type): bool {
-  match (a) {
+  match a {
     typeinfo.TypeArray(x) => {
       if let typeinfo.TypeArray(y) = b {
         return x.view == y.view && equal(x.elem, y.elem);
@@ -175,7 +175,7 @@ function shaped_named(t: typeinfo.Type): bool {
 
 function shaped_list(ts: typeinfo.Type[]): bool {
   for t in ts {
-    if (!shaped(t, false)) {
+    if !shaped(t, false) {
       return false;
     }
   }
@@ -184,7 +184,7 @@ function shaped_list(ts: typeinfo.Type[]): bool {
 
 function shaped_payloads(ts: typeinfo.Type[]): bool {
   for t in ts {
-    if (!shaped(t, true)) {
+    if !shaped(t, true) {
       return false;
     }
   }
@@ -193,7 +193,7 @@ function shaped_payloads(ts: typeinfo.Type[]): bool {
 
 function own_masks_equal(a: typeinfo.TypeFunc, b: typeinfo.TypeFunc): bool {
   for i in 0..a.param_types.len() {
-    if (typeinfo.fn_own_at(a, i) != typeinfo.fn_own_at(b, i)) {
+    if typeinfo.fn_own_at(a, i) != typeinfo.fn_own_at(b, i) {
       return false;
     }
   }
@@ -206,11 +206,11 @@ function callable_equal(a: typeinfo.TypeFunc, b: typeinfo.TypeFunc): bool {
 }
 
 pub function equal_list(a: typeinfo.Type[], b: typeinfo.Type[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (!equal(a[i], b[i])) {
+    if !equal(a[i], b[i]) {
       return false;
     }
   }
@@ -218,7 +218,7 @@ pub function equal_list(a: typeinfo.Type[], b: typeinfo.Type[]): bool {
 }
 
 pub function concrete(t: typeinfo.Type, allow_void: bool): bool {
-  match (t) {
+  match t {
     typeinfo.TypeI32(i) => {
       return concrete_integer(i);
     },
@@ -278,7 +278,7 @@ pub function concrete(t: typeinfo.Type, allow_void: bool): bool {
 
 // concrete_scalar is true for a concrete i32, float or bool type.
 pub function concrete_scalar(t: typeinfo.Type): bool {
-  if (!concrete(t, false)) {
+  if !concrete(t, false) {
     return false;
   }
   if let typeinfo.TypeI32(_) = t {
@@ -294,10 +294,10 @@ pub function concrete_scalar(t: typeinfo.Type): bool {
 }
 
 function concrete_integer(i: typeinfo.TypeI32): bool {
-  if (i.polymorphic) {
+  if i.polymorphic {
     return false;
   }
-  if (i.is_char) {
+  if i.is_char {
     return i.width == 32 && !i.unsigned;
   }
   return i.width == 32 || i.width == 16 || i.width == 64 || i.width == 8 && i.unsigned || i.width == typeinfo.width_ptr() && i.unsigned;
@@ -340,7 +340,7 @@ pub function fieldless_handle(t: typeinfo.Type): string {
   if let typeinfo.TypeMap(_) = t {
     return "Map";
   }
-  return if (typeinfo.is_cell(t)) { "Cell" } else { "" };
+  return if typeinfo.is_cell(t) { "Cell" } else { "" };
 }
 
 pub function is_socket(t: typeinfo.Type): bool {
@@ -358,20 +358,20 @@ pub function is_fd_handle(t: typeinfo.Type): bool {
 }
 
 function concrete_struct(t: typeinfo.Type, s: typeinfo.TypeStruct): bool {
-  if (typeinfo.is_cell(t)) {
+  if typeinfo.is_cell(t) {
     return concrete(typeinfo.cell_elem(t), false);
   }
   return s.name.len() > 0 && concrete_list(s.args);
 }
 
 function concrete_union(u: typeinfo.TypeUnion): bool {
-  if (u.name.len() == 0) {
+  if u.name.len() == 0 {
     return false;
   }
-  if (u.name == "Option" && u.args.len() != 1) {
+  if u.name == "Option" && u.args.len() != 1 {
     return false;
   }
-  if (u.name == "Result" && u.args.len() != 2) {
+  if u.name == "Result" && u.args.len() != 2 {
     return false;
   }
   return concrete_payloads(u.args);
@@ -379,7 +379,7 @@ function concrete_union(u: typeinfo.TypeUnion): bool {
 
 function concrete_list(ts: typeinfo.Type[]): bool {
   for t in ts {
-    if (!concrete(t, true)) {
+    if !concrete(t, true) {
       return false;
     }
   }
@@ -388,7 +388,7 @@ function concrete_list(ts: typeinfo.Type[]): bool {
 
 function concrete_payloads(ts: typeinfo.Type[]): bool {
   for t in ts {
-    if (!is_never(t) && !concrete(t, true)) {
+    if !is_never(t) && !concrete(t, true) {
       return false;
     }
   }
@@ -411,7 +411,7 @@ pub function needs_anchor(t: typeinfo.Type): bool {
   if let typeinfo.TypeVoid(_) = t {
     return false;
   }
-  if (is_handle(t)) {
+  if is_handle(t) {
     return false;
   }
   return true;
@@ -419,7 +419,7 @@ pub function needs_anchor(t: typeinfo.Type): bool {
 
 // Equal types have equal hashes.
 function hash(t: typeinfo.Type, seed: i32): i32 {
-  match (t) {
+  match t {
     typeinfo.TypeStruct(x) => {
       return hash_all(x.args, __str_hash(x.name, seed));
     },
@@ -497,7 +497,7 @@ pub function no_types(): TypeIndex {
 }
 
 pub function type_index(types: typeinfo.Type[]): TypeIndex {
-  if (types.len() < TYPE_INDEX_FROM) {
+  if types.len() < TYPE_INDEX_FROM {
     return TypeIndex { types: types, heads: [], next: [] };
   }
   let heads = util.minus_ones(util.bucket_count(types.len()));
@@ -514,7 +514,7 @@ pub function type_index(types: typeinfo.Type[]): TypeIndex {
 // `ix` with `t`, which is not in it, at its end.
 pub function with_type(own ix: TypeIndex, t: typeinfo.Type): TypeIndex {
   let k = ix.types.len();
-  if (k >= ix.heads.len()) {
+  if k >= ix.heads.len() {
     return type_index(ix.types.append(t));
   }
   let b = hash(t, 0) & ix.heads.len() - 1;
@@ -522,16 +522,16 @@ pub function with_type(own ix: TypeIndex, t: typeinfo.Type): TypeIndex {
 }
 
 pub function (ix: TypeIndex) find(t: typeinfo.Type): i32 {
-  if (ix.heads.len() == 0) {
+  if ix.heads.len() == 0 {
     for i in 0..ix.types.len() {
-      if (equal(ix.types[i], t)) {
+      if equal(ix.types[i], t) {
         return i;
       }
     }
     return -1;
   }
   let i = ix.heads[hash(t, 0) & ix.heads.len() - 1];
-  while (i >= 0 && !equal(ix.types[i], t)) {
+  while i >= 0 && !equal(ix.types[i], t) {
     i = ix.next[i];
   }
   return i;

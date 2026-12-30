@@ -28,9 +28,9 @@ function ordered_transforms(r: Registry): Transform[] {
     let t = r.transforms[i];
     let at = out.len();
     for k in 0..out.len() {
-      if (at == out.len()) {
-        if (t.prio < out[k].prio
-          || t.prio == out[k].prio && t.seq < out[k].seq) {
+      if at == out.len() {
+        if t.prio < out[k].prio
+          || t.prio == out[k].prio && t.seq < out[k].seq {
           at = k;
         }
       }
@@ -68,7 +68,7 @@ function transform_names(r: Registry): string[] {
 
 function all_accept(r: Registry, s: string): bool {
   for i in 0..r.predicates.len() {
-    if (!r.predicates[i].test(s)) {
+    if !r.predicates[i].test(s) {
       return false;
     }
   }
@@ -79,7 +79,7 @@ function remove_transform(r: Registry, name: string): Registry {
   let kept: Transform[] = [];
   let dropped = false;
   for i in 0..r.transforms.len() {
-    if (!dropped && r.transforms[i].name == name) {
+    if !dropped && r.transforms[i].name == name {
       dropped = true;
       continue;
     }
@@ -91,7 +91,7 @@ function remove_transform(r: Registry, name: string): Registry {
 function join_with(xs: string[], sep: string): string {
   let s = "";
   for i in 0..xs.len() {
-    if (i > 0) {
+    if i > 0 {
       s += sep;
     }
     s += xs[i];
@@ -105,18 +105,18 @@ function test_ties_break_by_registration(): test.TestOutcome {
   r = add_transform(r, "beta", 10, (s: string) => s + "B");
   r = add_transform(r, "gamma", 10, (s: string) => s + "C");
   let names = transform_names(r);
-  if (join_with(names, ",") != "alpha,beta,gamma") {
+  if join_with(names, ",") != "alpha,beta,gamma" {
     return test.fail("equal priorities ran as " + join_with(names, ","));
   }
-  if (run_transforms(r, "") != "ABC") {
+  if run_transforms(r, "") != "ABC" {
     return test.fail("equal priorities composed to " + run_transforms(r, ""));
   }
   r = add_transform(r, "first", 1, (s: string) => s + "!");
-  if (join_with(transform_names(r), ",") != "first,alpha,beta,gamma") {
+  if join_with(transform_names(r), ",") != "first,alpha,beta,gamma" {
     return test.fail("adding a high-priority plugin reordered the others: "
       + join_with(transform_names(r), ","));
   }
-  if (run_transforms(r, "") != "!ABC") {
+  if run_transforms(r, "") != "!ABC" {
     return test.fail("composition after the insert: " + run_transforms(r, ""));
   }
   return test.pass();
@@ -126,13 +126,13 @@ function test_the_order_is_the_composition_order(): test.TestOutcome {
   let r = registry_new();
   r = add_transform(r, "wrap", 20, (s: string) => "(" + s + ")");
   r = add_transform(r, "shout", 10, (s: string) => s + "!");
-  if (run_transforms(r, "x") != "(x!)") {
+  if run_transforms(r, "x") != "(x!)" {
     return test.fail("expected (x!), got " + run_transforms(r, "x"));
   }
   let r2 = registry_new();
   r2 = add_transform(r2, "wrap", 10, (s: string) => "(" + s + ")");
   r2 = add_transform(r2, "shout", 20, (s: string) => s + "!");
-  if (run_transforms(r2, "x") != "(x)!") {
+  if run_transforms(r2, "x") != "(x)!" {
     return test.fail("expected (x)!, got " + run_transforms(r2, "x"));
   }
   return test.pass();
@@ -145,7 +145,7 @@ function test_closures_capture_their_own_iteration(): test.TestOutcome {
     r = add_transform(r, "tag" + tag, i, (s: string) => s + tag);
   }
   let got = run_transforms(r, "");
-  if (got != "01234") {
+  if got != "01234" {
     return test.fail("loop-registered closures produced \"" + got
       + "\", wanted \"01234\" — each must capture its own iteration");
   }
@@ -158,7 +158,7 @@ function test_closures_capture_their_own_iteration(): test.TestOutcome {
   for i in 0..fs.len() {
     acc = fs[i](acc);
   }
-  if (acc != "[0][1][2][3][4]") {
+  if acc != "[0][1][2][3][4]" {
     return test.fail("an array of loop-built closures produced " + acc);
   }
   return test.pass();
@@ -171,19 +171,19 @@ function suffixer(sfx: string): (string) => string {
 function test_factories_do_not_share_captures(): test.TestOutcome {
   let a: (string) => string = suffixer("-a");
   let b: (string) => string = suffixer("-b");
-  if (a("x") != "x-a") {
+  if a("x") != "x-a" {
     return test.fail("the first factory closure is wrong: " + a("x"));
   }
-  if (b("x") != "x-b") {
+  if b("x") != "x-b" {
     return test.fail("the second factory closure is wrong: " + b("x"));
   }
-  if (a("y") != "y-a") {
+  if a("y") != "y-a" {
     return test.fail("the first closure changed after the second ran");
   }
   let r = registry_new();
   r = add_transform(r, "a", 1, a);
   r = add_transform(r, "b", 2, b);
-  if (run_transforms(r, "x") != "x-a-b") {
+  if run_transforms(r, "x") != "x-a-b" {
     return test.fail("factory closures in a registry: " + run_transforms(r, "x"));
   }
   return test.pass();
@@ -196,14 +196,14 @@ function test_the_order_is_reproducible_and_snapshots_are_stable(): test.TestOut
   let snapshot = base;
   let later: Registry = add_transform(base, "three", 5, (s: string) => s + "3");
 
-  if (run_transforms(snapshot, "") != "12") {
+  if run_transforms(snapshot, "") != "12" {
     return test.fail("the snapshot saw a later registration: "
       + run_transforms(snapshot, ""));
   }
-  if (run_transforms(later, "") != "123") {
+  if run_transforms(later, "") != "123" {
     return test.fail("the extended registry is " + run_transforms(later, ""));
   }
-  if (join_with(transform_names(later), ",") != join_with(transform_names(later), ",")) {
+  if join_with(transform_names(later), ",") != join_with(transform_names(later), ",") {
     return test.fail("ordering is not reproducible");
   }
   return test.pass();
@@ -215,25 +215,25 @@ function test_predicates_are_separate_and_conjunctive(): test.TestOutcome {
   r = add_predicate(r, "short", 2, (s: string) => s.len() < 6);
   r = add_transform(r, "shout", 1, (s: string) => s + "!");
 
-  if (!all_accept(r, "abc")) {
+  if !all_accept(r, "abc") {
     return test.fail("\"abc\" should pass both predicates");
   }
-  if (all_accept(r, "")) {
+  if all_accept(r, "") {
     return test.fail("the empty string passed non-empty");
   }
-  if (all_accept(r, "abcdefgh")) {
+  if all_accept(r, "abcdefgh") {
     return test.fail("a long string passed short");
   }
 
   let fewer = remove_transform(r, "shout");
-  if (fewer.transforms.len() != 0) {
+  if fewer.transforms.len() != 0 {
     return test.fail("the transform was not removed");
   }
-  if (fewer.predicates.len() != 2) {
+  if fewer.predicates.len() != 2 {
     return test.fail("removing a transform removed "
       + (2 - fewer.predicates.len()).to_string() + " predicates");
   }
-  if (!all_accept(fewer, "abc")) {
+  if !all_accept(fewer, "abc") {
     return test.fail("the predicates stopped working");
   }
   return test.pass();
@@ -245,23 +245,23 @@ function test_removal_takes_exactly_one(): test.TestOutcome {
   r = add_transform(r, "dup", 2, (s: string) => s + "1");
   r = add_transform(r, "dup", 3, (s: string) => s + "2");
   r = add_transform(r, "z", 4, (s: string) => s + "z");
-  if (run_transforms(r, "") != "a12z") {
+  if run_transforms(r, "") != "a12z" {
     return test.fail("setup: " + run_transforms(r, ""));
   }
 
   let once = remove_transform(r, "dup");
-  if (once.transforms.len() != 3) {
+  if once.transforms.len() != 3 {
     return test.fail("removing one \"dup\" left " + once.transforms.len().to_string());
   }
-  if (run_transforms(once, "") != "a2z") {
+  if run_transforms(once, "") != "a2z" {
     return test.fail("removal took the wrong one: " + run_transforms(once, ""));
   }
   let twice = remove_transform(once, "dup");
-  if (run_transforms(twice, "") != "az") {
+  if run_transforms(twice, "") != "az" {
     return test.fail("removing the second \"dup\": " + run_transforms(twice, ""));
   }
   let same = remove_transform(twice, "absent");
-  if (run_transforms(same, "") != "az") {
+  if run_transforms(same, "") != "az" {
     return test.fail("removing an absent name changed the registry");
   }
   return test.pass();
@@ -271,11 +271,11 @@ function test_an_empty_registry_is_the_identity(): test.TestOutcome {
   let r = registry_new();
   let inputs: string[] = ["", "x", "hello world"];
   for i in 0..inputs.len() {
-    if (run_transforms(r, inputs[i]) != inputs[i]) {
+    if run_transforms(r, inputs[i]) != inputs[i] {
       return test.fail("an empty registry changed \"" + inputs[i] + "\"");
     }
   }
-  if (!all_accept(r, "anything")) {
+  if !all_accept(r, "anything") {
     return test.fail("an empty predicate set rejected a value");
   }
   return test.pass();
@@ -303,7 +303,7 @@ function main(): i32 {
   let probes: string[] = ["abc", "", "abcdefgh"];
   for i in 0..probes.len() {
     let verdict = "rejected";
-    if (all_accept(r, probes[i])) {
+    if all_accept(r, probes[i]) {
       verdict = "accepted";
     }
     eprint("  predicates(\"" + probes[i] + "\") -> " + verdict);

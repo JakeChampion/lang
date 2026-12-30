@@ -27,11 +27,11 @@ pub function is_deferred(p: Plan): bool {
 function pack(values: [f64]): u8[] {
   let out = __alloc_u8((values.len() + 3) / 4 * 16);
   let i = 0;
-  while (i < values.len()) {
+  while i < values.len() {
     let a = values[i];
-    let b = if (i + 1 < values.len()) { values[i + 1] } else { 0.0 };
-    let c = if (i + 2 < values.len()) { values[i + 2] } else { 0.0 };
-    let d = if (i + 3 < values.len()) { values[i + 3] } else { 0.0 };
+    let b = if i + 1 < values.len() { values[i + 1] } else { 0.0 };
+    let c = if i + 2 < values.len() { values[i + 2] } else { 0.0 };
+    let d = if i + 3 < values.len() { values[i + 3] } else { 0.0 };
     out = __f32x4_with_bytes(out, 4 * i, __f32x4_pack(__f64x2_of(a, b), __f64x2_of(c, d)));
     i += 4;
   }
@@ -55,7 +55,7 @@ pub function plan(n: i32): Plan {
   let triple_sin = __alloc_u8((quarter - 1) * 16);
   let k = 0;
   let three = __f64x2_splat(3.0);
-  while (k + 1 < quarter - 1) {
+  while k + 1 < quarter - 1 {
     let c = __f64x2_load(p.fft_cos, k);
     let t = __f64x2_load(p.fft_sin, k);
     cosine = store_splats(cosine, 16 * k, c);
@@ -64,7 +64,7 @@ pub function plan(n: i32): Plan {
     triple_sin = store_splats(triple_sin, 16 * k, t * (three * c * c - t * t));
     k += 2;
   }
-  while (k < quarter - 1) {
+  while k < quarter - 1 {
     cosine = __f32x4_with_bytes(cosine, 16 * k, __f32x4_splat(p.fft_cos[k] as f32));
     sine = __f32x4_with_bytes(sine, 16 * k, __f32x4_splat(p.fft_sin[k] as f32));
     let c = p.fft_cos[k];
@@ -81,7 +81,7 @@ pub function plan(n: i32): Plan {
     let offset = n / 4 - 1;
     let third = 3 * k;
     let sign = 1.0;
-    if (third >= n / 4) {
+    if third >= n / 4 {
       third -= n / 4;
       sign = -1.0;
     }
@@ -99,7 +99,7 @@ pub function scratch(n: i32): Scratch {
 
 // Four interleaved FFTs share each SIMD butterfly and need no lane shuffle.
 pub function dct4(input: [f64], p: Plan, own work: Scratch, scaled: bool = false): Scratch {
-  if (scaled) {
+  if scaled {
     // Exact binary scaling avoids float subnormal operations in tiny noise tails.
     let input_scaled = transform.zeros(p.shape.n);
     for i in 0..p.shape.n {
@@ -116,7 +116,7 @@ pub function dct4(input: [f64], p: Plan, own work: Scratch, scaled: bool = false
   let n = p.shape.n;
   let half = n / 2;
   let quarter = half / 4;
-  if (!p.prepared || n < 16 || n > 32768 || (n & n - 1) != 0 || input.len() < n || transformed.len() < n || re.len() < 2 * n || im.len() < 2 * n || p.cosine.len() < 16 * (quarter - 1) || p.sine.len() < 16 * (quarter - 1) || p.triple_cos.len() < 16 * (quarter - 1) || p.triple_sin.len() < 16 * (quarter - 1) || p.merge_cos.len() < 2 * n || p.merge_sin.len() < 2 * n || p.post_cos.len() < 2 * n || p.post_sin.len() < 2 * n) {
+  if !p.prepared || n < 16 || n > 32768 || (n & n - 1) != 0 || input.len() < n || transformed.len() < n || re.len() < 2 * n || im.len() < 2 * n || p.cosine.len() < 16 * (quarter - 1) || p.sine.len() < 16 * (quarter - 1) || p.triple_cos.len() < 16 * (quarter - 1) || p.triple_sin.len() < 16 * (quarter - 1) || p.merge_cos.len() < 2 * n || p.merge_sin.len() < 2 * n || p.post_cos.len() < 2 * n || p.post_sin.len() < 2 * n {
     eprint("invalid packed FFT dimensions");
     exit(1);
   }
@@ -124,13 +124,13 @@ pub function dct4(input: [f64], p: Plan, own work: Scratch, scaled: bool = false
   let im_address = 0 as usize;
   unsafe {
     // Keep retained scratch buffers unchanged. Each vector span is below 2 * n.
-    if (__load_i32(re as usize - 8 as usize) != 1) {
+    if __load_i32(re as usize - 8 as usize) != 1 {
       re = __send_copy(re);
     }
-    if (__load_i32(im as usize - 8 as usize) != 1) {
+    if __load_i32(im as usize - 8 as usize) != 1 {
       im = __send_copy(im);
     }
-    if (__load_i32(transformed as usize - 8 as usize) != 1) {
+    if __load_i32(transformed as usize - 8 as usize) != 1 {
       transformed = __send_copy(transformed);
     }
     re_address = re as usize + 8 as usize;
@@ -162,16 +162,16 @@ function execute[const PACKED: i32](p: Plan, re_address: usize, im_address: usiz
     let sine_address = p.sine as usize + 8 as usize;
     let merge_cos_address = p.merge_cos as usize + 8 as usize;
     let merge_sin_address = p.merge_sin as usize + 8 as usize;
-    let width = if (packed) { 4 } else { 2 };
-    while (width <= quarter) {
-      if (width * 2 <= quarter) {
+    let width = if packed { 4 } else { 2 };
+    while width <= quarter {
+      if width * 2 <= quarter {
         radix4(p, re_address, im_address, width);
         width *= 4;
         continue;
       }
       let twiddle = width / 2 - 1;
       let base = 0;
-      while (base < quarter) {
+      while base < quarter {
         let first = 16 * base;
         let second = first + 8 * width;
         let first_re = __f32x4_load_ptr(re_address + first as usize);
@@ -224,7 +224,7 @@ function execute[const PACKED: i32](p: Plan, re_address: usize, im_address: usiz
       let ps = __f32x4_load_bytes(p.post_sin, 16 * k);
       let left = __f32x4_mul_add(real, pc, -(imag * ps));
       let right = __f32x4_mul_add(real, ps, imag * pc);
-      if (packed && quarter >= 4) {
+      if packed && quarter >= 4 {
         // Reuse FFT scratch for the two rotations before output transposition.
         __f32x4_store(re_address + (16 * k) as usize, left);
         __f32x4_store(im_address + (16 * k) as usize, right);
@@ -235,9 +235,9 @@ function execute[const PACKED: i32](p: Plan, re_address: usize, im_address: usiz
         put_post(address, n, k + 3 * quarter, __f32x4_lane(left, 3), __f32x4_lane(right, 3), packed);
       }
     }
-    if (packed && quarter >= 4) {
+    if packed && quarter >= 4 {
       let k = 0;
-      while (k < quarter) {
+      while k < quarter {
         packed_post(address, re_address, im_address, quarter, k);
         k += 4;
       }
@@ -283,7 +283,7 @@ function radix4(p: Plan, re_address: usize, im_address: usize, width: i32): () {
     let triple_cos = p.triple_cos as usize + 8 as usize;
     let triple_sin = p.triple_sin as usize + 8 as usize;
     let base = 0;
-    while (base < p.shape.n / 8) {
+    while base < p.shape.n / 8 {
       radix4_zero(re_address + (16 * base) as usize, im_address + (16 * base) as usize, 8 * width);
       for k in 1..width / 2 {
         let a = 16 * (base + k);
@@ -337,7 +337,7 @@ pub unsafe function dct4_packed(input: usize, output: usize, re_address: usize, 
   let n = p.shape.n;
   let half = n / 2;
   let quarter = n / 8;
-  if (!p.prepared || n < 16 || n > 32768 || (n & n - 1) != 0 || p.shape.reversal.len() < quarter || p.pre_cos.len() < 2 * n || p.pre_sin.len() < 2 * n || p.cosine.len() < 16 * (quarter - 1) || p.sine.len() < 16 * (quarter - 1) || p.triple_cos.len() < 16 * (quarter - 1) || p.triple_sin.len() < 16 * (quarter - 1) || p.merge_cos.len() < 2 * n || p.merge_sin.len() < 2 * n || p.post_cos.len() < 2 * n || p.post_sin.len() < 2 * n) {
+  if !p.prepared || n < 16 || n > 32768 || (n & n - 1) != 0 || p.shape.reversal.len() < quarter || p.pre_cos.len() < 2 * n || p.pre_sin.len() < 2 * n || p.cosine.len() < 16 * (quarter - 1) || p.sine.len() < 16 * (quarter - 1) || p.triple_cos.len() < 16 * (quarter - 1) || p.triple_sin.len() < 16 * (quarter - 1) || p.merge_cos.len() < 2 * n || p.merge_sin.len() < 2 * n || p.post_cos.len() < 2 * n || p.post_sin.len() < 2 * n {
     eprint("invalid packed FFT dimensions");
     exit(1);
   }
@@ -345,7 +345,7 @@ pub unsafe function dct4_packed(input: usize, output: usize, re_address: usize, 
     for pair in 0..quarter / 2 {
       let group = pair * 2;
       let j0 = p.shape.reversal[group];
-      if (j0 < 0 || j0 + 3 >= half) {
+      if j0 < 0 || j0 + 3 >= half {
         eprint("invalid packed FFT reversal");
         exit(1);
       }
@@ -360,7 +360,7 @@ pub unsafe function dct4_packed(input: usize, output: usize, re_address: usize, 
       let r0 = __f32x4_mul_add(a0, c0, b0 * t0);
       let i0 = __f32x4_mul_add(a0, t0, -(b0 * c0));
       let j1 = p.shape.reversal[group + 1];
-      if (j1 < 0 || j1 + 3 >= half) {
+      if j1 < 0 || j1 + 3 >= half {
         eprint("invalid packed FFT reversal");
         exit(1);
       }
@@ -429,7 +429,7 @@ unsafe function packed_post(address: usize, re: usize, im: usize, quarter: i32, 
 @inline
 function put_post(address: usize, n: i32, j: i32, left: f32, right: f32, packed: bool): () {
   unsafe {
-    if (packed) {
+    if packed {
       __store_i32(address + (8 * j) as usize, f32_bits(left));
       __store_i32(address + (4 * (n - 1 - 2 * j)) as usize, f32_bits(right));
     } else {
@@ -454,13 +454,13 @@ function inverse_impl[const PRECISE: i32](coefs: [f64], own lap: f64[], overlap:
   let n = p.shape.n;
   let silent = true;
   for i in 0..n {
-    if (coefs[i] != 0.0) {
+    if coefs[i] != 0.0 {
       silent = false;
       break;
     }
   }
-  if (!silent) {
-    if (PRECISE != 0) {
+  if !silent {
+    if PRECISE != 0 {
       let accurate = transform.dct4_planned(coefs, p.shape);
       let output = work.transformed;
       for i in 0..n {
@@ -472,26 +472,26 @@ function inverse_impl[const PRECISE: i32](coefs: [f64], own lap: f64[], overlap:
     }
   }
   let Scratch { re, im, transformed: temp, samples: out } = work;
-  if (silent) {
+  if silent {
     for i in 0..n {
       temp = temp.with(i, 0.0);
     }
   }
   let flat = (n - overlap) / 2;
   let i = 0;
-  while (i + 1 < flat) {
+  while i + 1 < flat {
     let a = __f64x2_of(lap[n / 2 - 1 - i], lap[n / 2 - 2 - i]);
     let b = __f64x2_load(temp, n / 2 + i);
     out = __f64x2_with(out, i, a);
     out = __f64x2_with(out, n - 2 - i, __f64x2_reverse(b));
     i += 2;
   }
-  while (i < flat) {
+  while i < flat {
     out = out.with(i, lap[n / 2 - 1 - i]);
     out = out.with(n - 1 - i, temp[n / 2 + i]);
     i += 1;
   }
-  while (i + 1 < n / 2) {
+  while i + 1 < n / 2 {
     let a = __f64x2_of(lap[n / 2 - 1 - i], lap[n / 2 - 2 - i]);
     let b = __f64x2_load(temp, n / 2 + i);
     let c = __f64x2_load(p.shape.window_cos, n - overlap + i - flat);
@@ -502,7 +502,7 @@ function inverse_impl[const PRECISE: i32](coefs: [f64], own lap: f64[], overlap:
     out = __f64x2_with(out, n - 2 - i, __f64x2_reverse(right));
     i += 2;
   }
-  while (i < n / 2) {
+  while i < n / 2 {
     let a = lap[n / 2 - 1 - i];
     let b = temp[n / 2 + i];
     let c = p.shape.window_cos[n - overlap + i - flat];
@@ -532,7 +532,7 @@ pub function forward_dual(samples: [f64], own lap: f64[], offset: i32, overlap: 
     let d = samples[n - 1 - i];
     let cosine = 1.0;
     let sine = 0.0;
-    if (i >= flat) {
+    if i >= flat {
       cosine = p.shape.window_cos[n - overlap + i - flat];
       sine = p.shape.window_sin[n - overlap + i - flat];
     }

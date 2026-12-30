@@ -45,13 +45,13 @@ function new_log(file: string): Log {
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
     read: (path: string): string => {
-      if (path == "/data/settings") {
+      if path == "/data/settings" {
         return l.prefs.get();
       }
       return l.file.get();
     },
     write: (path: string, text: string): () => {
-      if (path == "/data/settings") {
+      if path == "/data/settings" {
         l.prefs.set(text);
       } else {
         l.file.set(text);
@@ -283,7 +283,7 @@ function test_piece_falls_with_the_frames(): test.TestOutcome {
 function high_well(rows: i32): i32[] {
   let out: i32[] = [];
   for k in 0..blocks.COLS * rows {
-    if (k / blocks.COLS >= 2 && k % blocks.COLS != 0) {
+    if k / blocks.COLS >= 2 && k % blocks.COLS != 0 {
       out = out.append(blocks.BLOCK);
     } else {
       out = out.append(blocks.EMPTY);
@@ -302,7 +302,7 @@ function test_game_over(): test.TestOutcome {
   s = control.App { ...s, game: blocks.Game { ...s.game, well: high_well(blocks.rows_of(s.game)), score: 70 } };
   s = at(s, android.Touch(0, 100.0, 900.0));
   let n = 0;
-  while (s.page == arcade.PLAYING && n < 600) {
+  while s.page == arcade.PLAYING && n < 600 {
     n += 1;
     s = at(s, android.Vsync(n as i64 * FRAME_NS));
   }

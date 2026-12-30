@@ -21,7 +21,7 @@ const BACK: string = "40";
 const PICTURE: f64 = 1.0 / 60.0988;
 
 function started(rom: [u8]): snes.Machine {
-  match (snes.load(rom, 32000)) {
+  match snes.load(rom, 32000) {
     Ok(m) => {
       return m;
     },
@@ -42,7 +42,7 @@ function memory(m: snes.Machine, a: i32): string {
 }
 
 function refused(rom: [u8]): string {
-  match (snes.title(rom)) {
+  match snes.title(rom) {
     Ok(title) => {
       return "[" + title + "]";
     },
@@ -267,7 +267,7 @@ function drawn(m: snes.Machine, objects: i32[]): () {
   paint(m, 193, 0x001F);
   set(m, [0x2102, 0, 0x2103, 0]);
   for k in 0..512 {
-    set(m, [0x2104, if (k < objects.len()) { objects[k] } else { 0xF0 }]);
+    set(m, [0x2104, if k < objects.len() { objects[k] } else { 0xF0 }]);
   }
   for k in 0..32 {
     set(m, [0x2104, 0]);
@@ -278,7 +278,7 @@ function drawn(m: snes.Machine, objects: i32[]): () {
 // The colour of the pixel at `x` and `y`: its red, green and blue.
 function pixel_at(m: snes.Machine, x: i32, y: i32): string {
   let p = snes.pixel(m, x, y) & 0x7FFF;
-  return match (p) {
+  return match p {
     0 => "black ",
     0x7FFF => "white ",
     0x001F => "red ",
@@ -390,7 +390,7 @@ function test_buttons(): test.TestOutcome {
 // Waits until the port `port` of the sound processor gives `v`.
 function answered(m: snes.Machine, port: i32, v: i32): bool {
   for k in 0..20000 {
-    if (bus.read(m.g, port) == v) {
+    if bus.read(m.g, port) == v {
       return true;
     }
   }
@@ -415,7 +415,7 @@ function sent(m: snes.Machine, bytes: i32[], entry: i32): bool {
 function loudest(m: snes.Machine): i32 {
   let most = 0;
   for v in snes.sound(m) {
-    most = if (v > most) { v } else { most };
+    most = if v > most { v } else { most };
   }
   return most;
 }
@@ -445,7 +445,7 @@ function test_sound(): test.TestOutcome {
   got += (wave.len() > 2100 && wave.len() < 2160).to_string() + " " + quiet.to_string() + " ";
   let turns = 0;
   for k in 1..wave.len() / 2 {
-    turns += if (wave[k * 2] > 0 && wave[k * 2 - 2] <= 0) { 1 } else { 0 };
+    turns += if wave[k * 2] > 0 && wave[k * 2 - 2] <= 0 { 1 } else { 0 };
   }
   return test.assert_eq(got + (turns >= 65 && turns <= 68).to_string(), "true true true 0 true");
 }
@@ -457,7 +457,7 @@ function test_line_interrupt(): test.TestOutcome {
   let m = started(rom);
   defer snes.release(m);
   set(m, [0x4209, 100, 0x420A, 0, 0x4200, 0x20]);
-  while (block.byte(m.g, state.WORK + 0x20) == 0 && snes.frames(m) < 3) {
+  while block.byte(m.g, state.WORK + 0x20) == 0 && snes.frames(m) < 3 {
     cpu.step(m.g);
   }
   let got = block.get(m.g, state.LINE).to_string() + " ";

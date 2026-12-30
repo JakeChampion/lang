@@ -73,7 +73,7 @@ For a loop that does not count up by one, use `while`:
 
 ```fern
 let i: i32 = 1;
-while (i < n) { …; i = i * 2; }
+while i < n { …; i = i * 2; }
 ```
 
 `loop { … }` is an unconditional loop you leave with `break`. Any loop can
@@ -84,7 +84,7 @@ map iteration with `for (k, v) in m`.
 `if` is also an expression, for one-line ternaries.
 
 ```fern
-let max: i32 = if (a > b) { a } else { b };
+let max: i32 = if a > b { a } else { b };
 ```
 
 ## Functions

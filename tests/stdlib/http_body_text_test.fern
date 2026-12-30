@@ -24,7 +24,7 @@ function test_request_body_text_reads_utf8(): test.TestOutcome {
 }
 
 function test_request_body_text_refuses_bad_utf8(): test.TestOutcome {
-  match (http.request("POST", "/").with_bytes(bad_utf8()).body_text()) {
+  match http.request("POST", "/").with_bytes(bad_utf8()).body_text() {
     Ok(text) => {
       return test.fail("read " + text);
     },
@@ -44,7 +44,7 @@ function test_response_body_text_reads_utf8(): test.TestOutcome {
 }
 
 function test_response_body_text_refuses_bad_utf8(): test.TestOutcome {
-  match (http.bytes(200, bad_utf8()).body_text()) {
+  match http.bytes(200, bad_utf8()).body_text() {
     Ok(text) => {
       return test.fail("read " + text);
     },
@@ -57,7 +57,7 @@ function test_response_body_text_refuses_bad_utf8(): test.TestOutcome {
 
 function test_response_body_text_reports_a_stream_fault(): test.TestOutcome {
   let resp = HttpResponse { ...http.ok(""), body: BodyStream(stream.from_source(failed(StreamTooLarge))) };
-  match (resp.body_text()) {
+  match resp.body_text() {
     Ok(text) => {
       return test.fail("read " + text);
     },

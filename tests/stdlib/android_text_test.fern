@@ -304,7 +304,7 @@ function ink_rows(mark: text.Placed, base: text.Placed): (i32, i32) {
   let (bottom, x0, x1) = (-(1 << 20), 1 << 20, -(1 << 20));
   for row in 0..mark.bm.height {
     for col in 0..mark.bm.width {
-      if (mark.bm.coverage[row * mark.bm.width + col] as i32 > 128) {
+      if mark.bm.coverage[row * mark.bm.width + col] as i32 > 128 {
         bottom = bottom.max(mark.y + row);
         x0 = x0.min(mark.x + col);
         x1 = x1.max(mark.x + col);
@@ -315,7 +315,7 @@ function ink_rows(mark: text.Placed, base: text.Placed): (i32, i32) {
   for row in 0..base.bm.height {
     for col in 0..base.bm.width {
       let x = base.x + col;
-      if (x >= x0 && x <= x1 && base.bm.coverage[row * base.bm.width + col] as i32 > 128) {
+      if x >= x0 && x <= x1 && base.bm.coverage[row * base.bm.width + col] as i32 > 128 {
         top = top.min(base.y + row);
       }
     }
@@ -326,7 +326,7 @@ function ink_rows(mark: text.Placed, base: text.Placed): (i32, i32) {
 function mark_on_beh(fs: text.Fonts): test.TestOutcome {
   let (_, placed) = text.layout(text.new_cache(), fs, 0, 100, 0, "َب");
   let glyphs = placed.map((p: text.Placed): i64 => p.key & 4294967295i64);
-  if (glyphs.len() != 3 || glyphs[0] != 97i64 || glyphs[2] != 7i64) {
+  if glyphs.len() != 3 || glyphs[0] != 97i64 || glyphs[2] != 7i64 {
     return test.fail("the glyphs are " + glyphs.map((g: i64): string => g.to_string()).join(","));
   }
   let (mark, base) = (placed[0], placed[2]);
@@ -346,7 +346,7 @@ function test_a_color_glyph(): test.TestOutcome {
   let fs = text.from_faces([f], [400]);
   let (c, placed) = text.layout(text.new_cache(), fs, 0, 20, 0, "B");
   let (_, sp) = text.sprite(c, fs, 0, 20, 0, "B");
-  if (placed.len() != 1 || sp.rgba.len() != 4 * sp.w * sp.h) {
+  if placed.len() != 1 || sp.rgba.len() != 4 * sp.w * sp.h {
     return test.fail("the color glyph has no colors");
   }
   let pl = placed[0];
@@ -367,11 +367,11 @@ function drawn(fs: text.Fonts, texts: string[]): string {
     cache = next;
     let line = "";
     for pl in placed {
-      if (pl.rgba.len() == 0) {
-        line += if (pl.bm.width > 0) { "-" } else { "" };
+      if pl.rgba.len() == 0 {
+        line += if pl.bm.width > 0 { "-" } else { "" };
         continue;
       }
-      line += if (pl.rgba[4 * (10 * pl.bm.width + 10)] > 0u8) { "r" } else { "b" };
+      line += if pl.rgba[4 * (10 * pl.bm.width + 10)] > 0u8 { "r" } else { "b" };
     }
     out = out.append(line + text.width(fs, 0, 20, s).to_string());
   }
@@ -394,14 +394,14 @@ function test_emoji_sequences(): test.TestOutcome {
   };
   let plain = text.from_faces([face], [400]);
   // The source has the font for emoji for the grinning face only.
-  let find = (w: i32, cp: i32): fonts.Found[] => if (cp == 0x1F600) { [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }] } else { [] };
+  let find = (w: i32, cp: i32): fonts.Found[] => if cp == 0x1F600 { [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }] } else { [] };
   let texts = ["🇬🇧", "👍🏽", "👩\u{200D}🚀", "1️⃣", "❤️", "🚀\u{200D}👍", "A❤️A", "👍"];
   let fs = plain.covering(0, texts.join(""), find);
   let again = fs.covering(0, texts.join(""), find).looked() == fs.looked();
   let _ = remove_file(made.path);
   let one = "";
   for s in texts {
-    one += if (text.is_picture(fs, 0, s)) { "y" } else { "n" };
+    one += if text.is_picture(fs, 0, s) { "y" } else { "n" };
   }
   return test.assert_eq(drawn(fs, texts) + " " + one + " " + again.to_string(), "b20 b20 b20 b20 r20 rr40 -r-44 r20 yyyyynny true");
 }

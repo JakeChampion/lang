@@ -71,13 +71,13 @@ pub const EXT_RENEGOTIATION_INFO: i32 = 0xff01;
 
 // The TLS 1.3 suite with the AEAD and the hash of a TLS 1.2 suite, or None for a suite this module does not take.
 pub function suite(code: i32): Option[keyschedule.CipherSuite] {
-  if (code == 0xc02b || code == 0xc02f) {
+  if code == 0xc02b || code == 0xc02f {
     return Some(keyschedule.Aes128GcmSha256);
   }
-  if (code == 0xc02c || code == 0xc030) {
+  if code == 0xc02c || code == 0xc030 {
     return Some(keyschedule.Aes256GcmSha384);
   }
-  if (code == 0xcca9 || code == 0xcca8) {
+  if code == 0xcca9 || code == 0xcca8 {
     return Some(keyschedule.ChaCha20Poly1305Sha256);
   }
   return None;
@@ -86,7 +86,7 @@ pub function suite(code: i32): Option[keyschedule.CipherSuite] {
 // The authentication algorithm for ServerKeyExchange follows the negotiated
 // suite (RFC 8422 section 5.4). ECDHE_ECDSA also permits EdDSA.
 pub function allows_signature(code: i32, scheme: i32): bool {
-  return match (code) {
+  return match code {
     0xc02f | 0xc030 | 0xcca8 => [0x0401, 0x0501, 0x0601, 0x0804, 0x0805, 0x0806].contains(scheme),
     0xc02b | 0xc02c | 0xcca9 => [0x0403, 0x0503, 0x0603, 0x0807].contains(scheme),
     _ => false,
@@ -101,12 +101,12 @@ pub function hello_extensions(): message.Extension[] {
 // True when the last 8 bytes of a TLS 1.2 server random are the sentinel of a server that speaks TLS 1.3 (RFC 8446 §4.1.3).
 pub function downgraded(server_random: [u8]): bool {
   let sentinel: u8[] = [0x44 as u8, 0x4f as u8, 0x57 as u8, 0x4e as u8, 0x47 as u8, 0x52 as u8, 0x44 as u8, 0x01 as u8];
-  if (server_random.len() != 32) {
+  if server_random.len() != 32 {
     return false;
   }
   let i = 0;
-  while (i < 7) {
-    if (server_random[24 + i] != sentinel[i]) {
+  while i < 7 {
+    if server_random[24 + i] != sentinel[i] {
       return false;
     }
     i += 1;
@@ -122,7 +122,7 @@ The PRF is P_hash of RFC 5246 §5 with the hash of the suite. The TLS client req
 ```fern
 <<key derivation>>=
 function __hmac(h: keyschedule.Hash, key: [u8], msg: [u8]): u8[] {
-  match (h) {
+  match h {
     keyschedule.Sha384 => {
       return crypto.hmac_sha384(key, msg);
     },
@@ -137,7 +137,7 @@ pub function prf(h: keyschedule.Hash, secret: [u8], label: string, seed: [u8], l
   let labeled = label.bytes().concat(__bytes_owned(seed));
   let a = __hmac(h, secret, labeled);
   let out: u8[] = [];
-  while (out.len() < length) {
+  while out.len() < length {
     out = out.concat(__hmac(h, secret, __bytes_owned(a).concat(__bytes_owned(labeled))));
     a = __hmac(h, secret, a);
   }
@@ -146,7 +146,7 @@ pub function prf(h: keyschedule.Hash, secret: [u8], label: string, seed: [u8], l
 
 // The 48-byte master secret: extended over the session hash, or over the two randoms.
 pub function master_secret(h: keyschedule.Hash, pre_master: [u8], extended: bool, session_hash: [u8], client_random: [u8], server_random: [u8]): u8[] {
-  if (extended) {
+  if extended {
     return prf(h, pre_master, "extended master secret", session_hash, 48);
   }
   return prf(h, pre_master, "master secret", __bytes_owned(client_random).concat(__bytes_owned(server_random)), 48);
@@ -170,7 +170,7 @@ pub function keys(suite: keyschedule.CipherSuite, master: [u8], client_random: [
 }
 
 function __iv_len(suite: keyschedule.CipherSuite): i32 {
-  match (suite.aead()) {
+  match suite.aead() {
     keyschedule.ChaCha20Poly1305 => {
       return 12;
     },
@@ -187,9 +187,9 @@ function __iv_len(suite: keyschedule.CipherSuite): i32 {
 // A protection for one direction: the key, and the 4-byte salt of AES-GCM or the 12-byte IV of ChaCha20-Poly1305.
 pub function protection(suite: keyschedule.CipherSuite, key: [u8], iv: [u8]): record.Protection {
   let p = record.Protection { suite: suite, key: __bytes_owned(key), iv: __bytes_owned(iv), seq: 0 as u64, gcm: None, chacha: None };
-  match (suite.aead()) {
+  match suite.aead() {
     keyschedule.ChaCha20Poly1305 => {
-      match (chacha20poly1305.key(key)) {
+      match chacha20poly1305.key(key) {
         Ok(k) => {
           return record.Protection { ...p, chacha: Some(k) };
         },
@@ -200,7 +200,7 @@ pub function protection(suite: keyschedule.CipherSuite, key: [u8], iv: [u8]): re
     },
     _ => {}
   }
-  match (aes_gcm.key(key)) {
+  match aes_gcm.key(key) {
     Ok(k) => {
       return record.Protection { ...p, gcm: Some(k) };
     },
@@ -213,7 +213,7 @@ pub function protection(suite: keyschedule.CipherSuite, key: [u8], iv: [u8]): re
 function __seq_bytes(seq: u64): u8[] {
   let out: u8[] = [];
   let shift = 56;
-  while (shift >= 0) {
+  while shift >= 0 {
     out = out.append((seq >> shift as u64 & 255 as u64) as u8);
     shift -= 8;
   }
@@ -229,7 +229,7 @@ function __chacha_nonce(iv: [u8], seq: u64): u8[] {
   let s = __seq_bytes(seq);
   let out = __bytes_owned(iv);
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     out = out.with(4 + i, out[4 + i] ^ s[i]);
     i += 1;
   }
@@ -237,10 +237,10 @@ function __chacha_nonce(iv: [u8], seq: u64): u8[] {
 }
 
 function __ready(p: record.Protection): Result[(), record.RecordError] {
-  if (p.key.len() != p.suite.aead().key_len() || p.iv.len() != __iv_len(p.suite)) {
+  if p.key.len() != p.suite.aead().key_len() || p.iv.len() != __iv_len(p.suite) {
     return Err(record.BadKeys(p.key.len(), p.iv.len()));
   }
-  if (p.seq == 0xffffffffffffffff as u64) {
+  if p.seq == 0xffffffffffffffff as u64 {
     return Err(record.SequenceExhausted);
   }
   return Ok(());
@@ -249,7 +249,7 @@ function __ready(p: record.Protection): Result[(), record.RecordError] {
 // One record of content of type t, framed with the explicit nonce of AES-GCM in front of the sealed bytes.
 pub function seal(p: record.Protection, t: record.ContentType, content: [u8]): Result[record.Sealed, record.RecordError] {
   __ready(p)?;
-  if (content.len() > 16384) {
+  if content.len() > 16384 {
     return Err(record.RecordOverflow(content.len()));
   }
   let aad = __aad(p.seq, t.code(), content.len());
@@ -276,7 +276,7 @@ pub function open(p: record.Protection, own r: record.Record): Result[record.Ope
   let frag = r.fragment;
   let content: u8[] = [];
   if let Some(g) = p.gcm {
-    if (frag.len() < 8 + 16) {
+    if frag.len() < 8 + 16 {
       return Err(record.BadRecordMac);
     }
     let n = frag.len() - 8 - 16;
@@ -285,7 +285,7 @@ pub function open(p: record.Protection, own r: record.Record): Result[record.Ope
     };
     content = opened;
   } else if let Some(c) = p.chacha {
-    if (frag.len() < 16) {
+    if frag.len() < 16 {
       return Err(record.BadRecordMac);
     }
     let Ok(opened) = c.open(__chacha_nonce(p.iv, p.seq), frag, __aad(p.seq, r.content_type.code(), frag.len() - 16)) else {
@@ -295,7 +295,7 @@ pub function open(p: record.Protection, own r: record.Record): Result[record.Ope
   } else {
     return Err(record.BadKeys(p.key.len(), p.iv.len()));
   }
-  if (content.len() > 16384) {
+  if content.len() > 16384 {
     return Err(record.RecordOverflow(content.len()));
   }
   return Ok(record.Opened { content_type: r.content_type, content: content, next: record.Protection { ...p, seq: p.seq + 1 as u64 } });
@@ -321,7 +321,7 @@ function __u24(b: [u8], at: i32): i32 {
 
 // The body of a whole handshake message whose length field matches.
 function __body(raw: [u8], what: string): Result[u8[], message.MsgError] {
-  if (raw.len() < 4 || __u24(raw, 1) != raw.len() - 4) {
+  if raw.len() < 4 || __u24(raw, 1) != raw.len() - 4 {
     return Err(message.DecodeError(what));
   }
   return Ok(__bytes_owned(raw[4:raw.len()]));
@@ -335,23 +335,23 @@ pub function certificate_status(raw: [u8]): Result[u8[], message.MsgError] {
 // The DER certificates of a TLS 1.2 Certificate message, leaf first.
 pub function certificate_chain(raw: [u8]): Result[u8[][], message.MsgError] {
   let b = __body(raw, "certificate")?;
-  if (b.len() < 3 || __u24(b, 0) != b.len() - 3) {
+  if b.len() < 3 || __u24(b, 0) != b.len() - 3 {
     return Err(message.DecodeError("certificate_list"));
   }
   let chain: u8[][] = [];
   let at = 3;
-  while (at < b.len()) {
-    if (at + 3 > b.len()) {
+  while at < b.len() {
+    if at + 3 > b.len() {
       return Err(message.DecodeError("certificate_list"));
     }
     let n = __u24(b, at);
-    if (n == 0 || at + 3 + n > b.len()) {
+    if n == 0 || at + 3 + n > b.len() {
       return Err(message.DecodeError("certificate_list"));
     }
     chain = chain.append(__bytes_owned(b[at + 3:at + 3 + n]));
     at += 3 + n;
   }
-  if (chain.len() == 0) {
+  if chain.len() == 0 {
     return Err(message.DecodeError("certificate_list"));
   }
   return Ok(chain);
@@ -360,16 +360,16 @@ pub function certificate_chain(raw: [u8]): Result[u8[][], message.MsgError] {
 // The named-curve ECDHE parameters and the signature of a ServerKeyExchange.
 pub function key_exchange(raw: [u8]): Result[KeyExchange, message.MsgError] {
   let b = __body(raw, "server_key_exchange")?;
-  if (b.len() < 4 || b[0] != 3 as u8) {
+  if b.len() < 4 || b[0] != 3 as u8 {
     return Err(message.DecodeError("ECParameters"));
   }
   let n = b[3] as i32;
   let end = 4 + n;
-  if (n == 0 || end + 4 > b.len()) {
+  if n == 0 || end + 4 > b.len() {
     return Err(message.DecodeError("ECPoint"));
   }
   let sig_len = __u16(b, end + 2);
-  if (end + 4 + sig_len != b.len() || sig_len == 0) {
+  if end + 4 + sig_len != b.len() || sig_len == 0 {
     return Err(message.DecodeError("signature"));
   }
   return Ok(KeyExchange { group: __u16(b, 1), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: __u16(b, end), signature: __bytes_owned(b[end + 4:b.len()]) });
@@ -378,7 +378,7 @@ pub function key_exchange(raw: [u8]): Result[KeyExchange, message.MsgError] {
 // The 12 bytes of verify_data of a Finished message.
 pub function finished(raw: [u8]): Result[u8[], message.MsgError] {
   let b = __body(raw, "finished")?;
-  if (b.len() != 12) {
+  if b.len() != 12 {
     return Err(message.DecodeError("verify_data"));
   }
   return Ok(b);
@@ -405,16 +405,16 @@ pub function client_key_exchange(public: [u8]): u8[] {
 // 5246 section 7.4.4 gives them.
 pub function request_schemes(raw: [u8]): Result[i32[], message.MsgError] {
   let b = __body(raw, "certificate_request")?;
-  let types = if (b.len() > 0) { b[0] as i32 } else { 0 };
+  let types = if b.len() > 0 { b[0] as i32 } else { 0 };
   let at = 1 + types;
-  if (types == 0 || at + 2 > b.len()) {
+  if types == 0 || at + 2 > b.len() {
     return Err(message.DecodeError("certificate_types"));
   }
   let n = __u16(b, at);
-  if (n < 2 || n % 2 != 0 || at + 4 + n > b.len()) {
+  if n < 2 || n % 2 != 0 || at + 4 + n > b.len() {
     return Err(message.DecodeError("supported_signature_algorithms"));
   }
-  if (at + 4 + n + __u16(b, at + 2 + n) != b.len()) {
+  if at + 4 + n + __u16(b, at + 2 + n) != b.len() {
     return Err(message.DecodeError("certificate_authorities"));
   }
   let out: i32[] = [];

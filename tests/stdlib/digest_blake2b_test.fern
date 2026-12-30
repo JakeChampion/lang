@@ -7,7 +7,7 @@ import "std/string";
 function __pseudo(): u8[] {
   let b = __alloc_u8(10003);
   let i = 0;
-  while (i < 10003) {
+  while i < 10003 {
     b = b.with(i, (i * 7 + 3 & 255) as u8);
     i += 1;
   }
@@ -17,7 +17,7 @@ function __pseudo(): u8[] {
 function __thousand_a(): string {
   let b = __alloc_u8(1000);
   let i = 0;
-  while (i < 1000) {
+  while i < 1000 {
     b = b.with(i, 97 as u8);
     i += 1;
   }
@@ -62,7 +62,7 @@ function test_million_a_chunked(): test.TestOutcome {
   let h = state;
   let chunk = __thousand_a();
   let i = 0;
-  while (i < 1000) {
+  while i < 1000 {
     h = h.update(chunk.as_bytes());
     i += 1;
   }
@@ -76,14 +76,14 @@ function test_seven_byte_updates(): test.TestOutcome {
   let msg = __pseudo();
   let h = state;
   let i = 0;
-  while (i + 7 <= 10003) {
+  while i + 7 <= 10003 {
     h = h.update(msg[i:i + 7]);
     i += 7;
   }
   h = h.update(msg[i:10003]);
   let chunked = hex.encode(h.finish());
   let whole = hex.encode(state.update(msg).finish());
-  if (chunked != "6088e8a2fde1d069eb0051accb83d114530aeb1a3ccd94ed6765a6d05d793de246a85a5b86a9725270b6403edf2f0db75189b920a4ad4ce54efb03a99df700c0") {
+  if chunked != "6088e8a2fde1d069eb0051accb83d114530aeb1a3ccd94ed6765a6d05d793de246a85a5b86a9725270b6403edf2f0db75189b920a4ad4ce54efb03a99df700c0" {
     return test.fail("chunked: " + chunked);
   }
   return test.assert_eq(chunked, whole);
@@ -94,7 +94,7 @@ function test_update_bytes_and_oneshot(): test.TestOutcome {
     return test.fail("rejected valid digest length");
   };
   let via_bytes = hex.encode(state.update("abc".bytes()).finish());
-  if (via_bytes != hex.encode(crypto.blake2b("abc".as_bytes(), 64).unwrap_or([]))) {
+  if via_bytes != hex.encode(crypto.blake2b("abc".as_bytes(), 64).unwrap_or([])) {
     return test.fail("one-shot differs: " + via_bytes);
   }
   return test.assert_eq(via_bytes, "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
@@ -104,16 +104,16 @@ function test_digest_lengths(): test.TestOutcome {
   let Ok(state) = crypto.blake2b_new(32) else {
     return test.fail("rejected valid digest length");
   };
-  if (hex.encode(crypto.blake2b("abc".as_bytes(), 20).unwrap_or([])) != "384264f676f39536840523f284921cdc68b6846b") {
+  if hex.encode(crypto.blake2b("abc".as_bytes(), 20).unwrap_or([])) != "384264f676f39536840523f284921cdc68b6846b" {
     return test.fail("len 20");
   }
-  if (hex.encode(crypto.blake2b("abc".as_bytes(), 32).unwrap_or([])) != "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319") {
+  if hex.encode(crypto.blake2b("abc".as_bytes(), 32).unwrap_or([])) != "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319" {
     return test.fail("len 32");
   }
-  if (hex.encode(crypto.blake2b("abc".as_bytes(), 1).unwrap_or([])) != "6b") {
+  if hex.encode(crypto.blake2b("abc".as_bytes(), 1).unwrap_or([])) != "6b" {
     return test.fail("len 1");
   }
-  if (state.update("abc".as_bytes()).finish().len() != 32) {
+  if state.update("abc".as_bytes()).finish().len() != 32 {
     return test.fail("finish len");
   }
   return test.pass();
@@ -121,7 +121,7 @@ function test_digest_lengths(): test.TestOutcome {
 
 function test_invalid_lengths(): test.TestOutcome {
   for length in [-1, 0, 65, 100] {
-    if (!crypto.blake2b_new(length).is_err() || !crypto.blake2b("abc".as_bytes(), length).is_err()) {
+    if !crypto.blake2b_new(length).is_err() || !crypto.blake2b("abc".as_bytes(), length).is_err() {
       return test.fail("accepted invalid digest length");
     }
   }

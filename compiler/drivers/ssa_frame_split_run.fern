@@ -22,11 +22,11 @@ function graph(terms: ssa.STerm[]): ssa.SFunc {
 }
 
 function same(a: bool[], b: bool[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -39,7 +39,7 @@ function split(terms: ssa.STerm[], ok: bool[], tied: i32[], fwd: i32[]): ssa.Fra
 }
 
 function check(cond: bool, what: string, failures: i32): i32 {
-  if (cond) {
+  if cond {
     return failures;
   }
   eprint("FAIL: " + what);

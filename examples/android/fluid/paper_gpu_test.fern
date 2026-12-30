@@ -32,7 +32,7 @@ function view(slot: i32, width: i32, height: i32, x: f64): wallpaper.View {
 // The frame that the canvas `c` shows for the fluid on the view `v`, as
 // wall.fern draws it.
 function shown(c: gl.Canvas, f: sim.Fluid, cfg: config.Config, v: wallpaper.View): draw.Frame {
-  if (c.make_current() != gl.OnSurface) {
+  if c.make_current() != gl.OnSurface {
     return draw.offscreen(1, 1);
   }
   let at = paper.place(v);
@@ -52,7 +52,7 @@ function peak(f: draw.Frame, y: i32): i32 {
   let most = -1;
   for x in 0..f.width {
     let l = light(f, x, y);
-    if (l > most) {
+    if l > most {
       most = l;
       best = x;
     }
@@ -65,7 +65,7 @@ function lit(f: draw.Frame): i32 {
   let n = 0;
   for y in 0..f.height {
     for x in 0..f.width {
-      if (light(f, x, y) > 150) {
+      if light(f, x, y) > 150 {
         n += 1;
       }
     }
@@ -109,13 +109,13 @@ pub function check(): i32 {
   let little = shown(side, f, cfg, small);
   saved(big, "1-home");
   saved(little, "1-preview");
-  if (big.width == W && little.width == W / 2 && (peak(big, H / 4) - 112).abs() <= 3 && (peak(little, H / 8) - 56).abs() <= 3 && light(big, 112, H / 4) > 300 && light(big, 112, 3 * H / 4) < 60) {
+  if big.width == W && little.width == W / 2 && (peak(big, H / 4) - 112).abs() <= 3 && (peak(little, H / 8) - 56).abs() <= 3 && light(big, 112, H / 4) > 300 && light(big, 112, 3 * H / 4) < 60 {
     n += 1;
   }
 
   let paged = shown(home, f, cfg, view(0, W, H, 1.0));
   saved(paged, "2-last-page");
-  if ((peak(paged, H / 4) - 88).abs() <= 3 && testkit.differ(big, paged, 8) > 0) {
+  if (peak(paged, H / 4) - 88).abs() <= 3 && testkit.differ(big, paged, 8) > 0 {
     n += 10;
   }
   draw.release(big);
@@ -135,7 +135,7 @@ pub function check(): i32 {
     ok = ok && (peak(touched, y) - 150).abs() <= 3 && light(touched, 150, y) > 300 && light(touched, 20, y) < 60;
     draw.release(touched);
   }
-  if (ok) {
+  if ok {
     n += 100;
   }
 
@@ -145,7 +145,7 @@ pub function check(): i32 {
   let back = off.attach_offscreen(W / 2, H / 2);
   let again = shown(back, f, cfg, small);
   saved(again, "4-back");
-  if (none && lit(stayed) > 50 && again.width == W / 2 && (peak(again, H / 8) - 56).abs() <= 3 && lit(again) > 20) {
+  if none && lit(stayed) > 50 && again.width == W / 2 && (peak(again, H / 8) - 56).abs() <= 3 && lit(again) > 20 {
     n += 1000;
   }
   draw.release(stayed);
@@ -156,7 +156,7 @@ pub function check(): i32 {
   let (dye_w, dye_h, sim_w, sim_h) = paper.grid(paper.Shape { width: at.width, height: at.height, saver: true, dark: true });
   let dim = shown(home, slow, saving, lead);
   saved(dim, "5-saver");
-  if (slow.view.texture != 0 && slow.view.width == at.width / 2 && dye_w == 256 && sim_w == 64 && dye_h > dye_w && sim_h > sim_w && (peak(dim, H / 4) - 112).abs() <= 4 && lit(dim) > 50) {
+  if slow.view.texture != 0 && slow.view.width == at.width / 2 && dye_w == 256 && sim_w == 64 && dye_h > dye_w && sim_h > sim_w && (peak(dim, H / 4) - 112).abs() <= 4 && lit(dim) > 50 {
     n += 10000;
   }
   draw.release(dim);

@@ -96,7 +96,7 @@ struct Decoder { handle: usize, bytes: usize, len: i32 }
 
 function open(bytes: [u8]): Option[Decoder] {
   let n = bytes.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   unsafe {
@@ -107,7 +107,7 @@ function open(bytes: [u8]): Option[Decoder] {
     let rc = c_create(buf, n as usize, out);
     let handle: usize = __load_ptr(out);
     __free(out, 8);
-    if (rc != SUCCESS || handle == 0 as usize) {
+    if rc != SUCCESS || handle == 0 as usize {
       __free(buf, n);
       return None;
     }
@@ -140,16 +140,16 @@ pub function size(bytes: [u8]): Option[(i32, i32)] {
 
 // Decodes at w by h. The pixels go to a C buffer, then to the image.
 function decode_at(d: Decoder, w: i32, h: i32): Option[draw.Image] {
-  if (w <= 0 || h <= 0 || w as i64 * (h as i64) > MAX_PIXELS as i64) {
+  if w <= 0 || h <= 0 || w as i64 * (h as i64) > MAX_PIXELS as i64 {
     return None;
   }
-  if (c_set_format(d.handle, RGBA_8888) != SUCCESS || c_set_size(d.handle, w, h) != SUCCESS) {
+  if c_set_format(d.handle, RGBA_8888) != SUCCESS || c_set_size(d.handle, w, h) != SUCCESS {
     return None;
   }
   let n = w * h * 4;
   unsafe {
     let buf: usize = __alloc(n);
-    if (c_decode(d.handle, buf, (w * 4) as usize, n as usize) != SUCCESS) {
+    if c_decode(d.handle, buf, (w * 4) as usize, n as usize) != SUCCESS {
       __free(buf, n);
       return None;
     }
@@ -228,21 +228,21 @@ pub struct Animation { frames: draw.Image[], delays_ms: i32[] }
 // pixels of them. It is None for a still image, below API level 31, and
 // when the platform cannot decode two frames.
 pub function decode_frames(ctx: usize, bytes: [u8], most_bytes: i64): Option[Animation] {
-  if (android.sdk_version(ctx) < 31) {
+  if android.sdk_version(ctx) < 31 {
     return None;
   }
   let Some(d) = open(bytes) else {
     return None;
   };
   let (w, h) = header_size(d);
-  let got = if (c_is_animated(d.handle) != 0u8 && c_set_format(d.handle, RGBA_8888) == SUCCESS) { frames_of(d, w, h, most_bytes) } else { None };
+  let got = if c_is_animated(d.handle) != 0u8 && c_set_format(d.handle, RGBA_8888) == SUCCESS { frames_of(d, w, h, most_bytes) } else { None };
   close(d);
   return got;
 }
 
 function frames_of(d: Decoder, w: i32, h: i32, most_bytes: i64): Option[Animation] {
   let n = w * h * 4;
-  if (w <= 0 || h <= 0 || w as i64 * (h as i64) > MAX_PIXELS as i64) {
+  if w <= 0 || h <= 0 || w as i64 * (h as i64) > MAX_PIXELS as i64 {
     return None;
   }
   let frames: draw.Image[] = [];
@@ -252,15 +252,15 @@ function frames_of(d: Decoder, w: i32, h: i32, most_bytes: i64): Option[Animatio
     __memset(buf, 0, n);
     let info = c_frame_info();
     let more = true;
-    while (more && (frames.len() + 1) as i64 * (n as i64) <= most_bytes) {
-      if (c_decode(d.handle, buf, (w * 4) as usize, n as usize) != SUCCESS || c_get_frame_info(d.handle, info) != SUCCESS) {
+    while more && (frames.len() + 1) as i64 * (n as i64) <= most_bytes {
+      if c_decode(d.handle, buf, (w * 4) as usize, n as usize) != SUCCESS || c_get_frame_info(d.handle, info) != SUCCESS {
         break;
       }
       let px = __alloc_u8(n);
       __memcpy(__bytes_data(px), buf, n);
       frames = frames.append(draw.Image { width: w, height: h, pixels: px });
       delays = delays.append((c_duration(info) / 1000000i64) as i32);
-      if (c_dispose_op(info) == DISPOSE_BACKGROUND) {
+      if c_dispose_op(info) == DISPOSE_BACKGROUND {
         clear_rect(buf, w, h, c_frame_rect(info));
       }
       more = c_advance(d.handle) == SUCCESS;
@@ -268,7 +268,7 @@ function frames_of(d: Decoder, w: i32, h: i32, most_bytes: i64): Option[Animatio
     c_frame_info_delete(info);
     __free(buf, n);
   }
-  if (frames.len() < 2) {
+  if frames.len() < 2 {
     return None;
   }
   return Some(Animation { frames: frames, delays_ms: delays });
@@ -278,7 +278,7 @@ function frames_of(d: Decoder, w: i32, h: i32, most_bytes: i64): Option[Animatio
 function clear_rect(buf: usize, w: i32, h: i32, r: Rect): () {
   let x0 = r.left.max(0);
   let x1 = r.right.min(w);
-  if (x1 <= x0) {
+  if x1 <= x0 {
     return;
   }
   unsafe {
@@ -301,7 +301,7 @@ The `AndroidBitmapInfo` is the width, the height and the stride as 32-bit words,
 pub enum Format { Jpeg, Png, Webp, WebpLossless }
 
 function format_number(f: Format): i32 {
-  match (f) {
+  match f {
     Jpeg => {
       return 0;
     },
@@ -328,10 +328,10 @@ function written(out: usize, data: usize, size: usize): u8 {
     let at: usize = __load_ptr(out);
     let len: usize = __load_ptr(out + 8 as usize);
     let cap: usize = __load_ptr(out + 16 as usize);
-    if (len + size > cap) {
+    if len + size > cap {
       let more: usize = (len + size) * (2 as usize);
       let grown: usize = __alloc(more as i32);
-      if (len > 0 as usize) {
+      if len > 0 as usize {
         __memcpy(grown, at, len as i32);
         __free(at, cap as i32);
       }
@@ -349,7 +349,7 @@ function written(out: usize, data: usize, size: usize): u8 {
 // when the platform does not encode it.
 pub function encode(img: draw.Image, f: Format, quality: i32): Option[u8[]] {
   let n = img.width * img.height * 4;
-  if (img.width <= 0 || img.height <= 0 || img.pixels.len() != n) {
+  if img.width <= 0 || img.height <= 0 || img.pixels.len() != n {
     return None;
   }
   unsafe {
@@ -373,11 +373,11 @@ pub function encode(img: draw.Image, f: Format, quality: i32): Option[u8[]] {
     let cap = __load_ptr(out + 16 as usize) as i32;
     __free(out, 24);
     let bytes = __alloc_u8(len);
-    if (len > 0) {
+    if len > 0 {
       __memcpy(__bytes_data(bytes), at, len);
       __free(at, cap);
     }
-    if (rc != SUCCESS || len == 0) {
+    if rc != SUCCESS || len == 0 {
       return None;
     }
     return Some(bytes);

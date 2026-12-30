@@ -84,27 +84,27 @@ function unknown(): Element {
 }
 
 function processor(): Element {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return known("arm");
   }
   return unknown();
 }
 
 function operating_system(): Element {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return known("Darwin");
   }
   return known("GNU/Linux");
 }
 
 function append_element(out: string, first: bool, e: Element, s: Selection, label: string): (string, bool) {
-  if (s.all && !e.known) {
+  if s.all && !e.known {
     return (out, first);
   }
-  if (s.labeled) {
+  if s.labeled {
     return (out + label + ": " + e.text + "\n", false);
   }
-  if (first) {
+  if first {
     return (out + e.text, false);
   }
   return (out + " " + e.text, false);
@@ -127,30 +127,30 @@ function scan(argv: string[]): Selection {
 
   let s = empty_selection();
   let g = gnu.getopt_new(argv, opts, "uname", help_text(), 1);
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_all()) {
+        if m.id == opt_all() {
           s = Selection { ...s, all: true, labeled: false };
-        } else if (m.id == opt_all_labeled()) {
+        } else if m.id == opt_all_labeled() {
           s = Selection { ...s, all: true, labeled: true };
-        } else if (m.id == opt_kernel_name()) {
+        } else if m.id == opt_kernel_name() {
           s = Selection { ...s, kernel_name: true };
-        } else if (m.id == opt_nodename()) {
+        } else if m.id == opt_nodename() {
           s = Selection { ...s, nodename: true };
-        } else if (m.id == opt_kernel_release()) {
+        } else if m.id == opt_kernel_release() {
           s = Selection { ...s, kernel_release: true };
-        } else if (m.id == opt_kernel_version()) {
+        } else if m.id == opt_kernel_version() {
           s = Selection { ...s, kernel_version: true };
-        } else if (m.id == opt_machine()) {
+        } else if m.id == opt_machine() {
           s = Selection { ...s, machine: true };
-        } else if (m.id == opt_processor()) {
+        } else if m.id == opt_processor() {
           s = Selection { ...s, processor: true };
-        } else if (m.id == opt_hardware_platform()) {
+        } else if m.id == opt_hardware_platform() {
           s = Selection { ...s, hardware_platform: true };
-        } else if (m.id == opt_operating_system()) {
+        } else if m.id == opt_operating_system() {
           s = Selection { ...s, operating_system: true };
         }
       },
@@ -160,17 +160,17 @@ function scan(argv: string[]): Selection {
     }
   }
   let operands = g.operands();
-  if (operands.len() > 0) {
+  if operands.len() > 0 {
     gnu.die_usage("extra operand " + gnu.quote(operands[0]), 1);
   }
   return s;
 }
 
 function from_env(value: string, name: string): string {
-  if (target_os() != "darwin") {
+  if target_os() != "darwin" {
     return value;
   }
-  match (env(name)) {
+  match env(name) {
     Some(v) => {
       return v;
     },
@@ -184,31 +184,31 @@ function line_for(s: Selection): string {
   let line = "";
   let first = true;
   let step: (string, bool) = (line, first);
-  if (s.all || s.kernel_name) {
+  if s.all || s.kernel_name {
     step = append_element(step.0, step.1, known(from_env(sys.sysname(), "UNAME_SYSNAME")), s, "Kernel name");
   }
-  if (s.all || s.nodename) {
+  if s.all || s.nodename {
     step = append_element(step.0, step.1, known(from_env(sys.nodename(), "UNAME_NODENAME")), s, "Node name");
   }
-  if (s.all || s.kernel_release) {
+  if s.all || s.kernel_release {
     step = append_element(step.0, step.1, known(from_env(sys.release(), "UNAME_RELEASE")), s, "Kernel release");
   }
-  if (s.all || s.kernel_version) {
+  if s.all || s.kernel_version {
     step = append_element(step.0, step.1, known(from_env(sys.version(), "UNAME_VERSION")), s, "Kernel version");
   }
-  if (s.all || s.machine) {
+  if s.all || s.machine {
     step = append_element(step.0, step.1, known(from_env(sys.machine(), "UNAME_MACHINE")), s, "Machine");
   }
-  if (s.all || s.processor) {
+  if s.all || s.processor {
     step = append_element(step.0, step.1, processor(), s, "Processor");
   }
-  if (s.all || s.hardware_platform) {
+  if s.all || s.hardware_platform {
     step = append_element(step.0, step.1, unknown(), s, "Hardware platform");
   }
-  if (s.all || s.operating_system) {
+  if s.all || s.operating_system {
     step = append_element(step.0, step.1, operating_system(), s, "Operating system");
   }
-  if (s.labeled) {
+  if s.labeled {
     return step.0;
   }
   return step.0 + "\n";
@@ -216,7 +216,7 @@ function line_for(s: Selection): string {
 
 pub function main(): i32 {
   let s = scan(args());
-  if (nothing_selected(s)) {
+  if nothing_selected(s) {
     s = Selection { ...s, kernel_name: true };
   }
   gnu.write_out(line_for(s));

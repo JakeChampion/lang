@@ -2,7 +2,7 @@ import "std/test";
 import "std/array" as array;
 
 function unwrap(o: Option[f64]): f64 {
-  match (o) {
+  match o {
     Some(v) => {
       return v;
     },
@@ -13,7 +13,7 @@ function unwrap(o: Option[f64]): f64 {
 }
 
 function is_none(o: Option[f64]): bool {
-  match (o) {
+  match o {
     Some(v) => {
       return false;
     },
@@ -35,7 +35,7 @@ function test_stddev(): test.TestOutcome {
 
 function test_single(): test.TestOutcome {
   let single: f64[] = [42.0];
-  if (!is_zero(unwrap(single.variance()))) {
+  if !is_zero(unwrap(single.variance())) {
     return test.fail("variance of one");
   }
   return test.assert_eq_f64_near(unwrap(single.stddev()), 0.0, 0.0001);
@@ -48,7 +48,7 @@ function test_constant(): test.TestOutcome {
 
 function test_empty_none(): test.TestOutcome {
   let empty: f64[] = [];
-  if (!is_none(empty.variance())) {
+  if !is_none(empty.variance()) {
     return test.fail("variance of empty");
   }
   return test.assert_true(is_none(empty.stddev()));
@@ -56,7 +56,7 @@ function test_empty_none(): test.TestOutcome {
 
 function is_zero(x: f64): bool {
   let d = x;
-  if (d < 0.0) {
+  if d < 0.0 {
     d = 0.0 - d;
   }
   return d < 0.0001;

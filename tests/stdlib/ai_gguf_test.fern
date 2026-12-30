@@ -33,7 +33,7 @@ function entry(name: string, extents: i32[], kind: i32, place: i32): u8[] {
 function head(fields: i32, meta: u8[], tensors: i32, entries: u8[], alignment: i32): u8[] {
   let out: u8[] = [71u8, 71u8, 85u8, 70u8];
   out = out.concat(four(3)).concat(eight(tensors)).concat(eight(fields)).concat(meta).concat(entries);
-  while (out.len() % alignment != 0) {
+  while out.len() % alignment != 0 {
     out = out.append(0u8);
   }
   return out;
@@ -74,14 +74,14 @@ const FIELDS: i32 = 6;
 function mixed(): u8[] {
   let entries = entry("norm", [2], 1, 8).concat(entry("blk.3.attn_q.weight", [32, 2], 8, 64)).concat(entry("bias", [2], 0, 0)).concat(entry("steps", [32], 8, 136));
   let data = WIDE.concat(NARROW);
-  while (data.len() < 64) {
+  while data.len() < 64 {
     data = data.append(9u8);
   }
   return head(FIELDS, meta(), 4, entries, 32).concat(data).concat(block()).concat(block()).concat([9u8, 9u8, 9u8, 9u8]).concat(block());
 }
 
 function why[T](r: Result[T, gguf.Error]): string {
-  match (r) {
+  match r {
     Ok(_) => {
       return "ok";
     },
@@ -93,7 +93,7 @@ function why[T](r: Result[T, gguf.Error]): string {
 
 function test_header(): test.TestOutcome {
   let file = mixed();
-  let h = match (gguf.parse(file)) {
+  let h = match gguf.parse(file) {
     Ok(h) => h,
     Err(e) => {
       return test.fail(e.message());
@@ -116,7 +116,7 @@ function test_header(): test.TestOutcome {
 }
 
 function test_values(): test.TestOutcome {
-  let all = match (gguf.tensors(mixed())) {
+  let all = match gguf.tensors(mixed()) {
     Ok(all) => all,
     Err(e) => {
       return test.fail(e.message());
@@ -162,8 +162,8 @@ function test_short(): test.TestOutcome {
   let end = file.len() - 170;
   let wrong = 0;
   let n = 0;
-  while (n < end - 31) {
-    if (why(gguf.header(file[0:n])) != "gguf: the bytes end before the end of the header") {
+  while n < end - 31 {
+    if why(gguf.header(file[0:n])) != "gguf: the bytes end before the end of the header" {
       wrong += 1;
     }
     n += 1;
@@ -179,7 +179,7 @@ function test_changed_bytes(): test.TestOutcome {
   let good = 0;
   for at in 0..end {
     for value in [0u8, 1u8, 127u8, 255u8] {
-      if (gguf.parse(file.with(at, value)).is_ok()) {
+      if gguf.parse(file.with(at, value)).is_ok() {
         good += 1;
       }
     }
@@ -278,11 +278,11 @@ function test_fill(): test.TestOutcome {
 
 // The first index of `got` whose bits are not `bits`, or -1.
 function first_other(got: [f32], bits: [i32]): i32 {
-  if (got.len() != bits.len()) {
+  if got.len() != bits.len() {
     return got.len();
   }
   for i in 0..bits.len() {
-    if (f32_bits(got[i]) != bits[i]) {
+    if f32_bits(got[i]) != bits[i] {
       return i;
     }
   }
@@ -310,15 +310,15 @@ function test_small_blocks(): test.TestOutcome {
 function small(): u8[] {
   let entries = entry("blk.0.attn_q.weight", [32, 3], 2, 0).concat(entry("blk.0.attn_k.weight", [32, 3], 3, 64)).concat(entry("token_embd.weight", [256, 3], 14, 128)).concat(entry("steps", [32], 2, 768));
   let data = vectors.q4_bytes();
-  while (data.len() < 64) {
+  while data.len() < 64 {
     data = data.append(9u8);
   }
   data = data.concat(vectors.q4_least_bytes());
-  while (data.len() < 128) {
+  while data.len() < 128 {
     data = data.append(9u8);
   }
   data = data.concat(vectors.q6_bytes());
-  while (data.len() < 768) {
+  while data.len() < 768 {
     data = data.append(9u8);
   }
   return head(FIELDS, meta(), 4, entries, 32).concat(data).concat(vectors.q4_bytes()[0:18]);
@@ -336,7 +336,7 @@ function worst(t: tensor.Tensor, bits: [i32]): f32 {
       most = most.max(want.abs());
       off = off.max((t.at(i) - want).abs());
     }
-    if (most > 0.0f32) {
+    if most > 0.0f32 {
       out = out.max(off / most);
     }
   }
@@ -346,7 +346,7 @@ function worst(t: tensor.Tensor, bits: [i32]): f32 {
 // `tensors` keeps a matrix of Q4_0, and it makes blocks of 8 bits from a
 // matrix of Q4_1 or of Q6_K. A vector of Q4_0 has its values in `data`.
 function test_small_matrices(): test.TestOutcome {
-  let all = match (gguf.tensors(small())) {
+  let all = match gguf.tensors(small()) {
     Ok(all) => all,
     Err(e) => {
       return test.fail(e.message());

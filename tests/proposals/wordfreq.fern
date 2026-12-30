@@ -21,7 +21,7 @@ function is_word_byte(c: u8): bool {
 }
 
 function to_lower_byte(c: u8): u8 {
-  if (is_upper(c)) {
+  if is_upper(c) {
     return (c as i32 + 32) as u8;
   }
   return c;
@@ -30,16 +30,16 @@ function to_lower_byte(c: u8): u8 {
 function words_of(text: string): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < text.len()) {
-    while (i < text.len() && !is_word_byte(text[i])) {
+  while i < text.len() {
+    while i < text.len() && !is_word_byte(text[i]) {
       i += 1;
     }
     let buf: u8[] = [];
-    while (i < text.len() && is_word_byte(text[i])) {
+    while i < text.len() && is_word_byte(text[i]) {
       buf = buf.append(to_lower_byte(text[i]));
       i += 1;
     }
-    if (buf.len() > 0) {
+    if buf.len() > 0 {
       out = out.append(unsafe { string_from_bytes_unchecked(buf) });
     }
   }
@@ -48,12 +48,12 @@ function words_of(text: string): string[] {
 
 function str_lt(a: string, b: string): bool {
   let n = a.len();
-  if (b.len() < n) {
+  if b.len() < n {
     n = b.len();
   }
   let i = 0;
-  while (i < n) {
-    if (a[i] != b[i]) {
+  while i < n {
+    if a[i] != b[i] {
       return a[i] as i32 < b[i] as i32;
     }
     i += 1;
@@ -62,7 +62,7 @@ function str_lt(a: string, b: string): bool {
 }
 
 function beats(a: Count, b: Count): bool {
-  if (a.n != b.n) {
+  if a.n != b.n {
     return a.n > b.n;
   }
   return str_lt(a.word, b.word);
@@ -70,8 +70,8 @@ function beats(a: Count, b: Count): bool {
 
 function index_of_word(cs: Count[], w: string): i32 {
   let i = 0;
-  while (i < cs.len()) {
-    if (cs[i].word == w) {
+  while i < cs.len() {
+    if cs[i].word == w {
       return i;
     }
     i += 1;
@@ -83,9 +83,9 @@ function tally(text: string): Count[] {
   let out: Count[] = [];
   let ws = words_of(text);
   let i = 0;
-  while (i < ws.len()) {
+  while i < ws.len() {
     let at = index_of_word(out, ws[i]);
-    if (at < 0) {
+    if at < 0 {
       out = out.append(Count { word: ws[i], n: 1 });
     } else {
       out = out.with(at, Count { word: ws[i], n: out[at].n + 1 });
@@ -98,9 +98,9 @@ function tally(text: string): Count[] {
 function ranked(text: string): Count[] {
   let cs = tally(text);
   let i = 1;
-  while (i < cs.len()) {
+  while i < cs.len() {
     let j = i;
-    while (j > 0 && beats(cs[j], cs[j - 1])) {
+    while j > 0 && beats(cs[j], cs[j - 1]) {
       let a = cs[j - 1];
       let b = cs[j];
       cs = cs.with(j - 1, b);
@@ -116,7 +116,7 @@ function top(text: string, n: i32): Count[] {
   let all = ranked(text);
   let out: Count[] = [];
   let i = 0;
-  while (i < all.len() && i < n) {
+  while i < all.len() && i < n {
     out = out.append(all[i]);
     i += 1;
   }
@@ -127,8 +127,8 @@ function count_of(text: string, w: string): i32 {
   let ws = words_of(text);
   let n = 0;
   let i = 0;
-  while (i < ws.len()) {
-    if (ws[i] == w) {
+  while i < ws.len() {
+    if ws[i] == w {
       n += 1;
     }
     i += 1;
@@ -156,8 +156,8 @@ function texts(): string[] {
 function show(cs: Count[]): string {
   let out = "";
   let i = 0;
-  while (i < cs.len()) {
-    if (i > 0) {
+  while i < cs.len() {
+    if i > 0 {
       out += " ";
     }
     out = out + cs[i].word + ":" + cs[i].n.to_string();
@@ -170,11 +170,11 @@ function test_the_ranking_obeys_the_tie_rule_throughout(): test.TestOutcome {
   let ts = texts();
   let checked = 0;
   let t = 0;
-  while (t < ts.len()) {
+  while t < ts.len() {
     let cs = ranked(ts[t]);
     let i = 0;
-    while (i + 1 < cs.len()) {
-      if (!beats(cs[i], cs[i + 1])) {
+    while i + 1 < cs.len() {
+      if !beats(cs[i], cs[i + 1]) {
         return test.fail("text " + t.to_string() + ": \"" + cs[i].word + "\":"
           + cs[i].n.to_string() + " does not beat \"" + cs[i + 1].word + "\":"
           + cs[i + 1].n.to_string() + " — " + show(cs));
@@ -184,7 +184,7 @@ function test_the_ranking_obeys_the_tie_rule_throughout(): test.TestOutcome {
     }
     t += 1;
   }
-  if (checked < 30) {
+  if checked < 30 {
     return test.fail("only " + checked.to_string() + " adjacent pairs were checked");
   }
   return test.pass();
@@ -193,20 +193,20 @@ function test_the_ranking_obeys_the_tie_rule_throughout(): test.TestOutcome {
 function test_equal_counts_are_alphabetical(): test.TestOutcome {
   let cs = ranked("gamma delta charlie bravo alpha");
   let want: string[] = ["alpha", "bravo", "charlie", "delta", "gamma"];
-  if (cs.len() != want.len()) {
+  if cs.len() != want.len() {
     return test.fail("expected " + want.len().to_string() + " words, got " + show(cs));
   }
   let i = 0;
-  while (i < want.len()) {
-    if (cs[i].word != want[i] || cs[i].n != 1) {
+  while i < want.len() {
+    if cs[i].word != want[i] || cs[i].n != 1 {
       return test.fail("all-tied text ranked as " + show(cs));
     }
     i += 1;
   }
   let cs2 = ranked("delta charlie bravo alpha delta charlie bravo alpha");
   let j = 0;
-  while (j < want.len() - 1) {
-    if (cs2[j].word != want[j] || cs2[j].n != 2) {
+  while j < want.len() - 1 {
+    if cs2[j].word != want[j] || cs2[j].n != 2 {
       return test.fail("all-tied-at-two ranked as " + show(cs2));
     }
     j += 1;
@@ -217,23 +217,23 @@ function test_equal_counts_are_alphabetical(): test.TestOutcome {
 function test_top_n_is_a_prefix_of_the_full_ranking(): test.TestOutcome {
   let ts = texts();
   let t = 0;
-  while (t < ts.len()) {
+  while t < ts.len() {
     let all = ranked(ts[t]);
     let n = 0;
-    while (n <= all.len() + 2) {
+    while n <= all.len() + 2 {
       let got = top(ts[t], n);
       let want_len = n;
-      if (all.len() < want_len) {
+      if all.len() < want_len {
         want_len = all.len();
       }
-      if (got.len() != want_len) {
+      if got.len() != want_len {
         return test.fail("text " + t.to_string() + ": top(" + n.to_string()
           + ") has " + got.len().to_string() + " entries, want "
           + want_len.to_string());
       }
       let i = 0;
-      while (i < got.len()) {
-        if (got[i].word != all[i].word || got[i].n != all[i].n) {
+      while i < got.len() {
+        if got[i].word != all[i].word || got[i].n != all[i].n {
           return test.fail("text " + t.to_string() + ": top(" + n.to_string()
             + ") differs from the full ranking at " + i.to_string());
         }
@@ -249,12 +249,12 @@ function test_top_n_is_a_prefix_of_the_full_ranking(): test.TestOutcome {
 function test_the_counts_match_a_rescan(): test.TestOutcome {
   let ts = texts();
   let t = 0;
-  while (t < ts.len()) {
+  while t < ts.len() {
     let cs = ranked(ts[t]);
     let i = 0;
-    while (i < cs.len()) {
+    while i < cs.len() {
       let want = count_of(ts[t], cs[i].word);
-      if (cs[i].n != want) {
+      if cs[i].n != want {
         return test.fail("text " + t.to_string() + ": \"" + cs[i].word
           + "\" counted " + cs[i].n.to_string() + ", rescan says "
           + want.to_string());
@@ -269,15 +269,15 @@ function test_the_counts_match_a_rescan(): test.TestOutcome {
 function test_every_word_appears_once_and_the_counts_sum(): test.TestOutcome {
   let ts = texts();
   let t = 0;
-  while (t < ts.len()) {
+  while t < ts.len() {
     let cs = ranked(ts[t]);
     let total = 0;
     let i = 0;
-    while (i < cs.len()) {
+    while i < cs.len() {
       total += cs[i].n;
       let j = i + 1;
-      while (j < cs.len()) {
-        if (cs[i].word == cs[j].word) {
+      while j < cs.len() {
+        if cs[i].word == cs[j].word {
           return test.fail("text " + t.to_string() + ": \"" + cs[i].word
             + "\" appears twice in the ranking");
         }
@@ -285,7 +285,7 @@ function test_every_word_appears_once_and_the_counts_sum(): test.TestOutcome {
       }
       i += 1;
     }
-    if (total != words_of(ts[t]).len()) {
+    if total != words_of(ts[t]).len() {
       return test.fail("text " + t.to_string() + ": counts sum to "
         + total.to_string() + ", the text has "
         + words_of(ts[t]).len().to_string() + " words");
@@ -297,14 +297,14 @@ function test_every_word_appears_once_and_the_counts_sum(): test.TestOutcome {
 
 function test_words_are_case_folded(): test.TestOutcome {
   let cs = ranked("The THE the tHe cat CAT Cat");
-  if (cs.len() != 2) {
+  if cs.len() != 2 {
     return test.fail("case folding produced " + cs.len().to_string()
       + " words: " + show(cs));
   }
-  if (cs[0].word != "the" || cs[0].n != 4) {
+  if cs[0].word != "the" || cs[0].n != 4 {
     return test.fail("expected the:4 first, got " + show(cs));
   }
-  if (cs[1].word != "cat" || cs[1].n != 3) {
+  if cs[1].word != "cat" || cs[1].n != 3 {
     return test.fail("expected cat:3 second, got " + show(cs));
   }
   return test.pass();
@@ -313,23 +313,23 @@ function test_words_are_case_folded(): test.TestOutcome {
 function test_the_word_boundary_rule(): test.TestOutcome {
   let ws = words_of("don't stop; don't! stop. it's -- it's");
   let want: string[] = ["don't", "stop", "don't", "stop", "it's", "it's"];
-  if (ws.len() != want.len()) {
+  if ws.len() != want.len() {
     return test.fail("tokenised to " + ws.len().to_string() + " words, want "
       + want.len().to_string());
   }
   let i = 0;
-  while (i < want.len()) {
-    if (ws[i] != want[i]) {
+  while i < want.len() {
+    if ws[i] != want[i] {
       return test.fail("token " + i.to_string() + " is \"" + ws[i] + "\", want \""
         + want[i] + "\"");
     }
     i += 1;
   }
   let digits = ranked("r2d2 c3po r2d2 42 42 42");
-  if (digits.len() != 3) {
+  if digits.len() != 3 {
     return test.fail("digit words: " + show(digits));
   }
-  if (digits[0].word != "42" || digits[0].n != 3) {
+  if digits[0].word != "42" || digits[0].n != 3 {
     return test.fail("expected 42:3 first, got " + show(digits));
   }
   return test.pass();
@@ -338,12 +338,12 @@ function test_the_word_boundary_rule(): test.TestOutcome {
 function test_empty_input(): test.TestOutcome {
   let empties: string[] = ["", "   ", "  ;; -- .. "];
   let i = 0;
-  while (i < empties.len()) {
-    if (ranked(empties[i]).len() != 0) {
+  while i < empties.len() {
+    if ranked(empties[i]).len() != 0 {
       return test.fail("\"" + empties[i] + "\" produced "
         + show(ranked(empties[i])));
     }
-    if (top(empties[i], 5).len() != 0) {
+    if top(empties[i], 5).len() != 0 {
       return test.fail("top(5) of empty input is not empty");
     }
     i += 1;
@@ -356,8 +356,8 @@ function main(): i32 {
 
   let ts = texts();
   let i = 0;
-  while (i < ts.len()) {
-    if (ts[i].len() > 0) {
+  while i < ts.len() {
+    if ts[i].len() > 0 {
       eprint("  top 4 of \"" + ts[i] + "\"");
       eprint("    " + show(top(ts[i], 4)));
     }

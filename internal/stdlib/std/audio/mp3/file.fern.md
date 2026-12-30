@@ -58,16 +58,16 @@ function tag_limits(limits: Limits): source.Limits {
 }
 
 pub function create(input_bytes: i64, limits: Limits): Result[Builder, source.ReadError] {
-  if (limits.max_entries < 1) {
+  if limits.max_entries < 1 {
     return Err(audio_error(pcm.Limit));
   }
-  if (input_bytes < 4i64) {
+  if input_bytes < 4i64 {
     return Err(audio_error(pcm.Truncated));
   }
   let decoder = input.create(limits.input)?;
-  let count = if (input_bytes < 160i64) { input_bytes as i32 } else { 160 };
+  let count = if input_bytes < 160i64 { input_bytes as i32 } else { 160 };
   let window = file.create(input_bytes - count as i64, count, tag_limits(limits))?;
-  let trailer = match (metadata.trailer(limits.input.max_metadata_bytes)) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
+  let trailer = match metadata.trailer(limits.input.max_metadata_bytes) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
   return Ok(Builder { decoder: decoder, entries: [], frame_size: 0, window: Some(window), trailer: trailer, audio_end: input_bytes, input_bytes: input_bytes, stage: Tail, limits: limits });
 }
 
@@ -89,14 +89,14 @@ function finish_tail(own builder: Builder): Result[(Builder, BuildEvent), source
 }
 
 function inspect_tail(own builder: Builder, window: file.Window): Result[(Builder, BuildEvent), source.ReadError] {
-  let tail = match (metadata.inspect_tail(window.view(), builder.input_bytes)) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
-  if (tail.bytes > builder.limits.input.max_metadata_bytes) {
+  let tail = match metadata.inspect_tail(window.view(), builder.input_bytes) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
+  if tail.bytes > builder.limits.input.max_metadata_bytes {
     return Err(audio_error(pcm.Limit));
   }
   let audio_end = builder.input_bytes - tail.bytes;
   let trailer = metadata.Trailer { first: [], last: bytes(window.view()), bytes: tail.bytes, limit: builder.limits.input.max_metadata_bytes };
   let next = Builder { ...builder, trailer: trailer, audio_end: audio_end, window: None };
-  if (!tail.header) {
+  if !tail.header {
     return finish_tail(next);
   }
   let header = file.create(audio_end, 32, tag_limits(next.limits))?;
@@ -108,32 +108,32 @@ function read_tail(own builder: Builder, seek: (i64) => Result[i64, IoError], re
   let Some(current) = window else {
     return Err(audio_error(pcm.Header));
   };
-  if (!current.ready) {
+  if !current.ready {
     let next = current.step_with(seek, read)?;
     return Ok((Builder { decoder: decoder, entries: entries, frame_size: frame_size, window: Some(next), trailer: trailer, audio_end: audio_end, input_bytes: input_bytes, stage: stage, limits: limits }, BuildPending));
   }
-  let tail = match (stage) { Tail => true, _ => false };
-  let first = if (tail) { trailer.first } else { bytes(current.view()) };
+  let tail = match stage { Tail => true, _ => false };
+  let first = if tail { trailer.first } else { bytes(current.view()) };
   let next_trailer = metadata.Trailer { ...trailer, first: first };
   let remainder = Builder { decoder: decoder, entries: entries, frame_size: frame_size, window: None, trailer: next_trailer, audio_end: audio_end, input_bytes: input_bytes, stage: stage, limits: limits };
-  if (tail) {
+  if tail {
     return inspect_tail(remainder, current);
   }
   return finish_tail(remainder);
 }
 
 function record(own builder: Builder, offset: i64, encoded: i64, h: Option[header.Header]): Result[Builder, source.ReadError] {
-  if (builder.decoder.encoded_frames == encoded) {
+  if builder.decoder.encoded_frames == encoded {
     return Ok(builder);
   }
-  if (builder.entries.len() >= builder.limits.max_entries) {
+  if builder.entries.len() >= builder.limits.max_entries {
     return Err(audio_error(pcm.Limit));
   }
   let Some(h) = h else {
     return Err(audio_error(pcm.Header));
   };
-  let payload = h.bytes - 4 - (if (h.crc) { 2 } else { 0 }) - header.side_bytes(h);
-  if (payload < 0 || builder.decoder.offset - offset != h.bytes as i64) {
+  let payload = h.bytes - 4 - (if h.crc { 2 } else { 0 }) - header.side_bytes(h);
+  if payload < 0 || builder.decoder.offset - offset != h.bytes as i64 {
     return Err(audio_error(pcm.Header));
   }
   let entry = Entry { offset: offset, bytes: h.bytes, payload: payload };
@@ -141,14 +141,14 @@ function record(own builder: Builder, offset: i64, encoded: i64, h: Option[heade
 }
 
 function peek(decoder: input.Input): Option[header.Header] {
-  let h = match (header.parse(decoder.buffer.view(), 0)) { Ok(value) => value, Err(_) => { return None; } };
-  return match (framing.sized(h, decoder.codec.free_bytes, decoder.limits.audio.max_input_bytes)) { Ok(value) => Some(value), Err(_) => None };
+  let h = match header.parse(decoder.buffer.view(), 0) { Ok(value) => value, Err(_) => { return None; } };
+  return match framing.sized(h, decoder.codec.free_bytes, decoder.limits.audio.max_input_bytes) { Ok(value) => Some(value), Err(_) => None };
 }
 
 function build_event(own builder: Builder, own value: input.ReadEvent): Result[(Builder, BuildEvent), source.ReadError] {
-  match (value) {
+  match value {
     input.Output(input.End(summary)) => {
-      if (summary.bytes_read != builder.audio_end) {
+      if summary.bytes_read != builder.audio_end {
         return Err(audio_error(pcm.Header));
       }
       let index = Index { info: summary.info, entries: builder.entries, frame_size: builder.frame_size, frames: summary.frames, input_bytes: builder.input_bytes, limits: builder.limits, free_bytes: builder.decoder.codec.free_bytes };
@@ -168,17 +168,17 @@ function decode_step(own builder: Builder, read: (i32) => Result[u8[], IoError])
   let encoded = builder.decoder.encoded_frames;
   let h = peek(builder.decoder);
   let left = builder.audio_end - offset - builder.decoder.buffer.available() as i64;
-  if (left < 0i64) {
+  if left < 0i64 {
     return Err(source.ReadSize);
   }
   let bounded = (count: i32): Result[u8[], IoError] => {
-    if (left == 0i64) {
+    if left == 0i64 {
       return Ok([]);
     }
-    return read(if (left < count as i64) { left as i32 } else { count });
+    return read(if left < count as i64 { left as i32 } else { count });
   };
   let (decoder, value) = builder.decoder.step_with(bounded)?;
-  if (decoder.offset > builder.audio_end - decoder.buffer.available() as i64) {
+  if decoder.offset > builder.audio_end - decoder.buffer.available() as i64 {
     return Err(source.ReadSize);
   }
   let next = record(Builder { ...builder, decoder: decoder }, offset, encoded, h)?;
@@ -186,7 +186,7 @@ function decode_step(own builder: Builder, read: (i32) => Result[u8[], IoError])
 }
 
 pub function (own builder: Builder) step_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Builder, BuildEvent), source.ReadError] {
-  match (builder.stage) {
+  match builder.stage {
     Tail => {
       return read_tail(builder, seek, read);
     },
@@ -194,8 +194,8 @@ pub function (own builder: Builder) step_with(seek: (i64) => Result[i64, IoError
       return read_tail(builder, seek, read);
     },
     Start => {
-      let offset = match (seek(0i64)) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
-      if (offset != 0i64) {
+      let offset = match seek(0i64) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
+      if offset != 0i64 {
         return Err(source.ReadSize);
       }
       return Ok((Builder { ...builder, stage: Decode }, BuildPending));
@@ -215,10 +215,10 @@ pub function (own builder: Builder) step(reader: Reader): Result[(Builder, Build
 
 pub function inspect_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], input_bytes: i64, limits: Limits): Result[Index, source.ReadError] {
   let builder = create(input_bytes, limits)?;
-  while (true) {
+  while true {
     let (next, value) = builder.step_with(seek, read)?;
     builder = next;
-    match (value) {
+    match value {
       BuildReady(index) => {
         return Ok(index);
       },
@@ -231,23 +231,23 @@ pub function inspect_with(seek: (i64) => Result[i64, IoError], read: (i32) => Re
 }
 
 pub function inspect(reader: Reader, limits: Limits): Result[Index, source.ReadError] {
-  let size = match (reader.seek(0i64, 2)) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
+  let size = match reader.seek(0i64, 2) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
   return inspect_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), size, limits);
 }
 
 pub function reader(own index: Index): Cursor {
   let target = index.info.skip_frames as i64;
   let codec = mp3.decoder();
-  if (index.free_bytes > 0) {
+  if index.free_bytes > 0 {
     codec = mp3.Decoder { ...codec, free_bytes: index.free_bytes };
   }
   return Cursor { index: index, codec: codec, entry: 0, target: target, window: None };
 }
 
 function warmup(index: Index, entry: i32): i32 {
-  let start = if (entry > 2) { entry - 2 } else { 0 };
+  let start = if entry > 2 { entry - 2 } else { 0 };
   let bytes = 0;
-  while (start > 0 && bytes < 511) {
+  while start > 0 && bytes < 511 {
     start -= 1;
     bytes += index.entries[start].payload;
   }
@@ -255,15 +255,15 @@ function warmup(index: Index, entry: i32): i32 {
 }
 
 pub function (own cursor: Cursor) seek(position: i64): Result[Cursor, source.ReadError] {
-  if (position < 0i64 || position > cursor.index.frames) {
+  if position < 0i64 || position > cursor.index.frames {
     return Err(audio_error(pcm.Header));
   }
   let Some(target) = position +? cursor.index.info.skip_frames as i64 else {
     return Err(audio_error(pcm.Limit));
   };
-  let entry = if (position == cursor.index.frames) { cursor.index.entries.len() } else { warmup(cursor.index, (target / (cursor.index.frame_size as i64)) as i32) };
+  let entry = if position == cursor.index.frames { cursor.index.entries.len() } else { warmup(cursor.index, (target / (cursor.index.frame_size as i64)) as i32) };
   let codec = cursor.codec.reset();
-  if (cursor.index.free_bytes > 0) {
+  if cursor.index.free_bytes > 0 {
     codec = mp3.Decoder { ...codec, free_bytes: cursor.index.free_bytes };
   }
   return Ok(Cursor { ...cursor, codec: codec, entry: entry, target: target, window: None });
@@ -280,7 +280,7 @@ function crop(samples: [f32], start: i32, end: i32): f32[] {
 function output(own frame: mp3.Frame, begin: i64, start: i64, end: i64, skip: i64): seek.Audio {
   let first = (start - begin) as i32 * frame.channels;
   let last = (end - begin) as i32 * frame.channels;
-  let samples = if (first == 0 && last == frame.samples.len()) { frame.samples } else { crop(frame.samples, first, last) };
+  let samples = if first == 0 && last == frame.samples.len() { frame.samples } else { crop(frame.samples, first, last) };
   return seek.Audio { sample_rate: frame.sample_rate, channels: frame.channels, position: start - skip, frames: (end - start) as i32, samples: samples };
 }
 
@@ -290,19 +290,19 @@ function frame_matches(frame: mp3.Frame, index: Index, entry: i32): bool {
 
 function decode(own index: Index, own codec: mp3.Decoder, entry: i32, target: i64, own window: file.Window): Result[(Cursor, ReadEvent), source.ReadError] {
   let (next_codec, result) = codec.decode_frame(window.view(), 0, index.limits.input.audio);
-  let frame = match (result) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
+  let frame = match result { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
   let begin = entry as i64 * (index.frame_size as i64);
   let limit = index.info.skip_frames as i64 + index.frames;
-  let end = if (begin + index.frame_size as i64 > limit) { limit } else { begin + index.frame_size as i64 };
-  let start = if (begin < target) { target } else { begin };
-  if (!frame_matches(frame, index, entry)) {
+  let end = if begin + index.frame_size as i64 > limit { limit } else { begin + index.frame_size as i64 };
+  let start = if begin < target { target } else { begin };
+  if !frame_matches(frame, index, entry) {
     return Err(audio_error(pcm.Header));
   }
   let next = Cursor { index: index, codec: next_codec, entry: entry + 1, target: target, window: None };
-  if (start >= end) {
+  if start >= end {
     return Ok((next, Pending));
   }
-  if (frame.needs_history || frame.frames != next.index.frame_size) {
+  if frame.needs_history || frame.frames != next.index.frame_size {
     return Err(audio_error(pcm.Header));
   }
   let audio = output(frame, begin, start, end, next.index.info.skip_frames as i64);
@@ -312,11 +312,11 @@ function decode(own index: Index, own codec: mp3.Decoder, entry: i32, target: i6
 pub function (own cursor: Cursor) step_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Cursor, ReadEvent), source.ReadError] {
   let Cursor { index, codec, entry, target, window } = cursor;
   let count = index.entries.len();
-  if (entry == count || entry as i64 * (index.frame_size as i64) >= index.info.skip_frames as i64 + index.frames) {
+  if entry == count || entry as i64 * (index.frame_size as i64) >= index.info.skip_frames as i64 + index.frames {
     return Ok((Cursor { index: index, codec: codec, entry: count, target: target, window: None }, Finished));
   }
-  let current = match (window) { Some(value) => value, None => file.create(index.entries[entry].offset, index.entries[entry].bytes, index.limits.input.input)? };
-  if (current.ready) {
+  let current = match window { Some(value) => value, None => file.create(index.entries[entry].offset, index.entries[entry].bytes, index.limits.input.input)? };
+  if current.ready {
     return decode(index, codec, entry, target, current);
   }
   let next = current.step_with(seek, read)?;
@@ -328,10 +328,10 @@ pub function (own cursor: Cursor) step(reader: Reader): Result[(Cursor, ReadEven
 }
 
 pub function (own cursor: Cursor) next_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Cursor, Option[seek.Audio]), source.ReadError] {
-  while (true) {
+  while true {
     let (next, value) = cursor.step_with(seek, read)?;
     cursor = next;
-    match (value) {
+    match value {
       Output(audio) => {
         return Ok((cursor, Some(audio)));
       },

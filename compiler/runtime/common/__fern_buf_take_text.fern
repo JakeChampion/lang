@@ -1,11 +1,11 @@
 function __fern_buf_take_text(h: usize): string {
   let wide = __load_i64(h + 8);
-  if (wide < 0 as i64 || wide > 2147483647 as i64) {
+  if wide < 0 as i64 || wide > 2147483647 as i64 {
     let failed = __raw_alloc(-1);
     return __raw_string(failed, 0);
   }
   let n = wide as i32;
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
   let data = __raw_load_ptr(h, 0);
@@ -13,15 +13,15 @@ function __fern_buf_take_text(h: usize): string {
   let i: i32 = 0;
   let changed = false;
   let mask = 9259542123273814144 as u64;
-  while (i < n) {
-    if (n - i >= 8) {
-      if ((__load_i64(data + i as usize) as u64 & mask) == 0 as u64) {
+  while i < n {
+    if n - i >= 8 {
+      if (__load_i64(data + i as usize) as u64 & mask) == 0 as u64 {
         i += 8;
         continue;
       }
     }
     let part = __fern_buf_text_part(data, i, n);
-    if (part < 0) {
+    if part < 0 {
       total = total + (3 + part) as i64;
       changed = true;
       i -= part;
@@ -29,27 +29,27 @@ function __fern_buf_take_text(h: usize): string {
       i += part;
     }
   }
-  if (total > 2147483647 as i64) {
+  if total > 2147483647 as i64 {
     let failed = __raw_alloc(-1);
     return __raw_string(failed, 0);
   }
   let length = total as i32;
   let out = __raw_alloc(length);
-  if (!changed) {
+  if !changed {
     __memcpy(out, data, n);
   } else {
     i = 0;
     let start: i32 = 0;
     let written: i32 = 0;
-    while (i < n) {
-      if (n - i >= 8) {
-        if ((__load_i64(data + i as usize) as u64 & mask) == 0 as u64) {
+    while i < n {
+      if n - i >= 8 {
+        if (__load_i64(data + i as usize) as u64 & mask) == 0 as u64 {
           i += 8;
           continue;
         }
       }
       let part = __fern_buf_text_part(data, i, n);
-      if (part < 0) {
+      if part < 0 {
         __memcpy(out + written as usize, data + start as usize, i - start);
         written += i - start;
         __raw_store8(out, written, 239);

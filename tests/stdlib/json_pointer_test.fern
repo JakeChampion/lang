@@ -3,7 +3,7 @@ import "std/json";
 import "std/option";
 
 function num_of(v: json.JsonValue): string {
-  match (v) {
+  match v {
     JNumber(s) => {
       return s;
     },
@@ -14,7 +14,7 @@ function num_of(v: json.JsonValue): string {
 }
 
 function str_of(v: json.JsonValue): string {
-  match (v) {
+  match v {
     JString(s) => {
       return s;
     },
@@ -25,7 +25,7 @@ function str_of(v: json.JsonValue): string {
 }
 
 function ptr_num(doc: json.JsonValue, ptr: string): string {
-  match (json.pointer(doc, ptr)) {
+  match json.pointer(doc, ptr) {
     Some(v) => {
       return num_of(v);
     },
@@ -36,7 +36,7 @@ function ptr_num(doc: json.JsonValue, ptr: string): string {
 }
 
 function ptr_str(doc: json.JsonValue, ptr: string): string {
-  match (json.pointer(doc, ptr)) {
+  match json.pointer(doc, ptr) {
     Some(v) => {
       return str_of(v);
     },
@@ -51,9 +51,9 @@ function doc_main(): json.JsonValue {
 }
 
 function test_whole_doc(): test.TestOutcome {
-  match (json.pointer(doc_main(), "")) {
+  match json.pointer(doc_main(), "") {
     Some(v) => {
-      match (v) {
+      match v {
         JObject(m) => {
           return test.pass();
         },
@@ -74,10 +74,10 @@ function test_nested_object(): test.TestOutcome {
 
 function test_array_index(): test.TestOutcome {
   let d = doc_main();
-  if (ptr_str(d, "/user/tags/0") != "a") {
+  if ptr_str(d, "/user/tags/0") != "a" {
     return test.fail("index 0");
   }
-  if (ptr_str(d, "/user/tags/2") != "c") {
+  if ptr_str(d, "/user/tags/2") != "c" {
     return test.fail("index 2");
   }
   return test.assert_eq(ptr_str(d, "/user/tags/1"), "b");
@@ -97,7 +97,7 @@ function test_descend_into_scalar(): test.TestOutcome {
 
 function test_bad_array_index(): test.TestOutcome {
   let d = doc_main();
-  if (ptr_str(d, "/user/tags/x") != "<none>") {
+  if ptr_str(d, "/user/tags/x") != "<none>" {
     return test.fail("non-numeric index");
   }
   return test.assert_eq(ptr_str(d, "/user/tags/01"), "<none>");
@@ -110,7 +110,7 @@ function test_must_start_with_slash(): test.TestOutcome {
 function test_escaped_keys(): test.TestOutcome {
   // Key "a/b" is written "/a~1b"; key "m~n" is "/m~0n".
   let d = json.parse("{\"a/b\":1,\"m~n\":2}").unwrap_or(JNull);
-  if (ptr_num(d, "/a~1b") != "1") {
+  if ptr_num(d, "/a~1b") != "1" {
     return test.fail("~1 (slash) escape");
   }
   return test.assert_eq(ptr_num(d, "/m~0n"), "2");

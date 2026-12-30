@@ -23,11 +23,11 @@ function constant_blocks(): test.TestOutcome {
     let Ok(coefficients) = dct.forward(block(value as u8), never) else {
       return test.fail("uniform transform");
     };
-    if (coefficients.len() != 64 || coefficients[0] != ((value - 128) * 8) as f64) {
+    if coefficients.len() != 64 || coefficients[0] != ((value - 128) * 8) as f64 {
       return test.fail("exact DC");
     }
     for i in 1..64 {
-      if (coefficients[i] != 0.0) {
+      if coefficients[i] != 0.0 {
         return test.fail("uniform AC");
       }
     }
@@ -50,12 +50,12 @@ function direction(): test.TestOutcome {
   let Ok(b) = dct.forward(vertical, never) else {
     return test.fail("vertical transform");
   };
-  if (a[0] != -156.0 || b[0] != -156.0 || a[1] >= 0.0 || b[8] >= 0.0) {
+  if a[0] != -156.0 || b[0] != -156.0 || a[1] >= 0.0 || b[8] >= 0.0 {
     return test.fail("level shift and frequency orientation");
   }
   for v in 0..8 {
     for u in 0..8 {
-      if (!close(a[v * 8 + u], b[u * 8 + v]) || v > 0 && !close(a[v * 8 + u], 0.0)) {
+      if !close(a[v * 8 + u], b[u * 8 + v]) || v > 0 && !close(a[v * 8 + u], 0.0) {
         return test.fail("natural coefficient order");
       }
     }
@@ -71,11 +71,11 @@ function impulses(): test.TestOutcome {
     let Ok(negative) = dct.forward(block(128).with(position, 127), never) else {
       return test.fail("negative impulse");
     };
-    if (positive[0] != 0.125 || negative[0] != -0.125) {
+    if positive[0] != 0.125 || negative[0] != -0.125 {
       return test.fail("exact impulse DC");
     }
     for i in 0..64 {
-      if (!positive[i].is_finite() || !close(positive[i], -negative[i])) {
+      if !positive[i].is_finite() || !close(positive[i], -negative[i]) {
         return test.fail("signed transform symmetry");
       }
     }
@@ -94,8 +94,8 @@ function invalid_shape(): test.TestOutcome {
       calls.set(calls.get() + 1);
       return true;
     };
-    let rejected = match (dct.forward(bytes, cancel)) { Err(dct.DctError.Shape) => true, _ => false };
-    if (!rejected || calls.get() != 0) {
+    let rejected = match dct.forward(bytes, cancel) { Err(dct.DctError.Shape) => true, _ => false };
+    if !rejected || calls.get() != 0 {
       return test.fail("shape before work");
     }
   }
@@ -120,7 +120,7 @@ function ownership(): test.TestOutcome {
     return test.fail("fresh transform");
   };
   for i in 0..64 {
-    if (saved[i] != b[i] || padded[i + 1] != retained[i]) {
+    if saved[i] != b[i] || padded[i + 1] != retained[i] {
       return test.fail("input and output snapshots");
     }
   }
@@ -137,7 +137,7 @@ function cancellation(): test.TestOutcome {
     if let Err(_) = dct.forward(source, counter) {
       return test.fail("poll count");
     }
-    if (polls.get() <= 1) {
+    if polls.get() <= 1 {
       return test.fail("transform checkpoints");
     }
     for stop in 1..polls.get() + 1 {
@@ -146,7 +146,7 @@ function cancellation(): test.TestOutcome {
         calls.set(calls.get() + 1);
         return calls.get() == stop;
       };
-      if (!match (dct.forward(source, cancel)) { Err(dct.DctError.Cancelled) => true, _ => false }) {
+      if !match dct.forward(source, cancel) { Err(dct.DctError.Cancelled) => true, _ => false } {
         return test.fail("every cancellation checkpoint");
       }
     }

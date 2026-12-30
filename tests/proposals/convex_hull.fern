@@ -17,7 +17,7 @@ function pt_eq(a: Pt, b: Pt): bool {
 }
 
 function pt_less(a: Pt, b: Pt): bool {
-  if (a.x != b.x) {
+  if a.x != b.x {
     return a.x < b.x;
   }
   return a.y < b.y;
@@ -29,16 +29,16 @@ function sorted_unique(ps: Pt[]): Pt[] {
     let p = ps[i];
     let dup = false;
     for k in 0..out.len() {
-      if (pt_eq(out[k], p)) {
+      if pt_eq(out[k], p) {
         dup = true;
       }
     }
-    if (dup) {
+    if dup {
       continue;
     }
     let at = out.len();
     for k in 0..out.len() {
-      if (at == out.len() && pt_less(p, out[k])) {
+      if at == out.len() && pt_less(p, out[k]) {
         at = k;
       }
     }
@@ -57,14 +57,14 @@ function sorted_unique(ps: Pt[]): Pt[] {
 
 function hull_monotone(input: Pt[]): Pt[] {
   let ps = sorted_unique(input);
-  if (ps.len() < 3) {
+  if ps.len() < 3 {
     return ps;
   }
 
   let lower: Pt[] = [];
   for i in 0..ps.len() {
-    while (lower.len() >= 2
-      && cross(lower[lower.len() - 2], lower[lower.len() - 1], ps[i]) <= 0) {
+    while lower.len() >= 2
+      && cross(lower[lower.len() - 2], lower[lower.len() - 1], ps[i]) <= 0 {
       lower = drop_last(lower);
     }
     lower = lower.append(ps[i]);
@@ -72,9 +72,9 @@ function hull_monotone(input: Pt[]): Pt[] {
 
   let upper: Pt[] = [];
   let j = ps.len() - 1;
-  while (j >= 0) {
-    while (upper.len() >= 2
-      && cross(upper[upper.len() - 2], upper[upper.len() - 1], ps[j]) <= 0) {
+  while j >= 0 {
+    while upper.len() >= 2
+      && cross(upper[upper.len() - 2], upper[upper.len() - 1], ps[j]) <= 0 {
       upper = drop_last(upper);
     }
     upper = upper.append(ps[j]);
@@ -88,7 +88,7 @@ function hull_monotone(input: Pt[]): Pt[] {
   for i in 0..upper.len() - 1 {
     ring = ring.append(upper[i]);
   }
-  if (ring.len() == 2 && pt_eq(ring[0], ring[1])) {
+  if ring.len() == 2 && pt_eq(ring[0], ring[1]) {
     return [ring[0]];
   }
   return ring;
@@ -104,37 +104,37 @@ function drop_last(ps: Pt[]): Pt[] {
 
 function hull_gift(input: Pt[]): Pt[] {
   let ps = sorted_unique(input);
-  if (ps.len() < 3) {
+  if ps.len() < 3 {
     return ps;
   }
-  if (all_collinear(ps)) {
+  if all_collinear(ps) {
     return [ps[0], ps[ps.len() - 1]];
   }
 
   let start = ps[0];
   let ring: Pt[] = [];
   let cur = start;
-  while (true) {
+  while true {
     ring = ring.append(cur);
     let cand = ps[0];
-    if (pt_eq(cand, cur)) {
+    if pt_eq(cand, cur) {
       cand = ps[1];
     }
     for i in 0..ps.len() {
       let p = ps[i];
-      if (pt_eq(p, cur)) {
+      if pt_eq(p, cur) {
         continue;
       }
       let c = cross(cur, cand, p);
-      if (c < 0 || c == 0 && dist2(cur, p) > dist2(cur, cand)) {
+      if c < 0 || c == 0 && dist2(cur, p) > dist2(cur, cand) {
         cand = p;
       }
     }
     cur = cand;
-    if (pt_eq(cur, start)) {
+    if pt_eq(cur, start) {
       break;
     }
-    if (ring.len() > ps.len()) {
+    if ring.len() > ps.len() {
       return ring;
     }
   }
@@ -148,11 +148,11 @@ function dist2(a: Pt, b: Pt): i64 {
 }
 
 function all_collinear(ps: Pt[]): bool {
-  if (ps.len() < 3) {
+  if ps.len() < 3 {
     return true;
   }
   for i in 2..ps.len() {
-    if (cross(ps[0], ps[1], ps[i]) != 0) {
+    if cross(ps[0], ps[1], ps[i]) != 0 {
       return false;
     }
   }
@@ -160,12 +160,12 @@ function all_collinear(ps: Pt[]): bool {
 }
 
 function canonical(ring: Pt[]): Pt[] {
-  if (ring.len() == 0) {
+  if ring.len() == 0 {
     return ring;
   }
   let at = 0;
   for i in 0..ring.len() {
-    if (pt_less(ring[i], ring[at])) {
+    if pt_less(ring[i], ring[at]) {
       at = i;
     }
   }
@@ -177,11 +177,11 @@ function canonical(ring: Pt[]): Pt[] {
 }
 
 function rings_equal(a: Pt[], b: Pt[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (!pt_eq(a[i], b[i])) {
+    if !pt_eq(a[i], b[i]) {
       return false;
     }
   }
@@ -189,16 +189,16 @@ function rings_equal(a: Pt[], b: Pt[]): bool {
 }
 
 function inside_or_on(ring: Pt[], p: Pt): bool {
-  if (ring.len() == 1) {
+  if ring.len() == 1 {
     return pt_eq(ring[0], p);
   }
-  if (ring.len() == 2) {
-    if (cross(ring[0], ring[1], p) != 0) {
+  if ring.len() == 2 {
+    if cross(ring[0], ring[1], p) != 0 {
       return false;
     }
     let lo = ring[0];
     let hi = ring[1];
-    if (pt_less(hi, lo)) {
+    if pt_less(hi, lo) {
       lo = ring[1];
       hi = ring[0];
     }
@@ -207,7 +207,7 @@ function inside_or_on(ring: Pt[], p: Pt): bool {
   for i in 0..ring.len() {
     let a = ring[i];
     let b = ring[(i + 1) % ring.len()];
-    if (cross(a, b, p) < 0) {
+    if cross(a, b, p) < 0 {
       return false;
     }
   }
@@ -215,14 +215,14 @@ function inside_or_on(ring: Pt[], p: Pt): bool {
 }
 
 function is_convex_ccw(ring: Pt[]): bool {
-  if (ring.len() < 3) {
+  if ring.len() < 3 {
     return true;
   }
   for i in 0..ring.len() {
     let a = ring[i];
     let b = ring[(i + 1) % ring.len()];
     let c = ring[(i + 2) % ring.len()];
-    if (cross(a, b, c) <= 0) {
+    if cross(a, b, c) <= 0 {
       return false;
     }
   }
@@ -232,12 +232,12 @@ function is_convex_ccw(ring: Pt[]): bool {
 function render(ring: Pt[]): string {
   let s = "";
   for i in 0..ring.len() {
-    if (i > 0) {
+    if i > 0 {
       s += " -> ";
     }
     s = s + "(" + ring[i].x.to_string() + "," + ring[i].y.to_string() + ")";
   }
-  if (ring.len() == 0) {
+  if ring.len() == 0 {
     return "(empty)";
   }
   return s;
@@ -246,7 +246,7 @@ function render(ring: Pt[]): string {
 function pts(xs: i32[]): Pt[] {
   let out: Pt[] = [];
   let i = 0;
-  while (i + 1 < xs.len()) {
+  while i + 1 < xs.len() {
     out = out.append(Pt { x: xs[i], y: xs[i + 1] });
     i += 2;
   }
@@ -304,7 +304,7 @@ function test_the_two_algorithms_agree(): test.TestOutcome {
   for i in 0..cs.len() {
     let a = canonical(hull_monotone(cs[i].points));
     let b = canonical(hull_gift(cs[i].points));
-    if (!rings_equal(a, b)) {
+    if !rings_equal(a, b) {
       return test.fail("\"" + cs[i].name + "\": monotone chain gives "
         + render(a) + " but gift wrapping gives " + render(b));
     }
@@ -316,11 +316,11 @@ function test_every_input_point_is_inside_the_hull(): test.TestOutcome {
   let cs = corpus();
   for i in 0..cs.len() {
     let ring = hull_monotone(cs[i].points);
-    if (ring.len() == 0) {
+    if ring.len() == 0 {
       continue;
     }
     for k in 0..cs[i].points.len() {
-      if (!inside_or_on(ring, cs[i].points[k])) {
+      if !inside_or_on(ring, cs[i].points[k]) {
         return test.fail("\"" + cs[i].name + "\": point ("
           + cs[i].points[k].x.to_string() + ","
           + cs[i].points[k].y.to_string() + ") is outside "
@@ -338,11 +338,11 @@ function test_every_vertex_is_an_input_point(): test.TestOutcome {
     for k in 0..ring.len() {
       let found = false;
       for j in 0..cs[i].points.len() {
-        if (pt_eq(cs[i].points[j], ring[k])) {
+        if pt_eq(cs[i].points[j], ring[k]) {
           found = true;
         }
       }
-      if (!found) {
+      if !found {
         return test.fail("\"" + cs[i].name + "\": the ring contains ("
           + ring[k].x.to_string() + "," + ring[k].y.to_string()
           + "), which is not an input point");
@@ -356,7 +356,7 @@ function test_the_ring_is_convex_and_has_no_collinear_vertex(): test.TestOutcome
   let cs = corpus();
   for i in 0..cs.len() {
     let ring = hull_monotone(cs[i].points);
-    if (!is_convex_ccw(ring)) {
+    if !is_convex_ccw(ring) {
       return test.fail("\"" + cs[i].name + "\": " + render(ring)
         + " is not a strictly convex counter-clockwise ring");
     }
@@ -364,7 +364,7 @@ function test_the_ring_is_convex_and_has_no_collinear_vertex(): test.TestOutcome
   let square: Pt[] = hull_monotone(
     pts([0, 0, 10, 0, 10, 10, 0, 10, 5, 0, 10, 5, 5, 10, 0, 5]),
   );
-  if (square.len() != 4) {
+  if square.len() != 4 {
     return test.fail("a square with midpoints on each edge hulls to "
       + square.len().to_string() + " vertices: " + render(square));
   }
@@ -382,7 +382,7 @@ function test_input_order_does_not_matter(): test.TestOutcome {
         rotated = rotated.append(cs[i].points[(k + r) % n]);
       }
       let got = canonical(hull_monotone(rotated));
-      if (!rings_equal(base, got)) {
+      if !rings_equal(base, got) {
         return test.fail("\"" + cs[i].name + "\": rotating the input by "
           + r.to_string() + " changed the hull to " + render(got));
       }
@@ -391,7 +391,7 @@ function test_input_order_does_not_matter(): test.TestOutcome {
     for k in 0..n {
       rev = rev.append(cs[i].points[n - 1 - k]);
     }
-    if (!rings_equal(base, canonical(hull_monotone(rev)))) {
+    if !rings_equal(base, canonical(hull_monotone(rev))) {
       return test.fail("\"" + cs[i].name + "\": reversing the input changed the hull");
     }
   }
@@ -403,7 +403,7 @@ function test_the_hull_is_idempotent(): test.TestOutcome {
   for i in 0..cs.len() {
     let once = canonical(hull_monotone(cs[i].points));
     let twice = canonical(hull_monotone(once));
-    if (!rings_equal(once, twice)) {
+    if !rings_equal(once, twice) {
       return test.fail("\"" + cs[i].name + "\": hulling twice gave "
         + render(twice) + " from " + render(once));
     }
@@ -412,29 +412,29 @@ function test_the_hull_is_idempotent(): test.TestOutcome {
 }
 
 function test_degenerate_inputs(): test.TestOutcome {
-  if (hull_monotone([]).len() != 0) {
+  if hull_monotone([]).len() != 0 {
     return test.fail("empty input gave a ring");
   }
-  if (hull_monotone(pts([3, 4])).len() != 1) {
+  if hull_monotone(pts([3, 4])).len() != 1 {
     return test.fail("one point should hull to itself");
   }
-  if (hull_monotone(pts([7, 7, 7, 7, 7, 7])).len() != 1) {
+  if hull_monotone(pts([7, 7, 7, 7, 7, 7])).len() != 1 {
     return test.fail("three copies of one point should hull to one vertex");
   }
   let two = hull_monotone(pts([0, 0, 5, 5]));
-  if (two.len() != 2) {
+  if two.len() != 2 {
     return test.fail("two distinct points should hull to a segment, got "
       + render(two));
   }
   let line = hull_monotone(pts([0, 0, 1, 0, 2, 0, 3, 0]));
-  if (line.len() != 2) {
+  if line.len() != 2 {
     return test.fail("four collinear points should hull to 2 vertices, got "
       + render(line));
   }
-  if (!inside_or_on(line, Pt { x: 2, y: 0 })) {
+  if !inside_or_on(line, Pt { x: 2, y: 0 }) {
     return test.fail("an interior collinear point is not on its own segment");
   }
-  if (inside_or_on(line, Pt { x: 4, y: 0 })) {
+  if inside_or_on(line, Pt { x: 4, y: 0 }) {
     return test.fail("a point beyond the segment reads as on it");
   }
   return test.pass();
@@ -444,7 +444,7 @@ function test_a_grid_hulls_to_its_corners(): test.TestOutcome {
   let sizes: i32[] = [2, 3, 5, 8];
   for i in 0..sizes.len() {
     let ring = hull_monotone(grid(sizes[i]));
-    if (ring.len() != 4) {
+    if ring.len() != 4 {
       return test.fail("a " + sizes[i].to_string() + "x"
         + sizes[i].to_string() + " grid hulls to " + ring.len().to_string()
         + " vertices: " + render(ring));
@@ -457,11 +457,11 @@ function test_a_grid_hulls_to_its_corners(): test.TestOutcome {
     for k in 0..corners.len() {
       let found = false;
       for j in 0..ring.len() {
-        if (pt_eq(ring[j], corners[k])) {
+        if pt_eq(ring[j], corners[k]) {
           found = true;
         }
       }
-      if (!found) {
+      if !found {
         return test.fail("the grid hull is missing corner ("
           + corners[k].x.to_string() + "," + corners[k].y.to_string() + ")");
       }

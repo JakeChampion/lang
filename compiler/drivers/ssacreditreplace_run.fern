@@ -9,20 +9,20 @@ import "../ssa_lift";
 import "../ssacreditreplace" as replace;
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function lift(r: irtables.LowerResult): ssa.SFunc {
   require(r.ok, 1);
-  let out = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false)) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
+  let out = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
   return out.func;
 }
 
 function expect(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc, ok: bool, id: i32): () {
   let proof = replace.check(f, d, r, "Parent");
-  if (proof.ok != ok || proof.function_name != f.name || proof.message == "") {
+  if proof.ok != ok || proof.function_name != f.name || proof.message == "" {
     print(proof.function_name + ": " + proof.message);
     exit(id);
   }
@@ -32,19 +32,19 @@ function mutate(body: irtables.LowerResult, mode: i32): irtables.LowerResult {
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in body.ops {
-    if (mode == 0 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent") {
+    if mode == 0 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
       hits += 1;
-    } else if (mode == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent") {
+    } else if mode == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
       ops = ops.append(ir.op_load_local(0)).append(op).append(ir.op_drop()).append(op);
       hits += 1;
-    } else if ((mode == 2 || mode == 3) && op.kind_tag == ir.kind_id("struct_make")) {
+    } else if (mode == 2 || mode == 3) && op.kind_tag == ir.kind_id("struct_make") {
       let call = "__fern_rc_dec";
-      if (mode == 3) {
+      if mode == 3 {
         call = "__fern_rc_inc";
       }
       ops = ops.append(ir.op_load_local(1)).append(ir.op_call_direct(call, 1)).append(ir.op_drop()).append(op);
       hits += 1;
-    } else if (mode == 4 && op.kind_tag == ir.kind_id("return")) {
+    } else if mode == 4 && op.kind_tag == ir.kind_id("return") {
       ops = ops.append(ir.op_drop()).append(ir.op_load_local(1)).append(op);
       hits += 1;
     } else {
@@ -60,20 +60,20 @@ function physical_mutation(f: ssa.SFunc, mode: i32): ssa.SFunc {
   let hits = 0;
   for op in f.blocks[0].insts {
     let changed = op;
-    if (mode == 0 && op.kind_tag == ssa.ARR_BOX) {
+    if mode == 0 && op.kind_tag == ssa.ARR_BOX {
       changed = ssa.SInst { ...op, imm: op.imm + 1 };
       hits += 1;
-    } else if (mode == 1 && op.kind_tag == ssa.SHAPE_ADDR) {
+    } else if mode == 1 && op.kind_tag == ssa.SHAPE_ADDR {
       changed = ssa.SInst { ...op, str: "Other" };
       hits += 1;
-    } else if (mode >= 2 && op.kind_tag == ssa.ST_AT && op.imm == 0) {
-      if (mode == 2) {
+    } else if mode >= 2 && op.kind_tag == ssa.ST_AT && op.imm == 0 {
+      if mode == 2 {
         changed = ssa.SInst { ...op, kind_tag: ssa.CONST_INT, args: [], imm: 0 };
-      } else if (mode == 3) {
+      } else if mode == 3 {
         changed = ssa.SInst { ...op, imm: 16 };
-      } else if (mode == 4) {
+      } else if mode == 4 {
         changed = ssa.SInst { ...op, args: [op.args[0], 0] };
-      } else if (mode == 5) {
+      } else if mode == 5 {
         ops = ops.append(op);
         changed = ssa.SInst { ...op, result: f.nvals };
       } else {
@@ -86,7 +86,7 @@ function physical_mutation(f: ssa.SFunc, mode: i32): ssa.SFunc {
   }
   require(hits == 1, 4);
   let count = f.nvals;
-  if (mode >= 5) {
+  if mode >= 5 {
     count += 1;
   }
   return ssa.SFunc { ...f, nvals: count, blocks: [ssa.SBlock { ...f.blocks[0], insts: ops }] };
@@ -99,15 +99,15 @@ function target_checks(target: string): () {
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
   for body in driven.sub.bodies {
-    if (body.name == "replace") {
+    if body.name == "replace" {
       subjects = subjects.append(body);
     }
   }
   for body in driven.sub.extra {
-    if (body.name == "__sem_drop_Parent") {
+    if body.name == "__sem_drop_Parent" {
       drops = drops.append(body);
     }
-    if (body.name == "__sem_release_Parent") {
+    if body.name == "__sem_release_Parent" {
       releases = releases.append(body);
     }
   }
@@ -119,7 +119,7 @@ function target_checks(target: string): () {
   expect(f, d, r, true, 10);
   let stack_reasons = ["unconsumed replacement credit", "old parent used after release", "child used after final credit", "unconsumed replacement credit", "owned fresh parent result required"];
   let mode = 0;
-  while (mode < 5) {
+  while mode < 5 {
     let changed = lift(mutate(body, mode));
     expect(changed, d, r, false, 11 + mode);
     require(replace.check(changed, d, r, "Parent").message == stack_reasons[mode], 60 + mode);
@@ -137,7 +137,7 @@ function target_checks(target: string): () {
   let late: ir.Op[] = [];
   for i in 3..body.ops.len() {
     let op = body.ops[i];
-    if (op.kind_tag == ir.kind_id("return")) {
+    if op.kind_tag == ir.kind_id("return") {
       late = late.append(body.ops[0]).append(body.ops[1]).append(body.ops[2]);
     }
     late = late.append(op);

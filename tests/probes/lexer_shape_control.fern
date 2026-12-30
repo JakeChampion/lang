@@ -23,8 +23,8 @@ function (l: Lx) adv(): Lx {
 }
 
 function skip_ws(l: Lx): Lx {
-  while (!l.at_end()) {
-    if (l.src[l.i] != 32) {
+  while !l.at_end() {
+    if l.src[l.i] != 32 {
       return l;
     }
     l = l.adv();
@@ -43,14 +43,14 @@ function eof_of(line: i32): Tok {
 function lex(src: string): Tok[] {
   let l = Lx { src: src, i: 0, n: src.len(), line: 1 };
   let out: Tok[] = [];
-  while (true) {
+  while true {
     l = skip_ws(l);
-    if (l.at_end()) {
+    if l.at_end() {
       out = out.append(eof_of(l.line));
       return out;
     }
     let start = l.i;
-    while (!l.at_end() && l.src[l.i] != 32) {
+    while !l.at_end() && l.src[l.i] != 32 {
       l = l.adv();
     }
     out = out.append(tok_of(slice_unchecked(src, start, l.i), l.line));
@@ -61,7 +61,7 @@ function lex(src: string): Tok[] {
 function main(): i32 {
   let acc = 0;
   let r = 0;
-  while (r < 20) {
+  while r < 20 {
     let toks = lex("alpha beta gamma delta epsilon zeta eta theta");
     acc += toks.len();
     r += 1;

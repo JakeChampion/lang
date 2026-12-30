@@ -53,14 +53,14 @@ function mic(all: i32[], log: Cell[string]): ears.Mic {
     read: (): Option[i32[]] => {
       let from = at.get();
       at.set(from + 1600);
-      return Some(if (from >= all.len()) { sound(100, 0.0) } else { all.slice(from, (from + 1600).min(all.len())) });
+      return Some(if from >= all.len() { sound(100, 0.0) } else { all.slice(from, (from + 1600).min(all.len())) });
     },
     close: (): () => log.set(log.get() + "close "),
   };
 }
 
 function told(s: ears.Said): string {
-  return match (s) {
+  return match s {
     ears.Hearing(words) => "hearing " + words,
     ears.Heard(words) => "heard " + words,
     ears.Deaf => "deaf",
@@ -76,7 +76,7 @@ function all_of(own s: ears.State, sys: ears.System, stay: bool): (ears.State, s
     if let Some(w) = said {
       out = out.append(told(w));
     }
-    if (!s.at_work()) {
+    if !s.at_work() {
       break;
     }
     clock.sleep_millis(5i64);
@@ -94,7 +94,7 @@ function ready_dir(): string {
 function started(own s: ears.State, sys: ears.System): ears.State {
   let (first, _) = ears.step(s, sys, false);
   let (after, code) = ears.listen(first, sys);
-  return if (code == ears.STARTED) { after } else { ears.closed(after, sys) };
+  return if code == ears.STARTED { after } else { ears.closed(after, sys) };
 }
 
 // Two phrases with a pause give two parts, and the text of the first one
@@ -108,8 +108,8 @@ function test_words(): test.TestOutcome {
   let s = started(ears.start(dir, ""), sys);
   let ready = s.ready();
   let (after, said) = all_of(s, sys, false);
-  let first = if (said.len() > 1) { said[0].drop(8) } else { "?" };
-  let last = if (said.len() > 0) { said[said.len() - 1] } else { "?" };
+  let first = if said.len() > 1 { said[0].drop(8) } else { "?" };
+  let last = if said.len() > 0 { said[said.len() - 1] } else { "?" };
   let one = engine.transcribe(dir, engine.Parakeet, engine.sound(speech.slice(0, 5100 * 16), engine.RATE)).unwrap_or("?");
   let got = [ready.to_string(), (first == one.trim() && first != "").to_string(), (last.starts_with("heard " + first + " ") && last.len() > 7 + first.len()).to_string(), after.model.is_none().to_string(), log.get()];
   return test.assert_eq(got.join("|"), "true|true|true|true|open close ");
@@ -151,7 +151,7 @@ function test_download(): test.TestOutcome {
   let f = fetch.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
       asked.set(asked.get() + address + " " + wifi.to_string() + "\n");
-      let put = write_file_bytes(shared + "/" + name, if (name.ends_with(engine.TOKENIZER)) { WORDS.bytes() } else { read_file_bytes(TINY).unwrap_or([]) });
+      let put = write_file_bytes(shared + "/" + name, if name.ends_with(engine.TOKENIZER) { WORDS.bytes() } else { read_file_bytes(TINY).unwrap_or([]) });
       return 5i64;
     },
     state: (id: i64): (i32, i64) => (fetch.FETCH_DONE, 10i64),
@@ -164,7 +164,7 @@ function test_download(): test.TestOutcome {
   for i in 0..1000 {
     let (after, _) = ears.step(s, sys, false);
     s = after;
-    if (s.ready()) {
+    if s.ready() {
       break;
     }
     clock.sleep_millis(5i64);

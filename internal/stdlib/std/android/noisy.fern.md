@@ -72,7 +72,7 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
 // may return a null sticky intent.
 pub function start(ctx: usize, class: string): Option[Noisy] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -84,7 +84,7 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
   let Ok(context) = c.context.get_application_context(e, activity) else {
     return None;
   };
-  if (context.is_null()) {
+  if context.is_null() {
     return None;
   }
   let Ok(receiver) = new_receiver(e, c, activity, class) else {
@@ -94,12 +94,12 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
     return None;
   };
   let app = jni.new_global_ref(e, context.ref);
-  if (app.is_null()) {
+  if app.is_null() {
     let cleared = jni.exception_clear(e);
     return None;
   }
   let kept = jni.new_global_ref(e, receiver.ref);
-  if (kept.is_null()) {
+  if kept.is_null() {
     let cleared = jni.exception_clear(e);
     jni.delete_global_ref(e, app);
     return None;
@@ -117,7 +117,7 @@ pub function stop(ctx: usize, n: Noisy): () {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, n.context);
   defer jni.delete_global_ref(e, n.receiver);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);

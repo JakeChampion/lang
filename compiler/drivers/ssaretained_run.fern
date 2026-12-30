@@ -28,7 +28,7 @@ import "./ssaconstructorisas" as constructorisas;
 import "./ssasmallcallerflows" as smallcallerflows;
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -36,7 +36,7 @@ function require(ok: bool, code: i32): () {
 function count(rows: ssaprepare.Emitted[], name: string): i32 {
   let n = 0;
   for row in rows {
-    if (row.label_name == name) {
+    if row.label_name == name {
       n += 1;
     }
   }
@@ -46,7 +46,7 @@ function count(rows: ssaprepare.Emitted[], name: string): i32 {
 function find(rows: ssaprepare.Emitted[], name: string): i32 {
   let i = 0;
   for row in rows {
-    if (row.label_name == name) {
+    if row.label_name == name {
       return i;
     }
     i += 1;
@@ -67,7 +67,7 @@ function selection(g: ircore.Gated, arm: bool): () {
   require(on.bodies[0].body.lowered.ops[0].i32_imm == 37, 12);
   require(on.bodies[1].body.lowered.ops[0].i32_imm == 37 && on.bodies[1].body.selected.origin.symbol == "tail-first", 13);
   require(on.bodies[0].body.selected.origin.symbol == g.physical.rows[0].symbol, 14);
-  require(on.bodies[0].context.architecture == (if (arm) { "arm64" } else { "x86-64" }), 15);
+  require(on.bodies[0].context.architecture == (if arm { "arm64" } else { "x86-64" }), 15);
   require(irtables.sig_reg_has_exact(on.bodies[0].context.reg_entries, "first"), 16);
   let next = retained.emit(g, cache, physical, arm, true, false, 1, 2);
   require(count(next.bodies, "first") == 0 && count(next.bodies, "second") == 1 && count(next.bodies, "retained_tail") == 1, 17);
@@ -138,7 +138,7 @@ function debug_body(g: ircore.Gated, arm: bool, var_rows: bool): () {
   let recs = buf_new(4096);
   let r = irtables.LowerResult { ...g.cache[0], n_locals: 1, ops: [ir.op_const_i32(43), ir.op_store_local(0), ir.op_load_local(0), ir.op_return()], dbg_slots: [0], dbg_names: ["observed"], dbg_types: ["i32"] };
   let rows: ssaprepare.Emitted[] = [];
-  if (arm) {
+  if arm {
     let s = asmcore.new_state();
     s = asmcore.EmitState { ...s, recs: recs, retain_prepared: true, var_rows: var_rows };
     let gate = irverifygate.gate_unreported(irtables.fn_sig_index(g.im.funcs, g.im.funcs, g.cache), s.kinds, rccertify.no_abis());
@@ -151,7 +151,7 @@ function debug_body(g: ircore.Gated, arm: bool, var_rows: bool): () {
     rows = out.bodies;
   }
   require(rows.len() == 1 && rows[0].context.records, 40);
-  if (var_rows) {
+  if var_rows {
     require(rows[0].body.seen_vals.len() > 0 && rows[0].body.seen_slots.len() > 0, 41);
   } else {
     require(rows[0].body.seen_vals.len() == 0 && rows[0].body.seen_slots.len() == 0, 44);
@@ -168,7 +168,7 @@ function main(): i32 {
   retainedtext.run();
   smallcallerflows.run();
   let mod = retained.module();
-  if (asmcore.refuse_parse_errors([mod])) {
+  if asmcore.refuse_parse_errors([mod]) {
     return 1;
   }
   let g = retained.program(mod);

@@ -114,8 +114,8 @@ function catalogue(): string[] {
 function in_catalogue(n: string): bool {
   let names = catalogue();
   let i = 0;
-  while (i < names.len()) {
-    if (names[i] == n) {
+  while i < names.len() {
+    if names[i] == n {
       return true;
     }
     i += 1;
@@ -126,8 +126,8 @@ function in_catalogue(n: string): bool {
 function basename(p: string): string {
   let last = -1;
   let i = 0;
-  while (i < p.len()) {
-    if (p[i] == b'/') {
+  while i < p.len() {
+    if p[i] == b'/' {
       last = i;
     }
     i += 1;
@@ -152,30 +152,30 @@ function help_text(): string {
 }
 
 function own_main(argv: string[]): i32 {
-  if (argv.len() < 2) {
+  if argv.len() < 2 {
     gnu.die_usage("missing option", 1);
   }
   let a = argv[1];
-  if (a == "--list") {
+  if a == "--list" {
     let names = catalogue();
     let out = "";
     let i = 0;
-    while (i < names.len()) {
+    while i < names.len() {
       out = out + names[i] + "\n";
       i += 1;
     }
     gnu.write_out(out);
     return 0;
   }
-  if (a == "--help") {
+  if a == "--help" {
     gnu.write_out(help_text());
     return 0;
   }
-  if (a == "--version") {
+  if a == "--version" {
     gnu.write_out("fern-coreutils " + gnu.version() + "\n");
     return 0;
   }
-  if (gnu.is_option(a)) {
+  if gnu.is_option(a) {
     gnu.die_usage("unrecognized option " + gnu.quote(a), 1);
   }
   gnu.die_usage("unrecognized argument " + gnu.quote(a), 1);
@@ -185,11 +185,11 @@ function own_main(argv: string[]): i32 {
 // fern-lint: allow cyclomatic-complexity
 function main(): i32 {
   let argv = args();
-  if (argv.len() == 0) {
+  if argv.len() == 0 {
     return 1;
   }
   let n = basename(argv[0]);
-  if (!in_catalogue(n) && argv.len() > 1 && in_catalogue(argv[1])) {
+  if !in_catalogue(n) && argv.len() > 1 && in_catalogue(argv[1]) {
     n = argv[1];
     let shifted: string[] = [];
     for a in argv[1:] {
@@ -197,322 +197,322 @@ function main(): i32 {
     }
     process.set_arguments(shifted);
   }
-  if (n == "[") {
+  if n == "[" {
     return u_bracket.main();
   }
-  if (n == "arch") {
+  if n == "arch" {
     return u_arch.main();
   }
-  if (n == "b2sum") {
+  if n == "b2sum" {
     return u_b2sum.main();
   }
-  if (n == "base32") {
+  if n == "base32" {
     return u_base32.main();
   }
-  if (n == "base64") {
+  if n == "base64" {
     return u_base64.main();
   }
-  if (n == "basename") {
+  if n == "basename" {
     return u_basename.main();
   }
-  if (n == "basenc") {
+  if n == "basenc" {
     return u_basenc.main();
   }
-  if (n == "cat") {
+  if n == "cat" {
     return u_cat.main();
   }
-  if (n == "chcon") {
+  if n == "chcon" {
     return u_chcon.main();
   }
-  if (n == "chgrp") {
+  if n == "chgrp" {
     return u_chgrp.main();
   }
-  if (n == "chmod") {
+  if n == "chmod" {
     return u_chmod.main();
   }
-  if (n == "chown") {
+  if n == "chown" {
     return u_chown.main();
   }
-  if (n == "chroot") {
+  if n == "chroot" {
     return u_chroot.main();
   }
-  if (n == "cksum") {
+  if n == "cksum" {
     return u_cksum.main();
   }
-  if (n == "comm") {
+  if n == "comm" {
     return u_comm.main();
   }
-  if (n == "cp") {
+  if n == "cp" {
     return u_cp.main();
   }
-  if (n == "csplit") {
+  if n == "csplit" {
     return u_csplit.main();
   }
-  if (n == "cut") {
+  if n == "cut" {
     return u_cut.main();
   }
-  if (n == "date") {
+  if n == "date" {
     return u_date.main();
   }
-  if (n == "dd") {
+  if n == "dd" {
     return u_dd.main();
   }
-  if (n == "df") {
+  if n == "df" {
     return u_df.main();
   }
-  if (n == "dir") {
+  if n == "dir" {
     return u_dir.main();
   }
-  if (n == "dircolors") {
+  if n == "dircolors" {
     return u_dircolors.main();
   }
-  if (n == "dirname") {
+  if n == "dirname" {
     return u_dirname.main();
   }
-  if (n == "du") {
+  if n == "du" {
     return u_du.main();
   }
-  if (n == "echo") {
+  if n == "echo" {
     return u_echo.main();
   }
-  if (n == "env") {
+  if n == "env" {
     return u_env.main();
   }
-  if (n == "expand") {
+  if n == "expand" {
     return u_expand.main();
   }
-  if (n == "expr") {
+  if n == "expr" {
     return u_expr.main();
   }
-  if (n == "factor") {
+  if n == "factor" {
     return u_factor.main();
   }
-  if (n == "false") {
+  if n == "false" {
     return u_false.main();
   }
-  if (n == "fmt") {
+  if n == "fmt" {
     return u_fmt.main();
   }
-  if (n == "fold") {
+  if n == "fold" {
     return u_fold.main();
   }
-  if (n == "groups") {
+  if n == "groups" {
     return u_groups.main();
   }
-  if (n == "head") {
+  if n == "head" {
     return u_head.main();
   }
-  if (n == "hostid") {
+  if n == "hostid" {
     return u_hostid.main();
   }
-  if (n == "id") {
+  if n == "id" {
     return u_id.main();
   }
-  if (n == "install") {
+  if n == "install" {
     return u_install.main();
   }
-  if (n == "join") {
+  if n == "join" {
     return u_join.main();
   }
-  if (n == "kill") {
+  if n == "kill" {
     return u_kill.main();
   }
-  if (n == "link") {
+  if n == "link" {
     return u_link.main();
   }
-  if (n == "ln") {
+  if n == "ln" {
     return u_ln.main();
   }
-  if (n == "logname") {
+  if n == "logname" {
     return u_logname.main();
   }
-  if (n == "ls") {
+  if n == "ls" {
     return u_ls.main();
   }
-  if (n == "md5sum") {
+  if n == "md5sum" {
     return u_md5sum.main();
   }
-  if (n == "mkdir") {
+  if n == "mkdir" {
     return u_mkdir.main();
   }
-  if (n == "mkfifo") {
+  if n == "mkfifo" {
     return u_mkfifo.main();
   }
-  if (n == "mknod") {
+  if n == "mknod" {
     return u_mknod.main();
   }
-  if (n == "mktemp") {
+  if n == "mktemp" {
     return u_mktemp.main();
   }
-  if (n == "mv") {
+  if n == "mv" {
     return u_mv.main();
   }
-  if (n == "nice") {
+  if n == "nice" {
     return u_nice.main();
   }
-  if (n == "nl") {
+  if n == "nl" {
     return u_nl.main();
   }
-  if (n == "nohup") {
+  if n == "nohup" {
     return u_nohup.main();
   }
-  if (n == "nproc") {
+  if n == "nproc" {
     return u_nproc.main();
   }
-  if (n == "numfmt") {
+  if n == "numfmt" {
     return u_numfmt.main();
   }
-  if (n == "od") {
+  if n == "od" {
     return u_od.main();
   }
-  if (n == "paste") {
+  if n == "paste" {
     return u_paste.main();
   }
-  if (n == "pathchk") {
+  if n == "pathchk" {
     return u_pathchk.main();
   }
-  if (n == "pinky") {
+  if n == "pinky" {
     return u_pinky.main();
   }
-  if (n == "pr") {
+  if n == "pr" {
     return u_pr.main();
   }
-  if (n == "printenv") {
+  if n == "printenv" {
     return u_printenv.main();
   }
-  if (n == "printf") {
+  if n == "printf" {
     return u_printf.main();
   }
-  if (n == "ptx") {
+  if n == "ptx" {
     return u_ptx.main();
   }
-  if (n == "pwd") {
+  if n == "pwd" {
     return u_pwd.main();
   }
-  if (n == "readlink") {
+  if n == "readlink" {
     return u_readlink.main();
   }
-  if (n == "realpath") {
+  if n == "realpath" {
     return u_realpath.main();
   }
-  if (n == "rm") {
+  if n == "rm" {
     return u_rm.main();
   }
-  if (n == "rmdir") {
+  if n == "rmdir" {
     return u_rmdir.main();
   }
-  if (n == "runcon") {
+  if n == "runcon" {
     return u_runcon.main();
   }
-  if (n == "seq") {
+  if n == "seq" {
     return u_seq.main();
   }
-  if (n == "sha1sum") {
+  if n == "sha1sum" {
     return u_sha1sum.main();
   }
-  if (n == "sha224sum") {
+  if n == "sha224sum" {
     return u_sha224sum.main();
   }
-  if (n == "sha256sum") {
+  if n == "sha256sum" {
     return u_sha256sum.main();
   }
-  if (n == "sha384sum") {
+  if n == "sha384sum" {
     return u_sha384sum.main();
   }
-  if (n == "sha512sum") {
+  if n == "sha512sum" {
     return u_sha512sum.main();
   }
-  if (n == "shred") {
+  if n == "shred" {
     return u_shred.main();
   }
-  if (n == "shuf") {
+  if n == "shuf" {
     return u_shuf.main();
   }
-  if (n == "sleep") {
+  if n == "sleep" {
     return u_sleep.main();
   }
-  if (n == "sort") {
+  if n == "sort" {
     return u_sort.main();
   }
-  if (n == "split") {
+  if n == "split" {
     return u_split.main();
   }
-  if (n == "stat") {
+  if n == "stat" {
     return u_stat.main();
   }
-  if (n == "stty") {
+  if n == "stty" {
     return u_stty.main();
   }
-  if (n == "sum") {
+  if n == "sum" {
     return u_sum.main();
   }
-  if (n == "sync") {
+  if n == "sync" {
     return u_sync.main();
   }
-  if (n == "tac") {
+  if n == "tac" {
     return u_tac.main();
   }
-  if (n == "tail") {
+  if n == "tail" {
     return u_tail.main();
   }
-  if (n == "tee") {
+  if n == "tee" {
     return u_tee.main();
   }
-  if (n == "test") {
+  if n == "test" {
     return u_test.main();
   }
-  if (n == "timeout") {
+  if n == "timeout" {
     return u_timeout.main();
   }
-  if (n == "touch") {
+  if n == "touch" {
     return u_touch.main();
   }
-  if (n == "tr") {
+  if n == "tr" {
     return u_tr.main();
   }
-  if (n == "true") {
+  if n == "true" {
     return u_true.main();
   }
-  if (n == "truncate") {
+  if n == "truncate" {
     return u_truncate.main();
   }
-  if (n == "tsort") {
+  if n == "tsort" {
     return u_tsort.main();
   }
-  if (n == "tty") {
+  if n == "tty" {
     return u_tty.main();
   }
-  if (n == "uname") {
+  if n == "uname" {
     return u_uname.main();
   }
-  if (n == "unexpand") {
+  if n == "unexpand" {
     return u_unexpand.main();
   }
-  if (n == "uniq") {
+  if n == "uniq" {
     return u_uniq.main();
   }
-  if (n == "unlink") {
+  if n == "unlink" {
     return u_unlink.main();
   }
-  if (n == "uptime") {
+  if n == "uptime" {
     return u_uptime.main();
   }
-  if (n == "users") {
+  if n == "users" {
     return u_users.main();
   }
-  if (n == "vdir") {
+  if n == "vdir" {
     return u_vdir.main();
   }
-  if (n == "wc") {
+  if n == "wc" {
     return u_wc.main();
   }
-  if (n == "who") {
+  if n == "who" {
     return u_who.main();
   }
-  if (n == "whoami") {
+  if n == "whoami" {
     return u_whoami.main();
   }
-  if (n == "yes") {
+  if n == "yes" {
     return u_yes.main();
   }
   return own_main(argv);

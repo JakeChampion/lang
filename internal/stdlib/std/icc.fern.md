@@ -100,24 +100,24 @@ pub function gamma(g: f64): Curve {
 // for a value that is not a number.
 @inline
 function held(x: f64): f64 {
-  return if (x > 0.0) { x.min(1.0) } else { 0.0 };
+  return if x > 0.0 { x.min(1.0) } else { 0.0 };
 }
 
 // The linear light for the level `x`.
 pub function (k: Curve) at(x: f64): f64 {
   let v = held(x);
   let n = k.samples.len();
-  if (n > 1) {
+  if n > 1 {
     let pos = v * ((n - 1) as f64);
     let low = (pos as i32).min(n - 2);
     let part = pos - low as f64;
     return k.samples[low] * (1.0 - part) + k.samples[low + 1] * part;
   }
-  if (v < k.d) {
+  if v < k.d {
     return held(k.c * v + k.f);
   }
   let base = k.a * v + k.b;
-  return held((if (base > 0.0) { base.pow(k.g) } else { 0.0 }) + k.e);
+  return held((if base > 0.0 { base.pow(k.g) } else { 0.0 }) + k.e);
 }
 ```
 
@@ -145,13 +145,13 @@ const D50: f64[] = [0.9642, 1.0, 0.8249];
 // the linear light of sRGB. The result is empty for a white point that
 // has no such change.
 pub function light_of(white: [f64]): f64[] {
-  if (white.len() < 3) {
+  if white.len() < 3 {
     return [];
   }
   let seen: f64[] = [];
   for k in 0..3 {
     let cone = CONES[3 * k] * white[0] + CONES[3 * k + 1] * white[1] + CONES[3 * k + 2] * white[2];
-    if (!(cone > 0.0) || !cone.is_finite()) {
+    if !(cone > 0.0) || !cone.is_finite() {
       return [];
     }
     seen = seen.append(WHITE[k] / cone);
@@ -186,7 +186,7 @@ function product(a: [f64], b: [f64]): f64[] {
 pub enum IccError { NotProfile, Truncated, BadTag, Unsupported }
 
 pub function (e: IccError) message(): string {
-  match (e) {
+  match e {
     NotProfile => {
       return "icc: the data is not an ICC profile";
     },
@@ -221,17 +221,17 @@ pub struct Profile { channels: i32, curves: Curve[], light: f64[] }
 // space and three for a `CalRGB` space. `matrix` has the nine numbers of
 // the `Matrix` entry of a `CalRGB` space.
 pub function calibrated(white: [f64], gammas: [f64], matrix: [f64]): Option[Profile] {
-  if (white.len() < 3 || !(white[1] > 0.0)) {
+  if white.len() < 3 || !(white[1] > 0.0) {
     return None;
   }
   let to_light = light_of([white[0] / white[1], 1.0, white[2] / white[1]]);
-  if (to_light.len() == 0) {
+  if to_light.len() == 0 {
     return None;
   }
-  if (gammas.len() == 1) {
+  if gammas.len() == 1 {
     return Some(Profile { channels: 1, curves: [gamma(gammas[0])], light: [] });
   }
-  if (gammas.len() != 3 || matrix.len() != 9) {
+  if gammas.len() != 3 || matrix.len() != 9 {
     return None;
   }
   // The entry has the three parts of each channel in turn, so the rows
@@ -261,7 +261,7 @@ function u32_at(data: [u8], at: i32): i64 {
 @inline
 function fraction_at(data: [u8], at: i32): f64 {
   let v = u32_at(data, at);
-  return (if (v >= 0x80000000i64) { v - 0x100000000i64 } else { v }) as f64 / 65536.0;
+  return (if v >= 0x80000000i64 { v - 0x100000000i64 } else { v }) as f64 / 65536.0;
 }
 
 // The signature `ACSP` of a profile, and the signatures of the colour
@@ -295,7 +295,7 @@ struct Tag { at: i32, size: i32 }
 // The count of the tags of `data`, which has a header.
 function tag_count(data: [u8]): Result[i32, IccError] {
   let count = u32_at(data, 128);
-  if (132i64 + 12i64 * count > data.len() as i64) {
+  if 132i64 + 12i64 * count > data.len() as i64 {
     return Err(Truncated);
   }
   return Ok(count as i32);
@@ -305,11 +305,11 @@ function tag_count(data: [u8]): Result[i32, IccError] {
 function tag_of(data: [u8], count: i32, sig: i64): Result[Tag, IccError] {
   for k in 0..count {
     let row = 132 + 12 * k;
-    if (u32_at(data, row) != sig) {
+    if u32_at(data, row) != sig {
       continue;
     }
     let (at, size) = (u32_at(data, row + 4), u32_at(data, row + 8));
-    if (at + size > data.len() as i64) {
+    if at + size > data.len() as i64 {
       return Err(Truncated);
     }
     return Ok(Tag { at: at as i32, size: size as i32 });
@@ -322,7 +322,7 @@ function tag_of(data: [u8], count: i32, sig: i64): Result[Tag, IccError] {
 function has_table(data: [u8], count: i32): bool {
   for k in 0..count {
     let start = u32_at(data, 132 + 12 * k) >> 8;
-    if (start == 0x413242i64 || start == 0x443242i64) {
+    if start == 0x413242i64 || start == 0x443242i64 {
       return true;
     }
   }
@@ -332,48 +332,48 @@ function has_table(data: [u8], count: i32): bool {
 // The parametric curve of the type `kind` with the numbers at `at`.
 function parametric(data: [u8], at: i32, size: i32, kind: i32): Result[Curve, IccError] {
   let counts = [1, 3, 4, 5, 7];
-  if (kind > 4 || size < 12 + 4 * counts[kind]) {
+  if kind > 4 || size < 12 + 4 * counts[kind] {
     return Err(BadTag);
   }
   let p: f64[] = [];
   for k in 0..counts[kind] {
     p = p.append(fraction_at(data, at + 12 + 4 * k));
   }
-  if (kind == 0) {
+  if kind == 0 {
     return Ok(gamma(p[0]));
   }
-  if (kind < 3) {
-    if (p[1] == 0.0) {
+  if kind < 3 {
+    if p[1] == 0.0 {
       return Err(BadTag);
     }
-    let below = if (kind == 2) { p[3] } else { 0.0 };
+    let below = if kind == 2 { p[3] } else { 0.0 };
     return Ok(Curve { g: p[0], a: p[1], b: p[2], c: 0.0, d: -p[2] / p[1], e: below, f: below, samples: [] });
   }
-  let (e, f) = if (kind == 4) { (p[5], p[6]) } else { (0.0, 0.0) };
+  let (e, f) = if kind == 4 { (p[5], p[6]) } else { (0.0, 0.0) };
   return Ok(Curve { g: p[0], a: p[1], b: p[2], c: p[3], d: p[4], e: e, f: f, samples: [] });
 }
 
 // The curve of the tag `sig`.
 function curve_of(data: [u8], count: i32, sig: i64): Result[Curve, IccError] {
   let t = tag_of(data, count, sig)?;
-  if (t.at < 0 || t.size < 12) {
+  if t.at < 0 || t.size < 12 {
     return Err(BadTag);
   }
   let kind = u32_at(data, t.at);
-  if (kind == PARA) {
+  if kind == PARA {
     return parametric(data, t.at, t.size, (u32_at(data, t.at + 8) >> 16) as i32);
   }
-  if (kind != CURV) {
+  if kind != CURV {
     return Err(BadTag);
   }
   let n = u32_at(data, t.at + 8);
-  if (12i64 + 2i64 * n > t.size as i64) {
+  if 12i64 + 2i64 * n > t.size as i64 {
     return Err(BadTag);
   }
-  if (n == 0i64) {
+  if n == 0i64 {
     return Ok(gamma(1.0));
   }
-  if (n == 1i64) {
+  if n == 1i64 {
     return Ok(gamma((data[t.at + 12] as i32 << 8 | data[t.at + 13] as i32) as f64 / 256.0));
   }
   let samples: f64[] = [];
@@ -387,17 +387,17 @@ function curve_of(data: [u8], count: i32, sig: i64): Result[Curve, IccError] {
 // The count of the channels of the profile `data` from its header: 1, 3
 // or 4, or 0 for a different colour space and for data with no header.
 pub function channels_of(data: [u8]): i32 {
-  if (data.len() < 132 || u32_at(data, 36) != ACSP) {
+  if data.len() < 132 || u32_at(data, 36) != ACSP {
     return 0;
   }
   let space = u32_at(data, 16);
-  if (space == GRAY) {
+  if space == GRAY {
     return 1;
   }
-  if (space == RGB) {
+  if space == RGB {
     return 3;
   }
-  return if (space == CMYK) { 4 } else { 0 };
+  return if space == CMYK { 4 } else { 0 };
 }
 
 // The matrix in rows whose columns are the three colorants of `data`.
@@ -405,7 +405,7 @@ function colorants(data: [u8], count: i32): Result[f64[], IccError] {
   let out = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
   for k in 0..3 {
     let t = tag_of(data, count, COLORANTS[k])?;
-    if (t.at < 0 || t.size < 20 || u32_at(data, t.at) != XYZ) {
+    if t.at < 0 || t.size < 20 || u32_at(data, t.at) != XYZ {
       return Err(BadTag);
     }
     for row in 0..3 {
@@ -418,17 +418,17 @@ function colorants(data: [u8], count: i32): Result[f64[], IccError] {
 // The profile that the bytes `data` are.
 pub function parse(data: [u8]): Result[Profile, IccError] {
   let channels = channels_of(data);
-  if (data.len() < 132 || u32_at(data, 36) != ACSP) {
+  if data.len() < 132 || u32_at(data, 36) != ACSP {
     return Err(NotProfile);
   }
-  if (channels != 1 && channels != 3 || u32_at(data, 20) != XYZ) {
+  if channels != 1 && channels != 3 || u32_at(data, 20) != XYZ {
     return Err(Unsupported);
   }
   let count = tag_count(data)?;
-  if (has_table(data, count)) {
+  if has_table(data, count) {
     return Err(Unsupported);
   }
-  if (channels == 1) {
+  if channels == 1 {
     return Ok(Profile { channels: 1, curves: [curve_of(data, count, GRAY_CURVE)?], light: [] });
   }
   let curves: Curve[] = [];
@@ -445,10 +445,10 @@ pub function parse(data: [u8]): Result[Profile, IccError] {
 <<the colours>>=
 // The level from 0 to 255 of the sRGB colour for the linear light `x`.
 pub function encoded(x: f64): i32 {
-  if (!(x > 0.0031308)) {
-    return if (x > 0.0) { (12.92 * x * 255.0 + 0.5) as i32 } else { 0 };
+  if !(x > 0.0031308) {
+    return if x > 0.0 { (12.92 * x * 255.0 + 0.5) as i32 } else { 0 };
   }
-  if (x >= 1.0) {
+  if x >= 1.0 {
     return 255;
   }
   return ((1.055 * x.pow(1.0 / 2.4) - 0.055) * 255.0 + 0.5) as i32;
@@ -457,14 +457,14 @@ pub function encoded(x: f64): i32 {
 // The number `k` of `n`, or 0.
 @inline
 function part(n: [f64], k: i32): f64 {
-  return if (k < n.len()) { n[k] } else { 0.0 };
+  return if k < n.len() { n[k] } else { 0.0 };
 }
 
 // The linear light of the red, the green and the blue of sRGB for the
 // numbers `n` of a colour.
 pub function (p: Profile) linear(n: [f64]): (f64, f64, f64) {
   let a = p.curves[0].at(part(n, 0));
-  if (p.channels == 1) {
+  if p.channels == 1 {
     return (a, a, a);
   }
   let b = p.curves[1].at(part(n, 1));
@@ -483,18 +483,18 @@ pub function (p: Profile) srgb(n: [f64]): (i32, i32, i32) {
 // Whether the colours of `p` are the colours of sRGB within about 1
 // level.
 pub function (p: Profile) is_srgb(): bool {
-  if (p.channels != 3) {
+  if p.channels != 3 {
     return false;
   }
   for at in 0..9 {
-    let want = if (at % 4 == 0) { 1.0 } else { 0.0 };
-    if ((p.light[at] - want).abs() > 0.002) {
+    let want = if at % 4 == 0 { 1.0 } else { 0.0 };
+    if (p.light[at] - want).abs() > 0.002 {
       return false;
     }
   }
   for k in 0..3 {
     for v in 0..256 {
-      if ((encoded(p.curves[k].at(v as f64 / 255.0)) - v).abs() > 1) {
+      if (encoded(p.curves[k].at(v as f64 / 255.0)) - v).abs() > 1 {
         return false;
       }
     }
@@ -520,12 +520,12 @@ function levels_of(): u8[] {
   let from = 0;
   for v in 0..255 {
     let e = (v as f64 + 0.5) / 255.0;
-    let light = if (e > 0.04045) { ((e + 0.055) / 1.055).pow(2.4) } else { e / 12.92 };
+    let light = if e > 0.04045 { ((e + 0.055) / 1.055).pow(2.4) } else { e / 12.92 };
     let next = ((light * (STEPS as f64)) as i32).max(from).min(STEPS);
-    while (next > from && encoded((next - 1) as f64 / (STEPS as f64)) > v) {
+    while next > from && encoded((next - 1) as f64 / (STEPS as f64)) > v {
       next -= 1;
     }
-    while (next <= STEPS && encoded(next as f64 / (STEPS as f64)) <= v) {
+    while next <= STEPS && encoded(next as f64 / (STEPS as f64)) <= v {
       next += 1;
     }
     for s in from..next {
@@ -546,7 +546,7 @@ function levels_of(): u8[] {
 pub struct Table { channels: i32, linear: f64[], light: f64[], levels: u8[], gray: u8[] }
 
 pub function (p: Profile) table(): Table {
-  if (p.channels == 1) {
+  if p.channels == 1 {
     let gray = __alloc_u8(256);
     for v in 0..256 {
       gray = gray.with(v, encoded(p.curves[0].at(v as f64 / 255.0)) as u8);
@@ -565,17 +565,17 @@ pub function (p: Profile) table(): Table {
 // The step of the light `x`, which is a count of steps.
 @inline
 function step_of(x: f64): i32 {
-  if (!(x > 0.0)) {
+  if !(x > 0.0) {
     return 0;
   }
-  return if (x >= 16384.0) { STEPS } else { (x + 0.5) as i32 };
+  return if x >= 16384.0 { STEPS } else { (x + 0.5) as i32 };
 }
 
 // The red, the green and the blue of sRGB for each of the `count`
 // colours of `src`, which has one byte for each channel.
 pub function (t: Table) rgb(src: [u8], count: i32): u8[] {
   let out = __alloc_u8(3 * count);
-  if (t.channels == 1) {
+  if t.channels == 1 {
     for i in 0..count {
       let v = t.gray[src[i]];
       out = out.with(3 * i, v).with(3 * i + 1, v).with(3 * i + 2, v);

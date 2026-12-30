@@ -198,8 +198,8 @@ function settings(ctx: usize, base: config.Config): config.Config {
   let cfg = base;
   for key in config.keys() {
     let raw = intents.current_extra(ctx, key);
-    if (raw.len() > 0) {
-      match (config.set(cfg, key, raw)) {
+    if raw.len() > 0 {
+      match config.set(cfg, key, raw) {
         Ok(next) => {
           cfg = next;
         },
@@ -214,7 +214,7 @@ function settings(ctx: usize, base: config.Config): config.Config {
 
 function system_fonts(ctx: usize): text.Fonts {
   let fs = text.system(ctx, "sans-serif", overlay.weights());
-  if (fs.faces.len() > 0) {
+  if fs.faces.len() > 0 {
     return fs;
   }
   return text.system(ctx, "Roboto", overlay.weights());
@@ -274,7 +274,7 @@ function closed(s: App): () {
 }
 
 function flag(name: string, before: bool, after: bool): () {
-  if (before != after) {
+  if before != after {
     log.info("fluid: " + name + " " + after.to_string());
   }
 }
@@ -299,13 +299,13 @@ function step(own s: App, e: android.Event): App {
     return paced(sheeted(on_tile(s, ev)));
   }
   let at = fronted(s, e);
-  if (at.settings) {
+  if at.settings {
     return paced(sheeted(on_sheet(papered(at, e), e)));
   }
   let before = at.model;
   let out = effects(on_event(papered(at, e), e));
   report(before, out.model);
-  if (out.window != 0 as usize && out.model.animating(now_ms())) {
+  if out.window != 0 as usize && out.model.animating(now_ms()) {
     android.request_frame(out.ctx);
   }
   return paced(out);
@@ -321,15 +321,15 @@ function prefs_line(p: paper.Prefs): string {
 // settings screen show them.
 function chose(own s: App, prefs: paper.Prefs): App {
   let before = s.walls.paper.prefs;
-  if (prefs.same(before)) {
+  if prefs.same(before) {
     return s;
   }
-  if (paper.palette_word(prefs.palette) != paper.palette_word(before.palette)) {
+  if paper.palette_word(prefs.palette) != paper.palette_word(before.palette) {
     log.info("fluid: palette " + paper.palette_word(prefs.palette));
   }
   flag("drift", before.drift, prefs.drift);
   flag("thrift", before.thrift, prefs.thrift);
-  if (write_file(s.prefs_path, paper.prefs_text(prefs)).is_err()) {
+  if write_file(s.prefs_path, paper.prefs_text(prefs)).is_err() {
     log.warn("fluid: the settings are not in " + s.prefs_path);
   }
   if let Some(t) = s.tile {
@@ -341,7 +341,7 @@ function chose(own s: App, prefs: paper.Prefs): App {
 // The app after the event `ev` of the Quick Settings tile. A click selects
 // the next palette.
 function on_tile(own s: App, ev: tile.Event): App {
-  match (ev) {
+  match ev {
     tile.Added => {
       log.info("fluid: tile added");
       return s;
@@ -388,7 +388,7 @@ function fronted(own s: App, e: android.Event): App {
   if let android.WindowCreated(_) = e {
     moved = true;
   }
-  if (!moved) {
+  if !moved {
     return s;
   }
   let settings = android.activity_name(s.ctx) == SETTINGS;
@@ -445,7 +445,7 @@ function on_sheet(own s: App, e: android.Event): App {
   }
   if let android.Key(code, action) = e {
     // The back key and the Escape key, when they go up.
-    if ((code == 4 || code == 111) && action == 1) {
+    if (code == 4 || code == 111) && action == 1 {
       android.finish(s.ctx);
     }
     return s;
@@ -468,13 +468,13 @@ function on_sheet(own s: App, e: android.Event): App {
 // The app with the settings screen as it is now on the window of the
 // settings activity, when the window shows an older one.
 function sheeted(own s: App): App {
-  if (!s.stale || !s.settings || s.window == 0 as usize) {
+  if !s.stale || !s.settings || s.window == 0 as usize {
     return s;
   }
   let prefs = s.walls.paper.prefs;
   let l = s.sheet.layout;
   let key = "settings " + paper.prefs_text(prefs) + s.mt.width.to_string() + "x" + s.mt.height.to_string();
-  if (key != s.spoken) {
+  if key != s.spoken {
     access.publish(s.ctx, sheet.items(l, prefs));
   }
   let out = App { ...s, stale: false, spoken: key };
@@ -484,16 +484,16 @@ function sheeted(own s: App): App {
   // A canvas of the wallpaper can have the draws of the context.
   let aimed = c.make_current();
   // After a lost context, the screen shows again at the next vsync.
-  if (aimed == gl.ContextLost) {
+  if aimed == gl.ContextLost {
     android.request_frame(out.ctx);
     return lost(out);
   }
-  if (aimed != gl.OnSurface) {
+  if aimed != gl.OnSurface {
     return out;
   }
   c.resume();
   let painted = App { ...out, art: screen.paint_sheet(out.art, c, out.fs, out.mt, l, prefs, out.sheet.pressed) };
-  if (c.present() == gl.Lost) {
+  if c.present() == gl.Lost {
     android.request_frame(painted.ctx);
     return lost(painted);
   }
@@ -505,7 +505,7 @@ function sheeted(own s: App): App {
 function plain_sheet(own s: App): App {
   let w = android.Window { ptr: s.window };
   let f = w.lock();
-  if (f.width == 0) {
+  if f.width == 0 {
     return s;
   }
   // The picture is premultiplied, so its copy with no blend is the picture
@@ -524,7 +524,7 @@ function plain_sheet(own s: App): App {
 // for no Tick.
 function rest(s: App): i32 {
   let wait = s.walls.wait_ms(clock.monotonic_nanos());
-  if (wait > 0) {
+  if wait > 0 {
     return wait;
   }
   return -1;
@@ -532,7 +532,7 @@ function rest(s: App): i32 {
 
 // Asks for the next vsync when the wallpaper draws a frame at it.
 function paced(own s: App): App {
-  if (s.walls.wait_ms(clock.monotonic_nanos()) == 0) {
+  if s.walls.wait_ms(clock.monotonic_nanos()) == 0 {
     android.request_frame(s.ctx);
   }
   return s;
@@ -541,7 +541,7 @@ function paced(own s: App): App {
 // The app with a context of the GPU, when the device gives one. The
 // wallpaper needs it while the activity has no window.
 function with_context(own s: App): App {
-  if (s.canvas.is_some()) {
+  if s.canvas.is_some() {
     return s;
   }
   return App { ...s, canvas: gl.open_context() };
@@ -550,7 +550,7 @@ function with_context(own s: App): App {
 // The app with a new context of the GPU, when the wallpaper lost the one
 // before it.
 function recovered(own s: App): App {
-  if (s.walls.lost) {
+  if s.walls.lost {
     return lost(s);
   }
   return s;
@@ -558,10 +558,10 @@ function recovered(own s: App): App {
 
 // The app after the frame of the wallpaper for a vsync or a tick.
 function papered(own s: App, e: android.Event): App {
-  if (!s.walls.paper.animating()) {
+  if !s.walls.paper.animating() {
     return s;
   }
-  match (e) {
+  match e {
     android.Vsync(ns) => {
       return recovered(App { ...s, walls: wall.frame(s.ctx, s.walls, s.canvas, ns) });
     },
@@ -575,7 +575,7 @@ function papered(own s: App, e: android.Event): App {
 }
 
 function on_event(own s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.WindowCreated(w) => {
       // Android gives each place of a finger at once, and the display
       // runs at its fastest rate, while the window shows.
@@ -598,33 +598,33 @@ function on_event(own s: App, e: android.Event): App {
     android.Vsync(ns) => {
       // An activity with no window shows no fluid, so the fluid waits for
       // the next window.
-      if (s.window == 0 as usize) {
+      if s.window == 0 as usize {
         return s;
       }
       // The next frame is asked for before this one draws. A frame that
       // draws for a long time thus does not make the next one late.
-      if (s.model.animating(ns / 1000000i64)) {
+      if s.model.animating(ns / 1000000i64) {
         android.request_frame(s.ctx);
       }
       let started = clock.monotonic_nanos();
       let (paced, due) = s.pace.vsync(ns);
-      if (!due) {
+      if !due {
         return App { ...s, pace: paced };
       }
       return frame(App { ...s, pace: paced }, ns, started);
     },
     android.Touch(action, x, y) => {
       let pointers = android.touch_pointers(s.ctx);
-      if (pointers.len() == 0) {
+      if pointers.len() == 0 {
         return App { ...s, model: s.model.touched(action, x as f64, y as f64, clock.monotonic_nanos()) };
       }
       return App { ...s, model: s.model.touch_event(action, android.touch_index(s.ctx), contacts(pointers)), touches: read(s.touches, pointers) };
     },
     android.Key(code, action) => {
       // The back key and the Escape key, when they go up.
-      if ((code == 4 || code == 111) && action == 1) {
+      if (code == 4 || code == 111) && action == 1 {
         let (m, close) = s.model.back();
-        if (close) {
+        if close {
           android.finish(s.ctx);
         }
         return App { ...s, model: m };
@@ -653,7 +653,7 @@ function on_event(own s: App, e: android.Event): App {
 // the fluid, when the wallpaper, the tile or the settings activity started
 // the loop.
 function configured(own s: App): App {
-  if (s.asked || android.detached(s.ctx)) {
+  if s.asked || android.detached(s.ctx) {
     return s;
   }
   let cfg = settings(s.ctx, s.model.cfg);
@@ -663,7 +663,7 @@ function configured(own s: App): App {
 // The touches with one more event, which has the pointers `pointers`.
 function read(t: report.Touch, pointers: android.TouchPointer[]): report.Touch {
   let samples = pointers[0].samples;
-  if (samples.len() == 0) {
+  if samples.len() == 0 {
     return t;
   }
   return t.read(samples.len(), pointers.len(), clock.monotonic_nanos() - samples[samples.len() - 1].ns);
@@ -684,14 +684,14 @@ function contacts(pointers: android.TouchPointer[]): fluid.Contact[] {
 
 // The model after a click of an accessibility service on the item `id`.
 function clicked(m: fluid.Model, id: i32): fluid.Model {
-  if (id == overlay.ITEM_EXIT) {
+  if id == overlay.ITEM_EXIT {
     return m.leave_by_service();
   }
-  if (id == overlay.ITEM_BUTTON || id == overlay.ITEM_CLOSE) {
+  if id == overlay.ITEM_BUTTON || id == overlay.ITEM_CLOSE {
     return m.toggle_dialog();
   }
   let row = id - overlay.ITEM_ROW;
-  if (m.open && row >= 0 && row < fluid.actions().len()) {
+  if m.open && row >= 0 && row < fluid.actions().len() {
     return m.act(fluid.actions()[row], clock.monotonic_nanos());
   }
   return m;
@@ -730,7 +730,7 @@ function on_window(own s: App, w: android.Window): App {
   log.info("fluid: window " + width.to_string() + "x" + height.to_string());
   let fl = sized.fluid;
   let unfit = sized.unfit;
-  if (sized.canvas.is_some() && !unfit) {
+  if sized.canvas.is_some() && !unfit {
     if let Some(f) = fl {
       fl = Some(f.resized(sized.model.cfg, width, height, sized.mt.scale));
     } else {
@@ -757,7 +757,7 @@ function effects(own s: App): App {
   let wants = s.model.wants;
   let out = s;
   for want in wants {
-    match (want) {
+    match want {
       fluid.Want.Save => {
         out = saved(out);
       },
@@ -786,7 +786,7 @@ function saved(own s: App): App {
   let ok = false;
   if let Some(f) = s.fluid {
     let picture = f.capture(s.model.cfg);
-    if (picture.width > 0) {
+    if picture.width > 0 {
       if let Ok(bytes) = png.encode_rgba8(picture.width, picture.height, picture.pixels) {
         ok = media.save(android.env(s.ctx), android.activity_object(s.ctx), "fluid-" + clock.unix_millis().to_string() + ".png", "image/png", device.FOLDER, bytes);
       }
@@ -794,7 +794,7 @@ function saved(own s: App): App {
   }
   log.info("fluid: saved " + ok.to_string());
   let note = "Could not save the picture.";
-  if (ok) {
+  if ok {
     note = "Saved to " + device.FOLDER + ".";
   }
   return App { ...s, model: s.model.noted(note, now_ms(), fluid.NOTE_MS) };
@@ -805,7 +805,7 @@ function saved(own s: App): App {
 function frame(own s: App, ns: i64, started_ns: i64): App {
   let (m, fr) = s.model.with_ahead(s.pace.ahead_ns()).frame(ns);
   let touches = s.touches;
-  if (fr.starved) {
+  if fr.starved {
     touches = touches.starved_frame();
   }
   let fl = s.fluid;
@@ -815,14 +815,14 @@ function frame(own s: App, ns: i64, started_ns: i64): App {
     m = after;
   }
   let out = App { ...s, model: m, fluid: fl, touches: touches };
-  if (!fr.draw || out.window == 0 as usize) {
+  if !fr.draw || out.window == 0 as usize {
     return out;
   }
   let Some(c) = out.canvas else {
     return plain(out);
   };
   // A canvas of the wallpaper can have the draws of the context.
-  if (c.make_current() == gl.ContextLost) {
+  if c.make_current() == gl.ContextLost {
     return lost(out);
   }
   if let Some(f) = out.fluid {
@@ -833,7 +833,7 @@ function frame(own s: App, ns: i64, started_ns: i64): App {
   }
   let painted = App { ...out, art: screen.paint(out.art, c, out.fs, out.mt, m, ns / 1000000i64, out.unfit) };
   let number = c.next_frame();
-  match (c.present()) {
+  match c.present() {
     gl.Lost => {
       return lost(painted);
     },
@@ -861,7 +861,7 @@ function reported(own s: App, second: pace.Second): App {
   }
   let facts = report.Facts { second: second, touch: s.touches, work: work - s.work, priority: s.priority };
   let touches = s.touches;
-  if (s.pace.seconds % 5 == 0) {
+  if s.pace.seconds % 5 == 0 {
     for line in report.log_lines(facts) {
       log.info("fluid: " + line);
     }
@@ -883,10 +883,10 @@ function lost(own s: App): App {
     gl.close(c);
   }
   let bare = App { ...s, canvas: None, fluid: None, art: screen.no_art(), pace: pace.Pace { ...s.pace, sent: [] }, work: 0i64, walls: walls };
-  if (window == 0 as usize) {
+  if window == 0 as usize {
     return rewalled(with_context(bare));
   }
-  if (bare.settings) {
+  if bare.settings {
     return rewalled(sheet_window(bare, android.Window { ptr: window }));
   }
   return rewalled(on_window(bare, android.Window { ptr: window }));
@@ -902,7 +902,7 @@ function rewalled(own s: App): App {
 function plain(own s: App): App {
   let w = android.Window { ptr: s.window };
   let f = w.lock();
-  if (f.width == 0) {
+  if f.width == 0 {
     return s;
   }
   f.fill(0, 0, f.width, f.height, draw.rgb(0, 0, 0));
@@ -918,10 +918,10 @@ function plain(own s: App): App {
 function spoken(own s: App, ms: i64): App {
   let m = s.model;
   let key = m.open.to_string() + m.kid.to_string() + m.scroll.to_string() + m.cfg.paused.to_string() + m.full.to_string() + m.cfg.bloom.to_string() + m.cfg.sunrays.to_string() + m.cfg.colorful.to_string() + m.note_at(ms) + s.mt.width.to_string() + "x" + s.mt.height.to_string() + s.unfit.to_string();
-  if (key == s.spoken) {
+  if key == s.spoken {
     return s;
   }
-  if (s.unfit) {
+  if s.unfit {
     access.publish(s.ctx, [android.AccessItem { id: overlay.ITEM_FLUID, x: 0, y: 0, w: s.mt.width, h: s.mt.height, text: screen.UNFIT, actions: 0 }]);
   } else {
     access.publish(s.ctx, overlay.items(m, ms));

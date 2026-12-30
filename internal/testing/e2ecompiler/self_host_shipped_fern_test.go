@@ -261,8 +261,8 @@ func TestSelfHostFmtKeepsTodoAndClosedBooleanArms(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
 	src := "function g(n: i32): i32 {\n  todo;\n}\n\n" +
 		"function h(): i32 {\n  todo(\"later\");\n}\n\n" +
-		"function pick(b: bool): i32 {\n  match (b) {\n    true => {\n      return 7;\n    },\n    false => {\n      return 3;\n    }\n  }\n}\n\n" +
-		"function name(b: bool): string {\n  return match (b) { false => \"no\", true => \"yes\" };\n}\n"
+		"function pick(b: bool): i32 {\n  match b {\n    true => {\n      return 7;\n    },\n    false => {\n      return 3;\n    }\n  }\n}\n\n" +
+		"function name(b: bool): string {\n  return match b { false => \"no\", true => \"yes\" };\n}\n"
 	path := writeShippedSrc(t, t.TempDir(), "t.fern", src)
 	out, err := exec.Command(cli, "-fmt", path).CombinedOutput()
 	if err != nil || string(out) != src {

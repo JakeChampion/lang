@@ -122,7 +122,7 @@ function unsigned_dec_digits(n: i32): i32 {
 function signed_dec_digits(n: i32): i32 {
   let neg = bit_digits(n * 8 - 1) + 1;
   let pos = unsigned_dec_digits(n);
-  if (neg > pos) {
+  if neg > pos {
     return neg;
   }
   return pos;
@@ -139,7 +139,7 @@ function prec_bound(f: ld.Format): i32 {
 function exp_digits(f: ld.Format): i32 {
   let e = f.emax * 30103 / 100000;
   let d = 1;
-  while (e >= 10) {
+  while e >= 10 {
     e /= 10;
     d += 1;
   }
@@ -181,46 +181,46 @@ function k_bfloat(): i32 {
 struct Spec { kind: i32, size: i32, fw: i32, z: bool, pad: i32, decode: ld.Format, print: ld.Format }
 
 function spec_width(kind: i32, size: i32): i32 {
-  if (kind == k_named() || kind == k_char()) {
+  if kind == k_named() || kind == k_char() {
     return 3;
   }
-  if (kind == k_octal()) {
+  if kind == k_octal() {
     return oct_digits(size);
   }
-  if (kind == k_hex()) {
+  if kind == k_hex() {
     return hex_digits(size);
   }
-  if (kind == k_unsigned()) {
+  if kind == k_unsigned() {
     return unsigned_dec_digits(size);
   }
-  if (kind == k_signed()) {
+  if kind == k_signed() {
     return signed_dec_digits(size);
   }
   return float_digits(print_format(size));
 }
 
 function float_format(size: i32): ld.Format {
-  if (size == 4) {
+  if size == 4 {
     return ld.binary32();
   }
-  if (size == 8) {
+  if size == 8 {
     return ld.binary64();
   }
   return ld.format();
 }
 
 function decode_format(kind: i32, size: i32): ld.Format {
-  if (kind == k_bfloat()) {
+  if kind == k_bfloat() {
     return ld.bfloat16();
   }
-  if (size == 2) {
+  if size == 2 {
     return ld.binary16();
   }
   return float_format(size);
 }
 
 function print_format(size: i32): ld.Format {
-  if (size == 2) {
+  if size == 2 {
     return ld.binary32();
   }
   return float_format(size);
@@ -228,7 +228,7 @@ function print_format(size: i32): ld.Format {
 
 function long_double_size(): i32 {
   let f = ld.format();
-  if (f.mant == 53) {
+  if f.mant == 53 {
     return 8;
   }
   return 16;
@@ -240,7 +240,7 @@ function new_spec(kind: i32, size: i32, z: bool): Spec {
 
 function type_error_size(arg: string, size: i32, floating: bool): () {
   let what = "integral";
-  if (floating) {
+  if floating {
     what = "floating point";
   }
   gnu.error("invalid type string " + gnu.quote(arg) + ";\nthis system doesn't provide a " + size.to_string() + "-byte " + what + " type");
@@ -251,32 +251,32 @@ function type_error(arg: string): () {
 }
 
 function int_size_letter(c: i32): i32 {
-  if (c == 67) {
+  if c == 67 {
     return 1;
   }
-  if (c == 83) {
+  if c == 83 {
     return 2;
   }
-  if (c == 73) {
+  if c == 73 {
     return 4;
   }
-  if (c == 76) {
+  if c == 76 {
     return 8;
   }
   return 0;
 }
 
 function float_size_letter(c: i32): i32 {
-  if (c == 66 || c == 72) {
+  if c == 66 || c == 72 {
     return 2;
   }
-  if (c == 70) {
+  if c == 70 {
     return 4;
   }
-  if (c == 68) {
+  if c == 68 {
     return 8;
   }
-  if (c == 76) {
+  if c == 76 {
     return long_double_size();
   }
   return 0;
@@ -294,24 +294,24 @@ function valid_float_size(n: i32): bool {
 function parse_type(arg: string, specs: Spec[]): Option[Spec[]] {
   let out = specs;
   let i = 0;
-  while (i < arg.len()) {
+  while i < arg.len() {
     let c = arg[i] as i32;
     i += 1;
     let kind: i32 = -1;
     let floating = false;
-    if (c == 97) {
+    if c == 97 {
       kind = k_named();
-    } else if (c == 99) {
+    } else if c == 99 {
       kind = k_char();
-    } else if (c == 100) {
+    } else if c == 100 {
       kind = k_signed();
-    } else if (c == 111) {
+    } else if c == 111 {
       kind = k_octal();
-    } else if (c == 117) {
+    } else if c == 117 {
       kind = k_unsigned();
-    } else if (c == 120) {
+    } else if c == 120 {
       kind = k_hex();
-    } else if (c == 102) {
+    } else if c == 102 {
       kind = k_float();
       floating = true;
     } else {
@@ -319,54 +319,54 @@ function parse_type(arg: string, specs: Spec[]): Option[Spec[]] {
       return None;
     }
     let size = 4;
-    if (floating) {
+    if floating {
       size = 8;
     }
-    if (kind == k_named() || kind == k_char()) {
+    if kind == k_named() || kind == k_char() {
       size = 1;
-    } else if (i < arg.len() && gnu.is_digit(arg[i] as i32)) {
+    } else if i < arg.len() && gnu.is_digit(arg[i] as i32) {
       let n = 0 as i64;
       let too_big = false;
-      while (i < arg.len() && gnu.is_digit(arg[i] as i32)) {
-        if (!too_big) {
+      while i < arg.len() && gnu.is_digit(arg[i] as i32) {
+        if !too_big {
           n = n * (10 as i64) + (arg[i] as i32 - 48) as i64;
-          if (n > 2147483647 as i64) {
+          if n > 2147483647 as i64 {
             too_big = true;
           }
         }
         i += 1;
       }
-      if (too_big) {
+      if too_big {
         type_error(arg);
         return None;
       }
       size = n as i32;
-      if (floating) {
-        if (!valid_float_size(size)) {
+      if floating {
+        if !valid_float_size(size) {
           type_error_size(arg, size, true);
           return None;
         }
-      } else if (!valid_int_size(size)) {
+      } else if !valid_int_size(size) {
         type_error_size(arg, size, false);
         return None;
       }
-    } else if (i < arg.len()) {
+    } else if i < arg.len() {
       let letter = 0;
-      if (floating) {
+      if floating {
         letter = float_size_letter(arg[i] as i32);
       } else {
         letter = int_size_letter(arg[i] as i32);
       }
-      if (letter > 0) {
+      if letter > 0 {
         size = letter;
-        if (arg[i] as i32 == 66) {
+        if arg[i] as i32 == 66 {
           kind = k_bfloat();
         }
         i += 1;
       }
     }
     let z = false;
-    if (i < arg.len() && arg[i] as i32 == 122) {
+    if i < arg.len() && arg[i] as i32 == 122 {
       z = true;
       i += 1;
     }
@@ -407,11 +407,11 @@ function count_max(): u64 {
 // suffix. `any_base` reads `0x`, `0b` and a leading `0` as a base.
 function read_count(s: string, any_base: bool, suffixes: bool): (u64, i32) {
   let i = 0;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
   let negative = i < s.len() && s[i] as i32 == 45;
-  if (negative || i < s.len() && s[i] as i32 == 43) {
+  if negative || i < s.len() && s[i] as i32 == 43 {
     i += 1;
   }
   let nb: (i32, i32) = gnu.number_base(s, i, any_base);
@@ -420,39 +420,39 @@ function read_count(s: string, any_base: bool, suffixes: bool): (u64, i32) {
   let v = 0 as u64;
   let any = false;
   let over = false;
-  while (i < s.len()) {
+  while i < s.len() {
     let d = gnu.hex_value(s[i] as i32);
-    if (d < 0 || d as u64 >= base) {
+    if d < 0 || d as u64 >= base {
       break;
     }
     any = true;
-    if (v > (count_max() - d as u64) / base) {
+    if v > (count_max() - d as u64) / base {
       over = true;
     } else {
       v = v * base + d as u64;
     }
     i += 1;
   }
-  if (!any) {
-    if (!suffixes || s.len() == 0 || gnu.size_suffix(s, 0, true).2 < 0) {
+  if !any {
+    if !suffixes || s.len() == 0 || gnu.size_suffix(s, 0, true).2 < 0 {
       return (0 as u64, 1);
     }
     v = 1 as u64;
     i = 0;
   }
-  if (negative && (over || v != 0 as u64)) {
+  if negative && (over || v != 0 as u64) {
     return (0 as u64, 1);
   }
-  if (i < s.len()) {
-    if (!suffixes) {
+  if i < s.len() {
+    if !suffixes {
       return (0 as u64, 4);
     }
     let unit: (u64, bool, i32) = gnu.size_suffix(s, i, true);
-    if (unit.2 != s.len()) {
+    if unit.2 != s.len() {
       return (0 as u64, 4);
     }
-    if (v != 0 as u64) {
-      match (v.checked_mul(unit.0)) {
+    if v != 0 as u64 {
+      match v.checked_mul(unit.0) {
         Some(m) => {
           v = m;
           over = over || unit.1 || m > count_max();
@@ -463,7 +463,7 @@ function read_count(s: string, any_base: bool, suffixes: bool): (u64, i32) {
       }
     }
   }
-  if (over) {
+  if over {
     return (0 as u64, 2);
   }
   return (v, 0);
@@ -471,12 +471,12 @@ function read_count(s: string, any_base: bool, suffixes: bool): (u64, i32) {
 
 function count_arg(value: string, opt: string, any_base: bool, suffixes: bool): u64 {
   let r: (u64, i32) = read_count(value, any_base, suffixes);
-  if (r.1 == 0) {
+  if r.1 == 0 {
     return r.0;
   }
-  if (r.1 == 1) {
+  if r.1 == 1 {
     gnu.error("invalid " + opt + " argument " + gnu.quote(value));
-  } else if (r.1 == 4) {
+  } else if r.1 == 4 {
     gnu.error("invalid suffix in " + opt + " argument " + gnu.quote(value));
   } else {
     gnu.error(opt + " argument " + gnu.quote(value) + " too large");
@@ -490,23 +490,23 @@ function radix_none(): i32 {
 }
 
 function address_width(base: i32): i32 {
-  if (base == 16) {
+  if base == 16 {
     return 6;
   }
-  if (base == radix_none()) {
+  if base == radix_none() {
     return 0;
   }
   return 7;
 }
 
 function push_address(h: usize, t: Tables, s: Settings, off: u64): () {
-  if (s.base != radix_none()) {
+  if s.base != radix_none() {
     push_num(h, t, false, off, s.base, address_width(s.base), 0);
   }
-  if (!s.labelled) {
+  if !s.labelled {
     return;
   }
-  if (s.base == radix_none()) {
+  if s.base == radix_none() {
     buf_push_byte(h, 40);
     push_num(h, t, false, off, 8, address_width(8), 0);
     buf_push_byte(h, 41);
@@ -519,16 +519,16 @@ function push_address(h: usize, t: Tables, s: Settings, off: u64): () {
 
 function unit_value(block: u8[], at: i32, size: i32, big: bool): u64 {
   let v = 0 as u64;
-  if (big) {
+  if big {
     let i = 0;
-    while (i < size) {
+    while i < size {
       v = (v << 8 as u64) + (block[at + i] as i32) as u64;
       i += 1;
     }
     return v;
   }
   let j = size - 1;
-  while (j >= 0) {
+  while j >= 0 {
     v = (v << 8 as u64) + (block[at + j] as i32) as u64;
     j -= 1;
   }
@@ -536,12 +536,12 @@ function unit_value(block: u8[], at: i32, size: i32, big: bool): u64 {
 }
 
 function signed_value(v: u64, size: i32): i64 {
-  if (size >= 8) {
+  if size >= 8 {
     return v as i64;
   }
   let bits = size * 8;
   let sign = 1 as u64 << (bits - 1) as u64;
-  if ((v & sign) != 0 as u64) {
+  if (v & sign) != 0 as u64 {
     return v as i64 - (1 as i64 << bits as i64);
   }
   return v as i64;
@@ -554,16 +554,16 @@ function is_printable(c: i32): bool {
 function decode_float(block: u8[], at: i32, f: ld.Format, size: i32, big: bool): ld.LD {
   let lo = 0 as u64;
   let hi = 0 as u64;
-  if (size <= 8) {
+  if size <= 8 {
     lo = unit_value(block, at, size, big);
-  } else if (big) {
+  } else if big {
     hi = unit_value(block, at, 8, true);
     lo = unit_value(block, at + 8, 8, true);
   } else {
     lo = unit_value(block, at, 8, false);
     hi = unit_value(block, at + 8, 8, false);
   }
-  if (f.explicit_bit) {
+  if f.explicit_bit {
     return decode_x87(f, lo, hi);
   }
   return decode_ieee(f, lo, hi, size);
@@ -573,13 +573,13 @@ function decode_ieee(f: ld.Format, lo: u64, hi: u64, size: i32): ld.LD {
   let frac_bits = f.mant - 1;
   let mlo = lo;
   let mhi = 0 as u64;
-  if (frac_bits < 64) {
+  if frac_bits < 64 {
     mlo = lo & (1 as u64 << frac_bits as u64) - 1 as u64;
-  } else if (frac_bits > 64) {
+  } else if frac_bits > 64 {
     mhi = hi & (1 as u64 << (frac_bits - 64) as u64) - 1 as u64;
   }
   let shifted = 0 as u64;
-  if (frac_bits >= 64) {
+  if frac_bits >= 64 {
     shifted = hi >> (frac_bits - 64) as u64;
   } else {
     shifted = lo >> frac_bits as u64;
@@ -588,16 +588,16 @@ function decode_ieee(f: ld.Format, lo: u64, hi: u64, size: i32): ld.LD {
   let exp = (shifted & (1 as u64 << exp_bits as u64) - 1 as u64) as i32;
   let neg = (shifted >> exp_bits as u64 & 1 as u64) != 0 as u64;
   let max_exp: i32 = (1 << exp_bits) - 1;
-  if (exp == max_exp) {
-    if (mhi == 0 as u64 && mlo == 0 as u64) {
+  if exp == max_exp {
+    if mhi == 0 as u64 && mlo == 0 as u64 {
       return ld.inf(neg);
     }
     return ld.nan(neg);
   }
-  if (exp == 0) {
+  if exp == 0 {
     return ld.LD { neg: neg, kind: 0, hi: mhi, lo: mlo, e: f.min_exp() };
   }
-  if (frac_bits < 64) {
+  if frac_bits < 64 {
     mlo = mlo | 1 as u64 << frac_bits as u64;
   } else {
     mhi = mhi | 1 as u64 << (frac_bits - 64) as u64;
@@ -609,21 +609,21 @@ function decode_x87(f: ld.Format, lo: u64, hi: u64): ld.LD {
   let neg = (hi >> 15 as u64 & 1 as u64) != 0 as u64;
   let exp = (hi & 32767 as u64) as i32;
   let integer_bit = lo >> 63 as u64 != 0 as u64;
-  if (exp == 32767) {
-    if (!integer_bit) {
+  if exp == 32767 {
+    if !integer_bit {
       return ld.nan(neg);
     }
-    if ((lo & 9223372036854775807 as u64) == 0 as u64) {
+    if (lo & 9223372036854775807 as u64) == 0 as u64 {
       return ld.inf(neg);
     }
     return ld.nan(neg);
   }
-  if (exp != 0 && !integer_bit) {
+  if exp != 0 && !integer_bit {
     return ld.nan(neg);
   }
-  if (exp == 0) {
+  if exp == 0 {
     let frac = lo & 9223372036854775807 as u64;
-    if (frac != 0 as u64) {
+    if frac != 0 as u64 {
       return ld.LD { neg: neg, kind: 0, hi: 0 as u64, lo: frac, e: f.min_exp() };
     }
     return ld.LD { neg: neg, kind: 0, hi: 0 as u64, lo: lo, e: f.min_exp() };
@@ -632,35 +632,35 @@ function decode_x87(f: ld.Format, lo: u64, hi: u64): ld.LD {
 }
 
 function ftoa(f: ld.Format, v: ld.LD): string {
-  if (v.is_nan()) {
-    if (v.neg && target_os() != "darwin") {
+  if v.is_nan() {
+    if v.neg && target_os() != "darwin" {
       return "-nan";
     }
     return "nan";
   }
-  if (v.is_inf()) {
-    if (v.neg) {
+  if v.is_inf() {
+    if v.neg {
       return "-inf";
     }
     return "inf";
   }
   let sign = "";
-  if (v.neg) {
+  if v.neg {
     sign = "-";
   }
   let prec = f.dig();
-  if (f.is_subnormal(v)) {
+  if f.is_subnormal(v) {
     prec = 1;
   }
   let bound = prec_bound(f);
-  if ((f.mant == 53 || f.mant == 24) && !v.is_zero()) {
+  if (f.mant == 53 || f.mant == 24) && !v.is_zero() {
     return sign + ftoa_ieee(f, f.canonical(v), prec, bound);
   }
   let d = v.dec();
   let s = "";
-  while (prec <= bound) {
+  while prec <= bound {
     s = sign + ld.general(d, prec as i64, false, false, 0 as i64).text();
-    if (f.strtold(s).v.eq(v)) {
+    if f.strtold(s).v.eq(v) {
       return s;
     }
     prec += 1;
@@ -672,18 +672,18 @@ function ftoa_ieee(f: ld.Format, v: ld.LD, prec: i32, bound: i32): string {
   let sd: (i64, i32) = shortest_digits(f, encode_ieee(f, v));
   let k = 1;
   let p10 = 10 as i64;
-  while (sd.0 >= p10) {
+  while sd.0 >= p10 {
     p10 *= 10 as i64;
     k += 1;
   }
   let x = k - 1 + sd.1;
   let p = prec;
-  if (k > p) {
+  if k > p {
     p = k;
   }
-  while (p < bound) {
+  while p < bound {
     let r: (ld.Dec, bool) = f.round_to(v, x, p);
-    if (r.1) {
+    if r.1 {
       return ld.general(r.0, p as i64, false, false, 0 as i64).text();
     }
     p += 1;
@@ -692,7 +692,7 @@ function ftoa_ieee(f: ld.Format, v: ld.LD, prec: i32, bound: i32): string {
 }
 
 function shortest_digits(f: ld.Format, bits: u64): (i64, i32) {
-  if (f.mant == 53) {
+  if f.mant == 53 {
     return f64_from_bits(bits as i64).shortest_digits();
   }
   return f32_from_bits(bits as i32).shortest_digits();
@@ -702,7 +702,7 @@ function encode_ieee(f: ld.Format, v: ld.LD): u64 {
   let frac_bits = f.mant - 1;
   let top = 1 as u64 << frac_bits as u64;
   let exp = 0;
-  if ((v.lo & top) != 0 as u64) {
+  if (v.lo & top) != 0 as u64 {
     exp = v.e + f.emax + frac_bits;
   }
   return exp as u64 << frac_bits as u64 | v.lo & top - 1 as u64;
@@ -717,7 +717,7 @@ function blank_run(): i32 {
 function tables_new(): Tables {
   let hex = __alloc_u8(768);
   let i = 0;
-  while (i < 256) {
+  while i < 256 {
     hex = hex.with(i * 3, 32 as u8);
     hex = hex.with(i * 3 + 1, digit_byte(i >> 4));
     hex = hex.with(i * 3 + 2, digit_byte(i & 15));
@@ -725,7 +725,7 @@ function tables_new(): Tables {
   }
   let oct = __alloc_u8(2048);
   i = 0;
-  while (i < 512) {
+  while i < 512 {
     oct = oct.with(i * 4, 32 as u8);
     oct = oct.with(i * 4 + 1, (48 + (i >> 6)) as u8);
     oct = oct.with(i * 4 + 2, (48 + (i >> 3 & 7)) as u8);
@@ -734,7 +734,7 @@ function tables_new(): Tables {
   }
   let dec = __alloc_u8(200);
   i = 0;
-  while (i < 100) {
+  while i < 100 {
     dec = dec.with(i * 2, (48 + i / 10) as u8);
     dec = dec.with(i * 2 + 1, (48 + i % 10) as u8);
     i += 1;
@@ -742,7 +742,7 @@ function tables_new(): Tables {
   let chars = __alloc_u8(1024);
   let names = __alloc_u8(1024);
   i = 0;
-  while (i < 256) {
+  while i < 256 {
     chars = right_aligned(chars, i * 4, char_text(i));
     names = right_aligned(names, i * 4, char_name(i));
     i += 1;
@@ -752,12 +752,12 @@ function tables_new(): Tables {
 
 function right_aligned(own table: u8[], at: i32, text: string): u8[] {
   let k = 0;
-  while (k < 4 - text.len()) {
+  while k < 4 - text.len() {
     table = table.with(at + k, 32 as u8);
     k += 1;
   }
   let j = 0;
-  while (j < text.len()) {
+  while j < text.len() {
     table = table.with(at + k + j, text[j]);
     j += 1;
   }
@@ -765,38 +765,38 @@ function right_aligned(own table: u8[], at: i32, text: string): u8[] {
 }
 
 function digit_byte(d: i32): u8 {
-  if (d < 10) {
+  if d < 10 {
     return (48 + d) as u8;
   }
   return (87 + d) as u8;
 }
 
 function char_text(c: i32): string {
-  if (c == 0) {
+  if c == 0 {
     return "\\0";
   }
-  if (c == 7) {
+  if c == 7 {
     return "\\a";
   }
-  if (c == 8) {
+  if c == 8 {
     return "\\b";
   }
-  if (c == 9) {
+  if c == 9 {
     return "\\t";
   }
-  if (c == 10) {
+  if c == 10 {
     return "\\n";
   }
-  if (c == 11) {
+  if c == 11 {
     return "\\v";
   }
-  if (c == 12) {
+  if c == 12 {
     return "\\f";
   }
-  if (c == 13) {
+  if c == 13 {
     return "\\r";
   }
-  if (is_printable(c)) {
+  if is_printable(c) {
     return byte_str(c);
   }
   let d: u8[] = [];
@@ -808,10 +808,10 @@ function char_text(c: i32): string {
 
 function char_name(c: i32): string {
   let b = c % 128;
-  if (b == 127) {
+  if b == 127 {
     return "del";
   }
-  if (b > 32) {
+  if b > 32 {
     return byte_str(b);
   }
   let names: string[] = ["nul", "soh", "stx", "etx", "eot", "enq", "ack", "bel", "bs", "ht", "nl", "vt", "ff", "cr", "so", "si", "dle", "dc1", "dc2", "dc3", "dc4", "nak", "syn", "etb", "can", "em", "sub", "esc", "fs", "gs", "rs", "us", "sp"];
@@ -820,19 +820,19 @@ function char_name(c: i32): string {
 
 function push_blanks(h: usize, t: Tables, n: i32): () {
   let k = n;
-  while (k > blank_run()) {
+  while k > blank_run() {
     buf_push_range(h, t.blanks, 0, blank_run());
     k -= blank_run();
   }
-  if (k > 0) {
+  if k > 0 {
     buf_push_range(h, t.blanks, 0, k);
   }
 }
 
 function push_num(h: usize, t: Tables, neg: bool, v: u64, base: i32, least: i32, width: i32): () {
-  if (base == 16) {
+  if base == 16 {
     push_hex(h, t, v, least, width);
-  } else if (base == 8) {
+  } else if base == 8 {
     push_oct(h, t, v, least, width);
   } else {
     push_dec(h, t, neg, v, least, width);
@@ -841,22 +841,22 @@ function push_num(h: usize, t: Tables, neg: bool, v: u64, base: i32, least: i32,
 
 function push_hex(h: usize, t: Tables, v: u64, least: i32, width: i32): () {
   let digits = least;
-  if (least < 16 && v >> (least * 4) as u64 != 0 as u64) {
+  if least < 16 && v >> (least * 4) as u64 != 0 as u64 {
     digits = hex_count(v);
   }
   let blanks = width - digits;
   let lead = 0;
-  if (digits % 2 == 1) {
+  if digits % 2 == 1 {
     push_blanks(h, t, blanks);
     let d = (v >> ((digits - 1) * 4) as u64 & 15 as u64) as i32;
     buf_push_range(h, t.hex, d * 3 + 2, d * 3 + 3);
     digits -= 1;
-  } else if (blanks > 0) {
+  } else if blanks > 0 {
     push_blanks(h, t, blanks - 1);
     lead = 1;
   }
   let shift: i32 = (digits - 2) * 4;
-  while (shift >= 0) {
+  while shift >= 0 {
     let b = (v >> shift as u64 & 255 as u64) as i32;
     buf_push_range(h, t.hex, b * 3 + 1 - lead, b * 3 + 3);
     lead = 0;
@@ -867,7 +867,7 @@ function push_hex(h: usize, t: Tables, v: u64, least: i32, width: i32): () {
 function hex_count(v: u64): i32 {
   let count = 1;
   let rest = v >> 4 as u64;
-  while (rest != 0 as u64) {
+  while rest != 0 as u64 {
     count += 1;
     rest = rest >> 4 as u64;
   }
@@ -876,17 +876,17 @@ function hex_count(v: u64): i32 {
 
 function push_oct(h: usize, t: Tables, v: u64, least: i32, width: i32): () {
   let digits = least;
-  if (least < 22 && v >> (least * 3) as u64 != 0 as u64) {
+  if least < 22 && v >> (least * 3) as u64 != 0 as u64 {
     digits = oct_count(v);
   }
   push_oct_digits(h, t, v, digits, digits % 3, width - digits);
 }
 
 function oct_head(size: i32): i32 {
-  if (size == 4) {
+  if size == 4 {
     return 2;
   }
-  if (size == 8) {
+  if size == 8 {
     return 1;
   }
   return 0;
@@ -894,18 +894,18 @@ function oct_head(size: i32): i32 {
 
 function push_oct_digits(h: usize, t: Tables, v: u64, digits: i32, head: i32, blanks: i32): () {
   let lead = 0;
-  if (head > 0) {
+  if head > 0 {
     push_blanks(h, t, blanks);
     let top = (v >> ((digits - head) * 3) as u64 & 63 as u64) as i32;
     buf_push_range(h, t.oct, top * 4 + 4 - head, top * 4 + 4);
-  } else if (blanks > 0) {
+  } else if blanks > 0 {
     lead = 1;
-    if (blanks > 1) {
+    if blanks > 1 {
       push_blanks(h, t, blanks - 1);
     }
   }
   let shift: i32 = (digits - head - 3) * 3;
-  while (shift >= 0) {
+  while shift >= 0 {
     let g = (v >> shift as u64 & 511 as u64) as i32;
     buf_push_range(h, t.oct, g * 4 + 1 - lead, g * 4 + 4);
     lead = 0;
@@ -916,7 +916,7 @@ function push_oct_digits(h: usize, t: Tables, v: u64, digits: i32, head: i32, bl
 function oct_count(v: u64): i32 {
   let count = 1;
   let rest = v >> 3 as u64;
-  while (rest != 0 as u64) {
+  while rest != 0 as u64 {
     count += 1;
     rest = rest >> 3 as u64;
   }
@@ -927,39 +927,39 @@ function push_dec(h: usize, t: Tables, neg: bool, v: u64, least: i32, width: i32
   let top = v;
   let p = 1 as u64;
   let count = 1;
-  while (top >= 100 as u64) {
+  while top >= 100 as u64 {
     top /= 100 as u64;
     p *= 100 as u64;
     count += 2;
   }
-  if (top >= 10 as u64) {
+  if top >= 10 as u64 {
     count += 1;
   }
   let digits = count;
-  if (least > digits) {
+  if least > digits {
     digits = least;
   }
   let taken = digits;
-  if (neg) {
+  if neg {
     taken += 1;
   }
   push_blanks(h, t, width - taken);
-  if (neg) {
+  if neg {
     buf_push_byte(h, 45);
   }
   let k = digits - count;
-  while (k > 0) {
+  while k > 0 {
     buf_push_byte(h, 48);
     k -= 1;
   }
   let q = top as i32;
-  if (q >= 10) {
+  if q >= 10 {
     buf_push_range(h, t.dec, q * 2, q * 2 + 2);
   } else {
     buf_push_byte(h, 48 + q);
   }
   let rest = v - top * p;
-  while (p > 1 as u64) {
+  while p > 1 as u64 {
     p /= 100 as u64;
     q = (rest / p) as i32;
     rest = rest - q as u64 * p;
@@ -968,7 +968,7 @@ function push_dec(h: usize, t: Tables, neg: bool, v: u64, least: i32, width: i32
 }
 
 function push_entry(h: usize, t: Tables, table: string, c: i32, width: i32): () {
-  if (width > 4) {
+  if width > 4 {
     push_blanks(h, t, width - 4);
   }
   buf_push_range(h, table, c * 4, c * 4 + 4);
@@ -980,18 +980,18 @@ function push_text(h: usize, t: Tables, text: string, width: i32): () {
 }
 
 function push_field(h: usize, t: Tables, sp: Spec, block: u8[], at: i32, width: i32, big: bool): () {
-  if (sp.kind == k_char()) {
+  if sp.kind == k_char() {
     push_entry(h, t, t.chars, block[at] as i32, width);
-  } else if (sp.kind == k_unsigned()) {
+  } else if sp.kind == k_unsigned() {
     push_dec(h, t, false, unit_value(block, at, sp.size, big), 1, width);
-  } else if (sp.kind == k_signed()) {
+  } else if sp.kind == k_signed() {
     let n = signed_value(unit_value(block, at, sp.size, big), sp.size);
-    if (n < 0 as i64) {
+    if n < 0 as i64 {
       push_dec(h, t, true, negated(n), 1, width);
     } else {
       push_dec(h, t, false, n as u64, 1, width);
     }
-  } else if (sp.kind == k_named()) {
+  } else if sp.kind == k_named() {
     push_entry(h, t, t.names, block[at] as i32, width);
   } else {
     push_text(h, t, ftoa(sp.print, decode_float(block, at, sp.decode, sp.size, big)), width);
@@ -1006,8 +1006,8 @@ struct Settings { specs: Spec[], base: i32, width: u64, block: i32, wpb: i32, sk
 
 function write_block(h: usize, t: Tables, s: Settings, block: u8[], base: i32, n: i32, off: u64): () {
   let i = 0;
-  while (i < s.specs.len()) {
-    if (i == 0) {
+  while i < s.specs.len() {
+    if i == 0 {
       push_address(h, t, s, off);
     } else {
       push_blanks(h, t, address_width(s.base));
@@ -1020,7 +1020,7 @@ function write_block(h: usize, t: Tables, s: Settings, block: u8[], base: i32, n
 
 function spec_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], base: i32, n: i32): () {
   let used = numeric_line(h, t, sp, s, block, base, n);
-  if (!sp.z) {
+  if !sp.z {
     return;
   }
   push_blanks(h, t, s.wpb - used);
@@ -1032,9 +1032,9 @@ function spec_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], base
 function numeric_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], base: i32, n: i32): i32 {
   let fields = s.block / sp.size;
   let blank = (s.block - n) / sp.size;
-  if (sp.kind == k_hex()) {
+  if sp.kind == k_hex() {
     return hex_line(h, t, sp, block, base, fields, blank, s.big);
-  } else if (sp.kind == k_octal()) {
+  } else if sp.kind == k_octal() {
     return oct_line(h, t, sp, block, base, fields, blank, s.big);
   } else {
     return other_line(h, t, sp, block, base, fields, blank, s.big);
@@ -1044,8 +1044,8 @@ function numeric_line(h: usize, t: Tables, sp: Spec, s: Settings, block: u8[], b
 function push_text_bytes(h: usize, block: u8[], base: i32, n: i32): () {
   let from = base;
   let i = 0;
-  while (i < n) {
-    if (!is_printable(block[base + i] as i32)) {
+  while i < n {
+    if !is_printable(block[base + i] as i32) {
       buf_push_bytes_range(h, block, from, base + i);
       buf_push_byte(h, 46);
       from = base + i + 1;
@@ -1064,23 +1064,23 @@ function hex_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
   let used = 0;
   let i = fields;
   let at = base;
-  while (i > blank) {
-    if (sp.pad > 0) {
+  while i > blank {
+    if sp.pad > 0 {
       let next_pad = sp.pad * (i - 1) / fields;
       w = pad - next_pad + fw + 1;
       pad = next_pad;
     }
     let lead = 0;
-    if (w > fw) {
+    if w > fw {
       lead = 1;
-      if (w > fw + 1) {
+      if w > fw + 1 {
         push_blanks(h, t, w - fw - 1);
       }
     }
     let end = at + size;
-    if (big) {
+    if big {
       let j = at;
-      while (j < end) {
+      while j < end {
         let b = block[j] as i32;
         buf_push_range(h, hex, b * 3 + 1 - lead, b * 3 + 3);
         lead = 0;
@@ -1088,7 +1088,7 @@ function hex_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
       }
     } else {
       let k = end - 1;
-      while (k >= at) {
+      while k >= at {
         let c = block[k] as i32;
         buf_push_range(h, hex, c * 3 + 1 - lead, c * 3 + 3);
         lead = 0;
@@ -1111,8 +1111,8 @@ function oct_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
   let i = fields;
   let at = base;
   let head = oct_head(size);
-  while (i > blank) {
-    if (sp.pad > 0) {
+  while i > blank {
+    if sp.pad > 0 {
       let next_pad = sp.pad * (i - 1) / fields;
       w = pad - next_pad + fw + 1;
       pad = next_pad;
@@ -1131,8 +1131,8 @@ function other_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, field
   let used = 0;
   let i = fields;
   let at = base;
-  while (i > blank) {
-    if (sp.pad > 0) {
+  while i > blank {
+    if sp.pad > 0 {
       let next_pad = sp.pad * (i - 1) / fields;
       w = pad - next_pad + sp.fw + 1;
       pad = next_pad;
@@ -1159,13 +1159,13 @@ function read_size(): i32 {
 
 function src_ensure(own s0: Src): Src {
   let s = s0;
-  while (!s.open && s.at < s.files.len()) {
+  while !s.open && s.at < s.files.len() {
     let name = s.files[s.at];
     s = Src { ...s, at: s.at + 1 };
-    if (name == "-") {
+    if name == "-" {
       s = Src { ...s, r: stdin(), open: true, is_stdin: true, opened: true, buf: [], pos: 0 };
     } else {
-      match (open_reader(name)) {
+      match open_reader(name) {
         Ok(f) => {
           s = Src { ...s, r: f, open: true, is_stdin: false, opened: true, buf: [], pos: 0 };
         },
@@ -1180,7 +1180,7 @@ function src_ensure(own s0: Src): Src {
 }
 
 function input_label(s: Src): string {
-  if (s.is_stdin) {
+  if s.is_stdin {
     return "standard input";
   }
   return s.files[s.at - 1];
@@ -1188,7 +1188,7 @@ function input_label(s: Src): string {
 
 function src_close(own s: Src): Src {
   let closed = Src { ...s, r: stdin(), open: false };
-  if (s.open && !s.is_stdin) {
+  if s.open && !s.is_stdin {
     s.r.close();
   }
   return closed;
@@ -1198,10 +1198,10 @@ function skip_buffered(own s0: Src, left0: u64): (u64, Src) {
   let s = s0;
   let left = left0;
   let have = (s.buf.len() - s.pos) as u64;
-  if (have == 0 as u64) {
+  if have == 0 as u64 {
     return (left, s);
   }
-  if (have <= left) {
+  if have <= left {
     return (left - have, Src { ...s, buf: [], pos: 0 });
   }
   return (0 as u64, Src { ...s, pos: s.pos + left as i32 });
@@ -1220,20 +1220,20 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
   s = Src { ...s, fail_got: -1 };
   let held = 0 as usize;
   let got = 0;
-  while (true) {
-    if (s.pos < s.buf.len()) {
+  while true {
+    if s.pos < s.buf.len() {
       let take = s.buf.len() - s.pos;
-      if (take > want - got) {
+      if take > want - got {
         take = want - got;
       }
-      if (take > 0) {
-        if (got == 0 && take == want) {
-          if (s.pos == 0 && take == s.buf.len()) {
+      if take > 0 {
+        if got == 0 && take == want {
+          if s.pos == 0 && take == s.buf.len() {
             return (s.buf, Src { ...s, pos: take });
           }
           return (copy_bytes(s.buf, s.pos, s.pos + take), Src { ...s, pos: s.pos + take });
         }
-        if (held == 0 as usize) {
+        if held == 0 as usize {
           held = buf_new(want);
         }
         buf_push_bytes_range(held, s.buf, s.pos, s.pos + take);
@@ -1241,22 +1241,22 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
         s = Src { ...s, pos: s.pos + take };
       }
     }
-    if (got >= want) {
+    if got >= want {
       break;
     }
     let was_opened = s.opened;
     let fails_before = s.fails;
     s = src_ensure(s);
-    if (was_opened && s.fails > fails_before && s.fail_got < 0) {
+    if was_opened && s.fails > fails_before && s.fail_got < 0 {
       s = Src { ...s, fail_got: got };
     }
-    if (!s.open) {
+    if !s.open {
       s = Src { ...s, eof: true };
       break;
     }
-    match (s.r.read_chunk_bytes(read_size())) {
+    match s.r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           s = src_close(s);
         } else {
           s = Src { ...s, buf: chunk, pos: 0 };
@@ -1266,7 +1266,7 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
         gnu.error(gnu.quotef(input_label(s)) + ": " + gnu.io_error_text(e));
         let fails = s.fails + 1;
         let fail_got = s.fail_got;
-        if (fail_got < 0) {
+        if fail_got < 0 {
           fail_got = got;
         }
         let closed = src_close(s);
@@ -1275,7 +1275,7 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
     }
   }
   let out: u8[] = [];
-  if (held != 0 as usize) {
+  if held != 0 as usize {
     out = buf_take_bytes(held);
     buf_free(held);
   }
@@ -1285,16 +1285,16 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
 function skip_input(own s0: Src, n: u64): Src {
   let s = s0;
   let left = n;
-  while (left > 0 as u64) {
+  while left > 0 as u64 {
     s = src_ensure(s);
-    if (!s.open) {
+    if !s.open {
       gnu.error("cannot skip past end of combined input");
       exit(1);
     }
     let r: (u64, Src) = skip_in_file(s, left);
     left = r.0;
     s = r.1;
-    if (left > 0 as u64) {
+    if left > 0 as u64 {
       s = src_close(s);
     }
   }
@@ -1305,27 +1305,27 @@ function skip_in_file(own s0: Src, left0: u64): (u64, Src) {
   let b: (u64, Src) = skip_buffered(s0, left0);
   let s = b.1;
   let left = b.0;
-  if (left == 0 as u64) {
+  if left == 0 as u64 {
     return (0 as u64, s);
   }
-  match (s.r.stat()) {
+  match s.r.stat() {
     Ok(st) => {
-      if (st.is_file) {
+      if st.is_file {
         let avail = 0 as u64;
         let at = 0 as i64;
-        match (s.r.seek(0 as i64, 1)) {
+        match s.r.seek(0 as i64, 1) {
           Ok(p) => {
             at = p;
           },
           Err(_) => {}
         }
-        if (st.size > at) {
+        if st.size > at {
           avail = (st.size - at) as u64;
         }
-        if (avail < left) {
+        if avail < left {
           return (left - avail, s);
         }
-        match (s.r.seek(left as i64, 1)) {
+        match s.r.seek(left as i64, 1) {
           Ok(_) => {
             return (0 as u64, s);
           },
@@ -1335,20 +1335,20 @@ function skip_in_file(own s0: Src, left0: u64): (u64, Src) {
     },
     Err(_) => {}
   }
-  match (s.r.seek(left as i64, 1)) {
+  match s.r.seek(left as i64, 1) {
     Ok(_) => {
       return (0 as u64, s);
     },
     Err(_) => {}
   }
-  while (left > 0 as u64) {
+  while left > 0 as u64 {
     let want = read_size();
-    if (left < want as u64) {
+    if left < want as u64 {
       want = left as i32;
     }
-    match (s.r.read_chunk_bytes(want)) {
+    match s.r.read_chunk_bytes(want) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           return (left, s);
         }
         left = left - chunk.len() as u64;
@@ -1373,45 +1373,45 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
   let have_prev = false;
   let folded = false;
   let per_read = read_size() / s.block * s.block;
-  if (per_read < s.block) {
+  if per_read < s.block {
     per_read = s.block;
   }
-  while (true) {
+  while true {
     let want = per_read;
-    if (s.limited && left < want as u64) {
+    if s.limited && left < want as u64 {
       want = left as i32;
     }
-    if (want == 0) {
+    if want == 0 {
       break;
     }
     let r: (u8[], Src) = src_read(src, want);
     src = r.1;
     let chunk = r.0;
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     left = left - chunk.len() as u64;
     let end = chunk.len();
     let stop = false;
-    if (src.fail_got >= 0) {
+    if src.fail_got >= 0 {
       let fail_end = (src.fail_got / s.block + 1) * s.block;
-      if (fail_end <= chunk.len()) {
+      if fail_end <= chunk.len() {
         end = fail_end;
         stop = true;
       }
     }
     let at = 0;
-    while (at + s.block <= end) {
+    while at + s.block <= end {
       let repeat = false;
-      if (!s.dups && have_prev) {
-        if (at >= s.block) {
+      if !s.dups && have_prev {
+        if at >= s.block {
           repeat = __mismatch_bytes(chunk, at - s.block, chunk, at, s.block) == s.block;
         } else {
           repeat = __mismatch_bytes(chunk, at, carry, 0, s.block) == s.block;
         }
       }
-      if (repeat) {
-        if (!folded) {
+      if repeat {
+        if !folded {
           buf_push(h, "*\n");
           folded = true;
         }
@@ -1423,25 +1423,25 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
       off = off + s.block as u64;
       at += s.block;
     }
-    if (stop) {
+    if stop {
       off = write_stale_block(h, t, s, chunk, at, carry, folded, off);
       break;
     }
     w = gnu.settle(w);
-    if (at < chunk.len()) {
+    if at < chunk.len() {
       let tail = chunk.len() - at;
       write_block(h, t, s, pad_block(chunk, at, s.block), 0, tail, off);
       off = off + tail as u64;
       break;
     }
-    if (at >= s.block) {
+    if at >= s.block {
       carry = copy_bytes(chunk, at - s.block, at);
     }
-    if (chunk.len() < want) {
+    if chunk.len() < want {
       break;
     }
   }
-  if ((s.base != radix_none() || s.labelled) && src.opened && (src.fails == fails0 || off != 0 as u64)) {
+  if (s.base != radix_none() || s.labelled) && src.opened && (src.fails == fails0 || off != 0 as u64) {
     push_address(h, t, s, off);
     buf_push_byte(h, 10);
   }
@@ -1453,15 +1453,15 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
 // zeros at the start.
 function write_stale_block(h: usize, t: Tables, s: Settings, chunk: u8[], at: i32, carry: u8[], folded: bool, off: u64): u64 {
   let last = at - s.block;
-  let stale = if (last >= s.block) {
+  let stale = if last >= s.block {
     copy_bytes(chunk, last - s.block, last)
-  } else if (carry.len() == s.block) {
+  } else if carry.len() == s.block {
     carry
   } else {
     pad_block([], 0, s.block)
   };
-  if (!s.dups && __mismatch_bytes(stale, 0, chunk, last, s.block) == s.block) {
-    if (!folded) {
+  if !s.dups && __mismatch_bytes(stale, 0, chunk, last, s.block) == s.block {
+    if !folded {
       buf_push(h, "*\n");
     }
   } else {
@@ -1473,11 +1473,11 @@ function write_stale_block(h: usize, t: Tables, s: Settings, chunk: u8[], at: i3
 function pad_block(chunk: u8[], at: i32, n: i32): u8[] {
   let out = __alloc_u8(n);
   let i = 0;
-  while (at + i < chunk.len()) {
+  while at + i < chunk.len() {
     out = out.with(i, chunk[at + i]);
     i += 1;
   }
-  while (i < n) {
+  while i < n {
     out = out.with(i, 0 as u8);
     i += 1;
   }
@@ -1489,12 +1489,12 @@ function pad_block(chunk: u8[], at: i32, n: i32): u8[] {
 struct WideRow { pieces: u8[][], count: u64 }
 
 function wide_equal(a: WideRow, b: WideRow): bool {
-  if (a.count != b.count) {
+  if a.count != b.count {
     return false;
   }
   for i in 0..a.pieces.len() {
     let n = a.pieces[i].len();
-    if (__mismatch_bytes(a.pieces[i], 0, b.pieces[i], 0, n) != n) {
+    if __mismatch_bytes(a.pieces[i], 0, b.pieces[i], 0, n) != n {
       return false;
     }
   }
@@ -1505,7 +1505,7 @@ function write_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, row: W
   let h = w.handle();
   for i in 0..s.specs.len() {
     let sp = s.specs[i];
-    if (i == 0) {
+    if i == 0 {
       push_address(h, t, s, off);
     } else {
       push_blanks(h, t, address_width(s.base));
@@ -1514,17 +1514,17 @@ function write_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, row: W
     for piece in row.pieces {
       let n = piece.len();
       let bytes = piece;
-      if (n % sp.size != 0) {
+      if n % sp.size != 0 {
         bytes = pad_block(piece, 0, n + sp.size - n % sp.size);
       }
       used += numeric_line(h, t, sp, s, bytes, 0, n) as u64;
       w = gnu.settle(w);
     }
-    if (sp.z) {
+    if sp.z {
       let total = s.width * (s.wpb as u64) / (s.block as u64);
       let remaining = total - used;
-      while (remaining > 0 as u64) {
-        let n = if (remaining > 8192 as u64) { 8192 } else { remaining as i32 };
+      while remaining > 0 as u64 {
+        let n = if remaining > 8192 as u64 { 8192 } else { remaining as i32 };
         push_blanks(h, t, n);
         remaining -= n as u64;
         w = gnu.settle(w);
@@ -1547,34 +1547,34 @@ function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src
   let fails0 = src.fails;
   let previous = WideRow { pieces: [], count: 0 as u64 };
   let folded = false;
-  while (true) {
+  while true {
     let pieces: u8[][] = [];
     let count = 0 as u64;
     let failed = false;
-    while (count < s.width && (!s.limited || left > 0 as u64)) {
+    while count < s.width && (!s.limited || left > 0 as u64) {
       let remaining = s.width - count;
-      if (s.limited && left < remaining) {
+      if s.limited && left < remaining {
         remaining = left;
       }
-      let want = if (remaining > s.block as u64) { s.block } else { remaining as i32 };
+      let want = if remaining > s.block as u64 { s.block } else { remaining as i32 };
       let (piece, next) = src_read(src, want);
       src = next;
       failed = failed || src.fail_got >= 0;
-      if (piece.len() > 0) {
+      if piece.len() > 0 {
         pieces = pieces.append(piece);
         count += piece.len() as u64;
         left -= piece.len() as u64;
       }
-      if (piece.len() < want) {
+      if piece.len() < want {
         break;
       }
     }
     let row = WideRow { pieces: pieces, count: count };
-    if (row.count == 0 as u64) {
+    if row.count == 0 as u64 {
       break;
     }
-    if (!s.dups && wide_equal(row, previous)) {
-      if (!folded) {
+    if !s.dups && wide_equal(row, previous) {
+      if !folded {
         buf_push(w.handle(), "*\n");
       }
       folded = true;
@@ -1583,21 +1583,21 @@ function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src
       folded = false;
     }
     off += row.count;
-    if (row.count < s.width) {
+    if row.count < s.width {
       break;
     }
-    if (failed) {
-      if (previous.count == 0 as u64) {
+    if failed {
+      if previous.count == 0 as u64 {
         let zeros: u8[][] = [];
         let full = __alloc_u8(s.block);
         for piece in row.pieces {
-          zeros = zeros.append(if (piece.len() == s.block) { full } else { __alloc_u8(piece.len()) });
+          zeros = zeros.append(if piece.len() == s.block { full } else { __alloc_u8(piece.len()) });
         }
         previous = WideRow { pieces: zeros, count: row.count };
       }
-      if (s.dups || !wide_equal(row, previous)) {
+      if s.dups || !wide_equal(row, previous) {
         w = write_wide(w, t, s, previous, off);
-      } else if (!folded) {
+      } else if !folded {
         buf_push(w.handle(), "*\n");
       }
       off += previous.count;
@@ -1605,7 +1605,7 @@ function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src
     }
     previous = row;
   }
-  if ((s.base != radix_none() || s.labelled) && src.opened && (src.fails == fails0 || off != 0 as u64)) {
+  if (s.base != radix_none() || s.labelled) && src.opened && (src.fails == fails0 || off != 0 as u64) {
     push_address(w.handle(), t, s, off);
     buf_push_byte(w.handle(), 10);
   }
@@ -1613,10 +1613,10 @@ function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src
 }
 
 function dump_any(strings: bool, own w: io_buffered.BufWriter, t: Tables, s: Settings, own src: Src): (io_buffered.BufWriter, Src) {
-  if (strings) {
+  if strings {
     return dump_strings(w, t, s, src);
   }
-  if (s.width > s.block as u64) {
+  if s.width > s.block as u64 {
     return dump_wide(w, t, s, src);
   }
   return dump(w, t, s, src);
@@ -1630,30 +1630,30 @@ function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own
   let left = s.limit;
   let start = off;
   let held = buf_new(256);
-  while (true) {
+  while true {
     let want = read_size();
-    if (s.limited && left < want as u64) {
+    if s.limited && left < want as u64 {
       want = left as i32;
     }
-    if (want == 0) {
+    if want == 0 {
       break;
     }
     let r: (u8[], Src) = src_read(src, want);
     src = r.1;
     let block = r.0;
-    if (block.len() == 0) {
+    if block.len() == 0 {
       break;
     }
     left = left - block.len() as u64;
-    if (buf_len(held) == 0) {
+    if buf_len(held) == 0 {
       start = off;
     }
     let from = 0;
     let i = 0;
-    while (i < block.len()) {
+    while i < block.len() {
       let c = block[i] as i32;
-      if (c == 0) {
-        if ((buf_len(held) + (i - from)) as u64 >= s.min_string) {
+      if c == 0 {
+        if (buf_len(held) + (i - from)) as u64 >= s.min_string {
           buf_push_bytes_range(held, block, from, i);
           push_run(h, t, s, start, held);
           w = gnu.settle(w);
@@ -1661,19 +1661,19 @@ function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own
         drop_held(held);
         from = i + 1;
         start = off + (i + 1) as u64;
-      } else if (!is_printable(c)) {
+      } else if !is_printable(c) {
         drop_held(held);
         from = i + 1;
         start = off + (i + 1) as u64;
       }
       i += 1;
     }
-    if (from < block.len()) {
+    if from < block.len() {
       buf_push_bytes_range(held, block, from, block.len());
     }
     off = off + block.len() as u64;
   }
-  if (s.limited && left == 0 as u64 && buf_len(held) > 0 && buf_len(held) as u64 >= s.min_string) {
+  if s.limited && left == 0 as u64 && buf_len(held) > 0 && buf_len(held) as u64 >= s.min_string {
     push_run(h, t, s, start, held);
   }
   buf_free(held);
@@ -1681,7 +1681,7 @@ function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own
 }
 
 function push_run(h: usize, t: Tables, s: Settings, at: u64, held: usize): () {
-  if (s.base != radix_none() || s.labelled) {
+  if s.base != radix_none() || s.labelled {
     push_address(h, t, s, at);
     buf_push_byte(h, 32);
   }
@@ -1691,40 +1691,40 @@ function push_run(h: usize, t: Tables, s: Settings, at: u64, held: usize): () {
 }
 
 function drop_held(held: usize): () {
-  if (buf_len(held) > 0) {
+  if buf_len(held) > 0 {
     let _ = buf_take_bytes(held);
   }
 }
 
 function parse_old_offset(s: string): (u64, bool) {
   let i = 0;
-  if (i < s.len() && s[i] as i32 == 43) {
+  if i < s.len() && s[i] as i32 == 43 {
     i += 1;
   }
-  if (i >= s.len() || !gnu.is_digit(s[i] as i32)) {
+  if i >= s.len() || !gnu.is_digit(s[i] as i32) {
     return (0 as u64, false);
   }
   let dot = dot_at(s, i);
   let base = 8;
-  if (dot >= 0) {
+  if dot >= 0 {
     base = 10;
-  } else if (s.len() > i + 1 && s[i] as i32 == 48 && (s[i + 1] as i32 == 120 || s[i + 1] as i32 == 88)) {
+  } else if s.len() > i + 1 && s[i] as i32 == 48 && (s[i + 1] as i32 == 120 || s[i + 1] as i32 == 88) {
     base = 16;
     i += 2;
   }
   let end = s.len();
-  if (dot >= 0) {
+  if dot >= 0 {
     end = dot;
   }
   let v = 0 as u64;
   let any = false;
   let over = false;
-  while (i < end) {
+  while i < end {
     let d = gnu.hex_value(s[i] as i32);
-    if (d < 0 || d >= base) {
+    if d < 0 || d >= base {
       break;
     }
-    match (v.checked_mul(base as u64)) {
+    match v.checked_mul(base as u64) {
       Some(m) => {
         v = m + d as u64;
       },
@@ -1732,31 +1732,31 @@ function parse_old_offset(s: string): (u64, bool) {
         over = true;
       }
     }
-    if (v > 9223372036854775807 as u64) {
+    if v > 9223372036854775807 as u64 {
       over = true;
     }
     any = true;
     i += 1;
   }
-  if (!any) {
+  if !any {
     return (0 as u64, false);
   }
-  if (dot >= 0) {
-    if (i != end) {
+  if dot >= 0 {
+    if i != end {
       return (0 as u64, false);
     }
     i += 1;
   }
-  if (i < s.len()) {
+  if i < s.len() {
     let mul = 0 as u64;
-    if (s[i] as i32 == 98) {
+    if s[i] as i32 == 98 {
       mul = 512 as u64;
-    } else if (s[i] as i32 == 66) {
+    } else if s[i] as i32 == 66 {
       mul = 1024 as u64;
     } else {
       return (0 as u64, false);
     }
-    match (v.checked_mul(mul)) {
+    match v.checked_mul(mul) {
       Some(m) => {
         v = m;
       },
@@ -1764,15 +1764,15 @@ function parse_old_offset(s: string): (u64, bool) {
         over = true;
       }
     }
-    if (v > 9223372036854775807 as u64) {
+    if v > 9223372036854775807 as u64 {
       over = true;
     }
     i += 1;
   }
-  if (i != s.len()) {
+  if i != s.len() {
     return (0 as u64, false);
   }
-  if (over) {
+  if over {
     gnu.error(gnu.quotef(s) + ": " + gnu.erange_text());
     exit(1);
   }
@@ -1781,13 +1781,13 @@ function parse_old_offset(s: string): (u64, bool) {
 
 function dot_at(s: string, from: i32): i32 {
   let i = from;
-  while (i < s.len()) {
-    if (s[i] as i32 == 46) {
+  while i < s.len() {
+    if s[i] as i32 == 46 {
       let after = i + 1;
-      if (after < s.len() && (s[after] as i32 == 98 || s[after] as i32 == 66)) {
+      if after < s.len() && (s[after] as i32 == 98 || s[after] as i32 == 66) {
         after += 1;
       }
-      if (after == s.len()) {
+      if after == s.len() {
         return i;
       }
       return -1;
@@ -1800,7 +1800,7 @@ function dot_at(s: string, from: i32): i32 {
 function lcm_of(specs: Spec[]): i32 {
   let l = 1;
   let i = 0;
-  while (i < specs.len()) {
+  while i < specs.len() {
     l = lcm2(l, specs[i].size);
     i += 1;
   }
@@ -1814,7 +1814,7 @@ function lcm2(a: i32, b: i32): i32 {
 function gcd(a: i32, b: i32): i32 {
   let x = a;
   let y = b;
-  while (y != 0) {
+  while y != 0 {
     let t = x % y;
     x = y;
     y = t;
@@ -1823,52 +1823,52 @@ function gcd(a: i32, b: i32): i32 {
 }
 
 function trad_spec(c: i32): Spec {
-  if (c == 97) {
+  if c == 97 {
     return new_spec(k_named(), 1, false);
   }
-  if (c == 98) {
+  if c == 98 {
     return new_spec(k_octal(), 1, false);
   }
-  if (c == 99) {
+  if c == 99 {
     return new_spec(k_char(), 1, false);
   }
-  if (c == 100) {
+  if c == 100 {
     return new_spec(k_unsigned(), 2, false);
   }
-  if (c == 102) {
+  if c == 102 {
     return new_spec(k_float(), 4, false);
   }
-  if (c == 105) {
+  if c == 105 {
     return new_spec(k_signed(), 4, false);
   }
-  if (c == 108) {
+  if c == 108 {
     return new_spec(k_signed(), 8, false);
   }
-  if (c == 111) {
+  if c == 111 {
     return new_spec(k_octal(), 2, false);
   }
-  if (c == 115) {
+  if c == 115 {
     return new_spec(k_signed(), 2, false);
   }
-  if (c == 120) {
+  if c == 120 {
     return new_spec(k_hex(), 2, false);
   }
-  if (c == 66) {
+  if c == 66 {
     return new_spec(k_octal(), 2, false);
   }
-  if (c == 68) {
+  if c == 68 {
     return new_spec(k_unsigned(), 4, false);
   }
-  if (c == 101 || c == 70) {
+  if c == 101 || c == 70 {
     return new_spec(k_float(), 8, false);
   }
-  if (c == 72 || c == 88) {
+  if c == 72 || c == 88 {
     return new_spec(k_hex(), 4, false);
   }
-  if (c == 73 || c == 76) {
+  if c == 73 || c == 76 {
     return new_spec(k_signed(), 8, false);
   }
-  if (c == 79) {
+  if c == 79 {
     return new_spec(k_octal(), 4, false);
   }
   return new_spec(k_hex(), 2, false);
@@ -1891,7 +1891,7 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.valued("", "endian", opt_endian()));
   let letters = trad_letters();
   let i = 0;
-  while (i < letters.len()) {
+  while i < letters.len() {
     opts = opts.append(gnu.flag(slice_unchecked(letters, i, i + 1) + "", "", trad_base() + letters[i] as i32));
     i += 1;
   }
@@ -1917,25 +1917,25 @@ pub function main(): i32 {
   let types_ok = true;
 
   let g = gnu.getopt_new(argv, declare_options(), "od", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_skip()) {
+        if m.id == opt_skip() {
           modern = true;
           skip = count_arg(m.value, skip_name(argv), true, true);
-        } else if (m.id == opt_read()) {
+        } else if m.id == opt_read() {
           modern = true;
           limit = count_arg(m.value, read_name(argv), true, true);
           limited = true;
-        } else if (m.id == opt_radix()) {
+        } else if m.id == opt_radix() {
           modern = true;
           base = radix_of(m.value);
-        } else if (m.id == opt_format()) {
+        } else if m.id == opt_format() {
           modern = true;
           type_given = true;
-          match (parse_type(m.value, specs)) {
+          match parse_type(m.value, specs) {
             Some(parsed) => {
               specs = parsed;
             },
@@ -1943,37 +1943,37 @@ pub function main(): i32 {
               types_ok = false;
             }
           }
-        } else if (m.id == opt_dups()) {
+        } else if m.id == opt_dups() {
           modern = true;
           dups = true;
-        } else if (m.id == opt_strings()) {
+        } else if m.id == opt_strings() {
           modern = true;
           strings = true;
-          if (m.has_value) {
+          if m.has_value {
             let n = count_arg(m.value, strings_name(argv), true, true);
-            if (n >= count_max()) {
+            if n >= count_max() {
               gnu.error(strings_name(argv) + " argument " + gnu.quote(m.value) + " too large");
               exit(1);
             }
             min_string = n;
           }
-        } else if (m.id == opt_width()) {
+        } else if m.id == opt_width() {
           modern = true;
           width_given = true;
           width = 32 as u64;
-          if (m.has_value) {
+          if m.has_value {
             let w = count_arg(m.value, width_name(argv), false, false);
-            if (w == 0 as u64) {
+            if w == 0 as u64 {
               gnu.error("invalid " + width_name(argv) + " argument " + gnu.quote(m.value));
               exit(1);
             }
             width = w;
           }
-        } else if (m.id == opt_endian()) {
+        } else if m.id == opt_endian() {
           big = endian_of(m.value);
-        } else if (m.id == opt_traditional()) {
+        } else if m.id == opt_traditional() {
           traditional = true;
-        } else if (m.id >= trad_base()) {
+        } else if m.id >= trad_base() {
           type_given = true;
           specs = specs.append(trad_spec(m.id - trad_base()));
         }
@@ -1984,14 +1984,14 @@ pub function main(): i32 {
     }
   }
 
-  if (!types_ok) {
+  if !types_ok {
     return 1;
   }
   let operands = g.operands();
   let files: string[] = [];
   let label = 0 as u64;
   let labelled = false;
-  if (!modern || traditional) {
+  if !modern || traditional {
     let t: (string[], u64, bool, u64) = old_operands(operands, traditional);
     files = t.0;
     skip = t.1;
@@ -2000,18 +2000,18 @@ pub function main(): i32 {
   } else {
     files = operands;
   }
-  if (files.len() == 0) {
+  if files.len() == 0 {
     files = files.append("-");
   }
 
-  if (specs.len() == 0) {
+  if specs.len() == 0 {
     specs = specs.append(new_spec(k_octal(), 2, false));
   }
-  if (limited && skip + limit > 9223372036854775807 as u64) {
+  if limited && skip + limit > 9223372036854775807 as u64 {
     gnu.error("skip-bytes + read-bytes is too large");
     exit(1);
   }
-  if (strings && type_given) {
+  if strings && type_given {
     gnu.error("no type may be specified when dumping strings");
     exit(1);
   }
@@ -2019,21 +2019,21 @@ pub function main(): i32 {
   // Format wide rows in pieces aligned to every output type. Keeping each
   // piece small also bounds the products used to distribute field padding.
   let block = row_width as i32;
-  if (row_width > 4096 as u64) {
+  if row_width > 4096 as u64 {
     let unit = lcm_of(specs);
     block = 4096 / unit * unit;
   }
   let wpb = 0;
   let i = 0;
-  while (i < specs.len()) {
+  while i < specs.len() {
     let w: i32 = (specs[i].fw + 1) * (block / specs[i].size);
-    if (w > wpb) {
+    if w > wpb {
       wpb = w;
     }
     i += 1;
   }
   i = 0;
-  while (i < specs.len()) {
+  while i < specs.len() {
     specs = specs.with(i, Spec { ...specs[i], pad: wpb - (specs[i].fw + 1) * (block / specs[i].size) });
     i += 1;
   }
@@ -2041,13 +2041,13 @@ pub function main(): i32 {
   let s = Settings { specs: specs, base: base, width: row_width, block: block, wpb: wpb, skip: skip, limit: limit, limited: limited, dups: dups, big: big, strings: strings, min_string: min_string, label: label, labelled: labelled };
 
   let src = src_ensure(src_new(files));
-  if (skip > 0 as u64 && src.open) {
+  if skip > 0 as u64 && src.open {
     src = skip_input(src, skip);
   }
   let t = tables_new();
   let (out, rest) = dump_any(strings, gnu.out_with(65536), t, s, src);
   gnu.finish(out);
-  if (rest.fails > 0) {
+  if rest.fails > 0 {
     return 1;
   }
   return 0;
@@ -2056,18 +2056,18 @@ pub function main(): i32 {
 function block_bytes(specs: Spec[], width: u64, given: bool): u64 {
   let l = lcm_of(specs);
   let chosen = l as u64;
-  if (!given) {
-    if (l < 16) {
+  if !given {
+    if l < 16 {
       chosen = (l * (16 / l)) as u64;
     }
-  } else if (width % (l as u64) == 0 as u64) {
+  } else if width % (l as u64) == 0 as u64 {
     chosen = width;
   } else {
     gnu.error("warning: invalid width " + width.to_string() + "; using " + l.to_string() + " instead");
   }
   let i = 0;
-  while (i < specs.len()) {
-    if (chosen / (specs[i].size as u64) > 3037000500 as u64) {
+  while i < specs.len() {
+    if chosen / (specs[i].size as u64) > 3037000500 as u64 {
       gnu.error(width.to_string() + " is too large");
       exit(1);
     }
@@ -2078,19 +2078,19 @@ function block_bytes(specs: Spec[], width: u64, given: bool): u64 {
 
 function radix_of(v: string): i32 {
   let c = 0;
-  if (v.len() > 0) {
+  if v.len() > 0 {
     c = v[0] as i32;
   }
-  if (c == 100) {
+  if c == 100 {
     return 10;
   }
-  if (c == 111) {
+  if c == 111 {
     return 8;
   }
-  if (c == 120) {
+  if c == 120 {
     return 16;
   }
-  if (c == 110) {
+  if c == 110 {
     return radix_none();
   }
   byte_error("invalid output address radix '", c, "'; it must be one character from [doxn]");
@@ -2099,10 +2099,10 @@ function radix_of(v: string): i32 {
 }
 
 function endian_of(v: string): bool {
-  if (v == "big") {
+  if v == "big" {
     return true;
   }
-  if (v == "little") {
+  if v == "little" {
     return false;
   }
   gnu.error("invalid argument " + gnu.quote(v) + " for '--endian'\nValid arguments are:\n  - 'little'\n  - 'big'");
@@ -2112,16 +2112,16 @@ function endian_of(v: string): bool {
 
 function option_name(argv: string[], short: string, long: string): string {
   let i = 1;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let a = argv[i];
-    if (a.starts_with("--")) {
-      if (a.starts_with("--" + long) || long.starts_with(slice_unchecked(a, 2, arg_name_end(a)) + "")) {
+    if a.starts_with("--") {
+      if a.starts_with("--" + long) || long.starts_with(slice_unchecked(a, 2, arg_name_end(a)) + "") {
         return "--" + long;
       }
-    } else if (gnu.is_option(a)) {
+    } else if gnu.is_option(a) {
       let k = 1;
-      while (k < a.len()) {
-        if (a[k] == short[0]) {
+      while k < a.len() {
+        if a[k] == short[0] {
           return "-" + short;
         }
         k += 1;
@@ -2161,50 +2161,50 @@ function old_operands(operands: string[], traditional: bool): (string[], u64, bo
   let label = 0 as u64;
   let labelled = false;
   let n = operands.len();
-  if (traditional) {
-    if (n == 1) {
+  if traditional {
+    if n == 1 {
       let one: (u64, bool) = parse_old_offset(operands[0]);
-      if (one.1) {
+      if one.1 {
         return (files, one.0, false, 0 as u64);
       }
       files = files.append(operands[0]);
       return (files, 0 as u64, false, 0 as u64);
     }
-    if (n == 2) {
+    if n == 2 {
       let first: (u64, bool) = parse_old_offset(operands[0]);
       let second: (u64, bool) = parse_old_offset(operands[1]);
-      if (first.1 && second.1) {
+      if first.1 && second.1 {
         return (files, first.0, true, second.0);
       }
-      if (second.1) {
+      if second.1 {
         files = files.append(operands[0]);
         return (files, second.0, false, 0 as u64);
       }
-    } else if (n == 3) {
+    } else if n == 3 {
       let off: (u64, bool) = parse_old_offset(operands[1]);
       let lab: (u64, bool) = parse_old_offset(operands[2]);
-      if (off.1 && lab.1) {
+      if off.1 && lab.1 {
         files = files.append(operands[0]);
         return (files, off.0, true, lab.0);
       }
     }
-    if (n >= 2) {
+    if n >= 2 {
       gnu.error("extra operand " + gnu.quote(operands[1]));
       gnu.die_usage("compatibility mode supports at most one file", 1);
     }
     return (files, 0 as u64, false, 0 as u64);
   }
-  if (n == 1 && operands[0].len() > 0 && operands[0][0] as i32 == 43) {
+  if n == 1 && operands[0].len() > 0 && operands[0][0] as i32 == 43 {
     let one: (u64, bool) = parse_old_offset(operands[0]);
-    if (one.1) {
+    if one.1 {
       return (files, one.0, false, 0 as u64);
     }
   }
-  if (n == 2 && operands[1].len() > 0) {
+  if n == 2 && operands[1].len() > 0 {
     let c = operands[1][0] as i32;
-    if (c == 43 || gnu.is_digit(c)) {
+    if c == 43 || gnu.is_digit(c) {
       let two: (u64, bool) = parse_old_offset(operands[1]);
-      if (two.1) {
+      if two.1 {
         files = files.append(operands[0]);
         return (files, two.0, false, 0 as u64);
       }

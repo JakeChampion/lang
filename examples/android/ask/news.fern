@@ -31,7 +31,7 @@ pub function asks(query: string, today: time.Date): bool {
   let found = false;
   let words = query.to_ascii_lower().replace("'", "").replace("’", "").replace(",", " ").replace("?", " ").replace(".", " ").replace("-", " ").replace("!", " ");
   for word in words.split(" ") {
-    if (word != "" && !GENERAL.contains(word) && !is_date(word, today)) {
+    if word != "" && !GENERAL.contains(word) && !is_date(word, today) {
       return false;
     }
     found = found || NEWS.contains(word);
@@ -55,7 +55,7 @@ function event_of(row: string): Option[websearch.Found] {
     return None;
   };
   let title = websearch.plain(said);
-  if (title == "" || !link.starts_with("https://")) {
+  if title == "" || !link.starts_with("https://") {
     return None;
   }
   let name = websearch.plain(rest.split("</a>")[0]).trim_start_chars("(").trim_end_chars(")");
@@ -78,7 +78,7 @@ pub function events(body: string): websearch.Found[] {
     let any = false;
     for row in groups[i].split("<li>") {
       if let Some(e) = event_of(row) {
-        if (any) {
+        if any {
           more = more.append(e);
         } else {
           first = first.append(e);
@@ -94,7 +94,7 @@ pub function events(body: string): websearch.Found[] {
 // `get` gives the body of a page.
 pub function of_day(today: time.Date, get: (string) => Option[string]): websearch.Found[] {
   let out = events(get(address(today)).unwrap_or(""));
-  if (out.len() < websearch.MOST) {
+  if out.len() < websearch.MOST {
     out = out.concat(events(get(address(today.add_days(-1))).unwrap_or("")));
   }
   return out;
@@ -104,9 +104,9 @@ pub function of_day(today: time.Date, get: (string) => Option[string]): websearc
 // else the web.
 pub function search(query: string): Option[websearch.Found[]] {
   let today = clock.now().to_datetime().date;
-  if (asks(query, today)) {
+  if asks(query, today) {
     let found = of_day(today, websearch.page_at);
-    if (found.len() > 0) {
+    if found.len() > 0 {
       return Some(found);
     }
   }

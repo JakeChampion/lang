@@ -105,31 +105,31 @@ function spend(g: block.Block, ticks: i32): () {
 // The chip waits to the time of the word `ready`.
 function wait(g: block.Block, ready: i32): () {
   let left = get(g, ready) - get(g, TIME);
-  if (left > 0) {
+  if left > 0 {
     spend(g, left);
   }
 }
 
 // The offset in the block of the byte `a` of the address space of the chip.
 function place(g: block.Block, a: i32): i32 {
-  if (a >= 0x700000) {
+  if a >= 0x700000 {
     return state.SAVE + (a & get(g, state.RAM_BYTES) - 1);
   }
-  let at = if (a >= 0x400000) { a & 0x1FFFFF } else { (a & 0x3F0000) >> 1 | a & 0x7FFF };
+  let at = if a >= 0x400000 { a & 0x1FFFFF } else { (a & 0x3F0000) >> 1 | a & 0x7FFF };
   let size = get(g, state.ROM_BYTES);
-  return state.ROM + (if (at < size) { at } else { at % size });
+  return state.ROM + (if at < size { at } else { at % size });
 }
 
 // The byte `at` of the program, from the cache if it is near.
 function fetch(g: block.Block, at: i32): i32 {
   let near = at - get(g, CACHE_AT) & 0xFFFF;
-  if (near >= 512) {
+  if near >= 512 {
     let bank = get(g, BANK) << 16;
-    wait(g, if (bank < 0x600000) { ROM_READY } else { RAM_READY });
+    wait(g, if bank < 0x600000 { ROM_READY } else { RAM_READY });
     spend(g, get(g, FAR_STEP));
     return block.byte(g, place(g, bank | at));
   }
-  if ((get(g, LINES) >> (near >> 4) & 1) == 0) {
+  if (get(g, LINES) >> (near >> 4) & 1) == 0 {
     filled(g, near & 0x1F0);
   } else {
     spend(g, get(g, STEP));
@@ -164,8 +164,8 @@ function next16(g: block.Block): i32 {
 // Puts `v` in the register `n`.
 function put(g: block.Block, n: i32, v: i32): () {
   set(g, R + n, v & 0xFFFF);
-  if (n >= 14) {
-    if (n == 14) {
+  if n >= 14 {
+    if n == 14 {
       rom_read(g);
     } else {
       set(g, JUMPED, 1);
@@ -243,7 +243,7 @@ function result(g: block.Block, v: i32, bits: i32, flags: i32): () {
 
 // The flags of the sign and of zero for the number `v`.
 function marks(v: i32): i32 {
-  return v >> 12 & SIGN | (if ((v & 0xFFFF) == 0) { ZERO } else { 0 });
+  return v >> 12 & SIGN | (if (v & 0xFFFF) == 0 { ZERO } else { 0 });
 }
 
 const BOTH: i32 = SIGN | ZERO;
@@ -256,7 +256,7 @@ function plain(g: block.Block, v: i32): () {
 
 // The result `v` with the flag of carry `up`.
 function carried(g: block.Block, v: i32, up: bool): () {
-  result(g, v, BOTH | CARRY, marks(v) | (if (up) { CARRY } else { 0 }));
+  result(g, v, BOTH | CARRY, marks(v) | (if up { CARRY } else { 0 }));
 }
 
 function signed8(v: i32): i32 {
@@ -273,28 +273,28 @@ function alt(g: block.Block): i32 {
 
 // The second number of an instruction: `n`, or the register `n`.
 function second(g: block.Block, n: i32): i32 {
-  return if ((get(g, FLAGS) & ALT_2) != 0) { n } else { get(g, R + n) };
+  return if (get(g, FLAGS) & ALT_2) != 0 { n } else { get(g, R + n) };
 }
 
 function add(g: block.Block, n: i32): () {
   let a = source(g);
   let b = second(g, n);
-  let more = if ((get(g, FLAGS) & ALT_1) != 0) { get(g, FLAGS) >> 2 & 1 } else { 0 };
+  let more = if (get(g, FLAGS) & ALT_1) != 0 { get(g, FLAGS) >> 2 & 1 } else { 0 };
   let v = a + b + more;
-  let over = if ((~(a ^ b) & (b ^ v) & 0x8000) != 0) { OVERFLOW } else { 0 };
-  result(g, v, ALL, marks(v) | over | (if (v > 0xFFFF) { CARRY } else { 0 }));
+  let over = if (~(a ^ b) & (b ^ v) & 0x8000) != 0 { OVERFLOW } else { 0 };
+  result(g, v, ALL, marks(v) | over | (if v > 0xFFFF { CARRY } else { 0 }));
 }
 
 // A difference. With both prefixes the instruction only compares.
 function subtract(g: block.Block, n: i32): () {
   let kind = alt(g);
   let a = source(g);
-  let b = if (kind == 2) { n } else { get(g, R + n) };
-  let less = if (kind == 1) { get(g, FLAGS) >> 2 & 1 ^ 1 } else { 0 };
+  let b = if kind == 2 { n } else { get(g, R + n) };
+  let less = if kind == 1 { get(g, FLAGS) >> 2 & 1 ^ 1 } else { 0 };
   let v = a - b - less;
-  let over = if (((a ^ b) & (a ^ v) & 0x8000) != 0) { OVERFLOW } else { 0 };
-  let flags = marks(v) | over | (if (v >= 0) { CARRY } else { 0 });
-  if (kind == 3) {
+  let over = if ((a ^ b) & (a ^ v) & 0x8000) != 0 { OVERFLOW } else { 0 };
+  let flags = marks(v) | over | (if v >= 0 { CARRY } else { 0 });
+  if kind == 3 {
     set(g, FLAGS, get(g, FLAGS) & ~ALL | flags);
     ended(g);
   } else {
@@ -307,7 +307,7 @@ function merge(g: block.Block): () {
   let v = get(g, R + 7) & 0xFF00 | get(g, R + 8) >> 8;
   let flags = 0;
   for k in 0..4 {
-    if ((v & [0xC0C0, 0x8080, 0xE0E0, 0xF0F0][k]) != 0) {
+    if (v & [0xC0C0, 0x8080, 0xE0E0, 0xF0F0][k]) != 0 {
       flags |= [OVERFLOW, SIGN, CARRY, ZERO][k];
     }
   }
@@ -319,20 +319,20 @@ function logic(g: block.Block, op: i32): () {
   let b = second(g, op & 15);
   let a = source(g);
   let other = (get(g, FLAGS) & ALT_1) != 0;
-  if (op < 0x80) {
-    plain(g, a & (if (other) { ~b } else { b }));
+  if op < 0x80 {
+    plain(g, a & (if other { ~b } else { b }));
   } else {
-    plain(g, if (other) { a ^ b } else { a | b });
+    plain(g, if other { a ^ b } else { a | b });
   }
 }
 
 function multiply(g: block.Block, n: i32): () {
   let a = source(g);
   let b = second(g, n);
-  if ((get(g, CONFIG) & 0x20) == 0) {
+  if (get(g, CONFIG) & 0x20) == 0 {
     spend(g, get(g, STEP));
   }
-  if ((get(g, FLAGS) & ALT_1) != 0) {
+  if (get(g, FLAGS) & ALT_1) != 0 {
     plain(g, (a & 0xFF) * (b & 0xFF));
   } else {
     plain(g, signed8(a) * signed8(b));
@@ -343,8 +343,8 @@ function multiply(g: block.Block, n: i32): () {
 // register 4.
 function multiply_long(g: block.Block): () {
   let v = signed(source(g)) * signed(get(g, R + 6));
-  spend(g, (if ((get(g, CONFIG) & 0x20) != 0) { 3 } else { 7 }) * get(g, STEP));
-  if ((get(g, FLAGS) & ALT_1) != 0) {
+  spend(g, (if (get(g, CONFIG) & 0x20) != 0 { 3 } else { 7 }) * get(g, STEP));
+  if (get(g, FLAGS) & ALT_1) != 0 {
     set(g, R + 4, v & 0xFFFF);
   }
   carried(g, v >> 16, (v & 0x8000) != 0);
@@ -353,10 +353,10 @@ function multiply_long(g: block.Block): () {
 // The colour of a byte, as OPTIONS tells.
 function tinted(g: block.Block, v: i32): i32 {
   let mode = get(g, OPTIONS);
-  if ((mode & 4) != 0) {
+  if (mode & 4) != 0 {
     return get(g, COLOR) & 0xF0 | v >> 4 & 15;
   }
-  return if ((mode & 8) != 0) { get(g, COLOR) & 0xF0 | v & 15 } else { v & 0xFF };
+  return if (mode & 8) != 0 { get(g, COLOR) & 0xF0 | v & 15 } else { v & 0xFF };
 }
 
 function depth(g: block.Block): i32 {
@@ -368,10 +368,10 @@ function depth(g: block.Block): i32 {
 // are in the order of the objects.
 function line_at(g: block.Block, x: i32, y: i32): i32 {
   let mode = get(g, MODE);
-  let form = if ((get(g, OPTIONS) & 0x10) != 0) { 3 } else { mode >> 4 & 2 | mode >> 2 & 1 };
+  let form = if (get(g, OPTIONS) & 0x10) != 0 { 3 } else { mode >> 4 & 2 | mode >> 2 & 1 };
   let column = x >> 3;
   let row = y >> 3;
-  let n = match (form) {
+  let n = match form {
     0 => column * 16 + row,
     1 => column * 20 + row,
     2 => column * 24 + row,
@@ -383,7 +383,7 @@ function line_at(g: block.Block, x: i32, y: i32): i32 {
 // The pixels of the cache at the word `at` go to the memory.
 function flushed(g: block.Block, at: i32): () {
   let bits = get(g, at + 1);
-  if (bits == 0) {
+  if bits == 0 {
     return;
   }
   let line = line_at(g, (get(g, at) & 31) << 3, get(g, at) >> 5);
@@ -394,7 +394,7 @@ function flushed(g: block.Block, at: i32): () {
       v = v << 1 | get(g, at + 2 + x) >> plane & 1;
     }
     let to = place(g, line + (plane >> 1) * 16 + (plane & 1));
-    if (bits != 0xFF) {
+    if bits != 0xFF {
       spend(g, get(g, FAR_STEP));
       v = v & bits | block.byte(g, to) & ~bits;
     }
@@ -418,27 +418,27 @@ function drawn(g: block.Block, x: i32, y: i32): i32 {
   let mode = get(g, OPTIONS);
   let color = get(g, COLOR);
   let full = (get(g, MODE) & 3) == 3;
-  if ((mode & 2) != 0 && !full) {
-    color = if (((x ^ y) & 1) != 0) { color >> 4 } else { color & 15 };
+  if (mode & 2) != 0 && !full {
+    color = if ((x ^ y) & 1) != 0 { color >> 4 } else { color & 15 };
   }
-  let tested = if (full && (mode & 8) == 0) { color } else { color & 15 };
-  return if ((mode & 1) == 0 && tested == 0) { -1 } else { color };
+  let tested = if full && (mode & 8) == 0 { color } else { color & 15 };
+  return if (mode & 1) == 0 && tested == 0 { -1 } else { color };
 }
 
 function plot(g: block.Block): () {
   let x = get(g, R + 1) & 0xFF;
   let y = get(g, R + 2) & 0xFF;
   let color = drawn(g, x, y);
-  if (color >= 0) {
+  if color >= 0 {
     let at = y << 5 | x >> 3;
-    if (at != get(g, PIXELS)) {
+    if at != get(g, PIXELS) {
       aged(g);
       set(g, PIXELS, at);
     }
     set(g, PIXELS + 2 + (x & 7), color);
     let bits = get(g, PIXELS + 1) | 0x80 >> (x & 7);
     set(g, PIXELS + 1, bits);
-    if (bits == 0xFF) {
+    if bits == 0xFF {
       aged(g);
     }
   }
@@ -462,7 +462,7 @@ function pixel(g: block.Block): () {
 
 // The program ends, and the first processor gets an interrupt.
 function stopped(g: block.Block): () {
-  if ((get(g, CONFIG) & 0x80) == 0) {
+  if (get(g, CONFIG) & 0x80) == 0 {
     set(g, FLAGS, get(g, FLAGS) | ASKED);
     set(g, state.CHIP_IRQ, 1);
     set(g, state.IRQ, 1);
@@ -479,7 +479,7 @@ function stopped(g: block.Block): () {
 function vectors(g: block.Block): () {
   let busy = (get(g, FLAGS) & GO) != 0 && (get(g, MODE) & 0x10) != 0;
   let page = state.READS / 4 + 7;
-  set(g, page, if (busy) { 0 } else { get(g, page + 0x400) });
+  set(g, page, if busy { 0 } else { get(g, page + 0x400) });
 }
 
 function cache_from(g: block.Block, at: i32): () {
@@ -492,7 +492,7 @@ function cache_from(g: block.Block, at: i32): () {
 function row_0(g: block.Block, op: i32): () {
   let a = source(g);
   let flags = get(g, FLAGS);
-  match (op) {
+  match op {
     0 => {
       stopped(g);
     },
@@ -500,7 +500,7 @@ function row_0(g: block.Block, op: i32): () {
       ended(g);
     },
     2 => {
-      if ((get(g, R + 15) & 0xFFF0) != get(g, CACHE_AT)) {
+      if (get(g, R + 15) & 0xFFF0) != get(g, CACHE_AT) {
         cache_from(g, get(g, R + 15));
       }
       ended(g);
@@ -513,7 +513,7 @@ function row_0(g: block.Block, op: i32): () {
     },
     _ => {
       let by = signed8(next(g));
-      if (branches(flags, op)) {
+      if branches(flags, op) {
         put(g, 15, get(g, R + 15) + by);
       }
     }
@@ -522,7 +522,7 @@ function row_0(g: block.Block, op: i32): () {
 
 function branches(flags: i32, op: i32): bool {
   let less = ((flags >> 1 ^ flags) & SIGN) != 0;
-  return match (op) {
+  return match op {
     5 => true,
     6 => !less,
     7 => less,
@@ -533,13 +533,13 @@ function branches(flags: i32, op: i32): bool {
 // The instructions 30 to 3F and 40 to 4F.
 // fern-lint: allow cyclomatic-complexity
 function row_3(g: block.Block, op: i32): () {
-  match (op) {
+  match op {
     0x3C => {
       let v = get(g, R + 12) - 1 & 0xFFFF;
       set(g, R + 12, v);
       set(g, FLAGS, get(g, FLAGS) & ~BOTH | marks(v));
       ended(g);
-      if (v != 0) {
+      if v != 0 {
         put(g, 15, get(g, R + 13));
       }
     },
@@ -548,7 +548,7 @@ function row_3(g: block.Block, op: i32): () {
     },
     _ => {
       let a = get(g, R + (op & 15));
-      if ((get(g, FLAGS) & ALT_1) != 0) {
+      if (get(g, FLAGS) & ALT_1) != 0 {
         set(g, LAST, a);
         ram_set(g, a, source(g));
       } else {
@@ -563,9 +563,9 @@ function row_3(g: block.Block, op: i32): () {
 function row_4(g: block.Block, op: i32): () {
   let one = (get(g, FLAGS) & ALT_1) != 0;
   let a = source(g);
-  match (op) {
+  match op {
     0x4C => {
-      if (one) {
+      if one {
         pixel(g);
       } else {
         plot(g);
@@ -575,7 +575,7 @@ function row_4(g: block.Block, op: i32): () {
       plain(g, a >> 8 | a << 8);
     },
     0x4E => {
-      if (one) {
+      if one {
         set(g, OPTIONS, a & 0x1F);
       } else {
         set(g, COLOR, tinted(g, a));
@@ -587,10 +587,10 @@ function row_4(g: block.Block, op: i32): () {
     },
     _ => {
       let at = get(g, R + (op & 15));
-      if (one) {
+      if one {
         set(g, LAST, at);
       }
-      let v = if (one) { ram(g, at) } else { ram16(g, at) };
+      let v = if one { ram(g, at) } else { ram16(g, at) };
       result(g, v, 0, 0);
     }
   }
@@ -601,7 +601,7 @@ function row_4(g: block.Block, op: i32): () {
 function row_9(g: block.Block, op: i32): () {
   let a = source(g);
   let one = (get(g, FLAGS) & ALT_1) != 0;
-  match (op) {
+  match op {
     0x90 => {
       ram16_set(g, get(g, LAST), a);
       ended(g);
@@ -614,7 +614,7 @@ function row_9(g: block.Block, op: i32): () {
       plain(g, signed8(a));
     },
     0x96 => {
-      let more = if (one && a == 0xFFFF) { 1 } else { 0 };
+      let more = if one && a == 0xFFFF { 1 } else { 0 };
       carried(g, (signed(a) >> 1) + more, (a & 1) != 0);
     },
     0x97 => {
@@ -629,8 +629,8 @@ function row_9(g: block.Block, op: i32): () {
     _ => {
       let to = get(g, R + (op & 15));
       ended(g);
-      put(g, 15, if (one) { a } else { to });
-      if (one) {
+      put(g, 15, if one { a } else { to });
+      if one {
         set(g, BANK, to & 0x7F);
         cache_from(g, a);
       }
@@ -644,12 +644,12 @@ function row_af(g: block.Block, op: i32): () {
   let long = op >= 0xF0;
   let n = op & 15;
   let kind = alt(g);
-  if (kind == 0) {
-    put_after(g, n, if (long) { next16(g) } else { signed8(next(g)) });
+  if kind == 0 {
+    put_after(g, n, if long { next16(g) } else { signed8(next(g)) });
     return;
   }
-  let at = if (long) { next16(g) } else { next(g) << 1 };
-  if ((kind & 1) != 0) {
+  let at = if long { next16(g) } else { next(g) << 1 };
+  if (kind & 1) != 0 {
     put_after(g, n, ram16(g, at));
   } else {
     ram16_set(g, at, get(g, R + n));
@@ -664,7 +664,7 @@ function put_after(g: block.Block, n: i32, v: i32): () {
 
 // from Rn, or a move that sets the flags after with.
 function from(g: block.Block, n: i32): () {
-  if ((get(g, FLAGS) & WITH) == 0) {
+  if (get(g, FLAGS) & WITH) == 0 {
     set(g, FROM, n);
     return;
   }
@@ -674,7 +674,7 @@ function from(g: block.Block, n: i32): () {
 
 // to Rn, or a move after with.
 function to(g: block.Block, n: i32): () {
-  if ((get(g, FLAGS) & WITH) == 0) {
+  if (get(g, FLAGS) & WITH) == 0 {
     set(g, TO, n);
   } else {
     put_after(g, n, source(g));
@@ -683,7 +683,7 @@ function to(g: block.Block, n: i32): () {
 
 // DF: a colour from the ROM, or the banks of the memory and of the ROM.
 function banked(g: block.Block): () {
-  match (alt(g)) {
+  match alt(g) {
     2 => {
       wait(g, RAM_READY);
       set(g, RAM_BANK, source(g) & 1);
@@ -703,7 +703,7 @@ function banked(g: block.Block): () {
 function rom_got(g: block.Block): () {
   let v = rom_byte(g);
   let a = source(g);
-  result(g, match (alt(g)) {
+  result(g, match alt(g) {
     0 => v,
     1 => v << 8 | a & 0xFF,
     2 => a & 0xFF00 | v,
@@ -720,7 +720,7 @@ function stepped(g: block.Block, n: i32, by: i32): () {
 // fern-lint: allow cyclomatic-complexity
 function execute(g: block.Block, op: i32): () {
   let n = op & 15;
-  match (op >> 4) {
+  match op >> 4 {
     0x0 => {
       row_0(g, op);
     },
@@ -757,23 +757,23 @@ function execute(g: block.Block, op: i32): () {
       from(g, n);
     },
     0xD => {
-      if (n == 15) {
+      if n == 15 {
         banked(g);
       } else {
         stepped(g, n, 1);
       }
     },
     0xE => {
-      if (n == 15) {
+      if n == 15 {
         rom_got(g);
       } else {
         stepped(g, n, -1);
       }
     },
     _ => {
-      if (op == 0x70) {
+      if op == 0x70 {
         merge(g);
-      } else if (op == 0xC0) {
+      } else if op == 0xC0 {
         let v = source(g) >> 8;
         result(g, v, BOTH, marks(v << 8));
       } else {
@@ -785,26 +785,26 @@ function execute(g: block.Block, op: i32): () {
 
 // The chip runs to the time `to` of the clock.
 pub function run(g: block.Block, to: i32): () {
-  if ((get(g, FLAGS) & GO) == 0) {
+  if (get(g, FLAGS) & GO) == 0 {
     set(g, TIME, to);
     return;
   }
-  while (get(g, TIME) - to < 0 && (get(g, FLAGS) & GO) != 0) {
+  while get(g, TIME) - to < 0 && (get(g, FLAGS) & GO) != 0 {
     let op = get(g, NEXT);
     let at = get(g, R + 15);
     set(g, NEXT, fetch(g, at));
     set(g, JUMPED, 0);
     execute(g, op);
-    if (get(g, JUMPED) == 0) {
+    if get(g, JUMPED) == 0 {
       set(g, R + 15, get(g, R + 15) + 1 & 0xFFFF);
     }
   }
 }
 
 function speed_set(g: block.Block, quick: bool): () {
-  set(g, QUICK, if (quick) { 1 } else { 0 });
-  set(g, STEP, if (quick) { 1 } else { 2 });
-  set(g, FAR_STEP, if (quick) { 5 } else { 6 });
+  set(g, QUICK, if quick { 1 } else { 0 });
+  set(g, STEP, if quick { 1 } else { 2 });
+  set(g, FAR_STEP, if quick { 5 } else { 6 });
 }
 
 // The chip starts.
@@ -816,11 +816,11 @@ pub function start(g: block.Block): () {
 // The first processor writes `v` in the half `high` of the register `n`.
 function reg_write(g: block.Block, n: i32, high: bool, v: i32): () {
   let old = get(g, R + n);
-  set(g, R + n, if (high) { old & 0xFF | v << 8 } else { old & 0xFF00 | v });
-  if (n == 14) {
+  set(g, R + n, if high { old & 0xFF | v << 8 } else { old & 0xFF00 | v });
+  if n == 14 {
     rom_read(g);
   }
-  if (n == 15 && high) {
+  if n == 15 && high {
     set(g, FLAGS, get(g, FLAGS) | GO);
     set(g, state.RAM_DIRTY, 1);
     vectors(g);
@@ -830,11 +830,11 @@ function reg_write(g: block.Block, n: i32, high: bool, v: i32): () {
 // The registers from 3030 that the first processor writes.
 // fern-lint: allow cyclomatic-complexity
 function control_write(g: block.Block, a: i32, v: i32): () {
-  match (a) {
+  match a {
     0x3030 => {
       let on = (get(g, FLAGS) & GO) != 0;
       set(g, FLAGS, get(g, FLAGS) & 0xFF00 | v & 0x7E);
-      if (on && (v & GO) == 0) {
+      if on && (v & GO) == 0 {
         cache_from(g, 0);
       }
       vectors(g);
@@ -865,13 +865,13 @@ function control_write(g: block.Block, a: i32, v: i32): () {
 
 // The first processor writes `v` at `a`, from 3000 to 34FF.
 function port_write(g: block.Block, a: i32, v: i32): () {
-  if (a >= 0x3100 && a < 0x3300) {
+  if a >= 0x3100 && a < 0x3300 {
     let at = a - 0x3100 + get(g, CACHE_AT) & 0x1FF;
     block.set_byte(g, CACHE + at, v);
-    if ((at & 15) == 15) {
+    if (at & 15) == 15 {
       set(g, LINES, get(g, LINES) | 1 << (at >> 4));
     }
-  } else if (a < 0x3020) {
+  } else if a < 0x3020 {
     reg_write(g, a >> 1 & 15, (a & 1) != 0, v);
   } else {
     control_write(g, a, v);
@@ -881,7 +881,7 @@ function port_write(g: block.Block, a: i32, v: i32): () {
 // The registers from 3030 that the first processor reads.
 // fern-lint: allow cyclomatic-complexity
 function control_read(g: block.Block, a: i32): i32 {
-  return match (a) {
+  return match a {
     0x3030 => get(g, FLAGS) & 0xFF,
     0x3031 => flags_taken(g),
     0x3034 => get(g, BANK),
@@ -899,25 +899,25 @@ function flags_taken(g: block.Block): i32 {
   let v = get(g, FLAGS);
   set(g, FLAGS, v & ~ASKED);
   set(g, state.CHIP_IRQ, 0);
-  set(g, state.IRQ, if (get(g, state.IRQ_FLAG) != 0) { 1 } else { 0 });
+  set(g, state.IRQ, if get(g, state.IRQ_FLAG) != 0 { 1 } else { 0 });
   return v >> 8 & 0xFF;
 }
 
 // The byte at `a` for the first processor, or -1 for no byte.
 pub function load(g: block.Block, a: i32): i32 {
   let low = a & 0xFFFF;
-  if (a < 0x10000 && low >= 0xE000) {
+  if a < 0x10000 && low >= 0xE000 {
     // The programs of the interrupts are at 0100 to 010C.
-    return if ((a & 1) != 0) { 1 } else { [0, 0, 4, 0, 0, 8, 0, 12][a >> 1 & 7] };
+    return if (a & 1) != 0 { 1 } else { [0, 0, 4, 0, 0, 8, 0, 12][a >> 1 & 7] };
   }
-  if ((a & 0x400000) != 0 || low < 0x3000 || low >= 0x3300) {
+  if (a & 0x400000) != 0 || low < 0x3000 || low >= 0x3300 {
     return -1;
   }
-  if (low >= 0x3100) {
+  if low >= 0x3100 {
     return block.byte(g, CACHE + (low - 0x3100 + get(g, CACHE_AT) & 0x1FF));
   }
   let r = low & 0x3F;
-  if (r < 0x20) {
+  if r < 0x20 {
     return get(g, R + (r >> 1)) >> (r & 1) * 8 & 0xFF;
   }
   return control_read(g, 0x3000 | r);
@@ -927,9 +927,9 @@ pub function load(g: block.Block, a: i32): i32 {
 // that address.
 pub function store(g: block.Block, a: i32, v: i32): bool {
   let low = a & 0xFFFF;
-  if ((a & 0x400000) != 0 || low < 0x3000 || low >= 0x3500) {
+  if (a & 0x400000) != 0 || low < 0x3000 || low >= 0x3500 {
     return false;
   }
-  port_write(g, if (low >= 0x3100) { low } else { 0x3000 | low & 0x3F }, v);
+  port_write(g, if low >= 0x3100 { low } else { 0x3000 | low & 0x3F }, v);
   return true;
 }

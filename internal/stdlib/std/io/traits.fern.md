@@ -36,7 +36,7 @@ import "std/stream";
 pub enum ReadError { ReadIo(IoError), ReadStream(StreamFault) }
 
 pub function (e: ReadError) message(): string {
-  match (e) {
+  match e {
     ReadIo(err) => {
       return err.message();
     },
@@ -64,9 +64,9 @@ pub trait Write {
 
 impl Read for Reader {
   function (own self: Self) pull_bytes(): Result[(Option[u8[]], Reader), ReadError] {
-    match (self.read_chunk_bytes(4096)) {
+    match self.read_chunk_bytes(4096) {
       Ok(bytes) => {
-        if (bytes.len() == 0) {
+        if bytes.len() == 0 {
           return Ok((None, self));
         }
         return Ok((Some(bytes), self));
@@ -87,7 +87,7 @@ impl Write for Writer {
 
 impl Read for buffered.ByteLineReader {
   function (own self: Self) pull_bytes(): Result[(Option[u8[]], buffered.ByteLineReader), ReadError] {
-    match (self.next_chunk_bytes()) {
+    match self.next_chunk_bytes() {
       Ok(step) => {
         return Ok(step);
       },
@@ -113,7 +113,7 @@ impl Write for buffered.BufWriter {
 impl Read for ByteStream {
   function (own self: Self) pull_bytes(): Result[(Option[u8[]], ByteStream), ReadError] {
     let (bytes, next) = self.read_some();
-    if (bytes.len() != 0) {
+    if bytes.len() != 0 {
       return Ok((Some(bytes), next));
     }
     if let Some(e) = next.fault() {

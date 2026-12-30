@@ -31,7 +31,7 @@ import "std/tls/verify";
 import "std/rand";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-  match (req.path) {
+  match req.path {
     "/bulk" => {
       return http.bytes(200, "x".repeat(16777216).bytes());
     },
@@ -40,10 +40,10 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     },
     _ => {}
   }
-  if (req.body_len() == 0) {
+  if req.body_len() == 0 {
     return http.ok("hello");
   }
-  return match (req.body_text()) { Ok(text) => http.ok(f"len={text.len()} {text}"), Err(_) => http.ok(f"len={req.body_len()} <not text>") };
+  return match req.body_text() { Ok(text) => http.ok(f"len={text.len()} {text}"), Err(_) => http.ok(f"len={req.body_len()} <not text>") };
 }
 
 function env_int(name: string, dflt: i32): i32 {
@@ -60,7 +60,7 @@ function identity_from(cert_path: string, key_path: string): Result[identity.Ide
   let Ok(key) = read_file(key_path) else {
     return Err("cannot read " + key_path);
   };
-  return match (identity.from_pem(cert, key)) { Ok(id) => Ok(id), Err(e) => Err(e.message()) };
+  return match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) };
 }
 
 function secured(opts: serve.Config): Result[serve.Config, string] {
@@ -72,11 +72,11 @@ function secured(opts: serve.Config): Result[serve.Config, string] {
   };
   let id = identity_from(cert_path, key_path)?;
   let cfg = server.config(id, rand.bytes(32)).map_err((e: tls.TlsError): string => e.message())?;
-  if (env("TLS_NO_TICKETS").is_some()) {
+  if env("TLS_NO_TICKETS").is_some() {
     cfg = cfg.without_tickets();
   }
   let tls = opts.with_tls(client_roots(cfg)?).map_err((e: tls.TlsError): string => e.message())?;
-  if (env("H3").is_some()) {
+  if env("H3").is_some() {
     return Ok(tls.with_h3());
   }
   return Ok(tls);
@@ -86,15 +86,15 @@ function client_roots(cfg: server.Config): Result[server.Config, string] {
   let Some(path) = env("TLS_CLIENT_CA") else {
     return Ok(cfg);
   };
-  return match (verify.roots_from_file(path)) { Ok(roots) => Ok(cfg.with_client_roots(roots)), Err(e) => Err(e.message()) };
+  return match verify.roots_from_file(path) { Ok(roots) => Ok(cfg.with_client_roots(roots)), Err(e) => Err(e.message()) };
 }
 
 function main(): i32 {
   let opts = serve.Config { ...serve.config(), max_connections: 16384, max_connections_per_ip: 0, keep_alive_requests: 1000000000, workers: env_int("WORKERS", 0) };
-  if (env("H2").is_some()) {
+  if env("H2").is_some() {
     opts = opts.with_h2();
   }
-  match (secured(opts)) {
+  match secured(opts) {
     Ok(o) => {
       return serve.exit_code(serve.supervise(env_int("PORT", 8080), o, handle));
     },

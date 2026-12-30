@@ -27,8 +27,8 @@ function check(got: u8[], a: u8[], b: u8[], width: i32, mode: i32): () {
   let lanes = 16 / bytes;
   for i in 0..16 {
     let lane = i / bytes;
-    let source = if (mode == 0 || mode == 3 || (lane & 1) == 0) { a } else { b };
-    let at = if (mode == 3) { (lane + lanes / 2) % lanes } else if (mode == 0) { lanes - 1 - lane } else { lane / 2 + (if (mode == 2) { lanes / 2 } else { 0 }) };
+    let source = if mode == 0 || mode == 3 || (lane & 1) == 0 { a } else { b };
+    let at = if mode == 3 { (lane + lanes / 2) % lanes } else if mode == 0 { lanes - 1 - lane } else { lane / 2 + (if mode == 2 { lanes / 2 } else { 0 }) };
     assert(got[i] == source[at * bytes + i % bytes]);
   }
 }
@@ -44,7 +44,7 @@ function main(): i32 {
       seed = seed * 1664525u32 + 1013904223u32;
       b = b.with(i, (seed >> 24u32) as u8);
     }
-    if (trial == 0) {
+    if trial == 0 {
       a = [1u8, 0u8, 128u8, 127u8, 0u8, 0u8, 0u8, 128u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 240u8, 127u8];
     }
     let x = __f32x4_load_bytes(a, 0);

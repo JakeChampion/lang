@@ -177,7 +177,7 @@ function main(): i32 {
   for i in 1..argv.len() {
     rest = rest.append(argv[i]);
   }
-  match (options.parse(rest)) {
+  match options.parse(rest) {
     options.Run(o) => {
       return run(o);
     },
@@ -204,12 +204,12 @@ function main(): i32 {
 // The first address of `host` in the family of --ipv4 or --ipv6.
 function resolve(host: string, port: i32, family: i32): Result[net.SocketAddr, string] {
   let ips: net.IpAddr[] = [];
-  match (net.ip_parse(host)) {
+  match net.ip_parse(host) {
     Ok(ip) => {
       ips = [ip];
     },
     Err(_) => {
-      match (dns.resolve(host)) {
+      match dns.resolve(host) {
         Ok(found) => {
           ips = found;
         },
@@ -220,7 +220,7 @@ function resolve(host: string, port: i32, family: i32): Result[net.SocketAddr, s
     }
   }
   for ip in ips {
-    if (family == 0 || ip.is_v4() == (family == 4)) {
+    if family == 0 || ip.is_v4() == (family == 4) {
       return Ok(net.socket_addr(ip, port));
     }
   }
@@ -232,14 +232,14 @@ function resolve(host: string, port: i32, family: i32): Result[net.SocketAddr, s
 // the proxy is https, so that a run with no root cannot succeed.
 function trust(o: options.Options, tls: bool, required: bool): Result[verify.Roots, string] {
   let roots = verify.no_roots();
-  if (!tls || o.insecure) {
+  if !tls || o.insecure {
     return Ok(roots);
   }
   if let Some(system) = verify.system_roots() {
     roots = system;
   }
-  if (o.cacert.len() > 0) {
-    match (verify.roots_from_file(o.cacert)) {
+  if o.cacert.len() > 0 {
+    match verify.roots_from_file(o.cacert) {
       Ok(more) => {
         roots = verify.Roots { ...roots, certs: roots.certs.concat(more.certs), distrust_after: roots.distrust_after.concat(more.distrust_after) };
       },
@@ -248,7 +248,7 @@ function trust(o: options.Options, tls: bool, required: bool): Result[verify.Roo
       }
     }
   }
-  if (roots.certs.len() == 0 && required) {
+  if roots.certs.len() == 0 && required {
     return Err("no root certificates: give --cacert or --insecure");
   }
   return Ok(roots);
@@ -257,7 +257,7 @@ function trust(o: options.Options, tls: bool, required: bool): Result[verify.Roo
 // The PEM texts of the client certificate of --cert and of its key of
 // --key, checked before the run, or "" and "".
 function client_pem(o: options.Options): Result[(string, string), string] {
-  if (o.cert.len() == 0) {
+  if o.cert.len() == 0 {
     return Ok(("", ""));
   }
   let Ok(chain) = read_file(o.cert) else {
@@ -272,10 +272,10 @@ function client_pem(o: options.Options): Result[(string, string), string] {
 
 // The client certificate of the PEM texts of --cert and --key, or None.
 function identity_of(chain: string, key: string): Result[Option[identity.Identity], string] {
-  if (chain.len() == 0) {
+  if chain.len() == 0 {
     return Ok(None);
   }
-  match (identity.from_pem(chain, key)) {
+  match identity.from_pem(chain, key) {
     Ok(id) => {
       return Ok(Some(id));
     },
@@ -300,13 +300,13 @@ function closed(): Conn {
 // connections. An engine that runs a worker at `spawn` gets one.
 function reactors(o: options.Options, connections: i32): i32 {
   let n = o.threads;
-  if (n == 0) {
+  if n == 0 {
     n = system.cpus() as i32;
   }
-  if (n < 1 || !worker.parallel()) {
+  if n < 1 || !worker.parallel() {
     n = 1;
   }
-  if (n > connections) {
+  if n > connections {
     n = connections;
   }
   return n;
@@ -314,15 +314,15 @@ function reactors(o: options.Options, connections: i32): i32 {
 
 // The share of part `j` of `n` parts of `total`.
 function share(total: i64, j: i32, n: i32): i64 {
-  let extra: i64 = if (j as i64 < total % (n as i64)) { 1 } else { 0 };
+  let extra: i64 = if j as i64 < total % (n as i64) { 1 } else { 0 };
   return total / (n as i64) + extra;
 }
 
 // The options with the bodies of -D, -Z and -F read from their files. A form
 // makes a GET a POST, as in oha.
 function with_body(o: options.Options): Result[options.Options, string] {
-  if (o.body_file.len() > 0) {
-    match (read_file_bytes(o.body_file)) {
+  if o.body_file.len() > 0 {
+    match read_file_bytes(o.body_file) {
       Ok(b) => {
         return Ok(options.Options { ...o, body: b });
       },
@@ -331,8 +331,8 @@ function with_body(o: options.Options): Result[options.Options, string] {
       }
     }
   }
-  if (o.lines_file.len() > 0) {
-    match (read_file_bytes(o.lines_file)) {
+  if o.lines_file.len() > 0 {
+    match read_file_bytes(o.lines_file) {
       Ok(b) => {
         return Ok(options.Options { ...o, lines: body.lines(b) });
       },
@@ -341,7 +341,7 @@ function with_body(o: options.Options): Result[options.Options, string] {
       }
     }
   }
-  if (o.form.len() == 0) {
+  if o.form.len() == 0 {
     return Ok(o);
   }
   let parts: body.Part[] = [];
@@ -349,7 +349,7 @@ function with_body(o: options.Options): Result[options.Options, string] {
     parts = parts.append(body.part(raw)?);
   }
   let b = body.boundary();
-  let method = if (o.method == "GET") { "POST" } else { o.method };
+  let method = if o.method == "GET" { "POST" } else { o.method };
   return Ok(options.Options { ...o, body: body.form(parts, b), form_type: body.form_type(b), method: method });
 }
 
@@ -367,16 +367,16 @@ function place_of(o: options.Options, at: options.Origin, pick: i32): (string, i
 function lookups(o: options.Options): Result[(string[], net.SocketAddr[]), string] {
   let names: string[] = [];
   let addrs: net.SocketAddr[] = [];
-  if (!o.pre_lookup || o.unix_socket.len() > 0 && !o.tls || o.vsock_cid >= 0 && !o.tls) {
+  if !o.pre_lookup || o.unix_socket.len() > 0 && !o.tls || o.vsock_cid >= 0 && !o.tls {
     return Ok((names, addrs));
   }
   let at = o.origin();
   let choices = o.choices(o.via(at));
-  let picks = if (choices > 0) { choices } else { 1 };
+  let picks = if choices > 0 { choices } else { 1 };
   for pick in 0..picks {
     let place = place_of(o, at, pick);
     let key = f"{place.0}:{place.1}";
-    if (!names.contains(key)) {
+    if !names.contains(key) {
       names = names.append(key);
       addrs = addrs.append(resolve(place.0, place.1, o.family)?);
     }
@@ -400,8 +400,8 @@ function job_of(o: options.Options, src: urls.Source): Result[Job, string] {
     limit = 9223372036854775807;
   }
   let connections = o.connections;
-  let per = if (speaks_h2(o) || o.http == options.HTTP_3) { o.parallel as i64 } else { 1 };
-  if (limit < connections as i64 * per) {
+  let per = if speaks_h2(o) || o.http == options.HTTP_3 { o.parallel as i64 } else { 1 };
+  if limit < connections as i64 * per {
     connections = ((limit + per - 1) / per) as i32;
   }
   let plan = schedule.closed(start);
@@ -416,7 +416,7 @@ function job_of(o: options.Options, src: urls.Source): Result[Job, string] {
 // The URL source, and the options with the URL of the first request.
 function sourced(o: options.Options): Result[(options.Options, urls.Source), string] {
   let src = urls.source(o)?;
-  if (src.fixed()) {
+  if src.fixed() {
     return Ok((o, src));
   }
   let (_, first) = src.draw(rand.rng_seed_from_os());
@@ -430,7 +430,7 @@ function run(given: options.Options): i32 {
     eprint("load: " + made.err().unwrap_or(""));
     return 1;
   };
-  if (given.dump_urls >= 0) {
+  if given.dump_urls >= 0 {
     return dump(pair.1, given.dump_urls);
   }
   let prepared = with_body(pair.0);
@@ -443,13 +443,13 @@ function run(given: options.Options): i32 {
     eprint("load: " + job.err().unwrap_or(""));
     return 1;
   };
-  if (o.debug) {
+  if o.debug {
     return debug_run(o, j);
   }
   let tally = report.tally_for(o.breakdown, o.format == "csv" || o.db_url.len() > 0);
-  if (o.tui && stdout().isatty() && j.connections > 0) {
+  if o.tui && stdout().isatty() && j.connections > 0 {
     tally = shown(j);
-  } else if (j.connections > 0) {
+  } else if j.connections > 0 {
     tally = parts(j, 0, reactors(o, j.connections));
   }
   let elapsed = clock.monotonic_nanos() - j.start;
@@ -458,16 +458,16 @@ function run(given: options.Options): i32 {
 
 // Writes the summary of the run, and the database of --db-url.
 function finish(o: options.Options, tally: report.Tally, elapsed: i64, run: i64): i32 {
-  if (o.format != "quiet") {
-    let text = match (o.format) {
+  if o.format != "quiet" {
+    let text = match o.format {
       "json" => tally.json(elapsed),
       "csv" => tally.csv(),
       _ => tally.styled_summary(elapsed, o.unit, report.Style { on: o.color && !env_set("NO_COLOR") && o.output.len() == 0 && stdout().isatty() }),
     };
-    if (o.output.len() == 0) {
+    if o.output.len() == 0 {
       let _ = stdout().write(text);
     } else {
-      match (write_file(o.output, text)) {
+      match write_file(o.output, text) {
         Ok(_) => {},
         Err(e) => {
           eprint(f"load: -o {o.output}: {e.message()}");
@@ -476,11 +476,11 @@ function finish(o: options.Options, tally: report.Tally, elapsed: i64, run: i64)
       }
     }
   }
-  if (o.db_url.len() == 0) {
+  if o.db_url.len() == 0 {
     return 0;
   }
   eprint(f"Storing results to {o.db_url}");
-  match (sqlite.store(o.db_url, rows_of(tally, run))) {
+  match sqlite.store(o.db_url, rows_of(tally, run)) {
     Ok(_) => {
       return 0;
     },
@@ -499,7 +499,7 @@ function rows_of(t: report.Tally, run: i64): sqlite.Row[] {
   for i in 0..n {
     let at = i * report.RECORD;
     let r = t.records;
-    let due = if (r[at + 1] >= 0) { Some(histogram.secs_f64(r[at + 1])) } else { None };
+    let due = if r[at + 1] >= 0 { Some(histogram.secs_f64(r[at + 1])) } else { None };
     out = out.append(sqlite.Row { url: t.urls[i], start: histogram.secs_f64(r[at]), due: due, end: histogram.secs_f64(r[at + 2]), duration: histogram.secs_f64(r[at + 3]), status: r[at + 7], len: r[at + 6], run: run });
   }
   return out;
@@ -509,7 +509,7 @@ function rows_of(t: report.Tally, run: i64): sqlite.Row[] {
 // database: the path and the query for HTTP/1, and the whole URL for HTTP/2
 // and for a proxy.
 function uri_of(r: Run, url: options.Origin): string {
-  if (r.h2) {
+  if r.h2 {
     return options.text_of(url);
   }
   return options.target_text(r.job.o, url, 0);
@@ -521,7 +521,7 @@ function dump(src: urls.Source, n: i64): i32 {
   for _ in 0..n {
     let (next, at) = src.draw(st);
     st = next;
-    match (at) {
+    match at {
       Ok(u) => {
         print(options.text_of(u));
       },
@@ -539,11 +539,11 @@ function dump(src: urls.Source, n: i64): i32 {
 function parts(job: Job, j: i32, n: i32): report.Tally {
   let part = Job {
     ...job,
-    limit: if (job.deadline > 0) { job.limit } else { share(job.limit, j, n) },
+    limit: if job.deadline > 0 { job.limit } else { share(job.limit, j, n) },
     connections: share(job.connections as i64, j, n) as i32,
     plan: job.plan.part(j as i64, n as i64),
   };
-  if (j == n - 1) {
+  if j == n - 1 {
     return reactor(part);
   }
   let w = worker.spawn((): report.Tally => reactor(part));
@@ -554,10 +554,10 @@ function parts(job: Job, j: i32, n: i32): report.Tally {
 // Whether the connections of the run speak HTTP/2: an https URL or a direct
 // one with HTTP/2, and an http URL through a proxy of HTTP/2.
 function speaks_h2(o: options.Options): bool {
-  if (o.http == options.HTTP_3) {
+  if o.http == options.HTTP_3 {
     return false;
   }
-  if (o.absolute_form(o.origin())) {
+  if o.absolute_form(o.origin()) {
     return o.proxy_http == options.HTTP_2;
   }
   return o.http == options.HTTP_2;
@@ -618,7 +618,7 @@ function draw_live(own r: Run, now: i64): (Run, Option[i64]) {
   let Some(l) = r.live else {
     return (r, None);
   };
-  if (now < l.next_frame) {
+  if now < l.next_frame {
     return (r, Some(l.next_frame));
   }
   let rows = 24;
@@ -627,7 +627,7 @@ function draw_live(own r: Run, now: i64): (Run, Option[i64]) {
     rows = size.rows as i32;
     cols = size.cols as i32;
   }
-  let files = match (read_dir("/dev/fd")) {
+  let files = match read_dir("/dev/fd") {
     Ok(names) => names.len().to_string(),
     Err(_) => "Error",
   };
@@ -642,7 +642,7 @@ function keys(own r: Run): Run {
   let Some(l) = r.live else {
     return r;
   };
-  match (stdin().read_chunk_bytes(64)) {
+  match stdin().read_chunk_bytes(64) {
     Ok(got) => {
       return Run { ...r, live: Some(l.keys(got, clock.monotonic_nanos())) };
     },
@@ -655,38 +655,38 @@ function keys(own r: Run): Run {
 // Runs the requests until none is left in flight and none is left to send.
 function drive(own r: Run): Run {
   let wait = r.job.o.wait || r.h2 || r.h3;
-  if (r.live.is_some()) {
+  if r.live.is_some() {
     r.drv.watch(0, 1);
   }
-  while (true) {
+  while true {
     r = start_ready(r);
     let now = clock.monotonic_nanos();
     let (drawn, frame) = draw_live(r, now);
     r = drawn;
     let quic_at: i64 = 0;
-    if (r.h3) {
+    if r.h3 {
       let (ticked, at) = h3_timers(r, now);
       r = ticked;
       quic_at = at;
     }
     if let Some(l) = r.live {
-      if (l.quit) {
+      if l.quit {
         return r;
       }
     }
-    if (r.deadline > 0 && now >= r.deadline) {
+    if r.deadline > 0 && now >= r.deadline {
       r = stop(r, wait);
     }
-    if (r.check > 0 && now >= r.check) {
+    if r.check > 0 && now >= r.check {
       r = start_ready(expire(r, now));
     }
-    if (r.busy == 0 && (r.issued >= r.limit || r.parked_n == 0)) {
+    if r.busy == 0 && (r.issued >= r.limit || r.parked_n == 0) {
       return r;
     }
     let wait_for = timeout(r);
     for at in [frame.unwrap_or(0), quic_at] {
-      if (at > 0 && (wait_for.is_none() || wait_for.unwrap_or(time.duration_nanos(0)).as_nanos() > at - now)) {
-        wait_for = Some(time.duration_nanos(if (at > now) { at - now } else { 0 }));
+      if at > 0 && (wait_for.is_none() || wait_for.unwrap_or(time.duration_nanos(0)).as_nanos() > at - now) {
+        wait_for = Some(time.duration_nanos(if at > now { at - now } else { 0 }));
       }
     }
     let events = r.drv.wait(r.conns.len() + 1, wait_for);
@@ -696,7 +696,7 @@ function drive(own r: Run): Run {
 
 // The earlier of two times, where 0 is none.
 function earlier(a: i64, b: i64): i64 {
-  if (a == 0 || b != 0 && b < a) {
+  if a == 0 || b != 0 && b < a {
     return b;
   }
   return a;
@@ -708,15 +708,15 @@ function timeout(r: Run): Option[time.Duration] {
   let now = clock.monotonic_nanos();
   let until = earlier(r.deadline, r.check);
   let left: Option[time.Duration] = None;
-  if (until > 0) {
+  if until > 0 {
     left = Some(time.duration_nanos(until - now));
   }
-  if (r.parked_n == 0 || r.issued >= r.limit) {
+  if r.parked_n == 0 || r.issued >= r.limit {
     return left;
   }
   let next = r.job.plan.wait(r.issued, now);
   if let Some(d) = left {
-    if (d.as_nanos() < next.as_nanos()) {
+    if d.as_nanos() < next.as_nanos() {
       return left;
     }
   }
@@ -728,15 +728,15 @@ function timeout(r: Run): Option[time.Duration] {
 function expire(own r: Run, now: i64): Run {
   let next: i64 = 0;
   for i in 0..r.conns.len() {
-    if (r.conns[i].open) {
+    if r.conns[i].open {
       let (late, due) = streams_expire(r, i, now);
       r = late;
       next = earlier(next, due);
       continue;
     }
     let due = due_of(r.job.o, r.conns[i], r.h2);
-    if (due > 0 && now >= due) {
-      r = if (r.h2 || r.h3) { multiplexed_lost(r, i, "timeout") } else { fail(r, i, "timeout") };
+    if due > 0 && now >= due {
+      r = if r.h2 || r.h3 { multiplexed_lost(r, i, "timeout") } else { fail(r, i, "timeout") };
     } else {
       next = earlier(next, due);
     }
@@ -747,16 +747,16 @@ function expire(own r: Run, now: i64): Run {
 // The time at which the request or the connect of `c` times out, or 0. -t
 // does not apply to the connect of a connection of HTTP/2 (`h2`).
 function due_of(o: options.Options, c: Conn, h2: bool): i64 {
-  if (!busy(c.phase)) {
+  if !busy(c.phase) {
     return 0;
   }
   let due: i64 = 0;
   if let Some(t) = o.timeout {
-    if (!h2) {
+    if !h2 {
       due = c.sent + t.as_nanos();
     }
   }
-  if (opening(c.phase) || c.phase == SENDING && opening(c.then)) {
+  if opening(c.phase) || c.phase == SENDING && opening(c.then) {
     due = earlier(due, c.opened + o.connect_timeout.as_nanos());
   }
   return due;
@@ -770,9 +770,9 @@ function opening(phase: i32): bool {
 // start puts back, and on a parked connection for each request that is due.
 function start_ready(own r: Run): Run {
   let none: i32[] = [];
-  while (true) {
+  while true {
     r = wake(r);
-    if (r.ready.len() == 0) {
+    if r.ready.len() == 0 {
       return r;
     }
     let starting = r.ready;
@@ -785,7 +785,7 @@ function start_ready(own r: Run): Run {
 
 function wake(own r: Run): Run {
   let now = clock.monotonic_nanos();
-  while (r.parked_n > 0 && r.issued < r.limit && r.job.plan.starts(r.issued, now).is_some()) {
+  while r.parked_n > 0 && r.issued < r.limit && r.job.plan.starts(r.issued, now).is_some() {
     let i = r.parked[r.parked_n - 1];
     r = Run { ...r, parked_n: r.parked_n - 1, ready: r.ready.append(i), conns: r.conns.with(i, Conn { ...r.conns[i], parked: false }) };
   }
@@ -795,12 +795,12 @@ function wake(own r: Run): Run {
 // Steps the connection of each (descriptor, readiness) pair.
 function dispatch(own r: Run, events: i32[]): Run {
   let k = 0;
-  while (k + 1 < events.len()) {
+  while k + 1 < events.len() {
     let fd = events[k];
-    let at = if (fd >= 0 && fd < r.by_fd.len()) { r.by_fd[fd] } else { -1 };
-    if (at >= 0) {
+    let at = if fd >= 0 && fd < r.by_fd.len() { r.by_fd[fd] } else { -1 };
+    if at >= 0 {
       r = step(r, at);
-    } else if (fd == 0) {
+    } else if fd == 0 {
       r = keys(r);
     }
     k += 2;
@@ -819,9 +819,9 @@ function stop(own r: Run, wait: bool): Run {
   r = Run { ...r, limit: r.issued, deadline: 0 };
   for i in 0..r.conns.len() {
     let c = r.conns[i];
-    if ((r.h2 || r.h3) && !c.open && busy(c.phase)) {
+    if (r.h2 || r.h3) && !c.open && busy(c.phase) {
       r = shut(Run { ...r, busy: r.busy - 1 }, i);
-    } else if (!wait && busy(c.phase)) {
+    } else if !wait && busy(c.phase) {
       r = shut(Run { ...r, tally: r.tally.error(report.ABORTED), busy: r.busy - 1 }, i);
     }
   }
@@ -835,7 +835,7 @@ function same_peer(a: options.Origin, b: options.Origin): bool {
 // Parks connection `i` until the next request of -q is due.
 function park(own r: Run, i: i32): Run {
   let c = r.conns[i];
-  if (c.parked) {
+  if c.parked {
     return r;
   }
   return Run { ...r, parked: r.parked.with(r.parked_n, i), parked_n: r.parked_n + 1, conns: r.conns.with(i, Conn { ...c, parked: true }) };
@@ -846,7 +846,7 @@ function park(own r: Run, i: i32): Run {
 // waits, parked when a request is left.
 function due_now(own r: Run, i: i32): (Run, Option[i64]) {
   let now = clock.monotonic_nanos();
-  if (r.issued >= r.limit || r.deadline > 0 && now >= r.deadline) {
+  if r.issued >= r.limit || r.deadline > 0 && now >= r.deadline {
     return (r, None);
   }
   let Some(due) = r.job.plan.starts(r.issued, now) else {
@@ -859,10 +859,10 @@ function due_now(own r: Run, i: i32): (Run, Option[i64]) {
 // it is due. A connection of HTTP/2 first opens, and then starts up to -p
 // requests.
 function begin(own r: Run, i: i32): Run {
-  if (r.h2) {
+  if r.h2 {
     return begin_h2(r, i);
   }
-  if (r.h3) {
+  if r.h3 {
     return begin_h3(r, i);
   }
   let (checked, due) = due_now(r, i);
@@ -872,7 +872,7 @@ function begin(own r: Run, i: i32): Run {
   };
   let o = r.job.o;
   let now = clock.monotonic_nanos();
-  let started = if (o.correct) { at_due } else { now };
+  let started = if o.correct { at_due } else { now };
   if let Some(t) = o.timeout {
     r = Run { ...r, check: earlier(r.check, now + t.as_nanos()) };
   }
@@ -882,7 +882,7 @@ function begin(own r: Run, i: i32): Run {
     // The request fails before it is sent, and the connection stays.
     return Run { ...r, busy: r.busy - 1, tally: r.tally.error(url.err().unwrap_or("")), ready: r.ready.append(i) };
   };
-  if (r.conns[i].sock.is_some() && !same_peer(r.conns[i].peer, at)) {
+  if r.conns[i].sock.is_some() && !same_peer(r.conns[i].peer, at) {
     r = shut(r, i);
   }
   let (made, line, chosen) = request_for(r, at);
@@ -890,7 +890,7 @@ function begin(own r: Run, i: i32): Run {
   let c = r.conns[i];
   let none: u8[] = [];
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, started: started, sent: now, first: 0, dialup: -1, lookup: -1, buf: none, url: at, at: at, hops: 0, request: line, body: chosen }) };
-  if (c.sock.is_some()) {
+  if c.sock.is_some() {
     return seal(r, i, line, READING);
   }
   return connect(r, i);
@@ -898,7 +898,7 @@ function begin(own r: Run, i: i32): Run {
 
 // The URL of the next request.
 function draw(own r: Run): (Run, Result[options.Origin, string]) {
-  if (r.job.src.fixed()) {
+  if r.job.src.fixed() {
     let at = r.job.o.origin();
     return (r, Ok(at));
   }
@@ -910,7 +910,7 @@ function draw(own r: Run): (Run, Result[options.Origin, string]) {
 // drawn at random, as oha draws it.
 function body_for(own r: Run): (Run, u8[]) {
   let lines = r.job.o.lines;
-  if (lines.len() == 0) {
+  if lines.len() == 0 {
     let b = r.job.o.body;
     return (r, b);
   }
@@ -930,7 +930,7 @@ function fields_for(r: Run, url: options.Origin, chosen: u8[]): fields.Field[] {
 
 // The bytes of a request of HTTP/1 to `url`, and its body.
 function request_for(own r: Run, url: options.Origin): (Run, u8[], u8[]) {
-  if (r.fixed) {
+  if r.fixed {
     let same = r.request;
     let b = r.job.o.body;
     return (r, same, b);
@@ -950,7 +950,7 @@ function hop_request(r: Run, url: options.Origin, at: options.Origin, chosen: u8
 
 function idle(own r: Run, i: i32): Run {
   let c = r.conns[i];
-  if (c.sock.is_some() && c.phase != H2) {
+  if c.sock.is_some() && c.phase != H2 {
     return Run { ...r, conns: r.conns.with(i, Conn { ...c, phase: IDLE }) };
   }
   return r;
@@ -963,12 +963,12 @@ function address(own r: Run, at: options.Origin, pick: i32): (Run, Result[net.So
   let place = place_of(o, at, pick);
   let key = f"{place.0}:{place.1}";
   for k in 0..r.names.len() {
-    if (r.names[k] == key) {
+    if r.names[k] == key {
       let addr = r.addrs[k];
       return (r, Ok(addr));
     }
   }
-  match (resolve(place.0, place.1, o.family)) {
+  match resolve(place.0, place.1, o.family) {
     Ok(addr) => {
       return (Run { ...r, names: r.names.append(key), addrs: r.addrs.append(addr) }, Ok(addr));
     },
@@ -983,9 +983,9 @@ function address(own r: Run, at: options.Origin, pick: i32): (Run, Result[net.So
 // connection that starts.
 function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[Socket, string], bool, i64) {
   let o = r.job.o;
-  if (o.unix_socket.len() > 0 && !at.tls) {
+  if o.unix_socket.len() > 0 && !at.tls {
     let looked = clock.monotonic_nanos();
-    match (net.connect_unix(o.unix_socket)) {
+    match net.connect_unix(o.unix_socket) {
       Ok(sock) => {
         let _ = net.set_nonblocking(sock, true);
         return (r, Ok(sock), true, looked);
@@ -995,9 +995,9 @@ function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[So
       }
     }
   }
-  if (o.vsock_cid >= 0 && !at.tls) {
+  if o.vsock_cid >= 0 && !at.tls {
     let looked = clock.monotonic_nanos();
-    match (net.connect_vsock(o.vsock_cid as i32, o.vsock_port as i32)) {
+    match net.connect_vsock(o.vsock_cid as i32, o.vsock_port as i32) {
       Ok(sock) => {
         let _ = net.set_nonblocking(sock, true);
         return (r, Ok(sock), true, looked);
@@ -1013,7 +1013,7 @@ function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[So
   let Ok(to) = addr else {
     return (r, Err(addr.err().unwrap_or("no address")), false, looked);
   };
-  match (net.connect_start(to)) {
+  match net.connect_start(to) {
     Ok(sock) => {
       return (r, Ok(sock), false, looked);
     },
@@ -1028,7 +1028,7 @@ function connect(own r: Run, i: i32): Run {
   let at = r.conns[i].at;
   let choices = r.job.o.choices(r.job.o.via(at));
   let pick = 0;
-  if (choices > 1) {
+  if choices > 1 {
     let (next, k) = rand.rng_below(r.rng, choices);
     r = Run { ...r, rng: next };
     pick = k;
@@ -1041,7 +1041,7 @@ function connect(own r: Run, i: i32): Run {
   let fd = sock.fd;
   r.drv.watch(fd, 2);
   let by_fd = r.by_fd;
-  while (by_fd.len() <= fd) {
+  while by_fd.len() <= fd {
     by_fd = by_fd.append(-1);
   }
   let now = clock.monotonic_nanos();
@@ -1049,7 +1049,7 @@ function connect(own r: Run, i: i32): Run {
   let check = earlier(r.check, now + r.job.o.connect_timeout.as_nanos());
   let none: Stream[] = [];
   r = Run { ...r, check: check, by_fd: by_fd.with(fd, i), conns: r.conns.with(i, Conn { ...c, sock: Some(sock), phase: CONNECTING, opened: now, peer: at, pick: pick, tls: None, proxy_tls: None, proxy_h2: None, tunnel: None, tunneled: false, h2: None, streams: none }) };
-  if (now_open) {
+  if now_open {
     r.drv.watch(fd, 1);
     return advance(r, i);
   }
@@ -1061,15 +1061,15 @@ function step(own r: Run, i: i32): Run {
   let Some(sock) = c.sock else {
     return r;
   };
-  if (c.q.is_some()) {
+  if c.q.is_some() {
     return h3_read(r, i, sock);
   }
-  if (c.phase == SENDING) {
+  if c.phase == SENDING {
     let unsent = c.unsent;
     return write_out(r, i, unsent, c.then);
   }
-  if (c.phase == CONNECTING) {
-    match (net.connect_result(sock)) {
+  if c.phase == CONNECTING {
+    match net.connect_result(sock) {
       Ok(_) => {
         r.drv.watch(sock.fd, 1);
         let _ = net.set_nodelay(sock, true);
@@ -1083,7 +1083,7 @@ function step(own r: Run, i: i32): Run {
       }
     }
   }
-  if (c.phase == IDLE) {
+  if c.phase == IDLE {
     // The server closed an idle connection, or sent bytes that no request
     // asked for.
     return shut(r, i);
@@ -1096,7 +1096,7 @@ function step(own r: Run, i: i32): Run {
 // comes from the cache. It is not counted again for a redirect.
 function with_lookup(own r: Run, i: i32, looked: i64): Run {
   let c = r.conns[i];
-  if (c.hops > 0) {
+  if c.hops > 0 {
     return r;
   }
   return Run { ...r, conns: r.conns.with(i, Conn { ...c, lookup: looked - c.sent }) };
@@ -1106,7 +1106,7 @@ function with_lookup(own r: Run, i: i32, looked: i64): Run {
 // in oha. It is not counted again for a redirect.
 function with_dialup(own r: Run, i: i32): Run {
   let c = r.conns[i];
-  if (c.hops > 0) {
+  if c.hops > 0 {
     return r;
   }
   return Run { ...r, conns: r.conns.with(i, Conn { ...c, dialup: clock.monotonic_nanos() - c.sent }) };
@@ -1119,15 +1119,15 @@ function advance(own r: Run, i: i32): Run {
   let c = r.conns[i];
   let o = r.job.o;
   if let Some(p) = o.proxy {
-    if (p.tls && c.proxy_tls.is_none()) {
-      return start_tls(r, i, p.host, if (o.proxy_http == options.HTTP_2) { ["h2"] } else { [] }, true);
+    if p.tls && c.proxy_tls.is_none() {
+      return start_tls(r, i, p.host, if o.proxy_http == options.HTTP_2 { ["h2"] } else { [] }, true);
     }
-    if (c.peer.tls && !c.tunneled) {
+    if c.peer.tls && !c.tunneled {
       return send_tunneled(r, i);
     }
   }
-  if (c.peer.tls && c.tls.is_none()) {
-    let alpn: string[] = if (o.http == options.HTTP_2) { ["h2"] } else { [] };
+  if c.peer.tls && c.tls.is_none() {
+    let alpn: string[] = if o.http == options.HTTP_2 { ["h2"] } else { [] };
     return start_tls(r, i, c.peer.host, alpn, false);
   }
   return opened(r, i);
@@ -1136,11 +1136,11 @@ function advance(own r: Run, i: i32): Run {
 // The connection is open: the first request goes out.
 function opened(own r: Run, i: i32): Run {
   r = with_dialup(r, i);
-  if (r.h2) {
+  if r.h2 {
     return h2_opened(r, i);
   }
   let o = r.job.o;
-  if ((if (o.proxy.is_some() && !r.conns[i].peer.tls) { o.proxy_http } else { o.http }) == options.HTTP_09) {
+  if (if o.proxy.is_some() && !r.conns[i].peer.tls { o.proxy_http } else { o.http }) == options.HTTP_09 {
     http09_abort();
   }
   let request = r.conns[i].request;
@@ -1152,12 +1152,12 @@ function opened(own r: Run, i: i32): Run {
 // writes the text of the panic and aborts in the same way. Its thread
 // number is the process id of the tool.
 function http09_abort(): () {
-  let id = match (read_file_bytes("/proc/self/stat")) {
+  let id = match read_file_bytes("/proc/self/stat") {
     Ok(b) => unsafe { string_from_bytes_unchecked(b) }.split(" ")[0],
     Err(_) => "0",
   };
   let trace = env("RUST_BACKTRACE").unwrap_or("0");
-  let note = if (trace == "0" || trace == "") {
+  let note = if trace == "0" || trace == "" {
     "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace"
   } else {
     "stack backtrace:\nnote: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace."
@@ -1179,7 +1179,7 @@ function send_tunneled(own r: Run, i: i32): Run {
   let place = o.address(c.peer, c.pick);
   let target = options.authority(options.Origin { ...c.peer, host: place.0, port: place.1, scheme: "" });
   let none: u8[] = [];
-  if (o.proxy_http == options.HTTP_2) {
+  if o.proxy_http == options.HTTP_2 {
     let begun = h2.client(h2_config());
     let extra = headers.new();
     for f in o.proxy_headers {
@@ -1198,18 +1198,18 @@ function send_tunneled(own r: Run, i: i32): Run {
 // the host of the URL through the proxy and its tunnel.
 function start_tls(own r: Run, i: i32, host: string, alpn: string[], proxy: bool): Run {
   let config = client.config(host, r.job.roots).with_alpn(alpn);
-  if (r.job.o.insecure) {
+  if r.job.o.insecure {
     config = config.without_verification();
   }
   if let Some(id) = r.identity {
-    if (!proxy) {
+    if !proxy {
       config = config.with_identity(id);
     }
   }
-  match (client.start(config, rand.bytes(client.entropy(config)), clock.now())) {
+  match client.start(config, rand.bytes(client.entropy(config)), clock.now()) {
     Ok(step) => {
       let c = r.conns[i];
-      if (proxy) {
+      if proxy {
         r = Run { ...r, conns: r.conns.with(i, Conn { ...c, proxy_tls: Some(step.session) }) };
         return send(r, i, step.output, PROXY_TLS);
       }
@@ -1227,7 +1227,7 @@ function start_tls(own r: Run, i: i32, host: string, alpn: string[], proxy: bool
 // after it.
 function send(own r: Run, i: i32, data: u8[], then: i32): Run {
   let c = r.conns[i];
-  if (c.phase == SENDING) {
+  if c.phase == SENDING {
     let out = c.unsent.concat(data);
     return write_out(r, i, out, then);
   }
@@ -1239,15 +1239,15 @@ function write_out(own r: Run, i: i32, out: u8[], then: i32): Run {
   let Some(sock) = c.sock else {
     return lost(r, i, "connection closed");
   };
-  match (net.write_rest(sock, out)) {
+  match net.write_rest(sock, out) {
     Ok(rest) => {
-      if (rest.len() > 0) {
-        if (c.phase != SENDING) {
+      if rest.len() > 0 {
+        if c.phase != SENDING {
           r.drv.watch(sock.fd, 2);
         }
         return Run { ...r, conns: r.conns.with(i, Conn { ...c, phase: SENDING, then: then, unsent: rest }) };
       }
-      if (c.phase == SENDING) {
+      if c.phase == SENDING {
         r.drv.watch(sock.fd, 1);
       }
       let none: u8[] = [];
@@ -1278,7 +1278,7 @@ function hop(own r: Run, i: i32, data: u8[], then: i32): Run {
   let Some(session) = c.proxy_tls else {
     return send(r, i, data, then);
   };
-  match (session.write(data)) {
+  match session.write(data) {
     Ok(sealed) => {
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, proxy_tls: Some(sealed.session) }) };
       return send(r, i, sealed.output, then);
@@ -1296,7 +1296,7 @@ function seal(own r: Run, i: i32, data: u8[], then: i32): Run {
   let Some(session) = c.tls else {
     return wire(r, i, data, then);
   };
-  match (session.write(data)) {
+  match session.write(data) {
     Ok(sealed) => {
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, tls: Some(sealed.session) }) };
       return wire(r, i, sealed.output, then);
@@ -1309,9 +1309,9 @@ function seal(own r: Run, i: i32, data: u8[], then: i32): Run {
 
 // Reads once. The reactor reports the socket again while bytes wait.
 function read(own r: Run, i: i32, sock: Socket): Run {
-  match (net.read_up_to(sock, READ_SIZE)) {
+  match net.read_up_to(sock, READ_SIZE) {
     Ok(got) => {
-      if (got.len() == 0) {
+      if got.len() == 0 {
         return closed_by_peer(r, i);
       }
       return inbound(r, i, sock, got);
@@ -1327,10 +1327,10 @@ function read(own r: Run, i: i32, sock: Socket): Run {
 
 function closed_by_peer(own r: Run, i: i32): Run {
   let phase = r.conns[i].phase;
-  if (phase == HANDSHAKE || phase == PROXY_TLS) {
+  if phase == HANDSHAKE || phase == PROXY_TLS {
     return lost(r, i, "connection closed during the TLS handshake");
   }
-  if (phase == READING) {
+  if phase == READING {
     return ended(r, i);
   }
   return lost(r, i, "connection closed");
@@ -1343,19 +1343,19 @@ function inbound(own r: Run, i: i32, sock: Socket, got: u8[]): Run {
   let Some(session) = c.proxy_tls else {
     return tunneled_in(r, i, sock, got);
   };
-  match (session.read(got, clock.now())) {
+  match session.read(got, clock.now()) {
     Ok(step) => {
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, proxy_tls: Some(step.session) }) };
-      if (c.phase == PROXY_TLS) {
+      if c.phase == PROXY_TLS {
         return proxy_shaken(r, i, step);
       }
       if let Some(why) = answer(sock, step.output) {
         return lost(r, i, why);
       }
-      if (step.data.len() > 0) {
+      if step.data.len() > 0 {
         r = tunneled_in(r, i, sock, step.data);
       }
-      if (step.closed && r.conns[i].sock.is_some()) {
+      if step.closed && r.conns[i].sock.is_some() {
         return closed_by_peer(r, i);
       }
       return r;
@@ -1372,18 +1372,18 @@ function proxy_shaken(own r: Run, i: i32, step: client.Step): Run {
   let Some(session) = r.conns[i].proxy_tls else {
     return r;
   };
-  if (step.closed) {
+  if step.closed {
     return lost(r, i, "connection closed during the TLS handshake");
   }
-  if (!session.connected()) {
-    if (step.output.len() == 0) {
+  if !session.connected() {
+    if step.output.len() == 0 {
       return r;
     }
     return send(r, i, step.output, PROXY_TLS);
   }
-  if (step.output.len() > 0) {
+  if step.output.len() > 0 {
     r = send(r, i, step.output, CONNECTING);
-    if (r.conns[i].sock.is_none()) {
+    if r.conns[i].sock.is_none() {
       return r;
     }
   }
@@ -1395,13 +1395,13 @@ function proxy_shaken(own r: Run, i: i32, step: client.Step): Run {
 // or the records of TLS, or the response itself.
 function tunneled_in(own r: Run, i: i32, sock: Socket, data: u8[]): Run {
   let c = r.conns[i];
-  if (c.proxy_h2.is_some()) {
+  if c.proxy_h2.is_some() {
     return tunnel_in(r, i, sock, data);
   }
-  if (c.phase == TUNNEL) {
+  if c.phase == TUNNEL {
     return tunnel_answer(r, i, data);
   }
-  if (c.tls.is_some()) {
+  if c.tls.is_some() {
     return decrypt(r, i, sock, data);
   }
   return plain_in(r, i, data);
@@ -1411,16 +1411,16 @@ function tunneled_in(own r: Run, i: i32, sock: Socket, data: u8[]): Run {
 // and a status of 2xx opens the tunnel.
 function tunnel_answer(own r: Run, i: i32, data: u8[]): Run {
   let c = r.conns[i];
-  let buf = if (c.buf.len() == 0) { data } else { c.buf.concat(data) };
+  let buf = if c.buf.len() == 0 { data } else { c.buf.concat(data) };
   let end = report.head_end(buf);
-  if (end < 0) {
-    if (buf.len() > 65536) {
+  if end < 0 {
+    if buf.len() > 65536 {
       return lost(r, i, "the response of the proxy to CONNECT is too large");
     }
     return Run { ...r, conns: r.conns.with(i, Conn { ...c, buf: buf }) };
   }
   let status = report.status_of(buf);
-  if (status < 200 || status > 299) {
+  if status < 200 || status > 299 {
     return lost(r, i, f"the proxy answered CONNECT with status {status}");
   }
   let none: u8[] = [];
@@ -1440,30 +1440,30 @@ function tunnel_in(own r: Run, i: i32, sock: Socket, data: u8[]): Run {
   let (inner, why, opened, ended) = tunnel_events(step.events, stream);
   let next = step.conn;
   let out = step.output;
-  if (inner.len() > 0) {
+  if inner.len() > 0 {
     let credit = next.consumed(stream, inner.len());
     next = credit.conn;
     out = out.concat(credit.output);
   }
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, proxy_h2: Some(next) }) };
-  if (out.len() > 0) {
+  if out.len() > 0 {
     let then = phase_after(r.conns[i]);
     r = hop(r, i, out, then);
   }
-  if (r.conns[i].sock.is_none()) {
+  if r.conns[i].sock.is_none() {
     return r;
   }
-  if (why.len() > 0) {
+  if why.len() > 0 {
     return lost(r, i, why);
   }
-  if (opened) {
+  if opened {
     r = Run { ...r, conns: r.conns.with(i, Conn { ...r.conns[i], tunneled: true, phase: CONNECTING }) };
     r = advance(r, i);
   }
-  if (inner.len() > 0 && r.conns[i].sock.is_some()) {
+  if inner.len() > 0 && r.conns[i].sock.is_some() {
     r = decrypt(r, i, sock, inner);
   }
-  if (ended && r.conns[i].sock.is_some()) {
+  if ended && r.conns[i].sock.is_some() {
     return closed_by_peer(r, i);
   }
   return r;
@@ -1478,16 +1478,16 @@ function tunnel_events(events: h2.Event[], id: h2.StreamId): (u8[], string, bool
   let opened = false;
   let ended = false;
   for e in events {
-    match (e) {
+    match e {
       h2.Answered(s, resp) => {
-        if (s.number == id.number && resp.status >= 200 && resp.status < 300) {
+        if s.number == id.number && resp.status >= 200 && resp.status < 300 {
           opened = true;
-        } else if (s.number == id.number) {
+        } else if s.number == id.number {
           why = f"the proxy answered CONNECT with status {resp.status}";
         }
       },
       h2.StreamData(s, bytes) => {
-        if (s.number == id.number) {
+        if s.number == id.number {
           inner = inner.concat(bytes);
         }
       },
@@ -1495,7 +1495,7 @@ function tunnel_events(events: h2.Event[], id: h2.StreamId): (u8[], string, bool
         ended = ended || s.number == id.number;
       },
       h2.Reset(s, code) => {
-        if (s.number == id.number) {
+        if s.number == id.number {
           why = f"the proxy reset the tunnel: {h2_reason(code)}";
         }
       },
@@ -1510,7 +1510,7 @@ function tunnel_events(events: h2.Event[], id: h2.StreamId): (u8[], string, bool
 
 // The bytes of the response, below TLS.
 function plain_in(own r: Run, i: i32, data: u8[]): Run {
-  if (r.conns[i].h2.is_some()) {
+  if r.conns[i].h2.is_some() {
     return h2_in(r, i, data);
   }
   return received(r, i, data);
@@ -1522,32 +1522,32 @@ function decrypt(own r: Run, i: i32, sock: Socket, got: u8[]): Run {
   let Some(session) = c.tls else {
     return r;
   };
-  match (session.read(got, clock.now())) {
+  match session.read(got, clock.now()) {
     Ok(step) => {
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, tls: Some(step.session) }) };
-      if (c.phase == HANDSHAKE) {
+      if c.phase == HANDSHAKE {
         return shaken(r, i, step);
       }
-      if (step.output.len() > 0) {
+      if step.output.len() > 0 {
         let then = phase_after(r.conns[i]);
         r = wire(r, i, step.output, then);
-        if (r.conns[i].sock.is_none()) {
+        if r.conns[i].sock.is_none() {
           return r;
         }
       }
-      if (step.data.len() > 0) {
+      if step.data.len() > 0 {
         r = plain_in(r, i, step.data);
       }
-      if (step.closed && r.conns[i].sock.is_some() && (r.conns[i].phase == READING || r.conns[i].phase == H2)) {
+      if step.closed && r.conns[i].sock.is_some() && (r.conns[i].phase == READING || r.conns[i].phase == H2) {
         return closed_by_peer(r, i);
       }
       return r;
     },
     Err(f) => {
-      if (f.alert.len() > 0) {
+      if f.alert.len() > 0 {
         let then = phase_after(r.conns[i]);
         r = wire(r, i, f.alert, then);
-        if (r.conns[i].sock.is_none()) {
+        if r.conns[i].sock.is_none() {
           return r;
         }
       }
@@ -1558,7 +1558,7 @@ function decrypt(own r: Run, i: i32, sock: Socket, got: u8[]): Run {
 
 // The phase of `c` after the bytes that it sends now.
 function phase_after(c: Conn): i32 {
-  if (c.phase == SENDING) {
+  if c.phase == SENDING {
     return c.then;
   }
   return c.phase;
@@ -1567,12 +1567,12 @@ function phase_after(c: Conn): i32 {
 // Writes the TLS records that the session with a proxy gives back after
 // the handshake, such as a key update. It gives the error, or None.
 function answer(sock: Socket, records: u8[]): Option[string] {
-  if (records.len() == 0) {
+  if records.len() == 0 {
     return None;
   }
-  match (net.write_rest(sock, records)) {
+  match net.write_rest(sock, records) {
     Ok(rest) => {
-      if (rest.len() > 0) {
+      if rest.len() > 0 {
         return Some("the socket did not take a TLS record");
       }
     },
@@ -1590,23 +1590,23 @@ function shaken(own r: Run, i: i32, step: client.Step): Run {
   let Some(session) = c.tls else {
     return r;
   };
-  if (step.closed) {
+  if step.closed {
     return lost(r, i, "connection closed during the TLS handshake");
   }
-  if (!session.connected()) {
-    if (step.output.len() == 0) {
+  if !session.connected() {
+    if step.output.len() == 0 {
       return r;
     }
     return wire(r, i, step.output, HANDSHAKE);
   }
-  if (step.output.len() > 0) {
+  if step.output.len() > 0 {
     r = wire(r, i, step.output, CONNECTING);
-    if (r.conns[i].sock.is_none()) {
+    if r.conns[i].sock.is_none() {
       return r;
     }
   }
   r = opened(r, i);
-  if (step.data.len() > 0 && r.conns[i].sock.is_some()) {
+  if step.data.len() > 0 && r.conns[i].sock.is_some() {
     r = plain_in(r, i, step.data);
   }
   return r;
@@ -1614,16 +1614,16 @@ function shaken(own r: Run, i: i32, step: client.Step): Run {
 
 function received(own r: Run, i: i32, got: u8[]): Run {
   let c = r.conns[i];
-  let buf = if (c.buf.len() == 0) { got } else { c.buf.concat(got) };
-  let first = if (c.first == 0) { clock.monotonic_nanos() } else { c.first };
-  match (report.frame(buf, r.job.o.method, false)) {
+  let buf = if c.buf.len() == 0 { got } else { c.buf.concat(got) };
+  let first = if c.first == 0 { clock.monotonic_nanos() } else { c.first };
+  match report.frame(buf, r.job.o.method, false) {
     report.Done(reply) => {
       r = seen_h1(r, buf, false);
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, first: first }) };
       return complete(r, i, reply, reply.keep_alive && reply.len == buf.len());
     },
     report.Partial => {
-      let seen = if (c.first == 0 && !has_body_data(buf)) { 0 } else { first };
+      let seen = if c.first == 0 && !has_body_data(buf) { 0 } else { first };
       return Run { ...r, conns: r.conns.with(i, Conn { ...c, buf: buf, first: seen }) };
     },
     report.Bad(why) => {
@@ -1643,7 +1643,7 @@ function has_body_data(buf: u8[]): bool {
 // incomplete.
 function ended(own r: Run, i: i32): Run {
   let buf = r.conns[i].buf;
-  match (report.frame(buf, r.job.o.method, true)) {
+  match report.frame(buf, r.job.o.method, true) {
     report.Done(reply) => {
       return complete(seen_h1(r, buf, true), i, reply, false);
     },
@@ -1660,9 +1660,9 @@ function ended(own r: Run, i: i32): Run {
 function response_of(r: Run, status: i32, started: i64, sent: i64, first: i64, bytes: i64, c: Conn, url: options.Origin): report.Response {
   let now = clock.monotonic_nanos();
   let o = r.job.o;
-  let first_byte = if (bytes > 0 && first > 0) { first - sent } else { -1 };
-  let due = if (o.correct && r.job.plan.timed()) { started - r.job.start } else { -1 };
-  let text = if (o.db_url.len() > 0) { uri_of(r, url) } else { "" };
+  let first_byte = if bytes > 0 && first > 0 { first - sent } else { -1 };
+  let due = if o.correct && r.job.plan.timed() { started - r.job.start } else { -1 };
+  let text = if o.db_url.len() > 0 { uri_of(r, url) } else { "" };
   return report.Response { status: status, latency: now - started, first_byte: first_byte, bytes: bytes, dialup: c.dialup, lookup: c.lookup, sent: sent - r.job.start, due: due, ended: now - r.job.start, url: text };
 }
 
@@ -1679,13 +1679,13 @@ function counted(own r: Run, done: report.Response): Run {
 // response with a Location field sends the request again to that location.
 function complete(own r: Run, i: i32, reply: report.Reply, keep: bool): Run {
   let o = r.job.o;
-  if (o.redirects > 0 && reply.location.len() > 0) {
+  if o.redirects > 0 && reply.location.len() > 0 {
     return redirect(r, i, reply.location, keep);
   }
   let c = r.conns[i];
   let done = response_of(r, reply.status, c.started, c.sent, c.first, reply.body, c, c.url);
   r = counted(Run { ...r, busy: r.busy - 1 }, done);
-  if (!keep || !o.keep_alive) {
+  if !keep || !o.keep_alive {
     r = shut(r, i);
   }
   return begin(r, i);
@@ -1696,19 +1696,19 @@ function complete(own r: Run, i: i32, reply: report.Reply, keep: bool): Run {
 // open.
 function redirect(own r: Run, i: i32, location: string, keep: bool): Run {
   let c = r.conns[i];
-  if (c.hops >= r.job.o.redirects) {
+  if c.hops >= r.job.o.redirects {
     return fail(r, i, "Redirection limit has reached");
   }
-  let at = match (options.origin(location, c.at)) {
+  let at = match options.origin(location, c.at) {
     Ok(a) => a,
     Err(why) => {
       return fail(r, i, why);
     },
   };
   let none: u8[] = [];
-  let request = if (r.fixed && same_peer(at, r.job.o.origin()) && at.target == r.job.o.target) { r.request } else { hop_request(r, c.url, at, c.body, c.pick) };
+  let request = if r.fixed && same_peer(at, r.job.o.origin()) && at.target == r.job.o.target { r.request } else { hop_request(r, c.url, at, c.body, c.pick) };
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, at: at, hops: c.hops + 1, buf: none, request: request }) };
-  if (keep && r.job.o.keep_alive && same_peer(at, c.peer)) {
+  if keep && r.job.o.keep_alive && same_peer(at, c.peer) {
     return seal(r, i, request, READING);
   }
   r = shut(r, i);
@@ -1718,7 +1718,7 @@ function redirect(own r: Run, i: i32, location: string, keep: bool): Run {
 // The connection `i` failed: its request of HTTP/1 fails, or the requests
 // in flight on it of HTTP/2.
 function lost(own r: Run, i: i32, why: string): Run {
-  if (r.h2 || r.h3) {
+  if r.h2 || r.h3 {
     return multiplexed_lost(r, i, why);
   }
   return fail(r, i, why);
@@ -1751,14 +1751,14 @@ function shut(own r: Run, i: i32): Run {
 // connect counts in `busy` until the connection is open or fails.
 function begin_h2(own r: Run, i: i32): Run {
   let c = r.conns[i];
-  if (c.h2.is_some()) {
+  if c.h2.is_some() {
     return h2_fill(r, i);
   }
-  if (c.sock.is_some()) {
+  if c.sock.is_some() {
     return r;
   }
   let now = clock.monotonic_nanos();
-  if (r.issued >= r.limit || r.deadline > 0 && now >= r.deadline) {
+  if r.issued >= r.limit || r.deadline > 0 && now >= r.deadline {
     return r;
   }
   let at = r.job.o.origin();
@@ -1778,7 +1778,7 @@ function h2_opened(own r: Run, i: i32): Run {
   let c = r.conns[i];
   r = Run { ...r, busy: r.busy - 1, conns: r.conns.with(i, Conn { ...c, h2: Some(start.conn), phase: H2, open: true }) };
   r = seal(r, i, start.output, H2);
-  if (r.conns[i].sock.is_none()) {
+  if r.conns[i].sock.is_none() {
     return r;
   }
   return h2_fill(r, i);
@@ -1789,11 +1789,11 @@ function h2_opened(own r: Run, i: i32): Run {
 function h2_fill(own r: Run, i: i32): Run {
   let out: u8[] = [];
   let p = r.job.o.parallel;
-  while (r.conns[i].streams.len() < p) {
+  while r.conns[i].streams.len() < p {
     let Some(conn) = r.conns[i].h2 else {
       return r;
     };
-    if (conn.going_away() || conn.closed()) {
+    if conn.going_away() || conn.closed() {
       break;
     }
     let (checked, due) = due_now(r, i);
@@ -1805,12 +1805,12 @@ function h2_fill(own r: Run, i: i32): Run {
     r = opened;
     out = out.concat(bytes);
   }
-  if (out.len() > 0) {
+  if out.len() > 0 {
     r = seal(r, i, out, H2);
   }
   let c = r.conns[i];
   if let Some(conn) = c.h2 {
-    if (c.streams.len() == 0 && (conn.going_away() || conn.closed())) {
+    if c.streams.len() == 0 && (conn.going_away() || conn.closed()) {
       r = shut(r, i);
       return Run { ...r, ready: r.ready.append(i) };
     }
@@ -1840,7 +1840,7 @@ function h2_request(own r: Run, i: i32, due: i64): (Run, u8[]) {
   let Some(id) = asked else {
     return (Run { ...r, issued: r.issued - 1 }, none);
   };
-  let started = if (o.correct) { due } else { now };
+  let started = if o.correct { due } else { now };
   let s = Stream { id: id.number as i64, started: started, sent: now, first: 0, url: at };
   if let Some(t) = o.timeout {
     r = Run { ...r, check: earlier(r.check, now + t.as_nanos()) };
@@ -1855,7 +1855,7 @@ function h2_request(own r: Run, i: i32, due: i64): (Run, u8[]) {
 function outgoing_for(r: Run, i: i32, at: options.Origin, chosen: u8[]): http.Outgoing {
   let o = r.job.o;
   let f = fields_for(r, at, chosen);
-  if (o.absolute_form(at)) {
+  if o.absolute_form(at) {
     for p in o.proxy_headers {
       f = fields.insert(f, p.name, p.value);
     }
@@ -1864,9 +1864,9 @@ function outgoing_for(r: Run, i: i32, at: options.Origin, chosen: u8[]): http.Ou
   for x in f {
     hm = hm.append(x.name, x.value);
   }
-  let place = if (o.absolute_form(at)) { o.address(at, r.conns[i].pick) } else { (at.host, at.port) };
+  let place = if o.absolute_form(at) { o.address(at, r.conns[i].pick) } else { (at.host, at.port) };
   let authority = options.authority(options.Origin { ...at, host: place.0, port: place.1 });
-  let scheme = if (r.h3) { "https" } else { at.scheme };
+  let scheme = if r.h3 { "https" } else { at.scheme };
   return http.Outgoing { ...http.outgoing(o.method, scheme, authority, at.target), headers: hm, body: chosen };
 }
 
@@ -1876,7 +1876,7 @@ function outgoing_for(r: Run, i: i32, at: options.Origin, chosen: u8[]): http.Ou
 function first_data(streams: Stream[], received: (i64) => i32, now: i64): Stream[] {
   let out = streams;
   for k in 0..streams.len() {
-    if (streams[k].first == 0 && received(streams[k].id) > 0) {
+    if streams[k].first == 0 && received(streams[k].id) > 0 {
       out = out.with(k, Stream { ...streams[k], first: now });
     }
   }
@@ -1894,15 +1894,15 @@ function h2_in(own r: Run, i: i32, data: u8[]): Run {
   let now = clock.monotonic_nanos();
   let streams = first_data(c.streams, (id: i64): i32 => step.conn.received(h2.StreamId { number: id as i32 }), now);
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(step.conn), streams: streams }) };
-  if (step.output.len() > 0) {
+  if step.output.len() > 0 {
     r = seal(r, i, step.output, H2);
-    if (r.conns[i].sock.is_none()) {
+    if r.conns[i].sock.is_none() {
       return r;
     }
   }
   for e in step.events {
     r = h2_event(r, i, e, now);
-    if (r.conns[i].sock.is_none()) {
+    if r.conns[i].sock.is_none() {
       return r;
     }
   }
@@ -1910,7 +1910,7 @@ function h2_in(own r: Run, i: i32, data: u8[]): Run {
 }
 
 function h2_event(own r: Run, i: i32, e: h2.Event, now: i64): Run {
-  match (e) {
+  match e {
     h2.Answered(id, resp) => {
       return stream_done(r, i, id.number as i64, resp, now, options.HTTP_2);
     },
@@ -1918,7 +1918,7 @@ function h2_event(own r: Run, i: i32, e: h2.Event, now: i64): Run {
       return stream_failed(r, i, id.number as i64, f"stream error received: {h2_reason(code)}");
     },
     h2.GoAway(code) => {
-      if (code != 0) {
+      if code != 0 {
         return multiplexed_lost(r, i, f"connection error received: {h2_reason(code)}");
       }
       return r;
@@ -1935,7 +1935,7 @@ function h2_event(own r: Run, i: i32, e: h2.Event, now: i64): Run {
 // The name of an error code of HTTP/2, as the h2 crate writes it.
 function h2_reason(code: i32): string {
   let names = ["not a result of an error", "unspecific protocol error detected", "unexpected internal error encountered", "flow-control protocol violated", "settings ACK not received in timely manner", "received frame when stream half-closed", "frame with invalid size", "refused stream before processing any application logic", "stream no longer needed", "unable to maintain the header compression context", "connection established in response to a CONNECT request was reset or abnormally closed", "detected excessive load generating behavior", "security properties do not meet minimum requirements", "endpoint requires HTTP/1.1"];
-  if (code >= 0 && code < names.len()) {
+  if code >= 0 && code < names.len() {
     return names[code];
   }
   return f"unknown reason code {code}";
@@ -1943,7 +1943,7 @@ function h2_reason(code: i32): string {
 
 function stream_at(c: Conn, id: i64): i32 {
   for k in 0..c.streams.len() {
-    if (c.streams[k].id == id) {
+    if c.streams[k].id == id {
       return k;
     }
   }
@@ -1953,7 +1953,7 @@ function stream_at(c: Conn, id: i64): i32 {
 function without(streams: Stream[], k: i32): Stream[] {
   let out: Stream[] = [];
   for j in 0..streams.len() {
-    if (j != k) {
+    if j != k {
       out = out.append(streams[j]);
     }
   }
@@ -1966,14 +1966,14 @@ function without(streams: Stream[], k: i32): Stream[] {
 function stream_done(own r: Run, i: i32, id: i64, resp: HttpResponse, now: i64, http: i32): Run {
   let c = r.conns[i];
   let k = stream_at(c, id);
-  if (k < 0) {
+  if k < 0 {
     return r;
   }
   let s = c.streams[k];
   let bytes = resp.body_len() as i64;
   // A body that came whole in one read has its first byte in that read.
-  let first = if (s.first == 0) { now } else { s.first };
-  if (r.job.o.debug) {
+  let first = if s.first == 0 { now } else { s.first };
+  if r.job.o.debug {
     r = Run { ...r, seen: Some(Seen { status: resp.status, http: http, fields: fields_of(resp.headers), body: resp.body_bytes() }) };
   }
   let done = response_of(r, resp.status, s.started, s.sent, first, bytes, c, s.url);
@@ -1984,7 +1984,7 @@ function stream_done(own r: Run, i: i32, id: i64, resp: HttpResponse, now: i64, 
 function stream_failed(own r: Run, i: i32, id: i64, why: string): Run {
   let c = r.conns[i];
   let k = stream_at(c, id);
-  if (k < 0) {
+  if k < 0 {
     return r;
   }
   return Run { ...r, busy: r.busy - 1, tally: r.tally.error(why), conns: r.conns.with(i, Conn { ...c, streams: without(c.streams, k) }) };
@@ -1995,10 +1995,10 @@ function stream_failed(own r: Run, i: i32, id: i64, why: string): Run {
 // again.
 function multiplexed_lost(own r: Run, i: i32, why: string): Run {
   let c = r.conns[i];
-  if (!c.open) {
+  if !c.open {
     // An opening connection counts in `busy`.
     r = Run { ...r, busy: r.busy - 1 };
-    if (r.issued < r.limit) {
+    if r.issued < r.limit {
       r = Run { ...r, issued: r.issued + 1, tally: r.tally.error(why) };
     }
   } else {
@@ -2021,7 +2021,7 @@ function streams_expire(own r: Run, i: i32, now: i64): (Run, i64) {
   let late: i64[] = [];
   for s in r.conns[i].streams {
     let due = s.sent + t.as_nanos();
-    if (now >= due) {
+    if now >= due {
       late = late.append(s.id);
     } else {
       next = earlier(next, due);
@@ -2041,11 +2041,11 @@ function streams_expire(own r: Run, i: i32, now: i64): (Run, i64) {
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, q: Some(q.abort(id, 268)) }) };
     }
   }
-  if (out.len() > 0) {
+  if out.len() > 0 {
     r = seal(r, i, out, H2);
   }
-  if (late.len() > 0 && r.conns[i].sock.is_some()) {
-    r = if (r.h3) { h3_pump(r, i) } else { h2_fill(r, i) };
+  if late.len() > 0 && r.conns[i].sock.is_some() {
+    r = if r.h3 { h3_pump(r, i) } else { h2_fill(r, i) };
   }
   return (r, next);
 }
@@ -2054,11 +2054,11 @@ function streams_expire(own r: Run, i: i32, now: i64): (Run, i64) {
 // handshake counts in `busy` until the connection takes requests or fails.
 function begin_h3(own r: Run, i: i32): Run {
   let c = r.conns[i];
-  if (c.q.is_some()) {
-    return if (c.open) { h3_fill(r, i) } else { r };
+  if c.q.is_some() {
+    return if c.open { h3_fill(r, i) } else { r };
   }
   let now = clock.monotonic_nanos();
-  if (r.issued >= r.limit || r.deadline > 0 && now >= r.deadline) {
+  if r.issued >= r.limit || r.deadline > 0 && now >= r.deadline {
     return r;
   }
   let at = r.job.o.origin();
@@ -2075,7 +2075,7 @@ function open_h3(own r: Run, i: i32): Run {
   let Ok(to) = addr else {
     return lost(r, i, addr.err().unwrap_or("no address"));
   };
-  let any = if (to.ip.is_v4()) { net.ipv4_unspecified() } else { net.ipv6_unspecified() };
+  let any = if to.ip.is_v4() { net.ipv4_unspecified() } else { net.ipv6_unspecified() };
   let opened = net.udp_socket(net.socket_addr(any, 0));
   let Ok(sock) = opened else {
     return lost(r, i, os_error(opened.err().unwrap_or(net.Other(0))));
@@ -2086,13 +2086,13 @@ function open_h3(own r: Run, i: i32): Run {
     return lost(r, i, os_error(e));
   }
   let base = h3q.transport(quic.config([]).client_side(at.host, r.job.roots));
-  let cfg = if (r.job.o.insecure) { base.without_verification() } else { base };
-  match (quic.client(cfg, rand.bytes(quic.client_entropy(cfg)), clock.instant(), clock.now())) {
+  let cfg = if r.job.o.insecure { base.without_verification() } else { base };
+  match quic.client(cfg, rand.bytes(quic.client_entropy(cfg)), clock.instant(), clock.now()) {
     Ok(q) => {
       let fd = sock.fd;
       r.drv.watch(fd, 1);
       let by_fd = r.by_fd;
-      while (by_fd.len() <= fd) {
+      while by_fd.len() <= fd {
         by_fd = by_fd.append(-1);
       }
       let now = clock.monotonic_nanos();
@@ -2116,7 +2116,7 @@ function h3_read(own r: Run, i: i32, sock: Socket): Run {
   let buf = __alloc_u8(65536);
   let cur = h;
   for _ in 0..64 {
-    match (net.recv(sock, buf)) {
+    match net.recv(sock, buf) {
       Ok(n) => {
         cur = cur.receive(buf[0:n], clock.instant());
       },
@@ -2160,7 +2160,7 @@ function h3_pump(own r: Run, i: i32): Run {
   let events = h.events;
   let cur = h.events_taken();
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, q: Some(cur) }) };
-  if (!c.open && cur.ready()) {
+  if !c.open && cur.ready() {
     r = with_dialup(r, i);
     r = Run { ...r, busy: r.busy - 1, conns: r.conns.with(i, Conn { ...r.conns[i], open: true, phase: H3 }) };
   }
@@ -2168,22 +2168,22 @@ function h3_pump(own r: Run, i: i32): Run {
   r = Run { ...r, conns: r.conns.with(i, Conn { ...r.conns[i], streams: first_data(r.conns[i].streams, (id: i64): i32 => cur.received(id), now) }) };
   for e in events {
     r = h3_event(r, i, e, now);
-    if (r.conns[i].sock.is_none()) {
+    if r.conns[i].sock.is_none() {
       return r;
     }
   }
-  if (cur.done()) {
+  if cur.done() {
     let why = if let Some(close) = cur.quic().closed_with() { f"HTTP/3: the connection closed with code {close.code} {close.reason}" } else { "HTTP/3: the connection closed" };
     return multiplexed_lost(r, i, why.trim());
   }
-  if (r.conns[i].open) {
+  if r.conns[i].open {
     return h3_fill(r, i);
   }
   return r;
 }
 
 function h3_event(own r: Run, i: i32, e: h3q.Event, now: i64): Run {
-  match (e) {
+  match e {
     h3q.Responded(id, resp) => {
       return stream_done(r, i, id, resp, now, options.HTTP_3);
     },
@@ -2204,7 +2204,7 @@ function h3_event(own r: Run, i: i32, e: h3q.Event, now: i64): Run {
 function h3_fill(own r: Run, i: i32): Run {
   let p = r.job.o.parallel;
   let added = false;
-  while (r.conns[i].streams.len() < p) {
+  while r.conns[i].streams.len() < p {
     let (checked, due) = due_now(r, i);
     r = checked;
     let Some(at_due) = due else {
@@ -2212,12 +2212,12 @@ function h3_fill(own r: Run, i: i32): Run {
     };
     let (asked, ok) = h3_request(r, i, at_due);
     r = asked;
-    if (!ok) {
+    if !ok {
       break;
     }
     added = true;
   }
-  if (added) {
+  if added {
     return h3_flush(r, i);
   }
   return r;
@@ -2240,9 +2240,9 @@ function h3_request(own r: Run, i: i32, due: i64): (Run, bool) {
   let Some(h) = c.q else {
     return (Run { ...r, issued: r.issued - 1 }, false);
   };
-  match (h.request(out)) {
+  match h.request(out) {
     Ok(asked) => {
-      let started = if (o.correct) { due } else { now };
+      let started = if o.correct { due } else { now };
       let s = Stream { id: asked.1, started: started, sent: now, first: 0, url: at };
       if let Some(t) = o.timeout {
         r = Run { ...r, check: earlier(r.check, now + t.as_nanos()) };
@@ -2267,7 +2267,7 @@ function h3_timers(own r: Run, now: i64): (Run, i64) {
     let Some(due) = h.deadline() else {
       continue;
     };
-    if (at.cmp(due) >= 0) {
+    if at.cmp(due) >= 0 {
       r = Run { ...r, conns: r.conns.with(i, Conn { ...r.conns[i], q: Some(h.tick(at)) }) };
       r = h3_pump(r, i);
     }
@@ -2284,7 +2284,7 @@ function h3_timers(own r: Run, now: i64): (Run, i64) {
 // of the error and its number.
 function os_error(e: net.NetError): string {
   let n = e.errno();
-  if (n > 0) {
+  if n > 0 {
     return e.message() + f" (os error {n})";
   }
   return e.message();
@@ -2302,13 +2302,13 @@ function fields_of(h: HeaderMap): fields.Field[] {
 
 // With --debug, keeps the response of HTTP/1 at the start of `buf`.
 function seen_h1(own r: Run, buf: u8[], eof: bool): Run {
-  if (!r.job.o.debug) {
+  if !r.job.o.debug {
     return r;
   }
   let limits = http.HttpLimits { ...http.limits(), body: 1 << 30 };
-  match (http.parse_response_framed(buf, r.job.o.method, eof, limits)) {
+  match http.parse_response_framed(buf, r.job.o.method, eof, limits) {
     http.Complete(f) => {
-      let version = if (buf.len() > 8 && buf[7] == 48 as u8) { options.HTTP_10 } else { options.HTTP_11 };
+      let version = if buf.len() > 8 && buf[7] == 48 as u8 { options.HTTP_10 } else { options.HTTP_11 };
       return Run { ...r, seen: Some(Seen { status: f.response.status, http: version, fields: fields_of(f.response.headers), body: f.response.body_bytes() }) };
     },
     _ => {
@@ -2328,16 +2328,16 @@ function debug_run(o: options.Options, job: Job): i32 {
   if let Some(aws) = o.aws {
     f = sigv4.sign(aws, o.method, f, at, o.body, clock.now());
   }
-  if (proxied) {
+  if proxied {
     for p in o.proxy_headers {
       f = fields.insert(f, p.name, p.value);
     }
   }
-  if (!h2) {
+  if !h2 {
     f = fields.or_insert(f, "host", options.authority(at));
   }
-  let uri = if (h2 || proxied) { options.text_of(at) } else { at.target };
-  let version = if (proxied) { o.proxy_http } else if (h2) { options.HTTP_2 } else { o.http };
+  let uri = if h2 || proxied { options.text_of(at) } else { at.target };
+  let version = if proxied { o.proxy_http } else if h2 { options.HTTP_2 } else { o.http };
   let text = debug.request_text(o.method, uri, version, f, o.body);
   let one = options.Options { ...o, redirects: 0 };
   let r = drive(started(Job { ...job, o: one, limit: 1, connections: 1, deadline: 0 }));
@@ -2350,13 +2350,13 @@ function debug_run(o: options.Options, job: Job): i32 {
   } else {
     status = 1;
   }
-  if (o.output.len() == 0) {
+  if o.output.len() == 0 {
     let _ = stdout().write(text);
   } else {
     let _ = write_file(o.output, text);
   }
-  if (status != 0) {
-    let why = if (r.tally.errors.len() > 0) { r.tally.errors[0] } else { "no response" };
+  if status != 0 {
+    let why = if r.tally.errors.len() > 0 { r.tally.errors[0] } else { "no response" };
     eprint(f"load: {why}");
   }
   return status;

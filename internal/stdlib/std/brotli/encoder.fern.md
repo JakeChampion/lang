@@ -53,7 +53,7 @@ function put(own w: Writer, value: i32, bits: i32): Writer {
   let used = w.used + bits;
   let at = w.at;
   let bytes = w.bytes;
-  while (used >= 8) {
+  while used >= 8 {
     bytes = write_byte(bytes, at, (acc & 255) as u8);
     at += 1;
     acc >>= 8;
@@ -78,7 +78,7 @@ function literals(own w: Writer, input: [u8], from: i32, to: i32): Writer {
   let at = w.at;
   let bytes = w.bytes;
   let position = from;
-  while (position < to) {
+  while position < to {
     let packed = acc | REVERSE_BYTE[input[position] as i32] as u64 << shift;
     bytes = write_byte(bytes, at, (packed & 255) as u8);
     acc = packed >> 8;
@@ -89,7 +89,7 @@ function literals(own w: Writer, input: [u8], from: i32, to: i32): Writer {
 }
 
 function align(own w: Writer): Writer {
-  if (w.used > 0) {
+  if w.used > 0 {
     let padding = 8 - w.used;
     return put(w, 0, padding);
   }
@@ -127,7 +127,7 @@ function uniform_tree(own w: Writer, length: i32): Writer {
   w = put(w, 0, 2);
   for symbol in [1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15] {
     let bits = 0;
-    if (symbol == length) {
+    if symbol == length {
       bits = 1;
     }
     w = code_length(w, bits);
@@ -138,14 +138,14 @@ function uniform_tree(own w: Writer, length: i32): Writer {
 function repeat_length(own w: Writer, count: i32): Writer {
   let digits: i32[] = [];
   let n = count;
-  while (n > 6) {
+  while n > 6 {
     let extra = (n - 3) % 4;
     digits = digits.append(extra);
     n = (n - extra - 3) / 4 + 2;
   }
   digits = digits.append(n - 3);
   let at = digits.len() - 1;
-  while (at >= 0) {
+  while at >= 0 {
     w = put(code(w, 3, 2), digits[at], 2);
     at -= 1;
   }
@@ -157,10 +157,10 @@ function command_tree(own w: Writer): Writer {
   let space = 32;
   for symbol in [1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10] {
     let length = 0;
-    if (symbol == 9) {
+    if symbol == 9 {
       length = 1;
     }
-    if (symbol == 10 || symbol == 16) {
+    if symbol == 10 || symbol == 16 {
       length = 2;
     }
     w = code_length(w, length);
@@ -183,20 +183,20 @@ function log2(x: i32): i32 {
 
 // The insert length code: the last code whose base is not past `length`.
 function insert_code(length: i32): i32 {
-  if (length < 6) {
+  if length < 6 {
     return length;
   }
-  if (length < 130) {
+  if length < 130 {
     let nbits = log2(length - 2) - 1;
     return (nbits << 1) + (length - 2 >> nbits) + 2;
   }
-  if (length < 2114) {
+  if length < 2114 {
     return log2(length - 66) + 10;
   }
-  if (length < 6210) {
+  if length < 6210 {
     return 21;
   }
-  if (length < 22594) {
+  if length < 22594 {
     return 22;
   }
   return 23;
@@ -204,14 +204,14 @@ function insert_code(length: i32): i32 {
 
 // The copy length code: the last code whose base is not past `length`.
 function copy_code(length: i32): i32 {
-  if (length < 10) {
+  if length < 10 {
     return length - 2;
   }
-  if (length < 134) {
+  if length < 134 {
     let nbits = log2(length - 6) - 1;
     return (nbits << 1) + (length - 6 >> nbits) + 4;
   }
-  if (length < 2118) {
+  if length < 2118 {
     return log2(length - 70) + 12;
   }
   return 23;
@@ -222,7 +222,7 @@ function command(own w: Writer, insert: i32, copy: i32): Writer {
   let cc = copy_code(copy);
   let cell = [2, 3, 6, 4, 5, 8, 7, 9, 10][ic / 8 * 3 + cc / 8];
   let symbol = cell * 64 + ic % 8 * 8 + cc % 8;
-  if (symbol < 320) {
+  if symbol < 320 {
     w = code(w, symbol, 9);
   } else {
     w = code(w, symbol + 320, 10);
@@ -232,9 +232,9 @@ function command(own w: Writer, insert: i32, copy: i32): Writer {
 }
 
 function distance(own w: Writer, value: i32, last: Option[i32]): Writer {
-  match (last) {
+  match last {
     Some(previous) => {
-      if (value == previous) {
+      if value == previous {
         return code(w, 0, 6);
       }
     },
@@ -262,16 +262,16 @@ function hash(input: [u8], at: i32): i32 {
 
 function block(own w: Writer, input: u8[], start: i32, end: i32, last_block: bool): Writer {
   let last_flag = 0;
-  if (last_block) {
+  if last_block {
     last_flag = 1;
   }
   w = put(w, last_flag, 1);
-  if (last_block) {
+  if last_block {
     w = put(w, 0, 1);
   }
   w = put(w, 0, 2);
   w = put(w, end - start - 1, 16);
-  if (!last_block) {
+  if !last_block {
     w = put(w, 0, 1);
   }
   w = put(w, 0, 3);
@@ -285,15 +285,15 @@ function block(own w: Writer, input: u8[], start: i32, end: i32, last_block: boo
   let at = start;
   let anchor = start;
   let last: Option[i32] = None;
-  while (at + 5 <= end) {
+  while at + 5 <= end {
     let slot = hash(input, at);
     let previous = heads[slot] - 1;
     heads = heads.with(slot, at + 1);
     let length = 0;
-    if (previous >= start && at - previous <= 65520) {
+    if previous >= start && at - previous <= 65520 {
       length = __mismatch_bytes(input, previous, input, at, end - at);
     }
-    if (length >= 5) {
+    if length >= 5 {
       w = command(w, at - anchor, length);
       w = literals(w, input, anchor, at);
       w = distance(w, at - previous, last);
@@ -304,7 +304,7 @@ function block(own w: Writer, input: u8[], start: i32, end: i32, last_block: boo
       at += 1;
     }
   }
-  if (anchor < end) {
+  if anchor < end {
     w = command(w, end - anchor, 2);
     w = literals(w, input, anchor, end);
   }
@@ -321,13 +321,13 @@ The encoder splits large inputs into 64 KiB meta-blocks. A zero-length stream ha
 pub function compress(input: u8[]): u8[] {
   let w = Writer { bytes: __alloc_u8(input.len() * 2 + 1024), at: 0, acc: 0, used: 0 };
   w = put(w, 0, 1);
-  if (input.len() == 0) {
+  if input.len() == 0 {
     w = put(w, 3, 2);
   }
   let start = 0;
-  while (start < input.len()) {
+  while start < input.len() {
     let end = start + 65536;
-    if (end > input.len()) {
+    if end > input.len() {
       end = input.len();
     }
     w = block(w, input, start, end, end == input.len());
@@ -335,7 +335,7 @@ pub function compress(input: u8[]): u8[] {
   }
   let encoded = finish(w);
   let raw_size = input.len() + (input.len() + 65535) / 65536 * 3 + 1;
-  if (encoded.len() > raw_size) {
+  if encoded.len() > raw_size {
     return stored(input);
   }
   return encoded;
@@ -352,15 +352,15 @@ function stored(input: [u8]): u8[] {
   let w = Writer { bytes: __alloc_u8(input.len() + (input.len() + 65535) / 65536 * 4 + 16), at: 0, acc: 0, used: 0 };
   w = put(w, 0, 1);
   let start = 0;
-  while (start < input.len()) {
+  while start < input.len() {
     let end = start + 65536;
-    if (end > input.len()) {
+    if end > input.len() {
       end = input.len();
     }
     w = put(w, 0, 3);
     w = put(w, end - start - 1, 16);
     w = align(put(w, 1, 1));
-    while (start < end) {
+    while start < end {
       w = put(w, input[start] as i32, 8);
       start += 1;
     }

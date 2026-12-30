@@ -58,7 +58,7 @@ function signed(state: State, token: string): string {
 
 pub function valid_token(state: State, value: string): bool {
   let parts = value.split(".");
-  if (parts.len() != 2 || parts[0].len() != 24) {
+  if parts.len() != 2 || parts[0].len() != 24 {
     return false;
   }
   let Ok(mac) = hex.decode(parts[1]) else {
@@ -77,14 +77,14 @@ Escape every user value before HTML output. The browser can submit the form with
 <<Render the wall>>=
 pub function document(state: State, req: HttpRequest, notice: string, status: i32): HttpResponse {
   let token = req.cookie("fern-notes").unwrap_or("");
-  if (!valid_token(state, token)) {
+  if !valid_token(state, token) {
     token = signed(state, common.token());
   }
   let entries = state.entries.get();
   let html = "<section class=\"notes-intro app-intro\"><div class=\"eyebrow\"><span>05</span>The hypertext web</div><h1><em>Guestbook.</em></h1>"
     + "<p>Post a public note with an HTML form. The server validates submissions and adds them to an Atom feed.</p>"
     + "<div class=\"tech-chips\"><span>Server-rendered HTML</span><span>POST → 303 → GET</span><span>Signed cookies</span><a href=\"/notes/feed.xml\">Atom feed ↗</a></div></section>";
-  if (notice != "") {
+  if notice != "" {
     html += f"<p class=\"notice\" role=\"status\">{common.escape(notice)}</p>";
   }
   html += "<div class=\"notes-layout\"><form class=\"note-form\" method=\"post\" action=\"/notes/\"><span class=\"eyebrow\">YOUR NOTE</span>"
@@ -93,11 +93,11 @@ pub function document(state: State, req: HttpRequest, notice: string, status: i3
     + "<label for=\"message\">Message</label><textarea id=\"message\" name=\"message\" maxlength=\"600\" rows=\"5\" required placeholder=\"Your message\"></textarea>"
     + "<button class=\"button primary\" type=\"submit\">Post note</button><p class=\"fine-print\">Notes are public. This demo keeps the last 80 notes in server memory and resets on restart.</p></form>"
     + "<section class=\"note-wall\" aria-label=\"Guestbook notes\">";
-  if (entries.len() == 0) {
+  if entries.len() == 0 {
     html += "<article class=\"paper-note seed-note\"><span class=\"note-pin\"></span><p>No notes yet. Add the first one.</p><footer>Fern, in action</footer></article>";
   }
   let at = entries.len() - 1;
-  while (at >= 0) {
+  while at >= 0 {
     let note = entries[at];
     html += f"<article class=\"paper-note\" id=\"note-{note.id}\"><span class=\"note-pin\"></span><p>{common.escape(note.text)}"
       + f"</p><footer>{common.escape(note.name)}<a href=\"#note-{note.id}\" aria-label=\"Link to note\">↗</a></footer></article>";
@@ -119,20 +119,20 @@ A successful POST returns a 303 redirect. A page refresh then repeats only GET.
 ```fern
 <<Validate and redirect>>=
 pub function post(state: State, req: HttpRequest): HttpResponse {
-  match (form.parse(req)) {
+  match form.parse(req) {
     Ok(fields) => {
       let token = fields.get("token").unwrap_or("");
-      if (token != req.cookie("fern-notes").unwrap_or("") || !valid_token(state, token)) {
+      if token != req.cookie("fern-notes").unwrap_or("") || !valid_token(state, token) {
         return document(state, req, "This form expired. Please submit the new form below.", 403);
       }
       let name = fields.get("name").unwrap_or("").trim();
       let text = fields.get("message").unwrap_or("").trim();
-      if (name.len() < 1 || name.codepoint_count() > 48 || text.len() < 1 || text.codepoint_count() > 600) {
+      if name.len() < 1 || name.codepoint_count() > 48 || text.len() < 1 || text.codepoint_count() > 600 {
         return document(state, req, "Please use a name of 48 characters and a note of 600 characters or fewer.", 422);
       }
       for point in (name + text).chars() {
         let c = point as i32;
-        if (c < 32 && c != 9 && c != 10 && c != 13 || c == 65534 || c == 65535) {
+        if c < 32 && c != 9 && c != 10 && c != 13 || c == 65534 || c == 65535 {
           return document(state, req, "Please remove unsupported characters from your name or note.", 422);
         }
       }
@@ -140,13 +140,13 @@ pub function post(state: State, req: HttpRequest): HttpResponse {
       let now = clock.unix_millis();
       let entries = state.entries.get();
       for recent in entries {
-        if (recent.author_key == author_key && now - recent.timestamp < 3000) {
+        if recent.author_key == author_key && now - recent.timestamp < 3000 {
           return document(state, req, "Give your last note a moment to settle, then try again.", 429);
         }
       }
       let note = Note { name: name, text: text, timestamp: now, id: common.token(), author_key: author_key };
       entries = entries.append(note);
-      if (entries.len() > 80) {
+      if entries.len() > 80 {
         entries = entries.drop(1);
       }
       state.entries.set(entries);
@@ -168,7 +168,7 @@ Public note identifiers do not expose the form token. Feed dates use RFC 3339.
 <<Publish an Atom feed>>=
 pub function feed(state: State): HttpResponse {
   let entries = state.entries.get();
-  let updated_ms = if (entries.len() > 0) { entries[entries.len() - 1].timestamp } else { state.started_ms };
+  let updated_ms = if entries.len() > 0 { entries[entries.len() - 1].timestamp } else { state.started_ms };
   let updated = time.timestamp_from_unix(updated_ms / 1000).format_rfc3339();
   let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><id>urn:fern:guestbook</id><title>The Fern guestbook</title><author><name>Fern community</name></author><updated>" + updated + "</updated>";
   for note in entries {

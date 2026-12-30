@@ -145,11 +145,11 @@ function char_key(fs: Fonts, w: i32, cp: i32): i64 {
 // The id of the font for the code point `cp` in the face `w`: `w` when the
 // face has it or no covered font has it, or else the id of a fallback font.
 function face_of(fs: Fonts, w: i32, cp: i32): i32 {
-  if (cp < 32 || font(fs, w).glyph(cp) != 0) {
+  if cp < 32 || font(fs, w).glyph(cp) != 0 {
     return w;
   }
   if let Some(at) = fs.more.by_char.get(char_key(fs, w, cp)) {
-    if (at >= 0) {
+    if at >= 0 {
       return FALLBACK + at;
     }
   }
@@ -163,11 +163,11 @@ pub function (fs: Fonts) covering(w: i32, s: string, find: (i32, i32) => fonts.F
   let out = fs;
   let cs = chars_of(s);
   let i = 0;
-  while (i < cs.len()) {
+  while i < cs.len() {
     let end = emoji_end(cs, i);
-    if (end > i) {
+    if end > i {
       out = covered_emoji(out, w, cs, i, end, find);
-      if (emoji_font(out, w, cs, i) >= 0) {
+      if emoji_font(out, w, cs, i) >= 0 {
         i = end;
         continue;
       }
@@ -185,17 +185,17 @@ pub function system_fallbacks(ctx: usize, family: string): (i32, i32) => fonts.F
 }
 
 function covered(fs: Fonts, w: i32, cp: i32, find: (i32, i32) => fonts.Found[]): Fonts {
-  if (!has(fs) || cp < 32 || shape.default_ignorable(cp) || font(fs, w).glyph(cp) != 0) {
+  if !has(fs) || cp < 32 || shape.default_ignorable(cp) || font(fs, w).glyph(cp) != 0 {
     return fs;
   }
   let key = char_key(fs, w, cp);
-  if (fs.more.by_char.get(key).is_some()) {
+  if fs.more.by_char.get(key).is_some() {
     return fs;
   }
   // A loaded font that has the character comes before the source.
   let more = fs.more;
   let at = first_with(more, cp);
-  if (at < 0) {
+  if at < 0 {
     let (next, found) = from_files(more, find(weight_of(fs, w), cp), cp);
     more = next;
     at = found;
@@ -206,7 +206,7 @@ function covered(fs: Fonts, w: i32, cp: i32, find: (i32, i32) => fonts.Found[]):
 // The index of the first loaded font that has the code point `cp`, or -1.
 function first_with(more: Fallback, cp: i32): i32 {
   for i in 0..more.faces.len() {
-    if (more.faces[i].glyph(cp) != 0) {
+    if more.faces[i].glyph(cp) != 0 {
       return i;
     }
   }
@@ -220,7 +220,7 @@ function from_files(more: Fallback, found: fonts.Found[], cp: i32): (Fallback, i
   for f in found {
     let (next, at) = loaded_font(out, f);
     out = next;
-    if (at >= 0 && out.faces[at].glyph(cp) != 0) {
+    if at >= 0 && out.faces[at].glyph(cp) != 0 {
       return (out, at);
     }
   }
@@ -232,7 +232,7 @@ function from_files(more: Fallback, found: fonts.Found[], cp: i32): (Fallback, i
 function loaded_font(more: Fallback, found: fonts.Found): (Fallback, i32) {
   let name = found.path + "#" + found.index.to_string() + "@" + found.weight.to_string();
   for i in 0..more.names.len() {
-    if (more.names[i] == name) {
+    if more.names[i] == name {
       return (more, i);
     }
   }
@@ -293,7 +293,7 @@ struct Files { paths: string[], parsed: Option[truetype.Font][] }
 function parsed_file(files: Files, f: fonts.Found, read: (string) => u8[]): (Files, Option[truetype.Font]) {
   let key = f.path + "#" + f.index.to_string();
   let at = place(files.paths, key);
-  if (at >= 0) {
+  if at >= 0 {
     return (files, files.parsed[at]);
   }
   let font = truetype.parse_index(read(f.path), f.index);
@@ -303,7 +303,7 @@ function parsed_file(files: Files, f: fonts.Found, read: (string) => u8[]): (Fil
 // The index of `path` in `paths`, or -1.
 function place(paths: string[], path: string): i32 {
   for i in 0..paths.len() {
-    if (paths[i] == path) {
+    if paths[i] == path {
       return i;
     }
   }
@@ -331,10 +331,10 @@ function has(fs: Fonts): bool {
 
 // The face `w`, or the fallback font of the id `w`.
 function font(fs: Fonts, w: i32): truetype.Font {
-  if (w >= FALLBACK) {
+  if w >= FALLBACK {
     return fs.more.faces[w - FALLBACK];
   }
-  if (w >= 0 && w < fs.faces.len()) {
+  if w >= 0 && w < fs.faces.len() {
     return fs.faces[w];
   }
   return fs.faces[0];
@@ -343,7 +343,7 @@ function font(fs: Fonts, w: i32): truetype.Font {
 // The ascent above the baseline and the descent below it, in pixels, for
 // text of `px` pixels to the em.
 pub function ascent(fs: Fonts, w: i32, px: i32): i32 {
-  if (!has(fs)) {
+  if !has(fs) {
     return px;
   }
   let f = font(fs, w);
@@ -351,7 +351,7 @@ pub function ascent(fs: Fonts, w: i32, px: i32): i32 {
 }
 
 pub function descent(fs: Fonts, w: i32, px: i32): i32 {
-  if (!has(fs)) {
+  if !has(fs) {
     return px / 4;
   }
   let f = font(fs, w);
@@ -397,7 +397,7 @@ pub function face_for(fs: Fonts, weight: i32): i32 {
 // the face of `face_for` when `fs` has no face for italic text.
 pub function italic_for(fs: Fonts, weight: i32): i32 {
   let at = nearest(fs, weight, true);
-  if (at < 0) {
+  if at < 0 {
     return face_for(fs, weight);
   }
   return at;
@@ -410,7 +410,7 @@ function nearest(fs: Fonts, weight: i32, slanted: bool): i32 {
   let far = 1 << 20;
   for i in 0..fs.weights.len().min(fs.slanted.len()) {
     let d = (fs.weights[i] - weight).abs();
-    if (fs.slanted[i] == slanted && d < far) {
+    if fs.slanted[i] == slanted && d < far {
       far = d;
       best = i;
     }
@@ -445,21 +445,21 @@ function pens(fs: Fonts, w: i32, px: i32, track: i32, s: string): Pens {
   let prev = -1;
   let prev_id = -1;
   let i = 0;
-  while (i < cs.len()) {
+  while i < cs.len() {
     let (end, run_id, script) = run_end(fs, w, cs, i);
-    if (end == i && shape.default_ignorable(cs[i] as i32)) {
+    if end == i && shape.default_ignorable(cs[i] as i32) {
       i += 1;
       continue;
     }
-    let id = if (end > i) { run_id } else { mark_face(fs, w, cs[i], prev_id) };
+    let id = if end > i { run_id } else { mark_face(fs, w, cs[i], prev_id) };
     let f = font(fs, id);
-    if (end > i) {
+    if end > i {
       p = shaped_run(p, f, id, px, cs, i, end, script);
       prev = -1;
       i = end;
     } else {
       let g = f.glyph(cs[i] as i32);
-      let kern = if (prev >= 0 && id == prev_id) { f.kerning(prev, g) } else { 0 };
+      let kern = if prev >= 0 && id == prev_id { f.kerning(prev, g) } else { 0 };
       p = placed(p, f, id, px, g, kern);
       prev = g;
       i += 1;
@@ -475,7 +475,7 @@ function pens(fs: Fonts, w: i32, px: i32, track: i32, s: string): Pens {
 function placed(own p: Pens, f: truetype.Font, id: i32, px: i32, g: i32, kern: i32): Pens {
   let scale = px as f64 / (f.units_per_em as f64);
   let x = p.pen + kern as f64 * scale;
-  let advance = if (f.glyph_class(g) == 3) { 0.0 } else { f.advance(g) as f64 * scale };
+  let advance = if f.glyph_class(g) == 3 { 0.0 } else { f.advance(g) as f64 * scale };
   return pen_glyph(p, id, g, x, 0.0, x + advance);
 }
 
@@ -491,29 +491,29 @@ function pen_glyph(own p: Pens, id: i32, g: i32, x: f64, y: f64, next: f64): Pen
 // can hold marks and joiners, and it holds at least one letter.
 function run_end(fs: Fonts, w: i32, cs: char[], i: i32): (i32, i32, string) {
   let sequence = emoji_end(cs, i);
-  if (sequence > i) {
+  if sequence > i {
     let colors = emoji_font(fs, w, cs, i);
-    if (colors >= 0) {
+    if colors >= 0 {
       return (sequence, colors, "DFLT");
     }
   }
   let (id, script) = run_font(fs, w, cs, i);
   let k = i;
   let letters = 0;
-  while (id >= 0 && k < cs.len() && in_run(cs[k], script) && run_face(fs, w, cs[k], id, script)) {
-    letters += if (letter_script(cs[k]) == script) { 1 } else { 0 };
+  while id >= 0 && k < cs.len() && in_run(cs[k], script) && run_face(fs, w, cs[k], id, script) {
+    letters += if letter_script(cs[k]) == script { 1 } else { 0 };
     k += 1;
   }
-  return if (letters > 0) { (k, id, script) } else { (i, -1, "") };
+  return if letters > 0 { (k, id, script) } else { (i, -1, "") };
 }
 
 // The font and the script of the first letter of the characters from
 // `cs[i]` that can be in a run, or -1 and "".
 function run_font(fs: Fonts, w: i32, cs: char[], i: i32): (i32, string) {
   let j = i;
-  while (j < cs.len() && (in_run(cs[j], "arab") || in_run(cs[j], "deva") || block_script(cs[j]) != "")) {
+  while j < cs.len() && (in_run(cs[j], "arab") || in_run(cs[j], "deva") || block_script(cs[j]) != "") {
     let script = letter_script(cs[j]);
-    if (script != "") {
+    if script != "" {
       return (face_of(fs, w, cs[j] as i32), script);
     }
     j += 1;
@@ -525,17 +525,17 @@ function run_font(fs: Fonts, w: i32, cs: char[], i: i32): (i32, string) {
 // letter that joins, the tag of block_script for a character that is not a
 // mark, or "".
 function letter_script(c: char): string {
-  if (arabic(c) && unicode.joining_type(c) != JT_T) {
+  if arabic(c) && unicode.joining_type(c) != JT_T {
     return "arab";
   }
-  return if (c.is_mark()) { "" } else { block_script(c) };
+  return if c.is_mark() { "" } else { block_script(c) };
 }
 
 // Whether the run of the font `id` holds `c`: a letter of that font, or a
 // mark or a joiner that the font has. A mark takes the font of its letter,
 // as Minikin gives it.
 function run_face(fs: Fonts, w: i32, c: char, id: i32, script: string): bool {
-  if (face_of(fs, w, c as i32) == id) {
+  if face_of(fs, w, c as i32) == id {
     return true;
   }
   return letter_script(c) != script && font(fs, id).glyph(c as i32) != 0;
@@ -544,7 +544,7 @@ function run_face(fs: Fonts, w: i32, c: char, id: i32, script: string): bool {
 // The font of `c`: the font `prev` of the character before it when `c` is
 // a mark that the font has, or else the font that face_of gives.
 function mark_face(fs: Fonts, w: i32, c: char, prev: i32): i32 {
-  if (prev >= 0 && c.is_mark() && font(fs, prev).glyph(c as i32) != 0) {
+  if prev >= 0 && c.is_mark() && font(fs, prev).glyph(c as i32) != 0 {
     return prev;
   }
   return face_of(fs, w, c as i32);
@@ -561,7 +561,7 @@ const JT_T: i32 = 5;
 // script, such as a mark. A run of another script holds the characters of
 // the blocks of its script, the marks, the ZWNJ and the ZWJ.
 function in_run(c: char, script: string): bool {
-  if (script != "arab") {
+  if script != "arab" {
     let n = c as i32;
     return block_script(c) == script || c.is_mark() || n == 0x200C || n == 0x200D;
   }
@@ -583,12 +583,12 @@ const BLOCK_TAGS: string[] = ["hebr", "hebr", "deva", "thai", "lao ", "khmr", "m
 function block_script(c: char): string {
   let n = c as i32;
   for k in 0..BLOCK_TAGS.len() {
-    if (n >= SCRIPT_BLOCKS[2 * k] && n <= SCRIPT_BLOCKS[2 * k + 1]) {
+    if n >= SCRIPT_BLOCKS[2 * k] && n <= SCRIPT_BLOCKS[2 * k + 1] {
       return BLOCK_TAGS[k];
     }
   }
   let tags = ["deva", "beng", "guru", "gujr", "orya", "taml", "telu", "knda", "mlym"];
-  return if (n >= 0x900 && n <= 0xD7F) { tags[(n - 0x900) / 128] } else { "" };
+  return if n >= 0x900 && n <= 0xD7F { tags[(n - 0x900) / 128] } else { "" };
 }
 
 // Whether `c` is in a block of the Arabic script.
@@ -606,7 +606,7 @@ function shaped_run(own p: Pens, f: truetype.Font, id: i32, px: i32, cs: char[],
   let rtl = shape.rtl(script);
   let logical = "";
   for k in 0..end - i {
-    logical += cs[if (rtl) { end - 1 - k } else { i + k }].to_string();
+    logical += cs[if rtl { end - 1 - k } else { i + k }].to_string();
   }
   let run = shape.shape(f, logical, script);
   let scale = px as f64 / (f.units_per_em as f64);
@@ -614,10 +614,10 @@ function shaped_run(own p: Pens, f: truetype.Font, id: i32, px: i32, cs: char[],
   let n = run.glyphs.len();
   let space = f.glyph(32);
   for k in 0..n {
-    let j = if (rtl) { n - 1 - k } else { k };
+    let j = if rtl { n - 1 - k } else { k };
     // No run holds a space, so this is a character that does not show. A
     // font for emoji can have a box as its space.
-    if (run.glyphs[j] == space && space != 0) {
+    if run.glyphs[j] == space && space != 0 {
       out = Pens { ...out, pen: out.pen + run.pos.advances[j] as f64 * scale };
       continue;
     }
@@ -633,7 +633,7 @@ pub function width(fs: Fonts, w: i32, px: i32, s: string): i32 {
 }
 
 pub function spaced_width(fs: Fonts, w: i32, px: i32, track: i32, s: string): i32 {
-  if (!has(fs) || s.len() == 0) {
+  if !has(fs) || s.len() == 0 {
     return 0;
   }
   let p = pens(fs, w, px, track, s).at;
@@ -642,13 +642,13 @@ pub function spaced_width(fs: Fonts, w: i32, px: i32, track: i32, s: string): i3
 
 // `s` cut to fit in `room` pixels, with an ellipsis when it is longer.
 pub function fit(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
-  if (width(fs, w, px, s) <= room) {
+  if width(fs, w, px, s) <= room {
     return s;
   }
   let cs = letters(s);
   let cut = (n: i32): string => cs.take(n).join("").trim() + "…";
   let n = most(cs.len(), (n: i32): bool => width(fs, w, px, cut(n)) <= room);
-  return if (n < 0) { "" } else { cut(n) };
+  return if n < 0 { "" } else { cut(n) };
 }
 
 // The largest count below `len` that fits, or -1. `fits` tells if a
@@ -657,11 +657,11 @@ pub function fit(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
 // cost does not grow with a text that is much longer than its room.
 function most(len: i32, fits: (i32) => bool): i32 {
   let over = 1;
-  while (over < len && fits(over)) {
+  while over < len && fits(over) {
     over *= 2;
   }
   let n = (over + 8).min(len - 1);
-  while (n >= 0 && !fits(n)) {
+  while n >= 0 && !fits(n) {
     n -= 1;
   }
   return n;
@@ -670,13 +670,13 @@ function most(len: i32, fits: (i32) => bool): i32 {
 // The end of `s` that fits in `room` pixels, with an ellipsis in front, as
 // a text field shows the text it types.
 pub function fit_end(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
-  if (width(fs, w, px, s) <= room) {
+  if width(fs, w, px, s) <= room {
     return s;
   }
   let cs = letters(s);
   let cut = (n: i32): string => "…" + cs.drop(cs.len() - n).join("");
   let n = most(cs.len(), (n: i32): bool => width(fs, w, px, cut(n)) <= room);
-  return if (n < 1) { "" } else { cut(n) };
+  return if n < 1 { "" } else { cut(n) };
 }
 ```
 
@@ -702,7 +702,7 @@ const FACE: i32 = 0x1F600;
 const IN_COLORS: i32 = 0x200000;
 
 function at_char(cs: char[], i: i32): i32 {
-  return if (i < cs.len()) { cs[i] as i32 } else { 0 };
+  return if i < cs.len() { cs[i] as i32 } else { 0 };
 }
 
 function regional(n: i32): bool {
@@ -718,15 +718,15 @@ function pictured(n: i32): bool {
 // with its selector, its skin tone or its tags.
 function element_end(cs: char[], i: i32): i32 {
   let n = at_char(cs, i);
-  if (!pictured(n)) {
+  if !pictured(n) {
     return i;
   }
   let k = i + 1;
   let next = at_char(cs, k);
-  if (next == SELECTOR || next >= 0x1F3FB && next <= 0x1F3FF) {
+  if next == SELECTOR || next >= 0x1F3FB && next <= 0x1F3FF {
     k += 1;
   }
-  while (at_char(cs, k) >= 0xE0020 && at_char(cs, k) <= 0xE007F) {
+  while at_char(cs, k) >= 0xE0020 && at_char(cs, k) <= 0xE007F {
     k += 1;
   }
   return k;
@@ -741,28 +741,28 @@ function key_char(n: i32): bool {
 // the characters there are no sequence of two or more code points.
 function emoji_end(cs: char[], i: i32): i32 {
   let n = at_char(cs, i);
-  if (n < 0x80) {
-    return if (key_char(n) && at_char(cs, i + 1) == SELECTOR && at_char(cs, i + 2) == KEYCAP) { i + 3 } else { i };
+  if n < 0x80 {
+    return if key_char(n) && at_char(cs, i + 1) == SELECTOR && at_char(cs, i + 2) == KEYCAP { i + 3 } else { i };
   }
-  if (regional(n)) {
-    return if (regional(at_char(cs, i + 1))) { i + 2 } else { i };
+  if regional(n) {
+    return if regional(at_char(cs, i + 1)) { i + 2 } else { i };
   }
   let end = element_end(cs, i);
-  while (end > i && at_char(cs, end) == JOINER) {
+  while end > i && at_char(cs, end) == JOINER {
     let next = element_end(cs, end + 1);
-    if (next == end + 1) {
+    if next == end + 1 {
       break;
     }
     end = next;
   }
-  return if (end > i + 1) { end } else { i };
+  return if end > i + 1 { end } else { i };
 }
 
 // The font that draws the sequence of an emoji from `cs[i]` in colors, or
 // -1. `covering` found it.
 function emoji_font(fs: Fonts, w: i32, cs: char[], i: i32): i32 {
   let at = fs.more.by_char.get(char_key(fs, w, cs[i] as i32 + IN_COLORS)).unwrap_or(-1);
-  return if (at < 0) { -1 } else { FALLBACK + at };
+  return if at < 0 { -1 } else { FALLBACK + at };
 }
 
 // Whether `f` draws the first glyph of the sequence `s` in colors.
@@ -775,15 +775,15 @@ function in_colors(f: truetype.Font, s: string): bool {
 // A font can keep a glyph with no width for a selector. Call `covering` for
 // `s` first.
 pub function is_picture(fs: Fonts, w: i32, s: string): bool {
-  if (!has(fs)) {
+  if !has(fs) {
     return false;
   }
   let p = pens(fs, w, 16, 0, s);
   let count = 0;
   for k in 0..p.glyphs.len() {
-    if (p.glyphs[k] != 0 && font(fs, p.ids[k]).has_colors(p.glyphs[k])) {
+    if p.glyphs[k] != 0 && font(fs, p.ids[k]).has_colors(p.glyphs[k]) {
       count += 1;
-    } else if (p.at[k + 1] > p.at[k]) {
+    } else if p.at[k + 1] > p.at[k] {
       return false;
     }
   }
@@ -792,12 +792,12 @@ pub function is_picture(fs: Fonts, w: i32, s: string): bool {
 
 // `fs` with the fallback font of the sequence `cs[i..end]`.
 function covered_emoji(fs: Fonts, w: i32, cs: char[], i: i32, end: i32, find: (i32, i32) => fonts.Found[]): Fonts {
-  if (!has(fs)) {
+  if !has(fs) {
     return fs;
   }
   let first = cs[i] as i32;
   let key = char_key(fs, w, first + IN_COLORS);
-  if (fs.more.by_char.get(key).is_some()) {
+  if fs.more.by_char.get(key).is_some() {
     return fs;
   }
   let s = "";
@@ -807,7 +807,7 @@ function covered_emoji(fs: Fonts, w: i32, cs: char[], i: i32, end: i32, find: (i
   let more = fs.more;
   let at = colored(more, s);
   for cp in [first, FACE] {
-    if (at < 0) {
+    if at < 0 {
       for f in find(weight_of(fs, w), cp) {
         more = loaded_font(more, f).0;
       }
@@ -821,7 +821,7 @@ function covered_emoji(fs: Fonts, w: i32, cs: char[], i: i32, end: i32, find: (i
 // colors, or -1.
 function colored(more: Fallback, s: string): i32 {
   for i in 0..more.faces.len() {
-    if (in_colors(more.faces[i], s)) {
+    if in_colors(more.faces[i], s) {
       return i;
     }
   }
@@ -868,9 +868,9 @@ pub function wrap_ranges(fs: Fonts, w: i32, px: i32, s: string, room: i32): (i32
   let cs = letters(s);
   let out: (i32, i32)[] = [];
   let start = 0;
-  while (start <= cs.len()) {
+  while start <= cs.len() {
     let end = start;
-    while (end < cs.len() && cs[end] != "\n") {
+    while end < cs.len() && cs[end] != "\n" {
       end += 1;
     }
     out = paragraph_ranges(fs, w, px, cs, start, end, room, out);
@@ -882,7 +882,7 @@ pub function wrap_ranges(fs: Fonts, w: i32, px: i32, s: string, room: i32): (i32
 // The lines of the paragraph from `start` up to `end`. A line breaks at the
 // last space where the line fits.
 function paragraph_ranges(fs: Fonts, w: i32, px: i32, cs: string[], start: i32, end: i32, room: i32, own out: (i32, i32)[]): (i32, i32)[] {
-  if (width(fs, w, px, span(cs, start, end)) <= room) {
+  if width(fs, w, px, span(cs, start, end)) <= room {
     return out.append((start, end));
   }
   let lines = out;
@@ -890,20 +890,20 @@ function paragraph_ranges(fs: Fonts, w: i32, px: i32, cs: string[], start: i32, 
   let to = start;
   let has_word = false;
   let ws = start;
-  while (ws <= end) {
+  while ws <= end {
     let we = ws;
-    while (we < end && cs[we] != " ") {
+    while we < end && cs[we] != " " {
       we += 1;
     }
-    if (!has_word) {
+    if !has_word {
       from = ws;
     }
-    if (width(fs, w, px, span(cs, from, we)) > room) {
-      if (has_word && to > from) {
+    if width(fs, w, px, span(cs, from, we)) > room {
+      if has_word && to > from {
         lines = lines.append((from, to));
       }
       from = ws;
-      while (width(fs, w, px, span(cs, from, we)) > room) {
+      while width(fs, w, px, span(cs, from, we)) > room {
         let head = head_end(fs, w, px, cs, from, we, room);
         lines = lines.append((from, head));
         from = head;
@@ -920,7 +920,7 @@ function paragraph_ranges(fs: Fonts, w: i32, px: i32, cs: string[], start: i32, 
 // in `room` pixels: one character or more.
 function head_end(fs: Fonts, w: i32, px: i32, cs: string[], from: i32, to: i32, room: i32): i32 {
   let k = from + 1;
-  while (k < to && width(fs, w, px, span(cs, from, k + 1)) <= room) {
+  while k < to && width(fs, w, px, span(cs, from, k + 1)) <= room {
     k += 1;
   }
   return k;
@@ -957,7 +957,7 @@ function glyph(own c: Cache, fs: Fonts, w: i32, px: i32, g: i32, sub: i32): (Cac
     return (c, bm, rgba);
   }
   let f = font(fs, w);
-  if (f.has_colors(g)) {
+  if f.has_colors(g) {
     let cb = f.render_color(g, px as f64, sub as f64 / 4.0, BLACK);
     let bm = truetype.Bitmap { width: cb.width, height: cb.height, left: cb.left, top: cb.top, coverage: [] };
     return (Cache { ...c, glyphs: c.glyphs.insert(key, bm), colors: c.colors.insert(key, cb.rgba) }, bm, cb.rgba);
@@ -978,7 +978,7 @@ pub struct Placed { key: i64, bm: truetype.Bitmap, x: i32, y: i32, rgba: u8[] }
 // The glyphs of `s` in weight `w` at `px`, with the letter spacing `track`,
 // each on a quarter of a pixel.
 pub function layout(own c: Cache, fs: Fonts, w: i32, px: i32, track: i32, s: string): (Cache, Placed[]) {
-  if (!has(fs) || s.len() == 0) {
+  if !has(fs) || s.len() == 0 {
     return (c, []);
   }
   let p = pens(fs, w, px, track, s);
@@ -1002,13 +1002,13 @@ function coverage_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u
   }
   for pl in placed {
     let bm = pl.bm;
-    let from_rows = if (pl.rgba.len() > 0) { 0 } else { bm.height };
+    let from_rows = if pl.rgba.len() > 0 { 0 } else { bm.height };
     for row in 0..from_rows {
       let to = (pl.y - y0 + row) * sw + pl.x - x0;
       let from = row * bm.width;
       for col in 0..bm.width {
         let a = bm.coverage[from + col] as i32;
-        if (a > 0) {
+        if a > 0 {
           let b = cov[to + col] as i32;
           cov = cov.with(to + col, (a + b - (a * b + 127) / 255) as u8);
         }
@@ -1024,10 +1024,10 @@ function coverage_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u
 function color_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u8[] {
   let out: u8[] = [];
   for pl in placed {
-    if (pl.rgba.len() == 0) {
+    if pl.rgba.len() == 0 {
       continue;
     }
-    if (out.len() == 0) {
+    if out.len() == 0 {
       for i in 0..4 * sw * sh {
         out = out.append(0u8);
       }
@@ -1061,14 +1061,14 @@ pub function sprite(own c: Cache, fs: Fonts, w: i32, px: i32, track: i32, s: str
   let (cache, placed) = layout(c, fs, w, px, track, s);
   let (x0, x1, y0, y1) = (1 << 20, -(1 << 20), 1 << 20, -(1 << 20));
   for pl in placed {
-    if (pl.bm.width > 0) {
+    if pl.bm.width > 0 {
       x0 = min(x0, pl.x);
       x1 = max(x1, pl.x + pl.bm.width);
       y0 = min(y0, pl.y);
       y1 = max(y1, pl.y + pl.bm.height);
     }
   }
-  if (x1 <= x0) {
+  if x1 <= x0 {
     return (cache, no_sprite());
   }
   let sw = x1 - x0;
@@ -1086,7 +1086,7 @@ pub function shadow(own c: Cache, fs: Fonts, w: i32, px: i32, s: string, r: i32)
     return (c, sp);
   }
   let (cache, text) = sprite(c, fs, w, px, 0, s);
-  if (text.w == 0) {
+  if text.w == 0 {
     return (cache, text);
   }
   let pad = 3 * r + 1;
@@ -1121,7 +1121,7 @@ function box_blur(src: i32[], w: i32, h: i32, r: i32, rows: bool): i32[] {
   }
   let n = 2 * r + 1;
   let (lines, len, step, stride) = (h, w, 1, w);
-  if (!rows) {
+  if !rows {
     lines = w;
     len = h;
     step = w;
@@ -1135,10 +1135,10 @@ function box_blur(src: i32[], w: i32, h: i32, r: i32, rows: bool): i32[] {
     }
     for i in 0..len {
       out = out.with(start + i * step, sum / n);
-      if (i + r + 1 < len) {
+      if i + r + 1 < len {
         sum += src[start + (i + r + 1) * step];
       }
-      if (i - r >= 0) {
+      if i - r >= 0 {
         sum -= src[start + (i - r) * step];
       }
     }
@@ -1147,14 +1147,14 @@ function box_blur(src: i32[], w: i32, h: i32, r: i32, rows: bool): i32[] {
 }
 
 function min(a: i32, b: i32): i32 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
 }
 
 function max(a: i32, b: i32): i32 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -1167,10 +1167,10 @@ function max(a: i32, b: i32): i32 {
 <<drawing>>=
 // Draws `sp` in `color` with its first pen at x and its baseline at y.
 pub function put(fr: draw.Frame, sp: Sprite, x: i32, y: i32, color: i32): () {
-  if (sp.w > 0) {
+  if sp.w > 0 {
     fr.mask(x - sp.left, y - sp.base, sp.w, sp.h, sp.cov, color);
   }
-  if (sp.rgba.len() > 0) {
+  if sp.rgba.len() > 0 {
     fr.blend(x - sp.left, y - sp.base, sp.w, sp.h, sp.rgba);
   }
 }

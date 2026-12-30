@@ -78,10 +78,10 @@ func TestUnsafeSyntaxComments(t *testing.T) {
 // defer keeps its `unsafe`.
 func TestUnsafeBlockValueRoundTrip(t *testing.T) {
 	for _, body := range []string{
-		`let s = if (ok) { unsafe { raw(b) } } else { ""; }; return s;`,
-		`let s = if (ok) { "" } else { unsafe { raw(b) } }; return s;`,
-		`return match (find(b)) { Some(x) => unsafe { raw(x) }, None => "" };`,
-		`return match (find(b)) { Some(x) => { unsafe { raw(x) } }, None => "" };`,
+		`let s = if ok { unsafe { raw(b) } } else { ""; }; return s;`,
+		`let s = if ok { "" } else { unsafe { raw(b) } }; return s;`,
+		`return match find(b) { Some(x) => unsafe { raw(x) }, None => "" };`,
+		`return match find(b) { Some(x) => { unsafe { raw(x) } }, None => "" };`,
 		`if let Some(x) = find(b) { unsafe { raw(x) } } else { "" }`,
 		`defer unsafe { release(b); }; return "";`,
 		`return unsafe { let x = raw(b); x };`,

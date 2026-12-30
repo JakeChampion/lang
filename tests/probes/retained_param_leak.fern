@@ -9,7 +9,7 @@ function mkT(name: string, line: i32): Tk {
 function main(): i32 {
   let acc = 0;
   let r = 0;
-  while (r < 1000) {
+  while r < 1000 {
     let s = "id" + r.to_string();
     let t = mkT(s, r);
     acc += t.name.len();

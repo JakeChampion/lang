@@ -133,7 +133,7 @@ const WIDGET_PREVIOUS: string = "dev.fern.plexmusic.widget.PREVIOUS";
 // and opens the app, and the items 1 to 3 are the buttons. The middle
 // button plays or stops.
 function widget_look(title: string, playing: bool): widget.Look {
-  if (playing) {
+  if playing {
     return widget.Look { texts: [(0, title), (2, "Pause")], actions: [(1, WIDGET_PREVIOUS), (2, WIDGET_PAUSE), (3, WIDGET_NEXT)], opens: [0], starts: [] };
   }
   return widget.Look { texts: [(0, title), (2, "Play")], actions: [(1, WIDGET_PREVIOUS), (2, WIDGET_PLAY), (3, WIDGET_NEXT)], opens: [0], starts: [] };
@@ -152,15 +152,15 @@ function closed_look(title: string): widget.Look {
 @jni("dev.fern.plexmusic.Widget extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
 pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
   let action = widget.action(env, intent);
-  if (android.live_loop(env) == 0 as usize) {
+  if android.live_loop(env) == 0 as usize {
     let shown = widget.show(env, context, WIDGET, closed_look(music.PRODUCT));
-  } else if (action == WIDGET_PLAY) {
+  } else if action == WIDGET_PLAY {
     session.play(env);
-  } else if (action == WIDGET_PAUSE) {
+  } else if action == WIDGET_PAUSE {
     session.pause(env);
-  } else if (action == WIDGET_NEXT) {
+  } else if action == WIDGET_NEXT {
     session.next(env);
-  } else if (action == WIDGET_PREVIOUS) {
+  } else if action == WIDGET_PREVIOUS {
     session.previous(env);
   }
 }
@@ -168,11 +168,11 @@ pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: u
 // The messages of the action of the intent that started the activity: a
 // button of the widget while the app did not run.
 function of_action(action: string): jukebox.Msg[] {
-  if (action == WIDGET_PLAY) {
+  if action == WIDGET_PLAY {
     return [jukebox.Play(true)];
-  } else if (action == WIDGET_NEXT) {
+  } else if action == WIDGET_NEXT {
     return [jukebox.Next];
-  } else if (action == WIDGET_PREVIOUS) {
+  } else if action == WIDGET_PREVIOUS {
     return [jukebox.Previous, jukebox.Play(true)];
   }
   return [];
@@ -188,7 +188,7 @@ struct Media { session: Option[session.Session], token: jni.Global, focus: Optio
 // of the app alive after the Destroy of its activity.
 function show(ctx: usize, media: Media, now: tune.Now): () {
   android.keep_alive(ctx, now.playing);
-  if (now.playing) {
+  if now.playing {
     if let Some(f) = media.focus {
       let granted = focus.request(ctx, f);
     }
@@ -199,7 +199,7 @@ function show(ctx: usize, media: Media, now: tune.Now): () {
   };
   session.set_track(ctx, s, now.title, now.artist, now.album, now.length_ms, now.art);
   session.set_state(ctx, s, now.playing, now.at_ms);
-  if (now.playing && !service.start_media(ctx, SERVICE, media.token)) {
+  if now.playing && !service.start_media(ctx, SERVICE, media.token) {
     log.info("plexmusic: Android gave no foreground service");
   }
 }
@@ -223,12 +223,12 @@ function quit(ctx: usize, media: Media, title: string): () {
 }
 
 function wake(ctx: usize, radio: bool): tune.Awake {
-  let a = if (radio) { service.stay_awake(ctx, "fern:plexmusic") } else { service.cpu_awake(ctx, "fern:plexmusic") };
+  let a = if radio { service.stay_awake(ctx, "fern:plexmusic") } else { service.cpu_awake(ctx, "fern:plexmusic") };
   return tune.Awake { wake: a.wake, wifi: a.wifi };
 }
 
 function size(path: string): i64 {
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
       return s.size as i64;
     },
@@ -245,11 +245,11 @@ function part(path: string, at: i64, n: i32): u8[] {
   };
   let out: u8[] = [];
   if let Ok(_) = reader.seek(at, 0) {
-    while (out.len() < n) {
+    while out.len() < n {
       let Ok(chunk) = reader.read_chunk_bytes(n - out.len()) else {
         break;
       };
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         break;
       }
       for b in chunk {
@@ -267,7 +267,7 @@ function stream(s: tune.Sound): audio.Buffered {
 
 function open(rate: i32, channels: i32): tune.Sound {
   let m = audio.buffered(rate, channels);
-  if (m.ptr != 0 as usize && m.rate != rate) {
+  if m.ptr != 0 as usize && m.rate != rate {
     // The decoders give samples at the rate of the file only.
     m.close();
     return tune.no_sound();
@@ -279,11 +279,11 @@ function open(rate: i32, channels: i32): tune.Sound {
 // stream keeps the ring, so it plays the samples that the old one did not.
 function rerouted(s: tune.Sound): tune.Sound {
   let m = stream(s);
-  if (s.ring == 0 as usize || s.ptr != 0 as usize && !m.disconnected()) {
+  if s.ring == 0 as usize || s.ptr != 0 as usize && !m.disconnected() {
     return s;
   }
   let next = m.reopen();
-  if (next.ptr != 0 as usize && next.rate != s.rate) {
+  if next.ptr != 0 as usize && next.rate != s.rate {
     next.close();
     return tune.no_sound();
   }
@@ -302,10 +302,10 @@ function send(r: plex.Request, seconds: i32): plex.Reply {
   for h in r.headers {
     req = req.with_header(h.0, h.1);
   }
-  if (r.method == "POST") {
+  if r.method == "POST" {
     req = req.with_text(r.body);
   }
-  match (fetch.send(req)) {
+  match fetch.send(req) {
     Ok(resp) => {
       return plex.Reply { status: resp.status, body: resp.body.bytes(), error: "" };
     },
@@ -323,7 +323,7 @@ function flow(r: plex.Request, seconds: i32): player.Flow {
   for h in r.headers {
     req = req.with_header(h.0, h.1);
   }
-  match (fetch.open(req)) {
+  match fetch.open(req) {
     Ok(reply) => {
       return player.Flow {
         status: reply.status,
@@ -345,10 +345,10 @@ function spawn(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
 // Gives the media browser the items of the request `id` of `asks`.
 function answer(ctx: usize, asks: Cell[browse.Request[]], id: i32, items: jukebox.Shown[]): () {
   let all = asks.get();
-  if (id < 0 || id >= all.len()) {
+  if id < 0 || id >= all.len() {
     return;
   }
-  if (!browse.answer(ctx, all[id], items.map((i: jukebox.Shown): browse.Item => browse.Item { id: i.id, title: i.title, subtitle: i.subtitle, playable: i.playable }))) {
+  if !browse.answer(ctx, all[id], items.map((i: jukebox.Shown): browse.Item => browse.Item { id: i.id, title: i.title, subtitle: i.subtitle, playable: i.playable })) {
     log.warn("plexmusic: the browser did not take the items");
   }
 }
@@ -386,7 +386,7 @@ function device(ctx: usize, home: string, dir: string, media: Media, asks: Cell[
 
 // The message of a media button of Android.
 function of_command(c: session.Command): jukebox.Msg {
-  match (c) {
+  match c {
     session.Play => {
       return jukebox.Play(true);
     },
@@ -408,9 +408,9 @@ function of_command(c: session.Command): jukebox.Msg {
 // The message of an event of a media browser. `asks` keeps each request,
 // and the message has the place of the request there.
 function of_browser(ctx: usize, media: Media, asks: Cell[browse.Request[]], request: browse.Event): Option[jukebox.Msg] {
-  match (request) {
+  match request {
     browse.Connected(link) => {
-      if (media.token.is_null() || !browse.connect(ctx, link, media.token)) {
+      if media.token.is_null() || !browse.connect(ctx, link, media.token) {
         log.warn("plexmusic: the browser did not take the session");
       }
       return None;
@@ -420,7 +420,7 @@ function of_browser(ctx: usize, media: Media, asks: Cell[browse.Request[]], requ
       return Some(jukebox.Asked(asks.get().len() - 1, browse.parent(ctx, query)));
     },
     browse.PlayFrom(item) => {
-      if (android.detached(ctx) && !media.token.is_null()) {
+      if android.detached(ctx) && !media.token.is_null() {
         let foreground = service.start_media(ctx, SERVICE, media.token);
       }
       return Some(jukebox.PlayFrom(browse.media_id(ctx, item)));
@@ -435,11 +435,11 @@ function system(ctx: usize, media: Media, asks: Cell[browse.Request[]], e: andro
   if let Some(request) = browse.event(e) {
     return of_browser(ctx, media, asks, request);
   }
-  if (noisy.event(e)) {
+  if noisy.event(e) {
     return Some(jukebox.Play(false));
   }
   if let Some(change) = focus.event(e) {
-    match (change) {
+    match change {
       focus.Gain => {
         return Some(jukebox.Focus(true));
       },
@@ -451,7 +451,7 @@ function system(ctx: usize, media: Media, asks: Cell[browse.Request[]], e: andro
       }
     }
   }
-  match (e) {
+  match e {
     android.Resume => {
       return Some(jukebox.Returned);
     },
@@ -484,7 +484,7 @@ function new_id(): string {
 function kept_session(ctx: usize, home: string): jukebox.Session {
   let s = jukebox.session_from(read_file(home + "/session.txt").unwrap_or(""));
   let server = intents.current_extra(ctx, "server");
-  if (server.len() > 0) {
+  if server.len() > 0 {
     return jukebox.Session { ...jukebox.no_session(), id: s.id, uri: server, server_token: intents.current_extra(ctx, "token") };
   }
   return s;

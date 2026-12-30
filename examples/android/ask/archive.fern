@@ -43,14 +43,14 @@ function text_path(dir: string, number: i32): string {
 }
 
 function text_in(o: json.JsonObject, name: string): string {
-  return match (o.get(name)) {
+  return match o.get(name) {
     Some(json.JString(text)) => text,
     _ => "",
   };
 }
 
 function number_in(o: json.JsonObject, name: string): i64 {
-  return match (o.get(name)) {
+  return match o.get(name) {
     Some(json.JNumber(n)) => n.parse[i64]().unwrap_or(0i64),
     _ => 0i64,
   };
@@ -90,7 +90,7 @@ function number(n: i64): json.JsonValue {
 
 // Keeps the index `x` in `dir`.
 pub function keep(dir: string, x: Index): bool {
-  if (dir == "" || create_dir_all(dir).is_err()) {
+  if dir == "" || create_dir_all(dir).is_err() {
     return false;
   }
   let all: json.JsonValue[] = [];
@@ -122,7 +122,7 @@ function same(a: folder.File, b: folder.File): bool {
 pub function compared(dir: string, x: Index, now: folder.File[]): (Index, folder.File[]) {
   let items: Item[] = [];
   for item in x.items {
-    if (now.any((f: folder.File): bool => same(f, item.file))) {
+    if now.any((f: folder.File): bool => same(f, item.file)) {
       items = items.append(item);
     } else {
       let _ = remove_file(text_path(dir, item.number));
@@ -152,7 +152,7 @@ pub function put(dir: string, x: Index, f: folder.File, text: string): Index {
   }
   let size = passages.count(text);
   let fits = size > 0 && words(x) + size <= MOST_WORDS && create_dir_all(dir).is_ok() && write_file(text_path(dir, last + 1), text).is_ok();
-  let next = Index { ...x, items: x.items.append(Item { file: f, number: last + 1, words: if (fits) { size } else { 0 } }) };
+  let next = Index { ...x, items: x.items.append(Item { file: f, number: last + 1, words: if fits { size } else { 0 } }) };
   let _ = keep(dir, next);
   return next;
 }
@@ -166,7 +166,7 @@ const NAMES: i32 = 20;
 function nothing(x: Index): string {
   let names = x.items.map((item: Item): string => item.file.name);
   let some = names.slice(0, names.len().min(NAMES)).join("\n- ");
-  return "No file of the person has the words of this search. The files have these names:\n- " + some + (if (names.len() > NAMES) { "\nThere are " + (names.len() - NAMES).to_string() + " more files." } else { "" });
+  return "No file of the person has the words of this search. The files have these names:\n- " + some + (if names.len() > NAMES { "\nThere are " + (names.len() - NAMES).to_string() + " more files." } else { "" });
 }
 
 // The parts of all the files of an index, and the name of the file of
@@ -179,7 +179,7 @@ function parts_of(dir: string): Parts {
   let texts: string[] = [];
   let names: string[] = [];
   for item in kept(dir).items {
-    if (item.words == 0) {
+    if item.words == 0 {
       continue;
     }
     for part in passages.split(read_file(text_path(dir, item.number)).unwrap_or("")) {
@@ -199,26 +199,26 @@ function (p: Parts) text(i: i32): string {
 // reads them.
 pub function search(dir: string, query: string): string {
   let x = kept(dir);
-  if (words(x) == 0) {
+  if words(x) == 0 {
     return NO_FILES;
   }
   let p = parts_of(dir);
   let fit = passages.fits(p.texts, query).parts;
   let order: i32[] = [];
   for i in 0..fit.len() {
-    if (fit[i].hits > 0) {
+    if fit[i].hits > 0 {
       order = order.append(i);
     }
   }
-  if (order.len() == 0) {
+  if order.len() == 0 {
     return nothing(x);
   }
-  order = cmp.sort_by(order, (a: i32, b: i32): i32 => if (fit[a].score > fit[b].score) { -1 } else if (fit[a].score < fit[b].score) { 1 } else { a - b });
+  order = cmp.sort_by(order, (a: i32, b: i32): i32 => if fit[a].score > fit[b].score { -1 } else if fit[a].score < fit[b].score { 1 } else { a - b });
   let out = ["These parts of the files of the person fit the search best. Name the file in your answer."];
   let count = 0;
   for i in order {
     let size = passages.count(p.texts[i]);
-    if (out.len() > 1 && count + size > websearch.PAGE_WORDS) {
+    if out.len() > 1 && count + size > websearch.PAGE_WORDS {
       break;
     }
     count += size;
@@ -237,9 +237,9 @@ pub function found(dir: string, question: string): Option[(string, string)] {
   let best = -1;
   for i in 0..f.parts.len() {
     let a = f.parts[i];
-    if (a.hits >= 2 && a.hits * 2 >= f.asked && a.weight * 2.0 >= f.weight && (best < 0 || a.score > f.parts[best].score)) {
+    if a.hits >= 2 && a.hits * 2 >= f.asked && a.weight * 2.0 >= f.weight && (best < 0 || a.score > f.parts[best].score) {
       best = i;
     }
   }
-  return if (best < 0) { None } else { Some((p.names[best], p.text(best))) };
+  return if best < 0 { None } else { Some((p.names[best], p.text(best))) };
 }

@@ -12,8 +12,8 @@ function reference(v: audio_vectors.Flac): Result[(), string] {
   let Ok(bytes) = hex.decode(v.bytes) else {
     return Err("reference bytes");
   };
-  let ref = match (flac.decode(bytes, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  let header = match (flac.inspect(bytes, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let ref = match flac.decode(bytes, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let header = match flac.inspect(bytes, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   for chunk in [1, 17, 16384] {
     flac_input_check.run(bytes, ref, chunk, chunk != 1, header.max_block * header.format.channels)?;
   }
@@ -65,18 +65,18 @@ function unknown_and_metadata(): test.TestOutcome {
     return test.fail("reference header");
   };
   let tagged = metadata(unknown(bytes));
-  return match (flac_input_check.run(tagged, ref, 4096, true, header.max_block * ref.format.channels)) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
+  return match flac_input_check.run(tagged, ref, 4096, true, header.max_block * ref.format.channels) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
 }
 
 function matches(e: pcm.AudioError, expected: Option[pcm.AudioError]): bool {
-  return match (expected) { Some(want) => want == e, None => true };
+  return match expected { Some(want) => want == e, None => true };
 }
 
 function rejected(bytes: u8[], limits: input.Limits, expected: Option[pcm.AudioError]): bool {
-  let state = match (input.create(limits)) { Ok(value) => value, Err(source.ReadAudio(e)) => { return matches(e, expected); }, Err(_) => { return false; } };
+  let state = match input.create(limits) { Ok(value) => value, Err(source.ReadAudio(e)) => { return matches(e, expected); }, Err(_) => { return false; } };
   let read = flac_input_check.bytes_reader(bytes, cell_new(0), cell_new(0), true);
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(_))) => {
         state = next;
       },
@@ -95,7 +95,7 @@ function malformed(): test.TestOutcome {
     let Ok(bytes) = hex.decode(encoded) else {
       return test.fail("malformed reference");
     };
-    if (!rejected(bytes, input.default_limits(), None)) {
+    if !rejected(bytes, input.default_limits(), None) {
       return test.fail("malformed FLAC accepted");
     }
   }
@@ -108,18 +108,18 @@ function bounds(): test.TestOutcome {
   };
   let limits = input.default_limits();
   let small = input.Limits { ...limits, audio: pcm.Limits { ...limits.audio, max_samples: 1 } };
-  if (!rejected(bytes, small, Some(pcm.Limit))) {
+  if !rejected(bytes, small, Some(pcm.Limit)) {
     return test.fail("frame PCM budget");
   }
   let tagged = metadata(bytes);
-  if (!rejected(tagged, input.Limits { ...limits, max_metadata_bytes: 1048624i64 }, Some(pcm.Limit))) {
+  if !rejected(tagged, input.Limits { ...limits, max_metadata_bytes: 1048624i64 }, Some(pcm.Limit)) {
     return test.fail("metadata budget before payload read");
   }
   let short: u8[] = [];
   for byte in bytes[:bytes.len() - 1] {
     short = short.append(byte);
   }
-  if (!rejected(short, limits, Some(pcm.Truncated))) {
+  if !rejected(short, limits, Some(pcm.Truncated)) {
     return test.fail("truncated frame");
   }
   return test.pass();
@@ -141,11 +141,11 @@ function absent_digest_and_frame_budget(): test.TestOutcome {
   }
   let limits = input.default_limits();
   let small = input.Limits { ...limits, audio: pcm.Limits { ...limits.audio, max_input_bytes: 8 } };
-  if (!rejected(bytes, small, Some(pcm.Limit))) {
+  if !rejected(bytes, small, Some(pcm.Limit)) {
     return test.fail("encoded frame budget");
   }
   let declared = bytes.with(17, 4u8);
-  if (!rejected(declared, limits, Some(pcm.Header))) {
+  if !rejected(declared, limits, Some(pcm.Header)) {
     return test.fail("declared maximum frame length");
   }
   return test.pass();
@@ -161,8 +161,8 @@ function late_checksum(): test.TestOutcome {
   };
   let read = flac_input_check.bytes_reader(damaged, cell_new(0), cell_new(0), true);
   let samples = 0;
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(value))) => {
         state = next;
         if let input.Samples(audio) = value {
@@ -192,11 +192,11 @@ function late_io(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if (calls.get() == 1) { Ok(bytes) } else { Err(IoError.Interrupted) };
+    return if calls.get() == 1 { Ok(bytes) } else { Err(IoError.Interrupted) };
   };
   let samples = 0;
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(value))) => {
         state = next;
         if let input.Samples(audio) = value {

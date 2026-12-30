@@ -78,20 +78,20 @@ function test_word_count(): test.TestOutcome {
 }
 
 function test_slugify(): test.TestOutcome {
-  if ("Hello, World! 2024".slugify() != "hello-world-2024") {
+  if "Hello, World! 2024".slugify() != "hello-world-2024" {
     return test.fail("title");
   }
-  if ("  --Foo__Bar--  ".slugify() != "foo-bar") {
+  if "  --Foo__Bar--  ".slugify() != "foo-bar" {
     return test.fail("trim + collapse");
   }
   return test.assert_eq("already-a-slug".slugify(), "already-a-slug");
 }
 
 function test_slugify_edges(): test.TestOutcome {
-  if ("!!!".slugify() != "") {
+  if "!!!".slugify() != "" {
     return test.fail("all separators");
   }
-  if ("".slugify() != "") {
+  if "".slugify() != "" {
     return test.fail("empty");
   }
   return test.assert_eq("café society".slugify(), "caf-society");

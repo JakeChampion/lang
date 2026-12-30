@@ -23,14 +23,14 @@ function v6_group(): net.IpAddr {
 }
 
 function wildcard(v6: bool): net.IpAddr {
-  if (v6) {
+  if v6 {
     return net.ipv6_parse("::").unwrap_or(net.V4([0u8, 0u8, 0u8, 0u8]));
   }
   return net.V4([0u8, 0u8, 0u8, 0u8]);
 }
 
 function port_of(sock: Socket): i32 {
-  match (net.local_addr(sock)) {
+  match net.local_addr(sock) {
     Ok(a) => {
       return a.port;
     },
@@ -44,7 +44,7 @@ function port_of(sock: Socket): i32 {
 // The IPv4 sender: it leaves by the loopback interface, loops its datagrams
 // back, and lets them make one hop.
 function sender(): Result[Socket, string] {
-  if (target_os() != "darwin") {
+  if target_os() != "darwin" {
     let Ok(tx) = net.udp_socket(net.socket_addr(net.V4([127u8, 0u8, 0u8, 1u8]), 0)) else {
       return Err("no sending socket");
     };
@@ -53,7 +53,7 @@ function sender(): Result[Socket, string] {
   let Ok(tx) = net.udp_socket(net.socket_addr(wildcard(false), 0)) else {
     return Err("no sending socket");
   };
-  if (net.set_multicast_interface(tx, LOOPBACK).is_err()) {
+  if net.set_multicast_interface(tx, LOOPBACK).is_err() {
     let c = net.close(tx);
     return Err("set_multicast_interface refused");
   }
@@ -61,11 +61,11 @@ function sender(): Result[Socket, string] {
 }
 
 function options(own tx: Socket): Result[Socket, string] {
-  if (net.set_multicast_loop(tx, true).is_err()) {
+  if net.set_multicast_loop(tx, true).is_err() {
     let c = net.close(tx);
     return Err("set_multicast_loop refused");
   }
-  if (net.set_multicast_ttl(tx, 1).is_err()) {
+  if net.set_multicast_ttl(tx, 1).is_err() {
     let c = net.close(tx);
     return Err("set_multicast_ttl refused");
   }
@@ -76,13 +76,13 @@ function options(own tx: Socket): Result[Socket, string] {
 function received(rx: Socket): i32 {
   let buf: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
   let tries = 0;
-  while (tries < 200) {
-    match (net.recv(rx, buf)) {
+  while tries < 200 {
+    match net.recv(rx, buf) {
       Ok(n) => {
         return n;
       },
       Err(e) => {
-        if (!e.eq(net.WouldBlock)) {
+        if !e.eq(net.WouldBlock) {
           return -1;
         }
       }
@@ -97,7 +97,7 @@ function received(rx: Socket): i32 {
 function silent(rx: Socket): bool {
   clock.sleep_millis(100i64);
   let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
-  match (net.recv(rx, buf)) {
+  match net.recv(rx, buf) {
     Ok(_) => {
       return false;
     },
@@ -112,11 +112,11 @@ function member(port: i32): Result[Socket, string] {
   let Ok(rx) = net.udp_socket_with(net.socket_addr(wildcard(false), port), true) else {
     return Err("no receiving socket");
   };
-  if (net.set_nonblocking(rx, true).is_err()) {
+  if net.set_nonblocking(rx, true).is_err() {
     let c = net.close(rx);
     return Err("set_nonblocking refused");
   }
-  if (net.join_group(rx, v4_group(port_of(rx)), LOOPBACK).is_err()) {
+  if net.join_group(rx, v4_group(port_of(rx)), LOOPBACK).is_err() {
     let c = net.close(rx);
     return Err("join_group refused");
   }
@@ -153,16 +153,16 @@ function test_ipv4_group(): test.TestOutcome {
   let ca = net.close(a);
   let cb = net.close(b);
   let ct = net.close(tx);
-  if (!first || !second) {
+  if !first || !second {
     return test.fail("send_to the group failed");
   }
-  if (got_a != 2 || got_b != 2) {
+  if got_a != 2 || got_b != 2 {
     return test.fail("the members received " + got_a.to_string() + " and " + got_b.to_string() + " bytes, want 2 and 2");
   }
-  if (!left) {
+  if !left {
     return test.fail("leave_group refused");
   }
-  if (!quiet_a || !quiet_b) {
+  if !quiet_a || !quiet_b {
     return test.fail("a datagram reached a socket after it left the group");
   }
   return test.pass();
@@ -172,10 +172,10 @@ function test_ipv4_group(): test.TestOutcome {
 // limit and loopback options. A host with no IPv6 refuses the socket with
 // EAFNOSUPPORT, and there is nothing to check.
 function test_ipv6_group(): test.TestOutcome {
-  let s = match (net.udp_socket(net.socket_addr(wildcard(true), 0))) {
+  let s = match net.udp_socket(net.socket_addr(wildcard(true), 0)) {
     Ok(sock) => sock,
     Err(e) => {
-      if (e.errno() == errno.EAFNOSUPPORT) {
+      if e.errno() == errno.EAFNOSUPPORT {
         return test.pass();
       }
       return test.fail("no IPv6 socket: " + e.to_string());

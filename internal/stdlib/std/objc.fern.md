@@ -228,17 +228,17 @@ pub function nsstring(s: string): usize {
 
 // The text of the `NSString` at `ns`, or "" when `ns` is 0.
 pub function text(ns: usize): string {
-  if (ns == 0 as usize) {
+  if ns == 0 as usize {
     return "";
   }
   let at = send0(ns, selector("UTF8String"));
-  if (at == 0 as usize) {
+  if at == 0 as usize {
     return "";
   }
   let out: u8[] = [];
   unsafe {
     let i = 0 as usize;
-    while (__load_u8(at + i) != 0) {
+    while __load_u8(at + i) != 0 {
       out = out.append(__load_u8(at + i) as u8);
       i += 1 as usize;
     }
@@ -248,7 +248,7 @@ pub function text(ns: usize): string {
 
 // The description of the `NSError` at `err`, or "" when `err` is 0.
 pub function error_text(err: usize): string {
-  if (err == 0 as usize) {
+  if err == 0 as usize {
     return "";
   }
   return text(send0(err, selector("localizedDescription")));
@@ -286,7 +286,7 @@ pub function add_protocol(cls: usize, protocol: string): bool {
   let p = cstr(protocol);
   let found = c_get_protocol(p);
   free_cstr(p, protocol);
-  if (found == 0 as usize) {
+  if found == 0 as usize {
     return false;
   }
   return c_add_protocol(cls, found) as i32 != 0;

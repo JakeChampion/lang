@@ -4,31 +4,31 @@ import "std/i32";
 import "std/option";
 
 function test_from_pairs(): test.TestOutcome {
-  if (!json.from([]).is_empty()) {
+  if !json.from([]).is_empty() {
     return test.fail("empty pairs must produce an empty object");
   }
   let small = json.from([("a", JNumber("1")), ("b", JBool(true)), ("a", JString("last"))]);
-  if (json.encode(JObject(small)) != "{\"a\":\"last\",\"b\":true}") {
+  if json.encode(JObject(small)) != "{\"a\":\"last\",\"b\":true}" {
     return test.fail("pairs must retain first key order and last values");
   }
   let pairs: (string, json.JsonValue)[] = [];
   let i = 0;
-  while (i < 20) {
+  while i < 20 {
     pairs = pairs.append(("key" + i.to_string(), JNumber(i.to_string())));
     i += 1;
   }
   pairs = pairs.append(("key0", JString("replaced")));
   let large = json.from(pairs);
-  if (large.len() != 20 || large.keys()[0] != "key0" || json.encode(large.get_or("key0", JNull)) != "\"replaced\"") {
+  if large.len() != 20 || large.keys()[0] != "key0" || json.encode(large.get_or("key0", JNull)) != "\"replaced\"" {
     return test.fail("indexed objects must retain duplicate key semantics");
   }
   return test.assert_eq(json.encode(JObject(json.from(large.entries()))), json.encode(JObject(large)));
 }
 
 function parsed(text: string): json.JsonObject {
-  match (json.parse(text)) {
+  match json.parse(text) {
     Ok(v) => {
-      match (v) {
+      match v {
         JObject(o) => {
           return o;
         },
@@ -46,7 +46,7 @@ function parsed(text: string): json.JsonObject {
 function keyed(n: i32): json.JsonObject {
   let o = json.object();
   let i = 0;
-  while (i < n) {
+  while i < n {
     o = o.insert("k" + i.to_string(), JNumber(i.to_string()));
     i += 1;
   }
@@ -54,9 +54,9 @@ function keyed(n: i32): json.JsonObject {
 }
 
 function num(v: Option[json.JsonValue]): string {
-  match (v) {
+  match v {
     Some(x) => {
-      match (x) {
+      match x {
         JNumber(s) => {
           return s;
         },
@@ -73,13 +73,13 @@ function num(v: Option[json.JsonValue]): string {
 
 function test_lookup_linear(): test.TestOutcome {
   let o = keyed(8);
-  if (o.index.len() != 0) {
+  if o.index.len() != 0 {
     return test.fail("an 8-member object carries an index");
   }
-  if (num(o.get("k0")) != "0" || num(o.get("k7")) != "7") {
+  if num(o.get("k0")) != "0" || num(o.get("k7")) != "7" {
     return test.fail("get");
   }
-  if (o.contains("k8") || o.index_of("k3").unwrap_or(-1) != 3 || o.index_of("k8").is_some()) {
+  if o.contains("k8") || o.index_of("k3").unwrap_or(-1) != 3 || o.index_of("k8").is_some() {
     return test.fail("contains / index_of");
   }
   return test.assert_eq(num(o.get("missing")), "<none>");
@@ -87,17 +87,17 @@ function test_lookup_linear(): test.TestOutcome {
 
 function test_lookup_indexed(): test.TestOutcome {
   let o = keyed(40);
-  if (o.index.len() == 0) {
+  if o.index.len() == 0 {
     return test.fail("a 40-member object carries no index");
   }
   let i = 0;
-  while (i < 40) {
-    if (o.index_of("k" + i.to_string()).unwrap_or(-1) != i) {
+  while i < 40 {
+    if o.index_of("k" + i.to_string()).unwrap_or(-1) != i {
       return test.fail("index_of k" + i.to_string());
     }
     i += 1;
   }
-  if (o.contains("k40") || o.contains("")) {
+  if o.contains("k40") || o.contains("") {
     return test.fail("has a missing key");
   }
   return test.assert_eq(num(o.get("k39")), "39");
@@ -106,10 +106,10 @@ function test_lookup_indexed(): test.TestOutcome {
 function test_insert_replaces_in_place(): test.TestOutcome {
   let small = keyed(3).insert("k1", JNumber("100"));
   let large = keyed(20).insert("k11", JNumber("100"));
-  if (small.len() != 3 || small.keys()[1] != "k1" || num(small.get("k1")) != "100") {
+  if small.len() != 3 || small.keys()[1] != "k1" || num(small.get("k1")) != "100" {
     return test.fail("small");
   }
-  if (large.len() != 20 || large.keys()[11] != "k11" || num(large.get("k11")) != "100") {
+  if large.len() != 20 || large.keys()[11] != "k11" || num(large.get("k11")) != "100" {
     return test.fail("large");
   }
   return test.assert_eq(json.encode(JObject(small)), "{\"k0\":0,\"k1\":100,\"k2\":2}");
@@ -118,7 +118,7 @@ function test_insert_replaces_in_place(): test.TestOutcome {
 function test_insert_across_the_index_threshold(): test.TestOutcome {
   let o = keyed(8);
   o = o.insert("k8", JNumber("8"));
-  if (o.index.len() == 0) {
+  if o.index.len() == 0 {
     return test.fail("no index after the ninth member");
   }
   o = keyed(100);
@@ -127,7 +127,7 @@ function test_insert_across_the_index_threshold(): test.TestOutcome {
 
 function test_get_or(): test.TestOutcome {
   let o = keyed(2);
-  match (o.get_or("zz", JNull)) {
+  match o.get_or("zz", JNull) {
     JNull => {},
     _ => {
       return test.fail("missing key does not fall back");
@@ -138,11 +138,11 @@ function test_get_or(): test.TestOutcome {
 
 function test_parse_repeated_keys(): test.TestOutcome {
   let small = parsed("{\"a\":1,\"b\":2,\"a\":3}");
-  if (json.encode(JObject(small)) != "{\"a\":3,\"b\":2}") {
+  if json.encode(JObject(small)) != "{\"a\":3,\"b\":2}" {
     return test.fail("small: " + json.encode(JObject(small)));
   }
   let large = parsed("{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"b\":20,\"j\":10}");
-  if (large.len() != 10 || large.index.len() == 0) {
+  if large.len() != 10 || large.index.len() == 0 {
     return test.fail("large: " + large.len().to_string() + " members");
   }
   return test.assert_eq(num(large.get("b")) + " " + large.keys()[1] + " " + large.keys()[9], "20 b j");
@@ -166,12 +166,12 @@ function test_duplicate_prefix(): test.TestOutcome {
       items = items.append(JNumber(i.to_string()));
     }
     let o = json.object_of(keys, items);
-    if (o.len() != n || n <= 8 && o.index.len() != 0) {
+    if o.len() != n || n <= 8 && o.index.len() != 0 {
       return test.fail("unexpected object size for " + n.to_string());
     }
     for i in 0..n {
       let last = 95 - (95 - i) % n;
-      if (o.keys()[i] != i.to_string() || num(o.get(i.to_string())) != last.to_string()) {
+      if o.keys()[i] != i.to_string() || num(o.get(i.to_string())) != last.to_string() {
         return test.fail("incorrect order or value for key " + i.to_string());
       }
     }

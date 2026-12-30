@@ -8,11 +8,11 @@ function never(): bool {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -25,8 +25,8 @@ function goldens(): test.TestOutcome {
     let Ok(image) = png.decode(fixture.encoded, pixels.default_limits()) else {
       return test.fail("packed decode");
     };
-    if (image.layout.width != fixture.width || image.layout.height != 5 || pixels.channels(image.layout.format) != 3
-      || !same(image.data, fixture.expected)) {
+    if image.layout.width != fixture.width || image.layout.height != 5 || pixels.channels(image.layout.format) != 3
+      || !same(image.data, fixture.expected) {
       return test.fail("packed pixels");
     }
     let Ok(encoded) = png.encode(image, 65536) else {
@@ -35,7 +35,7 @@ function goldens(): test.TestOutcome {
     let Ok(roundtrip) = png.decode(encoded, pixels.default_limits()) else {
       return test.fail("expanded decode");
     };
-    if (!same(roundtrip.data, fixture.expected)) {
+    if !same(roundtrip.data, fixture.expected) {
       return test.fail("packed round trip");
     }
   }
@@ -46,7 +46,7 @@ function rows(): test.TestOutcome {
   for i in 0..fixtures.count() {
     let fixture = fixtures.get(i);
     for incremental in [false, true] {
-      let opened = if (incremental) { png.open_incremental_rows(fixture.encoded, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(fixture.encoded, pixels.default_limits(), png.default_row_limits(), never) };
+      let opened = if incremental { png.open_incremental_rows(fixture.encoded, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(fixture.encoded, pixels.default_limits(), png.default_row_limits(), never) };
       let Ok(decoder) = opened else {
         return test.fail("packed row open");
       };
@@ -55,7 +55,7 @@ function rows(): test.TestOutcome {
         let Ok(row) = decoder.read(y, never) else {
           return test.fail("packed row read");
         };
-        if (!same(row.data, fixture.expected[y * stride:(y + 1) * stride])) {
+        if !same(row.data, fixture.expected[y * stride:(y + 1) * stride]) {
           return test.fail("packed row pixels");
         }
       }
@@ -72,14 +72,14 @@ function limits(): test.TestOutcome {
       return test.fail("packed exact output limit");
     }
     let limited = pixels.Limits { ...exact, max_bytes: exact.max_bytes - 1 };
-    if (!match (png.decode(fixture.encoded, limited)) { Err(png.PngError.Limit) => true, _ => false }) {
+    if !match png.decode(fixture.encoded, limited) { Err(png.PngError.Limit) => true, _ => false } {
       return test.fail("packed expanded limit");
     }
     let Ok(plan) = png.inspect_rows(fixture.encoded, exact, png.default_row_limits()) else {
       return test.fail("packed inspect");
     };
     let wire = (fixture.width * fixture.depth + 7) / 8;
-    if (plan.filtered_bytes != 5 * (wire + 1)) {
+    if plan.filtered_bytes != 5 * (wire + 1) {
       return test.fail("packed filtered budget");
     }
   }
@@ -87,7 +87,7 @@ function limits(): test.TestOutcome {
 }
 
 function open(input: [u8], incremental: bool): Result[png.RowDecoder, png.DecoderError] {
-  return if (incremental) { png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(input, pixels.default_limits(), png.default_row_limits(), never) };
+  return if incremental { png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(input, pixels.default_limits(), png.default_row_limits(), never) };
 }
 
 function aliases(): test.TestOutcome {
@@ -115,8 +115,8 @@ function aliases(): test.TestOutcome {
       return test.fail("packed repeated row");
     };
     let stride = fixture.width * 3;
-    if (changed.data[0] != 13 || !same(retained, fixture.expected[:stride]) || !same(last.data, fixture.expected[4 * stride:])
-      || !same(last.data, repeated.data) || !same(wrapped[1:wrapped.len() - 1], fixture.encoded)) {
+    if changed.data[0] != 13 || !same(retained, fixture.expected[:stride]) || !same(last.data, fixture.expected[4 * stride:])
+      || !same(last.data, repeated.data) || !same(wrapped[1:wrapped.len() - 1], fixture.encoded) {
       return test.fail("packed aliases");
     }
   }
@@ -146,10 +146,10 @@ function cancellation(): test.TestOutcome {
         count.set(count.get() + 1);
         return count.get() == stop;
       };
-      if (!match (decoder.read(4, cancel)) { Err(png.DecoderCancelled) => true, _ => false }) {
+      if !match decoder.read(4, cancel) { Err(png.DecoderCancelled) => true, _ => false } {
         return test.fail("packed cancellation poll");
       }
-      if (incremental && !match (decoder.read(4, never)) { Err(png.DecoderCancelled) => true, _ => false }) {
+      if incremental && !match decoder.read(4, never) { Err(png.DecoderCancelled) => true, _ => false } {
         return test.fail("packed terminal cancellation");
       }
     }

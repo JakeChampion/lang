@@ -21,7 +21,7 @@ function unlzw(data: [u8], lit: i32): u8[] {
   let suffix: u8[] = [];
   for i in 0..4096 {
     prefix = prefix.append(-1);
-    suffix = suffix.append((if (i < clear) { i } else { 0 }) as u8);
+    suffix = suffix.append((if i < clear { i } else { 0 }) as u8);
   }
   let avail = clear + 2;
   let old = -1;
@@ -29,34 +29,34 @@ function unlzw(data: [u8], lit: i32): u8[] {
   let acc = 0;
   let n = 0;
   let at = 0;
-  while (true) {
-    while (n < width && at < data.len()) {
+  while true {
+    while n < width && at < data.len() {
       acc = acc | data[at] as i32 << n;
       n += 8;
       at += 1;
     }
-    if (n < width) {
+    if n < width {
       return out;
     }
     let code = acc & (1 << width) - 1;
     acc = acc >> width;
     n -= width;
-    if (code == clear) {
+    if code == clear {
       width = lit + 1;
       avail = clear + 2;
       old = -1;
       continue;
     }
-    if (code == clear + 1) {
+    if code == clear + 1 {
       return out;
     }
     let first = code;
     let word: u8[] = [];
     let c = code;
-    if (code >= avail && old >= 0) {
+    if code >= avail && old >= 0 {
       c = old;
     }
-    while (c >= clear) {
+    while c >= clear {
       word = word.append(suffix[c]);
       c = prefix[c];
     }
@@ -65,14 +65,14 @@ function unlzw(data: [u8], lit: i32): u8[] {
     for k in 0..word.len() {
       out = out.append(word[word.len() - 1 - k]);
     }
-    if (code >= avail && old >= 0) {
+    if code >= avail && old >= 0 {
       out = out.append(head);
     }
-    if (old >= 0 && avail < 4096) {
+    if old >= 0 && avail < 4096 {
       prefix = prefix.with(avail, old);
       suffix = suffix.with(avail, head);
       avail += 1;
-      if (avail == 1 << width && width < 12) {
+      if avail == 1 << width && width < 12 {
         width += 1;
       }
     }
@@ -94,17 +94,17 @@ function read(file: u8[]): Read {
   let loops = false;
   let delay = 0;
   let transparent = -1;
-  while (p < file.len() && file[p] != 59u8) {
-    if (file[p] == 33u8) {
-      if (file[p + 1] == 249u8) {
+  while p < file.len() && file[p] != 59u8 {
+    if file[p] == 33u8 {
+      if file[p + 1] == 249u8 {
         delay = le16(file, p + 4);
-        transparent = if ((file[p + 3] as i32 & 1) == 1) { file[p + 6] as i32 } else { -1 };
+        transparent = if (file[p + 3] as i32 & 1) == 1 { file[p + 6] as i32 } else { -1 };
       }
-      if (file[p + 1] == 255u8) {
+      if file[p + 1] == 255u8 {
         loops = true;
       }
       p += 2;
-      while (file[p] != 0u8) {
+      while file[p] != 0u8 {
         p += file[p] as i32 + 1;
       }
       p += 1;
@@ -114,7 +114,7 @@ function read(file: u8[]): Read {
       let lit = file[p + 10] as i32;
       p += 11;
       let data: u8[] = [];
-      while (file[p] != 0u8) {
+      while file[p] != 0u8 {
         for k in 0..file[p] as i32 {
           data = data.append(file[p + 1 + k]);
         }
@@ -124,8 +124,8 @@ function read(file: u8[]): Read {
       let idx = unlzw(data, lit);
       let px: u8[] = [];
       for i in 0..w * h {
-        let k = if (i < idx.len()) { idx[i] as i32 } else { 0 };
-        if (k == transparent) {
+        let k = if i < idx.len() { idx[i] as i32 } else { 0 };
+        if k == transparent {
           px = px.append(0u8).append(0u8).append(0u8).append(0u8);
         } else {
           px = px.append(palette[k * 3]).append(palette[k * 3 + 1]).append(palette[k * 3 + 2]).append(255u8);
@@ -151,7 +151,7 @@ function stripes(w: i32, h: i32, colors: i32): u8[] {
 }
 
 function encoded(w: i32, h: i32, px: u8[], opts: gif.Options): u8[] {
-  return match (gif.encode_rgba8(w, h, px, opts)) {
+  return match gif.encode_rgba8(w, h, px, opts) {
     Ok(f) => f,
     Err(_) => [],
   };
@@ -203,7 +203,7 @@ function test_transparency(): test.TestOutcome {
 function test_animation(): test.TestOutcome {
   let a = stripes(10, 8, 3);
   let b = stripes(10, 8, 5);
-  let file = match (gif.encode_frames(10, 8, [a, b], [120, 40], gif.options())) {
+  let file = match gif.encode_frames(10, 8, [a, b], [120, 40], gif.options()) {
     Ok(f) => f,
     Err(_) => [],
   };
@@ -216,7 +216,7 @@ function test_animation(): test.TestOutcome {
 }
 
 function message(w: i32, h: i32, frames: u8[][], delays: i32[]): string {
-  return match (gif.encode_frames(w, h, frames, delays, gif.options())) {
+  return match gif.encode_frames(w, h, frames, delays, gif.options()) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
@@ -233,7 +233,7 @@ const LIMIT: i64 = 1000000i64;
 
 function vector(name: string): u8[] {
   for c in gif_vectors.cases() {
-    if (c.name == name) {
+    if c.name == name {
       return base64.decode(c.file).unwrap_or([]);
     }
   }
@@ -243,7 +243,7 @@ function vector(name: string): u8[] {
 // The size of the canvas and the loop count of `file`, and the time and
 // the CRC-32 of the canvas of each frame, with `most` pixels at most.
 function animated(file: [u8], most: i64): string {
-  return match (gif.decode_animation(file, most)) {
+  return match gif.decode_animation(file, most) {
     Ok(a) => {
       let parts: string[] = [a.width.to_string() + "x" + a.height.to_string() + " loops " + a.loop_count.to_string()];
       for f in a.frames {
@@ -258,11 +258,11 @@ function animated(file: [u8], most: i64): string {
 // The size of the canvas of `file`, and the CRC-32 of the canvas after
 // its first frame.
 function first(file: [u8], most: i64): string {
-  let size = match (gif.size_of(file)) {
+  let size = match gif.size_of(file) {
     Ok((w, h)) => w.to_string() + "x" + h.to_string(),
     Err(e) => e.message(),
   };
-  return match (gif.decode(file, most)) {
+  return match gif.decode(file, most) {
     Ok(img) => size + " " + img.width.to_string() + "x" + img.height.to_string() + " " + crc32.of(img.pixels).to_string(),
     Err(e) => size + " " + e.message(),
   };
@@ -274,13 +274,13 @@ function test_decode_vectors(): test.TestOutcome {
   for c in gif_vectors.cases() {
     let file = base64.decode(c.file).unwrap_or([]);
     let got = animated(file, LIMIT);
-    if (got != c.want) {
+    if got != c.want {
       return test.fail(c.name + ": " + got + ", and not " + c.want);
     }
     let parts = c.want.split(", ");
     let size = parts[0].split(" ")[0];
     let one = first(file, LIMIT);
-    if (one != size + " " + size + " " + parts[1].split(" ")[1]) {
+    if one != size + " " + size + " " + parts[1].split(" ")[1] {
       return test.fail(c.name + ": the first frame is " + one);
     }
   }
@@ -293,7 +293,7 @@ function test_decode_round_trip(): test.TestOutcome {
   let a: u8[] = [];
   let b: u8[] = [];
   for i in 0..300 {
-    a = a.concat(if (i % 7 == 0) { [0u8, 0u8, 0u8, 0u8] } else { [(i % 5 * 50) as u8, (i % 3 * 90) as u8, 200u8, 255u8] });
+    a = a.concat(if i % 7 == 0 { [0u8, 0u8, 0u8, 0u8] } else { [(i % 5 * 50) as u8, (i % 3 * 90) as u8, 200u8, 255u8] });
     b = b.concat([(i % 4 * 60) as u8, 10u8, (i % 6 * 40) as u8, 255u8]);
   }
   let exact = gif.Options { colors: 256, dither: false };

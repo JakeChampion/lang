@@ -8,7 +8,7 @@ function test_exit_zero_pass(): test.TestOutcome {
 
 function test_exit_zero_fail_reports(): test.TestOutcome {
   let res = process.run_text("false", [], "");
-  match (test.assert_exit_zero(res)) {
+  match test.assert_exit_zero(res) {
     Pass => {
       return test.fail("non-zero exit should fail");
     },
@@ -25,12 +25,12 @@ function test_exit_nonzero_pass(): test.TestOutcome {
 
 function test_exit_nonzero_zero_fails(): test.TestOutcome {
   let res = process.run_text("true", [], "");
-  match (test.assert_exit_nonzero(res)) {
+  match test.assert_exit_nonzero(res) {
     Pass => {
       return test.fail("exit 0 should fail nonzero check");
     },
     Fail(msg) => {
-      if (!msg.contains("exited 0")) {
+      if !msg.contains("exited 0") {
         return test.fail("expected 'exited 0' in failure: " + msg);
       }
       return test.pass();
@@ -51,12 +51,12 @@ function test_stdout_lines_mismatch(): test.TestOutcome {
     "printf",
     ["alpha\nWRONG\ngamma\n"], "",
   );
-  match (test.assert_stdout_lines(res, ["alpha", "beta", "gamma"])) {
+  match test.assert_stdout_lines(res, ["alpha", "beta", "gamma"]) {
     Pass => {
       return test.fail("mismatch should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("line 2")) {
+      if !msg.contains("line 2") {
         return test.fail("expected 'line 2' in failure: " + msg);
       }
       return test.pass();
@@ -85,12 +85,12 @@ function test_stdout_line_count_wrong_reports(): test.TestOutcome {
     "printf",
     ["x\ny\n"], "",
   );
-  match (test.assert_stdout_line_count(res, 5)) {
+  match test.assert_stdout_line_count(res, 5) {
     Pass => {
       return test.fail("expected count mismatch");
     },
     Fail(msg) => {
-      if (!msg.contains("got 2") || !msg.contains("expected 5")) {
+      if !msg.contains("got 2") || !msg.contains("expected 5") {
         return test.fail("expected both counts in failure: " + msg);
       }
       return test.pass();

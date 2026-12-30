@@ -8,7 +8,7 @@ function input(id: i32, left: i32): async.Future[i32] {
 }
 
 function __next(id: i32, left: i32): async.Future[i32] {
-  if (left == 0) {
+  if left == 0 {
     return Ready(id);
   }
   return input(id, left - 1);
@@ -22,8 +22,8 @@ function main(): i32 {
   }
   let f = async.gather(fs);
   let wakes = 0;
-  while (true) {
-    match (f) {
+  while true {
+    match f {
       Pending(w, k) => {
         f = k(async.Wake.Woke(wakes % n));
         wakes += 1;

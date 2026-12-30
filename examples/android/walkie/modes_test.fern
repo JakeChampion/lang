@@ -63,8 +63,8 @@ function test_discovery_permissions(): test.TestOutcome {
       let Some(permission) = modes.discovery_permission(m, sdk) else {
         return test.fail("missing discovery permission");
       };
-      let expected = if (sdk >= 33) { "android.permission.NEARBY_WIFI_DEVICES" } else { "android.permission.ACCESS_FINE_LOCATION" };
-      if (permission != expected) {
+      let expected = if sdk >= 33 { "android.permission.NEARBY_WIFI_DEVICES" } else { "android.permission.ACCESS_FINE_LOCATION" };
+      if permission != expected {
         return test.fail("wrong discovery permission");
       }
     }
@@ -102,12 +102,12 @@ function test_host_labels(): test.TestOutcome {
   let label = "a".repeat(63);
   let longest = label + "." + label + "." + label + "." + "b".repeat(61);
   for name in ["a-b.1-c", label, longest] {
-    if (!modes.valid_host(name)) {
+    if !modes.valid_host(name) {
       return test.fail("rejected " + name);
     }
   }
   for name in [".host", "a..b", "a.-b", "a-.b", label + "a.test", longest + "b"] {
-    if (modes.valid_host(name)) {
+    if modes.valid_host(name) {
       return test.fail("accepted " + name);
     }
   }

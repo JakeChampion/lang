@@ -82,10 +82,10 @@ function is_conv(c: i32): bool {
 }
 
 function conv_base(c: i32): i32 {
-  if (c == 111) {
+  if c == 111 {
     return 8;
   }
-  if (c == 120 || c == 88) {
+  if c == 120 || c == 88 {
     return 16;
   }
   return 10;
@@ -100,7 +100,7 @@ function group_ok(c: i32): bool {
 }
 
 function bad_conv(c: i32): () {
-  if (c >= 32 && c < 127) {
+  if c >= 32 && c < 127 {
     gnu.error("invalid conversion specifier in suffix: " + byte_str(c));
     exit(1);
   }
@@ -120,8 +120,8 @@ function bad_flags(flag: i32, conv: i32): () {
 function digits_at(s: string, from: i32): (i64, i32) {
   let v = 0 as i64;
   let i = from;
-  while (i < s.len() && gnu.is_digit(s[i] as i32)) {
-    if (v <= fmt_limit()) {
+  while i < s.len() && gnu.is_digit(s[i] as i32) {
+    if v <= fmt_limit() {
       v = v * (10 as i64) + (s[i] as i32 - 48) as i64;
     }
     i += 1;
@@ -134,15 +134,15 @@ function parse_fmt(s: string): Fmt {
   let i = 0;
   let found = false;
   let f = default_fmt(0);
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c != 37) {
+    if c != 37 {
       let end = __memchr(s, 37, i);
-      if (end < 0) {
+      if end < 0 {
         end = s.len();
       }
       let text = slice_unchecked(s, i, end) + "";
-      if (found) {
+      if found {
         f = Fmt { ...f, post: f.post + text };
       } else {
         pre += text;
@@ -150,8 +150,8 @@ function parse_fmt(s: string): Fmt {
       i = end;
       continue;
     }
-    if (i + 1 < s.len() && s[i + 1] as i32 == 37) {
-      if (found) {
+    if i + 1 < s.len() && s[i + 1] as i32 == 37 {
+      if found {
         f = Fmt { ...f, post: f.post + "%" };
       } else {
         pre += "%";
@@ -159,7 +159,7 @@ function parse_fmt(s: string): Fmt {
       i += 2;
       continue;
     }
-    if (found) {
+    if found {
       gnu.error("too many % conversion specifications in suffix");
       exit(1);
     }
@@ -168,7 +168,7 @@ function parse_fmt(s: string): Fmt {
     f = Fmt { ...r.0, pre: pre, post: "" };
     i = r.1;
   }
-  if (!found) {
+  if !found {
     gnu.error("missing % conversion specification in suffix");
     exit(1);
   }
@@ -181,15 +181,15 @@ function parse_conv(s: string, from: i32): (Fmt, i32) {
   let alt = false;
   let group = false;
   let i = from;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 45) {
+    if c == 45 {
       minus = true;
-    } else if (c == 48) {
+    } else if c == 48 {
       zero = true;
-    } else if (c == 35) {
+    } else if c == 35 {
       alt = true;
-    } else if (c == 39) {
+    } else if c == 39 {
       group = true;
     } else {
       break;
@@ -200,26 +200,26 @@ function parse_conv(s: string, from: i32): (Fmt, i32) {
   let width = w.0;
   i = w.1;
   let prec = -1i64;
-  if (i < s.len() && s[i] as i32 == 46) {
+  if i < s.len() && s[i] as i32 == 46 {
     let p: (i64, i32) = digits_at(s, i + 1);
     prec = p.0;
     i = p.1;
   }
-  if (i >= s.len()) {
+  if i >= s.len() {
     gnu.error("missing conversion specifier in suffix");
     exit(1);
   }
   let conv = s[i] as i32;
-  if (!is_conv(conv)) {
+  if !is_conv(conv) {
     bad_conv(conv);
   }
-  if (alt && !alt_ok(conv)) {
+  if alt && !alt_ok(conv) {
     bad_flags(35, conv);
   }
-  if (group && !group_ok(conv)) {
+  if group && !group_ok(conv) {
     bad_flags(39, conv);
   }
-  if (width > fmt_limit() || prec > fmt_limit()) {
+  if width > fmt_limit() || prec > fmt_limit() {
     gnu.error("memory exhausted");
     exit(1);
   }
@@ -229,7 +229,7 @@ function parse_conv(s: string, from: i32): (Fmt, i32) {
 function pad(b: i32, n: i32): string {
   let out: u8[] = [];
   let k = 0;
-  while (k < n) {
+  while k < n {
     out = out.append(b as u8);
     k += 1;
   }
@@ -241,42 +241,42 @@ function fmt_apply(f: Fmt, n: i32): string {
   let upper = f.conv == 88;
   let body = "";
   let v = n;
-  while (v > 0) {
+  while v > 0 {
     let d = v % base;
     let c = 48 + d;
-    if (d >= 10) {
+    if d >= 10 {
       c = 87 + d;
-      if (upper) {
+      if upper {
         c = 55 + d;
       }
     }
     body = byte_str(c) + body;
     v /= base;
   }
-  if (n == 0 && f.prec != 0) {
+  if n == 0 && f.prec != 0 {
     body = "0";
   }
-  if (f.prec > body.len()) {
+  if f.prec > body.len() {
     body = pad(48, f.prec - body.len()) + body;
   }
   let prefix = "";
-  if (f.alt && base == 8 && (body.len() == 0 || body[0] as i32 != 48)) {
+  if f.alt && base == 8 && (body.len() == 0 || body[0] as i32 != 48) {
     prefix = "0";
   }
-  if (f.alt && base == 16 && n != 0) {
+  if f.alt && base == 16 && n != 0 {
     prefix = "0x";
-    if (upper) {
+    if upper {
       prefix = "0X";
     }
   }
   let used = prefix.len() + body.len();
-  if (used >= f.width) {
+  if used >= f.width {
     return f.pre + prefix + body + f.post;
   }
-  if (f.minus) {
+  if f.minus {
     return f.pre + prefix + body + pad(32, f.width - used) + f.post;
   }
-  if (f.zero && f.prec < 0) {
+  if f.zero && f.prec < 0 {
     return f.pre + prefix + pad(48, f.width - used) + body + f.post;
   }
   return f.pre + pad(32, f.width - used) + prefix + body + f.post;
@@ -286,32 +286,32 @@ struct Pat { line: bool, re: bre.Bre, arg: string, num: i64, offset: i64, repeat
 
 function parse_offset(s: string): (i64, bool) {
   let i = 0;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
+  if i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45) {
     neg = s[i] as i32 == 45;
     i += 1;
   }
-  if (i >= s.len() || !gnu.is_digit(s[i] as i32)) {
+  if i >= s.len() || !gnu.is_digit(s[i] as i32) {
     return (0 as i64, false);
   }
   let v = 0 as i64;
-  while (i < s.len() && gnu.is_digit(s[i] as i32)) {
-    if (v > 922337203685477580 as i64) {
+  while i < s.len() && gnu.is_digit(s[i] as i32) {
+    if v > 922337203685477580 as i64 {
       return (0 as i64, false);
     }
     v = v * (10 as i64) + (s[i] as i32 - 48) as i64;
-    if (v < 0 as i64) {
+    if v < 0 as i64 {
       return (0 as i64, false);
     }
     i += 1;
   }
-  if (i != s.len()) {
+  if i != s.len() {
     return (0 as i64, false);
   }
-  if (neg) {
+  if neg {
     return (0 as i64 - v, true);
   }
   return (v, true);
@@ -321,26 +321,26 @@ function extract_regexp(a: string): Pat {
   let delim = a[0] as i32;
   let close: i32 = -1;
   let i = a.len() - 1;
-  while (i >= 1) {
-    if (a[i] as i32 == delim) {
+  while i >= 1 {
+    if a[i] as i32 == delim {
       close = i;
       break;
     }
     i -= 1;
   }
-  if (close < 0) {
+  if close < 0 {
     gnu.error(a + ": closing delimiter '" + byte_str(delim) + "' missing");
     exit(1);
   }
   let re = bre.bre_compile(slice_unchecked(a, 1, close) + "");
-  if (re.err.len() > 0) {
+  if re.err.len() > 0 {
     gnu.error(gnu.quote(a) + ": invalid regular expression: " + re.err);
     exit(1);
   }
   let offset = 0 as i64;
-  if (close + 1 < a.len()) {
+  if close + 1 < a.len() {
     let r: (i64, bool) = parse_offset(slice_unchecked(a, close + 1, a.len()) + "");
-    if (!r.1) {
+    if !r.1 {
       gnu.error(gnu.quote(a) + ": integer expected after delimiter");
       exit(1);
     }
@@ -350,17 +350,17 @@ function extract_regexp(a: string): Pat {
 }
 
 function parse_repeat(tok: string, p: Pat): Pat {
-  if (tok.len() == 0 || tok[tok.len() - 1] as i32 != 125) {
+  if tok.len() == 0 || tok[tok.len() - 1] as i32 != 125 {
     gnu.error(gnu.quote(tok) + ": '}' is required in repeat count");
     exit(1);
   }
   let head = slice_unchecked(tok, 0, tok.len() - 1) + "";
   let body = slice_unchecked(tok, 1, tok.len() - 1) + "";
-  if (body == "*") {
+  if body == "*" {
     return Pat { ...p, forever: true };
   }
   let r: (u64, i32) = gnu.parse_number(body);
-  if (r.1 != 0 || r.0 > 9223372036854775807 as u64) {
+  if r.1 != 0 || r.0 > 9223372036854775807 as u64 {
     gnu.error(gnu.quote(head) + "}: integer required between '{' and '}'");
     exit(1);
   }
@@ -371,33 +371,33 @@ function parse_patterns(ops: string[]): Pat[] {
   let pats: Pat[] = [];
   let last = 0 as i64;
   let i = 1;
-  while (i < ops.len()) {
+  while i < ops.len() {
     let a = ops[i];
     let p = Pat { line: true, re: bre.bre_compile(""), arg: a, num: 0 as i64, offset: 0 as i64, repeat: 0 as i64, forever: false, ignore: false };
-    if (a.len() > 0 && (a[0] as i32 == 47 || a[0] as i32 == 37)) {
+    if a.len() > 0 && (a[0] as i32 == 47 || a[0] as i32 == 37) {
       p = extract_regexp(a);
     } else {
       let r: (u64, i32) = gnu.parse_number(a);
-      if (r.1 != 0 || r.0 > 9223372036854775807 as u64) {
+      if r.1 != 0 || r.0 > 9223372036854775807 as u64 {
         gnu.error(gnu.quote(a) + ": invalid pattern");
         exit(1);
       }
       let n = r.0 as i64;
-      if (n == 0 as i64) {
+      if n == 0 as i64 {
         gnu.error(a + ": line number must be greater than zero");
         exit(1);
       }
-      if (n < last) {
+      if n < last {
         gnu.error("line number " + gnu.quote(a) + " is smaller than preceding line number, " + last.to_string());
         exit(1);
       }
-      if (n == last) {
+      if n == last {
         gnu.error("warning: line number " + gnu.quote(a) + " is the same as preceding line number");
       }
       last = n;
       p = Pat { ...p, num: n };
     }
-    if (i + 1 < ops.len() && ops[i + 1].len() > 0 && ops[i + 1][0] as i32 == 123) {
+    if i + 1 < ops.len() && ops[i + 1].len() > 0 && ops[i + 1][0] as i32 == 123 {
       i += 1;
       p = parse_repeat(ops[i], p);
     }
@@ -411,45 +411,45 @@ struct Settings { prefix: string, fmt: Fmt, keep: bool, elide: bool, suppress: b
 
 function digits_value(s: string): i32 {
   let i = 0;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
+  if i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45) {
     neg = s[i] as i32 == 45;
     i += 1;
   }
   let bad = "invalid number: " + gnu.quote(s);
-  if (i >= s.len() || !gnu.is_digit(s[i] as i32)) {
+  if i >= s.len() || !gnu.is_digit(s[i] as i32) {
     gnu.error(bad);
     exit(1);
   }
   let v = 0 as i64;
   let over = false;
-  while (i < s.len() && gnu.is_digit(s[i] as i32)) {
-    if (v > 922337203685477580 as i64) {
+  while i < s.len() && gnu.is_digit(s[i] as i32) {
+    if v > 922337203685477580 as i64 {
       over = true;
     } else {
       v = v * (10 as i64) + (s[i] as i32 - 48) as i64;
-      if (v < 0 as i64) {
+      if v < 0 as i64 {
         over = true;
       }
     }
     i += 1;
   }
-  if (i != s.len()) {
+  if i != s.len() {
     gnu.error(bad);
     exit(1);
   }
-  if (over) {
+  if over {
     gnu.error(bad + ": " + gnu.eoverflow_text());
     exit(1);
   }
-  if (neg && v > 0 as i64) {
+  if neg && v > 0 as i64 {
     gnu.error(bad + ": " + gnu.eoverflow_text());
     exit(1);
   }
-  if (v > 2147483647 as i64) {
+  if v > 2147483647 as i64 {
     gnu.error(bad + ": " + gnu.eoverflow_text());
     exit(1);
   }
@@ -480,7 +480,7 @@ function copy_range(bytes: u8[], lo: i32, hi: i32): u8[] {
 }
 
 function append_input(bytes: u8[], chunk: u8[]): u8[] {
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return chunk;
   }
   let buf = buf_new(bytes.len() + chunk.len());
@@ -492,22 +492,22 @@ function append_input(bytes: u8[], chunk: u8[]): u8[] {
 }
 
 function fill(own st: St, complete_line: bool): St {
-  match (st.r.read_chunk_bytes(read_size())) {
+  match st.r.read_chunk_bytes(read_size()) {
     Ok(chunk) => {
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         return St { ...st, eof: true };
       }
-      if (!complete_line || __memchr_bytes(chunk, 10, 0) >= 0) {
+      if !complete_line || __memchr_bytes(chunk, 10, 0) >= 0 {
         return St { ...st, buf: append_input(st.buf, chunk) };
       }
       let carry = buf_new(st.buf.len() + chunk.len());
       buf_push_bytes_range(carry, st.buf, 0, st.buf.len());
       buf_push_bytes_range(carry, chunk, 0, chunk.len());
-      while (true) {
-        match (st.r.read_chunk_bytes(read_size())) {
+      while true {
+        match st.r.read_chunk_bytes(read_size()) {
           Ok(next) => {
             buf_push_bytes_range(carry, next, 0, next.len());
-            if (next.len() == 0 || __memchr_bytes(next, 10, 0) >= 0) {
+            if next.len() == 0 || __memchr_bytes(next, 10, 0) >= 0 {
               let result = buf_take_bytes(carry);
               buf_free(carry);
               return St { ...st, buf: result, eof: next.len() == 0 };
@@ -530,16 +530,16 @@ function fill(own st: St, complete_line: bool): St {
 function line_end(own st: St): (i32, St) {
   let s = st;
   let from = s.soff;
-  while (true) {
-    if (from < s.buf.len()) {
+  while true {
+    if from < s.buf.len() {
       let j = __memchr_bytes(s.buf, 10, from);
-      if (j >= 0) {
+      if j >= 0 {
         return (j + 1, s);
       }
       from = s.buf.len();
     }
-    if (s.eof) {
-      if (s.soff < s.buf.len()) {
+    if s.eof {
+      if s.soff < s.buf.len() {
         return (s.buf.len(), s);
       }
       return (-1, s);
@@ -549,11 +549,11 @@ function line_end(own st: St): (i32, St) {
 }
 
 function drain(own st: St): St {
-  if (st.soff - st.wpos < drain_bytes()) {
+  if st.soff - st.wpos < drain_bytes() {
     return st;
   }
   let keep = st.sline - st.back;
-  if (keep <= st.wline) {
+  if keep <= st.wline {
     return st;
   }
   let cut = line_start(st, keep);
@@ -562,15 +562,15 @@ function drain(own st: St): St {
 }
 
 function line_start(st: St, n: i64): i32 {
-  if (n >= st.sline) {
+  if n >= st.sline {
     return st.soff;
   }
-  if (n <= st.wline) {
+  if n <= st.wline {
     return st.wpos;
   }
   let pos = st.soff - 1;
   let d = st.sline - n;
-  while (d > 0 as i64) {
+  while d > 0 as i64 {
     pos = __rmemchr_bytes(st.buf, 10, pos - 1);
     d = d - 1 as i64;
   }
@@ -578,11 +578,11 @@ function line_start(st: St, n: i64): i32 {
 }
 
 function release(own st: St, n: i64, cut: i32): St {
-  if (cut <= st.wpos) {
+  if cut <= st.wpos {
     return St { ...st, wline: n };
   }
   let s = st;
-  if (s.open) {
+  if s.open {
     let lo = s.wpos;
     s = out_put(s, lo, cut);
   }
@@ -590,7 +590,7 @@ function release(own st: St, n: i64, cut: i32): St {
 }
 
 function compact(own st: St): St {
-  if (st.wpos < drain_bytes() || st.wpos * 2 < st.buf.len()) {
+  if st.wpos < drain_bytes() || st.wpos * 2 < st.buf.len() {
     return st;
   }
   return St { ...st, buf: copy_range(st.buf, st.wpos, st.buf.len()), soff: st.soff - st.wpos, wpos: 0 };
@@ -598,25 +598,25 @@ function compact(own st: St): St {
 
 function scan_to(own st: St, n: i64): (bool, St) {
   let s = st;
-  while (s.sline < n) {
+  while s.sline < n {
     let off = s.soff;
     let ln = s.sline;
-    while (ln < n) {
+    while ln < n {
       let j = __memchr_bytes(s.buf, 10, off);
-      if (j < 0) {
+      if j < 0 {
         break;
       }
       off = j + 1;
       ln += 1;
     }
     s = St { ...s, soff: off, sline: ln };
-    if (s.sline >= n) {
+    if s.sline >= n {
       return (true, s);
     }
-    if (s.eof) {
-      if (s.soff < s.buf.len()) {
+    if s.eof {
+      if s.soff < s.buf.len() {
         s = St { ...s, soff: s.buf.len(), sline: s.sline + 1 as i64 };
-        if (s.sline >= n) {
+        if s.sline >= n {
           return (true, s);
         }
       }
@@ -639,7 +639,7 @@ function piece_name(st: St): string {
 
 function out_open(own st: St): St {
   let name = piece_name(st);
-  match (open_writer(name)) {
+  match open_writer(name) {
     Ok(f) => {
       return St { ...st, out: io_buffered.buf_writer_new(f, read_size()), open: true, name: name, written: 0 as i64, created: st.created + 1 };
     },
@@ -652,7 +652,7 @@ function out_open(own st: St): St {
 }
 
 function out_put(own st: St, lo: i32, hi: i32): St {
-  match (st.out.write_bytes_range(st.buf, lo, hi)) {
+  match st.out.write_bytes_range(st.buf, lo, hi) {
     Ok(w) => {
       return St { ...st, out: w, written: st.written + (hi - lo) as i64 };
     },
@@ -671,7 +671,7 @@ function close_state(own st: St): (Result[(), IoError], St) {
 }
 
 function out_close(own st: St): St {
-  if (!st.open) {
+  if !st.open {
     return st;
   }
   let (closed, s) = close_state(st);
@@ -679,26 +679,26 @@ function out_close(own st: St): St {
     gnu.error(gnu.quotef(s.name) + ": " + gnu.io_error_text(e));
     cleanup_exit(s);
   }
-  if (s.written == 0 as i64 && s.s.elide) {
-    match (remove_file(s.name)) {
+  if s.written == 0 as i64 && s.s.elide {
+    match remove_file(s.name) {
       Ok(_) => {},
       Err(_) => {}
     }
     return St { ...s, created: s.created - 1 };
   }
-  if (!s.s.quiet) {
+  if !s.s.quiet {
     return St { ...s, so: gnu.put(s.so, s.written.to_string() + "\n") };
   }
   return s;
 }
 
 function delete_all(st: St): () {
-  if (st.s.keep) {
+  if st.s.keep {
     return;
   }
   let i = 0;
-  while (i < st.created) {
-    match (remove_file(st.s.prefix + fmt_apply(st.s.fmt, i))) {
+  while i < st.created {
+    match remove_file(st.s.prefix + fmt_apply(st.s.fmt, i)) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -708,16 +708,16 @@ function delete_all(st: St): () {
 
 function dump_rest(own st: St): St {
   let s = st;
-  while (true) {
-    if (s.wpos < s.buf.len()) {
-      if (s.open) {
+  while true {
+    if s.wpos < s.buf.len() {
+      if s.open {
         let lo = s.wpos;
         let hi = s.buf.len();
         s = out_put(s, lo, hi);
       }
       s = St { ...s, buf: empty_bytes(), wpos: 0, soff: 0 };
     }
-    if (s.eof) {
+    if s.eof {
       return s;
     }
     s = fill(s, false);
@@ -746,7 +746,7 @@ function fatal_dump(own st: St, msg: string): () {
 }
 
 function repetition_suffix(rep: i64): string {
-  if (rep == 0 as i64) {
+  if rep == 0 as i64 {
     return "";
   }
   return " on repetition " + rep.to_string();
@@ -756,28 +756,28 @@ function run_line(own st: St, p: Pat, rep: i64): St {
   let s = out_open(st);
   let out_of_range = gnu.quote(p.num.to_string()) + ": line number out of range" + repetition_suffix(rep);
   let target = p.num * (rep + 1 as i64);
-  if (target / (rep + 1 as i64) != p.num) {
+  if target / (rep + 1 as i64) != p.num {
     fatal_dump(s, out_of_range);
   }
   let h: (bool, St) = head_empty(s);
   s = h.1;
-  if (h.0) {
+  if h.0 {
     fatal(s, out_of_range);
   }
-  if (target > s.sline) {
+  if target > s.sline {
     let r: (bool, St) = scan_to(s, target);
     s = r.1;
-    if (!r.0) {
+    if !r.0 {
       fatal_dump(s, out_of_range);
     }
   }
-  if (target > s.wline) {
+  if target > s.wline {
     let cut = line_start(s, target);
     s = release(s, target, cut);
   }
   let e: (bool, St) = head_empty(s);
   s = e.1;
-  if (e.0) {
+  if e.0 {
     fatal_dump(s, out_of_range);
   }
   s = out_close(s);
@@ -786,8 +786,8 @@ function run_line(own st: St, p: Pat, rep: i64): St {
 
 function head_empty(own st: St): (bool, St) {
   let s = st;
-  while (s.wpos >= s.buf.len()) {
-    if (s.eof) {
+  while s.wpos >= s.buf.len() {
+    if s.eof {
       return (true, s);
     }
     s = fill(s, false);
@@ -796,20 +796,20 @@ function head_empty(own st: St): (bool, St) {
 }
 
 function suppress_line(own st: St): St {
-  if (!st.s.suppress) {
+  if !st.s.suppress {
     return st;
   }
-  if (st.wline < st.sline) {
+  if st.wline < st.sline {
     let j = __memchr_bytes(st.buf, 10, st.wpos);
     let end = st.buf.len();
-    if (j >= 0) {
+    if j >= 0 {
       end = j + 1;
     }
     return compact(St { ...st, wpos: end, wline: st.wline + 1 as i64 });
   }
   let r: (i32, St) = line_end(st);
   let s = r.1;
-  if (r.0 < 0) {
+  if r.0 < 0 {
     return s;
   }
   let sline = s.sline + 1 as i64;
@@ -819,33 +819,33 @@ function suppress_line(own st: St): St {
 
 function run_regexp(own st: St, p: Pat, rep: i64): St {
   let s = st;
-  if (!p.ignore) {
+  if !p.ignore {
     s = out_open(s);
   }
   let r: (bool, St) = find_match(s, p);
   s = r.1;
-  if (!r.0) {
-    if (p.forever) {
-      if (!p.ignore) {
+  if !r.0 {
+    if p.forever {
+      if !p.ignore {
         s = out_close(dump_rest(s));
       }
       finish_state(s);
       exit(0);
     }
-    if (p.ignore) {
+    if p.ignore {
       fatal(s, gnu.quote(p.arg) + ": match not found" + repetition_suffix(rep));
     }
     fatal_dump(s, gnu.quote(p.arg) + ": match not found" + repetition_suffix(rep));
   }
   let matched = s.sline;
   let target = matched + p.offset;
-  if (target < s.wline) {
+  if target < s.wline {
     fatal(s, gnu.quote(p.arg) + ": line number out of range");
   }
-  if (target > matched) {
+  if target > matched {
     let f: (bool, St) = scan_to(s, target);
     s = f.1;
-    if (!f.0) {
+    if !f.0 {
       fatal_dump(s, gnu.quote(p.arg) + ": line number out of range");
     }
   }
@@ -857,24 +857,24 @@ function run_regexp(own st: St, p: Pat, rep: i64): St {
 
 function find_match(own st: St, p: Pat): (bool, St) {
   let s = st;
-  while (true) {
+  while true {
     let off = s.soff;
     let ln = s.sline;
-    while (true) {
+    while true {
       let j = __memchr_bytes(s.buf, 10, off);
-      if (j < 0) {
+      if j < 0 {
         break;
       }
-      if (p.re.search_range_bytes(s.buf, off, j)) {
+      if p.re.search_range_bytes(s.buf, off, j) {
         return (true, St { ...s, soff: off, sline: ln });
       }
       off = j + 1;
       ln += 1;
     }
     s = St { ...s, soff: off, sline: ln };
-    if (s.eof) {
-      if (s.soff < s.buf.len()) {
-        if (p.re.search_range_bytes(s.buf, s.soff, s.buf.len())) {
+    if s.eof {
+      if s.soff < s.buf.len() {
+        if p.re.search_range_bytes(s.buf, s.soff, s.buf.len()) {
           return (true, s);
         }
         s = St { ...s, soff: s.buf.len(), sline: s.sline + 1 as i64 };
@@ -886,17 +886,17 @@ function find_match(own st: St, p: Pat): (bool, St) {
 }
 
 function run_pattern(own st: St, p: Pat, rep: i64): St {
-  if (p.line) {
+  if p.line {
     return run_line(st, p, rep);
   }
   return run_regexp(st, p, rep);
 }
 
 function open_input(path: string): Reader {
-  if (path == "-") {
+  if path == "-" {
     return stdin();
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(f) => {
       return f;
     },
@@ -911,9 +911,9 @@ function open_input(path: string): Reader {
 function max_back(pats: Pat[]): i64 {
   let back = 0 as i64;
   let i = 0;
-  while (i < pats.len()) {
+  while i < pats.len() {
     let p = pats[i];
-    if (!p.line && p.offset < 0 as i64 && 0 as i64 - p.offset > back) {
+    if !p.line && p.offset < 0 as i64 && 0 as i64 - p.offset > back {
       back = 0 as i64 - p.offset;
     }
     i += 1;
@@ -943,25 +943,25 @@ pub function main(): i32 {
   let quiet = false;
 
   let g = gnu.getopt_new(argv, opts, "csplit", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_digits()) {
+        if m.id == opt_digits() {
           digits = digits_value(m.value);
-        } else if (m.id == opt_quiet()) {
+        } else if m.id == opt_quiet() {
           quiet = true;
-        } else if (m.id == opt_keep()) {
+        } else if m.id == opt_keep() {
           keep = true;
-        } else if (m.id == opt_elide()) {
+        } else if m.id == opt_elide() {
           elide = true;
-        } else if (m.id == opt_prefix()) {
+        } else if m.id == opt_prefix() {
           prefix = m.value;
-        } else if (m.id == opt_suffix()) {
+        } else if m.id == opt_suffix() {
           format = m.value;
           has_format = true;
-        } else if (m.id == opt_suppress()) {
+        } else if m.id == opt_suppress() {
           suppress = true;
         }
       },
@@ -972,14 +972,14 @@ pub function main(): i32 {
   }
 
   let ops = g.operands();
-  if (ops.len() == 0) {
+  if ops.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
-  if (ops.len() == 1) {
+  if ops.len() == 1 {
     gnu.die_usage("missing operand after " + gnu.quote(ops[0]), 1);
   }
   let fmt = default_fmt(digits);
-  if (has_format) {
+  if has_format {
     fmt = parse_fmt(format);
   }
   let r0 = open_input(ops[0]);
@@ -990,10 +990,10 @@ pub function main(): i32 {
   let st = St { r: r0, buf: empty_bytes(), wpos: 0, soff: 0, wline: 1 as i64, sline: 1 as i64, eof: false, back: max_back(pats), out: io_buffered.buf_writer_new(stdout(), 0), open: false, name: "", written: 0 as i64, created: 0, so: so, s: settings };
 
   let i = 0;
-  while (i < pats.len()) {
+  while i < pats.len() {
     let p = pats[i];
     let rep = 0 as i64;
-    while (p.forever || rep <= p.repeat) {
+    while p.forever || rep <= p.repeat {
       st = run_pattern(st, p, rep);
       rep = rep + 1 as i64;
     }

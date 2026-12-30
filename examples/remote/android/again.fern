@@ -40,7 +40,7 @@ pub function (a: Again) started(): Again {
 // the last one. The time between two connections doubles to 8 seconds.
 pub function (a: Again) failed(now_ms: i64): Option[Again] {
   let tries = a.tries + 1;
-  if (tries >= TRIES) {
+  if tries >= TRIES {
     return None;
   }
   let wait = FIRST_MS;

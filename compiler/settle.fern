@@ -6,9 +6,9 @@ import "./typeref";
 import "./util";
 
 function settle_to_type(e: ast.Expr, t: typeref.TypeRef): ast.Expr {
-  if (t.array_depth > 0) {
+  if t.array_depth > 0 {
     let inner = typeref.elem_type_ref(t);
-    match (e) {
+    match e {
       ast.ExprArray(a) => {
         let els: ast.Expr[] = [];
         for ei in 0..a.elements.len() {
@@ -21,12 +21,12 @@ function settle_to_type(e: ast.Expr, t: typeref.TypeRef): ast.Expr {
       }
     }
   }
-  if (t.is_tuple) {
-    match (e) {
+  if t.is_tuple {
+    match e {
       ast.ExprTuple(tu) => {
         let tels: ast.Expr[] = [];
         for ti in 0..tu.elements.len() {
-          if (ti < t.args.len()) {
+          if ti < t.args.len() {
             tels = tels.append(settle_to_type(tu.elements[ti], t.args[ti]));
           } else {
             tels = tels.append(tu.elements[ti]);
@@ -39,21 +39,21 @@ function settle_to_type(e: ast.Expr, t: typeref.TypeRef): ast.Expr {
       }
     }
   }
-  if (typeinfo.is_float_type_name(t.base)) {
+  if typeinfo.is_float_type_name(t.base) {
     return literals.settle_float_expr(e);
   }
   return e;
 }
 
 pub function settle_to_name(e: ast.Expr, type_name: string): ast.Expr {
-  if (type_name.len() == 0 || !settleable(e)) {
+  if type_name.len() == 0 || !settleable(e) {
     return e;
   }
   return settle_to_type(e, typeref.parse_type_ref(type_name));
 }
 
 function settleable(e: ast.Expr): bool {
-  match (e) {
+  match e {
     ast.ExprArray(_) => {
       return true;
     },
@@ -83,9 +83,9 @@ function settle_fns_of(decls: ast.FuncDecl[]): SettleFns {
 
 function settle_call_params(fns: SettleFns, name: string): ast.ParamDecl[] {
   let i = fns.index.chain(name);
-  while (i >= 0) {
+  while i >= 0 {
     let f = fns.decls[i];
-    if (f.name == name && f.receiver_name.len() == 0) {
+    if f.name == name && f.receiver_name.len() == 0 {
       return f.params;
     }
     i = fns.index.next[i];
@@ -94,13 +94,13 @@ function settle_call_params(fns: SettleFns, name: string): ast.ParamDecl[] {
 }
 
 function settle_method_params(fns: SettleFns, recv_type: string, name: string): ast.ParamDecl[] {
-  if (recv_type.len() == 0) {
+  if recv_type.len() == 0 {
     return [];
   }
   let i = fns.index.chain(name);
-  while (i >= 0) {
+  while i >= 0 {
     let f = fns.decls[i];
-    if (f.name == name && f.receiver_type == recv_type) {
+    if f.name == name && f.receiver_type == recv_type {
       return f.params;
     }
     i = fns.index.next[i];
@@ -120,11 +120,11 @@ function settle_structs_of(decls: ast.StructDecl[]): SettleStructs {
 
 function settle_field_type(structs: SettleStructs, type_name: string, field: string): string {
   let i = structs.index.find(type_name);
-  if (i < 0) {
+  if i < 0 {
     return "";
   }
   for fd in structs.decls[i].fields {
-    if (fd.name == field) {
+    if fd.name == field {
       return fd.type_name;
     }
   }
@@ -143,7 +143,7 @@ function no_settle_locals(): SettleLocals {
 
 // The locals of a lambda in the scope of `l`. No array of `l` is copied.
 function (l: SettleLocals) entered(): SettleLocals {
-  if (l.names.len() == 0) {
+  if l.names.len() == 0 {
     return l;
   }
   let frame = SettleFrame { names: l.names, types: l.types, by_name: l.by_name };
@@ -162,7 +162,7 @@ function (l: SettleLocals) bound(name: string, type_name: string): SettleLocals 
 function (l: SettleLocals) untyped(names: string[], fns: SettleFns): SettleLocals {
   let out = l;
   for name in names {
-    if (fns.index.chain(name) >= 0 || out.has(name)) {
+    if fns.index.chain(name) >= 0 || out.has(name) {
       out = out.bound(name, "");
     }
   }
@@ -170,21 +170,21 @@ function (l: SettleLocals) untyped(names: string[], fns: SettleFns): SettleLocal
 }
 
 function (l: SettleLocals) with_var(v: ast.StmtVar, fns: SettleFns): SettleLocals {
-  if (ast.destructures(v)) {
+  if ast.destructures(v) {
     return l.untyped(ast.append_var_names([], v), fns);
   }
-  if (v.type_name.len() == 0) {
+  if v.type_name.len() == 0 {
     return l.untyped([v.name], fns);
   }
   return l.bound(v.name, v.type_name);
 }
 
 function (l: SettleLocals) has(name: string): bool {
-  if (l.by_name.find(l.names, name) >= 0) {
+  if l.by_name.find(l.names, name) >= 0 {
     return true;
   }
   for frame in l.outer {
-    if (frame.by_name.find(frame.names, name) >= 0) {
+    if frame.by_name.find(frame.names, name) >= 0 {
       return true;
     }
   }
@@ -194,9 +194,9 @@ function (l: SettleLocals) has(name: string): bool {
 // The declared parameters of the callee of a call. A local has none, also
 // when a function of the module has its name.
 function settle_callee_params(callee: ast.Expr, locals: SettleLocals, fns: SettleFns): ast.ParamDecl[] {
-  match (callee) {
+  match callee {
     ast.ExprIdent(id) => {
-      if (!locals.has(id.name)) {
+      if !locals.has(id.name) {
         return settle_call_params(fns, id.name);
       }
     },
@@ -212,13 +212,13 @@ function settle_callee_params(callee: ast.Expr, locals: SettleLocals, fns: Settl
 
 function settle_local_type(locals: SettleLocals, name: string): string {
   let i = locals.by_name.find(locals.names, name);
-  if (i >= 0) {
+  if i >= 0 {
     return locals.types[i];
   }
   for k in 0..locals.outer.len() {
     let frame = locals.outer[locals.outer.len() - 1 - k];
     let at = frame.by_name.find(frame.names, name);
-    if (at >= 0) {
+    if at >= 0 {
       return frame.types[at];
     }
   }
@@ -226,7 +226,7 @@ function settle_local_type(locals: SettleLocals, name: string): string {
 }
 
 function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs: SettleStructs): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprBinary(b) => {
       return ast.binary(b.op, settle_expr(b.left, locals, fns, structs), settle_expr(b.right, locals, fns, structs), b.line, b.col, b.ty);
     },
@@ -238,7 +238,7 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
       let args: ast.Expr[] = [];
       for ai in 0..c.args.len() {
         let arg = settle_expr(c.args[ai], locals, fns, structs);
-        if (ai < params.len()) {
+        if ai < params.len() {
           arg = settle_to_name(arg, params[ai].type_name);
         }
         args = args.append(arg);
@@ -269,13 +269,13 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
       let vals: ast.Expr[] = [];
       for vi in 0..sl.field_values.len() {
         let v = settle_expr(sl.field_values[vi], locals, fns, structs);
-        if (vi < sl.field_names.len()) {
+        if vi < sl.field_names.len() {
           v = settle_to_name(v, settle_field_type(structs, sl.type_name, sl.field_names[vi]));
         }
         vals = vals.append(v);
       }
       let base = sl.base;
-      if (sl.has_base) {
+      if sl.has_base {
         base = settle_expr(sl.base, locals, fns, structs);
       }
       return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: vals, base: base });
@@ -297,7 +297,7 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
 }
 
 function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: SettleFns, structs: SettleStructs): ast.Stmt {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       let init = settle_to_name(settle_expr(v.init, locals, fns, structs), v.type_name);
       return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: init, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
@@ -343,7 +343,7 @@ function settle_block(stmts: ast.Stmt[], ret_type: string, locals: SettleLocals,
   let known = locals;
   for i in 0..stmts.len() {
     out = out.append(settle_stmt(stmts[i], ret_type, known, fns, structs));
-    match (stmts[i]) {
+    match stmts[i] {
       ast.StmtVar(v) => {
         known = known.with_var(v, fns);
       },
@@ -363,7 +363,7 @@ pub function settle_funcs(decls: ast.FuncDecl[], struct_decls: ast.StructDecl[])
     for pi in 0..fd.params.len() {
       locals = locals.bound(fd.params[pi].name, fd.params[pi].type_name);
     }
-    if (fd.receiver_name.len() > 0) {
+    if fd.receiver_name.len() > 0 {
       locals = locals.bound(fd.receiver_name, fd.receiver_type);
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, body: settle_block(fd.body, fd.ret_type, locals, fns, structs) });

@@ -75,13 +75,13 @@ function rooted(read: bool): ssa.SFunc {
   let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.PHI, 2, [1, 4], ""), inst(ssa.BINARY, 3, [0, 2], "add")], term: branch(3, 2, 3), preds: [0, 4] };
   let b2 = ssa.SBlock { id: 2, insts: [], term: jump(4), preds: [1] };
   let b3 = ssa.SBlock { id: 3, insts: [], term: jump(4), preds: [1] };
-  let b4 = ssa.SBlock { id: 4, insts: [inst(ssa.PHI, 4, [3, 2], "")], term: if (read) { ret(4) } else { branch(0, 1, 5) }, preds: [2, 3] };
+  let b4 = ssa.SBlock { id: 4, insts: [inst(ssa.PHI, 4, [3, 2], "")], term: if read { ret(4) } else { branch(0, 1, 5) }, preds: [2, 3] };
   let b5 = ssa.SBlock { id: 5, insts: [], term: ret(2), preds: [4] };
   return ssa.SFunc { name: "rooted", nparams: 1, nvals: 5, blocks: [b0, b1, b2, b3, b4, b5], entry: 0, takes_env: false };
 }
 
 function check(ok: bool, what: string, failures: i32): i32 {
-  if (ok) {
+  if ok {
     return failures;
   }
   print("FAIL " + what);

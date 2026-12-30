@@ -1752,26 +1752,26 @@ func graphemeScanner(signature, setup, empty, boundary, finish string) string {
 	return fmt.Sprintf(`%s {
     %s
     let n = s.len();
-    if (n == 0) { return %s; }
+    if n == 0 { return %s; }
     let i = 0;
     let prev = -1;
     let ri = 0;
     let pict = 0;
-    while (i < n) {
+    while i < n {
         let cp = 0 as char;
         let w = 1;
-        match (utf8.decode_at(s, i)) {
+        match utf8.decode_at(s, i) {
             Some(pair) => { cp = (pair.0) as char; w = pair.1; },
             None => { cp = (s[i]) as char; w = 1; }
         }
         let cls = _gcb_of(cp);
         let cur_pict = _is_extpict(cp);
-        if (prev >= 0) {
-            if (_gcb_break(prev, cls, ri, pict, cur_pict)) {
+        if prev >= 0 {
+            if _gcb_break(prev, cls, ri, pict, cur_pict) {
                 %s
             }
         }
-        if (cls == $RI) { ri += 1; } else { ri = 0; }
+        if cls == $RI { ri += 1; } else { ri = 0; }
         pict = _pict_next(pict, cls, cur_pict);
         prev = cls;
         i += w;
@@ -1919,7 +1919,7 @@ function _staged_block(x: string, y: string, cp: i32): i32 {
 // block has one digit for each code point. Each code point above the
 // superpages of x has the value 0.
 function _staged(x: string, y: string, t: string, cp: i32): i32 {
-    if (cp >> 12 >= x.len() / 2) { return 0; }
+    if cp >> 12 >= x.len() / 2 { return 0; }
     let c = t[_staged_block(x, y, cp) * 128 + (cp & 127)] as i32;
     return c - 48 - ((c + 35) >> 7);
 }
@@ -1927,7 +1927,7 @@ function _staged(x: string, y: string, t: string, cp: i32): i32 {
 // The bit of cp in the staged table of x, y and the blocks t, where a block
 // has one digit for each four code points.
 function _staged_bit(x: string, y: string, t: string, cp: i32): bool {
-    if (cp >> 12 >= x.len() / 2) { return false; }
+    if cp >> 12 >= x.len() / 2 { return false; }
     let c = t[_staged_block(x, y, cp) * 32 + ((cp >> 2) & 31)] as i32;
     return (((c - 48) >> (cp & 3)) & 1) != 0;
 }
@@ -1940,7 +1940,7 @@ function _rows(x: string, n: i32, cp: i32): (i32, i32) {
     let last = x.len() / 2 - 1;
     let p = (cp >> 7).min(last);
     let lo = _fld2(x, 2 * p);
-    if (p == last) { return (lo, n - 1); }
+    if p == last { return (lo, n - 1); }
     return (lo, _fld2(x, 2 * p + 2).min(n - 1));
 }
 
@@ -1948,21 +1948,21 @@ function _case_apply(cp: i32, want_upper: bool): i32 {
     let t = _case_table();
     let lo = 0;
     let hi = t.len() / 20 - 1;
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 20;
         let rlo = _fld(t, base);
-        if (cp < rlo) {
+        if cp < rlo {
             hi = mid - 1;
-        } else if (cp > _fld(t, base + 4)) {
+        } else if cp > _fld(t, base + 4) {
             lo = mid + 1;
         } else {
-            if (_fld(t, base + 8) == 0) {
-                if (want_upper) { return cp + _fld(t, base + 12) - 8388608; }
+            if _fld(t, base + 8) == 0 {
+                if want_upper { return cp + _fld(t, base + 12) - 8388608; }
                 return cp + _fld(t, base + 16) - 8388608;
             }
             let odd = (cp - rlo) & 1;
-            if (want_upper) { return cp - odd; }
+            if want_upper { return cp - odd; }
             return cp + 1 - odd;
         }
     }
@@ -1970,16 +1970,16 @@ function _case_apply(cp: i32, want_upper: bool): i32 {
 }
 
 function _upper_cp(cp: i32): i32 {
-    if (cp < 128) {
-        if (cp >= 97 && cp <= 122) { return cp - 32; }
+    if cp < 128 {
+        if cp >= 97 && cp <= 122 { return cp - 32; }
         return cp;
     }
     return _case_apply(cp, true);
 }
 
 function _lower_cp(cp: i32): i32 {
-    if (cp < 128) {
-        if (cp >= 65 && cp <= 90) { return cp + 32; }
+    if cp < 128 {
+        if cp >= 65 && cp <= 90 { return cp + 32; }
         return cp;
     }
     return _case_apply(cp, false);
@@ -1988,8 +1988,8 @@ function _lower_cp(cp: i32): i32 {
 function _is_ascii(s: string): bool {
     let n = s.len();
     let i = 0;
-    while (i < n) {
-        if (s[i] >= 128) { return false; }
+    while i < n {
+        if s[i] >= 128 { return false; }
         i += 1;
     }
     return true;
@@ -1998,17 +1998,17 @@ function _is_ascii(s: string): bool {
 function _ascii_fold(s: string, from: i32, to: i32): string {
     let n = s.len();
     let first = 0;
-    while (first < n && (s[first] as i32 < from || s[first] as i32 >= from + 26)) {
+    while first < n && (s[first] as i32 < from || s[first] as i32 >= from + 26) {
         first += 1;
     }
-    if (first == n) {
+    if first == n {
         return s;
     }
     let buf = __alloc_u8(n);
     let i = 0;
-    while (i < n) {
+    while i < n {
         let b = s[i] as i32;
-        if (b >= from && b < from + 26) { b += to - from; }
+        if b >= from && b < from + 26 { b += to - from; }
         buf = buf.with(i, b as u8);
         i += 1;
     }
@@ -2023,21 +2023,21 @@ function _ascii_fold(s: string, from: i32, to: i32): string {
 // expansion is shorter than 3 code points.
 function _full_case_append(out: char[], cp: i32, want_upper: bool): char[] {
     let t = _full_lower_table();
-    if (want_upper) { t = _full_upper_table(); }
+    if want_upper { t = _full_upper_table(); }
     let lo = 0;
     let hi = t.len() / 16 - 1;
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 16;
         let from = _fld(t, base);
-        if (cp < from) { hi = mid - 1; }
-        else if (cp > from) { lo = mid + 1; }
+        if cp < from { hi = mid - 1; }
+        else if cp > from { lo = mid + 1; }
         else {
             out = out.append(_fld(t, base + 4) as char);
             let c2 = _fld(t, base + 8);
-            if (c2 != 0) { out = out.append(c2 as char); }
+            if c2 != 0 { out = out.append(c2 as char); }
             let c3 = _fld(t, base + 12);
-            if (c3 != 0) { out = out.append(c3 as char); }
+            if c3 != 0 { out = out.append(c3 as char); }
             return out;
         }
     }
@@ -2047,30 +2047,30 @@ function _full_case_append(out: char[], cp: i32, want_upper: bool): char[] {
 function _final_sigma(s: string, at: i32, sigma_len: i32): bool {
     let before = false;
     let k = at;
-    while (k > 0) {
+    while k > 0 {
         let st = utf8.floor_char_boundary(s, k - 1);
         let cp = 65533;
-        match (utf8.decode_at(s, st)) {
+        match utf8.decode_at(s, st) {
             Some(pr) => { cp = pr.0; },
             None => { }
         }
-        if (_in_ranges(_caseignorable_ranges(), cp)) { k = st; }
+        if _in_ranges(_caseignorable_ranges(), cp) { k = st; }
         else {
             before = _in_ranges(_cased_ranges(), cp);
             k = 0;
         }
     }
-    if (!before) { return false; }
+    if !before { return false; }
     let n = s.len();
     let i = at + sigma_len;
-    while (i < n) {
+    while i < n {
         let cp2 = 65533;
         let w = 1;
-        match (utf8.decode_at(s, i)) {
+        match utf8.decode_at(s, i) {
             Some(pr2) => { cp2 = pr2.0; w = pr2.1; },
             None => { }
         }
-        if (_in_ranges(_caseignorable_ranges(), cp2)) { i += w; }
+        if _in_ranges(_caseignorable_ranges(), cp2) { i += w; }
         else { return !_in_ranges(_cased_ranges(), cp2); }
     }
     return true;
@@ -2094,8 +2094,8 @@ function _map_upper(s: string): string {
     let out: char[] = [];
     let n = s.len();
     let i = 0;
-    while (i < n) {
-        match (utf8.decode_at(s, i)) {
+    while i < n {
+        match utf8.decode_at(s, i) {
             Some(pair) => {
                 out = _full_case_append(out, pair.0, true);
                 i += pair.1;
@@ -2110,10 +2110,10 @@ function _map_lower(s: string): string {
     let out: char[] = [];
     let n = s.len();
     let i = 0;
-    while (i < n) {
-        match (utf8.decode_at(s, i)) {
+    while i < n {
+        match utf8.decode_at(s, i) {
             Some(pair) => {
-                if (pair.0 == 931 && _final_sigma(s, i, pair.1)) {
+                if pair.0 == 931 && _final_sigma(s, i, pair.1) {
                     out = out.append(962 as char);
                 } else {
                     out = _full_case_append(out, pair.0, false);
@@ -2130,7 +2130,7 @@ function _map_lower(s: string): string {
 // a code point may expand to several (` + "`ß`" + ` -> ` + "`SS`" + `). Pure-ASCII input takes
 // a byte fold and never touches a table.
 pub function (s: string) to_upper(): string {
-    if (_is_ascii(s)) { return _ascii_fold(s, 97, 65); }
+    if _is_ascii(s) { return _ascii_fold(s, 97, 65); }
     return _map_upper(s);
 }
 
@@ -2138,7 +2138,7 @@ pub function (s: string) to_upper(): string {
 // Greek Final_Sigma IS applied: a word-final ` + "`Σ`" + ` becomes ` + "`ς`" + `, a
 // medial one ` + "`σ`" + `.
 pub function (s: string) to_lower(): string {
-    if (_is_ascii(s)) { return _ascii_fold(s, 65, 97); }
+    if _is_ascii(s) { return _ascii_fold(s, 65, 97); }
     return _map_lower(s);
 }
 
@@ -2151,18 +2151,18 @@ function _fold_append(out: char[], cp: i32): char[] {
     let t = _fold_table();
     let lo = 0;
     let hi = t.len() / 16 - 1;
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 16;
         let from = _fld(t, base);
-        if (cp < from) { hi = mid - 1; }
-        else if (cp > from) { lo = mid + 1; }
+        if cp < from { hi = mid - 1; }
+        else if cp > from { lo = mid + 1; }
         else {
             out = out.append(_fld(t, base + 4) as char);
             let c2 = _fld(t, base + 8);
-            if (c2 != 0) { out = out.append(c2 as char); }
+            if c2 != 0 { out = out.append(c2 as char); }
             let c3 = _fld(t, base + 12);
-            if (c3 != 0) { out = out.append(c3 as char); }
+            if c3 != 0 { out = out.append(c3 as char); }
             return out;
         }
     }
@@ -2174,12 +2174,12 @@ function _fold_append(out: char[], cp: i32): char[] {
 // strings and comparing catches equivalences ` + "`to_lower`" + ` misses. The
 // result is for COMPARISON only — it is not meant to be displayed.
 pub function (s: string) case_fold(): string {
-    if (_is_ascii(s)) { return _ascii_fold(s, 65, 97); }
+    if _is_ascii(s) { return _ascii_fold(s, 65, 97); }
     let out: char[] = [];
     let n = s.len();
     let i = 0;
-    while (i < n) {
-        match (utf8.decode_at(s, i)) {
+    while i < n {
+        match utf8.decode_at(s, i) {
             Some(pair) => {
                 out = _fold_append(out, pair.0);
                 i += pair.1;
@@ -2196,16 +2196,16 @@ pub function (s: string) case_fold(): string {
 // both sides, because a fold can change length and so the two cannot be
 // walked in lockstep.
 pub function (a: string) eq_ignore_case(b: string): bool {
-    if (_is_ascii(a) && _is_ascii(b)) {
+    if _is_ascii(a) && _is_ascii(b) {
         let na = a.len();
-        if (na != b.len()) { return false; }
+        if na != b.len() { return false; }
         let k = 0;
-        while (k < na) {
+        while k < na {
             let ca = a[k] as i32;
             let cb = b[k] as i32;
-            if (ca >= 65 && ca <= 90) { ca += 32; }
-            if (cb >= 65 && cb <= 90) { cb += 32; }
-            if (ca != cb) { return false; }
+            if ca >= 65 && ca <= 90 { ca += 32; }
+            if cb >= 65 && cb <= 90 { cb += 32; }
+            if ca != cb { return false; }
             k += 1;
         }
         return true;
@@ -2214,8 +2214,8 @@ pub function (a: string) eq_ignore_case(b: string): bool {
 }
 
 function _swap_case_cp(cp: i32): i32 {
-    if (_is_upper_cp(cp)) { return _lower_cp(cp); }
-    if (_is_lower_cp(cp)) { return _upper_cp(cp); }
+    if _is_upper_cp(cp) { return _lower_cp(cp); }
+    if _is_lower_cp(cp) { return _upper_cp(cp); }
     return cp;
 }
 
@@ -2223,14 +2223,14 @@ function _swap_case_cp(cp: i32): i32 {
 // versa. Its own inverse on any string whose code points round-trip
 // under simple mapping.
 pub function (s: string) swap_case(): string {
-    if (_is_ascii(s)) {
+    if _is_ascii(s) {
         let n = s.len();
         let buf = __alloc_u8(n);
         let k = 0;
-        while (k < n) {
+        while k < n {
             let b = s[k] as i32;
-            if (b >= 65 && b <= 90) { b += 32; }
-            else if (b >= 97 && b <= 122) { b -= 32; }
+            if b >= 65 && b <= 90 { b += 32; }
+            else if b >= 97 && b <= 122 { b -= 32; }
             buf = buf.with(k, b as u8);
             k += 1;
         }
@@ -2241,8 +2241,8 @@ pub function (s: string) swap_case(): string {
     let out: char[] = [];
     let len = s.len();
     let i = 0;
-    while (i < len) {
-        match (utf8.decode_at(s, i)) {
+    while i < len {
+        match utf8.decode_at(s, i) {
             Some(pair) => {
                 out = out.append(_swap_case_cp(pair.0) as char);
                 i += pair.1;
@@ -2258,11 +2258,11 @@ pub function (s: string) swap_case(): string {
 // lowercases the tail; preserving the tail is the less lossy default.
 pub function (s: string) capitalize(): string {
     let n = s.len();
-    if (n == 0) { return ""; }
-    match (utf8.decode_at(s, 0)) {
+    if n == 0 { return ""; }
+    match utf8.decode_at(s, 0) {
         Some(pair) => {
             let up = _upper_cp(pair.0);
-            if (up == pair.0) { return s; }
+            if up == pair.0 { return s; }
             return utf8.encode((up) as char) + slice_unchecked(s, pair.1, n);
         },
         None => { return s; }
@@ -2280,12 +2280,12 @@ pub function (s: string) title_case(): string {
     let n = s.len();
     let i = 0;
     let at_start = true;
-    while (i < n) {
-        match (utf8.decode_at(s, i)) {
+    while i < n {
+        match utf8.decode_at(s, i) {
             Some(pair) => {
                 let cp = pair.0;
                 let mapped = cp;
-                if (at_start) { mapped = _upper_cp(cp); }
+                if at_start { mapped = _upper_cp(cp); }
                 out = out.append(mapped as char);
                 at_start = _is_whitespace_cp(cp);
                 i += pair.1;
@@ -2308,23 +2308,23 @@ function _in_ranges(t: string, cp: i32): bool {
 function _in_rows(t: string, first: i32, last: i32, cp: i32): bool {
     let lo = first;
     let hi = last;
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 8;
-        if (cp < _fld(t, base)) { hi = mid - 1; }
-        else if (cp > _fld(t, base + 4)) { lo = mid + 1; }
+        if cp < _fld(t, base) { hi = mid - 1; }
+        else if cp > _fld(t, base + 4) { lo = mid + 1; }
         else { return true; }
     }
     return false;
 }
 
 function _is_letter_cp(cp: i32): bool {
-    if (cp < 128) { return (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122); }
+    if cp < 128 { return (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122); }
     return _in_ranges(_letter_ranges(), cp);
 }
 
 function _is_digit_cp(cp: i32): bool {
-    if (cp < 128) { return cp >= 48 && cp <= 57; }
+    if cp < 128 { return cp >= 48 && cp <= 57; }
     return _in_ranges(_digit_ranges(), cp);
 }
 
@@ -2333,17 +2333,17 @@ function _is_alnum_cp(cp: i32): bool {
 }
 
 function _is_whitespace_cp(cp: i32): bool {
-    if (cp < 128) { return cp == 32 || (cp >= 9 && cp <= 13); }
+    if cp < 128 { return cp == 32 || (cp >= 9 && cp <= 13); }
     return _in_ranges(_space_ranges(), cp);
 }
 
 function _is_upper_cp(cp: i32): bool {
-    if (cp < 128) { return cp >= 65 && cp <= 90; }
+    if cp < 128 { return cp >= 65 && cp <= 90; }
     return _in_ranges(_upper_ranges(), cp);
 }
 
 function _is_lower_cp(cp: i32): bool {
-    if (cp < 128) { return cp >= 97 && cp <= 122; }
+    if cp < 128 { return cp >= 97 && cp <= 122; }
     return _in_ranges(_lower_ranges(), cp);
 }
 
@@ -2390,18 +2390,18 @@ pub function (c: char) is_mark(): bool {
 
 function _all_cp(s: string, kind: i32): bool {
     let n = s.len();
-    if (n == 0) { return false; }
+    if n == 0 { return false; }
     let i = 0;
-    while (i < n) {
+    while i < n {
         let cp = 65533;
         let w = 1;
-        match (utf8.decode_at(s, i)) {
+        match utf8.decode_at(s, i) {
             Some(pr) => { cp = pr.0; w = pr.1; },
             None => { }
         }
-        if (kind == 0) { if (!_is_letter_cp(cp)) { return false; } }
-        else if (kind == 1) { if (!_is_alnum_cp(cp)) { return false; } }
-        else { if (!_is_digit_cp(cp)) { return false; } }
+        if kind == 0 { if !_is_letter_cp(cp) { return false; } }
+        else if kind == 1 { if !_is_alnum_cp(cp) { return false; } }
+        else { if !_is_digit_cp(cp) { return false; } }
         i += w;
     }
     return true;
@@ -2442,30 +2442,30 @@ function _combines_left(n: i32): bool {
 
 function _decomp_append(out: char[], cp: char): char[] {
     let n = cp as i32;
-    if (!_decomposes(n)) { return out.append(cp); }
-    if (n >= 44032 && n < 55204) {
+    if !_decomposes(n) { return out.append(cp); }
+    if n >= 44032 && n < 55204 {
         let si = n - 44032;
         out = out.append((4352 + si / 588) as char);
         out = out.append((4449 + (si % 588) / 28) as char);
         let tj = si % 28;
-        if (tj != 0) { out = out.append((4519 + tj) as char); }
+        if tj != 0 { out = out.append((4519 + tj) as char); }
         return out;
     }
     let t = _decomp_table();
     let (lo, hi) = _rows(_decomp_index(), t.len() / 20, n);
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 20;
         let from = _fld(t, base);
-        if (n < from) {
+        if n < from {
             hi = mid - 1;
-        } else if (n > from) {
+        } else if n > from {
             lo = mid + 1;
         } else {
             let k = 1;
-            while (k <= 4) {
+            while k <= 4 {
                 let c = _fld(t, base + k * 4);
-                if (c == 0) { return out; }
+                if c == 0 { return out; }
                 out = out.append((c) as char);
                 k += 1;
             }
@@ -2478,12 +2478,12 @@ function _decomp_append(out: char[], cp: char): char[] {
 function _canon_order(cps: char[]): char[] {
     let n = cps.len();
     let i = 1;
-    while (i < n) {
+    while i < n {
         let c = _ccc_of(cps[i]);
-        if (c != 0) {
+        if c != 0 {
             let j = i;
-            while (j > 0) {
-                if (_ccc_of(cps[j - 1]) <= c) { break; }
+            while j > 0 {
+                if _ccc_of(cps[j - 1]) <= c { break; }
                 let tmp = cps[j - 1];
                 cps = cps.with(j - 1, cps[j]);
                 cps = cps.with(j, tmp);
@@ -2498,23 +2498,23 @@ function _canon_order(cps: char[]): char[] {
 function _compose_pair(a: char, b: char): i32 {
     let x = a as i32;
     let y = b as i32;
-    if (x >= 4352 && x < 4371 && y >= 4449 && y < 4470) {
+    if x >= 4352 && x < 4371 && y >= 4449 && y < 4470 {
         return 44032 + ((x - 4352) * 21 + (y - 4449)) * 28;
     }
-    if (x >= 44032 && x < 55204 && y > 4519 && y < 4547) {
-        if ((x - 44032) % 28 == 0) { return x + (y - 4519); }
+    if x >= 44032 && x < 55204 && y > 4519 && y < 4547 {
+        if (x - 44032) % 28 == 0 { return x + (y - 4519); }
         return 0;
     }
-    if (!_combines_left(y)) { return 0; }
+    if !_combines_left(y) { return 0; }
     let t = _compose_table();
     let (lo, hi) = _rows(_compose_index(), t.len() / 12, x);
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 12;
         let ka = _fld(t, base);
         let kb = _fld(t, base + 4);
-        if (x < ka || (x == ka && y < kb)) { hi = mid - 1; }
-        else if (x > ka || (x == ka && y > kb)) { lo = mid + 1; }
+        if x < ka || (x == ka && y < kb) { hi = mid - 1; }
+        else if x > ka || (x == ka && y > kb) { lo = mid + 1; }
         else { return _fld(t, base + 8); }
     }
     return 0;
@@ -2524,7 +2524,7 @@ function _nfd_cps(s: string): char[] {
     let cps = (s).chars();
     let out: char[] = [];
     let i = 0;
-    while (i < cps.len()) {
+    while i < cps.len() {
         out = _decomp_append(out, cps[i]);
         i += 1;
     }
@@ -2533,26 +2533,26 @@ function _nfd_cps(s: string): char[] {
 
 function _compose(cps: char[]): char[] {
     let n = cps.len();
-    if (n == 0) { return cps; }
+    if n == 0 { return cps; }
     let out: char[] = [];
     out = out.append(cps[0]);
     let starter = -1;
-    if (_ccc_of(cps[0]) == 0) { starter = 0; }
+    if _ccc_of(cps[0]) == 0 { starter = 0; }
     let prev_cc = -1;
     let i = 1;
-    while (i < n) {
+    while i < n {
         let cp = cps[i];
         let cc = _ccc_of(cp);
         let joined = false;
-        if (starter >= 0 && (prev_cc == -1 || prev_cc < cc)) {
+        if starter >= 0 && (prev_cc == -1 || prev_cc < cc) {
             let comp = _compose_pair(out[starter], cp);
-            if (comp != 0) {
+            if comp != 0 {
                 out = out.with(starter, (comp) as char);
                 joined = true;
             }
         }
-        if (!joined) {
-            if (cc == 0) {
+        if !joined {
+            if cc == 0 {
                 starter = out.len();
                 prev_cc = -1;
             } else {
@@ -2566,25 +2566,25 @@ function _compose(cps: char[]): char[] {
 }
 
 pub function nfd(s: string): string {
-    if (_is_ascii(s)) { return s; }
+    if _is_ascii(s) { return s; }
     return utf8.encode_all(_nfd_cps(s));
 }
 
 pub function nfc(s: string): string {
-    if (_is_ascii(s)) { return s; }
+    if _is_ascii(s) { return s; }
     return utf8.encode_all(_compose(_nfd_cps(s)));
 }
 
 pub function is_nfd(s: string): bool {
-    if (_is_ascii(s)) { return true; }
+    if _is_ascii(s) { return true; }
     let cps = (s).chars();
     let prev_cc = 0;
     let i = 0;
-    while (i < cps.len()) {
+    while i < cps.len() {
         let cp = cps[i];
-        if (_decomposes(cp as i32)) { return false; }
+        if _decomposes(cp as i32) { return false; }
         let cc = _ccc_of(cp);
-        if (cc != 0 && prev_cc > cc) { return false; }
+        if cc != 0 && prev_cc > cc { return false; }
         prev_cc = cc;
         i += 1;
     }
@@ -2592,17 +2592,17 @@ pub function is_nfd(s: string): bool {
 }
 
 pub function is_nfc(s: string): bool {
-    if (_is_ascii(s)) { return true; }
+    if _is_ascii(s) { return true; }
     let cps = (s).chars();
     let prev_cc = 0;
     let i = 0;
-    while (i < cps.len()) {
+    while i < cps.len() {
         let cp = cps[i];
         let n = cp as i32;
         let cc = _ccc_of(cp);
-        if (cc != 0 && prev_cc > cc) { return false; }
-        if (_staged_bit(_nfc_no_index(), _nfc_no_pages(), _nfc_no_table(), n)) { return false; }
-        if (_combines_left(n)) { return nfc(s) == s; }
+        if cc != 0 && prev_cc > cc { return false; }
+        if _staged_bit(_nfc_no_index(), _nfc_no_pages(), _nfc_no_table(), n) { return false; }
+        if _combines_left(n) { return nfc(s) == s; }
         prev_cc = cc;
         i += 1;
     }
@@ -2610,7 +2610,7 @@ pub function is_nfc(s: string): bool {
 }
 
 pub function eq_canonical(a: string, b: string): bool {
-    if (a == b) { return true; }
+    if a == b { return true; }
     return nfc(a) == nfc(b);
 }
 
@@ -2635,11 +2635,11 @@ pub function eq_canonical(a: string, b: string): bool {
     let t = _gcb_ranges();
     let lo = 0;
     let hi = t.len() / 12 - 1;
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 12;
-        if (n < _fld(t, base)) { hi = mid - 1; }
-        else if (n > _fld(t, base + 4)) { lo = mid + 1; }
+        if n < _fld(t, base) { hi = mid - 1; }
+        else if n > _fld(t, base + 4) { lo = mid + 1; }
         else { return _fld(t, base + 8); }
     }
     return 0;
@@ -2650,24 +2650,24 @@ function _is_extpict(cp: char): bool {
 }
 
 function _gcb_break(prev: i32, cur: i32, ri: i32, pict: i32, cur_pict: bool): bool {
-    if (prev == $CR && cur == $LF) { return false; }
-    if (prev == $CR || prev == $LF || prev == $CONTROL) { return true; }
-    if (cur == $CR || cur == $LF || cur == $CONTROL) { return true; }
-    if (prev == $L && (cur == $L || cur == $V || cur == $LV || cur == $LVT)) { return false; }
-    if ((prev == $LV || prev == $V) && (cur == $V || cur == $T)) { return false; }
-    if ((prev == $LVT || prev == $T) && cur == $T) { return false; }
-    if (cur == $EXTEND || cur == $ZWJ) { return false; }
-    if (cur == $SPACINGMARK) { return false; }
-    if (prev == $PREPEND) { return false; }
-    if (pict == 2 && cur_pict) { return false; }
-    if (prev == $RI && cur == $RI && ri % 2 == 1) { return false; }
+    if prev == $CR && cur == $LF { return false; }
+    if prev == $CR || prev == $LF || prev == $CONTROL { return true; }
+    if cur == $CR || cur == $LF || cur == $CONTROL { return true; }
+    if prev == $L && (cur == $L || cur == $V || cur == $LV || cur == $LVT) { return false; }
+    if (prev == $LV || prev == $V) && (cur == $V || cur == $T) { return false; }
+    if (prev == $LVT || prev == $T) && cur == $T { return false; }
+    if cur == $EXTEND || cur == $ZWJ { return false; }
+    if cur == $SPACINGMARK { return false; }
+    if prev == $PREPEND { return false; }
+    if pict == 2 && cur_pict { return false; }
+    if prev == $RI && cur == $RI && ri % 2 == 1 { return false; }
     return true;
 }
 
 function _pict_next(pict: i32, cls: i32, cur_pict: bool): i32 {
-    if (cur_pict) { return 1; }
-    if (pict == 1 && cls == $EXTEND) { return 1; }
-    if (pict == 1 && cls == $ZWJ) { return 2; }
+    if cur_pict { return 1; }
+    if pict == 1 && cls == $EXTEND { return 1; }
+    if pict == 1 && cls == $ZWJ { return 2; }
     return 0;
 }
 
@@ -2677,16 +2677,16 @@ pub function grapheme_end(s: string, start: i32): Option[i32] {
     let Some(first) = utf8.decode_at(s, start) else { return None; };
     let cp = first.0 as char;
     let prev = _gcb_of(cp);
-    let ri = if (prev == $RI) { 1 } else { 0 };
+    let ri = if prev == $RI { 1 } else { 0 };
     let pict = _pict_next(0, prev, _is_extpict(cp));
     let i = start + first.1;
-    while (i < s.len()) {
+    while i < s.len() {
         let Some(next) = utf8.decode_at(s, i) else { break; };
         let cur = next.0 as char;
         let cls = _gcb_of(cur);
         let cur_pict = _is_extpict(cur);
-        if (_gcb_break(prev, cls, ri, pict, cur_pict)) { break; }
-        ri = if (cls == $RI) { ri + 1 } else { 0 };
+        if _gcb_break(prev, cls, ri, pict, cur_pict) { break; }
+        ri = if cls == $RI { ri + 1 } else { 0 };
         pict = _pict_next(pict, cls, cur_pict);
         prev = cls;
         i += next.1;
@@ -2699,14 +2699,14 @@ pub function grapheme_end(s: string, start: i32): Option[i32] {
 		graphemeScanner("function _grapheme_ends(s: string): i32[]", "let out: i32[] = [];", "out", "out = out.append(i);", "out.append(n)") + `
 pub function reverse_graphemes(s: string): string {
     let n = s.len();
-    if (n == 0) { return ""; }
+    if n == 0 { return ""; }
     let ends = _grapheme_ends(s);
     let bytes = s.bytes();
     let h = buf_new(n);
     let i = ends.len() - 1;
-    while (i >= 0) {
+    while i >= 0 {
         let start = 0;
-        if (i > 0) { start = ends[i - 1]; }
+        if i > 0 { start = ends[i - 1]; }
         buf_push_bytes_range(h, bytes, start, ends[i]);
         i -= 1;
     }
@@ -2728,12 +2728,12 @@ function _record_in(t: string, width: i32, n: i32, first: i32, last: i32): i32 {
     let size = width * 4;
     let lo = first;
     let hi = last;
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * size;
         let key = _fld(t, base);
-        if (n < key) { hi = mid - 1; }
-        else if (n > key) { lo = mid + 1; }
+        if n < key { hi = mid - 1; }
+        else if n > key { lo = mid + 1; }
         else { return base; }
     }
     return -1;
@@ -2744,11 +2744,11 @@ function _record_in(t: string, width: i32, n: i32, first: i32, last: i32): i32 {
 // and x is the page index of t.
 function _range_of(t: string, x: string, n: i32): i32 {
     let (lo, hi) = _rows(x, t.len() / 12, n);
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 12;
-        if (n < _fld(t, base)) { hi = mid - 1; }
-        else if (n > _fld(t, base + 4)) { lo = mid + 1; }
+        if n < _fld(t, base) { hi = mid - 1; }
+        else if n > _fld(t, base + 4) { lo = mid + 1; }
         else { return base; }
     }
     return -1;
@@ -2758,7 +2758,7 @@ function _range_of(t: string, x: string, n: i32): i32 {
 pub function bidi_class(c: char): i32 {
     let t = _bidi_ranges();
     let at = _range_of(t, _bidi_index(), c as i32);
-    if (at < 0) { return 0; }
+    if at < 0 { return 0; }
     return _fld(t, at + 8);
 }
 
@@ -2766,7 +2766,7 @@ pub function bidi_class(c: char): i32 {
 pub function bidi_paired_bracket(c: char): i32 {
     let t = _bidi_bracket_table();
     let at = _record_of(t, 3, c as i32);
-    if (at < 0) { return -1; }
+    if at < 0 { return -1; }
     return _fld(t, at + 4);
 }
 
@@ -2774,7 +2774,7 @@ pub function bidi_paired_bracket(c: char): i32 {
 pub function bidi_bracket_type(c: char): i32 {
     let t = _bidi_bracket_table();
     let at = _record_of(t, 3, c as i32);
-    if (at < 0) { return 0; }
+    if at < 0 { return 0; }
     return _fld(t, at + 8);
 }
 
@@ -2783,7 +2783,7 @@ pub function bidi_mirror(c: char): i32 {
     let t = _bidi_mirror_table();
     let (lo, hi) = _rows(_bidi_mirror_index(), t.len() / 8, c as i32);
     let at = _record_in(t, 2, c as i32, lo, hi);
-    if (at < 0) { return -1; }
+    if at < 0 { return -1; }
     return _fld(t, at + 4);
 }
 
@@ -2806,7 +2806,7 @@ pub const EA_NARROW: i32 = 5;
 pub function east_asian_width(c: char): i32 {
     let t = _width_ranges();
     let at = _range_of(t, _width_index(), c as i32);
-    if (at < 0) { return EA_NEUTRAL; }
+    if at < 0 { return EA_NEUTRAL; }
     return _fld(t, at + 8);
 }
 
@@ -2817,7 +2817,7 @@ pub function east_asian_width_ranges(width: i32): i32[] {
     let t = _width_ranges();
     let out: i32[] = [];
     for r in 0..t.len() / 12 {
-        if (_fld(t, r * 12 + 8) == width) {
+        if _fld(t, r * 12 + 8) == width {
             out = out.append(_fld(t, r * 12)).append(_fld(t, r * 12 + 4));
         }
     }
@@ -2838,17 +2838,17 @@ function _script_code(k: i32): string {
 }
 
 function _script_of(n: i32): i32 {
-    if (n < 128) { return _script_ascii(n); }
+    if n < 128 { return _script_ascii(n); }
     let t = _script_ranges();
     let at = _range_of(t, _script_index(), n);
-    if (at < 0) { return 0; }
+    if at < 0 { return 0; }
     return _fld(t, at + 8);
 }
 
 // The number of the script of the ASCII character n: Latin for a letter,
 // or Common.
 function _script_ascii(n: i32): i32 {
-    return if ((n | 32) >= 97 && (n | 32) <= 122) { _SCRIPT_LATIN } else { 1 };
+    return if (n | 32) >= 97 && (n | 32) <= 122 { _SCRIPT_LATIN } else { 1 };
 }
 
 // A part of a text with one script: the bytes from start to end, and the
@@ -2881,11 +2881,11 @@ function _script_oldest_out(own b: ScriptBrackets): ScriptBrackets {
 // b with an open bracket whose close bracket is close, in a part with the
 // script run. b keeps the last 32 open brackets.
 function _script_open(own b: ScriptBrackets, close: i32, run: i32): ScriptBrackets {
-    if (b.depth == 32) {
+    if b.depth == 32 {
         return _script_open(_script_oldest_out(b), close, run);
     }
     let d = b.depth;
-    if (d < b.close.len()) {
+    if d < b.close.len() {
         return ScriptBrackets { close: b.close.with(d, close), script: b.script.with(d, run), depth: d + 1 };
     }
     return ScriptBrackets { close: b.close.append(close), script: b.script.append(run), depth: d + 1 };
@@ -2896,10 +2896,10 @@ function _script_open(own b: ScriptBrackets, close: i32, run: i32): ScriptBracke
 // open bracket changes nothing and is Common.
 function _script_close(own b: ScriptBrackets, n: i32): (ScriptBrackets, i32) {
     let d = b.depth;
-    while (d > 0 && b.close[d - 1] != n) {
+    while d > 0 && b.close[d - 1] != n {
         d -= 1;
     }
-    if (d == 0) { return (b, 1); }
+    if d == 0 { return (b, 1); }
     let script = b.script[d - 1];
     return (ScriptBrackets { ...b, depth: d - 1 }, script);
 }
@@ -2907,11 +2907,11 @@ function _script_close(own b: ScriptBrackets, n: i32): (ScriptBrackets, i32) {
 // The script of the character n with the script sc for script_runs, and b
 // after it. A close bracket gets the script of its open bracket.
 function _script_paired(own b: ScriptBrackets, n: i32, sc: i32, run: i32): (ScriptBrackets, i32) {
-    if (sc != 1) { return (b, sc); }
+    if sc != 1 { return (b, sc); }
     let t = _bidi_bracket_table();
     let at = _record_of(t, 3, n);
-    if (at < 0) { return (b, sc); }
-    if (_fld(t, at + 8) == 1) {
+    if at < 0 { return (b, sc); }
+    if _fld(t, at + 8) == 1 {
         return (_script_open(b, _fld(t, at + 4), run), sc);
     }
     return _script_close(b, n);
@@ -2938,7 +2938,7 @@ struct ScriptSpan {
 function _script_span(n: i32): ScriptSpan {
     let t = _script_ranges();
     let at = _range_of(t, _script_index(), n);
-    if (at < 0) { return ScriptSpan { lo: n, hi: n, script: 0 }; }
+    if at < 0 { return ScriptSpan { lo: n, hi: n, script: 0 }; }
     return ScriptSpan { lo: _fld(t, at), hi: _fld(t, at + 4), script: _fld(t, at + 8) };
 }
 
@@ -2948,11 +2948,11 @@ function _script_span(n: i32): ScriptSpan {
 function _script_plain_end(s: string, i: i32, latin: bool): i32 {
     let n = s.len();
     let k = i;
-    while (k < n) {
+    while k < n {
         let c = s[k] as i32;
-        if (c >= 128 || c == 40 || c == 41) { return k; }
+        if c >= 128 || c == 40 || c == 41 { return k; }
         let low = c | 32;
-        if (low == 123 || low == 125 || !latin && low >= 97 && low <= 122) { return k; }
+        if low == 123 || low == 125 || !latin && low >= 97 && low <= 122 { return k; }
         k += 1;
     }
     return n;
@@ -2969,10 +2969,10 @@ struct ScriptParts {
 // p with the part from start to end of the script with the number run.
 function _script_part(own p: ScriptParts, start: i32, end: i32, run: i32): ScriptParts {
     let k = 0;
-    while (k < p.numbers.len() && p.numbers[k] != run) {
+    while k < p.numbers.len() && p.numbers[k] != run {
         k += 1;
     }
-    if (k < p.numbers.len()) {
+    if k < p.numbers.len() {
         let known = p.codes[k];
         return ScriptParts { ...p, out: p.out.append(ScriptRun { start: start, end: end, script: known }) };
     }
@@ -2984,8 +2984,8 @@ function _script_part(own p: ScriptParts, start: i32, end: i32, run: i32): Scrip
 // that is not UTF-8 is U+FFFD.
 function _script_char(s: string, i: i32): (i32, i32) {
     let c = s[i] as i32;
-    if (c < 128) { return (c, 1); }
-    match (utf8.decode_at(s, i)) {
+    if c < 128 { return (c, 1); }
+    match utf8.decode_at(s, i) {
         Some(pair) => { return pair; },
         None => { return (0xFFFD, 1); }
     }
@@ -3006,10 +3006,10 @@ struct ScriptState {
 // ends that part, but the first script of a text ends no part.
 function _script_step(own st: ScriptState, i: i32, cp: i32, sc: i32): ScriptState {
     let (b, paired) = _script_paired(st.brackets, cp, sc, st.run);
-    if (paired == 1 || paired == 2 || paired == st.run) {
+    if paired == 1 || paired == 2 || paired == st.run {
         return ScriptState { ...st, brackets: b };
     }
-    if (st.run == 1) {
+    if st.run == 1 {
         return ScriptState { ...st, brackets: _script_started(b, paired), run: paired };
     }
     return ScriptState { parts: _script_part(st.parts, st.start, i, st.run), brackets: b, start: i, run: paired };
@@ -3027,19 +3027,19 @@ pub function script_runs(s: string): ScriptRun[] {
     let n = s.len();
     let run = 1;
     let i = _script_plain_end(s, 0, false);
-    while (i < n) {
+    while i < n {
         let (cp, w) = _script_char(s, i);
-        if (cp >= 128 && (cp < span.lo || cp > span.hi)) {
+        if cp >= 128 && (cp < span.lo || cp > span.hi) {
             span = _script_span(cp);
         }
-        let sc = if (cp < 128) { _script_ascii(cp) } else { span.script };
-        if (sc != run || sc == 1) {
+        let sc = if cp < 128 { _script_ascii(cp) } else { span.script };
+        if sc != run || sc == 1 {
             st = _script_step(st, i, cp, sc);
             run = st.run;
         }
         i = _script_plain_end(s, i + w, run == _SCRIPT_LATIN);
     }
-    if (n == 0) { return st.parts.out; }
+    if n == 0 { return st.parts.out; }
     return _script_part(st.parts, st.start, n, run).out;
 }
 
@@ -3059,24 +3059,24 @@ pub function decomposition(c: char): char[] {
 // gives the syllable without it, then the final consonant.
 pub function decomposition_step(c: char): char[] {
     let n = c as i32;
-    if (!_decomposes(n)) { return [c]; }
-    if (n >= 44032 && n < 55204 && (n - 44032) % 28 != 0) {
+    if !_decomposes(n) { return [c]; }
+    if n >= 44032 && n < 55204 && (n - 44032) % 28 != 0 {
         return [(n - (n - 44032) % 28) as char, (4519 + (n - 44032) % 28) as char];
     }
     let t = _decomp_step_table();
     let (lo, hi) = _rows(_decomp_step_index(), t.len() / 12, n);
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 12;
         let from = _fld(t, base);
-        if (n < from) {
+        if n < from {
             hi = mid - 1;
-        } else if (n > from) {
+        } else if n > from {
             lo = mid + 1;
         } else {
             let a = _fld(t, base + 4) as char;
             let b = _fld(t, base + 8);
-            return if (b == 0) { [a] } else { [a, b as char] };
+            return if b == 0 { [a] } else { [a, b as char] };
         }
     }
     return decomposition(c);
@@ -3092,11 +3092,11 @@ function _wb_of(cp: char): i32 {
     let n = cp as i32;
     let lo = 0;
     let hi = t.len() / 12 - 1;
-    while (lo <= hi) {
+    while lo <= hi {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 12;
-        if (n < _fld(t, base)) { hi = mid - 1; }
-        else if (n > _fld(t, base + 4)) { lo = mid + 1; }
+        if n < _fld(t, base) { hi = mid - 1; }
+        else if n > _fld(t, base + 4) { lo = mid + 1; }
         else { return _fld(t, base + 8); }
     }
     return 0;
@@ -3113,27 +3113,27 @@ function _wb_needs_next(cls: i32): bool {
 function _wb_next(s: string, i: i32): i32 {
     let n = s.len();
     let j = i;
-    while (j < n) {
+    while j < n {
         let cp = 0 as char;
         let w = 1;
-        match (utf8.decode_at(s, j)) {
+        match utf8.decode_at(s, j) {
             Some(pair) => { cp = (pair.0) as char; w = pair.1; },
             None => { cp = (s[j]) as char; w = 1; }
         }
         let cls = _wb_of(cp);
-        if (!_wb_ignorable(cls)) { return cls; }
+        if !_wb_ignorable(cls) { return cls; }
         j += w;
     }
     return 0 - 1;
 }
 
 function _wb_break(prev2: i32, prev: i32, raw_prev: i32, cur: i32, next: i32, ri: i32, cur_pict: bool): bool {
-    if (raw_prev == 1 && cur == 2) { return false; }
-    if (raw_prev == 3 || raw_prev == 1 || raw_prev == 2) { return true; }
-    if (cur == 3 || cur == 1 || cur == 2) { return true; }
-    if (raw_prev == 5 && cur_pict) { return false; }
-    if (raw_prev == 18 && cur == 18) { return false; }
-    if (_wb_ignorable(cur)) { return false; }
+    if raw_prev == 1 && cur == 2 { return false; }
+    if raw_prev == 3 || raw_prev == 1 || raw_prev == 2 { return true; }
+    if cur == 3 || cur == 1 || cur == 2 { return true; }
+    if raw_prev == 5 && cur_pict { return false; }
+    if raw_prev == 18 && cur == 18 { return false; }
+    if _wb_ignorable(cur) { return false; }
 
     let ah_prev = prev == 10 || prev == 9;
     let ah_prev2 = prev2 == 10 || prev2 == 9;
@@ -3144,35 +3144,35 @@ function _wb_break(prev2: i32, prev: i32, raw_prev: i32, cur: i32, next: i32, ri
     let mid_num_q = cur == 15 || cur == 13 || cur == 11;
     let prev_mid_num_q = prev == 15 || prev == 13 || prev == 11;
 
-    if (ah_prev && ah_cur) { return false; }
-    if (ah_prev && mid_letter_q && ah_next) { return false; }
-    if (ah_prev2 && prev_mid_letter_q && ah_cur) { return false; }
-    if (prev == 9 && cur == 11) { return false; }
-    if (prev == 9 && cur == 12 && next == 9) { return false; }
-    if (prev2 == 9 && prev == 12 && cur == 9) { return false; }
-    if (prev == 16 && cur == 16) { return false; }
-    if (ah_prev && cur == 16) { return false; }
-    if (prev == 16 && ah_cur) { return false; }
-    if (prev2 == 16 && prev_mid_num_q && cur == 16) { return false; }
-    if (prev == 16 && mid_num_q && next == 16) { return false; }
-    if (prev == 8 && cur == 8) { return false; }
-    if ((ah_prev || prev == 16 || prev == 8 || prev == 17) && cur == 17) { return false; }
-    if (prev == 17 && (ah_cur || cur == 16 || cur == 8)) { return false; }
-    if (prev == 6 && cur == 6 && ri % 2 == 1) { return false; }
+    if ah_prev && ah_cur { return false; }
+    if ah_prev && mid_letter_q && ah_next { return false; }
+    if ah_prev2 && prev_mid_letter_q && ah_cur { return false; }
+    if prev == 9 && cur == 11 { return false; }
+    if prev == 9 && cur == 12 && next == 9 { return false; }
+    if prev2 == 9 && prev == 12 && cur == 9 { return false; }
+    if prev == 16 && cur == 16 { return false; }
+    if ah_prev && cur == 16 { return false; }
+    if prev == 16 && ah_cur { return false; }
+    if prev2 == 16 && prev_mid_num_q && cur == 16 { return false; }
+    if prev == 16 && mid_num_q && next == 16 { return false; }
+    if prev == 8 && cur == 8 { return false; }
+    if (ah_prev || prev == 16 || prev == 8 || prev == 17) && cur == 17 { return false; }
+    if prev == 17 && (ah_cur || cur == 16 || cur == 8) { return false; }
+    if prev == 6 && cur == 6 && ri % 2 == 1 { return false; }
     return true;
 }
 
 function _wb_is_word(s: string, a: i32, b: i32): bool {
     let i = a;
-    while (i < b) {
+    while i < b {
         let cp = 0 as char;
         let w = 1;
-        match (utf8.decode_at(s, i)) {
+        match utf8.decode_at(s, i) {
             Some(pair) => { cp = (pair.0) as char; w = pair.1; },
             None => { cp = (s[i]) as char; w = 1; }
         }
         let n = cp as i32;
-        if (_is_letter_cp(n) || _is_digit_cp(n)) { return true; }
+        if _is_letter_cp(n) || _is_digit_cp(n) { return true; }
         i += w;
     }
     return false;
@@ -3181,34 +3181,34 @@ function _wb_is_word(s: string, a: i32, b: i32): bool {
 pub function word_segments(s: string): string[] {
     let out: string[] = [];
     let n = s.len();
-    if (n == 0) { return out; }
+    if n == 0 { return out; }
     let start = 0;
     let i = 0;
     let prev2 = -1;
     let prev = -1;
     let raw_prev = -1;
     let ri = 0;
-    while (i < n) {
+    while i < n {
         let cp = 0 as char;
         let w = 1;
-        match (utf8.decode_at(s, i)) {
+        match utf8.decode_at(s, i) {
             Some(pair) => { cp = (pair.0) as char; w = pair.1; },
             None => { cp = (s[i]) as char; w = 1; }
         }
         let cls = _wb_of(cp);
-        if (i > 0) {
+        if i > 0 {
             let nxt = -1;
-            if (_wb_needs_next(cls)) { nxt = _wb_next(s, i + w); }
-            if (_wb_break(prev2, prev, raw_prev, cls, nxt, ri, _is_extpict(cp))) {
+            if _wb_needs_next(cls) { nxt = _wb_next(s, i + w); }
+            if _wb_break(prev2, prev, raw_prev, cls, nxt, ri, _is_extpict(cp)) {
                 out = out.append((slice_unchecked(s, start, i) + ""));
                 start = i;
             }
         }
         raw_prev = cls;
-        if (!_wb_ignorable(cls)) {
+        if !_wb_ignorable(cls) {
             prev2 = prev;
             prev = cls;
-            if (cls == 6) { ri += 1; } else { ri = 0; }
+            if cls == 6 { ri += 1; } else { ri = 0; }
         }
         i += w;
     }
@@ -3220,9 +3220,9 @@ pub function words(s: string): string[] {
     let out: string[] = [];
     let i = 0;
     let off = 0;
-    while (i < segs.len()) {
+    while i < segs.len() {
         let w = segs[i].len();
-        if (_wb_is_word(s, off, off + w)) { out = out.append(segs[i]); }
+        if _wb_is_word(s, off, off + w) { out = out.append(segs[i]); }
         off += w;
         i += 1;
     }
@@ -3231,7 +3231,7 @@ pub function words(s: string): string[] {
 
 pub function word_count(s: string): i32 {
     let n = s.len();
-    if (n == 0) { return 0; }
+    if n == 0 { return 0; }
     let count = 0;
     let start = 0;
     let i = 0;
@@ -3239,31 +3239,31 @@ pub function word_count(s: string): i32 {
     let prev = -1;
     let raw_prev = -1;
     let ri = 0;
-    while (i < n) {
+    while i < n {
         let cp = 0 as char;
         let w = 1;
-        match (utf8.decode_at(s, i)) {
+        match utf8.decode_at(s, i) {
             Some(pair) => { cp = (pair.0) as char; w = pair.1; },
             None => { cp = (s[i]) as char; w = 1; }
         }
         let cls = _wb_of(cp);
-        if (i > 0) {
+        if i > 0 {
             let nxt = -1;
-            if (_wb_needs_next(cls)) { nxt = _wb_next(s, i + w); }
-            if (_wb_break(prev2, prev, raw_prev, cls, nxt, ri, _is_extpict(cp))) {
-                if (_wb_is_word(s, start, i)) { count += 1; }
+            if _wb_needs_next(cls) { nxt = _wb_next(s, i + w); }
+            if _wb_break(prev2, prev, raw_prev, cls, nxt, ri, _is_extpict(cp)) {
+                if _wb_is_word(s, start, i) { count += 1; }
                 start = i;
             }
         }
         raw_prev = cls;
-        if (!_wb_ignorable(cls)) {
+        if !_wb_ignorable(cls) {
             prev2 = prev;
             prev = cls;
-            if (cls == 6) { ri += 1; } else { ri = 0; }
+            if cls == 6 { ri += 1; } else { ri = 0; }
         }
         i += w;
     }
-    if (_wb_is_word(s, start, n)) { count += 1; }
+    if _wb_is_word(s, start, n) { count += 1; }
     return count;
 }
 `))

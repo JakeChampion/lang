@@ -19,7 +19,7 @@ pub struct Metrics { px: i32, cw: i32, ch: i32, base: i32 }
 pub function metrics(fs: text.Fonts, px: i32): Metrics {
   let face = text.face_for(fs, 400);
   let cw = text.width(fs, face, px, "0");
-  return Metrics { px: px, cw: if (cw < 1) { 1 } else { cw }, ch: text.line(fs, face, px), base: text.ascent(fs, face, px) };
+  return Metrics { px: px, cw: if cw < 1 { 1 } else { cw }, ch: text.line(fs, face, px), base: text.ascent(fs, face, px) };
 }
 
 // `find` gives the font files to try for a weight and a character that the
@@ -51,7 +51,7 @@ pub function new(fs: text.Fonts, px: i32, find: (i32, i32) => fonts.Found[]): Pa
 pub function (p: Painter) size(width: i32, height: i32): (i32, i32) {
   let rows = height / p.m.ch;
   let cols = width / p.m.cw;
-  return (if (rows < 1) { 1 } else { rows }, if (cols < 1) { 1 } else { cols });
+  return (if rows < 1 { 1 } else { rows }, if cols < 1 { 1 } else { cols });
 }
 
 // The pixel word of a colour of the view.
@@ -63,14 +63,14 @@ pub function pixel(color: i32): i32 {
 // not a block.
 function (p: Painter) stroke(): i32 {
   let t = p.m.px / 12;
-  return if (t < 1) { 1 } else { t };
+  return if t < 1 { 1 } else { t };
 }
 
 // Draws the character of word 0 `w0` with its first pen at `x` and its
 // baseline at `y`.
 function (own p: Painter) glyph(f: draw.Frame, g: grid.Grid, w0: i32, style: i32, x: i32, y: i32, color: i32): Painter {
   let s = g.glyph(w0);
-  let face = if ((style & view.BOLD) != 0) { p.bold } else { p.regular };
+  let face = if (style & view.BOLD) != 0 { p.bold } else { p.regular };
   let fs = p.fonts.covering(face, s, p.find);
   return Painter { ...p, fonts: fs, cache: text.text(p.cache, f, fs, face, p.m.px, 0, x, y, s, pixel(color)) };
 }
@@ -95,7 +95,7 @@ function (own p: Painter) row(f: draw.Frame, g: grid.Grid, th: view.Theme, v: vi
   }
   let under = top + m.base + p.stroke();
   let room = top + m.ch - p.stroke();
-  p.runs(f, r.under, x0, if (under > room) { room } else { under }, p.stroke());
+  p.runs(f, r.under, x0, if under > room { room } else { under }, p.stroke());
   p.runs(f, r.strike, x0, top + m.base - m.px / 3, p.stroke());
   return p;
 }
@@ -104,7 +104,7 @@ function (own p: Painter) row(f: draw.Frame, g: grid.Grid, th: view.Theme, v: vi
 // -1.
 function at_column(glyphs: [i32], x: i32): i32 {
   for i in 0..glyphs.len() / 4 {
-    if (glyphs[i * 4] == x) {
+    if glyphs[i * 4] == x {
       return i * 4;
     }
   }
@@ -116,18 +116,18 @@ function at_column(glyphs: [i32], x: i32): i32 {
 function (own p: Painter) cursor_on(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, c: view.Cursor, x0: i32, y0: i32): Painter {
   let left = x0 + c.x * p.m.cw;
   let top = y0 + c.y * p.m.ch;
-  if (c.shape >= 5) {
+  if c.shape >= 5 {
     f.fill(left, top, p.stroke(), p.m.ch, pixel(th.cursor));
     return p;
   }
-  if (c.shape >= 3) {
+  if c.shape >= 3 {
     f.fill(left, top + p.m.ch - p.stroke(), p.m.cw, p.stroke(), pixel(th.cursor));
     return p;
   }
   let at = at_column(v.rows[c.y].glyphs, c.x);
   let wide = at >= 0 && (v.rows[c.y].glyphs[at + 1] & cell.WIDE) != 0;
-  f.fill(left, top, if (wide) { p.m.cw * 2 } else { p.m.cw }, p.m.ch, pixel(th.cursor));
-  if (at < 0) {
+  f.fill(left, top, if wide { p.m.cw * 2 } else { p.m.cw }, p.m.ch, pixel(th.cursor));
+  if at < 0 {
     return p;
   }
   let base = top + p.m.base;
@@ -151,9 +151,9 @@ pub function (own p: Painter) paint(f: draw.Frame, g: grid.Grid, th: view.Theme,
   let moved = !same(c, p.cursor);
   let was = p.cursor;
   for y in 0..v.rows.len() {
-    if (all || v.changed[y] || moved && (on(was, y) || on(c, y))) {
+    if all || v.changed[y] || moved && (on(was, y) || on(c, y)) {
       p = p.row(f, g, th, v, y, x0, y0);
-      if (on(c, y) && c.x < v.cols) {
+      if on(c, y) && c.x < v.cols {
         p = p.cursor_on(f, g, th, v, c, x0, y0);
       }
     }

@@ -36,9 +36,9 @@ pub function tints(): Tint[] {
 // layer over a layer of the tint, as one layer.
 pub function color(s: Settings): i32 {
   let dark = s.dark as f64 / 100.0;
-  let strength = if (s.tint == 0) { 0.0 } else { s.strength as f64 / 100.0 };
+  let strength = if s.tint == 0 { 0.0 } else { s.strength as f64 / 100.0 };
   let alpha = 1.0 - (1.0 - dark) * (1.0 - strength);
-  if (alpha <= 0.0) {
+  if alpha <= 0.0 {
     return 0;
   }
   let part = strength * (1.0 - dark) / alpha;
@@ -60,16 +60,16 @@ pub const DAY: i64 = 1440i64;
 // The last time at or before the minute `now` when the clock showed `at`.
 function last_time(at: i32, now: i64): i64 {
   let today = now - now % DAY + at as i64;
-  return if (today <= now) { today } else { today - DAY };
+  return if today <= now { today } else { today - DAY };
 }
 
 // Whether the schedule turns the app on (true) or off (false) after the
 // minute `seen` and not after the minute `now`. The later time wins. The
 // minutes count from a midnight of the clock of the phone.
 pub function scheduled(s: Settings, seen: i64, now: i64): Option[bool] {
-  let on = if (s.auto_on) { last_time(s.on_at, now) } else { -1i64 };
-  let off = if (s.auto_off) { last_time(s.off_at, now) } else { -1i64 };
-  if (on.max(off) <= seen || on == off) {
+  let on = if s.auto_on { last_time(s.on_at, now) } else { -1i64 };
+  let off = if s.auto_off { last_time(s.off_at, now) } else { -1i64 };
+  if on.max(off) <= seen || on == off {
     return None;
   }
   return Some(on > off);
@@ -89,7 +89,7 @@ pub struct Light { raw: f64, level: f64 }
 pub function filtered(l: Light): Light {
   let from = (l.level + 1.0).log();
   let to = (l.raw + 1.0).log();
-  if ((from - to).abs() < 0.02) {
+  if (from - to).abs() < 0.02 {
     return Light { ...l, level: l.raw };
   }
   return Light { ...l, level: (to + (from - to) * KEPT).exp() - 1.0 };
@@ -98,11 +98,11 @@ pub function filtered(l: Light): Light {
 // Whether the light keeps the screen bright. A light that is a little below
 // the limit changes nothing, so the overlay does not go on and off.
 pub function bright(s: Settings, l: Light, was: bool): bool {
-  if (!s.light) {
+  if !s.light {
     return false;
   }
   let limit = s.lux as f64;
-  return if (was) { l.level > limit * 0.7 } else { l.level > limit };
+  return if was { l.level > limit * 0.7 } else { l.level > limit };
 }
 
 // The limits that the person can choose, in lux.
@@ -111,7 +111,7 @@ pub function limits(): i32[] {
 }
 
 function notice_code(n: Notice): i64 {
-  return match (n) {
+  return match n {
     Shown => 0i64,
     Quiet => 1i64,
     Hidden => 2i64,
@@ -129,7 +129,7 @@ pub function saved(s: Settings, k: kv.Store): kv.Store {
 // The settings in `k`. A value that is not valid becomes a valid one.
 pub function restored(k: kv.Store): Settings {
   let d = defaults();
-  let notice: Notice = match (k.int("notice", 0i64)) {
+  let notice: Notice = match k.int("notice", 0i64) {
     1i64 => Quiet,
     2i64 => Hidden,
     _ => Shown,
@@ -143,5 +143,5 @@ pub function clock(at: i32): string {
 }
 
 function two(n: i32): string {
-  return if (n < 10) { "0" + n.to_string() } else { n.to_string() };
+  return if n < 10 { "0" + n.to_string() } else { n.to_string() };
 }

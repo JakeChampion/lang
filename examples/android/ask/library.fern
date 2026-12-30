@@ -20,7 +20,7 @@ function file(name: string, size: i64, sha256: string): install.File {
 // The memory in kilobytes that the text of /proc/meminfo tells, or -1.
 pub function memory_of(meminfo: string): i64 {
   for line in meminfo.split("\n") {
-    if (line.starts_with("MemTotal:") && line.ends_with(" kB")) {
+    if line.starts_with("MemTotal:") && line.ends_with(" kB") {
       return line.drop(9).remove_suffix(" kB").trim().parse[i64]().unwrap_or(-1i64);
     }
   }
@@ -116,7 +116,7 @@ pub function models(): Model[] {
 pub function offered(memory: i64): Model[] {
   let all: Model[] = [];
   for m in models() {
-    if (memory < 0i64 || memory >= m.needs) {
+    if memory < 0i64 || memory >= m.needs {
       all = all.append(m);
     }
   }
@@ -125,7 +125,7 @@ pub function offered(memory: i64): Model[] {
 
 // The address of the file `name` of the model `m`.
 pub function address_of(m: Model, name: string): string {
-  if (name == m.weights && m.source != "") {
+  if name == m.weights && m.source != "" {
     return "https://huggingface.co/" + m.source;
   }
   return "https://huggingface.co/" + m.files.model + "/resolve/" + m.files.revision + "/" + name;
@@ -155,12 +155,12 @@ pub function known(): Model[] {
 // The model whose weights have the size of the weights in `dir`.
 function weights_in(dir: string): Option[Model] {
   for m in known() {
-    let size = match (m.files.file(m.weights)) {
+    let size = match m.files.file(m.weights) {
       Some(f) => f.size,
       None => -1i64,
     };
     if let Ok(st) = stat(dir + "/" + m.weights) {
-      if (st.size == size) {
+      if st.size == size {
         return Some(m);
       }
     }
@@ -197,8 +197,8 @@ pub function taken(fd: i32, root: string): string {
   };
   let got = every_file().take(root, r);
   let _ = r.close();
-  return match (got) {
-    Ok(name) => if (settled(root)) { "" } else { "The app has " + name + ". It needs the other files of the model." },
+  return match got {
+    Ok(name) => if settled(root) { "" } else { "The app has " + name + ". It needs the other files of the model." },
     Err(e) => told(e),
   };
 }
@@ -221,11 +221,11 @@ function settled(root: string): bool {
   let Some(m) = weights_in(root) else {
     return false;
   };
-  if (!m.files.adopt(root) || create_dir_all(shelf(root)).is_err()) {
+  if !m.files.adopt(root) || create_dir_all(shelf(root)).is_err() {
     return false;
   }
   let to = home(root, m.name);
-  if (stat(to).is_ok() && remove_dir_all(to).is_err()) {
+  if stat(to).is_ok() && remove_dir_all(to).is_err() {
     return false;
   }
   return rename(root, to).is_ok();
@@ -233,7 +233,7 @@ function settled(root: string): bool {
 
 // The names of the models on the phone, the smallest first.
 pub function names(root: string): string[] {
-  if (root == "") {
+  if root == "" {
     return [];
   }
   return known().filter((m: Model): bool => m.files.installed(home(root, m.name))).map((m: Model): string => m.name);
@@ -241,7 +241,7 @@ pub function names(root: string): string[] {
 
 // The strongest model of `have`, which has the names of `names`, or "".
 pub function strongest(have: string[]): string {
-  return if (have.len() == 0) { "" } else { have[have.len() - 1] };
+  return if have.len() == 0 { "" } else { have[have.len() - 1] };
 }
 
 // The words of a question of one sentence that needs more work.
@@ -254,7 +254,7 @@ pub function demanding(question: string): bool {
   let sentences = 0;
   for i in 0..words.len() {
     let w = words[i].trim_end_chars("\"')*");
-    if (w.ends_with(".") && w.len() > 2 || w.ends_with("?") || w.ends_with("!") || i == words.len() - 1) {
+    if w.ends_with(".") && w.len() > 2 || w.ends_with("?") || w.ends_with("!") || i == words.len() - 1 {
       sentences += 1;
     }
   }
@@ -264,7 +264,7 @@ pub function demanding(question: string): bool {
 // The model of `have`, which has the names of `names`, for `question`: the
 // strongest one for a question that needs more work, or the smallest one.
 pub function fitting(have: string[], question: string): string {
-  return if (have.len() == 0) { "" } else if (demanding(question)) { strongest(have) } else { have[0] };
+  return if have.len() == 0 { "" } else if demanding(question) { strongest(have) } else { have[0] };
 }
 
 function selection(root: string): string {
@@ -280,18 +280,18 @@ pub function select(root: string, name: string): bool {
 // The name of the model that the app loads: the selection of the person,
 // or the first model on the phone. "" when the phone has no model.
 pub function current(root: string): string {
-  if (root == "") {
+  if root == "" {
     return "";
   }
   let _ = settled(root);
   let mine = read_file(selection(root)).unwrap_or("");
   for m in known() {
-    if (m.name == mine && m.files.adopt(home(root, m.name))) {
+    if m.name == mine && m.files.adopt(home(root, m.name)) {
       return m.name;
     }
   }
   let have = names(root);
-  if (have.len() == 0) {
+  if have.len() == 0 {
     return "";
   }
   let _ = select(root, have[0]);
@@ -333,5 +333,5 @@ pub function forget_starts(root: string): () {
 // The file about the download that the system has, or "" for no
 // directory of models.
 pub function coming_path(root: string): string {
-  return if (root == "") { "" } else { shelf(root) + "/coming" };
+  return if root == "" { "" } else { shelf(root) + "/coming" };
 }

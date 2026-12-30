@@ -17,13 +17,13 @@ function leb(value: i32, width: i32): u8[] {
   for i in 0..width {
     let byte = (remaining & 127u32) as u8;
     remaining >>= 7u32;
-    result = result.append(byte | (if (i + 1 == width) { 0u8 } else { 128u8 }));
+    result = result.append(byte | (if i + 1 == width { 0u8 } else { 128u8 }));
   }
   return result;
 }
 
 function packet(payload: [u8], extension: i32, width: i32): u8[] {
-  let bytes: u8[] = if (extension < 0) { [42u8] } else { [46u8, extension as u8] };
+  let bytes: u8[] = if extension < 0 { [42u8] } else { [46u8, extension as u8] };
   return append(append(bytes, leb(payload.len(), width)), payload);
 }
 
@@ -41,7 +41,7 @@ function light_fields(): test.TestOutcome {
       return test.fail("content-light syntax");
     };
     let expected = [1u32, data[1] as u32 << 8u32 | data[2] as u32, data[3] as u32 << 8u32 | data[4] as u32];
-    if (fields.values(value) != expected) {
+    if fields.values(value) != expected {
       return test.fail("unsigned content-light values");
     }
   }
@@ -52,7 +52,7 @@ function display_fields(): test.TestOutcome {
   let Ok(value) = metadata.inspect(packet(display(), -1, 1), frame.default_limits()) else {
     return test.fail("mastering-display syntax");
   };
-  if (fields.values(value) != [2u32, 1, 65535, 258, 772, 1286, 1800, 2314, 2828, 4294967295, 2147483648]) {
+  if fields.values(value) != [2u32, 1, 65535, 258, 772, 1286, 1800, 2314, 2828, 4294967295, 2147483648] {
     return test.fail("RGB and white order, unsigned luminance, or byte order");
   }
   return test.pass();
@@ -69,7 +69,7 @@ function nonminimal(): test.TestOutcome {
         let Ok(value) = metadata.inspect(packet(extended, -1, size_width), frame.default_limits()) else {
           return test.fail("all eight type and size widths");
         };
-        if (fields.values(value) != fields.values(original)) {
+        if fields.values(value) != fields.values(original) {
           return test.fail("nonminimal LEB128 field identity");
         }
       }
@@ -131,7 +131,7 @@ function padding(): test.TestOutcome {
     let Ok(value) = metadata.inspect(packet(padded, -1, 1), frame.default_limits()) else {
       return test.fail("additional trailing zero bytes");
     };
-    if (fields.values(value) != fields.values(original)) {
+    if fields.values(value) != fields.values(original) {
       return test.fail("padding preserves all metadata");
     }
     for last in [0u8, 1, 64, 129, 255] {

@@ -29,7 +29,7 @@ pub enum Error {
 }
 
 pub function (e: Error) to_string(): string {
-  return match (e) {
+  return match e {
     Truncated => "the data ends in a data object",
     Tag(at) => f"the tag at byte {at} is not correct",
     Size(at) => f"the size at byte {at} is not correct",
@@ -42,7 +42,7 @@ const MAX_DEPTH: i32 = 16;
 // True for a tag whose value is data objects.
 pub function is_constructed(tag: u32): bool {
   let first = tag;
-  while (first > 0xff) {
+  while first > 0xff {
     first >>= 8;
   }
   return (first & 0x20) != 0;
@@ -64,20 +64,20 @@ pub function constructed(tag: u32, children: Node[]): Node {
 function tag_at(b: [u8], at: i32, end: i32): Result[(u32, i32), Error] {
   let tag = b[at] as u32;
   let next = at + 1;
-  if ((tag & 0x1f) != 0x1f) {
+  if (tag & 0x1f) != 0x1f {
     return Ok((tag, next));
   }
-  while (true) {
-    if (next >= end) {
+  while true {
+    if next >= end {
       return Err(Truncated);
     }
     let more = b[next];
-    if (next - at >= 4 || next == at + 1 && more == 0x80) {
+    if next - at >= 4 || next == at + 1 && more == 0x80 {
       return Err(Tag(at));
     }
     tag = tag << 8 | more as u32;
     next += 1;
-    if ((more & 0x80) == 0) {
+    if (more & 0x80) == 0 {
       return Ok((tag, next));
     }
   }
@@ -85,18 +85,18 @@ function tag_at(b: [u8], at: i32, end: i32): Result[(u32, i32), Error] {
 
 // The size at `at` and the index of the byte after it.
 function size_at(b: [u8], at: i32, end: i32): Result[(i32, i32), Error] {
-  if (at >= end) {
+  if at >= end {
     return Err(Truncated);
   }
   let first = b[at] as i32;
-  if (first < 0x80) {
+  if first < 0x80 {
     return Ok((first, at + 1));
   }
   let count = first - 0x80;
-  if (count == 0 || count > 4) {
+  if count == 0 || count > 4 {
     return Err(Size(at));
   }
-  if (count > end - at - 1) {
+  if count > end - at - 1 {
     return Err(Truncated);
   }
   let size: u32 = 0;
@@ -104,7 +104,7 @@ function size_at(b: [u8], at: i32, end: i32): Result[(i32, i32), Error] {
     size = size << 8 | b[at + 1 + k] as u32;
   }
   // The largest size is the largest index of a byte sequence.
-  if (size > 0x7fffffffu32) {
+  if size > 0x7fffffffu32 {
     return Err(Size(at));
   }
   return Ok((size as i32, at + 1 + count));
@@ -112,24 +112,24 @@ function size_at(b: [u8], at: i32, end: i32): Result[(i32, i32), Error] {
 
 // The objects in the bytes of `b` from `from` to `end`.
 function objects(b: [u8], from: i32, end: i32, depth: i32): Result[Node[], Error] {
-  if (depth > MAX_DEPTH) {
+  if depth > MAX_DEPTH {
     return Err(Deep);
   }
   let nodes: Node[] = [];
   let at = from;
-  while (at < end) {
+  while at < end {
     // A zero byte between two objects has no meaning.
-    if (b[at] == 0) {
+    if b[at] == 0 {
       at += 1;
       continue;
     }
     let tag = tag_at(b, at, end)?;
     let size = size_at(b, tag.1, end)?;
     let start = size.1;
-    if (size.0 > end - start) {
+    if size.0 > end - start {
       return Err(Truncated);
     }
-    if (is_constructed(tag.0)) {
+    if is_constructed(tag.0) {
       nodes = nodes.append(constructed(tag.0, objects(b, start, start + size.0, depth + 1)?));
     } else {
       let value: u8[] = [];
@@ -153,7 +153,7 @@ pub function tag_bytes(tag: u32): u8[] {
   let out: u8[] = [];
   for k in 0..4 {
     let part = (tag >> 8 * (3 - k)) as u8;
-    if (part != 0 || out.len() > 0 || k == 3) {
+    if part != 0 || out.len() > 0 || k == 3 {
       out = out.append(part);
     }
   }
@@ -162,13 +162,13 @@ pub function tag_bytes(tag: u32): u8[] {
 
 // The bytes of a size, in the shortest form.
 function size_bytes(size: i32): u8[] {
-  if (size < 0x80) {
+  if size < 0x80 {
     return [size as u8];
   }
   let digits: u8[] = [];
   for k in 0..4 {
     let part = (size >> 8 * (3 - k)) as u8;
-    if (part != 0 || digits.len() > 0) {
+    if part != 0 || digits.len() > 0 {
       digits = digits.append(part);
     }
   }
@@ -180,7 +180,7 @@ function size_bytes(size: i32): u8[] {
 pub function encode(nodes: Node[]): u8[] {
   let out: u8[] = [];
   for node in nodes {
-    let value = if (is_constructed(node.tag)) { encode(node.children) } else { node.value };
+    let value = if is_constructed(node.tag) { encode(node.children) } else { node.value };
     out = out.concat(tag_bytes(node.tag)).concat(size_bytes(value.len())).concat(value);
   }
   return out;
@@ -190,7 +190,7 @@ pub function encode(nodes: Node[]): u8[] {
 // children.
 pub function find(nodes: Node[], tag: u32): Option[Node] {
   for node in nodes {
-    if (node.tag == tag) {
+    if node.tag == tag {
       return Some(node);
     }
   }
@@ -201,7 +201,7 @@ pub function find(nodes: Node[], tag: u32): Option[Node] {
 // object comes before its children.
 pub function find_deep(nodes: Node[], tag: u32): Option[Node] {
   for node in nodes {
-    if (node.tag == tag) {
+    if node.tag == tag {
       return Some(node);
     }
     if let Some(inner) = find_deep(node.children, tag) {

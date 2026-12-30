@@ -5,7 +5,7 @@ import "std/f64";
 const PI: f64 = 3.141592653589793;
 
 pub function zeros(n: i32): f64[] {
-  if (n <= 0) {
+  if n <= 0 {
     return [];
   }
   return __alloc_f64(n);
@@ -23,7 +23,7 @@ function grid(own cosine: f64[], own sine: f64[], offset: i32, count: i32, start
   let ds = __f64x2_of(-ds_value, ds_value);
   let base = 0;
   // Four independent groups retain the same 32-step recurrence resets.
-  while (base + 128 <= count) {
+  while base + 128 <= count {
     let angle0 = start + step * (base as f64);
     let angle1 = start + step * ((base + 32) as f64);
     let angle2 = start + step * ((base + 64) as f64);
@@ -33,7 +33,7 @@ function grid(own cosine: f64[], own sine: f64[], offset: i32, count: i32, start
     let phase2 = __f64x2_of(angle2.cos(), angle2.sin());
     let phase3 = __f64x2_of(angle3.cos(), angle3.sin());
     let i = 0;
-    while (i < 32) {
+    while i < 32 {
       let next0 = phase0 * dc + __f64x2_reverse(phase0) * ds;
       cosine = __f64x2_with(cosine, offset + base + i, __f64x2_zip_lo(phase0, next0));
       sine = __f64x2_with(sine, offset + base + i, __f64x2_zip_hi(phase0, next0));
@@ -54,12 +54,12 @@ function grid(own cosine: f64[], own sine: f64[], offset: i32, count: i32, start
     }
     base += 128;
   }
-  while (base < count) {
+  while base < count {
     let angle = start + step * (base as f64);
     let phase = __f64x2_of(angle.cos(), angle.sin());
-    let end = if (count - base < 32) { count } else { base + 32 };
+    let end = if count - base < 32 { count } else { base + 32 };
     let i = base;
-    while (i < end) {
+    while i < end {
       cosine = cosine.with(offset + i, __f64x2_lane(phase, 0));
       sine = sine.with(offset + i, __f64x2_lane(phase, 1));
       phase = phase * dc + __f64x2_reverse(phase) * ds;
@@ -71,7 +71,7 @@ function grid(own cosine: f64[], own sine: f64[], offset: i32, count: i32, start
 }
 
 pub function plan(n: i32): Plan {
-  if (n <= 0) {
+  if n <= 0 {
     return Plan { n: n, reversal: [], pre_cos: [], pre_sin: [], post_cos: [], post_sin: [], fft_cos: [], fft_sin: [], window_cos: [0.7071067811865476], window_sin: [0.7071067811865476] };
   }
   let half = n / 2;
@@ -84,14 +84,14 @@ pub function plan(n: i32): Plan {
   for j in 0..half {
     reversal = reversal.with(j, reversed);
     let bit = half >> 1;
-    while ((reversed & bit) != 0) {
+    while (reversed & bit) != 0 {
       reversed ^= bit;
       bit >>= 1;
     }
     reversed ^= bit;
   }
   let width = 2;
-  while (width <= half) {
+  while width <= half {
     let pair = grid(fft_cos, fft_sin, width / 2 - 1, width / 2, 0.0, 2.0 * PI / (width as f64));
     fft_cos = pair.cosine;
     fft_sin = pair.sine;
@@ -100,7 +100,7 @@ pub function plan(n: i32): Plan {
   let window_cos = zeros(n);
   let window_sin = zeros(n);
   let overlap = n;
-  while (overlap >= 2) {
+  while overlap >= 2 {
     let pair = grid(window_cos, window_sin, n - overlap, overlap / 2, PI / (4.0 * (overlap as f64)), PI / (2.0 * (overlap as f64)));
     window_cos = pair.cosine;
     window_sin = pair.sine;
@@ -131,11 +131,11 @@ pub function dct4_reuse(input: [f64], p: Plan, own work: Scratch): Scratch {
     im = im.with(at, a * p.pre_sin[j] - b * p.pre_cos[j]);
   }
   let width = 2;
-  while (width <= half) {
+  while width <= half {
     let twiddle = width / 2 - 1;
     let base = 0;
-    while (base < half) {
-      if (width == 2) {
+    while base < half {
+      if width == 2 {
         let ar = re[base];
         let ai = im[base];
         let br = re[base + 1];
@@ -146,7 +146,7 @@ pub function dct4_reuse(input: [f64], p: Plan, own work: Scratch): Scratch {
         im = im.with(base + 1, ai - bi);
       } else {
         let k = 0;
-        while (k < width / 2) {
+        while k < width / 2 {
           let a = base + k;
           let b = a + width / 2;
           let cr = __f64x2_load(p.fft_cos, twiddle + k);
@@ -196,16 +196,16 @@ pub function inverse_reuse(coefs: [f64], own lap: f64[], overlap: i32, p: Plan, 
   let n = coefs.len();
   let silent = true;
   for value in coefs {
-    if (value != 0.0) {
+    if value != 0.0 {
       silent = false;
       break;
     }
   }
-  if (!silent) {
+  if !silent {
     work = dct4_reuse(coefs, p, work);
   }
   let Scratch { re, im, transformed: temp, samples: out } = work;
-  if (silent) {
+  if silent {
     for i in 0..n {
       temp = temp.with(i, 0.0);
     }
@@ -214,7 +214,7 @@ pub function inverse_reuse(coefs: [f64], own lap: f64[], overlap: i32, p: Plan, 
   for i in 0..n / 2 {
     let a = lap[n / 2 - 1 - i];
     let b = temp[n / 2 + i];
-    if (i < flat) {
+    if i < flat {
       out = out.with(i, a);
       out = out.with(n - 1 - i, b);
     } else {
@@ -275,7 +275,7 @@ pub function forward_dual(samples: [f64], own lap: f64[], offset: i32, overlap: 
     let d = samples[n - 1 - i];
     let cosine = 1.0;
     let sine = 0.0;
-    if (i >= flat) {
+    if i >= flat {
       cosine = p.window_cos[n - overlap + i - flat];
       sine = p.window_sin[n - overlap + i - flat];
     }

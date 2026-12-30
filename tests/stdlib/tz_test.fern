@@ -9,10 +9,10 @@ function us_rule(): tz.Zone {
 
 function test_rule_standard_before_spring(): test.TestOutcome {
   let z = us_rule();
-  if (z.offset_at(time.timestamp_from_unix(1710054000i64 - 1i64)) != -18000) {
+  if z.offset_at(time.timestamp_from_unix(1710054000i64 - 1i64)) != -18000 {
     return test.fail("EST before the gap");
   }
-  if (z.abbrev_at(time.timestamp_from_unix(1710054000i64 - 1i64)) != "EST") {
+  if z.abbrev_at(time.timestamp_from_unix(1710054000i64 - 1i64)) != "EST" {
     return test.fail("abbrev before the gap");
   }
   return test.assert_eq(z.is_dst_at(time.timestamp_from_unix(1710054000i64 - 1i64)), false);
@@ -20,10 +20,10 @@ function test_rule_standard_before_spring(): test.TestOutcome {
 
 function test_rule_daylight_after_spring(): test.TestOutcome {
   let z = us_rule();
-  if (z.offset_at(time.timestamp_from_unix(1710054000i64)) != -14400) {
+  if z.offset_at(time.timestamp_from_unix(1710054000i64)) != -14400 {
     return test.fail("EDT at the gap");
   }
-  if (z.abbrev_at(time.timestamp_from_unix(1710054000i64)) != "EDT") {
+  if z.abbrev_at(time.timestamp_from_unix(1710054000i64)) != "EDT" {
     return test.fail("abbrev at the gap");
   }
   return test.assert_eq(z.is_dst_at(time.timestamp_from_unix(1710054000i64)), true);
@@ -31,7 +31,7 @@ function test_rule_daylight_after_spring(): test.TestOutcome {
 
 function test_rule_fall_back(): test.TestOutcome {
   let z = us_rule();
-  if (z.offset_at(time.timestamp_from_unix(1730613600i64 - 1i64)) != -14400) {
+  if z.offset_at(time.timestamp_from_unix(1730613600i64 - 1i64)) != -14400 {
     return test.fail("EDT before the overlap");
   }
   return test.assert_eq(z.offset_at(time.timestamp_from_unix(1730613600i64)), -18000);
@@ -39,13 +39,13 @@ function test_rule_fall_back(): test.TestOutcome {
 
 function test_rule_southern_hemisphere(): test.TestOutcome {
   let z = tz.zone_from_tz("AEST-10AEDT,M10.1.0,M4.1.0/3");
-  if (z.offset_at(time.timestamp_from_unix(1712419200i64 - 1i64)) != 39600) {
+  if z.offset_at(time.timestamp_from_unix(1712419200i64 - 1i64)) != 39600 {
     return test.fail("AEDT before April's fall-back");
   }
-  if (z.offset_at(time.timestamp_from_unix(1712419200i64)) != 36000) {
+  if z.offset_at(time.timestamp_from_unix(1712419200i64)) != 36000 {
     return test.fail("AEST after April's fall-back");
   }
-  if (z.offset_at(time.timestamp_from_unix(1728144000i64 - 1i64)) != 36000) {
+  if z.offset_at(time.timestamp_from_unix(1728144000i64 - 1i64)) != 36000 {
     return test.fail("AEST before October's spring-forward");
   }
   return test.assert_eq(z.offset_at(time.timestamp_from_unix(1728144000i64)), 39600);
@@ -53,10 +53,10 @@ function test_rule_southern_hemisphere(): test.TestOutcome {
 
 function test_rule_quoted_fixed(): test.TestOutcome {
   let z = tz.zone_from_tz("<+0545>-5:45");
-  if (z.offset_at(time.timestamp_from_unix(0i64)) != 20700) {
+  if z.offset_at(time.timestamp_from_unix(0i64)) != 20700 {
     return test.fail("offset");
   }
-  if (z.is_dst_at(time.timestamp_from_unix(1700000000i64))) {
+  if z.is_dst_at(time.timestamp_from_unix(1700000000i64)) {
     return test.fail("dst");
   }
   return test.assert_eq(z.abbrev_at(time.timestamp_from_unix(0i64)), "+0545");
@@ -64,16 +64,16 @@ function test_rule_quoted_fixed(): test.TestOutcome {
 
 function test_rule_time_past_24_hours(): test.TestOutcome {
   let z = tz.zone_from_tz("IST-2IDT,M3.4.4/26,M10.5.0");
-  if (z.offset_at(time.timestamp_from_unix(1774569600i64 - 1i64)) != 7200) {
+  if z.offset_at(time.timestamp_from_unix(1774569600i64 - 1i64)) != 7200 {
     return test.fail("IST before 26:00 on the Thursday");
   }
   return test.assert_eq(z.offset_at(time.timestamp_from_unix(1774569600i64)), 10800);
 }
 
 function test_rule_time_negative(): test.TestOutcome {
-  match (tz.iana_zone("America/Nuuk")) {
+  match tz.iana_zone("America/Nuuk") {
     Ok(z) => {
-      if (z.offset_at(time.timestamp_from_unix(13576813200i64 - 1i64)) != -7200) {
+      if z.offset_at(time.timestamp_from_unix(13576813200i64 - 1i64)) != -7200 {
         return test.fail("-02 before -1:00 on the Sunday");
       }
       return test.assert_eq(z.offset_at(time.timestamp_from_unix(13576813200i64)), -3600);
@@ -90,9 +90,9 @@ function test_rule_time_past_167_hours_refused(): test.TestOutcome {
 }
 
 function test_iana_zone_london(): test.TestOutcome {
-  match (tz.iana_zone("Europe/London")) {
+  match tz.iana_zone("Europe/London") {
     Ok(z) => {
-      if (z.abbrev_at(time.timestamp_from_unix(1720000000i64)) != "BST" || z.offset_at(time.timestamp_from_unix(1720000000i64)) != 3600) {
+      if z.abbrev_at(time.timestamp_from_unix(1720000000i64)) != "BST" || z.offset_at(time.timestamp_from_unix(1720000000i64)) != 3600 {
         return test.fail("BST in July 2024");
       }
       return test.assert_eq(z.abbrev_at(time.timestamp_from_unix(1700000000i64)), "GMT");
@@ -104,7 +104,7 @@ function test_iana_zone_london(): test.TestOutcome {
 }
 
 function test_iana_zone_far_future(): test.TestOutcome {
-  match (tz.iana_zone("US/Pacific")) {
+  match tz.iana_zone("US/Pacific") {
     Ok(z) => {
       return test.assert_eq(z.abbrev_at(time.timestamp_from_unix(13585190400i64)), "PDT");
     },
@@ -115,7 +115,7 @@ function test_iana_zone_far_future(): test.TestOutcome {
 }
 
 function test_iana_zone_unknown(): test.TestOutcome {
-  if (tz.iana_zone("").is_ok() || tz.iana_zone("UTC;Europe/London").is_ok()) {
+  if tz.iana_zone("").is_ok() || tz.iana_zone("UTC;Europe/London").is_ok() {
     return test.fail("an unknown name answered");
   }
   let Err(e) = tz.iana_zone("Mars/Olympus") else {
@@ -127,7 +127,7 @@ function test_iana_zone_unknown(): test.TestOutcome {
 function test_at_is_the_local_time_then(): test.TestOutcome {
   let z = us_rule();
   let summer = z.at(time.timestamp_from_unix(1720000000i64));
-  if (summer.format_rfc3339() != "2024-07-03T05:46:40-04:00" || summer.to_datetime().time.hour != 5) {
+  if summer.format_rfc3339() != "2024-07-03T05:46:40-04:00" || summer.to_datetime().time.hour != 5 {
     return test.fail("summer");
   }
   return test.assert_eq(z.at(time.timestamp_from_unix(1700000000i64)).format_rfc3339(), "2023-11-14T17:13:20-05:00");
@@ -137,7 +137,7 @@ function test_zoned_parse_keeps_the_offset(): test.TestOutcome {
   let Ok(zt) = tz.zoned_parse_rfc3339("2026-05-19T14:30:00.25+09:00") else {
     return test.fail("an offset time was refused");
   };
-  if (zt.timestamp.format_rfc3339() != "2026-05-19T05:30:00.250000000Z" || zt.zone.abbrev_at(zt.timestamp) != "UTC+09:00") {
+  if zt.timestamp.format_rfc3339() != "2026-05-19T05:30:00.250000000Z" || zt.zone.abbrev_at(zt.timestamp) != "UTC+09:00" {
     return test.fail("the timestamp or the zone name");
   }
   return test.assert_eq(zt.format_rfc3339(), "2026-05-19T14:30:00.250000000+09:00");
@@ -147,7 +147,7 @@ function test_zoned_parse_utc(): test.TestOutcome {
   let Ok(zt) = tz.zoned_parse_rfc3339("2026-05-19T05:30:00Z") else {
     return test.fail("a UTC time was refused");
   };
-  if (zt.zone.abbrev_at(zt.timestamp) != "UTC" || !zt.zone.is_fixed()) {
+  if zt.zone.abbrev_at(zt.timestamp) != "UTC" || !zt.zone.is_fixed() {
     return test.fail("the zone");
   }
   let Err(e) = tz.zoned_parse_rfc3339("2026-05-19T05:30:00+0900") else {
@@ -159,7 +159,7 @@ function test_zoned_parse_utc(): test.TestOutcome {
 function test_fixed_zone_negative_offset(): test.TestOutcome {
   let z = tz.fixed_zone(0 - (9 * 3600 + 30 * 60), "MART");
   let zt = z.at(time.timestamp_from_unix(0i64));
-  if (z.offset_at(zt.timestamp) != -34200 || z.abbrev_at(zt.timestamp) != "MART") {
+  if z.offset_at(zt.timestamp) != -34200 || z.abbrev_at(zt.timestamp) != "MART" {
     return test.fail("offset or abbreviation");
   }
   return test.assert_eq(zt.format_rfc3339(), "1969-12-31T14:30:00-09:30");
@@ -167,7 +167,7 @@ function test_fixed_zone_negative_offset(): test.TestOutcome {
 
 function push_be32(own out: u8[], v: i64): u8[] {
   let u = v;
-  if (u < 0i64) {
+  if u < 0i64 {
     u += 4294967296i64;
   }
   out = out.append((u >> 24i64 & 255i64) as u8);
@@ -179,7 +179,7 @@ function push_be32(own out: u8[], v: i64): u8[] {
 
 function push_be64(own out: u8[], v: i64): u8[] {
   let i = 7;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.append((v >> (i * 8) as i64 & 255i64) as u8);
     i -= 1;
   }
@@ -188,7 +188,7 @@ function push_be64(own out: u8[], v: i64): u8[] {
 
 function push_bytes(own out: u8[], s: string): u8[] {
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     out = out.append(s[i]);
     i += 1;
   }
@@ -199,7 +199,7 @@ function push_header(own out: u8[], version: u8, timecnt: i32, typecnt: i32, cha
   out = push_bytes(out, "TZif");
   out = out.append(version);
   let i = 0;
-  while (i < 15) {
+  while i < 15 {
     out = out.append(0 as u8);
     i += 1;
   }
@@ -250,15 +250,15 @@ function fixture(): u8[] {
 }
 
 function test_tzif_before_and_after_transition(): test.TestOutcome {
-  match (tz.parse_tzif(fixture())) {
+  match tz.parse_tzif(fixture()) {
     Ok(z) => {
-      if (z.offset_at(time.timestamp_from_unix(999999i64)) != 3600 || z.abbrev_at(time.timestamp_from_unix(999999i64)) != "AAA") {
+      if z.offset_at(time.timestamp_from_unix(999999i64)) != 3600 || z.abbrev_at(time.timestamp_from_unix(999999i64)) != "AAA" {
         return test.fail("before the transition");
       }
-      if (z.offset_at(time.timestamp_from_unix(1000000i64)) != 7200 || z.abbrev_at(time.timestamp_from_unix(1000000i64)) != "BBB") {
+      if z.offset_at(time.timestamp_from_unix(1000000i64)) != 7200 || z.abbrev_at(time.timestamp_from_unix(1000000i64)) != "BBB" {
         return test.fail("at the transition");
       }
-      if (!z.is_dst_at(time.timestamp_from_unix(1500000i64))) {
+      if !z.is_dst_at(time.timestamp_from_unix(1500000i64)) {
         return test.fail("dst flag of the second type");
       }
       return test.pass();
@@ -270,7 +270,7 @@ function test_tzif_before_and_after_transition(): test.TestOutcome {
 }
 
 function test_tzif_reads_the_64_bit_table(): test.TestOutcome {
-  match (tz.parse_tzif(fixture())) {
+  match tz.parse_tzif(fixture()) {
     Ok(z) => {
       return test.assert_eq(z.offset_at(time.timestamp_from_unix(1999999i64)), 7200);
     },
@@ -281,9 +281,9 @@ function test_tzif_reads_the_64_bit_table(): test.TestOutcome {
 }
 
 function test_tzif_footer_governs_the_future(): test.TestOutcome {
-  match (tz.parse_tzif(fixture())) {
+  match tz.parse_tzif(fixture()) {
     Ok(z) => {
-      if (z.abbrev_at(time.timestamp_from_unix(4000000000i64)) != "+03") {
+      if z.abbrev_at(time.timestamp_from_unix(4000000000i64)) != "+03" {
         return test.fail("footer abbreviation");
       }
       return test.assert_eq(z.offset_at(time.timestamp_from_unix(4000000000i64)), 10800);
@@ -298,11 +298,11 @@ function test_tzif_truncated_is_refused(): test.TestOutcome {
   let whole = fixture();
   let cut: u8[] = [];
   let i = 0;
-  while (i < 60) {
+  while i < 60 {
     cut = cut.append(whole[i]);
     i += 1;
   }
-  match (tz.parse_tzif(cut)) {
+  match tz.parse_tzif(cut) {
     Ok(_) => {
       return test.fail("a file cut inside its first block parsed");
     },
@@ -317,7 +317,7 @@ function test_tzif_absurd_count_is_refused(): test.TestOutcome {
   out = push_bytes(out, "TZif");
   out = out.append(50 as u8);
   let i = 0;
-  while (i < 15) {
+  while i < 15 {
     out = out.append(0 as u8);
     i += 1;
   }
@@ -330,7 +330,7 @@ function test_tzif_absurd_count_is_refused(): test.TestOutcome {
   out = push_type(out, 0i64, 0 as u8, 0 as u8);
   out = push_bytes(out, "UTC");
   out = out.append(0 as u8);
-  match (tz.parse_tzif(out)) {
+  match tz.parse_tzif(out) {
     Ok(_) => {
       return test.fail("parsed");
     },
@@ -343,7 +343,7 @@ function test_tzif_absurd_count_is_refused(): test.TestOutcome {
 function test_not_tzif_is_refused(): test.TestOutcome {
   let bs: u8[] = [];
   bs = push_bytes(bs, "not a zoneinfo file at all, just forty-eight bytes..");
-  match (tz.parse_tzif(bs)) {
+  match tz.parse_tzif(bs) {
     Ok(_) => {
       return test.fail("parsed");
     },

@@ -5,13 +5,13 @@ import "std/xattr";
 import "./gnu";
 
 pub function enabled(): bool {
-  match (read_file("/proc/self/mounts")) {
+  match read_file("/proc/self/mounts") {
     Ok(text) => {
       let lines = text.lines();
       let i = 0;
-      while (i < lines.len()) {
+      while i < lines.len() {
         let f = lines[i].fields();
-        if (f.len() >= 3 && f[2] == "selinuxfs") {
+        if f.len() >= 3 && f[2] == "selinuxfs" {
           return true;
         }
         i += 1;
@@ -26,17 +26,17 @@ pub function enabled(): bool {
 
 pub function trim_context(text: string): string {
   let n = text.len();
-  while (n > 0 && text[n - 1] as i32 == 0) {
+  while n > 0 && text[n - 1] as i32 == 0 {
     n -= 1;
   }
   return slice_unchecked(text, 0, n) + "";
 }
 
 pub function context(): Result[string, IoError] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return Err(Unsupported);
   }
-  match (read_file("/proc/self/attr/current")) {
+  match read_file("/proc/self/attr/current") {
     Ok(text) => {
       return Ok(trim_context(text));
     },
@@ -47,13 +47,13 @@ pub function context(): Result[string, IoError] {
 }
 
 pub function file_context(path: string, follow: bool): Result[string, IoError] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return Err(Unsupported);
   }
-  match (xattr.get(path, "security.selinux", follow)) {
+  match xattr.get(path, "security.selinux", follow) {
     Ok(v) => {
       let ctx = trim_context(v);
-      if (ctx.len() == 0) {
+      if ctx.len() == 0 {
         return Err(Unsupported);
       }
       return Ok(ctx);
@@ -65,19 +65,19 @@ pub function file_context(path: string, follow: bool): Result[string, IoError] {
 }
 
 pub function set_file_context(path: string, ctx: string, follow: bool): Result[(), IoError] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return Err(Unsupported);
   }
   let value = ctx + "\x00";
-  match (xattr.set(path, "security.selinux", value, follow)) {
+  match xattr.set(path, "security.selinux", value, follow) {
     Ok(_) => {
       return Ok(());
     },
     Err(e) => {
-      if (errno.of(e) == errno.ENOTSUP) {
-        match (file_context(path, follow)) {
+      if errno.of(e) == errno.ENOTSUP {
+        match file_context(path, follow) {
           Ok(cur) => {
-            if (cur == ctx) {
+            if cur == ctx {
               return Ok(());
             }
           },
@@ -95,13 +95,13 @@ pub function merge_context(ctx: string, comps: string[], set: bool[]): Result[st
   let colons = 0;
   let start = 0;
   let i = 0;
-  while (i < ctx.len()) {
+  while i < ctx.len() {
     let b = ctx[i] as i32;
-    if (b == 10 || b == 9 || b == 13 || b == 32) {
+    if b == 10 || b == 9 || b == 13 || b == 32 {
       return Err(["failed to create security context: " + gnu.quote(ctx) + ": Invalid argument"]);
     }
-    if (b == 58) {
-      if (colons < 3) {
+    if b == 58 {
+      if colons < 3 {
         parts = parts.with(colons, slice_unchecked(ctx, start, i) + "");
         start = i + 1;
       }
@@ -109,11 +109,11 @@ pub function merge_context(ctx: string, comps: string[], set: bool[]): Result[st
     }
     i += 1;
   }
-  if (colons < 2 || colons > 5) {
+  if colons < 2 || colons > 5 {
     return Err(["failed to create security context: " + gnu.quote(ctx) + ": Invalid argument"]);
   }
   let last = colons;
-  if (last > 3) {
+  if last > 3 {
     last = 3;
   }
   parts = parts.with(last, slice_unchecked(ctx, start, ctx.len()) + "");
@@ -121,10 +121,10 @@ pub function merge_context(ctx: string, comps: string[], set: bool[]): Result[st
   let names: string[] = ["user", "role", "type", "range"];
   let errs: string[] = [];
   for k in [0, 3, 1, 2] {
-    if (set[k]) {
-      if (component_ok(comps[k], k == 3)) {
+    if set[k] {
+      if component_ok(comps[k], k == 3) {
         parts = parts.with(k, comps[k]);
-        if (k == 3) {
+        if k == 3 {
           has_range = true;
         }
       } else {
@@ -132,11 +132,11 @@ pub function merge_context(ctx: string, comps: string[], set: bool[]): Result[st
       }
     }
   }
-  if (errs.len() > 0) {
+  if errs.len() > 0 {
     return Err(errs);
   }
   let out = parts[0] + ":" + parts[1] + ":" + parts[2];
-  if (has_range) {
+  if has_range {
     out = out + ":" + parts[3];
   }
   return Ok(out);
@@ -144,12 +144,12 @@ pub function merge_context(ctx: string, comps: string[], set: bool[]): Result[st
 
 function component_ok(v: string, is_range: bool): bool {
   let i = 0;
-  while (i < v.len()) {
+  while i < v.len() {
     let b = v[i] as i32;
-    if (b == 9 || b == 10 || b == 13) {
+    if b == 9 || b == 10 || b == 13 {
       return false;
     }
-    if (!is_range && (b == 58 || b == 32)) {
+    if !is_range && (b == 58 || b == 32) {
       return false;
     }
     i += 1;

@@ -33,10 +33,10 @@ function plain(seed: i64, size: i32): u8[] {
   let out: u8[] = [];
   let state = rand.rng_seed(seed);
   let column = 0;
-  while (out.len() < size) {
+  while out.len() < size {
     let (next, pick) = rand.rng_below(state, WORDS.len() + 2);
     state = next;
-    if (pick >= WORDS.len() || column > 100) {
+    if pick >= WORDS.len() || column > 100 {
       out = added(out, "\r\n");
       column = 0;
       continue;
@@ -53,16 +53,16 @@ function coloured(seed: i64, size: i32): u8[] {
   let out: u8[] = [];
   let state = rand.rng_seed(seed);
   let column = 0;
-  while (out.len() < size) {
+  while out.len() < size {
     let (next, pick) = rand.rng_below(state, WORDS.len() + 2);
     let (after, colour) = rand.rng_below(next, 256);
     state = after;
-    if (pick >= WORDS.len() || column > 100) {
+    if pick >= WORDS.len() || column > 100 {
       out = added(out, "\x1b[0m\r\n");
       column = 0;
       continue;
     }
-    let pen = match (colour % 4) {
+    let pen = match colour % 4 {
       0 => f"\x1b[1;{31 + colour % 7}m",
       1 => f"\x1b[38;5;{colour}m",
       2 => f"\x1b[38;2;{colour};{255 - colour};128m",
@@ -79,13 +79,13 @@ function coloured(seed: i64, size: i32): u8[] {
 function screen(seed: i64, size: i32): u8[] {
   let out = added([], "\x1b[?1049h");
   let state = rand.rng_seed(seed);
-  while (out.len() < size) {
+  while out.len() < size {
     let (next, row) = rand.rng_below(state, ROWS);
     let (after, col) = rand.rng_below(next, COLS - 20);
     let (last, pick) = rand.rng_below(after, WORDS.len());
     state = last;
     out = added(out, f"\x1b[{row + 1};{col + 1}H\x1b[K\x1b[7m{WORDS[pick]}\x1b[27m {row}");
-    if (pick == 0) {
+    if pick == 0 {
       out = added(out, "\x1b[5;40r\x1b[40;1H\n\n\x1b[r");
     }
   }
@@ -99,12 +99,12 @@ function unicode(seed: i64, size: i32): u8[] {
   let out: u8[] = [];
   let state = rand.rng_seed(seed);
   let count = 0;
-  while (out.len() < size) {
+  while out.len() < size {
     let (next, pick) = rand.rng_below(state, parts.len());
     state = next;
     out = added(out, parts[pick]);
     count += 1;
-    if (count % 8 == 0) {
+    if count % 8 == 0 {
       out = added(out, "\r\n");
     }
   }
@@ -114,10 +114,10 @@ function unicode(seed: i64, size: i32): u8[] {
 // The index of the byte after the first line feed at or after `from`.
 function line_end(data: [u8], from: i32): i32 {
   let i = from;
-  while (i < data.len() && data[i] != b'\n') {
+  while i < data.len() && data[i] != b'\n' {
     i += 1;
   }
-  return if (i < data.len()) { i + 1 } else { data.len() };
+  return if i < data.len() { i + 1 } else { data.len() };
 }
 
 // The other types of output that scroll, in turn, some lines of each.
@@ -126,7 +126,7 @@ function mixed(seed: i64, size: i32): u8[] {
   let all = [plain(seed, size / 3), coloured(seed + 1, size / 3), unicode(seed + 2, size / 3)];
   let at = [0, 0, 0];
   let turn = 0;
-  while (at[turn] < all[turn].len()) {
+  while at[turn] < all[turn].len() {
     let to = line_end(all[turn], at[turn] + 2048);
     for b in all[turn][at[turn]:to] {
       out = out.append(b);
@@ -147,12 +147,12 @@ function tenths(value: i64): string {
 function pumped(own t: term.Term, data: [u8], from: i32, total: i64): (term.Term, i32, i64) {
   let sent = 0i64;
   let at = from;
-  while (sent < total) {
-    let to = if (at + CHUNK > data.len()) { data.len() } else { at + CHUNK };
+  while sent < total {
+    let to = if at + CHUNK > data.len() { data.len() } else { at + CHUNK };
     t = t.feed(data[at:to]);
     t = term.Term { ...t, screen: t.screen.shown() };
     sent += (to - at) as i64;
-    at = if (to == data.len()) { 0 } else { to };
+    at = if to == data.len() { 0 } else { to };
   }
   return (t, at, sent);
 }
@@ -174,8 +174,8 @@ function measured(name: string, data: [u8], megabytes: i32): () {
 function main(): i32 {
   let megabytes = 100;
   let argv = args();
-  if (argv.len() > 1) {
-    megabytes = match (argv[1].parse[i32]()) {
+  if argv.len() > 1 {
+    megabytes = match argv[1].parse[i32]() {
       Ok(n) => n,
       Err(_) => {
         eprint("usage: throughput [megabytes [name]]");
@@ -183,13 +183,13 @@ function main(): i32 {
       },
     };
   }
-  let only = if (argv.len() > 2) { argv[2] } else { "" };
+  let only = if argv.len() > 2 { argv[2] } else { "" };
   let size = 4 * 1048576;
   for name in ["plain", "coloured", "unicode", "screen", "mixed"] {
-    if (only != "" && only != name) {
+    if only != "" && only != name {
       continue;
     }
-    let data = match (name) {
+    let data = match name {
       "plain" => plain(1i64, size),
       "coloured" => coloured(2i64, size),
       "unicode" => unicode(3i64, size),

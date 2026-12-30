@@ -23,20 +23,20 @@ function app_main_entry(): usize;
 
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, posted_ns: -1i64, done: false };
-  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => if (s.posted_ns >= 0i64 && !s.done) { 500 } else { -1 });
+  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => if s.posted_ns >= 0i64 && !s.done { 500 } else { -1 });
   return 0 as usize;
 }
 
 function step(s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.Resume => {
-      if (s.posted_ns >= 0i64) {
+      if s.posted_ns >= 0i64 {
         return s;
       }
       return post(s);
     },
     android.Tick => {
-      if (s.posted_ns < 0i64 || s.done || clock.monotonic_nanos() - s.posted_ns < 5000000000i64) {
+      if s.posted_ns < 0i64 || s.done || clock.monotonic_nanos() - s.posted_ns < 5000000000i64 {
         return s;
       }
       notify.cancel(s.ctx, ID);
@@ -52,7 +52,7 @@ function step(s: App, e: android.Event): App {
 
 function post(s: App): App {
   notify.channel(s.ctx, notify.Channel { id: "fern-test", name: "Fern test", importance: notify.DEFAULT });
-  if (intents.take_action(s.ctx) == "dev.fern.notifytest.POST_HELD") {
+  if intents.take_action(s.ctx) == "dev.fern.notifytest.POST_HELD" {
     let held = notify.note(ID, "fern-test", "Fern intent probe", "Paper held intent probe");
     log.warn("notifytest: held probe " + notify.post(s.ctx, held).to_string());
     android.finish(s.ctx);

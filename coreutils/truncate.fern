@@ -87,34 +87,34 @@ function st_overflow(): i32 {
 }
 
 function suffix_power(c: i32): i32 {
-  if (c == 75 || c == 107) {
+  if c == 75 || c == 107 {
     return 1;
   }
-  if (c == 77 || c == 109) {
+  if c == 77 || c == 109 {
     return 2;
   }
-  if (c == 71 || c == 103) {
+  if c == 71 || c == 103 {
     return 3;
   }
-  if (c == 84 || c == 116) {
+  if c == 84 || c == 116 {
     return 4;
   }
-  if (c == 80) {
+  if c == 80 {
     return 5;
   }
-  if (c == 69) {
+  if c == 69 {
     return 6;
   }
-  if (c == 90) {
+  if c == 90 {
     return 7;
   }
-  if (c == 89) {
+  if c == 89 {
     return 8;
   }
-  if (c == 82) {
+  if c == 82 {
     return 9;
   }
-  if (c == 81) {
+  if c == 81 {
     return 10;
   }
   return 0;
@@ -124,25 +124,25 @@ struct Digits { value: i64, end: i32, over: bool }
 
 function scan_digits(s: string): Digits {
   let i = 0;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
+  if i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45) {
     neg = s[i] as i32 == 45;
     i += 1;
   }
   let start = i;
   let v = 0 as i64;
   let over = false;
-  while (i < s.len() && gnu.is_digit(s[i] as i32)) {
+  while i < s.len() && gnu.is_digit(s[i] as i32) {
     let d = (s[i] as i32 - 48) as i64;
-    if (neg) {
+    if neg {
       d = 0 as i64 - d;
     }
-    match (v.checked_mul(10 as i64)) {
+    match v.checked_mul(10 as i64) {
       Some(m) => {
-        match (m.checked_add(d)) {
+        match m.checked_add(d) {
           Some(a) => {
             v = a;
           },
@@ -157,7 +157,7 @@ function scan_digits(s: string): Digits {
     }
     i += 1;
   }
-  if (i == start) {
+  if i == start {
     return Digits { value: 0 as i64, end: 0, over: false };
   }
   return Digits { value: v, end: i, over: over };
@@ -167,8 +167,8 @@ function scale(v: i64, base: i64, power: i32): (i64, bool) {
   let out = v;
   let over = false;
   let k = 0;
-  while (k < power) {
-    match (out.checked_mul(base)) {
+  while k < power {
+    match out.checked_mul(base) {
       Some(m) => {
         out = m;
       },
@@ -186,18 +186,18 @@ function parse_len(s: string): Parsed {
   let v = d.value;
   let over = d.over;
   let p = d.end;
-  if (p == 0) {
-    if (s.len() == 0 || suffix_power(s[0] as i32) == 0) {
+  if p == 0 {
+    if s.len() == 0 || suffix_power(s[0] as i32) == 0 {
       return Parsed { value: 0 as i64, status: st_invalid() };
     }
     v = 1 as i64;
   }
-  if (p < s.len() && suffix_power(s[p] as i32) > 0) {
+  if p < s.len() && suffix_power(s[p] as i32) > 0 {
     let base = 1024 as i64;
     let eaten = 1;
-    if (p + 2 < s.len() && s[p + 1] as i32 == 105 && s[p + 2] as i32 == 66) {
+    if p + 2 < s.len() && s[p + 1] as i32 == 105 && s[p + 2] as i32 == 66 {
       eaten = 3;
-    } else if (p + 1 < s.len() && (s[p + 1] as i32 == 66 || s[p + 1] as i32 == 68)) {
+    } else if p + 1 < s.len() && (s[p + 1] as i32 == 66 || s[p + 1] as i32 == 68) {
       base = 1000 as i64;
       eaten = 2;
     }
@@ -206,10 +206,10 @@ function parse_len(s: string): Parsed {
     over = over || scaled.1;
     p += eaten;
   }
-  if (p != s.len()) {
+  if p != s.len() {
     return Parsed { value: 0 as i64, status: st_invalid() };
   }
-  if (over) {
+  if over {
     return Parsed { value: 0 as i64, status: st_overflow() };
   }
   return Parsed { value: v, status: st_ok() };
@@ -219,41 +219,41 @@ struct Size { rel: i32, value: i64 }
 
 function parse_size(text: string): Size {
   let i = 0;
-  while (i < text.len() && gnu.is_blank(text[i] as i32)) {
+  while i < text.len() && gnu.is_blank(text[i] as i32) {
     i += 1;
   }
   let rel = rm_abs();
-  if (i < text.len()) {
+  if i < text.len() {
     let c = text[i] as i32;
-    if (c == 60) {
+    if c == 60 {
       rel = rm_max();
-    } else if (c == 62) {
+    } else if c == 62 {
       rel = rm_min();
-    } else if (c == 47) {
+    } else if c == 47 {
       rel = rm_rdn();
-    } else if (c == 37) {
+    } else if c == 37 {
       rel = rm_rup();
     }
-    if (rel != rm_abs()) {
+    if rel != rm_abs() {
       i += 1;
-      while (i < text.len() && gnu.is_blank(text[i] as i32)) {
+      while i < text.len() && gnu.is_blank(text[i] as i32) {
         i += 1;
       }
     }
   }
   let rest = slice_unchecked(text, i, text.len()) + "";
-  if (rest.len() > 0 && (rest[0] as i32 == 43 || rest[0] as i32 == 45)) {
-    if (rel != rm_abs()) {
+  if rest.len() > 0 && (rest[0] as i32 == 43 || rest[0] as i32 == 45) {
+    if rel != rm_abs() {
       gnu.die_usage("multiple relative modifiers specified", 1);
     }
     rel = rm_rel();
   }
   let p = parse_len(rest);
-  if (p.status == st_overflow()) {
+  if p.status == st_overflow() {
     gnu.error("Invalid number: " + diagnostic.quote(rest) + ": " + gnu.eoverflow_text());
     exit(1);
   }
-  if (p.status == st_invalid()) {
+  if p.status == st_invalid() {
     gnu.error("Invalid number: " + diagnostic.quote(rest));
     exit(1);
   }
@@ -265,18 +265,18 @@ struct Cfg { rel: i32, size: i64, ref_size: i64, has_ref: bool, no_create: bool,
 struct Info { size: i64, blksize: i64 }
 
 function block_size(info: Info): i64 {
-  if (info.blksize <= 0 as i64) {
+  if info.blksize <= 0 as i64 {
     return 512 as i64;
   }
   return info.blksize;
 }
 
 function scale_blocks(cfg: Cfg, info: Info, name: string): (i64, bool) {
-  if (!cfg.io_blocks) {
+  if !cfg.io_blocks {
     return (cfg.size, true);
   }
   let bs = block_size(info);
-  if (cfg.size < i64.MIN / bs || i64.MAX / bs < cfg.size) {
+  if cfg.size < i64.MIN / bs || i64.MAX / bs < cfg.size {
     gnu.error("overflow in " + cfg.size.to_string() + " * " + bs.to_string() + " byte blocks for file " + gnu.quotea(name));
     return (0 as i64, false);
   }
@@ -285,7 +285,7 @@ function scale_blocks(cfg: Cfg, info: Info, name: string): (i64, bool) {
 
 function round_up(fsize: i64, ssize: i64): i64 {
   let q = fsize / ssize;
-  if (fsize % ssize != 0 as i64) {
+  if fsize % ssize != 0 as i64 {
     q = q + 1 as i64;
   }
   return (q as u64 * (ssize as u64)) as i64;
@@ -295,23 +295,23 @@ struct Target { size: i64, ok: bool }
 
 function relative_target(cfg: Cfg, info: Info, ssize: i64, name: string): Target {
   let fsize = info.size;
-  if (cfg.has_ref) {
+  if cfg.has_ref {
     fsize = cfg.ref_size;
-  } else if (fsize < 0 as i64) {
+  } else if fsize < 0 as i64 {
     gnu.error(gnu.quotea(name) + " has unusable, apparently negative size");
     return Target { size: 0 as i64, ok: false };
   }
   let nsize = fsize;
-  if (cfg.rel == rm_min()) {
+  if cfg.rel == rm_min() {
     nsize = fsize.max(ssize);
-  } else if (cfg.rel == rm_max()) {
+  } else if cfg.rel == rm_max() {
     nsize = fsize.min(ssize);
-  } else if (cfg.rel == rm_rdn()) {
+  } else if cfg.rel == rm_rdn() {
     nsize = fsize / ssize * ssize;
-  } else if (cfg.rel == rm_rup()) {
+  } else if cfg.rel == rm_rup() {
     nsize = round_up(fsize, ssize);
-  } else if (ssize >= 0 as i64) {
-    match (fsize.checked_add(ssize)) {
+  } else if ssize >= 0 as i64 {
+    match fsize.checked_add(ssize) {
       Some(a) => {
         nsize = a;
       },
@@ -323,7 +323,7 @@ function relative_target(cfg: Cfg, info: Info, ssize: i64, name: string): Target
   } else {
     nsize = fsize + ssize;
   }
-  if (nsize < 0 as i64) {
+  if nsize < 0 as i64 {
     nsize = 0 as i64;
   }
   return Target { size: nsize, ok: true };
@@ -331,14 +331,14 @@ function relative_target(cfg: Cfg, info: Info, ssize: i64, name: string): Target
 
 function measure(w: Writer, cfg: Cfg, name: string): (Info, bool) {
   let needed = cfg.io_blocks || cfg.rel != rm_abs() && !cfg.has_ref;
-  if (!needed) {
+  if !needed {
     return (Info { size: 0 as i64, blksize: 0 as i64 }, true);
   }
-  match (w.stat()) {
+  match w.stat() {
     Ok(st) => {
       let size = st.size;
-      if (cfg.rel != rm_abs() && !cfg.has_ref && !st.is_file) {
-        match (w.seek(0i64, 2)) {
+      if cfg.rel != rm_abs() && !cfg.has_ref && !st.is_file {
+        match w.seek(0i64, 2) {
           Ok(end) => {
             size = end;
           },
@@ -359,18 +359,18 @@ function measure(w: Writer, cfg: Cfg, name: string): (Info, bool) {
 
 function resize(w: Writer, cfg: Cfg, info: Info, name: string): bool {
   let scaled: (i64, bool) = scale_blocks(cfg, info, name);
-  if (!scaled.1) {
+  if !scaled.1 {
     return false;
   }
   let nsize = scaled.0;
-  if (cfg.rel != rm_abs()) {
+  if cfg.rel != rm_abs() {
     let t = relative_target(cfg, info, scaled.0, name);
-    if (!t.ok) {
+    if !t.ok {
       return false;
     }
     nsize = t.size;
   }
-  match (w.truncate(nsize)) {
+  match w.truncate(nsize) {
     Ok(_) => {
       return true;
     },
@@ -384,19 +384,19 @@ function resize(w: Writer, cfg: Cfg, info: Info, name: string): bool {
 function do_file(cfg: Cfg, name: string): bool {
   // Open for writing without truncation. A FIFO with no reader must fail
   // immediately, and -c must never create the target of a dangling link.
-  let flags = if (cfg.no_create) { 2 } else { 3 };
-  match (open_writer_with(name, flags)) {
+  let flags = if cfg.no_create { 2 } else { 3 };
+  match open_writer_with(name, flags) {
     Ok(w) => {
       let ok = false;
       let got: (Info, bool) = measure(w, cfg, name);
-      if (got.1) {
+      if got.1 {
         ok = resize(w, cfg, got.0, name);
       }
       w.close();
       return ok;
     },
     Err(e) => {
-      if (cfg.no_create && errno.of(e) == errno.ENOENT) {
+      if cfg.no_create && errno.of(e) == errno.ENOENT {
         return true;
       }
       gnu.error("cannot open " + gnu.quotea(name) + " for writing: " + gnu.io_error_text(e));
@@ -416,16 +416,16 @@ function scan_options(): (Scan, string[]) {
 
   let s = Scan { size: Size { rel: rm_abs(), value: 0 as i64 }, size_given: false, ref_text: "", ref_given: false, no_create: false, io_blocks: false };
   let g = gnu.getopt_new(args(), opts, "truncate", help_text(), 1);
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_no_create()) {
+        if m.id == opt_no_create() {
           s = Scan { ...s, no_create: true };
-        } else if (m.id == opt_io_blocks()) {
+        } else if m.id == opt_io_blocks() {
           s = Scan { ...s, io_blocks: true };
-        } else if (m.id == opt_reference()) {
+        } else if m.id == opt_reference() {
           s = Scan { ...s, ref_text: m.value, ref_given: true };
         } else {
           s = Scan { ...s, size: parse_size(m.value), size_given: true };
@@ -440,12 +440,12 @@ function scan_options(): (Scan, string[]) {
 }
 
 function reference_size(name: string): i64 {
-  match (stat(name)) {
+  match stat(name) {
     Ok(st) => {
-      if (st.is_file) {
+      if st.is_file {
         return st.size;
       }
-      let end = match (open_reader_with(name, 2)) {
+      let end = match open_reader_with(name, 2) {
         Ok(r) => {
           let got = r.seek(0i64, 2);
           r.close();
@@ -453,7 +453,7 @@ function reference_size(name: string): i64 {
         },
         Err(e) => Err(e),
       };
-      match (end) {
+      match end {
         Ok(size) => {
           return size;
         },
@@ -475,44 +475,44 @@ pub function main(): i32 {
   let scanned: (Scan, string[]) = scan_options();
   let s = scanned.0;
 
-  if (!s.size_given && !s.ref_given) {
+  if !s.size_given && !s.ref_given {
     gnu.die_usage("you must specify either " + diagnostic.quote("--size") + " or " + diagnostic.quote("--reference"), 1);
   }
-  if (s.ref_given && s.size_given && s.size.rel == rm_abs()) {
+  if s.ref_given && s.size_given && s.size.rel == rm_abs() {
     gnu.die_usage("you must specify a relative " + diagnostic.quote("--size") + " with " + diagnostic.quote("--reference"), 1);
   }
-  if (s.io_blocks && !s.size_given) {
+  if s.io_blocks && !s.size_given {
     gnu.die_usage(diagnostic.quote("--io-blocks") + " was specified but " + diagnostic.quote("--size") + " was not", 1);
   }
-  if ((s.size.rel == rm_rdn() || s.size.rel == rm_rup()) && s.size.value == 0 as i64) {
+  if (s.size.rel == rm_rdn() || s.size.rel == rm_rup()) && s.size.value == 0 as i64 {
     gnu.error("division by zero");
     exit(1);
   }
 
   let operands = scanned.1;
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing file operand", 1);
   }
 
   let ref_size = 0 as i64;
-  if (s.ref_given) {
+  if s.ref_given {
     ref_size = reference_size(s.ref_text);
   }
   let value = s.size.value;
-  if (!s.size_given) {
+  if !s.size_given {
     value = ref_size;
   }
 
   let cfg = Cfg { rel: s.size.rel, size: value, ref_size: ref_size, has_ref: s.ref_given, no_create: s.no_create, io_blocks: s.io_blocks };
   let ok = true;
   let i = 0;
-  while (i < operands.len()) {
-    if (!do_file(cfg, operands[i])) {
+  while i < operands.len() {
+    if !do_file(cfg, operands[i]) {
       ok = false;
     }
     i += 1;
   }
-  if (ok) {
+  if ok {
     return 0;
   }
   return 1;

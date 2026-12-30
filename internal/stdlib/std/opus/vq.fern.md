@@ -108,7 +108,7 @@ function rotation1(own x: f32[], at: i32, len: i32, stride: i32, c: f32, s: f32)
     x = x.with(at + i, c * x1 + ms * x2);
   }
   let i = len - 2 * stride - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let x1 = x[at + i];
     let x2 = x[at + i + stride];
     x = x.with(at + i + stride, c * x2 + s * x1);
@@ -119,7 +119,7 @@ function rotation1(own x: f32[], at: i32, len: i32, stride: i32, c: f32, s: f32)
 }
 
 function rotation_cos(x: f32, legacy_encoder: bool): f32 {
-  if (legacy_encoder) {
+  if legacy_encoder {
     return ((0.5f32 * PI * x) as f64).cos() as f32;
   }
   return cos_norm(x);
@@ -132,7 +132,7 @@ pub function exp_rotation(own x: f32[], len: i32, dir: i32, stride: i32, k: i32,
 // Rotates the `len` values of `x`, in `stride` blocks, for a codeword of `k`
 // pulses. `dir` is 1 before the search and -1 after the decode.
 function exp_rotation_reference(own x: f32[], len: i32, dir: i32, stride: i32, k: i32, spread: i32, legacy_encoder: bool): f32[] {
-  if (2 * k >= len || spread == SPREAD_NONE) {
+  if 2 * k >= len || spread == SPREAD_NONE {
     return x;
   }
   let factor = SPREAD_FACTOR[spread - 1];
@@ -141,23 +141,23 @@ function exp_rotation_reference(own x: f32[], len: i32, dir: i32, stride: i32, k
   let c = rotation_cos(theta, legacy_encoder);
   let s = rotation_cos(1.0f32 - theta, legacy_encoder);
   let stride2 = 0;
-  if (len >= 8 * stride) {
+  if len >= 8 * stride {
     stride2 = 1;
-    while ((stride2 * stride2 + stride2) * stride + (stride >> 2) < len) {
+    while (stride2 * stride2 + stride2) * stride + (stride >> 2) < len {
       stride2 += 1;
     }
   }
   let block = len / stride;
   for i in 0..stride {
     let at = i * block;
-    if (dir < 0) {
-      if (stride2 > 0) {
+    if dir < 0 {
+      if stride2 > 0 {
         x = rotation1(x, at, block, stride2, s, c);
       }
       x = rotation1(x, at, block, 1, c, s);
     } else {
       x = rotation1(x, at, block, 1, c, -s);
-      if (stride2 > 0) {
+      if stride2 > 0 {
         x = rotation1(x, at, block, stride2, s, -c);
       }
     }
@@ -198,12 +198,12 @@ function project(own x: f32[], k: i32, n: i32): Start {
   let xy: f32 = 0.0f32;
   let yy: f32 = 0.0f32;
   let left = k;
-  if (k > n >> 1) {
+  if k > n >> 1 {
     let sum: f32 = 0.0f32;
     for j in 0..n {
       sum += x[j];
     }
-    if (!(sum > EPSILON && sum < 64.0f32)) {
+    if !(sum > EPSILON && sum < 64.0f32) {
       x = x.with(0, 1.0f32);
       for j in 1..n {
         x = x.with(j, 0.0f32);
@@ -235,7 +235,7 @@ function best_pulse(x: [f32], y: [f32], xy: f32, yy: f32, n: i32): i32 {
     let rxy = xy + x[j];
     let ryy = yy + y[j];
     let num = rxy * rxy;
-    if (best_den * num > ryy * best_num) {
+    if best_den * num > ryy * best_num {
       best_den = ryy;
       best_num = num;
       best = j;
@@ -254,7 +254,7 @@ pub function pvq_search(own x: f32[], k: i32, n: i32): Search {
   }
   let st = project(x, k, n);
   let Start { x: xs, iy, y, xy, yy, left } = st;
-  if (left > n + 3) {
+  if left > n + 3 {
     let tmp = left as f32;
     yy = yy + tmp * tmp;
     yy = yy + tmp * y[0];
@@ -270,7 +270,7 @@ pub function pvq_search(own x: f32[], k: i32, n: i32): Search {
     iy = iy.with(best, iy[best] + 1);
   }
   for j in 0..n {
-    if (neg[j]) {
+    if neg[j] {
       iy = iy.with(j, 0 - iy[j]);
     }
   }
@@ -294,7 +294,7 @@ function normalise_residual(iy: [i32], n: i32, ryy: f32, gain: f32): f32[] {
 
 // One bit for each of the `b` blocks of the codeword that has a pulse.
 pub function collapse_mask(iy: [i32], n: i32, b: i32): i32 {
-  if (b <= 1) {
+  if b <= 1 {
     return 1;
   }
   let n0 = n / b;
@@ -304,7 +304,7 @@ pub function collapse_mask(iy: [i32], n: i32, b: i32): i32 {
     for j in 0..n0 {
       any = any | iy[i * n0 + j];
     }
-    if (any != 0) {
+    if any != 0 {
       mask = mask | 1 << i;
     }
   }
@@ -320,7 +320,7 @@ function quant_reference(own e: range.Encoder, own x: f32[], n: i32, k: i32, spr
   let s = pvq_search(x, k, n);
   e = pvq.encode_pulses(e, s.iy, k);
   let out = s.x;
-  if (resynth) {
+  if resynth {
     out = exp_rotation_reference(normalise_residual(s.iy, n, s.yy, gain), n, 0 - 1, b, k, spread, legacy_encoder);
   }
   return Quant { e: e, x: out, mask: collapse_mask(s.iy, n, b) };
@@ -357,21 +357,21 @@ pub function renormalise_vector(own x: f32[], n: i32, gain: f32): f32[] {
 pub function fast_atan2f(y: f32, x: f32): f32 {
   let x2 = x * x;
   let y2 = y * y;
-  if (x2 + y2 < 1.0e-18f32) {
+  if x2 + y2 < 1.0e-18f32 {
     return 0.0f32;
   }
   let ce = PI / 2.0f32;
   let half = ce;
-  if (y < 0.0f32) {
+  if y < 0.0f32 {
     half = -ce;
   }
-  if (x2 < y2) {
+  if x2 < y2 {
     let den: f32 = (y2 + 0.67848403f32 * x2) * (y2 + 0.08595542f32 * x2);
     return -x * y * (y2 + 0.43157974f32 * x2) / den + half;
   }
   let den: f32 = (x2 + 0.67848403f32 * y2) * (x2 + 0.08595542f32 * y2);
   let quad = ce;
-  if (x * y < 0.0f32) {
+  if x * y < 0.0f32 {
     quad = -ce;
   }
   return x * y * (x2 + 0.43157974f32 * y2) / den + half - quad;
@@ -384,10 +384,10 @@ function atan_normalized(x: f32): f32 {
 }
 
 function atan_ratio(y: f32, x: f32): f32 {
-  if (x * x + y * y < 1.0e-18f32) {
+  if x * x + y * y < 1.0e-18f32 {
     return 0.0f32;
   }
-  if (y < x) {
+  if y < x {
     return atan_normalized(y / x);
   }
   return 1.0f32 - atan_normalized(x / y);
@@ -398,7 +398,7 @@ function atan_ratio(y: f32, x: f32): f32 {
 function stereo_energy(x: [f32], y: [f32], stereo: bool, n: i32, epsilon: f32): (f32, f32) {
   let emid = epsilon;
   let eside = epsilon;
-  if (stereo) {
+  if stereo {
     for i in 0..n {
       let m = x[i] + y[i];
       let s = x[i] - y[i];

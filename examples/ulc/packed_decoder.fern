@@ -14,12 +14,12 @@ pub struct Decoder { block_size: i32, channels: i32, last_size: i32, seed: u32, 
 pub struct Block { state: Decoder, samples: u8[], next_byte: i32, silent: bool }
 
 pub function decoder(n: i32, channels: i32, defer_plans: bool = false): Result[Decoder, string] {
-  if (!codec.valid_config(n, channels)) {
+  if !codec.valid_config(n, channels) {
     return Err("invalid decoder configuration");
   }
   let plans: packed_transform.Plan[] = [];
   for shift in 0..4 {
-    plans = plans.append(if (defer_plans) { packed_transform.deferred(n >> shift) } else { packed_transform.plan(n >> shift) });
+    plans = plans.append(if defer_plans { packed_transform.deferred(n >> shift) } else { packed_transform.plan(n >> shift) });
   }
   let output = __alloc_u8(4 * n * channels);
   return Ok(Decoder { block_size: n, channels: channels, last_size: 0, seed: 1234567u32, plans: plans, lap: __alloc_u8(2 * n * channels), coefs: __alloc_u8(4 * n), re: __alloc_u8(2 * n), im: __alloc_u8(2 * n), temp: __alloc_u8(4 * n), samples: __alloc_u8(4 * n), output: output, zero_samples: output, lap_zero: true });
@@ -28,7 +28,7 @@ pub function decoder(n: i32, channels: i32, defer_plans: bool = false): Result[D
 @inline
 function unique(own bytes: u8[]): u8[] {
   unsafe {
-    if (__load_i32(bytes as usize - 8 as usize) != 1) {
+    if __load_i32(bytes as usize - 8 as usize) != 1 {
       bytes = __send_copy(bytes);
     }
   }
@@ -52,12 +52,12 @@ function put(address: usize, index: i32, value: f64): () {
 function reverse_copy(destination: usize, source: usize, count: i32): () {
   unsafe {
     let i = 0;
-    while (i + 4 <= count) {
+    while i + 4 <= count {
       let value = __f32x4_load_ptr(source + (4 * (count - 4 - i)) as usize);
       __f32x4_store(destination + (4 * i) as usize, __f32x4_reverse(value));
       i += 4;
     }
-    while (i < count) {
+    while i < count {
       put(destination, i, get(source, count - 1 - i));
       i += 1;
     }
@@ -67,11 +67,11 @@ function reverse_copy(destination: usize, source: usize, count: i32): () {
 function move_right(destination: usize, source: usize, count: i32): () {
   unsafe {
     let i = count;
-    while (i >= 4) {
+    while i >= 4 {
       i -= 4;
       __f32x4_store(destination + (4 * i) as usize, __f32x4_load_ptr(source + (4 * i) as usize));
     }
-    while (i > 0) {
+    while i > 0 {
       i -= 1;
       put(destination, i, get(source, i));
     }
@@ -84,19 +84,19 @@ function inverse(lap: usize, temp: usize, out: usize, overlap: i32, p: packed_tr
   let flat = (n - overlap) / 2;
   unsafe {
     let i = 0;
-    while (i + 4 <= flat) {
+    while i + 4 <= flat {
       let a = __f32x4_reverse(__f32x4_load_ptr(lap + (4 * (half - 4 - i)) as usize));
       let b = __f32x4_load_ptr(temp + (4 * (half + i)) as usize);
       __f32x4_store(out + (4 * i) as usize, a);
       __f32x4_store(out + (4 * (n - 4 - i)) as usize, __f32x4_reverse(b));
       i += 4;
     }
-    while (i < flat) {
+    while i < flat {
       put(out, i, get(lap, half - 1 - i));
       put(out, n - 1 - i, get(temp, half + i));
       i += 1;
     }
-    while (i + 4 <= half) {
+    while i + 4 <= half {
       let a = __f32x4_reverse(__f32x4_load_ptr(lap + (4 * (half - 4 - i)) as usize));
       let b = __f32x4_load_ptr(temp + (4 * (half + i)) as usize);
       let c = __f32x4_load_bytes(p.window_cos, 4 * (n - overlap + i - flat));
@@ -105,7 +105,7 @@ function inverse(lap: usize, temp: usize, out: usize, overlap: i32, p: packed_tr
       __f32x4_store(out + (4 * (n - 4 - i)) as usize, __f32x4_reverse(__f32x4_mul_add(s, a, c * b)));
       i += 4;
     }
-    while (i < half) {
+    while i < half {
       let a = get(lap, half - 1 - i);
       let b = get(temp, half + i);
       let c = p.shape.window_cos[n - overlap + i - flat];
@@ -121,15 +121,15 @@ function inverse(lap: usize, temp: usize, out: usize, overlap: i32, p: packed_tr
 pub function decode_block(own state: Decoder, data: u8[], offset: i32): Result[Block, string] {
   let n = state.block_size;
   let channels = state.channels;
-  if (!codec.valid_config(n, channels) || state.last_size < 0 || state.last_size > n || state.plans.len() != 4 || state.lap.len() != 2 * n * channels || state.coefs.len() != 4 * n || state.re.len() != 2 * n || state.im.len() != 2 * n || state.temp.len() != 4 * n || state.samples.len() != 4 * n || state.output.len() != 4 * n * channels || state.zero_samples.len() != 4 * n * channels) {
+  if !codec.valid_config(n, channels) || state.last_size < 0 || state.last_size > n || state.plans.len() != 4 || state.lap.len() != 2 * n * channels || state.coefs.len() != 4 * n || state.re.len() != 2 * n || state.im.len() != 2 * n || state.temp.len() != 4 * n || state.samples.len() != 4 * n || state.output.len() != 4 * n * channels || state.zero_samples.len() != 4 * n * channels {
     return Err("invalid packed decoder state");
   }
-  if (offset < 0 || offset >= data.len() || data.len() > 1073741823) {
+  if offset < 0 || offset >= data.len() || data.len() > 1073741823 {
     return Err("missing block data");
   }
-  if (state.lap_zero) {
+  if state.lap_zero {
     let parsed = codec.scan_block(data, offset, n, channels)?;
-    if (parsed.silent) {
+    if parsed.silent {
       return Ok(Block { state: Decoder { ...state, last_size: parsed.last_size }, samples: state.zero_samples, next_byte: parsed.next_byte, silent: true });
     }
   }
@@ -142,12 +142,12 @@ pub function decode_block(own state: Decoder, data: u8[], offset: i32): Result[B
   samples = unique(samples);
   output = unique(output);
   let control = data[offset] as i32 & 15;
-  let pattern_index = if ((control & 8) != 0) { data[offset] as i32 >> 4 } else { 1 };
-  if (pattern_index < 1 || (control & 8) != 0 && pattern_index < 2) {
+  let pattern_index = if (control & 8) != 0 { data[offset] as i32 >> 4 } else { 1 };
+  if pattern_index < 1 || (control & 8) != 0 && pattern_index < 2 {
     return Err("reserved window pattern");
   }
   let r = codec.reader(data, offset, seed);
-  r = codec.BitReader { ...r, pos: r.pos + (if ((control & 8) != 0) { 2 } else { 1 }) };
+  r = codec.BitReader { ...r, pos: r.pos + (if (control & 8) != 0 { 2 } else { 1 }) };
   let last = previous_size;
   let silent = true;
   unsafe {
@@ -160,40 +160,40 @@ pub function decode_block(own state: Decoder, data: u8[], offset: i32): Result[B
       last = previous_size;
       let pattern = windows.pattern(pattern_index << 4 | control);
       let at = 0;
-      while (pattern != 0) {
+      while pattern != 0 {
         let shift = pattern & 7;
         let size = n >> shift;
-        if (shift > 3 || plans[shift].shape.n != size) {
+        if shift > 3 || plans[shift].shape.n != size {
           return Err("invalid packed transform plan");
         }
-        if (!plans[shift].prepared) {
-          if (!packed_transform.is_deferred(plans[shift])) {
+        if !plans[shift].prepared {
+          if !packed_transform.is_deferred(plans[shift]) {
             return Err("invalid deferred transform plan");
           }
           plans = plans.with(shift, packed_transform.plan(size));
         }
-        if (plans[shift].window_cos.len() < 4 * size || plans[shift].window_sin.len() < 4 * size) {
+        if plans[shift].window_cos.len() < 4 * size || plans[shift].window_sin.len() < 4 * size {
           return Err("invalid packed transform plan");
         }
         __memset(coefficient_address, 0, 4 * size);
         let decoded = codec.coefficient_buffer(r, size, coefficient_address, true)?;
         r = decoded.reader;
         silent = silent && decoded.silent;
-        let overlap = if ((pattern & 8) != 0) { size >> (control & 7) } else { size };
-        if (overlap > last) {
+        let overlap = if (pattern & 8) != 0 { size >> (control & 7) } else { size };
+        if overlap > last {
           overlap = last;
         }
         last = size;
-        if (decoded.silent) {
+        if decoded.silent {
           __memset(temp_address, 0, 4 * size);
         } else {
           packed_transform.dct4_packed(coefficient_address, temp_address, re as usize + 8 as usize, im as usize + 8 as usize, plans[shift]);
         }
-        let destination = if (size == n) { out_address } else { sample_address };
+        let destination = if size == n { out_address } else { sample_address };
         inverse(lap_address, temp_address, destination, overlap, plans[shift]);
-        if (size != n) {
+        if size != n {
           let available = (n - size) / 2;
-          if (size <= available) {
+          if size <= available {
             reverse_copy(out_address + (4 * at) as usize, lap_address + (4 * (n / 2 - size)) as usize, size);
             move_right(lap_address + (4 * (n / 2 - available + size)) as usize, lap_address + (4 * (n / 2 - available)) as usize, available - size);
             reverse_copy(lap_address + (4 * (n / 2 - available)) as usize, sample_address, size);
@@ -213,21 +213,21 @@ pub function decode_block(own state: Decoder, data: u8[], offset: i32): Result[B
 
 // The destination has samples.len() writable bytes. The input contains scaled planar floats.
 pub unsafe function store_float_samples(destination: usize, samples: u8[], channels: i32): Result[(), string] {
-  if (channels < 1 || channels > 255 || samples.len() % (4 * channels) != 0) {
+  if channels < 1 || channels > 255 || samples.len() % (4 * channels) != 0 {
     return Err("invalid packed sample dimensions");
   }
   let n = samples.len() / (4 * channels);
   let scale = __f32x4_splat(INVERSE_SCALE as f32);
   unsafe {
     let source = samples as usize + 8 as usize;
-    if ((channels == 1 || channels == 2) && n % 4 == 0) {
+    if (channels == 1 || channels == 2) && n % 4 == 0 {
       let infinity = __f32x4_splat(f32_from_bits(2139095040));
       let valid = 15;
       let input_at = source;
       let output_at = destination;
       let end = source + (4 * n) as usize;
-      if (channels == 1) {
-        while (input_at < end) {
+      if channels == 1 {
+        while input_at < end {
           let value = __f32x4_load_ptr(input_at) * scale;
           valid &= __f32x4_bitmask(__f32x4_lt(__f32x4_abs(value), infinity));
           __f32x4_store(output_at, value);
@@ -236,7 +236,7 @@ pub unsafe function store_float_samples(destination: usize, samples: u8[], chann
         }
       } else {
         let second_at = source + (4 * n) as usize;
-        while (input_at < end) {
+        while input_at < end {
           let a = __f32x4_load_ptr(input_at);
           let b = __f32x4_load_ptr(second_at);
           let left = (a + b) * scale;
@@ -250,7 +250,7 @@ pub unsafe function store_float_samples(destination: usize, samples: u8[], chann
           output_at += 32 as usize;
         }
       }
-      if (valid != 15) {
+      if valid != 15 {
         return Err("nonfinite output sample");
       }
     } else {
@@ -258,11 +258,11 @@ pub unsafe function store_float_samples(destination: usize, samples: u8[], chann
         for channel in 0..channels {
           let a = get(source, (channel & ~1) * n + i);
           let value = a;
-          if ((channel | 1) < channels) {
+          if (channel | 1) < channels {
             let b = get(source, (channel | 1) * n + i);
-            value = if ((channel & 1) == 0) { a + b } else { a - b };
+            value = if (channel & 1) == 0 { a + b } else { a - b };
           }
-          if (!value.is_finite()) {
+          if !value.is_finite() {
             return Err("nonfinite output sample");
           }
           put(destination, i * channels + channel, value * INVERSE_SCALE);
@@ -290,28 +290,28 @@ unsafe function store_pcm_group[const CONFIG: i32](destination: usize, first_add
     let first = first_address;
     let second = second_address;
     let out = destination;
-    for pair in 0..if (stereo) { 4 } else { 2 } {
+    for pair in 0..if stereo { 4 } else { 2 } {
       let a = get(first, 0);
       let b = get(second, 0);
-      let values = if (stereo) { __f64x2_of(a + b, a - b) } else { __f64x2_of(a, b) };
+      let values = if stereo { __f64x2_of(a + b, a - b) } else { __f64x2_of(a, b) };
       valid &= __f64x2_bitmask(__f64x2_lt(__f64x2_abs(values), infinity));
       let clipped = __f64x2_min(__f64x2_max(values * multiplier, lower), upper);
       // All rounded PCM values keep the bias exponent. The low word holds the signed integer.
       let words = __f64x2_round(clipped) + bias;
       let left = __f64x2_lane_bits(words, 0) as i32;
       let right = __f64x2_lane_bits(words, 1) as i32;
-      if (bits == 8) {
+      if bits == 8 {
         __store_u8(out, (left + 128) as u8);
         __store_u8(out + 1 as usize, (right + 128) as u8);
-      } else if (bits == 16) {
+      } else if bits == 16 {
         __store_i32(out, left & 65535 | right << 16);
       } else {
         __store_i32(out, left & 16777215 | right << 24);
         __store_u8(out + 4 as usize, (right >> 8) as u8);
         __store_u8(out + 5 as usize, (right >> 16) as u8);
       }
-      first += (if (stereo) { 4 } else { 8 }) as usize;
-      second += (if (stereo) { 4 } else { 8 }) as usize;
+      first += (if stereo { 4 } else { 8 }) as usize;
+      second += (if stereo { 4 } else { 8 }) as usize;
       out += (bits / 4) as usize;
     }
   }
@@ -325,7 +325,7 @@ unsafe function store_narrow4[const CONFIG: i32](destination: usize, words: f32x
     let b = __f32x4_lane_bits(words, 1) as i32;
     let c = __f32x4_lane_bits(words, 2) as i32;
     let d = __f32x4_lane_bits(words, 3) as i32;
-    if ((CONFIG & ~1) == 8) {
+    if (CONFIG & ~1) == 8 {
       __store_i32(destination, a + 128 & 255 | (b + 128 & 255) << 8 | (c + 128 & 255) << 16 | (d + 128 & 255) << 24);
     } else {
       __store_i32(destination, a & 65535 | b << 16);
@@ -346,14 +346,14 @@ unsafe function store_pcm_narrow[const CONFIG: i32](destination: usize, samples:
   let infinity = __f32x4_splat(f32_from_bits(2139095040));
   unsafe {
     let first = samples as usize + 8 as usize;
-    let second = first + (if (stereo) { samples.len() / 2 } else { 0 }) as usize;
-    let end = first + (if (stereo) { samples.len() / 2 } else { samples.len() }) as usize;
+    let second = first + (if stereo { samples.len() / 2 } else { 0 }) as usize;
+    let end = first + (if stereo { samples.len() / 2 } else { samples.len() }) as usize;
     let out = destination;
-    while (first < end) {
+    while first < end {
       let a = __f32x4_load_ptr(first);
-      let b = if (stereo) { __f32x4_load_ptr(second) } else { a };
-      let left = if (stereo) { a + b } else { a };
-      let right = if (stereo) { a - b } else { a };
+      let b = if stereo { __f32x4_load_ptr(second) } else { a };
+      let left = if stereo { a + b } else { a };
+      let right = if stereo { a - b } else { a };
       let l = __f32x4_min(__f32x4_max(left * multiplier, lower), upper);
       let r = __f32x4_min(__f32x4_max(right * multiplier, lower), upper);
       // The bias packs nearest-even integers within the PCM8 and PCM16 bounds.
@@ -367,19 +367,19 @@ unsafe function store_pcm_narrow[const CONFIG: i32](destination: usize, samples:
         && __f32x4_bitmask(__f32x4_ne(__f32x4_abs(r - rounded_r), half)) == 15;
       let finite = __f32x4_bitmask(__f32x4_lt(__f32x4_abs(a), infinity)) == 15
         && __f32x4_bitmask(__f32x4_lt(__f32x4_abs(b), infinity)) == 15;
-      if (unambiguous && finite) {
-        if (stereo) {
+      if unambiguous && finite {
+        if stereo {
           store_narrow4[CONFIG](out, __f32x4_zip_lo(lwords, rwords));
           store_narrow4[CONFIG](out + (bits / 2) as usize, __f32x4_zip_hi(lwords, rwords));
         } else {
           store_narrow4[CONFIG](out, lwords);
         }
-      } else if (store_pcm_group[CONFIG](out, first, if (stereo) { second } else { first + 4 as usize }) != 3) {
+      } else if store_pcm_group[CONFIG](out, first, if stereo { second } else { first + 4 as usize }) != 3 {
         return Err("nonfinite output sample");
       }
       first += 16 as usize;
       second += 16 as usize;
-      out += (if (stereo) { bits } else { bits / 2 }) as usize;
+      out += (if stereo { bits } else { bits / 2 }) as usize;
     }
   }
   return Ok(());
@@ -396,16 +396,16 @@ unsafe function store_pcm24_tiled[const CONFIG: i32](destination: usize, samples
   let valid = 3;
   unsafe {
     let first = samples as usize + 8 as usize;
-    let second = first + (if (stereo) { samples.len() / 2 } else { 8 }) as usize;
-    let end = first + (if (stereo) { samples.len() / 2 } else { samples.len() }) as usize;
+    let second = first + (if stereo { samples.len() / 2 } else { 8 }) as usize;
+    let end = first + (if stereo { samples.len() / 2 } else { samples.len() }) as usize;
     let out = destination;
-    while (first < end) {
+    while first < end {
       let a = __f64x2_load_f32_ptr(first);
       let b = __f64x2_load_f32_ptr(second);
       valid &= __f64x2_bitmask(__f64x2_lt(__f64x2_abs(a), infinity));
       valid &= __f64x2_bitmask(__f64x2_lt(__f64x2_abs(b), infinity));
-      let left = if (stereo) { a + b } else { a };
-      let right = if (stereo) { a - b } else { b };
+      let left = if stereo { a + b } else { a };
+      let right = if stereo { a - b } else { b };
       let l = __f64x2_round(__f64x2_min(__f64x2_max(left * multiplier, lower), upper)) + bias;
       let r = __f64x2_round(__f64x2_min(__f64x2_max(right * multiplier, lower), upper)) + bias;
       let a0 = __f64x2_lane_bits(l, 0) as i32;
@@ -413,18 +413,18 @@ unsafe function store_pcm24_tiled[const CONFIG: i32](destination: usize, samples
       let b0 = __f64x2_lane_bits(r, 0) as i32;
       let b1 = __f64x2_lane_bits(r, 1) as i32;
       let x0 = a0;
-      let x1 = if (stereo) { b0 } else { a1 };
-      let x2 = if (stereo) { a1 } else { b0 };
+      let x1 = if stereo { b0 } else { a1 };
+      let x2 = if stereo { a1 } else { b0 };
       let x3 = b1;
       __store_i32(out, x0 & 16777215 | x1 << 24);
       __store_i32(out + 4 as usize, x1 >> 8 & 65535 | x2 << 16);
       __store_i32(out + 8 as usize, x2 >> 16 & 255 | x3 << 8);
-      first += (if (stereo) { 8 } else { 16 }) as usize;
-      second += (if (stereo) { 8 } else { 16 }) as usize;
+      first += (if stereo { 8 } else { 16 }) as usize;
+      second += (if stereo { 8 } else { 16 }) as usize;
       out += 12 as usize;
     }
   }
-  if (valid != 3) {
+  if valid != 3 {
     return Err("nonfinite output sample");
   }
   return Ok(());
@@ -433,12 +433,12 @@ unsafe function store_pcm24_tiled[const CONFIG: i32](destination: usize, samples
 unsafe function store_pcm[const CONFIG: i32](destination: usize, samples: u8[]): Result[(), string] {
   let stereo = (CONFIG & 1) != 0;
   let bits = CONFIG & ~1;
-  if (bits <= 16 && samples.len() % (if (stereo) { 32 } else { 16 }) == 0) {
+  if bits <= 16 && samples.len() % (if stereo { 32 } else { 16 }) == 0 {
     unsafe {
       return store_pcm_narrow[CONFIG](destination, samples);
     }
   }
-  if (bits == 24 && samples.len() % 16 == 0) {
+  if bits == 24 && samples.len() % 16 == 0 {
     unsafe {
       return store_pcm24_tiled[CONFIG](destination, samples);
     }
@@ -452,53 +452,53 @@ unsafe function store_pcm[const CONFIG: i32](destination: usize, samples: u8[]):
   let valid = 3;
   unsafe {
     let first = samples as usize + 8 as usize;
-    let second = first + (if (stereo) { samples.len() / 2 } else { 4 }) as usize;
-    let end = first + (if (stereo) { samples.len() / 2 } else { samples.len() }) as usize;
+    let second = first + (if stereo { samples.len() / 2 } else { 4 }) as usize;
+    let end = first + (if stereo { samples.len() / 2 } else { samples.len() }) as usize;
     let out = destination;
-    while (first < end) {
+    while first < end {
       let a = get(first, 0);
       let b = get(second, 0);
-      let values = if (stereo) { __f64x2_of(a + b, a - b) } else { __f64x2_of(a, b) };
+      let values = if stereo { __f64x2_of(a + b, a - b) } else { __f64x2_of(a, b) };
       valid &= __f64x2_bitmask(__f64x2_lt(__f64x2_abs(values), infinity));
       let clipped = __f64x2_min(__f64x2_max(values * multiplier, lower), upper);
       // All rounded PCM values keep the bias exponent. The low word holds the signed integer.
       let words = __f64x2_round(clipped) + bias;
       let left = __f64x2_lane_bits(words, 0) as i32;
       let right = __f64x2_lane_bits(words, 1) as i32;
-      if (bits == 8) {
+      if bits == 8 {
         __store_u8(out, (left + 128) as u8);
         __store_u8(out + 1 as usize, (right + 128) as u8);
-      } else if (bits == 16) {
+      } else if bits == 16 {
         __store_i32(out, left & 65535 | right << 16);
       } else {
         __store_i32(out, left & 16777215 | right << 24);
         __store_u8(out + 4 as usize, (right >> 8) as u8);
         __store_u8(out + 5 as usize, (right >> 16) as u8);
       }
-      first += (if (stereo) { 4 } else { 8 }) as usize;
-      second += (if (stereo) { 4 } else { 8 }) as usize;
+      first += (if stereo { 4 } else { 8 }) as usize;
+      second += (if stereo { 4 } else { 8 }) as usize;
       out += (bits / 4) as usize;
     }
   }
-  if (valid != 3) {
+  if valid != 3 {
     return Err("nonfinite output sample");
   }
   return Ok(());
 }
 
 pub function write_samples(own out: u8[], at: i32, samples: u8[], channels: i32, bits: i32): Result[u8[], string] {
-  if (at < 0 || at > out.len() || channels < 1 || channels > 255 || samples.len() % (4 * channels) != 0) {
+  if at < 0 || at > out.len() || channels < 1 || channels > 255 || samples.len() % (4 * channels) != 0 {
     return Err("invalid packed sample dimensions");
   }
   let count = samples.len() / 4;
-  if (bits != 8 && bits != 16 && bits != 24 && bits != 32) {
+  if bits != 8 && bits != 16 && bits != 24 && bits != 32 {
     return Err("invalid WAV output format");
   }
-  if (count as u64 * ((bits / 8) as u64) > (out.len() - at) as u64) {
+  if count as u64 * ((bits / 8) as u64) > (out.len() - at) as u64 {
     return Err("sample output exceeds WAV buffer bounds");
   }
-  if (bits == 32) {
-    if (count == 0) {
+  if bits == 32 {
+    if count == 0 {
       return Ok(out);
     }
     out = unique(out);
@@ -507,25 +507,25 @@ pub function write_samples(own out: u8[], at: i32, samples: u8[], channels: i32,
     }
     return Ok(out);
   }
-  if (count == 0) {
+  if count == 0 {
     return Ok(out);
   }
-  if ((channels == 1 || channels == 2) && count % (2 * channels) == 0) {
+  if (channels == 1 || channels == 2) && count % (2 * channels) == 0 {
     out = unique(out);
     unsafe {
       let destination = out as usize + 8 as usize + at as usize;
-      if (channels == 1) {
-        if (bits == 8) {
+      if channels == 1 {
+        if bits == 8 {
           store_pcm[8](destination, samples)?;
-        } else if (bits == 16) {
+        } else if bits == 16 {
           store_pcm[16](destination, samples)?;
         } else {
           store_pcm[24](destination, samples)?;
         }
       } else {
-        if (bits == 8) {
+        if bits == 8 {
           store_pcm[9](destination, samples)?;
-        } else if (bits == 16) {
+        } else if bits == 16 {
           store_pcm[17](destination, samples)?;
         } else {
           store_pcm[25](destination, samples)?;
@@ -542,9 +542,9 @@ pub function write_samples(own out: u8[], at: i32, samples: u8[], channels: i32,
       for channel in 0..channels {
         let a = get(source, (channel & ~1) * n + i);
         let value = a;
-        if ((channel | 1) < channels) {
+        if (channel | 1) < channels {
           let b = get(source, (channel | 1) * n + i);
-          value = if ((channel & 1) == 0) { a + b } else { a - b };
+          value = if (channel & 1) == 0 { a + b } else { a - b };
         }
         floats = floats.with(i * channels + channel, value * INVERSE_SCALE);
       }

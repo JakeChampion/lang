@@ -18,7 +18,7 @@ function main(): i32 {
   let sum: u64 = 0;
   let r = bench.run("map_int", 1, p.rounds, () => {
     let j = 0;
-    while (j < probe.len()) {
+    while j < probe.len() {
       sum += m.get_or(probe[j] * 7, 0) as u64;
       j += 1;
     }

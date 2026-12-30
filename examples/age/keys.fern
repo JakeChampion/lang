@@ -47,14 +47,14 @@ pub function scan_lines(b: [u8]): (i32, i32)[] {
   let out: (i32, i32)[] = [];
   let start = 0;
   for i in 0..b.len() {
-    if (b[i] == b'\n') {
-      let end = if (i > start && b[i - 1] == b'\r') { i - 1 } else { i };
+    if b[i] == b'\n' {
+      let end = if i > start && b[i - 1] == b'\r' { i - 1 } else { i };
       out = out.append((start, end));
       start = i + 1;
     }
   }
-  if (start < b.len()) {
-    let end = if (b[b.len() - 1] == b'\r') { b.len() - 1 } else { b.len() };
+  if start < b.len() {
+    let end = if b[b.len() - 1] == b'\r' { b.len() - 1 } else { b.len() };
     out = out.append((start, end));
   }
   return out;
@@ -67,7 +67,7 @@ function q(s: string): string {
 function count_ones(s: string): i32 {
   let n = 0;
   for i in 0..s.len() {
-    if (s[i] == b'1') {
+    if s[i] == b'1' {
       n += 1;
     }
   }
@@ -77,16 +77,16 @@ function count_ones(s: string): i32 {
 // The public key that a recipient string names, or age's message.
 // age's ParseX25519Recipient.
 function x25519_recipient(arg: string): Result[Recipient, string] {
-  let d = match (bech32.decode(arg.as_bytes())) {
+  let d = match bech32.decode(arg.as_bytes()) {
     Ok(d) => d,
     Err(why) => {
       return Err(f"malformed recipient {q(arg)}: {why}");
     },
   };
-  if (d.hrp != "age") {
+  if d.hrp != "age" {
     return Err(f"malformed recipient {q(arg)}: invalid type {q(d.hrp)}");
   }
-  if (d.data.len() != 32) {
+  if d.data.len() != 32 {
     return Err(f"malformed recipient {q(arg)}: invalid X25519 public key");
   }
   return Ok(X25519To(d.data));
@@ -94,13 +94,13 @@ function x25519_recipient(arg: string): Result[Recipient, string] {
 
 // age's ParseHybridRecipient.
 function hybrid_recipient(arg: string): Result[Recipient, string] {
-  let d = match (bech32.decode(arg.as_bytes())) {
+  let d = match bech32.decode(arg.as_bytes()) {
     Ok(d) => d,
     Err(why) => {
       return Err(f"malformed recipient {q(arg)}: {why}");
     },
   };
-  if (d.hrp != "age1pq") {
+  if d.hrp != "age1pq" {
     return Err(f"malformed recipient {q(arg)}: invalid type {q(d.hrp)}");
   }
   if let Err(_) = hpke.mlkem768x25519_check_public_key(d.data) {
@@ -111,7 +111,7 @@ function hybrid_recipient(arg: string): Result[Recipient, string] {
 
 // age's plugin.NewRecipient.
 function plugin_recipient(arg: string): Result[Recipient, string] {
-  return match (plugin.parse_recipient(arg)) {
+  return match plugin.parse_recipient(arg) {
     Ok(d) => Ok(PluginTo(d.name, arg, false)),
     Err(why) => Err(why),
   };
@@ -119,27 +119,27 @@ function plugin_recipient(arg: string): Result[Recipient, string] {
 
 // A recipient that starts with "age1", by the order of age's checks.
 function age1_recipient(arg: string): Result[Recipient, string] {
-  if (arg.starts_with("age1tag1") || arg.starts_with("age1tagpq1")) {
-    return match (tag.parse_recipient(arg)) {
+  if arg.starts_with("age1tag1") || arg.starts_with("age1tagpq1") {
+    return match tag.parse_recipient(arg) {
       Ok(k) => Ok(TagTo(k)),
       Err(why) => Err(why),
     };
   }
-  if (arg.starts_with("age1pq1")) {
+  if arg.starts_with("age1pq1") {
     return hybrid_recipient(arg);
   }
-  if (count_ones(arg) > 1) {
+  if count_ones(arg) > 1 {
     return plugin_recipient(arg);
   }
   return x25519_recipient(arg);
 }
 
 pub function parse_recipient(arg: string): Result[Recipient, string] {
-  if (arg.starts_with("age1")) {
+  if arg.starts_with("age1") {
     return age1_recipient(arg);
   }
-  if (arg.starts_with("ssh-")) {
-    return match (ssh.parse_recipient(arg)) {
+  if arg.starts_with("ssh-") {
+    return match ssh.parse_recipient(arg) {
       Ok(r) => Ok(SshTo(r)),
       Err(why) => Err(why),
     };
@@ -152,10 +152,10 @@ pub function parse_recipient(arg: string): Result[Recipient, string] {
 // The recipient of line n of a recipients file: None for a line that age
 // skips with a warning.
 function recipient_line(line: [u8], n: i32, name: string): Result[Option[Recipient], string] {
-  if (!text.valid_utf8(line)) {
+  if !text.valid_utf8(line) {
     return Err(f"{q(name)}: recipients file is not valid UTF-8");
   }
-  if (line.len() > 8192) {
+  if line.len() > 8192 {
     return Err(f"{q(name)}: line {n} is too long");
   }
   if let Ok(k) = parse_recipient(text.ascii(line)) {
@@ -165,7 +165,7 @@ function recipient_line(line: [u8], n: i32, name: string): Result[Option[Recipie
     eprint(f"age: warning: recipients file {q(name)}: ignoring unsupported SSH key of type {q(t)} at line {n}");
     return Ok(None);
   }
-  if (text.has_prefix(line, "AGE-")) {
+  if text.has_prefix(line, "AGE-") {
     return Err(f"{q(name)}: error at line {n}: apparent identity found in recipients file");
   }
   return Err(f"{q(name)}: malformed recipient at line {n}");
@@ -177,17 +177,17 @@ pub function recipients_file(content: [u8], name: string): Result[Recipient[], s
   for n in 0..lines.len() {
     let (from, to) = lines[n];
     let line = content[from:to];
-    if (line.len() == 0 || line[0] == b'#') {
+    if line.len() == 0 || line[0] == b'#' {
       continue;
     }
     if let Some(k) = recipient_line(line, n + 1, name)? {
       out = out.append(k);
     }
   }
-  if (content.len() > FILE_LIMIT) {
+  if content.len() > FILE_LIMIT {
     return Err(f"{q(name)}: recipients file is too long");
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return Err(f"{q(name)}: no recipients found");
   }
   return Ok(out);
@@ -196,10 +196,10 @@ pub function recipients_file(content: [u8], name: string): Result[Recipient[], s
 // The message for a key line that decode_secret refuses. The caller makes
 // the line public first.
 pub function secret_key_error(line: [u8]): string {
-  let (hrp, kind) = if (text.has_prefix(line, bech32.PQ_SECRET_PREFIX)) { ("AGE-SECRET-KEY-PQ-", "MLKEM768-X25519") } else { ("AGE-SECRET-KEY-", "X25519") };
-  return match (bech32.decode(line)) {
+  let (hrp, kind) = if text.has_prefix(line, bech32.PQ_SECRET_PREFIX) { ("AGE-SECRET-KEY-PQ-", "MLKEM768-X25519") } else { ("AGE-SECRET-KEY-", "X25519") };
+  return match bech32.decode(line) {
     Err(why) => why,
-    Ok(d) => if (d.hrp != hrp) {
+    Ok(d) => if d.hrp != hrp {
       f"unknown type {q(d.hrp)}"
     } else {
       f"invalid {kind} secret key"
@@ -221,7 +221,7 @@ function secret_bytes(line: [u8], prefix: string): Result[u8[], string] {
 // One AGE-SECRET-KEY-1 line of an identity file.
 function key_line(line: [u8]): Result[Identity, string] {
   let scalar = secret_bytes(line, bech32.SECRET_PREFIX)?;
-  match (x25519.public_key(scalar)) {
+  match x25519.public_key(scalar) {
     Ok(public) => {
       __ct_public(public);
       return Ok(X25519Id(X25519Key { scalar: scalar, public: public }));
@@ -235,7 +235,7 @@ function key_line(line: [u8]): Result[Identity, string] {
 // One AGE-SECRET-KEY-PQ-1 line of an identity file.
 pub function hybrid_line(line: [u8]): Result[Identity, string] {
   let seed = secret_bytes(line, bech32.PQ_SECRET_PREFIX)?;
-  return match (hpke.mlkem768x25519_key(seed)) {
+  return match hpke.mlkem768x25519_key(seed) {
     Ok(k) => Ok(HybridId(k)),
     Err(e) => Err(e.message()),
   };
@@ -244,18 +244,18 @@ pub function hybrid_line(line: [u8]): Result[Identity, string] {
 // The key of one line of an identity file, by its prefix. Only age's CLI
 // (cmd) has plugins.
 function identity_line(line: [u8], cmd: bool): Result[Identity, string] {
-  if (cmd && text.has_prefix(line, "AGE-PLUGIN-")) {
+  if cmd && text.has_prefix(line, "AGE-PLUGIN-") {
     __ct_public(line);
     let s = text.ascii(line);
-    return match (plugin.parse_identity(s)) {
+    return match plugin.parse_identity(s) {
       Ok(d) => Ok(PluginId(d.name, s)),
       Err(why) => Err(why),
     };
   }
-  if (text.has_prefix(line, bech32.SECRET_PREFIX)) {
+  if text.has_prefix(line, bech32.SECRET_PREFIX) {
     return key_line(line);
   }
-  if (text.has_prefix(line, bech32.PQ_SECRET_PREFIX)) {
+  if text.has_prefix(line, bech32.PQ_SECRET_PREFIX) {
     return hybrid_line(line);
   }
   return Err("unknown identity type");
@@ -270,7 +270,7 @@ function valid_utf8(b: [u8]): bool {
   }
   let verdict = __alloc_u8(1).with(0, high >> 7);
   __ct_public(verdict);
-  if (verdict[0] == 0) {
+  if verdict[0] == 0 {
     return true;
   }
   __ct_public(b);
@@ -282,12 +282,12 @@ pub const FILE_LIMIT: i32 = 16777216;
 
 // The key of line n of an identity file, or the message for the file.
 function numbered_identity(line: [u8], n: i32, cmd: bool): Result[Identity, string] {
-  if (!valid_utf8(line)) {
+  if !valid_utf8(line) {
     return Err("identities file is not valid UTF-8");
   }
-  return match (identity_line(line, cmd)) {
+  return match identity_line(line, cmd) {
     Ok(id) => Ok(id),
-    Err(why) => if (cmd && text.has_prefix(line, "age1")) {
+    Err(why) => if cmd && text.has_prefix(line, "age1") {
       Err(f"error at line {n}: apparent recipient found in identities file")
     } else {
       Err(f"error at line {n}: {why}")
@@ -301,15 +301,15 @@ function identity_lines(content: [u8], cmd: bool): Result[Identity[], string] {
   for n in 0..lines.len() {
     let (from, to) = lines[n];
     let line = content[from:to];
-    if (line.len() == 0 || line[0] == b'#') {
+    if line.len() == 0 || line[0] == b'#' {
       continue;
     }
     ids = ids.append(numbered_identity(line, n + 1, cmd)?);
   }
-  if (content.len() > FILE_LIMIT) {
+  if content.len() > FILE_LIMIT {
     return Err("identities file is too long");
   }
-  if (ids.len() == 0) {
+  if ids.len() == 0 {
     return Err("no identities found");
   }
   return Ok(ids);
@@ -329,7 +329,7 @@ pub function parse_identities(content: [u8]): Result[Identity[], string] {
 
 // The key pair of a secret scalar.
 pub function key_of(scalar: u8[]): Result[X25519Key, string] {
-  return match (x25519.public_key(scalar)) {
+  return match x25519.public_key(scalar) {
     Ok(public) => Ok(X25519Key { scalar: scalar, public: public }),
     Err(e) => Err(e.message()),
   };
@@ -357,7 +357,7 @@ pub function hybrid_secret_text(seed: [u8]): string {
 
 // The recipient text of each key, as age-keygen -y writes it.
 pub function identity_recipient(id: Identity): string {
-  return match (id) {
+  return match id {
     X25519Id(k) => recipient_text(k.public),
     HybridId(k) => hybrid_recipient_text(k.public_key),
     _ => "",
@@ -367,7 +367,7 @@ pub function identity_recipient(id: Identity): string {
 // The output file, made with mode 0600 as os.OpenFile makes it. It must not
 // be there.
 pub function create(path: string): Result[Writer, string] {
-  let w = match (open_exclusive(path)) {
+  let w = match open_exclusive(path) {
     Ok(w) => w,
     Err(e) => {
       return Err(f"failed to open output file {q(path)}: open {path}: {text.errno_text(e)}");
@@ -386,10 +386,10 @@ pub function create(path: string): Result[Writer, string] {
 pub function read_all(r: Reader, name: string): Result[u8[], string] {
   let limit = FILE_LIMIT + 1;
   let out: u8[] = [];
-  while (out.len() < limit) {
-    match (r.read_chunk_bytes(limit - out.len())) {
+  while out.len() < limit {
+    match r.read_chunk_bytes(limit - out.len()) {
       Ok(b) => {
-        if (b.len() == 0) {
+        if b.len() == 0 {
           return Ok(out);
         }
         out = out.concat(b);

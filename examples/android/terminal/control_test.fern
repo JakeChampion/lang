@@ -25,14 +25,14 @@ const PX: i32 = 28;
 const WAIT_MS: i64 = 20000;
 
 function same(label: string, got: i32, want: i32): test.TestOutcome {
-  if (got == want) {
+  if got == want {
     return test.pass();
   }
   return test.fail(f"{label}: got {got}, expected {want}");
 }
 
 function yes(label: string, cond: bool): test.TestOutcome {
-  if (cond) {
+  if cond {
     return test.pass();
   }
   return test.fail(label);
@@ -71,7 +71,7 @@ function note(log: Cell[string[]], call: string): () {
 function count(log: Cell[string[]], call: string): i32 {
   let n = 0;
   for c in log.get() {
-    if (c == call) {
+    if c == call {
       n += 1;
     }
   }
@@ -96,7 +96,7 @@ function fake(log: Cell[string[]], f: draw.Frame, script: string, pressed: Cell[
     unwatch: (fd: i32): () => note(log, "unwatch"),
     request_frame: (): () => note(log, "frame"),
     key_meta: (): i32 => pressed.get().meta,
-    key_character: (bits: i32): i32 => if ((bits & (keys.META_CTRL | keys.META_ALT)) != 0) { 0 } else { pressed.get().typed },
+    key_character: (bits: i32): i32 => if (bits & (keys.META_CTRL | keys.META_ALT)) != 0 { 0 } else { pressed.get().typed },
     show_keyboard: (field: string): () => note(log, "keyboard"),
     set_field: (field: string): () => note(log, "field"),
     to_background: (): () => note(log, "background"),
@@ -141,7 +141,7 @@ function row(a: control.App, y: i32): string {
 function has_row(a: control.App, text: string): bool {
   if let Some(s) = a.session {
     for y in 0..s.term.screen.rows {
-      if (s.term.screen.row_text(y) == text) {
+      if s.term.screen.row_text(y) == text {
         return true;
       }
     }
@@ -175,17 +175,17 @@ function stopped(a: control.App): bool {
 // the app.
 function pumped(own r: Run, done: (control.App) => bool): Run {
   let start = clock.unix_millis();
-  while (!done(r.app) && clock.unix_millis() - start < WAIT_MS) {
+  while !done(r.app) && clock.unix_millis() - start < WAIT_MS {
     let wait = control.timeout(r.app);
-    if (ended(r.app)) {
-      if (wait < 0) {
+    if ended(r.app) {
+      if wait < 0 {
         return r;
       }
       clock.sleep_millis(wait as i64);
       r = after(r, android.Tick);
-    } else if (poll.wait([fd_of(r.app)], if (wait < 0) { 1000 } else { wait }) == 0) {
+    } else if poll.wait([fd_of(r.app)], if wait < 0 { 1000 } else { wait }) == 0 {
       r = after(r, android.Ready(control.IDENT));
-    } else if (wait >= 0) {
+    } else if wait >= 0 {
       r = after(r, android.Tick);
     }
   }
@@ -207,7 +207,7 @@ function ink(r: Run, x: i32, y: i32, w: i32, h: i32): i32 {
   let n = 0;
   for py in y..y + h {
     for px in x..x + w {
-      if (r.frame.pixel(px, py) != bg) {
+      if r.frame.pixel(px, py) != bg {
         n += 1;
       }
     }
@@ -241,7 +241,7 @@ function test_a_window_starts_the_session(): test.TestOutcome {
   r = after(r, android.Vsync(0i64));
   let again = 0;
   for changed in r.app.view.changed {
-    if (changed) {
+    if changed {
       again += 1;
     }
   }
@@ -407,7 +407,7 @@ function rows_with(a: control.App, text: string): i32 {
   let n = 0;
   if let Some(s) = a.session {
     for y in 0..s.term.screen.rows {
-      if (s.term.screen.row_text(y) == text) {
+      if s.term.screen.row_text(y) == text {
         n += 1;
       }
     }

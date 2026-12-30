@@ -62,7 +62,7 @@ pub function encode_type_section(buf: u8[], params_per_type: u8[][], results_per
   let n: i32 = params_per_type.len();
   let body: u8[] = leb128.uleb_u32([], n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     body = encode.put_func_type(body, params_per_type[i], results_per_type[i]);
     i += 1;
   }
@@ -73,7 +73,7 @@ pub function encode_function_section(buf: u8[], typeidxs: u32[]): u8[] {
   let n: i32 = typeidxs.len();
   let body: u8[] = leb128.uleb_u32([], n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     body = leb128.uleb_u32(body, typeidxs[i]);
     i += 1;
   }
@@ -83,7 +83,7 @@ pub function encode_function_section(buf: u8[], typeidxs: u32[]): u8[] {
 pub function encode_table_section(buf: u8[], reftype: u8, min: u32, max: i32): u8[] {
   let body: u8[] = leb128.uleb_u32([], 1u32);
   body = body.append(reftype);
-  if (max < 0) {
+  if max < 0 {
     body = body.append(0u8);
     body = leb128.uleb_u32(body, min);
   } else {
@@ -96,7 +96,7 @@ pub function encode_table_section(buf: u8[], reftype: u8, min: u32, max: i32): u
 
 pub function encode_memory_section(buf: u8[], min_pages: u32, max_pages: i32): u8[] {
   let body: u8[] = leb128.uleb_u32([], 1u32);
-  if (max_pages < 0) {
+  if max_pages < 0 {
     body = body.append(0u8);
     body = leb128.uleb_u32(body, min_pages);
   } else {
@@ -111,7 +111,7 @@ pub function encode_export_section(buf: u8[], names: string[], kinds: u8[], indi
   let n: i32 = names.len();
   let body: u8[] = leb128.uleb_u32([], n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     body = encode.put_name(body, names[i]);
     body = body.append(kinds[i]);
     body = leb128.uleb_u32(body, indices[i]);
@@ -129,7 +129,7 @@ pub function encode_element_section(buf: u8[], offsets: i32[], funcidxs_per_seg:
   let n: i32 = offsets.len();
   let body: u8[] = leb128.uleb_u32([], n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     body = leb128.uleb_u32(body, 0u32);
     body = body.append(65u8);
     body = leb128.sleb_i32(body, offsets[i]);
@@ -137,7 +137,7 @@ pub function encode_element_section(buf: u8[], offsets: i32[], funcidxs_per_seg:
     let seg: u32[] = funcidxs_per_seg[i];
     body = leb128.uleb_u32(body, seg.len() as u32);
     let j = 0;
-    while (j < seg.len()) {
+    while j < seg.len() {
       body = leb128.uleb_u32(body, seg[j]);
       j += 1;
     }
@@ -150,7 +150,7 @@ pub function encode_code_section(buf: u8[], bodies: u8[][]): u8[] {
   let n: i32 = bodies.len();
   let body: u8[] = leb128.uleb_u32([], n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     body = encode.put_bytes(body, bodies[i]);
     i += 1;
   }
@@ -166,7 +166,7 @@ pub function encode_data_section(buf: u8[], offsets: i32[], init_bytes: u8[][]):
   let n: i32 = offsets.len();
   let body: u8[] = leb128.uleb_u32([], n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     body = leb128.uleb_u32(body, 0u32);
     body = body.append(65u8);
     body = leb128.sleb_i32(body, offsets[i]);

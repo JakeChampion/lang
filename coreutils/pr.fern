@@ -182,19 +182,19 @@ function is_print(b: i32): bool {
 }
 
 function clump_width(b: i32, c: Cfg): i32 {
-  if (is_print(b)) {
+  if is_print(b) {
     return 1;
   }
-  if (c.nonprint) {
+  if c.nonprint {
     return 4;
   }
-  if (c.ctrl) {
-    if (b < 32 || b == 127) {
+  if c.ctrl {
+    if b < 32 || b == 127 {
       return 2;
     }
     return 4;
   }
-  if (b == 8) {
+  if b == 8 {
     return -1;
   }
   return 0;
@@ -217,10 +217,10 @@ function take_bytes(h: usize): u8[] {
 }
 
 function (l: Line) ws(n: i32, c: Cfg): Line {
-  if (n <= 0) {
+  if n <= 0 {
     return l;
   }
-  if (c.tabify) {
+  if c.tabify {
     return Line { ...l, pos: l.pos + n, pend: l.pend + n };
   }
   push_spaces(l.buf, n);
@@ -229,9 +229,9 @@ function (l: Line) ws(n: i32, c: Cfg): Line {
 
 function push_spaces(h: usize, n: i32): () {
   let left = n;
-  while (left > 0) {
+  while left > 0 {
     let k = left;
-    if (k > 64) {
+    if k > 64 {
       k = 64;
     }
     buf_push_range(h, "                                                                ", 0, k);
@@ -244,16 +244,16 @@ function (l: Line) to(target: i32, c: Cfg): Line {
 }
 
 function (l: Line) flush(c: Cfg): Line {
-  if (l.pend <= 0) {
+  if l.pend <= 0 {
     return l;
   }
   let p = l.pos - l.pend;
   let rem = l.pend;
   let tw = c.out_tab_width;
-  if (rem > 1 && p >= 0) {
+  if rem > 1 && p >= 0 {
     // Each stop after the first is a whole tab width on.
     let h = tw - p % tw;
-    while (rem > 1 && rem >= h) {
+    while rem > 1 && rem >= h {
       buf_push_byte(l.buf, c.out_tab);
       rem -= h;
       h = tw;
@@ -283,9 +283,9 @@ function (l: Line) put_range(bytes: u8[], from: i32, to: i32, width: i32, c: Cfg
 
 function (l: Line) put_clump(b: i32, c: Cfg): Line {
   let f = l.flush(c);
-  if (is_print(b) || !c.nonprint && !c.ctrl) {
+  if is_print(b) || !c.nonprint && !c.ctrl {
     buf_push_byte(f.buf, b);
-  } else if (!c.nonprint && c.ctrl && (b < 32 || b == 127)) {
+  } else if !c.nonprint && c.ctrl && (b < 32 || b == 127) {
     buf_push_byte(f.buf, 94);
     buf_push_byte(f.buf, b ^ 64);
   } else {
@@ -298,7 +298,7 @@ function (l: Line) put_clump(b: i32, c: Cfg): Line {
 }
 
 function (l: Line) space(c: Cfg): Line {
-  if (c.tabify) {
+  if c.tabify {
     return Line { ...l, pos: l.pos + 1, pend: l.pend + 1 };
   }
   buf_push_byte(l.buf, 32);
@@ -316,27 +316,27 @@ function src_closed(): Src {
 }
 
 function src_release(own s: Src): () {
-  if (!s.is_stdin && s.open) {
+  if !s.is_stdin && s.open {
     s.r.close();
   }
 }
 
 function src_fill(s: Src): Src {
-  match (s.r.read_chunk_bytes(read_size())) {
+  match s.r.read_chunk_bytes(read_size()) {
     Ok(chunk) => {
       return Src { ...s, buf: chunk, pos: 0, eof: chunk.len() == 0, nlat: __memchr_bytes(chunk, 10, 0), ffat: __memchr_bytes(chunk, 12, 0) };
     },
     Err(e) => {
       let message = gnu.io_error_text(e);
-      match (s.r.stat()) {
+      match s.r.stat() {
         Ok(st) => {
-          if (st.is_dir) {
+          if st.is_dir {
             message = "Is a directory";
           }
         },
         Err(_) => {}
       }
-      return Src { ...s, buf: [], pos: 0, eof: true, fatal: true, err: gnu.quotef(if (s.is_stdin) { "standard input" } else { s.name }) + ": " + message, nlat: 0 - 1, ffat: 0 - 1 };
+      return Src { ...s, buf: [], pos: 0, eof: true, fatal: true, err: gnu.quotef(if s.is_stdin { "standard input" } else { s.name }) + ": " + message, nlat: 0 - 1, ffat: 0 - 1 };
     }
   }
 }
@@ -352,10 +352,10 @@ function own_text(bytes: u8[]): Text {
 }
 
 function finish_record(carry: usize, chunk: u8[], from: i32, to: i32): Text {
-  if (carry == 0 as usize && from == to) {
+  if carry == 0 as usize && from == to {
     return empty_text();
   }
-  if (carry == 0 as usize) {
+  if carry == 0 as usize {
     return Text { bytes: chunk, from: from, to: to };
   }
   buf_push_bytes_range(carry, chunk, from, to);
@@ -367,7 +367,7 @@ struct Record { src: Src, line: bool, ff: bool, text: Text }
 // When `full` is set, a form feed with no text before it gives the next record.
 function src_line_after_ff(own s: Src, full: bool): Record {
   let got = src_line(s);
-  if (full && got.ff && !got.line && !got.src.fatal) {
+  if full && got.ff && !got.line && !got.src.fatal {
     return src_line(got.src);
   }
   return got;
@@ -376,10 +376,10 @@ function src_line_after_ff(own s: Src, full: bool): Record {
 function src_line(own s0: Src): Record {
   let s = s0;
   let carry = 0 as usize;
-  while (true) {
-    if (s.pos >= s.buf.len()) {
-      if (s.eof) {
-        if (carry != 0 as usize) {
+  while true {
+    if s.pos >= s.buf.len() {
+      if s.eof {
+        if carry != 0 as usize {
           return Record { src: s, line: true, ff: false, text: own_text(take_bytes(carry)) };
         }
         return Record { src: s, line: false, ff: false, text: empty_text() };
@@ -387,20 +387,20 @@ function src_line(own s0: Src): Record {
       s = src_fill(s);
       continue;
     }
-    if (s.nlat >= 0 && s.nlat < s.pos) {
+    if s.nlat >= 0 && s.nlat < s.pos {
       s = Src { ...s, nlat: __memchr_bytes(s.buf, 10, s.pos) };
     }
-    if (s.ffat >= 0 && s.ffat < s.pos) {
+    if s.ffat >= 0 && s.ffat < s.pos {
       s = Src { ...s, ffat: __memchr_bytes(s.buf, 12, s.pos) };
     }
     let end = s.nlat;
     let is_ff = false;
-    if (s.ffat >= 0 && (end < 0 || s.ffat < end)) {
+    if s.ffat >= 0 && (end < 0 || s.ffat < end) {
       end = s.ffat;
       is_ff = true;
     }
-    if (end < 0) {
-      if (carry == 0 as usize) {
+    if end < 0 {
+      if carry == 0 as usize {
         carry = buf_new(s.buf.len() - s.pos);
       }
       buf_push_bytes_range(carry, s.buf, s.pos, s.buf.len());
@@ -409,11 +409,11 @@ function src_line(own s0: Src): Record {
     }
     let text = finish_record(carry, s.buf, s.pos, end);
     s = Src { ...s, pos: end + 1 };
-    if (is_ff) {
-      if (s.pos >= s.buf.len() && !s.eof) {
+    if is_ff {
+      if s.pos >= s.buf.len() && !s.eof {
         s = src_fill(s);
       }
-      if (s.pos < s.buf.len() && s.buf[s.pos] as i32 == 10) {
+      if s.pos < s.buf.len() && s.buf[s.pos] as i32 == 10 {
         s = Src { ...s, pos: s.pos + 1 };
       }
     }
@@ -423,55 +423,55 @@ function src_line(own s0: Src): Record {
 
 function parse_int(s: string): (i64, bool) {
   let i = 0;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
+  if i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45) {
     neg = s[i] as i32 == 45;
     i += 1;
   }
   let start = i;
   let v = 0 as i64;
   let sat = false;
-  while (i < s.len() && gnu.is_digit(s[i] as i32)) {
-    if (v > 900000000000000000 as i64) {
+  while i < s.len() && gnu.is_digit(s[i] as i32) {
+    if v > 900000000000000000 as i64 {
       sat = true;
     } else {
       v = v * (10 as i64) + (s[i] as i32 - 48) as i64;
     }
     i += 1;
   }
-  if (i == start || i < s.len()) {
+  if i == start || i < s.len() {
     return (0 as i64, false);
   }
-  if (sat) {
+  if sat {
     v = 4000000000 as i64;
   }
-  if (neg) {
+  if neg {
     v = 0 as i64 - v;
   }
   return (v, true);
 }
 
 function num_fault(v: i64, ok: bool, min: i64): i32 {
-  if (!ok) {
+  if !ok {
     return 1;
   }
-  if (v >= min && v <= 2147483647 as i64) {
+  if v >= min && v <= 2147483647 as i64 {
     return 0;
   }
-  if (v < min && min > 0 as i64) {
+  if v < min && min > 0 as i64 {
     return 2;
   }
   return 3;
 }
 
 function num_text(status: i32): string {
-  if (status == 2) {
+  if status == 2 {
     return ": " + gnu.erange_text();
   }
-  if (status == 3) {
+  if status == 3 {
     return ": " + gnu.eoverflow_text();
   }
   return "";
@@ -480,7 +480,7 @@ function num_text(status: i32): string {
 function getnum(value: string, stem: string, min: i64): i32 {
   let r: (i64, bool) = parse_int(value);
   let st = num_fault(r.0, r.1, min);
-  if (st != 0) {
+  if st != 0 {
     gnu.error(stem + ": " + gnu.quote(value) + num_text(st));
     exit(1);
   }
@@ -490,23 +490,23 @@ function getnum(value: string, stem: string, min: i64): i32 {
 function char_width(value: string, letter: string, defchar: i32, defwidth: i32): (i32, i32) {
   let ch = defchar;
   let rest = value;
-  if (value.len() > 0 && !gnu.is_digit(value[0] as i32)) {
+  if value.len() > 0 && !gnu.is_digit(value[0] as i32) {
     ch = value[0] as i32;
     rest = slice_unchecked(value, 1, value.len()) + "";
   }
-  if (rest.len() == 0) {
+  if rest.len() == 0 {
     return (ch, defwidth);
   }
   let r: (i64, bool) = parse_int(rest);
   let bad = !r.1 || r.0 < 1 as i64 || r.0 > 2147483647 as i64;
   let i = 0;
-  while (i < rest.len()) {
-    if (!gnu.is_digit(rest[i] as i32)) {
+  while i < rest.len() {
+    if !gnu.is_digit(rest[i] as i32) {
       bad = true;
     }
     i += 1;
   }
-  if (bad) {
+  if bad {
     gnu.die_usage("'-" + letter + "' extra characters or invalid number in the argument: " + gnu.quote(rest), 1);
   }
   return (ch, r.0 as i32);
@@ -522,39 +522,39 @@ function parse_range(arg: string, what: string): (u64, u64, i32) {
     ranged = true;
   }
   let f: (u64, i32) = gnu.parse_number(head);
-  if (gnu.count_overflow(f.1)) {
+  if gnu.count_overflow(f.1) {
     gnu.error(what + " argument " + gnu.quote(arg) + " too large");
     exit(1);
   }
-  if (f.1 == 1 || head.len() > 0 && head[0] as i32 == 45) {
+  if f.1 == 1 || head.len() > 0 && head[0] as i32 == 45 {
     gnu.error("invalid " + what + " argument " + gnu.quote(arg));
     exit(1);
   }
   let last = 18446744073709551615 as u64;
-  if (!ranged) {
-    if (f.1 != 0) {
+  if !ranged {
+    if f.1 != 0 {
       return (0 as u64, 0 as u64, 1);
     }
   } else {
-    if (f.1 != 0) {
+    if f.1 != 0 {
       return (0 as u64, 0 as u64, 1);
     }
     let l: (u64, i32) = gnu.parse_number(tail);
-    if (gnu.count_overflow(l.1)) {
+    if gnu.count_overflow(l.1) {
       gnu.error(what + " argument " + gnu.quote(arg) + " too large");
       exit(1);
     }
-    if (l.1 == 1 || tail.len() > 0 && tail[0] as i32 == 45) {
+    if l.1 == 1 || tail.len() > 0 && tail[0] as i32 == 45 {
       gnu.error("invalid " + what + " argument " + gnu.quote(arg));
       exit(1);
     }
-    if (l.1 != 0) {
+    if l.1 != 0 {
       gnu.error("invalid suffix in " + what + " argument " + gnu.quote(arg));
       exit(1);
     }
     last = l.0;
   }
-  if (f.0 == 0 as u64 || last < f.0) {
+  if f.0 == 0 as u64 || last < f.0 {
     return (0 as u64, 0 as u64, 1);
   }
   return (f.0, last, 0);
@@ -563,9 +563,9 @@ function parse_range(arg: string, what: string): (u64, u64, i32) {
 function header_width(s: [u8]): i32 {
   let w = 0;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i] as i32;
-    if (b >= 32 && b != 127) {
+    if b >= 32 && b != 127 {
       w += 1;
     }
     i += 1;
@@ -574,7 +574,7 @@ function header_width(s: [u8]): i32 {
 }
 
 function header_date_format(has_date: bool, fmt: string): timefmt.Format {
-  if (has_date) {
+  if has_date {
     return timefmt.compile(fmt);
   }
   return timefmt.compile("%Y-%m-%d %H:%M");
@@ -583,17 +583,17 @@ function header_date_format(has_date: bool, fmt: string): timefmt.Format {
 function header_text(c: Cfg, name: string, t: i64, nsec: i64, page: u64): u8[] {
   let date = timefmt.format_bytes(c.date_fmt, c.zone, t, nsec);
   let nm = name;
-  if (c.has_header) {
+  if c.has_header {
     nm = c.header;
   }
   let tail = "Page " + page.to_string();
   let avail = c.page_width - header_width(date) - header_width(nm.as_bytes()) - tail.len();
   let lhs = avail / 2;
   let rhs = avail - avail / 2;
-  if (lhs < 1) {
+  if lhs < 1 {
     lhs = 1;
   }
-  if (rhs < 1) {
+  if rhs < 1 {
     rhs = 1;
   }
   let h = buf_new(date.len() + nm.len() + tail.len() + lhs + rhs);
@@ -612,9 +612,9 @@ function col_start(c: Cfg, i: i32): i32 {
 function put_sep(l0: Line, c: Cfg): Line {
   let l = l0;
   let k = 0;
-  while (k < c.sep.len()) {
+  while k < c.sep.len() {
     let b = c.sep[k] as i32;
-    if (b == 32 || b == 9 && c.truncate && c.sep.len() == 1) {
+    if b == 32 || b == 9 && c.truncate && c.sep.len() == 1 {
       l = l.space(c);
     } else {
       l = l.put_byte(b, 1, c);
@@ -625,10 +625,10 @@ function put_sep(l0: Line, c: Cfg): Line {
 }
 
 function tab_span(b: i32, c: Cfg): i32 {
-  if (b == c.in_tab) {
+  if b == c.in_tab {
     return c.in_tab_width;
   }
-  if (b == 9) {
+  if b == 9 {
     return tab_stop();
   }
   return 0;
@@ -636,20 +636,20 @@ function tab_span(b: i32, c: Cfg): i32 {
 
 function put_tab(l0: Line, c: Cfg, cs: i32, span: i32, b: i32): (Line, i32) {
   let local = l0.pos - cs;
-  if (local < 0) {
+  if local < 0 {
     local = 0;
   }
   let target = l0.pos + (span - local % span);
   let l = l0;
-  if (c.untabify) {
+  if c.untabify {
     let n = target - l.pos;
-    while (n > 0) {
+    while n > 0 {
       l = l.space(c);
       n -= 1;
     }
     return (l, target);
   }
-  if (c.columns > 1 && !c.tab_literal) {
+  if c.columns > 1 && !c.tab_literal {
     return (l.to(target, c), target);
   }
   let f = l.flush(c);
@@ -660,14 +660,14 @@ function put_tab(l0: Line, c: Cfg, cs: i32, span: i32, b: i32): (Line, i32) {
 function put_number(l0: Line, c: Cfg, cs: i32, n: i64, separator: bool): Line {
   let l = l0;
   let d = c.num_digits;
-  if (n >= 0 as i64 && d >= 1 && d <= 18) {
+  if n >= 0 as i64 && d >= 1 && d <= 18 {
     let v = n as u64;
     let len = gnu.decimal_len(v);
     let zeros = 0;
-    if (len > d) {
+    if len > d {
       let p = 1 as u64;
       let k = 0;
-      while (k < d) {
+      while k < d {
         p *= 10 as u64;
         k += 1;
       }
@@ -676,7 +676,7 @@ function put_number(l0: Line, c: Cfg, cs: i32, n: i64, separator: bool): Line {
       len = d;
     }
     let f = l.to(cs + d - len, c).flush(c);
-    while (zeros > 0) {
+    while zeros > 0 {
       buf_push_byte(f.buf, 48);
       zeros -= 1;
     }
@@ -684,18 +684,18 @@ function put_number(l0: Line, c: Cfg, cs: i32, n: i64, separator: bool): Line {
     l = Line { ...f, pos: f.pos + len };
   } else {
     let s = n.to_string();
-    if (s.len() > c.num_digits) {
+    if s.len() > c.num_digits {
       s = slice_unchecked(s, s.len() - c.num_digits, s.len()) + "";
     }
     l = l.to(cs + c.num_digits - s.len(), c);
     l = l.put(s, s.len(), c);
   }
-  if (!separator) {
+  if !separator {
     return l;
   }
-  if (c.num_sep == 9) {
+  if c.num_sep == 9 {
     let target = cs + c.num_width;
-    if (c.columns > 1 && !c.tab_literal) {
+    if c.columns > 1 && !c.tab_literal {
       return l.to(target, c);
     }
     let f = l.flush(c);
@@ -709,10 +709,10 @@ function put_number(l0: Line, c: Cfg, cs: i32, n: i64, separator: bool): Line {
 function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool): Line {
   let cs = col_start(c, i);
   let l = l0;
-  if (i == 0) {
+  if i == 0 {
     l = l.to(cs, c);
-  } else if (c.truncate) {
-    if (l.pos <= cs - c.sep.len()) {
+  } else if c.truncate {
+    if l.pos <= cs - c.sep.len() {
       l = l.to(cs - c.sep.len(), c);
       l = put_sep(l, c);
     }
@@ -721,20 +721,20 @@ function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool)
   }
   l = l.flush(c);
   let origin = l.pos;
-  if (c.truncate) {
+  if c.truncate {
     origin = cs;
   }
   let text_start = origin;
-  if (numbered) {
+  if numbered {
     l = put_number(l, c, origin, n, true);
     text_start = l.pos;
   }
   let limit = 0;
-  if (c.truncate) {
+  if c.truncate {
     let avail = c.chars_per_column;
-    if (numbered) {
+    if numbered {
       avail -= c.num_width;
-      if (avail < 1) {
+      if avail < 1 {
         avail = 1;
       }
     }
@@ -743,20 +743,20 @@ function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool)
   let bytes = txt.bytes;
   let end = txt.to;
   let k = txt.from;
-  while (k < end) {
+  while k < end {
     let j = k;
-    while (j < end) {
+    while j < end {
       let pb = bytes[j] as i32;
-      if (pb < 33 || pb > 126 || pb == c.in_tab) {
+      if pb < 33 || pb > 126 || pb == c.in_tab {
         break;
       }
       j += 1;
     }
-    if (j > k) {
+    if j > k {
       let width = j - k;
-      if (c.truncate && l.pos + width > limit) {
+      if c.truncate && l.pos + width > limit {
         width = limit - l.pos;
-        if (width <= 0) {
+        if width <= 0 {
           return l;
         }
         j = k + width;
@@ -767,13 +767,13 @@ function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool)
     }
     let b = bytes[k] as i32;
     let span = tab_span(b, c);
-    if (span > 0) {
+    if span > 0 {
       let local = l.pos - origin;
-      if (local < 0) {
+      if local < 0 {
         local = 0;
       }
       let target = l.pos + (span - local % span);
-      if (c.truncate && target > limit) {
+      if c.truncate && target > limit {
         return l;
       }
       let r: (Line, i32) = put_tab(l, c, origin, span, b);
@@ -783,17 +783,17 @@ function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool)
     }
     let width = clump_width(b, c);
     let start = text_start;
-    if (numbered && c.truncate && !c.merge) {
+    if numbered && c.truncate && !c.merge {
       start = origin;
     }
-    if (width < 0 && (l.pos <= start || k == txt.from)) {
+    if width < 0 && (l.pos <= start || k == txt.from) {
       k += 1;
       continue;
     }
-    if (c.truncate && l.pos + width > limit) {
+    if c.truncate && l.pos + width > limit {
       return l;
     }
-    if (b == 32) {
+    if b == 32 {
       l = l.space(c);
     } else {
       l = l.put_clump(b, c);
@@ -805,14 +805,14 @@ function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool)
 
 function row_into(out: usize, c: Cfg, texts: Text[], nums: i64[], numbered: bool): () {
   let l = line_on(out);
-  if (c.num_prefix > 0 && nums.len() > 0) {
+  if c.num_prefix > 0 && nums.len() > 0 {
     l = l.to(c.offset, c);
     l = put_number(l, c, c.offset, nums[0], true);
   }
   let i = 0;
-  while (i < texts.len()) {
+  while i < texts.len() {
     let num = 0 as i64;
-    if (i < nums.len()) {
+    if i < nums.len() {
       num = nums[i];
     }
     let want = numbered && c.num_prefix == 0;
@@ -824,10 +824,10 @@ function row_into(out: usize, c: Cfg, texts: Text[], nums: i64[], numbered: bool
 
 function wrap32(n: i64): i64 {
   let v = n;
-  while (v > 2147483647 as i64) {
+  while v > 2147483647 as i64 {
     v = v - 4294967296 as i64;
   }
-  while (v < 0 as i64 - 2147483648 as i64) {
+  while v < 0 as i64 - 2147483648 as i64 {
     v = v + 4294967296 as i64;
   }
   return v;
@@ -839,12 +839,12 @@ function column_lengths(n: i32, c: Cfg): i32[] {
   let rows = (n + k - 1) / k;
   let full = n % k;
   let i = 0;
-  while (i < k) {
+  while i < k {
     let len = rows;
-    if (full > 0 && i >= full) {
+    if full > 0 && i >= full {
       len = rows - 1;
     }
-    if (len < 0) {
+    if len < 0 {
       len = 0;
     }
     out = out.append(len);
@@ -856,8 +856,8 @@ function column_lengths(n: i32, c: Cfg): i32[] {
 function printable_ascii(text: Text): bool {
   let bytes = text.bytes;
   let i = text.from;
-  while (i < text.to) {
-    if (bytes[i] < 32 as u8 || bytes[i] > 126 as u8) {
+  while i < text.to {
+    if bytes[i] < 32 as u8 || bytes[i] > 126 as u8 {
       return false;
     }
     i += 1;
@@ -868,8 +868,8 @@ function printable_ascii(text: Text): bool {
 function text_backspace(text: Text): bool {
   let bytes = text.bytes;
   let i = text.from;
-  while (i < text.to) {
-    if (bytes[i] == 8 as u8) {
+  while i < text.to {
+    if bytes[i] == 8 as u8 {
       return true;
     }
     i += 1;
@@ -880,14 +880,14 @@ function text_backspace(text: Text): bool {
 function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_terminated: bool): i32 {
   let count = 0;
   let n = lines.len();
-  if (c.columns == 1 && !c.merge) {
+  if c.columns == 1 && !c.merge {
     let direct = !c.numbering && c.offset == 0 && !c.truncate && !c.untabify && !c.tabify;
     let verbatim = direct && !c.ctrl && !c.nonprint;
     let displayed = direct && (c.ctrl || c.nonprint);
     let i = 0;
-    while (i < n) {
+    while i < n {
       let text = lines[i];
-      if (verbatim && !text_backspace(text) || displayed && printable_ascii(text)) {
+      if verbatim && !text_backspace(text) || displayed && printable_ascii(text) {
         buf_push_bytes_range(out, text.bytes, text.from, text.to);
         buf_push_byte(out, 10);
       } else {
@@ -895,7 +895,7 @@ function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_termin
         buf_push_byte(out, 10);
       }
       count += 1;
-      if (c.double_space && (i + 1 < n || last_terminated || !c.omit_header)) {
+      if c.double_space && (i + 1 < n || last_terminated || !c.omit_header) {
         buf_push_byte(out, 10);
         count += 1;
       }
@@ -908,27 +908,27 @@ function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_termin
   let starts: i32[] = [];
   let acc = 0;
   let j = 0;
-  while (j < c.columns) {
+  while j < c.columns {
     starts = starts.append(acc);
     acc += lens[j];
     j += 1;
   }
   let r = 0;
-  while (r < rows) {
+  while r < rows {
     let texts: Text[] = [];
     let nums: i64[] = [];
     let col = 0;
-    while (col < c.columns) {
+    while col < c.columns {
       let idx: i32 = -1;
-      if (c.across) {
+      if c.across {
         idx = r * c.columns + col;
-        if (idx >= n) {
+        if idx >= n {
           idx = -1;
         }
-      } else if (r < lens[col]) {
+      } else if r < lens[col] {
         idx = starts[col] + r;
       }
-      if (idx < 0) {
+      if idx < 0 {
         col = c.columns;
       } else {
         texts = texts.append(lines[idx]);
@@ -938,7 +938,7 @@ function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_termin
     }
     row_into(out, c, texts, nums, c.numbering);
     count += 1;
-    if (c.double_space && (r + 1 < rows || !c.omit_header || c.across)) {
+    if c.double_space && (r + 1 < rows || !c.omit_header || c.across) {
       buf_push_byte(out, 10);
       count += 1;
     }
@@ -948,14 +948,14 @@ function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_termin
 }
 
 function merge_cell(l: Line, c: Cfg, col: i32, txt: Text, number: i64, number_tab: bool): Line {
-  if (col == 0 && !number_tab && c.num_sep == 9) {
+  if col == 0 && !number_tab && c.num_sep == 9 {
     return l;
   }
   return put_column(l, c, col, txt, number, c.numbering && c.num_prefix == 0);
 }
 
 function merge_eof_number(l: Line, c: Cfg, number: i64, count: i32): Line {
-  if (c.num_sep == 9 && c.offset > 0) {
+  if c.num_sep == 9 && c.offset > 0 {
     return put_number(l, c, l.pos - c.num_digits, number, false);
   }
   return put_number(l, c, l.pos - c.offset, number, c.num_sep != 9 || count > 1);
@@ -968,13 +968,13 @@ function merge_row_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32,
 
 function merge_cells_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): () {
   let l = line_on(out);
-  if (c.num_prefix > 0 && count > 0) {
+  if c.num_prefix > 0 && count > 0 {
     l = l.to(c.offset, c);
     l = put_number(l, c, c.offset, number, c.num_sep != 9 || number_tab);
   }
   for col in 0..count {
     l = merge_cell(l, c, col, rows[from + col], number, number_tab);
-    if (col == 0 && extra_number) {
+    if col == 0 && extra_number {
       l = merge_eof_number(l, c, wrap32(number + 1 as i64), count);
     }
   }
@@ -983,21 +983,21 @@ function merge_cells_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i3
 function merge_body_into(out: usize, c: Cfg, rows: Text[], width: i32, row_widths: i32[], terminated: bool[], extra_numbers: bool[], number_tabs: bool[], first_no: i64): i32 {
   let count = 0;
   let nrows = 0;
-  if (width > 0) {
+  if width > 0 {
     nrows = rows.len() / width;
   }
   let r = 0;
   let number = first_no;
-  while (r < nrows) {
+  while r < nrows {
     let extra = c.numbering && extra_numbers[r];
     let number_tab = !c.numbering || number_tabs[r];
     merge_row_into(out, c, rows, r * width, row_widths[r], number, extra, number_tab);
     number = wrap32(number + 1 as i64);
-    if (extra) {
+    if extra {
       number = wrap32(number + 1 as i64);
     }
     count += 1;
-    if (c.double_space && (terminated[r] || !c.omit_header)) {
+    if c.double_space && (terminated[r] || !c.omit_header) {
       buf_push_byte(out, 10);
       count += 1;
     }
@@ -1007,7 +1007,7 @@ function merge_body_into(out: usize, c: Cfg, rows: Text[], width: i32, row_width
 }
 
 function page_head(out: usize, c: Cfg, page: u64, name: string, t: i64, nsec: i64): () {
-  if (c.omit_header) {
+  if c.omit_header {
     return;
   }
   let lead = line_on(out).to(c.offset, c);
@@ -1020,19 +1020,19 @@ function page_head(out: usize, c: Cfg, page: u64, name: string, t: i64, nsec: i6
 }
 
 function page_tail(out: usize, c: Cfg, lines: i32): () {
-  if (c.omit_header) {
+  if c.omit_header {
     return;
   }
-  if (c.form_feed) {
+  if c.form_feed {
     buf_push_byte(out, 12);
     return;
   }
   let body_lines = c.page_length - 10;
-  if (c.double_space) {
+  if c.double_space {
     body_lines = rows_per_page(c) * 2;
   }
   let pad = body_lines - lines;
-  if (pad > 0) {
+  if pad > 0 {
     buf_push(out, "\n".repeat(pad));
   }
   buf_push(out, "\n\n\n\n\n");
@@ -1045,24 +1045,24 @@ function now_seconds(): i64 {
 }
 
 function open_src(c: Cfg, name: string, o: io_buffered.BufWriter): (Src, bool, io_buffered.BufWriter) {
-  if (name == "-") {
+  if name == "-" {
     return (Src { r: stdin(), name: "-", is_stdin: true, open: true, buf: [], pos: 0, eof: false, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: now_seconds(), mnsec: 0 as i64 }, true, o);
   }
   let mt = 0 as i64;
   let ns = 0 as i64;
-  match (stat(name)) {
+  match stat(name) {
     Ok(st) => {
       mt = st.mtime;
       ns = st.mtime_nsec;
     },
     Err(_) => {}
   }
-  match (open_reader(name)) {
+  match open_reader(name) {
     Ok(r) => {
       return (Src { r: r, name: name, is_stdin: false, open: true, buf: [], pos: 0, eof: false, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: mt, mnsec: ns }, true, o);
     },
     Err(e) => {
-      if (!c.nowarn) {
+      if !c.nowarn {
         return (src_closed(), false, gnu.error_out(o, gnu.quotef(name) + ": " + gnu.io_error_text(e)));
       }
       return (src_closed(), false, o);
@@ -1072,13 +1072,13 @@ function open_src(c: Cfg, name: string, o: io_buffered.BufWriter): (Src, bool, i
 
 function rows_per_page(c: Cfg): i32 {
   let body = c.page_length;
-  if (!c.omit_header) {
+  if !c.omit_header {
     body = c.page_length - 10;
   }
-  if (c.double_space) {
+  if c.double_space {
     body /= 2;
   }
-  if (body < 1) {
+  if body < 1 {
     body = 1;
   }
   return body;
@@ -1086,10 +1086,10 @@ function rows_per_page(c: Cfg): i32 {
 
 function page_warning(c: Cfg, pages: u64, o0: io_buffered.BufWriter): io_buffered.BufWriter {
   let total = pages;
-  if (total == 0 as u64) {
+  if total == 0 as u64 {
     total = 1 as u64;
   }
-  if (c.first_page <= total) {
+  if c.first_page <= total {
     return o0;
   }
   return gnu.error_out(o0, "starting page number " + c.first_page.to_string() + " exceeds page count " + total.to_string());
@@ -1097,7 +1097,7 @@ function page_warning(c: Cfg, pages: u64, o0: io_buffered.BufWriter): io_buffere
 
 function run_serial(c: Cfg, name: string, o0: io_buffered.BufWriter, ok0: bool): Job {
   let opened: (Src, bool, io_buffered.BufWriter) = open_src(c, name, o0);
-  if (!opened.1) {
+  if !opened.1 {
     return Job { o: opened.2, ok: false, fatal: false };
   }
   let s = opened.0;
@@ -1114,65 +1114,65 @@ function run_serial(c: Cfg, name: string, o0: io_buffered.BufWriter, ok0: bool):
   let eof = false;
   let fatal = false;
   let hdr_name = name;
-  if (s.is_stdin) {
+  if s.is_stdin {
     hdr_name = "";
   }
-  while (page <= c.last_page) {
+  while page <= c.last_page {
     let lines: Text[] = [];
     let last_terminated = true;
     let broke = false;
     let first = true;
-    while (lines.len() < cap && !broke && !eof) {
+    while lines.len() < cap && !broke && !eof {
       let record = src_line(s);
       s = record.src;
-      if (s.fatal) {
+      if s.fatal {
         o = gnu.error_out(o, s.err);
         fatal = true;
         break;
       }
-      if (first && stale && record.ff && !record.line) {
+      if first && stale && record.ff && !record.line {
         first = false;
         continue;
       }
       first = false;
-      if (record.line) {
+      if record.line {
         lines = lines.append(record.text);
         last_terminated = !record.ff && !s.eof;
       }
       broke = record.ff;
       eof = !record.line && !record.ff;
     }
-    if (fatal || lines.len() == 0 && !broke && eof) {
+    if fatal || lines.len() == 0 && !broke && eof {
       break;
     }
     stale = lines.len() == cap && !broke;
     boundary_end = broke || lines.len() == cap;
     pages = pages + 1 as u64;
     let printing = page >= c.first_page;
-    if (printing && !rebased) {
+    if printing && !rebased {
       rebased = true;
-      if (c.has_first_line) {
+      if c.has_first_line {
         line_no = c.first_line as i64;
       }
     }
-    if (printing) {
+    if printing {
       let h = o.handle();
       page_head(h, c, page, hdr_name, s.mtime, s.mnsec);
       page_tail(h, c, body_into(h, c, lines, line_no, last_terminated));
       o = gnu.settle(o);
-      if (!paginate && broke && !c.omit_pagination) {
+      if !paginate && broke && !c.omit_pagination {
         o = gnu.put(o, "\x0c");
       }
     }
     line_no = wrap32(line_no + lines.len() as i64);
     page = page + 1 as u64;
-    if (eof) {
+    if eof {
       break;
     }
   }
   src_release(s);
-  if (!fatal) {
-    if (eof && boundary_end && c.first_page > pages) {
+  if !fatal {
+    if eof && boundary_end && c.first_page > pages {
       pages = pages + 1 as u64;
     }
     o = page_warning(c, pages, o);
@@ -1181,7 +1181,7 @@ function run_serial(c: Cfg, name: string, o0: io_buffered.BufWriter, ok0: bool):
 }
 
 function skipped_number(printing: bool, col: i32, line: bool, ff: bool): i32 {
-  if (!printing && col == 0 && (line || !ff)) {
+  if !printing && col == 0 && (line || !ff) {
     return 1;
   }
   return 0;
@@ -1194,14 +1194,14 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
   let slot: i32[] = [];
   let stdin_slot = -1;
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     let opened: (Src, bool, io_buffered.BufWriter) = open_src(c, names[i], o);
     o = opened.2;
-    if (opened.1) {
-      if (opened.0.is_stdin && stdin_slot >= 0) {
+    if opened.1 {
+      if opened.0.is_stdin && stdin_slot >= 0 {
         slot = slot.append(stdin_slot);
       } else {
-        if (opened.0.is_stdin) {
+        if opened.0.is_stdin {
           stdin_slot = srcs.len();
         }
         slot = slot.append(srcs.len());
@@ -1213,13 +1213,13 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
     i += 1;
   }
   let width = slot.len();
-  if (width == 0) {
+  if width == 0 {
     return Job { o: o, ok: ok, fatal: false };
   }
   let eofs: bool[] = [];
   let full: bool[] = [];
   i = 0;
-  while (i < width) {
+  while i < width {
     eofs = eofs.append(false);
     full = full.append(false);
     i += 1;
@@ -1232,14 +1232,14 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
   let fatal = false;
   let now = now_seconds();
   let alive = true;
-  while (page <= c.last_page && alive) {
+  while page <= c.last_page && alive {
     let printing = page >= c.first_page;
     let held: bool[] = [];
     let active = 0;
     i = 0;
-    while (i < width) {
+    while i < width {
       held = held.append(false);
-      if (!eofs[i]) {
+      if !eofs[i] {
         active += 1;
       }
       i += 1;
@@ -1257,7 +1257,7 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
     let partial = 0;
     let partial_tab = true;
     let r = 0;
-    while (r < rows) {
+    while r < rows {
       let row_width = 0;
       let row_terminated = false;
       let extra_number = false;
@@ -1265,10 +1265,10 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
       let second_column = false;
       let any = false;
       let col = 0;
-      while (col < width) {
+      while col < width {
         let cell = empty_text();
         let present = false;
-        if (!held[col] && !eofs[col]) {
+        if !held[col] && !eofs[col] {
           let k = slot[col];
           let seen = srcs[k];
           let (taken, rest) = srcs.swap_at(k, Src { ...seen, r: stdin(), open: false });
@@ -1278,7 +1278,7 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
           srcs = srcs.with(k, got.src);
           let src_eof = srcs[k].eof;
           let src_drained = srcs[k].pos >= srcs[k].buf.len();
-          if (srcs[k].fatal) {
+          if srcs[k].fatal {
             read_error = srcs[k].err;
             partial = cells.len() - filled * width;
             partial_tab = !c.numbering || first_column || !second_column;
@@ -1286,7 +1286,7 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
             break;
           } else {
             skipped_numbers += skipped_number(printing, col, got.line, got.ff);
-            if (got.line) {
+            if got.line {
               cell = got.text;
               row_terminated = row_terminated || !got.ff && !src_eof;
               extra_number = extra_number || c.numbering && active > 1 && col == 0 && !got.ff && src_eof;
@@ -1295,21 +1295,21 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
               any = true;
               present = true;
             }
-            if (got.ff) {
+            if got.ff {
               held = held.with(col, true);
               page_ff = true;
               active -= 1;
-            } else if (!got.line || src_eof && src_drained) {
+            } else if !got.line || src_eof && src_drained {
               eofs = eofs.with(col, true);
               active -= 1;
             }
           }
         }
-        if (any && active == 0 && !present) {
+        if any && active == 0 && !present {
           break;
         }
-        if (any) {
-          while (row_width < col) {
+        if any {
+          while row_width < col {
             cells = cells.append(empty_text());
             row_width += 1;
           }
@@ -1317,75 +1317,75 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
           row_width += 1;
         }
         col += 1;
-        if (any && active == 0) {
+        if any && active == 0 {
           break;
         }
       }
-      if (fatal || !any) {
-        if (!page_ff) {
+      if fatal || !any {
+        if !page_ff {
           alive = false;
         }
         break;
       }
       row_widths = row_widths.append(row_width);
-      if (c.double_space) {
+      if c.double_space {
         terminated = terminated.append(row_terminated);
       }
-      if (c.numbering) {
+      if c.numbering {
         extra_numbers = extra_numbers.append(extra_number);
         number_tabs = number_tabs.append(first_column || !second_column);
-        if (extra_number) {
+        if extra_number {
           number_count += 1;
         }
       }
-      while (row_width < width) {
+      while row_width < width {
         cells = cells.append(empty_text());
         row_width += 1;
       }
       filled += 1;
       r += 1;
     }
-    if (!fatal && filled == 0 && !page_ff) {
+    if !fatal && filled == 0 && !page_ff {
       break;
     }
-    if (filled == rows) {
+    if filled == rows {
       i = 0;
-      while (i < width) {
+      while i < width {
         full = full.with(i, !held[i] && !eofs[i]);
         i += 1;
       }
     }
     pages = pages + 1 as u64;
-    if (printing && !rebased) {
+    if printing && !rebased {
       rebased = true;
-      if (c.has_first_line) {
+      if c.has_first_line {
         line_no = c.first_line as i64;
       }
     }
-    if (fatal) {
+    if fatal {
       // GNU writes each cell when it reads it, so the rows and cells before the error stay.
-      if (printing && (filled > 0 || partial > 0)) {
+      if printing && (filled > 0 || partial > 0) {
         let h = o.handle();
         page_head(h, c, page, "", now, 0 as i64);
         merge_body_into(h, c, cells, width, row_widths, terminated, extra_numbers, number_tabs, line_no);
-        if (partial > 0) {
+        if partial > 0 {
           merge_cells_into(h, c, cells, filled * width, partial, wrap32(line_no + (filled + number_count) as i64), false, partial_tab);
         }
       }
       o = gnu.error_out(o, read_error);
       break;
     }
-    if (printing) {
+    if printing {
       let h = o.handle();
       page_head(h, c, page, "", now, 0 as i64);
       page_tail(h, c, merge_body_into(h, c, cells, width, row_widths, terminated, extra_numbers, number_tabs, line_no));
       o = gnu.settle(o);
-      if (c.omit_header && page_ff && !c.omit_pagination) {
+      if c.omit_header && page_ff && !c.omit_pagination {
         o = gnu.put(o, "\x0c");
       }
     }
     let counted = skipped_numbers;
-    if (printing) {
+    if printing {
       counted = filled + number_count;
     }
     line_no = wrap32(line_no + counted as i64);
@@ -1394,7 +1394,7 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
   for s in srcs {
     src_release(s);
   }
-  if (!fatal) {
+  if !fatal {
     o = page_warning(c, pages, o);
   }
   return Job { o: o, ok: ok && !fatal, fatal: fatal };
@@ -1429,7 +1429,7 @@ function build_opts(): gnu.Opt[] {
   opts = opts.append(gnu.flag("f", "", opt_formfeed()));
   opts = opts.append(gnu.flag("b", "", opt_balance()));
   let d = 0;
-  while (d < 10) {
+  while d < 10 {
     opts = opts.append(gnu.flag(slice_unchecked("0123456789", d, d + 1) + "", "", opt_digit(d)));
     d += 1;
   }
@@ -1439,12 +1439,12 @@ function build_opts(): gnu.Opt[] {
 function getnum_first_line(value: string): i32 {
   let r: (i64, bool) = parse_int(value);
   let bad = 0;
-  if (!r.1) {
+  if !r.1 {
     bad = 1;
-  } else if (r.0 > 2147483647 as i64 || r.0 < 0 as i64 - 2147483648 as i64) {
+  } else if r.0 > 2147483647 as i64 || r.0 < 0 as i64 - 2147483648 as i64 {
     bad = 3;
   }
-  if (bad != 0) {
+  if bad != 0 {
     gnu.error("'-N NUMBER' invalid starting line number: " + gnu.quote(value) + num_text(bad));
     exit(1);
   }
@@ -1499,101 +1499,101 @@ pub function main(): i32 {
   let have_range = false;
   let files: string[] = [];
 
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
     let stop = false;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == gnu.operand_id()) {
+        if m.id == gnu.operand_id() {
           let tok = m.value;
           let taken = false;
-          if (!have_range && tok.len() > 0 && tok[0] as i32 == 43) {
+          if !have_range && tok.len() > 0 && tok[0] as i32 == 43 {
             let rr: (u64, u64, i32) = parse_range(slice_unchecked(tok, 1, tok.len()) + "", "+");
-            if (rr.2 == 0) {
+            if rr.2 == 0 {
               first_page = rr.0;
               last_page = rr.1;
               have_range = true;
               taken = true;
             }
           }
-          if (!taken) {
+          if !taken {
             files = files.append(tok);
           }
-        } else if (m.id == opt_pages()) {
+        } else if m.id == opt_pages() {
           let rr: (u64, u64, i32) = parse_range(m.value, "--pages");
-          if (rr.2 != 0) {
+          if rr.2 != 0 {
             gnu.error("invalid page range " + gnu.quote(m.value));
             exit(1);
           }
           first_page = rr.0;
           last_page = rr.1;
           have_range = true;
-        } else if (m.id == opt_columns()) {
+        } else if m.id == opt_columns() {
           col_str = m.value;
           have_columns = true;
-        } else if (m.id >= opt_digit(0) && m.id <= opt_digit(9)) {
+        } else if m.id >= opt_digit(0) && m.id <= opt_digit(9) {
           col_str += slice_unchecked("0123456789", m.id - opt_digit(0), m.id - opt_digit(0) + 1);
           have_columns = true;
-        } else if (m.id == opt_across()) {
+        } else if m.id == opt_across() {
           across = true;
-        } else if (m.id == opt_ctrl()) {
+        } else if m.id == opt_ctrl() {
           ctrl = true;
-        } else if (m.id == opt_double()) {
+        } else if m.id == opt_double() {
           double_space = true;
-        } else if (m.id == opt_date()) {
+        } else if m.id == opt_date() {
           date_fmt = m.value;
           has_date = true;
-        } else if (m.id == opt_expand()) {
+        } else if m.id == opt_expand() {
           untabify = true;
           let e: (i32, i32) = char_width(m.value, "e", 9, 8);
           in_tab = e.0;
           in_tab_width = e.1;
-        } else if (m.id == opt_formfeed()) {
+        } else if m.id == opt_formfeed() {
           form_feed = true;
-        } else if (m.id == opt_header()) {
+        } else if m.id == opt_header() {
           header = m.value;
           has_header = true;
-        } else if (m.id == opt_outtabs()) {
+        } else if m.id == opt_outtabs() {
           want_tabify = true;
           let it: (i32, i32) = char_width(m.value, "i", 9, 8);
           out_tab = it.0;
           out_tab_width = it.1;
-        } else if (m.id == opt_join()) {
+        } else if m.id == opt_join() {
           join = true;
-        } else if (m.id == opt_length()) {
+        } else if m.id == opt_length() {
           page_length = getnum(m.value, "'-l PAGE_LENGTH' invalid number of lines", 1 as i64);
-        } else if (m.id == opt_merge()) {
+        } else if m.id == opt_merge() {
           merge = true;
-        } else if (m.id == opt_number()) {
+        } else if m.id == opt_number() {
           numbering = true;
           let nn: (i32, i32) = char_width(m.value, "n", 9, 5);
           num_sep = nn.0;
           num_digits = nn.1;
-        } else if (m.id == opt_firstline()) {
+        } else if m.id == opt_firstline() {
           first_line = getnum_first_line(m.value);
           has_first_line = true;
-        } else if (m.id == opt_indent()) {
+        } else if m.id == opt_indent() {
           offset = getnum(m.value, "'-o MARGIN' invalid line offset", 0 as i64);
-        } else if (m.id == opt_nowarn()) {
+        } else if m.id == opt_nowarn() {
           nowarn = true;
-        } else if (m.id == opt_sep()) {
+        } else if m.id == opt_sep() {
           s_given = true;
           s_value = m.value;
-        } else if (m.id == opt_sepstring()) {
+        } else if m.id == opt_sepstring() {
           big_s_given = true;
           big_s_value = m.value;
-        } else if (m.id == opt_omithdr()) {
+        } else if m.id == opt_omithdr() {
           omit_header = true;
-        } else if (m.id == opt_omitpage()) {
+        } else if m.id == opt_omitpage() {
           omit_pagination = true;
           omit_header = true;
-        } else if (m.id == opt_nonprint()) {
+        } else if m.id == opt_nonprint() {
           nonprint = true;
-        } else if (m.id == opt_width()) {
+        } else if m.id == opt_width() {
           w_given = true;
           w_value = getnum(m.value, "'-w PAGE_WIDTH' invalid number of characters", 1 as i64);
-        } else if (m.id == opt_pagewidth()) {
+        } else if m.id == opt_pagewidth() {
           big_w_given = true;
           big_w_value = getnum(m.value, "'-W PAGE_WIDTH' invalid number of characters", 1 as i64);
         }
@@ -1602,85 +1602,85 @@ pub function main(): i32 {
         stop = true;
       }
     }
-    if (stop) {
+    if stop {
       break;
     }
   }
   let rest = g.operands();
   let ri = 0;
-  while (ri < rest.len()) {
+  while ri < rest.len() {
     files = files.append(rest[ri]);
     ri += 1;
   }
 
-  if (have_columns) {
+  if have_columns {
     let cn: (i64, bool) = parse_int(col_str);
     let st = num_fault(cn.0, cn.1, 1 as i64);
-    if (st != 0) {
+    if st != 0 {
       gnu.error("invalid number of columns: " + gnu.quote(col_str) + num_text(st));
       exit(1);
     }
     columns = cn.0 as i32;
   }
-  if (merge && have_columns) {
+  if merge && have_columns {
     gnu.error("cannot specify number of columns when printing in parallel");
     exit(1);
   }
-  if (merge && across) {
+  if merge && across {
     gnu.error("cannot specify both printing across and printing in parallel");
     exit(1);
   }
-  if (files.len() == 0) {
+  if files.len() == 0 {
     files = files.append("-");
   }
-  if (merge) {
+  if merge {
     columns = files.len();
   }
 
-  if (page_length <= 10) {
+  if page_length <= 10 {
     omit_header = true;
   }
   let page_width = 72;
-  if (big_w_given) {
+  if big_w_given {
     page_width = big_w_value;
-  } else if (w_given) {
+  } else if w_given {
     page_width = w_value;
   }
-  if (big_s_given) {
+  if big_s_given {
     sep = big_s_value;
-  } else if (s_given) {
-    if (s_value.len() > 0) {
+  } else if s_given {
+    if s_value.len() > 0 {
       sep = s_value;
-    } else if (w_given || big_w_given) {
+    } else if w_given || big_w_given {
       sep = "";
     } else {
       sep = "\t";
     }
-  } else if (join) {
+  } else if join {
     sep = "\t";
   } else {
     sep = " ";
   }
   let truncate = columns > 1;
-  if (s_given && !big_s_given) {
+  if s_given && !big_s_given {
     truncate = w_given || big_w_given;
   }
-  if (big_w_given) {
+  if big_w_given {
     truncate = true;
   }
-  if (join) {
+  if join {
     truncate = false;
   }
   let num_width = num_digits + 1;
-  if (num_sep == 9) {
+  if num_sep == 9 {
     num_width = num_digits + tab_stop() - num_digits % tab_stop();
   }
   let num_prefix = 0;
-  if (merge && numbering) {
+  if merge && numbering {
     num_prefix = num_width;
   }
   let chars_per_column = (page_width - num_prefix - (columns - 1) * sep.len()) / columns;
-  if (chars_per_column < 1) {
+  if chars_per_column < 1 {
     gnu.error("page width too narrow");
     exit(1);
   }
@@ -1690,24 +1690,24 @@ pub function main(): i32 {
 
   let o = gnu.out_new();
   let ok = true;
-  if (merge) {
+  if merge {
     let merged = run_merge(c, files, o, ok);
     o = merged.o;
     ok = merged.ok;
   } else {
     let i = 0;
-    while (i < files.len()) {
+    while i < files.len() {
       let serial = run_serial(c, files[i], o, ok);
       o = serial.o;
       ok = serial.ok;
-      if (serial.fatal) {
+      if serial.fatal {
         i = files.len();
       }
       i += 1;
     }
   }
   gnu.finish(o);
-  if (!ok) {
+  if !ok {
     return 1;
   }
   return 0;

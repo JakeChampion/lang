@@ -42,7 +42,7 @@ function unhex(s: string): u8[] {
 }
 
 function decoded(s: string): string {
-  return match (bech32.decode(s.as_bytes())) {
+  return match bech32.decode(s.as_bytes()) {
     Ok(d) => d.hrp + " " + hex.encode(d.data),
     Err(why) => "error: " + why,
   };
@@ -84,11 +84,11 @@ function test_bech32_round_trip(): test.TestOutcome {
   }
   let low = bech32.encode("age", key);
   let up = bech32.encode("AGE-SECRET-KEY-", key);
-  let back = match (bech32.decode(low.as_bytes())) {
+  let back = match bech32.decode(low.as_bytes()) {
     Ok(d) => d.hrp == "age" && hex.encode(d.data) == hex.encode(key),
     Err(_) => false,
   };
-  let secret = match (bech32.decode_secret(up.as_bytes(), bech32.SECRET_PREFIX)) {
+  let secret = match bech32.decode_secret(up.as_bytes(), bech32.SECRET_PREFIX) {
     Some(s) => hex.encode(s) == hex.encode(key),
     None => false,
   };
@@ -102,12 +102,12 @@ function changed(line: string, i: i32, c: u8): string {
 
 // What decode_secret gives for a key line, against the variable-time decoder.
 function secret_verdict(line: string): string {
-  let plain = match (bech32.decode(line.as_bytes())) {
+  let plain = match bech32.decode(line.as_bytes()) {
     Ok(d) => hex.encode(d.data),
     Err(_) => "",
   };
-  return match (bech32.decode_secret(line.as_bytes(), bech32.SECRET_PREFIX)) {
-    Some(k) => if (hex.encode(k) == plain) {
+  return match bech32.decode_secret(line.as_bytes(), bech32.SECRET_PREFIX) {
+    Some(k) => if hex.encode(k) == plain {
       "key"
     } else {
       "wrong key"
@@ -143,7 +143,7 @@ function test_secret_keys(): test.TestOutcome {
 }
 
 function first_error(r: Result[keys.Identity[], string]): string {
-  return match (r) {
+  return match r {
     Ok(ids) => "ok " + ids.len().to_string(),
     Err(why) => why,
   };
@@ -183,14 +183,14 @@ function test_identity_files(): test.TestOutcome {
 }
 
 function x25519(id: keys.Identity): keys.X25519Key {
-  return match (id) {
+  return match id {
     keys.X25519Id(k) => k,
     _ => keys.X25519Key { scalar: [], public: [] },
   };
 }
 
 function hybrid(id: keys.Identity): hpke.HybridKey {
-  return match (id) {
+  return match id {
     keys.HybridId(k) => k,
     _ => hpke.HybridKey { public_key: [], decapsulation_key: [], scalar: [] },
   };
@@ -209,7 +209,7 @@ function pq_stanza(): format.Stanza {
 }
 
 function show_hybrid(s: format.Stanza, k: hpke.HybridKey): string {
-  return match (format.unwrap_hybrid(s, k)) {
+  return match format.unwrap_hybrid(s, k) {
     format.FileKey(key) => "key " + hex.encode(key),
     format.Incorrect => "incorrect",
     format.Invalid(why) => why,
@@ -260,17 +260,17 @@ function test_hybrid_wrap(): test.TestOutcome {
   };
   let k = hybrid(ids[0]);
   let r = keys.identity_recipient(ids[0]);
-  let parsed = match (keys.parse_recipient(r)) {
+  let parsed = match keys.parse_recipient(r) {
     Ok(keys.HybridTo(pk)) => hex.encode(pk) == hex.encode(k.public_key),
     _ => false,
   };
-  let st = match (format.wrap_hybrid(unhex(FILE_KEY), k.public_key, __alloc_u8(64).with(5, 7u8).with(40, 3u8))) {
+  let st = match format.wrap_hybrid(unhex(FILE_KEY), k.public_key, __alloc_u8(64).with(5, 7u8).with(40, 3u8)) {
     Ok(st) => st,
     Err(why) => {
       return test.fail(why);
     },
   };
-  let back = match (format.unwrap_hybrid(st, k)) {
+  let back = match format.unwrap_hybrid(st, k) {
     format.FileKey(key) => hex.encode(key),
     _ => "no key",
   };
@@ -308,7 +308,7 @@ function test_hybrid_recipients(): test.TestOutcome {
 }
 
 function recipient(arg: string): string {
-  return match (keys.parse_recipient(arg)) {
+  return match keys.parse_recipient(arg) {
     Ok(keys.X25519To(k)) => "key " + k.len().to_string(),
     Ok(_) => "another recipient",
     Err(why) => why,
@@ -343,7 +343,7 @@ function header_of(src: string): Result[format.Header, string] {
 }
 
 function parse_message(src: string): string {
-  return match (header_of(src)) {
+  return match header_of(src) {
     Ok(h) => "ok " + h.stanzas.len().to_string(),
     Err(why) => why,
   };
@@ -358,7 +358,7 @@ function test_vector(): test.TestOutcome {
   let Ok(ids) = keys.identities(IDENTITY.bytes()) else {
     return test.fail("the identity does not parse");
   };
-  let key = match (format.unwrap(h.stanzas[0], x25519(ids[0]).scalar, x25519(ids[0]).public)) {
+  let key = match format.unwrap(h.stanzas[0], x25519(ids[0]).scalar, x25519(ids[0]).public) {
     format.FileKey(k) => k,
     _ => {
       return test.fail("the stanza does not unwrap");
@@ -370,7 +370,7 @@ function test_vector(): test.TestOutcome {
   };
   let opened = format.open_chunk(pk, 0, true, text.copy(payload[16:payload.len()]));
   let wrong_flag = format.open_chunk(pk, 0, false, text.copy(payload[16:payload.len()]));
-  let plain = match (opened) {
+  let plain = match opened {
     Some(b) => hex.encode(crypto.sha256(b[0:b.len() - 16])),
     None => "",
   };
@@ -460,7 +460,7 @@ function unwrapped(st: format.Stanza): string {
   let Ok(ids) = keys.identities(IDENTITY.bytes()) else {
     return "no identity";
   };
-  return match (format.unwrap(st, x25519(ids[0]).scalar, x25519(ids[0]).public)) {
+  return match format.unwrap(st, x25519(ids[0]).scalar, x25519(ids[0]).public) {
     format.FileKey(k) => "key " + hex.encode(k),
     format.Incorrect => "incorrect",
     format.Invalid(why) => why,
@@ -506,7 +506,7 @@ function test_marshal(): test.TestOutcome {
   };
   let eph = __alloc_u8(32).with(0, 9u8);
   let key = unhex(FILE_KEY);
-  let wrapped = match (format.wrap(key, x25519(ids[0]).public, eph)) {
+  let wrapped = match format.wrap(key, x25519(ids[0]).public, eph) {
     Ok(st) => unwrapped(st),
     Err(why) => why,
   };
@@ -566,7 +566,7 @@ function test_stream_chunks(): test.TestOutcome {
 // What an armored input decodes to, or the error that ends it.
 function dearmored(src: string): string {
   let (s, b, f) = source.read_full(source.armored(source.raw_bytes(src.bytes())), 1000000);
-  return match (f) {
+  return match f {
     None => "full",
     Some(source.Short) => "ok " + text.ascii(b),
     Some(e) => e.message(),
@@ -577,8 +577,8 @@ function armor_of(s: string): string {
   let b = base64.encode(s.as_bytes());
   let out = "-----BEGIN AGE ENCRYPTED FILE-----\n";
   let at = 0;
-  while (at < b.len()) {
-    let end = if (at + 64 < b.len()) { at + 64 } else { b.len() };
+  while at < b.len() {
+    let end = if at + 64 < b.len() { at + 64 } else { b.len() };
     out += b[at:end].unwrap_or("") + "\n";
     at += 64;
   }
@@ -637,7 +637,7 @@ function test_armor(): test.TestOutcome {
 }
 
 function b64(s: string, pad: bool): string {
-  return match (text.b64_decode(s.as_bytes(), pad)) {
+  return match text.b64_decode(s.as_bytes(), pad) {
     Ok(b) => "ok " + hex.encode(b),
     Err(at) => "error at " + at.to_string(),
   };
@@ -681,16 +681,16 @@ function test_go_text(): test.TestOutcome {
 }
 
 function flags(args: string[]): string {
-  return match (cli.parse(args)) {
+  return match cli.parse(args) {
     cli.Run(o) => {
       let f = "";
-      if (o.encrypt) {
+      if o.encrypt {
         f += "e";
       }
-      if (o.decrypt) {
+      if o.decrypt {
         f += "d";
       }
-      if (o.armor) {
+      if o.armor {
         f += "a";
       }
       f + " o=" + o.output + " r=" + o.recipients.join(",") + " i=" + o.identities.join(",") + " [" + o.inputs.join(",") + "]"
@@ -738,7 +738,7 @@ function checked(args: string[]): string {
   let Run(o) = cli.parse(args) else {
     return "no parse";
   };
-  return match (cli.check(argv, o)) {
+  return match cli.check(argv, o) {
     Some(f) => f.msg + " | " + f.hints.join(" | "),
     None => "ok",
   };
@@ -781,7 +781,7 @@ function test_scan_lines(): test.TestOutcome {
 }
 
 function scrypt_outcome(u: format.Unwrapped): string {
-  return match (u) {
+  return match u {
     format.FileKey(k) => "key " + hex.encode(k),
     format.Incorrect => "incorrect",
     format.Invalid(why) => why,
@@ -843,7 +843,7 @@ const SSH_PUBLIC: string = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOycxXcMiOwXDFEi
 const SSH_PRIVATE: string = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz\nc2gtZWQyNTUxOQAAACDsnMV3DIjsFwxRIlq8DDRAuHqqUh5nMAdarlMVipC4pwAA\nAIgQzsyrEM7MqwAAAAtzc2gtZWQyNTUxOQAAACDsnMV3DIjsFwxRIlq8DDRAuHqq\nUh5nMAdarlMVipC4pwAAAED/aiqXGLS7Rj4mJ4Itm0F9pAQnesRhONCFleW+1npU\nauycxXcMiOwXDFEiWrwMNEC4eqpSHmcwB1quUxWKkLinAAAAAAECAwQF\n-----END OPENSSH PRIVATE KEY-----\n";
 
 function authorized(line: string): string {
-  return match (ssh.parse_authorized(line.bytes())) {
+  return match ssh.parse_authorized(line.bytes()) {
     Ok(ssh.Ed25519Public(wire, _)) => "ed25519 " + ssh.fingerprint(wire),
     Ok(k) => k.kind(),
     Err(why) => why,
@@ -894,14 +894,14 @@ function test_ssh_ed25519(): test.TestOutcome {
   let Ok(st) = ssh.wrap(unhex(FILE_KEY), r, __alloc_u8(32).with(0, 9u8)) else {
     return test.fail("wrap");
   };
-  if (st.args[0] != "6DvwTA" || !ssh.same_public(k, public)) {
+  if st.args[0] != "6DvwTA" || !ssh.same_public(k, public) {
     return test.fail("the fingerprint");
   }
   return test.assert_eq(scrypt_outcome(ssh.unwrap(st, id)), "key " + FILE_KEY);
 }
 
 function private_error(pem: string): string {
-  return match (ssh.parse_private(pem.bytes())) {
+  return match ssh.parse_private(pem.bytes()) {
     ssh.Key(_) => "key",
     ssh.NeedsPassphrase(_) => "passphrase",
     ssh.Bad(why) => why,
@@ -942,7 +942,7 @@ function test_go_asn1(): test.TestOutcome {
     let (kind, der, want) = c;
     let pem = "-----BEGIN " + kind + "-----\n" + base64.encode(unhex(der)) + "\n-----END " + kind + "-----\n";
     let got = private_error(pem);
-    if (got != want) {
+    if got != want {
       return test.fail(kind + " " + der + ": got \"" + got + "\", want \"" + want + "\"");
     }
   }
@@ -961,7 +961,7 @@ function test_ed25519_encodings(): test.TestOutcome {
     ssh_recipient("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
     ssh_recipient("0200000000000000000000000000000000000000000000000000000000000000"),
   ];
-  if (wire.len() != 51) {
+  if wire.len() != 51 {
     return test.fail("the wire form");
   }
   return test.assert_eq_array(got, ["ok", "ok", "ok", "ok", "invalid Ed25519 public key: edwards25519: invalid point encoding"]);
@@ -969,7 +969,7 @@ function test_ed25519_encodings(): test.TestOutcome {
 
 function ssh_recipient(key: string): string {
   let line = "ssh-ed25519 " + base64.encode(ssh.ed25519_wire(unhex(key)));
-  return match (ssh.parse_recipient(line)) {
+  return match ssh.parse_recipient(line) {
     Ok(_) => "ok",
     Err(why) => why.replace("malformed SSH recipient: " + text.quote(line.as_bytes()) + ": ", ""),
   };
@@ -997,29 +997,29 @@ function test_bcrypt(): test.TestOutcome {
 
 // age.ParseIdentities, which age-keygen -y uses, parses each line as a key.
 function test_library_identities(): test.TestOutcome {
-  let first = match (keys.parse_identities(("# c\n" + IDENTITY + "\n").bytes())) {
+  let first = match keys.parse_identities(("# c\n" + IDENTITY + "\n").bytes()) {
     Ok(ks) => keys.identity_recipient(ks[0]),
     Err(why) => why,
   };
-  let second = match (keys.parse_identities("hello\n".bytes())) {
+  let second = match keys.parse_identities("hello\n".bytes()) {
     Ok(_) => "ok",
     Err(why) => why,
   };
   let Ok(k) = keys.key_of(unhex("0000000000000000000000000000000000000000000000000000000000000001").concat([])) else {
     return test.fail("key_of");
   };
-  let round = match (keys.parse_identities(keys.secret_text(k.scalar).bytes())) {
+  let round = match keys.parse_identities(keys.secret_text(k.scalar).bytes()) {
     Ok(ks) => keys.identity_recipient(ks[0]) == keys.recipient_text(k.public),
     Err(_) => false,
   };
-  if (!round) {
+  if !round {
     return test.fail("a new key does not parse back");
   }
   return test.assert_eq_array([first, second], ["age1xmwwc06ly3ee5rytxm9mflaz2u56jjj36s0mypdrwsvlul66mv4q47ryef", "error at line 1: unknown identity type"]);
 }
 
 function parsed_name(r: Result[plugin.Decoded, string]): string {
-  return match (r) {
+  return match r {
     Ok(d) => d.name + " " + hex.encode(d.data),
     Err(why) => why,
   };
@@ -1055,7 +1055,7 @@ function test_plugin_encodings(): test.TestOutcome {
 }
 
 function atoi_text(s: string): string {
-  return match (plugin.go_atoi(s)) {
+  return match plugin.go_atoi(s) {
     Some(n) => n.to_string(),
     None => "invalid",
   };
@@ -1068,7 +1068,7 @@ function test_plugin_index(): test.TestOutcome {
 }
 
 function tag_text(arg: string): string {
-  return match (tag.parse_recipient(arg)) {
+  return match tag.parse_recipient(arg) {
     Ok(k) => tag.recipient_text(k),
     Err(why) => why,
   };
@@ -1117,7 +1117,7 @@ function test_tag_wrap(): test.TestOutcome {
     return test.fail("decap");
   };
   let c = hpke.key_schedule(hpke.KEM_P256, ss, "age-encryption.org/p256tag".as_bytes());
-  let opened = match (c.open([], st.body)) {
+  let opened = match c.open([], st.body) {
     Ok(o) => hex.encode(o.0),
     Err(e) => e.message(),
   };
@@ -1144,7 +1144,7 @@ function test_marshal_writes(): test.TestOutcome {
   for p in w {
     all += p;
   }
-  if (all != format.marshal_stanza(st)) {
+  if all != format.marshal_stanza(st) {
     return test.fail("the writes are not the marshaled stanza");
   }
   let sizes: i32[] = [];
@@ -1152,7 +1152,7 @@ function test_marshal_writes(): test.TestOutcome {
     sizes = sizes.append(p.len());
   }
   let empty = plugin.marshal_writes(format.Stanza { kind: "done", args: [], body: [] });
-  if (empty.len() != 4 || empty[2] != "\n" || empty[3] != "\n") {
+  if empty.len() != 4 || empty[2] != "\n" || empty[3] != "\n" {
     return test.fail("an empty body is not two newlines");
   }
   return test.assert_eq_array(sizes, [2, 2, 2, 2, 1, 1040, 40, 3, 1]);

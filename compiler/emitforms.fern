@@ -12,7 +12,7 @@ import "./wit_fern_world";
 import "./wit_proxy_world";
 
 pub function entry_module(entry: ast.Module, target: string): ast.Module {
-  if (target != "wasm32-wasi-http") {
+  if target != "wasm32-wasi-http" {
     return entry;
   }
   let stub = rtmodule.template("__wasi_http_handle", [], []);
@@ -23,31 +23,31 @@ pub function entry_module(entry: ast.Module, target: string): ast.Module {
 // diagnostic with no message when it can.
 pub function http_entry_refused(entry: ast.Module, target: string): util.Diag {
   let none = util.Diag { related: [], length: 0, code: "", message: "", line: 0, col: 0, fix: None };
-  if (target != "wasm32-wasi-http") {
+  if target != "wasm32-wasi-http" {
     return none;
   }
   let i = 0;
   let found = false;
   let hook = -1;
-  while (i < entry.funcs.len()) {
+  while i < entry.funcs.len() {
     let fd = entry.funcs[i];
-    if (fd.receiver_type.len() == 0 && (fd.name == "init" || fd.name == "shutdown") && hook < 0) {
+    if fd.receiver_type.len() == 0 && (fd.name == "init" || fd.name == "shutdown") && hook < 0 {
       hook = i;
     }
-    if (fd.name == "handle" && fd.receiver_type.len() == 0) {
+    if fd.name == "handle" && fd.receiver_type.len() == 0 {
       let at = util.Diag { ...none, code: "E075", line: fd.line, col: fd.col };
-      if (fd.params.len() == 3) {
+      if fd.params.len() == 3 {
         return util.Diag { ...at, message: "a wasi:http handler takes `(req, plat)` and no state: the proxy world starts a fresh instance for every request, so nothing carries from one to the next; build a stateful handler for a native target" };
       }
-      if (fd.params.len() != 2) {
+      if fd.params.len() != 2 {
         return util.Diag { ...at, message: "a wasi:http handler takes `(req, plat)`; this `handle` takes " + util.i32_to_string(fd.params.len()) + " parameter(s)" };
       }
       found = true;
     }
     i += 1;
   }
-  if (found) {
-    if (hook >= 0) {
+  if found {
+    if hook >= 0 {
       let fd = entry.funcs[hook];
       return util.Diag { ...none, code: "E075", line: fd.line, col: fd.col, message: "a wasi:http proxy does not run `" + fd.name + "`; its entry point is `handle(req, plat)`" };
     }
@@ -68,11 +68,11 @@ pub function wasm_http_core(full: ast.Module, sub: ircore.Sub): string {
 
 pub function wasm_http_component(full: ast.Module, sub: ircore.Sub): wit_compose.Composed {
   let asyncs = util.append_all(wasm_ir.async_exports(full), wasm_ir.async_imports(full));
-  if (asyncs.len() > 0) {
+  if asyncs.len() > 0 {
     return wit_compose.Composed { bytes: [], refused: "async function " + asyncs[0].name + ": only -target wasm32-wasi lifts an async export or lowers an async import" };
   }
   let wat = wasm_http_core(full, sub);
-  if (wat.len() == 0) {
+  if wat.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "" };
   }
   let core = stamped_core(watbin.wat_to_binary(wat), sub.switches);
@@ -82,7 +82,7 @@ pub function wasm_http_component(full: ast.Module, sub: ircore.Sub): wit_compose
 
 function declares_extern(full: ast.Module): bool {
   for i in 0..full.funcs.len() {
-    if (full.funcs[i].import_iface.len() > 0) {
+    if full.funcs[i].import_iface.len() > 0 {
       return true;
     }
   }
@@ -99,26 +99,26 @@ pub function fern_world(): World {
 
 pub function wasm_component(full: ast.Module, sub: ircore.Sub, world: World): wit_compose.Composed {
   let ap = async_plan(full);
-  if (ap.refused.len() > 0) {
+  if ap.refused.len() > 0 {
     return wit_compose.Composed { bytes: [], refused: "fern: -target wasm32-wasi: " + ap.refused };
   }
   let shape = wasm_ir.lowered_shape(full, sub.switches, util.append_all(sub.bodies, sub.extra));
   let framed = world.embedded && shape >= 0 && !declares_extern(full) && ap.asy.lifts.len() == 0;
-  if (framed && shape == 0) {
+  if framed && shape == 0 {
     return wit_compose.Composed { bytes: watbin.component_full(stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, true, false, sub)), sub.switches)), refused: "" };
   }
   let core = wasm_ir.emit_core_or_error_sub(full, true, true, sub);
-  if (core.wat.len() == 0) {
+  if core.wat.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "" };
   }
-  if (framed && wasm_ir.component_framable(core.needs)) {
+  if framed && wasm_ir.component_framable(core.needs) {
     return wit_compose.Composed { bytes: framed_component(stamped_core(watbin.wat_to_binary(core.wat), sub.switches), shape), refused: "" };
   }
   let tbody = wit_decode.wit_section_body(world.payload, 7);
   let exports: wit_compose.ExportDecl[] = [];
-  if (!world.embedded) {
+  if !world.embedded {
     for x in full.exports {
-      if (!x.c_abi && !x.jni && x.iface.len() > 0 && !(x.iface == "wasi:cli/run@0.2.0" && x.wit == "run")) {
+      if !x.c_abi && !x.jni && x.iface.len() > 0 && !(x.iface == "wasi:cli/run@0.2.0" && x.wit == "run") {
         let params: string[] = [];
         for p in wasm_ir.export_func_params(full, x.func_name) {
           params = params.append(p.type_name);
@@ -128,7 +128,7 @@ pub function wasm_component(full: ast.Module, sub: ircore.Sub, world: World): wi
     }
   }
   let c = wit_compose.compose_run_exports(tbody, stamped_core(watbin.wat_to_binary(core.wat), sub.switches), ap.asy, exports);
-  if (c.bytes.len() == 0) {
+  if c.bytes.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "fern: -target wasm32-wasi: " + world.name + " cannot take this program: " + c.refused };
   }
   return c;
@@ -144,19 +144,19 @@ function sig_refused(why: string): AsyncSig {
 
 function async_type(t: string, mem: bool): i32[] {
   let vt = wasm_ir.async_lift_valtype(t);
-  if (vt >= 0) {
+  if vt >= 0 {
     return [vt];
   }
-  if (!mem) {
+  if !mem {
     return [];
   }
-  if (t == "string") {
+  if t == "string" {
     return [115];
   }
-  if (wasm_ir.extern_byte_array_param(t) || wasm_ir.extern_array_param_supported(t)) {
+  if wasm_ir.extern_byte_array_param(t) || wasm_ir.extern_array_param_supported(t) {
     return [112, wasm_ir.async_lift_valtype(wasm_ir.list_elem(t))];
   }
-  if (wasm_ir.extern_tuple_param_supported(t)) {
+  if wasm_ir.extern_tuple_param_supported(t) {
     let n = wasm_ir.tuple_type_elem_count(t);
     let out: i32[] = [111, n];
     for i in 0..n {
@@ -168,17 +168,17 @@ function async_type(t: string, mem: bool): i32[] {
 }
 
 function flat_count(ct: i32[]): i32 {
-  if (ct[0] == 111) {
+  if ct[0] == 111 {
     return ct[1];
   }
-  if (ct[0] == 115 || ct[0] == 112) {
+  if ct[0] == 115 || ct[0] == 112 {
     return 2;
   }
   return 1;
 }
 
 function async_sig(f: ast.FuncDecl, role: string, mem: bool): AsyncSig {
-  if (f.receiver_type.len() > 0 || f.type_params.len() > 0) {
+  if f.receiver_type.len() > 0 || f.type_params.len() > 0 {
     return sig_refused("an " + role + " must be a free, non-generic function");
   }
   let names: string[] = [];
@@ -186,10 +186,10 @@ function async_sig(f: ast.FuncDecl, role: string, mem: bool): AsyncSig {
   let flat = 0;
   for p in f.params {
     let ct = async_type(p.type_name, mem);
-    if (ct.len() == 0) {
+    if ct.len() == 0 {
       return sig_refused("parameter " + p.name + " has type " + p.type_name + ", which an " + role + " cannot take yet");
     }
-    if (kebab(p.name).len() == 0) {
+    if kebab(p.name).len() == 0 {
       return sig_refused("parameter " + p.name + " has no kebab-case form for the component");
     }
     names = names.append(kebab(p.name));
@@ -197,9 +197,9 @@ function async_sig(f: ast.FuncDecl, role: string, mem: bool): AsyncSig {
     flat += flat_count(ct);
   }
   let rt: i32[] = [];
-  if (wasm_ir.returns_value(f.ret_type)) {
+  if wasm_ir.returns_value(f.ret_type) {
     rt = async_type(f.ret_type, mem);
-    if (rt.len() == 0 || rt[0] == 111) {
+    if rt.len() == 0 || rt[0] == 111 {
       return sig_refused("the result type " + f.ret_type + " is one an " + role + " cannot take yet");
     }
   }
@@ -211,10 +211,10 @@ function async_plan(full: ast.Module): AsyncPlan {
   for f in wasm_ir.async_exports(full) {
     let sg = async_sig(f, "async export", false);
     let name = kebab(f.name);
-    if (sg.refused.len() == 0 && name.len() == 0) {
+    if sg.refused.len() == 0 && name.len() == 0 {
       sg = sig_refused("the name has no kebab-case form for the component export");
     }
-    if (sg.refused.len() > 0) {
+    if sg.refused.len() > 0 {
       return plan_refused("async function " + f.name + ": " + sg.refused);
     }
     lifts = lifts.append(watbin.AsyncLift { name: name, core_name: f.name, param_names: sg.names, param_types: sg.types, result: sg.result });
@@ -222,10 +222,10 @@ function async_plan(full: ast.Module): AsyncPlan {
   let lowers: watbin.AsyncLower[] = [];
   for f in wasm_ir.async_imports(full) {
     let sg = with_streams(f, async_sig(f, "async import", true));
-    if (sg.refused.len() == 0 && sg.flat > 4) {
+    if sg.refused.len() == 0 && sg.flat > 4 {
       sg = sig_refused("its parameters flatten to more than four core values, which an async import cannot pass yet");
     }
-    if (sg.refused.len() > 0) {
+    if sg.refused.len() > 0 {
       return plan_refused("async import " + f.name + ": " + sg.refused);
     }
     lowers = lowers.append(watbin.AsyncLower { iface: f.import_iface, name: f.import_wit, param_names: sg.names, param_types: sg.types, result: sg.result });
@@ -234,19 +234,19 @@ function async_plan(full: ast.Module): AsyncPlan {
 }
 
 function with_streams(f: ast.FuncDecl, sg: AsyncSig): AsyncSig {
-  if (sg.refused.len() > 0) {
+  if sg.refused.len() > 0 {
     return sg;
   }
   for k in f.streams {
     let t = f.ret_type;
-    if (k >= 0) {
+    if k >= 0 {
       t = f.params[k].type_name;
     }
     let vt = wasm_ir.async_lift_valtype(wasm_ir.list_elem(t));
-    if (vt < 0) {
+    if vt < 0 {
       return sig_refused("a stream of " + t + " elements, which an async import cannot carry yet");
     }
-    if (k < 0) {
+    if k < 0 {
       sg = AsyncSig { ...sg, result: [102, 1, vt] };
     } else {
       sg = AsyncSig { ...sg, types: sg.types.with(k, [102, 1, vt]), flat: sg.flat - 1 };
@@ -263,21 +263,21 @@ function kebab(id: string): string {
   let out: u8[] = [];
   let word_start = true;
   for c in id {
-    if (c == 95) {
-      if (word_start) {
+    if c == 95 {
+      if word_start {
         return "";
       }
       out = out.append(45);
       word_start = true;
     } else {
-      if (!kebab_char(c, word_start)) {
+      if !kebab_char(c, word_start) {
         return "";
       }
       out = out.append(c);
       word_start = false;
     }
   }
-  if (word_start) {
+  if word_start {
     return "";
   }
   unsafe {
@@ -290,7 +290,7 @@ function kebab_char(c: u8, word_start: bool): bool {
 }
 
 function framed_component(core: i32[], shape: i32): i32[] {
-  return match (shape) {
+  return match shape {
     1 => watbin.component_full_io(core),
     2 => watbin.component_full_io_fs(core),
     3 => watbin.component_full_io_fs_write(core),

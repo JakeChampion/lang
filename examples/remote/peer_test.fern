@@ -29,7 +29,7 @@ function pump(own c: peer.Peer, own h: peer.Peer, want_client: i32, want_host: i
     to_client = to_client.concat(got_c);
     to_host = to_host.concat(got_h);
     let complete = c.open() && h.open() && to_client.len() >= want_client && to_host.len() >= want_host;
-    if (complete || c.ended() || h.ended()) {
+    if complete || c.ended() || h.ended() {
       break;
     }
     clock.sleep_millis(2i64);
@@ -38,7 +38,7 @@ function pump(own c: peer.Peer, own h: peer.Peer, want_client: i32, want_host: i
 }
 
 function cause(p: peer.Peer): string {
-  return match (p.error) {
+  return match p.error {
     Some(e) => e.message(),
     None => "none",
   };
@@ -61,11 +61,11 @@ function known_client(own l: link.Link, key: i32, host_key: [u8]): peer.Peer {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for k in 0..a.len() {
-    if (a[k] != b[k]) {
+    if a[k] != b[k] {
       return false;
     }
   }
@@ -106,7 +106,7 @@ function refused(own e: Ends, own listener: Socket): string {
   for _ in 0..2000 {
     let (next, _) = c.step();
     c = next;
-    if (c.ended()) {
+    if c.ended() {
       break;
     }
     clock.sleep_millis(2i64);
@@ -152,7 +152,7 @@ function test_a_first_record_that_is_not_a_greeting(): test.TestOutcome {
     raw = r;
     let (next, _) = h.step();
     h = next;
-    if (h.ended()) {
+    if h.ended() {
       break;
     }
     clock.sleep_millis(2i64);
@@ -184,7 +184,7 @@ function test_pictures_on_a_session(): test.TestOutcome {
   let (c0, _) = e.client.send(viewer.hello());
   let e1 = pump(c0, e.host, 0, 1);
   let empty: u8[] = [];
-  let hello = if (e1.to_host.len() == 1) { e1.to_host[0] } else { empty };
+  let hello = if e1.to_host.len() == 1 { e1.to_host[0] } else { empty };
   let (h, reply) = host.host(format, 24, 5 as u64, true).receive(hello);
   let hp = e1.host;
   for m in reply.messages {
@@ -202,7 +202,7 @@ function test_pictures_on_a_session(): test.TestOutcome {
     };
     h = h1;
     let (sent, ok) = hp.send(message);
-    let step = pump(cp, sent, if (n == 0) { 3 } else { 1 }, 0);
+    let step = pump(cp, sent, if n == 0 { 3 } else { 1 }, 0);
     cp = step.client;
     hp = step.host;
     for m in step.to_client {
@@ -210,7 +210,7 @@ function test_pictures_on_a_session(): test.TestOutcome {
       v = next;
       arrived += 1;
     }
-    if (!ok || v.pixels != source.picture(format, n)) {
+    if !ok || v.pixels != source.picture(format, n) {
       problem = "picture " + n.to_string();
       break;
     }

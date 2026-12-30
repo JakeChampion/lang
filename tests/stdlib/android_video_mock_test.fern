@@ -39,9 +39,9 @@ function rejected_formats(d: video.Decoder): i32 {
       return 104;
     };
     output_format(item.width, item.height, item.right, item.bottom);
-    match (d.output(0i64)) {
+    match d.output(0i64) {
       Err(error) => {
-        if (error != item.error) {
+        if error != item.error {
           return 105;
         }
       },
@@ -49,7 +49,7 @@ function rejected_formats(d: video.Decoder): i32 {
         return 106;
       }
     }
-    if (live() != 1 || released() != 0) {
+    if live() != 1 || released() != 0 {
       return 107;
     }
   }
@@ -61,7 +61,7 @@ function exact_format(d: video.Decoder): i32 {
   let Ok(video.FormatChanged(exact)) = d.output(0i64) else {
     return 102;
   };
-  if (exact.width != 8 || exact.height != 16 || exact.crop_right != 7 || exact.crop_bottom != 15) {
+  if exact.width != 8 || exact.height != 16 || exact.crop_right != 7 || exact.crop_bottom != 15 {
     return 103;
   }
   return 0;
@@ -74,17 +74,17 @@ function output_limits(config: video.Config, limits: frame.Limits): i32 {
       return 101;
     };
     let exact = exact_format(d);
-    if (exact != 0) {
+    if exact != 0 {
       return exact;
     }
     let result = rejected_formats(d);
-    if (result != 0) {
+    if result != 0 {
       return result;
     }
     let Ok(_) = d.close() else {
       return 108;
     };
-    if (live() != 0) {
+    if live() != 0 {
       return 109;
     }
   }
@@ -92,13 +92,13 @@ function output_limits(config: video.Config, limits: frame.Limits): i32 {
 }
 
 function fields_match(f: video.OutputFormat, full: bool): bool {
-  return f.width == 16 && f.height == 8 && f.crop_left == 2 && f.crop_top == (if (full) { 1 } else { 0 }) && f.crop_right == 13 && f.crop_bottom == (if (full) { 6 } else { 7 }) && f.color_standard == 1 && f.color_range == (if (full) { 2 } else { 0 }) && f.color_transfer == (if (full) { 3 } else { 0 }) && f.stride == (if (full) { 32 } else { 16 }) && f.slice_height == (if (full) { 10 } else { 8 }) && f.color_format == (if (full) { 19 } else { 0 });
+  return f.width == 16 && f.height == 8 && f.crop_left == 2 && f.crop_top == (if full { 1 } else { 0 }) && f.crop_right == 13 && f.crop_bottom == (if full { 6 } else { 7 }) && f.color_standard == 1 && f.color_range == (if full { 2 } else { 0 }) && f.color_transfer == (if full { 3 } else { 0 }) && f.stride == (if full { 32 } else { 16 }) && f.slice_height == (if full { 10 } else { 8 }) && f.color_format == (if full { 19 } else { 0 });
 }
 
 function format_fields(config: video.Config, limits: frame.Limits): i32 {
   for full in [false, true] {
     mode(10);
-    output_fields(if (full) { 1 } else { 2 });
+    output_fields(if full { 1 } else { 2 });
     let Ok(d) = video.open_named(config, 123 as usize, "c2.vendor.avc.decoder", limits) else {
       return 181;
     };
@@ -117,12 +117,12 @@ function format_fields(config: video.Config, limits: frame.Limits): i32 {
       let Ok(video.FormatChanged(f)) = d.output(0i64) else {
         return 184;
       };
-      if (!fields_match(f, full) || live() != 1) {
+      if !fields_match(f, full) || live() != 1 {
         return 185;
       }
       unsafe {
         for i in 4..32 {
-          if (__load_u8(d.scratch + i as usize) != 165) {
+          if __load_u8(d.scratch + i as usize) != 165 {
             return 186;
           }
         }
@@ -131,7 +131,7 @@ function format_fields(config: video.Config, limits: frame.Limits): i32 {
     let Ok(_) = d.close() else {
       return 187;
     };
-    if (live() != 0) {
+    if live() != 0 {
       return 188;
     }
   }
@@ -143,18 +143,18 @@ function main(): i32 {
   let limits = frame.Limits { max_pixels: 128, max_packet_bytes: 64 };
   for failure in 1..5 {
     mode(failure);
-    match (video.open(config, 123 as usize, limits)) {
+    match video.open(config, 123 as usize, limits) {
       Err(_) => {},
       _ => {
         return 1;
       }
     }
-    if (live() != 0) {
+    if live() != 0 {
       return 2;
     }
   }
   mode(0);
-  match (video.open(config, 0 as usize, limits)) {
+  match video.open(config, 0 as usize, limits) {
     Err(frame.Header) => {},
     _ => {
       return 3;
@@ -163,13 +163,13 @@ function main(): i32 {
   let Ok(d) = video.open(config, 123 as usize, limits) else {
     return 4;
   };
-  match (d.input(0i64)) {
+  match d.input(0i64) {
     Ok(None()) => {},
     _ => {
       return 5;
     }
   }
-  match (d.input(-1i64)) {
+  match d.input(-1i64) {
     Err(frame.Header) => {},
     _ => {
       return 6;
@@ -178,19 +178,19 @@ function main(): i32 {
   let Ok(Some(slot)) = d.input(100i64) else {
     return 7;
   };
-  if (slot.index != 3 || slot.capacity != 8) {
+  if slot.index != 3 || slot.capacity != 8 {
     return 8;
   }
-  match (d.submit(slot, [0, 1, 2, 3, 4, 5, 6, 7, 8], 0i64, 0u32)) {
+  match d.submit(slot, [0, 1, 2, 3, 4, 5, 6, 7, 8], 0i64, 0u32) {
     Err(frame.Buffer) => {},
     _ => {
       return 9;
     }
   }
-  if (queued() != 0) {
+  if queued() != 0 {
     return 10;
   }
-  match (d.submit(slot, [1], -1i64, 0u32)) {
+  match d.submit(slot, [1], -1i64, 0u32) {
     Err(frame.Header) => {},
     _ => {
       return 11;
@@ -199,7 +199,7 @@ function main(): i32 {
   let Ok(_) = d.submit(slot, [1, 2, 3], 123456i64, video.FLAG_KEY_FRAME) else {
     return 12;
   };
-  if (queued() != 1) {
+  if queued() != 1 {
     return 13;
   }
   let Ok(Some(eos)) = d.input(1i64) else {
@@ -208,7 +208,7 @@ function main(): i32 {
   let Ok(_) = d.submit(eos, [], 123456i64, video.FLAG_END_OF_STREAM) else {
     return 15;
   };
-  match (d.output(0i64)) {
+  match d.output(0i64) {
     Ok(video.Retry) => {},
     _ => {
       return 16;
@@ -217,10 +217,10 @@ function main(): i32 {
   let Ok(video.FormatChanged(format)) = d.output(0i64) else {
     return 17;
   };
-  if (format.width != 16 || format.height != 8 || format.crop_left != 2 || format.crop_right != 13 || format.crop_top != 0 || format.crop_bottom != 7 || format.color_standard != 1 || format.color_range != 0) {
+  if format.width != 16 || format.height != 8 || format.crop_left != 2 || format.crop_right != 13 || format.crop_top != 0 || format.crop_bottom != 7 || format.color_standard != 1 || format.color_range != 0 {
     return 18;
   }
-  match (d.output(0i64)) {
+  match d.output(0i64) {
     Ok(video.BuffersChanged) => {},
     _ => {
       return 19;
@@ -229,7 +229,7 @@ function main(): i32 {
   let Ok(video.Buffer(buffer)) = d.output(0i64) else {
     return 20;
   };
-  if (buffer.index != 2 || buffer.offset != 7 || buffer.size != 99 || buffer.presentation_time_us != 123456i64 || buffer.flags != video.FLAG_END_OF_STREAM) {
+  if buffer.index != 2 || buffer.offset != 7 || buffer.size != 99 || buffer.presentation_time_us != 123456i64 || buffer.flags != video.FLAG_END_OF_STREAM {
     return 21;
   }
   let Ok(_) = d.release(buffer, false) else {
@@ -241,13 +241,13 @@ function main(): i32 {
   let Ok(_) = d.release_at(next, 9876543210i64) else {
     return 24;
   };
-  if (released() != 2) {
+  if released() != 2 {
     return 25;
   }
   let Ok(_) = d.flush() else {
     return 26;
   };
-  match (d.output(0i64)) {
+  match d.output(0i64) {
     Ok(video.Retry) => {},
     _ => {
       return 27;
@@ -256,24 +256,24 @@ function main(): i32 {
   let Ok(_) = d.close() else {
     return 28;
   };
-  if (live() != 0) {
+  if live() != 0 {
     return 29;
   }
   mode(5);
   let Ok(last) = video.open(config, 123 as usize, limits) else {
     return 30;
   };
-  match (last.close()) {
+  match last.close() {
     Err(frame.Platform) => {},
     _ => {
       return 31;
     }
   }
-  if (live() != 0) {
+  if live() != 0 {
     return 32;
   }
   let checked = output_limits(config, limits);
-  if (checked != 0) {
+  if checked != 0 {
     return checked;
   }
   return format_fields(config, limits);

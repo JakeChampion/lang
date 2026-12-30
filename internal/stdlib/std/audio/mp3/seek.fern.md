@@ -44,17 +44,17 @@ function frame_matches(h: header.Header, track: mp3.Track, size: i32): bool {
 function total(track: mp3.Track, count: i32, size: i32): Result[i64, pcm.AudioError] {
   let raw_frames = count as i64 * (size as i64);
   let removed = track.skip_frames as i64 + track.padding_frames as i64;
-  if (count == 0 || removed > raw_frames) {
+  if count == 0 || removed > raw_frames {
     return Err(pcm.Header);
   }
-  if (track.declared_frames != 0u32 && track.declared_frames != count as u32) {
+  if track.declared_frames != 0u32 && track.declared_frames != count as u32 {
     return Err(pcm.Header);
   }
   return Ok(raw_frames - removed);
 }
 
 pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError] {
-  if (limits.max_entries < 1) {
+  if limits.max_entries < 1 {
     return Err(pcm.Limit);
   }
   let track = mp3.inspect_track(input, limits.audio)?;
@@ -62,15 +62,15 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
   let offsets: i32[] = [];
   let at = track.data_offset;
   let free_bytes = track.free_bytes;
-  while (at < track.data_end) {
+  while at < track.data_end {
     let h = mp3.inspect_cached(input, at, free_bytes, limits.audio)?;
-    if (!frame_matches(h, track, first.frames)) {
+    if !frame_matches(h, track, first.frames) {
       return Err(pcm.Unsupported);
     }
-    if (h.bytes > track.data_end - at) {
+    if h.bytes > track.data_end - at {
       return Err(pcm.Truncated);
     }
-    if (offsets.len() >= limits.max_entries) {
+    if offsets.len() >= limits.max_entries {
       return Err(pcm.Limit);
     }
     offsets = offsets.append(at);
@@ -84,7 +84,7 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
 pub function reader(own index: Index): Cursor {
   let target = index.track.skip_frames as i64;
   let codec = mp3.decoder();
-  if (index.track.free_bytes > 0) {
+  if index.track.free_bytes > 0 {
     codec = mp3.Decoder { ...codec, free_bytes: index.track.free_bytes };
   }
   return Cursor { index: index, codec: codec, entry: 0, target: target };
@@ -93,13 +93,13 @@ pub function reader(own index: Index): Cursor {
 function warmup(input: [u8], index: Index, entry: i32): Result[i32, pcm.AudioError] {
   // Two complete frames settle the hybrid overlap and synthesis history.
   // Before those frames, restore the maximum Layer III reservoir of 511 bytes.
-  let start = if (entry > 2) { entry - 2 } else { 0 };
+  let start = if entry > 2 { entry - 2 } else { 0 };
   let bytes = 0;
-  while (start > 0 && bytes < 511) {
+  while start > 0 && bytes < 511 {
     start -= 1;
     let h = mp3.inspect_cached(input, index.offsets[start], index.track.free_bytes, index.limits.audio)?;
-    let payload = h.bytes - 4 - (if (h.crc) { 2 } else { 0 }) - header.side_bytes(h);
-    if (payload < 0) {
+    let payload = h.bytes - 4 - (if h.crc { 2 } else { 0 }) - header.side_bytes(h);
+    if payload < 0 {
       return Err(pcm.Header);
     }
     bytes += payload;
@@ -108,13 +108,13 @@ function warmup(input: [u8], index: Index, entry: i32): Result[i32, pcm.AudioErr
 }
 
 pub function (own r: Cursor) seek(input: [u8], position: i64): Result[Cursor, pcm.AudioError] {
-  if (input.len() != r.index.input_bytes || position < 0i64 || position > r.index.frames) {
+  if input.len() != r.index.input_bytes || position < 0i64 || position > r.index.frames {
     return Err(pcm.Header);
   }
   let target = position + r.index.track.skip_frames as i64;
-  let entry = if (position == r.index.frames) { r.index.offsets.len() } else { warmup(input, r.index, (target / (r.index.frame_size as i64)) as i32)? };
+  let entry = if position == r.index.frames { r.index.offsets.len() } else { warmup(input, r.index, (target / (r.index.frame_size as i64)) as i32)? };
   let codec = r.codec.reset();
-  if (r.index.track.free_bytes > 0) {
+  if r.index.track.free_bytes > 0 {
     codec = mp3.Decoder { ...codec, free_bytes: r.index.track.free_bytes };
   }
   return Ok(Cursor { index: r.index, codec: codec, entry: entry, target: target });
@@ -131,29 +131,29 @@ function crop(samples: [f32], start: i32, end: i32): f32[] {
 function output(own frame: mp3.Frame, begin: i64, start: i64, end: i64, skip: i64): Audio {
   let first = (start - begin) as i32 * frame.channels;
   let last = (end - begin) as i32 * frame.channels;
-  let samples = if (first == 0 && last == frame.samples.len()) { frame.samples } else { crop(frame.samples, first, last) };
+  let samples = if first == 0 && last == frame.samples.len() { frame.samples } else { crop(frame.samples, first, last) };
   return Audio { sample_rate: frame.sample_rate, channels: frame.channels, position: start - skip, frames: (end - start) as i32, samples: samples };
 }
 
 pub function (own r: Cursor) next(input: [u8]): Result[(Cursor, Option[Audio]), pcm.AudioError] {
   let Cursor { index, codec, entry, target } = r;
-  if (input.len() != index.input_bytes) {
+  if input.len() != index.input_bytes {
     return Err(pcm.Header);
   }
   let limit = index.track.skip_frames as i64 + index.frames;
-  while (entry < index.offsets.len()) {
+  while entry < index.offsets.len() {
     let begin = entry as i64 * (index.frame_size as i64);
-    if (begin >= limit) {
+    if begin >= limit {
       break;
     }
     let (next_codec, result) = codec.decode_frame(input, index.offsets[entry], index.limits.audio);
     codec = next_codec;
     let frame = result?;
     entry += 1;
-    let end = if (begin + index.frame_size as i64 > limit) { limit } else { begin + index.frame_size as i64 };
-    let start = if (begin < target) { target } else { begin };
-    if (start < end) {
-      if (frame.needs_history || frame.frames != index.frame_size) {
+    let end = if begin + index.frame_size as i64 > limit { limit } else { begin + index.frame_size as i64 };
+    let start = if begin < target { target } else { begin };
+    if start < end {
+      if frame.needs_history || frame.frames != index.frame_size {
         return Err(pcm.Header);
       }
       let audio = output(frame, begin, start, end, index.track.skip_frames as i64);

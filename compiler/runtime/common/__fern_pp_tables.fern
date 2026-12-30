@@ -2,18 +2,18 @@ function __fern_pp_tables(base: usize, out: usize, buf: usize): () {
   let count: usize = __load_i64(base) as usize;
   let last: usize = 0;
   let r: usize = 0;
-  while (r < count) {
+  while r < count {
     last += __load_i64(base + 160 + r * 528) as usize;
     r += 1;
   }
   let name: usize = 9;
   let id: usize = 1;
   let i: usize = 0;
-  while (i < count) {
+  while i < count {
     let row: usize = base + 160 + i * 528;
     let depth: usize = __load_i64(row) as usize;
     let k: usize = 0;
-    while (k < depth) {
+    while k < depth {
       __fern_pp_location(out, buf, id, __load_i64(row + 16 + k * 8) as usize, base, last);
       __fern_pp_function(out, buf, id, name);
       id = id + 1;

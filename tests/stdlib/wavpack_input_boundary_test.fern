@@ -10,7 +10,7 @@ import "aac_kernel_check" as ref;
 
 function fixture(name: string): Result[u8[], string] {
   for vector in wavpack_smoke_vectors.all() {
-    if (vector.name == name) {
+    if vector.name == name {
       return ref.unpack(vector.encoded);
     }
   }
@@ -26,7 +26,7 @@ function drain(bytes: u8[], configured: input.Limits): Result[input.Summary, sou
   let state = input.create(configured)?;
   let read = wavpack_input_check.bytes_reader(bytes, cell_new(0), cell_new(0), true);
   let output: i32[] = [];
-  while (true) {
+  while true {
     let input.Progress { state: next, event, samples } = state.next_into_with(read, output)?;
     if let input.Output(input.End(summary)) = event {
       return Ok(summary);
@@ -100,11 +100,11 @@ function streamed_artwork(): test.TestOutcome {
   let Ok(summary) = drain(tagged, limits()) else {
     return test.fail("bounded artwork");
   };
-  if (summary.frames != 35i64 || summary.bytes_read != tagged.len() as i64) {
+  if summary.frames != 35i64 || summary.bytes_read != tagged.len() as i64 {
     return test.fail("artwork extent");
   }
   let constrained = input.Limits { ...limits(), max_metadata_bytes: 32768i64 };
-  return match (drain(tagged, constrained)) { Err(source.ReadAudio(pcm.Limit)) => test.pass(), _ => test.fail("metadata byte budget") };
+  return match drain(tagged, constrained) { Err(source.ReadAudio(pcm.Limit)) => test.pass(), _ => test.fail("metadata byte budget") };
 }
 
 function io_error(): test.TestOutcome {
@@ -112,7 +112,7 @@ function io_error(): test.TestOutcome {
     return test.fail("create");
   };
   let read = (_: i32): Result[u8[], IoError] => Err(IoError.Interrupted);
-  return match (state.step_into_with(read, [])) { Err(source.ReadIo(IoError.Interrupted)) => test.pass(), _ => test.fail("I/O error category") };
+  return match state.step_into_with(read, []) { Err(source.ReadIo(IoError.Interrupted)) => test.pass(), _ => test.fail("I/O error category") };
 }
 
 function budgets(): test.TestOutcome {
