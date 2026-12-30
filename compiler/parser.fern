@@ -5589,9 +5589,9 @@ pub function struct_record_value_body(m: ast.StmtMatch): ast.Stmt[] {
   return [astbuild.s_var(value, "", value_placeholder()), lower_struct_record_match(m, value), astbuild.s_return(astbuild.e_ident(value))];
 }
 
-pub function struct_record_head(m: ast.StmtMatch): string {
+pub function struct_record_head(arms: ast.MatchArm[]): string {
   let name = "";
-  for arm in m.arms {
+  for arm in arms {
     if let ast.PatVariant(pv) = arm.pattern {
       if !ast.is_record_pattern(pv) || name.len() > 0 && name != pv.type_name {
         return "";
@@ -12566,6 +12566,11 @@ function dl_itoa(n: i32): string {
     x /= 10;
   }
   return s;
+}
+
+// True for the local that holds the subject of a match with nested patterns.
+pub function is_nested_match_subject(name: string): bool {
+  return name.starts_with("__na") && name.ends_with("_s");
 }
 
 // True for the local that holds the subject of a match on a struct pattern.
