@@ -1,2 +1,2 @@
 E051
-argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
+argument to owned parameter must be an owned value, and the call that gives it can return a value that it does not own. A value of "Handle" is not a copy, because the method "close" takes an `own` receiver: declare the record `@value` if each value is plain data
