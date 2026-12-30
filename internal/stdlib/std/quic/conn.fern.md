@@ -85,9 +85,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<25 function (c: Conn) __retry_held(now: i64): Conn>>
 
-<<26 function (c: Conn) __frame(f: frames.Frame, space: i32, now: i64): Conn>>
+<<26 function (c: Conn) __frame(f: frames.Frame, space: recovery.PacketSpace, now: i64): Conn>>
 
-<<27 function (c: Conn) __discard(space: i32): Conn>>
+<<27 function (c: Conn) __discard(space: recovery.PacketSpace): Conn>>
 
 <<28 function (c: Conn) __tls_question(e: handshake.Event, now: i64): Conn>>
 
@@ -97,9 +97,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<31 struct Plan>>
 
-<<32 function __no_plan(space: i32): Plan>>
+<<32 function __no_plan(space: recovery.PacketSpace): Plan>>
 
-<<33 function (c: Conn) __crypto_out(space: i32, room: i32): Conn>>
+<<33 function (c: Conn) __crypto_out(space: recovery.PacketSpace, room: i32): Conn>>
 
 <<34 function (c: Conn) __seal(planned: i32, now: i64): Conn>>
 
@@ -308,7 +308,7 @@ pub struct Conn {
   received_bytes: i64,
   sent_bytes: i64,
   handshake_done_pending: bool,
-  probes: i32[],
+  probes: recovery.PacketSpace[],
   pending: frames.Frame[],
   reader: frames.Reader,
   held: u8[][],
@@ -421,7 +421,7 @@ function __tls_server_config(c: Config, chain: u8[][], schemes: i32[], params_by
 
 function __base(c: Config, server: bool, scid: u8[], dcid: u8[], odcid: u8[], now: i64): Conn {
   let r = recovery.new(c.max_datagram, server).with_max_ack_delay(time.duration_millis(25));
-  return Conn { config: c, server: server, tls: TlsNone, spaces: [__space(), __space(), __space()], recovery: r, scid: scid, dcid: dcid, odcid: odcid, retry_scid: None, token: [], peer_seen: false, peer_params: None, reset_token: [], state: Handshaking, close: None, close_pending: false, close_until: 0 as i64, idle_until: now + c.params.max_idle_timeout * 1000000, validated: !server, plans: [__no_plan(0), __no_plan(1), __no_plan(2)], reader: frames.reader(), received_bytes: 0 as i64, sent_bytes: 0 as i64, handshake_done_pending: false, probes: [], pending: [], held: [], streams: streams.table(server, c.params), events: [], out: [], key_phase: false, key_next_send: None, key_next_recv: None, key_previous_recv: None, key_first_recv: 0 as i64, key_previous_max: -1i64, key_first_sent: 0 as i64, key_unacked: false, key_awaiting_peer: false, key_generate_at: 0 as i64, key_discard_at: 0 as i64, key_sent: 0 as i64, failed_auth: 0 as i64, wall_offset: 0 as i64, cid_secret: [], local_cids: [Cid { seq: 0 as i64, id: scid, token: [] }], local_next: 1 as i64, remote_cids: [], dcid_seq: 0 as i64, retire_prior: 0 as i64, cids_version: 0 as i64, on_dcid: [], accepted: 0 as i64, path: [], probe: None, ecn_in: 0, held_ecn: [], ecn_failed: false, ticket_entropy: [], tickets: [], zero_rtt: false, early_recv: None, early_streams: [] };
+  return Conn { config: c, server: server, tls: TlsNone, spaces: [__space(), __space(), __space()], recovery: r, scid: scid, dcid: dcid, odcid: odcid, retry_scid: None, token: [], peer_seen: false, peer_params: None, reset_token: [], state: Handshaking, close: None, close_pending: false, close_until: 0 as i64, idle_until: now + c.params.max_idle_timeout * 1000000, validated: !server, plans: [__no_plan(recovery.InitialSpace), __no_plan(recovery.HandshakeSpace), __no_plan(recovery.ApplicationSpace)], reader: frames.reader(), received_bytes: 0 as i64, sent_bytes: 0 as i64, handshake_done_pending: false, probes: [], pending: [], held: [], streams: streams.table(server, c.params), events: [], out: [], key_phase: false, key_next_send: None, key_next_recv: None, key_previous_recv: None, key_first_recv: 0 as i64, key_previous_max: -1i64, key_first_sent: 0 as i64, key_unacked: false, key_awaiting_peer: false, key_generate_at: 0 as i64, key_discard_at: 0 as i64, key_sent: 0 as i64, failed_auth: 0 as i64, wall_offset: 0 as i64, cid_secret: [], local_cids: [Cid { seq: 0 as i64, id: scid, token: [] }], local_next: 1 as i64, remote_cids: [], dcid_seq: 0 as i64, retire_prior: 0 as i64, cids_version: 0 as i64, on_dcid: [], accepted: 0 as i64, path: [], probe: None, ecn_in: 0, held_ecn: [], ecn_failed: false, ticket_entropy: [], tickets: [], zero_rtt: false, early_recv: None, early_streams: [] };
 }
 ```
 
@@ -602,9 +602,9 @@ pub function invalid_token(first: packet.Header): u8[] {
 ```fern
 <<10 function (c: Conn) __initial_keys(dcid: [u8]): Conn>>=
 function (c: Conn) __initial_keys(dcid: [u8]): Conn {
-  let s = c.spaces[recovery.INITIAL];
+  let s = c.spaces[recovery.InitialSpace.index()];
   s = Space { ...s, send: Some(packet.initial_keys(dcid, !c.server)), recv: Some(packet.initial_keys(dcid, c.server)) };
-  return Conn { ...c, spaces: c.spaces.with(recovery.INITIAL, s) };
+  return Conn { ...c, spaces: c.spaces.with(recovery.InitialSpace.index(), s) };
 }
 ```
 
@@ -673,7 +673,7 @@ pub function (c: Conn) retried(): bool {
 }
 
 pub function (c: Conn) confirmed(): bool {
-  return c.state == Established && c.spaces[recovery.HANDSHAKE].discarded;
+  return c.state == Established && c.spaces[recovery.HandshakeSpace.index()].discarded;
 }
 
 pub function (c: Conn) done(): bool {
@@ -823,7 +823,7 @@ function (c: Conn) __app_ready(): bool {
   if (c.state == Established || c.zero_rtt) {
     return true;
   }
-  return c.server && c.state == Handshaking && c.early_recv.is_some() && c.spaces[recovery.APPLICATION].send.is_some();
+  return c.server && c.state == Handshaking && c.early_recv.is_some() && c.spaces[recovery.ApplicationSpace.index()].send.is_some();
 }
 
 pub function (c: Conn) blocked_open(uni: bool): Conn {
@@ -914,7 +914,7 @@ function (c: Conn) __close(code: i64, reason: string, app: bool, now: i64): Conn
     return c;
   }
   let why = Close { code: code, frame_type: 0 as i64, reason: reason, app: app, remote: false };
-  return Conn { ...c, state: Closing, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: c.events.append(Closed(why)) };
+  return Conn { ...c, state: Closing, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace), events: c.events.append(Closed(why)) };
 }
 ```
 
@@ -927,7 +927,7 @@ function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64):
     return c;
   }
   let why = Close { code: code, frame_type: frame_type, reason: reason, app: false, remote: false };
-  return Conn { ...c, state: Closing, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: c.events.append(Closed(why)) };
+  return Conn { ...c, state: Closing, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace), events: c.events.append(Closed(why)) };
 }
 
 function (c: Conn) __drain(why: Close, now: i64): Conn {
@@ -938,7 +938,7 @@ function (c: Conn) __drain(why: Close, now: i64): Conn {
   if (!c.state.ending()) {
     events = events.append(Closed(why));
   }
-  return Conn { ...c, state: Draining, close: Some(why), close_pending: false, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: events };
+  return Conn { ...c, state: Draining, close: Some(why), close_pending: false, close_until: now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace), events: events };
 }
 ```
 
@@ -979,8 +979,8 @@ function (c: Conn) __tick(now: i64): Conn {
   let lost = cur.recovery.lost;
   let probe = cur.recovery.probe;
   let after = Conn { ...cur, recovery: cur.recovery.outcome_taken() }.__requeue(lost);
-  if (probe >= 0) {
-    after = Conn { ...after, probes: after.probes.append(probe) };
+  if let Some(space) = probe {
+    after = Conn { ...after, probes: after.probes.append(space) };
   }
   return after;
 }
@@ -1010,7 +1010,7 @@ function (c: Conn) __update_keys(now: i64): Result[Conn, string] {
   if (c.state != Established || !c.recovery.handshake_confirmed) {
     return Err("quic: key update before handshake confirmation");
   }
-  if (c.key_awaiting_peer || c.key_unacked || c.recovery.spaces[recovery.APPLICATION].largest_acked < c.key_first_sent) {
+  if (c.key_awaiting_peer || c.key_unacked || c.recovery.spaces[recovery.ApplicationSpace.index()].largest_acked < c.key_first_sent) {
     return Err("quic: current key phase is not acknowledged");
   }
   let Some(send) = c.key_next_send else {
@@ -1028,13 +1028,13 @@ function (c: Conn) __update_keys(now: i64): Result[Conn, string] {
 ```fern
 <<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool)...>>=
 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool): Conn {
-  let s = c.spaces[recovery.APPLICATION];
-  let pto = c.recovery.pto_ns(recovery.APPLICATION);
+  let s = c.spaces[recovery.ApplicationSpace.index()];
+  let pto = c.recovery.pto_ns(recovery.ApplicationSpace);
   let discard = 0;
   if (remote) {
     discard = now + 3 * pto;
   }
-  return Conn { ...c, spaces: c.spaces.with(recovery.APPLICATION, Space { ...s, send: Some(send), recv: Some(recv) }), key_phase: !c.key_phase, key_previous_recv: s.recv, key_previous_max: s.largest_recv, key_first_recv: pn, key_first_sent: s.next_pn, key_next_send: None, key_next_recv: None, key_unacked: remote, key_awaiting_peer: !remote, key_generate_at: now + pto, key_discard_at: discard, key_sent: 0 as i64 };
+  return Conn { ...c, spaces: c.spaces.with(recovery.ApplicationSpace.index(), Space { ...s, send: Some(send), recv: Some(recv) }), key_phase: !c.key_phase, key_previous_recv: s.recv, key_previous_max: s.largest_recv, key_first_recv: pn, key_first_sent: s.next_pn, key_next_send: None, key_next_recv: None, key_unacked: remote, key_awaiting_peer: !remote, key_generate_at: now + pto, key_discard_at: discard, key_sent: 0 as i64 };
 }
 
 function (c: Conn) __key_timers(now: i64): Conn {
@@ -1045,8 +1045,8 @@ function (c: Conn) __key_timers(now: i64): Conn {
   if (cur.key_generate_at > 0 && now >= cur.key_generate_at) {
     cur = Conn { ...cur, key_generate_at: 0 as i64 };
     if (cur.state == Established) {
-      if let Some(send) = cur.spaces[recovery.APPLICATION].send {
-        if let Some(recv) = cur.spaces[recovery.APPLICATION].recv {
+      if let Some(send) = cur.spaces[recovery.ApplicationSpace.index()].send {
+        if let Some(recv) = cur.spaces[recovery.ApplicationSpace.index()].recv {
           cur = Conn { ...cur, key_next_send: Some(send.updated()), key_next_recv: Some(recv.updated()) };
         }
       }
@@ -1085,7 +1085,7 @@ function (c: Conn) __key_authenticated(o: packet.Opened, generation: i32, now: i
     return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "key update before next keys are available", now);
   }
   if (generation == 1) {
-    if (!c.recovery.handshake_confirmed || c.key_unacked || o.pn <= c.spaces[recovery.APPLICATION].largest_recv) {
+    if (!c.recovery.handshake_confirmed || c.key_unacked || o.pn <= c.spaces[recovery.ApplicationSpace.index()].largest_recv) {
       return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "premature or nonmonotonic key update", now);
     }
     let Some(send) = c.key_next_send else {
@@ -1109,7 +1109,7 @@ function (c: Conn) __key_current(pn: i64, now: i64): Conn {
     }
     let discard = c.key_discard_at;
     if (c.key_awaiting_peer) {
-      discard = now + 3 * c.recovery.pto_ns(recovery.APPLICATION);
+      discard = now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace);
     }
     return Conn { ...c, key_first_recv: pn, key_awaiting_peer: false, key_discard_at: discard };
   }
@@ -1199,13 +1199,13 @@ function (c: Conn) __packet(datagram: [u8], h: packet.Header, now: i64): Conn {
       return c.__retry(datagram, h, now);
     },
     packet.Initial => {
-      return c.__protected(datagram, h, recovery.INITIAL, frames.IN_INITIAL, now);
+      return c.__protected(datagram, h, recovery.InitialSpace, frames.InitialPacket, now);
     },
     packet.Handshake => {
-      return c.__protected(datagram, h, recovery.HANDSHAKE, frames.IN_HANDSHAKE, now);
+      return c.__protected(datagram, h, recovery.HandshakeSpace, frames.HandshakePacket, now);
     },
     packet.OneRtt => {
-      return c.__protected(datagram, h, recovery.APPLICATION, frames.IN_ONE_RTT, now);
+      return c.__protected(datagram, h, recovery.ApplicationSpace, frames.OneRttPacket, now);
     },
     packet.ZeroRtt => {
       return c.__zero_rtt(datagram, h, now);
@@ -1225,9 +1225,9 @@ function (c: Conn) __zero_rtt(datagram: [u8], h: packet.Header, now: i64): Conn 
   if (!c.server || !c.__ours(h)) {
     return c;
   }
-  match (packet.open(datagram, h, keys, c.spaces[recovery.APPLICATION].largest_recv)) {
+  match (packet.open(datagram, h, keys, c.spaces[recovery.ApplicationSpace.index()].largest_recv)) {
     Ok(o) => {
-      return c.__opened(h, o, recovery.APPLICATION, frames.IN_ZERO_RTT, now);
+      return c.__opened(h, o, recovery.ApplicationSpace, frames.ZeroRttPacket, now);
     },
     Err(_) => {
       return c;
@@ -1249,9 +1249,9 @@ function (c: Conn) __retry(datagram: [u8], h: packet.Header, now: i64): Conn {
   if (c.server || c.peer_seen || c.retry_scid.is_some() || __same(h.scid, c.dcid) || !packet.retry_valid(datagram[h.at:h.end], c.odcid)) {
     return c;
   }
-  let fresh = Conn { ...c, dcid: h.scid, retry_scid: Some(h.scid), token: h.token, recovery: c.recovery.discard(recovery.INITIAL) }.__initial_keys(h.scid);
-  let s = fresh.spaces[recovery.INITIAL];
-  return Conn { ...fresh, spaces: fresh.spaces.with(recovery.INITIAL, Space { ...s, crypto_sent: 0 as i64, crypto_lost: [] }) };
+  let fresh = Conn { ...c, dcid: h.scid, retry_scid: Some(h.scid), token: h.token, recovery: c.recovery.discard(recovery.InitialSpace) }.__initial_keys(h.scid);
+  let s = fresh.spaces[recovery.InitialSpace.index()];
+  return Conn { ...fresh, spaces: fresh.spaces.with(recovery.InitialSpace.index(), Space { ...s, crypto_sent: 0 as i64, crypto_lost: [] }) };
 }
 
 // __ours is whether a datagram names this connection: one of the IDs this
@@ -1272,15 +1272,15 @@ function (c: Conn) __ours(h: packet.Header): bool {
   return __same(h.dcid, c.odcid);
 }
 
-function (c: Conn) __protected(datagram: [u8], h: packet.Header, space: i32, kind: i32, now: i64): Conn {
-  let s = c.spaces[space];
+function (c: Conn) __protected(datagram: [u8], h: packet.Header, space: recovery.PacketSpace, kind: frames.PacketType, now: i64): Conn {
+  let s = c.spaces[space.index()];
   if (s.discarded || !c.__ours(h)) {
     return c;
   }
   let Some(keys) = s.recv else {
     return c.__hold(datagram[h.at:h.end]);
   };
-  if (space == recovery.APPLICATION) {
+  if (space == recovery.ApplicationSpace) {
     return c.__protected_application(datagram, h, keys, now);
   }
   match (packet.open(datagram, h, keys, s.largest_recv)) {
@@ -1294,20 +1294,20 @@ function (c: Conn) __protected(datagram: [u8], h: packet.Header, space: i32, kin
 }
 
 function (c: Conn) __protected_application(datagram: [u8], h: packet.Header, keys: packet.Keys, now: i64): Conn {
-  let Ok(u) = packet.unprotect(datagram, h, keys, c.spaces[recovery.APPLICATION].largest_recv) else {
+  let Ok(u) = packet.unprotect(datagram, h, keys, c.spaces[recovery.ApplicationSpace.index()].largest_recv) else {
     return c.__maybe_reset(datagram, h, now);
   };
   let (selected, generation) = c.__receive_key(u, keys, now);
   match (packet.open_unprotected(datagram, h, u, selected)) {
     Ok(o) => {
       if (!o.reserved_ok) {
-        return c.__opened(h, o, recovery.APPLICATION, frames.IN_ONE_RTT, now);
+        return c.__opened(h, o, recovery.ApplicationSpace, frames.OneRttPacket, now);
       }
       let cur = c.__key_authenticated(o, generation, now);
       if (cur.state.ending()) {
         return cur;
       }
-      return cur.__opened(h, o, recovery.APPLICATION, frames.IN_ONE_RTT, now);
+      return cur.__opened(h, o, recovery.ApplicationSpace, frames.OneRttPacket, now);
     },
     Err(why) => {
       return c.__opening_failed(datagram, h, selected, why, now);
@@ -1383,16 +1383,16 @@ function (c: Conn) __maybe_reset(datagram: [u8], h: packet.Header, now: i64): Co
   return c;
 }
 
-function (c: Conn) __opened(h: packet.Header, o: packet.Opened, space: i32, kind: i32, now: i64): Conn {
+function (c: Conn) __opened(h: packet.Header, o: packet.Opened, space: recovery.PacketSpace, kind: frames.PacketType, now: i64): Conn {
   if (!o.reserved_ok) {
     return c.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "reserved bits set", now);
   }
-  if (__has(c.spaces[space].ranges, o.pn)) {
+  if (__has(c.spaces[space.index()].ranges, o.pn)) {
     return c;
   }
   let cur = c.__peer_cid(h);
-  if (cur.server && space == recovery.HANDSHAKE && !cur.spaces[recovery.INITIAL].discarded) {
-    cur = Conn { ...cur, validated: true }.__discard(recovery.INITIAL);
+  if (cur.server && space == recovery.HandshakeSpace && !cur.spaces[recovery.InitialSpace.index()].discarded) {
+    cur = Conn { ...cur, validated: true }.__discard(recovery.InitialSpace);
   }
   if (o.payload.len() == 0) {
     return cur.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "a packet with no frames", now);
@@ -1430,7 +1430,7 @@ function __idle(c: Conn, now: i64): i64 {
   if (ms == 0) {
     return 0 as i64;
   }
-  let floor = 3 * c.recovery.pto_ns(recovery.APPLICATION);
+  let floor = 3 * c.recovery.pto_ns(recovery.ApplicationSpace);
   let d = ms * 1000000;
   if (d < floor) {
     d = floor;
@@ -1438,12 +1438,12 @@ function __idle(c: Conn, now: i64): i64 {
   return now + d;
 }
 
-function (c: Conn) __received(space: i32, pn: i64, eliciting: bool, now: i64): Conn {
-  let s = c.spaces[space].__received(pn, eliciting, now);
+function (c: Conn) __received(space: recovery.PacketSpace, pn: i64, eliciting: bool, now: i64): Conn {
+  let s = c.spaces[space.index()].__received(pn, eliciting, now);
   if (c.ecn_in != 0) {
     s = Space { ...s, ecn: __counted(s.ecn, c.ecn_in) };
   }
-  return Conn { ...c, spaces: c.spaces.with(space, s), accepted: c.accepted + 1 };
+  return Conn { ...c, spaces: c.spaces.with(space.index(), s), accepted: c.accepted + 1 };
 }
 
 // __counted adds one packet's ECN codepoint to the counts: 2 is ECT(0), 1
@@ -1472,7 +1472,7 @@ function (s: Space) __received(pn: i64, eliciting: bool, now: i64): Space {
 }
 
 // __frames acts on each frame of the payload as the reader reads it.
-function (c: Conn) __frames(payload: u8[], space: i32, kind: i32, now: i64): Conn {
+function (c: Conn) __frames(payload: u8[], space: recovery.PacketSpace, kind: frames.PacketType, now: i64): Conn {
   let cur = c;
   while (!cur.state.ending() && cur.reader.more()) {
     cur = Conn { ...cur, reader: cur.reader.next() };
@@ -1482,7 +1482,7 @@ function (c: Conn) __frames(payload: u8[], space: i32, kind: i32, now: i64): Con
     if (!cur.reader.permitted(kind)) {
       return cur.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "a frame not allowed in this packet type", now);
     }
-    if (kind == frames.IN_ZERO_RTT && cur.reader.is_stream() && !cur.early_stream(cur.reader.stream)) {
+    if (kind == frames.ZeroRttPacket && cur.reader.is_stream() && !cur.early_stream(cur.reader.stream)) {
       cur = Conn { ...cur, early_streams: cur.early_streams.append(cur.reader.stream) };
     }
     cur = cur.__frame_read(payload, space, now);
@@ -1490,7 +1490,7 @@ function (c: Conn) __frames(payload: u8[], space: i32, kind: i32, now: i64): Con
   return cur;
 }
 
-function (c: Conn) __frame_read(payload: u8[], space: i32, now: i64): Conn {
+function (c: Conn) __frame_read(payload: u8[], space: recovery.PacketSpace, now: i64): Conn {
   if (c.reader.is_stream()) {
     return Conn { ...c, streams: c.streams.on_stream(c.reader.stream, c.reader.offset, payload[c.reader.from:c.reader.to], c.reader.fin) }.__streams_checked(now);
   }
@@ -1508,11 +1508,11 @@ function (c: Conn) __streams_checked(now: i64): Conn {
 }
 ```
 
-### `26 function (c: Conn) __frame(f: frames.Frame, space: i32, now: i64): Conn`
+### `26 function (c: Conn) __frame(f: frames.Frame, space: recovery.PacketSpace, now: i64): Conn`
 
 ```fern
-<<26 function (c: Conn) __frame(f: frames.Frame, space: i32, now: i64): Conn>>=
-function (c: Conn) __frame(f: frames.Frame, space: i32, now: i64): Conn {
+<<26 function (c: Conn) __frame(f: frames.Frame, space: recovery.PacketSpace, now: i64): Conn>>=
+function (c: Conn) __frame(f: frames.Frame, space: recovery.PacketSpace, now: i64): Conn {
   match (f) {
     frames.Crypto(offset, data) => {
       return c.__crypto(space, offset, data, now);
@@ -1711,7 +1711,7 @@ function (c: Conn) __path_answered(data: u8[]): Conn {
 function (c: Conn) __migrating(path: [u8], received: i64, now: i64): Conn {
   let to = __bytes_range(path, 0, path.len());
   let data = __derived(c, 112u8, now, 8);
-  let pr = Probe { path: to, data: data, until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), received: received, sent: 0 as i64, previous: c.path };
+  let pr = Probe { path: to, data: data, until: now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace), received: received, sent: 0 as i64, previous: c.path };
   return Conn { ...c, path: to, probe: Some(pr), pending: c.pending.append(frames.PathChallenge(data)), ecn_failed: false }.rotate_dcid();
 }
 
@@ -1755,14 +1755,14 @@ function __cids_minus(ids: Cid[], seq: i64): Cid[] {
   return out;
 }
 
-function (c: Conn) __ack(a: frames.Ack, space: i32, now: i64): Conn {
+function (c: Conn) __ack(a: frames.Ack, space: recovery.PacketSpace, now: i64): Conn {
   let exponent = 3;
   if let Some(p) = c.peer_params {
     exponent = p.ack_delay_exponent;
   }
   let delay = (a.delay << exponent) * 1000;
   let before = c.recovery.largest_acked(space);
-  let cur = Conn { ...c, recovery: c.recovery.on_ack(space, a, time.duration_nanos(delay), time.instant_from_nanos(now), c.spaces[space].next_pn - 1) };
+  let cur = Conn { ...c, recovery: c.recovery.on_ack(space, a, time.duration_nanos(delay), time.instant_from_nanos(now), c.spaces[space.index()].next_pn - 1) };
   let refused = cur.recovery.refused;
   if (refused != 0) {
     return Conn { ...cur, recovery: cur.recovery.outcome_taken() }.__fail(refused, frames.ACK, "an ACK of a packet never sent", now);
@@ -1773,7 +1773,7 @@ function (c: Conn) __ack(a: frames.Ack, space: i32, now: i64): Conn {
   }
   let lost = cur.recovery.lost;
   cur = Conn { ...cur, recovery: cur.recovery.outcome_taken() };
-  if (!cur.server && space == recovery.HANDSHAKE) {
+  if (!cur.server && space == recovery.HandshakeSpace) {
     cur = Conn { ...cur, recovery: cur.recovery.validated() };
   }
   return cur.__delivered(acked).__requeue(lost);
@@ -1783,14 +1783,14 @@ function (c: Conn) __ack(a: frames.Ack, space: i32, now: i64): Conn {
 // largest acknowledged (RFC 9000 section 13.4.2.1). Marking stops when the
 // ACK acknowledges marked packets without counts, when a count falls, or
 // when the counts rose by less than the marked packets it acknowledges.
-function (c: Conn) __ecn_validated(space: i32, a: frames.Ack, acked: recovery.Sent[]): Conn {
+function (c: Conn) __ecn_validated(space: recovery.PacketSpace, a: frames.Ack, acked: recovery.Sent[]): Conn {
   let marked = 0 as i64;
   for p in acked {
     if (p.ect) {
       marked += 1;
     }
   }
-  let s = c.spaces[space];
+  let s = c.spaces[space.index()];
   let Some(e) = a.ecn else {
     if (marked > 0) {
       return Conn { ...c, ecn_failed: true };
@@ -1803,7 +1803,7 @@ function (c: Conn) __ecn_validated(space: i32, a: frames.Ack, acked: recovery.Se
     return Conn { ...c, ecn_failed: true };
   }
   let failed = c.ecn_failed || e.ect0 - was.ect0 + e.ce - was.ce < marked;
-  return Conn { ...c, spaces: c.spaces.with(space, Space { ...s, peer_ecn: e }), ecn_failed: failed };
+  return Conn { ...c, spaces: c.spaces.with(space.index(), Space { ...s, peer_ecn: e }), ecn_failed: failed };
 }
 
 // __marking is whether the next packet leaves marked ECT(0).
@@ -1812,8 +1812,8 @@ function (c: Conn) __marking(): bool {
 }
 
 // ecn_counts is the marks counted on the packets received in the space.
-pub function (c: Conn) ecn_counts(space: i32): frames.Ecn {
-  return c.spaces[space].ecn;
+pub function (c: Conn) ecn_counts(space: recovery.PacketSpace): frames.Ecn {
+  return c.spaces[space.index()].ecn;
 }
 
 // ecn_codepoint is the ECN codepoint for the datagrams transmit built: 2
@@ -1862,12 +1862,11 @@ function (c: Conn) __resend(items: recovery.Resend[]): Conn {
 }
 
 function (c: Conn) __crypto_lost(offset: i64, len: i32): Conn {
-  let space = __crypto_space(c, offset);
-  if (space < 0) {
+  let Some(space) = __crypto_space(c, offset) else {
     return c;
-  }
-  let s = c.spaces[space];
-  return Conn { ...c, spaces: c.spaces.with(space, Space { ...s, crypto_lost: s.crypto_lost.append(offset).append(len as i64) }) };
+  };
+  let s = c.spaces[space.index()];
+  return Conn { ...c, spaces: c.spaces.with(space.index(), Space { ...s, crypto_lost: s.crypto_lost.append(offset).append(len as i64) }) };
 }
 
 function (c: Conn) __again(f: frames.Frame): Conn {
@@ -1888,24 +1887,24 @@ function (c: Conn) __handshake_done(now: i64): Conn {
   if (c.server) {
     return c.__fail(frames.PROTOCOL_VIOLATION, frames.HANDSHAKE_DONE, "a client sent HANDSHAKE_DONE", now);
   }
-  return Conn { ...c, recovery: c.recovery.confirmed() }.__discard(recovery.HANDSHAKE);
+  return Conn { ...c, recovery: c.recovery.confirmed() }.__discard(recovery.HandshakeSpace);
 }
 ```
 
-### `27 function (c: Conn) __discard(space: i32): Conn`
+### `27 function (c: Conn) __discard(space: recovery.PacketSpace): Conn`
 
 ```fern
-<<27 function (c: Conn) __discard(space: i32): Conn>>=
-function (c: Conn) __discard(space: i32): Conn {
-  let s = c.spaces[space];
+<<27 function (c: Conn) __discard(space: recovery.PacketSpace): Conn>>=
+function (c: Conn) __discard(space: recovery.PacketSpace): Conn {
+  let s = c.spaces[space.index()];
   if (s.discarded) {
     return c;
   }
-  return Conn { ...c, spaces: c.spaces.with(space, Space { ...__space(), discarded: true, next_pn: s.next_pn }), recovery: c.recovery.discard(space) };
+  return Conn { ...c, spaces: c.spaces.with(space.index(), Space { ...__space(), discarded: true, next_pn: s.next_pn }), recovery: c.recovery.discard(space) };
 }
 
-function (c: Conn) __crypto(space: i32, offset: i64, data: u8[], now: i64): Conn {
-  let s = c.spaces[space];
+function (c: Conn) __crypto(space: recovery.PacketSpace, offset: i64, data: u8[], now: i64): Conn {
+  let s = c.spaces[space.index()];
   if (offset + data.len() as i64 - s.crypto_in.delivered() > MAX_CRYPTO_HELD) {
     return c.__fail(frames.CRYPTO_BUFFER_EXCEEDED, frames.CRYPTO, "CRYPTO data past what this side holds out of order", now);
   }
@@ -1914,7 +1913,7 @@ function (c: Conn) __crypto(space: i32, offset: i64, data: u8[], now: i64): Conn
     return c.__fail(frames.CRYPTO_BUFFER_EXCEEDED, frames.CRYPTO, "more ranges of CRYPTO data out of order than this side holds", now);
   }
   let (r, bytes) = added.take();
-  let cur = Conn { ...c, spaces: c.spaces.with(space, Space { ...s, crypto_in: r }) };
+  let cur = Conn { ...c, spaces: c.spaces.with(space.index(), Space { ...s, crypto_in: r }) };
   if (bytes.len() == 0) {
     return cur;
   }
@@ -1923,22 +1922,20 @@ function (c: Conn) __crypto(space: i32, offset: i64, data: u8[], now: i64): Conn
 
 // The packet number space of the packets that the keys protect. The packets
 // of early data count in the space of the application data (RFC 9001).
-function __space_of(keys: handshake.KeyEpoch): i32 {
+function __space_of(keys: handshake.KeyEpoch): recovery.PacketSpace {
   return match (keys) {
-    handshake.InitialKeys => recovery.INITIAL,
-    handshake.HandshakeKeys => recovery.HANDSHAKE,
-    handshake.EarlyKeys | handshake.ApplicationKeys => recovery.APPLICATION,
+    handshake.InitialKeys => recovery.InitialSpace,
+    handshake.HandshakeKeys => recovery.HandshakeSpace,
+    handshake.EarlyKeys | handshake.ApplicationKeys => recovery.ApplicationSpace,
   };
 }
 
-function __keys_of(space: i32): handshake.KeyEpoch {
-  if (space == recovery.INITIAL) {
-    return handshake.InitialKeys;
-  }
-  if (space == recovery.HANDSHAKE) {
-    return handshake.HandshakeKeys;
-  }
-  return handshake.ApplicationKeys;
+function __keys_of(space: recovery.PacketSpace): handshake.KeyEpoch {
+  return match (space) {
+    recovery.InitialSpace => handshake.InitialKeys,
+    recovery.HandshakeSpace => handshake.HandshakeKeys,
+    recovery.ApplicationSpace => handshake.ApplicationKeys,
+  };
 }
 
 function (c: Conn) __tls_read(level: handshake.KeyEpoch, bytes: u8[], now: i64): Conn {
@@ -1992,8 +1989,8 @@ function (c: Conn) __tls_event(e: handshake.Event, now: i64): Conn {
   match (e) {
     handshake.Crypto(f) => {
       let space = __space_of(f.level);
-      let s = c.spaces[space];
-      return Conn { ...c, spaces: c.spaces.with(space, Space { ...s, crypto_out: s.crypto_out.concat(f.bytes) }) };
+      let s = c.spaces[space.index()];
+      return Conn { ...c, spaces: c.spaces.with(space.index(), Space { ...s, crypto_out: s.crypto_out.concat(f.bytes) }) };
     },
     handshake.Secret(t) => {
       return c.__secret(t);
@@ -2014,10 +2011,10 @@ function (c: Conn) __early_settled(): Conn {
     return c;
   }
   let cur = c;
-  for sent in c.recovery.unacked(recovery.APPLICATION) {
+  for sent in c.recovery.unacked(recovery.ApplicationSpace) {
     cur = cur.__resend(sent.resend);
   }
-  return Conn { ...cur, recovery: cur.recovery.discard(recovery.APPLICATION) };
+  return Conn { ...cur, recovery: cur.recovery.discard(recovery.ApplicationSpace) };
 }
 
 // What came of the early data. A server gives EarlyAccepted when it took the
@@ -2065,14 +2062,14 @@ function (c: Conn) __secret(t: handshake.TrafficSecret): Conn {
   }
   let k = packet.keys(__suite(c), t.secret);
   let space = __space_of(t.level);
-  let s = c.spaces[space];
+  let s = c.spaces[space.index()];
   if (t.write) {
     s = Space { ...s, send: Some(k) };
   } else {
     s = Space { ...s, recv: Some(k) };
   }
-  let cur = Conn { ...c, spaces: c.spaces.with(space, s) };
-  if (space == recovery.APPLICATION) {
+  let cur = Conn { ...c, spaces: c.spaces.with(space.index(), s) };
+  if (space == recovery.ApplicationSpace) {
     if (t.write) {
       cur = Conn { ...cur, key_next_send: Some(k.updated()), zero_rtt: false };
     } else {
@@ -2092,8 +2089,8 @@ function (c: Conn) __early_secret(t: handshake.TrafficSecret): Conn {
       return c;
     };
     let suite = keyschedule.cipher_suite(ticket.tls.suite_code()).unwrap_or(__suite(c));
-    let s = c.spaces[recovery.APPLICATION];
-    return Conn { ...c, spaces: c.spaces.with(recovery.APPLICATION, Space { ...s, send: Some(packet.keys(suite, t.secret)) }), zero_rtt: true, streams: c.streams.with_peer(ticket.params) };
+    let s = c.spaces[recovery.ApplicationSpace.index()];
+    return Conn { ...c, spaces: c.spaces.with(recovery.ApplicationSpace.index(), Space { ...s, send: Some(packet.keys(suite, t.secret)) }), zero_rtt: true, streams: c.streams.with_peer(ticket.params) };
   }
   match (c.__peer_transport_params()) {
     Ok(p) => {
@@ -2222,7 +2219,7 @@ function (c: Conn) __connected(now: i64): Conn {
       }
       let cur = Conn { ...c, state: Established, peer_params: Some(p), streams: c.streams.with_peer(p), recovery: c.recovery.with_max_ack_delay(time.duration_millis(p.max_ack_delay)), events: c.events.append(Event.Connected), remote_cids: [Cid { seq: 0 as i64, id: c.dcid, token: token }] };
       if (cur.server) {
-        cur = Conn { ...cur, handshake_done_pending: true, recovery: cur.recovery.confirmed() }.__discard(recovery.HANDSHAKE);
+        cur = Conn { ...cur, handshake_done_pending: true, recovery: cur.recovery.confirmed() }.__discard(recovery.HandshakeSpace);
       }
       return Conn { ...cur, idle_until: __idle(cur, now) }.__cids_offered();
     },
@@ -2324,14 +2321,14 @@ function (c: Conn) __datagram_sent(now: i64): Conn {
 // A plan is one space's part of the next datagram, built in the space's
 // slot in `plans`. `sized` is whether its payload's buffer has the
 // datagram's room; the slot keeps that buffer for the next datagram.
-struct Plan { space: i32, payload: u8[], eliciting: bool, resend: recovery.Resend[], sized: bool, challenge: bool }
+struct Plan { space: recovery.PacketSpace, payload: u8[], eliciting: bool, resend: recovery.Resend[], sized: bool, challenge: bool }
 ```
 
-### `32 function __no_plan(space: i32): Plan`
+### `32 function __no_plan(space: recovery.PacketSpace): Plan`
 
 ```fern
-<<32 function __no_plan(space: i32): Plan>>=
-function __no_plan(space: i32): Plan {
+<<32 function __no_plan(space: recovery.PacketSpace): Plan>>=
+function __no_plan(space: recovery.PacketSpace): Plan {
   return Plan { space: space, payload: [], eliciting: false, resend: [], sized: false, challenge: false };
 }
 
@@ -2362,16 +2359,15 @@ function (c: Conn) __aead_guard(now: i64): Conn {
     return c;
   }
   let cur = c;
-  let space = 0;
-  while (space < 3) {
-    let s = cur.spaces[space];
+  for space in recovery.PACKET_SPACES {
+    let s = cur.spaces[space.index()];
     if let Some(keys) = s.send {
       let used = s.next_pn;
-      if (space == recovery.APPLICATION) {
+      if (space == recovery.ApplicationSpace) {
         used = cur.key_sent;
       }
       if (s.next_pn >= frames.MAX_VARINT || used >= __seal_limit(keys) - 1) {
-        if (space == recovery.APPLICATION && s.next_pn < frames.MAX_VARINT) {
+        if (space == recovery.ApplicationSpace && s.next_pn < frames.MAX_VARINT) {
           if let Ok(updated) = cur.__update_keys(now) {
             cur = updated;
           } else {
@@ -2382,7 +2378,6 @@ function (c: Conn) __aead_guard(now: i64): Conn {
         }
       }
     }
-    space += 1;
   }
   return cur;
 }
@@ -2397,12 +2392,12 @@ function (c: Conn) __datagram_guarded(now: i64): Conn {
   let cur = c;
   let planned = 0;
   let room = c.config.max_datagram;
-  for space in 0..3 {
+  for space in recovery.PACKET_SPACES {
     cur = cur.__plan(space, room - 64, now);
-    let n = cur.plans[space].payload.len();
+    let n = cur.plans[space.index()].payload.len();
     if (n > 0) {
       room = room - n - 64;
-      planned |= 1 << space;
+      planned |= 1 << space.index();
     }
   }
   if (planned == 0) {
@@ -2411,8 +2406,8 @@ function (c: Conn) __datagram_guarded(now: i64): Conn {
   return cur.__seal(planned, now);
 }
 
-function (c: Conn) __plan(space: i32, room: i32, now: i64): Conn {
-  let s = c.spaces[space];
+function (c: Conn) __plan(space: recovery.PacketSpace, room: i32, now: i64): Conn {
+  let s = c.spaces[space.index()];
   if (s.discarded || s.send.is_none() || room < 40) {
     return c;
   }
@@ -2427,15 +2422,15 @@ function (c: Conn) __plan(space: i32, room: i32, now: i64): Conn {
   return cur.__crypto_out(space, room).__control_out(space, room).__streams_out(space, room).__probe_out(space).__acked_out(space);
 }
 
-function (c: Conn) __planned(space: i32, f: frames.Frame, again: bool): Conn {
+function (c: Conn) __planned(space: recovery.PacketSpace, f: frames.Frame, again: bool): Conn {
   let cur = c.__pushed(space, f);
   if let frames.PathChallenge(_) = f {
-    cur = Conn { ...cur, plans: cur.plans.with(space, Plan { ...cur.plans[space], challenge: true }) };
+    cur = Conn { ...cur, plans: cur.plans.with(space.index(), Plan { ...cur.plans[space.index()], challenge: true }) };
   }
   if (!again) {
     return cur;
   }
-  return Conn { ...cur, plans: cur.plans.with(space, cur.plans[space].__eliciting(recovery.Again(f))) };
+  return Conn { ...cur, plans: cur.plans.with(space.index(), cur.plans[space.index()].__eliciting(recovery.Again(f))) };
 }
 
 function (p: Plan) __elicits(): Plan {
@@ -2446,8 +2441,8 @@ function (p: Plan) __eliciting(item: recovery.Resend): Plan {
   return Plan { ...p, eliciting: true, resend: p.resend.append(item) };
 }
 
-function (c: Conn) __pushed(space: i32, f: frames.Frame): Conn {
-  return Conn { ...c, plans: c.plans.with(space, c.plans[space].__put(f, c.config.max_datagram)) };
+function (c: Conn) __pushed(space: recovery.PacketSpace, f: frames.Frame): Conn {
+  return Conn { ...c, plans: c.plans.with(space.index(), c.plans[space.index()].__put(f, c.config.max_datagram)) };
 }
 
 function (p: Plan) __put(f: frames.Frame, room: i32): Plan {
@@ -2458,10 +2453,10 @@ function (p: Plan) __put(f: frames.Frame, room: i32): Plan {
   return Plan { ...q, payload: payload };
 }
 
-function (c: Conn) __ack_planned(space: i32, now: i64): Conn {
-  let s = c.spaces[space];
+function (c: Conn) __ack_planned(space: recovery.PacketSpace, now: i64): Conn {
+  let s = c.spaces[space.index()];
   let delay = __ack_delay(s, space, now);
-  return Conn { ...c, plans: c.plans.with(space, c.plans[space].__ack_put(delay, s.ranges, s.ecn, c.config.max_datagram)) };
+  return Conn { ...c, plans: c.plans.with(space.index(), c.plans[space.index()].__ack_put(delay, s.ranges, s.ecn, c.config.max_datagram)) };
 }
 
 // __ack_put writes an ACK, with the ECN counts once any packet of the
@@ -2490,40 +2485,40 @@ function (p: Plan) __started(room: i32): Plan {
   }
 }
 
-function (c: Conn) __acked_out(space: i32): Conn {
-  if (c.plans[space].payload.len() == 0) {
+function (c: Conn) __acked_out(space: recovery.PacketSpace): Conn {
+  if (c.plans[space.index()].payload.len() == 0) {
     return c;
   }
   let unacked = c.key_unacked;
-  if (space == recovery.APPLICATION && c.spaces[space].ack_wanted) {
+  if (space == recovery.ApplicationSpace && c.spaces[space.index()].ack_wanted) {
     unacked = false;
   }
-  return Conn { ...c, key_unacked: unacked, spaces: c.spaces.with(space, Space { ...c.spaces[space], ack_wanted: false }) };
+  return Conn { ...c, key_unacked: unacked, spaces: c.spaces.with(space.index(), Space { ...c.spaces[space.index()], ack_wanted: false }) };
 }
 
-function __ack_delay(s: Space, space: i32, now: i64): i64 {
-  if (space == recovery.APPLICATION) {
+function __ack_delay(s: Space, space: recovery.PacketSpace, now: i64): i64 {
+  if (space == recovery.ApplicationSpace) {
     return (now - s.largest_recv_at) / 1000 >> 3;
   }
   return 0 as i64;
 }
 ```
 
-### `33 function (c: Conn) __crypto_out(space: i32, room: i32): Conn`
+### `33 function (c: Conn) __crypto_out(space: recovery.PacketSpace, room: i32): Conn`
 
 ```fern
-<<33 function (c: Conn) __crypto_out(space: i32, room: i32): Conn>>=
-function (c: Conn) __crypto_out(space: i32, room: i32): Conn {
-  if (c.spaces[space].crypto_lost.len() == 0 && c.spaces[space].crypto_out.len() as i64 == c.spaces[space].crypto_sent) {
+<<33 function (c: Conn) __crypto_out(space: recovery.PacketSpace, room: i32): Conn>>=
+function (c: Conn) __crypto_out(space: recovery.PacketSpace, room: i32): Conn {
+  if (c.spaces[space.index()].crypto_lost.len() == 0 && c.spaces[space.index()].crypto_out.len() as i64 == c.spaces[space.index()].crypto_sent) {
     return c;
   }
-  let s = c.spaces[space];
+  let s = c.spaces[space.index()];
   let cur = c;
   let lost = s.crypto_lost;
   let kept: i64[] = [];
   let i = 0;
   while (i + 1 < lost.len()) {
-    let n = __crypto_fit(cur.plans[space].payload.len(), lost[i], lost[i + 1] as i32, room);
+    let n = __crypto_fit(cur.plans[space.index()].payload.len(), lost[i], lost[i + 1] as i32, room);
     cur = cur.__crypto_planned(space, lost[i], n);
     let rest = lost[i + 1] as i32 - n;
     if (rest > 0) {
@@ -2534,11 +2529,11 @@ function (c: Conn) __crypto_out(space: i32, room: i32): Conn {
   let unsent = (s.crypto_out.len() as i64 - s.crypto_sent) as i32;
   let sent = s.crypto_sent;
   if (unsent > 0) {
-    let n = __crypto_fit(cur.plans[space].payload.len(), s.crypto_sent, unsent, room);
+    let n = __crypto_fit(cur.plans[space.index()].payload.len(), s.crypto_sent, unsent, room);
     cur = cur.__crypto_planned(space, s.crypto_sent, n);
     sent = s.crypto_sent + n as i64;
   }
-  return Conn { ...cur, spaces: cur.spaces.with(space, Space { ...cur.spaces[space], crypto_lost: kept, crypto_sent: sent }) };
+  return Conn { ...cur, spaces: cur.spaces.with(space.index(), Space { ...cur.spaces[space.index()], crypto_lost: kept, crypto_sent: sent }) };
 }
 
 function __crypto_fit(used: i32, offset: i64, len: i32, room: i32): i32 {
@@ -2552,17 +2547,17 @@ function __crypto_fit(used: i32, offset: i64, len: i32, room: i32): i32 {
   return len;
 }
 
-function (c: Conn) __crypto_planned(space: i32, offset: i64, n: i32): Conn {
+function (c: Conn) __crypto_planned(space: recovery.PacketSpace, offset: i64, n: i32): Conn {
   if (n <= 0) {
     return c;
   }
   let at = offset as i32;
-  let cur = c.__pushed(space, frames.Crypto(offset, __copy(c.spaces[space].crypto_out[at:at + n])));
-  return Conn { ...cur, plans: cur.plans.with(space, cur.plans[space].__eliciting(recovery.CryptoRange(offset, n))) };
+  let cur = c.__pushed(space, frames.Crypto(offset, __copy(c.spaces[space.index()].crypto_out[at:at + n])));
+  return Conn { ...cur, plans: cur.plans.with(space.index(), cur.plans[space.index()].__eliciting(recovery.CryptoRange(offset, n))) };
 }
 
-function (c: Conn) __control_out(space: i32, room: i32): Conn {
-  if (space != recovery.APPLICATION) {
+function (c: Conn) __control_out(space: recovery.PacketSpace, room: i32): Conn {
+  if (space != recovery.ApplicationSpace) {
     return c;
   }
   let cur = c;
@@ -2576,7 +2571,7 @@ function (c: Conn) __control_out(space: i32, room: i32): Conn {
   cur = Conn { ...cur, pending: [] };
   let kept: frames.Frame[] = [];
   for f in pending {
-    if (cur.plans[space].payload.len() + frames.encode(f).len() <= room) {
+    if (cur.plans[space.index()].payload.len() + frames.encode(f).len() <= room) {
       cur = cur.__planned(space, f, true);
     } else {
       kept = kept.append(f);
@@ -2585,15 +2580,15 @@ function (c: Conn) __control_out(space: i32, room: i32): Conn {
   return Conn { ...cur, pending: kept };
 }
 
-function (c: Conn) __streams_out(space: i32, room: i32): Conn {
-  if (space != recovery.APPLICATION || !c.__app_ready()) {
+function (c: Conn) __streams_out(space: recovery.PacketSpace, room: i32): Conn {
+  if (space != recovery.ApplicationSpace || !c.__app_ready()) {
     return c;
   }
-  let before = c.plans[space].payload.len();
-  let payload = c.plans[space].payload;
-  let cur = Conn { ...c, plans: c.plans.with(space, c.plans[space].__unfilled()) };
+  let before = c.plans[space.index()].payload.len();
+  let payload = c.plans[space.index()].payload;
+  let cur = Conn { ...c, plans: c.plans.with(space.index(), c.plans[space.index()].__unfilled()) };
   cur = Conn { ...cur, streams: cur.streams.fill(payload, room) };
-  return Conn { ...cur, plans: cur.plans.with(space, cur.plans[space].__filled(cur.streams.filled, cur.streams.resend, before)), streams: cur.streams.fill_taken() };
+  return Conn { ...cur, plans: cur.plans.with(space.index(), cur.plans[space.index()].__filled(cur.streams.filled, cur.streams.resend, before)), streams: cur.streams.fill_taken() };
 }
 
 function (p: Plan) __unfilled(): Plan {
@@ -2607,18 +2602,18 @@ function (p: Plan) __filled(payload: u8[], resend: recovery.Resend[], before: i3
   return Plan { ...p, payload: payload, eliciting: p.eliciting || payload.len() > before, resend: p.resend.concat(resend) };
 }
 
-function (c: Conn) __probe_out(space: i32): Conn {
+function (c: Conn) __probe_out(space: recovery.PacketSpace): Conn {
   if (!c.probes.contains(space)) {
     return c;
   }
   let cur = Conn { ...c, probes: __without(c.probes, space) };
-  if (cur.plans[space].eliciting) {
+  if (cur.plans[space.index()].eliciting) {
     return cur;
   }
   for sent in cur.recovery.unacked(space) {
     for item in sent.resend {
       if let recovery.CryptoRange(offset, len) = item {
-        let n = __crypto_fit(cur.plans[space].payload.len(), offset, len, cur.config.max_datagram - 64);
+        let n = __crypto_fit(cur.plans[space.index()].payload.len(), offset, len, cur.config.max_datagram - 64);
         if (n > 0) {
           return cur.__crypto_planned(space, offset, n);
         }
@@ -2626,7 +2621,7 @@ function (c: Conn) __probe_out(space: i32): Conn {
     }
   }
   cur = cur.__pushed(space, frames.Ping);
-  return Conn { ...cur, plans: cur.plans.with(space, cur.plans[space].__elicits()) };
+  return Conn { ...cur, plans: cur.plans.with(space.index(), cur.plans[space.index()].__elicits()) };
 }
 ```
 
@@ -2636,15 +2631,15 @@ function (c: Conn) __probe_out(space: i32): Conn {
 <<34 function (c: Conn) __seal(planned: i32, now: i64): Conn>>=
 // __seal seals the plans of the spaces set in `planned` into one datagram.
 function (c: Conn) __seal(planned: i32, now: i64): Conn {
-  let pad = __planned_in(planned, recovery.INITIAL) && (!c.server || c.plans[recovery.INITIAL].eliciting) || c.__challenge_padded(planned);
+  let pad = __planned_in(planned, recovery.InitialSpace) && (!c.server || c.plans[recovery.InitialSpace.index()].eliciting) || c.__challenge_padded(planned);
   let cur = c;
   let out: u8[] = [];
-  for space in 0..3 {
+  for space in recovery.PACKET_SPACES {
     if (__planned_in(planned, space)) {
-      let plan = cur.plans[space];
+      let plan = cur.plans[space.index()];
       let extra = 0;
       let bytes = cur.__sealed(plan, 0);
-      if (pad && planned >> space + 1 == 0 && out.len() + bytes.len() < packet.MIN_INITIAL_DATAGRAM) {
+      if (pad && planned >> space.index() + 1 == 0 && out.len() + bytes.len() < packet.MIN_INITIAL_DATAGRAM) {
         extra = packet.MIN_INITIAL_DATAGRAM - out.len() - bytes.len();
         bytes = cur.__sealed(plan, extra);
       }
@@ -2656,11 +2651,11 @@ function (c: Conn) __seal(planned: i32, now: i64): Conn {
       } else {
         out = out.concat(bytes);
       }
-      cur = Conn { ...cur, plans: cur.plans.with(space, __emptied(cur.plans[space])) };
+      cur = Conn { ...cur, plans: cur.plans.with(space.index(), __emptied(cur.plans[space.index()])) };
     }
   }
-  if (!cur.server && __planned_in(planned, recovery.HANDSHAKE)) {
-    cur = cur.__discard(recovery.INITIAL);
+  if (!cur.server && __planned_in(planned, recovery.HandshakeSpace)) {
+    cur = cur.__discard(recovery.InitialSpace);
   }
   if (out.len() == 0) {
     return cur;
@@ -2668,15 +2663,15 @@ function (c: Conn) __seal(planned: i32, now: i64): Conn {
   return Conn { ...cur, out: cur.out.append(out), sent_bytes: cur.sent_bytes + out.len() as i64 };
 }
 
-function __planned_in(planned: i32, space: i32): bool {
-  return (planned >> space & 1) != 0;
+function __planned_in(planned: i32, space: recovery.PacketSpace): bool {
+  return (planned >> space.index() & 1) != 0;
 }
 
 // __challenge_padded says whether a datagram carrying a PATH_CHALLENGE is
 // expanded to the minimum datagram size (RFC 9000 section 8.2.1): yes, when
 // the probed path's amplification budget has room for it.
 function (c: Conn) __challenge_padded(planned: i32): bool {
-  if (!__planned_in(planned, recovery.APPLICATION) || !c.plans[recovery.APPLICATION].challenge) {
+  if (!__planned_in(planned, recovery.ApplicationSpace) || !c.plans[recovery.ApplicationSpace.index()].challenge) {
     return false;
   }
   let Some(pr) = c.probe else {
@@ -2686,12 +2681,12 @@ function (c: Conn) __challenge_padded(planned: i32): bool {
 }
 
 function (c: Conn) __sealed(p: Plan, extra: i32): u8[] {
-  let s = c.spaces[p.space];
+  let s = c.spaces[p.space.index()];
   let Some(keys) = s.send else {
     return [];
   };
   let used = s.next_pn;
-  if (p.space == recovery.APPLICATION) {
+  if (p.space == recovery.ApplicationSpace) {
     used = c.key_sent;
   }
   if (used >= __seal_limit(keys) || s.next_pn > frames.MAX_VARINT) {
@@ -2702,7 +2697,7 @@ function (c: Conn) __sealed(p: Plan, extra: i32): u8[] {
     payload = frames.put(payload, frames.Padding(extra));
   }
   let n = packet.pn_len(s.next_pn, -1i64);
-  if (p.space == recovery.APPLICATION && !c.zero_rtt) {
+  if (p.space == recovery.ApplicationSpace && !c.zero_rtt) {
     return packet.seal_short(c.dcid, s.next_pn, n, c.key_phase, false, payload, keys);
   }
   return c.__sealed_long(p.space, s.next_pn, n, payload, keys);
@@ -2710,27 +2705,27 @@ function (c: Conn) __sealed(p: Plan, extra: i32): u8[] {
 
 // __sealed_long seals an Initial, a Handshake or a 0-RTT packet: the
 // application space has a long header only while a client sends 0-RTT.
-function (c: Conn) __sealed_long(space: i32, pn: i64, n: i32, payload: [u8], keys: packet.Keys): u8[] {
+function (c: Conn) __sealed_long(space: recovery.PacketSpace, pn: i64, n: i32, payload: [u8], keys: packet.Keys): u8[] {
   let kind = packet.ZeroRtt;
   let token: u8[] = [];
-  if (space == recovery.INITIAL) {
+  if (space == recovery.InitialSpace) {
     kind = packet.Initial;
     token = c.token;
-  } else if (space == recovery.HANDSHAKE) {
+  } else if (space == recovery.HandshakeSpace) {
     kind = packet.Handshake;
   }
   return packet.seal_long(packet.Long { kind: kind, dcid: c.dcid, scid: c.scid, token: token, pn: pn, pn_len: n }, payload, keys);
 }
 
 function (c: Conn) __recorded(p: Plan, now: i64, size: i32, padded: bool): Conn {
-  let pn = c.spaces[p.space].next_pn;
+  let pn = c.spaces[p.space.index()].next_pn;
   let sent = recovery.Sent { pn: pn, at: time.instant_from_nanos(now), size: size, ack_eliciting: p.eliciting, in_flight: p.eliciting || padded, ect: c.__marking(), resend: p.resend };
   let sent_count = c.key_sent;
-  if (p.space == recovery.APPLICATION) {
+  if (p.space == recovery.ApplicationSpace) {
     sent_count += 1;
   }
   let cur = Conn { ...c, key_sent: sent_count, recovery: c.recovery.on_sent(p.space, sent) };
-  return Conn { ...cur, spaces: cur.spaces.with(p.space, Space { ...cur.spaces[p.space], next_pn: pn + 1 }) };
+  return Conn { ...cur, spaces: cur.spaces.with(p.space.index(), Space { ...cur.spaces[p.space.index()], next_pn: pn + 1 }) };
 }
 
 function (c: Conn) __close_datagram(): Conn {
@@ -2742,18 +2737,18 @@ function (c: Conn) __close_datagram(): Conn {
   };
   let cur = Conn { ...c, close_pending: false };
   let planned = 0;
-  for space in 0..3 {
-    let s = c.spaces[space];
+  for space in recovery.PACKET_SPACES {
+    let s = c.spaces[space.index()];
     if (!s.discarded && s.send.is_some()) {
-      planned |= 1 << space;
-      cur = Conn { ...cur, plans: cur.plans.with(space, Plan { space: space, payload: frames.encode(frames.ConnectionCloseFrame(__close_frame(why, space))), eliciting: false, resend: [], sized: false, challenge: false }) };
+      planned |= 1 << space.index();
+      cur = Conn { ...cur, plans: cur.plans.with(space.index(), Plan { space: space, payload: frames.encode(frames.ConnectionCloseFrame(__close_frame(why, space))), eliciting: false, resend: [], sized: false, challenge: false }) };
     }
   }
   return cur.__seal(planned, 0 as i64);
 }
 
-function __close_frame(why: Close, space: i32): frames.ConnectionClose {
-  if (why.app && space != recovery.APPLICATION) {
+function __close_frame(why: Close, space: recovery.PacketSpace): frames.ConnectionClose {
+  if (why.app && space != recovery.ApplicationSpace) {
     return frames.ConnectionClose { code: frames.APPLICATION_ERROR, frame_type: 0 as i64, reason: "", app: false };
   }
   return frames.ConnectionClose { code: why.code, frame_type: why.frame_type, reason: why.reason, app: why.app };
@@ -2825,20 +2820,18 @@ function __has(ranges: frames.AckRange[], pn: i64): bool {
   return false;
 }
 
-function __crypto_space(c: Conn, offset: i64): i32 {
-  let space = 0;
-  while (space < 3) {
-    let s = c.spaces[space];
+function __crypto_space(c: Conn, offset: i64): Option[recovery.PacketSpace] {
+  for space in recovery.PACKET_SPACES {
+    let s = c.spaces[space.index()];
     if (!s.discarded && s.crypto_out.len() as i64 > offset && s.crypto_sent > offset) {
-      return space;
+      return Some(space);
     }
-    space += 1;
   }
-  return -1;
+  return None;
 }
 
-function __without(xs: i32[], x: i32): i32[] {
-  let out: i32[] = [];
+function __without(xs: recovery.PacketSpace[], x: recovery.PacketSpace): recovery.PacketSpace[] {
+  let out: recovery.PacketSpace[] = [];
   for y in xs {
     if (y != x) {
       out = out.append(y);
