@@ -714,6 +714,7 @@ dyn_local_trait_shadows_imported                     0
 dyn_no_implementer                                   0
 dyn_parameter_holds_an_enum_of_structs               0
 dyn_trait_dispatch                                   0
+dyn_trait_method_names_a_generic_instance            0
 dyn_two_word_dispatch                                0
 dyn_type_argument_holds_an_enum_of_structs           0
 element_for_copy_allocates_as_indexed                0

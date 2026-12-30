@@ -1,0 +1,26 @@
+// The signature of a trait method can name an instance of a generic type.
+struct Box[T] { item: T }
+
+enum Opt[T] { Non, Som(T) }
+
+trait Pack {
+  function (self: Self) pack(): Box[i32];
+  function (self: Self) many(o: Opt[string]): i32;
+}
+
+impl Pack for i32 {
+  function (self: i32) pack(): Box[i32] {
+    return Box { item: self };
+  }
+  function (self: i32) many(o: Opt[string]): i32 {
+    return match o { Non => 1, Som(s) => s.len() };
+  }
+}
+
+function via(d: dyn Pack): i32 {
+  return d.pack().item + d.many(Som("abc"));
+}
+
+function main(): i32 {
+  return 4.pack().item + 5.many(Non) + via(6);
+}
