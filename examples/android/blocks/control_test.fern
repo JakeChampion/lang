@@ -279,6 +279,20 @@ function test_piece_falls_with_the_frames(): test.TestOutcome {
   return test.assert_eq(s.game.piece.y.to_string() + " " + l.asked.get().to_string(), "1 61");
 }
 
+// The app draws a picture when the piece falls, and none for a frame of
+// the display between two falls.
+function test_draws_for_a_fall(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = frames(with_square(f, l), 0, 2);
+  let before = l.posted.get();
+  let y = s.game.piece.y;
+  s = frames(s, 2, 60);
+  let posts = l.posted.get() - before;
+  return test.assert_eq(f"{s.game.piece.y - y} {posts >= 1 && posts <= 3}", "1 true");
+}
+
 // A well with blocks in each row but the first 2, with a gap at the left.
 function high_well(rows: i32): i32[] {
   let out: i32[] = [];
@@ -346,6 +360,7 @@ function main(): i32 {
   r = r.it("a drag moves the piece", test_drag_moves);
   r = r.it("a drag down drops the piece", test_drag_down_drops);
   r = r.it("the piece falls with the frames", test_piece_falls_with_the_frames);
+  r = r.it("a picture for each fall of the piece", test_draws_for_a_fall);
   r = r.it("the time of a frame", test_frame_time);
   r = r.it("the back key pauses", test_back_pauses);
   r = r.it("the Pause event pauses", test_pause_event_pauses);
