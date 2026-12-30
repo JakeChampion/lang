@@ -114,6 +114,37 @@ function test_lines(): Result[test.TestOutcome, string] {
   ]));
 }
 
+function at(r: pdfbook.Reading, x: i32, y: i32): string {
+  return match (r.word_at(x, y)) {
+    Some((from, to)) => r.text_of(from, to),
+    None => "-",
+  };
+}
+
+// The worker gives the text of a page and the rectangle of each word.
+// The word `first` is from the column 88 of the picture, and the
+// picture is from the row 50 of the column. A pixel between two words
+// gives the nearer word, and a pixel far from each word gives none. The
+// words of a range have one rectangle for each line. At 200 percent
+// the column has the pixels from (150, 500) of the picture, so only
+// the end of the first word shows.
+function test_words(): Result[test.TestOutcome, string] {
+  let r = opened(100)?;
+  let big = zoomed()?;
+  let third = opened(100)?.at(2);
+  return Ok(all_of([
+    test.assert_eq(r.text, "The first page.\nIt has two lines."),
+    test.assert_eq(r.words.len(), 9),
+    test.assert_eq(at(r, 100, 440) + at(r, 129, 440) + at(r, 131, 440) + at(r, 190, 440) + at(r, 50, 470), "firstfirstpage.It"),
+    test.assert_eq(at(r, 230, 440) + at(r, 100, 300) + at(r, 100, 500), "---"),
+    test.assert_eq(lines_text(r.rects_of(4, 22)), "0:88,430 106x25 | 0:40,458 59x25"),
+    test.assert_eq(r.text_of(4, 22) + "|" + r.text_of(-5, 3) + "|" + r.text_of(30, 99) + "|" + r.text_of(9, 4), "first page. It has|The|es.|"),
+    test.assert_eq(lines_text(big.rects_of(0, 3)) + " " + at(big, 30, 280), "0:0,261 13x49 first"),
+    test.assert_eq(third.words.len().to_string() + third.text + lines_text(third.rects_of(0, 9)), "0"),
+    test.assert_eq(opened(100)?.next().text, "The second page."),
+  ]));
+}
+
 function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
@@ -442,6 +473,7 @@ function main(): i32 {
   r = r.it("a page with a unit of two points", () => settled(test_unit()));
   r = r.it("the links of a page", () => settled(test_links()));
   r = r.it("the lines of the passages of a page", () => settled(test_lines()));
+  r = r.it("the words of a page", () => settled(test_words()));
   r = r.it("the outline", () => settled(test_outline()));
   r = r.it("the next page for a voice", () => settled(test_voice()));
   r = r.it("a page with much work", () => settled(test_slow()));

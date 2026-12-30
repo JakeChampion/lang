@@ -614,7 +614,7 @@ pub function overlap(a: Range, b: Range): boolean {
 
 // True for a character of a word: a letter, a mark, a digit, an
 // apostrophe or a soft hyphen.
-function in_word(c: i32): boolean {
+pub function in_word(c: i32): boolean {
   if (c >= 0x30 && c <= 0x39 || c == 0x27 || c == 0x2019 || c == 0xAD) {
     return true;
   }
@@ -643,7 +643,7 @@ function word_start(text: string, lo: i32, at: i32): i32 {
 // The word of `text` that has the byte `at`, in the bytes `lo` to `hi`:
 // its first byte, and the byte after its last byte. A character that is
 // in no word is alone.
-function word_in(text: string, lo: i32, hi: i32, at: i32): (i32, i32) {
+pub function word_in(text: string, lo: i32, hi: i32, at: i32): (i32, i32) {
   let (first, width) = char_at(text, at);
   if (!in_word(first)) {
     return (at, (at + width).min(hi));

@@ -400,20 +400,28 @@ pub function (d: Reading) passages(m: Room): Passage[] {
   return out;
 }
 
-// True for a document whose text a person can select: a book.
+// True for a document whose text a person can select: a book, and a
+// page of a PDF file that has the places of its words.
 pub function (d: Reading) selects(): boolean {
   return match (d) {
     Epub(_) => true,
-    Pdf(_) => false,
+    Pdf(r) => r.words.len() > 0,
   };
 }
 
+// The range of the bytes `at` of the text of a page of a PDF file. Such
+// a range is in the block 0.
+function page_range(at: (i32, i32)): book.Range {
+  return book.Range { from: page.Place { block: 0, at: at.0 }, to: page.Place { block: 0, at: at.1 } };
+}
+
 // The word at the pixel (x, y) of the column, or `None` for a pixel in
-// no row of text.
+// no row of text. A range of a PDF file is a range of the text of the
+// open page.
 pub function (d: Reading) word_at(m: Room, x: i32, y: i32): Option[book.Range] {
   return match (d) {
     Epub(r) => r.word_at(x as f64 / m.scale(), y as f64 / m.scale()),
-    Pdf(_) => None,
+    Pdf(r) => r.word_at(x, y).map((at: (i32, i32)): book.Range => page_range(at)),
   };
 }
 
@@ -421,7 +429,7 @@ pub function (d: Reading) word_at(m: Room, x: i32, y: i32): Option[book.Range] {
 pub function (d: Reading) text_of(g: book.Range): string {
   return match (d) {
     Epub(r) => r.text_of(g),
-    Pdf(_) => "",
+    Pdf(r) => r.text_of(g.from.at, g.to.at),
   };
 }
 
@@ -440,7 +448,7 @@ function rects_of(boxes: book.Box[], s: f64): Rect[] {
 pub function (d: Reading) rects(m: Room, g: book.Range): Rect[] {
   return match (d) {
     Epub(r) => rects_of(r.boxes_of(g), m.scale()),
-    Pdf(_) => [],
+    Pdf(r) => r.rects_of(g.from.at, g.to.at).map((l: pdfbook.Line): Rect => Rect { x: l.x, y: l.y, width: l.width, height: l.height }),
   };
 }
 
@@ -453,6 +461,28 @@ pub struct Tints { lights: book.Range[], light: i32, noted: book.Range[], ink: i
 function filled(f: draw.Frame, rects: Rect[], x: i32, y: i32, color: i32): void {
   for q in rects {
     f.fill(x + q.x, y + q.y, q.width, q.height, color);
+  }
+}
+
+// Draws the colour of the highlights of `tints` on the open page, and
+// the lines of the highlights with a note. (x, y) is the top left
+// corner of the column.
+function (d: Reading) lit(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints): void {
+  for g in tints.lights {
+    filled(f, d.rects(m, g), x, y, tints.light);
+  }
+  let line = (m.density as i32).max(1);
+  for g in tints.noted {
+    for q in d.rects(m, g) {
+      f.fill(x + q.x, y + q.y + q.height - line, q.width, line, tints.ink);
+    }
+  }
+}
+
+// Draws the colour of the selection of `tints` on the open page.
+function (d: Reading) picked(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints): void {
+  if let Some(g) = tints.picked {
+    filled(f, d.rects(m, g), x, y, tints.pick);
   }
 }
 
@@ -472,28 +502,19 @@ const OVER: i32 = 112;
 // file is not the paper of the theme, so its mark has the colour of the
 // day. The places of the query of a search have the colour of the mark
 // in the same way. The text of a book has the colours of `tints` behind
+// it. A page of a PDF file has the colours of the day of `tints` over
 // it.
 pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark, tints: Tints): paint.Painter {
   match (d) {
     Epub(r) => {
-      for g in tints.lights {
-        filled(f, d.rects(m, g), x, y, tints.light);
-      }
-      let line = (m.density as i32).max(1);
-      for g in tints.noted {
-        for q in d.rects(m, g) {
-          f.fill(x + q.x, y + q.y + q.height - line, q.width, line, tints.ink);
-        }
-      }
+      d.lit(f, x, y, m, tints);
       let ps = if (mark.passage >= 0) { d.passages(m) } else { [] };
       if (mark.passage >= 0 && mark.passage < ps.len()) {
         let p = ps[mark.passage];
         f.fill(x + p.x - mark.pad, y + p.y, p.width + mark.pad * 2, p.height, mark.color);
       }
       filled(f, rects_of(r.found(), m.scale()), x, y, mark.color);
-      if let Some(g) = tints.picked {
-        filled(f, d.rects(m, g), x, y, tints.pick);
-      }
+      d.picked(f, x, y, m, tints);
       return painter.page(f, r.chapter, r.page, x, y);
     },
     Pdf(r) => {
@@ -502,6 +523,10 @@ pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32
       for l in r.lines_of(mark.passage).concat(r.found()) {
         f.fill(x + l.x, y + l.y, l.width, l.height, over);
       }
+      let day = paint.day();
+      let pale = Tints { ...tints, light: draw.with_alpha(day.light, OVER), ink: day.ink, pick: draw.with_alpha(day.pick, OVER) };
+      d.lit(f, x, y, m, pale);
+      d.picked(f, x, y, m, pale);
       return painter;
     }
   }

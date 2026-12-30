@@ -15,6 +15,7 @@ import "std/truetype";
 import "std/utf8";
 import "std/vector";
 import "std/worker";
+import "./book";
 
 // The column of the window in pixels, and the size of a page in percent
 // of the size that fits the column.
@@ -50,6 +51,10 @@ struct Held { file: read.Document, fonts: render.Fonts, words: text.Fonts, spare
 // identifies the file for the saved place. `spares` has the fonts of
 // the reader.
 //
+// `text` is the text of the open page, and `words` has the rectangle of
+// each of its words in the picture. They are empty before the worker
+// gives them.
+//
 // `query` is the text that the person looks for, or "". `hits` has the
 // rectangles of its places in the picture of the open page. `seek` is
 // the direction of a search for a page that is not complete, or 0.
@@ -71,6 +76,8 @@ pub struct Reading {
   wait: i32,
   passages: string[],
   lines: Line[],
+  text: string,
+  words: Word[],
   left: i32,
   top: i32,
   query: string,
@@ -79,6 +86,11 @@ pub struct Reading {
   missed: boolean,
   aim: boolean,
 }
+
+// A word of the text of a page: its first byte, the byte after its last
+// byte, and its rectangle in the picture of the page. A word on two
+// lines has one `Word` for each line.
+pub struct Word { from: i32, to: i32, x: i32, y: i32, width: i32, height: i32 }
 
 // The rectangle of one line of the passage `passage` of a page, in
 // pixels.
@@ -187,6 +199,59 @@ function lines_in(p: read.Page, room: Room, placed: text.Placed, passages: [Pass
   return out;
 }
 
+// A page has the rectangles of this many words at most.
+const MOST_WORDS: i32 = 4096;
+
+// The words of `placed` with their rectangles in the picture of the
+// page `p` for `room`. A character that is in no word is alone, and a
+// space is no word.
+function words_in(p: read.Page, room: Room, placed: text.Placed): Word[] {
+  let scale = scale_of(p, room);
+  let Some(m) = render.page_matrix(p, scale) else {
+    return [];
+  };
+  let (w, h) = render.size_of(p, scale).unwrap_or((0, 0));
+  let out: Word[] = [];
+  let n = placed.text.len();
+  let at = 0;
+  while (at < n && out.len() < MOST_WORDS) {
+    let (from, to) = book.word_in(placed.text, 0, n, at);
+    for c in placed.cells_of(from, to) {
+      let l = line_of(0, c, m, w, h);
+      if (l.width > 0 && l.height > 0 && placed.text[from] > 0x20u8) {
+        out = out.append(Word { from: from, to: to, x: l.x, y: l.y, width: l.width, height: l.height });
+      }
+    }
+    at = to.max(at + 1);
+  }
+  return out;
+}
+
+// The bytes for the pipe of the worker of the text `text` of a page and
+// of its words.
+function packed_words(text: string, words: [Word]): u8[] {
+  let out = word(text.len()).concat(text.bytes());
+  for w in words {
+    out = out.concat(word(w.from)).concat(word(w.to)).concat(word(w.x)).concat(word(w.y)).concat(word(w.width)).concat(word(w.height));
+  }
+  return out;
+}
+
+// The text and the words of the bytes that `packed_words` gave.
+function unpacked_words(bytes: [u8]): (string, Word[]) {
+  let words: Word[] = [];
+  let n = if (bytes.len() < 4) { -1 } else { word_at(bytes, 0) };
+  if (n < 0 || n > bytes.len() - 4) {
+    return ("", words);
+  }
+  let at = 4 + n;
+  while (at + 24 <= bytes.len()) {
+    words = words.append(Word { from: word_at(bytes, at), to: word_at(bytes, at + 4), x: word_at(bytes, at + 8), y: word_at(bytes, at + 12), width: word_at(bytes, at + 16), height: word_at(bytes, at + 20) });
+    at += 24;
+  }
+  return (utf8.from_bytes_lossy(bytes[4:4 + n]), words);
+}
+
 // A page shows this many places of a query at most.
 const MOST_HITS: i32 = 512;
 
@@ -213,17 +278,19 @@ function spans_of(words: string, query: string): Passage[] {
 }
 
 // The bytes for the pipe of the worker of the page `p` of `file` for
-// `room`: its passages with their lines, and then the rectangles of the
-// places of `query`. Also the fonts `known` with the fonts of that page.
-function words_at(file: read.Document, p: read.Page, room: Room, query: string, own known: text.Fonts): (u8[], u8[], text.Fonts) {
+// `room`, in three parts: its passages with their lines, the rectangles
+// of the places of `query`, and its text with its words. Also the fonts
+// `known` with the fonts of that page.
+function words_at(file: read.Document, p: read.Page, room: Room, query: string, own known: text.Fonts): (u8[][], text.Fonts) {
   match (text.placed_with(file, p, text.Fonts { ...known })) {
     Ok((placed, after)) => {
       let passages = passages_of(placed.text);
       let hits = lines_in(p, room, placed, spans_of(placed.text, query));
-      return (packed(passages, lines_in(p, room, placed, passages)), packed([], hits), after);
+      let words = packed_words(placed.text, words_in(p, room, placed));
+      return ([packed(passages, lines_in(p, room, placed, passages)), packed([], hits), words], after);
     },
     Err(_) => {
-      return ([], [], known);
+      return ([[], [], []], known);
     }
   }
 }
@@ -314,8 +381,9 @@ function asked(page: i32, room: Room, step: i32, from: i32, query: string): u8[]
   return word(page).concat(word(room.width)).concat(word(room.height)).concat(word(room.zoom)).concat(word(step)).concat(word(from)).concat(query.bytes());
 }
 
-// The worker gives three parts for the page `k`: the pixels of its
-// picture, its passages with their lines, and the places of `query`.
+// The worker gives four parts for the page `k`: the pixels of its
+// picture, its passages with their lines, the places of `query`, and
+// its text with its words.
 function shown_page(own h: Held, k: i32, room: Room, query: string, out: worker.Outbox): Held {
   let Held { file, fonts, words, spares } = h;
   let Some(p) = file.page(k) else {
@@ -325,8 +393,8 @@ function shown_page(own h: Held, k: i32, room: Room, query: string, out: worker.
   if (!out.emit(rgba)) {
     return Held { file: file, fonts: after, words: words, spares: spares };
   }
-  let (passages, hits, known) = words_at(file, p, room, query, words);
-  let _ = out.emit(passages) && out.emit(hits);
+  let (parts, known) = words_at(file, p, room, query, words);
+  let _ = out.emit(parts[0]) && out.emit(parts[1]) && out.emit(parts[2]);
   return Held { file: file, fonts: after, words: known, spares: spares };
 }
 
@@ -381,7 +449,7 @@ function (own r: Reading) arrived(bytes: u8[]): Reading {
   }
   let (w, h) = r.size_at(k);
   let none = render.Picture { width: 0, height: 0, rgba: [] };
-  return Reading { ...r, page: k, width: w, height: h, picture: none, passages: [], lines: [], hits: [], left: 0, top: 0, seek: 0, aim: true, stage: 0 };
+  return Reading { ...r, page: k, width: w, height: h, picture: none, passages: [], lines: [], text: "", words: [], hits: [], left: 0, top: 0, seek: 0, aim: true, stage: 0 };
 }
 
 // `r` with the places `hits` of its query on the open page. After a
@@ -402,13 +470,18 @@ function (own r: Reading) struck(hits: Line[], stage: i32): Reading {
 }
 
 // `r` with the part `bytes` of its worker: the pixels of the picture of
-// the open page, then its passages with their lines, and then the
-// places of the query. The page of a search comes before these parts.
+// the open page, then its passages with their lines, then the places of
+// the query, and then its text with its words. The page of a search
+// comes before these parts.
 function (own r: Reading) given(bytes: u8[]): Reading {
   if (r.seek != 0) {
     return r.arrived(bytes);
   }
   let stage = r.stage + 1;
+  if (stage > 3) {
+    let (text, words) = unpacked_words(bytes);
+    return Reading { ...r, text: text, words: words, stage: stage };
+  }
   if (stage > 2) {
     let (_, hits) = unpacked(bytes);
     return r.struck(hits, stage);
@@ -475,7 +548,7 @@ function (own r: Reading) pictured(): Reading {
   let (w, h) = r.size_at(r.page);
   let at_work = r.painter.request(asked(r.page, r.room, 0, 0, r.query));
   let wait = r.wait;
-  return Reading { ...r, width: w, height: h, picture: none, painter: at_work, stage: 0, lines: [], hits: [], seek: 0, aim: false }.settled(wait);
+  return Reading { ...r, width: w, height: h, picture: none, painter: at_work, stage: 0, lines: [], text: "", words: [], hits: [], seek: 0, aim: false }.settled(wait);
 }
 
 // `r` with a worker that has no work. A worker that is at work on a
@@ -539,7 +612,7 @@ pub function open(bytes: u8[], spares: Spare[], room: Room, wait: i32): Result[R
   let outline = file.outline();
   let none = render.Picture { width: 0, height: 0, rgba: [] };
   let painter = painter_of(file, spares);
-  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, painter: painter, stage: 0, wait: wait, passages: [], lines: [], left: 0, top: 0, query: "", hits: [], seek: 0, missed: false, aim: false };
+  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, painter: painter, stage: 0, wait: wait, passages: [], lines: [], text: "", words: [], left: 0, top: 0, query: "", hits: [], seek: 0, missed: false, aim: false };
   return Ok(r.at(0));
 }
 
@@ -713,6 +786,58 @@ pub function (r: Reading) lines_of(k: i32): Line[] {
 // number of a rectangle is the number of its place on the page.
 pub function (r: Reading) found(): Line[] {
   return r.showing(r.hits);
+}
+
+// How far the pixel (x, y) of the picture is from the word `w` along
+// its line. It is -1 for a pixel that is not in the rows of the word.
+function gap(w: Word, x: i32, y: i32): i32 {
+  if (y < w.y || y >= w.y + w.height) {
+    return -1;
+  }
+  return (w.x - x).max(x - w.x - w.width + 1).max(0);
+}
+
+// The word at the pixel (x, y) of the column: its first byte in the
+// text of the page, and the byte after its last byte. A pixel between
+// two words of a line gives the nearer word. A pixel that is farther
+// from each word than the height of the word gives `None`.
+pub function (r: Reading) word_at(x: i32, y: i32): Option[(i32, i32)] {
+  let (left, top, _, _) = r.bounds();
+  let best: Option[(i32, i32)] = None;
+  let least = 0;
+  for w in r.words {
+    let far = gap(w, x - left + r.left, y - top + r.top);
+    if (far >= 0 && far <= w.height && (best.is_none() || far < least)) {
+      best = Some((w.from, w.to));
+      least = far;
+    }
+  }
+  return best;
+}
+
+function one_row(a: Line, b: Line): boolean {
+  return (a.y - b.y).abs() * 2 < a.height.min(b.height);
+}
+
+// The words from the byte `from` to the byte `to` of the text that
+// show, as rectangles of the column. The words of one line have one
+// rectangle.
+pub function (r: Reading) rects_of(from: i32, to: i32): Line[] {
+  let rows: Line[] = [];
+  for w in r.words {
+    if (w.from < to && w.to > from) {
+      let l = Line { passage: 0, x: w.x, y: w.y, width: w.width, height: w.height };
+      let last = rows.len() - 1;
+      rows = if (last >= 0 && one_row(rows[last], l)) { rows.with(last, united(rows[last], l)) } else { rows.append(l) };
+    }
+  }
+  return r.showing(rows);
+}
+
+// The text of the page from the byte `from` to the byte `to`, on one
+// line.
+pub function (r: Reading) text_of(from: i32, to: i32): string {
+  return r.text[from.max(0):to.min(r.text.len())].unwrap_or("").replace("\n", " ").trim().to_owned();
 }
 
 // `a` with the rectangle `b` in it. A rectangle with no width is empty.

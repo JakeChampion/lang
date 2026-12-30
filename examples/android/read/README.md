@@ -63,7 +63,7 @@ The bookmarks show above the table of contents with the first words of
 their pages, and a touch of a bookmark opens its page. On a page with a
 bookmark, the button is `Remove the bookmark`.
 
-To select the text of a book, keep a finger on a word for half a second.
+To select the text of a page, keep a finger on a word for half a second.
 Then move the finger to the last word of the text, and lift it. A bar
 shows with four buttons:
 
@@ -173,7 +173,7 @@ the widths of the 14 standard fonts of PDF.
 | File | Contents |
 |---|---|
 | `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. It looks for the text of a search in the documents of the book, and it gives the word at a place of a page. |
-| `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It looks for the page of a search also. It keeps the place on the page. |
+| `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It looks for the page of a search also, and it gives the words of a page for a selection. It keeps the place on the page. |
 | `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
 | `shelf.fern` | The text that the app saves: the size of the text, and the place, the bookmarks, the highlights and the notes of each document. |
@@ -226,6 +226,11 @@ For each page, the reader sends the page and the size of the column. The
 worker gives the pixels of the picture, and then the passages of the
 text with the rectangle of each of their lines. The rectangles of the
 places of the query come last.
+
+The last part of a page is its text with the rectangle of each word.
+`word_at` gives the word at a pixel of the column. `rects_of` and
+`text_of` give the rectangles and the text of a range of the text. A
+highlight of a PDF file is such a range of the text of one page.
 
 `searched` gives the reader a query and a direction. The worker reads
 the text of each page from the first page of the search. It gives
@@ -287,7 +292,6 @@ documentation of `std/epub/page` has the time of each step.
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of languages other than English.
-- A selection of the text of a PDF file.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.
