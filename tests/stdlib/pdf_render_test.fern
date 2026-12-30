@@ -1703,6 +1703,95 @@ function test_groups(): test.TestOutcome {
   ]);
 }
 
+const GROUP_STATES: string = "/Mul << /BM /Multiply >> /Half << /ca 0.5 >> /Scr << /BM /Screen >> /Both << /ca 0.5 /BM /Multiply >> /Soft << /SMask << /S /Luminosity /G 6 0 R >> >>";
+
+// The pixel (8, 8) of a page with the content `content`, which paints
+// the form `F0`. The form is a group with the keys `group` and the
+// content `inner`. `states` has the graphics states of the page and of
+// the form. `F1` is a group with a blue fill, which is not isolated.
+// `F2` is a form with a blue fill in the mode `Multiply`. The glyph "A"
+// of the Type 3 font `T3` is a square of 1 unit with such a fill.
+function group_pixel_in(states: string, content: string, group: string, inner: string): string {
+  let mask = form("/BBox [0 0 16 16] /Group << /S /Transparency /CS /DeviceGray >>", "0.5 g 0 0 16 16 re f");
+  let blue = form("/BBox [0 0 16 16] /Group << /S /Transparency >>", "0 0 1 rg 0 0 16 16 re f");
+  let mixed = form("/BBox [0 0 16 16]", "/Mul gs 0 0 1 rg 0 0 16 16 re f");
+  let font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /Encoding << /Type /Encoding /Differences [65 /a] >> /FirstChar 65 /LastChar 65 /Widths [1] /CharProcs << /a 10 0 R >> /Resources << /ExtGState << /Mul << /BM /Multiply >> >> >> >>";
+  let glyph = "<< /Length 37 >>\nstream\n1 0 d0 /Mul gs 0 0 1 rg 0 0 1 1 re f \nendstream";
+  let first = form("/BBox [0 0 16 16] /Resources << /ExtGState << " + states + " >> /XObject << /F1 7 0 R /F2 8 0 R >> /Font << /T3 9 0 R >> >> /Group << /S /Transparency " + group + " >>", inner);
+  return pixel_of("/ExtGState << " + states + " >> /XObject << /F0 5 0 R >>", content, [first, mask, blue, mixed, font, glyph], 8, 8);
+}
+
+// The states are a blend mode, an alpha of one half, and a soft mask
+// with the value of one half.
+function group_pixel(content: string, group: string, inner: string): string {
+  return group_pixel_in(GROUP_STATES, content, group, inner);
+}
+
+// A paint with a blend mode in a group that is not isolated uses the
+// pixels below the group. In an isolated group, it uses only the paint
+// of the group. Poppler 24.02 gives each colour within 1 level.
+function test_backdrops(): test.TestOutcome {
+  let red = "1 0 0 rg 0 0 16 16 re f ";
+  let orange = "1 0.5 0 rg 0 0 16 16 re f ";
+  let fill = " 0 0 16 16 re f";
+  let blue = "/Mul gs 0 0 1 rg" + fill;
+  let screen = "/Scr gs 0 0.5 1 rg" + fill;
+  let isolated = "/I true";
+  return all_of([
+    // No alpha, no blend mode and no soft mask of the group.
+    test.assert_eq(group_pixel(red + "/F0 Do", isolated, blue) + "|" + group_pixel(red + "/F0 Do", "", blue), "0 0 255|0 0 0"),
+    test.assert_eq(group_pixel("/F0 Do", isolated, blue) + "|" + group_pixel("/Half gs /F0 Do", "", blue), "0 0 255|127 127 255"),
+    // An alpha, and a soft mask.
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", isolated, blue) + "|" + group_pixel(red + "/Half gs /F0 Do", "", blue), "127 0 128|127 0 0"),
+    test.assert_eq(group_pixel(red + "/Soft gs /F0 Do", isolated, blue) + "|" + group_pixel(red + "/Soft gs /F0 Do", "", blue), "127 0 128|127 0 0"),
+    // With no blend mode in the group, the pixels below it do not change
+    // its colour.
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", "", "0 1 0 rg" + fill), "127 128 0"),
+    // A blend mode of the group, and a blend mode in the group.
+    test.assert_eq(group_pixel(orange + "/Mul gs /F0 Do", isolated, screen) + "|" + group_pixel(orange + "/Mul gs /F0 Do", "", screen), "0 64 0|255 96 0"),
+    test.assert_eq(group_pixel(orange + "/Mul gs /F0 Do", "", "/Half gs " + screen), "255 112 0"),
+    test.assert_eq(group_pixel(orange + "/Both gs /F0 Do", "", screen), "255 112 0"),
+    // The group has an alpha of less than 1 at the pixel.
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", "", "/Half gs 0 1 0 rg" + fill + " /Mul gs 0.5 0.5 1 rg" + fill), "175 48 0"),
+    // A group in the group, with a blend mode of its own.
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", "", "/Mul gs /F1 Do"), "127 0 0"),
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", isolated, "/Mul gs /F1 Do"), "127 0 128"),
+    // A blend mode on the page uses the colour of the paint of the page,
+    // without the white of the paper.
+    test.assert_eq(group_pixel("q /Half gs 1 0 0 rg" + fill + " Q /Mul gs 0 0 1 rg" + fill, "", "") + "|" + group_pixel("q /Half gs 1 1 0 rg" + fill + " Q /Mul gs 0 1 1 rg" + fill, "", ""), "0 0 127|0 255 127"),
+    // A blend mode in a layer uses the colour of the paint of the layer,
+    // which has the alpha of one half here.
+    test.assert_eq(group_pixel(red + "/F0 Do", isolated, "/Half gs 1 g" + fill + " /Mul gs 0 0 1 rg" + fill), "127 64 192"),
+    test.assert_eq(group_pixel("/F0 Do", isolated, "/Half gs 1 1 0 rg" + fill + " /Mul gs 0 1 1 rg" + fill), "127 255 127"),
+  ]);
+}
+
+// An isolated group paints on the pixels below it only when no paint of
+// its content can have a blend mode. A blend mode can come from a
+// graphics state, from a form, and from a glyph of a Type 3 font.
+function test_isolated_groups(): test.TestOutcome {
+  let red = "1 0 0 rg 0 0 16 16 re f /F0 Do";
+  let isolated = "/I true";
+  let fill = " 0 0 16 16 re f";
+  let text = "BT /T3 16 Tf (A) Tj ET";
+  let many = "";
+  for k in 0..40 {
+    many += f"/S{k} << /ca 1 >> ";
+  }
+  return all_of([
+    // No blend mode in the content.
+    test.assert_eq(group_pixel(red, isolated, "/Half gs 0 0 1 rg" + fill) + "|" + group_pixel(red, isolated, "0 0 1 rg" + fill), "127 0 128|0 0 255"),
+    // The operator `gs` can have a delimiter after it.
+    test.assert_eq(group_pixel(red, isolated, "/Mul gs[] 0 d 0 0 1 rg" + fill), "0 0 255"),
+    // A graphics state after many others.
+    test.assert_eq(group_pixel_in(many + GROUP_STATES, red, isolated, "/Mul gs 0 0 1 rg" + fill), "0 0 255"),
+    test.assert_eq(group_pixel_in(GROUP_STATES + " " + many, red, isolated, "/S7 gs 0 1 0 rg" + fill), "0 255 0"),
+    // A form in the group, and a glyph of a Type 3 font.
+    test.assert_eq(group_pixel(red, isolated, "/F2 Do") + "|" + group_pixel(red, "", "/F2 Do"), "0 0 255|0 0 0"),
+    test.assert_eq(group_pixel(red, isolated, text) + "|" + group_pixel(red, "", text), "0 0 255|0 0 0"),
+  ]);
+}
+
 // The appearance of a highlight has the mode `Multiply`: the text below
 // it shows.
 function test_highlight(): test.TestOutcome {
@@ -1718,13 +1807,21 @@ function test_highlight(): test.TestOutcome {
 function test_layer_rates(): test.TestOutcome {
   let page = " 0 0 256 256 re ";
   let group = [form("/BBox [0 0 256 256] /Group << /S /Transparency >>", "0 0 256 256 re f")];
+  let blend = "/BBox [0 0 256 256] /Resources << /ExtGState << /M << /BM /Multiply >> >> >> /Group << /S /Transparency ";
+  let alone = [form(blend + "/I true >>", "/M gs 0 0 256 256 re f")];
+  let twice = [form(blend + ">>", "/M gs 0 0 256 256 re f")];
+  let faded = state("/ca 0.5") + " /XObject << /F0 5 0 R >>";
   return all_of([
     // A fill in a layer uses 1 time the cost of its mask, and the layer.
     test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + (page + "f").repeat(10) + " Q", [], 800000, 600000), "true false"),
     // A small paint in a layer uses the rectangle of that paint only.
     test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + " 0 0 16 16 re f".repeat(10) + " Q", [], 40000, 6000), "true false"),
     // A group also uses the budget of a form, which has a clip.
-    test.assert_eq(reached_large(state("/ca 0.5") + " /XObject << /F0 5 0 R >>", "q /G0 gs" + " /F0 Do".repeat(10) + " Q", group, 900000, 700000), "true false"),
+    test.assert_eq(reached_large(faded, "q /G0 gs" + " /F0 Do".repeat(10) + " Q", group, 900000, 700000), "true false"),
+    // The content of an isolated group with a blend mode paints one time.
+    test.assert_eq(reached_large(faded, "q /G0 gs" + " /F0 Do".repeat(10) + " Q", alone, 1500000, 1300000), "true false"),
+    // The content of such a group that is not isolated paints two times.
+    test.assert_eq(reached_large(faded, "q /G0 gs" + " /F0 Do".repeat(10) + " Q", twice, 2300000, 2100000), "true false"),
   ]);
 }
 
@@ -2086,6 +2183,8 @@ function main(): i32 {
   r = r.it("optional content with an expression that has no end", test_layer_budget);
   r = r.it("blend modes", test_blends);
   r = r.it("transparency groups", test_groups);
+  r = r.it("the pixels below a group", test_backdrops);
+  r = r.it("an isolated group with a blend mode", test_isolated_groups);
   r = r.it("the appearance of a highlight", test_highlight);
   r = r.it("the budget of a layer", test_layer_rates);
   r = r.it("soft masks", test_soft_masks);

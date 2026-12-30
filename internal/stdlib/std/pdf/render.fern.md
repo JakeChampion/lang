@@ -71,7 +71,10 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The blend mode is the `BM` of the graphics state. The module reads the 16 modes of the PDF specification, and `Compatible` is `Normal`. An array gives its first name that the module reads. A value with no such name gives `Normal`.
 - A paint with a blend mode uses the colour of the pixels below it only where they have paint. Where the page has no paint, the colour of the paint goes on the page as it is. A fill and a stroke of one operator are one paint.
 - A form with a `Group` whose `S` is `Transparency` is a transparency group. Its content starts with the alpha 1 and the blend mode `Normal`. The `ca` and the blend mode of the graphics state apply to the group one time, when it goes over the page.
-- A blend mode in a layer uses only the pixels of that layer. Thus a group that is not isolated has the result of an isolated group. The module does not read the `K` of a group.
+- A group whose `I` is true is *isolated*. A blend mode in an isolated group uses only the paint of that group.
+- An isolated group paints in a layer when the graphics state has an alpha, a blend mode or a soft mask. It also paints in a layer when a paint of its content can have a blend mode. Such content has `gs` and a graphics state with a blend mode, `Do` and a form, or `Tf` and a Type 3 font. The module reads 32 entries at most of each such dictionary of the resources, and more entries have the same result as a blend mode. The check uses the cost of the bytes of the content, and the cost of each read.
+- A blend mode in a group that is not isolated also uses the pixels below the group. The module paints such a group over those pixels, and then it removes their colour from the result, as the PDF specification says. The alpha, the blend mode and the soft mask of the graphics state then apply to that colour.
+- The module does not read the `K` of a group. A knockout group thus paints as a group that is not a knockout group.
 - The soft mask is the `SMask` of the graphics state. A dictionary gives a new soft mask, and each other value removes the soft mask. `Q` gives back the soft mask that `q` saved.
 - The `G` of a soft mask is a reference to its group, which is a form. The group paints in a layer when the content sets the graphics state. The matrix of the content at that time, with the `Matrix` of the form, places the group. The group starts with the graphics state of a page.
 - A mask whose `S` is `Alpha` has the alpha of each pixel of its group as its value. Each other mask has the luminosity of the group over the colour `BC`: 0.30 of the red, 0.59 of the green and 0.11 of the blue. `BC` is in the `CS` of the group, or in the device space with its count of numbers. A mask with no `BC` has black.
@@ -80,6 +83,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A soft mask has no effect when it has no `G`, or when its `G` is not a stream that the module reads. A group that is in itself has no paint, and so does a group that is more than 16 deep with the forms.
 - A soft mask uses 1 of the budget for each pixel of the rectangle of the clip, and the cost of its group. The group paints only in that rectangle.
 - A layer has the size of the page. The module keeps one spare layer for each depth of groups. A new layer uses the cost of a mask of the page. Each paint in a layer uses 16 times the cost of the rectangle of that paint.
+- The content of a group that is not isolated can paint two times: in a layer, and on the pixels below the group. That is a group with a blend mode in its content, when the graphics state has an alpha, a blend mode or a soft mask. The second paint uses the budget as the first, and 2 more for each 16 pixels of the clip.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
 - The module paints the normal appearance of each annotation of the page, after the content, in the order of the `Annots` array. The appearance gets the place and the size of the rectangle of the annotation. It starts with the graphics state of the start of a page.
@@ -2128,7 +2132,13 @@ A *layer* has the pixels of a paint that does not go over the page directly. The
 
 A blend mode other than `Normal` needs a layer. The module paints the object in the layer, and then the layer goes over the page. For each pixel, the colour of the layer and the colour of the page give a third colour by the function of the blend mode. A pixel of the page with no paint has no colour for that function: the colour of the layer goes there as it is.
 
-A *transparency group* is a form that paints as one object. When the graphics state has an alpha or a blend mode, the content of the group paints in a layer. The alpha then applies to the layer one time.
+A *transparency group* is a form that paints as one object. A blend mode in an *isolated* group uses only the paint of the group, so such a group paints in a layer. The alpha of the graphics state applies to the layer one time. When the graphics state has no alpha, no blend mode and no soft mask, only a blend mode in the group needs the layer. A layer has a cost for each pixel, so the module first looks for a possible blend mode in the content and its resources. When there is none, the content paints directly on the pixels below the group.
+
+A group that is not isolated has the pixels below it as its *backdrop*: a blend mode in the group uses them. With no alpha, no blend mode and no soft mask in the graphics state, the content of such a group paints directly on those pixels. If not, the content paints in a layer first. A layer has only the paint of the group, so its colours are correct when no paint in the group had a blend mode.
+
+When a paint had a blend mode, the content paints a second time, directly on the backdrop. The layer then gives the alpha of the group at each pixel. The second paint gives the colour, after the module removes the colour of the backdrop from it. For the alpha `b` of the backdrop and the alpha `g` of the group, the colour is `full + (full - below) * (b / g - b)`.
+
+A blend mode uses the colour of the paint below it, without the white of the paper. The pixels of a page have that white as a part of their levels, and the pixels of a layer do not. A run thus knows which of the two its pixels are.
 
 A *soft mask* has a value from 0 to 1 for each pixel, and that value multiplies the alpha of a paint. The values come from a group, which paints in a layer one time, when the content sets the graphics state. The module then keeps the values as a part of the clip: each paint function has the clip already. The graphics state also keeps the clip with no soft mask, for the state that removes the mask.
 
@@ -2172,24 +2182,32 @@ function (m: Mark) region(w: i32, h: i32): vector.Region {
 
 // The state of the layers of a run. `mark` is the rectangle of the paint
 // in the pixels of the run. `spare` is a layer with no paint for the
-// next paint that needs one, or no bytes.
-struct Layer { spare: u8[], mark: Mark }
+// next paint that needs one, or no bytes. `paper` is true when the
+// pixels of the run are those of a page, which have white paper below
+// their paint. The pixels of each other run are those of a layer.
+// `blends` is true when a paint in the pixels had a blend mode other
+// than `Normal`.
+struct Layer { spare: u8[], mark: Mark, paper: bool, blends: bool }
 
 function no_layer(): Layer {
-  return Layer { spare: [], mark: no_mark() };
+  return Layer { spare: [], mark: no_mark(), paper: false, blends: false };
 }
 
 function (own l: Layer) with_mark(m: Mark): Layer {
-  let Layer { spare, mark } = l;
-  return Layer { spare: spare, mark: mark.with(m.left, m.top, m.right - m.left, m.bottom - m.top) };
+  let Layer { spare, mark, paper, blends } = l;
+  return Layer { spare: spare, mark: mark.with(m.left, m.top, m.right - m.left, m.bottom - m.top), paper: paper, blends: blends };
 }
+
+// The state of the pixels below a layer: the `mark`, the `paper` and the
+// `blends` of their `Layer`.
+struct Under { mark: Mark, paper: bool, blends: bool }
 
 function (own l: Layer) with_mask(m: vector.Mask): Layer {
   if l.mark.has(m.left, m.top, m.width, m.height) {
     return l;
   }
-  let Layer { spare, mark } = l;
-  return Layer { spare: spare, mark: mark.with(m.left, m.top, m.width, m.height) };
+  let Layer { spare, mark, paper, blends } = l;
+  return Layer { spare: spare, mark: mark.with(m.left, m.top, m.width, m.height), paper: paper, blends: blends };
 }
 
 // The level of a channel of a layer with no alpha as a factor. `level`
@@ -2351,32 +2369,120 @@ function blend_of(mode: i32, b: Color, s: Color): Color {
   return Color { r: blend_level(mode, b.r, s.r), g: blend_level(mode, b.g, s.g), b: blend_level(mode, b.b, s.b), none: false };
 }
 
-// `page` with the pixel at `i` of the layer `layer` over its pixel at
-// `i`. The pixel of the layer has paint. `alpha` is the alpha of the
-// layer, and `mode` is its blend mode.
-function blended_pixel(own page: u8[], layer: [u8], i: i32, mode: i32, alpha: i32): u8[] {
-  let cover = layer[i + 3] as i32;
-  let s = Color { r: bare(layer[i], cover), g: bare(layer[i + 1], cover), b: bare(layer[i + 2], cover), none: false };
+// The colour of the paint of the pixel at `i` of `pixels`. The part `a`
+// of the pixel has paint, and `a` is not 0. `paper` is true for the
+// pixels of a page.
+@inline
+function paint_at(pixels: [u8], i: i32, a: i32, paper: bool): Color {
+  if a == 255 {
+    return Color { r: pixels[i] as i32, g: pixels[i + 1] as i32, b: pixels[i + 2] as i32, none: false };
+  }
+  if paper {
+    return Color { r: unpapered(pixels[i], a), g: unpapered(pixels[i + 1], a), b: unpapered(pixels[i + 2], a), none: false };
+  }
+  return Color { r: bare(pixels[i], a), g: bare(pixels[i + 1], a), b: bare(pixels[i + 2], a), none: false };
+}
+
+// `page` with the colour `s` over its pixel at `i`, with the alpha `a`
+// and the blend mode `mode`.
+function blended_color(own page: u8[], i: i32, s: Color, a: i32, mode: i32, paper: bool): u8[] {
   let below = page[i + 3] as i32;
-  let a = (cover * alpha + 127) / 255;
   if mode == 0 || below == 0 {
     return over(page, i, s, a);
   }
-  let c = blend_of(mode, Color { r: unpapered(page[i], below), g: unpapered(page[i + 1], below), b: unpapered(page[i + 2], below), none: false }, s);
+  let c = blend_of(mode, paint_at(page, i, below, paper), s);
   let none = 255 - below;
   let both = Color { r: (none * s.r + below * c.r + 127) / 255, g: (none * s.g + below * c.g + 127) / 255, b: (none * s.b + below * c.b + 127) / 255, none: false };
   return over(page, i, both, a);
 }
 
 // `page` with the pixels of the layer `layer` over it, in the rectangle
-// `box`. The two have `w` pixels in a row. `values` has the value of a
-// soft mask for each pixel of the layer that has paint.
-function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32, values: Clip): u8[] {
+// `box`. The two have `w` pixels in a row. `alpha` is the alpha of the
+// layer, and `mode` is its blend mode. `values` has the value of a soft
+// mask for each pixel of the layer that has paint.
+function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32, values: Clip, paper: bool): u8[] {
+  let whole = alpha == 255 && values.all;
   for y in box.top..box.top + box.height {
     for x in box.left..box.left + box.width {
       let i = 4 * (y * w + x);
-      if layer[i + 3] != 0u8 {
-        page = blended_pixel(page, layer, i, mode, (alpha * clip_at(values, x, y) + 127) / 255);
+      let cover = layer[i + 3] as i32;
+      if cover != 0 {
+        let a = if whole { cover } else { (cover * ((alpha * clip_at(values, x, y) + 127) / 255) + 127) / 255 };
+        page = blended_color(page, i, paint_at(layer, i, cover, false), a, mode, paper);
+      }
+    }
+  }
+  return page;
+}
+
+// The pixels of the rectangle `box` of `pixels`, which has `w` pixels in
+// a row.
+function pixels_in(pixels: [u8], w: i32, box: vector.Region): u8[] {
+  let out = __alloc_u8(4 * box.width * box.height);
+  for y in 0..box.height {
+    let from = 4 * ((box.top + y) * w + box.left);
+    let to = 4 * y * box.width;
+    for k in 0..4 * box.width {
+      out = out.with(to + k, pixels[from + k]);
+    }
+  }
+  return out;
+}
+
+// `pixels` with the pixels `kept` of `pixels_in` in the rectangle `box`
+// again.
+function put_back(own pixels: u8[], w: i32, box: vector.Region, kept: [u8]): u8[] {
+  for y in 0..box.height {
+    let to = 4 * ((box.top + y) * w + box.left);
+    let from = 4 * y * box.width;
+    for k in 0..4 * box.width {
+      pixels = pixels.with(to + k, kept[from + k]);
+    }
+  }
+  return pixels;
+}
+
+// The part of the rectangle `a` that is in the rectangle `b`.
+function overlap(a: vector.Region, b: vector.Region): vector.Region {
+  let (left, top) = (a.left.max(b.left), a.top.max(b.top));
+  let (right, bottom) = ((a.left + a.width).min(b.left + b.width), (a.top + a.height).min(b.top + b.height));
+  if right <= left || bottom <= top {
+    return vector.Region { left: 0, top: 0, width: 0, height: 0 };
+  }
+  return vector.Region { left: left, top: top, width: right - left, height: bottom - top };
+}
+
+// The level `full` of the paint of a group over a backdrop, without the
+// level `below` of the backdrop. The part `a` of the pixel had paint
+// before the group, and the group has the alpha `cover`.
+@inline
+function without(full: i32, below: i32, a: i32, cover: i32): i32 {
+  return (full + (full - below) * a * (255 - cover) / (255 * cover)).clamp(0, 255);
+}
+
+// `page` with the paint of a group that is not isolated over it, in the
+// rectangle `box`. `layer` has the paint of the group alone, which gives
+// its alpha. `full` has the pixels of the rectangle `kept` with the
+// group over the pixels of `page`, with no alpha and no blend mode of the
+// group. The colour of the group at a pixel is the colour of `full`
+// without the colour of `page`.
+function backed(own page: u8[], layer: [u8], full: [u8], w: i32, kept: vector.Region, box: vector.Region, mode: i32, alpha: i32, values: Clip, paper: bool): u8[] {
+  for y in box.top..box.top + box.height {
+    for x in box.left..box.left + box.width {
+      let i = 4 * (y * w + x);
+      let j = 4 * ((y - kept.top) * kept.width + x - kept.left);
+      let cover = layer[i + 3] as i32;
+      let all = full[j + 3] as i32;
+      if cover != 0 && all != 0 {
+        let below = page[i + 3] as i32;
+        let n = paint_at(full, j, all, paper);
+        let s = n;
+        if below != 0 && cover != 255 {
+          let b = paint_at(page, i, below, paper);
+          s = Color { r: without(n.r, b.r, below, cover), g: without(n.g, b.g, below, cover), b: without(n.b, b.b, below, cover), none: false };
+        }
+        let a = (cover * ((alpha * clip_at(values, x, y) + 127) / 255) + 127) / 255;
+        page = blended_color(page, i, s, a, mode, paper);
       }
     }
   }
@@ -2428,40 +2534,41 @@ function cleared(own layer: u8[], w: i32, box: vector.Region): u8[] {
 // The pixels below a new layer and the rectangle of their paint, and `r`
 // with that layer for its paint. The paint in the layer has the blend
 // mode `Normal`.
-function (own r: Run) lifted(): (u8[], Mark, Run) {
+function (own r: Run) lifted(): (u8[], Under, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  let Layer { spare, mark } = layer;
+  let Layer { spare, mark, paper, blends } = layer;
   let made = spare.len() != 4 * w * h;
   let top = if made { __alloc_u8(4 * w * h) } else { spare };
   let cost = if made { (w * h / 16 + 1) as i64 } else { 0i64 };
   let plain = Graphics { ...g, blend: 0 };
-  return (out, mark, Run { out: top, w: w, h: h, g: plain, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: no_layer() });
+  return (out, Under { mark: mark, paper: paper, blends: blends }, Run { out: top, w: w, h: h, g: plain, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: no_layer() });
 }
 
 // `r` with its layer over the pixels `page`, which become its pixels
 // again. `under` is the rectangle of the paint in `page`. `mode` is the
 // blend mode of the layer and of `r` after it, and `alpha` is the alpha
 // of the layer. `values` has the values of a soft mask for the layer.
-function (own r: Run) settled(own page: u8[], under: Mark, mode: i32, alpha: i32, values: Clip): Run {
+function (own r: Run) settled(own page: u8[], under: Under, mode: i32, alpha: i32, values: Clip): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let box = layer.mark.region(w, h);
-  let next = composed(page, out, w, box, mode, alpha, values);
+  let next = composed(page, out, w, box, mode, alpha, values, under.paper);
   let spare = cleared(out, w, box);
   let cost = box.width as i64 * (box.height as i64);
   let after = Graphics { ...g, blend: mode };
-  let both = Layer { spare: spare, mark: under.with(box.left, box.top, box.width, box.height) };
+  let blends = under.blends || mode != 0;
+  let both = Layer { spare: spare, mark: under.mark.with(box.left, box.top, box.width, box.height), paper: under.paper, blends: blends };
   return Run { out: next, w: w, h: h, g: after, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: both };
 }
 
 // The values of the soft mask `soft` in the rectangle `box`, from the
 // layer of `r`. Also `r` with the pixels `page` again, as they were
 // before `lifted`. Each pixel of `box` uses 1 of the budget.
-function (own r: Run) lowered(own page: u8[], under: Mark, soft: Soft, box: vector.Region): (Clip, Run) {
+function (own r: Run) lowered(own page: u8[], under: Under, soft: Soft, box: vector.Region): (Clip, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let values = soft.values(out, w, box);
   let spare = cleared(out, w, layer.mark.region(w, h));
   let cost = box.width as i64 * (box.height as i64);
-  return (values, Run { out: page, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: Layer { spare: spare, mark: under } });
+  return (values, Run { out: page, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: Layer { spare: spare, mark: under.mark, paper: under.paper, blends: under.blends } });
 }
 ```
 
@@ -7027,21 +7134,195 @@ function (own r: Run) blended_image(d: read.Document, number: i32, dict: pdf.Obj
   return top.with_image(d, number, dict).settled(page, under, mode, 255, no_clip());
 }
 
+// The state of a run before the content of a group, without its pixels
+// and its path.
+struct Start { g: Graphics, saved: Graphics[], depth: i32, floor: i32, scope: Scope, forms: i32[], text: vector.Matrix, line: vector.Matrix, letters: vector.Path }
+
+// `r` with its layer over the pixels `page`, as `settled` gives it, for
+// the layer of a group that is not isolated. A paint in the group had a
+// blend mode, and such a paint uses the pixels below the group. The
+// content `content` of the group thus paints a second time, on `page`.
+// `start` has the state of `r` before the content, which starts with no
+// path.
+function (own r: Run) settled_on_backdrop(d: read.Document, content: [u8], own page: u8[], under: Under, own start: Start, mode: i32, alpha: i32, values: Clip): Run {
+  let Run { out: group, w, h, g, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget, text: _, line: _, letters: _, known, layers, layer } = r;
+  let Start { g: inside, saved: stack, depth: deep, floor: low, scope: names, forms: outer, text: place, line: row, letters: glyphs } = start;
+  let Layer { spare: deeper, mark: painted_in, paper: _, blends: _ } = layer;
+  let kept = overlap(region_of(inside.clip, w, h), vector.Region { left: 0, top: 0, width: w, height: h });
+  let area = kept.width as i64 * (kept.height as i64);
+  let back = pixels_in(page, w, kept);
+  let on_page = Layer { spare: deeper, mark: no_mark(), paper: under.paper, blends: true };
+  let again = Run {
+    out: page,
+    w: w,
+    h: h,
+    g: inside,
+    saved: stack,
+    depth: deep,
+    floor: low,
+    trace: no_trace(),
+    scope: names,
+    forms: outer,
+    budget: budget - area / 8i64 - 1i64,
+    text: place,
+    line: row,
+    letters: glyphs,
+    known: known,
+    layers: layers,
+    layer: on_page,
+  };
+  let second = interpreted(d, again, content);
+  let Run { out: painted, w: _, h: _, g: _, saved, depth, floor, trace, scope, forms, budget: left, text, line, letters, known: fonts, layers: shown, layer: _ } = second;
+  let full = pixels_in(painted, w, kept);
+  let whole = painted_in.region(w, h);
+  let box = overlap(whole, kept);
+  let next = backed(put_back(painted, w, kept, back), group, full, w, kept, box, mode, alpha, values, under.paper);
+  let both = Layer { spare: cleared(group, w, whole), mark: under.mark.with(box.left, box.top, box.width, box.height), paper: under.paper, blends: true };
+  let cost = box.width as i64 * (box.height as i64);
+  return Run { out: next, w: w, h: h, g: Graphics { ...g, blend: mode }, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left - cost, text: text, line: line, letters: letters, known: fonts, layers: shown, layer: both };
+}
+
+@inline
+function is_break(b: u8): bool {
+  return b == 32u8 || b == 10u8 || b == 13u8 || b == 9u8 || b == 12u8 || b == 0u8 || b == 40u8 || b == 41u8 || b == 60u8 || b == 62u8 || b == 91u8 || b == 93u8 || b == 123u8 || b == 125u8 || b == 47u8 || b == 37u8;
+}
+
+const STATES: i32 = 1;
+
+const OBJECTS: i32 = 2;
+
+const FONTS: i32 = 4;
+
+// The resources that the operators of `content` use, of those that can
+// give a blend mode to a paint: the sum of `STATES` for `gs`, `OBJECTS`
+// for `Do` and `FONTS` for `Tf`.
+function used_in(content: [u8]): i32 {
+  let found = 0;
+  let n = content.len();
+  for i in 0..n - 1 {
+    let b = content[i + 1];
+    if b == 115u8 || b == 111u8 || b == 102u8 {
+      let a = content[i];
+      let kind = if a == 103u8 && b == 115u8 { STATES } else if a == 68u8 && b == 111u8 { OBJECTS } else if a == 84u8 && b == 102u8 { FONTS } else { 0 };
+      if kind != 0 && (i == 0 || is_break(content[i - 1])) && (i + 2 == n || is_break(content[i + 2])) {
+        found |= kind;
+      }
+    }
+  }
+  return found;
+}
+
+// Whether the graphics state dictionary `state` has a blend mode other
+// than `Normal`, and the cost of the read.
+function state_blends(d: read.Document, state: pdf.Object): (bool, i64) {
+  let pdf.Dict(entries) = state else {
+    return (false, 0i64);
+  };
+  let cost = entries.len() as i64;
+  for e in entries {
+    if e.key == "BM" {
+      let (value, read_cost) = d.resolved_with_cost(e.value);
+      let (mode, more) = mode_of(d, value);
+      cost += read_cost + more;
+      if mode != 0 {
+        return (true, cost);
+      }
+    }
+  }
+  return (false, cost);
+}
+
+// The most entries of a dictionary of resources that `blend_in` reads.
+const WALKED: i32 = 32;
+
+// Whether an entry of the dictionary `dict` of resources can give a
+// blend mode to a paint, and the cost of the read. Such an entry is a
+// graphics state with a blend mode other than `Normal`, a form, or a
+// Type 3 font. `kind` is `STATES`, `OBJECTS` or `FONTS`. A dictionary
+// with more than `WALKED` entries has the answer true.
+function blend_in(d: read.Document, dict: pdf.Object, kind: i32): (bool, i64) {
+  let pdf.Dict(entries) = dict else {
+    return (false, 0i64);
+  };
+  if entries.len() > WALKED {
+    return (true, 0i64);
+  }
+  let cost = entries.len() as i64;
+  for e in entries {
+    let (value, more) = d.resolved_with_cost(e.value);
+    cost += more;
+    if kind == STATES {
+      let (blends, third) = state_blends(d, value);
+      cost += third;
+      if blends {
+        return (true, cost);
+      }
+    } else if read.name_of(read.get(value, "Subtype")) == (if kind == OBJECTS { "Form" } else { "Type3" }) {
+      return (true, cost);
+    }
+  }
+  return (false, cost);
+}
+
+// Whether a paint of the content `content` can have a blend mode other
+// than `Normal`, and the cost of the answer. The content starts with the
+// mode `Normal`, and `scope` has its resources. A form and a Type 3 font
+// have content of their own, and the answer is true for them.
+function can_blend(d: read.Document, scope: Scope, content: [u8]): (bool, i64) {
+  let used = used_in(content);
+  let cost = content.len() as i64;
+  let dicts = [scope.states, scope.objects, scope.fonts];
+  let kinds = [STATES, OBJECTS, FONTS];
+  for k in 0..3 {
+    if (used & kinds[k]) != 0 {
+      let (found, more) = blend_in(d, dicts[k], kinds[k]);
+      cost += more;
+      if found {
+        return (true, cost);
+      }
+    }
+  }
+  return (false, cost);
+}
+
 // `r` after the content `content` of a form with the dictionary `dict`.
-// A transparency group paints in a layer when the graphics state has an
-// alpha, a blend mode or a soft mask. The content of the group starts
-// with no alpha, with the blend mode `Normal` and with no soft mask.
+// The content of a transparency group starts with no alpha, with the
+// blend mode `Normal` and with no soft mask. The content paints on the
+// pixels of `r` when the graphics state has no alpha, no blend mode and
+// no soft mask, and the group is not isolated or `can_blend` is false.
+// If not, the content paints in a layer. For a group that is not
+// isolated, `settled_on_backdrop` gives the result when a paint in the
+// layer had a blend mode.
 function (own r: Run) grouped(d: read.Document, dict: pdf.Object, content: [u8]): Run {
-  let (mode, alpha, veil) = (r.g.blend, r.g.fill_alpha, r.g.veil);
-  let plain = mode == 0 && alpha == 255 && veil.len() == 0;
-  if plain || read.name_of(d.get(d.get(dict, "Group"), "S")) != "Transparency" {
+  let group = d.get(dict, "Group");
+  if read.name_of(d.get(group, "S")) != "Transparency" {
     return interpreted(d, r, content);
+  }
+  let (mode, alpha, veil) = (r.g.blend, r.g.fill_alpha, r.g.veil);
+  let isolated = is_true(d.get(group, "I"));
+  if mode == 0 && alpha == 255 && veil.len() == 0 {
+    if !isolated {
+      return interpreted(d, r, content);
+    }
+    let (blends, cost) = can_blend(d, r.scope, content);
+    r = Run { ...r, budget: r.budget - cost };
+    if !blends {
+      return interpreted(d, r, content);
+    }
   }
   let values = if veil.len() == 0 { no_clip() } else { veil[0].values };
   let (page, under, top) = r.lifted();
   let bare = top.g.unveiled();
-  let inside = Run { ...top, g: Graphics { ...bare, fill_alpha: 255, stroke_alpha: 255 } };
-  return interpreted(d, inside, content).settled(page, under, mode, alpha, values);
+  let g = Graphics { ...bare, fill_alpha: 255, stroke_alpha: 255 };
+  let (saved, depth, floor) = (top.saved, top.depth, top.floor);
+  let (scope, forms, text, line) = (top.scope, top.forms, top.text, top.line);
+  let letters = vector.path().with_path(top.letters, vector.identity());
+  let done = interpreted(d, Run { ...top, g: g }, content);
+  if isolated || !done.layer.blends {
+    return done.settled(page, under, mode, alpha, values);
+  }
+  let start = Start { g: g, saved: saved, depth: depth, floor: floor, scope: scope, forms: forms, text: text, line: line, letters: letters };
+  return done.settled_on_backdrop(d, content, page, under, start, mode, alpha, values);
 }
 
 // The table of a soft mask with the transfer function `o`, and the cost
@@ -7709,7 +7990,7 @@ function page_through(d: read.Document, p: read.Page, view: vector.Matrix, w: i3
     letters: vector.path(),
     known: known,
     layers: d.layers(),
-    layer: no_layer(),
+    layer: Layer { spare: [], mark: no_mark(), paper: true, blends: false },
   };
   let done = interpreted(d, start, content).annotated(d, p, view);
   let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget: _, text: _, line: _, letters: _, known: fonts, layers: _, layer: _ } = done;
