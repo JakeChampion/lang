@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./traitparams";
 import "./reserved";
 import "./dyntraits";
 import "./variantfields";
@@ -1684,9 +1685,9 @@ function desugar_imported_trait_params(entry: ast.Module, imports: LoadedModule[
   let index = TraitModules { ids: util.name_index(ids), names: util.name_index(names) };
   let out: LoadedModule[] = [];
   for lm in imports {
-    out = out.append(LoadedModule { ...lm, mod: parser.desugar_trait_params(lm.mod, imported_trait_spellings(lm.mod, imports, index), true) });
+    out = out.append(LoadedModule { ...lm, mod: traitparams.desugar_trait_params(lm.mod, imported_trait_spellings(lm.mod, imports, index), true) });
   }
-  return (parser.desugar_trait_params(entry, imported_trait_spellings(entry, imports, index), true), out);
+  return (traitparams.desugar_trait_params(entry, imported_trait_spellings(entry, imports, index), true), out);
 }
 
 pub struct Qualifiers { aliases: string[], prefixes: string[], own: string, reexport_keys: string[], reexport_targets: string[] }
