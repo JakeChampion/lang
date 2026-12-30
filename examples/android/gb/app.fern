@@ -97,6 +97,29 @@ function fingers(ctx: usize, action: i32): f32[] {
   return out;
 }
 
+// The axes of a controller, in the order of `keys.sticks`. Some controllers
+// give their triggers as the axes of the pedals of a car.
+function axes(ctx: usize): f32[] {
+  let out: f32[] = [];
+  for axis in [android.AXIS_X, android.AXIS_Y, android.AXIS_Z, android.AXIS_RZ, android.AXIS_HAT_X, android.AXIS_HAT_Y] {
+    out = out.append(now_at(ctx, axis));
+  }
+  let left = now_at(ctx, android.AXIS_LTRIGGER);
+  let right = now_at(ctx, android.AXIS_RTRIGGER);
+  return out.append(if (left > 0.0f32) { left } else { now_at(ctx, AXIS_BRAKE) }).append(if (right > 0.0f32) { right } else { now_at(ctx, AXIS_GAS) });
+}
+
+// MotionEvent.AXIS_GAS and AXIS_BRAKE.
+const AXIS_GAS: i32 = 22;
+
+const AXIS_BRAKE: i32 = 23;
+
+// The value of the axis `axis` in the event of this step.
+function now_at(ctx: usize, axis: i32): f32 {
+  let values = android.motion_axis(ctx, 0, axis);
+  return if (values.len() > 0) { values[values.len() - 1] } else { 0.0f32 };
+}
+
 // The frames a second of the audio stream, which opens when it is not
 // open. It is 48000 for a stream that does not open, so the machine runs
 // with no sound.
@@ -172,6 +195,9 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     sound: (frames: i32[]): () => play(stream, floor, frames),
     quiet: (): () => quiet(stream),
     touches: (action: i32): f32[] => fingers(ctx, action),
+    tap: (): () => android.tap(ctx),
+    turn: (which: i32): () => android.orientation(ctx, [android.ORIENTATION_ANY, android.ORIENTATION_PORTRAIT, android.ORIENTATION_LANDSCAPE][which]),
+    axes: (): f32[] => axes(ctx),
     pick: (): () => { let shown = document.pick(ctx, "*/*", document.DOWNLOADS, REQUEST); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
     zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
@@ -252,7 +278,7 @@ function step(ctx: usize, own s: control.App, e: android.Event): control.App {
 }
 
 function app_main(ctx: usize): usize {
-  android.orientation(ctx, android.ORIENTATION_PORTRAIT);
+  android.joystick_events(ctx, true);
   let stream = cell_new(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
   let first = control.new(device(ctx, stream), android.data_dir(ctx));
   let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => step(ctx, s, e), (s: control.App): i32 => -1);

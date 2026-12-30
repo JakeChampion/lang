@@ -1,0 +1,630 @@
+// The chip DSP-1 of some SNES cartridges: it turns points and looks at a
+// flat floor from above. A program writes the number of a command and its
+// words, and then reads the words of the answer. The numbers are fractions
+// of 32768, or a fraction and a power of 2, as the chip has them.
+import "std/f64";
+import "../block";
+import "./state";
+
+// The words of the chip. LEFT is the bytes that a command still needs, and
+// WAITING the bytes of the answer that the program can still read.
+const COMMAND: i32 = state.CHIP / 4;
+
+const LEFT: i32 = COMMAND + 1;
+
+const TAKEN: i32 = COMMAND + 2;
+
+const WAITING: i32 = COMMAND + 3;
+
+const GIVEN: i32 = COMMAND + 4;
+
+const IN: i32 = COMMAND + 8;
+
+const OUT: i32 = COMMAND + 16;
+
+// The three matrices, of 9 words each.
+const TURNS: i32 = COMMAND + 24;
+
+// The camera of the command 2.
+const AZS_SIN: i32 = COMMAND + 56;
+
+const AZS_COS: i32 = COMMAND + 57;
+
+const AAS_SIN: i32 = COMMAND + 58;
+
+const AAS_COS: i32 = COMMAND + 59;
+
+const NX: i32 = COMMAND + 60;
+
+const NY: i32 = COMMAND + 61;
+
+const NZ: i32 = COMMAND + 62;
+
+const GX: i32 = COMMAND + 63;
+
+const GY: i32 = COMMAND + 64;
+
+const GZ: i32 = COMMAND + 65;
+
+const CENTRE_X: i32 = COMMAND + 66;
+
+const CENTRE_Y: i32 = COMMAND + 67;
+
+const LES: i32 = COMMAND + 68;
+
+const LES_PART: i32 = COMMAND + 69;
+
+const LES_POWER: i32 = COMMAND + 70;
+
+const HEIGHT_PART: i32 = COMMAND + 71;
+
+const HEIGHT_POWER: i32 = COMMAND + 72;
+
+const OFFSET: i32 = COMMAND + 73;
+
+// The secants of the angle of the camera, before and after its correction.
+const SEC_PART: i32 = COMMAND + 74;
+
+const SEC_POWER: i32 = COMMAND + 75;
+
+const SEC_2_PART: i32 = COMMAND + 76;
+
+const SEC_2_POWER: i32 = COMMAND + 77;
+
+const LINE: i32 = COMMAND + 78;
+
+// The tables: 192 sines, the inverses of 128 fractions, and the roots. The
+// first 16 roots are in the place of the last inverses, as in the chip.
+const SINES: i32 = COMMAND + 96;
+
+const INVERSES: i32 = SINES + 192;
+
+const ROOTS: i32 = INVERSES + 112;
+
+const PI: f64 = 3.141592653589793;
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+// The low 16 bits of `v`, with a sign.
+function short(v: i32): i32 {
+  return v << 16 >> 16;
+}
+
+// The product of two fractions.
+function mul(a: i32, b: i32): i32 {
+  return short(a * b >> 15);
+}
+
+// The chip starts.
+pub function start(g: block.Block): () {
+  for k in 0..192 {
+    let v = ((k as f64 * PI / 128.0).sin() * 32768.0) as i32;
+    set(g, SINES + k, if (v > 32767) { 32767 } else { v });
+  }
+  for k in 0..128 {
+    set(g, INVERSES + k, if (k == 0) { 32767 } else { (4194304 + (128 + k) / 2) / (128 + k) });
+  }
+  for k in 16..65 {
+    let v = ((k as f64 / 64.0).sqrt() * 32768.0 + 0.34) as i32;
+    set(g, ROOTS + k, if (v > 32767) { 32767 } else { v });
+  }
+}
+
+// The part of an angle below 1/256 of a turn, as a fraction.
+function small(angle: i32): i32 {
+  return (angle & 0xFF) * 355 / 113;
+}
+
+function sin(g: block.Block, angle: i32): i32 {
+  if (angle < 0) {
+    return if (angle == -32768) { 0 } else { -sin(g, -angle) };
+  }
+  let k = SINES + (angle >> 8);
+  let v = get(g, k) + (small(angle) * get(g, k + 64) >> 15);
+  return if (v > 32767) { 32767 } else { v };
+}
+
+function cos(g: block.Block, angle: i32): i32 {
+  if (angle == -32768) {
+    return -32768;
+  }
+  let a = if (angle < 0) { -angle } else { angle };
+  let k = SINES + (a >> 8);
+  let v = get(g, k + 64) - (small(a) * get(g, k) >> 15);
+  return if (v < -32768) { -32767 } else { v };
+}
+
+// The fraction and the power of 1 / (`part` * 2^`power`).
+function inverse(g: block.Block, part: i32, power: i32): (i32, i32) {
+  if (part == 0) {
+    return (0x7FFF, 0x2F);
+  }
+  let sign = if (part < 0) { -1 } else { 1 };
+  let c = if (part < -32767) { 32767 } else { part * sign };
+  let e = power;
+  while (c < 0x4000) {
+    c <<= 1;
+    e -= 1;
+  }
+  if (c == 0x4000) {
+    return if (sign > 0) { (0x7FFF, 1 - e) } else { (-0x4000, 2 - e) };
+  }
+  let v = get(g, INVERSES + (c - 0x4000 >> 7));
+  for _ in 0..2 {
+    v = short(v + (-v * (c * v >> 15) >> 15) << 1);
+  }
+  return (v * sign, 1 - e);
+}
+
+// The zeros of the bits of `v` from the bit 14 down, or the ones of a
+// number below 0.
+function free_bits(v: i32): i32 {
+  let bits = if (v < 0) { ~v } else { v };
+  let out = 0;
+  while (out < 15 && (bits & 0x4000 >> out) == 0) {
+    out += 1;
+  }
+  return out;
+}
+
+// The same number with as many bits as a fraction can have.
+function normal(part: i32, power: i32): (i32, i32) {
+  let n = free_bits(part);
+  return (short(part << n), power - n);
+}
+
+// The fraction of the product `v` of 32 bits, and the count of the bits
+// that it moved. The first chips had a wrong number in a table, so they lose
+// the low bits after a move of 4. The demonstration of Pilotwings needs that.
+function normal_long(v: i32): (i32, i32) {
+  let high = v >> 15;
+  let low = v & 0x7FFF;
+  let n = free_bits(short(high));
+  if (n < 15) {
+    return (short((high << n) + ((if (n == 4) { low } else { low << n }) >> 15)), n);
+  }
+  let more = free_bits(if (high < 0) { low | ~0x7FFF } else { low });
+  return (short((high << 15) + low << more), 15 + more);
+}
+
+// The number of a fraction and a power, at most 32767.
+function whole(part: i32, power: i32): i32 {
+  if (power > 0) {
+    return if (part > 0) { 32767 } else if (part < 0) { -32767 } else { 0 };
+  }
+  return moved(part, power);
+}
+
+// `part` with its bits `-power` places lower.
+function moved(part: i32, power: i32): i32 {
+  if (power >= 0) {
+    return part;
+  }
+  return if (power < -15) { 0 } else { part >> -power };
+}
+
+// `part` with its bits `n` places lower. The chip does not have the number 1
+// in its table, so a move of 0 places loses a little.
+function cut(part: i32, n: i32): i32 {
+  return if (n == 0) { mul(part, 0x7FFF) } else { moved(part, -n) };
+}
+
+function arg(g: block.Block, k: i32): i32 {
+  return get(g, IN + k);
+}
+
+// The words `words` are the answer.
+function answer(g: block.Block, words: i32[]): () {
+  for k in 0..words.len() {
+    set(g, OUT + k, words[k]);
+  }
+  set(g, WAITING, words.len() * 2);
+  set(g, GIVEN, 0);
+}
+
+function triangle(g: block.Block): () {
+  answer(g, [mul(sin(g, arg(g, 0)), arg(g, 1)), mul(cos(g, arg(g, 0)), arg(g, 1))]);
+}
+
+function length_2(g: block.Block): i32 {
+  return arg(g, 0) * arg(g, 0) + arg(g, 1) * arg(g, 1) + arg(g, 2) * arg(g, 2);
+}
+
+function distance(g: block.Block): () {
+  let sum = length_2(g);
+  if (sum == 0) {
+    answer(g, [0]);
+    return;
+  }
+  let (part, power) = normal_long(sum);
+  let c = if ((power & 1) != 0) { mul(part, 0x4000) } else { part };
+  let k = ROOTS + (c * 64 >> 15);
+  let v = ((get(g, k + 1) - get(g, k)) * (c & 0x1FF) >> 9) + get(g, k);
+  answer(g, [cut(v, power >> 1)]);
+}
+
+// The point (`x`, `y`) after a turn of `angle`.
+function spun(g: block.Block, angle: i32, x: i32, y: i32): (i32, i32) {
+  let s = sin(g, angle);
+  let c = cos(g, angle);
+  return (short(mul(y, s) + mul(x, c)), short(mul(y, c) - mul(x, s)));
+}
+
+function spin_flat(g: block.Block): () {
+  let (x, y) = spun(g, arg(g, 0), arg(g, 1), arg(g, 2));
+  answer(g, [x, y]);
+}
+
+function spin(g: block.Block): () {
+  let (x1, y1) = spun(g, arg(g, 0), arg(g, 3), arg(g, 4));
+  let (z2, x2) = spun(g, arg(g, 1), arg(g, 5), x1);
+  let (y3, z3) = spun(g, arg(g, 2), y1, z2);
+  answer(g, [x2, y3, z3]);
+}
+
+// The matrix `n` for a size and the three angles of an object.
+function turn_set(g: block.Block, n: i32): () {
+  let size = arg(g, 0) >> 1;
+  let sz = sin(g, arg(g, 1));
+  let cz = cos(g, arg(g, 1));
+  let sy = sin(g, arg(g, 2));
+  let cy = cos(g, arg(g, 2));
+  let sx = sin(g, arg(g, 3));
+  let cx = cos(g, arg(g, 3));
+  let msz = mul(size, sz);
+  let mcz = mul(size, cz);
+  let rows = [mul(mcz, cy), -mul(msz, cy), mul(size, sy), mul(msz, cx) + mul(mul(mcz, sx), sy), mul(mcz, cx) - mul(mul(msz, sx), sy), -mul(mul(size, sx), cy), mul(msz, sx) - mul(mul(mcz, cx), sy), mul(mcz, sx) + mul(mul(msz, cx), sy), mul(mul(size, cx), cy)];
+  for k in 0..9 {
+    set(g, TURNS + n * 9 + k, short(rows[k]));
+  }
+}
+
+// The product of the matrix `n` and the vector. `across` is 1 and `down`
+// 3 for the matrix, and 3 and 1 for its transpose.
+function turned(g: block.Block, n: i32, across: i32, down: i32): () {
+  let m = TURNS + n * 9;
+  let out: i32[] = [];
+  for k in 0..3 {
+    let sum = 0;
+    for i in 0..3 {
+      sum += mul(arg(g, i), get(g, m + k * down + i * across));
+    }
+    out = out.append(short(sum));
+  }
+  answer(g, out);
+}
+
+function forward(g: block.Block, n: i32): () {
+  let m = TURNS + n * 9;
+  answer(g, [arg(g, 0) * get(g, m) + arg(g, 1) * get(g, m + 1) + arg(g, 2) * get(g, m + 2) >> 15]);
+}
+
+// The angles of an object after a small turn around its own axes.
+function steered(g: block.Block): () {
+  let (z, x, y) = (arg(g, 0), arg(g, 1), arg(g, 2));
+  let (u, f, l) = (arg(g, 3), arg(g, 4), arg(g, 5));
+  let sy = sin(g, y);
+  let cy = cos(g, y);
+  let (sec, sec_e) = inverse(g, cos(g, x), 0);
+  let (c, n) = normal_long(u * cy - f * sy);
+  let (cz, ez) = normal(mul(c, sec), sec_e - n);
+  let rx = x + mul(u, sy) + mul(f, cy);
+  let (d, nd) = normal_long(u * cy + f * sy);
+  let (sx, ex) = normal(sin(g, x), sec_e - nd);
+  let (cr, er) = normal(-mul(d, mul(sec, sx)), ex);
+  answer(g, [short(z + whole(cz, ez)), short(rx), short(y + whole(cr, er) + l)]);
+}
+
+// The largest angle of a camera at each power of its height.
+const STEEPEST: i32[] = [0x38B4, 0x38B7, 0x38BA, 0x38BE, 0x38C0, 0x38C4, 0x38C7, 0x38CA, 0x38CE, 0x38D0, 0x38D4, 0x38D7, 0x38DA, 0x38DD, 0x38E0, 0x38E4];
+
+// The angle that the chip uses for the angle `angle` of a camera, and the
+// limit for it.
+function limited(angle: i32, power: i32): (i32, i32) {
+  let most = STEEPEST[-power & 15];
+  if (angle < 0) {
+    return (if (angle < 1 - most) { 1 - most } else { angle }, -most);
+  }
+  return (if (angle > most) { most } else { angle }, most);
+}
+
+// The camera of the floor: a point that it looks at, the distances from
+// that point to the eye and from the eye to the screen, and two angles.
+function camera(g: block.Block): () {
+  let lfe = arg(g, 3);
+  let les = arg(g, 4);
+  let aas = arg(g, 5);
+  let azs = arg(g, 6);
+  let sa = sin(g, aas);
+  let ca = cos(g, aas);
+  let sz = sin(g, azs);
+  let cz = cos(g, azs);
+  let n = [mul(sz, -sa), mul(sz, ca), mul(cz, 0x7FFF)];
+  let centre: i32[] = [];
+  for k in 0..3 {
+    let c = short(arg(g, k) + mul(lfe, n[k]));
+    centre = centre.append(c);
+    set(g, NX + k, n[k]);
+    set(g, GX + k, short(c - mul(les, n[k])));
+  }
+  let (les_c, les_e) = normal(les, 0);
+  let (high_c, high_e) = normal(centre[2], 0);
+  let (steep, most) = limited(azs, high_e);
+  let (sec_c, sec_e) = inverse(g, cos(g, steep), 0);
+  let (far_c, far_e) = normal(mul(high_c, sec_c), high_e);
+  let far = mul(whole(far_c, far_e + sec_e), sin(g, steep));
+  let words = [sz, cz, sa, ca];
+  for k in 0..4 {
+    set(g, AZS_SIN + k, words[k]);
+  }
+  set(g, CENTRE_X, short(centre[0] + mul(far, sa)));
+  set(g, CENTRE_Y, short(centre[1] - mul(far, ca)));
+  set(g, LES, les);
+  set(g, LES_PART, les_c);
+  set(g, LES_POWER, les_e);
+  set(g, HEIGHT_PART, high_c);
+  set(g, HEIGHT_POWER, high_e);
+  set(g, SEC_PART, sec_c);
+  set(g, SEC_POWER, sec_e);
+  horizon(g, steep, most);
+}
+
+// The rest of the camera: the places of the centre and of the horizon on
+// the screen. An angle above the limit moves the picture up instead.
+function horizon(g: block.Block, steep: i32, most: i32): () {
+  let les = arg(g, 4);
+  let azs = if (arg(g, 6) == -32768) { -32767 } else { arg(g, 6) };
+  let cz = cos(g, steep);
+  let up = 0;
+  if (azs != steep || azs == most) {
+    let c = short(azs - most);
+    c = if (c >= 0) { c - 1 } else { c };
+    let x = short(~(c << 2));
+    let t = short(mul(mul(x, 0x14AC), x) + 0x6488);
+    up = -mul(mul(t, x), les);
+    let x2 = mul(x, x);
+    cz = short(cz + mul(mul(short(mul(x2, 0x0A26) + 0x277A), x2), cz));
+  }
+  let offset = mul(les, cz);
+  let (csc, csc_e) = inverse(g, sin(g, steep), 0);
+  let (c1, e1) = normal(offset, csc_e);
+  let (c2, e2) = normal(mul(c1, csc), e1);
+  if (c2 == -32768) {
+    c2 >>= 1;
+    e2 += 1;
+  }
+  let (sec, sec_e) = inverse(g, cz, 0);
+  set(g, OFFSET, offset);
+  set(g, SEC_2_PART, sec);
+  set(g, SEC_2_POWER, sec_e);
+  answer(g, [up, whole(-c2, e2), get(g, CENTRE_X), get(g, CENTRE_Y)]);
+}
+
+// The matrix of the display for the line `line` of the floor.
+function floor_line(g: block.Block, line: i32): () {
+  let (c, e) = inverse(g, short(mul(line, get(g, AZS_SIN)) + get(g, OFFSET)), 7);
+  e += get(g, HEIGHT_POWER);
+  let c1 = mul(c, get(g, HEIGHT_PART));
+  let sa = get(g, AAS_SIN);
+  let ca = get(g, AAS_COS);
+  let (wide_c, wide_e) = normal(c1, e);
+  let wide = whole(wide_c, wide_e);
+  let (deep_c, deep_e) = normal(mul(c1, get(g, SEC_2_PART)), e + get(g, SEC_2_POWER));
+  let deep = whole(deep_c, deep_e);
+  answer(g, [mul(wide, ca), mul(deep, -sa), mul(wide, sa), mul(deep, ca)]);
+}
+
+// The point of the floor at a place of the screen.
+function floor_point(g: block.Block): () {
+  let h = short(arg(g, 0) << 8);
+  let v = arg(g, 1);
+  let sa = get(g, AAS_SIN);
+  let ca = get(g, AAS_COS);
+  let (c, e) = inverse(g, short(mul(v, get(g, AZS_SIN)) + get(g, OFFSET)), 8);
+  e += get(g, HEIGHT_POWER);
+  let c1 = mul(c, get(g, HEIGHT_PART));
+  let (wide_c, wide_e) = normal(c1, e);
+  let wide = mul(whole(wide_c, wide_e), h);
+  let (deep_c, deep_e) = normal(mul(c1, get(g, SEC_PART)), e + get(g, SEC_POWER));
+  let deep = mul(whole(deep_c, deep_e), short(v << 8));
+  let x = get(g, CENTRE_X) + mul(wide, ca) + mul(deep, -sa);
+  let y = get(g, CENTRE_Y) - mul(wide, sa) + mul(deep, ca);
+  answer(g, [short(x), short(y)]);
+}
+
+// The sum of the products of the point `p` and of `x`, `y` and `z`.
+function dot(p: i32[], x: i32, y: i32, z: i32): i32 {
+  return short(mul(p[0], x) + mul(p[1], y) + mul(p[2], z));
+}
+
+// The place on the screen and the size of a point of the world.
+function seen(g: block.Block): () {
+  let parts: i32[] = [];
+  let powers: i32[] = [];
+  let most = -100;
+  for k in 0..3 {
+    let (c, n) = normal_long(arg(g, k) - get(g, GX + k));
+    parts = parts.append(c >> 1);
+    powers = powers.append(1 - n);
+    most = if (1 - n > most) { 1 - n } else { most };
+  }
+  for k in 0..3 {
+    parts = parts.with(k, cut(parts[k], most - powers[k]));
+  }
+  let near = -dot(parts, get(g, NX), get(g, NY), get(g, NZ));
+  let up = 16 + most;
+  let deep = if (up >= 0) { near << up } else { near >> -up };
+  deep = if (deep == -1) { 0 } else { deep >> 1 };
+  let (c10, n2) = normal_long((get(g, LES) & 0xFFFF) + deep);
+  let e2 = 15 - n2;
+  let (c4, e4) = inverse(g, c10, 0);
+  let c2 = mul(c4, get(g, LES_PART));
+  let power = get(g, LES_POWER) - e2;
+  let sa = get(g, AAS_SIN);
+  let ca = get(g, AAS_COS);
+  let cz = get(g, AZS_COS);
+  let (h, he) = normal(mul(dot(parts, mul(ca, 0x7FFF), mul(sa, 0x7FFF), 0), c2), 0);
+  let (v, ve) = normal(mul(dot(parts, mul(cz, -sa), mul(cz, ca), mul(-get(g, AZS_SIN), 0x7FFF)), c2), 0);
+  let (m, me) = normal(c2, e4);
+  answer(g, [whole(h, power + up + he), whole(v, power + up + ve), whole(m, me + power - 7)]);
+}
+
+// The words that each command takes, or -1 for no command.
+const NEEDS: i32[] = [2, 4, 7, 3, 2, 4, 3, 1, 3, 3, 1, 3, 3, 3, 2, 1, 2, 4, 7, 3, 6, 4, 3, 1, 4, 3, 1, 3, 6, 3, 2, 1, 2, 4, 7, 3, 2, 4, 3, 1, 3, 3, 1, 3, 3, 3, 2, 1, 2, 4, 7, 3, 6, 4, 3, 1, 4, 3, 1, 3, 6, 3, 2, 1];
+
+// The matrix that a command uses.
+function which(command: i32): i32 {
+  let n = command >> 4 & 3;
+  return if (n == 3) { 0 } else { n };
+}
+
+// The commands with the low digits 0 and 8, which use numbers only.
+// fern-lint: allow cyclomatic-complexity
+function solved(g: block.Block, command: i32): () {
+  match (command) {
+    0x00 => {
+      answer(g, [arg(g, 0) * arg(g, 1) >> 15]);
+    },
+    0x20 => {
+      answer(g, [(arg(g, 0) * arg(g, 1) >> 15) + 1]);
+    },
+    0x10 | 0x30 => {
+      let (c, e) = inverse(g, arg(g, 0), arg(g, 1));
+      answer(g, [c, e]);
+    },
+    0x08 => {
+      let sum = length_2(g) << 1;
+      answer(g, [sum, sum >> 16]);
+    },
+    0x18 => {
+      answer(g, [length_2(g) - arg(g, 3) * arg(g, 3) >> 15]);
+    },
+    0x38 => {
+      answer(g, [(length_2(g) - arg(g, 3) * arg(g, 3) >> 15) + 1]);
+    },
+    0x28 => {
+      distance(g);
+    },
+    0x0F | 0x07 => {
+      answer(g, [0]);
+    },
+    0x2F | 0x27 => {
+      answer(g, [0x100]);
+    },
+    _ => {
+      worked(g, command);
+    }
+  }
+}
+
+// The commands that the low digit tells.
+// fern-lint: allow cyclomatic-complexity
+function worked(g: block.Block, command: i32): () {
+  match (command & 15) {
+    1 | 5 => {
+      turn_set(g, which(command));
+    },
+    2 => {
+      camera(g);
+    },
+    3 => {
+      turned(g, which(command), 3, 1);
+    },
+    4 => {
+      if ((command & 0x10) != 0) {
+        steered(g);
+      } else {
+        triangle(g);
+      }
+    },
+    6 => {
+      seen(g);
+    },
+    9 | 13 => {
+      turned(g, which(command), 1, 3);
+    },
+    10 => {
+      set(g, LINE, arg(g, 0));
+      floor_line(g, arg(g, 0));
+    },
+    11 => {
+      forward(g, which(command));
+    },
+    12 => {
+      if ((command & 0x10) != 0) {
+        spin(g);
+      } else {
+        spin_flat(g);
+      }
+    },
+    14 => {
+      floor_point(g);
+    },
+    _ => {}
+  }
+}
+
+// The command gives the lines of the floor, one after the other.
+function lined(g: block.Block): bool {
+  return (get(g, COMMAND) & 0xCF) == 10;
+}
+
+// The byte `v` starts the command with that number. The last answer stays
+// until the next one.
+function begun(g: block.Block, v: i32): () {
+  set(g, TAKEN, 0);
+  set(g, LEFT, if (v < 0x40) { NEEDS[v] * 2 } else { 0 });
+  set(g, COMMAND, v);
+}
+
+// The byte `v` is the next one of the command, which needs `left` more.
+function took(g: block.Block, v: i32, left: i32): () {
+  let at = get(g, TAKEN);
+  let word = IN + (at >> 1);
+  set(g, word, if ((at & 1) == 0) { v } else { short(get(g, word) | v << 8) });
+  set(g, TAKEN, at + 1);
+  set(g, LEFT, left - 1);
+  if (left == 1) {
+    solved(g, get(g, COMMAND));
+  }
+}
+
+// The program writes the byte `v` in the port of the data. A byte that comes during the lines of the
+// floor takes one of the answer away.
+pub function write(g: block.Block, v: i32): () {
+  let left = get(g, LEFT);
+  if (left > 0) {
+    took(g, v, left);
+  } else if (left == 0 && lined(g) && get(g, WAITING) > 0) {
+    set(g, WAITING, get(g, WAITING) - 1);
+    set(g, GIVEN, get(g, GIVEN) + 1);
+  } else {
+    begun(g, v);
+  }
+}
+
+// The program reads the port of the data. A read of an answer ends a command
+// that still needs bytes.
+pub function read(g: block.Block): i32 {
+  let waiting = get(g, WAITING);
+  if (waiting == 0) {
+    return 0x80;
+  }
+  let at = get(g, GIVEN);
+  let v = get(g, OUT + (at >> 1)) >> (at & 1) * 8 & 0xFF;
+  set(g, WAITING, waiting - 1);
+  set(g, GIVEN, at + 1);
+  set(g, LEFT, 0);
+  if (waiting == 1 && lined(g)) {
+    let line = short(get(g, LINE) + 1);
+    set(g, LINE, line);
+    floor_line(g, line);
+  }
+  return v;
+}

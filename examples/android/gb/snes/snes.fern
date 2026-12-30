@@ -1,12 +1,15 @@
 // The SNES machine of Fern GB: a processor, a display, a second processor
 // for the sound, and the memories of a cartridge. It does no I/O, so the
 // host tests it.
+import "std/array";
 import "../block";
 import "./bus";
 import "./cart";
 import "./cpu";
 import "./dsp";
 import "./ppu";
+import "./second";
+import "./solver";
 import "./spc";
 import "./state";
 
@@ -37,6 +40,7 @@ pub function load(rom: [u8], rate: i32): Result[Machine, string] {
   cart.insert(g, h, rom);
   bus.start(g);
   ppu.start(g);
+  solver.start(g);
   dsp.start(g, rate);
   spc.start(g);
   cpu.reset(g);
@@ -60,11 +64,33 @@ function now(g: block.Block): i32 {
   return block.get(g, state.BASE) + block.get(g, state.H);
 }
 
+// The two processors of a cartridge with a chip SA-1 run for `ticks` ticks
+// from the time `from`. The second one follows the first after each
+// instruction.
+function run_two(g: block.Block, from: i32, ticks: i32): () {
+  let t = second.other(g);
+  while (now(g) - from < ticks) {
+    cpu.step(g);
+    let to = now(g);
+    second.timed(t, to);
+    while (block.get(t, state.H) - to < 0) {
+      if (second.runs(t)) {
+        cpu.step(t);
+      } else {
+        block.set(t, state.H, to);
+      }
+    }
+  }
+}
+
 // The machine runs for `seconds` seconds, to the end of an instruction.
 pub function run(m: Machine, seconds: f64): () {
   let clock = if (block.get(m.g, state.SLOW) != 0) { state.CLOCK_50 } else { state.CLOCK };
   let from = now(m.g);
   let ticks = (seconds * (clock as f64)) as i32;
+  if (block.get(m.g, state.PART) == state.SECOND) {
+    run_two(m.g, from, ticks);
+  }
   while (now(m.g) - from < ticks) {
     cpu.step(m.g);
   }
@@ -114,22 +140,30 @@ const FORM_NOW: i32 = 0x53460001;
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {
   block.set(m.g, state.FORM, FORM_NOW);
-  return block.take(m.g, 0, state.ROM);
+  let first = block.take(m.g, 0, state.ROM);
+  if (block.get(m.g, state.PART) != state.SECOND) {
+    return first;
+  }
+  return first.concat(block.take(m.g, block.get(m.g, state.OTHER), second.TWIN_BYTES));
 }
 
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of a ROM of this size and mapping.
 pub function resume(m: Machine, bytes: [u8]): bool {
-  if (bytes.len() != state.ROM || block.word_of(bytes, state.FORM) != FORM_NOW) {
+  let two = block.get(m.g, state.PART) == state.SECOND;
+  if (bytes.len() != state.ROM + (if (two) { second.TWIN_BYTES } else { 0 }) || block.word_of(bytes, state.FORM) != FORM_NOW) {
     return false;
   }
-  for word in [state.SIZE, state.MAPPING, state.RAM_BYTES] {
+  for word in [state.SIZE, state.MAPPING, state.RAM_BYTES, state.PART] {
     if (block.word_of(bytes, word) != block.get(m.g, word)) {
       return false;
     }
   }
   let rate = block.get(m.g, dsp.RATE);
-  block.put(m.g, 0, bytes);
+  block.put(m.g, 0, bytes[0:state.ROM]);
+  if (two) {
+    block.put(m.g, block.get(m.g, state.OTHER), bytes[state.ROM:]);
+  }
   block.set(m.g, dsp.RATE, rate);
   block.set(m.g, state.RAM_DIRTY, 1);
   return true;

@@ -26,13 +26,23 @@ run. Use only the ROM files that you have the right to use.
 - Tap OPEN A ROM to choose a ROM file with the picker of documents of
   Android. The app copies the file to its private directory, puts its
   name in the list and starts it. The app needs no permission for this.
+- A ROM can be in a ZIP file.
+- Open a patch file (IPS, BPS or UPS) to use a ROM hack.
 - Tap the cross of a ROM to delete it. The row asks first. Tap the row to
   delete the ROM and its saves, or tap the cross again to keep them.
+- A game goes on from the moment that you left it.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
 
 A different app, such as a file manager, can also give a ROM to Fern GB. Use
 the "open with" or the "share" of that app if the picker does not show the
 file.
+
+After you open a patch, tap the ROM that it is for. The app makes a new ROM
+with the name of the patch and starts it. The old ROM stays in the list.
+
+A BPS or a UPS patch knows its ROM, so the app refuses a different one. An
+IPS patch does not, so the new ROM does not work if the old ROM is wrong.
+The app has no patches with it.
 
 ## The free games
 
@@ -111,6 +121,22 @@ hub can stop working.
 | R | S | R1 |
 | X | D | X |
 | Y | C | Y |
+| REW | Backspace | L2 |
+| FAST | Tab | R2 |
+
+The sticks of a controller hold the pad also.
+KEYS in the settings gives each button a key of your choice. Tap a button
+and then press the key.
+
+BUTTONS in the settings moves the buttons on the screen. Drag a group of
+buttons to its new place. Tap a group and then SMALLER or LARGER to change
+its size. A high and a wide screen each have their own places.
+
+Turn the phone on its side to have the display in the middle and the buttons
+on the two sides. SCREEN in the settings can keep one of the two forms.
+
+The phone vibrates when a finger goes down on a button. VIBRATION in the settings
+stops that.
 
 The second machine and the fourth machine have the buttons L and R also.
 They are below the display. The fourth machine also has X and Y.
@@ -118,14 +144,23 @@ They are below the display. The fourth machine also has X and Y.
 The ROM of the app shows a ball. The pad moves the ball, A makes a tone,
 and B turns the shades of the background over.
 
-## The state and the speed
+## The states and the speed
 
-SAVE keeps the whole state of the machine for the ROM. LOAD takes the
-machine back to that state. The app keeps one state for each ROM, and
-SAVE replaces it. LOAD is dim when the ROM has no state.
+The app keeps the whole state of a game when you leave it. The game goes on
+from there, also after Android stops the app.
 
-FAST runs the machine at three times the speed of the console, with no
-sound. Tap FAST again for the speed of the console.
+SAVE shows six slots for the game, each with its picture and its age. Tap a
+slot to keep the state in it. A slot that is full asks before it changes.
+LOAD shows the same slots. Tap one to go back to its state. START AGAIN on
+that page starts the game from its first moment, with the memory of its
+cartridge.
+
+Hold REW to turn the game back, at three times its speed. The app keeps up
+to 32 MiB of the last moments. That is a minute or more of most games.
+
+FAST runs the machine faster than the console, with no sound. Tap FAST again
+for the speed of the console. The settings have the speed: 2, 3, 4 or 8
+times that of the console. A slow phone does not reach the highest speeds.
 
 ## What the machine has
 
@@ -147,8 +182,6 @@ The machine does not have these parts:
   goes nowhere, and the port reads FF.
 - The program that the console runs before a cartridge. The machine
   starts with the registers that this program leaves.
-- A file of the state of the machine. The machine starts each ROM from
-  its start.
 
 The display draws a line in parts. A program that changes a register in
 the middle of a line shows the change from the pixel of that moment. The
@@ -207,6 +240,7 @@ The third machine does not have these parts:
 | Copies | The eight channels, for a copy at once and for a copy at the end of each line. |
 | Sound | The SPC700 processor with its timers. The sound chip has eight voices with their envelopes, the noise, the voice that changes the pitch of the next one, and the echo. |
 | Cartridge | A ROM in halves of a bank or in whole banks, also one of more than 4 MB, and a memory of up to 128 KB. A copier header before the ROM is not a problem. |
+| Chips | The DSP-1, and the SA-1 with its second processor. |
 | Consoles | The console of 60 pictures a second, and the console of 50 for a ROM with that mark in its header. |
 
 The app has no copy of the small ROM of the sound processor. Fern code
@@ -214,9 +248,8 @@ does the work of that ROM: it takes the program of a game and starts it.
 
 The fourth machine does not have these parts:
 
-- A cartridge with a processor of its own, such as the Super FX, the SA-1
-  or the DSP. The app shows the name of the chip, and the machine does not
-  start.
+- A cartridge with a different chip, such as the Super FX. The app shows
+  the name of the chip, and the machine does not start.
 - A change of a register in the middle of a line. The change shows from
   the next line.
 - All of the 512 dots of a line in the modes 5 and 6. A pixel of the
@@ -277,11 +310,18 @@ run of characters.
 | `snes/snes.fern` | The fourth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `snes/cpu.fern`, `snes/bus.fern`, `snes/state.fern` | The processor, the address space with the copies and the clock, and the block of memory of the fourth machine. |
 | `snes/ppu.fern`, `snes/draw.fern`, `snes/layers.fern`, `snes/objects.fern`, `snes/row.fern` | The registers of the display, the line of the picture, the backgrounds, the objects and the row of dots of a layer. |
+| `snes/solver.fern`, `snes/second.fern` | The chips DSP-1 and SA-1 of a cartridge. |
 | `snes/spc.fern`, `snes/boot.fern`, `snes/dsp.fern` | The sound processor, its start and the sound chip. |
 | `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
+| `patch.fern` | The patches in the formats IPS, BPS and UPS. |
+| `tape.fern` | The last states of the machine, to turn the game back. |
+| `slots.fern` | The files of the slots, with their pictures. |
+| `archive.fern` | The ROM or the patch in a ZIP file. |
 | `demo.fern` | The ROM of the app. |
 | `free.fern` | The free games and their addresses. |
-| `ui.fern` | The layout and the look of each page, the buttons below the fingers, and the launcher icon. It draws on a frame and does no other I/O. |
+| `panel.fern` | The places of the display and of the buttons, and the buttons below the fingers. |
+| `keys.fern` | The keys and the sticks of keyboards and controllers. |
+| `ui.fern` | The look of each page and the launcher icon. It draws on a frame and does no other I/O. |
 | `control.fern` | The behaviour of the app on its events: the fingers, the keys, the frames of the display and the files. Each input and output goes through a `Device`. |
 | `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |
 | `testrom.fern` | Small ROMs for the tests. |
@@ -312,7 +352,8 @@ and it builds the APK. It requires that `icon.png` is the icon that
 `gb_test.fern` runs small programs on the machine and reads their
 results. It checks each part of the table above. `gba_test.fern` does the
 same for the second machine, `nes_test.fern` for the third and
-`snes_test.fern` for the fourth.
+`snes_test.fern` for the fourth. `patch_test.fern` checks the patches and
+the ZIP files, and `tape_test.fern` the tape and the slots.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg

@@ -309,6 +309,38 @@ int main(int argc, char **argv) {
 	androidJNIMockCheck(t, src, "context_size,wire,at_once", check)
 }
 
+// tap makes the decor view give the short vibration of a key.
+func TestAndroidTap(t *testing.T) {
+	src := androidSource(t) + `
+pub function context_size(): i32 { return Context.c_size() as i32; }
+pub function wire(ctx: usize, activity: usize): () { unsafe { Context.c_store_activity(ctx, activity); } }
+pub function feel(ctx: usize): () { tapped(ctx); }
+`
+	const check = windowJNI + `
+static int taps;
+static uint8_t feedback(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  // HapticFeedbackConstants.KEYBOARD_TAP is 3.
+  require(obj == 300 && is(id, "performHapticFeedback") && (int32_t)args[0] == 3);
+  taps++;
+  return 1;
+}
+int main(int argc, char **argv) {
+  void *lib = window(argv[1]);
+  table[39] = (uintptr_t)feedback;
+  int (*context_size)(void) = dlsym(lib, "context_size");
+  void (*wire)(uintptr_t, uintptr_t) = dlsym(lib, "wire");
+  void (*feel)(uintptr_t) = dlsym(lib, "feel");
+  if (!context_size || !wire || !feel) return 3;
+  uintptr_t ctx = (uintptr_t)calloc(1, context_size());
+  wire(ctx, (uintptr_t)activity);
+  feel(ctx);
+  require(taps == 1 && live == 0 && frames == 0 && globals == 0);
+  return 0;
+}
+`
+	androidJNIMockCheck(t, src, "context_size,wire,feel", check)
+}
+
 // prefer_fast_display gives the window the mode of the display with the
 // most refreshes in a second among the modes of the size in use.
 func TestAndroidFastDisplay(t *testing.T) {

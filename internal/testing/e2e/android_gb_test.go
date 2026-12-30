@@ -43,6 +43,18 @@ func TestAndroidGbSnesMachine(t *testing.T) {
 	runAppSuite(t, gbApp, "snes_test.fern")
 }
 
+// patch_test.fern makes a new ROM with a patch of each format, damages the
+// patches, and takes a ROM out of a ZIP file.
+func TestAndroidGbPatches(t *testing.T) {
+	runAppSuite(t, gbApp, "patch_test.fern")
+}
+
+// tape_test.fern goes back on the last states of a machine, and reads the
+// files of the slots.
+func TestAndroidGbTape(t *testing.T) {
+	runAppSuite(t, gbApp, "tape_test.fern")
+}
+
 // control_test.fern gives the app touches, keys and frames of the display
 // through a fake device: a tap on a row starts the machine, the fingers
 // hold its buttons, the back key shows the list, and a ROM that the person
