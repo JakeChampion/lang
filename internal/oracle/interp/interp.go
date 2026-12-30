@@ -6708,6 +6708,13 @@ func (i *Interp) callFunc(fn *ast.FuncDecl, args []Value) (Value, error) {
 	if fn.Body == nil && fn.ImportIface != "" && fn.ImportIface != ast.CallbackIface {
 		return nil, fmt.Errorf("the interpreter cannot call `%s`: it imports %s from %s", fn.Name, fn.ImportWITName, fn.ImportIface)
 	}
+	if fn.VariantEq {
+		if a, ok := args[0].(*Enum); ok {
+			if b, ok := args[1].(*Enum); ok {
+				return Bool(a.Index == b.Index), nil
+			}
+		}
+	}
 	i.analyse(fn)
 	return i.runBody(newEnv(nil), fn, args)
 }

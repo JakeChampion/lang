@@ -5080,7 +5080,9 @@ func deriveBounds(typeParams []string, trait string) map[string][]string {
 
 func synthEnumEq(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
 	arms := make([]*ast.MatchArm, 0, len(ed.Variants))
+	variantEq := true
 	for _, v := range ed.Variants {
+		variantEq = variantEq && len(v.Payloads) == 0
 		sBind := make([]string, len(v.Payloads))
 		oBind := make([]string, len(v.Payloads))
 		for i := range v.Payloads {
@@ -5109,6 +5111,7 @@ func synthEnumEq(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
 	return &ast.FuncDecl{
 		Name: "eq", Receiver: &ast.Param{Name: "self", Type: recv},
 		Params: []ast.Param{{Name: "other", Type: recv}}, ReturnType: ast.BoolType{}, Body: body,
+		VariantEq: variantEq,
 	}
 }
 
