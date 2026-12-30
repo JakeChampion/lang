@@ -37966,7 +37966,7 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
     if !lu_owner_ends(fx, site, st, names, call, at, owner) || lu_owner_read_since(fx, reached, st, call, at, owner) {
       continue;
     }
-    if lu_held_by(fx, a, owner, []) && (lu_own_param(fx, owner) || lu_admitted(fx, owner)) && !lu_view_read_after(fx, at, owner) {
+    if lu_held_by(fx, a, owner, []) && (lu_own_param(fx, owner) || lu_admitted(fx, owner)) && !lu_view_read_after(fx, st, at, owner) {
       return true;
     }
   }
@@ -38050,13 +38050,26 @@ function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.
   return !lu_quiet_at(fx, owner, ast.ExprIdent { ...at, name: owner }, apart, []);
 }
 
+// The place of the value that `st` gives to a local, or 0.
+function lu_statement_value(st: ast.Stmt): i64 {
+  if let ast.StmtVar(v) = st {
+    return lu_place(ast.expr_line(v.init), ast.expr_col(v.init));
+  }
+  if let ast.StmtAssign(a) = st {
+    return lu_place(ast.expr_line(a.value), ast.expr_col(a.value));
+  }
+  return 0;
+}
+
 // A run reads, after `at`, another local that can hold a part of `owner`.
-// The local got its value before `at`.
-function lu_view_read_after(fx: LuFn, at: ast.ExprIdent, owner: string): bool {
+// The local got its value before `st`, the statement of `at`.
+function lu_view_read_after(fx: LuFn, st: ast.Stmt, at: ast.ExprIdent, owner: string): bool {
   let to = lu_place(at.line, at.col);
+  let result = lu_statement_value(st);
   for group in [fx.facts.vars, fx.facts.assigns, fx.facts.unpacked, fx.facts.matched, fx.facts.iterated] {
     for v in group {
-      if v.name == at.name || v.name == owner || lu_place(ast.expr_line(v.init), ast.expr_col(v.init)) >= to {
+      let got = lu_place(ast.expr_line(v.init), ast.expr_col(v.init));
+      if v.name == at.name || v.name == owner || got >= to || got == result {
         continue;
       }
       if lu_views(fx, v.init, owner, [v.name]) && lu_read_after(fx, v.name, at.line, at.col) {
@@ -38730,6 +38743,9 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: bool,
         if acc.len() == before && fx.interp && in_place_update(fa.field) {
           acc = lu_reread_receiver(p, e, outer, has_outer, site, fx, acc);
         }
+      }
+      if !lu_fresh_value(fx, fa.obj) {
+        acc = lu_held_arg(fa.obj, e, site, fx, acc);
       }
     }
     for p in lu_call_parts(c.args) {
