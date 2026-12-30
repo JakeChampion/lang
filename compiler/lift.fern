@@ -3652,10 +3652,12 @@ function stays_closure(stmts: ast.Stmt[]): boolean[] {
 
 // Gives each wide capture of stmts a cell. The cell of a name in outer, which
 // the scope captures, goes to the outer scope. The other cells go before
-// the statement that captures the name.
+// the first statement that captures the name. No statement assigns a name
+// with a cell, so one cell holds the value for each closure of the block.
 function box_wide_captures_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[], outer: string[]): WCapBody {
   let out: ast.Stmt[] = [];
   let up = WCaps { names: [], types: [] };
+  let made: string[] = [];
   let changed = false;
   let closures = stays_closure(stmts);
   let i = 0;
@@ -3673,8 +3675,9 @@ function box_wide_captures_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, structs: i
     for ci in 0..r.caps.names.len() {
       if (util.has_str(outer, r.caps.names[ci])) {
         up = wcaps_join(up, WCaps { names: [r.caps.names[ci]], types: [r.caps.types[ci]] });
-      } else {
+      } else if (!util.has_str(made, r.caps.names[ci])) {
         out = out.append(wcap_cell_decl(r.caps.names[ci], r.caps.types[ci]));
+        made = made.append(r.caps.names[ci]);
         changed = true;
       }
     }
