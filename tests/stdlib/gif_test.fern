@@ -1,5 +1,8 @@
+import "std/base64";
 import "std/gif";
+import "std/hash/crc32";
 import "std/test";
+import "./gif_vectors";
 
 // A GIF file read back: the global palette, and the RGBA pixels and the
 // delay in hundredths of a second of each frame.
@@ -225,6 +228,164 @@ function test_errors(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), "gif: the width and the height must be from 1 to 65535 | gif: the width and the height must be from 1 to 65535 | gif: the length of the pixels of a frame does not agree with the dimensions | gif: an image needs one frame or more, and one delay for each frame | gif: an image needs one frame or more, and one delay for each frame");
 }
 
+// The limit of the pixels for the decoder in these tests.
+const LIMIT: i64 = 1000000i64;
+
+function vector(name: string): u8[] {
+  for c in gif_vectors.cases() {
+    if (c.name == name) {
+      return base64.decode(c.file).unwrap_or([]);
+    }
+  }
+  return [];
+}
+
+// The size of the canvas and the loop count of `file`, and the time and
+// the CRC-32 of the canvas of each frame, with `most` pixels at most.
+function animated(file: [u8], most: i64): string {
+  return match (gif.decode_animation(file, most)) {
+    Ok(a) => {
+      let parts: string[] = [a.width.to_string() + "x" + a.height.to_string() + " loops " + a.loop_count.to_string()];
+      for f in a.frames {
+        parts = parts.append(f.duration_ms.to_string() + "ms " + crc32.of(f.image.pixels).to_string());
+      }
+      parts.join(", ")
+    },
+    Err(e) => e.message(),
+  };
+}
+
+// The size of the canvas of `file`, and the CRC-32 of the canvas after
+// its first frame.
+function first(file: [u8], most: i64): string {
+  let size = match (gif.size_of(file)) {
+    Ok((w, h)) => w.to_string() + "x" + h.to_string(),
+    Err(e) => e.message(),
+  };
+  return match (gif.decode(file, most)) {
+    Ok(img) => size + " " + img.width.to_string() + "x" + img.height.to_string() + " " + crc32.of(img.pixels).to_string(),
+    Err(e) => size + " " + e.message(),
+  };
+}
+
+// Each file of the vectors gives the canvases of the second decoder in
+// scripts/gen-gif-vectors.py. `decode` gives the first canvas.
+function test_decode_vectors(): test.TestOutcome {
+  for c in gif_vectors.cases() {
+    let file = base64.decode(c.file).unwrap_or([]);
+    let got = animated(file, LIMIT);
+    if (got != c.want) {
+      return test.fail(c.name + ": " + got + ", and not " + c.want);
+    }
+    let parts = c.want.split(", ");
+    let size = parts[0].split(" ")[0];
+    let one = first(file, LIMIT);
+    if (one != size + " " + size + " " + parts[1].split(" ")[1]) {
+      return test.fail(c.name + ": the first frame is " + one);
+    }
+  }
+  return test.assert_eq(gif_vectors.cases().len() > 30, true);
+}
+
+// The decoder gives the pixels that the encoder got, for an image with
+// few colors. A transparent pixel has 0 in each byte.
+function test_decode_round_trip(): test.TestOutcome {
+  let a: u8[] = [];
+  let b: u8[] = [];
+  for i in 0..300 {
+    a = a.concat(if (i % 7 == 0) { [0u8, 0u8, 0u8, 0u8] } else { [(i % 5 * 50) as u8, (i % 3 * 90) as u8, 200u8, 255u8] });
+    b = b.concat([(i % 4 * 60) as u8, 10u8, (i % 6 * 40) as u8, 255u8]);
+  }
+  let exact = gif.Options { colors: 256, dither: false };
+  let still = gif.encode_rgba8(20, 15, a, exact).unwrap_or([]);
+  let moving = gif.encode_frames(20, 15, [a, b, a], [120, 40, 0], exact).unwrap_or([]);
+  let Ok(img) = gif.decode(still, LIMIT) else {
+    return test.fail("the still file does not decode");
+  };
+  let Ok(all) = gif.decode_animation(moving, LIMIT) else {
+    return test.fail("the animation does not decode");
+  };
+  let got = [
+    (img.pixels == a).to_string(),
+    all.frames.len().to_string() + " " + all.loop_count.to_string(),
+    all.frames.map((f: gif.Frame): string => f.duration_ms.to_string()).join(","),
+    (all.frames[0].image.pixels == a && all.frames[1].image.pixels == b && all.frames[2].image.pixels == a).to_string(),
+  ];
+  return test.assert_eq(got.join(" | "), "true | 3 0 | 120,40,0 | true");
+}
+
+// The first `n` bytes of `file`, and then the bytes `more`.
+function patched(file: [u8], n: i32, more: [u8]): u8[] {
+  let out: u8[] = [];
+  return out.concat(file[0:n]).concat(more);
+}
+
+// The file "two colors" has a canvas of 4 by 3 pixels and a color table
+// of 2 colors. Its image block starts at the byte 19: the width and the
+// height of the image are at the bytes 24 and 26, the bits of a literal
+// are at the byte 29, and the data starts at the byte 30.
+function test_decode_errors(): test.TestOutcome {
+  let file = vector("two colors");
+  let moving = vector("a loop count of 0");
+  let got = [
+    first([1u8, 2u8, 3u8], LIMIT),
+    first(patched(file, 6, []), LIMIT),
+    first(file.with(6, 0u8), LIMIT),
+    first(file.with(19, 0u8), LIMIT),
+    first(file.with(29, 0u8), LIMIT),
+    first(file.with(29, 9u8), LIMIT),
+    // The clear code, and then the code 7 or the code 6. The table has
+    // the codes below 6 then.
+    first(patched(file, 30, [1u8, 0x3cu8, 0u8, 59u8]), LIMIT),
+    first(patched(file, 30, [1u8, 0x34u8, 0u8, 59u8]), LIMIT),
+    // An image of 4 rows with the data of 3 rows.
+    first(file.with(8, 4u8).with(26, 4u8), LIMIT),
+    first(patched(file, 19, [59u8]), LIMIT),
+    first(patched(file, 19, []), LIMIT),
+    first(file, 11i64),
+    first(file, 12i64),
+    first(file.with(24, 255u8).with(25, 255u8).with(26, 255u8).with(27, 255u8), LIMIT),
+    animated(moving, 3i64),
+    first(moving, 3i64),
+  ];
+  let want = [
+    "gif: not a GIF file gif: not a GIF file",
+    "gif: the data ends early gif: the data ends early",
+    "gif: a block of the file is not valid gif: a block of the file is not valid",
+    "4x3 gif: a block of the file is not valid",
+    "4x3 gif: a block of the file is not valid",
+    "4x3 gif: a block of the file is not valid",
+    "4x3 gif: the data of an image has a code that is not valid",
+    "4x3 gif: the data of an image has a code that is not valid",
+    "4x4 gif: the data ends early",
+    "4x3 gif: the file has no image",
+    "4x3 gif: the data ends early",
+    "4x3 gif: the image has more pixels than the limit",
+    "4x3 4x3 3402660994",
+    "4x3 gif: the image has more pixels than the limit",
+    "gif: the image has more pixels than the limit",
+    "2x1 2x1 1912420358",
+  ];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
+// Each cut of a file gives an error or canvases. A file can end after a
+// frame, so some cuts of an animation give canvases.
+function test_decode_cut(): test.TestOutcome {
+  let counts: string[] = [];
+  for name in ["256 colors", "frames with each disposal method", "extensions that the decoder does not use"] {
+    let file = vector(name);
+    let read = 0;
+    for n in 0..file.len() {
+      if let Ok(a) = gif.decode_animation(patched(file, n, []), LIMIT) {
+        read += a.frames.len();
+      }
+    }
+    counts = counts.append(read.to_string());
+  }
+  return test.assert_eq(counts.join(" "), "1 21 4");
+}
+
 function main(): i32 {
   let r = test.new("std/gif");
   r = r.it("few colors come back exactly", test_few_colors_exact);
@@ -233,5 +394,9 @@ function main(): i32 {
   r = r.it("transparency", test_transparency);
   r = r.it("animation", test_animation);
   r = r.it("errors", test_errors);
+  r = r.it("decode the files of the vectors", test_decode_vectors);
+  r = r.it("decode the files that the encoder writes", test_decode_round_trip);
+  r = r.it("decode errors", test_decode_errors);
+  r = r.it("each cut of a file", test_decode_cut);
   return r.finish();
 }

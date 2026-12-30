@@ -49,6 +49,7 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdProtobuf` | the protobuf reader of `std/protobuf`, and the reader again on each length-delimited field | `tests/fuzz/stdparse.fern protobuf` | the same |
 | `FuzzSelfHostStdJPEG` | the JPEG decoder of `std/jpeg` under a limit of 1048576 pixels, compared with Go's `image/jpeg` | `tests/fuzz/stdparse.fern jpeg` | the same, and the dimensions that Go reads when both accept the file |
 | `FuzzSelfHostStdPNG` | the PNG decoder of `std/png` under a limit of 1048576 pixels, compared with Go's `image/png` | `tests/fuzz/stdparse.fern png` | the same, and the dimensions and the pixels that Go reads when both accept the file |
+| `FuzzSelfHostStdGIF` | the GIF decoder of `std/gif` under a limit of 1048576 pixels for the canvases of the frames together, compared with Go's `image/gif` | `tests/fuzz/stdparse.fern gif` | the same, and the size of the canvas, the count of the frames, their time and their canvases that Go reads when both accept the file |
 | `FuzzSelfHostStdELF` | the ELF64 reader of `std/elf`: the header, the program headers and the bytes of each segment | `tests/fuzz/stdparse.fern elf` | the same, and the summary that a second reader of the format rules gives, written in Go |
 | `FuzzSelfHostStdCpio` | the cpio reader of `std/cpio`, and a read of each entry, a lookup by its name and a list of its children | `tests/fuzz/stdparse.fern cpio` | the same |
 | `FuzzSelfHostStdClassFile` | the class file reader of `std/classfile`, and the descriptor readers on each field and method | `tests/fuzz/stdparse.fern classfile` | the same |
@@ -167,6 +168,10 @@ Other seeds carry a frame of 65535 by 65535 pixels, a lossless frame and a file 
 The PNG seeds are files that Go's encoder wrote, and damaged copies. There is one file for each color type at 8 and at 16 bits, and one with a palette.
 `TestSelfHostStdPNGAgainstGo` requires the dimensions and the pixels that Go reads for each Go file.
 
+The GIF seeds are an image and an animation that Go's encoder wrote, damaged copies, and the small files of `tests/stdlib/gif_vectors.fern`.
+Go keeps the disposal method of a frame for the frames after it. The decoder gives a frame with no graphic control extension the disposal method 0, and the comparison does the same.
+`TestSelfHostStdGIFAgainstGo` requires the canvases that Go reads for each Go file and for each vector that Go accepts.
+
 Every input runs in a child process under two budgets, 20 seconds of wall time and 512 MiB of resident memory.
 A hang, a signal or a budget breach fails the input whatever the exit status.
 An input that passes the wall time runs one more time, unless it reads a stdin stream.
@@ -236,6 +241,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdProtobuf` | 53336 | 1 | none |
 | `FuzzSelfHostStdJPEG` | 10861 | 1 | three, fixed in this change |
 | `FuzzSelfHostStdPNG` | 19755 in 150 s (2026-12-22) | 0 | none |
+| `FuzzSelfHostStdGIF` | 78931 in 150 s (2026-12-30) | 0 | none |
 | `FuzzSelfHostStdELF` | 5382 in 180 s (2026-11-14) | 5 | none by the target. One by the review of the loader, fixed in the same change |
 | `FuzzSelfHostStdCpio` | 17466 in 120 s (2026-11-14) | 1 | none |
 | `FuzzSelfHostStdClassFile` | 16916 in 120 s (2026-11-14) | 1 | none |
