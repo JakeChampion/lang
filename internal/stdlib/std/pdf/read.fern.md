@@ -43,7 +43,7 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - `Document.object` gives `Null` for a number with no object, and for an object that does not parse. PDF gives a reference to such an object the value null.
 - An object nests arrays and dictionaries 100 deep at most. `Document.resolved` follows 32 references at most.
 - `Document.stream` decodes the filters `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode`, `CCITTFaxDecode` and `JBIG2Decode`, and their short names. It applies the PNG predictors and the TIFF predictor of 8 and of 16 bits.
-- `Document.stream` stops at `DCTDecode` and `JPXDecode`. `Data.codec` has the long name of that filter. It is empty when all the filters are done.
+- `Document.stream` stops at `DCTDecode` and `JPXDecode`. `Data.codec` has the long name of that filter. It is empty when all the filters are done. `Document.codec_with_cost(dict)` gives that name from the dictionary of a stream, before a read of its bytes.
 - A `JBIG2Decode` stream gives the rows of an image of `Width` by `Height` pixels, from the page that `std/jbig2` reads. A 0 bit is a black pixel. The `JBIG2Globals` parameter names the stream of the shared segments. A pixel that the page does not have is white, and a page with more pixels than the image is an error.
 - The module does not read the `JBIG2Decode` filter of an object stream, of an inline image, or of the shared segments of a different stream.
 - A `CCITTFaxDecode` stream gives the rows that `std/fax` reads, with the `K`, `Columns`, `Rows`, `EncodedByteAlign` and `BlackIs1` parameters. Damaged data gives the rows before the damage, and `Data.damaged` is true. The module does not read the `EndOfLine`, `EndOfBlock` and `DamagedRowsBeforeError` parameters: `std/fax` reads data with and without the codes that those parameters tell of.
@@ -1761,6 +1761,22 @@ function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pd
   }
   let key = d.crypt.object_key(cipher, number, generation);
   return d.decoded(dict, deciphered(cipher, key, d.bytes[from:to]), from, limit, images);
+}
+
+// The long name of the image filter where `stream` stops for a stream
+// with the dictionary `dict`, and the cost of the read. The name is
+// empty when `stream` does all the filters.
+pub function (d: Document) codec_with_cost(dict: pdf.Object): (string, i64) {
+  let pdf.Dict(entries) = dict else {
+    return ("", 0i64);
+  };
+  let (names, _, cost) = d.filters(entries);
+  for name in names {
+    if (is_codec(name)) {
+      return (name, cost);
+    }
+  }
+  return ("", cost);
 }
 
 // Whether the object `number` is a stream.
