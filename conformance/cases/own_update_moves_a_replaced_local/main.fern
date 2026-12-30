@@ -3,6 +3,7 @@
 // result of the update does not borrow from the name, so a close of the new
 // value does not end the value that the array or the map holds.
 
+import "std/filesystem";
 import "core/map";
 
 function close_all(own ws: Writer[]): i32 {
@@ -155,7 +156,7 @@ function main(): i32 {
       for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i0.txt", "i1.txt", "i2.txt", "j0.txt", "j1.txt", "j2.txt", "k.txt", "l.txt"] {
         let _ = remove_file(dir + "/" + name);
       }
-      let _ = remove_dir(dir);
+      let _ = filesystem.remove_directory(dir);
       return 0;
     }
   }

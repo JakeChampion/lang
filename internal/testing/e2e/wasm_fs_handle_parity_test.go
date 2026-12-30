@@ -53,11 +53,12 @@ function main(): i32 {
 }
 `
 
-const removeDirAllFileSource = `function main(): i32 {
+const removeDirAllFileSource = `import "std/filesystem";
+function main(): i32 {
     match (write_file("plain.txt", "x")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (remove_dir_all("plain.txt")) { Ok(_) => {}, Err(_) => { return 2; } }
     match (stat("plain.txt")) { Ok(_) => { return 3; }, Err(_) => {} }
-    match (create_dir_all("d")) { Ok(_) => {}, Err(_) => { return 4; } }
+    match (filesystem.make_directories("d")) { Ok(_) => {}, Err(_) => { return 4; } }
     match (write_file("d/inner.txt", "y")) { Ok(_) => {}, Err(_) => { return 5; } }
     match (remove_dir_all("d/inner.txt")) { Ok(_) => {}, Err(_) => { return 6; } }
     match (stat("d/inner.txt")) { Ok(_) => { return 7; }, Err(_) => {} }

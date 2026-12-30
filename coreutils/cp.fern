@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -573,7 +574,7 @@ function make_parent(cfg: copy.Cfg, st0: copy.State, src: string, dest: string):
     },
     Err(_) => {}
   }
-  match create_dir(dest, perm) {
+  match filesystem.make_directory(dest, perm) {
     Ok(_) => {
       if cfg.verbose {
         return copy.State { ...st, out: gnu.put(st.out, src + " -> " + dest + "\n") };

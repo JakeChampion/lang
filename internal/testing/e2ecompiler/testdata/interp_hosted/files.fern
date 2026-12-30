@@ -84,9 +84,9 @@ function main(): i32 {
     Err(e) => { print("read_file bytes: " + kind(e)); }
   }
   show_stat("stat", stat(d + "/a.txt"));
-  done("create_dir", create_dir(d + "/sub", 493));
-  done("create_dir again", create_dir(d + "/sub", 493));
-  done("create_dir_all", create_dir_all(d + "/deep/er/est"));
+  done("create_dir", filesystem.make_directory(d + "/sub", 493));
+  done("create_dir again", filesystem.make_directory(d + "/sub", 493));
+  done("create_dir_all", filesystem.make_directories(d + "/deep/er/est"));
   show_stat("stat dir", stat(d + "/sub"));
   done("create_symlink", filesystem.symlink("a.txt", d + "/link"));
   match (filesystem.link_target(d + "/link")) {
@@ -270,13 +270,13 @@ function main(): i32 {
   match (temp_dir("fernt")) {
     Ok(t) => {
       print(f"temp_dir: {t.len() > 0}");
-      done("remove temp", remove_dir(t));
+      done("remove temp", filesystem.remove_directory(t));
     },
     Err(e) => { print("temp_dir: " + kind(e)); }
   }
   done("remove_file", remove_file(d + "/clone"));
   done("remove_file missing", remove_file(d + "/clone"));
-  done("remove_dir", remove_dir(d + "/sub"));
+  done("remove_dir", filesystem.remove_directory(d + "/sub"));
   done("remove_dir_all", remove_dir_all(d + "/deep"));
   show_list("read_dir after", read_dir(d));
   return 0;

@@ -15402,6 +15402,15 @@ function stdlib_only_wrapper(name: string): string {
   if name == "rename_exchange" {
     return "filesystem.exchange from \"std/filesystem\"";
   }
+  if name == "create_dir" {
+    return "filesystem.make_directory from \"std/filesystem\"";
+  }
+  if name == "create_dir_all" {
+    return "filesystem.make_directories from \"std/filesystem\"";
+  }
+  if name == "remove_dir" {
+    return "filesystem.remove_directory from \"std/filesystem\"";
+  }
   if name == "mknod" {
     return "filesystem.make_node from \"std/filesystem\"";
   }

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/deflate";
 import "std/rand";
 import "std/i32";
@@ -64,7 +65,7 @@ function install(tmp: string, dir: string): string {
 struct Entry { name: string, kind: u8, at: i32, size: i32 }
 
 function write_entries(tmp: string, t: u8[]): string {
-  match create_dir_all(tmp) {
+  match filesystem.make_directories(tmp) {
     Ok(_) => {},
     Err(e) => {
       return "cannot create " + tmp + ": " + e.message();
@@ -117,12 +118,12 @@ function write_entry(tmp: string, t: u8[], e: Entry): string {
   }
   let dst = tmp + "/" + name;
   if e.kind == b'5' {
-    return made(create_dir_all(dst), dst);
+    return made(filesystem.make_directories(dst), dst);
   }
   if e.kind != b'0' && e.kind != 0 {
     return "archive entry " + util.quoted(e.name) + " has unsupported type " + util.i32_to_string(e.kind as i32) + " (only files and directories)";
   }
-  let err = made(create_dir_all(util.dir_of(dst)), util.dir_of(dst));
+  let err = made(filesystem.make_directories(util.dir_of(dst)), util.dir_of(dst));
   if err.len() > 0 {
     return err;
   }

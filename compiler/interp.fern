@@ -4564,9 +4564,9 @@ function call_host_fs(heap: interpheap.Heap, name: string, args: Value[]): Value
 function call_host_fs_path(name: string, path: string): Value {
   return match name {
     "remove_file" => void_result_value(remove_file(path)),
-    "remove_dir" => void_result_value(remove_dir(path)),
+    "remove_dir" => void_result_value(filesystem.remove_directory(path)),
     "remove_dir_all" => void_result_value(remove_dir_all(path)),
-    _ => void_result_value(create_dir_all(path)),
+    _ => void_result_value(filesystem.make_directories(path)),
   };
 }
 
@@ -4596,7 +4596,7 @@ function call_host_fs_write(name: string, args: Value[]): Value {
   return match name {
     "write_file" => void_result_value(write_file(path, arg_str(args, 1))),
     "write_file_bytes" => void_result_value(write_file_bytes(path, arg_bytes(args, 1))),
-    "create_dir" => void_result_value(create_dir(path, arg_i32(args, 1))),
+    "create_dir" => void_result_value(filesystem.make_directory(path, arg_i32(args, 1))),
     "truncate" => void_result_value(filesystem.resize(path, arg_i64(args, 1))),
     _ => void_result_value(filetime.set_with(path, arg_i64(args, 1), arg_i64(args, 2), arg_i64(args, 3), arg_i64(args, 4), arg_i32(args, 5))),
   };

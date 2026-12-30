@@ -29,7 +29,7 @@ function main(): i32 {
           return 3;
         }
       }
-      match (remove_dir(path)) {
+      match (filesystem.remove_directory(path)) {
         Ok(_) => {
           return 0;
         },

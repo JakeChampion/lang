@@ -2,7 +2,8 @@ package e2ecompiler
 
 import "testing"
 
-const runtimeStringClassSrc = `import "std/i32";
+const runtimeStringClassSrc = `import "std/filesystem";
+import "std/i32";
 
 function main(): i32 {
     let path: string = "/tmp/fern_string_class_test.txt";
@@ -28,7 +29,7 @@ function main(): i32 {
     while (i < 8) {
         pre = pre + "p";
         match (temp_dir(pre)) {
-            Ok(d) => { remove_dir(d); },
+            Ok(d) => { filesystem.remove_directory(d); },
             Err(_) => { return 8; }
         }
         i = i + 1;

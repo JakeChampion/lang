@@ -10,10 +10,10 @@ import (
 
 func rawOwnerProbeSrc(work string, groups int) string {
 	var sb strings.Builder
-	sb.WriteString("import \"std/identity\";\nimport \"std/system\";\nfunction main(): i32 {\n    let bad: i32 = 0;\n")
+	sb.WriteString("import \"std/filesystem\";\nimport \"std/identity\";\nimport \"std/system\";\nfunction main(): i32 {\n    let bad: i32 = 0;\n")
 	for n := 1; n <= 20; n++ {
 		child := strings.Repeat("y", n)
-		fmt.Fprintf(&sb, `    match (create_dir_all("%[1]s/t%[2]d/%[3]s")) { Ok(_) => {}, Err(e) => { return 8; } }
+		fmt.Fprintf(&sb, `    match (filesystem.make_directories("%[1]s/t%[2]d/%[3]s")) { Ok(_) => {}, Err(e) => { return 8; } }
     match (remove_dir_all("%[1]s/t%[2]d")) { Ok(_) => {}, Err(e) => { return 9; } }
     match (stat("%[1]s/t%[2]d")) { Ok(_) => { eprint("left behind: t%[2]d/%[3]s\n"); bad = bad + 1; }, Err(e) => {} }
 `, work, n, child)

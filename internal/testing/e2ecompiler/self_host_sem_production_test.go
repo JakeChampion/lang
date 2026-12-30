@@ -2844,7 +2844,7 @@ import "std/filesystem";
 function files(dir: string): i32 {
     let n: i32 = 0;
     let sub: string = dir + "/d";
-    match (create_dir(sub, 448)) { Ok(u) => { n = n + 1; }, Err(e) => { n = n + 1000; } }
+    match (filesystem.make_directory(sub, 448)) { Ok(u) => { n = n + 1; }, Err(e) => { n = n + 1000; } }
     match (filemode.check_access(sub, 0)) { Ok(u) => { n = n + 2; }, Err(e) => { n = n + 2000; } }
     match (rename(sub, dir + "/e")) { Ok(u) => { n = n + 4; }, Err(e) => { n = n + 4000; } }
     match (filesystem.symlink(dir + "/e", dir + "/l")) { Ok(u) => { n = n + 8; }, Err(e) => { n = n + 8000; } }
@@ -2852,13 +2852,13 @@ function files(dir: string): i32 {
     match (filemode.set(dir + "/e", 493)) { Ok(u) => { n = n + 32; }, Err(e) => { n = n + 32000; } }
     match (filesystem.info(dir)) { Ok(fs) => { n = n + 64; }, Err(e) => { n = n + 64000; } }
     match (remove_file(dir + "/l")) { Ok(u) => { n = n + 128; }, Err(e) => { n = n + 128000; } }
-    match (remove_dir(dir + "/e")) { Ok(u) => { n = n + 256; }, Err(e) => { n = n + 256000; } }
+    match (filesystem.remove_directory(dir + "/e")) { Ok(u) => { n = n + 256; }, Err(e) => { n = n + 256000; } }
     return n;
 }
 function main(): i32 {
     let n: i32 = 0;
     match (temp_dir("fernsem")) {
-        Ok(d) => { n = files(d); match (remove_dir(d)) { Ok(u) => { }, Err(e) => { n = n + 7; } } },
+        Ok(d) => { n = files(d); match (filesystem.remove_directory(d)) { Ok(u) => { }, Err(e) => { n = n + 7; } } },
         Err(e) => { n = 5; },
     }
     return n % 256;
@@ -3091,7 +3091,7 @@ function main(): i32 {
     match (temp_dir("fernsem")) {
         Ok(d) => {
             n = n + files(d);
-            match (remove_dir(d)) {
+            match (filesystem.remove_directory(d)) {
                 Ok(_) => {},
                 Err(_) => {}
             }
@@ -3174,8 +3174,8 @@ import "std/rand";
 import "std/workdir";
 function leaves(dir: string, p: string): i32 {
     let n: i32 = 0;
-    match (create_dir(p + ".d", 493)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
-    match (remove_dir(p + ".d")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
+    match (filesystem.make_directory(p + ".d", 493)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
+    match (filesystem.remove_directory(p + ".d")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filesystem.hard_link(p, p + ".h")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (rename(p + ".h", p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (remove_file(p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
@@ -4812,14 +4812,14 @@ function missing(r: Result[(), IoError]): i32 {
 function main(): i32 {
     let d: string = "/tmp/fern_sem_fs_leaves";
     remove_file(d + "/t");
-    remove_dir(d);
+    filesystem.remove_directory(d);
     let n: i32 = 0;
-    n = n + ok(create_dir(d, 493));
+    n = n + ok(filesystem.make_directory(d, 493));
     n = n + ok(filemode.set(d, 448));
     n = n + ok(filesystem.symlink("nowhere", d + "/s"));
     n = n + ok(rename(d + "/s", d + "/t"));
     n = n + ok(remove_file(d + "/t"));
-    n = n + ok(remove_dir(d));
+    n = n + ok(filesystem.remove_directory(d));
     n = n + ok(process.set_niceness(process.niceness()));
     n = n + missing(filesystem.resize(d + "/gone", 2 as i64));
     n = n + missing(remove_file(d + "/gone"));
@@ -4832,11 +4832,12 @@ function main(): i32 {
 		"runtime __fern_read_file_bytes_u8: produced", "runtime __fern_stat: produced",
 		"runtime __fern_read_dir: produced", "runtime __fern_remove_dir_all: produced",
 	}, src: `
+import "std/filesystem";
 function main(): i32 {
     let d: string = "/tmp/fern_sem_fs_bundle";
     remove_dir_all(d);
     let n: i32 = 0;
-    match (create_dir_all(d + "/x/y")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
+    match (filesystem.make_directories(d + "/x/y")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
     match (write_file(d + "/x/f.txt", "hello world")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
     match (read_file(d + "/x/f.txt")) { Ok(s) => { n = n + s.len(); }, Err(_) => {} }
     match (read_file_bytes(d + "/x/f.txt")) { Ok(b) => { n = n + b.len(); }, Err(_) => {} }

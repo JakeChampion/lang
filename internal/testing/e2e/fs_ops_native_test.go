@@ -158,8 +158,9 @@ func TestArm64ArithmeticTapLinksNatively(t *testing.T) {
 	}
 }
 
-const createDirAllSrc = `function main(): i32 {
-    match (create_dir_all("a/b/c")) { Err(e) => { return 10; }, Ok(_) => { } }
+const createDirAllSrc = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.make_directories("a/b/c")) { Err(e) => { return 10; }, Ok(_) => { } }
     match (stat("a/b/c")) {
         Ok(fs) => { if (fs.is_dir) { } else { return 11; } },
         Err(e) => { return 12; }
@@ -168,14 +169,14 @@ const createDirAllSrc = `function main(): i32 {
         Ok(fs) => { if (fs.is_dir) { } else { return 13; } },
         Err(e) => { return 14; }
     }
-    match (create_dir_all("a/b/c")) { Err(e) => { return 15; }, Ok(_) => { } }
-    match (create_dir_all("x//y/")) { Err(e) => { return 16; }, Ok(_) => { } }
+    match (filesystem.make_directories("a/b/c")) { Err(e) => { return 15; }, Ok(_) => { } }
+    match (filesystem.make_directories("x//y/")) { Err(e) => { return 16; }, Ok(_) => { } }
     match (stat("x/y")) {
         Ok(fs) => { if (fs.is_dir) { } else { return 17; } },
         Err(e) => { return 18; }
     }
     match (write_file("f.txt", "hi")) { Err(e) => { return 19; }, Ok(_) => { } }
-    match (create_dir_all("f.txt/inner")) { Ok(_) => { return 20; }, Err(e) => { } }
+    match (filesystem.make_directories("f.txt/inner")) { Ok(_) => { return 20; }, Err(e) => { } }
     return 0;
 }`
 
