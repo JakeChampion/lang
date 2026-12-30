@@ -4,11 +4,13 @@
 Usage: emulator_check.py APK OUT_DIR
 
 It installs the APK, which fern -apk wrote, and turns its accessibility
-service on with no activity of the app. It opens the settings of the system,
-adds the Quick Settings tile of the app and clicks it. It requires that the
-screen is then 40% darker, from the status bar to the last row under the
+service on with no activity of the app, which darkens the screen. It opens the settings of the system,
+adds the Quick Settings tile of the app, and clicks it to get the light back
+and to darken the screen again. The screen must then be 40% darker, from the status bar to the last row under the
 navigation bar. A tap on the settings must go through the overlay and open a
-page. A second click on the tile must give the first brightness again. Then
+page. A click on the tile must give the first brightness again. The shortcut
+button of Android turns the service off and on, and the check does the same:
+the screen must be darker after it. Then
 it starts the activity of the app, turns the service off, and requires that
 the app says so. It fails on a crash in logcat. OUT_DIR gets the frames and
 logcat.
@@ -58,19 +60,36 @@ def click():
     time.sleep(3)
 
 
+def check_log():
+    for line in crashes(logcat()):
+        fail("logcat: " + line)
+
+
+def service(on):
+    check_log()
+    adb("logcat", "-c")
+    if on:
+        adb("shell", "settings", "put", "secure", "enabled_accessibility_services", SERVICE)
+    else:
+        adb("shell", "settings", "delete", "secure", "enabled_accessibility_services")
+    adb("shell", "settings", "put", "secure", "accessibility_enabled", "1" if on else "0")
+    state = "ready" if on else "gone"
+    if not wait_for(rf"dim: the overlay is {state}"):
+        fail(f"the overlay of the accessibility service is not {state}")
+    time.sleep(1)
+
+
 def main(apk, out):
     Path(out).mkdir(parents=True, exist_ok=True)
     adb("install", "-r", apk)
     adb("logcat", "-c")
     adb("shell", "cmd", "uimode", "night", "no", check=False)
-    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", SERVICE)
-    adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
-    if not wait_for(r"dim: the overlay is ready"):
-        fail("Android did not start the overlay of the accessibility service")
+    service(True)
 
     adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS")
     adb("shell", "cmd", "statusbar", "add-tile", TILE, check=False)
     time.sleep(4)
+    click()
     before = bands(screen(out, "before"))
     click()
     dark = bands(screen(out, "dark"))
@@ -94,21 +113,24 @@ def main(apk, out):
     after = bands(screen(out, "after"))
     print(f"after {after}", flush=True)
     if abs(after[0] - before[0]) > before[0] * 0.03:
-        fail("a second click on the tile did not give the light back")
+        fail("a click on the tile did not give the light back")
+
+    service(False)
+    service(True)
+    back = bands(screen(out, "shortcut"))
+    print(f"after a new start of the service {back}", flush=True)
+    if abs(back[0] - dark[0]) > dark[0] * 0.03:
+        fail("the screen is not darker after a new start of the service")
 
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
     time.sleep(3)
     screen(out, "app")
-    adb("shell", "settings", "delete", "secure", "enabled_accessibility_services")
-    if not wait_for(r"dim: the overlay is gone"):
-        fail("the app did not see the end of its accessibility service")
-    time.sleep(1)
+    service(False)
     screen(out, "setup")
     adb("shell", "cmd", "statusbar", "remove-tile", TILE, check=False)
 
     save_log(out, "logcat.txt")
-    for line in crashes(logcat()):
-        fail("logcat: " + line)
+    check_log()
     finish(out)
 
 
