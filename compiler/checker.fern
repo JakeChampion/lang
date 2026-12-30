@@ -16372,8 +16372,10 @@ function mx_arm_join(a: VbStore, b: VbStore): VbStore {
   return VbStore { t: t, e: a.e };
 }
 
+// mx_joined_literal is the array or map literal e when its joined element el
+// is still a literal. A later arm can then give el its type.
 function mx_joined_literal(el: VbStore, e: ast.Expr): ast.Expr {
-  if arm_unsettled(el) {
+  if arm_unsettled(el) || literal_only(el.e) {
     return e;
   }
   return ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
@@ -50446,6 +50448,10 @@ function settle_generic_lit_fields(sl: ast.ExprStructLit, fields: ast.Expr[], de
     if let Some(ft) = dests[i] {
       if generic {
         v = settle_wide_literals(v, ft);
+        // Written type arguments also settle the literals in a nested struct literal.
+        if sl.written.len() > 0 {
+          v = settle_struct_lit_wide(v, ft, s);
+        }
       } else {
         v = settle_int_parts(v, ft, s);
       }
@@ -56049,10 +56055,10 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
     let tag = typeinfo.spelling(payload[i]);
     if lit_ctor_literal(c.args[i], s) {
       st = lit_ctor_dest_literals(c.args[i], payload[i], s, st);
-    } else if (lit_composite(c.args[i]) || lit_composite_read_parts(c.args[i]).len() > 0) && settled_type(payload[i]) {
+    } else if !is_primitive_type(payload[i]) && (lit_composite(c.args[i]) || lit_composite_read_parts(c.args[i]).len() > 0) && settled_type(payload[i]) {
       st = lit_part_ctor_dests(c.args[i], payload[i], s, st);
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, i)), ptypes: st.ptypes.append(payload[i]) };
-    } else if (lit_arg_literal(c.args[i]) || float_literal_tree(c.args[i]) || lit_number_read(c.args[i])) && (tag == "i32" || is_float(payload[i]) && !is_poly_float(payload[i]) || lit_suffix_spelled(tag)) {
+    } else if lit_number_arg(c.args[i]) && (tag == "i32" || is_float(payload[i]) && !is_poly_float(payload[i]) || lit_suffix_spelled(tag)) {
       st = LitInfer { ...st, cargs: st.cargs.append(lit_arg_site(c, i)), ctags: st.ctags.append(tag) };
     } else if number_composite_literal(c.args[i]) && settled_type(payload[i]) {
       st = lit_ctor_elements_demand(c.args[i], payload[i], s, st);
@@ -56157,9 +56163,22 @@ function lit_literal_join(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, 
   return lit_joined_block(e, s, st);
 }
 
+// lit_open_payload is true for a constructor call with an open generic call
+// in a payload, such as `Some(wrap(4))`.
+function lit_open_payload(e: ast.Expr, s: Scope): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  return !ast.is_value_block(c) && lit_variant_ctor(c, s) && lit_holds_open_call(e, s);
+}
+
 // lit_block_demand joins the branches of the value block e and gives them the
 // type want. It is false when e is not a block of literals.
 function lit_block_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): (LitInfer, bool) {
+  // An open call in a payload of a branch takes its type from want, not from a join.
+  if settled_type(want) && lit_literal_block(e, s) && scoped_leaves(e, s).0.any((v: ScopedLeaf) => lit_open_payload(v.value, v.scope)) {
+    return (lit_first_demand(e, want, s, st), true);
+  }
   let (joined, next, found) = lit_literal_join(e, s, st);
   if !found {
     return (st, false);
@@ -56176,8 +56195,22 @@ function any_ctor_literal(es: ast.Expr[], s: Scope): bool {
   return false;
 }
 
-// lit_ctor_literal is true for a variant constructor call of literals or of
-// reads of literals, such as `Some(250)` or `Some([250][0])`.
+// lit_payload_literal is true for a literal, a read of a literal, a
+// constructor call of them, or a value block that yields them. A generic call
+// that only literals bind in e makes it false.
+function lit_payload_literal(e: ast.Expr, s: Scope): bool {
+  if lit_holds_open_call(e, s) {
+    return false;
+  }
+  if literal_only(e) || lit_read_of_literals(e) || lit_ctor_literal(e, s) {
+    return true;
+  }
+  let (leaves, ok) = scoped_leaves(e, s);
+  return ok && leaves.len() > 0 && leaves.all((v: ScopedLeaf) => lit_payload_literal(v.value, v.scope));
+}
+
+// lit_ctor_literal is true for a variant constructor call whose payloads are
+// each lit_payload_literal, such as `Some(250)` or `Some([250][0])`.
 function lit_ctor_literal(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
@@ -56185,7 +56218,7 @@ function lit_ctor_literal(e: ast.Expr, s: Scope): bool {
   if c.args.len() == 0 || !lit_variant_ctor(c, s) {
     return false;
   }
-  return c.args.all((arg: ast.Expr) => literal_only(arg) || lit_read_of_literals(arg) || lit_ctor_literal(arg, s));
+  return c.args.all((arg: ast.Expr) => lit_payload_literal(arg, s));
 }
 
 // lit_read_of_literals is true for a read whose parts are each literal_only.
@@ -59275,7 +59308,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     for el in arr.elements {
       if let typeinfo.TypeTuple(_) = wa.elem {
         if let ast.ExprCall(c) = el {
-          if ast.is_value_block(c) {
+          if ast.is_value_block(c) && !(settled_type(wa.elem) && lit_holds_open_call(el, s)) {
             out = lit_expr(el, s, out);
             continue;
           }
@@ -60136,7 +60169,7 @@ function lit_open_call_arg(e: ast.Expr, s: Scope): bool {
 // block that yields them.
 function lit_open_arg(e: ast.Expr, s: Scope): bool {
   let (seed, ids) = lit_tree(e, s, []);
-  if seed || lit_arg_literal(e) || float_literal_side(e, s) || gcall_open(e, s) && gcall_yields_typevar(e, s) || lit_call_place(e, s) {
+  if seed || lit_arg_literal(e) || float_literal_side(e, s) || gcall_open(e, s) && gcall_yields_typevar(e, s) || lit_call_place(e, s) || lit_open_number_read(e, s) {
     return true;
   }
   if let ast.ExprUnary(u) = e {
@@ -64001,7 +64034,7 @@ function lit_holds_open_call(e: ast.Expr, s: Scope): bool {
   }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
-      return literals.branch_leaves(e, []).0.any(held);
+      return scoped_leaves(e, s).0.any((v: ScopedLeaf) => lit_holds_open_call(v.value, v.scope));
     }
     if lit_variant_ctor(c, s) {
       return c.args.any(held);
@@ -66356,6 +66389,13 @@ function lit_number_arg(e: ast.Expr): bool {
   return ok && leaves.len() > 0 && leaves.all(lit_number_arg);
 }
 
+// lit_open_number_read is a lit_number_read that can take more than one number
+// type. A field with a declared type gives its read one type.
+function lit_open_number_read(e: ast.Expr, s: Scope): bool {
+  let settles = (t: typeinfo.Type) => lit_read_settles(e, t, s);
+  return lit_number_read(e) && (settles(typeinfo.t_f32()) && settles(typeinfo.t_f64()) || settles(typeinfo.t_i64()) && (settles(typeinfo.t_i32()) || settles(typeinfo.t_u64())));
+}
+
 // lit_number_read is true when e reads a number literal out of a composite
 // literal, such as `[5, 3][1]` or `(5, 3).0`.
 function lit_number_read(e: ast.Expr): bool {
@@ -66992,10 +67032,10 @@ function int_literal_branch(e: ast.Expr): bool {
 
 // lit_any_literal_arg is true when an argument is a lit_number_arg, a
 // composite literal of literals, such as `(2, 3)`, or a read of one, such as
-// `[5, 3][1]`.
+// `[5, 3][1]`, or holds a composite of literals or a value block of them.
 function lit_any_literal_arg(args: ast.Expr[]): bool {
   for a in args {
-    if lit_number_arg(a) || composite_literal(a) || lit_read_parts(a).len() > 0 || literal_value_block(a) {
+    if lit_number_arg(a) || composite_literal(a) || lit_read_parts(a).len() > 0 || literal_value_block(a) || lit_holds_composite(a) {
       return true;
     }
   }

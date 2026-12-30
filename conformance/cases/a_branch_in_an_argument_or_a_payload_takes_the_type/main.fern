@@ -1,0 +1,61 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function same[T](x: T): T {
+  return x;
+}
+
+function payloads(c: bool): () {
+  let a: Option[u8] = same(Some(if c { 250 } else { 7 }));
+  let b: Option[u8[]] = same(Some(if c { [8] } else { [7] }));
+  let d: Option[f32] = same(Some(if c { 8.5 } else { 7.5 }));
+  let e: Option[u8] = wrap(Some(if c { 6 } else { same(5) })).v;
+  print(a.unwrap_or(0).to_string() + " " + b.unwrap_or([0])[0].to_string());
+  print(d.unwrap_or(0.0).to_string() + " " + e.unwrap_or(0).to_string());
+}
+
+function open_payloads(c: bool): () {
+  let a: Option[u8[]] = Some([same(9), 4]);
+  let b: Option[(u8, i32)] = Some((same(6), 1));
+  let d: Option[Box[i64]] = same(if c { Some(Box { v: 5000000000 }) } else { Some(wrap(4)) });
+  print(a.unwrap_or([0]).len().to_string() + " " + b.unwrap_or((0, 0)).0.to_string());
+  print(d.unwrap_or(Box { v: 0 }).v.to_string());
+}
+
+function parts(c: bool): () {
+  let a: u8[][] = same([if c { [3] } else { [8] }]);
+  let b: i64 = same((if c { 5000000000 } else { 4 }, 16).0);
+  let d: (i64, i32)[] = [if c { (6, 3) } else { same((7, 3)) }];
+  print(a[0][0].to_string() + " " + b.to_string() + " " + d[0].0.to_string());
+}
+
+function nested(c: bool, d: bool): () {
+  let k: u8 = 4;
+  let a: (u8, i32)[] = if c { same([(5, 3)]) } else { if d { [(6, 3)] } else { [(3, 3)] } };
+  let b = if c { [[k]] } else { if d { [[6]] } else { [[3]] } };
+  let e: u8[][] = b;
+  print(a[0].0.to_string() + " " + e[0][0].to_string());
+}
+
+function written(): () {
+  let a = Box { v: Box[Box[i64]] { v: Box { v: 5000000000 } } };
+  let b: Box[Box[i64]] = same(Box { v: Box { v: Box { v: 9 } } }.v);
+  print(a.v.v.v.to_string() + " " + b.v.v.to_string());
+}
+
+function main(): i32 {
+  for c in [true, false] {
+    payloads(c);
+    open_payloads(c);
+    parts(c);
+    nested(c, true);
+    nested(c, false);
+  }
+  written();
+  return 0;
+}
