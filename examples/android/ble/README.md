@@ -334,7 +334,7 @@ shows it with one message of its own.
 `logger.fern` is a program of `std/android/ui`. It has four screens:
 
 - The home screen shows the values that the sensors sent last, the session, and the sensors with their state and their battery level.
-- The scan screen shows the devices that the scan found. A tap on one adds it as a sensor, and the hub connects to it.
+- The scan screen shows the devices that the scan found. A tap on one adds it as a sensor, and the hub connects to it. When the app leaves the screen, the scan screen closes and the scan stops.
 - The page of a sensor shows each service of the sensor with its characteristics. Services on the row of a sensor opens it.
 - The page of the simulator makes the phone a heart rate sensor. The last card of the home screen opens it, and shows the state of the sensor.
 

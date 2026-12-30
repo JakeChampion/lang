@@ -31,6 +31,7 @@ import "./key_files";
 import "./lan";
 import "./modes";
 import "./node";
+import "./pace";
 import "./pcm";
 import "./rooms";
 import "./screen";
@@ -110,6 +111,8 @@ struct App {
   awake: Option[service.Awake],
   // Whether the notification shows the phone as talking.
   noticed: bool,
+  // Whether a datagram on the socket wakes the loop.
+  watched: bool,
 }
 
 @jni("dev.fern.walkie.Direct extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
@@ -316,8 +319,8 @@ function app_main(ctx: usize): usize {
   let n: node.Node = fresh_node(notice, id_seed, pins, lan.ROLE_ANY);
   log.warn("walkie: identity " + hex.encode(node.identity_key(n).take(4)) + ", " + pins.len().to_string() + " known phones");
   log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate.to_string() + ", mode " + modes.name(mode) + ", server " + server);
-  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
-  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 10);
+  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false, watched: false };
+  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), wait_ms);
   shut(last);
   return 0 as usize;
 }
@@ -336,11 +339,35 @@ function shut(own s: App): () {
   }
 }
 
+// The ident of the datagram socket on the looper.
+const IDENT_SOCKET: i32 = android.IDENT_APP;
+
+// The talk, the sound and the connections that only a step moves.
+function busy(s: App): bool {
+  return s.capturing || s.node.capture || s.pressed || s.toggled || s.node.talk_until != 0i64 || s.queue.len() > 0 || s.listener.is_some() || s.stream.is_some() || s.asking.is_some();
+}
+
+function wait_ms(s: App): i32 {
+  return pace.wait(s.watched, busy(s), s.node.heard_at, now_ms());
+}
+
+// The looper takes a descriptor only on the loop thread, so the first step
+// gives it the socket.
+function watch_socket(own s: App): App {
+  if (s.watched) {
+    return s;
+  }
+  let Some(sock) = s.sock else {
+    return s;
+  };
+  return App { ...s, watched: android.watch(sock.fd, IDENT_SOCKET) };
+}
+
 function step(own s: App, e: android.Event): App {
   if let android.Destroy = e {
     return destroyed(s);
   }
-  let t: App = event(s, e);
+  let t: App = event(watch_socket(s), e);
   return draw(pump(t, now_ms()));
 }
 

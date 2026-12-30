@@ -95,6 +95,10 @@ the connection, and the phone still hears the other phone, also with the
 screen off. A wake lock and a Wi-Fi lock keep the CPU and the radio awake
 while the service runs. DISCONNECT in the notification ends the session.
 
+The loop thread sleeps until a datagram comes, with a step each 100 ms for
+the timers. It steps each 10 ms only while the phone talks, plays, or has a
+control stream or a request for a room in work.
+
 The phone holds the audio focus while it talks. A call takes the focus, and
 so does another app that records or plays. Then the transmission stops, and
 the phone shows why. During a call the phone cannot talk. A short sound of
