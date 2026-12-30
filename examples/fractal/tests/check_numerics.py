@@ -52,7 +52,7 @@ def main():
             shutil.copyfile(ROOT / ("examples/fractal/" + name + ".fern"), directory / (name + ".fern"))
         calls = "\n".join(f"  sample({z}, {x}, {y});" for _, z, x, y in CASES)
         (directory / "samples.fern").write_text((HERE / "numeric-samples.fern.in").read_text().replace("CALLS", calls))
-        subprocess.run([str(options.fern.resolve()), "-target", "x86-64-linux", "-O", "-o", str(directory / "samples"), str(directory / "samples.fern"), str(ROOT / "internal/stdlib")], env=environment, check=True)
+        subprocess.run([str(options.fern.resolve()), "-stdlib", str(ROOT / "internal/stdlib"), "-target", "x86-64-linux", "-O", "-o", str(directory / "samples"), str(directory / "samples.fern")], env=environment, check=True)
         oracle = HERE / "quad.cpp"
         subprocess.run(["g++", "-O2", "-ffp-contract=off", str(oracle), "-o", str(directory / "quad")], check=True)
         samples = list(struct.iter_unpack(">ddIiii", subprocess.check_output([str(directory / "samples")], env=environment)))

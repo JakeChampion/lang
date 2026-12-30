@@ -3115,9 +3115,10 @@ pub struct Device {
 // that the window has the focus of the system, and `due` that the keyboard
 // must show when the window gets it. `cost` is the cost of the last frame.
 // `ticked` is the time of the last
-// tick of the program, in ns. `seen` is the number of jobs that the looper
-// watches.
-pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: bool, asked: i32, awake: bool, due: bool, cost: Cost, ticked: i64, backspace_at: i64, seen: i32 }
+// tick of the program, in ns. `told` is the `scene.frame_key` of the nodes
+// that the accessibility service has, or 0. `seen` is the number of jobs
+// that the looper watches.
+pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: bool, asked: i32, awake: bool, due: bool, cost: Cost, ticked: i64, backspace_at: i64, told: u64, seen: i32 }
 
 // The milliseconds of the parts of the last frame: `view`, the layout, the
 // painter and the accessibility tree. `frame` is the longest frame and
@@ -3148,7 +3149,7 @@ pub struct Shell[S, M] { app: S, host: Host, said: Messages[M], jobs: worker.Wor
 // A shell for the state `state`, which draws text with `fonts`.
 pub function shell[S, M](own state: S, fonts: text.Fonts, dev: Device): Shell[S, M] {
   let screen = Screen { w: 0, h: 0, d: dev.density(), dark: dev.dark(), theme: theme(false), left: 0, top: 0, right: 0, bottom: 0, font: dev.font_scale(), rtl: dev.rtl() };
-  return Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64, seen: 0 }, said: no_messages(), jobs: [] };
+  return Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64, told: 0 as u64, seen: 0 }, said: no_messages(), jobs: [] };
 }
 
 // Asks for a frame. A host with no window draws nothing, so it asks for
@@ -3167,7 +3168,7 @@ function on_window(h: Host, window: usize): Host {
   if (window != h.window || !painter.attached(p)) {
     p = h.dev.attach(p, window);
   }
-  return changed(Host { ...h, paint: painter.with_size(p, w, hh), window: window, screen: Screen { ...h.screen, w: w, h: hh, d: h.dev.density(), dark: h.dev.dark(), font: h.dev.font_scale(), rtl: h.dev.rtl() } });
+  return changed(Host { ...h, paint: painter.with_size(p, w, hh), window: window, told: 0 as u64, screen: Screen { ...h.screen, w: w, h: hh, d: h.dev.density(), dark: h.dev.dark(), font: h.dev.font_scale(), rtl: h.dev.rtl() } });
 }
 
 // The shell after `update` took the message `m`.
@@ -3349,15 +3350,22 @@ function painted(own h: Host, lay: Layout, over: scene.Node[], screen: Screen, a
   for n in over {
     nodes = nodes.append(n);
   }
+  let before = painter.frames(h.paint);
+  let attached = painter.attached(h.paint);
   let paint = h.dev.present(h.paint, h.window, nodes, screen.theme.background);
   let t1 = h.dev.now();
-  h.dev.publish(scene.access_items(on_screen(lay.nodes, screen)));
-  if (h.input.flinging() || animating) {
+  let key = scene.frame_key(scene.KEY_START, nodes);
+  if (key != h.told) {
+    h.dev.publish(scene.access_items(on_screen(lay.nodes, screen)));
+  }
+  // The device that took the context away showed no frame.
+  let lost = attached && painter.attached(paint) && painter.frames(paint) < before;
+  if (h.input.flinging() || animating || lost) {
     h.dev.request_frame();
   }
   let done = Cost { ...cost, paint: ms_between(t0, t1), access: ms_between(t1, h.dev.now()) };
   let whole = done.view + done.layout + done.paint + done.access;
-  return Host { ...h, paint: paint, screen: screen, lay: lay, frames: h.frames + 1, cost: Cost { ...done, frame: done.frame.max(whole) } };
+  return Host { ...h, paint: paint, screen: screen, lay: lay, told: key, frames: h.frames + 1, cost: Cost { ...done, frame: done.frame.max(whole) } };
 }
 
 // The cost with its longest frame and step from this frame on, when they

@@ -398,12 +398,12 @@ The `field_holder_shadows_callee` case checks field transfers from such a local.
 ## Commands
 
 ```
-bin/fern -check PROBE.fern internal/stdlib
+bin/fern -check PROBE.fern
 bin/fern-oracle -check PROBE.fern
 bin/fern-oracle -interp PROBE.fern
-bin/fern -interp PROBE.fern internal/stdlib
-bin/fern -target x86-64-linux -o PROBE PROBE.fern internal/stdlib
-bin/fern -target arm64-linux -o PROBE PROBE.fern internal/stdlib && qemu-aarch64 PROBE
+bin/fern -interp PROBE.fern
+bin/fern -target x86-64-linux -o PROBE PROBE.fern
+bin/fern -target arm64-linux -o PROBE PROBE.fern && qemu-aarch64 PROBE
 ```
 
 Host: Linux 6.18.44-fc-v165, Intel(R) Xeon(R) Processor @ 2.80GHz, Go go1.27.3, QEMU 8.2.2, wasmtime 46.0.1.

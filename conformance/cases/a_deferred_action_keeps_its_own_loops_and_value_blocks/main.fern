@@ -1,0 +1,22 @@
+import "std/option";
+
+function v(o: Option[i32]): () {
+  defer { let w = if (o.unwrap_or(0) > 2) { 1 } else { 2 }; print(w.to_string()); }
+  defer { let m = match (o) { Some(q) => q, None => 9 }; print(m.to_string()); }
+  defer {
+    for i in 0..3 {
+      let Some(z) = o else {
+        break;
+      };
+      print((z + i).to_string());
+    }
+  }
+  defer { let t = { let a = 4; a + 1 }; print(t.to_string()); }
+  print("body");
+}
+
+function main(): i32 {
+  v(Some(5));
+  v(None);
+  return 0;
+}
