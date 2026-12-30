@@ -862,14 +862,14 @@ const PDF_SPARE_FONT: string = "000100000008008000030000636D61700077003C00000120
 // The fonts of the renderer before the first page. PDF_SPARE_FONT is the
 // substitute for each font that the file does not hold, as a viewer gives
 // the fonts of the system.
-function pdf_render_fonts(): render.Fonts {
+function pdf_render_fonts(): render.Known {
   let Ok(program) = hex.decode(PDF_SPARE_FONT) else {
-    return render.fonts();
+    return render.known();
   };
   let Some(spare) = truetype.parse_program(program) else {
-    return render.fonts();
+    return render.known();
   };
-  return render.fonts().with_substitute(font.Sans, false, false, spare);
+  return render.known().with_substitute(font.Sans, false, false, spare);
 }
 
 // A checksum of a section of the picture of the first page of `d`, or why

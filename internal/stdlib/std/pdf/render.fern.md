@@ -1239,23 +1239,24 @@ function (p: Program) path(g: i32): vector.Path {
 // bytes of the `CIDToGIDMap` stream of a composite font.
 struct Face { font: font.Font, program: Program, glyphs: i32[], map: u8[] }
 
-// The fonts of a document that the module read: the object number of
+// What the module knows of a document from the pages before. `numbers`
+// and `faces` have the fonts that the module read: the object number of
 // each, and the font. The first font is for text with no font. `strikes`
 // has the masks of the glyphs of the fonts, and `turn` is the count of
 // the strikes that took the place of a strike. `substitutes` has the
 // substitute fonts of the caller.
-pub struct Fonts { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32, substitutes: Substitute[] }
+pub struct Known { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32, substitutes: Substitute[] }
 
-// The fonts of no document, with no substitute font.
-pub function fonts(): Fonts {
-  return Fonts { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0, substitutes: [] };
+// What the module knows of no document, with no substitute font.
+pub function known(): Known {
+  return Known { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0, substitutes: [] };
 }
 
-// `f` with the substitute font `program` for the fonts of the family
+// `k` with the substitute font `program` for the fonts of the family
 // `family`. `bold` and `italic` tell the look of `program`.
-pub function (own f: Fonts) with_substitute(family: font.Family, bold: bool, italic: bool, program: truetype.Font): Fonts {
+pub function (own k: Known) with_substitute(family: font.Family, bold: bool, italic: bool, program: truetype.Font): Known {
   let look = font.Look { family: family, bold: bold, italic: italic };
-  return Fonts { ...f, substitutes: f.substitutes.append(Substitute { look: look, font: program }) };
+  return Known { ...k, substitutes: k.substitutes.append(Substitute { look: look, font: program }) };
 }
 
 // The font `f` with no font program. Its text paints nothing.
@@ -1784,19 +1785,19 @@ function strike_at(strikes: [Strike], face: i32, a: f64, d: f64): i32 {
 // index of that place. The strike takes the place of the strike at `k`
 // that has its font and its scales. For `k` below 0, it is a new strike,
 // or it takes the place of the oldest strike.
-function lent_strike(own known: Fonts, k: i32, fresh: Strike): (Strike, Fonts, i32) {
-  let Fonts { numbers, faces, strikes, turn, substitutes } = known;
+function lent_strike(own known: Known, k: i32, fresh: Strike): (Strike, Known, i32) {
+  let Known { numbers, faces, strikes, turn, substitutes } = known;
   let none = strike(fresh.face, fresh.a, fresh.d);
   if (k >= 0) {
     let found = strikes[k];
-    return (found, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn, substitutes: substitutes }, k);
+    return (found, Known { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn, substitutes: substitutes }, k);
   }
   if (strikes.len() < STRIKES) {
     let at = strikes.len();
-    return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn, substitutes: substitutes }, at);
+    return (fresh, Known { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn, substitutes: substitutes }, at);
   }
   let at = turn % STRIKES;
-  return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1, substitutes: substitutes }, at);
+  return (fresh, Known { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1, substitutes: substitutes }, at);
 }
 
 // The mask of the glyph `g` of `p` in a strike with the scales `a` and
@@ -1925,7 +1926,7 @@ struct Run {
   // The glyphs of a text object that go into the clip at its end. Their
   // points are pixels.
   letters: vector.Path,
-  known: Fonts,
+  known: Known,
   // The state of the optional content of the document.
   layers: read.Layers,
   // The rectangle of the paint in the pixels, and a spare layer.
@@ -2440,7 +2441,7 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   };
   let (face, left) = face_of(d, dict, r.known.substitutes, r.budget - search - cost);
   let slot = r.known.faces.len();
-  return (Run { ...r, known: Fonts { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
+  return (Run { ...r, known: Known { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
 }
 
 // `r` with the text state `style`.
@@ -2647,8 +2648,8 @@ function (own r: Run) lent(k: i32, fresh: Strike): (u8[], Strike, Run, i32) {
 // its strikes.
 function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32, mark: Mark): Run {
   let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  let Fonts { numbers, faces, strikes, turn, substitutes } = known;
-  let rest = Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn, substitutes: substitutes };
+  let Known { numbers, faces, strikes, turn, substitutes } = known;
+  let rest = Known { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn, substitutes: substitutes };
   return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer.with_mark(mark) };
 }
 
@@ -5335,7 +5336,7 @@ function finished(own p: u8[], lay: Lay): u8[] {
 
 // The pixels of the tile of `c` that the run `r` paints, with the budget
 // and the fonts of `r` after the paint. The picture of `r` has no paint.
-function tile_pixels(d: read.Document, c: Cell, lay: Lay, content: [u8], own r: Run): (u8[], i64, Fonts) {
+function tile_pixels(d: read.Document, c: Cell, lay: Lay, content: [u8], own r: Run): (u8[], i64, Known) {
   let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget, text: _, line: _, letters: _, known, layers: _, layer: _ } = r.with_cells(d, c, lay, content);
   let pixels = if (c.colours) { out } else { stenciled(out) };
   return (finished(pixels, lay), budget, known);
@@ -6010,7 +6011,7 @@ function (own r: Run) with_shapes(d: read.Document, face: i32, items: [pdf.Objec
   }
   let program = Drawn(Procedures { procs: procs, kinds: kinds, outlines: outlines, contents: contents, matrix: matrix, resources: resources });
   let faces = r.known.faces.with(face, Face { ...c, program: program });
-  return Run { ...r, budget: budget, known: Fonts { ...r.known, faces: faces } };
+  return Run { ...r, budget: budget, known: Known { ...r.known, faces: faces } };
 }
 
 // Whether one of the forms `forms` is a glyph procedure of `procs`.
@@ -6895,13 +6896,13 @@ function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Mat
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
 // of the page.
 pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, read.ReadError] {
-  let (picture, _) = page_with(d, p, scale, fonts())?;
+  let (picture, _) = page_with(d, p, scale, known())?;
   return Ok(picture);
 }
 
 // As `page`, with the fonts `known` that the module read before. Also the
 // fonts after the page.
-pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
+pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Known): Result[(Picture, Known), read.ReadError] {
   let Some(view) = view_of(p, scale) else {
     return Err(no_size());
   };
@@ -6914,13 +6915,13 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fo
 // The rectangle `at` of the picture of the page `p` of `d` at the scale
 // `scale`. `extent_of` gives the size of the whole picture.
 pub function section(d: read.Document, p: read.Page, scale: f64, at: Section): Result[Picture, read.ReadError] {
-  let (picture, _) = section_with(d, p, scale, at, fonts())?;
+  let (picture, _) = section_with(d, p, scale, at, known())?;
   return Ok(picture);
 }
 
 // As `section`, with the fonts `known` that the module read before. Also
 // the fonts after the section.
-pub function section_with(d: read.Document, p: read.Page, scale: f64, at: Section, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
+pub function section_with(d: read.Document, p: read.Page, scale: f64, at: Section, own known: Known): Result[(Picture, Known), read.ReadError] {
   let Some(view) = view_of(p, scale) else {
     return Err(no_size());
   };
@@ -6939,7 +6940,7 @@ function no_size(): read.ReadError {
 
 // The picture of `w` by `h` pixels of the page `p` of `d` through the
 // view `view`, and the fonts after it.
-function page_through(d: read.Document, p: read.Page, view: vector.Matrix, w: i32, h: i32, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
+function page_through(d: read.Document, p: read.Page, view: vector.Matrix, w: i32, h: i32, own known: Known): Result[(Picture, Known), read.ReadError] {
   let content = d.contents(p)?;
   let (scope, cost) = scope_of(d, p.resources, view);
   let start = Run {
