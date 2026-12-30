@@ -155,6 +155,31 @@ func TestSelfHostCompilerFreesWhatItAllocatesX86_64(t *testing.T) {
 		})
 	}
 
+	t.Run("signed_index", func(t *testing.T) {
+		reg := filepath.Join(dir, "registry")
+		key, index := filepath.Join(reg, "key.pem"), filepath.Join(reg, "index.toml")
+		const entries = "serial = 3\n[dep]\n\"1.0.0\" = { path = \"pkgs/dep-1.0.0\" }\n"
+		writeTree(t, reg, map[string]string{"index.toml": entries, "pkgs/dep-1.0.0/fern.toml": "[package]\nname = \"dep\"\n"})
+		mode := func(code int, want string, args ...string) string {
+			t.Helper()
+			out := compilerCensus(t, runnerCommand(runner, compiler, args...), code)
+			if !strings.Contains(out, want) {
+				t.Errorf("%v: output has no %q:\n%s", args, want, out)
+			}
+			return out
+		}
+		mode(0, "index_key = ", "-index-keygen", key)
+		mode(1, "already exists", "-index-keygen", key)
+		keyLine, _, _ := strings.Cut(mode(0, "index_key = ", "-sign-index", "-key", key, index), "\n")
+		mode(1, "needs -key FILE", "-sign-index", index)
+		writeTree(t, reg, map[string]string{"fern.toml": "[package]\nname = \"app\"\nindex = \"index.toml\"\n" + keyLine + "\n[dependencies]\ndep = \"1.0.0\"\n"})
+		mode(0, "1 package(s) pinned", "-resolve", reg)
+		writeTree(t, reg, map[string]string{"index.toml": strings.Replace(entries, "serial = 3", "serial = 2", 1)})
+		mode(1, "does not verify against index_key", "-resolve", reg)
+		mode(0, "index_key = ", "-sign-index", "-key", key, index)
+		mode(1, "is below index serial 3", "-resolve", reg)
+	})
+
 	run := runnerCommand(runner, x86Bin)
 	got, _ := run.Output()
 	if code := run.ProcessState.ExitCode(); code != 45 || string(got) != "an even number of items in the list\n" {
