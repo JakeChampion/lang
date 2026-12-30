@@ -3,6 +3,7 @@
 import "std/android/draw";
 import "std/epub/page";
 import "std/option";
+import "std/png";
 import "std/result";
 import "std/test";
 import "std/truetype";
@@ -195,6 +196,52 @@ function test_rule(): test.TestOutcome {
   ]);
 }
 
+// A book with one document, which has two pictures of 40 by 40 pixels.
+function two_pictures(): book.Reading {
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>"
+    + "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"b\" href=\"b.png\" media-type=\"image/png\"/>"
+    + "<item id=\"c\" href=\"c.png\" media-type=\"image/png\"/></manifest><spine><itemref idref=\"a\"/></spine></package>";
+  let pixels: u8[] = [];
+  for _ in 0..40 * 40 {
+    pixels = pixels.append(0x33u8).append(0x44u8).append(0x55u8).append(255u8);
+  }
+  let picture = png.encode_rgba8(40, 40, pixels).unwrap_or([]);
+  let body = "<p><img src=\"b.png\" alt=\"\" width=\"40\" height=\"40\"/></p><p><img src=\"c.png\" alt=\"\" width=\"40\" height=\"40\"/></p>";
+  let files = [
+    file("mimetype", "application/epub+zip"),
+    file("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
+    file("book.opf", package),
+    zip.File { name: "b.png", data: picture },
+    zip.File { name: "c.png", data: picture },
+    file("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>body { margin: 0 } p { margin: 0 }</style></head><body>" + body + "</body></html>"),
+  ];
+  let Ok(r) = book.open(zip.write(files).unwrap_or([]), fonts(), view()) else {
+    exit(92);
+  };
+  return r;
+}
+
+// The count of the pictures that a painter keeps after it drew the page
+// of `r` on a frame of `w` by `h` pixels.
+function pictures_kept(r: book.Reading, w: i32, h: i32): i32 {
+  let fr = draw.offscreen(w, h);
+  let p = paint.new(1.0, paint.day()).page(fr, r.chapter, 0, 0, 0);
+  draw.release(fr);
+  return p.pictures_kept();
+}
+
+// A painter keeps the pictures of a page while they have the bytes of 4
+// frames at most. A picture of 40 by 40 pixels has 6400 bytes.
+function test_pictures_kept(): test.TestOutcome {
+  let r = two_pictures();
+  return all_of([
+    test.assert_eq(r.chapter.pictures.len(), 2),
+    test.assert_eq(pictures_kept(r, WIDTH, HEIGHT), 2),
+    test.assert_eq(pictures_kept(r, 20, 40), 2),
+    test.assert_eq(pictures_kept(r, 20, 39), 1),
+  ]);
+}
+
 // The mark of the sample book is a picture of 48 pixels that shows at 24
 // CSS pixels, in the centre of its line.
 function test_picture(): test.TestOutcome {
@@ -256,5 +303,6 @@ function main(): i32 {
   r = r.it("a rule", test_rule);
   r = r.it("a vertical page", test_vertical);
   r = r.it("a picture", test_picture);
+  r = r.it("the pictures that a painter keeps", test_pictures_kept);
   return r.finish();
 }
