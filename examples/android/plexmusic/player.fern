@@ -27,7 +27,7 @@ import "./music";
 // `keep_prefs` and `keep_place` keep a text for the next start.
 // `write_text` writes a text file. `to_back` puts the app behind the other
 // apps. `show` tells Android the track that plays and its state. `wake`
-// keeps the phone awake until `sleep`. `quit` gives back what the app
+// keeps the CPU awake until `sleep`, and with true the Wi-Fi radio too. `quit` gives back what the app
 // holds of Android, and takes the title of the last track. `answer` gives
 // a media browser the items that it asked for. `size` gives the number of bytes of a file, or 0 for
 // no file, and `part` gives at most a number of its bytes from an offset.
@@ -46,7 +46,7 @@ pub struct Device {
   show: (tune.Now) => (),
   quit: (string) => (),
   answer: (i32, jukebox.Shown[]) => (),
-  wake: () => tune.Awake,
+  wake: (bool) => tune.Awake,
   sleep: (tune.Awake) => (),
   size: (string) => i64,
   part: (string, i64, i32) => u8[],
@@ -907,7 +907,7 @@ function drawn(dev: Device, own m: jukebox.Model): jukebox.Model {
 }
 
 // Tells Android the track and the state of the player when one of them is
-// new, and keeps the phone awake while a track plays.
+// new.
 function shown(dev: Device, own m: jukebox.Model): jukebox.Model {
   let Some(t) = jukebox.current(m) else {
     return m;
@@ -917,14 +917,25 @@ function shown(dev: Device, own m: jukebox.Model): jukebox.Model {
     return m;
   }
   dev.show(tune.Now { title: t.title, artist: t.artist, album: t.album, length_ms: m.length_ms, at_ms: m.at_ms, playing: m.playing, art: m.art });
-  let awake = m.awake;
-  if (m.playing && awake.wake.is_null()) {
-    awake = dev.wake();
-  } else if (!m.playing && !awake.wake.is_null()) {
-    dev.sleep(awake);
-    awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
+  return jukebox.Model { ...m, told: key };
+}
+
+// Keeps the CPU awake while a track plays, and the Wi-Fi radio only while
+// a file of a track comes from the server.
+function kept_awake(dev: Device, own m: jukebox.Model): jukebox.Model {
+  let held = !m.awake.wake.is_null();
+  let radio = jukebox.needs_radio(m);
+  if (m.playing == held && (!held || radio == !m.awake.wifi.is_null())) {
+    return m;
   }
-  return jukebox.Model { ...m, told: key, awake: awake };
+  if (held) {
+    dev.sleep(m.awake);
+  }
+  let awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
+  if (m.playing) {
+    awake = dev.wake(radio);
+  }
+  return jukebox.Model { ...m, awake: awake };
 }
 
 // The player after the message `msg`: `jukebox.update` gives the next
@@ -939,7 +950,7 @@ pub function step(dev: Device, own p: Player, msg: jukebox.Msg): own Player {
     state = turn(dev, state);
     turns += 1;
   }
-  return Player { ...state, model: shown(dev, drawn(dev, state.model)) };
+  return Player { ...state, model: kept_awake(dev, shown(dev, drawn(dev, state.model))) };
 }
 
 // The state after the player gave back the sound, the locks that keep the
