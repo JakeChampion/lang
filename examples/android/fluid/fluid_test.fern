@@ -64,7 +64,7 @@ function test_settings_read_colours(): test.TestOutcome {
 }
 
 function test_settings_report_what_they_cannot_read(): test.TestOutcome {
-  return test.assert_eq(message("nope", "1") + " " + message("curl", "fast") + " " + message("bloom", "maybe") + " " + message("back_color", "red"), "Unknown setting \"nope\" ignored. Could not read \"curl=fast\" as number; ignored. Could not read \"bloom=maybe\" as bool; ignored. Could not read \"back_color=red\" as color; ignored.");
+  return test.assert_eq(message("nope", "1") + " " + message("curl", "fast") + " " + message("bloom", "maybe") + " " + message("back_color", "red"), "Unknown setting \"nope\" ignored. Could not read \"curl=fast\" as number; ignored. Could not read \"bloom=maybe\" as boolean; ignored. Could not read \"back_color=red\" as color; ignored.");
 }
 
 function test_each_setting_has_a_reader(): test.TestOutcome {
