@@ -4,6 +4,7 @@ import "std/io_buffered";
 import "std/errno";
 import "std/filemode";
 import "std/filesystem";
+import "std/filetime";
 import "core/cmp";
 import "./gnu";
 import "./canon";
@@ -729,7 +730,7 @@ function apply_attrs(cfg: Cfg, s: State, src: Info, dest: string, want_mode: i32
     }
   }
   if (cfg.attrs.timestamps) {
-    match (set_file_times(dest, src.atime, src.atime_nsec, src.mtime, src.mtime_nsec, 0)) {
+    match (filetime.set_with(dest, src.atime, src.atime_nsec, src.mtime, src.mtime_nsec, 0)) {
       Ok(_) => {},
       Err(e3) => {
         st = fail(st, "preserving times for " + gnu.quotea(dest) + ": " + gnu.io_error_text(e3));
@@ -852,7 +853,7 @@ function try_clone(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
   }
   let st = s;
   if (target_os() == "darwin" && !cfg.attrs.timestamps) {
-    match (set_file_times(dest, 0 as i64, 0 as i64, 0 as i64, 0 as i64, 25)) {
+    match (filetime.set_with(dest, 0, 0, 0, 0, filetime.NOW_ACCESSED | filetime.NOW_MODIFIED | filetime.NO_FOLLOW)) {
       Ok(_) => {},
       Err(e2) => {
         return Cloned { done: true, st: fail(st, "updating times for " + gnu.quotea(dest) + ": " + gnu.io_error_text(e2)) };
@@ -966,7 +967,7 @@ function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
         }
       }
       if (cfg.attrs.timestamps) {
-        match (set_file_times(dest, src.atime, src.atime_nsec, src.mtime, src.mtime_nsec, 1)) {
+        match (filetime.set_with(dest, src.atime, src.atime_nsec, src.mtime, src.mtime_nsec, filetime.NO_FOLLOW)) {
           Ok(_) => {},
           Err(_) => {}
         }

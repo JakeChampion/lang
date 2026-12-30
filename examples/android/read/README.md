@@ -309,6 +309,6 @@ documentation of `std/epub/page` has the time of each step.
   only.
 - Text from the top to the bottom, and the layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not
-  hold.
+  hold and gives no characters for.
   The parts of PDF that `std/pdf/render` does not draw are in its
   documentation.

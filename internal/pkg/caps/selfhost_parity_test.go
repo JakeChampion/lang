@@ -139,37 +139,10 @@ func TestEachUnsafeIntrinsicHasOneClass(t *testing.T) {
 	}
 }
 
-func TestSelfHostFrontendUngatedAreSelfHostOnly(t *testing.T) {
-	src := readSelfHostCaps(t)
-	extras := fernList(t, src, "frontend_ungated")
-	if len(extras) == 0 {
-		t.Fatalf("no frontend_ungated() list found in %s", selfHostCapsSrc)
-	}
-	shared := map[string]bool{}
-	for _, name := range fernList(t, src, "ungated") {
-		shared[name] = true
-	}
-	registered := selfHostBuiltinRegistry(t)
-	for _, name := range extras {
-		if _, tagged := BuiltinCaps[name]; tagged || Ungated[name] {
-			t.Errorf("%q is classified in this package, so it belongs in the self-host's ungated() list, not frontend_ungated()", name)
-		}
-		if shared[name] {
-			t.Errorf("%q is in both ungated() and frontend_ungated() in the self-host — the lists are a partition", name)
-		}
-		if !registered[name] {
-			t.Errorf("%q is in frontend_ungated() but not in parser.builtin_function_names() — nothing can call it, so the entry is stale", name)
-		}
-	}
-}
-
 func TestSelfHostRegistryFullyClassified(t *testing.T) {
 	src := readSelfHostCaps(t)
 	classified := map[string]bool{}
 	for _, name := range fernList(t, src, "ungated") {
-		classified[name] = true
-	}
-	for _, name := range fernList(t, src, "frontend_ungated") {
 		classified[name] = true
 	}
 	re := regexp.MustCompile(`BuiltinCap\s*\{\s*builtin:\s*"([^"]+)"`)
@@ -185,7 +158,7 @@ func TestSelfHostRegistryFullyClassified(t *testing.T) {
 	}
 	sort.Strings(missing)
 	if len(missing) > 0 {
-		t.Errorf("the self-host registers these builtins with no capability classification: %s\nclassify each in %s (BuiltinCap, ungated(), or frontend_ungated())",
+		t.Errorf("the self-host registers these builtins with no capability classification: %s\nclassify each in %s (BuiltinCap or ungated())",
 			strings.Join(missing, " "), selfHostCapsSrc)
 	}
 }

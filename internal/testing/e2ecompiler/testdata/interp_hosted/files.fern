@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/filetime";
 import "std/i32";
 import "std/i64";
 import "std/io";
@@ -102,9 +103,9 @@ function main(): i32 {
   show_stat("stat exchanged", stat(d + "/b.bin"));
   done("clone_file", filesystem.clone(d + "/a.txt", d + "/cloned"));
   done("write clone", write_file(d + "/clone", "hello world"));
-  done("truncate", truncate(d + "/clone", 3i64));
+  done("truncate", filesystem.resize(d + "/clone", 3i64));
   show_stat("stat truncated", stat(d + "/clone"));
-  done("set_file_times", set_file_times(d + "/clone", 1000i64, 0i64, 2000i64, 5i64, 0));
+  done("set_file_times", filetime.set_with(d + "/clone", 1000i64, 0i64, 2000i64, 5i64, 0));
   match (stat(d + "/clone")) {
     Ok(st) => { print(f"mtime: {st.mtime} {st.mtime_nsec} atime: {st.atime}"); },
     Err(e) => { print("mtime: " + kind(e)); }

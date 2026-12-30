@@ -50,10 +50,10 @@ function main(): i32 { return f(); }`, 15},
 function f(): i32 { let m: Map[string, i32] = map_new(0); m = m.insert("a", 7); m = m.insert("b", 8); let s: i32 = 0; for v in m.values() { s = s + v; } return s; }
 function main(): i32 { return f(); }`, 15},
 	{"iter/keys-i32", `import "core/map";
-function f(): i32 { let m: Map[i32, i32] = __map_new_i32(0); m = m.insert(3, 10); m = m.insert(4, 20); let s: i32 = 0; for k in m.keys() { s = s + k; } return s; }
+function f(): i32 { let m: Map[i32, i32] = map_new(0); m = m.insert(3, 10); m = m.insert(4, 20); let s: i32 = 0; for k in m.keys() { s = s + k; } return s; }
 function main(): i32 { return f(); }`, 7},
 	{"iter/keys-continue", `import "core/map";
-function f(): i32 { let m: Map[i32, i32] = __map_new_i32(0); m = m.insert(1, 0); m = m.insert(2, 0); m = m.insert(3, 0); let s: i32 = 0; for k in m.keys() { if (k % 2 == 0) { continue; } s = s + k; } return s; }
+function f(): i32 { let m: Map[i32, i32] = map_new(0); m = m.insert(1, 0); m = m.insert(2, 0); m = m.insert(3, 0); let s: i32 = 0; for k in m.keys() { if (k % 2 == 0) { continue; } s = s + k; } return s; }
 function main(): i32 { return f(); }`, 4},
 	{"iter-w64/foreach-sum", `import "core/map";
 function main(): i32 { let m: Map[i32, i64] = Map { 1: 5000000000, 2: 9000000000, 3: 12000000005 }; let s: i64 = 0; for (k, v) in m { s = s + v; } return (s % 1000) as i32; }`, 5},
@@ -984,7 +984,7 @@ function main(): i32 {
 			 }`, 7},
 	{"method-tuple-elem/get_or-i64-elem", `import "core/map";
 function main(): i32 {
-			   let m: Map[i32, i64] = __map_new_i32(4);
+			   let m: Map[i32, i64] = map_new(4);
 			   m = m.insert(1, 3000000000i64);
 			   let u: (i64, i32) = (m.get_or(1, 0i64), 5);
 			   if (u.0 == 3000000000 && u.1 == 5) { return 7; }

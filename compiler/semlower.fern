@@ -433,7 +433,7 @@ function any_map_call(funcs: ssasem.Func[]): boolean {
 }
 
 function effect_builtins(): string[] {
-  let out = util.append_all(caps.ungated(), caps.frontend_ungated());
+  let out = caps.ungated();
   for c in caps.builtin_caps() {
     out = out.append(c.builtin);
   }

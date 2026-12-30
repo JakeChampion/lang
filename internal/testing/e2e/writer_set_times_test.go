@@ -24,6 +24,7 @@ func writerSetTimesSource(dir string, closed bool) string {
 		shut = `w.close();`
 	}
 	return fmt.Sprintf(`import "std/clock";
+import "std/filetime";
 function main(): i32 {
     match (open_writer(%[1]q)) {
       Err(_) => { return 1; },
@@ -31,7 +32,7 @@ function main(): i32 {
         match (w.write("kept")) { Err(_) => { return 2; }, Ok(_) => {} }
         match (rename(%[1]q, %[2]q)) { Err(_) => { return 3; }, Ok(_) => {} }
         match (write_file(%[1]q, "new")) { Err(_) => { return 4; }, Ok(_) => {} }
-        match (set_file_times(%[1]q, 1600000000, 11, 1600000001, 22, 0)) { Err(_) => { return 5; }, Ok(_) => {} }
+        match (filetime.set_with(%[1]q, 1600000000, 11, 1600000001, 22, 0)) { Err(_) => { return 5; }, Ok(_) => {} }
         match (w.set_times(1650000000, 123456789, 1650000001, 987654321, 0)) { Err(_) => { return 6; }, Ok(_) => {} }
         match (w.stat()) {
           Err(_) => { return 7; },
@@ -56,7 +57,7 @@ function main(): i32 {
         }
         // The kernel stamps UTIME_NOW from its coarse clock, which can lag clock.unix_nanos(),
         // so the lower bound is a stamp of the same clock, read from the other file.
-        match (set_file_times(%[1]q, 1, 2, 1, 2, 24)) { Err(_) => { return 19; }, Ok(_) => {} }
+        match (filetime.set_with(%[1]q, 1, 2, 1, 2, 24)) { Err(_) => { return 19; }, Ok(_) => {} }
         let before = 0i64;
         match (stat(%[1]q)) {
           Err(_) => { return 21; },

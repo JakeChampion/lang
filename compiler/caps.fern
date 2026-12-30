@@ -253,10 +253,6 @@ pub function direct_privileged(): string[] {
   ];
 }
 
-pub function frontend_ungated(): string[] {
-  return ["__map_new_i32"];
-}
-
 pub function capability_of(name: string): string {
   let bs = builtin_caps();
   for i in 0..bs.len() {
@@ -279,10 +275,7 @@ pub function classified(name: string): boolean {
   if (capability_of(name).len() > 0) {
     return true;
   }
-  if (util.has_str(ungated(), name)) {
-    return true;
-  }
-  return util.has_str(frontend_ungated(), name);
+  return util.has_str(ungated(), name);
 }
 
 pub struct Pkg {
