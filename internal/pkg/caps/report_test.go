@@ -207,6 +207,49 @@ func TestUngatedBuiltinsAreNotCapabilities(t *testing.T) {
 	}
 }
 
+// std/worker closes its pipe by number, which gives a package no network. A
+// package that closes a number itself needs the privileged grant.
+func TestAnalyzeDescriptorCloseIsNotNet(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"main.fern": `import "./closer";
+import "./pool";
+function main(): i32 {
+  return closer.shut(3) + pool.three();
+}`,
+		"closer.fern": `pub function shut(fd: i32): i32 {
+  return unsafe { __fd_close(fd) };
+}`,
+		"pool.fern": `import "std/worker";
+pub function three(): i32 {
+  return worker.spawn((): i32 => 3).join();
+}`,
+	})
+	prog := loadChecked(t, filepath.Join(root, "main.fern"))
+	pkgOf := func(module string) string {
+		switch {
+		case strings.HasPrefix(module, "stdlib://"):
+			return ""
+		case strings.HasSuffix(module, "closer.fern"):
+			return "closer"
+		case strings.HasSuffix(module, "pool.fern"):
+			return "pool"
+		default:
+			return "(root)"
+		}
+	}
+	got := map[string]string{}
+	for _, r := range caps.Analyze(prog, pkgOf) {
+		var names []string
+		for _, u := range r.Uses {
+			names = append(names, u.Capability)
+		}
+		got[r.Package] = strings.Join(names, ",")
+	}
+	if got["closer"] != "privileged" || got["pool"] != "fs,subprocess" {
+		t.Fatalf("want closer privileged and pool fs,subprocess, got %v", got)
+	}
+}
+
 // A raw memory access is a privileged use: a dependency that reads memory the
 // kernel owns needs the privileged grant.
 func TestAnalyzeRawMemoryAccessIsPrivileged(t *testing.T) {
