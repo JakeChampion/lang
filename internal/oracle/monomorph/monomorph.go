@@ -1104,6 +1104,7 @@ func substituteNode(n ast.Node, sub map[string]ast.Type) {
 				site.Receiver = substituteType(site.Receiver, sub)
 				x.Method = &site
 			}
+			mapDynSignature(x, func(t ast.Type) ast.Type { return substituteType(t, sub) })
 		case *ast.Ident:
 			for i := range x.TypeArgs {
 				x.TypeArgs[i] = substituteType(x.TypeArgs[i], sub)
@@ -1345,7 +1346,7 @@ func implBoundsHold(info *checker.Info, impl *ast.ImplDecl, sub map[string]ast.T
 
 func containsParamType(t ast.Type) bool {
 	switch x := t.(type) {
-	case ast.ParamType, ast.SelfType:
+	case ast.ParamType:
 		return true
 	case ast.StructType:
 		return hasParamType(x.Args)
@@ -1478,21 +1479,6 @@ func rewriteGenericStructTypes(prog *ast.Program, info *checker.Info, into map[i
 			}
 		}
 	}
-	// A type that names a type parameter or `Self` has no instance here.
-	rewriteClosed := func(slot *ast.Type) {
-		if *slot != nil && !containsParamType(*slot) {
-			rewrite(slot)
-		}
-	}
-	for _, td := range prog.Traits {
-		for mi := range td.Methods {
-			m := &td.Methods[mi]
-			for i := range m.Params {
-				rewriteClosed(&m.Params[i].Type)
-			}
-			rewriteClosed(&m.Result)
-		}
-	}
 }
 
 // genericStructInst is the generic struct and the type arguments that an impl
@@ -1595,6 +1581,19 @@ func rewriteType(t ast.Type, info *checker.Info, into map[instKey][]ast.Type) as
 	return t
 }
 
+// mapDynSignature copies the call site, because clones of a body share it.
+func mapDynSignature(call *ast.Call, f func(ast.Type) ast.Type) {
+	if call.Method == nil || len(call.Method.DynSignature) == 0 {
+		return
+	}
+	site := *call.Method
+	site.DynSignature = make([]ast.Type, len(call.Method.DynSignature))
+	for i, t := range call.Method.DynSignature {
+		site.DynSignature[i] = f(t)
+	}
+	call.Method = &site
+}
+
 func rewriteBlockTypes(b *ast.Block, info *checker.Info, into map[instKey][]ast.Type) {
 	if b == nil {
 		return
@@ -1618,6 +1617,7 @@ func rewriteBlockTypes(b *ast.Block, info *checker.Info, into map[instKey][]ast.
 			for i := range x.TypeArgs {
 				x.TypeArgs[i] = rewrite(x.TypeArgs[i])
 			}
+			mapDynSignature(x, rewrite)
 		case *ast.Ident:
 			for i := range x.TypeArgs {
 				x.TypeArgs[i] = rewrite(x.TypeArgs[i])

@@ -708,6 +708,7 @@ dyn_call_consumes_an_enum_of_structs                 0
 dyn_conditional_impl_bound_met                       0
 dyn_dispatch_tells_a_struct_from_its_namesake_variant 0
 dyn_downcast_of_a_scalar_is_none                     0
+dyn_generic_trait_returns_a_generic_instance         0
 dyn_local_holds_an_enum_of_structs                   0
 dyn_local_holds_an_enum_of_structs_used_earlier      0
 dyn_local_trait_shadows_imported                     0

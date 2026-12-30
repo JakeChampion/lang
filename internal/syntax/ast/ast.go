@@ -1327,6 +1327,9 @@ type MethodCallSite struct {
 	Receiver   Type
 	OwnerTrait string
 	Assoc      bool
+	// DynSignature holds the result and then the parameter types of a call
+	// through `dyn`, so that instances of them are made.
+	DynSignature []Type
 }
 
 type ModuleCallSite struct {
