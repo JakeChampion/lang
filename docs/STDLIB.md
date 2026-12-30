@@ -229,6 +229,11 @@ The filters are Flate, LZW, ASCII85, ASCIIHex, run length and CCITT fax, with th
 The result has the rows before the first error, and the error.
 `fax.encode_group4(rows, columns)` gives the fax data of rows in the scheme of Group 4.
 
+`std/jbig2.decode(data, globals, max_pixels)` gives the first page of a JBIG2 image as a `Bitmap` with one bit for each pixel.
+`data` is the stream of a PDF image or a JBIG2 file, and `globals` is the shared segments.
+It reads generic regions with the arithmetic code and with the MMR code, symbol dictionaries and text regions.
+`max_pixels` is the limit of the pixels of the page, and four times that value is the budget of the work of its segments.
+
 `Document.page(index)` gives the boxes, the rotation, the unit, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.
