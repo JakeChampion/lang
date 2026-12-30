@@ -150,7 +150,7 @@ same code(s) the Go checker does — restricted to
   skipped: it doesn't fire in the standalone `-check` path the differential
   gate uses — builtins aren't injected there — so it isn't differentially
   testable.)
-- **Slice 13 (done): bool-operator operand type** (E009). `call_diags`
+- **Slice 13 (done): boolean-operator operand type** (E009). `call_diags`
   now also checks that `&&` / `||` operands and a `!` operand are boolean,
   emitting E009 for a concrete non-bool operand (unknowns skipped). Scoped
   to the always-boolean operators; arithmetic / integer / float operand
