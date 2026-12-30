@@ -20,6 +20,10 @@ pub const KIND_HOME: i32 = 100;
 
 pub const KIND_HELD: i32 = 101;
 
+// The answer to `stop_ask` of a Device: the number of the request in the
+// bits from 8 up, and the result in the low 8 bits.
+pub const KIND_PRESS: i32 = 102;
+
 pub const SETTINGS_FILE: string = "settings";
 
 pub const HELD_FILE: string = "held";
@@ -38,7 +42,7 @@ const CLOSE_MS: i64 = 150;
 
 const WEATHER_MAX_AGE_MS: i64 = 1800000;
 
-// The results of `stop_press` of a Device: no button, a button pressed, and
+// The results of `stop_ask` of a Device: no button, a button pressed, and
 // a button that is disabled.
 pub const PRESS_NONE: i32 = 0;
 
@@ -75,10 +79,13 @@ const STOP_POLL_MS: i32 = 120;
 // with the phone, or keeps it upright.
 // `stop_ready` is true while the accessibility service of Paper is on.
 // `stoppable` gives the packages of a list that a force stop changes and
-// does not break. `stop_press` presses a button of the settings app for a
-// package: "force" for "Force stop" on its App info page, which
-// `open("stop-info", package)` shows, and "ok" for the dialog that asks.
-// `stop_home` goes to the home screen.
+// does not break. `stop_ask` asks the UI thread to press a button of the
+// settings app for a package: "force" for "Force stop" on its App info
+// page, which `open("stop-info", package)` shows, and "ok" for the dialog
+// that asks. The result comes as a `Posted(KIND_PRESS, _)` event with the
+// number of the request. The loop thread must not read a window itself:
+// the UI thread waits for the loop thread, and a window of Paper needs the
+// UI thread. `stop_home` goes to the home screen.
 pub struct Device {
   mono_ms: () => i64,
   wall_ms: () => i64,
@@ -97,7 +104,7 @@ pub struct Device {
   rotate: (bool) => (),
   stop_ready: () => bool,
   stoppable: (string[]) => string[],
-  stop_press: (string, string) => i32,
+  stop_ask: (string, string, i32) => (),
   stop_home: () => (),
   notifications: () => (),
   show_field: (string, i32) => (),
@@ -134,8 +141,9 @@ struct Slide { active: bool, opening: bool, t0: i64 }
 // A run of "Force stop other apps": the packages still to stop, with the
 // one in work first, the step of that one, the time at which the step
 // gives up, the time since which its "Force stop" button is disabled, or 0,
-// and the number of apps stopped.
-struct Stopping { queue: string[], step: i32, until: i64, off_since: i64, done: i32 }
+// the number of apps stopped, the number of the last request to the UI
+// thread, and whether its answer has not come.
+struct Stopping { queue: string[], step: i32, until: i64, off_since: i64, done: i32, seq: i32, asked: bool }
 
 const STEP_FORCE: i32 = 0;
 
@@ -204,7 +212,7 @@ function no_fling(): Fling {
 }
 
 function no_stopping(): Stopping {
-  return Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0 };
+  return Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0, seq: 0, asked: false };
 }
 
 function no_slide(): Slide {
@@ -826,7 +834,7 @@ function stop_page(own s: App): App {
   if (!s.dev.open("stop-info", st.queue[0])) {
     return stop_next(s);
   }
-  return App { ...s, stopping: Stopping { ...st, step: STEP_FORCE, until: now_ms(s) + STOP_PAGE_MS, off_since: 0i64 } };
+  return App { ...s, stopping: Stopping { ...st, step: STEP_FORCE, until: now_ms(s) + STOP_PAGE_MS, off_since: 0i64, asked: false } };
 }
 
 function stop_next(own s: App): App {
@@ -856,26 +864,44 @@ function stop_tick(own s: App, now: i64): App {
     }
     return s;
   }
-  if (st.step == STEP_FORCE) {
-    let r = s.dev.stop_press(st.queue[0], "force");
-    if (r == PRESS_DONE) {
-      return App { ...s, stopping: Stopping { ...st, step: STEP_OK, until: now + STOP_ASK_MS } };
-    }
-    if (late || r == PRESS_OFF && st.off_since > 0i64 && now - st.off_since >= STOP_OFF_MS) {
-      return stop_next(s);
-    }
-    if (r == PRESS_OFF && st.off_since == 0i64) {
-      return App { ...s, stopping: Stopping { ...st, off_since: now } };
-    }
-    return s;
-  }
-  if (s.dev.stop_press(st.queue[0], "ok") == PRESS_DONE) {
-    return App { ...s, stopping: Stopping { ...st, step: STEP_SETTLE, until: now + STOP_SETTLE_MS, done: st.done + 1 } };
-  }
   if (late) {
     return stop_next(s);
   }
-  return s;
+  if (st.asked) {
+    return s;
+  }
+  s.dev.stop_ask(st.queue[0], if (st.step == STEP_FORCE) { "force" } else { "ok" }, st.seq + 1);
+  return App { ...s, stopping: Stopping { ...st, seq: st.seq + 1, asked: true } };
+}
+
+// The answer `answer` of the UI thread to a request of the run. An answer
+// to a request before the last one is for a page that the run left.
+function stop_answer(own s: App, answer: i32, now: i64): App {
+  let st = s.stopping;
+  if (st.queue.len() == 0 || !st.asked || answer >> 8 != st.seq) {
+    return s;
+  }
+  let r = answer & 255;
+  let next = Stopping { ...st, asked: false };
+  if (st.step == STEP_OK) {
+    if (r == PRESS_DONE) {
+      next = Stopping { ...next, step: STEP_SETTLE, until: now + STOP_SETTLE_MS, done: st.done + 1 };
+    }
+    return App { ...s, stopping: next };
+  }
+  if (st.step != STEP_FORCE) {
+    return App { ...s, stopping: next };
+  }
+  if (r == PRESS_DONE) {
+    return App { ...s, stopping: Stopping { ...next, step: STEP_OK, until: now + STOP_ASK_MS } };
+  }
+  if (r == PRESS_OFF && st.off_since > 0i64 && now - st.off_since >= STOP_OFF_MS) {
+    return stop_next(App { ...s, stopping: next });
+  }
+  if (r == PRESS_OFF && st.off_since == 0i64) {
+    next = Stopping { ...next, off_since: now };
+  }
+  return App { ...s, stopping: next };
 }
 
 // --- held notifications
@@ -1513,7 +1539,11 @@ function event(own s: App, e: android.Event): App {
     android.Access(id, action) => {
       return accessed(s, id, action);
     },
-    android.Posted(kind, _) => {
+    android.Posted(kind, arg) => {
+      if (kind == KIND_PRESS) {
+        let now = now_ms(s);
+        return stop_answer(s, arg as i32, now);
+      }
       if (kind == KIND_HOME) {
         return home(s);
       }
