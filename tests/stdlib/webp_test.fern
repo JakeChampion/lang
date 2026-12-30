@@ -185,6 +185,38 @@ function test_decode_errors(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), "webp: the file is animated, so decode_animation must read it | webp: not a WebP file | webp: the data ends early | webp: the data ends early | webp: the header of the image is not valid | webp: the header of the image is not valid");
 }
 
+function size(file: [u8]): string {
+  return match (webp.size_of(file)) {
+    Ok((w, h)) => w.to_string() + "x" + h.to_string(),
+    Err(e) => e.message(),
+  };
+}
+
+// `size_of` gives the size of a still file from its image chunk, and the
+// size of the canvas of an animated file. It does not need the pixels.
+function test_size_of(): test.TestOutcome {
+  let stills = [lossless(), lossy(), lossy_alpha(), palette_200()];
+  for file in stills {
+    let Ok(img) = webp.decode(file) else {
+      return test.fail("fixture");
+    };
+    if (size(file) != img.width.to_string() + "x" + img.height.to_string()) {
+      return test.fail("the size of a still file: " + size(file));
+    }
+  }
+  let got = [
+    size(animation_6x4()),
+    size(lossy_animation()),
+    size(prefix(palette_200(), 40)),
+    size([1u8, 2u8, 3u8]),
+    size(prefix(lossless(), 22)),
+    size(lossless().with(20, 0u8)),
+    size(lossless().with(24, 32u8)),
+    size(lossy().with(23, 0u8)),
+  ];
+  return test.assert_eq(got.join(" | "), "6x4 | 19x10 | webp: the data ends early | webp: not a WebP file | webp: the data ends early | webp: the header of the image is not valid | webp: the header of the image is not valid | webp: the header of the image is not valid");
+}
+
 // Animations that the generator of the test wrote, with each frame a lossless
 // still of libwebp. The first has frames with and without blending and
 // disposal, on a canvas of 6 by 4. In the second, the first frame does not
@@ -681,6 +713,7 @@ function main(): i32 {
   r = r.it("decode each transform", test_decode_transforms);
   r = r.it("decode entropy images, narrow images and VP8X files", test_decode_shapes);
   r = r.it("decode errors", test_decode_errors);
+  r = r.it("the size of a file from its headers", test_size_of);
   r = r.it("decode animations", test_decode_animation);
   r = r.it("visit still and animated canvases in order", test_visit_animation);
   r = r.it("deliver earlier frames before a later error", test_visit_error);

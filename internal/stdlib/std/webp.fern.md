@@ -16,6 +16,8 @@ No frames, or a count of durations that is not the count of frames, gives `NoFra
 
 `decode` reads a still file. A `VP8L` chunk holds the lossless format of RFC 9649. A `VP8 ` chunk holds a key frame of the lossy format of RFC 6386, and an `ALPH` chunk before it gives its alpha. `decode` gives an `Image` with four bytes for each pixel: red, green, blue and alpha. A file without alpha gives 255 for each alpha byte.
 
+`size_of` gives the width and the height of a file from its headers: of the image of a still file, and of the canvas of an animated file. It does not read the pixels, so a caller can refuse a large image before `decode` makes it.
+
 An animated file gives `Animated`. A file that is not WebP gives `NotWebpFile`. An image chunk that is not valid gives `BadHeader`, `BadCode`, `BadData` or `Truncated`.
 
 `decode` gives the pixels of `dwebp` of libwebp: the same loop filter, the same upsampling of the chroma, and the same conversion to RGB. It accepts the files that libwebp accepts. Thus the bitstream can read past the end of its chunk, to the end of the file. An `ALPH` chunk has no effect on a lossless image. The last `ALPH` chunk before a `VP8 ` chunk gives the alpha, also when the `VP8X` chunk has no alpha flag.
@@ -1422,6 +1424,39 @@ pub function decode(file: [u8]): Result[Image, DecodeError] {
     return lossless_image(file, data, file.len(), found.canvas_width, found.canvas_height);
   }
   return lossy_image(file, data, u32_at(file, found.at + 4), file.len(), found.alpha, found.canvas_width, found.canvas_height);
+}
+
+// The width and the height in the header of the `VP8L` data at `start`,
+// with the bytes before `end`.
+function lossless_size(file: [u8], start: i32, end: i32): Result[(i32, i32), DecodeError] {
+  if (end - start < 5 || file[start] != 47u8) {
+    return Err(BadHeader);
+  }
+  let bits = u32_at(file, start + 1);
+  if ((bits >> 29 & 7) != 0) {
+    return Err(BadHeader);
+  }
+  return Ok(((bits & 16383) + 1, (bits >> 14 & 16383) + 1));
+}
+
+// The width and the height of the WebP file `file`: of the image of a
+// still file, and of the canvas of an animated file. The function reads
+// the headers only.
+pub function size_of(file: [u8]): Result[(i32, i32), DecodeError] {
+  let found = match (image_chunk(file)) {
+    Ok(found) => found,
+    Err(Animated()) => {
+      return Ok((le24_at(file, 24) + 1, le24_at(file, 27) + 1));
+    },
+    Err(e) => {
+      return Err(e);
+    },
+  };
+  if (tag_at(file, found.at, "VP8L")) {
+    return lossless_size(file, found.at + 8, file.len());
+  }
+  let (width, height, _) = frame_size(file, found.at + 8, u32_at(file, found.at + 4), file.len())?;
+  return Ok((width, height));
 }
 
 // The image of the `VP8L` data that starts at `start`, with the bytes before
