@@ -539,8 +539,10 @@ function test_a_window_that_is_gone(): test.TestOutcome {
   let r = started("read x; echo 12345; read y; sleep 30");
   r = after(r, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
   let before = count(r.log, "post");
+  let frames = count(r.log, "frame");
   r = key(r, keys.ENTER, 0, 0);
   r = until_row(r, "12345");
+  let asked = count(r.log, "frame");
   r = after(r, android.Vsync(0i64));
   let gone = count(r.log, "post");
   r = after(r, android.WindowCreated(android.Window { ptr: 2 as usize }));
@@ -550,6 +552,7 @@ function test_a_window_that_is_gone(): test.TestOutcome {
   let status = closed(r, "gone");
   return all_of([
     same("no frame with no window", gone, before),
+    same("no request for a frame with no window", asked, frames),
     same("the new window gets a frame", again, before + 1),
     yes("the frame has the output", text > 0),
     same("the status", status, 129),

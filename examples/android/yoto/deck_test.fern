@@ -308,6 +308,31 @@ function test_player_playback(): test.TestOutcome {
   return test.assert_eq(sim.shows(s, "Paused") && sim.shows(s, "Woodland Walk") && sim.shows(s, "Fox at dusk"), true);
 }
 
+// Only the screen shows the status of a remote player. An app that is not
+// on the screen does not read it, and reads it at once when it comes back.
+function test_hidden_app_does_not_read_playback(): test.TestOutcome {
+  let Some(playing) = player_status.event("{\"playbackStatus\":\"playing\",\"cardId\":\"book\",\"trackTitle\":\"Fox at dusk\"}".bytes()) else {
+    return test.fail("the player playback event must parse");
+  };
+  let real = deck.program((address: string): bool => false, (data: u8[], limit: i32): Option[draw.Image] => None, (saved: Option[api.Session]): bool => true, no_audio(), no_downloads(), (state: listening.Saved): bool => true);
+  let library = api.Library { players: [api.Player { id: "one", name: "Bedroom", online: true }], cards: [], groups: Ok([]), note: "" };
+  let m = deck.update(deck.Model { ...deck.start(), token: "test session" }, deck.LibraryLoaded(Ok(library)));
+  m = deck.update(m, deck.SelectPlayer("one"));
+  let loaded = deck.PlaybackLoaded(m.generation, m.now_playing.revision, Ok(playing));
+  m = deck.update(m, loaded);
+  let shown = real.wait(m);
+  let Some(stop) = real.system(android.Stop) else {
+    return test.fail("the program must take the Stop event");
+  };
+  m = deck.update(m, stop);
+  let hidden = real.wait(m);
+  let Some(start) = real.system(android.Start) else {
+    return test.fail("the program must take the Start event");
+  };
+  m = deck.update(m, start);
+  return test.assert_eq(f"{shown} {hidden} {real.wait(m)}", "1000 -1 0");
+}
+
 function search_position(s: sim.Sim[deck.Model, deck.Msg]): i32 {
   for node in s.shell.host.lay.nodes {
     if (node.tap.name == ui.FIELD_ACTION + "library-search") {
@@ -1955,6 +1980,7 @@ function main(): i32 {
   r = r.it("hold Backspace in search and stop on release", test_held_backspace);
   r = r.it("a search with matches keeps the sync error out of the results", test_successful_search_hides_sync_error);
   r = r.it("show the selected player's paused track", test_player_playback);
+  r = r.it("an app that is not on the screen does not read the status of the player", test_hidden_app_does_not_read_playback);
   r = r.it("scroll a library of large covers past the former page limit", test_continuous_posters);
   r = r.it("start a phone playlist at the exact authorized track", test_signed_streams);
   r = r.it("select the phone and advance, pause, resume, and stop its audio", test_phone_playback);

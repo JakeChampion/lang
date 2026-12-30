@@ -446,8 +446,11 @@ function test_sizes(): test.TestOutcome {
   r.window.set(Size { w: W, h: H });
   r = on(on(r, android.WindowResized(android.Window { ptr: 1 as usize })), android.Insets(0, 0, 0, 0));
   let after = where(r.app);
-  r = on(r, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  r = on(on(r, android.Vsync(0i64)), android.WindowDestroyed(android.Window { ptr: 1 as usize }));
   let posts = count(r.log, "post");
+  let frames = count(r.log, "frame");
+  r = on(r, android.Access(4, android.ACCESS_CLICK));
+  let asked = count(r.log, "frame") - frames;
   r = on(r, android.Vsync(0i64));
   return done(r, [
     test.assert_neq(inset, before),
@@ -456,6 +459,7 @@ function test_sizes(): test.TestOutcome {
     test.assert_neq(short, inset),
     test.assert_eq(after, before),
     test.assert_eq(count(r.log, "post"), posts),
+    test.assert_eq(asked, 0),
   ]);
 }
 

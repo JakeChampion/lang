@@ -141,16 +141,23 @@ function fake(dir: string, now: i64): control.Device {
     // The file "stopped" holds the packages that are stopped now.
     stoppable: (pkgs: string[]): string[] => pkgs.filter((p: string): bool => !paper.has(testkit.read_text(dir + "/stopped").split("\n"), p)),
     // The "Force stop" button of a package in the file "off" is disabled,
-    // and a package in the file "absent" shows no button.
-    stop_press: (pkg: string, what: string): i32 => {
+    // and a package in the file "absent" shows no button. The file
+    // "answer" holds the answer that the UI thread sends next: the digit
+    // of the result, then one letter for each number up to the request.
+    stop_ask: (pkg: string, what: string, seq: i32): () => {
+      let r = control.PRESS_DONE;
       if (paper.has(testkit.read_text(dir + "/absent").split("\n"), pkg)) {
-        return control.PRESS_NONE;
+        r = control.PRESS_NONE;
+      } else if (paper.has(testkit.read_text(dir + "/off").split("\n"), pkg)) {
+        r = control.PRESS_OFF;
+      } else {
+        log_line(dir, what + " " + pkg);
       }
-      if (paper.has(testkit.read_text(dir + "/off").split("\n"), pkg)) {
-        return control.PRESS_OFF;
+      let answer = r.to_string();
+      for i in 0..seq {
+        answer += "s";
       }
-      log_line(dir, what + " " + pkg);
-      return control.PRESS_DONE;
+      let ok = write_file(dir + "/answer", answer);
     },
     stop_home: (): () => log_line(dir, "home"),
     notifications: (): () => log_line(dir, "notifications"),
@@ -763,12 +770,19 @@ function test_hidden_app_sleeps(): test.TestOutcome {
   return test.assert_eq([awake, asleep, back].join(" | "), "true | 0 3600000 | true true");
 }
 
-// Ticks at the rate of a run for `ms` milliseconds.
+// Ticks at the rate of a run for `ms` milliseconds. The UI thread answers
+// each request of the run after the tick that made it.
 function ticks(own r: Run, ms: i64): Run {
   let t = r;
   let left = ms;
   while (left > 0i64) {
     t = at(t, 120, android.Tick);
+    let answer = testkit.read_text(t.dir + "/answer");
+    if (answer.len() > 0) {
+      let cleared = write_file(t.dir + "/answer", "");
+      let r = if (answer.starts_with("1")) { control.PRESS_DONE } else if (answer.starts_with("2")) { control.PRESS_OFF } else { control.PRESS_NONE };
+      t = at(t, 0, android.Posted(control.KIND_PRESS, (answer.len() - 1 << 8 | r) as usize));
+    }
     left -= 120i64;
   }
   return t;
