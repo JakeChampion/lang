@@ -3,6 +3,7 @@ import "./viewerase";
 import "./ast";
 import "./defaultargs";
 import "./parser";
+import "./typeargs";
 import "./labels";
 import "./monomorph";
 import "./localfuncs";
@@ -11,7 +12,7 @@ import "./returninfer";
 import "./rangeloops";
 
 pub function desugar_prepass_module(raw: ast.Module): ast.Module {
-  let mod = parser.retag_type_arg_indexes(raw);
+  let mod = typeargs.retag_type_arg_indexes(raw);
   let need_fda = defaultargs.needed(mod);
   let none: string[] = [];
   let free = defaultargs.free_funcs(mod.funcs);

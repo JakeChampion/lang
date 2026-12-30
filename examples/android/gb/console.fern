@@ -108,6 +108,15 @@ pub function four_buttons(c: Console): bool {
 }
 
 // The width and the height of the display of the machine.
+// The display of the console has soft colours. A handheld with colours has
+// such a display.
+pub function soft(c: Console): bool {
+  return match c {
+    Classic(_) | Advance(_) => true,
+    _ => false,
+  };
+}
+
 pub function width(c: Console): i32 {
   return match c {
     Classic(m) => mem.LCD_W,
@@ -269,6 +278,43 @@ pub function serial(c: Console): string {
   };
 }
 
+// The machine runs until it made `count` more pictures, `look` runs, and the
+// machine goes back to the moment before. Thus a picture shows what a button
+// does before the program shows it.
+pub function ahead(c: Console, count: i32, look: () => ()): () {
+  let changed = unsaved(c);
+  let state = snapshot(c);
+  let last = frames(c) + count;
+  for _ in 0..count * 8 {
+    if frames(c) < last {
+      run(c, 0.0025);
+    }
+  }
+  look();
+  let back = resume(c, state);
+  if !changed {
+    kept(c);
+  }
+}
+
+// The file of the app has the memory of the cartridge as it is now.
+function kept(c: Console): () {
+  match c {
+    Classic(m) => {
+      gb.kept(m);
+    },
+    Advance(m) => {
+      gba.kept(m);
+    },
+    Nes(m) => {
+      nes.kept(m);
+    },
+    Snes(m) => {
+      snes.kept(m);
+    }
+  }
+}
+
 // The whole state of the machine, without the ROM, for a file.
 pub function snapshot(c: Console): u8[] {
   return match c {
@@ -288,4 +334,92 @@ pub function resume(c: Console, bytes: [u8]): bool {
     Nes(m) => nes.resume(m, bytes),
     Snes(m) => snes.resume(m, bytes),
   };
+}
+
+// The kinds of the consoles, for the codes of a cheat.
+pub const CLASSIC: i32 = 0;
+
+pub const ADVANCE: i32 = 1;
+
+pub const NES: i32 = 2;
+
+pub const SNES: i32 = 3;
+
+pub function kind(c: Console): i32 {
+  return match c {
+    Classic(_) => CLASSIC,
+    Advance(_) => ADVANCE,
+    Nes(_) => NES,
+    Snes(_) => SNES,
+  };
+}
+
+// The buttons `keys` in the bits of the console ADVANCE, for its codes.
+pub function advance_keys(keys: i32): i32 {
+  return moved(keys, ADVANCE_BITS);
+}
+
+// The byte at `a` of the memory of the machine, or 0. It takes no time.
+pub function peek(c: Console, a: i32): i32 {
+  return match c {
+    Classic(m) => gb.peek(m, a),
+    Advance(m) => gba.peek(m, a),
+    Nes(m) => nes.peek(m, a),
+    Snes(m) => snes.peek(m, a),
+  };
+}
+
+// Puts `v` at `a` of the memory of the machine. `bank` is 0, or the number of
+// a bank of the first console plus 1.
+pub function poke(c: Console, a: i32, v: i32, bank: i32): () {
+  match c {
+    Classic(m) => {
+      gb.poke(m, a, v, bank);
+    },
+    Advance(m) => {
+      gba.poke(m, a, v);
+    },
+    Nes(m) => {
+      nes.poke(m, a, v);
+    },
+    Snes(m) => {
+      snes.poke(m, a, v);
+    }
+  }
+}
+
+// A write at `a` changes the program of the machine.
+pub function in_rom(c: Console, a: i32): bool {
+  return match c {
+    Snes(m) => snes.in_rom(m, a),
+    _ => false,
+  };
+}
+
+// The byte at `a` of the program becomes `v`, if it was `was` or if `was` is
+// -1. The result has pairs of numbers for `unpatched`, the last one first.
+pub function patched(c: Console, a: i32, v: i32, was: i32): i32[] {
+  return match c {
+    Classic(m) => gb.patched(m, a, v, was),
+    Advance(m) => gba.patched(m, a, v),
+    Nes(m) => nes.patched(m, a, v, was),
+    Snes(m) => snes.patched(m, a, v),
+  };
+}
+
+pub function unpatched(c: Console, at: i32, old: i32): () {
+  match c {
+    Classic(m) => {
+      gb.unpatched(m, at, old);
+    },
+    Advance(m) => {
+      gba.unpatched(m, at, old);
+    },
+    Nes(m) => {
+      nes.unpatched(m, at);
+    },
+    Snes(m) => {
+      snes.unpatched(m, at, old);
+    }
+  }
 }

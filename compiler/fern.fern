@@ -2944,6 +2944,7 @@ function flag_groups(): FlagGroup[] {
       sub_flag("-apk-cleartext", "", ["-apk"], "with -apk: let the app's Java networking, such as the media player, use http:// with no TLS (android:usesCleartextTraffic); the Fern sockets of the app do not need it"),
       sub_flag("-apk-backup", "", ["-apk"], "with -apk: allow Android to back up the private files of the app"),
       sub_flag("-apk-debuggable", "", ["-apk"], "with -apk: mark the app debuggable (android:debuggable), so adb run-as can read its files; do not ship such an APK"),
+      sub_flag("-apk-window-content", "", ["-apk"], "with -apk: let the accessibility service of the app read the content of the windows"),
       sub_flag("-apk-key", "FILE", ["-apk"], "with -apk: the P-256 signing key, a PEM file; a new key is written there when FILE does not exist (default OUT with .key.pem for .apk or .aab); sign each release of a bundle with the same key, the upload key of Google Play"),
       sub_flag("-apk-home", "", ["-apk"], "with -apk: make the app a home screen: Android offers it as the home app, keeps one task of it, and shows the wallpaper behind it"),
       sub_flag("-apk-tv", "", ["-apk"], "with -apk: put the app on the launcher of Android TV too; it then needs no touch screen"),
@@ -6808,10 +6809,10 @@ function cli_backend_refusal(backend: string, target: string): string {
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: bool, cleartext: bool, backup: Option[bool], debuggable: bool, home: bool, tv: bool, pip: bool, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: bool }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: bool, cleartext: bool, backup: Option[bool], debuggable: bool, window_content: bool, home: bool, tv: bool, pip: bool, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: bool }
 
 function is_android_flag(name: string): bool {
-  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name);
+  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-window-content", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name);
 }
 
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
@@ -6840,6 +6841,7 @@ function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
     "-apk-cleartext" => ApkOpts { ...o, cleartext: true },
     "-apk-backup" => ApkOpts { ...o, backup: Some(f.on) },
     "-apk-debuggable" => ApkOpts { ...o, debuggable: true },
+    "-apk-window-content" => ApkOpts { ...o, window_content: true },
     "-apk-home" => ApkOpts { ...o, home: true },
     "-apk-tv" => ApkOpts { ...o, tv: true },
     "-apk-pip" => ApkOpts { ...o, pip: true },
@@ -7454,7 +7456,7 @@ function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk
   if dex.has_implementer(classes, "android.speech.tts.TextToSpeech$OnInitListener") && !util.has_str(queries, apk.TTS_ACTION) {
     queries = queries.append(apk.TTS_ACTION);
   }
-  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, programs: [], cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries, activities: [], filters: [], config_changes: detail.config_changes, aids: detail.aids };
+  let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, programs: [], cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, window_content: o.window_content, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries, activities: [], filters: [], config_changes: detail.config_changes, aids: detail.aids };
   if o.min_sdk.len() > 0 {
     app = apk.App { ...app, min_sdk: size_bytes(o.min_sdk) as i32 };
   }
@@ -7871,6 +7873,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     cleartext: o.cleartext || fern_toml.android(m, "cleartext") == "true",
     backup: Some(o.backup.unwrap_or(fern_toml.android(m, "backup") == "true")),
     debuggable: o.debuggable || fern_toml.android(m, "debuggable") == "true",
+    window_content: o.window_content || fern_toml.android(m, "window_content") == "true",
     home: o.home || fern_toml.android(m, "home") == "true",
     tv: o.tv || fern_toml.android(m, "tv") == "true",
     pip: o.pip || fern_toml.android(m, "pip") == "true",
@@ -8634,7 +8637,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     sanitize_flag: false,
     shared: false,
     export_list: "",
-    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", aids: "", queries: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
+    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", aids: "", queries: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, window_content: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
     app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",

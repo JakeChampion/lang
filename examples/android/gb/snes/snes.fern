@@ -104,6 +104,37 @@ pub function run(m: Machine, seconds: f64): () {
   spc.sync(m.g);
 }
 
+// The byte at `a` of the memory of the machine or of its ROM, or 0.
+pub function peek(m: Machine, a: i32): i32 {
+  let at = bus.place(m.g, a);
+  return if at < 0 { 0 } else { block.byte(m.g, at) };
+}
+
+// Changes a byte of the memory. The ROM changes only with `patched`.
+pub function poke(m: Machine, a: i32, v: i32): () {
+  let at = bus.place(m.g, a);
+  if at >= 0 && at < state.ROM {
+    block.set_byte(m.g, at, v);
+  }
+}
+
+pub function in_rom(m: Machine, a: i32): bool {
+  return bus.place(m.g, a) >= state.ROM;
+}
+
+// The byte at `a` of the ROM becomes `v`. The result has its place and its
+// old byte.
+pub function patched(m: Machine, a: i32, v: i32): i32[] {
+  let at = bus.place(m.g, a);
+  let old = block.byte(m.g, at);
+  block.set_byte(m.g, at, v);
+  return [at, old];
+}
+
+pub function unpatched(m: Machine, at: i32, old: i32): () {
+  block.set_byte(m.g, at, old);
+}
+
 // The count of the pictures that the display made.
 pub function frames(m: Machine): i32 {
   return block.get(m.g, state.FRAMES);
@@ -143,6 +174,11 @@ pub function restore(m: Machine, bytes: [u8]): bool {
 }
 
 const FORM_NOW: i32 = 0x53460001;
+
+// The file of the app has the memory of the cartridge as it is now.
+pub function kept(m: Machine): () {
+  block.set(m.g, state.RAM_DIRTY, 0);
+}
 
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {

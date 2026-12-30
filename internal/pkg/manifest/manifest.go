@@ -605,7 +605,7 @@ type appKeys struct{ text, switches, lists, numbers []string }
 var (
 	androidKeys = appKeys{
 		text:     []string{"package", "label", "icon", "banner", "tile_icon", "key", "version_name", "category"},
-		switches: []string{"home", "tv", "pip", "compress", "cleartext", "backup", "debuggable"},
+		switches: []string{"home", "tv", "pip", "compress", "cleartext", "backup", "debuggable", "window_content"},
 		lists:    []string{"permissions", "assets", "programs", "dex", "widget", "features", "usb", "aids", "queries", "config_changes"},
 		numbers:  []string{"min_sdk", "version_code"},
 	}

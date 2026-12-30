@@ -377,6 +377,9 @@ With the speech model of the app, the microphone listens only after the
 answer. That microphone does not remove the voice of the phone from the
 sound. A tap on "Stop" stops an answer.
 
+The conversation ends when the app leaves the screen, because Android
+gives a hidden app no sound of the microphone.
+
 A tap on "End" ends the conversation. The word "stop" or "goodbye" also
 ends it. It also ends when the app waits for a question and hears no
 words two times in sequence.

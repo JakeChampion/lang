@@ -182,7 +182,7 @@ function quit(ctx: usize, media: Media, title: string): () {
 }
 
 function wake(ctx: usize): tune.Awake {
-  let a = service.stay_awake(ctx, "fern:tune");
+  let a = service.cpu_awake(ctx, "fern:tune");
   return tune.Awake { wake: a.wake, wifi: a.wifi };
 }
 

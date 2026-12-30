@@ -1,0 +1,93 @@
+// The file with the saves of all games, for a different phone: a ZIP file with
+// the files of each game, but not its ROM.
+import "std/array";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/zip";
+import "./archive";
+import "./slots";
+
+// The name that the app proposes for the file.
+pub const NAME: string = "fern-gb-saves.zip";
+
+// The first file of the archive, which tells that it is one of this app.
+const MARK: string = "fern-gb-saves.txt";
+
+// The most bytes of one file of a game.
+const MOST_BYTES: i32 = 16777216;
+
+// The ends of the names of the files of a game, but not of its ROM.
+pub function ends(): string[] {
+  let out = [".sav", ".left", ".cheats", slots.COVER];
+  for k in 0..slots.COUNT {
+    out = out.append(slots.state_end(k)).append(slots.picture_end(k));
+  }
+  return out;
+}
+
+// The archive with the files of the games `names`. `read` gives the bytes of
+// a file, or no byte.
+pub function made(names: [string], read: (string) => u8[]): u8[] {
+  let files = [zip.File { name: MARK, data: [] }];
+  for name in names {
+    for end in ends() {
+      let bytes = read(name + end);
+      if bytes.len() > 0 {
+        files = files.append(zip.File { name: name + end, data: bytes });
+      }
+    }
+  }
+  return zip.write(files).unwrap_or([]);
+}
+
+pub function is_backup(bytes: [u8]): bool {
+  if !archive.is_archive(bytes) {
+    return false;
+  }
+  return match zip.parse(bytes) {
+    Ok(a) => a.find(MARK).is_some(),
+    Err(_) => false,
+  };
+}
+
+// The name is one that the app gives a file of a game: capital letters, digits
+// and hyphens, and then one of the ends. No other name goes in the files of
+// the app.
+function known(name: string): bool {
+  for end in ends() {
+    if name.ends_with(end) && name.len() > end.len() && plain(name.take(name.len() - end.len())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function plain(name: string): bool {
+  for c in name.as_bytes() {
+    if !(c >= 65u8 && c <= 90u8 || c >= 48u8 && c <= 57u8 || c == 45u8) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The files of the archive `bytes`, or no file when it is damaged.
+pub function files(bytes: [u8]): zip.File[] {
+  let Ok(a) = zip.parse(bytes) else {
+    return [];
+  };
+  let out: zip.File[] = [];
+  for e in a.entries {
+    if known(e.name) {
+      if e.size > MOST_BYTES {
+        return [];
+      }
+      let Ok(data) = zip.read(bytes, e) else {
+        return [];
+      };
+      out = out.append(zip.File { name: e.name, data: data });
+    }
+  }
+  return out;
+}

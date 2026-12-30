@@ -176,7 +176,7 @@ function test_spawn_after_closed_stdin(): test.TestOutcome {
 // A read that gets fewer bytes than it asks for gives those bytes alone. The
 // bytes stay correct as a string and after an append.
 function test_short_read(): test.TestOutcome {
-  let Ok(q) = pipe() else {
+  let Ok(q) = process.new_pipe() else {
     return test.pass();
   };
   let text = "0123456789abcdefghijklmnopqrstuvwxyzABCD";

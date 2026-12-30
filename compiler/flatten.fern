@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./dyntraits";
 import "./variantfields";
 import "./typeref";
 import "./settle";
@@ -1815,7 +1816,7 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
   };
   let read = parser.rewrite_assoc_const_reads(parser.substitute_const_refs(merged, merged_const_table(funcs, inferred)));
   let settled = ast.Module { ...read, funcs: settle.settle_funcs(read.funcs, read.structs) };
-  return streamsig.lower_stream_signatures(parser.route_inherited_defaults(parser.resolve_dyn_traits(settled)));
+  return streamsig.lower_stream_signatures(parser.route_inherited_defaults(dyntraits.resolve_dyn_traits(settled)));
 }
 
 function mangled_substituted_consts(imports: LoadedModule[], pfxs: string[], entry: ast.Module): string[] {

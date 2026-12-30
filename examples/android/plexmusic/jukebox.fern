@@ -2129,7 +2129,7 @@ pub function beat(m: Model): i32 {
     return 1;
   }
   if m.spot >= 0 && (m.playing || m.waiting) {
-    return 20;
+    return tune.playing_beat(m.settings && m.tuning);
   }
   if m.search_at > 0i64 {
     return 100;

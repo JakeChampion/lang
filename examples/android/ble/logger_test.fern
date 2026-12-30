@@ -2,6 +2,7 @@
 // the host. The device of the tests has a clock that the test moves, and
 // it keeps each call of the radio in a cell. With BLE_UI_PNG set to a
 // directory, the tests write the screens there as PNG files.
+import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -237,6 +238,19 @@ function test_back_stops_the_scan(): test.TestOutcome {
   let f = fake(true);
   let s = sim.back(sim.tap(started(f), "Add a sensor"));
   return all_of([test.assert_eq(calls(f), "scan, stop scan"), test.assert_eq(sim.shows(s, "Sensor logger"), true), test.assert_eq(sim.finished(s), false)]);
+}
+
+// A hidden app stops the scan of its scan screen, and does not look for
+// the permissions each second.
+function test_hidden_app_stops_the_scan(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.event(sim.tap(started(f), "Add a sensor"), android.Stop);
+  let idle = sim.wait(s);
+  let back = sim.event(s, android.Start);
+  let refused = started(fake(false));
+  let shown = sim.wait(refused);
+  let hidden = sim.wait(sim.event(refused, android.Stop));
+  return all_of([test.assert_eq(calls(f), "scan, stop scan"), test.assert_eq(idle, -1), test.assert_eq(sim.shows(back, "Sensor logger"), true), test.assert_eq(shown, 1000), test.assert_eq(hidden, -1)]);
 }
 
 function test_scan_refused(): test.TestOutcome {
@@ -806,6 +820,7 @@ function main(): i32 {
   r = r.it("the app asks for the permission one time", test_permission);
   r = r.it("the person adds a sensor from the scan", test_scan_and_add);
   r = r.it("the back key stops the scan", test_back_stops_the_scan);
+  r = r.it("a hidden app stops the scan and the look for permissions", test_hidden_app_stops_the_scan);
   r = r.it("a scan that Android refuses gives a note", test_scan_refused);
   r = r.it("the screen shows the values and lets an old value go", test_values);
   r = r.it("a session has a row for each second and a summary", test_session);

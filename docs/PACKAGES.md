@@ -80,9 +80,11 @@ assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
 
 `fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets`, `programs` and `dex` are relative to the directory of `fern.toml`.
 
-These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` are true or false. `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb`, `aids`, `queries` and `config_changes` are arrays of strings. Any other key is a manifest error.
+These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup`, `debuggable` and `window_content` are true or false. `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb`, `aids`, `queries` and `config_changes` are arrays of strings. Any other key is a manifest error.
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
+
+`window_content = true` lets the accessibility service of the app read the content of the windows of other apps. Without it, the service can draw and act, but it cannot read a screen.
 
 `home = true` makes the app a home screen. Android offers it as the home app. The theme of the app puts the wallpaper of the system behind its window. NativeActivity starts with an opaque window, so the wallpaper stays hidden. `translucent` of `std/android` gives the window a pixel format with an alpha.
 

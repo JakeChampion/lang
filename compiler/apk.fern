@@ -44,7 +44,7 @@ import "./util";
 // more than CONFIG_CHANGES.
 // `aids` are the application identifiers for which its Host Card
 // Emulation service answers, as hex digits in upper case.
-pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: bool, programs: string[], cleartext: bool, backup: bool, debuggable: bool, home: bool, tv: bool, pip: bool, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[], config_changes: i32, aids: string[] }
+pub struct App { package: string, label: string, lib: string, version_code: i32, version_name: string, activity: string, dex: u8[], more_dex: u8[][], permissions: Permission[], features: Feature[], category: string, usb: UsbDevice[], min_sdk: i32, services: Service[], providers: string[], documents: string[], icon: u8[], banner: u8[], compress: bool, programs: string[], cleartext: bool, backup: bool, debuggable: bool, window_content: bool, home: bool, tv: bool, pip: bool, assets: Asset[], widget: Widget, queries: string[], activities: Activity[], filters: IntentFilter[], config_changes: i32, aids: string[] }
 
 // One more activity of the app: the Java class `name`, which extends
 // android.app.NativeActivity and loads the library of the app. `label` is
@@ -178,8 +178,8 @@ const FEEDBACK_GENERIC: i32 = 16;
 // services in the manifest. SystemUI binds a tile, and a wallpaper and an
 // input method each have the intent filter by which the system finds them,
 // and the NFC service binds a Host Card Emulation service, so each is
-// exported. An accessibility service can read the content of the windows.
-// It gets no event until it asks for some with setServiceInfo.
+// exported. An accessibility service gets no event until it asks for some
+// with setServiceInfo.
 pub function service_kinds(): ServiceKind[] {
   return [
     ServiceKind { superclass: "android.app.Service", foreground: true, permission: "", action: "", exported: false, meta: "", xml: "", root: "", icon: "" },
@@ -317,7 +317,8 @@ pub struct XmlFile { path: string, root: androidxml.Element }
 // the USB devices. The root element of a live wallpaper names the settings
 // activity of the app. The root element of a Host Card Emulation service
 // has the application identifiers of the app. The root element of an
-// accessibility service has the name of the app as its description.
+// accessibility service has the name of the app as its description. The
+// service can read the content of the windows only with `window_content`.
 pub function xml_files(app: App): XmlFile[] {
   let out: XmlFile[] = [];
   if app.widget.provider.len() > 0 {
@@ -345,7 +346,10 @@ pub function xml_files(app: App): XmlFile[] {
       kids = card_groups(app);
     }
     if kind.xml == ACCESS_XML {
-      attrs = [text_attr("description", app.label), attr("accessibilityFeedbackType", androidxml.INT_HEX, FEEDBACK_GENERIC), flag("canRetrieveWindowContent", true)];
+      attrs = [text_attr("description", app.label), attr("accessibilityFeedbackType", androidxml.INT_HEX, FEEDBACK_GENERIC)];
+      if app.window_content {
+        attrs = attrs.append(flag("canRetrieveWindowContent", true));
+      }
     }
     out = out.append(XmlFile { path: service_xml_path(kind.xml), root: androidxml.element(kind.root, attrs, kids) });
   }

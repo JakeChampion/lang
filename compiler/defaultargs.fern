@@ -1,6 +1,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./typeargs";
 import "./util";
 import "std/array";
 import "std/option";
@@ -395,7 +396,7 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
 
 pub function fill_with_diags(raw: ast.Module): (ast.Module, util.Diag[]) {
   let none: util.Diag[] = [];
-  raw = parser.retag_type_arg_indexes(raw);
+  raw = typeargs.retag_type_arg_indexes(raw);
   if !module_has_default_params(raw) {
     if !module_has_named_args(raw) {
       return (raw, none);

@@ -77,16 +77,16 @@ function start_in(e: jni.Env, intent: usize, folder: string): bool {
   return !uri.is_null() && healthy(e, jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)" + INTENT, [name.ref, uri.ref]).ref);
 }
 
-// Shows the picker of documents of Android for one file of the MIME type
-// `mime`. It starts in `folder`, as start_in tells. The result comes to onActivityResult of the activity with the
-// request code `request`, which gives it to `picked`.
-pub function pick(ctx: usize, mime: string, folder: string, request: i32): bool {
+// Shows a picker of Android with the intent `action` for the MIME type `mime`.
+// `more` adds the extras of the intent. The result comes to onActivityResult
+// of the activity with the request code `request`.
+function asked(ctx: usize, action: string, mime: string, request: i32, more: (jni.Env, usize) => bool): bool {
   if android.detached(ctx) {
     return false;
   }
   let e = android.env(ctx);
   return framed(e, 16, (): bool => {
-    let intent = made(e, "android/content/Intent", "(Ljava/lang/String;)V", [jni.new_string(e, "android.intent.action.OPEN_DOCUMENT").ref]);
+    let intent = made(e, "android/content/Intent", "(Ljava/lang/String;)V", [jni.new_string(e, action).ref]);
     if intent.is_null() {
       return false;
     }
@@ -94,8 +94,49 @@ pub function pick(ctx: usize, mime: string, folder: string, request: i32): bool 
     let kind = jni.new_string(e, mime);
     return healthy(e, jni.call_object(e, intent.ref, "addCategory", "(Ljava/lang/String;)" + INTENT, [category.ref]).ref)
       && healthy(e, jni.call_object(e, intent.ref, "setType", "(Ljava/lang/String;)" + INTENT, [kind.ref]).ref)
-      && start_in(e, intent.ref, folder)
+      && more(e, intent.ref)
       && jni.call_void(e, android.activity_object(ctx), "startActivityForResult", "(" + INTENT + "I)V", [intent.ref, request as usize]);
+  });
+}
+
+// Shows the picker of documents of Android for one file of the MIME type
+// `mime`. It starts in `folder`, as start_in tells. The result comes to
+// onActivityResult of the activity with the request code `request`, which
+// gives it to `picked`.
+pub function pick(ctx: usize, mime: string, folder: string, request: i32): bool {
+  return asked(ctx, "android.intent.action.OPEN_DOCUMENT", mime, request, (e: jni.Env, intent: usize): bool => start_in(e, intent, folder));
+}
+
+// Shows the picker of Android for a new document with the name `name` and the
+// MIME type `mime`. The result comes in the same way as that of `pick`, and
+// `write` fills the document.
+pub function create(ctx: usize, mime: string, name: string, request: i32): bool {
+  return asked(ctx, "android.intent.action.CREATE_DOCUMENT", mime, request, (e: jni.Env, intent: usize): bool => {
+    let extra = jni.new_string(e, "android.intent.extra.TITLE");
+    let title = jni.new_string(e, name);
+    return healthy(e, jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)" + INTENT, [extra.ref, title.ref]).ref);
+  });
+}
+
+// Writes `bytes` to the document `uri`, a global reference that this function
+// deletes. It gives false when the document does not have all of them.
+pub function write(ctx: usize, uri: usize, bytes: u8[]): bool {
+  let e = android.env(ctx);
+  defer jni.delete_global_ref(e, jni.Global { ref: uri });
+  return framed(e, 32, (): bool => {
+    let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
+    if !healthy(e, resolver.ref) {
+      return false;
+    }
+    let out = jni.call_object(e, resolver.ref, "openOutputStream", "(Landroid/net/Uri;)Ljava/io/OutputStream;", [uri]);
+    let all = jni.new_byte_array(e, bytes.len());
+    if !healthy(e, out.ref) || !healthy(e, all.ref) {
+      return false;
+    }
+    jni.set_byte_array_region(e, all.ref, 0, bytes);
+    let wrote = jni.check(e).is_ok() && jni.call_void(e, out.ref, "write", "([B)V", [all.ref]);
+    let closed = jni.call_void(e, out.ref, "close", "()V", []);
+    return wrote && closed;
   });
 }
 

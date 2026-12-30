@@ -1,0 +1,275 @@
+// Fern Dim makes the screen darker than the lowest brightness of the phone.
+// page.fern has the program. This file gives it the phone: the overlay of
+// an accessibility service, the Quick Settings tile, the notification, the
+// light sensor and the clock.
+import "std/android";
+import "std/android/intents";
+import "std/android/launch";
+import "std/android/notify";
+import "std/android/overlay";
+import "std/android/sensors";
+import "std/android/service";
+import "std/android/tile";
+import "std/android/ui/app";
+import "std/clock";
+import "std/jni";
+import "std/kv";
+import "std/log";
+import "std/result";
+import "./bindings";
+import "./page";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+// The accessibility service that owns the overlay. It asks for no event
+// and it cannot read the windows.
+@jni("dev.fern.dim.Screen extends android.accessibilityservice.AccessibilityService", "void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent)")
+pub function screen_event(env: jni.Env, thiz: usize, event: usize): () {}
+
+@jni("dev.fern.dim.Screen", "void onInterrupt()")
+pub function screen_interrupt(env: jni.Env, thiz: usize): () {}
+
+@jni("dev.fern.dim.Screen", "void onServiceConnected()")
+pub function screen_connected(env: jni.Env, thiz: usize): () {
+  overlay.connected(env, thiz, app_main_entry());
+}
+
+@jni("dev.fern.dim.Screen", "void onDestroy()")
+pub function screen_destroyed(env: jni.Env, thiz: usize): () {
+  overlay.destroyed(env, thiz);
+}
+
+@jni("dev.fern.dim.Switch extends android.service.quicksettings.TileService", "void onStartListening()")
+pub function tile_listening(env: jni.Env, thiz: usize): () {
+  tile.listening(env, thiz, app_main_entry());
+}
+
+@jni("dev.fern.dim.Switch", "void onStopListening()")
+pub function tile_stopped(env: jni.Env, thiz: usize): () {
+  tile.stopped(env);
+}
+
+@jni("dev.fern.dim.Switch", "void onClick()")
+pub function tile_clicked(env: jni.Env, thiz: usize): () {
+  tile.clicked(env);
+}
+
+@jni("dev.fern.dim.Switch", "void onDestroy()")
+pub function tile_destroyed(env: jni.Env, thiz: usize): () {
+  tile.destroyed(env, thiz);
+}
+
+const BUTTONS: string = "dev.fern.dim.Buttons";
+
+// The event of the loop for a button of the notification. Its argument is
+// one of the values below.
+const BUTTON: i32 = 1000;
+
+const TURN: i32 = 1;
+
+const DARKER: i32 = 2;
+
+const LIGHTER: i32 = 3;
+
+@jni("dev.fern.dim.Buttons extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
+pub function buttons_bind(env: jni.Env, thiz: usize, intent: usize): usize {
+  return 0 as usize;
+}
+
+@jni("dev.fern.dim.Buttons", "int onStartCommand(android.content.Intent, int, int)")
+pub function buttons_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+  let which = match service.taken(env, thiz, intent) {
+    "turn" => TURN,
+    "darker" => DARKER,
+    "lighter" => LIGHTER,
+    _ => 0,
+  };
+  if which != 0 {
+    let sent = android.tell(env, BUTTON, which as usize);
+  }
+  return service.NOT_STICKY;
+}
+
+// What the loop holds of the phone.
+struct Held { overlay: Cell[Option[overlay.Overlay]], tile: Cell[Option[tile.Tile]], look: Cell[tile.Look], light: Cell[Option[sensors.Sensors]] }
+
+function drop_overlay(ctx: usize, h: Held): () {
+  if let Some(o) = h.overlay.get() {
+    overlay.close(ctx, o);
+  }
+  h.overlay.set(None);
+}
+
+function drop_tile(ctx: usize, h: Held): () {
+  if let Some(t) = h.tile.get() {
+    tile.release(ctx, t);
+  }
+  h.tile.set(None);
+}
+
+function show_tile(ctx: usize, h: Held): () {
+  if let Some(t) = h.tile.get() {
+    let shown = tile.show(ctx, t, h.look.get());
+  }
+}
+
+// Turns the light sensor on or off. It is true while the sensor runs.
+function sense(ctx: usize, h: Held, on: bool): bool {
+  if let Some(s) = h.light.get() {
+    sensors.stop(s);
+  }
+  h.light.set(if on { sensors.start(ctx, [sensors.LIGHT], 200000) } else { None });
+  return h.light.get().is_some();
+}
+
+const NOTE_ID: i32 = 1;
+
+// android.R.drawable.ic_menu_day.
+const SUN: i32 = 17301563;
+
+function show_note(ctx: usize, n: Option[page.Note]): () {
+  let Some(it) = n else {
+    notify.cancel(ctx, NOTE_ID);
+    return;
+  };
+  let channel = if it.quiet { "quiet" } else { "shown" };
+  if it.quiet {
+    notify.channel(ctx, notify.Channel { id: channel, name: "Darker screen, quiet", importance: notify.MIN });
+  } else {
+    notify.channel(ctx, notify.Channel { id: channel, name: "Darker screen", importance: notify.LOW });
+  }
+  let buttons: notify.Button[] = [];
+  if it.buttons {
+    buttons = [notify.Button { label: "Darker", action: "darker" }, notify.Button { label: "Lighter", action: "lighter" }, notify.Button { label: "Turn off", action: "turn" }];
+  }
+  let posted = notify.post(ctx, notify.Note { ...notify.note(NOTE_ID, channel, "Fern Dim", it.text), ongoing: true, icon: SUN, buttons: buttons, service: BUTTONS });
+}
+
+// The number of starts of the phone.
+function boot_count(ctx: usize): Result[i32, jni.JavaError] {
+  let e = android.env(ctx);
+  let c = bindings.classes(e)?;
+  defer c.release(e);
+  let resolver = c.context.get_content_resolver(e, bindings.Context { ref: android.activity_object(ctx) })?;
+  defer jni.delete_local_ref(e, resolver.local());
+  return c.settings_global.get_int(e, resolver, bindings.SETTINGS_GLOBAL_BOOT_COUNT, 0);
+}
+
+function package_name(ctx: usize): string {
+  let e = android.env(ctx);
+  let Ok(c) = bindings.classes(e) else {
+    return "";
+  };
+  defer c.release(e);
+  return c.context.get_package_name(e, bindings.Context { ref: android.activity_object(ctx) }).unwrap_or("");
+}
+
+function minute(ctx: usize): i64 {
+  let now = clock.unix_millis();
+  return (now + android.utc_offset_ms(ctx, now) as i64) / 60000i64;
+}
+
+function phone(ctx: usize, h: Held): page.Phone {
+  let path = android.data_dir(ctx) + "/dim.kv";
+  return page.Phone {
+    minute: (): i64 => minute(ctx),
+    boot: (): i32 => boot_count(ctx).unwrap_or(0),
+    paint: (color: i32): () => {
+      if let Some(o) = h.overlay.get() {
+        let sent = overlay.show(ctx, o, color);
+      }
+    },
+    note: (n: Option[page.Note]): () => show_note(ctx, n),
+    tile: (ready: bool, on: bool, about: string): () => {
+      let state: tile.State = if !ready { tile.Unavailable } else if on { tile.Active } else { tile.Inactive };
+      h.look.set(tile.Look { state: state, label: "", subtitle: about });
+      show_tile(ctx, h);
+    },
+    sensor: (on: bool): bool => sense(ctx, h, on),
+    ask: (): () => notify.ask(ctx),
+    open_settings: (): () => { let opened = intents.start(ctx, "android.settings.ACCESSIBILITY_SETTINGS", "", []); },
+    open_info: (): () => { let opened = intents.start(ctx, "android.settings.APPLICATION_DETAILS_SETTINGS", "package:" + package_name(ctx), []); },
+    load: (): kv.Store => kv.open(path).unwrap_or(kv.empty(path)),
+    save: (k: kv.Store): () => { let saved = kv.Store { ...k, path: path }.save(); },
+  };
+}
+
+function overlay_message(ctx: usize, h: Held, e: overlay.Event): page.Msg {
+  drop_overlay(ctx, h);
+  return match e {
+    overlay.Ready(o) => {
+      h.overlay.set(Some(o));
+      log.info("dim: the overlay is ready");
+      page.Overlay(true)
+    },
+    overlay.Gone => {
+      log.info("dim: the overlay is gone");
+      page.Overlay(false)
+    },
+  };
+}
+
+function tile_message(ctx: usize, h: Held, e: tile.Event): Option[page.Msg] {
+  return match e {
+    tile.Listening(t) => {
+      drop_tile(ctx, h);
+      h.tile.set(Some(t));
+      show_tile(ctx, h);
+      None
+    },
+    tile.Stopped => {
+      drop_tile(ctx, h);
+      None
+    },
+    tile.Clicked => Some(page.Turn),
+    _ => None,
+  };
+}
+
+// The message of the event `e` of the phone.
+function heard(ctx: usize, h: Held, e: android.Event): Option[page.Msg] {
+  if let Some(o) = overlay.event(ctx, e) {
+    return Some(overlay_message(ctx, h, o));
+  }
+  if let Some(t) = tile.event(e) {
+    return tile_message(ctx, h, t);
+  }
+  if let android.Posted(kind, arg) = e {
+    if kind == BUTTON {
+      return match arg as i32 {
+        1 => Some(page.Turn),
+        2 => Some(page.Step(10)),
+        _ => Some(page.Step(-10)),
+      };
+    }
+  }
+  if let Some(s) = h.light.get() {
+    let readings = sensors.event(s, e);
+    if readings.len() > 0 {
+      return Some(page.Lux(readings[readings.len() - 1].values[0] as f64));
+    }
+  }
+  return match e {
+    android.Resume => Some(page.Look),
+    _ => None,
+  };
+}
+
+function app_main(ctx: usize): usize {
+  let h = Held { overlay: cell_new(None), tile: cell_new(None), look: cell_new(tile.Look { state: tile.Unavailable, label: "", subtitle: "Open the app first" }), light: cell_new(None) };
+  let sys = phone(ctx, h);
+  let program = page.program(sys).with_system((e: android.Event): Option[page.Msg] => heard(ctx, h, e)).with_close((own m: page.Model): own page.Model => {
+    let off = sense(ctx, h, false);
+    drop_tile(ctx, h);
+    drop_overlay(ctx, h);
+    return m;
+  });
+  let last = app.run(ctx, page.start(sys), program);
+  log.info("dim: closed");
+  return 0 as usize;
+}

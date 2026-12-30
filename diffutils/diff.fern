@@ -2557,7 +2557,7 @@ function finish_output(run: Run): () {
 const PR_PROGRAM: string = "/usr/bin/pr";
 
 function paginate(run: Run, bytes: u8[]): () {
-  let p = match pipe() {
+  let p = match process.new_pipe() {
     Ok(p) => p,
     Err(e) => {
       fatal(run, "pipe: " + gnu.io_error_text(e));

@@ -649,7 +649,7 @@ function merge_commands(cfg: Cfg, argv: string[]): Commands {
 }
 
 function forked_commands(cfg: Cfg, argv: string[]): Commands {
-  let p = match pipe() {
+  let p = match process.new_pipe() {
     Ok(p) => p,
     Err(e) => {
       gnu.error("pipe: " + gnu.io_error_text(e));

@@ -10472,6 +10472,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"reactor_new":         "reactor.open from \"std/reactor\"",
 	"reactor_ctl":         "the methods of reactor.Reactor from \"std/reactor\"",
 	"reactor_wait":        "the wait method of reactor.Reactor from \"std/reactor\"",
+	"pipe":                "process.new_pipe from \"std/process\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
@@ -12823,6 +12824,10 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 
 func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	if widened := c.widenGenericValue(tag, tagT); widened != nil {
+		tagT = widened
+	}
+	if widened := c.widenCompositeByLiterals(tagT, tag); widened != nil {
+		c.settleNumeric(tag, widened)
 		return widened
 	}
 	return tagT

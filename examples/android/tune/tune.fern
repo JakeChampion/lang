@@ -2519,9 +2519,20 @@ pub function beat(m: Model): i32 {
     return 300;
   }
   if m.playing {
-    return 20;
+    return playing_beat(m.settings && m.tuning);
   }
   return -1;
+}
+
+// The milliseconds between two Beats while a track plays. The sound holds a
+// second of samples and each Beat gives it a fifth of a second, so a Beat
+// each tenth of a second keeps it full. The bars of the tuning page move
+// at each Beat, so `bars` asks for the short one.
+pub function playing_beat(bars: bool): i32 {
+  if bars {
+    return 20;
+  }
+  return 100;
 }
 
 pub function back(m: Model): Option[Msg] {

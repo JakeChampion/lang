@@ -1,6 +1,7 @@
 // The screens of the Bluetooth LE logger, their messages, and what the app
 // asks of the phone. It has no Android call: a `Device` gives the clock,
 // the permissions and the radio, so logger_test.fern runs it on the host.
+import "std/android";
 import "std/android/draw";
 import "std/android/ui";
 import "std/hex";
@@ -93,6 +94,8 @@ pub struct Model {
   // The phone as a sensor.
   sim: simulator_screen.Model,
   now: i64,
+  // False while the activity is not on the screen.
+  shown: bool,
 }
 
 pub enum Msg {
@@ -113,6 +116,8 @@ pub enum Msg {
   // The back key while the service runs: the app goes behind the other
   // apps.
   Hide,
+  // The activity came to the screen, or left it.
+  Shown(bool),
   // The person wants a file of the last session.
   Send(Export),
   Dismiss,
@@ -137,7 +142,7 @@ pub const SCAN_REFUSED: i32 = 0;
 
 // `allowed` is true when the app has the Bluetooth permissions.
 pub function start(now: i64, allowed: bool): Model {
-  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), draft_part: -1, draft: "", sim: simulator_screen.start(), now: now };
+  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), draft_part: -1, draft: "", sim: simulator_screen.start(), now: now, shown: true };
 }
 
 // The text for an operation of the person that did not succeed, or "".
@@ -264,6 +269,15 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     },
     Open(page) => {
       return opened(m, now, page);
+    },
+    Shown(on) => {
+      // Nobody reads the scan screen of a hidden app, so its scan stops.
+      if !on {
+        if let Scan = m.page {
+          return opened(Model { ...m, shown: false }, now, Home);
+        }
+      }
+      return Model { ...m, shown: on };
     },
     Msg.Add(address) => {
       return added(m, now, address);
@@ -441,7 +455,7 @@ pub function effects(own m: Model, d: Device): Model {
 // The milliseconds to the next Tick message. While the screen shows a
 // value that changes with time, a Tick comes each second.
 pub function wait(m: Model): i32 {
-  let busy = !m.allowed || m.hub.scanning || m.hub.sensors.len() > 0;
+  let busy = !m.allowed && m.shown || m.hub.scanning || m.hub.sensors.len() > 0;
   let most = if busy { 1000 } else { -1 };
   let own_wait = match m.hub.deadline() {
     Some(at) => (at - m.now).clamp(0, 1000) as i32,
@@ -898,6 +912,20 @@ pub function restored(own m: Model, now: i64, k: kv.Store): Model {
   return out;
 }
 
+function system(e: android.Event): Option[Msg] {
+  match e {
+    android.Start => {
+      return Some(Shown(true));
+    },
+    android.Stop => {
+      return Some(Shown(false));
+    },
+    _ => {
+      return None;
+    }
+  }
+}
+
 pub function program(d: Device): ui.Program[Model, Msg] {
-  return ui.program(view, (own m: Model, msg: Msg): own Model => update(m, d.now(), d.wall(), msg)).with_tick(wait, Msg.Tick).with_effects((own m: Model): own Model => effects(m, d)).with_back(back).with_state(saved, (own m: Model, k: kv.Store): own Model => restored(m, d.now(), k));
+  return ui.program(view, (own m: Model, msg: Msg): own Model => update(m, d.now(), d.wall(), msg)).with_tick(wait, Msg.Tick).with_system(system).with_effects((own m: Model): own Model => effects(m, d)).with_back(back).with_state(saved, (own m: Model, k: kv.Store): own Model => restored(m, d.now(), k));
 }

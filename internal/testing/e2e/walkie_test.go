@@ -106,6 +106,11 @@ func TestWalkieDirect(t *testing.T) {
 	runWalkieTest(t, "direct_test.fern")
 }
 
+// The pace of the loop: slow while the phone waits for a datagram.
+func TestWalkiePace(t *testing.T) {
+	runWalkieTest(t, "pace_test.fern")
+}
+
 func TestWalkieKeyMigration(t *testing.T) {
 	runWalkieTest(t, "key_files_test.fern")
 }

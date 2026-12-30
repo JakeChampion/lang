@@ -1,0 +1,13 @@
+# The settings of `fern -apk` for Fern Dim. Build it with
+#   fern -apk dim.apk examples/android/dim/app.fern
+[package]
+name = "dim"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.dim"
+label = "Fern Dim"
+icon = "icon.png"
+tile_icon = "tile.png"
+min_sdk = 30
+permissions = ["POST_NOTIFICATIONS"]

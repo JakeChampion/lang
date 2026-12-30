@@ -28,7 +28,7 @@ func TestAndroidTuneLibrary(t *testing.T) {
 }
 
 // tune_test.fern runs the music player on the simulator of std/android/ui,
-// with a device that takes the samples of 20 ms at each write. It plays a
+// with a device whose stream takes samples as the clock of the test moves. It plays a
 // track in time, stops it, moves the slider, plays the next track at the
 // end, and stops at a file that is not sound. It reads the tags of its
 // files, and shows the artists and the albums.

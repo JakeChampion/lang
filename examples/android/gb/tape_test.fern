@@ -67,7 +67,7 @@ function test_slot_file(): test.TestOutcome {
   };
   defer console.release(m);
   console.run(m, 0.2);
-  let file = slots.picture(m, 1234567890123i64);
+  let file = slots.picture(m, 1234567890123i64, 1);
   let s = slots.slot(file);
   let same = true;
   for y in 0..s.h {

@@ -6,6 +6,7 @@ import "std/handover";
 import "std/objc";
 import "std/option";
 import "std/video/frame";
+import "std/process";
 
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFRetain")
 function cf_retain(value: usize): usize;
@@ -299,7 +300,7 @@ pub function open(millis: i32): Result[Capture, CaptureError] {
   if !objc.load("/System/Library/Frameworks/Foundation.framework/Foundation") || !objc.load("/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit") {
     return Err(Framework);
   }
-  let Ok(wake) = pipe() else {
+  let Ok(wake) = process.new_pipe() else {
     return Err(Framework);
   };
   let answers = handover.new(4, wake.w.fd);

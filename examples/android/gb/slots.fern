@@ -23,20 +23,27 @@ pub function picture_end(k: i32): string {
   return ".picture" + (k + 1).to_string();
 }
 
+// The end of the name of the file with the small picture of a game in the
+// list, and the pixels that it leaves out.
+pub const COVER: string = ".cover";
+
+pub const COVER_STEP: i32 = 2;
+
 // The bytes before the pixels of the file of a picture.
 const HEAD: i32 = 12;
 
-// The file of the picture that the machine `m` shows at `now`.
-pub function picture(m: console.Console, now: i64): u8[] {
-  let w = console.width(m);
-  let h = console.height(m);
+// The file of the picture that the machine `m` shows at `now`, with one of
+// each `step` pixels across and down.
+pub function picture(m: console.Console, now: i64, step: i32): u8[] {
+  let w = console.width(m) / step;
+  let h = console.height(m) / step;
   let out: u8[] = [w as u8, (w >> 8) as u8, h as u8, (h >> 8) as u8];
   for k in 0..8 {
     out = out.append((now >> (k * 8) as i64) as u8);
   }
   for y in 0..h {
     for x in 0..w {
-      let p = console.pixel(m, x, y);
+      let p = console.pixel(m, x * step, y * step);
       out = out.append(p as u8).append((p >> 8) as u8);
     }
   }

@@ -5,7 +5,7 @@
 // ABI, which is AAPCS64 with packed stack arguments.
 
 import "./util";
-import "./parser";
+import "./typeref";
 import "./ast";
 import "./derive";
 import "core/cmp";
@@ -45,7 +45,7 @@ function is_scalar(t: string): bool {
 
 function derives_clayout(sd: ast.StructDecl): bool {
   for d in sd.derives {
-    if parser.derive_simple_name(d) == "CLayout" {
+    if typeref.derive_simple_name(d) == "CLayout" {
       return true;
     }
   }

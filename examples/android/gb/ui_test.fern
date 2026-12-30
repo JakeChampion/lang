@@ -15,6 +15,7 @@ import "./free";
 import "../matrix";
 import "./panel";
 import "./slots";
+import "./typing";
 import "./ui";
 
 const W: i32 = 1080;
@@ -35,7 +36,7 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function view(page: i32): ui.View {
-  return ui.View { page: page, top: 0, rows: ["DEMO"], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: 0, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, machine: None };
+  return ui.View { covers: [], query: "", cursor: -1, look: 0, soft: false, page: page, top: 0, rows: ["DEMO"], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: 0, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, times: "", machine: None };
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -330,6 +331,54 @@ function test_settings(): test.TestOutcome {
   return test.assert_eq(same(got[0], look.outline()) + " " + same(got[1], look.outline()) + " " + same(got[2], look.outline()) + " " + same(got[3], look.ink()) + " " + same(got[5], look.ink()), "true true true true true");
 }
 
+// The looks of the display. GRID has a dark line at the right of each pixel
+// and below it, and LINES only below it. A pixel of the ROM of the app has no
+// colours, so white stays grey in the soft colours.
+function test_looks(): test.TestOutcome {
+  let m = running();
+  defer console.release(m);
+  let l = panel.layout(W, H, 0);
+  let points = [[l.lcd.x, l.lcd.y], [l.lcd.x + l.scale - 1, l.lcd.y], [l.lcd.x, l.lcd.y + l.scale - 1]];
+  let got = "";
+  for look in 0..ui.LOOKS.len() {
+    for color in colours_at("look-" + look.to_string(), W, H, ui.View { ...view(ui.PLAY), machine: Some(m), look: look, soft: true }, points) {
+      got += (color & 255).to_string() + " ";
+    }
+  }
+  let red = ui.softened(draw.rgb(255, 0, 0));
+  got += (red & 255).to_string() + " " + (red >> 8 & 255).to_string() + " " + (red >> 16 & 255).to_string();
+  return test.assert_eq(got, "255 255 255 255 158 158 255 255 158 207 0 47");
+}
+
+function touch(a: look.Rect, b: look.Rect): bool {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+// The page of the search has its keys in the window, below its rows, and no
+// key touches the button below them.
+function test_find(): test.TestOutcome {
+  let bad = "";
+  for size in [[W, H], [H, W], [320, 480], [480, 320], [540, 960]] {
+    let w = size[0];
+    let h = size[1];
+    let end = ui.main_button(w, h).y;
+    let line = ui.find_field(w, h, 0);
+    let n = ui.find_rows(w, h, 0);
+    let last = typing.row(w, h, line, n - 1);
+    for k in 0..typing.COUNT {
+      let r = typing.key_rect(w, h, end, k);
+      if touch(r, last) || r.x < 0 || r.x + r.w > w || r.y + r.h > end || n < 2 {
+        bad += w.to_string() + "x" + h.to_string() + " " + k.to_string() + " ";
+      }
+    }
+    let rows = ["MY-GAME", "GAME-TWO"];
+    let shown = colours_at("find-" + w.to_string(), w, h, ui.View { ...view(ui.FIND), rows: rows, query: "GAME", covers: [slots.empty(), slots.empty()], cursor: 1 }, []);
+  }
+  let first = typing.key_rect(W, H, 1000, 10);
+  let c = typing.key_at(W, H, 1000, (first.x + 9) as f32, (first.y + 9) as f32);
+  return test.assert_eq("[" + bad + "] " + c.to_string() + " " + typing.typed("AB", 67) + " " + typing.typed("AB", typing.DELETE) + " [" + typing.typed("", typing.DELETE) + "]", "[] 81 ABC A []");
+}
+
 // The slots are in the box of the list and do not touch, on a high and on a
 // wide window. A slot shows its picture in its middle.
 function test_slots(): test.TestOutcome {
@@ -345,7 +394,7 @@ function test_slots(): test.TestOutcome {
   }
   let m = running();
   defer console.release(m);
-  let full = slots.slot(slots.picture(m, 1000i64));
+  let full = slots.slot(slots.picture(m, 1000i64, 1));
   let all = [full];
   let ages = ["2 H AGO"];
   for k in 1..slots.COUNT {
@@ -447,6 +496,8 @@ function main(): i32 {
   r = r.it("the free games", test_free);
   r = r.it("the cross of a row", test_cross);
   r = r.it("the settings", test_settings);
+  r = r.it("the looks of the display", test_looks);
+  r = r.it("the page of the search", test_find);
   r = r.it("the slots", test_slots);
   r = r.it("the palettes", test_palettes);
   r = r.it("a pixel of the colour model", test_color_pixel);

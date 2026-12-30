@@ -1,7 +1,7 @@
 // Runs the music player on the simulator of std/android/ui/sim, on the
 // host, with a device that plays nothing. The device takes the samples of
-// 20 ms at each write, as a stream of sound does in the time between two
-// writes. With TUNE_UI_PNG set to a directory, the test writes the screens
+// one Beat at each write, as a stream of sound does in the time between
+// two writes. With TUNE_UI_PNG set to a directory, the test writes the screens
 // there as PNG files.
 import "core/cmp";
 import "std/array";
@@ -166,10 +166,19 @@ function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
   return Some(draw.Image { width: side, height: side, pixels: pixels });
 }
 
-// The device plays each sample at once, and keeps the last ones it played.
-function device(): player.Device {
+// The stream of the device holds two fifths of a second of samples. It plays them as
+// `clock`, the time of the test in ms, moves, and it keeps the last ones.
+function device_at(clock: Cell[i64]): player.Device {
   let none: i32[] = [];
   let heard: Cell[i32[]] = cell_new(none);
+  let held: Cell[i64] = cell_new(0i64);
+  let seen: Cell[i64] = cell_new(clock.get());
+  let waiting = (s: tune.Sound): i64 => {
+    let played = (clock.get() - seen.get()) * ((s.rate * s.channels) as i64) / 1000i64;
+    seen.set(clock.get());
+    held.set((held.get() - played).max(0i64));
+    return held.get();
+  };
   return player.Device {
     grant: (): () => {},
     roots: ["music"],
@@ -202,15 +211,16 @@ function device(): player.Device {
     rerouted: (s: tune.Sound): tune.Sound => s,
     start: (s: tune.Sound): () => {},
     pause: (s: tune.Sound): () => {},
-    flush: (s: tune.Sound): () => {},
-    close: (s: tune.Sound): () => {},
+    flush: (s: tune.Sound): () => held.set(0i64),
+    close: (s: tune.Sound): () => held.set(0i64),
     write: (s: tune.Sound, samples: [i32]): i32 => {
-      let n = samples.len().min(s.rate * s.channels / 50);
+      let n = samples.len().min(((s.rate * s.channels * 2 / 5) as i64 - waiting(s)) as i32);
+      held.set(held.get() + n as i64);
       let all = heard.get().concat(samples[0:n]);
       heard.set(array.slice(all, (all.len() - 4096).max(0), all.len()));
       return n;
     },
-    queued: (s: tune.Sound): i32 => 0,
+    queued: (s: tune.Sound): i32 => (waiting(s) / (s.channels.max(1) as i64)) as i32,
     recent: (s: tune.Sound, n: i32): i32[] => {
       let all = heard.get();
       return array.slice(all, (all.len() - n).max(0), all.len());
@@ -218,12 +228,30 @@ function device(): player.Device {
   };
 }
 
+// The program of the player on `dev`, whose clock moves by the time of
+// each Beat.
+function timed(clock: Cell[i64], dev: player.Device): ui.Program[player.Player, tune.Msg] {
+  let p = player.program(dev);
+  return ui.Program { ...p, update: (own s: player.Player, m: tune.Msg): own player.Player => {
+    if let tune.Beat = m {
+      clock.set(clock.get() + tune.beat(s.model) as i64);
+    }
+    return p.update(s, m);
+  } };
+}
+
+// The program of the player on a device with its own clock.
+function plain(): ui.Program[player.Player, tune.Msg] {
+  let clock: Cell[i64] = cell_new(0i64);
+  return timed(clock, device_at(clock));
+}
+
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp, after the
 // player read its files. The library is in this order: Tagged Song by Ada,
 // then Morning Fern and Slow Water on First Light, then Quick Light on
 // Second Light.
 function started_from(own m: tune.Model): sim.Sim[player.Player, tune.Msg] {
-  return sim.after(sim.start(player.wrap(m), player.program(device()), test_fonts(), 1080, 2400, 2.75), 50i64);
+  return sim.after(sim.start(player.wrap(m), plain(), test_fonts(), 1080, 2400, 2.75), 50i64);
 }
 
 function started(): sim.Sim[player.Player, tune.Msg] {
@@ -251,7 +279,7 @@ function titles(m: tune.Model): string {
 }
 
 function test_scan_reads_tags_and_paths(): test.TestOutcome {
-  let before = sim.start(player.wrap(tune.start(paths())), player.program(device()), test_fonts(), 1080, 2400, 2.75);
+  let before = sim.start(player.wrap(tune.start(paths())), plain(), test_fonts(), 1080, 2400, 2.75);
   let reading = sim.shows(before, "0 songs · reading 5 files") || sim.shows(before, "1 song · reading 4 files");
   let s = started();
   let m = s.shell.app.model;
@@ -347,8 +375,9 @@ function test_repeat_and_previous(): test.TestOutcome {
 // track plays, it closes the app.
 function test_back_closes_the_track_then_the_app(): test.TestOutcome {
   let backs = 0;
-  let dev = player.Device { ...device(), to_back: (): () => { backs += 1; } };
-  let s = sim.after(sim.start(player.wrap(tune.start(paths())), player.program(dev), test_fonts(), 1080, 2400, 2.75), 50i64);
+  let clock: Cell[i64] = cell_new(0i64);
+  let dev = player.Device { ...device_at(clock), to_back: (): () => { backs += 1; } };
+  let s = sim.after(sim.start(player.wrap(tune.start(paths())), timed(clock, dev), test_fonts(), 1080, 2400, 2.75), 50i64);
   s = sim.tap(sim.tap(s, "Slow Water"), "Now playing, Slow Water");
   let open = s.shell.app.model.open;
   s = sim.back(s);
@@ -365,8 +394,9 @@ function test_a_new_device_plays_on(): test.TestOutcome {
   let gone = false;
   let none: i32[] = [];
   let starts: Cell[i32[]] = cell_new(none);
-  let dev = player.Device { ...device(), rerouted: (s: tune.Sound): tune.Sound => if gone && s.ptr == 1 as usize { tune.Sound { ...s, ptr: 2 as usize } } else { s }, start: (s: tune.Sound): () => starts.set(starts.get().append(s.ptr as i32)) };
-  let s = sim.after(sim.start(player.wrap(tune.start(paths())), player.program(dev), test_fonts(), 1080, 2400, 2.75), 50i64);
+  let clock: Cell[i64] = cell_new(0i64);
+  let dev = player.Device { ...device_at(clock), rerouted: (s: tune.Sound): tune.Sound => if gone && s.ptr == 1 as usize { tune.Sound { ...s, ptr: 2 as usize } } else { s }, start: (s: tune.Sound): () => starts.set(starts.get().append(s.ptr as i32)) };
+  let s = sim.after(sim.start(player.wrap(tune.start(paths())), timed(clock, dev), test_fonts(), 1080, 2400, 2.75), 50i64);
   s = sim.after(sim.tap(s, "Slow Water"), 100i64);
   let first = starts.get().map((p: i32): string => p.to_string()).join(",") + " " + (s.shell.app.model.sound.ptr as i64).to_string();
   gone = true;
@@ -380,7 +410,7 @@ function test_a_new_device_plays_on(): test.TestOutcome {
 function test_a_player_with_no_files_looks_for_them(): test.TestOutcome {
   // The app starts the player with no file. The first frame shows an empty
   // library, and the player asks the device for its files after it.
-  let s = sim.start(player.wrap(tune.start([])), player.program(device()), test_fonts(), 1080, 2400, 2.75);
+  let s = sim.start(player.wrap(tune.start([])), plain(), test_fonts(), 1080, 2400, 2.75);
   let first = sim.shows(s, "0 songs").to_string() + " " + s.shell.app.model.tracks.len().to_string();
   s = sim.after(s, 500i64);
   return test.assert_eq(first + " " + s.shell.app.model.tracks.len().to_string() + " " + sim.shows(s, "4 songs").to_string(), "true 0 4 true");
@@ -398,7 +428,7 @@ function test_a_scan_adds_no_track_two_times(): test.TestOutcome {
 // into Fern and then First Light, goes up one time, and uses Fern: the
 // library then has the three tunes of Fern, with the album from the path.
 function test_a_person_chooses_the_folder_of_the_library(): test.TestOutcome {
-  let s = sim.after(sim.start(player.wrap(tune.start_in("music", "")), player.program(device()), test_fonts(), 1080, 2400, 2.75), 400i64);
+  let s = sim.after(sim.start(player.wrap(tune.start_in("music", "")), plain(), test_fonts(), 1080, 2400, 2.75), 400i64);
   let all = s.shell.app.model.tracks.len();
   let a = sim.tap(sim.tap(s, "Settings"), "Choose");
   let at_home = sim.shows(a, "loose") && !sim.shows(a, "Up") && a.shell.app.model.wants.len() == 0;
@@ -488,7 +518,7 @@ function test_a_list_is_the_queue(): test.TestOutcome {
 // its directory. A track that plays has its picture at the size of its
 // screen. An album with no picture has none.
 function test_the_picture_of_an_album(): test.TestOutcome {
-  let s = sim.after(sim.start(player.wrap(tune.start(["extra"])), player.program(device()), test_fonts(), 1080, 2400, 2.75), 100i64);
+  let s = sim.after(sim.start(player.wrap(tune.start(["extra"])), plain(), test_fonts(), 1080, 2400, 2.75), 100i64);
   let m = s.shell.app.model;
   let keys: string[] = [];
   for c in m.covers {
@@ -531,7 +561,7 @@ function test_the_player_gives_the_device_back(): test.TestOutcome {
 // keeps the picture of each album.
 function test_the_saved_library(): test.TestOutcome {
   let saved = library.from_text(library.to_text([tune.Track { ...tune.plain("music/" + library.demo_name(0), "Morning Fern", "FLAC", 6000i64), artist: "Fern", album: "First Light", by: "Fern", number: 1 }, tune.plain("music/Old.wav", "Old", "WAV", 1000i64)]));
-  let first = sim.start(player.wrap(tune.start_with("music", "", saved, [], tune.no_prefs())), player.program(device()), test_fonts(), 1080, 2400, 2.75);
+  let first = sim.start(player.wrap(tune.start_with("music", "", saved, [], tune.no_prefs())), plain(), test_fonts(), 1080, 2400, 2.75);
   let before = titles(first.shell.app.model) + " " + first.shell.app.model.wanted.len().to_string();
   let s = sim.after(first, 500i64);
   let m = s.shell.app.model;
@@ -655,12 +685,16 @@ function test_the_speed_and_the_pitch(): test.TestOutcome {
   s = sim.tap(sim.tap(sim.tap(sim.tap(sim.tap(sim.tap(started(), "Quick Light"), "Now playing, Quick Light"), "More"), "Speed 1.00"), "Speed 1.25"), "Speed 1.50");
   saved(s, "tune-speed");
   let label = sim.shows(s, "Speed 2.00");
+  // The stream still holds samples of the speed before, so the test
+  // reads the speed from a second second.
   s = sim.after(s, 1000i64);
-  let fast = s.shell.app.model.at_ms;
+  let from = s.shell.app.model.at_ms;
+  s = sim.after(s, 1000i64);
+  let fast = s.shell.app.model.at_ms - from;
   s = sim.tap(sim.tap(s, "Pitch 0"), "Pitch +1");
   let high = s.shell.app.model.pitch;
   s = sim.after(s, 500i64);
-  let moved = s.shell.app.model.at_ms > fast;
+  let moved = s.shell.app.model.at_ms > from + fast;
   for i in 0..5 {
     s = sim.send(s, tune.Pitch);
   }
@@ -739,14 +773,15 @@ function test_the_shortcuts_of_the_launcher(): test.TestOutcome {
 // The player does its action at the next Resume, and one time only.
 function test_a_shortcut_reaches_the_player_that_runs(): test.TestOutcome {
   let asks = 0;
-  let dev = player.Device { ...device(), asked: (): tune.Msg[] => {
+  let clock: Cell[i64] = cell_new(0i64);
+  let dev = player.Device { ...device_at(clock), asked: (): tune.Msg[] => {
     asks += 1;
     if asks == 2 {
       return [tune.ShuffleAll(41)];
     }
     return [];
   } };
-  let s = sim.after(sim.start(player.wrap(tune.start(paths())), player.program(dev), test_fonts(), 1080, 2400, 2.75), 50i64);
+  let s = sim.after(sim.start(player.wrap(tune.start(paths())), timed(clock, dev), test_fonts(), 1080, 2400, 2.75), 50i64);
   let before = s.shell.app.model.playing.to_string();
   s = sim.send(s, tune.Returned);
   let first = s.shell.app.model.playing.to_string();
@@ -798,6 +833,15 @@ function test_a_track_follows_the_one_that_ends(): test.TestOutcome {
   let again = tune.update(tune.Model { ...tune.update(picked, tune.Repeated), repeat: tune.REPEAT_ONE, wants: [] }, tune.Finished);
   let last = tune.update(tune.Model { ...ended, wants: [] }, tune.Finished);
   return test.assert_eq([chosen, wanted(ended) + "@" + ended.current.to_string(), wanted(next), wanted(again), last.playing.to_string()].join(" | "), "load 0 | follow 1@1 | load 1 | follow 0 | false");
+}
+
+// A track that plays asks for a Beat that is shorter than the samples that
+// one Beat gives the sound, and the bars of the tuning page ask for more.
+function test_the_beat_of_a_track_that_plays(): test.TestOutcome {
+  let m = tune.update(tune.update(tune.start([]), tune.Found(song("/m/a.mp3", "A", "Ada", "Ada", "One", 2001, 3000i64, ""))), tune.Pick(0));
+  let still = tune.update(tune.Model { ...m, fresh: false, scan: [], wanted: [] }, tune.Toggle);
+  let bars = tune.update(tune.update(tune.Model { ...m, fresh: false, scan: [], wanted: [] }, tune.Settings(true)), tune.Tuning(true));
+  return test.assert_eq([tune.beat(tune.Model { ...m, fresh: false, scan: [], wanted: [] }).to_string(), tune.beat(still).to_string(), tune.beat(bars).to_string()].join(" "), "100 -1 20");
 }
 
 // The middle of the first element that shows `label`, or (0, 0).
@@ -1040,14 +1084,15 @@ function test_the_tags_of_a_song_change(): test.TestOutcome {
 function saved_with(writes: (i32) => bool, asks: bool): string {
   let tries = 0;
   let asked = 0;
-  let dev = player.Device { ...device(), write_bytes: (path: string, bytes: u8[]): bool => {
+  let clock: Cell[i64] = cell_new(0i64);
+  let dev = player.Device { ...device_at(clock), write_bytes: (path: string, bytes: u8[]): bool => {
     tries += 1;
     return writes(tries);
   }, ask_write: (path: string): bool => {
     asked += 1;
     return asks;
   } };
-  let s = sim.after(sim.start(player.wrap(tune.start(paths())), player.program(dev), test_fonts(), 1080, 2400, 2.75), 50i64);
+  let s = sim.after(sim.start(player.wrap(tune.start(paths())), timed(clock, dev), test_fonts(), 1080, 2400, 2.75), 50i64);
   s = sim.tap(sim.tap(sim.hold(s, "Morning Fern"), "Details"), "Edit tags");
   s = sim.tap(sim.type_in(s, "tag-0", "Fern Morning"), "Save");
   let waiting = s.shell.app.model.asking >= 0 && s.shell.app.model.editing >= 0;
@@ -1102,7 +1147,7 @@ function bottom_of(s: sim.Sim[player.Player, tune.Msg], key: string): Option[i32
 // the rest of the screen leaves: they stay above the title, and the bar of
 // the tools stays on the screen.
 function test_the_track_screen_fits_a_short_screen(): test.TestOutcome {
-  let s = sim.after(sim.start(player.wrap(tune.start(paths())), player.program(device()), test_fonts(), 1080, 1700, 2.75), 50i64);
+  let s = sim.after(sim.start(player.wrap(tune.start(paths())), plain(), test_fonts(), 1080, 1700, 2.75), 50i64);
   s = sim.tap(sim.tap(s, "Slow Water"), "Now playing, Slow Water");
   let t0 = top_of(s, "Slow Water");
   let record = bottom_of(s, "record").unwrap_or(-1);
@@ -1159,5 +1204,6 @@ function main(): i32 {
   r = r.it("the screen of the track fits a short screen", test_the_track_screen_fits_a_short_screen);
   r = r.it("the tags of a song change, and its file has them", test_the_tags_of_a_song_change);
   r = r.it("the person lets the app write a file of another app", test_the_person_lets_the_app_write_a_file);
+  r = r.it("a track that plays asks for ten Beats in a second", test_the_beat_of_a_track_that_plays);
   return r.finish();
 }

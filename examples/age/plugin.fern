@@ -12,6 +12,7 @@ import "./text";
 import "./tty";
 import "std/signal";
 import "std/workdir";
+import "std/process";
 
 const NAME_BYTES: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-._";
 
@@ -306,13 +307,13 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
     },
   };
   let debug = env("AGEDEBUG").unwrap_or("") == "plugin";
-  let Ok(to_plugin) = pipe() else {
+  let Ok(to_plugin) = process.new_pipe() else {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };
-  let Ok(from_plugin) = pipe() else {
+  let Ok(from_plugin) = process.new_pipe() else {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };
-  let Ok(status) = pipe() else {
+  let Ok(status) = process.new_pipe() else {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };
   signal.ignore(SIGPIPE);

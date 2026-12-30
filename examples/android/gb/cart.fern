@@ -248,7 +248,7 @@ function clock_word(g: mem.Gb): i32 {
 
 // The offset in the block of the byte of the memory of the cartridge at
 // the address `a`, or -1 when no memory is there.
-function ram_at(g: mem.Gb, a: i32): i32 {
+pub function ram_at(g: mem.Gb, a: i32): i32 {
   if mem.get(g, mem.RAM_ON) == 0 {
     return -1;
   }

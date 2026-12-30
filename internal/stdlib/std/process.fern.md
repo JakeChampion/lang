@@ -456,6 +456,12 @@ pub function reader_on(fd: i32): Result[Reader, IoError] {
   return reader_from_fd(fd);
 }
 
+// A new pipe: its reader gives the bytes that its writer takes. The two ends
+// close on `exec`.
+pub function new_pipe(): Result[Pipe, IoError] {
+  return pipe();
+}
+
 // Replaces the arguments that `args()` gives from now on. A program that runs
 // the `main` of a different program in the same process uses it.
 pub function set_arguments(argv: string[]): () {

@@ -267,3 +267,17 @@ pub function p_variant_n(type_name: string, prefix: string, n: i32): ast.Pattern
   let no_tup_pats: ast.Pattern[] = [];
   return ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: type_name, binding: prefix + "0", extra_bindings: extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: false });
 }
+
+pub const VARIANT_PAYLOAD_PREFIX: string = "__ev";
+
+// The first enum payload field has no numeric suffix.
+pub function variant_payload_name(index: i32): string {
+  if index <= 0 {
+    return VARIANT_PAYLOAD_PREFIX;
+  }
+  return VARIANT_PAYLOAD_PREFIX + util.i32_to_string(index);
+}
+
+pub function bare_field(name: string, type_name: string): ast.StructFieldDecl {
+  return ast.StructFieldDecl { name: name, type_name: type_name, fn_ret: "", fn_param_types: [], line: 0, col: 0 };
+}

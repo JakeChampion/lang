@@ -8,6 +8,8 @@ A notification goes to a channel. The person sets the sound, the vibration and t
 
 `post` shows the notification `n`, or changes the notification with the same ID. A tap on it opens the app, unless `open` is false. With an `action`, the intent of the tap has that action, which the app reads with `std/android/intents`.
 
+A notification can have up to three buttons. A tap on a button sends the action of the button to the class `service`, a @jni class of the app that extends `android.app.Service`. The native `onStartCommand` of the class reads the action with `taken` of `std/android/service`. No activity opens.
+
 The person can open the notification to read a long text. `progress` from 0 to 100 shows a progress bar, and -1 shows none. An `ongoing` notification stays until the app cancels it. `cancel` takes the notification with an ID away.
 
 From Android 13 an app shows notifications only with the permission `POST_NOTIFICATIONS`. Declare it with `-apk-permission POST_NOTIFICATIONS` or in the `[android]` table. `allowed` tells whether the app can show notifications now, and `ask` shows the dialog of that permission.
@@ -44,8 +46,10 @@ import "std/result";
 
 ```fern
 <<notes>>=
-// The importance of a channel: no sound, the default sound, and a pop-up
-// with the sound.
+// The importance of a channel: no icon in the status bar, no sound, the
+// default sound, and a pop-up with the sound.
+pub const MIN: i32 = 1;
+
 pub const LOW: i32 = 2;
 
 pub const DEFAULT: i32 = 3;
@@ -56,13 +60,17 @@ pub struct Channel { id: string, name: string, importance: i32 }
 
 // A notification. `icon` is the resource ID of a drawable for the status
 // bar, or 0 for the icon of information of the system. `action` is the
-// action of the intent of a tap, or "" for the usual start of the app.
-pub struct Note { id: i32, channel: string, title: string, text: string, progress: i32, ongoing: bool, open: bool, action: string, icon: i32 }
+// action of the intent of a tap, or "" for the usual start of the app. The
+// buttons send their actions to the Java class `service`.
+pub struct Note { id: i32, channel: string, title: string, text: string, progress: i32, ongoing: bool, open: bool, action: string, icon: i32, buttons: Button[], service: string }
+
+// A button with the text `label`.
+pub struct Button { label: string, action: string }
 
 // A notification on `channel` with no progress bar. A tap on it opens the
 // app, and the person can take it away.
 pub function note(id: i32, channel: string, title: string, text: string): Note {
-  return Note { id: id, channel: channel, title: title, text: text, progress: -1, ongoing: false, open: true, action: "", icon: 0 };
+  return Note { id: id, channel: channel, title: title, text: text, progress: -1, ongoing: false, open: true, action: "", icon: 0, buttons: [], service: "" };
 }
 
 // android.R.drawable.ic_dialog_info.
@@ -159,8 +167,26 @@ function open_intent(e: jni.Env, obj: bindings.Context, action: string): Result[
   }
   let pending = bindings.pending_intent_class(e)?;
   defer pending.release(e);
-  // FLAG_IMMUTABLE | FLAG_UPDATE_CURRENT
-  return pending.get_activity(e, obj, 0, launch, 201326592);
+  return pending.get_activity(e, obj, 0, launch, PENDING_FLAGS);
+}
+
+// FLAG_IMMUTABLE and FLAG_UPDATE_CURRENT of PendingIntent.
+const PENDING_FLAGS: i32 = 201326592;
+
+function add_buttons(e: jni.Env, obj: bindings.Context, c: bindings.Notification_BuilderClass, builder: bindings.Notification_Builder, n: Note): Result[(), jni.JavaError] {
+  let contexts = bindings.context_class(e)?;
+  defer contexts.release(e);
+  let intents = bindings.intent_class(e)?;
+  defer intents.release(e);
+  let pending = bindings.pending_intent_class(e)?;
+  defer pending.release(e);
+  let package = contexts.get_package_name(e, obj)?;
+  for b in n.buttons {
+    let intent = intents.set_class_name(e, intents.new(e, b.action)?, package, n.service)?;
+    let label = jni.checked_string(e, b.label)?;
+    c.add_action(e, builder, 0, jni.Object { ref: label.ref }, pending.get_service(e, obj, 0, intent, PENDING_FLAGS)?)?;
+  }
+  return Ok(());
 }
 
 function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder: bindings.Notification_Builder, n: Note): Result[(), jni.JavaError] {
@@ -191,6 +217,9 @@ function built(ctx: usize, e: jni.Env, obj: bindings.Context, n: Note): Result[b
   if n.open {
     let pending = open_intent(e, obj, n.action)?;
     c.set_content_intent(e, builder, pending)?;
+  }
+  if n.buttons.len() > 0 {
+    add_buttons(e, obj, c, builder, n)?;
   }
   return c.build(e, builder);
 }

@@ -501,6 +501,9 @@ function app_main(ctx: usize): usize {
   };
   let program = page.program(sys).with_effects((own p: page.Page): own page.Page => effects(p, sys)).with_system((e: android.Event): Option[page.Msg] => {
     seen(ctx, work, e);
+    if let android.Stop = e {
+      return Some(page.Away);
+    }
     return system(ctx, work.day, e);
   }).with_close((own p: page.Page): own page.Page => {
     rest(ctx, work);

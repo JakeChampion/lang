@@ -272,6 +272,23 @@ function commanded(e: jni.Env, c: bindings.Classes, service: bindings.Service, i
   return c.service.start_foreground_int_notification(e, service, NOTICE_ID, notification);
 }
 
+// The action of a button of a notification of `std/android/notify`, or ""
+// for no action. `env`, `service` and `intent` are the arguments of the
+// onStartCommand of the service that the button starts. It stops the
+// service, which has no more work. Return NOT_STICKY from onStartCommand.
+pub function taken(e: jni.Env, service: usize, intent: usize): string {
+  if intent == 0 as usize {
+    return "";
+  }
+  if let Ok(c) = bindings.service_class(e) {
+    let stopped = c.stop_self(e, bindings.Service { ref: service });
+    c.release(e);
+  }
+  return android.intent_action(e, intent);
+}
+
+pub const NOT_STICKY: i32 = bindings.SERVICE_START_NOT_STICKY;
+
 // The global references of a partial wake lock and a Wi-Fi lock. A lock
 // that is not held is 0.
 pub struct Awake { wake: jni.Global, wifi: jni.Global }
