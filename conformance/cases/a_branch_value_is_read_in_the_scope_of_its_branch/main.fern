@@ -1,0 +1,48 @@
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+// A local of one branch gives the type to an open value of the other branch.
+function lengths(c: bool): i32 {
+  let r = if (c) {
+    let q = 2i64;
+    wrap([])
+  } else {
+    let q = 3i64;
+    wrap([q])
+  };
+  return r.v.len();
+}
+
+// The local of the branch hides a local of the function with a different type.
+function hidden(c: bool): string {
+  let q = "s";
+  let r = if (c) {
+    wrap([])
+  } else {
+    let q = 3i64;
+    wrap([q])
+  };
+  return r.v.len().to_string() + q;
+}
+
+function arms(o: Option[i64]): i32 {
+  let r = match (o) {
+    Some(q) => wrap([q, q]),
+    None => wrap([]),
+  };
+  return r.v.len();
+}
+
+function main(): i32 {
+  print(lengths(true).to_string() + " " + lengths(false).to_string());
+  print(hidden(true) + " " + hidden(false));
+  print(arms(Some(4i64)).to_string() + " " + arms(None).to_string());
+  return 0;
+}

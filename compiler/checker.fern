@@ -6779,15 +6779,15 @@ function any_open_call(types: typeinfo.Type[]): bool {
 // sibling_dest is the destination that the values exprs of the types give
 // to an open call among them, when dest gives none: the type of the first
 // value that has a type of its own. It is unknown when no value needs one.
-function sibling_dest(types: typeinfo.Type[], exprs: ast.Expr[], dest: typeinfo.Type, s: Scope): typeinfo.Type {
+function sibling_dest(types: typeinfo.Type[], exprs: ast.Expr[], dest: typeinfo.Type, scopes: Scope[]): typeinfo.Type {
   let none = t_unknown("no destination");
   if (!is_unknown(dest) || exprs.len() != types.len()) {
     return none;
   }
   let open = false;
   for i in 0..types.len() {
-    if (open_join_value(exprs[i], types[i], s)) {
-      if (!direct_open_call(exprs[i], s)) {
+    if (open_join_value(exprs[i], types[i], join_scope(scopes, i))) {
+      if (!direct_open_call(exprs[i], join_scope(scopes, i))) {
         return none;
       }
       open = true;
@@ -6797,7 +6797,7 @@ function sibling_dest(types: typeinfo.Type[], exprs: ast.Expr[], dest: typeinfo.
     return none;
   }
   for i in 0..types.len() {
-    if (!is_unknown(types[i]) && !open_join_value(exprs[i], types[i], s) && typed_join_value(exprs[i], s)) {
+    if (!is_unknown(types[i]) && !open_join_value(exprs[i], types[i], join_scope(scopes, i)) && typed_join_value(exprs[i], join_scope(scopes, i))) {
       return types[i];
     }
   }
@@ -7285,17 +7285,18 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
     match (c.callee) {
       ast.ExprLambda(lm) => {
         if (lm.params.len() == 0 && lm.body.len() == 1) {
-          let bts = mx_branch_types(lm.body[0], dest, s);
+          let values = mx_branch_types(lm.body[0], dest, s);
           let arms = mx_body_result_exprs(lm.body);
-          let sibling = sibling_dest(bts, arms, dest, s);
+          let sibling = sibling_dest(values.types, arms, dest, values.scopes);
           if (!is_unknown(sibling)) {
-            bts = mx_branch_types(lm.body[0], sibling, s);
+            values = mx_branch_types(lm.body[0], sibling, s);
           }
+          let bts = values.types;
           if (any_open_call(bts)) {
             return t_unknown(OPEN_CALL);
           }
           if (bts.len() > 0) {
-            bts = mx_settle_struct_arms(bts, arms, t_unknown("no destination"), s);
+            bts = mx_settle_struct_arms(bts, arms, t_unknown("no destination"), values.scopes);
             let result = vb_arms_unified(bts, arms);
             if (!is_unknown(result)) {
               return result;
@@ -15972,8 +15973,8 @@ function mlit_joined_dest(e: ast.Expr, s: Scope): typeinfo.Type {
   }
   let key_types = mlit_column_types(keys, s);
   let value_types = mlit_column_types(values, s);
-  let key = sibling_dest(key_types, keys, t_unknown("no destination"), s);
-  let value = sibling_dest(value_types, values, t_unknown("no destination"), s);
+  let key = sibling_dest(key_types, keys, t_unknown("no destination"), [s]);
+  let value = sibling_dest(value_types, values, t_unknown("no destination"), [s]);
   if (is_unknown(key) && is_unknown(value)) {
     return key;
   }
@@ -16190,8 +16191,8 @@ function mx_e031(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], 
 
 // mx_arm_types gives each arm the type the destination or a sibling arm
 // settles it to, before the arms are compared.
-function mx_arm_types(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  let settled = mx_settle_struct_arms(types, exprs, want, s);
+function mx_arm_types(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.Type, scopes: Scope[]): typeinfo.Type[] {
+  let settled = mx_settle_struct_arms(types, exprs, want, scopes);
   if (settled.len() != exprs.len()) {
     return settled;
   }
@@ -16199,7 +16200,7 @@ function mx_arm_types(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.
   for i in 0..settled.len() {
     let t = settled[i];
     // A join does not build an array again, so a local read in it stays an integer.
-    if (array_reads_lit_local(exprs[i], s)) {
+    if (array_reads_lit_local(exprs[i], join_scope(scopes, i))) {
       for j in 0..settled.len() {
         if (j != i) {
           t = ints_beside_floats(t, settled[j]);
@@ -16294,7 +16295,7 @@ function parts_read_lit_local(parts: ast.Expr[], s: Scope): bool {
 // bind takes the type of the destination or of a sibling arm. A variant arm of
 // such literals takes the type of a sibling arm only: its destination widens it
 // in a later check.
-function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.Type, s: Scope): typeinfo.Type[] {
+function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.Type, scopes: Scope[]): typeinfo.Type[] {
   if (types.len() != exprs.len()) {
     return types;
   }
@@ -16307,7 +16308,7 @@ function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: 
   }
   let out: typeinfo.Type[] = [];
   for i in 0..types.len() {
-    out = out.append(mx_struct_arm_target(exprs[i], types[i], targets, s));
+    out = out.append(mx_struct_arm_target(exprs[i], types[i], targets, join_scope(scopes, i)));
   }
   return out;
 }
@@ -16699,7 +16700,7 @@ function block_tail_arm_type(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): t
   return t_unknown("value block tail");
 }
 
-function with_body_types(own out: typeinfo.Type[], body: ast.Stmt[], dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
+function with_body_types(own out: BranchValues, body: ast.Stmt[], dest: typeinfo.Type, s: Scope): BranchValues {
   if (!mx_branch_yields(body)) {
     return out;
   }
@@ -16713,7 +16714,8 @@ function with_body_types(own out: typeinfo.Type[], body: ast.Stmt[], dest: typei
     if let Some(inner) = nested_branch_value(r.value) {
       return with_body_types(out, inner.body, dest, lambda_body_scope(inner, cur));
     }
-    return out.append(mx_arm_result_type(r.value, dest, cur));
+    let t = mx_arm_result_type(r.value, dest, cur);
+    return BranchValues { types: out.types.append(t), scopes: out.scopes.append(cur) };
   }
   return with_branch_types(out, body[i], dest, cur);
 }
@@ -16769,13 +16771,23 @@ function nested_branch_value(e: ast.Expr): Option[ast.ExprLambda] {
   return None;
 }
 
-// mx_branch_types are the types of the values that the `if` or the `match`
-// st gives, each at the destination type dest.
-function mx_branch_types(st: ast.Stmt, dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  return with_branch_types([], st, dest, s);
+// The values that the branches of an `if` or a `match` give: the type of each
+// value and the scope at it, with the locals of its branch.
+struct BranchValues { types: typeinfo.Type[], scopes: Scope[] }
+
+// join_scope is the scope of the value i of a join. The values share a scope
+// when scopes has one entry.
+function join_scope(scopes: Scope[], i: i32): Scope {
+  return if (scopes.len() == 1) { scopes[0] } else { scopes[i] };
 }
 
-function with_branch_types(own out: typeinfo.Type[], st: ast.Stmt, dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
+// mx_branch_types are the types of the values that the `if` or the `match`
+// st gives, each at the destination type dest.
+function mx_branch_types(st: ast.Stmt, dest: typeinfo.Type, s: Scope): BranchValues {
+  return with_branch_types(BranchValues { types: [], scopes: [] }, st, dest, s);
+}
+
+function with_branch_types(own out: BranchValues, st: ast.Stmt, dest: typeinfo.Type, s: Scope): BranchValues {
   match (st) {
     ast.StmtIf(f) => {
       return with_body_types(with_body_types(out, f.then_body, dest, s), f.else_body, dest, s);
@@ -16844,13 +16856,14 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
     match (lm.body[0]) {
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, s);
-        let mts = mx_branch_types(lm.body[0], want, s);
+        let values = mx_branch_types(lm.body[0], want, s);
+        let mts = values.types;
         let enum_match = false;
         if let typeinfo.TypeUnion(_) = whole {
           enum_match = true;
         }
-        let settled = mx_arm_types(mts, arms, want, s);
-        out = util.append_diags(out, mx_sibling_ranges(mts, settled, arms, want, s));
+        let settled = mx_arm_types(mts, arms, want, values.scopes);
+        out = util.append_diags(out, mx_sibling_ranges(mts, settled, arms, want, values.scopes));
         if (!enum_match) {
           for one in mx_each_bad(mx_fold_arms(settled, arms, unions, enums, false, true)) {
             let bad = arms[one.bad_index];
@@ -16863,9 +16876,10 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         out = util.append_diags(out, vb_pinned_ranges(mts, arms, s));
       },
       ast.StmtIf(f) => {
-        let fts = mx_branch_types(lm.body[0], want, s);
-        let settled = mx_arm_types(fts, arms, want, s);
-        out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, s));
+        let values = mx_branch_types(lm.body[0], want, s);
+        let fts = values.types;
+        let settled = mx_arm_types(fts, arms, want, values.scopes);
+        out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, values.scopes));
         if (lm.origin == ast.ORIGIN_IF_EXPR && f.sugar.lits.len() == 0) {
           out = util.append_diags(out, mx_if_chain_fold(f, settled, arms, 0, c.line, c.col, false, unions, enums).diags);
         } else {
@@ -16944,12 +16958,13 @@ function mx_branch_fold(body: ast.Stmt[], types: typeinfo.Type[], exprs: ast.Exp
 // mx_sibling_ranges checks the literals of each arm that takes the type of a
 // sibling arm, as `Box { v: 300 }` beside `Box { v: 1 as u8 }`. A destination
 // checks the arms itself.
-function mx_sibling_ranges(types: typeinfo.Type[], settled: typeinfo.Type[], arms: ast.Expr[], want: typeinfo.Type, s: Scope): util.Diag[] {
+function mx_sibling_ranges(types: typeinfo.Type[], settled: typeinfo.Type[], arms: ast.Expr[], want: typeinfo.Type, scopes: Scope[]): util.Diag[] {
   let out: util.Diag[] = [];
   if (!is_unknown(want) || types.len() != settled.len() || types.len() != arms.len()) {
     return out;
   }
   for i in 0..arms.len() {
+    let s = join_scope(scopes, i);
     out = util.append_diags(out, local_float_clash(arms[i], types[i], settled[i], s));
     if (!type_eq(types[i], settled[i])) {
       out = util.append_diags(out, dest_value_diags(arms[i], settled[i], s));
@@ -16966,7 +16981,7 @@ function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Typ
     types = types.append(store.t);
     exprs = exprs.append(store.e);
   }
-  let settled = mx_arm_types(types, exprs, want, s);
+  let settled = mx_arm_types(types, exprs, want, [s]);
   let fold = mx_fold_arms(settled, exprs, unions, enums, false, true);
   let out: util.Diag[] = [];
   for one in mx_each_bad(fold) {
@@ -19895,7 +19910,7 @@ function arms_differ(arms: ast.Expr[], bs: Scope): bool {
   for arm in arms {
     types = types.append(check_expr(arm, bs));
   }
-  return !vb_arms_fold(mx_settle_struct_arms(types, arms, t_unknown("no destination"), bs), arms, bs).ok;
+  return !vb_arms_fold(mx_settle_struct_arms(types, arms, t_unknown("no destination"), [bs]), arms, bs).ok;
 }
 
 function vb_numeric_recovery(body: ast.Stmt[], want: typeinfo.Type, s: Scope): bool {
@@ -23337,7 +23352,7 @@ function open_struct_mix(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Dia
     return out;
   }
   let no_enums: ast.EnumDecl[] = [];
-  let settled = mx_arm_types(types, a.elements, t_unknown("no element destination"), s);
+  let settled = mx_arm_types(types, a.elements, t_unknown("no element destination"), [s]);
   let fold = mx_fold_arms(settled, a.elements, s.unions.unions, no_enums, false, false);
   if (!fold.ok) {
     let bad = a.elements[fold.bad_index];
@@ -50385,7 +50400,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         for element in a.elements {
           ta = ta.append(check_expr(element, s));
         }
-        let sibling = sibling_dest(ta, a.elements, t_unknown("no destination"), s);
+        let sibling = sibling_dest(ta, a.elements, t_unknown("no destination"), [s]);
         if (!is_unknown(sibling)) {
           na = stamped_elements(na, settled_literal_parts(sibling), s);
         }
@@ -52012,7 +52027,7 @@ function vb_local_result_type(body: ast.Stmt[], name: string, dest: typeinfo.Typ
     types = types.append(store.t);
     exprs = exprs.append(store.e);
   }
-  let sibling = sibling_dest(types, exprs, dest, s);
+  let sibling = sibling_dest(types, exprs, dest, [s]);
   if (!is_unknown(sibling)) {
     return vb_local_result_type(body, name, sibling, s);
   }
@@ -52022,7 +52037,7 @@ function vb_local_result_type(body: ast.Stmt[], name: string, dest: typeinfo.Typ
   if (types.len() < 2) {
     return t;
   }
-  let fold = vb_arms_fold(mx_settle_struct_arms(types, exprs, t_unknown("no destination"), s), exprs, s);
+  let fold = vb_arms_fold(mx_settle_struct_arms(types, exprs, t_unknown("no destination"), [s]), exprs, s);
   if (is_unknown(fold.acc.t)) {
     return t;
   }
