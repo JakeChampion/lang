@@ -55493,6 +55493,9 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
         fk = lit_call_result_key(e, s);
       }
       if fk < 0 {
+        fk = lit_open_tail_id(e, s);
+      }
+      if fk < 0 {
         return (false, ids);
       }
       return (true, ids.append(fk));
@@ -55504,6 +55507,9 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
       let ek = lit_element_id(e, s);
       if ek < 0 {
         ek = lit_call_result_key(e, s);
+      }
+      if ek < 0 {
+        ek = lit_open_tail_id(e, s);
       }
       if ek < 0 {
         return (false, ids);
@@ -55532,6 +55538,9 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
         return lit_branch_tree(e, s, ids);
       }
       let ck = lit_call_result_id(c, s);
+      if ck < 0 {
+        ck = lit_open_tail_id(e, s);
+      }
       if ck >= 0 {
         return (true, ids.append(ck));
       }
@@ -56853,27 +56862,32 @@ function lit_seed_block_locals(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 // block_binds_number is true when a branch of a value block binds a local
 // and each value of the block can be a number tree.
 function block_binds_number(body: ast.Stmt[]): bool {
-  return block_binds_local(body) && mx_body_result_exprs(body).all(number_tree_shape);
+  return block_binds_local(body) && mx_body_result_exprs(body).all((v: ast.Expr) => number_tree_shape(v, true));
 }
 
-function number_tree_shape(e: ast.Expr): bool {
+// number_tree_shape is true when e can be a number tree. With calls, the
+// result of a call that is not a value block can be a leaf.
+function number_tree_shape(e: ast.Expr, calls: bool): bool {
   if let ast.ExprUnary(u) = e {
-    return number_tree_shape(u.operand);
+    return number_tree_shape(u.operand, calls);
   }
   if let ast.ExprBinary(b) = e {
-    return number_tree_shape(b.left) && number_tree_shape(b.right);
+    return number_tree_shape(b.left, calls) && number_tree_shape(b.right, calls);
   }
   if let ast.ExprCall(c) = e {
-    return ast.is_value_block(c) && mx_body_result_exprs(ast.vb_body(c)).all(number_tree_shape);
+    if !ast.is_value_block(c) {
+      return calls;
+    }
+    return mx_body_result_exprs(ast.vb_body(c)).all((v: ast.Expr) => number_tree_shape(v, calls));
   }
   if let ast.ExprIdent(_) = e {
     return true;
   }
   if let ast.ExprFieldAccess(fa) = e {
-    return number_tree_shape(fa.obj);
+    return number_tree_shape(fa.obj, calls);
   }
   if let ast.ExprIndex(ix) = e {
-    return number_tree_shape(ix.array);
+    return number_tree_shape(ix.array, calls);
   }
   return int_literal_tree(e) || float_literal_tree(e);
 }
@@ -56900,7 +56914,7 @@ function block_binds_local(body: ast.Stmt[]): bool {
       return true;
     }
     if let ast.StmtReturn(r) = stmt {
-      if tree_binds_local(r.value) {
+      if lit_reads_call(r.value) || tree_binds_local(r.value) {
         return true;
       }
     }
@@ -57324,7 +57338,7 @@ function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_walkable(body: ast.Stmt[]): bool {
-  if body.len() == 0 || !mx_branch_yields(body) || value_local_body(body) && !value_tails(body).all(number_tree_shape) {
+  if body.len() == 0 || !mx_branch_yields(body) || value_local_body(body) && !value_tails(body).all((v: ast.Expr) => number_tree_shape(v, false)) {
     return false;
   }
   let last = body[body.len() - 1];
@@ -57351,6 +57365,48 @@ function lit_walkable(body: ast.Stmt[]): bool {
   return false;
 }
 
+// lit_open_tail gives a literal group to a tail that is the result of a
+// generic call of literals, or a field or an element of that result, such as
+// `two((3, 4), (1, 2)).0`.
+function lit_open_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if !lit_reads_call(e) || expr_line(e) == 0 {
+    return st;
+  }
+  let g = -1;
+  let out = st;
+  if lit_field_or_index(e) {
+    let (t, next, found) = lit_call_or_field_local(e, s, lit_open_call_parts(e, s, st));
+    if !found || lit_id(t) < 0 {
+      return st;
+    }
+    out = next;
+    g = lit_id(t);
+  } else {
+    let (seed, ids, next) = lit_seed(e, s, st);
+    if !seed {
+      return st;
+    }
+    g = next.parent.len();
+    out = lit_call_literals(e, s, lit_new(next, lit_no_binding()), g);
+    if lit_float_group(out, ids) || value_leaf_any(e, (x: ast.Expr) => lit_float_leaf(x, s)) {
+      out = LitInfer { ...out, width: out.width.with(g, LIT_FLOAT_LITERAL_WIDTH) };
+    }
+    out = lit_link(out, ids.append(g));
+  }
+  return out.with_lit_place(LitPlace { site: lit_call_result_site(e), held: lit_marker(g), settles: false });
+}
+
+// lit_open_tail_id is the group that lit_open_tail gave to e, or -1.
+function lit_open_tail_id(e: ast.Expr, s: Scope): i32 {
+  if s.lit_places.len() == 0 {
+    return -1;
+  }
+  let Some(held) = lit_place_at(lit_call_result_site(e), s) else {
+    return -1;
+  };
+  return lit_id(held);
+}
+
 function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, bool) {
   let cur = s;
   let out = st;
@@ -57365,6 +57421,7 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, boo
       return (st, false);
     }
     let tails = out.tails.append(lit_tail_at(r));
+    out = lit_open_tail(r.value, cur, out);
     let recorded = LitInfer { ...out, tails: tails, tail_at: out.tail_at.with_last_position(tails), tail_scopes: out.tail_scopes.append(cur) };
     return (lit_seed_block_locals(r.value, cur, lit_walk_value(r.value, cur, recorded)), true);
   }

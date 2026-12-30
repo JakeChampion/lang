@@ -1,0 +1,22 @@
+// A block that gives the result of a generic call of literals is a literal, so
+// it takes the type of the value beside it.
+import "std/option";
+
+function two[T](x: T, y: T): T {
+  return y;
+}
+
+function main(): i32 {
+  let c = args().len() >= 0;
+  print((if c { Some(3).unwrap_or(1) } else { 2 }) + 5000000000);
+  print((if c { let t = 3; two(4, t) } else { 2 }) + 5000000000);
+  print((if c { two((3, 4), (5, 2)).0 } else { 2 }) + 5000000000);
+  print((if c { let t = Some((6, 4)); t.unwrap_or((1, 2)).0 } else { 2 }) + 5000000000);
+  let r = [if c { let t = Some(7); t.unwrap_or(1) } else { 2 }, 5000000000];
+  print(r[0] + r[1]);
+  let z = if c { let t = Some((8, 4)); t.unwrap_or((1, 2)).0 } else { 2 };
+  print(z + 5000000000);
+  print((if c { two(1, 200) } else { 2 }) + 55u8);
+  print((if c { two(1, 9) } else { 2 }) + 1);
+  return 0;
+}
