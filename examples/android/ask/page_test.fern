@@ -1798,10 +1798,14 @@ function test_a_conversation_by_voice(): test.TestOutcome {
   s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
   s = stepped(sim.send(stepped(sim.tap(s, page.HANDS_END_LABEL), 3), page.Deaf), 2);
   let tapped = [s.shell.app.hands.to_string(), sim.shows(s, page.HANDS_LABEL).to_string()];
+  s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
+  let heard = s.shell.app.hands;
+  s = stepped(sim.send(s, page.Away), 3);
+  let away = [heard.to_string(), s.shell.app.hands.to_string(), s.shell.app.note];
   s = sim.event(s, android.Destroy);
   let all = read_file(log).unwrap_or("");
   let calls = [all.split("say Fast Paris.").len().to_string(), all.contains("hush").to_string(), all.starts_with("listen\n").to_string()];
-  let got = [on.join("|"), first.join("|"), echo, barged.join("|"), second.join("|"), third.join("|"), once.join("|"), quiet.join("|"), bye.join("|"), tapped.join("|"), calls.join("|")];
+  let got = [on.join("|"), first.join("|"), echo, barged.join("|"), second.join("|"), third.join("|"), once.join("|"), quiet.join("|"), bye.join("|"), tapped.join("|"), calls.join("|"), away.join("|")];
   let want = [
     "true|true|true|" + page.NOTE_HANDS + "|true|false",
     question + "|Fast Paris.||true|true",
@@ -1814,6 +1818,7 @@ function test_a_conversation_by_voice(): test.TestOutcome {
     "false|" + page.NOTE_HANDS_ENDED + "|2",
     "false|true",
     "4|true|true",
+    "true|false|" + page.NOTE_HANDS_ENDED,
   ];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
