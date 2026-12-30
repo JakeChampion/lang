@@ -60,6 +60,8 @@ struct App {
   node: node.Node,
   mic: audio.Stream,
   spk: audio.Stream,
+  // True while the speaker stream runs.
+  playing: bool,
   capturing: bool,
   up: pcm.Resampler,
   down: pcm.Resampler,
@@ -304,7 +306,6 @@ function app_main(ctx: usize): usize {
     },
   };
   let spk: audio.Stream = audio.playback(voice.RATE);
-  let started: bool = spk.start();
   let (sock, port) = open_socket();
   let notice = "";
   let fd: i32 = -1;
@@ -313,13 +314,12 @@ function app_main(ctx: usize): usize {
   } else {
     notice = "no network: cannot open UDP on port " + lan.PORT.to_string() + " or " + lan.SECOND_PORT.to_string();
   }
-  android.keep_screen_on(ctx, true);
   let mode: modes.Mode = load_mode(dir);
   let server: string = load_server(dir);
   let n: node.Node = fresh_node(notice, id_seed, pins, lan.ROLE_ANY);
   log.warn("walkie: identity " + hex.encode(node.identity_key(n).take(4)) + ", " + pins.len().to_string() + " known phones");
   log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate.to_string() + ", mode " + modes.name(mode) + ", server " + server);
-  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false, watched: false };
+  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, playing: false, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false, watched: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), wait_ms);
   shut(last);
   return 0 as usize;
@@ -1141,9 +1141,8 @@ function rerouted(own s: App, now: i64): App {
   if t.spk.disconnected() {
     t.spk.close();
     let spk: audio.Stream = audio.playback(voice.RATE);
-    let started: bool = spk.start();
     log.info("walkie: new speaker, rate " + spk.rate.to_string());
-    t = App { ...t, spk: spk, down: pcm.resampler(voice.RATE, spk.rate), queue: [] };
+    t = App { ...t, spk: spk, playing: false, down: pcm.resampler(voice.RATE, spk.rate), queue: [] };
   }
   if !t.mic.disconnected() {
     return t;
@@ -1237,13 +1236,20 @@ function flush(own s: App): App {
     }
     down = d2;
   }
+  let playing = pace.speaker(s.playing, queue.len() > 0, n.heard_at, now_ms());
+  if playing && !s.playing {
+    let started: bool = s.spk.start();
+  }
   if queue.len() > 0 {
     queue = pcm.unplayed(queue, s.spk.write(queue, 0), s.spk.rate * 3 / 10);
+  }
+  if !playing && s.playing {
+    s.spk.stop();
   }
   for l in n.logs {
     log.info("walkie: " + l);
   }
-  return App { ...s, down: down, queue: queue, node: node.drained(n) };
+  return App { ...s, playing: playing, down: down, queue: queue, node: node.drained(n) };
 }
 
 // A beacon goes to each address on each walkie port.

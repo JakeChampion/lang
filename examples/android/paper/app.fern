@@ -931,27 +931,33 @@ function no_list(): bindings.List {
 // Presses a button of the settings app in the window that shows: with no
 // `name`, the first button of the dialog that asks, and else the button
 // `label` of the App info page that shows the app `name`. It presses
-// nothing in a window of an app other than `host`.
-function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string, name: string, label: string): i32 {
+// nothing in a window of an app other than `host`. The text of the result
+// says what the window showed, for the log.
+function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string, name: string, label: string): (i32, string) {
   let root = value_or(j.accessibility_service.get_root_in_active_window(e, bindings.AccessibilityService { ref: service }), no_node());
   if root.is_null() {
-    return control.PRESS_NONE;
+    return (control.PRESS_NONE, "no window");
   }
   let out = control.PRESS_NONE;
-  if text_of(e, j, j.accessibility_node_info.get_package_name(e, root)) == host {
+  let saw = text_of(e, j, j.accessibility_node_info.get_package_name(e, root));
+  if saw == host {
+    saw = "no button";
     if name.len() == 0 {
       out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_view_id(e, root, "android:id/button1"), no_list()), "");
     } else {
       let named = value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, name), no_list());
       let shown = !named.is_null() && value_or(j.list.size(e, named), 0) > 0;
       drop(e, named.local());
+      if !shown {
+        saw = "no name " + name;
+      }
       if shown {
         out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, label), no_list()), label);
       }
     }
   }
   drop(e, root.local());
-  return out;
+  return (out, if out == control.PRESS_NONE { saw } else { "" });
 }
 
 // Asks the UI thread to press a button for `pkg`: "Force stop" for the
@@ -1016,6 +1022,7 @@ pub function press_run(env: jni.Env, thiz: usize): () {
     return;
   }
   let out = control.PRESS_NONE;
+  let saw = "no service";
   // Only a Context has the class loader of the app, and the task is none.
   let activity = android.live_activity(env);
   let obj = 0 as usize;
@@ -1030,13 +1037,15 @@ pub function press_run(env: jni.Env, thiz: usize): () {
     jni.delete_local_class(env, class);
     if service != 0 as usize {
       if let Ok(j) = bindings.classes(env) {
-        out = press_in(env, j, service, parts[3].to_owned(), parts[4].to_owned(), parts[5].to_owned());
+        let (pressed, window) = press_in(env, j, service, parts[3].to_owned(), parts[4].to_owned(), parts[5].to_owned());
+        out = pressed;
+        saw = window;
         j.release(env);
       }
     }
   }
   let cleared = failed(env);
-  log.info("paper: stop " + parts[1] + " " + parts[2] + " " + out.to_string());
+  log.info("paper: stop " + parts[1] + " " + parts[2] + " " + out.to_string() + (if out == control.PRESS_NONE { " " + saw } else { "" }));
   let sent = android.tell(env, control.KIND_PRESS, (parts[0].len() << 8 | out) as usize);
 }
 

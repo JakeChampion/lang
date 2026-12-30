@@ -19,3 +19,16 @@ pub function wait(watched: bool, busy: bool, heard_at: i64, now: i64): i32 {
   }
   return IDLE_MS;
 }
+
+// How long after the last voice frame the speaker stream stays started.
+pub const SPEAKER_MS: i64 = 3000i64;
+
+// Whether the speaker stream runs. `running` is true while it runs now,
+// and `queued` is true while samples wait for it. A stream that runs with
+// no sound keeps the sound output of the phone awake.
+pub function speaker(running: bool, queued: bool, heard_at: i64, now: i64): bool {
+  if queued {
+    return true;
+  }
+  return running && heard_at > 0i64 && now - heard_at < SPEAKER_MS;
+}

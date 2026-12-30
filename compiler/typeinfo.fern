@@ -1153,16 +1153,22 @@ pub function lossless_widen(from: Type, to: Type): bool {
   return false;
 }
 
-// The common signed type for fixed integers with different signedness.
-// A u64 has no signed integer destination that preserves every value.
+// The smallest type that holds both of two fixed integers of different
+// signedness. A u64 and a signed integer have no such type.
 pub function mixed_integer_join(left: Type, right: Type): Type {
   if let TypeI32(a) = left {
     if let TypeI32(b) = right {
       if fixed_integer(a) && fixed_integer(b) && a.unsigned != b.unsigned {
-        let width = signed_join_width(a, b);
-        let target: Type = TypeI32(TypeI32 { is_char: false, width: width, unsigned: false, polymorphic: false });
-        if fits_signed_join(a, left, width, target) && fits_signed_join(b, right, width, target) {
-          return target;
+        if integer_widens(a, b) {
+          return right;
+        }
+        if integer_widens(b, a) {
+          return left;
+        }
+        // The unsigned type is now at least as wide as the signed one.
+        let unsigned_width = if a.unsigned { a.width } else { b.width };
+        if unsigned_width < 64 {
+          return TypeI32(TypeI32 { is_char: false, width: if unsigned_width < 32 { 32 } else { 64 }, unsigned: false, polymorphic: false });
         }
       }
     }
@@ -1172,17 +1178,6 @@ pub function mixed_integer_join(left: Type, right: Type): Type {
 
 function fixed_integer(t: TypeI32): bool {
   return !t.is_char && !t.polymorphic && t.width > 0;
-}
-
-function signed_join_width(a: TypeI32, b: TypeI32): i32 {
-  if a.width > 32 || b.width > 32 || a.unsigned && a.width == 32 || b.unsigned && b.width == 32 {
-    return 64;
-  }
-  return 32;
-}
-
-function fits_signed_join(t: TypeI32, from: Type, width: i32, target: Type): bool {
-  return !t.unsigned && t.width == width || lossless_widen(from, target);
 }
 
 function integer_widens(a: TypeI32, b: TypeI32): bool {

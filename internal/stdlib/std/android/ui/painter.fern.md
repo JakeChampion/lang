@@ -14,7 +14,7 @@ A label draws from a glyph atlas. A new label costs only the glyphs that the atl
 
 `present_new` draws nothing while the window shows the same frame, so an app can ask for a frame when it does not know that something changed. `with_size`, `attach` and each other way to draw make the next frame new.
 
-When the images hold more than 96 MB, `present` frees each image that the frame did not draw.
+When the images hold more than 96 MB, `present` frees each image of a node that the frame did not show. `trim` frees each image and each glyph, for an app that the system asks for memory.
 
 On a device that gives no OpenGL ES 2 context, `attached` stays false. `present_cpu` then draws the nodes on the pixels of the window with the CPU.
 
@@ -138,6 +138,21 @@ pub function close(p: Painter): Painter {
   return forget(p);
 }
 
+// The painter with no image and no glyph, on the GPU or in its cache. The
+// next frame makes the ones that it draws. An app whose screen does not
+// show gives the memory back in this way.
+pub function trim(p: Painter): Painter {
+  if p.canvas.is_none() {
+    return Painter { ...p, cache: text.new_cache() };
+  }
+  for e in p.images.entries() {
+    let (_, img) = e;
+    gl.free(img.t);
+  }
+  gl.free_atlas(p.atlas);
+  return Painter { ...p, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), cache: text.new_cache(), shown: 0 as u64 };
+}
+
 // The painter with no canvas and no images, which it does not free: the
 // device lost them with the context.
 function forget(p: Painter): Painter {
@@ -213,7 +228,8 @@ pub function present_over(own p: Painter, passes: scene.Pass[], background: i32,
   under(c);
   for pass in passes {
     if pass.alpha < 1.0 {
-      c.begin_layer();
+      c = c.begin_layer();
+      q = Painter { ...q, canvas: Some(c) };
       q = draw_nodes(q, c, pass.nodes, 0);
       c.end_layer();
       c.draw_layer(0, pass.dy, pass.alpha);
@@ -275,14 +291,20 @@ function draw_nodes(own p: Painter, c: gl.Canvas, ns: scene.Node[], dy: i32): Pa
   return q;
 }
 
-function draw_node(own p: Painter, c0: gl.Canvas, n: scene.Node, dy: i32): Painter {
+// A part of node `n`, moved down `dy` rows, is inside its clip rows, its
+// clip columns and the window.
+function shows(p: Painter, n: scene.Node, dy: i32): bool {
   let clip0 = n.clip0 + dy;
   let clip1 = n.clip1 + dy;
   let pad = scene.margin(n);
   if n.y + dy + n.h + pad <= clip0.max(0) || n.y + dy - pad >= clip1.min(p.h) {
-    return p;
+    return false;
   }
-  if n.x + n.w + pad <= n.left.max(0) || n.x - pad >= n.right.min(p.w) {
+  return n.x + n.w + pad > n.left.max(0) && n.x - pad < n.right.min(p.w);
+}
+
+function draw_node(own p: Painter, c0: gl.Canvas, n: scene.Node, dy: i32): Painter {
+  if !shows(p, n, dy) {
     return p;
   }
   let c = c0.columns(n.left, n.right);
@@ -402,23 +424,28 @@ function keep(own p: Painter, key: string, img: Image): Painter {
   return Painter { ...p, images: p.images.insert(key, img), bytes: p.bytes + size };
 }
 
-// When the images pass the budget, frees each one that the passes do not
-// draw.
+// When the images pass the budget, frees each one of a node that the
+// passes do not show. The images of one pixel and of the color glyphs stay:
+// they are small, and no node has their keys.
 function evict(own p: Painter, passes: scene.Pass[]): Painter {
   if p.bytes <= BUDGET {
     return p;
   }
   let used: Map[string, bool] = map_new(256);
   for pass in passes {
+    // A pass with an alpha draws in a layer, and then moves down.
+    let dy = if pass.alpha < 1.0 { 0 } else { pass.dy };
     for n in pass.nodes {
-      used = used.insert(scene.paint_key(n), true);
+      if shows(p, n, dy) {
+        used = used.insert(scene.paint_key(n), true);
+      }
     }
   }
   let kept: Map[string, Image] = map_new(256);
   let bytes = 0i64;
   for e in p.images.entries() {
     let (key, img) = e;
-    if used.get(key).is_some() || key.starts_with("solid|") {
+    if used.get(key).is_some() || key.starts_with("solid|") || key.starts_with("glyph|") {
       kept = kept.insert(key, img);
       bytes += img.t.width as i64 * (img.t.height as i64) * 4i64;
     } else {

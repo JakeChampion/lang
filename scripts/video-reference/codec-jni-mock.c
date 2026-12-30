@@ -88,7 +88,7 @@ static uint8_t boolean_call(void *env, Object *obj, void *method, Value *args) {
         if (mode == 2 && obj->id == 0) { pending = 1; return 0; }
         return !(mode == 1 && obj->id == 0);
     case IS_HARDWARE: hardware_queries++; return obj->id == 0 || obj->id == 2;
-    case IS_SOFTWARE: hardware_queries++; return obj->id == 1 || obj->id == 3 || obj->id == 4;
+    case IS_SOFTWARE: hardware_queries++; return obj->id == 1 || obj->id == 3 || obj->id == 4 || (mode == 8 && obj->id == 5);
     case IS_VENDOR: hardware_queries++; return obj->id == 0 || obj->id == 2;
     case IS_ALIAS: hardware_queries++; return obj->id == 4;
     case IS_FEATURE: assert(obj->kind == CAPS && !strcmp(((Object *)args[0].l)->text,"low-latency")); return obj->id == 1;

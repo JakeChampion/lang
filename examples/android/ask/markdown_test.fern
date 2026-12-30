@@ -118,6 +118,20 @@ function test_spoken(): test.TestOutcome {
   return test.assert_eq(got, "The fern\nA fern is a plant. It has fronds.\none link\ntwo\nThe end.");
 }
 
+// A text that stays the same is parsed one time. A text that changes, and
+// a text with a new number, are parsed.
+function test_forms_parse_a_text_one_time(): test.TestOutcome {
+  let f = markdown.forms();
+  let first = f.at(2, "# One").len();
+  let again = f.at(2, "# One").len();
+  let once = f.parsed.get();
+  let grown = f.at(2, "# One\n\ntwo").len();
+  let other = f.at(0, "three").len();
+  let kept = f.at(2, "# One\n\ntwo").len() + f.at(0, "three").len() + f.at(1, "").len();
+  let got = [first, again, once, grown, other, kept, f.parsed.get()];
+  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "1 1 1 2 1 3 3");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/markdown");
   r = r.it("the spans of a line", test_spans);
@@ -126,5 +140,6 @@ function main(): i32 {
   r = r.it("blocks that are odd or not complete", test_odd_blocks);
   r = r.it("a table has a header and rows of the same width", test_tables);
   r = r.it("the words of a text for a voice", test_spoken);
+  r = r.it("the forms of a page parse a text one time", test_forms_parse_a_text_one_time);
   return r.finish();
 }

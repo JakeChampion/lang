@@ -819,6 +819,21 @@ function test_force_stop(): test.TestOutcome {
   );
 }
 
+// The run asks the UI thread again only after the time of a poll, and not
+// at each event.
+function test_force_stop_pace(): test.TestOutcome {
+  let dir = made_dir("stop-pace", "", "");
+  let service = write_file(dir + "/service", "1");
+  let absent = write_file(dir + "/absent", "com.android.chrome");
+  let r = ticks(tap(long_at(walled(opened(dir)), W / 2, 1300), "stop-all"), 120);
+  r = at(r, 1, android.Tick);
+  let soon = testkit.read_text(dir + "/answer").len();
+  r = at(r, 120, android.Tick);
+  let later = testkit.read_text(dir + "/answer").len();
+  control.close(r.s);
+  return test.assert_eq(soon.to_string() + " " + (later > 0).to_string(), "0 true");
+}
+
 // A touch on Paper ends a run.
 function test_force_stop_cancel(): test.TestOutcome {
   let dir = made_dir("stop-cancel", "", "");
@@ -865,6 +880,7 @@ function main(): i32 {
   r = r.it("the rotate setting lets the screen turn", test_rotate_setting);
   r = r.it("a hidden app asks for no frame and sleeps", test_hidden_app_sleeps);
   r = r.it("force stop other apps presses the buttons of the settings app", test_force_stop);
+  r = r.it("a force stop run asks again after the time of a poll", test_force_stop_pace);
   r = r.it("a touch on Paper ends a force stop run", test_force_stop_cancel);
   return r.finish();
 }

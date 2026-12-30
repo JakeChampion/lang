@@ -103,6 +103,10 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl
     attach: (p: painter.Painter, window: usize): painter.Painter => p,
     detach: (p: painter.Painter): painter.Painter => p,
     close: (p: painter.Painter): painter.Painter => p,
+    trim: (p: painter.Painter): painter.Painter => {
+      notes.put("trims", notes.get("trims") + "t");
+      return p;
+    },
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => p,
     publish: (items: android.AccessItem[]): () => {
       notes.put("spoken", said(items));
@@ -588,6 +592,11 @@ pub function frames_asked[S, M](s: Sim[S, M]): i32 {
 // accessibility service.
 pub function published[S, M](s: Sim[S, M]): i32 {
   return s.notes.get("published").len();
+}
+
+// The number of times that the shell freed the images of its painter.
+pub function trimmed[S, M](s: Sim[S, M]): i32 {
+  return s.notes.get("trims").len();
 }
 
 // The program closed the app.
