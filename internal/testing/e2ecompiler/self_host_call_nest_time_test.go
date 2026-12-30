@@ -29,12 +29,12 @@ function two[M](a: El[M], b: El[M]): El[M] { return a; }
 function (e: El[M]) wide(): El[M] { return e; }
 enum Msg { A, B }
 `
-	// Four functions hold the nest, so the time of the nests is well above
+	// Sixteen functions hold the nest, so the time of the nests is well above
 	// the noise of the machine.
 	program := func(nest string) string {
 		var b strings.Builder
 		b.WriteString(header)
-		for i := range 4 {
+		for i := range 16 {
 			fmt.Fprintf(&b, "function view%d(c: i32): El[Msg] { return %s; }\n", i, nest)
 		}
 		b.WriteString("function main(): i32 { return view0(1).n; }\n")
