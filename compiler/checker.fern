@@ -60533,7 +60533,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   let demand = false;
   let ks = lit_keyed(s, out);
   for arg in c.args {
-    demand = demand || lit_arg_reads(arg, ks) || gcall_of(arg, t_unknown("open"), s).2 || lit_call_place(arg, s) || lit_holds_open_call(arg, s);
+    demand = demand || lit_arg_reads(arg, ks) || gcall_of(arg, t_unknown("open"), s).2 || lit_call_place(arg, s) || lit_holds_open_call(arg, s) || lit_marked_method(arg, s);
   }
   out = lit_typed_lambda_results(c, ks, out);
   let pts: typeinfo.Type[] = [];
