@@ -4584,6 +4584,14 @@ pub function timeout(s: App, now: i64): i32 {
     if (s.play.paused) {
       return clamp((s.play.reported_at + REPORT_MS - now) as i32, 1, REPORT_MS as i32);
     }
+    // Music with the app not shown has no overlay to keep up to date.
+    if (!s.shown && audio(s.play)) {
+      let next = s.play.reported_at + REPORT_MS;
+      if (s.sleep_at > 0i64 && s.sleep_at < next) {
+        next = s.sleep_at;
+      }
+      return clamp((next - now) as i32, 1, REPORT_MS as i32);
+    }
     return 500;
   }
   let held = hold_from(s);
