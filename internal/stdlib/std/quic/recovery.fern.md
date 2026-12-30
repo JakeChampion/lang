@@ -20,19 +20,19 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<dependencies 2>>
 
-<<3 pub const INITIAL: i32>>
+<<3 pub enum PacketSpace>>
 
 <<4 pub function new(max_datagram: i32, server: bool): Recovery>>
 
-<<6 pub function (r: Recovery) on_ack(space: i32, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent:...>>
+<<6 pub function (r: Recovery) on_ack(space: PacketSpace, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent:...>>
 
 <<7 function __acked_of(sent: Sent[], ack: frames.Ack): Sent[]>>
 
 <<8 function (r: Recovery) __on_lost(lost: Sent[], now: i64): Recovery>>
 
-<<9 pub function (r: Recovery) pto(space: i32): time.Duration>>
+<<9 pub function (r: Recovery) pto(space: PacketSpace): time.Duration>>
 
-<<10 function (r: Recovery) __earliest_loss(): (i64, i32)>>
+<<10 struct Due>>
 
 <<11 pub function (r: Recovery) on_timeout(now: time.Instant): Recovery>>
 ```
@@ -48,21 +48,41 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "core/cmp";
 import "std/quic/frames";
 import "std/array";
 import "std/i64";
 import "std/time";
 ```
 
-### `3 pub const INITIAL: i32`
+### `3 pub enum PacketSpace`
 
 ```fern
-<<3 pub const INITIAL: i32>>=
-pub const INITIAL: i32 = 0;
+<<3 pub enum PacketSpace>>=
+// A packet number space (RFC 9000 section 12.3). The packets of 0-RTT and of
+// 1-RTT data count in one space.
+@derive(cmp.Eq)
+pub enum PacketSpace { InitialSpace, HandshakeSpace, ApplicationSpace }
 
-pub const HANDSHAKE: i32 = 1;
+// The spaces in the order of the handshake, which is the order of index().
+pub const PACKET_SPACES: PacketSpace[] = [InitialSpace, HandshakeSpace, ApplicationSpace];
 
-pub const APPLICATION: i32 = 2;
+// The place of the state of the space in an array of one entry for each space.
+pub function (s: PacketSpace) index(): i32 {
+  return match (s) {
+    InitialSpace => 0,
+    HandshakeSpace => 1,
+    ApplicationSpace => 2,
+  };
+}
+
+pub function (s: PacketSpace) name(): string {
+  return match (s) {
+    InitialSpace => "initial",
+    HandshakeSpace => "handshake",
+    ApplicationSpace => "application",
+  };
+}
 
 pub const PACKET_THRESHOLD: i64 = 3;
 
@@ -101,11 +121,11 @@ pub struct Recovery {
   handshake_confirmed: bool,
   peer_validated: bool,
   // What the last on_ack or on_timeout found, until outcome_taken: the
-  // packets newly acknowledged and those declared lost, the space to probe
-  // or -1, and the error code of an ACK of a packet never sent or 0.
+  // packets newly acknowledged and those declared lost, the space to probe,
+  // and the error code of an ACK of a packet never sent or 0.
   acked: Sent[],
   lost: Sent[],
-  probe: i32,
+  probe: Option[PacketSpace],
   refused: i64,
 }
 ```
@@ -124,7 +144,7 @@ pub function new(max_datagram: i32, server: bool): Recovery {
   if (window > 10 * md) {
     window = 10 * md;
   }
-  return Recovery { spaces: [empty, empty, empty], latest_rtt: 0 as i64, smoothed_rtt: INITIAL_RTT.as_nanos(), rttvar: INITIAL_RTT.as_nanos() / 2, min_rtt: 0 as i64, first_rtt_sample: 0 as i64, pto_count: 0, max_ack_delay: 0 as i64, max_datagram: md, bytes_in_flight: 0 as i64, cwnd: window, ssthresh: frames.MAX_VARINT, recovery_start: -1i64, handshake_confirmed: false, peer_validated: server, acked: [], lost: [], probe: -1, refused: 0 as i64 };
+  return Recovery { spaces: [empty, empty, empty], latest_rtt: 0 as i64, smoothed_rtt: INITIAL_RTT.as_nanos(), rttvar: INITIAL_RTT.as_nanos() / 2, min_rtt: 0 as i64, first_rtt_sample: 0 as i64, pto_count: 0, max_ack_delay: 0 as i64, max_datagram: md, bytes_in_flight: 0 as i64, cwnd: window, ssthresh: frames.MAX_VARINT, recovery_start: -1i64, handshake_confirmed: false, peer_validated: server, acked: [], lost: [], probe: None, refused: 0 as i64 };
 }
 
 pub function (r: Recovery) with_max_ack_delay(d: time.Duration): Recovery {
@@ -158,8 +178,8 @@ pub function (r: Recovery) in_flight(): bool {
   return false;
 }
 
-pub function (r: Recovery) on_sent(space: i32, p: Sent): Recovery {
-  let s = r.spaces[space];
+pub function (r: Recovery) on_sent(space: PacketSpace, p: Sent): Recovery {
+  let s = r.spaces[space.index()];
   s = Space { ...s, sent: s.sent.append(p) };
   if (p.ack_eliciting) {
     s = Space { ...s, last_ack_eliciting: time.instant_nanos(p.at) };
@@ -168,25 +188,25 @@ pub function (r: Recovery) on_sent(space: i32, p: Sent): Recovery {
   if (p.in_flight) {
     flight += p.size as i64;
   }
-  return Recovery { ...r, spaces: r.spaces.with(space, s), bytes_in_flight: flight };
+  return Recovery { ...r, spaces: r.spaces.with(space.index(), s), bytes_in_flight: flight };
 }
 ```
 
-### `6 pub function (r: Recovery) on_ack(space: i32, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent:...`
+### `6 pub function (r: Recovery) on_ack(space: PacketSpace, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent:...`
 
 ```fern
-<<6 pub function (r: Recovery) on_ack(space: i32, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent:...>>=
-pub function (r: Recovery) on_ack(space: i32, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent: i64): Recovery {
+<<6 pub function (r: Recovery) on_ack(space: PacketSpace, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent:...>>=
+pub function (r: Recovery) on_ack(space: PacketSpace, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent: i64): Recovery {
   return r.__on_ack(space, ack, ack_delay.as_nanos(), time.instant_nanos(now), largest_sent);
 }
 
-function (r: Recovery) __on_ack(space: i32, ack: frames.Ack, ack_delay: i64, now: i64, largest_sent: i64): Recovery {
+function (r: Recovery) __on_ack(space: PacketSpace, ack: frames.Ack, ack_delay: i64, now: i64, largest_sent: i64): Recovery {
   let largest = ack.ranges[0].high;
   if (largest > largest_sent) {
-    return Recovery { ...r, acked: [], lost: [], probe: -1, refused: frames.PROTOCOL_VIOLATION };
+    return Recovery { ...r, acked: [], lost: [], probe: None, refused: frames.PROTOCOL_VIOLATION };
   }
-  let acked = __acked_of(r.spaces[space].sent, ack);
-  let cur = Recovery { ...r, spaces: r.spaces.with(space, r.spaces[space].__after_ack(ack, largest, acked.len() > 0)), acked: acked, lost: [], probe: -1, refused: 0 as i64 };
+  let acked = __acked_of(r.spaces[space.index()].sent, ack);
+  let cur = Recovery { ...r, spaces: r.spaces.with(space.index(), r.spaces[space.index()].__after_ack(ack, largest, acked.len() > 0)), acked: acked, lost: [], probe: None, refused: 0 as i64 };
   if (acked.len() == 0) {
     return cur;
   }
@@ -197,7 +217,7 @@ function (r: Recovery) __on_ack(space: i32, ack: frames.Ack, ack_delay: i64, now
   cur = cur.__ecn_marks(space, ack, time.instant_nanos(newest.at), now);
   cur = cur.__on_acked(acked).__detect_lost(space, now);
   cur = cur.__on_lost(cur.lost, now);
-  if (!(space == INITIAL && !cur.peer_validated)) {
+  if (!(space == InitialSpace && !cur.peer_validated)) {
     cur = Recovery { ...cur, pto_count: 0 };
   }
   return cur;
@@ -205,25 +225,25 @@ function (r: Recovery) __on_ack(space: i32, ack: frames.Ack, ack_delay: i64, now
 
 // __ecn_marks reacts to a rise in the peer's ECN-CE count as to a loss of
 // the newest packet the ACK acknowledges (RFC 9002 section B.7).
-function (r: Recovery) __ecn_marks(space: i32, ack: frames.Ack, sent: i64, now: i64): Recovery {
+function (r: Recovery) __ecn_marks(space: PacketSpace, ack: frames.Ack, sent: i64, now: i64): Recovery {
   let Some(e) = ack.ecn else {
     return r;
   };
-  let s = r.spaces[space];
+  let s = r.spaces[space.index()];
   if (e.ce <= s.ce) {
     return r;
   }
-  return Recovery { ...r, spaces: r.spaces.with(space, Space { ...s, ce: e.ce }) }.__congestion_event(sent, now);
+  return Recovery { ...r, spaces: r.spaces.with(space.index(), Space { ...s, ce: e.ce }) }.__congestion_event(sent, now);
 }
 
 // largest_acked is the largest packet number the peer has acknowledged in
 // the space, or -1.
-pub function (r: Recovery) largest_acked(space: i32): i64 {
-  return r.spaces[space].largest_acked;
+pub function (r: Recovery) largest_acked(space: PacketSpace): i64 {
+  return r.spaces[space.index()].largest_acked;
 }
 
 pub function (r: Recovery) outcome_taken(): Recovery {
-  return Recovery { ...r, acked: [], lost: [], probe: -1, refused: 0 as i64 };
+  return Recovery { ...r, acked: [], lost: [], probe: None, refused: 0 as i64 };
 }
 
 function (s: Space) __after_ack(ack: frames.Ack, largest: i64, any: bool): Space {
@@ -295,7 +315,7 @@ function __any_eliciting(ps: Sent[]): bool {
   return false;
 }
 
-function (r: Recovery) __rtt_sample(latest: i64, ack_delay: i64, space: i32): Recovery {
+function (r: Recovery) __rtt_sample(latest: i64, ack_delay: i64, space: PacketSpace): Recovery {
   if (r.first_rtt_sample == 0) {
     return Recovery { ...r, latest_rtt: latest, min_rtt: latest, smoothed_rtt: latest, rttvar: latest / 2, first_rtt_sample: 1 as i64 };
   }
@@ -304,7 +324,7 @@ function (r: Recovery) __rtt_sample(latest: i64, ack_delay: i64, space: i32): Re
     min = latest;
   }
   let delay = 0;
-  if (space == APPLICATION && r.handshake_confirmed) {
+  if (space == ApplicationSpace && r.handshake_confirmed) {
     delay = ack_delay;
     if (delay > r.max_ack_delay) {
       delay = r.max_ack_delay;
@@ -353,10 +373,10 @@ function (r: Recovery) __loss_delay(): i64 {
   return d;
 }
 
-function (r: Recovery) __detect_lost(space: i32, now: i64): Recovery {
+function (r: Recovery) __detect_lost(space: PacketSpace, now: i64): Recovery {
   let delay = r.__loss_delay();
-  let lost = __lost_of(r.spaces[space], now - delay);
-  return Recovery { ...r, spaces: r.spaces.with(space, r.spaces[space].__past_loss(now - delay, delay)), lost: lost };
+  let lost = __lost_of(r.spaces[space.index()], now - delay);
+  return Recovery { ...r, spaces: r.spaces.with(space.index(), r.spaces[space.index()].__past_loss(now - delay, delay)), lost: lost };
 }
 
 function __lost_of(s: Space, lost_before: i64): Sent[] {
@@ -457,30 +477,31 @@ function __max(a: i64, b: i64): i64 {
 }
 ```
 
-### `9 pub function (r: Recovery) pto(space: i32): time.Duration`
+### `9 pub function (r: Recovery) pto(space: PacketSpace): time.Duration`
 
 ```fern
-<<9 pub function (r: Recovery) pto(space: i32): time.Duration>>=
-pub function (r: Recovery) pto(space: i32): time.Duration {
+<<9 pub function (r: Recovery) pto(space: PacketSpace): time.Duration>>=
+pub function (r: Recovery) pto(space: PacketSpace): time.Duration {
   return time.duration_nanos(r.pto_ns(space));
 }
 
 // The connection's own nanosecond bookkeeping reads these two.
-pub(package) function (r: Recovery) pto_ns(space: i32): i64 {
+pub(package) function (r: Recovery) pto_ns(space: PacketSpace): i64 {
   let d = r.smoothed_rtt + __max(4 * r.rttvar, GRANULARITY.as_nanos());
-  if (space == APPLICATION) {
+  if (space == ApplicationSpace) {
     d += r.max_ack_delay;
   }
   return d;
 }
 
 pub(package) function (r: Recovery) timer_ns(): i64 {
-  let (loss, _) = r.__earliest_loss();
-  if (loss > 0) {
-    return loss;
+  if let Some(loss) = r.__earliest_loss() {
+    return loss.at;
   }
-  let (pto, _) = r.__pto_time();
-  return pto;
+  if let Some(pto) = r.__pto_time() {
+    return pto.at;
+  }
+  return 0;
 }
 
 // When the loss or probe timer fires next, if one is armed.
@@ -493,42 +514,43 @@ pub function (r: Recovery) timer(): Option[time.Instant] {
 }
 ```
 
-### `10 function (r: Recovery) __earliest_loss(): (i64, i32)`
+### `10 struct Due`
 
 ```fern
-<<10 function (r: Recovery) __earliest_loss(): (i64, i32)>>=
-function (r: Recovery) __earliest_loss(): (i64, i32) {
-  let at = 0;
-  let space = -1;
-  let i = 0;
-  while (i < 3) {
-    let t = r.spaces[i].loss_time;
-    if (t > 0 && (at == 0 || t < at)) {
-      at = t;
-      space = i;
+<<10 struct Due>>=
+// When a timer fires, and the space it is for.
+struct Due { at: i64, space: PacketSpace }
+
+function (r: Recovery) __earliest_loss(): Option[Due] {
+  let due: Option[Due] = None;
+  for space in PACKET_SPACES {
+    let t = r.spaces[space.index()].loss_time;
+    if (t > 0) {
+      due = __sooner(due, t, space);
     }
-    i += 1;
   }
-  return (at, space);
+  return due;
 }
 
-function (r: Recovery) __pto_time(): (i64, i32) {
+function (r: Recovery) __pto_time(): Option[Due] {
   let backoff = 1 as i64 << r.pto_count as i64;
-  let at = 0;
-  let space = -1;
-  let i = 0;
-  while (i < 3) {
-    let s = r.spaces[i];
-    if (__eliciting_in(s) && !(i == APPLICATION && !r.handshake_confirmed)) {
-      let t = s.last_ack_eliciting + r.pto_ns(i) * backoff;
-      if (at == 0 || t < at) {
-        at = t;
-        space = i;
-      }
+  let due: Option[Due] = None;
+  for space in PACKET_SPACES {
+    let s = r.spaces[space.index()];
+    if (__eliciting_in(s) && !(space == ApplicationSpace && !r.handshake_confirmed)) {
+      due = __sooner(due, s.last_ack_eliciting + r.pto_ns(space) * backoff, space);
     }
-    i += 1;
   }
-  return (at, space);
+  return due;
+}
+
+function __sooner(due: Option[Due], at: i64, space: PacketSpace): Option[Due] {
+  if let Some(d) = due {
+    if (d.at <= at) {
+      return due;
+    }
+  }
+  return Some(Due { at: at, space: space });
 }
 
 function __eliciting_in(s: Space): bool {
@@ -547,32 +569,34 @@ function __eliciting_in(s: Space): bool {
 <<11 pub function (r: Recovery) on_timeout(now: time.Instant): Recovery>>=
 pub function (r: Recovery) on_timeout(at: time.Instant): Recovery {
   let now = time.instant_nanos(at);
-  let (loss, space) = r.__earliest_loss();
-  let (pto, pspace) = r.__pto_time();
   let cur = r.outcome_taken();
-  if (loss > 0 && loss <= now) {
-    cur = cur.__detect_lost(space, now);
-    return cur.__on_lost(cur.lost, now);
+  if let Some(loss) = r.__earliest_loss() {
+    if (loss.at <= now) {
+      cur = cur.__detect_lost(loss.space, now);
+      return cur.__on_lost(cur.lost, now);
+    }
   }
-  if (pto == 0 || pto > now) {
-    return cur;
+  if let Some(pto) = r.__pto_time() {
+    if (pto.at <= now) {
+      return Recovery { ...cur, pto_count: cur.pto_count + 1, probe: Some(pto.space) };
+    }
   }
-  return Recovery { ...cur, pto_count: cur.pto_count + 1, probe: pspace };
+  return cur;
 }
 
-pub function (r: Recovery) unacked(space: i32): Sent[] {
-  return r.spaces[space].sent;
+pub function (r: Recovery) unacked(space: PacketSpace): Sent[] {
+  return r.spaces[space.index()].sent;
 }
 
-pub function (r: Recovery) discard(space: i32): Recovery {
-  let s = r.spaces[space];
+pub function (r: Recovery) discard(space: PacketSpace): Recovery {
+  let s = r.spaces[space.index()];
   let flight = r.bytes_in_flight;
   for p in s.sent {
     if (p.in_flight) {
       flight -= p.size as i64;
     }
   }
-  return Recovery { ...r, spaces: r.spaces.with(space, Space { ...s, sent: [], loss_time: 0 as i64, last_ack_eliciting: 0 as i64 }), bytes_in_flight: flight, pto_count: 0 };
+  return Recovery { ...r, spaces: r.spaces.with(space.index(), Space { ...s, sent: [], loss_time: 0 as i64, last_ack_eliciting: 0 as i64 }), bytes_in_flight: flight, pto_count: 0 };
 }
 
 pub function (r: Recovery) smoothed(): time.Duration {

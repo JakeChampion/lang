@@ -169,13 +169,9 @@ pub const NO_VIABLE_PATH: i64 = 16;
 
 pub const CRYPTO_ERROR: i64 = 256;
 
-pub const IN_INITIAL: i32 = 0;
-
-pub const IN_ZERO_RTT: i32 = 1;
-
-pub const IN_HANDSHAKE: i32 = 2;
-
-pub const IN_ONE_RTT: i32 = 3;
+// The types of packet that carry frames (RFC 9000 section 12.4).
+@derive(cmp.Eq)
+pub enum PacketType { InitialPacket, ZeroRttPacket, HandshakePacket, OneRttPacket }
 ```
 
 ### `4 pub function varint_len(v: i64): i32`
@@ -426,14 +422,14 @@ pub function (r: Reader) eliciting(): bool {
   return r.frame.ack_eliciting();
 }
 
-pub function (r: Reader) permitted(space: i32): bool {
+pub function (r: Reader) permitted(packet: PacketType): bool {
   if (r.is_stream()) {
-    return space == IN_ONE_RTT || space == IN_ZERO_RTT;
+    return packet == OneRttPacket || packet == ZeroRttPacket;
   }
   if (r.is_ack()) {
-    return space != IN_ZERO_RTT;
+    return packet != ZeroRttPacket;
   }
-  return r.frame.permitted(space);
+  return r.frame.permitted(packet);
 }
 
 function __fail(own r: Reader, reason: string): Reader {
@@ -1046,8 +1042,8 @@ pub function (f: Frame) ack_eliciting(): bool {
   }
 }
 
-pub function (f: Frame) permitted(space: i32): bool {
-  if (space == IN_ONE_RTT) {
+pub function (f: Frame) permitted(packet: PacketType): bool {
+  if (packet == OneRttPacket) {
     return true;
   }
   match (f) {
@@ -1058,16 +1054,16 @@ pub function (f: Frame) permitted(space: i32): bool {
       return true;
     },
     ConnectionCloseFrame(cc) => {
-      return space == IN_ZERO_RTT || !cc.app;
+      return packet == ZeroRttPacket || !cc.app;
     },
     AckFrame(_) => {
-      return space != IN_ZERO_RTT;
+      return packet != ZeroRttPacket;
     },
     Crypto(_, _) => {
-      return space != IN_ZERO_RTT;
+      return packet != ZeroRttPacket;
     },
     _ => {
-      return space == IN_ZERO_RTT && __zero_rtt_ok(f);
+      return packet == ZeroRttPacket && __zero_rtt_ok(f);
     }
   }
 }
