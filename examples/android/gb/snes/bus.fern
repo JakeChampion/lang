@@ -1,0 +1,575 @@
+// The bus of the SNES machine: the address space, the registers from 4000,
+// the copies of memory, and the clock that the other parts follow.
+import "../block";
+import "./draw";
+import "./ppu";
+import "./spc";
+import "./state";
+
+// A tick that no line has.
+const NEVER: i32 = 0x7FFFFFFF;
+
+// The ticks before the first instruction.
+const RESET: i32 = 186;
+
+// The ticks of the three works of a line: the memory of the console rests,
+// the line shows and the copies of the line run, and the line ends.
+const STAGES: i32[] = [538, 1096, 1364];
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): void {
+  block.set(g, word, v);
+}
+
+function lines(g: block.Block): i32 {
+  return if (get(g, state.SLOW) != 0) { 312 } else { 262 };
+}
+
+function next_set(g: block.Block): void {
+  let stage = STAGES[get(g, state.STAGE)];
+  let irq = get(g, state.IRQ_AT);
+  set(g, state.NEXT, if (irq < stage) { irq } else { stage });
+}
+
+// The tick of the interrupt of the timer in this line, or NEVER.
+function irq_tick(g: block.Block): i32 {
+  let mode = get(g, state.ENABLES) >> 4 & 3;
+  if (mode == 0 || mode >= 2 && get(g, state.LINE) != get(g, state.V_TIME)) {
+    return NEVER;
+  }
+  if (mode == 2) {
+    return 10;
+  }
+  return if (get(g, state.H_TIME) > 339) { NEVER } else { get(g, state.H_TIME) * 4 + 14 };
+}
+
+// A program changed the timer. An interrupt of a whole line can come at
+// once.
+function timer_changed(g: block.Block, was: i32): void {
+  let tick = irq_tick(g);
+  let now = get(g, state.H);
+  if (tick <= now) {
+    let line = (get(g, state.ENABLES) >> 4 & 3) == 2;
+    tick = if (line && was == NEVER && get(g, state.IRQ_FLAG) == 0) { now + 4 } else { NEVER };
+  }
+  set(g, state.IRQ_AT, tick);
+  next_set(g);
+}
+
+// The time between two pictures starts.
+function rested(g: block.Block): void {
+  set(g, state.NMI_FLAG, 0x80);
+  if ((get(g, state.ENABLES) & 0x80) != 0) {
+    set(g, state.NMI, 1);
+  }
+  if ((get(g, state.ENABLES) & 1) != 0) {
+    set(g, state.PADS, get(g, state.KEYS));
+  }
+  ppu.ended(g);
+}
+
+function line_started(g: block.Block): void {
+  let line = get(g, state.LINE) + 1;
+  if (line == lines(g)) {
+    line = 0;
+    set(g, state.FIELD, get(g, state.FIELD) ^ 1);
+    set(g, state.NMI_FLAG, 0);
+    ppu.started(g);
+  }
+  set(g, state.LINE, line);
+  set(g, state.IRQ_AT, irq_tick(g));
+  if (line == 0) {
+    line_copies_started(g);
+  } else if (line == ppu.rows(g) + 1) {
+    rested(g);
+  }
+  spc.sync(g);
+}
+
+// The work of the line at NEXT.
+function worked(g: block.Block): void {
+  if (get(g, state.IRQ_AT) == get(g, state.NEXT)) {
+    set(g, state.IRQ_AT, NEVER);
+    set(g, state.IRQ, 1);
+    set(g, state.IRQ_FLAG, 0x80);
+    next_set(g);
+    return;
+  }
+  let stage = get(g, state.STAGE);
+  set(g, state.STAGE, if (stage == 2) { 0 } else { stage + 1 });
+  if (stage == 0) {
+    set(g, state.H, get(g, state.H) + 40);
+  } else if (stage == 1) {
+    let line = get(g, state.LINE);
+    if (line > 0 && line <= ppu.rows(g)) {
+      draw.line(g, line);
+    }
+    if (line <= ppu.rows(g)) {
+      line_copies(g);
+    }
+  } else {
+    set(g, state.H, get(g, state.H) - state.LINE_TICKS);
+    set(g, state.BASE, get(g, state.BASE) + state.LINE_TICKS);
+    line_started(g);
+  }
+  next_set(g);
+}
+
+// `ticks` ticks of the clock pass.
+function advance(g: block.Block, ticks: i32): void {
+  let h = get(g, state.H) + ticks;
+  set(g, state.H, h);
+  if (h >= get(g, state.NEXT)) {
+    while (get(g, state.H) >= get(g, state.NEXT)) {
+      worked(g);
+    }
+  }
+}
+
+// An internal step of the processor.
+pub function idle(g: block.Block): void {
+  advance(g, 6);
+}
+
+// The clock goes to the next work of the machine.
+pub function wait(g: block.Block): void {
+  let left = get(g, state.NEXT) - get(g, state.H);
+  advance(g, if (left < 6) { 6 } else { left });
+}
+
+// The next bit of the pad. After the 16 bits, each bit is 1.
+function pad(g: block.Block): i32 {
+  if (get(g, state.STROBE) != 0) {
+    return get(g, state.KEYS) >> 15 & 1;
+  }
+  let bits = get(g, state.SHIFT);
+  set(g, state.SHIFT, bits << 1 & 0xFFFF | 1);
+  return bits >> 15 & 1;
+}
+
+// The time between two pictures, the end of a line, and the time in which
+// the console reads the pads.
+function blanks(g: block.Block): i32 {
+  let line = get(g, state.LINE);
+  let h = get(g, state.H);
+  let rows = ppu.rows(g);
+  let out = if (line > rows) { 0x80 } else { 0 };
+  if (h < 4 || h >= 1096) {
+    out |= 0x40;
+  }
+  let reads = (get(g, state.ENABLES) & 1) != 0 && line > rows && line < rows + 4;
+  return if (reads) { out | 1 } else { out };
+}
+
+function flag_taken(g: block.Block, word: i32): i32 {
+  let v = get(g, word);
+  set(g, word, 0);
+  return v;
+}
+
+// The registers from 4200 that a program reads.
+// fern-lint: allow cyclomatic-complexity
+function system_read(g: block.Block, a: i32): i32 {
+  let open = get(g, state.BUS);
+  return match (a) {
+    0x4210 => flag_taken(g, state.NMI_FLAG) | open & 0x70 | 2,
+    0x4211 => irq_taken(g) | open & 0x7F,
+    0x4212 => blanks(g) | open & 0x3E,
+    0x4213 => get(g, state.OUT_PORT),
+    0x4214 => get(g, state.QUOTIENT) & 0xFF,
+    0x4215 => get(g, state.QUOTIENT) >> 8,
+    0x4216 => get(g, state.PRODUCT) & 0xFF,
+    0x4217 => get(g, state.PRODUCT) >> 8,
+    0x4218 => get(g, state.PADS) & 0xFF,
+    0x4219 => get(g, state.PADS) >> 8,
+    _ => if (a > 0x4219 && a < 0x4220) { 0 } else { open },
+  };
+}
+
+function irq_taken(g: block.Block): i32 {
+  set(g, state.IRQ, 0);
+  return flag_taken(g, state.IRQ_FLAG);
+}
+
+// A read of the registers from 2000 to 5FFF.
+function port_read(g: block.Block, a: i32): i32 {
+  let open = get(g, state.BUS);
+  if (a >= 0x2100 && a < 0x2200) {
+    return side_read(g, a & 0xFF);
+  }
+  if (a >= 0x4300 && a < 0x4380) {
+    return block.byte(g, state.COPIES + (a & 0x7F));
+  }
+  if (a == 0x4016) {
+    return open & 0xFC | pad(g);
+  }
+  if (a == 0x4017) {
+    return open & 0xE0 | 0x1C;
+  }
+  return if (a >= 0x4200 && a < 0x4300) { system_read(g, a) } else { open };
+}
+
+// The registers from 2100: the display, the ports of the sound processor,
+// and the port of the memory of the console.
+function side_read(g: block.Block, r: i32): i32 {
+  if (r < 0x40) {
+    return ppu.read(g, r);
+  }
+  if (r < 0x80) {
+    return spc.port_read(g, r & 3);
+  }
+  if (r == 0x80) {
+    let at = get(g, state.WORK_AT);
+    set(g, state.WORK_AT, at + 1 & 0x1FFFF);
+    return block.byte(g, state.WORK + at);
+  }
+  return get(g, state.BUS);
+}
+
+function side_write(g: block.Block, r: i32, v: i32): void {
+  if (r < 0x40) {
+    ppu.write(g, r, v);
+  } else if (r < 0x80) {
+    spc.port_write(g, r & 3, v);
+  } else if (r == 0x80) {
+    let at = get(g, state.WORK_AT);
+    set(g, state.WORK_AT, at + 1 & 0x1FFFF);
+    block.set_byte(g, state.WORK + at, v);
+  } else if (r < 0x84) {
+    let shift = (r - 0x81) * 8;
+    let at = get(g, state.WORK_AT) & ~(0xFF << shift) | v << shift;
+    set(g, state.WORK_AT, at & 0x1FFFF);
+  }
+}
+
+// The processor divides the number of 16 bits by `v`.
+function divided(g: block.Block, v: i32): void {
+  let n = get(g, state.DIVIDEND);
+  set(g, state.QUOTIENT, if (v == 0) { 0xFFFF } else { n / v });
+  set(g, state.PRODUCT, if (v == 0) { n } else { n % v });
+}
+
+// Puts the byte `v` in one half of the word `word`.
+function half_set(g: block.Block, word: i32, high: bool, v: i32): void {
+  let old = get(g, word);
+  set(g, word, if (high) { old & 0xFF | v << 8 } else { old & ~0xFF | v });
+}
+
+function enables_set(g: block.Block, v: i32): void {
+  let was = get(g, state.ENABLES);
+  set(g, state.ENABLES, v);
+  if ((v & 0x80) != 0 && (was & 0x80) == 0 && get(g, state.NMI_FLAG) != 0) {
+    set(g, state.NMI, 1);
+  }
+  if ((v & 0x30) == 0) {
+    set(g, state.IRQ, 0);
+    set(g, state.IRQ_FLAG, 0);
+  }
+  if (((v ^ was) & 0x30) != 0) {
+    timer_changed(g, NEVER);
+  }
+}
+
+// The banks from 80 have a fast ROM or a slow one.
+function rom_speed(g: block.Block, ticks: i32): void {
+  for page in 0x400..0x800 {
+    let low = (page & 7) < 4 && page >> 3 < 0xC0;
+    if (!low) {
+      block.set_byte(g, state.SPEEDS + page, ticks);
+    }
+  }
+}
+
+function time_set(g: block.Block, a: i32, v: i32): void {
+  let was = irq_tick(g);
+  half_set(g, if (a < 0x4209) { state.H_TIME } else { state.V_TIME }, (a & 1) == 0, v & (if ((a & 1) == 0) { 1 } else { 0xFF }));
+  timer_changed(g, was);
+}
+
+// The registers from 4200 that a program writes.
+// fern-lint: allow cyclomatic-complexity
+function system_write(g: block.Block, a: i32, v: i32): void {
+  match (a) {
+    0x4200 => {
+      enables_set(g, v);
+    },
+    0x4201 => {
+      if ((v & 0x80) == 0 && (get(g, state.OUT_PORT) & 0x80) != 0) {
+        ppu.latch(g);
+      }
+      set(g, state.OUT_PORT, v);
+    },
+    0x4202 => {
+      set(g, state.FACTOR, v);
+    },
+    0x4203 => {
+      set(g, state.PRODUCT, get(g, state.FACTOR) * v);
+      set(g, state.QUOTIENT, v);
+    },
+    0x4204 => {
+      half_set(g, state.DIVIDEND, false, v);
+    },
+    0x4205 => {
+      half_set(g, state.DIVIDEND, true, v);
+    },
+    0x4206 => {
+      divided(g, v);
+    },
+    0x4207 | 0x4208 | 0x4209 | 0x420A => {
+      time_set(g, a, v);
+    },
+    0x420B => {
+      copies(g, v);
+    },
+    0x420C => {
+      set(g, state.LINE_COPIES, v);
+    },
+    0x420D => {
+      rom_speed(g, if ((v & 1) != 0) { 6 } else { 8 });
+    },
+    _ => {}
+  }
+}
+
+function port_write(g: block.Block, a: i32, v: i32): void {
+  if (a >= 0x2100 && a < 0x2200) {
+    side_write(g, a & 0xFF, v);
+  } else if (a >= 0x4200 && a < 0x4300) {
+    system_write(g, a, v);
+  } else if (a >= 0x4300 && a < 0x4380) {
+    block.set_byte(g, state.COPIES + (a & 0x7F), v);
+  } else if (a == 0x4016) {
+    if (get(g, state.STROBE) != 0 || (v & 1) != 0) {
+      set(g, state.SHIFT, get(g, state.KEYS));
+    }
+    set(g, state.STROBE, v & 1);
+  }
+}
+
+// The address is in the page of the registers.
+function port(a: i32): bool {
+  return (a & 0x400000) == 0 && (a & 0xFFFF) < 0x6000;
+}
+
+// The offset in the block of the byte `a` of the memory of the cartridge,
+// or -1. A small memory shows more than once.
+function save_at(g: block.Block, a: i32): i32 {
+  let bytes = get(g, state.RAM_BYTES);
+  if (bytes == 0) {
+    return -1;
+  }
+  let bank = a >> 16 & 0x7F;
+  if (get(g, state.MAPPING) == 0) {
+    let here = bank >= 0x70 && bank < 0x7E && (a & 0x8000) == 0;
+    return if (here) { state.SAVE + (bank - 0x70 << 15 | a & 0x7FFF) % bytes } else { -1 };
+  }
+  let here = bank >= 0x20 && bank < 0x40 && (a & 0xE000) == 0x6000;
+  return if (here) { state.SAVE + (bank - 0x20 << 13 | a & 0x1FFF) % bytes } else { -1 };
+}
+
+// The byte at `a` of a page that is not plain memory.
+function odd_load(g: block.Block, a: i32): i32 {
+  if (port(a)) {
+    return port_read(g, a & 0xFFFF);
+  }
+  let at = save_at(g, a);
+  return if (at < 0) { get(g, state.BUS) } else { block.byte(g, at) };
+}
+
+function odd_store(g: block.Block, a: i32, v: i32): void {
+  if (port(a)) {
+    port_write(g, a & 0xFFFF, v);
+    return;
+  }
+  let at = save_at(g, a);
+  if (at >= 0) {
+    block.set_byte(g, at, v);
+    set(g, state.RAM_DIRTY, 1);
+  }
+}
+
+// The byte at `a`, with no time on the clock.
+function load(g: block.Block, a: i32): i32 {
+  let at = get(g, state.READS / 4 + (a >> 13));
+  return if (at != 0) { block.byte(g, at + (a & 0x1FFF)) } else { odd_load(g, a) };
+}
+
+function store(g: block.Block, a: i32, v: i32): void {
+  let at = get(g, state.WRITES / 4 + (a >> 13));
+  if (at != 0) {
+    block.set_byte(g, at + (a & 0x1FFF), v);
+  } else {
+    odd_store(g, a, v);
+  }
+}
+
+// The ticks of an access to `a`. The registers of the pads are slow.
+function ticks(g: block.Block, a: i32): i32 {
+  if ((a & 0x40FE00) == 0x4000) {
+    return 12;
+  }
+  return block.byte(g, state.SPEEDS + (a >> 13));
+}
+
+pub function read(g: block.Block, a: i32): i32 {
+  advance(g, ticks(g, a));
+  let v = load(g, a);
+  set(g, state.BUS, v);
+  return v;
+}
+
+pub function write(g: block.Block, a: i32, v: i32): void {
+  advance(g, ticks(g, a));
+  set(g, state.BUS, v);
+  store(g, a, v);
+}
+
+// The registers that the bytes of a copy go to, in each mode: 4 numbers of
+// 2 bits.
+const PATTERNS: i32[] = [0x00, 0x44, 0x00, 0x50, 0xE4, 0x44, 0x00, 0x50];
+
+// The bytes of one line of a copy, in each mode.
+const UNITS: i32[] = [1, 2, 2, 4, 4, 4, 2, 4];
+
+function pair(g: block.Block, at: i32): i32 {
+  return block.half(g, at);
+}
+
+// The byte `k` of a copy with the registers at `c` goes between `a` and
+// the registers of the display.
+function moved(g: block.Block, c: i32, k: i32, a: i32): void {
+  let mode = block.byte(g, c);
+  let r = block.byte(g, c + 1) + (PATTERNS[mode & 7] >> (k & 3) * 2 & 3) & 0xFF;
+  if ((mode & 0x80) != 0) {
+    store(g, a, side_read(g, r));
+  } else {
+    let v = load(g, a);
+    set(g, state.BUS, v);
+    side_write(g, r, v);
+  }
+}
+
+// The channel `n` copies its bytes at once.
+function copy(g: block.Block, n: i32): void {
+  let c = state.COPIES + n * 16;
+  let mode = block.byte(g, c);
+  let by = if ((mode & 8) != 0) { 0 } else if ((mode & 0x10) != 0) { -1 } else { 1 };
+  let bank = block.byte(g, c + 4) << 16;
+  let a = pair(g, c + 2);
+  let count = pair(g, c + 5);
+  count = if (count == 0) { 0x10000 } else { count };
+  advance(g, 8);
+  for k in 0..count {
+    advance(g, 8);
+    moved(g, c, k, bank | a);
+    a = a + by & 0xFFFF;
+  }
+  block.set_half(g, c + 2, a);
+  block.set_half(g, c + 5, 0);
+}
+
+function copies(g: block.Block, channels: i32): void {
+  advance(g, 16);
+  for n in 0..8 {
+    if ((channels >> n & 1) != 0) {
+      copy(g, n);
+    }
+  }
+}
+
+// The next byte of the table of a channel that copies at each line.
+function table_byte(g: block.Block, c: i32): i32 {
+  let at = pair(g, c + 8);
+  block.set_half(g, c + 8, at + 1 & 0xFFFF);
+  set(g, state.H, get(g, state.H) + 8);
+  return load(g, block.byte(g, c + 4) << 16 | at);
+}
+
+// Reads the next entry of the table of the channel `n`: a count of lines,
+// and the address of the bytes when they are not in the table.
+function entry(g: block.Block, n: i32): void {
+  let c = state.COPIES + n * 16;
+  let count = table_byte(g, c);
+  block.set_byte(g, c + 10, count);
+  if ((block.byte(g, c) & 0x40) != 0) {
+    let low = table_byte(g, c);
+    block.set_half(g, c + 5, low | table_byte(g, c) << 8);
+  }
+  if (count == 0) {
+    set(g, state.LINE_ENDED, get(g, state.LINE_ENDED) | 1 << n);
+  }
+  set(g, state.LINE_DUE, get(g, state.LINE_DUE) | 1 << n);
+}
+
+// The channels that copy at each line go to the start of their tables.
+function line_copies_started(g: block.Block): void {
+  set(g, state.LINE_ENDED, 0);
+  set(g, state.LINE_DUE, 0);
+  for n in 0..8 {
+    if ((get(g, state.LINE_COPIES) >> n & 1) != 0) {
+      let c = state.COPIES + n * 16;
+      block.set_half(g, c + 8, pair(g, c + 2));
+      entry(g, n);
+    }
+  }
+}
+
+// The channel `n` copies the bytes of one line.
+function line_copy(g: block.Block, n: i32): void {
+  let c = state.COPIES + n * 16;
+  let mode = block.byte(g, c);
+  let far = (mode & 0x40) != 0;
+  let place = if (far) { c + 5 } else { c + 8 };
+  let bank = block.byte(g, if (far) { c + 7 } else { c + 4 }) << 16;
+  for k in 0..UNITS[mode & 7] {
+    let at = pair(g, place);
+    block.set_half(g, place, at + 1 & 0xFFFF);
+    set(g, state.H, get(g, state.H) + 8);
+    moved(g, c, k, bank | at);
+  }
+}
+
+// The copies of the end of a line.
+function line_copies(g: block.Block): void {
+  let on = get(g, state.LINE_COPIES) & ~get(g, state.LINE_ENDED);
+  if (on == 0) {
+    return;
+  }
+  for n in 0..8 {
+    if (((on & get(g, state.LINE_DUE)) >> n & 1) != 0) {
+      line_copy(g, n);
+    }
+  }
+  for n in 0..8 {
+    if ((on >> n & 1) != 0) {
+      counted(g, n);
+    }
+  }
+}
+
+// One line less for the entry of the channel `n`.
+function counted(g: block.Block, n: i32): void {
+  let c = state.COPIES + n * 16;
+  let count = block.byte(g, c + 10) - 1 & 0xFF;
+  block.set_byte(g, c + 10, count);
+  set(g, state.H, get(g, state.H) + 8);
+  if ((count & 0x7F) == 0) {
+    entry(g, n);
+  } else {
+    let due = get(g, state.LINE_DUE) & ~(1 << n);
+    set(g, state.LINE_DUE, if ((count & 0x80) != 0) { due | 1 << n } else { due });
+  }
+}
+
+// The clock starts.
+pub function start(g: block.Block): void {
+  set(g, state.IRQ_AT, NEVER);
+  set(g, state.H_TIME, 0x1FF);
+  set(g, state.V_TIME, 0x1FF);
+  set(g, state.OUT_PORT, 0xFF);
+  set(g, state.H, RESET);
+  next_set(g);
+}

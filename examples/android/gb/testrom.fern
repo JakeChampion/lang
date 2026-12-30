@@ -120,3 +120,26 @@ pub function nes(chip: i32, flags: i32, banks: i32, code: string, handler: strin
   out = patched(out, last + 0x100, bytes_of(handler));
   return patched(out, last + 0x1FFA, [0x00, 0xE1, 0x00, 0xE0, 0x00, 0xE1]);
 }
+
+// A ROM for the machine of the SNES console, of `banks` banks of 32 KB, or
+// of 64 KB if `high` tells so. Its program is `code` at 8000, and the
+// interrupts run `handler` at 8100. `chip` and `ram` are the bytes of the
+// header for the parts of the cartridge and for the size of its memory. The
+// first byte of each bank is its number.
+pub function snes(high: bool, chip: i32, ram: i32, banks: i32, code: string, handler: string): u8[] {
+  let bank = if (high) { 0x10000 } else { 0x8000 };
+  let out: u8[] = [];
+  for k in 0..banks * bank {
+    out = out.append(0u8);
+  }
+  for b in 1..banks {
+    out = out.with(b * bank, b as u8);
+  }
+  let base = bank - 0x8000;
+  out = patched(out, base, bytes_of(code));
+  out = patched(out, base + 0x100, bytes_of(handler));
+  out = patched(out, base + 0x7FC0, [70, 69, 82, 78, 32, 84, 69, 83, 84, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32]);
+  out = patched(out, base + 0x7FD5, [if (high) { 0x21 } else { 0x20 }, chip, 8, ram, 1]);
+  out = patched(out, base + 0x7FEA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81]);
+  return patched(out, base + 0x7FFA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81]);
+}

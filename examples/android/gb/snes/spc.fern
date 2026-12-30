@@ -1,0 +1,844 @@
+// The sound processor of the SNES machine, with its 64 KB of memory, its
+// three timers and the four ports to the main processor. It runs behind
+// the main processor, and catches up at each use of a port and at the end
+// of each line.
+import "../block";
+import "./boot";
+import "./dsp";
+import "./state";
+
+const CARRY: i32 = 0x01;
+
+const ZERO: i32 = 0x02;
+
+const INTERRUPT: i32 = 0x04;
+
+const HALF: i32 = 0x08;
+
+const PAGE: i32 = 0x20;
+
+const OVERFLOW: i32 = 0x40;
+
+const NEGATIVE: i32 = 0x80;
+
+// The time of each opcode, in cycles. A branch that goes takes 2 more.
+const TIMES: i32[] = [
+  2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 5, 4, 5, 4, 6, 8,
+  2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 6, 5, 2, 2, 4, 6,
+  2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 5, 4, 5, 4, 5, 4,
+  2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 6, 5, 2, 2, 3, 8,
+  2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 4, 4, 5, 4, 6, 6,
+  2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 4, 5, 2, 2, 4, 3,
+  2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 4, 4, 5, 4, 5, 5,
+  2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 5, 5, 2, 2, 3, 6,
+  2, 8, 4, 5, 3, 4, 3, 6, 2, 6, 5, 4, 5, 2, 4, 5,
+  2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 5, 5, 2, 2, 12, 5,
+  3, 8, 4, 5, 3, 4, 3, 6, 2, 6, 4, 4, 5, 2, 4, 4,
+  2, 8, 4, 5, 4, 5, 5, 6, 5, 5, 5, 5, 2, 2, 3, 4,
+  3, 8, 4, 5, 4, 5, 4, 7, 2, 5, 6, 4, 5, 2, 4, 9,
+  2, 8, 4, 5, 5, 6, 6, 7, 4, 5, 5, 5, 2, 2, 6, 3,
+  2, 8, 4, 5, 3, 4, 3, 6, 2, 4, 5, 3, 4, 3, 4, 3,
+  2, 8, 4, 5, 4, 5, 5, 6, 3, 4, 5, 4, 2, 2, 4, 3,
+];
+
+function reg(g: block.Block, r: i32): i32 {
+  return block.get(g, r);
+}
+
+function set(g: block.Block, r: i32, v: i32): void {
+  block.set(g, r, v);
+}
+
+function flag(g: block.Block, bit: i32): bool {
+  return (reg(g, state.SP) & bit) != 0;
+}
+
+function set_flag(g: block.Block, bit: i32, up: bool): void {
+  let p = reg(g, state.SP);
+  set(g, state.SP, if (up) { p | bit } else { p & ~bit });
+}
+
+// The registers from 00F0.
+function port_load(g: block.Block, a: i32): i32 {
+  if (a == 0xF2) {
+    return reg(g, state.S_PICK);
+  }
+  if (a == 0xF3) {
+    return dsp.read(g, reg(g, state.S_PICK));
+  }
+  if (a >= 0xF4 && a < 0xF8) {
+    return reg(g, state.S_IN + a - 0xF4);
+  }
+  if (a < 0xFA) {
+    return if (a < 0xF8) { 0 } else { block.byte(g, state.SOUND_RAM + a) };
+  }
+  if (a < 0xFD) {
+    return 0;
+  }
+  let v = reg(g, state.S_READ + a - 0xFD);
+  set(g, state.S_READ + a - 0xFD, 0);
+  return v;
+}
+
+// The register of the control starts the timers and clears the ports.
+function control(g: block.Block, v: i32): void {
+  let was = reg(g, state.S_CONTROL);
+  set(g, state.S_CONTROL, v);
+  for k in 0..3 {
+    if ((v >> k & 1) != 0 && (was >> k & 1) == 0) {
+      set(g, state.S_COUNT + k, 0);
+      set(g, state.S_READ + k, 0);
+    }
+  }
+  for k in 0..4 {
+    if ((v >> 4 + k / 2 & 1) != 0) {
+      set(g, state.S_IN + k, 0);
+    }
+  }
+}
+
+function port_store(g: block.Block, a: i32, v: i32): void {
+  if (a == 0xF1) {
+    control(g, v);
+  } else if (a == 0xF2) {
+    set(g, state.S_PICK, v);
+  } else if (a == 0xF3) {
+    dsp.write(g, reg(g, state.S_PICK), v);
+  } else if (a >= 0xF4 && a < 0xF8) {
+    set(g, state.S_OUT + a - 0xF4, v);
+  }
+}
+
+function load(g: block.Block, a: i32): i32 {
+  if ((a & 0xFFF0) == 0xF0) {
+    return port_load(g, a);
+  }
+  return block.byte(g, state.SOUND_RAM + a);
+}
+
+function store(g: block.Block, a: i32, v: i32): void {
+  block.set_byte(g, state.SOUND_RAM + a, v);
+  if ((a & 0xFFF0) == 0xF0) {
+    port_store(g, a, v & 0xFF);
+  }
+}
+
+function fetch(g: block.Block): i32 {
+  let pc = reg(g, state.SPC);
+  set(g, state.SPC, pc + 1 & 0xFFFF);
+  return block.byte(g, state.SOUND_RAM + pc);
+}
+
+function fetch16(g: block.Block): i32 {
+  let low = fetch(g);
+  return low | fetch(g) << 8;
+}
+
+function load16(g: block.Block, a: i32): i32 {
+  return load(g, a) | load(g, a + 1 & 0xFFFF) << 8;
+}
+
+// The address `at` of the direct page, which is 0000 or 0100.
+function page(g: block.Block, at: i32): i32 {
+  return (reg(g, state.SP) & PAGE) << 3 | at & 0xFF;
+}
+
+function direct(g: block.Block): i32 {
+  return page(g, fetch(g));
+}
+
+function direct_plus(g: block.Block, r: i32): i32 {
+  return page(g, fetch(g) + reg(g, r));
+}
+
+function direct16(g: block.Block, at: i32): i32 {
+  return load(g, page(g, at)) | load(g, page(g, at + 1)) << 8;
+}
+
+function push(g: block.Block, v: i32): void {
+  let s = reg(g, state.SS);
+  store(g, 0x100 | s, v & 0xFF);
+  set(g, state.SS, s - 1 & 0xFF);
+}
+
+function pull(g: block.Block): i32 {
+  let s = reg(g, state.SS) + 1 & 0xFF;
+  set(g, state.SS, s);
+  return load(g, 0x100 | s);
+}
+
+function push16(g: block.Block, v: i32): void {
+  push(g, v >> 8);
+  push(g, v);
+}
+
+function pull16(g: block.Block): i32 {
+  let low = pull(g);
+  return low | pull(g) << 8;
+}
+
+function set_nz(g: block.Block, v: i32): void {
+  let p = reg(g, state.SP) & ~(NEGATIVE | ZERO) | v & NEGATIVE;
+  set(g, state.SP, if ((v & 0xFF) == 0) { p | ZERO } else { p });
+}
+
+function set_reg(g: block.Block, r: i32, v: i32): void {
+  set(g, r, v & 0xFF);
+  set_nz(g, v);
+}
+
+function add(g: block.Block, a: i32, b: i32, carry: i32): i32 {
+  let sum = a + b + carry;
+  set_flag(g, CARRY, sum > 0xFF);
+  set_flag(g, HALF, ((a ^ b ^ sum) & 0x10) != 0);
+  set_flag(g, OVERFLOW, (~(a ^ b) & (a ^ sum) & 0x80) != 0);
+  set_nz(g, sum);
+  return sum & 0xFF;
+}
+
+function compared(g: block.Block, a: i32, b: i32): void {
+  set_flag(g, CARRY, a >= b);
+  set_nz(g, a - b);
+}
+
+// The main group on `a` and `b`: or, and, xor, a compare, and the two sums.
+// The result is `a` after the work.
+function worked(g: block.Block, kind: i32, a: i32, b: i32): i32 {
+  if (kind == 3) {
+    compared(g, a, b);
+    return a;
+  }
+  if (kind > 3) {
+    return add(g, a, if (kind == 4) { b } else { ~b & 0xFF }, reg(g, state.SP) & CARRY);
+  }
+  let out = match (kind) {
+    0 => a | b,
+    1 => a & b,
+    _ => a ^ b,
+  };
+  set_nz(g, out);
+  return out;
+}
+
+// The address of the operand of the main group, by the low 5 bits of the
+// opcode from 04 to 07 and from 14 to 17.
+function address(g: block.Block, form: i32): i32 {
+  return match (form) {
+    0x04 => direct(g),
+    0x05 => fetch16(g),
+    0x06 => page(g, reg(g, state.SX)),
+    0x07 => direct16(g, fetch(g) + reg(g, state.SX)),
+    0x14 => direct_plus(g, state.SX),
+    0x15 => fetch16(g) + reg(g, state.SX) & 0xFFFF,
+    0x16 => fetch16(g) + reg(g, state.SY) & 0xFFFF,
+    _ => direct16(g, fetch(g)) + reg(g, state.SY) & 0xFFFF,
+  };
+}
+
+// The opcodes with 4 to 7 in the low 4 bits.
+function main_group(g: block.Block, op: i32): void {
+  let a = address(g, op & 31);
+  let kind = op >> 5;
+  if (kind == 6) {
+    store(g, a, reg(g, state.SA));
+  } else if (kind == 7) {
+    set_reg(g, state.SA, load(g, a));
+  } else {
+    set(g, state.SA, worked(g, kind, reg(g, state.SA), load(g, a)));
+  }
+}
+
+// The work of the main group on two places of the memory.
+function in_memory(g: block.Block, kind: i32, a: i32, b: i32): void {
+  let out = worked(g, kind, load(g, a), b);
+  if (kind != 3) {
+    store(g, a, out);
+  }
+}
+
+// The opcodes with 8 in the low 4 bits.
+function column_8(g: block.Block, op: i32): void {
+  let kind = op >> 5;
+  if (op == 0xC8) {
+    compared(g, reg(g, state.SX), fetch(g));
+  } else if (op == 0xD8) {
+    store(g, direct(g), reg(g, state.SX));
+  } else if (op == 0xE8) {
+    set_reg(g, state.SA, fetch(g));
+  } else if (op == 0xF8) {
+    set_reg(g, state.SX, load(g, direct(g)));
+  } else if ((op & 0x10) == 0) {
+    set(g, state.SA, worked(g, kind, reg(g, state.SA), fetch(g)));
+  } else {
+    let v = fetch(g);
+    in_memory(g, kind, direct(g), v);
+  }
+}
+
+// The opcodes with 9 in the low 4 bits.
+function column_9(g: block.Block, op: i32): void {
+  let kind = op >> 5;
+  if (op == 0xC9) {
+    store(g, fetch16(g), reg(g, state.SX));
+  } else if (op == 0xD9) {
+    store(g, direct_plus(g, state.SY), reg(g, state.SX));
+  } else if (op == 0xE9) {
+    set_reg(g, state.SX, load(g, fetch16(g)));
+  } else if (op == 0xF9) {
+    set_reg(g, state.SX, load(g, direct_plus(g, state.SY)));
+  } else if ((op & 0x10) == 0) {
+    let v = load(g, direct(g));
+    in_memory(g, kind, direct(g), v);
+  } else {
+    in_memory(g, kind, page(g, reg(g, state.SX)), load(g, page(g, reg(g, state.SY))));
+  }
+}
+
+function branch(g: block.Block, taken: bool): void {
+  let by = fetch(g) << 24 >> 24;
+  if (taken) {
+    set(g, state.SPC, reg(g, state.SPC) + by & 0xFFFF);
+    set(g, state.S_LEFT, reg(g, state.S_LEFT) - 2);
+  }
+}
+
+// The opcodes with 0 in the low 4 bits.
+function column_0(g: block.Block, op: i32): void {
+  if ((op & 0x10) != 0) {
+    let flags = [NEGATIVE, OVERFLOW, CARRY, ZERO];
+    branch(g, flag(g, flags[op >> 6]) == ((op & 0x20) != 0));
+    return;
+  }
+  match (op >> 5) {
+    1 => {
+      set_flag(g, PAGE, false);
+    },
+    2 => {
+      set_flag(g, PAGE, true);
+    },
+    3 => {
+      set_flag(g, CARRY, false);
+    },
+    4 => {
+      set_flag(g, CARRY, true);
+    },
+    5 => {
+      set_flag(g, INTERRUPT, true);
+    },
+    6 => {
+      set_flag(g, INTERRUPT, false);
+    },
+    7 => {
+      set_flag(g, OVERFLOW | HALF, false);
+    },
+    _ => {}
+  }
+}
+
+function call(g: block.Block, to: i32): void {
+  push16(g, reg(g, state.SPC));
+  set(g, state.SPC, to);
+}
+
+// The opcodes with 2 or 3 in the low 4 bits: they set, clear or test the
+// bit `op` >> 5 of a byte.
+function one_bit(g: block.Block, op: i32): void {
+  let bit = 1 << (op >> 5);
+  let clears = (op & 0x10) != 0;
+  let a = direct(g);
+  let v = load(g, a);
+  if ((op & 1) != 0) {
+    branch(g, (v & bit) == 0 == clears);
+  } else {
+    store(g, a, if (clears) { v & ~bit } else { v | bit });
+  }
+}
+
+// The opcodes with A in the low 4 bits, and one bit of the memory. The
+// operand has the address in 13 bits, and the number of the bit.
+function carry_bit(g: block.Block, op: i32): void {
+  let at = fetch16(g);
+  let a = at & 0x1FFF;
+  let v = load(g, a);
+  let bit = v >> (at >> 13) & 1;
+  let carry = reg(g, state.SP) & CARRY;
+  match (op >> 4) {
+    0x0 => {
+      carry |= bit;
+    },
+    0x2 => {
+      carry |= bit ^ 1;
+    },
+    0x4 => {
+      carry &= bit;
+    },
+    0x6 => {
+      carry &= bit ^ 1;
+    },
+    0x8 => {
+      carry ^= bit;
+    },
+    0xA => {
+      carry = bit;
+    },
+    0xC => {
+      store(g, a, v & ~(1 << (at >> 13)) | carry << (at >> 13));
+    },
+    _ => {
+      store(g, a, v ^ 1 << (at >> 13));
+    }
+  }
+  set_flag(g, CARRY, carry != 0);
+}
+
+function set_ya(g: block.Block, v: i32): void {
+  set(g, state.SA, v & 0xFF);
+  set(g, state.SY, v >> 8 & 0xFF);
+}
+
+function set_nz16(g: block.Block, v: i32): void {
+  set_flag(g, NEGATIVE, (v & 0x8000) != 0);
+  set_flag(g, ZERO, (v & 0xFFFF) == 0);
+}
+
+// YA plus the word `v`, or minus it, goes in YA.
+function add_word(g: block.Block, ya: i32, v: i32, minus: bool): i32 {
+  let other = if (minus) { ~v } else { v };
+  let low = add(g, ya & 0xFF, other & 0xFF, if (minus) { 1 } else { 0 });
+  let sum = add(g, ya >> 8, other >> 8 & 0xFF, reg(g, state.SP) & CARRY) << 8 | low;
+  set_ya(g, sum);
+  return sum;
+}
+
+// The opcodes with A in the low 4 bits, and a word of the direct page.
+function on_word(g: block.Block, op: i32): void {
+  let at = fetch(g);
+  let ya = reg(g, state.SY) << 8 | reg(g, state.SA);
+  if (op == 0xDA) {
+    store(g, page(g, at), reg(g, state.SA));
+    store(g, page(g, at + 1), reg(g, state.SY));
+    return;
+  }
+  let v = direct16(g, at);
+  match (op >> 4) {
+    0x1 | 0x3 => {
+      v = v + (if (op == 0x1A) { -1 } else { 1 }) & 0xFFFF;
+      store(g, page(g, at), v & 0xFF);
+      store(g, page(g, at + 1), v >> 8);
+    },
+    0x5 => {
+      set_flag(g, CARRY, ya >= v);
+      v = ya - v;
+    },
+    0xB => {
+      set_ya(g, v);
+    },
+    _ => {
+      v = add_word(g, ya, v, op == 0x9A);
+    }
+  }
+  set_nz16(g, v);
+}
+
+function column_a(g: block.Block, op: i32): void {
+  if (op == 0xFA) {
+    let v = load(g, direct(g));
+    store(g, direct(g), v);
+  } else if ((op & 0x10) == 0) {
+    carry_bit(g, op);
+  } else {
+    on_word(g, op);
+  }
+}
+
+// The shifts and the counts by one. `kind` is the bits 5 to 7 of the
+// opcode.
+function shifted(g: block.Block, kind: i32, v: i32): i32 {
+  let carry = reg(g, state.SP) & CARRY;
+  let out = match (kind) {
+    0 => v << 1,
+    1 => v << 1 | carry,
+    2 => v >> 1,
+    3 => v >> 1 | carry << 7,
+    4 => v - 1,
+    _ => v + 1,
+  };
+  if (kind < 4) {
+    set_flag(g, CARRY, (v & (if (kind < 2) { 0x80 } else { 1 })) != 0);
+  }
+  set_nz(g, out);
+  return out & 0xFF;
+}
+
+// The opcodes with B or C in the low 4 bits.
+function column_b(g: block.Block, op: i32): void {
+  let kind = op >> 5;
+  if ((op & 0x1F) == 0x1C) {
+    let r = if (kind < 6) { state.SA } else { state.SY };
+    set(g, r, shifted(g, if (kind < 6) { kind } else { kind - 2 }, reg(g, r)));
+    return;
+  }
+  let a = if ((op & 0x0F) == 0x0C) { fetch16(g) } else if ((op & 0x10) == 0) { direct(g) } else { direct_plus(g, state.SX) };
+  if (kind == 6) {
+    store(g, a, reg(g, state.SY));
+  } else if (kind == 7) {
+    set_reg(g, state.SY, load(g, a));
+  } else {
+    store(g, a, shifted(g, kind, load(g, a)));
+  }
+}
+
+// The opcodes with D in the low 4 bits.
+// fern-lint: allow cyclomatic-complexity
+function column_d(g: block.Block, op: i32): void {
+  match (op >> 4) {
+    0x0 => {
+      push(g, reg(g, state.SP));
+    },
+    0x1 => {
+      set_reg(g, state.SX, reg(g, state.SX) - 1);
+    },
+    0x2 => {
+      push(g, reg(g, state.SA));
+    },
+    0x3 => {
+      set_reg(g, state.SX, reg(g, state.SX) + 1);
+    },
+    0x4 => {
+      push(g, reg(g, state.SX));
+    },
+    0x5 => {
+      set_reg(g, state.SX, reg(g, state.SA));
+    },
+    0x6 => {
+      push(g, reg(g, state.SY));
+    },
+    0x7 => {
+      set_reg(g, state.SA, reg(g, state.SX));
+    },
+    0x8 => {
+      set_reg(g, state.SY, fetch(g));
+    },
+    0x9 => {
+      set_reg(g, state.SX, reg(g, state.SS));
+    },
+    0xA => {
+      compared(g, reg(g, state.SY), fetch(g));
+    },
+    0xB => {
+      set(g, state.SS, reg(g, state.SX));
+    },
+    0xC => {
+      set_reg(g, state.SX, fetch(g));
+    },
+    0xD => {
+      set_reg(g, state.SA, reg(g, state.SY));
+    },
+    0xE => {
+      set(g, state.SP, reg(g, state.SP) ^ CARRY);
+    },
+    _ => {
+      set_reg(g, state.SY, reg(g, state.SA));
+    }
+  }
+}
+
+// Sets or clears the bits of A in a byte.
+function test_bits(g: block.Block, sets: bool): void {
+  let a = fetch16(g);
+  let v = load(g, a);
+  let bits = reg(g, state.SA);
+  set_nz(g, bits - v);
+  store(g, a, if (sets) { v | bits } else { v & ~bits });
+}
+
+// YA goes in X times: A gets the count and Y the rest. The console gives
+// other numbers when the count has more than 9 bits.
+function divided(g: block.Block): void {
+  let x = reg(g, state.SX);
+  let y = reg(g, state.SY);
+  let ya = y << 8 | reg(g, state.SA);
+  set_flag(g, OVERFLOW, y >= x);
+  set_flag(g, HALF, (y & 15) >= (x & 15));
+  if (y < x * 2) {
+    set(g, state.SA, ya / x & 0xFF);
+    set(g, state.SY, ya % x & 0xFF);
+  } else {
+    set(g, state.SA, 255 - (ya - x * 512) / (256 - x) & 0xFF);
+    set(g, state.SY, x + (ya - x * 512) % (256 - x) & 0xFF);
+  }
+  set_nz(g, reg(g, state.SA));
+}
+
+// A becomes a decimal number after a sum or a difference.
+function adjusted(g: block.Block, sign: i32): void {
+  let a = reg(g, state.SA);
+  let carry = flag(g, CARRY);
+  let half = flag(g, HALF);
+  let high = if (sign > 0) { carry || a > 0x99 } else { !carry || a > 0x99 };
+  let low = if (sign > 0) { half || (a & 15) > 9 } else { !half || (a & 15) > 9 };
+  if (high) {
+    a += sign * 0x60;
+    set_flag(g, CARRY, sign > 0);
+  }
+  if (low) {
+    a += sign * 6;
+  }
+  set_reg(g, state.SA, a);
+}
+
+// A branch when A is not the byte at `a`.
+function branch_other(g: block.Block, a: i32): void {
+  let v = load(g, a);
+  branch(g, v != reg(g, state.SA));
+}
+
+// The opcodes with E in the low 4 bits.
+// fern-lint: allow cyclomatic-complexity
+function column_e(g: block.Block, op: i32): void {
+  match (op >> 4) {
+    0x0 => {
+      test_bits(g, true);
+    },
+    0x1 => {
+      compared(g, reg(g, state.SX), load(g, fetch16(g)));
+    },
+    0x2 => {
+      branch_other(g, direct(g));
+    },
+    0x3 => {
+      compared(g, reg(g, state.SX), load(g, direct(g)));
+    },
+    0x4 => {
+      test_bits(g, false);
+    },
+    0x5 => {
+      compared(g, reg(g, state.SY), load(g, fetch16(g)));
+    },
+    0x6 => {
+      let a = direct(g);
+      let v = load(g, a) - 1 & 0xFF;
+      store(g, a, v);
+      branch(g, v != 0);
+    },
+    0x7 => {
+      compared(g, reg(g, state.SY), load(g, direct(g)));
+    },
+    0x8 => {
+      set(g, state.SP, pull(g));
+    },
+    0x9 => {
+      divided(g);
+    },
+    0xA => {
+      set(g, state.SA, pull(g));
+    },
+    0xB => {
+      adjusted(g, -1);
+    },
+    0xC => {
+      set(g, state.SX, pull(g));
+    },
+    0xD => {
+      branch_other(g, direct_plus(g, state.SX));
+    },
+    0xE => {
+      set(g, state.SY, pull(g));
+    },
+    _ => {
+      let v = reg(g, state.SY) - 1 & 0xFF;
+      set(g, state.SY, v);
+      branch(g, v != 0);
+    }
+  }
+}
+
+function broken(g: block.Block): void {
+  push16(g, reg(g, state.SPC));
+  push(g, reg(g, state.SP));
+  set(g, state.SP, reg(g, state.SP) & ~INTERRUPT | 0x10);
+  set(g, state.SPC, load16(g, 0xFFDE));
+}
+
+// The opcodes with F in the low 4 bits.
+// fern-lint: allow cyclomatic-complexity
+function column_f(g: block.Block, op: i32): void {
+  match (op >> 4) {
+    0x0 => {
+      broken(g);
+    },
+    0x1 => {
+      set(g, state.SPC, load16(g, fetch16(g) + reg(g, state.SX) & 0xFFFF));
+    },
+    0x2 => {
+      branch(g, true);
+      set(g, state.S_LEFT, reg(g, state.S_LEFT) + 2);
+    },
+    0x3 => {
+      call(g, fetch16(g));
+    },
+    0x4 => {
+      call(g, 0xFF00 | fetch(g));
+    },
+    0x5 => {
+      set(g, state.SPC, fetch16(g));
+    },
+    0x6 => {
+      set(g, state.SPC, pull16(g));
+    },
+    0x7 => {
+      set(g, state.SP, pull(g));
+      set(g, state.SPC, pull16(g));
+    },
+    0x8 => {
+      let v = fetch(g);
+      store(g, direct(g), v);
+    },
+    0x9 => {
+      let a = reg(g, state.SA);
+      set_reg(g, state.SA, a >> 4 | a << 4);
+    },
+    0xA => {
+      store(g, page(g, reg(g, state.SX)), reg(g, state.SA));
+      set(g, state.SX, reg(g, state.SX) + 1 & 0xFF);
+    },
+    0xB => {
+      set_reg(g, state.SA, load(g, page(g, reg(g, state.SX))));
+      set(g, state.SX, reg(g, state.SX) + 1 & 0xFF);
+    },
+    0xC => {
+      set_ya(g, reg(g, state.SY) * reg(g, state.SA));
+      set_nz(g, reg(g, state.SY));
+    },
+    0xD => {
+      adjusted(g, 1);
+    },
+    _ => {
+      set(g, state.S_STOPPED, 1);
+    }
+  }
+}
+
+// fern-lint: allow cyclomatic-complexity
+function execute(g: block.Block, op: i32): void {
+  match (op & 15) {
+    0x0 => {
+      column_0(g, op);
+    },
+    0x1 => {
+      call(g, load16(g, 0xFFDE - (op >> 4) * 2));
+    },
+    0x2 | 0x3 => {
+      one_bit(g, op);
+    },
+    0x8 => {
+      column_8(g, op);
+    },
+    0x9 => {
+      column_9(g, op);
+    },
+    0xA => {
+      column_a(g, op);
+    },
+    0xB | 0xC => {
+      column_b(g, op);
+    },
+    0xD => {
+      column_d(g, op);
+    },
+    0xE => {
+      column_e(g, op);
+    },
+    0xF => {
+      column_f(g, op);
+    },
+    _ => {
+      main_group(g, op);
+    }
+  }
+}
+
+// The timer `k` counts up by one. At its limit it goes to 0, and the
+// program can read that.
+function counted(g: block.Block, k: i32): void {
+  if ((reg(g, state.S_CONTROL) >> k & 1) == 0) {
+    return;
+  }
+  let count = reg(g, state.S_COUNT + k) + 1 & 0xFF;
+  if (count == block.byte(g, state.SOUND_RAM + 0xFA + k)) {
+    count = 0;
+    set(g, state.S_READ + k, reg(g, state.S_READ + k) + 1 & 15);
+  }
+  set(g, state.S_COUNT + k, count);
+}
+
+// `cycles` cycles pass for the timers and the sound chip. The first two
+// timers count each 128 cycles, the third each 16, and the chip makes a
+// frame each 32.
+function passed(g: block.Block, cycles: i32): void {
+  let from = reg(g, state.S_TICKS);
+  let to = from + cycles;
+  set(g, state.S_TICKS, to & 127);
+  for n in (from >> 4) + 1..(to >> 4) + 1 {
+    counted(g, 2);
+    if ((n & 7) == 0) {
+      counted(g, 0);
+      counted(g, 1);
+    }
+    if ((n & 1) == 0) {
+      dsp.frame(g);
+    }
+  }
+}
+
+// The processor does one instruction. In the first 64 bytes of its own
+// ROM, it does the work of the start.
+function step(g: block.Block): void {
+  let before = reg(g, state.S_LEFT);
+  if (reg(g, state.S_STOPPED) != 0) {
+    set(g, state.S_LEFT, before - 4);
+  } else if (reg(g, state.SPC) >= 0xFFC0 && (reg(g, state.S_CONTROL) & 0x80) != 0) {
+    set(g, state.S_LEFT, before - boot.step(g));
+  } else {
+    let op = fetch(g);
+    set(g, state.S_LEFT, before - TIMES[op]);
+    execute(g, op);
+  }
+  passed(g, before - reg(g, state.S_LEFT));
+}
+
+// The cycles of this processor in a tick of the main clock, times 2 to the
+// power 20.
+const RATIO: i32 = 50057;
+
+const RATIO_50: i32 = 50518;
+
+// The sound processor does the time that it is behind.
+pub function sync(g: block.Block): void {
+  let now = reg(g, state.BASE) + reg(g, state.H);
+  let ratio = if (reg(g, state.SLOW) != 0) { RATIO_50 } else { RATIO };
+  let part = reg(g, state.S_PART) + (now - reg(g, state.S_AT)) * ratio;
+  set(g, state.S_AT, now);
+  set(g, state.S_PART, part & 0xFFFFF);
+  set(g, state.S_LEFT, reg(g, state.S_LEFT) + (part >> 20));
+  while (reg(g, state.S_LEFT) > 0) {
+    step(g);
+  }
+}
+
+// The main processor reads and writes the four ports.
+pub function port_read(g: block.Block, k: i32): i32 {
+  sync(g);
+  return reg(g, state.S_OUT + k);
+}
+
+pub function port_write(g: block.Block, k: i32, v: i32): void {
+  sync(g);
+  set(g, state.S_IN + k, v);
+}
+
+// The processor starts in its own ROM.
+pub function start(g: block.Block): void {
+  set(g, state.S_CONTROL, 0xB0);
+  set(g, state.SPC, 0xFFC0);
+}

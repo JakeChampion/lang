@@ -1,0 +1,225 @@
+// The lines of the display of the SNES machine. The rows of the layers go
+// together in the main row and in the second row, and these two rows make
+// the line of the picture.
+import "../block";
+import "./layers";
+import "./objects";
+import "./ppu";
+import "./row";
+import "./state";
+
+// The number of the layer of the colour behind all layers.
+const BEHIND: i32 = 5;
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): void {
+  block.set(g, word, v);
+}
+
+// The dot `x` is in the window that the 2 bits `bits` choose.
+function in_window(g: block.Block, n: i32, x: i32): bool {
+  return x >= ppu.last(g, 0x26 + n * 2) && x <= ppu.last(g, 0x27 + n * 2);
+}
+
+// Two windows go together with OR, AND, XOR or XNOR.
+function together(a: bool, b: bool, how: i32): bool {
+  return match (how) {
+    0 => a || b,
+    1 => a && b,
+    2 => a != b,
+    _ => a == b,
+  };
+}
+
+// Puts 1 in the mask at `to` for each dot in the window of a layer. `bits`
+// has the use and the turn of each window, and `how` the way they go
+// together. The result is false if the layer has no window.
+function window(g: block.Block, to: i32, bits: i32, how: i32): bool {
+  let one = (bits & 2) != 0;
+  let two = (bits & 8) != 0;
+  if (!one && !two) {
+    return false;
+  }
+  for x in 0..256 {
+    let a = in_window(g, 0, x) != ((bits & 1) != 0);
+    let b = in_window(g, 1, x) != ((bits & 4) != 0);
+    let inside = if (one && two) { together(a, b, how) } else if (one) { a } else { b };
+    block.set_byte(g, to + x, if (inside) { 1 } else { 0 });
+  }
+  return true;
+}
+
+// The window of the layer `n`: a background, the objects, or 5 for the
+// sums of colours.
+function layer_window(g: block.Block, to: i32, n: i32): bool {
+  let bits = ppu.last(g, 0x23 + (n >> 1)) >> (n & 1) * 4 & 15;
+  let how = if (n < 4) { ppu.last(g, 0x2A) >> n * 2 & 3 } else { ppu.last(g, 0x2B) >> (n - 4) * 2 & 3 };
+  return window(g, to, bits, how);
+}
+
+// Puts the row at `from` in the row at `to`, with `step` words from one
+// dot to the next. The dots of the mask do not go when `masked`.
+function merged(g: block.Block, to: i32, from: i32, step: i32, masked: bool): void {
+  for x in 0..256 {
+    let v = get(g, from + x * step);
+    if (v > get(g, to + x) && !(masked && block.byte(g, state.MASK + x) != 0)) {
+      set(g, to + x, v);
+    }
+  }
+}
+
+// The row of the layer `n` goes in the main row and in the second row, as
+// the registers tell. In the modes with 512 dots, the second row has the
+// even dots.
+function placed(g: block.Block, n: i32, from: i32, second: bool): void {
+  let bit = 1 << n;
+  let main = (ppu.last(g, 0x2C) & bit) != 0;
+  let sub = second && (ppu.last(g, 0x2D) & bit) != 0;
+  let cuts = (ppu.last(g, 0x2E) | ppu.last(g, 0x2F)) & bit;
+  let mask = cuts != 0 && layer_window(g, state.MASK, n);
+  let twice = layers.wide(g) && n < 4;
+  let step = if (twice) { 2 } else { 1 };
+  if (main) {
+    merged(g, row.MAIN_AT, from + step - 1, step, mask && (ppu.last(g, 0x2E) & bit) != 0);
+  }
+  if (sub) {
+    merged(g, row.SUB_AT, from, step, mask && (ppu.last(g, 0x2F) & bit) != 0);
+  }
+}
+
+// Draws each layer that shows.
+function drawn(g: block.Block, line: i32, second: bool): void {
+  let shown = ppu.last(g, 0x2C) | (if (second) { ppu.last(g, 0x2D) } else { 0 });
+  for n in 0..4 {
+    if ((shown >> n & 1) != 0 && layers.drawn(g, n, line, second)) {
+      placed(g, n, row.ROW_AT, second);
+    }
+  }
+  if ((shown >> objects.OBJECT & 1) != 0) {
+    objects.objects(g, line);
+    placed(g, objects.OBJECT, row.OBJECTS_AT, second);
+  }
+}
+
+// The sum or the difference of two colours of 15 bits, and a half of it.
+function blended(a: i32, b: i32, minus: bool, half: bool): i32 {
+  let out = 0;
+  for k in 0..3 {
+    let x = a >> k * 5 & 31;
+    let y = b >> k * 5 & 31;
+    let v = if (minus) { x - y } else { x + y };
+    v = if (v < 0) { 0 } else if (half) { v >> 1 } else { v };
+    out |= (if (v > 31) { 31 } else { v }) << k * 5;
+  }
+  return out;
+}
+
+// The dot is in the part of the line that the 2 bits `where` choose: no
+// part, outside the window, inside it, or all of the line.
+function chosen(where: i32, inside: bool): bool {
+  return where == 3 || where == 1 && !inside || where == 2 && inside;
+}
+
+// The colour `c` with the colour `other`, by the rules for the main dot `v`
+// in front of the second dot `under`.
+function summed(g: block.Block, v: i32, under: i32, inside: bool, c: i32, other: i32): i32 {
+  let control = ppu.last(g, 0x30);
+  let sums = ppu.last(g, 0x31);
+  let black = chosen(control >> 6, inside);
+  let a = if (black) { 0 } else { c & 0x7FFF };
+  let layer = v >> 16 & 7;
+  if (layer == objects.PLAIN_OBJECT || (sums >> layer & 1) == 0 || chosen(control >> 4 & 3, inside)) {
+    return a;
+  }
+  let half = (sums & 0x40) != 0 && !black;
+  let b = get(g, state.FIXED);
+  if ((control & 2) != 0) {
+    half = half && under != 0;
+    b = if (under != 0) { other & 0x7FFF } else { b };
+  }
+  return blended(a, b, (sums & 0x80) != 0, half);
+}
+
+// The colour `c` with the light `light`, from 0 to 15.
+function lit(c: i32, light: i32): i32 {
+  if (light == 0) {
+    return 0;
+  }
+  let red = (c & 31) * (light + 1) >> 4;
+  let green = (c >> 5 & 31) * (light + 1) >> 4;
+  let blue = (c >> 10 & 31) * (light + 1) >> 4;
+  return red | green << 5 | blue << 10;
+}
+
+function mean(a: i32, b: i32): i32 {
+  return ((a ^ b) & 0x7BDE) / 2 + (a & b);
+}
+
+// The main row goes to the picture at `to`, with no sums of colours.
+function plain_shown(g: block.Block, to: i32, light: i32, back: i32): void {
+  for x in 0..256 {
+    let v = get(g, row.MAIN_AT + x);
+    let c = (if (v == 0) { back } else { v }) & 0x7FFF;
+    block.set_half(g, to + x * 2, 0x8000 | (if (light == 15) { c } else { lit(c, light) }));
+  }
+}
+
+// The rows go to the picture at `to`. A line of 512 dots has a dot of the
+// second row before each dot of the main row, and the picture has the mean
+// of the two. The rules for such a dot are those of the main dot before it.
+function shown(g: block.Block, to: i32, double: bool): void {
+  let light = ppu.last(g, 0) & 15;
+  let back = BEHIND << 16 | row.color(g, 0);
+  if (!double && (ppu.last(g, 0x31) & 0x3F) == 0 && (ppu.last(g, 0x30) & 0xC0) == 0) {
+    plain_shown(g, to, light, back);
+    return;
+  }
+  let has = layer_window(g, state.MASK_2, 5);
+  let old = objects.PLAIN_OBJECT << 16;
+  let old_under = 0;
+  let old_inside = false;
+  for x in 0..256 {
+    let v = get(g, row.MAIN_AT + x);
+    v = if (v == 0) { back } else { v };
+    let under = get(g, row.SUB_AT + x);
+    let inside = has && block.byte(g, state.MASK_2 + x) != 0;
+    let c = summed(g, v, under, inside, v, under);
+    if (double) {
+      c = mean(summed(g, old, old_under, old_inside, if (under == 0) { back } else { under }, old), c);
+      old = v;
+      old_under = under;
+      old_inside = inside;
+    }
+    block.set_half(g, to + x * 2, 0x8000 | (if (light == 15) { c } else { lit(c, light) }));
+  }
+}
+
+function black(g: block.Block, to: i32): void {
+  for x in 0..256 {
+    block.set_half(g, to + x * 2, 0x8000);
+  }
+}
+
+// Draws the line `line` of the display, from 1. A picture of 239 lines
+// loses its first and its last lines.
+pub function line(g: block.Block, line: i32): void {
+  layers.squares(g, line);
+  let y = line - 1 - (if (ppu.rows(g) == 239) { 7 } else { 0 });
+  if (y < 0 || y >= state.LCD_H) {
+    return;
+  }
+  let to = state.BACK + y * state.LCD_W * 2;
+  if ((ppu.last(g, 0) & 0x80) != 0) {
+    black(g, to);
+    return;
+  }
+  let double = layers.wide(g) || (ppu.last(g, 0x33) & 8) != 0;
+  let second = double || (ppu.last(g, 0x30) & 2) != 0;
+  row.cleared(g, row.MAIN_AT, 256);
+  row.cleared(g, row.SUB_AT, 256);
+  drawn(g, line, second);
+  shown(g, to, double);
+}

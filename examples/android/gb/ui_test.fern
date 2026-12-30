@@ -275,12 +275,25 @@ function test_palettes(): test.TestOutcome {
 // The layout for the display of the Game Boy Advance console has the
 // buttons L and R below the display, above the pad, in the window.
 function test_wide_display(): test.TestOutcome {
-  let l = ui.layout_for(W, H, 0, 240, 160, true);
+  let l = ui.layout_for(W, H, 0, 240, 160, true, false);
   let old = ui.layout(W, H, 0);
   let inside = l.left.x >= 0 && l.right.x + l.right.w <= W && l.left.y >= l.lcd.y + l.lcd.h && l.left.y + l.left.h <= l.pad_y - l.pad_r;
   let got = l.shoulders.to_string() + " " + old.shoulders.to_string() + " " + (l.lcd.w == 240 * l.scale && l.lcd.h == 160 * l.scale).to_string() + " " + (l.lcd.x >= 0 && l.lcd.x + l.lcd.w <= W).to_string() + " " + inside.to_string() + " ";
   let keys = ui.keys_for(l, [(l.left.x + 2) as f32, (l.left.y + 2) as f32, (l.right.x + 2) as f32, (l.right.y + 2) as f32]);
   return test.assert_eq(got + keys.to_string() + " " + ui.keys_for(old, [(l.left.x + 2) as f32, (l.left.y + 2) as f32]).to_string(), "true false true true true 768 0");
+}
+
+// The layout for the SNES console has the four buttons X, Y, A and B. They
+// are in the window, below L and R, and no two of them touch.
+function test_four_buttons(): test.TestOutcome {
+  let l = ui.layout_for(W, H, 0, 256, 224, true, true);
+  let near = l.btn_r * 2;
+  let apart = l.a_x - l.b_x > l.btn_r && l.b_y - l.a_y > l.btn_r && l.a_x - l.y_x > near && l.b_y - l.x_y > near;
+  let inside = l.a_x + l.btn_r <= W && l.y_x - l.btn_r > l.pad_x + l.pad_r && l.x_y - l.btn_r > l.right.y + l.right.h && l.b_y + l.btn_r < l.start.y;
+  let got = apart.to_string() + " " + inside.to_string() + " ";
+  got += held(l, l.a_x, l.a_y) + held(l, l.b_x, l.b_y) + held(l, l.x_x, l.x_y) + held(l, l.y_x, l.y_y);
+  let two = ui.layout_for(W, H, 0, 240, 160, true, false);
+  return test.assert_eq(got + (ui.keys_for(two, [two.x_x as f32, two.x_y as f32]) & console.X).to_string(), "true true 16 32 1024 2048 0");
 }
 
 // Each page draws on a small window and on a wide window.
@@ -328,6 +341,7 @@ function main(): i32 {
   r = r.it("the palettes", test_palettes);
   r = r.it("a pixel of the colour model", test_color_pixel);
   r = r.it("the display of the Game Boy Advance console", test_wide_display);
+  r = r.it("the four buttons of the SNES console", test_four_buttons);
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("the icon", test_icon);
   r = r.it("the buttons of the bar", test_bar);
