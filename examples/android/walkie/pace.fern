@@ -1,0 +1,21 @@
+// The pace of the loop thread of the walkie-talkie.
+
+// The milliseconds between two steps while sound or a connection is in
+// work, and while the phone waits.
+pub const LIVE_MS: i32 = 10;
+
+pub const IDLE_MS: i32 = 100;
+
+// How long after the last voice frame the loop keeps the pace of sound.
+pub const HEARD_MS: i64 = 1000i64;
+
+// The milliseconds to wait for the next event before a Tick. `watched` is
+// true when a datagram on the socket wakes the loop. `busy` is true while
+// the phone talks, plays, or has a connection that only a step reads.
+// `heard_at` is the time of the last voice frame, or 0.
+pub function wait(watched: bool, busy: bool, heard_at: i64, now: i64): i32 {
+  if (!watched || busy || heard_at > 0i64 && now - heard_at < HEARD_MS) {
+    return LIVE_MS;
+  }
+  return IDLE_MS;
+}
