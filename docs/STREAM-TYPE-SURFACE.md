@@ -314,7 +314,7 @@ On `-target wasm32-wasi` the self-host compiler takes `Stream[T]` in an async
 `@import`'s signature, for the scalar elements `bool`, `u8`, `i32`, `u32`,
 `i64`, `u64`, `f32` and `f64`.
 
-- `parser.lower_stream_signatures`, run by `flatten.bundle`, rewrites each
+- `streamsig.lower_stream_signatures`, run by `flatten.bundle`, rewrites each
   stream slot to `T[]` and records it in `FuncDecl.streams`, so callers see an
   array.
 - A stream result is read to EOF into a doubling buffer, then lifted as a list
