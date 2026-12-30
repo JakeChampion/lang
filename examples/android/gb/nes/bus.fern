@@ -132,6 +132,7 @@ function port_write(g: block.Block, a: i32, v: i32): () {
     apu.write(g, a & 0x1F, v);
   } else if (a >= 0x4020) {
     ppu.sync(g);
+    apu.cart_write(g, a, v);
     cart.write(g, a, v);
   }
 }
@@ -149,6 +150,7 @@ pub function write(g: block.Block, a: i32, v: i32): () {
     if (a >= 0x8000) {
       ppu.sync(g);
     }
+    apu.cart_write(g, a, v);
     cart.write(g, a, v);
   }
 }

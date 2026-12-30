@@ -225,7 +225,7 @@ The third machine does not have these parts:
 
 - A cartridge with a different chip. The list shows the number of the
   chip, and the machine does not start.
-- The sound that a chip of a cartridge adds.
+- The sound that the chip VRC7 of one cartridge adds.
 - The disk drive, the light gun and the second pad.
 - The colours of one television. The machine makes its colours from the
   signal of the console, so they can be different from those of other
@@ -304,7 +304,7 @@ run of characters.
 | `block.fern` | The block of memory of a machine, and the sound that waits in it. The third machine and the fourth machine use it. |
 | `nes/nes.fern` | The third machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `nes/cpu.fern`, `nes/bus.fern`, `nes/state.fern` | The processor, the address space and the block of memory of the third machine. |
-| `nes/ppu.fern`, `nes/apu.fern` | The display and the sound of the third machine. |
+| `nes/ppu.fern`, `nes/apu.fern`, `nes/extra.fern` | The display and the sound of the third machine, and the sound that a chip of a cartridge adds. |
 | `nes/cart.fern`, `nes/banks.fern` | The header of a ROM of the third machine, and the places of its banks. |
 | `nes/plain.fern`, `nes/mmc.fern`, `nes/mmc5.fern`, `nes/counters.fern` | The chips of the cartridges of the third machine. |
 | `snes/snes.fern` | The fourth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |

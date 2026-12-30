@@ -2,6 +2,7 @@
 // samples from the memory of the program. Each channel adds its level to
 // a sum, and a frame of sound is the mean of the sum over its time.
 import "../block";
+import "./extra";
 import "./state";
 
 // The words of a channel, from its first word. The channel `n`, from 0 to
@@ -403,6 +404,9 @@ function mix(g: block.Block): i32 {
   if (rest > 0.0) {
     out += 159.79 / (1.0 / rest + 100.0);
   }
+  if (get(g, extra.KIND) != 0) {
+    out += extra.taken(g) / span;
+  }
   return (out * 800000.0) as i32;
 }
 
@@ -441,6 +445,9 @@ function advance(g: block.Block, cycles: i32): () {
   triangle(g, cycles);
   noise(g, cycles);
   samples(g, cycles);
+  if (get(g, extra.KIND) != 0) {
+    extra.advance(g, cycles);
+  }
   set(g, SPAN, get(g, SPAN) + cycles);
   let time = get(g, TIME) + cycles * get(g, RATE);
   if (time >= clock(g)) {
@@ -602,9 +609,19 @@ pub function write(g: block.Block, r: i32, v: i32): () {
   set(g, UNTIL, to_change(g));
 }
 
+// A write of `v` to the address `a` of the cartridge, which can have a chip
+// with sound.
+pub function cart_write(g: block.Block, a: i32, v: i32): () {
+  if (get(g, extra.KIND) != 0) {
+    sync(g);
+    extra.write(g, a, v);
+  }
+}
+
 // The machine makes `rate` frames of sound a second.
 pub function start(g: block.Block, rate: i32): () {
   set(g, RATE, rate);
+  extra.start(g, get(g, state.MAPPER));
   set(g, STEP, 4);
   set(g, NOISE + POS, 1);
   set(g, TRIANGLE + POS, 15);
