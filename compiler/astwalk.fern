@@ -134,39 +134,39 @@ pub function map_expr_children(e: ast.Expr, f: (ast.Expr) => ast.Expr): ast.Expr
   for i in 0..kids.len() {
     nk = nk.append(f(kids[i]));
   }
-  return with_expr_children(e, nk);
+  with_expr_children(e, nk)
 }
 
 pub function fold_expr[T](e: ast.Expr, own acc: T, visit: (ast.Expr, own T) => T): T {
-  return fold_expr_pruned(e, acc, visit, descend_all);
+  fold_expr_pruned(e, acc, visit, descend_all)
 }
 
 pub function fold_stmt[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => T): T {
-  return fold_stmt_pruned(st, acc, visit, descend_all);
+  fold_stmt_pruned(st, acc, visit, descend_all)
 }
 
 pub function descend_all(e: ast.Expr): bool {
-  return true;
+  true
 }
 
 pub function keep_names(e: ast.Expr, own acc: string[]): string[] {
-  return acc;
+  acc
 }
 
 pub function keep_lambdas(st: ast.Stmt, own acc: ast.ExprLambda[]): ast.ExprLambda[] {
-  return acc;
+  acc
 }
 
 pub function keep_flag(e: ast.Expr, own acc: bool): bool {
-  return acc;
+  acc
 }
 
 pub function fold_expr_pruned[T](e: ast.Expr, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
-  return fold_expr_nodes(e, acc, (st: ast.Stmt, own a: T) => a, visit, descend);
+  fold_expr_nodes(e, acc, (st: ast.Stmt, own a: T) => a, visit, descend)
 }
 
 pub function fold_stmt_pruned[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
-  return fold_stmt_nodes(st, acc, (s: ast.Stmt, own a: T) => a, visit, descend);
+  fold_stmt_nodes(st, acc, (s: ast.Stmt, own a: T) => a, visit, descend)
 }
 
 pub function fold_expr_nodes[T](e: ast.Expr, own acc: T, visit_stmt: (ast.Stmt, own T) => T, visit_expr: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
@@ -398,7 +398,7 @@ pub function fold_stmt_spine[T](st: ast.Stmt, own acc: T, visit: (ast.Stmt, own 
 }
 
 pub function fold_stmt_own[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => T): T {
-  return fold_stmt_own_pruned(st, acc, visit, descend_all);
+  fold_stmt_own_pruned(st, acc, visit, descend_all)
 }
 
 pub function fold_stmt_own_pruned[T](st: ast.Stmt, own acc: T, visit: (ast.Expr, own T) => T, descend: (ast.Expr) => bool): T {
@@ -604,7 +604,7 @@ pub function map_stmts(stmts: ast.Stmt[], visit: (ast.Expr) => ast.Expr): ast.St
   for stmt in stmts {
     out = out.append(map_stmt(stmt, visit));
   }
-  return out;
+  out
 }
 
 // The expression visitor runs on the nodes `applies` admits. A pass that
@@ -771,7 +771,7 @@ function map_exprs_where[T](es: ast.Expr[], acc: T, visit_stmt: (ast.Stmt, T) =>
   if !changed {
     return (es, acc, false);
   }
-  return (out, acc, true);
+  (out, acc, true)
 }
 
 pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Stmt, T, bool) {
@@ -883,7 +883,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
 
 pub function map_stmts_where[T](stmts: ast.Stmt[], acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Stmt[], T) {
   let (out, a, changed) = map_stmts_where_changed(stmts, acc, visit_stmt, visit, applies);
-  return (out, a);
+  (out, a)
 }
 
 function map_stmts_where_changed[T](stmts: ast.Stmt[], acc: T, visit_stmt: (ast.Stmt, T) => (ast.Stmt, T, bool), visit: (ast.Expr, T) => (ast.Expr, T, bool), applies: (ast.Expr) => bool): (ast.Stmt[], T, bool) {
@@ -905,11 +905,11 @@ function map_stmts_where_changed[T](stmts: ast.Stmt[], acc: T, visit_stmt: (ast.
   if !changed {
     return (stmts, acc, false);
   }
-  return (out, acc, true);
+  (out, acc, true)
 }
 
 pub function splice_stmts(stmts: ast.Stmt[], visit: (ast.Stmt) => ast.Stmt[]): ast.Stmt[] {
-  return splice_stmts_with_lambda(stmts, visit, (lm: ast.ExprLambda) => lm);
+  splice_stmts_with_lambda(stmts, visit, (lm: ast.ExprLambda) => lm)
 }
 
 pub function splice_stmts_with_lambda(stmts: ast.Stmt[], visit: (ast.Stmt) => ast.Stmt[], finish_lambda: (ast.ExprLambda) => ast.ExprLambda): ast.Stmt[] {
@@ -923,7 +923,7 @@ pub function splice_stmts_with_lambda(stmts: ast.Stmt[], visit: (ast.Stmt) => as
       }
     }
   });
-  return splice_own(mapped, visit);
+  splice_own(mapped, visit)
 }
 
 function splice_own(stmts: ast.Stmt[], visit: (ast.Stmt) => ast.Stmt[]): ast.Stmt[] {
@@ -934,7 +934,7 @@ function splice_own(stmts: ast.Stmt[], visit: (ast.Stmt) => ast.Stmt[]): ast.Stm
       out = out.append(r);
     }
   }
-  return out;
+  out
 }
 
 function splice_own_children(st: ast.Stmt, visit: (ast.Stmt) => ast.Stmt[]): ast.Stmt {
@@ -998,7 +998,7 @@ function binding_read_of(e: ast.Expr, own acc: string[]): string[] {
 }
 
 function binding_reads_expr(e: ast.Expr, own acc: string[]): string[] {
-  return fold_expr_pruned(e, acc, binding_read_of, not_lambda);
+  fold_expr_pruned(e, acc, binding_read_of, not_lambda)
 }
 
 pub function not_lambda(e: ast.Expr): bool {
@@ -1013,14 +1013,14 @@ pub function not_lambda(e: ast.Expr): bool {
 }
 
 pub function collect_idents_expr(e: ast.Expr, own acc: string[]): string[] {
-  return fold_expr_pruned(e, acc, ident_of, not_lambda);
+  fold_expr_pruned(e, acc, ident_of, not_lambda)
 }
 
 function scoped_pattern_reads(p: ast.Pattern, bound: string[], own acc: string[], reads: (ast.Expr, own string[]) => string[]): string[] {
   for pe in pattern_exprs(p) {
     acc = scoped_reads(pe, bound, acc, reads);
   }
-  return acc;
+  acc
 }
 
 function scoped_reads(e: ast.Expr, bound: string[], own acc: string[], reads: (ast.Expr, own string[]) => string[]): string[] {
@@ -1029,7 +1029,7 @@ function scoped_reads(e: ast.Expr, bound: string[], own acc: string[], reads: (a
       acc = acc.append(name);
     }
   }
-  return acc;
+  acc
 }
 
 function scoped_stmt_reads(st: ast.Stmt, bound: string[], own acc: string[], reads: (ast.Expr, own string[]) => string[]): string[] {
@@ -1109,12 +1109,12 @@ function scoped_stmts_reads(body: ast.Stmt[], bound: string[], own acc: string[]
       bound = ast.append_var_names(bound, v);
     }
   }
-  return (acc, bound);
+  (acc, bound)
 }
 
 // The names lm reads from bindings outside it: what it captures.
 pub function collect_lambda_idents(lm: ast.ExprLambda, own acc: string[]): string[] {
-  return lambda_reads(lm, acc, binding_reads_expr);
+  lambda_reads(lm, acc, binding_reads_expr)
 }
 
 function lambda_reads(lm: ast.ExprLambda, own acc: string[], reads: (ast.Expr, own string[]) => string[]): string[] {
@@ -1123,7 +1123,7 @@ function lambda_reads(lm: ast.ExprLambda, own acc: string[], reads: (ast.Expr, o
     bound = append_bound_name(bound, param.name);
   }
   let (used, final_bound) = scoped_stmts_reads(lm.body, bound, acc, reads);
-  return used;
+  used
 }
 
 pub function collect_free_idents(params: string[], body: ast.Stmt[], own acc: string[]): string[] {
@@ -1132,7 +1132,7 @@ pub function collect_free_idents(params: string[], body: ast.Stmt[], own acc: st
     bound = append_bound_name(bound, p);
   }
   let (used, final_bound) = scoped_stmts_reads(body, bound, acc, collect_idents_expr);
-  return used;
+  used
 }
 
 pub function subst_ident_expr(e: ast.Expr, from: string, to: string): ast.Expr {
@@ -1149,7 +1149,7 @@ pub function subst_ident_expr(e: ast.Expr, from: string, to: string): ast.Expr {
       }
     }
   }
-  return map_expr(e, subst_one);
+  map_expr(e, subst_one)
 }
 
 pub function assign_target_of(st: ast.Stmt, own acc: string[]): string[] {
@@ -1167,11 +1167,11 @@ pub function collect_lambda(e: ast.Expr, own acc: ast.ExprLambda[]): ast.ExprLam
   if let ast.ExprLambda(lm) = e {
     return acc.append(lm);
   }
-  return acc;
+  acc
 }
 
 pub function collect_idents_stmt(st: ast.Stmt, own acc: string[]): string[] {
-  return fold_stmt_nodes(st, acc, assign_target_of, ident_of, not_lambda);
+  fold_stmt_nodes(st, acc, assign_target_of, ident_of, not_lambda)
 }
 
 pub function count_ident_expr(e: ast.Expr, name: string): i32 {
@@ -1181,9 +1181,9 @@ pub function count_ident_expr(e: ast.Expr, name: string): i32 {
         n += 1;
       }
     }
-    return n;
+    n
   }
-  return fold_expr_pruned(e, 0i32, at_expr, not_lambda);
+  fold_expr_pruned(e, 0i32, at_expr, not_lambda)
 }
 
 pub function count_ident_stmts(stmts: ast.Stmt[], name: string): i32 {
@@ -1193,7 +1193,7 @@ pub function count_ident_stmts(stmts: ast.Stmt[], name: string): i32 {
         n += 1;
       }
     }
-    return n;
+    n
   }
   function at_expr(e: ast.Expr, own n: i32): i32 {
     for id in binding_read_of(e, []) {
@@ -1201,13 +1201,13 @@ pub function count_ident_stmts(stmts: ast.Stmt[], name: string): i32 {
         n += 1;
       }
     }
-    return n;
+    n
   }
   let count = 0;
   for st in stmts {
     count = fold_stmt_nodes(st, count, at_stmt, at_expr, not_lambda);
   }
-  return count;
+  count
 }
 
 pub function append_bound_name(own acc: string[], name: string): string[] {
@@ -1228,7 +1228,7 @@ pub function append_bound_name(own acc: string[], name: string): string[] {
       depth -= 1;
     }
   }
-  return acc;
+  acc
 }
 
 pub struct CallSite { name: string, line: i32, col: i32, method: bool }
@@ -1262,9 +1262,9 @@ function call_site_of(e: ast.Expr, want: util.NameIndex, own acc: CallSite[]): C
 
 pub function collect_calls_stmt(st: ast.Stmt, want: util.NameIndex, own acc: CallSite[]): CallSite[] {
   function visit(e: ast.Expr, own a: CallSite[]): CallSite[] {
-    return call_site_of(e, want, a);
+    call_site_of(e, want, a)
   }
-  return fold_stmt(st, acc, visit);
+  fold_stmt(st, acc, visit)
 }
 
 // The expressions of a literal pattern: its value, and the upper bound of a
@@ -1276,7 +1276,7 @@ pub function pattern_exprs(p: ast.Pattern): ast.Expr[] {
   if lp.has_range {
     return [lp.lit, lp.range_hi];
   }
-  return [lp.lit];
+  [lp.lit]
 }
 
 // map_pattern_where maps the expressions of a literal pattern. The flag it
@@ -1290,7 +1290,7 @@ function map_pattern_where[T](p: ast.Pattern, acc: T, changed: bool, visit_stmt:
   if lh || hh {
     return (ast.PatLiteral(ast.PatLiteral { ...lp, lit: le, range_hi: he }), ha, true);
   }
-  return (p, ha, changed);
+  (p, ha, changed)
 }
 
 // map_pattern maps the expressions of a literal pattern with visit.
@@ -1298,7 +1298,7 @@ pub function map_pattern(p: ast.Pattern, visit: (ast.Expr) => ast.Expr): ast.Pat
   let ast.PatLiteral(lp) = p else {
     return p;
   };
-  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: map_expr(lp.lit, visit), range_hi: map_expr(lp.range_hi, visit) });
+  ast.PatLiteral(ast.PatLiteral { ...lp, lit: map_expr(lp.lit, visit), range_hi: map_expr(lp.range_hi, visit) })
 }
 
 pub function scalar_pattern_binders(p: ast.Pattern): string[] {
@@ -1376,14 +1376,14 @@ pub function binders_of(st: ast.Stmt, own acc: string[]): string[] {
 }
 
 pub function collect_bound_stmt(st: ast.Stmt, own acc: string[]): string[] {
-  return fold_stmt_spine(st, acc, binders_of);
+  fold_stmt_spine(st, acc, binders_of)
 }
 
 pub function collect_bound_stmts(stmts: ast.Stmt[], acc: string[]): string[] {
   for stmt in stmts {
     acc = collect_bound_stmt(stmt, acc);
   }
-  return acc;
+  acc
 }
 
 // args is the argument count of a call.
@@ -1402,7 +1402,7 @@ function qualref_at(fa: ast.ExprFieldAccess, quals: string[], own acc: QualRef[]
       return acc.append(QualRef { qual: id.name, name: fa.field, line: fa.line, col: fa.col, call: call, args: args });
     }
   }
-  return acc;
+  acc
 }
 
 function without_qualifiers(quals: string[], binders: string[]): string[] {
@@ -1419,7 +1419,7 @@ function without_qualifiers(quals: string[], binders: string[]): string[] {
       out = out.append(qual);
     }
   }
-  return out;
+  out
 }
 
 function qualref_of(e: ast.Expr, quals: string[], own acc: QualRef[]): QualRef[] {
@@ -1441,14 +1441,14 @@ function qualref_of(e: ast.Expr, quals: string[], own acc: QualRef[]): QualRef[]
     },
     _ => {}
   }
-  return acc;
+  acc
 }
 
 function qualrefs_expr(e: ast.Expr, quals: string[], own acc: QualRef[]): QualRef[] {
   function visit(n: ast.Expr, own a: QualRef[]): QualRef[] {
-    return qualref_of(n, quals, a);
+    qualref_of(n, quals, a)
   }
-  return fold_expr_pruned(e, acc, visit, not_lambda);
+  fold_expr_pruned(e, acc, visit, not_lambda)
 }
 
 function qualrefs_leaf(st: ast.Stmt, quals: string[], own acc: QualRef[]): QualRef[] {
@@ -1461,7 +1461,7 @@ function qualrefs_leaf(st: ast.Stmt, quals: string[], own acc: QualRef[]): QualR
   if let ast.StmtAssign(a) = st {
     return qualrefs_expr(a.value, quals, acc);
   }
-  return acc;
+  acc
 }
 
 function qualrefs_match(m: ast.StmtMatch, quals: string[], own acc: QualRef[]): QualRef[] {
@@ -1476,7 +1476,7 @@ function qualrefs_match(m: ast.StmtMatch, quals: string[], own acc: QualRef[]): 
     }
     acc = collect_qualrefs_body(arm.body, active, [], acc);
   }
-  return acc;
+  acc
 }
 
 // Local names hide import qualifiers from their declaration onward in their block.
@@ -1488,7 +1488,7 @@ pub function collect_qualrefs_body(body: ast.Stmt[], quals: string[], bound: str
       active = without_qualifiers(active, ast.append_var_names([], v));
     }
   }
-  return acc;
+  acc
 }
 
 pub function collect_qualrefs_stmt(st: ast.Stmt, quals: string[], own acc: QualRef[]): QualRef[] {
@@ -1533,12 +1533,12 @@ pub struct ConstSubst { consts: util.NameIndex, values: ast.Expr[], bound: strin
 pub struct TypeNames { index: util.NameIndex, params: string[] }
 
 pub function (t: TypeNames) has(name: string): bool {
-  return t.index.has(name) || util.has_str(t.params, name);
+  t.index.has(name) || util.has_str(t.params, name)
 }
 
 function no_type_names(): TypeNames {
   let none: string[] = [];
-  return TypeNames { index: util.name_index(none), params: none };
+  TypeNames { index: util.name_index(none), params: none }
 }
 
 struct NameHit { names: util.NameIndex, found: bool }
@@ -1550,7 +1550,7 @@ pub function names_any(stmts: ast.Stmt[], names: util.NameIndex): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function spells_name(e: ast.Expr, own hit: NameHit): NameHit {
@@ -1562,27 +1562,27 @@ function spells_name(e: ast.Expr, own hit: NameHit): NameHit {
       return NameHit { ...hit, found: true };
     }
   }
-  return hit;
+  hit
 }
 
 pub function substitute_consts(stmts: ast.Stmt[], bound: string[], consts: util.NameIndex, values: ast.Expr[]): ast.Stmt[] {
   if consts.names.len() == 0 {
     return stmts;
   }
-  return cs_body(stmts, ConstSubst { consts: consts, values: values, bound: bound, types: no_type_names(), enums: [], enum_assoc: [], ranks: [], before: 0 });
+  cs_body(stmts, ConstSubst { consts: consts, values: values, bound: bound, types: no_type_names(), enums: [], enum_assoc: [], ranks: [], before: 0 })
 }
 
 // substitute_consts for the body of a const: only the consts with a rank
 // below `before` are in view.
 pub function substitute_consts_before(stmts: ast.Stmt[], consts: util.NameIndex, values: ast.Expr[], ranks: i32[], before: i32): ast.Stmt[] {
-  return cs_body(stmts, ConstSubst { consts: consts, values: values, bound: [], types: no_type_names(), enums: [], enum_assoc: [], ranks: ranks, before: before });
+  cs_body(stmts, ConstSubst { consts: consts, values: values, bound: [], types: no_type_names(), enums: [], enum_assoc: [], ranks: ranks, before: before })
 }
 
 pub function substitute_consts_expr(e: ast.Expr, consts: util.NameIndex, values: ast.Expr[]): ast.Expr {
   if consts.names.len() == 0 {
     return e;
   }
-  return cs_expr(e, ConstSubst { consts: consts, values: values, bound: [], types: no_type_names(), enums: [], enum_assoc: [], ranks: [], before: 0 });
+  cs_expr(e, ConstSubst { consts: consts, values: values, bound: [], types: no_type_names(), enums: [], enum_assoc: [], ranks: [], before: 0 })
 }
 
 pub function rewrite_assoc_const_reads(stmts: ast.Stmt[], bound: string[], types: TypeNames, enums: string[], enum_assoc: string[]): ast.Stmt[] {
@@ -1590,7 +1590,7 @@ pub function rewrite_assoc_const_reads(stmts: ast.Stmt[], bound: string[], types
     return stmts;
   }
   let none: string[] = [];
-  return cs_body(stmts, ConstSubst { consts: util.name_index(none), values: [], bound: bound, types: types, enums: enums, enum_assoc: enum_assoc, ranks: [], before: 0 });
+  cs_body(stmts, ConstSubst { consts: util.name_index(none), values: [], bound: bound, types: types, enums: enums, enum_assoc: enum_assoc, ranks: [], before: 0 })
 }
 
 // net counts the field reads on a type name that are not the callee of a call.
@@ -1601,11 +1601,11 @@ function reads_type_field(stmts: ast.Stmt[], types: TypeNames): bool {
   for st in stmts {
     scan = fold_stmt_nodes(st, scan, type_field_stmt, type_field_expr, descend_all);
   }
-  return scan.net > 0;
+  scan.net > 0
 }
 
 function type_field_stmt(st: ast.Stmt, own scan: TypeFieldScan): TypeFieldScan {
-  return scan;
+  scan
 }
 
 function type_field_expr(e: ast.Expr, own scan: TypeFieldScan): TypeFieldScan {
@@ -1621,30 +1621,30 @@ function type_field_expr(e: ast.Expr, own scan: TypeFieldScan): TypeFieldScan {
       }
     }
   }
-  return scan;
+  scan
 }
 
 function names_type(e: ast.Expr, types: TypeNames): bool {
   if let ast.ExprIdent(id) = e {
     return types.has(id.name);
   }
-  return false;
+  false
 }
 
 function cs_bind(c: ConstSubst, names: string[]): ConstSubst {
-  return ConstSubst { ...c, bound: util.append_all(c.bound, names) };
+  ConstSubst { ...c, bound: util.append_all(c.bound, names) }
 }
 
 function cs_pattern(p: ast.Pattern, c: ConstSubst): ast.Pattern {
   let ast.PatLiteral(lp) = p else {
     return p;
   };
-  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: cs_expr(lp.lit, c), range_hi: cs_expr(lp.range_hi, c) });
+  ast.PatLiteral(ast.PatLiteral { ...lp, lit: cs_expr(lp.lit, c), range_hi: cs_expr(lp.range_hi, c) })
 }
 
 function cs_expr(e: ast.Expr, c: ConstSubst): ast.Expr {
   let (out, tail, handled) = map_expr_where(e, c, cs_stmt_at, cs_expr_at, descend_all);
-  return out;
+  out
 }
 
 function cs_body(stmts: ast.Stmt[], c: ConstSubst): ast.Stmt[] {
@@ -1655,7 +1655,7 @@ function cs_body(stmts: ast.Stmt[], c: ConstSubst): ast.Stmt[] {
     out = out.append(next);
     cur = tail;
   }
-  return out;
+  out
 }
 
 function cs_expr_at(e: ast.Expr, c: ConstSubst): (ast.Expr, ConstSubst, bool) {
@@ -1696,7 +1696,7 @@ function cs_call_at(e: ast.Expr, call: ast.ExprCall, c: ConstSubst): (ast.Expr, 
     }
     return (ast.ExprCall(ast.ExprCall { ...call, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...cfa, obj: cs_expr(cfa.obj, c) }), args: args }), c, true);
   }
-  return (e, c, false);
+  (e, c, false)
 }
 
 function cs_field_read_at(e: ast.Expr, fa: ast.ExprFieldAccess, c: ConstSubst): (ast.Expr, ConstSubst, bool) {
@@ -1709,7 +1709,7 @@ function cs_field_read_at(e: ast.Expr, fa: ast.ExprFieldAccess, c: ConstSubst): 
     }
     return (ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, const_read: true }), args: [], line: fa.line, col: fa.col, type_args: [], ty: "" }), c, true);
   }
-  return (e, c, false);
+  (e, c, false)
 }
 
 function placed_at(e: ast.Expr, line: i32, col: i32): ast.Expr {

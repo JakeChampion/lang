@@ -22,15 +22,15 @@ struct Measurement {
 }
 
 function snapshot_persistent(w: simulation_persistent.World): simulation_persistent.World {
-  return w;
+  w
 }
 
 function snapshot_fbip(w: simulation_fbip.World): simulation_fbip.World {
-  return w;
+  w
 }
 
 function snapshot_fip(w: simulation_fip.World): simulation_fip.World {
-  return w;
+  w
 }
 
 function report(r: Measurement, variant: string, count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
@@ -58,7 +58,7 @@ function report(r: Measurement, variant: string, count: i32, ticks: i32, layout:
   if r.tick != ticks + 1 || sharing == "unique" && variant != "persistent" && r.allocs != 0i64 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function run_persistent(count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
@@ -101,14 +101,14 @@ function run_persistent(count: i32, ticks: i32, layout: string, sharing: string,
   let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark_allocs);
   let fresh = bench.fresh_bytes_after(mark_fresh);
-  return report(
+  report(
     Measurement {
       samples: samples, wall_ns: elapsed, allocs: allocations, fresh: fresh,
       startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_fresh,
       tick: w.tick, checksum: w.checksum, candidates: candidates, checks: checks,
     },
     "persistent", count, ticks, layout, sharing, export_samples,
-  );
+  )
 }
 
 function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
@@ -151,14 +151,14 @@ function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, expor
   let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark_allocs);
   let fresh = bench.fresh_bytes_after(mark_fresh);
-  return report(
+  report(
     Measurement {
       samples: samples, wall_ns: elapsed, allocs: allocations, fresh: fresh,
       startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_fresh,
       tick: w.tick, checksum: w.checksum, candidates: candidates, checks: checks,
     },
     "fbip", count, ticks, layout, sharing, export_samples,
-  );
+  )
 }
 
 function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
@@ -201,14 +201,14 @@ function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export
   let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark_allocs);
   let fresh = bench.fresh_bytes_after(mark_fresh);
-  return report(
+  report(
     Measurement {
       samples: samples, wall_ns: elapsed, allocs: allocations, fresh: fresh,
       startup_ns: startup_ns, startup_allocs: startup_allocs, startup_fresh: startup_fresh,
       tick: w.tick, checksum: w.checksum, candidates: candidates, checks: checks,
     },
     "fip", count, ticks, layout, sharing, export_samples,
-  );
+  )
 }
 
 function main(): i32 {

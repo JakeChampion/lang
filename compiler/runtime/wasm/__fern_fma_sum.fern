@@ -26,5 +26,5 @@ function __fern_fma_sum(rhi: u64, rlo: u64, zhi: u64, zlo: u64, e: i32, x: f64, 
   if d < 0 {
     return __fern_fma_round(lo >> 1 as u64 | lo & 1 as u64, e + 1, neg);
   }
-  return __fern_fma_round(lo << d as u64, e - d, neg);
+  __fern_fma_round(lo << d as u64, e - d, neg)
 }

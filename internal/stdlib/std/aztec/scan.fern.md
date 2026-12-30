@@ -133,7 +133,7 @@ An examination stops at the first run that cannot be a run of a finder. A run is
 // pixels. The tolerance is half a module, and half a pixel for the edges
 // of the run.
 function wide(count: i32, module: i32): bool {
-  return count > 0 && ((count << 8) - module).abs() <= module / 2 + 128;
+  count > 0 && ((count << 8) - module).abs() <= module / 2 + 128
 }
 
 // True when seven runs have the same width. `sides` is the sum of the six
@@ -147,7 +147,7 @@ function rings(a: i32, b: i32, c: i32, r3: i32, d: i32, e: i32, f: i32): bool {
   if !wide(a, module) || !wide(b, module) || !wide(c, module) {
     return false;
   }
-  return wide(r3, module) && wide(d, module) && wide(e, module) && wide(f, module);
+  wide(r3, module) && wide(d, module) && wide(e, module) && wide(f, module)
 }
 
 // The number of the steps of `d` from the place `at` to the edge of a
@@ -156,7 +156,7 @@ function steps(at: i32, d: i32, size: i32): i32 {
   if d == 0 {
     return i32.MAX;
   }
-  return if d > 0 { size - at } else { at + 1 };
+  if d > 0 { size - at } else { at + 1 }
 }
 
 // The number of pixels with the color `dark` from (x, y) along the step
@@ -174,12 +174,12 @@ function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: bool, most:
     n += 1;
     at += step;
   }
-  return n;
+  n
 }
 
 // True when two runs can be runs of the same color of one finder.
 function alike(a: i32, b: i32): bool {
-  return 2 * (a - b).abs() <= a.min(b) + 3;
+  2 * (a - b).abs() <= a.min(b) + 3
 }
 
 // The three runs light, dark, light after the middle run of `middle`
@@ -198,7 +198,7 @@ function three(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, skip: i32, midd
     return (0, 0, 0);
   }
   let c = run(m, x + (skip + a + b) * dx, y + (skip + a + b) * dy, dx, dy, false, most);
-  return if alike(c, a) { (a, b, c) } else { (0, 0, 0) };
+  if alike(c, a) { (a, b, c) } else { (0, 0, 0) }
 }
 
 // Examines the finder through the dark pixel (x, y) along the step
@@ -228,7 +228,7 @@ function cross(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, total: i32): Op
   if !rings(b3, b2, b1, back + ahead, f1, f2, f3) {
     return None;
   }
-  return Some((ahead - back + 2) as f64 / 2.0);
+  Some((ahead - back + 2) as f64 / 2.0)
 }
 
 // The scanner keeps this number of candidates at most. A picture with more
@@ -250,7 +250,7 @@ function merged(own found: Finder[], x: f64, y: f64, width: f64): Finder[] {
   if found.len() >= CANDIDATES {
     return found;
   }
-  return found.append(Finder { x: x, y: y, width: width, count: 1 });
+  found.append(Finder { x: x, y: y, width: width, count: 1 })
 }
 
 // Examines the candidate with its middle run at column `x` of row `y`.
@@ -271,7 +271,7 @@ function confirm(m: vision.Mask, x: i32, y: i32, total: i32, own found: Finder[]
       return found;
     }
   }
-  return merged(found, cx, cy, total as f64);
+  merged(found, cx, cy, total as f64)
 }
 
 // The candidates that row `y` crosses, added to `found`.
@@ -300,7 +300,7 @@ function scan_row(m: vision.Mask, y: i32, own found: Finder[]): Finder[] {
     start = end;
     dark = !dark;
   }
-  return found;
+  found
 }
 
 // The candidates of the picture. Those that the most rows gave are first.
@@ -318,7 +318,7 @@ function finders(m: vision.Mask): Finder[] {
       at -= 1;
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -351,7 +351,7 @@ function turn(m: vision.Mask, x: i32, y: i32, d: i32): i32 {
   if !m.at(x + AX[right], y + AY[right]) {
     return right;
   }
-  return if m.at(x + AX[d], y + AY[d]) { (d + 3) % 4 } else { d };
+  if m.at(x + AX[d], y + AY[d]) { (d + 3) % 4 } else { d }
 }
 
 // The points of the outline that goes up the left edge of the dark pixel
@@ -377,7 +377,7 @@ function outline(m: vision.Mask, x: i32, y: i32, most: i32): Option[(i32[], i32[
     d = turn(m, px, py, d);
     going = px != x || py != y + 1 || d != 0;
   }
-  return Some((xs.slice(0, n), ys.slice(0, n)));
+  Some((xs.slice(0, n), ys.slice(0, n)))
 }
 
 // The dark pixel of the row of the finder `f` that has the outer edge of
@@ -399,7 +399,7 @@ function ring_start(m: vision.Mask, f: Finder, ring: i32): Option[(i32, i32)] {
     x += n;
     dark = !dark;
   }
-  return if m.at(x, y) { Some((x, y)) } else { None };
+  if m.at(x, y) { Some((x, y)) } else { None }
 }
 ```
 
@@ -423,7 +423,7 @@ function farthest(xs: [i32], ys: [i32], x: f64, y: f64): i32 {
       far = i;
     }
   }
-  return far;
+  far
 }
 
 // The two points of an outline that are farthest from the line through
@@ -445,7 +445,7 @@ function sides_of(xs: [i32], ys: [i32], a: i32, c: i32): (i32, i32) {
       left = i;
     }
   }
-  return (left, right);
+  (left, right)
 }
 
 // The four points of an outline that are nearest to its corners, in the
@@ -464,7 +464,7 @@ function corner_points(xs: [i32], ys: [i32], x: f64, y: f64): i32[] {
     }
     out = out.with(at, v);
   }
-  return out;
+  out
 }
 
 // The line through points: through their mean, in the direction in which
@@ -494,7 +494,7 @@ function through(xs: [f64], ys: [f64]): Line {
   if sxx >= syy {
     return Line { x: mx, y: my, dx: top - syy, dy: sxy };
   }
-  return Line { x: mx, y: my, dx: sxy, dy: top - sxx };
+  Line { x: mx, y: my, dx: sxy, dy: top - sxx }
 }
 
 // The line through the `count` points of an outline from the point `from`.
@@ -506,7 +506,7 @@ function fit(xs: [i32], ys: [i32], from: i32, count: i32): Line {
     px = px.append(xs[(from + k) % n] as f64);
     py = py.append(ys[(from + k) % n] as f64);
   }
-  return through(px, py);
+  through(px, py)
 }
 
 // The point where two lines cross. None for parallel lines.
@@ -516,7 +516,7 @@ function crossing(p: Line, q: Line): Option[(f64, f64)] {
     return None;
   }
   let t = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / det;
-  return Some((p.x + t * p.dx, p.y + t * p.dy));
+  Some((p.x + t * p.dx, p.y + t * p.dy))
 }
 
 // The four corners of the outline of a square, in the sequence of the
@@ -537,7 +537,7 @@ function square(xs: [i32], ys: [i32], x: f64, y: f64): Option[(f64, f64)[]] {
   for i in 0..4 {
     out = out.append(crossing(lines[(i + 3) % 4], lines[i])?);
   }
-  return Some(out);
+  Some(out)
 }
 ```
 
@@ -562,12 +562,12 @@ The first frame can have each of the four rotations of the symbol, and it can be
 function dark_at(p: vision.Picture, t: vision.Transform, u: f64, v: f64): bool {
   let (x, y) = t.map(u, v);
   // The pixels `level - 1` and `level` are on the two sides of a level.
-  return p.gray.sample(x, y) < p.levels.at(x.floor() as i32, y.floor() as i32) as f64 - 0.5;
+  p.gray.sample(x, y) < p.levels.at(x.floor() as i32, y.floor() as i32) as f64 - 0.5
 }
 
 // The corners of the square that is `half` modules from the middle.
 function corners_of(half: f64): (f64, f64)[] {
-  return [(-half, -half), (half, -half), (half, half), (-half, half)];
+  [(-half, -half), (half, -half), (half, half), (-half, half)]
 }
 
 // The corners in the picture of the outer edge of the light ring `ring`
@@ -578,7 +578,7 @@ function ring_corners(m: vision.Mask, f: Finder, ring: i32): Option[(f64, f64)[]
   // square, or longer. An outline with many more points is not that of
   // the ring.
   let (xs, ys) = outline(m, x, y, (f.width * 12.0) as i32 + 16)?;
-  return square(xs, ys, f.x, f.y);
+  square(xs, ys, f.x, f.y)
 }
 
 // The module point on the side `k` of the square that is `h` modules from
@@ -586,13 +586,13 @@ function ring_corners(m: vision.Mask, f: Finder, ring: i32): Option[(f64, f64)[]
 // the top, right, bottom and left side.
 function on_side(k: i32, h: f64, s: f64): (f64, f64) {
   let along = (k + 1) % 4;
-  return (DX[k] as f64 * h + DX[along] as f64 * s, DY[k] as f64 * h + DY[along] as f64 * s);
+  (DX[k] as f64 * h + DX[along] as f64 * s, DY[k] as f64 * h + DY[along] as f64 * s)
 }
 
 // How much lighter than its level the picture is at the module point (u, v).
 function above(p: vision.Picture, t: vision.Transform, u: f64, v: f64): f64 {
   let (x, y) = t.map(u, v);
-  return p.gray.sample(x, y) - p.levels.at(x.floor() as i32, y.floor() as i32) as f64 + 0.5;
+  p.gray.sample(x, y) - p.levels.at(x.floor() as i32, y.floor() as i32) as f64 + 0.5
 }
 
 // The point of the picture where the brightness crosses its level on the
@@ -621,7 +621,7 @@ function edge_point(p: vision.Picture, t: vision.Transform, k: i32, h: f64, s: f
     return None;
   }
   let (u, v) = on_side(k, h + best, s);
-  return Some(t.map(u, v));
+  Some(t.map(u, v))
 }
 
 // The corners in the picture of the square that is `h` modules from the
@@ -650,7 +650,7 @@ function edge_square(p: vision.Picture, t: vision.Transform, h: f64): Option[(f6
   for k in 0..4 {
     out = out.append(crossing(lines[(k + 3) % 4], lines[k])?);
   }
-  return Some(out);
+  Some(out)
 }
 
 // The frame `t` made accurate with the two edges of the ring `ring`, which
@@ -665,7 +665,7 @@ function sharper(p: vision.Picture, t: vision.Transform, ring: i32): Option[visi
     let (ix, iy) = inner[k];
     between = between.append(((x + ix) / 2.0, (y + iy) / 2.0));
   }
-  return vision.quad_to_quad(corners_of(ring as f64), between);
+  vision.quad_to_quad(corners_of(ring as f64), between)
 }
 
 // The number of the modules of the rings 0 to `last` that are not correct.
@@ -679,7 +679,7 @@ function ring_errors(p: vision.Picture, t: vision.Transform, first: i32, last: i
       }
     }
   }
-  return errors;
+  errors
 }
 
 // The module point (u, v) in the position `k` of a frame. The positions 0
@@ -692,7 +692,7 @@ function placed(k: i32, u: i32, v: i32): (f64, f64) {
     b = a;
     a = next;
   }
-  return (a as f64, b as f64);
+  (a as f64, b as f64)
 }
 
 // The number of the orientation marks that are correct in the position
@@ -713,7 +713,7 @@ function marks(p: vision.Picture, t: vision.Transform, k: i32, r: i32): i32 {
       good += 1;
     }
   }
-  return good;
+  good
 }
 
 // The frame `t` in the position that its orientation marks show. `r` is
@@ -736,7 +736,7 @@ function oriented(p: vision.Picture, t: vision.Transform, r: i32): Option[vision
     let (x, y) = placed(best, u, v);
     to = to.append(t.map(x * 4.0, y * 4.0));
   }
-  return vision.quad_to_quad(corners_of(4.0), to);
+  vision.quad_to_quad(corners_of(4.0), to)
 }
 ```
 
@@ -784,14 +784,14 @@ function phase(p: vision.Picture, t: vision.Transform, u: f64, v: f64, du: f64, 
     return None;
   }
   // The dark modules are the low part of the wave.
-  return Some(out * (-s).atan2(-c) / 3.141592653589793);
+  Some(out * (-s).atan2(-c) / 3.141592653589793)
 }
 
 // The pixel point of the middle of the dark module at the crossing (u, v)
 // of the reference grid.
 function crossing_at(p: vision.Picture, t: vision.Transform, u: f64, v: f64): Option[(f64, f64)] {
   let x = u + phase(p, t, u, v, 1.0, 0.0)?;
-  return Some(t.map(x, v + phase(p, t, x, v, 0.0, 1.0)?));
+  Some(t.map(x, v + phase(p, t, x, v, 0.0, 1.0)?))
 }
 
 // The frame `t` made better with the four crossings that are `at` modules
@@ -802,7 +802,7 @@ function at_crossings(p: vision.Picture, t: vision.Transform, at: f64): Option[v
   for (u, v) in from {
     to = to.append(crossing_at(p, t, u, v)?);
   }
-  return vision.quad_to_quad(from, to);
+  vision.quad_to_quad(from, to)
 }
 
 // The frame `t` made better with the reference grid of a symbol that goes
@@ -816,7 +816,7 @@ function refined(p: vision.Picture, own t: vision.Transform, reach: i32): vision
     t = next;
     at += 16;
   }
-  return t;
+  t
 }
 ```
 
@@ -843,7 +843,7 @@ function sample(p: vision.Picture, t: vision.Transform, reach: i32): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // How far the brightness at the middle of each module is from its level,
@@ -858,7 +858,7 @@ function clear(p: vision.Picture, t: vision.Transform, reach: i32): f64 {
       sum += (p.gray.sample(x, y) - p.levels.at(x.floor() as i32, y.floor() as i32) as f64).abs();
     }
   }
-  return sum;
+  sum
 }
 
 // The frame `t` with each corner of the symbol moved `step` modules along
@@ -882,7 +882,7 @@ function moved(p: vision.Picture, own t: vision.Transform, reach: i32, step: f64
       }
     }
   }
-  return t;
+  t
 }
 
 // The frame `t` made better for a symbol with no crossings of a reference
@@ -897,7 +897,7 @@ function tuned(p: vision.Picture, own t: vision.Transform, reach: i32): vision.T
       t = moved(p, t, at, step);
     }
   }
-  return t;
+  t
 }
 
 // The frame of the finder `f` from the outline of its light ring `ring`.
@@ -906,7 +906,7 @@ function first_frame(p: vision.Picture, f: Finder, ring: i32): Option[vision.Tra
   let rough = vision.quad_to_quad(corners_of(ring as f64 + 0.5), ring_corners(p.mask, f, ring)?)?;
   let first = sharper(p, rough, 3).unwrap_or(rough);
   // An eighth of the 81 modules.
-  return if ring_errors(p, first, 0, 4) > 10 { None } else { Some(first) };
+  if ring_errors(p, first, 0, 4) > 10 { None } else { Some(first) }
 }
 
 // The frame of the finder `f` in the position of its symbol, and true for
@@ -923,7 +923,7 @@ function frame(p: vision.Picture, f: Finder): Option[(vision.Transform, bool)] {
   if ring_errors(p, first, 5, 6) > 11 {
     return Some((oriented(p, first, 5)?, true));
   }
-  return Some((oriented(p, sharper(p, first, 5).unwrap_or(first), 7)?, false));
+  Some((oriented(p, sharper(p, first, 5).unwrap_or(first), 7)?, false))
 }
 
 // The symbol of the finder `f`.
@@ -943,7 +943,7 @@ function read_one(p: vision.Picture, f: Finder): Option[Symbol] {
     return None;
   };
   let edge = size as f64 / 2.0;
-  return Some(Symbol { reading: reading, corners: [t.map(-edge, -edge), t.map(edge, -edge), t.map(edge, edge), t.map(-edge, edge)] });
+  Some(Symbol { reading: reading, corners: [t.map(-edge, -edge), t.map(edge, -edge), t.map(edge, edge), t.map(-edge, edge)] })
 }
 
 // True when the point (x, y) is in the symbol `s`.
@@ -952,7 +952,7 @@ function holds(s: Symbol, x: f64, y: f64): bool {
   let (cx, cy) = s.corners[2];
   let mx = (ax + cx) / 2.0;
   let my = (ay + cy) / 2.0;
-  return (x - mx) * (x - mx) + (y - my) * (y - my) < ((ax - mx) * (ax - mx) + (ay - my) * (ay - my)) / 2.0;
+  (x - mx) * (x - mx) + (y - my) * (y - my) < ((ax - mx) * (ax - mx) + (ay - my) * (ay - my)) / 2.0
 }
 
 // Each symbol of a picture that `vision.picture` made.
@@ -969,11 +969,11 @@ pub function symbols_in(picture: vision.Picture): Symbol[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Each symbol of a grey picture.
 pub function symbols(g: vision.Gray): Symbol[] {
-  return symbols_in(vision.picture(g));
+  symbols_in(vision.picture(g))
 }
 ```

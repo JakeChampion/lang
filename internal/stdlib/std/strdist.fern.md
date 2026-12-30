@@ -95,7 +95,7 @@ pub function levenshtein(a: string, b: string): i32 {
     prev = cur;
     i += 1;
   }
-  return prev[m];
+  prev[m]
 }
 
 pub function similarity(a: string, b: string): f64 {
@@ -109,6 +109,6 @@ pub function similarity(a: string, b: string): f64 {
     return 1.0;
   }
   let d = levenshtein(a, b);
-  return 1.0 - d as f64 / (longer as f64);
+  1.0 - d as f64 / (longer as f64)
 }
 ```

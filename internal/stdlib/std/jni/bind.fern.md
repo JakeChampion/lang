@@ -85,11 +85,11 @@ pub struct Request { class: string, members: string[] }
 const KEYWORDS: string[] = ["as", "boolean", "break", "const", "continue", "defer", "dyn", "else", "enum", "errdefer", "f32", "f32x4", "f64", "f64x2", "false", "for", "function", "i16x8", "i32", "i32x4", "i64", "i64x2", "i8x16", "if", "impl", "import", "let", "loop", "match", "pub", "return", "string", "struct", "trait", "true", "type", "u16x8", "u32", "u32x4", "u64", "u64x2", "u8", "u8x16", "use", "usize", "void", "when", "while"];
 
 function is_upper(c: u8): bool {
-  return c >= 65 as u8 && c <= 90 as u8;
+  c >= 65 as u8 && c <= 90 as u8
 }
 
 function is_lower_or_digit(c: u8): bool {
-  return c >= 97 as u8 && c <= 122 as u8 || c >= 48 as u8 && c <= 57 as u8;
+  c >= 97 as u8 && c <= 122 as u8 || c >= 48 as u8 && c <= 57 as u8
 }
 
 // The Java name `name` in snake case: "getURL" gives "get_url". A "$"
@@ -110,7 +110,7 @@ pub function snake(name: string): string {
       out = out.append(c);
     }
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }
 
 function upper(name: string): string {
@@ -122,7 +122,7 @@ function upper(name: string): string {
       out = out.append(c);
     }
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }
 
 // The part of the class name `class` after its package, with "_" for
@@ -130,12 +130,12 @@ function upper(name: string): string {
 // "ActivityManager_MemoryInfo".
 pub function type_name(class: string): string {
   let parts = class.split("/");
-  return parts[parts.len() - 1].replace("$", "_");
+  parts[parts.len() - 1].replace("$", "_")
 }
 
 // The class name with "." between its parts, as Java source has it.
 function java_name(class: string): string {
-  return class.replace("/", ".").replace("$", ".");
+  class.replace("/", ".").replace("$", ".")
 }
 
 function has(list: string[], s: string): bool {
@@ -144,7 +144,7 @@ function has(list: string[], s: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // `name`, or `name` with "_" at its end until it is not a keyword and is
@@ -154,7 +154,7 @@ function free_name(name: string, used: string[]): string {
   while has(KEYWORDS, out) || has(used, out) {
     out += "_";
   }
-  return out;
+  out
 }
 ```
 
@@ -165,11 +165,11 @@ function free_name(name: string, used: string[]): string {
 ```fern
 <<types>>=
 function is_string(t: classfile.Type): bool {
-  return t.dims == 0 && t.class == "java/lang/String";
+  t.dims == 0 && t.class == "java/lang/String"
 }
 
 function is_bound(t: classfile.Type, bound: string[]): bool {
-  return t.dims == 0 && t.base == "L" && has(bound, t.class);
+  t.dims == 0 && t.base == "L" && has(bound, t.class)
 }
 
 // The Fern type of the Java type `t`.
@@ -183,14 +183,14 @@ function fern_type(t: classfile.Type, bound: string[]): string {
   if t.dims > 0 || t.base == "L" {
     return "jni.Object";
   }
-  return match t.base {
+  match t.base {
     "V" => "()",
     "Z" => "bool",
     "J" => "i64",
     "F" => "f32",
     "D" => "f64",
     _ => "i32",
-  };
+  }
 }
 
 // The letter of `t` in jni.RESULTS. An array is an object.
@@ -198,7 +198,7 @@ function result_letter(t: classfile.Type): string {
   if t.dims > 0 {
     return "L";
   }
-  return t.base;
+  t.base
 }
 
 // The place of the result `t` in the order of jni.RESULTS.
@@ -209,7 +209,7 @@ function result_index(t: classfile.Type): i32 {
       return i;
     }
   }
-  return 0;
+  0
 }
 
 // A short name of `t` for the name of an overloaded function.
@@ -222,7 +222,7 @@ function short_name(t: classfile.Type): string {
   if t.dims > 0 {
     return name + "s";
   }
-  return name;
+  name
 }
 ```
 
@@ -236,7 +236,7 @@ function find(classes: classfile.Class[], name: string): Option[classfile.Class]
       return Some(c);
     }
   }
-  return None;
+  None
 }
 
 // One member of a request with its marks. `text` is the name, or the
@@ -254,7 +254,7 @@ function parameters_before(head: string): Option[i32] {
   let Some(sig) = classfile.signature(slice_unchecked(head, open, head.len()) + ")V") else {
     return None;
   };
-  return Some(sig.params.len());
+  Some(sig.params.len())
 }
 
 // The member `word` of a request, or an error for a mark in a place
@@ -278,7 +278,7 @@ function want_of(word: string): Result[Want, string] {
     nullable = nullable.append(at);
     text += parts[i];
   }
-  return Ok(Want { text: text, optional: optional, nullable: nullable });
+  Ok(Want { text: text, optional: optional, nullable: nullable })
 }
 
 // The request `r` with the marks of its members read.
@@ -287,7 +287,7 @@ function wants_of(r: Request): Result[Want[], string] {
   for word in r.members {
     out = out.append(want_of(word)?);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The member of `wants` for `name` with `descriptor`. A member with a
@@ -303,17 +303,17 @@ function want_for(wants: Want[], name: string, descriptor: string): Option[Want]
       return Some(w);
     }
   }
-  return None;
+  None
 }
 
 // True when the members `wants` of a request ask for the member `name`
 // with the descriptor `descriptor`. No member asks for each one.
 function wanted(wants: Want[], name: string, descriptor: string): bool {
-  return wants.len() == 0 || want_for(wants, name, descriptor).is_some();
+  wants.len() == 0 || want_for(wants, name, descriptor).is_some()
 }
 
 function is_public(access: i32): bool {
-  return classfile.has(access, classfile.PUBLIC) && !classfile.has(access, classfile.SYNTHETIC);
+  classfile.has(access, classfile.PUBLIC) && !classfile.has(access, classfile.SYNTHETIC)
 }
 
 // The places of `keys` in the order of the keys. Two JAR files can hold
@@ -330,7 +330,7 @@ function sorted(keys: string[]): i32[] {
     }
     out = out.with(at, i);
   }
-  return out;
+  out
 }
 
 // The methods of the request, in the order of their names and
@@ -348,7 +348,7 @@ function methods_of(c: classfile.Class, r: Want[]): classfile.Method[] {
   for i in sorted(keys) {
     out = out.append(picked[i]);
   }
-  return out;
+  out
 }
 
 // The fields of the request, in the order of their names.
@@ -365,7 +365,7 @@ function fields_of(c: classfile.Class, r: Want[]): classfile.Field[] {
   for i in sorted(keys) {
     out = out.append(picked[i]);
   }
-  return out;
+  out
 }
 
 // True when `c` has a public member that the text `want` of a request
@@ -381,7 +381,7 @@ function has_member(c: classfile.Class, want: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The member of `r` that `c` does not have, or "".
@@ -391,7 +391,7 @@ function missing(c: classfile.Class, r: Want[]): string {
       return want.text;
     }
   }
-  return "";
+  ""
 }
 
 // The parent classes and the interfaces of `c`, as far as `classes` has
@@ -410,7 +410,7 @@ function ancestors(classes: classfile.Class[], c: classfile.Class): string[] {
       }
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -425,7 +425,7 @@ function ancestors(classes: classfile.Class[], c: classfile.Class): string[] {
 struct Bound { name: string, java: string, descriptor: string, is_static: bool, is_field: bool, setter: string, has: string, nullable: i32[] }
 
 function is_static(access: i32): bool {
-  return classfile.has(access, classfile.STATIC);
+  classfile.has(access, classfile.STATIC)
 }
 
 function count_named(methods: classfile.Method[], name: string): i32 {
@@ -435,7 +435,7 @@ function count_named(methods: classfile.Method[], name: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The name of the function of the method `m`. `overloaded` adds the
@@ -453,15 +453,15 @@ function method_name(m: classfile.Method, overloaded: bool): string {
       name += "_" + short_name(p);
     }
   }
-  return name;
+  name
 }
 
 // True for a field whose value is a constant of the module.
 function is_constant(f: classfile.Field): bool {
-  return match f.constant {
+  match f.constant {
     Some(v) => is_static(f.access) && classfile.has(f.access, classfile.FINAL),
     None => false,
-  };
+  }
 }
 
 // The functions of the class: its methods, then the fields that are not
@@ -494,7 +494,7 @@ function bound_members(methods: classfile.Method[], fields: classfile.Field[], w
       out = out.with(i, Bound { ...m, setter: setter });
     }
   }
-  return out;
+  out
 }
 
 // The member `b` with the marks that `wants` has for it.
@@ -506,7 +506,7 @@ function marked(b: Bound, wants: Want[], used: string[]): Bound {
   if w.optional {
     has = free_name("has_" + b.name, used.append(b.name));
   }
-  return Bound { ...b, has: has, nullable: w.nullable };
+  Bound { ...b, has: has, nullable: w.nullable }
 }
 
 // The string literal of `s`.
@@ -521,21 +521,21 @@ function quoted(s: string): string {
       out = out.append(c);
     }
   }
-  return utf8.from_bytes_lossy(out.append(34 as u8));
+  utf8.from_bytes_lossy(out.append(34 as u8))
 }
 
 // The line of the constant of the field `f` of the class with the type
 // name `owner`, or "" for a value that has no literal.
 function constant_line(owner: string, f: classfile.Field): string {
   let name = upper(snake(owner)) + "_" + f.name;
-  return match f.constant {
+  match f.constant {
     Some(Int(n)) => int_constant(name, f.descriptor, n),
     Some(Long(n)) => "pub const " + name + ": i64 = " + n.to_string() + ";\n\n",
     Some(Float(n)) => float_constant(name, "f32", n.to_string(), f32_bits(n) < 0),
     Some(Double(n)) => float_constant(name, "f64", n.to_string(), f64_bits(n) < 0),
     Some(Text(s)) => "pub const " + name + ": string = " + quoted(s) + ";\n\n",
     _ => "",
-  };
+  }
 }
 
 // The formatter gives the shortest round-trip decimal. Spell whole numbers
@@ -548,14 +548,14 @@ function float_constant(name: string, kind: string, text: string, negative: bool
     "0" => if negative { "-0.0" } else { "0.0" },
     _ => if text.contains(".") || text.contains("e") { text } else { text + ".0" },
   };
-  return "pub const " + name + ": " + kind + " = " + value + ";\n\n";
+  "pub const " + name + ": " + kind + " = " + value + ";\n\n"
 }
 
 function int_constant(name: string, descriptor: string, n: i32): string {
   if descriptor == "Z" {
     return "pub const " + name + ": bool = " + (n != 0).to_string() + ";\n\n";
   }
-  return "pub const " + name + ": i32 = " + n.to_string() + ";\n\n";
+  "pub const " + name + ": i32 = " + n.to_string() + ";\n\n"
 }
 
 // The struct of the objects of the class, and its conversions.
@@ -571,7 +571,7 @@ function object_struct(classes: classfile.Class[], c: classfile.Class, bound: st
       out += "pub function (x: " + t + ") as_" + snake(p) + "(): " + p + " {\n  return " + p + " { ref: x.ref };\n}\n\n";
     }
   }
-  return out;
+  out
 }
 
 // The struct of the IDs of the class, and the function that finds them.
@@ -594,13 +594,13 @@ function class_struct(c: classfile.Class, members: Bound[]): string {
   }
   out += finds + "  return Ok(" + t + "Class { " + values + " });\n}\n\n";
   out += "// Deletes the reference to the class. Do not use `c` after this call.\n";
-  return out + "pub function (c: " + t + "Class) release(e: jni.Env): () {\n  jni.delete_global_class(e, c.class);\n}\n\n";
+  out + "pub function (c: " + t + "Class) release(e: jni.Env): () {\n  jni.delete_global_class(e, c.class);\n}\n\n"
 }
 
 // The type of the ID of `m`. A member that a device can lack has an Option.
 function id_type(m: Bound): string {
   let t = "jni." + (if m.is_static { "Static" } else { "" }) + (if m.is_field { "FieldId" } else { "MethodId" });
-  return if m.has.len() > 0 { "Option[" + t + "]" } else { t };
+  if m.has.len() > 0 { "Option[" + t + "]" } else { t }
 }
 
 // The lines that find the ID of `m`. A member that a device can lack gives
@@ -609,7 +609,7 @@ function lookup(m: Bound): string {
   let optional = m.has.len() > 0;
   let find = if optional { "jni.optional_" } else { "jni.get_" };
   let line = "  let id_" + m.name + " = " + find + finder(m) + "(e, class, " + quoted(m.java) + ", " + quoted(m.descriptor) + ");\n";
-  return if optional { line } else { line + "  jni.check_lookup(e, held)?;\n" };
+  if optional { line } else { line + "  jni.check_lookup(e, held)?;\n" }
 }
 
 // The function that tests for a member that a device can lack, and the
@@ -618,19 +618,19 @@ function has_function(t: string, m: Bound): string {
   if m.has.len() == 0 {
     return "";
   }
-  return "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): bool {\n  return c.id_" + m.name + ".is_some();\n}\n\n";
+  "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): bool {\n  return c.id_" + m.name + ".is_some();\n}\n\n"
 }
 
 function absent_lines(c: classfile.Class, m: Bound): string {
   if m.has.len() == 0 {
     return "";
   }
-  return "  let Some(id) = c.id_" + m.name + " else {\n    return Err(jni.absent(" + quoted(java_name(c.name) + "." + m.java) + "));\n  };\n";
+  "  let Some(id) = c.id_" + m.name + " else {\n    return Err(jni.absent(" + quoted(java_name(c.name) + "." + m.java) + "));\n  };\n"
 }
 
 // The ID of `m` in the wrapper, after the lines of `absent_lines`.
 function id_value(m: Bound): string {
-  return if m.has.len() > 0 { "id" } else { "c.id_" + m.name };
+  if m.has.len() > 0 { "id" } else { "c.id_" + m.name }
 }
 
 // The kind of the ID of `m`, as the lookups of std/jni name it.
@@ -644,7 +644,7 @@ function finder(m: Bound): string {
   if m.is_static {
     return "static_method_id";
   }
-  return "method_id";
+  "method_id"
 }
 ```
 
@@ -662,7 +662,7 @@ function string_argument(i: i32, nullable: bool): string {
   if nullable {
     return "  let s" + n + " = jni.Local { ref: 0 as usize };\n  if let Some(t" + n + ") = a" + n + " {\n    s" + n + " = jni.checked_string(e, t" + n + ")?;\n  }\n" + release;
   }
-  return "  let s" + n + " = jni.checked_string(e, a" + n + ")?;\n" + release;
+  "  let s" + n + " = jni.checked_string(e, a" + n + ")?;\n" + release
 }
 
 // The lines that put argument `i`, of the type `t`, in the jvalue array.
@@ -676,13 +676,13 @@ function argument(i: i32, t: classfile.Type): string {
   if t.dims > 0 || t.base == "L" {
     return set + a + ".ref);\n";
   }
-  return match t.base {
+  match t.base {
     "Z" => set + "jni.jbool(" + a + "));\n",
     "J" => "  jni.jvalue_set_long(args, " + n + ", " + a + ");\n",
     "F" => "  jni.jvalue_set_f32(args, " + n + ", " + a + ");\n",
     "D" => "  jni.jvalue_set_f64(args, " + n + ", " + a + ");\n",
     _ => set + a + " as usize);\n",
-  };
+  }
 }
 
 // The expression that changes the result `got`, of the type `t`, to its
@@ -696,7 +696,7 @@ function converted(t: classfile.Type, bound: string[]): string {
   }
   // In the order of jni.RESULTS, from "Z" to "D".
   let forms = ["(got & 255 as usize) != 0 as usize", "got as i32 << 24 >> 24", "(got & 65535 as usize) as i32", "got as i32 << 16 >> 16", "got as i32", "got as i64", "got", "got"];
-  return forms[result_index(t) - 1];
+  forms[result_index(t) - 1]
 }
 
 // The start of the call of std/jni that calls `m`, or that reads the field
@@ -715,7 +715,7 @@ function call_start(m: Bound, t: classfile.Type): string {
     return got + "jni." + (if m.is_field { "get_" } else { "call_" }) + of + kind + end;
   }
   let name = if m.is_field { "read_" + of + "field" } else if m.is_static { "invoke_static" } else { "invoke" };
-  return got + "jni." + name + "(e, " + slot.to_string() + ", ";
+  got + "jni." + name + "(e, " + slot.to_string() + ", "
 }
 
 // The lines after the call: the check for an exception and the result.
@@ -726,7 +726,7 @@ function ending(t: classfile.Type, bound: string[]): string {
   if is_string(t) {
     return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, jni.Local { ref: got });\n  return Ok(text);\n}\n\n";
   }
-  return "  jni.check(e)?;\n  return Ok(" + converted(t, bound) + ");\n}\n\n";
+  "  jni.check(e)?;\n  return Ok(" + converted(t, bound) + ");\n}\n\n"
 }
 
 // The object or the class that the call of `m` is for.
@@ -734,7 +734,7 @@ function target(m: Bound): string {
   if m.is_static || m.java == "<init>" {
     return "c.class.borrow()";
   }
-  return "self.ref";
+  "self.ref"
 }
 
 function has_place(places: i32[], i: i32): bool {
@@ -743,7 +743,7 @@ function has_place(places: i32[], i: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The parameters of the function of `m`, after the receiver.
@@ -759,7 +759,7 @@ function parameters(t: string, m: Bound, params: classfile.Type[], bound: string
       out += ", a" + i.to_string() + ": " + fern_type(params[i], bound);
     }
   }
-  return out;
+  out
 }
 
 function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature, bound: string[]): string {
@@ -782,7 +782,7 @@ function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature,
   }
   let tail = if m.java == "<init>" { ".ref" } else { "" };
   out += call_start(m, result) + target(m) + ", " + id_value(m) + ", args)" + tail + ";\n";
-  return out + "  jni.free_buffer(args);\n" + ending(result, bound);
+  out + "  jni.free_buffer(args);\n" + ending(result, bound)
 }
 
 function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound: string[]): string {
@@ -808,7 +808,7 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
     let write = if m.is_static { "jni.write_static_field" } else { "jni.write_field" };
     out += "  " + write + "(e, " + slot.to_string() + ", " + dest + ", " + value + ");\n";
   }
-  return out + "  return jni.check(e);\n}\n\n";
+  out + "  return jni.check(e);\n}\n\n"
 }
 
 function field_function(c: classfile.Class, m: Bound, kind: classfile.Type, bound: string[]): string {
@@ -816,7 +816,7 @@ function field_function(c: classfile.Class, m: Bound, kind: classfile.Type, boun
   let out = "// " + java_name(c.name) + "." + m.java + "\n";
   out += "pub function (c: " + t + "Class) " + m.name + "(" + parameters(t, m, [], bound) + "): Result[" + fern_type(kind, bound) + ", jni.JavaError] {\n";
   out += absent_lines(c, m) + call_start(m, kind) + target(m) + ", " + id_value(m) + ");\n";
-  return out + ending(kind, bound);
+  out + ending(kind, bound)
 }
 
 function member_function(c: classfile.Class, m: Bound, bound: string[]): Result[string, string] {
@@ -833,7 +833,7 @@ function member_function(c: classfile.Class, m: Bound, bound: string[]): Result[
   let Some(sig) = classfile.signature(m.descriptor) else {
     return Err(c.name + "." + m.java + " has a descriptor that is not a signature");
   };
-  return Ok(method_function(c, m, sig, bound));
+  Ok(method_function(c, m, sig, bound))
 }
 ```
 
@@ -853,7 +853,7 @@ function bound_classes(requests: Request[]): Result[string[], string] {
     types = types.append(type_name(r.class));
     out = out.append(r.class);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The part of the module for the class of the request `r`.
@@ -878,7 +878,7 @@ function class_text(classes: classfile.Class[], r: Request, bound: string[]): Re
   for m in members {
     out += has_function(type_name(c.name), m) + member_function(c, m, bound)?;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The struct `Classes`, which holds the struct of IDs of each class, the
@@ -909,7 +909,7 @@ function all_classes(bound: string[]): string {
   out += "// `r`, after the deletion of the classes `made` if `r` is an error.\nfunction deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_class(e, class);\n    }\n  }\n  return r;\n}\n\n";
   out += "// Makes the struct of IDs of each class. Call it one time, and call\n// `release` when the app does not call Java again. One lookup for each\n// class, and each one can fail.\n// fern-lint: allow cyclomatic-complexity\n";
   out += "pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.GlobalClass[] = [];\n" + makes + "  return Ok(Classes { " + values + " });\n}\n\n";
-  return out + "// Deletes the reference to each class. Do not use `c` after this call.\npub function (c: Classes) release(e: jni.Env): () {\n" + releases + "}\n\n";
+  out + "// Deletes the reference to each class. Do not use `c` after this call.\npub function (c: Classes) release(e: jni.Env): () {\n" + releases + "}\n\n"
 }
 
 // The text of a Fern module with the wrappers of `requests`. `classes`
@@ -927,6 +927,6 @@ pub function generate(classes: classfile.Class[], requests: Request[]): Result[s
   }
   out += "\n" + body + all_classes(bound);
   // Each part ends with an empty line, and a module ends with none.
-  return Ok(slice_unchecked(out, 0, out.len() - 1) + "");
+  Ok(slice_unchecked(out, 0, out.len() - 1) + "")
 }
 ```

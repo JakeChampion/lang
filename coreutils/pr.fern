@@ -8,107 +8,107 @@ import "std/tz";
 import "std/clock";
 
 function opt_pages(): i32 {
-  return 1;
+  1
 }
 
 function opt_columns(): i32 {
-  return 2;
+  2
 }
 
 function opt_across(): i32 {
-  return 3;
+  3
 }
 
 function opt_ctrl(): i32 {
-  return 4;
+  4
 }
 
 function opt_double(): i32 {
-  return 5;
+  5
 }
 
 function opt_date(): i32 {
-  return 6;
+  6
 }
 
 function opt_expand(): i32 {
-  return 7;
+  7
 }
 
 function opt_formfeed(): i32 {
-  return 8;
+  8
 }
 
 function opt_header(): i32 {
-  return 9;
+  9
 }
 
 function opt_outtabs(): i32 {
-  return 10;
+  10
 }
 
 function opt_join(): i32 {
-  return 11;
+  11
 }
 
 function opt_length(): i32 {
-  return 12;
+  12
 }
 
 function opt_merge(): i32 {
-  return 13;
+  13
 }
 
 function opt_number(): i32 {
-  return 14;
+  14
 }
 
 function opt_firstline(): i32 {
-  return 15;
+  15
 }
 
 function opt_indent(): i32 {
-  return 16;
+  16
 }
 
 function opt_nowarn(): i32 {
-  return 17;
+  17
 }
 
 function opt_sep(): i32 {
-  return 18;
+  18
 }
 
 function opt_sepstring(): i32 {
-  return 19;
+  19
 }
 
 function opt_omithdr(): i32 {
-  return 20;
+  20
 }
 
 function opt_omitpage(): i32 {
-  return 21;
+  21
 }
 
 function opt_nonprint(): i32 {
-  return 22;
+  22
 }
 
 function opt_width(): i32 {
-  return 23;
+  23
 }
 
 function opt_pagewidth(): i32 {
-  return 24;
+  24
 }
 
 function opt_balance(): i32 {
-  return 25;
+  25
 }
 
 function opt_digit(d: i32): i32 {
-  return 30 + d;
+  30 + d
 }
 
 function help_text(): string {
@@ -168,17 +168,17 @@ function help_text(): string {
   out += "                    truncate lines\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 struct Cfg { columns: i32, across: bool, merge: bool, ctrl: bool, nonprint: bool, double_space: bool, date_fmt: timefmt.Format, untabify: bool, in_tab: i32, in_tab_width: i32, tabify: bool, out_tab: i32, out_tab_width: i32, form_feed: bool, header: string, has_header: bool, page_length: i32, numbering: bool, num_sep: i32, num_digits: i32, num_width: i32, first_line: i32, has_first_line: bool, offset: i32, nowarn: bool, sep: string, omit_header: bool, omit_pagination: bool, page_width: i32, zone: tz.Zone, truncate: bool, tab_literal: bool, num_prefix: i32, first_page: u64, last_page: u64, chars_per_column: i32 }
 
 function tab_stop(): i32 {
-  return 8;
+  8
 }
 
 function is_print(b: i32): bool {
-  return b >= 32 && b < 127;
+  b >= 32 && b < 127
 }
 
 function clump_width(b: i32, c: Cfg): i32 {
@@ -197,13 +197,13 @@ function clump_width(b: i32, c: Cfg): i32 {
   if b == 8 {
     return -1;
   }
-  return 0;
+  0
 }
 
 struct Line { buf: usize, pos: i32, pend: i32 }
 
 function line_on(h: usize): Line {
-  return Line { buf: h, pos: 0, pend: 0 };
+  Line { buf: h, pos: 0, pend: 0 }
 }
 
 function append_bytes(h: usize, bytes: u8[]): () {
@@ -213,7 +213,7 @@ function append_bytes(h: usize, bytes: u8[]): () {
 function take_bytes(h: usize): u8[] {
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return bytes;
+  bytes
 }
 
 function (l: Line) ws(n: i32, c: Cfg): Line {
@@ -224,7 +224,7 @@ function (l: Line) ws(n: i32, c: Cfg): Line {
     return Line { ...l, pos: l.pos + n, pend: l.pend + n };
   }
   push_spaces(l.buf, n);
-  return Line { ...l, pos: l.pos + n };
+  Line { ...l, pos: l.pos + n }
 }
 
 function push_spaces(h: usize, n: i32): () {
@@ -240,7 +240,7 @@ function push_spaces(h: usize, n: i32): () {
 }
 
 function (l: Line) to(target: i32, c: Cfg): Line {
-  return l.ws(target - l.pos, c);
+  l.ws(target - l.pos, c)
 }
 
 function (l: Line) flush(c: Cfg): Line {
@@ -260,25 +260,25 @@ function (l: Line) flush(c: Cfg): Line {
     }
   }
   push_spaces(l.buf, rem);
-  return Line { ...l, pend: 0 };
+  Line { ...l, pend: 0 }
 }
 
 function (l: Line) put(s: string, width: i32, c: Cfg): Line {
   let f = l.flush(c);
   buf_push(f.buf, s);
-  return Line { ...f, pos: f.pos + width };
+  Line { ...f, pos: f.pos + width }
 }
 
 function (l: Line) put_byte(b: i32, width: i32, c: Cfg): Line {
   let f = l.flush(c);
   buf_push_byte(f.buf, b);
-  return Line { ...f, pos: f.pos + width };
+  Line { ...f, pos: f.pos + width }
 }
 
 function (l: Line) put_range(bytes: u8[], from: i32, to: i32, width: i32, c: Cfg): Line {
   let f = l.flush(c);
   buf_push_bytes_range(f.buf, bytes, from, to);
-  return Line { ...f, pos: f.pos + width };
+  Line { ...f, pos: f.pos + width }
 }
 
 function (l: Line) put_clump(b: i32, c: Cfg): Line {
@@ -294,7 +294,7 @@ function (l: Line) put_clump(b: i32, c: Cfg): Line {
     buf_push_byte(f.buf, 48 + b / 8 % 8);
     buf_push_byte(f.buf, 48 + b % 8);
   }
-  return Line { ...f, pos: f.pos + clump_width(b, c) };
+  Line { ...f, pos: f.pos + clump_width(b, c) }
 }
 
 function (l: Line) space(c: Cfg): Line {
@@ -302,17 +302,17 @@ function (l: Line) space(c: Cfg): Line {
     return Line { ...l, pos: l.pos + 1, pend: l.pend + 1 };
   }
   buf_push_byte(l.buf, 32);
-  return Line { ...l, pos: l.pos + 1 };
+  Line { ...l, pos: l.pos + 1 }
 }
 
 struct Src { r: Reader, name: string, is_stdin: bool, open: bool, buf: u8[], pos: i32, eof: bool, fatal: bool, err: string, nlat: i32, ffat: i32, mtime: i64, mnsec: i64 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function src_closed(): Src {
-  return Src { r: stdin(), name: "", is_stdin: false, open: false, buf: [], pos: 0, eof: true, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: 0 as i64, mnsec: 0 as i64 };
+  Src { r: stdin(), name: "", is_stdin: false, open: false, buf: [], pos: 0, eof: true, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: 0 as i64, mnsec: 0 as i64 }
 }
 
 function src_release(own s: Src): () {
@@ -344,11 +344,11 @@ function src_fill(s: Src): Src {
 struct Text { bytes: u8[], from: i32, to: i32 }
 
 function empty_text(): Text {
-  return Text { bytes: [], from: 0, to: 0 };
+  Text { bytes: [], from: 0, to: 0 }
 }
 
 function own_text(bytes: u8[]): Text {
-  return Text { bytes: bytes, from: 0, to: bytes.len() };
+  Text { bytes: bytes, from: 0, to: bytes.len() }
 }
 
 function finish_record(carry: usize, chunk: u8[], from: i32, to: i32): Text {
@@ -359,7 +359,7 @@ function finish_record(carry: usize, chunk: u8[], from: i32, to: i32): Text {
     return Text { bytes: chunk, from: from, to: to };
   }
   buf_push_bytes_range(carry, chunk, from, to);
-  return own_text(take_bytes(carry));
+  own_text(take_bytes(carry))
 }
 
 struct Record { src: Src, line: bool, ff: bool, text: Text }
@@ -370,7 +370,7 @@ function src_line_after_ff(own s: Src, full: bool): Record {
   if full && got.ff && !got.line && !got.src.fatal {
     return src_line(got.src);
   }
-  return got;
+  got
 }
 
 function src_line(own s0: Src): Record {
@@ -451,7 +451,7 @@ function parse_int(s: string): (i64, bool) {
   if neg {
     v = 0 as i64 - v;
   }
-  return (v, true);
+  (v, true)
 }
 
 function num_fault(v: i64, ok: bool, min: i64): i32 {
@@ -464,7 +464,7 @@ function num_fault(v: i64, ok: bool, min: i64): i32 {
   if v < min && min > 0 as i64 {
     return 2;
   }
-  return 3;
+  3
 }
 
 function num_text(status: i32): string {
@@ -474,7 +474,7 @@ function num_text(status: i32): string {
   if status == 3 {
     return ": " + gnu.eoverflow_text();
   }
-  return "";
+  ""
 }
 
 function getnum(value: string, stem: string, min: i64): i32 {
@@ -484,7 +484,7 @@ function getnum(value: string, stem: string, min: i64): i32 {
     gnu.error(stem + ": " + gnu.quote(value) + num_text(st));
     exit(1);
   }
-  return r.0 as i32;
+  r.0 as i32
 }
 
 function char_width(value: string, letter: string, defchar: i32, defwidth: i32): (i32, i32) {
@@ -509,7 +509,7 @@ function char_width(value: string, letter: string, defchar: i32, defwidth: i32):
   if bad {
     gnu.die_usage("'-" + letter + "' extra characters or invalid number in the argument: " + gnu.quote(rest), 1);
   }
-  return (ch, r.0 as i32);
+  (ch, r.0 as i32)
 }
 
 function parse_range(arg: string, what: string): (u64, u64, i32) {
@@ -557,7 +557,7 @@ function parse_range(arg: string, what: string): (u64, u64, i32) {
   if f.0 == 0 as u64 || last < f.0 {
     return (0 as u64, 0 as u64, 1);
   }
-  return (f.0, last, 0);
+  (f.0, last, 0)
 }
 
 function header_width(s: [u8]): i32 {
@@ -570,14 +570,14 @@ function header_width(s: [u8]): i32 {
     }
     i += 1;
   }
-  return w;
+  w
 }
 
 function header_date_format(has_date: bool, fmt: string): timefmt.Format {
   if has_date {
     return timefmt.compile(fmt);
   }
-  return timefmt.compile("%Y-%m-%d %H:%M");
+  timefmt.compile("%Y-%m-%d %H:%M")
 }
 
 function header_text(c: Cfg, name: string, t: i64, nsec: i64, page: u64): u8[] {
@@ -602,11 +602,11 @@ function header_text(c: Cfg, name: string, t: i64, nsec: i64, page: u64): u8[] {
   buf_push(h, nm);
   push_spaces(h, rhs);
   buf_push(h, tail);
-  return take_bytes(h);
+  take_bytes(h)
 }
 
 function col_start(c: Cfg, i: i32): i32 {
-  return c.offset + c.num_prefix + i * (c.chars_per_column + c.sep.len());
+  c.offset + c.num_prefix + i * (c.chars_per_column + c.sep.len())
 }
 
 function put_sep(l0: Line, c: Cfg): Line {
@@ -621,7 +621,7 @@ function put_sep(l0: Line, c: Cfg): Line {
     }
     k += 1;
   }
-  return l;
+  l
 }
 
 function tab_span(b: i32, c: Cfg): i32 {
@@ -631,7 +631,7 @@ function tab_span(b: i32, c: Cfg): i32 {
   if b == 9 {
     return tab_stop();
   }
-  return 0;
+  0
 }
 
 function put_tab(l0: Line, c: Cfg, cs: i32, span: i32, b: i32): (Line, i32) {
@@ -654,7 +654,7 @@ function put_tab(l0: Line, c: Cfg, cs: i32, span: i32, b: i32): (Line, i32) {
   }
   let f = l.flush(c);
   buf_push_byte(f.buf, b);
-  return (Line { ...f, pos: target }, target);
+  (Line { ...f, pos: target }, target)
 }
 
 function put_number(l0: Line, c: Cfg, cs: i32, n: i64, separator: bool): Line {
@@ -703,7 +703,7 @@ function put_number(l0: Line, c: Cfg, cs: i32, n: i64, separator: bool): Line {
     return Line { ...f, pos: target };
   }
   l = l.put_clump(c.num_sep, c);
-  return l;
+  l
 }
 
 function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool): Line {
@@ -800,7 +800,7 @@ function put_column(l0: Line, c: Cfg, i: i32, txt: Text, n: i64, numbered: bool)
     }
     k += 1;
   }
-  return l;
+  l
 }
 
 function row_into(out: usize, c: Cfg, texts: Text[], nums: i64[], numbered: bool): () {
@@ -830,7 +830,7 @@ function wrap32(n: i64): i64 {
   while v < 0 as i64 - 2147483648 as i64 {
     v = v + 4294967296 as i64;
   }
-  return v;
+  v
 }
 
 function column_lengths(n: i32, c: Cfg): i32[] {
@@ -850,7 +850,7 @@ function column_lengths(n: i32, c: Cfg): i32[] {
     out = out.append(len);
     i += 1;
   }
-  return out;
+  out
 }
 
 function printable_ascii(text: Text): bool {
@@ -862,7 +862,7 @@ function printable_ascii(text: Text): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function text_backspace(text: Text): bool {
@@ -874,7 +874,7 @@ function text_backspace(text: Text): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_terminated: bool): i32 {
@@ -944,21 +944,21 @@ function body_into(out: usize, c: Cfg, lines: Text[], first_no: i64, last_termin
     }
     r += 1;
   }
-  return count;
+  count
 }
 
 function merge_cell(l: Line, c: Cfg, col: i32, txt: Text, number: i64, number_tab: bool): Line {
   if col == 0 && !number_tab && c.num_sep == 9 {
     return l;
   }
-  return put_column(l, c, col, txt, number, c.numbering && c.num_prefix == 0);
+  put_column(l, c, col, txt, number, c.numbering && c.num_prefix == 0)
 }
 
 function merge_eof_number(l: Line, c: Cfg, number: i64, count: i32): Line {
   if c.num_sep == 9 && c.offset > 0 {
     return put_number(l, c, l.pos - c.num_digits, number, false);
   }
-  return put_number(l, c, l.pos - c.offset, number, c.num_sep != 9 || count > 1);
+  put_number(l, c, l.pos - c.offset, number, c.num_sep != 9 || count > 1)
 }
 
 function merge_row_into(out: usize, c: Cfg, rows: Text[], from: i32, count: i32, number: i64, extra_number: bool, number_tab: bool): () {
@@ -1003,7 +1003,7 @@ function merge_body_into(out: usize, c: Cfg, rows: Text[], width: i32, row_width
     }
     r += 1;
   }
-  return count;
+  count
 }
 
 function page_head(out: usize, c: Cfg, page: u64, name: string, t: i64, nsec: i64): () {
@@ -1041,7 +1041,7 @@ function page_tail(out: usize, c: Cfg, lines: i32): () {
 struct Job { o: io_buffered.BufWriter, ok: bool, fatal: bool }
 
 function now_seconds(): i64 {
-  return clock.unix_millis() / (1000 as i64);
+  clock.unix_millis() / (1000 as i64)
 }
 
 function open_src(c: Cfg, name: string, o: io_buffered.BufWriter): (Src, bool, io_buffered.BufWriter) {
@@ -1081,7 +1081,7 @@ function rows_per_page(c: Cfg): i32 {
   if body < 1 {
     body = 1;
   }
-  return body;
+  body
 }
 
 function page_warning(c: Cfg, pages: u64, o0: io_buffered.BufWriter): io_buffered.BufWriter {
@@ -1092,7 +1092,7 @@ function page_warning(c: Cfg, pages: u64, o0: io_buffered.BufWriter): io_buffere
   if c.first_page <= total {
     return o0;
   }
-  return gnu.error_out(o0, "starting page number " + c.first_page.to_string() + " exceeds page count " + total.to_string());
+  gnu.error_out(o0, "starting page number " + c.first_page.to_string() + " exceeds page count " + total.to_string())
 }
 
 function run_serial(c: Cfg, name: string, o0: io_buffered.BufWriter, ok0: bool): Job {
@@ -1177,14 +1177,14 @@ function run_serial(c: Cfg, name: string, o0: io_buffered.BufWriter, ok0: bool):
     }
     o = page_warning(c, pages, o);
   }
-  return Job { o: o, ok: ok && !fatal, fatal: fatal };
+  Job { o: o, ok: ok && !fatal, fatal: fatal }
 }
 
 function skipped_number(printing: bool, col: i32, line: bool, ff: bool): i32 {
   if !printing && col == 0 && (line || !ff) {
     return 1;
   }
-  return 0;
+  0
 }
 
 function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool): Job {
@@ -1397,7 +1397,7 @@ function run_merge(c: Cfg, names: string[], o0: io_buffered.BufWriter, ok0: bool
   if !fatal {
     o = page_warning(c, pages, o);
   }
-  return Job { o: o, ok: ok && !fatal, fatal: fatal };
+  Job { o: o, ok: ok && !fatal, fatal: fatal }
 }
 
 function build_opts(): gnu.Opt[] {
@@ -1433,7 +1433,7 @@ function build_opts(): gnu.Opt[] {
     opts = opts.append(gnu.flag(slice_unchecked("0123456789", d, d + 1) + "", "", opt_digit(d)));
     d += 1;
   }
-  return opts;
+  opts
 }
 
 function getnum_first_line(value: string): i32 {
@@ -1448,7 +1448,7 @@ function getnum_first_line(value: string): i32 {
     gnu.error("'-N NUMBER' invalid starting line number: " + gnu.quote(value) + num_text(bad));
     exit(1);
   }
-  return r.0 as i32;
+  r.0 as i32
 }
 
 pub function main(): i32 {
@@ -1710,5 +1710,5 @@ pub function main(): i32 {
   if !ok {
     return 1;
   }
-  return 0;
+  0
 }

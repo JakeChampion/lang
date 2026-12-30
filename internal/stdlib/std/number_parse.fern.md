@@ -52,7 +52,7 @@ pub(package) function _error(code: i32, radix: i32): ParseNumberError {
   if code == -2 {
     return OutOfRange;
   }
-  return InvalidRadix(radix);
+  InvalidRadix(radix)
 }
 
 function _error_code(error: ParseNumberError): i32 {
@@ -97,7 +97,7 @@ pub function (e: ParseNumberError) message(): string {
 }
 
 pub function (e: ParseNumberError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for ParseNumberError {}
@@ -157,7 +157,7 @@ pub(package) function _integer(s: str, radix: i32, signed: bool, positive_limit:
   if negative {
     return (0 as u64 - value, SUCCESS);
   }
-  return (value, SUCCESS);
+  (value, SUCCESS)
 }
 
 // A 32-bit limit leaves room for the next radix multiply in a 64-bit value.
@@ -181,7 +181,7 @@ function _small_integer_value(s: str, from: i32, radix: i32, limit: u64, negativ
   if negative {
     return (0 as u64 - value, SUCCESS);
   }
-  return (value, SUCCESS);
+  (value, SUCCESS)
 }
 
 // Shared decimal conversion kernels.
@@ -205,13 +205,13 @@ pub trait Integer {
 
 // The number that all of the text is. No space and no separator is valid.
 pub function (s: str) parse[T: Number](): Result[T, ParseNumberError] {
-  return T.from_text(s);
+  T.from_text(s)
 }
 
 // The integer that all of the text is, in the radix `radix`. A letter digit
 // has either case, and a prefix such as `0x` is not valid.
 pub function (s: str) parse_radix[T: Integer](radix: i32): Result[T, ParseNumberError] {
-  return T.from_radix(s, radix);
+  T.from_radix(s, radix)
 }
 
 impl Integer for i16 {
@@ -220,13 +220,13 @@ impl Integer for i16 {
     if code != SUCCESS {
       return Err(_error(code, radix));
     }
-    return Ok(bits as i16);
+    Ok(bits as i16)
   }
 }
 
 impl Number for i16 {
   function from_text(s: str): Result[Self, ParseNumberError] {
-    return i16.from_radix(s, 10);
+    i16.from_radix(s, 10)
   }
 }
 
@@ -236,13 +236,13 @@ impl Integer for i32 {
     if code != SUCCESS {
       return Err(_error(code, radix));
     }
-    return Ok(bits as i32);
+    Ok(bits as i32)
   }
 }
 
 impl Number for i32 {
   function from_text(s: str): Result[Self, ParseNumberError] {
-    return i32.from_radix(s, 10);
+    i32.from_radix(s, 10)
   }
 }
 
@@ -252,13 +252,13 @@ impl Integer for i64 {
     if code != SUCCESS {
       return Err(_error(code, radix));
     }
-    return Ok(bits as i64);
+    Ok(bits as i64)
   }
 }
 
 impl Number for i64 {
   function from_text(s: str): Result[Self, ParseNumberError] {
-    return i64.from_radix(s, 10);
+    i64.from_radix(s, 10)
   }
 }
 
@@ -268,13 +268,13 @@ impl Integer for u8 {
     if code != SUCCESS {
       return Err(_error(code, radix));
     }
-    return Ok(bits as u8);
+    Ok(bits as u8)
   }
 }
 
 impl Number for u8 {
   function from_text(s: str): Result[Self, ParseNumberError] {
-    return u8.from_radix(s, 10);
+    u8.from_radix(s, 10)
   }
 }
 
@@ -284,13 +284,13 @@ impl Integer for u16 {
     if code != SUCCESS {
       return Err(_error(code, radix));
     }
-    return Ok(bits as u16);
+    Ok(bits as u16)
   }
 }
 
 impl Number for u16 {
   function from_text(s: str): Result[Self, ParseNumberError] {
-    return u16.from_radix(s, 10);
+    u16.from_radix(s, 10)
   }
 }
 
@@ -300,13 +300,13 @@ impl Integer for u32 {
     if code != SUCCESS {
       return Err(_error(code, radix));
     }
-    return Ok(bits as u32);
+    Ok(bits as u32)
   }
 }
 
 impl Number for u32 {
   function from_text(s: str): Result[Self, ParseNumberError] {
-    return u32.from_radix(s, 10);
+    u32.from_radix(s, 10)
   }
 }
 
@@ -316,13 +316,13 @@ impl Integer for u64 {
     if code != SUCCESS {
       return Err(_error(code, radix));
     }
-    return Ok(bits as u64);
+    Ok(bits as u64)
   }
 }
 
 impl Number for u64 {
   function from_text(s: str): Result[Self, ParseNumberError] {
-    return u64.from_radix(s, 10);
+    u64.from_radix(s, 10)
   }
 }
 
@@ -332,13 +332,13 @@ impl Integer for usize {
     if code != SUCCESS {
       return Err(_error(code, radix));
     }
-    return Ok(bits as usize);
+    Ok(bits as usize)
   }
 }
 
 impl Number for usize {
   function from_text(s: str): Result[Self, ParseNumberError] {
-    return usize.from_radix(s, 10);
+    usize.from_radix(s, 10)
   }
 }
 
@@ -348,7 +348,7 @@ impl Number for f32 {
     if code != SUCCESS {
       return Err(_error(code, 10));
     }
-    return Ok(value);
+    Ok(value)
   }
 }
 
@@ -358,7 +358,7 @@ impl Number for f64 {
     if code != SUCCESS {
       return Err(_error(code, 10));
     }
-    return Ok(value);
+    Ok(value)
   }
 }
 ```
@@ -374,7 +374,7 @@ function _signed64(value: f64, negative: bool): f64 {
   if negative {
     bits |= 1 as i64 << 63;
   }
-  return f64_from_bits(bits);
+  f64_from_bits(bits)
 }
 
 function _signed32(bits_in: i32, negative: bool): f32 {
@@ -382,7 +382,7 @@ function _signed32(bits_in: i32, negative: bool): f32 {
   if negative {
     bits |= 1 << 31;
   }
-  return f32_from_bits(bits);
+  f32_from_bits(bits)
 }
 
 function _word_is(s: str, from: i32, word: string): bool {
@@ -400,7 +400,7 @@ function _word_is(s: str, from: i32, word: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function _special_value(s: str, from: i32): i32 {
@@ -414,7 +414,7 @@ function _special_value(s: str, from: i32): i32 {
   if first == 105 && (_word_is(s, from, "inf") || _word_is(s, from, "infinity")) {
     return 2;
   }
-  return 0;
+  0
 }
 
 function _float_exact(s: str): (f64, i32) {
@@ -448,7 +448,7 @@ function _f32_boundary_value(bits: i32): f64 {
     significand += 8388608;
     power = exponent - 150;
   }
-  return significand as f64 * f64_from_bits((power + 1023) as i64 << 52);
+  significand as f64 * f64_from_bits((power + 1023) as i64 << 52)
 }
 
 pub(package) function _float32(s: str): (f32, i32) {
@@ -484,7 +484,7 @@ pub(package) function _float32(s: str): (f32, i32) {
     }
     return (_signed32(candidate, negative), SUCCESS);
   }
-  return _float32_midpoint(s, midpoint, lower, upper, negative);
+  _float32_midpoint(s, midpoint, lower, upper, negative)
 }
 
 // Compare the full decimal input when its binary64 estimate equals a binary32 midpoint.
@@ -545,7 +545,7 @@ function __cmp_big(Ldig: bigint.BigInt, p: i32, V: i64, b: i32): i32 {
   if b < 0 {
     L = L.shl(-b);
   }
-  return L.cmp(R);
+  L.cmp(R)
 }
 
 // IEEE-754 f64 = sig * 2^bexp, sig in [2^52, 2^53) for normals (or the
@@ -556,7 +556,7 @@ function __f64_sig(bits: i64): i64 {
   if e11 == 0 {
     return frac;
   }
-  return frac | 4503599627370496;
+  frac | 4503599627370496
 }
 
 function __f64_bexp(bits: i64): i32 {
@@ -564,7 +564,7 @@ function __f64_bexp(bits: i64): i32 {
   if e11 == 0 {
     return 0 - 1074;
   }
-  return (e11 - 1075) as i32;
+  (e11 - 1075) as i32
 }
 
 // `(dig as integer) * 10^k` → the positive f64 NEAREST that value,
@@ -687,7 +687,7 @@ function __decimal_to_f64(dig: string, k: i32): f64 {
       }
     }
   }
-  return f64_from_bits(bits);
+  f64_from_bits(bits)
 }
 
 // Eisel-Lemire: the fast path for decimal → binary64 (#6161 follow-on).
@@ -1369,7 +1369,7 @@ const EL_POW5: u64[] = [
 // floor(log2(10^q)) + 63, the magic-multiply approximation, exact over
 // q in [-342, 308].
 function _el_log2_pow10(q: i32): i32 {
-  return (217706 * q >> 16) + 63;
+  (217706 * q >> 16) + 63
 }
 
 // _el_compute returns the binary64 bits of w * 10^q: the 11-bit exponent field
@@ -1431,7 +1431,7 @@ function _el_compute(w: u64, q: i32): u64 {
   if pow2 >= 2047 {  // overflowed to +Inf
     return 9218868437227405312 as u64;
   }
-  return pow2 as u64 << 52 as u64 | mant & 4503599627370495 as u64;
+  pow2 as u64 << 52 as u64 | mant & 4503599627370495 as u64
 }
 
 // _el_parse is the fast path for `dig * 10^k`, with `dig` already stripped of
@@ -1460,7 +1460,7 @@ function _el_parse(dig: string, k: i32): i64 {
   if nd > take && _el_compute(w + 1 as u64, q) != r {
     return 0 - 1;
   }
-  return r as i64;
+  r as i64
 }
 
 // Decimal binary64 conversion. Grammar:
@@ -1574,7 +1574,7 @@ pub(package) function _float64(s: str): (f64, i32) {
   if f64_bits(v) >= 9218868437227405312 {
     return (0.0, -2);
   }
-  return (_signed64(v, neg), SUCCESS);
+  (_signed64(v, neg), SUCCESS)
 }
 
 // Collect the full decimal significand for exact midpoint comparisons.
@@ -1697,6 +1697,6 @@ function _decimal_parts(s: str): Result[DecimalParts, ParseNumberError] {
     }
   }
 
-  return Ok(DecimalParts { digits: dig, exponent: k, negative: neg });
+  Ok(DecimalParts { digits: dig, exponent: k, negative: neg })
 }
 ```

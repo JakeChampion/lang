@@ -12,7 +12,7 @@ function fields_text(fs: hpack.Field[]): string {
     }
     out += "\n";
   }
-  return out;
+  out
 }
 
 function decoded(d: hpack.Decoder, block: string): string {
@@ -24,11 +24,11 @@ function decoded(d: hpack.Decoder, block: string): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function encoded(e: hpack.Encoder, fs: hpack.Field[]): string {
-  return hex.encode(e.encode(fs).bytes);
+  hex.encode(e.encode(fs).bytes)
 }
 
 function test_literals(): test.TestOutcome {
@@ -39,7 +39,7 @@ function test_literals(): test.TestOutcome {
   }
   let e = hpack.encoder(4096).without_huffman();
   let out = encoded(e, [hpack.field("custom-key", "custom-header")]) + "|" + encoded(e, [hpack.sensitive("password", "secret")]) + "|" + encoded(e, [hpack.field(":method", "GET")]);
-  return test.assert_eq(out, "400a637573746f6d2d6b65790d637573746f6d2d686561646572|100870617373776f726406736563726574|82");
+  test.assert_eq(out, "400a637573746f6d2d6b65790d637573746f6d2d686561646572|100870617373776f726406736563726574|82")
 }
 
 function request_fields(n: i32): hpack.Field[] {
@@ -49,7 +49,7 @@ function request_fields(n: i32): hpack.Field[] {
   if n == 2 {
     return [hpack.field(":method", "GET"), hpack.field(":scheme", "http"), hpack.field(":path", "/"), hpack.field(":authority", "www.example.com"), hpack.field("cache-control", "no-cache")];
   }
-  return [hpack.field(":method", "GET"), hpack.field(":scheme", "https"), hpack.field(":path", "/index.html"), hpack.field(":authority", "www.example.com"), hpack.field("custom-key", "custom-value")];
+  [hpack.field(":method", "GET"), hpack.field(":scheme", "https"), hpack.field(":path", "/index.html"), hpack.field(":authority", "www.example.com"), hpack.field("custom-key", "custom-value")]
 }
 
 function three_requests(blocks: string[], huffman: bool): string {
@@ -80,15 +80,15 @@ function three_requests(blocks: string[], huffman: bool): string {
     }
     i += 1;
   }
-  return out + e.table_size().to_string();
+  out + e.table_size().to_string()
 }
 
 function test_requests_plain(): test.TestOutcome {
-  return test.assert_eq(three_requests(["828684410f7777772e6578616d706c652e636f6d", "828684be58086e6f2d6361636865", "828785bf400a637573746f6d2d6b65790c637573746f6d2d76616c7565"], false), "57 110 164 164");
+  test.assert_eq(three_requests(["828684410f7777772e6578616d706c652e636f6d", "828684be58086e6f2d6361636865", "828785bf400a637573746f6d2d6b65790c637573746f6d2d76616c7565"], false), "57 110 164 164")
 }
 
 function test_requests_huffman(): test.TestOutcome {
-  return test.assert_eq(three_requests(["828684418cf1e3c2e5f23a6ba0ab90f4ff", "828684be5886a8eb10649cbf", "828785bf408825a849e95ba97d7f8925a849e95bb8e8b4bf"], true), "57 110 164 164");
+  test.assert_eq(three_requests(["828684418cf1e3c2e5f23a6ba0ab90f4ff", "828684be5886a8eb10649cbf", "828785bf408825a849e95ba97d7f8925a849e95bb8e8b4bf"], true), "57 110 164 164")
 }
 
 function response_fields(n: i32): hpack.Field[] {
@@ -98,7 +98,7 @@ function response_fields(n: i32): hpack.Field[] {
   if n == 2 {
     return [hpack.field(":status", "307"), hpack.field("cache-control", "private"), hpack.field("date", "Mon, 21 Oct 2013 20:13:21 GMT"), hpack.field("location", "https://www.example.com")];
   }
-  return [hpack.field(":status", "200"), hpack.field("cache-control", "private"), hpack.field("date", "Mon, 21 Oct 2013 20:13:22 GMT"), hpack.field("location", "https://www.example.com"), hpack.field("content-encoding", "gzip"), hpack.field("set-cookie", "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1")];
+  [hpack.field(":status", "200"), hpack.field("cache-control", "private"), hpack.field("date", "Mon, 21 Oct 2013 20:13:22 GMT"), hpack.field("location", "https://www.example.com"), hpack.field("content-encoding", "gzip"), hpack.field("set-cookie", "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1")]
 }
 
 function three_responses(blocks: string[], huffman: bool): string {
@@ -129,15 +129,15 @@ function three_responses(blocks: string[], huffman: bool): string {
     }
     i += 1;
   }
-  return out + e.table_size().to_string();
+  out + e.table_size().to_string()
 }
 
 function test_responses_plain(): test.TestOutcome {
-  return test.assert_eq(three_responses(["3fe1014803333032580770726976617465611d4d6f6e2c203231204f637420323031332032303a31333a323120474d546e1768747470733a2f2f7777772e6578616d706c652e636f6d", "4803333037c1c0bf", "88c1611d4d6f6e2c203231204f637420323031332032303a31333a323220474d54c05a04677a69707738666f6f3d4153444a4b48514b425a584f5157454f50495541585157454f49553b206d61782d6167653d333630303b2076657273696f6e3d31"], false), "222 222 215 215");
+  test.assert_eq(three_responses(["3fe1014803333032580770726976617465611d4d6f6e2c203231204f637420323031332032303a31333a323120474d546e1768747470733a2f2f7777772e6578616d706c652e636f6d", "4803333037c1c0bf", "88c1611d4d6f6e2c203231204f637420323031332032303a31333a323220474d54c05a04677a69707738666f6f3d4153444a4b48514b425a584f5157454f50495541585157454f49553b206d61782d6167653d333630303b2076657273696f6e3d31"], false), "222 222 215 215")
 }
 
 function test_responses_huffman(): test.TestOutcome {
-  return test.assert_eq(three_responses(["3fe101488264025885aec3771a4b6196d07abe941054d444a8200595040b8166e082a62d1bff6e919d29ad171863c78f0b97c8e9ae82ae43d3", "4883640effc1c0bf", "88c16196d07abe941054d444a8200595040b8166e084a62d1bffc05a839bd9ab77ad94e7821dd7f2e6c7b335dfdfcd5b3960d5af27087f3672c1ab270fb5291f9587316065c003ed4ee5b1063d5007"], true), "222 222 215 215");
+  test.assert_eq(three_responses(["3fe101488264025885aec3771a4b6196d07abe941054d444a8200595040b8166e082a62d1bff6e919d29ad171863c78f0b97c8e9ae82ae43d3", "4883640effc1c0bf", "88c16196d07abe941054d444a8200595040b8166e084a62d1bffc05a839bd9ab77ad94e7821dd7f2e6c7b335dfdfcd5b3960d5af27087f3672c1ab270fb5291f9587316065c003ed4ee5b1063d5007"], true), "222 222 215 215")
 }
 
 function test_size_updates(): test.TestOutcome {
@@ -148,13 +148,13 @@ function test_size_updates(): test.TestOutcome {
   }
   let d = hpack.decoder(100, 65536);
   let got = decoded(d, "3fe101") + "|" + decoded(d, "8220") + "|" + decoded(d, "3f0582");
-  return test.assert_eq(got, "hpack: dynamic table size update to 256 not allowed here|hpack: dynamic table size update to -1 not allowed here|:method: GET\ntable 0");
+  test.assert_eq(got, "hpack: dynamic table size update to 256 not allowed here|hpack: dynamic table size update to -1 not allowed here|:method: GET\ntable 0")
 }
 
 function test_malformed(): test.TestOutcome {
   let d = hpack.decoder(4096, 65536);
   let got = decoded(d, "400a637573746f6d") + "|" + decoded(d, "80") + "|" + decoded(d, "be") + "|" + decoded(d, "7fffffffff7f") + "|" + decoded(d, "0082ffff") + "|" + decoded(d, "0084fffffffc");
-  return test.assert_eq(got, "hpack: header block ends inside a field|hpack: no table entry 0|hpack: no table entry 62|hpack: integer over 28 bits|hpack: bad Huffman string|hpack: bad Huffman string");
+  test.assert_eq(got, "hpack: header block ends inside a field|hpack: no table entry 0|hpack: no table entry 62|hpack: integer over 28 bits|hpack: bad Huffman string|hpack: bad Huffman string")
 }
 
 function decoded_twice(d: hpack.Decoder, first: u8[], second: u8[]): string {
@@ -166,7 +166,7 @@ function decoded_twice(d: hpack.Decoder, first: u8[], second: u8[]): string {
       return "first: " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_bounds(): test.TestOutcome {
@@ -177,7 +177,7 @@ function test_bounds(): test.TestOutcome {
   let got = decoded(small, hex.encode(two.bytes)) + "|" + decoded_twice(small, two.bytes, three.bytes);
   let few = hpack.decoder(4096, 65536).with_max_fields(2);
   got = got + "|" + decoded_twice(few, two.bytes, three.bytes);
-  return test.assert_eq(got, ":method: GET\ncustom-key: custom-value\ntable 54|hpack: header list over 100 bytes|hpack: more than 2 header fields");
+  test.assert_eq(got, ":method: GET\ncustom-key: custom-value\ntable 54|hpack: header list over 100 bytes|hpack: more than 2 header fields")
 }
 
 function test_round_trip(): test.TestOutcome {
@@ -201,7 +201,7 @@ function test_round_trip(): test.TestOutcome {
       return test.fail(err.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_field_by_field(): test.TestOutcome {
@@ -219,7 +219,7 @@ function test_field_by_field(): test.TestOutcome {
   if hex.encode(behind.bytes) != "0102" + hex.encode(hpack.encoder(4096).with_max_table(256).encode([hpack.field(":status", "200")]).bytes) {
     return test.fail("begun behind bytes " + hex.encode(behind.bytes));
   }
-  return test.assert_eq(parts.encoder.table_size(), whole.encoder.table_size());
+  test.assert_eq(parts.encoder.table_size(), whole.encoder.table_size())
 }
 
 function read_fields(d: hpack.Decoder, block: u8[]): string {
@@ -241,7 +241,7 @@ function read_fields(d: hpack.Decoder, block: u8[]): string {
     },
     None => {}
   }
-  return out + "table " + st.table_size().to_string();
+  out + "table " + st.table_size().to_string()
 }
 
 function read_fields_in(d: hpack.Decoder, bytes: u8[], from: i32, end: i32): string {
@@ -259,7 +259,7 @@ function read_fields_in(d: hpack.Decoder, bytes: u8[], from: i32, end: i32): str
     },
     None => {}
   }
-  return out + "table " + st.table_size().to_string();
+  out + "table " + st.table_size().to_string()
 }
 
 function test_in_place(): test.TestOutcome {
@@ -268,7 +268,7 @@ function test_in_place(): test.TestOutcome {
   let whole = read_fields_in(d, bytes, 3, bytes.len() - 2);
   let cut = read_fields_in(d, bytes, 3, bytes.len() - 4);
   let short = read_fields_in(d, __codec_bytes(hex.decode("82867fff")), 0, 3);
-  return test.assert_eq(whole + "|" + cut + "|" + short, read_fields(d, __codec_bytes(hex.decode("828684410f7777772e6578616d706c652e636f6d"))) + "|hpack: header block ends inside a field|hpack: header block ends inside a field");
+  test.assert_eq(whole + "|" + cut + "|" + short, read_fields(d, __codec_bytes(hex.decode("828684410f7777772e6578616d706c652e636f6d"))) + "|hpack: header block ends inside a field|hpack: header block ends inside a field")
 }
 
 function test_field_at_a_time(): test.TestOutcome {
@@ -293,7 +293,7 @@ function test_field_at_a_time(): test.TestOutcome {
     i += 1;
   }
   let got = read_fields(d, __codec_bytes(hex.decode("20100870617373776f726406736563726574"))) + "|" + read_fields(hpack.decoder(4096, 100), __codec_bytes(hex.decode("828684410f7777772e6578616d706c652e636f6d"))) + "|" + read_fields(hpack.decoder(4096, 65536).with_max_fields(2), __codec_bytes(hex.decode("828684"))) + "|" + read_fields(d, __codec_bytes(hex.decode("82")));
-  return test.assert_eq(got, "password: secret (sensitive)\ntable 0|hpack: header list over 100 bytes|hpack: more than 2 header fields|:method: GET\ntable 164");
+  test.assert_eq(got, "password: secret (sensitive)\ntable 0|hpack: header list over 100 bytes|hpack: more than 2 header fields|:method: GET\ntable 164")
 }
 
 const STATIC_TABLE: string[] = [
@@ -331,7 +331,7 @@ function test_static_entries(): test.TestOutcome {
     i += 1;
   }
   let none = hpack.encoder(4096).without_huffman().encode([hpack.field("x-a-name-longer-than-any-static-one", "v")]);
-  return test.assert_eq(hex.encode(none.bytes), "4023782d612d6e616d652d6c6f6e6765722d7468616e2d616e792d7374617469632d6f6e650176");
+  test.assert_eq(hex.encode(none.bytes), "4023782d612d6e616d652d6c6f6e6765722d7468616e2d616e792d7374617469632d6f6e650176")
 }
 
 function main(): i32 {
@@ -349,7 +349,7 @@ function main(): i32 {
   r = r.it("a block written field by field is the block encode writes", test_field_by_field);
   r = r.it("a block read one field at a time is the block decode reads", test_field_at_a_time);
   r = r.it("a block read where it lies among other bytes", test_in_place);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

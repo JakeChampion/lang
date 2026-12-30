@@ -19,7 +19,7 @@ pub function inspect(reader: Reader, limits: seek.Limits): Result[seek.Index, so
   if start != 0i64 {
     return Err(source.ReadSize);
   }
-  return seek.inspect_with(size, (_offset: i64, count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), limits);
+  seek.inspect_with(size, (_offset: i64, count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), limits)
 }
 
 pub function step(reader: Reader, own cursor: seek.Cursor, limits: source.Limits): Result[(seek.Cursor, seek.ReadEvent), source.ReadError] {
@@ -31,6 +31,6 @@ pub function step(reader: Reader, own cursor: seek.Cursor, limits: source.Limits
   while !window.ready {
     window = window.step(reader)?;
   }
-  return match cursor.step_view(window.view(), offset) { Ok(value) => Ok(value), Err(e) => Err(source.ReadAudio(e)) };
+  match cursor.step_view(window.view(), offset) { Ok(value) => Ok(value), Err(e) => Err(source.ReadAudio(e)) }
 }
 ```

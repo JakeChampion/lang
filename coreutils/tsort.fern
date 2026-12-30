@@ -15,11 +15,11 @@ function help_text(): string {
   out += "\n";
   out += "      --help     display this help and exit\n";
   out += "      --version  output version information and exit\n";
-  return out;
+  out
 }
 
 function is_separator(b: i32): bool {
-  return b == 32 || b == 9 || b == 10;
+  b == 32 || b == 9 || b == 10
 }
 
 struct Name { data: u8[], lo: i32, hi: i32, id: i32 }
@@ -27,7 +27,7 @@ struct Name { data: u8[], lo: i32, hi: i32, id: i32 }
 impl cmp.Eq for Name {
   function (self: Name) eq(other: Name): bool {
     let n = self.hi - self.lo;
-    return n == other.hi - other.lo && __mismatch_bytes(self.data, self.lo, other.data, other.lo, n) == n;
+    n == other.hi - other.lo && __mismatch_bytes(self.data, self.lo, other.data, other.lo, n) == n
   }
 }
 
@@ -46,7 +46,7 @@ impl cmp.Ord for Name {
     if n > m {
       return 1;
     }
-    return 0;
+    0
   }
 }
 
@@ -93,7 +93,7 @@ function intern(text: u8[]): (Name[], i32[]) {
     }
     i = j;
   }
-  return (names, ids);
+  (names, ids)
 }
 
 function byte_order(names: Name[]): i32[] {
@@ -102,13 +102,13 @@ function byte_order(names: Name[]): i32[] {
   for name in sorted {
     order = order.append(name.id);
   }
-  return order;
+  order
 }
 
 function put_name(out: io_buffered.BufWriter, name: Name): io_buffered.BufWriter {
   buf_push_bytes_range(out.handle(), name.data, name.lo, name.hi);
   buf_push_byte(out.handle(), 10);
-  return gnu.settle(out);
+  gnu.settle(out)
 }
 
 function error_name(name: Name): () {
@@ -259,7 +259,7 @@ function run(text: u8[], fname: string): i32 {
     }
   }
   gnu.finish(o);
-  return status;
+  status
 }
 
 pub function main(): i32 {
@@ -307,5 +307,5 @@ pub function main(): i32 {
     gnu.error(gnu.quotef(path) + ": " + gnu.io_error_text(e));
     return 1;
   }
-  return run(text, gnu.quotef(path));
+  run(text, gnu.quotef(path))
 }

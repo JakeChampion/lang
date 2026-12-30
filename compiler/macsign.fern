@@ -83,16 +83,16 @@ const P256_SCHEME: i32 = 1027;
 // ---- Blobs ----
 
 function be32(out: u8[], v: i64): u8[] {
-  return util.put_u8(util.put_u8(util.put_u8(util.put_u8(out, (v >> 24i64) as i32), (v >> 16i64) as i32), (v >> 8i64) as i32), v as i32);
+  util.put_u8(util.put_u8(util.put_u8(util.put_u8(out, (v >> 24i64) as i32), (v >> 16i64) as i32), (v >> 8i64) as i32), v as i32)
 }
 
 function be64(out: u8[], v: i64): u8[] {
-  return be32(be32(out, v >> 32i64), v & 4294967295i64);
+  be32(be32(out, v >> 32i64), v & 4294967295i64)
 }
 
 // A blob: the magic, the length of the blob, and the content.
 function blob(magic: i64, content: [u8]): u8[] {
-  return util.append_bytes(be32(be32([], magic), (content.len() + 8) as i64), content);
+  util.append_bytes(be32(be32([], magic), (content.len() + 8) as i64), content)
 }
 
 const CODE_DIRECTORY: i64 = 0xfade0c02;
@@ -125,7 +125,7 @@ function superblob(slots: i32[], blobs: u8[][]): u8[] {
   for b in blobs {
     out = util.append_bytes(out, b);
   }
-  return out;
+  out
 }
 
 // ---- Code directory ----
@@ -144,7 +144,7 @@ function code_directory_len(code_limit: i32, ident: string, team: string, n_spec
   if team.len() > 0 {
     n += team.len() + 1;
   }
-  return n;
+  n
 }
 
 // The code directory of `image[0:code_limit]`, version 0x20400. `special`
@@ -201,7 +201,7 @@ pub function code_directory(image: [u8], code_limit: i32, exec_limit: i64, ident
     }
     out = util.append_bytes(out, crypto.sha256(image[p * page:end]));
   }
-  return out;
+  out
 }
 
 // ---- Requirements ----
@@ -234,14 +234,14 @@ function data(out: u8[], b: [u8]): u8[] {
   while out.len() % 4 != 0 {
     out = util.put_u8(out, 0);
   }
-  return out;
+  out
 }
 
 // The content of the DER object identifier `dotted`.
 function oid_content(dotted: string): u8[] {
   let full = derout.object_id(dotted);
   let none: u8[] = [];
-  return util.append_bytes(none, full[2:full.len()]);
+  util.append_bytes(none, full[2:full.len()])
 }
 
 // The expression that is true when each of `terms` is true.
@@ -253,21 +253,21 @@ function all(terms: u8[][]): u8[] {
   for t in terms {
     out = util.append_bytes(out, t);
   }
-  return out;
+  out
 }
 
 function ident_term(ident: string): u8[] {
-  return data(be32([], OP_IDENT), ident.as_bytes());
+  data(be32([], OP_IDENT), ident.as_bytes())
 }
 
 // certificate SLOT[field.OID] exists
 function cert_oid_exists(slot: i64, oid: string): u8[] {
-  return be32(data(be32(be32([], OP_CERT_GENERIC), slot), oid_content(oid)), MATCH_EXISTS);
+  be32(data(be32(be32([], OP_CERT_GENERIC), slot), oid_content(oid)), MATCH_EXISTS)
 }
 
 // certificate SLOT[KEY] = VALUE
 function cert_field_equal(slot: i64, key: string, value: string): u8[] {
-  return data(be32(data(be32(be32([], OP_CERT_FIELD), slot), key.as_bytes()), MATCH_EQUAL), value.as_bytes());
+  data(be32(data(be32(be32([], OP_CERT_FIELD), slot), key.as_bytes()), MATCH_EQUAL), value.as_bytes())
 }
 
 // The leaf extensions of a Developer ID Application certificate and of an
@@ -292,7 +292,7 @@ pub function designated(ident: string, id: Identity): u8[] {
   if has_extension(leaf, DEVELOPMENT_LEAF) {
     return all([ident_term(ident), be32([], OP_APPLE_GENERIC_ANCHOR), cert_field_equal(LEAF, "subject.CN", leaf.subject.common_name), cert_oid_exists(ISSUER, DEVELOPMENT_ISSUER)]);
   }
-  return all([ident_term(ident), data(be32(be32([], OP_ANCHOR_HASH), LEAF), crypto.sha1(id.chain[0]))]);
+  all([ident_term(ident), data(be32(be32([], OP_ANCHOR_HASH), LEAF), crypto.sha1(id.chain[0]))])
 }
 
 // The requirements blob with the designated requirement `expr`, or with no
@@ -302,14 +302,14 @@ pub function requirements(expr: [u8]): u8[] {
     return blob(REQUIREMENTS, be32([], 0i64));
   }
   let req = blob(REQUIREMENT, util.append_bytes(be32([], 1i64), expr));
-  return blob(REQUIREMENTS, util.append_bytes(be32(be32(be32([], 1i64), 3i64), 20i64), req));
+  blob(REQUIREMENTS, util.append_bytes(be32(be32(be32([], 1i64), 3i64), 20i64), req))
 }
 
 function has_extension(c: x509.Certificate, oid: string): bool {
   if let Some(_) = x509.extension(c, oid) {
     return true;
   }
-  return false;
+  false
 }
 
 // The team identifier of a certificate from Apple: the organizational unit
@@ -318,7 +318,7 @@ pub function team_of(c: x509.Certificate): string {
   if !has_extension(c, DEVELOPER_ID_LEAF) && !has_extension(c, DEVELOPMENT_LEAF) {
     return "";
   }
-  return name_field(c.subject.raw, "2.5.4.11");
+  name_field(c.subject.raw, "2.5.4.11")
 }
 
 // The first value of the attribute `oid` in the DER Name `raw`.
@@ -348,7 +348,7 @@ function name_field(raw: [u8], oid: string): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // ---- Entitlements ----
@@ -357,12 +357,12 @@ const PLIST_HEAD: string = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYP
 
 // The text of a property list with the dictionary body `body`.
 pub function plist(body: string): string {
-  return PLIST_HEAD + "<dict>\n" + body + "</dict>\n</plist>\n";
+  PLIST_HEAD + "<dict>\n" + body + "</dict>\n</plist>\n"
 }
 
 // The XML text with `&`, `<` and `>` escaped.
 pub function escaped(s: string): string {
-  return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+  s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 }
 
 // The names in byte order, with no name two times.
@@ -379,7 +379,7 @@ pub function sorted_names(names: string[]): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The entitlements as an XML property list.
@@ -388,7 +388,7 @@ pub function entitlements_xml(names: string[]): string {
   for n in sorted_names(names) {
     body += "\t<key>" + escaped(n) + "</key>\n\t<true/>\n";
   }
-  return plist(body);
+  plist(body)
 }
 
 // The entitlements in the DER form of the kernel: a dictionary is a list of
@@ -398,7 +398,7 @@ pub function entitlements_der(names: string[]): u8[] {
   for n in sorted_names(names) {
     pairs = pairs.append(derout.seq([derout.der(12, n.as_bytes()), derout.der(1, [255 as u8])]));
   }
-  return derout.joined(112, [derout.der(2, [1 as u8]), derout.joined(176, pairs)]);
+  derout.joined(112, [derout.der(2, [1 as u8]), derout.joined(176, pairs)])
 }
 
 // ---- CMS ----
@@ -407,12 +407,12 @@ const SHA256_OID: string = "2.16.840.1.101.3.4.2.1";
 
 // The AlgorithmIdentifier of SHA-256.
 function sha256_algorithm(): u8[] {
-  return derout.seq([derout.object_id(SHA256_OID), derout.der(5, [])]);
+  derout.seq([derout.object_id(SHA256_OID), derout.der(5, [])])
 }
 
 // A signed attribute with one value.
 function attribute(oid: string, value: [u8]): u8[] {
-  return derout.seq([derout.object_id(oid), derout.der(49, value)]);
+  derout.seq([derout.object_id(oid), derout.der(49, value)])
 }
 
 // The elements in the order of their DER bytes, as a DER SET OF needs.
@@ -427,7 +427,7 @@ function sorted(parts: u8[][]): u8[][] {
       i -= 1;
     }
   }
-  return out;
+  out
 }
 
 function bytes_less(a: [u8], b: [u8]): bool {
@@ -437,7 +437,7 @@ function bytes_less(a: [u8], b: [u8]): bool {
       return a[i] < b[i];
     }
   }
-  return a.len() < b.len();
+  a.len() < b.len()
 }
 
 // The signed attributes of the code directory `cd`: the content type, the
@@ -447,12 +447,12 @@ function bytes_less(a: [u8], b: [u8]): bool {
 function signed_attributes(cd: [u8]): u8[][] {
   let digest = crypto.sha256(cd);
   let cdhashes = plist("\t<key>cdhashes</key>\n\t<array>\n\t\t<data>\n\t\t" + base64.encode(digest[0:20]) + "\n\t\t</data>\n\t</array>\n");
-  return sorted([
+  sorted([
     attribute("1.2.840.113549.1.9.3", derout.object_id("1.2.840.113549.1.7.1")),
     attribute("1.2.840.113549.1.9.4", derout.der(4, digest)),
     attribute("1.2.840.113635.100.9.2", derout.seq([derout.object_id(SHA256_OID), derout.der(4, digest)])),
     attribute("1.2.840.113635.100.9.1", derout.der(4, cdhashes.as_bytes())),
-  ]);
+  ])
 }
 
 // The INTEGER of the unsigned big-endian `n`.
@@ -460,7 +460,7 @@ function integer(n: [u8]): u8[] {
   if n.len() > 0 && n[0] >= 128u8 {
     return derout.der(2, util.append_bytes([0 as u8], n));
   }
-  return derout.der(2, n);
+  derout.der(2, n)
 }
 
 // The signature of `msg` and its AlgorithmIdentifier.
@@ -544,28 +544,28 @@ function cms(cd: [u8], id: Identity): Result[u8[], string] {
     derout.joined(160, id.chain),
     derout.joined(49, [signer]),
   ]);
-  return Ok(derout.seq([derout.object_id("1.2.840.113549.1.7.2"), derout.joined(160, [signed])]));
+  Ok(derout.seq([derout.object_id("1.2.840.113549.1.7.2"), derout.joined(160, [signed])]))
 }
 
 // ---- Mach-O ----
 
 function le32_at(b: [u8], at: i32): i64 {
-  return b[at] as i64 | b[at + 1] as i64 << 8i64 | b[at + 2] as i64 << 16i64 | b[at + 3] as i64 << 24i64;
+  b[at] as i64 | b[at + 1] as i64 << 8i64 | b[at + 2] as i64 << 16i64 | b[at + 3] as i64 << 24i64
 }
 
 function le64_at(b: [u8], at: i32): i64 {
-  return le32_at(b, at) | le32_at(b, at + 4) << 32i64;
+  le32_at(b, at) | le32_at(b, at + 4) << 32i64
 }
 
 function put_le32(own b: u8[], at: i32, v: i64): u8[] {
   for i in 0..4 {
     b = b.with(at + i, (v >> (8 * i) as i64 & 255i64) as u8);
   }
-  return b;
+  b
 }
 
 function put_le64(own b: u8[], at: i32, v: i64): u8[] {
-  return put_le32(put_le32(b, at, v & 4294967295i64), at + 4, v >> 32i64);
+  put_le32(put_le32(b, at, v & 4294967295i64), at + 4, v >> 32i64)
 }
 
 // The places in a Mach-O image that a new signature changes.
@@ -613,7 +613,7 @@ function layout(image: [u8]): Result[Layout, string] {
   if l.sig_cmd < 0 || l.linkedit_cmd < 0 || l.code_limit <= 0 || l.code_limit > image.len() {
     return Err("the executable has no code signature to replace");
   }
-  return Ok(l);
+  Ok(l)
 }
 
 function segment_is(name: [u8], want: string): bool {
@@ -623,7 +623,7 @@ function segment_is(name: [u8], want: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The hashes of the special slots up to the last one with content.
@@ -636,18 +636,18 @@ function trimmed(special: u8[][]): u8[][] {
   for i in 0..n {
     out = out.append(special[i]);
   }
-  return out;
+  out
 }
 
 // The length of the signature that `adhoc` makes.
 pub function adhoc_len(code_limit: i32, ident: string): i32 {
-  return 20 + code_directory_len(code_limit, ident, "", 0, 12);
+  20 + code_directory_len(code_limit, ident, "", 0, 12)
 }
 
 // The ad hoc signature of `image[0:code_limit]` that the linker writes: a
 // code directory of 4 KiB pages with no special slot.
 pub function adhoc(image: [u8], code_limit: i32, exec_limit: i64, ident: string): u8[] {
-  return superblob([0], [code_directory(image, code_limit, exec_limit, ident, "", ADHOC, [], 12)]);
+  superblob([0], [code_directory(image, code_limit, exec_limit, ident, "", ADHOC, [], 12)])
 }
 
 // The executable `image` with its signature replaced by a signature of
@@ -710,5 +710,5 @@ pub function sign_image(image: [u8], seal: Seal, id: Option[Identity]): Result[u
     return Err("the signature is larger than the space for it");
   }
   out = util.append_bytes(out, sb);
-  return Ok(util.append_bytes(out, __alloc_u8(size - sb.len())));
+  Ok(util.append_bytes(out, __alloc_u8(size - sb.len())))
 }

@@ -27,28 +27,28 @@ pub function digest(width: i32, data: [u8]): u8[] {
   if width == SHA256 {
     return crypto.sha256(data);
   }
-  return crypto.sha1(data);
+  crypto.sha1(data)
 }
 
 // The width of the names for a value of `extensions.objectformat`, or 0 for
 // a hash that the port does not have.
 pub function width_of(format: string): i32 {
-  return match format {
+  match format {
     "" => SHA1,
     "sha1" => SHA1,
     "sha256" => SHA256,
     _ => 0,
-  };
+  }
 }
 
 // The name of the hash of names of `width` bytes, as `--object-format` has it.
 pub function format_name(width: i32): string {
-  return if width == SHA256 { "sha256" } else { "sha1" };
+  if width == SHA256 { "sha256" } else { "sha1" }
 }
 
 // The null object name for the repository's hash format.
 pub function null_name(width: i32): string {
-  return if width == SHA256 { "0000000000000000000000000000000000000000000000000000000000000000" } else { "0000000000000000000000000000000000000000" };
+  if width == SHA256 { "0000000000000000000000000000000000000000000000000000000000000000" } else { "0000000000000000000000000000000000000000" }
 }
 
 // An absent name is empty or consists entirely of ASCII zeros.
@@ -58,12 +58,12 @@ pub function is_null_name(name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // True if `s` is a full name of `width` bytes in hexadecimal.
 pub function is_name(width: i32, s: string): bool {
-  return s.len() == 2 * width && is_hex(s, 2 * width);
+  s.len() == 2 * width && is_hex(s, 2 * width)
 }
 
 // The largest body that the port reads.
@@ -74,7 +74,7 @@ const HEX: i32[] = [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 
 
 // The hexadecimal digit at a byte, or -1.
 pub function hex_digit(b: u8): i32 {
-  return HEX[b];
+  HEX[b]
 }
 
 // True if `s` has `least` hexadecimal digits or more, and no other byte.
@@ -86,7 +86,7 @@ pub function is_hex(s: string, least: i32): bool {
   for i in 0..s.len() {
     all |= HEX[s[i]];
   }
-  return all >= 0;
+  all >= 0
 }
 
 // A full object ID in its canonical spelling, or "" for a revision expression.
@@ -103,7 +103,7 @@ pub function canonical_name(width: i32, name: string): string {
       upper = true;
     }
   }
-  return if upper { name.to_ascii_lower() } else { name };
+  if upper { name.to_ascii_lower() } else { name }
 }
 
 // The bytes of the hexadecimal name `name`, or none when it is not one.
@@ -121,13 +121,13 @@ pub function raw_name(name: string): Option[u8[]] {
   if all < 0 {
     return None;
   }
-  return Some(out);
+  Some(out)
 }
 
 // The white space of git: `isspace` of its `sane_ctype`. A vertical tab
 // and a form feed are not white space.
 pub function is_space(b: u8): bool {
-  return b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
+  b == b' ' || b == b'\t' || b == b'\n' || b == b'\r'
 }
 
 // The number at `at` as `strtol` reads it, and the place after it, which
@@ -149,11 +149,11 @@ pub function strtol(s: string, at: i32): (i64, i32) {
     return (0, at);
   }
   let limit = if s[start] == b'-' { i64.MIN } else { i64.MAX };
-  return (slice_unchecked(s, start, i).parse[i64]().unwrap_or(limit), i);
+  (slice_unchecked(s, start, i).parse[i64]().unwrap_or(limit), i)
 }
 
 pub function part(s: string, from: i32, to: i32): string {
-  return slice_unchecked(s, from, to).to_owned();
+  slice_unchecked(s, from, to).to_owned()
 }
 
 // The text of the bytes of `b` from `from` to `to`.
@@ -163,11 +163,11 @@ pub function part_bytes(b: u8[], from: i32, to: i32): string {
   if start >= end {
     return "";
   }
-  return unsafe { string_from_bytes_range_unchecked(b, start, end) };
+  unsafe { string_from_bytes_range_unchecked(b, start, end) }
 }
 
 pub function header(kind: string, size: i32): u8[] {
-  return (kind + " " + size.to_string()).bytes().append(0);
+  (kind + " " + size.to_string()).bytes().append(0)
 }
 
 // The name of the object of `kind` with `body`, as `width` bytes in
@@ -176,11 +176,11 @@ pub function hash_of(width: i32, kind: string, body: [u8]): string {
   if width == SHA256 {
     return hex.encode(crypto.sha256_new().update(header(kind, body.len())).update(body).finish());
   }
-  return hex.encode(crypto.sha1_new().update(header(kind, body.len())).update(body).finish());
+  hex.encode(crypto.sha1_new().update(header(kind, body.len())).update(body).finish())
 }
 
 pub function is_kind(kind: string): bool {
-  return kind == "blob" || kind == "tree" || kind == "commit" || kind == "tag";
+  kind == "blob" || kind == "tree" || kind == "commit" || kind == "tag"
 }
 
 // Git preserves tabs, newlines and high bytes in diagnostics, and
@@ -193,11 +193,11 @@ pub function diagnostic(name: string): string {
       bytes = bytes.with(i, b'?');
     }
   }
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }
 
 pub function loose_path(objects: string, name: string): string {
-  return objects + "/" + part(name, 0, 2) + "/" + part(name, 2, name.len());
+  objects + "/" + part(name, 0, 2) + "/" + part(name, 2, name.len())
 }
 
 // The kind and the size in `KIND SIZE\0`, and the place of the body.
@@ -228,16 +228,16 @@ function parse_header(data: u8[]): Header {
     size = size * 10 + digit;
   }
   let kind = unsafe { string_from_bytes_unchecked(array.slice(data, 0, space)) };
-  return Header { kind: kind, size: size, body_at: i + 1, ok: true };
+  Header { kind: kind, size: size, body_at: i + 1, ok: true }
 }
 
 // The loose object `name` of the store `objects`. The error is "missing"
 // when the store has no such file.
 pub function read_loose(objects: string, name: string): Result[Object, string] {
-  return match read_file_bytes(loose_path(objects, name)) {
+  match read_file_bytes(loose_path(objects, name)) {
     Ok(bytes) => decode(bytes, name),
     Err(_) => Err("missing"),
-  };
+  }
 }
 
 // The kind and the size of the loose object `name`, from the start of its
@@ -294,19 +294,19 @@ pub function decode(file: u8[], name: string): Result[Object, string] {
   if !h.ok || h.size != (data.len() - h.body_at) as i64 {
     return Err("loose object " + name + " has a bad header");
   }
-  return Ok(Object { kind: h.kind, body: array.slice(data, h.body_at, data.len()) });
+  Ok(Object { kind: h.kind, body: array.slice(data, h.body_at, data.len()) })
 }
 
 // The bytes of the loose object file of `kind` with `body`.
 pub function encode(kind: string, body: [u8]): u8[] {
-  return zlib(header(kind, body.len()).concat(body));
+  zlib(header(kind, body.len()).concat(body))
 }
 
 function zlib(data: [u8]): u8[] {
   let out: u8[] = [120, 156];
   out = out.concat(deflate.deflate(data));
   let sum = deflate.adler32(data);
-  return out.append((sum >> 24 & 255) as u8).append((sum >> 16 & 255) as u8).append((sum >> 8 & 255) as u8).append((sum & 255) as u8);
+  out.append((sum >> 24 & 255) as u8).append((sum >> 16 & 255) as u8).append((sum >> 8 & 255) as u8).append((sum & 255) as u8)
 }
 
 // Writes the object to the store when the store does not have it, and gives
@@ -345,13 +345,13 @@ pub function write_loose(objects: string, width: i32, kind: string, body: [u8]):
     }
     return Ok(name);
   }
-  return Err("unable to create temporary object in " + dir);
+  Err("unable to create temporary object in " + dir)
 }
 
 // ---- Trees ----
 
 function octal3(b: u8): u8[] {
-  return [b'\\', b'0' + (b >> 6), b'0' + (b >> 3 & 7), b'0' + (b & 7)];
+  [b'\\', b'0' + (b >> 6), b'0' + (b >> 3 & 7), b'0' + (b & 7)]
 }
 
 // True when git writes the path with no quotes.
@@ -361,7 +361,7 @@ pub function plain_name(name: u8[], quote_high: bool = true): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A path as git writes it: in quotes with C escapes when it has a control
@@ -385,7 +385,7 @@ pub function quoted(name: u8[], quote_high: bool = true): u8[] {
       _ => if b < 32 || b == 127 || quote_high && b > 127 { out.concat(octal3(b)) } else { out.append(b) },
     };
   }
-  return out.append(b'"');
+  out.append(b'"')
 }
 
 pub function entry_kind(mode: string): string {
@@ -395,7 +395,7 @@ pub function entry_kind(mode: string): string {
   if mode == "160000" {
     return "commit";
   }
-  return "blob";
+  "blob"
 }
 
 // One entry of a tree: the mode as the tree has it, the name, and the name
@@ -410,18 +410,18 @@ function mode_at(body: u8[], from: i32, to: i32): string {
   if to - from == 5 && starts_at(body, from, "40000") {
     return "40000";
   }
-  return unsafe { string_from_bytes_unchecked(array.slice(body, from, to)) };
+  unsafe { string_from_bytes_unchecked(array.slice(body, from, to)) }
 }
 
 // The tree walker compares the canonical modes of entries (git's canon_mode).
 // The raw object reader keeps the stored spelling for cat-file and fsck.
 function walk_mode(mode: i32): i32 {
-  return match mode & 0o170000 {
+  match mode & 0o170000 {
     0o100000 => if (mode & 0o100) != 0 { 0o100755 } else { 0o100644 },
     0o120000 => 0o120000,
     0o40000 => 0o40000,
     _ => 0o160000,
-  };
+  }
 }
 
 // Entry k has its canonical mode, its name at name[k] and its object ID
@@ -452,34 +452,34 @@ pub function raw_tree(body: u8[], width: i32): RawTree {
     hashes = hashes.append(end + 1);
     i = end + 1 + width;
   }
-  return RawTree { body: body, modes: modes, name: names, hash: hashes, width: width };
+  RawTree { body: body, modes: modes, name: names, hash: hashes, width: width }
 }
 
 pub function (t: RawTree) count(): i32 {
-  return t.modes.len();
+  t.modes.len()
 }
 
 // True if the entry `k` is a tree: its mode is `40000`.
 pub function (t: RawTree) is_tree(k: i32): bool {
-  return t.modes[k] == 0o40000;
+  t.modes[k] == 0o40000
 }
 
 pub function (t: RawTree) mode(k: i32): string {
-  return match t.modes[k] {
+  match t.modes[k] {
     0o100644 => "100644",
     0o100755 => "100755",
     0o120000 => "120000",
     0o40000 => "40000",
     _ => "160000",
-  };
+  }
 }
 
 pub function (t: RawTree) entry_name(k: i32): u8[] {
-  return array.slice(t.body, t.name[k], t.hash[k] - 1);
+  array.slice(t.body, t.name[k], t.hash[k] - 1)
 }
 
 pub function (t: RawTree) hash_hex(k: i32): string {
-  return hex.encode(array.slice(t.body, t.hash[k], t.hash[k] + t.width));
+  hex.encode(array.slice(t.body, t.hash[k], t.hash[k] + t.width))
 }
 
 // True if the entries `i` of `a` and `j` of `b` have the same mode and
@@ -493,7 +493,7 @@ pub function same_entry(a: RawTree, i: i32, b: RawTree, j: i32): bool {
       return false;
     }
   }
-  return a.modes[i] == b.modes[j];
+  a.modes[i] == b.modes[j]
 }
 
 pub function tree_entries(body: u8[], width: i32): Result[TreeEntry[], string] {
@@ -515,19 +515,19 @@ pub function tree_entries(body: u8[], width: i32): Result[TreeEntry[], string] {
     out = out.append(TreeEntry { mode: mode_at(body, i, space), name: array.slice(body, space + 1, end), hash: hex.encode(array.slice(body, end + 1, end + step)) });
     i = end + step;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The mode with six digits, the kind and the name of the object, as each
 // line of a tree starts.
 pub function entry_head(e: TreeEntry): string {
-  return match e.mode {
+  match e.mode {
     "100644" => "100644 blob ",
     "100755" => "100755 blob ",
     "40000" => "040000 tree ",
     _ => "0".repeat(6 - e.mode.len().min(6)) + e.mode + " " + entry_kind(e.mode) + " ",
   }
-    + e.hash;
+    + e.hash
 }
 
 // The lines of `cat-file -p` for the body of a tree: the mode with six
@@ -537,7 +537,7 @@ pub function tree_text(body: u8[], width: i32, quote_high: bool = true): Result[
   for e in tree_entries(body, width)? {
     out = out.concat((entry_head(e) + "\t").bytes()).concat(quoted(e.name, quote_high)).append(b'\n');
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // ---- Commits and tags ----
@@ -549,7 +549,7 @@ pub function starts_at(body: u8[], at: i32, key: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The values of the header lines `key` of a commit or a tag: the lines
@@ -582,7 +582,7 @@ pub function extra_headers(body: u8[], key: string): u8[][] {
   if open {
     found = found.append(value);
   }
-  return found;
+  found
 }
 
 pub function header_values(body: u8[], key: string): string[] {
@@ -598,5 +598,5 @@ pub function header_values(body: u8[], key: string): string[] {
     }
     i = end + 1;
   }
-  return found;
+  found
 }

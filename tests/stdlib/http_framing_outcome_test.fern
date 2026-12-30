@@ -21,7 +21,7 @@ function request_outcome(wire: string): string {
       return "Malformed " + status.to_string();
     }
   }
-  return "";
+  ""
 }
 
 function head_outcome(wire: string): string {
@@ -36,7 +36,7 @@ function head_outcome(wire: string): string {
       return "Malformed " + status.to_string();
     }
   }
-  return "";
+  ""
 }
 
 function response_outcome(wire: string): string {
@@ -51,22 +51,22 @@ function response_outcome(wire: string): string {
       return "Malformed " + status.to_string();
     }
   }
-  return "";
+  ""
 }
 
 function test_request_framing_outcomes(): test.TestOutcome {
   let got = request_outcome("GET /a HTTP/1.1\r\nHost: x\r\n\r\n") + "|" + request_outcome("GET /a HTTP/1.1\r\nHo") + "|" + request_outcome("GET /a HTTP/1.1\r\nHo st: x\r\n\r\n");
-  return test.assert_eq(got, "Complete /a|Incomplete|Malformed 400");
+  test.assert_eq(got, "Complete /a|Incomplete|Malformed 400")
 }
 
 function test_request_head_outcomes(): test.TestOutcome {
   let got = head_outcome("GET /b HTTP/1.1\r\nHost: x\r\n\r\n") + "|" + head_outcome("GET /b HTTP/1.1\r\nHo") + "|" + head_outcome("GET /b HTTP/1.1\r\nHo st: x\r\n\r\n");
-  return test.assert_eq(got, "Complete /b|Incomplete|Malformed 400");
+  test.assert_eq(got, "Complete /b|Incomplete|Malformed 400")
 }
 
 function test_response_framing_outcomes(): test.TestOutcome {
   let got = response_outcome("HTTP/1.1 204 No Content\r\n\r\n") + "|" + response_outcome("HTTP/1.1 200 OK\r\nContent-Le") + "|" + response_outcome("HTTP/1.1 2x0 OK\r\n\r\n");
-  return test.assert_eq(got, "Complete 204|Incomplete|Malformed 400");
+  test.assert_eq(got, "Complete 204|Incomplete|Malformed 400")
 }
 
 // A body with no length is over the limit before the peer closes.
@@ -96,7 +96,7 @@ function test_response_to_the_close_has_the_body_limit(): test.TestOutcome {
       open_large = "Malformed " + status.to_string();
     }
   }
-  return test.assert_eq(open_small + "|" + open_large, "Incomplete|Malformed 413");
+  test.assert_eq(open_small + "|" + open_large, "Incomplete|Malformed 413")
 }
 
 function keep_alive(wire: string, method: string): string {
@@ -111,7 +111,7 @@ function keep_alive(wire: string, method: string): string {
       return "Malformed " + status.to_string();
     }
   }
-  return "";
+  ""
 }
 
 // A body that ends at the close of the connection leaves no connection to
@@ -125,7 +125,7 @@ function test_response_keep_alive(): test.TestOutcome {
     keep_alive("HTTP/1.1 204 No Content\r\n\r\n", "GET"),
     keep_alive("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", "GET"),
   ];
-  return test.assert_eq(got.join("|"), "false|true|true|true|true|false");
+  test.assert_eq(got.join("|"), "false|true|true|true|true|false")
 }
 
 function response_head(wire: string, method: string): string {
@@ -153,7 +153,7 @@ function response_head(wire: string, method: string): string {
       return "Malformed " + status.to_string();
     }
   }
-  return "";
+  ""
 }
 
 function test_response_head_outcomes(): test.TestOutcome {
@@ -187,7 +187,7 @@ function test_response_head_outcomes(): test.TestOutcome {
     "Malformed 400",
     "Malformed 400",
   ];
-  return test.assert_eq(got.join("|"), want.join("|"));
+  test.assert_eq(got.join("|"), want.join("|"))
 }
 
 function main(): i32 {
@@ -198,5 +198,5 @@ function main(): i32 {
   r = r.it("a body that ends at the close has the body limit while the connection is open", test_response_to_the_close_has_the_body_limit);
   r = r.it("a body that ends at the close does not keep the connection", test_response_keep_alive);
   r = r.it("response head gives the body kind with no body bytes", test_response_head_outcomes);
-  return r.finish();
+  r.finish()
 }

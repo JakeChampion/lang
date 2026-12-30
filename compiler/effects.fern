@@ -35,7 +35,7 @@ struct Ctx { names: util.NameIndex, fn_fields: util.NameIndex, tagged: util.Name
 struct Walk { ctx: Ctx, s: Scan }
 
 function pos_key(line: i32, col: i32): i32 {
-  return line * 4096 + col;
+  line * 4096 + col
 }
 
 function bind_stmt(st: ast.Stmt, own w: Walk): Walk {
@@ -64,7 +64,7 @@ function bind_stmt(st: ast.Stmt, own w: Walk): Walk {
     },
     _ => {}
   }
-  return w;
+  w
 }
 
 function bind_expr(e: ast.Expr, own w: Walk): Walk {
@@ -78,18 +78,18 @@ function bind_expr(e: ast.Expr, own w: Walk): Walk {
     },
     _ => {}
   }
-  return w;
+  w
 }
 
 function no_stmt(st: ast.Stmt, own w: Walk): Walk {
-  return w;
+  w
 }
 
 function add_edge(s: Scan, callee: i32): Scan {
   if util.has_i32(s.edges, callee) {
     return s;
   }
-  return Scan { ...s, edges: s.edges.append(callee) };
+  Scan { ...s, edges: s.edges.append(callee) }
 }
 
 function call_expr(e: ast.Expr, own w: Walk): Walk {
@@ -126,7 +126,7 @@ function call_expr(e: ast.Expr, own w: Walk): Walk {
     },
     _ => {}
   }
-  return w;
+  w
 }
 
 function ident_expr(e: ast.Expr, own w: Walk): Walk {
@@ -139,7 +139,7 @@ function ident_expr(e: ast.Expr, own w: Walk): Walk {
     },
     _ => {}
   }
-  return w;
+  w
 }
 
 function lambda_expr(e: ast.Expr, own w: Walk): Walk {
@@ -165,11 +165,11 @@ function lambda_expr(e: ast.Expr, own w: Walk): Walk {
     },
     _ => {}
   }
-  return w;
+  w
 }
 
 function fresh_scan(): Scan {
-  return Scan { locals: [], lambda_locals: [], callee_pos: [], applied_pos: [], edges: [], builtins: [], indirect: false, escaping: [], esc_builtins: [] };
+  Scan { locals: [], lambda_locals: [], callee_pos: [], applied_pos: [], edges: [], builtins: [], indirect: false, escaping: [], esc_builtins: [] }
 }
 
 function scan(ctx: Ctx, funcs: ast.FuncDecl[], fd: ast.FuncDecl): Scan {
@@ -195,7 +195,7 @@ function scan(ctx: Ctx, funcs: ast.FuncDecl[], fd: ast.FuncDecl): Scan {
       s = add_edge(s, k);
     }
   }
-  return s;
+  s
 }
 
 function context(mod: ast.Module, tagged: string[]): Ctx {
@@ -215,7 +215,7 @@ function context(mod: ast.Module, tagged: string[]): Ctx {
       }
     }
   }
-  return Ctx { names: util.name_index(names), fn_fields: util.name_index(fn_fields), tagged: util.name_index(tagged), refs: treeshake.ref_index(mod.funcs) };
+  Ctx { names: util.name_index(names), fn_fields: util.name_index(fn_fields), tagged: util.name_index(tagged), refs: treeshake.ref_index(mod.funcs) }
 }
 
 function add_scan(g: Graph, k: i32, s: Scan): Graph {
@@ -235,7 +235,7 @@ function add_scan(g: Graph, k: i32, s: Scan): Graph {
       esc_b = esc_b.append(b);
     }
   }
-  return Graph { ...g, edge_at: g.edge_at.append(g.edges.len()), edges: edges, builtin_at: g.builtin_at.append(g.builtins.len()), builtins: builtins, indirect: g.indirect.append(s.indirect), esc_builtins: esc_b };
+  Graph { ...g, edge_at: g.edge_at.append(g.edges.len()), edges: edges, builtin_at: g.builtin_at.append(g.builtins.len()), builtins: builtins, indirect: g.indirect.append(s.indirect), esc_builtins: esc_b }
 }
 
 function build(mod: ast.Module, tagged: string[]): Graph {
@@ -254,7 +254,7 @@ function build(mod: ast.Module, tagged: string[]): Graph {
   for e in escaping {
     esc = esc.with(e, true);
   }
-  return Graph { ...g, edge_at: g.edge_at.append(g.edges.len()), builtin_at: g.builtin_at.append(g.builtins.len()), escaping: esc, esc_builtins: sorted(g.esc_builtins) };
+  Graph { ...g, edge_at: g.edge_at.append(g.edges.len()), builtin_at: g.builtin_at.append(g.builtins.len()), escaping: esc, esc_builtins: sorted(g.esc_builtins) }
 }
 
 function sorted(xs: string[]): string[] {
@@ -274,7 +274,7 @@ function sorted(xs: string[]): string[] {
     }
     out = next;
   }
-  return out;
+  out
 }
 
 struct Vocab { labels: string[], builtins: string[], of: string[] }
@@ -285,7 +285,7 @@ function bit_of(v: Vocab, builtin: string): i64 {
     return 0i64;
   }
   let l = util.index_of_str(v.labels, v.of[k]);
-  return 1i64 << l as i64;
+  1i64 << l as i64
 }
 
 function label_names(v: Vocab, row: i64): string[] {
@@ -295,7 +295,7 @@ function label_names(v: Vocab, row: i64): string[] {
       out = out.append(v.labels[i]);
     }
   }
-  return out;
+  out
 }
 
 function solve(g: Graph, v: Vocab, use_indirect: bool): (i64[], i64) {
@@ -345,7 +345,7 @@ function solve(g: Graph, v: Vocab, use_indirect: bool): (i64[], i64) {
       }
     }
   }
-  return (rows, indirect);
+  (rows, indirect)
 }
 
 function witness(g: Graph, v: Vocab, fn: i32, want: i64): string[] {
@@ -370,7 +370,7 @@ function witness(g: Graph, v: Vocab, fn: i32, want: i64): string[] {
     }
     qi += 1;
   }
-  return [];
+  []
 }
 
 function first_label(v: Vocab, row: i64): string {
@@ -378,7 +378,7 @@ function first_label(v: Vocab, row: i64): string {
   if names.len() == 0 {
     return "";
   }
-  return names[0];
+  names[0]
 }
 
 function builtins_of(g: Graph, at: i32): string[] {
@@ -391,7 +391,7 @@ function builtins_of(g: Graph, at: i32): string[] {
     out = out.append(g.builtins[b]);
     b += 1;
   }
-  return out;
+  out
 }
 
 function edges_of(g: Graph, at: i32): i32[] {
@@ -412,7 +412,7 @@ function edges_of(g: Graph, at: i32): i32[] {
   if g.indirect[at] {
     out = out.append(g.funcs.len());
   }
-  return out;
+  out
 }
 
 function chain(g: Graph, order: i32[], parent: i32[], at: i32): string[] {
@@ -432,7 +432,7 @@ function chain(g: Graph, order: i32[], parent: i32[], at: i32): string[] {
     out = out.append(rev[i]);
     i -= 1;
   }
-  return out;
+  out
 }
 
 function vocab(builtins: string[], labels: string[]): Vocab {
@@ -442,7 +442,7 @@ function vocab(builtins: string[], labels: string[]): Vocab {
       ls = ls.append(l);
     }
   }
-  return Vocab { labels: sorted(ls), builtins: builtins, of: labels };
+  Vocab { labels: sorted(ls), builtins: builtins, of: labels }
 }
 
 function authority(): Vocab {
@@ -452,7 +452,7 @@ function authority(): Vocab {
     bs = bs.append(c.builtin);
     ls = ls.append(c.capability);
   }
-  return vocab(bs, ls);
+  vocab(bs, ls)
 }
 
 function host(): Vocab {
@@ -462,7 +462,7 @@ function host(): Vocab {
     bs = bs.append(gt.builtin);
     ls = ls.append(gt.capability);
   }
-  return vocab(bs, ls);
+  vocab(bs, ls)
 }
 
 function section(g: Graph, title: string, v: Vocab): string {
@@ -526,14 +526,14 @@ function section(g: Graph, title: string, v: Vocab): string {
     }
     size += 1;
   }
-  return out;
+  out
 }
 
 function display(fd: ast.FuncDecl): string {
   if fd.receiver_type.len() > 0 {
     return fd.receiver_type + "." + fd.name;
   }
-  return fd.name;
+  fd.name
 }
 
 function direct_origin(g: Graph, v: Vocab, k: i32): bool {
@@ -544,7 +544,7 @@ function direct_origin(g: Graph, v: Vocab, k: i32): bool {
     }
     b += 1;
   }
-  return false;
+  false
 }
 
 pub function report(mod: ast.Module): string {
@@ -557,6 +557,6 @@ pub function report(mod: ast.Module): string {
     }
   }
   let g = build(mod, tagged);
-  return section(g, "authority (caps) — what a dependency can reach", a) + "\n"
-    + section(g, "host (platforms) — what the target must provide", h) + "\n";
+  section(g, "authority (caps) — what a dependency can reach", a) + "\n"
+    + section(g, "host (platforms) — what the target must provide", h) + "\n"
 }

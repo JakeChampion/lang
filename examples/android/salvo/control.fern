@@ -81,7 +81,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: arcade.TITLE, game: salvo.new_game(salvo.MIN_W), scores: [], place: -1, last_ns: 0, title_s: 0.0, pressed: false, steer: NO_STEER, on_beam: false, on_pod: false, keys: 0, sound: true, player: music.silent(), asked: false, shown: false, awake: false, dirty: true };
+  App { dev: dev, window: 0 as usize, dir: dir, page: arcade.TITLE, game: salvo.new_game(salvo.MIN_W), scores: [], place: -1, last_ns: 0, title_s: 0.0, pressed: false, steer: NO_STEER, on_beam: false, on_pod: false, keys: 0, sound: true, player: music.silent(), asked: false, shown: false, awake: false, dirty: true }
 }
 
 // The text of the file of settings when the sound is off.
@@ -91,7 +91,7 @@ function size(s: App): (i32, i32) {
   if s.window == 0 as usize {
     return (0, 0);
   }
-  return s.dev.size(s.window);
+  s.dev.size(s.window)
 }
 
 // The window that the app has now.
@@ -101,14 +101,14 @@ function fitted(own s: App): App {
     return s;
   }
   log.info("salvo: window " + w.to_string() + "x" + h.to_string());
-  return App { ...s, dirty: true };
+  App { ...s, dirty: true }
 }
 
 // The state after event `e`: the app handles it, keeps the screen on while
 // a game plays, draws the screen when the picture changed, and asks for the
 // next frame of a page that moves.
 pub function step(own s: App, e: android.Event): App {
-  return framed(drawn(woken(event(s, e))));
+  framed(drawn(woken(event(s, e))))
 }
 
 function event(own s: App, e: android.Event): App {
@@ -163,7 +163,7 @@ function window_event(own s: App, e: android.Event): App {
 function let_go(own s: App): App {
   // A charge that the pause ends goes away with no beam.
   let game = salvo.Game { ...salvo.charging(s.game, false), charge: 0.0 };
-  return App { ...s, game: game, steer: NO_STEER, on_beam: false, on_pod: false, keys: 0 };
+  App { ...s, game: game, steer: NO_STEER, on_beam: false, on_pod: false, keys: 0 }
 }
 
 // A game that plays stops until the next tap.
@@ -173,19 +173,19 @@ function held(own s: App): App {
   }
   log.info("salvo: paused");
   s.dev.quiet();
-  return App { ...let_go(s), page: arcade.PAUSED, pressed: false, dirty: true };
+  App { ...let_go(s), page: arcade.PAUSED, pressed: false, dirty: true }
 }
 
 // A new game starts.
 function started(own s: App): App {
   log.info("salvo: play");
   let (w, h) = size(s);
-  return App { ...let_go(s), page: arcade.PLAYING, game: salvo.new_game(ui.layout(w, h).w as f64), place: -1, last_ns: 0, dirty: true };
+  App { ...let_go(s), page: arcade.PLAYING, game: salvo.new_game(ui.layout(w, h).w as f64), place: -1, last_ns: 0, dirty: true }
 }
 
 function resumed(own s: App): App {
   log.info("salvo: resumed");
-  return App { ...s, page: arcade.PLAYING, last_ns: 0, pressed: false, dirty: true };
+  App { ...s, page: arcade.PLAYING, last_ns: 0, pressed: false, dirty: true }
 }
 
 // The game ends: its score goes in the table, and the table in its file.
@@ -196,12 +196,12 @@ function ended(own s: App): App {
   }
   s.dev.quiet();
   log.info("salvo: over, score " + s.game.score.to_string());
-  return App { ...s, page: arcade.ENDED, scores: table, place: scores.rank(table, s.game.score), pressed: false, dirty: true };
+  App { ...s, page: arcade.ENDED, scores: table, place: scores.rank(table, s.game.score), pressed: false, dirty: true }
 }
 
 function titled(own s: App): App {
   log.info("salvo: title");
-  return App { ...s, page: arcade.TITLE, last_ns: 0, dirty: true };
+  App { ...s, page: arcade.TITLE, last_ns: 0, dirty: true }
 }
 
 // The sound goes on or off, and the setting goes in its file.
@@ -214,7 +214,7 @@ function toggled(own s: App): App {
   if s.dir.len() > 0 {
     s.dev.write(s.dir + "/settings", if on { "sound on\n" } else { SOUND_OFF });
   }
-  return App { ...s, sound: on, dirty: true };
+  App { ...s, sound: on, dirty: true }
 }
 
 // The ship goes this many times as far as the finger, so a short move of
@@ -228,7 +228,7 @@ function buttons(own s: App, beam: bool, pod: bool): App {
   if pod && !s.on_pod {
     game = salvo.pod_sent(game);
   }
-  return App { ...s, game: salvo.charging(game, beam || (s.keys & KEY_BEAM) != 0), on_beam: beam, on_pod: pod };
+  App { ...s, game: salvo.charging(game, beam || (s.keys & KEY_BEAM) != 0), on_beam: beam, on_pod: pod }
 }
 
 // The ship moves as its finger moves, from where the ship is.
@@ -236,7 +236,7 @@ function steered(own s: App, f: Finger): App {
   let (w, h) = size(s);
   let k = REACH / (ui.layout(w, h).scale as f64);
   let game = salvo.aimed(s.game, s.game.tx + (f.x - s.steer.x) as f64 * k, s.game.ty + (f.y - s.steer.y) as f64 * k);
-  return App { ...s, game: game, steer: Steer { id: f.id, x: f.x, y: f.y } };
+  App { ...s, game: game, steer: Steer { id: f.id, x: f.x, y: f.y } }
 }
 
 // The fingers in the game. A finger on a button holds it. The first other
@@ -264,7 +264,7 @@ function play_touch(own s: App, action: i32): App {
   if let Some(f) = moved {
     return steered(t, f);
   }
-  return t;
+  t
 }
 
 // A finger on the window. On each page that is not the game, a tap goes to
@@ -291,7 +291,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
   if t.page == arcade.TITLE && look.contains(ui.sound_button(w, h), x, y) {
     return toggled(t);
   }
-  return started(t);
+  started(t)
 }
 
 // The bits of the keys of a gamepad or of a keyboard.
@@ -319,7 +319,7 @@ function key_bit(code: i32): i32 {
       return KEYS[k * 2 + 1];
     }
   }
-  return 0;
+  0
 }
 
 // A key on a page that is not the game: the button of the beam and Start
@@ -328,7 +328,7 @@ function page_key(own s: App, bit: i32, down: bool): App {
   if !down || (bit & (KEY_BEAM | KEY_START)) == 0 {
     return s;
   }
-  return if s.page == arcade.PAUSED { resumed(s) } else { started(s) };
+  if s.page == arcade.PAUSED { resumed(s) } else { started(s) }
 }
 
 // A key in the game. Start pauses it, and each other key is down until it
@@ -342,7 +342,7 @@ function game_key(own s: App, bit: i32, down: bool): App {
   if (keys & ~s.keys & KEY_POD) != 0 {
     game = salvo.pod_sent(game);
   }
-  return App { ...s, keys: keys, game: game };
+  App { ...s, keys: keys, game: game }
 }
 
 // The back key pauses a game, leaves a paused game, and closes the app
@@ -358,7 +358,7 @@ function back(own s: App): App {
     return titled(s);
   }
   s.dev.finish();
-  return s;
+  s
 }
 
 function key(own s: App, code: i32, action: i32): App {
@@ -369,7 +369,7 @@ function key(own s: App, code: i32, action: i32): App {
   if s.page == arcade.PLAYING {
     return game_key(s, bit, action == 0);
   }
-  return page_key(s, bit, action == 0);
+  page_key(s, bit, action == 0)
 }
 
 // The speed of the ship with a key, in pixels of the picture a second.
@@ -382,7 +382,7 @@ function keyed(g: salvo.Game, keys: i32, dt: f64): salvo.Game {
   if across == 0 && down == 0 {
     return g;
   }
-  return salvo.aimed(g, g.x + across as f64 * KEY_SPEED * dt, g.y + down as f64 * KEY_SPEED * dt);
+  salvo.aimed(g, g.x + across as f64 * KEY_SPEED * dt, g.y + down as f64 * KEY_SPEED * dt)
 }
 
 // The seconds of sound that the stream holds, so that it has sound to play
@@ -397,7 +397,7 @@ function song(s: App): i32 {
   if s.page != arcade.PLAYING {
     return music.TITLE;
   }
-  return if s.game.fought { music.BOSS } else { music.of_stage(s.game.stage) };
+  if s.game.fought { music.BOSS } else { music.of_stage(s.game.stage) }
 }
 
 // The stream gets the sound that it has room for, with the sounds `sounds`
@@ -413,7 +413,7 @@ function heard(own s: App, sounds: i32): App {
   if room > 0 {
     s.dev.sound(samples);
   }
-  return App { ...s, player: next };
+  App { ...s, player: next }
 }
 
 // The seconds since the last frame of the display.
@@ -421,7 +421,7 @@ function since(s: App, ns: i64): f64 {
   if s.last_ns != 0 && ns > s.last_ns {
     return (ns - s.last_ns) as f64 / 1.0e9;
   }
-  return 1.0 / 60.0;
+  1.0 / 60.0
 }
 
 // The lines of the log that tell what the game did.
@@ -454,7 +454,7 @@ function frame(own s: App, ns: i64): App {
   if game.state == salvo.OVER {
     return ended(t);
   }
-  return t;
+  t
 }
 
 // The screen stays on while a game plays.
@@ -464,11 +464,11 @@ function woken(own s: App): App {
     return s;
   }
   s.dev.keep_screen_on(on);
-  return App { ...s, awake: on };
+  App { ...s, awake: on }
 }
 
 function view(s: App): ui.View {
-  return ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, sound: s.sound, time: s.title_s };
+  ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, sound: s.sound, time: s.title_s }
 }
 
 function drawn(own s: App): App {
@@ -481,12 +481,12 @@ function drawn(own s: App): App {
   }
   ui.render(f, view(s));
   s.dev.post(f);
-  return App { ...s, dirty: false };
+  App { ...s, dirty: false }
 }
 
 // The title and a game that plays move with the frames of the display.
 function moves(s: App): bool {
-  return s.page == arcade.TITLE || s.page == arcade.PLAYING;
+  s.page == arcade.TITLE || s.page == arcade.PLAYING
 }
 
 // A page that moves on a window that shows gets each frame of the display.
@@ -495,5 +495,5 @@ function framed(own s: App): App {
     return s;
   }
   s.dev.request_frame();
-  return App { ...s, asked: true };
+  App { ...s, asked: true }
 }

@@ -8,28 +8,28 @@ pub function names(): string[] {
   if target_os() == "darwin" {
     return ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "EMT", "FPE", "KILL", "BUS", "SEGV", "SYS", "PIPE", "ALRM", "TERM", "URG", "STOP", "TSTP", "CONT", "CHLD", "TTIN", "TTOU", "IO", "XCPU", "XFSZ", "VTALRM", "PROF", "WINCH", "INFO", "USR1", "USR2"];
   }
-  return ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "BUS", "FPE", "KILL", "USR1", "SEGV", "USR2", "PIPE", "ALRM", "TERM", "STKFLT", "CHLD", "CONT", "STOP", "TSTP", "TTIN", "TTOU", "URG", "XCPU", "XFSZ", "VTALRM", "PROF", "WINCH", "POLL", "PWR", "SYS"];
+  ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "BUS", "FPE", "KILL", "USR1", "SEGV", "USR2", "PIPE", "ALRM", "TERM", "STKFLT", "CHLD", "CONT", "STOP", "TSTP", "TTIN", "TTOU", "URG", "XCPU", "XFSZ", "VTALRM", "PROF", "WINCH", "POLL", "PWR", "SYS"]
 }
 
 pub function rt_min(): i32 {
   if target_os() == "darwin" {
     return 0;
   }
-  return 34;
+  34
 }
 
 pub function rt_max(): i32 {
   if target_os() == "darwin" {
     return 0;
   }
-  return 64;
+  64
 }
 
 pub function highest(): i32 {
   if rt_max() != 0 {
     return rt_max();
   }
-  return names().len();
+  names().len()
 }
 
 pub function name(n: i32): string {
@@ -54,14 +54,14 @@ pub function name(n: i32): string {
   if n - lo <= hi - n {
     return "RTMIN+" + (n - lo).to_string();
   }
-  return "RTMAX-" + (hi - n).to_string();
+  "RTMAX-" + (hi - n).to_string()
 }
 
 function descriptions(): string[] {
   if target_os() == "darwin" {
     return ["Hangup", "Interrupt", "Quit", "Illegal instruction", "Trace/BPT trap", "Abort trap", "EMT trap", "Floating point exception", "Killed", "Bus error", "Segmentation fault", "Bad system call", "Broken pipe", "Alarm clock", "Terminated", "Urgent I/O condition", "Suspended (signal)", "Suspended", "Continued", "Child exited", "Stopped (tty input)", "Stopped (tty output)", "I/O possible", "Cputime limit exceeded", "Filesize limit exceeded", "Virtual timer expired", "Profiling timer expired", "Window size changes", "Information request", "User defined signal 1", "User defined signal 2"];
   }
-  return ["Hangup", "Interrupt", "Quit", "Illegal instruction", "Trace/breakpoint trap", "Aborted", "Bus error", "Floating point exception", "Killed", "User defined signal 1", "Segmentation fault", "User defined signal 2", "Broken pipe", "Alarm clock", "Terminated", "Stack fault", "Child exited", "Continued", "Stopped (signal)", "Stopped", "Stopped (tty input)", "Stopped (tty output)", "Urgent I/O condition", "CPU time limit exceeded", "File size limit exceeded", "Virtual timer expired", "Profiling timer expired", "Window changed", "I/O possible", "Power failure", "Bad system call"];
+  ["Hangup", "Interrupt", "Quit", "Illegal instruction", "Trace/breakpoint trap", "Aborted", "Bus error", "Floating point exception", "Killed", "User defined signal 1", "Segmentation fault", "User defined signal 2", "Broken pipe", "Alarm clock", "Terminated", "Stack fault", "Child exited", "Continued", "Stopped (signal)", "Stopped", "Stopped (tty input)", "Stopped (tty output)", "Urgent I/O condition", "CPU time limit exceeded", "File size limit exceeded", "Virtual timer expired", "Profiling timer expired", "Window changed", "I/O possible", "Power failure", "Bad system call"]
 }
 
 pub function description(n: i32): string {
@@ -83,21 +83,21 @@ pub function description(n: i32): string {
   if lo == 0 || n < lo || n > rt_max() {
     return "";
   }
-  return "Real-time signal " + (n - lo).to_string();
+  "Real-time signal " + (n - lo).to_string()
 }
 
 function alternates(): string[] {
   if target_os() == "darwin" {
     return ["IOT"];
   }
-  return ["IOT", "IO", "CLD"];
+  ["IOT", "IO", "CLD"]
 }
 
 function alternate_values(): i32[] {
   if target_os() == "darwin" {
     return [6];
   }
-  return [6, 29, 17];
+  [6, 29, 17]
 }
 
 pub function number(s: string): i32 {
@@ -108,7 +108,7 @@ pub function number(s: string): i32 {
   if bare.starts_with("SIG") {
     bare = slice_unchecked(bare, 3, bare.len()) + "";
   }
-  return table_number(bare);
+  table_number(bare)
 }
 
 function table_number(bare: string): i32 {
@@ -129,7 +129,7 @@ function table_number(bare: string): i32 {
     }
     j += 1;
   }
-  return realtime_number(bare);
+  realtime_number(bare)
 }
 
 function parse_u31(s: string): i32 {
@@ -153,7 +153,7 @@ function parse_u31(s: string): i32 {
     v = v * 10 + d;
     i += 1;
   }
-  return v;
+  v
 }
 
 function str2signum(bare: string): i32 {
@@ -175,7 +175,7 @@ function str2signum(bare: string): i32 {
   if t != 0 {
     return t;
   }
-  return -1;
+  -1
 }
 
 pub function operand2sig(operand: string): i32 {
@@ -202,7 +202,7 @@ pub function operand2sig(operand: string): i32 {
   if found < 0 && up.starts_with("SIG") {
     found = str2signum(slice_unchecked(up, 3, up.len()) + "");
   }
-  return found;
+  found
 }
 
 function realtime_number(bare: string): i32 {
@@ -241,7 +241,7 @@ function realtime_number(bare: string): i32 {
   if n < lo || n > hi {
     return 0;
   }
-  return n;
+  n
 }
 
 pub function die_of(sig: i32): () {
@@ -252,5 +252,5 @@ pub function die_of(sig: i32): () {
 }
 
 function upper(s: string): string {
-  return s.to_ascii_upper();
+  s.to_ascii_upper()
 }

@@ -15,7 +15,7 @@ function close(actual: [f32], expected: [u8], from: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Read the presentation from `target` to the end. Presentation frame p is reference frame `skip + p`.
@@ -47,7 +47,7 @@ function drain(index: mp4.Index, bytes: [u8], expected: [u8], channels: i32, ski
       }
     }
   }
-  return Err("cursor did not finish");
+  Err("cursor did not finish")
 }
 
 function movie(v: mp4_960_vectors.Vector, encoded: string, skip: i32, frames: i32): Result[(), string] {
@@ -64,7 +64,7 @@ function movie(v: mp4_960_vectors.Vector, encoded: string, skip: i32, frames: i3
       return Err("cursor length");
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function plain(): test.TestOutcome {
@@ -75,7 +75,7 @@ function plain(): test.TestOutcome {
     }
     count += 1;
   }
-  return test.assert_eq(count, 3);
+  test.assert_eq(count, 3)
 }
 
 function trimmed(): test.TestOutcome {
@@ -84,12 +84,12 @@ function trimmed(): test.TestOutcome {
       return test.fail(v.name + " trimmed: " + message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("M4A tracks of 960-sample AAC-LC packets");
   runner = runner.it("each packet, whole and through a seeking cursor, against FFmpeg", plain);
   runner = runner.it("an edit that trims both ends, whole and through a seeking cursor", trimmed);
-  return runner.finish();
+  runner.finish()
 }

@@ -28,7 +28,7 @@ const MS: i64 = 1000000;
 const START: time.Instant = time.Instant { sec: 0, nsec: 0 };
 
 function at_ns(ns: i64): time.Instant {
-  return START.add(time.duration_nanos(ns));
+  START.add(time.duration_nanos(ns))
 }
 
 function due_ns(at: Option[time.Instant]): i64 {
@@ -60,11 +60,11 @@ function server_config(alpn: string[]): conn.Config {
     },
     Err(_) => {}
   }
-  return conn.config(alpn);
+  conn.config(alpn)
 }
 
 function client_config(name: string, alpn: string[]): conn.Config {
-  return conn.config(alpn).client_side(name, verify.roots([__codec_bytes(hex.decode(ROOT))]));
+  conn.config(alpn).client_side(name, verify.roots([__codec_bytes(hex.decode(ROOT))]))
 }
 
 function entropy(seed: i32, n: i32): u8[] {
@@ -74,18 +74,18 @@ function entropy(seed: i32, n: i32): u8[] {
     out = out.append((seed + i * 7 & 255) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 struct Pair { client: conn.Conn, server: Option[conn.Conn], now: i64, log: string, drop_server: i32, server_cfg: conn.Config, client_sent: i32, server_sent: i32, lose_every: i32, carried: i32, reorder: bool, client_path: u8[], drop_client: i32, retry_key: u8[], path_ecn: i32, mark_in: i32 }
 
 function start(cc: conn.Config, sc: conn.Config): Result[Pair, string] {
-  return start_at(cc, sc, WALL_MS);
+  start_at(cc, sc, WALL_MS)
 }
 
 function start_at(cc: conn.Config, sc: conn.Config, unix_ms: i64): Result[Pair, string] {
   let c = conn.client(cc, entropy(1, conn.client_entropy(cc)), START, time.timestamp_from_unix_millis(unix_ms))?;
-  return Ok(Pair { client: c, server: None, now: 0 as i64, log: "", drop_server: 0, server_cfg: sc, client_sent: 0, server_sent: 0, lose_every: 0, carried: 0, reorder: false, client_path: [1u8], drop_client: 0, retry_key: [], path_ecn: 0, mark_in: 0 });
+  Ok(Pair { client: c, server: None, now: 0 as i64, log: "", drop_server: 0, server_cfg: sc, client_sent: 0, server_sent: 0, lose_every: 0, carried: 0, reorder: false, client_path: [1u8], drop_client: 0, retry_key: [], path_ecn: 0, mark_in: 0 })
 }
 
 function noted(who: string, c: conn.Conn): string {
@@ -118,7 +118,7 @@ function noted(who: string, c: conn.Conn): string {
       }
     }
   }
-  return out;
+  out
 }
 
 function to_server(p: Pair, d: u8[]): Pair {
@@ -170,11 +170,11 @@ function accepted(p: Pair, h: packet.Header, odcid: u8[]): Result[conn.Conn, str
   if h.token.len() > 0 {
     return conn.accept_validated(p.server_cfg, e, h, odcid, at_ns(p.now), wall_at(p));
   }
-  return conn.accept(p.server_cfg, e, h, at_ns(p.now), wall_at(p));
+  conn.accept(p.server_cfg, e, h, at_ns(p.now), wall_at(p))
 }
 
 function wall_at(p: Pair): time.Timestamp {
-  return time.timestamp_from_unix_millis(WALL_MS + p.now / MS);
+  time.timestamp_from_unix_millis(WALL_MS + p.now / MS)
 }
 
 // SERVER_PATH is the server's address as the client sees it.
@@ -182,7 +182,7 @@ const SERVER_PATH: u8 = 1u8;
 
 function to_client(p: Pair, d: u8[]): Pair {
   let step = p.client.receive_from(d, [SERVER_PATH], p.mark_in, at_ns(p.now));
-  return Pair { ...p, client: step.events_taken(), log: p.log + noted("client", step) };
+  Pair { ...p, client: step.events_taken(), log: p.log + noted("client", step) }
 }
 
 function exchange(p: Pair): (Pair, bool) {
@@ -230,12 +230,12 @@ function on_path(p: Pair, mark: i32): i32 {
   if p.path_ecn == 2 && mark == 2 {
     return 3;
   }
-  return mark;
+  mark
 }
 
 function carried(p: Pair): (Pair, bool) {
   let n = p.carried + 1;
-  return (Pair { ...p, carried: n }, p.lose_every > 0 && n % p.lose_every == 0);
+  (Pair { ...p, carried: n }, p.lose_every > 0 && n % p.lose_every == 0)
 }
 
 function in_order(p: Pair, out: u8[][]): u8[][] {
@@ -248,7 +248,7 @@ function in_order(p: Pair, out: u8[][]): u8[][] {
     back = back.append(out[i]);
     i -= 1;
   }
-  return back;
+  back
 }
 
 function settle(p: Pair, rounds: i32, until: i64): Pair {
@@ -262,7 +262,7 @@ function settle(p: Pair, rounds: i32, until: i64): Pair {
     }
     i += 1;
   }
-  return cur;
+  cur
 }
 
 function tick(p: Pair, until: i64): Pair {
@@ -381,7 +381,7 @@ function test_resumption(): test.TestOutcome {
     let q = settle(q0, 12, 10000 * MS);
     line = line + "; " + name + " " + q.client.connected().to_string() + " " + q.client.resumed().to_string() + " " + server_of(q).resumed().to_string();
   }
-  return test.assert_eq(line, "first true false 1; same true true true; other true false false; expired true false false");
+  test.assert_eq(line, "first true false 1; same true true true; other true false false; expired true false false")
 }
 
 // A client with a ticket that allows early data writes a stream before any
@@ -441,7 +441,7 @@ function test_zero_rtt(): test.TestOutcome {
     }
     line = line + "; " + name + " " + hex.encode(e.got) + " early " + early.to_string() + " states " + e.p.client.early_state().name() + " " + server_of(e.p).early_state().name();
   }
-  return test.assert_eq(line, "max 4294967295; taken 70696e67 early true states accepted accepted; refused 70696e67 early false states rejected none");
+  test.assert_eq(line, "max 4294967295; taken 70696e67 early true states accepted accepted; refused 70696e67 early false states rejected none")
 }
 
 // Over a path that carries the marks, both ends keep marking ECT(0) through
@@ -464,7 +464,7 @@ function test_ecn(): test.TestOutcome {
   };
   let q = settle(q0, 12, 10000 * MS);
   lines = lines + q.client.ecn_codepoint().to_string() + " " + server_of(q).ecn_codepoint().to_string();
-  return test.assert_eq(lines, "true 2 2 false; true 0 0 false; true 2 2 true; 0 0");
+  test.assert_eq(lines, "true 2 2 false; true 0 0 false; true 2 2 true; 0 0")
 }
 
 function test_amplification(): test.TestOutcome {
@@ -555,7 +555,7 @@ function verdict_at(unix_ms: i64): string {
 
 function test_validity_window(): test.TestOutcome {
   let got = verdict_at(NOT_BEFORE_MS - 1000) + " " + verdict_at(NOT_BEFORE_MS + 1000) + " " + verdict_at(NOT_AFTER_MS - 1000) + " " + verdict_at(NOT_AFTER_MS + 1000);
-  return test.assert_eq(got, "false true true false");
+  test.assert_eq(got, "false true true false")
 }
 
 function test_expired(): test.TestOutcome {
@@ -773,7 +773,7 @@ function echo_round(e: Echo, until: i64): Echo {
   if !moved {
     next = tick(next, until);
   }
-  return Echo { ...cur, p: next };
+  Echo { ...cur, p: next }
 }
 
 function echoed(e: Echo, s: conn.Conn): Echo {
@@ -790,7 +790,7 @@ function echoed(e: Echo, s: conn.Conn): Echo {
   if w.refused() != "" {
     return e;
   }
-  return Echo { ...e, p: Pair { ...e.p, server: Some(w) }, server_done: fin };
+  Echo { ...e, p: Pair { ...e.p, server: Some(w) }, server_done: fin }
 }
 
 function streamed(p0: Pair, size: i32, rounds: i32): Result[Echo, string] {
@@ -803,7 +803,7 @@ function streamed(p0: Pair, size: i32, rounds: i32): Result[Echo, string] {
     e = echo_round(e, e.p.now + 60000 * MS);
     i += 1;
   }
-  return Ok(e);
+  Ok(e)
 }
 
 function echo_report(r: Result[Echo, string]): string {
@@ -827,7 +827,7 @@ function echo_report(r: Result[Echo, string]): string {
 function stream_configs(): (conn.Config, conn.Config) {
   let cc = client_config("tls.example", ["h3"]).with_streams(4 as i64, 4 as i64, 4000 as i64, 6000 as i64);
   let sc = server_config(["h3"]).with_streams(4 as i64, 4 as i64, 4000 as i64, 6000 as i64);
-  return (cc, sc);
+  (cc, sc)
 }
 
 function test_stream_echo(): test.TestOutcome {
@@ -917,7 +917,7 @@ function peer_update(p: Pair, payload: u8[]): u8[] {
   let Some(k) = p.client.spaces[2].send else {
     return [];
   };
-  return packet.seal_short(server_of(p).scid, p.client.spaces[2].next_pn, 2, true, false, payload, k.updated());
+  packet.seal_short(server_of(p).scid, p.client.spaces[2].next_pn, 2, true, false, payload, k.updated())
 }
 
 function updated_ack(p: Pair, datagrams: u8[][]): bool {
@@ -945,14 +945,14 @@ function updated_ack(p: Pair, datagrams: u8[][]): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function peer_frame(p: Pair, payload: u8[]): u8[] {
   let Some(k) = p.client.spaces[2].send else {
     return [];
   };
-  return packet.seal_short(server_of(p).scid, p.client.spaces[2].next_pn, 2, false, false, payload, k);
+  packet.seal_short(server_of(p).scid, p.client.spaces[2].next_pn, 2, false, false, payload, k)
 }
 
 function refused_by_server(payload: u8[]): string {
@@ -962,7 +962,7 @@ function refused_by_server(payload: u8[]): string {
   };
   let p = settle(p0, 12, 10000 * MS);
   let step = server_of(p).receive(peer_frame(p, payload), at_ns(p.now));
-  return noted("server", step);
+  noted("server", step)
 }
 
 function test_refused_frames(): test.TestOutcome {
@@ -972,7 +972,7 @@ function test_refused_frames(): test.TestOutcome {
   out += refused_by_server(new_cid_frame(1 as i64, 0 as i64, 41));
   out += refused_by_server(frames.encode(frames.Crypto(100000000 as i64, [120u8])));
   out += refused_by_server(frames.encode(frames.Crypto(0 as i64, [24u8, 0u8, 0u8, 1u8, 1u8])));
-  return test.assert_eq(out, "server closed local 10 RETIRE_CONNECTION_ID for a sequence number never issued; server closed local 10 RETIRE_CONNECTION_ID names the connection ID it arrived on; server closed local 9 more connection IDs than active_connection_id_limit allows; server closed local 10 NEW_CONNECTION_ID repeats a sequence number with another connection ID; server closed local 13 CRYPTO data past what this side holds out of order; server closed local 266 tls handshake: unexpected handshake message 24; ");
+  test.assert_eq(out, "server closed local 10 RETIRE_CONNECTION_ID for a sequence number never issued; server closed local 10 RETIRE_CONNECTION_ID names the connection ID it arrived on; server closed local 9 more connection IDs than active_connection_id_limit allows; server closed local 10 NEW_CONNECTION_ID repeats a sequence number with another connection ID; server closed local 13 CRYPTO data past what this side holds out of order; server closed local 266 tls handshake: unexpected handshake message 24; ")
 }
 
 function test_one_path_response(): test.TestOutcome {
@@ -990,7 +990,7 @@ function test_one_path_response(): test.TestOutcome {
       _ => {}
     }
   }
-  return test.assert_eq(got, hex.encode(entropy(3, 8)) + ";");
+  test.assert_eq(got, hex.encode(entropy(3, 8)) + ";")
 }
 
 // The peer retires the two connection IDs in use, and then gives IDs that
@@ -999,7 +999,7 @@ function test_retire_limit(): test.TestOutcome {
   let first = new_cid_frame(10 as i64, 10 as i64, 50);
   let held = first.concat(new_cid_frame(2 as i64, 0 as i64, 60)).concat(new_cid_frame(3 as i64, 0 as i64, 70));
   let over = held.concat(new_cid_frame(4 as i64, 0 as i64, 80));
-  return test.assert_eq(refused_by_server(held) + "| " + refused_by_server(over), "| server closed local 9 more connection IDs to retire than this side holds; ");
+  test.assert_eq(refused_by_server(held) + "| " + refused_by_server(over), "| server closed local 9 more connection IDs to retire than this side holds; ")
 }
 
 function test_crypto_gap_limit(): test.TestOutcome {
@@ -1026,11 +1026,11 @@ function test_crypto_gap_limit(): test.TestOutcome {
     out += noted("server", s);
     sent += 1;
   }
-  return test.assert_eq(out, "server closed local 13 more ranges of CRYPTO data out of order than this side holds; ");
+  test.assert_eq(out, "server closed local 13 more ranges of CRYPTO data out of order than this side holds; ")
 }
 
 function new_cid_frame(seq: i64, prior: i64, fill: i32): u8[] {
-  return frames.encode(frames.NewConnectionIdFrame(frames.NewConnectionId { sequence: seq, retire_prior_to: prior, id: entropy(fill, 8), reset_token: entropy(fill + 1, 16) }));
+  frames.encode(frames.NewConnectionIdFrame(frames.NewConnectionId { sequence: seq, retire_prior_to: prior, id: entropy(fill, 8), reset_token: entropy(fill + 1, 16) }))
 }
 
 function seqs(ids: conn.Cid[]): string {
@@ -1038,13 +1038,13 @@ function seqs(ids: conn.Cid[]): string {
   for k in ids {
     out = out + k.seq.to_string() + ",";
   }
-  return out;
+  out
 }
 
 function settled_pair(): Result[Pair, string] {
   let (cc, sc) = stream_configs();
   let p0 = start(cc, sc)?;
-  return Ok(settle(p0, 12, 10000 * MS));
+  Ok(settle(p0, 12, 10000 * MS))
 }
 
 function test_connection_ids_issued(): test.TestOutcome {
@@ -1053,7 +1053,7 @@ function test_connection_ids_issued(): test.TestOutcome {
   };
   let s = server_of(p);
   let line = "client holds " + seqs(p.client.remote_cids) + " answers to " + seqs(p.client.local_cids) + "; server holds " + seqs(s.remote_cids) + " answers to " + seqs(s.local_cids);
-  return test.assert_eq(line, "client holds 0,1, answers to 0,1,; server holds 0,1, answers to 0,1,");
+  test.assert_eq(line, "client holds 0,1, answers to 0,1,; server holds 0,1, answers to 0,1,")
 }
 
 function test_rotated_connection_id(): test.TestOutcome {
@@ -1068,7 +1068,7 @@ function test_rotated_connection_id(): test.TestOutcome {
     return test.fail(echo_report(r));
   };
   let s = server_of(e.p);
-  return test.assert_eq(echo_report(r) + " | dcid changed " + changed.to_string() + ", client dcid seq " + e.p.client.dcid_seq.to_string() + ", server answers to " + seqs(s.local_cids) + " client holds " + seqs(e.p.client.remote_cids), "3000 back, same true, fin true, streams left 0 | dcid changed true, client dcid seq 1, server answers to 1,2, client holds 1,2,");
+  test.assert_eq(echo_report(r) + " | dcid changed " + changed.to_string() + ", client dcid seq " + e.p.client.dcid_seq.to_string() + ", server answers to " + seqs(s.local_cids) + " client holds " + seqs(e.p.client.remote_cids), "3000 back, same true, fin true, streams left 0 | dcid changed true, client dcid seq 1, server answers to 1,2, client holds 1,2,")
 }
 
 function test_rebinding(): test.TestOutcome {
@@ -1081,7 +1081,7 @@ function test_rebinding(): test.TestOutcome {
     return test.fail(echo_report(r));
   };
   let s = server_of(e.p);
-  return test.assert_eq(echo_report(r) + " | server path " + hex.encode(s.path()) + ", probing " + s.probe.is_some().to_string() + ", server dcid seq " + s.dcid_seq.to_string() + ", client answers to " + seqs(e.p.client.local_cids), "3000 back, same true, fin true, streams left 0 | server path 02, probing false, server dcid seq 1, client answers to 1,2,");
+  test.assert_eq(echo_report(r) + " | server path " + hex.encode(s.path()) + ", probing " + s.probe.is_some().to_string() + ", server dcid seq " + s.dcid_seq.to_string() + ", client answers to " + seqs(e.p.client.local_cids), "3000 back, same true, fin true, streams left 0 | server path 02, probing false, server dcid seq 1, client answers to 1,2,")
 }
 
 function test_path_validation_fails(): test.TestOutcome {
@@ -1098,7 +1098,7 @@ function test_path_validation_fails(): test.TestOutcome {
   let migrated = hex.encode(server_of(p1).path());
   let p2 = settle(Pair { ...p1, drop_client: 1000 }, 60, p1.now + 20000 * MS);
   let s = server_of(p2);
-  return test.assert_eq(migrated + " then " + hex.encode(s.path()) + ", probing " + s.probe.is_some().to_string(), "02 then 01, probing false");
+  test.assert_eq(migrated + " then " + hex.encode(s.path()) + ", probing " + s.probe.is_some().to_string(), "02 then 01, probing false")
 }
 
 function server_frame(p: Pair, payload: u8[]): u8[] {
@@ -1106,7 +1106,7 @@ function server_frame(p: Pair, payload: u8[]): u8[] {
   let Some(k) = s.spaces[2].send else {
     return [];
   };
-  return packet.seal_short(p.client.scid, s.spaces[2].next_pn, 2, false, false, payload, k);
+  packet.seal_short(p.client.scid, s.spaces[2].next_pn, 2, false, false, payload, k)
 }
 
 function test_client_ignores_unknown_server_path(): test.TestOutcome {
@@ -1116,7 +1116,7 @@ function test_client_ignores_unknown_server_path(): test.TestOutcome {
   let d = server_frame(p, frames.encode(frames.Ping));
   let ignored = p.client.receive_from(d, [9u8], 0, at_ns(p.now));
   let taken = p.client.receive_from(d, [SERVER_PATH], 0, at_ns(p.now));
-  return test.assert_eq((ignored.accepted - p.client.accepted).to_string() + "," + (taken.accepted - p.client.accepted).to_string(), "0,1");
+  test.assert_eq((ignored.accepted - p.client.accepted).to_string() + "," + (taken.accepted - p.client.accepted).to_string(), "0,1")
 }
 
 function retired_in(p: Pair, datagrams: u8[][]): string {
@@ -1140,7 +1140,7 @@ function retired_in(p: Pair, datagrams: u8[][]): string {
       }
     }
   }
-  return out;
+  out
 }
 
 function test_retire_prior_to(): test.TestOutcome {
@@ -1149,7 +1149,7 @@ function test_retire_prior_to(): test.TestOutcome {
   };
   let step = server_of(p).receive(peer_frame(p, new_cid_frame(2 as i64, 2 as i64, 42)), at_ns(p.now));
   let sent = step.transmit(at_ns(p.now));
-  return test.assert_eq("dcid seq " + sent.dcid_seq.to_string() + ", holds " + seqs(sent.remote_cids) + ", retired " + retired_in(p, sent.datagrams()), "dcid seq 2, holds 2,, retired 0,1,");
+  test.assert_eq("dcid seq " + sent.dcid_seq.to_string() + ", holds " + seqs(sent.remote_cids) + ", retired " + retired_in(p, sent.datagrams()), "dcid seq 2, holds 2,, retired 0,1,")
 }
 
 function test_peer_key_update_ack(): test.TestOutcome {
@@ -1162,7 +1162,7 @@ function test_peer_key_update_ack(): test.TestOutcome {
   let after = step.transmit(at_ns(p.now));
   let out = after.datagrams();
   after = after.sent();
-  return test.assert_eq(updated_ack(p, out).to_string(), "true");
+  test.assert_eq(updated_ack(p, out).to_string(), "true")
 }
 
 function test_peer_key_update_stream(): test.TestOutcome {
@@ -1176,7 +1176,7 @@ function test_peer_key_update_stream(): test.TestOutcome {
   let Ok(r) = step.read(0 as i64) else {
     return test.fail("updated-key STREAM was not delivered");
   };
-  return test.assert_eq(hex.encode(r.1) + " " + r.2.to_string(), "050c13 true");
+  test.assert_eq(hex.encode(r.1) + " " + r.2.to_string(), "050c13 true")
 }
 
 function phase_packet(p: Pair, pn: i64, generations: i32): u8[] {
@@ -1188,19 +1188,19 @@ function phase_packet(p: Pair, pn: i64, generations: i32): u8[] {
     k = k.updated();
     i += 1;
   }
-  return packet.seal_short(server_of(p).scid, pn, 2, generations % 2 == 1, false, frames.encode(frames.Ping), k);
+  packet.seal_short(server_of(p).scid, pn, 2, generations % 2 == 1, false, frames.encode(frames.Ping), k)
 }
 
 function key_pair(): Result[Pair, string] {
   let (cc, sc) = stream_configs();
-  return Ok(settle(start(cc, sc)?, 12, 10000 * MS));
+  Ok(settle(start(cc, sc)?, 12, 10000 * MS))
 }
 
 function close_code(c: conn.Conn): i64 {
   if let Some(why) = c.close {
     return why.code;
   }
-  return -1i64;
+  -1i64
 }
 
 function received_pn(c: conn.Conn, pn: i64): bool {
@@ -1209,7 +1209,7 @@ function received_pn(c: conn.Conn, pn: i64): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function test_local_key_update(): test.TestOutcome {
@@ -1237,7 +1237,7 @@ function test_local_key_update(): test.TestOutcome {
     i += 1;
   }
   let s = server_of(cur);
-  return test.assert_eq(s.key_phase.to_string() + " " + cur.client.key_phase.to_string() + " " + s.key_awaiting_peer.to_string() + " " + old.key_phase.to_string(), "true true false false");
+  test.assert_eq(s.key_phase.to_string() + " " + cur.client.key_phase.to_string() + " " + s.key_awaiting_peer.to_string() + " " + old.key_phase.to_string(), "true true false false")
 }
 
 function test_key_update_reordering(): test.TestOutcome {
@@ -1258,7 +1258,7 @@ function test_key_update_reordering(): test.TestOutcome {
   }
   let dropped = expired.receive(phase_packet(p, pn + 2, 0), at_ns(reordered.key_discard_at));
   let boundary = expired.receive(phase_packet(p, pn, 1), at_ns(reordered.key_discard_at));
-  return test.assert_eq(reordered.key_phase.to_string() + " " + reordered.key_previous_max.to_string() + " " + expired.key_previous_recv.is_none().to_string() + " " + dropped.failed_auth.to_string() + " " + old.key_phase.to_string() + " " + close_code(boundary).to_string(), "true " + (pn + 1).to_string() + " true 1 false 14");
+  test.assert_eq(reordered.key_phase.to_string() + " " + reordered.key_previous_max.to_string() + " " + expired.key_previous_recv.is_none().to_string() + " " + dropped.failed_auth.to_string() + " " + old.key_phase.to_string() + " " + close_code(boundary).to_string(), "true " + (pn + 1).to_string() + " true 1 false 14")
 }
 
 function test_forged_key_phase(): test.TestOutcome {
@@ -1275,7 +1275,7 @@ function test_forged_key_phase(): test.TestOutcome {
   let Some(after) = rejected.key_next_recv else {
     return test.fail("forgery removed next key");
   };
-  return test.assert_eq(rejected.key_phase.to_string() + " " + rejected.key_previous_recv.is_none().to_string() + " " + rejected.key_generate_at.to_string() + " " + rejected.failed_auth.to_string() + " " + (hex.encode(before.secret) == hex.encode(after.secret)).to_string() + " " + close_code(rejected).to_string(), "false true 0 1 true -1");
+  test.assert_eq(rejected.key_phase.to_string() + " " + rejected.key_previous_recv.is_none().to_string() + " " + rejected.key_generate_at.to_string() + " " + rejected.failed_auth.to_string() + " " + (hex.encode(before.secret) == hex.encode(after.secret)).to_string() + " " + close_code(rejected).to_string(), "false true 0 1 true -1")
 }
 
 function test_unconfirmed_key_update(): test.TestOutcome {
@@ -1285,7 +1285,7 @@ function test_unconfirmed_key_update(): test.TestOutcome {
   let s = server_of(p);
   let unconfirmed = conn.Conn { ...s, recovery: recovery.Recovery { ...s.recovery, handshake_confirmed: false } };
   let rejected = unconfirmed.receive(peer_update(p, frames.encode(frames.Ping)), at_ns(p.now));
-  return test.assert_eq(close_code(rejected).to_string(), "14");
+  test.assert_eq(close_code(rejected).to_string(), "14")
 }
 
 function test_double_key_update(): test.TestOutcome {
@@ -1295,7 +1295,7 @@ function test_double_key_update(): test.TestOutcome {
   let first = server_of(p).receive(peer_update(p, frames.encode(frames.Ping)), at_ns(p.now));
   let ready = first.tick(at_ns(first.key_generate_at));
   let rejected = ready.receive(phase_packet(p, p.client.spaces[2].next_pn + 1, 2), at_ns(first.key_generate_at));
-  return test.assert_eq(first.key_unacked.to_string() + " " + close_code(rejected).to_string(), "true 14");
+  test.assert_eq(first.key_unacked.to_string() + " " + close_code(rejected).to_string(), "true 14")
 }
 
 function test_second_key_update(): test.TestOutcome {
@@ -1308,7 +1308,7 @@ function test_second_key_update(): test.TestOutcome {
   acked = acked.sent();
   let ready = acked.tick(at_ns(first.key_generate_at));
   let second = ready.receive(phase_packet(p, p.client.spaces[2].next_pn + 1, 2), at_ns(first.key_generate_at));
-  return test.assert_eq(acked.key_unacked.to_string() + " " + ready.key_next_recv.is_some().to_string() + " " + second.key_phase.to_string() + " " + second.spaces[2].largest_recv.to_string() + " " + close_code(second).to_string(), "false true false " + (p.client.spaces[2].next_pn + 1).to_string() + " -1");
+  test.assert_eq(acked.key_unacked.to_string() + " " + ready.key_next_recv.is_some().to_string() + " " + second.key_phase.to_string() + " " + second.spaces[2].largest_recv.to_string() + " " + close_code(second).to_string(), "false true false " + (p.client.spaces[2].next_pn + 1).to_string() + " -1")
 }
 
 function test_key_generation_timer(): test.TestOutcome {
@@ -1318,7 +1318,7 @@ function test_key_generation_timer(): test.TestOutcome {
   let first = server_of(p).receive(peer_update(p, frames.encode(frames.Ping)), at_ns(p.now));
   let invalid = first.receive(phase_packet(p, p.client.spaces[2].next_pn + 1, 2), at_ns(p.now));
   let ready = invalid.tick(at_ns(first.key_generate_at));
-  return test.assert_eq(first.key_next_recv.is_none().to_string() + " " + invalid.key_next_recv.is_none().to_string() + " " + (invalid.key_generate_at == first.key_generate_at).to_string() + " " + invalid.failed_auth.to_string() + " " + ready.key_next_recv.is_some().to_string() + " " + ready.key_generate_at.to_string(), "true true true 1 true 0");
+  test.assert_eq(first.key_next_recv.is_none().to_string() + " " + invalid.key_next_recv.is_none().to_string() + " " + (invalid.key_generate_at == first.key_generate_at).to_string() + " " + invalid.failed_auth.to_string() + " " + ready.key_next_recv.is_some().to_string() + " " + ready.key_generate_at.to_string(), "true true true 1 true 0")
 }
 
 function test_nonmonotonic_key_update(): test.TestOutcome {
@@ -1327,7 +1327,7 @@ function test_nonmonotonic_key_update(): test.TestOutcome {
   };
   let s = server_of(p);
   let rejected = s.receive(phase_packet(p, s.spaces[2].largest_recv, 1), at_ns(p.now));
-  return test.assert_eq(close_code(rejected).to_string(), "14");
+  test.assert_eq(close_code(rejected).to_string(), "14")
 }
 
 function test_key_authentication_limit(): test.TestOutcome {
@@ -1339,7 +1339,7 @@ function test_key_authentication_limit(): test.TestOutcome {
   let bad = bytes.with(bytes.len() - 1, (bytes[bytes.len() - 1] as i32 ^ 1) as u8);
   let closed = s.receive(bad, at_ns(p.now));
   let again = closed.receive(bytes, at_ns(p.now));
-  return test.assert_eq(closed.failed_auth.to_string() + " " + close_code(closed).to_string() + " " + again.key_phase.to_string() + " " + s.failed_auth.to_string(), "4503599627370496 15 false 4503599627370495");
+  test.assert_eq(closed.failed_auth.to_string() + " " + close_code(closed).to_string() + " " + again.key_phase.to_string() + " " + s.failed_auth.to_string(), "4503599627370496 15 false 4503599627370495")
 }
 
 function test_key_encryption_limit(): test.TestOutcome {
@@ -1360,7 +1360,7 @@ function test_key_encryption_limit(): test.TestOutcome {
   closed = closed.sent();
   let exhausted = closed.receive([], at_ns(p.now)).transmit(at_ns(p.now));
   let extra = exhausted.datagrams();
-  return test.assert_eq(close_code(closed).to_string() + " " + closed.key_sent.to_string() + " " + (last.len() > 0).to_string() + " " + extra.len().to_string() + " " + exhausted.key_sent.to_string() + " " + near.key_sent.to_string(), "15 8388608 true 0 8388608 8388607");
+  test.assert_eq(close_code(closed).to_string() + " " + closed.key_sent.to_string() + " " + (last.len() > 0).to_string() + " " + extra.len().to_string() + " " + exhausted.key_sent.to_string() + " " + near.key_sent.to_string(), "15 8388608 true 0 8388608 8388607")
 }
 
 function test_chacha_authentication_limit(): test.TestOutcome {
@@ -1370,7 +1370,7 @@ function test_chacha_authentication_limit(): test.TestOutcome {
   let chacha = packet.keys(keyschedule.ChaCha20Poly1305Sha256, entropy(9, 32));
   let s = conn.Conn { ...server_of(p), key_next_recv: Some(chacha), failed_auth: 68719476735 as i64 };
   let closed = s.receive(peer_update(p, frames.encode(frames.Ping)), at_ns(p.now));
-  return test.assert_eq(closed.failed_auth.to_string() + " " + close_code(closed).to_string() + " " + closed.key_phase.to_string() + " " + s.failed_auth.to_string(), "68719476736 15 false 68719476735");
+  test.assert_eq(closed.failed_auth.to_string() + " " + close_code(closed).to_string() + " " + closed.key_phase.to_string() + " " + s.failed_auth.to_string(), "68719476736 15 false 68719476735")
 }
 
 function main(): i32 {
@@ -1421,7 +1421,7 @@ function main(): i32 {
   r = r.it("a client drops datagrams from an unknown server address", test_client_ignores_unknown_server_path);
   r = r.it("retire_prior_to retires the connection IDs below it", test_retire_prior_to);
   r = r.it("ECN marks are counted, validated, and read as congestion", test_ecn);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

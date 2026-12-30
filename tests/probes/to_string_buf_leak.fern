@@ -16,5 +16,5 @@ function main(): i32 {
   if t == 2378 {
     return 0;
   }
-  return 1;
+  1
 }

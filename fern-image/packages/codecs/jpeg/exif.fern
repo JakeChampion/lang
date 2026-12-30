@@ -16,23 +16,23 @@ pub struct ExifInfo { orientation: Option[Orientation], order: ByteOrder, direct
 struct IfdInfo { first: i32, end: i32, entries: i32, next: i64, orientation: Option[Orientation] }
 
 pub function default_limits(): ExifLimits {
-  return ExifLimits { max_bytes: 65533, max_entries: 128 };
+  ExifLimits { max_bytes: 65533, max_entries: 128 }
 }
 
 function get16(input: [u8], at: i32, order: ByteOrder): i32 {
-  return match order { Little => input[at] as i32 | input[at + 1] as i32 << 8, Big => input[at] as i32 << 8 | input[at + 1] as i32 };
+  match order { Little => input[at] as i32 | input[at + 1] as i32 << 8, Big => input[at] as i32 << 8 | input[at + 1] as i32 }
 }
 
 function get32(input: [u8], at: i32, order: ByteOrder): i64 {
-  return match order { Little => input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64, Big => input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64 };
+  match order { Little => input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64, Big => input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64 }
 }
 
 function field_width(kind: i32): Result[i64, ExifError] {
-  return match kind { 1 | 2 | 7 | 129 => Ok(1), 3 => Ok(2), 4 | 9 => Ok(4), 5 | 10 => Ok(8), _ => Err(ExifError.Type) };
+  match kind { 1 | 2 | 7 | 129 => Ok(1), 3 => Ok(2), 4 | 9 => Ok(4), 5 | 10 => Ok(8), _ => Err(ExifError.Type) }
 }
 
 function orientation_value(value: i32): Result[Orientation, ExifError] {
-  return match value { 1 => Ok(TopLeft), 2 => Ok(TopRight), 3 => Ok(BottomRight), 4 => Ok(BottomLeft), 5 => Ok(LeftTop), 6 => Ok(RightTop), 7 => Ok(RightBottom), 8 => Ok(LeftBottom), _ => Err(ExifError.Value) };
+  match value { 1 => Ok(TopLeft), 2 => Ok(TopRight), 3 => Ok(BottomRight), 4 => Ok(BottomLeft), 5 => Ok(LeftTop), 6 => Ok(RightTop), 7 => Ok(RightBottom), 8 => Ok(LeftBottom), _ => Err(ExifError.Value) }
 }
 
 function directory(input: [u8], offset: i64, order: ByteOrder, budget: i32, cancelled: () => bool): Result[IfdInfo, ExifError] {
@@ -83,7 +83,7 @@ function directory(input: [u8], offset: i64, order: ByteOrder, budget: i32, canc
       value = Some(orientation_value(get16(input, at + 8, order))?);
     }
   }
-  return Ok(IfdInfo { first: start, end: end as i32, entries: entries, next: get32(input, end as i32 - 4, order), orientation: value });
+  Ok(IfdInfo { first: start, end: end as i32, entries: entries, next: get32(input, end as i32 - 4, order), orientation: value })
 }
 
 // The input is an APP1 payload. Nested Exif, GPS, and MakerNote semantics remain unparsed.
@@ -126,5 +126,5 @@ pub function inspect(input: [u8], limits: ExifLimits, cancelled: () => bool): Re
   if cancelled() {
     return Err(ExifError.Cancelled);
   }
-  return Ok(ExifInfo { orientation: first.orientation, order: order, directories: directories, entries: count });
+  Ok(ExifInfo { orientation: first.orientation, order: order, directories: directories, entries: count })
 }

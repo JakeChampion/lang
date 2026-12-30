@@ -21,11 +21,11 @@ import "./ssadeps";
 struct Test { value: i32, eq: bool, width: i32 }
 
 function no_test(): Test {
-  return Test { value: -1, eq: false, width: 0 };
+  Test { value: -1, eq: false, width: 0 }
 }
 
 function is_zero(defs: ssa.SInst[], v: i32): bool {
-  return v >= 0 && v < defs.len() && defs[v].kind_tag == ssa.CONST_INT && defs[v].imm == 0 && defs[v].str == "";
+  v >= 0 && v < defs.len() && defs[v].kind_tag == ssa.CONST_INT && defs[v].imm == 0 && defs[v].str == ""
 }
 
 function test_of(defs: ssa.SInst[], term: ssa.STerm): Test {
@@ -39,7 +39,7 @@ function test_of(defs: ssa.SInst[], term: ssa.STerm): Test {
   if is_zero(defs, c.args[1]) && !is_zero(defs, c.args[0]) {
     return Test { value: c.args[0], eq: c.ir_kind == ir.K_EQ, width: c.imm };
   }
-  return no_test();
+  no_test()
 }
 
 // p ends in the first test. yes and no are the positions of its targets, and
@@ -57,7 +57,7 @@ function first_at(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], p: i32): First {
   if yes < 0 || no < 0 || f.blocks[yes].preds.len() != 1 || f.blocks[no].preds.len() != 1 {
     return none;
   }
-  return First { p: p, yes: yes, no: no, test: test };
+  First { p: p, yes: yes, no: no, test: test }
 }
 
 // 1 when the block at b is on the side of `first` where its test is true, 0
@@ -69,7 +69,7 @@ function side_of(dom: ssadeps.Dom, first: First, b: i32): i32 {
   if ssadeps.dom_holds(dom, b, first.no) {
     return 0;
   }
-  return -1;
+  -1
 }
 
 // The target that the test `again` picks on the side `side` of `first`.
@@ -78,11 +78,11 @@ function picked(first: First, again: Test, term: ssa.STerm, side: i32): i32 {
   if zero == again.eq {
     return term.t;
   }
-  return term.f;
+  term.f
 }
 
 function same_value(a: Test, b: Test): bool {
-  return a.value >= 0 && a.value == b.value && a.width == b.width;
+  a.value >= 0 && a.value == b.value && a.width == b.width
 }
 
 pub function decided(f: ssa.SFunc): ssa.SFunc {
@@ -97,7 +97,7 @@ pub function decided(f: ssa.SFunc): ssa.SFunc {
     }
     g = next.f;
   }
-  return g;
+  g
 }
 
 // The compare that decides the branch of b, when b holds it. -1 when it does
@@ -112,7 +112,7 @@ function own_test(b: ssa.SBlock): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // Whether two branches of f test one value against zero. It reads each test
@@ -153,7 +153,7 @@ function tested_twice(f: ssa.SFunc): bool {
     }
     seen = seen.append(v);
   }
-  return false;
+  false
 }
 
 function round(f: ssa.SFunc): ssa.Threading {
@@ -194,7 +194,7 @@ function round(f: ssa.SFunc): ssa.Threading {
       }
     }
   }
-  return ssa.Threading { f: f, changed: false };
+  ssa.Threading { f: f, changed: false }
 }
 
 // The block at b jumps to `target`. On the zero side of `first`, each reuse
@@ -225,7 +225,7 @@ function below(f: ssa.SFunc, dom: ssadeps.Dom, first: First, b: i32, target: i32
       blocks = blocks.with(k, ssa.SBlock { ...blocks[k], insts: insts });
     }
   }
-  return ssa.SFunc { ...f, nvals: f.nvals + blocks.len(), blocks: blocks };
+  ssa.SFunc { ...f, nvals: f.nvals + blocks.len(), blocks: blocks }
 }
 
 // f with no block that the entry does not reach.
@@ -238,7 +238,7 @@ function reachable(f: ssa.SFunc): ssa.SFunc {
     }
   }
   let g = ssa.SFunc { ...f, blocks: kept };
-  return ssa.SFunc { ...g, blocks: ssa.refreshed_preds(g) };
+  ssa.SFunc { ...g, blocks: ssa.refreshed_preds(g) }
 }
 
 // Whether the join holds only phis, zeros and its test, and nothing but the
@@ -253,7 +253,7 @@ function only_tests(b: ssa.SBlock, uses: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The join at j ends in the test `again`. It has two predecessors, on the two
@@ -285,18 +285,18 @@ function at_join(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, f
   if only_jumps(f, tb, jb.id, f.blocks[ta].id) && two_preds(f.blocks[ta], jb.id, f.blocks[tb].id) {
     return ssa.Threading { f: threaded(f, j, b, a, tb, ta), changed: true };
   }
-  return same;
+  same
 }
 
 // The block at s has the block `from` as its one predecessor, has no phi, and
 // ends in a jump to `to`.
 function only_jumps(f: ssa.SFunc, s: i32, from: i32, to: i32): bool {
   let b = f.blocks[s];
-  return b.preds.len() == 1 && b.preds[0] == from && b.term.kind_tag == ssa.BrTerm && b.term.target == to;
+  b.preds.len() == 1 && b.preds[0] == from && b.term.kind_tag == ssa.BrTerm && b.term.target == to
 }
 
 function two_preds(b: ssa.SBlock, x: i32, y: i32): bool {
-  return b.preds.len() == 2 && x != y && util.index_of_i32(b.preds, x) >= 0 && util.index_of_i32(b.preds, y) >= 0;
+  b.preds.len() == 2 && x != y && util.index_of_i32(b.preds, x) >= 0 && util.index_of_i32(b.preds, y) >= 0
 }
 
 function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
@@ -306,7 +306,7 @@ function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
   if ssa.tests(t) {
     return ssa.STerm { ...t, t: if t.t == from { to } else { t.t }, f: if t.f == from { to } else { t.f }, targets: t.targets.map((id: i32): i32 => if id == from { to } else { id }) };
   }
-  return t;
+  t
 }
 
 // The value that the phi `v` of the join takes from its predecessor in
@@ -317,7 +317,7 @@ function from_slot(phis: ssa.SInst[], v: i32, slot: i32): i32 {
       return phi.args[slot];
     }
   }
-  return v;
+  v
 }
 
 // The predecessor at x goes to the side block at s, and the predecessor at y
@@ -371,5 +371,5 @@ function threaded(f: ssa.SFunc, j: i32, x: i32, y: i32, s: i32, r: i32): ssa.SFu
       kept = kept.append(blocks[k]);
     }
   }
-  return ssa.SFunc { ...f, blocks: kept };
+  ssa.SFunc { ...f, blocks: kept }
 }

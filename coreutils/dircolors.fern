@@ -22,7 +22,7 @@ function eq_fold(a: u8[], lo: i32, hi: i32, b: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function lookup(kw: u8[], lo: i32, hi: i32): (i32, string) {
@@ -101,29 +101,29 @@ function lookup(kw: u8[], lo: i32, hi: i32): (i32, string) {
   if eq_fold(kw, lo, hi, "OPTIONS") || eq_fold(kw, lo, hi, "COLOR") || eq_fold(kw, lo, hi, "EIGHTBIT") {
     return (2, "");
   }
-  return (0, "");
+  (0, "")
 }
 
 function is_space(c: i32): bool {
-  return c == 32 || c == 9 || c == 11 || c == 12 || c == 13;
+  c == 32 || c == 9 || c == 11 || c == 12 || c == 13
 }
 
 struct Parse { body: u8[], ok: bool }
 
 function st_global(): i32 {
-  return 0;
+  0
 }
 
 function st_termno(): i32 {
-  return 1;
+  1
 }
 
 function st_termsure(): i32 {
-  return 2;
+  2
 }
 
 function st_termyes(): i32 {
-  return 3;
+  3
 }
 
 function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: bool, code: string, arg_lo: i32, arg_hi: i32, ls: bool): () {
@@ -269,7 +269,7 @@ function parse(text: u8[], name: string, term: string, colorterm: string, ls: bo
     body = buf_take_bytes(h);
   }
   buf_free(h);
-  return Parse { body: body, ok: ok };
+  Parse { body: body, ok: ok }
 }
 
 function escape_push(h: usize, s: u8[], lo: i32, hi: i32): () {
@@ -333,7 +333,7 @@ function read_stream(own r: Reader, name: string): Input {
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return Input { bytes: bytes, ok: ok };
+  Input { bytes: bytes, ok: ok }
 }
 
 function read_input(path: string): Input {
@@ -350,23 +350,23 @@ function read_input(path: string): Input {
       exit(1);
     }
   }
-  return Input { bytes: [], ok: false };
+  Input { bytes: [], ok: false }
 }
 
 function opt_bourne(): i32 {
-  return 1;
+  1
 }
 
 function opt_csh(): i32 {
-  return 2;
+  2
 }
 
 function opt_print_db(): i32 {
-  return 3;
+  3
 }
 
 function opt_print_ls(): i32 {
-  return 4;
+  4
 }
 
 function help_text(): string {
@@ -385,7 +385,7 @@ function help_text(): string {
   out += "Without -b or -c the shell is taken from $SHELL. The entries a FILE\n";
   out += "contributes are filtered by its TERM and COLORTERM lines against the\n";
   out += "environment.\n";
-  return out;
+  out
 }
 
 function shell_is_csh(shell: string): bool {
@@ -393,7 +393,7 @@ function shell_is_csh(shell: string): bool {
   if let Some(cut) = shell.last_index_of("/") {
     base = slice_unchecked(shell, cut + 1, shell.len()) + "";
   }
-  return base == "csh" || base == "tcsh";
+  base == "csh" || base == "tcsh"
 }
 
 function env_or(name: string, fallback: string): string {
@@ -406,7 +406,7 @@ function env_or(name: string, fallback: string): string {
     },
     None => {}
   }
-  return fallback;
+  fallback
 }
 
 pub function main(): i32 {
@@ -530,5 +530,5 @@ pub function main(): i32 {
     o = o.fwrite("';\nexport LS_COLORS\n");
   }
   o.close_stdout();
-  return 0;
+  0
 }

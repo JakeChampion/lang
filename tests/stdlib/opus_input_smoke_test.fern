@@ -13,11 +13,11 @@ function reference(): test.TestOutcome {
     },
     Ok(_) => {}
   }
-  return match opus_input_check.run_next(ref) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
+  match opus_input_check.run_next(ref) { Ok(_) => test.pass(), Err(message) => test.fail(message) }
 }
 
 function main(): i32 {
   let runner = test.new("Ogg Opus byte-source interpreter smoke");
   runner = runner.it("independent PCM through one-byte reads and next", reference);
-  return runner.finish();
+  runner.finish()
 }

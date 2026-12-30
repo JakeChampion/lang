@@ -21,11 +21,11 @@ function identity_of(cert_path: string, key_path: string): Result[identity.Ident
   let Ok(key) = read_file(key_path) else {
     return Err("cannot read " + key_path);
   };
-  return match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) };
+  match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) }
 }
 
 function serve_one(own sock: Socket, cfg: server.Config, echo: bool): string {
-  return match server.accept(sock, cfg, time.duration_seconds(5)) { Ok(c) => answer(c, echo, 0), Err(e) => "accept: " + e.message() };
+  match server.accept(sock, cfg, time.duration_seconds(5)) { Ok(c) => answer(c, echo, 0), Err(e) => "accept: " + e.message() }
 }
 
 function answer(c: server.Connection, echo: bool, answered: i32): string {
@@ -57,7 +57,7 @@ function answer(c: server.Connection, echo: bool, answered: i32): string {
 }
 
 function setting(name: string, fallback: string): string {
-  return match env(name) { Some(v) => v, None => fallback };
+  match env(name) { Some(v) => v, None => fallback }
 }
 
 function configured(): Result[server.Config, string] {
@@ -66,14 +66,14 @@ function configured(): Result[server.Config, string] {
   let Some(path) = env("TLS_CLIENT_CA") else {
     return Ok(cfg);
   };
-  return match verify.roots_from_file(path) { Ok(roots) => Ok(cfg.with_client_roots(roots)), Err(e) => Err("roots: " + e.message()) };
+  match verify.roots_from_file(path) { Ok(roots) => Ok(cfg.with_client_roots(roots)), Err(e) => Err("roots: " + e.message()) }
 }
 
 function listening(): Result[Socket, string] {
   let Ok(port) = setting("PORT", "8443").parse_radix[i32](10) else {
     return Err("PORT is not a number");
   };
-  return match net.listen_at(net.socket_addr(net.ipv4_loopback(), port), net.listen_options()) { Ok(fd) => Ok(fd), Err(e) => Err("listen: " + e.message()) };
+  match net.listen_at(net.socket_addr(net.ipv4_loopback(), port), net.listen_options()) { Ok(fd) => Ok(fd), Err(e) => Err("listen: " + e.message()) }
 }
 
 function main(): i32 {

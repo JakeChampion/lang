@@ -2,20 +2,20 @@ import "std/test";
 import "./pace";
 
 function test_idle_phone_waits(): test.TestOutcome {
-  return test.assert_eq(pace.wait(true, false, 0i64, 5000i64), pace.IDLE_MS);
+  test.assert_eq(pace.wait(true, false, 0i64, 5000i64), pace.IDLE_MS)
 }
 
 function test_no_watch_keeps_the_pace(): test.TestOutcome {
-  return test.assert_eq(pace.wait(false, false, 0i64, 5000i64), pace.LIVE_MS);
+  test.assert_eq(pace.wait(false, false, 0i64, 5000i64), pace.LIVE_MS)
 }
 
 function test_busy_phone_keeps_the_pace(): test.TestOutcome {
-  return test.assert_eq(pace.wait(true, true, 0i64, 5000i64), pace.LIVE_MS);
+  test.assert_eq(pace.wait(true, true, 0i64, 5000i64), pace.LIVE_MS)
 }
 
 function test_voice_keeps_the_pace_for_a_second(): test.TestOutcome {
   let got = pace.wait(true, false, 4500i64, 5000i64).to_string() + " " + pace.wait(true, false, 4000i64, 5000i64).to_string();
-  return test.assert_eq(got, pace.LIVE_MS.to_string() + " " + pace.IDLE_MS.to_string());
+  test.assert_eq(got, pace.LIVE_MS.to_string() + " " + pace.IDLE_MS.to_string())
 }
 
 function main(): i32 {
@@ -24,5 +24,5 @@ function main(): i32 {
   r = r.it("a socket that the loop does not watch keeps the pace of sound", test_no_watch_keeps_the_pace);
   r = r.it("a busy phone keeps the pace of sound", test_busy_phone_keeps_the_pace);
   r = r.it("a voice frame keeps the pace of sound for a second", test_voice_keeps_the_pace_for_a_second);
-  return r.finish();
+  r.finish()
 }

@@ -121,7 +121,7 @@ pub struct Quad { corners: (f64, f64)[] }
 function distance(a: (f64, f64), b: (f64, f64)): f64 {
   let (ax, ay) = a;
   let (bx, by) = b;
-  return ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt();
+  ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt()
 }
 
 // A width and a height for the flat picture of the page: the longer of the
@@ -129,7 +129,7 @@ function distance(a: (f64, f64), b: (f64, f64)): f64 {
 pub function (q: Quad) size(): (i32, i32) {
   let across = distance(q.corners[0], q.corners[1]).max(distance(q.corners[3], q.corners[2]));
   let down = distance(q.corners[0], q.corners[3]).max(distance(q.corners[1], q.corners[2]));
-  return ((across.round() as i32).max(1), (down.round() as i32).max(1));
+  ((across.round() as i32).max(1), (down.round() as i32).max(1))
 }
 ```
 
@@ -151,7 +151,7 @@ function half_8(p: [u8], top: i32, bottom: i32): u16x8 {
   // Each lane has two pixels of a row: one in its low byte and one in its
   // high byte.
   let sum = simd.add_sat_u16x8(simd.add_sat_u16x8(simd.and_u16x8(a, low), simd.shr_u16x8(a, 8)), simd.add_sat_u16x8(simd.and_u16x8(b, low), simd.shr_u16x8(b, 8)));
-  return simd.shr_u16x8(simd.add_sat_u16x8(sum, simd.splat_u16x8(2)), 2);
+  simd.shr_u16x8(simd.add_sat_u16x8(sum, simd.splat_u16x8(2)), 2)
 }
 
 // The picture with each 2 by 2 pixels as one pixel of their mean. Each
@@ -172,7 +172,7 @@ function halved(g: vision.Gray): vision.Gray {
       x += 16;
     }
   }
-  return vision.Gray { width: w, height: h, pixels: out };
+  vision.Gray { width: w, height: h, pixels: out }
 }
 
 // The picture with each `k` by `k` pixels as one pixel of their mean. The
@@ -199,7 +199,7 @@ function reduced(g: vision.Gray, k: i32): vision.Gray {
       out = out.with(y * w + x, (sum / (k * k)) as u8);
     }
   }
-  return vision.Gray { width: w, height: h, pixels: out };
+  vision.Gray { width: w, height: h, pixels: out }
 }
 
 // The reduced picture of `g`, and the number of pixels of `g` along one
@@ -214,7 +214,7 @@ function small(g: vision.Gray): (vision.Gray, i32) {
     scale *= 2;
   }
   let k = (now.width.max(now.height) + SMALL - 1) / SMALL;
-  return (reduced(now, k), scale * k);
+  (reduced(now, k), scale * k)
 }
 ```
 
@@ -249,7 +249,7 @@ function lightest(p: [u8], w: i32, h: i32, r: i32, step: i32, invert: bool): u8[
       x += 16;
     }
   }
-  return out;
+  out
 }
 
 // The picture with no dark mark narrower than `2 * r + 1` pixels. A pixel
@@ -280,7 +280,7 @@ function closed(g: vision.Gray, r: i32): vision.Gray {
       x += 16;
     }
   }
-  return vision.Gray { width: w, height: h, pixels: out };
+  vision.Gray { width: w, height: h, pixels: out }
 }
 ```
 
@@ -338,7 +338,7 @@ function smooth(g: vision.Gray): vision.Gray {
       x += 16;
     }
   }
-  return vision.Gray { width: w, height: h, pixels: out };
+  vision.Gray { width: w, height: h, pixels: out }
 }
 
 // The edges of a picture. `xs`, `ys` and `turns` have the column and the
@@ -357,12 +357,12 @@ function change(p: [u8], up: i32, row: i32, down: i32, left: i32, x: i32, right:
   let c = p[up + right] as i32;
   let q = p[down + left] as i32;
   let r = p[down + right] as i32;
-  return (c + 2 * (p[row + right] as i32) + r - a - 2 * (p[row + left] as i32) - q, q + 2 * (p[down + x] as i32) + r - a - 2 * (p[up + x] as i32) - c);
+  (c + 2 * (p[row + right] as i32) + r - a - 2 * (p[row + left] as i32) - q, q + 2 * (p[down + x] as i32) + r - a - 2 * (p[up + x] as i32) - c)
 }
 
 // The list of the edges of the picture `g` before the first scan.
 function no_edges(g: vision.Gray): Edges {
-  return Edges { width: g.width, height: g.height, number: __alloc_i32(g.width * g.height), xs: [], ys: [], turns: [] };
+  Edges { width: g.width, height: g.height, number: __alloc_i32(g.width * g.height), xs: [], ys: [], turns: [] }
 }
 
 // `e` with the edges of a rectangle of the picture `g`: the columns from
@@ -409,7 +409,7 @@ function (own e: Edges) scan(g: vision.Gray, cb: [u8], cr: [u8], x0: i32, x1: i3
       }
     }
   }
-  return Edges { width: e.width, height: e.height, number: number, xs: xs, ys: ys, turns: turns };
+  Edges { width: e.width, height: e.height, number: number, xs: xs, ys: ys, turns: turns }
 }
 
 // The edges of the picture `g`. The closing removes a narrow dark band
@@ -425,14 +425,14 @@ function edges(g: vision.Gray, cb: [u8], cr: [u8]): Edges {
   e = e.scan(g, cb, cr, 0, w, 0, band);
   e = e.scan(g, cb, cr, 0, w, h - band, h);
   e = e.scan(g, cb, cr, 0, band, band, h - band);
-  return e.scan(g, cb, cr, w - band, w, band, h - band);
+  e.scan(g, cb, cr, w - band, w, band, h - band)
 }
 
 // The angle between two directions in degrees, from 0 to 90. A direction
 // and its opposite are one direction.
 function between(a: i32, b: i32): i32 {
   let d = (a - b + 360) % 180;
-  return d.min(180 - d);
+  d.min(180 - d)
 }
 ```
 
@@ -463,7 +463,7 @@ struct Line { cos: f64, sin: f64, far: f64, degrees: i32 }
 // with its direction.
 function (e: Edges) near(k: i32, l: Line, reach: f64): bool {
   let far = (e.xs[k] as f64 + 0.5) * l.cos + (e.ys[k] as f64 + 0.5) * l.sin - l.far;
-  return far.abs() <= reach && between(e.turns[k], l.degrees) <= 2 * TURN;
+  far.abs() <= reach && between(e.turns[k], l.degrees) <= 2 * TURN
 }
 
 // The line through the middle of the edges that are on the line `l`. The
@@ -497,7 +497,7 @@ function fitted(e: Edges, l: Line, reach: f64): Line {
   let along = 0.5 * (2.0 * (sxy / n - mx * my)).atan2(sxx / n - mx * mx - (syy / n - my * my));
   let across = along + 1.5707963267948966;
   let degrees = ((across * 57.29577951308232).round() as i32 + 720) % 180;
-  return Line { cos: across.cos(), sin: across.sin(), far: mx * across.cos() + my * across.sin(), degrees: degrees };
+  Line { cos: across.cos(), sin: across.sin(), far: mx * across.cos() + my * across.sin(), degrees: degrees }
 }
 
 // The cosine and the sine of each degree from 0 to 179.
@@ -510,7 +510,7 @@ function turns(): Turns {
     cosines = cosines.append((t as f64 * 0.017453292519943295).cos());
     sines = sines.append((t as f64 * 0.017453292519943295).sin());
   }
-  return Turns { cosines: cosines, sines: sines };
+  Turns { cosines: cosines, sines: sines }
 }
 
 // The table of the votes has a row for each degree and a column for each
@@ -524,7 +524,7 @@ function vote(own cells: i32[], e: Edges, k: i32, by: i32, reach: i32, of: Turns
     let cell = t * (2 * reach + 1) + (x * of.cosines[t] + y * of.sines[t]).round() as i32 + reach;
     cells = cells.with(cell, cells[cell] + by);
   }
-  return cells;
+  cells
 }
 
 // The cell with the most votes in each row of the table.
@@ -540,7 +540,7 @@ function (own tops: Tops) read(cells: [i32], t: i32, columns: i32): Tops {
       cell = k;
     }
   }
-  return Tops { votes: tops.votes.with(t, best), cells: tops.cells.with(t, cell) };
+  Tops { votes: tops.votes.with(t, best), cells: tops.cells.with(t, cell) }
 }
 
 // The row with the most votes.
@@ -551,7 +551,7 @@ function (tops: Tops) best(): i32 {
       row = t;
     }
   }
-  return row;
+  row
 }
 
 // The table with the votes of all the edges.
@@ -560,7 +560,7 @@ function table(e: Edges, reach: i32, of: Turns): i32[] {
   for k in 0..e.xs.len() {
     cells = vote(cells, e, k, 1, reach, of);
   }
-  return cells;
+  cells
 }
 
 // The best cell of each row of the table.
@@ -569,7 +569,7 @@ function tops_of(cells: [i32], columns: i32): Tops {
   for t in 0..180 {
     tops = tops.read(cells, t, columns);
   }
-  return tops;
+  tops
 }
 
 // The lines with the most votes, the best first: `most` lines at most. Each
@@ -611,7 +611,7 @@ function lines(e: Edges, most: i32, least: i32): Line[] {
       tops = tops.read(cells, (l.degrees + dt - 3 * TURN + 180) % 180, columns);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -636,7 +636,7 @@ function edge_at(e: Edges, l: Line, x: f64, y: f64): bool {
     return false;
   }
   let k = e.number[py * e.width + px];
-  return k > 0 && between(e.turns[k - 1], l.degrees) <= 20;
+  k > 0 && between(e.turns[k - 1], l.degrees) <= 20
 }
 
 function track(e: Edges, l: Line): Track {
@@ -650,13 +650,13 @@ function track(e: Edges, l: Line): Track {
     let hit = edge_at(e, l, x, y) || edge_at(e, l, x + l.cos, y + l.sin) || edge_at(e, l, x - l.cos, y - l.sin);
     sums = sums.with(k + 1, sums[k] + (if hit { 1 } else { 0 }));
   }
-  return Track { line: l, reach: reach, sums: sums };
+  Track { line: l, reach: reach, sums: sums }
 }
 
 // The index of the point of the line that is nearest to (x, y).
 function (t: Track) index(p: (f64, f64)): i32 {
   let (x, y) = p;
-  return ((y * t.line.cos - x * t.line.sin).round() as i32 + t.reach).max(0).min(2 * t.reach);
+  ((y * t.line.cos - x * t.line.sin).round() as i32 + t.reach).max(0).min(2 * t.reach)
 }
 
 // The part of the points from the index `from` to the index `to` that have
@@ -664,7 +664,7 @@ function (t: Track) index(p: (f64, f64)): i32 {
 function (t: Track) part(from: i32, to: i32): f64 {
   let low = from.min(to);
   let high = from.max(to);
-  return (t.sums[high + 1] - t.sums[low]) as f64 / ((high - low + 1) as f64);
+  (t.sums[high + 1] - t.sums[low]) as f64 / ((high - low + 1) as f64)
 }
 
 // How well the side from `a` to `b` has edges: the part of its length with
@@ -680,7 +680,7 @@ function (t: Track) side(a: (f64, f64), b: (f64, f64)): f64 {
   if t.part(low, low + end) < 0.3 || t.part(high - end, high) < 0.3 {
     return 0.0;
   }
-  return t.part(low, high);
+  t.part(low, high)
 }
 
 // How much the line has edges after the two ends of the side from `a` to
@@ -693,7 +693,7 @@ function (t: Track) after(a: (f64, f64), b: (f64, f64)): f64 {
   let high = from.max(to);
   let end = ((high - low) / 4).max(2);
   let last = 2 * t.reach;
-  return t.part((low - 2 - end).max(0), (low - 3).max(0)) + t.part((high + 3).min(last), (high + 2 + end).min(last));
+  t.part((low - 2 - end).max(0), (low - 3).max(0)) + t.part((high + 3).min(last), (high + 2 + end).min(last))
 }
 ```
 
@@ -710,7 +710,7 @@ function meet(a: Line, b: Line): Option[(f64, f64)] {
   if below.abs() < 0.34 {
     return None;
   }
-  return Some(((a.far * b.sin - b.far * a.sin) / below, (a.cos * b.far - b.cos * a.far) / below));
+  Some(((a.far * b.sin - b.far * a.sin) / below, (a.cos * b.far - b.cos * a.far) / below))
 }
 
 // Twice the area of the triangle a, b, c. It is negative when the three
@@ -719,7 +719,7 @@ function turn_of(a: (f64, f64), b: (f64, f64), c: (f64, f64)): f64 {
   let (ax, ay) = a;
   let (bx, by) = b;
   let (cx, cy) = c;
-  return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
 }
 
 // The area of the four corners when they are the corners of a convex shape
@@ -737,7 +737,7 @@ function area_of(c: [(f64, f64)], width: i32, height: i32): f64 {
     }
     sign = turn;
   }
-  return (turn_of(c[0], c[1], c[2]) + turn_of(c[0], c[2], c[3])).abs() / 2.0;
+  (turn_of(c[0], c[1], c[2]) + turn_of(c[0], c[2], c[3])).abs() / 2.0
 }
 
 // A group of four lines as a page: its corners and how good it is.
@@ -758,7 +758,7 @@ function corners_of(tracks: [Track], i: i32, j: i32, k: i32, l: i32): Option[(f6
   let Some(c3) = meet(tracks[l].line, tracks[i].line) else {
     return None;
   };
-  return Some([c0, c1, c2, c3]);
+  Some([c0, c1, c2, c3])
 }
 
 // Whether each side of the four corners is 15 percent or more of the
@@ -770,7 +770,7 @@ function long_sides(c: [(f64, f64)], e: Edges): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The page of the lines `i` and `j` as opposite sides, and `k` and `l` as
@@ -800,7 +800,7 @@ function candidate(e: Edges, tracks: [Track], i: i32, j: i32, k: i32, l: i32): C
     score *= s;
   }
   let after = tracks[k].after(c0, c1) + tracks[j].after(c1, c2) + tracks[l].after(c2, c3) + tracks[i].after(c3, c0);
-  return Candidate { corners: corners, score: score * (1.0 - 0.05 * after) };
+  Candidate { corners: corners, score: score * (1.0 - 0.05 * after) }
 }
 
 // The best page of the lines, or `None`.
@@ -830,7 +830,7 @@ function best_page(e: Edges, found: [Line]): Option[(f64, f64)[]] {
   if best.score == 0.0 {
     return None;
   }
-  return Some(best.corners);
+  Some(best.corners)
 }
 ```
 
@@ -895,7 +895,7 @@ function strip(c: [(f64, f64)], inside: f64, width: i32, height: i32): i32[] {
       out = out.append(y.max(0).min(height - 1) * width + x.max(0).min(width - 1));
     }
   }
-  return out;
+  out
 }
 
 // The middle value of the pixels of the plane `p` at the places `at`.
@@ -910,7 +910,7 @@ function median(p: [u8], at: [i32]): i32 {
     value += 1;
     sum += seen[value];
   }
-  return value;
+  value
 }
 
 // The part of the places `at` that have the color `color`, from 0 to 1.
@@ -927,7 +927,7 @@ function colored(planes: [vision.Gray], color: [i32], at: [i32], near: Near): f6
       good += 1;
     }
   }
-  return good as f64 / (at.len() as f64);
+  good as f64 / (at.len() as f64)
 }
 
 // How well the four sides are the sides of paper: the part of the strip
@@ -947,7 +947,7 @@ function paper(planes: [vision.Gray], c: [(f64, f64)]): f64 {
   if colored(planes, color, outside, Near { luma: 8, chroma: 3 }) > 1.0 - PAPER {
     return 0.0;
   }
-  return good;
+  good
 }
 
 // Whether each corner is from 70 to 110 degrees.
@@ -961,7 +961,7 @@ function square(c: [(f64, f64)]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A line across two opposite sides: its index, the points where it meets
@@ -971,7 +971,7 @@ struct Cross { track: i32, a: (f64, f64), b: (f64, f64), part: f64 }
 // Whether the point is in the picture, or 2 pixels or less from it.
 function in_picture(e: Edges, p: (f64, f64)): bool {
   let (x, y) = p;
-  return x >= -2.0 && y >= -2.0 && x <= e.width as f64 + 2.0 && y <= e.height as f64 + 2.0;
+  x >= -2.0 && y >= -2.0 && x <= e.width as f64 + 2.0 && y <= e.height as f64 + 2.0
 }
 
 // The lines that can be a side between the lines `i` and `j`.
@@ -994,7 +994,7 @@ function crossing(e: Edges, tracks: [Track], i: i32, j: i32): Cross[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `best`, or the page of the lines `i` and `j` as opposite sides, and `u`
@@ -1023,7 +1023,7 @@ function better(e: Edges, tracks: [Track], planes: [vision.Gray], i: i32, j: i32
   if score * white * white <= best.score {
     return best;
   }
-  return Candidate { corners: c, score: score * white * white };
+  Candidate { corners: c, score: score * white * white }
 }
 
 // The best page of the lines when an object can hide a part of a side, or
@@ -1054,7 +1054,7 @@ function hidden_page(e: Edges, found: [Line], planes: [vision.Gray]): Option[(f6
   if best.score == 0.0 {
     return None;
   }
-  return Some(best.corners);
+  Some(best.corners)
 }
 ```
 
@@ -1082,7 +1082,7 @@ function ordered(c: [(f64, f64)], k: f64, width: i32, height: i32): (f64, f64)[]
     let (x, y) = c[(first + n * step) % 4];
     out = out.append(((x * k).max(0.0).min(width as f64), (y * k).max(0.0).min(height as f64)));
   }
-  return out;
+  out
 }
 
 // The chroma plane `c` at the size of a reduced picture of `width` by
@@ -1109,7 +1109,7 @@ function chroma_small(c: vision.Gray, width: i32, height: i32, k: i32): vision.G
       out = out.with(y * width + x, (sum / ((y1 - y0) * (x1 - x0))) as u8);
     }
   }
-  return vision.Gray { width: width, height: height, pixels: out };
+  vision.Gray { width: width, height: height, pixels: out }
 }
 
 // The pixels of the chroma plane `n` of `chroma`, or none for a grey picture.
@@ -1117,7 +1117,7 @@ function chroma_pixels(chroma: [vision.Gray], n: i32): u8[] {
   if chroma.len() == 0 {
     return [];
   }
-  return chroma[n].pixels;
+  chroma[n].pixels
 }
 
 // The corners of a page with hidden sides in the reduced picture `luma`, with
@@ -1128,7 +1128,7 @@ function second_search(luma: vision.Gray, chroma: [vision.Gray]): Option[(f64, f
   for c in chroma {
     planes = planes.append(c);
   }
-  return hidden_page(e, lines(e, MANY, luma.width.min(luma.height) / 12), planes);
+  hidden_page(e, lines(e, MANY, luma.width.min(luma.height) / 12), planes)
 }
 
 // The page in the luma picture `g`. `chroma` has the two chroma planes of
@@ -1154,17 +1154,17 @@ function page_in(g: vision.Gray, chroma: [vision.Gray]): Option[Quad] {
   let Some(corners) = found else {
     return None;
   };
-  return Some(Quad { corners: ordered(corners, k as f64, g.width, g.height) });
+  Some(Quad { corners: ordered(corners, k as f64, g.width, g.height) })
 }
 
 // The page of a document in the picture, or `None`.
 pub function find(g: vision.Gray): Option[Quad] {
-  return page_in(g, []);
+  page_in(g, [])
 }
 
 // Whether the plane `c` has one pixel for each 2 by 2 pixels of `g`.
 function half_of(c: vision.Gray, g: vision.Gray): bool {
-  return c.width == (g.width + 1) / 2 && c.height == (g.height + 1) / 2 || c.width == g.width / 2 && c.height == g.height / 2;
+  c.width == (g.width + 1) / 2 && c.height == (g.height + 1) / 2 || c.width == g.width / 2 && c.height == g.height / 2
 }
 
 // The page of a document in a picture with color: the luma `y` and the
@@ -1175,7 +1175,7 @@ pub function find_color(y: vision.Gray, cb: vision.Gray, cr: vision.Gray): Optio
   if !half_of(cb, y) || !half_of(cr, y) {
     return None;
   }
-  return page_in(y, [cb, cr]);
+  page_in(y, [cb, cr])
 }
 ```
 
@@ -1210,7 +1210,7 @@ function mix(g: vision.Gray, px: i32, py: i32): u8 {
   let below = ((py >> 8) + 1).min(g.height - 1) * g.width;
   let top = g.pixels[above + x0] as i32 * (256 - tx) + g.pixels[above + x1] as i32 * tx + 128 >> 8;
   let bottom = g.pixels[below + x0] as i32 * (256 - tx) + g.pixels[below + x1] as i32 * tx + 128 >> 8;
-  return (top * (256 - ty) + bottom * ty + 128 >> 8) as u8;
+  (top * (256 - ty) + bottom * ty + 128 >> 8) as u8
 }
 
 // The numbers 0 to 7, as 8 lanes of 16 bits.
@@ -1219,7 +1219,7 @@ function counts(): u8[] {
   for k in 0..8 {
     out = out.with(k * 2, k as u8);
   }
-  return out;
+  out
 }
 
 // The 8 pixels of a row and then the 8 pixels to their right, each mixed
@@ -1227,20 +1227,20 @@ function counts(): u8[] {
 // and `left` is 256 minus it.
 @inline
 function mixed(pairs: u8x16, left: u16x8, right: u16x8): u16x8 {
-  return simd.shr_u16x8(simd.widen_lo_u8x16(pairs) * left + simd.widen_hi_u8x16(pairs) * right + simd.splat_u16x8(128), 8);
+  simd.shr_u16x8(simd.widen_lo_u8x16(pairs) * left + simd.widen_hi_u8x16(pairs) * right + simd.splat_u16x8(128), 8)
 }
 
 // The 16 bytes of the picture from `from`, at the places of `at`.
 @inline
 function picked(g: vision.Gray, from: i32, at: u8x16): u8x16 {
-  return simd.swizzle_u8x16(simd.load_u8x16(g.pixels, from), at);
+  simd.swizzle_u8x16(simd.load_u8x16(g.pixels, from), at)
 }
 
 // The lane `k` of `m`, in the byte `k` and in the byte `k + 8`. Each lane
 // is below 256.
 @inline
 function twice(m: u16x8): u8x16 {
-  return simd.narrow_u16x8(m, m);
+  simd.narrow_u16x8(m, m)
 }
 
 // 8 pixels of a row of the flat picture, as lanes of 16 bits. The pixel `k`
@@ -1283,7 +1283,7 @@ function eight(g: vision.Gray, rx: u16x8, ry: u16x8, x: i32, y: i32, ex: i32, ey
   let right = simd.and_u16x8(simd.shr_u16x8(px, 4), part);
   let left = simd.splat_u16x8(256) - right;
   let down = simd.and_u16x8(simd.shr_u16x8(py, 4), part);
-  return simd.shr_u16x8(mixed(top, left, right) * (simd.splat_u16x8(256) - down) + mixed(bottom, left, right) * down + simd.splat_u16x8(128), 8);
+  simd.shr_u16x8(mixed(top, left, right) * (simd.splat_u16x8(256) - down) + mixed(bottom, left, right) * down + simd.splat_u16x8(128), 8)
 }
 
 // A span has 2 to this power pixels at most.
@@ -1309,14 +1309,14 @@ struct Row { sx: f64, sy: f64, sw: f64, ax: f64, ay: f64, aw: f64 }
 function (r: Row) place(x: i32): (i64, i64) {
   let fx = x as f64;
   let scale = 65536.0 / (r.sw + r.aw * fx);
-  return (((r.sx + r.ax * fx) * scale - 32767.5) as i64, ((r.sy + r.ay * fx) * scale - 32767.5) as i64);
+  (((r.sx + r.ax * fx) * scale - 32767.5) as i64, ((r.sy + r.ay * fx) * scale - 32767.5) as i64)
 }
 
 // The position that the pixel `x` of the row shows, at most FAR from the
 // first pixel.
 function (r: Row) at(x: i32): (i64, i64) {
   let (px, py) = r.place(x);
-  return (px.max(-FAR).min(FAR), py.max(-FAR).min(FAR));
+  (px.max(-FAR).min(FAR), py.max(-FAR).min(FAR))
 }
 
 // The limits of the positions of a row, in parts of 1/65536 of a pixel. No
@@ -1341,7 +1341,7 @@ function (r: Row) limits(width: i32): Option[Limits] {
   let across = (r.ay * r.sw - r.sy * r.aw).abs() * scale;
   let turn = r.aw.abs() / least;
   let bend = 2.0 * turn * along.max(across);
-  return Some(Limits { along: along, across: across, bend: bend, twist: 3.0 * turn * bend });
+  Some(Limits { along: along, across: across, bend: bend, twist: 3.0 * turn * bend })
 }
 
 // The spans of the row have 2 to this power pixels: the largest power, at
@@ -1357,7 +1357,7 @@ function (l: Limits) span(): i32 {
     far /= 4.0;
     power -= 1;
   }
-  return power;
+  power
 }
 
 // True when curved spans of 64 pixels are near to the true positions. A
@@ -1365,7 +1365,7 @@ function (l: Limits) span(): i32 {
 // of its middle, as straight parts of 16 pixels. The parabola is at most
 // n^3 / 124 times the third derivative from the true position.
 function (l: Limits) curved(): bool {
-  return l.bend * 32.0 + l.twist * 2115.0 <= NEAR;
+  l.bend * 32.0 + l.twist * 2115.0 <= NEAR
 }
 
 // `out` with `n` pixels from `to`, one pixel at a time. The first pixel
@@ -1382,7 +1382,7 @@ function one_by_one(own out: u8[], g: vision.Gray, to: i32, n: i32, x: i64, y: i
     ax += dx;
     ay += dy;
   }
-  return out;
+  out
 }
 
 // The largest step along a row of the picture for which `eight` reads its
@@ -1405,7 +1405,7 @@ function (r: Row) calm(l: Limits, g: vision.Gray, width: i32): bool {
   let (dx, dy) = r.at(width);
   let right = (g.width - 18) as i64 << 16i64;
   let bottom = (g.height - 5) as i64 << 16i64;
-  return ax.min(dx) >= 65536i64 && ay.min(dy) >= 65536i64 && ax.max(dx) < right && ay.max(dy) < bottom;
+  ax.min(dx) >= 65536i64 && ay.min(dy) >= 65536i64 && ax.max(dx) < right && ay.max(dy) < bottom
 }
 
 // `out` with 16 pixels of a calm row, from `to`. The first pixel shows the
@@ -1422,7 +1422,7 @@ function sixteen(own out: u8[], g: vision.Gray, count: u16x8, to: i32, x: i64, y
   let ey = 7 * sy;
   let low = eight(g, rx, ry, (x >> 4i64) as i32, (y >> 4i64) as i32, ex, ey);
   let high = eight(g, rx, ry, (x + (dx >> 1i64) >> 4i64) as i32, (y + (dy >> 1i64) >> 4i64) as i32, ex, ey);
-  return simd.with_u8x16(out, to, simd.narrow_u16x8(low, high));
+  simd.with_u8x16(out, to, simd.narrow_u16x8(low, high))
 }
 
 // `out` with the pixels of a calm row, which starts at `to`. The straight
@@ -1460,7 +1460,7 @@ function calm_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, w
     out = sixteen(out, g, count, to + from, fx, fy, ex - fx, ey - fy);
     x += 16;
   }
-  return out;
+  out
 }
 
 // `out` with the pixels of one row, which starts at `to`. `steps` is
@@ -1487,13 +1487,13 @@ function flat_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, w
     py = qy;
     x += n;
   }
-  return out;
+  out
 }
 
 // The row `y` of the flat picture that the transform `t` makes.
 function row_of(t: vision.Transform, y: i32): Row {
   let fy = y as f64 + 0.5;
-  return Row { sx: t.a * 0.5 + t.b * fy + t.c, sy: t.d * 0.5 + t.e * fy + t.f, sw: t.g * 0.5 + t.h * fy + t.i, ax: t.a, ay: t.d, aw: t.g };
+  Row { sx: t.a * 0.5 + t.b * fy + t.c, sy: t.d * 0.5 + t.e * fy + t.f, sw: t.g * 0.5 + t.h * fy + t.i, ax: t.a, ay: t.d, aw: t.g }
 }
 
 // The pixels of the flat picture of `width` by `height` pixels that the
@@ -1504,7 +1504,7 @@ function flat_rows(g: vision.Gray, t: vision.Transform, width: i32, height: i32)
   for y in 0..height {
     out = flat_row(out, g, steps, row_of(t, y), y * width, width);
   }
-  return out;
+  out
 }
 
 // The transform from a rectangle of `width` by `height` to the corners
@@ -1512,13 +1512,13 @@ function flat_rows(g: vision.Gray, t: vision.Transform, width: i32, height: i32)
 function onto(width: i32, height: i32, a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)): Option[vision.Transform] {
   let w = width as f64;
   let h = height as f64;
-  return vision.quad_to_quad([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], [a, b, c, d]);
+  vision.quad_to_quad([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], [a, b, c, d])
 }
 
 // True when the row in the middle of the flat picture is calm.
 function calm_middle(g: vision.Gray, t: vision.Transform, width: i32, height: i32): bool {
   let r = row_of(t, height / 2);
-  return match r.limits(width) { Some(l) => r.calm(l, g, width), None => false };
+  match r.limits(width) { Some(l) => r.calm(l, g, width), None => false }
 }
 
 // The columns of a picture as rows. `from` has `height` rows of `width`
@@ -1537,7 +1537,7 @@ function columns(from: [u8], width: i32, height: i32): u8[] {
     }
     top = rows;
   }
-  return out;
+  out
 }
 
 // A picture of `width` by `height` pixels in which the page `q` of the
@@ -1558,7 +1558,7 @@ pub function flatten(g: vision.Gray, q: Quad, width: i32, height: i32): Option[v
     let made = flat_rows(g, across, height, width);
     return Some(vision.Gray { width: width, height: height, pixels: columns(made, height, width) });
   }
-  return Some(vision.Gray { width: width, height: height, pixels: flat_rows(g, t, width, height) });
+  Some(vision.Gray { width: width, height: height, pixels: flat_rows(g, t, width, height) })
 }
 ```
 
@@ -1593,7 +1593,7 @@ function paper_of(g: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
     level -= 1;
     sum += seen[level];
   }
-  return level;
+  level
 }
 
 // The cell at (x, y) of a grid times `part` / 64, or 0 for a cell outside
@@ -1602,7 +1602,7 @@ function part_of(grid: [i32], across: i32, down: i32, x: i32, y: i32, part: i32)
   if x < 0 || x >= across || y < 0 || y >= down {
     return 0;
   }
-  return grid[y * across + x] * part / 64;
+  grid[y * across + x] * part / 64
 }
 
 // The grid with no cell below 7/8 of a cell adjacent to it. `step` is 1
@@ -1618,7 +1618,7 @@ function slow(own grid: i32[], across: i32, down: i32, step: i32): i32[] {
     let corner = part_of(grid, across, down, x - step, y - step, 53).max(part_of(grid, across, down, x + step, y - step, 53));
     grid = grid.with(at, grid[at].max(side).max(corner));
   }
-  return grid;
+  grid
 }
 
 // For each pixel of a row or of a column, the block whose middle is before
@@ -1632,13 +1632,13 @@ function places(length: i32, block: i32, cells: i32): (i32[], i32[]) {
     first = first.with(p, (at / 256).min((cells - 2).max(0)));
     part = part.with(p, at - first[p] * 256);
   }
-  return (first, part);
+  (first, part)
 }
 
 // The number that makes paper of the brightness `paper` white, in parts of
 // 1/256. It is below 128 times.
 function gain_of(paper: i32): i32 {
-  return ((65280 + paper.max(1) - 1) / paper.max(1)).min(32767);
+  ((65280 + paper.max(1) - 1) / paper.max(1)).min(32767)
 }
 
 // For each row of blocks, the gain at each pixel of a row through the
@@ -1656,7 +1656,7 @@ function gain_lines(gains: [i32], across: i32, down: i32, column: [i32], part: [
       lines = lines.with(at + 1, (gain >> 8) as u8);
     }
   }
-  return lines;
+  lines
 }
 
 // The gains of 8 pixels between two lines of gains. `above` and `below`
@@ -1667,26 +1667,26 @@ function gains_between(above: u16x8, below: u16x8, part: i32): u16x8 {
   let near = simd.splat_u16x8(256 - part);
   let far = simd.splat_u16x8(part);
   let whole = simd.shr_u16x8(above, 8) * near + simd.shr_u16x8(below, 8) * far;
-  return whole + simd.shr_u16x8(simd.and_u16x8(above, low) * near + simd.and_u16x8(below, low) * far + low, 8);
+  whole + simd.shr_u16x8(simd.and_u16x8(above, low) * near + simd.and_u16x8(below, low) * far + low, 8)
 }
 
 // 8 pixels times their gains. A product above 255 is in the limits of a
 // lane of `u8x16` after `simd.narrow_u16x8`.
 function gained(pixels: u16x8, gains: u16x8): u16x8 {
   let part = pixels * simd.and_u16x8(gains, simd.splat_u16x8(255)) + simd.splat_u16x8(128);
-  return pixels * simd.shr_u16x8(gains, 8) + simd.shr_u16x8(part, 8);
+  pixels * simd.shr_u16x8(gains, 8) + simd.shr_u16x8(part, 8)
 }
 
 // One pixel times its gain between two lines, as `gains_between` and
 // `gained` calculate it.
 function gained_one(pixel: i32, above: i32, below: i32, part: i32): u8 {
   let gain = (above >> 8) * (256 - part) + (below >> 8) * part + ((above & 255) * (256 - part) + (below & 255) * part + 255 >> 8);
-  return (pixel * (gain >> 8) + (pixel * (gain & 255) + 128 >> 8)).min(255) as u8;
+  (pixel * (gain >> 8) + (pixel * (gain & 255) + 128 >> 8)).min(255) as u8
 }
 
 // The gain of two bytes at `at` of the lines.
 function gain_at(lines: [u8], at: i32): i32 {
-  return lines[at] as i32 | lines[at + 1] as i32 << 8;
+  lines[at] as i32 | lines[at + 1] as i32 << 8
 }
 
 // `out` with one row of the clean picture. The row starts at `at` of the
@@ -1704,7 +1704,7 @@ function clean_row(own out: u8[], g: vision.Gray, lines: [u8], at: i32, above: i
     out = out.with(at + x, gained_one(g.pixels[at + x] as i32, gain_at(lines, above + x * 2), gain_at(lines, below + x * 2), part));
     x += 1;
   }
-  return out;
+  out
 }
 
 // The first and the end of the pixels of a block along one dimension, in
@@ -1713,7 +1713,7 @@ function clean_row(own out: u8[], g: vision.Gray, lines: [u8], at: i32, above: i
 // more in the picture.
 function along(from: i32, block: i32, k: i32, length: i32): (i32, i32) {
   let first = (from / k).min(length - 1);
-  return (first, ((from + block) / k).min(length).max(first + 1));
+  (first, ((from + block) / k).min(length).max(first + 1))
 }
 
 // The brightness of the paper in each block of the picture. A picture of
@@ -1730,7 +1730,7 @@ function papers(g: vision.Gray, block: i32, across: i32, down: i32): i32[] {
       grid = grid.with(by * across + bx, paper_of(from, x0, y0, x1, y1));
     }
   }
-  return grid;
+  grid
 }
 
 // The blocks of a picture: the side of a block in pixels, and the number
@@ -1739,13 +1739,13 @@ struct Blocks { block: i32, across: i32, down: i32 }
 
 function blocks_of(width: i32, height: i32): Blocks {
   let block = (width.max(height) / 48).max(8);
-  return Blocks { block: block, across: (width + block - 1) / block, down: (height + block - 1) / block };
+  Blocks { block: block, across: (width + block - 1) / block, down: (height + block - 1) / block }
 }
 
 // The grid with no cell below 7/8 of a cell adjacent to it, in each
 // direction.
 function slow_each_way(own grid: i32[], b: Blocks): i32[] {
-  return slow(slow(grid, b.across, b.down, 1), b.across, b.down, -1);
+  slow(slow(grid, b.across, b.down, 1), b.across, b.down, -1)
 }
 
 // The picture with each pixel times its gain. `papers` has the brightness
@@ -1760,13 +1760,13 @@ function with_white(g: vision.Gray, papers: i32[], b: Blocks): vision.Gray {
     let below = (row[y] + 1).min(b.down - 1);
     out = clean_row(out, g, lines, y * g.width, row[y] * g.width * 2, below * g.width * 2, row_part[y]);
   }
-  return vision.Gray { width: g.width, height: g.height, pixels: out };
+  vision.Gray { width: g.width, height: g.height, pixels: out }
 }
 
 // The picture with white paper: no shadow and no gradient of light.
 pub function clean(g: vision.Gray): vision.Gray {
   let b = blocks_of(g.width, g.height);
-  return with_white(g, slow_each_way(papers(g, b.block, b.across, b.down), b), b);
+  with_white(g, slow_each_way(papers(g, b.block, b.across, b.down), b), b)
 }
 ```
 
@@ -1799,7 +1799,7 @@ function cast_of(plane: [i32], green: [i32], slowed: [i32]): i32 {
     cast += 1;
     below += seen[cast];
   }
-  return if count == 0 { 256 } else { cast.max(1) };
+  if count == 0 { 256 } else { cast.max(1) }
 }
 
 // The color picture with white paper: no shadow, no gradient of light and
@@ -1810,10 +1810,10 @@ pub function clean_color(c: vision.Color): vision.Color {
   let slowed = slow_each_way(green.clone(), b);
   let red = cast_of(papers(c.red, b.block, b.across, b.down), green, slowed);
   let blue = cast_of(papers(c.blue, b.block, b.across, b.down), green, slowed);
-  return vision.Color {
+  vision.Color {
     red: with_white(c.red, slowed.map((paper: i32): i32 => paper * red / 256), b),
     green: with_white(c.green, slowed, b),
     blue: with_white(c.blue, slowed.map((paper: i32): i32 => paper * blue / 256), b),
-  };
+  }
 }
 ```

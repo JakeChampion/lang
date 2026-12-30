@@ -6,15 +6,15 @@ import "std/option";
 pub struct MediaCodecList { ref: usize }
 
 pub function (x: MediaCodecList) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaCodecList) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaCodecList) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub const MEDIA_CODEC_LIST_REGULAR_CODECS: i32 = 0;
@@ -31,7 +31,7 @@ pub function media_codec_list_class(e: jni.Env): Result[MediaCodecListClass, jni
   jni.check_lookup(e, held)?;
   let id_get_codec_infos = jni.get_method_id(e, class, "getCodecInfos", "()[Landroid/media/MediaCodecInfo;");
   jni.check_lookup(e, held)?;
-  return Ok(MediaCodecListClass { class: held, id_new: id_new, id_get_codec_infos: id_get_codec_infos });
+  Ok(MediaCodecListClass { class: held, id_new: id_new, id_get_codec_infos: id_get_codec_infos })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -46,7 +46,7 @@ pub function (c: MediaCodecListClass) new(e: jni.Env, a0: i32): Result[MediaCode
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaCodecList { ref: got });
+  Ok(MediaCodecList { ref: got })
 }
 
 // android.media.MediaCodecList.getCodecInfos()[Landroid/media/MediaCodecInfo;
@@ -55,22 +55,22 @@ pub function (c: MediaCodecListClass) get_codec_infos(e: jni.Env, self: MediaCod
   let got = jni.invoke(e, 0, self.ref, c.id_get_codec_infos, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.media.MediaCodecInfo.
 pub struct MediaCodecInfo { ref: usize }
 
 pub function (x: MediaCodecInfo) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaCodecInfo) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaCodecInfo) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.MediaCodecInfo and the IDs of its members.
@@ -93,7 +93,7 @@ pub function media_codec_info_class(e: jni.Env): Result[MediaCodecInfoClass, jni
   let id_is_hardware_accelerated = jni.optional_method_id(e, class, "isHardwareAccelerated", "()Z");
   let id_is_software_only = jni.optional_method_id(e, class, "isSoftwareOnly", "()Z");
   let id_is_vendor = jni.optional_method_id(e, class, "isVendor", "()Z");
-  return Ok(MediaCodecInfoClass { class: held, id_get_capabilities_for_type: id_get_capabilities_for_type, id_get_name: id_get_name, id_get_supported_types: id_get_supported_types, id_is_alias: id_is_alias, id_is_encoder: id_is_encoder, id_is_hardware_accelerated: id_is_hardware_accelerated, id_is_software_only: id_is_software_only, id_is_vendor: id_is_vendor });
+  Ok(MediaCodecInfoClass { class: held, id_get_capabilities_for_type: id_get_capabilities_for_type, id_get_name: id_get_name, id_get_supported_types: id_get_supported_types, id_is_alias: id_is_alias, id_is_encoder: id_is_encoder, id_is_hardware_accelerated: id_is_hardware_accelerated, id_is_software_only: id_is_software_only, id_is_vendor: id_is_vendor })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -110,7 +110,7 @@ pub function (c: MediaCodecInfoClass) get_capabilities_for_type(e: jni.Env, self
   let got = jni.invoke(e, 0, self.ref, c.id_get_capabilities_for_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaCodecInfo_CodecCapabilities { ref: got });
+  Ok(MediaCodecInfo_CodecCapabilities { ref: got })
 }
 
 // android.media.MediaCodecInfo.getName()Ljava/lang/String;
@@ -121,7 +121,7 @@ pub function (c: MediaCodecInfoClass) get_name(e: jni.Env, self: MediaCodecInfo)
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // android.media.MediaCodecInfo.getSupportedTypes()[Ljava/lang/String;
@@ -130,12 +130,12 @@ pub function (c: MediaCodecInfoClass) get_supported_types(e: jni.Env, self: Medi
   let got = jni.invoke(e, 0, self.ref, c.id_get_supported_types, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // False when the device does not have the member of `is_alias`.
 pub function (c: MediaCodecInfoClass) has_is_alias(): bool {
-  return c.id_is_alias.is_some();
+  c.id_is_alias.is_some()
 }
 
 // android.media.MediaCodecInfo.isAlias()Z
@@ -147,7 +147,7 @@ pub function (c: MediaCodecInfoClass) is_alias(e: jni.Env, self: MediaCodecInfo)
   let got = jni.invoke(e, 1, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.media.MediaCodecInfo.isEncoder()Z
@@ -156,12 +156,12 @@ pub function (c: MediaCodecInfoClass) is_encoder(e: jni.Env, self: MediaCodecInf
   let got = jni.invoke(e, 1, self.ref, c.id_is_encoder, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // False when the device does not have the member of `is_hardware_accelerated`.
 pub function (c: MediaCodecInfoClass) has_is_hardware_accelerated(): bool {
-  return c.id_is_hardware_accelerated.is_some();
+  c.id_is_hardware_accelerated.is_some()
 }
 
 // android.media.MediaCodecInfo.isHardwareAccelerated()Z
@@ -173,12 +173,12 @@ pub function (c: MediaCodecInfoClass) is_hardware_accelerated(e: jni.Env, self: 
   let got = jni.invoke(e, 1, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // False when the device does not have the member of `is_software_only`.
 pub function (c: MediaCodecInfoClass) has_is_software_only(): bool {
-  return c.id_is_software_only.is_some();
+  c.id_is_software_only.is_some()
 }
 
 // android.media.MediaCodecInfo.isSoftwareOnly()Z
@@ -190,12 +190,12 @@ pub function (c: MediaCodecInfoClass) is_software_only(e: jni.Env, self: MediaCo
   let got = jni.invoke(e, 1, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // False when the device does not have the member of `is_vendor`.
 pub function (c: MediaCodecInfoClass) has_is_vendor(): bool {
-  return c.id_is_vendor.is_some();
+  c.id_is_vendor.is_some()
 }
 
 // android.media.MediaCodecInfo.isVendor()Z
@@ -207,22 +207,22 @@ pub function (c: MediaCodecInfoClass) is_vendor(e: jni.Env, self: MediaCodecInfo
   let got = jni.invoke(e, 1, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A android.media.MediaCodecInfo.CodecCapabilities.
 pub struct MediaCodecInfo_CodecCapabilities { ref: usize }
 
 pub function (x: MediaCodecInfo_CodecCapabilities) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaCodecInfo_CodecCapabilities) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaCodecInfo_CodecCapabilities) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.MediaCodecInfo.CodecCapabilities and the IDs of its members.
@@ -241,7 +241,7 @@ pub function media_codec_info_codec_capabilities_class(e: jni.Env): Result[Media
   jni.check_lookup(e, held)?;
   let id_profile_levels = jni.get_field_id(e, class, "profileLevels", "[Landroid/media/MediaCodecInfo$CodecProfileLevel;");
   jni.check_lookup(e, held)?;
-  return Ok(MediaCodecInfo_CodecCapabilitiesClass { class: held, id_is_feature_supported: id_is_feature_supported, id_is_format_supported: id_is_format_supported, id_color_formats: id_color_formats, id_profile_levels: id_profile_levels });
+  Ok(MediaCodecInfo_CodecCapabilitiesClass { class: held, id_is_feature_supported: id_is_feature_supported, id_is_format_supported: id_is_format_supported, id_color_formats: id_color_formats, id_profile_levels: id_profile_levels })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -258,7 +258,7 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_feature_supported(e: 
   let got = jni.invoke(e, 1, self.ref, c.id_is_feature_supported, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.media.MediaCodecInfo.CodecCapabilities.isFormatSupported(Landroid/media/MediaFormat;)Z
@@ -268,46 +268,46 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_format_supported(e: j
   let got = jni.invoke(e, 1, self.ref, c.id_is_format_supported, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.media.MediaCodecInfo.CodecCapabilities.colorFormats
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) color_formats(e: jni.Env, self: MediaCodecInfo_CodecCapabilities): Result[jni.Object, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_color_formats);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_color_formats(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_color_formats, value.ref);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // android.media.MediaCodecInfo.CodecCapabilities.profileLevels
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) profile_levels(e: jni.Env, self: MediaCodecInfo_CodecCapabilities): Result[jni.Object, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_profile_levels);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 pub function (c: MediaCodecInfo_CodecCapabilitiesClass) set_profile_levels(e: jni.Env, self: MediaCodecInfo_CodecCapabilities, value: jni.Object): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_profile_levels, value.ref);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // A android.media.MediaCodecInfo.CodecProfileLevel.
 pub struct MediaCodecInfo_CodecProfileLevel { ref: usize }
 
 pub function (x: MediaCodecInfo_CodecProfileLevel) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaCodecInfo_CodecProfileLevel) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaCodecInfo_CodecProfileLevel) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.MediaCodecInfo.CodecProfileLevel and the IDs of its members.
@@ -322,7 +322,7 @@ pub function media_codec_info_codec_profile_level_class(e: jni.Env): Result[Medi
   jni.check_lookup(e, held)?;
   let id_profile = jni.get_field_id(e, class, "profile", "I");
   jni.check_lookup(e, held)?;
-  return Ok(MediaCodecInfo_CodecProfileLevelClass { class: held, id_level: id_level, id_profile: id_profile });
+  Ok(MediaCodecInfo_CodecProfileLevelClass { class: held, id_level: id_level, id_profile: id_profile })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -334,39 +334,39 @@ pub function (c: MediaCodecInfo_CodecProfileLevelClass) release(e: jni.Env): () 
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) level(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_level);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_level(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_level, value as usize);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // android.media.MediaCodecInfo.CodecProfileLevel.profile
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) profile(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_profile);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 pub function (c: MediaCodecInfo_CodecProfileLevelClass) set_profile(e: jni.Env, self: MediaCodecInfo_CodecProfileLevel, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_profile, value as usize);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // A android.media.MediaFormat.
 pub struct MediaFormat { ref: usize }
 
 pub function (x: MediaFormat) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaFormat) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaFormat) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.MediaFormat and the IDs of its members.
@@ -383,7 +383,7 @@ pub function media_format_class(e: jni.Env): Result[MediaFormatClass, jni.JavaEr
   jni.check_lookup(e, held)?;
   let id_set_integer = jni.get_method_id(e, class, "setInteger", "(Ljava/lang/String;I)V");
   jni.check_lookup(e, held)?;
-  return Ok(MediaFormatClass { class: held, id_create_audio_format: id_create_audio_format, id_create_video_format: id_create_video_format, id_set_integer: id_set_integer });
+  Ok(MediaFormatClass { class: held, id_create_audio_format: id_create_audio_format, id_create_video_format: id_create_video_format, id_set_integer: id_set_integer })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -402,7 +402,7 @@ pub function (c: MediaFormatClass) create_audio_format(e: jni.Env, a0: string, a
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_audio_format, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaFormat { ref: got });
+  Ok(MediaFormat { ref: got })
 }
 
 // android.media.MediaFormat.createVideoFormat(Ljava/lang/String;II)Landroid/media/MediaFormat;
@@ -416,7 +416,7 @@ pub function (c: MediaFormatClass) create_video_format(e: jni.Env, a0: string, a
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_video_format, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaFormat { ref: got });
+  Ok(MediaFormat { ref: got })
 }
 
 // android.media.MediaFormat.setInteger(Ljava/lang/String;I)V
@@ -429,7 +429,7 @@ pub function (c: MediaFormatClass) set_integer(e: jni.Env, self: MediaFormat, a0
   jni.invoke(e, 9, self.ref, c.id_set_integer, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // The struct of IDs of each class of this module.
@@ -442,7 +442,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -460,7 +460,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let media_codec_info_codec_profile_level = deleted_on_error(e, media_codec_info_codec_profile_level_class(e), made)?;
   made = made.append(media_codec_info_codec_profile_level.class);
   let media_format = deleted_on_error(e, media_format_class(e), made)?;
-  return Ok(Classes { media_codec_list: media_codec_list, media_codec_info: media_codec_info, media_codec_info_codec_capabilities: media_codec_info_codec_capabilities, media_codec_info_codec_profile_level: media_codec_info_codec_profile_level, media_format: media_format });
+  Ok(Classes { media_codec_list: media_codec_list, media_codec_info: media_codec_info, media_codec_info_codec_capabilities: media_codec_info_codec_capabilities, media_codec_info_codec_profile_level: media_codec_info_codec_profile_level, media_format: media_format })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

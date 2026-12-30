@@ -21,7 +21,7 @@ function count_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 struct Tally { elements: i32, declarations: i32 }
@@ -34,12 +34,12 @@ function walked(st: css.Styler, d: xml.Document, path: i32[], t: Tally): Tally {
   for c in d.elements(node) {
     out = walked(st, d, path.append(c), out);
   }
-  return out;
+  out
 }
 
 // The least of `old` and `new`, or `new` for the first run.
 function least(run: i32, old: i64, new: i64): i64 {
-  return if run == 0 { new } else { old.min(new) };
+  if run == 0 { new } else { old.min(new) }
 }
 
 function main(): i32 {
@@ -79,5 +79,5 @@ function main(): i32 {
     pass = least(run, pass, done - end);
   }
   print("ok " + t.elements.to_string() + " " + t.declarations.to_string() + " " + whole.to_string() + " " + style.to_string() + " " + whole_pass.to_string() + " " + pass.to_string());
-  return 0;
+  0
 }

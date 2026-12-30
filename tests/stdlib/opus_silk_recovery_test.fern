@@ -71,11 +71,11 @@ function references(): test.TestOutcome {
       index += 1;
     }
   }
-  return test.assert_eq(index, 600);
+  test.assert_eq(index, 600)
 }
 
 function main(): i32 {
   let runner = test.new("SILK loss and recovery against libopus");
   runner = runner.it("600 received and lost packets with rate and channel changes", references);
-  return runner.finish();
+  runner.finish()
 }

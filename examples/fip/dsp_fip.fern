@@ -6,7 +6,7 @@ pub fip function gain(own g: dsp_core.Graph, input: f64[], count: i32): dsp_core
     g = dsp_core.Graph { ...g, work: g.work.with(i, input[i] * 1.5) };
     i += 1;
   }
-  return g;
+  g
 }
 
 pub fip function filter(own g: dsp_core.Graph, count: i32): dsp_core.Graph {
@@ -18,7 +18,7 @@ pub fip function filter(own g: dsp_core.Graph, count: i32): dsp_core.Graph {
     g = dsp_core.Graph { ...g, previous2: g.previous, previous: x };
     i += 1;
   }
-  return g;
+  g
 }
 
 pub fip function delay(own g: dsp_core.Graph, count: i32): dsp_core.Graph {
@@ -35,7 +35,7 @@ pub fip function delay(own g: dsp_core.Graph, count: i32): dsp_core.Graph {
     g = dsp_core.Graph { ...g, cursor: cursor };
     i += 1;
   }
-  return g;
+  g
 }
 
 pub fip function mix(own g: dsp_core.Graph, count: i32): dsp_core.Graph {
@@ -45,7 +45,7 @@ pub fip function mix(own g: dsp_core.Graph, count: i32): dsp_core.Graph {
     g = dsp_core.Graph { ...g, output: g.output.with(i, value) };
     i += 1;
   }
-  return g;
+  g
 }
 
 pub fip function limit(own g: dsp_core.Graph, count: i32): dsp_core.Graph {
@@ -55,7 +55,7 @@ pub fip function limit(own g: dsp_core.Graph, count: i32): dsp_core.Graph {
     g = dsp_core.Graph { ...g, output: g.output.with(i, value) };
     i += 1;
   }
-  return g;
+  g
 }
 
 pub fip function process(own g: dsp_core.Graph, input: f64[], count: i32): dsp_core.Graph {
@@ -67,5 +67,5 @@ pub fip function process(own g: dsp_core.Graph, input: f64[], count: i32): dsp_c
   g = delay(g, count);
   g = mix(g, count);
   g = limit(g, count);
-  return dsp_core.Graph { ...g, samples: g.samples + count as i64, output_count: count, refused: false };
+  dsp_core.Graph { ...g, samples: g.samples + count as i64, output_count: count, refused: false }
 }

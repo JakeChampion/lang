@@ -29,25 +29,25 @@ pub const SKY_TOP: f64 = 0.445;
 pub struct Palette { paper: i32, ink: i32, ink_soft: i32, ink_faded: i32, dialog: i32, dialog_text: i32, dialog_soft: i32 }
 
 pub function palette(): Palette {
-  return Palette { paper: draw.rgb(8, 9, 12), ink: draw.rgb(240, 230, 215), ink_soft: draw.rgb(168, 154, 136), ink_faded: draw.rgba(240, 230, 215, 102), dialog: draw.rgb(43, 40, 37), dialog_text: draw.rgb(236, 230, 224), dialog_soft: draw.rgb(190, 182, 172) };
+  Palette { paper: draw.rgb(8, 9, 12), ink: draw.rgb(240, 230, 215), ink_soft: draw.rgb(168, 154, 136), ink_faded: draw.rgba(240, 230, 215, 102), dialog: draw.rgb(43, 40, 37), dialog_text: draw.rgb(236, 230, 224), dialog_soft: draw.rgb(190, 182, 172) }
 }
 
 pub function ridge(): i32 {
-  return draw.rgb(227, 180, 0);
+  draw.rgb(227, 180, 0)
 }
 
 pub function night(): i32 {
-  return draw.rgb(23, 50, 58);
+  draw.rgb(23, 50, 58)
 }
 
 pub function cream(): i32 {
-  return draw.rgb(255, 244, 230);
+  draw.rgb(255, 244, 230)
 }
 
 // The shade over the wallpaper of the system: black at 60%. The ink on it
 // has a contrast of 4.5 to 1 or more on each wallpaper.
 pub function scrim(): i32 {
-  return draw.rgba(0, 0, 0, 153);
+  draw.rgba(0, 0, 0, 153)
 }
 
 // --- metrics
@@ -58,7 +58,7 @@ pub function scrim(): i32 {
 pub struct Metrics { w: i32, h: i32, d: f64, top: i32, bottom: i32, pal: Palette }
 
 pub function dp(m: Metrics, v: f64): i32 {
-  return (v * m.d).round() as i32;
+  (v * m.d).round() as i32
 }
 
 // --- the wallpaper
@@ -69,7 +69,7 @@ pub function wallpaper_layer(img: draw.Image): draw.Frame {
   if f.width > 0 {
     f.image(0, 0, img.width, img.height, img);
   }
-  return f;
+  f
 }
 
 // These limits set the color range for the transition from the sky to the ridge.
@@ -97,7 +97,7 @@ pub function darken_wallpaper(img: draw.Image): draw.Image {
       px = px.with(k + ch, (dimmed + (sky - dimmed) * weight / blend).max(0) as u8);
     }
   }
-  return draw.Image { ...img, pixels: px };
+  draw.Image { ...img, pixels: px }
 }
 
 // Decode the wallpaper, scale it to width `w`, and apply the dark colors.
@@ -158,11 +158,11 @@ pub function background(v: View): i32 {
   if v.system_wall && v.layer == HOME {
     return scrim();
   }
-  return v.m.pal.paper;
+  v.m.pal.paper
 }
 
 pub function no_pause(): Pause {
-  return Pause { title: "", lines: [], open: "", ready: false, breath: 0.0 };
+  Pause { title: "", lines: [], open: "", ready: false, breath: 0.0 }
 }
 
 // --- nodes
@@ -173,43 +173,43 @@ pub function no_pause(): Pause {
 // Custom paint, with a key that names its pixels.
 
 function node(x: i32, y: i32, w: i32, h: i32, paint: scene.Paint): scene.Node {
-  return scene.node(x, y, w, h, paint);
+  scene.node(x, y, w, h, paint)
 }
 
 function fill(x: i32, y: i32, w: i32, h: i32, color: i32, r: i32): scene.Node {
-  return node(x, y, w, h, scene.Fill(color, r));
+  node(x, y, w, h, scene.Fill(color, r))
 }
 
 function label(f: face.Fonts, x: i32, y: i32, s: string, px: i32, weight: i32, color: i32): scene.Node {
-  return node(x, y, face.width(f, weight, px, s), face.line(f, weight, px), scene.Label(s, px, weight, 0, color));
+  node(x, y, face.width(f, weight, px, s), face.line(f, weight, px), scene.Label(s, px, weight, 0, color))
 }
 
 function tap(n: scene.Node, act: string): scene.Node {
-  return scene.Node { ...n, tap: scene.Action { name: act, arg: 0 } };
+  scene.Node { ...n, tap: scene.Action { name: act, arg: 0 } }
 }
 
 function held(n: scene.Node, act: string, long: string): scene.Node {
-  return scene.Node { ...n, tap: scene.Action { name: act, arg: 0 }, long: scene.Action { name: long, arg: 0 } };
+  scene.Node { ...n, tap: scene.Action { name: act, arg: 0 }, long: scene.Action { name: long, arg: 0 } }
 }
 
 // A node that takes the touches, so they do not go to the nodes below it.
 function barrier(n: scene.Node): scene.Node {
-  return scene.Node { ...n, barrier: true };
+  scene.Node { ...n, barrier: true }
 }
 
 function in_list(n: scene.Node, group: string, c0: i32, c1: i32): scene.Node {
-  return scene.Node { ...n, group: group, clip0: c0, clip1: c1 };
+  scene.Node { ...n, group: group, clip0: c0, clip1: c1 }
 }
 
 // A node that `draw` draws in its box. It can draw `margin` pixels past the
 // box. `key` names the pixels.
 function shape(x: i32, y: i32, w: i32, h: i32, key: string, margin: i32, draw: (draw.Frame, scene.Node) => ()): scene.Node {
-  return node(x, y, w, h, scene.Custom(key, margin, (fr: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => draw(fr, scene.node(bx, by, bw, bh, scene.Blank))));
+  node(x, y, w, h, scene.Custom(key, margin, (fr: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => draw(fr, scene.node(bx, by, bw, bh, scene.Blank))))
 }
 
 // The margin of the shapes: the round ends of their lines go past the box.
 function shape_margin(m: Metrics): i32 {
-  return (8.0 * m.d) as i32;
+  (8.0 * m.d) as i32
 }
 
 function sky_index(sky: paper.Sky): i32 {
@@ -240,7 +240,7 @@ function sky_index(sky: paper.Sky): i32 {
 
 // The key of the colours of `pal`.
 function pal_key(pal: Palette): string {
-  return pal.paper.to_string() + "," + pal.ink.to_string();
+  pal.paper.to_string() + "," + pal.ink.to_string()
 }
 
 // Text with a soft shadow, which an accessibility service reads.
@@ -248,17 +248,17 @@ pub function shadowed(m: Metrics, f: face.Fonts, x: i32, y: i32, w: i32, h: i32,
   let d = m.d;
   let key = "shadow|" + px.to_string() + "|" + weight.to_string() + "|" + color.to_string() + "|" + blur.to_string() + "|" + s;
   let n = shape(x, y, w, h, key, 3 * blur + d.ceil() as i32 + 4, (fr: draw.Frame, b: scene.Node): () => { let c = paint_shadowed(face.new_cache(), fr, f, b, s, px, weight, color, blur, d); });
-  return scene.Node { ...n, say: s };
+  scene.Node { ...n, say: s }
 }
 
 // The wallpaper on the paper colour, on the whole window.
 function wallpaper_node(m: Metrics, wall: draw.Frame): scene.Node {
   let paper_color = m.pal.paper;
   let key = "wall|" + wall.width.to_string() + "x" + wall.height.to_string() + "|" + paper_color.to_string();
-  return shape(0, 0, m.w, m.h, key, 0, (fr: draw.Frame, b: scene.Node): () => {
+  shape(0, 0, m.w, m.h, key, 0, (fr: draw.Frame, b: scene.Node): () => {
     fr.store(b.x, b.y, b.w, b.h, paper_color);
     fr.blit(wall, b.x, b.y + b.h - wall.height);
-  });
+  })
 }
 
 // The wallpaper drawn back over the edge of a list: all of it at the edge
@@ -267,33 +267,33 @@ function fade_node(m: Metrics, wall: draw.Frame, x: i32, y: i32, w: i32, h: i32,
   let paper_color = m.pal.paper;
   let win_h = m.h;
   let key = "fade|" + top.to_string() + "|" + x.to_string() + "," + y.to_string() + "|" + wall.width.to_string() + "x" + wall.height.to_string() + "|" + win_h.to_string() + "|" + paper_color.to_string();
-  return shape(x, y, w, h, key, 0, (fr: draw.Frame, b: scene.Node): () => paint_fade(fr, b, x, y, wall, win_h, top, paper_color));
+  shape(x, y, w, h, key, 0, (fr: draw.Frame, b: scene.Node): () => paint_fade(fr, b, x, y, wall, win_h, top, paper_color))
 }
 
 pub function weather_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, sky: paper.Sky): scene.Node {
   let ink = m.pal.ink;
-  return shape(x, y, w, h, "sky|" + sky_index(sky).to_string() + "|" + ink.to_string(), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_sky(fr, b, sky, ink));
+  shape(x, y, w, h, "sky|" + sky_index(sky).to_string() + "|" + ink.to_string(), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_sky(fr, b, sky, ink))
 }
 
 function gauge_node(m: Metrics, f: face.Fonts, x: i32, y: i32, w: i32, h: i32, now: string, range: string, frac: f64): scene.Node {
   let pal = m.pal;
   let key = "gauge|" + now + "|" + range + "|" + ((frac * 1000.0).round() as i32).to_string() + "|" + pal_key(pal);
-  return shape(x, y, w, h, key, shape_margin(m), (fr: draw.Frame, b: scene.Node): () => { let c = paint_gauge(face.new_cache(), fr, f, b, now, range, frac, pal); });
+  shape(x, y, w, h, key, shape_margin(m), (fr: draw.Frame, b: scene.Node): () => { let c = paint_gauge(face.new_cache(), fr, f, b, now, range, frac, pal); })
 }
 
 function music_node(m: Metrics, x: i32, y: i32, w: i32, h: i32): scene.Node {
   let pal = m.pal;
-  return shape(x, y, w, h, "music|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_music(fr, b, pal));
+  shape(x, y, w, h, "music|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_music(fr, b, pal))
 }
 
 function ridge_node(m: Metrics, x: i32, y: i32, w: i32, h: i32): scene.Node {
   let d = m.d;
-  return shape(x, y, w, h, "ridge", shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_ridge(fr, b, d));
+  shape(x, y, w, h, "ridge", shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_ridge(fr, b, d))
 }
 
 function breath_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, scale: f64): scene.Node {
   let d = m.d;
-  return shape(x, y, w, h, "breath|" + ((scale * 1000.0).round() as i32).to_string(), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_breath(fr, b, scale, d));
+  shape(x, y, w, h, "breath|" + ((scale * 1000.0).round() as i32).to_string(), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_breath(fr, b, scale, d))
 }
 
 // The check box of a row. The app draws the image of such a node again when
@@ -301,7 +301,7 @@ function breath_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, scale: f64): sc
 pub function check_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, on: bool): scene.Node {
   let d = m.d;
   let pal = m.pal;
-  return shape(x, y, w, h, "check|" + on.to_string() + "|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_check(fr, b, on, d, pal));
+  shape(x, y, w, h, "check|" + on.to_string() + "|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_check(fr, b, on, d, pal))
 }
 
 function cat(a: scene.Node[], b: scene.Node[]): scene.Node[] {
@@ -309,7 +309,7 @@ function cat(a: scene.Node[], b: scene.Node[]): scene.Node[] {
   for n in b {
     out = out.append(n);
   }
-  return out;
+  out
 }
 
 // --- the home screen
@@ -320,7 +320,7 @@ pub function clock_px(m: Metrics): i32 {
   if sp > 108.0 {
     sp = 108.0;
   }
-  return dp(m, sp);
+  dp(m, sp)
 }
 
 // The y of the part `part` of the height of the wallpaper, which fills the
@@ -328,26 +328,26 @@ pub function clock_px(m: Metrics): i32 {
 // it is wide.
 pub function wallpaper_y(m: Metrics, ratio: f64, part: f64): i32 {
   let h = m.w as f64 * ratio;
-  return (m.h as f64 - h + part * h) as i32;
+  (m.h as f64 - h + part * h) as i32
 }
 
 pub const WALLPAPER_RATIO: f64 = 2048.0 / 947.0;
 
 function date_y(m: Metrics): i32 {
-  return m.top + dp(m, 40.0);
+  m.top + dp(m, 40.0)
 }
 
 function clock_y(m: Metrics, f: face.Fonts): i32 {
-  return date_y(m) + face.line(f, face.BOLD, dp(m, 21.0)) + dp(m, 2.0);
+  date_y(m) + face.line(f, face.BOLD, dp(m, 21.0)) + dp(m, 2.0)
 }
 
 function row_y(m: Metrics, f: face.Fonts): i32 {
-  return clock_y(m, f) + face.line(f, face.EXTRABOLD, clock_px(m)) + dp(m, 22.0);
+  clock_y(m, f) + face.line(f, face.EXTRABOLD, clock_px(m)) + dp(m, 22.0)
 }
 
 // The height of the weather text: three lines with 3 dp between them.
 function widget_h(m: Metrics, f: face.Fonts): i32 {
-  return face.line(f, face.BOLD, dp(m, 19.0)) + 2 * (face.line(f, face.SEMIBOLD, dp(m, 19.0)) + dp(m, 3.0));
+  face.line(f, face.BOLD, dp(m, 19.0)) + 2 * (face.line(f, face.SEMIBOLD, dp(m, 19.0)) + dp(m, 3.0))
 }
 
 // The bottom of the header: the date, the clock and the widgets.
@@ -356,7 +356,7 @@ pub function header_bottom(m: Metrics, f: face.Fonts): i32 {
   if h < dp(m, 70.0) {
     h = dp(m, 70.0);
   }
-  return row_y(m, f) + h;
+  row_y(m, f) + h
 }
 
 // The top of the list of home apps: in the dark sky under the ridge, below
@@ -367,19 +367,19 @@ pub function favourites_top(m: Metrics, f: face.Fonts): i32 {
   if sky > below {
     return sky;
   }
-  return below;
+  below
 }
 
 pub function favourites_bottom(m: Metrics): i32 {
-  return m.h - m.bottom - dp(m, 16.0);
+  m.h - m.bottom - dp(m, 16.0)
 }
 
 pub function fav_row(m: Metrics, f: face.Fonts): i32 {
-  return face.line(f, face.SEMIBOLD, dp(m, 27.0)) + dp(m, 14.0);
+  face.line(f, face.SEMIBOLD, dp(m, 27.0)) + dp(m, 14.0)
 }
 
 function held_h(m: Metrics, f: face.Fonts): i32 {
-  return face.line(f, face.SEMIBOLD, dp(m, 16.0)) + dp(m, 21.0);
+  face.line(f, face.SEMIBOLD, dp(m, 16.0)) + dp(m, 21.0)
 }
 
 // The height of the content of the list of home apps.
@@ -388,7 +388,7 @@ pub function favourites_height(m: Metrics, f: face.Fonts, v: View): i32 {
   if v.held > 0 {
     h += held_h(m, f);
   }
-  return h;
+  h
 }
 
 pub function fav_scroll_limit(m: Metrics, f: face.Fonts, v: View): i32 {
@@ -397,7 +397,7 @@ pub function fav_scroll_limit(m: Metrics, f: face.Fonts, v: View): i32 {
   if over < 0 {
     return 0;
   }
-  return over;
+  over
 }
 
 function home_base(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
@@ -412,7 +412,7 @@ function home_base(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
   let cw = face.spaced_width(f, face.EXTRABOLD, cpx, -35, v.time);
   ns = ns.append(tap(node((m.w - cw) / 2, clock_y(m, f), cw, face.line(f, face.EXTRABOLD, cpx), Label(v.time, cpx, face.EXTRABOLD, -35, m.pal.ink)), "clock"));
   ns = cat(ns, widgets(m, f, v, row_y(m, f)));
-  return cat(ns, hint(m, f, v));
+  cat(ns, hint(m, f, v))
 }
 
 // The hint of a home screen with no apps on it.
@@ -425,7 +425,7 @@ function hint(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
   let spx = dp(m, 16.0);
   let lh = face.line(f, face.MEDIUM, spx) + dp(m, 4.0);
   let soft = draw.rgba(255, 244, 230, 204);
-  return [shadowed(m, f, x, top + dp(m, 8.0), m.w - 2 * x, lh, "Swipe up for all apps.", spx, face.MEDIUM, soft, dp(m, 6.0)), shadowed(m, f, x, top + dp(m, 8.0) + lh, m.w - 2 * x, lh, "Long-press anywhere to pick home apps.", spx, face.MEDIUM, soft, dp(m, 6.0))];
+  [shadowed(m, f, x, top + dp(m, 8.0), m.w - 2 * x, lh, "Swipe up for all apps.", spx, face.MEDIUM, soft, dp(m, 6.0)), shadowed(m, f, x, top + dp(m, 8.0) + lh, m.w - 2 * x, lh, "Long-press anywhere to pick home apps.", spx, face.MEDIUM, soft, dp(m, 6.0))]
 }
 
 function widgets(m: Metrics, f: face.Fonts, v: View, y: i32): scene.Node[] {
@@ -478,7 +478,7 @@ function widgets(m: Metrics, f: face.Fonts, v: View, y: i32): scene.Node[] {
     }
   }
   ns = ns.append(scene.Node { ...tap(gauge_node(m, f, gx, y + (block_h - dp(m, 70.0)) / 2, gauge, dp(m, 70.0), now, range, frac), "weather"), say: "Weather" });
-  return ns;
+  ns
 }
 
 function favourites(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
@@ -533,29 +533,29 @@ function favourites(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
   if v.fav_scroll < fav_scroll_limit(m, f, v) {
     ns = ns.append(fade_node(m, v.wall, x - dp(m, 12.0), bottom - edge, width + dp(m, 24.0), edge, false));
   }
-  return ns;
+  ns
 }
 
 // --- the app list
 
 pub function search_px(m: Metrics): i32 {
-  return dp(m, 32.0);
+  dp(m, 32.0)
 }
 
 function search_y(m: Metrics): i32 {
-  return m.top + dp(m, 36.0);
+  m.top + dp(m, 36.0)
 }
 
 pub function list_top(m: Metrics, f: face.Fonts): i32 {
-  return search_y(m) + face.line(f, face.EXTRABOLD, search_px(m)) + dp(m, 6.0) + dp(m, 22.0) + dp(m, 4.0);
+  search_y(m) + face.line(f, face.EXTRABOLD, search_px(m)) + dp(m, 6.0) + dp(m, 22.0) + dp(m, 4.0)
 }
 
 pub function list_row(m: Metrics, f: face.Fonts): i32 {
-  return face.line(f, face.SEMIBOLD, dp(m, 25.0)) + dp(m, 22.0);
+  face.line(f, face.SEMIBOLD, dp(m, 25.0)) + dp(m, 22.0)
 }
 
 pub function list_bottom(m: Metrics): i32 {
-  return m.h - m.bottom;
+  m.h - m.bottom
 }
 
 pub function list_scroll_limit(m: Metrics, f: face.Fonts, n: i32): i32 {
@@ -563,7 +563,7 @@ pub function list_scroll_limit(m: Metrics, f: face.Fonts, n: i32): i32 {
   if over < 0 {
     return 0;
   }
-  return over;
+  over
 }
 
 // The top of the app list: the search field and the ridge.
@@ -588,7 +588,7 @@ function drawer_head(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
   }
   ns = ns.append(tap(node(0, m.top, m.w, sy + face.line(f, face.EXTRABOLD, spx) - m.top, scene.Blank), "type"));
   let ridge_y = sy + face.line(f, face.EXTRABOLD, spx) + dp(m, 6.0);
-  return ns.append(ridge_node(m, 0, ridge_y, m.w, dp(m, 22.0)));
+  ns.append(ridge_node(m, 0, ridge_y, m.w, dp(m, 22.0)))
 }
 
 // The rows of the app list.
@@ -629,7 +629,7 @@ function drawer_rows(m: Metrics, f: face.Fonts, v: View): scene.Node[] {
   if v.query.len() == 0 {
     ns = cat(ns, letter_index(m, f, v.results, top, bottom));
   }
-  return ns;
+  ns
 }
 
 const ALPHABET: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -646,7 +646,7 @@ pub function letter_of(name: string): string {
   if b < 65 || b > 90 {
     return "#";
   }
-  return ALPHABET.drop(b - 65).take(1).to_owned();
+  ALPHABET.drop(b - 65).take(1).to_owned()
 }
 
 // The letters of the apps, in the order of the list, each once.
@@ -658,7 +658,7 @@ pub function letters(apps: paper.Entry[]): string[] {
       out = out.append(l);
     }
   }
-  return out;
+  out
 }
 
 // The scroll of the app list that puts the first app of `letter` at the top.
@@ -668,7 +668,7 @@ pub function letter_scroll(m: Metrics, f: face.Fonts, apps: paper.Entry[], lette
       return (i * list_row(m, f)).min(list_scroll_limit(m, f, apps.len()));
     }
   }
-  return 0;
+  0
 }
 
 // A column of the letters of the apps on each edge of the app list. A tap
@@ -692,7 +692,7 @@ function letter_index(m: Metrics, f: face.Fonts, apps: paper.Entry[], top: i32, 
     }
     y += slot;
   }
-  return ns;
+  ns
 }
 
 // --- dialogs
@@ -702,11 +702,11 @@ pub function dialog_width(m: Metrics): i32 {
   if w > dp(m, 560.0) {
     return dp(m, 560.0);
   }
-  return w;
+  w
 }
 
 function row_lines(r: Row): string[] {
-  return r.text.split("\n");
+  r.text.split("\n")
 }
 
 pub function row_height(m: Metrics, f: face.Fonts, r: Row): i32 {
@@ -714,7 +714,7 @@ pub function row_height(m: Metrics, f: face.Fonts, r: Row): i32 {
   if lines <= 1 {
     return dp(m, 48.0);
   }
-  return lines * face.line(f, face.REGULAR, dp(m, 16.0)) + dp(m, 20.0);
+  lines * face.line(f, face.REGULAR, dp(m, 16.0)) + dp(m, 20.0)
 }
 
 function rows_height(m: Metrics, f: face.Fonts, s: Sheet): i32 {
@@ -722,7 +722,7 @@ function rows_height(m: Metrics, f: face.Fonts, s: Sheet): i32 {
   for r in s.rows {
     h += row_height(m, f, r);
   }
-  return h;
+  h
 }
 
 // The top and the height of the card, and the top and the bottom of its
@@ -746,7 +746,7 @@ pub function dialog_box(m: Metrics, f: face.Fonts, s: Sheet): (i32, i32, i32, i3
   let h = title_h + field_h + rows_h + buttons_h;
   let top = m.top + (m.h - m.top - m.bottom - h) / 2;
   let rows_top = top + title_h + field_h;
-  return (top, h, rows_top, rows_top + rows_h);
+  (top, h, rows_top, rows_top + rows_h)
 }
 
 pub function sheet_scroll_limit(m: Metrics, f: face.Fonts, s: Sheet): i32 {
@@ -755,7 +755,7 @@ pub function sheet_scroll_limit(m: Metrics, f: face.Fonts, s: Sheet): i32 {
   if over < 0 {
     return 0;
   }
-  return over;
+  over
 }
 
 function dialog(m: Metrics, f: face.Fonts, s: Sheet): scene.Node[] {
@@ -839,7 +839,7 @@ function dialog(m: Metrics, f: face.Fonts, s: Sheet): scene.Node[] {
       k -= 1;
     }
   }
-  return ns;
+  ns
 }
 
 // --- the pause before an app
@@ -893,7 +893,7 @@ function pause(m: Metrics, f: face.Fonts, p: Pause, blocked: bool): scene.Node[]
   ns = ns.append(tap(node(bx, y, bw, bh, scene.Outline(cream(), bh / 2, dp(m, 1.5))), "pause-cancel"));
   let cw = face.width(f, face.BOLD, bpx, cancel);
   ns = ns.append(label(f, bx + (bw - cw) / 2, y + ty, cancel, bpx, face.BOLD, cream()));
-  return ns;
+  ns
 }
 
 // --- the screen
@@ -908,7 +908,7 @@ function note(m: Metrics, f: face.Fonts, text: string): scene.Node[] {
   let w = face.width(f, face.REGULAR, px, shown) + dp(m, 32.0);
   let h = face.line(f, face.REGULAR, px) + dp(m, 24.0);
   let y = m.h - m.bottom - dp(m, 64.0) - h;
-  return [fill((m.w - w) / 2, y, w, h, draw.rgba(50, 50, 50, 235), h / 2), label(f, (m.w - w) / 2 + dp(m, 16.0), y + dp(m, 12.0), shown, px, face.REGULAR, draw.rgb(255, 255, 255))];
+  [fill((m.w - w) / 2, y, w, h, draw.rgba(50, 50, 50, 235), h / 2), label(f, (m.w - w) / 2 + dp(m, 16.0), y + dp(m, 12.0), shown, px, face.REGULAR, draw.rgb(255, 255, 255))]
 }
 
 // Each screen in two parts: a base that changes seldom, which the app keeps
@@ -921,7 +921,7 @@ pub function nodes(f: face.Fonts, v: View): scene.Node[] {
   if let Some(s) = v.sheet {
     all = cat(all, dialog(v.m, f, s));
   }
-  return cat(all, note(v.m, f, v.note));
+  cat(all, note(v.m, f, v.note))
 }
 
 // The nodes of the screen of the layer of `v`. The breathing circle of the
@@ -943,7 +943,7 @@ function screen_nodes(f: face.Fonts, v: View): scene.Node[] {
   if v.layer == DRAWER {
     return cat(drawer_head(m, f, v), drawer_rows(m, f, v));
   }
-  return cat(home_base(m, f, v), favourites(m, f, v));
+  cat(home_base(m, f, v), favourites(m, f, v))
 }
 
 // --- drawing
@@ -984,7 +984,7 @@ function paint_shadowed(own c: face.Cache, fr: draw.Frame, f: face.Fonts, n: sce
   let base = n.y + (n.h - face.line(f, weight, px)) / 2 + face.ascent(f, weight, px);
   let (c1, sh) = face.shadow(c, f, weight, px, s, r);
   face.put(fr, sh, n.x, base + (d + 0.5) as i32, draw.rgba(0, 0, 0, 170));
-  return face.text(c1, fr, f, weight, px, 0, n.x, base, s, color);
+  face.text(c1, fr, f, weight, px, 0, n.x, base, s, color)
 }
 
 // A thick line from (x0, y0) to (x1, y1), as discs along it.
@@ -1114,7 +1114,7 @@ function paint_gauge(own c: face.Cache, fr: draw.Frame, f: face.Fonts, n: scene.
   disc(fr, kx, ky, s * 0.85, pal.ink);
   let small = (w * 0.22) as i32;
   let rw = face.width(f, face.BOLD, small, range);
-  return face.text(cache, fr, f, face.BOLD, small, 0, (cx - rw as f64 / 2.0) as i32, (cy + r + small as f64 * 0.35) as i32, range, pal.ink);
+  face.text(cache, fr, f, face.BOLD, small, 0, (cx - rw as f64 / 2.0) as i32, (cy + r + small as f64 * 0.35) as i32, range, pal.ink)
 }
 
 // A round ink button with three sound-wave arcs.

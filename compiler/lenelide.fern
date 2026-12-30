@@ -42,7 +42,7 @@ pub function elide_len_bounded_body(stmts: ast.Stmt[]): ast.Stmt[] {
     }
     out = out.append(st);
   }
-  return out;
+  out
 }
 
 function elb_recurse_stmt(st: ast.Stmt): ast.Stmt {
@@ -109,7 +109,7 @@ function elb_try_while(w: ast.StmtWhile, stmts: ast.Stmt[], p: i32, m: LenLoopMa
     i += 1;
   }
   let cond = elb_mark_cond(w.cond, m, lp.path).e;
-  return ast.StmtWhile(ast.StmtWhile { cond: cond, body: nb, label: w.label, line: w.line, is_loop: w.is_loop });
+  ast.StmtWhile(ast.StmtWhile { cond: cond, body: nb, label: w.label, line: w.line, is_loop: w.is_loop })
 }
 
 function elb_loop_match(cond: ast.Expr): LenLoopMatch {
@@ -144,7 +144,7 @@ function elb_loop_match(cond: ast.Expr): LenLoopMatch {
     },
     _ => {}
   }
-  return LenLoopMatch { ok: false, idx: "", arr: "", root: "", bound: "" };
+  LenLoopMatch { ok: false, idx: "", arr: "", root: "", bound: "" }
 }
 
 function elb_len_path(e: ast.Expr): LenPath {
@@ -161,7 +161,7 @@ function elb_len_path(e: ast.Expr): LenPath {
     },
     _ => {}
   }
-  return LenPath { path: "", root: "" };
+  LenPath { path: "", root: "" }
 }
 
 function elb_path(e: ast.Expr): string {
@@ -177,7 +177,7 @@ function elb_path(e: ast.Expr): string {
     },
     _ => {}
   }
-  return "";
+  ""
 }
 
 function elb_path_root(e: ast.Expr): string {
@@ -190,7 +190,7 @@ function elb_path_root(e: ast.Expr): string {
     },
     _ => {}
   }
-  return "";
+  ""
 }
 
 // The local `n` at statement `p`. Statement `q` declares it, or -1. `before`
@@ -208,7 +208,7 @@ function elb_len_local(own before: LenLocal, stmts: ast.Stmt[], q: i32, p: i32, 
     }
     l = LenLocal { ...l, clear: l.clear + 1 };
   }
-  return l;
+  l
 }
 
 function elb_let_length(stmts: ast.Stmt[], q: i32): LenPath {
@@ -217,7 +217,7 @@ function elb_let_length(stmts: ast.Stmt[], q: i32): LenPath {
       return elb_len_path(v.init);
     }
   }
-  return LenPath { path: "", root: "" };
+  LenPath { path: "", root: "" }
 }
 
 function elb_starts_nonneg(stmts: ast.Stmt[], p: i32, idx: string): bool {
@@ -242,7 +242,7 @@ function elb_starts_nonneg(stmts: ast.Stmt[], p: i32, idx: string): bool {
     }
     q -= 1;
   }
-  return false;
+  false
 }
 
 function elb_is_nonneg_int(e: ast.Expr): bool {
@@ -277,7 +277,7 @@ function elb_assigns_stmt(st: ast.Stmt, name: string): bool {
       }
     }
   }
-  return astwalk.fold_stmt_spine(st, false, vs);
+  astwalk.fold_stmt_spine(st, false, vs)
 }
 
 function elb_assigns_stmts(stmts: ast.Stmt[], name: string): bool {
@@ -286,11 +286,11 @@ function elb_assigns_stmts(stmts: ast.Stmt[], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function elb_binds_stmts(stmts: ast.Stmt[], name: string): bool {
-  return util.has_str(astwalk.collect_bound_stmts(stmts, []), name);
+  util.has_str(astwalk.collect_bound_stmts(stmts, []), name)
 }
 
 function elb_idx_monotonic_stmts(stmts: ast.Stmt[], idx: string): bool {
@@ -314,7 +314,7 @@ function elb_idx_monotonic_stmts(stmts: ast.Stmt[], idx: string): bool {
   for st in stmts {
     ok = astwalk.fold_stmt_spine(st, ok, vs);
   }
-  return ok;
+  ok
 }
 
 function elb_is_monotonic_incr(v: ast.Expr, idx: string): bool {
@@ -333,7 +333,7 @@ function elb_is_monotonic_incr(v: ast.Expr, idx: string): bool {
     },
     _ => {}
   }
-  return false;
+  false
 }
 
 function elb_mark_stmts(stmts: ast.Stmt[], idx: string, arr: string): ast.Stmt[] {
@@ -341,7 +341,7 @@ function elb_mark_stmts(stmts: ast.Stmt[], idx: string, arr: string): ast.Stmt[]
   for i in 0..stmts.len() {
     out = out.append(elb_mark_stmt(stmts[i], idx, arr));
   }
-  return out;
+  out
 }
 
 function elb_mark_stmt(st: ast.Stmt, idx: string, arr: string): ast.Stmt {
@@ -398,7 +398,7 @@ function elb_mark_cond(c: ast.Expr, m: LenLoopMatch, arr: string): CondMark {
     _ => {}
   }
   let g = elb_loop_match(c);
-  return CondMark { e: c, past: g.ok && g.idx == m.idx && g.arr == m.arr && g.bound == m.bound };
+  CondMark { e: c, past: g.ok && g.idx == m.idx && g.arr == m.arr && g.bound == m.bound }
 }
 
 function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {

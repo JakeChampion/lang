@@ -40,12 +40,12 @@ The root chunk has the complete implementation.
 
 // The multiplier of each step.
 pub function mult(): u64 {
-  return 6364136223846793005 as u64;
+  6364136223846793005 as u64
 }
 
 // The increment of each step.
 pub function inc(): u64 {
-  return 1442695040888963407 as u64;
+  1442695040888963407 as u64
 }
 
 // The state of a generator for the seed `seed`.
@@ -54,14 +54,14 @@ pub function rng_seed(seed: i64): i64 {
   s = s * mult() + inc();
   s += seed as u64;
   s = s * mult() + inc();
-  return s as i64;
+  s as i64
 }
 
 // `v` with its bits turned right by `r` places.
 pub function rotr32(v: u32, r: u32): u32 {
   let k = r & 31 as u32;
   let back = 32 as u32 - k & 31 as u32;
-  return v >> k | v << back;
+  v >> k | v << back
 }
 
 // The state after one step, and 32 bits.
@@ -70,7 +70,7 @@ pub function rng_next(state: i64): (i64, u32) {
   let advanced = old * mult() + inc();
   let xorshifted = ((old >> 18 as u64 ^ old) >> 27 as u64) as u32;
   let rot = (old >> 59 as u64) as u32;
-  return (advanced as i64, rotr32(xorshifted, rot));
+  (advanced as i64, rotr32(xorshifted, rot))
 }
 
 // The state after a draw, and a number from 0 to `n - 1` with no bias.
@@ -93,7 +93,7 @@ pub function rng_below(state: i64, n: i32): (i64, i32) {
       low = product & mask;
     }
   }
-  return (st, (product >> 32 as u64) as i32);
+  (st, (product >> 32 as u64) as i32)
 }
 
 // The state after a draw, and a number from `lo` to `hi - 1`.
@@ -102,6 +102,6 @@ pub function rng_between(state: i64, lo: i32, hi: i32): (i64, i32) {
     return (state, lo);
   }
   let step = rng_below(state, hi - lo);
-  return (step.0, lo + step.1);
+  (step.0, lo + step.1)
 }
 ```

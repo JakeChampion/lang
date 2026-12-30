@@ -29,7 +29,7 @@ const LONG: string = "What is a fern? It is a plant. Why?";
 const RAW: string = "344 403 403 130 354 139 139 284 205 86 86 284";
 
 function dir(): string {
-  return args()[1];
+  args()[1]
 }
 
 function shown(event: session.Event): string {
@@ -85,7 +85,7 @@ function test_a_session_serves_two_prompts(): test.TestOutcome {
   let (s3, quiet) = s2.poll();
   let status = s3.close();
   let got = [first, second, idle.to_string(), shown(quiet), status.to_string()];
-  return test.assert_eq(got.join(" | "), RAW + " ended at the token limit | 344 403 403 130 ended at the token limit | false | nothing | 0");
+  test.assert_eq(got.join(" | "), RAW + " ended at the token limit | 344 403 403 130 ended at the token limit | false | nothing | 0")
 }
 
 // The parts that `answer` gives when `emit` asks for a stop after `tokens`
@@ -97,12 +97,12 @@ function parts_of(prompt: string, limit: i32, tokens: i32, reads: i32): string {
   let left = session.answer(session.held(dir()), session.request_of(prompt, limit, sample.greedy()), (part: u8[]): bool => {
     seen.set(seen.get() + part[0].to_string());
     parts.set(parts.get() + 1);
-    return parts.get() < tokens;
+    parts.get() < tokens
   }, (): bool => {
     calls.set(calls.get() + 1);
-    return calls.get() != reads;
+    calls.get() != reads
   });
-  return seen.get() + " after " + calls.get().to_string() + " reads";
+  seen.get() + " after " + calls.get().to_string() + " reads"
 }
 
 // A part of the kind 1 is a token, 2 is the end, 3 is a failure, and 5 is
@@ -111,7 +111,7 @@ function parts_of(prompt: string, limit: i32, tokens: i32, reads: i32): string {
 // prompt sends no token.
 function test_the_worker_stops_in_one_step(): test.TestOutcome {
   let got = [parts_of(LONG, 6, 100, 100), parts_of(QUESTION, 6, 3, 100), parts_of(LONG, 6, 1, 100), parts_of(LONG, 6, 100, 2), parts_of(LONG, 0, 100, 100)];
-  return test.assert_eq(got.join(" | "), "51111112 after 2 reads | 1112 after 1 reads | 52 after 2 reads | 2 after 2 reads | 3 after 0 reads");
+  test.assert_eq(got.join(" | "), "51111112 after 2 reads | 1112 after 1 reads | 52 after 2 reads | 2 after 2 reads | 3 after 0 reads")
 }
 
 // A cancel ends the answer, with the cancel as its cause or with the cause
@@ -135,7 +135,7 @@ function test_a_session_takes_a_cancel(): test.TestOutcome {
   if last != "ended at a cancel" && last != "ended at a full cache" {
     return test.fail("the answer ended with: " + last);
   }
-  return test.assert_eq(next, "344 403 403 130 ended at the token limit");
+  test.assert_eq(next, "344 403 403 130 ended at the token limit")
 }
 
 // A prompt with no tokens and a directory with no checkpoint give a
@@ -147,7 +147,7 @@ function test_a_session_tells_a_failure(): test.TestOutcome {
   let (s3, again) = answer_of(s2, QUESTION, 4);
   let _ = s3.close();
   let want = "failed: files: the program cannot open " + dir() + "/none/config.json";
-  return test.assert_eq([empty, none, again].join(" | "), "failed: decoder: there are no tokens | " + want + " | " + want);
+  test.assert_eq([empty, none, again].join(" | "), "failed: decoder: there are no tokens | " + want + " | " + want)
 }
 
 // A check gives `Loaded` after the load, and the session then serves a
@@ -160,7 +160,7 @@ function test_a_check_tells_the_load(): test.TestOutcome {
   let (bad, why) = session.start(dir() + "/none").check().wait();
   let closed = bad.close();
   let got = [shown(loaded), idle.to_string(), text, shown(why).starts_with("failed: files: ").to_string()];
-  return test.assert_eq(got.join(" | "), "loaded | false | 344 403 ended at the token limit | true");
+  test.assert_eq(got.join(" | "), "loaded | false | 344 403 ended at the token limit | true")
 }
 
 // The token numbers of the answer of `h` to `prompt`, and the worker after
@@ -175,9 +175,9 @@ function turn_of(own h: session.Held, prompt: string, limit: i32): (session.Held
       },
       _ => {}
     }
-    return true;
+    true
   }, (): bool => true);
-  return (after, got.get().join(" "));
+  (after, got.get().join(" "))
 }
 
 // The worker keeps its cache after an answer. For the next prompt, the
@@ -198,7 +198,7 @@ function test_the_cache_stays(): test.TestOutcome {
   let (new2, other_alone) = turn_of(session.held(dir()), "Why? " + QUESTION, 6);
   let same = [(second == alone).to_string(), (again == alone).to_string(), (other == other_alone).to_string(), (alone != first).to_string()];
   let fewer = [(first_read < all).to_string(), (second_read < all).to_string(), again_read.to_string(), (h4.read <= new2.read).to_string()];
-  return test.assert_eq(same.join(" ") + " | " + fewer.join(" ") + " | " + session.shared([1, 2, 3], [1, 2, 4, 5]).to_string(), "true true true true | true true 1 true | 2");
+  test.assert_eq(same.join(" ") + " | " + fewer.join(" ") + " | " + session.shared([1, 2, 3], [1, 2, 4, 5]).to_string(), "true true true true | true true 1 true | 2")
 }
 
 // The worker `h` after it read `prompt` with no answer, and the kinds of its
@@ -208,12 +208,12 @@ function read_of(own h: session.Held, prompt: string, stop: i32): (session.Held,
   let calls = cell_new(0);
   let after = session.answer(h, session.read_request(prompt, 6, 0), (part: u8[]): bool => {
     seen.set(seen.get() + part[0].to_string());
-    return true;
+    true
   }, (): bool => {
     calls.set(calls.get() + 1);
-    return calls.get() != stop;
+    calls.get() != stop
   });
-  return (after, seen.get());
+  (after, seen.get())
 }
 
 // A worker that read the start of a prompt gives the answer of a worker
@@ -230,7 +230,7 @@ function test_a_worker_reads_before_the_question(): test.TestOutcome {
   let (s, event) = session.start(dir()).read(QUESTION, 6, 0).wait();
   let status = s.close();
   let got = [parts, stopped, kept.to_string(), (first == want).to_string(), (second == want).to_string(), (h2.read < alone.read - 16).to_string(), (h4.read == alone.read - kept).to_string(), shown(event)];
-  return test.assert_eq(got.join(" "), "52 2 16 true true true true ended at the token limit");
+  test.assert_eq(got.join(" "), "52 2 16 true true true true ended at the token limit")
 }
 
 // A new directory with the files of the small checkpoint.
@@ -240,22 +240,22 @@ function copy_of_dir(name: string): string {
   for f in read_dir(dir()).unwrap_or([]) {
     let _ = write_file_bytes(to + "/" + f, read_file_bytes(dir() + "/" + f).unwrap_or([]));
   }
-  return to;
+  to
 }
 
 // The tokens that a new worker of the directory `at` reads for `prompt`,
 // and whether its answer is `want`.
 function fresh(at: string, prompt: string, want: string): string {
   let (h, got) = turn_of(session.held(at), prompt, 6);
-  return h.read.to_string() + (got == want).to_string();
+  h.read.to_string() + (got == want).to_string()
 }
 
 // Whether the directory `at` has a file that agrees with its weights.
 function has_start(at: string): bool {
-  return match session.load(dir()) {
+  match session.load(dir()) {
     session.Ready(c) => files.saved_start(at, c.model).is_some(),
     session.NotReady(_) => false,
-  };
+  }
 }
 
 // A worker writes the cache of the start of a prompt to a file. A new
@@ -272,7 +272,7 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
   let stop = cell_new(0);
   let stopped = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): bool => true, (): bool => {
     stop.set(stop.get() + 1);
-    return stop.get() < 2;
+    stop.get() < 2
   });
   let none = stat(file).is_err();
   let h = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): bool => true, (): bool => true);
@@ -298,7 +298,7 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
   let status = s.close();
   let by_question = fresh(asked_at, more, want) == rest.read.to_string() + "true";
   let _ = remove_dir_all(asked_at);
-  return test.assert_eq([by_question, none, bytes.len() > 0, good, short, again, other.ends_with("true"), weights].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true");
+  test.assert_eq([by_question, none, bytes.len() > 0, good, short, again, other.ends_with("true"), weights].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true")
 }
 
 // The session tells the most memory of its worker after a load and after
@@ -314,7 +314,7 @@ function test_a_session_tells_its_memory(): test.TestOutcome {
   if target_os() != "linux" || !read_file("/proc/self/status").is_ok() {
     return test.assert_eq(before, 0);
   }
-  return test.assert_eq([before.to_string(), (loaded > 0).to_string(), (after >= loaded).to_string()].join(" "), "0 true true");
+  test.assert_eq([before.to_string(), (loaded > 0).to_string(), (after >= loaded).to_string()].join(" "), "0 true true")
 }
 
 // The session tells the tokens of the context after an answer: the tokens
@@ -333,7 +333,7 @@ function test_a_session_tells_its_tokens(): test.TestOutcome {
   let (script1, _) = text_to_end(script.ask("one two", 4, sample.greedy()));
   let words = script1.tokens();
   let _ = script1.close();
-  return test.assert_eq([before.to_string(), loaded.to_string(), (after > 4).to_string(), (after == kept).to_string(), words.to_string()].join(" "), "0 0 true true 5");
+  test.assert_eq([before.to_string(), loaded.to_string(), (after > 4).to_string(), (after == kept).to_string(), words.to_string()].join(" "), "0 0 true true 5")
 }
 
 // The text of the tokens that the session gives to the end of its answer,
@@ -374,7 +374,7 @@ function test_a_scripted_session(): test.TestOutcome {
   let (s5, last) = text_to_end(s4.ask("", 4, sample.greedy()));
   let _ = s5.close();
   let got = [match loaded { session.Loaded => "loaded", _ => "not loaded" }, first, match token { session.Token(_, text) => text, _ => "no token" }, rest.ends_with("(a cancel)").to_string(), last];
-  return test.assert_eq(got.join("|"), "loaded|The other answer. (the stop token 0)|word|true|The other answer. (the stop token 0)");
+  test.assert_eq(got.join("|"), "loaded|The other answer. (the stop token 0)|word|true|The other answer. (the stop token 0)")
 }
 
 // The bytes of each token part that `answer` gives for QUESTION with the
@@ -391,9 +391,9 @@ function parts_with(o: sample.Options): string {
       }
       seen.set(seen.get() + line + " ");
     }
-    return true;
+    true
   }, (): bool => true);
-  return seen.get();
+  seen.get()
 }
 
 // A request carries the options of the choice. The same seed gives the
@@ -405,7 +405,7 @@ function test_a_request_carries_the_options(): test.TestOutcome {
   let large = 123456789012345i64;
   let first = parts_with(warm(large));
   let got = [(first == parts_with(warm(large))).to_string(), (first == parts_with(warm(large + 1i64))).to_string(), (first == best).to_string(), (best == parts_with(sample.Options { ...warm(7i64), temperature: 0.0f32 })).to_string()];
-  return test.assert_eq(got.join(" "), "true false false true");
+  test.assert_eq(got.join(" "), "true false false true")
 }
 
 // The reference tokens of testdata/viewer-expected.txt: the first
@@ -423,7 +423,7 @@ const PLAIN: string = "187 53 440 309 238 144 94 300 282 457 296 18";
 const ABOUT: string = "What is in this picture?";
 
 function house(): u8[] {
-  return read_file_bytes(args()[3]).unwrap_or([]);
+  read_file_bytes(args()[3]).unwrap_or([])
 }
 
 // The PNG file of the second picture of testdata/make_viewer.py.
@@ -434,7 +434,7 @@ function other_picture(): u8[] {
       rgba = rgba.concat([(x * 16) as u8, (y * 16) as u8, ((x + y) * 8) as u8, 255u8]);
     }
   }
-  return png.encode_rgba8(16, 16, rgba).unwrap_or([]);
+  png.encode_rgba8(16, 16, rgba).unwrap_or([])
 }
 
 // The token numbers of the answer of `h` to the request `request`, or the
@@ -452,13 +452,13 @@ function seen_of(own h: session.Held, request: u8[]): (session.Held, string) {
       },
       _ => {}
     }
-    return true;
+    true
   }, (): bool => true);
-  return (after, got.get().join(" "));
+  (after, got.get().join(" "))
 }
 
 function look(file: u8[], prompt: string): u8[] {
-  return session.look_request(file, prompt, 12, sample.greedy());
+  session.look_request(file, prompt, 12, sample.greedy())
 }
 
 // A worker answers a question about a picture with the tokens of the
@@ -478,7 +478,7 @@ function test_a_worker_reads_a_picture(): test.TestOutcome {
   let (h4, d) = seen_of(h3, session.request_of("<|im_start|>User: " + ABOUT + "<end_of_utterance>\nAssistant:", 12, sample.greedy()));
   let (h5, e) = seen_of(h4, look(house(), first));
   let got = [a, b, (b == alone).to_string(), fewer.to_string(), c, whole.to_string(), d, (e == a).to_string(), h5.read.to_string()];
-  return test.assert_eq(got.join(" | "), [FIRST, SECOND, "true", "true", OTHER, "37", PLAIN, "true", "37"].join(" | "));
+  test.assert_eq(got.join(" | "), [FIRST, SECOND, "true", "true", OTHER, "37", PLAIN, "true", "37"].join(" | "))
 }
 
 // The reference tokens of testdata/scene-expected.txt: the first question
@@ -499,7 +499,7 @@ function test_a_worker_reads_a_scene(): test.TestOutcome {
   let (h3, _) = seen_of(h2, session.request_of(second, 12, sample.greedy()));
   let (h4, c) = seen_of(h3, look(house(), first));
   let got = [a, b, whole.to_string(), fewer.to_string(), (c == a).to_string(), h4.read.to_string()];
-  return test.assert_eq(got.join(" | "), [SCENE_FIRST, SCENE_SECOND, "287", "true", "true", "287"].join(" | "));
+  test.assert_eq(got.join(" | "), [SCENE_FIRST, SCENE_SECOND, "287", "true", "true", "287"].join(" | "))
 }
 
 // The failures of a worker that reads pictures: a file that is not a
@@ -514,9 +514,9 @@ function test_a_worker_refuses_a_picture(): test.TestOutcome {
   let got = cell_new(parts);
   let after = session.answer(session.held(dir()), look(house(), prompt), (part: u8[]): bool => {
     got.set(got.get().append(utf8.from_bytes_lossy(part.slice(1, part.len()))));
-    return true;
+    true
   }, (): bool => true);
-  return test.assert_eq([bad.starts_with("failed: picture: the file is not a picture that the module reads: ").to_string(), low, good, got.get().join("+")].join(" | "), ["true", "failed: session: the limit of an answer must be 1 or more", FIRST, "session: this model does not read pictures"].join(" | "));
+  test.assert_eq([bad.starts_with("failed: picture: the file is not a picture that the module reads: ").to_string(), low, good, got.get().join("+")].join(" | "), ["true", "failed: session: the limit of an answer must be 1 or more", FIRST, "session: this model does not read pictures"].join(" | "))
 }
 
 // The events of one answer about a picture, read with `wait`.
@@ -544,7 +544,7 @@ function test_a_session_looks_at_a_picture(): test.TestOutcome {
   let status = s2.close();
   let (t1, said) = text_to_end(session.scripted([session.Line { has: "picture", text: "a house" }]).look(house(), picture.asked([], ABOUT), 12, sample.greedy()));
   let closed = t1.close();
-  return test.assert_eq([first, plain, status.to_string(), said].join(" | "), ["read 16 of 37 read 32 of 37 " + FIRST + " ended at the token limit", "read 16 of 31 " + PLAIN + " ended at the token limit", "0", "a house (the stop token 0)"].join(" | "));
+  test.assert_eq([first, plain, status.to_string(), said].join(" | "), ["read 16 of 37 read 32 of 37 " + FIRST + " ended at the token limit", "read 16 of 31 " + PLAIN + " ended at the token limit", "0", "a house (the stop token 0)"].join(" | "))
 }
 
 function main(): i32 {
@@ -569,5 +569,5 @@ function main(): i32 {
   r = r.it("a worker reads a picture of a Qwen3-VL checkpoint", test_a_worker_reads_a_scene);
   r = r.it("a worker refuses a picture", test_a_worker_refuses_a_picture);
   r = r.it("a session looks at a picture", test_a_session_looks_at_a_picture);
-  return r.finish();
+  r.finish()
 }

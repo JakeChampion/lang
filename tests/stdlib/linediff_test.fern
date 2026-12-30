@@ -17,11 +17,11 @@ function hunks(a: string, b: string, o: linediff.Options, context: i32): string 
   linediff.unified(out, la, lb, linediff.diff(la, lb, o), linediff.Emit { context: context, interhunk: 0, funcnames: true, find_func: None });
   let text = buf_take(out);
   buf_free(out);
-  return text;
+  text
 }
 
 function myers(): linediff.Options {
-  return linediff.defaults();
+  linediff.defaults()
 }
 
 function test_empty_side(): test.TestOutcome {
@@ -39,7 +39,7 @@ function test_empty_side(): test.TestOutcome {
       return test.fail("whole-file edit range");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function test_lines(): test.TestOutcome {
@@ -50,7 +50,7 @@ function test_lines(): test.TestOutcome {
   if linediff.lines_of("".bytes()).count() != 0 {
     return test.fail("no lines");
   }
-  return test.assert_eq(l.starts[2], 8);
+  test.assert_eq(l.starts[2], 8)
 }
 
 function test_script(): test.TestOutcome {
@@ -61,7 +61,7 @@ function test_script(): test.TestOutcome {
   if s[0].i1 != 1 || s[0].del != 1 || s[0].ins != 0 {
     return test.fail("b is deleted");
   }
-  return test.assert_eq(s[1].i2, 2);
+  test.assert_eq(s[1].i2, 2)
 }
 
 // The function line goes in the header, and the context is cut at the
@@ -73,22 +73,22 @@ function test_function_line(): test.TestOutcome {
   if got != "@@ -3,6 +3,6 @@ int f(void)\n \tint a;\n \tint b;\n \tint c;\n-\tint d;\n+\tint e;\n \treturn 0;\n }\n" {
     return test.fail("context 3: " + got);
   }
-  return test.assert_eq(hunks(a, b, myers(), 0), "@@ -6 +6 @@ int f(void)\n-\tint d;\n+\tint e;\n");
+  test.assert_eq(hunks(a, b, myers(), 0), "@@ -6 +6 @@ int f(void)\n-\tint d;\n+\tint e;\n")
 }
 
 // A vertical tab and a form feed at the end of the function line stay:
 // they are not white space for git.
 function test_function_line_space(): test.TestOutcome {
   let got = hunks("f()\x0b\x0c\n a\n b\n c\n d\n e\n", "f()\x0b\x0c\n a\n b\n c\n d\n E\n", myers(), 1);
-  return test.assert_eq(got, "@@ -5,2 +5,2 @@ f()\x0b\x0c\n  d\n- e\n+ E\n");
+  test.assert_eq(got, "@@ -5,2 +5,2 @@ f()\x0b\x0c\n  d\n- e\n+ E\n")
 }
 
 function test_no_newline(): test.TestOutcome {
-  return test.assert_eq(hunks("one\ntwo", "one\ntwo\nthree", myers(), 3), "@@ -1,2 +1,3 @@\n one\n-two\n\\ No newline at end of file\n+two\n+three\n\\ No newline at end of file\n");
+  test.assert_eq(hunks("one\ntwo", "one\ntwo\nthree", myers(), 3), "@@ -1,2 +1,3 @@\n one\n-two\n\\ No newline at end of file\n+two\n+three\n\\ No newline at end of file\n")
 }
 
 function test_two_hunks(): test.TestOutcome {
-  return test.assert_eq(hunks("a\nb\nc\nd\ne\nf\ng\nh\n", "a\ne\nf\ng\nb\nc\nd\nh\n", myers(), 1), "@@ -1,5 +1,2 @@\n a\n-b\n-c\n-d\n e\n@@ -7,2 +4,5 @@ f\n g\n+b\n+c\n+d\n h\n");
+  test.assert_eq(hunks("a\nb\nc\nd\ne\nf\ng\nh\n", "a\ne\nf\ng\nb\nc\nd\nh\n", myers(), 1), "@@ -1,5 +1,2 @@\n a\n-b\n-c\n-d\n e\n@@ -7,2 +4,5 @@ f\n g\n+b\n+c\n+d\n h\n")
 }
 
 function test_indent_heuristic(): test.TestOutcome {
@@ -98,7 +98,7 @@ function test_indent_heuristic(): test.TestOutcome {
     return test.fail("with the heuristic");
   }
   let plain = linediff.Options { ...myers(), indent_heuristic: false };
-  return test.assert_eq(hunks(a, b, plain, 3), "@@ -1,6 +1,9 @@\n d\n d\n b() {\n+\ty;\n+\n+b() {\n c\n \tx;\n d\n");
+  test.assert_eq(hunks(a, b, plain, 3), "@@ -1,6 +1,9 @@\n d\n d\n b() {\n+\ty;\n+\n+b() {\n c\n \tx;\n d\n")
 }
 
 function test_patience(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_patience(): test.TestOutcome {
     return test.fail("myers");
   }
   let p = linediff.Options { ...myers(), algorithm: linediff.PATIENCE };
-  return test.assert_eq(hunks(a, b, p, 3), "@@ -1,7 +1,13 @@\n \n \ty;\n d\n-}\n-a() {\n d\n+c\n+\n+\tx;\n+}\n+a() {\n+}\n+\n+a() {\n b() {\n");
+  test.assert_eq(hunks(a, b, p, 3), "@@ -1,7 +1,13 @@\n \n \ty;\n d\n-}\n-a() {\n d\n+c\n+\n+\tx;\n+}\n+a() {\n+}\n+\n+a() {\n b() {\n")
 }
 
 function test_histogram(): test.TestOutcome {
@@ -118,7 +118,7 @@ function test_histogram(): test.TestOutcome {
     return test.fail("myers");
   }
   let h = linediff.Options { ...myers(), algorithm: linediff.HISTOGRAM };
-  return test.assert_eq(hunks(a, b, h, 3), "@@ -1,6 +1,8 @@\n }\n b() {\n }\n+a() {\n d\n+b() {\n d\n d\n");
+  test.assert_eq(hunks(a, b, h, 3), "@@ -1,6 +1,8 @@\n }\n b() {\n }\n+a() {\n d\n+b() {\n d\n d\n")
 }
 
 // A group that the compaction moves gets a Myers diff again with
@@ -143,7 +143,7 @@ function test_histogram_rediff(): test.TestOutcome {
   if forward != "@@ -1,9 +1,11 @@\n a\n b\n c\n-a\n+a1\n+a2\n+a3\n b\n-c\n+c1\n a\n b\n c\n" {
     return test.fail("a shift of the old side: " + forward);
   }
-  return test.assert_eq(hunks(b, a, h, 3), "@@ -1,11 +1,9 @@\n a\n b\n c\n-a1\n-a2\n-a3\n+a\n b\n-c1\n+c\n a\n b\n c\n");
+  test.assert_eq(hunks(b, a, h, 3), "@@ -1,11 +1,9 @@\n a\n b\n c\n-a1\n-a2\n-a3\n+a\n b\n-c1\n+c\n a\n b\n c\n")
 }
 
 // The search of GNU diff marks the same lines, with the flags of both
@@ -161,7 +161,7 @@ function test_gnu_search(): test.TestOutcome {
   if flags[2] != 1 as u8 || flags[1] != 0 as u8 || flags[3] != 0 as u8 {
     return test.fail("the second line of x is deleted");
   }
-  return test.assert_eq(flags[8] as i32, 1);
+  test.assert_eq(flags[8] as i32, 1)
 }
 
 // A `find_func` takes the place of the default rule: here a function line
@@ -185,7 +185,7 @@ function test_find_func(): test.TestOutcome {
   linediff.unified(bare, la, lb, linediff.diff(la, lb, myers()), linediff.Emit { context: 1, interhunk: 0, funcnames: true, find_func: Some(none) });
   let unnamed = buf_take(bare);
   buf_free(bare);
-  return test.assert_eq(unnamed, "@@ -5,2 +5,2 @@\n z\n-old\n+new\n");
+  test.assert_eq(unnamed, "@@ -5,2 +5,2 @@\n z\n-old\n+new\n")
 }
 
 function test_common_tail(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_common_tail(): test.TestOutcome {
   if linediff.common_tail(no_lines, no_lines) != 0 {
     return test.fail("keep the final line without a newline");
   }
-  return test.assert_eq(linediff.common_tail(a, b), 2045);
+  test.assert_eq(linediff.common_tail(a, b), 2045)
 }
 
 // The merge of `ours` and `theirs` from `base`, with the names `x`, `b`
@@ -210,7 +210,7 @@ function merged(base: string, ours: string, theirs: string, o: linediff.Merge): 
   let n = linediff.merge(out, linediff.lines_of(base.bytes()), linediff.lines_of(ours.bytes()), linediff.lines_of(theirs.bytes()), named);
   let text = buf_take(out);
   buf_free(out);
-  return n.to_string() + ":" + text;
+  n.to_string() + ":" + text
 }
 
 function test_merge_clean(): test.TestOutcome {
@@ -221,7 +221,7 @@ function test_merge_clean(): test.TestOutcome {
   if merged("a\nb\nc\n", "a\nb\nc\n", "a\nc\n", o) != "0:a\nc\n" {
     return test.fail("a change of the second side only");
   }
-  return test.assert_eq(merged("a\nb\nc\n", "a\nX\nc\n", "a\nX\nc\n", o), "0:a\nX\nc\n");
+  test.assert_eq(merged("a\nb\nc\n", "a\nX\nc\n", "a\nX\nc\n", o), "0:a\nX\nc\n")
 }
 
 function test_merge_conflict(): test.TestOutcome {
@@ -235,7 +235,7 @@ function test_merge_conflict(): test.TestOutcome {
   if merged("a\nb\nc\n", "a\nX", "a\nY", linediff.Merge { ...o, marker_size: 3 }) != "1:a\n<<< x\nX\n===\nY\n>>> y\n" {
     return test.fail("markers of 3 characters");
   }
-  return test.assert_eq(merged("a\r\nb\r\nc\r\n", "a\r\nX\r\nc\r\n", "a\r\nY\r\nc\r\n", o), "1:a\r\n<<<<<<< x\r\nX\r\n=======\r\nY\r\n>>>>>>> y\r\nc\r\n");
+  test.assert_eq(merged("a\r\nb\r\nc\r\n", "a\r\nX\r\nc\r\n", "a\r\nY\r\nc\r\n", o), "1:a\r\n<<<<<<< x\r\nX\r\n=======\r\nY\r\n>>>>>>> y\r\nc\r\n")
 }
 
 // Two conflicts with 3 lines between them become one conflict. The styles
@@ -260,7 +260,7 @@ function test_merge_styles(): test.TestOutcome {
   if merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.FAVOR_OURS }) != "0:" + ours {
     return test.fail("ours");
   }
-  return test.assert_eq(merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.FAVOR_THEIRS }), "0:" + theirs);
+  test.assert_eq(merged(base, ours, theirs, linediff.Merge { ...o, favor: linediff.FAVOR_THEIRS }), "0:" + theirs)
 }
 
 // MERGE_ZEALOUS_ALNUM joins two conflicts with 4 lines between them that
@@ -281,7 +281,7 @@ function test_merge_levels(): test.TestOutcome {
   if merged("a\nb\nc\n", same, same, linediff.Merge { ...o, level: linediff.MERGE_EAGER }) != "0:" + same {
     return test.fail("eager");
   }
-  return test.assert_eq(merged("a\nb\nc\n", same, same, linediff.Merge { ...o, level: linediff.MERGE_MINIMAL }), "1:a\n<<<<<<< x\nX\n=======\nX\n>>>>>>> y\nc\n");
+  test.assert_eq(merged("a\nb\nc\n", same, same, linediff.Merge { ...o, level: linediff.MERGE_MINIMAL }), "1:a\n<<<<<<< x\nX\n=======\nX\n>>>>>>> y\nc\n")
 }
 
 function main(): i32 {
@@ -304,5 +304,5 @@ function main(): i32 {
   r = r.it("merge with a conflict", test_merge_conflict);
   r = r.it("merge styles and sides", test_merge_styles);
   r = r.it("merge levels", test_merge_levels);
-  return r.finish();
+  r.finish()
 }

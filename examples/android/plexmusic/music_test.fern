@@ -5,11 +5,11 @@ import "../plex/plex";
 import "./music";
 
 function client(): plex.Client {
-  return plex.Client { id: "dev-1", device: "Pixel", token: "" };
+  plex.Client { id: "dev-1", device: "Pixel", token: "" }
 }
 
 function base(): plex.Base {
-  return plex.Base { uri: "http://10.0.0.5:32400", token: "srv" };
+  plex.Base { uri: "http://10.0.0.5:32400", token: "srv" }
 }
 
 function header(r: plex.Request, name: string): string {
@@ -18,7 +18,7 @@ function header(r: plex.Request, name: string): string {
       return h.1;
     }
   }
-  return "";
+  ""
 }
 
 const ALBUM_TRACKS: string = "{\"MediaContainer\":{\"size\":2,\"Metadata\":[{\"ratingKey\":\"301\",\"type\":\"track\",\"title\":\"Morning Fern\",\"parentTitle\":\"First Light\",\"grandparentTitle\":\"Various Artists\",\"originalTitle\":\"Fern\",\"parentRatingKey\":\"30\",\"grandparentRatingKey\":\"3\",\"parentThumb\":\"/library/metadata/30/thumb/1\",\"duration\":215000,\"index\":1,\"parentIndex\":1,\"userRating\":10.0,\"Media\":[{\"container\":\"flac\",\"audioCodec\":\"flac\",\"Part\":[{\"key\":\"/library/parts/901/1/file.flac\",\"size\":31457280,\"container\":\"flac\"}]}]},{\"ratingKey\":\"302\",\"type\":\"track\",\"title\":\"Slow Water\",\"parentTitle\":\"First Light\",\"grandparentTitle\":\"Fern\",\"thumb\":\"/library/metadata/302/thumb/1\",\"duration\":180000,\"index\":2,\"Media\":[{\"container\":\"mp4\",\"Part\":[{\"key\":\"/library/parts/902/1/file.m4a\",\"size\":4000000}]}]}]}}";
@@ -31,7 +31,7 @@ function test_tracks_of_an_album(): test.TestOutcome {
   let a = page.tracks[0];
   let b = page.tracks[1];
   let got = a.key + " " + a.artist + " " + a.album_key + " " + a.artist_key + " " + a.thumb + " " + a.ms.to_string() + " " + a.number.to_string() + " " + a.part + " " + a.size.to_string() + " " + a.rating.to_string() + " / " + b.artist + " " + b.thumb + " " + b.container + " " + b.rating.to_string();
-  return test.assert_eq(got, "301 Fern 30 3 /library/metadata/30/thumb/1 215000 1 /library/parts/901/1/file.flac 31457280 10 / Fern /library/metadata/302/thumb/1 mp4 0");
+  test.assert_eq(got, "301 Fern 30 3 /library/metadata/30/thumb/1 215000 1 /library/parts/901/1/file.flac 31457280 10 / Fern /library/metadata/302/thumb/1 mp4 0")
 }
 
 function test_files_of_tracks(): test.TestOutcome {
@@ -39,7 +39,7 @@ function test_files_of_tracks(): test.TestOutcome {
   let other = music.Track { ...page.tracks[0], container: "wma", part: "/library/parts/1/file.wma" };
   let bare = music.Track { ...page.tracks[0], container: "", part: "/library/parts/1/file.OGA" };
   let got = music.file_name(page.tracks[0]) + " " + music.streams(page.tracks[0]).to_string() + " " + music.file_name(page.tracks[1]) + " " + music.streams(page.tracks[1]).to_string() + " [" + music.file_name(other) + " " + music.direct(other).to_string() + " " + music.bytes(other).to_string() + "] " + music.extension(bare);
-  return test.assert_eq(got, "301.flac true 302.m4a false [301.mp3 false 0] ogg");
+  test.assert_eq(got, "301.flac true 302.m4a false [301.mp3 false 0] ogg")
 }
 
 function test_entries_and_shelves(): test.TestOutcome {
@@ -53,7 +53,7 @@ function test_entries_and_shelves(): test.TestOutcome {
     return test.fail("shelves " + shelves.len().to_string());
   }
   let list = shelves[1].entries[0];
-  return test.assert_eq(album.kind + " " + album.by + " " + album.by_key + " " + album.year.to_string() + " " + album.count.to_string() + " / " + shelves[0].title + " / " + list.title + " " + list.thumb + " " + list.count.to_string(), "album Fern 3 2021 9 / Recently Added / Run /playlists/70/composite/1 12");
+  test.assert_eq(album.kind + " " + album.by + " " + album.by_key + " " + album.year.to_string() + " " + album.count.to_string() + " / " + shelves[0].title + " / " + list.title + " " + list.thumb + " " + list.count.to_string(), "album Fern 3 2021 9 / Recently Added / Run /playlists/70/composite/1 12")
 }
 
 function test_requests(): test.TestOutcome {
@@ -78,7 +78,7 @@ function test_requests(): test.TestOutcome {
     file.url + " " + header(file, "Range") + " " + header(music.file(c, b, music.parse(ALBUM_TRACKS).tracks[0], 100i64, -1i64), "Range"),
     music.search(c, b, "5", "slow water").url,
   ];
-  return test.assert_eq(
+  test.assert_eq(
     got.join("\n"),
     [
       "http://10.0.0.5:32400/library/sections/5/all?type=9&sort=addedAt%3Adesc&X-Plex-Container-Start=200&X-Plex-Container-Size=100",
@@ -91,7 +91,7 @@ function test_requests(): test.TestOutcome {
       "http://10.0.0.5:32400/library/parts/901/1/file.flac bytes=0-1048575 bytes=100-",
       "http://10.0.0.5:32400/hubs/search?query=slow+water&limit=20&sectionId=5",
     ].join("\n"),
-  );
+  )
 }
 
 function test_the_sound_of_a_track(): test.TestOutcome {
@@ -100,24 +100,24 @@ function test_the_sound_of_a_track(): test.TestOutcome {
   let (kept, words) = music.info_from(music.info_text(d, "[00:01.00]Slow water runs\nUnder the fern\n"));
   let (none, no_words) = music.info_from(music.info_text(plain, ""));
   let got = d.leveled.to_string() + " " + d.gain.to_string() + " " + d.album_gain.to_string() + " " + d.lyrics + " / " + plain.leveled.to_string() + " / " + kept.leveled.to_string() + " " + kept.gain.to_string() + " " + kept.album_gain.to_string() + " " + words.len().to_string() + " / " + none.leveled.to_string() + " " + no_words.len().to_string();
-  return test.assert_eq(got, "true -630 -725 /library/streams/88 / false / true -630 -725 41 / false 0");
+  test.assert_eq(got, "true -630 -725 /library/streams/88 / false / true -630 -725 41 / false 0")
 }
 
 function test_hundredths(): test.TestOutcome {
   let got = [music.hundredths("-6.3"), music.hundredths("12"), music.hundredths("0.05"), music.hundredths("3.999"), music.hundredths(""), music.hundredths("-0.5")].map((v: i32): string => v.to_string()).join(" ");
-  return test.assert_eq(got, "-630 1200 5 399 0 -50");
+  test.assert_eq(got, "-630 1200 5 399 0 -50")
 }
 
 function test_one_item_two_times(): test.TestOutcome {
   let album = "{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\"}";
   let shelves = music.parse_shelves("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Recently Added\",\"Metadata\":[" + album + "," + album + ",{\"ratingKey\":\"31\",\"type\":\"album\",\"title\":\"First Light\"}]}]}}");
-  return test.assert_eq(shelves[0].entries.map((e: music.Entry): string => e.key).join(","), "30,31");
+  test.assert_eq(shelves[0].entries.map((e: music.Entry): string => e.key).join(","), "30,31")
 }
 
 function test_lyrics(): test.TestOutcome {
   let timed = music.lyrics_text("{\"MediaContainer\":{\"size\":1,\"Lyrics\":[{\"provider\":\"com.plexapp.agents.lyricfind\",\"timed\":\"1\",\"Line\":[{\"startOffset\":0,\"endOffset\":900,\"Span\":[{\"startOffset\":0,\"text\":\"Slow \"},{\"text\":\"water\"}]},{\"startOffset\":83456,\"Span\":[{\"text\":\"Under the fern\"}]}]}]}}");
   let plain = music.lyrics_text("{\"MediaContainer\":{\"Lyrics\":[{\"Line\":[{\"Span\":[{\"text\":\"One\"}]},{\"Span\":[{\"text\":\"Two\"}]}]}]}}");
-  return test.assert_eq(timed + " / " + plain + " / " + music.lyrics_text("[00:01.00]As it is"), "[00:00.00]Slow water\n[01:23.45]Under the fern / One\nTwo / [00:01.00]As it is");
+  test.assert_eq(timed + " / " + plain + " / " + music.lyrics_text("[00:01.00]As it is"), "[00:00.00]Slow water\n[01:23.45]Under the fern / One\nTwo / [00:01.00]As it is")
 }
 
 function test_stations(): test.TestOutcome {
@@ -125,7 +125,7 @@ function test_stations(): test.TestOutcome {
   let nested = music.parse_station("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\",\"Stations\":[{\"Playlist\":[{\"key\":\"/library/metadata/3/station/b?type=10\"}]}]}]}}");
   let none = music.parse_station("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\"}]}}");
   let got = flat + " " + nested + " [" + none + "]";
-  return test.assert_eq(got, "/library/metadata/3/station/a?type=10 /library/metadata/3/station/b?type=10 []");
+  test.assert_eq(got, "/library/metadata/3/station/a?type=10 /library/metadata/3/station/b?type=10 []")
 }
 
 function main(): i32 {
@@ -139,5 +139,5 @@ function main(): i32 {
   r = r.it("a row of the home screen shows an item one time", test_one_item_two_times);
   r = r.it("the lyrics of a reply become the text of an LRC file", test_lyrics);
   r = r.it("the radio station of an artist", test_stations);
-  return r.finish();
+  r.finish()
 }

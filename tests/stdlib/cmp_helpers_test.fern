@@ -2,52 +2,52 @@ import "std/test";
 import "core/cmp" as cmp;
 
 function test_min(): test.TestOutcome {
-  return test.assert_eq(cmp.min(8, 3), 3);
+  test.assert_eq(cmp.min(8, 3), 3)
 }
 
 function test_max(): test.TestOutcome {
-  return test.assert_eq(cmp.max(8, 3), 8);
+  test.assert_eq(cmp.max(8, 3), 8)
 }
 
 function test_clamp_hi(): test.TestOutcome {
-  return test.assert_eq(cmp.clamp(15, 0, 10), 10);
+  test.assert_eq(cmp.clamp(15, 0, 10), 10)
 }
 
 function test_clamp_lo(): test.TestOutcome {
-  return test.assert_eq(cmp.clamp(-4, 0, 10), 0);
+  test.assert_eq(cmp.clamp(-4, 0, 10), 0)
 }
 
 function test_clamp_in(): test.TestOutcome {
-  return test.assert_eq(cmp.clamp(5, 0, 10), 5);
+  test.assert_eq(cmp.clamp(5, 0, 10), 5)
 }
 
 function test_lt(): test.TestOutcome {
-  return test.assert_true(cmp.lt(2, 9));
+  test.assert_true(cmp.lt(2, 9))
 }
 
 function test_gte(): test.TestOutcome {
-  return test.assert_true(cmp.gte(9, 9));
+  test.assert_true(cmp.gte(9, 9))
 }
 
 function test_lt_false(): test.TestOutcome {
-  return test.assert_false(cmp.lt(9, 2));
+  test.assert_false(cmp.lt(9, 2))
 }
 
 function test_sort(): test.TestOutcome {
   let s = cmp.sort([3, 1, 2]);
-  return test.assert_true(s[0] == 1 && s[1] == 2 && s[2] == 3);
+  test.assert_true(s[0] == 1 && s[1] == 2 && s[2] == 3)
 }
 
 function test_is_sorted(): test.TestOutcome {
-  return test.assert_true(cmp.is_sorted([1, 2, 3]));
+  test.assert_true(cmp.is_sorted([1, 2, 3]))
 }
 
 function test_is_sorted_false(): test.TestOutcome {
-  return test.assert_false(cmp.is_sorted([3, 1]));
+  test.assert_false(cmp.is_sorted([3, 1]))
 }
 
 function test_contains(): test.TestOutcome {
-  return test.assert_true(cmp.contains([10, 20, 30], 20));
+  test.assert_true(cmp.contains([10, 20, 30], 20))
 }
 
 function test_index_of(): test.TestOutcome {
@@ -74,25 +74,25 @@ function test_index_of_absent(): test.TestOutcome {
 
 function test_distinct(): test.TestOutcome {
   let d = cmp.distinct([1, 1, 2, 3, 3, 3]);
-  return test.assert_true(d.len() == 3 && d[0] == 1 && d[1] == 2 && d[2] == 3);
+  test.assert_true(d.len() == 3 && d[0] == 1 && d[1] == 2 && d[2] == 3)
 }
 
 function test_array_eq(): test.TestOutcome {
-  return test.assert_true([1, 2] == [1, 2]);
+  test.assert_true([1, 2] == [1, 2])
 }
 
 function test_array_eq_false(): test.TestOutcome {
-  return test.assert_false([1, 2] == [1]);
+  test.assert_false([1, 2] == [1])
 }
 
 function test_string_sort(): test.TestOutcome {
   let s = cmp.sort(["b", "a", "c"]);
-  return test.assert_true(s[0] == "a" && s[2] == "c");
+  test.assert_true(s[0] == "a" && s[2] == "c")
 }
 
 function test_string_debug_multibyte(): test.TestOutcome {
   let s = "a\"é\nb";
-  return test.assert_eq(s.to_debug(), "\"a\\\"é\\nb\"");
+  test.assert_eq(s.to_debug(), "\"a\\\"é\\nb\"")
 }
 
 // The contract of cmp_prefix: a below b gives a word no higher, and equal values give equal words.
@@ -107,7 +107,7 @@ function prefix_ordered[T: cmp.Ord](xs: T[], offset: i32): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function test_integer_prefixes(): test.TestOutcome {
@@ -115,7 +115,7 @@ function test_integer_prefixes(): test.TestOutcome {
   let i64s: i64[] = [-9223372036854775807i64 - 1i64, -4294967296i64, -1i64, 0i64, 1i64, 9223372036854775807i64];
   let u64s: u64[] = [0u64, 1u64, 9223372036854775807u64, 9223372036854775808u64, 18446744073709551615u64];
   let ok = prefix_ordered(i32s, 0) && prefix_ordered(i64s, 0) && prefix_ordered(u64s, 0) && prefix_ordered([false, true], 0);
-  return test.assert_true(ok && 5.cmp_shared(6) == 0);
+  test.assert_true(ok && 5.cmp_shared(6) == 0)
 }
 
 function test_string_prefixes(): test.TestOutcome {
@@ -127,7 +127,7 @@ function test_string_prefixes(): test.TestOutcome {
   if !prefix_ordered(shared, 10) {
     return test.fail("offset 10");
   }
-  return test.assert_true("https://a/1".cmp_shared("https://a/2") == 10 && "ab".cmp_shared("abc") == 2 && "x".cmp_shared("y") == 0);
+  test.assert_true("https://a/1".cmp_shared("https://a/2") == 10 && "ab".cmp_shared("abc") == 2 && "x".cmp_shared("y") == 0)
 }
 
 function main(): i32 {
@@ -153,5 +153,5 @@ function main(): i32 {
   r = r.it("string debug multibyte", test_string_debug_multibyte);
   r = r.it("integer prefixes", test_integer_prefixes);
   r = r.it("string prefixes", test_string_prefixes);
-  return r.finish();
+  r.finish()
 }

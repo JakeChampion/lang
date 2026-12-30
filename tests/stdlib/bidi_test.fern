@@ -16,7 +16,7 @@ function unpacked(data: string): string {
   let Ok(bytes) = xz.decompress_xz(packed) else {
     return "";
   };
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }
 
 function class_id(name: string): i32 {
@@ -25,7 +25,7 @@ function class_id(name: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function hex(s: string): i32 {
@@ -38,7 +38,7 @@ function hex(s: string): i32 {
       v = v * 16 + d - 55;
     }
   }
-  return v;
+  v
 }
 
 // The levels after the rule L1, and the visual order, as the files write
@@ -53,7 +53,7 @@ function resolved(cps: i32[], cls: i32[], dir: i32, para: i32): string {
   for o in bidi.visual_order_of(cls, ls, para) {
     order = order.append(o.to_string());
   }
-  return got.join(" ") + "; " + order.join(" ");
+  got.join(" ") + "; " + order.join(" ")
 }
 
 // Each line of BidiTest.txt gives classes and the directions to resolve
@@ -92,7 +92,7 @@ function class_file(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(total, 770241);
+  test.assert_eq(total, 770241)
 }
 
 // Each line of BidiCharacterTest.txt gives code points, a direction (0 LTR,
@@ -120,7 +120,7 @@ function character_file(): test.TestOutcome {
       total += 1;
     }
   }
-  return test.assert_eq(total, 91707);
+  test.assert_eq(total, 91707)
 }
 
 // "car" then the Hebrew word "shalom" in parentheses, in a left-to-right
@@ -130,7 +130,7 @@ function display(): test.TestOutcome {
   let ltr = bidi.display(text, bidi.LTR);
   let rtl = bidi.display(text, bidi.RTL);
   let flags = [bidi.paragraph_level(text, bidi.AUTO) == 0, bidi.paragraph_level("ש car", bidi.AUTO) == 1, bidi.paragraph_level("123", bidi.AUTO) == 0];
-  return test.assert_eq(ltr + "|" + rtl + "|" + flags.map((b: bool): string => b.to_string()).join(" "), "car (םולש)|(םולש) car|true true true");
+  test.assert_eq(ltr + "|" + rtl + "|" + flags.map((b: bool): string => b.to_string()).join(" "), "car (םולש)|(םולש) car|true true true")
 }
 
 // Two paragraphs: "abc", then the Hebrew letters alef and bet, a space,
@@ -141,12 +141,12 @@ function lines(): test.TestOutcome {
   let shown = [r.line(0, 3), r.line(4, 6), r.line(7, 13)].join("|");
   let order = r.order(4, 6).map((n: i32): string => n.to_string()).join(" ");
   let soft = bidi.resolve("a\u{00AD}b", bidi.AUTO);
-  return test.assert_eq(levels + " " + shown + " " + order + " " + soft.line(0, 3), "001 abc|בא|(x) דג 5 4 ab");
+  test.assert_eq(levels + " " + shown + " " + order + " " + soft.line(0, 3), "001 abc|בא|(x) דג 5 4 ab")
 }
 
 function mirrors(): test.TestOutcome {
   let got = [bidi.mirrored('(') as i32, bidi.mirrored(']') as i32, bidi.mirrored('a') as i32, bidi.mirrored('\u{226E}') as i32];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "41 91 97 8815");
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "41 91 97 8815")
 }
 
 function main(): i32 {
@@ -156,5 +156,5 @@ function main(): i32 {
   r = r.it("display orders a line and mirrors its brackets", display);
   r = r.it("resolve gives each line of each paragraph", lines);
   r = r.it("mirrored gives the mirror glyph", mirrors);
-  return r.finish();
+  r.finish()
 }

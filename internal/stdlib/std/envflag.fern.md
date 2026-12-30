@@ -47,7 +47,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<2 pub function value_on(value: string): bool>>=
 pub function value_on(value: string): bool {
-  return !(value == "" || value == "0" || __folds_to(value, "false") || __folds_to(value, "off") || __folds_to(value, "no"));
+  !(value == "" || value == "0" || __folds_to(value, "false") || __folds_to(value, "off") || __folds_to(value, "no"))
 }
 
 pub function on(name: string): bool {
@@ -70,7 +70,7 @@ pub function value(name: string): Option[string] {
     },
     None => {}
   }
-  return None;
+  None
 }
 ```
 
@@ -93,6 +93,6 @@ function __folds_to(s: string, w: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```

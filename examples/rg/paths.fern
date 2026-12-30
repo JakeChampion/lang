@@ -44,7 +44,7 @@ pub function canonical(path: string): string {
     pending = parts_of(target).concat(pending.drop(at));
     at = 0;
   }
-  return "/" + done.join("/");
+  "/" + done.join("/")
 }
 
 // The path from the root for `path`, or "" when the current directory is
@@ -54,7 +54,7 @@ function absolute(path: string): string {
     return path;
   }
   let cwd = current_dir();
-  return if cwd == "" { "" } else { cwd + "/" + path };
+  if cwd == "" { "" } else { cwd + "/" + path }
 }
 
 // The parts of a path without the empty parts and `.`.
@@ -65,7 +65,7 @@ function parts_of(path: string): string[] {
       out = out.append(part);
     }
   }
-  return out;
+  out
 }
 
 // getcwd returns UTF-8 text. For a directory with another byte encoding,
@@ -113,5 +113,5 @@ pub function current_dir(): string {
     here = up;
     parent += "/..";
   }
-  return if path == "" { "/" } else { path };
+  if path == "" { "/" } else { path }
 }

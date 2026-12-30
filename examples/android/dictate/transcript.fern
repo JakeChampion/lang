@@ -35,27 +35,27 @@ pub function units(s: string): i32 {
   for c in s.as_bytes() {
     n += if c >= 240u8 { 2 } else if c >= 128u8 && c < 192u8 { 0 } else { 1 };
   }
-  return n;
+  n
 }
 
 // No dictation.
 pub function idle(): Transcript {
-  return Transcript { listening: false, closing: false, provisional: "", tail: "", marks: false, said: 0, spans: [] };
+  Transcript { listening: false, closing: false, provisional: "", tail: "", marks: false, said: 0, spans: [] }
 }
 
 // A dictation that starts after the text `before` of the cursor. With
 // `marks`, a word for a mark gives the mark.
 pub function begin(before: string, marks: bool): Transcript {
-  return Transcript { listening: true, closing: false, provisional: "", tail: before, marks: marks, said: 0, spans: [] };
+  Transcript { listening: true, closing: false, provisional: "", tail: before, marks: marks, said: 0, spans: [] }
 }
 
 // The dictation `t` after its end, with `tail` in the editor.
 function ended(t: Transcript, tail: string): Transcript {
-  return Transcript { ...idle(), marks: t.marks, tail: tail, spans: t.spans };
+  Transcript { ...idle(), marks: t.marks, tail: tail, spans: t.spans }
 }
 
 function is_space(b: u8): bool {
-  return b == 32u8 || b == 10u8 || b == 9u8 || b == 13u8;
+  b == 32u8 || b == 10u8 || b == 9u8 || b == 13u8
 }
 
 // True when words after `tail` need a space before them.
@@ -64,7 +64,7 @@ function needs_space(tail: string): bool {
     return false;
   }
   let last = tail[tail.len() - 1];
-  return !is_space(last) && !"([{\"'".contains(tail.split_at(tail.len() - 1).1);
+  !is_space(last) && !"([{\"'".contains(tail.split_at(tail.len() - 1).1)
 }
 
 // True when words after `tail` start a sentence.
@@ -73,11 +73,11 @@ function starts_sentence(tail: string): bool {
   if end.len() == 0 || tail.ends_with("\n") {
     return true;
   }
-  return end.ends_with_any([".", "!", "?"]);
+  end.ends_with_any([".", "!", "?"])
 }
 
 function is_upper(b: u8): bool {
-  return b >= 65u8 && b <= 90u8;
+  b >= 65u8 && b <= 90u8
 }
 
 // `words` with a small first letter, when they do not start a sentence.
@@ -90,7 +90,7 @@ function lowered(words: string): string {
     return words;
   }
   let (head, rest) = words.split_at(1);
-  return head.to_ascii_lower() + rest;
+  head.to_ascii_lower() + rest
 }
 
 // The words `text` of the recognizer as they go after `tail`.
@@ -107,7 +107,7 @@ function shaped(tail: string, text: string, marks: bool): string {
   if needs_space(tail) && !spoken.joins(words) {
     return " " + words;
   }
-  return words;
+  words
 }
 
 // A partial result: the provisional text becomes `text`.
@@ -123,7 +123,7 @@ pub function (t: Transcript) partial(text: string): (Transcript, Edit[]) {
   if next.len() == 0 {
     return (after, [Clear]);
   }
-  return (after, [Compose(next)]);
+  (after, [Compose(next)])
 }
 
 // A final result: `text` stays in the editor. The dictation goes on with
@@ -162,7 +162,7 @@ pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
   }
   let span = Span { at: tail.len(), words: if cut > 0 { "" } else { words } };
   let next = Transcript { ...t, provisional: "", tail: tail + words, said: words.len(), spans: t.spans.append(span) };
-  return (if t.closing { ended(next, next.tail) } else { next }, edits);
+  (if t.closing { ended(next, next.tail) } else { next }, edits)
 }
 
 // A command removes `gone` bytes from the end of the text. The words of
@@ -176,7 +176,7 @@ function (t: Transcript) removed(gone: i32, end: bool): (Transcript, Edit[]) {
     edits = [Clear];
   }
   let next = Transcript { ...t, provisional: "", tail: tail.to_owned(), said: 0, spans: t.spans.append(Span { at: 0, words: "" }) };
-  return (if end || t.closing { ended(next, next.tail) } else { next }, edits);
+  (if end || t.closing { ended(next, next.tail) } else { next }, edits)
 }
 
 // The person stops the dictation. The recognizer gives one more final
@@ -185,7 +185,7 @@ pub function (t: Transcript) stop(): Transcript {
   if !t.listening {
     return t;
   }
-  return Transcript { ...t, closing: true };
+  Transcript { ...t, closing: true }
 }
 
 // The person cancels the dictation: the provisional text goes.
@@ -193,7 +193,7 @@ pub function (t: Transcript) cancel(): (Transcript, Edit[]) {
   if t.provisional.len() > 0 {
     return (ended(t, t.tail), [Clear]);
   }
-  return (ended(t, t.tail), []);
+  (ended(t, t.tail), [])
 }
 
 // The recognizer failed: the provisional text stays, because the person
@@ -202,7 +202,7 @@ pub function (t: Transcript) failed(): (Transcript, Edit[]) {
   if t.provisional.len() > 0 {
     return (ended(t, t.tail + t.provisional), [Keep]);
   }
-  return (ended(t, t.tail), []);
+  (ended(t, t.tail), [])
 }
 
 // The text before the cursor from the start of the first span, or "" when
@@ -221,7 +221,7 @@ pub function (t: Transcript) expected(): string {
       return "";
     }
   }
-  return t.tail.split_at(s.at).1 + t.provisional;
+  t.tail.split_at(s.at).1 + t.provisional
 }
 
 // True when `text`, the text before the cursor, ends with `words`. The
@@ -239,12 +239,12 @@ pub function shows(text: string, words: string): bool {
   while first < text.len() && text[first] >= 128u8 && text[first] < 192u8 {
     first += 1;
   }
-  return words.ends_with(text.split_at(first).1);
+  words.ends_with(text.split_at(first).1)
 }
 
 // The first span stays as it is.
 pub function (t: Transcript) skipped(): Transcript {
-  return Transcript { ...t, spans: t.spans.slice(1.min(t.spans.len()), t.spans.len()) };
+  Transcript { ...t, spans: t.spans.slice(1.min(t.spans.len()), t.spans.len()) }
 }
 
 // The text `text` of the second recognizer for the first span. It takes
@@ -275,7 +275,7 @@ pub function (t: Transcript) checked(text: string): (Transcript, Edit[]) {
   let edits = [Replace(units(rest.split_at(same).1), units(t.provisional), put.split_at(same).1.to_owned(), t.provisional)];
   let said = if after.len() == 0 && t.said == old.words.len() { words.len() } else { t.said };
   let spans = next.spans.map((s: Span): Span => Span { ...s, at: s.at + grown });
-  return (Transcript { ...next, tail: head + put, said: said, spans: spans }, edits);
+  (Transcript { ...next, tail: head + put, said: said, spans: spans }, edits)
 }
 
 // The number of bytes at the start of `a` and `b` that are equal, up to
@@ -288,7 +288,7 @@ function common(a: string, b: string): i32 {
   while n > 0 && (n < a.len() && a[n] >= 128u8 && a[n] < 192u8 || n < b.len() && b[n] >= 128u8 && b[n] < 192u8) {
     n -= 1;
   }
-  return n;
+  n
 }
 
 // The words of `text` in small letters, with no marks.
@@ -301,7 +301,7 @@ function plain(text: string): string[] {
       kept = kept.append(b);
     }
   }
-  return utf8.from_bytes_lossy(kept).split(" ").filter((w: string): bool => w != "");
+  utf8.from_bytes_lossy(kept).split(" ").filter((w: string): bool => w != "")
 }
 
 // True when at most half of the words of the longer text differ.
@@ -322,11 +322,11 @@ pub function near(a: string, b: string): bool {
       corner = up;
     }
   }
-  return 2 * row[y.len()] <= x.len().max(y.len());
+  2 * row[y.len()] <= x.len().max(y.len())
 }
 
 // The editor lost the focus. Android finishes the composing text of the
 // old editor itself, so the new editor gets no edit.
 pub function (t: Transcript) lost(): Transcript {
-  return idle();
+  idle()
 }

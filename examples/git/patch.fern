@@ -40,12 +40,12 @@ import "../../coreutils/lib/bre";
 pub struct Opts { quote_high: bool, headers: Map[string, string[]], remerge: bool, header_pairs: bool, line_ranges: Map[string, i32[]], pal: color.Palette, attrs: attr.Attrs[], drivers: userdiff.Drivers, color_moved: i32, color_moved_ws: i32, word_diff: i32, word_regex: bre.Bre[], word_regex_error: string, word_utf8: bool, driver_words: bool, ws_rule: i32, abbrev: i32, raw: bool, patch: bool, stat: bool, numstat: bool, shortstat: bool, summary: bool, context: i32, interhunk: i32, src: string, dst: string, algo: linediff.Options, full_index: bool, text: bool, stat_width: i32, stat_name_width: i32, stat_graph_width: i32, stat_count: i32, color: bool }
 
 pub function defaults(): Opts {
-  return Opts { quote_high: true, headers: Map { }, remerge: false, header_pairs: false, line_ranges: Map { }, pal: color.palette_default(), attrs: [], drivers: userdiff.none(), color_moved: moved.NO, color_moved_ws: 0, word_diff: WORDS_NONE, word_regex: [], word_regex_error: "", word_utf8: false, driver_words: true, ws_rule: ws.DEFAULT_RULE, abbrev: -1, raw: false, patch: false, stat: false, numstat: false, shortstat: false, summary: false, context: 3, interhunk: 0, src: "a/", dst: "b/", algo: linediff.defaults(), full_index: false, text: false, stat_width: -1, stat_name_width: 0, stat_graph_width: 0, stat_count: 0, color: false };
+  Opts { quote_high: true, headers: Map { }, remerge: false, header_pairs: false, line_ranges: Map { }, pal: color.palette_default(), attrs: [], drivers: userdiff.none(), color_moved: moved.NO, color_moved_ws: 0, word_diff: WORDS_NONE, word_regex: [], word_regex_error: "", word_utf8: false, driver_words: true, ws_rule: ws.DEFAULT_RULE, abbrev: -1, raw: false, patch: false, stat: false, numstat: false, shortstat: false, summary: false, context: 3, interhunk: 0, src: "a/", dst: "b/", algo: linediff.defaults(), full_index: false, text: false, stat_width: -1, stat_name_width: 0, stat_graph_width: 0, stat_count: 0, color: false }
 }
 
 // True when the options print a diff.
 pub function any(o: Opts): bool {
-  return o.raw || o.patch || o.stat || o.numstat || o.shortstat || o.summary;
+  o.raw || o.patch || o.stat || o.numstat || o.shortstat || o.summary
 }
 
 // The text of a diff, in parts. The graph line of the call `uses[i]` goes
@@ -63,17 +63,17 @@ pub struct Text { lines: string[], uses: i32[], ends: bool[], calls: i32, fatal:
 pub struct Moved { at: i32[], kinds: i32[], texts: string[], rules: i32[], eof: bool[] }
 
 pub function text_new(): Text {
-  return Text { lines: [], uses: [], ends: [], calls: 0, fatal: "", moved: Moved { at: [], kinds: [], texts: [], rules: [], eof: [] } };
+  Text { lines: [], uses: [], ends: [], calls: 0, fatal: "", moved: Moved { at: [], kinds: [], texts: [], rules: [], eof: [] } }
 }
 
 pub function call(t: Text): (Text, i32) {
-  return (Text { ...t, calls: t.calls + 1 }, t.calls);
+  (Text { ...t, calls: t.calls + 1 }, t.calls)
 }
 
 // Adds the part `line` after the graph line of the call `at_call`, or -1,
 // with a line end when `end` is true.
 pub function push(t: Text, at_call: i32, line: string, end: bool): Text {
-  return Text { ...t, lines: t.lines.append(line), uses: t.uses.append(at_call), ends: t.ends.append(end) };
+  Text { ...t, lines: t.lines.append(line), uses: t.uses.append(at_call), ends: t.ends.append(end) }
 }
 
 // Adds each line of `text` with the graph line of the call `at_call`.
@@ -86,7 +86,7 @@ pub function add(t_in: Text, at_call: i32, text: string): Text {
     t = push(t, at_call, objects.part(text, at, end), true);
     at = end + 1;
   }
-  return t;
+  t
 }
 
 // Adds each line of `text`, each with a call of its own.
@@ -100,7 +100,7 @@ pub function add_each(t_in: Text, text: string): Text {
     t = push(t1, at_call, objects.part(text, at, end), true);
     at = end + 1;
   }
-  return t;
+  t
 }
 
 // Adds `text` as it is, without graph lines: a part for each line, and
@@ -116,7 +116,7 @@ pub function add_raw(t_in: Text, text: string): Text {
     t = push(t, -1, objects.part(text, at, nl), true);
     at = nl + 1;
   }
-  return t;
+  t
 }
 
 // One side of a pair: no side when `valid` is false.
@@ -136,19 +136,19 @@ function pair_of(c: treediff.Change): Pair {
   if c.status == b'D' {
     return Pair { status: c.status, score: 0, one: old_side, two: Side { ...none, hash: c.new_hash } };
   }
-  return Pair { status: c.status, score: c.score, one: old_side, two: new_side };
+  Pair { status: c.status, score: c.score, one: old_side, two: new_side }
 }
 
 pub function mode6(mode: string): string {
-  return mode.pad_start_str(6, "0");
+  mode.pad_start_str(6, "0")
 }
 
 function text(b: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function quoted(path: u8[], quote_high: bool): string {
-  return text(objects.quoted(path, quote_high));
+  text(objects.quoted(path, quote_high))
 }
 
 // The prefix and the path as one name, in quotes when one of them needs
@@ -159,7 +159,7 @@ pub function quote_two(prefix: string, path: u8[], quote_high: bool = true): str
     return text(joined);
   }
   let q = objects.quoted(joined, quote_high);
-  return text(q);
+  text(q)
 }
 
 // The content of a side, and the store after the read.
@@ -171,16 +171,16 @@ function content(s: store.Store, side: Side): (store.Store, u8[]) {
     return (s, ("Subproject commit " + side.hash + "\n").bytes());
   }
   let got = store.read(s, side.hash);
-  return match got.object {
+  match got.object {
     Ok(o) => (got.store, o.body),
     Err(_) => (got.store, []),
-  };
+  }
 }
 
 // The content of the blob `hash` of the mode `mode`, or none for an empty
 // mode.
 pub function blob(s: store.Store, mode: string, hash: string): (store.Store, u8[]) {
-  return content(s, Side { valid: mode.len() > 0, path: [], mode: mode, hash: hash });
+  content(s, Side { valid: mode.len() > 0, path: [], mode: mode, hash: hash })
 }
 
 // True when the content is binary for git: a NUL in its first 8000 bytes.
@@ -191,20 +191,20 @@ pub function is_binary(data: u8[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function is_regular(mode: string): bool {
-  return mode == "100644" || mode == "100755";
+  mode == "100644" || mode == "100755"
 }
 
 pub function binary_mode(o: Opts, path: u8[], regular: bool): i32 {
-  return o.drivers.binary_mode(o.attrs, text(path), regular);
+  o.drivers.binary_mode(o.attrs, text(path), regular)
 }
 
 function side_is_binary(o: Opts, side: Side, data: u8[]): bool {
   let mode = binary_mode(o, side.path, is_regular(side.mode));
-  return if mode < 0 { is_binary(data) } else { mode == 1 };
+  if mode < 0 { is_binary(data) } else { mode == 1 }
 }
 
 function kind_of(mode: string): i32 {
@@ -214,7 +214,7 @@ function kind_of(mode: string): i32 {
   if mode == "160000" {
     return 2;
   }
-  return 0;
+  0
 }
 
 // The short name of `hash` for the index line. A name of zeros has the
@@ -234,7 +234,7 @@ pub function abbrev_of(s: store.Store, hash: string, least: i32, full: bool): st
   while n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 1 {
     n += 1;
   }
-  return objects.part(hash, 0, n);
+  objects.part(hash, 0, n)
 }
 
 // Line tables for an xdiff comparison. A zero-context diff may omit the
@@ -244,7 +244,7 @@ pub function diff_lines(a: u8[], b: u8[], trim: bool): (linediff.Lines, linediff
   if tail == 0 {
     return (linediff.lines_of(a), linediff.lines_of(b));
   }
-  return (linediff.lines_of(a.truncate(a.len() - tail)), linediff.lines_of(b.truncate(b.len() - tail)));
+  (linediff.lines_of(a.truncate(a.len() - tail)), linediff.lines_of(b.truncate(b.len() - tail)))
 }
 
 // The finder of the function lines of a pair with the paths `one` and
@@ -260,7 +260,7 @@ function finder_of(o: Opts, one: string, two: string): Option[userdiff.Finder] {
       },
     },
   };
-  return Some(userdiff.finder_of(f));
+  Some(userdiff.finder_of(f))
 }
 
 // The lines of the change in one pair, after its header: the hunks, or
@@ -283,7 +283,7 @@ function hunks(o: Opts, a: u8[], b: u8[], one: u8[], two: u8[]): (u8[], string) 
   let script = linediff.diff(la, lb, o.algo);
   let out = buf_new(4096);
   linediff.unified(out, la, lb, script, linediff.Emit { context: o.context, interhunk: o.interhunk, funcnames: true, find_func: find });
-  return (taken(out), "");
+  (taken(out), "")
 }
 
 // ---- The hunks in the ranges of `-L` (`line_range_callback` of git) ----
@@ -320,7 +320,7 @@ function func_above(a: linediff.Lines, start: i32, limit: i32, find: Option[(u8[
     }
     l -= 1;
   }
-  return (0, 0, false);
+  (0, 0, false)
 }
 
 // The numbers of a hunk header `@@ -A,B +C,D @@`: A, B, C and D, with 1
@@ -331,11 +331,11 @@ function hunk_numbers(line: string): (i32, i32, i32, i32) {
     let at = text.index_of(",").unwrap_or(text.len());
     let start = digits_of(objects.part(text, 1, at));
     let count = if at < text.len() { digits_of(objects.part(text, at + 1, text.len())) } else { 1 };
-    return (start, count);
+    (start, count)
   };
   let (a, b) = side(parts[1]);
   let (c, d) = side(parts[2]);
-  return (a, b, c, d);
+  (a, b, c, d)
 }
 
 function digits_of(text: string): i32 {
@@ -343,7 +343,7 @@ function digits_of(text: string): i32 {
   for i in 0..text.len() {
     n = n * 10 + (text[i] - b'0') as i32;
   }
-  return n;
+  n
 }
 
 // The state of the filter of the lines of xdiff for the ranges of `-L`:
@@ -371,7 +371,7 @@ function flush_range(out: usize, h_in: RangeHunk): RangeHunk {
     buf_push_byte(out, b'\n' as i32);
     buf_push_bytes_range(out, h.lines, 0, h.lines.len());
   }
-  return RangeHunk { ...h, active: false, lines: [] };
+  RangeHunk { ...h, active: false, lines: [] }
 }
 
 // The patch of `a` to `b` with only the lines in the ranges `ranges` of
@@ -445,7 +445,7 @@ pub function in_ranges(o: Opts, a: u8[], b: u8[], ranges: i32[], find: Option[(u
     h = RangeHunk { ...h, lines: h.lines.concat(line), new_count: h.new_count + 1, changes: h.changes || first == b'+', old_count: if first == b'+' { h.old_count } else { h.old_count + 1 } };
   }
   flush_range(out, h);
-  return taken(out);
+  taken(out)
 }
 
 // The bytes of the builder `out`, which is then free: a builder has no
@@ -453,14 +453,14 @@ pub function in_ranges(o: Opts, a: u8[], b: u8[], ranges: i32[], find: Option[(u
 function taken(out: usize): u8[] {
   let b = buf_take_bytes(out);
   buf_free(out);
-  return b;
+  b
 }
 
 // ---- The colors of a patch ----
 
 // The line `text` of the header, with its line end.
 function meta_line(o: Opts, text: string): string {
-  return if o.color { o.pal.get(color.META) + text + color.RESET + "\n" } else { text + "\n" };
+  if o.color { o.pal.get(color.META) + text + color.RESET + "\n" } else { text + "\n" }
 }
 
 // Each line of `lines`, which end with a line end, as a line of the
@@ -475,7 +475,7 @@ function meta_lines(o: Opts, lines: string): string {
       out += meta_line(o, line);
     }
   }
-  return out;
+  out
 }
 
 // The count of the blank lines at the end of `data`:
@@ -500,7 +500,7 @@ function trailing_blank(data: u8[]): i32 {
     n += 1;
     at = eol - 1;
   }
-  return n;
+  n
 }
 
 function line_count(data: u8[]): i32 {
@@ -513,7 +513,7 @@ function line_count(data: u8[]): i32 {
       n += 1;
     }
   }
-  return if data[data.len() - 1] == b'\n' { n } else { n + 1 };
+  if data[data.len() - 1] == b'\n' { n } else { n + 1 }
 }
 
 // The first line of each side that is in the blank lines that the change
@@ -525,7 +525,7 @@ function blank_at_eof(a: u8[], b: u8[]): (i32, i32) {
   if l2 <= l1 {
     return (0, 0);
   }
-  return (line_count(a) - l1 + 1, line_count(b) - l2 + 1);
+  (line_count(a) - l1 + 1, line_count(b) - l2 + 1)
 }
 
 // The line `first` and `text` in the color `set`, with a carriage return
@@ -534,7 +534,7 @@ function line0(set: string, first: string, text: string): string {
   if text.len() > 0 && text[text.len() - 1] == b'\r' {
     return set + first + objects.part(text, 0, text.len() - 1) + color.RESET + "\r";
   }
-  return set + first + text + color.RESET;
+  set + first + text + color.RESET
 }
 
 // The number after `sign` in a hunk header.
@@ -549,7 +549,7 @@ function hunk_start(line: string, sign: u8): i32 {
     n = n * 10 + (line[at] - b'0') as i32;
     at += 1;
   }
-  return n;
+  n
 }
 
 // The hunk header `line` in its colors: `emit_hunk_header` of git.
@@ -570,7 +570,7 @@ function hunk_header(pal: color.Palette, line: string): string {
   if ep < line.len() {
     out += pal.get(color.FUNC) + objects.part(line, ep, line.len()) + color.RESET;
   }
-  return out;
+  out
 }
 
 // The line of an added or a removed line in the colors of git, with the
@@ -593,7 +593,7 @@ function sign_line(pal: color.Palette, kind: i32, rest: string, rule: i32, eof: 
     return line0(ws_color, "+", rest);
   }
   let (_, text) = ws.check_emit(rest, rule, set, color.RESET, ws_color);
-  return line0(set, "+", "") + text;
+  line0(set, "+", "") + text
 }
 
 // Adds the lines of the hunks of `a` and `b` in the colors of git, each
@@ -650,7 +650,7 @@ function painted(t_in: Text, o: Opts, body: string, a: u8[], b: u8[]): Text {
     }
     at = end + 1;
   }
-  return t;
+  t
 }
 
 // The text with the colors of the moved lines: `mark_color_as_moved` of
@@ -687,7 +687,7 @@ function color_moved(t: Text, o: Opts): Text {
       lines = lines.with(m.at[j], sign_line(o.pal, m.kinds[j], rest, m.rules[j], m.eof[j], marks[i]));
     }
   }
-  return Text { ...t, lines: lines };
+  Text { ...t, lines: lines }
 }
 
 // The header and the patch of one pair, without a split of a change of
@@ -787,7 +787,7 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
     return (s, painted(add_each(t, labels), Opts { ...o, ws_rule: link_rule(rule_of(o, p.one.path), p.two.mode) }, text(body), a, b));
   }
   t = add_each(t, "--- " + lbl0 + tab0 + "\n+++ " + lbl1 + tab1 + "\n" + text(body));
-  return (s, t);
+  (s, t)
 }
 
 // ---- The diff of words (`--word-diff`, diff_words_show of git) ----
@@ -797,7 +797,7 @@ pub function with_word_pattern(o: Opts, word: u8[]): Opts {
   if re.err.len() > 0 {
     return Opts { ...o, word_regex_error: text(word), word_regex: [] };
   }
-  return Opts { ...o, word_regex_error: "", word_regex: [re] };
+  Opts { ...o, word_regex_error: "", word_regex: [re] }
 }
 
 // The forms of `--word-diff`.
@@ -826,7 +826,7 @@ function word_styles(o: Opts): WordStyles {
   if o.word_diff == WORDS_PLAIN {
     return WordStyles { added: WordStyle { color: new_color, before: "{+", after: "+}" }, removed: WordStyle { color: old_color, before: "[-", after: "-]" }, common: WordStyle { color: common_color, before: "", after: "" }, newline: "\n" };
   }
-  return WordStyles { added: WordStyle { color: new_color, before: "", after: "" }, removed: WordStyle { color: old_color, before: "", after: "" }, common: WordStyle { color: common_color, before: "", after: "" }, newline: "\n" };
+  WordStyles { added: WordStyle { color: new_color, before: "", after: "" }, removed: WordStyle { color: old_color, before: "", after: "" }, common: WordStyle { color: common_color, before: "", after: "" }, newline: "\n" }
 }
 
 // The words of `text` after an empty word at 0: the start and the end of
@@ -873,7 +873,7 @@ function words_of(text: u8[], re: bre.Bre[]): (i32[], i32[]) {
     ends = ends.append(end);
     i = end;
   }
-  return (begins, ends);
+  (begins, ends)
 }
 
 // The words as lines, one word in each, for the diff of the words.
@@ -883,7 +883,7 @@ function word_lines(text: u8[], begins: i32[], ends: i32[]): u8[] {
     buf_push_bytes_range(out, text, begins[k], ends[k]);
     buf_push_byte(out, 10);
   }
-  return taken(out);
+  taken(out)
 }
 
 // Adds the bytes `from` to `to` of `text` in the style `st`, and the line
@@ -911,13 +911,13 @@ function words_write(t_in: Text, st: WordStyle, newline: string, text: u8[], fro
     at = p + 1;
     print = true;
   }
-  return t;
+  t
 }
 
 // True when the next words start a line, so that the graph goes before
 // them: `color_words_output_graph_prefix` of git.
 function words_line_start(plus: u8[], current: i32, last_minus: i32): bool {
-  return last_minus == 0 && current == 0 || current > 0 && plus[current - 1] == b'\n';
+  last_minus == 0 && current == 0 || current > 0 && plus[current - 1] == b'\n'
 }
 
 // The diff of the words of the removed lines `minus` and of the added
@@ -967,7 +967,7 @@ function words_show(t_in: Text, o: Opts, minus: u8[], plus: u8[]): Text {
     }
     t = words_write(t, sty.common, sty.newline, plus, current, plus.len());
   }
-  return t;
+  t
 }
 
 // The line `text` in the color `set`, as `emit_line` of git writes it: an
@@ -978,7 +978,7 @@ function emit_line(set: string, reset: string, text: string): string {
   if body.len() == 0 {
     return if cr { "\r" } else { "" };
   }
-  return set + body + reset + (if cr { "\r" } else { "" });
+  set + body + reset + (if cr { "\r" } else { "" })
 }
 
 // The hunks `body` as a diff of words: the hunk headers, the common lines,
@@ -1025,7 +1025,7 @@ function word_body(t_in: Text, o: Opts, body: string): Text {
   }
   buf_free(minus);
   buf_free(plus);
-  return t;
+  t
 }
 
 // The pairs in the order of their old paths, with a pair of no side for
@@ -1051,7 +1051,7 @@ function with_header_pairs(o: Opts, pairs: Pair[]): Pair[] {
     places = places.append(k);
   }
   let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if path_cmp(all[a].one.path, all[b].one.path) != 0 { path_cmp(all[a].one.path, all[b].one.path) } else { a - b });
-  return order.map((k: i32): Pair => all[k]);
+  order.map((k: i32): Pair => all[k])
 }
 
 function path_cmp(a: u8[], b: u8[]): i32 {
@@ -1061,7 +1061,7 @@ function path_cmp(a: u8[], b: u8[]): i32 {
       return a[i] as i32 - b[i] as i32;
     }
   }
-  return a.len() - b.len();
+  a.len() - b.len()
 }
 
 // The patch of one pair. A change between a file and a link is a deletion
@@ -1074,7 +1074,7 @@ function patch_pair(s: store.Store, o: Opts, p: Pair, least: i32, t: Text): (sto
     let (s1, t1) = patch_one(s, o, Pair { ...p, status: b'D' }, p.one, none_two, least, t);
     return patch_one(s1, o, Pair { ...p, status: b'A' }, none_one, p.two, least, t1);
   }
-  return patch_one(s, o, p, p.one, p.two, least, t);
+  patch_one(s, o, p, p.one, p.two, least, t)
 }
 
 // ---- The stat ----
@@ -1091,7 +1091,7 @@ function count_lines(o: Opts, a: u8[], b: u8[]): (i64, i64) {
     added += c.ins as i64;
     deleted += c.del as i64;
   }
-  return (added, deleted);
+  (added, deleted)
 }
 
 // The name of a rename in the stat: the common prefix and suffix of the
@@ -1138,7 +1138,7 @@ pub function pprint_rename(a: u8[], b: u8[], quote_high: bool = true): string {
   if pfx + sfx > 0 {
     out += "}" + text(array.slice(a, len_a - sfx, len_a));
   }
-  return out;
+  out
 }
 
 function stat_of(s_in: store.Store, o: Opts, p: Pair): (store.Store, Stat) {
@@ -1158,7 +1158,7 @@ function stat_of(s_in: store.Store, o: Opts, p: Pair): (store.Store, Stat) {
     return (s2, st);
   }
   let (added, deleted) = count_lines(o, a, b);
-  return (s2, Stat { ...st, added: added, deleted: deleted });
+  (s2, Stat { ...st, added: added, deleted: deleted })
 }
 
 function decimal_width(n: i64): i32 {
@@ -1168,22 +1168,22 @@ function decimal_width(n: i64): i32 {
     v /= 10;
     w += 1;
   }
-  return w;
+  w
 }
 
 function scale_linear(it: i64, width: i64, max_change: i64): i64 {
   if it == 0 {
     return 0;
   }
-  return 1 + it * (width - 1) / max_change;
+  1 + it * (width - 1) / max_change
 }
 
 function spaces(n: i64): string {
-  return if n > 0 { " ".repeat(n as i32) } else { "" };
+  if n > 0 { " ".repeat(n as i32) } else { "" }
 }
 
 function pad_left(text: string, width: i32): string {
-  return spaces((width - text.len()) as i64) + text;
+  spaces((width - text.len()) as i64) + text
 }
 
 // The summary line: ` N files changed, N insertions(+), N deletions(-)`.
@@ -1198,16 +1198,16 @@ function summary_line(files: i32, adds: i64, dels: i64): string {
   if dels != 0 || adds == 0 {
     out += ", " + dels.to_string() + (if dels == 1 { " deletion(-)" } else { " deletions(-)" });
   }
-  return out + "\n";
+  out + "\n"
 }
 
 function paint(o: Opts, set: string, text: string): string {
-  return if o.color { set + text + color.RESET } else { text };
+  if o.color { set + text + color.RESET } else { text }
 }
 
 // The `count` characters `c` of the graph of a stat: `show_graph` of git.
 function bar(o: Opts, set: string, c: string, count: i64): string {
-  return if count > 0 { paint(o, set, c.repeat(count as i32)) } else { "" };
+  if count > 0 { paint(o, set, c.repeat(count as i32)) } else { "" }
 }
 
 // The lines of `--stat`: `show_stats` of git. `prefix_width` is the width
@@ -1314,7 +1314,7 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
   if count < stats.len() {
     out += " ...\n";
   }
-  return out + summary_line(stats.len(), adds, dels);
+  out + summary_line(stats.len(), adds, dels)
 }
 
 function show_numstat(stats: Stat[]): string {
@@ -1327,7 +1327,7 @@ function show_numstat(stats: Stat[]): string {
     }
     out += (if f.renamed { f.print_name } else { f.name }) + "\n";
   }
-  return out;
+  out
 }
 
 function show_shortstat(stats: Stat[]): string {
@@ -1342,7 +1342,7 @@ function show_shortstat(stats: Stat[]): string {
       dels += f.deleted;
     }
   }
-  return summary_line(stats.len(), adds, dels);
+  summary_line(stats.len(), adds, dels)
 }
 
 // The lines of `--summary` for one pair: `diff_summary` of git.
@@ -1361,7 +1361,7 @@ function summary_of(p: Pair, o: Opts): string {
   if p.one.mode != p.two.mode {
     out += " mode change " + mode6(p.one.mode) + " => " + mode6(p.two.mode) + (if moved_path { "" } else { " " + quoted(p.two.path, o.quote_high) }) + "\n";
   }
-  return out;
+  out
 }
 
 // The lines of `--check` for the changes, and true when a line has an
@@ -1416,13 +1416,13 @@ pub function check(s_in: store.Store, changes: treediff.Change[], o: Opts): (sto
       }
     }
   }
-  return (s, t, failed);
+  (s, t, failed)
 }
 
 // The rule `rule` of a file of mode `mode`. A symbolic link has no line end
 // at its end, and that is not an error.
 function link_rule(rule: i32, mode: string): i32 {
-  return if mode == "120000" { rule & ~ws.INCOMPLETE_LINE } else { rule };
+  if mode == "120000" { rule & ~ws.INCOMPLETE_LINE } else { rule }
 }
 
 // The rules of white space of the file `path`: those of the attribute
@@ -1442,7 +1442,7 @@ pub function rule_of(o: Opts, path: u8[]): i32 {
     return o.ws_rule;
   }
   let (rule, _, _) = ws.parse(v);
-  return rule;
+  rule
 }
 
 // The line of `--raw` for one pair: `diff_flush_raw` of git.
@@ -1457,7 +1457,7 @@ function raw_line(s: store.Store, o: Opts, p: Pair, least: i32): string {
   if p.status == b'R' || p.status == b'C' {
     return out + "\t" + quoted(p.one.path, o.quote_high) + "\t" + quoted(p.two.path, o.quote_high) + "\n";
   }
-  return out + "\t" + quoted(if p.one.valid { p.one.path } else { p.two.path }, o.quote_high) + "\n";
+  out + "\t" + quoted(if p.one.valid { p.one.path } else { p.two.path }, o.quote_high) + "\n"
 }
 
 // The diff of the changes: the raw lines, the stats, the summary, a line
@@ -1527,7 +1527,7 @@ pub function render(s_in: store.Store, changes: treediff.Change[], o: Opts, leas
       t = color_moved(t, o);
     }
   }
-  return (s, t);
+  (s, t)
 }
 
 // ---- Patch ids (diff_get_patch_id of git) ----
@@ -1539,7 +1539,7 @@ function without_space(b: u8[]): u8[] {
       out = out.append(c);
     }
   }
-  return out;
+  out
 }
 
 // The text that the patch id of the changes hashes: the names, the
@@ -1605,7 +1605,7 @@ pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opt
       at = end;
     }
   }
-  return (s, taken(out));
+  (s, taken(out))
 }
 
 // ---- Pickaxe (diffcore-pickaxe.c) ----
@@ -1616,11 +1616,11 @@ pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opt
 pub struct Pickaxe { kind: i32, needle: string, regex: bool, all: bool, icase: bool, re: bre.Bre[] }
 
 pub function no_pickaxe(): Pickaxe {
-  return Pickaxe { kind: 0, needle: "", regex: false, all: false, icase: false, re: [] };
+  Pickaxe { kind: 0, needle: "", regex: false, all: false, icase: false, re: [] }
 }
 
 function lower(b: u8): u8 {
-  return if b >= b'A' && b <= b'Z' { b + 32 } else { b };
+  if b >= b'A' && b <= b'Z' { b + 32 } else { b }
 }
 
 // The count of the matches of the pickaxe in `data`, which stops at
@@ -1666,7 +1666,7 @@ function count_matches(p: Pickaxe, data: u8[], limit: i32): i32 {
       i += 1;
     }
   }
-  return cnt;
+  cnt
 }
 
 // True if a deleted or an added line of the diff of `a` and `b` matches
@@ -1679,7 +1679,7 @@ function grep_lines(p: Pickaxe, o: Opts, a: u8[], b: u8[]): bool {
     let from = l.starts[i];
     let to = l.starts[i + 1];
     let end = if to > from && l.data[to - 1] == b'\n' { to - 1 } else { to };
-    return p.re[0].search_range_bytes(l.data, from, end);
+    p.re[0].search_range_bytes(l.data, from, end)
   };
   for c in script {
     for i in c.i1..c.i1 + c.del {
@@ -1693,7 +1693,7 @@ function grep_lines(p: Pickaxe, o: Opts, a: u8[], b: u8[]): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // True if the pair matches the pickaxe: `pickaxe_match` of git.
@@ -1712,7 +1712,7 @@ function pickaxe_match(s_in: store.Store, p: Pickaxe, o: Opts, c: treediff.Chang
   }
   let c1 = count_matches(p, a, 0);
   let c2 = count_matches(p, b, c1 + 1);
-  return (s2, c1 != c2);
+  (s2, c1 != c2)
 }
 
 // The changes that the pickaxe keeps: the pairs that match, or each pair
@@ -1730,5 +1730,5 @@ pub function pickaxe(s_in: store.Store, changes: treediff.Change[], p: Pickaxe, 
       kept = kept.append(c);
     }
   }
-  return (s, if p.all { [] } else { kept });
+  (s, if p.all { [] } else { kept })
 }

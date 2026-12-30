@@ -15,7 +15,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // `n` copies of `s`.
@@ -24,12 +24,12 @@ function times(s: string, n: i32): string {
   for k in 0..n {
     out += s;
   }
-  return out;
+  out
 }
 
 // A screen of 800 by 600 CSS pixels with a font of 16 pixels.
 function device(): css.Media {
-  return css.screen(800.0, 600.0);
+  css.screen(800.0, 600.0)
 }
 
 // The queries of `queries` whose result for `m` is not `want`.
@@ -40,13 +40,13 @@ function wrong(queries: string[], m: css.Media, want: bool): string {
       out += "[" + q + "]";
     }
   }
-  return out;
+  out
 }
 
 function test_media_types(): test.TestOutcome {
   let yes = ["", " ", "/* c */", "all", "screen", "SCREEN", "only screen", "ONLY Screen", "not print", "screen, print", "print, screen", "print,screen", "/* c */ screen /* d */", "(unknown), screen", "not print and (monochrome)"];
   let no = ["print", "not screen", "not all", "only print", "speech", "print, ", ", print", "screen and", "and", "or", "not", "only", "layer", "screen (color)", "screen and(color)", "only (color)", "not screen and (color)", "screen print", "screen and (color) or (hover)", "3", "screen and 3"];
-  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")]);
+  all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")])
 }
 
 function test_media_lengths(): test.TestOutcome {
@@ -55,7 +55,7 @@ function test_media_lengths(): test.TestOutcome {
     "(min-width: 100ex)", "(min-width: 100ch)", "(min-width: 0)", "(min-width: +0.5e3px)", "(max-width: 8E2px)", "(width)", "(height)", "(device-width: 800px)", "(device-height: 600px)", "(Min-Width: 600PX)", "(min-width:/**/600px)", "( min-width : 600px )", "(min-height: 600px)", "(height: 600px)",
   ];
   let no = ["(min-width: 801px)", "(max-width: 799px)", "(width: 799px)", "(min-width: 50.1em)", "(width: 800)", "(width: 800px 2)", "(width: red)", "(min-width: 50%)", "(min-width: calc(1px))", "(min-width)", "(min-width: 8lh)", "(width: 800 px)", "(height: 800px)", "(min-width: )", "(: 800px)"];
-  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")]);
+  all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")])
 }
 
 function test_media_numbers(): test.TestOutcome {
@@ -65,7 +65,7 @@ function test_media_numbers(): test.TestOutcome {
   let no = ["(monochrome)", "(color-index)", "(min-color: 9)", "(color: 8px)", "(resolution: 2dppx)", "(resolution: 1)", "(aspect-ratio: 4/0)", "(aspect-ratio: 4/)", "(aspect-ratio: 4/3px)", "(aspect-ratio: 3/4)", "(min-monochrome: 1)", "(color: 8 8)"];
   let paper = css.Media { ...device(), kind: "print", color: 0, monochrome: 1, resolution: 3.125, width: 600.0, height: 800.0 };
   let printed = ["print", "(monochrome)", "not (color)", "(resolution: 300dpi)", "(min-resolution: 118dpcm)", "(orientation: portrait)", "(aspect-ratio: 3/4)", "(max-aspect-ratio: 1)"];
-  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), ""), test.assert_eq(wrong(printed, paper, true), "")]);
+  all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), ""), test.assert_eq(wrong(printed, paper, true), "")])
 }
 
 function test_media_words(): test.TestOutcome {
@@ -75,7 +75,7 @@ function test_media_words(): test.TestOutcome {
   ];
   let dark = device().set("prefers-color-scheme", "dark").set("paged", "yes");
   let set = ["(prefers-color-scheme: dark)", "not (prefers-color-scheme: light)", "(paged)", "(paged: yes)", "(hover)"];
-  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), ""), test.assert_eq(wrong(set, dark, true), "")]);
+  all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), ""), test.assert_eq(wrong(set, dark, true), "")])
 }
 
 function test_media_ranges(): test.TestOutcome {
@@ -87,7 +87,7 @@ function test_media_ranges(): test.TestOutcome {
     "(width > 800px)", "(width < 800px)", "(800px > width)", "(400px < width > 300px)", "(400px = width = 800px)", "(400px < width = 800px)", "(width >= )", "(>= 800px)", "(400px < width <)", "(800px)", "(800px width)", "(width => 800px)", "(width > = 800px)", "(height < width)", "(min-width >= 600px)", "(hover >= 1)", "(400px < width < 700px)", "(900px < width < 1000px)",
     "(width >= 800)", "(800px >= 800px)",
   ];
-  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")]);
+  all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")])
 }
 
 function test_media_conditions(): test.TestOutcome {
@@ -99,13 +99,13 @@ function test_media_conditions(): test.TestOutcome {
     "screen and (min-width: 900px)", "(min-width: 900px) or (monochrome)", "not (color)", "(color) and (hover) or (grid)", "(color) or (hover) and (grid)", "not(color)", "(color) and (unknown)", "not ((color) and (unknown))", "(color) and", "(color) (hover)", "not (color) and (hover)", "not not (color)", "() and (color)", "(color) and not (grid)",
     times("(", 34) + "color" + times(")", 34), times("(", 2000) + "color" + times(")", 2000), "unknown(color)", "not unknown(color)", "[color]", "{color}", "(color) or [hover]",
   ];
-  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")]);
+  all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")])
 }
 
 // A program that supports `display` with two values, and a custom
 // property.
 function can(name: string, value: string): bool {
-  return name == "display" && (value == "flex" || value == "block") || name == "--x";
+  name == "display" && (value == "flex" || value == "block") || name == "--x"
 }
 
 // The conditions of `conditions` whose result is not `want`.
@@ -116,7 +116,7 @@ function unsupported(conditions: string[], want: bool): string {
       out += "[" + c + "]";
     }
   }
-  return out;
+  out
 }
 
 function test_supports(): test.TestOutcome {
@@ -128,7 +128,7 @@ function test_supports(): test.TestOutcome {
     "", "(display: grid)", "(display)", "(display: flex;)", "not (display: flex)", "(display: flex) and (display: grid)", "(display: flex) or (display: block) and (display: flex)", "display: flex", "(display: flex) and", "selector(a >)", "selector(a, b)", "selector(a {})", "selector()", "unknown(x)", "not unknown(x)", "(display: flex) and unknown(x)", "(display: Flex)", "(--X: 1)",
     "(display: 'a\nb')", "font-tech(color-COLRv1)", "(display: flex) or", "not", times("(", 34) + "display: flex" + times(")", 34),
   ];
-  return all_of([test.assert_eq(unsupported(yes, true), ""), test.assert_eq(unsupported(no, false), "")]);
+  all_of([test.assert_eq(unsupported(yes, true), ""), test.assert_eq(unsupported(no, false), "")])
 }
 
 // The rules of the style sheet `text` that apply for the device: the
@@ -139,7 +139,7 @@ function applied(text: string): string {
   for r in sheet.active(device(), can) {
     out += (if sheet.kind(r) == css.Style { sheet.prelude(r) } else { "@" + sheet.name(r) }) + " ";
   }
-  return out.trim();
+  out.trim()
 }
 
 function test_active(): test.TestOutcome {
@@ -149,7 +149,7 @@ function test_active(): test.TestOutcome {
   for r in imports.rules() {
     media += "[" + imports.import_media(r) + "]";
   }
-  return all_of([
+  all_of([
     test.assert_eq(applied(text), "a d e g @font-face j @page k"),
     test.assert_eq(applied(""), ""),
     test.assert_eq(applied("@media screen {"), ""),
@@ -158,7 +158,7 @@ function test_active(): test.TestOutcome {
     test.assert_eq(applied("@import 'x'; @namespace s 'y'; a{}"), "@import @namespace a"),
     test.assert_eq(media, "[screen and (min-width: 600px)][][print][(color)][]"),
     test.assert_eq(imports.import_media(-1) + imports.import_media(99), ""),
-  ]);
+  ])
 }
 
 const DOC: string = "<html><body id='b'><p id='p1' class='a b'>x<em id='e1'>y</em></p><p id='p2' class='b  b'>z</p><div id='d1' class='c5 c299 c150'><span id='s1' class='a'>s</span></div><svg:svg xmlns:svg='http://www.w3.org/2000/svg' id='v'><svg:circle id='c1'/></svg:svg><circle id='c2'/></body></html>";
@@ -175,7 +175,7 @@ function found(d: xml.Document, path: i32[], id: string): i32[] {
       return below;
     }
   }
-  return [];
+  []
 }
 
 // The declarations as text.
@@ -184,7 +184,7 @@ function shown(decls: css.Declaration[]): string {
   for d in decls {
     out += d.name + "=" + d.value + (if d.important { "!" } else { "" }) + ";";
   }
-  return out;
+  out
 }
 
 // The declarations of the element with the ID `id` of `DOC`.
@@ -192,7 +192,7 @@ function styled(st: css.Styler, id: string, inline: string): string {
   let Ok(d) = xml.parse(DOC) else {
     return "no document";
   };
-  return shown(st.declarations(d, found(d, [d.root()], id), inline));
+  shown(st.declarations(d, found(d, [d.root()], id), inline))
 }
 
 // The declarations of a pseudo-element of the element with the ID `id`.
@@ -200,18 +200,18 @@ function styled_pseudo(st: css.Styler, id: string, pseudo: string): string {
   let Ok(d) = xml.parse(DOC) else {
     return "no document";
   };
-  return shown(st.pseudo_declarations(d, found(d, [d.root()], id), pseudo));
+  shown(st.pseudo_declarations(d, found(d, [d.root()], id), pseudo))
 }
 
 // A styler for the device with the style sheet `text` of the author.
 function author(text: string): css.Styler {
-  return css.styler(device()).add(css.parse(text), css.Author);
+  css.styler(device()).add(css.parse(text), css.Author)
 }
 
 function test_specificity_and_order(): test.TestOutcome {
   let st = author("p { color: c1 } .a { color: c2 } p.a { color: c3 } #p1 { color: c4 } p { color: c5 } * { color: c0 } :not(.z) { color: n1 } em { color: e } p > em { color: pe } .a em { color: ae } div p { color: no }");
   let rule = author("p, .a, #p1 { color: x } p.a { color: y } .b { k: v } .b, .b.b { m: n }");
-  return all_of([
+  all_of([
     test.assert_eq(styled(st, "p1", ""), "color=c0;color=c1;color=c5;color=c2;color=n1;color=c3;color=c4;"),
     test.assert_eq(styled(st, "p2", ""), "color=c0;color=c1;color=c5;color=n1;"),
     test.assert_eq(styled(st, "e1", ""), "color=c0;color=e;color=pe;color=n1;color=ae;"),
@@ -220,7 +220,7 @@ function test_specificity_and_order(): test.TestOutcome {
     test.assert_eq(styled(rule, "p2", ""), "color=x;k=v;m=n;"),
     test.assert_eq(styled(rule, "s1", ""), "color=x;"),
     test.assert_eq(styled(rule, "d1", ""), ""),
-  ]);
+  ])
 }
 
 function test_origins(): test.TestOutcome {
@@ -233,19 +233,19 @@ function test_origins(): test.TestOutcome {
   let Ok(d) = xml.parse(DOC) else {
     return test.fail("no document");
   };
-  return all_of([
+  all_of([
     test.assert_eq(styled(st, "p1", "color: inline; pad: inline !important"), want),
     test.assert_eq(styled(st, "p2", ""), "color=ua;color=user;color=author;margin=author!;pad=author!;margin=user!;pad=user!;margin=ua!;"),
     test.assert_eq(styled(none, "p1", "a: b; c: d !important; e: f"), "a=b;e=f;c=d!;"),
     test.assert_eq(styled(none, "p1", ""), ""),
     test.assert_eq(shown(st.declarations(d, [], "a: b")), ""),
     test.assert_eq(shown(st.pseudo_declarations(d, [], "before")), ""),
-  ]);
+  ])
 }
 
 function test_pseudo_elements(): test.TestOutcome {
   let st = author("p::before { content: 'x' } p { color: red } p:first-line { a: b } em::before, em { c: d } p.a::before { content: 'y' !important } ::after { e: f }");
-  return all_of([
+  all_of([
     test.assert_eq(styled(st, "p1", ""), "color=red;"),
     test.assert_eq(styled_pseudo(st, "p1", "before"), "content='x';content='y'!;"),
     test.assert_eq(styled_pseudo(st, "p2", "before"), "content='x';"),
@@ -256,7 +256,7 @@ function test_pseudo_elements(): test.TestOutcome {
     test.assert_eq(styled_pseudo(st, "e1", "first-letter"), ""),
     test.assert_eq(styled_pseudo(st, "e1", "unknown"), ""),
     test.assert_eq(styled_pseudo(st, "e1", ""), ""),
-  ]);
+  ])
 }
 
 function test_conditions_in_a_styler(): test.TestOutcome {
@@ -264,7 +264,7 @@ function test_conditions_in_a_styler(): test.TestOutcome {
   let plain = css.styler(device()).add(css.parse(text), css.Author);
   let able = css.styler_with(device(), can).add(css.parse(text), css.Author);
   let paper = css.styler(css.Media { ...device(), kind: "print", width: 600.0 }).add(css.parse(text), css.Author);
-  return all_of([test.assert_eq(styled(plain, "p1", ""), "a=1;a=4;"), test.assert_eq(styled(able, "p1", ""), "a=1;a=3;"), test.assert_eq(styled(paper, "p1", ""), "a=2;a=4;")]);
+  all_of([test.assert_eq(styled(plain, "p1", ""), "a=1;a=4;"), test.assert_eq(styled(able, "p1", ""), "a=1;a=3;"), test.assert_eq(styled(paper, "p1", ""), "a=2;a=4;")])
 }
 
 function test_many_rules(): test.TestOutcome {
@@ -279,13 +279,13 @@ function test_many_rules(): test.TestOutcome {
     classes += ".c" + k.to_string() + " { k: " + k.to_string() + " } ";
   }
   let big = author(classes + "div { t: 1 }");
-  return all_of([test.assert_eq(styled(st, "p1", ""), want + "id=1;"), test.assert_eq(styled(st, "p2", ""), want + "id=2;"), test.assert_eq(styled(st, "e1", ""), ""), test.assert_eq(styled(big, "d1", ""), "t=1;k=5;k=150;k=299;"), test.assert_eq(styled(big, "p1", ""), "")]);
+  all_of([test.assert_eq(styled(st, "p1", ""), want + "id=1;"), test.assert_eq(styled(st, "p2", ""), want + "id=2;"), test.assert_eq(styled(st, "e1", ""), ""), test.assert_eq(styled(big, "d1", ""), "t=1;k=5;k=150;k=299;"), test.assert_eq(styled(big, "p1", ""), "")])
 }
 
 function test_namespaces(): test.TestOutcome {
   let st = author("@namespace svg 'http://www.w3.org/2000/svg'; svg|circle { a: 1 } circle { a: 2 } *|circle { a: 3 } svg|* { a: 4 } |circle { a: 5 }");
   let html = author("@namespace 'http://www.w3.org/1999/xhtml'; circle { a: 1 } *|circle { a: 2 }");
-  return all_of([test.assert_eq(styled(st, "c1", ""), "a=4;a=1;a=2;a=3;"), test.assert_eq(styled(st, "c2", ""), "a=2;a=3;a=5;"), test.assert_eq(styled(html, "c1", ""), "a=2;"), test.assert_eq(styled(st, "v", ""), "a=4;")]);
+  all_of([test.assert_eq(styled(st, "c1", ""), "a=4;a=1;a=2;a=3;"), test.assert_eq(styled(st, "c2", ""), "a=2;a=3;a=5;"), test.assert_eq(styled(html, "c1", ""), "a=2;"), test.assert_eq(styled(st, "v", ""), "a=4;")])
 }
 
 // The words that a byte of a fuzz input is for.
@@ -302,7 +302,7 @@ function level_of(origin: css.Origin): i32 {
   if origin == css.Agent {
     return 0;
   }
-  return if origin == css.User { 1 } else { 2 };
+  if origin == css.User { 1 } else { 2 }
 }
 
 // The largest specificity of the selectors of the rule `r` that match
@@ -314,7 +314,7 @@ function weight_of(sheet: css.Stylesheet, r: i32, d: xml.Document, path: i32[], 
       best = best.max(sheet.specificity(sel));
     }
   }
-  return best;
+  best
 }
 
 // `list` with `m` after each match that it does not come before in the
@@ -332,7 +332,7 @@ function placed(list: Match[], m: Match): Match[] {
   for k in at..list.len() {
     out = out.append(list[k]);
   }
-  return out;
+  out
 }
 
 // The declarations of the matches `list[from:to]` that have `!important`,
@@ -346,7 +346,7 @@ function chosen(sheets: css.Stylesheet[], list: Match[], from: i32, to: i32, imp
       }
     }
   }
-  return out;
+  out
 }
 
 // The first match of `list` at the level `level` or at a later level.
@@ -355,7 +355,7 @@ function first_at(list: Match[], level: i32): i32 {
   while k < list.len() && list[k].level < level {
     k += 1;
   }
-  return k;
+  k
 }
 
 // The cascade with no index: each rule of each style sheet against the
@@ -372,7 +372,7 @@ function plain_cascade(sheets: css.Stylesheet[], origins: css.Origin[], d: xml.D
   }
   let user = first_at(list, 1);
   let author = first_at(list, 2);
-  return chosen(sheets, list, 0, list.len(), false) + chosen(sheets, list, author, list.len(), true) + chosen(sheets, list, user, author, true) + chosen(sheets, list, 0, user, true);
+  chosen(sheets, list, 0, list.len(), false) + chosen(sheets, list, author, list.len(), true) + chosen(sheets, list, user, author, true) + chosen(sheets, list, 0, user, true)
 }
 
 // The style sheets that the bytes of `input` are for. A byte of 255
@@ -387,7 +387,7 @@ function sheets_of(input: u8[]): string[] {
       texts = texts.with(last, texts[last] + WORDS[b as i32 % WORDS.len()]);
     }
   }
-  return texts;
+  texts
 }
 
 // What is different between the styler and the cascade with no index for
@@ -406,7 +406,7 @@ function differs(st: css.Styler, sheets: css.Stylesheet[], origins: css.Origin[]
       return below;
     }
   }
-  return "";
+  ""
 }
 
 // The styler gives the declarations of the cascade with no index, for
@@ -425,7 +425,7 @@ function check_cascade(input: u8[]): test.TestOutcome {
     sheets = sheets.append(sheet);
     origins = origins.append(origin);
   }
-  return test.assert_eq(differs(st, sheets, origins, d, [d.root()]), "");
+  test.assert_eq(differs(st, sheets, origins, d, [d.root()]), "")
 }
 
 // Each text is a media query list and a condition, and it has a result.
@@ -433,7 +433,7 @@ function check_condition(input: u8[]): test.TestOutcome {
   let text = utf8.from_bytes_lossy(input);
   let m = css.media_matches(text, device());
   let s = css.supports(text, can);
-  return test.assert_eq(m || !m, s || !s);
+  test.assert_eq(m || !m, s || !s)
 }
 
 function main(): i32 {
@@ -460,5 +460,5 @@ function main(): i32 {
   r = r.fuzz("the styler gives the cascade with no index", rules, fuzz.DEFAULT_ITERATIONS, check_cascade);
   let texts = ["screen and (min-width: 600px), not print and (400px <= width < 50em)".bytes(), "(display: flex) and (not (display: grid)) or selector(a > b)".bytes(), "only screen and ((color) or (hover: none)) and (aspect-ratio > 4/3)".bytes()];
   r = r.fuzz("each text is a condition", texts, fuzz.DEFAULT_ITERATIONS, check_condition);
-  return r.finish();
+  r.finish()
 }

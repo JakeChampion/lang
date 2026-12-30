@@ -41,20 +41,20 @@ function page(input: [u8], at: i32): Result[Page, pcm.AudioError] {
     return Err(pcm.Truncated);
   }
   let flags = input[at + 5] as i32;
-  return Ok(Page { at: at, body: body, end: body + bytes, segments: count, serial: wire.le(input, at + 14, 4) as u32, sequence: wire.le(input, at + 18, 4) as u32, continued: (flags & 1) != 0, eos: (flags & 4) != 0 });
+  Ok(Page { at: at, body: body, end: body + bytes, segments: count, serial: wire.le(input, at + 14, 4) as u32, sequence: wire.le(input, at + 18, 4) as u32, continued: (flags & 1) != 0, eos: (flags & 4) != 0 })
 }
 
 function validate(span: Location, value: Page): Result[(), pcm.AudioError] {
   if span.bytes < 1 || span.offset < value.body || span.offset >= value.end {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function contiguous(input: [u8], span: Location): Result[bool, pcm.AudioError] {
   let value = page(input, span.page_offset)?;
   validate(span, value)?;
-  return Ok(span.bytes <= value.end - span.offset);
+  Ok(span.bytes <= value.end - span.offset)
 }
 
 function segment(input: [u8], value: Page, offset: i32): Result[i32, pcm.AudioError] {
@@ -67,7 +67,7 @@ function segment(input: [u8], value: Page, offset: i32): Result[i32, pcm.AudioEr
     }
     body += bytes;
   }
-  return Err(pcm.Header);
+  Err(pcm.Header)
 }
 
 function append_page(input: [u8], value: Page, first: i32, at: i32, bytes: i32, own output: u8[]): Result[(u8[], bool), pcm.AudioError] {
@@ -88,7 +88,7 @@ function append_page(input: [u8], value: Page, first: i32, at: i32, bytes: i32, 
       return Ok((output, true));
     }
   }
-  return Ok((output, false));
+  Ok((output, false))
 }
 
 function next_page(input: [u8], previous: Page, serial: u32): Result[Page, pcm.AudioError] {
@@ -106,7 +106,7 @@ function next_page(input: [u8], previous: Page, serial: u32): Result[Page, pcm.A
     }
     at = value.end;
   }
-  return Err(pcm.Truncated);
+  Err(pcm.Truncated)
 }
 
 function first_page(input: [u8], span: Location, serial: u32, max_bytes: i32): Result[Page, pcm.AudioError] {
@@ -118,7 +118,7 @@ function first_page(input: [u8], span: Location, serial: u32, max_bytes: i32): R
   if value.serial != serial {
     return Err(pcm.Header);
   }
-  return Ok(value);
+  Ok(value)
 }
 
 pub function read(input: [u8], span: Location, serial: u32, max_bytes: i32): Result[u8[], pcm.AudioError] {

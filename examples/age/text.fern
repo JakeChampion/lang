@@ -11,7 +11,7 @@ const HEX: string = "0123456789abcdef";
 // An owned copy of b.
 pub function copy(b: [u8]): u8[] {
   let out: u8[] = [];
-  return out.concat(b);
+  out.concat(b)
 }
 
 // The bytes as a string. The caller gives valid UTF-8.
@@ -19,12 +19,12 @@ pub function ascii(b: [u8]): string {
   let Ok(s) = utf8.from_bytes(b) else {
     return "";
   };
-  return s;
+  s
 }
 
 // Go's utf8.Valid.
 pub function valid_utf8(b: [u8]): bool {
-  return utf8.from_bytes(b).is_ok();
+  utf8.from_bytes(b).is_ok()
 }
 
 pub function has_prefix(b: [u8], p: string): bool {
@@ -36,18 +36,18 @@ pub function has_prefix(b: [u8], p: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function equals(b: [u8], s: string): bool {
-  return b.len() == s.len() && has_prefix(b, s);
+  b.len() == s.len() && has_prefix(b, s)
 }
 
 function continuation(s: [u8], at: i32): i32 {
   if at >= s.len() || (s[at] & 0xc0) != 0x80 {
     return -1;
   }
-  return s[at] as i32 & 0x3f;
+  s[at] as i32 & 0x3f
 }
 
 // The rune at s[at] and its length in bytes, as Go decodes UTF-8. A byte that
@@ -60,7 +60,7 @@ function rune3(c: i32, c1: i32, c2: i32): i32 {
   if r < 0x800 || r >= 0xd800 && r <= 0xdfff {
     return -1;
   }
-  return r;
+  r
 }
 
 function rune4(c: i32, c1: i32, c2: i32, c3: i32): i32 {
@@ -71,7 +71,7 @@ function rune4(c: i32, c1: i32, c2: i32, c3: i32): i32 {
   if r < 0x10000 || r > 0x10ffff {
     return -1;
   }
-  return r;
+  r
 }
 
 pub function rune_at(s: [u8], at: i32): (i32, i32) {
@@ -92,7 +92,7 @@ pub function rune_at(s: [u8], at: i32): (i32, i32) {
   if r4 >= 0 {
     return (r4, 4);
   }
-  return (0xfffd, 1);
+  (0xfffd, 1)
 }
 
 function hex_digits(own out: u8[], v: i32, n: i32): u8[] {
@@ -101,7 +101,7 @@ function hex_digits(own out: u8[], v: i32, n: i32): u8[] {
     out = out.append(HEX[v >> 4 * i & 15]);
     i -= 1;
   }
-  return out;
+  out
 }
 
 // Go's unicode.IsPrint for a rune above U+007F, for the runes that age's
@@ -111,7 +111,7 @@ function printable(r: i32): bool {
   if r < 0xa0 || r == 0xad || r == 0xfeff {
     return false;
   }
-  return !(r >= 0x200b && r <= 0x200f || r >= 0x2028 && r <= 0x202e || r >= 0x2060 && r <= 0x206f);
+  !(r >= 0x200b && r <= 0x200f || r >= 0x2028 && r <= 0x202e || r >= 0x2060 && r <= 0x206f)
 }
 
 // The escape of a rune that Go's %q does not show as it is.
@@ -125,7 +125,7 @@ function escape(own out: u8[], r: i32): u8[] {
   if r < 0x10000 {
     return hex_digits(out.append(b'\\').append(b'u'), r, 4);
   }
-  return hex_digits(out.append(b'\\').append(b'U'), r, 8);
+  hex_digits(out.append(b'\\').append(b'U'), r, 8)
 }
 
 function escaped(own out: u8[], s: [u8], at: i32, r: i32, n: i32): u8[] {
@@ -141,7 +141,7 @@ function escaped(own out: u8[], s: [u8], at: i32, r: i32, n: i32): u8[] {
     }
     return out;
   }
-  return escape(out, r);
+  escape(out, r)
 }
 
 // Go's %q of a byte: strconv.QuoteRune of the byte as a rune below U+0100.
@@ -156,7 +156,7 @@ pub function quote_rune(r: i32): string {
   } else {
     out = escape(out, r);
   }
-  return ascii(out.append(39u8));
+  ascii(out.append(39u8))
 }
 
 // Go's %#U of a rune below U+0100: U+0067 'g', or U+0000 for a rune that
@@ -166,7 +166,7 @@ pub function go_rune(r: i32): string {
   if r >= 32 && r < 127 || r > 127 && printable(r) {
     return code + " " + quote_rune(r);
   }
-  return code;
+  code
 }
 
 // Go's strings.Map of a terminal prompt in age: each control character, and
@@ -185,7 +185,7 @@ pub function without_controls(s: [u8]): string {
     }
     at += n;
   }
-  return ascii(out);
+  ascii(out)
 }
 
 // Go's strconv.Quote, which the %q verb uses.
@@ -201,7 +201,7 @@ pub function quote(s: [u8]): string {
     }
     at += n;
   }
-  return ascii(out.append(b'"'));
+  ascii(out.append(b'"'))
 }
 
 function b64_value(c: u8): i32 {
@@ -220,7 +220,7 @@ function b64_value(c: u8): i32 {
   if c == b'/' {
     return 63;
   }
-  return -1;
+  -1
 }
 
 // One quantum of Go's decoder: the next index, the count of 6-bit groups, the
@@ -228,7 +228,7 @@ function b64_value(c: u8): i32 {
 struct Quantum { next: i32, count: i32, value: i32, fail: i32 }
 
 function failure(si: i32, at: i32): Quantum {
-  return Quantum { next: si, count: 0, value: 0, fail: at };
+  Quantum { next: si, count: 0, value: 0, fail: at }
 }
 
 // The end of a quantum at a "=" after j groups.
@@ -244,7 +244,7 @@ function padded(s: [u8], at: i32, j: i32, value: i32): Quantum {
     si += 1;
   }
   let trailing = if si < s.len() { si } else { -1 };
-  return Quantum { next: si, count: j, value: value << 6 * (4 - j), fail: trailing };
+  Quantum { next: si, count: j, value: value << 6 * (4 - j), fail: trailing }
 }
 
 function quantum(s: [u8], from: i32, pad: bool): Quantum {
@@ -273,7 +273,7 @@ function quantum(s: [u8], from: i32, pad: bool): Quantum {
     value = value << 6 | v;
     j += 1;
   }
-  return Quantum { next: si, count: 4, value: value, fail: -1 };
+  Quantum { next: si, count: 4, value: value, fail: -1 }
 }
 
 // Go's base64.StdEncoding.Strict() when pad is true, and
@@ -281,13 +281,13 @@ function quantum(s: [u8], from: i32, pad: bool): Quantum {
 // that Go reports. Go skips "\r" and "\n" in the input. This decoder refuses
 // them, as the age specification requires.
 pub function b64_decode(s: [u8], pad: bool): Result[u8[], i32] {
-  return b64_decode_with(s, pad, true);
+  b64_decode_with(s, pad, true)
 }
 
 // Go's base64.StdEncoding with no Strict(): nonzero bits after the last
 // byte are not an error.
 pub function b64_lax(s: [u8]): Result[u8[], i32] {
-  return b64_decode_with(s, true, false);
+  b64_decode_with(s, true, false)
 }
 
 // The bytes of a quantum after out. A strict decoder refuses bits after the
@@ -308,7 +308,7 @@ function quantum_bytes(own out: u8[], q: Quantum, strict: bool): Result[u8[], i3
   if strict && (b1 != 0 || b2 != 0) {
     return Err(q.next - 2);
   }
-  return Ok(out.append(b0));
+  Ok(out.append(b0))
 }
 
 function b64_decode_with(s: [u8], pad: bool, strict: bool): Result[u8[], i32] {
@@ -328,7 +328,7 @@ function b64_decode_with(s: [u8], pad: bool, strict: bool): Result[u8[], i32] {
     }
     si = q.next;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // age's format.DecodeString: canonical base64 with no padding and no line
@@ -350,12 +350,12 @@ pub function decode_string(s: [u8]): Result[u8[], string] {
 }
 
 pub function b64_padded(b: [u8]): string {
-  return base64.encode(b);
+  base64.encode(b)
 }
 
 // Base64 with no padding.
 pub function b64_raw(b: [u8]): string {
-  return base64.encode(b).trim_end_chars("=");
+  base64.encode(b).trim_end_chars("=")
 }
 
 // The text that Go gives for the error of a system call, such as
@@ -393,5 +393,5 @@ pub function blank(b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }

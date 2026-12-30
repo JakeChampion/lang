@@ -11,7 +11,7 @@ function iter_range_args(iter: ast.Expr): ast.Expr[] {
   if let ast.ExprCall(c) = iter {
     return c.args;
   }
-  return [];
+  []
 }
 
 // An empty type leaves each `let` to take the type of its bound.
@@ -27,7 +27,7 @@ function range_bound_type(bounds: ast.Expr[]): string {
   if literal {
     return "i32";
   }
-  return "";
+  ""
 }
 
 function literal_suffix_of(e: ast.Expr): string {
@@ -65,18 +65,18 @@ function makes_closure(stmts: ast.Stmt[]): bool {
   for st in stmts {
     found = astwalk.fold_stmt_nodes(st, found, keep_found, lambda_found, astwalk.descend_all);
   }
-  return found;
+  found
 }
 
 function keep_found(st: ast.Stmt, own found: bool): bool {
-  return found;
+  found
 }
 
 function lambda_found(e: ast.Expr, own found: bool): bool {
   if let ast.ExprLambda(_) = e {
     return true;
   }
-  return found;
+  found
 }
 
 function inclusive_range_loop(fr: ast.StmtFor, dbody: ast.Stmt[], lovar: ast.Stmt, ivar: ast.Stmt, hivar: ast.Stmt, hi_name: string): ast.Stmt[] {
@@ -91,7 +91,7 @@ function inclusive_range_loop(fr: ast.StmtFor, dbody: ast.Stmt[], lovar: ast.Stm
   for st in dbody {
     wbody = wbody.append(st);
   }
-  return [lovar, hivar, ivar, govar, back, parser.with_loop_label(astbuild.s_while(astbuild.e_ident(go_name), wbody), fr.label)];
+  [lovar, hivar, ivar, govar, back, parser.with_loop_label(astbuild.s_while(astbuild.e_ident(go_name), wbody), fr.label)]
 }
 
 // A counted loop steps at its latch, as a `while` written by hand does, so a
@@ -100,7 +100,7 @@ function inclusive_range_loop(fr: ast.StmtFor, dbody: ast.Stmt[], lovar: ast.Stm
 struct StepCtx { step: ast.Stmt, var_name: string, label: string, depth: i32, shadowed: bool }
 
 function step_continues(body: ast.Stmt[], ctx: StepCtx): (ast.Stmt[], StepCtx) {
-  return astwalk.map_stmts_where(body, ctx, step_continue_stmt, step_continue_expr, astwalk.descend_all);
+  astwalk.map_stmts_where(body, ctx, step_continue_stmt, step_continue_expr, astwalk.descend_all)
 }
 
 function step_continue_stmt(st: ast.Stmt, ctx: StepCtx): (ast.Stmt, StepCtx, bool) {
@@ -135,7 +135,7 @@ function nested_step(ctx: StepCtx, label: string): StepCtx {
   if label == ctx.label {
     return StepCtx { ...ctx, label: "", depth: ctx.depth + 1 };
   }
-  return StepCtx { ...ctx, depth: ctx.depth + 1 };
+  StepCtx { ...ctx, depth: ctx.depth + 1 }
 }
 
 // A `continue` in a value block is a jump of the loop around the block. A
@@ -144,7 +144,7 @@ function step_continue_expr(e: ast.Expr, ctx: StepCtx): (ast.Expr, StepCtx, bool
   if let ast.ExprLambda(lm) = e {
     return (e, ctx, parser.is_written_lambda_origin(lm.origin));
   }
-  return (e, ctx, false);
+  (e, ctx, false)
 }
 
 function dr_expr(e: ast.Expr): ast.Expr {
@@ -159,7 +159,7 @@ function dr_expr(e: ast.Expr): ast.Expr {
 }
 
 function dr_expr_kids(e: ast.Expr): ast.Expr {
-  return astwalk.map_expr_children(e, dr_expr);
+  astwalk.map_expr_children(e, dr_expr)
 }
 
 pub function desugar_ranges_block(body: ast.Stmt[]): ast.Stmt[] {
@@ -170,7 +170,7 @@ pub function desugar_ranges_block(body: ast.Stmt[]): ast.Stmt[] {
       out = out.append(r[j]);
     }
   }
-  return out;
+  out
 }
 
 // The `while` loop of the range loop `written`, with the body `body` and
@@ -209,7 +209,7 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
   for k in 0..dbody.len() {
     wbody = wbody.append(dbody[k]);
   }
-  return [astbuild.s_block([lovar, hivar, ivar, parser.with_loop_label(astbuild.s_while(astbuild.e_bool(true), wbody), fr.label)])];
+  [astbuild.s_block([lovar, hivar, ivar, parser.with_loop_label(astbuild.s_while(astbuild.e_bool(true), wbody), fr.label)])]
 }
 
 function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
@@ -257,14 +257,14 @@ function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
 }
 
 function desugar_ranges_func(fd: ast.FuncDecl): ast.FuncDecl {
-  return ast.FuncDecl { ...fd, body: desugar_ranges_body(fd.body) };
+  ast.FuncDecl { ...fd, body: desugar_ranges_body(fd.body) }
 }
 
 pub function desugar_ranges_body(body: ast.Stmt[]): ast.Stmt[] {
   if !has_range_for(body) {
     return body;
   }
-  return desugar_ranges_block(body);
+  desugar_ranges_block(body)
 }
 
 function has_range_for(stmts: ast.Stmt[]): bool {
@@ -272,14 +272,14 @@ function has_range_for(stmts: ast.Stmt[]): bool {
   for st in stmts {
     found = astwalk.fold_stmt_nodes(st, found, range_for_at, astwalk.keep_flag, astwalk.descend_all);
   }
-  return found;
+  found
 }
 
 function range_for_at(st: ast.Stmt, own acc: bool): bool {
   if let ast.StmtFor(fr) = st {
     return acc || ast.range_call_name(fr.iter) != "";
   }
-  return acc;
+  acc
 }
 
 pub function desugar_ranges_module(mod: ast.Module): ast.Module {
@@ -287,5 +287,5 @@ pub function desugar_ranges_module(mod: ast.Module): ast.Module {
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(desugar_ranges_func(mod.funcs[i]));
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }

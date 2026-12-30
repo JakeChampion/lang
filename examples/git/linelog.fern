@@ -59,7 +59,7 @@ pub function union(a: i32[], b: i32[]): i32[] {
       out = out.with(n - 1, e);
     }
   }
-  return out;
+  out
 }
 
 // The lines of `a` that are not in `b` (`range_set_difference`).
@@ -89,7 +89,7 @@ function difference(a: i32[], b: i32[]): i32[] {
     }
     i += 2;
   }
-  return out;
+  out
 }
 
 // The ranges of `rs` moved by the lines that the hunks before each range
@@ -107,7 +107,7 @@ function shift(rs: i32[], parent: i32[], target: i32[]): i32[] {
     out = out.append(rs[i] + offset).append(rs[i + 1] + offset);
     i += 2;
   }
-  return out;
+  out
 }
 
 // The ranges in order with the ranges that overlap or touch as one, and
@@ -146,7 +146,7 @@ function sort_merge(rs: i32[]): i32[] {
       out = out.append(s).append(e);
     }
   }
-  return out;
+  out
 }
 
 // The hunks of `parent` and `target` whose target side overlaps a range
@@ -172,7 +172,7 @@ function touched(parent: i32[], target: i32[], rs: i32[]): (i32[], i32[]) {
     }
     i += 2;
   }
-  return (tp, tt);
+  (tp, tt)
 }
 
 // The ranges `rs` of the new side of a diff with the hunks `parent` and
@@ -182,7 +182,7 @@ function touched(parent: i32[], target: i32[], rs: i32[]): (i32[], i32[]) {
 // the hunks before them add or remove.
 pub function map_across(rs: i32[], parent: i32[], target: i32[]): (i32[], i32[]) {
   let (tp, tt) = touched(parent, target, rs);
-  return (union(shift(difference(rs, tt), parent, target), tp), tp);
+  (union(shift(difference(rs, tt), parent, target), tp), tp)
 }
 
 // ---- The ranges of each file ----
@@ -192,7 +192,7 @@ pub function map_across(rs: i32[], parent: i32[], target: i32[]): (i32[], i32[])
 pub struct Entry { path: string, ranges: i32[], pair: treediff.Change[] }
 
 function entry_of(path: string, ranges: i32[]): Entry {
-  return Entry { path: path, ranges: ranges, pair: [] };
+  Entry { path: path, ranges: ranges, pair: [] }
 }
 
 // The ranges of `a` and of `b` by path, with the union of the ranges of
@@ -216,7 +216,7 @@ pub function merge(a: Entry[], b: Entry[]): Entry[] {
       j += 1;
     }
   }
-  return out;
+  out
 }
 
 // ---- The parse of `-L` ----
@@ -236,13 +236,13 @@ function line_ends(data: u8[]): i32[] {
     ends = ends.append(newline);
     start = newline + 1;
   }
-  return ends;
+  ends
 }
 
 // The start of the line `line` from 0, or the end of the blob for the
 // line after the last (`nth_line`).
 function nth_line(ends: i32[], line: i32): i32 {
-  return if line == 0 { 0 } else { ends[line] + 1 };
+  if line == 0 { 0 } else { ends[line] + 1 }
 }
 
 // A blob and the ends of its lines, for the parse of a range.
@@ -264,7 +264,7 @@ function matched_line(b: Blob, start: i32, offset: i32): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 // The end of the text of `/REGEX/` that starts at `at`, after its last
@@ -277,7 +277,7 @@ function regex_end(s: string, at: i32): i32 {
     }
     t += 1;
   }
-  return if t < s.len() { t + 1 } else { -1 };
+  if t < s.len() { t + 1 } else { -1 }
 }
 
 // The end of the range part of the argument `arg` of `-L`, where the
@@ -292,7 +292,7 @@ function skip_range(arg: string): i32 {
   if after < arg.len() && arg[after] == b',' {
     return skip_loc(arg, after + 1, false);
   }
-  return after;
+  after
 }
 
 // The end of the pattern of `:FUNCNAME` from the `:` at `at`.
@@ -304,7 +304,7 @@ function funcname_end(arg: string, at: i32): i32 {
     }
     term += 1;
   }
-  return term;
+  term
 }
 
 // The end of one place of a range at `at` with no regard to the blob:
@@ -322,7 +322,7 @@ function skip_loc(s: string, at_in: i32, first: bool): i32 {
     return at;
   }
   let e = regex_end(s, at);
-  return if e < 0 { at } else { e };
+  if e < 0 { at } else { e }
 }
 
 // The result of the parse of one place: the place after it in the text,
@@ -332,14 +332,14 @@ struct Loc { term: i32, line: i64, died: string }
 // The compiled regex of `-L`: a basic regex where `^` and `$` match at
 // each line end, and `.` matches no line end (REG_NEWLINE).
 function regex_of(pattern: string): bre.Bre {
-  return bre.bre_compile_syntax(pattern, bre.Syntax { ...bre.posix_basic(), newline_anchor: true, multiline: true });
+  bre.bre_compile_syntax(pattern, bre.Syntax { ...bre.posix_basic(), newline_anchor: true, multiline: true })
 }
 
 // The first match of `re` in the blob from `from`, which stops at a zero
 // byte as the C string of git does: its start and its end, or -1.
 function search(re: bre.Bre, b: Blob, from: i32): (i32, i32) {
   let hi = __memchr_bytes(b.data, 0, from);
-  return re.search_from_bytes(b.data, from, if hi < 0 { b.data.len() } else { hi });
+  re.search_from_bytes(b.data, from, if hi < 0 { b.data.len() } else { hi })
 }
 
 // One place of a range (`parse_loc`): a line number, `+N` or `-N` after
@@ -394,7 +394,7 @@ function parse_loc(s: string, at_in: i32, b: Blob, begin_in: i64): Loc {
   if ms < 0 {
     return Loc { term: e, line: 0, died: "-L parameter '" + pattern + "' starting at line " + (idx + 1).to_string() + ": No match" };
   }
-  return Loc { term: e, line: matched_line(b, idx, ms) as i64 + 1, died: "" };
+  Loc { term: e, line: matched_line(b, idx, ms) as i64 + 1, died: "" }
 }
 
 // True when the line from `bol` to `eol` is the line of a function for
@@ -409,7 +409,7 @@ function funcname_line(finder: Option[userdiff.Finder], data: u8[], bol: i32, eo
     return false;
   }
   let c = data[bol];
-  return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c == b'_' || c == b'$';
+  c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c == b'_' || c == b'$'
 }
 
 // The range of `:FUNCNAME` (`parse_range_funcname`): from the first line
@@ -482,7 +482,7 @@ function parse_funcname(arg: string, b: Blob, anchor_in: i32, funcs: Option[user
   while end < b.lines && !funcname_line(finder, b.data, nth_line(b.ends, end), nth_line(b.ends, end + 1)) {
     end += 1;
   }
-  return (term, (begin + 1) as i64, end as i64, "");
+  (term, (begin + 1) as i64, end as i64, "")
 }
 
 // The start and the end of the range `arg`, in lines from 1, with 0 for a
@@ -521,7 +521,7 @@ function parse_range(arg: string, b: Blob, anchor_in: i32, funcs: Option[userdif
   if start.line != 0 && end != 0 && end < start.line {
     return (end, start.line, true, "");
   }
-  return (start.line, end, true, "");
+  (start.line, end, true, "")
 }
 
 // The start and the end of the range `arg` in the blob `data`, from the
@@ -529,7 +529,7 @@ function parse_range(arg: string, b: Blob, anchor_in: i32, funcs: Option[userdif
 // driver of the file for `:FUNCNAME`, or None.
 pub function range_in(arg: string, data: u8[], anchor: i32, funcs: Option[userdiff.Funcname]): (i64, i64, bool, string) {
   let ends = line_ends(data);
-  return parse_range(arg, Blob { data: data, ends: ends, lines: ends.len() - 1 }, anchor, funcs);
+  parse_range(arg, Blob { data: data, ends: ends, lines: ends.len() - 1 }, anchor, funcs)
 }
 
 // An absolute name may reach the worktree through a symlink to its root.
@@ -565,7 +565,7 @@ function from_worktree(parts: string[], top: string, name: string, directory: bo
       }
     }
   }
-  return Err(outside);
+  Err(outside)
 }
 
 // The path of the name `name` of `-L` from the directory `prefix` below
@@ -586,7 +586,7 @@ function full_name(prefix: string, name: string, top: string): Result[string, st
   }
   let directory = name.ends_with("/") || name == "." || name.ends_with("/.") || name == ".." || name.ends_with("/..");
   let path = if absolute { from_worktree(parts, top, name, directory)? } else { parts.join("/") };
-  return Ok(if directory && path.len() > 0 { path + "/" } else { path });
+  Ok(if directory && path.len() > 0 { path + "/" } else { path })
 }
 
 // The blob of `path` in the tree `tree` (`get_tree_entry`), or the
@@ -616,10 +616,10 @@ function blob_at(s_in: store.Store, tree: string, path: string): (store.Store, R
     at = t.hash_hex(next);
   }
   let got = store.read(s, at);
-  return match got.object {
+  match got.object {
     Ok(o) => (got.store, if o.kind == "blob" { Ok(o.body) } else { Err("Cannot read blob " + at) }),
     Err(_) => (got.store, Err("Cannot read blob " + at)),
-  };
+  }
 }
 
 // The first entry whose path is at least path in the sorted argument list.
@@ -634,7 +634,7 @@ function path_position(list: Entry[], path: string): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 // The index of the entry of `path` in `list`, or -1.
@@ -644,7 +644,7 @@ function find(list: Entry[], path: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The ranges of the arguments `args` of `-L` in the tree `tree` of the
@@ -704,7 +704,7 @@ pub function parse(s_in: store.Store, tree: string, prefix: string, top: string,
       list = array.slice(list, 0, at).append(entry_of(path, [begin as i32, end as i32])).concat(array.slice(list, at, list.len()));
     }
   }
-  return (s, list.map((e: Entry): Entry => Entry { ...e, ranges: sort_merge(e.ranges) }), "");
+  (s, list.map((e: Entry): Entry => Entry { ...e, ranges: sort_merge(e.ranges) }), "")
 }
 
 // ---- One commit ----
@@ -726,7 +726,7 @@ function queue(s_in: store.Store, range: Entry[], base: string, tree: string, r:
   let named = (c: treediff.Change): bool => paths.contains(unsafe { string_from_bytes_unchecked(c.path) });
   let sources: treediff.Change[] = all.filter((c: treediff.Change): bool => c.status == b'D' || named(c));
   let (s2, renamed) = treediff.detect(s1, sources, treediff.Detect { ...r.find, harder: false }, base, []);
-  return (s2, renamed.filter((c: treediff.Change): bool => c.status != b'D' && named(c)));
+  (s2, renamed.filter((c: treediff.Change): bool => c.status != b'D' && named(c)))
 }
 
 // The text of the blob `hash`, or none for the zero name.
@@ -735,10 +735,10 @@ function text_of(s: store.Store, hash: string): (store.Store, u8[]) {
     return (s, []);
   }
   let got = store.read(s, hash);
-  return match got.object {
+  match got.object {
     Ok(o) => (got.store, o.body),
     Err(_) => (got.store, []),
-  };
+  }
 }
 
 // The hunks of the diff of `a` to `b` with no context, as the sides of
@@ -753,7 +753,7 @@ function hunks_of(a: u8[], b: u8[]): (i32[], i32[]) {
     parent = parent.append(ch.i1).append(ch.i1 + ch.del);
     target = target.append(ch.i2).append(ch.i2 + ch.ins);
   }
-  return (parent, target);
+  (parent, target)
 }
 
 // The result of one commit against one parent: the ranges for the
@@ -768,7 +768,7 @@ function kept_pair(p: treediff.Change): treediff.Change {
   if p.status == b'R' || p.status == b'C' {
     return treediff.Change { ...p, status: b'M', score: 0 };
   }
-  return p;
+  p
 }
 
 // Maps the ranges of the commit with the tree `tree` to the parent with
@@ -798,5 +798,5 @@ pub function step(s_in: store.Store, range: Entry[], base: string, tree: string,
       input = input.with(k, Entry { ...input[k], pair: [kept_pair(p)] });
     }
   }
-  return Step { store: s, parent: out, range: input, changed: changed };
+  Step { store: s, parent: out, range: input, changed: changed }
 }

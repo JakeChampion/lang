@@ -85,7 +85,7 @@ pub function (e: HuffmanError) message(): string {
 }
 
 pub function (e: HuffmanError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -107,7 +107,7 @@ pub function encoded_len(bytes: [u8]): i32 {
   for b in bytes {
     bits += HUFF_LEN[b as i32] as i32;
   }
-  return (bits + 7) / 8;
+  (bits + 7) / 8
 }
 
 pub function encode(out: u8[], bytes: [u8]): u8[] {
@@ -128,7 +128,7 @@ pub function encode(out: u8[], bytes: [u8]): u8[] {
     acc = acc << 8 - n | ((1 << 8 - n) - 1) as i64;
     o = o.append((acc & 255) as u8);
   }
-  return o;
+  o
 }
 
 // encoded_len_digits and encode_digits code n >= 0 spelled in decimal, as
@@ -140,7 +140,7 @@ pub function encoded_len_digits(n: i64): i32 {
     bits = bits + HUFF_LEN[48 + (n / p % 10) as i32] as i32;
     p /= 10;
   }
-  return (bits + 7) / 8;
+  (bits + 7) / 8
 }
 
 pub function encode_digits(out: u8[], n: i64): u8[] {
@@ -163,7 +163,7 @@ pub function encode_digits(out: u8[], n: i64): u8[] {
     acc = acc << 8 - k | ((1 << 8 - k) - 1) as i64;
     o = o.append((acc & 255) as u8);
   }
-  return o;
+  o
 }
 
 // __decimal_top is the power of ten of n's leading digit.
@@ -172,7 +172,7 @@ function __decimal_top(n: i64): i64 {
   while n / p >= 10 {
     p *= 10;
   }
-  return p;
+  p
 }
 
 pub function decode(coded: [u8], room: i32): Result[u8[], HuffmanError] {

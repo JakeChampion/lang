@@ -9,14 +9,14 @@ function joined(ts: typeinfo.Type[]): string {
     }
     out += shape(ts[i]);
   }
-  return out;
+  out
 }
 
 function nominal(name: string, args: typeinfo.Type[]): string {
   if args.len() == 0 {
     return name;
   }
-  return name + "[" + joined(args) + "]";
+  name + "[" + joined(args) + "]"
 }
 
 function shape(t: typeinfo.Type): string {
@@ -61,5 +61,5 @@ function main(): i32 {
     let t = checker.type_from_name_with_names_and_unions(spelling, ["Foo"], ["Shape"]);
     print(shape(t));
   }
-  return 0;
+  0
 }

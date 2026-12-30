@@ -62,18 +62,18 @@ pub struct Reactor { token: i32 }
 
 // A new empty set.
 pub function open(): Reactor {
-  return Reactor { token: reactor_new() };
+  Reactor { token: reactor_new() }
 }
 
 // Watches `fd`: `interest` is 1 for readable, 2 for writable, 3 for both. A
 // second call changes the interest. 0, or a negative error number.
 pub function (r: Reactor) watch(fd: i32, interest: i32): i32 {
-  return reactor_ctl(r.token, 1, fd, interest);
+  reactor_ctl(r.token, 1, fd, interest)
 }
 
 // Stops the watch of `fd`. 0, or a negative error number.
 pub function (r: Reactor) unwatch(fd: i32): i32 {
-  return reactor_ctl(r.token, 2, fd, 0);
+  reactor_ctl(r.token, 2, fd, 0)
 }
 
 // Waits until a descriptor is ready and writes pairs of a descriptor and its
@@ -81,12 +81,12 @@ pub function (r: Reactor) unwatch(fd: i32): i32 {
 // milliseconds end first, or a negative error number. A negative time has no
 // end.
 pub function (r: Reactor) wait(events: i32[], timeout_ms: i32): i32 {
-  return reactor_wait(r.token, events, timeout_ms);
+  reactor_wait(r.token, events, timeout_ms)
 }
 
 // Releases the set. The descriptors stay open.
 pub function (r: Reactor) close(): i32 {
-  return reactor_ctl(r.token, 3, 0, 0);
+  reactor_ctl(r.token, 3, 0, 0)
 }
 ```
 
@@ -97,16 +97,16 @@ pub function (r: Reactor) close(): i32 {
 // Watches the signal `sig`. The descriptor that `unwatch_signal` takes, or a
 // negative error number.
 pub function (r: Reactor) watch_signal(sig: i32): i32 {
-  return reactor_ctl(r.token, 4, sig, 0);
+  reactor_ctl(r.token, 4, sig, 0)
 }
 
 // Stops the watch of the signal `sig`. `fd` is the value from `watch_signal`.
 pub function (r: Reactor) unwatch_signal(sig: i32, fd: i32): i32 {
-  return reactor_ctl(r.token, 5, sig, fd);
+  reactor_ctl(r.token, 5, sig, fd)
 }
 
 // Sends the exit of the parent process to this process as the signal 15.
 pub function (r: Reactor) watch_parent(): i32 {
-  return reactor_ctl(r.token, 6, 0, 0);
+  reactor_ctl(r.token, 6, 0, 0)
 }
 ```

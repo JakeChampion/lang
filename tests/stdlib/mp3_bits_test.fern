@@ -8,7 +8,7 @@ function reference(input: [u8], pos: i32, width: i32): u32 {
     let bit = if at / 8 < input.len() { input[at / 8] >> (7 - at % 8) as u8 & 1u8 } else { 0u8 };
     value = value * 2u32 + bit as u32;
   }
-  return value;
+  value
 }
 
 function fields(): test.TestOutcome {
@@ -23,7 +23,7 @@ function fields(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -43,12 +43,12 @@ function limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("MPEG bounded bit extraction");
   runner = runner.it("independent bits across offsets, widths, and physical ends", fields);
   runner = runner.it("logical limits and invalid widths", limits);
-  return runner.finish();
+  runner.finish()
 }

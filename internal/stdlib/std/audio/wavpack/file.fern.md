@@ -43,22 +43,22 @@ pub enum ReadEvent { Pending, Output(input.Audio), Finished }
 pub struct Progress { state: Cursor, event: ReadEvent, samples: i32[] }
 
 pub function default_limits(): Limits {
-  return Limits { input: input.default_limits(), max_entries: 1048576 };
+  Limits { input: input.default_limits(), max_entries: 1048576 }
 }
 
 function error(value: pcm.AudioError): source.ReadError {
-  return source.ReadAudio(value);
+  source.ReadAudio(value)
 }
 
 pub function create(limits: Limits): Result[Builder, source.ReadError] {
   if limits.max_entries < 1 {
     return Err(error(pcm.Limit));
   }
-  return Ok(Builder { decoder: Some(input.create(limits.input)?), entries: [], samples: [], started: false, done: false, limits: limits });
+  Ok(Builder { decoder: Some(input.create(limits.input)?), entries: [], samples: [], started: false, done: false, limits: limits })
 }
 
 function build_event(own builder: Builder, value: input.ReadEvent): Result[(Builder, BuildEvent), source.ReadError] {
-  return match value {
+  match value {
     input.Output(input.Samples(audio)) => {
       if builder.entries.len() >= builder.limits.max_entries {
         return Err(error(pcm.Limit));
@@ -72,7 +72,7 @@ function build_event(own builder: Builder, value: input.ReadEvent): Result[(Buil
     },
     input.Finished => Err(error(pcm.Truncated)),
     _ => Ok((builder, BuildPending)),
-  };
+  }
 }
 
 pub function (own builder: Builder) step_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Builder, BuildEvent), source.ReadError] {
@@ -91,11 +91,11 @@ pub function (own builder: Builder) step_with(seek: (i64) => Result[i64, IoError
     return Err(error(pcm.Header));
   };
   let input.Progress { state, event, samples: output } = decoder.step_into_with(read, samples)?;
-  return build_event(Builder { decoder: Some(state), entries: entries, samples: output, started: started, done: done, limits: limits }, event);
+  build_event(Builder { decoder: Some(state), entries: entries, samples: output, started: started, done: done, limits: limits }, event)
 }
 
 pub function (own builder: Builder) step(reader: Reader): Result[(Builder, BuildEvent), source.ReadError] {
-  return builder.step_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  builder.step_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 
 pub function inspect_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], limits: Limits): Result[Index, source.ReadError] {
@@ -116,23 +116,23 @@ pub function inspect_with(seek: (i64) => Result[i64, IoError], read: (i32) => Re
 }
 
 pub function inspect(reader: Reader, limits: Limits): Result[Index, source.ReadError] {
-  return inspect_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), limits);
+  inspect_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), limits)
 }
 
 pub function (index: Index) information(): wavpack.Info {
-  return index.info;
+  index.info
 }
 
 pub function (index: Index) entries(): [Entry] {
-  return index.entries[:];
+  index.entries[:]
 }
 
 pub function (index: Index) input_bytes(): i64 {
-  return index.bytes;
+  index.bytes
 }
 
 pub function reader(index: Index): Cursor {
-  return Cursor { index: index, entry: 0, target: 0i64, window: None, scratch: [] };
+  Cursor { index: index, entry: 0, target: 0i64, window: None, scratch: [] }
 }
 
 function entry_at(entries: [Entry], position: i64): i32 {
@@ -146,7 +146,7 @@ function entry_at(entries: [Entry], position: i64): i32 {
       high = middle;
     }
   }
-  return low - 1;
+  low - 1
 }
 
 pub function (own cursor: Cursor) seek(position: i64): Result[Cursor, source.ReadError] {
@@ -154,14 +154,14 @@ pub function (own cursor: Cursor) seek(position: i64): Result[Cursor, source.Rea
     return Err(error(pcm.Sample));
   }
   let entry = if position == cursor.index.info.total_frames { cursor.index.entries.len() } else { entry_at(cursor.index.entries, position) };
-  return Ok(Cursor { ...cursor, entry: entry, target: position, window: None });
+  Ok(Cursor { ...cursor, entry: entry, target: position, window: None })
 }
 
 function ready_group(plan: wavpack.GroupIndex, bytes: i32, expected_bytes: i32, frames: i32): Result[wavpack.GroupIndex, source.ReadError] {
   if bytes != expected_bytes || plan.frames() != frames {
     return Err(error(pcm.Header));
   }
-  return Ok(plan);
+  Ok(plan)
 }
 
 function group(view: [u8], index: Index, entry: Entry): Result[wavpack.GroupIndex, source.ReadError] {
@@ -183,11 +183,11 @@ function group(view: [u8], index: Index, entry: Entry): Result[wavpack.GroupInde
       }
     }
   }
-  return Err(error(pcm.Truncated));
+  Err(error(pcm.Truncated))
 }
 
 function progress(own state: Cursor, event: ReadEvent, own samples: i32[]): Result[Progress, source.ReadError] {
-  return Ok(Progress { state: state, event: event, samples: samples });
+  Ok(Progress { state: state, event: event, samples: samples })
 }
 
 function decode(own cursor: Cursor, window: file.Window, own output: i32[]): Result[Progress, source.ReadError] {
@@ -208,7 +208,7 @@ function decode(own cursor: Cursor, window: file.Window, own output: i32[]): Res
     }
   }
   let audio = input.Audio { info: index.info, position: selected.position + start as i64, frames: frame.frames - start, offset: selected.offset, bytes: selected.bytes };
-  return progress(Cursor { index: index, entry: entry + 1, target: target, window: None, scratch: reused }, Output(audio), samples);
+  progress(Cursor { index: index, entry: entry + 1, target: target, window: None, scratch: reused }, Output(audio), samples)
 }
 
 pub function (own cursor: Cursor) step_into_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
@@ -222,11 +222,11 @@ pub function (own cursor: Cursor) step_into_with(seek: (i64) => Result[i64, IoEr
   if current.ready {
     return decode(state, current, samples);
   }
-  return progress(Cursor { ...state, window: Some(current.step_with(seek, read)?) }, Pending, samples);
+  progress(Cursor { ...state, window: Some(current.step_with(seek, read)?) }, Pending, samples)
 }
 
 pub function (own cursor: Cursor) step_into(reader: Reader, own samples: i32[]): Result[Progress, source.ReadError] {
-  return cursor.step_into_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), samples);
+  cursor.step_into_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), samples)
 }
 
 pub function (own cursor: Cursor) next_into_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
@@ -242,6 +242,6 @@ pub function (own cursor: Cursor) next_into_with(seek: (i64) => Result[i64, IoEr
 }
 
 pub function (own cursor: Cursor) next_into(reader: Reader, own samples: i32[]): Result[Progress, source.ReadError] {
-  return cursor.next_into_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), samples);
+  cursor.next_into_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), samples)
 }
 ```

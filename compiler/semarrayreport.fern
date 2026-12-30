@@ -11,7 +11,7 @@ pub function from_env(): Sink {
   if util.debug_flag("FERN_DEBUG_ARRAY_REPORT", "FERN_ARRAY_REPORT") {
     return Stderr;
   }
-  return Off;
+  Off
 }
 
 pub function write(sink: Sink, text: string): () {
@@ -40,11 +40,11 @@ pub enum Fusion {
 }
 
 pub function fusion_reasons(): Fusion[] {
-  return [Fusion.Fused, Fusion.NoProducer, Fusion.IntermediateShared, Fusion.ControlFlowBoundary, Fusion.EffectBoundary, Fusion.ElementFnUnresolved, Fusion.ElementFnEffectful, Fusion.NonScalar, Fusion.ResultEscapes, Fusion.NoReductionSink, Fusion.OperatorOutsideAlgebra, Fusion.Disabled, Fusion.ElementFnMayAbort];
+  [Fusion.Fused, Fusion.NoProducer, Fusion.IntermediateShared, Fusion.ControlFlowBoundary, Fusion.EffectBoundary, Fusion.ElementFnUnresolved, Fusion.ElementFnEffectful, Fusion.NonScalar, Fusion.ResultEscapes, Fusion.NoReductionSink, Fusion.OperatorOutsideAlgebra, Fusion.Disabled, Fusion.ElementFnMayAbort]
 }
 
 pub function fusion_tag(reason: Fusion): string {
-  return match reason {
+  match reason {
     Fusion.Fused => "fused",
     Fusion.NoProducer => "no-producer",
     Fusion.IntermediateShared => "intermediate-shared",
@@ -58,7 +58,7 @@ pub function fusion_tag(reason: Fusion): string {
     Fusion.OperatorOutsideAlgebra => "operator-outside-algebra",
     Fusion.Disabled => "disabled",
     Fusion.ElementFnMayAbort => "element-fn-may-abort",
-  };
+  }
 }
 
 @derive(cmp.Eq)
@@ -77,11 +77,11 @@ pub enum MapStorage {
 }
 
 pub function map_storage_reasons(): MapStorage[] {
-  return [MapStorage.GuardedReuse, MapStorage.ReuseDisabled, MapStorage.ShapeUnsupported, MapStorage.BorrowLinkedResult, MapStorage.ReceiverNotConsumedParam, MapStorage.ReceiverStillLive, MapStorage.ReceiverSupplied, MapStorage.ElementFnUnresolved, MapStorage.ElementFnCaptures, MapStorage.ElementFnEffectful, MapStorage.AliasedArguments];
+  [MapStorage.GuardedReuse, MapStorage.ReuseDisabled, MapStorage.ShapeUnsupported, MapStorage.BorrowLinkedResult, MapStorage.ReceiverNotConsumedParam, MapStorage.ReceiverStillLive, MapStorage.ReceiverSupplied, MapStorage.ElementFnUnresolved, MapStorage.ElementFnCaptures, MapStorage.ElementFnEffectful, MapStorage.AliasedArguments]
 }
 
 pub function map_storage_tag(reason: MapStorage): string {
-  return match reason {
+  match reason {
     MapStorage.GuardedReuse => "guarded-reuse",
     MapStorage.ReuseDisabled => "reuse-disabled",
     MapStorage.ShapeUnsupported => "shape-unsupported",
@@ -93,7 +93,7 @@ pub function map_storage_tag(reason: MapStorage): string {
     MapStorage.ElementFnCaptures => "element-fn-captures",
     MapStorage.ElementFnEffectful => "element-fn-effectful",
     MapStorage.AliasedArguments => "aliased-arguments",
-  };
+  }
 }
 
 @derive(cmp.Eq)
@@ -117,11 +117,11 @@ pub enum Kernel {
 }
 
 pub function kernel_reasons(): Kernel[] {
-  return [Kernel.ScaleKernel, Kernel.Disabled, Kernel.LayoutUnknown, Kernel.LayoutStrided, Kernel.LayoutRowMajor, Kernel.ElementFnUnresolved, Kernel.ElementFnCaptures, Kernel.ElementNotLiteralScale, Kernel.ConstructorUnavailable, Kernel.BuiltinShadowed, Kernel.UnsupportedOperation, Kernel.UnsupportedElementType, Kernel.OuterMulKernel, Kernel.ElementNotBinaryMultiply, Kernel.InnerMulAddKernel, Kernel.ElementNotBinaryAdd];
+  [Kernel.ScaleKernel, Kernel.Disabled, Kernel.LayoutUnknown, Kernel.LayoutStrided, Kernel.LayoutRowMajor, Kernel.ElementFnUnresolved, Kernel.ElementFnCaptures, Kernel.ElementNotLiteralScale, Kernel.ConstructorUnavailable, Kernel.BuiltinShadowed, Kernel.UnsupportedOperation, Kernel.UnsupportedElementType, Kernel.OuterMulKernel, Kernel.ElementNotBinaryMultiply, Kernel.InnerMulAddKernel, Kernel.ElementNotBinaryAdd]
 }
 
 pub function kernel_tag(reason: Kernel): string {
-  return match reason {
+  match reason {
     Kernel.ScaleKernel => "scale-kernel",
     Kernel.Disabled => "disabled",
     Kernel.LayoutUnknown => "layout-unknown",
@@ -138,7 +138,7 @@ pub function kernel_tag(reason: Kernel): string {
     Kernel.ElementNotBinaryMultiply => "element-not-binary-multiply",
     Kernel.InnerMulAddKernel => "inner-mul-add-kernel",
     Kernel.ElementNotBinaryAdd => "element-not-binary-add",
-  };
+  }
 }
 
 @derive(cmp.Eq)
@@ -154,11 +154,11 @@ pub enum ScaleStorage {
 }
 
 pub function scale_storage_reasons(): ScaleStorage[] {
-  return [ScaleStorage.GuardedReuse, ScaleStorage.ReuseDisabled, ScaleStorage.ReceiverBorrowed, ScaleStorage.ReceiverStillLive, ScaleStorage.ReceiverSupplied, ScaleStorage.BorrowLinkedResult, ScaleStorage.BuiltinShadowed, ScaleStorage.ShapeUnsupported];
+  [ScaleStorage.GuardedReuse, ScaleStorage.ReuseDisabled, ScaleStorage.ReceiverBorrowed, ScaleStorage.ReceiverStillLive, ScaleStorage.ReceiverSupplied, ScaleStorage.BorrowLinkedResult, ScaleStorage.BuiltinShadowed, ScaleStorage.ShapeUnsupported]
 }
 
 pub function scale_storage_tag(reason: ScaleStorage): string {
-  return match reason {
+  match reason {
     ScaleStorage.GuardedReuse => "guarded-reuse",
     ScaleStorage.ReuseDisabled => "reuse-disabled",
     ScaleStorage.ReceiverBorrowed => "receiver-borrowed",
@@ -167,7 +167,7 @@ pub function scale_storage_tag(reason: ScaleStorage): string {
     ScaleStorage.BorrowLinkedResult => "borrow-linked-result",
     ScaleStorage.BuiltinShadowed => "builtin-shadowed",
     ScaleStorage.ShapeUnsupported => "shape-unsupported",
-  };
+  }
 }
 
 @derive(cmp.Eq)
@@ -182,11 +182,11 @@ pub enum Update {
 }
 
 pub function update_reasons(): Update[] {
-  return [Update.SoleOwner, Update.Guarded, Update.ReceiverStillLive, Update.ReceiverRetained, Update.ReceiverBorrowed, Update.FieldGrow, Update.BorrowLinked];
+  [Update.SoleOwner, Update.Guarded, Update.ReceiverStillLive, Update.ReceiverRetained, Update.ReceiverBorrowed, Update.FieldGrow, Update.BorrowLinked]
 }
 
 pub function update_tag(reason: Update): string {
-  return match reason {
+  match reason {
     Update.SoleOwner => "sole-owner",
     Update.Guarded => "guarded",
     Update.ReceiverStillLive => "receiver-still-live",
@@ -194,7 +194,7 @@ pub function update_tag(reason: Update): string {
     Update.ReceiverBorrowed => "receiver-borrowed",
     Update.FieldGrow => "field-grow",
     Update.BorrowLinked => "borrow-linked",
-  };
+  }
 }
 
 @derive(cmp.Eq)
@@ -207,21 +207,21 @@ pub enum Constructor {
 }
 
 pub function constructor_reasons(): Constructor[] {
-  return [Constructor.Reuse, Constructor.Static, Constructor.NoDonor, Constructor.ShapeUnsupported, Constructor.ReuseDisabled];
+  [Constructor.Reuse, Constructor.Static, Constructor.NoDonor, Constructor.ShapeUnsupported, Constructor.ReuseDisabled]
 }
 
 pub function constructor_tag(reason: Constructor): string {
-  return match reason {
+  match reason {
     Constructor.Reuse => "reuse",
     Constructor.Static => "static",
     Constructor.NoDonor => "no-donor",
     Constructor.ShapeUnsupported => "shape-unsupported",
     Constructor.ReuseDisabled => "reuse-disabled",
-  };
+  }
 }
 
 function update_storage(reason: Update, guarded: string): string {
-  return match reason {
+  match reason {
     Update.SoleOwner => "in-place",
     Update.ReceiverStillLive => "copy",
     Update.ReceiverRetained => "copy",
@@ -229,25 +229,25 @@ function update_storage(reason: Update, guarded: string): string {
     Update.ReceiverBorrowed => guarded,
     Update.FieldGrow => guarded,
     Update.BorrowLinked => guarded,
-  };
+  }
 }
 
 pub function append_storage(reason: Update): string {
-  return update_storage(reason, "unique-grow/shared-copy");
+  update_storage(reason, "unique-grow/shared-copy")
 }
 
 pub function with_storage(reason: Update): string {
-  return update_storage(reason, "unique-in-place/shared-copy");
+  update_storage(reason, "unique-in-place/shared-copy")
 }
 
 pub function constructor_storage(reason: Constructor): string {
-  return match reason {
+  match reason {
     Constructor.Reuse => "unique-in-place/shared-fresh",
     Constructor.Static => "static",
     Constructor.NoDonor => "fresh",
     Constructor.ShapeUnsupported => "fresh",
     Constructor.ReuseDisabled => "fresh",
-  };
+  }
 }
 
 pub function render[R](kind: string, reasons: R[], tag: (R) => string, sites: Site[]): string {
@@ -266,5 +266,5 @@ pub function render[R](kind: string, reasons: R[], tag: (R) => string, sites: Si
     }
     out = out + "  " + name + " " + util.i32_to_string(count) + "\n";
   }
-  return out;
+  out
 }

@@ -8,7 +8,7 @@ function require(ok: bool, group: string): () {
 }
 
 function same(a: value.Value, b: value.Value): bool {
-  return a.factor == b.factor && a.offset == b.offset;
+  a.factor == b.factor && a.offset == b.offset
 }
 
 function invalid(): () {
@@ -89,7 +89,7 @@ function scalar_class(bytes: i64): i32 {
     octave += 1;
   }
   let count = (bytes + quantum - 1 as i64) / quantum;
-  return octave * 4 + count as i32 - 4;
+  octave * 4 + count as i32 - 4
 }
 
 function scalar_halves(r: value.Interval, v: value.Value, c: i64): () {

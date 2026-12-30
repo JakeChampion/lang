@@ -11,7 +11,7 @@ struct Bundle { names: string[], result: Option[(string, Report)] }
 function test_spawn_join_scalar(): test.TestOutcome {
   let n = 20;
   let w = worker.spawn((): i32 => n + 1);
-  return test.assert_eq(w.join().to_string(), "21");
+  test.assert_eq(w.join().to_string(), "21")
 }
 
 function test_spawn_join_record(): test.TestOutcome {
@@ -22,13 +22,13 @@ function test_spawn_join_record(): test.TestOutcome {
     for x in items {
       total += x;
     }
-    return Report { total: total, name: label };
+    Report { total: total, name: label }
   });
   let r = w.join();
   if r.total != 6 {
     return test.fail("total");
   }
-  return test.assert_eq(r.name, "three");
+  test.assert_eq(r.name, "three")
 }
 
 function test_two_workers_join_out_of_order(): test.TestOutcome {
@@ -36,7 +36,7 @@ function test_two_workers_join_out_of_order(): test.TestOutcome {
   let b = worker.spawn((): string => "second");
   let second = b.join();
   let first = a.join();
-  return test.assert_eq(first + "," + second, "first,second");
+  test.assert_eq(first + "," + second, "first,second")
 }
 
 function test_option_and_tuple_cross(): test.TestOutcome {
@@ -53,7 +53,7 @@ function test_option_and_tuple_cross(): test.TestOutcome {
 }
 
 function bundle(n: i32): Bundle {
-  return Bundle { names: ["worker-" + n.to_string(), "tail-" + n.to_string()], result: Some(("tuple-" + n.to_string(), Report { total: n, name: "report-" + n.to_string() })) };
+  Bundle { names: ["worker-" + n.to_string(), "tail-" + n.to_string()], result: Some(("tuple-" + n.to_string(), Report { total: n, name: "report-" + n.to_string() })) }
 }
 
 function test_nested_results_survive_later_joins(): test.TestOutcome {
@@ -85,10 +85,10 @@ function test_nested_results_survive_later_joins(): test.TestOutcome {
 function test_nested_worker_result(): test.TestOutcome {
   let outer = worker.spawn((): Bundle => {
     let inner = worker.spawn((): Bundle => bundle(11));
-    return inner.join();
+    inner.join()
   });
   let value = outer.join();
-  return test.assert_eq(value.names[0], "worker-11");
+  test.assert_eq(value.names[0], "worker-11")
 }
 
 function test_map_crosses_both_ways(): test.TestOutcome {
@@ -100,13 +100,13 @@ function test_map_crosses_both_ways(): test.TestOutcome {
     for name in prices.keys() {
       out = out.insert(name, Report { total: prices.get_or(name, 0) * 2, name: name + "!" });
     }
-    return out;
+    out
   });
   let doubled = w.join();
   if doubled.len() != 2 || doubled.get_or("bolt", Report { total: 0, name: "" }).total != 50 {
     return test.fail("doubled map");
   }
-  return test.assert_eq(doubled.get_or("nut", Report { total: 0, name: "" }).name, "nut!");
+  test.assert_eq(doubled.get_or("nut", Report { total: 0, name: "" }).name, "nut!")
 }
 
 function test_captured_map_is_read_in_the_child(): test.TestOutcome {
@@ -118,15 +118,15 @@ function test_captured_map_is_read_in_the_child(): test.TestOutcome {
     for name in prices.keys() {
       total += prices.get_or(name, 0);
     }
-    return total;
+    total
   });
-  return test.assert_eq(w.join().to_string(), "29");
+  test.assert_eq(w.join().to_string(), "29")
 }
 
 function twice[T: worker.Send](x: T): (T, T) {
   let w = worker.spawn((): T => x);
   let y = w.join();
-  return (x, y);
+  (x, y)
 }
 
 function test_bounded_type_parameter_crosses(): test.TestOutcome {
@@ -135,7 +135,7 @@ function test_bounded_type_parameter_crosses(): test.TestOutcome {
     return test.fail("total");
   }
   let names: (string[], string[]) = twice(["ada", "rush"]);
-  return test.assert_eq(pair.1.name + ":" + names.1[1], "seven:rush");
+  test.assert_eq(pair.1.name + ":" + names.1[1], "seven:rush")
 }
 
 // Polls the worker until it is done, at most `limit` times, then joins it.
@@ -158,13 +158,13 @@ function spin(n: i32): i32 {
   for i in 0..n {
     acc = (acc * 31 + i) % 1000003;
   }
-  return acc;
+  acc
 }
 
 function test_poll_returns_the_result(): test.TestOutcome {
   let n = 4;
   let got = poll_until_ready(worker.spawn((): i32 => n * 10), 0, 100000);
-  return test.assert_eq(got.0.to_string(), "40");
+  test.assert_eq(got.0.to_string(), "40")
 }
 
 // A body that runs for about a quarter of a second natively.
@@ -211,7 +211,7 @@ function test_end_fd_reports_the_end(): test.TestOutcome {
   let (w, fd) = worker.spawn((): i32 => spin(SPIN_STEPS)).end_fd();
   let early = poll.wait([fd], 0);
   let ended = poll.wait([fd], 60000);
-  return test.assert_eq((fd >= 0).to_string() + " " + early.to_string() + " " + ended.to_string() + " " + w.join().to_string(), "true -1 0 " + SPIN_RESULT);
+  test.assert_eq((fd >= 0).to_string() + " " + early.to_string() + " " + ended.to_string() + " " + w.join().to_string(), "true -1 0 " + SPIN_RESULT)
 }
 
 // A worker that starts later holds no write end of the pipe of an earlier
@@ -226,7 +226,7 @@ function test_end_fd_does_not_wait_for_a_later_worker(): test.TestOutcome {
   let ended = poll.wait([fd], 60000);
   let still = poll.wait([other], 0);
   let spun = later.join();
-  return test.assert_eq(ended.to_string() + " " + still.to_string() + " " + first.join().to_string(), "0 -1 1");
+  test.assert_eq(ended.to_string() + " " + still.to_string() + " " + first.join().to_string(), "0 -1 1")
 }
 
 struct Loop { job: Option[worker.Worker[string]], polls: i32 }
@@ -261,7 +261,7 @@ function test_an_event_loop_holds_a_worker(): test.TestOutcome {
   if l.job.is_some() || l.polls < 1 {
     return test.fail("the loop kept its worker");
   }
-  return test.assert_eq(got, "loop!");
+  test.assert_eq(got, "loop!")
 }
 
 // wait_any returns the workers in the order they finish, each with its
@@ -294,7 +294,7 @@ function test_wait_any_returns_the_first_to_finish(): test.TestOutcome {
   if worker.parallel() {
     return test.assert_eq(order[2], "slow");
   }
-  return test.assert_eq(order.join(" "), "slow fast quick");
+  test.assert_eq(order.join(" "), "slow fast quick")
 }
 
 // A pool gives each input a ticket, and the output of each input comes back
@@ -309,7 +309,7 @@ function pool_output_ok(out: u8[], n: i32, mark: u8): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
@@ -353,7 +353,7 @@ function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
   for t in seen {
     total += t;
   }
-  return test.assert_eq(seen.len().to_string() + " " + total.to_string(), "7 21");
+  test.assert_eq(seen.len().to_string() + " " + total.to_string(), "7 21")
 }
 
 // A worker reads a large input in pieces of the size of a pipe. A read that
@@ -365,7 +365,7 @@ function bump_of(out: u8[]): i64 {
   for k in 0..8 {
     n |= out[k] as i64 << (8 * k) as i64;
   }
-  return n;
+  n
 }
 
 function test_a_pool_reads_a_large_input_in_one_buffer(): test.TestOutcome {
@@ -375,7 +375,7 @@ function test_a_pool_reads_a_large_input_in_one_buffer(): test.TestOutcome {
     for k in 0..8 {
       out = out.append((b >> (8 * k) as i64 & 255i64) as u8);
     }
-    return out;
+    out
   });
   let (p1, _) = worker.submit(p, [1 as u8]);
   let (p2, _, small) = worker.wait_pool(p1);
@@ -387,7 +387,7 @@ function test_a_pool_reads_a_large_input_in_one_buffer(): test.TestOutcome {
   if grown > (4 * n) as i64 {
     return test.fail("the read of " + n.to_string() + " bytes took " + grown.to_string() + " bytes of the heap");
   }
-  return test.pass();
+  test.pass()
 }
 
 // The events of one request, as text, read with `wait`.
@@ -417,12 +417,12 @@ function events_of[S](own s: worker.Service[S], input: u8[]): (worker.Service[S]
 // A handler that gives one part for each byte of the request: the byte and
 // the state. The state counts the requests from 100.
 function echo_service(): worker.Service[i32] {
-  return worker.service((): i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+  worker.service((): i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     for b in input {
       let _ = out.emit([b, state as u8]);
     }
-    return state + 1;
-  });
+    state + 1
+  })
 }
 
 // A service on a system with processes tells the number of the process of
@@ -434,7 +434,7 @@ function test_a_service_tells_its_process(): test.TestOutcome {
   let Some(pid) = found else {
     return test.pass();
   };
-  return test.assert_eq(pid > 1, true);
+  test.assert_eq(pid > 1, true)
 }
 
 // `start` makes the state one time. Each request sees the state that the
@@ -459,7 +459,7 @@ function test_a_service_keeps_its_state(): test.TestOutcome {
   if !quiet {
     return test.fail("a service with no request had an event");
   }
-  return test.assert_eq(got.join(" | "), "part 7/100, part 8/100, end | part 9/101, end | end | false | 0");
+  test.assert_eq(got.join(" | "), "part 7/100, part 8/100, end | part 9/101, end | end | false | 0")
 }
 
 // A state that is not send-safe: it holds a pool, which the service keeps
@@ -470,7 +470,7 @@ function doubled(own t: Team, input: u8[], out: worker.Outbox): Team {
   let (sent, _) = worker.submit(t.pool, input.concat([]));
   let (after, _, answer) = worker.wait_pool(sent);
   let _ = out.emit([answer.len() as u8, t.served as u8]);
-  return Team { pool: after, served: t.served + 1 };
+  Team { pool: after, served: t.served + 1 }
 }
 
 function test_a_service_keeps_a_pool_in_its_state(): test.TestOutcome {
@@ -478,14 +478,14 @@ function test_a_service_keeps_a_pool_in_its_state(): test.TestOutcome {
   let (s1, first) = events_of(s, [5 as u8]);
   let (s2, second) = events_of(s1, [6 as u8, 7 as u8]);
   let status = s2.close();
-  return test.assert_eq([first, second, status.to_string()].join(" | "), "part 2/0, end | part 4/1, end | 0");
+  test.assert_eq([first, second, status.to_string()].join(" | "), "part 2/0, end | part 4/1, end | 0")
 }
 
 // A part and a request that are larger than the buffer of a pipe.
 function test_a_service_carries_large_messages(): test.TestOutcome {
   let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     let _ = out.emit(input.append(5 as u8));
-    return state;
+    state
   });
   let input = __alloc_u8(200000).with(199999, 77 as u8);
   s = s.request(input);
@@ -511,11 +511,11 @@ function test_a_service_carries_large_messages(): test.TestOutcome {
 
 // A handler that gives one part and then works until the parent cancels.
 function patient_service(): worker.Service[i32] {
-  return worker.service((): i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+  worker.service((): i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     let _ = out.emit([input[0], state as u8]);
     while input[0] == 1 as u8 && !out.cancelled() {}
-    return state + 1;
-  });
+    state + 1
+  })
 }
 
 // The parent reads a part while the handler still works. A cancel ends the
@@ -544,7 +544,7 @@ function test_a_service_gives_a_part_and_takes_a_cancel(): test.TestOutcome {
       worker.Gone(status) => "gone " + status.to_string(),
     });
   }
-  return test.assert_eq(seen.join(", ") + " | " + at_work.to_string() + " | " + next, "part 1/100, nothing, end | true | part 2/101, end");
+  test.assert_eq(seen.join(", ") + " | " + at_work.to_string() + " | " + next, "part 1/100, nothing, end | true | part 2/101, end")
 }
 
 // `wait_for` gives `Nothing` when its time ends before the handler gives a
@@ -556,7 +556,7 @@ function test_a_service_waits_for_a_time(): test.TestOutcome {
   let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     while !out.cancelled() {}
     let _ = out.emit([7 as u8]);
-    return state;
+    state
   });
   let (s0, idle) = s.wait_for(1000);
   let (s1, early) = s0.request([1 as u8]).wait_for(20);
@@ -572,7 +572,7 @@ function test_a_service_waits_for_a_time(): test.TestOutcome {
       worker.Gone(status) => "gone " + status.to_string(),
     });
   }
-  return test.assert_eq(seen.join(", "), "nothing, nothing, part 7, end");
+  test.assert_eq(seen.join(", "), "nothing, nothing, part 7, end")
 }
 
 // A worker that ends during a request gives `Gone` with its status. The
@@ -592,7 +592,7 @@ function test_a_service_whose_worker_ends_is_gone(): test.TestOutcome {
     worker.Gone(code) => "gone " + code.to_string(),
     _ => "not gone",
   };
-  return test.assert_eq(events + " | " + later + " | " + status.to_string(), "part 1/1, gone 7 | gone 7 | 7");
+  test.assert_eq(events + " | " + later + " | " + status.to_string(), "part 1/1, gone 7 | gone 7 | 7")
 }
 
 // `stop` ends a worker whose handler does not return.
@@ -603,7 +603,7 @@ function test_stop_ends_a_service_that_does_not_answer(): test.TestOutcome {
   let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
     let _ = out.emit([3 as u8, 3 as u8]);
     while true {}
-    return state;
+    state
   });
   s = s.request([1 as u8]);
   let (s1, first) = s.wait();
@@ -626,7 +626,7 @@ function test_outcome_tells_an_ended_worker(): test.TestOutcome {
   let good = worker.spawn((): string => "made");
   let bad = worker.spawn((): string => {
     exit(9);
-    return "not made";
+    "not made"
   });
   let ended = match bad.outcome() {
     worker.Joined(text) => text,
@@ -636,7 +636,7 @@ function test_outcome_tells_an_ended_worker(): test.TestOutcome {
     worker.Joined(text) => text,
     worker.Ended(status) => "ended " + status.to_string(),
   };
-  return test.assert_eq(joined + ", " + ended, "made, ended 9");
+  test.assert_eq(joined + ", " + ended, "made, ended 9")
 }
 
 // The items that one worker did: their sum, their count, and the number of
@@ -651,7 +651,7 @@ function add_items(s: worker.Share): Done {
     };
     d = Done { ...d, sum: d.sum + k as i64, items: d.items + 1 };
   }
-  return d;
+  d
 }
 
 // Each item goes to one worker, also when a ticket stands for many items.
@@ -668,7 +668,7 @@ function test_divide_gives_each_item_once(): test.TestOutcome {
       return test.fail(count.to_string() + " items: did " + items.to_string() + " with the sum " + sum.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Each item is large. Its worker offers the numbers below 1500 one by
@@ -696,7 +696,7 @@ function share_numbers(s: worker.Share): Done {
   if s.offer([0 as u8]) {
     return Done { ...d, sum: -1i64 };
   }
-  return d;
+  d
 }
 
 function test_divide_carries_each_offer_once(): test.TestOutcome {
@@ -709,7 +709,7 @@ function test_divide_carries_each_offer_once(): test.TestOutcome {
   if sum != 2i64 * 1124250i64 {
     return test.fail("the sum of the parts is " + sum.to_string());
   }
-  return if worker.parallel() == taken > 0 { test.pass() } else { test.fail("the workers took " + taken.to_string() + " parts") };
+  if worker.parallel() == taken > 0 { test.pass() } else { test.fail("the workers took " + taken.to_string() + " parts") }
 }
 
 function main(): i32 {
@@ -742,5 +742,5 @@ function main(): i32 {
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
   r = r.it("stop ends a service that does not answer", test_stop_ends_a_service_that_does_not_answer);
   r = r.it("a service tells the process of its worker", test_a_service_tells_its_process);
-  return r.finish();
+  r.finish()
 }

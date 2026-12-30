@@ -10,7 +10,7 @@ function __pseudo(): u8[] {
     b = b.with(i, (i * 7 + 3 & 255) as u8);
     i += 1;
   }
-  return b;
+  b
 }
 
 function __thousand_a(): string {
@@ -20,26 +20,26 @@ function __thousand_a(): string {
     b = b.with(i, 97 as u8);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function test_empty(): test.TestOutcome {
-  return test.assert_eq(hex.encode(crypto.sha1_new().finish()), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+  test.assert_eq(hex.encode(crypto.sha1_new().finish()), "da39a3ee5e6b4b0d3255bfef95601890afd80709")
 }
 
 function test_abc(): test.TestOutcome {
-  return test.assert_eq(hex.encode(crypto.sha1_new().update("abc".as_bytes()).finish()), "a9993e364706816aba3e25717850c26c9cd0d89d");
+  test.assert_eq(hex.encode(crypto.sha1_new().update("abc".as_bytes()).finish()), "a9993e364706816aba3e25717850c26c9cd0d89d")
 }
 
 function test_multiblock(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.sha1_new().update("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".as_bytes()).finish()),
     "84983e441c3bd26ebaae4aa1f95129e5e54670f1",
-  );
+  )
 }
 
 function test_bytes_len(): test.TestOutcome {
-  return test.assert_eq(crypto.sha1_new().update("abc".as_bytes()).finish().len(), 20);
+  test.assert_eq(crypto.sha1_new().update("abc".as_bytes()).finish().len(), 20)
 }
 
 function test_million_a_chunked(): test.TestOutcome {
@@ -50,7 +50,7 @@ function test_million_a_chunked(): test.TestOutcome {
     h = h.update(chunk.as_bytes());
     i += 1;
   }
-  return test.assert_eq(hex.encode(h.finish()), "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+  test.assert_eq(hex.encode(h.finish()), "34aa973cd4c4daa4f61eeb2bdbad27316534016f")
 }
 
 function test_seven_byte_updates(): test.TestOutcome {
@@ -67,7 +67,7 @@ function test_seven_byte_updates(): test.TestOutcome {
   if chunked != "ac83250f3bb27589b0bac6369143019a48a18f21" {
     return test.fail("chunked: " + chunked);
   }
-  return test.assert_eq(chunked, whole);
+  test.assert_eq(chunked, whole)
 }
 
 function test_update_bytes_and_oneshot(): test.TestOutcome {
@@ -75,7 +75,7 @@ function test_update_bytes_and_oneshot(): test.TestOutcome {
   if via_bytes != hex.encode(crypto.sha1("abc".as_bytes())) {
     return test.fail("one-shot differs: " + via_bytes);
   }
-  return test.assert_eq(via_bytes, "a9993e364706816aba3e25717850c26c9cd0d89d");
+  test.assert_eq(via_bytes, "a9993e364706816aba3e25717850c26c9cd0d89d")
 }
 
 // Each lane of a Sha1x8 must match a Sha1 that absorbs the same blocks. The
@@ -99,7 +99,7 @@ function test_eight_lanes(): test.TestOutcome {
       return test.fail("a partial group changed lane " + k.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -112,5 +112,5 @@ function main(): i32 {
   r = r.it("7-byte updates", test_seven_byte_updates);
   r = r.it("update_bytes + one-shot", test_update_bytes_and_oneshot);
   r = r.it("eight lanes match one lane each", test_eight_lanes);
-  return r.finish();
+  r.finish()
 }

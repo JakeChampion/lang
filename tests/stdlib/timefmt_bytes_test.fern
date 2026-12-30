@@ -13,7 +13,7 @@ function equal(a: u8[], b: u8[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function exercise(): i32 {
@@ -59,7 +59,7 @@ function exercise(): i32 {
   if !utf8.is_valid(timefmt.format(compiled, z, 0, 0)) {
     return 6;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -71,5 +71,5 @@ function main(): i32 {
     }
     i += 1;
   }
-  return 0;
+  0
 }

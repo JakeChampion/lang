@@ -69,7 +69,7 @@ function verify_provided_module(merged: ast.Module, target: string): i32 {
   }
   write("irverifyprovided: " + util.i32_to_string(probs.len()) + " problem(s) (" + tally + ")"
     + irverify.format_problems(probs, 20) + "\n" + stack);
-  return 1;
+  1
 }
 
 function provided_audit(): i32 {
@@ -96,7 +96,7 @@ function provided_audit(): i32 {
     out = out + "\n    " + bad[j];
   }
   write(out + "\n");
-  return 1;
+  1
 }
 
 struct View {
@@ -119,14 +119,14 @@ function per_module_view(entry_path: string, entry: ast.Module, loaded: flatten.
       entry_at = k;
     }
   }
-  return View { u: ircore.split_units(g, raw, entry_at), all_funcs: g.im.funcs, stab: g.stab, contracts: d.sub.contracts, rt: d.sub.rt_lower, refused: d.sub.refused };
+  View { u: ircore.split_units(g, raw, entry_at), all_funcs: g.im.funcs, stab: g.stab, contracts: d.sub.contracts, rt: d.sub.rt_lower, refused: d.sub.refused }
 }
 
 function merged_program(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string): ast.Module {
   let merged = modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, target, "");
   let md = platforms.for_target(target);
   merged = constfold.fold_target_name(merged, md.environment, md.isa);
-  return constfold.prune_literal_branches(merged);
+  constfold.prune_literal_branches(merged)
 }
 
 // Annotated before the shake, as fern.fern does: the display desugar of
@@ -137,14 +137,14 @@ function merged_emitted(merged: ast.Module): ast.Module {
     eprint(util.format_diags(errs));
     exit(1);
   }
-  return treeshake.treeshake(checker.annotate_module(merged));
+  treeshake.treeshake(checker.annotate_module(merged))
 }
 
 function view_keys(v: View, cache_dir: string): ircore.UnitKeys {
   if cache_dir.len() == 0 {
     return ircore.no_unit_keys();
   }
-  return ircore.unit_keys(v.u, v.stab, v.contracts);
+  ircore.unit_keys(v.u, v.stab, v.contracts)
 }
 
 function emit_unit(v: View, idx: i32, is_entry: bool, ns: string, extra: string[], lo: i32, hi: i32, target: string): string {
@@ -152,7 +152,7 @@ function emit_unit(v: View, idx: i32, is_entry: bool, ns: string, extra: string[
   if target == "arm64-linux" {
     return asm_arm64_ir.emit_module_ir_unit_arm64_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, asmcore.env_switches());
   }
-  return asm_ir.emit_module_ir_unit_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, 0 as usize, asmcore.env_switches());
+  asm_ir.emit_module_ir_unit_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, 0 as usize, asmcore.env_switches())
 }
 
 function unit_cache_file(cache_dir: string, parts: flatten.PerModule[], v: View, keys: ircore.UnitKeys, src_hash: string, midx: i32, extra: string[], wlo: i32, whi: i32): string {
@@ -167,7 +167,7 @@ function unit_cache_file(cache_dir: string, parts: flatten.PerModule[], v: View,
   if wlo > 0 {
     shard_tag = "_s" + util.i32_to_string(wlo);
   }
-  return cache_dir + "/" + parts[midx].ns + shard_tag + "__" + util.hash_key(key) + ".s";
+  cache_dir + "/" + parts[midx].ns + shard_tag + "__" + util.hash_key(key) + ".s"
 }
 
 function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: flatten.PerModule[], midx: i32, needs: string[], target: string, cachefile: string): bool {
@@ -216,7 +216,7 @@ function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: f
       Ok(_) => {}
     }
   }
-  return true;
+  true
 }
 
 function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32, hi: i32, target: string, cache_dir: string): i32 {
@@ -237,7 +237,7 @@ function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32,
     let rc = process.exec(self_exe, argv);
     exit(127);
   }
-  return process.wait_code(pid);
+  process.wait_code(pid)
 }
 
 function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string, func_budget: i32, batch: i32, self_exe: string, cache_dir: string): i32 {
@@ -333,7 +333,7 @@ function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: 
     },
     Ok(_) => {}
   }
-  return 0;
+  0
 }
 
 function nth_field_i32(s: string, n: i32): i32 {
@@ -345,7 +345,7 @@ function nth_field_i32(s: string, n: i32): i32 {
     }
     i += 1;
   }
-  return util.digits_to_i32(slice_unchecked(s, i, s.len()).to_owned());
+  util.digits_to_i32(slice_unchecked(s, i, s.len()).to_owned())
 }
 
 function flat_unit_list(entry_path: string, parts: flatten.PerModule[], infmods: ast.Module[], func_budget: i32): string[] {
@@ -377,7 +377,7 @@ function flat_unit_list(entry_path: string, parts: flatten.PerModule[], infmods:
       }
     }
   }
-  return units;
+  units
 }
 
 function unit_file_name(unit: string): string {
@@ -387,7 +387,7 @@ function unit_file_name(unit: string): string {
   if wlo > 0 {
     tag = "_s" + util.i32_to_string(wlo);
   }
-  return "unit_" + util.i32_to_string(idx) + tag + ".s";
+  "unit_" + util.i32_to_string(idx) + tag + ".s"
 }
 
 function emit_window_size(funcs: i32, bytes: i32, func_budget: i32): i32 {
@@ -404,7 +404,7 @@ function emit_window_size(funcs: i32, bytes: i32, func_budget: i32): i32 {
   if window < 1 {
     window = 1;
   }
-  return window;
+  window
 }
 
 function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_extra: string[], cache_dir: string, pm_lo: i32, pm_hi: i32, target: string, out_dir: string, func_budget: i32, unit_lo: i32, unit_hi: i32): i32 {
@@ -526,7 +526,7 @@ function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.L
       Ok(_) => {}
     }
   }
-  return 0;
+  0
 }
 
 function fold_target_calls(entry: ast.Module, loaded: flatten.LoadedModule[], target: string): (ast.Module, flatten.LoadedModule[]) {
@@ -536,7 +536,7 @@ function fold_target_calls(entry: ast.Module, loaded: flatten.LoadedModule[], ta
   for lm in loaded {
     out = out.append(flatten.LoadedModule { name: lm.name, ident: lm.ident, mod: constfold.fold_target_name(lm.mod, d.environment, d.isa) });
   }
-  return (e2, out);
+  (e2, out)
 }
 
 function main(): i32 {

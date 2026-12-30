@@ -6,7 +6,7 @@ pub function patched(own rom: u8[], at: i32, bytes: [i32]): u8[] {
   for k in 0..bytes.len() {
     out = out.with(at + k, bytes[k] as u8);
   }
-  return out;
+  out
 }
 
 // `rom` with the sum of its header.
@@ -15,7 +15,7 @@ pub function summed(own rom: u8[]): u8[] {
   for at in 0x0134..0x014D {
     sum = sum - rom[at] as i32 - 1 & 255;
   }
-  return rom.with(0x014D, sum as u8);
+  rom.with(0x014D, sum as u8)
 }
 
 // A ROM of `banks` banks for a cartridge of the type `kind`, with the
@@ -32,7 +32,7 @@ pub function cartridge(kind: i32, ram: i32, banks: i32, code: [i32]): u8[] {
   out = patched(out, 0x0100, [0x00, 0xC3, 0x50, 0x01]);
   out = patched(out, 0x0134, [0x54, 0x45, 0x53, 0x54]);
   out = patched(out, 0x0147, [kind, 0, ram]);
-  return summed(patched(out, 0x0150, code));
+  summed(patched(out, 0x0150, code))
 }
 
 // The instructions that send A through the serial port.
@@ -48,7 +48,7 @@ pub function joined(parts: [i32[]]): i32[] {
       out = out.append(b);
     }
   }
-  return out;
+  out
 }
 
 // The value of the hexadecimal digit `c`, or -1.
@@ -56,7 +56,7 @@ function digit(c: i32): i32 {
   if c >= 48 && c <= 57 {
     return c - 48;
   }
-  return if c >= 65 && c <= 70 { c - 55 } else { -1 };
+  if c >= 65 && c <= 70 { c - 55 } else { -1 }
 }
 
 // A ROM for the machine of the Game Boy Advance console. Its program is
@@ -82,7 +82,7 @@ pub function advance(code: string): u8[] {
       count = 0;
     }
   }
-  return out;
+  out
 }
 
 // The bytes of `code`, which has 2 hexadecimal digits for each.
@@ -98,12 +98,12 @@ function bytes_of(code: string): i32[] {
       first = d;
     }
   }
-  return out;
+  out
 }
 
 // `rom` with the program `code` at the offset `at`.
 pub function coded(own rom: u8[], at: i32, code: string): u8[] {
-  return patched(rom, at, bytes_of(code));
+  patched(rom, at, bytes_of(code))
 }
 
 // A ROM for the machine of the NES console, for a cartridge with the chip
@@ -123,7 +123,7 @@ pub function nes(chip: i32, flags: i32, banks: i32, code: string, handler: strin
   let last = 16 + banks * 0x4000 - 0x2000;
   out = patched(out, last, bytes_of(code));
   out = patched(out, last + 0x100, bytes_of(handler));
-  return patched(out, last + 0x1FFA, [0x00, 0xE1, 0x00, 0xE0, 0x00, 0xE1]);
+  patched(out, last + 0x1FFA, [0x00, 0xE1, 0x00, 0xE0, 0x00, 0xE1])
 }
 
 // A ROM for the machine of the SNES console, of `banks` banks of 32 KB, or
@@ -146,5 +146,5 @@ pub function snes(high: bool, chip: i32, ram: i32, banks: i32, code: string, han
   out = patched(out, base + 0x7FC0, [70, 69, 82, 78, 32, 84, 69, 83, 84, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32]);
   out = patched(out, base + 0x7FD5, [if high { 0x21 } else { 0x20 }, chip, 8, ram, 1]);
   out = patched(out, base + 0x7FEA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81]);
-  return patched(out, base + 0x7FFA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81]);
+  patched(out, base + 0x7FFA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81])
 }

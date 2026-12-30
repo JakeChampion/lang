@@ -17,7 +17,7 @@ pub function arm64_refusals(target: string, stage: string, unknown: string[]): u
     msg += unknown[i];
   }
   eprint(msg);
-  return [];
+  []
 }
 
 pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool, pie: bool): u8[] {
@@ -66,7 +66,7 @@ pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, section
   } else {
     bin = elf.elf_image_wx_unwind(pa2.text, hdr, eh, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, harden, p.relro_pad);
   }
-  return arm64_with_debug(bin, p, tv, dv, elf.elf_wx_text_off(harden), emit_syms, sections, cu_name, dir);
+  arm64_with_debug(bin, p, tv, dv, elf.elf_wx_text_off(harden), emit_syms, sections, cu_name, dir)
 }
 
 // The image with its symbol table and DWARF when emit_syms is set, or with
@@ -92,7 +92,7 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
     arm64_native.arm64_debug_frame(p, tv),
     arm64_var_ranges(p),
   );
-  return util.to_u8(wide);
+  util.to_u8(wide)
 }
 
 pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool): u8[] {
@@ -122,7 +122,7 @@ pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: bool, sec
     return arm64_refusals("arm64-android", "linker", ["no code at _start"]);
   }
   let bin = elf.elf_image_pie(pa2.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, harden);
-  return arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, sections, cu_name, dir);
+  arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, sections, cu_name, dir)
 }
 
 // The startup reads the address and the page-rounded length of the read-only
@@ -144,7 +144,7 @@ function arm64_relro_slots(own p: arm64_native.Arm64GasProg, tv: i64, dv: i64, r
   p = arm64_native.Arm64GasProg { ...p, data: [] };
   data = store_le64(data, (begin - dv) as i32, dv);
   data = store_le64(data, (len - dv) as i32, p.relro_pad as i64);
-  return arm64_native.Arm64GasProg { ...p, data: data };
+  arm64_native.Arm64GasProg { ...p, data: data }
 }
 
 function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: bool): x86_native.X86Asm {
@@ -163,7 +163,7 @@ function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: bo
   a = x86_native.X86Asm { ...a, rodata: [] };
   data = store_le64(data, begin - dv, dv as i64);
   data = store_le64(data, len - dv, a.relro_pad as i64);
-  return x86_native.X86Asm { ...a, rodata: data };
+  x86_native.X86Asm { ...a, rodata: data }
 }
 
 // `page_align` is the alignment of the load segments. A fixed-address image
@@ -240,21 +240,21 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections:
     x86_native.x86_debug_frame(a, tv),
     x86_var_ranges(a),
   );
-  return util.to_u8(wide);
+  util.to_u8(wide)
 }
 
 function reserve_bytes(own data: i32[], n: i32): i32[] {
   for i in 0..n {
     data = data.append(0);
   }
-  return data;
+  data
 }
 
 function store_le64(own data: i32[], at: i32, v: i64): i32[] {
   for j in 0..8 {
     data = data.with(at + j, (v >> 8 * j & 255i64) as i32);
   }
-  return data;
+  data
 }
 
 // A position-independent image relocates its own absolute data words at startup.
@@ -273,7 +273,7 @@ function x86_self_relocation(own a: x86_native.X86Asm, tv: i32, dv: i32, reloc_a
   }
   data = store_le64(data, list_slot, (dv + reloc_at) as i64);
   data = store_le64(data, count_slot, a.dfix_offs.len() as i64);
-  return x86_native.X86Asm { ...a, rodata: data };
+  x86_native.X86Asm { ...a, rodata: data }
 }
 
 function x86_var_ranges(a: x86_native.X86Asm): elf.VarRanges {
@@ -282,7 +282,7 @@ function x86_var_ranges(a: x86_native.X86Asm): elf.VarRanges {
     let f = row.split("|");
     out = var_range(out, f, x86_native.x86_label_off(a, f[4]), x86_native.x86_label_off(a, f[5]));
   }
-  return out;
+  out
 }
 
 pub function arm64_var_ranges(p: arm64_native.Arm64GasProg): elf.VarRanges {
@@ -291,15 +291,15 @@ pub function arm64_var_ranges(p: arm64_native.Arm64GasProg): elf.VarRanges {
     let f = row.split("|");
     out = var_range(out, f, arm64_native.arm64_asm_label_off(p.asm, f[4]), arm64_native.arm64_asm_label_off(p.asm, f[5]));
   }
-  return out;
+  out
 }
 
 function var_range(r: elf.VarRanges, f: string[], lo: i32, hi: i32): elf.VarRanges {
   if lo < 0 || hi <= lo || f[2] == "" {
     return r;
   }
-  return elf.VarRanges {
+  elf.VarRanges {
     fns: r.fns.append(f[0]), names: r.names.append(f[1]), types: r.types.append(f[2]), params: r.params.append(f[3] == "1"),
     lo: r.lo.append(lo), hi: r.hi.append(hi), locs: r.locs.append(f[6]),
-  };
+  }
 }

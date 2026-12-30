@@ -51,11 +51,11 @@ pub const MOST_MARKS: i32 = 200;
 pub const MOST_LIGHTS: i32 = 500;
 
 pub function start(): book.Mark {
-  return book.Mark { spine: 0, place: page.Place { block: 0, at: 0 } };
+  book.Mark { spine: 0, place: page.Place { block: 0, at: 0 } }
 }
 
 pub function empty(): Shelf {
-  return Shelf { zoom: 100, volumes: [] };
+  Shelf { zoom: 100, volumes: [] }
 }
 
 // True when the place `a` is before the place `b` in a document.
@@ -66,7 +66,7 @@ function before(a: book.Mark, b: book.Mark): bool {
   if a.place.block != b.place.block {
     return a.place.block < b.place.block;
   }
-  return a.place.at < b.place.at;
+  a.place.at < b.place.at
 }
 
 // `marks` with the bookmark `b`, in the order of the pages. A list with
@@ -80,7 +80,7 @@ pub function added(marks: Bookmark[], b: Bookmark): Bookmark[] {
     at += 1;
   }
   let label = b.label.replace("\n", " ").trim().to_owned();
-  return marks.take(at).append(Bookmark { mark: b.mark, label: label }).concat(marks.drop(at));
+  marks.take(at).append(Bookmark { mark: b.mark, label: label }).concat(marks.drop(at))
 }
 
 // `lights` with the highlight `l`, in the order of the pages. A list
@@ -95,21 +95,21 @@ pub function lit(lights: Light[], l: Light): Light[] {
     at += 1;
   }
   let label = l.label.replace("\n", " ").trim().to_owned();
-  return lights.take(at).append(Light { ...l, label: label, note: one_line(l.note) }).concat(lights.drop(at));
+  lights.take(at).append(Light { ...l, label: label, note: one_line(l.note) }).concat(lights.drop(at))
 }
 
 function one_line(words: string): string {
-  return words.replace("\n", " ").trim().to_owned();
+  words.replace("\n", " ").trim().to_owned()
 }
 
 function same(a: Light, b: Light): bool {
-  return a.spine == b.spine && a.range == b.range;
+  a.spine == b.spine && a.range == b.range
 }
 
 // `lights` with the note `note` for the highlight with the range of
 // `of`. A list with no such highlight stays as it is.
 pub function noted(lights: Light[], of: Light, note: string): Light[] {
-  return lights.map((l: Light): Light => if same(l, of) { Light { ...l, note: one_line(note) } } else { l });
+  lights.map((l: Light): Light => if same(l, of) { Light { ...l, note: one_line(note) } } else { l })
 }
 
 // The place of the three numbers at the start of `words`, and the text
@@ -121,7 +121,7 @@ function place_of(words: string): Option[(book.Mark, string)] {
   let s = spine.parse[i32]().ok()?;
   let b = block.parse[i32]().ok()?;
   let a = at.parse[i32]().ok()?;
-  return Some((book.Mark { spine: s, place: page.Place { block: b, at: a } }, rest.to_owned()));
+  Some((book.Mark { spine: s, place: page.Place { block: b, at: a } }, rest.to_owned()))
 }
 
 // The highlight of a line: the place of its start, and then the block
@@ -130,7 +130,7 @@ function light_of(from: book.Mark, rest: string): Option[Light] {
   let (block, after) = rest.split_once(" ")?;
   let (at, label) = after.split_once(" ").unwrap_or((after, ""));
   let to = page.Place { block: block.parse[i32]().ok()?, at: at.parse[i32]().ok()? };
-  return Some(Light { spine: from.spine, range: book.Range { from: from.place, to: to }, label: label.to_owned(), note: "" });
+  Some(Light { spine: from.spine, range: book.Range { from: from.place, to: to }, label: label.to_owned(), note: "" })
 }
 
 // `v` with the record of a line for a highlight or for its note. The
@@ -143,7 +143,7 @@ function (v: Volume) with_light(kind: string, from: book.Mark, rest: string): Vo
   if kind == "light" {
     return Volume { ...v, lights: lit(v.lights, l) };
   }
-  return if kind == "note" { Volume { ...v, lights: noted(v.lights, l, l.label) } } else { v };
+  if kind == "note" { Volume { ...v, lights: noted(v.lights, l, l.label) } } else { v }
 }
 
 // `v` with the record of one line: a place, a bookmark, a highlight or
@@ -158,7 +158,7 @@ function (v: Volume) with_line(kind: string, rest: string): Volume {
   if kind == "mark" {
     return Volume { ...v, marks: added(v.marks, Bookmark { mark: mark, label: label }) };
   }
-  return v.with_light(kind, mark, label);
+  v.with_light(kind, mark, label)
 }
 
 // The shelf of a saved text. A text that this module did not write is an
@@ -180,11 +180,11 @@ pub function parse(text: string): Shelf {
       out = Shelf { ...out, volumes: out.volumes.take(n - 1).append(out.volumes[n - 1].with_line(kind, rest)) };
     }
   }
-  return out;
+  out
 }
 
 function numbers(m: book.Mark): string {
-  return f"{m.spine} {m.place.block} {m.place.at}";
+  f"{m.spine} {m.place.block} {m.place.at}"
 }
 
 // The text of the shelf, which `parse` reads.
@@ -203,7 +203,7 @@ pub function (s: Shelf) text(): string {
       }
     }
   }
-  return out;
+  out
 }
 
 // What the shelf has for the document `id`.
@@ -213,7 +213,7 @@ pub function (s: Shelf) volume(id: string): Option[Volume] {
       return Some(v);
     }
   }
-  return None;
+  None
 }
 
 // The shelf with `v` as its first document, in the place of the record
@@ -226,5 +226,5 @@ pub function (s: Shelf) with(v: Volume): Shelf {
     return s;
   }
   let rest = s.volumes.filter((old: Volume): bool => old.id != id).take(MOST_VOLUMES - 1);
-  return Shelf { ...s, volumes: [Volume { ...v, id: id }].concat(rest) };
+  Shelf { ...s, volumes: [Volume { ...v, id: id }].concat(rest) }
 }

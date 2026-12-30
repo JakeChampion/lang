@@ -65,7 +65,7 @@ function main(): i32 {
   r = r.it("calls through indexed callbacks", check_indexed_callback_returns);
   r = r.it("generic call return types", check_generic_call_returns);
   r = r.it("generic result substitution", check_generic_result_substitution);
-  return r.finish();
+  r.finish()
 }
 
 function check_nominal_callback_signatures(): test.TestOutcome {
@@ -77,7 +77,7 @@ function check_nominal_callback_signatures(): test.TestOutcome {
       return test.fail("a nominal callback signature must specialize its type parameter: " + signature);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_callback_receiver_methods(): test.TestOutcome {
@@ -94,7 +94,7 @@ function check_callback_receiver_methods(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_nested_callback_method_instances(): test.TestOutcome {
@@ -112,7 +112,7 @@ function check_nested_callback_method_instances(): test.TestOutcome {
       return test.fail("a nested callback must bind the method type parameter: " + call);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_owned_grouped_callback_types(): test.TestOutcome {
@@ -124,7 +124,7 @@ function check_owned_grouped_callback_types(): test.TestOutcome {
   if mod.funcs[0].body.len() != 1 {
     return test.fail("the callback factory contains a parser error");
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_owned_composite_type_refs(): test.TestOutcome {
@@ -140,7 +140,7 @@ function check_owned_composite_type_refs(): test.TestOutcome {
   if result.array_depth != 1 || !result.is_tuple || result.args.len() != 2 {
     return test.fail("the owned tuple array result lost its structure");
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_invalid_ownership_prefixes(): test.TestOutcome {
@@ -152,7 +152,7 @@ function check_invalid_ownership_prefixes(): test.TestOutcome {
   if !has_fault(borrow, "`borrow` in a type must be followed by a resource name") {
     return test.fail("a borrow prefix cannot qualify a grouped result");
   }
-  return test.pass();
+  test.pass()
 }
 
 // Whether m records a P001 fault whose message holds text, in its own faults or in a function body.
@@ -168,7 +168,7 @@ function has_fault(m: ast.Module, text: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function check_operator_precedence(): test.TestOutcome {
@@ -289,7 +289,7 @@ function check_operator_precedence(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_if_and_while(): test.TestOutcome {
@@ -381,7 +381,7 @@ function check_if_and_while(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_compound_assignment(): test.TestOutcome {
@@ -487,7 +487,7 @@ function check_compound_assignment(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_slice_expressions(): test.TestOutcome {
@@ -574,7 +574,7 @@ function check_slice_expressions(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_module_functions(): test.TestOutcome {
@@ -614,7 +614,7 @@ function check_module_functions(): test.TestOutcome {
     return test.fail("mod.funcs[1].ret_type != \"i32\"");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_struct_declarations(): test.TestOutcome {
@@ -663,7 +663,7 @@ function check_struct_declarations(): test.TestOutcome {
     return test.fail("modTc.structs[0].fields[1].name != \"b\"");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_struct_literals(): test.TestOutcome {
@@ -769,7 +769,7 @@ function check_struct_literals(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_type_declares_nothing(): test.TestOutcome {
@@ -795,7 +795,7 @@ function check_type_declares_nothing(): test.TestOutcome {
   if !found {
     return test.fail("no P001 for the type declaration");
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_top_level_statement_is_a_fault(): test.TestOutcome {
@@ -810,7 +810,7 @@ function check_top_level_statement_is_a_fault(): test.TestOutcome {
       got = got.append(u.line.to_string() + ":" + u.col.to_string() + " " + u.fault.code + " " + u.fault.message);
     }
   }
-  return test.assert_eq(got.join("\n"), "1:1 P001 expected \"function\", got \"let\"\n6:1 P001 expected \"function\", got \"x\"");
+  test.assert_eq(got.join("\n"), "1:1 P001 expected \"function\", got \"let\"\n6:1 P001 expected \"function\", got \"x\"")
 }
 
 function check_match_statements(): test.TestOutcome {
@@ -901,7 +901,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 // A block that holds only a value is that value, as in the Go parser.
@@ -919,7 +919,7 @@ function check_value_only_block(): test.TestOutcome {
   if mul.op != "*" || add.op != "+" {
     return test.fail("the operators are not * over +");
   }
-  return test.pass();
+  test.pass()
 }
 
 // The rest of a value branch after a let-else keeps its tail as the value: the
@@ -973,7 +973,7 @@ function check_let_else_value_tail(): test.TestOutcome {
   if sm.origin != "let_else" || sm.arms[0].body.len() != 1 {
     return test.fail("a let-else statement does not keep its rest as statements");
   }
-  return test.pass();
+  test.pass()
 }
 
 // The rest of a lambda body after a let-else keeps its tail as the return
@@ -1004,7 +1004,7 @@ function check_let_else_lambda_tail(): test.TestOutcome {
   if sum.op != "+" {
     return test.fail("the success arm returns a value that is not s + 2");
   }
-  return test.pass();
+  test.pass()
 }
 
 function declaration_ids(st: ast.Stmt, own ids: i32[]): i32[] {
@@ -1014,11 +1014,11 @@ function declaration_ids(st: ast.Stmt, own ids: i32[]): i32[] {
   if let ast.StmtFor(fr) = st {
     return ids.append(fr.decl_id);
   }
-  return ids;
+  ids
 }
 
 function keep_declaration_ids(e: ast.Expr, own ids: i32[]): i32[] {
-  return ids;
+  ids
 }
 
 function check_local_declaration_ids(): test.TestOutcome {
@@ -1046,7 +1046,7 @@ function check_local_declaration_ids(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.fail("expected the first ID in a new token stream");
+  test.fail("expected the first ID in a new token stream")
 }
 
 function check_var_annotations(): test.TestOutcome {
@@ -1098,7 +1098,7 @@ function check_var_annotations(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_receiver_methods(): test.TestOutcome {
@@ -1159,7 +1159,7 @@ function check_receiver_methods(): test.TestOutcome {
     return test.fail("modR0.funcs[0].params.len() != 0");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_imports(): test.TestOutcome {
@@ -1187,7 +1187,7 @@ function check_imports(): test.TestOutcome {
     return test.fail("modIp.imports.len() != 0");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_for_in_loops(): test.TestOutcome {
@@ -1243,7 +1243,7 @@ function check_for_in_loops(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_tuples(): test.TestOutcome {
@@ -1357,7 +1357,7 @@ function check_tuples(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_break_and_continue(): test.TestOutcome {
@@ -1403,7 +1403,7 @@ function check_break_and_continue(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_generics(): test.TestOutcome {
@@ -1509,7 +1509,7 @@ function check_generics(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_lambdas(): test.TestOutcome {
@@ -1545,7 +1545,7 @@ function check_lambdas(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_fstrings(): test.TestOutcome {
@@ -1681,7 +1681,7 @@ function check_fstrings(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_qualified_names(): test.TestOutcome {
@@ -1759,7 +1759,7 @@ function check_qualified_names(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_struct_patterns(): test.TestOutcome {
@@ -1966,7 +1966,7 @@ function check_struct_patterns(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_nested_payload_returns(): test.TestOutcome {
@@ -1983,7 +1983,7 @@ function check_nested_payload_returns(): test.TestOutcome {
       return test.fail("expected " + payload + ", got " + inferred.funcs[0].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_receiver_returns(): test.TestOutcome {
@@ -1997,7 +1997,7 @@ function check_receiver_returns(): test.TestOutcome {
       return test.fail("expected " + ty + " from Box[" + ty + "].read(), got " + out.funcs[1].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_text_concat_returns(): test.TestOutcome {
@@ -2010,7 +2010,7 @@ function check_text_concat_returns(): test.TestOutcome {
       return test.fail("expected string from " + expr + ", got " + out.funcs[0].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_interpolation_returns(): test.TestOutcome {
@@ -2023,7 +2023,7 @@ function check_interpolation_returns(): test.TestOutcome {
       return test.fail("expected string for " + text + ", got " + out.funcs[0].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_checked_integer_returns(): test.TestOutcome {
@@ -2039,7 +2039,7 @@ function check_checked_integer_returns(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_complement_returns(): test.TestOutcome {
@@ -2052,7 +2052,7 @@ function check_complement_returns(): test.TestOutcome {
       return test.fail("expected " + ty + " for ~n, got " + out.funcs[0].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_string_subscript_returns(): test.TestOutcome {
@@ -2067,7 +2067,7 @@ function check_string_subscript_returns(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_try_returns(): test.TestOutcome {
@@ -2080,7 +2080,7 @@ function check_try_returns(): test.TestOutcome {
       return test.fail("expected " + payload + " from " + carrier + ", got " + out.funcs[0].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_cast_returns(): test.TestOutcome {
@@ -2093,7 +2093,7 @@ function check_cast_returns(): test.TestOutcome {
       return test.fail("expected " + want + " from " + expr + ", got " + out.funcs[0].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_result_payload_returns(): test.TestOutcome {
@@ -2115,7 +2115,7 @@ function check_result_payload_returns(): test.TestOutcome {
       return test.fail("expected string in " + fixture.1 + ", got " + inferred.funcs[0].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_declared_payload_returns(): test.TestOutcome {
@@ -2130,7 +2130,7 @@ function check_declared_payload_returns(): test.TestOutcome {
       return test.fail("expected string from " + pattern + ", got " + out.funcs[0].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_local_returns(): test.TestOutcome {
@@ -2155,7 +2155,7 @@ function check_local_returns(): test.TestOutcome {
       return test.fail("expected '" + want + "' from " + body + ", got '" + out.funcs[1].ret_type + "'");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_indexed_callback_returns(): test.TestOutcome {
@@ -2173,7 +2173,7 @@ function check_indexed_callback_returns(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_callback_returns(): test.TestOutcome {
@@ -2190,7 +2190,7 @@ function check_callback_returns(): test.TestOutcome {
       return test.fail("expected '" + fixture.1 + "' from " + fixture.0 + ", got '" + out.funcs[1].ret_type + "'");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_generic_call_returns(): test.TestOutcome {
@@ -2207,7 +2207,7 @@ function check_generic_call_returns(): test.TestOutcome {
       return test.fail("expected " + fixture.1 + " from " + fixture.0 + ", got " + out.funcs[2].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_generic_result_substitution(): test.TestOutcome {
@@ -2226,5 +2226,5 @@ function check_generic_result_substitution(): test.TestOutcome {
       return test.fail("expected " + fixture.1 + " from " + fixture.0 + ", got " + out.funcs[3].ret_type);
     }
   }
-  return test.pass();
+  test.pass()
 }

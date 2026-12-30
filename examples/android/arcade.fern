@@ -23,7 +23,7 @@ pub function dp(w: i32, h: i32, n: i32): i32 {
   if h < short {
     short = h;
   }
-  return n * short / 400;
+  n * short / 400
 }
 
 // The larger of `n` and `least`.
@@ -31,7 +31,7 @@ pub function at_least(n: i32, least: i32): i32 {
   if n < least {
     return least;
   }
-  return n;
+  n
 }
 
 // Dot-matrix words with their middle at `cx`, and their top at `y`.
@@ -44,7 +44,7 @@ pub function centred(f: draw.Frame, cx: i32, y: i32, text: string, pitch: i32, c
 pub function heading_end(w: i32, h: i32, top0: i32, name: string): i32 {
   let small = at_least(dp(w, h, 3), 1);
   let p = matrix.fit_pitch(name, w * 84 / 100, dp(w, h, 9));
-  return at_least(top0, dp(w, h, 12)) + h * 9 / 100 + matrix.height(small) + dp(w, h, 14) + matrix.height(p) + dp(w, h, 40);
+  at_least(top0, dp(w, h, 12)) + h * 9 / 100 + matrix.height(small) + dp(w, h, 14) + matrix.height(p) + dp(w, h, 40)
 }
 
 // The head of the title of the game `name`, below the `top0` pixels that
@@ -57,7 +57,7 @@ pub function heading(f: draw.Frame, top0: i32, name: string): i32 {
   centred(f, w / 2, y, "FERN", small, look.muted());
   y += matrix.height(small) + dp(w, h, 14);
   centred(f, w / 2, y, name, matrix.fit_pitch(name, w * 84 / 100, dp(w, h, 9)), look.ink());
-  return heading_end(w, h, top0, name);
+  heading_end(w, h, top0, name)
 }
 
 // The table of the best scores from `y` down to `end` at most. The score
@@ -102,7 +102,7 @@ pub function button(w: i32, h: i32): look.Rect {
   if w > h {
     below = dp(w, h, 20);
   }
-  return look.Rect { x: (w - bw) / 2, y: h - below - bh, w: bw, h: bh };
+  look.Rect { x: (w - bw) / 2, y: h - below - bh, w: bw, h: bh }
 }
 
 // The button on the title that opens the settings: below the PLAY button,
@@ -113,7 +113,7 @@ pub function settings_button(w: i32, h: i32): look.Rect {
   if w > h {
     return look.Rect { x: w - bw - dp(w, h, 16), y: dp(w, h, 12), w: bw, h: bh };
   }
-  return look.Rect { x: (w - bw) / 2, y: h - dp(w, h, 24) - bh, w: bw, h: bh };
+  look.Rect { x: (w - bw) / 2, y: h - dp(w, h, 24) - bh, w: bw, h: bh }
 }
 
 // The row of the sound on the page of the settings. A tap on it changes
@@ -121,7 +121,7 @@ pub function settings_button(w: i32, h: i32): look.Rect {
 pub function sound_row(w: i32, h: i32): look.Rect {
   let rw = dp(w, h, 300);
   let rh = dp(w, h, 64);
-  return look.Rect { x: (w - rw) / 2, y: h * 38 / 100, w: rw, h: rh };
+  look.Rect { x: (w - rw) / 2, y: h * 38 / 100, w: rw, h: rh }
 }
 
 // The buttons of the title.
@@ -189,7 +189,7 @@ pub function ended(f: draw.Frame, top0: i32, score0: i32, scores: [i32], place: 
 pub function pause_card(w: i32, h: i32): look.Rect {
   let cw = dp(w, h, 300);
   let ch = dp(w, h, 190);
-  return look.Rect { x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch };
+  look.Rect { x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch }
 }
 
 // The card of the pause.

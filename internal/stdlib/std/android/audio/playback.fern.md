@@ -55,7 +55,7 @@ function matches_format(stream: audio.Music, format: codec.Format): bool {
   if format.encoding != codec.PCM_I16 || format.sample_rate <= 0 || format.sample_rate != stream.rate || format.channels < 1 || format.channels > 2 || format.channels != stream.channels {
     return false;
   }
-  return format.channel_mask == 0 || format.channel_mask == (if format.channels == 1 { 4 } else { 12 });
+  format.channel_mask == 0 || format.channel_mask == (if format.channels == 1 { 4 } else { 12 })
 }
 
 pub function write(stream: audio.Music, decoder: codec.Decoder, format: codec.Format, buffer: video.OutputBuffer, offset_frames: i32, timeout_ms: i32): Result[i32, frame.VideoError] {
@@ -68,7 +68,7 @@ pub function write(stream: audio.Music, decoder: codec.Decoder, format: codec.Fo
   if !matches_format(stream, format) {
     return Err(frame.Unsupported);
   }
-  return submit(stream, decoder, format.channels, buffer, offset_frames, timeout_ms);
+  submit(stream, decoder, format.channels, buffer, offset_frames, timeout_ms)
 }
 
 function submit(stream: audio.Music, decoder: codec.Decoder, channels: i32, buffer: video.OutputBuffer, offset_frames: i32, timeout_ms: i32): Result[i32, frame.VideoError] {

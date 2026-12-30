@@ -37,7 +37,7 @@ pub function description(input: [u8]): Result[Description, pcm.AudioError] {
   if bytes > 2147483647u64 || frames > 2147483647u64 || depth > 32u64 || channels < 1u64 || channels > 8u64 {
     return Err(pcm.Header);
   }
-  return Ok(Description { rate: rate as i32, channels: channels as i32, bytes: bytes as i32, frames: frames as i32, depth: depth as i32 });
+  Ok(Description { rate: rate as i32, channels: channels as i32, bytes: bytes as i32, frames: frames as i32, depth: depth as i32 })
 }
 
 // Accept raw configuration and the historical frma/alac atom wrappers.
@@ -66,7 +66,7 @@ pub function cookie(input: [u8]): Result[u8[], pcm.AudioError] {
   for byte in input[at:] {
     output = output.append(byte);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 pub function variable(input: [u8], at: i32, end: i32): Result[(i32, i32), pcm.AudioError] {
@@ -88,7 +88,7 @@ pub function variable(input: [u8], at: i32, end: i32): Result[(i32, i32), pcm.Au
       return Ok((at, value as i32));
     }
   }
-  return Err(pcm.Header);
+  Err(pcm.Header)
 }
 
 // Packet counts and signed presentation fields share the same bounded table extent.
@@ -120,7 +120,7 @@ pub function table(input: [u8], declared: bool, data_bytes: i64, desc: Descripti
   if valid > 9223372036854775807u64 || priming > 2147483647u64 || remainder > 2147483647u64 {
     return Err(pcm.Header);
   }
-  return Ok(Table { count: count as i32, valid: valid as i64, priming: priming as i64, remainder: remainder as i64, declared: true });
+  Ok(Table { count: count as i32, valid: valid as i64, priming: priming as i64, remainder: remainder as i64, declared: true })
 }
 
 pub function presentation(value: Table, raw: i64, capacity: i64, last_padding: i64): Result[i64, pcm.AudioError] {
@@ -136,13 +136,13 @@ pub function presentation(value: Table, raw: i64, capacity: i64, last_padding: i
   if total > capacity || value.priming > raw || end > raw && end - raw > last_padding {
     return Err(pcm.Header);
   }
-  return Ok((if end < raw { end } else { raw }) - value.priming);
+  Ok((if end < raw { end } else { raw }) - value.priming)
 }
 
 pub function check(desc: Description, info: config.Info): Result[(), pcm.AudioError] {
   if desc.rate != info.format.sample_rate || desc.channels != info.format.channels || desc.depth != 0 && desc.depth != info.format.bits_per_sample || desc.frames != 0 && desc.frames != info.frame_length {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 ```

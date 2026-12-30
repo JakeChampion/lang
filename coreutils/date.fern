@@ -8,43 +8,43 @@ import "./lib/datetime";
 import "std/clock";
 
 function opt_date(): i32 {
-  return 1;
+  1
 }
 
 function opt_debug(): i32 {
-  return 2;
+  2
 }
 
 function opt_file(): i32 {
-  return 3;
+  3
 }
 
 function opt_iso(): i32 {
-  return 4;
+  4
 }
 
 function opt_reference(): i32 {
-  return 5;
+  5
 }
 
 function opt_resolution(): i32 {
-  return 6;
+  6
 }
 
 function opt_rfc_email(): i32 {
-  return 7;
+  7
 }
 
 function opt_rfc_3339(): i32 {
-  return 8;
+  8
 }
 
 function opt_set(): i32 {
-  return 9;
+  9
 }
 
 function opt_utc(): i32 {
-  return 10;
+  10
 }
 
 function help_text(): string {
@@ -154,23 +154,23 @@ function help_text(): string {
   out += "\n";
   out += "Show the local time for 9AM next Friday on the west coast of the US\n";
   out += "  $ date --date='TZ=\"America/Los_Angeles\" 09:00 next Fri'\n";
-  return out;
+  out
 }
 
 function rfc_email_format(): string {
-  return "%a, %d %b %Y %H:%M:%S %z";
+  "%a, %d %b %Y %H:%M:%S %z"
 }
 
 function time_spec_names(): string[] {
-  return ["hours", "minutes", "date", "seconds", "ns"];
+  ["hours", "minutes", "date", "seconds", "ns"]
 }
 
 function iso_formats(): string[] {
-  return ["%Y-%m-%dT%H%:z", "%Y-%m-%dT%H:%M%:z", "%Y-%m-%d", "%Y-%m-%dT%H:%M:%S%:z", "%Y-%m-%dT%H:%M:%S,%N%:z"];
+  ["%Y-%m-%dT%H%:z", "%Y-%m-%dT%H:%M%:z", "%Y-%m-%d", "%Y-%m-%dT%H:%M:%S%:z", "%Y-%m-%dT%H:%M:%S,%N%:z"]
 }
 
 function rfc_3339_formats(): string[] {
-  return ["%Y-%m-%d", "%Y-%m-%d %H:%M:%S%:z", "%Y-%m-%d %H:%M:%S.%N%:z"];
+  ["%Y-%m-%d", "%Y-%m-%d %H:%M:%S%:z", "%Y-%m-%d %H:%M:%S.%N%:z"]
 }
 
 function adjust_resolution(fmt: string): string {
@@ -192,7 +192,7 @@ function adjust_resolution(fmt: string): string {
     }
     i += 1;
   }
-  return out + slice_unchecked(fmt, start, fmt.len());
+  out + slice_unchecked(fmt, start, fmt.len())
 }
 
 function res_width(res: i64): i32 {
@@ -202,7 +202,7 @@ function res_width(res: i64): i32 {
     digits -= 1;
     r *= 10 as i64;
   }
-  return digits;
+  digits
 }
 
 struct Show { zone: tz.Zone, tzstring: string, has_tz: bool, format: string, debug: bool }
@@ -218,7 +218,7 @@ function show_date(o: io_buffered.BufWriter, s: Show, sec: i64, nsec: i64): (boo
     return (false, gnu.put(w, "\n"));
   }
   w = gnu.put_bytes(w, timefmt.strftime_bytes(s.format, s.zone, sec, nsec));
-  return (true, gnu.put(w, "\n"));
+  (true, gnu.put(w, "\n"))
 }
 
 function trace_bytes(r: datetime.ByteResult): () {
@@ -232,7 +232,7 @@ function trace_bytes(r: datetime.ByteResult): () {
 
 function parse_bytes(s: Show, text: [u8], hint: i64): datetime.ByteResult {
   let ns = clock.unix_nanos();
-  return datetime.parse_full_bytes(text, s.zone, s.tzstring, s.has_tz, ns / (1000000000 as i64), ns % (1000000000 as i64), hint, s.debug);
+  datetime.parse_full_bytes(text, s.zone, s.tzstring, s.has_tz, ns / (1000000000 as i64), ns % (1000000000 as i64), hint, s.debug)
 }
 
 function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffered.BufWriter) {
@@ -301,7 +301,7 @@ function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffe
       gnu.die(w, gnu.quotef(name) + ": " + gnu.io_error_text(e), 1);
     }
   }
-  return (ok, w);
+  (ok, w)
 }
 
 pub function main(): i32 {
@@ -528,5 +528,5 @@ pub function main(): i32 {
   if ok {
     return 0;
   }
-  return 1;
+  1
 }

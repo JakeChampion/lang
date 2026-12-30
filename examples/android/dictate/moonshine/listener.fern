@@ -29,17 +29,17 @@ function held(dir: string, kind: engine.Kind, nice: i32): Held {
   if nice > 0 {
     let set = process.set_niceness(nice);
   }
-  return match engine.load(dir, kind) {
+  match engine.load(dir, kind) {
     Ok(l) => {
       let p = l.workers();
       Ready(l, engine.hearing(), p)
     },
     Err(why) => Broken(why),
-  };
+  }
 }
 
 function word(v: i32): u8[] {
-  return [v as u8, (v >> 8) as u8, (v >> 16) as u8, (v >> 24) as u8];
+  [v as u8, (v >> 8) as u8, (v >> 16) as u8, (v >> 24) as u8]
 }
 
 // A request: the sample rate in 4 bytes, then each 16-bit sample in 2
@@ -54,14 +54,14 @@ function request_of(samples: [i32], rate: i32): u8[] {
     out = out.with(4 + 2 * i, samples[i] as u8);
     out = out.with(5 + 2 * i, (samples[i] >> 8) as u8);
   }
-  return out;
+  out
 }
 
 function rate_of(request: [u8]): i32 {
   if request.len() < 4 {
     return 0;
   }
-  return request[0] as i32 | request[1] as i32 << 8 | request[2] as i32 << 16 | request[3] as i32 << 24;
+  request[0] as i32 | request[1] as i32 << 8 | request[2] as i32 << 16 | request[3] as i32 << 24
 }
 
 function samples_of(request: [u8]): i32[] {
@@ -71,7 +71,7 @@ function samples_of(request: [u8]): i32[] {
     let v = request[4 + 2 * i] as i32 | request[5 + 2 * i] as i32 << 8;
     out = out.with(i, if v >= 32768 { v - 65536 } else { v });
   }
-  return out;
+  out
 }
 
 // The number of times in an answer.
@@ -88,7 +88,7 @@ function answer_of(ok: bool, text: string, parts: i32[]): u8[] {
   for b in text.as_bytes() {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // Makes the text of a request. A recording that starts with the recording
@@ -125,25 +125,25 @@ function done_of(part: [u8]): Done {
     let at = 1 + 4 * k;
     parts = parts.append(part[at] as i32 | part[at + 1] as i32 << 8 | part[at + 2] as i32 << 16 | part[at + 3] as i32 << 24);
   }
-  return Done { ok: part[0] == 1 as u8, text: utf8.from_bytes_lossy(part[1 + 4 * PARTS:]), parts: parts };
+  Done { ok: part[0] == 1 as u8, text: utf8.from_bytes_lossy(part[1 + 4 * PARTS:]), parts: parts }
 }
 
 // Starts a worker that loads the model of the family `kind` from the
 // directory `dir`. The call does not wait for the load. With `nice` above
 // 0, the worker gives way to the other work of the phone.
 pub function start(dir: string, kind: engine.Kind, nice: i32): Listener {
-  return Listener { service: worker.service((): Held => held(dir, kind, nice), (own h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None };
+  Listener { service: worker.service((): Held => held(dir, kind, nice), (own h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None }
 }
 
 // True from `ask` to the answer of `poll`.
 pub function (l: Listener) busy(): bool {
-  return l.service.busy();
+  l.service.busy()
 }
 
 // Asks for the text of the 16-bit samples `samples` at `rate` samples for
 // each second. The listener must not be busy.
 pub function (own l: Listener) ask(samples: [i32], rate: i32): Listener {
-  return Listener { service: l.service.request(request_of(samples, rate)), answer: None };
+  Listener { service: l.service.request(request_of(samples, rate)), answer: None }
 }
 
 function settle(own l: Listener, e: worker.Event): (Listener, Option[Done], bool) {
@@ -178,7 +178,7 @@ pub function (own l: Listener) poll(): (Listener, Option[Done]) {
     got = done;
     more = again;
   }
-  return (l, got);
+  (l, got)
 }
 
 // The answer, after a wait for it.

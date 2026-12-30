@@ -15,11 +15,11 @@ function load(): Result[(u8[], mp4.Index, mp4.Decoded), string] {
   let bytes = fixture.fixture("stereo-faststart")?;
   let index = match mp4.inspect(bytes, mp4.default_limits()) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
   let want = match mp4.decode(bytes, mp4.default_limits()) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
-  return Ok((bytes, index, want));
+  Ok((bytes, index, want))
 }
 
 function changed(index: mp4.Index, track: mp4.Track): mp4.Index {
-  return mp4.Index { ...index, tracks: index.tracks.with(0, track) };
+  mp4.Index { ...index, tracks: index.tracks.with(0, track) }
 }
 
 function replay(): test.TestOutcome {
@@ -37,7 +37,7 @@ function replay(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function wide(): test.TestOutcome {
@@ -54,11 +54,11 @@ function wide(): test.TestOutcome {
   if let Err(message) = check.read(shifted, 0, input, want, 0i64) {
     return test.fail(message);
   }
-  return test.pass();
+  test.pass()
 }
 
 function refused(index: mp4.Index, number: i32, limits: file.Limits, expected: pcm.AudioError): bool {
-  return match cursor.create(index, number, limits) { Err(source.ReadAudio(value)) => value == expected, _ => false };
+  match cursor.create(index, number, limits) { Err(source.ReadAudio(value)) => value == expected, _ => false }
 }
 
 function invalid_index(): test.TestOutcome {
@@ -80,7 +80,7 @@ function invalid_index(): test.TestOutcome {
   if !refused(changed(index, mp4.Track { ...track, packets: track.packets.with(0, overflow) }), 0, limits, pcm.Limit) {
     return test.fail("clock overflow");
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -97,7 +97,7 @@ function limits(): test.TestOutcome {
   if let Err(source.ReadSize) = cursor.create(index, 0, budget) {} else {
     return test.fail("invalid source budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function source_failure(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[source.ReadError, string] {
@@ -118,7 +118,7 @@ function source_failure(seek: (i64) => Result[i64, IoError], read: (i32) => Resu
       }
     }
   }
-  return Err("invalid source did not fail");
+  Err("invalid source did not fail")
 }
 
 function io_errors(): test.TestOutcome {
@@ -142,7 +142,7 @@ function io_errors(): test.TestOutcome {
   if let Ok(source.ReadSize) = source_failure(seek, oversized) {} else {
     return test.fail("oversized source result");
   }
-  return test.pass();
+  test.pass()
 }
 
 function oversized(count: i32): Result[u8[], IoError] {
@@ -150,7 +150,7 @@ function oversized(count: i32): Result[u8[], IoError] {
   for i in 0..count + 1 {
     bytes = bytes.append(0 as u8);
   }
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 function packet_budgets(): test.TestOutcome {
@@ -176,7 +176,7 @@ function packet_budgets(): test.TestOutcome {
   if let Err(_) = cursor.create(index, 0, exact) {
     return test.fail("exact packet budgets");
   }
-  return test.pass();
+  test.pass()
 }
 
 function configuration(): test.TestOutcome {
@@ -198,7 +198,7 @@ function configuration(): test.TestOutcome {
   if !refused(mp4.Index { ...index, movie: time.Clock { scale: 0u32, duration: 1i64 } }, 0, base, pcm.Header) {
     return test.fail("movie clock");
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_silence(audio: cursor.Audio, position: i64): Result[(), string] {
@@ -213,7 +213,7 @@ function check_silence(audio: cursor.Audio, position: i64): Result[(), string] {
   if audio.samples.len() != 2049 || audio.samples[2048] != 11.25f32 {
     return Err("bounded silence storage");
   }
-  return Ok(());
+  Ok(())
 }
 
 function silence_step(own state: cursor.Cursor, own samples: f32[], position: i64): Result[(cursor.Cursor, f32[]), string] {
@@ -224,7 +224,7 @@ function silence_step(own state: cursor.Cursor, own samples: f32[], position: i6
     return Err("silence block");
   };
   check_silence(audio, position)?;
-  return Ok((next, audio.samples));
+  Ok((next, audio.samples))
 }
 
 function long_silence(): test.TestOutcome {
@@ -249,7 +249,7 @@ function long_silence(): test.TestOutcome {
     state = next;
     samples = output;
   }
-  return test.pass();
+  test.pass()
 }
 
 function operation_limit(): test.TestOutcome {
@@ -270,7 +270,7 @@ function operation_limit(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.fail("operation limit");
+  test.fail("operation limit")
 }
 
 function main(): i32 {
@@ -284,5 +284,5 @@ function main(): i32 {
   r = r.it("exact packet budgets", packet_budgets);
   r = r.it("canonical configuration and clocks", configuration);
   r = r.it("long presentation with one reusable frame and no source I/O", long_silence);
-  return r.finish();
+  r.finish()
 }

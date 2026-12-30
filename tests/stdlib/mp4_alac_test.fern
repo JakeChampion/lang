@@ -34,7 +34,7 @@ function seek_ranges(encoded: [u8], index: alac.Index, expected: [u8], frames: i
       }
     }
   }
-  return cursor.read_into(encoded, frames, 1, [], limits.audio).is_err();
+  cursor.read_into(encoded, frames, 1, [], limits.audio).is_err()
 }
 
 // Check every independent format field and PCM sample in one corpus pass.
@@ -72,7 +72,7 @@ function references(): test.TestOutcome {
   if count != 44 {
     return test.fail("incomplete M4A ALAC corpus");
   }
-  return test.pass();
+  test.pass()
 }
 
 // A stream gives the samples of each packet. With no edits, its packets
@@ -106,7 +106,7 @@ function streams(): test.TestOutcome {
       return test.fail(vector.name + ": the packets are shorter than the track");
     }
   }
-  return test.assert_eq(whole.to_string(), "43");
+  test.assert_eq(whole.to_string(), "43")
 }
 
 // The seek and the read of a source over `bytes`. The read gives at most
@@ -115,7 +115,7 @@ function reader(bytes: u8[]): ((i64) => Result[i64, IoError], (i32) => Result[u8
   let at: Cell[i64] = cell_new(0i64);
   let seek = (offset: i64): Result[i64, IoError] => {
     at.set(offset);
-    return Ok(offset);
+    Ok(offset)
   };
   let read = (count: i32): Result[u8[], IoError] => {
     let from = at.get() as i32;
@@ -125,9 +125,9 @@ function reader(bytes: u8[]): ((i64) => Result[i64, IoError], (i32) => Result[u8
       out = out.append(bytes[i]);
     }
     at.set(end as i64);
-    return Ok(out);
+    Ok(out)
   };
-  return (seek, read);
+  (seek, read)
 }
 
 // An index from a source has the tracks of an index from the whole file,
@@ -172,7 +172,7 @@ function sources(): test.TestOutcome {
   if !other_places_refused() {
     return test.fail("a packet number out of range has a place");
   }
-  return test.assert_eq(count.to_string(), "44");
+  test.assert_eq(count.to_string(), "44")
 }
 
 // A packet number out of range has no place.
@@ -187,7 +187,7 @@ function other_places_refused(): bool {
   let Ok(s) = index.stream(0, alac.default_limits().audio) else {
     return false;
   };
-  return s.packet(-1).is_err() && s.packet(s.information().packets).is_err() && s.packet(0).is_ok();
+  s.packet(-1).is_err() && s.packet(s.information().packets).is_err() && s.packet(0).is_ok()
 }
 
 function main(): i32 {
@@ -195,5 +195,5 @@ function main(): i32 {
   runner = runner.it("44 independent container and packet references, depths, layouts, clocks, and final short packets", references);
   runner = runner.it("a stream decodes one packet at a time", streams);
   runner = runner.it("an index from a source decodes each packet from its own bytes", sources);
-  return runner.finish();
+  runner.finish()
 }

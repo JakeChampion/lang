@@ -13,7 +13,7 @@ function peak(starts: i32[], ends: i32[]): i32 {
       most = live.len();
     }
   }
-  return most;
+  most
 }
 
 function region_checks(starts: i32[], ends: i32[]): bool {
@@ -31,7 +31,7 @@ function region_checks(starts: i32[], ends: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function layout_construction(): i32 {
@@ -42,7 +42,7 @@ function layout_construction(): i32 {
   if ssatokens.assign([0], []).ok || ssatokens.assign([-1], [0]).ok || ssatokens.assign([2], [1]).ok {
     return 2;
   }
-  return 0;
+  0
 }
 
 function layout_verification(): i32 {
@@ -55,7 +55,7 @@ function layout_verification(): i32 {
   if ssatokens.verify([0, 2], [1, 2], [0, 0], 1) != "" {
     return 4;
   }
-  return 0;
+  0
 }
 
 function exhaustive_layouts(): i32 {
@@ -83,7 +83,7 @@ function exhaustive_layouts(): i32 {
       return 8;
     }
   }
-  return 0;
+  0
 }
 
 function extreme_layout(): i32 {
@@ -92,7 +92,7 @@ function extreme_layout(): i32 {
   if !extreme.ok || extreme.count != 2 {
     return 7;
   }
-  return 0;
+  0
 }
 
 function region_counts(): i32 {
@@ -106,7 +106,7 @@ function region_counts(): i32 {
     || ssatokens.verify_region([[0, 1], [], [0, 0, 0]], [[1, 2], [], [0, 0, 0]], 10, mixed) != "" {
     return 10;
   }
-  return 0;
+  0
 }
 
 function region_admission(): i32 {
@@ -116,7 +116,7 @@ function region_admission(): i32 {
     || ssatokens.region([[0, 0]], [[0, 0]], 2147483645).ok {
     return 11;
   }
-  return 0;
+  0
 }
 
 function region_replay(): i32 {
@@ -130,7 +130,7 @@ function region_replay(): i32 {
     || ssatokens.verify_region([[0, 1]], [[1, 2]], 10, collision) == "" {
     return 12;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -158,5 +158,5 @@ function main(): i32 {
   if code != 0 {
     return code;
   }
-  return region_replay();
+  region_replay()
 }

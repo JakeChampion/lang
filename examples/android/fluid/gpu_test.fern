@@ -29,13 +29,13 @@ function saved(f: draw.Frame, name: string): () {
 // The frame that the canvas shows for the fluid.
 function shown(c: gl.Canvas, f: sim.Fluid, cfg: config.Config): draw.Frame {
   f.render(cfg, f.window(), true);
-  return c.read();
+  c.read()
 }
 
 // The sum of the red, green and blue of the pixel at x and y.
 function light(f: draw.Frame, x: i32, y: i32): i32 {
   let p = f.pixel(x, y);
-  return (p & 255) + (p >> 8 & 255) + (p >> 16 & 255);
+  (p & 255) + (p >> 8 & 255) + (p >> 16 & 255)
 }
 
 // The pixels of the rows from y0 up to y1 that are lighter than the
@@ -49,7 +49,7 @@ function lit(f: draw.Frame, y0: i32, y1: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 // The dither of the bloom changes a channel of the background by less than
@@ -169,7 +169,7 @@ pub function check(): i32 {
   n += scaled(tall, sized, plain_cfg);
   sim.close(sized);
   gl.close(tall);
-  return n;
+  n
 }
 
 // 100000000 when a window with 4 pixels across one dp shows the fluid from
@@ -188,7 +188,7 @@ function scaled(c: gl.Canvas, f: sim.Fluid, cfg: config.Config): i32 {
   if ok {
     return 100000000;
   }
-  return 0;
+  0
 }
 
 // The frame of the app for the model `m`: the fluid, and the controls over
@@ -203,7 +203,7 @@ function framed(c: gl.Canvas, f: sim.Fluid, m: fluid.Model, mt: overlay.Metrics,
   let out = c.read();
   saved(out, name);
   screen.free_art(art);
-  return out;
+  out
 }
 
 // 10000000 when the frames of the app show the controls.
@@ -251,9 +251,9 @@ function controls(c: gl.Canvas, f: sim.Fluid, cfg: config.Config): i32 {
   if ok {
     return 10000000;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
-  return 0;
+  0
 }

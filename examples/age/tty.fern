@@ -88,7 +88,7 @@ function read_password(r: Reader): Result[u8[], string] {
   }
   let line = password_line(r);
   r.termios_set(0, saved);
-  return line;
+  line
 }
 
 // age's clearLine: a new line, then an escape sequence that erases it.
@@ -96,7 +96,7 @@ const CLEAR_LINE: string = "\r\n\x1b[F\x1b[K";
 
 // age's printPrompt: a control character in the prompt shows as U+FFFD.
 function prompt_text(prompt: string): string {
-  return text.without_controls(prompt.as_bytes()) + " ";
+  text.without_controls(prompt.as_bytes()) + " "
 }
 
 // age's readSecret: the prompt, then a line with no echo.
@@ -106,7 +106,7 @@ pub function read_secret(prompt: string): Result[u8[], string] {
   let s = read_password(t.input);
   t.output.write(CLEAR_LINE);
   close(t);
-  return s;
+  s
 }
 
 // The Linux termios flags that x/term's MakeRaw clears and sets.
@@ -139,7 +139,7 @@ function make_raw(r: Reader): Result[i64[], string] {
   if let Err(e) = r.termios_set(0, raw) {
     return Err(text.errno_text(e));
   }
-  return Ok(saved);
+  Ok(saved)
 }
 
 // One byte from the terminal. read(2) on a terminal in raw mode waits for a
@@ -228,11 +228,11 @@ function rune_bytes(own out: u8[], rune: i32): u8[] {
   if r < 0x10000 {
     return out.append((0xe0 | r >> 12) as u8).append((0x80 | r >> 6 & 0x3f) as u8).append((0x80 | r & 0x3f) as u8);
   }
-  return out.append((0xf0 | r >> 18) as u8).append((0x80 | r >> 12 & 0x3f) as u8).append((0x80 | r >> 6 & 0x3f) as u8).append((0x80 | r & 0x3f) as u8);
+  out.append((0xf0 | r >> 18) as u8).append((0x80 | r >> 12 & 0x3f) as u8).append((0x80 | r >> 6 & 0x3f) as u8).append((0x80 | r & 0x3f) as u8)
 }
 
 function queue_text(own e: Edit, s: string): Edit {
-  return Edit { ...e, out: e.out.concat(s.bytes()) };
+  Edit { ...e, out: e.out.concat(s.bytes()) }
 }
 
 // Go's utf8.FullRune at b[i:].
@@ -248,11 +248,11 @@ function full_rune(b: [u8], i: i32): bool {
   if n > 1 && (b[i + 1] < lo || b[i + 1] > hi) {
     return true;
   }
-  return n > 2 && (b[i + 2] < 0x80u8 || b[i + 2] > 0xbfu8);
+  n > 2 && (b[i + 2] < 0x80u8 || b[i + 2] > 0xbfu8)
 }
 
 function control_key(c: u8): i32 {
-  return match c {
+  match c {
     1u8 => KEY_HOME,
     2u8 => KEY_LEFT,
     5u8 => KEY_END,
@@ -265,7 +265,7 @@ function control_key(c: u8): i32 {
     14u8 => KEY_DOWN,
     16u8 => KEY_UP,
     _ => -1,
-  };
+  }
 }
 
 function has_at(b: [u8], i: i32, s: string): bool {
@@ -277,7 +277,7 @@ function has_at(b: [u8], i: i32, s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // x/term's bytesToKey: the key at b[i:] and the index after it. RUNE_ERROR
@@ -337,7 +337,7 @@ function bytes_to_key(b: [u8], i: i32, paste: bool): (i32, i32) {
       return (KEY_UNKNOWN, j + 1);
     }
   }
-  return (RUNE_ERROR, i);
+  (RUNE_ERROR, i)
 }
 
 // The escape sequence that moves the cursor n places in the direction d.
@@ -348,7 +348,7 @@ function moves(n: i32, d: string): string {
   if n > 1 {
     return "\x1b[" + n.to_string() + d;
   }
-  return "";
+  ""
 }
 
 function move_cursor(own e: Edit, pos: i32): Edit {
@@ -359,7 +359,7 @@ function move_cursor(own e: Edit, pos: i32): Edit {
   let left = if x < e.cx { e.cx - x } else { 0 };
   let right = if x > e.cx { x - e.cx } else { 0 };
   let m = moves(up, "A") + moves(down, "B") + moves(right, "C") + moves(left, "D");
-  return queue_text(Edit { ...e, cx: x, cy: y }, m);
+  queue_text(Edit { ...e, cx: x, cy: y }, m)
 }
 
 function advance(own e: Edit, places: i32): Edit {
@@ -370,7 +370,7 @@ function advance(own e: Edit, places: i32): Edit {
   if places > 0 && r.cx == 0 {
     return queue_text(r, "\r\n");
   }
-  return r;
+  r
 }
 
 // x/term's writeLine: the runes from `from` to `to`, wrapped at the width.
@@ -388,7 +388,7 @@ function write_runes(own e: Edit, runes: i32[], from: i32, to: i32): Edit {
     e = advance(Edit { ...e, out: out }, todo);
     at += todo;
   }
-  return e;
+  e
 }
 
 function erase_previous(own e: Edit, count: i32): Edit {
@@ -403,7 +403,7 @@ function erase_previous(own e: Edit, count: i32): Edit {
   for i in 0..n {
     e = queue_text(e, " ");
   }
-  return move_cursor(advance(e, n), pos);
+  move_cursor(advance(e, n), pos)
 }
 
 function left_word(e: Edit): i32 {
@@ -421,7 +421,7 @@ function left_word(e: Edit): i32 {
     }
     p -= 1;
   }
-  return e.pos - p;
+  e.pos - p
 }
 
 function right_word(e: Edit): i32 {
@@ -432,21 +432,21 @@ function right_word(e: Edit): i32 {
   while p < e.line.len() && e.line[p] == 32 {
     p += 1;
   }
-  return p - e.pos;
+  p - e.pos
 }
 
 function add_key(own e: Edit, key: i32): Edit {
   let line = array.slice(e.line, 0, e.pos).append(key).concat(array.slice(e.line, e.pos, e.line.len()));
   e = write_runes(Edit { ...e, line: line }, line, e.pos, line.len());
-  return move_cursor(Edit { ...e, pos: e.pos + 1 }, e.pos + 1);
+  move_cursor(Edit { ...e, pos: e.pos + 1 }, e.pos + 1)
 }
 
 function to_pos(own e: Edit, pos: i32): Edit {
-  return move_cursor(Edit { ...e, pos: pos }, pos);
+  move_cursor(Edit { ...e, pos: pos }, pos)
 }
 
 function printable(key: i32): bool {
-  return key >= 32 && !(key >= 0xd800 && key <= 0xdbff);
+  key >= 32 && !(key >= 0xd800 && key <= 0xdbff)
 }
 
 // x/term's handleKey. The line is Some at the end of a line.
@@ -527,7 +527,7 @@ function handle_key(own e: Edit, key: i32): (Edit, Option[u8[]]) {
   if !printable(key) || n == MAX_LINE {
     return (e, None);
   }
-  return (add_key(e, key), None);
+  (add_key(e, key), None)
 }
 
 // x/term's ReadLine: the keys of each read, then the echo of that read. A
@@ -611,7 +611,7 @@ pub function read_public(prompt: string): Result[u8[], string] {
   };
   t.output.write(CLEAR_LINE);
   close(t);
-  return line;
+  line
 }
 
 // age's term.ReadCharacter: the prompt, then one byte in raw mode.
@@ -628,7 +628,7 @@ pub function read_character(prompt: string): Result[u8, string] {
   };
   t.output.write(CLEAR_LINE);
   close(t);
-  return c;
+  c
 }
 
 // age's printfToTerminal.
@@ -641,8 +641,8 @@ pub function tell(msg: string): Option[string] {
   };
   let wrote = t.output.write("age: " + msg + "\n");
   close(t);
-  return match wrote {
+  match wrote {
     Ok(_) => None,
     Err(e) => Some("write /dev/tty: " + text.errno_text(e)),
-  };
+  }
 }

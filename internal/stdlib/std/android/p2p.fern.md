@@ -99,15 +99,15 @@ const ENABLED: i32 = 2;
 
 // The commands report their results through the broadcasts, not a listener.
 function no_listener(): bindings.WifiP2pManager_ActionListener {
-  return bindings.WifiP2pManager_ActionListener { ref: 0 as usize };
+  bindings.WifiP2pManager_ActionListener { ref: 0 as usize }
 }
 
 function manager_of(p: Manager): bindings.WifiP2pManager {
-  return bindings.WifiP2pManager { ref: p.manager.ref };
+  bindings.WifiP2pManager { ref: p.manager.ref }
 }
 
 function channel_of(p: Manager): bindings.WifiP2pManager_Channel {
-  return bindings.WifiP2pManager_Channel { ref: p.channel.ref };
+  bindings.WifiP2pManager_Channel { ref: p.channel.ref }
 }
 
 function filter(e: jni.Env, c: bindings.Classes): Result[bindings.IntentFilter, jni.JavaError] {
@@ -115,7 +115,7 @@ function filter(e: jni.Env, c: bindings.Classes): Result[bindings.IntentFilter, 
   for action in ACTIONS {
     c.intent_filter.add_action(e, filter, action)?;
   }
-  return Ok(filter);
+  Ok(filter)
 }
 
 // The app's receiver has a public no-argument constructor. Load it through
@@ -124,7 +124,7 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
-  return Ok(bindings.BroadcastReceiver { ref: instance.ref });
+  Ok(bindings.BroadcastReceiver { ref: instance.ref })
 }
 
 // A global reference to `ref`, or None when the VM refuses it.
@@ -134,7 +134,7 @@ function global(e: jni.Env, ref: usize): Option[jni.Global] {
     jni.exception_clear(e);
     return None;
   }
-  return Some(kept);
+  Some(kept)
 }
 
 // Global references to the three objects, or None with none of them kept.
@@ -151,7 +151,7 @@ function kept(e: jni.Env, manager: usize, channel: usize, receiver: usize): Opti
     jni.delete_global_ref(e, m);
     return None;
   };
-  return Some(Manager { manager: m, channel: ch, receiver: r });
+  Some(Manager { manager: m, channel: ch, receiver: r })
 }
 
 function release(e: jni.Env, p: Manager): () {
@@ -182,7 +182,7 @@ function registered(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
     release(e, p);
     return Ok(None);
   };
-  return Ok(Some(p));
+  Ok(Some(p))
 }
 
 // Starts Wi-Fi Direct and registers the receiver `class`, the Java name of
@@ -201,7 +201,7 @@ pub function start(ctx: usize, class: string): Option[Manager] {
   let Ok(p) = registered(e, c, bindings.Context { ref: android.activity_object(ctx) }, class) else {
     return None;
   };
-  return p;
+  p
 }
 
 // Looks for peers. Peers events follow. It is false when Android
@@ -212,7 +212,7 @@ pub function discover(ctx: usize, p: Manager): bool {
     return false;
   };
   defer c.release(e);
-  return c.discover_peers(e, manager_of(p), channel_of(p), no_listener()).is_ok();
+  c.discover_peers(e, manager_of(p), channel_of(p), no_listener()).is_ok()
 }
 
 function invite(e: jni.Env, p: Manager, address: string): Result[(), jni.JavaError] {
@@ -222,7 +222,7 @@ function invite(e: jni.Env, p: Manager, address: string): Result[(), jni.JavaErr
   defer k.release(e);
   let config = k.new(e)?;
   k.set_device_address(e, config, address)?;
-  return m.connect(e, manager_of(p), channel_of(p), config, no_listener());
+  m.connect(e, manager_of(p), channel_of(p), config, no_listener())
 }
 
 // Invites the peer with the MAC address `address`. A Group event
@@ -233,7 +233,7 @@ pub function connect(ctx: usize, p: Manager, address: string): bool {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return invite(e, p, address).is_ok();
+  invite(e, p, address).is_ok()
 }
 
 // Leaves the group and stops looking for peers. Each step runs even
@@ -292,7 +292,7 @@ function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Re
     let text = group_text(e, c, bindings.WifiP2pInfo { ref: info.ref })?;
     let sent = android.tell(e, GROUP, android.text_buffer(text));
   }
-  return Ok(());
+  Ok(())
 }
 
 // 1 when the state broadcast `intent` tells that Wi-Fi Direct is on, else 0.
@@ -300,27 +300,27 @@ function enabled(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Resu
   if c.intent.get_int_extra(e, intent, "wifi_p2p_state", 0)? == ENABLED {
     return Ok(1 as usize);
   }
-  return Ok(0 as usize);
+  Ok(0 as usize)
 }
 
 function flag(on: bool): string {
   if on {
     return "1";
   }
-  return "0";
+  "0"
 }
 
 // The status, the address and the name of the peer `p`, separated by tabs.
 // Encode the name so its tabs and newlines survive transport.
 pub function peer_line(p: Peer): string {
-  return p.status.to_string() + "\t" + p.address + "\t" + url.encode(p.name) + "\n";
+  p.status.to_string() + "\t" + p.address + "\t" + url.encode(p.name) + "\n"
 }
 
 function device_line(e: jni.Env, c: bindings.Classes, d: bindings.WifiP2pDevice): Result[string, jni.JavaError] {
   let status = c.wifi_p2p_device.status(e, d)?;
   let address = c.wifi_p2p_device.device_address(e, d)?;
   let name = c.wifi_p2p_device.device_name(e, d)?;
-  return Ok(peer_line(Peer { name: name, address: address, status: status }));
+  Ok(peer_line(Peer { name: name, address: address, status: status }))
 }
 
 // One line for each device of the WifiP2pDeviceList `list`.
@@ -336,12 +336,12 @@ function peers_text(e: jni.Env, c: bindings.Classes, list: bindings.WifiP2pDevic
     jni.delete_local_ref(e, d.local());
     out += line?;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The group `g`: formed, owner and the owner address, separated by tabs.
 pub function group_line(g: Group): string {
-  return flag(g.formed) + "\t" + flag(g.owner) + "\t" + g.owner_address;
+  flag(g.formed) + "\t" + flag(g.owner) + "\t" + g.owner_address
 }
 
 function group_text(e: jni.Env, c: bindings.Classes, info: bindings.WifiP2pInfo): Result[string, jni.JavaError] {
@@ -355,14 +355,14 @@ function group_text(e: jni.Env, c: bindings.Classes, info: bindings.WifiP2pInfo)
   }
   let formed = c.wifi_p2p_info.group_formed(e, info)?;
   let owner = c.wifi_p2p_info.is_group_owner(e, info)?;
-  return Ok(group_line(Group { formed: formed, owner: owner, owner_address: host }));
+  Ok(group_line(Group { formed: formed, owner: owner, owner_address: host }))
 }
 
 function digit_of(s: string): i32 {
   if s.len() == 1 && s[0] >= b'0' && s[0] <= b'9' {
     return (s[0] - b'0') as i32;
   }
-  return 4;
+  4
 }
 
 // The peers in the lines of `peer_line`. A status that is not one digit is
@@ -375,7 +375,7 @@ pub function peers_of(text: string): Peer[] {
       out = out.append(Peer { status: digit_of(f[0]), address: f[1], name: url.decode(f[2]) });
     }
   }
-  return out;
+  out
 }
 
 // The group in the text of `group_line`, or no group.
@@ -384,6 +384,6 @@ pub function group_of(text: string): Group {
   if f.len() < 3 {
     return Group { formed: false, owner: false, owner_address: "" };
   }
-  return Group { formed: f[0] == "1", owner: f[1] == "1", owner_address: f[2] };
+  Group { formed: f[0] == "1", owner: f[1] == "1", owner_address: f[2] }
 }
 ```

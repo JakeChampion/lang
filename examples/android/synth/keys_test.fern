@@ -4,7 +4,7 @@ import "./keys";
 
 // Two octaves from the middle C, and the C above them.
 function board(): keys.Board {
-  return keys.Board { low: 60, whites: 15 };
+  keys.Board { low: 60, whites: 15 }
 }
 
 function notes_at(b: keys.Board, y: f64, xs: [f64]): string {
@@ -12,7 +12,7 @@ function notes_at(b: keys.Board, y: f64, xs: [f64]): string {
   for x in xs {
     out = out.append(keys.note_at(b, x / (b.whites as f64), y).to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function test_white_keys(): test.TestOutcome {
@@ -21,12 +21,12 @@ function test_white_keys(): test.TestOutcome {
   for k in 0..b.whites {
     out = out.append(keys.white_note(b, k).to_string());
   }
-  return test.assert_eq(out.join(" "), "60 62 64 65 67 69 71 72 74 76 77 79 81 83 84");
+  test.assert_eq(out.join(" "), "60 62 64 65 67 69 71 72 74 76 77 79 81 83 84")
 }
 
 function test_the_front_of_the_keyboard_has_white_keys(): test.TestOutcome {
   // Below the black keys, each place is a white key.
-  return test.assert_eq(notes_at(board(), 0.9, [0.05, 0.95, 1.05, 2.5, 6.99, 7.0, 14.99]), "60 60 62 64 71 72 84");
+  test.assert_eq(notes_at(board(), 0.9, [0.05, 0.95, 1.05, 2.5, 6.99, 7.0, 14.99]), "60 60 62 64 71 72 84")
 }
 
 function test_the_back_of_the_keyboard_has_black_keys(): test.TestOutcome {
@@ -34,14 +34,14 @@ function test_the_back_of_the_keyboard_has_black_keys(): test.TestOutcome {
   // between two white keys. E and F have none between them, and B and C
   // have none.
   let got = notes_at(board(), 0.3, [0.5, 0.69, 0.71, 1.0, 1.29, 1.31, 2.71, 3.29, 6.8, 7.2]);
-  return test.assert_eq(got, "60 60 61 61 61 62 64 65 71 72");
+  test.assert_eq(got, "60 60 61 61 61 62 64 65 71 72")
 }
 
 function test_the_last_key_shows_no_black_key(): test.TestOutcome {
   let b = keys.Board { low: 48, whites: 7 };
   // The A of this board has a black key, and the B, which is the last key,
   // has none.
-  return test.assert_eq(notes_at(b, 0.3, [5.9, 6.9]) + " " + keys.has_black(b, 5).to_string() + " " + keys.has_black(b, 6).to_string(), "58 59 true false");
+  test.assert_eq(notes_at(b, 0.3, [5.9, 6.9]) + " " + keys.has_black(b, 5).to_string() + " " + keys.has_black(b, 6).to_string(), "58 59 true false")
 }
 
 function test_a_place_off_the_keyboard_has_no_key(): test.TestOutcome {
@@ -51,7 +51,7 @@ function test_a_place_off_the_keyboard_has_no_key(): test.TestOutcome {
   for n in got {
     out = out.append(n.to_string());
   }
-  return test.assert_eq(out.join(" "), "-1 -1 -1 -1 -1");
+  test.assert_eq(out.join(" "), "-1 -1 -1 -1 -1")
 }
 
 function test_each_key_has_its_place(): test.TestOutcome {
@@ -70,7 +70,7 @@ function test_each_key_has_its_place(): test.TestOutcome {
       blacks += 1;
     }
   }
-  return test.assert_eq(all.len().to_string() + " " + blacks.to_string() + " " + wrong.join(","), "25 10 ");
+  test.assert_eq(all.len().to_string() + " " + blacks.to_string() + " " + wrong.join(","), "25 10 ")
 }
 
 function test_the_width_sets_the_number_of_keys(): test.TestOutcome {
@@ -79,7 +79,7 @@ function test_the_width_sets_the_number_of_keys(): test.TestOutcome {
   for n in got {
     out = out.append(n.to_string());
   }
-  return test.assert_eq(out.join(" "), "7 7 15 22");
+  test.assert_eq(out.join(" "), "7 7 15 22")
 }
 
 function test_an_octave_move_stays_in_range(): test.TestOutcome {
@@ -88,13 +88,13 @@ function test_an_octave_move_stays_in_range(): test.TestOutcome {
   for n in got {
     out = out.append(n.to_string());
   }
-  return test.assert_eq(out.join(" "), "72 48 24 84");
+  test.assert_eq(out.join(" "), "72 48 24 84")
 }
 
 function test_names_and_velocity(): test.TestOutcome {
   let names = keys.name(60) + " " + keys.name(61) + " " + keys.name(21) + " " + keys.name(108);
   let loud = keys.velocity(-1.0).to_string() + " " + keys.velocity(0.5).to_string() + " " + keys.velocity(2.0).to_string();
-  return test.assert_eq(names + " / " + loud, "C4 C#4 A0 C8 / 0.4 0.7 1");
+  test.assert_eq(names + " / " + loud, "C4 C#4 A0 C8 / 0.4 0.7 1")
 }
 
 function main(): i32 {
@@ -108,5 +108,5 @@ function main(): i32 {
   r = r.it("the width sets the number of keys", test_the_width_sets_the_number_of_keys);
   r = r.it("an octave move stays in range", test_an_octave_move_stays_in_range);
   r = r.it("the names of the notes and the loudness of a key", test_names_and_velocity);
-  return r.finish();
+  r.finish()
 }

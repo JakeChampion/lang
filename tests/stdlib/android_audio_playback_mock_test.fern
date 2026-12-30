@@ -37,7 +37,7 @@ function capture(): ();
 function capture_end(): ();
 
 function config(): codec.Config {
-  return codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: codec.PCM_I16 };
+  codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: codec.PCM_I16 }
 }
 
 function buffer(decoder: codec.Decoder): Result[video.OutputBuffer, frame.VideoError] {
@@ -50,14 +50,14 @@ function buffer(decoder: codec.Decoder): Result[video.OutputBuffer, frame.VideoE
   let Ok(codec.Buffer(value)) = decoder.output(0i64) else {
     return Err(frame.State);
   };
-  return Ok(value);
+  Ok(value)
 }
 
 function error(value: Result[i32, frame.VideoError], expected: frame.VideoError): bool {
   let Err(actual) = value else {
     return false;
   };
-  return actual == expected;
+  actual == expected
 }
 
 pub function main(): i32 {
@@ -192,5 +192,5 @@ pub function main(): i32 {
   if live() != 0 {
     return 24;
   }
-  return 0;
+  0
 }

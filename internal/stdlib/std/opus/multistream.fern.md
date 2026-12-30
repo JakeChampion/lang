@@ -36,13 +36,13 @@ pub struct Audio { samples: f32[], frames: i32, channels: i32, sample_rate: i32 
 struct Packets { bytes: u8[][], frames: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { max_streams: 8, max_samples: 46080, max_input_bytes: 1048576 };
+  Limits { max_streams: 8, max_samples: 46080, max_input_bytes: 1048576 }
 }
 
 function valid_layout(config: Config): bool {
-  return config.channels >= 1 && config.channels <= 255 && config.mapping.len() == config.channels
+  config.channels >= 1 && config.channels <= 255 && config.mapping.len() == config.channels
     && config.streams >= 1 && config.coupled >= 0 && config.coupled <= config.streams
-    && config.streams + config.coupled <= 255;
+    && config.streams + config.coupled <= 255
 }
 
 function routes(config: Config, stream: i32): Result[Route[], pcm.AudioError] {
@@ -59,12 +59,12 @@ function routes(config: Config, stream: i32): Result[Route[], pcm.AudioError] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function valid_limits(limits: Limits, streams: i32): bool {
-  return limits.max_streams >= 1 && limits.max_streams <= 255 && limits.max_samples >= 0
-    && limits.max_input_bytes >= 0 && streams <= limits.max_streams;
+  limits.max_streams >= 1 && limits.max_streams <= 255 && limits.max_samples >= 0
+    && limits.max_input_bytes >= 0 && streams <= limits.max_streams
 }
 
 pub function decoder(config: Config, limits: Limits): Result[Decoder, pcm.AudioError] {
@@ -81,7 +81,7 @@ pub function decoder(config: Config, limits: Limits): Result[Decoder, pcm.AudioE
     states = states.append(opus.decoder(config.sample_rate, channels)?);
     map = map.append(routes(config, stream)?);
   }
-  return Ok(Decoder { config: config, limits: limits, states: states, routes: map });
+  Ok(Decoder { config: config, limits: limits, states: states, routes: map })
 }
 
 function copied(input: [u8]): u8[] {
@@ -89,7 +89,7 @@ function copied(input: [u8]): u8[] {
   for byte in input {
     out = out.append(byte);
   }
-  return out;
+  out
 }
 
 function split(input: [u8], config: Config, limits: Limits): Result[Packets, pcm.AudioError] {
@@ -115,7 +115,7 @@ function split(input: [u8], config: Config, limits: Limits): Result[Packets, pcm
     frames = count;
     bodies = bodies.append(body);
   }
-  return Ok(Packets { bytes: bodies, frames: frames });
+  Ok(Packets { bytes: bodies, frames: frames })
 }
 
 function sample_count(config: Config, limits: Limits, frames: i32): Result[i32, pcm.AudioError] {
@@ -128,7 +128,7 @@ function sample_count(config: Config, limits: Limits, frames: i32): Result[i32, 
   if count > limits.max_samples {
     return Err(pcm.Limit);
   }
-  return Ok(count);
+  Ok(count)
 }
 
 function zeros(count: i32): f32[] {
@@ -136,7 +136,7 @@ function zeros(count: i32): f32[] {
   for _ in 0..count {
     out = out.append(0.0f32);
   }
-  return out;
+  out
 }
 
 function stream_decode(own state: opus.Decoder, input: [u8], action: i32, frames: i32): (opus.Decoder, Result[f32[], pcm.AudioError]) {
@@ -146,7 +146,7 @@ function stream_decode(own state: opus.Decoder, input: [u8], action: i32, frames
   if action == 2 {
     return state.decode_fec(input, frames);
   }
-  return state.decode(input);
+  state.decode(input)
 }
 
 function routed(own output: f32[], samples: [f32], routes: [Route], frames: i32, channels: i32, source_channels: i32): f32[] {
@@ -155,7 +155,7 @@ function routed(own output: f32[], samples: [f32], routes: [Route], frames: i32,
       output = output.with(frame * channels + route.output, samples[frame * source_channels + route.input]);
     }
   }
-  return output;
+  output
 }
 
 function decode_packets(own d: Decoder, packets: Packets, action: i32, frames: i32, own output: f32[]): Result[(Decoder, Audio), pcm.AudioError] {
@@ -181,32 +181,32 @@ function decode_packets(own d: Decoder, packets: Packets, action: i32, frames: i
     next_states = next_states.append(next);
     stream += 1;
   }
-  return Ok((Decoder { config: config, limits: limits, states: next_states, routes: routes }, Audio { samples: output, frames: frames, channels: config.channels, sample_rate: config.sample_rate }));
+  Ok((Decoder { config: config, limits: limits, states: next_states, routes: routes }, Audio { samples: output, frames: frames, channels: config.channels, sample_rate: config.sample_rate }))
 }
 
 pub function (own d: Decoder) decode_into(input: [u8], own output: f32[]): Result[(Decoder, Audio), pcm.AudioError] {
   let packets = split(input, d.config, d.limits)?;
-  return decode_packets(d, packets, 0, packets.frames, output);
+  decode_packets(d, packets, 0, packets.frames, output)
 }
 
 pub function (own d: Decoder) decode(input: [u8]): Result[(Decoder, Audio), pcm.AudioError] {
   let packets = split(input, d.config, d.limits)?;
   let count = sample_count(d.config, d.limits, packets.frames)?;
-  return decode_packets(d, packets, 0, packets.frames, zeros(count));
+  decode_packets(d, packets, 0, packets.frames, zeros(count))
 }
 
 pub function (own d: Decoder) decode_lost(frames: i32): Result[(Decoder, Audio), pcm.AudioError] {
   let count = sample_count(d.config, d.limits, frames)?;
-  return d.decode_lost_into(frames, zeros(count));
+  d.decode_lost_into(frames, zeros(count))
 }
 
 pub function (own d: Decoder) decode_lost_into(frames: i32, own output: f32[]): Result[(Decoder, Audio), pcm.AudioError] {
-  return decode_packets(d, Packets { bytes: [], frames: frames }, 1, frames, output);
+  decode_packets(d, Packets { bytes: [], frames: frames }, 1, frames, output)
 }
 
 pub function (own d: Decoder) decode_fec(input: [u8], frames: i32): Result[(Decoder, Audio), pcm.AudioError] {
   let count = sample_count(d.config, d.limits, frames)?;
-  return d.decode_fec_into(input, frames, zeros(count));
+  d.decode_fec_into(input, frames, zeros(count))
 }
 
 pub function (own d: Decoder) decode_fec_into(input: [u8], frames: i32, own output: f32[]): Result[(Decoder, Audio), pcm.AudioError] {
@@ -215,7 +215,7 @@ pub function (own d: Decoder) decode_fec_into(input: [u8], frames: i32, own outp
   if packets.frames > frames {
     return Err(pcm.Buffer);
   }
-  return decode_packets(d, packets, 2, frames, output);
+  decode_packets(d, packets, 2, frames, output)
 }
 
 pub function (d: Decoder) final_range(): u32 {
@@ -223,7 +223,7 @@ pub function (d: Decoder) final_range(): u32 {
   for state in d.states {
     range ^= state.final_range();
   }
-  return range;
+  range
 }
 
 pub function (own d: Decoder) reset(): Decoder {
@@ -232,6 +232,6 @@ pub function (own d: Decoder) reset(): Decoder {
   for state in states {
     next = next.append(state.reset());
   }
-  return Decoder { config: config, limits: limits, states: next, routes: routes };
+  Decoder { config: config, limits: limits, states: next, routes: routes }
 }
 ```

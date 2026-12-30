@@ -3,7 +3,7 @@ import "std/number_parse";
 import "std/result";
 
 function le32(b: [u8], at: i32): i32 {
-  return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
+  b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24
 }
 
 // fbench FILE ROUNDS: zlib_decode every record of FILE ROUNDS times, and
@@ -34,5 +34,5 @@ function main(): i32 {
     }
   }
   print(total.to_string() + "\n");
-  return 0;
+  0
 }

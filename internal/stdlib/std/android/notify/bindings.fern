@@ -6,15 +6,15 @@ import "std/option";
 pub struct Notification { ref: usize }
 
 pub function (x: Notification) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Notification) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Notification) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.Notification and the IDs of its members.
@@ -24,7 +24,7 @@ pub struct NotificationClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function notification_class(e: jni.Env): Result[NotificationClass, jni.JavaError] {
   let held = jni.global_class(e, "android/app/Notification")?;
-  return Ok(NotificationClass { class: held });
+  Ok(NotificationClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -36,15 +36,15 @@ pub function (c: NotificationClass) release(e: jni.Env): () {
 pub struct Notification_Builder { ref: usize }
 
 pub function (x: Notification_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Notification_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Notification_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.Notification.Builder and the IDs of its members.
@@ -78,7 +78,7 @@ pub function notification_builder_class(e: jni.Env): Result[Notification_Builder
   jni.check_lookup(e, held)?;
   let id_set_style = jni.get_method_id(e, class, "setStyle", "(Landroid/app/Notification$Style;)Landroid/app/Notification$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(Notification_BuilderClass { class: held, id_new_context: id_new_context, id_new_context_string: id_new_context_string, id_add_action: id_add_action, id_build: id_build, id_set_auto_cancel: id_set_auto_cancel, id_set_content_intent: id_set_content_intent, id_set_content_text: id_set_content_text, id_set_content_title: id_set_content_title, id_set_ongoing: id_set_ongoing, id_set_progress: id_set_progress, id_set_small_icon: id_set_small_icon, id_set_style: id_set_style });
+  Ok(Notification_BuilderClass { class: held, id_new_context: id_new_context, id_new_context_string: id_new_context_string, id_add_action: id_add_action, id_build: id_build, id_set_auto_cancel: id_set_auto_cancel, id_set_content_intent: id_set_content_intent, id_set_content_text: id_set_content_text, id_set_content_title: id_set_content_title, id_set_ongoing: id_set_ongoing, id_set_progress: id_set_progress, id_set_small_icon: id_set_small_icon, id_set_style: id_set_style })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -93,12 +93,12 @@ pub function (c: Notification_BuilderClass) new_context(e: jni.Env, a0: Context)
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new_context, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // False when the device does not have the member of `new_context_string`.
 pub function (c: Notification_BuilderClass) has_new_context_string(): bool {
-  return c.id_new_context_string.is_some();
+  c.id_new_context_string.is_some()
 }
 
 // android.app.Notification.Builder.<init>(Landroid/content/Context;Ljava/lang/String;)V
@@ -114,7 +114,7 @@ pub function (c: Notification_BuilderClass) new_context_string(e: jni.Env, a0: C
   let got = jni.new_object_a(e, c.class.borrow(), id, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
@@ -126,7 +126,7 @@ pub function (c: Notification_BuilderClass) add_action(e: jni.Env, self: Notific
   let got = jni.invoke(e, 0, self.ref, c.id_add_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.build()Landroid/app/Notification;
@@ -135,7 +135,7 @@ pub function (c: Notification_BuilderClass) build(e: jni.Env, self: Notification
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification { ref: got });
+  Ok(Notification { ref: got })
 }
 
 // android.app.Notification.Builder.setAutoCancel(Z)Landroid/app/Notification$Builder;
@@ -145,7 +145,7 @@ pub function (c: Notification_BuilderClass) set_auto_cancel(e: jni.Env, self: No
   let got = jni.invoke(e, 0, self.ref, c.id_set_auto_cancel, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.setContentIntent(Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
@@ -155,7 +155,7 @@ pub function (c: Notification_BuilderClass) set_content_intent(e: jni.Env, self:
   let got = jni.invoke(e, 0, self.ref, c.id_set_content_intent, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
@@ -165,7 +165,7 @@ pub function (c: Notification_BuilderClass) set_content_text(e: jni.Env, self: N
   let got = jni.invoke(e, 0, self.ref, c.id_set_content_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
@@ -175,7 +175,7 @@ pub function (c: Notification_BuilderClass) set_content_title(e: jni.Env, self: 
   let got = jni.invoke(e, 0, self.ref, c.id_set_content_title, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.setOngoing(Z)Landroid/app/Notification$Builder;
@@ -185,7 +185,7 @@ pub function (c: Notification_BuilderClass) set_ongoing(e: jni.Env, self: Notifi
   let got = jni.invoke(e, 0, self.ref, c.id_set_ongoing, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.setProgress(IIZ)Landroid/app/Notification$Builder;
@@ -197,7 +197,7 @@ pub function (c: Notification_BuilderClass) set_progress(e: jni.Env, self: Notif
   let got = jni.invoke(e, 0, self.ref, c.id_set_progress, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.setSmallIcon(I)Landroid/app/Notification$Builder;
@@ -207,7 +207,7 @@ pub function (c: Notification_BuilderClass) set_small_icon(e: jni.Env, self: Not
   let got = jni.invoke(e, 0, self.ref, c.id_set_small_icon, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // android.app.Notification.Builder.setStyle(Landroid/app/Notification$Style;)Landroid/app/Notification$Builder;
@@ -217,26 +217,26 @@ pub function (c: Notification_BuilderClass) set_style(e: jni.Env, self: Notifica
   let got = jni.invoke(e, 0, self.ref, c.id_set_style, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_Builder { ref: got });
+  Ok(Notification_Builder { ref: got })
 }
 
 // A android.app.Notification.BigTextStyle.
 pub struct Notification_BigTextStyle { ref: usize }
 
 pub function (x: Notification_BigTextStyle) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Notification_BigTextStyle) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Notification_BigTextStyle) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: Notification_BigTextStyle) as_notification_style(): Notification_Style {
-  return Notification_Style { ref: x.ref };
+  Notification_Style { ref: x.ref }
 }
 
 // The class android.app.Notification.BigTextStyle and the IDs of its members.
@@ -251,7 +251,7 @@ pub function notification_big_text_style_class(e: jni.Env): Result[Notification_
   jni.check_lookup(e, held)?;
   let id_big_text = jni.get_method_id(e, class, "bigText", "(Ljava/lang/CharSequence;)Landroid/app/Notification$BigTextStyle;");
   jni.check_lookup(e, held)?;
-  return Ok(Notification_BigTextStyleClass { class: held, id_new: id_new, id_big_text: id_big_text });
+  Ok(Notification_BigTextStyleClass { class: held, id_new: id_new, id_big_text: id_big_text })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -265,7 +265,7 @@ pub function (c: Notification_BigTextStyleClass) new(e: jni.Env): Result[Notific
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_BigTextStyle { ref: got });
+  Ok(Notification_BigTextStyle { ref: got })
 }
 
 // android.app.Notification.BigTextStyle.bigText(Ljava/lang/CharSequence;)Landroid/app/Notification$BigTextStyle;
@@ -275,22 +275,22 @@ pub function (c: Notification_BigTextStyleClass) big_text(e: jni.Env, self: Noti
   let got = jni.invoke(e, 0, self.ref, c.id_big_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Notification_BigTextStyle { ref: got });
+  Ok(Notification_BigTextStyle { ref: got })
 }
 
 // A android.app.Notification.Style.
 pub struct Notification_Style { ref: usize }
 
 pub function (x: Notification_Style) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Notification_Style) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Notification_Style) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.Notification.Style and the IDs of its members.
@@ -300,7 +300,7 @@ pub struct Notification_StyleClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function notification_style_class(e: jni.Env): Result[Notification_StyleClass, jni.JavaError] {
   let held = jni.global_class(e, "android/app/Notification$Style")?;
-  return Ok(Notification_StyleClass { class: held });
+  Ok(Notification_StyleClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -312,15 +312,15 @@ pub function (c: Notification_StyleClass) release(e: jni.Env): () {
 pub struct NotificationChannel { ref: usize }
 
 pub function (x: NotificationChannel) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NotificationChannel) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NotificationChannel) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.NotificationChannel and the IDs of its members.
@@ -333,7 +333,7 @@ pub function notification_channel_class(e: jni.Env): Result[NotificationChannelC
   let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Ljava/lang/CharSequence;I)V");
   jni.check_lookup(e, held)?;
-  return Ok(NotificationChannelClass { class: held, id_new: id_new });
+  Ok(NotificationChannelClass { class: held, id_new: id_new })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -352,22 +352,22 @@ pub function (c: NotificationChannelClass) new(e: jni.Env, a0: string, a1: jni.O
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(NotificationChannel { ref: got });
+  Ok(NotificationChannel { ref: got })
 }
 
 // A android.app.NotificationManager.
 pub struct NotificationManager { ref: usize }
 
 pub function (x: NotificationManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: NotificationManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: NotificationManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.NotificationManager and the IDs of its members.
@@ -384,7 +384,7 @@ pub function notification_manager_class(e: jni.Env): Result[NotificationManagerC
   let id_create_notification_channel = jni.optional_method_id(e, class, "createNotificationChannel", "(Landroid/app/NotificationChannel;)V");
   let id_notify = jni.get_method_id(e, class, "notify", "(ILandroid/app/Notification;)V");
   jni.check_lookup(e, held)?;
-  return Ok(NotificationManagerClass { class: held, id_are_notifications_enabled: id_are_notifications_enabled, id_cancel: id_cancel, id_create_notification_channel: id_create_notification_channel, id_notify: id_notify });
+  Ok(NotificationManagerClass { class: held, id_are_notifications_enabled: id_are_notifications_enabled, id_cancel: id_cancel, id_create_notification_channel: id_create_notification_channel, id_notify: id_notify })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -394,7 +394,7 @@ pub function (c: NotificationManagerClass) release(e: jni.Env): () {
 
 // False when the device does not have the member of `are_notifications_enabled`.
 pub function (c: NotificationManagerClass) has_are_notifications_enabled(): bool {
-  return c.id_are_notifications_enabled.is_some();
+  c.id_are_notifications_enabled.is_some()
 }
 
 // android.app.NotificationManager.areNotificationsEnabled()Z
@@ -406,7 +406,7 @@ pub function (c: NotificationManagerClass) are_notifications_enabled(e: jni.Env,
   let got = jni.invoke(e, 1, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.app.NotificationManager.cancel(I)V
@@ -416,12 +416,12 @@ pub function (c: NotificationManagerClass) cancel(e: jni.Env, self: Notification
   jni.invoke(e, 9, self.ref, c.id_cancel, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // False when the device does not have the member of `create_notification_channel`.
 pub function (c: NotificationManagerClass) has_create_notification_channel(): bool {
-  return c.id_create_notification_channel.is_some();
+  c.id_create_notification_channel.is_some()
 }
 
 // android.app.NotificationManager.createNotificationChannel(Landroid/app/NotificationChannel;)V
@@ -434,7 +434,7 @@ pub function (c: NotificationManagerClass) create_notification_channel(e: jni.En
   jni.invoke(e, 9, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.app.NotificationManager.notify(ILandroid/app/Notification;)V
@@ -445,22 +445,22 @@ pub function (c: NotificationManagerClass) notify(e: jni.Env, self: Notification
   jni.invoke(e, 9, self.ref, c.id_notify, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.app.PendingIntent.
 pub struct PendingIntent { ref: usize }
 
 pub function (x: PendingIntent) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: PendingIntent) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: PendingIntent) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.PendingIntent and the IDs of its members.
@@ -475,7 +475,7 @@ pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.Ja
   jni.check_lookup(e, held)?;
   let id_get_service = jni.get_static_method_id(e, class, "getService", "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;");
   jni.check_lookup(e, held)?;
-  return Ok(PendingIntentClass { class: held, id_get_activity: id_get_activity, id_get_service: id_get_service });
+  Ok(PendingIntentClass { class: held, id_get_activity: id_get_activity, id_get_service: id_get_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -493,7 +493,7 @@ pub function (c: PendingIntentClass) get_activity(e: jni.Env, a0: Context, a1: i
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_activity, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(PendingIntent { ref: got });
+  Ok(PendingIntent { ref: got })
 }
 
 // android.app.PendingIntent.getService(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
@@ -506,22 +506,22 @@ pub function (c: PendingIntentClass) get_service(e: jni.Env, a0: Context, a1: i3
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(PendingIntent { ref: got });
+  Ok(PendingIntent { ref: got })
 }
 
 // A android.content.Context.
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -538,7 +538,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_package_manager: id_get_package_manager, id_get_package_name: id_get_package_name, id_get_system_service: id_get_system_service });
+  Ok(ContextClass { class: held, id_get_package_manager: id_get_package_manager, id_get_package_name: id_get_package_name, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -552,7 +552,7 @@ pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): R
   let got = jni.invoke(e, 0, self.ref, c.id_get_package_manager, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(PackageManager { ref: got });
+  Ok(PackageManager { ref: got })
 }
 
 // android.content.Context.getPackageName()Ljava/lang/String;
@@ -563,7 +563,7 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -575,22 +575,22 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
 pub function (x: Intent) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Intent) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Intent) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Intent and the IDs of its members.
@@ -607,7 +607,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_set_class_name = jni.get_method_id(e, class, "setClassName", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
   jni.check_lookup(e, held)?;
-  return Ok(IntentClass { class: held, id_new: id_new, id_set_action: id_set_action, id_set_class_name: id_set_class_name });
+  Ok(IntentClass { class: held, id_new: id_new, id_set_action: id_set_action, id_set_class_name: id_set_class_name })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -624,7 +624,7 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Intent { ref: got });
+  Ok(Intent { ref: got })
 }
 
 // android.content.Intent.setAction(Ljava/lang/String;)Landroid/content/Intent;
@@ -636,7 +636,7 @@ pub function (c: IntentClass) set_action(e: jni.Env, self: Intent, a0: string): 
   let got = jni.invoke(e, 0, self.ref, c.id_set_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Intent { ref: got });
+  Ok(Intent { ref: got })
 }
 
 // android.content.Intent.setClassName(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
@@ -651,22 +651,22 @@ pub function (c: IntentClass) set_class_name(e: jni.Env, self: Intent, a0: strin
   let got = jni.invoke(e, 0, self.ref, c.id_set_class_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Intent { ref: got });
+  Ok(Intent { ref: got })
 }
 
 // A android.content.pm.PackageManager.
 pub struct PackageManager { ref: usize }
 
 pub function (x: PackageManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: PackageManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: PackageManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.pm.PackageManager and the IDs of its members.
@@ -679,7 +679,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
   let class = held.borrow();
   let id_get_launch_intent_for_package = jni.get_method_id(e, class, "getLaunchIntentForPackage", "(Ljava/lang/String;)Landroid/content/Intent;");
   jni.check_lookup(e, held)?;
-  return Ok(PackageManagerClass { class: held, id_get_launch_intent_for_package: id_get_launch_intent_for_package });
+  Ok(PackageManagerClass { class: held, id_get_launch_intent_for_package: id_get_launch_intent_for_package })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -696,7 +696,7 @@ pub function (c: PackageManagerClass) get_launch_intent_for_package(e: jni.Env, 
   let got = jni.invoke(e, 0, self.ref, c.id_get_launch_intent_for_package, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Intent { ref: got });
+  Ok(Intent { ref: got })
 }
 
 // The struct of IDs of each class of this module.
@@ -709,7 +709,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -737,7 +737,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let intent = deleted_on_error(e, intent_class(e), made)?;
   made = made.append(intent.class);
   let package_manager = deleted_on_error(e, package_manager_class(e), made)?;
-  return Ok(Classes { notification: notification, notification_builder: notification_builder, notification_big_text_style: notification_big_text_style, notification_style: notification_style, notification_channel: notification_channel, notification_manager: notification_manager, pending_intent: pending_intent, context: context, intent: intent, package_manager: package_manager });
+  Ok(Classes { notification: notification, notification_builder: notification_builder, notification_big_text_style: notification_big_text_style, notification_style: notification_style, notification_channel: notification_channel, notification_manager: notification_manager, pending_intent: pending_intent, context: context, intent: intent, package_manager: package_manager })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

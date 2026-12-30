@@ -42,14 +42,14 @@ function settle_to_type(e: ast.Expr, t: typeref.TypeRef): ast.Expr {
   if typeinfo.is_float_type_name(t.base) {
     return literals.settle_float_expr(e);
   }
-  return e;
+  e
 }
 
 pub function settle_to_name(e: ast.Expr, type_name: string): ast.Expr {
   if type_name.len() == 0 || !settleable(e) {
     return e;
   }
-  return settle_to_type(e, typeref.parse_type_ref(type_name));
+  settle_to_type(e, typeref.parse_type_ref(type_name))
 }
 
 function settleable(e: ast.Expr): bool {
@@ -68,7 +68,7 @@ function settleable(e: ast.Expr): bool {
     },
     _ => {}
   }
-  return ast.is_unsettled_int_literal(e);
+  ast.is_unsettled_int_literal(e)
 }
 
 struct SettleFns { decls: ast.FuncDecl[], index: util.NameIndex }
@@ -78,7 +78,7 @@ function settle_fns_of(decls: ast.FuncDecl[]): SettleFns {
   for fd in decls {
     names = names.append(fd.name);
   }
-  return SettleFns { decls: decls, index: util.name_index(names) };
+  SettleFns { decls: decls, index: util.name_index(names) }
 }
 
 function settle_call_params(fns: SettleFns, name: string): ast.ParamDecl[] {
@@ -90,7 +90,7 @@ function settle_call_params(fns: SettleFns, name: string): ast.ParamDecl[] {
     }
     i = fns.index.next[i];
   }
-  return [];
+  []
 }
 
 function settle_method_params(fns: SettleFns, recv_type: string, name: string): ast.ParamDecl[] {
@@ -105,7 +105,7 @@ function settle_method_params(fns: SettleFns, recv_type: string, name: string): 
     }
     i = fns.index.next[i];
   }
-  return [];
+  []
 }
 
 struct SettleStructs { decls: ast.StructDecl[], index: util.NameIndex }
@@ -115,7 +115,7 @@ function settle_structs_of(decls: ast.StructDecl[]): SettleStructs {
   for sd in decls {
     names = names.append(sd.name);
   }
-  return SettleStructs { decls: decls, index: util.name_index(names) };
+  SettleStructs { decls: decls, index: util.name_index(names) }
 }
 
 function settle_field_type(structs: SettleStructs, type_name: string, field: string): string {
@@ -128,7 +128,7 @@ function settle_field_type(structs: SettleStructs, type_name: string, field: str
       return fd.type_name;
     }
   }
-  return "";
+  ""
 }
 
 struct SettleFrame { names: string[], types: string[], by_name: util.LastIndex }
@@ -138,7 +138,7 @@ struct SettleFrame { names: string[], types: string[], by_name: util.LastIndex }
 struct SettleLocals { outer: SettleFrame[], names: string[], types: string[], by_name: util.LastIndex }
 
 function no_settle_locals(): SettleLocals {
-  return SettleLocals { outer: [], names: [], types: [], by_name: util.no_last_index() };
+  SettleLocals { outer: [], names: [], types: [], by_name: util.no_last_index() }
 }
 
 // The locals of a lambda in the scope of `l`. No array of `l` is copied.
@@ -147,13 +147,13 @@ function (l: SettleLocals) entered(): SettleLocals {
     return l;
   }
   let frame = SettleFrame { names: l.names, types: l.types, by_name: l.by_name };
-  return SettleLocals { outer: l.outer.append(frame), names: [], types: [], by_name: util.no_last_index() };
+  SettleLocals { outer: l.outer.append(frame), names: [], types: [], by_name: util.no_last_index() }
 }
 
 function (l: SettleLocals) bound(name: string, type_name: string): SettleLocals {
   let names = l.names.append(name);
   let by_name = l.by_name.with_last_of(names);
-  return SettleLocals { ...l, names: names, types: l.types.append(type_name), by_name: by_name };
+  SettleLocals { ...l, names: names, types: l.types.append(type_name), by_name: by_name }
 }
 
 // The locals with each name of `names` bound to a type that is not written.
@@ -166,7 +166,7 @@ function (l: SettleLocals) untyped(names: string[], fns: SettleFns): SettleLocal
       out = out.bound(name, "");
     }
   }
-  return out;
+  out
 }
 
 function (l: SettleLocals) with_var(v: ast.StmtVar, fns: SettleFns): SettleLocals {
@@ -176,7 +176,7 @@ function (l: SettleLocals) with_var(v: ast.StmtVar, fns: SettleFns): SettleLocal
   if v.type_name.len() == 0 {
     return l.untyped([v.name], fns);
   }
-  return l.bound(v.name, v.type_name);
+  l.bound(v.name, v.type_name)
 }
 
 function (l: SettleLocals) has(name: string): bool {
@@ -188,7 +188,7 @@ function (l: SettleLocals) has(name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The declared parameters of the callee of a call. A local has none, also
@@ -222,7 +222,7 @@ function settle_local_type(locals: SettleLocals, name: string): string {
       return frame.types[at];
     }
   }
-  return "";
+  ""
 }
 
 function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs: SettleStructs): ast.Expr {
@@ -350,7 +350,7 @@ function settle_block(stmts: ast.Stmt[], ret_type: string, locals: SettleLocals,
       _ => {}
     }
   }
-  return out;
+  out
 }
 
 pub function settle_funcs(decls: ast.FuncDecl[], struct_decls: ast.StructDecl[]): ast.FuncDecl[] {
@@ -368,5 +368,5 @@ pub function settle_funcs(decls: ast.FuncDecl[], struct_decls: ast.StructDecl[])
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, body: settle_block(fd.body, fd.ret_type, locals, fns, structs) });
   }
-  return funcs;
+  funcs
 }

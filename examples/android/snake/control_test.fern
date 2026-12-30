@@ -39,16 +39,16 @@ function free_frame(own f: draw.Frame): () {
 struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], on: Cell[bool], closed: Cell[bool], quiet: Cell[i32] }
 
 function new_log(file: string): Log {
-  return Log { file: cell_new(file), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0) };
+  Log { file: cell_new(file), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0) }
 }
 
 function fake(f: draw.Frame, l: Log): control.Device {
-  return control.Device {
+  control.Device {
     read: (path: string): string => {
       if path == "/data/settings" {
         return l.prefs.get();
       }
-      return l.file.get();
+      l.file.get()
     },
     write: (path: string, text: string): () => {
       if path == "/data/settings" {
@@ -67,23 +67,23 @@ function fake(f: draw.Frame, l: Log): control.Device {
     sound: (s: i32, m: i32): () => l.sounds.set(l.sounds.get() + 1),
     quiet: (): () => l.quiet.set(l.quiet.get() + 1),
     random: (): i32 => 11,
-  };
+  }
 }
 
 // The app `s` after event `e`. The test can use `s` again.
 function at(s: control.App, e: android.Event): control.App {
-  return control.step(control.App { ...s, dirty: s.dirty }, e);
+  control.step(control.App { ...s, dirty: s.dirty }, e)
 }
 
 // The app after its window shows.
 function shown(f: draw.Frame, l: Log): control.App {
   let s = at(control.new(fake(f, l), "/data"), android.Start);
-  return at(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  at(s, android.WindowCreated(android.Window { ptr: 1 as usize }))
 }
 
 function tap(s: control.App, x: i32, y: i32): control.App {
   let t = at(s, android.Touch(0, x as f32, y as f32));
-  return at(t, android.Touch(1, x as f32, y as f32));
+  at(t, android.Touch(1, x as f32, y as f32))
 }
 
 // The app after `n` frames of the display, from frame `from`.
@@ -92,11 +92,11 @@ function frames(s: control.App, from: i32, n: i32): control.App {
   for k in 0..n {
     t = at(t, android.Vsync((from + k + 1) as i64 * FRAME_NS));
   }
-  return t;
+  t
 }
 
 function back(s: control.App): control.App {
-  return at(at(s, android.Key(4, 0)), android.Key(4, 1));
+  at(at(s, android.Key(4, 0)), android.Key(4, 1))
 }
 
 function save(f: draw.Frame, name: string): () {
@@ -109,17 +109,17 @@ function save(f: draw.Frame, name: string): () {
 function swipe(s: control.App, x: i32, y: i32, dx: i32, dy: i32): control.App {
   let t = at(s, android.Touch(0, x as f32, y as f32));
   t = at(t, android.Touch(2, (x + dx) as f32, (y + dy) as f32));
-  return at(t, android.Touch(1, (x + dx) as f32, (y + dy) as f32));
+  at(t, android.Touch(1, (x + dx) as f32, (y + dy) as f32))
 }
 
 // The app in a game: a tap on the title.
 function in_play(f: draw.Frame, l: Log): control.App {
-  return tap(shown(f, l), W / 2, H / 2);
+  tap(shown(f, l), W / 2, H / 2)
 }
 
 // The app in a game with a snake that moves: a swipe to the right.
 function going(f: draw.Frame, l: Log): control.App {
-  return swipe(in_play(f, l), 200, 600, 120, 0);
+  swipe(in_play(f, l), 200, 600, 120, 0)
 }
 
 function test_title_shows(): test.TestOutcome {
@@ -129,7 +129,7 @@ function test_title_shows(): test.TestOutcome {
   let s = shown(f, l);
   let b = arcade.button(W, H);
   let got = s.page.to_string() + " " + (f.pixel(b.x + b.h / 2, b.y + b.h / 2) == look.ink()).to_string() + " " + s.scores.len().to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string();
-  return test.assert_eq(got, "0 true 2 0 false");
+  test.assert_eq(got, "0 true 2 0 false")
 }
 
 function test_tap_starts_a_game(): test.TestOutcome {
@@ -139,12 +139,12 @@ function test_tap_starts_a_game(): test.TestOutcome {
   let s = in_play(f, l);
   // The grid has the rows that fill the window.
   let got = (s.game.rows == ui.rows_for(W, H, 0)).to_string() + " " + s.page.to_string() + " " + s.game.body.len().to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string();
-  return test.assert_eq(got, "true 1 3 1 true");
+  test.assert_eq(got, "true 1 3 1 true")
 }
 
 // A tap in the middle of the rectangle `r`.
 function tap_in(s: control.App, r: look.Rect): control.App {
-  return tap(s, r.x + r.w / 2, r.y + r.h / 2);
+  tap(s, r.x + r.w / 2, r.y + r.h / 2)
 }
 
 function test_settings_page(): test.TestOutcome {
@@ -158,7 +158,7 @@ function test_settings_page(): test.TestOutcome {
   s = tap_in(s, arcade.button(W, H));
   got += " " + s.page.to_string();
   got += " " + back(tap_in(s, arcade.settings_button(W, H))).page.to_string() + " " + l.closed.get().to_string();
-  return test.assert_eq(got, "4 true false sound off 0 0 false");
+  test.assert_eq(got, "4 true false sound off 0 0 false")
 }
 
 function test_sound_off_is_silent(): test.TestOutcome {
@@ -170,7 +170,7 @@ function test_sound_off_is_silent(): test.TestOutcome {
   let m = new_log("");
   let t = swipe(in_play(f, m), 200, 600, 0, 120);
   let got = s.sound.to_string() + " " + s.game.turns.len().to_string() + " " + l.sounds.get().to_string() + " " + m.sounds.get().to_string();
-  return test.assert_eq(got, "false 1 0 1");
+  test.assert_eq(got, "false 1 0 1")
 }
 
 function test_swipe_turns(): test.TestOutcome {
@@ -185,7 +185,7 @@ function test_swipe_turns(): test.TestOutcome {
   let short = swipe(s, 200, 600, 0, 8);
   let still = frames(s, 0, 30);
   let got = (still.game.time == 0.0 && !short.game.started && down.game.started).to_string() + " " + down.game.turns[0].to_string() + " " + up.game.turns[0].to_string() + " " + left.game.turns.len().to_string() + " " + short.game.turns.len().to_string();
-  return test.assert_eq(got, "true 1 3 0 0");
+  test.assert_eq(got, "true 1 3 0 0")
 }
 
 function test_one_finger_turns_two_times(): test.TestOutcome {
@@ -195,7 +195,7 @@ function test_one_finger_turns_two_times(): test.TestOutcome {
   let s = at(in_play(f, l), android.Touch(0, 200.0, 600.0));
   s = at(s, android.Touch(2, 200.0, 720.0));
   s = at(s, android.Touch(2, 80.0, 720.0));
-  return test.assert_eq(s.game.turns.len().to_string() + " " + s.game.turns[1].to_string(), "2 2");
+  test.assert_eq(s.game.turns.len().to_string() + " " + s.game.turns[1].to_string(), "2 2")
 }
 
 function test_snake_moves_with_the_frames(): test.TestOutcome {
@@ -206,7 +206,7 @@ function test_snake_moves_with_the_frames(): test.TestOutcome {
   save(f, "play");
   let head = s.game.body[0];
   let got = (head / snake.COLS > s.game.rows / 2).to_string() + " " + s.game.dir.to_string() + " " + l.asked.get().to_string();
-  return test.assert_eq(got, "true 1 31");
+  test.assert_eq(got, "true 1 31")
 }
 
 function test_frame_time(): test.TestOutcome {
@@ -220,7 +220,7 @@ function test_frame_time(): test.TestOutcome {
   let d2 = two.game.time - one.game.time;
   let d3 = late.game.time - two.game.time;
   let got = ((d2 - 2.0 / 60.0).abs() < 0.0001).to_string() + " " + ((d3 - snake.MAX_STEP).abs() < 0.0001).to_string();
-  return test.assert_eq(got, "true true");
+  test.assert_eq(got, "true true")
 }
 
 function test_back_pauses(): test.TestOutcome {
@@ -237,7 +237,7 @@ function test_back_pauses(): test.TestOutcome {
   let resumed = tap(still, W / 2, H / 2);
   let on = frames(resumed, 1000, 3);
   let got = s.page.to_string() + " " + (still.game.time == s.game.time).to_string() + " " + more.to_string() + " " + drawn.to_string() + " " + resumed.page.to_string() + " " + ((on.game.time - s.game.time - 3.0 / 60.0).abs() < 0.001).to_string();
-  return test.assert_eq(got, "2 true 0 true 1 true");
+  test.assert_eq(got, "2 true 0 true 1 true")
 }
 
 function test_pause_event_pauses(): test.TestOutcome {
@@ -246,7 +246,7 @@ function test_pause_event_pauses(): test.TestOutcome {
   let l = new_log("");
   let s = at(in_play(f, l), android.Pause);
   let stopped = at(s, android.Stop);
-  return test.assert_eq(s.page.to_string() + " " + l.on.get().to_string() + " " + stopped.shown.to_string() + " " + l.quiet.get().to_string(), "2 false false 1");
+  test.assert_eq(s.page.to_string() + " " + l.on.get().to_string() + " " + stopped.shown.to_string() + " " + l.quiet.get().to_string(), "2 false false 1")
 }
 
 function test_back_from_pause_keeps_the_score(): test.TestOutcome {
@@ -258,7 +258,7 @@ function test_back_from_pause_keeps_the_score(): test.TestOutcome {
   let t = back(back(scored));
   let closed = back(t);
   let got = t.page.to_string() + " " + l.file.get().replace("\n", ",") + " " + l.closed.get().to_string();
-  return test.assert_eq(got, "0 1200,900, true");
+  test.assert_eq(got, "0 1200,900, true")
 }
 
 function test_game_over(): test.TestOutcome {
@@ -280,7 +280,7 @@ function test_game_over(): test.TestOutcome {
   let lifted = at(s, android.Touch(1, 100.0, 900.0));
   let again = tap(lifted, W / 2, H / 2);
   let got = s.page.to_string() + " " + s.place.to_string() + " " + l.file.get().replace("\n", ",") + " " + on.to_string() + " " + lifted.page.to_string() + " " + again.page.to_string() + " " + again.game.score.to_string();
-  return test.assert_eq(got, "3 0 70,20, false 3 1 0");
+  test.assert_eq(got, "3 0 70,20, false 3 1 0")
 }
 
 function test_back_from_the_last_page(): test.TestOutcome {
@@ -290,7 +290,7 @@ function test_back_from_the_last_page(): test.TestOutcome {
   let s = in_play(f, l);
   let over = frames(control.App { ...s, game: snake.Game { ...s.game, body: [snake.cell(15, 3), snake.cell(14, 3)], started: true, wait: 0.001 } }, 0, 1);
   let t = back(over);
-  return test.assert_eq(over.page.to_string() + " " + t.page.to_string() + " " + l.closed.get().to_string(), "3 0 false");
+  test.assert_eq(over.page.to_string() + " " + t.page.to_string() + " " + l.closed.get().to_string(), "3 0 false")
 }
 
 function test_no_window(): test.TestOutcome {
@@ -301,7 +301,7 @@ function test_no_window(): test.TestOutcome {
   let posted = l.posted.get();
   let asked = l.asked.get();
   let t = swipe(frames(s, 20, 3), 200, 600, 0, 120);
-  return test.assert_eq((l.posted.get() - posted).to_string() + " " + (l.asked.get() - asked).to_string() + " " + t.game.turns.len().to_string(), "0 0 0");
+  test.assert_eq((l.posted.get() - posted).to_string() + " " + (l.asked.get() - asked).to_string() + " " + t.game.turns.len().to_string(), "0 0 0")
 }
 
 function main(): i32 {
@@ -320,5 +320,5 @@ function main(): i32 {
   r = r.it("the end of a game", test_game_over);
   r = r.it("back from the last page", test_back_from_the_last_page);
   r = r.it("no window", test_no_window);
-  return r.finish();
+  r.finish()
 }

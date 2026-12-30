@@ -63,7 +63,7 @@ function playback(reader: Reader, formats: [u8], expected: [u8], bytes: i32): Re
       return Ok(());
     }
   }
-  return Err("expected end of presentation");
+  Err("expected end of presentation")
 }
 
 function fixture(encoded: string, layout: string, golden: string): Result[(), string] {
@@ -84,7 +84,7 @@ function fixture(encoded: string, layout: string, golden: string): Result[(), st
     return Err("open fixture");
   };
   defer reader.close();
-  return playback(reader, formats, expected, bytes.len());
+  playback(reader, formats, expected, bytes.len())
 }
 
 function references(): test.TestOutcome {
@@ -98,11 +98,11 @@ function references(): test.TestOutcome {
       return test.fail(v.name + ": " + e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Vorbis seekable Reader");
   runner = runner.it("seek within each logical link and compare PCM through its end", references);
-  return runner.finish();
+  runner.finish()
 }

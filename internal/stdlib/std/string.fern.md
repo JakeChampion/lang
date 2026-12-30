@@ -137,7 +137,7 @@ import "std/u8";
 ```fern
 <<2 pub function (s: string) is_empty(): bool>>=
 pub function (s: string) is_empty(): bool {
-  return s.len() == 0;
+  s.len() == 0
 }
 
 pub function (s: string) repeat(n: i32): string {
@@ -157,7 +157,7 @@ pub function (s: string) repeat(n: i32): string {
   if rem > 0 {
     out += slice_unchecked(out, 0, rem);
   }
-  return out;
+  out
 }
 
 // starts_with returns true when the string starts with `prefix`.
@@ -166,7 +166,7 @@ pub function (s: string) starts_with(prefix: string): bool {
   if pLen > s.len() {
     return false;
   }
-  return __mismatch(s, 0, prefix, 0, pLen) == pLen;
+  __mismatch(s, 0, prefix, 0, pLen) == pLen
 }
 
 pub function (s: string) ends_with(suffix: string): bool {
@@ -174,7 +174,7 @@ pub function (s: string) ends_with(suffix: string): bool {
   if sufLen > s.len() {
     return false;
   }
-  return __mismatch(s, s.len() - sufLen, suffix, 0, sufLen) == sufLen;
+  __mismatch(s, s.len() - sufLen, suffix, 0, sufLen) == sufLen
 }
 ```
 ### `3 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): bool`
@@ -189,7 +189,7 @@ function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __str_maxsuf(x: string, m: i32, invert: bool, origin: i32, step: i32): (i32, i32) {
@@ -223,7 +223,7 @@ function __str_maxsuf(x: string, m: i32, invert: bool, origin: i32, step: i32): 
       p = 1;
     }
   }
-  return (ms, p);
+  (ms, p)
 }
 
 function __str_critical_factorization(needle: string, m: i32, origin: i32, step: i32): (i32, i32) {
@@ -235,7 +235,7 @@ function __str_critical_factorization(needle: string, m: i32, origin: i32, step:
   if rev.0 < fwd.0 {
     return (fwd.0 + 1, fwd.1);
   }
-  return (rev.0 + 1, rev.1);
+  (rev.0 + 1, rev.1)
 }
 
 function __str_is_periodic(needle: string, origin: i32, crit: i32, period: i32, step: i32): bool {
@@ -246,7 +246,7 @@ function __str_is_periodic(needle: string, origin: i32, crit: i32, period: i32, 
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __str_two_way(s: string, sLen: i32, needle: string, m: i32, start: i32, sOrigin: i32, nOrigin: i32, step: i32): i32 {
@@ -307,7 +307,7 @@ function __str_two_way(s: string, sLen: i32, needle: string, m: i32, start: i32,
       j = j + (i - crit) + 1;
     }
   }
-  return -1;
+  -1
 }
 ```
 ### `4 function __str_find_short(s: string, sLen: i32, needle: string, nLen: i32, from: i32): i32`
@@ -332,7 +332,7 @@ function __str_find_short(s: string, sLen: i32, needle: string, nLen: i32, from:
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function __str_find_from(s: string, sLen: i32, needle: string, nLen: i32, start: i32): i32 {
@@ -355,7 +355,7 @@ function __str_find_from(s: string, sLen: i32, needle: string, nLen: i32, start:
   if nLen <= 4 {
     return __str_find_short(s, sLen, needle, nLen, from);
   }
-  return __str_two_way(s, sLen, needle, nLen, from, 0, 0, 1);
+  __str_two_way(s, sLen, needle, nLen, from, 0, 0, 1)
 }
 ```
 ### `5 pub function (s: string) contains(needle: string): bool`
@@ -367,11 +367,11 @@ pub function (s: string) contains(needle: string): bool {
   if nLen == 0 {
     return true;
   }
-  return __str_find_from(s, s.len(), needle, nLen, 0) >= 0;
+  __str_find_from(s, s.len(), needle, nLen, 0) >= 0
 }
 
 pub function (s: string) index_of(needle: string): Option[i32] {
-  return __str_some(__str_index(s, needle));
+  __str_some(__str_index(s, needle))
 }
 ```
 ### `6 function __str_index(s: string, needle: string): i32`
@@ -383,18 +383,18 @@ function __str_index(s: string, needle: string): i32 {
   if nLen == 0 {
     return 0;
   }
-  return __str_find_from(s, s.len(), needle, nLen, 0);
+  __str_find_from(s, s.len(), needle, nLen, 0)
 }
 
 function __str_some(i: i32): Option[i32] {
   if i < 0 {
     return None;
   }
-  return Some(i);
+  Some(i)
 }
 
 function __str_rfind_budget(): i32 {
-  return 4;
+  4
 }
 
 function __str_rfind_from(s: string, sLen: i32, needle: string, nLen: i32): i32 {
@@ -436,7 +436,7 @@ function __str_rfind_from(s: string, sLen: i32, needle: string, nLen: i32): i32 
   if r < 0 {
     return -1;
   }
-  return sLen - r - nLen;
+  sLen - r - nLen
 }
 ```
 ### `7 pub function (s: string) last_index_of(needle: string): Option[i32]`
@@ -444,7 +444,7 @@ function __str_rfind_from(s: string, sLen: i32, needle: string, nLen: i32): i32 
 ```fern
 <<7 pub function (s: string) last_index_of(needle: string): Option[i32]>>=
 pub function (s: string) last_index_of(needle: string): Option[i32] {
-  return __str_some(__str_rfind_from(s, s.len(), needle, needle.len()));
+  __str_some(__str_rfind_from(s, s.len(), needle, needle.len()))
 }
 
 pub function (s: string) to_ascii_capitalize(): string {
@@ -479,7 +479,7 @@ pub function (s: string) whitespace_word_count(): i32 {
       i += 1;
     }
   }
-  return c;
+  c
 }
 ```
 ### `8 function put_bytes(buf: u8[], pos: i32, src: string): u8[]`
@@ -493,7 +493,7 @@ function put_bytes(buf: u8[], pos: i32, src: string): u8[] {
     b = b.with(pos + j, src[j] as u8);
     j += 1;
   }
-  return b;
+  b
 }
 ```
 ### `9 pub function (s: string) escape_html(): string`
@@ -556,7 +556,7 @@ pub function (s: string) strip_quotes(): Option[string] {
   if first == 34 && last == 34 || first == 39 && last == 39 {
     return Some(slice_unchecked(s, 1, n - 1).to_owned());
   }
-  return None;
+  None
 }
 
 pub function (s: string) leading_count(b: u8): i32 {
@@ -565,7 +565,7 @@ pub function (s: string) leading_count(b: u8): i32 {
   while i < n && s[i] as i32 == b as i32 {
     i += 1;
   }
-  return i;
+  i
 }
 
 pub function (s: string) trailing_count(b: u8): i32 {
@@ -574,7 +574,7 @@ pub function (s: string) trailing_count(b: u8): i32 {
   while i < n && s[n - 1 - i] as i32 == b as i32 {
     i += 1;
   }
-  return i;
+  i
 }
 ```
 ### `10 pub function (s: string) escape_c(): string`
@@ -632,15 +632,15 @@ pub function (s: string) escape_c(): string {
 }
 
 pub function (s: string) escape_shell(): string {
-  return "'" + s.replace("'", "'\\''") + "'";
+  "'" + s.replace("'", "'\\''") + "'"
 }
 
 pub function (s: string) snake_case(): string {
-  return __case_separator(s, 95);
+  __case_separator(s, 95)
 }
 
 pub function (s: string) kebab_case(): string {
-  return __case_separator(s, 45);
+  __case_separator(s, 45)
 }
 ```
 ### `11 function __case_separator(s: string, sep_byte: i32): string`
@@ -687,11 +687,11 @@ function __case_separator(s: string, sep_byte: i32): string {
 ```fern
 <<12 pub function (s: string) camel_case(): string>>=
 pub function (s: string) camel_case(): string {
-  return __case_join(s, false);
+  __case_join(s, false)
 }
 
 pub function (s: string) pascal_case(): string {
-  return __case_join(s, true);
+  __case_join(s, true)
 }
 ```
 ### `13 function __case_join(s: string, upper_first: bool): string`
@@ -786,7 +786,7 @@ pub function (s: string) is_valid_identifier(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 ### `15 pub function (s: string) common_prefix(other: string): string`
@@ -810,7 +810,7 @@ pub function (s: string) common_prefix(other: string): string {
     }
     i += 1;
   }
-  return s.take(cap);
+  s.take(cap)
 }
 
 pub function (s: string) common_suffix(other: string): string {
@@ -827,7 +827,7 @@ pub function (s: string) common_suffix(other: string): string {
     }
     i += 1;
   }
-  return s.drop(n - cap);
+  s.drop(n - cap)
 }
 
 pub function (s: string) starts_with_any(prefixes: string[]): bool {
@@ -839,7 +839,7 @@ pub function (s: string) starts_with_any(prefixes: string[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function (s: string) ends_with_any(suffixes: string[]): bool {
@@ -851,11 +851,11 @@ pub function (s: string) ends_with_any(suffixes: string[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function (s: string) replace_first(old: string, new: string): string {
-  return s.replace_n(old, new, 1);
+  s.replace_n(old, new, 1)
 }
 
 pub function (s: string) word_at(i: i32): Option[string] {
@@ -866,7 +866,7 @@ pub function (s: string) word_at(i: i32): Option[string] {
   if i >= words.len() {
     return None;
   }
-  return Some(words[i]);
+  Some(words[i])
 }
 
 pub function (s: string) whitespace_word_count_min(min_len: i32): i32 {
@@ -880,7 +880,7 @@ pub function (s: string) whitespace_word_count_min(min_len: i32): i32 {
     }
     i += 1;
   }
-  return c;
+  c
 }
 
 pub function (s: string) longest_word(): Option[string] {
@@ -897,7 +897,7 @@ pub function (s: string) longest_word(): Option[string] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function (s: string) is_quoted(): bool {
@@ -913,7 +913,7 @@ pub function (s: string) is_quoted(): bool {
   if first == 34 || first == 39 || first == 96 {
     return true;
   }
-  return false;
+  false
 }
 ```
 ### `16 pub function (s: string) is_kebab_case(): bool`
@@ -944,7 +944,7 @@ pub function (s: string) is_kebab_case(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) is_snake_case(): bool {
@@ -971,15 +971,15 @@ pub function (s: string) is_snake_case(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) is_camel_case(): bool {
-  return __is_medial_caps(s, false);
+  __is_medial_caps(s, false)
 }
 
 pub function (s: string) is_pascal_case(): bool {
-  return __is_medial_caps(s, true);
+  __is_medial_caps(s, true)
 }
 ```
 ### `17 function __is_medial_caps(s: string, upper_first: bool): bool`
@@ -1010,7 +1010,7 @@ function __is_medial_caps(s: string, upper_first: bool): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 ### `18 pub function (s: string) shift_byte(delta: i32): u8[]`
@@ -1027,7 +1027,7 @@ pub function (s: string) shift_byte(delta: i32): u8[] {
     buf = buf.with(i, b as u8);
     i += 1;
   }
-  return buf;
+  buf
 }
 ```
 ### `19 function __char_in_set(cp: i32, set: string): bool`
@@ -1044,7 +1044,7 @@ function __char_in_set(cp: i32, set: string): bool {
     }
     j += step;
   }
-  return false;
+  false
 }
 ```
 ### `20 pub function (s: string) without_chars(set: string): string`
@@ -1101,7 +1101,7 @@ pub function (s: string) contains_only(set: string): bool {
     }
     i += step;
   }
-  return true;
+  true
 }
 
 pub function (s: string) count_chars_in(set: string): i32 {
@@ -1118,13 +1118,13 @@ pub function (s: string) count_chars_in(set: string): i32 {
     }
     i += step;
   }
-  return c;
+  c
 }
 
 pub function (s: string) split_at(i: i32): (string, string) {
   let n = s.len();
   let k = __floor_boundary(s, i);
-  return (slice_unchecked(s, 0, k).to_owned(), slice_unchecked(s, k, n).to_owned());
+  (slice_unchecked(s, 0, k).to_owned(), slice_unchecked(s, k, n).to_owned())
 }
 
 pub function (s: string) replace_byte(from: u8, to: u8): u8[] {
@@ -1140,7 +1140,7 @@ pub function (s: string) replace_byte(from: u8, to: u8): u8[] {
     }
     i += 1;
   }
-  return buf;
+  buf
 }
 
 pub function (s: string) to_acronym(): string {
@@ -1156,7 +1156,7 @@ pub function (s: string) to_acronym(): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (s: string) to_ascii_title_case(): string {
@@ -1197,7 +1197,7 @@ pub function (s: string) lines_non_empty(): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (s: string) is_ascii_only(): bool {
@@ -1209,7 +1209,7 @@ pub function (s: string) is_ascii_only(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) is_ascii_digits(): bool {
@@ -1224,7 +1224,7 @@ pub function (s: string) is_ascii_digits(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) is_ascii_letters(): bool {
@@ -1239,7 +1239,7 @@ pub function (s: string) is_ascii_letters(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) is_ascii_alphanumeric(): bool {
@@ -1254,7 +1254,7 @@ pub function (s: string) is_ascii_alphanumeric(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) is_int(): bool {
@@ -1270,11 +1270,11 @@ pub function (s: string) is_int(): bool {
 
 pub function (s: string) is_float(): bool {
   let (_, code) = number_parse._float64(s);
-  return code == number_parse.SUCCESS;
+  code == number_parse.SUCCESS
 }
 
 pub function (s: string) surround(prefix: string, suffix: string): string {
-  return prefix + s + suffix;
+  prefix + s + suffix
 }
 ```
 ### `22 pub function (s: string) is_blank(): bool`
@@ -1290,7 +1290,7 @@ pub function (s: string) is_blank(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) is_hex_string(): bool {
@@ -1305,7 +1305,7 @@ pub function (s: string) is_hex_string(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) indent(prefix: string): string {
@@ -1388,11 +1388,11 @@ pub function (s: string) dedent(): string {
     }
     j += 1;
   }
-  return out.join("\n");
+  out.join("\n")
 }
 
 pub function (s: string) to_owned(): string {
-  return s + "";
+  s + ""
 }
 
 pub function (s: string) trim(): string {
@@ -1414,7 +1414,7 @@ pub function (s: string) trim(): string {
   if high - low == n {
     return s + "";
   }
-  return slice_unchecked(s, low, high) + "";
+  slice_unchecked(s, low, high) + ""
 }
 ```
 ### `23 pub function (s: string) trim_start(): string`
@@ -1430,7 +1430,7 @@ pub function (s: string) trim_start(): string {
   if i == 0 {
     return s + "";
   }
-  return slice_unchecked(s, i, n) + "";
+  slice_unchecked(s, i, n) + ""
 }
 
 pub function (s: string) trim_end(): string {
@@ -1442,7 +1442,7 @@ pub function (s: string) trim_end(): string {
   if end == n {
     return s + "";
   }
-  return slice_unchecked(s, 0, end) + "";
+  slice_unchecked(s, 0, end) + ""
 }
 
 pub function (s: string) rstrip_newline(): string {
@@ -1456,7 +1456,7 @@ pub function (s: string) rstrip_newline(): string {
     }
     return slice_unchecked(s, 0, n - 1) + "";
   }
-  return s;
+  s
 }
 
 pub function (s: string) trim_chars(chars: string): string {
@@ -1480,7 +1480,7 @@ pub function (s: string) trim_chars(chars: string): string {
     }
     high = start;
   }
-  return slice_unchecked(s, low, high) + "";
+  slice_unchecked(s, low, high) + ""
 }
 
 pub function (s: string) trim_start_chars(chars: string): string {
@@ -1496,7 +1496,7 @@ pub function (s: string) trim_start_chars(chars: string): string {
     }
     i += step;
   }
-  return slice_unchecked(s, i, n) + "";
+  slice_unchecked(s, i, n) + ""
 }
 
 pub function (s: string) trim_end_chars(chars: string): string {
@@ -1512,7 +1512,7 @@ pub function (s: string) trim_end_chars(chars: string): string {
     }
     end = start;
   }
-  return slice_unchecked(s, 0, end) + "";
+  slice_unchecked(s, 0, end) + ""
 }
 
 pub function (s: string) starts_with_ci(prefix: string): bool {
@@ -1528,7 +1528,7 @@ pub function (s: string) starts_with_ci(prefix: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (s: string) ends_with_ci(suffix: string): bool {
@@ -1545,7 +1545,7 @@ pub function (s: string) ends_with_ci(suffix: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 ### `24 pub function (s: string) bytes(): u8[]`
@@ -1596,11 +1596,11 @@ function __string_case_fold(s: string, srcBase: i32, dstBase: i32): string {
 ```fern
 <<26 pub function (s: string) to_ascii_lower(): string>>=
 pub function (s: string) to_ascii_lower(): string {
-  return __string_case_fold(s, 65, 97);
+  __string_case_fold(s, 65, 97)
 }
 
 pub function (s: string) to_ascii_upper(): string {
-  return __string_case_fold(s, 97, 65);
+  __string_case_fold(s, 97, 65)
 }
 
 pub function (s: string) to_ascii_swap_case(): string {
@@ -1636,12 +1636,12 @@ pub function (s: string) split(sep: string): string[] {
     start = hit + sepLen;
     hit = __str_find_from(s, n, sep, sepLen, start);
   }
-  return out.append(slice_unchecked(s, start, n) + "");
+  out.append(slice_unchecked(s, start, n) + "")
 }
 
 // Choose separator matches from right to left without overlap.
 pub function (s: string) rsplit(sep: string): string[] {
-  return s.rsplitn(sep, 2147483647);
+  s.rsplitn(sep, 2147483647)
 }
 
 pub function (s: string) splitn(sep: string, n: i32): string[] {
@@ -1670,7 +1670,7 @@ pub function (s: string) splitn(sep: string, n: i32): string[] {
     start = hit + sepLen;
     hit = __str_find_from(s, sLen, sep, sepLen, start);
   }
-  return out.append(slice_unchecked(s, start, sLen) + "");
+  out.append(slice_unchecked(s, start, sLen) + "")
 }
 
 pub function (s: string) rsplitn(sep: string, n: i32): string[] {
@@ -1712,14 +1712,14 @@ pub function (s: string) rsplitn(sep: string, n: i32): string[] {
     head = head + sep + fwd[j];
     j += 1;
   }
-  return out.append(head);
+  out.append(head)
 }
 
 pub function (s: string) first(): Option[u8] {
   if s.len() == 0 {
     return None;
   }
-  return Some(s[0]);
+  Some(s[0])
 }
 ```
 ### `27 pub function (s: string) last(): Option[u8]`
@@ -1731,7 +1731,7 @@ pub function (s: string) last(): Option[u8] {
   if n == 0 {
     return None;
   }
-  return Some(s[n - 1]);
+  Some(s[n - 1])
 }
 ```
 ### `28 function __floor_boundary(s: string, i: i32): i32`
@@ -1754,7 +1754,7 @@ function __floor_boundary(s: string, i: i32): i32 {
     }
     k -= 1;
   }
-  return k;
+  k
 }
 
 function __ceil_boundary(s: string, i: i32): i32 {
@@ -1773,7 +1773,7 @@ function __ceil_boundary(s: string, i: i32): i32 {
     }
     k += 1;
   }
-  return k;
+  k
 }
 ```
 ### `29 pub function (s: string) take(n: i32): string`
@@ -1788,7 +1788,7 @@ pub function (s: string) take(n: i32): string {
   if n >= sLen {
     return s;
   }
-  return slice_unchecked(s, 0, __floor_boundary(s, n)) + "";
+  slice_unchecked(s, 0, __floor_boundary(s, n)) + ""
 }
 
 pub function (s: string) drop(n: i32): string {
@@ -1799,7 +1799,7 @@ pub function (s: string) drop(n: i32): string {
   if n >= sLen {
     return "";
   }
-  return slice_unchecked(s, __floor_boundary(s, n), sLen) + "";
+  slice_unchecked(s, __floor_boundary(s, n), sLen) + ""
 }
 
 pub function (s: string) slice_snap(a: i32, b: i32): string {
@@ -1808,7 +1808,7 @@ pub function (s: string) slice_snap(a: i32, b: i32): string {
   if lo >= hi {
     return "";
   }
-  return slice_unchecked(s, lo, hi) + "";
+  slice_unchecked(s, lo, hi) + ""
 }
 
 // The size is a byte count. A chunk never splits a UTF-8 scalar.
@@ -1837,7 +1837,7 @@ pub function (s: string) chunks(size: i32): string[] {
     out = out.append(slice_unchecked(s, i, end) + "");
     i = end;
   }
-  return out;
+  out
 }
 
 pub function (s: string) lines(): string[] {
@@ -1872,7 +1872,7 @@ pub function (s: string) lines(): string[] {
     }
     out = out.append(slice_unchecked(s, start, endTail) + "");
   }
-  return out;
+  out
 }
 
 pub function (s: string) fields(): string[] {
@@ -1892,7 +1892,7 @@ pub function (s: string) fields(): string[] {
     }
     out = out.append(slice_unchecked(s, start, i) + "");
   }
-  return out;
+  out
 }
 ```
 ### `30 pub function (s: string) eq_ignore_ascii_case(other: string): bool`
@@ -1911,7 +1911,7 @@ pub function (s: string) eq_ignore_ascii_case(other: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function (s: string) cmp_ignore_ascii_case(other: string): i32 {
@@ -1939,14 +1939,14 @@ pub function (s: string) cmp_ignore_ascii_case(other: string): i32 {
   if n > m {
     return 1;
   }
-  return 0;
+  0
 }
 
 pub function (s: string) strip_prefix(prefix: string): Option[string] {
   if !s.starts_with(prefix) {
     return None;
   }
-  return Some(slice_unchecked(s, prefix.len(), s.len()).to_owned());
+  Some(slice_unchecked(s, prefix.len(), s.len()).to_owned())
 }
 
 pub function (s: string) strip_suffix(suffix: string): Option[string] {
@@ -1954,14 +1954,14 @@ pub function (s: string) strip_suffix(suffix: string): Option[string] {
     return None;
   }
   let k = s.len() - suffix.len();
-  return Some(slice_unchecked(s, 0, k).to_owned());
+  Some(slice_unchecked(s, 0, k).to_owned())
 }
 
 pub function (s: string) remove_prefix(prefix: string): string {
   if !s.starts_with(prefix) {
     return s;
   }
-  return slice_unchecked(s, prefix.len(), s.len()) + "";
+  slice_unchecked(s, prefix.len(), s.len()) + ""
 }
 
 pub function (s: string) remove_suffix(suffix: string): string {
@@ -1969,7 +1969,7 @@ pub function (s: string) remove_suffix(suffix: string): string {
     return s;
   }
   let k = s.len() - suffix.len();
-  return slice_unchecked(s, 0, k) + "";
+  slice_unchecked(s, 0, k) + ""
 }
 ```
 ### `31 function __fill_lead_len(b: i32): i32`
@@ -1989,7 +1989,7 @@ function __fill_lead_len(b: i32): i32 {
   if b >= 192 {
     return 2;
   }
-  return 1;
+  1
 }
 
 function __fill_bytes(ch: string, count: i32): u8[] {
@@ -2004,7 +2004,7 @@ function __fill_bytes(ch: string, count: i32): u8[] {
     buf = buf.with(i, ch[i % clen]);
     i += 1;
   }
-  return buf;
+  buf
 }
 ```
 ### `32 pub function (s: string) pad_start(n: i32, ch: char): string`
@@ -2019,7 +2019,7 @@ pub function (s: string) codepoint_count(): i32 {
     i += utf8_scalar.step(s, i, n);
     count += 1;
   }
-  return count;
+  count
 }
 
 // The byte offset just past the first k code points, or s.len().
@@ -2031,14 +2031,14 @@ function __codepoint_offset(s: string, k: i32): i32 {
     i += utf8_scalar.step(s, i, n);
     left -= 1;
   }
-  return i;
+  i
 }
 
 function __padding_needed(width: i32, current: i32): i32 {
   if width <= current {
     return 0;
   }
-  return width - current;
+  width - current
 }
 
 pub function (s: string) pad_start(n: i32, ch: char): string {
@@ -2131,7 +2131,7 @@ pub function (s: string) split_once(sep: string): Option[(string, string)] {
   if hit < 0 {
     return None;
   }
-  return Some((slice_unchecked(s, 0, hit).to_owned(), slice_unchecked(s, hit + sLen, n).to_owned()));
+  Some((slice_unchecked(s, 0, hit).to_owned(), slice_unchecked(s, hit + sLen, n).to_owned()))
 }
 
 pub function (s: string) partition(sep: string): (string, string, string) {
@@ -2144,7 +2144,7 @@ pub function (s: string) partition(sep: string): (string, string, string) {
   if hit < 0 {
     return (s.to_owned(), "", "");
   }
-  return (slice_unchecked(s, 0, hit).to_owned(), sep.to_owned(), slice_unchecked(s, hit + sLen, n).to_owned());
+  (slice_unchecked(s, 0, hit).to_owned(), sep.to_owned(), slice_unchecked(s, hit + sLen, n).to_owned())
 }
 
 pub function (s: string) rpartition(sep: string): (string, string, string) {
@@ -2157,7 +2157,7 @@ pub function (s: string) rpartition(sep: string): (string, string, string) {
   if i < 0 {
     return ("", "", s.to_owned());
   }
-  return (slice_unchecked(s, 0, i).to_owned(), sep.to_owned(), slice_unchecked(s, i + sLen, n).to_owned());
+  (slice_unchecked(s, 0, i).to_owned(), sep.to_owned(), slice_unchecked(s, i + sLen, n).to_owned())
 }
 
 pub function (s: string) rsplit_once(sep: string): Option[(string, string)] {
@@ -2170,7 +2170,7 @@ pub function (s: string) rsplit_once(sep: string): Option[(string, string)] {
   if i < 0 {
     return None;
   }
-  return Some((slice_unchecked(s, 0, i).to_owned(), slice_unchecked(s, i + sLen, n).to_owned()));
+  Some((slice_unchecked(s, 0, i).to_owned(), slice_unchecked(s, i + sLen, n).to_owned()))
 }
 ```
 ### `33 pub function (s: string) trim_start_matches(sub: string): string`
@@ -2187,7 +2187,7 @@ pub function (s: string) trim_start_matches(sub: string): string {
   while i + subLen <= n && __substr_eq(s, i, sub, subLen) {
     i += subLen;
   }
-  return slice_unchecked(s, i, n) + "";
+  slice_unchecked(s, i, n) + ""
 }
 
 pub function (s: string) trim_end_matches(sub: string): string {
@@ -2200,15 +2200,15 @@ pub function (s: string) trim_end_matches(sub: string): string {
   while end - subLen >= 0 && __substr_eq(s, end - subLen, sub, subLen) {
     end -= subLen;
   }
-  return slice_unchecked(s, 0, end) + "";
+  slice_unchecked(s, 0, end) + ""
 }
 
 pub function (s: string) contains_ci(needle: string): bool {
-  return __str_index_ci(s, needle) >= 0;
+  __str_index_ci(s, needle) >= 0
 }
 
 pub function (s: string) index_of_ci(needle: string): Option[i32] {
-  return __str_some(__str_index_ci(s, needle));
+  __str_some(__str_index_ci(s, needle))
 }
 ```
 ### `34 function __str_index_ci(s: string, needle: string): i32`
@@ -2242,7 +2242,7 @@ function __str_index_ci(s: string, needle: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 ```
 ### `35 pub function (s: string) pad_start_str(width: i32, fill: string): string`
@@ -2256,7 +2256,7 @@ pub function (s: string) pad_start_str(width: i32, fill: string): string {
     return s;
   }
   let pad = fill.repeat(short / flen) + slice_unchecked(fill, 0, __codepoint_offset(fill, short % flen));
-  return pad + s;
+  pad + s
 }
 
 pub function (s: string) pad_end_str(width: i32, fill: string): string {
@@ -2266,7 +2266,7 @@ pub function (s: string) pad_end_str(width: i32, fill: string): string {
     return s;
   }
   let pad = fill.repeat(short / flen) + slice_unchecked(fill, 0, __codepoint_offset(fill, short % flen));
-  return s + pad;
+  s + pad
 }
 
 pub function (s: string) center(width: i32, ch: char): string {
@@ -2283,7 +2283,7 @@ pub function (s: string) center(width: i32, ch: char): string {
 
 pub function (s: string) reverse_words(): string {
   let words = s.fields();
-  return words.reverse().join(" ");
+  words.reverse().join(" ")
 }
 
 pub function (s: string) truncate(n: i32, ellipsis: string): string {
@@ -2298,7 +2298,7 @@ pub function (s: string) truncate(n: i32, ellipsis: string): string {
   if n <= eLen {
     return slice_unchecked(s, 0, cut) + "";
   }
-  return slice_unchecked(s, 0, __codepoint_offset(s, n - eLen)) + ellipsis;
+  slice_unchecked(s, 0, __codepoint_offset(s, n - eLen)) + ellipsis
 }
 
 pub function (s: string) ellipsis(n: i32): string {
@@ -2311,7 +2311,7 @@ pub function (s: string) ellipsis(n: i32): string {
   if n <= 3 {
     return slice_unchecked("...", 0, n) + "";
   }
-  return slice_unchecked(s, 0, __codepoint_offset(s, n - 3)) + "...";
+  slice_unchecked(s, 0, __codepoint_offset(s, n - 3)) + "..."
 }
 
 pub function (s: string) first_line(): Option[string] {
@@ -2322,18 +2322,18 @@ pub function (s: string) first_line(): Option[string] {
   if idx < 0 {
     return Some(s);
   }
-  return Some(slice_unchecked(s, 0, idx).to_owned());
+  Some(slice_unchecked(s, 0, idx).to_owned())
 }
 
 pub function (s: string) at(i: i32): Option[u8] {
   if i < 0 || i >= s.len() {
     return None;
   }
-  return Some(s[i]);
+  Some(s[i])
 }
 
 pub function (s: string) to_array(): string[] {
-  return __split_scalars(s);
+  __split_scalars(s)
 }
 ```
 ### `36 function __split_scalars(s: string): string[]`
@@ -2349,7 +2349,7 @@ function __split_scalars(s: string): string[] {
     out = out.append(slice_unchecked(s, i, i + step) + "");
     i += step;
   }
-  return out;
+  out
 }
 ```
 ### `41 pub function (s: string) reverse_bytes(): u8[]`
@@ -2364,7 +2364,7 @@ pub function (s: string) reverse_bytes(): u8[] {
     buf = buf.with(i, s[n - 1 - i] as u8);
     i += 1;
   }
-  return buf;
+  buf
 }
 
 pub function (s: string) count(sub: string): i32 {
@@ -2382,7 +2382,7 @@ pub function (s: string) count(sub: string): i32 {
     count += 1;
     hit = __str_find_from(s, n, sub, subLen, hit + subLen);
   }
-  return count;
+  count
 }
 
 pub function (s: string) find_all(sub: string): i32[] {
@@ -2397,11 +2397,11 @@ pub function (s: string) find_all(sub: string): i32[] {
     out = out.append(hit);
     hit = __str_find_from(s, n, sub, subLen, hit + subLen);
   }
-  return out;
+  out
 }
 
 pub function (s: string) count_byte(b: u8): i32 {
-  return __count_byte(s, b as i32);
+  __count_byte(s, b as i32)
 }
 
 // The result byte length must fit i32. An invalid length causes an allocation-size abort.
@@ -2457,7 +2457,7 @@ pub function (s: string) replace_n(old: string, new: string, limit: i32): string
 }
 
 pub function (s: string) remove_all(needle: string): string {
-  return s.replace(needle, "");
+  s.replace(needle, "")
 }
 
 pub function (s: string) before(sep: string): Option[string] {
@@ -2465,7 +2465,7 @@ pub function (s: string) before(sep: string): Option[string] {
   if idx < 0 {
     return None;
   }
-  return Some(slice_unchecked(s, 0, idx).to_owned());
+  Some(slice_unchecked(s, 0, idx).to_owned())
 }
 
 pub function (s: string) after(sep: string): Option[string] {
@@ -2473,7 +2473,7 @@ pub function (s: string) after(sep: string): Option[string] {
   if idx < 0 {
     return None;
   }
-  return Some(slice_unchecked(s, idx + sep.len(), s.len()).to_owned());
+  Some(slice_unchecked(s, idx + sep.len(), s.len()).to_owned())
 }
 ```
 ### `42 pub function (s: string) between(start: string, end: string): Option[string]`
@@ -2498,7 +2498,7 @@ pub function (s: string) between(start: string, end: string): Option[string] {
     }
     j += 1;
   }
-  return None;
+  None
 }
 
 pub function (s: string) line_count(): i32 {
@@ -2517,7 +2517,7 @@ pub function (s: string) line_count(): i32 {
   if s[n - 1] != 10 {
     c += 1;
   }
-  return c;
+  c
 }
 
 pub function (s: string) repeat_with_sep(n: i32, sep: string): string {
@@ -2556,7 +2556,7 @@ pub function (s: string) repeat_with_sep(n: i32, sep: string): string {
 }
 
 pub function (s: string) replace(old: string, new: string): string {
-  return s.replace_n(old, new, 2147483647);
+  s.replace_n(old, new, 2147483647)
 }
 ```
 ### `43 pub function (s: string) parse_bool(): Result[bool, ParseBoolError]`
@@ -2573,7 +2573,7 @@ pub function (s: string) parse_bool(): Result[bool, ParseBoolError] {
   if s.len() == 0 {
     return Err(EmptyBool);
   }
-  return Err(InvalidBool);
+  Err(InvalidBool)
 }
 
 pub enum ParseBoolError {
@@ -2594,7 +2594,7 @@ pub function (e: ParseBoolError) eq(other: ParseBoolError): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 impl cmp.Eq for ParseBoolError {}
@@ -2611,7 +2611,7 @@ pub function (e: ParseBoolError) message(): string {
 }
 
 pub function (e: ParseBoolError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for ParseBoolError {}
@@ -2628,11 +2628,11 @@ pub function repeat_char(ch: char, n: i32): string {
   if n <= 0 {
     return "";
   }
-  return utf8_scalar.from_codepoint(ch).repeat(n);
+  utf8_scalar.from_codepoint(ch).repeat(n)
 }
 
 pub(package) function __is_ascii_ws(b: i32): bool {
-  return b == 32 || b >= 9 && b <= 13;
+  b == 32 || b >= 9 && b <= 13
 }
 
 pub function (s: string) replace_at(i: i32, new: string): string {
@@ -2648,7 +2648,7 @@ pub function (s: string) replace_at(i: i32, new: string): string {
     return slice_unchecked(s, 0, i) + slice_unchecked(s, end, n);
   }
   let width = utf8_scalar.step(new, 0, new.len());
-  return slice_unchecked(s, 0, i) + slice_unchecked(new, 0, width) + slice_unchecked(s, end, n);
+  slice_unchecked(s, 0, i) + slice_unchecked(new, 0, width) + slice_unchecked(s, end, n)
 }
 
 pub function (s: string) without_byte(b: u8): u8[] {
@@ -2669,7 +2669,7 @@ pub function (s: string) without_byte(b: u8): u8[] {
     out = out.with(k, buf[k]);
     k += 1;
   }
-  return out;
+  out
 }
 
 pub function (s: string) repeat_to(target: i32): string {
@@ -2678,6 +2678,6 @@ pub function (s: string) repeat_to(target: i32): string {
     return "";
   }
   let copies = target / sLen;
-  return s.repeat(copies);
+  s.repeat(copies)
 }
 ```

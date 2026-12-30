@@ -22,5 +22,5 @@ function main(): i32 {
     return 4;
   }
   print("irsigindex: made bodies are indexed");
-  return 0;
+  0
 }

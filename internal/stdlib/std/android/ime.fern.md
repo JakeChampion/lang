@@ -164,7 +164,7 @@ pub function (ed: Editor) action(): i32 {
   if (ed.options & 1073741824) != 0 || action < 2 || action > 7 {
     return 0;
   }
-  return action;
+  action
 }
 
 // `SurfaceChanged` has the width and the height of the surface in pixels.
@@ -200,7 +200,7 @@ pub enum Event {
 struct Note { flag: i32, width: i32, height: i32, window: usize, points: usize }
 
 function note_of(flag: i32, width: i32, height: i32): Note {
-  return Note { flag: flag, width: width, height: height, window: 0 as usize, points: 0 as usize };
+  Note { flag: flag, width: width, height: height, window: 0 as usize, points: 0 as usize }
 }
 
 // The address of a new note of `n`.
@@ -214,7 +214,7 @@ function stored(n: Note): usize {
 
 // The kind and the argument of the event `ev`.
 function packed(ev: Event): (i32, usize) {
-  return match ev {
+  match ev {
     Started(ed) => (STARTED, stored(note_of(if ed.restarting { 1 } else { 0 }, ed.input_type, ed.options))),
     Finished => (FINISHED, 0 as usize),
     SurfaceCreated(w) => (SURFACE_CREATED, stored(Note { ...note_of(0, 0, 0), window: w.ptr })),
@@ -226,7 +226,7 @@ function packed(ev: Event): (i32, usize) {
     Inset(bottom) => (INSET, bottom as usize),
     Acted(id, action) => (ACTED, id as usize << 8 | action as usize),
     Selected(start, end) => (SELECTED, stored(note_of(0, start, end))),
-  };
+  }
 }
 
 // The event of the kind `kind` that the note `n` carries.
@@ -247,12 +247,12 @@ function unpacked(kind: i32, n: Note): Event {
   if kind == SELECTED {
     return Selected(n.width, n.height);
   }
-  return Touched(n.flag, n.width, android.pointers_of(n.points, n.height));
+  Touched(n.flag, n.width, android.pointers_of(n.points, n.height))
 }
 
 // True for the kinds whose argument is a note.
 function noted(kind: i32): bool {
-  return kind == STARTED || kind == SELECTED || kind >= SURFACE_CREATED && kind <= TOUCHED;
+  kind == STARTED || kind == SELECTED || kind >= SURFACE_CREATED && kind <= TOUCHED
 }
 
 // The event of this module in the event `e` of the loop, or None. Call it
@@ -288,7 +288,7 @@ pub function event(e: android.Event): Option[Event] {
 // `release`, but not a `Before` event that `event` took.
 pub function posted(ev: Event): android.Event {
   let (kind, arg) = packed(ev);
-  return android.Posted(kind, arg);
+  android.Posted(kind, arg)
 }
 
 // Frees the memory of the event `e` of `posted`.
@@ -353,7 +353,7 @@ function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
     }
   }
   let set: usize = jni.set_static_long_field(e, class, field, table);
-  return table;
+  table
 }
 
 // The table of the class of the object `obj`, or 0.
@@ -361,7 +361,7 @@ function table_from(e: jni.Env, obj: usize): usize {
   let class = jni.get_object_class(e, obj);
   let table = table_of(e, class.borrow(), false);
   let dropped: usize = jni.delete_local_class(e, class);
-  return table;
+  table
 }
 
 function word(table: usize, k: i32): usize {
@@ -397,7 +397,7 @@ function send(e: jni.Env, ev: Event): bool {
     return sent;
   }
   release(android.Posted(kind, arg));
-  return sent;
+  sent
 }
 ```
 
@@ -436,10 +436,10 @@ function handler_of(e: jni.Env, service: usize): usize {
   if !takes {
     return 0 as usize;
   }
-  return match handler.new(e, service) {
+  match handler.new(e, service) {
     Ok(h) => h.held.ref,
     Err(_) => 0 as usize,
-  };
+  }
 }
 
 // The number of pixels of one dp on the display of `service`.
@@ -461,7 +461,7 @@ function density(e: jni.Env, service: usize): f32 {
   }
   let got = jni.get_float_field(e, metrics.ref, field);
   let c: usize = jni.delete_local_ref(e, metrics);
-  return got;
+  got
 }
 
 // Lets the window of the view go, after the loop gets its
@@ -497,7 +497,7 @@ function view_of(e: jni.Env, service: usize, class_name: string, table: usize): 
   if jni.check(e).is_err() {
     return jni.Local { ref: 0 as usize };
   }
-  return made;
+  made
 }
 
 // The onCreateInputView of the service: a new view of the @jni class
@@ -531,7 +531,7 @@ pub function input_view(e: jni.Env, service: usize, view_class: string, height_d
     let added = jni.call_void(e, holder.ref, "addCallback", "(Landroid/view/SurfaceHolder$Callback;)V", [made.ref]);
     let gone: usize = jni.delete_local_ref(e, holder);
   }
-  return made.ref;
+  made.ref
 }
 
 // The number of the int field `name` of `obj`, or 0.
@@ -542,7 +542,7 @@ function int_field(e: jni.Env, obj: usize, name: string): i32 {
   if jni.check(e).is_err() {
     return 0;
   }
-  return jni.get_int_field(e, obj, field);
+  jni.get_int_field(e, obj, field)
 }
 
 // The onStartInputView of the service, with its EditorInfo.
@@ -637,7 +637,7 @@ function table_for(e: jni.Env, view: usize): usize {
   if jni.is_same_object(e, word(table, VIEW), view) == 0 {
     return 0 as usize;
   }
-  return table;
+  table
 }
 
 // The window of the surface of `holder`, which the caller holds, or 0.
@@ -648,7 +648,7 @@ function window_of(e: jni.Env, holder: usize): usize {
   }
   let window: usize = c_window_from_surface(e, surface.ref);
   let dropped: usize = jni.delete_local_ref(e, surface);
-  return window;
+  window
 }
 
 // The surfaceCreated of the view.
@@ -722,7 +722,7 @@ pub function insets(e: jni.Env, view: usize, given: usize): usize {
     later(e, word(table, SERVICE), LAYOUT, 0);
   }
   set_word(table, TOLD, if send(e, Inset(bottom)) { 1 as usize } else { 0 as usize });
-  return given;
+  given
 }
 
 // The onTouchEvent of the view, with its MotionEvent. It gives 1: the view
@@ -734,7 +734,7 @@ pub function touched(e: jni.Env, view: usize, motion: usize): u8 {
   if let Some((action, index, pointers)) = android.motion_touch(e, motion) {
     let sent = send(e, Touched(action, index, pointers));
   }
-  return 1u8;
+  1u8
 }
 ```
 
@@ -815,7 +815,7 @@ function call_flag(e: jni.Env, obj: usize, name: string, sig: string, values: us
   let got: i32 = jni.call_boolean_method_a(e, obj, jni.get_method_id(e, class.borrow(), name, sig), args);
   jni.free_buffer(args);
   let dropped: usize = jni.delete_local_class(e, class);
-  return jni.check(e).is_ok() && got != 0;
+  jni.check(e).is_ok() && got != 0
 }
 
 // The text of the CharSequence `seq`, or "" for null and after a throw.
@@ -827,13 +827,13 @@ function text_of(e: jni.Env, seq: jni.Local): string {
   if jni.check(e).is_err() || text.is_null() {
     return "";
   }
-  return jni.string_of(e, text.ref);
+  jni.string_of(e, text.ref)
 }
 
 // The text before the cursor of the editor of `ic`, at most `n`
 // characters, or "".
 function text_before(e: jni.Env, ic: usize, n: i32): string {
-  return text_of(e, jni.call_object(e, ic, "getTextBeforeCursor", "(II)Ljava/lang/CharSequence;", [n as usize, 0 as usize]));
+  text_of(e, jni.call_object(e, ic, "getTextBeforeCursor", "(II)Ljava/lang/CharSequence;", [n as usize, 0 as usize]))
 }
 
 // The number of UTF-16 code units of the last character of `text`: its
@@ -845,7 +845,7 @@ pub function last_units(text: string): i32 {
     start = at;
     at = unicode.grapheme_end(text, at).unwrap_or(at).max(at + 1);
   }
-  return units(text, start);
+  units(text, start)
 }
 
 // The number of UTF-16 code units of `text` from the byte `start`.
@@ -855,7 +855,7 @@ function units(text: string, start: i32): i32 {
   for k in start..b.len() {
     n += if b[k] >= 240u8 { 2 } else if b[k] >= 128u8 && b[k] < 192u8 { 0 } else { 1 };
   }
-  return n;
+  n
 }
 
 // Removes the selected text of the editor of `ic`, or else the last
@@ -877,7 +877,7 @@ function erased_text(e: jni.Env, ic: usize): bool {
     return call_flag(e, ic, "commitText", SET_TEXT, [jni.new_string(e, "").ref, 1 as usize]);
   }
   let n = last_units(text_before(e, ic, ERASE_UNITS));
-  return n > 0 && call_flag(e, ic, "deleteSurroundingText", "(II)Z", [n as usize, 0 as usize]);
+  n > 0 && call_flag(e, ic, "deleteSurroundingText", "(II)Z", [n as usize, 0 as usize])
 }
 
 // The cursor of the editor of `ic`, in UTF-16 code units from the start of
@@ -902,7 +902,7 @@ function cursor_of(e: jni.Env, ic: usize): i32 {
   let start = place("selectionStart");
   let same = start == place("selectionEnd");
   let from = place("startOffset");
-  return if jni.check(e).is_ok() && same && start >= 0 && from >= 0 { from + start } else { -1 };
+  if jni.check(e).is_ok() && same && start >= 0 && from >= 0 { from + start } else { -1 }
 }
 
 // Does the change `order` of `replace` in the editor of `ic`.
@@ -945,7 +945,7 @@ function service_window(e: jni.Env, service: usize): jni.Local {
     return jni.Local { ref: 0 as usize };
   }
   let window = jni.call_object(e, dialog.ref, "getWindow", "()Landroid/view/Window;", []);
-  return if jni.check(e).is_err() { jni.Local { ref: 0 as usize } } else { window };
+  if jni.check(e).is_err() { jni.Local { ref: 0 as usize } } else { window }
 }
 
 // Asks for a new layout of the view of the keys.
@@ -981,7 +981,7 @@ function decor(e: jni.Env, service: usize): jni.Local {
     return jni.Local { ref: 0 as usize };
   }
   let view = jni.call_object(e, window.ref, "getDecorView", "()Landroid/view/View;", []);
-  return if jni.check(e).is_err() { jni.Local { ref: 0 as usize } } else { view };
+  if jni.check(e).is_err() { jni.Local { ref: 0 as usize } } else { view }
 }
 
 // Gives the window of `service` the visibility `to`. It is false when the
@@ -998,7 +998,7 @@ function turn(e: jni.Env, service: usize, from: i32, to: i32): bool {
   if jni.check(e).is_err() || now != from {
     return false;
   }
-  return jni.call_void(e, view.ref, "setVisibility", "(I)V", [to as usize]);
+  jni.call_void(e, view.ref, "setVisibility", "(I)V", [to as usize])
 }
 
 // The volume of a sound effect that the phone selects.
@@ -1106,7 +1106,7 @@ pub function message(e: jni.Env, service: usize, msg: usize): u8 {
   if let Ok(m) = handler.command(e, msg) {
     run(e, service, m);
   }
-  return 1u8;
+  1u8
 }
 ```
 
@@ -1144,30 +1144,30 @@ function command(ctx: usize, class_name: string, what: i32, arg: i32, texted: bo
       return false;
     }
   }
-  return h.send(e, what, arg, obj.ref);
+  h.send(e, what, arg, obj.ref)
 }
 
 // Puts `text` at the cursor of the editor, in the place of the composing
 // text when the editor has one. `class_name` is the service class, such as
 // "dev.example.Keys".
 pub function commit(ctx: usize, class_name: string, text: string): bool {
-  return command(ctx, class_name, COMMIT, 0, true, text);
+  command(ctx, class_name, COMMIT, 0, true, text)
 }
 
 // Makes `text` the composing text of the editor.
 pub function compose(ctx: usize, class_name: string, text: string): bool {
-  return command(ctx, class_name, COMPOSE, 0, true, text);
+  command(ctx, class_name, COMPOSE, 0, true, text)
 }
 
 // Makes the composing text of the editor stay as it is.
 pub function finish(ctx: usize, class_name: string): bool {
-  return command(ctx, class_name, FINISH, 0, false, "");
+  command(ctx, class_name, FINISH, 0, false, "")
 }
 
 // Removes `before` characters before the cursor and `after` characters
 // after it.
 pub function delete(ctx: usize, class_name: string, before: i32, after: i32): bool {
-  return command(ctx, class_name, DELETE, before.max(0).min(MOST) << 16 | after.max(0).min(MOST), false, "");
+  command(ctx, class_name, DELETE, before.max(0).min(MOST) << 16 | after.max(0).min(MOST), false, "")
 }
 
 // Removes the composing text of `live` characters and the `before`
@@ -1176,14 +1176,14 @@ pub function delete(ctx: usize, class_name: string, before: i32, after: i32): bo
 // units. The screen shows the change in one step.
 pub function replace(ctx: usize, class_name: string, before: i32, live: i32, text: string, composed: string): bool {
   let head = [before.max(0), live.max(0), text.len()].map((n: i32): string => n.to_string()).join(" ");
-  return command(ctx, class_name, REPLACE, 0, true, head + "\n" + text + composed);
+  command(ctx, class_name, REPLACE, 0, true, head + "\n" + text + composed)
 }
 
 // Removes the selection of the editor, or else the whole character before
 // the cursor: an emoji of some code points goes as one. `delete` counts
 // UTF-16 code units, so it can cut such a character.
 pub function erase(ctx: usize, class_name: string): bool {
-  return command(ctx, class_name, ERASE, 0, false, "");
+  command(ctx, class_name, ERASE, 0, false, "")
 }
 
 // Sends the editor a press and a release of the key with the Android key
@@ -1191,13 +1191,13 @@ pub function erase(ctx: usize, class_name: string): bool {
 // time, so an `ask_before` after `key` can give the text from before the
 // key.
 pub function key(ctx: usize, class_name: string, code: i32): bool {
-  return command(ctx, class_name, KEY, code, false, "");
+  command(ctx, class_name, KEY, code, false, "")
 }
 
 // Makes the phone give the short vibration of a key of a keyboard. The
 // phone gives none when the person has the vibration of touches off.
 pub function tap(ctx: usize, class_name: string): bool {
-  return command(ctx, class_name, TAP, 0, false, "");
+  command(ctx, class_name, TAP, 0, false, "")
 }
 
 // The sounds of `sound`: the effects `FX_KEYPRESS_` of `AudioManager`.
@@ -1212,13 +1212,13 @@ pub const SOUND_ENTER: i32 = 8;
 // Plays the sound `effect` of a key of a keyboard, also when the person
 // has the sound of touches off. An app thus gives its own setting.
 pub function sound(ctx: usize, class_name: string, effect: i32): bool {
-  return command(ctx, class_name, SOUND, effect, false, "");
+  command(ctx, class_name, SOUND, effect, false, "")
 }
 
 // Gives the view of the keys the height `height_dp` in dp. The loop gets
 // `SurfaceChanged` when the view has its new size.
 pub function resize(ctx: usize, class_name: string, height_dp: i32): bool {
-  return command(ctx, class_name, RESIZE, height_dp.max(1), false, "");
+  command(ctx, class_name, RESIZE, height_dp.max(1), false, "")
 }
 
 // The values of `android.R.id` for the commands of `edit`.
@@ -1237,29 +1237,29 @@ pub const EDIT_REDO: i32 = 16908339;
 // Makes the editor do the command `id` of its menu: one of the `EDIT_`
 // values.
 pub function edit(ctx: usize, class_name: string, id: i32): bool {
-  return command(ctx, class_name, EDIT, id, false, "");
+  command(ctx, class_name, EDIT, id, false, "")
 }
 
 // Does the action `action` of the editor, as its `action` gives it.
 pub function act(ctx: usize, class_name: string, action: i32): bool {
-  return command(ctx, class_name, ACT, action, false, "");
+  command(ctx, class_name, ACT, action, false, "")
 }
 
 // Asks for the text before the cursor, at most `n` characters. The answer
 // comes as a Before event.
 pub function ask_before(ctx: usize, class_name: string, n: i32): bool {
-  return command(ctx, class_name, ASK_BEFORE, n.max(0), false, "");
+  command(ctx, class_name, ASK_BEFORE, n.max(0), false, "")
 }
 
 // Tells Android that the view is light below the keys, or dark. The
 // buttons of the system there then have a color that is clear on it.
 pub function light_bar(ctx: usize, class_name: string, light: bool): bool {
-  return command(ctx, class_name, BAR, if light { 1 } else { 0 }, false, "");
+  command(ctx, class_name, BAR, if light { 1 } else { 0 }, false, "")
 }
 
 // Closes the keys.
 pub function hide(ctx: usize, class_name: string): bool {
-  return command(ctx, class_name, HIDE, 0, false, "");
+  command(ctx, class_name, HIDE, 0, false, "")
 }
 ```
 
@@ -1282,7 +1282,7 @@ pub(package) function tree_text(items: android.AccessItem[]): string {
     let numbers = [it.id, it.x, it.y, it.w, it.h, it.actions].map((n: i32): string => n.to_string());
     out = out.append(numbers.append(it.text).join(FIELD));
   }
-  return out.join(RECORD);
+  out.join(RECORD)
 }
 
 pub(package) function tree_items(text: string): android.AccessItem[] {
@@ -1295,11 +1295,11 @@ pub(package) function tree_items(text: string): android.AccessItem[] {
     let n = parts.take(6).map((p: string): i32 => p.parse[i32]().unwrap_or(0));
     out = out.append(android.AccessItem { id: n[0], x: n[1], y: n[2], w: n[3], h: n[4], text: parts[6].to_owned(), actions: n[5] });
   }
-  return out;
+  out
 }
 
 pub(package) function send_items(ctx: usize, class_name: string, items: android.AccessItem[]): bool {
-  return command(ctx, class_name, ITEMS, 0, true, tree_text(items));
+  command(ctx, class_name, ITEMS, 0, true, tree_text(items))
 }
 
 // Gives the tree of the keys the items of `text`. The first items make the
@@ -1336,7 +1336,7 @@ function drop_tree(e: jni.Env, table: usize): () {
 // nodes, or 0.
 pub(package) function tree_of(e: jni.Env, obj: usize): usize {
   let table = table_from(e, obj);
-  return if table == 0 as usize { 0 as usize } else { word(table, TREE) };
+  if table == 0 as usize { 0 as usize } else { word(table, TREE) }
 }
 
 // The onHoverEvent of the view `view`. An accessibility service sends the
@@ -1357,7 +1357,7 @@ pub(package) function hovered(e: jni.Env, view: usize, motion: usize): bool {
     let p = pointers[0].samples[0];
     android.hover_tree(at, e, p.x as i32, p.y as i32);
   }
-  return true;
+  true
 }
 
 // The action `action` of the service on the item `id`. A click goes to the
@@ -1369,6 +1369,6 @@ pub(package) function acted(e: jni.Env, nodes: usize, id: i32, action: i32, args
   }
   // The step of the loop can end the view, and its tree.
   android.tree_clicked(at, e, id, action);
-  return send(e, Acted(id, action));
+  send(e, Acted(id, action))
 }
 ```

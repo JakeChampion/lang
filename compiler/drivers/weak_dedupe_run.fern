@@ -18,5 +18,5 @@ function main(): i32 {
   }
   write(buf_take(h));
   buf_free(h);
-  return 0;
+  0
 }

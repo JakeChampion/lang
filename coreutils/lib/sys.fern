@@ -1,21 +1,21 @@
 import "std/system";
 
 pub function sysname(): string {
-  return system.uname(0);
+  system.uname(0)
 }
 
 pub function nodename(): string {
-  return system.uname(1);
+  system.uname(1)
 }
 
 pub function release(): string {
-  return system.uname(2);
+  system.uname(2)
 }
 
 pub function version(): string {
-  return system.uname(3);
+  system.uname(3)
 }
 
 pub function machine(): string {
-  return system.uname(4);
+  system.uname(4)
 }

@@ -18,8 +18,8 @@ function main(): i32 {
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, plat: platform.Host): HttpResponse => {
     served.set(served.get() + 1);
     let body = f"origin-hit={served.get()} path={req.path}\n";
-    return http.ok(body).with_header("Cache-Control", "max-age=60");
+    http.ok(body).with_header("Cache-Control", "max-age=60")
   };
   eprint(f"origin: serving on port {port}");
-  return serve.exit_code(serve.run(port, serve.config(), handler));
+  serve.exit_code(serve.run(port, serve.config(), handler))
 }

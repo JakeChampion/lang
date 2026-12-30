@@ -12,7 +12,7 @@ function channel(value: i64): u8 {
     return 255;
   }
   // After clipping, the rounded numerator fits in an unsigned word.
-  return ((value + 50000) as u32 / 100000u32) as u8;
+  ((value + 50000) as u32 / 100000u32) as u8
 }
 
 // JFIF 1.02 page 3 decimal equations, evaluated in exact hundred-thousandths.
@@ -20,12 +20,12 @@ pub function convert(y: u8, cb: u8, cr: u8): pixels.Pixel {
   let base = y as i64 * 100000i64;
   let blue = cb as i64 - 128i64;
   let red = cr as i64 - 128i64;
-  return pixels.Pixel {
+  pixels.Pixel {
     r: channel(base + 140200i64 * red),
     g: channel(base - 34414i64 * blue - 71414i64 * red),
     b: channel(base + 177200i64 * blue),
     a: 255,
-  };
+  }
 }
 
 // Inputs already have equal resolution and explicit Y, Cb, Cr meaning.
@@ -56,5 +56,5 @@ pub function convert_row(y: [u8], cb: [u8], cr: [u8], max_output_bytes: i32, can
   if cancelled() {
     return Err(ConvertError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }

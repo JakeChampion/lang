@@ -34,7 +34,7 @@ const TAPS: i32 = 5;
 pub struct Correlation { matrix: i32[], vector: i32[] }
 
 function q17(x: f32): i32 {
-  return analysis.nearest(x * 131072.0f32);
+  analysis.nearest(x * 131072.0f32)
 }
 
 // The matrix of the signal at `at` and at the four samples before it.
@@ -51,7 +51,7 @@ function matrix(x: [f32], at: i32, length: i32): f32[] {
       out = out.with((lag + j) * TAPS + j, sum as f32).with(j * TAPS + lag + j, sum as f32);
     }
   }
-  return out;
+  out
 }
 
 // `residual` holds the prediction residual, and the frame starts at `at`.
@@ -73,7 +73,7 @@ pub function correlate(residual: [f32], at: i32, lags: [i32], length: i32): Corr
       vector = vector.append(q17(cross * scale));
     }
   }
-  return Correlation { matrix: all, vector: vector };
+  Correlation { matrix: all, vector: vector }
 }
 ```
 
@@ -98,7 +98,7 @@ const GAINS_Q7: i32[] = [
 const FIRST_ROW: i32[] = [0, 8, 24, 56];
 
 function taps_q7(codebook: i32): i32[] {
-  return if codebook == 0 { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX0 } else if codebook == 1 { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX1 } else { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX2 };
+  if codebook == 0 { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX0 } else if codebook == 1 { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX1 } else { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX2 }
 }
 ```
 
@@ -124,7 +124,7 @@ function row_energy(c: Correlation, k: i32, taps: [i32], row: i32): i32 {
     sum = (sum << 1) + c.matrix[m + i * (TAPS + 1)] * taps[row + i];
     energy = math.smlawb(energy, sum, taps[row + i]);
   }
-  return energy;
+  energy
 }
 
 function best_row(c: Correlation, k: i32, codebook: i32, taps: [i32], length: i32, max_gain_q7: i32): Row {
@@ -143,7 +143,7 @@ function best_row(c: Correlation, k: i32, codebook: i32, taps: [i32], length: i3
       best = Row { index: row, energy_q15: energy, cost_q8: cost, gain_q7: gain };
     }
   }
-  return best;
+  best
 }
 
 pub struct Taps { periodicity: i32, rows: i32[], taps_q14: i32[], log_gain_q7: i32, gain_db: f32 }
@@ -184,7 +184,7 @@ pub function quantize(c: Correlation, log_gain_q7: i32, length: i32, subframes: 
   // libopus uses the energy of the last codebook, not of the best one.
   energy >>= if subframes == 2 { 1 } else { 2 };
   let gain_db = math.smulbb(-3, math.lin2log(energy) - 1920) as f32 * (1.0f32 / 128.0f32);
-  return Taps { ...best, taps_q14: taps_q14, gain_db: gain_db };
+  Taps { ...best, taps_q14: taps_q14, gain_db: gain_db }
 }
 ```
 
@@ -206,7 +206,7 @@ pub function residual(x: [f32], at: i32, taps_q14: [i32], lags: [i32], scales: [
       out = out.append(value * scales[k]);
     }
   }
-  return out;
+  out
 }
 
 pub function scaled(x: [f32], at: i32, scales: [f32], length: i32, order: i32): f32[] {
@@ -217,6 +217,6 @@ pub function scaled(x: [f32], at: i32, scales: [f32], length: i32, order: i32): 
       out = out.append(scales[k] * x[i]);
     }
   }
-  return out;
+  out
 }
 ```

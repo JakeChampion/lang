@@ -17,7 +17,7 @@ pub function block(samples: [i32], channels: i32, send: ([i32], i32) => i32): i3
     stalled = n == 0;
     at += n;
   }
-  return at;
+  at
 }
 
 // One extra period lets each block start at the correct phase without
@@ -41,5 +41,5 @@ pub function play(frames: i32, channels: i32, half_period: i32, send: ([i32], i3
       return wrote;
     }
   }
-  return wrote;
+  wrote
 }

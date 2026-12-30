@@ -42,7 +42,7 @@ function failed(e: jni.Env): bool {
     let cleared: usize = jni.exception_clear(e);
     return true;
   }
-  return false;
+  false
 }
 
 function drop(e: jni.Env, r: jni.Local): () {
@@ -87,25 +87,25 @@ function text_of(e: jni.Env, j: bindings.Classes, result: Result[bindings.CharSe
   }
   let text = value_or(j.char_sequence.to_string(e, cs), "");
   drop(e, cs.local());
-  return text;
+  text
 }
 
 function no_intent(): bindings.Intent {
-  return bindings.Intent { ref: 0 as usize };
+  bindings.Intent { ref: 0 as usize }
 }
 
 function no_bundle(): bindings.Bundle {
-  return bindings.Bundle { ref: 0 as usize };
+  bindings.Bundle { ref: 0 as usize }
 }
 
 // The activity as a Context.
 function context(ctx: usize): bindings.Context {
   let act = bindings.Activity { ref: android.activity_object(ctx) };
-  return act.as_context();
+  act.as_context()
 }
 
 function package_manager(ctx: usize, e: jni.Env, j: bindings.Classes): bindings.PackageManager {
-  return value_or(j.context.get_package_manager(e, context(ctx)), bindings.PackageManager { ref: 0 as usize });
+  value_or(j.context.get_package_manager(e, context(ctx)), bindings.PackageManager { ref: 0 as usize })
 }
 
 // --- the installed apps
@@ -113,7 +113,7 @@ function package_manager(ctx: usize, e: jni.Env, j: bindings.Classes): bindings.
 function launcher_intent(e: jni.Env, j: bindings.Classes): bindings.Intent {
   let intent = value_or(j.intent.new_string(e, bindings.INTENT_ACTION_MAIN), no_intent());
   drop(e, value_or(j.intent.add_category(e, intent, bindings.INTENT_CATEGORY_LAUNCHER), no_intent()).local());
-  return intent;
+  intent
 }
 
 // The package and the class of the activity of `ri`.
@@ -126,7 +126,7 @@ function activity_of(e: jni.Env, j: bindings.Classes, ri: bindings.ResolveInfo):
   let pkg = value_or(j.package_item_info.package_name(e, item), "");
   let cls = value_or(j.package_item_info.name(e, item), "");
   drop(e, ai.local());
-  return (pkg, cls);
+  (pkg, cls)
 }
 
 // Each launchable activity, Paper included, with its label when `labels`.
@@ -162,7 +162,7 @@ function query_apps(ctx: usize, labels: bool): paper.Entry[] {
   drop(e, intent.local());
   drop(e, pm.local());
   j.release(e);
-  return out;
+  out
 }
 
 function app_keys(ctx: usize): string[] {
@@ -170,7 +170,7 @@ function app_keys(ctx: usize): string[] {
   for a in query_apps(ctx, false) {
     out = out.append(a.key);
   }
-  return out;
+  out
 }
 
 // --- intents
@@ -188,7 +188,7 @@ function start_intent(ctx: usize, e: jni.Env, j: bindings.Classes, intent: bindi
   };
   drop(e, intent.local());
   drop(e, options.local());
-  return ok;
+  ok
 }
 
 // The launch intent of the clock app: the app that shows the alarms. When
@@ -215,14 +215,14 @@ function clock_intent(ctx: usize, e: jni.Env, j: bindings.Classes): bindings.Int
   }
   log.info("paper: open clock " + pkg);
   drop(e, alarms.local());
-  return launch;
+  launch
 }
 
 function uri_intent(e: jni.Env, j: bindings.Classes, action: string, uri: string): bindings.Intent {
   let parsed = value_or(j.uri.parse(e, uri), bindings.Uri { ref: 0 as usize });
   let intent = value_or(j.intent.new_string_uri(e, action, parsed), no_intent());
   drop(e, parsed.local());
-  return intent;
+  intent
 }
 
 // The options of an app that grows from the rectangle of its label.
@@ -238,7 +238,7 @@ function reveal(ctx: usize, e: jni.Env, j: bindings.Classes, x: i32, y: i32, w: 
   drop(e, opts.local());
   drop(e, decor.local());
   drop(e, window.local());
-  return bundle;
+  bundle
 }
 
 function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): bool {
@@ -259,7 +259,7 @@ function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): bool {
     started = start_intent(ctx, e, j, intent, reveal(ctx, e, j, x, y, w, h));
   }
   j.release(e);
-  return started;
+  started
 }
 
 // The intent that opens `what`, or the null intent for a name that this
@@ -303,7 +303,7 @@ function intent_for(ctx: usize, e: jni.Env, j: bindings.Classes, what: string, a
   if what == "listener-settings" {
     return value_or(j.intent.new_string(e, "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), no_intent());
   }
-  return no_intent();
+  no_intent()
 }
 
 function open(ctx: usize, what: string, arg: string): bool {
@@ -313,7 +313,7 @@ function open(ctx: usize, what: string, arg: string): bool {
   };
   let started = start_intent(ctx, e, j, intent_for(ctx, e, j, what, arg), no_bundle());
   j.release(e);
-  return started;
+  started
 }
 
 // Opens the notification shade. StatusBarManager.expandNotificationsPanel
@@ -409,7 +409,7 @@ function last_location(ctx: usize): Option[(f64, f64)] {
     drop(e, lm.local());
   }
   j.release(e);
-  return best;
+  best
 }
 
 // The newest location of the providers of `lm`.
@@ -434,7 +434,7 @@ function newest_location(e: jni.Env, j: bindings.Classes, lm: bindings.LocationM
     drop(e, p.local());
   }
   drop(e, providers.local());
-  return best;
+  best
 }
 
 // Sends the weather request. It runs in a worker, so it can wait for the
@@ -455,7 +455,7 @@ function get(url: string): string {
 }
 
 function fetch_weather(url: string): worker.Worker[string] {
-  return worker.spawn((): string => get(url));
+  worker.spawn((): string => get(url))
 }
 
 // --- locale
@@ -467,7 +467,7 @@ function is_24h(ctx: usize): bool {
   };
   let out = value_or(j.date_format.is24_hour_format(e, context(ctx)), false);
   j.release(e);
-  return out;
+  out
 }
 
 function country(ctx: usize): string {
@@ -482,7 +482,7 @@ function country(ctx: usize): string {
     drop(e, locale.local());
   }
   j.release(e);
-  return out;
+  out
 }
 
 // --- the notification filter
@@ -497,7 +497,7 @@ function listener_on(ctx: usize): bool {
   };
   let text = secure(ctx, e, j, "enabled_notification_listeners");
   j.release(e);
-  return text.contains(LISTENER);
+  text.contains(LISTENER)
 }
 
 // The secure setting `name` of the system, or "".
@@ -508,7 +508,7 @@ function secure(ctx: usize, e: jni.Env, j: bindings.Classes, name: string): stri
     Err(_) => "",
   };
   drop(e, cr.local());
-  return text;
+  text
 }
 
 // The phone app and the SMS app, whose notifications pass the filter until
@@ -532,7 +532,7 @@ function default_allowed(ctx: usize): string[] {
     out = out.append(sms);
   }
   j.release(e);
-  return out;
+  out
 }
 
 // The intents of the held notifications, by key, in a java.util.HashMap
@@ -551,7 +551,7 @@ function intents(e: jni.Env, j: bindings.Classes, class: jni.Class): usize {
   let global = jni.new_global_ref(e, fresh.ref);
   drop(e, fresh.local());
   let set = jni.set_static_long_field(e, class, field, global.ref);
-  return global.ref;
+  global.ref
 }
 
 function files_dir(e: jni.Env, context: usize): string {
@@ -560,7 +560,7 @@ function files_dir(e: jni.Env, context: usize): string {
   };
   let out = files_dir_of(e, j, context);
   j.release(e);
-  return out;
+  out
 }
 
 function files_dir_of(e: jni.Env, j: bindings.Classes, context: usize): string {
@@ -570,14 +570,14 @@ function files_dir_of(e: jni.Env, j: bindings.Classes, context: usize): string {
     out = value_or(j.file.get_absolute_path(e, dir), "");
     drop(e, dir.local());
   }
-  return out;
+  out
 }
 
 function read_text(path: string): string {
   if let Ok(b) = read_file_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
-  return "";
+  ""
 }
 
 function write_text(path: string, text: string): () {
@@ -590,7 +590,7 @@ function app_label(e: jni.Env, context: usize, pkg: string): string {
   };
   let out = app_label_of(e, j, context, pkg);
   j.release(e);
-  return out;
+  out
 }
 
 function app_label_of(e: jni.Env, j: bindings.Classes, context: usize, pkg: string): string {
@@ -605,14 +605,14 @@ function app_label_of(e: jni.Env, j: bindings.Classes, context: usize, pkg: stri
     drop(e, info.local());
   }
   drop(e, pm.local());
-  return out;
+  out
 }
 
 function extra_text(e: jni.Env, j: bindings.Classes, extras: bindings.Bundle, name: string): string {
   if extras.is_null() {
     return "";
   }
-  return text_of(e, j, j.bundle.get_char_sequence(e, extras, name));
+  text_of(e, j, j.bundle.get_char_sequence(e, extras, name))
 }
 
 // Notification.FLAG_AUTOGROUP_SUMMARY, which the SDK hides: the summary
@@ -758,7 +758,7 @@ function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bo
   drop(e, bundle.local());
   drop(e, opts.local());
   drop(e, pi.local());
-  return sent;
+  sent
 }
 
 // --- force stop
@@ -783,7 +783,7 @@ pub function stopper_connected(env: jni.Env, thiz: usize): () {
 @jni("dev.fern.paper.Stopper", "boolean onUnbind(android.content.Intent)")
 pub function stopper_unbind(env: jni.Env, thiz: usize, intent: usize): u8 {
   set_stopper(env, thiz, 0 as usize);
-  return 0u8;
+  0u8
 }
 
 // Keeps `service` in the field of the class of `thiz`, and frees the
@@ -807,7 +807,7 @@ function stopper(ctx: usize, e: jni.Env): usize {
   }
   let service = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
   jni.delete_local_class(e, class);
-  return service;
+  service
 }
 
 // The package of the settings app, which shows the App info pages.
@@ -823,7 +823,7 @@ function settings_package(ctx: usize, e: jni.Env, j: bindings.Classes): string {
   }
   drop(e, pm.local());
   drop(e, intent.local());
-  return pkg;
+  pkg
 }
 
 // The packages of `pkgs` that a force stop changes and does not break: a
@@ -853,7 +853,7 @@ function stoppable(ctx: usize, pkgs: string[]): string[] {
   }
   drop(e, pm.local());
   j.release(e);
-  return out;
+  out
 }
 
 // The text of the "Force stop" button in the language of the settings app
@@ -872,11 +872,11 @@ function force_label(ctx: usize, e: jni.Env, j: bindings.Classes, host: string):
     drop(e, res.local());
   }
   drop(e, pm.local());
-  return out;
+  out
 }
 
 function no_node(): bindings.AccessibilityNodeInfo {
-  return bindings.AccessibilityNodeInfo { ref: 0 as usize };
+  bindings.AccessibilityNodeInfo { ref: 0 as usize }
 }
 
 // Presses `n`, or the first of its three nearest ancestors that takes a
@@ -900,7 +900,7 @@ function press_node(e: jni.Env, j: bindings.Classes, n: bindings.AccessibilityNo
   }
   let out = press_node(e, j, parent, up - 1);
   drop(e, parent.local());
-  return out;
+  out
 }
 
 // Presses the first node of `list` whose text is `exact`, or the first
@@ -921,11 +921,11 @@ function press_first(e: jni.Env, j: bindings.Classes, list: bindings.List, exact
     drop(e, n.local());
   }
   drop(e, list.local());
-  return out;
+  out
 }
 
 function no_list(): bindings.List {
-  return bindings.List { ref: 0 as usize };
+  bindings.List { ref: 0 as usize }
 }
 
 // Presses a button of the settings app in the window that shows: with no
@@ -951,7 +951,7 @@ function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string,
     }
   }
   drop(e, root.local());
-  return out;
+  out
 }
 
 // Asks the UI thread to press a button for `pkg`: "Force stop" for the
@@ -1061,7 +1061,7 @@ function asset_bytes(ctx: usize, name: string): u8[] {
     return b;
   }
   log.info("paper: no asset " + name);
-  return [];
+  []
 }
 
 function file_bytes(path: string): u8[] {
@@ -1069,7 +1069,7 @@ function file_bytes(path: string): u8[] {
     return b;
   }
   log.info("paper: no font file " + path);
-  return [];
+  []
 }
 
 // The fonts of the system for the weights of Paper.
@@ -1078,16 +1078,16 @@ function system_fonts(ctx: usize): face.Fonts {
   for w in face.weights() {
     found = found.append(fonts.find(ctx, face.FAMILY, w));
   }
-  return face.load(found, (path: string): u8[] => file_bytes(path));
+  face.load(found, (path: string): u8[] => file_bytes(path))
 }
 
 function window_size(window: usize): (i32, i32) {
   let w = android.Window { ptr: window };
-  return (w.width(), w.height());
+  (w.width(), w.height())
 }
 
 function device(ctx: usize, wall: u8[]): control.Device {
-  return control.Device {
+  control.Device {
     mono_ms: (): i64 => clock.monotonic_nanos() / 1000000i64,
     wall_ms: (): i64 => clock.unix_millis(),
     utc_offset_ms: (unix_ms: i64): i32 => android.utc_offset_ms(ctx, unix_ms),
@@ -1126,7 +1126,7 @@ function device(ctx: usize, wall: u8[]): control.Device {
     present: (own p: painter.Painter, passes: scene.Pass[], background: i32): painter.Painter => painter.present(p, passes, background),
     detach_gpu: (p: painter.Painter): painter.Painter => painter.detach(p),
     close_gpu: (p: painter.Painter): painter.Painter => painter.close(p),
-  };
+  }
 }
 
 function translucent(ctx: usize, on: bool): () {
@@ -1148,7 +1148,7 @@ function attach_gpu(p: painter.Painter, window: usize): painter.Painter {
   if !painter.attached(q) {
     log.error("paper: the window has no OpenGL ES 2 canvas");
   }
-  return q;
+  q
 }
 
 // The middle of the clock among `ns`, for the emulator check to tap, or "".
@@ -1158,7 +1158,7 @@ function clock_place(ns: scene.Node[]): string {
       return ", clock at " + (n.x + n.w / 2).to_string() + " " + (n.y + n.h / 2).to_string();
     }
   }
-  return "";
+  ""
 }
 
 // One step of the app, with a log line for each change that the emulator
@@ -1182,12 +1182,12 @@ function step(own s: control.App, e: android.Event): control.App {
     let listed = paper.find_package(t.installed, paper.OWN_PACKAGE).is_some();
     log.info("paper: apps " + t.installed.len().to_string() + ", Paper listed " + listed.to_string());
   }
-  return t;
+  t
 }
 
 function app_main(ctx: usize): usize {
   let first = control.with_density(control.new(device(ctx, asset_bytes(ctx, "wallpaper.jpg")), android.data_dir(ctx), system_fonts(ctx)), android.density(ctx));
   let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => step(s, e), (s: control.App): i32 => control.timeout(s, clock.monotonic_nanos() / 1000000i64));
   control.close(last);
-  return 0 as usize;
+  0 as usize
 }

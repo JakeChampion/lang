@@ -33,11 +33,11 @@ pub struct Fetch { start: (string, string, bool) => i64, state: (i64) => (i32, i
 
 // A page that cannot download.
 pub function no_fetch(): Fetch {
-  return Fetch { start: (address: string, name: string, wifi: bool): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): () => {} };
+  Fetch { start: (address: string, name: string, wifi: bool): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): () => {} }
 }
 
 function megabytes(bytes: i64): string {
-  return (bytes / 1000000i64).to_string();
+  (bytes / 1000000i64).to_string()
 }
 
 // Tells the system to delete the downloads `ids` and their files.
@@ -53,7 +53,7 @@ function free_at(dir: string): i64 {
   if let Ok(s) = filesystem.info(dir) {
     return s.blocks_avail * s.block_size;
   }
-  return -1i64;
+  -1i64
 }
 
 // The bytes that stay free after the model is on the phone.
@@ -68,12 +68,12 @@ pub function room_note(free: i64, size: i64): string {
   if free < 0i64 || free >= need {
     return "";
   }
-  return "The model needs " + tenths_of_gb(need) + " GB of free storage, and the phone has " + tenths_of_gb(free) + " GB. Delete some files, then tap the button again.";
+  "The model needs " + tenths_of_gb(need) + " GB of free storage, and the phone has " + tenths_of_gb(free) + " GB. Delete some files, then tap the button again."
 }
 
 function tenths_of_gb(bytes: i64): string {
   let tenths = bytes / 100000000i64;
-  return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
+  (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string()
 }
 
 // The bytes of the files of `m`.
@@ -82,7 +82,7 @@ pub function size_of(m: install.Manifest): i64 {
   for file in m.files {
     total += file.size;
   }
-  return total;
+  total
 }
 
 // A file to download: its address, and its name in the shared directory.
@@ -108,7 +108,7 @@ pub function begin(f: Fetch, shared: string, items: Item[], size: i64, wifi: boo
     }
     ids = ids.append(id);
   }
-  return Ok(ids);
+  Ok(ids)
 }
 
 // The state of a set of downloads: the bytes that came, or each file
@@ -132,7 +132,7 @@ pub function look(f: Fetch, ids: i64[]): State {
     }
     came += bytes;
   }
-  return if left > 0 { Came(came) } else { All };
+  if left > 0 { Came(came) } else { All }
 }
 
 // The time before the first estimate of the time that remains.
@@ -154,7 +154,7 @@ pub function progress_note(came: i64, total: i64, ns: i64, waits: bool): string 
     return part + ". Less than 1 minute remains.";
   }
   let minutes = (seconds + 59i64) / 60i64;
-  return part + (if minutes == 1i64 { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." });
+  part + (if minutes == 1i64 { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." })
 }
 
 // A download that the system has: the name of its model, the monotonic
@@ -168,7 +168,7 @@ pub function keep_coming(file: string, c: Coming): bool {
     return false;
   }
   let lines = [c.name, c.since.to_string(), c.wifi.to_string()].concat(c.ids.map((id: i64): string => id.to_string()));
-  return write_file(file, lines.join("\n")).is_ok();
+  write_file(file, lines.join("\n")).is_ok()
 }
 
 pub function forget_coming(file: string): () {
@@ -190,5 +190,5 @@ pub function coming(file: string): Coming {
     };
     ids = ids.append(id);
   }
-  return Coming { name: lines[0].to_owned(), since: lines[1].parse[i64]().unwrap_or(0i64), wifi: lines[2] == "true", ids: ids };
+  Coming { name: lines[0].to_owned(), since: lines[1].parse[i64]().unwrap_or(0i64), wifi: lines[2] == "true", ids: ids }
 }

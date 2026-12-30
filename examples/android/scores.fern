@@ -19,7 +19,7 @@ pub function ranked(scores: [i32], score: i32): i32[] {
   if !placed {
     out = out.append(score);
   }
-  return out.take(TABLE);
+  out.take(TABLE)
 }
 
 // The place of `score` in the table, from 0, or -1 when it is not there.
@@ -29,7 +29,7 @@ pub function rank(scores: [i32], score: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The text of the file of the table: one score on each line.
@@ -38,7 +38,7 @@ pub function scores_text(scores: [i32]): string {
   for s in scores {
     out += s.to_string() + "\n";
   }
-  return out;
+  out
 }
 
 function digits(line: string): Option[i32] {
@@ -53,7 +53,7 @@ function digits(line: string): Option[i32] {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return Some(n);
+  Some(n)
 }
 
 // The table in the text of its file. A line that is not a score is not in
@@ -65,5 +65,5 @@ pub function parse_scores(text: string): i32[] {
       out = ranked(out, n);
     }
   }
-  return out;
+  out
 }

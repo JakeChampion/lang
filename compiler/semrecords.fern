@@ -20,17 +20,17 @@ pub struct Records { list: Record[], names: util.NameIndex, start: Start }
 pub struct Start { id: i32, len: i32, checked: i32 }
 
 pub function own_start(): Start {
-  return Start { id: 0, len: 0, checked: 0 };
+  Start { id: 0, len: 0, checked: 0 }
 }
 
 pub function checked_together(records: Records, enums: Enums): bool {
-  return records.start.checked > 0 && records.start.checked == enums.start.checked;
+  records.start.checked > 0 && records.start.checked == enums.start.checked
 }
 
 // The place of the first entry that a pass must read, when it has read the
 // starts with the ids of `read`.
 pub function unread_from(read: i32[], start: Start): i32 {
-  return if start.id > 0 && util.has_i32(read, start.id) { start.len } else { 0 };
+  if start.id > 0 && util.has_i32(read, start.id) { start.len } else { 0 }
 }
 
 // `read` with the starts of `records` and of `enums`.
@@ -40,7 +40,7 @@ pub function with_read(own read: i32[], records: Records, enums: Enums): i32[] {
       read = read.append(id);
     }
   }
-  return read;
+  read
 }
 
 pub function records_of(list: Record[]): Records {
@@ -48,17 +48,17 @@ pub function records_of(list: Record[]): Records {
   for r in list {
     names = names.append(record_name(r));
   }
-  return Records { list: list, names: util.name_index(names), start: own_start() };
+  Records { list: list, names: util.name_index(names), start: own_start() }
 }
 
 // `records` with `r` at its end.
 pub function with_record(own records: Records, r: Record): Records {
-  return Records { list: records.list.append(r), names: records.names.added(record_name(r)), start: records.start };
+  Records { list: records.list.append(r), names: records.names.added(record_name(r)), start: records.start }
 }
 
 pub function no_records(): Records {
   let none: Record[] = [];
-  return records_of(none);
+  records_of(none)
 }
 
 pub struct Variant { name: string, fields: Field[] }
@@ -68,7 +68,7 @@ pub struct Variant { name: string, fields: Field[] }
 // to is a `str`. variants gives the variants of each enum that can lend, with
 // one name for a variant in each instance, and no variants for another enum.
 pub function lends_text(from: typeinfo.Type, to: typeinfo.Type, variants: (typeinfo.Type) => Variant[]): bool {
-  return !semtypes.equal(from, to) && parts_lend(from, to, variants, []);
+  !semtypes.equal(from, to) && parts_lend(from, to, variants, [])
 }
 
 // seen holds the pairs of enums that the walk compares, so a recursive enum
@@ -102,7 +102,7 @@ function parts_lend(a: typeinfo.Type, b: typeinfo.Type, variants: (typeinfo.Type
   if util.index_of_str(seen, pair) >= 0 {
     return true;
   }
-  return variants_lend(variants(a), variants(b), variants, seen.append(pair));
+  variants_lend(variants(a), variants(b), variants, seen.append(pair))
 }
 
 function all_parts_lend(a: typeinfo.Type[], b: typeinfo.Type[], variants: (typeinfo.Type) => Variant[], seen: string[]): bool {
@@ -114,7 +114,7 @@ function all_parts_lend(a: typeinfo.Type[], b: typeinfo.Type[], variants: (typei
       return false;
     }
   }
-  return true;
+  true
 }
 
 function variants_lend(a: Variant[], b: Variant[], variants: (typeinfo.Type) => Variant[], seen: string[]): bool {
@@ -126,7 +126,7 @@ function variants_lend(a: Variant[], b: Variant[], variants: (typeinfo.Type) => 
       return false;
     }
   }
-  return true;
+  true
 }
 
 function field_types_of(v: Variant): typeinfo.Type[] {
@@ -134,7 +134,7 @@ function field_types_of(v: Variant): typeinfo.Type[] {
   for f in v.fields {
     out = out.append(f.ty);
   }
-  return out;
+  out
 }
 
 // How the values of a union are laid out: as variants that the enum declares,
@@ -151,24 +151,24 @@ pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, vi
 pub struct Enums { list: Enum[], types: semtypes.TypeIndex, start: Start }
 
 pub function enums_of(list: Enum[]): Enums {
-  return Enums { list: list, types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() };
+  Enums { list: list, types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() }
 }
 
 pub function no_enums(): Enums {
-  return Enums { list: [], types: semtypes.no_types(), start: own_start() };
+  Enums { list: [], types: semtypes.no_types(), start: own_start() }
 }
 
 // `enums` with `e` at its end.
 pub function with_enum(own enums: Enums, e: Enum): Enums {
-  return Enums { list: enums.list.append(e), types: semtypes.with_type(enums.types, e.ty), start: enums.start };
+  Enums { list: enums.list.append(e), types: semtypes.with_type(enums.types, e.ty), start: enums.start }
 }
 
 pub function no_names(): util.NameIndex {
-  return util.name_index([]);
+  util.name_index([])
 }
 
 function indexed(e: Enum): bool {
-  return e.names.names.len() > 0;
+  e.names.names.len() > 0
 }
 
 pub function find(records: Records, ty: typeinfo.Type): i32 {
@@ -178,7 +178,7 @@ pub function find(records: Records, ty: typeinfo.Type): i32 {
   if let typeinfo.TypeEnv(env) = ty {
     return find_struct(records, typeinfo.env_name(env), ty);
   }
-  return -1;
+  -1
 }
 
 pub function name_of(t: typeinfo.Type): string {
@@ -188,14 +188,14 @@ pub function name_of(t: typeinfo.Type): string {
   if let typeinfo.TypeEnv(env) = t {
     return typeinfo.env_name(env);
   }
-  return "";
+  ""
 }
 
 pub function find_enum(enums: Enums, ty: typeinfo.Type): i32 {
   if let typeinfo.TypeUnion(_) = ty {
     return enums.types.find(ty);
   }
-  return -1;
+  -1
 }
 
 @inline
@@ -217,7 +217,7 @@ function find_struct(records: Records, name: string, ty: typeinfo.Type): i32 {
     }
     i = records.names.next[i];
   }
-  return -1;
+  -1
 }
 
 pub function find_variant(e: Enum, name: string): i32 {
@@ -229,7 +229,7 @@ pub function find_variant(e: Enum, name: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function resolved_all(types: typeinfo.Type[], records: Records, enums: Enums): bool {
@@ -238,7 +238,7 @@ function resolved_all(types: typeinfo.Type[], records: Records, enums: Enums): b
       return false;
     }
   }
-  return true;
+  true
 }
 
 function resolved(ty: typeinfo.Type, records: Records, enums: Enums): bool {
@@ -254,7 +254,7 @@ function resolved(ty: typeinfo.Type, records: Records, enums: Enums): bool {
   if let typeinfo.TypeUnion(u) = ty {
     return find_enum(enums, ty) >= 0 && resolved_all(u.args, records, enums);
   }
-  return resolved_structural(ty, records, enums);
+  resolved_structural(ty, records, enums)
 }
 
 function resolved_structural(ty: typeinfo.Type, records: Records, enums: Enums): bool {
@@ -270,7 +270,7 @@ function resolved_structural(ty: typeinfo.Type, records: Records, enums: Enums):
   if let typeinfo.TypeFunc(f) = ty {
     return resolved_all(f.param_types, records, enums) && resolved(f.ret_type, records, enums);
   }
-  return true;
+  true
 }
 
 function own_fields_error(fields: Field[], variant: bool): string {
@@ -288,7 +288,7 @@ function own_fields_error(fields: Field[], variant: bool): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function nested_error(fields: Field[], records: Records, enums: Enums): string {
@@ -297,7 +297,7 @@ function nested_error(fields: Field[], records: Records, enums: Enums): string {
       return "missing nested record schema";
     }
   }
-  return "";
+  ""
 }
 
 function identity_error(r: Record): string {
@@ -307,7 +307,7 @@ function identity_error(r: Record): string {
   if !typeinfo.has_fields(r.ty) {
     return "non-nominal record identity";
   }
-  return "";
+  ""
 }
 
 // The checks of a record that do not depend on the table that holds it.
@@ -316,11 +316,11 @@ pub function own_error(r: Record): string {
   if why != "" {
     return why;
   }
-  return own_fields_error(r.fields, false);
+  own_fields_error(r.fields, false)
 }
 
 pub function own_checked(r: Record): Record {
-  return Record { ...r, checked: own_error(r) == "" };
+  Record { ...r, checked: own_error(r) == "" }
 }
 
 function instance_error(a: Record, b: Record): string {
@@ -338,11 +338,11 @@ function instance_error(a: Record, b: Record): string {
       return "inconsistent record instance schema";
     }
   }
-  return "";
+  ""
 }
 
 pub function record_name(r: Record): string {
-  return name_of(r.ty);
+  name_of(r.ty)
 }
 
 function records_error(records: Records, enums: Enums, first: i32): string {
@@ -376,7 +376,7 @@ function records_error(records: Records, enums: Enums, first: i32): string {
       return why;
     }
   }
-  return "";
+  ""
 }
 
 pub function inhabited(v: Variant): bool {
@@ -385,7 +385,7 @@ pub function inhabited(v: Variant): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function variant_names(variants: Variant[]): util.NameIndex {
@@ -393,7 +393,7 @@ function variant_names(variants: Variant[]): util.NameIndex {
   for v in variants {
     names = names.append(v.name);
   }
-  return util.name_index(names);
+  util.name_index(names)
 }
 
 function own_variants_error(variants: Variant[], names: util.NameIndex): string {
@@ -409,7 +409,7 @@ function own_variants_error(variants: Variant[], names: util.NameIndex): string 
       return why;
     }
   }
-  return "";
+  ""
 }
 
 function enum_identity_error(e: Enum): string {
@@ -419,7 +419,7 @@ function enum_identity_error(e: Enum): string {
   if let typeinfo.TypeUnion(_) = e.ty {} else {
     return "non-union enum identity";
   }
-  return "";
+  ""
 }
 
 // The checks of an enum that do not depend on the table that holds it.
@@ -428,21 +428,21 @@ function own_enum_error(e: Enum, names: util.NameIndex): string {
   if why != "" {
     return why;
   }
-  return own_variants_error(e.variants, names);
+  own_variants_error(e.variants, names)
 }
 
 pub function own_checked_enum(e: Enum): Enum {
   let names = variant_names(e.variants);
-  return Enum { ...e, names: if own_enum_error(e, names) == "" { names } else { no_names() } };
+  Enum { ...e, names: if own_enum_error(e, names) == "" { names } else { no_names() } }
 }
 
 function layout_error(e: Enum, records: Records): string {
-  return match e.layout {
+  match e.layout {
     NoLayout => "unknown enum layout",
     OwnVariants => "",
     MemberStructs => members_layout_error(e, records),
     BuiltinSum => option_layout_error(e),
-  };
+  }
 }
 
 function members_layout_error(e: Enum, records: Records): string {
@@ -455,7 +455,7 @@ function members_layout_error(e: Enum, records: Records): string {
       return "inconsistent union member record";
     }
   }
-  return "";
+  ""
 }
 
 function option_layout_error(e: Enum): string {
@@ -475,7 +475,7 @@ function option_layout_error(e: Enum): string {
       return "builtin union payload arity";
     }
   }
-  return "";
+  ""
 }
 
 function same_fields(a: Field[], b: Field[]): bool {
@@ -487,7 +487,7 @@ function same_fields(a: Field[], b: Field[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function enums_error(records: Records, enums: Enums, first: i32): string {
@@ -520,7 +520,7 @@ function enums_error(records: Records, enums: Enums, first: i32): string {
       return why;
     }
   }
-  return "";
+  ""
 }
 
 pub function verify(records: Records, enums: Enums): string {
@@ -529,5 +529,5 @@ pub function verify(records: Records, enums: Enums): string {
   if why != "" {
     return why;
   }
-  return enums_error(records, enums, if both { enums.start.len } else { 0 });
+  enums_error(records, enums, if both { enums.start.len } else { 0 })
 }

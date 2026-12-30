@@ -16,7 +16,7 @@ pub struct Trail { samples: Sample[] }
 
 // A path that starts at `s`.
 pub function start(s: Sample): Trail {
-  return Trail { samples: [s] };
+  Trail { samples: [s] }
 }
 
 // The path with the place `s` at its end. A place that is not later than
@@ -26,12 +26,12 @@ pub function (t: Trail) add(s: Sample): Trail {
   if s.ns <= last.ns {
     return Trail { samples: t.samples.truncate(t.samples.len() - 1).append(Sample { ...s, ns: last.ns }) };
   }
-  return Trail { samples: t.samples.append(s) };
+  Trail { samples: t.samples.append(s) }
 }
 
 // The time of the last place of the path.
 pub function (t: Trail) end_ns(): i64 {
-  return t.samples[t.samples.len() - 1].ns;
+  t.samples[t.samples.len() - 1].ns
 }
 
 // The place of the finger at the time `ns`: on the line between the two
@@ -51,7 +51,7 @@ pub function (t: Trail) at(ns: i64): Sample {
     }
   }
   let last = t.samples[t.samples.len() - 1];
-  return Sample { ...last, ns: ns };
+  Sample { ...last, ns: ns }
 }
 
 // The estimate of the move of the finger uses the places of this time
@@ -61,7 +61,7 @@ const FIT_NS: i64 = 50000000i64;
 const FIT_PLACES: i32 = 12;
 
 function det3(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64): f64 {
-  return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
 }
 
 // The move after `lead` seconds of a finger that has the speed `v` for each
@@ -77,7 +77,7 @@ function reach(v: f64, c: f64, lead: f64): f64 {
   if lead >= stop {
     return v * stop / 2.0;
   }
-  return v * lead + c * lead * lead;
+  v * lead + c * lead * lead
 }
 
 // The move of the finger, across and up, in the `lead` seconds after the
@@ -139,7 +139,7 @@ pub function (t: Trail) ahead(lead: f64): (f64, f64) {
   let cx = det3(s0, s1, x0, s1, s2, x1, s2, s3, x2) / d;
   let vy = det3(s0, y0, s2, s1, y1, s3, s2, y2, s4) / d;
   let cy = det3(s0, s1, y0, s1, s2, y1, s2, s3, y2) / d;
-  return (reach(vx, cx, l), reach(vy, cy, l));
+  (reach(vx, cx, l), reach(vy, cy, l))
 }
 
 // The path with no place that a time from `ns` does not need. It keeps the
@@ -158,5 +158,5 @@ pub function (t: Trail) since(ns: i64): Trail {
   for i in from..t.samples.len() {
     out = out.append(t.samples[i]);
   }
-  return Trail { samples: out };
+  Trail { samples: out }
 }

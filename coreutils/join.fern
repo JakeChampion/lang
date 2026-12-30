@@ -7,55 +7,55 @@ import "./lib/locale";
 import "./lib/diagnostic";
 
 function opt_a(): i32 {
-  return 1;
+  1
 }
 
 function opt_e(): i32 {
-  return 2;
+  2
 }
 
 function opt_ignore(): i32 {
-  return 3;
+  3
 }
 
 function opt_j(): i32 {
-  return 4;
+  4
 }
 
 function opt_o(): i32 {
-  return 5;
+  5
 }
 
 function opt_t(): i32 {
-  return 6;
+  6
 }
 
 function opt_v(): i32 {
-  return 7;
+  7
 }
 
 function opt_1(): i32 {
-  return 8;
+  8
 }
 
 function opt_2(): i32 {
-  return 9;
+  9
 }
 
 function opt_check(): i32 {
-  return 10;
+  10
 }
 
 function opt_nocheck(): i32 {
-  return 11;
+  11
 }
 
 function opt_zero(): i32 {
-  return 12;
+  12
 }
 
 function opt_header(): i32 {
-  return 13;
+  13
 }
 
 function help_text(): string {
@@ -97,11 +97,11 @@ function help_text(): string {
   out += "Important: FILE1 and FILE2 must be sorted on the join fields.\n";
   out += "If the input is not sorted and some lines cannot be joined, a\n";
   out += "warning message will be given.\n";
-  return out;
+  out
 }
 
 function unset(): u64 {
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 function field_number(s: string): u64 {
@@ -113,7 +113,7 @@ function field_number(s: string): u64 {
     gnu.error("invalid field number: " + diagnostic.quote(s));
     exit(1);
   }
-  return r.0 - 1 as u64;
+  r.0 - 1 as u64
 }
 
 function file_number(s: string): i32 {
@@ -122,7 +122,7 @@ function file_number(s: string): i32 {
     gnu.error("invalid file number: " + gnu.quote(s));
     exit(1);
   }
-  return r.0 as i32;
+  r.0 as i32
 }
 
 struct Spec { file: i32, field: u64 }
@@ -130,25 +130,25 @@ struct Spec { file: i32, field: u64 }
 struct Opts { jf1: u64, jf2: u64, tab: i32, delimiter: u8[], decode_tab: bool, output_sep: string, eol: i32, filler: string, ignore_case: bool, pairs: bool, unpair1: bool, unpair2: bool, specs: Spec[], autofmt: bool, check: i32, header: bool, blanks: locale.Class, seps: u8[] }
 
 function check_default(): i32 {
-  return 0;
+  0
 }
 
 function check_on(): i32 {
-  return 1;
+  1
 }
 
 function check_off(): i32 {
-  return 2;
+  2
 }
 
 struct Line { text: u8[], lo: i32, hi: i32, k0: i32, k1: i32, nf: i32, s0: i32, e0: i32, s1: i32, e1: i32, s2: i32, e2: i32, s3: i32, e3: i32 }
 
 function blank_line(): Line {
-  return Line { text: [], lo: 0, hi: 0, k0: 0, k1: 0, nf: 0, s0: 0, e0: 0, s1: 0, e1: 0, s2: 0, e2: 0, s3: 0, e3: 0 };
+  Line { text: [], lo: 0, hi: 0, k0: 0, k1: 0, nf: 0, s0: 0, e0: 0, s1: 0, e1: 0, s2: 0, e2: 0, s3: 0, e3: 0 }
 }
 
 function inline_fields(): i32 {
-  return 4;
+  4
 }
 
 function field_start(l: Line, n: i32): i32 {
@@ -161,7 +161,7 @@ function field_start(l: Line, n: i32): i32 {
   if n == 2 {
     return l.s2;
   }
-  return l.s3;
+  l.s3
 }
 
 function field_end(l: Line, n: i32): i32 {
@@ -174,11 +174,11 @@ function field_end(l: Line, n: i32): i32 {
   if n == 2 {
     return l.e2;
   }
-  return l.e3;
+  l.e3
 }
 
 function nfields(l: Line): u64 {
-  return l.nf as u64;
+  l.nf as u64
 }
 
 // Mark ASCII separators, the record terminator, and any byte that needs
@@ -196,7 +196,7 @@ function sep_table(eol: i32, blanks: locale.Class): u8[] {
     }
   }
   t = t.with(10, 1u8);
-  return t.with(eol, 1u8);
+  t.with(eol, 1u8)
 }
 
 function skip_field_run(text: u8[], start: i32, hi: i32, o: Opts, separators: bool): i32 {
@@ -221,14 +221,14 @@ function skip_field_run(text: u8[], start: i32, hi: i32, o: Opts, separators: bo
     }
     i += width;
   }
-  return i;
+  i
 }
 
 function next_tab(text: u8[], from: i32, hi: i32, o: Opts): i32 {
   if o.decode_tab {
     return bre.utf8_delimiter(text, from, hi, o.delimiter);
   }
-  return __memchr_bytes(text, o.tab, from);
+  __memchr_bytes(text, o.tab, from)
 }
 
 function make_line(text: u8[], lo: i32, hi: i32, o: Opts, jf: u64): Line {
@@ -312,18 +312,18 @@ function make_line(text: u8[], lo: i32, hi: i32, o: Opts, jf: u64): Line {
       }
     }
   }
-  return Line { text: text, lo: lo, hi: hi, k0: k0, k1: k1, nf: n, s0: s0, e0: e0, s1: s1, e1: e1, s2: s2, e2: e2, s3: s3, e3: e3 };
+  Line { text: text, lo: lo, hi: hi, k0: k0, k1: k1, nf: n, s0: s0, e0: e0, s1: s1, e1: e1, s2: s2, e2: e2, s3: s3, e3: e3 }
 }
 
 function fold(c: i32): i32 {
   if c >= 65 && c <= 90 {
     return c + 32;
   }
-  return c;
+  c
 }
 
 function keycmp(a: Line, b: Line, ic: bool): i32 {
-  return range_cmp(a.text, a.k0, a.k1, b.text, b.k0, b.k1, ic);
+  range_cmp(a.text, a.k0, a.k1, b.text, b.k0, b.k1, ic)
 }
 
 function range_cmp(at: u8[], a0: i32, a1: i32, bt: u8[], b0: i32, b1: i32, ic: bool): i32 {
@@ -360,13 +360,13 @@ function range_cmp(at: u8[], a0: i32, a1: i32, bt: u8[], b0: i32, b1: i32, ic: b
   if la < lb {
     return -1;
   }
-  return 1;
+  1
 }
 
 struct In { r: Reader, is_stdin: bool, buf: u8[], pos: i32, eof: bool, name: string, no: u64, hasprev: bool, warned: bool, which: i32, have: bool, line: Line, msg: u8[] }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 struct Run { unpairable: bool, disorder: bool }
@@ -375,7 +375,7 @@ function needs_order_check(inp: In, o: Opts, unpairable: bool): bool {
   if o.check == check_off() || inp.warned {
     return false;
   }
-  return o.check == check_on() || unpairable;
+  o.check == check_on() || unpairable
 }
 
 function report(inp: In, o: Opts, run: Run, w: io_buffered.BufWriter): (In, Run, io_buffered.BufWriter) {
@@ -383,7 +383,7 @@ function report(inp: In, o: Opts, run: Run, w: io_buffered.BufWriter): (In, Run,
   if o.check == check_on() {
     exit(1);
   }
-  return (In { ...inp, warned: true, msg: [] }, Run { ...run, disorder: true }, out);
+  (In { ...inp, warned: true, msg: [] }, Run { ...run, disorder: true }, out)
 }
 
 function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter): In {
@@ -459,7 +459,7 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
     msg = buf_take_bytes(h);
     buf_free(h);
   }
-  return In { ...cur, pos: npos, no: cur.no + 1 as u64, hasprev: true, have: true, line: l, msg: msg };
+  In { ...cur, pos: npos, no: cur.no + 1 as u64, hasprev: true, have: true, line: l, msg: msg }
 }
 
 function push_range_or_filler(h: usize, l: Line, f0: i32, f1: i32, o: Opts): () {
@@ -685,27 +685,27 @@ function die_spec(what: string, item: string): () {
 struct Tok { text: string, kind: i32 }
 
 function tok_file(): i32 {
-  return 0;
+  0
 }
 
 function tok_ospec(): i32 {
-  return 4;
+  4
 }
 
 function tok_field1(): i32 {
-  return 5;
+  5
 }
 
 function tok_field2(): i32 {
-  return 6;
+  6
 }
 
 function tok_field_both(): i32 {
-  return 7;
+  7
 }
 
 function tok_auto(): i32 {
-  return 8;
+  8
 }
 
 struct Scan { o: Opts, toks: Tok[], nfiles: i32, pending: i32 }
@@ -715,7 +715,7 @@ function set_field_1(o: Opts, v: u64): Opts {
     gnu.error("incompatible join fields " + o.jf1.to_string() + ", " + v.to_string());
     exit(1);
   }
-  return Opts { ...o, jf1: v };
+  Opts { ...o, jf1: v }
 }
 
 function set_field_2(o: Opts, v: u64): Opts {
@@ -723,14 +723,14 @@ function set_field_2(o: Opts, v: u64): Opts {
     gnu.error("incompatible join fields " + o.jf2.to_string() + ", " + v.to_string());
     exit(1);
   }
-  return Opts { ...o, jf2: v };
+  Opts { ...o, jf2: v }
 }
 
 function take_operand(s: Scan, name: string): Scan {
   if s.nfiles == 2 {
     gnu.die_usage("extra operand " + gnu.quote(name), 1);
   }
-  return Scan { ...s, toks: s.toks.append(Tok { text: name, kind: 0 }), nfiles: s.nfiles + 1 };
+  Scan { ...s, toks: s.toks.append(Tok { text: name, kind: 0 }), nfiles: s.nfiles + 1 }
 }
 
 pub function main(): i32 {
@@ -1109,7 +1109,7 @@ pub function main(): i32 {
     return 1;
   }
   gnu.finish(w);
-  return 0;
+  0
 }
 
 function set_tab(o: Opts, arg: string): Opts {
@@ -1124,7 +1124,7 @@ function set_tab(o: Opts, arg: string): Opts {
     gnu.error("incompatible tabs");
     exit(1);
   }
-  return Opts { ...o, tab: bytes[0] as i32, delimiter: bytes, decode_tab: decode, output_sep: if arg == "" { o.output_sep } else { delimiter } };
+  Opts { ...o, tab: bytes[0] as i32, delimiter: bytes, decode_tab: decode, output_sep: if arg == "" { o.output_sep } else { delimiter } }
 }
 
 function glued(argv: string[], g: gnu.Getopt, value: string): bool {
@@ -1132,7 +1132,7 @@ function glued(argv: string[], g: gnu.Getopt, value: string): bool {
   if i < 0 || i >= argv.len() {
     return false;
   }
-  return argv[i] == "-j" + value;
+  argv[i] == "-j" + value
 }
 
 function open_input(path: string, which: i32): In {
@@ -1149,5 +1149,5 @@ function open_input(path: string, which: i32): In {
       exit(1);
     }
   }
-  return In { r: stdin(), is_stdin: true, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] };
+  In { r: stdin(), is_stdin: true, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] }
 }

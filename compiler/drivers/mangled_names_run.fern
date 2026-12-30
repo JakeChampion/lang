@@ -5,7 +5,7 @@ function flag(b: bool): string {
   if b {
     return "yes";
   }
-  return "no";
+  "no"
 }
 
 function main(): i32 {
@@ -31,5 +31,5 @@ function main(): i32 {
       + " no-head=" + util.unqualified(name, "") + "\n";
   }
   write(out);
-  return 0;
+  0
 }

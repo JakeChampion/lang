@@ -37,7 +37,7 @@ function unescape(s: string): string {
       i = end;
     }
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -68,5 +68,5 @@ function main(): i32 {
   } else {
     write(line);
   }
-  return 0;
+  0
 }

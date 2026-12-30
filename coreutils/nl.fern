@@ -6,47 +6,47 @@ import "./lib/gnu";
 import "./lib/bre";
 
 function opt_header(): i32 {
-  return 1;
+  1
 }
 
 function opt_body(): i32 {
-  return 2;
+  2
 }
 
 function opt_footer(): i32 {
-  return 3;
+  3
 }
 
 function opt_start(): i32 {
-  return 4;
+  4
 }
 
 function opt_incr(): i32 {
-  return 5;
+  5
 }
 
 function opt_norenumber(): i32 {
-  return 6;
+  6
 }
 
 function opt_join(): i32 {
-  return 7;
+  7
 }
 
 function opt_sep(): i32 {
-  return 8;
+  8
 }
 
 function opt_width(): i32 {
-  return 9;
+  9
 }
 
 function opt_format(): i32 {
-  return 10;
+  10
 }
 
 function opt_delim(): i32 {
-  return 11;
+  11
 }
 
 function help_text(): string {
@@ -91,29 +91,29 @@ function help_text(): string {
   out += "  ln     left justified, no leading zeros\n";
   out += "  rn     right justified, no leading zeros\n";
   out += "  rz     right justified, leading zeros\n";
-  return out;
+  out
 }
 
 function style_all(): i32 {
-  return 0;
+  0
 }
 
 function style_nonempty(): i32 {
-  return 1;
+  1
 }
 
 function style_none(): i32 {
-  return 2;
+  2
 }
 
 function style_regex(): i32 {
-  return 3;
+  3
 }
 
 struct Style { kind: i32, re: bre.Bre }
 
 function empty_style(kind: i32): Style {
-  return Style { kind: kind, re: bre.bre_compile("") };
+  Style { kind: kind, re: bre.bre_compile("") }
 }
 
 function parse_style(arg: string, what: string): Style {
@@ -139,19 +139,19 @@ function parse_style(arg: string, what: string): Style {
     return Style { kind: style_regex(), re: re };
   }
   gnu.die_usage("invalid " + what + " numbering style: " + gnu.quote(arg), 1);
-  return empty_style(style_none());
+  empty_style(style_none())
 }
 
 function fmt_ln(): i32 {
-  return 0;
+  0
 }
 
 function fmt_rn(): i32 {
-  return 1;
+  1
 }
 
 function fmt_rz(): i32 {
-  return 2;
+  2
 }
 
 function parse_imax(s: string): (i64, i32) {
@@ -210,7 +210,7 @@ function parse_imax(s: string): (i64, i32) {
     }
     return (0 as i64 - mag as i64, 0);
   }
-  return (mag as i64, 0);
+  (mag as i64, 0)
 }
 
 function number_option(value: string, what: string, min: i64, max: i64, min_range: bool, max_quiet: bool): i64 {
@@ -239,7 +239,7 @@ function number_option(value: string, what: string, min: i64, max: i64, min_rang
   }
   gnu.error("invalid " + what + ": " + gnu.quote(value) + ": " + gnu.eoverflow_text());
   exit(1);
-  return out;
+  out
 }
 
 struct Opts {
@@ -263,7 +263,7 @@ struct Opts {
 function with_pads(o: Opts): Opts {
   let blank = " ".repeat(o.width + o.sep.len());
   let pad = if o.fmt == fmt_rz() { "0".repeat(o.width) } else if blank.len() >= o.width { blank } else { " ".repeat(o.width) };
-  return Opts { ...o, pad: pad, blank: blank };
+  Opts { ...o, pad: pad, blank: blank }
 }
 
 function push_lineno(h: usize, n: i64, o: Opts): () {
@@ -303,15 +303,15 @@ function push_lineno(h: usize, n: i64, o: Opts): () {
 struct State { section: i32, line_no: i64, blanks: i64, over: bool, status: i32 }
 
 function section_header(): i32 {
-  return 0;
+  0
 }
 
 function section_body(): i32 {
-  return 1;
+  1
 }
 
 function section_footer(): i32 {
-  return 2;
+  2
 }
 
 function kind_of(s: State, o: Opts): i32 {
@@ -321,7 +321,7 @@ function kind_of(s: State, o: Opts): i32 {
   if s.section == section_footer() {
     return o.footer.kind;
   }
-  return o.body.kind;
+  o.body.kind
 }
 
 function check_section(buf: u8[], lo: i32, hi: i32, o: Opts): i32 {
@@ -341,12 +341,12 @@ function check_section(buf: u8[], lo: i32, hi: i32, o: Opts): i32 {
   if span_is(buf, lo, hi, o.del1) {
     return section_footer();
   }
-  return -1;
+  -1
 }
 
 function span_is(buf: u8[], lo: i32, hi: i32, s: u8[]): bool {
   let n = hi - lo;
-  return n == s.len() && __mismatch_bytes(buf, lo, s, 0, n) == n;
+  n == s.len() && __mismatch_bytes(buf, lo, s, 0, n) == n
 }
 
 function numbered(buf: u8[], lo: i32, hi: i32, st: State, sty: Style, o: Opts): (bool, i64) {
@@ -369,7 +369,7 @@ function numbered(buf: u8[], lo: i32, hi: i32, st: State, sty: Style, o: Opts): 
   if run == o.join_blank {
     return (true, 0 as i64);
   }
-  return (false, run);
+  (false, run)
 }
 
 function numbered_here(buf: u8[], lo: i32, hi: i32, st: State, o: Opts): (bool, i64) {
@@ -379,7 +379,7 @@ function numbered_here(buf: u8[], lo: i32, hi: i32, st: State, o: Opts): (bool, 
   if st.section == section_footer() {
     return numbered(buf, lo, hi, st, o.footer, o);
   }
-  return numbered(buf, lo, hi, st, o.body, o);
+  numbered(buf, lo, hi, st, o.body, o)
 }
 
 struct Emit { st: State, w: io_buffered.BufWriter }
@@ -423,14 +423,14 @@ function proc_line(buf: u8[], lo: i32, hi: i32, st0: State, o: Opts, w0: io_buff
       st = State { ...st, over: true };
     }
   }
-  return Emit { st: st, w: w };
+  Emit { st: st, w: w }
 }
 
 function fast_style(kind: i32, o: Opts): bool {
   if kind == style_all() {
     return o.join_blank <= 1 as i64;
   }
-  return true;
+  true
 }
 
 function matches_here(buf: u8[], lo: i32, hi: i32, st: State, o: Opts): bool {
@@ -440,7 +440,7 @@ function matches_here(buf: u8[], lo: i32, hi: i32, st: State, o: Opts): bool {
   if st.section == section_footer() {
     return o.footer.re.search_range_bytes(buf, lo, hi);
   }
-  return o.body.re.search_range_bytes(buf, lo, hi);
+  o.body.re.search_range_bytes(buf, lo, hi)
 }
 
 struct Field { q: i64, head: string, tail: string }
@@ -457,7 +457,7 @@ function field_for(q: i64, o: Opts): Field {
   if o.fmt == fmt_rz() {
     return Field { q: q, head: slice_unchecked(o.pad, 0, need) + digits, tail: o.sep };
   }
-  return Field { q: q, head: slice_unchecked(o.pad, 0, need) + digits, tail: o.sep };
+  Field { q: q, head: slice_unchecked(o.pad, 0, need) + digits, tail: o.sep }
 }
 
 function next_line_no(n: i64, incr: i64): (bool, i64) {
@@ -517,11 +517,11 @@ function fast_lines(buf: u8[], pos0: i32, st: State, o: Opts, w0: io_buffered.Bu
     buf_push_bytes_range(h, buf, pos, j + 1);
     pos = j + 1;
   }
-  return (pos, State { ...st, line_no: line_no, blanks: 0 as i64 }, gnu.settle(w));
+  (pos, State { ...st, line_no: line_no, blanks: 0 as i64 }, gnu.settle(w))
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function proc_reader(r: Reader, name: string, st0: State, o: Opts, w0: io_buffered.BufWriter): Emit {
@@ -616,7 +616,7 @@ function delimiters(cc: string): (u8[], u8[], u8[]) {
   if d.len() == 1 {
     d += ":";
   }
-  return (d.bytes(), (d + d).bytes(), (d + d + d).bytes());
+  (d.bytes(), (d + d).bytes(), (d + d + d).bytes())
 }
 
 pub function main(): i32 {
@@ -698,5 +698,5 @@ pub function main(): i32 {
     i += 1;
   }
   gnu.finish(w);
-  return st.status;
+  st.status
 }

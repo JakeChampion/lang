@@ -13,7 +13,7 @@ pub function font_of(data: string): Option[truetype.Font] {
   if let Ok(b) = base64.decode(data) {
     return truetype.parse(b);
   }
-  return None;
+  None
 }
 
 // The fonts of the tests. The family `plain` has the plain font: at 20
@@ -28,12 +28,12 @@ pub function fonts(): page.Fonts {
   let Some(rich) = font_of(typeset_vectors.rich_font()) else {
     return f;
   };
-  return f.add("plain", 400, false, plain).add("rich", 400, false, rich).named("serif", "plain");
+  f.add("plain", 400, false, plain).add("rich", 400, false, rich).named("serif", "plain")
 }
 
 // A length in units as CSS pixels, with two decimal places at most.
 pub function px(v: i32): string {
-  return ((v as f64 / 64.0 * 100.0).round() / 100.0).to_string();
+  ((v as f64 / 64.0 * 100.0).round() / 100.0).to_string()
 }
 
 // The pages of `p`. A page is a list of rows. A row is its block and its
@@ -48,7 +48,7 @@ pub function shown(p: page.Pages): string {
     }
     out += "}";
   }
-  return out;
+  out
 }
 
 // The glyphs of the row `row` of all the rows: the font and the place of
@@ -61,7 +61,7 @@ pub function inked(s: page.Shaped, p: page.Pages, row: i32): string {
     let name = if i.glyphs[k] < 0 { "#" + (-1 - i.glyphs[k]).to_string() + "@" } else if i.faces[k] < 0 { "?" } else if s.faces[i.faces[k]].shaper.font.units_per_em == 1000 { "p" } else { "r" };
     out += (if i.runs[k] < 0 { "m" } else { "" }) + name + px(i.xs[k]) + "," + px(i.ys[k]) + " ";
   }
-  return out;
+  out
 }
 
 // "" when `page_at` of the place of each page gives that page.
@@ -71,7 +71,7 @@ pub function wrong_places(s: page.Shaped, p: page.Pages): string {
       return "the place of the page " + k.to_string() + " is on the page " + s.page_at(p, s.place(p, k)).to_string();
     }
   }
-  return "";
+  ""
 }
 
 // All that a program reads of `s`: the pages, and the glyphs and the
@@ -89,12 +89,12 @@ pub function everything(s: page.Shaped): string {
   for k in 0..s.widths.len() {
     out += px(s.widths[k]) + "x" + px(s.heights[k]) + " ";
   }
-  return out;
+  out
 }
 
 function same_lengths(p: page.Pages): bool {
   let n = p.block.len();
-  return p.line.len() == n && p.x.len() == n && p.y.len() == n && p.width.len() == n && p.height.len() == n && p.base.len() == n;
+  p.line.len() == n && p.x.len() == n && p.y.len() == n && p.width.len() == n && p.height.len() == n && p.base.len() == n
 }
 
 // "" when the lists of `p` have the same length and the pages have all
@@ -111,7 +111,7 @@ function wrong_lists(p: page.Pages): string {
       return "a page ends before its start";
     }
   }
-  return "";
+  ""
 }
 
 // Is the row `k` of `p` a row of a block and a line that are there?
@@ -120,7 +120,7 @@ function is_there(s: page.Shaped, p: page.Pages, k: i32): bool {
   if b < 0 || b >= s.source.blocks.len() || p.line[k] < -1 {
     return false;
   }
-  return p.line[k] < 0 || p.first[b] + p.line[k] < p.lines.len();
+  p.line[k] < 0 || p.first[b] + p.line[k] < p.lines.len()
 }
 
 // "" when the row `k` of `p` comes after the row before it: the next
@@ -132,7 +132,7 @@ function wrong_order(s: page.Shaped, p: page.Pages, k: i32): string {
   if k == 0 || p.block[k - 1] < p.block[k] {
     return if p.line[k] <= 0 { "" } else { "a block does not start with its first line" };
   }
-  return if p.block[k - 1] == p.block[k] && p.line[k] == p.line[k - 1] + 1 && p.line[k] > 0 { "" } else { "the rows are not in order" };
+  if p.block[k - 1] == p.block[k] && p.line[k] == p.line[k - 1] + 1 && p.line[k] > 0 { "" } else { "the rows are not in order" }
 }
 
 // "" when each row of `p` is on its page: only the first row of a page
@@ -152,7 +152,7 @@ function wrong_rows(s: page.Shaped, p: page.Pages): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // Are the face, the run and the picture of the glyph `k` of `i` there?
@@ -160,7 +160,7 @@ function glyph_is_there(s: page.Shaped, i: page.Ink, k: i32): bool {
   if i.faces[k] < -1 || i.faces[k] >= s.faces.len() || i.runs[k] < -1 || i.runs[k] >= s.source.runs.len() {
     return false;
   }
-  return i.glyphs[k] >= 0 || -1 - i.glyphs[k] < s.source.pictures.len();
+  i.glyphs[k] >= 0 || -1 - i.glyphs[k] < s.source.pictures.len()
 }
 
 // "" when each glyph of the row `row` of `p` has a face, a run and a
@@ -177,7 +177,7 @@ function wrong_ink_of(s: page.Shaped, p: page.Pages, row: i32): string {
       return "a part of a row ends before its start";
     }
   }
-  return "";
+  ""
 }
 
 function wrong_ink(s: page.Shaped, p: page.Pages): string {
@@ -187,7 +187,7 @@ function wrong_ink(s: page.Shaped, p: page.Pages): string {
       return ink;
     }
   }
-  return "";
+  ""
 }
 
 // "" when `s` and its pages hold: the rows are in order and on their
@@ -204,5 +204,5 @@ pub function wrong(s: page.Shaped): string {
     return rows;
   }
   let ink = wrong_ink(s, p);
-  return if ink != "" { ink } else { wrong_places(s, p) };
+  if ink != "" { ink } else { wrong_places(s, p) }
 }

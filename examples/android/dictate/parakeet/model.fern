@@ -25,17 +25,17 @@ pub struct Model { sizes: Sizes, weights: safetensors.Tensors, mixers: Mixer[] }
 const EPS: f32 = 0.00001f32;
 
 function told[T](r: Result[T, tensor.Error]): Result[T, string] {
-  return match r {
+  match r {
     Ok(value) => Ok(value),
     Err(e) => Err(e.message()),
-  };
+  }
 }
 
 function found(all: safetensors.Tensors, name: string): Result[tensor.Tensor, string] {
-  return match all.find(name) {
+  match all.find(name) {
     Some(t) => Ok(t),
     None => Err("no tensor " + name),
-  };
+  }
 }
 
 // The sizes of the model with the tensors `all`.
@@ -55,12 +55,12 @@ function sizes_of(all: safetensors.Tensors): Result[Sizes, string] {
     layers += 1;
   }
   let channels = first.shape[0];
-  return Ok(Sizes { bands: front.shape[1] / channels * 8, channels: channels, hidden: front.shape[0], heads: bias.shape[0], layers: layers, taps: conv.shape[2], inner: words.shape[1], blank: words.shape[0] - 1, steps: head.shape[0] - words.shape[0] });
+  Ok(Sizes { bands: front.shape[1] / channels * 8, channels: channels, hidden: front.shape[0], heads: bias.shape[0], layers: layers, taps: conv.shape[2], inner: words.shape[1], blank: words.shape[0] - 1, steps: head.shape[0] - words.shape[0] })
 }
 
 // A convolution of one tap as a matrix.
 function flat(t: tensor.Tensor): tensor.Tensor {
-  return tensor.Tensor { ...t, shape: t.shape.slice(0, 2) };
+  tensor.Tensor { ...t, shape: t.shape.slice(0, 2) }
 }
 
 function mixer(all: safetensors.Tensors, layer: i32): Result[Mixer, string] {
@@ -84,7 +84,7 @@ function mixer(all: safetensors.Tensors, layer: i32): Result[Mixer, string] {
     gain = gain.append(g);
     offset = offset.append(shift[c] - mean[c] * g);
   }
-  return Ok(Mixer { wide: flat(found(all, at + "pointwise_conv1.weight")?), back: flat(found(all, at + "pointwise_conv2.weight")?), taps: taps, gain: gain, offset: offset });
+  Ok(Mixer { wide: flat(found(all, at + "pointwise_conv1.weight")?), back: flat(found(all, at + "pointwise_conv2.weight")?), taps: taps, gain: gain, offset: offset })
 }
 
 // The model with the tensors `all`.
@@ -94,7 +94,7 @@ pub function built(all: safetensors.Tensors): Result[Model, string] {
   for layer in 0..sizes.layers {
     mixers = mixers.append(mixer(all, layer)?);
   }
-  return Ok(Model { sizes: sizes, weights: all, mixers: mixers });
+  Ok(Model { sizes: sizes, weights: all, mixers: mixers })
 }
 
 // Parts of the names of the GGUF file of the model, each with the part of
@@ -115,7 +115,7 @@ function name_of(name: string): string {
       return name.replace(NAMES[2 * i], NAMES[2 * i + 1]);
     }
   }
-  return name;
+  name
 }
 
 // The model of the GGUF file at `path`, whose matrices have 8 bits for a
@@ -131,11 +131,11 @@ pub function open(path: string): Result[Model, string] {
   for (name, place) in all.places.entries() {
     places = places.insert(name_of(name), place);
   }
-  return built(safetensors.Tensors { places: places, tensors: all.tensors });
+  built(safetensors.Tensors { places: places, tensors: all.tensors })
 }
 
 function (m: Model) tensor(name: string): Result[tensor.Tensor, string] {
-  return found(m.weights, name);
+  found(m.weights, name)
 }
 
 // `count` rows `x` through the matrix `name`, and its bias when it has one.
@@ -144,11 +144,11 @@ function (m: Model) through(name: string, x: [f32], count: i32): Result[f32[], s
     Some(t) => t.data,
     None => [],
   };
-  return told(tensor.linear(x, count, m.tensor(name + ".weight")?, bias));
+  told(tensor.linear(x, count, m.tensor(name + ".weight")?, bias))
 }
 
 function (m: Model) normal(name: string, x: [f32]): Result[f32[], string] {
-  return told(tensor.layer_norm(x, m.sizes.hidden, m.tensor(name + ".weight")?.data, m.tensor(name + ".bias")?.data, EPS));
+  told(tensor.layer_norm(x, m.sizes.hidden, m.tensor(name + ".weight")?.data, m.tensor(name + ".bias")?.data, EPS))
 }
 
 function relu(own x: f32[]): f32[] {
@@ -157,12 +157,12 @@ function relu(own x: f32[]): f32[] {
       x = x.with(i, 0.0f32);
     }
   }
-  return x;
+  x
 }
 
 // The places of a picture after a convolution of 3 taps with a step of 2.
 function halved(n: i32): i32 {
-  return (n + 1) / 2;
+  (n + 1) / 2
 }
 
 // The first convolution: `channels` values for each second frame of `x`
@@ -182,7 +182,7 @@ function (m: Model) first(x: [f32], frames: i32): Result[f32[], string] {
       }
     }
   }
-  return Ok(relu(told(tensor.linear(taken, high * wide, tensor.of([s.channels, 9], w.data), m.tensor("encoder.subsampling.layers.0.bias")?.data))?));
+  Ok(relu(told(tensor.linear(taken, high * wide, tensor.of([s.channels, 9], w.data), m.tensor("encoder.subsampling.layers.0.bias")?.data))?))
 }
 
 // A convolution with a step of 2 that keeps the channels apart, and then
@@ -215,7 +215,7 @@ function (m: Model) next(x: [f32], frames: i32, bands: i32, apart: string, after
     }
   }
   let mixed = tensor.of([c, c], m.tensor("encoder.subsampling.layers." + after + ".weight")?.data);
-  return Ok(relu(told(tensor.linear(out, high * wide, mixed, m.tensor("encoder.subsampling.layers." + after + ".bias")?.data))?));
+  Ok(relu(told(tensor.linear(out, high * wide, mixed, m.tensor("encoder.subsampling.layers." + after + ".bias")?.data))?))
 }
 
 // `out` with the products of `count` values of `x` and of `w` added from
@@ -230,7 +230,7 @@ function with_products(own out: f32[], to: i32, x: [f32], at: i32, w: [f32], fro
     out = out.with(to + i, out[to + i] + x[at + i] * w[from + i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The rows of the encoder before its first layer, for the `frames` rows
@@ -252,12 +252,12 @@ pub function (m: Model) fronted(x: [f32], frames: i32): Result[f32[], string] {
       }
     }
   }
-  return m.through("encoder.subsampling.linear", turned, f3);
+  m.through("encoder.subsampling.linear", turned, f3)
 }
 
 // The number of rows of the encoder for `frames` frames of the sound.
 pub function rows_of(frames: i32): i32 {
-  return halved(halved(halved(frames)));
+  halved(halved(halved(frames)))
 }
 
 // The sines and the cosines of the distances from `count - 1` to
@@ -272,7 +272,7 @@ function (m: Model) distances(count: i32): f32[] {
       out = out.with(row * hidden + 2 * i, turn.sin() as f32).with(row * hidden + 2 * i + 1, turn.cos() as f32);
     }
   }
-  return out;
+  out
 }
 
 // `x` with half of each value of `more` added.
@@ -280,12 +280,12 @@ function plus_half(own x: f32[], more: f32[]): Result[f32[], string] {
   for i in 0..more.len() {
     more = more.with(i, more[i] * 0.5f32);
   }
-  return told(tensor.add(x, more));
+  told(tensor.add(x, more))
 }
 
 function (m: Model) forward(at: string, x: [f32], count: i32): Result[f32[], string] {
   let wide = m.through(at + ".linear1", x, count)?;
-  return m.through(at + ".linear2", tensor.silus(wide), count);
+  m.through(at + ".linear2", tensor.silus(wide), count)
 }
 
 // What the first part of a layer gives: its rows, and the queries, the
@@ -299,7 +299,7 @@ function (m: Model) asked(layer: i32, own x: f32[], count: i32): Result[Asked, s
   let more = m.forward(at + "feed_forward1", m.normal(at + "norm_feed_forward1", x)?, count)?;
   let rows = plus_half(x, more)?;
   let a = m.normal(at + "norm_self_att", rows)?;
-  return Ok(Asked { rows: rows, q: m.through(at + "self_attn.q_proj", a, count)?, k: m.through(at + "self_attn.k_proj", a, count)?, v: m.through(at + "self_attn.v_proj", a, count)? });
+  Ok(Asked { rows: rows, q: m.through(at + "self_attn.q_proj", a, count)?, k: m.through(at + "self_attn.k_proj", a, count)?, v: m.through(at + "self_attn.v_proj", a, count)? })
 }
 
 // The values of `t` in memory. A matrix of a file has none there.
@@ -308,7 +308,7 @@ function values(t: tensor.Tensor): f32[] {
   for i in 0..t.count() {
     out = out.append(t.at(i));
   }
-  return out;
+  out
 }
 
 // The rows `q` of queries with the values `bias` of each head added.
@@ -317,7 +317,7 @@ function biased(q: [f32], bias: f32[], scale: f32): f32[] {
   for i in 0..q.len() {
     out = out.with(i, (q[i] + bias[i % bias.len()]) * scale);
   }
-  return out;
+  out
 }
 
 // The attention of the `count` queries `q` to as many keys. `k` and `v`
@@ -350,7 +350,7 @@ function (m: Model) attention(layer: i32, q: [f32], k: [f32], v: [f32], far: [f3
       }
     }
   }
-  return m.through(at + "o_proj", out, count);
+  m.through(at + "o_proj", out, count)
 }
 
 // What the second part of a layer gives: its rows, and the input of its
@@ -371,7 +371,7 @@ function (m: Model) mixed(layer: i32, own x: f32[], q: [f32], k: [f32], v: [f32]
       open = open.with(row * hidden + i, both[2 * row * hidden + i] * gate);
     }
   }
-  return Ok(Mixed { rows: after, open: open });
+  Ok(Mixed { rows: after, open: open })
 }
 
 // The last part of the layer `layer` for the `count` rows `x`: the
@@ -394,7 +394,7 @@ function (m: Model) ended(layer: i32, own x: f32[], open: [f32], count: i32): Re
   }
   let after = told(tensor.add(x, told(tensor.linear(tensor.silus(out), count, mix.back, []))?))?;
   let more = m.forward(at + "feed_forward2", m.normal(at + "norm_feed_forward2", after)?, count)?;
-  return m.normal(at + "norm_out", plus_half(after, more)?);
+  m.normal(at + "norm_out", plus_half(after, more)?)
 }
 
 // The keys of the distances between `count` rows for the layer `layer`,
@@ -403,7 +403,7 @@ function (m: Model) far_keys(layer: i32, distances: [f32], count: i32): Result[f
   let s = m.sizes;
   let span = 2 * count - 1;
   let made = m.through("encoder.layers." + layer.to_string() + ".self_attn.relative_k_proj", distances, span)?;
-  return Ok(tensor.by_head(__alloc_f32(made.len()), 0, span, 0, made, span, s.heads, s.hidden / s.heads));
+  Ok(tensor.by_head(__alloc_f32(made.len()), 0, span, 0, made, span, s.heads, s.hidden / s.heads))
 }
 
 // The rows that the layer `layer` gives for the `count` rows `x`.
@@ -414,7 +414,7 @@ function (m: Model) layer(layer: i32, own x: f32[], count: i32, distances: [f32]
   let k = tensor.by_head(__alloc_f32(a.k.len()), 0, count, 0, a.k, count, s.heads, dim);
   let v = tensor.by_head(__alloc_f32(a.v.len()), 0, count, 0, a.v, count, s.heads, dim);
   let b = m.mixed(layer, a.rows, a.q, k, v, m.far_keys(layer, distances, count)?, count)?;
-  return m.ended(layer, b.rows, b.open, count);
+  m.ended(layer, b.rows, b.open, count)
 }
 
 // The `count` rows after the last layer of the encoder, for the rows that
@@ -424,7 +424,7 @@ pub function (m: Model) layers(own rows: f32[], count: i32): Result[f32[], strin
   for layer in 0..m.sizes.layers {
     rows = m.layer(layer, rows, count, distances)?;
   }
-  return Ok(rows);
+  Ok(rows)
 }
 
 // The state of the decoder after a token: what each of its layers keeps,
@@ -432,7 +432,7 @@ pub function (m: Model) layers(own rows: f32[], count: i32): Result[f32[], strin
 struct State { short: f32[][], long: f32[][], row: f32[] }
 
 function sigmoid(x: f32): f32 {
-  return 1.0f32 / (1.0f32 + (-x).exp());
+  1.0f32 / (1.0f32 + (-x).exp())
 }
 
 // The state `d` after the token `token`.
@@ -457,7 +457,7 @@ function (m: Model) heard(own d: State, token: i32): Result[State, string] {
     d = State { ...d, short: d.short.with(layer, short), long: d.long.with(layer, long) };
   }
   let row = m.through("decoder.decoder_projector", x, 1)?;
-  return Ok(State { ...d, row: row });
+  Ok(State { ...d, row: row })
 }
 
 function (m: Model) silent(): Result[State, string] {
@@ -466,7 +466,7 @@ function (m: Model) silent(): Result[State, string] {
   while m.weights.find("decoder.lstm.bias_hh_l" + d.short.len().to_string()).is_some() {
     d = State { ...d, short: d.short.append(__alloc_f32(m.sizes.inner)), long: d.long.append(__alloc_f32(m.sizes.inner)) };
   }
-  return m.heard(d, m.sizes.blank);
+  m.heard(d, m.sizes.blank)
 }
 
 // The most tokens that the decoder gives for one row of the encoder.
@@ -499,5 +499,5 @@ pub function (m: Model) tokens(rows: [f32], count: i32): Result[i32[], string] {
     }
     at += go;
   }
-  return Ok(out);
+  Ok(out)
 }

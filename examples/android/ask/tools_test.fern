@@ -16,14 +16,14 @@ function used(text: string): string {
   if calls.len() == 0 {
     return "no call";
   }
-  return match tools.use_of(calls[0]) {
+  match tools.use_of(calls[0]) {
     Some(u) => u.name + ":" + u.text + ":" + tools.label(u),
     None => "no use",
-  };
+  }
 }
 
 function call_of(name: string, arguments: string): string {
-  return "<tool_call>\n{\"name\": \"" + name + "\", \"arguments\": {" + arguments + "}}\n</tool_call>";
+  "<tool_call>\n{\"name\": \"" + name + "\", \"arguments\": {" + arguments + "}}\n</tool_call>"
 }
 
 function test_uses(): test.TestOutcome {
@@ -42,7 +42,7 @@ function test_uses(): test.TestOutcome {
     used("An answer."),
   ];
   let want = ["web_search:fern news:Searched the web: fern news", "get_weather:Paris:Got the weather: Paris", "calculate:17 * 23:Calculated: 17 * 23", "get_time::Read the clock", "convert_units:350 F to C:Converted: 350 F to C", "convert_units:2.5 kg to pounds:Converted: 2.5 kg to pounds", "no use", "no use", "no use", "no use", "no use", "no call"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The sources of a search are the results with a link that the model
@@ -59,7 +59,7 @@ function test_sources(): test.TestOutcome {
   }
   let failed = tools.searched(None);
   let got = [links.join(","), o.text.starts_with("1. T0 (s.example)\nText.").to_string(), o.text.ends_with("5. T4 (s.example)\nText.").to_string(), failed.text, failed.sources.len().to_string()];
-  return test.assert_eq(got.join("|"), "T0=https://s.example/0,T2=https://s.example/2,T3=https://s.example/3,T4=https://s.example/4|true|true|" + websearch.FAILED + "|0");
+  test.assert_eq(got.join("|"), "T0=https://s.example/0,T2=https://s.example/2,T3=https://s.example/3,T4=https://s.example/4|true|true|" + websearch.FAILED + "|0")
 }
 
 // The link of a question, and the text that the model gets with it.
@@ -72,20 +72,20 @@ function test_links(): test.TestOutcome {
   let failed = tools.page_read("https://a.example/b", None);
   got = got.concat([talk.heard("Q?", ""), talk.heard("Q?", read.text), read.sources[0].link, failed.text, failed.sources.len().to_string(), tools.label(tools.Use { name: tools.READ, text: "https://a.example/b", about: "" })]);
   let want = ["https://a.example/b?c=1", "http://a.example/x", "none", "https://b.example/long/path", "Q?", "Q?\n\nThe page https://a.example/b has this text:\nText.", "https://a.example/b", "The app could not read the page https://a.example/b. Tell the person that.", "0", "Read the page: https://a.example/b"];
-  return test.assert_eq(got.join("|"), want.join("|"));
+  test.assert_eq(got.join("|"), want.join("|"))
 }
 
 // The calculator and the clock need no network.
 function test_run(): test.TestOutcome {
   let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240", about: "" }).text, tools.run(tools.Use { name: tools.CONVERT, text: "350 F to C", about: "" }).text, tools.run(tools.Use { name: tools.TIME, text: "", about: "" }).text.starts_with("The local time is ").to_string()];
-  return test.assert_eq(got.join("|"), "15% of 240 = 36|350 fahrenheit = 176.6666667 celsius|true");
+  test.assert_eq(got.join("|"), "15% of 240 = 36|350 fahrenheit = 176.6666667 celsius|true")
 }
 
 function test_the_date_and_the_clock(): test.TestOutcome {
   let at = time.timestamp_from_unix_millis(1798218300000i64);
   let got = [agenda.day(time.date_of(2026, 12, 5)), tools.time_in(tz.utc_zone(), at), tools.time_in(tz.fixed_zone(19800, "IST"), at), tools.offset(-12600), tools.offset(0)];
   let want = ["Saturday, 5 December 2026", "The local time is 17:05 on Friday, 25 December 2026. The time zone is UTC (UTC+00:00).", "The local time is 22:35 on Friday, 25 December 2026. The time zone is IST (UTC+05:30).", "UTC-03:30", "UTC+00:00"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The prompt has the date, the functions, and when to call each.
@@ -96,7 +96,7 @@ function test_the_prompt(): test.TestOutcome {
   for part in ["</tools>", "<|im_end|>\n<|im_start|>system\nToday is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.<|im_end|>\n<|im_start|>user\nQ?", "You are a helpful assistant. You do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"convert_units\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
     got = got.append(prompt.contains(part).to_string());
   }
-  return test.assert_eq(got.join(" ") + " " + tools.list(tools.Off, false).len().to_string(), "true true true true true true true true true true 12");
+  test.assert_eq(got.join(" ") + " " + tools.list(tools.Off, false).len().to_string(), "true true true true true true true true true true 12")
 }
 
 // The start that each prompt has: a new day, a name, a fact more and a
@@ -117,7 +117,7 @@ function test_the_fixed_start(): test.TestOutcome {
     got = got.append(start.contains(part).to_string());
   }
   got = got.append(talk.fixed(talk.form(false, "", 0i64)).len().to_string());
-  return test.assert_eq(got.join(" "), "true true true true true true true true false false 0");
+  test.assert_eq(got.join(" "), "true true true true true true true true false false 0")
 }
 
 // The memory: a fact goes in one time, the oldest fact goes when there
@@ -143,7 +143,7 @@ function test_memory(): test.TestOutcome {
     off.contains("Is vegetarian").to_string(), off.contains("save_fact").to_string(),
     tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(tools.Empty, false).len().to_string(),
   ];
-  return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|13");
+  test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|13")
 }
 
 function noted_as(who: tools.Person, u: tools.Use): string {
@@ -154,7 +154,7 @@ function noted_as(who: tools.Person, u: tools.Use): string {
     Some(c) => tools.undone(n.who, c).facts.join(";"),
     None => "no change",
   };
-  return n.line + " / " + n.who.facts.join(";") + " / " + back;
+  n.line + " / " + n.who.facts.join(";") + " / " + back
 }
 
 // The change and the delete of a fact: the name of the fact in other
@@ -202,15 +202,15 @@ function test_corrections(): test.TestOutcome {
     "truetruetrue",
     "falsefalse",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function step(n: talk.Next): string {
-  return match n {
+  match n {
     talk.Answer(text) => text,
     talk.Use(u) => "use " + u.name + " " + u.text,
     talk.Continue(text) => "continue " + text,
-  };
+  }
 }
 
 // A text that stops in its thoughts continues with the thoughts closed.
@@ -230,7 +230,7 @@ function test_answer(): test.TestOutcome {
   let once = talk.used(none, call, "1. A result", 1);
   let twice = talk.used(once, call, "2. A result", talk.USES);
   let last = talk.prompt(form, [], "Q?", once).contains(talk.LAST_USE).to_string() + talk.prompt(form, [], "Q?", twice).contains("2. A result\n\n" + talk.LAST_USE + "\n</tool_response>").to_string();
-  return test.assert_eq(got.append(last).join("|"), "Paris.|continue <think>\nIt is Paris.\n</think>\n\n|It is Paris.|" + talk.NO_ANSWER + "|I must search.|use web_search fern|It is Paris.|I know it.|falsetrue");
+  test.assert_eq(got.append(last).join("|"), "Paris.|continue <think>\nIt is Paris.\n</think>\n\n|It is Paris.|" + talk.NO_ANSWER + "|I must search.|use web_search fern|It is Paris.|I know it.|falsetrue")
 }
 
 // The model thinks after a search and after a page, and not after the
@@ -238,7 +238,7 @@ function test_answer(): test.TestOutcome {
 function test_after(): test.TestOutcome {
   let form = talk.form(true, "", 0i64);
   let on = [tools.SEARCH, tools.READ, tools.WEATHER, tools.CALCULATE, tools.CONVERT, tools.TIME, tools.REMEMBER].map((name: string): string => form.after(name).thinks.to_string());
-  return test.assert_eq(on.join(" ") + " " + form.thinking(false).after(tools.SEARCH).thinks.to_string(), "true true false false false false false false");
+  test.assert_eq(on.join(" ") + " " + form.thinking(false).after(tools.SEARCH).thinks.to_string(), "true true false false false false false false")
 }
 
 // The summary of the older turns: the prompt that asks for it, the half
@@ -262,7 +262,7 @@ function test_summary(): test.TestOutcome {
     without.contains(talk.SUMMARY_HEAD).to_string(),
     talk.estimate(turns, "123456").to_string(),
   ];
-  return test.assert_eq(got.join("|"), "1 0 0|true|true|false|true|true|false|false|21");
+  test.assert_eq(got.join("|"), "1 0 0|true|true|false|true|true|false|false|21")
 }
 
 function test_nexts(): test.TestOutcome {
@@ -275,7 +275,7 @@ function test_nexts(): test.TestOutcome {
     talk.nexts("").len().to_string(),
   ];
   let want = ["What about tomorrow?|Is it cold in winter?", "What is a fern?|Where do ferns grow?", "How old are ferns?", "0", "0", "0"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The words that end a conversation by voice, the words of the voice
@@ -287,7 +287,7 @@ function test_voice_words(): test.TestOutcome {
     talk.echo("the capital", "**Paris** is the capital.").to_string() + talk.echo("Capital is", "Paris is the capital.").to_string() + talk.echo("", "Paris").to_string() + talk.echo("paris is the capital of", "Paris is the capital.").to_string(),
     talk.said_end(text, 0, false).to_string() + " " + talk.said_end(text, 46, false).to_string() + " " + talk.said_end(text, 46, true).to_string() + " " + talk.said_end("One\nTwo", 0, false).to_string() + " " + talk.said_end("Version 1.5 is", 0, false).to_string() + " " + talk.said_end("", 0, true).to_string(),
   ];
-  return test.assert_eq(got.join("\n"), ["truetruefalsefalse", "truefalsefalsefalse", "46 46 " + text.len().to_string() + " 4 0 0"].join("\n"));
+  test.assert_eq(got.join("\n"), ["truetruefalsefalse", "truefalsefalsefalse", "46 46 " + text.len().to_string() + " 4 0 0"].join("\n"))
 }
 
 function main(): i32 {
@@ -306,5 +306,5 @@ function main(): i32 {
   r = r.it("the next questions in a text of the model", test_nexts);
   r = r.it("the words of a conversation by voice", test_voice_words);
   r = r.it("the thoughts after a result", test_after);
-  return r.finish();
+  r.finish()
 }

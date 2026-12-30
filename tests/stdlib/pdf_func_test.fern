@@ -11,17 +11,17 @@ import "std/test";
 // A file whose object 3 is `first`. `more` has the objects after it.
 function file_of(first: string, more: string): string {
   let head = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n";
-  return head + "3 0 obj\n" + first + "\nendobj\n" + more + "trailer\n<< /Root 1 0 R >>\n";
+  head + "3 0 obj\n" + first + "\nendobj\n" + more + "trailer\n<< /Root 1 0 R >>\n"
 }
 
 // A stream with the keys `keys` and the bytes of `data`.
 function stream(keys: string, data: string): string {
-  return "<< " + keys + " /Length " + data.len().to_string() + " >>\nstream\n" + data + "\nendstream";
+  "<< " + keys + " /Length " + data.len().to_string() + " >>\nstream\n" + data + "\nendstream"
 }
 
 // The object `number` with the body `body`.
 function object(number: i32, body: string): string {
-  return number.to_string() + " 0 obj\n" + body + "\nendobj\n";
+  number.to_string() + " 0 obj\n" + body + "\nendobj\n"
 }
 
 // The function of the object 3 of `file`, and the budget that stays from
@@ -30,14 +30,14 @@ function read_in(file: string, budget: i64): (Option[func.Function], i64) {
   if let Ok(d) = read.open(file.bytes()) {
     return func.function_of(d, pdf.Ref(3), budget);
   }
-  return (None, -2i64);
+  (None, -2i64)
 }
 
 // The function of the object 3 of a file with that object and the
 // objects `more`.
 function loaded(first: string, more: string): Option[func.Function] {
   let (f, _) = read_in(file_of(first, more), 1000000i64);
-  return f;
+  f
 }
 
 // The numbers `out` with four decimal places at most.
@@ -46,7 +46,7 @@ function shown(out: [f64]): string {
   for k in 0..out.len() {
     text += (if k > 0 { " " } else { "" }) + out[k].round_to(4).to_string();
   }
-  return text;
+  text
 }
 
 // The outputs of the function `f` for the inputs `x`, or `none`.
@@ -54,12 +54,12 @@ function values(f: Option[func.Function], x: f64[]): string {
   if let Some(g) = f {
     return shown(g.eval(x));
   }
-  return "none";
+  "none"
 }
 
 // The outputs of a function of type 2 with the keys `keys`.
 function power(keys: string, x: f64): string {
-  return values(loaded("<< /FunctionType 2 " + keys + " >>", ""), [x]);
+  values(loaded("<< /FunctionType 2 " + keys + " >>", ""), [x])
 }
 
 function test_exponential(): test.TestOutcome {
@@ -78,13 +78,13 @@ function test_exponential(): test.TestOutcome {
     power("/Domain [0 1 0 1] /N 1", 0.5),
     power("/N 1", 0.5),
   ];
-  return test.assert_eq_array(got, ["0.75 0 0.25", "0.25", "1", "0", "0.5", "0.5", "90", "0.2", "0.5 0.5", "none", "none"]);
+  test.assert_eq_array(got, ["0.75 0 0.25", "0.25", "1", "0", "0.5", "0.5", "90", "0.2", "0.5 0.5", "none", "none"])
 }
 
 // The outputs of a function of type 0 with the keys `keys` and the
 // samples `hex`, which are hexadecimal digits.
 function table(keys: string, hex: string, x: f64[]): string {
-  return values(loaded(stream("/FunctionType 0 /Filter /ASCIIHexDecode " + keys, hex + ">"), ""), x);
+  values(loaded(stream("/FunctionType 0 /Filter /ASCIIHexDecode " + keys, hex + ">"), ""), x)
 }
 
 function test_sampled(): test.TestOutcome {
@@ -119,12 +119,12 @@ function test_sampled(): test.TestOutcome {
     table("/Domain [0 1 0 1] /Range [0 255] /BitsPerSample 8 /Size [3 2]", "004080c0ff20", [0.75, 0.5]),
     table("/Domain [0 1 0 1] /Range [0 1] /BitsPerSample 8 /Size [70000 70000]", "00ff", [0.5, 0.5]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "0.25", "0.75", "0.75", "0.5", "1", "0.5",
     "0.5", "0.25", "0", "0.625", "0.2", "1",
     "0 0.2 0.4", "1 0.8 0.6", "0.5 0.5 0.5", "0.2", "0.5", "5",
     "0", "192", "32", "119.75", "none",
-  ]);
+  ])
 }
 
 // Each count of bits gives the same two samples: the least value and the
@@ -147,7 +147,7 @@ function test_sample_bits(): test.TestOutcome {
     table("/Domain [0 1] /Range [0 1] /Size [2 2] /BitsPerSample 8", "00ff00ff", [0.25]),
     table("/Domain [0 1] /Size [2] /BitsPerSample 8", "00ff", [0.25]),
   ];
-  return test.assert_eq_array(got, ["0.25", "0.25", "0.25", "0.25", "0.25", "0.25", "0.25", "2048", "none", "none", "none", "none", "none"]);
+  test.assert_eq_array(got, ["0.25", "0.25", "0.25", "0.25", "0.25", "0.25", "0.25", "2048", "none", "none", "none", "none", "none"])
 }
 
 // The outputs of a function of type 3 with the keys `keys`. The object 4
@@ -156,7 +156,7 @@ function chain(keys: string, x: f64): string {
   let up = object(4, "<< /FunctionType 2 /Domain [0 1] /N 1 >>");
   let down = object(5, "<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>");
   let wide = object(6, "<< /FunctionType 2 /Domain [0 1] /C0 [1 1] /C1 [0 0] /N 1 >>");
-  return values(loaded("<< /FunctionType 3 /Domain [0 1] " + keys + " >>", up + down + wide), [x]);
+  values(loaded("<< /FunctionType 3 /Domain [0 1] " + keys + " >>", up + down + wide), [x])
 }
 
 function test_stitching(): test.TestOutcome {
@@ -180,7 +180,7 @@ function test_stitching(): test.TestOutcome {
     chain("/Functions [4 0 R 6 0 R] /Bounds [0.5] /Encode [0 1 0 1]", 0.25),
     chain("/Functions [4 0 R 7 0 R] /Bounds [0.5] /Encode [0 1 0 1]", 0.25),
   ];
-  return test.assert_eq_array(got, ["0.5", "0.5", "1", "0", "1", "0.5", "0.5", "0.5", "0.75", "0.25", "0.5", "4", "none", "none", "none", "none", "none"]);
+  test.assert_eq_array(got, ["0.5", "0.5", "1", "0", "1", "0.5", "0.5", "0.5", "0.75", "0.25", "0.5", "4", "none", "none", "none", "none", "none"])
 }
 
 // The object 3 of a file in which each function of type 3 has the next
@@ -193,7 +193,7 @@ function tree(): string {
     more += object(n, "<< /FunctionType 3 /Domain [0 1] /Functions [" + part + part + part + part + keys);
   }
   let top = "<< /FunctionType 3 /Domain [0 1] /Functions [4 0 R 4 0 R 4 0 R 4 0 R" + keys;
-  return file_of(top, more + object(8, "<< /FunctionType 2 /Domain [0 1] /C0 [7] /C1 [7] /N 1 >>"));
+  file_of(top, more + object(8, "<< /FunctionType 2 /Domain [0 1] /C0 [7] /C1 [7] /N 1 >>"))
 }
 
 // A function of type 3 in itself is not a function, and a small budget
@@ -220,7 +220,7 @@ function test_depth(): test.TestOutcome {
     values(some, [0.5]),
     (left < 0i64).to_string(),
   ];
-  return test.assert_eq_array(got, ["7", "none", "none", "7", "none", "true"]);
+  test.assert_eq_array(got, ["7", "none", "none", "7", "none", "true"])
 }
 
 // The outputs of the program `text` for the inputs `x`. Each input is
@@ -235,7 +235,7 @@ function program(text: string, x: f64[], outputs: i32): string {
   for k in 0..outputs {
     range += "-10000 10000 ";
   }
-  return values(loaded(stream("/FunctionType 4 /Domain [" + domain + "] /Range [" + range + "]", text), ""), x);
+  values(loaded(stream("/FunctionType 4 /Domain [" + domain + "] /Range [" + range + "]", text), ""), x)
 }
 
 function test_arithmetic(): test.TestOutcome {
@@ -259,14 +259,14 @@ function test_arithmetic(): test.TestOutcome {
     program("{ div }", [3.0, 0.0], 1), program("{ idiv }", [3.0, 0.0], 1), program("{ mod }", [3.0, 0.0], 1),
     program("{ idiv }", [7.0, -1.0], 1), program("{ mod }", [7.0, -1.0], 1),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "7", "-1", "12", "0.75", "3", "-3", "1", "-1", "-3", "3",
     "4", "-3", "3", "-4", "4", "-3", "2", "3", "-3", "-3", "3.5",
     "4", "0", "0.5", "0.5",
     "45", "0", "90", "270", "135", "0",
     "3", "1024", "0", "2.3026", "2", "0", "0",
     "0", "0", "0", "-7", "0",
-  ]);
+  ])
 }
 
 function test_logic(): test.TestOutcome {
@@ -290,13 +290,13 @@ function test_logic(): test.TestOutcome {
     program("{ dup 50 gt { dup 75 gt { pop 3 } { pop 2 } ifelse } { pop 1 } ifelse }", [90.0], 1),
     program("{dup 0 lt{neg}if}", [-2.0], 1),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1", "0", "1", "1", "0", "1", "1", "0", "1", "0",
     "1", "0", "1", "0", "-6", "0",
     "8", "14", "6", "1", "0", "0", "0",
     "8", "4", "-4", "0", "-1", "8",
     "3", "2", "3", "6", "1", "2", "3", "2",
-  ]);
+  ])
 }
 
 function test_stack(): test.TestOutcome {
@@ -314,11 +314,11 @@ function test_stack(): test.TestOutcome {
     // Inputs outside the domain.
     program("{ add }", [500.0, -500.0], 1), program("{ 200 mul }", [100.0], 1),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1 2", "2 1", "7 7", "1 2 3 2 3", "1 2 3", "1 2 3 1", "1 2 3 3",
     "3 1 2", "2 3 1", "3 4 1 2", "3 4 1 2", "1 3 2", "1 2 3",
     "2 3", "0.5 -1.5 2 100 0.25 -0.25 3", "1", "0", "10000",
-  ]);
+  ])
 }
 
 // `count` choices, each in the block of the choice before it. The
@@ -331,7 +331,7 @@ function nested(count: i32): string {
   for k in 0..count {
     text += "} if ";
   }
-  return text + "}";
+  text + "}"
 }
 
 // 101 numbers, which is one more than the stack holds.
@@ -340,7 +340,7 @@ function many(): string {
   for k in 0..101 {
     text += "1 ";
   }
-  return text + "}";
+  text + "}"
 }
 
 // A program that the module does not read gives no function. A program
@@ -363,13 +363,13 @@ function test_bad_programs(): test.TestOutcome {
     // 65536 steps, and then one more step.
     program("{ " + "abs ".repeat(65536) + "}", [5.0], 1), program("{ " + "abs ".repeat(65537) + "}", [5.0], 1),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "none", "none", "none", "none", "none", "none", "none", "none", "none", "none", "none", "none", "none",
     "5", "none",
     "0", "0", "0", "0 0", "0",
     "0", "0", "0", "0", "0", "0", "0", "1", "0", "0",
     "none", "none", "5", "none",
-  ]);
+  ])
 }
 
 // The read of a function: objects that are not functions, the counts of
@@ -412,9 +412,9 @@ function test_read(): test.TestOutcome {
     values(loaded(plain, ""), [f64.NAN]),
     (direct == Some(1i64)).to_string(),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "0.5", "true", "none", "-1", "none", "2 3", "none", "none", "none", "none", "none", "none", "none", "1", "0", "true",
-  ]);
+  ])
 }
 
 // The steps of the function of the object 3, or -1.
@@ -422,7 +422,7 @@ function steps(first: string, more: string): i64 {
   if let Some(f) = loaded(first, more) {
     return f.steps();
   }
-  return -1i64;
+  -1i64
 }
 
 // `steps` gives more for a function with more work.
@@ -434,12 +434,12 @@ function test_steps(): test.TestOutcome {
     steps(stream("/FunctionType 0 /Filter /ASCIIHexDecode /Domain [0 1 0 1] /Range [0 1 0 1 0 1] /BitsPerSample 8 /Size [2 2]", "000000000000000000000000>"), ""),
     steps(stream("/FunctionType 4 /Domain [0 1] /Range [0 1]", "{ dup mul 1 exch sub }"), ""),
   ];
-  return test.assert_eq_array(got, [3i64, 4i64, 12i64, 6i64]);
+  test.assert_eq_array(got, [3i64, 4i64, 12i64, 6i64])
 }
 
 // The next number of a sequence that has no pattern.
 function next(seed: i32): i32 {
-  return seed * 1103515245 + 12345 & 2147483647;
+  seed * 1103515245 + 12345 & 2147483647
 }
 
 const WORDS: string[] = [
@@ -468,7 +468,7 @@ function test_random_programs(): test.TestOutcome {
       }
     }
   }
-  return test.assert_gt(read_count, 100);
+  test.assert_gt(read_count, 100)
 }
 
 function main(): i32 {
@@ -485,5 +485,5 @@ function main(): i32 {
   r = r.it("the read of a function", test_read);
   r = r.it("the steps of a function", test_steps);
   r = r.it("programs of words in no order", test_random_programs);
-  return r.finish();
+  r.finish()
 }

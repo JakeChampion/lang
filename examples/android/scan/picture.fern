@@ -10,11 +10,11 @@ import "./rules";
 pub const LONG: i32 = 640;
 
 function no_image(): draw.Image {
-  return draw.Image { width: 0, height: 0, pixels: [] };
+  draw.Image { width: 0, height: 0, pixels: [] }
 }
 
 function clamped(v: i32): u8 {
-  return v.max(0).min(255) as u8;
+  v.max(0).min(255) as u8
 }
 
 // The frame at the place `f`, as an image of `f.w` by `f.h` pixels. `y` has
@@ -42,7 +42,7 @@ pub function image(f: rules.Fit, y: u8[], u: u8[], v: u8[]): draw.Image {
       px = px.with(to + 3, 255u8);
     }
   }
-  return draw.Image { width: f.w, height: f.h, pixels: px };
+  draw.Image { width: f.w, height: f.h, pixels: px }
 }
 
 // `px` with a square of `thick` by `thick` pixels in `color`, with its
@@ -59,7 +59,7 @@ function dot(own px: u8[], w: i32, h: i32, cx: i32, cy: i32, thick: i32, color: 
       px = px.with(at + 3, 255u8);
     }
   }
-  return px;
+  px
 }
 
 // The part of the range from `t0` to `t1` where `a + d * t` is from `low`
@@ -70,7 +70,7 @@ function clip(t0: f64, t1: f64, a: f64, d: f64, low: f64, high: f64): (f64, f64)
   }
   let ta = (low - a) / d;
   let tb = (high - a) / d;
-  return (t0.max(ta.min(tb)), t1.min(ta.max(tb)));
+  (t0.max(ta.min(tb)), t1.min(ta.max(tb)))
 }
 
 // `img` with a closed line through `points`, `thick` pixels wide, in the
@@ -95,7 +95,7 @@ pub function outlined(own img: draw.Image, points: (f64, f64)[], thick: i32, col
       }
     }
   }
-  return draw.Image { width: w, height: h, pixels: px };
+  draw.Image { width: w, height: h, pixels: px }
 }
 
 // `img` with a square mark at each of `points`: `size` pixels in the opaque
@@ -110,5 +110,5 @@ pub function marked(own img: draw.Image, points: [(f64, f64)], size: i32, color:
     let cy = y.round() as i32;
     px = dot(dot(px, w, h, cx, cy, size + 4, draw.rgb(255, 255, 255)), w, h, cx, cy, size, color);
   }
-  return draw.Image { width: w, height: h, pixels: px };
+  draw.Image { width: w, height: h, pixels: px }
 }

@@ -27,5 +27,5 @@ function __fern_udp_connect(fd: i32, addr: i32[], port: i32): i32 {
     __raw_store8(sa, at + k, __raw_load_ptr(ap, k + 1) as i32);
     k = k + 1;
   }
-  return __syscall3(98, fd as i64, sa as i64, salen as i64) as i32;
+  __syscall3(98, fd as i64, sa as i64, salen as i64) as i32
 }

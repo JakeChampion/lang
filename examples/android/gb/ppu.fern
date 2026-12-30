@@ -31,14 +31,14 @@ const DRAW: i32 = 3;
 
 // The shade of the colour `index` in the palette `palette`.
 function shade(palette: i32, index: i32): i32 {
-  return palette >> index * 2 & 3;
+  palette >> index * 2 & 3
 }
 
 // The pixel of the colour `index` of the palette `palette` of the colour
 // model: from 0 to 7 for the background, and from 8 for the objects.
 function colored(g: mem.Gb, palette: i32, index: i32): i32 {
   let at = mem.PALETTES + palette * 8 + index * 2;
-  return mem.COLOR_PIXEL | mem.peek(g, at) | (mem.peek(g, at + 1) & 0x7F) << 8;
+  mem.COLOR_PIXEL | mem.peek(g, at) | (mem.peek(g, at + 1) & 0x7F) << 8
 }
 
 // The colour from 0 to 3 of the pixel at `x` and `y` of the tile `tile`
@@ -50,7 +50,7 @@ function tile_pixel(g: mem.Gb, tile: i32, low: bool, bank: i32, x: i32, y: i32):
     at += 0x1000;
   }
   let bit = 7 - x;
-  return mem.peek(g, at) >> bit & 1 | (mem.peek(g, at + 1) >> bit & 1) << 1;
+  mem.peek(g, at) >> bit & 1 | (mem.peek(g, at + 1) >> bit & 1) << 1
 }
 
 // The colour of the pixel at `x` and `y` of the map of tiles at `map`. On
@@ -66,7 +66,7 @@ function map_pixel(g: mem.Gb, map: i32, low: bool, x: i32, y: i32): i32 {
   let attr = mem.peek(g, cell + 0x2000);
   let tx = if (attr & 0x20) != 0 { 7 - (x & 7) } else { x & 7 };
   let ty = if (attr & 0x40) != 0 { 7 - (y & 7) } else { y & 7 };
-  return tile_pixel(g, tile, low, (attr & 0x08) * 0x400, tx, ty) | attr << 8;
+  tile_pixel(g, tile, low, (attr & 0x08) * 0x400, tx, ty) | attr << 8
 }
 
 // The pixel of the display for the value `cell` of `map_pixel`.
@@ -74,7 +74,7 @@ function map_color(g: mem.Gb, color: bool, cell: i32): i32 {
   if color {
     return colored(g, cell >> 8 & 7, cell & 3);
   }
-  return shade(mem.io(g, 0x47), cell & 3);
+  shade(mem.io(g, 0x47), cell & 3)
 }
 
 // The offset in the memory of the display of the map of tiles that the
@@ -83,7 +83,7 @@ function map_at(bit: i32): i32 {
   if bit != 0 {
     return 0x1C00;
   }
-  return 0x1800;
+  0x1800
 }
 
 // The pixel of the left side of the window on this line, or the width of
@@ -98,7 +98,7 @@ function window_left(g: mem.Gb, to: i32): i32 {
   if to > left {
     mem.set(g, mem.WINDOW_SHOWN, 1);
   }
-  return left;
+  left
 }
 
 // Draws the background and the window of the line `ly` from the pixel
@@ -344,5 +344,5 @@ pub function control(g: mem.Gb, v: i32): () {
 // The register STAT: its mode, and the bit that tells that LY is LYC.
 pub function stat(g: mem.Gb): i32 {
   let same = if mem.io(g, LY) == mem.io(g, LYC) { 4 } else { 0 };
-  return mem.io(g, STAT) & 0x78 | 0x80 | same | mem.get(g, mem.MODE);
+  mem.io(g, STAT) & 0x78 | 0x80 | same | mem.get(g, mem.MODE)
 }

@@ -36,7 +36,7 @@ Integer arithmetic sets every pixel, and no float result differs between targets
 fip function rand(state: u32): u32 {
   let x = state ^ state << 13;
   x ^= x >> 17;
-  return x ^ x << 5;
+  x ^ x << 5
 }
 
 struct Disc { x: i32, y: i32, r2: i32, color: u32 }
@@ -76,7 +76,7 @@ pub function sample(seed: i32, width: i32, height: i32): u8[] {
       data = data.with(i, r as u8).with(i + 1, g as u8).with(i + 2, b as u8).with(i + 3, 255 as u8);
     }
   }
-  return data;
+  data
 }
 ```
 
@@ -95,7 +95,7 @@ function image(rgba: u8[], width: i32, height: i32): Result[pixels.Image, pixels
   if rgba.len() != layout.bytes {
     return Err(pixels.Storage);
   }
-  return Ok(pixels.Image { layout: layout, data: rgba });
+  Ok(pixels.Image { layout: layout, data: rgba })
 }
 
 @export("fern:showcase/image", "fit")
@@ -103,7 +103,7 @@ pub function fit(width: i32, height: i32, target: i32): i32 {
   let Ok(size) = resize.fit_dimensions(width, height, target, 1000000) else {
     return 0;
   };
-  return size.height;
+  size.height
 }
 
 @export("fern:showcase/image", "resize")
@@ -115,7 +115,7 @@ pub function scale(rgba: u8[], width: i32, height: i32, target: i32, filter: i32
   let Ok(output) = resize.resize(source, target, fit(width, height, target), mode, pixels.default_limits()) else {
     return [];
   };
-  return output.data;
+  output.data
 }
 
 @export("fern:showcase/image", "tone")
@@ -138,7 +138,7 @@ pub function tone(rgba: u8[], width: i32, height: i32, effect: i32): u8[] {
       output = next;
     }
   }
-  return output.data;
+  output.data
 }
 
 @export("fern:showcase/image", "encode")
@@ -149,7 +149,7 @@ pub function encode(rgba: u8[], width: i32, height: i32): u8[] {
   let Ok(bytes) = png.encode(source, 16777216) else {
     return [];
   };
-  return bytes;
+  bytes
 }
 ```
 
@@ -160,7 +160,7 @@ The browser instantiates the core module and calls its exports. It never calls `
 ```fern
 <<Command entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

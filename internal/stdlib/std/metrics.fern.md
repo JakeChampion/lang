@@ -126,11 +126,11 @@ pub struct Histogram { name: string, help: string, labels: string, bounds: f64[]
 ```fern
 <<4 pub function counter(name: string, help: string): Counter>>=
 pub function counter(name: string, help: string): Counter {
-  return Counter { name: name, help: help, labels: "", value: cell_new(0 as i64) };
+  Counter { name: name, help: help, labels: "", value: cell_new(0 as i64) }
 }
 
 pub function (c: Counter) with_labels(labels: string): Counter {
-  return Counter { name: c.name, help: c.help, labels: labels, value: cell_new(0 as i64) };
+  Counter { name: c.name, help: c.help, labels: labels, value: cell_new(0 as i64) }
 }
 
 pub function (c: Counter) inc(): () {
@@ -142,15 +142,15 @@ pub function (c: Counter) add(n: i64): () {
 }
 
 pub function (c: Counter) get(): i64 {
-  return c.value.get();
+  c.value.get()
 }
 
 pub function gauge(name: string, help: string): Gauge {
-  return Gauge { name: name, help: help, labels: "", value: cell_new(0 as i64) };
+  Gauge { name: name, help: help, labels: "", value: cell_new(0 as i64) }
 }
 
 pub function (g: Gauge) with_labels(labels: string): Gauge {
-  return Gauge { name: g.name, help: g.help, labels: labels, value: cell_new(0 as i64) };
+  Gauge { name: g.name, help: g.help, labels: labels, value: cell_new(0 as i64) }
 }
 
 pub function (g: Gauge) set(v: i64): () {
@@ -166,7 +166,7 @@ pub function (g: Gauge) dec(): () {
 }
 
 pub function (g: Gauge) get(): i64 {
-  return g.value.get();
+  g.value.get()
 }
 
 pub function histogram(name: string, help: string, bounds: f64[]): Histogram {
@@ -176,15 +176,15 @@ pub function histogram(name: string, help: string, bounds: f64[]): Histogram {
     counts = counts.append(cell_new(0 as i64));
     i += 1;
   }
-  return Histogram { name: name, help: help, labels: "", bounds: bounds, counts: counts, sum: cell_new(0.0), count: cell_new(0 as i64) };
+  Histogram { name: name, help: help, labels: "", bounds: bounds, counts: counts, sum: cell_new(0.0), count: cell_new(0 as i64) }
 }
 
 pub function (h: Histogram) with_labels(labels: string): Histogram {
-  return Histogram { ...histogram(h.name, h.help, h.bounds), labels: labels };
+  Histogram { ...histogram(h.name, h.help, h.bounds), labels: labels }
 }
 
 pub function duration_buckets(): f64[] {
-  return [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0];
+  [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0]
 }
 
 pub function (h: Histogram) observe(x: f64): () {
@@ -199,15 +199,15 @@ pub function (h: Histogram) observe(x: f64): () {
 }
 
 pub function (h: Histogram) count(): i64 {
-  return h.count.get();
+  h.count.get()
 }
 
 pub function (h: Histogram) sum(): f64 {
-  return h.sum.get();
+  h.sum.get()
 }
 
 pub function label(name: string, value: string): string {
-  return name + "=\"" + __escape(value, true) + "\"";
+  name + "=\"" + __escape(value, true) + "\""
 }
 
 pub function labels(parts: string[]): string {
@@ -220,7 +220,7 @@ pub function labels(parts: string[]): string {
     out += parts[i];
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -244,7 +244,7 @@ function __escape(s: string, quotes: bool): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -260,19 +260,19 @@ pub struct Registry { counters: Counter[], gauges: Gauge[], histograms: Histogra
 ```fern
 <<7 pub function registry(): Registry>>=
 pub function registry(): Registry {
-  return Registry { counters: [], gauges: [], histograms: [] };
+  Registry { counters: [], gauges: [], histograms: [] }
 }
 
 pub function (r: Registry) with_counter(c: Counter): Registry {
-  return Registry { ...r, counters: r.counters.append(c) };
+  Registry { ...r, counters: r.counters.append(c) }
 }
 
 pub function (r: Registry) with_gauge(g: Gauge): Registry {
-  return Registry { ...r, gauges: r.gauges.append(g) };
+  Registry { ...r, gauges: r.gauges.append(g) }
 }
 
 pub function (r: Registry) with_histogram(h: Histogram): Registry {
-  return Registry { ...r, histograms: r.histograms.append(h) };
+  Registry { ...r, histograms: r.histograms.append(h) }
 }
 
 pub function (r: Registry) render(): string {
@@ -299,7 +299,7 @@ pub function (r: Registry) render(): string {
     seen = seen.append(h.name);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -315,14 +315,14 @@ function __head(name: string, help: string, kind: string, seen: string[]): strin
     }
     i += 1;
   }
-  return "# HELP " + name + " " + __escape(help, false) + "\n# TYPE " + name + " " + kind + "\n";
+  "# HELP " + name + " " + __escape(help, false) + "\n# TYPE " + name + " " + kind + "\n"
 }
 
 function __sample(name: string, labels: string, value: string): string {
   if labels.len() == 0 {
     return name + " " + value + "\n";
   }
-  return name + "{" + labels + "} " + value + "\n";
+  name + "{" + labels + "} " + value + "\n"
 }
 ```
 
@@ -343,7 +343,7 @@ pub function (h: Histogram) render_samples(): string {
     out += __sample(h.name + "_bucket", labels([h.labels, label("le", le)]).drop(__comma(h.labels)), running.to_string());
     i += 1;
   }
-  return out + __sample(h.name + "_sum", h.labels, h.sum.get().to_string()) + __sample(h.name + "_count", h.labels, h.count.get().to_string());
+  out + __sample(h.name + "_sum", h.labels, h.sum.get().to_string()) + __sample(h.name + "_count", h.labels, h.count.get().to_string())
 }
 ```
 
@@ -355,7 +355,7 @@ function __comma(labels: string): i32 {
   if labels.len() == 0 {
     return 1;
   }
-  return 0;
+  0
 }
 ```
 
@@ -371,7 +371,7 @@ pub struct ServerMetrics { methods: string[], statuses: i32[], durations: Histog
 ```fern
 <<12 pub function server_metrics(): ServerMetrics>>=
 pub function server_metrics(): ServerMetrics {
-  return ServerMetrics { methods: [], statuses: [], durations: [], accepted: counter("http_server_connections_accepted_total", "Connections accepted."), open: gauge("http_server_open_connections", "Connections open.") };
+  ServerMetrics { methods: [], statuses: [], durations: [], accepted: counter("http_server_connections_accepted_total", "Connections accepted."), open: gauge("http_server_open_connections", "Connections open.") }
 }
 
 pub function (m: ServerMetrics) request(method: string, status: i32, took: time.Duration): ServerMetrics {
@@ -386,7 +386,7 @@ pub function (m: ServerMetrics) request(method: string, status: i32, took: time.
   }
   let h = histogram("http_server_request_duration_seconds", "Duration of HTTP server requests.", duration_buckets()).with_labels(labels([label("http_request_method", method), label("http_response_status_code", status.to_string())]));
   h.observe(__seconds(ns));
-  return ServerMetrics { ...m, methods: m.methods.append(method), statuses: m.statuses.append(status), durations: m.durations.append(h) };
+  ServerMetrics { ...m, methods: m.methods.append(method), statuses: m.statuses.append(status), durations: m.durations.append(h) }
 }
 ```
 
@@ -398,7 +398,7 @@ function __seconds(ns: i64): f64 {
   if ns < 0 as i64 {
     return 0.0;
   }
-  return ns as f64 / 1000000000.0;
+  ns as f64 / 1000000000.0
 }
 ```
 
@@ -413,7 +413,7 @@ pub function (m: ServerMetrics) render(): string {
     r = r.with_histogram(m.durations[k]);
     k += 1;
   }
-  return r.render();
+  r.render()
 }
 ```
 
@@ -438,7 +438,7 @@ pub function frames(buf: string): (string[], string) {
     out = out.append(rest.take(at));
     rest = rest.drop(at + EOF.len());
   }
-  return (out, rest);
+  (out, rest)
 }
 ```
 
@@ -465,7 +465,7 @@ pub function merge(parts: string[]): string {
     }
     i += 1;
   }
-  return __merged_text(m);
+  __merged_text(m)
 }
 ```
 
@@ -486,7 +486,7 @@ function __merge_line(m: __Merged, line: string): __Merged {
   if sp == 0 {
     return m;
   }
-  return __merge_sample(m, line.take(sp), line.drop(sp + 1));
+  __merge_sample(m, line.take(sp), line.drop(sp + 1))
 }
 
 function __merge_head(m: __Merged, line: string): __Merged {
@@ -502,7 +502,7 @@ function __merge_head(m: __Merged, line: string): __Merged {
   if m.heads[at].contains("# " + words[1] + " ") {
     return m;
   }
-  return __Merged { ...m, heads: m.heads.with(at, m.heads[at] + line + "\n") };
+  __Merged { ...m, heads: m.heads.with(at, m.heads[at] + line + "\n") }
 }
 
 function __merge_sample(m: __Merged, key: string, value: string): __Merged {
@@ -523,7 +523,7 @@ function __merge_sample(m: __Merged, key: string, value: string): __Merged {
       return m;
     }
   }
-  return __Merged { ...m, floats: m.floats.with(at, m.floats[at] + f), is_float: m.is_float.with(at, true) };
+  __Merged { ...m, floats: m.floats.with(at, m.floats[at] + f), is_float: m.is_float.with(at, true) }
 }
 
 function __is_integer(s: string): bool {
@@ -541,7 +541,7 @@ function __is_integer(s: string): bool {
     }
     i += 1;
   }
-  return i > 0;
+  i > 0
 }
 
 function __int_of(s: string): i64 {
@@ -558,7 +558,7 @@ function __int_of(s: string): i64 {
   if neg {
     return 0 as i64 - n;
   }
-  return n;
+  n
 }
 
 function __index_of_str(xs: string[], x: string): i32 {
@@ -569,7 +569,7 @@ function __index_of_str(xs: string[], x: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function __merged_text(m: __Merged): string {
@@ -600,7 +600,7 @@ function __merged_text(m: __Merged): string {
     }
     k += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -612,7 +612,7 @@ function __merged_sample(m: __Merged, k: i32): string {
   if m.is_float[k] {
     return m.keys[k] + " " + (m.floats[k] + m.ints[k] as f64).to_string() + "\n";
   }
-  return m.keys[k] + " " + m.ints[k].to_string() + "\n";
+  m.keys[k] + " " + m.ints[k].to_string() + "\n"
 }
 
 function __family_of(key: string): string {
@@ -629,7 +629,7 @@ function __family_of(key: string): string {
   if name.ends_with("_count") {
     return name.take(name.len() - 6);
   }
-  return name;
+  name
 }
 ```
 
@@ -652,7 +652,7 @@ pub function listen[D: async.Driver](drv: D, port: i32): Result[Exporter, net.Ne
     tcp_close(sock);
     return Err(net.error_from_host(watched));
   }
-  return Ok(Exporter { listener: sock, scrapes: [], heads: [], unsent: [] });
+  Ok(Exporter { listener: sock, scrapes: [], heads: [], unsent: [] })
 }
 ```
 
@@ -661,11 +661,11 @@ pub function listen[D: async.Driver](drv: D, port: i32): Result[Exporter, net.Ne
 ```fern
 <<24 pub function (e: Exporter) port(): i32>>=
 pub function (e: Exporter) port(): i32 {
-  return tcp_local_port(e.listener);
+  tcp_local_port(e.listener)
 }
 
 pub function (e: Exporter) owns(fd: i32): bool {
-  return fd == e.listener.fd || __index_of_fd(e.scrapes, fd) >= 0;
+  fd == e.listener.fd || __index_of_fd(e.scrapes, fd) >= 0
 }
 ```
 
@@ -681,7 +681,7 @@ function __index_of_fd(socks: Socket[], fd: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -716,7 +716,7 @@ pub function (e: Exporter) wake[D: async.Driver](drv: D, fd: i32, answer: (strin
   if got.len() > 0 && !head.contains("\r\n\r\n") && head.len() < 8192 {
     return Exporter { ...e, heads: e.heads.with(at, head) };
   }
-  return e.send_answer(drv, at, __answer(head, answer));
+  e.send_answer(drv, at, __answer(head, answer))
 }
 
 // send_answer writes what the scrape's socket takes now and keeps the rest for the wake that finds it writable.
@@ -732,13 +732,13 @@ function (e: Exporter) send_answer[D: async.Driver](drv: D, at: i32, out: u8[]):
     },
     Err(_) => {}
   }
-  return e.end_scrape(drv, at);
+  e.end_scrape(drv, at)
 }
 
 function (e: Exporter) end_scrape[D: async.Driver](drv: D, at: i32): Exporter {
   drv.unwatch(e.scrapes[at].fd);
   __shut(e.scrapes[at]);
-  return Exporter { ...e, scrapes: __without(e.scrapes, at), heads: __without(e.heads, at), unsent: __without(e.unsent, at) };
+  Exporter { ...e, scrapes: __without(e.scrapes, at), heads: __without(e.heads, at), unsent: __without(e.unsent, at) }
 }
 ```
 
@@ -756,7 +756,7 @@ function (e: Exporter) accept[D: async.Driver](drv: D): Exporter {
     return e;
   }
   let none: u8[] = [];
-  return Exporter { ...e, scrapes: e.scrapes.append(sock), heads: e.heads.append(""), unsent: e.unsent.append(none) };
+  Exporter { ...e, scrapes: e.scrapes.append(sock), heads: e.heads.append(""), unsent: e.unsent.append(none) }
 }
 
 // The caller copies an Exporter, so a socket closes through a borrow, once, when the Exporter lets it go.
@@ -774,7 +774,7 @@ function __answer(head: string, answer: (string) => HttpResponse): u8[] {
     },
     None => {}
   }
-  return http.serialize_response_conn(resp, false).bytes();
+  http.serialize_response_conn(resp, false).bytes()
 }
 
 function __path_of(head: string): Option[string] {
@@ -788,7 +788,7 @@ function __path_of(head: string): Option[string] {
   if let Some(q) = words[1].index_of("?") {
     return Some(words[1].take(q));
   }
-  return Some(words[1]);
+  Some(words[1])
 }
 ```
 
@@ -821,7 +821,7 @@ function __without[T](xs: T[], at: i32): T[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -830,7 +830,7 @@ function __without[T](xs: T[], at: i32): T[] {
 ```fern
 <<30 pub function exposition(body: string): HttpResponse>>=
 pub function exposition(body: string): HttpResponse {
-  return http.text(200, body).with_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8").with_header("Cache-Control", "no-store");
+  http.text(200, body).with_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8").with_header("Cache-Control", "no-store")
 }
 
 pub function scrape(path: string, body: () => string, ready: bool): HttpResponse {
@@ -846,6 +846,6 @@ pub function scrape(path: string, body: () => string, ready: bool): HttpResponse
     }
     return http.text(503, "stopping\n").with_header("Cache-Control", "no-store");
   }
-  return http.text(404, "");
+  http.text(404, "")
 }
 ```

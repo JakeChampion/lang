@@ -20,7 +20,7 @@ function read_text(path: string): string {
   if let Ok(b) = read_file_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
-  return "";
+  ""
 }
 
 function write_text(path: string, text: string): () {
@@ -29,12 +29,12 @@ function write_text(path: string, text: string): () {
 
 function window_size(window: usize): (i32, i32) {
   let w = android.Window { ptr: window };
-  return (w.width(), w.height());
+  (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
   let w = android.Window { ptr: window };
-  return w.lock();
+  w.lock()
 }
 
 // Each finger that is on the window after the touch event of this step,
@@ -54,11 +54,11 @@ function fingers(ctx: usize, action: i32): control.Finger[] {
       out = out.append(control.Finger { id: p.id, x: p.samples[n - 1].x, y: p.samples[n - 1].y });
     }
   }
-  return out;
+  out
 }
 
 function no_stream(): audio.Buffered {
-  return audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize };
+  audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize }
 }
 
 // The frames a second of the audio stream, which opens when it is not
@@ -76,7 +76,7 @@ function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
       return 48000;
     }
   }
-  return now.rate;
+  now.rate
 }
 
 // The frames that the app wrote and the device did not take yet. The count
@@ -91,7 +91,7 @@ function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   if held < floor.get() {
     floor.set(held);
   }
-  return held - floor.get();
+  held - floor.get()
 }
 
 function play(stream: Cell[audio.Buffered], frames: i32[]): () {
@@ -108,7 +108,7 @@ function quiet(stream: Cell[audio.Buffered]): () {
 
 function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
   let floor = cell_new(0);
-  return control.Device {
+  control.Device {
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): () => write_text(path, text),
     size: (window: usize): (i32, i32) => window_size(window),
@@ -123,7 +123,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     waiting: (): i32 => waiting(stream, floor),
     sound: (frames: i32[]): () => play(stream, frames),
     quiet: (): () => quiet(stream),
-  };
+  }
 }
 
 function app_main(ctx: usize): usize {
@@ -133,5 +133,5 @@ function app_main(ctx: usize): usize {
   let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => control.step(s, e), (s: control.App): i32 => -1);
   quiet(stream);
   log.info("salvo: destroyed");
-  return 0 as usize;
+  0 as usize
 }

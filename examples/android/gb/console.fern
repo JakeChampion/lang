@@ -53,7 +53,7 @@ pub function load(rom: [u8], rate: i32): Result[Console, string] {
   if snes.fits(rom) {
     return Ok(Snes(snes.load(rom, rate)?));
   }
-  return Ok(Classic(gb.load(rom, rate)?));
+  Ok(Classic(gb.load(rom, rate)?))
 }
 
 // The title in the header of the ROM `rom`, or why no machine can run the
@@ -68,7 +68,7 @@ pub function title(rom: [u8]): Result[string, string] {
   if snes.fits(rom) {
     return snes.title(rom);
   }
-  return gb.title(rom);
+  gb.title(rom)
 }
 
 // Gives the memory of the machine back. No call can use `c` after.
@@ -91,48 +91,48 @@ pub function release(c: Console): () {
 
 // The machine has the buttons L and R.
 pub function shoulders(c: Console): bool {
-  return match c {
+  match c {
     Classic(m) => false,
     Advance(m) => true,
     Nes(m) => false,
     Snes(m) => true,
-  };
+  }
 }
 
 // The machine has the buttons X and Y.
 pub function four_buttons(c: Console): bool {
-  return match c {
+  match c {
     Snes(m) => true,
     _ => false,
-  };
+  }
 }
 
 // The width and the height of the display of the machine.
 // The display of the console has soft colours. A handheld with colours has
 // such a display.
 pub function soft(c: Console): bool {
-  return match c {
+  match c {
     Classic(_) | Advance(_) => true,
     _ => false,
-  };
+  }
 }
 
 pub function width(c: Console): i32 {
-  return match c {
+  match c {
     Classic(m) => mem.LCD_W,
     Advance(m) => gba.LCD_W,
     Nes(m) => nes.LCD_W,
     Snes(m) => snes.LCD_W,
-  };
+  }
 }
 
 pub function height(c: Console): i32 {
-  return match c {
+  match c {
     Classic(m) => mem.LCD_H,
     Advance(m) => gba.LCD_H,
     Nes(m) => nes.LCD_H,
     Snes(m) => snes.LCD_H,
-  };
+  }
 }
 
 // The bit of a machine for each of the buttons, in the order of their
@@ -151,7 +151,7 @@ function moved(keys: i32, bits: [i32]): i32 {
       out |= bits[k];
     }
   }
-  return out;
+  out
 }
 
 // The buttons of the bits `keys` are down, and no other button.
@@ -199,12 +199,12 @@ pub function run(c: Console, seconds: f64): () {
 // Two persons use one console of this kind, each with a pad. A handheld has
 // one person and a port for a cable.
 pub function two_pads(c: Console): bool {
-  return match c {
+  match c {
     Classic(m) => false,
     Advance(m) => false,
     Nes(m) => true,
     Snes(m) => true,
-  };
+  }
 }
 
 // A cable joins the two consoles. The result is false for two consoles that
@@ -222,7 +222,7 @@ pub function join(a: Console, b: Console): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The person takes the cable out of the console.
@@ -255,22 +255,22 @@ pub function run_two(a: Console, b: Console, seconds: f64): () {
 
 // The count of the pictures that the display made.
 pub function frames(c: Console): i32 {
-  return match c {
+  match c {
     Classic(m) => gb.frames(m),
     Advance(m) => gba.frames(m),
     Nes(m) => nes.frames(m),
     Snes(m) => snes.frames(m),
-  };
+  }
 }
 
 // The pixel at `x` and `y` of the last whole picture.
 pub function pixel(c: Console, x: i32, y: i32): i32 {
-  return match c {
+  match c {
     Classic(m) => gb.pixel(m, x, y),
     Advance(m) => gba.pixel(m, x, y) | COLOR_PIXEL,
     Nes(m) => nes.pixel(m, x, y),
     Snes(m) => snes.pixel(m, x, y),
-  };
+  }
 }
 
 // The time is `now` seconds from 1970, for a cartridge with a clock. The
@@ -292,63 +292,63 @@ pub function time(c: Console, now: i64, zone: i32): () {
 
 // The frames of sound that wait, left then right.
 pub function sound(c: Console): i32[] {
-  return match c {
+  match c {
     Classic(m) => gb.sound(m),
     Advance(m) => gba.sound(m),
     Nes(m) => nes.sound(m),
     Snes(m) => snes.sound(m),
-  };
+  }
 }
 
 // The program changed the memory of the cartridge after the last call of
 // `saved`.
 pub function unsaved(c: Console): bool {
-  return match c {
+  match c {
     Classic(m) => gb.unsaved(m),
     Advance(m) => gba.unsaved(m),
     Nes(m) => nes.unsaved(m),
     Snes(m) => snes.unsaved(m),
-  };
+  }
 }
 
 // The memory of the cartridge, for a file.
 pub function saved(c: Console): u8[] {
-  return match c {
+  match c {
     Classic(m) => gb.saved(m),
     Advance(m) => gba.saved(m),
     Nes(m) => nes.saved(m),
     Snes(m) => snes.saved(m),
-  };
+  }
 }
 
 // Puts the bytes of a file in the memory of the cartridge.
 pub function restore(c: Console, bytes: [u8]): bool {
-  return match c {
+  match c {
     Classic(m) => gb.restore(m, bytes),
     Advance(m) => gba.restore(m, bytes),
     Nes(m) => nes.restore(m, bytes),
     Snes(m) => snes.restore(m, bytes),
-  };
+  }
 }
 
 // The text that the program of the first machine sent to its link port.
 pub function serial(c: Console): string {
-  return match c {
+  match c {
     Classic(m) => gb.serial(m),
     Advance(m) => "",
     Nes(m) => "",
     Snes(m) => "",
-  };
+  }
 }
 
 // The checksum of the memory that the program works with.
 pub function sum(c: Console): u32 {
-  return match c {
+  match c {
     Classic(m) => gb.sum(m),
     Advance(m) => gba.sum(m),
     Nes(m) => nes.sum(m),
     Snes(m) => snes.sum(m),
-  };
+  }
 }
 
 // The machine runs until it made `count` more pictures, `look` runs, and the
@@ -390,23 +390,23 @@ function kept(c: Console): () {
 
 // The whole state of the machine, without the ROM, for a file.
 pub function snapshot(c: Console): u8[] {
-  return match c {
+  match c {
     Classic(m) => gb.snapshot(m),
     Advance(m) => gba.snapshot(m),
     Nes(m) => nes.snapshot(m),
     Snes(m) => snes.snapshot(m),
-  };
+  }
 }
 
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of this machine with this ROM.
 pub function resume(c: Console, bytes: [u8]): bool {
-  return match c {
+  match c {
     Classic(m) => gb.resume(m, bytes),
     Advance(m) => gba.resume(m, bytes),
     Nes(m) => nes.resume(m, bytes),
     Snes(m) => snes.resume(m, bytes),
-  };
+  }
 }
 
 // The kinds of the consoles, for the codes of a cheat.
@@ -419,27 +419,27 @@ pub const NES: i32 = 2;
 pub const SNES: i32 = 3;
 
 pub function kind(c: Console): i32 {
-  return match c {
+  match c {
     Classic(_) => CLASSIC,
     Advance(_) => ADVANCE,
     Nes(_) => NES,
     Snes(_) => SNES,
-  };
+  }
 }
 
 // The buttons `keys` in the bits of the console ADVANCE, for its codes.
 pub function advance_keys(keys: i32): i32 {
-  return moved(keys, ADVANCE_BITS);
+  moved(keys, ADVANCE_BITS)
 }
 
 // The byte at `a` of the memory of the machine, or 0. It takes no time.
 pub function peek(c: Console, a: i32): i32 {
-  return match c {
+  match c {
     Classic(m) => gb.peek(m, a),
     Advance(m) => gba.peek(m, a),
     Nes(m) => nes.peek(m, a),
     Snes(m) => snes.peek(m, a),
-  };
+  }
 }
 
 // Puts `v` at `a` of the memory of the machine. `bank` is 0, or the number of
@@ -463,21 +463,21 @@ pub function poke(c: Console, a: i32, v: i32, bank: i32): () {
 
 // A write at `a` changes the program of the machine.
 pub function in_rom(c: Console, a: i32): bool {
-  return match c {
+  match c {
     Snes(m) => snes.in_rom(m, a),
     _ => false,
-  };
+  }
 }
 
 // The byte at `a` of the program becomes `v`, if it was `was` or if `was` is
 // -1. The result has pairs of numbers for `unpatched`, the last one first.
 pub function patched(c: Console, a: i32, v: i32, was: i32): i32[] {
-  return match c {
+  match c {
     Classic(m) => gb.patched(m, a, v, was),
     Advance(m) => gba.patched(m, a, v),
     Nes(m) => nes.patched(m, a, v, was),
     Snes(m) => snes.patched(m, a, v),
-  };
+  }
 }
 
 pub function unpatched(c: Console, at: i32, old: i32): () {

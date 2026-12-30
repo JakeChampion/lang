@@ -7,7 +7,7 @@ import "std/test";
 import "opus_headers_vectors";
 
 function word(bytes: [u8], at: i32): i32 {
-  return wire.le(bytes, at, 4) as i32;
+  wire.le(bytes, at, 4) as i32
 }
 
 function equal_blob(actual: [u8], expected: [u8], at: i32): (i32, bool) {
@@ -20,7 +20,7 @@ function equal_blob(actual: [u8], expected: [u8], at: i32): (i32, bool) {
       return (at + 4 + size, false);
     }
   }
-  return (at + 4 + size, true);
+  (at + 4 + size, true)
 }
 
 function header_case(input: [u8], expected: [u8], at: i32, valid: bool): (i32, bool) {
@@ -57,7 +57,7 @@ function tag_fields(actual: headers.Tags, expected: [u8], at: i32): (i32, bool) 
     }
     at = end;
   }
-  return equal_blob(actual.suffix, expected, at);
+  equal_blob(actual.suffix, expected, at)
 }
 
 function tags_case(input: [u8], expected: [u8], at: i32, valid: bool): (i32, bool) {
@@ -89,7 +89,7 @@ function group(bytes: [u8]): test.TestOutcome {
     }
     at = end;
   }
-  return test.assert_eq(at, bytes.len());
+  test.assert_eq(at, bytes.len())
 }
 
 function references(): test.TestOutcome {
@@ -103,7 +103,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits_and_lookup(): test.TestOutcome {
@@ -126,7 +126,7 @@ function limits_and_lookup(): test.TestOutcome {
       return test.fail("comment byte limit");
     }
   }
-  return test.assert_eq(headers.values(parsed, "missing").len(), 0);
+  test.assert_eq(headers.values(parsed, "missing").len(), 0)
 }
 
 function private_mapping(): test.TestOutcome {
@@ -141,7 +141,7 @@ function private_mapping(): test.TestOutcome {
       return test.fail("more than 255 decoded channels");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -149,5 +149,5 @@ function main(): i32 {
   runner = runner.it("identification and comments match the reference", references);
   runner = runner.it("bounded comments and case insensitive lookup", limits_and_lookup);
   runner = runner.it("private channel mapping and decoded channel bounds", private_mapping);
-  return runner.finish();
+  runner.finish()
 }

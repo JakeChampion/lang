@@ -7,7 +7,7 @@ import "std/test";
 import "opus_playback_vectors";
 
 function word(bytes: [u8], at: i32): u32 {
-  return bytes[at] as u32 | bytes[at + 1] as u32 << 8 | bytes[at + 2] as u32 << 16 | bytes[at + 3] as u32 << 24;
+  bytes[at] as u32 | bytes[at + 1] as u32 << 8 | bytes[at + 2] as u32 << 16 | bytes[at + 3] as u32 << 24
 }
 
 function decode(own state: opus.Decoder, bytes: [u8], action: i32, frames: i32): (opus.Decoder, Result[f32[], pcm.AudioError]) {
@@ -20,7 +20,7 @@ function decode(own state: opus.Decoder, bytes: [u8], action: i32, frames: i32):
   if action == 2 {
     return state.decode_fec(bytes, frames);
   }
-  return state.decode(bytes);
+  state.decode(bytes)
 }
 
 function references(): test.TestOutcome {
@@ -62,7 +62,7 @@ function references(): test.TestOutcome {
       return test.fail("reference trailing bytes");
     }
   }
-  return test.assert_eq(index, 290);
+  test.assert_eq(index, 290)
 }
 
 function invalid_duration(): test.TestOutcome {
@@ -88,7 +88,7 @@ function invalid_duration(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // An Opus packet has no checksum, so a flipped bit can decode. Each result
@@ -134,7 +134,7 @@ function mutations(): test.TestOutcome {
   if decoded == 0 {
     return test.fail("no mutated packet decoded");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -142,5 +142,5 @@ function main(): i32 {
   runner = runner.it("SILK, hybrid, CELT, transitions, loss, and FEC at all output rates", references);
   runner = runner.it("invalid loss and FEC durations and decoder reset", invalid_duration);
   runner = runner.it("seeded bit mutations give whole frames of finite samples", mutations);
-  return runner.finish();
+  runner.finish()
 }

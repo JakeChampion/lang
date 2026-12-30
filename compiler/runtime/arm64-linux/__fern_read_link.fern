@@ -23,5 +23,5 @@ function __fern_read_link(path: string): Result[string, IoError] {
   if __fern_utf8_valid(buf, n) == 0 {
     return Err(InvalidUtf8(__fern_path_copy(pathz_own, plen)));
   }
-  return Ok(__fern_path_copy(buf_own, n));
+  Ok(__fern_path_copy(buf_own, n))
 }

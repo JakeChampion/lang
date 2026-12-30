@@ -36,5 +36,5 @@ function __fern_lgetxattr_bytes(path: string, name: string): Result[i32[], IoErr
     k = k + 1;
   }
   let buf_own: string = __raw_string(buf, 65536);
-  return Ok(__raw_array(b));
+  Ok(__raw_array(b))
 }

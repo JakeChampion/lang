@@ -26,11 +26,11 @@ pub function valid_name(name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function q(s: string): string {
-  return text.quote(s.as_bytes());
+  text.quote(s.as_bytes())
 }
 
 // age's EncodeIdentity: "" for a name that is not valid.
@@ -38,7 +38,7 @@ pub function encode_identity(name: string, data: [u8]): string {
   if !valid_name(name) {
     return "";
   }
-  return bech32.encode("AGE-PLUGIN-" + name.to_ascii_upper() + "-", data);
+  bech32.encode("AGE-PLUGIN-" + name.to_ascii_upper() + "-", data)
 }
 
 // age's EncodeRecipient: "" for a name that is not valid.
@@ -46,7 +46,7 @@ pub function encode_recipient(name: string, data: [u8]): string {
   if !valid_name(name) {
     return "";
   }
-  return bech32.encode("age1" + name.to_ascii_lower(), data);
+  bech32.encode("age1" + name.to_ascii_lower(), data)
 }
 
 // The name of the plugin and the data of an encoding.
@@ -67,7 +67,7 @@ pub function parse_recipient(s: string): Result[Decoded, string] {
   if !valid_name(name) {
     return Err("invalid plugin name: " + q(name));
   }
-  return Ok(Decoded { name: name, data: d.data });
+  Ok(Decoded { name: name, data: d.data })
 }
 
 // age's ParseIdentity. The name is in lower case.
@@ -85,7 +85,7 @@ pub function parse_identity(s: string): Result[Decoded, string] {
   if !valid_name(name) {
     return Err("invalid plugin name: " + q(name));
   }
-  return Ok(Decoded { name: name, data: d.data });
+  Ok(Decoded { name: name, data: d.data })
 }
 
 // Go's strconv.Atoi for a stanza index: an optional sign and decimal digits.
@@ -108,7 +108,7 @@ pub function go_atoi(s: string): Option[i64] {
       return None;
     }
   }
-  return Some(if s[0] == b'-' { 0i64 - v } else { v });
+  Some(if s[0] == b'-' { 0i64 - v } else { v })
 }
 
 // age's writeGrease: no stanza in one case of three, else a stanza with a
@@ -130,7 +130,7 @@ pub function grease(): Option[format.Stanza] {
     i += 1;
   }
   let body = if rand.between(0, 2) == 0 { rand.bytes(rand.between(0, 100)) } else { [] };
-  return Some(format.Stanza { kind: kind, args: args, body: body });
+  Some(format.Stanza { kind: kind, args: args, body: body })
 }
 
 function __hex(v: u64): string {
@@ -145,7 +145,7 @@ function __hex(v: u64): string {
     out = digits[d:d + 1].unwrap_or("") + out;
     x = x >> 4u64;
   }
-  return out;
+  out
 }
 
 // One side of a conversation with a plugin: where stanzas go, and the
@@ -153,7 +153,7 @@ function __hex(v: u64): string {
 pub struct Conn { w: Writer, src: source.Src, fd: i32, pid: i32, name: string, debug: bool }
 
 pub function conn_of(r: Reader, w: Writer, name: string): Conn {
-  return Conn { w: w, src: source.plain(source.open_raw(r, "|0")), fd: r.fd, pid: 0, name: name, debug: false };
+  Conn { w: w, src: source.plain(source.open_raw(r, "|0")), fd: r.fd, pid: 0, name: name, debug: false }
 }
 
 // The writes of Go's Stanza.Marshal: the prefix, the type, each argument,
@@ -186,7 +186,7 @@ pub function marshal_writes(st: format.Stanza): string[] {
     out = out.append(piece);
     at = end;
   }
-  return out.append("\n");
+  out.append("\n")
 }
 
 // Writes one stanza with the writes of Go. With AGEDEBUG, each write that
@@ -201,25 +201,25 @@ pub function send(c: Conn, st: format.Stanza): Option[string] {
       let _ = stderr().write(piece);
     }
   }
-  return None;
+  None
 }
 
 pub function send_plain(c: Conn, kind: string, args: string[]): Option[string] {
-  return send(c, format.Stanza { kind: kind, args: args, body: [] });
+  send(c, format.Stanza { kind: kind, args: args, body: [] })
 }
 
 pub function send_body(c: Conn, kind: string, body: u8[]): Option[string] {
-  return send(c, format.Stanza { kind: kind, args: [], body: body });
+  send(c, format.Stanza { kind: kind, args: [], body: body })
 }
 
 // age's StanzaReader.ReadStanza on the input of a conversation.
 pub function receive(own c: Conn): (Conn, Result[format.Stanza, string]) {
   let (s, got) = format.read_stanza(c.src, 0);
   let c2 = Conn { ...c, src: s };
-  return match got {
+  match got {
     Ok(p) => (c2, Ok(p.stanza)),
     Err(why) => (c2, Err(why)),
-  };
+  }
 }
 
 // age's ClientUI.readStanza: after 5 seconds with no input, the message
@@ -228,7 +228,7 @@ function receive_waiting(own c: Conn): (Conn, Result[format.Stanza, string]) {
   if source.avail(c.src) == 0 && poll.wait([c.fd], 5000) < 0 {
     eprint(f"age: waiting on {c.name} plugin...");
   }
-  return receive(c);
+  receive(c)
 }
 
 // The failure to start a plugin. A plugin that is not on the PATH gets
@@ -258,13 +258,13 @@ function look_path(file: string): Result[string, string] {
       }
     }
   }
-  return Err(f"exec: {q(file)}: executable file not found in $PATH");
+  Err(f"exec: {q(file)}: executable file not found in $PATH")
 }
 
 // The directory of Go's os.TempDir.
 function temp_directory(): string {
   let t = env("TMPDIR").unwrap_or("");
-  return if t.len() == 0 { "/tmp" } else { t };
+  if t.len() == 0 { "/tmp" } else { t }
 }
 
 // The child side of a start: the pipes on fds 0 and 1, fd 2 on /dev/null
@@ -287,13 +287,13 @@ function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin:
 }
 
 function errno_message(n: i32): string {
-  return match n {
+  match n {
     2 => "no such file or directory",
     8 => "exec format error",
     13 => "permission denied",
     20 => "not a directory",
     _ => "errno " + n.to_string(),
-  };
+  }
 }
 
 // age's openClientConnection: age-plugin-NAME --age-plugin=PROTOCOL with
@@ -339,7 +339,7 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
     raw = source.teed(raw);
   }
   let src = source.plain(raw);
-  return Ok(Conn { ...conn_of(from_plugin.r, to_plugin.w, name), src: src, pid: pid, debug: debug });
+  Ok(Conn { ...conn_of(from_plugin.r, to_plugin.w, name), src: src, pid: pid, debug: debug })
 }
 
 // age's clientConnection.Close: close the pipes, interrupt the plugin and
@@ -357,7 +357,7 @@ function start_failure(f: StartFailure, name: string): Failure {
   if f.missing {
     return Failure { msg: f"couldn't start plugin: {q(name)} plugin not found: {f.msg}", missing: name };
   }
-  return Failure { msg: "couldn't start plugin: " + f.msg, missing: "" };
+  Failure { msg: "couldn't start plugin: " + f.msg, missing: "" }
 }
 
 // A failure of a plugin, after "NAME plugin: ". missing names a plugin that
@@ -365,7 +365,7 @@ function start_failure(f: StartFailure, name: string): Failure {
 pub struct Failure { msg: string, missing: string }
 
 function failure(msg: string): Failure {
-  return Failure { msg: msg, missing: "" };
+  Failure { msg: msg, missing: "" }
 }
 
 // The stanzas and the labels of a recipient. labels is None when the plugin
@@ -393,14 +393,14 @@ function handled(c: Conn, st: format.Stanza): Result[bool, string] {
   if st.kind == "confirm" {
     return confirm(c, st);
   }
-  return Ok(false);
+  Ok(false)
 }
 
 function written(f: Option[string]): Result[bool, string] {
-  return match f {
+  match f {
     Some(why) => Err(why),
     None => Ok(true),
-  };
+  }
 }
 
 // age's TerminalUI.Confirm.
@@ -423,13 +423,13 @@ function confirm(c: Conn, st: format.Stanza): Result[bool, string] {
       },
     };
   }
-  return match choose(c.name, text.ascii(st.body), yes, no) {
+  match choose(c.name, text.ascii(st.body), yes, no) {
     Ok(chose_yes) => written(send_plain(c, "ok", [if chose_yes { "yes" } else { "no" }])),
     Err(why) => {
       eprint(f"age: warning: could not read value for age-plugin-{c.name}: {why}");
       written(send_plain(c, "fail", []))
     },
-  };
+  }
 }
 
 function choose(name: string, prompt: string, yes: string, no: string): Result[bool, string] {
@@ -456,10 +456,10 @@ function choose(name: string, prompt: string, yes: string, no: string): Result[b
 // The index argument of a stanza from the plugin: 0, as Go's strconv.Atoi
 // reads it.
 function index_zero(arg: string, what: string): Option[string] {
-  return match go_atoi(arg) {
+  match go_atoi(arg) {
     None => Some(f"malformed {what} stanza: invalid index"),
     Some(n) => if n != 0i64 { Some(f"malformed {what} stanza: unexpected index") } else { None },
-  };
+  }
 }
 
 function send_all(c: Conn, stanzas: format.Stanza[]): Option[string] {
@@ -468,14 +468,14 @@ function send_all(c: Conn, stanzas: format.Stanza[]): Option[string] {
       return Some(why);
     }
   }
-  return None;
+  None
 }
 
 function greased(stanzas: format.Stanza[]): format.Stanza[] {
-  return match grease() {
+  match grease() {
     Some(g) => stanzas.append(g),
     None => stanzas,
-  };
+  }
 }
 
 // The state of a client machine: the stanzas and labels of recipient-v1, or
@@ -490,10 +490,10 @@ enum Step {
 }
 
 function acked(m: Machine, c: Conn): Step {
-  return match send_plain(c, "ok", []) {
+  match send_plain(c, "ok", []) {
     Some(why) => Stop(m, Some(why)),
     None => Next(m),
-  };
+  }
 }
 
 // A stanza that is the same in both machines: error, done, and the stanzas
@@ -508,14 +508,14 @@ function common_step(c: Conn, st: format.Stanza, m: Machine): Step {
   if st.kind == "done" {
     return Stop(m, None);
   }
-  return match handled(c, st) {
+  match handled(c, st) {
     Err(why) => Stop(m, Some(why)),
     Ok(true) => Next(m),
     Ok(false) => match send_plain(c, "unsupported", []) {
       Some(why) => Stop(m, Some(why)),
       None => Next(m),
     },
-  };
+  }
 }
 
 // One stanza of the plugin in the recipient-v1 machine.
@@ -539,7 +539,7 @@ function wrap_step(c: Conn, st: format.Stanza, m: Machine): Step {
     }
     return acked(Machine { ...m, labels: Some(st.args) }, c);
   }
-  return common_step(c, st, m);
+  common_step(c, st, m)
 }
 
 // One stanza of the plugin in the identity-v1 machine.
@@ -557,7 +557,7 @@ function unwrap_step(c: Conn, st: format.Stanza, m: Machine): Step {
     __ct_secret(st.body);
     return acked(Machine { ...m, key: Some(st.body) }, c);
   }
-  return common_step(c, st, m);
+  common_step(c, st, m)
 }
 
 // The stanzas of the plugin, up to done or a failure.
@@ -611,7 +611,7 @@ pub function wrap(name: string, encoding: string, identity: bool, file_key: [u8]
   if m.stanzas.len() == 0 {
     return Err(failure("received zero recipient stanzas"));
   }
-  return Ok(Wrapped { stanzas: m.stanzas, labels: m.labels });
+  Ok(Wrapped { stanzas: m.stanzas, labels: m.labels })
 }
 
 // The end of an unwrap: the file key, age's ErrIncorrectIdentity, or a
@@ -644,8 +644,8 @@ pub function unwrap(name: string, encoding: string, stanzas: format.Stanza[]): U
   if let Some(why) = failed {
     return Failed(failure(why));
   }
-  return match m.key {
+  match m.key {
     Some(k) => Key(k),
     None => NoMatch,
-  };
+  }
 }

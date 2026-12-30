@@ -137,7 +137,7 @@ pub enum VerifyError {
 ```fern
 <<4 pub function (e: VerifyError) to_string(): string>>=
 pub function (e: VerifyError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -247,11 +247,11 @@ pub struct Roots { certs: x509.Certificate[], distrust_after: i64[], mode: Trust
 ```fern
 <<8 pub function (r: Roots) distrusting(i: i32, after: time.Timestamp): Roots>>=
 pub function (r: Roots) distrusting(i: i32, after: time.Timestamp): Roots {
-  return Roots { ...r, distrust_after: r.distrust_after.with(i, after.sec) };
+  Roots { ...r, distrust_after: r.distrust_after.with(i, after.sec) }
 }
 
 pub function no_roots(): Roots {
-  return Roots { certs: [], distrust_after: [], mode: CertificateAuthorities };
+  Roots { certs: [], distrust_after: [], mode: CertificateAuthorities }
 }
 
 // Trust that accepts only a server whose certificate has one of the
@@ -259,7 +259,7 @@ pub function no_roots(): Roots {
 // that a person chose to trust. The chain and the name do not count, but
 // the server must still prove that it holds the key of that certificate.
 pub function pinned(fingerprints: u8[][]): Roots {
-  return Roots { certs: [], distrust_after: [], mode: PinnedServers(fingerprints) };
+  Roots { certs: [], distrust_after: [], mode: PinnedServers(fingerprints) }
 }
 
 pub function roots(ders: u8[][]): Roots {
@@ -273,7 +273,7 @@ pub function roots(ders: u8[][]): Roots {
   for c in out {
     dates = dates.append(0 as i64);
   }
-  return Roots { certs: out, distrust_after: dates, mode: CertificateAuthorities };
+  Roots { certs: out, distrust_after: dates, mode: CertificateAuthorities }
 }
 
 pub function roots_from_pem(text: string): Result[Roots, VerifyError] {
@@ -313,7 +313,7 @@ pub function roots_from_file(path: string): Result[Roots, VerifyError] {
     },
     Err(_) => {}
   }
-  return Err(RootsUnreadable(path));
+  Err(RootsUnreadable(path))
 }
 
 pub function system_roots(): Option[Roots] {
@@ -328,7 +328,7 @@ pub function system_roots(): Option[Roots] {
       return Some(r);
     }
   }
-  return None;
+  None
 }
 
 // The roots of the first directory that has any, less the roots that the
@@ -346,7 +346,7 @@ function android_roots(): Option[Roots] {
       };
     }
   }
-  return None;
+  None
 }
 
 // The roots in the PEM files of directory `dir`, one or more in each file.
@@ -365,7 +365,7 @@ pub function roots_from_dir(dir: string): Result[Roots, VerifyError] {
   if ders.len() == 0 {
     return Err(RootsUnreadable(dir));
   }
-  return Ok(roots(ders));
+  Ok(roots(ders))
 }
 
 // Reads system roots and excludes certificates present in the user's
@@ -374,7 +374,7 @@ pub function roots_from_dir(dir: string): Result[Roots, VerifyError] {
 // read error, and an entry that holds no certificate, is an error, because
 // a root that the user removed would stay trusted.
 pub function roots_from_dir_excluding(dir: string, removed: string): Result[Roots, VerifyError] {
-  return __without_removed(roots_from_dir(dir)?, removed);
+  __without_removed(roots_from_dir(dir)?, removed)
 }
 
 function __without_removed(system: Roots, removed: string): Result[Roots, VerifyError] {
@@ -421,7 +421,7 @@ function __without_removed(system: Roots, removed: string): Result[Roots, Verify
       kept = Roots { ...kept, certs: kept.certs.append(system.certs[i]), distrust_after: kept.distrust_after.append(system.distrust_after[i]) };
     }
   }
-  return Ok(kept);
+  Ok(kept)
 }
 ```
 
@@ -430,7 +430,7 @@ function __without_removed(system: Roots, removed: string): Result[Roots, Verify
 ```fern
 <<11 function __signed_by(c: x509.Certificate, issuer: x509.Certificate): Result[bool, VerifyError]>>=
 function __signed_by(c: x509.Certificate, issuer: x509.Certificate): Result[bool, VerifyError] {
-  return signature_ok(issuer.key, c.algorithm, c.tbs, c.signature);
+  signature_ok(issuer.key, c.algorithm, c.tbs, c.signature)
 }
 ```
 
@@ -462,7 +462,7 @@ pub function signature_ok(key: x509.PublicKey, alg: x509.Algorithm, msg: [u8], s
       return Err(UnsupportedAlgorithm("key " + oid));
     }
   }
-  return Err(UnsupportedAlgorithm(x509.algorithm_name(alg) + " under an Ed25519 key"));
+  Err(UnsupportedAlgorithm(x509.algorithm_name(alg) + " under an Ed25519 key"))
 }
 ```
 
@@ -495,7 +495,7 @@ function __rsa_check(key: rsa.PublicKey, alg: x509.Algorithm, msg: [u8], sig: [u
     }
     i += 1;
   }
-  return Err(UnsupportedAlgorithm(name + " under an RSA key"));
+  Err(UnsupportedAlgorithm(name + " under an RSA key"))
 }
 
 function __scheme_curve(key: x509.PublicKey, scheme: i32): bool {
@@ -658,7 +658,7 @@ function __usable(c: x509.Certificate, at: i32, now: i64): Result[bool, VerifyEr
   if c.unknown_critical.len() > 0 {
     return Err(UnknownCritical(at, c.unknown_critical[0]));
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function __issuer_ok(c: x509.Certificate, at: i32, now: i64): Result[bool, VerifyError] {
@@ -672,7 +672,7 @@ function __issuer_ok(c: x509.Certificate, at: i32, now: i64): Result[bool, Verif
   if c.path_len >= 0 && at - 1 > c.path_len {
     return Err(PathTooLong(at));
   }
-  return Ok(true);
+  Ok(true)
 }
 ```
 
@@ -726,7 +726,7 @@ function __extend(below: x509.Certificate[], at: i32, inter: x509.Certificate[],
     s = Search { found: false, err: r.err, checks: r.checks };
     i += 1;
   }
-  return s;
+  s
 }
 
 // An intermediate that limits its extended key usage limits the certificates
@@ -738,14 +738,14 @@ function __purpose_ok(c: x509.Certificate, server: bool): bool {
   if server {
     return __has(c.ext_key_usage, x509.EKU_SERVER_AUTH);
   }
-  return __has(c.ext_key_usage, x509.EKU_CLIENT_AUTH);
+  __has(c.ext_key_usage, x509.EKU_CLIENT_AUTH)
 }
 
 function __wrong_purpose(server: bool): VerifyError {
   if server {
     return NotForServers;
   }
-  return NotForClients;
+  NotForClients
 }
 
 // A certificate with the name and the key of one already in the path adds
@@ -756,7 +756,7 @@ function __in_path(below: x509.Certificate[], candidate: x509.Certificate): bool
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The practice of the Web PKI: an RSA modulus has 2048 bits or more, which
@@ -769,12 +769,12 @@ function __weak_key(c: x509.Certificate): bool {
     }
     return n.len() - lead < 256;
   }
-  return false;
+  false
 }
 
 function __distrusted(roots: Roots, i: i32, leaf: x509.Certificate): bool {
   let after = roots.distrust_after[i];
-  return after > 0 as i64 && leaf.not_before > after;
+  after > 0 as i64 && leaf.not_before > after
 }
 
 function __try(below: x509.Certificate[], candidate: x509.Certificate, at: i32, now: i64, s: Search): Search {
@@ -824,7 +824,7 @@ function __constraints_ok(ca: x509.Certificate, below: x509.Certificate[]): bool
       }
     }
   }
-  return true;
+  true
 }
 
 // A wildcard name matches each name one label below its base, so it reaches
@@ -853,7 +853,7 @@ function __dns_within_any(name: string, subtrees: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __ip_within_any(ip: u8[], subtrees: u8[][]): bool {
@@ -862,7 +862,7 @@ function __ip_within_any(ip: u8[], subtrees: u8[][]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __masked_equal(ip: u8[], t: u8[]): bool {
@@ -874,7 +874,7 @@ function __masked_equal(ip: u8[], t: u8[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __same_bytes(a: u8[], b: u8[]): bool {
@@ -888,7 +888,7 @@ function __same_bytes(a: u8[], b: u8[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 
@@ -904,7 +904,7 @@ function __leaf_ok(leaf: x509.Certificate, name: string, now: i64): Result[bool,
   if !matches_name(leaf, name) {
     return Err(NameMismatch(name));
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function __signing_leaf(leaf: x509.Certificate, now: i64): Result[bool, VerifyError] {
@@ -912,7 +912,7 @@ function __signing_leaf(leaf: x509.Certificate, now: i64): Result[bool, VerifyEr
   if leaf.key_usage >= 0 && (leaf.key_usage & x509.KU_DIGITAL_SIGNATURE) == 0 {
     return Err(KeyUsage(0));
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function __has(v: string[], x: string): bool {
@@ -921,7 +921,7 @@ function __has(v: string[], x: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 ```
 
@@ -935,7 +935,7 @@ pub function server(chain: u8[][], roots: Roots, name: string, now: time.Timesta
   }
   let certs = __parsed(chain)?;
   __leaf_ok(certs[0], name, now.sec)?;
-  return __rooted(certs, roots, now.sec, true);
+  __rooted(certs, roots, now.sec, true)
 }
 
 // The leaf of `chain` when its SHA-256 fingerprint is one of `pins`.
@@ -956,7 +956,7 @@ function __pinned_leaf(chain: u8[][], pins: u8[][]): Result[x509.Certificate, Ve
       }
     }
   }
-  return Err(NotPinned(hex.encode(fingerprint)));
+  Err(NotPinned(hex.encode(fingerprint)))
 }
 
 pub function client(chain: u8[][], roots: Roots, now: time.Timestamp): Result[x509.Certificate, VerifyError] {
@@ -968,7 +968,7 @@ pub function client(chain: u8[][], roots: Roots, now: time.Timestamp): Result[x5
   if certs[0].has_ext_key_usage && !__has(certs[0].ext_key_usage, x509.EKU_CLIENT_AUTH) && !__has(certs[0].ext_key_usage, x509.EKU_ANY) {
     return Err(NotForClients);
   }
-  return __rooted(certs, roots, now.sec, false);
+  __rooted(certs, roots, now.sec, false)
 }
 ```
 
@@ -999,7 +999,7 @@ function __parsed(chain: u8[][]): Result[x509.Certificate[], VerifyError] {
   if __weak_key(certs[0]) {
     return Err(WeakKey(0));
   }
-  return Ok(certs);
+  Ok(certs)
 }
 ```
 
@@ -1014,7 +1014,7 @@ pub function denied_key(c: x509.Certificate): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 ```
 
@@ -1028,7 +1028,7 @@ function __rooted(certs: x509.Certificate[], roots: Roots, now: i64, server: boo
   if !s.found {
     return Err(s.err);
   }
-  return Ok(leaf);
+  Ok(leaf)
 }
 ```
 
@@ -1088,7 +1088,7 @@ function __dns_match(patterns: string[], name: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function __wild(rest: string, name: string): bool {

@@ -182,7 +182,7 @@ pub function seeded(seed: i32, dark: bool): Theme {
   }
   let ink = tone(0.21, 0.014);
   let outline = tone(0.58, 0.03);
-  return Theme { background: tone(0.985, 0.01), surface: tone(0.95, 0.022), primary: tone(0.48, c), action: tone(0.48, c), on_primary: draw.rgb(255, 255, 255), ink: ink, muted: tone(0.42, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(179, 38, 30) };
+  Theme { background: tone(0.985, 0.01), surface: tone(0.95, 0.022), primary: tone(0.48, c), action: tone(0.48, c), on_primary: draw.rgb(255, 255, 255), ink: ink, muted: tone(0.42, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(179, 38, 30) }
 }
 
 // The colors of the light theme, or of the dark theme.
@@ -190,7 +190,7 @@ pub function theme(dark: bool): Theme {
   if dark {
     return Theme { background: draw.rgb(20, 18, 24), surface: draw.rgb(33, 31, 38), primary: draw.rgb(208, 188, 255), action: draw.rgb(208, 188, 255), on_primary: draw.rgb(56, 30, 114), ink: draw.rgb(230, 224, 233), muted: draw.rgb(202, 196, 208), outline: draw.rgb(147, 143, 153), track: draw.rgba(147, 143, 153, 77), pressed: draw.rgba(230, 224, 233, 31), error: draw.rgb(242, 184, 181) };
   }
-  return Theme { background: draw.rgb(254, 247, 255), surface: draw.rgb(243, 237, 247), primary: draw.rgb(103, 80, 164), action: draw.rgb(103, 80, 164), on_primary: draw.rgb(255, 255, 255), ink: draw.rgb(29, 27, 32), muted: draw.rgb(73, 69, 79), outline: draw.rgb(121, 116, 126), track: draw.rgba(121, 116, 126, 77), pressed: draw.rgba(29, 27, 32, 31), error: draw.rgb(179, 38, 30) };
+  Theme { background: draw.rgb(254, 247, 255), surface: draw.rgb(243, 237, 247), primary: draw.rgb(103, 80, 164), action: draw.rgb(103, 80, 164), on_primary: draw.rgb(255, 255, 255), ink: draw.rgb(29, 27, 32), muted: draw.rgb(73, 69, 79), outline: draw.rgb(121, 116, 126), track: draw.rgba(121, 116, 126, 77), pressed: draw.rgba(29, 27, 32, 31), error: draw.rgb(179, 38, 30) }
 }
 
 pub const PRIMARY: i32 = 1;
@@ -245,7 +245,7 @@ pub function (t: Theme) color(c: i32): i32 {
   if c == ACTION {
     return t.action;
   }
-  return c;
+  c
 }
 
 // The window of the app: its size in pixels, the pixels of one dp, the
@@ -256,11 +256,11 @@ pub struct Screen { w: i32, h: i32, d: f64, dark: bool, theme: Theme, left: i32,
 
 // The width and the height of the part of the screen that is free, in dp.
 pub function (s: Screen) width(): f64 {
-  return (s.w - s.left - s.right) as f64 / s.d;
+  (s.w - s.left - s.right) as f64 / s.d
 }
 
 pub function (s: Screen) height(): f64 {
-  return (s.h - s.top - s.bottom) as f64 / s.d;
+  (s.h - s.top - s.bottom) as f64 / s.d
 }
 ```
 
@@ -386,74 +386,74 @@ pub struct El[M] {
 }
 
 function element[M](kind: i32, kids: El[M][]): El[M] {
-  return El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false };
+  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
 }
 
 // The elements one below the other.
 pub function column[M](kids: El[M][]): El[M] {
-  return element(COLUMN, kids);
+  element(COLUMN, kids)
 }
 
 // The elements side by side.
 pub function row[M](kids: El[M][]): El[M] {
-  return element(ROW, kids);
+  element(ROW, kids)
 }
 
 // The elements one over the other: the last one is on top.
 pub function stack[M](kids: El[M][]): El[M] {
-  return element(STACK, kids);
+  element(STACK, kids)
 }
 
 // An empty rectangle.
 pub function box[M](): El[M] {
-  return element(STACK, []);
+  element(STACK, [])
 }
 
 // An element that takes the room that is left in a column or a row.
 pub function space[M](): El[M] {
-  return El { ...element(SPACE, []), w: Grow(1.0), h: Grow(1.0) };
+  El { ...element(SPACE, []), w: Grow(1.0), h: Grow(1.0) }
 }
 
 // The text `s`, at 14 sp in the ink of the theme.
 pub function text[M](s: string): El[M] {
-  return El { ...element(TEXT, []), content: s };
+  El { ...element(TEXT, []), content: s }
 }
 
 // The image `img`, scaled to cover the box of the element. `key` names the
 // pixels of the image.
 pub function picture[M](key: string, img: draw.Image): El[M] {
-  return El { ...element(PICTURE, []), key: key, image: Some(img) };
+  El { ...element(PICTURE, []), key: key, image: Some(img) }
 }
 
 // What `paint` draws in the box that it gets as x, y, width and height.
 // `key` names what it draws: a new key draws it again.
 pub function canvas[M](key: string, paint: (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
-  return El { ...element(CANVAS, []), key: key, paint: Some(paint) };
+  El { ...element(CANVAS, []), key: key, paint: Some(paint) }
 }
 
 // What `paint` draws in the color of the role `color`: a canvas that follows
 // the theme. The canvas draws again when the color changes.
 pub function tinted[M](key: string, color: i32, paint: (i32) => (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
-  return El { ...element(CANVAS, []), key: key, ink: color, tint: Some(paint) };
+  El { ...element(CANVAS, []), key: key, ink: color, tint: Some(paint) }
 }
 
 // The canvas `e` with `paint` in place of its own in a layout that is right
 // to left, such as an arrow that points the other way.
 pub function (e: El[M]) mirrored(paint: (i32) => (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
-  return El { ...e, tint_rtl: Some(paint) };
+  El { ...e, tint_rtl: Some(paint) }
 }
 
 // A list with the name `name` that scrolls: `count` rows of `row` dp each.
 // `build` makes the row of an index, and the list makes only the rows that
 // show.
 pub function list[M](name: string, count: i32, row: f64, build: (i32) => El[M]): El[M] {
-  return El { ...element(LIST, []), list: name, count: count, row: row, build: Some(build), w: Grow(1.0), h: Grow(1.0) };
+  El { ...element(LIST, []), list: name, count: count, row: row, build: Some(build), w: Grow(1.0), h: Grow(1.0) }
 }
 
 // The list with content before and after a header that stays at the top.
 // A new list starts at the header when start_pinned is true.
 pub function (e: El[M]) sticky_header(before: El[M], header: El[M], after: El[M], start_pinned: bool): El[M] {
-  return El { ...e, kids: [before, header, after], start_pinned: start_pinned };
+  El { ...e, kids: [before, header, after], start_pinned: start_pinned }
 }
 ```
 
@@ -474,13 +474,13 @@ pub const FIELD_ACTION: string = "std/android/ui.field:";
 // `value` is empty. A tap gives it the focus and shows the keyboard.
 // `on_edit` and `on_submit` give it its messages.
 pub function field[M](name: string, value: string, hint: string): El[M] {
-  return El { ...element(FIELD, []), field: name, content: value, hint: hint, size: 16.0, w: Grow(1.0), h: Exact(56.0), pad: Edges { left: 16.0, top: 0.0, right: 16.0, bottom: 0.0 }, bg: SURFACE, radius: 4.0 };
+  El { ...element(FIELD, []), field: name, content: value, hint: hint, size: 16.0, w: Grow(1.0), h: Exact(56.0), pad: Edges { left: 16.0, top: 0.0, right: 16.0, bottom: 0.0 }, bg: SURFACE, radius: 4.0 }
 }
 
 // A text field of `rows` lines. Its text wraps, and the enter key of the
 // keyboard starts a new line, so it gives no message of `on_submit`.
 pub function area[M](name: string, value: string, hint: string, rows: i32): El[M] {
-  return El { ...field(name, value, hint), lines: rows.max(2), h: Hug, pad: Edges { left: 16.0, top: 16.0, right: 16.0, bottom: 16.0 } };
+  El { ...field(name, value, hint), lines: rows.max(2), h: Hug, pad: Edges { left: 16.0, top: 16.0, right: 16.0, bottom: 16.0 } }
 }
 
 // The field `name` in the tree `e`.
@@ -493,7 +493,7 @@ function field_el[M](e: El[M], name: string): Option[El[M]] {
       return Some(f);
     }
   }
-  return None;
+  None
 }
 
 // The first field in the tree `e` whose request for the focus is not `last`.
@@ -506,31 +506,31 @@ function asking_el[M](e: El[M], last: i32): Option[El[M]] {
       return Some(f);
     }
   }
-  return None;
+  None
 }
 
 // The field gets the focus, with the caret at its end and the keyboard. This
 // occurs at the first frame with a number `n` above 0 that is not the number
 // of the last request.
 pub function (e: El[M]) focus_at(n: i32): El[M] {
-  return El { ...e, ask: n };
+  El { ...e, ask: n }
 }
 
 // Each change of the text of the field gives the message that `edit` makes
 // from the new text.
 pub function (e: El[M]) on_edit(edit: (string) => M): El[M] {
-  return El { ...e, edit: Some(edit) };
+  El { ...e, edit: Some(edit) }
 }
 
 // The field shows a dot for each character of its text, as a field of a
 // password does. An accessibility service reads the count of the characters.
 pub function (e: El[M]) secret(): El[M] {
-  return El { ...e, secret: true };
+  El { ...e, secret: true }
 }
 
 // The action key of the keyboard gives the message `m`.
 pub function (e: El[M]) on_submit(m: M): El[M] {
-  return El { ...e, submit: Some(m) };
+  El { ...e, submit: Some(m) }
 }
 
 // The field that has the focus, or "", and the character that its caret
@@ -538,7 +538,7 @@ pub function (e: El[M]) on_submit(m: M): El[M] {
 pub struct Focus { field: string, caret: i32 }
 
 pub function no_focus(): Focus {
-  return Focus { field: "", caret: 0 };
+  Focus { field: "", caret: 0 }
 }
 ```
 
@@ -548,87 +548,87 @@ pub function no_focus(): Focus {
 <<element methods>>=
 // The width and the height in dp.
 pub function (e: El[M]) width(dp: f64): El[M] {
-  return El { ...e, w: Exact(dp) };
+  El { ...e, w: Exact(dp) }
 }
 
 pub function (e: El[M]) height(dp: f64): El[M] {
-  return El { ...e, h: Exact(dp) };
+  El { ...e, h: Exact(dp) }
 }
 
 // The element takes a share of the room that is left along the column or
 // the row that holds it, with the weight `weight`. Across that column or
 // row, it takes the whole room, as `wide` or `tall` does.
 pub function (e: El[M]) grow(weight: f64): El[M] {
-  return El { ...e, w: Grow(weight), h: Grow(weight) };
+  El { ...e, w: Grow(weight), h: Grow(weight) }
 }
 
 // The element takes the whole width, or the whole height, that it can get.
 pub function (e: El[M]) wide(): El[M] {
-  return El { ...e, w: Grow(1.0) };
+  El { ...e, w: Grow(1.0) }
 }
 
 pub function (e: El[M]) tall(): El[M] {
-  return El { ...e, h: Grow(1.0) };
+  El { ...e, h: Grow(1.0) }
 }
 
 // The element as the largest square that fits in its room, and no wider
 // than its exact width. With `tall`, a picture in a column takes the
 // height that the other elements leave, and keeps its shape.
 pub function (e: El[M]) square(): El[M] {
-  return El { ...e, square: true };
+  El { ...e, square: true }
 }
 
 // Padding of `dp` on each side.
 pub function (e: El[M]) padding(dp: f64): El[M] {
-  return El { ...e, pad: Edges { left: dp, top: dp, right: dp, bottom: dp } };
+  El { ...e, pad: Edges { left: dp, top: dp, right: dp, bottom: dp } }
 }
 
 // Padding of `x` dp at the left and the right, and `y` dp at the top and
 // the bottom.
 pub function (e: El[M]) padding_xy(x: f64, y: f64): El[M] {
-  return El { ...e, pad: Edges { left: x, top: y, right: x, bottom: y } };
+  El { ...e, pad: Edges { left: x, top: y, right: x, bottom: y } }
 }
 
 // The room between the elements of a column or a row, in dp.
 pub function (e: El[M]) spaced(dp: f64): El[M] {
-  return El { ...e, gap: dp };
+  El { ...e, gap: dp }
 }
 
 // Where a column or a row puts its elements across it: START, CENTER, END
 // or STRETCH. A stack puts its elements there from left to right.
 pub function (e: El[M]) aligned(a: i32): El[M] {
-  return El { ...e, align: a };
+  El { ...e, align: a }
 }
 
 // Where a column or a row puts its elements along it: START, CENTER, END
 // or BETWEEN. A stack puts its elements there from top to bottom.
 pub function (e: El[M]) justified(j: i32): El[M] {
-  return El { ...e, justify: j };
+  El { ...e, justify: j }
 }
 
 // The elements go in the middle, along and across.
 pub function (e: El[M]) centered(): El[M] {
-  return El { ...e, align: CENTER, justify: CENTER };
+  El { ...e, align: CENTER, justify: CENTER }
 }
 
 // The color behind the element.
 pub function (e: El[M]) background(color: i32): El[M] {
-  return El { ...e, bg: color };
+  El { ...e, bg: color }
 }
 
 // Round corners of `dp`.
 pub function (e: El[M]) rounded(dp: f64): El[M] {
-  return El { ...e, radius: dp };
+  El { ...e, radius: dp }
 }
 
 // A line of `dp` in `color` along the edge.
 pub function (e: El[M]) border(color: i32, dp: f64): El[M] {
-  return El { ...e, edge: color, edge_width: dp };
+  El { ...e, edge: color, edge_width: dp }
 }
 
 // A tap gives the message `m`.
 pub function (e: El[M]) on_tap(m: M): El[M] {
-  return El { ...e, tap: Some(m) };
+  El { ...e, tap: Some(m) }
 }
 
 // A finger that goes down on the element, or moves on it, gives the message
@@ -636,7 +636,7 @@ pub function (e: El[M]) on_tap(m: M): El[M] {
 // left and 1 at the right. A drag that starts on the element scrolls no
 // list.
 pub function (e: El[M]) on_slide(slide: (f64) => M): El[M] {
-  return El { ...e, slide: Some(slide) };
+  El { ...e, slide: Some(slide) }
 }
 
 // Each finger that goes down on the element is a finger of the element
@@ -645,42 +645,42 @@ pub function (e: El[M]) on_slide(slide: (f64) => M): El[M] {
 // last one lifts. `name` is the name of the element among those of the
 // screen that take fingers. Such an element has no tap and no slide.
 pub function (e: El[M]) on_fingers(name: string, fingers: (Finger[]) => M): El[M] {
-  return El { ...e, taker: name, fingers: Some(fingers) };
+  El { ...e, taker: name, fingers: Some(fingers) }
 }
 
 // A long press gives the message `m`.
 pub function (e: El[M]) on_long(m: M): El[M] {
-  return El { ...e, long: Some(m) };
+  El { ...e, long: Some(m) }
 }
 
 // A long press on a row of the list lifts the row, and a drag moves it.
 // When the finger lifts, the list gives the message that `moved` makes
 // from the row and its new place. Only a `list` moves its rows.
 pub function (e: El[M]) on_move(moved: (i32, i32) => M): El[M] {
-  return El { ...e, moves: Some(moved) };
+  El { ...e, moves: Some(moved) }
 }
 
 // A drag across a row of the list moves the row across. When the finger
 // lifts two fifths of the width of the list away, the list gives the
 // message that `swiped` makes from the row. Only a `list` swipes its rows.
 pub function (e: El[M]) on_swipe(swiped: (i32) => M): El[M] {
-  return El { ...e, swipes: Some(swiped) };
+  El { ...e, swipes: Some(swiped) }
 }
 
 // Touches do not go to the elements below this one.
 pub function (e: El[M]) modal(): El[M] {
-  return El { ...e, barrier: true };
+  El { ...e, barrier: true }
 }
 
 // What an accessibility service reads for the element.
 pub function (e: El[M]) described(say: string): El[M] {
-  return El { ...e, say: say };
+  El { ...e, say: say }
 }
 
 // A column that scrolls down, or a row that scrolls across, as the list
 // `name`.
 pub function (e: El[M]) scroll(name: string): El[M] {
-  return El { ...e, list: name };
+  El { ...e, list: name }
 }
 
 // The position of a list that stays at its end.
@@ -691,46 +691,46 @@ pub const AT_END: i32 = 1073741824;
 // conversation does. A person who scrolls away from the end stops that,
 // and a scroll back to the end starts it again.
 pub function (e: El[M]) scroll_at_end(name: string): El[M] {
-  return El { ...e, list: name, follows: true };
+  El { ...e, list: name, follows: true }
 }
 
 // The size of a text in sp, its weight from 100 to 900, and its color.
 pub function (e: El[M]) sized(sp: f64): El[M] {
-  return El { ...e, size: sp };
+  El { ...e, size: sp }
 }
 
 pub function (e: El[M]) weighted(weight: i32): El[M] {
-  return El { ...e, weight: weight };
+  El { ...e, weight: weight }
 }
 
 pub function (e: El[M]) colored(color: i32): El[M] {
-  return El { ...e, ink: color };
+  El { ...e, ink: color }
 }
 
 // A text in italics. A family with no italic design shows its upright
 // letters with a slant.
 pub function (e: El[M]) italic(): El[M] {
-  return El { ...e, slant: true };
+  El { ...e, slant: true }
 }
 
 // A text of at most `n` lines: the last line ends with an ellipsis when
 // the text is longer.
 pub function (e: El[M]) clamped(n: i32): El[M] {
-  return El { ...e, lines: n };
+  El { ...e, lines: n }
 }
 
 // A text of one line whose letters get smaller, down to 0.7 of their
 // size, when the text is wider than its room. A text that is still too
 // wide ends with an ellipsis.
 pub function (e: El[M]) fitted(): El[M] {
-  return El { ...e, fit: true, lines: 1 };
+  El { ...e, fit: true, lines: 1 }
 }
 
 // A row that puts the elements that do not fit on the next line. The gap
 // of the row is also between its lines. `justify` sets where each line
 // puts its elements. An element of such a row does not grow.
 pub function (e: El[M]) wrapped(): El[M] {
-  return El { ...e, wraps: true };
+  El { ...e, wraps: true }
 }
 ```
 
@@ -741,32 +741,32 @@ A switch is 52 dp by 32 dp, as in Material 3. A button, a checkbox and a radio b
 ```fern
 <<widgets>>=
 function button_row[M](label: string, color: i32): El[M] {
-  return row([text(label).weighted(500).colored(color).clamped(1)]).centered().padding_xy(24.0, 0.0).height(48.0).rounded(24.0);
+  row([text(label).weighted(500).colored(color).clamped(1)]).centered().padding_xy(24.0, 0.0).height(48.0).rounded(24.0)
 }
 
 // A button in the primary color. A tap gives the message `m`.
 pub function button[M](label: string, m: M): El[M] {
-  return button_row(label, ON_PRIMARY).background(PRIMARY).on_tap(m);
+  button_row(label, ON_PRIMARY).background(PRIMARY).on_tap(m)
 }
 
 // A button with a border and no fill.
 pub function outlined_button[M](label: string, m: M): El[M] {
-  return button_row(label, ACTION).border(OUTLINE, 1.0).on_tap(m);
+  button_row(label, ACTION).border(OUTLINE, 1.0).on_tap(m)
 }
 
 // A button with its text only.
 pub function text_button[M](label: string, m: M): El[M] {
-  return button_row(label, ACTION).padding_xy(12.0, 0.0).on_tap(m);
+  button_row(label, ACTION).padding_xy(12.0, 0.0).on_tap(m)
 }
 
 // The elements in a column on the surface color, with round corners.
 pub function card[M](kids: El[M][]): El[M] {
-  return column(kids).padding(16.0).background(SURFACE).rounded(12.0);
+  column(kids).padding(16.0).background(SURFACE).rounded(12.0)
 }
 
 // A line of 1 dp across a column.
 pub function divider[M](): El[M] {
-  return box().wide().height(1.0).background(OUTLINE);
+  box().wide().height(1.0).background(OUTLINE)
 }
 
 // A switch that is on or off. A tap gives the message `m`. An accessibility
@@ -778,7 +778,7 @@ pub function toggle[M](on: bool, say: string, m: M): El[M] {
     track = row([box().width(24.0).height(24.0).rounded(12.0).background(ON_PRIMARY)]).padding(4.0).justified(END).background(PRIMARY);
     state = "on";
   }
-  return track.aligned(CENTER).width(52.0).height(32.0).rounded(16.0).on_tap(m).described(say + ", " + state);
+  track.aligned(CENTER).width(52.0).height(32.0).rounded(16.0).on_tap(m).described(say + ", " + state)
 }
 
 // The width and the height of the thumb of a slider, in dp.
@@ -797,7 +797,7 @@ pub function slider[M](part: f64, slide: (f64) => M): El[M] {
   let after: El[M] = El { ...box(), w: Grow(1.0001 - at) };
   let thumb: El[M] = box().width(THUMB_DP).height(THUMB_DP).rounded(THUMB_DP / 2.0).background(PRIMARY);
   let bar: El[M] = stack([row([track]).aligned(CENTER).padding_xy(THUMB_DP / 2.0, 0.0).wide().tall(), row([before, thumb, after]).aligned(CENTER).wide().tall()]);
-  return bar.wide().height(48.0).on_slide(slide);
+  bar.wide().height(48.0).on_slide(slide)
 }
 
 // A bar that shows the part of a task that is done, from 0 to 1.
@@ -805,7 +805,7 @@ pub function progress[M](part: f64): El[M] {
   let done = part.max(0.0).min(1.0);
   let filled: El[M] = El { ...box(), w: Grow(done + 0.0001), h: Grow(1.0) };
   let rest: El[M] = El { ...box(), w: Grow(1.0001 - done), h: Grow(1.0) };
-  return row([filled.background(PRIMARY).rounded(2.0), rest]).wide().height(4.0).background(TRACK).rounded(2.0);
+  row([filled.background(PRIMARY).rounded(2.0), rest]).wide().height(4.0).background(TRACK).rounded(2.0)
 }
 
 // The box of a checkbox, and how an accessibility service reads its state.
@@ -815,7 +815,7 @@ function check_mark[M](on: bool): (El[M], string) {
     return (checked.width(18.0).height(18.0).rounded(2.0).background(PRIMARY), "checked");
   }
   let empty: El[M] = box().width(18.0).height(18.0).rounded(2.0).border(OUTLINE, 2.0);
-  return (empty, "not checked");
+  (empty, "not checked")
 }
 
 // A box that is checked or not, with room of 48 dp for a finger. A tap
@@ -823,7 +823,7 @@ function check_mark[M](on: bool): (El[M], string) {
 // state of the box. The box shows no text: `labelled_checkbox` does.
 pub function checkbox[M](on: bool, say: string, m: M): El[M] {
   let (mark, state) = check_mark[M](on);
-  return row([mark]).centered().width(48.0).height(48.0).on_tap(m).described(say + ", " + state);
+  row([mark]).centered().width(48.0).height(48.0).on_tap(m).described(say + ", " + state)
 }
 
 // A checkbox with the text `label` after it. A tap on the box or on the
@@ -831,7 +831,7 @@ pub function checkbox[M](on: bool, say: string, m: M): El[M] {
 pub function labelled_checkbox[M](on: bool, label: string, m: M): El[M] {
   let (mark, state) = check_mark[M](on);
   let room: El[M] = row([mark]).centered().width(48.0).height(48.0);
-  return row([room, text(label).wide()]).aligned(CENTER).wide().on_tap(m).described(label + ", " + state);
+  row([room, text(label).wide()]).aligned(CENTER).wide().on_tap(m).described(label + ", " + state)
 }
 
 // A radio button: one of a group of choices, selected or not. A tap gives
@@ -843,7 +843,7 @@ pub function radio[M](on: bool, say: string, m: M): El[M] {
     ring = row([box().width(10.0).height(10.0).rounded(5.0).background(PRIMARY)]).centered().width(20.0).height(20.0).rounded(10.0).border(PRIMARY, 2.0);
     state = "selected";
   }
-  return row([ring]).centered().width(48.0).height(48.0).on_tap(m).described(say + ", " + state);
+  row([ring]).centered().width(48.0).height(48.0).on_tap(m).described(say + ", " + state)
 }
 
 // A row of tabs with the labels `labels`, 48 dp high. A tab with a longer
@@ -865,7 +865,7 @@ pub function tabs[M](labels: string[], at: i32, pick: (i32) => M): El[M] {
     let say = labels[i] + ", tab " + (i + 1).to_string() + " of " + labels.len().to_string() + state;
     kids = kids.append(column([label, line]).grow((text.letters(labels[i]).len() + 4) as f64).height(48.0).on_tap(pick(i)).described(say));
   }
-  return row(kids).wide();
+  row(kids).wide()
 }
 
 // The items of a menu, one below the other, 48 dp high each. A tap on an
@@ -876,7 +876,7 @@ pub function menu[M](items: string[], pick: (i32) => M): El[M] {
   for i in 0..items.len() {
     kids = kids.append(row([text(items[i])]).aligned(CENTER).padding_xy(12.0, 0.0).height(48.0).on_tap(pick(i)));
   }
-  return column(kids).aligned(STRETCH).padding_xy(0.0, 8.0).background(SURFACE).rounded(4.0).border(OUTLINE, 1.0).modal();
+  column(kids).aligned(STRETCH).padding_xy(0.0, 8.0).background(SURFACE).rounded(4.0).border(OUTLINE, 1.0).modal()
 }
 
 // The bar at the top of a screen, 64 dp high, with the title `title`. With
@@ -895,14 +895,14 @@ pub function app_bar[M](title: string, back: Option[M], actions: El[M][]): El[M]
     kids = kids.append(a);
   }
   let bar: El[M] = row(kids).aligned(CENTER).spaced(4.0).wide().height(64.0);
-  return El { ...bar, pad: Edges { left: start, top: 0.0, right: 4.0, bottom: 0.0 } };
+  El { ...bar, pad: Edges { left: start, top: 0.0, right: 4.0, bottom: 0.0 } }
 }
 
 // A short note at the bottom of a screen, in the colors of the ink. A tap on
 // `action` gives the message `m`.
 pub function snackbar[M](note: string, action: string, m: M): El[M] {
   let act: El[M] = row([text(action).weighted(500).colored(BACKGROUND)]).centered().padding_xy(12.0, 0.0).height(48.0).rounded(24.0).on_tap(m);
-  return row([text(note).colored(BACKGROUND).clamped(2).wide(), act]).aligned(CENTER).padding_xy(16.0, 4.0).wide().background(INK).rounded(4.0);
+  row([text(note).colored(BACKGROUND).clamped(2).wide(), act]).aligned(CENTER).padding_xy(16.0, 4.0).wide().background(INK).rounded(4.0)
 }
 
 // The stack of the pages of an app, with the page that shows on top.
@@ -910,22 +910,22 @@ pub struct Nav[P] { pages: P[] }
 
 // A stack with the first page `first`.
 pub function nav[P](first: P): Nav[P] {
-  return Nav { pages: [first] };
+  Nav { pages: [first] }
 }
 
 // The page that shows.
 pub function (n: Nav[P]) top(): P {
-  return n.pages[n.pages.len() - 1];
+  n.pages[n.pages.len() - 1]
 }
 
 // The stack with the page `p` over its top page.
 pub function (n: Nav[P]) push(p: P): Nav[P] {
-  return Nav { pages: n.pages.append(p) };
+  Nav { pages: n.pages.append(p) }
 }
 
 // Whether a page is under the top page.
 pub function (n: Nav[P]) can_pop(): bool {
-  return n.pages.len() > 1;
+  n.pages.len() > 1
 }
 
 // The stack without its top page. The first page stays.
@@ -934,12 +934,12 @@ pub function (n: Nav[P]) pop(): Nav[P] {
   for i in 0..(n.pages.len() - 1).max(1) {
     kept = kept.append(n.pages[i]);
   }
-  return Nav { pages: kept };
+  Nav { pages: kept }
 }
 
 // The number of pages.
 pub function (n: Nav[P]) depth(): i32 {
-  return n.pages.len();
+  n.pages.len()
 }
 ```
 
@@ -954,19 +954,19 @@ pub function (n: Nav[P]) depth(): i32 {
 const UNBOUNDED: i32 = 1 << 28;
 
 function bounded(v: i32): bool {
-  return v < UNBOUNDED / 2;
+  v < UNBOUNDED / 2
 }
 
 struct Env { fonts: text.Fonts, d: f64, font: f64, theme: Theme, offsets: Map[string, i32], focus: Focus, grab: Grab, rtl: bool }
 
 function px(env: Env, dp: f64): i32 {
-  return (dp * env.d).round() as i32;
+  (dp * env.d).round() as i32
 }
 
 // The pixels of a text of `size` sp, at the scale of the text of the
 // system.
 function sp(env: Env, size: f64): i32 {
-  return (size * env.d * env.font).round().max(1.0) as i32;
+  (size * env.d * env.font).round().max(1.0) as i32
 }
 
 // The exact size of `s` in pixels, or -1.
@@ -1003,7 +1003,7 @@ function face_of[M](env: Env, e: El[M]): i32 {
   if e.slant {
     return text.italic_for(env.fonts, e.weight);
   }
-  return text.face_for(env.fonts, e.weight);
+  text.face_for(env.fonts, e.weight)
 }
 
 function text_lines[M](env: Env, e: El[M], room: i32): Lines {
@@ -1028,7 +1028,7 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
       lines = lines.append(r.line(a, b));
     }
   }
-  return Lines { lines: lines, rtl: rtl, px: size, face: face, line: text.line(env.fonts, face, size) };
+  Lines { lines: lines, rtl: rtl, px: size, face: face, line: text.line(env.fonts, face, size) }
 }
 
 // The pixels of the em of the text `e` in a room of `room` pixels.
@@ -1042,7 +1042,7 @@ function fitted_px[M](env: Env, e: El[M], face: i32, room: i32): i32 {
     return size;
   }
   let least = (size as f64 * 0.7).ceil() as i32;
-  return (size * room / width).max(least);
+  (size * room / width).max(least)
 }
 
 // The lines of `s` from the line `i`, joined by spaces.
@@ -1053,7 +1053,7 @@ function rest_of(s: string, ranges: (i32, i32)[], i: i32): string {
     let (a, b) = ranges[k];
     parts = parts.append(text.span(cs, a, b));
   }
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 // The weight of `k` along a row when `across` is true, or along a column.
@@ -1061,7 +1061,7 @@ function weight_along[M](k: El[M], across: bool): f64 {
   if across {
     return weight_of(k.w);
   }
-  return weight_of(k.h);
+  weight_of(k.h)
 }
 
 // The sizes `out` of the elements of `e`, with a share of `rest` pixels for
@@ -1085,7 +1085,7 @@ function shared[M](env: Env, e: El[M], own out: (i32, i32)[], rest: i32, total: 
       sized = sized.with(i, (w, share));
     }
   }
-  return sized;
+  sized
 }
 
 // The size of each element of the column or the row `e`, in the room iw
@@ -1123,7 +1123,7 @@ function sizes[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32)[] {
   if total > 0.0 {
     return shared(env, e, out, (room - used).max(0), total, iw, ih);
   }
-  return out;
+  out
 }
 
 // The size of the lines of the text `e` in a room of `iw` pixels.
@@ -1133,7 +1133,7 @@ function text_size[M](env: Env, e: El[M], iw: i32): (i32, i32) {
   for l in t.lines {
     w = w.max(text.width(env.fonts, t.face, t.px, l));
   }
-  return (w, t.lines.len() * t.line);
+  (w, t.lines.len() * t.line)
 }
 
 // The size of the largest element of the stack `e`.
@@ -1144,7 +1144,7 @@ function stack_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
     w = w.max(kw);
     h = h.max(kh);
   }
-  return (w, h);
+  (w, h)
 }
 
 // The size of each element of the row `e` that wraps, and the line that
@@ -1168,7 +1168,7 @@ function wrapped_sizes[M](env: Env, e: El[M], iw: i32, ih: i32): ((i32, i32)[], 
     ss = ss.append((w, h));
     lines = lines.append(line);
   }
-  return (ss, lines);
+  (ss, lines)
 }
 
 // The width and the height of each line of a row that wraps.
@@ -1183,7 +1183,7 @@ function line_sizes(ss: (i32, i32)[], lines: i32[], gap: i32): (i32, i32)[] {
       out = out.with(lines[i], (lw + gap + w, lh.max(h)));
     }
   }
-  return out;
+  out
 }
 
 function wrapped_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
@@ -1195,7 +1195,7 @@ function wrapped_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
     w = w.max(lw);
     h += lh + (if h > 0 { gap } else { 0 });
   }
-  return (w, h);
+  (w, h)
 }
 
 // The size of the elements of the column or the row `e`, with their gaps.
@@ -1234,7 +1234,7 @@ function flow_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
   if e.kind == ROW {
     return (w + gaps, h);
   }
-  return (w, h + gaps);
+  (w, h + gaps)
 }
 
 // The size of what `e` holds, in the room iw by ih.
@@ -1258,7 +1258,7 @@ function content[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
   if e.kind == COLUMN || e.kind == ROW {
     return flow_size(env, e, iw, ih);
   }
-  return stack_size(env, e, iw, ih);
+  stack_size(env, e, iw, ih)
 }
 
 // The side of the largest square in the room ow by oh. A side with no
@@ -1270,7 +1270,7 @@ function square_side(ow: i32, oh: i32): i32 {
   if !bounded(oh) {
     return ow.max(0);
   }
-  return ow.min(oh).max(0);
+  ow.min(oh).max(0)
 }
 
 // The size of `e` in the room aw by ah.
@@ -1310,7 +1310,7 @@ function measure[M](env: Env, e: El[M], aw: i32, ah: i32): (i32, i32) {
     let side = square_side(ow, oh);
     return (side, side);
   }
-  return (w, h);
+  (w, h)
 }
 ```
 
@@ -1356,14 +1356,14 @@ pub function (s: Scroller) visible_rows(): (i32, i32) {
   }
   let first = ((top - s.rows_y) / s.row).max(0).min(s.count);
   let last = ((bottom - s.rows_y + s.row - 1) / s.row).max(first).min(s.count);
-  return (first, last);
+  (first, last)
 }
 
 // The nodes of a screen, and its lists.
 pub struct Layout { nodes: scene.Node[], scrollers: Scroller[] }
 
 pub function no_layout(): Layout {
-  return Layout { nodes: [], scrollers: [] };
+  Layout { nodes: [], scrollers: [] }
 }
 
 // The messages of a text field, by the name of the field.
@@ -1384,7 +1384,7 @@ pub const FINGERS_ACTION: string = "std/android/ui.fingers:";
 pub const SLIDER_ACTION: string = "slider";
 
 pub function no_messages[M](): Messages[M] {
-  return Messages { taps: [], fields: [], slides: [], fingers: [], moves: [], swipes: [] };
+  Messages { taps: [], fields: [], slides: [], fingers: [], moves: [], swipes: [] }
 }
 
 // The name of the action of a node that gives a message. An accessibility
@@ -1396,12 +1396,12 @@ pub struct Built[M] { nodes: scene.Node[], scrollers: Scroller[], taps: M[], fie
 
 // The nodes and the lists of the screen.
 pub function (b: Built[M]) layout(): Layout {
-  return Layout { nodes: b.nodes, scrollers: b.scrollers };
+  Layout { nodes: b.nodes, scrollers: b.scrollers }
 }
 
 // The messages of the screen.
 pub function (b: Built[M]) messages(): Messages[M] {
-  return Messages { taps: b.taps, fields: b.fields, slides: b.slides, fingers: b.fingers, moves: b.moves, swipes: b.swipes };
+  Messages { taps: b.taps, fields: b.fields, slides: b.slides, fingers: b.fingers, moves: b.moves, swipes: b.swipes }
 }
 
 // The screen with the message `m`, and the action that gives it. No
@@ -1411,7 +1411,7 @@ function with_message[M](own out: Built[M], m: Option[M]): (Built[M], scene.Acti
     let at = out.taps.len();
     return (Built { nodes: out.nodes, scrollers: out.scrollers, taps: out.taps.append(message), fields: out.fields, slides: out.slides, fingers: out.fingers, moves: out.moves, swipes: out.swipes }, scene.Action { name: MESSAGE_ACTION, arg: at });
   }
-  return (out, scene.no_action());
+  (out, scene.no_action())
 }
 
 // The list that the nodes of an element are in, with its rows and its
@@ -1420,7 +1420,7 @@ struct Clip { group: string, c0: i32, c1: i32, left: i32, right: i32 }
 
 // The node `n` in the list of `clip`.
 function clipped(n: scene.Node, clip: Clip): scene.Node {
-  return scene.Node { ...n, group: clip.group, clip0: clip.c0, clip1: clip.c1, left: clip.left, right: clip.right };
+  scene.Node { ...n, group: clip.group, clip0: clip.c0, clip1: clip.c1, left: clip.left, right: clip.right }
 }
 
 // The alignment `a` of a line of text: START and STRETCH are at the right
@@ -1432,7 +1432,7 @@ function along_line(a: i32, rtl: bool): i32 {
   if a == END {
     return START;
   }
-  return END;
+  END
 }
 
 // Where `rest` pixels of free room go before an element, for an alignment.
@@ -1443,7 +1443,7 @@ function shift(a: i32, rest: i32): i32 {
   if a == END {
     return rest.max(0);
   }
-  return 0;
+  0
 }
 
 // What the element shows of its own in the box x, y, w, h: its background,
@@ -1474,12 +1474,12 @@ function paints[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32): scene.No
     let color = env.theme.color(e.ink);
     ns = ns.append(scene.node(x, y, w, h, scene.Custom(key + "#" + color.to_string(), 0, t(color))));
   }
-  return ns;
+  ns
 }
 
 // The element takes touches, or an accessibility service reads it.
 function takes_part[M](e: El[M]): bool {
-  return e.tap.is_some() || e.long.is_some() || e.slide.is_some() || e.fingers.is_some() || e.kind == FIELD || e.barrier || e.say.len() > 0 || e.list.len() > 0;
+  e.tap.is_some() || e.long.is_some() || e.slide.is_some() || e.fingers.is_some() || e.kind == FIELD || e.barrier || e.say.len() > 0 || e.list.len() > 0
 }
 
 // What an accessibility service reads for the element: a field with a
@@ -1491,7 +1491,7 @@ function spoken[M](e: El[M]): string {
     }
     return e.hint + ", " + e.content;
   }
-  return e.say;
+  e.say
 }
 
 // The nodes of the element itself. The first one has the actions `tap` and
@@ -1513,13 +1513,13 @@ function own_nodes[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: 
     }
     out = out.append(n);
   }
-  return out;
+  out
 }
 
 // How far the list `name` scrolls: from 0 to `limit`, or as far as `room`
 // pixels past an end while a finger pulls it there.
 function offset_of(env: Env, name: string, limit: i32, room: i32, initial: i32): i32 {
-  return env.offsets.get(name).unwrap_or(initial).max(-room).min(limit + room);
+  env.offsets.get(name).unwrap_or(initial).max(-room).min(limit + room)
 }
 
 function place_text[M](env: Env, e: El[M], x: i32, y: i32, w: i32, clip: Clip, own out: Built[M]): Built[M] {
@@ -1532,7 +1532,7 @@ function place_text[M](env: Env, e: El[M], x: i32, y: i32, w: i32, clip: Clip, o
     let n = scene.node(x + shift(along_line(e.align, t.rtl[i] != env.rtl), w - lw), y + i * t.line, lw, t.line, scene.Label(l, t.px, t.face, 0, color));
     nodes = nodes.append(clipped(n, clip));
   }
-  return Built { nodes: nodes, scrollers: out.scrollers, taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: out.moves, swipes: out.swipes };
+  Built { nodes: nodes, scrollers: out.scrollers, taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: out.moves, swipes: out.swipes }
 }
 
 // What a field shows: the levels of its text, each line from its start up
@@ -1545,7 +1545,7 @@ struct FieldView { text: bidi.Resolved, starts: i32[], ends: i32[], lines: strin
 function field_type[M](env: Env, e: El[M]): (i32, i32, i32) {
   let size = sp(env, e.size);
   let face = face_of(env, e);
-  return (size, face, text.line(env.fonts, face, size));
+  (size, face, text.line(env.fonts, face, size))
 }
 
 // The view of the lines from `starts` up to `ends` of `r` in `w` pixels.
@@ -1559,7 +1559,7 @@ function field_lines[M](env: Env, e: El[M], w: i32, r: bidi.Resolved, starts: i3
     lines = lines.append(l);
     xs = xs.append(if r.paragraph_level_at(starts[i]) == 1 != env.rtl { w - text.width(env.fonts, face, size, l) } else { 0 });
   }
-  return FieldView { text: r, starts: starts, ends: ends, lines: lines, xs: xs, caret_line: -1, caret_x: 0 };
+  FieldView { text: r, starts: starts, ends: ends, lines: lines, xs: xs, caret_line: -1, caret_x: 0 }
 }
 
 // The view `v` with the caret before the character `caret` of the line
@@ -1585,11 +1585,11 @@ function with_caret[M](env: Env, e: El[M], v: FieldView, row: i32, caret: i32): 
   if env.rtl {
     at = v.xs[row] + text.width(env.fonts, face, size, v.lines[row]) - x - px(env, 1.0) - caret_width(env);
   }
-  return FieldView { ...v, caret_line: row, caret_x: at };
+  FieldView { ...v, caret_line: row, caret_x: at }
 }
 
 function caret_width(env: Env): i32 {
-  return px(env, 2.0).max(1);
+  px(env, 2.0).max(1)
 }
 
 // The place in `order` of the first character in logical order at or
@@ -1605,13 +1605,13 @@ function after_caret(order: i32[], caret: i32): i32 {
       last = p;
     }
   }
-  return if best < 0 { last } else { best };
+  if best < 0 { last } else { best }
 }
 
 // A text of one line that a field shows as it is, such as its hint.
 function shown_as_is[M](env: Env, e: El[M], w: i32, s: string, direction: i32): FieldView {
   let r = bidi.resolve(s, direction);
-  return field_lines(env, e, w, r, [0], [r.cps.len()]);
+  field_lines(env, e, w, r, [0], [r.cps.len()])
 }
 
 // A field of one line in `w` pixels. In focus it shows the part of its
@@ -1631,7 +1631,7 @@ function line_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
   while to > caret && text.width(env.fonts, face, size, text.span(cs, from, to)) > w {
     to -= 1;
   }
-  return with_caret(env, e, field_lines(env, e, w, bidi.resolve(e.content, bidi.AUTO), [from], [to]), 0, caret);
+  with_caret(env, e, field_lines(env, e, w, bidi.resolve(e.content, bidi.AUTO), [from], [to]), 0, caret)
 }
 
 // A field of more than one line in `w` pixels. In focus it shows the lines
@@ -1663,7 +1663,7 @@ function area_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
   if !focused {
     return v;
   }
-  return with_caret(env, e, v, at - first, caret);
+  with_caret(env, e, v, at - first, caret)
 }
 
 // What the field `e` shows in `w` pixels. A secret field shows a dot in
@@ -1672,7 +1672,7 @@ function field_view[M](env: Env, e: El[M], w: i32): FieldView {
   if e.secret {
     return clear_view(env, El { ...e, content: "•".repeat(text.letters(e.content).len()) }, w);
   }
-  return clear_view(env, e, w);
+  clear_view(env, e, w)
 }
 
 // What the field `e` shows in `w` pixels. An empty field shows its hint.
@@ -1689,7 +1689,7 @@ function clear_view[M](env: Env, e: El[M], w: i32): FieldView {
   if e.lines > 1 {
     return area_view(env, e, w, focused);
   }
-  return line_view(env, e, w, focused);
+  line_view(env, e, w, focused)
 }
 
 // The row of the first line of the field `e` in the box from y, of height
@@ -1699,7 +1699,7 @@ function field_top[M](env: Env, e: El[M], y: i32, h: i32): i32 {
     return y;
   }
   let (_, _, line) = field_type(env, e);
-  return y + (h - line) / 2;
+  y + (h - line) / 2
 }
 
 // The character of the field `e` that the caret goes before, for a tap at
@@ -1733,7 +1733,7 @@ function caret_at[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, tx: i32
   if rtl == p < order.len() {
     return k + 1;
   }
-  return k;
+  k
 }
 
 // The text of a field or its hint, the line below it, and the caret of the
@@ -1764,7 +1764,7 @@ function place_field[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip
   for n in ns {
     nodes = nodes.append(clipped(n, clip));
   }
-  return Built { nodes: nodes, scrollers: out.scrollers, taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: out.moves, swipes: out.swipes };
+  Built { nodes: nodes, scrollers: out.scrollers, taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: out.moves, swipes: out.swipes }
 }
 
 function header_heights[M](env: Env, e: El[M], w: i32, h: i32): (i32, i32, i32) {
@@ -1774,14 +1774,14 @@ function header_heights[M](env: Env, e: El[M], w: i32, h: i32): (i32, i32, i32) 
   let (_, before) = measure(env, e.kids[0], w, UNBOUNDED);
   let (_, header) = measure(env, e.kids[1], w, h);
   let (_, after) = measure(env, e.kids[2], w, UNBOUNDED);
-  return (before, header, after);
+  (before, header, after)
 }
 
 function place_list_item[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip, own out: Built[M]): Built[M] {
   if h > 0 && y + h > clip.c0 && y < clip.c1 {
     return place(env, e, x, y, w, h, clip, out);
   }
-  return out;
+  out
 }
 
 // The rows of a list that show, each in its box.
@@ -1806,7 +1806,7 @@ function place_rows[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip:
     o = place_list_item(env, e.kids[1], x, header_y, w, header, inner, o);
     o = place_list_item(env, e.kids[2], x, rows_y - after, w, after, body, o);
   }
-  return place_virtual_rows(env, e, list, body, o);
+  place_virtual_rows(env, e, list, body, o)
 }
 
 function place_virtual_rows[M](env: Env, e: El[M], list: Scroller, clip: Clip, own out: Built[M]): Built[M] {
@@ -1822,7 +1822,7 @@ function place_virtual_rows[M](env: Env, e: El[M], list: Scroller, clip: Clip, o
   for i in first..last {
     o = place(env, build(i), list.x, list.rows_y + i * list.row, list.w, list.row, clip, o);
   }
-  return o;
+  o
 }
 
 // The index that a function gets at the end of a list of `len`, or -1
@@ -1831,14 +1831,14 @@ function index_of_some(len: i32, some: bool): i32 {
   if some {
     return len;
   }
-  return -1;
+  -1
 }
 
 function with_some[T](own xs: T[], x: Option[T]): T[] {
   if let Some(v) = x {
     return xs.append(v);
   }
-  return xs;
+  xs
 }
 
 // The place of the row `i` while the held row `from` is at the place `to`:
@@ -1850,7 +1850,7 @@ function slot_of(i: i32, from: i32, to: i32): i32 {
   if to <= i && i < from {
     return i + 1;
   }
-  return i;
+  i
 }
 
 // The rows of a list of `count` rows from `top`, while a finger holds the
@@ -1877,7 +1877,7 @@ function held_rows[M](env: Env, build: (i32) => El[M], g: Grab, count: i32, x: i
     return o;
   }
   let (lx, ly) = lifted_at(g, x, top + g.row * row);
-  return place(env, build(g.row), lx, ly, w, row, clip, with_lift(env, o, clip, lx, ly, w, row));
+  place(env, build(g.row), lx, ly, w, row, clip, with_lift(env, o, clip, lx, ly, w, row))
 }
 
 // The place of the row `i` while the row of `g` is held at the place `to`.
@@ -1886,7 +1886,7 @@ function held_slot(i: i32, g: Grab, to: i32): i32 {
   if g.across {
     return i;
   }
-  return slot_of(i, g.row, to);
+  slot_of(i, g.row, to)
 }
 
 // Where the held row of `g` is, when its place is at x and y.
@@ -1894,7 +1894,7 @@ function lifted_at(g: Grab, x: i32, y: i32): (i32, i32) {
   if g.across {
     return (x + g.shift, y);
   }
-  return (x, y + g.shift);
+  (x, y + g.shift)
 }
 
 // The screen with the surface of a held row in the box x, y, w, h.
@@ -1902,7 +1902,7 @@ function with_lift[M](env: Env, own out: Built[M], clip: Clip, x: i32, y: i32, w
   let r = px(env, 12.0);
   let base = clipped(scene.node(x, y, w, h, scene.Fill(env.theme.surface, r)), clip);
   let tint = clipped(scene.node(x, y, w, h, scene.Fill(env.theme.pressed, r)), clip);
-  return Built { nodes: out.nodes.append(base).append(tint), scrollers: out.scrollers, taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: out.moves, swipes: out.swipes };
+  Built { nodes: out.nodes.append(base).append(tint), scrollers: out.scrollers, taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: out.moves, swipes: out.swipes }
 }
 
 // The elements of a row, each in its box, from the column `left` on. An
@@ -1920,7 +1920,7 @@ function place_along[M](env: Env, e: El[M], ss: (i32, i32)[], left: i32, y: i32,
     }
     at += kw + gap;
   }
-  return o;
+  o
 }
 
 // The elements of a row that wraps, each in its box on its line.
@@ -1949,7 +1949,7 @@ function place_wrapped[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cl
     }
     at += kw + gap;
   }
-  return o;
+  o
 }
 
 // The elements of a row, each in its box. A row that is a list scrolls
@@ -1979,7 +1979,7 @@ function place_row[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: 
   if e.justify == BETWEEN && n > 1 {
     return place_along(env, e, ss, x, y, h, gap + (w - total).max(0) / (n - 1), clip, out);
   }
-  return place_along(env, e, ss, x + shift(e.justify, w - total), y, h, gap, clip, out);
+  place_along(env, e, ss, x + shift(e.justify, w - total), y, h, gap, clip, out)
 }
 
 // The elements of a column, each in its box, from the row `top` down. An
@@ -1997,7 +1997,7 @@ function place_down[M](env: Env, e: El[M], ss: (i32, i32)[], x: i32, top: i32, w
     }
     at += kh + gap;
   }
-  return o;
+  o
 }
 
 // The elements of a column, each in its box. A column that is a list
@@ -2025,7 +2025,7 @@ function place_column[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cli
   if e.justify == BETWEEN && n > 1 {
     return place_down(env, e, ss, x, y, w, gap + (h - total).max(0) / (n - 1), clip, out);
   }
-  return place_down(env, e, ss, x, y + shift(e.justify, h - total), w, gap, clip, out);
+  place_down(env, e, ss, x, y + shift(e.justify, h - total), w, gap, clip, out)
 }
 
 // The screen with the messages of `e` when it is a field, a slider or an
@@ -2041,7 +2041,7 @@ function with_touches[M](own out: Built[M], e: El[M], tap: scene.Action): (Built
   if let Some(slide) = e.slide {
     return (Built { ...out, slides: out.slides.append(slide) }, scene.Action { name: SLIDER_ACTION, arg: out.slides.len() });
   }
-  return (out, tap);
+  (out, tap)
 }
 
 // Gives `e` the box x, y, w, h, and adds its nodes to `out`.
@@ -2075,7 +2075,7 @@ function place[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip
     let (kw, kh) = measure(env, k, iw, ih);
     o = place(env, k, ix + shift(e.align, iw - kw), iy + shift(e.justify, ih - kh), kw, kh, clip, o);
   }
-  return o;
+  o
 }
 
 // The nodes, the lists and the messages of the tree `root` on the screen `s`. The tree
@@ -2092,7 +2092,7 @@ pub function layout[M](root: El[M], fonts: text.Fonts, s: Screen, offsets: Map[s
   if exact(env, root.h) >= 0 {
     h = exact(env, root.h);
   }
-  return place(env, root, s.left, s.top, w, h, Clip { group: "", c0: 0, c1: scene.NO_CLIP, left: 0, right: scene.NO_CLIP }, Built { nodes: [], scrollers: [], taps: [], fields: [], slides: [], fingers: [], moves: [], swipes: [] });
+  place(env, root, s.left, s.top, w, h, Clip { group: "", c0: 0, c1: scene.NO_CLIP, left: 0, right: scene.NO_CLIP }, Built { nodes: [], scrollers: [], taps: [], fields: [], slides: [], fingers: [], moves: [], swipes: [] })
 }
 ```
 
@@ -2147,7 +2147,7 @@ pub struct Held { id: i32, on: string, x: i32, y: i32 }
 pub struct Fingers { held: Held[], first: i32, others: i32[] }
 
 pub function no_fingers(): Fingers {
-  return Fingers { held: [], first: -1, others: [] };
+  Fingers { held: [], first: -1, others: [] }
 }
 
 // The finger of the press, the fingers of the elements that take each
@@ -2156,12 +2156,12 @@ pub function no_fingers(): Fingers {
 pub struct Input { press: Press, fingers: Fingers, flung: string, fling: motion.Fling, sprung: string, spring: motion.Spring, offsets: Map[string, i32], grab: Grab }
 
 function no_press(): Press {
-  return Press { active: false, x0: 0, y0: 0, x: 0, y: 0, at: 0i64, moved: false, fired: false, target: None, inner: "", group: "", across: false, scroll0: 0, samples: [], row: -1, lifts: false };
+  Press { active: false, x0: 0, y0: 0, x: 0, y: 0, at: 0i64, moved: false, fired: false, target: None, inner: "", group: "", across: false, scroll0: 0, samples: [], row: -1, lifts: false }
 }
 
 // No row that a finger holds.
 pub function no_grab(): Grab {
-  return Grab { list: "", row: -1, across: false, shift: 0, from: 0, scroll0: 0, pull: 0.0, at: 0i64 };
+  Grab { list: "", row: -1, across: false, shift: 0, from: 0, scroll0: 0, pull: 0.0, at: 0i64 }
 }
 
 // The place that the row of `g` goes to in a list of `count` rows of `row`
@@ -2171,15 +2171,15 @@ function target(g: Grab, row: i32, count: i32): i32 {
     return g.row;
   }
   let by = (g.shift as f64 / (row.max(1) as f64)).round() as i32;
-  return (g.row + by).max(0).min(count - 1);
+  (g.row + by).max(0).min(count - 1)
 }
 
 function no_spring(): motion.Spring {
-  return motion.spring(0.0, 0.0, 0.0, 0i64);
+  motion.spring(0.0, 0.0, 0.0, 0i64)
 }
 
 pub function no_input(): Input {
-  return Input { press: no_press(), fingers: no_fingers(), flung: "", fling: motion.no_fling(), sprung: "", spring: no_spring(), offsets: map_new(8), grab: no_grab() };
+  Input { press: no_press(), fingers: no_fingers(), flung: "", fling: motion.no_fling(), sprung: "", spring: no_spring(), offsets: map_new(8), grab: no_grab() }
 }
 
 // The list `name` of `lay`.
@@ -2189,7 +2189,7 @@ function scroller_of(lay: Layout, name: string): Option[Scroller] {
       return Some(s);
     }
   }
-  return None;
+  None
 }
 
 // How far the list `name` of `lay` can scroll.
@@ -2197,7 +2197,7 @@ function limit_of(lay: Layout, name: string): i32 {
   if let Some(s) = scroller_of(lay, name) {
     return s.limit;
   }
-  return 0;
+  0
 }
 
 // The list that a drag scrolls, across or down: the list `name`, or the
@@ -2213,13 +2213,13 @@ function list_for(lay: Layout, name: string, across: bool): string {
     }
     at = s.parent;
   }
-  return "";
+  ""
 }
 
 // How far the list `name` scrolls. A list of `scroll_at_end` that is at
 // its end gives `AT_END`.
 pub function (inp: Input) offset(name: string): i32 {
-  return inp.offsets.get(name).unwrap_or(0);
+  inp.offsets.get(name).unwrap_or(0)
 }
 
 // How far the list `name` of `lay` scrolls, in pixels.
@@ -2229,11 +2229,11 @@ function place_of(inp: Input, lay: Layout, name: string): i32 {
       return s.limit;
     }
   }
-  return inp.offset(name);
+  inp.offset(name)
 }
 
 function scrolled(inp: Input, name: string, to: i32): Input {
-  return Input { ...inp, offsets: inp.offsets.insert(name, to) };
+  Input { ...inp, offsets: inp.offsets.insert(name, to) }
 }
 
 // Where a list is when a finger pulls it to `raw`: past an end, the list
@@ -2245,7 +2245,7 @@ function resisted(raw: i32, limit: i32): i32 {
   if raw > limit {
     return limit + (raw - limit) / 2;
   }
-  return raw;
+  raw
 }
 
 // Where a finger pulled a list that is at `at`: the opposite of resisted.
@@ -2256,7 +2256,7 @@ function pulled(at: i32, limit: i32): i32 {
   if at > limit {
     return limit + (at - limit) * 2;
   }
-  return at;
+  at
 }
 
 // The row at `y` of the list `name` of `lay` when the list moves or swipes
@@ -2274,7 +2274,7 @@ function row_at(lay: Layout, name: string, y: i32): i32 {
   if row >= s.count {
     return -1;
   }
-  return row;
+  row
 }
 
 // The list `name` of `lay` moves its rows.
@@ -2282,7 +2282,7 @@ function moves_rows(lay: Layout, name: string): bool {
   if let Some(s) = scroller_of(lay, name) {
     return s.moves >= 0;
   }
-  return false;
+  false
 }
 
 // The list `name` of `lay` swipes its rows.
@@ -2290,14 +2290,14 @@ function swipes_rows(lay: Layout, name: string): bool {
   if let Some(s) = scroller_of(lay, name) {
     return s.swipes >= 0;
   }
-  return false;
+  false
 }
 
 function down(inp: Input, lay: Layout, x: i32, y: i32, now: i64): Input {
   let inner = scene.group_at(lay.nodes, x, y);
   let row = row_at(lay, inner, y);
   let press = Press { ...no_press(), active: true, x0: x, y0: y, x: x, y: y, at: now, target: scene.hit(lay.nodes, x, y), inner: inner, row: row, lifts: row >= 0 && moves_rows(lay, inner) };
-  return Input { ...inp, press: press, flung: "", fling: motion.no_fling(), sprung: "", spring: no_spring(), grab: no_grab() };
+  Input { ...inp, press: press, flung: "", fling: motion.no_fling(), sprung: "", spring: no_spring(), grab: no_grab() }
 }
 
 // The finger of `p` went down on a node that it slides on.
@@ -2305,7 +2305,7 @@ function on_slider(p: Press): bool {
   if let Some(n) = p.target {
     return n.tap.name == SLIDER_ACTION;
   }
-  return false;
+  false
 }
 
 // The press when the finger passes the slop at x and y: the drag starts
@@ -2318,7 +2318,7 @@ function dragged(inp: Input, lay: Layout, x: i32, y: i32): Press {
   if on_slider(p) {
     group = "";
   }
-  return Press { ...p, x0: x, y0: y, moved: true, across: across, group: group, scroll0: pulled(place_of(inp, lay, group), limit_of(lay, group)), samples: [] };
+  Press { ...p, x0: x, y0: y, moved: true, across: across, group: group, scroll0: pulled(place_of(inp, lay, group), limit_of(lay, group)), samples: [] }
 }
 
 // The place of the finger of `p` along its drag.
@@ -2326,7 +2326,7 @@ function along(p: Press, x: i32, y: i32): i32 {
   if p.across {
     return x;
   }
-  return y;
+  y
 }
 
 // The input with the held row where the finger is, and with the speed of
@@ -2355,12 +2355,12 @@ function held(inp: Input, lay: Layout, now: i64): Input {
   if g.pull == 0.0 {
     at = now;
   }
-  return Input { ...inp, grab: Grab { ...g, shift: p.y - g.from + inp.offset(g.list) - g.scroll0, pull: pull, at: at } };
+  Input { ...inp, grab: Grab { ...g, shift: p.y - g.from + inp.offset(g.list) - g.scroll0, pull: pull, at: at } }
 }
 
 // The press of `p` drags across a row of a list that swipes its rows.
 function swipes(lay: Layout, p: Press): bool {
-  return p.across && p.row >= 0 && !on_slider(p) && swipes_rows(lay, p.inner);
+  p.across && p.row >= 0 && !on_slider(p) && swipes_rows(lay, p.inner)
 }
 
 function moved(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): Input {
@@ -2385,7 +2385,7 @@ function moved(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): Input
   if p.group.len() == 0 {
     return next;
   }
-  return scrolled(next, p.group, resisted(p.scroll0 + along(p, p.x0, p.y0) - at, limit_of(lay, p.group)));
+  scrolled(next, p.group, resisted(p.scroll0 + along(p, p.x0, p.y0) - at, limit_of(lay, p.group)))
 }
 
 // The input after the finger lifts from a list: a list past its end
@@ -2401,7 +2401,7 @@ function released(inp: Input, lay: Layout, p: Press, x: i32, y: i32, now: i64, d
   if motion.moving(f) {
     return Input { ...inp, flung: p.group, fling: f };
   }
-  return inp;
+  inp
 }
 
 function up(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): (Input, Option[scene.Node]) {
@@ -2424,7 +2424,7 @@ function up(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): (Input, 
       return (rest, Some(n));
     }
   }
-  return (rest, None);
+  (rest, None)
 }
 
 // The input after the touch `action` at x and y at the time `now`, and the
@@ -2447,7 +2447,7 @@ pub function touch(inp: Input, lay: Layout, action: i32, x: i32, y: i32, now: i6
   if action == 3 {
     return (Input { ...inp, press: no_press(), grab: no_grab() }, None);
   }
-  return (inp, None);
+  (inp, None)
 }
 
 // What a touch event does to the fingers. `fingers` has the fingers after
@@ -2462,7 +2462,7 @@ function taker_of(a: scene.Action): string {
   if !a.name.starts_with(FINGERS_ACTION) {
     return "";
   }
-  return a.name.drop(FINGERS_ACTION.len()).to_owned();
+  a.name.drop(FINGERS_ACTION.len()).to_owned()
 }
 
 // The name of the element of `on_fingers` at x and y of `lay`, or "".
@@ -2470,7 +2470,7 @@ function taker_at(lay: Layout, x: i32, y: i32): string {
   if let Some(n) = scene.hit(lay.nodes, x, y) {
     return taker_of(n.tap);
   }
-  return "";
+  ""
 }
 
 function with_name(names: string[], name: string): string[] {
@@ -2479,7 +2479,7 @@ function with_name(names: string[], name: string): string[] {
       return names;
     }
   }
-  return names.append(name);
+  names.append(name)
 }
 
 // The index in `held` of the finger `id`, or -1.
@@ -2489,7 +2489,7 @@ function held_at(held: Held[], id: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // `t` after the pointer `p` that is one of its held fingers, at `k`.
@@ -2506,7 +2506,7 @@ function held_moved(t: Sorted, p: Pointer, k: i32): Sorted {
       held = held.append(Held { ...h, x: p.x, y: p.y });
     }
   }
-  return Sorted { ...t, fingers: Fingers { ...t.fingers, held: held }, changed: with_name(t.changed, was.on) };
+  Sorted { ...t, fingers: Fingers { ...t.fingers, held: held }, changed: with_name(t.changed, was.on) }
 }
 
 // `t` after the pointer `p` that is the finger of its press. An event that
@@ -2518,7 +2518,7 @@ function press_moved(t: Sorted, p: Pointer, action: i32): Sorted {
   if action != 2 {
     return t;
   }
-  return Sorted { ...t, action: 2, x: p.x, y: p.y };
+  Sorted { ...t, action: 2, x: p.x, y: p.y }
 }
 
 // `t` after the pointer `p` that went down now.
@@ -2531,7 +2531,7 @@ function went_down(t: Sorted, lay: Layout, p: Pointer): Sorted {
   if f.first < 0 {
     return Sorted { ...t, fingers: Fingers { ...f, first: p.id }, action: 0, x: p.x, y: p.y };
   }
-  return Sorted { ...t, fingers: Fingers { ...f, others: f.others.append(p.id) } };
+  Sorted { ...t, fingers: Fingers { ...f, others: f.others.append(p.id) } }
 }
 
 function without(ids: i32[], id: i32): i32[] {
@@ -2541,7 +2541,7 @@ function without(ids: i32[], id: i32): i32[] {
       out = out.append(i);
     }
   }
-  return out;
+  out
 }
 
 // `t` after the pointer `p` of an event with the action `action`.
@@ -2564,7 +2564,7 @@ function sorted_one(t: Sorted, lay: Layout, action: i32, p: Pointer): Sorted {
   if !p.down {
     return t;
   }
-  return went_down(t, lay, p);
+  went_down(t, lay, p)
 }
 
 // No finger is down after the event: each element of `on_fingers` loses
@@ -2574,7 +2574,7 @@ function all_up(f: Fingers, action: i32): Sorted {
   for h in f.held {
     changed = with_name(changed, h.on);
   }
-  return Sorted { fingers: no_fingers(), changed: changed, action: if f.first >= 0 { action } else { -1 }, x: 0, y: 0 };
+  Sorted { fingers: no_fingers(), changed: changed, action: if f.first >= 0 { action } else { -1 }, x: 0, y: 0 }
 }
 
 // What the touch event with the action `action` and the pointers `ps` does
@@ -2607,7 +2607,7 @@ pub function sorted(f: Fingers, lay: Layout, action: i32, ps: Pointer[]): Sorted
   for name in rest.changed {
     changed = with_name(changed, name);
   }
-  return Sorted { ...t, fingers: rest.fingers, changed: changed, action: if t.action >= 0 { t.action } else { rest.action } };
+  Sorted { ...t, fingers: rest.fingers, changed: changed, action: if t.action >= 0 { t.action } else { rest.action } }
 }
 
 // The fingers of `f` on the element `on`, whose node is `n`. `rtl` tells
@@ -2620,7 +2620,7 @@ function fingers_on(f: Fingers, on: string, n: scene.Node, rtl: bool): Finger[] 
       out = out.append(Finger { id: h.id, x: across as f64 / (n.w.max(1) as f64), y: (h.y - n.y) as f64 / (n.h.max(1) as f64) });
     }
   }
-  return out;
+  out
 }
 
 // The message of the fingers of `f` on the element `on` of the layout
@@ -2632,7 +2632,7 @@ pub function fingers_message[M](said: Messages[M], lay: Layout, f: Fingers, on: 
       return Some(taken(fingers_on(f, on, n, rtl)));
     }
   }
-  return None;
+  None
 }
 
 // The node under the finger that has a long press action, when the finger
@@ -2647,13 +2647,13 @@ function long_target(inp: Input): Option[scene.Node] {
       return Some(n);
     }
   }
-  return None;
+  None
 }
 
 // A long press of the finger can lift the row under it.
 function can_lift(inp: Input): bool {
   let p = inp.press;
-  return p.active && p.lifts && !p.moved && !p.fired && inp.grab.list.len() == 0 && !on_slider(p);
+  p.active && p.lifts && !p.moved && !p.fired && inp.grab.list.len() == 0 && !on_slider(p)
 }
 
 // The milliseconds from `now` to the long press of the finger, or -1 when
@@ -2666,7 +2666,7 @@ pub function long_wait(inp: Input, now: i64): i32 {
   if left <= 0i64 {
     return 0;
   }
-  return ((left + 999999i64) / 1000000i64) as i32;
+  ((left + 999999i64) / 1000000i64) as i32
 }
 
 // The input at the time `now`, and the node of a long press when its time
@@ -2684,7 +2684,7 @@ pub function long_press(inp: Input, now: i64): (Input, Option[scene.Node]) {
   let Some(n) = long_target(inp) else {
     return (inp, None);
   };
-  return (Input { ...inp, press: Press { ...p, fired: true } }, Some(n));
+  (Input { ...inp, press: Press { ...p, fired: true } }, Some(n))
 }
 
 // The message of `on_swipe` for the row of `g` in the list `s`, when the
@@ -2694,7 +2694,7 @@ function swiped_message[M](said: Messages[M], s: Scroller, g: Grab): Option[M] {
     return None;
   }
   let swiped = said.swipes[s.swipes];
-  return Some(swiped(g.row));
+  Some(swiped(g.row))
 }
 
 // The row that the finger holds, when it lifts: its message of `on_move`
@@ -2720,12 +2720,12 @@ pub function dropped[M](said: Messages[M], lay: Layout, inp: Input): Option[M] {
     return None;
   }
   let moved = said.moves[s.moves];
-  return Some(moved(g.row, to));
+  Some(moved(g.row, to))
 }
 
 // A list flings, springs back to its end, or scrolls under a held row.
 pub function (inp: Input) flinging(): bool {
-  return motion.moving(inp.fling) || inp.sprung.len() > 0 || inp.grab.pull != 0.0;
+  motion.moving(inp.fling) || inp.sprung.len() > 0 || inp.grab.pull != 0.0
 }
 
 // The input with the list that flings at its place at the time `now`. A
@@ -2747,7 +2747,7 @@ function flung(inp: Input, lay: Layout, now: i64): Input {
   if done {
     return scrolled(stopped, inp.flung, to);
   }
-  return scrolled(inp, inp.flung, to);
+  scrolled(inp, inp.flung, to)
 }
 
 // The input with the list that springs at its place at the time `now`.
@@ -2759,7 +2759,7 @@ function sprung(inp: Input, now: i64): Input {
   if done {
     return scrolled(Input { ...inp, sprung: "", spring: no_spring() }, inp.sprung, inp.spring.to.round() as i32);
   }
-  return scrolled(inp, inp.sprung, pos.round() as i32);
+  scrolled(inp, inp.sprung, pos.round() as i32)
 }
 
 // The input with each list that nothing moves between its ends: a list
@@ -2780,13 +2780,13 @@ function settled(inp: Input, lay: Layout): Input {
       out = scrolled(out, s.name, at.max(0).min(s.limit));
     }
   }
-  return out;
+  out
 }
 
 // The input at the frame time `now`: the list that flings moves, and the
 // list that is past its end springs back.
 pub function advance(inp: Input, lay: Layout, now: i64): Input {
-  return settled(carried(sprung(flung(inp, lay, now), now), lay, now), lay);
+  settled(carried(sprung(flung(inp, lay, now), now), lay, now), lay)
 }
 
 // The input with the list under a held row scrolled for the time since its
@@ -2802,7 +2802,7 @@ function carried(inp: Input, lay: Layout, now: i64): Input {
   let dt = (now - g.at).max(0i64).min(100000000i64);
   let by = (g.pull * ((s.row * 12) as f64) * (dt as f64) / 1000000000.0).round() as i32;
   let to = (inp.offset(g.list) + by).max(0).min(s.limit);
-  return held(scrolled(Input { ...inp, grab: Grab { ...g, at: now } }, g.list, to), lay, now);
+  held(scrolled(Input { ...inp, grab: Grab { ...g, at: now } }, g.list, to), lay, now)
 }
 
 // The corner radius of what `n` shows.
@@ -2823,7 +2823,7 @@ function corner(n: scene.Node): i32 {
 // `n` has the box and the actions of `t`.
 function same_node(n: scene.Node, t: scene.Node): bool {
   let boxes = n.x == t.x && n.y == t.y && n.w == t.w && n.h == t.h;
-  return boxes && n.tap.name == t.tap.name && n.tap.arg == t.tap.arg && n.long.name == t.long.name && n.long.arg == t.long.arg;
+  boxes && n.tap.name == t.tap.name && n.tap.arg == t.tap.arg && n.long.name == t.long.name && n.long.arg == t.long.arg
 }
 
 // The message of `said` for the action `a` of the node `t`. A node that
@@ -2838,14 +2838,14 @@ function message[M](said: Messages[M], lay: Layout, t: scene.Node, a: scene.Acti
       return Some(said.taps[a.arg]);
     }
   }
-  return None;
+  None
 }
 
 // The x of a finger that puts the thumb of the slider node `n` at `part`,
 // on a screen of `d` pixels to the dp.
 pub function slide_x(n: scene.Node, part: f64, d: f64): i32 {
   let r = (THUMB_DP * d / 2.0) as i32;
-  return n.x + r + (part.max(0.0).min(1.0) * ((n.w - 2 * r).max(1) as f64)) as i32;
+  n.x + r + (part.max(0.0).min(1.0) * ((n.w - 2 * r).max(1) as f64)) as i32
 }
 
 // The message of a finger at `x` on the slider node `n`.
@@ -2856,24 +2856,24 @@ pub function slide_message[M](said: Messages[M], n: scene.Node, x: i32, d: f64):
   let r = (THUMB_DP * d / 2.0) as i32;
   let part = ((x - n.x - r) as f64 / ((n.w - 2 * r).max(1) as f64)).max(0.0).min(1.0);
   let slide = said.slides[n.tap.arg];
-  return Some(slide(part));
+  Some(slide(part))
 }
 
 // The message of a tap on the node `n` of `lay`.
 pub function tap_message[M](said: Messages[M], lay: Layout, n: scene.Node): Option[M] {
-  return message(said, lay, n, n.tap);
+  message(said, lay, n, n.tap)
 }
 
 // The message of a long press on the node `n` of `lay`.
 pub function long_message[M](said: Messages[M], lay: Layout, n: scene.Node): Option[M] {
-  return message(said, lay, n, n.long);
+  message(said, lay, n, n.long)
 }
 
 // The x of the layout for the x `x` on the screen `s`, and the x on the
 // screen for an x of the layout. The two are the same unless the layout
 // is right to left.
 pub function along_screen(s: Screen, x: i32): i32 {
-  return if s.rtl { s.w - 1 - x } else { x };
+  if s.rtl { s.w - 1 - x } else { x }
 }
 
 // The nodes `ns` of a layout as the screen `s` shows them. A layout that is
@@ -2891,7 +2891,7 @@ pub function on_screen(ns: scene.Node[], s: Screen): scene.Node[] {
     }
     out = out.append(m);
   }
-  return out;
+  out
 }
 
 // The nodes of `lay` with the node under the finger shown pressed, in the
@@ -2913,7 +2913,7 @@ pub function shown(inp: Input, lay: Layout, pressed: i32): scene.Node[] {
       done = true;
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -2952,7 +2952,7 @@ pub struct Program[S, M] {
 // A program with no messages of its own, which the back key closes, in the
 // colors of `theme`.
 pub function program[S, M](view: (S, Screen) => El[M], update: (own S, M) => own S): Program[S, M] {
-  return Program { view: view, update: update, wait: (s: S): i32 => -1, tick: None, animating: (s: S): bool => false, frame: None, back: (s: S): Option[M] => None, system: (e: android.Event): Option[M] => None, visible: None, effects: (own s: S): own S => s, close: (own s: S): own S => s, save: (s: S, k: kv.Store): kv.Store => k, restore: (own s: S, k: kv.Store): own S => s, start: (s: S, m: M): own worker.Worker[M][] => [], poll: (own ws: worker.Worker[M][]): own (worker.Worker[M][], M[]) => (ws, []), theme: (s: S, dark: bool): Theme => theme(dark), meter: false };
+  Program { view: view, update: update, wait: (s: S): i32 => -1, tick: None, animating: (s: S): bool => false, frame: None, back: (s: S): Option[M] => None, system: (e: android.Event): Option[M] => None, visible: None, effects: (own s: S): own S => s, close: (own s: S): own S => s, save: (s: S, k: kv.Store): kv.Store => k, restore: (own s: S, k: kv.Store): own S => s, start: (s: S, m: M): own worker.Worker[M][] => [], poll: (own ws: worker.Worker[M][]): own (worker.Worker[M][], M[]) => (ws, []), theme: (s: S, dark: bool): Theme => theme(dark), meter: false }
 }
 
 // After each message, the shell gives the state to `effects`, which does
@@ -2960,7 +2960,7 @@ pub function program[S, M](view: (S, Screen) => El[M], update: (own S, M) => own
 // stays a function with no effect: it puts what it wants done in the
 // state, and a test reads that from the state.
 pub function (p: Program[S, M]) with_effects(effects: (own S) => own S): Program[S, M] {
-  return Program { ...p, effects: effects };
+  Program { ...p, effects: effects }
 }
 
 // Takes the final state during the Destroy that ends the loop, and returns
@@ -2968,7 +2968,7 @@ pub function (p: Program[S, M]) with_effects(effects: (own S) => own S): Program
 // thread from the JVM. A Destroy that the loop runs on after does not
 // close the state.
 pub function (p: Program[S, M]) with_close(close: (own S) => own S): Program[S, M] {
-  return Program { ...p, close: close };
+  Program { ...p, close: close }
 }
 
 // Keeps a part of the state when Android ends the process of the app. At
@@ -2983,13 +2983,13 @@ pub function (p: Program[S, M]) with_close(close: (own S) => own S): Program[S, 
 // its closure captures, so the work cannot change the state. The end of a
 // worker wakes the loop, so the loop does not wake for a job that runs.
 pub function (p: Program[S, M: worker.Send]) with_jobs(start: (S, M) => own worker.Worker[M][]): Program[S, M] {
-  return Program { ...p, start: start, poll: polled_workers[M]() };
+  Program { ...p, start: start, poll: polled_workers[M]() }
 }
 
 // Polls each worker: the ones that still run, and the results of the ones
 // that ended.
 function polled_workers[M: worker.Send](): (own worker.Worker[M][]) => own (worker.Worker[M][], M[]) {
-  return (own ws: worker.Worker[M][]): own (worker.Worker[M][], M[]) => {
+  (own ws: worker.Worker[M][]): own (worker.Worker[M][], M[]) => {
     let running: worker.Worker[M][] = [];
     let done: M[] = [];
     for w in ws {
@@ -3002,23 +3002,23 @@ function polled_workers[M: worker.Send](): (own worker.Worker[M][]) => own (work
         }
       }
     }
-    return (running, done);
-  };
+    (running, done)
+  }
 }
 
 pub function (p: Program[S, M]) with_state(save: (S, kv.Store) => kv.Store, restore: (own S, kv.Store) => own S): Program[S, M] {
-  return Program { ...p, save: save, restore: restore };
+  Program { ...p, save: save, restore: restore }
 }
 
 // `update` gets the message `m` each time the milliseconds of `wait` go by.
 pub function (p: Program[S, M]) with_tick(wait: (S) => i32, m: M): Program[S, M] {
-  return Program { ...p, wait: wait, tick: Some(m) };
+  Program { ...p, wait: wait, tick: Some(m) }
 }
 
 // While `animating` is true, `update` gets the message of `frame` for each
 // frame.
 pub function (p: Program[S, M]) with_frames(animating: (S) => bool, frame: (i64) => M): Program[S, M] {
-  return Program { ...p, animating: animating, frame: Some(frame) };
+  Program { ...p, animating: animating, frame: Some(frame) }
 }
 
 // Each frame shows the cost of the last frame over the screen: the
@@ -3026,33 +3026,33 @@ pub function (p: Program[S, M]) with_frames(animating: (S) => bool, frame: (i64)
 // accessibility tree, then the longest frame and the longest step of the
 // last 120 frames.
 pub function (p: Program[S, M]) with_meter(): Program[S, M] {
-  return Program { ...p, meter: true };
+  Program { ...p, meter: true }
 }
 
 pub function (p: Program[S, M]) with_back(back: (S) => Option[M]): Program[S, M] {
-  return Program { ...p, back: back };
+  Program { ...p, back: back }
 }
 
 pub function (p: Program[S, M]) with_system(system: (android.Event) => Option[M]): Program[S, M] {
-  return Program { ...p, system: system };
+  Program { ...p, system: system }
 }
 
 // After a frame, the program can give a message for a change in the
 // rows that show. Return None if the state already has this range.
 pub function (p: Program[S, M]) with_visible(visible: (S, Screen, Layout, Input) => Option[M]): Program[S, M] {
-  return Program { ...p, visible: Some(visible) };
+  Program { ...p, visible: Some(visible) }
 }
 
 // The program in the colors that `theme` gives for the light system and
 // for the dark system.
 pub function (p: Program[S, M]) with_theme(theme: (bool) => Theme): Program[S, M] {
-  return Program { ...p, theme: (s: S, dark: bool): Theme => theme(dark) };
+  Program { ...p, theme: (s: S, dark: bool): Theme => theme(dark) }
 }
 
 // The program in the colors that `theme` gives for its state, so the
 // person can choose them in the program.
 pub function (p: Program[S, M]) with_theme_of(theme: (S, bool) => Theme): Program[S, M] {
-  return Program { ...p, theme: theme };
+  Program { ...p, theme: theme }
 }
 ```
 
@@ -3126,12 +3126,12 @@ pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window
 pub struct Cost { view: i32, layout: i32, paint: i32, access: i32, frame: i32, step: i32, since: i32 }
 
 function no_cost(): Cost {
-  return Cost { view: 0, layout: 0, paint: 0, access: 0, frame: 0, step: 0, since: 0 };
+  Cost { view: 0, layout: 0, paint: 0, access: 0, frame: 0, step: 0, since: 0 }
 }
 
 // The milliseconds from the time `a` to the time `b`, in ns.
 function ms_between(a: i64, b: i64): i32 {
-  return ((b - a) / 1000000i64) as i32;
+  ((b - a) / 1000000i64) as i32
 }
 
 // The nodes of the meter for the cost `c`: one line of text on a dark
@@ -3140,7 +3140,7 @@ pub function meter(fonts: text.Fonts, sc: Screen, c: Cost): scene.Node[] {
   let line = "view " + c.view.to_string() + "  layout " + c.layout.to_string() + "  paint " + c.paint.to_string() + "  access " + c.access.to_string() + "  frame " + c.frame.to_string() + "  step " + c.step.to_string() + " ms";
   let size = (11.0 * sc.d) as i32;
   let h = size + size / 2;
-  return [scene.node(0, sc.top, sc.w, h, scene.Fill(-872415232, 0)), scene.node(size / 2, sc.top + size / 4, text.width(fonts, 0, size, line), h, scene.Label(line, size, 0, 0, -1))];
+  [scene.node(0, sc.top, sc.w, h, scene.Fill(-872415232, 0)), scene.node(size / 2, sc.top + size / 4, text.width(fonts, 0, size, line), h, scene.Label(line, size, 0, 0, -1))]
 }
 
 // `said` has the messages of the layout of the last frame.
@@ -3149,7 +3149,7 @@ pub struct Shell[S, M] { app: S, host: Host, said: Messages[M], jobs: worker.Wor
 // A shell for the state `state`, which draws text with `fonts`.
 pub function shell[S, M](own state: S, fonts: text.Fonts, dev: Device): Shell[S, M] {
   let screen = Screen { w: 0, h: 0, d: dev.density(), dark: dev.dark(), theme: theme(false), left: 0, top: 0, right: 0, bottom: 0, font: dev.font_scale(), rtl: dev.rtl() };
-  return Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64, told: 0 as u64, seen: 0 }, said: no_messages(), jobs: [] };
+  Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64, told: 0 as u64, seen: 0 }, said: no_messages(), jobs: [] }
 }
 
 // Asks for a frame. A host with no window draws nothing, so it asks for
@@ -3158,7 +3158,7 @@ function changed(h: Host): Host {
   if h.window != 0 as usize {
     h.dev.request_frame();
   }
-  return h;
+  h
 }
 
 // The host on the window `window`.
@@ -3168,14 +3168,14 @@ function on_window(h: Host, window: usize): Host {
   if window != h.window || !painter.attached(p) {
     p = h.dev.attach(p, window);
   }
-  return changed(Host { ...h, paint: painter.with_size(p, w, hh), window: window, told: 0 as u64, screen: Screen { ...h.screen, w: w, h: hh, d: h.dev.density(), dark: h.dev.dark(), font: h.dev.font_scale(), rtl: h.dev.rtl() } });
+  changed(Host { ...h, paint: painter.with_size(p, w, hh), window: window, told: 0 as u64, screen: Screen { ...h.screen, w: w, h: hh, d: h.dev.density(), dark: h.dev.dark(), font: h.dev.font_scale(), rtl: h.dev.rtl() } })
 }
 
 // The shell after `update` took the message `m`.
 pub function send[S, M](own s: Shell[S, M], p: Program[S, M], m: M): Shell[S, M] {
   let next = p.update(s.app, m);
   let (host, jobs) = started(s.host, s.jobs, p.start(next, m));
-  return Shell { app: p.effects(next), host: changed(host), said: s.said, jobs: jobs };
+  Shell { app: p.effects(next), host: changed(host), said: s.said, jobs: jobs }
 }
 
 // The jobs `a` with the new jobs `b`, and the host after the looper got
@@ -3190,7 +3190,7 @@ function started[M](h: Host, own a: worker.Worker[M][], own b: worker.Worker[M][
     }
     out = out.append(job);
   }
-  return (Host { ...h, seen: seen }, out);
+  (Host { ...h, seen: seen }, out)
 }
 
 // The jobs, and the host after the looper lost the end descriptor of each
@@ -3208,7 +3208,7 @@ function unwatched[M](h: Host, own ws: worker.Worker[M][]): (Host, worker.Worker
     }
     out = out.append(job);
   }
-  return (Host { ...h, seen: 0 }, out);
+  (Host { ...h, seen: 0 }, out)
 }
 
 // The shell after `update` took the result of each job that ended. When
@@ -3227,7 +3227,7 @@ function finished_jobs[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Ev
   for m in done {
     t = send(t, p, m);
   }
-  return t;
+  t
 }
 
 function job_ended(e: android.Event): bool {
@@ -3250,7 +3250,7 @@ pub function joined_jobs[S, M: worker.Send](own s: Shell[S, M], p: Program[S, M]
   for m in results {
     t = send(t, p, m);
   }
-  return t;
+  t
 }
 
 function joined[M: worker.Send](own ws: worker.Worker[M][]): M[] {
@@ -3258,14 +3258,14 @@ function joined[M: worker.Send](own ws: worker.Worker[M][]): M[] {
   for w in ws {
     out = out.append(w.join());
   }
-  return out;
+  out
 }
 
 function told_maybe[S, M](own s: Shell[S, M], p: Program[S, M], m: Option[M]): Shell[S, M] {
   if let Some(msg) = m {
     return send(s, p, msg);
   }
-  return s;
+  s
 }
 
 // The shell after `update` took the frame message of the time `ns`, while
@@ -3280,7 +3280,7 @@ function animated[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S,
   let m = frame(ns);
   let next = p.update(s.app, m);
   let (host, jobs) = started(s.host, s.jobs, p.start(next, m));
-  return Shell { app: p.effects(next), host: host, said: s.said, jobs: jobs };
+  Shell { app: p.effects(next), host: host, said: s.said, jobs: jobs }
 }
 
 // The host with no field in focus and no keyboard.
@@ -3289,7 +3289,7 @@ function blurred(h: Host): Host {
     h.dev.hide_keyboard();
     return changed(Host { ...h, focus: "", typed: "", caret: 0, area: false, backspace_at: 0i64 });
   }
-  return Host { ...h, focus: "", typed: "", caret: 0, area: false, backspace_at: 0i64 };
+  Host { ...h, focus: "", typed: "", caret: 0, area: false, backspace_at: 0i64 }
 }
 
 // The host with the keyboard on the text that the tree `root` has for the
@@ -3307,7 +3307,7 @@ function synced[M](own h: Host, root: El[M]): Host {
   }
   let end = text.letters(f.content).len();
   h.dev.set_keyboard(f.content, end);
-  return Host { ...h, typed: f.content, caret: end, backspace_at: 0i64 };
+  Host { ...h, typed: f.content, caret: end, backspace_at: 0i64 }
 }
 
 // The host with the focus on the field of the tree `root` that asks for it.
@@ -3315,7 +3315,7 @@ function granted[M](own h: Host, root: El[M]): Host {
   let Some(f) = asking_el(root, h.asked) else {
     return h;
   };
-  return focused(Host { ...h, asked: f.ask, due: !h.awake }, f, text.letters(f.content).len());
+  focused(Host { ...h, asked: f.ask, due: !h.awake }, f, text.letters(f.content).len())
 }
 
 // The host after its window got the focus of the system. Android shows no
@@ -3324,12 +3324,12 @@ function awake(own h: Host): Host {
   if h.due && h.focus.len() > 0 {
     h.dev.show_keyboard(h.typed, h.area);
   }
-  return Host { ...h, awake: true, due: false };
+  Host { ...h, awake: true, due: false }
 }
 
 // The host with its lists where they are at the time `ns`.
 function advanced(h: Host, ns: i64): Host {
-  return Host { ...h, input: advance(h.input, h.lay, ns) };
+  Host { ...h, input: advance(h.input, h.lay, ns) }
 }
 
 function initial_scrolls(input: Input, lay: Layout): Input {
@@ -3339,7 +3339,7 @@ function initial_scrolls(input: Input, lay: Layout): Input {
       out = scrolled(out, list.name, list.initial);
     }
   }
-  return out;
+  out
 }
 
 // Draws the layout `lay` on the screen `screen`, with the nodes `over` on
@@ -3365,7 +3365,7 @@ function painted(own h: Host, lay: Layout, over: scene.Node[], screen: Screen, a
   }
   let done = Cost { ...cost, paint: ms_between(t0, t1), access: ms_between(t1, h.dev.now()) };
   let whole = done.view + done.layout + done.paint + done.access;
-  return Host { ...h, paint: paint, screen: screen, lay: lay, told: key, frames: h.frames + 1, cost: Cost { ...done, frame: done.frame.max(whole) } };
+  Host { ...h, paint: paint, screen: screen, lay: lay, told: key, frames: h.frames + 1, cost: Cost { ...done, frame: done.frame.max(whole) } }
 }
 
 // The cost with its longest frame and step from this frame on, when they
@@ -3374,7 +3374,7 @@ function aged(c: Cost, frames: i32): Cost {
   if frames - c.since < 120 {
     return c;
   }
-  return Cost { ...c, frame: 0, step: 0, since: frames };
+  Cost { ...c, frame: 0, step: 0, since: frames }
 }
 
 // `fonts` with the fallback font of each character of the labels of
@@ -3386,7 +3386,7 @@ function covered_labels(fonts: text.Fonts, nodes: scene.Node[], find: (i32, i32)
       out = out.covering(face, s, find);
     }
   }
-  return out;
+  out
 }
 
 // Draws the frame of the time `ns`. A frame that shows a character that
@@ -3426,11 +3426,11 @@ function drawn[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M]
   if let Some(visible) = p.visible {
     msg = visible(s.app, screen, lay, host.input);
   }
-  return told_maybe(Shell { app: s.app, host: painted(host, lay, over, screen, animating, cost), said: said, jobs: s.jobs }, p, msg);
+  told_maybe(Shell { app: s.app, host: painted(host, lay, over, screen, animating, cost), said: said, jobs: s.jobs }, p, msg)
 }
 
 function frame[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M] {
-  return drawn(animated(s, p, ns), p, ns);
+  drawn(animated(s, p, ns), p, ns)
 }
 
 // The name of the field of the tap action `name`, or "".
@@ -3438,7 +3438,7 @@ function field_of(name: string): string {
   if name.starts_with(FIELD_ACTION) {
     return name.drop(FIELD_ACTION.len()).to_owned();
   }
-  return "";
+  ""
 }
 
 // The host with the focus on the field `f` and the caret before the
@@ -3451,7 +3451,7 @@ function focused[M](h: Host, f: El[M], caret: i32): Host {
   if h.focus == f.field || caret < text.letters(f.content).len() {
     h.dev.set_keyboard(f.content, caret);
   }
-  return changed(Host { ...h, focus: f.field, typed: f.content, caret: caret, area: f.lines > 1, backspace_at: 0i64 });
+  changed(Host { ...h, focus: f.field, typed: f.content, caret: caret, area: f.lines > 1, backspace_at: 0i64 })
 }
 
 // The host after a finger went down: a finger on something other than the
@@ -3464,7 +3464,7 @@ function pressed(own h: Host): Host {
   if on == h.focus {
     return h;
   }
-  return blurred(h);
+  blurred(h)
 }
 
 // The host after a tap at x and y on the node `n` of the field `f`: the
@@ -3475,7 +3475,7 @@ function field_tapped[M](h: Host, f: El[M], n: scene.Node, x: i32, y: i32): Host
   let left = px(env, f.pad.left);
   let top = px(env, f.pad.top);
   let caret = caret_at(env, f, n.x + left, n.y + top, n.w - left - px(env, f.pad.right), n.h - top - px(env, f.pad.bottom), x, y);
-  return focused(h, f, caret);
+  focused(h, f, caret)
 }
 
 // The shell after a finger at `x` on the slider node `n`. `down` tells
@@ -3486,7 +3486,7 @@ function slid[S, M](own s: Shell[S, M], p: Program[S, M], input: Input, n: scene
   if down {
     host = pressed(Host { ...s.host, input: input });
   }
-  return told_maybe(Shell { app: s.app, host: changed(host), said: s.said, jobs: s.jobs }, p, m);
+  told_maybe(Shell { app: s.app, host: changed(host), said: s.said, jobs: s.jobs }, p, m)
 }
 
 // The slider node that the finger is on, while it is down or moves.
@@ -3501,7 +3501,7 @@ function slider_held(target: Option[scene.Node], input: Input, action: i32): Opt
       return Some(n);
     }
   }
-  return None;
+  None
 }
 
 // The pointers of the touch event with the action `action` at x and y,
@@ -3514,7 +3514,7 @@ function pointers_of(h: Host, action: i32, x: i32, y: i32): Pointer[] {
   if out.len() == 0 {
     return [Pointer { id: 0, x: along_screen(h.screen, x), y: y, down: action != 1 && action != 3 }];
   }
-  return out;
+  out
 }
 
 // The shell after the touch event with the action `action`, whose first
@@ -3535,7 +3535,7 @@ function touched[S, M](own s: Shell[S, M], p: Program[S, M], action: i32, x: i32
     let m = fingers_message(out.said, out.host.lay, t.fingers, on, out.host.screen.rtl);
     out = told_maybe(out, p, m);
   }
-  return out;
+  out
 }
 
 // The shell after the finger of the press did `action` at x and y of the
@@ -3568,7 +3568,7 @@ function pressed_at[S, M](own s: Shell[S, M], p: Program[S, M], action: i32, x: 
     return Shell { app: s.app, host: changed(host), said: s.said, jobs: s.jobs };
   }
   let m = tap_message(s.said, h.lay, on);
-  return told_maybe(Shell { app: s.app, host: changed(host), said: s.said, jobs: s.jobs }, p, m);
+  told_maybe(Shell { app: s.app, host: changed(host), said: s.said, jobs: s.jobs }, p, m)
 }
 
 // The caret after the keyboard changed the text `old`, with the caret
@@ -3581,7 +3581,7 @@ function caret_after(old: string, new: string, caret: i32): i32 {
   while same < a.len() - caret && same < b.len() && a[a.len() - 1 - same] == b[b.len() - 1 - same] {
     same += 1;
   }
-  return b.len() - same;
+  b.len() - same
 }
 
 // The messages of the field `name`.
@@ -3591,7 +3591,7 @@ function field_messages[M](said: Messages[M], name: string): Option[FieldMessage
       return Some(f);
     }
   }
-  return None;
+  None
 }
 
 // The shell after `update` took the message of the field in focus for its
@@ -3603,7 +3603,7 @@ function edit_told[S, M](own s: Shell[S, M], p: Program[S, M], text: string): Sh
       m = Some(edit(text));
     }
   }
-  return told_maybe(Shell { app: s.app, host: changed(s.host), said: s.said, jobs: s.jobs }, p, m);
+  told_maybe(Shell { app: s.app, host: changed(s.host), said: s.said, jobs: s.jobs }, p, m)
 }
 
 // The shell after a key of a hardware keyboard changed the text of the
@@ -3612,7 +3612,7 @@ function edit_told[S, M](own s: Shell[S, M], p: Program[S, M], text: string): Sh
 function retyped[S, M](own s: Shell[S, M], p: Program[S, M], text: string, caret: i32): Shell[S, M] {
   let h = s.host;
   h.dev.set_keyboard(text, caret);
-  return edit_told(Shell { app: s.app, host: Host { ...h, typed: text, caret: caret }, said: s.said, jobs: s.jobs }, p, text);
+  edit_told(Shell { app: s.app, host: Host { ...h, typed: text, caret: caret }, said: s.said, jobs: s.jobs }, p, text)
 }
 
 // The shell after a key of a hardware keyboard typed `typed` at the caret.
@@ -3620,7 +3620,7 @@ function inserted[S, M](own s: Shell[S, M], p: Program[S, M], typed: string): Sh
   let cs = text.letters(s.host.typed);
   let caret = s.host.caret.max(0).min(cs.len());
   let next = text.span(cs, 0, caret) + typed + text.span(cs, caret, cs.len());
-  return retyped(s, p, next, caret + 1);
+  retyped(s, p, next, caret + 1)
 }
 
 // The shell after the delete key took the character before the caret.
@@ -3631,7 +3631,7 @@ function deleted[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
     return s;
   }
   let next = text.span(cs, 0, caret - 1) + text.span(cs, caret, cs.len());
-  return retyped(s, p, next, caret - 1);
+  retyped(s, p, next, caret - 1)
 }
 
 // Native repeat events extend this deadline. The shell supplies repeats when
@@ -3640,14 +3640,14 @@ function backspace[S, M](own s: Shell[S, M], p: Program[S, M], delay: i64): Shel
   let next = deleted(s, p);
   let h = next.host;
   let at = if h.caret > 0 { h.dev.now() + delay * 1000000i64 } else { 0i64 };
-  return Shell { ...next, host: Host { ...h, backspace_at: at } };
+  Shell { ...next, host: Host { ...h, backspace_at: at } }
 }
 
 function backspace_wait(h: Host, now: i64): i32 {
   if h.backspace_at == 0i64 || h.focus.len() == 0 {
     return -1;
   }
-  return (((h.backspace_at - now).max(0i64) + 999999i64) / 1000000i64) as i32;
+  (((h.backspace_at - now).max(0i64) + 999999i64) / 1000000i64) as i32
 }
 
 // The shell with the caret `by` characters to the right.
@@ -3655,7 +3655,7 @@ function stepped[S, M](own s: Shell[S, M], by: i32): Shell[S, M] {
   let h = s.host;
   let caret = (h.caret + by).max(0).min(text.letters(h.typed).len());
   h.dev.set_keyboard(h.typed, caret);
-  return Shell { app: s.app, host: changed(Host { ...h, caret: caret }), said: s.said, jobs: s.jobs };
+  Shell { app: s.app, host: changed(Host { ...h, caret: caret }), said: s.said, jobs: s.jobs }
 }
 
 // The event is one that changes the text of a field.
@@ -3686,7 +3686,7 @@ function submitted[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
   if let Some(f) = field_messages(s.said, s.host.focus) {
     m = f.submit;
   }
-  return told_maybe(Shell { app: s.app, host: blurred(s.host), said: s.said, jobs: s.jobs }, p, m);
+  told_maybe(Shell { app: s.app, host: blurred(s.host), said: s.said, jobs: s.jobs }, p, m)
 }
 
 // The shell after a key went down, while a field has the focus. Key code
@@ -3710,7 +3710,7 @@ function key_edited[S, M](own s: Shell[S, M], p: Program[S, M], code: i32): Shel
   if code == 22 {
     return stepped(s, 1);
   }
-  return s;
+  s
 }
 
 // The shell after the keyboard event `e`, while a field has the focus. The
@@ -3766,7 +3766,7 @@ function ticked[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
     }
     return told_maybe(Shell { app: s.app, host: changed(Host { ...h, input: input }), said: s.said, jobs: s.jobs }, p, m);
   }
-  return told_maybe(Shell { app: s.app, host: Host { ...h, ticked: now }, said: s.said, jobs: s.jobs }, p, p.tick);
+  told_maybe(Shell { app: s.app, host: Host { ...h, ticked: now }, said: s.said, jobs: s.jobs }, p, p.tick)
 }
 
 function accessed[S, M](own s: Shell[S, M], p: Program[S, M], id: i32, action: i32): Shell[S, M] {
@@ -3780,7 +3780,7 @@ function accessed[S, M](own s: Shell[S, M], p: Program[S, M], id: i32, action: i
   if action == android.ACCESS_CLICK {
     m = tap_message(s.said, s.host.lay, n);
   }
-  return told_maybe(s, p, m);
+  told_maybe(s, p, m)
 }
 
 // The shell after a key: the back key closes the app, or tells the
@@ -3797,7 +3797,7 @@ function keyed[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event, cod
     return send(s, p, m);
   }
   s.host.dev.finish();
-  return s;
+  s
 }
 
 // The shell after an event of the window or of the activity.
@@ -3851,10 +3851,10 @@ pub function restored[S, M](own state: S, p: Program[S, M], dev: Device): own S 
   if path.len() == 0 {
     return state;
   }
-  return match kv.open(path) {
+  match kv.open(path) {
     Ok(store) => p.restore(state, store),
     Err(_) => p.restore(state, kv.empty(path)),
-  };
+  }
 }
 
 // Writes the store that `p` saves for `state` to the state file of `dev`,
@@ -3880,7 +3880,7 @@ pub function step[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
   if ms <= c.step {
     return out;
   }
-  return Shell { app: out.app, host: Host { ...out.host, cost: Cost { ...c, step: ms } }, said: out.said, jobs: out.jobs };
+  Shell { app: out.app, host: Host { ...out.host, cost: Cost { ...c, step: ms } }, said: out.said, jobs: out.jobs }
 }
 
 function handled[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): Shell[S, M] {
@@ -3927,7 +3927,7 @@ function tick_left(h: Host, wait: i32, now: i64): i32 {
   if gone >= wait as i64 {
     return 0;
   }
-  return wait - gone as i32;
+  wait - gone as i32
 }
 
 // The milliseconds that android.run waits for the next event before a
@@ -3953,6 +3953,6 @@ pub function wait[S, M](s: Shell[S, M], p: Program[S, M]): i32 {
   if own_wait < 0 {
     return long;
   }
-  return long.min(own_wait);
+  long.min(own_wait)
 }
 ```

@@ -8,16 +8,16 @@ function test_sqrt_floor(): test.TestOutcome {
   if (99 as u64).sqrt_floor() != 9 as u64 {
     return test.fail("sqrt 99");
   }
-  return test.assert_true((0 as u64).sqrt_floor() == 0 as u64);
+  test.assert_true((0 as u64).sqrt_floor() == 0 as u64)
 }
 
 function two63(): u64 {
-  return 1 as u64 << 63 as u64;
+  1 as u64 << 63 as u64
 }
 
 function test_sqrt_floor_large(): test.TestOutcome {
   let big = 4294967295 as u64 * (4294967295 as u64);
-  return test.assert_true(big.sqrt_floor() == 4294967295 as u64);
+  test.assert_true(big.sqrt_floor() == 4294967295 as u64)
 }
 
 function test_is_power_of_2(): test.TestOutcome {
@@ -30,7 +30,7 @@ function test_is_power_of_2(): test.TestOutcome {
   if (0 as u64).is_power_of_2() {
     return test.fail("0");
   }
-  return test.assert_true((1 as u64).is_power_of_2());
+  test.assert_true((1 as u64).is_power_of_2())
 }
 
 function test_next_power_of_2(): test.TestOutcome {
@@ -40,7 +40,7 @@ function test_next_power_of_2(): test.TestOutcome {
   if (16 as u64).next_power_of_2() != 16 as u64 {
     return test.fail("16 -> 16");
   }
-  return test.assert_true((1 as u64).next_power_of_2() == 1 as u64);
+  test.assert_true((1 as u64).next_power_of_2() == 1 as u64)
 }
 
 function test_next_power_of_2_cap(): test.TestOutcome {
@@ -50,7 +50,7 @@ function test_next_power_of_2_cap(): test.TestOutcome {
   if (two63() + 1 as u64).next_power_of_2() != 0 as u64 {
     return test.fail("2^63 + 1 -> 0");
   }
-  return test.assert_true((0 as u64 - 1 as u64).next_power_of_2() == 0 as u64);
+  test.assert_true((0 as u64 - 1 as u64).next_power_of_2() == 0 as u64)
 }
 
 function test_log2_floor(): test.TestOutcome {
@@ -60,7 +60,7 @@ function test_log2_floor(): test.TestOutcome {
   if (1 as u64).log2_floor() != 0 {
     return test.fail("1 -> 0");
   }
-  return test.assert_true((0 as u64).log2_floor() == -1);
+  test.assert_true((0 as u64).log2_floor() == -1)
 }
 
 function main(): i32 {
@@ -71,5 +71,5 @@ function main(): i32 {
   r = r.it("next_power_of_2", test_next_power_of_2);
   r = r.it("next_power_of_2 cap", test_next_power_of_2_cap);
   r = r.it("log2_floor", test_log2_floor);
-  return r.finish();
+  r.finish()
 }

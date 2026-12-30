@@ -40,25 +40,25 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub function (error: ReadError) message(): string {
-  return match error { ReadIo(value) => value.message(), ReadVideo(value) => value.message() };
+  match error { ReadIo(value) => value.message(), ReadVideo(value) => value.message() }
 }
 
 pub function (error: ReadError) to_string(): string {
-  return error.message();
+  error.message()
 }
 
 pub struct Limits { index: mp4.Limits, input: source.Limits, max_file_bytes: i64, max_metadata_bytes: i32, max_operations: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { index: mp4.default_limits(), input: source.Limits { chunk_size: 16384, max_buffer_bytes: 16777216 }, max_file_bytes: 68719476736i64, max_metadata_bytes: 16777216, max_operations: 131072 };
+  Limits { index: mp4.default_limits(), input: source.Limits { chunk_size: 16384, max_buffer_bytes: 16777216 }, max_file_bytes: 68719476736i64, max_metadata_bytes: 16777216, max_operations: 131072 }
 }
 
 function source_error(error: source.ReadError): ReadError {
-  return match error { source.ReadIo(value) => ReadIo(value), source.ReadAudio(value) => ReadVideo(mp4.video_error(value)), source.ReadSize => ReadVideo(frame.Limit) };
+  match error { source.ReadIo(value) => ReadIo(value), source.ReadAudio(value) => ReadVideo(mp4.video_error(value)), source.ReadSize => ReadVideo(frame.Limit) }
 }
 
 function source_limits(limits: Limits): metadata.Limits {
-  return metadata.Limits { input: limits.input, max_file_bytes: limits.max_file_bytes, max_metadata_bytes: limits.max_metadata_bytes, max_input_bytes: limits.index.max_input_bytes, max_boxes: limits.index.max_boxes, max_operations: limits.max_operations };
+  metadata.Limits { input: limits.input, max_file_bytes: limits.max_file_bytes, max_metadata_bytes: limits.max_metadata_bytes, max_input_bytes: limits.index.max_input_bytes, max_boxes: limits.index.max_boxes, max_operations: limits.max_operations }
 }
 
 pub function inspect_with(bytes: i64, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], limits: Limits): Result[mp4.Index, ReadError] {
@@ -74,7 +74,7 @@ pub function inspect_with(bytes: i64, seek: (i64) => Result[i64, IoError], read:
     return Err(ReadVideo(frame.Unsupported));
   }
   let index = match mp4.inspect_movie(movie.bytes, movie.media, movie.file_bytes, movie.top_boxes, limits.index) { Ok(value) => value, Err(error) => { return Err(ReadVideo(error)); } };
-  return match mp4.check_file_type(index, movie.file_type) { Ok(value) => Ok(value), Err(error) => Err(ReadVideo(error)) };
+  match mp4.check_file_type(index, movie.file_type) { Ok(value) => Ok(value), Err(error) => Err(ReadVideo(error)) }
 }
 
 pub function inspect(reader: Reader, limits: Limits): Result[mp4.Index, ReadError] {
@@ -82,6 +82,6 @@ pub function inspect(reader: Reader, limits: Limits): Result[mp4.Index, ReadErro
     return Err(ReadError.ReadVideo(frame.Limit));
   }
   let bytes = match reader.seek(0i64, 2) { Ok(value) => value, Err(error) => { return Err(ReadError.ReadIo(error)); } };
-  return inspect_with(bytes, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), Limits { ...limits, max_operations: limits.max_operations - 1 });
+  inspect_with(bytes, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), Limits { ...limits, max_operations: limits.max_operations - 1 })
 }
 ```

@@ -34,19 +34,19 @@ pub enum Token {
 }
 
 function is_digit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function is_alpha(b: i32): bool {
-  return b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95;
+  b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95
 }
 
 pub function is_alphanumeric(b: i32): bool {
-  return is_digit(b) || is_alpha(b);
+  is_digit(b) || is_alpha(b)
 }
 
 function is_hex_digit(b: i32): bool {
-  return b >= 48 && b <= 57 || b >= 97 && b <= 102 || b >= 65 && b <= 70;
+  b >= 48 && b <= 57 || b >= 97 && b <= 102 || b >= 65 && b <= 70
 }
 
 function hex_val(b: i32): i32 {
@@ -59,15 +59,15 @@ function hex_val(b: i32): i32 {
   if b >= 65 && b <= 70 {
     return b - 65 + 10;
   }
-  return 0;
+  0
 }
 
 function is_space(b: i32): bool {
-  return b == 32 || b >= 9 && b <= 13;
+  b == 32 || b >= 9 && b <= 13
 }
 
 function is_suffix_start(b: i32): bool {
-  return b == 105 || b == 117 || b == 102;
+  b == 105 || b == 117 || b == 102
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -121,11 +121,11 @@ function is_keyword(name: string): bool {
   if c == b'm' {
     return name == "match";
   }
-  return false;
+  false
 }
 
 pub function keywords(): string[] {
-  return ["as", "break", "const", "continue", "defer", "dyn", "else", "enum", "errdefer", "f32", "f32x4", "f64", "f64x2", "false", "for", "function", "i16", "i16x8", "i32", "i32x4", "i64", "i64x2", "i8x16", "if", "impl", "import", "let", "loop", "match", "pub", "return", "string", "struct", "trait", "true", "type", "u16", "u16x8", "u32", "u32x4", "u64", "u64x2", "u8", "u8x16", "use", "usize", "when", "while"];
+  ["as", "break", "const", "continue", "defer", "dyn", "else", "enum", "errdefer", "f32", "f32x4", "f64", "f64x2", "false", "for", "function", "i16", "i16x8", "i32", "i32x4", "i64", "i64x2", "i8x16", "if", "impl", "import", "let", "loop", "match", "pub", "return", "string", "struct", "trait", "true", "type", "u16", "u16x8", "u32", "u32x4", "u64", "u64x2", "u8", "u8x16", "use", "usize", "when", "while"]
 }
 
 const NUMERIC_SUFFIXES: string[] = ["", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "u16", "i16"];
@@ -136,14 +136,14 @@ function numeric_suffix_tag(s: string): u8 {
       return i as u8;
     }
   }
-  return 0u8;
+  0u8
 }
 
 function numeric_flags(suffix: u8, is_float: bool): u8 {
   if is_float {
     return suffix | 16u8;
   }
-  return suffix;
+  suffix
 }
 
 pub function (t: TokNumber) suffix(): string {
@@ -151,11 +151,11 @@ pub function (t: TokNumber) suffix(): string {
   if tag < NUMERIC_SUFFIXES.len() {
     return NUMERIC_SUFFIXES[tag];
   }
-  return "";
+  ""
 }
 
 pub function (t: TokNumber) is_float(): bool {
-  return (t.flags & 16u8) != 0u8;
+  (t.flags & 16u8) != 0u8
 }
 
 function suffix_end(src: string, i: i32, n: i32): i32 {
@@ -166,7 +166,7 @@ function suffix_end(src: string, i: i32, n: i32): i32 {
   while e < n && is_digit(src[e] as i32) {
     e += 1;
   }
-  return e;
+  e
 }
 
 function digit_run_end(src: string, i: i32, n: i32, base: i32, separators: bool): i32 {
@@ -182,18 +182,18 @@ function digit_run_end(src: string, i: i32, n: i32, base: i32, separators: bool)
       return e;
     }
   }
-  return e;
+  e
 }
 
 function is_base_digit(c: i32, base: i32): bool {
   if base == 16 {
     return is_hex_digit(c);
   }
-  return is_digit(c) && c - 48 < base;
+  is_digit(c) && c - 48 < base
 }
 
 function misplaced_separator(src: string, begin: i32, end: i32, n: i32): bool {
-  return end > begin && end < n && src[end] == b'_';
+  end > begin && end < n && src[end] == b'_'
 }
 
 function without_separators(text: string): string {
@@ -210,11 +210,11 @@ function without_separators(text: string): string {
       dest += 1;
     }
   }
-  return unsafe { string_from_bytes_unchecked(bytes.truncate(dest)) };
+  unsafe { string_from_bytes_unchecked(bytes.truncate(dest)) }
 }
 
 function separator_message(): string {
-  return "a digit separator '_' must sit between two digits";
+  "a digit separator '_' must sit between two digits"
 }
 
 function match_multipunct(src: string, i: i32, n: i32): string {
@@ -234,13 +234,13 @@ function match_multipunct(src: string, i: i32, n: i32): string {
   if three.len() > 0 {
     return three;
   }
-  return match b1 {
+  match b1 {
     61 => punct_assign(b0),
     124 => punct_bar(b0),
     63 => punct_try(b0),
     62 => punct_arrow(b0),
     _ => punct_double(b0, b1),
-  };
+  }
 }
 
 function punct3(b0: i32, b1: i32, b2: i32): string {
@@ -269,11 +269,11 @@ function punct3(b0: i32, b1: i32, b2: i32): string {
       return "..=";
     }
   }
-  return "";
+  ""
 }
 
 function punct_assign(b0: i32): string {
-  return match b0 {
+  match b0 {
     61 => "==",
     33 => "!=",
     60 => "<=",
@@ -287,37 +287,37 @@ function punct_assign(b0: i32): string {
     124 => "|=",
     94 => "^=",
     _ => "",
-  };
+  }
 }
 
 function punct_bar(b0: i32): string {
-  return match b0 {
+  match b0 {
     43 => "+|",
     45 => "-|",
     42 => "*|",
     124 => "||",
     _ => "",
-  };
+  }
 }
 
 function punct_try(b0: i32): string {
-  return match b0 {
+  match b0 {
     43 => "+?",
     45 => "-?",
     42 => "*?",
     47 => "/?",
     37 => "%?",
     _ => "",
-  };
+  }
 }
 
 function punct_arrow(b0: i32): string {
-  return match b0 {
+  match b0 {
     61 => "=>",
     124 => "|>",
     62 => ">>",
     _ => "",
-  };
+  }
 }
 
 function punct_double(b0: i32, b1: i32): string {
@@ -336,7 +336,7 @@ function punct_double(b0: i32, b1: i32): string {
   if b0 == 38 {
     return "&&";
   }
-  return "";
+  ""
 }
 
 // PUNCT_TEXTS holds the text of each one-byte punctuation token.
@@ -362,7 +362,7 @@ function single_punct(b: i32): string {
   if k == 0 {
     return "";
   }
-  return PUNCT_TEXTS[k - 1];
+  PUNCT_TEXTS[k - 1]
 }
 
 pub struct Comment { line: i32, col: i32, text: string, trailing: bool }
@@ -375,11 +375,11 @@ function code_before(src: string, i: i32): bool {
     }
     j -= 1;
   }
-  return false;
+  false
 }
 
 function comment_tok(line: i32, col: i32, text: string, trailing: bool): Comment {
-  return Comment { line: line, col: col, text: text, trailing: trailing };
+  Comment { line: line, col: col, text: text, trailing: trailing }
 }
 
 pub struct LexResult { tokens: Token[], comments: Comment[] }
@@ -387,14 +387,14 @@ pub struct LexResult { tokens: Token[], comments: Comment[] }
 struct Lex { src: string, i: i32, n: i32, line: i32, col: i32, comments: Comment[] }
 
 function (l: Lex) at_end(): bool {
-  return l.i >= l.n;
+  l.i >= l.n
 }
 
 function (l: Lex) peek_byte(): i32 {
   if l.i >= l.n {
     return 0;
   }
-  return l.src[l.i] as i32;
+  l.src[l.i] as i32
 }
 
 function (own l: Lex) advance(): Lex {
@@ -404,18 +404,18 @@ function (own l: Lex) advance(): Lex {
   if l.src[l.i] == b'\n' {
     return Lex { ...l, i: l.i + 1, line: l.line + 1, col: 1 };
   }
-  return Lex { ...l, i: l.i + 1, col: l.col + 1 };
+  Lex { ...l, i: l.i + 1, col: l.col + 1 }
 }
 
 function (own l: Lex) advance_in_line(end: i32): Lex {
   if end <= l.i {
     return l;
   }
-  return Lex { ...l, i: end, col: l.col + (end - l.i) };
+  Lex { ...l, i: end, col: l.col + (end - l.i) }
 }
 
 function (own l: Lex) skip(k: i32): Lex {
-  return Lex { ...l, i: l.i + k, col: l.col + k };
+  Lex { ...l, i: l.i + k, col: l.col + k }
 }
 
 function skip_trivia(own l: Lex, keep: bool): Lex {
@@ -448,63 +448,63 @@ function skip_trivia(own l: Lex, keep: bool): Lex {
   if i == l.i {
     return l;
   }
-  return Lex { ...l, i: i, line: line, col: col };
+  Lex { ...l, i: i, line: line, col: col }
 }
 
 struct NumResult { lex: Lex, tok: Token }
 
 pub function eof_tok(line: i32, col: i32): Token {
-  return TokEof(TokEof { line: line, col: col });
+  TokEof(TokEof { line: line, col: col })
 }
 
 pub function string_tok(value: string, line: i32, col: i32): Token {
-  return TokString(TokString { value: value, line: line, col: col });
+  TokString(TokString { value: value, line: line, col: col })
 }
 
 pub function ident_tok(name: string, line: i32, col: i32): Token {
-  return TokIdent(TokIdent { name: name, line: line, col: col });
+  TokIdent(TokIdent { name: name, line: line, col: col })
 }
 
 pub function keyword_tok(name: string, line: i32, col: i32): Token {
-  return TokKeyword(TokKeyword { name: name, line: line, col: col });
+  TokKeyword(TokKeyword { name: name, line: line, col: col })
 }
 
 pub function punct_tok(text: string, line: i32, col: i32): Token {
-  return TokPunct(TokPunct { text: text, line: line, col: col });
+  TokPunct(TokPunct { text: text, line: line, col: col })
 }
 
 pub function number_tok(text: string, suffix: string, is_float: bool, line: i32, col: i32): Token {
-  return TokNumber(TokNumber { text: text, raw: "", flags: numeric_flags(numeric_suffix_tag(suffix), is_float), line: line, col: col });
+  TokNumber(TokNumber { text: text, raw: "", flags: numeric_flags(numeric_suffix_tag(suffix), is_float), line: line, col: col })
 }
 
 pub function quoted_tok(text: string, suffix: string, raw: string, line: i32, col: i32): Token {
-  return TokNumber(TokNumber { text: text, raw: raw, flags: numeric_suffix_tag(suffix), line: line, col: col });
+  TokNumber(TokNumber { text: text, raw: raw, flags: numeric_suffix_tag(suffix), line: line, col: col })
 }
 
 pub function error_tok(msg: string, line: i32, col: i32): Token {
-  return TokError(TokError { msg: msg, code: "P001", line: line, col: col });
+  TokError(TokError { msg: msg, code: "P001", line: line, col: col })
 }
 
 function num_error_tok(msg: string, line: i32, col: i32): Token {
-  return TokError(TokError { msg: msg, code: "P002", line: line, col: col });
+  TokError(TokError { msg: msg, code: "P002", line: line, col: col })
 }
 
 pub function fstring_tok(parts: FStringPart[], line: i32, col: i32): Token {
-  return TokFString(TokFString { parts: parts, line: line, col: col });
+  TokFString(TokFString { parts: parts, line: line, col: col })
 }
 
 function offset_line(base_line: i32, line: i32): i32 {
   if line <= 1 {
     return base_line;
   }
-  return base_line + line - 1;
+  base_line + line - 1
 }
 
 function offset_col(base_col: i32, line: i32, col: i32): i32 {
   if line <= 1 {
     return base_col + col - 1;
   }
-  return col;
+  col
 }
 
 function rebase_parts(parts: FStringPart[], base_line: i32, base_col: i32): FStringPart[] {
@@ -520,7 +520,7 @@ function rebase_parts(parts: FStringPart[], base_line: i32, base_col: i32): FStr
       out = out.append(p);
     }
   }
-  return out;
+  out
 }
 
 pub function rebase_tokens(toks: Token[], base_line: i32, base_col: i32): Token[] {
@@ -554,7 +554,7 @@ pub function rebase_tokens(toks: Token[], base_line: i32, base_col: i32): Token[
       }
     }
   }
-  return out;
+  out
 }
 
 function is_blank_range(s: string): bool {
@@ -563,7 +563,7 @@ function is_blank_range(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function is_error_tok(t: Token): bool {
@@ -583,7 +583,7 @@ pub function has_error(toks: Token[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function scan_number(own l: Lex, after_dot: bool, start_line: i32, start_col: i32): NumResult {
@@ -670,7 +670,7 @@ function scan_number(own l: Lex, after_dot: bool, start_line: i32, start_col: i3
     return NumResult { lex: l, tok: TokNumber(TokNumber { text: digits, raw: raw, flags: numeric_flags(suffix_tag, is_float), line: start_line, col: start_col }) };
   }
   let tok: Token = TokNumber(TokNumber { text: digits, raw: "", flags: numeric_flags(suffix_tag, is_float), line: start_line, col: start_col });
-  return NumResult { lex: l, tok: tok };
+  NumResult { lex: l, tok: tok }
 }
 
 function radix_prefix(src: string, i: i32, n: i32): i32 {
@@ -684,7 +684,7 @@ function radix_prefix(src: string, i: i32, n: i32): i32 {
   if c == b'b' || c == b'B' {
     return 2;
   }
-  return 0;
+  0
 }
 
 function scan_radix_number(own l0: Lex, base: i32, start_line: i32, start_col: i32): NumResult {
@@ -717,7 +717,7 @@ function scan_radix_number(own l0: Lex, base: i32, start_line: i32, start_col: i
     }
   }
   let raw = slice_unchecked(l.src, begin, l.i).to_owned();
-  return NumResult { lex: l, tok: TokNumber(TokNumber { text: radix_digits_hex(l.src, run_start, e, base), raw: raw, flags: suffix_tag, line: start_line, col: start_col }) };
+  NumResult { lex: l, tok: TokNumber(TokNumber { text: radix_digits_hex(l.src, run_start, e, base), raw: raw, flags: suffix_tag, line: start_line, col: start_col }) }
 }
 
 // Scan once from the right so separators and leading zeros need no padding.
@@ -756,7 +756,7 @@ function radix_digits_hex(src: string, start: i32, end: i32, base: i32): string 
     count -= 1;
     out = out.append(reversed[count]);
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 pub const NOT_IDENT: u8[] = [
@@ -779,7 +779,7 @@ pub const NOT_IDENT: u8[] = [
 ];
 
 function ident_end(l: Lex): i32 {
-  return __scan_set(l.src, l.i, NOT_IDENT);
+  __scan_set(l.src, l.i, NOT_IDENT)
 }
 
 function ident_or_keyword(name: string, start_line: i32, start_col: i32): Token {
@@ -794,7 +794,7 @@ function ident_or_keyword(name: string, start_line: i32, start_col: i32): Token 
     // The old spelling of `bool`.
     return ident_tok("bool", start_line, start_col);
   }
-  return ident_tok(name, start_line, start_col);
+  ident_tok(name, start_line, start_col)
 }
 
 struct Utf8 { val: i32, len: i32 }
@@ -833,7 +833,7 @@ function decode_utf8(src: string, i: i32, n: i32): Utf8 {
     || need == 3 && val < 65536 {
     return Utf8 { val: 0, len: 0 };
   }
-  return Utf8 { val: val, len: need + 1 };
+  Utf8 { val: val, len: need + 1 }
 }
 
 function rune_of_byte(b: i32): string {
@@ -862,7 +862,7 @@ function quote_char(src: string, i: i32, n: i32): string {
   if b < 128 {
     return "'" + control_escape(b) + "'";
   }
-  return "'" + slice_unchecked(src, i, i + decode_utf8(src, i, n).len) + "'";
+  "'" + slice_unchecked(src, i, i + decode_utf8(src, i, n).len) + "'"
 }
 
 function control_escape(b: i32): string {
@@ -872,11 +872,11 @@ function control_escape(b: i32): string {
   if b == 8 {
     return "\\b";
   }
-  return "\\x" + hex_digit(b >> 4, "0123456789abcdef") + hex_digit(b & 15, "0123456789abcdef");
+  "\\x" + hex_digit(b >> 4, "0123456789abcdef") + hex_digit(b & 15, "0123456789abcdef")
 }
 
 function hex_digit(d: i32, digits: string): string {
-  return slice_unchecked(digits, d, d + 1).to_owned();
+  slice_unchecked(digits, d, d + 1).to_owned()
 }
 
 function bad_char_message(src: string, i: i32, n: i32): string {
@@ -888,7 +888,7 @@ function bad_char_message(src: string, i: i32, n: i32): string {
   if ch.is_letter() || ch.is_digit() {
     return "identifiers must be ASCII; found " + quote_char(src, i, n);
   }
-  return "unexpected character " + quote_char(src, i, n);
+  "unexpected character " + quote_char(src, i, n)
 }
 
 pub function decode_source(bytes: u8[]): Result[string, TokError] {
@@ -915,7 +915,7 @@ pub function decode_source(bytes: u8[]): Result[string, TokError] {
     }
     i += rune.len;
   }
-  return Err(TokError { msg: "invalid UTF-8 source", code: "P001", line: 1, col: 1 });
+  Err(TokError { msg: "invalid UTF-8 source", code: "P001", line: 1, col: 1 })
 }
 
 struct EscVal { lex: Lex, val: i32, err: string }
@@ -957,7 +957,7 @@ function quoted_escape(own l: Lex, is_byte: bool, kind_name: string): EscVal {
     }
     return unicode_escape(l);
   }
-  return EscVal { lex: l, val: 0, err: "unknown escape \\" + rune_of_byte(esc) + " in " + kind_name + " literal" };
+  EscVal { lex: l, val: 0, err: "unknown escape \\" + rune_of_byte(esc) + " in " + kind_name + " literal" }
 }
 
 function hex_escape(own l: Lex, is_byte: bool, kind_name: string): EscVal {
@@ -971,14 +971,14 @@ function hex_escape(own l: Lex, is_byte: bool, kind_name: string): EscVal {
     let hx = upper_hex(v);
     return EscVal { lex: l, val: 0, err: "\\x" + hx + " is above ASCII in " + literal_name(kind_name) + "; write \\u{" + hx + "} for the scalar" };
   }
-  return EscVal { lex: l, val: v, err: "" };
+  EscVal { lex: l, val: v, err: "" }
 }
 
 function literal_name(kind_name: string): string {
   if kind_name == "f-string" {
     return "an f-string literal";
   }
-  return "a " + kind_name + " literal";
+  "a " + kind_name + " literal"
 }
 
 function unicode_escape(own l: Lex): EscVal {
@@ -1009,7 +1009,7 @@ function unicode_escape(own l: Lex): EscVal {
   if uv >= 55296 && uv <= 57343 {
     return EscVal { lex: l, val: 0, err: "\\u{" + upper_hex(uv) + "} is a surrogate, not a Unicode scalar value" };
   }
-  return EscVal { lex: l, val: uv, err: "" };
+  EscVal { lex: l, val: uv, err: "" }
 }
 
 function upper_hex(v: i32): string {
@@ -1019,7 +1019,7 @@ function upper_hex(v: i32): string {
     out = hex_digit(v & 15, "0123456789ABCDEF") + out;
     v >>= 4;
   }
-  return out;
+  out
 }
 
 function closing_quote_ahead(l: Lex): bool {
@@ -1030,7 +1030,7 @@ function closing_quote_ahead(l: Lex): bool {
     }
     j += 1;
   }
-  return false;
+  false
 }
 
 function scan_quoted(own l: Lex, is_byte: bool, start_line: i32, start_col: i32): NumResult {
@@ -1084,7 +1084,7 @@ function scan_quoted(own l: Lex, is_byte: bool, start_line: i32, start_col: i32)
   }
   l = l.advance();
   let raw = slice_unchecked(l.src, begin, l.i).to_owned();
-  return NumResult { lex: l, tok: quoted_tok(val.to_string(), suffix, raw, start_line, start_col) };
+  NumResult { lex: l, tok: quoted_tok(val.to_string(), suffix, raw, start_line, start_col) }
 }
 
 const STRING_STOP: u8[] = [
@@ -1131,7 +1131,7 @@ function scan_string(own l: Lex, start_line: i32, start_col: i32): NumResult {
     return NumResult { lex: l, tok: error_tok("unterminated string literal", start_line, start_col) };
   }
   l = l.advance();
-  return NumResult { lex: l, tok: string_tok(out, start_line, start_col) };
+  NumResult { lex: l, tok: string_tok(out, start_line, start_col) }
 }
 
 function scan_fstring(own l: Lex, start_line: i32, start_col: i32): NumResult {
@@ -1249,19 +1249,19 @@ function scan_fstring(own l: Lex, start_line: i32, start_col: i32): NumResult {
     have_lit = true;
     l = l.advance_in_line(le);
   }
-  return NumResult { lex: l, tok: error_tok("unterminated f-string literal", start_line, start_col) };
+  NumResult { lex: l, tok: error_tok("unterminated f-string literal", start_line, start_col) }
 }
 
 pub function tokenize(src: string): Token[] {
-  return tokenize_impl(src, false, 1).tokens;
+  tokenize_impl(src, false, 1).tokens
 }
 
 pub function tokenize_from(src: string, first_line: i32): Token[] {
-  return tokenize_impl(src, false, first_line).tokens;
+  tokenize_impl(src, false, first_line).tokens
 }
 
 pub function tokenize_full(src: string): LexResult {
-  return tokenize_impl(src, true, 1);
+  tokenize_impl(src, true, 1)
 }
 
 function tokenize_impl(src: string, keep: bool, first_line: i32): LexResult {

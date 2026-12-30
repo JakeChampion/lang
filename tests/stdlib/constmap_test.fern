@@ -10,7 +10,7 @@ function keys_of(n: i32): string[] {
     ks = ks.append("checker__symbol_" + i.to_string());
     i += 1;
   }
-  return ks;
+  ks
 }
 
 function values_of(n: i32): u64[] {
@@ -20,7 +20,7 @@ function values_of(n: i32): u64[] {
     vs = vs.append(i as u64 * 2654435761 + 7);
     i += 1;
   }
-  return vs;
+  vs
 }
 
 function round_trip(n: i32): string {
@@ -47,7 +47,7 @@ function round_trip(n: i32): string {
 }
 
 function test_round_trip_1000(): test.TestOutcome {
-  return test.assert_eq(round_trip(1000), "");
+  test.assert_eq(round_trip(1000), "")
 }
 
 function test_round_trip_small(): test.TestOutcome {
@@ -59,7 +59,7 @@ function test_round_trip_small(): test.TestOutcome {
     }
     n += 1;
   }
-  return test.assert_eq(round_trip(100), "");
+  test.assert_eq(round_trip(100), "")
 }
 
 function test_empty(): test.TestOutcome {
@@ -133,5 +133,5 @@ function main(): i32 {
   r = r.it("verified map rejects absent keys", test_verified);
   r = r.it("duplicate key refused", test_duplicate_key);
   r = r.it("length mismatch refused", test_length_mismatch);
-  return r.finish();
+  r.finish()
 }

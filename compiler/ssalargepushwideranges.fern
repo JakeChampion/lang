@@ -1,7 +1,7 @@
 pub struct Interval { low: i64, high: i64 }
 
 pub function valid(r: Interval): bool {
-  return r.low >= 0 && r.low <= r.high && r.high <= 17179869184 as i64;
+  r.low >= 0 && r.low <= r.high && r.high <= 17179869184 as i64
 }
 
 pub function capacities(): i64[] {
@@ -13,7 +13,7 @@ pub function capacities(): i64[] {
       quarter *= 2 as i64;
     }
   }
-  return result;
+  result
 }
 
 function class_at(n: i64, bins: i64[]): i32 {
@@ -22,7 +22,7 @@ function class_at(n: i64, bins: i64[]): i32 {
       return at;
     }
   }
-  return -1;
+  -1
 }
 
 pub function expected_class(r: Interval): i32 {
@@ -31,7 +31,7 @@ pub function expected_class(r: Interval): i32 {
   }
   let bins = capacities();
   let low = class_at(r.low, bins);
-  return if low == class_at(r.high, bins) { low } else { -1 };
+  if low == class_at(r.high, bins) { low } else { -1 }
 }
 
 pub function intervals(): Interval[] {
@@ -49,7 +49,7 @@ pub function intervals(): Interval[] {
     result = result.append(Interval { low: low, high: cap });
     low = cap + 1 as i64;
   }
-  return result;
+  result
 }
 
 function highest(n: i64): i32 {
@@ -59,7 +59,7 @@ function highest(n: i64): i32 {
     rest /= 2 as i64;
     bit += 1;
   }
-  return bit;
+  bit
 }
 
 pub function rounded(r: Interval): i64 {
@@ -78,5 +78,5 @@ pub function rounded(r: Interval): i64 {
   }
   let a = ((low - 1 as i64) / quantum + 1 as i64) * quantum;
   let b = ((high - 1 as i64) / quantum + 1 as i64) * quantum;
-  return if a == b { a } else { -(1 as i64) };
+  if a == b { a } else { -(1 as i64) }
 }

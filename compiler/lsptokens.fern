@@ -28,7 +28,7 @@ pub function semantic_tokens(p: lspquery.Program, m: i32): SemTok[] {
       out = out.append(SemTok { line: x.toks[i].line, col: x.toks[i].col, len: x.toks[i].text.len(), kind: all_kinds[i] });
     }
   }
-  return out;
+  out
 }
 
 struct Ctx { toks: lspquery.Tok[], aliases: string[] }
@@ -42,21 +42,21 @@ function applied(own kinds: lsp.TokenKind[], own present: u8[], marks: Mark[]): 
       present = present.with(mk.i, 1u8);
     }
   }
-  return (kinds, present);
+  (kinds, present)
 }
 
 function marked(x: Ctx, i: i32, kind: lsp.TokenKind, own acc: Mark[]): Mark[] {
   if i < 0 || i >= x.toks.len() || !x.toks[i].ident && !util.has_str(x.aliases, x.toks[i].text) {
     return acc;
   }
-  return acc.append(Mark { i: i, kind: kind });
+  acc.append(Mark { i: i, kind: kind })
 }
 
 function mark_known(x: Ctx, i: i32, kind: Option[lsp.TokenKind], own acc: Mark[]): Mark[] {
   if let Some(k) = kind {
     return marked(x, i, k, acc);
   }
-  return acc;
+  acc
 }
 
 function node_at(x: Ctx, line: i32, col: i32, kind: Option[lsp.TokenKind], own acc: Mark[]): Mark[] {
@@ -67,11 +67,11 @@ function node_at(x: Ctx, line: i32, col: i32, kind: Option[lsp.TokenKind], own a
   if qualifies(x, i) {
     return mark_known(x, i + 2, kind, marked(x, i, lsp.NamespaceToken, acc));
   }
-  return mark_known(x, i, kind, acc);
+  mark_known(x, i, kind, acc)
 }
 
 function qualifies(x: Ctx, i: i32): bool {
-  return util.has_str(x.aliases, x.toks[i].text) && i + 2 < x.toks.len() && lspquery.punct_before(x.toks, i + 2, ".") && !lspquery.punct_before(x.toks, i, ".");
+  util.has_str(x.aliases, x.toks[i].text) && i + 2 < x.toks.len() && lspquery.punct_before(x.toks, i + 2, ".") && !lspquery.punct_before(x.toks, i, ".")
 }
 
 function body_classes(v: checker.QueryView, m: i32, x: Ctx): Mark[] {
@@ -98,7 +98,7 @@ function body_classes(v: checker.QueryView, m: i32, x: Ctx): Mark[] {
       }
     }
   }
-  return out;
+  out
 }
 
 struct Classify { s: checker.Scope, x: Ctx, params: string[], marks: Mark[] }
@@ -108,15 +108,15 @@ function func_classes(s: checker.Scope, x: Ctx, body: ast.Stmt[], params: string
   for st in body {
     c = astwalk.fold_stmt_nodes(st, c, classify_stmt, classify_expr, astwalk.descend_all);
   }
-  return c.marks;
+  c.marks
 }
 
 function classify_stmt(st: ast.Stmt, own c: Classify): Classify {
-  return Classify { ...c, marks: stmt_class(c.x, st, c.params, c.marks) };
+  Classify { ...c, marks: stmt_class(c.x, st, c.params, c.marks) }
 }
 
 function classify_expr(e: ast.Expr, own c: Classify): Classify {
-  return Classify { ...c, marks: expr_class(c.s, c.x, e, c.params, c.marks) };
+  Classify { ...c, marks: expr_class(c.s, c.x, e, c.params, c.marks) }
 }
 
 function stmt_class(x: Ctx, st: ast.Stmt, params: string[], own acc: Mark[]): Mark[] {
@@ -137,7 +137,7 @@ function stmt_class(x: Ctx, st: ast.Stmt, params: string[], own acc: Mark[]): Ma
     },
     _ => {}
   }
-  return acc;
+  acc
 }
 
 function pattern_variants(x: Ctx, i: i32, name: string, own acc: Mark[]): Mark[] {
@@ -147,18 +147,18 @@ function pattern_variants(x: Ctx, i: i32, name: string, own acc: Mark[]): Mark[]
       acc = pattern_class(x, qualifier_of(x, j), acc);
     }
   }
-  return acc;
+  acc
 }
 
 function spells_variant(t: lspquery.Tok, name: string): bool {
-  return t.ident && (name == t.text || util.has_mangled_tail(name, t.text) || name.ends_with("." + t.text));
+  t.ident && (name == t.text || util.has_mangled_tail(name, t.text) || name.ends_with("." + t.text))
 }
 
 function qualifier_of(x: Ctx, j: i32): i32 {
   if j >= 2 && lspquery.punct_before(x.toks, j, ".") {
     return j - 2;
   }
-  return j;
+  j
 }
 
 function pattern_class(x: Ctx, i: i32, own acc: Mark[]): Mark[] {
@@ -171,7 +171,7 @@ function pattern_class(x: Ctx, i: i32, own acc: Mark[]): Mark[] {
   if i + 2 < x.toks.len() && lspquery.punct_before(x.toks, i + 2, ".") {
     return marked(x, i + 2, lsp.EnumMemberToken, marked(x, i, lsp.EnumToken, acc));
   }
-  return marked(x, i, lsp.EnumMemberToken, acc);
+  marked(x, i, lsp.EnumMemberToken, acc)
 }
 
 function expr_class(s: checker.Scope, x: Ctx, e: ast.Expr, params: string[], own acc: Mark[]): Mark[] {
@@ -195,32 +195,32 @@ function expr_class(s: checker.Scope, x: Ctx, e: ast.Expr, params: string[], own
     },
     _ => {}
   }
-  return acc;
+  acc
 }
 
 function member_kind(s: checker.Scope, fa: ast.ExprFieldAccess, kind: lsp.TokenKind): lsp.TokenKind {
   if lspquery.enum_qualifier(s, fa).len() > 0 {
     return lsp.EnumMemberToken;
   }
-  return kind;
+  kind
 }
 
 function local(name: string): bool {
-  return name.starts_with("$binding$");
+  name.starts_with("$binding$")
 }
 
 function local_kind(symbol: string, params: string[]): lsp.TokenKind {
   if util.has_str(params, symbol) {
     return lsp.ParameterToken;
   }
-  return lsp.VariableToken;
+  lsp.VariableToken
 }
 
 function ident_kind(s: checker.Scope, name: string, params: string[]): Option[lsp.TokenKind] {
   if local(name) {
     return Some(local_kind(name, params));
   }
-  return global_kind(s, name);
+  global_kind(s, name)
 }
 
 function global_kind(s: checker.Scope, name: string): Option[lsp.TokenKind] {
@@ -236,7 +236,7 @@ function global_kind(s: checker.Scope, name: string): Option[lsp.TokenKind] {
   if parser.is_builtin_function(name) {
     return Some(lsp.FunctionToken);
   }
-  return type_kind(s, name);
+  type_kind(s, name)
 }
 
 function type_kind(s: checker.Scope, name: string): Option[lsp.TokenKind] {
@@ -246,14 +246,14 @@ function type_kind(s: checker.Scope, name: string): Option[lsp.TokenKind] {
   if s.has_struct(name) {
     return Some(lsp.StructToken);
   }
-  return None;
+  None
 }
 
 function decl_classes(p: lspquery.Program, m: i32, x: Ctx, own acc: Mark[]): Mark[] {
   for sym in lspassist.symbols(p, m) {
     acc = symbol_class(x, sym, acc);
   }
-  return acc;
+  acc
 }
 
 function symbol_class(x: Ctx, sym: lspassist.Symbol, own acc: Mark[]): Mark[] {
@@ -263,11 +263,11 @@ function symbol_class(x: Ctx, sym: lspassist.Symbol, own acc: Mark[]): Mark[] {
   for child in sym.children {
     acc = symbol_class(x, child, acc);
   }
-  return acc;
+  acc
 }
 
 function symbol_kind(kind: lsp.SymbolKind): lsp.TokenKind {
-  return match kind {
+  match kind {
     lsp.FunctionSymbol => lsp.FunctionToken,
     lsp.MethodSymbol => lsp.MethodToken,
     lsp.StructSymbol => lsp.StructToken,
@@ -275,7 +275,7 @@ function symbol_kind(kind: lsp.SymbolKind): lsp.TokenKind {
     lsp.EnumSymbol => lsp.EnumToken,
     lsp.EnumMemberSymbol => lsp.EnumMemberToken,
     lsp.ConstantSymbol => lsp.VariableToken,
-  };
+  }
 }
 
 function type_classes(v: lspquery.View, tparams: string[], m: i32, x: Ctx, present: u8[]): Mark[] {
@@ -287,7 +287,7 @@ function type_classes(v: lspquery.View, tparams: string[], m: i32, x: Ctx, prese
       out = type_class(s, q, tparams, x, i, out);
     }
   }
-  return out;
+  out
 }
 
 function type_class(s: checker.Scope, q: flatten.Qualifiers, tparams: string[], x: Ctx, i: i32, own acc: Mark[]): Mark[] {
@@ -309,7 +309,7 @@ function type_class(s: checker.Scope, q: flatten.Qualifiers, tparams: string[], 
   if kind.is_none() && util.has_str(tparams, "0_" + t.text) {
     kind = Some(lsp.TypeToken);
   }
-  return mark_known(x, i, kind, acc);
+  mark_known(x, i, kind, acc)
 }
 
 function type_params(mod: ast.Module): string[] {
@@ -323,5 +323,5 @@ function type_params(mod: ast.Module): string[] {
   for ed in mod.enums {
     out = util.append_all(out, ed.type_params);
   }
-  return out;
+  out
 }

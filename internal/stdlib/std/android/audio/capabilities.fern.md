@@ -35,7 +35,7 @@ pub function valid(request: Request): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function ordered(infos: [CodecInfo], request: Request, policy: shared.Policy): CodecInfo[] {
@@ -55,7 +55,7 @@ pub function ordered(infos: [CodecInfo], request: Request, policy: shared.Policy
       }
     }
   }
-  return out;
+  out
 }
 
 function request_format(env: jni.Env, c: bindings.Classes, request: Request): Result[bindings.MediaFormat, frame.VideoError] {
@@ -64,7 +64,7 @@ function request_format(env: jni.Env, c: bindings.Classes, request: Request): Re
     return Err(frame.Platform);
   }
   shared.set_positive(env, c, format, if request.mime == "audio/mp4a-latm" { "aac-profile" } else { "profile" }, request.profile)?;
-  return Ok(format);
+  Ok(format)
 }
 
 function inspect(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, format: bindings.MediaFormat, request: Request, api_level: i32): Result[Option[CodecInfo], frame.VideoError] {
@@ -78,7 +78,7 @@ function inspect(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInf
     return Ok(None);
   };
   let attr = shared.attributes(env, c, info, api_level)?;
-  return Ok(Some(CodecInfo { name: shared.codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported }));
+  Ok(Some(CodecInfo { name: shared.codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported }))
 }
 
 function validate_discovery(env: jni.Env, api_level: i32, request: Request, max_codecs: i32): Result[(), frame.VideoError] {
@@ -93,7 +93,7 @@ function validate_discovery(env: jni.Env, api_level: i32, request: Request, max_
     let _ = jni.delete_local_ref(env, pending);
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function discover(env: jni.Env, api_level: i32, request: Request, max_codecs: i32): Result[CodecInfo[], frame.VideoError] {
@@ -104,7 +104,7 @@ pub function discover(env: jni.Env, api_level: i32, request: Request, max_codecs
   defer c.release(env);
   let infos = shared.codec_infos(env, c)?;
   let count = shared.length(env, infos, max_codecs)?;
-  return collect(env, c, infos, count, request, api_level);
+  collect(env, c, infos, count, request, api_level)
 }
 
 function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, count: i32, request: Request, api_level: i32): Result[CodecInfo[], frame.VideoError] {
@@ -118,6 +118,6 @@ function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, count: i3
       out = out.append(value);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

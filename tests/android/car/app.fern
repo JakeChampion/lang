@@ -6,7 +6,7 @@ import "std/jni";
 
 @jni("dev.fern.cartest.Browse extends android.service.media.MediaBrowserService", "android.service.media.MediaBrowserService$BrowserRoot onGetRoot(java.lang.String, int, android.os.Bundle)")
 pub function on_get_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hints: usize): usize {
-  return browse.root(env, thiz, 0 as usize);
+  browse.root(env, thiz, 0 as usize)
 }
 
 @jni("dev.fern.cartest.Browse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")

@@ -25,7 +25,7 @@ import "std/number_parse";
 struct Opts { body: string, width: i32, sep: string, start: i32, incr: i32 }
 
 function slurp(path: string): string {
-  return io.read_input(path).unwrap_or("");
+  io.read_input(path).unwrap_or("")
 }
 
 function main(): i32 {
@@ -73,5 +73,5 @@ function main(): i32 {
       }
     }
   }
-  return 0;
+  0
 }

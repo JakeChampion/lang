@@ -17,7 +17,7 @@ const MOST_BODY: i32 = 16777216;
 // True for an address that the app downloads.
 pub function valid(url: string): bool {
   let rest = if url.starts_with("https://") { url.drop(8) } else if url.starts_with("http://") { url.drop(7) } else { "" };
-  return rest.len() > 0 && !rest.starts_with("/") && !url.contains(" ");
+  rest.len() > 0 && !rest.starts_with("/") && !url.contains(" ")
 }
 
 // The name of the file of an address: the last part of its path, with no
@@ -30,7 +30,7 @@ pub function name_of(url: string): string {
   let last = if parts.len() > 1 { parts[parts.len() - 1] } else { "" };
   let safe = last.bytes().map((b: u8): u8 => if b < 32u8 || b == 92u8 || b == 58u8 || b == 37u8 { 95u8 } else { b });
   let name = utf8.from_bytes_lossy(safe).trim();
-  return if name.len() == 0 || name == "." || name == ".." { "download" } else { name };
+  if name.len() == 0 || name == "." || name == ".." { "download" } else { name }
 }
 
 // At most `n` bytes of the file at `url` from the byte `offset`, and the
@@ -57,5 +57,5 @@ pub function read(url: string, offset: i64, n: i32): Result[smb.Part, string] {
     return Err(if reply.status == 404 { "The address has no such file." } else { "The address answered " + reply.status.to_string() + "." });
   }
   let from = offset.min(body.len() as i64) as i32;
-  return Ok(smb.Part { data: body.drop(from).take(n.min(body.len() - from)), size: body.len() as i64 });
+  Ok(smb.Part { data: body.drop(from).take(n.min(body.len() - from)), size: body.len() as i64 })
 }

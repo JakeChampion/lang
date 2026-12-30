@@ -28,7 +28,7 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function view(page: i32, g: snake.Game): ui.View {
-  return ui.View { page: page, game: g, scores: [1840, 620, 90], place: -1, top: 0, sound: true };
+  ui.View { page: page, game: g, scores: [1840, 620, 90], place: -1, top: 0, sound: true }
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -44,17 +44,17 @@ function colours_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): 
   for p in points {
     out = out.append(f.pixel(p[0], p[1]));
   }
-  return out;
+  out
 }
 
 function same(a: i32, b: i32): string {
-  return (a == b).to_string();
+  (a == b).to_string()
 }
 
 // The middle of the cell at column x of row y on a window of `w` by `h`.
 function at(w: i32, h: i32, x: i32, y: i32): i32[] {
   let p = ui.cell_point(ui.layout(w, h, 0, snake.ROWS), snake.cell(x, y));
-  return [p.0, p.1];
+  [p.0, p.1]
 }
 
 // A game in play: a long snake, a food, a red food and 2 rocks.
@@ -65,19 +65,19 @@ function busy(): snake.Game {
   }
   body = body.append(snake.cell(2, 9));
   body = body.append(snake.cell(2, 10));
-  return snake.Game { ...snake.new_game(3), started: true, body: body, food: snake.cell(13, 14), bonus: snake.cell(4, 17), bonus_left: 5.0, rocks: [snake.cell(8, 3), snake.cell(12, 20)], eaten: 16, score: 740, chain: 4, chain_left: 2.0, time: 30.0 };
+  snake.Game { ...snake.new_game(3), started: true, body: body, food: snake.cell(13, 14), bonus: snake.cell(4, 17), bonus_left: 5.0, rocks: [snake.cell(8, 3), snake.cell(12, 20)], eaten: 16, score: 740, chain: 4, chain_left: 2.0, time: 30.0 }
 }
 
 function test_layout_phone(): test.TestOutcome {
   let l = ui.layout(W, H, 0, snake.ROWS);
   let got = (l.cell * snake.COLS <= W).to_string() + " " + (l.x0 * 2 + l.cell * snake.COLS == W).to_string() + " " + (l.y0 >= l.bar_y + l.bar_h).to_string() + " " + (l.y0 + l.cell * snake.ROWS <= H).to_string() + " " + (l.cell > 60).to_string();
-  return test.assert_eq(got, "true true true true true");
+  test.assert_eq(got, "true true true true true")
 }
 
 function test_layout_wide(): test.TestOutcome {
   let l = ui.layout(2400, 1080, 0, snake.ROWS);
   let got = (l.y0 >= l.bar_y + l.bar_h).to_string() + " " + (l.y0 + l.cell * snake.ROWS <= 1080).to_string() + " " + (l.x0 > 0).to_string();
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function test_rows_fill_the_window(): test.TestOutcome {
@@ -93,17 +93,17 @@ function test_rows_fill_the_window(): test.TestOutcome {
     }
   }
   let got = bad + " " + ui.rows_for(1080, 1920, 0).to_string() + " " + ui.rows_for(900, 2000, 0).to_string() + " " + ui.rows_for(720, 3000, 0).to_string() + " " + ui.rows_for(2400, 1080, 0).to_string();
-  return test.assert_eq(got, " 27 34 36 14");
+  test.assert_eq(got, " 27 34 36 14")
 }
 
 function test_layout_top(): test.TestOutcome {
-  return test.assert_eq(ui.layout(W, H, 120, snake.ROWS).bar_y, 120);
+  test.assert_eq(ui.layout(W, H, 120, snake.ROWS).bar_y, 120)
 }
 
 function test_title(): test.TestOutcome {
   let b = arcade.button(W, H);
   let c = colours_at("title", W, H, view(arcade.TITLE, snake.new_game(1)), [[5, 5], [b.x + b.h / 2, b.y + b.h / 2]]);
-  return test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.ink()), "true true");
+  test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.ink()), "true true")
 }
 
 function test_new_game(): test.TestOutcome {
@@ -113,19 +113,19 @@ function test_new_game(): test.TestOutcome {
   let l = ui.layout(W, H, 0, snake.ROWS);
   let c = colours_at("start", W, H, view(arcade.PLAYING, g), [at(W, H, 6, 12), at(W, H, 0, 0), food, [food[0] + l.cell * 34 / 100, food[1]], [at(W, H, 0, 0)[0] + l.cell / 3, at(W, H, 0, 0)[1]], [l.x0 - 1, l.y0 + 50]]);
   let got = same(c[5], ui.wall_color()) + " " + same(c[0], look.ink()) + " " + same(c[1], ui.dot_color()) + " " + same(c[2], ui.dot_color()) + " " + same(c[3], look.ink()) + " " + same(c[4], look.bg());
-  return test.assert_eq(got, "true true true true true true");
+  test.assert_eq(got, "true true true true true true")
 }
 
 function test_play(): test.TestOutcome {
   let c = colours_at("busy", W, H, view(arcade.PLAYING, busy()), [at(W, H, 10, 8), at(W, H, 2, 10), at(W, H, 4, 17), at(W, H, 8, 3)]);
   let got = same(c[0], look.ink()) + " " + (c[1] != look.ink() && c[1] != look.bg()).to_string() + " " + same(c[2], look.red()) + " " + same(c[3], look.outline());
-  return test.assert_eq(got, "true true true true");
+  test.assert_eq(got, "true true true true")
 }
 
 function test_paused(): test.TestOutcome {
   let r = arcade.pause_card(W, H);
   let c = colours_at("paused", W, H, view(arcade.PAUSED, busy()), [[r.x + r.w / 2, r.y + r.h - arcade.dp(W, H, 14)]]);
-  return test.assert_eq(same(c[0], look.surface()), "true");
+  test.assert_eq(same(c[0], look.surface()), "true")
 }
 
 function test_ended(): test.TestOutcome {
@@ -133,7 +133,7 @@ function test_ended(): test.TestOutcome {
   let b = arcade.button(W, H);
   let v = ui.View { ...view(arcade.ENDED, g), place: 0 };
   let c = colours_at("ended", W, H, v, [[b.x + b.h / 2, b.y + b.h / 2], [5, 5]]);
-  return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()), "true true");
+  test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()), "true true")
 }
 
 function test_small_and_wide_windows(): test.TestOutcome {
@@ -147,7 +147,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(n, 15);
+  test.assert_eq(n, 15)
 }
 
 function test_icon(): test.TestOutcome {
@@ -160,7 +160,7 @@ function test_icon(): test.TestOutcome {
   // The corner is transparent, the head is white and the food is red.
   let side = 192 * 11 / 100;
   let got = (f.pixel(2, 2) == 0).to_string() + " " + same(f.pixel(96 - 3 * side + 4 * side + side / 2, 96 - 2 * side + side / 2), look.ink()) + " " + same(f.pixel(96 - 3 * side + 5 * side + side / 2, 96 - 2 * side + 2 * side + side / 2), look.red());
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function main(): i32 {
@@ -176,5 +176,5 @@ function main(): i32 {
   r = r.it("the last page", test_ended);
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("the icon", test_icon);
-  return r.finish();
+  r.finish()
 }

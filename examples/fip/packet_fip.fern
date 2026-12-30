@@ -5,71 +5,71 @@ import "std/i64";
 import "std/clock";
 
 fip function header_len(): i32 {
-  return 16;
+  16
 }
 
 fip function max_payload(): i32 {
-  return 240;
+  240
 }
 
 fip function max_packet(): i32 {
-  return 256;
+  256
 }
 
 fip function magic0(): i32 {
-  return 254;
+  254
 }
 
 fip function magic1(): i32 {
-  return 82;
+  82
 }
 
 fip function version(): i32 {
-  return 1;
+  1
 }
 
 fip function msg_echo(): i32 {
-  return 1;
+  1
 }
 
 fip function msg_sum(): i32 {
-  return 2;
+  2
 }
 
 fip function msg_reverse(): i32 {
-  return 3;
+  3
 }
 
 fip function msg_upper(): i32 {
-  return 4;
+  4
 }
 
 fip function st_ok(): i32 {
-  return 0;
+  0
 }
 
 fip function st_bad_magic(): i32 {
-  return 1;
+  1
 }
 
 fip function st_bad_version(): i32 {
-  return 2;
+  2
 }
 
 fip function st_bad_type(): i32 {
-  return 3;
+  3
 }
 
 fip function st_oversize(): i32 {
-  return 4;
+  4
 }
 
 fip function st_truncated(): i32 {
-  return 5;
+  5
 }
 
 fip function st_bad_checksum(): i32 {
-  return 6;
+  6
 }
 
 fip function checksum(bytes: u8[], from: i32, n: i32): i32 {
@@ -81,22 +81,22 @@ fip function checksum(bytes: u8[], from: i32, n: i32): i32 {
     b = (b + a) % 255;
     i += 1;
   }
-  return b * 256 + a;
+  b * 256 + a
 }
 
 fip function read_u16(bytes: u8[], at: i32): i32 {
-  return bytes[at] as i32 + bytes[at + 1] as i32 * 256;
+  bytes[at] as i32 + bytes[at + 1] as i32 * 256
 }
 
 fip function read_u32(bytes: u8[], at: i32): i64 {
-  return bytes[at] as i64
+  bytes[at] as i64
     + bytes[at + 1] as i64 * 256i64
     + bytes[at + 2] as i64 * 65536i64
-    + bytes[at + 3] as i64 * 16777216i64;
+    + bytes[at + 3] as i64 * 16777216i64
 }
 
 fip function known_type(t: i32): bool {
-  return t == msg_echo() || t == msg_sum() || t == msg_reverse() || t == msg_upper();
+  t == msg_echo() || t == msg_sum() || t == msg_reverse() || t == msg_upper()
 }
 
 fip function pow256(k: i32): i64 {
@@ -106,7 +106,7 @@ fip function pow256(k: i32): i64 {
     p *= 256i64;
     i += 1;
   }
-  return p;
+  p
 }
 
 fip function rev_inplace(own b: u8[], at: i32, n: i32): u8[] {
@@ -120,7 +120,7 @@ fip function rev_inplace(own b: u8[], at: i32, n: i32): u8[] {
     i += 1;
     j -= 1;
   }
-  return b;
+  b
 }
 
 fip function upper_inplace(own b: u8[], at: i32, n: i32): u8[] {
@@ -132,7 +132,7 @@ fip function upper_inplace(own b: u8[], at: i32, n: i32): u8[] {
     }
     i += 1;
   }
-  return b;
+  b
 }
 
 fip function sum_inplace(own b: u8[], at: i32, n: i32): u8[] {
@@ -147,7 +147,7 @@ fip function sum_inplace(own b: u8[], at: i32, n: i32): u8[] {
     b = b.with(at + k, (total / pow256(k) % 256i64) as u8);
     k += 1;
   }
-  return b;
+  b
 }
 
 fip function sum_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] {
@@ -162,7 +162,7 @@ fip function sum_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] 
     dst = dst.with(to + b, (total / pow256(b) % 256i64) as u8);
     b += 1;
   }
-  return dst;
+  dst
 }
 
 fip function copy_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] {
@@ -171,7 +171,7 @@ fip function copy_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[]
     dst = dst.with(to + i, src[at + i]);
     i += 1;
   }
-  return dst;
+  dst
 }
 
 fip function rev_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] {
@@ -180,7 +180,7 @@ fip function rev_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] 
     dst = dst.with(to + i, src[at + n - 1 - i]);
     i += 1;
   }
-  return dst;
+  dst
 }
 
 fip function upper_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] {
@@ -193,7 +193,7 @@ fip function upper_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[
     dst = dst.with(to + i, ch as u8);
     i += 1;
   }
-  return dst;
+  dst
 }
 
 fip function validate(wire: u8[], wire_len: i32): i32 {
@@ -219,7 +219,7 @@ fip function validate(wire: u8[], wire_len: i32): i32 {
   if !known_type(wire[3] as i32) {
     return st_bad_type();
   }
-  return st_ok();
+  st_ok()
 }
 
 fip function frame(own out: u8[], mtype: i32, status: i32, rid: i64, plen: i32): u8[] {
@@ -240,7 +240,7 @@ fip function frame(own out: u8[], mtype: i32, status: i32, rid: i64, plen: i32):
   out = out.with(12, (ck % 256) as u8);
   out = out.with(13, (ck / 256) as u8);
   out = out.with(14, 0 as u8);
-  return out.with(15, 0 as u8);
+  out.with(15, 0 as u8)
 }
 
 fip function serve_inplace(own buf: u8[], wire_len: i32): u8[] {
@@ -266,7 +266,7 @@ fip function serve_inplace(own buf: u8[], wire_len: i32): u8[] {
       plen = 8;
     }
   }
-  return frame(buf, mtype, status, rid, plen);
+  frame(buf, mtype, status, rid, plen)
 }
 
 fip function serve_separate(own out: u8[], wire: u8[], wire_len: i32): u8[] {
@@ -295,7 +295,7 @@ fip function serve_separate(own out: u8[], wire: u8[], wire_len: i32): u8[] {
       plen = 8;
     }
   }
-  return frame(out, mtype, status, rid, plen);
+  frame(out, mtype, status, rid, plen)
 }
 
 fip function moved(mtype: i32, status: i32, plen: i32, inplace: bool): i64 {
@@ -308,22 +308,22 @@ fip function moved(mtype: i32, status: i32, plen: i32, inplace: bool): i64 {
   if inplace && mtype == msg_echo() {
     return header_len() as i64;
   }
-  return (header_len() + plen) as i64;
+  (header_len() + plen) as i64
 }
 
 fip function gen_payload_len(n: i64): i32 {
-  return (n * 37i64 % 241i64) as i32;
+  (n * 37i64 % 241i64) as i32
 }
 
 fip function gen_byte(n: i64, j: i32): u8 {
-  return (((n + j as i64) % 251i64) as i32) as u8;
+  (((n + j as i64) % 251i64) as i32) as u8
 }
 
 fip function corruption(n: i64): i32 {
   if n % 17i64 != 0i64 {
     return -1;
   }
-  return (n / 17i64 % 6i64) as i32;
+  (n / 17i64 % 6i64) as i32
 }
 
 fip function build_request(own wire: u8[], n: i64): u8[] {
@@ -370,7 +370,7 @@ fip function build_request(own wire: u8[], n: i64): u8[] {
   wire = wire.with(12, (ck % 256) as u8);
   wire = wire.with(13, (ck / 256) as u8);
   wire = wire.with(14, 0 as u8);
-  return wire.with(15, 0 as u8);
+  wire.with(15, 0 as u8)
 }
 
 fip function wire_len_for(n: i64): i32 {
@@ -378,7 +378,7 @@ fip function wire_len_for(n: i64): i32 {
   if corruption(n) == 4 {
     return header_len() + plen - 1;
   }
-  return header_len() + plen;
+  header_len() + plen
 }
 
 fip function mix(d: i64, b: i32): i64 {
@@ -388,7 +388,7 @@ fip function mix(d: i64, b: i32): i64 {
   if x < 0i64 {
     x = -x;
   }
-  return x % 1000000007i64;
+  x % 1000000007i64
 }
 
 function zeros_u8(n: i32): u8[] {
@@ -396,7 +396,7 @@ function zeros_u8(n: i32): u8[] {
   for i in 0..n {
     xs = xs.with(i, 0 as u8);
   }
-  return xs;
+  xs
 }
 
 function main(): i32 {
@@ -528,5 +528,5 @@ function main(): i32 {
     + f",\"requests_per_sec\":{requests * 1000000000i64 / elapsed_ns},\"round_p50_ns\":{rep.p50_ns()}"
     + f",\"round_p95_ns\":{rep.p95_ns()},\"round_p99_ns\":{rep.p99_ns()}"
     + f",\"round_p999_ns\":{rep.p999_ns()},\"round_max_ns\":{rep.max_ns()}}}");
-  return 0;
+  0
 }

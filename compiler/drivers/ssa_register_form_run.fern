@@ -3,19 +3,19 @@ import "../ssa";
 import "../util";
 
 function inst(kind: i32, v: i32, args: i32[], str: string): ssa.SInst {
-  return ssa.lifted_inst(kind, v, args, 0, str);
+  ssa.lifted_inst(kind, v, args, 0, str)
 }
 
 function jump(to: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: to, t: 0, f: 0, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: to, t: 0, f: 0, value: 0, targets: [] }
 }
 
 function branch(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] }
 }
 
 function ret(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
+  ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }
 }
 
 // A counter that a wrap keeps in range, read after the loop through an
@@ -26,11 +26,11 @@ function counted(): ssa.SFunc {
   let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.BINARY, 3, [2, 0], "add"), inst(ssa.UNARY, 4, [3], "int_wrap")], term: jump(1), preds: [1] };
   let tail: ssa.SInst[] = [inst(ssa.UNARY, 6, [2], "int_extend"), inst(ssa.UNARY, 7, [0], "int_extend"), inst(ssa.BINARY, 8, [6, 7], "add"), inst(ssa.BINARY, 9, [8, 1], "and"), inst(ssa.UNARY, 10, [9], "int_cast:u8")];
   let b3 = ssa.SBlock { id: 3, insts: tail, term: ret(10), preds: [1] };
-  return ssa.SFunc { name: "counted", nparams: 1, nvals: 11, blocks: [b0, b1, b2, b3], entry: 0, takes_env: false };
+  ssa.SFunc { name: "counted", nparams: 1, nvals: 11, blocks: [b0, b1, b2, b3], entry: 0, takes_env: false }
 }
 
 function konst(v: i32, c: i32): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: c, str: "", counted: false };
+  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: c, str: "", counted: false }
 }
 
 // Blocks 3 and 4 each end two loops. Block 3 also branches to itself.
@@ -44,7 +44,7 @@ function shared_latches(): ssa.SFunc {
     ssa.SBlock { id: 4, insts: [], term: branch(0, 0, 1), preds: [2] },
     ssa.SBlock { id: 5, insts: [], term: ret(0), preds: [0] },
   ];
-  return ssa.SFunc { name: "shared_latches", nparams: 1, nvals: 1, blocks: blocks, entry: 6, takes_env: false };
+  ssa.SFunc { name: "shared_latches", nparams: 1, nvals: 1, blocks: blocks, entry: 6, takes_env: false }
 }
 
 // Six loops, each in the one before it. Blocks 1 to 6 are the heads, and
@@ -59,15 +59,15 @@ function six_loops(): ssa.SFunc {
     blocks = blocks.append(ssa.SBlock { id: k, insts: [], term: branch(0, 12 - k, k + 1), preds: [k - 1] });
   }
   blocks = blocks.append(ssa.SBlock { id: 12, insts: [], term: ret(0), preds: [11] });
-  return ssa.SFunc { name: "six_loops", nparams: 1, nvals: 1, blocks: blocks, entry: 0, takes_env: false };
+  ssa.SFunc { name: "six_loops", nparams: 1, nvals: 1, blocks: blocks, entry: 0, takes_env: false }
 }
 
 function add64(v: i32, a: i32, b: i32): ssa.SInst {
-  return ssa.lifted_inst(ssa.BINARY, v, [a, b], 64, "add");
+  ssa.lifted_inst(ssa.BINARY, v, [a, b], 64, "add")
 }
 
 function sum_read(v: i32, base: i32, index: i32, offset: i32): ssa.SInst {
-  return ssa.lifted_inst(ssa.LD_SUM, v, [base, index], offset, "u16");
+  ssa.lifted_inst(ssa.LD_SUM, v, [base, index], offset, "u16")
 }
 
 // Two reads at one sum of an array and 8, a read that has the offset 8
@@ -81,7 +81,7 @@ function shared_offsets(): ssa.SFunc {
     inst(ssa.BINARY, 12, [4, 5], "add"), inst(ssa.BINARY, 13, [12, 6], "add"),
     inst(ssa.BINARY, 14, [13, 8], "add"), inst(ssa.BINARY, 15, [14, 11], "add"),
   ];
-  return ssa.SFunc { name: "shared_offsets", nparams: 2, nvals: 16, blocks: [ssa.SBlock { id: 0, insts: insts, term: ret(15), preds: [] }], entry: 0, takes_env: false };
+  ssa.SFunc { name: "shared_offsets", nparams: 2, nvals: 16, blocks: [ssa.SBlock { id: 0, insts: insts, term: ret(15), preds: [] }], entry: 0, takes_env: false }
 }
 
 function read_of(f: ssa.SFunc, v: i32): ssa.SInst {
@@ -92,7 +92,7 @@ function read_of(f: ssa.SFunc, v: i32): ssa.SInst {
       }
     }
   }
-  return konst(-1, 0);
+  konst(-1, 0)
 }
 
 // A u32 shifted right by 17 and by 24, a parameter shifted without a u32
@@ -107,7 +107,7 @@ function shifted(): ssa.SFunc {
     inst(ssa.BINARY, 13, [4, 7], "add"), inst(ssa.BINARY, 14, [13, 9], "add"), inst(ssa.BINARY, 15, [14, 12], "add"),
   ];
   let b0 = ssa.SBlock { id: 0, insts: insts, term: ret(15), preds: [] };
-  return ssa.SFunc { name: "shifted", nparams: 1, nvals: 16, blocks: [b0], entry: 0, takes_env: false };
+  ssa.SFunc { name: "shifted", nparams: 1, nvals: 16, blocks: [b0], entry: 0, takes_env: false }
 }
 
 // The sum of two masks below 65536, and the sum of a mask of 65536 with a
@@ -122,7 +122,7 @@ function masked_sums(): ssa.SFunc {
     inst(ssa.BINARY, 13, [8, 10], "add"), inst(ssa.BINARY, 14, [13, 12], "add"),
   ];
   let b0 = ssa.SBlock { id: 0, insts: insts, term: ret(14), preds: [] };
-  return ssa.SFunc { name: "masked_sums", nparams: 1, nvals: 15, blocks: [b0], entry: 0, takes_env: false };
+  ssa.SFunc { name: "masked_sums", nparams: 1, nvals: 15, blocks: [b0], entry: 0, takes_env: false }
 }
 
 // A sum read only as an index, a difference read as an index and as a value,
@@ -137,7 +137,7 @@ function indexed(): ssa.SFunc {
     inst(ssa.BINARY, 14, [10, 13], "add"),
   ];
   let b0 = ssa.SBlock { id: 0, insts: insts, term: ret(14), preds: [] };
-  return ssa.SFunc { name: "indexed", nparams: 3, nvals: 15, blocks: [b0], entry: 0, takes_env: false };
+  ssa.SFunc { name: "indexed", nparams: 3, nvals: 15, blocks: [b0], entry: 0, takes_env: false }
 }
 
 // A counter that counts down while it is greater than zero, or while it is
@@ -147,7 +147,7 @@ function counted_down(test: string): ssa.SFunc {
   let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.PHI, 3, [0, 5], ""), inst(ssa.BINARY, 6, [3, 2], test)], term: branch(6, 2, 3), preds: [0, 2] };
   let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.BINARY, 4, [3, 1], "sub"), inst(ssa.UNARY, 5, [4], "int_wrap")], term: jump(1), preds: [1] };
   let b3 = ssa.SBlock { id: 3, insts: [], term: ret(3), preds: [1] };
-  return ssa.SFunc { name: "counted_down", nparams: 1, nvals: 7, blocks: [b0, b1, b2, b3], entry: 0, takes_env: false };
+  ssa.SFunc { name: "counted_down", nparams: 1, nvals: 7, blocks: [b0, b1, b2, b3], entry: 0, takes_env: false }
 }
 
 // The low byte of the first parameter is the result. The function calls
@@ -161,7 +161,7 @@ function stepped(callee: string, wide: bool): ssa.SFunc {
   let b0 = ssa.SBlock { id: 0, insts: insts, term: branch(1, 1, 2), preds: [] };
   let b1 = ssa.SBlock { id: 1, insts: [], term: ret(if wide { 0 } else { 3 }), preds: [0] };
   let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.CALL, 7, [6, 1], callee)], term: ret(7), preds: [0] };
-  return ssa.SFunc { name: "stepped", nparams: 2, nvals: 8, blocks: [b0, b1, b2], entry: 0, takes_env: false };
+  ssa.SFunc { name: "stepped", nparams: 2, nvals: 8, blocks: [b0, b1, b2], entry: 0, takes_env: false }
 }
 
 // A count taken on a constant null, one given back on it, one given back on
@@ -174,11 +174,11 @@ function counted_nulls(): ssa.SFunc {
     inst(ssa.BINARY, 6, [5, 0], "add"),
   ];
   let b0 = ssa.SBlock { id: 0, insts: insts, term: ret(6), preds: [] };
-  return ssa.SFunc { name: "counted_nulls", nparams: 1, nvals: 7, blocks: [b0], entry: 0, takes_env: false };
+  ssa.SFunc { name: "counted_nulls", nparams: 1, nvals: 7, blocks: [b0], entry: 0, takes_env: false }
 }
 
 function wide(v: i32, args: i32[], str: string): ssa.SInst {
-  return ssa.lifted_inst(ssa.BINARY, v, args, 64, str);
+  ssa.lifted_inst(ssa.BINARY, v, args, 64, str)
 }
 
 // Operations of constants: 32-bit ones in range and out of it, 64-bit ones,
@@ -193,7 +193,7 @@ function constant_operations(): ssa.SFunc {
     inst(ssa.BINARY, 17, [3, 2], "div_s"),
   ];
   let b0 = ssa.SBlock { id: 0, insts: insts, term: ret(16), preds: [] };
-  return ssa.SFunc { name: "constant_operations", nparams: 1, nvals: 18, blocks: [b0], entry: 0, takes_env: false };
+  ssa.SFunc { name: "constant_operations", nparams: 1, nvals: 18, blocks: [b0], entry: 0, takes_env: false }
 }
 
 function const_of(f: ssa.SFunc, v: i32): string {
@@ -210,7 +210,7 @@ function const_of(f: ssa.SFunc, v: i32): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function has(f: ssa.SFunc, v: i32): bool {
@@ -221,7 +221,7 @@ function has(f: ssa.SFunc, v: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function check(ok: bool, what: string, failures: i32): i32 {
@@ -229,7 +229,7 @@ function check(ok: bool, what: string, failures: i32): i32 {
     return failures;
   }
   print("FAIL " + what);
-  return failures + 1;
+  failures + 1
 }
 
 function main(): i32 {
@@ -301,5 +301,5 @@ function main(): i32 {
   failures = check(const_of(k, 14) == "44", "a byte cast of a constant folds", failures);
   failures = check(const_of(k, 15) == "" && const_of(k, 16) == "" && const_of(k, 17) == "", "an and_not, a sum with a parameter and a division stay", failures);
   print("failures=" + util.i32_to_string(failures));
-  return failures;
+  failures
 }

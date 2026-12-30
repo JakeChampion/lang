@@ -5,5 +5,5 @@ function __fern_str_dup(h: string): string {
   }
   let p = __raw_alloc(n);
   __memcpy(p, __raw_data(h), n);
-  return __raw_string(p, n);
+  __raw_string(p, n)
 }

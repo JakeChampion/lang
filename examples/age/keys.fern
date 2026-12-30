@@ -57,11 +57,11 @@ pub function scan_lines(b: [u8]): (i32, i32)[] {
     let end = if b[b.len() - 1] == b'\r' { b.len() - 1 } else { b.len() };
     out = out.append((start, end));
   }
-  return out;
+  out
 }
 
 function q(s: string): string {
-  return text.quote(s.as_bytes());
+  text.quote(s.as_bytes())
 }
 
 function count_ones(s: string): i32 {
@@ -71,7 +71,7 @@ function count_ones(s: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The public key that a recipient string names, or age's message.
@@ -89,7 +89,7 @@ function x25519_recipient(arg: string): Result[Recipient, string] {
   if d.data.len() != 32 {
     return Err(f"malformed recipient {q(arg)}: invalid X25519 public key");
   }
-  return Ok(X25519To(d.data));
+  Ok(X25519To(d.data))
 }
 
 // age's ParseHybridRecipient.
@@ -106,15 +106,15 @@ function hybrid_recipient(arg: string): Result[Recipient, string] {
   if let Err(_) = hpke.mlkem768x25519_check_public_key(d.data) {
     return Err(f"malformed recipient {q(arg)}: invalid MLKEM768-X25519 public key");
   }
-  return Ok(HybridTo(d.data));
+  Ok(HybridTo(d.data))
 }
 
 // age's plugin.NewRecipient.
 function plugin_recipient(arg: string): Result[Recipient, string] {
-  return match plugin.parse_recipient(arg) {
+  match plugin.parse_recipient(arg) {
     Ok(d) => Ok(PluginTo(d.name, arg, false)),
     Err(why) => Err(why),
-  };
+  }
 }
 
 // A recipient that starts with "age1", by the order of age's checks.
@@ -131,7 +131,7 @@ function age1_recipient(arg: string): Result[Recipient, string] {
   if count_ones(arg) > 1 {
     return plugin_recipient(arg);
   }
-  return x25519_recipient(arg);
+  x25519_recipient(arg)
 }
 
 pub function parse_recipient(arg: string): Result[Recipient, string] {
@@ -144,7 +144,7 @@ pub function parse_recipient(arg: string): Result[Recipient, string] {
       Err(why) => Err(why),
     };
   }
-  return Err(f"unknown recipient type: {q(arg)}");
+  Err(f"unknown recipient type: {q(arg)}")
 }
 
 // The recipients of a recipients file, or the message after
@@ -168,7 +168,7 @@ function recipient_line(line: [u8], n: i32, name: string): Result[Option[Recipie
   if text.has_prefix(line, "AGE-") {
     return Err(f"{q(name)}: error at line {n}: apparent identity found in recipients file");
   }
-  return Err(f"{q(name)}: malformed recipient at line {n}");
+  Err(f"{q(name)}: malformed recipient at line {n}")
 }
 
 pub function recipients_file(content: [u8], name: string): Result[Recipient[], string] {
@@ -190,21 +190,21 @@ pub function recipients_file(content: [u8], name: string): Result[Recipient[], s
   if out.len() == 0 {
     return Err(f"{q(name)}: no recipients found");
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The message for a key line that decode_secret refuses. The caller makes
 // the line public first.
 pub function secret_key_error(line: [u8]): string {
   let (hrp, kind) = if text.has_prefix(line, bech32.PQ_SECRET_PREFIX) { ("AGE-SECRET-KEY-PQ-", "MLKEM768-X25519") } else { ("AGE-SECRET-KEY-", "X25519") };
-  return match bech32.decode(line) {
+  match bech32.decode(line) {
     Err(why) => why,
     Ok(d) => if d.hrp != hrp {
       f"unknown type {q(d.hrp)}"
     } else {
       f"invalid {kind} secret key"
     },
-  };
+  }
 }
 
 // The 32 bytes of the data part of a key line that starts with prefix. The
@@ -215,7 +215,7 @@ function secret_bytes(line: [u8], prefix: string): Result[u8[], string] {
     __ct_public(line);
     return Err("malformed secret key: " + secret_key_error(line));
   };
-  return Ok(b);
+  Ok(b)
 }
 
 // One AGE-SECRET-KEY-1 line of an identity file.
@@ -235,10 +235,10 @@ function key_line(line: [u8]): Result[Identity, string] {
 // One AGE-SECRET-KEY-PQ-1 line of an identity file.
 pub function hybrid_line(line: [u8]): Result[Identity, string] {
   let seed = secret_bytes(line, bech32.PQ_SECRET_PREFIX)?;
-  return match hpke.mlkem768x25519_key(seed) {
+  match hpke.mlkem768x25519_key(seed) {
     Ok(k) => Ok(HybridId(k)),
     Err(e) => Err(e.message()),
-  };
+  }
 }
 
 // The key of one line of an identity file, by its prefix. Only age's CLI
@@ -258,7 +258,7 @@ function identity_line(line: [u8], cmd: bool): Result[Identity, string] {
   if text.has_prefix(line, bech32.PQ_SECRET_PREFIX) {
     return hybrid_line(line);
   }
-  return Err("unknown identity type");
+  Err("unknown identity type")
 }
 
 // True when b is valid UTF-8. A key line is ASCII, so the check looks at the
@@ -274,7 +274,7 @@ function valid_utf8(b: [u8]): bool {
     return true;
   }
   __ct_public(b);
-  return text.valid_utf8(b);
+  text.valid_utf8(b)
 }
 
 // The largest identity file and recipients file that age reads.
@@ -285,14 +285,14 @@ function numbered_identity(line: [u8], n: i32, cmd: bool): Result[Identity, stri
   if !valid_utf8(line) {
     return Err("identities file is not valid UTF-8");
   }
-  return match identity_line(line, cmd) {
+  match identity_line(line, cmd) {
     Ok(id) => Ok(id),
     Err(why) => if cmd && text.has_prefix(line, "age1") {
       Err(f"error at line {n}: apparent recipient found in identities file")
     } else {
       Err(f"error at line {n}: {why}")
     },
-  };
+  }
 }
 
 function identity_lines(content: [u8], cmd: bool): Result[Identity[], string] {
@@ -312,56 +312,56 @@ function identity_lines(content: [u8], cmd: bool): Result[Identity[], string] {
   if ids.len() == 0 {
     return Err("no identities found");
   }
-  return Ok(ids);
+  Ok(ids)
 }
 
 // The keys of an identity file as age's CLI reads it, or the message after
 // "failed to read NAME: ". content holds up to FILE_LIMIT + 1 bytes.
 pub function identities(content: [u8]): Result[Identity[], string] {
-  return identity_lines(content, true);
+  identity_lines(content, true)
 }
 
 // The keys of an identity file as age's library (age.ParseIdentities) reads
 // it, for age-keygen -y.
 pub function parse_identities(content: [u8]): Result[Identity[], string] {
-  return identity_lines(content, false);
+  identity_lines(content, false)
 }
 
 // The key pair of a secret scalar.
 pub function key_of(scalar: u8[]): Result[X25519Key, string] {
-  return match x25519.public_key(scalar) {
+  match x25519.public_key(scalar) {
     Ok(public) => Ok(X25519Key { scalar: scalar, public: public }),
     Err(e) => Err(e.message()),
-  };
+  }
 }
 
 // The age1... text of a public key.
 pub function recipient_text(public: [u8]): string {
-  return bech32.encode("age", public);
+  bech32.encode("age", public)
 }
 
 // The age1pq1... text of the public key of a hybrid key.
 pub function hybrid_recipient_text(public: [u8]): string {
-  return bech32.encode("age1pq", public);
+  bech32.encode("age1pq", public)
 }
 
 // The AGE-SECRET-KEY-1... text of a secret key.
 pub function secret_text(scalar: [u8]): string {
-  return bech32.encode("AGE-SECRET-KEY-", scalar).to_ascii_upper();
+  bech32.encode("AGE-SECRET-KEY-", scalar).to_ascii_upper()
 }
 
 // The AGE-SECRET-KEY-PQ-1... text of the seed of a hybrid key.
 pub function hybrid_secret_text(seed: [u8]): string {
-  return bech32.encode("AGE-SECRET-KEY-PQ-", seed).to_ascii_upper();
+  bech32.encode("AGE-SECRET-KEY-PQ-", seed).to_ascii_upper()
 }
 
 // The recipient text of each key, as age-keygen -y writes it.
 pub function identity_recipient(id: Identity): string {
-  return match id {
+  match id {
     X25519Id(k) => recipient_text(k.public),
     HybridId(k) => hybrid_recipient_text(k.public_key),
     _ => "",
-  };
+  }
 }
 
 // The output file, made with mode 0600 as os.OpenFile makes it. It must not
@@ -378,7 +378,7 @@ pub function create(path: string): Result[Writer, string] {
     w.close();
     return Err(f"failed to open output file {q(path)}: chmod {path}: {text.errno_text(e)}");
   }
-  return Ok(w);
+  Ok(w)
 }
 
 // All of the input, up to one byte more than the size limit, or the error
@@ -399,5 +399,5 @@ pub function read_all(r: Reader, name: string): Result[u8[], string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }

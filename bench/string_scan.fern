@@ -5,7 +5,7 @@ function build(n: i32): string[] {
   for i in 0..n {
     out = out.append("checker__lookup_symbol_" + i.to_string());
   }
-  return out;
+  out
 }
 
 function find(names: string[], needle: string): i32 {
@@ -16,7 +16,7 @@ function find(names: string[], needle: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function main(): i32 {
@@ -27,5 +27,5 @@ function main(): i32 {
       hits += find(names, "checker__lookup_symbol_" + (k * 19).to_string()) as i64;
     }
   }
-  return (hits % 97i64) as i32;
+  (hits % 97i64) as i32
 }

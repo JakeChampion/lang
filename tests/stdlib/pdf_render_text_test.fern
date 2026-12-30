@@ -20,7 +20,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The text of a PDF file with one page as the objects 1 to 4, and the
@@ -35,7 +35,7 @@ function file_of(page: string, resources: string, content: string, extra: string
   for k in 0..extra.len() {
     out += (5 + k).to_string() + " 0 obj\n" + extra[k] + "\nendobj\n";
   }
-  return out + "trailer\n<< /Root 1 0 R >>\n";
+  out + "trailer\n<< /Root 1 0 R >>\n"
 }
 
 // The picture of the first page of the file `file` at the scale `scale`,
@@ -51,7 +51,7 @@ function drawn(file: string, scale: f64, limit: i32): Option[render.Picture] {
   if let Ok(picture) = render.page(d, p, scale) {
     return Some(picture);
   }
-  return None;
+  None
 }
 
 const BOX: string = "/MediaBox [0 0 16 16]";
@@ -64,7 +64,7 @@ function pixel_of(resources: string, content: string, extra: string[], x: i32, y
     return "no picture";
   };
   let at = 4 * (y * p.width + x);
-  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+  p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string()
 }
 
 // The content `content`, then a fill of the page. The result is true when
@@ -73,12 +73,12 @@ function reaches(resources: string, content: string, extra: string[], limit: i32
   let Some(p) = drawn(file_of(BOX, resources, content + " 0 0 1 rg 0 0 16 16 re f", extra), 1.0, limit) else {
     return false;
   };
-  return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+  p.rgba[0] == 0u8 && p.rgba[2] == 255u8
 }
 
 // The result of `reaches` for a large budget and for a small one.
 function reached(resources: string, content: string, extra: string[], large: i32, small: i32): string {
-  return reaches(resources, content, extra, large).to_string() + " " + reaches(resources, content, extra, small).to_string();
+  reaches(resources, content, extra, large).to_string() + " " + reaches(resources, content, extra, small).to_string()
 }
 
 // The objects after the content of the case `name` of the vectors: a
@@ -89,7 +89,7 @@ function font_of(name: string): string[] {
       return c.extra;
     }
   }
-  return [];
+  []
 }
 
 const F1: string = "/Font << /F1 5 0 R /F2 8 0 R >>";
@@ -102,7 +102,7 @@ function inked(content: string, extra: string[]): string {
   let Some(p) = drawn(file_of(BOX, F1, content, extra), 1.0, read.LIMIT) else {
     return "no picture";
   };
-  return (p.rgba[4 * (8 * 16 + 5)] == 0u8).to_string() + " " + (p.rgba[4 * (8 * 16 + 14)] == 0u8).to_string();
+  (p.rgba[4 * (8 * 16 + 5)] == 0u8).to_string() + " " + (p.rgba[4 * (8 * 16 + 14)] == 0u8).to_string()
 }
 
 // Text of a font with no program that the module reads paints nothing,
@@ -113,7 +113,7 @@ function test_text_fonts(): test.TestOutcome {
   let damaged = [win[0], win[1], "<< /Length 9 /Filter /ASCIIHexDecode >>\nstream\n00010000>\nendstream"];
   let composite = font_of("text of a composite font");
   let other = ["<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /UniJIS-UTF16-H /DescendantFonts [6 0 R] >>", composite[1], composite[2], composite[3]];
-  return all_of([
+  all_of([
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (C) Tj ET", win), "true false"),
     // Helvetica has no program. Its glyph "J" is 10 units wide.
     test.assert_eq(inked("BT /F2 20 Tf 1 2 Td (J) Tj /F1 20 Tf (C) Tj ET", plain), "false true"),
@@ -129,7 +129,7 @@ function test_text_fonts(): test.TestOutcome {
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td Tj Tf (C) Tj ET", win), "true false"),
     // Text with no font and no `BT`.
     test.assert_eq(inked("(C) Tj 1 2 Td 20 TL T* ET ET", win), "false false"),
-  ]);
+  ])
 }
 
 // The font program of the case `name` of the vectors.
@@ -140,7 +140,7 @@ function program_of(name: string): Option[truetype.Font] {
   let Ok(data) = d.stream(7) else {
     return None;
   };
-  return truetype.parse_program(data.bytes);
+  truetype.parse_program(data.bytes)
 }
 
 // A font with the keys `keys` and no font program, as the object 8: the
@@ -150,7 +150,7 @@ function bare(keys: string, more: string[]): string[] {
   for o in more {
     out = out.append(o);
   }
-  return out;
+  out
 }
 
 // "1" for each pixel of `points` that is black, and "0" for each other
@@ -170,7 +170,7 @@ function black(content: string, extra: string[], own known: render.Known, points
   for (x, y) in points {
     out += if picture.rgba[4 * (y * 16 + x)] == 0u8 { "1" } else { "0" };
   }
-  return out;
+  out
 }
 
 // The pixels (5, 8) and (14, 8): see `inked`.
@@ -181,7 +181,7 @@ const HELVETICA: string = "/BaseFont /Helvetica";
 // The fonts with `program` as the substitute font for a font with no
 // serifs.
 function sans(program: truetype.Font): render.Known {
-  return render.known().with_substitute(font.Sans, false, false, program);
+  render.known().with_substitute(font.Sans, false, false, program)
 }
 
 // A font with no font program has the glyphs of a substitute font. The
@@ -196,7 +196,7 @@ function test_substitute(): test.TestOutcome {
   let mapped = "<< /Length " + map.len().to_string() + " >>\nstream\n" + map + "\nendstream";
   let win = font_of("text of a font with a Unicode map");
   let damaged = [win[0], win[1], "<< /Length 9 /Filter /ASCIIHexDecode >>\nstream\n00010000>\nendstream"];
-  return all_of([
+  all_of([
     test.assert_eq(black(show, bare(HELVETICA, []), render.known(), TWO), "00"),
     test.assert_eq(black(show, bare(HELVETICA, []), sans(program), TWO), "10"),
     // The substitute font has no glyph "J". The width of "J" in
@@ -212,7 +212,7 @@ function test_substitute(): test.TestOutcome {
     // The text render mode 1 strokes the outline with a pen of 2 units:
     // the middle of the glyph has no ink.
     test.assert_eq(black("2 w BT /F2 20 Tf 1 Tr 1 2 Td (C) Tj ET", bare(HELVETICA, []), sans(program), [(2, 8), (5, 8)]), "10"),
-  ]);
+  ])
 }
 
 // A composite font with no font program, as the object 8: the font `F2`
@@ -226,7 +226,7 @@ function bare_composite(keys: string, below: string, more: string[]): string[] {
   for o in more {
     out = out.append(o);
   }
-  return out;
+  out
 }
 
 // A composite font with no font program has the glyphs of a substitute
@@ -240,7 +240,7 @@ function test_substitute_composite(): test.TestOutcome {
   let identity = "/Encoding /Identity-H /ToUnicode 10 0 R";
   let show = "BT /F2 20 Tf 1 2 Td <0005> Tj ET";
   let across = [(3, 8), (8, 8)];
-  return all_of([
+  all_of([
     test.assert_eq(black(show, bare_composite(identity, "/DW 500", mapped), render.known(), TWO), "00"),
     test.assert_eq(black(show, bare_composite(identity, "/DW 500", mapped), sans(program), TWO), "10"),
     // The code 6 has no text, and the text of the code 7 is two
@@ -257,7 +257,7 @@ function test_substitute_composite(): test.TestOutcome {
     // A vertical font: the origin of the glyph is at the middle of its
     // width, and 0.88 of the font size above its baseline.
     test.assert_eq(black("BT /F2 20 Tf 8 15 Td <0005> Tj ET", bare_composite("/Encoding /Identity-V /ToUnicode 10 0 R", "/DW 500", mapped), sans(program), [(8, 14), (8, 4), (14, 14)]), "100"),
-  ]);
+  ])
 }
 
 // A glyph of a substitute font is not wider than the width of the font,
@@ -274,13 +274,13 @@ function test_substitute_shape(): test.TestOutcome {
   let across = [(3, 8), (8, 8)];
   // The top of the glyph of an italic font is 2 units to the right.
   let top = [(2, 5), (10, 5)];
-  return all_of([
+  all_of([
     test.assert_eq(black(show, narrow, sans(program), across), "10"),
     test.assert_eq(black(show, wide, sans(program), across), "11"),
     test.assert_eq(black(show, bare(HELVETICA, []), sans(program), top), "10"),
     test.assert_eq(black(show, bare("/BaseFont /Helvetica-Oblique", []), sans(program), top), "01"),
     test.assert_eq(black(show, bare("/BaseFont /Helvetica-Oblique", []), render.known().with_substitute(font.Sans, false, true, program), top), "10"),
-  ]);
+  ])
 }
 
 const SHOW: string = "BT /F2 20 Tf 1 2 Td (C) Tj ET";
@@ -288,23 +288,23 @@ const SHOW: string = "BT /F2 20 Tf 1 2 Td (C) Tj ET";
 // Whether the glyph "C" of the font with the keys `keys` has ink, with
 // the fonts `known`.
 function shown(keys: string, own known: render.Known): string {
-  return black(SHOW, bare(keys, []), known, [(5, 8)]);
+  black(SHOW, bare(keys, []), known, [(5, 8)])
 }
 
 // Substitute fonts of two families: `empty` with no serifs, and `full`
 // with fixed widths.
 function families(empty: truetype.Font, full: truetype.Font): render.Known {
-  return render.known().with_substitute(font.Sans, false, false, empty).with_substitute(font.Mono, false, false, full);
+  render.known().with_substitute(font.Sans, false, false, empty).with_substitute(font.Mono, false, false, full)
 }
 
 // Two substitute fonts with serifs: `empty`, and `full` that is bold.
 function weights(empty: truetype.Font, full: truetype.Font): render.Known {
-  return render.known().with_substitute(font.Serif, false, false, empty).with_substitute(font.Serif, true, false, full);
+  render.known().with_substitute(font.Serif, false, false, empty).with_substitute(font.Serif, true, false, full)
 }
 
 // Two substitute fonts with serifs: `full` that is italic, and `empty`.
 function slants(empty: truetype.Font, full: truetype.Font): render.Known {
-  return render.known().with_substitute(font.Serif, false, true, full).with_substitute(font.Serif, false, false, empty);
+  render.known().with_substitute(font.Serif, false, true, full).with_substitute(font.Serif, false, false, empty)
 }
 
 // The module uses the substitute font with the family of a font, then
@@ -328,10 +328,10 @@ function test_substitute_choice(): test.TestOutcome {
     shown("/BaseFont /Garamond /FontDescriptor 9 0 R", weights(empty, full)),
   ];
   let flagged = black(SHOW, bare("/BaseFont /Garamond-Bold /FontDescriptor 9 0 R", ["<< /Type /FontDescriptor /Flags 2 >>"]), weights(empty, full), [(5, 8)]);
-  return all_of([
+  all_of([
     test.assert_eq(got.join(" "), "011 0 1 011 011 0"),
     test.assert_eq(flagged, "1"),
-  ]);
+  ])
 }
 
 // The substitute fonts stay in the fonts for the next page.
@@ -355,12 +355,12 @@ function test_substitute_known(): test.TestOutcome {
   let Ok((third, _)) = render.page_with(d, p, 4.0, sans(program)) else {
     return test.fail("the page has no large picture");
   };
-  return all_of([
+  all_of([
     test.assert_eq(first.rgba == second.rgba, true),
     test.assert_eq(first.rgba[4 * (8 * 16 + 5)], 0u8),
     // At 80 pixels to the em, the module fills the outline of a glyph.
     test.assert_eq(third.rgba[4 * (32 * 64 + 20)], 0u8),
-  ]);
+  ])
 }
 
 // `page_with` gives the fonts that it read, and a page with those fonts
@@ -380,12 +380,12 @@ function test_text_known(): test.TestOutcome {
   let Ok((second, after)) = render.page_with(d, p, 1.0, known) else {
     return test.fail("the page has no picture with its fonts");
   };
-  return all_of([
+  all_of([
     test.assert_eq(count, 2),
     test.assert_eq(after.numbers.len(), 2),
     test.assert_eq(first.rgba == second.rgba, true),
     test.assert_eq(first.rgba[4 * (8 * 16 + 5)], 0u8),
-  ]);
+  ])
 }
 
 // A glyph whose mask needs more than the budget of a page gets no mask,
@@ -415,10 +415,10 @@ function test_text_unmade(): test.TestOutcome {
       same += 1;
     }
   }
-  return all_of([
+  all_of([
     test.assert_eq(whole.rgba[4 * (8 * 16 + 5)], 0u8),
     test.assert_eq(stopped.to_string() + " " + same.to_string(), "140 140"),
-  ]);
+  ])
 }
 
 // Each glyph uses the budget: 1, and 16 for each verb of its outline.
@@ -430,7 +430,7 @@ function test_text_budget(): test.TestOutcome {
   let many = "BT /F1 20 Tf 0.8 0.6 -0.6 0.8 1 2 Tm (" + "A".repeat(200) + ") Tj ET";
   let stamps = "BT /F1 20 Tf 1 2 Td (" + "A".repeat(3000) + ") Tj ET";
   let long = "BT /F1 20 Tf 1 2 Td (" + "A".repeat(30000) + ") Tj ET";
-  return all_of([
+  all_of([
     test.assert_eq(reached(F1, many, win, 100000, 20000), "true false"),
     // The mask of "A" has 12 by 14 pixels.
     test.assert_eq(reached(F1, stamps, win, 200000, 30000), "true false"),
@@ -439,7 +439,7 @@ function test_text_budget(): test.TestOutcome {
     // A font program uses the bytes of its stream each time that the
     // module reads it. Text with a font that the module read does not.
     test.assert_eq(reached(F1, "BT /F1 20 Tf (C) Tj ET " + "BT /F1 9 Tf ET ".repeat(200), win, 100000, 37500), "true true"),
-  ]);
+  ])
 }
 
 // The module stamps upright text from the masks of its glyphs. The origin
@@ -454,7 +454,7 @@ function test_text_masks(): test.TestOutcome {
   let stripes = "0 0 1 rg 0 0 1 2 re f 0 1 0 rg 1 0 1 2 re f";
   let striped = win.append("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 2 2] /XStep 2 /YStep 2 /Length " + stripes.len().to_string() + " >>\nstream\n" + stripes + "\nendstream");
   let tiled = F1 + " /Pattern << /P1 " + (4 + striped.len()).to_string() + " 0 R >>";
-  return all_of([
+  all_of([
     test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1.25 2 Td (C) Tj ET", win, 2, 8) + " " + pixel_of(F1, "BT /F1 20 Tf 1.25 2 Td (C) Tj ET", win, 10, 8), "64 64 64 191 191 191"),
     test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1.3 2 Td (C) Tj ET", win, 2, 8), "64 64 64"),
     test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1.35 2 Td (C) Tj ET", win, 2, 8), "96 96 96"),
@@ -479,7 +479,7 @@ function test_text_masks(): test.TestOutcome {
     // and then one blue pixel.
     test.assert_eq(pixel_of(tiled, "/Pattern cs /P1 scn" + glyph, striped, 5, 8) + " " + pixel_of(tiled, "/Pattern cs /P1 scn" + glyph, striped, 6, 8), "0 255 0 0 0 255"),
     test.assert_eq(pixel_of(tiled, "/Pattern cs /P1 scn" + glyph, striped, 12, 8), "255 255 255"),
-  ]);
+  ])
 }
 
 // The paint of a glyph with no clip does 4 pixels in a step. With a clip
@@ -502,7 +502,7 @@ function test_text_steps(): test.TestOutcome {
       levels += 1;
     }
   }
-  return all_of([test.assert_gt(levels, 150), test.assert_eq(hex.encode(fast.rgba), hex.encode(slow.rgba))]);
+  all_of([test.assert_gt(levels, 150), test.assert_eq(hex.encode(fast.rgba), hex.encode(slow.rgba))])
 }
 
 // The picture of a page with the font of 80 glyphs and the content
@@ -515,14 +515,14 @@ function many_inked(content: string): string {
   for x in [1, 2, 8, 9] {
     out += p.rgba[4 * (8 * 16 + x)].to_string() + " ";
   }
-  return out;
+  out
 }
 
 // An operator that puts the text at one of 32 places of a pixel.
 function place(part: i32): string {
   let x = 8 + part % 8;
   let y = 8 + part / 8;
-  return "1 0 0 1 " + (x / 8).to_string() + "." + ["000", "125", "250", "375", "500", "625", "750", "875"][x % 8] + " " + (y / 4).to_string() + "." + ["00", "25", "50", "75"][y % 4] + " Tm ";
+  "1 0 0 1 " + (x / 8).to_string() + "." + ["000", "125", "250", "375", "500", "625", "750", "875"][x % 8] + " " + (y / 4).to_string() + "." + ["00", "25", "50", "75"][y % 4] + " Tm "
 }
 
 // A strike has 2048 masks at most. A strike with no more room starts
@@ -535,13 +535,13 @@ function test_text_full_strike(): test.TestOutcome {
     }
   }
   all += "ET 1 g 0 0 16 16 re f 0 g ";
-  return all_of([
+  all_of([
     // The glyph 8 is 1 pixel wide, and the glyph 7 is 8 pixels wide.
     test.assert_eq(many_inked("BT /F1 20 Tf 1 2 Td <0008> Tj 7 0 Td <0007> Tj ET"), "0 255 0 0 "),
     // The glyph 8 lost its mask at the new start. The glyph 65 got its
     // masks after the new start, and it is 2 pixels wide.
     test.assert_eq(many_inked(all + "BT /F1 20 Tf 1 2 Td <0008> Tj 7 0 Td <0041> Tj ET"), "0 255 0 0 "),
-  ]);
+  ])
 }
 
 // The masks of a strike have 1048576 bytes at most. The mask of the
@@ -553,10 +553,10 @@ function test_text_large_strike(): test.TestOutcome {
     large += place(part) + "<0050> Tj ";
   }
   large += "ET 1 g 0 0 16 16 re f 0 g ";
-  return all_of([
+  all_of([
     test.assert_eq(many_inked("BT /F1 60 Tf 1 2 Td <0050> Tj ET"), "0 0 0 0 "),
     test.assert_eq(many_inked(large + "BT /F1 60 Tf 1 2 Td <0008> Tj ET"), "0 0 255 255 "),
-  ]);
+  ])
 }
 
 // A font program that stops at each place gives a picture.
@@ -574,7 +574,7 @@ function test_text_cut(): test.TestOutcome {
     }
     length += 186;
   }
-  return test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", [win[0], win[1], "<< /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream"]), "true true");
+  test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", [win[0], win[1], "<< /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream"]), "true true")
 }
 
 // The objects of the font `base` with the keys `keys` in place of its
@@ -582,7 +582,7 @@ function test_text_cut(): test.TestOutcome {
 function encoded(base: string[], keys: string): string[] {
   let from = base[0].index_of("/Encoding").unwrap_or(0);
   let to = base[0].index_of("/FontDescriptor").unwrap_or(0);
-  return [base[0][0:from].unwrap_or("") + keys + " " + base[0][to:base[0].len()].unwrap_or(""), base[1], base[2]];
+  [base[0][0:from].unwrap_or("") + keys + " " + base[0][to:base[0].len()].unwrap_or(""), base[1], base[2]]
 }
 
 // A font with a CFF program finds the glyph of a code by the name that
@@ -592,7 +592,7 @@ function encoded(base: string[], keys: string): string[] {
 function test_text_cff(): test.TestOutcome {
   let base = font_of("text of a font with a CFF program and differences");
   let square = "BT /F1 20 Tf 1 2 Td (A) Tj ET";
-  return all_of([
+  all_of([
     test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /A] >>")), "true false"),
     // A name for the code point of a glyph is a name of that glyph.
     test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /uni0041] >>")), "true false"),
@@ -603,7 +603,7 @@ function test_text_cff(): test.TestOutcome {
     test.assert_eq(inked("BT /F1 20 Tf 3 2 Td (C) Tj ET", encoded(base, "/Encoding /WinAnsiEncoding")), "false false"),
     // The encoding of the program gives the code "C" the bar.
     test.assert_eq(inked("BT /F1 20 Tf 3 2 Td (C) Tj ET", encoded(base, "")), "true false"),
-  ]);
+  ])
 }
 
 // A CFF font program that stops at each place gives a picture.
@@ -623,7 +623,7 @@ function test_text_cff_cut(): test.TestOutcome {
     }
     length += 2;
   }
-  return test.assert_eq(inked(content, [base[0], base[1], base[2]]), "true false");
+  test.assert_eq(inked(content, [base[0], base[1], base[2]]), "true false")
 }
 
 // A font with a Type 1 program finds the glyph of a code as a font with
@@ -634,7 +634,7 @@ function test_text_type1(): test.TestOutcome {
   let bar = "BT /F1 20 Tf 3 2 Td (C) Tj ET";
   let above = "<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-H /DescendantFonts [6 0 R] >>";
   let below = "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Test /DW 500 /FontDescriptor 7 0 R >>";
-  return all_of([
+  all_of([
     test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /A] >>")), "true false"),
     test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /uni0041] >>")), "true false"),
     test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /Aacute] >>")), "false false"),
@@ -643,7 +643,7 @@ function test_text_type1(): test.TestOutcome {
     // The module does not read a Type 1 program for a composite font.
     // The glyph 1 of the program is the square.
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0001> Tj ET", [above, below, base[1].replace("7 0 R", "8 0 R"), base[2]]), "false false"),
-  ]);
+  ])
 }
 
 // A Type 1 font program that stops early gives a picture.
@@ -663,12 +663,12 @@ function test_text_type1_cut(): test.TestOutcome {
     }
     length += 38;
   }
-  return test.assert_eq(inked(content, [base[0], base[1], base[2]]), "true false");
+  test.assert_eq(inked(content, [base[0], base[1], base[2]]), "true false")
 }
 
 // The object of a content stream with the content `content`.
 function stream_of(content: string): string {
-  return "<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream";
+  "<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream"
 }
 
 // The objects of a Type 3 font from the object `at`: the font, and the
@@ -676,7 +676,7 @@ function stream_of(content: string): string {
 // 1000 units wide. `keys` has the other keys of the font.
 function type3_at(at: i32, keys: string, a: string, b: string): string[] {
   let font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /Encoding << /Type /Encoding /Differences [65 /a /b] >> /FirstChar 65 /LastChar 66 /Widths [1000 1000] " + keys + " >>";
-  return [font, stream_of(a), stream_of(b)];
+  [font, stream_of(a), stream_of(b)]
 }
 
 // The keys of a Type 3 font at the object 5 with its two glyphs.
@@ -692,7 +692,7 @@ const SQUARE: string = "1000 0 0 0 800 800 d1 0 0 800 800 re f";
 function test_type3_fonts(): test.TestOutcome {
   let show = "BT /F1 10 Tf 1 2 Td (AB) Tj ET";
   let whole = type3_at(5, PROCS, SQUARE, SQUARE);
-  return all_of([
+  all_of([
     test.assert_eq(inked(show, whole), "true true"),
     test.assert_eq(inked(show, type3_at(5, "/FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /b 7 0 R >>", SQUARE, SQUARE)), "false true"),
     test.assert_eq(inked(show, type3_at(5, "/FontMatrix [0.001 0 0 0.001 0 0]", SQUARE, SQUARE)), "false false"),
@@ -708,7 +708,7 @@ function test_type3_fonts(): test.TestOutcome {
     // A code with no glyph has its width.
     test.assert_eq(inked("BT /F1 10 Tf 1 2 Td (CB) Tj ET", whole), "true false"),
     test.assert_eq(inked("BT /F1 10 Tf 1 2 Td (AC) Tj ET", whole), "true false"),
-  ]);
+  ])
 }
 
 // The text state moves the text after a glyph that the module paints
@@ -718,7 +718,7 @@ function test_type3_state(): test.TestOutcome {
   let even_odd = "1000 0 0 0 800 800 d1 0 0 800 800 re f*";
   let contents = type3_at(5, PROCS, even_odd, SQUARE);
   let spaced = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /Encoding << /Type /Encoding /Differences [32 /a 66 /b] >> /FirstChar 66 /LastChar 66 /Widths [1000] " + PROCS + " >>";
-  return all_of([
+  all_of([
     test.assert_eq(inked("BT /F1 10 Tf 1 2 Td (AB) Tj ET", contents), "true true"),
     test.assert_eq(inked("BT /F1 10 Tf 3 Tr 1 2 Td (A) Tj 0 Tr (B) Tj ET", contents), "false true"),
     test.assert_eq(inked("BT /F1 10 Tf 10 Tc 1 2 Td (AB) Tj ET", contents), "true false"),
@@ -729,7 +729,7 @@ function test_type3_state(): test.TestOutcome {
     // A rise of 5 units moves the glyph up by 5 pixels.
     test.assert_eq(pixel_of(F1, "BT /F1 10 Tf 5 Ts 1 2 Td (A) Tj ET", contents, 5, 12), "255 255 255"),
     test.assert_eq(pixel_of(F1, "BT /F1 10 Tf 5 Ts 1 2 Td (A) Tj ET", contents, 5, 3), "0 0 0"),
-  ]);
+  ])
 }
 
 // Whether four pixels of a page with the content `content` have ink. A
@@ -744,14 +744,14 @@ function quarters(content: string, extra: string[]): string {
   for at in [7 * 16 + 2, 7 * 16 + 7, 12 * 16 + 2, 12 * 16 + 7] {
     out += (if out == "" { "" } else { " " }) + (p.rgba[4 * at] == 0u8).to_string();
   }
-  return out;
+  out
 }
 
 // The quarters of the glyph "A" with the content `a`, and whether the
 // module keeps the glyph as an outline, as `kind_of` tells.
 function shape_of(a: string): string {
   let kind = kind_of(a);
-  return quarters("BT /F1 10 Tf 1 2 Td (A) Tj ET", type3_at(5, PROCS, a, SQUARE)) + (if kind.ends_with("true") { " outline" } else { " content" });
+  quarters("BT /F1 10 Tf 1 2 Td (A) Tj ET", type3_at(5, PROCS, a, SQUARE)) + (if kind.ends_with("true") { " outline" } else { " content" })
 }
 
 // The shape of an outline is the shape that the content of its procedure
@@ -761,7 +761,7 @@ function test_type3_shapes(): test.TestOutcome {
   // The first sample of the first row of this stencil paints.
   let corner = "BI /IM true /W 2 /H 2 /BPC 1 /F /AHx ID 40C0> EI";
   let all = "BI /IM true /W 2 /H 2 /BPC 1 /F /AHx ID 0000> EI";
-  return all_of([
+  all_of([
     test.assert_eq(shape_of(start + "800 0 0 800 0 0 cm " + corner), "true false false false outline"),
     test.assert_eq(shape_of(start + "800 0 0 800 0 0 cm " + corner + " 0 0 1 1 re f"), "true true true true content"),
     // The second stencil has its samples in the opposite order across.
@@ -776,7 +776,7 @@ function test_type3_shapes(): test.TestOutcome {
     // An inline image that the module does not read paints nothing.
     test.assert_eq(shape_of(start + "BI /IM true /W 2 /H 2 /BPC 3 ID 00 EI 0 0 400 800 re f"), "true false true false content"),
     test.assert_eq(shape_of(start + "BI /IM true /W 2 /H 2 /BPC 3 ID 00 EI"), "false false false false outline"),
-  ]);
+  ])
 }
 
 // The content of a glyph starts with the state of the text. A stroke has
@@ -796,7 +796,7 @@ function test_type3_content(): test.TestOutcome {
   let shared = type3_at(5, PROCS, "1000 0 d0 /Fm1 Do", SQUARE).append(tiles).append(form);
   let half = "0 0 1 rg 1 0 0 RG /Half gs BT /F1 10 Tf 1 2 Td (A) Tj ET";
   let pattern = "1 0 0 RG /Pattern cs /P1 scn BT /F1 10 Tf 1 2 Td (A) Tj ET";
-  return all_of([
+  all_of([
     test.assert_eq(pixel_of(resources, half, line, 5, 8), pixel_of(resources, half, fill, 5, 8)),
     test.assert_eq(pixel_of(resources, half, fill, 5, 8), "127 127 255"),
     test.assert_eq(pixel_of(resources, pattern, line, 2, 13), "255 0 0"),
@@ -809,7 +809,7 @@ function test_type3_content(): test.TestOutcome {
     test.assert_eq(pixel_of(resources, "BT /F1 10 Tf 1 2 Td (A) Tj ET", own, 5, 8), "0 0 0"),
     // A font with no resources has those of the page.
     test.assert_eq(pixel_of(resources, "BT /F1 10 Tf 1 2 Td (A) Tj ET", shared, 5, 8), "0 0 0"),
-  ]);
+  ])
 }
 
 // The objects of `n` forms from the object 8. Each form paints the next
@@ -821,13 +821,13 @@ function chain(n: i32): string[] {
     let resources = "/Font << /F1 5 0 R >> /XObject << /Fm " + (9 + k).to_string() + " 0 R >>";
     out = out.append("<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << " + resources + " >> /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream");
   }
-  return out;
+  out
 }
 
 // Whether a page paints the glyph "A" of the font `font` in the last of
 // `n` forms.
 function nested(font: string[], n: i32): string {
-  return pixel_of("/Font << /F1 5 0 R >> /XObject << /Fm 8 0 R >>", "/Fm Do", font.concat(chain(n)), 5, 8);
+  pixel_of("/Font << /F1 5 0 R >> /XObject << /Fm 8 0 R >>", "/Fm Do", font.concat(chain(n)), 5, 8)
 }
 
 // A glyph that the module paints from its content is a form for the
@@ -835,11 +835,11 @@ function nested(font: string[], n: i32): string {
 function test_type3_depth(): test.TestOutcome {
   let contents = type3_at(5, PROCS, "1000 0 0 0 800 800 d1 0 0 800 800 re f*", SQUARE);
   let masks = type3_at(5, PROCS, SQUARE, SQUARE);
-  return all_of([
+  all_of([
     test.assert_eq(nested(contents, 15), "0 0 0"),
     test.assert_eq(nested(contents, 16), "255 255 255"),
     test.assert_eq(nested(masks, 16), "0 0 0"),
-  ]);
+  ])
 }
 
 // Whether the glyph "A" with the content `a` covers the pixel (5, 8), and
@@ -848,14 +848,14 @@ function test_type3_depth(): test.TestOutcome {
 function kind_of(a: string): string {
   let extra = type3_at(5, PROCS, a, SQUARE);
   let many = "BT /F1 10 Tf 1 2 Td (" + "A".repeat(2000) + ") Tj ET";
-  return inked("BT /F1 10 Tf 1 2 Td (A) Tj ET", extra) + " " + reaches(F1, many, extra, 100000).to_string();
+  inked("BT /F1 10 Tf 1 2 Td (A) Tj ET", extra) + " " + reaches(F1, many, extra, 100000).to_string()
 }
 
 // A glyph procedure with one fill or one stencil after `d1` is an
 // outline. The module paints each other procedure from its content.
 function test_type3_kinds(): test.TestOutcome {
   let stencil = "1000 0 0 0 800 800 d1 800 0 0 800 0 0 cm BI /IM true /W 128 /H ";
-  return all_of([
+  all_of([
     test.assert_eq(kind_of(SQUARE), "true false true"),
     test.assert_eq(kind_of("1000 0 0 0 800 800 d1 q 0.5 0 0 0.5 0 0 cm 0 0 1600 1600 re F Q"), "true false true"),
     test.assert_eq(kind_of("1000 0 0 0 800 800 d1 0 0 1 rg 10 10 m n 0 0 800 800 re f"), "true false true"),
@@ -872,7 +872,7 @@ function test_type3_kinds(): test.TestOutcome {
     test.assert_eq(kind_of("1000 0 0 0 800 800 d1 800 w 0 400 m 800 400 l S"), "true false false"),
     test.assert_eq(kind_of("1000 0 d0 0 0 800 800 re f"), "true false false"),
     test.assert_eq(kind_of("0 0 800 800 re f"), "true false false"),
-  ]);
+  ])
 }
 
 // Text of a Type 3 font paints with the pattern of a fill. A cell of the
@@ -884,14 +884,14 @@ function test_type3_pattern(): test.TestOutcome {
   let show = "/Pattern cs /P1 scn BT /F1 10 Tf 1 2 Td (A) Tj ET";
   let outline = type3_at(5, PROCS, SQUARE, SQUARE).append(tiles);
   let content = type3_at(5, PROCS, "1000 0 0 0 800 800 d1 0 0 800 800 re f*", SQUARE).append(tiles);
-  return all_of([
+  all_of([
     test.assert_eq(pixel_of(resources, show, outline, 2, 13), "255 0 0"),
     test.assert_eq(pixel_of(resources, show, outline, 3, 12), "0 0 255"),
     test.assert_eq(pixel_of(resources, show, outline, 3, 13), "255 255 255"),
     test.assert_eq(pixel_of(resources, show, content, 2, 13), "255 0 0"),
     test.assert_eq(pixel_of(resources, show, content, 3, 12), "0 0 255"),
     test.assert_eq(pixel_of(resources, show, content, 3, 13), "255 255 255"),
-  ]);
+  ])
 }
 
 // A glyph with a mask uses 1 of the budget, and 1 for each 16 pixels of
@@ -904,7 +904,7 @@ function test_type3_budget(): test.TestOutcome {
   let fonts = " /Resources << /Font << /F1 5 0 R /F2 8 0 R >> >>";
   let first = type3_at(5, PROCS + fonts, "1000 0 d0 BT /F2 1000 Tf (A) Tj ET", SQUARE);
   let second = type3_at(8, "/FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 9 0 R /b 10 0 R >>" + fonts, "1000 0 d0 BT /F1 1000 Tf (AB) Tj ET 0 0 800 800 re f", SQUARE);
-  return all_of([
+  all_of([
     test.assert_eq(reached(F1, "BT /F1 10 Tf 1 2 Td (" + "A".repeat(3000) + ") Tj ET", masks, 100000, 10000), "true false"),
     test.assert_eq(reached(F1, "BT /F1 10 Tf 1 2 Td (" + "A".repeat(200) + ") Tj ET", contents, 100000, 10000), "true false"),
     test.assert_eq(reaches(F1, "BT /F1 10 Tf 1 2 Td (" + "A".repeat(30000) + ") Tj ET", contents, 50000), false),
@@ -920,7 +920,7 @@ function test_type3_budget(): test.TestOutcome {
     test.assert_eq(reached(F1, "BT /F1 10 Tf ET", masks, 8000, 3000), "true false"),
     // A glyph with a procedure that is not in the file uses 1.
     test.assert_eq(reached(F1, "BT /F1 10 Tf 1 2 Td (" + "A".repeat(30000) + ") Tj ET", type3_at(5, "/FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 99 0 R /b 7 0 R >>", SQUARE, SQUARE), 100000, 20000), "true false"),
-  ]);
+  ])
 }
 
 // A glyph procedure with a path of `n` lines to the right and `n` lines
@@ -931,7 +931,7 @@ function zigzag(n: i32): string {
     let y = (k % 2 * 800).to_string();
     out += " 800 " + y + " l 0 " + y + " l";
   }
-  return out + " f";
+  out + " f"
 }
 
 // The fonts after the first page of the file `file`, and whether the
@@ -946,7 +946,7 @@ function fonts_after(file: string, limit: i32, own known: render.Known): Option[
   let Ok((picture, after)) = render.page_with(d, p, 1.0, known) else {
     return None;
   };
-  return Some((after, picture.rgba[0] == 0u8 && picture.rgba[2] == 255u8));
+  Some((after, picture.rgba[0] == 0u8 && picture.rgba[2] == 255u8))
 }
 
 // A glyph that the budget of a page did not let the module read is not
@@ -963,7 +963,7 @@ function test_type3_unread(): test.TestOutcome {
   let Some((_, second)) = fonts_after(file, 100000, known) else {
     return test.fail("the page has no picture with its fonts");
   };
-  return all_of([test.assert_eq(first, false), test.assert_eq(second, true)]);
+  all_of([test.assert_eq(first, false), test.assert_eq(second, true)])
 }
 
 // The glyphs of a Type 3 font that the module read stay for the next
@@ -983,12 +983,12 @@ function test_type3_known(): test.TestOutcome {
   let Ok((second, after)) = render.page_with(d, p, 1.0, known) else {
     return test.fail("the page has no picture with its fonts");
   };
-  return all_of([
+  all_of([
     test.assert_eq(after.numbers.len(), 2),
     test.assert_eq(first.rgba == second.rgba, true),
     test.assert_eq(first.rgba[4 * (8 * 16 + 5)], 0u8),
     test.assert_eq(first.rgba[4 * (11 * 16 + 11)], 0u8),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -1021,5 +1021,5 @@ function main(): i32 {
   r = r.it("text of a Type 3 font with a pattern", test_type3_pattern);
   r = r.it("the budget of a glyph of a Type 3 font", test_type3_budget);
   r = r.it("the glyphs of a Type 3 font stay for the next page", test_type3_known);
-  return r.finish();
+  r.finish()
 }

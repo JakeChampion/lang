@@ -1,19 +1,19 @@
 import "std/test";
 
 function test_one_of_i32_pass(): test.TestOutcome {
-  return test.assert_one_of(1, [0, 1, 2]);
+  test.assert_one_of(1, [0, 1, 2])
 }
 
 function test_one_of_i32_single_element(): test.TestOutcome {
-  return test.assert_one_of(42, [42]);
+  test.assert_one_of(42, [42])
 }
 
 function test_one_of_i32_first_element(): test.TestOutcome {
-  return test.assert_one_of(0, [0, 1, 2]);
+  test.assert_one_of(0, [0, 1, 2])
 }
 
 function test_one_of_i32_last_element(): test.TestOutcome {
-  return test.assert_one_of(2, [0, 1, 2]);
+  test.assert_one_of(2, [0, 1, 2])
 }
 
 function test_one_of_i32_missing_reports_set(): test.TestOutcome {
@@ -43,10 +43,10 @@ function test_one_of_i32_empty_set_always_fails(): test.TestOutcome {
 }
 
 function test_one_of_string_pass(): test.TestOutcome {
-  return test.assert_one_of(
+  test.assert_one_of(
     "GET",
     ["GET", "HEAD", "OPTIONS"],
-  );
+  )
 }
 
 function test_one_of_string_missing_reports(): test.TestOutcome {
@@ -67,7 +67,7 @@ function test_one_of_string_missing_reports(): test.TestOutcome {
 }
 
 function test_none_of_i32_pass(): test.TestOutcome {
-  return test.assert_none_of(0, [127, 128, 130]);
+  test.assert_none_of(0, [127, 128, 130])
 }
 
 function test_none_of_i32_match_reports(): test.TestOutcome {
@@ -86,14 +86,14 @@ function test_none_of_i32_match_reports(): test.TestOutcome {
 
 function test_none_of_i32_empty_forbidden_always_passes(): test.TestOutcome {
   let empty: i32[] = [];
-  return test.assert_none_of(42, empty);
+  test.assert_none_of(42, empty)
 }
 
 function test_none_of_string_pass(): test.TestOutcome {
-  return test.assert_none_of(
+  test.assert_none_of(
     "hello",
     ["error", "fatal", "panic"],
-  );
+  )
 }
 
 function test_none_of_string_match_reports(): test.TestOutcome {
@@ -128,5 +128,5 @@ function main(): i32 {
   r = r.it("none_of_i32 empty list vacuous", test_none_of_i32_empty_forbidden_always_passes);
   r = r.it("none_of_string pass", test_none_of_string_pass);
   r = r.it("none_of_string match quoted", test_none_of_string_match_reports);
-  return r.finish();
+  r.finish()
 }

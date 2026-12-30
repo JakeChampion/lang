@@ -10,99 +10,99 @@ import "./gnu";
 pub struct Algo { name: string, tag: string, bits: i32, kind: i32, variable: bool, fam: i32, rfc: string }
 
 function k_md5(): i32 {
-  return 0;
+  0
 }
 
 function k_sha1(): i32 {
-  return 1;
+  1
 }
 
 function k_sha224(): i32 {
-  return 2;
+  2
 }
 
 function k_sha256(): i32 {
-  return 3;
+  3
 }
 
 function k_sha384(): i32 {
-  return 4;
+  4
 }
 
 function k_sha512(): i32 {
-  return 5;
+  5
 }
 
 function k_blake2b(): i32 {
-  return 6;
+  6
 }
 
 function k_sm3(): i32 {
-  return 7;
+  7
 }
 
 function k_sha3(): i32 {
-  return 8;
+  8
 }
 
 function k_sha2fam(): i32 {
-  return 9;
+  9
 }
 
 function fam_none(): i32 {
-  return 0;
+  0
 }
 
 function fam_sha2(): i32 {
-  return 1;
+  1
 }
 
 function fam_sha3(): i32 {
-  return 2;
+  2
 }
 
 function sha2_size(bits: i32): bool {
-  return bits == 224 || bits == 256 || bits == 384 || bits == 512;
+  bits == 224 || bits == 256 || bits == 384 || bits == 512
 }
 
 pub function algo_md5(): Algo {
-  return Algo { name: "md5sum", tag: "MD5", bits: 128, kind: k_md5(), variable: false, fam: fam_none(), rfc: "RFC 1321" };
+  Algo { name: "md5sum", tag: "MD5", bits: 128, kind: k_md5(), variable: false, fam: fam_none(), rfc: "RFC 1321" }
 }
 
 pub function algo_sha1(): Algo {
-  return Algo { name: "sha1sum", tag: "SHA1", bits: 160, kind: k_sha1(), variable: false, fam: fam_none(), rfc: "FIPS-180-1" };
+  Algo { name: "sha1sum", tag: "SHA1", bits: 160, kind: k_sha1(), variable: false, fam: fam_none(), rfc: "FIPS-180-1" }
 }
 
 pub function algo_sha224(): Algo {
-  return Algo { name: "sha224sum", tag: "SHA224", bits: 224, kind: k_sha224(), variable: false, fam: fam_none(), rfc: "RFC 3874" };
+  Algo { name: "sha224sum", tag: "SHA224", bits: 224, kind: k_sha224(), variable: false, fam: fam_none(), rfc: "RFC 3874" }
 }
 
 pub function algo_sha256(): Algo {
-  return Algo { name: "sha256sum", tag: "SHA256", bits: 256, kind: k_sha256(), variable: false, fam: fam_none(), rfc: "FIPS-180-2" };
+  Algo { name: "sha256sum", tag: "SHA256", bits: 256, kind: k_sha256(), variable: false, fam: fam_none(), rfc: "FIPS-180-2" }
 }
 
 pub function algo_sha384(): Algo {
-  return Algo { name: "sha384sum", tag: "SHA384", bits: 384, kind: k_sha384(), variable: false, fam: fam_none(), rfc: "FIPS-180-2" };
+  Algo { name: "sha384sum", tag: "SHA384", bits: 384, kind: k_sha384(), variable: false, fam: fam_none(), rfc: "FIPS-180-2" }
 }
 
 pub function algo_sha512(): Algo {
-  return Algo { name: "sha512sum", tag: "SHA512", bits: 512, kind: k_sha512(), variable: false, fam: fam_none(), rfc: "FIPS-180-2" };
+  Algo { name: "sha512sum", tag: "SHA512", bits: 512, kind: k_sha512(), variable: false, fam: fam_none(), rfc: "FIPS-180-2" }
 }
 
 pub function algo_blake2b(): Algo {
-  return Algo { name: "b2sum", tag: "BLAKE2b", bits: 512, kind: k_blake2b(), variable: true, fam: fam_none(), rfc: "RFC 7693" };
+  Algo { name: "b2sum", tag: "BLAKE2b", bits: 512, kind: k_blake2b(), variable: true, fam: fam_none(), rfc: "RFC 7693" }
 }
 
 pub function algo_crc(): Algo {
-  return Algo { name: "cksum", tag: "CRC", bits: 0, kind: 0 - 1, variable: false, fam: fam_none(), rfc: "" };
+  Algo { name: "cksum", tag: "CRC", bits: 0, kind: 0 - 1, variable: false, fam: fam_none(), rfc: "" }
 }
 
 pub function algo_sha3(): Algo {
-  return Algo { name: "cksum", tag: "SHA3", bits: 512, kind: k_sha3(), variable: true, fam: fam_sha3(), rfc: "FIPS 202" };
+  Algo { name: "cksum", tag: "SHA3", bits: 512, kind: k_sha3(), variable: true, fam: fam_sha3(), rfc: "FIPS 202" }
 }
 
 pub function algo_sha2(): Algo {
-  return Algo { name: "cksum", tag: "SHA2", bits: 512, kind: k_sha2fam(), variable: true, fam: fam_sha2(), rfc: "" };
+  Algo { name: "cksum", tag: "SHA2", bits: 512, kind: k_sha2fam(), variable: true, fam: fam_sha2(), rfc: "" }
 }
 
 function sha2_members(): Algo[] {
@@ -111,11 +111,11 @@ function sha2_members(): Algo[] {
   all = all.append(algo_sha256());
   all = all.append(algo_sha384());
   all = all.append(algo_sha512());
-  return all;
+  all
 }
 
 pub function algo_sm3(): Algo {
-  return Algo { name: "cksum", tag: "SM3", bits: 256, kind: k_sm3(), variable: false, fam: fam_none(), rfc: "GB/T 32905-2016" };
+  Algo { name: "cksum", tag: "SM3", bits: 256, kind: k_sm3(), variable: false, fam: fam_none(), rfc: "GB/T 32905-2016" }
 }
 
 pub function checkable(): Algo[] {
@@ -130,7 +130,7 @@ pub function checkable(): Algo[] {
   all = all.append(algo_sha3());
   all = all.append(algo_blake2b());
   all = all.append(algo_sm3());
-  return all;
+  all
 }
 
 enum Ctx { CMd5(crypto.Md5), CSha1(crypto.Sha1), CSha2(crypto.Sha256), CSha5(crypto.Sha512), CB2(crypto.Blake2b), CSm3(crypto.Sm3), CSha3(crypto.Sha3) }
@@ -185,61 +185,61 @@ function ctx_new(kind: i32, bits: i32): Ctx {
     gnu.error("invalid BLAKE2b digest length");
     exit(1);
   };
-  return CB2(h);
+  CB2(h)
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 pub struct Settings { binary: i32, check: bool, tag: bool, zero: bool, ignore_missing: bool, status: bool, warn: bool, quiet: bool, strict: bool, bits: i32, bits_text: string, has_bits: bool, detect: bool, cksum: bool }
 
 pub function settings_new(bits: i32): Settings {
-  return Settings { binary: 0 - 1, check: false, tag: false, zero: false, ignore_missing: false, status: false, warn: false, quiet: false, strict: false, bits: bits, bits_text: "", has_bits: false, detect: false, cksum: false };
+  Settings { binary: 0 - 1, check: false, tag: false, zero: false, ignore_missing: false, status: false, warn: false, quiet: false, strict: false, bits: bits, bits_text: "", has_bits: false, detect: false, cksum: false }
 }
 
 function opt_binary(): i32 {
-  return 1;
+  1
 }
 
 function opt_check(): i32 {
-  return 2;
+  2
 }
 
 function opt_length(): i32 {
-  return 3;
+  3
 }
 
 function opt_tag(): i32 {
-  return 4;
+  4
 }
 
 function opt_text(): i32 {
-  return 5;
+  5
 }
 
 function opt_zero(): i32 {
-  return 6;
+  6
 }
 
 function opt_ignore_missing(): i32 {
-  return 7;
+  7
 }
 
 function opt_quiet(): i32 {
-  return 8;
+  8
 }
 
 function opt_status(): i32 {
-  return 9;
+  9
 }
 
 function opt_strict(): i32 {
-  return 10;
+  10
 }
 
 function opt_warn(): i32 {
-  return 11;
+  11
 }
 
 function help_text(a: Algo): string {
@@ -275,7 +275,7 @@ function help_text(a: Algo): string {
   out += "The default mode is to print a line with: checksum, a space,\n";
   out += "a character indicating input mode ('*' for binary, ' ' for text\n";
   out += "or where binary is insignificant), and name for each FILE.\n";
-  return out;
+  out
 }
 
 function byte_range(data: u8[], lo: i32, hi: i32): u8[] {
@@ -286,30 +286,30 @@ function byte_range(data: u8[], lo: i32, hi: i32): u8[] {
   buf_push_bytes_range(h, data, lo, hi);
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function at(s: u8[], i: i32): i32 {
   if i < 0 || i >= s.len() {
     return 0;
   }
-  return s[i] as i32;
+  s[i] as i32
 }
 
 function iswhite(b: i32): bool {
-  return b == 32 || b == 9;
+  b == 32 || b == 9
 }
 
 function isdigit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function isspace(b: i32): bool {
-  return b == 32 || b >= 9 && b <= 13;
+  b == 32 || b >= 9 && b <= 13
 }
 
 function isxdigit(b: i32): bool {
-  return isdigit(b) || b >= 97 && b <= 102 || b >= 65 && b <= 70;
+  isdigit(b) || b >= 97 && b <= 102 || b >= 65 && b <= 70
 }
 
 function hex_value(b: i32): i32 {
@@ -319,7 +319,7 @@ function hex_value(b: i32): i32 {
   if b >= 97 {
     return b - 87;
   }
-  return b - 55;
+  b - 55
 }
 
 pub function needs_escape(name: string): bool {
@@ -331,7 +331,7 @@ pub function needs_escape(name: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function escape_name(name: string): string {
@@ -353,7 +353,7 @@ pub function escape_name(name: string): string {
     }
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(bs) };
+  unsafe { string_from_bytes_unchecked(bs) }
 }
 
 function unescape(name: u8[]): (bool, u8[]) {
@@ -382,13 +382,13 @@ function unescape(name: u8[]): (bool, u8[]) {
   buf_push_bytes_range(h, name, start, name.len());
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return (true, bytes);
+  (true, bytes)
 }
 
 pub struct Sum { bin: u8[], err: Option[IoError], failed: bool }
 
 function digest_reader(own r: Reader, kind: i32, bits: i32, owned: bool): Sum {
-  return match ctx_new(kind, bits) {
+  match ctx_new(kind, bits) {
     CMd5(h) => digest_chunks(r, h, owned),
     CSha1(h) => digest_chunks(r, h, owned),
     CSha2(h) => digest_chunks(r, h, owned),
@@ -396,7 +396,7 @@ function digest_reader(own r: Reader, kind: i32, bits: i32, owned: bool): Sum {
     CB2(h) => digest_chunks(r, h, owned),
     CSm3(h) => digest_chunks(r, h, owned),
     CSha3(h) => digest_chunks(r, h, owned),
-  };
+  }
 }
 
 function digest_chunks[D: crypto.Digest](own r: Reader, state: D, owned: bool): Sum {
@@ -421,7 +421,7 @@ function digest_chunks[D: crypto.Digest](own r: Reader, state: D, owned: bool): 
     r.close();
   }
   let bin = c.finish();
-  return Sum { bin: bin, err: None, failed: false };
+  Sum { bin: bin, err: None, failed: false }
 }
 
 pub function digest_path(path: string, kind: i32, bits: i32): Sum {
@@ -471,7 +471,7 @@ pub function tag_prefix(a: Algo, bits: i32): string {
   if a.fam == fam_sha3() || a.variable && bits != a.bits {
     return a.tag + "-" + bits.to_string();
   }
-  return a.tag;
+  a.tag
 }
 
 pub function sum_line(a: Algo, s: Settings, digest: string, name: string): string {
@@ -493,7 +493,7 @@ pub function sum_line(a: Algo, s: Settings, digest: string, name: string): strin
   if s.zero {
     return out + "\x00";
   }
-  return out + "\n";
+  out + "\n"
 }
 
 enum RecordedDigest { HexBytes(u8[]), Base64Text(string) }
@@ -501,15 +501,15 @@ enum RecordedDigest { HexBytes(u8[]), Base64Text(string) }
 struct Line { ok: bool, digest: RecordedDigest, name: string, algo: Algo, bits: i32 }
 
 function bad_line(a: Algo): Line {
-  return Line { ok: false, digest: HexBytes([]), name: "", algo: a, bits: 0 };
+  Line { ok: false, digest: HexBytes([]), name: "", algo: a, bits: 0 }
 }
 
 function base64_len(n: i32): i32 {
-  return (n + 2) / 3 * 4;
+  (n + 2) / 3 * 4
 }
 
 function isubase64(b: i32): bool {
-  return b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 43 || b == 47;
+  b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 43 || b == 47
 }
 
 function read_digest(s: Settings, bytes: u8[], n: i32): Option[RecordedDigest] {
@@ -539,7 +539,7 @@ function read_digest(s: Settings, bytes: u8[], n: i32): Option[RecordedDigest] {
   let Ok(decoded) = hex.decode(field) else {
     return None;
   };
-  return Some(HexBytes(decoded));
+  Some(HexBytes(decoded))
 }
 
 function strtou_base0(s: u8[], i: i32): (i32, i32) {
@@ -572,7 +572,7 @@ function strtou_base0(s: u8[], i: i32): (i32, i32) {
   if base == 8 {
     return (0, p);
   }
-  return (0, i);
+  (0, i)
 }
 
 function base_of(s: u8[], p: i32): (i32, i32) {
@@ -590,7 +590,7 @@ function base_of(s: u8[], p: i32): (i32, i32) {
   if isxdigit(at(s, p + 2)) {
     return (16, p + 2);
   }
-  return (0, p + 1);
+  (0, p + 1)
 }
 
 function in_base(b: i32, base: i32): bool {
@@ -600,7 +600,7 @@ function in_base(b: i32, base: i32): bool {
   if base < 10 {
     return b >= 48 && b < 48 + base;
   }
-  return isdigit(b);
+  isdigit(b)
 }
 
 function tag_open(a: Algo, s: Settings, cs: u8[], i: i32): (i32, i32) {
@@ -631,7 +631,7 @@ function tag_open(a: Algo, s: Settings, cs: u8[], i: i32): (i32, i32) {
   if at(cs, j) != 40 {
     return (-1, bits);
   }
-  return (j + 1, bits);
+  (j + 1, bits)
 }
 
 function tag_name_at(a: Algo, cs: u8[], i: i32): bool {
@@ -643,7 +643,7 @@ function tag_name_at(a: Algo, cs: u8[], i: i32): bool {
     k += 1;
   }
   let end = at(cs, i + a.tag.len());
-  return iswhite(end) || end == 45 || end == 40;
+  iswhite(end) || end == 45 || end == 40
 }
 
 function bsd_split(a: Algo, s: Settings, cs: u8[], start: i32, bits: i32, full_len: i32, escaped: bool): Line {
@@ -675,7 +675,7 @@ function bsd_split(a: Algo, s: Settings, cs: u8[], start: i32, bits: i32, full_l
   let Some(d) = read_digest(s, byte_range(cs, i, cs.len()), bits / 8) else {
     return bad_line(a);
   };
-  return finish_line(a, d, bits, name, escaped);
+  finish_line(a, d, bits, name, escaped)
 }
 
 function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escaped: bool, legacy: Cell[Option[bool]]): Line {
@@ -763,7 +763,7 @@ function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escape
   if p < cs.len() {
     name = byte_range(cs, p, cs.len());
   }
-  return finish_line(a, d, bits, name, escaped);
+  finish_line(a, d, bits, name, escaped)
 }
 
 function finish_line(a: Algo, d: RecordedDigest, bits: i32, raw_name: u8[], escaped: bool): Line {
@@ -776,7 +776,7 @@ function finish_line(a: Algo, d: RecordedDigest, bits: i32, raw_name: u8[], esca
     name = u.1;
   }
   let path = unsafe { string_from_bytes_unchecked(name) };
-  return Line { ok: true, digest: d, name: path, algo: a, bits: bits };
+  Line { ok: true, digest: d, name: path, algo: a, bits: bits }
 }
 
 function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32, candidates: Algo[], legacy: Cell[Option[bool]]): Line {
@@ -810,7 +810,7 @@ function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32, candidates: A
   if t.0 >= 0 {
     return bsd_split(a, s, cs, t.0, t.1, full_len, escaped);
   }
-  return raw_split(a, s, cs, i, full_len, escaped, legacy);
+  raw_split(a, s, cs, i, full_len, escaped, legacy)
 }
 
 struct Check { properly: i64, improper: i64, openfail: i64, mismatch: i64, matched: bool, out: io_buffered.BufWriter }
@@ -819,7 +819,7 @@ function plural(n: i64, one: string, many: string): string {
   if n == 1 as i64 {
     return one;
   }
-  return many;
+  many
 }
 
 function check_one(s: Settings, ln: Line, c: Check): Check {
@@ -852,7 +852,7 @@ function check_one(s: Settings, ln: Line, c: Check): Check {
   if !s.status {
     st = Check { ...st, out: gnu.put(st.out, shown + ": FAILED\n") };
   }
-  return st;
+  st
 }
 
 function line_length(line: u8[]): i32 {
@@ -863,7 +863,7 @@ function line_length(line: u8[]): i32 {
   if end > 0 && line[end - 1] as i32 == 13 {
     end -= 1;
   }
-  return end;
+  end
 }
 
 function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffered.BufWriter, legacy: Cell[Option[bool]]): Check {
@@ -914,7 +914,7 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
       }
     }
   }
-  return st;
+  st
 }
 
 function report(s: Settings, st: Check, file: string): (bool, io_buffered.BufWriter) {
@@ -948,7 +948,7 @@ function report(s: Settings, st: Check, file: string): (bool, io_buffered.BufWri
   if s.ignore_missing && !st.matched {
     ok = false;
   }
-  return (ok, w);
+  (ok, w)
 }
 
 function check_file(a: Algo, s: Settings, file: string, o: io_buffered.BufWriter, legacy: Cell[Option[bool]]): (bool, io_buffered.BufWriter) {
@@ -974,7 +974,7 @@ pub function parse_bits(a: Algo, v: string): i32 {
   if bits == 0 {
     return a.bits;
   }
-  return bits;
+  bits
 }
 
 pub function parse_bits_value(v: string): i32 {
@@ -1010,7 +1010,7 @@ pub function parse_bits_value(v: string): i32 {
   if over || acc > 100000 as u64 {
     return 100000;
   }
-  return acc as i32;
+  acc as i32
 }
 
 pub function check_bits_max(a: Algo, bits: i32, v: string): () {
@@ -1041,7 +1041,7 @@ function options(a: Algo): gnu.Opt[] {
   opts = opts.append(gnu.flag("z", "zero", opt_zero()));
   opts = opts.append(gnu.flag("b", "binary", opt_binary()));
   opts = opts.append(gnu.flag("t", "text", opt_text()));
-  return opts;
+  opts
 }
 
 function apply(a: Algo, s: Settings, m: gnu.OptMatch): Settings {
@@ -1075,7 +1075,7 @@ function apply(a: Algo, s: Settings, m: gnu.OptMatch): Settings {
   if m.id == opt_quiet() {
     return Settings { ...s, status: false, warn: false, quiet: true };
   }
-  return Settings { ...s, strict: true };
+  Settings { ...s, strict: true }
 }
 
 function validate(s: Settings): () {
@@ -1126,7 +1126,7 @@ function compute(a: Algo, s: Settings, names: string[], o: io_buffered.BufWriter
     }
     i += 1;
   }
-  return (ok, out);
+  (ok, out)
 }
 
 pub function verify(a: Algo, s: Settings, names: string[], o: io_buffered.BufWriter): (bool, io_buffered.BufWriter) {
@@ -1143,7 +1143,7 @@ pub function verify(a: Algo, s: Settings, names: string[], o: io_buffered.BufWri
     }
     i += 1;
   }
-  return (ok, out);
+  (ok, out)
 }
 
 pub function run(a: Algo): i32 {
@@ -1186,5 +1186,5 @@ pub function run(a: Algo): i32 {
   if !ok {
     return 1;
   }
-  return 0;
+  0
 }

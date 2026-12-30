@@ -20,34 +20,34 @@ pub function module(keys: typeinfo.Type[]): ast.Module {
       funcs = funcs.append(ast.FuncDecl { ...prototype, name: ssasem.keyed_map_key_fn(key, kind), params: params, body: body, line: 0, col: 0 });
     }
   }
-  return ast.Module { ...templates, funcs: funcs };
+  ast.Module { ...templates, funcs: funcs }
 }
 
 function number(n: i32): ast.Expr {
-  return astbuild.e_number(util.i32_to_string(n), "", false);
+  astbuild.e_number(util.i32_to_string(n), "", false)
 }
 
 function ident(name: string): ast.Expr {
-  return astbuild.e_ident(name);
+  astbuild.e_ident(name)
 }
 
 function length(value: ast.Expr): ast.Expr {
-  return astbuild.e_call(astbuild.e_field_access(value, "len"), []);
+  astbuild.e_call(astbuild.e_field_access(value, "len"), [])
 }
 
 function indexed(value: ast.Expr, index: string): ast.Expr {
-  return astbuild.e_index(value, ident(index), 0, 0);
+  astbuild.e_index(value, ident(index), 0, 0)
 }
 
 function increment(name: string): ast.Stmt {
-  return astbuild.s_assign(name, astbuild.e_binary("+", ident(name), number(1)));
+  astbuild.s_assign(name, astbuild.e_binary("+", ident(name), number(1)))
 }
 
 function eq_element(ty: typeinfo.Type, left: ast.Expr, right: ast.Expr): ast.Expr {
   if ssasem.structural_map_key(ty) {
     return astbuild.e_call(ident(ssasem.keyed_map_key_fn(ty, "eq")), [left, right]);
   }
-  return astbuild.e_binary("==", left, right);
+  astbuild.e_binary("==", left, right)
 }
 
 function eq_body(key: typeinfo.Type): ast.Stmt[] {
@@ -74,15 +74,15 @@ function eq_body(key: typeinfo.Type): ast.Stmt[] {
       result = astbuild.e_binary("&&", result, compare);
     }
   }
-  return [astbuild.s_return(result)];
+  [astbuild.s_return(result)]
 }
 
 function multiplied_hash(): ast.Expr {
-  return astbuild.e_binary("*", ident("h"), number(31));
+  astbuild.e_binary("*", ident("h"), number(31))
 }
 
 function add_hash(value: ast.Expr): ast.Stmt {
-  return astbuild.s_assign("h", astbuild.e_binary("+", multiplied_hash(), value));
+  astbuild.s_assign("h", astbuild.e_binary("+", multiplied_hash(), value))
 }
 
 function hash_element(ty: typeinfo.Type, value: ast.Expr, suffix: string): ast.Stmt[] {
@@ -107,22 +107,22 @@ function hash_element(ty: typeinfo.Type, value: ast.Expr, suffix: string): ast.S
     let high = astbuild.e_binary(">>", astbuild.e_cast("i64", value), astbuild.e_cast("i64", number(32)));
     return [add_hash(astbuild.e_cast("i32", value)), add_hash(astbuild.e_cast("i32", high))];
   }
-  return [add_hash(astbuild.e_cast("i32", value))];
+  [add_hash(astbuild.e_cast("i32", value))]
 }
 
 function hash_shift(n: i32): ast.Expr {
-  return astbuild.e_cast("i32", astbuild.e_binary(">>", astbuild.e_cast("u32", ident("h")), astbuild.e_cast("u32", number(n))));
+  astbuild.e_cast("i32", astbuild.e_binary(">>", astbuild.e_cast("u32", ident("h")), astbuild.e_cast("u32", number(n))))
 }
 
 function hash_mix(): ast.Stmt[] {
-  return [
+  [
     astbuild.s_assign("h", astbuild.e_binary("^", ident("h"), number(61))),
     astbuild.s_assign("h", astbuild.e_binary("^", ident("h"), hash_shift(16))),
     astbuild.s_assign("h", astbuild.e_binary("+", ident("h"), astbuild.e_binary("<<", ident("h"), number(3)))),
     astbuild.s_assign("h", astbuild.e_binary("^", ident("h"), hash_shift(4))),
     astbuild.s_assign("h", astbuild.e_binary("*", ident("h"), number(668265261))),
     astbuild.s_assign("h", astbuild.e_binary("^", ident("h"), hash_shift(15))),
-  ];
+  ]
 }
 
 function hash_body(key: typeinfo.Type): ast.Stmt[] {
@@ -138,5 +138,5 @@ function hash_body(key: typeinfo.Type): ast.Stmt[] {
       body = util.append_all(body, hash_element(tup.elements[i], astbuild.e_field_access(ident("a"), field), "e" + field));
     }
   }
-  return util.append_all(body, hash_mix()).append(astbuild.s_return(ident("h")));
+  util.append_all(body, hash_mix()).append(astbuild.s_return(ident("h")))
 }

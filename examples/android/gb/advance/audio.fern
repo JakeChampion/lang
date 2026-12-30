@@ -43,7 +43,7 @@ const SAME: i32[] = [0x10, -1, 0x11, 0x12, 0x13, 0x14, -1, -1, 0x16, 0x17, -1, -
 const QUEUES: i32 = 0x82;
 
 function words(f: i32): i32 {
-  return state.AUDIO + f * 3;
+  state.AUDIO + f * 3
 }
 
 function channels(g: state.Gba): mem.Gb {
@@ -106,7 +106,7 @@ function level(g: state.Gba, side: i32): i32 {
       sum += state.get(g, words(f) + LEVEL) << (if (c >> 2 + f & 1) != 0 { 6 } else { 5 });
     }
   }
-  return sum;
+  sum
 }
 
 // The level of the queues on the side `side` for one frame of sound: the
@@ -124,7 +124,7 @@ function frame_level(g: state.Gba, side: i32, part: i32): i32 {
   let lower = state.get(g, LOWER + side);
   lower += (low - lower) * part >> 8;
   state.set(g, LOWER + side, lower);
-  return lower + 128 >> 8;
+  lower + 128 >> 8
 }
 
 // The sound goes on by `cycles` cycles of the clock, in which no queue
@@ -165,7 +165,7 @@ pub function drain(g: state.Gba): i32[] {
     let v = frames[k] * part / 8 + state.word(g, state.SOUND + k * 4);
     out = out.append(if v > 32767 { 32767 } else if v < -32768 { -32768 } else { v });
   }
-  return out;
+  out
 }
 
 // A write of the byte `v` to the register of the sound at `a`, from 60
@@ -191,7 +191,7 @@ pub function write8(g: state.Gba, a: i32, v: i32): () {
 
 // The register that tells which channels are on.
 pub function status(g: state.Gba): i32 {
-  return apu.read(channels(g), 0x26) & 0x8F;
+  apu.read(channels(g), 0x26) & 0x8F
 }
 
 // The bytes of a state of the four channels.
@@ -220,5 +220,5 @@ pub function unplaced(p: usize): () {
 
 // The block of the four channels.
 pub function block(g: state.Gba): mem.Gb {
-  return channels(g);
+  channels(g)
 }

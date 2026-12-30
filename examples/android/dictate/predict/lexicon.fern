@@ -41,15 +41,15 @@ const NOWHERE: Places = Places { firsts: 0, pair_from: 0, befores: 0, triple_fro
 pub const STEP: i32 = 8;
 
 pub function empty(): Lexicon {
-  return Lexicon { data: [], keys: [], forms: [], firsts: 0, befores: 0, at: NOWHERE };
+  Lexicon { data: [], keys: [], forms: [], firsts: 0, befores: 0, at: NOWHERE }
 }
 
 function u16_at(data: u8[], at: i32): i32 {
-  return data[at] as i32 | data[at + 1] as i32 << 8;
+  data[at] as i32 | data[at + 1] as i32 << 8
 }
 
 function i32_at(data: u8[], at: i32): i32 {
-  return u16_at(data, at) | u16_at(data, at + 2) << 16;
+  u16_at(data, at) | u16_at(data, at + 2) << 16
 }
 
 const HEAD: i32 = 32;
@@ -95,7 +95,7 @@ pub function parse(own data: u8[]): Lexicon {
   if keys.len() != words {
     return empty();
   }
-  return Lexicon { data: data, keys: keys, forms: forms, firsts: firsts, befores: befores, at: at };
+  Lexicon { data: data, keys: keys, forms: forms, firsts: firsts, befores: befores, at: at }
 }
 
 // The index of the first item of `sorted` that is not before `key`.
@@ -110,7 +110,7 @@ function lower(sorted: string[], key: string): i32 {
       high = mid;
     }
   }
-  return low;
+  low
 }
 
 // The index of `key` in `sorted`, or -1.
@@ -119,19 +119,19 @@ function find(sorted: string[], key: string): i32 {
   if at < sorted.len() && sorted[at] == key {
     return at;
   }
-  return -1;
+  -1
 }
 
 // The indexes of the words that start with `prefix`: the first one, and
 // the one after the last.
 pub function (l: Lexicon) starting(prefix: string): (i32, i32) {
   // This character is after each letter.
-  return (lower(l.keys, prefix), lower(l.keys, prefix + "􏿿"));
+  (lower(l.keys, prefix), lower(l.keys, prefix + "􏿿"))
 }
 
 // The index of the word `key` in small letters, or -1.
 pub function (l: Lexicon) find(key: string): i32 {
-  return find(l.keys, key);
+  find(l.keys, key)
 }
 
 // The words before the cursor in the model: the pairs `pair_from` to
@@ -154,7 +154,7 @@ function find_u32(data: u8[], at: i32, n: i32, want: u32): i32 {
       high = mid;
     }
   }
-  return if low < n && i32_at(data, at + 4 * low) as u32 == want { low } else { -1 };
+  if low < n && i32_at(data, at + 4 * low) as u32 == want { low } else { -1 }
 }
 
 // The first of the entries `from` to `to` at `at` whose word is not before
@@ -170,20 +170,20 @@ function lower_u16(data: u8[], at: i32, from: i32, to: i32, word: i32): i32 {
       high = mid;
     }
   }
-  return low;
+  low
 }
 
 // The last word of `before`, which has at most two words.
 pub function last_of(before: string): string {
-  return match before.last_index_of(" ") {
+  match before.last_index_of(" ") {
     Some(k) => before.split_at(k + 1).1.to_owned(),
     None => before,
-  };
+  }
 }
 
 // The index of the word `key`, START included, or -1.
 function index(l: Lexicon, key: string): i32 {
-  return if key == START { l.keys.len() } else { find(l.keys, key) };
+  if key == START { l.keys.len() } else { find(l.keys, key) }
 }
 
 // The context of the words `before`: "", one word, or two words with a
@@ -211,7 +211,7 @@ pub function (l: Lexicon) context(before: string): Context {
   if t >= 0 {
     out = Context { ...out, triple_from: i32_at(l.data, l.at.triple_from + 4 * t), triple_to: i32_at(l.data, l.at.triple_from + 4 * t + 4), weight3: l.data[l.at.weight3 + t] as i32 };
   }
-  return out;
+  out
 }
 
 // How improbable the word `word` is after the context `c`, in steps.
@@ -224,7 +224,7 @@ pub function (l: Lexicon) steps(c: Context, word: i32): i32 {
   if p < c.pair_to && u16_at(l.data, l.at.pairs + 2 * p) == word {
     return c.weight3 + l.data[l.at.two + p] as i32;
   }
-  return c.weight3 + c.weight2 + l.data[l.at.one + word] as i32;
+  c.weight3 + c.weight2 + l.data[l.at.one + word] as i32
 }
 
 // The most probable words so far, the least steps first.
@@ -260,7 +260,7 @@ function better(own best: Best, word: i32, steps: i32, most: i32): Best {
   if words.len() > most {
     return Best { words: words.slice(0, most), steps: costs.slice(0, most) };
   }
-  return Best { words: words, steps: costs };
+  Best { words: words, steps: costs }
 }
 
 // The `most` most probable words of the indexes `from` to `to` after the
@@ -289,7 +289,7 @@ pub function (l: Lexicon) likely(c: Context, from: i32, to: i32, most: i32): Bes
       best = better(best, word, l.steps(c, word), most);
     }
   }
-  return best;
+  best
 }
 
 // A text that the person can have meant, and how improbable the error is,
@@ -316,7 +316,7 @@ const EXTRA: i32 = 72;
 
 // True when the keys at two places of language.place touch.
 function beside(a: (i32, i32), b: (i32, i32)): bool {
-  return a.0 >= 0 && b.0 >= 0 && a != b && (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 2;
+  a.0 >= 0 && b.0 >= 0 && a != b && (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 2
 }
 
 // The texts that are one error away from the small letters `key` in the
@@ -390,5 +390,5 @@ pub function slips(l: language.Language, key: string, whole: bool): Slip[] {
       out = out.append(Slip { text: key + c, steps: if chars[n - 1] == c { SWAPPED } else { MISSING } });
     }
   }
-  return out;
+  out
 }

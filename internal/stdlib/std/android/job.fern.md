@@ -74,7 +74,7 @@ pub enum Event { Started(Job), Stopped }
 
 function job_of(text: string): Option[Event] {
   let (service, params) = text.split_once(" ")?;
-  return Some(Started(Job { service: jni.Global { ref: service.parse[u64]().ok()? as usize }, params: jni.Global { ref: params.parse[u64]().ok()? as usize } }));
+  Some(Started(Job { service: jni.Global { ref: service.parse[u64]().ok()? as usize }, params: jni.Global { ref: params.parse[u64]().ok()? as usize } }))
 }
 
 // The event of this module in the event `e` of the loop, or None.
@@ -85,7 +85,7 @@ pub function event(e: android.Event): Option[Event] {
   if kind == STARTED {
     return job_of(android.taken_text(arg));
   }
-  return if kind == STOPPED { Some(Stopped) } else { None };
+  if kind == STOPPED { Some(Stopped) } else { None }
 }
 ```
 
@@ -114,14 +114,14 @@ pub function started(e: jni.Env, service: usize, params: usize, thread_main: usi
     drop_refs(e, j);
     return 0u8;
   }
-  return 1u8;
+  1u8
 }
 
 // The onStopJob of the service. It is false, so Android does not start the
 // job again.
 pub function stopped(e: jni.Env): u8 {
   let sent = android.tell(e, STOPPED, 0 as usize);
-  return 0u8;
+  0u8
 }
 
 // The onDestroy of the service: it lets the loop go, and calls the
@@ -156,7 +156,7 @@ const TAKEN: i32 = 1;
 pub struct Plan { class: string, id: i32, delay_ms: i64, network: bool, persists: bool }
 
 function scheduler(e: jni.Env, c: bindings.Classes, context: bindings.Context): Result[bindings.JobScheduler, jni.JavaError] {
-  return Ok(bindings.JobScheduler { ref: c.context.get_system_service(e, context, "jobscheduler")?.ref });
+  Ok(bindings.JobScheduler { ref: c.context.get_system_service(e, context, "jobscheduler")?.ref })
 }
 
 function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Plan): Result[bool, jni.JavaError] {
@@ -170,7 +170,7 @@ function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Pl
     c.job_info_builder.set_required_network_type(e, builder, ANY_NETWORK)?;
   }
   c.job_info_builder.set_persisted(e, builder, p.persists)?;
-  return Ok(c.job_scheduler.schedule(e, to, c.job_info_builder.build(e, builder)?)? == TAKEN);
+  Ok(c.job_scheduler.schedule(e, to, c.job_info_builder.build(e, builder)?)? == TAKEN)
 }
 
 // Asks Android to start the job `p`. It is false when Android did not take
@@ -201,7 +201,7 @@ function unasked(e: jni.Env, c: bindings.Classes, context: bindings.Context, id:
   if to.is_null() {
     return Ok(());
   }
-  return c.job_scheduler.cancel(e, to, id);
+  c.job_scheduler.cancel(e, to, id)
 }
 
 // Takes back the job with the number `id`. Android sends `Stopped` when it
@@ -228,7 +228,7 @@ pub function id(ctx: usize, j: Job): i32 {
     return 0;
   };
   defer c.release(e);
-  return c.get_job_id(e, bindings.JobParameters { ref: j.params.ref }).unwrap_or(0);
+  c.get_job_id(e, bindings.JobParameters { ref: j.params.ref }).unwrap_or(0)
 }
 
 // Deletes the references of the job `j` that Android ended. Do not use `j`

@@ -5,135 +5,135 @@ import "./lib/gnu";
 import "./lib/copy";
 
 function opt_archive(): i32 {
-  return 1;
+  1
 }
 
 function opt_attributes_only(): i32 {
-  return 2;
+  2
 }
 
 function opt_backup(): i32 {
-  return 3;
+  3
 }
 
 function opt_copy_contents(): i32 {
-  return 4;
+  4
 }
 
 function opt_context(): i32 {
-  return 5;
+  5
 }
 
 function opt_debug(): i32 {
-  return 6;
+  6
 }
 
 function opt_dereference(): i32 {
-  return 7;
+  7
 }
 
 function opt_force(): i32 {
-  return 8;
+  8
 }
 
 function opt_interactive(): i32 {
-  return 9;
+  9
 }
 
 function opt_link(): i32 {
-  return 10;
+  10
 }
 
 function opt_no_clobber(): i32 {
-  return 11;
+  11
 }
 
 function opt_no_dereference(): i32 {
-  return 12;
+  12
 }
 
 function opt_no_preserve(): i32 {
-  return 13;
+  13
 }
 
 function opt_no_target_directory(): i32 {
-  return 14;
+  14
 }
 
 function opt_one_file_system(): i32 {
-  return 15;
+  15
 }
 
 function opt_parents(): i32 {
-  return 16;
+  16
 }
 
 function opt_preserve(): i32 {
-  return 17;
+  17
 }
 
 function opt_recursive(): i32 {
-  return 18;
+  18
 }
 
 function opt_remove_destination(): i32 {
-  return 19;
+  19
 }
 
 function opt_reflink(): i32 {
-  return 20;
+  20
 }
 
 function opt_sparse(): i32 {
-  return 21;
+  21
 }
 
 function opt_strip_trailing_slashes(): i32 {
-  return 22;
+  22
 }
 
 function opt_suffix(): i32 {
-  return 23;
+  23
 }
 
 function opt_symbolic_link(): i32 {
-  return 24;
+  24
 }
 
 function opt_target_directory(): i32 {
-  return 25;
+  25
 }
 
 function opt_update(): i32 {
-  return 26;
+  26
 }
 
 function opt_verbose(): i32 {
-  return 27;
+  27
 }
 
 function opt_backup_short(): i32 {
-  return 28;
+  28
 }
 
 function opt_preserve_short(): i32 {
-  return 29;
+  29
 }
 
 function opt_update_short(): i32 {
-  return 30;
+  30
 }
 
 function opt_no_deref_links(): i32 {
-  return 31;
+  31
 }
 
 function opt_deref_cmdline(): i32 {
-  return 32;
+  32
 }
 
 function opt_recursive_upper(): i32 {
-  return 33;
+  33
 }
 
 function help_text(): string {
@@ -187,7 +187,7 @@ function help_text(): string {
   out += "and the control is --backup's argument or VERSION_CONTROL: none/off,\n";
   out += "numbered/t, existing/nil (numbered if a numbered backup is there, else\n";
   out += "simple), simple/never.\n";
-  return out;
+  out
 }
 
 function option_table(): gnu.Opt[] {
@@ -225,13 +225,13 @@ function option_table(): gnu.Opt[] {
   opts = opts.append(gnu.flag("d", "", opt_no_deref_links()));
   opts = opts.append(gnu.flag("H", "", opt_deref_cmdline()));
   opts = opts.append(gnu.flag("R", "", opt_recursive_upper()));
-  return opts;
+  opts
 }
 
 struct Scan { cfg: copy.Cfg, target_dir: string, have_target_dir: bool, no_target_dir: bool, parents: bool, strip: bool, deref_given: bool, backup_given: bool, control_given: bool, control_text: string, suffix_given: bool, warn_context: bool }
 
 function scan_new(): Scan {
-  return Scan { cfg: copy.cfg_new(), target_dir: "", have_target_dir: false, no_target_dir: false, parents: false, strip: false, deref_given: false, backup_given: false, control_given: false, control_text: "", suffix_given: false, warn_context: false };
+  Scan { cfg: copy.cfg_new(), target_dir: "", have_target_dir: false, no_target_dir: false, parents: false, strip: false, deref_given: false, backup_given: false, control_given: false, control_text: "", suffix_given: false, warn_context: false }
 }
 
 function scan_options(argv: string[]): (Scan, string[]) {
@@ -249,7 +249,7 @@ function scan_options(argv: string[]): (Scan, string[]) {
       }
     }
   }
-  return (s, g.operands());
+  (s, g.operands())
 }
 
 function apply_option(s: Scan, m: gnu.OptMatch): Scan {
@@ -370,7 +370,7 @@ function apply_option(s: Scan, m: gnu.OptMatch): Scan {
   if m.id == opt_update_short() {
     return Scan { ...s, cfg: copy.Cfg { ...c, update: copy.update_older() } };
   }
-  return Scan { ...s, cfg: copy.Cfg { ...c, verbose: true } };
+  Scan { ...s, cfg: copy.Cfg { ...c, verbose: true } }
 }
 
 function apply_attr_list(a: copy.Attrs, list: string, on: bool, option: string): copy.Attrs {
@@ -385,7 +385,7 @@ function apply_attr_list(a: copy.Attrs, list: string, on: bool, option: string):
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function from_environment(s: Scan): copy.Cfg {
@@ -421,7 +421,7 @@ function from_environment(s: Scan): copy.Cfg {
   if control == gnu.backup_none() {
     return copy.Cfg { ...c, backups: false, control: control };
   }
-  return copy.Cfg { ...c, control: control };
+  copy.Cfg { ...c, control: control }
 }
 
 function require_directory(what: string, dir: string): () {
@@ -443,7 +443,7 @@ function stripped(s: Scan, operand: string): string {
   if s.strip {
     return gnu.strip_slashes(operand);
   }
-  return operand;
+  operand
 }
 
 pub function main(): i32 {
@@ -514,7 +514,7 @@ pub function main(): i32 {
   let dir = operands[operands.len() - 1];
   require_directory("target", dir);
   st = copy_into(cfg, s, st, operands, operands.len() - 1, dir);
-  return finish(st);
+  finish(st)
 }
 
 function is_directory(path: string): bool {
@@ -543,7 +543,7 @@ function copy_into(cfg: copy.Cfg, s: Scan, st0: copy.State, operands: string[], 
     }
     i += 1;
   }
-  return st;
+  st
 }
 
 function copy_with_parents(cfg: copy.Cfg, st0: copy.State, src: string, dir: string): copy.State {
@@ -558,7 +558,7 @@ function copy_with_parents(cfg: copy.Cfg, st0: copy.State, src: string, dir: str
     }
     i += 1;
   }
-  return copy.copy_one(cfg, st, src, gnu.join_path(dir, src), true);
+  copy.copy_one(cfg, st, src, gnu.join_path(dir, src), true)
 }
 
 function make_parent(cfg: copy.Cfg, st0: copy.State, src: string, dest: string): copy.State {
@@ -589,5 +589,5 @@ function make_parent(cfg: copy.Cfg, st0: copy.State, src: string, dest: string):
 
 function finish(own st: copy.State): i32 {
   gnu.finish(st.out);
-  return st.status;
+  st.status
 }

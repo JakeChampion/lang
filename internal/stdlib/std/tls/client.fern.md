@@ -122,19 +122,19 @@ pub struct Config { server_name: string, alpn: string[], roots: verify.Roots, re
 pub opaque struct Ticket { identity: u8[], psk: u8[], suite: i32, lifetime: time.Duration, age_add: u32, received: time.Timestamp, server_name: string, max_early: u32, verified_chain: u8[][] }
 
 pub function (t: Ticket) wire_identity(): u8[] {
-  return t.identity;
+  t.identity
 }
 
 pub function (t: Ticket) valid_for(): time.Duration {
-  return t.lifetime;
+  t.lifetime
 }
 
 pub function (t: Ticket) suite_code(): i32 {
-  return t.suite;
+  t.suite
 }
 
 pub function (t: Ticket) early_data_limit(): u32 {
-  return t.max_early;
+  t.max_early
 }
 ```
 
@@ -143,31 +143,31 @@ pub function (t: Ticket) early_data_limit(): u32 {
 ```fern
 <<4 pub function config(server_name: string, roots: verify.Roots): Config>>=
 pub function config(server_name: string, roots: verify.Roots): Config {
-  return Config { server_name: server_name, alpn: [], roots: roots, resume: None, identity: None, verify: true, tls12: true, revocation: ocsp.NoCheck };
+  Config { server_name: server_name, alpn: [], roots: roots, resume: None, identity: None, verify: true, tls12: true, revocation: ocsp.NoCheck }
 }
 
 pub function (c: Config) without_tls12(): Config {
-  return Config { ...c, tls12: false };
+  Config { ...c, tls12: false }
 }
 
 pub function (c: Config) without_verification(): Config {
-  return Config { ...c, verify: false };
+  Config { ...c, verify: false }
 }
 
 pub function (c: Config) with_alpn(protocols: string[]): Config {
-  return Config { ...c, alpn: protocols };
+  Config { ...c, alpn: protocols }
 }
 
 pub function (c: Config) with_ticket(t: Ticket): Config {
-  return Config { ...c, resume: Some(t) };
+  Config { ...c, resume: Some(t) }
 }
 
 pub function (c: Config) with_identity(id: identity.Identity): Config {
-  return Config { ...c, identity: Some(id) };
+  Config { ...c, identity: Some(id) }
 }
 
 pub function (c: Config) with_revocation(p: ocsp.Policy): Config {
-  return Config { ...c, revocation: p };
+  Config { ...c, revocation: p }
 }
 ```
 
@@ -198,7 +198,7 @@ pub function start(config: Config, entropy: [u8], now: time.Timestamp): Result[S
 }
 
 pub function entropy(config: Config): i32 {
-  return handshake.client_entropy(__hello(config));
+  handshake.client_entropy(__hello(config))
 }
 
 function __hello(config: Config): handshake.ClientConfig {
@@ -212,7 +212,7 @@ function __hello(config: Config): handshake.ClientConfig {
     },
     None => {}
   }
-  return hc;
+  hc
 }
 ```
 
@@ -237,7 +237,7 @@ pub function offered_for(t: Ticket, server_name: string, now: time.Timestamp, ro
   if resume.is_some() && verify_peer && verify.server(t.verified_chain, roots, server_name, now).is_err() {
     return None;
   }
-  return resume;
+  resume
 }
 
 // Check ticket metadata only. Use offered_for to apply the current trust policy.
@@ -290,7 +290,7 @@ pub function (s: Session) read(input: [u8], now: time.Timestamp): Result[Step, t
     keys = keys.then(next.rekeyed);
     at = end;
   }
-  return Ok(Step { session: Session { ...session, held: __bytes_owned(buf[at:buf.len()]) }, output: output, data: data, closed: closed, tickets: tickets, rekeyed: keys });
+  Ok(Step { session: Session { ...session, held: __bytes_owned(buf[at:buf.len()]) }, output: output, data: data, closed: closed, tickets: tickets, rekeyed: keys })
 }
 ```
 
@@ -316,17 +316,17 @@ function __record(s: Session, record: [u8], now: time.Timestamp): Result[Step, t
 <<10 pub function (s: Session) write(data: [u8]): Result[Step, tls.TlsError]>>=
 pub function (s: Session) write(data: [u8]): Result[Step, tls.TlsError] {
   let step = __step(s.client.write(data))?;
-  return Ok(Step { session: Session { ...s, client: step.client }, output: step.output, data: [], closed: false, tickets: [], rekeyed: __no_keys() });
+  Ok(Step { session: Session { ...s, client: step.client }, output: step.output, data: [], closed: false, tickets: [], rekeyed: __no_keys() })
 }
 
 pub function (s: Session) close(): Result[Step, tls.TlsError] {
   let step = __step(s.client.close())?;
-  return Ok(Step { session: Session { ...s, client: step.client }, output: step.output, data: [], closed: false, tickets: [], rekeyed: __no_keys() });
+  Ok(Step { session: Session { ...s, client: step.client }, output: step.output, data: [], closed: false, tickets: [], rekeyed: __no_keys() })
 }
 
 pub function (s: Session) update_keys(request: bool): Result[Step, tls.TlsError] {
   let step = __step(s.client.update_keys(request))?;
-  return Ok(Step { session: Session { ...s, client: step.client }, output: step.output, data: [], closed: false, tickets: [], rekeyed: handshake.rekeyed(step.client.cipher_suite(), step.events) });
+  Ok(Step { session: Session { ...s, client: step.client }, output: step.output, data: [], closed: false, tickets: [], rekeyed: handshake.rekeyed(step.client.cipher_suite(), step.events) })
 }
 ```
 
@@ -351,34 +351,34 @@ pub function (s: Session) offload(): Option[Offloaded] {
     },
     None => {}
   }
-  return None;
+  None
 }
 
 pub(package) function (s: Session) has_pending_record_bytes(): bool {
-  return s.held.len() > 0;
+  s.held.len() > 0
 }
 
 pub function (s: Session) connected(): bool {
-  return s.client.connected();
+  s.client.connected()
 }
 
 pub function (s: Session) offloaded(): bool {
-  return s.client.offloaded();
+  s.client.offloaded()
 }
 
 pub function (s: Session) alpn(): string {
-  return s.client.alpn();
+  s.client.alpn()
 }
 
 pub function (s: Session) resumed(): bool {
-  return s.client.resumed();
+  s.client.resumed()
 }
 
 pub function (s: Session) save(): Result[u8[], tls.TlsError] {
   let c = __handshake_ok(s.client.save())?;
   let n = c.len();
   let out = [(n >> 24 & 255) as u8, (n >> 16 & 255) as u8, (n >> 8 & 255) as u8, (n & 255) as u8];
-  return Ok(out.concat(c).concat(s.held));
+  Ok(out.concat(c).concat(s.held))
 }
 
 pub function restore(saved: [u8]): Result[Session, tls.TlsError] {
@@ -463,11 +463,11 @@ function __judged(s: Session, first: handshake.ClientStep, now: time.Timestamp):
     }
     i += 1;
   }
-  return Ok(Step { session: Session { ...s, client: c }, output: output, data: data, closed: closed, tickets: tickets, rekeyed: handshake.rekeyed(c.cipher_suite(), events) });
+  Ok(Step { session: Session { ...s, client: c }, output: output, data: data, closed: closed, tickets: tickets, rekeyed: handshake.rekeyed(c.cipher_suite(), events) })
 }
 
 function __no_keys(): handshake.KernelKeys {
-  return handshake.KernelKeys { transmit: [], receive: [] };
+  handshake.KernelKeys { transmit: [], receive: [] }
 }
 
 function __kept(own tickets: Ticket[], s: Session, c: handshake.Client, t: message.NewSessionTicket, now: time.Timestamp): Ticket[] {
@@ -486,7 +486,7 @@ function __ticket_seconds(lifetime: i64): i64 {
   if lifetime > 604800 as i64 {
     return 604800 as i64;
   }
-  return lifetime;
+  lifetime
 }
 
 function __max_early(t: message.NewSessionTicket): u32 {
@@ -544,7 +544,7 @@ function __answered(s: Session, c: handshake.Client, e: handshake.Event, now: ti
     },
     _ => {}
   }
-  return Ok(handshake.ClientStep { client: c, output: [], data: [], events: [] });
+  Ok(handshake.ClientStep { client: c, output: [], data: [], events: [] })
 }
 
 function __signature(s: Session, c: handshake.Client, sg: handshake.Signing): Result[handshake.ClientStep, tls.Failure] {
@@ -639,7 +639,7 @@ function __refusal(e: tls.TlsError): handshake.HandshakeError {
     }
     return handshake.BadCertificateStatus;
   }
-  return handshake.BadCertificate;
+  handshake.BadCertificate
 }
 
 // The leaf certificate of the chain. A session without verification parses
@@ -701,7 +701,7 @@ pub function connect(host: string, port: i32, config: Config, timeout: time.Dura
 }
 
 pub function over(own sock: Socket, config: Config, timeout: time.Duration): Result[Connection, tls.TlsError] {
-  return __handshake_by(sock, config, monotonic_ns() + timeout.as_nanos());
+  __handshake_by(sock, config, monotonic_ns() + timeout.as_nanos())
 }
 ```
 
@@ -749,7 +749,7 @@ function __handshake_on(sock: Socket, config: Config, deadline: i64): Result[Sho
     pending = step.data;
     ended = step.closed;
   }
-  return Ok(Shook { session: s, tickets: tickets, pending: pending, ended: ended });
+  Ok(Shook { session: s, tickets: tickets, pending: pending, ended: ended })
 }
 
 // A connection keeps the newest MAX_TICKETS tickets, so a server that sends
@@ -761,7 +761,7 @@ pub function more_tickets(own a: Ticket[], b: Ticket[]): Ticket[] {
   if a.len() <= MAX_TICKETS {
     return a;
   }
-  return a.drop(a.len() - MAX_TICKETS);
+  a.drop(a.len() - MAX_TICKETS)
 }
 
 pub const MAX_TICKETS: i32 = 8;
@@ -781,7 +781,7 @@ pub function (c: Connection) write(data: [u8]): Result[Connection, tls.TlsError]
   }
   let step = c.session.write(data)?;
   __send_fd(c.sock, step.output)?;
-  return Ok(Connection { ...c, session: step.session });
+  Ok(Connection { ...c, session: step.session })
 }
 
 pub function (c: Connection) offload(): Result[Connection, tls.TlsError] {
@@ -801,11 +801,11 @@ pub function (c: Connection) offload(): Result[Connection, tls.TlsError] {
       }
     }
   }
-  return Ok(c);
+  Ok(c)
 }
 
 pub function (c: Connection) offloaded(): bool {
-  return c.session.offloaded();
+  c.session.offloaded()
 }
 
 pub function (c: Connection) update_keys(request: bool): Result[Connection, tls.TlsError] {
@@ -820,7 +820,7 @@ pub function (c: Connection) update_keys(request: bool): Result[Connection, tls.
     c.open.set(false);
     return Err(tls.KeysRefused(-r));
   }
-  return Ok(Connection { ...c, session: step.session });
+  Ok(Connection { ...c, session: step.session })
 }
 
 pub function (c: Connection) read(wait: time.Duration): Result[Received, tls.TlsError] {
@@ -834,7 +834,7 @@ pub function (c: Connection) read(wait: time.Duration): Result[Received, tls.Tls
   if c.session.offloaded() {
     return __read_kernel(c, deadline);
   }
-  return __read_until(c, deadline);
+  __read_until(c, deadline)
 }
 
 function __read_until(c: Connection, deadline: i64): Result[Received, tls.TlsError] {
@@ -868,7 +868,7 @@ function __read_until(c: Connection, deadline: i64): Result[Received, tls.TlsErr
 ```fern
 <<19 function __received(c: Connection, s: Session, data: u8[], ended: bool): Received>>=
 function __received(c: Connection, s: Session, data: u8[], ended: bool): Received {
-  return Received { conn: Connection { ...c, session: s, ended: ended }, data: data, ended: ended };
+  Received { conn: Connection { ...c, session: s, ended: ended }, data: data, ended: ended }
 }
 
 function __read_kernel(c: Connection, deadline: i64): Result[Received, tls.TlsError] {
@@ -935,14 +935,14 @@ function __kernel_failed(c: Connection, errno: i32): tls.TlsError {
   }
   __shut(c);
   c.open.set(false);
-  return err;
+  err
 }
 
 function __stream_ended(c: Connection, s: Session): Result[Received, tls.TlsError] {
   if s.held.len() > 0 {
     return Err(tls.RecordCut);
   }
-  return Err(tls.Truncated);
+  Err(tls.Truncated)
 }
 
 function __exchange(c: Connection, s: Session, input: [u8]): Result[Step, tls.TlsError] {
@@ -983,7 +983,7 @@ function __send_out(sock: Socket, s: Session, out: [u8]): Result[(), tls.TlsErro
   if r < 0 {
     return Err(tls.NetFailed(net.error_from_host(-r)));
   }
-  return Ok(());
+  Ok(())
 }
 ```
 
@@ -1002,7 +1002,7 @@ pub function (c: Connection) close(): Result[(), tls.TlsError] {
   if r < 0 {
     return Err(tls.NetFailed(net.error_from_host(-r)));
   }
-  return Ok(());
+  Ok(())
 }
 
 // finish closes a connection when the peer must get each byte that was
@@ -1028,7 +1028,7 @@ pub function (c: Connection) finish(wait: time.Duration): Result[(), tls.TlsErro
   if r < 0 {
     return Err(tls.NetFailed(net.error_from_host(-r)));
   }
-  return Ok(());
+  Ok(())
 }
 
 function __shut(c: Connection): i32 {
@@ -1039,7 +1039,7 @@ function __shut(c: Connection): i32 {
 
 function __close_notify(c: Connection): Result[(), tls.TlsError] {
   let step = c.session.close()?;
-  return __send_out(c.sock, c.session, step.output);
+  __send_out(c.sock, c.session, step.output)
 }
 ```
 
@@ -1059,7 +1059,7 @@ function __send_fd(sock: Socket, data: [u8]): Result[(), tls.TlsError] {
     }
     at += n;
   }
-  return Ok(());
+  Ok(())
 }
 
 function __await(sock: Socket, deadline: i64): Result[Option[u8[]], tls.TlsError] {
@@ -1067,7 +1067,7 @@ function __await(sock: Socket, deadline: i64): Result[Option[u8[]], tls.TlsError
   if left <= 0 {
     return Ok(None);
   }
-  return __recv_fd(sock, time.duration_nanos(left));
+  __recv_fd(sock, time.duration_nanos(left))
 }
 
 function __recv_fd(sock: Socket, wait: time.Duration): Result[Option[u8[]], tls.TlsError] {

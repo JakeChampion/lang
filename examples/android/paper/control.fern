@@ -204,34 +204,34 @@ pub struct App {
 }
 
 function no_press(): Press {
-  return Press { active: false, x0: 0.0, y0: 0.0, x: 0.0, y: 0.0, at: 0i64, moved: false, fired: false, group: "", scroll0: 0, samples: [] };
+  Press { active: false, x0: 0.0, y0: 0.0, x: 0.0, y: 0.0, at: 0i64, moved: false, fired: false, group: "", scroll0: 0, samples: [] }
 }
 
 function no_fling(): Fling {
-  return Fling { group: "", f: motion.no_fling() };
+  Fling { group: "", f: motion.no_fling() }
 }
 
 function no_stopping(): Stopping {
-  return Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0, seq: 0, asked: false };
+  Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0, seq: 0, asked: false }
 }
 
 function no_slide(): Slide {
-  return Slide { active: false, opening: false, t0: 0i64 };
+  Slide { active: false, opening: false, t0: 0i64 }
 }
 
 function path(s: App, name: string): string {
-  return s.dir + "/" + name;
+  s.dir + "/" + name
 }
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string, fonts: face.Fonts): App {
   let settings = paper.parse_settings(dev.read(dir + "/" + SETTINGS_FILE));
   let held = paper.parse_held(dev.read(dir + "/" + HELD_FILE));
-  return load_weather(App { dev: dev, dir: dir, fonts: fonts, window: 0 as usize, w: 0, h: 0, d: 2.0, top: 0, bottom: 0, painter: painter.new(fonts), wall: draw.offscreen(0, 0), slide: no_slide(), stopping: no_stopping(), frame_ns: 0i64, frames: trace.frames(), drawn_ns: 0i64, overlay: false, settings: settings, installed: [], apps: [], held: held, layer: ui.HOME, query: "", typing: false, list_scroll: 0, fav_scroll: 0, sheet: None, sheet_kind: "", sheet_key: "", pick_keys: [], pause_key: "", pause_at: 0i64, press: no_press(), fling: no_fling(), weather: None, weather_at: 0i64, job: None, wall_job: None, wall_for: 0, note: "", note_until: 0i64, shown: false, minute: -1i64, nodes: [], dirty: true, bars_set: false });
+  load_weather(App { dev: dev, dir: dir, fonts: fonts, window: 0 as usize, w: 0, h: 0, d: 2.0, top: 0, bottom: 0, painter: painter.new(fonts), wall: draw.offscreen(0, 0), slide: no_slide(), stopping: no_stopping(), frame_ns: 0i64, frames: trace.frames(), drawn_ns: 0i64, overlay: false, settings: settings, installed: [], apps: [], held: held, layer: ui.HOME, query: "", typing: false, list_scroll: 0, fav_scroll: 0, sheet: None, sheet_kind: "", sheet_key: "", pick_keys: [], pause_key: "", pause_at: 0i64, press: no_press(), fling: no_fling(), weather: None, weather_at: 0i64, job: None, wall_job: None, wall_for: 0, note: "", note_until: 0i64, shown: false, minute: -1i64, nodes: [], dirty: true, bars_set: false })
 }
 
 pub function with_density(own s: App, dpi: i32): App {
-  return App { ...s, d: dpi as f64 / 160.0 };
+  App { ...s, d: dpi as f64 / 160.0 }
 }
 
 function load_weather(own s: App): App {
@@ -241,28 +241,28 @@ function load_weather(own s: App): App {
     return s;
   }
   let at = paper.digits(f[0]);
-  return App { ...s, weather: paper.parse_weather(f[1]), weather_at: at };
+  App { ...s, weather: paper.parse_weather(f[1]), weather_at: at }
 }
 
 function save(own s: App): App {
   s.dev.write(path(s, SETTINGS_FILE), paper.format_settings(s.settings));
-  return s;
+  s
 }
 
 function set(own s: App, settings: paper.Settings): App {
-  return save(App { ...s, settings: settings, apps: paper.named(s.installed, settings), dirty: true });
+  save(App { ...s, settings: settings, apps: paper.named(s.installed, settings), dirty: true })
 }
 
 function metrics(s: App): ui.Metrics {
-  return ui.Metrics { w: s.w, h: s.h, d: s.d, top: s.top, bottom: s.bottom, pal: ui.palette() };
+  ui.Metrics { w: s.w, h: s.h, d: s.d, top: s.top, bottom: s.bottom, pal: ui.palette() }
 }
 
 function now_ms(s: App): i64 {
-  return s.dev.mono_ms();
+  s.dev.mono_ms()
 }
 
 function show_note(own s: App, text: string): App {
-  return App { ...s, note: text, note_until: now_ms(s) + 2500i64, dirty: true };
+  App { ...s, note: text, note_until: now_ms(s) + 2500i64, dirty: true }
 }
 
 // --- apps
@@ -274,7 +274,7 @@ function reload_apps(own s: App, force: bool): App {
     return s;
   }
   let installed = s.dev.apps();
-  return App { ...s, installed: installed, apps: paper.named(installed, s.settings), dirty: true };
+  App { ...s, installed: installed, apps: paper.named(installed, s.settings), dirty: true }
 }
 
 function same_keys(apps: paper.Entry[], keys: string[]): bool {
@@ -286,7 +286,7 @@ function same_keys(apps: paper.Entry[], keys: string[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function favourites(s: App): paper.Entry[] {
@@ -296,11 +296,11 @@ function favourites(s: App): paper.Entry[] {
       out = out.append(a);
     }
   }
-  return out;
+  out
 }
 
 function results(s: App): paper.Entry[] {
-  return paper.search(s.apps, s.query, s.settings);
+  paper.search(s.apps, s.query, s.settings)
 }
 
 // The keys to show dimmed in the app list: the hidden apps, and the blocked
@@ -313,7 +313,7 @@ function dimmed(s: App): string[] {
       out = out.append(b.key).append("blocked:" + b.key);
     }
   }
-  return out;
+  out
 }
 
 // Opens app `key`, from the rectangle of its label when there is one. A
@@ -331,7 +331,7 @@ function open_app(own s: App, key: string, n: Option[scene.Node]): App {
     s.dev.hide_field();
     return App { ...s, layer: ui.PAUSE, pause_key: key, pause_at: now_ms(s), typing: false, sheet: None, dirty: true };
   }
-  return launch(s, a, n);
+  launch(s, a, n)
 }
 
 function launch(own s: App, a: paper.Entry, n: Option[scene.Node]): App {
@@ -349,7 +349,7 @@ function launch(own s: App, a: paper.Entry, n: Option[scene.Node]): App {
   if s.typing {
     s.dev.hide_field();
   }
-  return App { ...s, typing: false, dirty: true };
+  App { ...s, typing: false, dirty: true }
 }
 
 // --- layers
@@ -359,12 +359,12 @@ function home(own s: App): App {
   if s.typing {
     s.dev.hide_field();
   }
-  return App { ...s, layer: ui.HOME, sheet: None, typing: false, query: "", list_scroll: 0, slide: no_slide(), press: no_press(), fling: no_fling(), dirty: true };
+  App { ...s, layer: ui.HOME, sheet: None, typing: false, query: "", list_scroll: 0, slide: no_slide(), press: no_press(), fling: no_fling(), dirty: true }
 }
 
 function open_drawer(own s: App): App {
   s.dev.show_field("", android.ACTION_GO);
-  return App { ...s, layer: ui.DRAWER, query: "", typing: true, list_scroll: 0, slide: Slide { active: true, opening: true, t0: 0i64 }, fling: no_fling(), dirty: true };
+  App { ...s, layer: ui.DRAWER, query: "", typing: true, list_scroll: 0, slide: Slide { active: true, opening: true, t0: 0i64 }, fling: no_fling(), dirty: true }
 }
 
 // The app list slides out, then the home screen shows. The list keeps its
@@ -373,7 +373,7 @@ function close_drawer(own s: App): App {
   if s.typing {
     s.dev.hide_field();
   }
-  return App { ...s, slide: Slide { active: true, opening: false, t0: 0i64 }, fling: no_fling(), dirty: true };
+  App { ...s, slide: Slide { active: true, opening: false, t0: 0i64 }, fling: no_fling(), dirty: true }
 }
 
 function close_sheet(own s: App): App {
@@ -381,7 +381,7 @@ function close_sheet(own s: App): App {
     s.dev.hide_field();
     return App { ...s, sheet: None, typing: false, dirty: true };
   }
-  return App { ...s, sheet: None, dirty: true };
+  App { ...s, sheet: None, dirty: true }
 }
 
 // Goes back one step: the sheet, the pause, then the app list.
@@ -395,21 +395,21 @@ function back(own s: App): App {
   if s.layer != ui.HOME {
     return home(s);
   }
-  return s;
+  s
 }
 
 // --- sheets
 
 function row(text: string, act: string): ui.Row {
-  return ui.Row { text: text, sub: "", check: -1, act: act };
+  ui.Row { text: text, sub: "", check: -1, act: act }
 }
 
 function show_sheet(own s: App, kind: string, key: string, sh: ui.Sheet): App {
-  return App { ...s, sheet: Some(sh), sheet_kind: kind, sheet_key: key, press: no_press(), dirty: true };
+  App { ...s, sheet: Some(sh), sheet_kind: kind, sheet_key: key, press: no_press(), dirty: true }
 }
 
 function sheet_of(title: string, rows: ui.Row[], buttons: ui.Row[]): ui.Sheet {
-  return ui.Sheet { title: title, rows: rows, buttons: buttons, field: false, text: "", hint: "", scroll: 0 };
+  ui.Sheet { title: title, rows: rows, buttons: buttons, field: false, text: "", hint: "", scroll: 0 }
 }
 
 function app_menu(own s: App, key: string, on_home: bool): App {
@@ -447,14 +447,14 @@ function app_menu(own s: App, key: string, on_home: bool): App {
     }
   }
   rows = rows.append(row("App info", "info")).append(row("Uninstall", "uninstall"));
-  return show_sheet(s, "app", key, sheet_of(a.label, rows, []));
+  show_sheet(s, "app", key, sheet_of(a.label, rows, []))
 }
 
 function on_off(on: bool): string {
   if on {
     return "on";
   }
-  return "off";
+  "off"
 }
 
 function settings_menu(own s: App): App {
@@ -485,7 +485,7 @@ function settings_menu(own s: App): App {
   }
   rows = rows.append(row("Rotate with the phone: " + on_off(st.rotate), "rotate")).append(row("Force stop other apps", "stop-all")).append(row("Apps to keep running (" + st.keep.len().to_string() + ")", "pick-keep"));
   rows = rows.append(row("Make Paper the home app", "home-settings"));
-  return show_sheet(s, "settings", "", sheet_of("Paper", rows, []));
+  show_sheet(s, "settings", "", sheet_of("Paper", rows, []))
 }
 
 function app_list_sheet(own s: App, kind: string, title: string, keys: string[], prefix: string): App {
@@ -495,7 +495,7 @@ function app_list_sheet(own s: App, kind: string, title: string, keys: string[],
       rows = rows.append(row(a.label, prefix + k));
     }
   }
-  return show_sheet(s, kind, "", sheet_of(title, rows, []));
+  show_sheet(s, kind, "", sheet_of(title, rows, []))
 }
 
 // A list of every app (or each package once, with `packages`) with a check
@@ -518,7 +518,7 @@ function pick_sheet(own s: App, kind: string, title: string, chosen: string[], p
     }
   }
   let sh = sheet_of(title, rows, [row("Cancel", "cancel"), row("Done", "done")]);
-  return App { ...show_sheet(s, kind, "", sh), pick_keys: keys };
+  App { ...show_sheet(s, kind, "", sh), pick_keys: keys }
 }
 
 function rename_sheet(own s: App, key: string): App {
@@ -531,7 +531,7 @@ function rename_sheet(own s: App, key: string): App {
   }
   let sh = ui.Sheet { title: "Rename " + a.original, rows: [], buttons: buttons, field: true, text: a.label, hint: a.original, scroll: 0 };
   s.dev.show_field(a.label, android.ACTION_DONE);
-  return App { ...show_sheet(s, "rename", key, sh), typing: true };
+  App { ...show_sheet(s, "rename", key, sh), typing: true }
 }
 
 function held_sheet(own s: App): App {
@@ -542,7 +542,7 @@ function held_sheet(own s: App): App {
     let stamp = paper.time_text(h.posted + offset as i64, s.dev.is_24h());
     rows = rows.append(ui.Row { text: h.app + " · " + stamp + "\n" + paper.held_body(h), sub: "", check: -1, act: "held:" + i.to_string() });
   }
-  return show_sheet(s, "held", "", sheet_of("Held notifications", rows, [row("Clear all", "clear"), row("Close", "cancel")]));
+  show_sheet(s, "held", "", sheet_of("Held notifications", rows, [row("Clear all", "clear"), row("Close", "cancel")]))
 }
 
 function block_sheet(own s: App, key: string): App {
@@ -550,7 +550,7 @@ function block_sheet(own s: App, key: string): App {
     return s;
   };
   let rows = [row("15 minutes", "for:15"), row("1 hour", "for:60"), row("4 hours", "for:240"), row("Rest of today", "for:day")];
-  return show_sheet(s, "block", key, sheet_of("Block " + a.label + " for", rows, []));
+  show_sheet(s, "block", key, sheet_of("Block " + a.label + " for", rows, []))
 }
 
 function music_sheet(own s: App): App {
@@ -562,11 +562,11 @@ function music_sheet(own s: App): App {
       seen = seen.append(a.pkg);
     }
   }
-  return show_sheet(s, "music", "", sheet_of("Music button opens", rows, []));
+  show_sheet(s, "music", "", sheet_of("Music button opens", rows, []))
 }
 
 function suffix(a: string, prefix: string): string {
-  return a.split_at(prefix.len()).1;
+  a.split_at(prefix.len()).1
 }
 
 // Runs the action `a` of a row or a button of the sheet.
@@ -674,7 +674,7 @@ function sheet_act(own s: App, a: string): App {
   if kind == "pick-home" || kind == "pick-allow" || kind == "pick-keep" {
     return pick_act(s, a);
   }
-  return s;
+  s
 }
 
 function settings_act(own s: App, a: string): App {
@@ -752,7 +752,7 @@ function settings_act(own s: App, a: string): App {
   if a == "home-settings" {
     let opened = s.dev.open("home-settings", "");
   }
-  return s;
+  s
 }
 
 function pick_act(own s: App, a: string): App {
@@ -800,7 +800,7 @@ function pick_act(own s: App, a: string): App {
       favs = favs.append(k);
     }
   }
-  return set(close_sheet(s), paper.Settings { ...st, favourites: favs });
+  set(close_sheet(s), paper.Settings { ...st, favourites: favs })
 }
 
 // --- force stop
@@ -816,7 +816,7 @@ function stop_all(own s: App): App {
   if queue.len() == 0 {
     return show_note(s, "No apps to stop");
   }
-  return stop_page(App { ...s, stopping: Stopping { ...no_stopping(), queue: queue } });
+  stop_page(App { ...s, stopping: Stopping { ...no_stopping(), queue: queue } })
 }
 
 // Opens the App info page of the first package of the run. With no package
@@ -834,12 +834,12 @@ function stop_page(own s: App): App {
   if !s.dev.open("stop-info", st.queue[0]) {
     return stop_next(s);
   }
-  return App { ...s, stopping: Stopping { ...st, step: STEP_FORCE, until: now_ms(s) + STOP_PAGE_MS, off_since: 0i64, asked: false } };
+  App { ...s, stopping: Stopping { ...st, step: STEP_FORCE, until: now_ms(s) + STOP_PAGE_MS, off_since: 0i64, asked: false } }
 }
 
 function stop_next(own s: App): App {
   let st = s.stopping;
-  return stop_page(App { ...s, stopping: Stopping { ...st, queue: st.queue.drop(1) } });
+  stop_page(App { ...s, stopping: Stopping { ...st, queue: st.queue.drop(1) } })
 }
 
 // Ends the run where it is, with the settings app left as it shows.
@@ -847,7 +847,7 @@ function stop_cancel(own s: App): App {
   if s.stopping.queue.len() == 0 {
     return s;
   }
-  return show_note(App { ...s, stopping: no_stopping() }, "Stopped the run");
+  show_note(App { ...s, stopping: no_stopping() }, "Stopped the run")
 }
 
 // One look at the settings app for the package in work. A step that gets no
@@ -871,7 +871,7 @@ function stop_tick(own s: App, now: i64): App {
     return s;
   }
   s.dev.stop_ask(st.queue[0], if st.step == STEP_FORCE { "force" } else { "ok" }, st.seq + 1);
-  return App { ...s, stopping: Stopping { ...st, seq: st.seq + 1, asked: true } };
+  App { ...s, stopping: Stopping { ...st, seq: st.seq + 1, asked: true } }
 }
 
 // The answer `answer` of the UI thread to a request of the run. An answer
@@ -901,18 +901,18 @@ function stop_answer(own s: App, answer: i32, now: i64): App {
   if r == PRESS_OFF && st.off_since == 0i64 {
     next = Stopping { ...next, off_since: now };
   }
-  return App { ...s, stopping: next };
+  App { ...s, stopping: next }
 }
 
 // --- held notifications
 
 function held_changed(own s: App, items: paper.Held[]): App {
   s.dev.write(path(s, HELD_FILE), paper.format_held(items));
-  return App { ...s, held: items, dirty: true };
+  App { ...s, held: items, dirty: true }
 }
 
 function reload_held(own s: App): App {
-  return App { ...s, held: paper.parse_held(s.dev.read(path(s, HELD_FILE))), dirty: true };
+  App { ...s, held: paper.parse_held(s.dev.read(path(s, HELD_FILE))), dirty: true }
 }
 
 // --- actions of a tap and a long press
@@ -970,7 +970,7 @@ function act(own s: App, a: string, n: scene.Node): App {
     }
     return s;
   }
-  return s;
+  s
 }
 
 function open_music(own s: App, n: scene.Node): App {
@@ -980,7 +980,7 @@ function open_music(own s: App, n: scene.Node): App {
   if !s.dev.open("music", "") {
     return music_sheet(s);
   }
-  return s;
+  s
 }
 
 // --- touches
@@ -989,7 +989,7 @@ function abs_f(v: f32): f32 {
   if v < 0.0 {
     return 0.0 - v;
   }
-  return v;
+  v
 }
 
 function clamp(v: i32, lo: i32, hi: i32): i32 {
@@ -999,7 +999,7 @@ function clamp(v: i32, lo: i32, hi: i32): i32 {
   if v > hi {
     return hi;
   }
-  return v;
+  v
 }
 
 function scroll_of(s: App, group: string): i32 {
@@ -1014,7 +1014,7 @@ function scroll_of(s: App, group: string): i32 {
       return sh.scroll;
     }
   }
-  return 0;
+  0
 }
 
 function scroll_limit(s: App, group: string): i32 {
@@ -1030,7 +1030,7 @@ function scroll_limit(s: App, group: string): i32 {
       return ui.sheet_scroll_limit(m, s.fonts, sh);
     }
   }
-  return 0;
+  0
 }
 
 function with_scroll(s: App, group: string, v: i32): App {
@@ -1046,7 +1046,7 @@ function with_scroll(s: App, group: string, v: i32): App {
       return App { ...s, sheet: Some(ui.Sheet { ...sh, scroll: to }), dirty: true };
     }
   }
-  return s;
+  s
 }
 
 function touch(own s: App, action: i32, x: f32, y: f32): App {
@@ -1110,13 +1110,13 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
     };
     return act(t, n.tap.name, n);
   }
-  return swiped(t, p, x, y, motion.velocity(motion.track(p.samples, sample)));
+  swiped(t, p, x, y, motion.velocity(motion.track(p.samples, sample)))
 }
 
 // The app list at the first app of `letter`.
 function jump(own s: App, letter: string): App {
   let to = ui.letter_scroll(metrics(s), s.fonts, results(s), letter);
-  return App { ...s, list_scroll: to, fling: no_fling(), dirty: true };
+  App { ...s, list_scroll: to, fling: no_fling(), dirty: true }
 }
 
 // A press on the letter index goes to the letter at the height `y` as it
@@ -1127,12 +1127,12 @@ function index_drag(own s: App, y: i32): App {
       return jump(s, suffix(n.tap.name, "jump:"));
     }
   }
-  return s;
+  s
 }
 
 // A tap on no node: it ends typing in the app list.
 function tapped_empty(own s: App): App {
-  return s;
+  s
 }
 
 // The end of a drag: a flick keeps a list scrolling, and on the home screen
@@ -1167,7 +1167,7 @@ function swiped(own s: App, p: Press, x: f32, y: f32, v: f64): App {
       return App { ...s, fling: Fling { group: p.group, f: f }, dirty: true };
     }
   }
-  return s;
+  s
 }
 
 // A press that stays still for LONG_PRESS_MS runs the long action of its
@@ -1187,7 +1187,7 @@ function long_press(own s: App, now: i64): App {
   if t.layer == ui.HOME && t.sheet.is_none() {
     return settings_menu(t);
   }
-  return t;
+  t
 }
 
 // Moves a flung list to its place at the frame time `ns`. The fling starts
@@ -1209,7 +1209,7 @@ function fling_frame(own s: App, ns: i64): App {
   if done || stuck {
     return App { ...t, fling: no_fling() };
   }
-  return App { ...t, fling: Fling { group: fl.group, f: f } };
+  App { ...t, fling: Fling { group: fl.group, f: f } }
 }
 
 // The part of the slide of the app list that is done at `ns`, from 0 to 1.
@@ -1221,7 +1221,7 @@ function slide_part(s: App, ns: i64): f64 {
   if !s.slide.opening {
     length = CLOSE_MS;
   }
-  return (ns - s.slide.t0) as f64 / (length as f64 * 1.0e6);
+  (ns - s.slide.t0) as f64 / (length as f64 * 1.0e6)
 }
 
 // Advances the slide of the app list to `ns`. An open ends with the list
@@ -1239,7 +1239,7 @@ function slide_frame(own s: App, ns: i64): App {
   if s.slide.opening {
     return App { ...s, slide: no_slide(), dirty: true };
   }
-  return home(s);
+  home(s)
 }
 
 // --- accessibility
@@ -1253,7 +1253,7 @@ function accessed(own s: App, id: i32, action: i32): App {
   if action == android.ACCESS_LONG_CLICK && n.long.name.len() > 0 {
     return act(s, n.long.name, n);
   }
-  return act(s, n.tap.name, n);
+  act(s, n.tap.name, n)
 }
 
 // --- keys and typing
@@ -1272,14 +1272,14 @@ function key(own s: App, code: i32, action: i32): App {
   if code == 66 || code == 160 {
     return enter(s);
   }
-  return s;
+  s
 }
 
 function text_of(s: App): string {
   if let Some(sh) = s.sheet {
     return sh.text;
   }
-  return s.query;
+  s.query
 }
 
 function drop_last(q: string): string {
@@ -1290,12 +1290,12 @@ function drop_last(q: string): string {
   if cs.len() == 0 {
     return "";
   }
-  return cs.take(cs.len() - 1).join("");
+  cs.take(cs.len() - 1).join("")
 }
 
 // The app list takes no typing while it slides out.
 function takes_text(s: App): bool {
-  return s.typing && !(s.slide.active && !s.slide.opening);
+  s.typing && !(s.slide.active && !s.slide.opening)
 }
 
 function typed(own s: App, c: i32): App {
@@ -1303,14 +1303,14 @@ function typed(own s: App, c: i32): App {
     return s;
   }
   let text = text_of(s) + (c as char).to_string();
-  return keyed(s, text);
+  keyed(s, text)
 }
 
 // A key of a hardware keyboard changes the text, so the field of the
 // keyboard of the system gets the same text.
 function keyed(own s: App, text: string): App {
   s.dev.set_field(text);
-  return edit(s, text);
+  edit(s, text)
 }
 
 function edit(own s: App, text: string): App {
@@ -1328,7 +1328,7 @@ function edit(own s: App, text: string): App {
   if t.settings.auto_open && text.trim().len() > 0 && found.len() == 1 {
     return open_app(t, found[0].key, None);
   }
-  return t;
+  t
 }
 
 function enter(own s: App): App {
@@ -1348,13 +1348,13 @@ function enter(own s: App): App {
   if s.query.trim().len() > 0 {
     let opened = s.dev.open("search", s.query.trim());
   }
-  return s;
+  s
 }
 
 // --- weather
 
 function local_offset(s: App, unix_ms: i64): i32 {
-  return s.dev.utc_offset_ms(unix_ms);
+  s.dev.utc_offset_ms(unix_ms)
 }
 
 function weather_tap(own s: App): App {
@@ -1365,7 +1365,7 @@ function weather_tap(own s: App): App {
     s.dev.ask_location();
     return s;
   }
-  return refresh_weather(show_note(s, "Updating the weather"), true);
+  refresh_weather(show_note(s, "Updating the weather"), true)
 }
 
 function job_running(s: App): bool {
@@ -1391,7 +1391,7 @@ function refresh_weather(own s: App, force: bool): App {
     return s;
   };
   let url = paper.weather_url(loc.0, loc.1, paper.fahrenheit(s.settings, s.dev.country()));
-  return App { ...s, job: Some(s.dev.fetch(url)) };
+  App { ...s, job: Some(s.dev.fetch(url)) }
 }
 
 function poll_job[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[worker.Worker[T]], Option[T]) {
@@ -1423,7 +1423,7 @@ function poll_weather(own s: App): App {
   };
   let at = t.dev.wall_ms();
   t.dev.write(path(t, WEATHER_FILE), at.to_string() + "\t" + paper.flat(body));
-  return App { ...t, weather: Some(got), weather_at: at, dirty: true };
+  App { ...t, weather: Some(got), weather_at: at, dirty: true }
 }
 
 // --- the window and the timers
@@ -1441,7 +1441,7 @@ function started(own s: App): App {
     let next = paper.Settings { ...t.settings, asked_location: true };
     t = set(t, next);
   }
-  return refresh_weather(t, false);
+  refresh_weather(t, false)
 }
 
 // The app on the window `window`: the painter draws on it, with the
@@ -1455,7 +1455,7 @@ function placed(own s: App, window: usize): App {
   if w != s.w || h != s.h {
     p = painter.with_size(p, w, h);
   }
-  return wanted_wall(App { ...s, window: window, w: w, h: h, painter: p, dirty: true });
+  wanted_wall(App { ...s, window: window, w: w, h: h, painter: p, dirty: true })
 }
 
 // Starts a worker for the wallpaper at the width of the window, when the
@@ -1467,7 +1467,7 @@ function wanted_wall(own s: App): App {
     return s;
   }
   draw.release(s.wall);
-  return App { ...s, wall: draw.offscreen(0, 0), wall_job: Some(s.dev.wallpaper(s.w)), wall_for: s.w };
+  App { ...s, wall: draw.offscreen(0, 0), wall_job: Some(s.dev.wallpaper(s.w)), wall_for: s.w }
 }
 
 // Takes the wallpaper when its worker ends. A wallpaper for a
@@ -1482,7 +1482,7 @@ function poll_wall(own s: App): App {
     return wanted_wall(App { ...t, wall_for: 0 });
   }
   draw.release(t.wall);
-  return App { ...t, wall: ui.wallpaper_layer(img), dirty: true };
+  App { ...t, wall: ui.wallpaper_layer(img), dirty: true }
 }
 
 function event(own s: App, e: android.Event): App {
@@ -1570,12 +1570,12 @@ function timers(own s: App, now: i64): App {
   if t.layer == ui.BLOCKED && t.dev.wall_ms() >= t.pause_at {
     t = home(t);
   }
-  return t;
+  t
 }
 
 // Something moves on the screen, so each frame draws.
 function animating(s: App): bool {
-  return s.slide.active || s.fling.group.len() > 0 || s.layer == ui.PAUSE;
+  s.slide.active || s.fling.group.len() > 0 || s.layer == ui.PAUSE
 }
 
 function pause_view(s: App, ns: i64): ui.Pause {
@@ -1601,7 +1601,7 @@ function pause_view(s: App, ns: i64): ui.Pause {
   if phase > 1.0 {
     wave = 1.0 - motion.ease(phase - 1.0);
   }
-  return ui.Pause { title: "Take a breath.", lines: ["Do you need " + label, "right now?"], open: open, ready: ready, breath: 0.65 + 0.35 * wave };
+  ui.Pause { title: "Take a breath.", lines: ["Do you need " + label, "right now?"], open: open, ready: ready, breath: 0.65 + 0.35 * wave }
 }
 
 // What the screen shows at the frame time `ns`.
@@ -1612,7 +1612,7 @@ pub function view(s: App, ns: i64): ui.View {
   if s.weather.is_none() && s.dev.has_location() {
     weather_note = "Loading…";
   }
-  return ui.View { m: metrics(s), layer: s.layer, date: paper.date_text(local), time: paper.time_text(local, s.dev.is_24h()), weather: s.weather, weather_note: weather_note, favourites: favourites(s), fav_scroll: s.fav_scroll, held: s.held.len(), hint: s.installed.len() > 0, query: s.query, typing: s.typing, results: results(s), dim: dimmed(s), list_scroll: s.list_scroll, sheet: s.sheet, pause: pause_view(s, ns), note: s.note, wall: s.wall, system_wall: s.settings.system_wallpaper, show_weather: s.settings.weather, show_music: s.settings.music_button };
+  ui.View { m: metrics(s), layer: s.layer, date: paper.date_text(local), time: paper.time_text(local, s.dev.is_24h()), weather: s.weather, weather_note: weather_note, favourites: favourites(s), fav_scroll: s.fav_scroll, held: s.held.len(), hint: s.installed.len() > 0, query: s.query, typing: s.typing, results: results(s), dim: dimmed(s), list_scroll: s.list_scroll, sheet: s.sheet, pause: pause_view(s, ns), note: s.note, wall: s.wall, system_wall: s.settings.system_wallpaper, show_weather: s.settings.weather, show_music: s.settings.music_button }
 }
 
 // Set light icons on the system bars when the app starts.
@@ -1621,7 +1621,7 @@ function sync_bars(own s: App): App {
     return s;
   }
   s.dev.bars();
-  return App { ...s, bars_set: true };
+  App { ...s, bars_set: true }
 }
 
 // Draws the frame at the time `ns`. While the app list slides, the frame is
@@ -1655,7 +1655,7 @@ function draw_frame(own s: App, ns: i64): App {
   if !s.slide.active {
     s.dev.access(scene.access_items(shown));
   }
-  return App { ...s, painter: p, nodes: shown, dirty: false };
+  App { ...s, painter: p, nodes: shown, dirty: false }
 }
 
 // The passes with the frame overlay over them, when it shows: a bar for
@@ -1682,13 +1682,13 @@ function with_overlay(s: App, passes: scene.Pass[]): scene.Pass[] {
     }
     nodes = nodes.append(scene.Node { ...scene.node(b.x, top + b.y, b.w, b.h, scene.Fill(color, 0)), clip1: s.h });
   }
-  return passes.append(scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 });
+  passes.append(scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 })
 }
 
 // Draws at once: the window needs its pixels before the call returns.
 function draw_now(own s: App): App {
   let ns = now_ms(s) * 1000000i64;
-  return draw_frame(s, ns);
+  draw_frame(s, ns)
 }
 
 // The frame at the vsync `ns`: the animations move to that time, and the
@@ -1704,7 +1704,7 @@ function frame(own s: App, ns: i64): App {
   if u.overlay && u.drawn_ns > 0i64 && gap < 200000000i64 {
     u = App { ...u, frames: trace.record(u.frames, gap) };
   }
-  return App { ...u, drawn_ns: ns };
+  App { ...u, drawn_ns: ns }
 }
 
 // The state after event `e`: the app handles it, runs its timers and polls
@@ -1717,7 +1717,7 @@ pub function step(own s: App, e: android.Event): App {
   if t.window != 0 as usize && (t.dirty || animating(t)) {
     t.dev.request_frame();
   }
-  return t;
+  t
 }
 
 // The milliseconds to wait for the next event before a Tick. The frames of
@@ -1751,7 +1751,7 @@ pub function timeout(s: App, now: i64): i32 {
       wait = b;
     }
   }
-  return clamp(wait, 1, 60050);
+  clamp(wait, 1, 60050)
 }
 
 // The time between two Ticks while another app shows: the clock does not

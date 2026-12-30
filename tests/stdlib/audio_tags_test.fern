@@ -15,7 +15,7 @@ function bytes_of(s: string): u8[] {
   for i in 0..s.len() {
     out = out.append(s[i]);
   }
-  return out;
+  out
 }
 
 function joined(parts: u8[][]): u8[] {
@@ -25,25 +25,25 @@ function joined(parts: u8[][]): u8[] {
       out = out.append(b);
     }
   }
-  return out;
+  out
 }
 
 // A size of ID3v2: 7 bits in each of 4 bytes.
 function syncsafe(n: i32): u8[] {
-  return [(n >> 21 & 127) as u8, (n >> 14 & 127) as u8, (n >> 7 & 127) as u8, (n & 127) as u8];
+  [(n >> 21 & 127) as u8, (n >> 14 & 127) as u8, (n >> 7 & 127) as u8, (n & 127) as u8]
 }
 
 function show(t: tags.Tags): string {
-  return t.title + "|" + t.artist + "|" + t.album + "|" + t.album_artist + "|" + t.track.to_string() + "|" + t.year.to_string();
+  t.title + "|" + t.artist + "|" + t.album + "|" + t.album_artist + "|" + t.track.to_string() + "|" + t.year.to_string()
 }
 
 // An ID3v2.3 text frame with the encoding byte `kind`.
 function frame3(id: string, kind: u8, text: u8[]): u8[] {
-  return joined([bytes_of(id), wire.put_be([], (text.len() + 1) as u64, 4), [0u8, 0u8, kind], text]);
+  joined([bytes_of(id), wire.put_be([], (text.len() + 1) as u64, 4), [0u8, 0u8, kind], text])
 }
 
 function id3(version: u8, flags: u8, frames: u8[]): u8[] {
-  return joined([bytes_of("ID3"), [version, 0u8, flags], syncsafe(frames.len()), frames]);
+  joined([bytes_of("ID3"), [version, 0u8, flags], syncsafe(frames.len()), frames])
 }
 
 function utf16le(s: string): u8[] {
@@ -51,7 +51,7 @@ function utf16le(s: string): u8[] {
   for i in 0..s.len() {
     out = out.append(s[i]).append(0u8);
   }
-  return out;
+  out
 }
 
 function test_id3v23(): test.TestOutcome {
@@ -60,7 +60,7 @@ function test_id3v23(): test.TestOutcome {
   let title = joined([utf16le("Caf"), [233u8, 0u8]]);
   let frames = joined([frame3("TIT2", 1u8, title), frame3("TPE1", 0u8, joined([bytes_of("Ren"), [233u8]])), frame3("TALB", 0u8, bytes_of("First Light")), frame3("TPE2", 0u8, bytes_of("Various")), frame3("TRCK", 0u8, bytes_of("3/12")), frame3("TYER", 0u8, bytes_of("2019")), frame3("APIC", 0u8, bytes_of("not a text"))]);
   let file = joined([id3(3u8, 0u8, frames), [255u8, 251u8, 144u8, 0u8]]);
-  return test.assert_eq(show(tags.read(file)), "Café|René|First Light|Various|3|2019");
+  test.assert_eq(show(tags.read(file)), "Café|René|First Light|Various|3|2019")
 }
 
 function test_id3v24(): test.TestOutcome {
@@ -69,14 +69,14 @@ function test_id3v24(): test.TestOutcome {
   let title = joined([bytes_of("Caf"), [195u8, 169u8, 0u8], bytes_of("second")]);
   let frame = (id: string, text: u8[]): u8[] => joined([bytes_of(id), syncsafe(text.len() + 1), [0u8, 0u8, 3u8], text]);
   let frames = joined([frame("TIT2", title), frame("TPE1", bytes_of("Fern")), frame("TDRC", bytes_of("2021-06-30")), frame("TRCK", bytes_of("11"))]);
-  return test.assert_eq(show(tags.read(id3(4u8, 0u8, frames))), "Café|Fern||" + "|11|2021");
+  test.assert_eq(show(tags.read(id3(4u8, 0u8, frames))), "Café|Fern||" + "|11|2021")
 }
 
 function test_id3v22(): test.TestOutcome {
   // The version 2.2 has names of 3 letters and sizes of 3 bytes.
   let frame = (id: string, text: string): u8[] => joined([bytes_of(id), wire.put_be([], (text.len() + 1) as u64, 3), [0u8], bytes_of(text)]);
   let frames = joined([frame("TT2", "Old Song"), frame("TP1", "Old Band"), frame("TAL", "Old Album"), frame("TRK", "2"), frame("TYE", "1999")]);
-  return test.assert_eq(show(tags.read(id3(2u8, 0u8, frames))), "Old Song|Old Band|Old Album||2|1999");
+  test.assert_eq(show(tags.read(id3(2u8, 0u8, frames))), "Old Song|Old Band|Old Album||2|1999")
 }
 
 function test_id3v1(): test.TestOutcome {
@@ -85,11 +85,11 @@ function test_id3v1(): test.TestOutcome {
     while out.len() < width {
       out = out.append(0u8);
     }
-    return out;
+    out
   };
   let tag = joined([bytes_of("TAG"), field("Last Song", 30), field("Last Band", 30), field("Last Album", 30), bytes_of("1987"), field("", 28), [0u8, 9u8, 12u8]]);
   let file = joined([[255u8, 251u8, 144u8, 0u8, 1u8, 2u8, 3u8], tag]);
-  return test.assert_eq(show(tags.read(file)) + " " + tag.len().to_string(), "Last Song|Last Band|Last Album||9|1987 128");
+  test.assert_eq(show(tags.read(file)) + " " + tag.len().to_string(), "Last Song|Last Band|Last Album||9|1987 128")
 }
 
 function test_genres(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_genres(): test.TestOutcome {
   let numbered = box(bytes_of("moov"), box(bytes_of("udta"), box(bytes_of("meta"), joined([[0u8, 0u8, 0u8, 0u8], box(bytes_of("ilst"), item(bytes_of("gnre"), [0u8, 18u8]))]))));
   let named_genre = box(bytes_of("moov"), box(bytes_of("udta"), box(bytes_of("meta"), joined([[0u8, 0u8, 0u8, 0u8], box(bytes_of("ilst"), item(named("gen"), bytes_of("Chiptune")))]))));
   let got = [tcon("Shoegaze"), tcon("(17)"), tcon("52"), tcon("(4)Eurodisco"), tcon("(RX)"), tcon("1999 Hits"), tcon("(250)"), tcon("("), tcon("()"), tcon("(17"), tcon("17)"), tcon("(17)x"), tcon("0"), tags.id3v1(v1).genre, tags.read(flac).genre, tags.mp4(numbered).genre, tags.mp4(named_genre).genre, tags.none().genre.len().to_string()];
-  return test.assert_eq(got.join("|"), "Shoegaze|Rock|Electronic|Eurodisco|(RX)|1999 Hits|(250)|(|()|(17|17)|x|Blues|Jazz|Field Recording|Rock|Chiptune|0");
+  test.assert_eq(got.join("|"), "Shoegaze|Rock|Electronic|Eurodisco|(RX)|1999 Hits|(250)|(|()|(17|17)|x|Blues|Jazz|Field Recording|Rock|Chiptune|0")
 }
 
 function test_lyrics(): test.TestOutcome {
@@ -125,7 +125,7 @@ function test_lyrics(): test.TestOutcome {
   let flac = joined([bytes_of("fLaC"), [0u8, 0u8, 0u8, 34u8], info, [132u8], wire.put_be([], list.len() as u64, 3), list]);
   let m4a = box(bytes_of("moov"), box(bytes_of("udta"), box(bytes_of("meta"), joined([[0u8, 0u8, 0u8, 0u8], box(bytes_of("ilst"), item(named("lyr"), bytes_of("Sung")))]))));
   let got = [v3.title, v3.lyrics.replace("\n", "/"), v3w.lyrics, tags.read(flac).lyrics.replace("\n", "/"), tags.mp4(m4a).lyrics];
-  return test.assert_eq(got.join("|"), "Song|[00:01.00]One/Two|Café|Line one/Line two|Sung");
+  test.assert_eq(got.join("|"), "Song|[00:01.00]One/Two|Café|Line one/Line two|Sung")
 }
 
 function test_gain(): test.TestOutcome {
@@ -138,14 +138,14 @@ function test_gain(): test.TestOutcome {
     for i in 0..34 {
       info = info.append(0u8);
     }
-    return joined([bytes_of("fLaC"), [0u8, 0u8, 0u8, 34u8], info, [132u8], wire.put_be([], list.len() as u64, 3), list]);
+    joined([bytes_of("fLaC"), [0u8, 0u8, 0u8, 34u8], info, [132u8], wire.put_be([], list.len() as u64, 3), list])
   };
-  return test.assert_eq(id3_gain.title + " " + ((id3_gain.gain * 100.0).round() as i32).to_string() + " " + ((tags.read(flac_of("REPLAYGAIN_TRACK_GAIN=+2.5 dB")).gain * 100.0).round() as i32).to_string() + " " + ((tags.read(flac_of("R128_TRACK_GAIN=-512")).gain * 100.0).round() as i32).to_string() + " " + ((tags.none().gain * 100.0) as i32).to_string(), "Song -648 250 300 0");
+  test.assert_eq(id3_gain.title + " " + ((id3_gain.gain * 100.0).round() as i32).to_string() + " " + ((tags.read(flac_of("REPLAYGAIN_TRACK_GAIN=+2.5 dB")).gain * 100.0).round() as i32).to_string() + " " + ((tags.read(flac_of("R128_TRACK_GAIN=-512")).gain * 100.0).round() as i32).to_string() + " " + ((tags.none().gain * 100.0) as i32).to_string(), "Song -648 250 300 0")
 }
 
 // A gain in hundredths of a dB.
 function cents(gain: f64): string {
-  return ((gain * 100.0).round() as i32).to_string();
+  ((gain * 100.0).round() as i32).to_string()
 }
 
 function test_album_gain(): test.TestOutcome {
@@ -164,11 +164,11 @@ function test_album_gain(): test.TestOutcome {
   let m4a = tags.mp4(box(bytes_of("moov"), box(bytes_of("udta"), box(bytes_of("meta"), joined([[0u8, 0u8, 0u8, 0u8], box(bytes_of("ilst"), ilst)])))));
   let got = [cents(id3_gains.gain), cents(id3_gains.album_gain), cents(flac.gain), cents(flac.album_gain), m4a.title, cents(m4a.gain), cents(m4a.album_gain), cents(tags.none().album_gain)];
   // The second album gain of the FLAC file is that of Opus: -768 / 256 + 5.
-  return test.assert_eq(got.join(" "), "-648 -725 0 200 Song -200 -310 0");
+  test.assert_eq(got.join(" "), "-648 -725 0 200 Song -200 -310 0")
 }
 
 function comment(s: string): u8[] {
-  return joined([wire.put_le([], s.len() as u64, 4), bytes_of(s)]);
+  joined([wire.put_le([], s.len() as u64, 4), bytes_of(s)])
 }
 
 function test_flac(): test.TestOutcome {
@@ -180,7 +180,7 @@ function test_flac(): test.TestOutcome {
     info = info.append(0u8);
   }
   let file = joined([bytes_of("fLaC"), [0u8, 0u8, 0u8, 34u8], info, [132u8], wire.put_be([], list.len() as u64, 3), list]);
-  return test.assert_eq(show(tags.read(file)), "Morning Fern|Fern|First Light|Fern and Friends|1|2026");
+  test.assert_eq(show(tags.read(file)), "Morning Fern|Fern|First Light|Fern and Friends|1|2026")
 }
 
 function chunk(id: string, body: u8[]): u8[] {
@@ -188,11 +188,11 @@ function chunk(id: string, body: u8[]): u8[] {
   if body.len() % 2 == 1 {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 function riff(chunks: u8[]): u8[] {
-  return joined([bytes_of("RIFF"), wire.put_le([], (chunks.len() + 4) as u64, 4), bytes_of("WAVE"), chunks]);
+  joined([bytes_of("RIFF"), wire.put_le([], (chunks.len() + 4) as u64, 4), bytes_of("WAVE"), chunks])
 }
 
 function test_wav(): test.TestOutcome {
@@ -201,29 +201,29 @@ function test_wav(): test.TestOutcome {
   let with_list = riff(joined([chunk("fmt ", [1u8, 0u8, 2u8, 0u8]), chunk("data", [1u8, 2u8, 3u8]), chunk("LIST", list)]));
   let frames = frame3("TIT2", 0u8, bytes_of("In a chunk"));
   let with_id3 = riff(joined([chunk("fmt ", [1u8, 0u8]), chunk("id3 ", id3(3u8, 0u8, frames))]));
-  return test.assert_eq(show(tags.read(with_list)) + " / " + show(tags.read(with_id3)), "Slow Water|Fern|First Light||2|2026 / In a chunk||||0|0");
+  test.assert_eq(show(tags.read(with_list)) + " / " + show(tags.read(with_id3)), "Slow Water|Fern|First Light||2|2026 / In a chunk||||0|0")
 }
 
 function test_bytes_that_are_not_tags(): test.TestOutcome {
   let short = tags.read(bytes_of("ID3"));
   let cut = tags.read(joined([bytes_of("ID3"), [3u8, 0u8, 0u8], syncsafe(4000), frame3("TIT2", 0u8, bytes_of("Whole")), bytes_of("TPE1"), [0u8, 0u8, 9u8]]));
   let nothing: u8[] = [];
-  return test.assert_eq(short.empty().to_string() + " " + show(cut) + " " + tags.read(nothing).empty().to_string() + " " + tags.read(bytes_of("fLaC")).empty().to_string() + " " + tags.read(bytes_of("RIFF....WAVELIST")).empty().to_string(), "true Whole|||" + "|0|0 true true true");
+  test.assert_eq(short.empty().to_string() + " " + show(cut) + " " + tags.read(nothing).empty().to_string() + " " + tags.read(bytes_of("fLaC")).empty().to_string() + " " + tags.read(bytes_of("RIFF....WAVELIST")).empty().to_string(), "true Whole|||" + "|0|0 true true true")
 }
 
 // A box of an MP4 file: its size, its type and its content.
 function box(kind: u8[], body: u8[]): u8[] {
-  return joined([wire.put_be([], (body.len() + 8) as u64, 4), kind, body]);
+  joined([wire.put_be([], (body.len() + 8) as u64, 4), kind, body])
 }
 
 // An item of `ilst` with a `data` box: 8 bytes of type and locale, then
 // the value.
 function item(kind: u8[], value: u8[]): u8[] {
-  return box(kind, box(bytes_of("data"), joined([[0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8], value])));
+  box(kind, box(bytes_of("data"), joined([[0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8], value])))
 }
 
 function named(name: string): u8[] {
-  return joined([[169u8], bytes_of(name)]);
+  joined([[169u8], bytes_of(name)])
 }
 
 function test_mp4(): test.TestOutcome {
@@ -236,7 +236,7 @@ function test_mp4(): test.TestOutcome {
   for i in 0..file.len() - 34 {
     cut = cut.append(file[i]);
   }
-  return test.assert_eq(show(tags.read(file)) + " / " + show(tags.mp4(moov)) + " / " + show(tags.read(cut)), "Morning Fern|Fern|First Light|Fern and Friends|3|2026 / Morning Fern|Fern|First Light|Fern and Friends|3|2026 / Morning Fern|Fern|First Light|Fern and Friends|3|0");
+  test.assert_eq(show(tags.read(file)) + " / " + show(tags.mp4(moov)) + " / " + show(tags.read(cut)), "Morning Fern|Fern|First Light|Fern and Friends|3|2026 / Morning Fern|Fern|First Light|Fern and Friends|3|2026 / Morning Fern|Fern|First Light|Fern and Friends|3|0")
 }
 
 // An Ogg page with the packets `packets`, each of less than 255 bytes.
@@ -245,18 +245,18 @@ function page(packets: u8[][]): u8[] {
   for p in packets {
     head = head.append(p.len() as u8);
   }
-  return joined([head, joined(packets)]);
+  joined([head, joined(packets)])
 }
 
 function test_ogg(): test.TestOutcome {
   let list = joined([comment("fern encoder"), wire.put_le([], 3u64, 4), comment("TITLE=Morning Fern"), comment("ARTIST=Fern"), comment("TRACKNUMBER=4")]);
   let vorbis = joined([page([joined([[1u8], bytes_of("vorbis"), [0u8, 0u8, 0u8, 0u8]])]), page([joined([[3u8], bytes_of("vorbis"), list]), [5u8]])]);
   let opus = joined([page([bytes_of("OpusHead")]), page([joined([bytes_of("OpusTags"), list])])]);
-  return test.assert_eq(show(tags.read(vorbis)) + " / " + show(tags.read(opus)), "Morning Fern|Fern|||4|0 / Morning Fern|Fern|||4|0");
+  test.assert_eq(show(tags.read(vorbis)) + " / " + show(tags.read(opus)), "Morning Fern|Fern|||4|0 / Morning Fern|Fern|||4|0")
 }
 
 function image(): u8[] {
-  return [255u8, 216u8, 255u8, 224u8, 1u8, 2u8, 3u8];
+  [255u8, 216u8, 255u8, 224u8, 1u8, 2u8, 3u8]
 }
 
 function shown(p: u8[]): string {
@@ -264,13 +264,13 @@ function shown(p: u8[]): string {
   for b in p {
     out = out.append(b.to_string());
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // A FLAC picture block: the type 3, a MIME type, a description, four
 // numbers, and the image after its length.
 function picture_block(): u8[] {
-  return joined([wire.put_be([], 3u64, 4), wire.put_be([], 10u64, 4), bytes_of("image/jpeg"), wire.put_be([], 5u64, 4), bytes_of("front"), wire.put_be([], 0u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], image().len() as u64, 4), image()]);
+  joined([wire.put_be([], 3u64, 4), wire.put_be([], 10u64, 4), bytes_of("image/jpeg"), wire.put_be([], 5u64, 4), bytes_of("front"), wire.put_be([], 0u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], image().len() as u64, 4), image()])
 }
 
 function test_pictures(): test.TestOutcome {
@@ -290,13 +290,13 @@ function test_pictures(): test.TestOutcome {
   let list = joined([comment("fern encoder"), wire.put_le([], 2u64, 4), comment("TITLE=Fern"), comment("metadata_block_picture=" + base64.encode(block))]);
   let ogg = joined([page([bytes_of("OpusHead")]), page([joined([bytes_of("OpusTags"), list])])]);
   let got = [shown(tags.picture(v23)), shown(tags.picture(v22)), shown(tags.picture(flac)), shown(tags.picture(moov)), shown(tags.picture(ogg)), shown(tags.picture(bytes_of("not a tag")))];
-  return test.assert_eq(got.join(" / "), "255,216,255,224,1,2,3 / 255,216,255,224,1,2,3 / 255,216,255,224,1,2,3 / 255,216,255,224,1,2,3 / 255,216,255,224,1,2,3 / ");
+  test.assert_eq(got.join(" / "), "255,216,255,224,1,2,3 / 255,216,255,224,1,2,3 / 255,216,255,224,1,2,3 / 255,216,255,224,1,2,3 / 255,216,255,224,1,2,3 / ")
 }
 
 // The fields that `retagged` writes, with the lyrics and the gain that it
 // keeps.
 function written(t: tags.Tags): string {
-  return show(t) + "|" + t.genre + "|" + t.lyrics + "|" + cents(t.gain);
+  show(t) + "|" + t.genre + "|" + t.lyrics + "|" + cents(t.gain)
 }
 
 // The last bytes of `file`, from `from`.
@@ -305,7 +305,7 @@ function tail(file: u8[], from: i32): string {
   for i in from..file.len() {
     out = out.append(file[i].to_string());
   }
-  return out.join(",");
+  out.join(",")
 }
 
 function test_writing_id3(): test.TestOutcome {
@@ -325,7 +325,7 @@ function test_writing_id3(): test.TestOutcome {
   };
   let none = [tags.retagged(bytes_of("RIFF....WAVE"), fresh).is_none(), tags.retagged(id3(2u8, 0u8, []), fresh).is_none(), tags.retagged(id3(3u8, 128u8, []), fresh).is_none(), tags.retagged(bytes_of("not sound"), fresh).is_none()];
   let got = [written(tags.read(out)), shown(tags.picture(out)), out[3].to_string(), tail(out, out.len() - 5), written(tags.read(bare)), bare[3].to_string(), tail(bare, bare.len() - 5), none.map((b: bool): string => b.to_string()).join(",")];
-  return test.assert_eq(got.join(" / "), "Café ☕|Fern|First Light||3|2026|Folk|Words|-300 / " + shown(image()) + " / 3 / 255,251,144,0,7 / New||||0|0|||0 / 4 / 255,251,144,0,7 / true,true,true,true");
+  test.assert_eq(got.join(" / "), "Café ☕|Fern|First Light||3|2026|Folk|Words|-300 / " + shown(image()) + " / 3 / 255,251,144,0,7 / New||||0|0|||0 / 4 / 255,251,144,0,7 / true,true,true,true")
 }
 
 function test_writing_flac(): test.TestOutcome {
@@ -348,28 +348,28 @@ function test_writing_flac(): test.TestOutcome {
     return test.fail("the FLAC file with no comments is not written");
   };
   let got = [written(tags.read(out)), tags.read(out).album_artist, shown(tags.picture(out)), tail(out, out.len() - 4), out[4].to_string(), show(tags.read(added)), added[4].to_string(), added[42].to_string(), tail(added, added.len() - 4)];
-  return test.assert_eq(got.join(" / "), "New|Fern||Friends|2|0||Words|-250 / Friends / " + shown(image()) + " / 255,248,1,2 / 0 / New|Fern||Friends|2|0 / 0 / 132 / 255,248,1,2");
+  test.assert_eq(got.join(" / "), "New|Fern||Friends|2|0||Words|-250 / Friends / " + shown(image()) + " / 255,248,1,2 / 0 / New|Fern||Friends|2|0 / 0 / 132 / 255,248,1,2")
 }
 
 // Large lengths are fields in small files, not large test allocations.
 function bound_lengths(): u64[] {
-  return [1000u64, 2147483632u64, 2147483647u64, 2147483648u64, 4294967295u64];
+  [1000u64, 2147483632u64, 2147483647u64, 2147483648u64, 4294967295u64]
 }
 
 function flac_block(kind: u8, body: u8[]): u8[] {
-  return joined([bytes_of("fLaC"), [kind | 128u8], wire.put_be([], body.len() as u64, 3), body]);
+  joined([bytes_of("fLaC"), [kind | 128u8], wire.put_be([], body.len() as u64, 3), body])
 }
 
 function opus_comments(body: u8[]): u8[] {
-  return joined([page([bytes_of("OpusHead")]), page([joined([bytes_of("OpusTags"), body])])]);
+  joined([page([bytes_of("OpusHead")]), page([joined([bytes_of("OpusTags"), body])])])
 }
 
 function sized_box(kind: u8[], size: u64, body: u8[]): u8[] {
-  return joined([wire.put_be([], size, 4), kind, body]);
+  joined([wire.put_be([], size, 4), kind, body])
 }
 
 function metadata(items: u8[]): u8[] {
-  return box(bytes_of("moov"), box(bytes_of("udta"), box(bytes_of("meta"), joined([[0u8, 0u8, 0u8, 0u8], box(bytes_of("ilst"), items)]))));
+  box(bytes_of("moov"), box(bytes_of("udta"), box(bytes_of("meta"), joined([[0u8, 0u8, 0u8, 0u8], box(bytes_of("ilst"), items)]))))
 }
 
 function test_comment_length_bounds(): test.TestOutcome {
@@ -381,7 +381,7 @@ function test_comment_length_bounds(): test.TestOutcome {
       return test.fail("a comment length loses a prior field");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_vendor_length_bounds(): test.TestOutcome {
@@ -393,7 +393,7 @@ function test_vendor_length_bounds(): test.TestOutcome {
       return test.fail("a vendor length reads outside its block");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_id3_frame_length_bounds(): test.TestOutcome {
@@ -408,7 +408,7 @@ function test_id3_frame_length_bounds(): test.TestOutcome {
     }
   }
   let v4 = id3(4u8, 64u8, syncsafe(268435455));
-  return test.assert_eq(tags.read(v4).empty().to_string() + " " + tags.picture(v4).len().to_string(), "true 0");
+  test.assert_eq(tags.read(v4).empty().to_string() + " " + tags.picture(v4).len().to_string(), "true 0")
 }
 
 function test_id3_picture_length_bounds(): test.TestOutcome {
@@ -421,7 +421,7 @@ function test_id3_picture_length_bounds(): test.TestOutcome {
   }
   let pic = joined([bytes_of("PIC"), wire.put_be([], 16777215u64, 3), [0u8], bytes_of("JPG"), [3u8, 0u8], image()]);
   let v4 = joined([bytes_of("APIC"), syncsafe(268435455), [0u8, 0u8], art]);
-  return test.assert_eq(shown(tags.picture(id3(2u8, 0u8, pic))) + " / " + shown(tags.picture(id3(4u8, 0u8, v4))), shown(image()) + " / " + shown(image()));
+  test.assert_eq(shown(tags.picture(id3(2u8, 0u8, pic))) + " / " + shown(tags.picture(id3(4u8, 0u8, v4))), shown(image()) + " / " + shown(image()))
 }
 
 function test_flac_picture_length_bounds(): test.TestOutcome {
@@ -436,7 +436,7 @@ function test_flac_picture_length_bounds(): test.TestOutcome {
       return test.fail("a FLAC picture length loses its available bytes");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_riff_length_bounds(): test.TestOutcome {
@@ -453,7 +453,7 @@ function test_riff_length_bounds(): test.TestOutcome {
       return test.fail("a clipped RIFF list loses its available fields");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_mp4_length_bounds(): test.TestOutcome {
@@ -475,7 +475,7 @@ function test_mp4_length_bounds(): test.TestOutcome {
       return test.fail("an MP4 skip reads outside its box");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_tag_prefix_bounds(): test.TestOutcome {
@@ -493,7 +493,7 @@ function test_tag_prefix_bounds(): test.TestOutcome {
       prefix = prefix.append(b);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // One complete tag of each format, with texts, a picture, lyrics and a gain.
@@ -510,7 +510,7 @@ function mutation_fixtures(): u8[][] {
   let wav = riff(joined([chunk("fmt ", [1u8, 0u8, 2u8, 0u8]), chunk("LIST", info), chunk("id3 ", id3(3u8, 0u8, frame3("TPE1", 0u8, bytes_of("Fern"))))]));
   let items = joined([item(named("nam"), bytes_of("Morning Fern")), item(bytes_of("trkn"), [0u8, 0u8, 0u8, 3u8, 0u8, 12u8, 0u8, 0u8]), item(bytes_of("covr"), image())]);
   let mp4 = joined([box(bytes_of("ftyp"), bytes_of("M4A ")), metadata(items)]);
-  return [v23, v22, flac, wav, mp4, opus_comments(list)];
+  [v23, v22, flac, wav, mp4, opus_comments(list)]
 }
 
 // A field that a reader gives must come from the bytes of the input. A
@@ -523,7 +523,7 @@ function bounded(t: tags.Tags, n: i32): bool {
       return false;
     }
   }
-  return t.gain.is_finite() && t.album_gain.is_finite();
+  t.gain.is_finite() && t.album_gain.is_finite()
 }
 
 // A flipped bit in a complete tag can give other fields. Each reader must
@@ -553,7 +553,7 @@ function test_tag_mutations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_retagged_length_bounds(): test.TestOutcome {
@@ -582,7 +582,7 @@ function test_retagged_length_bounds(): test.TestOutcome {
       return test.fail("a malformed vendor loses the new title");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The packets of the Ogg file `file`. The reader checks the checksum and
@@ -610,7 +610,7 @@ function ogg_packets(file: [u8]): Result[u8[][], string] {
   if at != file.len() || d.finish().is_err() {
     return Err("an incomplete page at the end");
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function same_bytes(a: [u8], b: [u8]): bool {
@@ -622,7 +622,7 @@ function same_bytes(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Each packet of `after` is that of `before`, but for the comment packet.
@@ -635,7 +635,7 @@ function same_but_comments(before: u8[][], after: u8[][]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function ogg_file_retag(file: [u8], t: tags.Tags): string {
@@ -651,7 +651,7 @@ function ogg_file_retag(file: [u8], t: tags.Tags): string {
   if got.title != t.title || got.artist != t.artist || got.album != t.album || got.track != t.track || got.year != t.year {
     return "the tags are " + show(got);
   }
-  return "";
+  ""
 }
 
 // The Vorbis and the Opus files of the vectors get new comments, and each
@@ -674,7 +674,7 @@ function test_writing_ogg_files(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The comment packet keeps each other comment, and the binary data after
@@ -695,7 +695,7 @@ function test_writing_ogg_comments(): test.TestOutcome {
   let shared = joined([page([bytes_of("OpusHead")]), page([joined([bytes_of("OpusTags"), list]), [7u8]])]);
   let vorbis_shared = joined([page([joined([[1u8], bytes_of("vorbis"), [0u8, 0u8]])]), page([joined([[3u8], bytes_of("vorbis"), list]), [5u8], [7u8]])]);
   got = got.append(tags.retagged(shared, fresh).is_none().to_string() + " " + tags.retagged(vorbis_shared, fresh).is_none().to_string());
-  return test.assert_eq(got.join(" / "), "New 6 1 159 / New 6 53 157 / true true");
+  test.assert_eq(got.join(" / "), "New 6 1 159 / New 6 53 157 / true true")
 }
 
 function main(): i32 {
@@ -728,5 +728,5 @@ function main(): i32 {
   r = r.it("all incomplete tag prefixes return", test_tag_prefix_bounds);
   r = r.it("tag updates keep bounded prior fields", test_retagged_length_bounds);
   r = r.it("seeded bit mutations give bounded tags and pictures", test_tag_mutations);
-  return r.finish();
+  r.finish()
 }

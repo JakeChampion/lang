@@ -18,7 +18,7 @@ function escapes(): u8[] {
       t = record(t, c, "�");
     }
   }
-  return record(record(record(record(t, 34, "&quot;"), 38, "&amp;"), 60, "&lt;"), 62, "&gt;");
+  record(record(record(record(t, 34, "&quot;"), 38, "&amp;"), 60, "&lt;"), 62, "&gt;")
 }
 
 function record(t: u8[], c: i32, s: string): u8[] {
@@ -26,7 +26,7 @@ function record(t: u8[], c: i32, s: string): u8[] {
   for i in 0..s.len() {
     r = r.with(c * 8 + 1 + i, s[i]);
   }
-  return r;
+  r
 }
 
 // Writes `s` as XML text. U+FFFE and U+FFFF become U+FFFD.
@@ -60,7 +60,7 @@ pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
   }
   let bytes = buf_take_bytes(out);
   buf_free(out);
-  return bytes;
+  bytes
 }
 
 // Writes the XML of the tree `t` to `w`. The writer gets the XML of a part
@@ -80,7 +80,7 @@ pub function write(w: io_buffered.BufWriter, t: nodes.Tree, o: markdown.Options,
       q = next;
     }
   }
-  return Ok(q);
+  Ok(q)
 }
 
 // The walk of the tree, and the indent of the next line.
@@ -99,7 +99,7 @@ function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]):
     buf_push(out, NAMES[t.kind(n)]);
     buf_push(out, ">\n");
   }
-  return Walk { s: t.step(x.s), indent: indent };
+  Walk { s: t.step(x.s), indent: indent }
 }
 
 // As in cmark, the indent has at most 40 spaces.
@@ -132,7 +132,7 @@ function enter(out: usize, t: nodes.Tree, x: i32, indent: i32, sourcepos: bool, 
     buf_push(out, " /");
   }
   buf_push(out, ">\n");
-  return indent;
+  indent
 }
 
 // Writes the attributes of the node `x` of the kind `k`, and the text of a
@@ -156,7 +156,7 @@ function attributes(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): boo
     literal(out, t, x, k, table);
     return true;
   }
-  return false;
+  false
 }
 
 // Writes the attribute `name` with the info string or the title of `x`,

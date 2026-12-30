@@ -9,31 +9,31 @@ struct Unit { name: string, dim: Dim, factor: f64 }
 struct Quantity { si: f64, dim: Dim }
 
 function dim_len(): Dim {
-  return Dim { l: 1, m: 0, t: 0 };
+  Dim { l: 1, m: 0, t: 0 }
 }
 
 function dim_mass(): Dim {
-  return Dim { l: 0, m: 1, t: 0 };
+  Dim { l: 0, m: 1, t: 0 }
 }
 
 function dim_time(): Dim {
-  return Dim { l: 0, m: 0, t: 1 };
+  Dim { l: 0, m: 0, t: 1 }
 }
 
 function dim_none(): Dim {
-  return Dim { l: 0, m: 0, t: 0 };
+  Dim { l: 0, m: 0, t: 0 }
 }
 
 function dim_eq(a: Dim, b: Dim): bool {
-  return a.l == b.l && a.m == b.m && a.t == b.t;
+  a.l == b.l && a.m == b.m && a.t == b.t
 }
 
 function dim_add(a: Dim, b: Dim): Dim {
-  return Dim { l: a.l + b.l, m: a.m + b.m, t: a.t + b.t };
+  Dim { l: a.l + b.l, m: a.m + b.m, t: a.t + b.t }
 }
 
 function dim_sub(a: Dim, b: Dim): Dim {
-  return Dim { l: a.l - b.l, m: a.m - b.m, t: a.t - b.t };
+  Dim { l: a.l - b.l, m: a.m - b.m, t: a.t - b.t }
 }
 
 function exp_str(base: string, e: i32): string {
@@ -43,7 +43,7 @@ function exp_str(base: string, e: i32): string {
   if e == 1 {
     return base;
   }
-  return base + "^" + e.to_string();
+  base + "^" + e.to_string()
 }
 
 function dim_str(d: Dim): string {
@@ -67,11 +67,11 @@ function dim_str(d: Dim): string {
     }
     out += parts[i];
   }
-  return out;
+  out
 }
 
 function units(): Unit[] {
-  return [
+  [
     Unit { name: "m", dim: dim_len(), factor: 1.0 },
     Unit { name: "km", dim: dim_len(), factor: 1000.0 },
     Unit { name: "cm", dim: dim_len(), factor: 0.01 },
@@ -90,7 +90,7 @@ function units(): Unit[] {
     Unit { name: "min", dim: dim_time(), factor: 60.0 },
     Unit { name: "h", dim: dim_time(), factor: 3600.0 },
     Unit { name: "day", dim: dim_time(), factor: 86400.0 },
-  ];
+  ]
 }
 
 function find_unit(name: string): Option[Unit] {
@@ -100,11 +100,11 @@ function find_unit(name: string): Option[Unit] {
       return Some(us[i]);
     }
   }
-  return None;
+  None
 }
 
 function quantity(value: f64, u: Unit): Quantity {
-  return Quantity { si: value * u.factor, dim: u.dim };
+  Quantity { si: value * u.factor, dim: u.dim }
 }
 
 function convert(q: Quantity, u: Unit): Result[f64, string] {
@@ -112,30 +112,30 @@ function convert(q: Quantity, u: Unit): Result[f64, string] {
     return Err("cannot convert " + dim_str(q.dim) + " to " + u.name
       + " (" + dim_str(u.dim) + ")");
   }
-  return Ok(q.si / u.factor);
+  Ok(q.si / u.factor)
 }
 
 function add(a: Quantity, b: Quantity): Result[Quantity, string] {
   if !dim_eq(a.dim, b.dim) {
     return Err("cannot add " + dim_str(a.dim) + " to " + dim_str(b.dim));
   }
-  return Ok(Quantity { si: a.si + b.si, dim: a.dim });
+  Ok(Quantity { si: a.si + b.si, dim: a.dim })
 }
 
 function mul(a: Quantity, b: Quantity): Quantity {
-  return Quantity { si: a.si * b.si, dim: dim_add(a.dim, b.dim) };
+  Quantity { si: a.si * b.si, dim: dim_add(a.dim, b.dim) }
 }
 
 function div(a: Quantity, b: Quantity): Quantity {
-  return Quantity { si: a.si / b.si, dim: dim_sub(a.dim, b.dim) };
+  Quantity { si: a.si / b.si, dim: dim_sub(a.dim, b.dim) }
 }
 
 function close(a: f64, b: f64, tol: f64): bool {
-  return (a - b).abs() <= tol;
+  (a - b).abs() <= tol
 }
 
 function render(q: Quantity): string {
-  return q.si.to_string_prec(6) + " " + dim_str(q.dim);
+  q.si.to_string_prec(6) + " " + dim_str(q.dim)
 }
 
 function test_every_unit_round_trips(): test.TestOutcome {
@@ -160,7 +160,7 @@ function test_every_unit_round_trips(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_cross_dimension_conversion_is_refused(): test.TestOutcome {
@@ -187,7 +187,7 @@ function test_cross_dimension_conversion_is_refused(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function contains(hay: string, needle: string): bool {
@@ -208,7 +208,7 @@ function contains(hay: string, needle: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function unit_or_die(name: string): Unit {
@@ -246,7 +246,7 @@ function test_addition_respects_dimensions(): test.TestOutcome {
     },
     Err(_) => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_derived_dimensions_fall_out_of_arithmetic(): test.TestOutcome {
@@ -281,7 +281,7 @@ function test_derived_dimensions_fall_out_of_arithmetic(): test.TestOutcome {
   if !dim_eq(power.dim, Dim { l: 2, m: 1, t: -3 }) {
     return test.fail("power is " + dim_str(power.dim));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_like_over_like_is_dimensionless(): test.TestOutcome {
@@ -302,7 +302,7 @@ function test_like_over_like_is_dimensionless(): test.TestOutcome {
         + dim_str(r.dim));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_exact_definitions_are_exact(): test.TestOutcome {
@@ -343,7 +343,7 @@ function test_exact_definitions_are_exact(): test.TestOutcome {
   if !close(mph60.si, 26.8224, 0.000000001) {
     return test.fail("60 mph is " + mph60.si.to_string_prec(9) + " m/s");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_conversion_is_transitive(): test.TestOutcome {
@@ -378,7 +378,7 @@ function test_conversion_is_transitive(): test.TestOutcome {
     return test.fail("direct " + direct.to_string_prec(6)
       + " but via km " + via.to_string_prec(6));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_unknown_units_are_not_invented(): test.TestOutcome {
@@ -398,7 +398,7 @@ function test_unknown_units_are_not_invented(): test.TestOutcome {
     },
     Some(_) => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function show_convert(v: f64, from: string, to: string): () {
@@ -447,5 +447,5 @@ function main(): i32 {
   r = r.it("exact definitions are exact", test_exact_definitions_are_exact);
   r = r.it("conversion is transitive", test_conversion_is_transitive);
   r = r.it("unknown units are not invented", test_unknown_units_are_not_invented);
-  return r.finish();
+  r.finish()
 }

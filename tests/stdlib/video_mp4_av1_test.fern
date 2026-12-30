@@ -34,11 +34,11 @@ function reference(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function expect(bytes: [u8], error: frame.VideoError): bool {
-  return match configuration.inspect(bytes, frame.default_limits()) { Err(value) => value == error, _ => false };
+  match configuration.inspect(bytes, frame.default_limits()) { Err(value) => value == error, _ => false }
 }
 
 function headers(): test.TestOutcome {
@@ -57,7 +57,7 @@ function headers(): test.TestOutcome {
       return test.fail("version and profile");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function sequence_envelope(bytes: u8[]): bool {
@@ -83,7 +83,7 @@ function sequence_envelope(bytes: u8[]): bool {
   if !expect(late, frame.Header) {
     return false;
   }
-  return true;
+  true
 }
 
 function boundaries(): test.TestOutcome {
@@ -104,7 +104,7 @@ function boundaries(): test.TestOutcome {
       return test.fail("sequence match and envelope");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function opaque_obus(): test.TestOutcome {
@@ -116,15 +116,15 @@ function opaque_obus(): test.TestOutcome {
   if !expect([129u8, 0u8, 12u8, 0u8, 120u8], frame.Unsupported) || !expect([129u8, 0u8, 12u8, 0u8, 122u8, 1u8], frame.Truncated) {
     return test.fail("OBU size field");
   }
-  return test.pass();
+  test.pass()
 }
 
 function same_packet(p: mp4.Packet, e: vectors.Packet): bool {
-  return p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0;
+  p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0
 }
 
 function same_description(config: mp4.Description, v: vectors.File): bool {
-  return config.codec == mp4.AV1 && config.format == frame.Format { width: 64, height: 36 } && config.config.length_size == 0 && hex.encode(config.config.csd0) == v.config && config.config.csd1.len() == 0;
+  config.codec == mp4.AV1 && config.format == frame.Format { width: 64, height: 36 } && config.config.length_size == 0 && hex.encode(config.config.csd0) == v.config && config.config.csd1.len() == 0
 }
 
 function packet_metadata(index: mp4.Index, v: vectors.File): bool {
@@ -143,7 +143,7 @@ function packet_metadata(index: mp4.Index, v: vectors.File): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function complete(): test.TestOutcome {
@@ -158,7 +158,7 @@ function complete(): test.TestOutcome {
       return test.fail("FFprobe complete index " + v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function seekable(): test.TestOutcome {
@@ -179,7 +179,7 @@ function seekable(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function locate(bytes: [u8], tag: string): i32 {
@@ -190,7 +190,7 @@ function locate(bytes: [u8], tag: string): i32 {
       found = i;
     }
   }
-  return found;
+  found
 }
 
 function descriptions(): test.TestOutcome {
@@ -212,7 +212,7 @@ function descriptions(): test.TestOutcome {
       return test.fail("unsupported record version");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function optional_sequence(): test.TestOutcome {
@@ -241,7 +241,7 @@ function optional_sequence(): test.TestOutcome {
       return test.fail("sequence remains in media samples");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -254,5 +254,5 @@ function main(): i32 {
   r = r.it("seekable short reads skip media payloads", seekable);
   r = r.it("configuration boxes and exact sample dimensions", descriptions);
   r = r.it("container configuration permits no sequence", optional_sequence);
-  return r.finish();
+  r.finish()
 }

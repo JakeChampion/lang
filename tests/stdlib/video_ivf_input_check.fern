@@ -13,7 +13,7 @@ pub function copy(bytes: [u8]): u8[] {
   for byte in bytes {
     output = output.append(byte);
   }
-  return output;
+  output
 }
 
 pub function memory(bytes: u8[], short: i32): Memory {
@@ -34,9 +34,9 @@ pub function memory(bytes: u8[], short: i32): Memory {
     }
     let start = at.get();
     at.set(start + count);
-    return Ok(copy(bytes[start:start + count]));
+    Ok(copy(bytes[start:start + count]))
   };
-  return Memory { read: read, counts: (): Counts => Counts { calls: calls.get(), largest: largest.get(), position: at.get() } };
+  Memory { read: read, counts: (): Counts => Counts { calls: calls.get(), largest: largest.get(), position: at.get() } }
 }
 
 pub function run(bytes: u8[], short: i32, limits: input.Limits): Result[Run, input.ReadError] {
@@ -72,5 +72,5 @@ pub function run(bytes: u8[], short: i32, limits: input.Limits): Result[Run, inp
   if source.counts().calls != before.calls || step.stream.operations != before.calls {
     return Err(input.ReadVideo(frame.State));
   }
-  return Ok(Run { header: header, packets: packets, offset: step.stream.offset, calls: before.calls, largest: before.largest });
+  Ok(Run { header: header, packets: packets, offset: step.stream.offset, calls: before.calls, largest: before.largest })
 }

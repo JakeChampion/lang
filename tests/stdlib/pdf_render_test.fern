@@ -18,7 +18,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The text of a PDF file with one page as the objects 1 to 4, and the
@@ -26,7 +26,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // and `resources` is the text of the keys of its resources. The file has
 // no cross-reference data: `read.open` finds its objects.
 function file_of(page: string, resources: string, content: string, extra: string[]): string {
-  return file_with("", page, resources, content, extra);
+  file_with("", page, resources, content, extra)
 }
 
 // As `file_of`, with the keys `catalog` in the catalog.
@@ -39,12 +39,12 @@ function file_with(catalog: string, page: string, resources: string, content: st
   for k in 0..extra.len() {
     out += (5 + k).to_string() + " 0 obj\n" + extra[k] + "\nendobj\n";
   }
-  return out + "trailer\n<< /Root 1 0 R >>\n";
+  out + "trailer\n<< /Root 1 0 R >>\n"
 }
 
 // The object of a form with the keys `keys` and the content `content`.
 function form(keys: string, content: string): string {
-  return "<< /Type /XObject /Subtype /Form " + keys + " /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream";
+  "<< /Type /XObject /Subtype /Form " + keys + " /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream"
 }
 
 // The picture of the first page of the file `file` at the scale `scale`,
@@ -60,7 +60,7 @@ function drawn(file: string, scale: f64, limit: i32): Option[render.Picture] {
   if let Ok(picture) = render.page(d, p, scale) {
     return Some(picture);
   }
-  return None;
+  None
 }
 
 const BOX: string = "/MediaBox [0 0 16 16]";
@@ -73,11 +73,11 @@ function pixel_of(resources: string, content: string, extra: string[], x: i32, y
     return "no picture";
   };
   let at = 4 * (y * p.width + x);
-  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+  p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string()
 }
 
 function pixel(content: string, x: i32, y: i32): string {
-  return pixel_of("", content, [], x, y);
+  pixel_of("", content, [], x, y)
 }
 
 // The largest difference of a level of `p` from the levels `want`, and the
@@ -89,7 +89,7 @@ function error_of(p: render.Picture, want: [u8]): (i32, i32) {
     most = most.max(d);
     sum += d;
   }
-  return (most, sum);
+  (most, sum)
 }
 
 // The pages of the vectors are near the pictures of PDFium.
@@ -109,7 +109,7 @@ function test_vectors(): test.TestOutcome {
       return test.fail(c.name + ": a level is " + most.to_string() + " away, and the sum is " + sum.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The page `p` with a smaller crop box, and the rectangle of that box in
@@ -124,7 +124,7 @@ function cropped(p: read.Page, scale: f64): Option[(read.Page, render.Section)] 
   let (x0, y0) = m.apply(small.left, small.bottom);
   let (x1, y1) = m.apply(small.right, small.top);
   let at = render.Section { left: x0.min(x1).round() as i32, top: y0.min(y1).round() as i32, width: (x0 - x1).abs().round() as i32, height: (y0 - y1).abs().round() as i32 };
-  return Some((read.Page { ...p, crop: small }, at));
+  Some((read.Page { ...p, crop: small }, at))
 }
 
 // The count of the bytes of a section of the first page of the file
@@ -156,7 +156,7 @@ function crop_errors(file: string, scale: f64): i32 {
       wrong += 1;
     }
   }
-  return wrong;
+  wrong
 }
 
 // The count of the bytes of the section that is the whole picture of the
@@ -182,7 +182,7 @@ function whole_errors(file: string, scale: f64): i32 {
       wrong += 1;
     }
   }
-  return wrong;
+  wrong
 }
 
 // A section of a page of the vectors has the pixels of the picture of the
@@ -198,7 +198,7 @@ function test_vector_sections(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The pixels of the section `at` of a page of 20 by 10 units at the scale
@@ -240,12 +240,12 @@ function extent(scale: f64): string {
     Some((w, h)) => w.to_string() + " " + h.to_string(),
     None => "none",
   };
-  return whole + (if render.size_of(p, scale).is_some() { " and a picture" } else { " and no picture" });
+  whole + (if render.size_of(p, scale).is_some() { " and a picture" } else { " and no picture" })
 }
 
 function test_sections(): test.TestOutcome {
   let outside = "the section is not a rectangle of the picture that the module can make";
-  return all_of([
+  all_of([
     test.assert_eq(section_of(1.0, render.Section { left: 8, top: 4, width: 4, height: 2 }), "wwww" + "bbww"),
     test.assert_eq(section_of(1.0, render.Section { left: 0, top: 0, width: 20, height: 10 }).len(), 200),
     test.assert_eq(section_of(1.0, render.Section { left: 19, top: 9, width: 1, height: 1 }), "w"),
@@ -265,7 +265,7 @@ function test_sections(): test.TestOutcome {
     test.assert_eq(section_of(1.0, render.Section { left: 2147483647, top: 0, width: 2147483647, height: 1 }), outside),
     test.assert_eq(section_of(2000.0, render.Section { left: 0, top: 0, width: 8192, height: 4096 }), outside),
     test.assert_eq(section_of(0.0, render.Section { left: 0, top: 0, width: 1, height: 1 }), "the picture of the page has no size that the module can make"),
-  ]);
+  ])
 }
 
 // What `render.size_of` gives for the first page of the file `file` at
@@ -280,7 +280,7 @@ function told_size(file: string, scale: f64): string {
   let Some((w, h)) = render.size_of(p, scale) else {
     return "none";
   };
-  return w.to_string() + " " + h.to_string();
+  w.to_string() + " " + h.to_string()
 }
 
 // The size of the picture of a page with the keys `page` at the scale
@@ -296,12 +296,12 @@ function size_of(page: string, scale: f64): string {
   if told != size {
     return size + ", and a size of " + told;
   }
-  return size + (if opaque { "" } else { " with pixels that are not opaque" });
+  size + (if opaque { "" } else { " with pixels that are not opaque" })
 }
 
 function test_sizes(): test.TestOutcome {
   let nan = 0.0 / (BOX.len() as f64 - 21.0);
-  return all_of([
+  all_of([
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 1.0), "20 10"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 2.5), "50 25"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 0.33), "7 4"),
@@ -321,7 +321,7 @@ function test_sizes(): test.TestOutcome {
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 1.0 / (BOX.len() as f64 - 21.0)), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 2000.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 0]", 1.0), "none"),
-  ]);
+  ])
 }
 
 // The pixel of a picture at the place that `render.page_matrix` gives for
@@ -343,20 +343,20 @@ function placed(keys: string, scale: f64): string {
   let (x, y) = m.apply(4.0, 4.0);
   let at = 4 * (y as i32 * picture.width + x as i32);
   let (ax, ay) = m.apply(3.0, 3.0);
-  return f"{x},{y} {ax},{ay} {picture.rgba[at]} {picture.rgba[at + 1]}";
+  f"{x},{y} {ax},{ay} {picture.rgba[at]} {picture.rgba[at + 1]}"
 }
 
 // The matrix of a page is the matrix of its picture, for each rotation,
 // with a crop box and with a unit.
 function test_matrix(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(placed("/MediaBox [0 0 20 10]", 1.0), "4,6 3,7 255 0"),
     test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 90", 1.0), "4,4 3,3 255 0"),
     test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 180", 2.0), "32,8 34,6 255 0"),
     test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 270", 1.0), "6,16 7,17 255 0"),
     test.assert_eq(placed("/MediaBox [0 0 20 10] /CropBox [2 1 18 9] /UserUnit 2", 1.5), "6,15 3,18 255 0"),
     test.assert_eq(placed("/MediaBox [0 0 20 10]", 0.0), "none"),
-  ]);
+  ])
 }
 
 // A page whose unit is 2 points has, at the scale 1, the picture of the
@@ -369,10 +369,10 @@ function test_unit(): test.TestOutcome {
   let Some(two) = drawn(file_of(BOX, "", content, []), 2.0, read.LIMIT) else {
     return test.fail("no picture with a scale");
   };
-  return all_of([
+  all_of([
     test.assert_eq(f"{one.width} {one.height}", "32 32"),
     test.assert_eq(hex.encode(one.rgba), hex.encode(two.rgba)),
-  ]);
+  ])
 }
 
 // The colour spaces that the module reads, and the colours of those that
@@ -382,7 +382,7 @@ function test_colours(): test.TestOutcome {
   let spaces = "/ColorSpace << /Icc [/ICCBased 5 0 R] /Cal [/CalRGB << /WhitePoint [1 1 1] >>] /Spot [/Separation /Gold /DeviceRGB 6 0 R] /Ink [/Indexed /DeviceCMYK 1 <00000000 33669919>] /Dim [/Indexed /DeviceGray 2 5 0 R] /Deep [/Indexed /Ink 1 <0000>] >>";
   let profile = "<< /N 3 /Length 3 >>\nstream\n0@p\nendstream";
   let in_space = (content: string) => pixel_of(spaces, content + square, [profile], 3, 3);
-  return all_of([
+  all_of([
     test.assert_eq(pixel("0.2 0.4 0.6 0.1 k" + square, 3, 3), "178 127 76"),
     test.assert_eq(pixel("2 -1 0.5 rg" + square, 3, 3), "255 0 128"),
     test.assert_eq(in_space("/Icc cs 1 0.5 0 sc"), "255 128 0"),
@@ -400,7 +400,7 @@ function test_colours(): test.TestOutcome {
     // The colour of a stroke is not the colour of a fill.
     test.assert_eq(pixel("0 0 1 RG 1 0 0 rg 4 w 0 8 m 16 8 l S", 3, 8), "0 0 255"),
     test.assert_eq(pixel("0 0 1 RG 1 0 0 rg 0 0 1 rg 0.5 G" + square, 3, 3), "0 0 255"),
-  ]);
+  ])
 }
 
 // The colour of a fill of a page with the content `content` and `Lab`
@@ -415,7 +415,7 @@ function lab_pixel(content: string): string {
   let more = " /Table [/Indexed " + lab + " 1 <FF8080 88D0C6>] /Spot [/Separation /Gold " + lab + " 5 0 R] /Thin [/Separation /Gold " + lab + " 6 0 R]";
   let to_red = "<< /FunctionType 2 /Domain [0 1] /C0 [100 0 0] /C1 [54.29 80.81 69.89] /N 1 >>";
   let two = "<< /FunctionType 2 /Domain [0 1] /C0 [100 0] /C1 [50 0] /N 1 >>";
-  return pixel_of("/ColorSpace << " + read + not_read + more + " >>", content + " 0 0 16 16 re f", [to_red, two], 3, 3);
+  pixel_of("/ColorSpace << " + read + not_read + more + " >>", content + " 0 0 16 16 re f", [to_red, two], 3, 3)
 }
 
 // A `Lab` space. With the white point D50, the published `Lab` values of
@@ -424,7 +424,7 @@ function lab_pixel(content: string): string {
 // number of the range. PDFium does not use the white point, and it does
 // not hold a number in its range.
 function test_lab(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(lab_pixel("/L cs 54.29 80.81 69.89 sc") + ", " + lab_pixel("/L cs 87.82 -79.29 80.99 sc") + ", " + lab_pixel("/L cs 29.57 68.3 -112.03 sc"), "255 0 0, 0 255 0, 0 0 255"),
     test.assert_eq(lab_pixel("/L cs 100 0 0 sc") + ", " + lab_pixel("/L cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /L cs"), "255 255 255, 119 119 119, 0 0 0"),
     test.assert_eq(lab_pixel("/L cs 25 10 -40 sc") + ", " + lab_pixel("/Day cs 25 10 -40 sc"), "36 56 121, 2 58 120"),
@@ -443,13 +443,13 @@ function test_lab(): test.TestOutcome {
     // and a tint function with two outputs.
     test.assert_eq(lab_pixel("1 0 0 rg /None cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Dark cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Odd cs 50 0 0 sc"), "0 0 0, 0 0 0, 0 0 0"),
     test.assert_eq(lab_pixel("1 0 0 rg /Few cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Thin cs 0.5 sc"), "0 0 0, 0 0 0"),
-  ]);
+  ])
 }
 
 // The object of a function of type 4 with the keys `keys` and the program
 // `text`.
 function calculator(keys: string, text: string): string {
-  return "<< /FunctionType 4 " + keys + " /Length " + text.len().to_string() + " >>\nstream\n" + text + "\nendstream";
+  "<< /FunctionType 4 " + keys + " /Length " + text.len().to_string() + " >>\nstream\n" + text + "\nendstream"
 }
 
 // Spaces with inks: the first colour of a space, numbers outside the
@@ -467,7 +467,7 @@ function test_inks(): test.TestOutcome {
     + "/S5 [/Separation /Spot [/Separation /Spot /DeviceRGB 5 0 R] 5 0 R] /S6 [/Separation /Spot /Pattern 5 0 R] "
     + "/S7 [/Separation /Spot /DeviceRGB 9 0 R] /S8 [/Separation /Spot /DeviceCMYK 5 0 R] /S9 [/Indexed /S1 1 <00FF>] >>";
   let in_space = (content: string) => pixel_of(spaces, content, [spot, two, table, gray, "<< /FunctionType 9 /Domain [0 1] >>"], 8, 8);
-  return all_of([
+  all_of([
     // The first colour of a space has the number 1 for each ink.
     test.assert_eq(in_space("/S1 cs" + square), "128 0 64"),
     test.assert_eq(in_space("/S1 CS 8 w 0 8 m 16 8 l S"), "128 0 64"),
@@ -488,19 +488,19 @@ function test_inks(): test.TestOutcome {
     test.assert_eq(in_space("1 0 0 rg /S8 cs 0.5 scn" + square), "0 0 0"),
     // The base of an `Indexed` space is not a name of the resources.
     test.assert_eq(in_space("1 0 0 rg /S9 cs 1 scn" + square), "0 0 0"),
-  ]);
+  ])
 }
 
 // The dictionary of a shading of the type `kind` in the space
 // `DeviceGray`. Its function gives the parameter.
 function shading(kind: i32, keys: string): string {
-  return "<< /ShadingType " + kind.to_string() + " /ColorSpace /DeviceGray /Function << /FunctionType 2 /Domain [0 1] /N 1 >> " + keys + " >>";
+  "<< /ShadingType " + kind.to_string() + " /ColorSpace /DeviceGray /Function << /FunctionType 2 /Domain [0 1] /N 1 >> " + keys + " >>"
 }
 
 // The pixel (x, y) of a red page after the operator `sh` paints the
 // shading `dict`.
 function shaded(dict: string, x: i32, y: i32): string {
-  return pixel_of("/Shading << /Sh1 " + dict + " >>", "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [], x, y);
+  pixel_of("/Shading << /Sh1 " + dict + " >>", "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [], x, y)
 }
 
 // A shading along a line: the colour at the middle of a pixel, the two
@@ -510,7 +510,7 @@ function test_axial_shadings(): test.TestOutcome {
   let line = "/Coords [4 0 12 0]";
   let step = "<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [4 0 12 0] /Function << /FunctionType 3 /Domain [0 1] /Bounds [0.5] /Encode [0 1 0 1] "
     + "/Functions [<< /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0] /N 1 >> << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [1] /N 1 >>] >> >>";
-  return all_of([
+  all_of([
     test.assert_eq(shaded(shading(2, line), 4, 8), "16 16 16"),
     test.assert_eq(shaded(shading(2, line), 11, 8), "239 239 239"),
     // No colour continues past an end.
@@ -529,7 +529,7 @@ function test_axial_shadings(): test.TestOutcome {
     // The domain gives the inputs of the function at the two ends.
     test.assert_eq(shaded(shading(2, "/Coords [0 0 16 0] /Domain [0.5 1]"), 0, 8), "132 132 132"),
     test.assert_eq(shaded(shading(2, "/Coords [0 0 16 0] /Domain [0.5 0]"), 15, 8), "4 4 4"),
-  ]);
+  ])
 }
 
 // A shading between two circles: circles of one size, a circle that
@@ -539,7 +539,7 @@ function test_radial_shadings(): test.TestOutcome {
   let tube = "/Coords [4 8 2 12 8 2]";
   let point = "/Coords [4 8 4 12 8 0] /Extend [false true]";
   let grow = "/Coords [4 8 0 12 8 4]";
-  return all_of([
+  all_of([
     // The colour is that of the later circle of the two.
     test.assert_eq(shaded(shading(3, tube), 8, 7), "205 205 205"),
     test.assert_eq(shaded(shading(3, tube), 3, 8), "46 46 46"),
@@ -562,7 +562,7 @@ function test_radial_shadings(): test.TestOutcome {
     // The distance between the centres is the change of the radius.
     test.assert_eq(shaded(shading(3, "/Coords [4 8 0 12 8 8]"), 10, 8), "104 104 104"),
     test.assert_eq(shaded(shading(3, "/Coords [4 8 0 12 8 8]"), 2, 8), red),
-  ]);
+  ])
 }
 
 // A shading of a function of a point, the box and the background of a
@@ -579,7 +579,7 @@ function test_shading_patterns(): test.TestOutcome {
     + "/Shading << /Sh1 " + across + " >>";
   let with = (content: string, x: i32, y: i32) => pixel_of(patterns, "1 0 0 rg 0 0 16 16 re f " + content, [], x, y);
   let fill = " 2 2 12 12 re f";
-  return all_of([
+  all_of([
     test.assert_eq(plane("/Domain [0 16 0 16]", 3, 8), "88 88 88"),
     // The matrix takes the inputs of the function to the page.
     test.assert_eq(plane("/Domain [0 4 0 4] /Matrix [2 0 0 2 0 0]", 3, 12), "28 28 28"),
@@ -621,7 +621,7 @@ function test_shading_patterns(): test.TestOutcome {
     // A shading and a pattern with the same name.
     test.assert_eq(with("/Sh1 sh /Pattern cs /Sh1 scn" + fill, 12, 13), "40 40 40"),
     test.assert_eq(with("/Pattern cs /Sh1 scn" + fill + "/Sh1 sh", 12, 13), "199 199 199"),
-  ]);
+  ])
 }
 
 // Shadings that paint nothing.
@@ -631,7 +631,7 @@ function test_bad_shadings(): test.TestOutcome {
   let two = "<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1] /Length 7 >>\nstream\n{ add }\nendstream";
   let plain = (keys: string) => pixel_of("/Shading << /Sh1 << " + keys + " >> >> /ExtGState << /GS1 << /ca 0 >> >>", "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [two], 8, 8);
   let axis = "/ShadingType 2 /Coords [0 0 16 0] ";
-  return all_of([
+  all_of([
     test.assert_eq(plain(axis + "/ColorSpace /DeviceGray /Function " + gray), "135 135 135"),
     test.assert_eq(plain(axis + "/ColorSpace /DeviceRGB /Function [" + gray + " " + gray + " " + gray + "]"), "135 135 135"),
     // A shading of a different type, and a shading with no type.
@@ -658,7 +658,7 @@ function test_bad_shadings(): test.TestOutcome {
     test.assert_eq(plain("/ShadingType 1 /ColorSpace /DeviceGray /Function " + gray), red),
     // A fill with the alpha 0 paints no shading.
     test.assert_eq(pixel_of("/Shading << /Sh1 << " + axis + "/ColorSpace /DeviceGray /Function " + gray + " >> >> /ExtGState << /GS1 << /ca 0 >> >>", "1 0 0 rg 0 0 16 16 re f /GS1 gs /Sh1 sh", [], 8, 8), red),
-  ]);
+  ])
 }
 
 // The object of a mesh of the type `kind` in the space `space`, which
@@ -667,19 +667,19 @@ function test_bad_shadings(): test.TestOutcome {
 // hexadecimal digits of the data.
 function mesh_of(kind: i32, space: string, parts: i32, bits: string, decode: string, keys: string, data: string): string {
   let head = "<< /ShadingType " + kind.to_string() + " /ColorSpace " + space + " " + bits + " /Decode [" + decode + " " + decode + " 0 1".repeat(parts) + "] " + keys;
-  return head + " /Filter /ASCIIHexDecode /Length " + (data.len() + 1).to_string() + " >>\nstream\n" + data + ">\nendstream";
+  head + " /Filter /ASCIIHexDecode /Length " + (data.len() + 1).to_string() + " >>\nstream\n" + data + ">\nendstream"
 }
 
 // A mesh in the space `DeviceGray` with one byte for each number. A
 // coordinate is a count of units, and a level is from 00 to FF.
 function mesh(kind: i32, keys: string, data: string): string {
   let flag = if kind == 5 { "" } else { " /BitsPerFlag 8" };
-  return mesh_of(kind, "/DeviceGray", 1, "/BitsPerCoordinate 8 /BitsPerComponent 8" + flag, "0 255", keys, data);
+  mesh_of(kind, "/DeviceGray", 1, "/BitsPerCoordinate 8 /BitsPerComponent 8" + flag, "0 255", keys, data)
 }
 
 // The pixel (x, y) of a blue page after `sh` paints the mesh `object`.
 function meshed(object: string, x: i32, y: i32): string {
-  return pixel_of("/Shading << /Sh1 5 0 R >>", "0 0 1 rg 0 0 16 16 re f /Sh1 sh", [object], x, y);
+  pixel_of("/Shading << /Sh1 5 0 R >>", "0 0 1 rg 0 0 16 16 re f /Sh1 sh", [object], x, y)
 }
 
 // The corners (0, 0), (16, 0) and (0, 16), with the level 1 at the
@@ -703,7 +703,7 @@ function test_mesh_triangles(): test.TestOutcome {
   let packed = mesh_of(4, "/DeviceGray", 1, "/BitsPerCoordinate 12 /BitsPerComponent 4 /BitsPerFlag 2", "0 4095", "", "00000000 0040003C 00000400");
   // Two rows of two corners, with the level 1 at the right.
   let lattice = mesh(5, "/VerticesPerRow 2", "0000 00  1000 FF  0010 00  1010 FF");
-  return all_of([
+  all_of([
     test.assert_eq(meshed(red, 7, 8) + "|" + meshed(red, 8, 8) + "|" + meshed(red, 8, 7) + "|" + meshed(red, 9, 8), "255 0 0|255 0 0|" + blue + "|" + blue),
     test.assert_eq(meshed(mesh(4, "", HALF), 4, 12) + "|" + meshed(mesh(4, "", HALF), 12, 3), "72 72 72|" + blue),
     test.assert_eq(meshed(last, 12, 11) + "|" + meshed(last, 4, 3), "16 16 16|16 16 16"),
@@ -717,7 +717,7 @@ function test_mesh_triangles(): test.TestOutcome {
     test.assert_eq(pixel_of("/Shading << /Sh1 5 0 R >> /ExtGState << /G << /ca 0.5 >> >>", "0 0 1 rg 0 0 16 16 re f /G gs /Sh1 sh", [mesh(4, "", HALF)], 4, 12), "36 36 163"),
     // `cm` changes the place of a mesh.
     test.assert_eq(pixel_of("/Shading << /Sh1 5 0 R >>", "0 0 1 rg 0 0 16 16 re f 0.5 0 0 0.5 8 8 cm /Sh1 sh", [mesh(4, "", HALF)], 10, 5) + "|" + pixel_of("/Shading << /Sh1 5 0 R >>", "0 0 1 rg 0 0 16 16 re f 0.5 0 0 0.5 8 8 cm /Sh1 sh", [mesh(4, "", HALF)], 4, 12), "80 80 80|" + blue),
-  ]);
+  ])
 }
 
 // The 12 points of the sides of a square of 12 units. `LEVELS` has the
@@ -742,7 +742,7 @@ function test_mesh_patches(): test.TestOutcome {
   let narrow = "00 0000 0004 0008 000C 020C 040C 060C 0608 0604 0600 0400 0200 00 00 00 00";
   let joined = mesh(6, "", narrow + "  02 0800 0A00 0C00 0C04 0C08 0C0C 0A0C 080C FF FF");
   let three = (m: string): string => meshed(m, 3, 13) + "|" + meshed(m, 9, 13) + "|" + meshed(m, 2, 6);
-  return all_of([
+  all_of([
     test.assert_eq(three(square), "67 67 67|152 152 152|103 103 103"),
     test.assert_eq(meshed(square, 12, 13) + "|" + meshed(square, 3, 3) + "|" + meshed(square, 11, 4), blue + "|" + blue + "|244 244 244"),
     test.assert_eq(three(same), three(square)),
@@ -753,7 +753,7 @@ function test_mesh_patches(): test.TestOutcome {
     test.assert_eq(meshed(mesh(6, "", "01 " + SIDES + " " + LEVELS), 3, 13), blue),
     // A patch with a part of its points is no patch.
     test.assert_eq(meshed(mesh(6, "", "00 " + SIDES + " 00 55"), 3, 13), blue),
-  ]);
+  ])
 }
 
 // Two patches with a common side that is a curve. The grids of the two
@@ -775,7 +775,7 @@ function test_mesh_seam(): test.TestOutcome {
       inked += if level < 205u8 { 1 } else { 0 };
     }
   }
-  return test.assert_eq(p.width.to_string() + " " + bare.to_string() + " " + inked.to_string(), "400 0 45056");
+  test.assert_eq(p.width.to_string() + " " + bare.to_string() + " " + inked.to_string(), "400 0 45056")
 }
 
 // A mesh as the shading of a pattern, with a background and a box. A
@@ -786,7 +786,7 @@ function test_mesh_patterns(): test.TestOutcome {
   let bits = "/BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag 8";
   let bad = (object: string): string => meshed(object, 4, 12);
   let inline = pixel_of("/Shading << /Sh1 << /ShadingType 4 /ColorSpace /DeviceGray " + bits + " /Decode [0 255 0 255 0 1] >> >>", "0 0 1 rg 0 0 16 16 re f /Sh1 sh", [], 4, 12);
-  return all_of([
+  all_of([
     test.assert_eq(pattern("", 4, 12) + "|" + pattern("", 12, 3), "72 72 72|" + blue),
     // The background paints the pixels of the fill with no triangle.
     test.assert_eq(pattern("/Background [1]", 4, 12) + "|" + pattern("/Background [1]", 12, 3), "72 72 72|255 255 255"),
@@ -813,7 +813,7 @@ function test_mesh_patterns(): test.TestOutcome {
     // Three corners at one place, and corners far from the page.
     test.assert_eq(bad(mesh(4, "", "00 0808 FF  00 0808 FF  00 0808 FF")), blue),
     test.assert_eq(bad(mesh_of(4, "/DeviceGray", 1, bits, "-1e300 1e300", "", "00 0000 FF  00 FF00 FF  00 00FF FF")), blue),
-  ]);
+  ])
 }
 
 // The pixel (8, 8) of a page of 16 by 16 units, in a document with the
@@ -823,7 +823,7 @@ function pixel_with(resources: string, content: string, extra: string[], limit: 
     return "no picture";
   };
   let at = 4 * (8 * p.width + 8);
-  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+  p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string()
 }
 
 // The budget of a shading. A ramp uses the steps of its function for each
@@ -843,7 +843,7 @@ function test_shading_budget(): test.TestOutcome {
   let fill = " 0 0 16 16 re f ";
   let three = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 16 0] /Function [5 0 R 5 0 R 5 0 R] >> >>";
   let far = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 100000 0] /Function 5 0 R >> >>";
-  return all_of([
+  all_of([
     test.assert_eq(reaches(ramp, "/Sh1 sh", [long], 3800), true),
     test.assert_eq(reaches(ramp, "/Sh1 sh", [long], 2400), false),
     // A scope keeps the ramp of a shading that its content names again.
@@ -874,7 +874,7 @@ function test_shading_budget(): test.TestOutcome {
     // A ramp has 4096 colours at most.
     test.assert_eq(reaches(far, "/Sh1 sh", [long], 600000), true),
     test.assert_eq(reaches(far, "/Sh1 sh", [long], 300000), false),
-  ]);
+  ])
 }
 
 // The budget of a mesh. A triangle uses 8. For each row of its box in
@@ -886,7 +886,7 @@ function test_mesh_budget(): test.TestOutcome {
   let many = mesh(4, "", (HALF + "  ").repeat(200));
   let patch = mesh(6, "", "00 " + SIDES + " " + LEVELS);
   let bent = mesh(6, "", "00 0000 0304 0308 000C 040C 080C 0C0C 0C08 0C04 0C00 0800 0400 " + LEVELS);
-  return all_of([
+  all_of([
     test.assert_eq(reached(r, "/Sh1 sh", [many], 86000, 83000), "true false"),
     // Each paint of the mesh uses the work of its triangles.
     test.assert_eq(reached(r, "/Sh1 sh /Sh1 sh", [many], 153000, 149000), "true false"),
@@ -902,13 +902,13 @@ function test_mesh_budget(): test.TestOutcome {
     // A mesh that needs more than the budget paints nothing.
     test.assert_eq(pixel_with(r, "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [many], 90000), "135 135 135"),
     test.assert_eq(pixel_with(r, "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [many], 83000), "255 0 0"),
-  ]);
+  ])
 }
 
 // The object of a pattern of tiles with the keys `keys` and the content
 // `content`.
 function tiling(keys: string, content: string): string {
-  return "<< /PatternType 1 /TilingType 1 " + keys + " /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream";
+  "<< /PatternType 1 /TilingType 1 " + keys + " /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream"
 }
 
 // The colour of each pixel of a page of 16 by 16 units when the pixels
@@ -924,7 +924,7 @@ function one_colour(resources: string, content: string, extra: string[]): string
       seen = seen.append(c);
     }
   }
-  return if seen.len() == 1 { seen[0] } else { seen.len().to_string() + " colours" };
+  if seen.len() == 1 { seen[0] } else { seen.len().to_string() + " colours" }
 }
 
 const P1: string = "/Pattern << /P1 5 0 R >>";
@@ -945,7 +945,7 @@ function test_tiles(): test.TestOutcome {
   let fill = "/Pattern cs /P1 scn" + PAGE_FILL;
   let line = "/Pattern CS /P1 SCN 4 w 0 2 m 16 2 l S";
   let small = "q 0.5 0 0 0.5 3 3 cm /Pattern cs /P1 scn -6 -6 32 32 re f Q";
-  return all_of([
+  all_of([
     test.assert_eq(with(fill, 0, 15) + " " + with(fill, 1, 14) + " " + with(fill, 4, 11) + " " + with(fill, 13, 2), blue + " " + blue + " " + blue + " " + blue),
     test.assert_eq(with(fill, 2, 15) + " " + with(fill, 0, 13) + " " + with(fill, 15, 0), red + " " + red + " " + red),
     // A fill of a part of the page.
@@ -967,7 +967,7 @@ function test_tiles(): test.TestOutcome {
     // The alpha of the paint.
     test.assert_eq(with("1 g 0 0 16 16 re f /Half gs " + fill, 0, 15) + " " + with("1 g 0 0 16 16 re f /Half gs " + fill, 2, 15), "127 127 255 255 255 255"),
     test.assert_eq(with("1 g 0 0 16 16 re f /Half gs " + line, 0, 15), "127 127 255"),
-  ]);
+  ])
 }
 
 // A pattern of tiles with the colour of the paint. The colour is in the
@@ -989,7 +989,7 @@ function test_stencil_tiles(): test.TestOutcome {
   let square = "0 0 2 2 re f";
   let green = (content: string, x: i32, y: i32) => with("/Rgb cs 0 1 0 /P1 scn", content, x, y);
   let (red, lit) = ("255 0 0", "0 255 0");
-  return all_of([
+  all_of([
     test.assert_eq(green(square, 0, 15) + " " + green(square, 2, 15), lit + " " + red),
     test.assert_eq(with("/Gray cs 0.5 /P1 scn", square, 0, 15), "128 128 128"),
     test.assert_eq(with("/Cmyk cs 1 0 0 0 /P1 scn", square, 0, 15), "0 255 255"),
@@ -1013,7 +1013,7 @@ function test_stencil_tiles(): test.TestOutcome {
     test.assert_eq(green("q 2 0 0 2 0 0 cm /St Do Q", 0, 15) + " " + green("q 2 0 0 2 0 0 cm /St Do Q", 2, 15), lit + " " + red),
     test.assert_eq(green("q 2 0 0 2 0 0 cm BI /W 1 /H 1 /BPC 1 /IM true ID 0 EI Q", 0, 15), lit),
     test.assert_eq(green("/Fm Do", 0, 15) + " " + green("/Fm Do", 2, 15), lit + " " + red),
-  ]);
+  ])
 }
 
 // The steps, the box and the matrix of a pattern of tiles.
@@ -1023,7 +1023,7 @@ function test_tile_steps(): test.TestOutcome {
   let back = "/BBox [0 0 4 4] /XStep -4 /YStep -4";
   let wide = "/BBox [0 0 4 4] /XStep 8 /YStep 6";
   let turn = "/BBox [0 0 8 4] /XStep 8 /YStep 4 /Matrix [0 1 -1 0 16 0]";
-  return all_of([
+  all_of([
     // A step below 0, and a box with its corners the other way.
     test.assert_eq(with(back, 0, 15) + " " + with(back, 2, 15) + " " + with(back, 4, 11), blue + " " + red + " " + blue),
     test.assert_eq(with("/BBox [4 4 0 0] /XStep 4 /YStep 4", 0, 15) + " " + with("/BBox [4 4 0 0] /XStep 4 /YStep 4", 2, 15), blue + " " + red),
@@ -1040,7 +1040,7 @@ function test_tile_steps(): test.TestOutcome {
     test.assert_eq(with(FOUR + " /Matrix [-1 0 0 1 16 0]", 15, 15) + " " + with(FOUR + " /Matrix [-1 0 0 1 16 0]", 13, 15), blue + " " + red),
     // A cell that is larger than the page.
     test.assert_eq(with("/BBox [0 0 40 40] /XStep 40 /YStep 40 /Matrix [1 0 0 1 -38 0]", 1, 15) + " " + with("/BBox [0 0 40 40] /XStep 40 /YStep 40 /Matrix [1 0 0 1 -38 0]", 2, 15) + " " + with("/BBox [0 0 40 40] /XStep 40 /YStep 40 /Matrix [1 0 0 1 -38 0]", 4, 15), red + " " + blue + " " + red),
-  ]);
+  ])
 }
 
 // Cells that touch have no line between them, for steps that are not
@@ -1052,7 +1052,7 @@ function test_tile_joins(): test.TestOutcome {
   let halves = "0 0 1 rg 0 0 5 10 re f 0 1 0 rg 5 0 5 10 re f";
   let turn = "/BBox [0 0 10 10] /XStep 10 /YStep 10 /Matrix [0.6 0.8 -0.8 0.6 8 0]";
   let blue = "0 0 255";
-  return all_of([
+  all_of([
     test.assert_eq(whole("/BBox [0 0 2.5 2.5] /XStep 2.5 /YStep 2.5"), blue),
     test.assert_eq(whole("/BBox [0 0 0.3 0.7] /XStep 0.3 /YStep 0.7"), blue),
     test.assert_eq(whole("/BBox [0 0 7.3 5.9] /XStep 7.3 /YStep 5.9 /Matrix [1 0 0 1 0.3 0.4]"), blue),
@@ -1068,7 +1068,7 @@ function test_tile_joins(): test.TestOutcome {
     // Each pixel has one half of a cell that is one pixel wide.
     test.assert_eq(one_colour(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 /BBox [0 0 2 2] /XStep 2 /YStep 2 /Matrix [0.5 0 0 0.5 0 0]", "0 0 1 rg 0 0 1 2 re f")]), "127 0 128"),
     test.assert_eq(with(FOUR, "0 0 1 rg 0.5 0 3.5 4 re f", 0, 15) + " " + with(FOUR, "0 0 1 rg 0.5 0 3.5 4 re f", 1, 15), "127 0 128 " + blue),
-  ]);
+  ])
 }
 
 // The largest difference and the sum of the differences between a
@@ -1098,7 +1098,7 @@ function turn_error(m: f64[]): (i32, i32) {
     most = most.max(off);
     sum += off;
   }
-  return (most, sum);
+  (most, sum)
 }
 
 // True when the picture of a pattern with the matrix `m` is near its
@@ -1106,7 +1106,7 @@ function turn_error(m: f64[]): (i32, i32) {
 // 9.
 function turns_well(m: f64[]): bool {
   let (most, sum) = turn_error(m);
-  return most < 100 && sum < 9 * 256;
+  most < 100 && sum < 9 * 256
 }
 
 // A pattern of tiles with a turn. The cell of the first pattern has four
@@ -1121,7 +1121,7 @@ function test_tile_turns(): test.TestOutcome {
     found = found.append(pixel_of(P1, "/Pattern cs /P1 scn" + PAGE_FILL, turned, at[2 * k], at[2 * k + 1]));
   }
   let (red, green, blue, yellow) = ("255 0 0", "0 255 0", "0 0 255", "255 255 0");
-  return all_of([
+  all_of([
     test.assert_eq(found.join(", "), [yellow, red, green, blue, yellow, red, blue, blue, yellow, red, yellow, green, blue].join(", ")),
     test.assert_eq(turns_well([0.6, 0.8, -0.8, 0.6, 8.0, 0.0]), true),
     test.assert_eq(turns_well([0.96, 0.28, -0.28, 0.96, 0.0, 0.0]), true),
@@ -1129,7 +1129,7 @@ function test_tile_turns(): test.TestOutcome {
     // A pattern with no turn and steps of whole pixels has the exact
     // levels.
     test.assert_eq(turn_error([0.75, 0.0, 0.0, 0.75, 0.0, 0.0]).1, 0),
-  ]);
+  ])
 }
 
 // The paint of a tile with no clip does 4 pixels in a step. With a clip
@@ -1163,7 +1163,7 @@ function test_tile_paint_steps(): test.TestOutcome {
       seen = seen.append(c);
     }
   }
-  return all_of([test.assert_gt(seen.len(), 60), test.assert_eq(hex.encode(fast.rgba), hex.encode(slow.rgba))]);
+  all_of([test.assert_gt(seen.len(), 60), test.assert_eq(hex.encode(fast.rgba), hex.encode(slow.rgba))])
 }
 
 // Patterns of tiles that paint nothing.
@@ -1172,7 +1172,7 @@ function test_bad_tiles(): test.TestOutcome {
   let fill = RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL;
   let with = (keys: string) => pixel_of(P1, fill, [tiling(keys, cell)], 0, 15);
   let red = "255 0 0";
-  return all_of([
+  all_of([
     test.assert_eq(with("/PaintType 3 " + FOUR) + " " + with(FOUR), red + " " + red),
     test.assert_eq(with("/PaintType 1 /XStep 4 /YStep 4") + " " + with("/PaintType 1 /BBox [0 0 4] /XStep 4 /YStep 4"), red + " " + red),
     test.assert_eq(with("/PaintType 1 /BBox [0 0 4 4] /XStep 0 /YStep 4") + " " + with("/PaintType 1 /BBox [0 0 4 4] /XStep 4"), red + " " + red),
@@ -1187,7 +1187,7 @@ function test_bad_tiles(): test.TestOutcome {
     test.assert_eq(pixel_of(P1, fill, ["<< /PatternType 1 /PaintType 1 " + FOUR + " /Filter /DCTDecode /Length " + cell.len().to_string() + " >>\nstream\n" + cell + "\nendstream"], 0, 15), red),
     // A box of 3000000 steps has no cells, and the page continues.
     test.assert_eq(reaches(P1, "/Pattern cs /P1 scn", [tiling("/PaintType 1 /BBox [0 0 3000000 4] /XStep 1 /YStep 4", cell)], 100000), true),
-  ]);
+  ])
 }
 
 // The patterns `n` deep: each cell has a fill with the next pattern, and
@@ -1197,16 +1197,16 @@ function chain(n: i32): string[] {
   for k in 0..n - 1 {
     out = out.append(tiling("/PaintType 1 " + FOUR + " /Resources << /Pattern << /N " + (6 + k).to_string() + " 0 R >> >>", "/Pattern cs /N scn 0 0 4 4 re f"));
   }
-  return out.append(tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f"));
+  out.append(tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f"))
 }
 
 // A pattern with a box of 7 units and a step of 4 units. Its cell has a
 // fill with a pattern that has the keys `keys` and the blue shape `shape`.
 function striped(keys: string, shape: string): string[] {
-  return [
+  [
     tiling("/PaintType 1 /BBox [0 0 7 4] /XStep 4 /YStep 4 /Resources << /Pattern << /N 6 0 R >> >>", "/Pattern cs /N scn 0 0 7 4 re f"),
     tiling("/PaintType 1 " + keys, "0 0 1 rg " + shape),
-  ];
+  ]
 }
 
 // The bottom row of a page of 16 by 16 units: "b" for a blue pixel and
@@ -1220,7 +1220,7 @@ function row_of(resources: string, content: string, extra: string[]): string {
     let at = 4 * (15 * p.width + x);
     out += if p.rgba[at] == 0u8 && p.rgba[at + 2] == 255u8 { "b" } else { "." };
   }
-  return out;
+  out
 }
 
 // The resources of a pattern of tiles, a pattern in a form, and patterns
@@ -1239,7 +1239,7 @@ function test_tile_scopes(): test.TestOutcome {
   let parts = [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 2 2 re f"), form("/BBox [0 0 16 16]", "/Pattern cs /P1 scn" + PAGE_FILL)];
   let quarter = tiling("/PaintType 1 " + FOUR + " /Resources << /ExtGState << /Quarter << /ca 0.25 >> >> >>", "/Quarter gs 0 g 0 0 4 4 re f");
   let (blue, red) = ("0 0 255", "255 0 0");
-  return all_of([
+  all_of([
     // A pattern with no resources has those of the content that names
     // it.
     test.assert_eq(pixel_of(outer, fill, [tiling("/PaintType 1 " + FOUR, named)], 0, 15), blue),
@@ -1261,7 +1261,7 @@ function test_tile_scopes(): test.TestOutcome {
     // The alpha of the paint multiplies an alpha in the cell.
     test.assert_eq(pixel_of(P1, "1 g 0 0 16 16 re f /Pattern cs /P1 scn" + PAGE_FILL, [quarter], 0, 15), "191 191 191"),
     test.assert_eq(pixel_of(P1 + " /ExtGState << /Half << /ca 0.5 >> >>", "1 g 0 0 16 16 re f /Half gs /Pattern cs /P1 scn" + PAGE_FILL, [quarter], 0, 15), "223 223 223"),
-  ]);
+  ])
 }
 
 // The budget of a pattern of tiles. The cell of these patterns has 50
@@ -1282,7 +1282,7 @@ function test_tile_budget(): test.TestOutcome {
     tiling("/PaintType 1 /BBox [0 0 12 12] /XStep 4 /YStep 4 /Resources << /Pattern << /N 6 0 R >> >>", "/Pattern cs /N scn 0 0 2 2 re f"),
     tiling("/PaintType 1 " + FOUR, long),
   ];
-  return all_of([
+  all_of([
     // The module paints the cell one time for each kind of tile.
     test.assert_eq(reached(P1, "/Pattern cs /P1 scn", own, 6100, 4400), "true false"),
     test.assert_eq(reached(rgb, "/Rgb cs 0 1 0 /P1 scn", shape, 6100, 4400), "true false"),
@@ -1308,13 +1308,13 @@ function test_tile_budget(): test.TestOutcome {
     test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 2300), "0 0 255"),
     test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 1300), "255 0 0"),
     test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 /BBox [0 0 400 400] /XStep 1 /YStep 1", "0 0 1 rg 0 0 400 400 re f")], 100000), "255 0 0"),
-  ]);
+  ])
 }
 
 // The pen of the content, and a pen with no width.
 function test_pens(): test.TestOutcome {
   let state = "/ExtGState << /Wide << /LW 6 /Type /ExtGState /Font [5 0 R 9] /CA 1.5 >> /Bad [1 2] >>";
-  return all_of([
+  all_of([
     // A line with the width 0 is one pixel wide at each scale.
     test.assert_eq(pixel("0 w 0 8.5 m 16 8.5 l S", 5, 7), "0 0 0"),
     test.assert_eq(pixel("0 w 0 8.5 m 16 8.5 l S", 5, 6) + " " + pixel("0 w 0 8.5 m 16 8.5 l S", 5, 8), "255 255 255 255 255 255"),
@@ -1329,7 +1329,7 @@ function test_pens(): test.TestOutcome {
     test.assert_eq(pixel("2 w [4 4] 4 d 0 8 m 16 8 l S", 2, 8) + " " + pixel("2 w [4 4] 4 d [] 0 d 0 8 m 16 8 l S", 2, 8), "255 255 255 0 0 0"),
     // A pen that `std/vector` cannot read paints nothing.
     test.assert_eq(pixel("-3 w 0 8 m 16 8 l S", 5, 8) + " " + pixel("1000000000000000000000000000000 w 0 8 m 16 8 l S", 5, 8), "255 255 255 255 255 255"),
-  ]);
+  ])
 }
 
 // The saved states, the clip of a state, and paths that have no end.
@@ -1340,7 +1340,7 @@ function test_states(): test.TestOutcome {
   }
   let square = " 0 0 16 16 re f";
   let big = "9" + "0".repeat(400);
-  return all_of([
+  all_of([
     test.assert_eq(pixel("1 0 0 rg q 0 0 1 rg Q" + square, 3, 3), "255 0 0"),
     test.assert_eq(pixel("Q Q 1 0 0 rg q 0 0 1 rg Q Q Q" + square, 3, 3), "255 0 0"),
     test.assert_eq(pixel(deep + "0 1 0 rg" + square, 3, 3), "0 255 0"),
@@ -1365,7 +1365,7 @@ function test_states(): test.TestOutcome {
     // The alpha of a fill.
     test.assert_eq(pixel_of("/ExtGState << /Half << /ca 0.5 >> /None << /ca 0 /CA -3 >> >>", "/Half gs 1 0 0 rg" + square, [], 3, 3), "255 127 127"),
     test.assert_eq(pixel_of("/ExtGState << /Half << /ca 0.5 >> /None << /ca 0 /CA -3 >> >>", "/None gs 1 0 0 rg" + square + " 4 w 0 8 m 16 8 l S", [], 3, 8), "255 255 255"),
-  ]);
+  ])
 }
 
 // The count of the levels of `p` that are not 255.
@@ -1376,7 +1376,7 @@ function inked(p: render.Picture): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // A paint with no clip does 4 pixels in a step. A paint with a clip does
@@ -1397,11 +1397,11 @@ function test_paint_steps(): test.TestOutcome {
   let Some(slow) = drawn(file_of(page, states, "0 0 64 9 re W n " + content, []), 1.0, read.LIMIT) else {
     return test.fail("no picture with a clip");
   };
-  return all_of([
+  all_of([
     test.assert_eq(fast.width.to_string() + " by " + fast.height.to_string(), "64 by 9"),
     test.assert_gt(inked(fast), 600),
     test.assert_eq(hex.encode(fast.rgba), hex.encode(slow.rgba)),
-  ]);
+  ])
 }
 
 // A file whose forms 5 to 20 each paint the next form four times. The
@@ -1412,7 +1412,7 @@ function wide_forms(): string {
     let next = if n == 20 { "1 0 0 rg 0 0 16 16 re f" } else { "/X Do /X Do /X Do /X Do" };
     extra = extra.append(form("/Resources << /XObject << /X " + (n + 1).to_string() + " 0 R >> >>", next));
   }
-  return file_of(BOX, "/XObject << /X 5 0 R >>", "/X Do 0 0 1 rg 0 0 16 16 re f", extra);
+  file_of(BOX, "/XObject << /X 5 0 R >>", "/X Do 0 0 1 rg 0 0 16 16 re f", extra)
 }
 
 function test_forms(): test.TestOutcome {
@@ -1430,10 +1430,10 @@ function test_forms(): test.TestOutcome {
     let Some(p) = drawn(file, 1.0, limit) else {
       return "no picture";
     };
-    return p.rgba[0].to_string() + " " + p.rgba[1].to_string() + " " + p.rgba[2].to_string();
+    p.rgba[0].to_string() + " " + p.rgba[1].to_string() + " " + p.rgba[2].to_string()
   };
   let fills = file_of(BOX, "", "1 0 0 rg" + square.repeat(10) + " 0 0 1 rg" + square, []);
-  return all_of([
+  all_of([
     // A form that paints itself paints one time.
     test.assert_eq(in_page("/Self Do", 3, 3) + " " + in_page("/Self Do", 12, 3), "255 0 0 255 255 255"),
     // A form clips to its box, and the state of the page stays: the colour,
@@ -1446,7 +1446,7 @@ function test_forms(): test.TestOutcome {
     // the paints before that point.
     test.assert_eq(budget(fills, read.LIMIT) + " " + budget(fills, 300), "0 0 255 255 0 0"),
     test.assert_eq(budget(wide_forms(), 40000) + " " + budget(wide_forms(), 4000), "255 0 0 255 255 255"),
-  ]);
+  ])
 }
 
 // The picture of a page of 16 by 16 units with the content `content` and
@@ -1457,7 +1457,7 @@ function with_notes(content: string, notes: string[], forms: string[], limit: i3
   for k in 0..notes.len() {
     refs = refs.append((5 + k).to_string() + " 0 R");
   }
-  return drawn(file_of(BOX + " /Annots [" + refs.join(" ") + "]", "", content, notes.concat(forms)), 1.0, limit);
+  drawn(file_of(BOX + " /Annots [" + refs.join(" ") + "]", "", content, notes.concat(forms)), 1.0, limit)
 }
 
 // The pixel (x, y) of such a page.
@@ -1466,7 +1466,7 @@ function note_pixel(content: string, notes: string[], forms: string[], x: i32, y
     return "no picture";
   };
   let at = 4 * (y * p.width + x);
-  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+  p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string()
 }
 
 // The pixel (12, 4) of a red page with one annotation that has the keys
@@ -1475,7 +1475,7 @@ function note_pixel(content: string, notes: string[], forms: string[], x: i32, y
 // with blue.
 function one_note(keys: string): string {
   let forms = [form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f"), form("/BBox [0 0 4 4]", "0 0 1 rg 0 0 4 4 re f")];
-  return note_pixel(RED_PAGE, ["<< /Subtype /Square /Rect [8 8 16 16] " + keys + " >>"], forms, 12, 4);
+  note_pixel(RED_PAGE, ["<< /Subtype /Square /Rect [8 8 16 16] " + keys + " >>"], forms, 12, 4)
 }
 
 function test_annotations(): test.TestOutcome {
@@ -1493,7 +1493,7 @@ function test_annotations(): test.TestOutcome {
   let wide = [form("/BBox [0 0 4 4]", "0 1 0 rg -100 -100 300 300 re f")];
   let two = ["<< /Rect [8 8 16 16] /AP << /N 7 0 R >> >>", "<< /Rect [8 0 16 16] /AP << /N 8 0 R >> >>"];
   let both = [green, form("/BBox [0 0 1 1]", "0 0 1 rg 0 0 1 1 re f")];
-  return all_of([
+  all_of([
     // An appearance paints in the rectangle of its annotation.
     test.assert_eq(at(12, 4) + "|" + at(4, 4) + "|" + at(12, 12), "0 255 0|255 0 0|255 0 0"),
     test.assert_eq(note_pixel(RED_PAGE, half, turned, 4, 12) + "|" + note_pixel(RED_PAGE, half, turned, 4, 4) + "|" + note_pixel(RED_PAGE, half, turned, 12, 12), "0 0 255|255 0 0|255 0 0"),
@@ -1514,7 +1514,7 @@ function test_annotations(): test.TestOutcome {
     test.assert_eq(one_note("") + "|" + one_note("/AP << /N 99 0 R >>"), "255 0 0|255 0 0"),
     test.assert_eq(note_pixel(RED_PAGE, square, [form("", "0 1 0 rg 0 0 4 4 re f")], 12, 4), "255 0 0"),
     test.assert_eq(note_pixel(RED_PAGE, ["<< /Rect [8 8 8 16] /AP << /N 6 0 R >> >>"], [green], 12, 4), "255 0 0"),
-  ]);
+  ])
 }
 
 // The budget of a small document stops the annotations, and the picture
@@ -1533,7 +1533,7 @@ function layer_pixel(page: string, resources: string, content: string, extra: st
     return "no picture";
   };
   let at = 4 * (y * p.width + x);
-  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+  p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string()
 }
 
 function test_layers(): test.TestOutcome {
@@ -1544,7 +1544,7 @@ function test_layers(): test.TestOutcome {
   let open = [form("/BBox [0 0 16 16] /Resources << /Properties << /Off 5 0 R >> >>", "/OC /Off BDC " + red)];
   let filled = [form("/BBox [0 0 16 16]", red)];
   let forms = "/XObject << /Fm 7 0 R >> /Shading << /Sh << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 16 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >> >>";
-  return all_of([
+  all_of([
     test.assert_eq(at("/OC /Off BDC " + red + "EMC") + "|" + at("/OC /On BDC " + red + "EMC"), "255 255 255|255 0 0"),
     // A tag that is not `OC`, a name that the resources do not have, and
     // a dictionary in the content.
@@ -1559,14 +1559,14 @@ function test_layers(): test.TestOutcome {
     test.assert_eq(layer_pixel("", forms, "/Fm Do 0 1 0 rg 0 0 16 16 re f", open, 4, 8) + "|" + layer_pixel("", forms, "/Fm Do", open, 4, 8), "0 255 0|255 255 255"),
     // A document with no optional content shows each sequence.
     test.assert_eq(pixel_of("/Properties << /Off 5 0 R >>", "/OC /Off BDC " + red + "EMC", ["<< /Type /OCG >>"], 4, 8), "255 0 0"),
-  ]);
+  ])
 }
 
 // An annotation paints when its optional content shows.
 function test_layer_annotations(): test.TestOutcome {
   let notes = ["<< /Subtype /Square /Rect [0 0 8 16] /OC 5 0 R /AP << /N 9 0 R >> >>", "<< /Subtype /Square /Rect [8 0 16 16] /OC 6 0 R /AP << /N 9 0 R >> >>", form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f")];
   let at = (x: i32) => layer_pixel(" /Annots [7 0 R 8 0 R]", "", RED_PAGE, notes, x, 8);
-  return test.assert_eq(at(4) + "|" + at(12), "255 0 0|0 255 0");
+  test.assert_eq(at(4) + "|" + at(12), "255 0 0|0 255 0")
 }
 
 // An expression that has itself as each of its operands. The page has a
@@ -1574,12 +1574,12 @@ function test_layer_annotations(): test.TestOutcome {
 function test_layer_budget(): test.TestOutcome {
   let round = ["<< /Type /OCMD /VE 8 0 R >>", "[/And 8 0 R 8 0 R]"];
   let many = "/OC /Each BDC EMC ".repeat(200);
-  return test.assert_eq(layer_pixel("", "", many + "/OC /Each BDC 1 0 0 rg 0 0 16 16 re f EMC", round, 4, 8), "255 0 0");
+  test.assert_eq(layer_pixel("", "", many + "/OC /Each BDC 1 0 0 rg 0 0 16 16 re f EMC", round, 4, 8), "255 0 0")
 }
 
 // The resources with the graphics state `G0`, which has the keys `keys`.
 function state(keys: string): string {
-  return "/ExtGState << /G0 << " + keys + " >> >>";
+  "/ExtGState << /G0 << " + keys + " >> >>"
 }
 
 function test_blends(): test.TestOutcome {
@@ -1590,7 +1590,7 @@ function test_blends(): test.TestOutcome {
   let twice = "1 g 0 0 16 16 re f /G0 gs 1 0 0 rg 10 2 4 4 re f 0 0 m 16 16 l S";
   let clip = "0.5 g 0 0 16 16 re f q 0 0 8 16 re W n /G0 gs 1 0 0 rg 0 0 16 16 re f Q";
   let cell = [tiling("/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 /Resources << " + state("/BM /Multiply") + " >>", "0 0 1 rg 0 0 8 8 re f /G0 gs 1 1 0 rg 0 0 8 8 re f")];
-  return all_of([
+  all_of([
     test.assert_eq(at("/BM /Multiply") + "|" + at("/BM /Normal") + "|" + at("/BM /Compatible"), "128 0 0|255 0 0|255 0 0"),
     // An array gives its first name that the module reads. A name that
     // it does not read gives `Normal`.
@@ -1605,7 +1605,7 @@ function test_blends(): test.TestOutcome {
     test.assert_eq(pixel_of("/Pattern << /P1 5 0 R >>", "/Pattern cs /P1 scn 0 0 16 16 re f", cell, 8, 8), "0 0 0"),
     // A paint that does not show has no layer.
     test.assert_eq(layer_pixel("", state("/BM /Multiply"), "0.5 g 0 0 16 16 re f /G0 gs /OC /Off BDC 1 0 0 rg 0 0 16 16 re f EMC", [], 8, 8), "128 128 128"),
-  ]);
+  ])
 }
 
 // A form is a transparency group only with the `S` value `Transparency`.
@@ -1615,10 +1615,10 @@ function test_groups(): test.TestOutcome {
   let at = (keys: string) => pixel_of(state("/ca 0.5") + " /XObject << /F0 5 0 R >>", "/G0 gs /F0 Do", [form("/BBox [0 0 16 16] " + keys, squares)], 8, 8);
   // The stroke alpha is not the alpha of a group.
   let stroke = pixel_of(state("/CA 0.5") + " /XObject << /F0 5 0 R >>", "/G0 gs /F0 Do", [form("/BBox [0 0 16 16] /Group << /S /Transparency >>", squares)], 8, 8);
-  return all_of([
+  all_of([
     test.assert_eq(at("/Group << /S /Transparency >>") + "|" + at("") + "|" + at("/Group << /S /Other >>") + "|" + at("/Group 7"), "127 127 255|127 63 191|127 63 191|127 63 191"),
     test.assert_eq(stroke, "0 0 255"),
-  ]);
+  ])
 }
 
 // The appearance of a highlight has the mode `Multiply`: the text below
@@ -1627,7 +1627,7 @@ function test_highlight(): test.TestOutcome {
   let page = "0 g 0 0 8 16 re f 1 g 8 0 8 16 re f ";
   let mark = form("/BBox [0 0 4 4] /Resources << " + state("/BM /Multiply") + " >>", "/G0 gs 1 1 0 rg 0 0 4 4 re f");
   let notes = ["<< /Subtype /Highlight /Rect [0 0 16 16] /AP << /N 6 0 R >> >>"];
-  return test.assert_eq(note_pixel(page, notes, [mark], 4, 8) + "|" + note_pixel(page, notes, [mark], 12, 8), "0 0 0|255 255 0");
+  test.assert_eq(note_pixel(page, notes, [mark], 4, 8) + "|" + note_pixel(page, notes, [mark], 12, 8), "0 0 0|255 255 0")
 }
 
 // A layer uses 16 times the cost of the rectangle that its paint can
@@ -1636,20 +1636,20 @@ function test_highlight(): test.TestOutcome {
 function test_layer_rates(): test.TestOutcome {
   let page = " 0 0 256 256 re ";
   let group = [form("/BBox [0 0 256 256] /Group << /S /Transparency >>", "0 0 256 256 re f")];
-  return all_of([
+  all_of([
     // A fill in a layer uses 1 time the cost of its mask, and the layer.
     test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + (page + "f").repeat(10) + " Q", [], 800000, 600000), "true false"),
     // A small paint in a layer uses the rectangle of that paint only.
     test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + " 0 0 16 16 re f".repeat(10) + " Q", [], 40000, 6000), "true false"),
     // A group also uses the budget of a form, which has a clip.
     test.assert_eq(reached_large(state("/ca 0.5") + " /XObject << /F0 5 0 R >>", "q /G0 gs" + " /F0 Do".repeat(10) + " Q", group, 900000, 700000), "true false"),
-  ]);
+  ])
 }
 
 // The resources with the graphics state `G0`, whose soft mask has the
 // keys `keys`, and with the state `G1`, whose `SMask` is `other`.
 function veiled(keys: string, other: string): string {
-  return "/ExtGState << /G0 << /SMask << " + keys + " >> >> /G1 << /SMask " + other + " >> >>";
+  "/ExtGState << /G0 << /SMask << " + keys + " >> >> /G1 << /SMask " + other + " >> >>"
 }
 
 const GROUP: string = "/BBox [0 0 16 16] /Group << /S /Transparency /CS /DeviceGray >>";
@@ -1663,7 +1663,7 @@ const RED: string = "/G0 gs 1 0 0 rg 0 0 16 16 re f";
 // A pixel of the left half, a pixel of the right half and a pixel of the
 // top quarter of a page.
 function three(resources: string, content: string, extra: string[]): string {
-  return pixel_of(resources, content, extra, 4, 8) + "|" + pixel_of(resources, content, extra, 12, 8) + "|" + pixel_of(resources, content, extra, 8, 1);
+  pixel_of(resources, content, extra, 4, 8) + "|" + pixel_of(resources, content, extra, 12, 8) + "|" + pixel_of(resources, content, extra, 8, 1)
 }
 
 function test_soft_masks(): test.TestOutcome {
@@ -1672,7 +1672,7 @@ function test_soft_masks(): test.TestOutcome {
   let with = (keys: string) => three(veiled(keys + " /G 5 0 R", "/None"), RED, halves);
   let bare = [form("/BBox [0 0 16 16] /Group << /S /Transparency >>", HALVES)];
   let top = (keys: string, group: string[]) => pixel_of(veiled(keys + " /G 5 0 R", "/None"), RED, group, 8, 1);
-  return all_of([
+  all_of([
     test.assert_eq(with("/S /Luminosity"), "255 127 127|255 0 0|255 255 255"),
     test.assert_eq(with("/S /Alpha"), "255 0 0|255 0 0|255 255 255"),
     // A mask with no `S` that is `Alpha` is a mask of the luminosity.
@@ -1687,7 +1687,7 @@ function test_soft_masks(): test.TestOutcome {
     test.assert_eq(top("/S /Luminosity /BC [1 0 0]", [form("/BBox [0 0 16 16] /Group << /S /Transparency /CS /DeviceRGB >>", HALVES)]), "255 179 179"),
     test.assert_eq(top("/S /Luminosity /BC [0 1 0]", bare) + "|" + top("/S /Luminosity /BC [1]", bare) + "|" + top("/S /Luminosity /BC [0 0 0 0]", bare), "255 105 105|255 0 0|255 0 0"),
     test.assert_eq(top("/S /Luminosity /BC [1 1]", bare) + "|" + top("/S /Luminosity /BC 1", bare), "255 255 255|255 255 255"),
-  ]);
+  ])
 }
 
 // The states that remove a soft mask, and the masks that have no effect.
@@ -1698,7 +1698,7 @@ function test_soft_mask_ends(): test.TestOutcome {
   let all = "255 0 0|255 0 0|255 0 0";
   let none = "255 255 255|255 255 255|255 255 255";
   let inside = form(GROUP + " /Resources << " + veiled(lum, "/None") + " >>", "/G0 gs 1 g 0 0 16 16 re f");
-  return all_of([
+  all_of([
     test.assert_eq(after("/None"), all),
     test.assert_eq(after("7") + " " + after("/Other") + " " + after("[1]"), all + " " + all + " " + all),
     // A state with no `SMask` keeps the soft mask.
@@ -1712,7 +1712,7 @@ function test_soft_mask_ends(): test.TestOutcome {
     test.assert_eq(three(veiled("/S /Luminosity", "/None"), RED, halves) + " " + three(veiled(lum, "/None"), RED, ["<< /A 1 >>"]), all + " " + all),
     // A group that is in itself has no paint.
     test.assert_eq(three(veiled(lum, "/None"), RED, [inside]), none),
-  ]);
+  ])
 }
 
 // The groups of soft masks, each in the soft mask of the group before
@@ -1722,7 +1722,7 @@ function mask_chain(count: i32): string[] {
   for k in 0..count - 1 {
     out = out.append(form(GROUP + " /Resources << " + veiled("/S /Luminosity /G " + (6 + k).to_string() + " 0 R", "/None") + " >>", "/G0 gs 1 g 0 0 16 16 re f"));
   }
-  return out.append(form(GROUP, "1 g 0 0 16 16 re f"));
+  out.append(form(GROUP, "1 g 0 0 16 16 re f"))
 }
 
 // A soft mask with the objects that are not single paints.
@@ -1733,7 +1733,7 @@ function test_soft_mask_objects(): test.TestOutcome {
   let squares = "1 0 0 rg 0 0 16 16 re f 0 0 1 rg 0 0 16 16 re f";
   let done = (keys: string) => pixel_of(lum + " /XObject << /F0 6 0 R >>", "/G0 gs /F0 Do", [gray, form("/BBox [0 0 16 16] " + keys, squares)], 8, 8);
   let cell = tiling("/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8", "0 0 1 rg 0 0 8 8 re f");
-  return all_of([
+  all_of([
     // The mask applies one time to a transparency group, and to each
     // object of a form that is not a group.
     test.assert_eq(done("/Group << /S /Transparency >>") + "|" + done(""), "127 127 255|127 63 191"),
@@ -1742,7 +1742,7 @@ function test_soft_mask_objects(): test.TestOutcome {
     // Soft masks and forms are 16 deep at most together. A deeper group
     // has no paint.
     test.assert_eq(three(lum, RED, mask_chain(16)) + " " + three(lum, RED, mask_chain(17)), "255 0 0|255 0 0|255 0 0 255 255 255|255 255 255|255 255 255"),
-  ]);
+  ])
 }
 
 // The budget of a soft mask. Each of these pages of 256 by 256 pixels
@@ -1751,14 +1751,14 @@ function test_soft_mask_budget(): test.TestOutcome {
   let lum = veiled("/S /Luminosity /G 5 0 R", "/None");
   let whole = [form("/BBox [0 0 256 256] /Group << /S /Transparency /CS /DeviceGray >>", "1 g 0 0 256 256 re f")];
   let small = [form("/BBox [0 0 256 256] /Group << /S /Transparency /CS /DeviceGray >>", "1 g 0 0 16 16 re f")];
-  return all_of([
+  all_of([
     // A soft mask uses 1 for each pixel of the rectangle of the clip,
     // for a group of each size.
     test.assert_eq(reached_large(lum, "/G0 gs ".repeat(10) + "/G1 gs", whole, 950000, 700000), "true false"),
     test.assert_eq(reached_large(lum, "/G0 gs ".repeat(10) + "/G1 gs", small, 900000, 680000), "true false"),
     // With a clip, the group paints only in the rectangle of the clip.
     test.assert_eq(reached_large(lum, "q 0 0 16 16 re W n " + "/G0 gs ".repeat(10) + "Q", whole, 26000, 18000), "true false"),
-  ]);
+  ])
 }
 
 function test_annotation_budget(): test.TestOutcome {
@@ -1768,12 +1768,12 @@ function test_annotation_budget(): test.TestOutcome {
     let Some(p) = with_notes(RED_PAGE, square, [green], limit) else {
       return "no picture";
     };
-    return p.rgba[0].to_string() + " " + p.rgba[1].to_string() + " " + p.rgba[2].to_string();
+    p.rgba[0].to_string() + " " + p.rgba[1].to_string() + " " + p.rgba[2].to_string()
   };
-  return all_of([
+  all_of([
     test.assert_eq(corner(read.LIMIT), "0 255 0"),
     test.assert_eq(corner(2000) + " " + corner(1560), "0 255 0 255 0 0"),
-  ]);
+  ])
 }
 
 // A stroke with very short dashes makes many edges, and each edge uses
@@ -1786,10 +1786,10 @@ function test_stroke_budget(): test.TestOutcome {
     let Some(p) = drawn(file_of(BOX, "", content, []), 1.0, limit) else {
       return -1;
     };
-    return p.rgba[4 * (8 * p.width + 8)] as i32;
+    p.rgba[4 * (8 * p.width + 8)] as i32
   };
   let half = at(dashes, read.LIMIT);
-  return all_of([
+  all_of([
     test.assert_eq(half > 110 && half < 145, true),
     test.assert_eq(at(dashes, 5000), 0),
     test.assert_eq(at(dashes, 70), 255),
@@ -1797,7 +1797,7 @@ function test_stroke_budget(): test.TestOutcome {
     // no dashes.
     test.assert_eq(at(far.repeat(3) + dashes, 60000) == half, true),
     test.assert_eq(at(far.repeat(3) + dashes, 40000), 0),
-  ]);
+  ])
 }
 
 // The lines of a fill, of a clip and of a stroke use the budget: 2 for
@@ -1807,7 +1807,7 @@ function test_stroke_budget(): test.TestOutcome {
 function test_line_budget(): test.TestOutcome {
   let around = "0 0 m " + "16 0 l 16 16 l 0 16 l 0 0 l ".repeat(125);
   let green = RED_PAGE + "0 1 0 rg " + around + "f";
-  return all_of([
+  all_of([
     test.assert_eq(reached("", around + "f", [], 16500, 13000), "true false"),
     test.assert_eq(reached("", around + "W n", [], 16500, 13000), "true false"),
     test.assert_eq(reached("", "0.1 w " + around + "S", [], 32000, 25500), "true false"),
@@ -1815,7 +1815,7 @@ function test_line_budget(): test.TestOutcome {
     test.assert_eq(pixel_with("", green, [], 16500) + " " + pixel_with("", green, [], 13000), "0 255 0 255 0 0"),
     // Each operator uses 16.
     test.assert_eq(reached("", "q Q ".repeat(500), [], 20000, 16000), "true false"),
-  ]);
+  ])
 }
 
 const LARGE: string = "/MediaBox [0 0 256 256]";
@@ -1826,9 +1826,9 @@ function reached_large(resources: string, content: string, extra: string[], larg
     let Some(p) = drawn(file_of(LARGE, resources, content + " 0 0 1 rg 0 0 256 256 re f", extra), 1.0, limit) else {
       return false;
     };
-    return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+    p.rgba[0] == 0u8 && p.rgba[2] == 255u8
   };
-  return reaches(large).to_string() + " " + reaches(small).to_string();
+  reaches(large).to_string() + " " + reaches(small).to_string()
 }
 
 // The mask of a page of 256 by 256 pixels has the cost 4097. Each kind of
@@ -1841,7 +1841,7 @@ function test_paint_rates(): test.TestOutcome {
   let circles = "/Shading << /Sh1 << /ShadingType 3 /Coords [128 128 0 128 128 128] " + ramp + " >> >>";
   let tile = (keys: string) => [tiling("/PaintType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4 " + keys, "0 0 2 2 re f")];
   let tiles = "/Pattern cs /P1 scn" + (page + "f").repeat(10);
-  return all_of([
+  all_of([
     // A fill uses 1 time the cost of its mask.
     test.assert_eq(reached_large("", (page + "f").repeat(10), [], 54000, 43000), "true false"),
     // A clip uses 2 times the cost.
@@ -1856,7 +1856,7 @@ function test_paint_rates(): test.TestOutcome {
     test.assert_eq(reached_large(P1, tiles, tile(""), 57000, 45000), "true false"),
     test.assert_eq(reached_large(P1, tiles, tile("/Matrix [0.37 0 0 0.37 0 0]"), 103000, 81000), "true false"),
     test.assert_eq(reached_large(P1, tiles, tile("/Matrix [0.8 0.6 -0.6 0.8 0 0]"), 195000, 153000), "true false"),
-  ]);
+  ])
 }
 
 // The content `content`, then a fill of the page. The result is true when
@@ -1865,12 +1865,12 @@ function reaches(resources: string, content: string, extra: string[], limit: i32
   let Some(p) = drawn(file_of(BOX, resources, content + " 0 0 1 rg 0 0 16 16 re f", extra), 1.0, limit) else {
     return false;
   };
-  return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+  p.rgba[0] == 0u8 && p.rgba[2] == 255u8
 }
 
 // The result of `reaches` for a large budget and for a small one.
 function reached(resources: string, content: string, extra: string[], large: i32, small: i32): string {
-  return reaches(resources, content, extra, large).to_string() + " " + reaches(resources, content, extra, small).to_string();
+  reaches(resources, content, extra, large).to_string() + " " + reaches(resources, content, extra, small).to_string()
 }
 
 // A read of a named resource uses the budget for the size of its
@@ -1883,7 +1883,7 @@ function test_lookup_budget(): test.TestOutcome {
   let states = "/ExtGState << /S << /LW 1 >>" + many + " >>";
   let objects = "/XObject <<" + many + " >>";
   let pattern = "[" + "1 ".repeat(200) + "] 0 d " + "0 20 m 16 20 l S ".repeat(50);
-  return all_of([
+  all_of([
     // 52 for each of 100 reads of a graphics state.
     test.assert_eq(reached(states, "/S gs ".repeat(100), [], 20000, 3000), "true false"),
     test.assert_eq(reaches("/ColorSpace << /C [/Indexed /DeviceRGB 0 <000000>] >>", "/C cs ".repeat(100), [], 3000), true),
@@ -1891,7 +1891,7 @@ function test_lookup_budget(): test.TestOutcome {
     test.assert_eq(reached(objects, "/None Do ".repeat(100), [], 20000, 4000), "true false"),
     // 200 for each of 50 strokes with a pattern of 200 lengths.
     test.assert_eq(reached("", pattern, [], 30000, 6000), "true false"),
-  ]);
+  ])
 }
 
 // A read of an indirect object uses the budget for the bytes of the
@@ -1903,7 +1903,7 @@ function test_read_budget(): test.TestOutcome {
   let state = "/ExtGState << /S << /D [[5 0 R 5 0 R] 0] >> >>";
   let object = "/XObject << /X 5 0 R >>";
   let bomb = hex.encode(deflate.zlib_compress(" ".repeat(50000).bytes(), 6));
-  return all_of([
+  all_of([
     // A colour space of 1000 bytes, 20 times.
     test.assert_eq(reached(space, "/C cs ".repeat(20), ["[/Indexed /DeviceRGB 0 <000000>" + wide + "]"], 60000, 12000), "true false"),
     // Two numbers of 1000 bytes in the dashes of a graphics state, 20 times.
@@ -1919,7 +1919,7 @@ function test_read_budget(): test.TestOutcome {
     test.assert_eq(reached(object, "/X Do ".repeat(20), [form("/Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null << /Predictor 2 /BitsPerComponent 4 >>]", bomb)], 2000000, 200000), "true false"),
     // An image is not a form, so its stream costs nothing.
     test.assert_eq(reaches(object, "/X Do ".repeat(20), ["<< /Subtype /Image /Length 2000 >>\nstream\n" + "x".repeat(2000) + "\nendstream"], 30000), true),
-  ]);
+  ])
 }
 
 // One graphics state that refers 20000 times to an object of 200000 bytes.
@@ -1929,11 +1929,11 @@ function test_many_references(): test.TestOutcome {
   let dashes = "/ExtGState << /S << /D [[" + "5 0 R ".repeat(20000) + "] 0] >> >>";
   let widths = "/ExtGState << /S << " + "/LW 5 0 R ".repeat(20000) + ">> >>";
   let direct = "/ExtGState << /S << " + "/D [[5 0 R] 0] ".repeat(20000) + ">> >>";
-  return all_of([
+  all_of([
     test.assert_eq(reaches(dashes, "/S gs", [far], 150000), false),
     test.assert_eq(reaches(widths, "/S gs", [far], 150000), false),
     test.assert_eq(reaches(direct, "/S gs", [far], 150000), false),
-  ]);
+  ])
 }
 
 // Opens the bytes and paints its first page. A file of any bytes must
@@ -1951,7 +1951,7 @@ function check_page(bytes: u8[]): test.TestOutcome {
   if let Ok(picture) = render.page(d, p, 1.0) {
     return test.assert_eq(picture.rgba.len(), 4 * picture.width * picture.height);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -2016,5 +2016,5 @@ function main(): i32 {
     }
   }
   r = r.fuzz("a page gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_page);
-  return r.finish();
+  r.finish()
 }

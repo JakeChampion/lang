@@ -21,13 +21,13 @@ pub function next(parts: look.Rect[], now: i32, dx: i32, dy: i32): i32 {
       least = far;
     }
   }
-  return best;
+  best
 }
 
 pub function middle_x(r: look.Rect): i32 {
-  return r.x + r.w / 2;
+  r.x + r.w / 2
 }
 
 pub function middle_y(r: look.Rect): i32 {
-  return r.y + r.h / 2;
+  r.y + r.h / 2
 }

@@ -37,7 +37,7 @@ function mock_framebuffers(): i32;
 function mock_viewport(): i32;
 
 function window(width: i32): android.Window {
-  return android.Window { ptr: width as usize };
+  android.Window { ptr: width as usize }
 }
 
 // One frame of `c` goes to its surface, with the viewport of its size.
@@ -46,13 +46,13 @@ function frame(c: gl.Canvas): bool {
     return false;
   }
   c.clear(0);
-  return c.present() == gl.Showed;
+  c.present() == gl.Showed
 }
 
 // The mock holds `windows` window surfaces, one pbuffer and one context,
 // and a layer for each window surface.
 function holds(windows: i32): bool {
-  return mock_windows() == windows && mock_pbuffers() == 1 && mock_contexts() == 1 && mock_textures() == windows && mock_framebuffers() == windows;
+  mock_windows() == windows && mock_pbuffers() == 1 && mock_contexts() == 1 && mock_textures() == windows && mock_framebuffers() == windows
 }
 
 // Each check is a digit of the result:
@@ -111,9 +111,9 @@ pub function check(): i32 {
   if none && again && mock_windows() == 0 && mock_pbuffers() == 0 && mock_contexts() == 0 && mock_textures() == 0 && mock_framebuffers() == 0 {
     n += 100000;
   }
-  return n;
+  n
 }
 
 function main(): i32 {
-  return 0;
+  0
 }

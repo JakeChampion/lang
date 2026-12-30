@@ -25,7 +25,7 @@ pub struct Handlers[K] {
 }
 
 function q(s: string): string {
-  return text.quote(s.as_bytes());
+  text.quote(s.as_bytes())
 }
 
 // Go's %q of a []string.
@@ -34,13 +34,13 @@ pub function quoted_list(items: string[]): string {
   for i in items {
     shown = shown.append(q(i));
   }
-  return "[" + shown.join(" ") + "]";
+  "[" + shown.join(" ") + "]"
 }
 
 // age's fatalf: the message with no newline, and exit 1.
 function fatal(msg: string): i32 {
   stderr().write(msg);
-  return 1;
+  1
 }
 
 function no_body(st: format.Stanza, want: i32): Option[string] {
@@ -50,7 +50,7 @@ function no_body(st: format.Stanza, want: i32): Option[string] {
   if st.body.len() != 0 {
     return Some(f"{st.kind} stanza has {st.body.len()} bytes of body, want 0");
   }
-  return None;
+  None
 }
 
 function with_body(st: format.Stanza, want: i32): Option[string] {
@@ -60,35 +60,35 @@ function with_body(st: format.Stanza, want: i32): Option[string] {
   if st.body.len() == 0 {
     return Some(f"{st.kind} stanza has 0 bytes of body, want >0");
   }
-  return None;
+  None
 }
 
 // age's expectOk.
 function expect_ok(own s: Session): (Session, Option[string]) {
   let (c, got) = plugin.receive(s.conn);
   let s2 = Session { ...s, conn: c };
-  return match got {
+  match got {
     Err(why) => (s2, Some("failed to read OK stanza: " + why)),
     Ok(st) => if st.kind != "ok" {
       (s2, Some(f"expected OK stanza, got {q(st.kind)}"))
     } else {
       (s2, no_body(st, 0))
     },
-  };
+  }
 }
 
 // age's expectUnsupported.
 function expect_unsupported(own s: Session): (Session, Option[string]) {
   let (c, got) = plugin.receive(s.conn);
   let s2 = Session { ...s, conn: c };
-  return match got {
+  match got {
     Err(why) => (s2, Some("failed to read unsupported stanza: " + why)),
     Ok(st) => if st.kind != "unsupported" {
       (s2, Some(f"expected unsupported stanza, got {q(st.kind)}"))
     } else {
       (s2, no_body(st, 0))
     },
-  };
+  }
 }
 
 // A stanza, then the answer that it needs.
@@ -96,7 +96,7 @@ function send_expecting_ok(own s: Session, st: format.Stanza, what: string): (Se
   if let Some(why) = plugin.send(s.conn, st) {
     return (s, Some(f"failed to write {what}: {why}"));
   }
-  return expect_ok(s);
+  expect_ok(s)
 }
 
 // age's writeGrease, then the unsupported answer of the client.
@@ -107,7 +107,7 @@ function send_grease(own s: Session): (Session, Option[string]) {
   if let Some(why) = plugin.send(s.conn, g) {
     return (s, Some("failed to write grease: " + why));
   }
-  return expect_unsupported(s);
+  expect_unsupported(s)
 }
 
 // age's writeError: an error stanza, then the answer of the client.
@@ -115,16 +115,16 @@ function send_error(own s: Session, args: string[], msg: string): (Session, Opti
   if let Some(why) = plugin.send(s.conn, format.Stanza { kind: "error", args: args, body: msg.bytes() }) {
     return (s, Some("failed to write error stanza: " + why));
   }
-  return expect_ok(s);
+  expect_ok(s)
 }
 
 // age's recipientError and identityError: exit 3 after the error stanza.
 function key_error(own s: Session, kind: string, index: i32, msg: string): i32 {
   let (_, failed) = send_error(s, [kind, index.to_string()], msg);
-  return match failed {
+  match failed {
     Some(why) => fatal(why),
     None => 3,
-  };
+  }
 }
 
 // age's readOkOrFail.
@@ -146,13 +146,13 @@ function ok_or_fail(own s: Session): (Session, Result[format.Stanza, string]) {
   if st.kind == "ok" {
     return (s2, Ok(st));
   }
-  return (s2, Err(f"expected ok or fail stanza, got {q(st.kind)}"));
+  (s2, Err(f"expected ok or fail stanza, got {q(st.kind)}"))
 }
 
 // age's fatalInteractf: the conversation is broken.
 function broken(own s: Session, msg: string): Session {
   stderr().write(msg);
-  return Session { ...s, broken: true };
+  Session { ...s, broken: true }
 }
 
 // One request of the plugin and the answer of the client: the ok stanza, a
@@ -163,10 +163,10 @@ function ask(own s: Session, st: format.Stanza, what: string): (Session, Result[
     return (broken(s, msg), Err(msg));
   }
   let (s2, got) = ok_or_fail(s);
-  return match got {
+  match got {
     Err(why) => (broken(s2, why), Err(why)),
     Ok(answer) => (s2, Ok(answer)),
-  };
+  }
 }
 
 // age's Plugin.DisplayMessage.
@@ -181,10 +181,10 @@ pub function display_message(own s: Session, message: string): (Session, Option[
   if answer.kind == "fail" {
     return (s2, Some("client failed to display message"));
   }
-  return match no_body(answer, 0) {
+  match no_body(answer, 0) {
     Some(why) => (broken(s2, why), Some(why)),
     None => (s2, None),
-  };
+  }
 }
 
 // age's Plugin.RequestValue.
@@ -204,7 +204,7 @@ pub function request_value(own s: Session, prompt: string, secret: bool): (Sessi
     let why = f"{answer.kind} stanza has {answer.args.len()} arguments, want 0";
     return (broken(s2, why), Err(why));
   }
-  return (s2, Ok(answer.body));
+  (s2, Ok(answer.body))
 }
 
 // age's Plugin.Confirm.
@@ -223,10 +223,10 @@ pub function confirm(own s: Session, prompt: string, yes: string, no: string): (
   if answer.kind == "fail" {
     return (s2, Err("client failed to request confirmation"));
   }
-  return match no_body(answer, 1) {
+  match no_body(answer, 1) {
     Some(why) => (broken(s2, why), Err(why)),
     None => (s2, Ok(answer.args[0] == "yes")),
-  };
+  }
 }
 
 // The stanzas of the client up to done in recipient-v1.
@@ -274,7 +274,7 @@ function key_of[K](name: string, parsed: Result[plugin.Decoded, string], handler
   let Some(f) = handler else {
     return Err(unsupported);
   };
-  return f(d.data);
+  f(d.data)
 }
 
 // The keys of the recipients or the identities, or the index and the
@@ -296,7 +296,7 @@ function keys_of[K](h: Handlers[K], encodings: string[], identities: bool): Resu
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function same_labels(a: string[], b: string[]): bool {
@@ -308,7 +308,7 @@ function same_labels(a: string[], b: string[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The wraps of the file keys so far: the stanzas of the file key, the
@@ -336,11 +336,11 @@ function wrap_all[K](h: Handlers[K], own s: Session, keys: K[], kind: string, fi
     }
     w = Wraps { ...w, stanzas: w.stanzas.concat(r.stanzas) };
   }
-  return (s, w);
+  (s, w)
 }
 
 function stopped(w: Wraps): bool {
-  return w.broken || w.fail.is_some();
+  w.broken || w.fail.is_some()
 }
 
 // age's Plugin.RecipientV1.
@@ -394,7 +394,7 @@ function recipient_v1[K](h: Handlers[K], own s: Session): i32 {
     labels = w2.labels;
     files = files.append(w2.stanzas);
   }
-  return send_result(s, files, labels, r.labels);
+  send_result(s, files, labels, r.labels)
 }
 
 // The second half of recipient-v1: grease, the labels and the stanzas.
@@ -428,7 +428,7 @@ function send_result(own s: Session, files: format.Stanza[][], labels: string[],
   if let Some(why) = plugin.send_plain(s.conn, "done", []) {
     return fatal("failed to write done stanza: " + why);
   }
-  return 0;
+  0
 }
 
 // The stanzas of the client up to done in identity-v1.
@@ -444,7 +444,7 @@ function file_index(arg: string, count: i32): Result[i32, string] {
   if n < 0i64 || n != count as i64 && n != (count - 1) as i64 {
     return Err(f"unexpected file index {n}, previous was {count - 1}");
   }
-  return Ok(n as i32);
+  Ok(n as i32)
 }
 
 function add_stanza(f: Files, st: format.Stanza): Result[Files, string] {
@@ -456,7 +456,7 @@ function add_stanza(f: Files, st: format.Stanza): Result[Files, string] {
   if i == f.files.len() {
     return Ok(Files { ...f, files: f.files.append([ss]) });
   }
-  return Ok(Files { ...f, files: f.files.with(i, f.files[i].append(ss)) });
+  Ok(Files { ...f, files: f.files.with(i, f.files[i].append(ss)) })
 }
 
 function read_files(own c: plugin.Conn): (plugin.Conn, Result[Files, string]) {
@@ -513,7 +513,7 @@ function unwrap_file[K](h: Handlers[K], own s: Session, ids: K[], i: i32, stanza
       format.Incorrect => {}
     }
   }
-  return (s, 0);
+  (s, 0)
 }
 
 // age's Plugin.IdentityV1.
@@ -561,7 +561,7 @@ function identity_v1[K](h: Handlers[K], own s: Session): i32 {
   if let Some(why) = plugin.send_plain(s.conn, "done", []) {
     return fatal("failed to write done stanza: " + why);
   }
-  return 0;
+  0
 }
 
 // age's Plugin.Main for the state machine of --age-plugin.
@@ -574,7 +574,7 @@ pub function serve[K](h: Handlers[K], machine: string): i32 {
     return identity_v1(h, s);
   }
   stderr().write("unknown state machine " + q(machine));
-  return 4;
+  4
 }
 
 // The version that each command of the port prints.
@@ -585,7 +585,7 @@ pub const VERSION: string = "v1.3.2";
 // exit code after the usage or a bad flag.
 pub function flags(names: goflag.Names, usage: string, args: string[]): Result[goflag.Flag[], i32] {
   let all = goflag.Names { bools: names.bools.append("version"), values: names.values.append("age-plugin") };
-  return match goflag.parse(all, args) {
+  match goflag.parse(all, args) {
     goflag.Help => {
       eprint(usage);
       Err(0)
@@ -596,7 +596,7 @@ pub function flags(names: goflag.Names, usage: string, args: string[]): Result[g
       Err(2)
     },
     goflag.Run(f, _) => Ok(f),
-  };
+  }
 }
 
 // The value of --age-plugin, and true for -version.
@@ -617,5 +617,5 @@ pub function machine_of(flags: goflag.Flag[]): (string, bool) {
       }
     }
   }
-  return (machine, version);
+  (machine, version)
 }

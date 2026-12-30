@@ -8,7 +8,7 @@ import "std/stream";
 function test_outgoing_starts_empty(): test.TestOutcome {
   let o = http.outgoing("GET", "https", "example.test", "/a?b=1");
   let got = o.method + " " + o.scheme + " " + o.authority + " " + o.target + " " + o.headers.len().to_string() + " " + o.body.len().to_string() + " " + o.trailers.len().to_string();
-  return test.assert_eq(got, "GET https example.test /a?b=1 0 0 0");
+  test.assert_eq(got, "GET https example.test /a?b=1 0 0 0")
 }
 
 function test_request_gives_its_outgoing(): test.TestOutcome {
@@ -16,11 +16,11 @@ function test_request_gives_its_outgoing(): test.TestOutcome {
   let req = HttpRequest { ...base, body: stream.from_bytes("abc".bytes()) };
   let o = req.outgoing("https");
   let got = o.method + " " + o.scheme + " " + o.authority + " " + o.target + " " + unsafe { string_from_bytes_unchecked(o.body) } + " " + o.headers.get("content-length").unwrap_or("-");
-  return test.assert_eq(got, "POST https example.test /up?x=1 abc 3");
+  test.assert_eq(got, "POST https example.test /up?x=1 abc 3")
 }
 
 function test_request_without_host_has_no_authority(): test.TestOutcome {
-  return test.assert_eq(http.request("GET", "/").outgoing("http").authority, "");
+  test.assert_eq(http.request("GET", "/").outgoing("http").authority, "")
 }
 
 function main(): i32 {
@@ -28,5 +28,5 @@ function main(): i32 {
   r = r.it("outgoing starts with no headers, body or trailers", test_outgoing_starts_empty);
   r = r.it("a request gives its outgoing form", test_request_gives_its_outgoing);
   r = r.it("a request without Host has no authority", test_request_without_host_has_no_authority);
-  return r.finish();
+  r.finish()
 }

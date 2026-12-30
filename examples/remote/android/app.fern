@@ -94,7 +94,7 @@ function wanted(ctx: usize, k: kept.Kept): Result[settings.Settings, string] {
   if address == "" {
     return find(ctx, k);
   }
-  return settings.parse(address, intents.current_extra(ctx, "port"), intents.current_extra(ctx, "secret"));
+  settings.parse(address, intents.current_extra(ctx, "port"), intents.current_extra(ctx, "secret"))
 }
 
 // The settings of the newest kept host that answers on the local link.
@@ -111,7 +111,7 @@ function find(ctx: usize, k: kept.Kept): Result[settings.Settings, string] {
     }
     return Err("No kept host answered. Open the invite of a host");
   };
-  return Ok(s);
+  Ok(s)
 }
 
 // The kept keys, or a new key when the app has no record that it can
@@ -147,13 +147,13 @@ function load(ctx: usize): kept.Kept {
   };
   let record = kept.decode(clear);
   crypto.erase(clear);
-  return match record {
+  match record {
     Ok(k) => k,
     Err(why) => {
       log.info("remote: " + why);
       fresh
     },
-  };
+  }
 }
 
 // Seals the record and writes its file. A failure writes a line to logcat.
@@ -194,7 +194,7 @@ function connect(w: settings.Settings, k: kept.Kept, p: settings.Plan): Result[e
       log.info("remote: connecting to a kept host");
     }
   }
-  return settings.connect(w, k.key, p);
+  settings.connect(w, k.key, p)
 }
 
 function start(ctx: usize): Result[(settings.Settings, kept.Kept, settings.Plan, endpoint.ClientEnd), string] {
@@ -202,7 +202,7 @@ function start(ctx: usize): Result[(settings.Settings, kept.Kept, settings.Plan,
   let w = wanted(ctx, k)?;
   let p = k.plan(w)?;
   let end = connect(w, k, p)?;
-  return Ok((w, k, p, end));
+  Ok((w, k, p, end))
 }
 
 function app_main(ctx: usize): usize {
@@ -219,7 +219,7 @@ function app_main(ctx: usize): usize {
       let last: Idle = android.run(ctx, Idle { ctx: ctx, window: 0 as usize, why: why }, (own s: Idle, e: android.Event): Idle => idle_step(s, e), (s: Idle): i32 => -1);
     }
   }
-  return 0 as usize;
+  0 as usize
 }
 
 function timeout(s: App): i32 {
@@ -232,7 +232,7 @@ function timeout(s: App): i32 {
     }
     return IDLE_MS;
   }
-  return STEP_MS;
+  STEP_MS
 }
 
 function back(ctx: usize, code: i32, action: i32): () {
@@ -350,13 +350,13 @@ function room(s: App): screen.Place {
     return screen.fit(0, 0, 0, 0);
   }
   let w = android.Window { ptr: s.window };
-  return screen.room(w.width(), w.height(), s.edges);
+  screen.room(w.width(), w.height(), s.edges)
 }
 
 // The box of the picture in the window. The picture stays in the room.
 function place(s: App): screen.Place {
   let r = room(s);
-  return screen.placed(s.end.viewer.format.width, s.end.viewer.format.height, r.width, r.height, s.view).in_window(r);
+  screen.placed(s.end.viewer.format.width, s.end.viewer.format.height, r.width, r.height, s.view).in_window(r)
 }
 
 // The first two fingers of the touch of this step, and its time in
@@ -371,7 +371,7 @@ function fingers(ctx: usize, x: f32, y: f32): (i64, input.Fingers) {
     return (first.ns / 1000000i64, input.Fingers { x: x, y: y, x2: x, y2: y });
   }
   let second = pointers[1].samples[pointers[1].samples.len() - 1];
-  return (first.ns / 1000000i64, input.Fingers { x: x, y: y, x2: second.x, y2: second.y });
+  (first.ns / 1000000i64, input.Fingers { x: x, y: y, x2: second.x, y2: second.y })
 }
 
 // The view after the touch that gave `pad`. Two fingers change it. In the
@@ -390,7 +390,7 @@ function viewed(s: App, pad: input.Pad): screen.View {
     return s.view;
   }
   let (px, py) = pad.pointer();
-  return s.view.showing(format.width, format.height, r.width, r.height, px, py);
+  s.view.showing(format.width, format.height, r.width, r.height, px, py)
 }
 
 // The view after the finger that drags pushes it at the edge of the room.
@@ -421,7 +421,7 @@ function push(own s: App): App {
   }
   let moved = App { ...s, view: view, pushed_ms: now };
   let (pad, messages) = moved.pad.held(place(moved));
-  return draw(send(App { ...moved, pad: pad }, messages));
+  draw(send(App { ...moved, pad: pad }, messages))
 }
 
 // Gives a touch to the pad. A tap of three fingers shows the keyboard of
@@ -444,7 +444,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
   if changed {
     return push(draw(next));
   }
-  return push(next);
+  push(next)
 }
 
 function deliver(own end: endpoint.ClientEnd, messages: [u8[]]): endpoint.ClientEnd {
@@ -452,7 +452,7 @@ function deliver(own end: endpoint.ClientEnd, messages: [u8[]]): endpoint.Client
     let (next, _) = end.send(m);
     end = next;
   }
-  return end;
+  end
 }
 
 // Gives input messages to the session. The session sends none to a host
@@ -461,7 +461,7 @@ function send(own s: App, messages: [u8[]]): App {
   if messages.len() == 0 || s.over {
     return s;
   }
-  return App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, edges: s.edges, drawn: s.drawn, pushed_ms: s.pushed_ms, open: s.open, streams: s.streams, again: s.again, over: false, why: "" };
+  App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, edges: s.edges, drawn: s.drawn, pushed_ms: s.pushed_ms, open: s.open, streams: s.streams, again: s.again, over: false, why: "" }
 }
 
 // The record when the session opens, with the host in it, or None when
@@ -496,7 +496,7 @@ function retry(own end: endpoint.ClientEnd, open: bool, wanted: settings.Setting
     return (end, plan);
   };
   log.info("remote: no session with the kept key");
-  return match connect(wanted, keys, next) {
+  match connect(wanted, keys, next) {
     Ok(again) => {
       android.unwatch(end.peer.link.fd());
       end.close();
@@ -506,7 +506,7 @@ function retry(own end: endpoint.ClientEnd, open: bool, wanted: settings.Setting
       log.info("remote: " + why);
       (end, plan)
     },
-  };
+  }
 }
 
 // Starts a connection in place of a lost one when its time comes. A
@@ -520,7 +520,7 @@ function dial(own end: endpoint.ClientEnd, state: Option[again.Again], now: i64,
   }
   let next = keys.plan(wanted).unwrap_or(plan);
   log.info("remote: connection " + (a.tries + 1).to_string() + " after the lost link");
-  return match connect(wanted, keys, next) {
+  match connect(wanted, keys, next) {
     Ok(fresh) => {
       android.unwatch(end.peer.link.fd());
       end.close();
@@ -530,16 +530,16 @@ function dial(own end: endpoint.ClientEnd, state: Option[again.Again], now: i64,
       log.info("remote: " + why);
       (end, a.failed(now), plan)
     },
-  };
+  }
 }
 
 // True between two connections after a lost link.
 function waits(a: Option[again.Again]): bool {
-  return match a { Some(v) => !v.live, None => false };
+  match a { Some(v) => !v.live, None => false }
 }
 
 function label(a: Option[again.Again]): string {
-  return match a { Some(v) => v.text(), None => "" };
+  match a { Some(v) => v.text(), None => "" }
 }
 
 // Steps the session, writes its changes to logcat, and draws a new
@@ -622,7 +622,7 @@ function poll(own s: App): App {
   if next.end.viewer.shown == drawn && !over && !changed {
     return next;
   }
-  return draw(next);
+  draw(next)
 }
 
 // A white cross with a black edge at the pointer of the trackpad mode.
@@ -667,5 +667,5 @@ function draw(own s: App): App {
   if v.shown == 1i64 || v.shown / LOG_EACH != s.drawn / LOG_EACH {
     log.info("remote: picture " + (v.pixels[0] & 0xFFFFFF as u32).to_string() + " shown " + v.shown.to_string() + " at " + box.width.to_string() + "x" + box.height.to_string());
   }
-  return App { ...s, drawn: v.shown };
+  App { ...s, drawn: v.shown }
 }

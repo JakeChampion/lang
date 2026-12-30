@@ -106,5 +106,5 @@ function __fern_ring_new(entries: i32): i64 {
       __syscall3(215, pb, 1056768, 0);
     }
   }
-  return blk;
+  blk
 }

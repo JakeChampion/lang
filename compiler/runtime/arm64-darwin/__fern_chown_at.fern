@@ -19,5 +19,5 @@ function __fern_chown_at(path: string, uid: i32, gid: i32, follow: bool): Result
   if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

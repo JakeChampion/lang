@@ -77,7 +77,7 @@ pub(package) function program_paths(name: string): Result[string[], IoError] {
   if paths.len() == 0 {
     return Err(NotFound(name));
   }
-  return Ok(paths);
+  Ok(paths)
 }
 
 // The error of the step `step` that the child sends with the error number `code`.
@@ -88,7 +88,7 @@ function __proc_error(step: string, code: i32, path: string): IoError {
   if step == "exec" && code == errno.EACCES {
     return PermissionDenied(path);
   }
-  return Other(step, path, code);
+  Other(step, path, code)
 }
 ```
 
@@ -103,19 +103,19 @@ The child moves the file to its standard input and the pipes to its standard out
 // /dev/null when `input` is "". The argument 0 of the child is `program`.
 pub function run(program: string, args: string[], input: string): Result[Output, IoError] {
   let (output, _) = run_with_signal(program, args, input)?;
-  return Ok(output);
+  Ok(output)
 }
 
 pub function run_with_signal(program: string, args: string[], input: string): Result[(Output, i32), IoError] {
   let paths = program_paths(program)?;
   let source = open_reader(if input == "" { "/dev/null" } else { input })?;
   defer source.close();
-  return __proc_run(paths, program, args, source);
+  __proc_run(paths, program, args, source)
 }
 
 pub function run_with_reader(program: string, args: string[], source: Reader): Result[Output, IoError] {
   let (output, _) = __proc_run(program_paths(program)?, program, args, source)?;
-  return Ok(output);
+  Ok(output)
 }
 
 // Set up all three pipes, releasing any already opened if the next fails.
@@ -162,7 +162,7 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
   await_start(pid, status.r, program)?;
   let (stdout, stderr) = __proc_drain(out.r, err.r);
   let (code, signal) = wait_pid(pid);
-  return Ok((Output { stdout: stdout, stderr: stderr, status: code }, signal));
+  Ok((Output { stdout: stdout, stderr: stderr, status: code }, signal))
 }
 
 // The child: it moves its streams, and runs the program. With no `err`,
@@ -204,7 +204,7 @@ pub(package) function environment_with(more: string[]): string[] {
       out = out.append(entry);
     }
   }
-  return out.concat(more);
+  out.concat(more)
 }
 
 // An entry of `entries` has the name of `entry`.
@@ -215,7 +215,7 @@ function __proc_names(entries: string[], entry: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // fail_child sends the step that failed and its error number to the
@@ -236,7 +236,7 @@ pub(package) function await_start(pid: i32, status: Reader, program: string): Re
   wait_pid(pid);
   let code = failed[0] as i32 | failed[1] as i32 << 8 | failed[2] as i32 << 16 | failed[3] as i32 << 24;
   // The child wrote the name of the step from a string of this program.
-  return Err(__proc_error(unsafe { string_from_bytes_range_unchecked(failed, 4, failed.len()) }, code, program));
+  Err(__proc_error(unsafe { string_from_bytes_range_unchecked(failed, 4, failed.len()) }, code, program))
 }
 
 // A successful exec never returns. Remember a permission error while
@@ -253,7 +253,7 @@ function __proc_exec(paths: string[], argv: string[], envp: string[]): i32 {
       return rc;
     }
   }
-  return if denied { errno.EACCES } else { rc };
+  if denied { errno.EACCES } else { rc }
 }
 
 // The bytes of a pipe up to its end.
@@ -268,7 +268,7 @@ function __proc_read_all(r: Reader): u8[] {
     }
     parts = parts.append(chunk);
   }
-  return __proc_join(parts);
+  __proc_join(parts)
 }
 
 function __proc_join(parts: u8[][]): u8[] {
@@ -284,7 +284,7 @@ function __proc_join(parts: u8[][]): u8[] {
     }
     at += p.len();
   }
-  return out;
+  out
 }
 
 // Reads both pipes to their end in the order that their data comes.
@@ -303,7 +303,7 @@ function __proc_drain(out: Reader, err: Reader): (u8[], u8[]) {
       errs = errs.append(chunk);
     }
   }
-  return (__proc_join(outs), __proc_join(errs));
+  (__proc_join(outs), __proc_join(errs))
 }
 
 // The pipe to read next: 0 for the standard output and 1 for the standard
@@ -313,15 +313,15 @@ function __proc_ready(out: i32, err: i32, open: bool[]): i32 {
     return if open[0] { 0 } else { 1 };
   }
   let hit = poll([out, err], -1);
-  return if hit == 1 { 1 } else { 0 };
+  if hit == 1 { 1 } else { 0 }
 }
 
 // The next bytes of a pipe, or none at its end or after an error.
 function __proc_chunk(r: Reader): u8[] {
-  return match r.read_chunk_bytes(65536) {
+  match r.read_chunk_bytes(65536) {
     Ok(c) => c,
     Err(_) => [],
-  };
+  }
 }
 
 // wait_pid waits for the child `pid`. It gives the exit code, or 128 and
@@ -335,7 +335,7 @@ pub(package) function wait_pid(pid: i32): (i32, i32) {
     return (127, 0);
   }
   let signal = w & 127;
-  return if signal == 0 { (w >> 8 & 255, 0) } else { (128 + signal, signal) };
+  if signal == 0 { (w >> 8 & 255, 0) } else { (128 + signal, signal) }
 }
 
 // try_wait_pid gives the exit status of the child `pid` when it stopped,
@@ -346,7 +346,7 @@ pub(package) function try_wait_pid(pid: i32): Option[i32] {
   if status == -1 {
     return None;
   }
-  return Some(if status < 0 { 127 } else { status });
+  Some(if status < 0 { 127 } else { status })
 }
 ```
 
@@ -386,7 +386,7 @@ pub function spawn(program: string, args: string[]): Result[Child, IoError] {
     let _ = output.r.close();
     return Err(e);
   }
-  return Ok(Child { pid: pid, stdin: input.w, stdout: output.r });
+  Ok(Child { pid: pid, stdin: input.w, stdout: output.r })
 }
 
 // finish closes the pipes of `c`, waits for it, and gives its exit status
@@ -394,13 +394,13 @@ pub function spawn(program: string, args: string[]): Result[Child, IoError] {
 pub function finish(own c: Child): (i32, i32) {
   let pid = c.pid;
   close(c);
-  return wait_pid(pid);
+  wait_pid(pid)
 }
 
 // wait waits for `c` with its pipes open, and gives the same values as
 // `finish`.
 pub function wait(c: Child): (i32, i32) {
-  return wait_pid(c.pid);
+  wait_pid(c.pid)
 }
 
 // close closes the pipes of a child that `wait` gave the status of.
@@ -423,91 +423,91 @@ A core dump holds the memory of a process. `disable_dumps` calls `prctl(PR_SET_D
 // A process with the id `pid` exists. The caller can have no permission to
 // send a signal to it. A `pid` of zero or less gives false.
 pub function is_alive(pid: i32): bool {
-  return process_alive(pid);
+  process_alive(pid)
 }
 
 // Moves the process `pid` to the group `group`. Zero as `pid` is the
 // caller, and zero as `group` is a group with the id of the process.
 pub function set_group(pid: i32, group: i32): Result[(), IoError] {
-  return set_process_group(pid, group);
+  set_process_group(pid, group)
 }
 
 // The niceness of the caller.
 pub function niceness(): i32 {
-  return priority();
+  priority()
 }
 
 // A value outside the range of the kernel becomes the nearest limit. Only a
 // caller with privileges can decrease its niceness.
 pub function set_niceness(value: i32): Result[(), IoError] {
-  return set_priority(value);
+  set_priority(value)
 }
 
 // The number of files that the caller can have open at the same time. A
 // process without a limit gets the largest `i64`.
 pub function max_open_files(): i64 {
-  return rlimit_nofile();
+  rlimit_nofile()
 }
 
 // A `Reader` for the descriptor `fd`, which a different part of the system
 // opened: the parent of the process, or an app that gave a file. It reads from
 // the current position of the descriptor, and its `close` closes `fd`.
 pub function reader_on(fd: i32): Result[Reader, IoError] {
-  return reader_from_fd(fd);
+  reader_from_fd(fd)
 }
 
 // Makes a child that is a copy of the caller. It gives 0 in the child, the id
 // of the child in the caller, or a negative error number.
 pub function fork(): i32 {
-  return proc_fork();
+  proc_fork()
 }
 
 // Replaces the caller with the program at `path`, whose argument 0 is `path`.
 // It returns only when it fails, with a negative error number.
 pub function exec(path: string, args: string[]): i32 {
-  return proc_exec(path, args);
+  proc_exec(path, args)
 }
 
 // The same as `exec`, with all the arguments in `argv` and the environment in
 // `envp`.
 pub function exec_as(path: string, argv: string[], envp: string[]): i32 {
-  return proc_exec_as(path, argv, envp);
+  proc_exec_as(path, argv, envp)
 }
 
 // Waits for the child `pid`, or for any child when `pid` is -1. The exit code,
 // 128 and the number of the signal that stopped the child, or a negative error
 // number.
 pub function wait_code(pid: i32): i32 {
-  return proc_waitpid(pid);
+  proc_waitpid(pid)
 }
 
 // The same as `wait_code`, but it gives -1 at once when the child runs.
 pub function wait_code_now(pid: i32): i32 {
-  return proc_waitpid_nohang(pid);
+  proc_waitpid_nohang(pid)
 }
 
 // Waits for the child `pid` and gives the status word of the kernel, or a
 // negative error number.
 pub function wait_status(pid: i32): i32 {
-  return proc_waitpid_status(pid);
+  proc_waitpid_status(pid)
 }
 
 // Waits for the next child that stops. The id is in the high 32 bits and the
 // status word of the kernel is in the low 32 bits. A negative value is an error
 // number.
 pub function wait_any(): i64 {
-  return proc_wait_any();
+  proc_wait_any()
 }
 
 // The same as `wait_any`, but it gives 0 at once when each child runs.
 pub function wait_any_now(): i64 {
-  return proc_wait_any_nohang();
+  proc_wait_any_nohang()
 }
 
 // A new pipe: its reader gives the bytes that its writer takes. The two ends
 // close on `exec`.
 pub function new_pipe(): Result[Pipe, IoError] {
-  return pipe();
+  pipe()
 }
 
 // Replaces the arguments that `args()` gives from now on. A program that runs
@@ -518,6 +518,6 @@ pub function set_arguments(argv: string[]): () {
 
 // Keeps the caller out of a core dump. True when the kernel accepts it.
 pub function disable_dumps(): bool {
-  return disable_core_dumps();
+  disable_core_dumps()
 }
 ```

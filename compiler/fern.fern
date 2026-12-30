@@ -94,7 +94,7 @@ function blank_line_map(src: string): bool[] {
     }
   }
   out = out.append(blank);
-  return out;
+  out
 }
 
 // The first place where formatted does not keep the program of src.
@@ -110,7 +110,7 @@ function fmt_difference(path: string, src: string, formatted: string): fmtcheck.
   if d.found() {
     return d;
   }
-  return unstable_difference(formatted, again);
+  unstable_difference(formatted, again)
 }
 
 function unstable_difference(formatted: string, again: string): fmtcheck.Difference {
@@ -118,7 +118,7 @@ function unstable_difference(formatted: string, again: string): fmtcheck.Differe
     return fmtcheck.same();
   }
   let n = first_different_line(literate.split_lines(formatted), 0, literate.split_lines(again), 0, 1 << 30);
-  return fmtcheck.Difference { line: 1, out_line: n + 1, msg: "the formatter changes its own output" };
+  fmtcheck.Difference { line: 1, out_line: n + 1, msg: "the formatter changes its own output" }
 }
 
 // The offset of the first line that differs in the count lines after a[a0] and b[b0].
@@ -128,7 +128,7 @@ function first_different_line(a: string[], a0: i32, b: string[], b0: i32, count:
       return i;
     }
   }
-  return count;
+  count
 }
 
 function format_source(src: string): (string, Finding[]) {
@@ -138,7 +138,7 @@ function format_source(src: string): (string, Finding[]) {
   if errs.len() > 0 {
     return ("", errs);
   }
-  return (printer.format_parsed(pf, flex.comments, blank_line_map(src)), errs);
+  (printer.format_parsed(pf, flex.comments, blank_line_map(src)), errs)
 }
 
 function format_text(path: string, src: string): (string, Finding[]) {
@@ -146,18 +146,18 @@ function format_text(path: string, src: string): (string, Finding[]) {
     let none: Finding[] = [];
     return (format_literate(src), none);
   }
-  return format_source(src);
+  format_source(src)
 }
 
 const FMT_WRAP_OPEN: string = "function __fern_fmt_wrap__() {\n";
 
 function fmt_wrap(body: string): string {
-  return FMT_WRAP_OPEN + body + "\n}\n";
+  FMT_WRAP_OPEN + body + "\n}\n"
 }
 
 function parses_as_decls(src: string): bool {
   let m = parser.parse_module(lexer.tokenize(src));
-  return parse_findings(m).len() == 0;
+  parse_findings(m).len() == 0
 }
 
 function trim_trailing_newlines(s: string): string {
@@ -165,7 +165,7 @@ function trim_trailing_newlines(s: string): string {
   while n > 0 && s[n - 1] == b'\n' {
     n -= 1;
   }
-  return slice_unchecked(s, 0, n).to_owned();
+  slice_unchecked(s, 0, n).to_owned()
 }
 
 function unwrap_formatted(formatted: string): string {
@@ -181,7 +181,7 @@ function unwrap_formatted(formatted: string): string {
     }
     out = out.append(ln);
   }
-  return util.str_join_chunks(out);
+  util.str_join_chunks(out)
 }
 
 function format_chunk_body(body: string): (bool, string) {
@@ -197,11 +197,11 @@ function format_chunk_body(body: string): (bool, string) {
     let (formatted, _) = format_source(wrapped);
     return (true, unwrap_formatted(formatted));
   }
-  return (false, "");
+  (false, "")
 }
 
 function formats_body(b: literate.Block): bool {
-  return b.kind == literate.Chunk || b.kind == literate.File;
+  b.kind == literate.Chunk || b.kind == literate.File
 }
 
 function format_literate(src: string): string {
@@ -219,21 +219,21 @@ function format_literate(src: string): string {
     }
   }
   parts = append_lines(parts, d.lines, next, d.lines.len());
-  return util.str_join_chunks(parts);
+  util.str_join_chunks(parts)
 }
 
 function append_line(parts: string[], line: string): string[] {
   if parts.len() > 0 {
     parts = parts.append("\n");
   }
-  return parts.append(line);
+  parts.append(line)
 }
 
 function append_lines(parts: string[], lines: string[], from: i32, to: i32): string[] {
   for i in from..to {
     parts = append_line(parts, lines[i]);
   }
-  return parts;
+  parts
 }
 
 function literate_difference(src: string, formatted: string): fmtcheck.Difference {
@@ -270,7 +270,7 @@ function literate_difference(src: string, formatted: string): fmtcheck.Differenc
   if d.found() {
     return d;
   }
-  return unstable_difference(formatted, format_literate(formatted));
+  unstable_difference(formatted, format_literate(formatted))
 }
 
 // The lines of a document that are not the code of a chunk must stay as
@@ -280,7 +280,7 @@ function prose_difference(a: string[], a0: i32, a1: i32, b: string[], b0: i32, b
   if n == a1 - a0 && n == b1 - b0 {
     return fmtcheck.same();
   }
-  return fmtcheck.Difference { line: a0 + n + 1, out_line: b0 + n + 1, msg: "the output changes a line that is not code" };
+  fmtcheck.Difference { line: a0 + n + 1, out_line: b0 + n + 1, msg: "the output changes a line that is not code" }
 }
 
 // The lines of the result start at 1 for the first line of the chunk.
@@ -294,7 +294,7 @@ function chunk_difference(before: string, after: string): fmtcheck.Difference {
   if parses_as_decls(fmt_wrap(before)) {
     return fmtcheck.difference(fmt_wrap(before), fmt_wrap(after)).shifted(-1, -1);
   }
-  return fmtcheck.Difference { line: 1, out_line: 1, msg: "the output changes code that does not parse" };
+  fmtcheck.Difference { line: 1, out_line: 1, msg: "the output changes code that does not parse" }
 }
 
 function comma_joined(xs: string[]): string {
@@ -305,18 +305,18 @@ function comma_joined(xs: string[]): string {
     }
     joined += x;
   }
-  return joined;
+  joined
 }
 
 function read_source(path: string): Result[string, lexer.TokError] {
-  return read_source_file(path, true);
+  read_source_file(path, true)
 }
 
 function read_source_file(path: string, stdin_allowed: bool): Result[string, lexer.TokError] {
   if path == "-" && stdin_allowed {
     return decode_source_read(io.read_all_stdin_bytes());
   }
-  return decode_source_read(read_file_bytes(path));
+  decode_source_read(read_file_bytes(path))
 }
 
 function decode_source_read(input: Result[u8[], IoError]): Result[string, lexer.TokError] {
@@ -342,11 +342,11 @@ function report_source_read_failure(st: DiagStyle, what: string, path: string, e
 }
 
 function read_failure(what: string, path: string, reason: string): string {
-  return "fern: cannot read " + what + " " + path + ": " + reason;
+  "fern: cannot read " + what + " " + path + ": " + reason
 }
 
 function mode_message(flag: string, text: string): string {
-  return "fern: " + flag + ": " + text;
+  "fern: " + flag + ": " + text
 }
 
 // A mode written with no dash is read as the entry file. The line names the
@@ -364,7 +364,7 @@ function fmt_failure_code(fmt_diff: bool): i32 {
   if fmt_diff {
     return 2;
   }
-  return 1;
+  1
 }
 
 function fmt_file(st: DiagStyle, path: string, fmt_write: bool, fmt_diff: bool, out_path: string): i32 {
@@ -420,7 +420,7 @@ function fmt_file(st: DiagStyle, path: string, fmt_write: bool, fmt_diff: bool, 
     },
     Ok(_) => {}
   }
-  return 0;
+  0
 }
 
 // FERN_DEBUG_FMT_FAULT=OLD=>NEW puts NEW in place of the first OLD of the
@@ -454,11 +454,11 @@ function errors_of(ds: util.Diag[]): Finding[] {
   for d in ds {
     out = out.append(Finding { diag: d, warning: false, path: "" });
   }
-  return out;
+  out
 }
 
 function refusal(msg: string): Finding {
-  return Finding { diag: util.Diag { related: [], length: 0, code: "", message: msg, line: 0, col: 0, fix: None }, warning: false, path: "" };
+  Finding { diag: util.Diag { related: [], length: 0, code: "", message: msg, line: 0, col: 0, fix: None }, warning: false, path: "" }
 }
 
 function has_error(fs: Finding[]): bool {
@@ -467,13 +467,13 @@ function has_error(fs: Finding[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub struct DiagStyle { color: bool, ascii: bool, terse: bool, json: bool }
 
 pub function plain_style(): DiagStyle {
-  return DiagStyle { color: false, ascii: true, terse: false, json: false };
+  DiagStyle { color: false, ascii: true, terse: false, json: false }
 }
 
 function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle {
@@ -507,7 +507,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
       }
     }
   }
-  return DiagStyle { color: color, ascii: ascii, terse: false, json: false };
+  DiagStyle { color: color, ascii: ascii, terse: false, json: false }
 }
 
 function diag_format_from_env(): string {
@@ -525,13 +525,13 @@ function diag_format_from_env(): string {
 }
 
 function json_position(file: string, line: i32, col: i32, length: i32): string {
-  return "\"file\":\"" + json.escape(file) + "\",\"line\":" + util.i32_to_string(line) + ",\"col\":" + util.i32_to_string(col)
-    + ",\"length\":" + util.i32_to_string(length);
+  "\"file\":\"" + json.escape(file) + "\",\"line\":" + util.i32_to_string(line) + ",\"col\":" + util.i32_to_string(col)
+    + ",\"length\":" + util.i32_to_string(length)
 }
 
 function json_diagnostic(position: string, severity: string, code: string, message: string, related: string[]): string {
-  return "{" + position + ",\"severity\":\"" + severity + "\",\"code\":\"" + json.escape(code) + "\",\"message\":\""
-    + json.escape(message) + "\",\"related\":[" + comma_joined(related) + "]}";
+  "{" + position + ",\"severity\":\"" + severity + "\",\"code\":\"" + json.escape(code) + "\",\"message\":\""
+    + json.escape(message) + "\",\"related\":[" + comma_joined(related) + "]}"
 }
 
 function finding_file(f: Finding, entry: string, files: string[], line: i32): string {
@@ -545,7 +545,7 @@ function finding_file(f: Finding, entry: string, files: string[], line: i32): st
   if path.len() == 0 {
     return entry_display(entry);
   }
-  return path;
+  path
 }
 
 function finding_json(f: Finding, entry: string, files: string[], d: util.Diag): string {
@@ -557,14 +557,14 @@ function finding_json(f: Finding, entry: string, files: string[], d: util.Diag):
   }
   let severity: string = if f.warning { "warning" } else { "error" };
   let line: i32 = if d.line > 0 { util.pos_line(d.line) } else { 0 };
-  return json_diagnostic(json_position(finding_file(f, entry, files, d.line), line, d.col, d.length), severity, f.diag.code, d.message, related);
+  json_diagnostic(json_position(finding_file(f, entry, files, d.line), line, d.col, d.length), severity, f.diag.code, d.message, related)
 }
 
 function paint(st: DiagStyle, sgr: string, text: string): string {
   if !st.color {
     return text;
   }
-  return "\x1b[" + sgr + "m" + text + "\x1b[0m";
+  "\x1b[" + sgr + "m" + text + "\x1b[0m"
 }
 
 function source_line(path: string, n: i32): string {
@@ -593,7 +593,7 @@ function source_line(path: string, n: i32): string {
 }
 
 function snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, length: i32): string {
-  return marked_snippet(st, path, line, col, sgr, length, false);
+  marked_snippet(st, path, line, col, sgr, length, false)
 }
 
 function marked_snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, length: i32, related: bool): string {
@@ -619,7 +619,7 @@ function marked_snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: s
   if !st.color {
     return "\n" + indent + text + "\n" + indent + pad + mark;
   }
-  return "\n " + util.i32_to_string(line) + " " + gutter_sep(st) + " " + text + "\n" + note_prefix(st, line) + pad + mark;
+  "\n " + util.i32_to_string(line) + " " + gutter_sep(st) + " " + text + "\n" + note_prefix(st, line) + pad + mark
 }
 
 function snippet_mark(length: i32, room: i32, related: bool): string {
@@ -637,7 +637,7 @@ function snippet_mark(length: i32, room: i32, related: bool): string {
     mark += fill;
     n -= 1;
   }
-  return mark;
+  mark
 }
 
 function note_prefix(st: DiagStyle, line: i32): string {
@@ -650,21 +650,21 @@ function note_prefix(st: DiagStyle, line: i32): string {
     blank += " ";
     b += 1;
   }
-  return " " + blank + " " + gutter_sep(st) + " ";
+  " " + blank + " " + gutter_sep(st) + " "
 }
 
 function gutter_sep(st: DiagStyle): string {
   if st.ascii {
     return paint(st, "34", "|");
   }
-  return paint(st, "34", "│");
+  paint(st, "34", "│")
 }
 
 function help_line(st: DiagStyle, d: util.Diag): string {
   if let Some(f) = d.fix {
     return "\n" + note_prefix(st, util.pos_line(d.line)) + paint(st, "34", "help:") + " " + f.title;
   }
-  return "";
+  ""
 }
 
 function finding_header(st: DiagStyle, f: Finding, entry: string, files: string[], d: util.Diag): string {
@@ -685,7 +685,7 @@ function finding_header(st: DiagStyle, f: Finding, entry: string, files: string[
   } else {
     head = util.pos_str(entry_display(entry), files, d.line, d.col);
   }
-  return head + ": " + tag + d.message;
+  head + ": " + tag + d.message
 }
 
 function finding_text(st: DiagStyle, f: Finding, entry: string, files: string[], maps: util.LineMap[]): string {
@@ -708,7 +708,7 @@ function finding_text(st: DiagStyle, f: Finding, entry: string, files: string[],
     path = entry_display(entry);
   }
   let sgr: string = if f.warning { "33" } else { "31" };
-  return head + snippet(st, path, util.pos_line(d.line), d.col, sgr, d.length) + related + help_line(st, d);
+  head + snippet(st, path, util.pos_line(d.line), d.col, sgr, d.length) + related + help_line(st, d)
 }
 
 function related_text(st: DiagStyle, related: util.Related[], entry: string, files: string[]): string {
@@ -721,45 +721,45 @@ function related_text(st: DiagStyle, related: util.Related[], entry: string, fil
     out = out + "\n    " + util.pos_str(entry_display(entry), files, r.line, r.col) + ": " + paint(st, "34", "note:") + " " + r.message;
     out += marked_snippet(st, path, util.pos_line(r.line), r.col, "34", r.length, true);
   }
-  return out;
+  out
 }
 
 function entry_display(entry_path: string): string {
   if entry_path == "-" {
     return "<stdin>";
   }
-  return entry_path;
+  entry_path
 }
 
 function eprint_findings(st: DiagStyle, fs: Finding[], entry: string, files: string[], maps: util.LineMap[]): bool {
   for f in by_position(fs, maps) {
     eprint(finding_text(st, f, entry, files, maps));
   }
-  return has_error(fs);
+  has_error(fs)
 }
 
 function by_position(fs: Finding[], maps: util.LineMap[]): Finding[] {
-  return util.sorted_by(fs, (a: Finding, b: Finding) => finding_after(a, b, maps));
+  util.sorted_by(fs, (a: Finding, b: Finding) => finding_after(a, b, maps))
 }
 
 function finding_after(a: Finding, b: Finding, maps: util.LineMap[]): bool {
   if a.path != b.path {
     return util.str_less(b.path, a.path);
   }
-  return util.diag_after(util.doc_diag(maps, a.diag), util.doc_diag(maps, b.diag));
+  util.diag_after(util.doc_diag(maps, a.diag), util.doc_diag(maps, b.diag))
 }
 
 function word_buf(emit_text: bool): usize {
   if emit_text {
     return 0 as usize;
   }
-  return buf_new(1048576);
+  buf_new(1048576)
 }
 
 function words_of(recs: usize): u8[] {
   let words = buf_take_bytes(recs);
   buf_free(recs);
-  return words;
+  words
 }
 
 function comp_dir(): string {
@@ -794,7 +794,7 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
     elf.InlineRows { calls: a.inlines, at: a.loc_inlines },
     elfimage.arm64_var_ranges(p),
   );
-  return [dw.abbrev, dw.info, dw.line, dw.loc, dw.ranges];
+  [dw.abbrev, dw.info, dw.line, dw.loc, dw.ranges]
 }
 
 // A kernel image: the position-independent layout at `base`, as an ET_EXEC that
@@ -813,7 +813,7 @@ function arm64_kernel_image(asm: string, words: u8[], base: i64): u8[] {
     return elfimage.arm64_refusals("arm64-kernel", "linker", p.unknown);
   }
   let eoff = arm64_native.arm64_asm_label_off(p.asm, "_start");
-  return elf.elf_image_kernel(p.asm.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, base);
+  elf.elf_image_kernel(p.asm.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, base)
 }
 
 function arm64_linux_image(image: u8[], base: i64, size: i64): u8[] {
@@ -821,7 +821,7 @@ function arm64_linux_image(image: u8[], base: i64, size: i64): u8[] {
   if b.len() == 0 {
     eprint("fern: the load segments of the arm64-kernel image do not ascend, so it has no Image form");
   }
-  return b;
+  b
 }
 
 // A PVH kernel image: the fixed layout at `base`, which a VMM enters at the
@@ -838,7 +838,7 @@ function x86_kernel_image(asm: string, words: u8[], base: i64): u8[] {
     return [];
   }
   let eoff = x86_native.x86_label_off(a, "_start");
-  return elf.elf_image_kernel_pvh(a.text, a.rodata, eoff, a.bss_size, a.relro_pad, base);
+  elf.elf_image_kernel_pvh(a.text, a.rodata, eoff, a.bss_size, a.relro_pad, base)
 }
 
 // The -export names and the JNI symbols. With neither, a shared object
@@ -854,7 +854,7 @@ function shared_export_names(list: string, jni: JniMethod[]): string[] {
   if out.len() == 0 {
     return ["main"];
   }
-  return out;
+  out
 }
 
 function shared_export_refusal(merged: ast.Module, names: string[]): string {
@@ -870,7 +870,7 @@ function shared_export_refusal(merged: ast.Module, names: string[]): string {
       return "-export " + n + ": " + jni;
     }
   }
-  return "";
+  ""
 }
 
 // A C import is a function with @import(library, symbol) and no body, where
@@ -881,7 +881,7 @@ function c_library_names(target: string): string {
   if target == "arm64-darwin" {
     return "an arm64-darwin import names a dylib or a framework by its absolute install name, such as /usr/lib/libSystem.B.dylib";
   }
-  return "a native target imports only from a shared object with a name such as libc.so.6";
+  "a native target imports only from a shared object with a name such as libc.so.6"
 }
 
 // On a native target a C import becomes a Fern function that calls through a slot, which
@@ -889,7 +889,7 @@ function c_library_names(target: string): string {
 // __fern_import_<k> keeps the @import, and the emitter gives it a body that
 // reads that slot.
 function import_stub(k: i32): string {
-  return "__fern_import_" + util.i32_to_string(k);
+  "__fern_import_" + util.i32_to_string(k)
 }
 
 function c_import_floats(f: ast.FuncDecl): i32 {
@@ -899,7 +899,7 @@ function c_import_floats(f: ast.FuncDecl): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: string): string {
@@ -916,7 +916,7 @@ function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: st
   if bad.len() > 0 {
     return what + bad;
   }
-  return "";
+  ""
 }
 
 pub function native_import_refusal(m: ast.Module, target: string): string {
@@ -928,7 +928,7 @@ pub function native_import_refusal(m: ast.Module, target: string): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // The first @callback or C @import that the program still reaches after
@@ -954,16 +954,16 @@ function reached_native_refusal(m: ast.Module, target: string, shared: bool): st
       return "@import " + f.name + ": an executable for -target " + target + " has no dynamic loader; build a -shared object to import " + f.import_wit + " from " + f.import_iface;
     }
   }
-  return "";
+  ""
 }
 
 // The data slot of import stub `stub`.
 function got_label(stub: string): string {
-  return "__fern_got" + slice_unchecked(stub, "__fern_import".len(), stub.len());
+  "__fern_got" + slice_unchecked(stub, "__fern_import".len(), stub.len())
 }
 
 function is_callback(f: ast.FuncDecl): bool {
-  return f.import_iface == parser.CALLBACK_IFACE;
+  f.import_iface == parser.CALLBACK_IFACE
 }
 
 // The functions that @callback declarations give to C. Each one gets a C
@@ -975,7 +975,7 @@ function callback_targets(m: ast.Module): string[] {
       out = out.append(f.import_wit);
     }
   }
-  return out;
+  out
 }
 
 function callback_refusal(m: ast.Module): string {
@@ -997,7 +997,7 @@ function callback_refusal(m: ast.Module): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // The target of `f`, where `f` is a callback declaration and the target has a
@@ -1010,7 +1010,7 @@ function struct_callback(m: ast.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
       }
     }
   }
-  return None;
+  None
 }
 
 // The module where the callback declaration of a target with a struct in its
@@ -1038,7 +1038,7 @@ function callback_frames(m: ast.Module, target: string): ast.Module {
   if made.len() == 0 {
     return m;
   }
-  return ast.Module { ...m, funcs: funcs.concat(made) };
+  ast.Module { ...m, funcs: funcs.concat(made) }
 }
 
 // The C entries of a shared object: its exports, then the callback targets
@@ -1050,7 +1050,7 @@ function entry_names(merged: ast.Module, roots: string[]): string[] {
       out = out.append(t);
     }
   }
-  return out;
+  out
 }
 
 // The module with a C export for the target of each callback declaration
@@ -1062,7 +1062,7 @@ function callback_exports(merged: ast.Module): ast.Module {
       merged = ast.Module { ...merged, exports: merged.exports.append(ast.ExportBinding { func_name: merged.funcs[k].name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
     }
   }
-  return merged;
+  merged
 }
 
 // The C entries of the callback targets of an executable. No entry takes the
@@ -1082,7 +1082,7 @@ function executable_entries(merged: ast.Module, arm64: bool, harden: bool, apple
       out += export_entry(f, n, harden, false, unshared);
     }
   }
-  return out;
+  out
 }
 
 // The body of each callback declaration of an ELF executable, which has no
@@ -1094,7 +1094,7 @@ function callback_entries(merged: ast.Module, arm64: bool): string {
       out += callback_entry(f, arm64);
     }
   }
-  return out;
+  out
 }
 
 // The body of callback declaration `f`: it returns the address of the C
@@ -1104,7 +1104,7 @@ function callback_entry(f: ast.FuncDecl, arm64: bool): string {
   if arm64 {
     return "__fn_" + f.name + ":\n    adrp x0, " + entry + "\n    add x0, x0, :lo12:" + entry + "\n    ret\n";
   }
-  return "__fn_" + f.name + ":\n    leaq " + entry + "(%rip), %rax\n    ret\n";
+  "__fn_" + f.name + ":\n    leaq " + entry + "(%rip), %rax\n    ret\n"
 }
 
 // Each import stub's slot, and the stub's body, which returns the slot's
@@ -1133,7 +1133,7 @@ function import_entries(merged: ast.Module, target: string): string {
       }
     }
   }
-  return out;
+  out
 }
 
 // The libraries and symbols of the import stubs. The slots are found after
@@ -1145,7 +1145,7 @@ function so_imports(merged: ast.Module): elf.SoImports {
       imp = elf.SoImports { libs: imp.libs.append(f.import_iface), syms: imp.syms.append(f.import_wit), slots: imp.slots.append(0), data: imp.data.append(f.import_form.data), weak: imp.weak.append(f.import_form.weak) };
     }
   }
-  return imp;
+  imp
 }
 
 // The dylibs of an arm64-darwin executable, and the dylib of each import
@@ -1166,7 +1166,7 @@ function darwin_imports(merged: ast.Module): arm64_native.MachoImports {
       imp = arm64_native.MachoImports { ...imp, slots: imp.slots.append(0), ords: imp.ords.append(ord + 1), weak: imp.weak.append(f.import_form.weak) };
     }
   }
-  return imp;
+  imp
 }
 
 function shared_environ_import(imp: elf.SoImports, slot: i32, target: string): elf.SoImports {
@@ -1174,7 +1174,7 @@ function shared_environ_import(imp: elf.SoImports, slot: i32, target: string): e
   if asmcore.is_android(target) {
     libc = "libc.so";
   }
-  return elf.SoImports { libs: imp.libs.append(libc), syms: imp.syms.append("environ"), slots: imp.slots.append(slot), data: imp.data.append(true), weak: imp.weak.append(false) };
+  elf.SoImports { libs: imp.libs.append(libc), syms: imp.syms.append("environ"), slots: imp.slots.append(slot), data: imp.data.append(true), weak: imp.weak.append(false) }
 }
 
 function import_stub_names(merged: ast.Module): string[] {
@@ -1184,7 +1184,7 @@ function import_stub_names(merged: ast.Module): string[] {
       out = out.append(f.name);
     }
   }
-  return out;
+  out
 }
 
 // The declaration of stub `k`, which keeps the @import of `f`.
@@ -1193,7 +1193,7 @@ function stub_decl(f: ast.FuncDecl, k: i32): string {
   if f.import_form.weak {
     weak = ", weak";
   }
-  return "@import(\"" + f.import_iface + "\", \"" + f.import_wit + "\"" + weak + ")\nfunction " + import_stub(k) + "(): usize;\n";
+  "@import(\"" + f.import_iface + "\", \"" + f.import_wit + "\"" + weak + ")\nfunction " + import_stub(k) + "(): usize;\n"
 }
 
 // The source of the body that calls C import `f` through stub `k`.
@@ -1224,8 +1224,8 @@ function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], targe
     ret = ": " + f.ret_type;
     stmt = "return " + call + " as " + f.ret_type + ";";
   }
-  return "function body_" + util.i32_to_string(k) + "(" + params + ")" + ret + " {\n  unsafe {\n    " + stmt + "\n  }\n}\n"
-    + stub_decl(f, k);
+  "function body_" + util.i32_to_string(k) + "(" + params + ")" + ret + " {\n  unsafe {\n    " + stmt + "\n  }\n}\n"
+    + stub_decl(f, k)
 }
 
 function has_c_imports(m: ast.Module): bool {
@@ -1234,7 +1234,7 @@ function has_c_imports(m: ast.Module): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function native_imports(m: ast.Module, target: string, shared: bool): ast.Module {
@@ -1273,11 +1273,11 @@ pub function native_imports(m: ast.Module, target: string, shared: bool): ast.Mo
       }
     }
   }
-  return ast.Module { ...m, funcs: norc_redirected(m, funcs, from, to), marks: marks };
+  ast.Module { ...m, funcs: norc_redirected(m, funcs, from, to), marks: marks }
 }
 
 function unlocked_import(k: i32): string {
-  return "__fern_unlocked_import_" + util.i32_to_string(k);
+  "__fern_unlocked_import_" + util.i32_to_string(k)
 }
 
 // The functions that the `@norc` functions of `m` call by name.
@@ -1299,7 +1299,7 @@ function norc_callees(m: ast.Module): string[] {
   for c in sites {
     out = out.append(c.name);
   }
-  return out;
+  out
 }
 
 // Each call that a `@norc` function makes to the name `from[i]` calls
@@ -1317,7 +1317,7 @@ function norc_redirected(m: ast.Module, funcs: ast.FuncDecl[], from: string[], t
         }
       }
     }
-    return e;
+    e
   }
   let out: ast.FuncDecl[] = [];
   for fd in funcs {
@@ -1327,7 +1327,7 @@ function norc_redirected(m: ast.Module, funcs: ast.FuncDecl[], from: string[], t
       out = out.append(fd);
     }
   }
-  return out;
+  out
 }
 
 // A JNI method from @jni(class, declaration). The declaration is Java:
@@ -1369,7 +1369,7 @@ function java_ctor(head: string, open: i32): (string, string[], bool, string) {
     }
     types = types.append(t);
   }
-  return (slice_unchecked(head, 0, open).trim(), types, outer, "");
+  (slice_unchecked(head, 0, open).trim(), types, outer, "")
 }
 
 // A Java type of a parameter: a primitive type or a class, with "[]" after
@@ -1379,7 +1379,7 @@ function jni_type_ok(t: string): bool {
   while base.ends_with("[]") {
     base = slice_unchecked(base, 0, base.len() - 2).to_owned();
   }
-  return jni_type_name_ok(base);
+  jni_type_name_ok(base)
 }
 
 function java_class_head(text: string): JavaClassHead {
@@ -1422,11 +1422,11 @@ function java_class_head(text: string): JavaClassHead {
   if !jni_name_ok(rest) {
     return bad;
   }
-  return JavaClassHead { ok: true, why: "", name: rest, ctor: ctor, outer: outer, superclass: superclass, interfaces: interfaces };
+  JavaClassHead { ok: true, why: "", name: rest, ctor: ctor, outer: outer, superclass: superclass, interfaces: interfaces }
 }
 
 function has_head(jm: JniMethod): bool {
-  return jm.superclass.len() > 0 || jm.interfaces.len() > 0;
+  jm.superclass.len() > 0 || jm.interfaces.len() > 0
 }
 
 // The parameters of the constructor as the head of `jm` writes them.
@@ -1438,7 +1438,7 @@ function ctor_text(jm: JniMethod): string {
   if jm.outer {
     out += "outer ";
   }
-  return out + jm.ctor.join(", ") + ")";
+  out + jm.ctor.join(", ") + ")"
 }
 
 // The head as Java source writes it: a nested type has "." in place of "$".
@@ -1455,7 +1455,7 @@ function head_text(jm: JniMethod): string {
     }
     out += jm.interfaces[k].replace("$", ".");
   }
-  return out;
+  out
 }
 
 // Gives each method the head of its class. One method of a class can name
@@ -1474,7 +1474,7 @@ function jni_unify_heads(methods: JniMethod[]): (JniMethod[], string) {
     }
     out = out.append(JniMethod { ...jm, ctor: head.ctor, outer: head.outer, superclass: head.superclass, interfaces: head.interfaces });
   }
-  return (out, "");
+  (out, "")
 }
 
 // The Fern type of Java type `t`, or "" for void. A Java reference, such as
@@ -1487,7 +1487,7 @@ function jni_fern_type(t: string): string {
   if k >= 0 {
     return fern[k];
   }
-  return "usize";
+  "usize"
 }
 
 // The field of the handle type `t`, or None: a handle is a struct with one
@@ -1499,44 +1499,44 @@ function handle_field(structs: ast.StructDecl[], t: string): Option[string] {
       return Some(sd.fields[0].name);
     }
   }
-  return None;
+  None
 }
 
 // True when `t` is a handle with the name Env, such as the one of std/jni.
 function jni_env_handle(structs: ast.StructDecl[], t: string): bool {
-  return (t == "Env" || util.has_mangled_tail(t, "Env")) && handle_field(structs, t).is_some();
+  (t == "Env" || util.has_mangled_tail(t, "Env")) && handle_field(structs, t).is_some()
 }
 
 // True when `t` can hold a reference to a Java object.
 function jni_ref_type(structs: ast.StructDecl[], t: string): bool {
-  return t == "usize" || handle_field(structs, t).is_some() && !jni_env_handle(structs, t);
+  t == "usize" || handle_field(structs, t).is_some() && !jni_env_handle(structs, t)
 }
 
 // True when the Fern type `t` fits the Java type `java`.
 function jni_type_fits(structs: ast.StructDecl[], t: string, java: string): bool {
   let want = jni_fern_type(java);
-  return t == want || want == "usize" && jni_ref_type(structs, t);
+  t == want || want == "usize" && jni_ref_type(structs, t)
 }
 
 // The expression `e` extended from the width of Java type `t` to 32 bits.
 // The C ABIs do not specify the bits above a narrow argument or result.
 function jni_extend(t: string, e: string): string {
-  return match t {
+  match t {
     "byte" => "((" + e + ") << 24) >> 24",
     "short" => "((" + e + ") << 16) >> 16",
     "char" => "(" + e + ") & 65535",
     _ => e,
-  };
+  }
 }
 
 function jni_name_char(c: u8): bool {
-  return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'.';
+  c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'.'
 }
 
 // A superclass or an interface can be a nested type, such as
 // "android.media.AudioManager$OnAudioFocusChangeListener".
 function jni_type_name_ok(s: string): bool {
-  return s.len() > 0 && jni_name_ok(s.replace("$", "_"));
+  s.len() > 0 && jni_name_ok(s.replace("$", "_"))
 }
 
 function jni_name_ok(s: string): bool {
@@ -1548,7 +1548,7 @@ function jni_name_ok(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A Java name as a JNI symbol spells it: "." becomes "_" and "_" becomes "_1".
@@ -1565,12 +1565,12 @@ function jni_mangle(s: string): string {
       }
     }
   }
-  return out;
+  out
 }
 
 function jni_bad(f: ast.FuncDecl, why: string): (JniMethod, string) {
   let none: string[] = [];
-  return (JniMethod { func: f, class: "", ctor: none, outer: false, superclass: "", interfaces: none, is_static: false, result: "", name: "", types: none, params: none, symbol: "" }, "@jni " + f.name + ": " + why);
+  (JniMethod { func: f, class: "", ctor: none, outer: false, superclass: "", interfaces: none, is_static: false, result: "", name: "", types: none, params: none, symbol: "" }, "@jni " + f.name + ": " + why)
 }
 
 // A parsed Java declaration "[static] result name(type, ...)". `ok` is
@@ -1602,7 +1602,7 @@ function java_decl(class: string, decl: string): JavaDecl {
       types = types.append(part.trim().split(" ")[0]);
     }
   }
-  return JavaDecl { ok: true, is_static: is_static, result: head[0], name: head[1], types: types };
+  JavaDecl { ok: true, is_static: is_static, result: head[0], name: head[1], types: types }
 }
 
 // Why the Fern signature of `f` does not fit the Java declaration `jd`, or "".
@@ -1626,7 +1626,7 @@ function jni_signature_refusal(f: ast.FuncDecl, jd: JavaDecl, structs: ast.Struc
   if !jni_type_fits(structs, ret, jd.result) {
     return "the result is " + util.demangle(f.ret_type) + ", but the Java " + jd.result + " needs " + jni_fern_type(jd.result);
   }
-  return "";
+  ""
 }
 
 // The JNI method of `f`, or a refusal: the Java declaration must parse, and
@@ -1650,7 +1650,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string, structs: 
     params = params.append(f.params[k + 2].name);
   }
   let symbol = "Java_" + jni_mangle(class) + "_" + jni_mangle(jd.name);
-  return (JniMethod { func: f, class: class, ctor: head.ctor, outer: head.outer, superclass: head.superclass, interfaces: head.interfaces, is_static: jd.is_static, result: jd.result, name: jd.name, types: jd.types, params: params, symbol: symbol }, "");
+  (JniMethod { func: f, class: class, ctor: head.ctor, outer: head.outer, superclass: head.superclass, interfaces: head.interfaces, is_static: jd.is_static, result: jd.result, name: jd.name, types: jd.types, params: params, symbol: symbol }, "")
 }
 
 // The module with its C imports and its JNI wrappers, and the JNI methods,
@@ -1670,7 +1670,7 @@ function native_bindings(m: ast.Module, target: string, shared: bool, java_dir: 
   if jni_bad.len() > 0 {
     return (imported, jni, jni_bad);
   }
-  return (jni_wrappers(imported, jni), jni, "");
+  (jni_wrappers(imported, jni), jni, "")
 }
 
 // The JNI methods of a build, or a refusal: they need a native -shared
@@ -1686,7 +1686,7 @@ function jni_build_methods(m: ast.Module, target: string, shared: bool, java_dir
   if java_dir.len() > 0 && jni.len() == 0 {
     return (jni, "-jni-java: the program has no @jni function");
   }
-  return (jni, "");
+  (jni, "")
 }
 
 // The JNI methods of the module, or the first refusal.
@@ -1713,7 +1713,7 @@ pub function jni_methods(m: ast.Module): (JniMethod[], string) {
     let none: JniMethod[] = [];
     return (none, twice);
   }
-  return jni_unify_heads(named);
+  jni_unify_heads(named)
 }
 
 // The JNI form of the argument signature of `jm`, which follows the two
@@ -1739,7 +1739,7 @@ function jni_mangle_signature(jm: JniMethod): string {
       }
     }
   }
-  return out;
+  out
 }
 
 // The methods with the long symbol on each method that shares its class
@@ -1767,7 +1767,7 @@ function jni_overload_symbols(methods: JniMethod[], short: string[]): (JniMethod
     seen = seen.append(jm.symbol);
     out = out.append(jm);
   }
-  return (out, "");
+  (out, "")
 }
 
 // The call of the Fern function of `jm`, with each Java argument extended,
@@ -1792,7 +1792,7 @@ function jni_call(jm: JniMethod, structs: ast.StructDecl[]): string {
   if let Some(field) = handle_field(structs, f.ret_type) {
     return call + "." + field;
   }
-  return jni_extend(jm.result, call);
+  jni_extend(jm.result, call)
 }
 
 // The type of a value of type `t` in the C ABI.
@@ -1800,7 +1800,7 @@ function jni_abi_type(structs: ast.StructDecl[], t: string): string {
   if handle_field(structs, t).is_some() {
     return "usize";
   }
-  return t;
+  t
 }
 
 // Each JNI method becomes a C-ABI export named by its JNI symbol, which
@@ -1839,7 +1839,7 @@ pub function jni_wrappers(m: ast.Module, methods: JniMethod[]): ast.Module {
     let f = methods[i].func;
     funcs = funcs.append(ast.FuncDecl { ...g, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
   }
-  return ast.Module { ...m, funcs: funcs, exports: exports };
+  ast.Module { ...m, funcs: funcs, exports: exports }
 }
 
 // The native declaration of `jm` in its Java class.
@@ -1858,7 +1858,7 @@ function jni_java_method(jm: JniMethod): string {
   if jm.is_static {
     st += "static ";
   }
-  return "    " + st + "native " + jm.result.replace("$", ".") + " " + jm.name + "(" + args + ");\n";
+  "    " + st + "native " + jm.result.replace("$", ".") + " " + jm.name + "(" + args + ");\n"
 }
 
 // The header and the static block of `class`. A class with a head, such as
@@ -1887,7 +1887,7 @@ function jni_java_head(class: string, library: string, all_static: bool, head: s
     mods = "final ";
     ctor = "\n    private " + simple + "() {}\n";
   }
-  return out + mods + "class " + simple + head + " {\n    static {\n        System.loadLibrary(\"" + library + "\");\n    }\n\n    // The state of the native library, for its callbacks.\n    public static long fern;\n" + ctor + "\n";
+  out + mods + "class " + simple + head + " {\n    static {\n        System.loadLibrary(\"" + library + "\");\n    }\n\n    // The state of the native library, for its callbacks.\n    public static long fern;\n" + ctor + "\n"
 }
 
 // The parameters and the body of the constructor of the class of `jm` as
@@ -1910,7 +1910,7 @@ function jni_java_ctor(jm: JniMethod): string {
   if jm.outer {
     call = "a0.super";
   }
-  return "(" + params.join(", ") + ") {\n        " + call + "(" + args.join(", ") + ");\n    }\n";
+  "(" + params.join(", ") + ") {\n        " + call + "(" + args.join(", ") + ");\n    }\n"
 }
 
 // The Java source of `class`: its JNI methods as native declarations, and
@@ -1928,7 +1928,7 @@ function jni_java_class(class: string, library: string, methods: JniMethod[]): s
       ctor = jni_java_ctor(jm);
     }
   }
-  return jni_java_head(class, library, all_static, head, ctor) + body + "}\n";
+  jni_java_head(class, library, all_static, head, ctor) + body + "}\n"
 }
 
 // The library name that System.loadLibrary takes for `out_path`, such as
@@ -1941,7 +1941,7 @@ function jni_library(out_path: string): string {
   if base.ends_with(".so") {
     base = slice_unchecked(base, 0, base.len() - 3).to_owned();
   }
-  return base;
+  base
 }
 
 // Writes one Java file for each class of `methods` under `dir`, when -jni-java
@@ -1972,7 +1972,7 @@ function write_jni_java(dir: string, out_path: string, methods: JniMethod[]): st
       Ok(_) => {}
     }
   }
-  return "";
+  ""
 }
 
 // The DEX classes of the JNI methods: one class for each @jni class, with
@@ -2005,7 +2005,7 @@ function jni_dex_classes(methods: JniMethod[]): dex.Class[] {
     let m = dex.Method { name: jm.name, is_static: jm.is_static, ret: dex.descriptor(jm.result), params: params };
     out = out.with(k, dex.Class { ...out[k], methods: out[k].methods.append(m) });
   }
-  return out;
+  out
 }
 
 // Writes the DEX file of the @jni classes to `path`, when -jni-dex names one
@@ -2034,7 +2034,7 @@ function write_jni_dex(path: string, out_path: string, methods: JniMethod[]): st
 // JNIEnv*, and the scalars jbyte, jboolean, jshort, jchar, jint, jlong,
 // jfloat and jdouble.
 function jni_width(t: string): bool {
-  return util.has_str(["usize", "i8", "u8", "i16", "u16", "i32", "i64", "f32", "f64"], t);
+  util.has_str(["usize", "i8", "u8", "i16", "u16", "i32", "i64", "f32", "f64"], t)
 }
 
 // A JNI method named Java_* takes the JNIEnv* and a jobject or jclass, then
@@ -2055,12 +2055,12 @@ function jni_export_refusal(f: ast.FuncDecl): string {
   if f.ret_type != "()" && f.ret_type != "" && !jni_width(f.ret_type) {
     return "the result is " + f.ret_type + ", which has no JNI type of its width; use usize for a reference, i32 for jint, i64 for jlong or u8 for jboolean";
   }
-  return "";
+  ""
 }
 
 // The functions a freestanding build exports: -export, or main without it.
 pub function freestanding_roots(merged: ast.Module, export_list: string): (ast.Module, string[], string) {
-  return shared_exports(merged, true, export_list, []);
+  shared_exports(merged, true, export_list, [])
 }
 
 // A provider of a capability that the target does not grant is an entry. The
@@ -2071,7 +2071,7 @@ pub function provider_entries(m: ast.Module, target: string): ast.Module {
       m = ast.Module { ...m, exports: m.exports.append(ast.ExportBinding { func_name: pv.func_name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
     }
   }
-  return m;
+  m
 }
 
 function shared_exports(merged: ast.Module, shared: bool, export_list: string, jni: JniMethod[]): (ast.Module, string[], string) {
@@ -2091,7 +2091,7 @@ function shared_exports(merged: ast.Module, shared: bool, export_list: string, j
     let f = merged.funcs[k];
     merged = ast.Module { ...merged, exports: merged.exports.append(ast.ExportBinding { func_name: f.name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
   }
-  return (merged, roots, "");
+  (merged, roots, "")
 }
 
 function export_func_index(merged: ast.Module, name: string): Option[i32] {
@@ -2101,7 +2101,7 @@ function export_func_index(merged: ast.Module, name: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function export_entries(merged: ast.Module, names: string[], arm64: bool, harden: bool): string {
@@ -2118,7 +2118,7 @@ function export_entries(merged: ast.Module, names: string[], arm64: bool, harden
       out += export_entry(f, n, harden, true, unshared);
     }
   }
-  return out;
+  out
 }
 
 // The export entries of a freestanding artifact. Each one is a global symbol
@@ -2137,7 +2137,7 @@ pub function freestanding_exports(merged: ast.Module, names: string[], arm64: bo
       out += "    .globl " + n + "\n    .type " + n + ", @function\n" + n + ":\n" + export_entry(f, n, false, false, false);
     }
   }
-  return out;
+  out
 }
 
 // A locked entry takes the busy lock, because a shared object can be called
@@ -2178,11 +2178,11 @@ function export_entry(f: ast.FuncDecl, name: string, harden: bool, locked: bool,
   } else if f.ret_type == "f32" {
     out += "    movq %rax, %xmm0\n    cvtsd2ss %xmm0, %xmm0\n";
   }
-  return out + entry_close_x86(locked, unshared);
+  out + entry_close_x86(locked, unshared)
 }
 
 function entry_close_x86(locked: bool, unshared: bool): string {
-  return text_when(!unshared, "    movq -8(%rbp), %rcx\n    movq %rcx, __fern_stack_top(%rip)\n" + text_when(locked, asm_ir.busy_give_x86())) + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n";
+  text_when(!unshared, "    movq -8(%rbp), %rcx\n    movq %rcx, __fern_stack_top(%rip)\n" + text_when(locked, asm_ir.busy_give_x86())) + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n"
 }
 
 // The C entry of `f`, which takes a register frame.
@@ -2198,7 +2198,7 @@ function frame_entry(f: ast.FuncDecl, name: string, harden: bool, locked: bool):
   }
   out += "    leaq 16(%rbp), %rax\n    movq %rax, 128(%rsp)\n    movq %rsp, %rax\n    pushq %rax\n    call __fn_" + f.name + "\n";
   out += "    leaq " + (-16 - cabi.FRAME_BYTES).to_string() + "(%rbp), %rcx\n    movq (%rcx), %rax\n    movq 8(%rcx), %rdx\n    movq 64(%rcx), %xmm0\n    movq 72(%rcx), %xmm1\n";
-  return out + entry_close_x86(locked, false);
+  out + entry_close_x86(locked, false)
 }
 
 // The part of an x86-64 entry for a function that uses the heap: the turn
@@ -2206,7 +2206,7 @@ function frame_entry(f: ast.FuncDecl, name: string, harden: bool, locked: bool):
 // hardened runtime. Only a locked entry starts it: an entry with no lock is
 // in an executable, whose start code did.
 function entry_open_x86(name: string, harden: bool, locked: bool): string {
-  return text_when(locked, asm_ir.busy_take_x86()) + "    movq __fern_stack_top(%rip), %rax\n    movq %rax, -8(%rbp)\n    movq %rbp, __fern_stack_top(%rip)\n" + text_when(harden && locked, "    cmpq $0, __fern_rng_state(%rip)\n    jne .Lfern_export_ready_" + name + "\n    call __fern_harden_start\n.Lfern_export_ready_" + name + ":\n");
+  text_when(locked, asm_ir.busy_take_x86()) + "    movq __fern_stack_top(%rip), %rax\n    movq %rax, -8(%rbp)\n    movq %rbp, __fern_stack_top(%rip)\n" + text_when(harden && locked, "    cmpq $0, __fern_rng_state(%rip)\n    jne .Lfern_export_ready_" + name + "\n    call __fern_harden_start\n.Lfern_export_ready_" + name + ":\n")
 }
 
 function export_arg(src: string, t: string): string {
@@ -2226,7 +2226,7 @@ function export_arg(src: string, t: string): string {
   if t == "u8" || t == "bool" {
     return load + "    movzbl %al, %eax\n";
   }
-  return load;
+  load
 }
 
 // `apple` gives each stack argument its own size and alignment, as the
@@ -2268,11 +2268,11 @@ function export_entry_arm64(f: ast.FuncDecl, name: string, harden: bool, locked:
   } else if f.ret_type == "f32" {
     out += "    fmov d0, x0\n    fcvt s0, d0\n";
   }
-  return out + entry_close_arm64(harden, locked, unshared);
+  out + entry_close_arm64(harden, locked, unshared)
 }
 
 function entry_close_arm64(harden: bool, locked: bool, unshared: bool): string {
-  return text_when(!unshared, "    ldr x17, [x29, #-16]\n    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    str x17, [x16]\n" + text_when(locked, asm_arm64_ir.busy_give_arm64())) + "    mov sp, x29\n    ldp x29, x30, [sp], #16\n" + text_when(harden, "    autiasp\n") + "    ret\n";
+  text_when(!unshared, "    ldr x17, [x29, #-16]\n    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    str x17, [x16]\n" + text_when(locked, asm_arm64_ir.busy_give_arm64())) + "    mov sp, x29\n    ldp x29, x30, [sp], #16\n" + text_when(harden, "    autiasp\n") + "    ret\n"
 }
 
 // The C entry of `f`, which takes a register frame.
@@ -2287,7 +2287,7 @@ function frame_entry_arm64(f: ast.FuncDecl, name: string, harden: bool, locked: 
   for i in 0..4 {
     out += "    ldr d" + i.to_string() + ", [x16, #" + (64 + 8 * i).to_string() + "]\n";
   }
-  return out + entry_close_arm64(harden, locked, false);
+  out + entry_close_arm64(harden, locked, false)
 }
 
 // The part of an arm64 entry for a function that uses the heap: the turn on
@@ -2298,7 +2298,7 @@ function entry_open_arm64(name: string, harden: bool, locked: bool, unshared: bo
   if unshared {
     return "    sub sp, sp, #16\n";
   }
-  return text_when(locked, asm_arm64_ir.busy_take_arm64()) + "    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    ldr x17, [x16]\n    str x17, [sp, #-16]!\n    str x29, [x16]\n" + text_when(harden && locked, "    adrp x16, __fern_rng_state\n    ldr x16, [x16, :lo12:__fern_rng_state]\n    cbnz x16, .Lfern_export_ready_" + name + "\n    bl __fern_harden_start\n.Lfern_export_ready_" + name + ":\n");
+  text_when(locked, asm_arm64_ir.busy_take_arm64()) + "    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    ldr x17, [x16]\n    str x17, [sp, #-16]!\n    str x29, [x16]\n" + text_when(harden && locked, "    adrp x16, __fern_rng_state\n    ldr x16, [x16, :lo12:__fern_rng_state]\n    cbnz x16, .Lfern_export_ready_" + name + "\n    bl __fern_harden_start\n.Lfern_export_ready_" + name + ":\n")
 }
 
 // `text` when `on`, else nothing.
@@ -2306,7 +2306,7 @@ function text_when(on: bool, text: string): string {
   if on {
     return text;
   }
-  return "";
+  ""
 }
 
 function export_arg_arm64(src: string, t: string, apple: bool): string {
@@ -2329,7 +2329,7 @@ function export_arg_arm64(src: string, t: string, apple: bool): string {
   if t == "f32" {
     return "    fcvt d16, s" + src + "\n    fmov x16, d16\n";
   }
-  return export_widen_arm64("x" + src, "w" + src, t);
+  export_widen_arm64("x" + src, "w" + src, t)
 }
 
 function export_widen_arm64(x: string, w: string, t: string): string {
@@ -2345,7 +2345,7 @@ function export_widen_arm64(x: string, w: string, t: string): string {
   if x == "x16" {
     return "";
   }
-  return "    mov x16, " + x + "\n";
+  "    mov x16, " + x + "\n"
 }
 
 // Both ELF writers emit dynamic symbols in the requested export order.
@@ -2362,7 +2362,7 @@ function shared_symbol_ranges(names: string[], sym_names: string[], sym_offs: i3
     vals = vals.append(tv + sym_offs[k]);
     sizes = sizes.append(sym_sizes[k]);
   }
-  return (vals, sizes);
+  (vals, sizes)
 }
 
 function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: ast.Module, note: bool): u8[] {
@@ -2404,7 +2404,7 @@ function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: str
   }
   let init_at = arm64_native.arm64_symbol_addr(p, "__fern_init_array", tv as i64, dv as i64) as i32;
   let so = elf.elf_shared(elf.elf_em_aarch64(), elf.elf_cat_u8([], pa.text), hdr, eh, p.data, dv, p.bss_size, rel_offs, rel_adds, names, vals, sizes, soname, imp, note, init_at);
-  return util.to_u8(so);
+  util.to_u8(so)
 }
 
 function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: ast.Module, note: bool): u8[] {
@@ -2449,7 +2449,7 @@ function x86_elf_shared(asm: string, words: u8[], names: string[], soname: strin
     init_at = data_at + init_at - base;
   }
   let so = elf.elf_shared(elf.elf_em_x86_64(), elf.elf_cat_u8([], a.text), hdr, eh, a.rodata, data_at, a.bss_size, rel_offs, rel_adds, names, vals, sizes, soname, imp, note, init_at);
-  return util.to_u8(so);
+  util.to_u8(so)
 }
 
 function le64_at(b: i32[], off: i32): i64 {
@@ -2459,7 +2459,7 @@ function le64_at(b: i32[], off: i32): i64 {
     v = v << 8 as i64 | b[off + j] as i64;
     j -= 1;
   }
-  return v;
+  v
 }
 
 struct ImportQueue { paths: string[], dirs: string[], lines: i32[], cols: i32[], stdlibs: bool[], unrooted: string, display_queued: bool }
@@ -2470,14 +2470,14 @@ function queued(paths: string[], dirs: string[], ip: string, from_dir: string): 
       return true;
     }
   }
-  return false;
+  false
 }
 
 function queue_display(q: ImportQueue, mod: ast.Module, from_dir: string, root: string): ImportQueue {
   if root.len() == 0 || q.display_queued || !modloader.needs_primitive_display(mod) {
     return q;
   }
-  return ImportQueue {
+  ImportQueue {
     ...q,
     paths: q.paths.append("core/primitive_text"),
     dirs: q.dirs.append(from_dir),
@@ -2485,7 +2485,7 @@ function queue_display(q: ImportQueue, mod: ast.Module, from_dir: string, root: 
     cols: q.cols.append(0),
     stdlibs: q.stdlibs.append(true),
     display_queued: true,
-  };
+  }
 }
 
 function queue_imports(q: ImportQueue, mod: ast.Module, from_dir: string, root: string, deps: string[], parent_stdlib: bool): ImportQueue {
@@ -2512,30 +2512,30 @@ function queue_imports(q: ImportQueue, mod: ast.Module, from_dir: string, root: 
       stdlibs = stdlibs.append(util.is_stdlib_path(ip) || parent_stdlib && !util.has_str(deps, util.dep_name(ip)));
     }
   }
-  return queue_display(ImportQueue { paths: paths, dirs: dirs, lines: lines, cols: cols, stdlibs: stdlibs, unrooted: unrooted, display_queued: display_queued }, mod, from_dir, root);
+  queue_display(ImportQueue { paths: paths, dirs: dirs, lines: lines, cols: cols, stdlibs: stdlibs, unrooted: unrooted, display_queued: display_queued }, mod, from_dir, root)
 }
 
 function is_flag(a: string): bool {
   if a.len() < 2 {
     return false;
   }
-  return a[0] == b'-';
+  a[0] == b'-'
 }
 
 // A target with no host: its artifact is assembly that an embedder links and
 // calls through the -export functions.
 pub function is_freestanding(t: string): bool {
-  return platforms.for_target(t).environment == "freestanding";
+  platforms.for_target(t).environment == "freestanding"
 }
 
 // A target with no host under the program: freestanding or a kernel image.
 function is_hostless(t: string): bool {
-  return platforms.for_target(t).capabilities.len() == 0 && platforms.for_target(t).known;
+  platforms.for_target(t).capabilities.len() == 0 && platforms.for_target(t).known
 }
 
 // The targets with a native backend and a binary image.
 function is_native_target(t: string): bool {
-  return t == "x86-64-linux" || t == "arm64-linux" || t == "x86-64-android" || t == "arm64-android" || t == "arm64-darwin";
+  t == "x86-64-linux" || t == "arm64-linux" || t == "x86-64-android" || t == "arm64-android" || t == "arm64-darwin"
 }
 
 // A target with no host refuses the build in the backend instead.
@@ -2543,7 +2543,7 @@ function sanitize_warning(target: string): string {
   if target == "wasm32-wasi-http" {
     return "fern: warning: -sanitize on -target " + target + " prints the leak census at process exit, which a request handler never reaches";
   }
-  return "";
+  ""
 }
 
 function dw_file_table(entry: string, files: string[], remaps: PathRemap[]): string {
@@ -2551,7 +2551,7 @@ function dw_file_table(entry: string, files: string[], remaps: PathRemap[]): str
   for k in 0..files.len() {
     o = o + "    .file " + util.i32_to_string(k + 2) + " \"" + remap_path(remaps, files[k]) + "\"\n";
   }
-  return o;
+  o
 }
 
 // One -remap-path-prefix FROM=TO pair, FROM without a trailing slash.
@@ -2572,7 +2572,7 @@ function path_remaps(specs: string[]): (PathRemap[], bool) {
     }
     out = out.append(PathRemap { from: from, to: slice_unchecked(spec, eq + 1, spec.len()).to_owned() });
   }
-  return (out, true);
+  (out, true)
 }
 
 // The path with the prefix of the last matching remap replaced. A FROM
@@ -2601,7 +2601,7 @@ function remap_path(remaps: PathRemap[], path: string): string {
     }
     k -= 1;
   }
-  return path;
+  path
 }
 
 function harden_refused(harden: bool, target: string): bool {
@@ -2609,13 +2609,13 @@ function harden_refused(harden: bool, target: string): bool {
     return false;
   }
   eprint("fern: -harden is only supported for -target arm64-linux, x86-64-linux, arm64-android, x86-64-android, wasm32-wasi and wasm32-wasi-http (got \"" + target + "\")");
-  return true;
+  true
 }
 
 // The -harden, -pie, -heap-limit and -quarantine refusals as one answer; the
 // two size values are below zero after their own refusal.
 function switches_refused(harden: bool, pie: bool, target: string, shared: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64): bool {
-  return harden_refused(harden, target) || pie_refused(pie, target, shared) || heap_limit < 0i64 || quarantine < 0i64 || cpu_limit < 0i64;
+  harden_refused(harden, target) || pie_refused(pie, target, shared) || heap_limit < 0i64 || quarantine < 0i64 || cpu_limit < 0i64
 }
 
 // An Android executable is position independent with or without the flag.
@@ -2628,7 +2628,7 @@ function pie_refused(pie: bool, target: string, shared: bool): bool {
     with = " with -shared";
   }
   eprint("fern: -pie is only supported for -target arm64-linux, x86-64-linux, arm64-android and x86-64-android executables (got \"" + target + "\"" + with + ")");
-  return true;
+  true
 }
 
 // The count of processes that emit code, or -1 for a value that -jobs does not
@@ -2643,7 +2643,7 @@ function job_count(text: string): i32 {
     eprint("fern: -jobs takes a number from 1 to 64, not \"" + text + "\"");
     return -1;
   }
-  return n;
+  n
 }
 
 // The -cpu-limit value in seconds: zero without the flag, below zero after a
@@ -2668,7 +2668,7 @@ function cpu_limit_seconds(text: string, target: string): i64 {
     eprint("fern: -cpu-limit takes a number of seconds from 1 to 31536000 (got \"" + text + "\")");
     return 0i64 - 1i64;
   }
-  return value;
+  value
 }
 
 // The -heap-limit value in bytes: zero without the flag, below zero after a refusal.
@@ -2690,7 +2690,7 @@ function heap_limit_bytes(text: string, target: string): i64 {
     eprint("fern: -heap-limit takes a size from 1M to 16G, as digits with an optional K, M or G suffix (got \"" + text + "\")");
     return 0i64 - 1i64;
   }
-  return value;
+  value
 }
 
 // The -ram layout of a kernel image: its base and its size in bytes. The base
@@ -2720,7 +2720,7 @@ function ram_layout(text: string, target: string): (i64, i64, bool) {
     eprint("fern: -ram takes BASE,SIZE: a BASE that is a multiple of 64K, a SIZE of at least 4M that is a multiple of 4K, and an end at or below " + ram_limit_text(target) + " (got \"" + text + "\")");
     return (0i64, 0i64, false);
   }
-  return (base, size, true);
+  (base, size, true)
 }
 
 // The end of the RAM a kernel image can use. An arm64 image has the 40-bit
@@ -2730,14 +2730,14 @@ function ram_limit(target: string): i64 {
   if platforms.target_isa(target) == "x86-64" {
     return 2147483648i64;
   }
-  return 1099511627776i64;
+  1099511627776i64
 }
 
 function ram_limit_text(target: string): string {
   if platforms.target_isa(target) == "x86-64" {
     return "2G";
   }
-  return "1T";
+  "1T"
 }
 
 // A decimal or 0x hex number with an optional K, M or G suffix, or -1.
@@ -2760,7 +2760,7 @@ function ram_number(text: string): i64 {
   if text.len() == 2 {
     return -1i64;
   }
-  return v;
+  v
 }
 
 // -stack-report: the report for the assembly `text`, and the exit code. The
@@ -2832,7 +2832,7 @@ function quarantine_bytes(text: string, sanitize: bool): i64 {
     eprint("fern: -quarantine takes 0 for no bound, or a size from 1M to 16G as digits with an optional K, M or G suffix (got \"" + text + "\")");
     return 0i64 - 1i64;
   }
-  return value;
+  value
 }
 
 // Digits with an optional K, M or G suffix, as bytes. Malformed text, and a
@@ -2863,28 +2863,28 @@ function size_bytes(text: string): i64 {
     }
     value = value * 10i64 + d as i64;
   }
-  return value * scale;
+  value * scale
 }
 
 function branch_protection_text(on: bool): string {
   if !on {
     return "";
   }
-  return "    .section .note.gnu.property,\"a\"\n    .p2align 3\n    .word 4\n    .word 16\n    .word 5\n    .asciz \"GNU\"\n    .word 0xc0000000\n    .word 4\n    .word 3\n    .word 0\n    .text\n";
+  "    .section .note.gnu.property,\"a\"\n    .p2align 3\n    .word 4\n    .word 16\n    .word 5\n    .asciz \"GNU\"\n    .word 0xc0000000\n    .word 4\n    .word 3\n    .word 0\n    .text\n"
 }
 
 function flag_after_entry(a: string, embedded: bool): i32 {
   eprint("fern: " + a + " comes after the source file, where driver flags are no longer parsed");
   eprint("  a driver flag goes before FILE; an argument for the program goes after a `--` separator:");
   eprint("    fern FILE.fern" + unless_embedded(embedded, " STDLIB") + " -- " + a);
-  return 2;
+  2
 }
 
 function unless_embedded(embedded: bool, text: string): string {
   if embedded {
     return "";
   }
-  return text;
+  text
 }
 
 // A `mode` flag selects what fern does, so a command takes at most one. A
@@ -2897,19 +2897,19 @@ struct FlagGroup { title: string, flags: CliFlag[] }
 
 function cli_flag(name: string, value: string, help: string): CliFlag {
   let none: string[] = [];
-  return CliFlag { name: name, also: none, value: value, help: help, mode: false, needs: none, not_with: none };
+  CliFlag { name: name, also: none, value: value, help: help, mode: false, needs: none, not_with: none }
 }
 
 function mode_flag(name: string, value: string, help: string): CliFlag {
-  return CliFlag { ...cli_flag(name, value, help), mode: true };
+  CliFlag { ...cli_flag(name, value, help), mode: true }
 }
 
 function sub_flag(name: string, value: string, needs: string[], help: string): CliFlag {
-  return CliFlag { ...cli_flag(name, value, help), needs: needs };
+  CliFlag { ...cli_flag(name, value, help), needs: needs }
 }
 
 function flag_groups(): FlagGroup[] {
-  return [
+  [
     FlagGroup { title: "compile", flags: [
       cli_flag("-target", "ISA-ENV", "the target to build for (default: the host of the compiler); -targets lists them"),
       cli_flag("-o", "OUT", "write the output to OUT; without it a native target prints its assembly"),
@@ -3048,7 +3048,7 @@ function flag_groups(): FlagGroup[] {
       mode_flag("-cover-report", "", "summarise a saved -cover run's stderr (FILE, or - for stdin)"),
       sub_flag("-lcov", "", ["-cover-report"], "with -cover-report: an lcov tracefile instead of the summary"),
     ] },
-  ];
+  ]
 }
 
 function flag_spelling(f: CliFlag): string {
@@ -3059,7 +3059,7 @@ function flag_spelling(f: CliFlag): string {
   if f.value.len() == 0 {
     return s;
   }
-  return s + " " + f.value;
+  s + " " + f.value
 }
 
 struct CliArg { name: string, value: string, on: bool, last: i32, err: string }
@@ -3072,7 +3072,7 @@ function find_flag(name: string): CliFlag {
       }
     }
   }
-  return cli_flag("", "", "");
+  cli_flag("", "", "")
 }
 
 // ": the nearest flag is -x" for a spelling near a flag, or "".
@@ -3087,7 +3087,7 @@ function nearest_flag(given: string): string {
   if near.len() == 0 {
     return "";
   }
-  return ": the nearest flag is " + near;
+  ": the nearest flag is " + near
 }
 
 function read_flag(av: string[], i: i32): CliArg {
@@ -3123,7 +3123,7 @@ function read_flag(av: string[], i: i32): CliArg {
   if optional {
     return arg;
   }
-  return CliArg { ...arg, err: f.name + " needs a value: write " + f.name + " " + f.value + " or " + f.name + "=" + f.value };
+  CliArg { ...arg, err: f.name + " needs a value: write " + f.name + " " + f.value + " or " + f.name + "=" + f.value }
 }
 
 // The flags before FILE that are on, in the order given, or None when one does
@@ -3141,7 +3141,7 @@ function given_flags(av: string[]): Option[string[]] {
     }
     i = f.last + 1;
   }
-  return Some(out);
+  Some(out)
 }
 
 function flag_combination_error(given: string[]): Option[string] {
@@ -3163,7 +3163,7 @@ function flag_combination_error(given: string[]): Option[string] {
       }
     }
   }
-  return None;
+  None
 }
 
 function gives_any(given: string[], names: string[]): bool {
@@ -3172,7 +3172,7 @@ function gives_any(given: string[], names: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function either(names: string[]): string {
@@ -3180,7 +3180,7 @@ function either(names: string[]): string {
   for i in 1..names.len() {
     out = f"{out} or {names[i]}";
   }
-  return out;
+  out
 }
 
 function read_bool(arg: CliArg, has_eq: bool, given: string): CliArg {
@@ -3190,7 +3190,7 @@ function read_bool(arg: CliArg, has_eq: bool, given: string): CliArg {
   if util.has_str(["0", "f", "F", "false", "FALSE", "False"], given) {
     return CliArg { ...arg, on: false };
   }
-  return CliArg { ...arg, err: arg.name + " is a boolean: write " + arg.name + "=true or " + arg.name + "=false (got \"" + given + "\")" };
+  CliArg { ...arg, err: arg.name + " is a boolean: write " + arg.name + "=true or " + arg.name + "=false (got \"" + given + "\")" }
 }
 
 function usage_lines(embedded: bool): string[] {
@@ -3222,21 +3222,21 @@ function usage_lines(embedded: bool): string[] {
       lines = lines.append(left + "  " + f.help);
     }
   }
-  return lines;
+  lines
 }
 
 function usage(embedded: bool): i32 {
   for l in usage_lines(embedded) {
     eprint(l);
   }
-  return 2;
+  2
 }
 
 function help(embedded: bool): i32 {
   for l in usage_lines(embedded) {
     write(l + "\n");
   }
-  return 0;
+  0
 }
 
 // Prints the build manifest a native or wasm image carries, one field per line.
@@ -3259,7 +3259,7 @@ function run_manifest(path: string): i32 {
   for field in fields {
     print(field);
   }
-  return 0;
+  0
 }
 
 function list_targets(): i32 {
@@ -3274,7 +3274,7 @@ function list_targets(): i32 {
     }
     write(line);
   }
-  return 0;
+  0
 }
 
 function bracket_words(xs: string[]): string {
@@ -3285,18 +3285,18 @@ function bracket_words(xs: string[]): string {
     }
     out += xs[i];
   }
-  return out + "]";
+  out + "]"
 }
 
 function main(): i32 {
-  return util.arr_push_cliff_report("fern", run());
+  util.arr_push_cliff_report("fern", run())
 }
 
 function target_writes_binary(t: string, emit: string): bool {
   if emit.len() > 0 {
     return false;
   }
-  return is_native_target(t);
+  is_native_target(t)
 }
 
 // An image with the mode of an executable file.
@@ -3307,7 +3307,7 @@ function write_image_exec(out_path: string, image: u8[]): Result[(), IoError] {
     },
     Ok(_) => {}
   }
-  return filemode.set(out_path, 493);
+  filemode.set(out_path, 493)
 }
 
 // The output is the image when the build made one, and the text otherwise.
@@ -3332,17 +3332,17 @@ function write_output(out_path: string, text: string, image: u8[], t: string, em
       Err(_) => {}
     }
   }
-  return write_image_exec(out_path, image);
+  write_image_exec(out_path, image)
 }
 
 function host_target(): string {
-  return target_arch() + "-" + target_os();
+  target_arch() + "-" + target_os()
 }
 
 // The module without the branches that a build for `target` does not take.
 function built_for(merged: ast.Module, target: string): ast.Module {
   let desc = platforms.for_target(target);
-  return constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa));
+  constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa))
 }
 
 pub function capability_diags(merged: ast.Module, target: string): util.Diag[] {
@@ -3353,7 +3353,7 @@ pub function capability_diags(merged: ast.Module, target: string): util.Diag[] {
   for v in platforms.enforce(treeshake.treeshake(checker.annotate_module(built_for(merged, target))), target) {
     out = out.append(platforms.violation_diag(v));
   }
-  return out;
+  out
 }
 
 // Each `@interrupt` handler as "slot symbol", for the vector table of the
@@ -3363,7 +3363,7 @@ function interrupt_entries(merged: ast.Module): string[] {
   for m in parser.marked(merged, "interrupt") {
     out = out.append(m.arg + " __fn_" + asmcore.sanitize_label(m.func_name));
   }
-  return out;
+  out
 }
 
 // Whether a function calls __user_run. A kernel image then holds the
@@ -3381,7 +3381,7 @@ function calls_user_run(merged: ast.Module): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // The label of the function that marks `attr`: the `@early` hook, which the
@@ -3391,13 +3391,13 @@ function marked_entry(merged: ast.Module, attr: string): string {
   for m in parser.marked(merged, attr) {
     return "__fn_" + asmcore.sanitize_label(m.func_name);
   }
-  return "";
+  ""
 }
 
 // The diagnostics of the rules that read the annotated module: E080, E102,
 // E103 and E104.
 pub function annotated_diags(merged: ast.Module): util.Diag[] {
-  return util.append_diags(ambient_diags(merged), norc_diags(merged));
+  util.append_diags(ambient_diags(merged), norc_diags(merged))
 }
 
 function norc_diags(merged: ast.Module): util.Diag[] {
@@ -3405,7 +3405,7 @@ function norc_diags(merged: ast.Module): util.Diag[] {
     let none: util.Diag[] = [];
     return none;
   }
-  return util.append_diags(util.append_diags(util.append_diags(norc.interrupt_diags(merged), norc.early_diags(merged)), norc.secondary_diags(merged)), norc.diags(checker.annotate_functions(merged, norc.read(merged))));
+  util.append_diags(util.append_diags(util.append_diags(norc.interrupt_diags(merged), norc.early_diags(merged)), norc.secondary_diags(merged)), norc.diags(checker.annotate_functions(merged, norc.read(merged))))
 }
 
 function ambient_diags(merged: ast.Module): util.Diag[] {
@@ -3423,7 +3423,7 @@ function ambient_diags(merged: ast.Module): util.Diag[] {
   for v in ambient.enforce(checker.annotate_module(merged)) {
     out = out.append(util.violation_diag("E080", ambient.violation_message(v), v.fn_module, v.line, v.col));
   }
-  return out;
+  out
 }
 
 // The refusal when IPATH.sig, 128 hex digits of an ed25519 signature
@@ -3450,7 +3450,7 @@ function index_signature_error(ipath: string, isrc: string, key: string): string
   if !pk.verify(isrc.bytes(), sig) {
     return "index " + ipath + ": the signature in " + spath + " does not verify against index_key";
   }
-  return "";
+  ""
 }
 
 // The refusal when the existing lock records an index serial that the
@@ -3473,7 +3473,7 @@ function index_serial_error(ipath: string, serial: string, mdir: string): string
   if fern_toml.serial_below(serial, recorded) {
     return "index " + ipath + ": serial " + serial + " is below index serial " + recorded + " that " + lock + " records";
   }
-  return "";
+  ""
 }
 
 // The text without the spaces, tabs and line ends at either end.
@@ -3486,7 +3486,7 @@ function strip_lines(s: string): string {
   while b > a && (s[b - 1] == b' ' || s[b - 1] == b'\t' || s[b - 1] == b'\r' || s[b - 1] == b'\n') {
     b -= 1;
   }
-  return slice_unchecked(s, a, b).to_owned();
+  slice_unchecked(s, a, b).to_owned()
 }
 
 function read_manifest(dir_slash: string): fern_toml.Manifest {
@@ -3499,10 +3499,10 @@ function read_manifest(dir_slash: string): fern_toml.Manifest {
   let no_deps: fern_toml.Dep[] = [];
   let no_members: string[] = [];
   let no_excl: string[] = [];
-  return fern_toml.Manifest {
+  fern_toml.Manifest {
     name: "", lib: "lib.fern", index: "", index_key: "", deps: no_deps, members: no_members,
     excl_pkg: no_excl, excl_ver: no_excl, lint_keys: no_excl, lint_vals: no_excl, android_keys: no_excl, android_vals: no_excl, macos_keys: no_excl, macos_vals: no_excl, activities: [], intent_filters: [], err: "", err_line: 0,
-  };
+  }
 }
 
 function manifest_path(dir: string): string {
@@ -3510,19 +3510,19 @@ function manifest_path(dir: string): string {
   if abs != "/" {
     abs += "/";
   }
-  return abs + "fern.toml";
+  abs + "fern.toml"
 }
 
 function manifest_error(dir: string, man: fern_toml.Manifest): string {
   if man.err.len() == 0 {
     return "";
   }
-  return fern_toml.diagnostic(manifest_path(dir), man);
+  fern_toml.diagnostic(manifest_path(dir), man)
 }
 
 function manifest_refused(b: Bundle, dir: string, man: fern_toml.Manifest): Bundle {
   let at = with_manifest_file(b, dir);
-  return Bundle { ...at, errs: [load_diag("E088", man.err, manifest_line(at, dir, man.err_line), 1)] };
+  Bundle { ...at, errs: [load_diag("E088", man.err, manifest_line(at, dir, man.err_line), 1)] }
 }
 
 function grants_refused(b: Bundle, refused: pkggrants.Refusal[]): Bundle {
@@ -3531,22 +3531,22 @@ function grants_refused(b: Bundle, refused: pkggrants.Refusal[]): Bundle {
     b = with_manifest_file(b, r.dir);
     errs = errs.append(load_diag("E088", r.message, manifest_line(b, r.dir, r.line), 1));
   }
-  return Bundle { ...b, errs: errs };
+  Bundle { ...b, errs: errs }
 }
 
 function with_manifest_file(b: Bundle, dir: string): Bundle {
   if util.has_str(b.files, manifest_path(dir)) {
     return b;
   }
-  return Bundle { ...b, files: b.files.append(manifest_path(dir)), maps: b.maps.append(util.no_line_map()), srcs: b.srcs.append("") };
+  Bundle { ...b, files: b.files.append(manifest_path(dir)), maps: b.maps.append(util.no_line_map()), srcs: b.srcs.append("") }
 }
 
 function manifest_line(b: Bundle, dir: string, line: i32): i32 {
-  return util.line_base(util.index_of_str(b.files, manifest_path(dir))) + line;
+  util.line_base(util.index_of_str(b.files, manifest_path(dir))) + line
 }
 
 function load_diag(code: string, message: string, line: i32, col: i32): util.Diag {
-  return util.Diag { related: [], length: 0, code: code, message: message, line: line, col: col, fix: None };
+  util.Diag { related: [], length: 0, code: code, message: message, line: line, col: col, fix: None }
 }
 
 function manifest_reqs(man: fern_toml.Manifest): mvs.Req[] {
@@ -3556,7 +3556,7 @@ function manifest_reqs(man: fern_toml.Manifest): mvs.Req[] {
       out = out.append(mvs.Req { pkg: man.deps[i].name + "", min: man.deps[i].version + "" });
     }
   }
-  return out;
+  out
 }
 
 struct Governed { man: fern_toml.Manifest, dir: string, found: bool }
@@ -3706,7 +3706,7 @@ function run_resolve(start: string, fetcher: Fetcher): i32 {
   for i in 0..sel.len() {
     eprint("  " + sel[i].name + " " + sel[i].ver);
   }
-  return 0;
+  0
 }
 
 function run_add(pos: string[], grant: string, fetcher: Fetcher): i32 {
@@ -3771,7 +3771,7 @@ function run_add(pos: string[], grant: string, fetcher: Fetcher): i32 {
     }
   }
   eprint("fern: added " + line);
-  return 0;
+  0
 }
 
 function add_args_refused(pos: string[]): bool {
@@ -3785,7 +3785,7 @@ function add_args_refused(pos: string[]): bool {
     eprint("usage: fern [-grant CAPS] -add NAME SPEC [DIR]   (SPEC = path:../dir | url:https://… | workspace | version:X.Y.Z)");
     return true;
   }
-  return false;
+  false
 }
 
 function dep_line(name: string, spec: string, grant: string, fetcher: Fetcher): string {
@@ -3803,7 +3803,7 @@ function dep_line(name: string, spec: string, grant: string, fetcher: Fetcher): 
   if granted.len() == 0 {
     return "";
   }
-  return name + " = { " + fields + ", capabilities = " + granted + " }";
+  name + " = { " + fields + ", capabilities = " + granted + " }"
 }
 
 function dep_source(spec: string, fetcher: Fetcher): string {
@@ -3838,7 +3838,7 @@ function dep_source(spec: string, fetcher: Fetcher): string {
     return "url = " + util.quoted(u) + ", hash = " + util.quoted(got.hash);
   }
   eprint("fern: -add: unrecognised source " + util.quoted(spec) + " — use path:DIR, url:HTTPS_URL, workspace or version:X.Y.Z");
-  return "";
+  ""
 }
 
 function grant_list(grant: string): string {
@@ -3891,7 +3891,7 @@ function insert_dependency(src: string, line: string): string {
   if src.len() > 0 && src[src.len() - 1] == b'\n' {
     sep = "";
   }
-  return src + sep + "\n[dependencies]\n" + line + "\n";
+  src + sep + "\n[dependencies]\n" + line + "\n"
 }
 
 struct VendorSrc { dir: string, err: string }
@@ -3903,7 +3903,7 @@ function fetch_into_store(fetcher: Fetcher, url: string, hash: string): Fetched 
   if have.len() > 0 {
     return Fetched { hash: hash, dir: have, err: "" };
   }
-  return fetcher.fetch(url, hash);
+  fetcher.fetch(url, hash)
 }
 
 struct FetchWalk { seen: string[], fetched: i32, err: string }
@@ -3927,7 +3927,7 @@ function run_fetch(start: string, fetcher: Fetcher): i32 {
     return 1;
   }
   eprint(mode_message("-fetch", util.i32_to_string(w.fetched) + " downloaded, " + util.i32_to_string(w.seen.len()) + " package(s) checked"));
-  return 0;
+  0
 }
 
 function fetch_walk(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
@@ -3961,7 +3961,7 @@ function fetch_walk(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
       out = fetch_walk(fetcher, out, ddir);
     }
   }
-  return out;
+  out
 }
 
 function fetch_locked(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
@@ -3986,7 +3986,7 @@ function fetch_locked(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
       out = FetchWalk { ...out, fetched: out.fetched + 1 };
     }
   }
-  return out;
+  out
 }
 
 function run_vendor(start: string): i32 {
@@ -4058,7 +4058,7 @@ function run_vendor(start: string): i32 {
     }
   }
   eprint(mode_message("-vendor", util.i32_to_string(set.names.len()) + " package(s) written to " + vdir));
-  return 0;
+  0
 }
 
 function vendor_collect(starts: string[]): VendorSet {
@@ -4111,7 +4111,7 @@ function vendor_collect(starts: string[]): VendorSet {
       }
     }
   }
-  return VendorSet { names: names, srcs: srcs, err: "" };
+  VendorSet { names: names, srcs: srcs, err: "" }
 }
 
 function vendor_dep_dir(mdir: string, d: fern_toml.Dep): VendorSrc {
@@ -4129,7 +4129,7 @@ function vendor_dep_dir(mdir: string, d: fern_toml.Dep): VendorSrc {
   if mvs.is_abs(d.path) {
     return VendorSrc { dir: mvs.join_path(d.path, "."), err: "" };
   }
-  return VendorSrc { dir: mvs.join_path(mdir, d.path), err: "" };
+  VendorSrc { dir: mvs.join_path(mdir, d.path), err: "" }
 }
 
 function vendor_locked_dir(mdir: string, name: string): VendorSrc {
@@ -4169,8 +4169,8 @@ function vendor_locked_dir(mdir: string, name: string): VendorSrc {
     },
     None => {}
   }
-  return VendorSrc { dir: "", err: "dependency " + util.quoted(name) + " is not in " + mdir
-    + "/fern.lock — run `fern -resolve " + mdir + "/fern.toml`" };
+  VendorSrc { dir: "", err: "dependency " + util.quoted(name) + " is not in " + mdir
+    + "/fern.lock — run `fern -resolve " + mdir + "/fern.toml`" }
 }
 
 function store_dir(hash: string): string {
@@ -4180,14 +4180,14 @@ function store_dir(hash: string): string {
     },
     None => {}
   }
-  return "";
+  ""
 }
 
 function dir_or_empty(p: string): string {
   if util.is_dir(p) {
     return p;
   }
-  return "";
+  ""
 }
 
 function has_manifest(dir: string): bool {
@@ -4197,7 +4197,7 @@ function has_manifest(dir: string): bool {
     },
     Err(e) => {}
   }
-  return false;
+  false
 }
 
 function copy_package(src: string, dst: string): string {
@@ -4268,7 +4268,7 @@ function copy_package(src: string, dst: string): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function is_vendorable(name: string): bool {
@@ -4281,7 +4281,7 @@ function is_vendorable(name: string): bool {
   if name.len() >= 5 && name.ends_with(".fern") {
     return true;
   }
-  return false;
+  false
 }
 
 struct Bundle {
@@ -4301,7 +4301,7 @@ struct Bundle {
 struct Sources { paths: string[], srcs: string[], maps: util.LineMap[], open: modloader.Buffers }
 
 function is_literate(path: string): bool {
-  return path.ends_with(".fern.md");
+  path.ends_with(".fern.md")
 }
 
 function entry_sources(path: string, src: string): (Sources, string) {
@@ -4362,14 +4362,14 @@ function multi_file_sources(path: string, d: literate.Doc): (Sources, string) {
       out = add_generated(out, path, f);
     }
   }
-  return (out, "");
+  (out, "")
 }
 
 function list_add(list: string, item: string): string {
   if list.len() == 0 {
     return item;
   }
-  return list + ", " + item;
+  list + ", " + item
 }
 
 function add_generated(s: Sources, doc: string, f: literate.FileResult): Sources {
@@ -4377,16 +4377,16 @@ function add_generated(s: Sources, doc: string, f: literate.FileResult): Sources
   if !mpath.starts_with("/") {
     mpath = modloader.dirname(doc) + mpath;
   }
-  return Sources {
+  Sources {
     ...s,
     paths: s.paths.append(util.clean_path(mpath)),
     srcs: s.srcs.append(f.code),
     maps: s.maps.append(util.LineMap { doc: doc, lits: f.lits, shifts: f.shifts }),
-  };
+  }
 }
 
 function tangle_error(path: string, line: i32, col: i32, msg: string): string {
-  return path + ":" + util.i32_to_string(line) + ":" + util.i32_to_string(col) + ": error[E092]: " + msg;
+  path + ":" + util.i32_to_string(line) + ":" + util.i32_to_string(col) + ": error[E092]: " + msg
 }
 
 function eprint_tangle_error(path: string, line: i32, col: i32, msg: string): () {
@@ -4404,7 +4404,7 @@ function display_path(mpath: string, root: string): string {
   while at < mpath.len() && mpath[at] == b'/' {
     at += 1;
   }
-  return "stdlib://" + slice_unchecked(mpath, at, mpath.len());
+  "stdlib://" + slice_unchecked(mpath, at, mpath.len())
 }
 
 function read_bundle_module(s: Sources, mpath: string, from: string, ipath: string): modloader.Resolved {
@@ -4420,7 +4420,7 @@ function read_bundle_module(s: Sources, mpath: string, from: string, ipath: stri
   if r.ok || r.err.len() > 0 {
     return r;
   }
-  return modloader.try_manifest(ov, from, ipath);
+  modloader.try_manifest(ov, from, ipath)
 }
 
 function module_package_at(mdir: string, module_gov: Governed, root_gov_dir: string, root_package: caps.Pkg, is_stdlib: bool): pkggrants.ModuleAt {
@@ -4436,7 +4436,7 @@ function module_package_at(mdir: string, module_gov: Governed, root_gov_dir: str
   if mdir != module_gov.dir || !module_gov.found {
     actual_dir = pkggrants.canonical_dir(mdir);
   }
-  return pkggrants.ModuleAt { dir: actual_dir, owner_dir: package_dir, name: package_name, stdlib: is_stdlib };
+  pkggrants.ModuleAt { dir: actual_dir, owner_dir: package_dir, name: package_name, stdlib: is_stdlib }
 }
 
 function load_bundle(s: Sources, entry_mod: ast.Module, root: string, target: string): Bundle {
@@ -4572,14 +4572,14 @@ function load_bundle(s: Sources, entry_mod: ast.Module, root: string, target: st
 
   merged = defaultargs.fill_module(merged);
   merged = variantfields.resolve_variant_fields_module(merged);
-  return Bundle { entry: entry_r, entry_ident: entry_ident, root: root, loaded: loaded, merged: merged, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [] };
+  Bundle { entry: entry_r, entry_ident: entry_ident, root: root, loaded: loaded, merged: merged, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [] }
 }
 
 function unloaded_error(rm: modloader.Resolved, ipath: string): string {
   if rm.err.len() == 0 && util.is_stdlib_path(ipath) {
     return modloader.unknown_stdlib_module(ipath);
   }
-  return modloader.unresolved_import(ipath, rm.err_path, rm.err);
+  modloader.unresolved_import(ipath, rm.err_path, rm.err)
 }
 
 struct Loaded { b: Bundle, refused: Finding[] }
@@ -4608,11 +4608,11 @@ function load_checked(s: Sources, root: string, target: string, embed_dir: strin
     return Loaded { b: b, refused: fold_errs };
   }
   let vis = visibility.export_diags(folded.entry, folded.entry_ident, folded.loaded, folded.package_roots);
-  return Loaded { b: folded, refused: errors_of(vis) };
+  Loaded { b: folded, refused: errors_of(vis) }
 }
 
 function parse_findings(mod: ast.Module): Finding[] {
-  return errors_of(asmcore.parse_errors(mod));
+  errors_of(asmcore.parse_errors(mod))
 }
 
 function fold_embedded_assets(b: Bundle, embed_dir: string): (Bundle, Finding[]) {
@@ -4632,11 +4632,11 @@ function fold_embedded_assets(b: Bundle, embed_dir: string): (Bundle, Finding[])
   if errs.len() > 0 {
     return (b, errs);
   }
-  return (Bundle { ...b, merged: folded.module }, errs);
+  (Bundle { ...b, merged: folded.module }, errs)
 }
 
 function check_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: string, target_given: bool, embed_dir: string): Checked {
-  return check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given);
+  check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given)
 }
 
 function load_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: string, embed_dir: string): Loaded {
@@ -4645,14 +4645,14 @@ function load_source(entry_path: string, src: string, open: modloader.Buffers, r
     let none = parser.parse_module(lexer.tokenize(""));
     return Loaded { b: Bundle { entry: none, entry_ident: "", root: root, loaded: [], merged: none, pkgs: [], package_roots: [], files: [], maps: [], srcs: [], errs: [] }, refused: [refusal(err)] };
   }
-  return load_checked(Sources { ...s, open: open }, root, target, embed_dir);
+  load_checked(Sources { ...s, open: open }, root, target, embed_dir)
 }
 
 function check_loaded(ld: Loaded, entry_path: string, target: string, target_given: bool): Checked {
   if ld.refused.len() > 0 {
     return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false };
   }
-  return check_bundle(ld.b, entry_path, target, target_given);
+  check_bundle(ld.b, entry_path, target, target_given)
 }
 
 function report_checked(st: DiagStyle, c: Checked): i32 {
@@ -4660,7 +4660,7 @@ function report_checked(st: DiagStyle, c: Checked): i32 {
   if c.ok {
     return 0;
   }
-  return 1;
+  1
 }
 
 function executable_entry_diags(mod: ast.Module, target: string, shared: bool, form: string): util.Diag[] {
@@ -4675,7 +4675,7 @@ function executable_entry_diags(mod: ast.Module, target: string, shared: bool, f
       return [];
     }
   }
-  return [util.Diag { code: "E001", message: "an executable requires a top-level `main` or `handle`", line: 1, col: 1, length: 0, related: [], fix: None }];
+  [util.Diag { code: "E001", message: "an executable requires a top-level `main` or `handle`", line: 1, col: 1, length: 0, related: [], fix: None }]
 }
 
 function check_bundle(b: Bundle, entry_path: string, target: string, target_given: bool): Checked {
@@ -4705,7 +4705,7 @@ function check_bundle(b: Bundle, entry_path: string, target: string, target_give
   if mt.diags.len() == 0 {
     fs = util.append_all(fs, errors_of(checker.ill_typed_hint(merged)));
   }
-  return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false };
+  Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false }
 }
 
 function todo_warnings(sites: ast.TodoSite[], entry_path: string): Finding[] {
@@ -4714,7 +4714,7 @@ function todo_warnings(sites: ast.TodoSite[], entry_path: string): Finding[] {
   for site in sites {
     out = out.append(Finding { diag: util.Diag { related: [], length: 0, code: "W001", message: "`todo` stub remaining", line: site.line, col: site.col, fix: None }, warning: true, path: name });
   }
-  return out;
+  out
 }
 
 function package_entry(dir: string): string {
@@ -4725,7 +4725,7 @@ function package_entry(dir: string): string {
   if file_readable(dir + "/main.fern") {
     return dir + "/main.fern";
   }
-  return "";
+  ""
 }
 
 function file_readable(path: string): bool {
@@ -4740,7 +4740,7 @@ function file_readable(path: string): bool {
 }
 
 function interp_findings(merged: ast.Module, pkgs: caps.Pkg[]): Finding[] {
-  return interp_findings_with_file(merged, pkgs, "");
+  interp_findings_with_file(merged, pkgs, "")
 }
 
 function interp_findings_with_file(merged: ast.Module, pkgs: caps.Pkg[], entry_file: string): Finding[] {
@@ -4751,7 +4751,7 @@ function interp_findings_with_file(merged: ast.Module, pkgs: caps.Pkg[], entry_f
   if !has_error(fs) {
     fs = with_findings(fs, errors_of(annotated_diags(merged)));
   }
-  return fs;
+  fs
 }
 
 function with_findings(fs: Finding[], more: Finding[]): Finding[] {
@@ -4759,7 +4759,7 @@ function with_findings(fs: Finding[], more: Finding[]): Finding[] {
   for f in more {
     out = out.append(f);
   }
-  return out;
+  out
 }
 
 function interp_status(v: interp.Value): (i32, string) {
@@ -4775,7 +4775,7 @@ function interp_status(v: interp.Value): (i32, string) {
       return (254, "fern: interp: " + ev.msg);
     }
   }
-  return (254, "");
+  (254, "")
 }
 
 function run_repl(root: string, target: string, st: DiagStyle): i32 {
@@ -4808,7 +4808,7 @@ function run_repl(root: string, target: string, st: DiagStyle): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function repl_line(s: interp.Session, line: string, line_number: i32, st: DiagStyle): interp.Session {
@@ -4835,7 +4835,7 @@ function repl_line(s: interp.Session, line: string, line_number: i32, st: DiagSt
   } else if shows {
     print(next.show(v));
   }
-  return next;
+  next
 }
 
 function repl_declares(line: string): bool {
@@ -4844,7 +4844,7 @@ function repl_declares(line: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function repl_parse_error(m: ast.Module, st: DiagStyle, line_number: i32, length: i32, prefix: i32): bool {
@@ -4860,7 +4860,7 @@ function repl_parse_error(m: ast.Module, st: DiagStyle, line_number: i32, length
     let diag = util.Diag { ...f.diag, line: line_number, col: col };
     eprint(finding_text(st, Finding { ...f, diag: diag }, "-", [], []));
   }
-  return has_error(fs);
+  has_error(fs)
 }
 
 function run_doctests(path: string, root: string, target: string, embed_dir: string): i32 {
@@ -4905,7 +4905,7 @@ function run_doctests(path: string, root: string, target: string, embed_dir: str
   if failed > 0 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function run_doctest(path: string, tc: literate.Doctest, root: string, target: string, embed_dir: string): string {
@@ -4933,7 +4933,7 @@ function run_doctest(path: string, tc: literate.Doctest, root: string, target: s
   if status != 0 {
     return "example failed: main returned " + util.i32_to_string(status) + " (expected 0)";
   }
-  return "";
+  ""
 }
 
 function read_document(path: string): (string, bool) {
@@ -5014,7 +5014,7 @@ function end_with_newline(code: string): string {
   if code.len() > 0 && code[code.len() - 1] == b'\n' {
     return code;
   }
-  return code + "\n";
+  code + "\n"
 }
 
 function write_generated(code: string, out_path: string): i32 {
@@ -5052,7 +5052,7 @@ function tangle_write_files(files: literate.FileResult[], dir: string): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }
 
 function run_doc(path: string, out_path: string, links: string): i32 {
@@ -5188,14 +5188,14 @@ function doc_tree(dir: string, out_dir: string, links: string): i32 {
       }
     }
   }
-  return status;
+  status
 }
 
 function is_doc_module(name: string): bool {
   if !name.ends_with(".fern") && !is_literate(name) {
     return false;
   }
-  return !(name.len() >= 6 && name.starts_with("_test_"));
+  !(name.len() >= 6 && name.starts_with("_test_"))
 }
 
 // The Fern source of a module, a literate one tangled, and the map from its
@@ -5205,7 +5205,7 @@ function doc_source(path: string, src: string): (string, util.LineMap, string) {
   if terr.len() > 0 {
     return ("", util.no_line_map(), terr);
   }
-  return (mods.srcs[0], mods.maps[0], "");
+  (mods.srcs[0], mods.maps[0], "")
 }
 
 function doc_stem(p: string): string {
@@ -5215,14 +5215,14 @@ function doc_stem(p: string): string {
   if p.len() >= 5 && p.ends_with(".fern") {
     return slice_unchecked(p, 0, p.len() - 5).to_owned();
   }
-  return p;
+  p
 }
 
 function doc_module_path(ns: string, stem: string): string {
   if ns.len() == 0 {
     return stem;
   }
-  return ns + "/" + stem;
+  ns + "/" + stem
 }
 
 function path_base(p: string): string {
@@ -5234,11 +5234,11 @@ function path_base(p: string): string {
   while start > 0 && p[start - 1] != b'/' {
     start -= 1;
   }
-  return slice_unchecked(p, start, end).to_owned();
+  slice_unchecked(p, start, end).to_owned()
 }
 
 function flatten_path(p: string): string {
-  return p.replace("/", "_");
+  p.replace("/", "_")
 }
 
 function check_dir(st: DiagStyle, dir: string, root: string, target: string, target_given: bool, embed_dir: string): i32 {
@@ -5284,7 +5284,7 @@ function check_dir(st: DiagStyle, dir: string, root: string, target: string, tar
     return 1;
   }
   eprint(mode_message("-check", util.i32_to_string(man.members.len()) + " workspace member(s) ok"));
-  return 0;
+  0
 }
 
 function check_file(st: DiagStyle, entry_path: string, root: string, target: string, target_given: bool, embed_dir: string): i32 {
@@ -5322,11 +5322,11 @@ function serve_lsp(pos: string[], embedded_root: string, target: string, target_
   if pos.len() == 1 {
     root = util.clean_path(pos[0]);
   }
-  return run_lsp(Server { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], published: [], docs: [], shutdown: false });
+  run_lsp(Server { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], published: [], docs: [], shutdown: false })
 }
 
 pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target: string, target_given: bool): i32 {
-  return run_lsp(Server { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], published: [], docs: [], shutdown: false });
+  run_lsp(Server { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], published: [], docs: [], shutdown: false })
 }
 
 function run_lsp(s: Server): i32 {
@@ -5384,7 +5384,7 @@ function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
   } else {
     lsp.send(lsp.method_not_found(m.id, m.method))?;
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
@@ -5404,7 +5404,7 @@ function lsp_notification(s: Server, m: lsp.Message): Result[Server, IoError] {
   if m.method == "textDocument/didClose" {
     return lsp_close(s, uri);
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function lsp_update(s: Server, uri: string, src: string): Result[Server, IoError] {
@@ -5437,7 +5437,7 @@ function lsp_update(s: Server, uri: string, src: string): Result[Server, IoError
     }
     j += 1;
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function lsp_publish(s: Server, i: i32, diags: string[]): Result[Server, IoError] {
@@ -5446,7 +5446,7 @@ function lsp_publish(s: Server, i: i32, diags: string[]): Result[Server, IoError
     return Ok(s);
   }
   lsp.send(lsp.publish_diagnostics(s.uris[i], ds))?;
-  return Ok(Server { ...s, published: s.published.with(i, ds) });
+  Ok(Server { ...s, published: s.published.with(i, ds) })
 }
 
 function lsp_doc_path(uri: string): string {
@@ -5454,7 +5454,7 @@ function lsp_doc_path(uri: string): string {
   if path.len() == 0 {
     return "-";
   }
-  return util.clean_path(path);
+  util.clean_path(path)
 }
 
 function lsp_buffers(s: Server): modloader.Buffers {
@@ -5465,7 +5465,7 @@ function lsp_buffers(s: Server): modloader.Buffers {
       b = modloader.Buffers { paths: b.paths.append(path), srcs: b.srcs.append(s.srcs[i]) };
     }
   }
-  return b;
+  b
 }
 
 function lsp_checked_files(c: Checked, root: string): string[] {
@@ -5477,7 +5477,7 @@ function lsp_checked_files(c: Checked, root: string): string[] {
       out = out.append(util.clean_path(f));
     }
   }
-  return out;
+  out
 }
 
 function lsp_close(s: Server, uri: string): Result[Server, IoError] {
@@ -5494,12 +5494,12 @@ function lsp_close(s: Server, uri: string): Result[Server, IoError] {
     }
   }
   lsp.send(lsp.publish_diagnostics(uri, "[]"))?;
-  return Ok(Server { ...s, uris: uris, srcs: srcs, published: published, docs: docs });
+  Ok(Server { ...s, uris: uris, srcs: srcs, published: published, docs: docs })
 }
 
 function lsp_doc(ld: Loaded): Doc {
   let b = ld.b;
-  return Doc { loaded: b.errs.len() == 0, prog: lspquery.program(b.merged, b.entry, b.loaded, b.srcs), files: b.files, maps: b.maps };
+  Doc { loaded: b.errs.len() == 0, prog: lspquery.program(b.merged, b.entry, b.loaded, b.srcs), files: b.files, maps: b.maps }
 }
 
 function lsp_query(s: Server, m: lsp.Message): (Server, string) {
@@ -5524,15 +5524,15 @@ function lsp_query(s: Server, m: lsp.Message): (Server, string) {
   if line <= 0 {
     return (s, lsp_no_answer(m.method));
   }
-  return (s, lsp_answer_at(s, q, m, line, col));
+  (s, lsp_answer_at(s, q, m, line, col))
 }
 
 struct Asked { uri: string, path: string, text: lsp.Text, d: Doc }
 
 function lsp_answers(method: string): bool {
-  return method == "textDocument/hover" || method == "textDocument/definition" || method == "textDocument/completion"
+  method == "textDocument/hover" || method == "textDocument/definition" || method == "textDocument/completion"
     || method == "textDocument/signatureHelp" || method == "textDocument/documentSymbol" || method == "textDocument/inlayHint"
-    || method == "textDocument/references" || method == "textDocument/rename" || method == "textDocument/semanticTokens/full";
+    || method == "textDocument/references" || method == "textDocument/rename" || method == "textDocument/semanticTokens/full"
 }
 
 function lsp_no_answer(method: string): string {
@@ -5545,7 +5545,7 @@ function lsp_no_answer(method: string): string {
   if method == "textDocument/documentSymbol" || method == "textDocument/inlayHint" || method == "textDocument/references" {
     return "[]";
   }
-  return "null";
+  "null"
 }
 
 function lsp_request_position(q: Asked, m: lsp.Message): (i32, i32) {
@@ -5553,7 +5553,7 @@ function lsp_request_position(q: Asked, m: lsp.Message): (i32, i32) {
   if pl < 0 {
     return (0, 0);
   }
-  return lsp_into_bundle(q.d, q.path, pl + 1, lsp.byte_col(lsp.line_text(q.text, pl + 1), pc));
+  lsp_into_bundle(q.d, q.path, pl + 1, lsp.byte_col(lsp.line_text(q.text, pl + 1), pc))
 }
 
 function lsp_answer_at(s: Server, q: Asked, m: lsp.Message, line: i32, col: i32): string {
@@ -5575,7 +5575,7 @@ function lsp_answer_at(s: Server, q: Asked, m: lsp.Message, line: i32, col: i32)
     let h: lspquery.Hover = match lspquery.hover(q.d.prog, line, col) { Some(value) => value, None => { return "null"; } };
     return lsp.hover_result(h.text, lspquery.hover_doc(q.d.prog, line, col), lsp_answer_range(q.d, q.text, h.line, h.col, h.len));
   }
-  return lsp_definition(s, q, line, col);
+  lsp_definition(s, q, line, col)
 }
 
 function lsp_definition(s: Server, q: Asked, line: i32, col: i32): string {
@@ -5584,7 +5584,7 @@ function lsp_definition(s: Server, q: Asked, line: i32, col: i32): string {
   if target == q.path {
     return lsp.location(q.uri, lsp_answer_range(q.d, q.text, a.line, a.col, a.len));
   }
-  return lsp.location(lsp.file_uri(target), lsp_answer_range(q.d, lsp.text_of(lsp_doc_text(s, target)), a.line, a.col, a.len));
+  lsp.location(lsp.file_uri(target), lsp_answer_range(q.d, lsp.text_of(lsp_doc_text(s, target)), a.line, a.col, a.len))
 }
 
 function lsp_references(s: Server, q: Asked, refs: lsprefs.Ref[], with_decl: bool): string {
@@ -5597,7 +5597,7 @@ function lsp_references(s: Server, q: Asked, refs: lsprefs.Ref[], with_decl: boo
       out = out.append(lsp.location(at.uri, range));
     }
   }
-  return lsp.json_array(out);
+  lsp.json_array(out)
 }
 
 function lsp_rename(s: Server, q: Asked, refs: lsprefs.Ref[], name: string): string {
@@ -5625,17 +5625,17 @@ function lsp_rename(s: Server, q: Asked, refs: lsprefs.Ref[], name: string): str
       edits = edits.with(i, edits[i].append(lsp.text_edit(range, name)));
     }
   }
-  return lsp.workspace_edit(uris, edits);
+  lsp.workspace_edit(uris, edits)
 }
 
 function lsp_identifier(name: string): bool {
-  return util.is_ident(name) && !util.has_str(lexer.keywords(), name);
+  util.is_ident(name) && !util.has_str(lexer.keywords(), name)
 }
 
 struct RefDoc { m: i32, uri: string, text: lsp.Text, stdlib: bool }
 
 function ref_doc_none(): RefDoc {
-  return RefDoc { m: -1, uri: "", text: lsp.text_of(""), stdlib: false };
+  RefDoc { m: -1, uri: "", text: lsp.text_of(""), stdlib: false }
 }
 
 function lsp_ref_doc(s: Server, q: Asked, at: RefDoc, m: i32): RefDoc {
@@ -5647,7 +5647,7 @@ function lsp_ref_doc(s: Server, q: Asked, at: RefDoc, m: i32): RefDoc {
   if path == q.path {
     return RefDoc { m: m, uri: q.uri, text: q.text, stdlib: stdlib };
   }
-  return RefDoc { m: m, uri: lsp.file_uri(path), text: lsp.text_of(lsp_doc_text(s, path)), stdlib: stdlib };
+  RefDoc { m: m, uri: lsp.file_uri(path), text: lsp.text_of(lsp_doc_text(s, path)), stdlib: stdlib }
 }
 
 function lsp_ref_range(q: Asked, at: RefDoc, r: lsprefs.Ref): string {
@@ -5655,7 +5655,7 @@ function lsp_ref_range(q: Asked, at: RefDoc, r: lsprefs.Ref): string {
   if line == 0 {
     return "";
   }
-  return lsp.span_range(at.text, util.pos_line(line), col, r.len);
+  lsp.span_range(at.text, util.pos_line(line), col, r.len)
 }
 
 function lsp_completion(items: lspassist.Item[]): string {
@@ -5663,7 +5663,7 @@ function lsp_completion(items: lspassist.Item[]): string {
   for it in items {
     out = out.append(lsp.completion_item(it.label, it.kind, it.detail));
   }
-  return lsp.completion_list(out);
+  lsp.completion_list(out)
 }
 
 function lsp_doc_modules(d: Doc, path: string): i32[] {
@@ -5676,7 +5676,7 @@ function lsp_doc_modules(d: Doc, path: string): i32[] {
       out = out.append(m);
     }
   }
-  return out;
+  out
 }
 
 function lsp_symbols(q: Asked): string {
@@ -5686,7 +5686,7 @@ function lsp_symbols(q: Asked): string {
       out = out.append(lsp_symbol(q, sym));
     }
   }
-  return lsp.json_array(out);
+  lsp.json_array(out)
 }
 
 function lsp_symbol(q: Asked, sym: lspassist.Symbol): string {
@@ -5696,7 +5696,7 @@ function lsp_symbol(q: Asked, sym: lspassist.Symbol): string {
   }
   let range = lsp_doc_span(q, sym.line, sym.col, sym.end_line, sym.end_col);
   let selection = lsp_doc_span(q, sym.name_line, sym.name_col, sym.name_line, sym.name_col + sym.name.len());
-  return lsp.document_symbol(sym.name, sym.detail, sym.kind, range, selection, children);
+  lsp.document_symbol(sym.name, sym.detail, sym.kind, range, selection, children)
 }
 
 function lsp_doc_span(q: Asked, l0: i32, c0: i32, l1: i32, c1: i32): string {
@@ -5706,7 +5706,7 @@ function lsp_doc_span(q: Asked, l0: i32, c0: i32, l1: i32, c1: i32): string {
     bl = al;
     bc = ac;
   }
-  return lsp.span_between(q.text, util.pos_line(al), ac, util.pos_line(bl), bc);
+  lsp.span_between(q.text, util.pos_line(al), ac, util.pos_line(bl), bc)
 }
 
 function lsp_inlay_hints(q: Asked, m: lsp.Message): string {
@@ -5725,7 +5725,7 @@ function lsp_inlay_hints(q: Asked, m: lsp.Message): string {
       }
     }
   }
-  return lsp.json_array(out);
+  lsp.json_array(out)
 }
 
 function lsp_semantic_tokens(q: Asked): string {
@@ -5746,7 +5746,7 @@ function lsp_semantic_tokens(q: Asked): string {
       }
     }
   }
-  return lsp.semantic_tokens(out);
+  lsp.semantic_tokens(out)
 }
 
 function lsp_bundle_lines(d: Doc, m: i32, first: i32, last: i32): (i32, i32) {
@@ -5767,14 +5767,14 @@ function lsp_bundle_lines(d: Doc, m: i32, first: i32, last: i32): (i32, i32) {
     }
     k += 1;
   }
-  return (lo, hi);
+  (lo, hi)
 }
 
 function lsp_in_range(line: i32, ch: i32, l0: i32, c0: i32, l1: i32, c1: i32): bool {
   if line < l0 || line > l1 {
     return false;
   }
-  return !(line == l0 && ch < c0 || line == l1 && ch > c1);
+  !(line == l0 && ch < c0 || line == l1 && ch > c1)
 }
 
 function lsp_into_bundle(d: Doc, path: string, line: i32, col: i32): (i32, i32) {
@@ -5790,12 +5790,12 @@ function lsp_into_bundle(d: Doc, path: string, line: i32, col: i32): (i32, i32) 
   if d.maps.len() > 0 && d.maps[0].doc.len() == 0 {
     return (line, col);
   }
-  return (0, 0);
+  (0, 0)
 }
 
 function lsp_answer_range(d: Doc, text: lsp.Text, line: i32, col: i32, width: i32): string {
   let (al, ac) = util.doc_pos(d.maps, line, col);
-  return lsp.span_range(text, util.pos_line(al), ac, width);
+  lsp.span_range(text, util.pos_line(al), ac, width)
 }
 
 function lsp_module_doc(s: Server, d: Doc, m: i32, entry: string): string {
@@ -5810,7 +5810,7 @@ function lsp_module_doc(s: Server, d: Doc, m: i32, entry: string): string {
   if f.starts_with(std) {
     return util.clean_path(s.root + "/" + slice_unchecked(f, std.len(), f.len()));
   }
-  return util.clean_path(f);
+  util.clean_path(f)
 }
 
 function lsp_doc_text(s: Server, path: string): string {
@@ -5829,7 +5829,7 @@ function lsp_doc_text(s: Server, path: string): string {
     },
     Err(_) => {}
   }
-  return "";
+  ""
 }
 
 function lsp_diagnostics(s: Server, c: Checked, files: string[], path: string, text: string): string[] {
@@ -5842,7 +5842,7 @@ function lsp_diagnostics(s: Server, c: Checked, files: string[], path: string, t
       out = out.append(lsp.diagnostic_with_related(t, util.pos_line(d.line), d.col, d.code, lsp_message(d.message), f.warning, lsp_fix_data(t, d), lsp_related(s, files, d.related)));
     }
   }
-  return out;
+  out
 }
 
 function lsp_related(s: Server, files: string[], related: util.Related[]): string[] {
@@ -5854,7 +5854,7 @@ function lsp_related(s: Server, files: string[], related: util.Related[]): strin
       out = out.append(lsp.related_information(lsp.file_uri(path), lsp.text_of(lsp_doc_text(s, path)), r));
     }
   }
-  return out;
+  out
 }
 
 function lsp_fix_data(t: lsp.Text, d: util.Diag): string {
@@ -5864,14 +5864,14 @@ function lsp_fix_data(t: lsp.Text, d: util.Diag): string {
       return lsp.fix_data(lsp.span_range(t, util.pos_line(f.line), col, f.old.len()), f.new_text, f.title);
     }
   }
-  return "";
+  ""
 }
 
 function lsp_message(msg: string): string {
   if msg.len() > 6 && msg.starts_with("fern: ") {
     return slice_unchecked(msg, 6, msg.len()).to_owned();
   }
-  return msg;
+  msg
 }
 
 function lsp_formatting(s: Server, uri: string): string {
@@ -5884,7 +5884,7 @@ function lsp_formatting(s: Server, uri: string): string {
   if errs.len() > 0 || formatted == src || fmt_difference(uri, src, formatted).found() {
     return "[]";
   }
-  return "[" + lsp.whole_document_edit(src, formatted) + "]";
+  "[" + lsp.whole_document_edit(src, formatted) + "]"
 }
 
 function root_pkg(man: fern_toml.Manifest, dir: string): caps.Pkg {
@@ -5893,11 +5893,11 @@ function root_pkg(man: fern_toml.Manifest, dir: string): caps.Pkg {
     name = man.name;
   }
   let no_grants: string[] = [];
-  return caps.Pkg { module: "", dir: dir, name: name, root: true, governed: false, grants: no_grants };
+  caps.Pkg { module: "", dir: dir, name: name, root: true, governed: false, grants: no_grants }
 }
 
 function package_rows(merged: ast.Module, pkgs: caps.Pkg[], target: string): caps.Row[] {
-  return caps.analyze(checker.annotate_module(built_for(merged, target)), pkgs);
+  caps.analyze(checker.annotate_module(built_for(merged, target)), pkgs)
 }
 
 function package_findings(merged: ast.Module, pkgs: caps.Pkg[], target: string): Finding[] {
@@ -5916,7 +5916,7 @@ function package_findings(merged: ast.Module, pkgs: caps.Pkg[], target: string):
       out = out.append(Finding { diag: violation_diag(merged, v), warning: false, path: "" });
     }
   }
-  return out;
+  out
 }
 
 function violation_diag(merged: ast.Module, v: caps.Violation): util.Diag {
@@ -5929,7 +5929,7 @@ function violation_diag(merged: ast.Module, v: caps.Violation): util.Diag {
     }
   }
   let shown = caps.Violation { ...v, chain: caps.source_chain(merged, v.chain) };
-  return util.Diag { related: [], length: 0, code: "E070", message: caps.violation_message(shown), line: line, col: col, fix: None };
+  util.Diag { related: [], length: 0, code: "E070", message: caps.violation_message(shown), line: line, col: col, fix: None }
 }
 
 function find_on_path(name: string): string {
@@ -5950,7 +5950,7 @@ function find_on_path(name: string): string {
     },
     None => {}
   }
-  return "";
+  ""
 }
 
 function exec_and_wait(path: string, argv: string[]): i32 {
@@ -5968,7 +5968,7 @@ function exec_and_wait(path: string, argv: string[]): i32 {
     eprint("fern: -run: cannot execute " + path + " (" + util.i32_to_string(-rc) + ")");
     exit(127);
   }
-  return process.wait_code(pid);
+  process.wait_code(pid)
 }
 
 function run_built(target: string, out: string, prog_args: string[], qemu: string): i32 {
@@ -6012,7 +6012,7 @@ function run_built(target: string, out: string, prog_args: string[], qemu: strin
   for a in argv {
     qargv = qargv.append(a);
   }
-  return exec_and_wait(emu_path, qargv);
+  exec_and_wait(emu_path, qargv)
 }
 
 function print_version(root: string): i32 {
@@ -6023,7 +6023,7 @@ function print_version(root: string): i32 {
     }
   }
   write("fern " + commit + "\nbuilt for " + host_target() + "\n");
-  return 0;
+  0
 }
 
 function explain_cli(pos: string[], embedded_root: string, code: string): i32 {
@@ -6037,14 +6037,14 @@ function explain_cli(pos: string[], embedded_root: string, code: string): i32 {
     eprint("fern: -explain: this build carries no explanations: pass the stdlib root after the code (-explain CODE STDLIB, or -explain= STDLIB to list the codes)");
     return 2;
   }
-  return explain(embedded_root + "/explanations", code);
+  explain(embedded_root + "/explanations", code)
 }
 
 function explanations_dir(root: string): string {
   if let Ok(_) = read_dir(root + "/explanations") {
     return root + "/explanations";
   }
-  return util.clean_path(root + "/../syntax/diag/explanations");
+  util.clean_path(root + "/../syntax/diag/explanations")
 }
 
 function explain(dir: string, code: string): i32 {
@@ -6108,7 +6108,7 @@ function explain_text(canonical: string, body: string): string {
   while at < body.len() && body[at] == b'\n' {
     at += 1;
   }
-  return header + " " + slice_unchecked(body, heading.len(), nl) + "\n\n" + slice_unchecked(body, at, body.len()) + "\n";
+  header + " " + slice_unchecked(body, heading.len(), nl) + "\n\n" + slice_unchecked(body, at, body.len()) + "\n"
 }
 
 function cover_report(path: string, have_path: bool, as_lcov: bool): i32 {
@@ -6144,7 +6144,7 @@ function cover_report(path: string, have_path: bool, as_lcov: bool): i32 {
     return 1;
   }
   write(out);
-  return 0;
+  0
 }
 
 struct ToolFlags {
@@ -6170,11 +6170,11 @@ struct ToolFlags {
 }
 
 function tool_flag(f: CliArg): bool {
-  return f.name == "-run" || f.name == "-qemu" || f.name == "-version" || f.name == "-explain"
+  f.name == "-run" || f.name == "-qemu" || f.name == "-version" || f.name == "-explain"
     || f.name == "-cover-report" || f.name == "-lcov" || f.name == "-color" || f.name == "-ascii"
     || f.name == "-q" || f.name == "-diag-format" || f.name == "-lint" || f.name == "-lint-rules" || f.name == "-lint-set"
     || f.name == "-lint-opt" || f.name == "-lint-cover" || f.name == "-weave" || f.name == "-html"
-    || f.name == "-doctest" || f.name == "-dex";
+    || f.name == "-doctest" || f.name == "-dex"
 }
 
 function parse_tool_flag(tf: ToolFlags, f: CliArg): (ToolFlags, i32) {
@@ -6241,7 +6241,7 @@ function parse_tool_flag(tf: ToolFlags, f: CliArg): (ToolFlags, i32) {
     eprint("fern: -color wants auto, always or never (got \"" + f.value + "\")");
     return (tf, 2);
   }
-  return (ToolFlags { ...tf, color_mode: f.value }, 0);
+  (ToolFlags { ...tf, color_mode: f.value }, 0)
 }
 
 pub function target_refusal(target: string): string {
@@ -6252,7 +6252,7 @@ pub function target_refusal(target: string): string {
   for t in platforms.targets() {
     msg = msg + " " + t;
   }
-  return msg + ")";
+  msg + ")"
 }
 
 // The world of a wasm32-wasi component: the fern world, or the world in the
@@ -6302,7 +6302,7 @@ pub function emit_refusal(target: string, emit: string): string {
   if emit == "core-module" && platforms.for_target(target).isa != "wasm32" {
     return "fern: -emit core-module is a wasm output form; -target " + target + " has no core module to emit";
   }
-  return "";
+  ""
 }
 
 function output_form(target: string, emit: string, has_out: bool): (string, string) {
@@ -6318,14 +6318,14 @@ function output_form(target: string, emit: string, has_out: bool): (string, stri
   if emit.len() > 0 {
     return ("", "-emit " + emit + " for -target " + target + " writes a binary; pass -o OUTPUT");
   }
-  return ("", "-target " + target + " requires -o OUTPUT (the component is a binary)");
+  ("", "-target " + target + " requires -o OUTPUT (the component is a binary)")
 }
 
 pub function core_form(emit: string): string {
   if emit == "command-module" {
     return "core-module";
   }
-  return emit;
+  emit
 }
 
 function run_output(target: string, emit: string, shared: bool, out_path: string): (string, string, i32) {
@@ -6369,7 +6369,7 @@ function run_output(target: string, emit: string, shared: bool, out_path: string
   if platforms.for_target(target).isa == "wasm32" {
     out += ".wasm";
   }
-  return (out, dir, 0);
+  (out, dir, 0)
 }
 
 function run_and_clean(target: string, out: string, dir: string, prog_args: string[], qemu: string): i32 {
@@ -6378,7 +6378,7 @@ function run_and_clean(target: string, out: string, dir: string, prog_args: stri
     let _ = remove_file(out);
     let _ = remove_dir(dir);
   }
-  return status;
+  status
 }
 
 function source_files(paths: string[]): (string[], bool[], string) {
@@ -6407,7 +6407,7 @@ function source_files(paths: string[]): (string[], bool[], string) {
       walked = walked.append(false);
     }
   }
-  return (out, walked, "");
+  (out, walked, "")
 }
 
 function dir_sources(dir: string): string[] {
@@ -6443,7 +6443,7 @@ function dir_sources(dir: string): string[] {
     out = out.with(j + 1, f);
     i += 1;
   }
-  return out;
+  out
 }
 
 function lint_config(first: string, sets: string[], opts: string[]): (lint.Config, string) {
@@ -6513,7 +6513,7 @@ function lint_config(first: string, sets: string[], opts: string[]): (lint.Confi
     }
     c = nc;
   }
-  return (c, "");
+  (c, "")
 }
 
 function lint_text(st: DiagStyle, f: lint.Finding, src: string): string {
@@ -6562,7 +6562,7 @@ function lint_text(st: DiagStyle, f: lint.Finding, src: string): string {
   if f.help.len() > 0 {
     out = out + "\n    " + paint(st, "34", "help:") + " " + f.help;
   }
-  return out;
+  out
 }
 
 function lint_module(st: DiagStyle, cfg: lint.Config, shown: string, code: string, lm: util.LineMap, cov_files: coverreport.File[]): (lint.Finding[], bool) {
@@ -6583,7 +6583,7 @@ function lint_module(st: DiagStyle, cfg: lint.Config, shown: string, code: strin
     let (line, col) = util.doc_pos([lm], fd.line, fd.col);
     out = out.append(lint.Finding { ...fd, line: line, col: col });
   }
-  return (out, true);
+  (out, true)
 }
 
 function lint_cover(cfg: lint.Config, cover_path: string): (coverreport.File[], string) {
@@ -6692,11 +6692,11 @@ function run_lint(st: DiagStyle, paths: string[], sets: string[], opts: string[]
   if broken || lint.failed(all) {
     return 1;
   }
-  return 0;
+  0
 }
 
 function run(): i32 {
-  return run_with(args(), "", no_fetcher());
+  run_with(args(), "", no_fetcher())
 }
 
 pub struct Fetched { hash: string, dir: string, err: string }
@@ -6704,11 +6704,11 @@ pub struct Fetched { hash: string, dir: string, err: string }
 pub struct Fetcher { fetch: (string, string) => Fetched }
 
 pub function no_fetcher(): Fetcher {
-  return Fetcher { fetch: cannot_fetch };
+  Fetcher { fetch: cannot_fetch }
 }
 
 function cannot_fetch(url: string, hash: string): Fetched {
-  return Fetched { hash: "", dir: "", err: "fetching " + url + " needs the shipped `fern`; this build has no HTTP client" };
+  Fetched { hash: "", dir: "", err: "fetching " + url + " needs the shipped `fern`; this build has no HTTP client" }
 }
 
 function abs_dir(p: string): string {
@@ -6724,15 +6724,15 @@ function abs_dir(p: string): string {
     },
     Err(_) => {}
   }
-  return p;
+  p
 }
 
 pub function run_runtime(av: string[]): i32 {
-  return run_with_gate(av, "", no_fetcher(), checker.build_runtime_gate_reached);
+  run_with_gate(av, "", no_fetcher(), checker.build_runtime_gate_reached)
 }
 
 pub function run_with(av: string[], embedded_root: string, fetcher: Fetcher): i32 {
-  return run_with_gate(av, embedded_root, fetcher, checker.build_gate_reached);
+  run_with_gate(av, embedded_root, fetcher, checker.build_gate_reached)
 }
 
 function run_format_files(st: DiagStyle, pos: string[], fmt_write: bool, fmt_diff: bool, out_path: string): i32 {
@@ -6756,7 +6756,7 @@ function run_format_files(st: DiagStyle, pos: string[], fmt_write: bool, fmt_dif
       code = fc;
     }
   }
-  return code;
+  code
 }
 
 function coverage_refusal(cover_on: bool, mode_interp: bool, mode_check: bool, target: string): string {
@@ -6766,19 +6766,19 @@ function coverage_refusal(cover_on: bool, mode_interp: bool, mode_check: bool, t
   if cover_on && !mode_check && target != "x86-64-linux" && target != "arm64-linux" {
     return "fern: -cover: -target " + target + " has no coverage instrumentation — build for x86-64-linux or arm64-linux, or drop -cover";
   }
-  return "";
+  ""
 }
 
 // An x86 Android executable uses PIE, like its ARM counterpart.
 function executable_pie(pie: bool, target: string, shared: bool): bool {
-  return pie || target == "x86-64-android" && !shared;
+  pie || target == "x86-64-android" && !shared
 }
 
 function x86_executable_page_align(target: string): i32 {
   if target == "x86-64-android" {
     return elf.elf_x86_android_page_align();
   }
-  return elf.elf_x86_page_align();
+  elf.elf_x86_page_align()
 }
 
 function shared_refusal(shared: bool, target: string, out_path: string, emit: string): string {
@@ -6791,7 +6791,7 @@ function shared_refusal(shared: bool, target: string, out_path: string, emit: st
   if out_path.len() == 0 && emit != "asm" {
     return "fern: -shared requires -o OUTPUT.so";
   }
-  return "";
+  ""
 }
 
 function cli_backend_refusal(backend: string, target: string): string {
@@ -6805,7 +6805,7 @@ function cli_backend_refusal(backend: string, target: string): string {
   if backend == "flat" && ssa_isa {
     return "fern: -backend flat is not available for -target " + target + ": the stack machine's function emitter was retired, and the register path (-backend ssa, the default) is the only emitter on arm64 and x86-64";
   }
-  return "";
+  ""
 }
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
@@ -6813,11 +6813,11 @@ function cli_backend_refusal(backend: string, target: string): string {
 struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: bool, cleartext: bool, backup: Option[bool], debuggable: bool, window_content: bool, home: bool, tv: bool, pip: bool, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: bool }
 
 function is_android_flag(name: string): bool {
-  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-window-content", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name);
+  util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-window-content", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name)
 }
 
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
-  return match f.name {
+  match f.name {
     "-jni-java" => ApkOpts { ...o, jni_java: f.value },
     "-jni-dex" => ApkOpts { ...o, jni_dex: f.value },
     "-apk" => ApkOpts { ...o, out: f.value },
@@ -6851,7 +6851,7 @@ function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
     "-apk-widget" => ApkOpts { ...o, widget: f.value },
     "-apk-run" => ApkOpts { ...o, run: true },
     _ => o,
-  };
+  }
 }
 
 // fern -dex OUT FILE...: the DEX file of the class files and the JAR files.
@@ -6912,7 +6912,7 @@ function mode_build_args(av: string[], mode: string, refusal: string): (string[]
       out = out.append(a);
     }
   }
-  return (out, "");
+  (out, "")
 }
 
 // The name of flag `a`, with one dash and no "=value".
@@ -6928,7 +6928,7 @@ function apk_flag_name(a: string): string {
   if eq >= 0 {
     body = slice_unchecked(body, 0, eq).to_owned();
   }
-  return "-" + body;
+  "-" + body
 }
 
 // The library name of the app: the base name of FILE, as a C identifier.
@@ -6946,7 +6946,7 @@ function entry_lib_name(entry_path: string): string {
       out += "_";
     }
   }
-  return out;
+  out
 }
 
 // The signing scalar from `path`, or a new one, which it writes there.
@@ -6983,7 +6983,7 @@ function apk_key(path: string): (u8[], string) {
 // empty when there is none.
 // The Android ABIs that -apk builds, each with its -target.
 function apk_abis(): (string, string)[] {
-  return [("arm64-v8a", "arm64-android"), ("x86_64", "x86-64-android")];
+  [("arm64-v8a", "arm64-android"), ("x86_64", "x86-64-android")]
 }
 
 function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): (apk.Lib[], u8[], i32) {
@@ -7029,7 +7029,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
     }
   }
   let _ = remove_dir_all(dir);
-  return (libs, classes, status);
+  (libs, classes, status)
 }
 
 // A program of the -apk-program list: its name as a library, and its file.
@@ -7053,7 +7053,7 @@ function apk_programs(list: string, lib: string): (ApkProgram[], string) {
     names = names.append(name);
     out = out.append(ApkProgram { name: name, path: path });
   }
-  return (out, "");
+  (out, "")
 }
 
 function apk_program_names(programs: ApkProgram[]): string[] {
@@ -7061,7 +7061,7 @@ function apk_program_names(programs: ApkProgram[]): string[] {
   for p in programs {
     names = names.append(p.name);
   }
-  return names;
+  names
 }
 
 // The executable of each program for each ABI. `rest` has the arguments of
@@ -7102,7 +7102,7 @@ function apk_program_libs(fern: string, rest: string[], entry_path: string, dir:
     }
   }
   let _ = remove_dir_all(dir);
-  return (libs, status);
+  (libs, status)
 }
 
 // The -apk-key file, or by default the APK path with .key.pem for .apk.
@@ -7113,11 +7113,11 @@ function apk_key_path(o: ApkOpts): string {
   if o.out.ends_with(".apk") || o.out.ends_with(".aab") {
     return slice_unchecked(o.out, 0, o.out.len() - 4) + ".key.pem";
   }
-  return o.out + ".key.pem";
+  o.out + ".key.pem"
 }
 
 function apk_level_ok(n: i64): bool {
-  return n >= apk.MIN_SDK as i64 && n <= apk.TARGET_SDK as i64;
+  n >= apk.MIN_SDK as i64 && n <= apk.TARGET_SDK as i64
 }
 
 // A version code is digits only, from 1 to the most that Google Play takes.
@@ -7131,7 +7131,7 @@ function apk_version_ok(text: string): bool {
     }
   }
   let n = size_bytes(text);
-  return n >= 1i64 && n <= apk.MAX_VERSION_CODE;
+  n >= 1i64 && n <= apk.MAX_VERSION_CODE
 }
 
 // The whole number `text`, in decimal, or in hex after 0x. It is -1 when
@@ -7157,7 +7157,7 @@ function apk_number(text: string): i32 {
   if n > 2147483647i64 {
     return -1;
   }
-  return n as i32;
+  n as i32
 }
 
 // The parts of an item of an -apk list: its name, then each option that
@@ -7167,7 +7167,7 @@ function apk_item(text: string): string[] {
   for part in text.split(":") {
     parts = parts.append(part.trim().to_owned());
   }
-  return parts;
+  parts
 }
 
 // The key and the value of the option KEY=VALUE. The value of an option
@@ -7177,7 +7177,7 @@ function apk_option(text: string): (string, string) {
   if eq < 0 {
     return (text, "");
   }
-  return (slice_unchecked(text, 0, eq).to_owned(), slice_unchecked(text, eq + 1, text.len()).to_owned());
+  (slice_unchecked(text, 0, eq).to_owned(), slice_unchecked(text, eq + 1, text.len()).to_owned())
 }
 
 // The permission of an item of the -apk-permission list, or the error. A
@@ -7201,7 +7201,7 @@ function apk_permission(text: string): (apk.Permission, string) {
       return (p, "fern: -apk-permission: the options of a permission are neverForLocation and maxSdkVersion=LEVEL, and \"" + parts[k] + "\" of " + parts[0] + " is not one");
     }
   }
-  return (p, "");
+  (p, "")
 }
 
 // The permissions of the -apk-permission list, or the error.
@@ -7217,7 +7217,7 @@ function apk_permissions(list: string): (apk.Permission[], string) {
     }
     out = out.append(p);
   }
-  return (out, "");
+  (out, "")
 }
 
 // The feature of an item of the -apk-feature list, or the error.
@@ -7237,7 +7237,7 @@ function apk_feature(text: string): (apk.Feature, string) {
       return (f, "fern: -apk-feature: the options of a feature are optional and version=N, and \"" + parts[k] + "\" of " + f.name + " is not one");
     }
   }
-  return (f, "");
+  (f, "")
 }
 
 // The features of the -apk-feature list, or the error.
@@ -7256,7 +7256,7 @@ function apk_features(list: string): (apk.Feature[], string) {
     }
     out = out.append(f);
   }
-  return (out, "");
+  (out, "")
 }
 
 // The USB device of an item of the -apk-usb list, or the error. A vendor
@@ -7279,7 +7279,7 @@ function apk_usb_device(text: string): (apk.UsbDevice, string) {
     }
     values = values.with(k, n);
   }
-  return (apk.UsbDevice { values: values }, "");
+  (apk.UsbDevice { values: values }, "")
 }
 
 // The USB devices of the -apk-usb list, or the error.
@@ -7295,7 +7295,7 @@ function apk_usb(list: string): (apk.UsbDevice[], string) {
     }
     out = out.append(d);
   }
-  return (out, "");
+  (out, "")
 }
 
 // The bits of the -apk-config-changes list, or the error.
@@ -7311,7 +7311,7 @@ function apk_config_changes(list: string): (i32, string) {
     }
     bits |= apk.CONFIG_BITS[k];
   }
-  return (bits, "");
+  (bits, "")
 }
 
 // An application identifier has 5 to 16 bytes, as hex digits.
@@ -7324,7 +7324,7 @@ function is_aid(text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The application identifiers of the -apk-aid list, in upper case, or the
@@ -7344,7 +7344,7 @@ function apk_aids(list: string): (string[], string) {
     }
     out = out.append(aid);
   }
-  return (out, "");
+  (out, "")
 }
 
 // The intent actions of the -apk-query list, or the error. An action is
@@ -7364,7 +7364,7 @@ function apk_queries(list: string): (string[], string) {
     }
     out = out.append(action);
   }
-  return (out, "");
+  (out, "")
 }
 
 // A name of letters, digits and "_" with one "." or more in it, and no
@@ -7385,7 +7385,7 @@ function is_action_name(name: string): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 // The error of an app whose application identifiers and Host Card
@@ -7398,7 +7398,7 @@ function apk_card_bad(app: apk.App): string {
   if !apk.has_card_service(app) && app.aids.len() > 0 {
     return "fern: -apk-aid needs a @jni class that extends " + apk.CARD_SERVICE + ", and the app has none";
   }
-  return "";
+  ""
 }
 
 // The parts of the manifest that the -apk-permission, -apk-feature,
@@ -7419,7 +7419,7 @@ function apk_detail(o: ApkOpts): (ApkDetail, string) {
   }
   let (config_changes, config_bad) = apk_config_changes(o.config_changes);
   let bad = or_text(or_text(or_text(or_text(or_text(or_text(permissions_bad, features_bad), category_bad), usb_bad), aids_bad), queries_bad), config_bad);
-  return (ApkDetail { permissions: permissions, features: features, category: o.category, usb: usb, aids: aids, queries: queries, config_changes: config_changes }, bad);
+  (ApkDetail { permissions: permissions, features: features, category: o.category, usb: usb, aids: aids, queries: queries, config_changes: config_changes }, bad)
 }
 
 // The app of the APK. A @jni class that extends NativeActivity, and that no
@@ -7473,7 +7473,7 @@ function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk
   if o.label.len() > 0 {
     app = apk.App { ...app, label: o.label };
   }
-  return app;
+  app
 }
 
 // A name of a resource: small letters, digits and `_`, with a letter first.
@@ -7487,7 +7487,7 @@ function resource_name(name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The item of the widget that `text` names, or the error.
@@ -7510,7 +7510,7 @@ function apk_widget_item(text: string, seen: string[]): (apk.Item, string) {
   if util.has_str(seen, parts[1]) {
     return (none, "fern: -apk-widget: two items have the name \"" + parts[1] + "\"");
   }
-  return (apk.Item { button: parts[0] == "button", name: parts[1], label: label }, "");
+  (apk.Item { button: parts[0] == "button", name: parts[1], label: label }, "")
 }
 
 // The widget of the -apk-widget list and of the class in `classes` that
@@ -7540,7 +7540,7 @@ function apk_widget(list: string, classes: u8[]): (apk.Widget, string) {
   if items.len() > 8 {
     return (apk.no_widget(), "fern: -apk-widget takes at most 8 items, and got " + util.i32_to_string(items.len()));
   }
-  return (apk.Widget { provider: providers[0], items: items }, "");
+  (apk.Widget { provider: providers[0], items: items }, "")
 }
 
 const NATIVE_ACTIVITY: string = "android.app.NativeActivity";
@@ -7560,7 +7560,7 @@ function java_class_name(name: string): bool {
       }
     }
   }
-  return parts.len() >= 2;
+  parts.len() >= 2
 }
 
 function toml_list(text: string): string[] {
@@ -7570,7 +7570,7 @@ function toml_list(text: string): string[] {
       out = out.append(item.to_owned());
     }
   }
-  return out;
+  out
 }
 
 // The kinds of the items of a `data` key, and the manifest attribute of
@@ -7590,7 +7590,7 @@ function uri_scheme(text: string): bool {
       return false;
     }
   }
-  return text.len() > 0;
+  text.len() > 0
 }
 
 // The data of the items `items` of a `data` key, or the error. An item is
@@ -7625,7 +7625,7 @@ function apk_filter_data(items: string[]): (apk.Data[], string) {
   if (has("path") || has("pathPrefix") || has("pathPattern")) && !has("host") {
     return (out, "a path needs a host, and the items have none");
   }
-  return (out, "");
+  (out, "")
 }
 
 // The intent filter of the keys `actions`, `categories` and `data` of the
@@ -7643,7 +7643,7 @@ function apk_filter(t: fern_toml.Table, header: string, who: string): (apk.Inten
   if f.data.len() > 0 && f.actions.len() == 0 {
     return (f, "fern: " + header + " data: an intent filter needs an action, and " + who + " has no actions");
   }
-  return (f, "");
+  (f, "")
 }
 
 // The intent filters of the [[android.intent_filter]] tables `rows`, which
@@ -7661,7 +7661,7 @@ function apk_filter_rows(rows: fern_toml.Table[]): (apk.IntentFilter[], string) 
     }
     out = out.append(apk.IntentFilter { ...f, label: fern_toml.table_get(t, "label") });
   }
-  return (out, "");
+  (out, "")
 }
 
 // The activity of one [[android.activity]] table. The second value is the
@@ -7685,7 +7685,7 @@ function apk_activity(t: fern_toml.Table, seen: apk.Activity[]): (apk.Activity, 
   if a.wallpaper_settings && seen.any((s: apk.Activity): bool => s.wallpaper_settings) {
     return (a, "fern: [[android.activity]] wallpaper_settings: a live wallpaper has one settings activity, and " + name + " is a second one");
   }
-  return (a, "");
+  (a, "")
 }
 
 // The activities of the [[android.activity]] tables `rows`. The second
@@ -7699,7 +7699,7 @@ function apk_activity_rows(rows: fern_toml.Table[]): (apk.Activity[], string) {
     }
     out = out.append(a);
   }
-  return (out, "");
+  (out, "")
 }
 
 // `app` with the activities `activities`. Each activity whose class is not
@@ -7757,7 +7757,7 @@ function apk_dex(list: string): (u8[][], string) {
       }
     }
   }
-  return (out, "");
+  (out, "")
 }
 
 // The files of the -apk-asset list, each under its own file name. The second
@@ -7788,7 +7788,7 @@ function named_files(list: string, flag: string): (apk.Asset[], string) {
       }
     }
   }
-  return (out, "");
+  (out, "")
 }
 
 // The PNG at `path` that the flag `flag` names, or no bytes when `path` is
@@ -7830,7 +7830,7 @@ function apk_tile_icon(app: apk.App, path: string): (apk.App, string) {
   if apk.iconed(out).len() == 0 {
     return (app, "fern: -apk-tile-icon needs a @jni class that extends android.service.quicksettings.TileService, and the app has none");
   }
-  return (out, "");
+  (out, "")
 }
 
 // The -apk options with the [android] settings of the fern.toml that
@@ -7851,7 +7851,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
   let m = g.man;
   let assets = or_text(o.assets, toml_paths(g.dir, fern_toml.android(m, "assets")));
   let programs = or_text(o.programs, toml_paths(g.dir, fern_toml.android(m, "programs")));
-  return (ApkOpts {
+  (ApkOpts {
     ...o,
     package: or_text(o.package, fern_toml.android(m, "package")),
     label: or_text(o.label, fern_toml.android(m, "label")),
@@ -7883,14 +7883,14 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     widget: or_text(o.widget, fern_toml.android(m, "widget")),
     activities: m.activities,
     filters: m.intent_filters,
-  }, "");
+  }, "")
 }
 
 function or_text(flag: string, file: string): string {
   if flag.len() > 0 {
     return flag;
   }
-  return file;
+  file
 }
 
 // Each path of the comma-separated `list` from a manifest in the directory
@@ -7902,7 +7902,7 @@ function toml_paths(dir: string, list: string): string {
       paths = paths.append(toml_path(dir, a));
     }
   }
-  return paths.join(",");
+  paths.join(",")
 }
 
 // `path` from a manifest in the directory `dir`, which is "" or ends in a
@@ -7911,7 +7911,7 @@ function toml_path(dir: string, path: string): string {
   if path.len() == 0 || path[0] == b'/' {
     return path;
   }
-  return dir + path;
+  dir + path
 }
 
 // fern -apk: builds the library of the app for each Android ABI, then
@@ -8041,14 +8041,14 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
   if o.run {
     return apk_launch(adb, o.out, app);
   }
-  return 0;
+  0
 }
 
 // The macOS flags: the output, Info.plist, resources and signature of -app.
 struct AppOpts { out: string, id: string, name: string, version: string, build: string, agent: bool, local_network: string, resources: string, entitlements: string, cert: string, key: string, hardened: bool }
 
 function macos_flag(o: AppOpts, f: CliArg): AppOpts {
-  return match f.name {
+  match f.name {
     "-app" => AppOpts { ...o, out: f.value },
     "-app-id" => AppOpts { ...o, id: f.value },
     "-app-name" => AppOpts { ...o, name: f.value },
@@ -8062,7 +8062,7 @@ function macos_flag(o: AppOpts, f: CliArg): AppOpts {
     "-app-key" => AppOpts { ...o, key: f.value },
     "-app-hardened" => AppOpts { ...o, hardened: f.on },
     _ => o,
-  };
+  }
 }
 
 // The -app flags, with the [macos] table of the fern.toml that governs
@@ -8080,7 +8080,7 @@ function app_with_manifest(o: AppOpts, entry_path: string): (AppOpts, string) {
     return (o, fern_toml.diagnostic(g.dir + "fern.toml", g.man));
   }
   let m = g.man;
-  return (AppOpts {
+  (AppOpts {
     ...o,
     id: or_text(o.id, fern_toml.macos(m, "id")),
     name: or_text(o.name, fern_toml.macos(m, "name")),
@@ -8093,7 +8093,7 @@ function app_with_manifest(o: AppOpts, entry_path: string): (AppOpts, string) {
     cert: or_text(o.cert, toml_path(g.dir, fern_toml.macos(m, "cert"))),
     key: or_text(o.key, toml_path(g.dir, fern_toml.macos(m, "key"))),
     hardened: o.hardened || fern_toml.macos(m, "hardened") == "true",
-  }, "");
+  }, "")
 }
 
 // The signing identity of -app-cert and -app-key, or None for an ad hoc
@@ -8130,7 +8130,7 @@ function list_names(list: string): string[] {
       out = out.append(name);
     }
   }
-  return out;
+  out
 }
 
 // fern -app: builds the executable for arm64-darwin into a new bundle, writes
@@ -8232,7 +8232,7 @@ function device_abi(adb: string): ((string, string), string) {
   if r.exit_code != 0 {
     return (("", ""), "fern: -apk-run: adb found no device: " + strip_lines(r.stderr));
   }
-  return (("", ""), "fern: -apk-run: the device ABI " + abi + " is not arm64-v8a or x86_64");
+  (("", ""), "fern: -apk-run: the device ABI " + abi + " is not arm64-v8a or x86_64")
 }
 
 // Installs the APK at `path`, starts its activity, and shows the log lines
@@ -8264,7 +8264,7 @@ function apk_launch(adb: string, path: string, app: apk.App): i32 {
     return 1;
   }
   let script = "logcat -v brief --pid=" + pid + " & L=$!; while [ -d /proc/" + pid + " ]; do sleep 1; done; kill $L";
-  return exec_and_wait(adb, [adb, "shell", script]);
+  exec_and_wait(adb, [adb, "shell", script])
 }
 
 function run_repl_paths(pos: string[], embedded_root: string, target: string, st: DiagStyle): i32 {
@@ -8275,7 +8275,7 @@ function run_repl_paths(pos: string[], embedded_root: string, target: string, st
   if pos.len() == 1 {
     return run_repl(util.clean_path(pos[0]), target, st);
   }
-  return run_repl(embedded_root, target, st);
+  run_repl(embedded_root, target, st)
 }
 
 function run_document_mode(entry_path: string, have_entry: bool, embedded: bool, prog_args: string[], tf: ToolFlags, root: string, target: string, embed_dir: string, out_path: string, chunk: string): i32 {
@@ -8289,7 +8289,7 @@ function run_document_mode(entry_path: string, have_entry: bool, embedded: bool,
   if tf.doctest {
     return run_doctests(entry_path, root, target, embed_dir);
   }
-  return run_tangle(entry_path, out_path, chunk, tf.weave, tf.html);
+  run_tangle(entry_path, out_path, chunk, tf.weave, tf.html)
 }
 
 function interpret_bundle(st: DiagStyle, b: Bundle, entry_path: string, target: string, prog_args: string[]): i32 {
@@ -8308,7 +8308,7 @@ function interpret_bundle(st: DiagStyle, b: Bundle, entry_path: string, target: 
   if why.len() > 0 {
     eprint(why);
   }
-  return status;
+  status
 }
 
 // The values that the flag loop of the command line sets. `status` is the
@@ -8400,7 +8400,7 @@ function cli_flags_1(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-check" {
     return CliFlags { ...o, mode_check: f.on };
   }
-  return o;
+  o
 }
 
 function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
@@ -8434,7 +8434,7 @@ function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-sections" {
     return CliFlags { ...o, sections: f.on };
   }
-  return o;
+  o
 }
 
 function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
@@ -8483,7 +8483,7 @@ function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-stack-bounds" {
     return CliFlags { ...o, stack_bounds: f.value };
   }
-  return o;
+  o
 }
 
 function cli_flags_4(o: CliFlags, f: CliArg): CliFlags {
@@ -8508,7 +8508,7 @@ function cli_flags_4(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-export" {
     return CliFlags { ...o, export_list: f.value };
   }
-  return o;
+  o
 }
 
 function cli_flags_5(o: CliFlags, f: CliArg): CliFlags {
@@ -8542,7 +8542,7 @@ function cli_flags_5(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-vendor" {
     return CliFlags { ...o, mode_vendor: f.on };
   }
-  return o;
+  o
 }
 
 function cli_flags_6(o: CliFlags, f: CliArg): CliFlags {
@@ -8576,7 +8576,7 @@ function cli_flags_6(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-wit" {
     return CliFlags { ...o, wit_path: f.value };
   }
-  return o;
+  o
 }
 
 function cli_flags_7(o: CliFlags, f: CliArg): CliFlags {
@@ -8586,7 +8586,7 @@ function cli_flags_7(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-stdlib" {
     return CliFlags { ...o, root: util.clean_path(f.value), have_root: true };
   }
-  return o;
+  o
 }
 
 function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
@@ -8729,11 +8729,11 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     }
     i += 1;
   }
-  return o;
+  o
 }
 
 function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): i32 {
-  return run_gated(av, embedded_root, fetcher, gate, true, phasereport.off());
+  run_gated(av, embedded_root, fetcher, gate, true, phasereport.off())
 }
 
 // With `lean`, the gate does not read the body of a standard library function
@@ -9389,5 +9389,5 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   if tf.run_it {
     return run_and_clean(target, out_path, run_dir, prog_args, tf.qemu);
   }
-  return 0;
+  0
 }

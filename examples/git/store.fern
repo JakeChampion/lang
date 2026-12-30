@@ -50,7 +50,7 @@ pub function tree_seen(s: Store, name: string): Option[objects.RawTree] {
       return Some(t.lists[i]);
     }
   }
-  return None;
+  None
 }
 
 // Keeps the entries of the tree `name`.
@@ -67,7 +67,7 @@ pub function keep_tree(s: Store, name: string, list: objects.RawTree): () {
 }
 
 function no_objects(): Map[string, objects.Object] {
-  return Map { };
+  Map { }
 }
 
 // Holds the object of the kind `kind` with the content `body` in memory,
@@ -81,7 +81,7 @@ pub function hold(s: Store, kind: string, body: u8[]): string {
   let held = s.held.get();
   s.held.set(no_objects());
   s.held.set(held.insert(name, objects.Object { kind: kind, body: body }));
-  return name;
+  name
 }
 
 // Drops the objects that the store holds in memory.
@@ -126,12 +126,12 @@ function shallow_file(path: string, width: i32): Shallow {
     boundaries = boundaries.append(name.to_ascii_lower());
     start = end;
   }
-  return Shallow { present: true, boundaries: boundaries, error: "" };
+  Shallow { present: true, boundaries: boundaries, error: "" }
 }
 
 // Commands that do not parse a commit need not open the shallow file.
 pub function (s: Store) shallow_info(): Shallow {
-  return cached_shallow(s.shallow, s.shallow_path, s.width);
+  cached_shallow(s.shallow, s.shallow_path, s.width)
 }
 
 pub function cached_shallow(cache: Cell[Option[Shallow]], path: string, width: i32): Shallow {
@@ -140,7 +140,7 @@ pub function cached_shallow(cache: Cell[Option[Shallow]], path: string, width: i
   }
   let info = shallow_file(path, width);
   cache.set(Some(info));
-  return info;
+  info
 }
 
 // Keep existing packs and their caches when an object lookup discovers
@@ -167,7 +167,7 @@ function scan_packs(dir: string, a: i32, packs: Packed[]): Packed[] {
       }
     }
   }
-  return packs;
+  packs
 }
 
 // Retry a batch miss only if a primary or alternate database gained a pack.
@@ -183,7 +183,7 @@ pub function refresh_packs(s: Store): (Store, bool) {
       others = others.with(i, Store { ...other, packs: found });
     }
   }
-  return (Store { ...s, packs: packs, others: others }, changed);
+  (Store { ...s, packs: packs, others: others }, changed)
 }
 
 // The store of the directory `objects`, with its pack indexes and optional MIDX.
@@ -209,14 +209,14 @@ pub function open(dir: string, a: i32, multi: bool, shallow_path: string): Store
     let path = dir + "/pack/" + objects.part(name, 0, name.len() - 4) + ".pack";
     places = places.append(by_path.get_or(path, -1));
   }
-  return Store { ...s, multi: [m], multi_packs: places };
+  Store { ...s, multi: [m], multi_packs: places }
 }
 
 // A repository consults its alternates lazily. Single databases opened by
 // the all-objects walker already have an explicit traversal order.
 pub function with_alternates(s: Store, multi: bool, ignore_case: bool): Store {
   let empty: Option[string[]] = None;
-  return Store { ...s, alternates: Some(Alternates { multi: multi, ignore_case: ignore_case, paths: cell_new(empty) }) };
+  Store { ...s, alternates: Some(Alternates { multi: multi, ignore_case: ignore_case, paths: cell_new(empty) }) }
 }
 
 function other_stores(s: Store): Store[] {
@@ -238,7 +238,7 @@ function other_stores(s: Store): Store[] {
   for i in 1..dirs.len() {
     stores = stores.append(open(dirs[i], s.width, a.multi, ""));
   }
-  return stores;
+  stores
 }
 
 // The least length of a short name, as git sets it: half of the bits of
@@ -261,7 +261,7 @@ pub function short_length(s: Store): i32 {
     bits += 1;
     count /= 2;
   }
-  return ((bits + 1) / 2).max(7);
+  ((bits + 1) / 2).max(7)
 }
 
 // The parents of the commit `hash` with the content `body`. A commit at the
@@ -270,12 +270,12 @@ pub function parents(s: Store, hash: string, body: u8[]): string[] {
   if at_edge(s, hash) {
     return [];
   }
-  return objects.header_values(body, "parent");
+  objects.header_values(body, "parent")
 }
 
 // True if the commit `hash` is at the edge of a shallow clone.
 pub function at_edge(s: Store, hash: string): bool {
-  return s.shallow_info().boundaries.contains(hash);
+  s.shallow_info().boundaries.contains(hash)
 }
 
 // The packfile `i` with its data.
@@ -287,7 +287,7 @@ function loaded(s: Store, i: i32): Store {
     Ok(text) => text,
     Err(_) => "",
   };
-  return Store { ...s, packs: s.packs.with(i, Packed { ...s.packs[i], data: data, loaded: true }) };
+  Store { ...s, packs: s.packs.with(i, Packed { ...s.packs[i], data: data, loaded: true }) }
 }
 
 // The offsets of the objects of the packfile in their order. The reverse
@@ -318,7 +318,7 @@ function offsets_in_order(p: Packed): i64[] {
   for k in 0..n {
     offsets = offsets.append(pack.offset_at(p.ix, k));
   }
-  return cmp.sort(offsets);
+  cmp.sort(offsets)
 }
 
 // The packfile `i` ready for a read: with its data, or with the order of
@@ -345,7 +345,7 @@ function ready(s: Store, i: i32): Store {
     }
     return loaded(s, i);
   }
-  return Store { ...s, packs: s.packs.with(i, Packed { ...p, order: offsets_in_order(p), file: file, size: size }) };
+  Store { ...s, packs: s.packs.with(i, Packed { ...p, order: offsets_in_order(p), file: file, size: size }) }
 }
 
 // The bytes of the object at the offset `from` of the open packfile, `most`
@@ -373,7 +373,7 @@ function read_at(file: Reader[], from: i64, want: i32, width: i32): pack.Window 
       }
     }
   }
-  return pack.Window { bytes: pack.text_of(bytes), shift: from, width: width };
+  pack.Window { bytes: pack.text_of(bytes), shift: from, width: width }
 }
 
 // The bytes of the object at the offset `from` of the open packfile, `most`
@@ -404,18 +404,18 @@ function part_at(file: Reader[], order: i64[], from: i64, most: i32, raw: i32): 
       limit = limit.min(e.data_at - from + n + (n >> 12) + (n >> 14) + (n >> 25) + 13);
     }
   }
-  return read_at(file, from, limit as i32, raw);
+  read_at(file, from, limit as i32, raw)
 }
 
 @derive(cmp.Eq)
 enum PackLookup { IndexOnly, BeforeRefresh, AfterRefresh, PreviouslyVerified }
 
 function accept_pack(s: Store, index: i32, mode: PackLookup): bool {
-  return match mode {
+  match mode {
     IndexOnly => true,
     PreviouslyVerified => s.packs[index].verified.get(),
     _ => verified_pack(s, s.packs[index]),
-  };
+  }
 }
 
 // Look in the multi-pack index first. If its pack fails, the individual
@@ -452,7 +452,7 @@ function located(s: Store, raw: u8[], mode: PackLookup): (i32, i64) {
       }
     }
   }
-  return (-1, -1);
+  (-1, -1)
 }
 
 // The source of the objects of the packfile `p`.
@@ -465,7 +465,7 @@ function source_of(p: Packed): pack.Source {
   if p.loaded {
     return pack.memory(data, base, ix.width);
   }
-  return pack.Source { part: (from: i64, most: i32): pack.Window => part_at(file, order, from, most, ix.width), base: base };
+  pack.Source { part: (from: i64, most: i32): pack.Window => part_at(file, order, from, most, ix.width), base: base }
 }
 
 // The packfile that has the object `name` ready for a read, its place in
@@ -475,7 +475,7 @@ function packed_at(s: Store, name: string, mode: PackLookup): (Store, i32, i64) 
   if i < 0 {
     return (s, -1, -1);
   }
-  return (Store { ...ready(s, i), hot: i }, i, offset);
+  (Store { ...ready(s, i), hot: i }, i, offset)
 }
 
 // Git supplies the empty tree for its full object name even in a new
@@ -485,17 +485,17 @@ function memory_object(s: Store, name: string): Option[objects.Object] {
   if name == empty {
     return Some(objects.Object { kind: "tree", body: [] });
   }
-  return s.held.get().get(name);
+  s.held.get().get(name)
 }
 
 // Test an object name without reading or inflating its contents.
 pub function exists(s: Store, name: string): bool {
   let (_, present) = lookup_exists(s, name);
-  return present;
+  present
 }
 
 pub function lookup_exists(s: Store, name: string): (Store, bool) {
-  return find_exists(s, name, BeforeRefresh);
+  find_exists(s, name, BeforeRefresh)
 }
 
 function find_exists(s: Store, name: string, mode: PackLookup): (Store, bool) {
@@ -515,7 +515,7 @@ function find_exists(s: Store, name: string, mode: PackLookup): (Store, bool) {
       return find_exists(next, name, AfterRefresh);
     }
   }
-  return (now, false);
+  (now, false)
 }
 
 function local_exists(s: Store, name: string, mode: PackLookup): (Store, bool) {
@@ -526,7 +526,7 @@ function local_exists(s: Store, name: string, mode: PackLookup): (Store, bool) {
   if i >= 0 {
     return (Store { ...s, hot: i }, true);
   }
-  return (s, lstat(objects.loose_path(s.objects, name)).is_ok());
+  (s, lstat(objects.loose_path(s.objects, name)).is_ok())
 }
 
 function verified_location(s: Store, name: string, mode: PackLookup): (i32, i64) {
@@ -536,7 +536,7 @@ function verified_location(s: Store, name: string, mode: PackLookup): (i32, i64)
   let Some(raw) = objects.raw_name(name) else {
     return (-1, -1);
   };
-  return located(s, raw, mode);
+  located(s, raw, mode)
 }
 
 // An indexed name can disappear while another process is repacking. Retry
@@ -560,7 +560,7 @@ function retry_packed(s: Store, name: string): Option[Store] {
     }
   }
   let (now, _) = refresh_packs(s);
-  return Some(now);
+  Some(now)
 }
 
 function verified_pack(s: Store, p: Packed): bool {
@@ -589,13 +589,13 @@ function verified_pack(s: Store, p: Packed): bool {
     return true;
   }
   eprint("error: " + why);
-  return false;
+  false
 }
 
 // The object `name`: the object of a packfile that has the name, or
 // the loose object. The error is "missing" when no place has it.
 pub function read(s: Store, name: string): Found {
-  return find_read(s, name, BeforeRefresh);
+  find_read(s, name, BeforeRefresh)
 }
 
 function find_read(s: Store, name: string, mode: PackLookup): Found {
@@ -621,7 +621,7 @@ function find_read(s: Store, name: string, mode: PackLookup): Found {
       return find_read(next, name, AfterRefresh);
     }
   }
-  return first;
+  first
 }
 
 function local_read(s: Store, name: string, mode: PackLookup): Found {
@@ -642,7 +642,7 @@ function local_read(s: Store, name: string, mode: PackLookup): Found {
   p.cache.set(pack.cache_new());
   let (object, kept) = pack.object_cached(source_of(p), offset, cache);
   p.cache.set(kept);
-  return Found { store: Store { ...now, packs: now.packs.with(i, Packed { ...p, reads: p.reads + 1 }) }, object: object };
+  Found { store: Store { ...now, packs: now.packs.with(i, Packed { ...p, reads: p.reads + 1 }) }, object: object }
 }
 
 // The kind and the size of an object, and the store after the read. `why`
@@ -652,7 +652,7 @@ pub struct Info { store: Store, kind: string, size: i64, why: string }
 // The kind and the size of the object `name`. A packed object is not
 // inflated for them.
 pub function info(s: Store, name: string): Info {
-  return find_info(s, name, BeforeRefresh);
+  find_info(s, name, BeforeRefresh)
 }
 
 function find_info(s: Store, name: string, mode: PackLookup): Info {
@@ -672,7 +672,7 @@ function find_info(s: Store, name: string, mode: PackLookup): Info {
       return find_info(next, name, AfterRefresh);
     }
   }
-  return first;
+  first
 }
 
 function local_info(s: Store, name: string, mode: PackLookup): Info {
@@ -689,10 +689,10 @@ function local_info(s: Store, name: string, mode: PackLookup): Info {
   if offset < 0 {
     return Info { store: now, kind: "", size: 0, why: "the index of the packfile of " + name + " has a bad offset" };
   }
-  return match pack.info_in(source_of(now.packs[i]), offset) {
+  match pack.info_in(source_of(now.packs[i]), offset) {
     Ok((kind, size)) => Info { store: now, kind: kind, size: size, why: "" },
     Err(why) => Info { store: now, kind: "", size: 0, why: why },
-  };
+  }
 }
 
 // The span in the pack and the immediate delta base, when a batch format
@@ -758,7 +758,7 @@ pub function storage_details(s: Store, name: string, disk: bool, base: bool, loc
       }
     }
   }
-  return (Store { ...now, packs: now.packs.with(i, p) }, size, parent);
+  (Store { ...now, packs: now.packs.with(i, p) }, size, parent)
 }
 
 // The loose objects whose name starts with `short`.
@@ -791,7 +791,7 @@ function loose_with_prefix(s: Store, short: string, limit: i32): string[] {
       }
     }
   }
-  return found;
+  found
 }
 
 // Decode only object IDs. Other filenames in this fanout directory can
@@ -823,7 +823,7 @@ function loose_names(s: Store, dir: string): string[] {
       unique = unique.append(name);
     }
   }
-  return unique;
+  unique
 }
 
 // A searchable object directory can deny readdir. Its fanouts are still
@@ -852,7 +852,7 @@ function loose_fanouts(root: string): string[] {
       dirs = dirs.append(objects.part(digits, a, a + 1) + objects.part(digits, b, b + 1));
     }
   }
-  return dirs;
+  dirs
 }
 
 // Ordered fanouts, then the directory entries within each fanout.
@@ -863,12 +863,12 @@ pub function loose_object_names(s: Store): string[] {
       names = names.append(dir + n);
     }
   }
-  return names;
+  names
 }
 
 // A caller that asks for many short names lists the loose objects one time.
 pub function listed(s: Store): Store {
-  return Store { ...s, loose: cmp.sort(loose_object_names(s)), listed: true };
+  Store { ...s, loose: cmp.sort(loose_object_names(s)), listed: true }
 }
 
 // The names that start with the hexadecimal digits `short`, one time each,
@@ -899,7 +899,7 @@ function names_with_prefix(s: Store, short: string, limit: i32): string[] {
       found = found.append(name);
     }
   }
-  return found;
+  found
 }
 
 function local_names(s: Store, short: string, limit: i32): string[] {
@@ -913,18 +913,18 @@ function local_names(s: Store, short: string, limit: i32): string[] {
   for p in s.packs {
     found = found.concat(pack.with_prefix(p.ix, short, limit));
   }
-  return found;
+  found
 }
 
 // The names that start with the hexadecimal digits `short`. The search
 // stops after two names: the caller needs to know one from many.
 pub function with_prefix(s: Store, short: string): string[] {
-  return names_with_prefix(s, short, 2);
+  names_with_prefix(s, short, 2)
 }
 
 // Each name that starts with the hexadecimal digits `short`.
 pub function all_with_prefix(s: Store, short: string): string[] {
-  return names_with_prefix(s, short, 2147483647);
+  names_with_prefix(s, short, 2147483647)
 }
 
 // Object IDs in the order printed by rev-parse --disambiguate.
@@ -946,5 +946,5 @@ pub function disambiguate(s: Store, prefix: string): string[] {
     }
     return cmp.sort(found);
   }
-  return cmp.sort(all_with_prefix(s, low));
+  cmp.sort(all_with_prefix(s, low))
 }

@@ -43,13 +43,13 @@ pub const MORE: string = "=\\<";
 
 // The height of the strip: one fifth of the view.
 pub function strip(w: i32, h: i32): look.Rect {
-  return look.Rect { x: 0, y: 0, w: w, h: h / 5 };
+  look.Rect { x: 0, y: 0, w: w, h: h / 5 }
 }
 
 // The rectangle of the columns from `from` to `to` of `of` equal columns in
 // the row `row` of four, with a margin on each side.
 function cell(w: i32, h: i32, row: i32, from: i32, to: i32, of: i32): look.Rect {
-  return slot(w, h, row, 4, from, to, of);
+  slot(w, h, row, 4, from, to, of)
 }
 
 // The same rectangle, in the row `row` of `rows`.
@@ -59,7 +59,7 @@ function slot(w: i32, h: i32, row: i32, rows: i32, from: i32, to: i32, of: i32):
   let gap = (w / 120).min(h / 70).max(1);
   let x0 = w * from / of;
   let x1 = w * to / of;
-  return look.Rect { x: x0 + gap, y: top + row * row_h + gap, w: x1 - x0 - 2 * gap, h: row_h - 2 * gap };
+  look.Rect { x: x0 + gap, y: top + row * row_h + gap, w: x1 - x0 - 2 * gap, h: row_h - 2 * gap }
 }
 
 // One button for each character of `chars`, which has a space between two of
@@ -81,12 +81,12 @@ function row_of(w: i32, h: i32, row: i32, rows: i32, lead: i32, of: i32, chars: 
     out = out.append(Button { key: key, rect: slot(w, h, row, rows, lead + 2 * k, lead + 2 * k + 2, of), label: label });
     k += 1;
   }
-  return out;
+  out
 }
 
 // The label of the Enter key for the action `action` of the editor.
 pub function enter_label(action: i32): string {
-  return match action {
+  match action {
     2 => "go",
     3 => "search",
     4 => "send",
@@ -94,7 +94,7 @@ pub function enter_label(action: i32): string {
     6 => "done",
     7 => "back",
     _ => "enter",
-  };
+  }
 }
 
 // The keys for text of the layer `layer`, on a view of `w` by `h` pixels, with
@@ -140,7 +140,7 @@ pub function typing(w: i32, h: i32, layer: Layer, action: i32, digits: bool, l: 
   out = out.append(Button { key: Space, rect: slot(w, h, low, rows, if two { 9 } else { 7 }, 15, 20), label: if two { l.name } else { "" } });
   out = out.append(Button { key: Mark("."), rect: slot(w, h, low, rows, 15, 17, 20), label: "." });
   out = out.append(Button { key: Enter, rect: slot(w, h, low, rows, 17, 20, 20), label: enter_label(action) });
-  return out;
+  out
 }
 
 // The number of emoji in one row of the keys for emoji.
@@ -162,7 +162,7 @@ pub function faces(w: i32, h: i32, shown: string[]): Button[] {
     out = out.append(Button { key: Tab(g + 1), rect: cell(w, h, 3, 5 + 2 * g, 7 + 2 * g, parts), label: emoji.ICONS[g] });
   }
   out = out.append(Button { key: Delete, rect: cell(w, h, 3, parts - 3, parts, parts), label: "delete" });
-  return out;
+  out
 }
 
 // The most texts of the clipboard that the keys show.
@@ -192,7 +192,7 @@ pub function clips(w: i32, h: i32, texts: string[], clear: bool): Button[] {
     out = out.append(Button { key: Forget, rect: slot(w, h, 4, 5, 3, 8, 20), label: "clear" });
   }
   out = out.append(Button { key: Delete, rect: slot(w, h, 4, 5, 17, 20, 20), label: "delete" });
-  return out;
+  out
 }
 
 // The keys that change the text at the start of the menu: the index in
@@ -211,12 +211,12 @@ pub function menu(w: i32, h: i32, names: string[]): Button[] {
     let at = out.len();
     out = out.append(Button { key: Setting(k), rect: slot(w, h, at / 3, rows, at % 3, at % 3 + 1, 3), label: names[k] });
   }
-  return out;
+  out
 }
 
 // The width of a button of the strip.
 function tool_width(w: i32): i32 {
-  return w / 10;
+  w / 10
 }
 
 // The buttons of the strip: the menu and the clipboard at the left, and
@@ -224,18 +224,18 @@ function tool_width(w: i32): i32 {
 pub function toolbar(w: i32, h: i32): Button[] {
   let top = strip(w, h).h;
   let wide = tool_width(w);
-  return [
+  [
     Button { key: Menu, rect: look.Rect { x: 0, y: 0, w: wide, h: top }, label: "menu" },
     Button { key: Clips, rect: look.Rect { x: wide, y: 0, w: wide, h: top }, label: "clipboard" },
     Button { key: Mic, rect: look.Rect { x: w - wide, y: 0, w: wide, h: top }, label: "mic" },
-  ];
+  ]
 }
 
 // The part of the strip between its buttons, for the suggestions and the
 // lines.
 pub function middle(w: i32, h: i32): look.Rect {
   let wide = tool_width(w);
-  return look.Rect { x: 2 * wide, y: 0, w: w - 3 * wide, h: strip(w, h).h };
+  look.Rect { x: 2 * wide, y: 0, w: w - 3 * wide, h: strip(w, h).h }
 }
 
 // The index of the suggestion at the place x and y, when the strip shows
@@ -246,7 +246,7 @@ pub function hint_at(w: i32, h: i32, count: i32, x: f32, y: f32): Option[i32] {
       return Some(k);
     }
   }
-  return None;
+  None
 }
 
 // The part of the strip for the suggestion `index` of `count`.
@@ -254,7 +254,7 @@ pub function hint_rect(w: i32, h: i32, count: i32, index: i32): look.Rect {
   let all = middle(w, h);
   let x0 = all.w * index / count.max(1);
   let x1 = all.w * (index + 1) / count.max(1);
-  return look.Rect { x: all.x + x0, y: 0, w: x1 - x0, h: all.h };
+  look.Rect { x: all.x + x0, y: 0, w: x1 - x0, h: all.h }
 }
 
 // The digit that a long touch of the letter `c` of the first row of the
@@ -268,13 +268,13 @@ pub function digit(l: language.Language, c: string): string {
       return digits[k].to_owned();
     }
   }
-  return "";
+  ""
 }
 
 // The letters with an accent for the letter `c`, with a space between
 // them, or "".
 function accents(c: string): string {
-  return match c {
+  match c {
     "a" => "à á â ä ã å æ",
     "c" => "ç",
     "e" => "é è ê ë",
@@ -293,13 +293,13 @@ function accents(c: string): string {
     "U" => "Ú Ù Û Ü",
     "Y" => "Ý",
     _ => "",
-  };
+  }
 }
 
 // The marks that a long touch of the mark `c` offers, with a space
 // between them, or "".
 function more(c: string): string {
-  return match c {
+  match c {
     "." => "? ! : ; … ' \" -",
     "," => "; : ' \" ( )",
     "-" => "_ – — ~",
@@ -315,17 +315,17 @@ function more(c: string): string {
     "!" => "¡",
     "5" => "%",
     _ => "",
-  };
+  }
 }
 
 // The first alternate of the key `key`, which the key shows in its
 // corner: the digit of a letter, or a mark. "" with none.
 pub function hint(l: language.Language, key: Key): string {
-  return match key {
+  match key {
     Letter(c) => digit(l, c),
     Mark(c) => more(c).split(" ")[0].to_owned(),
     _ => "",
-  };
+  }
 }
 
 // The keys that a long touch of the key `key` offers. A letter offers its
@@ -363,7 +363,7 @@ pub function alternates(l: language.Language, key: Key): Key[] {
       out = out.append(Letter(a.to_owned()));
     }
   }
-  return out;
+  out
 }
 
 // Cells above a key that a finger is on. `pick` is the index of the cell
@@ -371,7 +371,7 @@ pub function alternates(l: language.Language, key: Key): Key[] {
 pub struct Popup { cells: Button[], pick: i32 }
 
 pub function no_popup(): Popup {
-  return Popup { cells: [], pick: 0 };
+  Popup { cells: [], pick: 0 }
 }
 
 // The cell `k` of `count` cells in a row above the key at `r`, in a view
@@ -379,16 +379,16 @@ pub function no_popup(): Popup {
 function above(w: i32, r: look.Rect, count: i32, k: i32): look.Rect {
   let total = r.w * count;
   let x0 = (r.x + r.w / 2 - total / 2).min(w - total).max(0);
-  return look.Rect { x: x0 + k * r.w, y: (r.y - r.h).max(0), w: r.w, h: r.h };
+  look.Rect { x: x0 + k * r.w, y: (r.y - r.h).max(0), w: r.w, h: r.h }
 }
 
 function label_of(key: Key): string {
-  return match key {
+  match key {
     Letter(c) => c,
     Mark(c) => c,
     Emoji(e) => e,
     _ => "",
-  };
+  }
 }
 
 function cells_for(w: i32, r: look.Rect, found: Key[]): Popup {
@@ -396,7 +396,7 @@ function cells_for(w: i32, r: look.Rect, found: Key[]): Popup {
   for k in 0..found.len() {
     cells = cells.append(Button { key: found[k], rect: above(w, r, found.len(), k), label: label_of(found[k]) });
   }
-  return Popup { cells: cells, pick: 0 };
+  Popup { cells: cells, pick: 0 }
 }
 
 // The key of `buttons` for a letter, a mark or an emoji at the place x and
@@ -412,7 +412,7 @@ function typed_at(buttons: Button[], x: f32, y: f32): Option[Button] {
       };
     }
   }
-  return None;
+  None
 }
 
 // One cell with the letter or the mark of the key at the place x and y,
@@ -421,7 +421,7 @@ pub function preview(w: i32, buttons: Button[], x: f32, y: f32): Popup {
   let Some(b) = typed_at(buttons, x, y) else {
     return no_popup();
   };
-  return cells_for(w, b.rect, [b.key]);
+  cells_for(w, b.rect, [b.key])
 }
 
 // The cells that a long touch of the key at the place x and y offers. No
@@ -430,7 +430,7 @@ pub function held(w: i32, buttons: Button[], x: f32, y: f32, l: language.Languag
   let Some(b) = typed_at(buttons, x, y) else {
     return no_popup();
   };
-  return cells_for(w, b.rect, alternates(l, b.key));
+  cells_for(w, b.rect, alternates(l, b.key))
 }
 
 // The cells with the cell under the finger at `x` selected.
@@ -440,7 +440,7 @@ pub function (p: Popup) at(x: f32): Popup {
   }
   let first = p.cells[0].rect;
   let k = (x as i32 - first.x) / first.w.max(1);
-  return Popup { ...p, pick: k.max(0).min(p.cells.len() - 1) };
+  Popup { ...p, pick: k.max(0).min(p.cells.len() - 1) }
 }
 
 // The key of the selected cell, or None with no cell.
@@ -448,7 +448,7 @@ pub function (p: Popup) key(): Option[Key] {
   if p.pick < 0 || p.pick >= p.cells.len() {
     return None;
   }
-  return Some(p.cells[p.pick].key);
+  Some(p.cells[p.pick].key)
 }
 
 // The two keys of a dictation, which take the place of the keys for text.
@@ -458,10 +458,10 @@ pub function dictation(w: i32, h: i32): Button[] {
   let key_h = (h - top) * 6 / 10;
   let y = top + (h - top - key_h) / 2;
   let half = w / 2;
-  return [
+  [
     Button { key: Cancel, rect: look.Rect { x: gap, y: y, w: half - 2 * gap, h: key_h }, label: "CANCEL" },
     Button { key: Stop, rect: look.Rect { x: half + gap, y: y, w: half - 2 * gap, h: key_h }, label: "STOP" },
-  ];
+  ]
 }
 
 // Where the keys are in the view: `x` and `w` are the left edge and the
@@ -483,7 +483,7 @@ pub function shape(w: i32, h: i32, height_dp: i32, split: bool, hand: i32): Shap
     return Shape { x: 0, w: w, split: split && dp >= WIDE_DP };
   }
   let narrow = (w * 82 / 100).min(w * HAND_DP / dp.max(1));
-  return Shape { x: if hand == 1 { w - narrow } else { 0 }, w: narrow, split: false };
+  Shape { x: if hand == 1 { w - narrow } else { 0 }, w: narrow, split: false }
 }
 
 // A view has 20 half columns, and the keys in two halves are as narrow as
@@ -493,7 +493,7 @@ const SPLIT_COLUMNS: i32 = 27;
 // The distance between two keys of a row of the language `l`, in pixels.
 pub function (s: Shape) key_width(l: language.Language): f32 {
   let full = (2 * s.w) as f32 / (l.columns() as f32);
-  return if s.split { full * 20.0f32 / (SPLIT_COLUMNS as f32) } else { full };
+  if s.split { full * 20.0f32 / (SPLIT_COLUMNS as f32) } else { full }
 }
 
 // How far a finger on the Space key moved the cursor: `steps` characters to
@@ -502,7 +502,7 @@ pub function (s: Shape) key_width(l: language.Language): f32 {
 pub struct Drag { begun: bool, lines: bool, steps: i32 }
 
 pub function no_drag(): Drag {
-  return Drag { begun: false, lines: false, steps: 0 };
+  Drag { begun: false, lines: false, steps: 0 }
 }
 
 // The drag of a finger that is `dx` and `dy` pixels from its first place. A
@@ -514,14 +514,14 @@ pub function (d: Drag) to(dx: f32, dy: f32, key_w: f32): Drag {
     return d;
   }
   let lines = if d.begun { d.lines } else { down != 0 && dy.abs() > dx.abs() };
-  return Drag { begun: true, lines: lines, steps: if lines { down } else { across } };
+  Drag { begun: true, lines: lines, steps: if lines { down } else { across } }
 }
 
 // `r` moved from the full width to the half at the left or at the right.
 function half(s: Shape, r: look.Rect, right: bool): look.Rect {
   let w = r.w * 20 / SPLIT_COLUMNS;
   let x = if right { s.w - (s.w - r.x) * 20 / SPLIT_COLUMNS } else { r.x * 20 / SPLIT_COLUMNS };
-  return look.Rect { ...r, x: x, w: w };
+  look.Rect { ...r, x: x, w: w }
 }
 
 // The keys for text `buttons`, which have the width of the shape, at their
@@ -545,7 +545,7 @@ pub function (s: Shape) text_keys(buttons: Button[]): Button[] {
       }
     }
   }
-  return s.placed(out);
+  s.placed(out)
 }
 
 // The keys `buttons` in the part of the view that has the keys.
@@ -557,11 +557,11 @@ pub function (s: Shape) placed(buttons: Button[]): Button[] {
   for b in buttons {
     out = out.append(Button { ...b, rect: s.moved(b.rect) });
   }
-  return out;
+  out
 }
 
 pub function (s: Shape) moved(r: look.Rect): look.Rect {
-  return look.Rect { ...r, x: r.x + s.x };
+  look.Rect { ...r, x: r.x + s.x }
 }
 
 // The x of a finger on the keys of the full width `w` that is at the same
@@ -575,7 +575,7 @@ pub function (s: Shape) flat(x: f32): f32 {
   let w = s.w as f32;
   let middle = w / 2.0f32;
   let scale = SPLIT_COLUMNS as f32 / 20.0f32;
-  return (at * scale).min(middle).max(w - (w - at) * scale);
+  (at * scale).min(middle).max(w - (w - at) * scale)
 }
 
 // The keys in the empty part of the view next to the keys for one hand:
@@ -588,10 +588,10 @@ pub function (s: Shape) hand_keys(w: i32, h: i32, hand: i32): Button[] {
   let side = room.min(h / 4);
   let x = if hand == 1 { s.x - side } else { s.w };
   let other = if hand == 1 { 2 } else { 1 };
-  return [
+  [
     Button { key: Hand(0), rect: look.Rect { x: x, y: h / 2 - side, w: side, h: side }, label: "full width" },
     Button { key: Hand(other), rect: look.Rect { x: x, y: h / 2, w: side, h: side }, label: "other side" },
-  ];
+  ]
 }
 
 // The key of `buttons` at the place x and y, or None.
@@ -601,5 +601,5 @@ pub function hit(buttons: Button[], x: f32, y: f32): Option[Key] {
       return Some(b.key);
     }
   }
-  return None;
+  None
 }

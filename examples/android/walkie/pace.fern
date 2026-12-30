@@ -17,5 +17,5 @@ pub function wait(watched: bool, busy: bool, heard_at: i64, now: i64): i32 {
   if !watched || busy || heard_at > 0i64 && now - heard_at < HEARD_MS {
     return LIVE_MS;
   }
-  return IDLE_MS;
+  IDLE_MS
 }

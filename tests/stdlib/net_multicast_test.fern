@@ -15,18 +15,18 @@ const LOOPBACK: i32 = 1;
 // keeps the datagrams of its group coming to each socket bound to the port
 // (IP_MULTICAST_ALL), so the group is not one that a different test joins.
 function v4_group(port: i32): net.IpAddr {
-  return net.V4([239u8, 255u8, (port >> 8) as u8, (port & 255) as u8]);
+  net.V4([239u8, 255u8, (port >> 8) as u8, (port & 255) as u8])
 }
 
 function v6_group(): net.IpAddr {
-  return net.ipv6_parse("ff02::fb").unwrap_or(net.V4([0u8, 0u8, 0u8, 0u8]));
+  net.ipv6_parse("ff02::fb").unwrap_or(net.V4([0u8, 0u8, 0u8, 0u8]))
 }
 
 function wildcard(v6: bool): net.IpAddr {
   if v6 {
     return net.ipv6_parse("::").unwrap_or(net.V4([0u8, 0u8, 0u8, 0u8]));
   }
-  return net.V4([0u8, 0u8, 0u8, 0u8]);
+  net.V4([0u8, 0u8, 0u8, 0u8])
 }
 
 function port_of(sock: Socket): i32 {
@@ -38,7 +38,7 @@ function port_of(sock: Socket): i32 {
       return 0;
     }
   }
-  return 0;
+  0
 }
 
 // The IPv4 sender: it leaves by the loopback interface, loops its datagrams
@@ -57,7 +57,7 @@ function sender(): Result[Socket, string] {
     let c = net.close(tx);
     return Err("set_multicast_interface refused");
   }
-  return options(tx);
+  options(tx)
 }
 
 function options(own tx: Socket): Result[Socket, string] {
@@ -69,7 +69,7 @@ function options(own tx: Socket): Result[Socket, string] {
     let c = net.close(tx);
     return Err("set_multicast_ttl refused");
   }
-  return Ok(tx);
+  Ok(tx)
 }
 
 // Waits up to two seconds for one datagram and gives its length, or -1.
@@ -90,7 +90,7 @@ function received(rx: Socket): i32 {
     clock.sleep_millis(10i64);
     tries += 1;
   }
-  return -1;
+  -1
 }
 
 // No datagram is waiting after a short pause.
@@ -105,7 +105,7 @@ function silent(rx: Socket): bool {
       return e.eq(net.WouldBlock);
     }
   }
-  return false;
+  false
 }
 
 function member(port: i32): Result[Socket, string] {
@@ -120,7 +120,7 @@ function member(port: i32): Result[Socket, string] {
     let c = net.close(rx);
     return Err("join_group refused");
   }
-  return Ok(rx);
+  Ok(rx)
 }
 
 // Two members share one port through SO_REUSEPORT, and each receives the
@@ -165,7 +165,7 @@ function test_ipv4_group(): test.TestOutcome {
   if !quiet_a || !quiet_b {
     return test.fail("a datagram reached a socket after it left the group");
   }
-  return test.pass();
+  test.pass()
 }
 
 // A socket joins an IPv6 group once and leaves it once, and takes the hop
@@ -190,7 +190,7 @@ function test_ipv6_group(): test.TestOutcome {
   let again = net.leave_group(s, group, LOOPBACK).is_err();
   let c = net.close(s);
   let got = f"join {joined}, again {twice}, hops {hops}, loop {looped}, leave {left}, again {again}";
-  return test.assert_eq(got, "join true, again true, hops true, loop true, leave true, again true");
+  test.assert_eq(got, "join true, again true, hops true, loop true, leave true, again true")
 }
 
 function test_bad_group(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_bad_group(): test.TestOutcome {
   };
   let unicast = net.join_group(s, net.V4([127u8, 0u8, 0u8, 1u8]), LOOPBACK).is_err();
   let c = net.close(s);
-  return test.assert_true(unicast);
+  test.assert_true(unicast)
 }
 
 function main(): i32 {
@@ -207,5 +207,5 @@ function main(): i32 {
   r = r.it("two members of an IPv4 group receive a datagram", test_ipv4_group);
   r = r.it("two members of an IPv6 group receive a datagram", test_ipv6_group);
   r = r.it("join_group refuses a unicast address", test_bad_group);
-  return r.finish();
+  r.finish()
 }

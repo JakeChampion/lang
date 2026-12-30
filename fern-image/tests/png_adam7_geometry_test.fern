@@ -8,7 +8,7 @@ function assignment(x: i32, y: i32): i32 {
     3, 6, 4, 6, 3, 6, 4, 6, 7, 7, 7, 7, 7, 7, 7, 7,
     5, 6, 5, 6, 5, 6, 5, 6, 7, 7, 7, 7, 7, 7, 7, 7,
   ];
-  return tile[y % 8 * 8 + x % 8];
+  tile[y % 8 * 8 + x % 8]
 }
 
 function partition(): test.TestOutcome {
@@ -41,7 +41,7 @@ function partition(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function packed_sizes(): test.TestOutcome {
@@ -64,7 +64,7 @@ function packed_sizes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -84,7 +84,7 @@ function limits(): test.TestOutcome {
       return test.fail("large geometry overflow rejection");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function empty_and_invalid(): test.TestOutcome {
@@ -104,7 +104,7 @@ function empty_and_invalid(): test.TestOutcome {
       return test.fail("invalid geometry");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -113,5 +113,5 @@ function main(): i32 {
   suite = suite.it("packed row sizes and complete stream offsets", packed_sizes);
   suite = suite.it("exact limits and maximal arithmetic", limits);
   suite = suite.it("empty passes and invalid dimensions", empty_and_invalid);
-  return suite.finish();
+  suite.finish()
 }

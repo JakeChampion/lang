@@ -7,7 +7,7 @@ import "std/test";
 import "opus_delimited_vectors";
 
 function word(bytes: [u8], at: i32): i32 {
-  return wire.le(bytes, at, 4) as i32;
+  wire.le(bytes, at, 4) as i32
 }
 
 function compare_frames(actual: packet.Packet, reference: [u8], at: i32, count: i32): test.TestOutcome {
@@ -18,7 +18,7 @@ function compare_frames(actual: packet.Packet, reference: [u8], at: i32, count: 
     }
     checksum = checksum.update(actual.frames[i]);
   }
-  return test.assert_eq(checksum.finish(), word(reference, at + 16) as u32);
+  test.assert_eq(checksum.finish(), word(reference, at + 16) as u32)
 }
 
 function compare(actual: packet.Delimited, reference: [u8], at: i32, count: i32): test.TestOutcome {
@@ -33,7 +33,7 @@ function compare(actual: packet.Delimited, reference: [u8], at: i32, count: i32)
   if parsed.offset != word(reference, at + 4) - size_bytes || actual.packet.len() != actual.consumed - size_bytes {
     return test.fail("removed only the last frame size");
   }
-  return compare_frames(parsed, reference, at, count);
+  compare_frames(parsed, reference, at, count)
 }
 
 function group(bytes: [u8]): test.TestOutcome {
@@ -67,7 +67,7 @@ function group(bytes: [u8]): test.TestOutcome {
       at += 20 + count * 4;
     }
   }
-  return test.assert_eq(at, bytes.len());
+  test.assert_eq(at, bytes.len())
 }
 
 function references(): test.TestOutcome {
@@ -81,11 +81,11 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("self-delimited Opus packets against libopus");
   runner = runner.it("1896 valid, partial, mutated, and random packet boundaries", references);
-  return runner.finish();
+  runner.finish()
 }

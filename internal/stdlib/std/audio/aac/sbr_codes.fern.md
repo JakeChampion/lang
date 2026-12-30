@@ -14,7 +14,7 @@ import "std/audio/pcm" as audio;
 
 pub function read(input: [u8], reader: bits.Reader, count: i32): Result[(bits.Reader, i32), audio.AudioError] {
   let (next, value) = bits.read(input, reader, count)?;
-  return Ok((next, value as i32));
+  Ok((next, value as i32))
 }
 
 // Read a byte count: four bits, and eight more bits when those give 15.
@@ -25,7 +25,7 @@ pub function size(input: [u8], at: bits.Reader): Result[(bits.Reader, i32), audi
     reader = next;
     count += more;
   }
-  return Ok((reader, count));
+  Ok((reader, count))
 }
 
 pub function huffman(input: [u8], reader: bits.Reader, book: i32): Result[(bits.Reader, i32), audio.AudioError] {
@@ -39,7 +39,7 @@ pub function huffman(input: [u8], reader: bits.Reader, book: i32): Result[(bits.
     }
     node = child;
   }
-  return Err(audio.Header);
+  Err(audio.Header)
 }
 
 pub function checksum(input: [u8], reader: bits.Reader, count: i32): Result[i32, audio.AudioError] {
@@ -53,6 +53,6 @@ pub function checksum(input: [u8], reader: bits.Reader, count: i32): Result[i32,
       value ^= 563;
     }
   }
-  return Ok(value);
+  Ok(value)
 }
 ```

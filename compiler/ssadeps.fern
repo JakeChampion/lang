@@ -22,7 +22,7 @@ pub function reachable_blocks(f: ssa.SFunc): bool[] {
       }
     }
   }
-  return reachable;
+  reachable
 }
 
 // The blocks that the entry reaches. Checked facts already hold them.
@@ -30,7 +30,7 @@ pub function reachable_in(f: ssa.SFunc, g: Facts): bool[] {
   if g.checked {
     return g.reachable;
   }
-  return reachable_blocks(f);
+  reachable_blocks(f)
 }
 
 // `postorder` holds the blocks that the entry reaches, in postorder of the
@@ -39,18 +39,18 @@ pub struct Dom { pre: i32[], post: i32[], idom: i32[], by_clock: i32[], postorde
 
 // The tree of a graph with no blocks.
 pub function no_dom(): Dom {
-  return Dom { pre: [], post: [], idom: [], by_clock: [], postorder: [] };
+  Dom { pre: [], post: [], idom: [], by_clock: [], postorder: [] }
 }
 
 pub function dom_holds(d: Dom, bi: i32, di: i32): bool {
   if d.pre[bi] < 0 || d.pre[di] < 0 {
     return false;
   }
-  return d.pre[di] <= d.pre[bi] && d.post[bi] <= d.post[di];
+  d.pre[di] <= d.pre[bi] && d.post[bi] <= d.post[di]
 }
 
 pub function dominates(f: ssa.SFunc): Dom {
-  return dominates_at(f, ssa.block_positions(f));
+  dominates_at(f, ssa.block_positions(f))
 }
 
 // The positions must describe the same graph as f.
@@ -98,7 +98,7 @@ pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
       by_clock = by_clock.with(pre[bi], bi);
     }
   }
-  return Dom { pre: pre, post: post, idom: idom, by_clock: by_clock, postorder: dm.postorder };
+  Dom { pre: pre, post: post, idom: idom, by_clock: by_clock, postorder: dm.postorder }
 }
 
 // The blocks that the entry reaches, in reverse postorder.
@@ -108,7 +108,7 @@ pub function reverse_postorder(d: Dom): i32[] {
   for i in 0..n {
     out = out.with(i, d.postorder[n - 1 - i]);
   }
-  return out;
+  out
 }
 
 pub function reachable_from_dom(d: Dom): bool[] {
@@ -116,14 +116,14 @@ pub function reachable_from_dom(d: Dom): bool[] {
   for bi in 0..d.pre.len() {
     out = out.with(bi, d.pre[bi] >= 0);
   }
-  return out;
+  out
 }
 
 pub function push_at(own stack: i32[], d: i32, v: i32): i32[] {
   if d < stack.len() {
     return stack.with(d, v);
   }
-  return stack.append(v);
+  stack.append(v)
 }
 
 function available(value: i32, block: i32, pos: i32, defs: i32[], positions: i32[], dom: Dom): bool {
@@ -134,7 +134,7 @@ function available(value: i32, block: i32, pos: i32, defs: i32[], positions: i32
   if definition == block {
     return positions[value] < pos;
   }
-  return dom_holds(dom, block, definition);
+  dom_holds(dom, block, definition)
 }
 
 function use_error(value: i32, block: i32, pos: i32, dependencies: i32[][], g: Facts): string {
@@ -152,11 +152,11 @@ function use_error(value: i32, block: i32, pos: i32, dependencies: i32[][], g: F
       return "dependency unavailable at use";
     }
   }
-  return "";
+  ""
 }
 
 pub function analyze(f: ssa.SFunc, dependencies: i32[][]): ssalive.Flow {
-  return analyze_checked(f, dependencies, unchecked());
+  analyze_checked(f, dependencies, unchecked())
 }
 
 pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssalive.Flow {
@@ -175,22 +175,22 @@ pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssa
   if verify_enabled && g.checked {
     return ssalive.compute_checked_with_sites(f, dependencies, [], g.at, g.defs, g.positions);
   }
-  return ssalive.compute_checked(f, dependencies);
+  ssalive.compute_checked(f, dependencies)
 }
 
 // Checked facts come only from an analysis that verifies, so they need no read of the switch.
 pub function verifying(g: Facts): bool {
-  return g.checked || util.verify_on();
+  g.checked || util.verify_on()
 }
 
 pub struct Facts { checked: bool, why: string, at: i32[], defs: i32[], positions: i32[], reachable: bool[], dom: Dom }
 
 pub function unchecked(): Facts {
-  return Facts { checked: false, why: "", at: [], defs: [], positions: [], reachable: [], dom: no_dom() };
+  Facts { checked: false, why: "", at: [], defs: [], positions: [], reachable: [], dom: no_dom() }
 }
 
 function refused(why: string): Facts {
-  return Facts { ...unchecked(), why: why };
+  Facts { ...unchecked(), why: why }
 }
 
 pub function verify(f: ssa.SFunc, dependencies: i32[][]): string {
@@ -202,7 +202,7 @@ pub function verify(f: ssa.SFunc, dependencies: i32[][]): string {
   if g.why != "" {
     return g.why;
   }
-  return dependencies_error(f, dependencies, g);
+  dependencies_error(f, dependencies, g)
 }
 
 pub function check_graph(f: ssa.SFunc): Facts {
@@ -265,7 +265,7 @@ pub function check_graph(f: ssa.SFunc): Facts {
   if err != "" {
     return refused(err);
   }
-  return g;
+  g
 }
 
 pub function dependencies_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
@@ -309,7 +309,7 @@ pub function dependencies_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): 
   if !any {
     return "";
   }
-  return uses_error(f, dependencies, g);
+  uses_error(f, dependencies, g)
 }
 
 // An empty dependency table checks the values themselves.
@@ -346,7 +346,7 @@ function uses_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // The values a count can read without a test that they are boxes. A value is
@@ -392,7 +392,7 @@ pub function boxed_values(f: ssa.SFunc): bool[] {
       here = here.with(v, false);
     }
   }
-  return out;
+  out
 }
 
 // The values that an `ssa.even_count` names. Such a value is never an odd
@@ -409,7 +409,7 @@ pub function even_values(f: ssa.SFunc): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The values that some count names, or no values when the function has no count.
@@ -427,22 +427,22 @@ function counted_values(f: ssa.SFunc): bool[] {
   if !any {
     return [];
   }
-  return counted;
+  counted
 }
 
 function counts_box(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CALL && ins.args.len() == 1 && ins.args[0] >= 0
-    && (ins.str == "__fern_rc_inc" || ins.str == "__fern_rc_is_unique" || ins.str == "__fern_rc_dec" || ssa.inline_release(ins) || ssa.shared_dec(ins));
+  ins.kind_tag == ssa.CALL && ins.args.len() == 1 && ins.args[0] >= 0
+    && (ins.str == "__fern_rc_inc" || ins.str == "__fern_rc_is_unique" || ins.str == "__fern_rc_dec" || ssa.inline_release(ins) || ssa.shared_dec(ins))
 }
 
 function loads_from(ins: ssa.SInst, v: i32, lits: bool[]): bool {
-  return ins.kind_tag == ssa.LD_AT && ins.args.len() == 1 && ins.args[0] == v && ins.imm >= ssa.tag_offset() || static_test(ins, lits) && ins.args[0] == v;
+  ins.kind_tag == ssa.LD_AT && ins.args.len() == 1 && ins.args[0] == v && ins.imm >= ssa.tag_offset() || static_test(ins, lits) && ins.args[0] == v
 }
 
 // The compare of a value with the address of a static box, which is the test
 // of a variant with no field (`ssa_lift.lift_variant_is_prod`).
 function static_test(ins: ssa.SInst, lits: bool[]): bool {
-  return ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_EQ && ins.imm == 64 && ins.args.len() == 2 && ins.args[0] >= 0 && ins.args[1] >= 0 && lits[ins.args[1]];
+  ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_EQ && ins.imm == 64 && ins.args.len() == 2 && ins.args[0] >= 0 && ins.args[1] >= 0 && lits[ins.args[1]]
 }
 
 // The values that are the address of a static box.
@@ -455,7 +455,7 @@ function static_boxes(f: ssa.SFunc): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The loads from counted values: load k is in the block at position
@@ -477,7 +477,7 @@ function load_blocks(f: ssa.SFunc, counted: bool[], lits: bool[]): LoadSites {
       }
     }
   }
-  return LoadSites { blocks: blocks, last: last, prior: prior };
+  LoadSites { blocks: blocks, last: last, prior: prior }
 }
 
 function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): bool {
@@ -488,7 +488,7 @@ function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): bool {
     }
     k = loads.prior[k];
   }
-  return false;
+  false
 }
 
 // `dom` must be the tree of the graph when loaded_elsewhere holds.
@@ -500,5 +500,5 @@ function loaded_above(dom: Dom, loads: LoadSites, v: i32, bi: i32): bool {
     }
     k = loads.prior[k];
   }
-  return false;
+  false
 }

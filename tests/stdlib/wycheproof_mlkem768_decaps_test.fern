@@ -32,7 +32,7 @@ function check(dk: string, ct: string, secret: string, want: i32, id: i32): stri
       }
     }
   }
-  return "";
+  ""
 }
 
 function test_group_1(): test.TestOutcome {
@@ -65,7 +65,7 @@ function test_group_1(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_2(): test.TestOutcome {
@@ -78,12 +78,12 @@ function test_group_2(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let r = test.new("wycheproof mlkem768_decaps");
   r = r.it("vectors 1 to 7", test_group_1);
   r = r.it("vectors 8 to 9", test_group_2);
-  return r.finish();
+  r.finish()
 }

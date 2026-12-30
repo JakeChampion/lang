@@ -10,7 +10,7 @@ function main(): i32 {
   if root.len() == 0 {
     return 1;
   }
-  return util.arr_push_cliff_report("fern", fern.run_with(args(), root, fern.Fetcher { fetch: pkgfetch.fetch }));
+  util.arr_push_cliff_report("fern", fern.run_with(args(), root, fern.Fetcher { fetch: pkgfetch.fetch }))
 }
 
 function stdlib_installed(root: string): bool {
@@ -26,7 +26,7 @@ function stdlib_installed(root: string): bool {
     },
     Err(_) => {}
   }
-  return false;
+  false
 }
 
 function stdlib_root(): string {

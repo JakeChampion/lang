@@ -29,12 +29,12 @@ pub enum Error {
 }
 
 pub function (e: Error) to_string(): string {
-  return match e {
+  match e {
     Truncated => "the data ends in a data object",
     Tag(at) => f"the tag at byte {at} is not correct",
     Size(at) => f"the size at byte {at} is not correct",
     Deep => "the data objects have more than 16 levels",
-  };
+  }
 }
 
 const MAX_DEPTH: i32 = 16;
@@ -45,7 +45,7 @@ pub function is_constructed(tag: u32): bool {
   while first > 0xff {
     first >>= 8;
   }
-  return (first & 0x20) != 0;
+  (first & 0x20) != 0
 }
 
 pub function primitive(tag: u32, value: [u8]): Node {
@@ -53,11 +53,11 @@ pub function primitive(tag: u32, value: [u8]): Node {
   for b in value {
     copy = copy.append(b);
   }
-  return Node { tag: tag, value: copy, children: [] };
+  Node { tag: tag, value: copy, children: [] }
 }
 
 pub function constructed(tag: u32, children: Node[]): Node {
-  return Node { tag: tag, value: [], children: children };
+  Node { tag: tag, value: [], children: children }
 }
 
 // The tag at `at` and the index of the byte after it.
@@ -107,7 +107,7 @@ function size_at(b: [u8], at: i32, end: i32): Result[(i32, i32), Error] {
   if size > 0x7fffffffu32 {
     return Err(Size(at));
   }
-  return Ok((size as i32, at + 1 + count));
+  Ok((size as i32, at + 1 + count))
 }
 
 // The objects in the bytes of `b` from `from` to `end`.
@@ -140,12 +140,12 @@ function objects(b: [u8], from: i32, end: i32, depth: i32): Result[Node[], Error
     }
     at = start + size.0;
   }
-  return Ok(nodes);
+  Ok(nodes)
 }
 
 // The data objects of `b`.
 pub function parse(b: [u8]): Result[Node[], Error] {
-  return objects(b, 0, b.len(), 0);
+  objects(b, 0, b.len(), 0)
 }
 
 // The bytes of a tag.
@@ -157,7 +157,7 @@ pub function tag_bytes(tag: u32): u8[] {
       out = out.append(part);
     }
   }
-  return out;
+  out
 }
 
 // The bytes of a size, in the shortest form.
@@ -173,7 +173,7 @@ function size_bytes(size: i32): u8[] {
     }
   }
   let out: u8[] = [(0x80 + digits.len()) as u8];
-  return out.concat(digits);
+  out.concat(digits)
 }
 
 // The bytes of these data objects.
@@ -183,7 +183,7 @@ pub function encode(nodes: Node[]): u8[] {
     let value = if is_constructed(node.tag) { encode(node.children) } else { node.value };
     out = out.concat(tag_bytes(node.tag)).concat(size_bytes(value.len())).concat(value);
   }
-  return out;
+  out
 }
 
 // The first object of `nodes` with this tag. It does not look in the
@@ -194,7 +194,7 @@ pub function find(nodes: Node[], tag: u32): Option[Node] {
       return Some(node);
     }
   }
-  return None;
+  None
 }
 
 // The first object with this tag in `nodes` or in their children, where an
@@ -208,7 +208,7 @@ pub function find_deep(nodes: Node[], tag: u32): Option[Node] {
       return Some(inner);
     }
   }
-  return None;
+  None
 }
 
 // The object that the tags of `path` lead to: the first tag is in `nodes`,
@@ -223,5 +223,5 @@ pub function at_path(nodes: Node[], path: u32[]): Option[Node] {
     level = node.children;
     found = Some(node);
   }
-  return found;
+  found
 }

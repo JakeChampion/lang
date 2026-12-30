@@ -42,5 +42,5 @@ function __fern_arr_slide_u16(own a: i32[], at: i32, n: i32, k: i32): i32[] {
     __store_u8(p + 1, r >> 8 & 255);
     p += 2;
   }
-  return out;
+  out
 }

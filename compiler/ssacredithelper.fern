@@ -9,19 +9,19 @@ pub struct FlatChildren { offsets: i32[] }
 pub struct Proof { ok: bool, function_name: string, message: string }
 
 function refused(f: ssa.SFunc, why: string): Proof {
-  return Proof { ok: false, function_name: f.name, message: why };
+  Proof { ok: false, function_name: f.name, message: why }
 }
 
 function unary(op: ssa.SInst, kind: i32, value: i32, name: string): bool {
-  return op.kind_tag == kind && op.args.len() == 1 && op.args[0] == value && op.str == name;
+  op.kind_tag == kind && op.args.len() == 1 && op.args[0] == value && op.str == name
 }
 
 function zero(op: ssa.SInst): bool {
-  return op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.imm == 0 && op.str == "";
+  op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.imm == 0 && op.str == ""
 }
 
 function parameter(op: ssa.SInst): bool {
-  return op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.imm == 0 && op.str == "";
+  op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.imm == 0 && op.str == ""
 }
 
 function shape(f: ssa.SFunc): bool {
@@ -42,15 +42,15 @@ function shape(f: ssa.SFunc): bool {
       values = values.append(op.result);
     }
   }
-  return util.index_of_i32(ids, f.entry) >= 0;
+  util.index_of_i32(ids, f.entry) >= 0
 }
 
 function single_pred(b: ssa.SBlock, id: i32): bool {
-  return b.preds.len() == 1 && b.preds[0] == id;
+  b.preds.len() == 1 && b.preds[0] == id
 }
 
 pub function drop_body(f: ssa.SFunc, layout: FlatChild): Proof {
-  return drop_body_many(f, FlatChildren { offsets: [layout.offset] });
+  drop_body_many(f, FlatChildren { offsets: [layout.offset] })
 }
 
 pub function drop_body_many(f: ssa.SFunc, layout: FlatChildren): Proof {
@@ -97,11 +97,11 @@ pub function drop_body_many(f: ssa.SFunc, layout: FlatChildren): Proof {
   if b.term.kind_tag != ssa.RetTerm || b.term.value != result.result {
     return refused(f, "drop return mismatch");
   }
-  return Proof { ok: true, function_name: f.name, message: "proved flat-child drop body" };
+  Proof { ok: true, function_name: f.name, message: "proved flat-child drop body" }
 }
 
 pub function release_body(f: ssa.SFunc, drop: ssa.SFunc, layout: FlatChild): Proof {
-  return release_body_many(f, drop, FlatChildren { offsets: [layout.offset] });
+  release_body_many(f, drop, FlatChildren { offsets: [layout.offset] })
 }
 
 pub function release_body_many(f: ssa.SFunc, drop: ssa.SFunc, layout: FlatChildren): Proof {
@@ -121,7 +121,7 @@ pub function release_body_many(f: ssa.SFunc, drop: ssa.SFunc, layout: FlatChildr
   if !parameter(p) || !unary(test, 11, p.result, "__fern_rc_is_unique") || !ssa.aligned_count(test) || entry.term.cond != test.result {
     return refused(f, "uniqueness subject mismatch");
   }
-  return release_edges(f, drop, entry, p);
+  release_edges(f, drop, entry, p)
 }
 
 function release_edges(f: ssa.SFunc, drop: ssa.SFunc, entry: ssa.SBlock, p: ssa.SInst): Proof {
@@ -164,5 +164,5 @@ function release_edges(f: ssa.SFunc, drop: ssa.SFunc, entry: ssa.SBlock, p: ssa.
   if join.term.kind_tag != ssa.RetTerm || join.term.value != result.result {
     return refused(f, "release return mismatch");
   }
-  return Proof { ok: true, function_name: f.name, message: "proved conditional parent release body" };
+  Proof { ok: true, function_name: f.name, message: "proved conditional parent release body" }
 }

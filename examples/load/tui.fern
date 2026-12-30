@@ -79,7 +79,7 @@ pub function start(start_ns: i64, total: i64, duration: i64, fps: i32, color: bo
   let _ = stdout().write("\x1b[?1049h\x1b[?25l");
   let none: i64[] = [];
   let frame = if fps > 0 { 1000000000 / (fps as i64) } else { 1000000000 };
-  return Live { start: start_ns, total: total, duration: duration, ends: none, latencies: none, bytes: none, slots: none, scale: -1, next_frame: start_ns, frame_ns: frame, color: color, saved: saved, quit: false };
+  Live { start: start_ns, total: total, duration: duration, ends: none, latencies: none, bytes: none, slots: none, scale: -1, next_frame: start_ns, frame_ns: frame, color: color, saved: saved, quit: false }
 }
 
 // Ends the display, and gives the terminal its mode and its screen back.
@@ -97,7 +97,7 @@ pub function (l: Live) response(r: report.Response): Live {
   while slots.len() <= slot {
     slots = slots.append(0);
   }
-  return Live { ...l, ends: l.ends.append(r.ended), latencies: l.latencies.append(r.latency), bytes: l.bytes.append(r.bytes), slots: slots.with(slot, slots[slot] + 1) };
+  Live { ...l, ends: l.ends.append(r.ended), latencies: l.latencies.append(r.latency), bytes: l.bytes.append(r.bytes), slots: slots.with(slot, slots[slot] + 1) }
 }
 
 // The display after the keys `keys`.
@@ -115,7 +115,7 @@ pub function (l: Live) keys(keys: u8[], now: i64): Live {
       out = Live { ...out, scale: if out.scale < 0 { current } else { -1 } };
     }
   }
-  return out;
+  out
 }
 
 // The time scale at `now`: the one of a key, or the largest that the time of
@@ -131,7 +131,7 @@ function (l: Live) scale_at(now: i64): i32 {
       return if at < MILLISECOND { MILLISECOND } else { at };
     }
   }
-  return MILLISECOND;
+  MILLISECOND
 }
 
 // The text of a frame of the display at `now`, for a terminal of `rows` and
@@ -176,7 +176,7 @@ pub function (l: Live) frame(now: i64, rows: i32, cols: i32, codes: (i64, string
   if !l.color {
     out = strip_color(out);
   }
-  return out + "\x1b[J";
+  out + "\x1b[J"
 }
 
 // The index of the first response that ended after `from`.
@@ -191,7 +191,7 @@ function (l: Live) since(from: i64): i32 {
       lo = mid + 1;
     }
   }
-  return lo;
+  lo
 }
 
 // The bar of the progress, `width` wide, with its label in the middle.
@@ -228,7 +228,7 @@ function (l: Live) gauge(now: i64, width: i32): string {
     }
     out += symbol;
   }
-  return out + "\x1b[39m\x1b[49m";
+  out + "\x1b[39m\x1b[49m"
 }
 
 // A duration as humantime writes it, such as `1m 30s`.
@@ -248,7 +248,7 @@ function humantime(ns: i64): string {
       parts = parts.append(f"{n}{unit}");
     }
   }
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 // The lines of the stats of the responses from index `from`.
@@ -270,14 +270,14 @@ function (l: Live) stats(from: i32, files: string): string[] {
     data += l.bytes[k];
   }
   let average = if n > 0 { sum / (n as f64) } else { f64.NAN };
-  return [
+  [
     f"Requests : {n}",
     "\x1b[38;5;3mSlowest: " + fixed(slowest) + " secs\x1b[39m",
     "\x1b[38;5;2mFastest: " + fixed(fastest) + " secs\x1b[39m",
     "\x1b[38;5;6mAverage: " + fixed(average) + " secs\x1b[39m",
     "Data: " + report.size(data),
     "Number of open files: " + files,
-  ];
+  ]
 }
 
 function fixed(x: f64): string {
@@ -287,7 +287,7 @@ function fixed(x: f64): string {
   if !x.is_finite() {
     return if x > 0.0 { "inf" } else { "-inf" };
   }
-  return x.to_string_prec(4);
+  x.to_string_prec(4)
 }
 
 // The chart of the requests that ended in each time scale of the past, the
@@ -324,11 +324,11 @@ function (l: Live) requests_chart(now: i64, scale: i32, width: i32, height: i32)
     labels = labels.append(label);
     wide = max(wide, label.len());
   }
-  return bars(counts, labels, wide + 2, width, height);
+  bars(counts, labels, wide + 2, width, height)
 }
 
 function bar_label(x: i32, scale: i32): string {
-  return match scale {
+  match scale {
     0 => f"{x}ns",
     1 => f"{x}us",
     2 => f"{x}ms",
@@ -337,7 +337,7 @@ function bar_label(x: i32, scale: i32): string {
     5 => f"{x}m",
     6 => f"{10 * x}m",
     _ => f"{x}h",
-  };
+  }
 }
 
 // The histogram of the latencies of the responses from index `from`, as
@@ -374,7 +374,7 @@ function (l: Live) histogram(from: i32, width: i32, height: i32): string[] {
     let label = if l.ends.len() == from { "NaN" } else { ((lo as f64 + step * (i as f64)) / 1000000000.0).to_string_prec(4) };
     labels = labels.append(label);
   }
-  return bars(counts, labels, 7, width, height);
+  bars(counts, labels, 7, width, height)
 }
 
 // Vertical bars of `counts`, as the BarChart of ratatui draws them in
@@ -416,7 +416,7 @@ function bars(counts: i64[], labels: string[], bar: i32, width: i32, height: i32
     let at = (bar - label.len()) / 2;
     names += " ".repeat(at) + label + " ".repeat(bar - label.len() - at) + (if i + 1 < n { " " } else { "" });
   }
-  return out.append(names);
+  out.append(names)
 }
 
 function centered(s: string, width: i32): string {
@@ -424,11 +424,11 @@ function centered(s: string, width: i32): string {
     return s.take(width);
   }
   let left = (width - s.len()) / 2;
-  return " ".repeat(left) + s + " ".repeat(width - s.len() - left);
+  " ".repeat(left) + s + " ".repeat(width - s.len() - left)
 }
 
 function max(a: i32, b: i32): i32 {
-  return if a > b { a } else { b };
+  if a > b { a } else { b }
 }
 
 function fill(rows: string[], n: i32): string[] {
@@ -436,7 +436,7 @@ function fill(rows: string[], n: i32): string[] {
   while out.len() < n {
     out = out.append("");
   }
-  return out;
+  out
 }
 
 // A box with borders, its title in the top border and `rows` in it, `width`
@@ -453,7 +453,7 @@ function box(title: string, rows: string[], width: i32, color: i32): string[] {
     let text = clip(r, inner);
     out = out.append(on + "│" + text + " ".repeat(inner - visible(text)) + "│" + off);
   }
-  return out.append(on + "└" + "─".repeat(inner) + "┘" + off);
+  out.append(on + "└" + "─".repeat(inner) + "┘" + off)
 }
 
 // The two boxes `a` and `b` side by side, with the rows of the shorter one
@@ -464,7 +464,7 @@ function side(a: string[], b: string[]): string[] {
   for k in 0..n {
     out = out.append((if k < a.len() { a[k] } else { "" }) + (if k < b.len() { b[k] } else { "" }));
   }
-  return out;
+  out
 }
 
 // The count of the characters of `s` that a terminal shows: not the bytes
@@ -486,7 +486,7 @@ function visible(s: string): i32 {
     }
     k += 1;
   }
-  return n;
+  n
 }
 
 // `s` with no more than `width` visible characters.
@@ -515,7 +515,7 @@ function clip(s: string, width: i32): string {
     }
     k += 1;
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }
 
 // `s` without the escapes of SGR.
@@ -537,5 +537,5 @@ function strip_color(s: string): string {
     out = out.append(b[k]);
     k += 1;
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }

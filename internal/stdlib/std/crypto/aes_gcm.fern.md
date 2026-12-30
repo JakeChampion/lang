@@ -85,7 +85,7 @@ pub function key(bytes: [u8]): Result[Key, aead.AeadError] {
     return Err(aead.KeyLength(bytes.len()));
   }
   let rk = __aes_expand_key(bytes);
-  return Ok(Key { rk: rk, h: __aes_ctr32(rk, ZERO_BLOCK, ZERO_BLOCK) });
+  Ok(Key { rk: rk, h: __aes_ctr32(rk, ZERO_BLOCK, ZERO_BLOCK) })
 }
 ```
 
@@ -142,7 +142,7 @@ pub function (k: Key) seal_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i
   if aead.overlaps(aad_at, aad_n, at, n) {
     return Err(aead.Overlap);
   }
-  return Ok(__aes_gcm_seal_into(k.rk, k.h, iv, seq, buf, aad_at, aad_n, at, n));
+  Ok(__aes_gcm_seal_into(k.rk, k.h, iv, seq, buf, aad_at, aad_n, at, n))
 }
 
 pub function (k: Key) open_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i32, aad_n: i32, at: i32, n: i32): Result[u8[], aead.AeadError] {
@@ -158,7 +158,7 @@ pub function (k: Key) open_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i
     crypto.erase(buf);
     return Err(aead.Forged);
   }
-  return Ok(buf);
+  Ok(buf)
 }
 
 // Zeroes the round keys and the hash key before their release. The key is consumed.

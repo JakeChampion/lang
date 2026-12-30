@@ -10,11 +10,11 @@ import "std/test";
 function file(head: string, data: u8[]): u8[] {
   let n = head.len();
   let out: u8[] = [(n & 255) as u8, (n >> 8 & 255) as u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
-  return out.concat(head.as_bytes()).concat(data);
+  out.concat(head.as_bytes()).concat(data)
 }
 
 function entry(name: string, dtype: string, shape: string, from: i32, to: i32): string {
-  return "\"" + name + "\":{\"dtype\":\"" + dtype + "\",\"shape\":" + shape + ",\"data_offsets\":[" + from.to_string() + "," + to.to_string() + "]}";
+  "\"" + name + "\":{\"dtype\":\"" + dtype + "\",\"shape\":" + shape + ",\"data_offsets\":[" + from.to_string() + "," + to.to_string() + "]}"
 }
 
 // A parse of any bytes returns, and each tensor of a good header reads.
@@ -45,14 +45,14 @@ function listed(found: Result[safetensors.Tensors, files.Error]): string {
       }
     }
   }
-  return all.len().to_string() + " tensors: " + parts.join(", ");
+  all.len().to_string() + " tensors: " + parts.join(", ")
 }
 
 // A file with a gap before its first tensor, a tensor with no values, and
 // two bytes after the last tensor. `b` is BF16 with the values 1 and -2.
 function mixed(): u8[] {
   let head = "{" + entry("a", "F32", "[1,2]", 6, 14) + "," + entry("none", "F32", "[0,3]", 2, 2) + "," + entry("b", "BF16", "[2]", 2, 6) + ",\"__metadata__\":{\"format\":\"pt\"}}";
-  return file(head, [9u8, 9u8, 128u8, 63u8, 0u8, 192u8, 0u8, 0u8, 128u8, 63u8, 0u8, 0u8, 0u8, 192u8, 7u8, 7u8]);
+  file(head, [9u8, 9u8, 128u8, 63u8, 0u8, 192u8, 0u8, 0u8, 128u8, 63u8, 0u8, 0u8, 0u8, 192u8, 7u8, 7u8])
 }
 
 // What `load` gives for a file with the bytes `bytes`.
@@ -65,13 +65,13 @@ function loaded(bytes: u8[]): string {
   };
   let got = listed(files.load(made.path));
   let _ = remove_file(made.path);
-  return got;
+  got
 }
 
 const MIXED: string = "3 tensors: b [2;] 1 -2, a [1;2;] 1 -2, none [0;3;], gone is not there";
 
 function test_load(): test.TestOutcome {
-  return test.assert_eq(loaded(mixed()), MIXED);
+  test.assert_eq(loaded(mixed()), MIXED)
 }
 
 // The file without `a`, whose values are between the values of `b` and
@@ -85,7 +85,7 @@ function test_load_without(): test.TestOutcome {
   };
   let got = [listed(files.load_without(made.path, ["a", "not in the file"])), listed(files.load_without(made.path, ["b", "a", "none"]))];
   let _ = remove_file(made.path);
-  return test.assert_eq(got.join("\n"), "2 tensors: b [2;] 1 -2, a is not there, none [0;3;], gone is not there\n0 tensors: b is not there, a is not there, none is not there, gone is not there");
+  test.assert_eq(got.join("\n"), "2 tensors: b [2;] 1 -2, a is not there, none [0;3;], gone is not there\n0 tensors: b is not there, a is not there, none is not there, gone is not there")
 }
 
 // A tensor of more than one part of 1 MiB: 375000 values of 1.0 as F32.
@@ -113,7 +113,7 @@ function test_load_of_parts(): test.TestOutcome {
   for x in w.data {
     sum += x;
   }
-  return test.assert_eq(w.data.len().to_string() + " " + sum.to_string(), "375000 375000");
+  test.assert_eq(w.data.len().to_string() + " " + sum.to_string(), "375000 375000")
 }
 
 // A matrix of BF16 of more than one part keeps its bytes: 600000 rows of
@@ -138,7 +138,7 @@ function test_load_of_half_matrix(): test.TestOutcome {
   let Some(w) = all.find("w") else {
     return test.fail("the tensor is not there");
   };
-  return test.assert_eq(w.data.len().to_string() + " " + w.half.len().to_string() + " " + w.is_matrix(600000, 2).to_string() + " " + w.at(0).to_string() + " " + w.at(1199999).to_string(), "0 2400000 true 1 1");
+  test.assert_eq(w.data.len().to_string() + " " + w.half.len().to_string() + " " + w.is_matrix(600000, 2).to_string() + " " + w.at(0).to_string() + " " + w.at(1199999).to_string(), "0 2400000 true 1 1")
 }
 
 // A file that stops in the header, in a gap and in a tensor, and a path
@@ -166,7 +166,7 @@ function test_load_faults(): test.TestOutcome {
     "files: safetensors: the header is not a JSON object",
     "files: the program cannot open no/such/file.safetensors",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The bytes of the F32 values `i * step + 0.25` for `count` values of i.
@@ -176,7 +176,7 @@ function floats(count: i32, step: f32): u8[] {
     let bits = f32_bits(i as f32 * step + 0.25f32);
     out = out.append(bits as u8).append((bits >> 8) as u8).append((bits >> 16) as u8).append((bits >> 24) as u8);
   }
-  return out;
+  out
 }
 
 // `map` gives the tensors of `load`. A matrix of F32 keeps its values in
@@ -251,7 +251,7 @@ function test_map(): test.TestOutcome {
     Ok(_) => "no error",
     Err(e) => e.message(),
   };
-  return test.assert_eq(bad.join(", ") + "|" + cut + "|" + absent, "|files: safetensors: the data of the tensor few is not inside the file|" + files.CannotOpen("no/such/file.safetensors").message());
+  test.assert_eq(bad.join(", ") + "|" + cut + "|" + absent, "|files: safetensors: the data of the tensor few is not inside the file|" + files.CannotOpen("no/such/file.safetensors").message())
 }
 
 // The copy of a file with F16 matrices: a matrix of more than one part, a
@@ -304,7 +304,7 @@ function test_halve(): test.TestOutcome {
       parts = parts.append(t.at(i).to_string());
     }
   }
-  return test.assert_eq(parts.join(" "), "true true 0 true b false 1 -2 v false 0.1 none false");
+  test.assert_eq(parts.join(" "), "true true 0 true b false 1 -2 v false 0.1 none false")
 }
 
 function test_halve_faults(): test.TestOutcome {
@@ -320,7 +320,7 @@ function test_halve_faults(): test.TestOutcome {
     });
   }
   let _ = remove_file(made.path);
-  return test.assert_eq(lines.join("|"), "true|files: the program cannot open no/such/file|files: the program cannot write no/such/dir/copy");
+  test.assert_eq(lines.join("|"), "true|files: the program cannot open no/such/file|files: the program cannot write no/such/dir/copy")
 }
 
 // The errors of a directory that is not a checkpoint with pictures.
@@ -343,19 +343,19 @@ function test_viewer_errors(): test.TestOutcome {
     let _ = remove_file(dir + "/" + name);
   }
   let _ = remove_dir(dir);
-  return test.assert_eq(lines.join("\n"), "files: the program cannot open DIR/config.json\ntrue\nfiles: picture: the configuration has the model_type llama, which is not supported");
+  test.assert_eq(lines.join("\n"), "files: the program cannot open DIR/config.json\ntrue\nfiles: picture: the configuration has the model_type llama, which is not supported")
 }
 
 function four(n: i32): u8[] {
-  return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
+  [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8]
 }
 
 function eight(n: i32): u8[] {
-  return four(n).concat([0u8, 0u8, 0u8, 0u8]);
+  four(n).concat([0u8, 0u8, 0u8, 0u8])
 }
 
 function text(s: string): u8[] {
-  return eight(s.len()).concat(s.as_bytes());
+  eight(s.len()).concat(s.as_bytes())
 }
 
 // The entry of a tensor of a GGUF file: its name, its extents with the
@@ -365,7 +365,7 @@ function block_entry(name: string, extents: i32[], kind: i32, place: i32): u8[] 
   for extent in extents {
     out = out.concat(eight(extent));
   }
-  return out.concat(four(kind)).concat(eight(place));
+  out.concat(four(kind)).concat(eight(place))
 }
 
 // `count` blocks with the scale 1. The bytes of a block are the numbers
@@ -378,7 +378,7 @@ function blocks(count: i32): u8[] {
       out = out.append(((b + i) % 100) as u8);
     }
   }
-  return out;
+  out
 }
 
 // A GGUF file with a header of `fill` bytes or more. `norm` is F32 with
@@ -406,7 +406,7 @@ function block_file(fill: i32): u8[] {
   for i in 204..224 {
     out = out.append(7u8);
   }
-  return out.concat(blocks(2000));
+  out.concat(blocks(2000))
 }
 
 // What `load_blocks` gives for a file with the bytes `bytes`.
@@ -444,19 +444,19 @@ function block_loaded(bytes: u8[]): string {
     sum += x as f64;
   }
   let parts = [all.len().to_string(), norm.data[0].to_string(), norm.data[1].to_string(), q.is_matrix(3, 64).to_string(), same.to_string(), q.at(65).to_string(), long.data.len().to_string(), long.data[63999].to_string(), sum.to_string(), all.find("long.weight").is_none().to_string()];
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 // Each block of `long` has 32 numbers in sequence, less than 100.
 const BLOCKS: string = "3 1 -2 true true 3 64000 30 3168000 true";
 
 function test_load_blocks(): test.TestOutcome {
-  return test.assert_eq(block_loaded(block_file(100)), BLOCKS);
+  test.assert_eq(block_loaded(block_file(100)), BLOCKS)
 }
 
 // A header that is longer than the first read of the file.
 function test_load_blocks_long_header(): test.TestOutcome {
-  return test.assert_eq(block_loaded(block_file(9000000)), BLOCKS);
+  test.assert_eq(block_loaded(block_file(9000000)), BLOCKS)
 }
 
 function test_load_blocks_faults(): test.TestOutcome {
@@ -482,7 +482,7 @@ function test_load_blocks_faults(): test.TestOutcome {
     BLOCKS,
     "files: the program cannot open no/such/file.gguf",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // `count` bytes in a sequence that has each value.
@@ -493,7 +493,7 @@ function noise(count: i32, seed: i32): u8[] {
     x = x * 1664525u32 + 1013904223u32;
     out = out.with(i, (x >> 16u32 & 255u32) as u8);
   }
-  return out;
+  out
 }
 
 // `blocks` with a small scale in the 2 bytes at `at` of each `size` bytes.
@@ -501,7 +501,7 @@ function scaled(own blocks: u8[], size: i32, at: i32): u8[] {
   for b in 0..blocks.len() / size {
     blocks = blocks.with(size * b + at, (b % 256) as u8).with(size * b + at + 1, if b % 2 == 0 { 48u8 } else { 176u8 });
   }
-  return blocks;
+  blocks
 }
 
 // A GGUF file with a matrix of each small type. The matrix of Q4_0 has 3
@@ -519,7 +519,7 @@ function small_file(): u8[] {
   for i in 108..128 {
     out = out.append(7u8);
   }
-  return out.concat(scaled(scaled(noise(24000, 5), 20, 0), 20, 2)).concat(scaled(noise(27300, 9), 210, 208));
+  out.concat(scaled(scaled(noise(24000, 5), 20, 0), 20, 2)).concat(scaled(noise(27300, 9), 210, 208))
 }
 
 // `load_blocks` gives the tensors that `gguf.tensors` gives for the bytes
@@ -556,7 +556,7 @@ function test_load_small_blocks(): test.TestOutcome {
     };
     parts = parts.append(got.nibbles.len().to_string() + " " + got.blocks.len().to_string() + " " + (got.nibbles.eq(want.nibbles) && got.blocks.eq(want.blocks)).to_string());
   }
-  return test.assert_eq(parts.join(", "), "108 0 true, 0 40800 true, 0 35360 true");
+  test.assert_eq(parts.join(", "), "108 0 true, 0 40800 true, 0 35360 true")
 }
 
 function main(): i32 {
@@ -574,5 +574,5 @@ function main(): i32 {
   r = r.it("a GGUF file with a long header", test_load_blocks_long_header);
   r = r.it("a GGUF file at a path that is short, wrong or not there", test_load_blocks_faults);
   r = r.it("a GGUF file with a matrix of each small type", test_load_small_blocks);
-  return r.finish();
+  r.finish()
 }

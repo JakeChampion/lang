@@ -57,7 +57,7 @@ pub function sigchld(): i32 {
   if target_os() == "darwin" {
     return 20;
   }
-  return 17;
+  17
 }
 ```
 
@@ -66,52 +66,52 @@ pub function sigchld(): i32 {
 ```fern
 <<3 pub function ignore(sig: i32): i32>>=
 pub function ignore(sig: i32): i32 {
-  return signal_ignore(sig);
+  signal_ignore(sig)
 }
 
 pub function default(sig: i32): i32 {
-  return signal_default(sig);
+  signal_default(sig)
 }
 
 pub function catch(sig: i32): i32 {
-  return signal_catch(sig);
+  signal_catch(sig)
 }
 
 pub function catch_interrupting(sig: i32): i32 {
-  return signal_catch_interrupting(sig);
+  signal_catch_interrupting(sig)
 }
 
 pub function raise(sig: i32): i32 {
-  return signal_raise(sig);
+  signal_raise(sig)
 }
 
 // Sends `sig` to the process `pid`.
 pub function send(pid: i32, sig: i32): Result[(), IoError] {
-  return signal_send(pid, sig);
+  signal_send(pid, sig)
 }
 
 pub function taken(sig: i32): bool {
-  return signal_taken(sig);
+  signal_taken(sig)
 }
 
 pub function blocked(): i64 {
-  return signal_mask(HOW_BLOCK, 0 as i64);
+  signal_mask(HOW_BLOCK, 0 as i64)
 }
 
 pub function block(mask: i64): i64 {
-  return signal_mask(HOW_BLOCK, mask);
+  signal_mask(HOW_BLOCK, mask)
 }
 
 pub function unblock(mask: i64): i64 {
-  return signal_mask(HOW_UNBLOCK, mask);
+  signal_mask(HOW_UNBLOCK, mask)
 }
 
 pub function set_blocked(mask: i64): i64 {
-  return signal_mask(HOW_SETMASK, mask);
+  signal_mask(HOW_SETMASK, mask)
 }
 
 pub function bit(sig: i32): i64 {
-  return 1 as i64 << (sig - 1) as i64;
+  1 as i64 << (sig - 1) as i64
 }
 ```
 
@@ -131,7 +131,7 @@ pub const HANDLER: i32 = 2;
 ```fern
 <<5 pub function disposition(sig: i32): i32>>=
 pub function disposition(sig: i32): i32 {
-  return signal_disposition(sig);
+  signal_disposition(sig)
 }
 ```
 

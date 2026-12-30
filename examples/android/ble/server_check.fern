@@ -23,7 +23,7 @@ function request_text(r: simulator.Request): string {
     Some(d) => "/" + d.brief(),
     None => "",
   };
-  return f"{r.address} {r.id} at {r.offset} " + r.ch.service.brief() + "/" + r.ch.id.brief() + descriptor;
+  f"{r.address} {r.id} at {r.offset} " + r.ch.service.brief() + "/" + r.ch.id.brief() + descriptor
 }
 
 // The text of the event of the simulator. It has one arm for each event.
@@ -32,7 +32,7 @@ function text(e: peripheral.Event): string {
   let Some(of) = server.event(e) else {
     return "none";
   };
-  return match of {
+  match of {
     simulator.NoServer => "no server",
     simulator.Added(id, status) => "added " + id.brief() + f" {status}",
     simulator.Advertising => "advertising",
@@ -43,11 +43,11 @@ function text(e: peripheral.Event): string {
     simulator.WriteAsked(r, value, respond, prepared) => "write " + request_text(r) + " [" + hex.encode(value) + f"] {respond} {prepared}",
     simulator.ExecuteAsked(address, id) => f"execute {address} {id}",
     simulator.Sent(address, status) => f"sent {address} {status}",
-  };
+  }
 }
 
 function asked(id: i32, offset: i32, characteristic: string, descriptor: string): peripheral.Request {
-  return peripheral.Request { address: PHONE, id: id, offset: offset, service: HEART, characteristic: characteristic, descriptor: descriptor };
+  peripheral.Request { address: PHONE, id: id, offset: offset, service: HEART, characteristic: characteristic, descriptor: descriptor }
 }
 
 // A service UUID that is not valid gives no event, and the MTU gives none.
@@ -65,7 +65,7 @@ function server_events(): bool {
     text(peripheral.Execute(PHONE, 9, true)),
   ];
   let want = ["advertising", "advertise failed 3", "added 180d 0", "added 180d 0", "none", "joined AA:00:00:00:00:01", "left AA:00:00:00:00:01", "sent AA:00:00:00:00:01 133", "none", "execute AA:00:00:00:00:01 9"];
-  return got.join("\n") == want.join("\n");
+  got.join("\n") == want.join("\n")
 }
 
 // A request on a characteristic has no descriptor, and a request with a
@@ -87,11 +87,11 @@ function request_events(): bool {
     "none",
     "none",
   ];
-  return got.join("\n") == want.join("\n");
+  got.join("\n") == want.join("\n")
 }
 
 function part_text(p: peripheral.Part): string {
-  return p.uuid + f" {p.properties} {p.permissions}";
+  p.uuid + f" {p.properties} {p.permissions}"
 }
 
 // The services have the UUIDs as text, and a characteristic that a central
@@ -121,7 +121,7 @@ function services(): bool {
     simulator.PROPERTY_NOTIFY == peripheral.PROPERTY_NOTIFY,
     uuid.CLIENT_CONFIGURATION.to_string() == peripheral.CCCD,
   ];
-  return lines.join("\n") == want.join("\n") && advert == "0000180d-0000-1000-8000-00805f9b34fb 2 2 true true false" && !same.contains(false);
+  lines.join("\n") == want.join("\n") && advert == "0000180d-0000-1000-8000-00805f9b34fb 2 2 true true false" && !same.contains(false)
 }
 
 // With no server, each command but Open and Shut is refused. The stub of
@@ -140,7 +140,7 @@ function commands(): bool {
   for c in all {
     got = got.append(server.command(0, held, c).to_string());
   }
-  return got.join(" ") == "false false false false true";
+  got.join(" ") == "false false false false true"
 }
 
 pub function check(): i32 {
@@ -148,5 +148,5 @@ pub function check(): i32 {
   for ok in [server_events(), request_events(), services(), commands()] {
     n = n * 10 + (if ok { 1 } else { 2 });
   }
-  return n;
+  n
 }

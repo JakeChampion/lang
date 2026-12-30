@@ -40,7 +40,7 @@ function payload_size(fields: protobuf.Field[], number: i32): i32 {
   let Some(body) = protobuf.bytes(inner, 2) else {
     return 0;
   };
-  return body.len();
+  body.len()
 }
 
 function echo_status(fields: protobuf.Field[]): Option[(i32, string)] {
@@ -52,7 +52,7 @@ function echo_status(fields: protobuf.Field[]): Option[(i32, string)] {
   };
   let code = match protobuf.varint(inner, 1) { Some(c) => c as i32, None => 0 };
   let message = match protobuf.bytes(inner, 2) { Some(m) => utf8.from_bytes_lossy(m), None => "" };
-  return Some((code, message));
+  Some((code, message))
 }
 
 function messages(body: u8[]): u8[][] {
@@ -72,7 +72,7 @@ function first_message(body: u8[]): u8[] {
   if all.len() == 0 {
     return [];
   }
-  return all[0];
+  all[0]
 }
 
 function unary(body: u8[]): HttpResponse {
@@ -97,7 +97,7 @@ function input_stream(body: u8[]): HttpResponse {
       total += payload_size(fields, 1);
     }
   }
-  return grpc.response([protobuf.varint_field(1, total as i64)], grpc.OK, "");
+  grpc.response([protobuf.varint_field(1, total as i64)], grpc.OK, "")
 }
 
 function output_responses(fields: protobuf.Field[]): u8[][] {
@@ -108,7 +108,7 @@ function output_responses(fields: protobuf.Field[]): u8[][] {
       out = out.append(protobuf.bytes_field(1, payload(size)));
     }
   }
-  return out;
+  out
 }
 
 function output_stream(body: u8[]): HttpResponse {
@@ -132,7 +132,7 @@ function duplex(req: HttpRequest): HttpResponse {
   let status = cell_new(grpc.OK);
   let message = cell_new("");
   let resp = http.chunks_with_trailers(200, (i: i32): Option[u8[]] => duplex_next(source, carry, status, message), (): HeaderMap => grpc.status(status.get(), message.get()));
-  return HttpResponse { ...resp, headers: grpc.headers() };
+  HttpResponse { ...resp, headers: grpc.headers() }
 }
 
 function duplex_next(source: Option[BodySource], carry: Cell[u8[]], status: Cell[i32], message: Cell[string]): Option[u8[]] {
@@ -189,14 +189,14 @@ function echoed(req: HttpRequest, resp: HttpResponse): HttpResponse {
   if let Some(v) = req.headers.get("x-grpc-test-echo-trailing-bin") {
     out = HttpResponse { ...out, trailers: out.trailers.append("x-grpc-test-echo-trailing-bin", v) };
   }
-  return out;
+  out
 }
 
 function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
   if !grpc.is_grpc(req) {
     return http.text(415, "gRPC only");
   }
-  return echoed(req, answer(req));
+  echoed(req, answer(req))
 }
 
 function answer(req: HttpRequest): HttpResponse {
@@ -221,14 +221,14 @@ function answer(req: HttpRequest): HttpResponse {
   if req.path.starts_with("/grpc.testing.TestService/") {
     return grpc.error(grpc.UNIMPLEMENTED, "method not implemented");
   }
-  return grpc.error(grpc.UNIMPLEMENTED, "unknown service");
+  grpc.error(grpc.UNIMPLEMENTED, "unknown service")
 }
 
 function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return p.parse_radix[i32](10).unwrap_or(8080);
+  p.parse_radix[i32](10).unwrap_or(8080)
 }
 
 function tls_config(cfg: serve.Config): Result[serve.Config, string] {
@@ -246,7 +246,7 @@ function tls_config(cfg: serve.Config): Result[serve.Config, string] {
   };
   let id = identity.from_pem(cert, key).map_err((e: identity.KeyError): string => e.message())?;
   let tickets = server.config(id, rand.bytes(32)).map_err((e: tls.TlsError): string => e.message())?;
-  return cfg.with_tls(tickets).map_err((e: tls.TlsError): string => e.message());
+  cfg.with_tls(tickets).map_err((e: tls.TlsError): string => e.message())
 }
 
 function main(): i32 {

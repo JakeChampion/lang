@@ -16,7 +16,7 @@ function independent(): test.TestOutcome {
   if let Err(e) = mp2_check.run(encoded, expected, vector.rate, vector.channels, vector.frames) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -30,12 +30,12 @@ function invalid(): test.TestOutcome {
   if let Err(pcm.Limit) = mp2.decode_raw(encoded, pcm.Limits { max_input_bytes: encoded.len(), max_samples: 1151 }) {} else {
     return test.fail("PCM budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Layer II independent interpreter smoke");
   runner = runner.it("exact independent PCM and reusable output suffix", independent);
   runner = runner.it("protected checksum and PCM budget", invalid);
-  return runner.finish();
+  runner.finish()
 }

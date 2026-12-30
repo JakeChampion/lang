@@ -18,7 +18,7 @@ pub struct Violation {
 }
 
 pub function is_bag_method(fd: ast.FuncDecl): bool {
-  return parser.trait_simple_name(fd.impl_trait) == "Platform";
+  parser.trait_simple_name(fd.impl_trait) == "Platform"
 }
 
 pub function bag_param(fd: ast.FuncDecl): string {
@@ -30,7 +30,7 @@ pub function bag_param(fd: ast.FuncDecl): string {
       return fd.params[i].name;
     }
   }
-  return "";
+  ""
 }
 
 function gated_calls(fd: ast.FuncDecl, wanted: util.NameIndex): string[] {
@@ -44,7 +44,7 @@ function gated_calls(fd: ast.FuncDecl, wanted: util.NameIndex): string[] {
       out = out.append(calls[ci].name);
     }
   }
-  return out;
+  out
 }
 
 function chain_of(mod: ast.Module, parent: i32[], at: i32): string[] {
@@ -60,7 +60,7 @@ function chain_of(mod: ast.Module, parent: i32[], at: i32): string[] {
     out = out.append(rev[i]);
     i -= 1;
   }
-  return out;
+  out
 }
 
 // The functions each function reaches. Every handler's search shares it.
@@ -75,7 +75,7 @@ function no_reach(mod: ast.Module): Reach {
     known = known.append(false);
     edges = edges.append([]);
   }
-  return Reach { known: known, edges: edges, refs: treeshake.ref_index(mod.funcs) };
+  Reach { known: known, edges: edges, refs: treeshake.ref_index(mod.funcs) }
 }
 
 function with_edges(mod: ast.Module, cur: i32, own r: Reach): Reach {
@@ -89,7 +89,7 @@ function with_edges(mod: ast.Module, cur: i32, own r: Reach): Reach {
       out = out.append(fi);
     }
   }
-  return Reach { ...r, known: r.known.with(cur, true), edges: r.edges.with(cur, out) };
+  Reach { ...r, known: r.known.with(cur, true), edges: r.edges.with(cur, out) }
 }
 
 function handler_violations(mod: ast.Module, hi: i32, bag: string, wanted: util.NameIndex, own out: Violation[], own reach: Reach): Found {
@@ -130,7 +130,7 @@ function handler_violations(mod: ast.Module, hi: i32, bag: string, wanted: util.
       }
     }
   }
-  return Found { out: out, reach: reach };
+  Found { out: out, reach: reach }
 }
 
 // A method on a named type is reached only by a call whose receiver has
@@ -154,7 +154,7 @@ function method_edge(fd: ast.FuncDecl, callee: ast.FuncDecl): bool {
   for st in fd.body {
     edge = astwalk.fold_stmt(st, edge, method_edge_call);
   }
-  return edge.hit;
+  edge.hit
 }
 
 struct MethodEdge { name: string, receiver: string, hit: bool }
@@ -176,7 +176,7 @@ function method_edge_call(e: ast.Expr, own edge: MethodEdge): MethodEdge {
     return edge;
   }
   let tag = treeshake.canonical_tag(util.base_type_name(ast.receiver_tag(fa.obj)));
-  return MethodEdge { ...edge, hit: tag.len() == 0 || tag == edge.receiver };
+  MethodEdge { ...edge, hit: tag.len() == 0 || tag == edge.receiver }
 }
 
 // A trait method of an impl is declared as `Trait.method`.
@@ -190,7 +190,7 @@ function method_base_name(name: string): string {
   if last_dot < 0 {
     return name;
   }
-  return slice_unchecked(name, last_dot + 1, name.len()).to_owned();
+  slice_unchecked(name, last_dot + 1, name.len()).to_owned()
 }
 
 function by_capability(vs: Violation[]): Violation[] {
@@ -217,7 +217,7 @@ function by_capability(vs: Violation[]): Violation[] {
   for k in 0..order.len() {
     out = out.append(vs[order[k]]);
   }
-  return out;
+  out
 }
 
 pub function enforce(mod: ast.Module): Violation[] {
@@ -240,7 +240,7 @@ pub function enforce(mod: ast.Module): Violation[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Pairs of an ambient builtin and the method of the platform bag that stands in for it.
@@ -252,7 +252,7 @@ pub function bag_method(builtin: string): string {
       return BAG_METHODS[2 * i + 1];
     }
   }
-  return "";
+  ""
 }
 
 pub function violation_message(v: Violation): string {
@@ -272,5 +272,5 @@ pub function violation_message(v: Violation): string {
     }
     chain += v.chain[i];
   }
-  return "handler `" + v.handler + "`" + where + " reaches `" + v.builtin + "` (`" + v.capability + "`) around its platform `" + v.bag + "`: " + chain + "; " + fix;
+  "handler `" + v.handler + "`" + where + " reaches `" + v.builtin + "` (`" + v.capability + "`) around its platform `" + v.bag + "`: " + chain + "; " + fix
 }

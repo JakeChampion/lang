@@ -16,11 +16,11 @@ function references(): test.TestOutcome {
   if count != 36 {
     return test.fail("CAF reference corpus is incomplete");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("CAF linear PCM, float, and G.711 reference samples");
   runner = runner.it("byte order, depths, channels, float bits, code words, and presentation trim", references);
-  return runner.finish();
+  runner.finish()
 }

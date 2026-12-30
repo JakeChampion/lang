@@ -127,12 +127,12 @@ pub function focus_change(env: jni.Env, thiz: usize, change: i32): () {
 
 @jni("dev.fern.walkie.Talk extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
 pub function talk_bind(env: jni.Env, thiz: usize, intent: usize): usize {
-  return 0 as usize;
+  0 as usize
 }
 
 @jni("dev.fern.walkie.Talk", "int onStartCommand(android.content.Intent, int, int)")
 pub function talk_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
-  return service.command(env, thiz, intent, notice(false));
+  service.command(env, thiz, intent, notice(false))
 }
 
 // The notification of the service. Its TALK action talks while the app is
@@ -142,7 +142,7 @@ function notice(talking: bool): service.Notice {
   if talking {
     return service.Notice { ...n, text: "Talking. The other phone hears you.", action: "Stop talking" };
   }
-  return n;
+  n
 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
@@ -153,7 +153,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 function now_ms(): i64 {
-  return clock.monotonic_nanos() / 1000000i64;
+  clock.monotonic_nanos() / 1000000i64
 }
 
 function node_id(): i64 {
@@ -165,11 +165,11 @@ function node_id(): i64 {
   if id < 0i64 {
     id = -(id + 1i64);
   }
-  return id;
+  id
 }
 
 function any_addr(port: i32): net.SocketAddr {
-  return net.socket_addr(net.V4([0u8, 0u8, 0u8, 0u8]), port);
+  net.socket_addr(net.V4([0u8, 0u8, 0u8, 0u8]), port)
 }
 
 // A nonblocking broadcast socket on the first usable LAN port.
@@ -183,26 +183,26 @@ function open_socket(): (Option[Socket], i32) {
     }
     let closed = net.close(s);
   }
-  return (None, lan.PORT);
+  (None, lan.PORT)
 }
 
 function fresh_node(notice: string, id_seed: [u8], pins: u8[][], role: i32): node.Node {
   let n: node.Node = node.with_identity(node.new(lan.role_id(role, node_id()), rand.bytes(node.SEED_BYTES), now_ms()), id_seed, pins);
-  return node.Node { ...n, notice: notice };
+  node.Node { ...n, notice: notice }
 }
 
 const IDENTITY_ALIAS: string = "walkie.identity.v1";
 
 function seal_seed(e: jni.Env, seed: u8[]): Result[u8[], string] {
   keystore.ensure_key(e, IDENTITY_ALIAS).map_err((err: jni.JavaError): string => err.message())?;
-  return keystore.seal(e, IDENTITY_ALIAS, seed).map_err((err: jni.JavaError): string => err.message());
+  keystore.seal(e, IDENTITY_ALIAS, seed).map_err((err: jni.JavaError): string => err.message())
 }
 
 const PEERS_ALIAS: string = "walkie.peers.v1";
 
 // The extra byte separates wrapped peer keys from the 32-byte identity seed.
 function wrap_peers(e: jni.Env, raw: u8[]): Result[u8[], string] {
-  return keystore.seal(e, IDENTITY_ALIAS, [1u8].concat(raw)).map_err((err: jni.JavaError): string => err.message());
+  keystore.seal(e, IDENTITY_ALIAS, [1u8].concat(raw)).map_err((err: jni.JavaError): string => err.message())
 }
 
 function unwrap_peers(e: jni.Env, wrapped: u8[]): Result[u8[], string] {
@@ -210,11 +210,11 @@ function unwrap_peers(e: jni.Env, wrapped: u8[]): Result[u8[], string] {
   if raw.len() != 33 || raw[0] != 1u8 {
     return Err("invalid peer key");
   }
-  return Ok(raw.drop(1));
+  Ok(raw.drop(1))
 }
 
 function mark_peers(e: jni.Env): Result[(), string] {
-  return keystore.ensure_key(e, PEERS_ALIAS).map_err((err: jni.JavaError): string => err.message());
+  keystore.ensure_key(e, PEERS_ALIAS).map_err((err: jni.JavaError): string => err.message())
 }
 
 // The mode that the settings screen chose, as the file of the app holds it.
@@ -225,7 +225,7 @@ function load_mode(dir: string): modes.Mode {
   let Ok(b) = read_file_bytes(dir + "/mode") else {
     return modes.Automatic;
   };
-  return modes.of_bytes(b);
+  modes.of_bytes(b)
 }
 
 // The room server that the user typed, as the file of the app holds it.
@@ -240,7 +240,7 @@ function load_server(dir: string): string {
   if !modes.valid_host(name) {
     return "";
   }
-  return name;
+  name
 }
 
 function save_server(dir: string, name: string): () {
@@ -254,7 +254,7 @@ function server_of(s: App): string {
   if s.server.len() > 0 {
     return s.server;
   }
-  return server_host.SERVER_HOST;
+  server_host.SERVER_HOST
 }
 
 function save_mode(dir: string, m: modes.Mode): () {
@@ -273,7 +273,7 @@ function save_pins(s: App): App {
     return App { ...s, node: node.noticed(s.node, "cannot save known phones: " + reason) };
   }
   log.info("walkie: known phones " + s.node.pins.len().to_string());
-  return App { ...s, pins: s.node.pins };
+  App { ...s, pins: s.node.pins }
 }
 
 function app_main(ctx: usize): usize {
@@ -322,7 +322,7 @@ function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false, watched: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), wait_ms);
   shut(last);
-  return 0 as usize;
+  0 as usize
 }
 
 function shut(own s: App): () {
@@ -344,11 +344,11 @@ const IDENT_SOCKET: i32 = android.IDENT_APP;
 
 // The talk, the sound and the connections that only a step moves.
 function busy(s: App): bool {
-  return s.capturing || s.node.capture || s.pressed || s.toggled || s.node.talk_until != 0i64 || s.queue.len() > 0 || s.listener.is_some() || s.stream.is_some() || s.asking.is_some();
+  s.capturing || s.node.capture || s.pressed || s.toggled || s.node.talk_until != 0i64 || s.queue.len() > 0 || s.listener.is_some() || s.stream.is_some() || s.asking.is_some()
 }
 
 function wait_ms(s: App): i32 {
-  return pace.wait(s.watched, busy(s), s.node.heard_at, now_ms());
+  pace.wait(s.watched, busy(s), s.node.heard_at, now_ms())
 }
 
 // The looper takes a descriptor only on the loop thread, so the first step
@@ -360,7 +360,7 @@ function watch_socket(own s: App): App {
   let Some(sock) = s.sock else {
     return s;
   };
-  return App { ...s, watched: android.watch(sock.fd, IDENT_SOCKET) };
+  App { ...s, watched: android.watch(sock.fd, IDENT_SOCKET) }
 }
 
 function step(own s: App, e: android.Event): App {
@@ -368,7 +368,7 @@ function step(own s: App, e: android.Event): App {
     return destroyed(s);
   }
   let t: App = event(watch_socket(s), e);
-  return draw(pump(t, now_ms()));
+  draw(pump(t, now_ms()))
 }
 
 function event(own s: App, e: android.Event): App {
@@ -473,7 +473,7 @@ function discover(own s: App): App {
     log.info("walkie: looking for Wi-Fi Direct peers " + started.to_string());
     return App { ...s, discovery: direct.discovery(started) };
   }
-  return s;
+  s
 }
 
 function ungrouped(own s: App): App {
@@ -484,7 +484,7 @@ function ungrouped(own s: App): App {
   if let Some(st) = s.stream {
     n = node.transport_lost(n, st.peer, now_ms());
   }
-  return App { ...s, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" };
+  App { ...s, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" }
 }
 
 function grouped(own s: App, g: p2p.Group): App {
@@ -557,7 +557,7 @@ function peer_at(s: App, w: i32, h: i32, x: f32, y: f32): i32 {
       return s.peer_start + k;
     }
   }
-  return -1;
+  -1
 }
 
 // Invites peer `k`. Android asks the other user to accept.
@@ -571,7 +571,7 @@ function invite(own s: App, k: i32): App {
   let requested: bool = p2p.connect(s.ctx, p, peer.address);
   let notice = ui.invitation_notice(peer.name, requested);
   log.info("walkie: " + notice);
-  return App { ...s, node: node.noticed(s.node, notice), drawn: "" };
+  App { ...s, node: node.noticed(s.node, notice), drawn: "" }
 }
 
 // Asks for the microphone once the activity is in front. With the
@@ -592,7 +592,7 @@ function resumed(own s: App): App {
     awake = Some(service.stay_awake(s.ctx, "fern:walkie"));
     log.info("walkie: awake with the screen off");
   }
-  return start_direct(App { ...s, asked: true, serving: serving, awake: awake, drawn: "" });
+  start_direct(App { ...s, asked: true, serving: serving, awake: awake, drawn: "" })
 }
 
 // The keys type the name of the server while its keyboard shows. The back
@@ -613,7 +613,7 @@ function key(own s: App, code: i32, action: i32): App {
     android.to_background(s.ctx);
     log.info("walkie: to the background");
   }
-  return s;
+  s
 }
 
 // The activity is not valid after Destroy, so the service stops first.
@@ -630,7 +630,7 @@ function destroyed(own s: App): App {
   if let Some(f) = s.audio_focus {
     focus.close(s.ctx, f);
   }
-  return App { ...s, serving: false, p2p: None, awake: None, audio_focus: None, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None };
+  App { ...s, serving: false, p2p: None, awake: None, audio_focus: None, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None }
 }
 
 // A call or another app took the audio focus: the transmission stops. A
@@ -645,7 +645,7 @@ function focus_event(own s: App, e: android.Event): App {
       return App { ...s, node: node.mic_lost(s.node, "a call or another app took the audio", now_ms()) };
     }
   }
-  return s;
+  s
 }
 
 function focus_name(c: focus.Change): string {
@@ -666,7 +666,7 @@ function focus_name(c: focus.Change): string {
 function leave(own s: App): App {
   let n: node.Node = node.leave(s.node, now_ms());
   android.finish(s.ctx);
-  return App { ...s, node: n };
+  App { ...s, node: n }
 }
 
 function size(s: App): (i32, i32) {
@@ -674,7 +674,7 @@ function size(s: App): (i32, i32) {
     return (0, 0);
   }
   let w: android.Window = android.Window { ptr: s.window };
-  return (w.width(), w.height());
+  (w.width(), w.height())
 }
 
 function touch(own s: App, action: i32, x: f32, y: f32): App {
@@ -705,13 +705,13 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
     },
     _ => {}
   }
-  return talk_touch(s, w, h, action, x, y);
+  talk_touch(s, w, h, action, x, y)
 }
 
 // True while the keyboard of the server, the settings screen or the keypad
 // shows.
 function overlay(s: App): bool {
-  return s.host_edit.is_some() || s.menu || s.entering.is_some();
+  s.host_edit.is_some() || s.menu || s.entering.is_some()
 }
 
 // A touch on the keyboard of the server, the settings screen or the keypad.
@@ -724,13 +724,13 @@ function overlay_touch(own s: App, w: i32, h: i32, x: f32, y: f32, down: bool): 
       return keypad_touch(s, w, h, x, y, down, code);
     }
   }
-  return menu_touch(s, w, h, x, y, down);
+  menu_touch(s, w, h, x, y, down)
 }
 
 // The room buttons show while the phone searches, with no room yet, when the
 // mode uses rooms.
 function room_buttons(s: App): bool {
-  return modes.uses_rooms(s.mode, server_of(s)) && s.room.is_none() && s.asking.is_none() && s.entering.is_none();
+  modes.uses_rooms(s.mode, server_of(s)) && s.room.is_none() && s.asking.is_none() && s.entering.is_none()
 }
 
 // The settings button shows while the phone searches, before a room.
@@ -738,7 +738,7 @@ function mode_button_shows(s: App): bool {
   if let lan.Searching = s.node.link.phase {
     return s.room.is_none() && s.entering.is_none();
   }
-  return false;
+  false
 }
 
 // A row of the settings screen chooses its mode, the card of the server opens
@@ -761,7 +761,7 @@ function menu_touch(own s: App, w: i32, h: i32, x: f32, y: f32, down: bool): App
   if k < 0 || !modes.available(modes.at(k), server_of(s)) {
     return s;
   }
-  return choose(s, modes.at(k));
+  choose(s, modes.at(k))
 }
 
 // A key of the keyboard of the server, CANCEL, SAVE, or the button that opens
@@ -786,7 +786,7 @@ function host_touch(own s: App, w: i32, h: i32, x: f32, y: f32, down: bool, name
   if k < 0 {
     return s;
   }
-  return host_typed(s, screen.host_typed(name, k));
+  host_typed(s, screen.host_typed(name, k))
 }
 
 // A key of the keyboard of the phone: a letter, a digit, "." or "-" types,
@@ -806,19 +806,19 @@ function host_key(own s: App, code: i32, action: i32, name: string): App {
   if k < 0 {
     return s;
   }
-  return host_typed(s, screen.host_typed(name, k));
+  host_typed(s, screen.host_typed(name, k))
 }
 
 // A key changed the name, so the field of the phone keyboard gets it too.
 function host_typed(own s: App, name: string): App {
   keyboard.set_text(s.ctx, name);
-  return App { ...s, host_edit: Some(name), drawn: "" };
+  App { ...s, host_edit: Some(name), drawn: "" }
 }
 
 // Closes the keyboard of the server, and the keyboard of the phone.
 function close_host(own s: App): App {
   keyboard.hide(s.ctx);
-  return App { ...s, host_edit: None, drawn: "" };
+  App { ...s, host_edit: None, drawn: "" }
 }
 
 function save_host(own s: App, name: string): App {
@@ -837,7 +837,7 @@ function save_host(own s: App, name: string): App {
   if modes.available(t.mode, server_of(t)) {
     return t;
   }
-  return choose(t, modes.Automatic);
+  choose(t, modes.Automatic)
 }
 
 // Starts the search again in mode `m`. Wi-Fi Direct stops when `m` does not
@@ -848,7 +848,7 @@ function choose(own s: App, m: modes.Mode): App {
   }
   save_mode(s.dir, m);
   log.info("walkie: mode " + modes.name(m));
-  return start_direct(restart(drop_direct(App { ...s, mode: m, menu: false })));
+  start_direct(restart(drop_direct(App { ...s, mode: m, menu: false })))
 }
 
 // Stops Wi-Fi Direct when the mode does not use it.
@@ -859,7 +859,7 @@ function drop_direct(own s: App): App {
   if let Some(p) = s.p2p {
     p2p.stop(s.ctx, p);
   }
-  return App { ...s, p2p: None, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None };
+  App { ...s, p2p: None, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None }
 }
 
 function search_touch(own s: App, w: i32, h: i32, action: i32, x: f32, y: f32): App {
@@ -872,7 +872,7 @@ function search_touch(own s: App, w: i32, h: i32, action: i32, x: f32, y: f32): 
   if screen.contains(screen.join_button(w, h), x, y) {
     return App { ...s, entering: Some(""), drawn: "" };
   }
-  return talk_touch(s, w, h, action, x, y);
+  talk_touch(s, w, h, action, x, y)
 }
 
 // A key of the keypad, CANCEL, or JOIN when the code is whole.
@@ -890,7 +890,7 @@ function keypad_touch(own s: App, w: i32, h: i32, x: f32, y: f32, down: bool, co
   if k < 0 {
     return s;
   }
-  return App { ...s, entering: Some(screen.typed(code, k)), drawn: "" };
+  App { ...s, entering: Some(screen.typed(code, k)), drawn: "" }
 }
 
 // Asks the server for a room with `line`. The pump steps the request, and
@@ -901,7 +901,7 @@ function enter_room(own s: App, line: string, code: string): App {
     return App { ...s, node: node.noticed(s.node, "no room: this phone has no trusted certificates"), drawn: "" };
   };
   let q: internet.Request = internet.request(host, rooms.PORT, line, code, roots, now_ms());
-  return App { ...s, asking: Some(q), node: node.noticed(s.node, "asking the server " + host), drawn: "" };
+  App { ...s, asking: Some(q), node: node.noticed(s.node, "asking the server " + host), drawn: "" }
 }
 
 // A request from the previous search or server must not join a room later.
@@ -909,7 +909,7 @@ function cancel_request(own s: App): App {
   if let Some(q) = s.asking {
     internet.cancel(q);
   }
-  return App { ...s, asking: None };
+  App { ...s, asking: None }
 }
 
 // One step of the request for a room, which waits for nothing.
@@ -917,7 +917,7 @@ function ask(s: App, now: i64): App {
   let Some(q) = s.asking else {
     return s;
   };
-  return asked(App { ...s, asking: None }, internet.step(q, now));
+  asked(App { ...s, asking: None }, internet.step(q, now))
 }
 
 // The app after a step of its request: the request again, or the room.
@@ -950,7 +950,7 @@ function verify_touch(own s: App, w: i32, h: i32, x: f32, y: f32, down: bool): A
   if down && screen.contains(screen.differ_button(w, h), x, y) {
     return App { ...s, node: node.reject(s.node, now) };
   }
-  return s;
+  s
 }
 
 // The talk button: hold to talk, tap to search again after the end, or tap
@@ -967,7 +967,7 @@ function talk_touch(own s: App, w: i32, h: i32, action: i32, x: f32, y: f32): Ap
   if (action == 1 || action == 3) && s.pressed {
     return App { ...s, pressed: false, toggled: false, node: node.release(s.node, now) };
   }
-  return s;
+  s
 }
 
 // A talk from the notification stops by itself after this time, so a tap
@@ -981,7 +981,7 @@ function toggle_talk(own s: App): App {
   if s.pressed {
     return App { ...s, pressed: false, toggled: false, node: node.release(s.node, now) };
   }
-  return App { ...s, pressed: true, toggled: true, node: node.press_for(s.node, now, NOTICE_TALK_MS) };
+  App { ...s, pressed: true, toggled: true, node: node.press_for(s.node, now, NOTICE_TALK_MS) }
 }
 
 // Shows the talk state in the notification when it changed.
@@ -990,14 +990,14 @@ function sync_notice(s: App): App {
     return s;
   }
   service.update(s.ctx, SERVICE, notice(s.pressed));
-  return App { ...s, noticed: s.pressed };
+  App { ...s, noticed: s.pressed }
 }
 
 function waiting_in_room(s: App): bool {
   if let lan.Searching = s.node.link.phase {
     return s.room.is_some();
   }
-  return false;
+  false
 }
 
 // The words of the talk button.
@@ -1005,13 +1005,13 @@ function talk_label(s: App, now: i64): string {
   if waiting_in_room(s) {
     return "TAP TO LEAVE ROOM";
   }
-  return node.button(s.node, now);
+  node.button(s.node, now)
 }
 
 function restart(own s: App): App {
   s = cancel_request(s);
   node.close(s.node);
-  return App { ...s, node: fresh_node("", s.id_seed, s.pins, s.group_role), pressed: false, drawn: "", room: None, entering: None };
+  App { ...s, node: fresh_node("", s.id_seed, s.pins, s.group_role), pressed: false, drawn: "", room: None, entering: None }
 }
 
 // The network, the timers and the microphone, after each event.
@@ -1022,7 +1022,7 @@ function pump(own s: App, now: i64): App {
     t = App { ...t, pressed: false, toggled: false };
   }
   t = speak(sync_mic(rerouted(t, now), now));
-  return sync_notice(save_pins(rejoin(flush(route(t)), now)));
+  sync_notice(save_pins(rejoin(flush(route(t)), now)))
 }
 
 // The control stream of a Wi-Fi Direct group: the owner accepts the client,
@@ -1045,7 +1045,7 @@ function streamed(own s: App, now: i64): App {
   }
   log.info("walkie: the control stream to " + st.peer.to_string() + " closed");
   n = node.transport_lost(n, st.peer, now);
-  return App { ...t, node: n, stream: tcp.close_option(t.stream), dial_at: now + 1000i64 };
+  App { ...t, node: n, stream: tcp.close_option(t.stream), dial_at: now + 1000i64 }
 }
 
 function accepted(own s: App): App {
@@ -1057,7 +1057,7 @@ function accepted(own s: App): App {
   };
   log.info("walkie: control stream from " + st.peer.to_string());
   let old: Option[tcp.Stream] = tcp.close_option(s.stream);
-  return App { ...s, stream: Some(st) };
+  App { ...s, stream: Some(st) }
 }
 
 function dialled(own s: App, now: i64): App {
@@ -1067,7 +1067,7 @@ function dialled(own s: App, now: i64): App {
   let Some(ip) = s.owner_ip else {
     return s;
   };
-  return App { ...s, stream: tcp.dial(ip, lan.PORT), dial_at: now + 1000i64 };
+  App { ...s, stream: tcp.dial(ip, lan.PORT), dial_at: now + 1000i64 }
 }
 
 // The key exchange, the control frames and the proofs go over the control
@@ -1088,7 +1088,7 @@ function route(own s: App): App {
       keep = keep.append(d);
     }
   }
-  return App { ...s, node: node.Node { ...s.node, out: keep }, stream: tcp.send_all(s.stream, sent) };
+  App { ...s, node: node.Node { ...s.node, out: keep }, stream: tcp.send_all(s.stream, sent) }
 }
 
 // In a room, a lost transport starts a new key exchange through the relay,
@@ -1102,7 +1102,7 @@ function rejoin(own s: App, now: i64): App {
   }
   log.info("walkie: reconnecting in the room");
   let n: node.Node = node.resume(s.node, node_id(), rand.bytes(node.SEED_BYTES), now);
-  return App { ...s, node: node.in_room(n, r.lead, node_id(), now), pressed: false, drawn: "" };
+  App { ...s, node: node.in_room(n, r.lead, node_id(), now), pressed: false, drawn: "" }
 }
 
 function receive_all(own s: App, now: i64): App {
@@ -1131,7 +1131,7 @@ function receive_all(own s: App, now: i64): App {
       }
     }
   }
-  return App { ...s, node: n };
+  App { ...s, node: n }
 }
 
 // A headset that connects or goes away disconnects each stream. A new
@@ -1158,7 +1158,7 @@ function rerouted(own s: App, now: i64): App {
     return App { ...t, mic: mic, capturing: false, node: node.mic_lost(t.node, "the microphone did not start", now) };
   }
   log.info("walkie: new microphone, rate " + mic.rate.to_string());
-  return App { ...t, mic: mic, up: pcm.resampler(mic.rate, voice.RATE) };
+  App { ...t, mic: mic, up: pcm.resampler(mic.rate, voice.RATE) }
 }
 
 // Starts or stops the microphone as the node asks.
@@ -1189,7 +1189,7 @@ function sync_mic(own s: App, now: i64): App {
     return App { ...s, mic: mic, node: node.mic_lost(s.node, "the microphone did not start", now) };
   }
   log.info("walkie: microphone rate " + mic.rate.to_string());
-  return App { ...s, mic: mic, capturing: true, up: pcm.resampler(mic.rate, voice.RATE) };
+  App { ...s, mic: mic, capturing: true, up: pcm.resampler(mic.rate, voice.RATE) }
 }
 
 function release_focus(s: App): () {
@@ -1205,7 +1205,7 @@ function speak(own s: App): App {
   }
   let (up, wire) = pcm.resample(s.up, s.mic.read(s.mic.rate / 10, 0));
   let (agc, loud) = pcm.amplify(s.agc, wire);
-  return App { ...s, up: up, agc: agc, node: node.voice(s.node, loud) };
+  App { ...s, up: up, agc: agc, node: node.voice(s.node, loud) }
 }
 
 // The datagrams of the node: in a room each one goes to the relay, and
@@ -1243,7 +1243,7 @@ function flush(own s: App): App {
   for l in n.logs {
     log.info("walkie: " + l);
   }
-  return App { ...s, down: down, queue: queue, node: node.drained(n) };
+  App { ...s, down: down, queue: queue, node: node.drained(n) }
 }
 
 // A beacon goes to each address on each walkie port.
@@ -1261,7 +1261,7 @@ function peer_key(s: App): string {
   for p in direct.page(s.peers, s.peer_start) {
     out = out + p.name + p.status.to_string() + ";";
   }
-  return out;
+  out
 }
 
 // The screen as `ui` draws it.
@@ -1282,21 +1282,21 @@ function view(s: App, label: string): ui.View {
   for p in direct.page(s.peers, s.peer_start) {
     peers = peers.append(ui.Peer { name: p.name, invited: direct.invited(p) });
   }
-  return ui.View { title: title(s), status: status_text(s), notice: n.notice, label: label, code: code, searching: searching, peers: peers, more_peers: direct.paged(s.peers.len()), room_buttons: room_buttons(s), typing: s.entering, mode_label: mode_label(s), menu: menu_of(s), available: available_modes(s), server: server_label(s), editing: s.host_edit, known: s.node.pins.len() > 0 };
+  ui.View { title: title(s), status: status_text(s), notice: n.notice, label: label, code: code, searching: searching, peers: peers, more_peers: direct.paged(s.peers.len()), room_buttons: room_buttons(s), typing: s.entering, mode_label: mode_label(s), menu: menu_of(s), available: available_modes(s), server: server_label(s), editing: s.host_edit, known: s.node.pins.len() > 0 }
 }
 
 function mode_label(s: App): string {
   if mode_button_shows(s) {
     return "MODE: " + modes.short_name(s.mode);
   }
-  return "";
+  ""
 }
 
 function menu_of(s: App): Option[i32] {
   if s.menu {
     return Some(modes.index(s.mode));
   }
-  return None;
+  None
 }
 
 function available_modes(s: App): bool[] {
@@ -1304,7 +1304,7 @@ function available_modes(s: App): bool[] {
   for m in modes.all() {
     out = out.append(modes.available(m, server_of(s)));
   }
-  return out;
+  out
 }
 
 // The server on its card of the settings screen.
@@ -1315,7 +1315,7 @@ function server_label(s: App): string {
   if server_host.SERVER_HOST.len() > 0 {
     return server_host.SERVER_HOST + " (built in)";
   }
-  return "none: tap to type one";
+  "none: tap to type one"
 }
 
 // In a room, the phone waits for the other phone there, not on this Wi-Fi.
@@ -1330,7 +1330,7 @@ function status_text(s: App): string {
   if let lan.Searching = s.node.link.phase {
     return searching_text(s);
   }
-  return node.status(s.node);
+  node.status(s.node)
 }
 
 function searching_text(s: App): string {
@@ -1367,7 +1367,7 @@ function draw(s: App): App {
   }
   ui.render(f, view(s, label));
   android.post(f);
-  return App { ...s, drawn: key };
+  App { ...s, drawn: key }
 }
 
 function title(s: App): string {
@@ -1380,7 +1380,7 @@ function title(s: App): string {
   if let Some(r) = s.room {
     return "WALKIE  " + r.code;
   }
-  return "WALKIE";
+  "WALKIE"
 }
 
 // The room and the typed code as they show, so that a change draws again.
@@ -1392,5 +1392,5 @@ function room_key(s: App): string {
   if let Some(code) = s.entering {
     out = out + "/" + code;
   }
-  return out;
+  out
 }

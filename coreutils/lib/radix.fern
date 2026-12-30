@@ -1,5 +1,5 @@
 pub function threshold(): i32 {
-  return 16384;
+  16384
 }
 
 pub function bytes_word(text: string, lo: i32, hi: i32): i64 {
@@ -16,7 +16,7 @@ pub function bytes_word(text: string, lo: i32, hi: i32): i64 {
     w = w << 8 as i64 | x as i64;
     b += 1;
   }
-  return w;
+  w
 }
 
 pub function bytes_word_bytes(text: u8[], lo: i32, hi: i32): i64 {
@@ -33,7 +33,7 @@ pub function bytes_word_bytes(text: u8[], lo: i32, hi: i32): i64 {
     w = w << 8 as i64 | x as i64;
     b += 1;
   }
-  return w;
+  w
 }
 
 pub function by_word(own idx: i64[], words: i64[], n: i32, signed: bool, rev: bool): i64[] {
@@ -100,5 +100,5 @@ pub function by_word(own idx: i64[], words: i64[], n: i32, signed: bool, rev: bo
     }
     shift += 16;
   }
-  return idx;
+  idx
 }

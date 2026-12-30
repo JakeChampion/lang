@@ -36,5 +36,5 @@ function __fern_udp_bind(addr: i32[], port: i32): i32 {
     __syscall3(3, fd as i64, 0, 0);
     return r;
   }
-  return fd;
+  fd
 }

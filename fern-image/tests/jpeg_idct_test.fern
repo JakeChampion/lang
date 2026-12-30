@@ -3,7 +3,7 @@ import "std/f64";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function coefficients(dc: i32): i32[] {
@@ -11,7 +11,7 @@ function coefficients(dc: i32): i32[] {
   for i in 0..64 {
     out = out.append(if i == 0 { dc } else { 0 });
   }
-  return out;
+  out
 }
 
 function quantizers(value: u8): u8[] {
@@ -19,7 +19,7 @@ function quantizers(value: u8): u8[] {
   for i in 0..64 {
     out = out.append(value);
   }
-  return out;
+  out
 }
 
 function uniform(value: f64): f64[] {
@@ -27,11 +27,11 @@ function uniform(value: f64): f64[] {
   for i in 0..64 {
     out = out.append(value);
   }
-  return out;
+  out
 }
 
 function close(a: f64, b: f64): bool {
-  return (a - b).abs() <= 0.000000000001;
+  (a - b).abs() <= 0.000000000001
 }
 
 function sample_transitions(): test.TestOutcome {
@@ -48,7 +48,7 @@ function sample_transitions(): test.TestOutcome {
       return test.fail("rounding at adjacent binary64 values");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function dc_and_rounding(): test.TestOutcome {
@@ -96,7 +96,7 @@ function dc_and_rounding(): test.TestOutcome {
       return test.fail("finite clipping before conversion");
     }
   }
-  return test.assert_true(a[0] == 128 && b[0] == 129 && c[0] == 128);
+  test.assert_true(a[0] == 128 && b[0] == 129 && c[0] == 128)
 }
 
 function natural_and_zigzag(): test.TestOutcome {
@@ -133,7 +133,7 @@ function natural_and_zigzag(): test.TestOutcome {
       return test.fail("signed coefficient");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid_inputs(): test.TestOutcome {
@@ -189,7 +189,7 @@ function invalid_inputs(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership_windows(): test.TestOutcome {
@@ -220,7 +220,7 @@ function ownership_windows(): test.TestOutcome {
     return test.fail("owned samples");
   };
   let changed_pixels = pixels.with(0, 77);
-  return test.assert_true(pixels[0] == 129 && changed_pixels[0] == 77 && close(first[0], 1.0));
+  test.assert_true(pixels[0] == 129 && changed_pixels[0] == 77 && close(first[0], 1.0))
 }
 
 function cancellation(): test.TestOutcome {
@@ -229,7 +229,7 @@ function cancellation(): test.TestOutcome {
     let count = cell_new(0);
     match idct.reconstruct(c, q, (): bool => {
       count.set(count.get() + 1);
-      return false;
+      false
     }) {
       Ok(_) => {},
       Err(_) => {
@@ -244,7 +244,7 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       match idct.reconstruct(c, q, (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       }) {
         Err(idct.Cancelled) => {},
         _ => {
@@ -253,7 +253,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -264,5 +264,5 @@ function main(): i32 {
   t = t.it("shapes, numeric domain, quantizers, and nonfinite samples", invalid_inputs);
   t = t.it("borrowed windows and owned transform outputs", ownership_windows);
   t = t.it("every cooperative cancellation poll releases state", cancellation);
-  return t.finish();
+  t.finish()
 }

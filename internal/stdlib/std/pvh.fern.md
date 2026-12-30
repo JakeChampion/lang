@@ -80,11 +80,11 @@ impl error.Error for PvhError {}
 impl cmp.Display for PvhError {}
 
 pub function (e: PvhError) message(): string {
-  return "PVH start info: " + e.reason + " at byte " + e.offset.to_string();
+  "PVH start info: " + e.reason + " at byte " + e.offset.to_string()
 }
 
 pub function (e: PvhError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // The bytes to copy from the start info address: the size of version 1.
@@ -114,7 +114,7 @@ pub struct StartInfo {
 pub struct MemoryRegion { address: u64, size: u64, kind: u32 }
 
 pub function (r: MemoryRegion) is_ram(): bool {
-  return r.kind == RAM;
+  r.kind == RAM
 }
 
 // One boot module, such as an initrd.
@@ -131,14 +131,14 @@ function u32_at(b: [u8], at: i32): Result[u32, PvhError] {
   let Ok(v) = binary.read_u32_le(b, at) else {
     return Err(PvhError { offset: at, reason: "the bytes end inside a field" });
   };
-  return Ok(v);
+  Ok(v)
 }
 
 function u64_at(b: [u8], at: i32): Result[u64, PvhError] {
   let Ok(v) = binary.read_u64_le(b, at) else {
     return Err(PvhError { offset: at, reason: "the bytes end inside a field" });
   };
-  return Ok(v);
+  Ok(v)
 }
 
 // Reads the start info that starts at byte 0 of `b`.
@@ -160,7 +160,7 @@ pub function parse(b: [u8]): Result[StartInfo, PvhError] {
   if version == 0 as u32 {
     return Ok(info);
   }
-  return Ok(StartInfo { ...info, memmap_address: u64_at(b, 40)?, memmap_entries: u32_at(b, 48)? });
+  Ok(StartInfo { ...info, memmap_address: u64_at(b, 40)?, memmap_entries: u32_at(b, 48)? })
 }
 ```
 
@@ -178,7 +178,7 @@ pub function parse_memmap(b: [u8], entries: u32): Result[MemoryRegion[], PvhErro
     let at = i * MEMMAP_ENTRY_BYTES;
     out = out.append(MemoryRegion { address: u64_at(b, at)?, size: u64_at(b, at + 8)?, kind: u32_at(b, at + 16)? });
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -198,7 +198,7 @@ pub function parse_modules(b: u8[], entries: u32): Result[Module[], PvhError] {
     let at = i * MODULE_ENTRY_BYTES;
     out = out.append(Module { address: u64_at(b, at)?, size: u64_at(b, at + 8)?, cmdline_address: u64_at(b, at + 16)? });
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -218,6 +218,6 @@ pub function command_line(b: [u8]): Result[string, PvhError] {
     }
     text = text.append(x);
   }
-  return Err(PvhError { offset: b.len(), reason: "the command line has no NUL" });
+  Err(PvhError { offset: b.len(), reason: "the command line has no NUL" })
 }
 ```

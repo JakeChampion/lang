@@ -29,7 +29,7 @@ pub const OLDEST: i32 = 110;
 pub struct Set { all: string[][], names: string[][] }
 
 function listed(group: i32): string[] {
-  return match group {
+  match group {
     0 => emoji_list.FACES,
     1 => emoji_list.PEOPLE,
     2 => emoji_list.NATURE,
@@ -38,7 +38,7 @@ function listed(group: i32): string[] {
     5 => emoji_list.THINGS,
     6 => emoji_list.SYMBOLS,
     _ => emoji_list.FLAGS,
-  };
+  }
 }
 
 // The emoji of Unicode up to the version `newest`, which is times 10.
@@ -58,7 +58,7 @@ pub function set(newest: i32): Set {
     all = all.append(found);
     names = names.append(called);
   }
-  return Set { all: all, names: names };
+  Set { all: all, names: names }
 }
 
 // The newest version, times 10, that the font of a phone has. `draws` tells
@@ -72,12 +72,12 @@ pub function newest(draws: (string) => bool): i32 {
     }
     out = version;
   }
-  return out;
+  out
 }
 
 // The number of pages of the group `group`.
 pub function (s: Set) pages(group: i32): i32 {
-  return ((s.all[group].len() + PAGE - 1) / PAGE).max(1);
+  ((s.all[group].len() + PAGE - 1) / PAGE).max(1)
 }
 
 // The index of the first page of the group `group`. Page 0 has the emoji
@@ -87,7 +87,7 @@ pub function (s: Set) first(group: i32): i32 {
   for g in 0..group {
     out += s.pages(g);
   }
-  return out;
+  out
 }
 
 // The group of the page `page`, and the index of the page in the group.
@@ -99,14 +99,14 @@ pub function (s: Set) place(page: i32): (i32, i32) {
     }
     at -= s.pages(g);
   }
-  return (GROUPS - 1, s.pages(GROUPS - 1) - 1);
+  (GROUPS - 1, s.pages(GROUPS - 1) - 1)
 }
 
 // The emoji of the page `page`.
 pub function (s: Set) shown(page: i32): string[] {
   let (group, at) = s.place(page);
   let all = s.all[group];
-  return all.slice((at * PAGE).min(all.len()), (at * PAGE + PAGE).min(all.len()));
+  all.slice((at * PAGE).min(all.len()), (at * PAGE + PAGE).min(all.len()))
 }
 
 // The characters of a person. Each one in a sequence takes the skin tone.
@@ -140,7 +140,7 @@ function toned(e: string, tone: string): string {
       out += one;
     }
   }
-  return out;
+  out
 }
 
 // `e` and its five skin tones, from light to dark, or nothing when the
@@ -153,7 +153,7 @@ pub function tones(e: string): string[] {
   for t in TONES {
     out = out.append(toned(e, t));
   }
-  return out;
+  out
 }
 
 // True when each word of `wanted` starts a word of the names `name`.
@@ -163,7 +163,7 @@ function named(name: string, wanted: string[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The emoji whose names have each word of `query`, `most` at most. A
@@ -199,7 +199,7 @@ pub function (s: Set) search(query: string, most: i32): string[] {
     }
   }
   let all = exact.concat(first).concat(others);
-  return all.slice(0, all.len().min(most));
+  all.slice(0, all.len().min(most))
 }
 
 // `recent` with the emoji `e` first, one time, and PAGE emoji at most.
@@ -210,7 +210,7 @@ pub function used(recent: string[], e: string): string[] {
       out = out.append(r);
     }
   }
-  return out;
+  out
 }
 
 // Whether the font `index` of the file `bytes` gives a picture for the
@@ -224,7 +224,7 @@ pub function picture(bytes: u8[], index: i32, cp: i32): string {
   if g == 0 {
     return "NO GLYPH";
   }
-  return if f.render_color(g, 64.0, 0.0, 0).width > 0 { "DRAWS" } else { "NO PICTURE" };
+  if f.render_color(g, 64.0, 0.0, 0).width > 0 { "DRAWS" } else { "NO PICTURE" }
 }
 
 // How the font file `bytes` holds its emoji: "COLR" for layers of
@@ -256,5 +256,5 @@ pub function font_kind(bytes: u8[]): string {
       kind = "SVG";
     }
   }
-  return kind;
+  kind
 }

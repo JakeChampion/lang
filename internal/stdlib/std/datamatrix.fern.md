@@ -135,16 +135,16 @@ impl error.Error for DataMatrixError {}
 impl cmp.Display for DataMatrixError {}
 
 pub function (e: DataMatrixError) message(): string {
-  return match e {
+  match e {
     TooLong(n) => "no symbol holds " + n.to_string() + " bytes",
     BadSize => "not the size of a Data Matrix symbol",
     Damaged => "too many errors",
     BadData => "data that the standard does not permit",
-  };
+  }
 }
 
 pub function (e: DataMatrixError) to_string(): string {
-  return "datamatrix: " + e.message();
+  "datamatrix: " + e.message()
 }
 
 // The data of all the parts.
@@ -155,14 +155,14 @@ pub function (r: Reading) bytes(): u8[] {
       out = out.append(b);
     }
   }
-  return out;
+  out
 }
 
 pub function (c: Code) dark(x: i32, y: i32): bool {
   if x < 0 || y < 0 || x >= c.cols || y >= c.rows {
     return false;
   }
-  return c.modules[y * c.cols + x];
+  c.modules[y * c.cols + x]
 }
 ```
 
@@ -207,23 +207,23 @@ function size_of(rows: i32, cols: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The rows and the columns of all the data modules of entry `k`.
 function data_rows(k: i32): i32 {
-  return ROWS[k] / (REGION_ROWS[k] + 2) * REGION_ROWS[k];
+  ROWS[k] / (REGION_ROWS[k] + 2) * REGION_ROWS[k]
 }
 
 function data_cols(k: i32): i32 {
-  return COLS[k] / (REGION_COLS[k] + 2) * REGION_COLS[k];
+  COLS[k] / (REGION_COLS[k] + 2) * REGION_COLS[k]
 }
 
 // The place in the symbol of the data module at (`col`, `row`) of entry `k`.
 function symbol_at(k: i32, col: i32, row: i32): i32 {
   let x = col + 1 + 2 * (col / REGION_COLS[k]);
   let y = row + 1 + 2 * (row / REGION_ROWS[k]);
-  return y * COLS[k] + x;
+  y * COLS[k] + x
 }
 
 // A size of symbol: its rows and columns of modules, the rows and columns
@@ -237,7 +237,7 @@ pub function sizes(): Size[] {
   for k in 0..ROWS.len() {
     out = out.append(Size { rows: ROWS[k], cols: COLS[k], region_rows: REGION_ROWS[k], region_cols: REGION_COLS[k], data: DATA[k] });
   }
-  return out;
+  out
 }
 ```
 
@@ -286,7 +286,7 @@ function utah(own a: i32[], nrow: i32, ncol: i32, row: i32, col: i32, chr: i32):
     }
     a = a.with(r * ncol + c, chr * 8 + bit);
   }
-  return a;
+  a
 }
 
 // `a` with the 8 modules of corner shape `which` of codeword `chr`.
@@ -298,7 +298,7 @@ function corner(own a: i32[], nrow: i32, ncol: i32, which: i32, chr: i32): i32[]
     let col = if c < 0 { ncol + c } else { c };
     a = a.with(row * ncol + col, chr * 8 + bit);
   }
-  return a;
+  a
 }
 
 // The corner shape that starts at row `row` of the first column, or -1.
@@ -312,7 +312,7 @@ function left_corner(nrow: i32, ncol: i32, row: i32): i32 {
   if ncol % 4 != 0 {
     return 1;
   }
-  return if ncol % 8 == 4 { 2 } else { -1 };
+  if ncol % 8 == 4 { 2 } else { -1 }
 }
 
 // The corner shape that starts at (`row`, `col`), or -1.
@@ -320,7 +320,7 @@ function corner_at(nrow: i32, ncol: i32, row: i32, col: i32): i32 {
   if col == 0 {
     return left_corner(nrow, ncol, row);
   }
-  return if row == nrow + 4 && col == 2 && ncol % 8 == 0 { 3 } else { -1 };
+  if row == nrow + 4 && col == 2 && ncol % 8 == 0 { 3 } else { -1 }
 }
 
 // The array of the places, the next codeword, and the place of the next
@@ -333,7 +333,7 @@ function (own w: Walk) shape(nrow: i32, ncol: i32): Walk {
   if w.row < 0 || w.row >= nrow || w.col < 0 || w.col >= ncol || w.a[w.row * ncol + w.col] != 0 {
     return w;
   }
-  return Walk { a: utah(w.a, nrow, ncol, w.row, w.col, w.chr), chr: w.chr + 1, row: w.row, col: w.col };
+  Walk { a: utah(w.a, nrow, ncol, w.row, w.col, w.chr), chr: w.chr + 1, row: w.row, col: w.col }
 }
 
 // The walk after one diagonal. `step` is -1 for the diagonal up and to the
@@ -346,7 +346,7 @@ function (own w: Walk) diagonal(nrow: i32, ncol: i32, step: i32): Walk {
     w = Walk { ...w, row: w.row + 2 * step, col: w.col - 2 * step };
     inside = if step < 0 { w.row >= 0 && w.col < ncol } else { w.row < nrow && w.col >= 0 };
   }
-  return w;
+  w
 }
 
 // What each module of a rectangle of `nrow` by `ncol` data modules holds.
@@ -370,7 +370,7 @@ function places(nrow: i32, ncol: i32): i32[] {
     a = a.with(nrow * ncol - 1, FIXED);
     a = a.with(nrow * ncol - ncol - 2, FIXED);
   }
-  return a;
+  a
 }
 
 // The modules of a symbol of entry `k` with its finder lines only.
@@ -392,7 +392,7 @@ function finder_lines(k: i32): bool[] {
       }
     }
   }
-  return m;
+  m
 }
 
 // The symbol of entry `k` with the codewords `words`.
@@ -408,7 +408,7 @@ function symbol(k: i32, words: u8[]): Code {
       m = m.with(symbol_at(k, col, row), dark);
     }
   }
-  return Code { rows: ROWS[k], cols: COLS[k], modules: m };
+  Code { rows: ROWS[k], cols: COLS[k], modules: m }
 }
 
 // The codewords of the modules `m` of a symbol of entry `k`.
@@ -425,7 +425,7 @@ function codewords(k: i32, m: [bool]): i32[] {
       }
     }
   }
-  return words;
+  words
 }
 ```
 
@@ -440,7 +440,7 @@ Some encoders give the first check symbol of that symbol to block 0. The reader 
 // The data codewords of block `b` of entry `k`.
 function block_len(k: i32, b: i32): i32 {
   let blocks = BLOCKS[k];
-  return DATA[k] / blocks + (if b < DATA[k] % blocks { 1 } else { 0 });
+  DATA[k] / blocks + (if b < DATA[k] % blocks { 1 } else { 0 })
 }
 
 // The block that has check symbol `i` of the check symbols of entry `k`.
@@ -449,7 +449,7 @@ function block_len(k: i32, b: i32): i32 {
 function check_block(k: i32, i: i32, standard: bool): i32 {
   let blocks = BLOCKS[k];
   let ahead = if standard { DATA[k] % blocks } else { 0 };
-  return (i % blocks + ahead) % blocks;
+  (i % blocks + ahead) % blocks
 }
 
 // All the codewords of entry `k` for the data codewords `data`.
@@ -474,7 +474,7 @@ function interleave(k: i32, data: u8[]): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The data codewords of the codewords `words` of entry `k`, with each
@@ -505,7 +505,7 @@ function correct(k: i32, words: i32[], standard: bool): Result[(u8[], i32), Data
     }
     changed += good.errors;
   }
-  return Ok((out, changed));
+  Ok((out, changed))
 }
 ```
 
@@ -549,13 +549,13 @@ const ECI_WORD: i32 = 241;
 const UNLATCH: i32 = 254;
 
 function digit(b: u8): bool {
-  return b >= 48u8 && b <= 57u8;
+  b >= 48u8 && b <= 57u8
 }
 
 // The number that disguises the codeword at `position`, which counts from
 // 1, in a sequence of `states` numbers.
 function disguise(position: i32, states: i32): i32 {
-  return 149 * position % states + 1;
+  149 * position % states + 1
 }
 
 // The codewords of `data` in the ASCII encodation.
@@ -577,12 +577,12 @@ function ascii_words(data: [u8]): u8[] {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 // `out` with the value `v` in disguise at the next position.
 function base256_word(own out: u8[], v: i32): u8[] {
-  return out.append(((v + disguise(out.len() + 1, 255)) % 256) as u8);
+  out.append(((v + disguise(out.len() + 1, 255)) % 256) as u8)
 }
 
 // The codewords of `data` in the base 256 encodation.
@@ -598,7 +598,7 @@ function base256_words(data: [u8]): u8[] {
   for b in data {
     out = base256_word(out, b as i32);
   }
-  return out;
+  out
 }
 
 // `words` with the pad codewords that fill `total` codewords.
@@ -610,7 +610,7 @@ function padded(own words: u8[], total: i32): u8[] {
     let v = PAD + disguise(words.len() + 1, 253);
     words = words.append((if v > 254 { v - 254 } else { v }) as u8);
   }
-  return words;
+  words
 }
 ```
 
@@ -633,12 +633,12 @@ function smallest(n: i32, shape: Shape): i32 {
       best = k;
     }
   }
-  return best;
+  best
 }
 
 // The smallest square symbol with the data `data`.
 pub function encode(data: [u8]): Result[Code, DataMatrixError] {
-  return encode_with(data, Square);
+  encode_with(data, Square)
 }
 
 // The smallest symbol of the shape `shape` with the data `data`.
@@ -649,7 +649,7 @@ pub function encode_with(data: [u8], shape: Shape): Result[Code, DataMatrixError
   let base256 = data.len() + (if data.len() < 250 { 2 } else { 3 });
   let words = if data.len() <= 1555 && base256 < ascii.len() { base256_words(data) } else { ascii };
   let made = encode_codewords(words, shape);
-  return if made.is_err() { Err(TooLong(data.len())) } else { made };
+  if made.is_err() { Err(TooLong(data.len())) } else { made }
 }
 
 // The smallest symbol of the shape `shape` with the data codewords `words`,
@@ -664,7 +664,7 @@ pub function encode_codewords(words: [u8], shape: Shape): Result[Code, DataMatri
   for i in 0..words.len() {
     all = all.with(i, words[i]);
   }
-  return Ok(symbol(k, interleave(k, padded(all, DATA[k]))));
+  Ok(symbol(k, interleave(k, padded(all, DATA[k]))))
 }
 ```
 
@@ -699,24 +699,24 @@ struct Stream {
 
 function (own s: Stream) put(v: i32): Stream {
   let b = if s.upper { v + 128 } else { v };
-  return Stream { ...s, bytes: s.bytes.append(b as u8), upper: false };
+  Stream { ...s, bytes: s.bytes.append(b as u8), upper: false }
 }
 
 function (own s: Stream) put_text(text: string): Stream {
   for b in text.as_bytes() {
     s = s.put(b as i32);
   }
-  return s;
+  s
 }
 
 // The parts with the bytes that the stream has now.
 function (s: Stream) flushed(): Part[] {
-  return if s.bytes.len() > 0 { s.parts.append(Part { eci: s.eci, bytes: s.bytes }) } else { s.parts };
+  if s.bytes.len() > 0 { s.parts.append(Part { eci: s.eci, bytes: s.bytes }) } else { s.parts }
 }
 
 // The codeword at `s.at + i`, or -1 after the last codeword.
 function (s: Stream) peek(i: i32): i32 {
-  return if s.at + i < s.words.len() { s.words[s.at + i] as i32 } else { -1 };
+  if s.at + i < s.words.len() { s.words[s.at + i] as i32 } else { -1 }
 }
 
 // The stream after an FNC1 character. In the first position it sets the
@@ -729,7 +729,7 @@ function fnc1(own s: Stream): Stream {
   if s.at - 1 == s.first + 1 {
     return Stream { ...s, fnc1: Application };
   }
-  return s.put(29);
+  s.put(29)
 }
 
 function structured_append(own s: Stream): Result[Stream, DataMatrixError] {
@@ -738,7 +738,7 @@ function structured_append(own s: Stream): Result[Stream, DataMatrixError] {
   }
   let place = s.peek(0);
   let file = s.peek(1) * 256 + s.peek(2);
-  return Ok(Stream { ...s, at: s.at + 3, first: 4, append: Some(Append { index: place >> 4, total: 17 - (place & 15), file: file }) });
+  Ok(Stream { ...s, at: s.at + 3, first: 4, append: Some(Append { index: place >> 4, total: 17 - (place & 15), file: file }) })
 }
 
 // The stream after an ECI codeword: the bytes from here have the
@@ -755,12 +755,12 @@ function eci(own s: Stream): Result[Stream, DataMatrixError] {
   if a < 1 || s.peek(used - 1) < 1 || value > 999999 {
     return Err(BadData);
   }
-  return Ok(Stream { ...s, at: s.at + used, parts: s.flushed(), bytes: [], eci: value });
+  Ok(Stream { ...s, at: s.at + used, parts: s.flushed(), bytes: [], eci: value })
 }
 
 // The stream after the header of macro `number`.
 function macro(own s: Stream, number: string): Stream {
-  return Stream { ...s.put_text("[)>\x1e" + number + "\x1d"), trailer: true };
+  Stream { ...s.put_text("[)>\x1e" + number + "\x1d"), trailer: true }
 }
 
 // The characters of the second set of shifted values, which the C40 and
@@ -775,7 +775,7 @@ function shifted_2(own s: Stream, v: i32): Result[Stream, DataMatrixError] {
   if v == 27 {
     return Ok(fnc1(s));
   }
-  return if v == 30 { Ok(Stream { ...s, upper: true }) } else { Err(BadData) };
+  if v == 30 { Ok(Stream { ...s, upper: true }) } else { Err(BadData) }
 }
 
 // The stream after a value of a shifted set. `text` selects the Text
@@ -792,7 +792,7 @@ function shifted(own s: Stream, set: i32, v: i32, text: bool): Result[Stream, Da
   }
   // The third set of the Text encodation has the capital letters in the
   // place of the small letters.
-  return Ok(s.put(if text && v >= 1 && v <= 26 { v + 64 } else { v + 96 }));
+  Ok(s.put(if text && v >= 1 && v <= 26 { v + 64 } else { v + 96 }))
 }
 
 // The stream after a value of the basic set, and the set that a shift
@@ -807,13 +807,13 @@ function basic(own s: Stream, v: i32, text: bool): (Stream, i32) {
   if v < 14 {
     return (s.put(v + 44), 0);
   }
-  return (s.put(v + (if text { 83 } else { 51 })), 0);
+  (s.put(v + (if text { 83 } else { 51 })), 0)
 }
 
 // The three values of the two codewords `a` and `b`.
 function triple(a: i32, b: i32): i32[] {
   let v = a * 256 + b - 1;
-  return [v / 1600, v / 40 % 40, v % 40];
+  [v / 1600, v / 40 % 40, v % 40]
 }
 
 // The stream after the codewords of the C40 encodation, or of the Text
@@ -841,7 +841,7 @@ function c40(own s: Stream, text: bool): Result[Stream, DataMatrixError] {
       }
     }
   }
-  return Ok(s);
+  Ok(s)
 }
 
 // The characters of the values 0 to 3 of the X12 encodation.
@@ -862,7 +862,7 @@ function x12(own s: Stream): Result[Stream, DataMatrixError] {
       s = s.put(if v < 4 { X12_FIRST.as_bytes()[v] as i32 } else if v < 14 { v + 44 } else { v + 51 });
     }
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function edifact(own s: Stream): Stream {
@@ -878,13 +878,13 @@ function edifact(own s: Stream): Stream {
     }
     s = Stream { ...s, at: s.at + 3 };
   }
-  return s;
+  s
 }
 
 // The value of the codeword at `s.at` of the base 256 encodation, without
 // its disguise.
 function (s: Stream) plain(): i32 {
-  return (s.peek(0) - disguise(s.at + 1, 255) + 256) % 256;
+  (s.peek(0) - disguise(s.at + 1, 255) + 256) % 256
 }
 
 function base256(own s: Stream): Result[Stream, DataMatrixError] {
@@ -911,12 +911,12 @@ function base256(own s: Stream): Result[Stream, DataMatrixError] {
     bytes = bytes.append(s.plain() as u8);
     s = Stream { ...s, at: s.at + 1 };
   }
-  return Ok(Stream { ...s, bytes: bytes });
+  Ok(Stream { ...s, bytes: bytes })
 }
 
 // The stream after the codeword `w`, which starts a different encodation.
 function latch(own s: Stream, w: i32): Result[Stream, DataMatrixError] {
-  return match w {
+  match w {
     LATCH_C40 => c40(s, false),
     LATCH_BASE256 => base256(s),
     LATCH_X12 => x12(s),
@@ -924,12 +924,12 @@ function latch(own s: Stream, w: i32): Result[Stream, DataMatrixError] {
     LATCH_EDIFACT => Ok(edifact(s)),
     // Some encoders end the data with the codeword 254.
     _ => if w == UNLATCH && s.at == s.words.len() { Ok(s) } else { Err(BadData) },
-  };
+  }
 }
 
 // The stream after the control codeword `w` of the ASCII encodation.
 function control(own s: Stream, w: i32): Result[Stream, DataMatrixError] {
-  return match w {
+  match w {
     PAD => Ok(Stream { ...s, done: true }),
     FNC1_WORD => Ok(fnc1(s)),
     APPEND_WORD => structured_append(s),
@@ -939,7 +939,7 @@ function control(own s: Stream, w: i32): Result[Stream, DataMatrixError] {
     MACRO_06 => Ok(macro(s, "06")),
     ECI_WORD => eci(s),
     _ => latch(s, w),
-  };
+  }
 }
 
 // What the data codewords `words` hold.
@@ -962,7 +962,7 @@ function parse(words: u8[]): Result[Stream, DataMatrixError] {
   if s.trailer {
     s = s.put_text("\x1e\x04");
   }
-  return Ok(s);
+  Ok(s)
 }
 ```
 
@@ -982,11 +982,11 @@ pub function decode(rows: i32, cols: i32, modules: [bool]): Result[Reading, Data
   // Only the symbol of 144 by 144 modules has a second sequence.
   let (data, corrected) = (if fixed.is_err() && DATA[k] % BLOCKS[k] != 0 { correct(k, words, false) } else { fixed })?;
   let s = parse(data)?;
-  return Ok(Reading { rows: rows, cols: cols, parts: s.flushed(), fnc1: s.fnc1, append: s.append, programming: s.programming, corrected: corrected });
+  Ok(Reading { rows: rows, cols: cols, parts: s.flushed(), fnc1: s.fnc1, append: s.append, programming: s.programming, corrected: corrected })
 }
 
 // The data of the symbol.
 pub function (c: Code) read(): Result[Reading, DataMatrixError] {
-  return decode(c.rows, c.cols, c.modules);
+  decode(c.rows, c.cols, c.modules)
 }
 ```

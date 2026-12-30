@@ -10,27 +10,27 @@ import "./lib/ld";
 import "./lib/signals";
 
 function opt_preserve(): i32 {
-  return 1;
+  1
 }
 
 function opt_foreground(): i32 {
-  return 2;
+  2
 }
 
 function opt_kill_after(): i32 {
-  return 3;
+  3
 }
 
 function opt_signal(): i32 {
-  return 4;
+  4
 }
 
 function opt_verbose(): i32 {
-  return 5;
+  5
 }
 
 function status_canceled(): i32 {
-  return 125;
+  125
 }
 
 function help_text(): string {
@@ -73,11 +73,11 @@ function help_text(): string {
   out += "  127  if COMMAND cannot be found\n";
   out += "  137  if COMMAND (or timeout itself) is sent the KILL (9) signal (128+9)\n";
   out += "  -    the exit status of COMMAND otherwise\n";
-  return out;
+  out
 }
 
 function sig_kill(): i32 {
-  return signals.number("KILL");
+  signals.number("KILL")
 }
 
 function interval(f: ld.Format, s: string): ld.LD {
@@ -105,7 +105,7 @@ function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
   }
   duration.sleep_seconds(f, seconds);
   exit(0);
-  return 0;
+  0
 }
 
 function cancel_timer(pid: i32): () {
@@ -120,7 +120,7 @@ function cancel_timer(pid: i32): () {
 }
 
 function eintr(): i32 {
-  return -4;
+  -4
 }
 
 function forwarded(term: i32): i32[] {
@@ -136,7 +136,7 @@ function forwarded(term: i32): i32[] {
     out = with_handled(out, rt, term);
     rt += 1;
   }
-  return with_handled(out, term, term);
+  with_handled(out, term, term)
 }
 
 function with_handled(sigs: i32[], n: i32, term: i32): i32[] {
@@ -146,7 +146,7 @@ function with_handled(sigs: i32[], n: i32, term: i32): i32[] {
   if n != sig_alrm() && n != term && signal.disposition(n) == signal.IGN {
     return sigs;
   }
-  return sigs.append(n);
+  sigs.append(n)
 }
 
 function has(sigs: i32[], n: i32): bool {
@@ -157,11 +157,11 @@ function has(sigs: i32[], n: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function sig_alrm(): i32 {
-  return signals.number("ALRM");
+  signals.number("ALRM")
 }
 
 // The raw status word of a process.wait_any result, or its -errno.
@@ -169,7 +169,7 @@ function wait_status(r: i64): i32 {
   if r < 0 {
     return r as i32;
   }
-  return (r & 65535) as i32;
+  (r & 65535) as i32
 }
 
 function deliver(sig: i32, cmd: string, cpid: i32, foreground: bool, verbose: bool): () {
@@ -255,7 +255,7 @@ function apply_option(f: ld.Format, cfg: Cfg, m: gnu.OptMatch): Cfg {
     gnu.error(diagnostic.quote(m.value) + ": invalid signal");
     gnu.try_help(status_canceled());
   }
-  return Cfg { ...cfg, sig: sig };
+  Cfg { ...cfg, sig: sig }
 }
 
 pub function main(): i32 {
@@ -309,14 +309,14 @@ pub function main(): i32 {
     run_child(cmd, argv);
     return 126;
   }
-  return supervise(f, cfg, wait_for, cmd, cpid, fwd);
+  supervise(f, cfg, wait_for, cmd, cpid, fwd)
 }
 
 function over_setitimer_bound(f: ld.Format, seconds: ld.LD): bool {
   if seconds.is_inf() {
     return true;
   }
-  return seconds.cmp(f.from_i64(100000000 as i64)) > 0;
+  seconds.cmp(f.from_i64(100000000 as i64)) > 0
 }
 
 struct Watch { tpid: i32, timer_sig: i32, kill_after: ld.LD, timed_out: bool }
@@ -367,7 +367,7 @@ function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[]
     }
     i += 1;
   }
-  return w;
+  w
 }
 
 function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Watch, sig: i32): Watch {
@@ -383,7 +383,7 @@ function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Wat
   if kpid < 0 {
     kpid = 0;
   }
-  return Watch { ...w, tpid: kpid, timer_sig: sig_kill(), kill_after: f.from_i64(0 as i64) };
+  Watch { ...w, tpid: kpid, timer_sig: sig_kill(), kill_after: f.from_i64(0 as i64) }
 }
 
 function finish(cfg: Cfg, w: Watch, status: i32): i32 {
@@ -407,5 +407,5 @@ function finish(cfg: Cfg, w: Watch, status: i32): i32 {
   if w.timed_out && !cfg.preserve && sig != sig_kill() {
     return 124;
   }
-  return 128 + sig;
+  128 + sig
 }

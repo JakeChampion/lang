@@ -267,13 +267,13 @@ function put(t: u8[], c: i32, s: string): u8[] {
   for i in 0..s.len() {
     r = r.with(c * 8 + 1 + i, s[i]);
   }
-  return r;
+  r
 }
 
 // The bytes that a URL keeps as they are. cmark writes `&` and `'` as
 // entity references, and each other byte as `%` and two hex digits.
 function href_safe(c: i32): bool {
-  return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c > 32 && c < 127 && __memchr("!#$%()*+,-./:;=?@_~", c, 0) >= 0;
+  c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c > 32 && c < 127 && __memchr("!#$%()*+,-./:;=?@_~", c, 0) >= 0
 }
 
 pub function tables(): Tables {
@@ -292,7 +292,7 @@ pub function tables(): Tables {
     }
   }
   href = put(put(href, 38, "&amp;"), 39, "&#x27;");
-  return Tables { esc: esc, code: put(esc, 10, " "), href: href, raw: __alloc_u8(0) };
+  Tables { esc: esc, code: put(esc, 10, " "), href: href, raw: __alloc_u8(0) }
 }
 
 // The tables for a renderer, with the options `opt`.
@@ -305,7 +305,7 @@ pub function work(opt: i32): Work {
   for _ in 0..16 {
     bottoms = bottoms.append(0);
   }
-  return Work { t: tables(), opt: opt, tk: [], nt: 0, dl: [], nd: 0, tail: -1, em: [], ne: 0, br: [], nb: 0, ln: [], nl: 0, found: [], nf: 0, bottoms: bottoms, ticks: ticks, scanned: false, skip: 0, no_links: true };
+  Work { t: tables(), opt: opt, tk: [], nt: 0, dl: [], nd: 0, tail: -1, em: [], ne: 0, br: [], nb: 0, ln: [], nl: 0, found: [], nf: 0, bottoms: bottoms, ticks: ticks, scanned: false, skip: 0, no_links: true }
 }
 
 // Writes `s[a:b]` with `"`, `&`, `<` and `>` escaped.
@@ -333,7 +333,7 @@ pub function unescape(s: [u8]): u8[] {
   }
   let out = buf_take_bytes(b);
   buf_free(b);
-  return out;
+  out
 }
 
 // `s[a:b]` with each entity reference replaced by the characters it gives.
@@ -362,7 +362,7 @@ pub function decode(s: u8[], a: i32, b: i32, t: Tables): u8[] {
   }
   let r = buf_take_bytes(out);
   buf_free(out);
-  return r;
+  r
 }
 
 // Writes `s[a:b]` with each byte as its record in `table`: the text of a
@@ -383,15 +383,15 @@ function at(s: u8[], i: i32, e: i32): i32 {
   if i < e {
     return s[i] as i32;
   }
-  return 0;
+  0
 }
 
 function is_letter(c: i32): bool {
-  return c >= 65 && c <= 90 || c >= 97 && c <= 122;
+  c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
 
 function is_alnum(c: i32): bool {
-  return is_letter(c) || c >= 48 && c <= 57;
+  is_letter(c) || c >= 48 && c <= 57
 }
 
 function skip_space(s: u8[], i: i32, e: i32): i32 {
@@ -399,7 +399,7 @@ function skip_space(s: u8[], i: i32, e: i32): i32 {
   while j < e && refs.is_space(s[j] as i32) {
     j += 1;
   }
-  return j;
+  j
 }
 
 function rtrim(s: u8[], a: i32, b: i32): i32 {
@@ -407,7 +407,7 @@ function rtrim(s: u8[], a: i32, b: i32): i32 {
   while e > a && refs.is_space(s[e - 1] as i32) {
     e -= 1;
   }
-  return e;
+  e
 }
 
 function ltrim(s: u8[], a: i32, b: i32): i32 {
@@ -415,7 +415,7 @@ function ltrim(s: u8[], a: i32, b: i32): i32 {
   while i < b && refs.is_space(s[i] as i32) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // Entity references.
@@ -438,7 +438,7 @@ function reference(s: u8[], i: i32, e: i32): (i32, i32) {
   if k < 0 {
     return (-1, 0);
   }
-  return (j + 1, -1 - k);
+  (j + 1, -1 - k)
 }
 
 // Writes the characters of an entity reference, with each byte below `?` as
@@ -477,7 +477,7 @@ function find_entity(s: u8[], a: i32, b: i32): i32 {
       lo = m + 1;
     }
   }
-  return -1;
+  -1
 }
 
 // A decimal reference of 1 to 7 digits, or a hexadecimal reference of 1 to
@@ -491,7 +491,7 @@ function numeric(s: u8[], i: i32, e: i32): (i32, i32) {
   if cp == 0 || cp >= 0xD800 && cp < 0xE000 || cp >= 0x110000 {
     return (j + 1, 0xFFFD);
   }
-  return (j + 1, cp);
+  (j + 1, cp)
 }
 
 // The end of the digits of a numeric reference at `i`, or -1, and their
@@ -517,7 +517,7 @@ function digits(s: u8[], i: i32, e: i32): (i32, i32) {
   if j == start || j - start > max {
     return (-1, 0);
   }
-  return (j, cp);
+  (j, cp)
 }
 
 function digit_value(c: i32, base: i32): i32 {
@@ -527,7 +527,7 @@ function digit_value(c: i32, base: i32): i32 {
   if base == 16 && (c >= 97 && c <= 102 || c >= 65 && c <= 70) {
     return (c | 32) - 87;
   }
-  return -1;
+  -1
 }
 
 // Writes the code point `cp` as UTF-8, and an ASCII byte with its record in
@@ -565,11 +565,11 @@ function is_white(c: i32): bool {
   if c < 128 {
     return c == 32 || c >= 9 && c <= 13 && c != 11;
   }
-  return c == 160 || c == 5760 || is_wide_space(c);
+  c == 160 || c == 5760 || is_wide_space(c)
 }
 
 function is_wide_space(c: i32): bool {
-  return c >= 8192 && c <= 8202 || c == 8239 || c == 8287 || c == 12288;
+  c >= 8192 && c <= 8202 || c == 8239 || c == 8287 || c == 12288
 }
 
 // A character of the general categories P and S of Unicode.
@@ -590,7 +590,7 @@ function is_punctuation(c: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The code point that starts at `i`, or a line feed for a byte sequence that
@@ -604,7 +604,7 @@ function char_at(s: u8[], i: i32, e: i32): i32 {
   if cp < 0 {
     return 10;
   }
-  return cp;
+  cp
 }
 
 // The code point that ends before `i`. The text starts at `a`. As in cmark,
@@ -616,7 +616,7 @@ function char_before(s: u8[], i: i32, a: i32): i32 {
   while j > a && (s[j] as i32 & 0xC0) == 0x80 {
     j -= 1;
   }
-  return char_at(s, j, i);
+  char_at(s, j, i)
 }
 
 // True when only a line feed is between two of the lines `from` to `to` of
@@ -635,7 +635,7 @@ function in_source(d: blocks.Doc, from: i32, to: i32): bool {
     }
     prev = s;
   }
-  return true;
+  true
 }
 
 // The text of the lines `from` to `to` of `d`, with a line feed between two
@@ -656,12 +656,12 @@ function joined(d: blocks.Doc, from: i32, to: i32): u8[] {
   }
   let text = buf_take_bytes(b);
   buf_free(b);
-  return text;
+  text
 }
 
 // Writes the inline content of the lines `from` to `to` of `d` as HTML.
 pub function render(out: usize, d: blocks.Doc, from: i32, to: i32, w: Work): Work {
-  return render_after(out, d, from, to, w, 0);
+  render_after(out, d, from, to, w, 0)
 }
 
 // Skip a recognized block-level prefix before scanning inline delimiters.
@@ -674,18 +674,18 @@ pub function render_after(out: usize, d: blocks.Doc, from: i32, to: i32, w: Work
     return inline(out, d.src, a, rtrim(d.src, a, blocks.seg_end(d.segs[to - 1])), d, w);
   }
   let text = joined(d, from, to);
-  return inline(out, text, skip, rtrim(text, skip, text.len()), d, w);
+  inline(out, text, skip, rtrim(text, skip, text.len()), d, w)
 }
 
 // Writes the text `s[a:e]`. The text has no whitespace at its end.
 pub function inline(out: usize, s: u8[], a: i32, e: i32, d: blocks.Doc, w: Work): Work {
   let q = parse(fresh(w), s, a, e, d);
   write(out, q, s, a, e);
-  return q;
+  q
 }
 
 function fresh(w: Work): Work {
-  return Work { ...w, nt: 0, nd: 0, tail: -1, ne: 0, nb: 0, nl: 0, nf: 0, scanned: false, skip: 0, no_links: true };
+  Work { ...w, nt: 0, nd: 0, tail: -1, ne: 0, nb: 0, nl: 0, nf: 0, scanned: false, skip: 0, no_links: true }
 }
 
 // The tree.
@@ -706,7 +706,7 @@ pub function build(t: nodes.Tree, d: blocks.Doc, from: i32, to: i32, w: Work, li
   let text = joined(d, from, to);
   let e = rtrim(text, 0, text.len());
   let q = parse(fresh(w), text, 0, e, d);
-  return (walk(t, q, text, 0, e, Cursor { line: line, base: 0, off: off, a: 0 }), q);
+  (walk(t, q, text, 0, e, Cursor { line: line, base: 0, off: off, a: 0 }), q)
 }
 
 // The source position in the walk of the text. `line` is the line of the
@@ -717,7 +717,7 @@ struct Cursor { line: i32, base: i32, off: i32, a: i32 }
 
 @inline
 function col(c: Cursor, p: i32): i32 {
-  return p - c.base + 1 + c.off;
+  p - c.base + 1 + c.off
 }
 
 // Adds the text `s[a:b]` between two tokens, which is at the bytes `a` to
@@ -725,14 +725,14 @@ function col(c: Cursor, p: i32): i32 {
 function between(t: nodes.Tree, s: u8[], a: i32, b: i32, c: Cursor, q: i32): nodes.Tree {
   let start = t.here();
   buf_push_bytes_range(t.bytes(), s, a, b);
-  return t.add_text(start, c.line, col(c, a), col(c, q));
+  t.add_text(start, c.line, col(c, a), col(c, q))
 }
 
 // Adds the literal text `lit` for the bytes `p` to `q`.
 function literal(t: nodes.Tree, lit: string, c: Cursor, p: i32, q: i32): nodes.Tree {
   let start = t.here();
   buf_push(t.bytes(), lit);
-  return t.add_text(start, c.line, col(c, p), col(c, q));
+  t.add_text(start, c.line, col(c, p), col(c, q))
 }
 
 // Adds the tokens of `w` and the text between them as nodes.
@@ -772,7 +772,7 @@ function walk(t0: nodes.Tree, w: Work, s: u8[], a: i32, e: i32, c0: Cursor): nod
   if e > i {
     t = between(t, s, i, e, c, e - 1);
   }
-  return t;
+  t
 }
 
 // Adds the token `k`, and gives the cursor after it.
@@ -804,7 +804,7 @@ function node(t: nodes.Tree, w: Work, s: u8[], k: i32, c: Cursor): (nodes.Tree, 
   }
   let x2 = t.open;
   let (_, sc, _, _) = t.pos(x2);
-  return (t.set_start(x2, c.line, sc).set_end(x2, c.line, col(c, end - 1)).leave(), c);
+  (t.set_start(x2, c.line, sc).set_end(x2, c.line, col(c, end - 1)).leave(), c)
 }
 
 // A token that is text: a backslash escape, an entity reference, a byte
@@ -812,7 +812,7 @@ function node(t: nodes.Tree, w: Work, s: u8[], k: i32, c: Cursor): (nodes.Tree, 
 function text_node(t: nodes.Tree, w: Work, s: u8[], kind: i32, start: i32, end: i32, x: i32, c: Cursor): nodes.Tree {
   let from = t.here();
   plain_token(t.bytes(), w, s, kind, end, x);
-  return t.add_text(from, c.line, col(c, start), col(c, end - 1));
+  t.add_text(from, c.line, col(c, start), col(c, end - 1))
 }
 
 function plain_token(out: usize, w: Work, s: u8[], kind: i32, end: i32, x: i32): () {
@@ -848,7 +848,7 @@ function code_node(t0: nodes.Tree, s: u8[], start: i32, end: i32, n: i32, c: Cur
   let t = t0.add(nodes.CODE);
   let x = t.last();
   t = t.set_lit(x, from, t.here()).set_start(x, c.line, col(c, start + n)).set_end(x, c.line, col(c, end - n - 1));
-  return lines_in(t, x, s, start, end - n, c);
+  lines_in(t, x, s, start, end - n, c)
 }
 
 // Raw HTML, which can be over more than one line, as a code span can.
@@ -858,7 +858,7 @@ function html_node(t0: nodes.Tree, s: u8[], start: i32, end: i32, c: Cursor): (n
   let t = t0.add(nodes.HTML);
   let x = t.last();
   t = t.set_lit(x, from, t.here()).set_start(x, c.line, col(c, start)).set_end(x, c.line, col(c, end - 1));
-  return lines_in(t, x, s, start, end - 1, c);
+  lines_in(t, x, s, start, end - 1, c)
 }
 
 // When `s[a:b]` holds line feeds, the node `x` ends on the line of the last
@@ -875,7 +875,7 @@ function lines_in(t: nodes.Tree, x: i32, s: u8[], a: i32, b: i32, c: Cursor): (n
   if n == 0 {
     return (t, c);
   }
-  return (t.set_end(x, c.line + n, b - last - 1), Cursor { ...c, line: c.line + n, base: last + 1 });
+  (t.set_end(x, c.line + n, b - last - 1), Cursor { ...c, line: c.line + n, base: last + 1 })
 }
 
 // An autolink. As in cmark, its columns do not count the column before the
@@ -891,7 +891,7 @@ function autolink_node(t0: nodes.Tree, w: Work, s: u8[], start: i32, end: i32, e
   t = t.set_lit(x, from, t.here()).set_start(x, c.line, start - c.a + 1).set_end(x, c.line, end - 1 - c.a + 1);
   let text = t.here();
   push_clean(t.bytes(), s, start + 1, end - 1, false, w.t.raw, w.t);
-  return t.add_text(text, c.line, col(c, start + 1), col(c, end - 2)).leave();
+  t.add_text(text, c.line, col(c, start + 1), col(c, end - 2)).leave()
 }
 
 // A run of delimiters: the emphasis that it closes, the delimiters that no
@@ -934,7 +934,7 @@ function run_nodes(t0: nodes.Tree, w: Work, d: i32, c: Cursor, start: i32, end: 
     opened += w.em[m * MS];
     m = w.em[m * MS + 2];
   }
-  return t;
+  t
 }
 
 // The start of a link or an image, with its destination and its title. Its
@@ -964,7 +964,7 @@ function link_node(t0: nodes.Tree, w: Work, s: u8[], l: i32, c: Cursor, start: i
     push_clean(t.bytes(), raw, ta + 1, tb - 1, true, w.t.raw, w.t);
     t = t.set_extra(x, title, t.here());
   }
-  return t;
+  t
 }
 
 // The parser.
@@ -974,23 +974,23 @@ function put_i32(a: i32[], i: i32, v: i32): i32[] {
   if i < a.len() {
     return a.with(i, v);
   }
-  return a.append(v);
+  a.append(v)
 }
 
 function add_token(w: Work, kind: i32, start: i32, end: i32, value: i32): Work {
   let i = w.nt * TS;
   let tk = put_i32(put_i32(put_i32(put_i32(w.tk, i, kind), i + 1, start), i + 2, end), i + 3, value);
-  return Work { ...w, tk: tk, nt: w.nt + 1 };
+  Work { ...w, tk: tk, nt: w.nt + 1 }
 }
 
 @inline
 function dget(w: Work, d: i32, field: i32): i32 {
-  return w.dl[d * DS + field];
+  w.dl[d * DS + field]
 }
 
 @inline
 function dset(w: Work, d: i32, field: i32, v: i32): Work {
-  return Work { ...w, dl: w.dl.with(d * DS + field, v) };
+  Work { ...w, dl: w.dl.with(d * DS + field, v) }
 }
 
 // Reads the text `s[a:e]` into the token table, and finds its emphasis.
@@ -1034,12 +1034,12 @@ function parse(w: Work, s: u8[], a: i32, e: i32, d: blocks.Doc): Work {
       i = next;
     }
   }
-  return emphasis(q, -1);
+  emphasis(q, -1)
 }
 
 // A value of 1 keeps the URL as written. A value of 2 supplies http://.
 function www_prefix(s: u8[], i: i32, e: i32): bool {
-  return i + 4 < e && s[i] == b'w' && s[i + 1] == b'w' && s[i + 2] == b'w' && s[i + 3] == b'.';
+  i + 4 < e && s[i] == b'w' && s[i + 1] == b'w' && s[i + 2] == b'w' && s[i + 3] == b'.'
 }
 
 function url_prefix(s: u8[], a: i32, i: i32, e: i32): (i32, i32) {
@@ -1060,18 +1060,18 @@ function url_prefix(s: u8[], a: i32, i: i32, e: i32): (i32, i32) {
   if word_ci(s, i, e, "ftp://") {
     return (i + 6, 1);
   }
-  return (i, 0);
+  (i, 0)
 }
 
 function host_alnum(s: u8[], i: i32, e: i32): bool {
   if s[i] < 128 as u8 {
     return is_alnum(s[i] as i32);
   }
-  return !is_white(char_at(s, i, e));
+  !is_white(char_at(s, i, e))
 }
 
 function domain_byte(c: u8): bool {
-  return c >= 128 as u8 || c == b'-' || is_alnum(c as i32);
+  c >= 128 as u8 || c == b'-' || is_alnum(c as i32)
 }
 
 function url_host(s: u8[], a: i32, e: i32, require_dot: bool): bool {
@@ -1090,7 +1090,7 @@ function url_host(s: u8[], a: i32, e: i32, require_dot: bool): bool {
       break;
     }
   }
-  return (!require_dot || dots > 0) && (dots > 10 || dots - last_underscore >= 2);
+  (!require_dot || dots > 0) && (dots > 10 || dots - last_underscore >= 2)
 }
 
 function url_end(s: u8[], a: i32, e: i32): i32 {
@@ -1104,7 +1104,7 @@ function url_end(s: u8[], a: i32, e: i32): i32 {
     }
     k += 1;
   }
-  return trim_url(s, a, k, balance);
+  trim_url(s, a, k, balance)
 }
 
 function entity_suffix(s: u8[], a: i32, k: i32): i32 {
@@ -1115,7 +1115,7 @@ function entity_suffix(s: u8[], a: i32, k: i32): i32 {
   if j < k - 1 && j > a && s[j - 1] == b'&' {
     return j - 1;
   }
-  return k - 1;
+  k - 1
 }
 
 function trim_url(s: u8[], a: i32, k: i32, balance: i32): i32 {
@@ -1131,7 +1131,7 @@ function trim_url(s: u8[], a: i32, k: i32, balance: i32): i32 {
     }
     k -= 1;
   }
-  return k;
+  k
 }
 
 function next_url(s: u8[], a: i32, i: i32, e: i32, smart: bool): (i32, i32, i32) {
@@ -1149,7 +1149,7 @@ function next_url(s: u8[], a: i32, i: i32, e: i32, smart: bool): (i32, i32, i32)
     }
     i += 1;
   }
-  return (i, i, 0);
+  (i, i, 0)
 }
 
 // Reads the token at `j`, and gives the index after it.
@@ -1180,7 +1180,7 @@ function token(w: Work, s: u8[], a: i32, j: i32, e: i32, d: blocks.Doc): (Work, 
   if c == b']' {
     return close_bracket(w, s, j, e, d);
   }
-  return delimiters(w, s, a, j, e);
+  delimiters(w, s, a, j, e)
 }
 
 // A line break drops the whitespace before it. A soft break and a hard
@@ -1194,7 +1194,7 @@ function line_end(w: Work, s: u8[], a: i32, j: i32, e: i32): (Work, i32) {
   while k < e && (s[k] == b' ' || s[k] == b'\t') {
     k += 1;
   }
-  return (add_token(w, BREAK, rtrim(s, a, j), k, hard), k);
+  (add_token(w, BREAK, rtrim(s, a, j), k, hard), k)
 }
 
 // A backslash escapes a punctuation character, and makes a hard break before
@@ -1207,7 +1207,7 @@ function backslash(w: Work, s: u8[], j: i32, e: i32): (Work, i32) {
   if refs.is_punct(c) {
     return (add_token(w, ESCAPED, j, j + 2, 0), j + 2);
   }
-  return (w, j + 1);
+  (w, j + 1)
 }
 
 // Code spans.
@@ -1230,7 +1230,7 @@ function code_span(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
   if end < 0 {
     return (q, start);
   }
-  return (add_token(q, CODE, i, end, n), end);
+  (add_token(q, CODE, i, end, n), end)
 }
 
 // The end of the first string of `n` backticks at or after `p`, or -1.
@@ -1271,7 +1271,7 @@ function angle(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
   if end > 0 {
     return (add_token(Work { ...w, skip: skip }, HTML, i, end, 0), end);
   }
-  return (add_token(Work { ...w, skip: skip }, CHAR, i, i + 1, 0), i + 1);
+  (add_token(Work { ...w, skip: skip }, CHAR, i, i + 1, 0), i + 1)
 }
 
 // The end of an absolute URI and its `>`, which start at `p`, or -1.
@@ -1290,7 +1290,7 @@ function uri_end(s: u8[], p: i32, e: i32): i32 {
     }
     j += 1;
   }
-  return -1;
+  -1
 }
 
 // The end of a scheme and its `:` at `p`, or -1. A scheme is a letter,
@@ -1303,15 +1303,15 @@ function scheme_end(s: u8[], p: i32, e: i32): i32 {
   if !is_letter(at(s, p, e)) || j - p < 2 || j - p > 32 || at(s, j, e) != 58 {
     return -1;
   }
-  return j + 1;
+  j + 1
 }
 
 function is_scheme_char(c: i32): bool {
-  return is_alnum(c) || c == 43 || c == 46 || c == 45;
+  is_alnum(c) || c == 43 || c == 46 || c == 45
 }
 
 function is_email_char(c: i32): bool {
-  return is_alnum(c) || c > 32 && c < 127 && __memchr(".!#$%&'*+/=?^_`{|}~-", c, 0) >= 0;
+  is_alnum(c) || c > 32 && c < 127 && __memchr(".!#$%&'*+/=?^_`{|}~-", c, 0) >= 0
 }
 
 // The end of an email address and its `>`, which start at `p`, or -1.
@@ -1336,7 +1336,7 @@ function email_end(s: u8[], p: i32, e: i32): i32 {
   if k < 0 {
     return -1;
   }
-  return k + 1;
+  k + 1
 }
 
 // The end of a label of a domain at `a`, or -1: 1 to 63 letters, digits and
@@ -1349,7 +1349,7 @@ function domain_label_end(s: u8[], a: i32, e: i32): i32 {
   if k == a || k - a > 63 || s[a] == b'-' || s[k - 1] == b'-' {
     return -1;
   }
-  return k;
+  k
 }
 
 // Gives the end of the raw HTML whose `<` is at `i`, or -1. It also gives
@@ -1368,7 +1368,7 @@ function html_end(s: u8[], i: i32, e: i32, skip: i32): (i32, i32) {
   if c == b'/' {
     return (tags.closing_tag_end(s, i, e), skip);
   }
-  return (tags.open_tag_end(s, i, e), skip);
+  (tags.open_tag_end(s, i, e), skip)
 }
 
 // A comment, a CDATA section or a declaration. As in cmark, the letters of
@@ -1393,7 +1393,7 @@ function bang_end(s: u8[], i: i32, e: i32, skip: i32): (i32, i32) {
   if is_letter(at(s, i + 2, e)) {
     return search(s, i + 3, e, ">", skip, NO_DECL);
   }
-  return (-1, skip);
+  (-1, skip)
 }
 
 // True when `word`, which has no capital letters, is at `i`, with ASCII
@@ -1407,7 +1407,7 @@ function word_ci(s: u8[], i: i32, e: i32, word: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The end `end` of raw HTML, or -1. When there is no end, the kind `flag`
@@ -1419,7 +1419,7 @@ function scanned(end: i32, skip: i32, flag: i32): (i32, i32) {
   if end < 0 {
     return (-1, skip | flag);
   }
-  return (end, skip);
+  (end, skip)
 }
 
 // The scanners below are the regular expressions of cmark, which do not
@@ -1445,7 +1445,7 @@ function comment_end(s: u8[], i: i32, e: i32): i32 {
     }
     k += 1;
   }
-  return -1;
+  -1
 }
 
 // The end of a processing instruction whose text starts at `i`, after `<?`:
@@ -1464,7 +1464,7 @@ function pi_end(s: u8[], i: i32, e: i32): i32 {
     }
     k += 1;
   }
-  return -1;
+  -1
 }
 
 // The end of a CDATA section whose text starts at `i`, after `<![CDATA[`:
@@ -1486,7 +1486,7 @@ function cdata_end(s: u8[], i: i32, e: i32): i32 {
     }
     k += 1;
   }
-  return -1;
+  -1
 }
 
 // The end of the first `word` at or after `from`. When there is none, the
@@ -1526,7 +1526,7 @@ function punctuation(w: Work, s: u8[], a: i32, j: i32, e: i32): (Work, i32) {
   if c == b'.' {
     return periods(w, s, j, e);
   }
-  return quote(w, s, a, j, e, c as i32);
+  quote(w, s, a, j, e, c as i32)
 }
 
 // A quote is a delimiter of one byte when it can open or close. As in cmark,
@@ -1545,7 +1545,7 @@ function quote(w: Work, s: u8[], a: i32, i: i32, e: i32, c: i32): (Work, i32) {
   if c == 34 && (flags & CAN_CLOSE) == 0 {
     flags |= Q_LEFT;
   }
-  return (push_delimiter(w, i, i + 1, c, flags), i + 1);
+  (push_delimiter(w, i, i + 1, c, flags), i + 1)
 }
 
 // Whether a quote between `before` and `after` can open and close.
@@ -1558,7 +1558,7 @@ function quote_flags(before: i32, after: i32): i32 {
   if right {
     flags |= CAN_CLOSE;
   }
-  return flags;
+  flags
 }
 
 // Two or more hyphens are dashes. A single hyphen is text.
@@ -1570,7 +1570,7 @@ function dashes(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
   if k - i == 1 {
     return (w, k);
   }
-  return (add_token(w, DASH, i, k, k - i), k);
+  (add_token(w, DASH, i, k, k - i), k)
 }
 
 // Three periods are an ellipsis.
@@ -1581,7 +1581,7 @@ function periods(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
   if at(s, i + 2, e) != 46 {
     return (w, i + 2);
   }
-  return (add_token(w, SMART, i, i + 3, Q_HELLIP), i + 3);
+  (add_token(w, SMART, i, i + 3, Q_HELLIP), i + 3)
 }
 
 // The em dashes and the en dashes of a run of `n` hyphens: all em dashes
@@ -1597,7 +1597,7 @@ pub function dash_counts(n: i32): (i32, i32) {
   if n % 3 == 2 {
     return ((n - 2) / 3, 1);
   }
-  return ((n - 4) / 3, 2);
+  ((n - 4) / 3, 2)
 }
 
 // Writes the dashes of a run of `n` hyphens.
@@ -1632,7 +1632,7 @@ function delimiter_neighbors(s: u8[], a: i32, i: i32, k: i32, e: i32, skip_tilde
   if k < e {
     after = char_at(s, k, e);
   }
-  return (before, after);
+  (before, after)
 }
 
 // Reads a run of emphasis or strikethrough delimiters. A run that can open or close
@@ -1651,7 +1651,7 @@ function delimiters(w: Work, s: u8[], a: i32, i: i32, e: i32): (Work, i32) {
   if flags == 0 {
     return (w, k);
   }
-  return (push_delimiter(w, i, k, c as i32, flags), k);
+  (push_delimiter(w, i, k, c as i32, flags), k)
 }
 
 // Whether a run of `*`, or of `_` when `under`, can open and close emphasis,
@@ -1666,14 +1666,14 @@ function run_flags(under: bool, before: i32, after: i32): i32 {
   if right && (!under || !left || is_punctuation(after)) {
     flags |= CAN_CLOSE;
   }
-  return flags;
+  flags
 }
 
 // True when a run is left-flanking with the character `next` after it and
 // `prev` before it, or right-flanking with the two the other way round.
 @inline
 function flanking(next: i32, prev: i32): bool {
-  return !is_white(next) && (!is_punctuation(next) || is_white(prev) || is_punctuation(prev));
+  !is_white(next) && (!is_punctuation(next) || is_white(prev) || is_punctuation(prev))
 }
 
 @inline
@@ -1685,7 +1685,7 @@ function push_delimiter(w: Work, i: i32, k: i32, c: i32, flags: i32): Work {
   if q.tail >= 0 {
     dl = dl.with(q.tail * DS + D_NEXT, q.nd);
   }
-  return Work { ...q, dl: dl, tail: q.nd, nd: q.nd + 1 };
+  Work { ...q, dl: dl, tail: q.nd, nd: q.nd + 1 }
 }
 
 function unlink(w: Work, x: i32): Work {
@@ -1698,7 +1698,7 @@ function unlink(w: Work, x: i32): Work {
   if n >= 0 {
     return dset(q, n, D_PREV, p);
   }
-  return Work { ...q, tail: p };
+  Work { ...q, tail: p }
 }
 
 // The procedure "process emphasis" of the appendix of the spec, on the
@@ -1734,7 +1734,7 @@ function emphasis(w: Work, bottom: i32): Work {
   while q.tail >= 0 && q.dl[q.tail * DS] > bottom {
     q = unlink(q, q.tail);
   }
-  return q;
+  q
 }
 
 // Tries the delimiter `closer` as a closer, and gives the next delimiter to
@@ -1764,7 +1764,7 @@ function close(w: Work, closer: i32): (Work, i32) {
   if (flags & CAN_OPEN) == 0 {
     return (unlink(q, closer), next);
   }
-  return (q, next);
+  (q, next)
 }
 
 // A quote that closes is a right quote. With an opener, the opener is a
@@ -1785,7 +1785,7 @@ function close_quote(w: Work, closer: i32, flags: i32, c: i32): (Work, i32) {
   if (flags & CAN_OPEN) == 0 {
     return (unlink(q, closer), next);
   }
-  return (q, next);
+  (q, next)
 }
 
 // The text of a quote delimiter.
@@ -1800,7 +1800,7 @@ function quote_text(w: Work, d: i32): string {
   if left {
     return SMART_TEXT[Q_LDQUO];
   }
-  return SMART_TEXT[Q_RDQUO];
+  SMART_TEXT[Q_RDQUO]
 }
 
 // The nearest delimiter below `closer` that it can close, whose token is not
@@ -1820,7 +1820,7 @@ function find_opener(w: Work, closer: i32, floor: i32): i32 {
     }
     o = dget(w, o, D_PREV);
   }
-  return -1;
+  -1
 }
 
 // Makes an emphasis from `opener` and `closer`, and gives the next closer.
@@ -1861,7 +1861,7 @@ function insert(w: Work, opener: i32, closer: i32): (Work, i32) {
     let next = dget(q, closer, D_NEXT);
     return (unlink(q, closer), next);
   }
-  return (q, closer);
+  (q, closer)
 }
 
 // Links and images.
@@ -1874,13 +1874,13 @@ function open_bracket(w: Work, start: i32, end: i32, image: i32): Work {
   }
   let b = q.nb * BS;
   br = put_i32(put_i32(put_i32(put_i32(br, b, q.nt - 1), b + B_IMAGE, image), b + B_AFTER, 0), b + B_TEXT, end);
-  return Work { ...q, br: br, nb: q.nb + 1, no_links: q.no_links && image == 1 };
+  Work { ...q, br: br, nb: q.nb + 1, no_links: q.no_links && image == 1 }
 }
 
 // Takes the last bracket off the stack. Its token is text.
 function pop_bracket(w: Work): Work {
   let tok = w.br[(w.nb - 1) * BS];
-  return Work { ...w, tk: w.tk.with(tok * TS, DEAD), nb: w.nb - 1 };
+  Work { ...w, tk: w.tk.with(tok * TS, DEAD), nb: w.nb - 1 }
 }
 
 // The `]` at `j` can end a link or an image, when the last open bracket can
@@ -1913,7 +1913,7 @@ function close_bracket(w: Work, s: u8[], j: i32, e: i32, d: blocks.Doc): (Work, 
   if le < 0 {
     return (pop_bracket(w), j + 1);
   }
-  return reference_link(w, s, la, lb, j, stop, d);
+  reference_link(w, s, la, lb, j, stop, d)
 }
 
 // Makes a link to the definition of the label `s[la:lb]`, which ends at
@@ -1962,7 +1962,7 @@ function inline_link(s: u8[], p: i32, e: i32): (i32, i32, i32, i32, i32) {
   if at(s, end, e) != 41 {
     return (-1, 0, 0, 0, 0);
   }
-  return (end + 1, ds, de, ts, te);
+  (end + 1, ds, de, ts, te)
 }
 
 // Makes a link or an image from the last bracket and the `]` at `j`. The
@@ -1976,7 +1976,7 @@ function link(w: Work, j: i32, end: i32, found: i32, ds: i32, de: i32, ts: i32, 
   let ln = put_i32(put_i32(put_i32(put_i32(put_i32(put_i32(w.ln, l, image), l + 1, found), l + 2, ds), l + 3, de), l + 4, ts), l + 5, te);
   let tk = w.tk.with(tok * TS, LINK + image).with(tok * TS + 3, w.nl);
   let q = emphasis(add_token(Work { ...w, ln: ln, tk: tk, nl: w.nl + 1 }, END, j, end, w.nl), tok);
-  return Work { ...q, nb: q.nb - 1, no_links: q.no_links || image == 0 };
+  Work { ...q, nb: q.nb - 1, no_links: q.no_links || image == 0 }
 }
 
 // The writer.
@@ -2055,7 +2055,7 @@ function email_protocol(s: u8[], start: i32, floor: i32, name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function email_local(s: u8[], at_sign: i32, floor: i32): i32 {
@@ -2067,11 +2067,11 @@ function email_local(s: u8[], at_sign: i32, floor: i32): i32 {
     }
     i -= 1;
   }
-  return i;
+  i
 }
 
 function email_domain_char(c: u8, xmpp: bool): bool {
-  return is_alnum(c as i32) || c == b'_' || c == b'-' || xmpp && c == b'/';
+  is_alnum(c as i32) || c == b'_' || c == b'-' || xmpp && c == b'/'
 }
 
 function email_domain(s: u8[], i: i32, xmpp: bool, dotted: bool): (i32, bool) {
@@ -2084,7 +2084,7 @@ function email_domain(s: u8[], i: i32, xmpp: bool, dotted: bool): (i32, bool) {
     }
     i += 1;
   }
-  return (i, dotted);
+  (i, dotted)
 }
 
 function email_start(s: u8[], mark: i32, floor: i32): (i32, bool, bool) {
@@ -2100,7 +2100,7 @@ function email_start(s: u8[], mark: i32, floor: i32): (i32, bool, bool) {
     explicit = true;
     start = email_local(s, start - 1, floor);
   }
-  return (start, explicit, xmpp);
+  (start, explicit, xmpp)
 }
 
 // cmark-gfm retries at a second @ in the domain, carrying the dots and
@@ -2174,7 +2174,7 @@ function item(out: usize, w: Work, s: u8[], k: i32, plain: i32): i32 {
   } else {
     leaf(out, s, kind, w.tk[k * TS + 1], w.tk[k * TS + 2], x, plain > 0, w.t, w.opt);
   }
-  return plain;
+  plain
 }
 
 // Writes a token that holds no other tokens: the text `s[start:end]` of the
@@ -2245,7 +2245,7 @@ function dangerous(s: u8[], a: i32, b: i32, unescaped: bool, t: Tables): bool {
     }
     return dangerous_url(clean, 0, clean.len());
   }
-  return dangerous_url(s, a, b);
+  dangerous_url(s, a, b)
 }
 
 pub function dangerous_url(s: u8[], a: i32, b: i32): bool {
@@ -2253,7 +2253,7 @@ pub function dangerous_url(s: u8[], a: i32, b: i32): bool {
     let i = a + 5;
     return !(word_ci(s, i, b, "image/png") || word_ci(s, i, b, "image/gif") || word_ci(s, i, b, "image/jpeg") || word_ci(s, i, b, "image/webp"));
   }
-  return word_ci(s, a, b, "javascript:") || word_ci(s, a, b, "vbscript:") || word_ci(s, a, b, "file:");
+  word_ci(s, a, b, "javascript:") || word_ci(s, a, b, "vbscript:") || word_ci(s, a, b, "file:")
 }
 
 // Writes a code span. A line feed is a space. When the text has a character
@@ -2301,7 +2301,7 @@ function emphasis_tag(c: i32, width: i32): i32 {
   if c == 126 {
     return 0;
   }
-  return width;
+  width
 }
 
 // Writes a run of delimiters: the tags that it closes, the delimiters that
@@ -2356,7 +2356,7 @@ function open_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
   destination(out, w, s, l, w.t.href, true);
   title(out, w, s, l);
   buf_push(out, "\">");
-  return 0;
+  0
 }
 
 function close_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
@@ -2370,7 +2370,7 @@ function close_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
     title(out, w, s, l);
     buf_push(out, "\" />");
   }
-  return plain - 1;
+  plain - 1
 }
 
 // Writes the destination of the link `l` with each byte as its record in

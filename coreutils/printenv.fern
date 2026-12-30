@@ -13,7 +13,7 @@ function help_text(): string {
   out += "  -0, --null     end each output line with NUL, not newline\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function write_value(o: gnu.Stdio, entry: string, start: i32, qstyle: i32, term: string): gnu.Stdio {
@@ -21,7 +21,7 @@ function write_value(o: gnu.Stdio, entry: string, start: i32, qstyle: i32, term:
   if qstyle != 0 {
     value = gnu.quote_style(value, qstyle);
   }
-  return o.fwrite(value).fwrite(term);
+  o.fwrite(value).fwrite(term)
 }
 
 // Walk backwards so the first index for a name and its links visit duplicates
@@ -53,7 +53,7 @@ function indexed_values(o: gnu.Stdio, all: string[], names: string[], qstyle: i3
       at = next[all.len() - 1 - at];
     }
   }
-  return (o, ok);
+  (o, ok)
 }
 
 pub function main(): i32 {
@@ -124,5 +124,5 @@ pub function main(): i32 {
   if ok {
     return 0;
   }
-  return 1;
+  1
 }

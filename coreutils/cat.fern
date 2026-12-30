@@ -4,43 +4,43 @@ import "std/io_buffered";
 import "./lib/gnu";
 
 function opt_number_nonblank(): i32 {
-  return 1;
+  1
 }
 
 function opt_e(): i32 {
-  return 2;
+  2
 }
 
 function opt_show_ends(): i32 {
-  return 3;
+  3
 }
 
 function opt_number(): i32 {
-  return 4;
+  4
 }
 
 function opt_squeeze(): i32 {
-  return 5;
+  5
 }
 
 function opt_t(): i32 {
-  return 6;
+  6
 }
 
 function opt_show_tabs(): i32 {
-  return 7;
+  7
 }
 
 function opt_u(): i32 {
-  return 8;
+  8
 }
 
 function opt_show_nonprinting(): i32 {
-  return 9;
+  9
 }
 
 function opt_show_all(): i32 {
-  return 10;
+  10
 }
 
 function help_text(): string {
@@ -66,21 +66,21 @@ function help_text(): string {
   out += "Examples:\n";
   out = out + "  " + gnu.prog() + " f - g  Output f's contents, then standard input, then g's contents.\n";
   out = out + "  " + gnu.prog() + "        Copy standard input to standard output.\n";
-  return out;
+  out
 }
 
 struct Fmt { number: bool, nonblank: bool, squeeze: bool, ends: bool, tabs: bool, np: bool, spell: u8[][], stop: u8[], expand: u8[], tails: string }
 
 function is_plain(f: Fmt): bool {
-  return !f.number && !f.nonblank && !f.squeeze && !f.ends && !f.tabs && !f.np;
+  !f.number && !f.nonblank && !f.squeeze && !f.ends && !f.tabs && !f.np
 }
 
 function is_spell_only(f: Fmt): bool {
-  return (f.np || f.tabs || f.ends) && !f.number && !f.nonblank && !f.squeeze;
+  (f.np || f.tabs || f.ends) && !f.number && !f.nonblank && !f.squeeze
 }
 
 function is_squeeze_only(f: Fmt): bool {
-  return f.squeeze && !f.number && !f.nonblank && !f.ends && !f.tabs && !f.np;
+  f.squeeze && !f.number && !f.nonblank && !f.ends && !f.tabs && !f.np
 }
 
 function spelling(b: i32, f: Fmt): u8[] {
@@ -106,7 +106,7 @@ function spelling(b: i32, f: Fmt): u8[] {
   if b < 32 {
     return [b'^', (b + 64) as u8];
   }
-  return [b'^', b'?'];
+  [b'^', b'?']
 }
 
 function spell_table(f: Fmt): Fmt {
@@ -136,25 +136,25 @@ function spell_table(f: Fmt): Fmt {
     b += 1;
   }
   stop = stop.with(10, 1 as u8);
-  return Fmt { ...f, spell: tab, stop: stop, expand: expand };
+  Fmt { ...f, spell: tab, stop: stop, expand: expand }
 }
 
 struct State { w: io_buffered.BufWriter, num: u64, head: string, base: u64, at_start: bool, prev_blank: bool, pending_cr: bool, ok: bool }
 
 function read_size(): i32 {
-  return 131072;
+  131072
 }
 
 function splice_size(): i32 {
-  return 1048576;
+  1048576
 }
 
 function splice_floor(): i64 {
-  return 32768 as i64;
+  32768 as i64
 }
 
 function state_new(): State {
-  return State { w: gnu.out_with(read_size()), num: 0 as u64, head: "    ", base: 0 as u64, at_start: true, prev_blank: false, pending_cr: false, ok: true };
+  State { w: gnu.out_with(read_size()), num: 0 as u64, head: "    ", base: 0 as u64, at_start: true, prev_blank: false, pending_cr: false, ok: true }
 }
 
 function number_tails(): string {
@@ -171,7 +171,7 @@ function number_tails(): string {
     out = out.with(i * 3 + 2, 9 as u8);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function head_for(q: u64): string {
@@ -191,11 +191,11 @@ function head_for(q: u64): string {
     out = out.with(pad + j, digits[j]);
     j += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function drain(s: State): State {
-  return State { ...s, w: gnu.flush(s.w) };
+  State { ...s, w: gnu.flush(s.w) }
 }
 
 function format_chunk(st: State, chunk: u8[], f: Fmt): State {
@@ -287,14 +287,14 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
       pos = nl + 1;
     }
   }
-  return State { ...s, w: gnu.check_kept(gnu.settle(w)), num: num, head: head, base: base, at_start: at_start, prev_blank: prev_blank, pending_cr: pending_cr };
+  State { ...s, w: gnu.check_kept(gnu.settle(w)), num: num, head: head, base: base, at_start: at_start, prev_blank: prev_blank, pending_cr: pending_cr }
 }
 
 function spell_chunk(st: State, chunk: u8[], f: Fmt): State {
   if f.ends && !f.np && (st.pending_cr || __memchr_bytes(chunk, 13, 0) >= 0) {
     return format_chunk(st, chunk, f);
   }
-  return State { ...st, w: gnu.check(st.w.write_bytes_expanded(chunk, f.expand)), at_start: chunk[chunk.len() - 1] as i32 == 10 };
+  State { ...st, w: gnu.check(st.w.write_bytes_expanded(chunk, f.expand)), at_start: chunk[chunk.len() - 1] as i32 == 10 }
 }
 
 function blank_pair(chunk: u8[], from: i32): i32 {
@@ -322,7 +322,7 @@ function blank_pair(chunk: u8[], from: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function squeeze_chunk(st: State, chunk: u8[]): State {
@@ -354,12 +354,12 @@ function squeeze_chunk(st: State, chunk: u8[]): State {
     pos = end;
     w = gnu.settle(w);
   }
-  return State { ...s, w: gnu.check_kept(w), at_start: at_start, prev_blank: prev_blank };
+  State { ...s, w: gnu.check_kept(w), at_start: at_start, prev_blank: prev_blank }
 }
 
 function fail(st: State, msg: string): State {
   let s = drain(st);
-  return State { ...s, w: gnu.error_out(s.w, msg), ok: false };
+  State { ...s, w: gnu.error_out(s.w, msg), ok: false }
 }
 
 function splice_all(r: Reader): Result[bool, IoError] {
@@ -421,7 +421,7 @@ function copy_all(r: Reader, out: Writer): Result[bool, IoError] {
 }
 
 function put_text(s: State, text: string): State {
-  return State { ...s, w: gnu.put(s.w, text) };
+  State { ...s, w: gnu.put(s.w, text) }
 }
 
 function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
@@ -505,7 +505,7 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
     r.close();
   }
   s = drain(s);
-  return State { ...s, w: gnu.flush(s.w) };
+  State { ...s, w: gnu.flush(s.w) }
 }
 
 pub function main(): i32 {
@@ -588,5 +588,5 @@ pub function main(): i32 {
   if !st.ok {
     return 1;
   }
-  return 0;
+  0
 }

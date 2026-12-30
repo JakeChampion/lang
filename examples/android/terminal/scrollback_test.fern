@@ -13,7 +13,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A line of `n` cells. Each word of the line has a value that `id` and its
@@ -23,7 +23,7 @@ function line(id: i32, n: i32): i32[] {
   for k in 0..n * cell.WORDS {
     out = out.append(id * 1000 + k);
   }
-  return out;
+  out
 }
 
 function same(a: [i32], b: [i32]): bool {
@@ -35,7 +35,7 @@ function same(a: [i32], b: [i32]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The scrollback holds the lines of `want`, in order. A line with an odd
@@ -56,7 +56,7 @@ function holds(s: scrollback.Scrollback, want: [i32[]]): Option[string] {
       return Some(f"line {i} has the flag of another line");
     }
   }
-  return None;
+  None
 }
 
 function pushed(own s: scrollback.Scrollback, id: i32, n: i32): scrollback.Scrollback {
@@ -66,7 +66,7 @@ function pushed(own s: scrollback.Scrollback, id: i32, n: i32): scrollback.Scrol
   for w in cells {
     src = src.append(w);
   }
-  return s.push(src, 2 * cell.WORDS, n, id % 2 == 1);
+  s.push(src, 2 * cell.WORDS, n, id % 2 == 1)
 }
 
 function test_lines_in_order(): test.TestOutcome {
@@ -74,13 +74,13 @@ function test_lines_in_order(): test.TestOutcome {
   s = pushed(s, 1, 3);
   s = pushed(s, 2, 0);
   s = pushed(s, 3, 5);
-  return all_of([
+  all_of([
     test.assert_is_none(holds(s, [line(1, 3), line(2, 0), line(3, 5)])),
     test.assert_eq(s.word(0, 2, 1), 1009),
     test.assert_eq(s.word(2, 4, 3), 3019),
     test.assert_true(s.wrapped(0)),
     test.assert_false(s.wrapped(1)),
-  ]);
+  ])
 }
 
 function test_the_limit(): test.TestOutcome {
@@ -89,7 +89,7 @@ function test_the_limit(): test.TestOutcome {
     s = pushed(s, id, id % 4);
   }
   let none = pushed(scrollback.new(0), 1, 3);
-  return all_of([test.assert_is_none(holds(s, [line(8, 0), line(9, 1), line(10, 2)])), test.assert_eq(none.count, 0), test.assert_eq(none.cells.len(), 0), test.assert_eq(scrollback.new(-5).limit, 0)]);
+  all_of([test.assert_is_none(holds(s, [line(8, 0), line(9, 1), line(10, 2)])), test.assert_eq(none.count, 0), test.assert_eq(none.cells.len(), 0), test.assert_eq(scrollback.new(-5).limit, 0)])
 }
 
 function test_the_newest_line_goes_away(): test.TestOutcome {
@@ -107,7 +107,7 @@ function test_the_newest_line_goes_away(): test.TestOutcome {
   }
   let empty = s.count;
   s = pushed(s, 9, 2);
-  return all_of([test.assert_is_none(three), test.assert_is_none(again), test.assert_eq(empty, 0), test.assert_is_none(holds(s, [line(9, 2)]))]);
+  all_of([test.assert_is_none(three), test.assert_is_none(again), test.assert_eq(empty, 0), test.assert_is_none(holds(s, [line(9, 2)]))])
 }
 
 function test_cleared(): test.TestOutcome {
@@ -119,7 +119,7 @@ function test_cleared(): test.TestOutcome {
   let empty = s.count;
   let freed = s.cells.len();
   s = pushed(s, 10, 2);
-  return all_of([test.assert_eq(empty, 0), test.assert_eq(freed, 0), test.assert_is_none(holds(s, [line(10, 2)]))]);
+  all_of([test.assert_eq(empty, 0), test.assert_eq(freed, 0), test.assert_is_none(holds(s, [line(10, 2)]))])
 }
 
 // Many pushes and removals that `seed` selects. An array of the lines is
@@ -158,7 +158,7 @@ function test_a_model_gives_the_same_lines(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_memory_has_a_limit(): test.TestOutcome {
@@ -171,7 +171,7 @@ function test_the_memory_has_a_limit(): test.TestOutcome {
     s = pushed(s, id, 20 + id % 61);
   }
   // 100 lines of 80 cells are 32,000 words.
-  return all_of([test.assert_le(after_first, 65536), test.assert_eq(s.cells.len(), after_first), test.assert_eq(s.count, 100), test.assert_le(s.start.len(), 100)]);
+  all_of([test.assert_le(after_first, 65536), test.assert_eq(s.cells.len(), after_first), test.assert_eq(s.count, 100), test.assert_le(s.start.len(), 100)])
 }
 
 function main(): i32 {
@@ -182,5 +182,5 @@ function main(): i32 {
   r = r.it("cleared removes each line", test_cleared);
   r = r.it("a model gives the same lines", test_a_model_gives_the_same_lines);
   r = r.it("the memory does not grow at the limit", test_the_memory_has_a_limit);
-  return r.finish();
+  r.finish()
 }

@@ -26,7 +26,7 @@ pub function create(bytes: i32, header: [u8]): Result[BitWriter, pcm.AudioError]
   for i in 0..header.len() {
     data = data.with(i, header[i]);
   }
-  return Ok(BitWriter { data: data, at: header.len(), bit: 0, bad: false });
+  Ok(BitWriter { data: data, at: header.len(), bit: 0, bad: false })
 }
 
 pub function (own writer: BitWriter) put(value: u64, count: i32): BitWriter {
@@ -44,7 +44,7 @@ pub function (own writer: BitWriter) put(value: u64, count: i32): BitWriter {
     at += next / 8;
     bit = next % 8;
   }
-  return BitWriter { data: data, at: at, bit: bit, bad: false };
+  BitWriter { data: data, at: at, bit: bit, bad: false }
 }
 
 pub function (own writer: BitWriter) zeros(count: u64): BitWriter {
@@ -53,7 +53,7 @@ pub function (own writer: BitWriter) zeros(count: u64): BitWriter {
     return BitWriter { ...writer, bad: true };
   }
   let position = writer.at as i64 * 8i64 + writer.bit as i64 + count as i64;
-  return BitWriter { ...writer, at: (position / 8i64) as i32, bit: (position % 8i64) as i32 };
+  BitWriter { ...writer, at: (position / 8i64) as i32, bit: (position % 8i64) as i32 }
 }
 
 pub function (own writer: BitWriter) finish(): Result[u8[], pcm.AudioError] {
@@ -65,6 +65,6 @@ pub function (own writer: BitWriter) finish(): Result[u8[], pcm.AudioError] {
   let crc = checksum.crc(data[:at], true);
   data = data.with(at, (crc >> 8) as u8);
   data = data.with(at + 1, crc as u8);
-  return Ok(data);
+  Ok(data)
 }
 ```

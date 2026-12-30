@@ -12,127 +12,127 @@ import "./lib/radix";
 import "./lib/byte_input";
 
 function sort_failure(): i32 {
-  return 2;
+  2
 }
 
 function o_blanks(): i32 {
-  return 1;
+  1
 }
 
 function o_check(): i32 {
-  return 2;
+  2
 }
 
 function o_compress(): i32 {
-  return 3;
+  3
 }
 
 function o_debug(): i32 {
-  return 4;
+  4
 }
 
 function o_dict(): i32 {
-  return 5;
+  5
 }
 
 function o_files0(): i32 {
-  return 6;
+  6
 }
 
 function o_general(): i32 {
-  return 7;
+  7
 }
 
 function o_fold(): i32 {
-  return 8;
+  8
 }
 
 function o_human(): i32 {
-  return 9;
+  9
 }
 
 function o_nonprint(): i32 {
-  return 10;
+  10
 }
 
 function o_key(): i32 {
-  return 11;
+  11
 }
 
 function o_merge(): i32 {
-  return 12;
+  12
 }
 
 function o_month(): i32 {
-  return 13;
+  13
 }
 
 function o_numeric(): i32 {
-  return 14;
+  14
 }
 
 function o_output(): i32 {
-  return 15;
+  15
 }
 
 function o_parallel(): i32 {
-  return 16;
+  16
 }
 
 function o_randsort(): i32 {
-  return 17;
+  17
 }
 
 function o_randsource(): i32 {
-  return 18;
+  18
 }
 
 function o_reverse(): i32 {
-  return 19;
+  19
 }
 
 function o_sort(): i32 {
-  return 20;
+  20
 }
 
 function o_stable(): i32 {
-  return 21;
+  21
 }
 
 function o_batch(): i32 {
-  return 22;
+  22
 }
 
 function o_buffer(): i32 {
-  return 23;
+  23
 }
 
 function o_tab(): i32 {
-  return 24;
+  24
 }
 
 function o_tmpdir(): i32 {
-  return 25;
+  25
 }
 
 function o_unique(): i32 {
-  return 26;
+  26
 }
 
 function o_zero(): i32 {
-  return 27;
+  27
 }
 
 function o_version(): i32 {
-  return 28;
+  28
 }
 
 function o_quietcheck(): i32 {
-  return 29;
+  29
 }
 
 function o_ignored(): i32 {
-  return 30;
+  30
 }
 
 function help_text(): string {
@@ -196,75 +196,75 @@ function help_text(): string {
   out += "whitespace.  OPTS is one or more single-letter ordering options [bdfgiMhnRrV],\n";
   out += "which override global ordering options for that key.  If no key is given, use\n";
   out += "the entire line as the key.  Use --debug to diagnose incorrect key usage.\n";
-  return out;
+  out
 }
 
 function is_blank_b(c: i32): bool {
-  return c == 32 || c == 9 || c == 10;
+  c == 32 || c == 9 || c == 10
 }
 
 function is_print_b(c: i32): bool {
-  return c >= 32 && c < 127;
+  c >= 32 && c < 127
 }
 
 function is_digit_b(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function is_alnum_b(c: i32): bool {
-  return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122;
+  c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
 
 function fold_up(c: i32): i32 {
   if c >= 97 && c <= 122 {
     return c - 32;
   }
-  return c;
+  c
 }
 
 function ignore_none(): i32 {
-  return 0;
+  0
 }
 
 function ignore_nonprinting(): i32 {
-  return 1;
+  1
 }
 
 function ignore_nondictionary(): i32 {
-  return 2;
+  2
 }
 
 function ignored(kind: i32, c: i32): bool {
   if kind == ignore_nonprinting() {
     return !is_print_b(c);
   }
-  return !is_alnum_b(c) && !is_blank_b(c);
+  !is_alnum_b(c) && !is_blank_b(c)
 }
 
 struct Key { sword: u64, schar: u64, eword: u64, echar: u64, skipsblanks: bool, skipeblanks: bool, ignore: i32, translate: bool, numeric: bool, general: bool, human: bool, month: bool, version: bool, random: bool, reverse: bool, obsolete: bool }
 
 function field_max(): u64 {
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 function key_new(): Key {
-  return Key { sword: 0, schar: 0, eword: field_max(), echar: 0, skipsblanks: false, skipeblanks: false, ignore: ignore_none(), translate: false, numeric: false, general: false, human: false, month: false, version: false, random: false, reverse: false, obsolete: false };
+  Key { sword: 0, schar: 0, eword: field_max(), echar: 0, skipsblanks: false, skipeblanks: false, ignore: ignore_none(), translate: false, numeric: false, general: false, human: false, month: false, version: false, random: false, reverse: false, obsolete: false }
 }
 
 function global_key_new(): Key {
-  return Key { ...key_new(), sword: field_max() };
+  Key { ...key_new(), sword: field_max() }
 }
 
 function key_numeric(k: Key): bool {
-  return k.numeric || k.general || k.human;
+  k.numeric || k.general || k.human
 }
 
 function default_key_compare(k: Key): bool {
-  return !(k.ignore != ignore_none() || k.translate || k.skipsblanks || k.skipeblanks || key_numeric(k) || k.month || k.version || k.random);
+  !(k.ignore != ignore_none() || k.translate || k.skipsblanks || k.skipeblanks || key_numeric(k) || k.month || k.version || k.random)
 }
 
 function tab_default(): i32 {
-  return -1;
+  -1
 }
 
 struct Conf { keys: Key[], tab: i32, reverse: bool, unique: bool, stable: bool, term: i32, seed: [u8], debug: bool, gkey_only: bool }
@@ -279,7 +279,7 @@ function die_file(msg: string, file: string, e: IoError): () {
 }
 
 function bad_field(spec: string, msgid: string): string {
-  return msgid + ": invalid field specification " + gnu.quote(spec);
+  msgid + ": invalid field specification " + gnu.quote(spec)
 }
 
 function parse_count(s: string, from: i32): (u64, i32, bool) {
@@ -306,7 +306,7 @@ function parse_count(s: string, from: i32): (u64, i32, bool) {
     }
     i += 1;
   }
-  return (v, i, true);
+  (v, i, true)
 }
 
 function parse_field_count(spec: string, from: i32, msgid: string): Result[(u64, i32), string] {
@@ -314,19 +314,19 @@ function parse_field_count(spec: string, from: i32, msgid: string): Result[(u64,
   if !r.2 {
     return Err(msgid + ": invalid count at start of " + gnu.quote(slice_unchecked(spec, from, spec.len()) + ""));
   }
-  return Ok((r.0, r.1));
+  Ok((r.0, r.1))
 }
 
 function bl_start(): i32 {
-  return 1;
+  1
 }
 
 function bl_end(): i32 {
-  return 2;
+  2
 }
 
 function bl_both(): i32 {
-  return 3;
+  3
 }
 
 function set_ordering(s: string, from: i32, k: Key, blanktype: i32): (Key, i32) {
@@ -368,7 +368,7 @@ function set_ordering(s: string, from: i32, k: Key, blanktype: i32): (Key, i32) 
     }
     i += 1;
   }
-  return (key, i);
+  (key, i)
 }
 
 function parse_key(spec: string): Result[Key, string] {
@@ -414,7 +414,7 @@ function parse_key(spec: string): Result[Key, string] {
   if i != spec.len() {
     return Err(bad_field(spec, "stray character in field spec"));
   }
-  return Ok(k);
+  Ok(k)
 }
 
 function begfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
@@ -449,7 +449,7 @@ function begfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
   if k.schar >= (hi - ptr) as u64 {
     return hi;
   }
-  return ptr + k.schar as i32;
+  ptr + k.schar as i32
 }
 
 function limfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
@@ -491,7 +491,7 @@ function limfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
   if echar >= (hi - ptr) as u64 {
     return hi;
   }
-  return ptr + echar as i32;
+  ptr + echar as i32
 }
 
 function key_span(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i64 {
@@ -510,7 +510,7 @@ function key_span(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i64 {
   if lim < beg {
     lim = beg;
   }
-  return pack_line(beg, lim - beg);
+  pack_line(beg, lim - beg)
 }
 
 function nul_end(text: u8[], lo: i32, hi: i32): i32 {
@@ -518,14 +518,14 @@ function nul_end(text: u8[], lo: i32, hi: i32): i32 {
   while i < hi && text[i] as i32 != 0 {
     i += 1;
   }
-  return i;
+  i
 }
 
 function byte_at(text: u8[], i: i32, end: i32): i32 {
   if i >= end {
     return 0;
   }
-  return text[i] as i32;
+  text[i] as i32
 }
 
 function fraccompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
@@ -558,7 +558,7 @@ function fraccompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32)
   if byte_at(tb, b, bend) == 46 {
     return 0 - trailing_nonzero(tb, b + 1, bend);
   }
-  return 0;
+  0
 }
 
 function trailing_nonzero(text: u8[], from: i32, end: i32): i32 {
@@ -569,7 +569,7 @@ function trailing_nonzero(text: u8[], from: i32, end: i32): i32 {
   if is_digit_b(byte_at(text, i, end)) {
     return 1;
   }
-  return 0;
+  0
 }
 
 function magcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
@@ -626,7 +626,7 @@ function magcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32):
   if log_a == 0 {
     return 0;
   }
-  return tmp;
+  tmp
 }
 
 function skip_zeros(text: u8[], from: i32, end: i32): i32 {
@@ -634,7 +634,7 @@ function skip_zeros(text: u8[], from: i32, end: i32): i32 {
   while i < end && text[i] as i32 == 48 {
     i += 1;
   }
-  return i;
+  i
 }
 
 function nonzero_after(text: u8[], from: i32, end: i32): bool {
@@ -642,7 +642,7 @@ function nonzero_after(text: u8[], from: i32, end: i32): bool {
   if byte_at(text, i, end) == 46 {
     i = skip_zeros(text, i + 1, end);
   }
-  return is_digit_b(byte_at(text, i, end));
+  is_digit_b(byte_at(text, i, end))
 }
 
 function numcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
@@ -677,7 +677,7 @@ function numcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32):
   if nega {
     return 0 - magcompare(ta, skip_zeros(ta, a + 1, aend), aend, tb, skip_zeros(tb, b + 1, bend), bend);
   }
-  return magcompare(ta, skip_zeros(ta, a, aend), aend, tb, skip_zeros(tb, b, bend), bend);
+  magcompare(ta, skip_zeros(ta, a, aend), aend, tb, skip_zeros(tb, b, bend), bend)
 }
 
 function unit_order(c: i32): i32 {
@@ -711,7 +711,7 @@ function unit_order(c: i32): i32 {
   if c == 81 {
     return 10;
   }
-  return 0;
+  0
 }
 
 function find_unit_order(text: u8[], from: i32, end: i32): i32 {
@@ -728,7 +728,7 @@ function find_unit_order(text: u8[], from: i32, end: i32): i32 {
     return 0;
   }
   let stop = decimal_end(text, p, end);
-  return sign * unit_order(byte_at(text, stop, end));
+  sign * unit_order(byte_at(text, stop, end))
 }
 
 function human_numcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
@@ -744,7 +744,7 @@ function human_numcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend:
   if diff != 0 {
     return diff;
   }
-  return numcompare(ta, a, aend, tb, b, bend);
+  numcompare(ta, a, aend, tb, b, bend)
 }
 
 function month_name(i: i32): string {
@@ -781,7 +781,7 @@ function month_name(i: i32): string {
   if i == 10 {
     return "NOV";
   }
-  return "DEC";
+  "DEC"
 }
 
 function getmonth(text: u8[], from: i32, end: i32): i64 {
@@ -801,7 +801,7 @@ function getmonth(text: u8[], from: i32, end: i32): i64 {
     }
     m += 1;
   }
-  return pack_line(0, p);
+  pack_line(0, p)
 }
 
 function compare_random(seed: [u8], ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
@@ -816,19 +816,19 @@ function compare_random(seed: [u8], ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i3
     }
     i += 1;
   }
-  return cmp_bytes(ta, a0, a1, tb, b0, b1);
+  cmp_bytes(ta, a0, a1, tb, b0, b1)
 }
 
 function pack_line(start: i32, len: i32): i64 {
-  return start as i64 << 32 as i64 | len as i64;
+  start as i64 << 32 as i64 | len as i64
 }
 
 function line_start(v: i64): i32 {
-  return (v >> 32 as i64) as i32;
+  (v >> 32 as i64) as i32
 }
 
 function line_len(v: i64): i32 {
-  return (v & 4294967295 as i64) as i32;
+  (v & 4294967295 as i64) as i32
 }
 
 function cmp_bytes(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
@@ -857,7 +857,7 @@ function cmp_bytes(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 
   if la > lb {
     return 1;
   }
-  return 0;
+  0
 }
 
 function cmp_folded(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
@@ -890,7 +890,7 @@ function cmp_folded(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32
   if la > lb {
     return 1;
   }
-  return 0;
+  0
 }
 
 function cmp_ignoring(k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
@@ -926,7 +926,7 @@ function cmp_ignoring(k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1:
   if b < b1 {
     rb = 1;
   }
-  return ra - rb;
+  ra - rb
 }
 
 function modified_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
@@ -942,11 +942,11 @@ function modified_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return bytes;
+  bytes
 }
 
 function plain_version(k: Key): bool {
-  return k.version && !k.random && k.ignore == ignore_none() && !k.translate;
+  k.version && !k.random && k.ignore == ignore_none() && !k.translate
 }
 
 function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
@@ -955,7 +955,7 @@ function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32
     let b = modified_key_bytes(k, tb, b0, b1);
     return compare_key_bytes(c, k, a, 0, a.len(), b, 0, b.len());
   }
-  return compare_key_bytes(c, k, ta, a0, a1, tb, b0, b1);
+  compare_key_bytes(c, k, ta, a0, a1, tb, b0, b1)
 }
 
 function compare_key_bytes(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
@@ -992,7 +992,7 @@ function compare_key_bytes(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[]
   if k.translate {
     return cmp_folded(ta, a0, a1, tb, b0, b1);
   }
-  return cmp_bytes(ta, a0, a1, tb, b0, b1);
+  cmp_bytes(ta, a0, a1, tb, b0, b1)
 }
 
 function general_numcompare(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
@@ -1018,7 +1018,7 @@ function general_numcompare(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i
   if pb.v.is_nan() && !pa.v.is_nan() {
     return 1;
   }
-  return 0;
+  0
 }
 
 function key_ordered(c: Conf, k: Key, ta: u8[], sa: i64, tb: u8[], sb: i64): i32 {
@@ -1028,7 +1028,7 @@ function key_ordered(c: Conf, k: Key, ta: u8[], sa: i64, tb: u8[], sb: i64): i32
   if d != 0 && k.reverse {
     return -d;
   }
-  return d;
+  d
 }
 
 function keycompare(c: Conf, ta: u8[], alo: i32, ahi: i32, tb: u8[], blo: i32, bhi: i32): i32 {
@@ -1041,7 +1041,7 @@ function keycompare(c: Conf, ta: u8[], alo: i32, ahi: i32, tb: u8[], blo: i32, b
     }
     i += 1;
   }
-  return 0;
+  0
 }
 
 function numeric_key(text: u8[], a0: i32, a1: i32): i64 {
@@ -1078,11 +1078,11 @@ function numeric_key(text: u8[], a0: i32, a1: i32): i64 {
   if neg {
     return -key;
   }
-  return key;
+  key
 }
 
 function plain_numeric(k: Key): bool {
-  return k.numeric && !k.general && !k.human && !k.random;
+  k.numeric && !k.general && !k.human && !k.random
 }
 
 function numeric_keys(c: Conf, text: u8[], spans: i64[], n: i32): i64[] {
@@ -1103,7 +1103,7 @@ function numeric_keys(c: Conf, text: u8[], spans: i64[], n: i32): i64[] {
     }
     ki += 1;
   }
-  return out;
+  out
 }
 
 function key_spans(c: Conf, text: u8[], lines: i64[]): i64[] {
@@ -1121,7 +1121,7 @@ function key_spans(c: Conf, text: u8[], lines: i64[]): i64[] {
     }
     ki += 1;
   }
-  return out;
+  out
 }
 
 function compare(c: Conf, ta: u8[], a: i64, tb: u8[], b: i64): i32 {
@@ -1139,7 +1139,7 @@ function compare(c: Conf, ta: u8[], a: i64, tb: u8[], b: i64): i32 {
   if c.reverse {
     return -r;
   }
-  return r;
+  r
 }
 
 function compare_at(c: Conf, text: u8[], input: byte_input.Array, lines: i64[], spans: i64[], nkeys: i64[], n: i32, ia: i32, ib: i32): i32 {
@@ -1189,7 +1189,7 @@ function compare_at(c: Conf, text: u8[], input: byte_input.Array, lines: i64[], 
   if c.reverse {
     return -r;
   }
-  return r;
+  r
 }
 
 function in_order(c: Conf, text: u8[], lines: i64[]): bool {
@@ -1200,7 +1200,7 @@ function in_order(c: Conf, text: u8[], lines: i64[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function sort_lines(c: Conf, text: u8[], lines: i64[]): i64[] {
@@ -1305,7 +1305,7 @@ function sort_lines(c: Conf, text: u8[], lines: i64[]): i64[] {
     out = out.append(lines[src[i] as i32]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function line_words(c: Conf, text: u8[], lines: i64[], nkeys: i64[], spans: i64[], n: i32): i64[] {
@@ -1356,18 +1356,18 @@ function line_words(c: Conf, text: u8[], lines: i64[], nkeys: i64[], spans: i64[
     out2 = out2.append(w);
     j += 1;
   }
-  return out2;
+  out2
 }
 
 function word_signed(c: Conf): bool {
-  return c.keys.len() > 0 && plain_numeric(c.keys[0]);
+  c.keys.len() > 0 && plain_numeric(c.keys[0])
 }
 
 function word_reversed(c: Conf): bool {
   if c.keys.len() > 0 {
     return c.keys[0].reverse;
   }
-  return c.reverse;
+  c.reverse
 }
 
 function index_of(n: i32): i64[] {
@@ -1377,11 +1377,11 @@ function index_of(n: i32): i64[] {
     out = out.append(i as i64);
     i += 1;
   }
-  return out;
+  out
 }
 
 function read_size(): i32 {
-  return 262144;
+  262144
 }
 
 function read_into(h: usize, path: string, name_list: bool): Result[i32, string] {
@@ -1400,7 +1400,7 @@ function read_into(h: usize, path: string, name_list: bool): Result[i32, string]
   if path != "-" {
     r.close();
   }
-  return last;
+  last
 }
 
 function read_into_from(h: usize, r: Reader, path: string, name_list: bool): Result[i32, string] {
@@ -1422,7 +1422,7 @@ function read_into_from(h: usize, r: Reader, path: string, name_list: bool): Res
       }
     }
   }
-  return Ok(last);
+  Ok(last)
 }
 
 function read_name_bytes(path: string): Result[u8[], string] {
@@ -1433,7 +1433,7 @@ function read_name_bytes(path: string): Result[u8[], string] {
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 function byte_range(bytes: u8[], lo: i32, hi: i32): u8[] {
@@ -1444,7 +1444,7 @@ function byte_range(bytes: u8[], lo: i32, hi: i32): u8[] {
   buf_push_bytes_range(h, bytes, lo, hi);
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function concat_bytes(a: u8[], b: u8[]): u8[] {
@@ -1459,7 +1459,7 @@ function concat_bytes(a: u8[], b: u8[]): u8[] {
   buf_push_bytes_range(h, b, 0, b.len());
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function check_input(path: string): Result[(), IoError] {
@@ -1491,7 +1491,7 @@ function inputs_readable(files: string[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 struct Out { w: io_buffered.BufWriter, file: string, to_stdout: bool }
@@ -1501,7 +1501,7 @@ function open_output(a: Args): Result[Writer, IoError] {
   if a.have_out {
     return open_writer_with(a.outfile, 1);
   }
-  return Ok(stdout());
+  Ok(stdout())
 }
 
 function start_output(own w: Writer, a: Args): Result[Out, string] {
@@ -1517,14 +1517,14 @@ function start_output(own w: Writer, a: Args): Result[Out, string] {
       }
     }
   }
-  return Ok(Out { w: io_buffered.buf_writer_new(w, gnu.block_bytes()), file: a.outfile, to_stdout: !a.have_out });
+  Ok(Out { w: io_buffered.buf_writer_new(w, gnu.block_bytes()), file: a.outfile, to_stdout: !a.have_out })
 }
 
 function out_name(o: Out): string {
   if o.to_stdout {
     return gnu.quotef("standard output");
   }
-  return gnu.quotef(o.file);
+  gnu.quotef(o.file)
 }
 
 function out_die(own o: Out, stage: string, e: IoError): () {
@@ -1541,24 +1541,24 @@ function out_die(own o: Out, stage: string, e: IoError): () {
 
 function out_put(own o: Out, s: string): Out {
   let written = o.w.write_string(s);
-  return out_written(o, written, "write failed");
+  out_written(o, written, "write failed")
 }
 
 function out_put_bytes(own o: Out, bytes: u8[]): Out {
   let written = o.w.write_bytes(bytes);
-  return out_written(o, written, "write failed");
+  out_written(o, written, "write failed")
 }
 
 function out_settle(own o: Out): Out {
   let written = o.w.settle();
-  return out_written(o, written, "write failed");
+  out_written(o, written, "write failed")
 }
 
 function out_written(own o: Out, written: Result[io_buffered.BufWriter, IoError], what: string): Out {
   if let Err(e) = written {
     out_die(o, what, e);
   }
-  return o;
+  o
 }
 
 function out_finish(own o: Out): () {
@@ -1579,7 +1579,7 @@ function split_lines(text: u8[], term: i32): i64[] {
     lines = lines.append(pack_line(start, end - start));
     start = end + 1;
   }
-  return lines;
+  lines
 }
 
 function argmatch(value: string, names: string[], vals: i32[], option: string, groups: string[]): i32 {
@@ -1615,31 +1615,31 @@ function argmatch(value: string, names: string[], vals: i32[], option: string, g
   }
   eprint(gnu.prog() + ": " + slice_unchecked(msg, 0, msg.len() - 1));
   eprint(gnu.try_help_message());
-  return 0;
+  0
 }
 
 function check_words(): string[] {
-  return ["quiet", "silent", "diagnose-first"];
+  ["quiet", "silent", "diagnose-first"]
 }
 
 function check_vals(): i32[] {
-  return [67, 67, 99];
+  [67, 67, 99]
 }
 
 function check_groups(): string[] {
-  return ["'quiet', 'silent'", "'diagnose-first'"];
+  ["'quiet', 'silent'", "'diagnose-first'"]
 }
 
 function sort_words(): string[] {
-  return ["general-numeric", "human-numeric", "month", "numeric", "random", "version"];
+  ["general-numeric", "human-numeric", "month", "numeric", "random", "version"]
 }
 
 function sort_vals(): i32[] {
-  return [103, 104, 77, 110, 82, 86];
+  [103, 104, 77, 110, 82, 86]
 }
 
 function sort_groups(): string[] {
-  return ["'general-numeric'", "'human-numeric'", "'month'", "'numeric'", "'random'", "'version'"];
+  ["'general-numeric'", "'human-numeric'", "'month'", "'numeric'", "'random'", "'version'"]
 }
 
 function xstrtol_message(status: i32, option: string, arg: string): string {
@@ -1650,7 +1650,7 @@ function xstrtol_message(status: i32, option: string, arg: string): string {
   if status == 2 {
     return "invalid suffix in " + option + " argument " + quoted;
   }
-  return option + " argument " + quoted + " too large";
+  option + " argument " + quoted + " too large"
 }
 
 function parse_sort_size(s: string): i32 {
@@ -1729,7 +1729,7 @@ function parse_sort_size(s: string): i32 {
   if !over && i + 1 == s.len() && (c == 98 || c == 37) {
     return 0;
   }
-  return 2;
+  2
 }
 
 function sort_size_power(c: i32): i32 {
@@ -1763,14 +1763,14 @@ function sort_size_power(c: i32): i32 {
   if c == 81 {
     return 10;
   }
-  return 0;
+  0
 }
 
 function inherit(k: Key, g: Key): Key {
   if !default_key_compare(k) || k.reverse {
     return k;
   }
-  return Key { ...k, ignore: g.ignore, translate: g.translate, skipsblanks: g.skipsblanks, skipeblanks: g.skipeblanks, month: g.month, numeric: g.numeric, general: g.general, human: g.human, version: g.version, random: g.random, reverse: g.reverse };
+  Key { ...k, ignore: g.ignore, translate: g.translate, skipsblanks: g.skipsblanks, skipeblanks: g.skipeblanks, month: g.month, numeric: g.numeric, general: g.general, human: g.human, version: g.version, random: g.random, reverse: g.reverse }
 }
 
 function check_ordering_compatibility(keys: Key[]): Result[(), string] {
@@ -1805,14 +1805,14 @@ function check_ordering_compatibility(keys: Key[]): Result[(), string] {
     }
     i += 1;
   }
-  return Ok(());
+  Ok(())
 }
 
 function byte_width(b: i32): i32 {
   if b == 9 || b >= 32 && b != 127 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function debug_width(text: u8[], from: i32, to: i32): i32 {
@@ -1822,7 +1822,7 @@ function debug_width(text: u8[], from: i32, to: i32): i32 {
     w += byte_width(text[i] as i32);
     i += 1;
   }
-  return w;
+  w
 }
 
 function mark_key(own o: Out, offset: i32, width: i32): Out {
@@ -1833,7 +1833,7 @@ function mark_key(own o: Out, offset: i32, width: i32): Out {
   if width == 0 {
     return out_put(out, "^ no match for key\n");
   }
-  return out_put(out, "_".repeat(width) + "\n");
+  out_put(out, "_".repeat(width) + "\n")
 }
 
 // Scan digits on either side of a single optional decimal point.
@@ -1852,7 +1852,7 @@ function decimal_end(text: u8[], start: i32, end: i32): i32 {
       return start;
     }
   }
-  return p;
+  p
 }
 
 function raw_number_end(text: u8[], beg: i32, lim: i32, human: bool): i32 {
@@ -1868,7 +1868,7 @@ function raw_number_end(text: u8[], beg: i32, lim: i32, human: bool): i32 {
   if human && p < lim && unit_order(text[p] as i32) != 0 {
     p += 1;
   }
-  return p;
+  p
 }
 
 function debug_key(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32, k: Key, has_key: bool): Out {
@@ -1903,7 +1903,7 @@ function debug_key(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32, k: Key, ha
       lim = tighter;
     }
   }
-  return mark_key(o, debug_width(text, lo, beg), debug_width(text, beg, lim));
+  mark_key(o, debug_width(text, lo, beg), debug_width(text, beg, lim))
 }
 
 function debug_line(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32): Out {
@@ -1927,7 +1927,7 @@ function debug_line(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32): Out {
   if c.keys.len() == 0 || !c.unique && !c.stable {
     out = debug_key(out, c, text, lo, hi, key_new(), false);
   }
-  return out;
+  out
 }
 
 function key_to_opts(k: Key): string {
@@ -1965,7 +1965,7 @@ function key_to_opts(k: Key): string {
   if k.version {
     out += "V";
   }
-  return out;
+  out
 }
 
 function obsolete_advice(k: Key): string {
@@ -1983,7 +1983,7 @@ function obsolete_advice(k: Key): string {
     }
     fresh = fresh + "," + end_field.to_string();
   }
-  return "obsolescent key " + gnu.quote(old) + " used; consider " + gnu.quote(fresh) + " instead";
+  "obsolescent key " + gnu.quote(old) + " used; consider " + gnu.quote(fresh) + " instead"
 }
 
 function spans_fields(k: Key): bool {
@@ -1991,7 +1991,7 @@ function spans_fields(k: Key): bool {
   if sfield == field_max() {
     sfield = 0;
   }
-  return sfield < k.eword;
+  sfield < k.eword
 }
 
 function key_warnings(keys: Key[], tab: i32, gkey_only: bool, gkey: Key, last_resort: bool): () {
@@ -2056,7 +2056,7 @@ function unused_globals(u: Key, k: Key): Key {
   if out.translate && k.translate {
     out = Key { ...out, translate: false };
   }
-  return Key { ...out, skipsblanks: out.skipsblanks && !k.skipsblanks, skipeblanks: out.skipeblanks && !k.skipeblanks, month: out.month && !k.month, numeric: out.numeric && !k.numeric, general: out.general && !k.general, human: out.human && !k.human, random: out.random && !k.random, version: out.version && !k.version, reverse: out.reverse && !k.reverse };
+  Key { ...out, skipsblanks: out.skipsblanks && !k.skipsblanks, skipeblanks: out.skipeblanks && !k.skipeblanks, month: out.month && !k.month, numeric: out.numeric && !k.numeric, general: out.general && !k.general, human: out.human && !k.human, random: out.random && !k.random, version: out.version && !k.version, reverse: out.reverse && !k.reverse }
 }
 
 function numeric_locale_warnings(tab: i32, span: bool, general_span: bool): () {
@@ -2093,7 +2093,7 @@ function check_order(c: Conf, name: string, quiet: bool): i32 {
   if name != "-" {
     r.close();
   }
-  return status;
+  status
 }
 
 function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
@@ -2148,7 +2148,7 @@ function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
       at -= keep;
     }
   }
-  return 0;
+  0
 }
 
 function read_names(file: string): Result[string[], string] {
@@ -2178,7 +2178,7 @@ function read_names(file: string): Result[string[], string] {
     names = names.append(name);
     start = end + 1;
   }
-  return Ok(names);
+  Ok(names)
 }
 
 function declare_options(): gnu.Opt[] {
@@ -2213,7 +2213,7 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.valued("", "parallel", o_parallel()));
   opts = opts.append(gnu.flag("C", "", o_quietcheck()));
   opts = opts.append(gnu.optional("y", "", o_ignored()));
-  return opts;
+  opts
 }
 
 struct Args { gkey: Key, keys: Key[], tab: i32, have_tab: bool, checkonly: i32, merge: bool, unique: bool, stable: bool, zero: bool, debug: bool, outfile: string, have_out: bool, randsource: string, have_rand: bool, files: string[], files0: string, have_files0: bool }
@@ -2221,7 +2221,7 @@ struct Args { gkey: Key, keys: Key[], tab: i32, have_tab: bool, checkonly: i32, 
 function args_new(): Args {
   let keys: Key[] = [];
   let files: string[] = [];
-  return Args { gkey: global_key_new(), keys: keys, tab: tab_default(), have_tab: false, checkonly: 0, merge: false, unique: false, stable: false, zero: false, debug: false, outfile: "", have_out: false, randsource: "", have_rand: false, files: files, files0: "", have_files0: false };
+  Args { gkey: global_key_new(), keys: keys, tab: tab_default(), have_tab: false, checkonly: 0, merge: false, unique: false, stable: false, zero: false, debug: false, outfile: "", have_out: false, randsource: "", have_rand: false, files: files, files0: "", have_files0: false }
 }
 
 function set_tab(a: Args, v: string): Result[Args, string] {
@@ -2239,12 +2239,12 @@ function set_tab(a: Args, v: string): Result[Args, string] {
   if a.have_tab && a.tab != newtab {
     return Err("incompatible tabs");
   }
-  return Ok(Args { ...a, tab: newtab, have_tab: true });
+  Ok(Args { ...a, tab: newtab, have_tab: true })
 }
 
 function global_letter(a: Args, letter: string, blanktype: i32): Args {
   let r: (Key, i32) = set_ordering(letter, 0, a.gkey, blanktype);
-  return Args { ...a, gkey: r.0 };
+  Args { ...a, gkey: r.0 }
 }
 
 pub function main(): i32 {
@@ -2367,7 +2367,7 @@ pub function main(): i32 {
     a = Args { ...a, files: a.files.append(rest[k]) };
     k += 1;
   }
-  return run(a);
+  run(a)
 }
 
 function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: bool, posixly: bool): Result[(Args, gnu.Getopt), string] {
@@ -2433,7 +2433,7 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: bool, po
     k = eo.0;
   }
   k = Key { ...k, obsolete: true };
-  return Ok((Args { ...a, keys: a.keys.append(k) }, g));
+  Ok((Args { ...a, keys: a.keys.append(k) }, g))
 }
 
 function option(a0: Args, m: gnu.OptMatch, mode: i32): Result[Args, string] {
@@ -2514,7 +2514,7 @@ function option(a0: Args, m: gnu.OptMatch, mode: i32): Result[Args, string] {
   if m.id == o_parallel() {
     return parallel(a, m.value);
   }
-  return Ok(a);
+  Ok(a)
 }
 
 function sort_letter(w: i32): string {
@@ -2533,7 +2533,7 @@ function sort_letter(w: i32): string {
   if w == 82 {
     return "R";
   }
-  return "V";
+  "V"
 }
 
 function parallel(a: Args, v: string): Result[Args, string] {
@@ -2547,7 +2547,7 @@ function parallel(a: Args, v: string): Result[Args, string] {
   if r.0 == 0 {
     return Err("number in parallel must be nonzero");
   }
-  return Ok(a);
+  Ok(a)
 }
 
 function valid_batch_size(v: string): bool {
@@ -2576,7 +2576,7 @@ function valid_batch_size(v: string): bool {
     gnu.error("maximum --batch-size argument with current rlimit is " + maximum.to_string());
     return false;
   }
-  return true;
+  true
 }
 
 function random_seed(a: Args): Result[u8[], string] {
@@ -2618,11 +2618,11 @@ function check_mode(a: Args, mode: i32): Result[Args, string] {
   if a.checkonly != 0 && a.checkonly != mode {
     return Err("options '-cC' are incompatible");
   }
-  return Ok(Args { ...a, checkonly: mode });
+  Ok(Args { ...a, checkonly: mode })
 }
 
 function default_random_source(): string {
-  return "/dev/urandom";
+  "/dev/urandom"
 }
 
 function run(a0: Args): i32 {
@@ -2786,7 +2786,7 @@ function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
     i += 1;
   }
   out_finish(out);
-  return 0;
+  0
 }
 
 struct Feeds { failed: bool, rs: Reader[], names: string[], eof: bool[], fresh: u8[] }
@@ -2955,7 +2955,7 @@ function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: 
     buf = buf_take_bytes(h);
     buf_free(h);
   }
-  return Feeds { ...m, rs: m.rs.append(r), eof: m.eof.append(whole), fresh: buf };
+  Feeds { ...m, rs: m.rs.append(r), eof: m.eof.append(whole), fresh: buf }
 }
 
 function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
@@ -2989,12 +2989,12 @@ function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
   }
   let fresh = buf_take_bytes(h);
   buf_free(h);
-  return Feeds { ...m, eof: m.eof.with(f, ended), fresh: fresh };
+  Feeds { ...m, eof: m.eof.with(f, ended), fresh: fresh }
 }
 
 function term_string(term: i32): string {
   if term == 0 {
     return unsafe { string_from_bytes_unchecked([0 as u8]) };
   }
-  return "\n";
+  "\n"
 }

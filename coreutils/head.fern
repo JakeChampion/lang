@@ -5,31 +5,31 @@ import "./lib/gnu";
 import "./lib/lines";
 
 function opt_bytes(): i32 {
-  return 1;
+  1
 }
 
 function opt_lines(): i32 {
-  return 2;
+  2
 }
 
 function opt_presume(): i32 {
-  return 3;
+  3
 }
 
 function opt_quiet(): i32 {
-  return 4;
+  4
 }
 
 function opt_verbose(): i32 {
-  return 5;
+  5
 }
 
 function opt_zero(): i32 {
-  return 6;
+  6
 }
 
 function opt_digit(): i32 {
-  return 7;
+  7
 }
 
 function help_text(): string {
@@ -56,13 +56,13 @@ function help_text(): string {
   out += "b 512, kB 1000, K 1024, MB 1000*1000, M 1024*1024,\n";
   out += "GB 1000*1000*1000, G 1024*1024*1024, and so on for T, P, E, Z, Y, R, Q.\n";
   out += "Binary prefixes can be used, too: KiB=K, MiB=M, and so on.\n";
-  return out;
+  out
 }
 
 struct Count { n: u64, elide: bool }
 
 function off_t_max(): u64 {
-  return 9223372036854775807 as u64;
+  9223372036854775807 as u64
 }
 
 function count_of(value: string, lines: bool): Count {
@@ -88,28 +88,28 @@ function count_of(value: string, lines: bool): Count {
   if status != 0 {
     return Count { n: off_t_max_or_all(elide, lines), elide: elide };
   }
-  return Count { n: r.0, elide: elide };
+  Count { n: r.0, elide: elide }
 }
 
 function off_t_max_or_all(elide: bool, lines: bool): u64 {
   if elide && !lines {
     return off_t_max();
   }
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 struct Settings { count: Count, lines: bool, header: i32, term: i32, presume: bool }
 
 function header_auto(): i32 {
-  return 0;
+  0
 }
 
 function header_never(): i32 {
-  return 1;
+  1
 }
 
 function header_always(): i32 {
-  return 2;
+  2
 }
 
 function obsolete(tok: string, s: Settings): Settings {
@@ -146,11 +146,11 @@ function obsolete(tok: string, s: Settings): Settings {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function copy_head(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Stream {
@@ -204,7 +204,7 @@ function copy_head(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Str
 struct Region { ok: bool, start: i64, end: i64 }
 
 function no_region(): Region {
-  return Region { ok: false, start: -1, end: 0 };
+  Region { ok: false, start: -1, end: 0 }
 }
 
 function seekable_region(r: Reader, s: Settings): Region {
@@ -237,7 +237,7 @@ function seekable_region(r: Reader, s: Settings): Region {
       return no_region();
     }
   }
-  return Region { ok: size > blk, start: cur, end: size };
+  Region { ok: size > blk, start: cur, end: size }
 }
 
 function copy_span(r: Reader, o: gnu.Stream, name: string, at: i64, n: i64): gnu.Stream {
@@ -267,7 +267,7 @@ function copy_span(r: Reader, o: gnu.Stream, name: string, at: i64, n: i64): gnu
       }
     }
   }
-  return out;
+  out
 }
 
 function read_at(r: Reader, o: gnu.Stream, name: string, at: i64, n: i32): (gnu.Stream, u8[], bool) {
@@ -309,7 +309,7 @@ function read_at(r: Reader, o: gnu.Stream, name: string, at: i64, n: i32): (gnu.
   }
   let got = buf_take_bytes(b);
   buf_free(b);
-  return (o, got, true);
+  (o, got, true)
 }
 
 function elide_bytes_seekable(r: Reader, o: gnu.Stream, s: Settings, name: string, reg: Region): gnu.Stream {
@@ -317,7 +317,7 @@ function elide_bytes_seekable(r: Reader, o: gnu.Stream, s: Settings, name: strin
   if span <= 0 || s.count.n >= span as u64 {
     return o;
   }
-  return copy_span(r, o, name, reg.start, span - s.count.n as i64);
+  copy_span(r, o, name, reg.start, span - s.count.n as i64)
 }
 
 // GNU head reads back from the end in blocks of BUFSIZ. With too few lines,
@@ -327,7 +327,7 @@ function bufsiz(): i64 {
   if target_os() == "linux" {
     return 8192 as i64;
   }
-  return 1024 as i64;
+  1024 as i64
 }
 
 function elide_lines_seekable(r: Reader, o: gnu.Stream, s: Settings, name: string, reg: Region): gnu.Stream {
@@ -383,7 +383,7 @@ function finish_elided(r: Reader, out: gnu.Stream, name: string, start: i64, emi
       return gnu.stream_fail(out, gnu.quotef(name) + ": cannot seek to offset " + pos.to_string() + ": " + gnu.io_error_text(e));
     }
   }
-  return out;
+  out
 }
 
 function copy_elide_bytes(r: Reader, o: gnu.Stream, s: Settings, name: string, start: i64): gnu.Stream {
@@ -475,7 +475,7 @@ function copy_elided(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.S
   if s.lines {
     return copy_elide_lines(r, o, s, name, reg.start);
   }
-  return copy_elide_bytes(r, o, s, name, reg.start);
+  copy_elide_bytes(r, o, s, name, reg.start)
 }
 
 function head_file(path: string, o: gnu.Stream, s: Settings, show: bool): gnu.Stream {
@@ -507,7 +507,7 @@ function head_file(path: string, o: gnu.Stream, s: Settings, show: bool): gnu.St
   if !stdin_input {
     r.close();
   }
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -585,5 +585,5 @@ pub function main(): i32 {
   if !ok {
     return 1;
   }
-  return 0;
+  0
 }

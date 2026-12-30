@@ -5,7 +5,7 @@ import "./astbuild";
 import "std/string";
 
 function irt_is_option(s: string): bool {
-  return s.len() >= 7 && s.starts_with("Option[");
+  s.len() >= 7 && s.starts_with("Option[")
 }
 
 function irt_unify(a: string, b: string): string {
@@ -18,7 +18,7 @@ function irt_unify(a: string, b: string): string {
   if irt_is_option(b) && a == "Option" {
     return b;
   }
-  return "";
+  ""
 }
 
 function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: ast.Module, acc: string[]): string[] {
@@ -48,7 +48,7 @@ function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: as
       out = irt_collect_stmt(stmts[i], params, mod, out);
     }
   }
-  return out;
+  out
 }
 
 function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: ast.Module, acc: string[]): string[] {
@@ -83,8 +83,8 @@ function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: ast.Module
 }
 
 function irt_is_scalar_ty(t: string): bool {
-  return t == "i32" || t == "i64" || t == "u32" || t == "u64" || t == "u8" || t == "u16" || t == "i16"
-    || t == "usize" || t == "f64" || t == "f32";
+  t == "i32" || t == "i64" || t == "u32" || t == "u64" || t == "u8" || t == "u16" || t == "i16"
+    || t == "usize" || t == "f64" || t == "f32"
 }
 
 function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.ParamDecl[], mod: ast.Module): ast.ParamDecl[] {
@@ -108,7 +108,7 @@ function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.Param
       }
     }
   }
-  return params;
+  params
 }
 
 // Unknown binder types still shadow an outer value or module function.
@@ -116,7 +116,7 @@ function irt_mask_bindings(params: ast.ParamDecl[], names: string[]): ast.ParamD
   for name in names {
     params = irt_bind_param(params, name, "", "", []);
   }
-  return params;
+  params
 }
 
 function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string, fn_ret: string, fn_params: string[]): ast.ParamDecl[] {
@@ -126,7 +126,7 @@ function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string, fn_re
       return params.with(i, binding);
     }
   }
-  return params.append(binding);
+  params.append(binding)
 }
 
 function irt_infer_func(fd: ast.FuncDecl, mod: ast.Module): string {
@@ -146,7 +146,7 @@ function irt_infer_func(fd: ast.FuncDecl, mod: ast.Module): string {
       }
     }
   }
-  return unified;
+  unified
 }
 
 pub function infer_func_returns(mod: ast.Module, widen_lambdas: bool): ast.FuncDecl[] {
@@ -169,9 +169,9 @@ pub function infer_func_returns(mod: ast.Module, widen_lambdas: bool): ast.FuncD
       }
     }
   }
-  return funcs;
+  funcs
 }
 
 pub function infer_ret_types_module(mod: ast.Module): ast.Module {
-  return ast.Module { ...mod, funcs: infer_func_returns(mod, true) };
+  ast.Module { ...mod, funcs: infer_func_returns(mod, true) }
 }

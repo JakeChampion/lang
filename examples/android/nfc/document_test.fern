@@ -19,19 +19,19 @@ const TD3: string = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<" + "L898902C36
 const COM_FILE: string = "60145f0104303130365f36063034303030305c026175";
 
 function bytes(digits: string): u8[] {
-  return match hex.decode(digits) {
+  match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
-  };
+  }
 }
 
 // The random bytes of the reader in the worked example.
 function random(n: i32): u8[] {
-  return if n == 8 { bytes("781723860c06c226") } else { bytes("0b795240cb7049b01c19b33e32804f0b") };
+  if n == 8 { bytes("781723860c06c226") } else { bytes("0b795240cb7049b01c19b33e32804f0b") }
 }
 
 function the_link(): tag.Link {
-  return tag.Link { held: jni.Global { ref: 9 as usize }, tech: tag.Dep };
+  tag.Link { held: jni.Global { ref: 9 as usize }, tech: tag.Dep }
 }
 
 // What the phone of a test did, and the commands that it sent. `links`
@@ -41,7 +41,7 @@ struct Phone { calls: Cell[string[]], sent: Cell[u8[][]], links: bool, sends: bo
 function phone(links: bool, sends: bool): Phone {
   let no_calls: string[] = [];
   let no_commands: u8[][] = [];
-  return Phone { calls: cell_new(no_calls), sent: cell_new(no_commands), links: links, sends: sends };
+  Phone { calls: cell_new(no_calls), sent: cell_new(no_commands), links: links, sends: sends }
 }
 
 function (p: Phone) did(call: string): () {
@@ -49,58 +49,58 @@ function (p: Phone) did(call: string): () {
 }
 
 function number(h: usize): string {
-  return (h as u64).to_string();
+  (h as u64).to_string()
 }
 
 function device(p: Phone): tag.Device {
-  return tag.Device {
+  tag.Device {
     listen: (): bool => true,
     stop: (): () => {},
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
       p.did("link " + number(held.ref));
-      return if p.links { Some(the_link()) } else { None };
+      if p.links { Some(the_link()) } else { None }
     },
     wait: (l: tag.Link, ms: i32): bool => {
       p.did("wait " + ms.to_string());
-      return true;
+      true
     },
     send: (l: tag.Link, command: u8[]): bool => {
       p.did("send");
       p.sent.set(p.sent.get().append(command));
-      return p.sends;
+      p.sends
     },
     write: (l: tag.Link, message: u8[]): bool => false,
     lock: (l: tag.Link): bool => false,
     close: (l: tag.Link): () => p.did("close " + number(l.held.ref)),
     release: (held: jni.Global): () => p.did("release " + number(held.ref)),
-  };
+  }
 }
 
 function step(own m: document.Model, p: Phone, msg: document.Msg): document.Model {
-  return document.effects(document.update(m, msg), device(p), random);
+  document.effects(document.update(m, msg), device(p), random)
 }
 
 function heard(signal: tag.Signal): document.Msg {
-  return document.Heard(signal);
+  document.Heard(signal)
 }
 
 function a_tag(card: bool): tag.Tag {
-  return tag.Tag { held: jni.Global { ref: TAG }, card: card, lines: [], store: tag.NoStore };
+  tag.Tag { held: jni.Global { ref: TAG }, card: card, lines: [], store: tag.NoStore }
 }
 
 // A tab with the three fields of the worked example.
 function filled(p: Phone): document.Model {
   let m = step(document.start(), p, document.Number("L898902C"));
-  return step(step(m, p, document.Birth("690806")), p, document.Expiry("940623"));
+  step(step(m, p, document.Birth("690806")), p, document.Expiry("940623"))
 }
 
 // A tab that reads the chip of a tag.
 function reading(p: Phone): document.Model {
-  return step(step(filled(p), p, document.Start), p, heard(tag.Found(a_tag(true))));
+  step(step(filled(p), p, document.Start), p, heard(tag.Found(a_tag(true))))
 }
 
 function example_chip(): chip.Chip {
-  return chip.new(bac.document_keys("L898902C<369080619406236"), [(0x011e, bytes(COM_FILE)), (0x0101, chip.data_group_1(TD3))]);
+  chip.new(bac.document_keys("L898902C<369080619406236"), [(0x011e, bytes(COM_FILE)), (0x0101, chip.data_group_1(TD3))])
 }
 
 // The tab after the chip `c` answered each command of the phone.
@@ -115,11 +115,11 @@ function exchanged(own m: document.Model, p: Phone, c: chip.Chip): document.Mode
     card = next;
     m = step(m, p, heard(tag.Answer(the_link(), answer)));
   }
-  return m;
+  m
 }
 
 function state(m: document.Model): string {
-  return document.stage_text(m.stage);
+  document.stage_text(m.stage)
 }
 
 function test_the_keys_of_the_fields(): test.TestOutcome {
@@ -142,7 +142,7 @@ function test_the_keys_of_the_fields(): test.TestOutcome {
       return test.fail(f"the fields {k} give keys");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_read(): test.TestOutcome {
@@ -164,13 +164,13 @@ function test_a_read(): test.TestOutcome {
     return test.fail("the tab did not read the chip: " + state(m));
   };
   let calls = p.calls.get();
-  return all_of([
+  all_of([
     test.assert_eq(document.lines(read).join("|"), "ANNA MARIA ERIKSSON|Document L898902C3, type P|Issuer UTO, nationality UTO|Date of birth 74-08-12, sex F|Date of expiry 12-04-15|Each check digit of the zone is correct.|Data groups of the chip: 1, 2"),
     test.assert_eq(state(m), "The phone read the chip. It does not examine the signature of the data."),
     // The phone lets go of the chip.
     test.assert_eq(calls[calls.len() - 2] + "|" + calls[calls.len() - 1], "close 9|release 7"),
     test.assert_eq(m.todo.len(), 0),
-  ]);
+  ])
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -179,7 +179,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_fields_of_a_different_document(): test.TestOutcome {
@@ -190,11 +190,11 @@ function test_fields_of_a_different_document(): test.TestOutcome {
   let told = state(m);
   // The person can try again.
   let again = step(m, p, document.Start);
-  return all_of([
+  all_of([
     test.assert_eq(told, "The phone did not read the passport: the chip did not accept the fields of the machine readable zone."),
     test.assert_eq(calls[calls.len() - 2] + "|" + calls[calls.len() - 1], "close 9|release 7"),
     test.assert_eq(again.stage == document.Waiting, true),
-  ]);
+  ])
 }
 
 function test_a_chip_that_is_not_a_passport(): test.TestOutcome {
@@ -203,12 +203,12 @@ function test_a_chip_that_is_not_a_passport(): test.TestOutcome {
   let m = exchanged(reading(p), p, stranger);
   let q = phone(true, true);
   let sticker = step(step(filled(q), q, document.Start), q, heard(tag.Found(a_tag(false))));
-  return all_of([
+  all_of([
     test.assert_eq(state(m), "The phone did not read the passport: the chip gave the status: file or application not found."),
     // A tag with no ISO-DEP gets no link.
     test.assert_eq(state(sticker), "The tag is not the chip of a passport."),
     test.assert_eq(q.calls.get().join("|"), "release 7"),
-  ]);
+  ])
 }
 
 function test_a_tag_while_the_tab_does_not_wait(): test.TestOutcome {
@@ -217,12 +217,12 @@ function test_a_tag_while_the_tab_does_not_wait(): test.TestOutcome {
   // A second tag comes during a read.
   let q = phone(true, true);
   let busy = step(reading(q), q, heard(tag.Found(tag.Tag { held: jni.Global { ref: 8 as usize }, card: true, lines: [], store: tag.NoStore })));
-  return all_of([
+  all_of([
     test.assert_eq(m.stage == document.Idle, true),
     test.assert_eq(p.calls.get().join("|"), "release 7"),
     test.assert_eq(busy.stage == document.Reading, true),
     test.assert_eq(q.calls.get().join("|"), "link 7|wait 5000|send|release 8"),
-  ]);
+  ])
 }
 
 function test_the_chip_goes_away(): test.TestOutcome {
@@ -236,13 +236,13 @@ function test_the_chip_goes_away(): test.TestOutcome {
   // A signal of a different link is for a different tab.
   let r = phone(true, true);
   let other = step(reading(r), r, heard(tag.Lost(tag.Link { held: jni.Global { ref: 4 as usize }, tech: tag.Ndef })));
-  return all_of([
+  all_of([
     test.assert_eq(lost, "The phone did not read the passport: the chip went away."),
     test.assert_eq(state(m), lost),
     test.assert_eq(p.calls.get().join("|"), "link 7|wait 5000|send|close 9|release 7"),
     test.assert_eq(state(refused), "The phone did not read the passport: Android gave an I/O error."),
     test.assert_eq(other.stage == document.Reading, true),
-  ]);
+  ])
 }
 
 function test_the_phone_refuses_an_operation(): test.TestOutcome {
@@ -250,13 +250,13 @@ function test_the_phone_refuses_an_operation(): test.TestOutcome {
   let no_link = reading(p);
   let q = phone(true, false);
   let no_send = reading(q);
-  return all_of([
+  all_of([
     test.assert_eq(state(no_link), "The phone did not read the passport: the chip went away."),
     test.assert_eq(p.calls.get().join("|"), "link 7|release 7"),
     test.assert_eq(state(no_send), "The phone did not read the passport: the chip went away."),
     test.assert_eq(q.calls.get().join("|"), "link 7|wait 5000|send|close 9|release 7"),
     test.assert_eq(no_send.job.is_none(), true),
-  ]);
+  ])
 }
 
 function test_the_person_stops_the_read(): test.TestOutcome {
@@ -269,21 +269,21 @@ function test_the_person_stops_the_read(): test.TestOutcome {
   let read = exchanged(reading(q), q, example_chip());
   let had = if let document.Done(_) = read.stage { true } else { false };
   let hidden = step(read, q, document.Hidden);
-  return all_of([
+  all_of([
     test.assert_eq(waiting.stage == document.Idle, true),
     test.assert_eq(stopped, true),
     test.assert_eq(p.calls.get().join("|"), "link 7|wait 5000|send|close 9|release 7"),
     test.assert_eq(had, true),
     test.assert_eq(hidden.stage == document.Idle, true),
     test.assert_eq(hidden.number + " " + hidden.birth + " " + hidden.expiry, "L898902C 690806 940623"),
-  ]);
+  ])
 }
 
 function test_dates(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(document.date_text("740812"), "74-08-12"),
     test.assert_eq(document.date_text("7408"), "7408"),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -297,5 +297,5 @@ function main(): i32 {
   r = r.it("the phone refuses an operation", test_the_phone_refuses_an_operation);
   r = r.it("the person stops the read", test_the_person_stops_the_read);
   r = r.it("a date of the zone has three parts", test_dates);
-  return r.finish();
+  r.finish()
 }

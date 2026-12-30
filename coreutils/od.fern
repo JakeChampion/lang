@@ -7,43 +7,43 @@ import "./lib/gnu";
 import "./lib/ld";
 
 function opt_skip(): i32 {
-  return 1;
+  1
 }
 
 function opt_radix(): i32 {
-  return 2;
+  2
 }
 
 function opt_read(): i32 {
-  return 3;
+  3
 }
 
 function opt_format(): i32 {
-  return 4;
+  4
 }
 
 function opt_dups(): i32 {
-  return 5;
+  5
 }
 
 function opt_strings(): i32 {
-  return 6;
+  6
 }
 
 function opt_traditional(): i32 {
-  return 7;
+  7
 }
 
 function opt_width(): i32 {
-  return 8;
+  8
 }
 
 function opt_endian(): i32 {
-  return 9;
+  9
 }
 
 function trad_base(): i32 {
-  return 1000;
+  1000
 }
 
 function help_text(): string {
@@ -100,23 +100,23 @@ function help_text(): string {
   out += "BYTES is hex with a 0x prefix, and takes a multiplier suffix:\n";
   out += "b 512, KB 1000, K 1024, MB 1000*1000, M 1024*1024, and so on for\n";
   out += "G, T, P, E, Z, Y, R, Q. Binary prefixes work too: KiB=K, MiB=M.\n";
-  return out;
+  out
 }
 
 function oct_digits(n: i32): i32 {
-  return (n * 8 + 2) / 3;
+  (n * 8 + 2) / 3
 }
 
 function hex_digits(n: i32): i32 {
-  return n * 2;
+  n * 2
 }
 
 function bit_digits(bits: i32): i32 {
-  return bits * 30103 / 100000 + 1;
+  bits * 30103 / 100000 + 1
 }
 
 function unsigned_dec_digits(n: i32): i32 {
-  return bit_digits(n * 8);
+  bit_digits(n * 8)
 }
 
 function signed_dec_digits(n: i32): i32 {
@@ -125,15 +125,15 @@ function signed_dec_digits(n: i32): i32 {
   if neg > pos {
     return neg;
   }
-  return pos;
+  pos
 }
 
 function float_digits(f: ld.Format): i32 {
-  return 5 + prec_bound(f) - 1 + exp_digits(f);
+  5 + prec_bound(f) - 1 + exp_digits(f)
 }
 
 function prec_bound(f: ld.Format): i32 {
-  return (f.mant * 30103 + 99999) / 100000 + 1;
+  (f.mant * 30103 + 99999) / 100000 + 1
 }
 
 function exp_digits(f: ld.Format): i32 {
@@ -143,39 +143,39 @@ function exp_digits(f: ld.Format): i32 {
     e /= 10;
     d += 1;
   }
-  return d;
+  d
 }
 
 function k_named(): i32 {
-  return 0;
+  0
 }
 
 function k_char(): i32 {
-  return 1;
+  1
 }
 
 function k_signed(): i32 {
-  return 2;
+  2
 }
 
 function k_octal(): i32 {
-  return 3;
+  3
 }
 
 function k_unsigned(): i32 {
-  return 4;
+  4
 }
 
 function k_hex(): i32 {
-  return 5;
+  5
 }
 
 function k_float(): i32 {
-  return 6;
+  6
 }
 
 function k_bfloat(): i32 {
-  return 7;
+  7
 }
 
 struct Spec { kind: i32, size: i32, fw: i32, z: bool, pad: i32, decode: ld.Format, print: ld.Format }
@@ -196,7 +196,7 @@ function spec_width(kind: i32, size: i32): i32 {
   if kind == k_signed() {
     return signed_dec_digits(size);
   }
-  return float_digits(print_format(size));
+  float_digits(print_format(size))
 }
 
 function float_format(size: i32): ld.Format {
@@ -206,7 +206,7 @@ function float_format(size: i32): ld.Format {
   if size == 8 {
     return ld.binary64();
   }
-  return ld.format();
+  ld.format()
 }
 
 function decode_format(kind: i32, size: i32): ld.Format {
@@ -216,14 +216,14 @@ function decode_format(kind: i32, size: i32): ld.Format {
   if size == 2 {
     return ld.binary16();
   }
-  return float_format(size);
+  float_format(size)
 }
 
 function print_format(size: i32): ld.Format {
   if size == 2 {
     return ld.binary32();
   }
-  return float_format(size);
+  float_format(size)
 }
 
 function long_double_size(): i32 {
@@ -231,11 +231,11 @@ function long_double_size(): i32 {
   if f.mant == 53 {
     return 8;
   }
-  return 16;
+  16
 }
 
 function new_spec(kind: i32, size: i32, z: bool): Spec {
-  return Spec { kind: kind, size: size, fw: spec_width(kind, size), z: z, pad: 0, decode: decode_format(kind, size), print: print_format(size) };
+  Spec { kind: kind, size: size, fw: spec_width(kind, size), z: z, pad: 0, decode: decode_format(kind, size), print: print_format(size) }
 }
 
 function type_error_size(arg: string, size: i32, floating: bool): () {
@@ -263,7 +263,7 @@ function int_size_letter(c: i32): i32 {
   if c == 76 {
     return 8;
   }
-  return 0;
+  0
 }
 
 function float_size_letter(c: i32): i32 {
@@ -279,15 +279,15 @@ function float_size_letter(c: i32): i32 {
   if c == 76 {
     return long_double_size();
   }
-  return 0;
+  0
 }
 
 function valid_int_size(n: i32): bool {
-  return n == 1 || n == 2 || n == 4 || n == 8;
+  n == 1 || n == 2 || n == 4 || n == 8
 }
 
 function valid_float_size(n: i32): bool {
-  return n == 2 || n == 4 || n == 8 || n == long_double_size();
+  n == 2 || n == 4 || n == 8 || n == long_double_size()
 }
 
 // None after the diagnostic of an invalid type string.
@@ -372,7 +372,7 @@ function parse_type(arg: string, specs: Spec[]): Option[Spec[]] {
     }
     out = out.append(new_spec(kind, size, z));
   }
-  return Some(out);
+  Some(out)
 }
 
 function invalid_type_char(c: i32, arg: string): () {
@@ -395,11 +395,11 @@ function byte_error(prefix: string, c: i32, suffix: string): () {
 function byte_str(c: i32): string {
   let b: u8[] = [];
   b = b.append(c as u8);
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function count_max(): u64 {
-  return 9223372036854775807 as u64;
+  9223372036854775807 as u64
 }
 
 // Reads a count as GNU od does. The status is 0 for a value, 1 for a text
@@ -466,7 +466,7 @@ function read_count(s: string, any_base: bool, suffixes: bool): (u64, i32) {
   if over {
     return (0 as u64, 2);
   }
-  return (v, 0);
+  (v, 0)
 }
 
 function count_arg(value: string, opt: string, any_base: bool, suffixes: bool): u64 {
@@ -482,11 +482,11 @@ function count_arg(value: string, opt: string, any_base: bool, suffixes: bool): 
     gnu.error(opt + " argument " + gnu.quote(value) + " too large");
   }
   exit(1);
-  return 0 as u64;
+  0 as u64
 }
 
 function radix_none(): i32 {
-  return 0;
+  0
 }
 
 function address_width(base: i32): i32 {
@@ -496,7 +496,7 @@ function address_width(base: i32): i32 {
   if base == radix_none() {
     return 0;
   }
-  return 7;
+  7
 }
 
 function push_address(h: usize, t: Tables, s: Settings, off: u64): () {
@@ -532,7 +532,7 @@ function unit_value(block: u8[], at: i32, size: i32, big: bool): u64 {
     v = (v << 8 as u64) + (block[at + j] as i32) as u64;
     j -= 1;
   }
-  return v;
+  v
 }
 
 function signed_value(v: u64, size: i32): i64 {
@@ -544,11 +544,11 @@ function signed_value(v: u64, size: i32): i64 {
   if (v & sign) != 0 as u64 {
     return v as i64 - (1 as i64 << bits as i64);
   }
-  return v as i64;
+  v as i64
 }
 
 function is_printable(c: i32): bool {
-  return c >= 32 && c < 127;
+  c >= 32 && c < 127
 }
 
 function decode_float(block: u8[], at: i32, f: ld.Format, size: i32, big: bool): ld.LD {
@@ -566,7 +566,7 @@ function decode_float(block: u8[], at: i32, f: ld.Format, size: i32, big: bool):
   if f.explicit_bit {
     return decode_x87(f, lo, hi);
   }
-  return decode_ieee(f, lo, hi, size);
+  decode_ieee(f, lo, hi, size)
 }
 
 function decode_ieee(f: ld.Format, lo: u64, hi: u64, size: i32): ld.LD {
@@ -602,7 +602,7 @@ function decode_ieee(f: ld.Format, lo: u64, hi: u64, size: i32): ld.LD {
   } else {
     mhi = mhi | 1 as u64 << (frac_bits - 64) as u64;
   }
-  return ld.LD { neg: neg, kind: 0, hi: mhi, lo: mlo, e: exp - f.emax - frac_bits };
+  ld.LD { neg: neg, kind: 0, hi: mhi, lo: mlo, e: exp - f.emax - frac_bits }
 }
 
 function decode_x87(f: ld.Format, lo: u64, hi: u64): ld.LD {
@@ -628,7 +628,7 @@ function decode_x87(f: ld.Format, lo: u64, hi: u64): ld.LD {
     }
     return ld.LD { neg: neg, kind: 0, hi: 0 as u64, lo: lo, e: f.min_exp() };
   }
-  return ld.LD { neg: neg, kind: 0, hi: 0 as u64, lo: lo, e: exp - f.emax - (f.mant - 1) };
+  ld.LD { neg: neg, kind: 0, hi: 0 as u64, lo: lo, e: exp - f.emax - (f.mant - 1) }
 }
 
 function ftoa(f: ld.Format, v: ld.LD): string {
@@ -665,7 +665,7 @@ function ftoa(f: ld.Format, v: ld.LD): string {
     }
     prec += 1;
   }
-  return s;
+  s
 }
 
 function ftoa_ieee(f: ld.Format, v: ld.LD, prec: i32, bound: i32): string {
@@ -688,14 +688,14 @@ function ftoa_ieee(f: ld.Format, v: ld.LD, prec: i32, bound: i32): string {
     }
     p += 1;
   }
-  return ld.general(f.round_to(v, x, bound).0, bound as i64, false, false, 0 as i64).text();
+  ld.general(f.round_to(v, x, bound).0, bound as i64, false, false, 0 as i64).text()
 }
 
 function shortest_digits(f: ld.Format, bits: u64): (i64, i32) {
   if f.mant == 53 {
     return f64_from_bits(bits as i64).shortest_digits();
   }
-  return f32_from_bits(bits as i32).shortest_digits();
+  f32_from_bits(bits as i32).shortest_digits()
 }
 
 function encode_ieee(f: ld.Format, v: ld.LD): u64 {
@@ -705,13 +705,13 @@ function encode_ieee(f: ld.Format, v: ld.LD): u64 {
   if (v.lo & top) != 0 as u64 {
     exp = v.e + f.emax + frac_bits;
   }
-  return exp as u64 << frac_bits as u64 | v.lo & top - 1 as u64;
+  exp as u64 << frac_bits as u64 | v.lo & top - 1 as u64
 }
 
 struct Tables { hex: string, oct: string, dec: string, blanks: string, chars: string, names: string }
 
 function blank_run(): i32 {
-  return 64;
+  64
 }
 
 function tables_new(): Tables {
@@ -747,7 +747,7 @@ function tables_new(): Tables {
     names = right_aligned(names, i * 4, char_name(i));
     i += 1;
   }
-  return Tables { hex: unsafe { string_from_bytes_unchecked(hex) }, oct: unsafe { string_from_bytes_unchecked(oct) }, dec: unsafe { string_from_bytes_unchecked(dec) }, blanks: " ".repeat(blank_run()), chars: unsafe { string_from_bytes_unchecked(chars) }, names: unsafe { string_from_bytes_unchecked(names) } };
+  Tables { hex: unsafe { string_from_bytes_unchecked(hex) }, oct: unsafe { string_from_bytes_unchecked(oct) }, dec: unsafe { string_from_bytes_unchecked(dec) }, blanks: " ".repeat(blank_run()), chars: unsafe { string_from_bytes_unchecked(chars) }, names: unsafe { string_from_bytes_unchecked(names) } }
 }
 
 function right_aligned(own table: u8[], at: i32, text: string): u8[] {
@@ -761,14 +761,14 @@ function right_aligned(own table: u8[], at: i32, text: string): u8[] {
     table = table.with(at + k + j, text[j]);
     j += 1;
   }
-  return table;
+  table
 }
 
 function digit_byte(d: i32): u8 {
   if d < 10 {
     return (48 + d) as u8;
   }
-  return (87 + d) as u8;
+  (87 + d) as u8
 }
 
 function char_text(c: i32): string {
@@ -803,7 +803,7 @@ function char_text(c: i32): string {
   d = d.append((48 + (c >> 6)) as u8);
   d = d.append((48 + (c >> 3 & 7)) as u8);
   d = d.append((48 + (c & 7)) as u8);
-  return unsafe { string_from_bytes_unchecked(d) };
+  unsafe { string_from_bytes_unchecked(d) }
 }
 
 function char_name(c: i32): string {
@@ -815,7 +815,7 @@ function char_name(c: i32): string {
     return byte_str(b);
   }
   let names: string[] = ["nul", "soh", "stx", "etx", "eot", "enq", "ack", "bel", "bs", "ht", "nl", "vt", "ff", "cr", "so", "si", "dle", "dc1", "dc2", "dc3", "dc4", "nak", "syn", "etb", "can", "em", "sub", "esc", "fs", "gs", "rs", "us", "sp"];
-  return names[b];
+  names[b]
 }
 
 function push_blanks(h: usize, t: Tables, n: i32): () {
@@ -871,7 +871,7 @@ function hex_count(v: u64): i32 {
     count += 1;
     rest = rest >> 4 as u64;
   }
-  return count;
+  count
 }
 
 function push_oct(h: usize, t: Tables, v: u64, least: i32, width: i32): () {
@@ -889,7 +889,7 @@ function oct_head(size: i32): i32 {
   if size == 8 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function push_oct_digits(h: usize, t: Tables, v: u64, digits: i32, head: i32, blanks: i32): () {
@@ -920,7 +920,7 @@ function oct_count(v: u64): i32 {
     count += 1;
     rest = rest >> 3 as u64;
   }
-  return count;
+  count
 }
 
 function push_dec(h: usize, t: Tables, neg: bool, v: u64, least: i32, width: i32): () {
@@ -999,7 +999,7 @@ function push_field(h: usize, t: Tables, sp: Spec, block: u8[], at: i32, width: 
 }
 
 function negated(n: i64): u64 {
-  return 0 as u64 - n as u64;
+  0 as u64 - n as u64
 }
 
 struct Settings { specs: Spec[], base: i32, width: u64, block: i32, wpb: i32, skip: u64, limit: u64, limited: bool, dups: bool, big: bool, strings: bool, min_string: u64, label: u64, labelled: bool }
@@ -1099,7 +1099,7 @@ function hex_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
     at = end;
     i -= 1;
   }
-  return used;
+  used
 }
 
 function oct_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: bool): i32 {
@@ -1122,7 +1122,7 @@ function oct_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields:
     at += size;
     i -= 1;
   }
-  return used;
+  used
 }
 
 function other_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, fields: i32, blank: i32, big: bool): i32 {
@@ -1142,7 +1142,7 @@ function other_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, field
     at += sp.size;
     i -= 1;
   }
-  return used;
+  used
 }
 
 // `fail_got` is the count of bytes that the last `src_read` gave before its
@@ -1150,11 +1150,11 @@ function other_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, field
 struct Src { files: string[], at: i32, r: Reader, open: bool, is_stdin: bool, buf: u8[], pos: i32, eof: bool, fails: i32, opened: bool, fail_got: i32 }
 
 function src_new(files: string[]): Src {
-  return Src { files: files, at: 0, r: stdin(), open: false, is_stdin: false, buf: [], pos: 0, eof: false, fails: 0, opened: false, fail_got: -1 };
+  Src { files: files, at: 0, r: stdin(), open: false, is_stdin: false, buf: [], pos: 0, eof: false, fails: 0, opened: false, fail_got: -1 }
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function src_ensure(own s0: Src): Src {
@@ -1176,14 +1176,14 @@ function src_ensure(own s0: Src): Src {
       }
     }
   }
-  return s;
+  s
 }
 
 function input_label(s: Src): string {
   if s.is_stdin {
     return "standard input";
   }
-  return s.files[s.at - 1];
+  s.files[s.at - 1]
 }
 
 function src_close(own s: Src): Src {
@@ -1191,7 +1191,7 @@ function src_close(own s: Src): Src {
   if s.open && !s.is_stdin {
     s.r.close();
   }
-  return closed;
+  closed
 }
 
 function skip_buffered(own s0: Src, left0: u64): (u64, Src) {
@@ -1204,7 +1204,7 @@ function skip_buffered(own s0: Src, left0: u64): (u64, Src) {
   if have <= left {
     return (left - have, Src { ...s, buf: [], pos: 0 });
   }
-  return (0 as u64, Src { ...s, pos: s.pos + left as i32 });
+  (0 as u64, Src { ...s, pos: s.pos + left as i32 })
 }
 
 function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
@@ -1212,7 +1212,7 @@ function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
   buf_push_bytes_range(h, bytes, lo, hi);
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function src_read(own s0: Src, want: i32): (u8[], Src) {
@@ -1279,7 +1279,7 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
     out = buf_take_bytes(held);
     buf_free(held);
   }
-  return (out, s);
+  (out, s)
 }
 
 function skip_input(own s0: Src, n: u64): Src {
@@ -1298,7 +1298,7 @@ function skip_input(own s0: Src, n: u64): Src {
       s = src_close(s);
     }
   }
-  return s;
+  s
 }
 
 function skip_in_file(own s0: Src, left0: u64): (u64, Src) {
@@ -1359,7 +1359,7 @@ function skip_in_file(own s0: Src, left0: u64): (u64, Src) {
       }
     }
   }
-  return (0 as u64, s);
+  (0 as u64, s)
 }
 
 function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: Src): (io_buffered.BufWriter, Src) {
@@ -1445,7 +1445,7 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
     push_address(h, t, s, off);
     buf_push_byte(h, 10);
   }
-  return (gnu.check_kept(w), src);
+  (gnu.check_kept(w), src)
 }
 
 // GNU od stops after the block that a read error falls in. When that block
@@ -1467,7 +1467,7 @@ function write_stale_block(h: usize, t: Tables, s: Settings, chunk: u8[], at: i3
   } else {
     write_block(h, t, s, stale, 0, s.block, off);
   }
-  return off + s.block as u64;
+  off + s.block as u64
 }
 
 function pad_block(chunk: u8[], at: i32, n: i32): u8[] {
@@ -1481,7 +1481,7 @@ function pad_block(chunk: u8[], at: i32, n: i32): u8[] {
     out = out.with(i, 0 as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The logical row may exceed the largest Fern array. Its pieces are allocated
@@ -1498,7 +1498,7 @@ function wide_equal(a: WideRow, b: WideRow): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function write_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, row: WideRow, off: u64): io_buffered.BufWriter {
@@ -1538,7 +1538,7 @@ function write_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, row: W
     }
     buf_push_byte(h, 10);
   }
-  return w;
+  w
 }
 
 function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src: Src): (io_buffered.BufWriter, Src) {
@@ -1609,7 +1609,7 @@ function dump_wide(own w: io_buffered.BufWriter, t: Tables, s: Settings, own src
     push_address(w.handle(), t, s, off);
     buf_push_byte(w.handle(), 10);
   }
-  return (gnu.check_kept(w), src);
+  (gnu.check_kept(w), src)
 }
 
 function dump_any(strings: bool, own w: io_buffered.BufWriter, t: Tables, s: Settings, own src: Src): (io_buffered.BufWriter, Src) {
@@ -1619,7 +1619,7 @@ function dump_any(strings: bool, own w: io_buffered.BufWriter, t: Tables, s: Set
   if s.width > s.block as u64 {
     return dump_wide(w, t, s, src);
   }
-  return dump(w, t, s, src);
+  dump(w, t, s, src)
 }
 
 function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: Src): (io_buffered.BufWriter, Src) {
@@ -1677,7 +1677,7 @@ function dump_strings(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own
     push_run(h, t, s, start, held);
   }
   buf_free(held);
-  return (gnu.check_kept(w), src);
+  (gnu.check_kept(w), src)
 }
 
 function push_run(h: usize, t: Tables, s: Settings, at: u64, held: usize): () {
@@ -1776,7 +1776,7 @@ function parse_old_offset(s: string): (u64, bool) {
     gnu.error(gnu.quotef(s) + ": " + gnu.erange_text());
     exit(1);
   }
-  return (v, true);
+  (v, true)
 }
 
 function dot_at(s: string, from: i32): i32 {
@@ -1794,7 +1794,7 @@ function dot_at(s: string, from: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function lcm_of(specs: Spec[]): i32 {
@@ -1804,11 +1804,11 @@ function lcm_of(specs: Spec[]): i32 {
     l = lcm2(l, specs[i].size);
     i += 1;
   }
-  return l;
+  l
 }
 
 function lcm2(a: i32, b: i32): i32 {
-  return a / gcd(a, b) * b;
+  a / gcd(a, b) * b
 }
 
 function gcd(a: i32, b: i32): i32 {
@@ -1819,7 +1819,7 @@ function gcd(a: i32, b: i32): i32 {
     x = y;
     y = t;
   }
-  return x;
+  x
 }
 
 function trad_spec(c: i32): Spec {
@@ -1871,11 +1871,11 @@ function trad_spec(c: i32): Spec {
   if c == 79 {
     return new_spec(k_octal(), 4, false);
   }
-  return new_spec(k_hex(), 2, false);
+  new_spec(k_hex(), 2, false)
 }
 
 function trad_letters(): string {
-  return "abcdfilosxBDeFHILOXh";
+  "abcdfilosxBDeFHILOXh"
 }
 
 function declare_options(): gnu.Opt[] {
@@ -1895,7 +1895,7 @@ function declare_options(): gnu.Opt[] {
     opts = opts.append(gnu.flag(slice_unchecked(letters, i, i + 1) + "", "", trad_base() + letters[i] as i32));
     i += 1;
   }
-  return opts;
+  opts
 }
 
 pub function main(): i32 {
@@ -2050,7 +2050,7 @@ pub function main(): i32 {
   if rest.fails > 0 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function block_bytes(specs: Spec[], width: u64, given: bool): u64 {
@@ -2073,7 +2073,7 @@ function block_bytes(specs: Spec[], width: u64, given: bool): u64 {
     }
     i += 1;
   }
-  return chosen;
+  chosen
 }
 
 function radix_of(v: string): i32 {
@@ -2095,7 +2095,7 @@ function radix_of(v: string): i32 {
   }
   byte_error("invalid output address radix '", c, "'; it must be one character from [doxn]");
   exit(1);
-  return 8;
+  8
 }
 
 function endian_of(v: string): bool {
@@ -2107,7 +2107,7 @@ function endian_of(v: string): bool {
   }
   gnu.error("invalid argument " + gnu.quote(v) + " for '--endian'\nValid arguments are:\n  - 'little'\n  - 'big'");
   gnu.try_help(1);
-  return false;
+  false
 }
 
 function option_name(argv: string[], short: string, long: string): string {
@@ -2129,30 +2129,30 @@ function option_name(argv: string[], short: string, long: string): string {
     }
     i += 1;
   }
-  return "-" + short;
+  "-" + short
 }
 
 function arg_name_end(a: string): i32 {
   if let Some(eq) = a.index_of("=") {
     return eq;
   }
-  return a.len();
+  a.len()
 }
 
 function skip_name(argv: string[]): string {
-  return option_name(argv, "j", "skip-bytes");
+  option_name(argv, "j", "skip-bytes")
 }
 
 function read_name(argv: string[]): string {
-  return option_name(argv, "N", "read-bytes");
+  option_name(argv, "N", "read-bytes")
 }
 
 function strings_name(argv: string[]): string {
-  return option_name(argv, "S", "strings");
+  option_name(argv, "S", "strings")
 }
 
 function width_name(argv: string[]): string {
-  return option_name(argv, "w", "width");
+  option_name(argv, "w", "width")
 }
 
 function old_operands(operands: string[], traditional: bool): (string[], u64, bool, u64) {
@@ -2210,5 +2210,5 @@ function old_operands(operands: string[], traditional: bool): (string[], u64, bo
       }
     }
   }
-  return (operands, 0 as u64, false, 0 as u64);
+  (operands, 0 as u64, false, 0 as u64)
 }

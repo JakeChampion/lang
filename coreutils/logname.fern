@@ -11,7 +11,7 @@ function help_text(): string {
   out += "\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function login_uid(): Option[i64] {

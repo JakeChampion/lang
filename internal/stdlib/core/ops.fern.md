@@ -147,79 +147,79 @@ pub trait Num: Add + Sub + Mul + Div {}
 <<impls for i32>>=
 impl Add for i32 {
   function (self: i32) add(o: i32): i32 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for i32 {
   function (self: i32) sub(o: i32): i32 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for i32 {
   function (self: i32) mul(o: i32): i32 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for i32 {
   function (self: i32) div(o: i32): i32 {
-    return self / o;
+    self / o
   }
 }
 
 impl Neg for i32 {
   function (self: i32) neg(): i32 {
-    return -self;
+    -self
   }
 }
 
 impl Zero for i32 {
   function zero(): i32 {
-    return 0;
+    0
   }
 }
 
 impl One for i32 {
   function one(): i32 {
-    return 1;
+    1
   }
 }
 
 impl Rem for i32 {
   function (self: i32) rem(o: i32): i32 {
-    return self % o;
+    self % o
   }
 }
 
 impl BitAnd for i32 {
   function (self: i32) bitand(o: i32): i32 {
-    return self & o;
+    self & o
   }
 }
 
 impl BitOr for i32 {
   function (self: i32) bitor(o: i32): i32 {
-    return self | o;
+    self | o
   }
 }
 
 impl BitXor for i32 {
   function (self: i32) bitxor(o: i32): i32 {
-    return self ^ o;
+    self ^ o
   }
 }
 
 impl Shl for i32 {
   function (self: i32) shl(o: i32): i32 {
-    return self << o;
+    self << o
   }
 }
 
 impl Shr for i32 {
   function (self: i32) shr(o: i32): i32 {
-    return self >> o;
+    self >> o
   }
 }
 
@@ -232,79 +232,79 @@ impl Num for i32 {}
 <<impls for i64>>=
 impl Add for i64 {
   function (self: i64) add(o: i64): i64 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for i64 {
   function (self: i64) sub(o: i64): i64 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for i64 {
   function (self: i64) mul(o: i64): i64 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for i64 {
   function (self: i64) div(o: i64): i64 {
-    return self / o;
+    self / o
   }
 }
 
 impl Neg for i64 {
   function (self: i64) neg(): i64 {
-    return -self;
+    -self
   }
 }
 
 impl Zero for i64 {
   function zero(): i64 {
-    return 0;
+    0
   }
 }
 
 impl One for i64 {
   function one(): i64 {
-    return 1;
+    1
   }
 }
 
 impl Rem for i64 {
   function (self: i64) rem(o: i64): i64 {
-    return self % o;
+    self % o
   }
 }
 
 impl BitAnd for i64 {
   function (self: i64) bitand(o: i64): i64 {
-    return self & o;
+    self & o
   }
 }
 
 impl BitOr for i64 {
   function (self: i64) bitor(o: i64): i64 {
-    return self | o;
+    self | o
   }
 }
 
 impl BitXor for i64 {
   function (self: i64) bitxor(o: i64): i64 {
-    return self ^ o;
+    self ^ o
   }
 }
 
 impl Shl for i64 {
   function (self: i64) shl(o: i64): i64 {
-    return self << o;
+    self << o
   }
 }
 
 impl Shr for i64 {
   function (self: i64) shr(o: i64): i64 {
-    return self >> o;
+    self >> o
   }
 }
 
@@ -317,43 +317,43 @@ impl Num for i64 {}
 <<impls for f64>>=
 impl Add for f64 {
   function (self: f64) add(o: f64): f64 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for f64 {
   function (self: f64) sub(o: f64): f64 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for f64 {
   function (self: f64) mul(o: f64): f64 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for f64 {
   function (self: f64) div(o: f64): f64 {
-    return self / o;
+    self / o
   }
 }
 
 impl Neg for f64 {
   function (self: f64) neg(): f64 {
-    return -self;
+    -self
   }
 }
 
 impl Zero for f64 {
   function zero(): f64 {
-    return 0.0;
+    0.0
   }
 }
 
 impl One for f64 {
   function one(): f64 {
-    return 1.0;
+    1.0
   }
 }
 
@@ -366,43 +366,43 @@ impl Num for f64 {}
 <<impls for f32>>=
 impl Add for f32 {
   function (self: f32) add(o: f32): f32 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for f32 {
   function (self: f32) sub(o: f32): f32 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for f32 {
   function (self: f32) mul(o: f32): f32 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for f32 {
   function (self: f32) div(o: f32): f32 {
-    return self / o;
+    self / o
   }
 }
 
 impl Neg for f32 {
   function (self: f32) neg(): f32 {
-    return -self;
+    -self
   }
 }
 
 impl Zero for f32 {
   function zero(): f32 {
-    return 0.0;
+    0.0
   }
 }
 
 impl One for f32 {
   function one(): f32 {
-    return 1.0;
+    1.0
   }
 }
 
@@ -415,43 +415,43 @@ impl Num for f32 {}
 <<impls for f64x2>>=
 impl Add for f64x2 {
   function (self: f64x2) add(o: f64x2): f64x2 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for f64x2 {
   function (self: f64x2) sub(o: f64x2): f64x2 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for f64x2 {
   function (self: f64x2) mul(o: f64x2): f64x2 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for f64x2 {
   function (self: f64x2) div(o: f64x2): f64x2 {
-    return self / o;
+    self / o
   }
 }
 
 impl Neg for f64x2 {
   function (self: f64x2) neg(): f64x2 {
-    return -self;
+    -self
   }
 }
 
 impl Zero for f64x2 {
   function zero(): f64x2 {
-    return __f64x2_splat(0.0);
+    __f64x2_splat(0.0)
   }
 }
 
 impl One for f64x2 {
   function one(): f64x2 {
-    return __f64x2_splat(1.0);
+    __f64x2_splat(1.0)
   }
 }
 
@@ -464,43 +464,43 @@ impl Num for f64x2 {}
 <<impls for f32x4>>=
 impl Add for f32x4 {
   function (self: f32x4) add(o: f32x4): f32x4 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for f32x4 {
   function (self: f32x4) sub(o: f32x4): f32x4 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for f32x4 {
   function (self: f32x4) mul(o: f32x4): f32x4 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for f32x4 {
   function (self: f32x4) div(o: f32x4): f32x4 {
-    return self / o;
+    self / o
   }
 }
 
 impl Neg for f32x4 {
   function (self: f32x4) neg(): f32x4 {
-    return -self;
+    -self
   }
 }
 
 impl Zero for f32x4 {
   function zero(): f32x4 {
-    return __f32x4_splat(0.0);
+    __f32x4_splat(0.0)
   }
 }
 
 impl One for f32x4 {
   function one(): f32x4 {
-    return __f32x4_splat(1.0);
+    __f32x4_splat(1.0)
   }
 }
 
@@ -513,73 +513,73 @@ impl Num for f32x4 {}
 <<impls for u32>>=
 impl Add for u32 {
   function (self: u32) add(o: u32): u32 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for u32 {
   function (self: u32) sub(o: u32): u32 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for u32 {
   function (self: u32) mul(o: u32): u32 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for u32 {
   function (self: u32) div(o: u32): u32 {
-    return self / o;
+    self / o
   }
 }
 
 impl Zero for u32 {
   function zero(): u32 {
-    return 0;
+    0
   }
 }
 
 impl One for u32 {
   function one(): u32 {
-    return 1;
+    1
   }
 }
 
 impl Rem for u32 {
   function (self: u32) rem(o: u32): u32 {
-    return self % o;
+    self % o
   }
 }
 
 impl BitAnd for u32 {
   function (self: u32) bitand(o: u32): u32 {
-    return self & o;
+    self & o
   }
 }
 
 impl BitOr for u32 {
   function (self: u32) bitor(o: u32): u32 {
-    return self | o;
+    self | o
   }
 }
 
 impl BitXor for u32 {
   function (self: u32) bitxor(o: u32): u32 {
-    return self ^ o;
+    self ^ o
   }
 }
 
 impl Shl for u32 {
   function (self: u32) shl(o: u32): u32 {
-    return self << o;
+    self << o
   }
 }
 
 impl Shr for u32 {
   function (self: u32) shr(o: u32): u32 {
-    return self >> o;
+    self >> o
   }
 }
 
@@ -592,73 +592,73 @@ impl Num for u32 {}
 <<impls for u64>>=
 impl Add for u64 {
   function (self: u64) add(o: u64): u64 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for u64 {
   function (self: u64) sub(o: u64): u64 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for u64 {
   function (self: u64) mul(o: u64): u64 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for u64 {
   function (self: u64) div(o: u64): u64 {
-    return self / o;
+    self / o
   }
 }
 
 impl Zero for u64 {
   function zero(): u64 {
-    return 0;
+    0
   }
 }
 
 impl One for u64 {
   function one(): u64 {
-    return 1;
+    1
   }
 }
 
 impl Rem for u64 {
   function (self: u64) rem(o: u64): u64 {
-    return self % o;
+    self % o
   }
 }
 
 impl BitAnd for u64 {
   function (self: u64) bitand(o: u64): u64 {
-    return self & o;
+    self & o
   }
 }
 
 impl BitOr for u64 {
   function (self: u64) bitor(o: u64): u64 {
-    return self | o;
+    self | o
   }
 }
 
 impl BitXor for u64 {
   function (self: u64) bitxor(o: u64): u64 {
-    return self ^ o;
+    self ^ o
   }
 }
 
 impl Shl for u64 {
   function (self: u64) shl(o: u64): u64 {
-    return self << o;
+    self << o
   }
 }
 
 impl Shr for u64 {
   function (self: u64) shr(o: u64): u64 {
-    return self >> o;
+    self >> o
   }
 }
 
@@ -671,73 +671,73 @@ impl Num for u64 {}
 <<impls for u8>>=
 impl Add for u8 {
   function (self: u8) add(o: u8): u8 {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for u8 {
   function (self: u8) sub(o: u8): u8 {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for u8 {
   function (self: u8) mul(o: u8): u8 {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for u8 {
   function (self: u8) div(o: u8): u8 {
-    return self / o;
+    self / o
   }
 }
 
 impl Zero for u8 {
   function zero(): u8 {
-    return 0 as u8;
+    0 as u8
   }
 }
 
 impl One for u8 {
   function one(): u8 {
-    return 1 as u8;
+    1 as u8
   }
 }
 
 impl Rem for u8 {
   function (self: u8) rem(o: u8): u8 {
-    return self % o;
+    self % o
   }
 }
 
 impl BitAnd for u8 {
   function (self: u8) bitand(o: u8): u8 {
-    return self & o;
+    self & o
   }
 }
 
 impl BitOr for u8 {
   function (self: u8) bitor(o: u8): u8 {
-    return self | o;
+    self | o
   }
 }
 
 impl BitXor for u8 {
   function (self: u8) bitxor(o: u8): u8 {
-    return self ^ o;
+    self ^ o
   }
 }
 
 impl Shl for u8 {
   function (self: u8) shl(o: u8): u8 {
-    return self << o;
+    self << o
   }
 }
 
 impl Shr for u8 {
   function (self: u8) shr(o: u8): u8 {
-    return self >> o;
+    self >> o
   }
 }
 
@@ -750,73 +750,73 @@ impl Num for u8 {}
 <<impls for usize>>=
 impl Add for usize {
   function (self: usize) add(o: usize): usize {
-    return self + o;
+    self + o
   }
 }
 
 impl Sub for usize {
   function (self: usize) sub(o: usize): usize {
-    return self - o;
+    self - o
   }
 }
 
 impl Mul for usize {
   function (self: usize) mul(o: usize): usize {
-    return self * o;
+    self * o
   }
 }
 
 impl Div for usize {
   function (self: usize) div(o: usize): usize {
-    return self / o;
+    self / o
   }
 }
 
 impl Zero for usize {
   function zero(): usize {
-    return 0 as usize;
+    0 as usize
   }
 }
 
 impl One for usize {
   function one(): usize {
-    return 1 as usize;
+    1 as usize
   }
 }
 
 impl Rem for usize {
   function (self: usize) rem(o: usize): usize {
-    return self % o;
+    self % o
   }
 }
 
 impl BitAnd for usize {
   function (self: usize) bitand(o: usize): usize {
-    return self & o;
+    self & o
   }
 }
 
 impl BitOr for usize {
   function (self: usize) bitor(o: usize): usize {
-    return self | o;
+    self | o
   }
 }
 
 impl BitXor for usize {
   function (self: usize) bitxor(o: usize): usize {
-    return self ^ o;
+    self ^ o
   }
 }
 
 impl Shl for usize {
   function (self: usize) shl(o: usize): usize {
-    return self << o;
+    self << o
   }
 }
 
 impl Shr for usize {
   function (self: usize) shr(o: usize): usize {
-    return self >> o;
+    self >> o
   }
 }
 
@@ -826,14 +826,14 @@ function __abs_i32(x: i32): i32 {
   if x < 0 {
     return 0 - x;
   }
-  return x;
+  x
 }
 
 function __abs_i64(x: i64): i64 {
   if x < 0 as i64 {
     return 0 as i64 - x;
   }
-  return x;
+  x
 }
 
 impl Gcd for i32 {
@@ -845,7 +845,7 @@ impl Gcd for i32 {
       b = a % b;
       a = t;
     }
-    return a;
+    a
   }
 
   function (self: i32) lcm(other: i32): i32 {
@@ -853,7 +853,7 @@ impl Gcd for i32 {
       return 0;
     }
     let g = self.gcd(other);
-    return __abs_i32(self / g) * __abs_i32(other);
+    __abs_i32(self / g) * __abs_i32(other)
   }
 }
 
@@ -866,7 +866,7 @@ impl Gcd for i64 {
       b = a % b;
       a = t;
     }
-    return a;
+    a
   }
 
   function (self: i64) lcm(other: i64): i64 {
@@ -874,7 +874,7 @@ impl Gcd for i64 {
       return 0 as i64;
     }
     let g = self.gcd(other);
-    return __abs_i64(self / g) * __abs_i64(other);
+    __abs_i64(self / g) * __abs_i64(other)
   }
 }
 
@@ -887,14 +887,14 @@ impl Gcd for u32 {
       b = a % b;
       a = t;
     }
-    return a;
+    a
   }
 
   function (self: u32) lcm(other: u32): u32 {
     if self == 0 as u32 || other == 0 as u32 {
       return 0 as u32;
     }
-    return self / self.gcd(other) * other;
+    self / self.gcd(other) * other
   }
 }
 
@@ -907,14 +907,14 @@ impl Gcd for u64 {
       b = a % b;
       a = t;
     }
-    return a;
+    a
   }
 
   function (self: u64) lcm(other: u64): u64 {
     if self == 0 as u64 || other == 0 as u64 {
       return 0 as u64;
     }
-    return self / self.gcd(other) * other;
+    self / self.gcd(other) * other
   }
 }
 ```

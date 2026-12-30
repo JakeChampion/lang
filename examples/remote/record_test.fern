@@ -6,7 +6,7 @@ function bytes(n: i32): u8[] {
   for k in 0..n {
     out = out.append((k * 7 & 255) as u8);
   }
-  return out;
+  out
 }
 
 // The fragments of a message of `n` bytes, put together again.
@@ -29,12 +29,12 @@ function through(n: i32): string {
       same = w == message;
     }
   }
-  return parts.len().to_string() + " " + done.to_string() + " " + same.to_string();
+  parts.len().to_string() + " " + done.to_string() + " " + same.to_string()
 }
 
 function test_fragments_come_together(): test.TestOutcome {
   let got = through(0) + "|" + through(1) + "|" + through(record.MAX_CHUNK) + "|" + through(record.MAX_CHUNK + 1) + "|" + through(200000);
-  return test.assert_eq(got, "1 1 true|1 1 true|1 1 true|2 1 true|4 1 true");
+  test.assert_eq(got, "1 1 true|1 1 true|1 1 true|2 1 true|4 1 true")
 }
 
 function test_the_assembler_has_a_limit(): test.TestOutcome {
@@ -46,13 +46,13 @@ function test_the_assembler_has_a_limit(): test.TestOutcome {
     Ok(_) => "accepted",
     Err(e) => e.message(),
   };
-  return test.assert_eq(none.is_none().to_string() + " " + over, "true remote: the fragments are longer than the message limit");
+  test.assert_eq(none.is_none().to_string() + " " + over, "true remote: the fragments are longer than the message limit")
 }
 
 function test_a_bad_fragment_is_refused(): test.TestOutcome {
   let empty = record.assembler(10).add([]).is_err();
   let flag = record.assembler(10).add([2u8, 1u8]).is_err();
-  return test.assert_eq(empty && flag, true);
+  test.assert_eq(empty && flag, true)
 }
 
 function test_records_come_in_full(): test.TestOutcome {
@@ -68,7 +68,7 @@ function test_records_come_in_full(): test.TestOutcome {
     counts += out.len().to_string();
     seen = seen.concat(out);
   }
-  return test.assert_eq(counts + " " + (seen.len() == 2 && seen[0] == [1u8, 2u8, 3u8] && seen[1] == [9u8]).to_string(), "00001001 true");
+  test.assert_eq(counts + " " + (seen.len() == 2 && seen[0] == [1u8, 2u8, 3u8] && seen[1] == [9u8]).to_string(), "00001001 true")
 }
 
 function test_the_longest_record(): test.TestOutcome {
@@ -76,7 +76,7 @@ function test_the_longest_record(): test.TestOutcome {
   let Ok((d, out)) = record.deframer().feed(record.frame(sealed).concat([0u8])) else {
     return test.fail("refused");
   };
-  return test.assert_eq(out.len() == 1 && out[0] == sealed && d.pending.len() == 1, true);
+  test.assert_eq(out.len() == 1 && out[0] == sealed && d.pending.len() == 1, true)
 }
 
 function test_an_empty_record_is_refused(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_an_empty_record_is_refused(): test.TestOutcome {
     Ok(_) => "accepted",
     Err(e) => e.message(),
   };
-  return test.assert_eq(got, "remote: a record has no bytes");
+  test.assert_eq(got, "remote: a record has no bytes")
 }
 
 function main(): i32 {
@@ -95,5 +95,5 @@ function main(): i32 {
   r = r.it("records come in full from single bytes", test_records_come_in_full);
   r = r.it("the longest record", test_the_longest_record);
   r = r.it("an empty record is refused", test_an_empty_record_is_refused);
-  return r.finish();
+  r.finish()
 }

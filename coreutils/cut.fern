@@ -10,47 +10,47 @@ import "./lib/setfields";
 import "./lib/tabs";
 
 function opt_bytes(): i32 {
-  return 1;
+  1
 }
 
 function opt_chars(): i32 {
-  return 2;
+  2
 }
 
 function opt_fields(): i32 {
-  return 3;
+  3
 }
 
 function opt_delim(): i32 {
-  return 4;
+  4
 }
 
 function opt_suppress(): i32 {
-  return 5;
+  5
 }
 
 function opt_outdelim(): i32 {
-  return 6;
+  6
 }
 
 function opt_complement(): i32 {
-  return 7;
+  7
 }
 
 function opt_zero(): i32 {
-  return 8;
+  8
 }
 
 function opt_n(): i32 {
-  return 9;
+  9
 }
 
 function opt_whitespace(): i32 {
-  return 10;
+  10
 }
 
 function opt_blank_fields(): i32 {
-  return 11;
+  11
 }
 
 function help_text(): string {
@@ -87,7 +87,7 @@ function help_text(): string {
   out += "  N-    from N'th byte, character or field, to end of line\n";
   out += "  N-M   from N'th to M'th (included) byte, character or field\n";
   out += "  -M    from first to M'th (included) byte, character or field\n";
-  return out;
+  out
 }
 
 // The horizontal blanks in the standard UTF-8 locales exclude the
@@ -104,7 +104,7 @@ function blank_width(buf: u8[], at: i32, wide: bool): i32 {
   if cp == 0x1680 || cp >= 0x2000 && cp <= 0x200a && cp != 0x2007 || cp == 0x205f || cp == 0x3000 {
     return n;
   }
-  return 0;
+  0
 }
 
 function skip_blanks(buf: u8[], start: i32, end: i32, wide: bool): i32 {
@@ -116,7 +116,7 @@ function skip_blanks(buf: u8[], start: i32, end: i32, wide: bool): i32 {
     }
     at += n;
   }
-  return at;
+  at
 }
 
 function field_end(buf: u8[], start: i32, end: i32, wide: bool): i32 {
@@ -124,19 +124,19 @@ function field_end(buf: u8[], start: i32, end: i32, wide: bool): i32 {
   while at < end && blank_width(buf, at, wide) == 0 {
     at += 1;
   }
-  return at;
+  at
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function block_size(): i32 {
-  return 16384;
+  16384
 }
 
 function u64_max(): u64 {
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 function merge(r: setfields.Ranges): setfields.Ranges {
@@ -163,7 +163,7 @@ function merge(r: setfields.Ranges): setfields.Ranges {
       outh = outh.with(last, r.his[k]);
     }
   }
-  return setfields.Ranges { los: outl, his: outh };
+  setfields.Ranges { los: outl, his: outh }
 }
 
 function complement_of(r: setfields.Ranges): setfields.Ranges {
@@ -183,7 +183,7 @@ function complement_of(r: setfields.Ranges): setfields.Ranges {
     los = los.append(prev + 1 as u64);
     his = his.append(u64_max());
   }
-  return setfields.Ranges { los: los, his: his };
+  setfields.Ranges { los: los, his: his }
 }
 
 struct Settings { r: setfields.Ranges, characters: bool, no_partial: bool, fields: bool, delim: u8[], decode_delim: bool, term: i32, suppress: bool, out_delim: u8[], out_delim_set: bool, ws: bool, wide_blanks: bool, trim: bool }
@@ -308,13 +308,13 @@ pub function main(): i32 {
     files = files.append("-");
   }
   let wide = mode != 2 && (characters || no_partial) && locale.utf8();
-  return run(files, Settings { r: r, characters: wide && characters, no_partial: wide && !characters, fields: mode == 2, delim: delim, decode_delim: decode_delim, term: term, suppress: suppress, out_delim: out_delim, out_delim_set: out_delim_set, ws: ws, wide_blanks: ws && locale.utf8(), trim: trim });
+  run(files, Settings { r: r, characters: wide && characters, no_partial: wide && !characters, fields: mode == 2, delim: delim, decode_delim: decode_delim, term: term, suppress: suppress, out_delim: out_delim, out_delim_set: out_delim_set, ws: ws, wide_blanks: ws && locale.utf8(), trim: trim })
 }
 
 struct Selection { offset: u64, range_no: i32, printed: bool }
 
 function start_selection(): Selection {
-  return Selection { offset: 0u64, range_no: 0, printed: false };
+  Selection { offset: 0u64, range_no: 0, printed: false }
 }
 
 // A byte selection with -n includes a character when the selected bytes
@@ -369,7 +369,7 @@ function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings, s
   if range_no < s.r.his.len() && s.r.his[range_no] == index {
     range_no += 1;
   }
-  return Selection { offset: index, range_no: range_no, printed: printed };
+  Selection { offset: index, range_no: range_no, printed: printed }
 }
 
 function write_byte_ranges(h: usize, buf: u8[], lo: i32, body: i32, s: Settings, state: Selection): Selection {
@@ -392,7 +392,7 @@ function write_byte_ranges(h: usize, buf: u8[], lo: i32, body: i32, s: Settings,
     }
     byte_range += 1;
   }
-  return Selection { offset: end, range_no: byte_range, printed: printed };
+  Selection { offset: end, range_no: byte_range, printed: printed }
 }
 
 // GNU's byte-search path handles a chunk with no field delimiter before
@@ -463,7 +463,7 @@ function empty_fields(r: Reader, s: Settings, o: io_buffered.BufWriter): (io_buf
       o = gnu.flush(o);
     }
   }
-  return (o, failure);
+  (o, failure)
 }
 
 function run(files: string[], s: Settings): i32 {
@@ -813,5 +813,5 @@ function run(files: string[], s: Settings): i32 {
   if !ok {
     return 1;
   }
-  return 0;
+  0
 }

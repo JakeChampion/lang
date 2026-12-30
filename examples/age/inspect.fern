@@ -18,7 +18,7 @@ const NAMES: goflag.Names = goflag.Names { bools: ["version", "json"], values: [
 struct Metadata { postquantum: string, armor: bool, stanza_types: string[], header: i64, armor_size: i64, overhead: i64, payload: i64 }
 
 function q(s: string): string {
-  return text.quote(s.as_bytes());
+  text.quote(s.as_bytes())
 }
 
 // age-inspect's errorf: the error, and the line that tells the user where
@@ -26,7 +26,7 @@ function q(s: string): string {
 function fail(msg: string): i32 {
   eprint("age-inspect: error: " + msg);
   eprint("age-inspect: report unexpected or unhelpful errors at https://filippo.io/age/report");
-  return 1;
+  1
 }
 
 // age's choice of "yes", "no" or "unknown" for the stanza types.
@@ -39,7 +39,7 @@ function postquantum(types: string[]): string {
       pq = "unknown";
     }
   }
-  return pq;
+  pq
 }
 
 const CHUNK: i64 = 65536;
@@ -57,7 +57,7 @@ function plaintext_size(encrypted: i64): Result[i64, string] {
   if expected != chunks {
     return Err(f"invalid encrypted payload size: {encrypted}");
   }
-  return Ok(plain);
+  Ok(plain)
 }
 
 // age's streamOverhead.
@@ -66,7 +66,7 @@ function overhead(payload: i64): Result[i64, string] {
     return Err(f"encrypted size too small: {payload}");
   }
   let plain = plaintext_size(payload - 16i64)?;
-  return Ok(payload - plain);
+  Ok(payload - plain)
 }
 
 // The bytes after the header, to the end of the input.
@@ -122,7 +122,7 @@ function inspect(own raw: source.Raw, size: i64): Result[Metadata, string] {
       return Err("failed to compute stream overhead: " + why);
     },
   };
-  return Ok(Metadata { postquantum: postquantum(types), armor: armor, stanza_types: types, header: header, armor_size: armor_size, overhead: o, payload: file_size - header - o });
+  Ok(Metadata { postquantum: postquantum(types), armor: armor, stanza_types: types, header: header, armor_size: armor_size, overhead: o, payload: file_size - header - o })
 }
 
 // Go's %12d with the space flag.
@@ -131,7 +131,7 @@ function column(n: i64): string {
   while s.len() < 12 {
     s = " " + s;
   }
-  return s;
+  s
 }
 
 function text_output(name: string, m: Metadata): string {
@@ -158,7 +158,7 @@ function text_output(name: string, m: Metadata): string {
   out += f"    Payload             {column(m.payload)} bytes\n";
   out += "                        -------------------\n";
   out += f"    Total               {column(m.header + m.overhead + m.payload + m.armor_size)} bytes\n\n";
-  return out + "Tip: for machine-readable output, use --json.\n";
+  out + "Tip: for machine-readable output, use --json.\n"
 }
 
 const JSON_HEX: string = "0123456789abcdef";
@@ -175,7 +175,7 @@ function json_string(s: string): string {
       out += text.ascii([c]);
     }
   }
-  return out + "\"";
+  out + "\""
 }
 
 // json.Encoder with an indent of four spaces.
@@ -188,7 +188,7 @@ function json_output(m: Metadata): string {
     }
     types = "[\n" + items.join(",\n") + "\n    ]";
   }
-  return f"{{\n    \"version\": \"age-encryption.org/v1\",\n    \"postquantum\": {json_string(m.postquantum)},\n    \"armor\": {m.armor},\n    \"stanza_types\": {types},\n    \"sizes\": {{\n        \"header\": {m.header},\n        \"armor\": {m.armor_size},\n        \"overhead\": {m.overhead},\n        \"min_payload\": {m.payload},\n        \"max_payload\": {m.payload},\n        \"min_padding\": 0,\n        \"max_padding\": 0\n    }}\n}}\n";
+  f"{{\n    \"version\": \"age-encryption.org/v1\",\n    \"postquantum\": {json_string(m.postquantum)},\n    \"armor\": {m.armor},\n    \"stanza_types\": {types},\n    \"sizes\": {{\n        \"header\": {m.header},\n        \"armor\": {m.armor_size},\n        \"overhead\": {m.overhead},\n        \"min_payload\": {m.payload},\n        \"max_payload\": {m.payload},\n        \"min_padding\": 0,\n        \"max_padding\": 0\n    }}\n}}\n"
 }
 
 function run(json: bool, inputs: string[]): i32 {
@@ -220,7 +220,7 @@ function run(json: bool, inputs: string[]): i32 {
     },
   };
   print_raw(if json { json_output(m) } else { text_output(if name == "" { "<stdin>" } else { name }, m) });
-  return 0;
+  0
 }
 
 function print_raw(s: string): () {

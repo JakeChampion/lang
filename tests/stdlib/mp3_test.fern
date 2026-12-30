@@ -14,7 +14,7 @@ function sum(samples: [f32]): u32 {
   for sample in samples {
     bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
   }
-  return crc32.new().update(bytes).finish();
+  crc32.new().update(bytes).finish()
 }
 
 function goldens(): test.TestOutcome {
@@ -30,7 +30,7 @@ function goldens(): test.TestOutcome {
       return test.fail("reference PCM " + v.name);
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function streaming(): test.TestOutcome {
@@ -64,7 +64,7 @@ function streaming(): test.TestOutcome {
       return test.fail("stream output " + v.name);
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function metadata(): test.TestOutcome {
@@ -130,7 +130,7 @@ function metadata(): test.TestOutcome {
       return test.fail("gapless PCM bounds");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function private_bits(): test.TestOutcome {
@@ -152,7 +152,7 @@ function private_bits(): test.TestOutcome {
   let Ok(decoded) = mp3.decode_raw(bytes, pcm.default_limits()) else {
     return test.fail("private bits");
   };
-  return test.assert_true(sum(decoded.samples) == v.crc);
+  test.assert_true(sum(decoded.samples) == v.crc)
 }
 
 function priming(): test.TestOutcome {
@@ -185,7 +185,7 @@ function priming(): test.TestOutcome {
     }
     at += f.bytes_read;
   }
-  return test.assert_true(ready);
+  test.assert_true(ready)
 }
 
 function rejects(): test.TestOutcome {
@@ -244,7 +244,7 @@ function rejects(): test.TestOutcome {
       return test.fail("negative limits");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function payload_mutations(): test.TestOutcome {
@@ -273,7 +273,7 @@ function payload_mutations(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function mixed_8khz(): test.TestOutcome {
@@ -297,7 +297,7 @@ function mixed_8khz(): test.TestOutcome {
       return test.fail("8 kHz mixed PCM");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function synthesis_input(seed: i32): f32[] {
@@ -305,7 +305,7 @@ function synthesis_input(seed: i32): f32[] {
   for i in 0..1152 {
     samples = samples.with(i, ((i + seed) % 59 - 29) as f32 * 0.03125f32);
   }
-  return samples;
+  samples
 }
 
 // Channel-mode changes retain the unused right-channel history during mono frames.
@@ -344,7 +344,7 @@ function synthesis_history(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function stream_allocations(bytes: [u8], drop_scratch: bool): (i64, i32) {
@@ -374,7 +374,7 @@ function stream_allocations(bytes: [u8], drop_scratch: bool): (i64, i32) {
       at += frame.bytes_read;
     }
   }
-  return (__heap_alloc_count() - before, decoded);
+  (__heap_alloc_count() - before, decoded)
 }
 
 // An MPEG-1 frame keeps its main data, synthesis lines, spectrum and transform arrays in the decoder.
@@ -399,7 +399,7 @@ function steady_state(): test.TestOutcome {
   if dropped != 0i64 && dropped - kept < 4i64 * (decoded as i64) {
     return test.fail("kept " + kept.to_string() + " and dropped " + dropped.to_string() + " allocations");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -414,5 +414,5 @@ function main(): i32 {
   runner = runner.it("truncation, CRC, limits, and unsupported formats", rejects);
   runner = runner.it("mutated payloads remain bounded", payload_mutations);
   runner = runner.it("8 kHz mixed-block scalefactor and Huffman boundaries", mixed_8khz);
-  return runner.finish();
+  runner.finish()
 }

@@ -96,24 +96,24 @@ pub struct Tree { n: i32[], count: i32, open: i32, b: usize, text: u8[] }
 // A tree with only the document node, which is open.
 pub function new(): Tree {
   let n: i32[] = [DOCUMENT, NONE, NONE, NONE, NONE, NONE, 0, 0, NONE, NONE, 0, 0, 0, 0, 0, 0];
-  return Tree { n: n, count: 1, open: 0, b: buf_new(4096), text: [] };
+  Tree { n: n, count: 1, open: 0, b: buf_new(4096), text: [] }
 }
 
 // The tree with its text in `text`.
 pub function (t: Tree) finish(): Tree {
   let text = buf_take_bytes(t.b);
   buf_free(t.b);
-  return Tree { ...t, b: 0 as usize, text: text };
+  Tree { ...t, b: 0 as usize, text: text }
 }
 
 @inline
 function get(t: Tree, x: i32, f: i32): i32 {
-  return t.n[x * NF + f];
+  t.n[x * NF + f]
 }
 
 @inline
 function set(t: Tree, x: i32, f: i32, v: i32): Tree {
-  return Tree { ...t, n: t.n.with(x * NF + f, v) };
+  Tree { ...t, n: t.n.with(x * NF + f, v) }
 }
 
 // Adds a node of `kind` as the last child of the open node, with the text
@@ -130,64 +130,64 @@ function append(t: Tree, kind: i32, a: i32, b: i32, line: i32, sc: i32, ec: i32)
   } else {
     n = n.with(last * NF + F_NEXT, x);
   }
-  return Tree { ...t, n: n.with(p * NF + F_LAST, x), count: x + 1 };
+  Tree { ...t, n: n.with(p * NF + F_LAST, x), count: x + 1 }
 }
 
 // Adds a node of `kind` as the last child of the open node. Its number is
 // `t.count - 1` after the call.
 pub function (t: Tree) add(kind: i32): Tree {
-  return append(t, kind, 0, 0, 0, 0, 0);
+  append(t, kind, 0, 0, 0, 0, 0)
 }
 
 // Adds a node of `kind` and makes it the open node.
 pub function (t: Tree) enter(kind: i32): Tree {
   let q = t.add(kind);
-  return Tree { ...q, open: q.count - 1 };
+  Tree { ...q, open: q.count - 1 }
 }
 
 // Makes the parent of the open node the open node.
 pub function (t: Tree) leave(): Tree {
-  return Tree { ...t, open: get(t, t.open, F_PARENT) };
+  Tree { ...t, open: get(t, t.open, F_PARENT) }
 }
 
 // The number of the last node.
 pub function (t: Tree) last(): i32 {
-  return t.count - 1;
+  t.count - 1
 }
 
 pub function (t: Tree) set_value(x: i32, v: i32): Tree {
-  return set(t, x, F_VALUE, v);
+  set(t, x, F_VALUE, v)
 }
 
 pub function (t: Tree) set_flags(x: i32, v: i32): Tree {
-  return set(t, x, F_FLAGS, v);
+  set(t, x, F_FLAGS, v)
 }
 
 pub function (t: Tree) set_start(x: i32, line: i32, col: i32): Tree {
-  return set(set(t, x, F_SL, line), x, F_SC, col);
+  set(set(t, x, F_SL, line), x, F_SC, col)
 }
 
 pub function (t: Tree) set_end(x: i32, line: i32, col: i32): Tree {
-  return set(set(t, x, F_EL, line), x, F_EC, col);
+  set(set(t, x, F_EL, line), x, F_EC, col)
 }
 
 // The length of the text so far. A caller writes the text of a node with
 // `bytes`, and then gives its range to `set_lit` or `set_extra`.
 pub function (t: Tree) here(): i32 {
-  return buf_len(t.b);
+  buf_len(t.b)
 }
 
 // The byte builder that holds the text while the tree grows.
 pub function (t: Tree) bytes(): usize {
-  return t.b;
+  t.b
 }
 
 pub function (t: Tree) set_lit(x: i32, a: i32, b: i32): Tree {
-  return set(set(t, x, F_LIT, a), x, F_LIT_END, b);
+  set(set(t, x, F_LIT, a), x, F_LIT_END, b)
 }
 
 pub function (t: Tree) set_extra(x: i32, a: i32, b: i32): Tree {
-  return set(set(t, x, F_EXTRA, a), x, F_EXTRA_END, b);
+  set(set(t, x, F_EXTRA, a), x, F_EXTRA_END, b)
 }
 
 // Adds the text from `a` to the end of the text so far, from the column
@@ -200,46 +200,46 @@ pub function (t: Tree) add_text(a: i32, line: i32, sc: i32, ec: i32): Tree {
   if last != NONE && get(t, last, F_KIND) == TEXT {
     return set(set(t, last, F_LIT_END, end), last, F_EC, ec);
   }
-  return append(t, TEXT, a, end, line, sc, ec);
+  append(t, TEXT, a, end, line, sc, ec)
 }
 
 pub function (t: Tree) kind(x: i32): i32 {
-  return get(t, x, F_KIND);
+  get(t, x, F_KIND)
 }
 
 pub function (t: Tree) parent(x: i32): i32 {
-  return get(t, x, F_PARENT);
+  get(t, x, F_PARENT)
 }
 
 pub function (t: Tree) first(x: i32): i32 {
-  return get(t, x, F_FIRST);
+  get(t, x, F_FIRST)
 }
 
 pub function (t: Tree) next(x: i32): i32 {
-  return get(t, x, F_NEXT);
+  get(t, x, F_NEXT)
 }
 
 pub function (t: Tree) prev(x: i32): i32 {
-  return get(t, x, F_PREV);
+  get(t, x, F_PREV)
 }
 
 pub function (t: Tree) value(x: i32): i32 {
-  return get(t, x, F_VALUE);
+  get(t, x, F_VALUE)
 }
 
 pub function (t: Tree) has(x: i32, flag: i32): bool {
-  return (get(t, x, F_FLAGS) & flag) != 0;
+  (get(t, x, F_FLAGS) & flag) != 0
 }
 
 // The text of a leaf, the content of a code block, or the destination of a
 // link.
 pub function (t: Tree) lit(x: i32): [u8] {
-  return t.text[get(t, x, F_LIT):get(t, x, F_LIT_END)];
+  t.text[get(t, x, F_LIT):get(t, x, F_LIT_END)]
 }
 
 // True when a link has a title or a code block has an info string.
 pub function (t: Tree) has_extra(x: i32): bool {
-  return get(t, x, F_EXTRA) != NONE;
+  get(t, x, F_EXTRA) != NONE
 }
 
 // The title of a link or the info string of a code block, or "".
@@ -248,25 +248,25 @@ pub function (t: Tree) extra(x: i32): [u8] {
   if a == NONE {
     return t.text[0:0];
   }
-  return t.text[a:get(t, x, F_EXTRA_END)];
+  t.text[a:get(t, x, F_EXTRA_END)]
 }
 
 // The source position: the start line, the start column, the end line and
 // the end column. A start line of 0 is no position.
 pub function (t: Tree) pos(x: i32): (i32, i32, i32, i32) {
   let i = x * NF;
-  return (t.n[i + F_SL], t.n[i + F_SC], t.n[i + F_EL], t.n[i + F_EC]);
+  (t.n[i + F_SL], t.n[i + F_SC], t.n[i + F_EL], t.n[i + F_EC])
 }
 
 // True for the nodes whose text is their content: text, code, raw HTML and
 // code blocks.
 pub function has_text(kind: i32): bool {
-  return kind == TEXT || kind == CODE || kind == HTML || kind == HTML_BLOCK || kind == CODE_BLOCK;
+  kind == TEXT || kind == CODE || kind == HTML || kind == HTML_BLOCK || kind == CODE_BLOCK
 }
 
 // True for the nodes that hold no other nodes.
 pub function is_leaf(kind: i32): bool {
-  return kind == CODE_BLOCK || kind == HTML_BLOCK || kind == RULE || kind == TEXT || kind == SOFTBREAK || kind == LINEBREAK || kind == CODE || kind == HTML;
+  kind == CODE_BLOCK || kind == HTML_BLOCK || kind == RULE || kind == TEXT || kind == SOFTBREAK || kind == LINEBREAK || kind == CODE || kind == HTML
 }
 
 // The walk of cmark's iterator: each node is entered, and each node that
@@ -291,5 +291,5 @@ pub function (t: Tree) step(s: Step): Step {
   if n != NONE {
     return Step { node: n, exit: false };
   }
-  return Step { node: t.parent(x), exit: true };
+  Step { node: t.parent(x), exit: true }
 }

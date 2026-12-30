@@ -50,7 +50,7 @@ function blep(phase: f64, step: f64): f64 {
     let x = (phase - 1.0) / step;
     return x * x + x + x + 1.0;
   }
-  return 0.0;
+  0.0
 }
 ```
 
@@ -66,23 +66,23 @@ pub function coefficient(cutoff: f64, rate: i32): f64 {
   if rate < 8000 || rate > 192000 {
     return 0.0;
   }
-  return 1.0 - (-6.283185307179586 * cutoff.max(20.0).min(rate as f64 * 0.45) / (rate as f64)).exp();
+  1.0 - (-6.283185307179586 * cutoff.max(20.0).min(rate as f64 * 0.45) / (rate as f64)).exp()
 }
 
 @export("fern:showcase/patchbay", "filter")
 pub function filter(sample: f64, previous: f64, cutoff: f64, rate: i32): f64 {
-  return filter_step(sample, previous, coefficient(cutoff, rate));
+  filter_step(sample, previous, coefficient(cutoff, rate))
 }
 
 @export("fern:showcase/patchbay", "filter-step")
 pub function filter_step(sample: f64, previous: f64, coefficient: f64): f64 {
-  return previous + coefficient.max(0.0).min(1.0) * (sample - previous);
+  previous + coefficient.max(0.0).min(1.0) * (sample - previous)
 }
 
 @export("fern:showcase/patchbay", "drive")
 pub function drive(sample: f64, gain: f64): f64 {
   let x = sample * gain.max(1.0).min(8.0);
-  return x / (1.0 + x.abs());
+  x / (1.0 + x.abs())
 }
 ```
 
@@ -99,12 +99,12 @@ pub function frequency(note: i32, rate: i32): f64 {
   if note < 0 || note > 127 || rate < 8000 || rate > 192000 {
     return 0.0;
   }
-  return (440.0 * 2.0.pow((note - 69) as f64 / 12.0)).min(rate as f64 * 0.45);
+  (440.0 * 2.0.pow((note - 69) as f64 / 12.0)).min(rate as f64 * 0.45)
 }
 
 @export("fern:showcase/patchbay", "sample")
 pub function sample(frame: i32, rate: i32, note: i32, wave: i32, age: f64, release: f64): f64 {
-  return sample_hz(frame, rate, frequency(note, rate), wave, age, release);
+  sample_hz(frame, rate, frequency(note, rate), wave, age, release)
 }
 
 function square(cycle: f64, step: f64): f64 {
@@ -113,7 +113,7 @@ function square(cycle: f64, step: f64): f64 {
     shifted -= 1.0;
   }
   let level = if cycle < 0.5 { 1.0 } else { -1.0 };
-  return level + blep(cycle, step) - blep(shifted, step);
+  level + blep(cycle, step) - blep(shifted, step)
 }
 
 @export("fern:showcase/patchbay", "sample-hz")
@@ -129,7 +129,7 @@ pub function sample_hz(frame: i32, rate: i32, frequency: f64, wave: i32, age: f6
   if release >= 0.0 {
     envelope *= (-release * 25.0).exp();
   }
-  return value * envelope * 0.12;
+  value * envelope * 0.12
 }
 ```
 
@@ -140,7 +140,7 @@ The browser calls scalar exports directly. The command entry returns without wor
 ```fern
 <<Entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

@@ -62,7 +62,7 @@ function released(): i32;
 function tuning_keys(): i32;
 
 function config(): video.Config {
-  return video.default_config(video.H264, frame.Format { width: 16, height: 8 }, [0, 0, 0, 1, 103], [0, 0, 0, 1, 103]);
+  video.default_config(video.H264, frame.Format { width: 16, height: 8 }, [0, 0, 0, 1, 103], [0, 0, 0, 1, 103])
 }
 
 function discovery(): i32 {
@@ -138,7 +138,7 @@ function discovery(): i32 {
   if jni_frames() != 0 || jni_globals() != 0 {
     return 115;
   }
-  return 0;
+  0
 }
 
 function decoders(): i32 {
@@ -170,7 +170,7 @@ function decoders(): i32 {
   if jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0 {
     return 156;
   }
-  return 0;
+  0
 }
 
 function fallback(): i32 {
@@ -236,7 +236,7 @@ function fallback(): i32 {
   if live() != 0 {
     return 216;
   }
-  return 0;
+  0
 }
 
 function low_latency(): i32 {
@@ -286,7 +286,7 @@ function low_latency(): i32 {
   if live() != 0 || tuning_keys() != 4 {
     return 1009;
   }
-  return 0;
+  0
 }
 
 function encode_and_mux(): i32 {
@@ -465,7 +465,7 @@ function encode_and_mux(): i32 {
   if live() != 0 {
     return 343;
   }
-  return 0;
+  0
 }
 
 function surfaces(): i32 {
@@ -511,7 +511,7 @@ function surfaces(): i32 {
       return 409;
     }
   }
-  return 0;
+  0
 }
 
 function extract(): i32 {
@@ -631,7 +631,7 @@ function extract(): i32 {
       return 531;
     }
   }
-  return 0;
+  0
 }
 
 function playback(): i32 {
@@ -719,7 +719,7 @@ function playback(): i32 {
   if live() != 0 {
     return 617;
   }
-  return 0;
+  0
 }
 
 function scheduled_output(): i32 {
@@ -790,7 +790,7 @@ function scheduled_output(): i32 {
       return 712;
     }
   }
-  return 0;
+  0
 }
 
 function playback_output_limit(): i32 {
@@ -828,7 +828,7 @@ function playback_output_limit(): i32 {
   if live() != 0 {
     return 807;
   }
-  return 0;
+  0
 }
 
 function recovery_source(rendered: bool, paused: bool): Result[player.Player, i32] {
@@ -853,7 +853,7 @@ function recovery_source(rendered: bool, paused: bool): Result[player.Player, i3
   if paused {
     p = p.pause(9876543210i64).player;
   }
-  return Ok(p);
+  Ok(p)
 }
 
 function recovery_at(value: player.Tick, target_us: i64, paused: bool): bool {
@@ -879,7 +879,7 @@ function check_recovery(own p: player.Player, target_us: i64, paused: bool, prev
   if !valid {
     return 906;
   }
-  return 0;
+  0
 }
 
 function recovery_seek_case(target_us: i64, rendered: bool, paused: bool, discard: bool): i32 {
@@ -895,7 +895,7 @@ function recovery_seek_case(target_us: i64, rendered: bool, paused: bool, discar
     let _ = p.close();
     return 907;
   }
-  return check_recovery(p, target_us, paused, previous_frame);
+  check_recovery(p, target_us, paused, previous_frame)
 }
 
 function recovery_after_seek(): i32 {
@@ -915,7 +915,7 @@ function recovery_after_seek(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }
 
 function recovery_after_frame(): i32 {
@@ -928,7 +928,7 @@ function recovery_after_frame(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -976,5 +976,5 @@ function main(): i32 {
   if result != 0 {
     return result;
   }
-  return recovery_after_frame();
+  recovery_after_frame()
 }

@@ -9,31 +9,31 @@ import "./matrix";
 pub struct Rect { x: i32, y: i32, w: i32, h: i32 }
 
 pub function contains(r: Rect, x: f32, y: f32): bool {
-  return x >= r.x as f32 && y >= r.y as f32 && x < (r.x + r.w) as f32 && y < (r.y + r.h) as f32;
+  x >= r.x as f32 && y >= r.y as f32 && x < (r.x + r.w) as f32 && y < (r.y + r.h) as f32
 }
 
 pub function bg(): i32 {
-  return draw.rgb(0, 0, 0);
+  draw.rgb(0, 0, 0)
 }
 
 pub function surface(): i32 {
-  return draw.rgb(26, 26, 26);
+  draw.rgb(26, 26, 26)
 }
 
 pub function outline(): i32 {
-  return draw.rgb(60, 60, 60);
+  draw.rgb(60, 60, 60)
 }
 
 pub function ink(): i32 {
-  return draw.rgb(255, 255, 255);
+  draw.rgb(255, 255, 255)
 }
 
 pub function muted(): i32 {
-  return draw.rgb(140, 140, 140);
+  draw.rgb(140, 140, 140)
 }
 
 pub function red(): i32 {
-  return draw.rgb(215, 25, 33);
+  draw.rgb(215, 25, 33)
 }
 
 // `color` with the opacity `opacity`, from 0 for none to 20 for opaque.
@@ -45,12 +45,12 @@ pub function faded(color: i32, opacity: i32): i32 {
   if a > 20 {
     a = 20;
   }
-  return draw.rgba(color & 255, color >> 8 & 255, color >> 16 & 255, a * 255 / 20);
+  draw.rgba(color & 255, color >> 8 & 255, color >> 16 & 255, a * 255 / 20)
 }
 
 // The x of `text_w` pixels of text in the middle of `r`.
 pub function center_x(r: Rect, text_w: i32): i32 {
-  return r.x + (r.w - text_w) / 2;
+  r.x + (r.w - text_w) / 2
 }
 
 // Dot-matrix words in the middle of `r`, at most `cap` pixels from dot to dot.
@@ -65,7 +65,7 @@ pub function label_pitch(r: Rect): i32 {
   if p < 1 {
     return 1;
   }
-  return p;
+  p
 }
 
 // A pill: a rounded button with its words in the middle.
@@ -130,5 +130,5 @@ pub function wrap(text: string, max: i32): string[] {
   if line.len() > 0 {
     lines = lines.append(line);
   }
-  return lines;
+  lines
 }

@@ -27,11 +27,11 @@ pub fip function known_interior(real: f64, imaginary: f64): bool {
   let x = real - 0.25;
   let bulb = real + 1.0;
   let q = x * x + y2;
-  return q * (q + real - 0.25) <= 0.25 * y2 || bulb * bulb + y2 <= 0.0625;
+  q * (q + real - 0.25) <= 0.25 * y2 || bulb * bulb + y2 <= 0.0625
 }
 
 function empty_lane(): Lane {
-  return Lane { active: false, column: 0, parameter: 0.0, real: 0.0, imaginary: 0.0, start: 0, work: 0, born: 0, stop: 2000000000, saved_real: 0.0, saved_imaginary: 0.0, checkpoint: 16 };
+  Lane { active: false, column: 0, parameter: 0.0, real: 0.0, imaginary: 0.0, start: 0, work: 0, born: 0, stop: 2000000000, saved_real: 0.0, saved_imaginary: 0.0, checkpoint: 16 }
 }
 
 function seed(own lane: Lane, view: View, imaginary: f64, column: i32, round: i32, ref: Option[linear.Reference]): Lane {
@@ -55,7 +55,7 @@ function seed(own lane: Lane, view: View, imaginary: f64, column: i32, round: i3
       };
     }
   }
-  return Lane { ...lane, active: false, column: view.size, parameter: 0.0, real: 0.0, imaginary: 0.0, start: view.limit, stop: 2000000000 };
+  Lane { ...lane, active: false, column: view.size, parameter: 0.0, real: 0.0, imaginary: 0.0, start: view.limit, stop: 2000000000 }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -648,5 +648,5 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
       }
     }
   }
-  return Ok(Pixels { counts: counts, magnitudes: magnitudes, iterations: iterations });
+  Ok(Pixels { counts: counts, magnitudes: magnitudes, iterations: iterations })
 }

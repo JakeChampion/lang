@@ -16,7 +16,7 @@ function find_provider(c: Container, name: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function cached(s: State, name: string): i32 {
@@ -27,7 +27,7 @@ function cached(s: State, name: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function on_stack(s: State, name: string): bool {
@@ -38,7 +38,7 @@ function on_stack(s: State, name: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function join(xs: string[], sep: string): string {
@@ -51,7 +51,7 @@ function join(xs: string[], sep: string): string {
     out += xs[i];
     i += 1;
   }
-  return out;
+  out
 }
 
 function resolve(c: Container, s_in: State, name: string, wanted_by: string): (State, i32) {
@@ -111,14 +111,14 @@ function resolve(c: Container, s_in: State, name: string, wanted_by: string): (S
     k += 1;
   }
 
-  return (State {
+  (State {
     names: s.names.append(name), vals: s.vals.append(made),
     order: s.order.append(name), stack: popped, err: s.err,
-  }, made);
+  }, made)
 }
 
 function new_state(): State {
-  return State { names: [], vals: [], order: [], stack: [], err: "" };
+  State { names: [], vals: [], order: [], stack: [], err: "" }
 }
 
 function reachable(c: Container, root: string): string[] {
@@ -154,7 +154,7 @@ function reachable(c: Container, root: string): string[] {
       }
     }
   }
-  return seen;
+  seen
 }
 
 function position(xs: string[], name: string): i32 {
@@ -165,25 +165,25 @@ function position(xs: string[], name: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function diamond(): Container {
-  return Container { providers: [
+  Container { providers: [
     Provider { name: "config", deps: [], make: (xs: i32[]) => 10 },
     Provider { name: "a", deps: ["config"], make: (xs: i32[]) => xs[0] + 1 },
     Provider { name: "b", deps: ["config"], make: (xs: i32[]) => xs[0] + 2 },
     Provider { name: "app", deps: ["a", "b"], make: (xs: i32[]) => xs[0] * 100 + xs[1] },
-  ] };
+  ] }
 }
 
 function chain(): Container {
-  return Container { providers: [
+  Container { providers: [
     Provider { name: "one", deps: [], make: (xs: i32[]) => 1 },
     Provider { name: "two", deps: ["one"], make: (xs: i32[]) => xs[0] * 2 },
     Provider { name: "four", deps: ["two"], make: (xs: i32[]) => xs[0] * 2 },
     Provider { name: "eight", deps: ["four"], make: (xs: i32[]) => xs[0] * 2 },
-  ] };
+  ] }
 }
 
 function test_a_shared_dependency_is_built_once(): test.TestOutcome {
@@ -210,7 +210,7 @@ function test_a_shared_dependency_is_built_once(): test.TestOutcome {
     return test.fail("built " + s.order.len().to_string() + " providers ["
       + join(s.order, ",") + "], want 4");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_dependencies_are_built_before_dependents(): test.TestOutcome {
@@ -254,7 +254,7 @@ function test_dependencies_are_built_before_dependents(): test.TestOutcome {
     }
     g += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_cycles_are_reported_with_their_path(): test.TestOutcome {
@@ -290,7 +290,7 @@ function test_cycles_are_reported_with_their_path(): test.TestOutcome {
   if !s3.err.contains("x -> y -> x") {
     return test.fail("deep cycle path is \"" + s3.err + "\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_missing_provider_names_who_wanted_it(): test.TestOutcome {
@@ -308,7 +308,7 @@ function test_a_missing_provider_names_who_wanted_it(): test.TestOutcome {
   if !s2.err.contains("wanted by (root)") {
     return test.fail("missing root error is \"" + s2.err + "\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_resolving_again_builds_nothing(): test.TestOutcome {
@@ -336,7 +336,7 @@ function test_resolving_again_builds_nothing(): test.TestOutcome {
   if va != 11 {
     return test.fail("a = " + va.to_string() + ", want 11");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_degenerate_graphs(): test.TestOutcome {
@@ -382,7 +382,7 @@ function test_degenerate_graphs(): test.TestOutcome {
   if builds != 1 {
     return test.fail("base built " + builds.to_string() + " times, want 1");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_failed_resolve_reports_the_first_error(): test.TestOutcome {
@@ -397,7 +397,7 @@ function test_a_failed_resolve_reports_the_first_error(): test.TestOutcome {
   if position(s.order, "app") >= 0 {
     return test.fail("app was recorded as built despite failing");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -429,5 +429,5 @@ function main(): i32 {
   r = r.it("resolving again builds nothing", test_resolving_again_builds_nothing);
   r = r.it("degenerate graphs", test_degenerate_graphs);
   r = r.it("a failed resolve reports the first error", test_a_failed_resolve_reports_the_first_error);
-  return r.finish();
+  r.finish()
 }

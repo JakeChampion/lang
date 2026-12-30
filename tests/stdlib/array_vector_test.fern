@@ -6,17 +6,17 @@ function near(a: f64, b: f64): bool {
   if d < 0.0 {
     d = 0.0 - d;
   }
-  return d < 0.0001;
+  d < 0.0001
 }
 
 function test_dot(): test.TestOutcome {
   let a: f64[] = [1.0, 2.0, 3.0];
   let b: f64[] = [4.0, 5.0, 6.0];
-  return test.assert_eq_f64_near(a.dot(b), 32.0, 0.0001);
+  test.assert_eq_f64_near(a.dot(b), 32.0, 0.0001)
 }
 
 function test_dot_negatives(): test.TestOutcome {
-  return test.assert_eq_f64_near([1.0, 0.0 - 2.0].dot([3.0, 4.0]), 0.0 - 5.0, 0.0001);
+  test.assert_eq_f64_near([1.0, 0.0 - 2.0].dot([3.0, 4.0]), 0.0 - 5.0, 0.0001)
 }
 
 function test_dot_mismatch(): test.TestOutcome {
@@ -25,14 +25,14 @@ function test_dot_mismatch(): test.TestOutcome {
   if !near(a.dot(c), 3.0) {
     return test.fail("a,c");
   }
-  return test.assert_eq_f64_near(c.dot(a), 3.0, 0.0001);
+  test.assert_eq_f64_near(c.dot(a), 3.0, 0.0001)
 }
 
 function test_norm(): test.TestOutcome {
   if !near([3.0, 4.0].norm(), 5.0) {
     return test.fail("3-4-5");
   }
-  return test.assert_eq_f64_near([1.0, 2.0, 2.0].norm(), 3.0, 0.0001);
+  test.assert_eq_f64_near([1.0, 2.0, 2.0].norm(), 3.0, 0.0001)
 }
 
 function test_empty(): test.TestOutcome {
@@ -40,12 +40,12 @@ function test_empty(): test.TestOutcome {
   if !near(empty.dot(empty), 0.0) {
     return test.fail("dot empty");
   }
-  return test.assert_eq_f64_near(empty.norm(), 0.0, 0.0001);
+  test.assert_eq_f64_near(empty.norm(), 0.0, 0.0001)
 }
 
 function test_identity(): test.TestOutcome {
   let x: f64[] = [1.0, 2.0, 3.0];
-  return test.assert_eq_f64_near(x.norm() * x.norm(), x.dot(x), 0.0001);
+  test.assert_eq_f64_near(x.norm() * x.norm(), x.dot(x), 0.0001)
 }
 
 function main(): i32 {
@@ -56,5 +56,5 @@ function main(): i32 {
   r = r.it("norm", test_norm);
   r = r.it("empty", test_empty);
   r = r.it("norm^2 == dot", test_identity);
-  return r.finish();
+  r.finish()
 }

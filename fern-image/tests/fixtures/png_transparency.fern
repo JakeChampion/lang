@@ -3,7 +3,7 @@ import "std/hex";
 pub struct Case { encoded: u8[], expected: u8[], width: i32, depth: i32, color_type: i32 }
 
 pub function count(): i32 {
-  return 58;
+  58
 }
 
 pub function get(index: i32): Case {
@@ -70,11 +70,11 @@ pub function get(index: i32): Case {
   };
   let encoded = match hex.decode(data) { Ok(v) => v, Err(_) => [] };
   let expected = match hex.decode(pixels) { Ok(v) => v, Err(_) => [] };
-  return Case { encoded: encoded, expected: expected, width: width, depth: depth, color_type: color_type };
+  Case { encoded: encoded, expected: expected, width: width, depth: depth, color_type: color_type }
 }
 
 pub function invalid_count(): i32 {
-  return 30;
+  30
 }
 
 pub function invalid(index: i32): (u8[], i32) {
@@ -111,5 +111,5 @@ pub function invalid(index: i32): (u8[], i32) {
     29 => ("89504e470d0a1a0a0000000d49484452000000110000000508020000002c4890200000000674524e53007f00c6000a60d373630000007449444154789c63a83fc6557f82abfe186f33900142026d40f21c88dd09645c0432c440e257800cc97eb01a46a006867fcc2c0c7fff3000011b3bc3af9f1c0c0c3f18b81818be7133307ce56160f8c2c0c7c0f0895f80e1e307901a212652350833bc637649662149c35b110656523530bc610000361a4ae16aeb95800000000049454e44ae426082", 4),
     _ => ("", 0),
   };
-  return (match hex.decode(text) { Ok(v) => v, Err(_) => [] }, error);
+  (match hex.decode(text) { Ok(v) => v, Err(_) => [] }, error)
 }

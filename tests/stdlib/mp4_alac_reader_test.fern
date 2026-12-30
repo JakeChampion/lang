@@ -47,7 +47,7 @@ function packets(reader: Reader, bytes: [u8]): Result[(), string] {
   if let Err(source.ReadAudio(pcm.Limit)) = file.read_alac_packet_into(reader, stream, 0, buffer, file.Limits { ...limits, max_operations: 1 }) {} else {
     return Err("seek plus read exceeded operation limit");
   }
-  return Ok(());
+  Ok(())
 }
 
 function fixture(encoded: string, check: (Reader, [u8]) => Result[(), string]): Result[(), string] {
@@ -66,7 +66,7 @@ function fixture(encoded: string, check: (Reader, [u8]) => Result[(), string]): 
     return Err("open fixture");
   };
   defer reader.close();
-  return check(reader, bytes);
+  check(reader, bytes)
 }
 
 function references(): test.TestOutcome {
@@ -75,7 +75,7 @@ function references(): test.TestOutcome {
       return test.fail(vector.name + ": " + message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ranges(reader: Reader, expected: [u8], frames: i32, channels: i32): Result[(), string] {
@@ -104,7 +104,7 @@ function ranges(reader: Reader, expected: [u8], frames: i32, channels: i32): Res
       return Err("caller buffer suffix");
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function seeks(): test.TestOutcome {
@@ -116,7 +116,7 @@ function seeks(): test.TestOutcome {
       return test.fail(vector.name + ": " + message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // FFmpeg remuxed 8,241 stereo s16le frames at 44,100 Hz with ALAC and
@@ -155,7 +155,7 @@ function fragmented_packets(reader: Reader, bytes: [u8]): Result[(), string] {
   if let Err(source.ReadAudio(pcm.Limit)) = file.read_alac_range_into(reader, seek, 4095, 2, pcm.zeros(4), file.Limits { ...bounds, max_operations: 3 }) {} else {
     return Err("operation limit across a packet boundary");
   }
-  return packets(reader, bytes);
+  packets(reader, bytes)
 }
 
 function fragments(): test.TestOutcome {
@@ -163,7 +163,7 @@ function fragments(): test.TestOutcome {
   if let Err(message) = fixture(encoded, fragmented_packets) {
     return test.fail(message);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -171,5 +171,5 @@ function main(): i32 {
   runner = runner.it("read every packet in reverse order into caller storage across 44 tracks", references);
   runner = runner.it("decode three ALAC fragments and read their packets in reverse order", fragments);
   runner = runner.it("seek in edited presentation time against independent PCM across 44 files", seeks);
-  return runner.finish();
+  runner.finish()
 }

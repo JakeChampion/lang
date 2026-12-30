@@ -28,7 +28,7 @@ function request(r: peripheral.Request): Option[simulator.Request] {
     };
     descriptor = Some(d);
   }
-  return Some(simulator.Request { address: r.address, id: r.id, offset: r.offset, ch: queue.Characteristic { service: service, id: id }, descriptor: descriptor });
+  Some(simulator.Request { address: r.address, id: r.id, offset: r.offset, ch: queue.Characteristic { service: service, id: id }, descriptor: descriptor })
 }
 
 // The event of the simulator for an event of the GATT server. An event
@@ -74,7 +74,7 @@ pub function event(e: peripheral.Event): Option[simulator.Event] {
 }
 
 pub function input(e: peripheral.Event): Option[simulator.Input] {
-  return event(e).map((of: simulator.Event) => simulator.Radio(of));
+  event(e).map((of: simulator.Event) => simulator.Radio(of))
 }
 
 // The service for the GATT server. A central can read a characteristic
@@ -85,29 +85,29 @@ pub function service(s: simulator.Service): peripheral.Service {
     let permissions = if (p.properties & simulator.PROPERTY_READ) != 0 { peripheral.PERMISSION_READ } else { 0 };
     parts = parts.append(peripheral.Part { uuid: p.id.to_string(), properties: p.properties, permissions: permissions });
   }
-  return peripheral.Service { uuid: s.id.to_string(), parts: parts };
+  peripheral.Service { uuid: s.id.to_string(), parts: parts }
 }
 
 // The advertisement of the simulator: a central can connect. With `name`,
 // the scan response has the name of the phone.
 pub function advert(services: uuid.Uuid[], name: bool): peripheral.Advert {
-  return peripheral.Advert {
+  peripheral.Advert {
     services: services.map((u: uuid.Uuid) => u.to_string()),
     mode: peripheral.ADVERTISE_LOW_LATENCY,
     power: peripheral.POWER_MEDIUM,
     name: name,
     connectable: true,
-  };
+  }
 }
 
 function done(ctx: usize, s: peripheral.Server, c: simulator.Command): bool {
-  return match c {
+  match c {
     simulator.Add(of) => peripheral.add(ctx, s, service(of)),
     simulator.Advertise(services, name) => peripheral.advertise(ctx, s, advert(services, name)),
     simulator.Respond { address, id, status, offset, value } => peripheral.respond(ctx, s, address, id, status, offset, value),
     simulator.Notify { address, ch, value } => peripheral.notify(ctx, s, address, ch.service.to_string(), ch.id.to_string(), value, false),
     _ => true,
-  };
+  }
 }
 
 // Does the command of the simulator. `held` has the server from `Open` to
@@ -127,7 +127,7 @@ pub function command(ctx: usize, held: Cell[Option[peripheral.Server]], c: simul
   let Some(s) = held.get() else {
     return false;
   };
-  return done(ctx, s, c);
+  done(ctx, s, c)
 }
 
 // Closes the server, if the app has one.

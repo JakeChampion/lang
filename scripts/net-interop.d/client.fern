@@ -2,11 +2,11 @@ import "std/fetch";
 import "std/string";
 
 function gzip_text(): string {
-  return "hello gzip ".repeat(30);
+  "hello gzip ".repeat(30)
 }
 
 function base(): string {
-  return match env("BASE") { Some(b) => b, None => "http://127.0.0.1:8080" };
+  match env("BASE") { Some(b) => b, None => "http://127.0.0.1:8080" }
 }
 
 function line(answer: Result[HttpResponse, fetch.FetchError]): string {
@@ -42,5 +42,5 @@ function main(): i32 {
   } else {
     print(f"reuse: {first} then {second}");
   }
-  return 0;
+  0
 }

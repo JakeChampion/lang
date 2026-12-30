@@ -87,14 +87,14 @@ pub function open(fd: i32, offset: i64, length: i64, maximum: i32): Result[Extra
     let _ = c_delete(handle);
     return Err(frame.Limit);
   }
-  return Ok(Extractor { handle: handle, tracks: count as i32, max_packet_bytes: maximum });
+  Ok(Extractor { handle: handle, tracks: count as i32, max_packet_bytes: maximum })
 }
 
 pub function (extractor: Extractor) close(): Result[(), frame.VideoError] {
   if c_delete(extractor.handle) != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (extractor: Extractor) track_format(track: i32): Result[video.CodecFormat, frame.VideoError] {
@@ -105,7 +105,7 @@ pub function (extractor: Extractor) track_format(track: i32): Result[video.Codec
   if format == 0 as usize {
     return Err(frame.Platform);
   }
-  return Ok(video.CodecFormat { handle: format });
+  Ok(video.CodecFormat { handle: format })
 }
 
 pub function (extractor: Extractor) select_track(track: i32): Result[(), frame.VideoError] {
@@ -115,7 +115,7 @@ pub function (extractor: Extractor) select_track(track: i32): Result[(), frame.V
   if c_select(extractor.handle, track as usize) != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (extractor: Extractor) read_into(slot: video.InputBuffer): Result[Option[Sample], frame.VideoError] {
@@ -140,7 +140,7 @@ pub function (extractor: Extractor) read_into(slot: video.InputBuffer): Result[O
   if copied != size {
     return Err(frame.Platform);
   }
-  return Ok(Some(sample));
+  Ok(Some(sample))
 }
 
 function sample_header(extractor: Extractor, size: i32): Result[Sample, frame.VideoError] {
@@ -153,11 +153,11 @@ function sample_header(extractor: Extractor, size: i32): Result[Sample, frame.Vi
   if pts < 0i64 || track < 0 || track >= extractor.tracks || size == 0 {
     return Err(frame.Header);
   }
-  return Ok(Sample { size: size, presentation_time_us: pts, flags: flags, track: track });
+  Ok(Sample { size: size, presentation_time_us: pts, flags: flags, track: track })
 }
 
 pub function (extractor: Extractor) advance(): bool {
-  return c_advance(extractor.handle) != 0u8;
+  c_advance(extractor.handle) != 0u8
 }
 
 pub function (extractor: Extractor) seek(presentation_time_us: i64, mode: Seek): Result[(), frame.VideoError] {
@@ -168,6 +168,6 @@ pub function (extractor: Extractor) seek(presentation_time_us: i64, mode: Seek):
   if c_seek(extractor.handle, presentation_time_us, value) != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 ```

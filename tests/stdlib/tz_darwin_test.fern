@@ -7,11 +7,11 @@ function test_bare_name_is_utc(): test.TestOutcome {
   if z.offset_at(time.timestamp_from_unix(0i64)) != 0 {
     return test.fail("offset");
   }
-  return test.assert_eq(z.abbrev_at(time.timestamp_from_unix(0i64)), "UTC");
+  test.assert_eq(z.abbrev_at(time.timestamp_from_unix(0i64)), "UTC")
 }
 
 function test_empty_is_utc(): test.TestOutcome {
-  return test.assert_eq(tz.zone_from_tz("").abbrev_at(time.timestamp_from_unix(1700000000i64)), "UTC");
+  test.assert_eq(tz.zone_from_tz("").abbrev_at(time.timestamp_from_unix(1700000000i64)), "UTC")
 }
 
 function test_short_quoted_names(): test.TestOutcome {
@@ -19,14 +19,14 @@ function test_short_quoted_names(): test.TestOutcome {
   if z.abbrev_at(time.timestamp_from_unix(1720000000i64)) != "YY" {
     return test.fail("daylight name");
   }
-  return test.assert_eq(z.offset_at(time.timestamp_from_unix(1700000000i64)), -18000);
+  test.assert_eq(z.offset_at(time.timestamp_from_unix(1700000000i64)), -18000)
 }
 
 function test_hours_past_a_day(): test.TestOutcome {
   if tz.zone_from_tz("AAA+25:59:59").offset_at(time.timestamp_from_unix(0i64)) != -93599 {
     return test.fail("25:59:59");
   }
-  return test.assert_eq(tz.zone_from_tz("AAA+168").abbrev_at(time.timestamp_from_unix(0i64)), "UTC");
+  test.assert_eq(tz.zone_from_tz("AAA+168").abbrev_at(time.timestamp_from_unix(0i64)), "UTC")
 }
 
 function test_rule_starts_in_1970(): test.TestOutcome {
@@ -37,7 +37,7 @@ function test_rule_starts_in_1970(): test.TestOutcome {
   if z.offset_at(time.timestamp_from_unix(0i64)) != 43200 {
     return test.fail("the epoch");
   }
-  return test.assert_eq(z.abbrev_at(time.timestamp_from_unix(1704067200i64)), "NZDT");
+  test.assert_eq(z.abbrev_at(time.timestamp_from_unix(1704067200i64)), "NZDT")
 }
 
 function test_rule_ends_in_2569(): test.TestOutcome {
@@ -50,19 +50,19 @@ function test_rule_ends_in_2569(): test.TestOutcome {
   if north.offset_at(time.timestamp_from_unix(july2570)) != -18000 {
     return test.fail("2570");
   }
-  return test.assert_eq(tz.zone_from_tz("NZST-12NZDT,M9.5.0,M4.1.0/3").abbrev_at(time.timestamp_from_unix(july2570)), "NZDT");
+  test.assert_eq(tz.zone_from_tz("NZST-12NZDT,M9.5.0,M4.1.0/3").abbrev_at(time.timestamp_from_unix(july2570)), "NZDT")
 }
 
 function test_bad_date_is_utc(): test.TestOutcome {
-  return test.assert_eq(tz.zone_from_tz("EST5EDT,M13.1.0,M11.1.0").abbrev_at(time.timestamp_from_unix(0i64)), "UTC");
+  test.assert_eq(tz.zone_from_tz("EST5EDT,M13.1.0,M11.1.0").abbrev_at(time.timestamp_from_unix(0i64)), "UTC")
 }
 
 function test_semicolon_rule(): test.TestOutcome {
-  return test.assert_eq(tz.zone_from_tz("EST5EDT4;M3.2.0,M11.1.0").offset_at(time.timestamp_from_unix(1720000000i64)), -14400);
+  test.assert_eq(tz.zone_from_tz("EST5EDT4;M3.2.0,M11.1.0").offset_at(time.timestamp_from_unix(1720000000i64)), -14400)
 }
 
 function test_unclosed_dst_name_is_utc(): test.TestOutcome {
-  return test.assert_eq(tz.zone_from_tz("EST5<EDT").abbrev_at(time.timestamp_from_unix(1720000000i64)), "UTC");
+  test.assert_eq(tz.zone_from_tz("EST5<EDT").abbrev_at(time.timestamp_from_unix(1720000000i64)), "UTC")
 }
 
 function test_dst_without_rule(): test.TestOutcome {
@@ -70,18 +70,18 @@ function test_dst_without_rule(): test.TestOutcome {
   if z.abbrev_at(time.timestamp_from_unix(1700000000i64)) != "EST" {
     return test.fail("November");
   }
-  return test.assert_eq(z.offset_at(time.timestamp_from_unix(1720000000i64)), -14400);
+  test.assert_eq(z.offset_at(time.timestamp_from_unix(1720000000i64)), -14400)
 }
 
 function test_malformed_dates_are_utc(): test.TestOutcome {
   if tz.zone_from_tz("EST5EDT,M3.2.0;M11.1.0").abbrev_at(time.timestamp_from_unix(1720000000i64)) != "UTC" {
     return test.fail("semicolon between the dates");
   }
-  return test.assert_eq(tz.zone_from_tz("EST5EDT,M3.2.0,M11.1.0junk").abbrev_at(time.timestamp_from_unix(1720000000i64)), "UTC");
+  test.assert_eq(tz.zone_from_tz("EST5EDT,M3.2.0,M11.1.0junk").abbrev_at(time.timestamp_from_unix(1720000000i64)), "UTC")
 }
 
 function test_junk_after_dst_offset_is_utc(): test.TestOutcome {
-  return test.assert_eq(tz.zone_from_tz("EST5EDT4x").abbrev_at(time.timestamp_from_unix(1720000000i64)), "UTC");
+  test.assert_eq(tz.zone_from_tz("EST5EDT4x").abbrev_at(time.timestamp_from_unix(1720000000i64)), "UTC")
 }
 
 function main(): i32 {
@@ -98,5 +98,5 @@ function main(): i32 {
   t = t.it("a DST name without a rule", test_dst_without_rule);
   t = t.it("malformed dates are UTC", test_malformed_dates_are_utc);
   t = t.it("junk after the DST offset is UTC", test_junk_after_dst_offset_is_utc);
-  return t.finish();
+  t.finish()
 }

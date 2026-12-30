@@ -19,7 +19,7 @@ import "./theme";
 pub struct Settings { vibrate: bool, correct: bool, capitals: bool, stops: bool, swipe: bool, spoken: bool, digits: bool, size: i32, hold: i32, split: bool, sound: bool, names: bool, hand: i32, theme: i32, model: i32, wanted: i32, second: i32, check: bool, other: bool }
 
 pub function defaults(): Settings {
-  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, split: true, sound: false, names: false, hand: 0, theme: theme.DARK, model: 0, wanted: 0, second: 0, check: false, other: false };
+  Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, split: true, sound: false, names: false, hand: 0, theme: theme.DARK, model: 0, wanted: 0, second: 0, check: false, other: false }
 }
 
 // The number of settings on the page of the settings.
@@ -55,11 +55,11 @@ pub const SHORT: string[] = ["Vibration", "Correction", "Capitals", "Full stops"
 
 // The name of the setting `k`, from 0 to COUNT - 1.
 pub function name(k: i32): string {
-  return NAMES[k];
+  NAMES[k]
 }
 
 function flag(s: Settings, k: i32): bool {
-  return match k {
+  match k {
     0 => s.vibrate,
     1 => s.correct,
     2 => s.capitals,
@@ -71,7 +71,7 @@ function flag(s: Settings, k: i32): bool {
     8 => s.sound,
     CHECK => s.check,
     _ => s.names,
-  };
+  }
 }
 
 // The value of the setting `k` as the page shows it.
@@ -91,13 +91,13 @@ pub function (s: Settings) value(k: i32): string {
   if k == THREE + 4 {
     return language.SECOND[s.second];
   }
-  return if flag(s, k) { "on" } else { "off" };
+  if flag(s, k) { "on" } else { "off" }
 }
 
 // The settings after a tap on the setting `k`: on and off change places,
 // and a setting with more values takes the next one.
 pub function (s: Settings) tapped(k: i32): Settings {
-  return match k {
+  match k {
     0 => Settings { ...s, vibrate: !s.vibrate },
     1 => Settings { ...s, correct: !s.correct },
     2 => Settings { ...s, capitals: !s.capitals },
@@ -115,7 +115,7 @@ pub function (s: Settings) tapped(k: i32): Settings {
     14 => Settings { ...s, second: (s.second + 1) % VALUES[14], other: false },
     CHECK => Settings { ...s, check: !s.check },
     _ => s,
-  };
+  }
 }
 
 // The part of a screen on its side that the keys take at most, in percent.
@@ -127,22 +127,22 @@ const LOW_PART: i32 = 45;
 pub function (s: Settings) height_dp(wide: i32, high: i32): i32 {
   let four = [224, 260, 300][s.size];
   let all = if s.digits { four + four / 5 } else { four };
-  return if wide > high && high > 0 { all.min(high * LOW_PART / 100) } else { all };
+  if wide > high && high > 0 { all.min(high * LOW_PART / 100) } else { all }
 }
 
 // The index of the language of the keys.
 pub function (s: Settings) language(): i32 {
-  return if s.other { s.second } else { 0 };
+  if s.other { s.second } else { 0 }
 }
 
 // The settings after the key that changes the language.
 pub function (s: Settings) turned(): Settings {
-  return Settings { ...s, other: !s.other && s.second > 0 };
+  Settings { ...s, other: !s.other && s.second > 0 }
 }
 
 // The time after which a touch is a long touch, in milliseconds.
 pub function (s: Settings) hold_ms(): i64 {
-  return [250i64, 350i64, 500i64][s.hold];
+  [250i64, 350i64, 500i64][s.hold]
 }
 
 function number(s: Settings, k: i32): i32 {
@@ -152,7 +152,7 @@ function number(s: Settings, k: i32): i32 {
   if k >= THREE {
     return [s.hold, s.hand, s.theme, s.second, if s.check { 1 } else { 0 }, s.model, s.wanted, if s.other { 1 } else { 0 }][k - THREE - 1];
   }
-  return if flag(s, k) { 1 } else { 0 };
+  if flag(s, k) { 1 } else { 0 }
 }
 
 // The text of the file of the settings: one line for each setting, with
@@ -162,11 +162,11 @@ pub function (s: Settings) text(): string {
   for k in 0..KEYS.len() {
     out += KEYS[k] + "=" + number(s, k).to_string() + "\n";
   }
-  return out;
+  out
 }
 
 function set(s: Settings, k: i32, n: i32): Settings {
-  return match k {
+  match k {
     0 => Settings { ...s, vibrate: n == 1 },
     1 => Settings { ...s, correct: n == 1 },
     2 => Settings { ...s, capitals: n == 1 },
@@ -186,7 +186,7 @@ function set(s: Settings, k: i32, n: i32): Settings {
     16 => Settings { ...s, model: n },
     17 => Settings { ...s, wanted: n },
     _ => Settings { ...s, other: n == 1 },
-  };
+  }
 }
 
 // The settings of the text of a file. A line that is not a setting, and a
@@ -202,5 +202,5 @@ pub function parse(text: string): Settings {
       }
     }
   }
-  return out;
+  out
 }

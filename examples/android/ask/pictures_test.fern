@@ -20,17 +20,17 @@ import "./viewers";
 function test_fonts(): text.Fonts {
   let dir = if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") { "examples/android/paper/testfonts" } else { "../paper/testfonts" };
   let ws = [400, 500, 700];
-  return text.load(ws.map((w: i32): Option[fonts.Found] => fonts.find_in(dir, "Roboto", w)), ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load(ws.map((w: i32): Option[fonts.Found] => fonts.find_in(dir, "Roboto", w)), ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 function new_dir(name: string): string {
   let dir = temp_dir("pictures").unwrap_or("/tmp") + "/" + name;
   let made = create_dir_all(dir);
-  return dir;
+  dir
 }
 
 function photo(): u8[] {
-  return read_file_bytes(args()[2]).unwrap_or([]);
+  read_file_bytes(args()[2]).unwrap_or([])
 }
 
 // The memory of a phone that runs the small model, and of one that runs
@@ -42,7 +42,7 @@ const MUCH: i64 = 16000000i64;
 // The page on a phone with no other model, where the models for pictures
 // are the checkpoints.
 function started(private: string, shared: string, f: fetch.Fetch, picks: Cell[i32]): sim.Sim[page.Page, page.Msg] {
-  return started_with(private, shared, f, picks, LITTLE);
+  started_with(private, shared, f, picks, LITTLE)
 }
 
 function started_with(private: string, shared: string, f: fetch.Fetch, picks: Cell[i32], memory: i64): sim.Sim[page.Page, page.Msg] {
@@ -54,22 +54,22 @@ function started_with(private: string, shared: string, f: fetch.Fetch, picks: Ce
       files: viewers.fixture,
       pick: (): bool => {
         picks.set(picks.get() + 1);
-        return true;
+        true
       },
     },
   };
-  return sim.start(page.start_with(page.Dirs { model: private, shared: shared, talks: "" }, memory), page.program(sys), test_fonts(), 1080, 2400, 2.75);
+  sim.start(page.start_with(page.Dirs { model: private, shared: shared, talks: "" }, memory), page.program(sys), test_fonts(), 1080, 2400, 2.75)
 }
 
 // The page with the files of the model in its private directory.
 function installed(): sim.Sim[page.Page, page.Msg] {
   let private = new_dir("model");
   let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
-  return started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0));
+  started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0))
 }
 
 function show(own s: sim.Sim[page.Page, page.Msg], bytes: u8[]): sim.Sim[page.Page, page.Msg] {
-  return sim.send(s, page.Picture(pictures.Show(bytes)));
+  sim.send(s, page.Picture(pictures.Show(bytes)))
 }
 
 // The simulator after `done` is true, or after 20 seconds.
@@ -80,17 +80,17 @@ function until(own s: sim.Sim[page.Page, page.Msg], done: (pictures.State) => bo
     s = sim.after(s, 30i64);
     steps += 1;
   }
-  return s;
+  s
 }
 
 function ready(s: pictures.State): bool {
-  return s.phase == pictures.READY && s.drawing.is_none();
+  s.phase == pictures.READY && s.drawing.is_none()
 }
 
 function ask(own s: sim.Sim[page.Page, page.Msg], question: string): sim.Sim[page.Page, page.Msg] {
   let before = s.shell.app.look.turns.len();
   let asked = sim.tap(sim.type_in(s, "picture prompt", question), "Ask");
-  return until(asked, (at: pictures.State): bool => at.turns.len() > before);
+  until(asked, (at: pictures.State): bool => at.turns.len() > before)
 }
 
 // A photo from another app opens the screen, and the model answers two
@@ -112,7 +112,7 @@ function test_questions(): test.TestOutcome {
     (second.shell.app.look.skip > 0).to_string(),
     second.shell.app.look.figures.contains(" tokens for each second").to_string(),
   ];
-  return test.assert_eq(got.join(" "), "true What color?," + pictures.HINT + " true true true true true");
+  test.assert_eq(got.join(" "), "true What color?," + pictures.HINT + " true true true true true")
 }
 
 // A new photo starts a new conversation. A file that is not a picture
@@ -122,7 +122,7 @@ function test_other(): test.TestOutcome {
   let next = until(show(s, photo()), ready);
   let none = next.shell.app.look.turns.len();
   let bad = until(show(next, [1u8, 2u8, 3u8]), ready);
-  return test.assert_eq(none.to_string() + " " + sim.shows(bad, pictures.NOTE_NOT_READ).to_string() + " " + sim.shows(bad, pictures.PICK_LABEL).to_string(), "0 true true");
+  test.assert_eq(none.to_string() + " " + sim.shows(bad, pictures.NOTE_NOT_READ).to_string() + " " + sim.shows(bad, pictures.PICK_LABEL).to_string(), "0 true true")
 }
 
 // Back ends the worker of the model and forgets the picture. The button
@@ -138,24 +138,24 @@ function test_back(): test.TestOutcome {
   let again = until(sim.tap(gone, page.PHOTO_LABEL), ready);
   let asks = sim.shows(again, pictures.NOTE_NO_PICTURE);
   let picked = sim.tap(again, pictures.PICK_LABEL);
-  return test.assert_eq(left.map((b: bool): string => b.to_string()).join(" ") + " " + asks.to_string() + " " + picks.get().to_string(), "false false false true true 1");
+  test.assert_eq(left.map((b: bool): string => b.to_string()).join(" ") + " " + asks.to_string() + " " + picks.get().to_string(), "false false false true true 1")
 }
 
 // The downloads of a system that puts the files of the checkpoint in
 // `shared`. `asked` has the names, and `gone` has the number of downloads
 // that the page deleted.
 function downloads(shared: string, asked: Cell[string], gone: Cell[i32]): fetch.Fetch {
-  return fetch.Fetch {
+  fetch.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
       asked.set(asked.get() + name + (if wifi { " " } else { "* " }));
       let file = name.drop(8);
       let from = if address.contains("/Qwen") { args()[3] } else { args()[1] };
       let put = write_file_bytes(shared + "/" + name, read_file_bytes(from + "/" + file).unwrap_or([]));
-      return asked.get().len() as i64;
+      asked.get().len() as i64
     },
     state: (id: i64): (i32, i64) => (fetch.FETCH_DONE, 1000i64),
     remove: (id: i64): () => gone.set(gone.get() + 1),
-  };
+  }
 }
 
 // A phone with no model for pictures shows the size of the download. The
@@ -170,24 +170,24 @@ function test_download(): test.TestOutcome {
   let loaded = until(sim.tap(s, "Any network"), ready);
   let answered = ask(loaded, "What color?");
   let got = [needs.to_string(), asked.get().trim(), gone.get().to_string(), answered.shell.app.look.turns.len().to_string()];
-  return test.assert_eq(got.join("|"), "true|picture-config.json* picture-generation_config.json* picture-tokenizer.json* picture-model.safetensors*|4|1");
+  test.assert_eq(got.join("|"), "true|picture-config.json* picture-generation_config.json* picture-tokenizer.json* picture-model.safetensors*|4|1")
 }
 
 // A download that fails tells it, and the button stays.
 function test_no_download(): test.TestOutcome {
   let s = show(started(new_dir("model"), new_dir("shared"), fetch.no_fetch(), cell_new(0)), photo());
   let failed = sim.tap(s, "Download on Wi-Fi");
-  return test.assert_eq(sim.shows(failed, fetch.NOTE_NO_DOWNLOAD).to_string() + " " + sim.shows(failed, "Download on Wi-Fi").to_string(), "true true");
+  test.assert_eq(sim.shows(failed, fetch.NOTE_NO_DOWNLOAD).to_string() + " " + sim.shows(failed, "Download on Wi-Fi").to_string(), "true true")
 }
 
 // A download that does not end: `gone` gets the number of downloads that
 // the page deleted.
 function endless(gone: Cell[i32]): fetch.Fetch {
-  return fetch.Fetch {
+  fetch.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => 5i64,
     state: (id: i64): (i32, i64) => (fetch.FETCH_RUNNING, 10i64),
     remove: (id: i64): () => gone.set(gone.get() + 1),
-  };
+  }
 }
 
 // The app finds the download again after a new start. The button of the
@@ -208,7 +208,7 @@ function test_stop_the_download(): test.TestOutcome {
   s = sim.after(sim.tap(s, fetch.STOP_LABEL), 30i64);
   let later = started(private, new_dir("shared"), system, cell_new(0)).shell.app.look.phase == pictures.NO_MODEL;
   let got = [found.to_string(), stopped.join(" "), again.to_string(), gone.get().to_string(), later.to_string()];
-  return test.assert_eq(got.join("|"), "true|" + fetch.NOTE_STOPPED + " 4 true|true|8|true");
+  test.assert_eq(got.join("|"), "true|" + fetch.NOTE_STOPPED + " 4 true|true|8|true")
 }
 
 // The settings delete the model for pictures after a second tap. The
@@ -225,12 +225,12 @@ function test_delete(): test.TestOutcome {
   let after = [stat(private + "-pictures").is_ok(), sim.shows(s, label), sim.shows(s, page.GET_LABEL + viewers.small().name)];
   s = sim.after(show(sim.back(s), photo()), 30i64);
   let got = [there, once].concat(after).append(sim.shows(s, "Download on Wi-Fi"));
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true false false true true");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true false false true true")
 }
 
 // The screen tells that the phone can run a stronger model.
 function hinted(s: sim.Sim[page.Page, page.Msg]): bool {
-  return sim.texts(s).join(" ").replace("  ", " ").contains(pictures.STRONGER.trim());
+  sim.texts(s).join(" ").replace("  ", " ").contains(pictures.STRONGER.trim())
 }
 
 // A phone with much memory and the small model shows that a stronger model
@@ -260,7 +260,7 @@ function test_two_models(): test.TestOutcome {
   let again = sim.after(show(started_with(private, shared, system, cell_new(0), MUCH), photo()), 30i64).shell.app.look.mine;
   s = sim.after(sim.send(sim.send(s, page.Drop(small)), page.Drop(small)), 30i64);
   let got = [hint, came == large, offers, answered, s.shell.app.look.mine == large, again == small, stat(private + "-pictures-large").is_ok(), stat(private + "-pictures").is_ok()];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true true true true false");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true true true true false")
 }
 
 // The model that a phone gets first, and the addresses of its files.
@@ -275,12 +275,12 @@ function test_offers(): test.TestOutcome {
     v.address("eyes.gguf").ends_with("/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf").to_string(),
     v.address("config.json"),
   ];
-  return test.assert_eq(got.join(" "), "SmolVLM-256M SmolVLM-256M Qwen3-VL-2B 1 2 true https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct/resolve/" + v.files.revision + "/config.json");
+  test.assert_eq(got.join(" "), "SmolVLM-256M SmolVLM-256M Qwen3-VL-2B 1 2 true https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct/resolve/" + v.files.revision + "/config.json")
 }
 
 function test_wanted(): test.TestOutcome {
   let got = [pictures.wanted("a.bin", "image/jpeg"), pictures.wanted("A.JPG", ""), pictures.wanted("a.png", "application/octet-stream"), pictures.wanted("a.txt", "text/plain"), pictures.wanted("model.gguf", "")];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true false false");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true false false")
 }
 
 function main(): i32 {
@@ -295,5 +295,5 @@ function main(): i32 {
   r = r.it("two models for pictures", test_two_models);
   r = r.it("the model that a phone gets first", test_offers);
   r = r.it("the files that the screen reads", test_wanted);
-  return r.finish();
+  r.finish()
 }

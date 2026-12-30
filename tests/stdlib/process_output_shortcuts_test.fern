@@ -2,7 +2,7 @@ import "std/test";
 
 function test_exit_zero_pass(): test.TestOutcome {
   let res = subprocess("true", [], "");
-  return test.assert_exit_zero(res);
+  test.assert_exit_zero(res)
 }
 
 function test_exit_zero_fail_reports(): test.TestOutcome {
@@ -19,7 +19,7 @@ function test_exit_zero_fail_reports(): test.TestOutcome {
 
 function test_exit_nonzero_pass(): test.TestOutcome {
   let res = subprocess("false", [], "");
-  return test.assert_exit_nonzero(res);
+  test.assert_exit_nonzero(res)
 }
 
 function test_exit_nonzero_zero_fails(): test.TestOutcome {
@@ -42,7 +42,7 @@ function test_stdout_lines_pass(): test.TestOutcome {
     "printf",
     ["alpha\nbeta\ngamma\n"], "",
   );
-  return test.assert_stdout_lines(res, ["alpha", "beta", "gamma"]);
+  test.assert_stdout_lines(res, ["alpha", "beta", "gamma"])
 }
 
 function test_stdout_lines_mismatch(): test.TestOutcome {
@@ -68,7 +68,7 @@ function test_stderr_lines_pass(): test.TestOutcome {
     "sh",
     ["-c", "printf 'err1\\nerr2\\n' >&2"], "",
   );
-  return test.assert_stderr_lines(res, ["err1", "err2"]);
+  test.assert_stderr_lines(res, ["err1", "err2"])
 }
 
 function test_stdout_line_count_pass(): test.TestOutcome {
@@ -76,7 +76,7 @@ function test_stdout_line_count_pass(): test.TestOutcome {
     "printf",
     ["x\ny\nz\n"], "",
   );
-  return test.assert_stdout_line_count(res, 3);
+  test.assert_stdout_line_count(res, 3)
 }
 
 function test_stdout_line_count_wrong_reports(): test.TestOutcome {
@@ -102,7 +102,7 @@ function test_stderr_line_count_pass(): test.TestOutcome {
     "sh",
     ["-c", "printf 'a\\nb\\nc\\n' >&2"], "",
   );
-  return test.assert_stderr_line_count(res, 3);
+  test.assert_stderr_line_count(res, 3)
 }
 
 function main(): i32 {
@@ -117,5 +117,5 @@ function main(): i32 {
   r = r.it("stdout_line_count pass", test_stdout_line_count_pass);
   r = r.it("stdout_line_count wrong reports", test_stdout_line_count_wrong_reports);
   r = r.it("stderr_line_count pass", test_stderr_line_count_pass);
-  return r.finish();
+  r.finish()
 }

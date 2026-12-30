@@ -2,38 +2,38 @@ import "std/test";
 import "std/string";
 
 function test_unsigned(): test.TestOutcome {
-  return test.assert_true("42".zfill(5) == "00042");
+  test.assert_true("42".zfill(5) == "00042")
 }
 
 function test_negative(): test.TestOutcome {
-  return test.assert_true("-42".zfill(5) == "-0042");
+  test.assert_true("-42".zfill(5) == "-0042")
 }
 
 function test_positive_sign(): test.TestOutcome {
-  return test.assert_true("+42".zfill(5) == "+0042");
+  test.assert_true("+42".zfill(5) == "+0042")
 }
 
 function test_already_wide(): test.TestOutcome {
   if "5".zfill(1) != "5" {
     return test.fail("width 1");
   }
-  return test.assert_true("123".zfill(3) == "123");
+  test.assert_true("123".zfill(3) == "123")
 }
 
 function test_empty(): test.TestOutcome {
-  return test.assert_true("".zfill(3) == "000");
+  test.assert_true("".zfill(3) == "000")
 }
 
 function test_lone_sign(): test.TestOutcome {
-  return test.assert_true("-".zfill(4) == "-000");
+  test.assert_true("-".zfill(4) == "-000")
 }
 
 function test_width_zero(): test.TestOutcome {
-  return test.assert_true("7".zfill(0) == "7");
+  test.assert_true("7".zfill(0) == "7")
 }
 
 function test_non_numeric(): test.TestOutcome {
-  return test.assert_true("abc".zfill(5) == "00abc");
+  test.assert_true("abc".zfill(5) == "00abc")
 }
 
 function main(): i32 {
@@ -46,5 +46,5 @@ function main(): i32 {
   r = r.it("lone sign", test_lone_sign);
   r = r.it("width zero", test_width_zero);
   r = r.it("non numeric", test_non_numeric);
-  return r.finish();
+  r.finish()
 }

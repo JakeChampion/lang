@@ -26,7 +26,7 @@ function xored(a: u8[], b: u8[]): u8[] {
   for i in 0..a.len() {
     out = out.append(a[i] ^ b[i]);
   }
-  return out;
+  out
 }
 
 // The block `b` times x in the field of CMAC.
@@ -39,7 +39,7 @@ function doubled(b: u8[]): u8[] {
   if (b[0] & 128u8) != 0u8 {
     out = out.with(15, out[15] ^ 135u8);
   }
-  return out;
+  out
 }
 
 // The AES-CMAC of `msg` with the 16 bytes `key`, from RFC 4493.
@@ -58,7 +58,7 @@ pub function cmac(key: u8[], msg: u8[]): u8[] {
   let Ok(chained) = aes.cbc_encrypt(key, ntlm.zeros(16), ntlm.part(msg, 0, at).concat(last)) else {
     return [];
   };
-  return ntlm.part(chained, at, at + 16);
+  ntlm.part(chained, at, at + 16)
 }
 
 // A key of 16 bytes from the session key, by the counter mode of SP 800-108
@@ -66,17 +66,17 @@ pub function cmac(key: u8[], msg: u8[]): u8[] {
 pub function derived(key: u8[], label: string, context: u8[]): u8[] {
   let msg: u8[] = [0u8, 0u8, 0u8, 1u8];
   msg = msg.concat(label.bytes()).append(0u8).concat(context).concat([0u8, 0u8, 0u8, 128u8]);
-  return ntlm.part(crypto.hmac_sha256(key, msg), 0, 16);
+  ntlm.part(crypto.hmac_sha256(key, msg), 0, 16)
 }
 
 // The hash of the sign-in after the message `msg`. It starts at 64 zeros.
 pub function hashed(before: u8[], msg: u8[]): u8[] {
-  return crypto.sha512(before.concat(msg));
+  crypto.sha512(before.concat(msg))
 }
 
 function context(kind: i32, data: u8[]): u8[] {
   let out = ntlm.put32(ntlm.put16(ntlm.put16([], kind), data.len()), 0i64).concat(data);
-  return out.concat(ntlm.zeros((8 - out.len() % 8) % 8));
+  out.concat(ntlm.zeros((8 - out.len() % 8) % 8))
 }
 
 // The count of the contexts that `contexts` gives.
@@ -89,7 +89,7 @@ pub function contexts(salt: u8[]): u8[] {
   let hash = ntlm.put16(ntlm.put16(ntlm.put16([], 1), salt.len()), SHA_512).concat(salt);
   let cipher = ntlm.put16(ntlm.put16([], 1), AES_128_GCM);
   let signer = ntlm.put16(ntlm.put16(ntlm.put16([], 2), AES_GMAC), AES_CMAC);
-  return context(1, hash).concat(context(2, cipher)).concat(context(8, signer));
+  context(1, hash).concat(context(2, cipher)).concat(context(8, signer))
 }
 
 // The first choice of the context `kind` in the reply to a 3.1.1
@@ -111,19 +111,19 @@ function picked(body: u8[], kind: i32): i32 {
     at += 8 + length;
     at += (8 - at % 8) % 8;
   }
-  return 0;
+  0
 }
 
 // The cipher that the server picked for encrypted messages, or 0.
 pub function cipher_of(body: u8[]): i32 {
-  return picked(body, 2);
+  picked(body, 2)
 }
 
 // The signature that the server picked. A server that names none signs
 // with AES-CMAC.
 pub function signer_of(body: u8[]): i32 {
   let named = picked(body, 8);
-  return if named == 0 { AES_CMAC } else { named };
+  if named == 0 { AES_CMAC } else { named }
 }
 
 // The AES-GMAC that signs `msg`: the tag of AES-GCM over the message with
@@ -134,7 +134,7 @@ pub function gmac(key: u8[], msg: u8[], reply: bool): u8[] {
   };
   let nonce = ntlm.part(msg, 24, 32).append(if reply { 1u8 } else { 0u8 }).concat(ntlm.zeros(3));
   let empty: u8[] = [];
-  return k.seal(nonce, empty, msg).unwrap_or([]);
+  k.seal(nonce, empty, msg).unwrap_or([])
 }
 
 // The message `msg` encrypted for the session `session`, with the 12 bytes
@@ -148,7 +148,7 @@ pub function seal(key: u8[], session: u8[], nonce: u8[], msg: u8[]): Result[u8[]
     return Err("The app could not encrypt a message.");
   };
   let n = msg.len();
-  return Ok(TRANSFORM.concat(ntlm.part(out, n, n + 16)).concat(about).concat(ntlm.part(out, 0, n)));
+  Ok(TRANSFORM.concat(ntlm.part(out, n, n + 16)).concat(about).concat(ntlm.part(out, 0, n)))
 }
 
 // The message in the encrypted message `wire`, or an error when its tag is
@@ -164,5 +164,5 @@ pub function open(key: u8[], wire: u8[]): Result[u8[], string] {
   let Ok(msg) = k.open(ntlm.part(wire, 20, 32), sealed, ntlm.part(wire, 20, 52)) else {
     return Err("The server sent an encrypted reply with a wrong tag.");
   };
-  return Ok(msg);
+  Ok(msg)
 }

@@ -89,7 +89,7 @@ function help_text(): string {
   out += "\n";
   out += "If a FILE is '-', read standard input.\n";
   out += "Exit status is 0 if successful, 1 if conflicts, 2 if trouble.\n";
-  return out;
+  out
 }
 
 // Each distinct -AeExX3 mode sets one bit. Repeating a mode is valid.
@@ -98,12 +98,12 @@ struct Cfg { output_modes: i32, merge: bool, show_2nd: bool, flagging: bool, ove
 // The options of GNU diff3 in the order of its table, which is the order of
 // the names in an ambiguity message.
 function options(): gnu.Opt[] {
-  return [
+  [
     gnu.valued("", "diff-program", OPT_DIFF_PROGRAM), gnu.flag("3", "easy-only", OPT_EASY_ONLY), gnu.flag("e", "ed", OPT_ED), gnu.flag("", "help", gnu.help_id()),
     gnu.flag("T", "initial-tab", OPT_INITIAL_TAB), gnu.valued("L", "label", OPT_LABEL), gnu.flag("m", "merge", OPT_MERGE), gnu.flag("x", "overlap-only", OPT_OVERLAP_ONLY),
     gnu.flag("A", "show-all", OPT_SHOW_ALL), gnu.flag("E", "show-overlap", OPT_SHOW_OVERLAP), gnu.flag("", "strip-trailing-cr", OPT_STRIP_CR), gnu.flag("a", "text", OPT_TEXT),
     gnu.flag("v", "version", gnu.version_id()), gnu.flag("X", "", OPT_X), gnu.flag("i", "", OPT_FINAL_WRITE),
-  ];
+  ]
 }
 
 function usage_error(msg: string): () {
@@ -118,7 +118,7 @@ function fatal(msg: string): () {
 
 function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
   let modes = cfg.output_modes | 1 << m.id;
-  return match m.id {
+  match m.id {
     OPT_SHOW_ALL => Cfg { ...cfg, show_2nd: true, flagging: true, output_modes: modes },
     OPT_SHOW_OVERLAP => Cfg { ...cfg, flagging: true, output_modes: modes },
     OPT_ED => Cfg { ...cfg, output_modes: modes },
@@ -131,14 +131,14 @@ function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
     OPT_TEXT => Cfg { ...cfg, text: true },
     OPT_DIFF_PROGRAM => Cfg { ...cfg, program: [m.value] },
     _ => label_option(cfg, m.value),
-  };
+  }
 }
 
 function label_option(cfg: Cfg, v: string): Cfg {
   if cfg.labels.len() >= 3 {
     usage_error("too many file label options");
   }
-  return Cfg { ...cfg, labels: cfg.labels.append(v) };
+  Cfg { ...cfg, labels: cfg.labels.append(v) }
 }
 
 function parse(argv: string[]): (Cfg, string[]) {
@@ -166,7 +166,7 @@ function parse(argv: string[]): (Cfg, string[]) {
   if ops.len() > 3 {
     usage_error("extra operand '" + ops[3] + "'");
   }
-  return (cfg, ops);
+  (cfg, ops)
 }
 
 // A block of a two-way diff: the first and last line in the other file
@@ -180,15 +180,15 @@ struct Block3 { kind: i32, lo: i32[], hi: i32[], lines: i64[][] }
 
 // A line of the output of the diffs: its offset in `text` and its length.
 function line_ref(off: i32, len: i32): i64 {
-  return off as i64 << 32i64 | len as i64;
+  off as i64 << 32i64 | len as i64
 }
 
 function ref_off(r: i64): i32 {
-  return (r >> 32i64) as i32;
+  (r >> 32i64) as i32
 }
 
 function ref_len(r: i64): i32 {
-  return (r & 4294967295i64) as i32;
+  (r & 4294967295i64) as i32
 }
 
 // The output of the two diffs, and where each one starts.
@@ -202,7 +202,7 @@ function diff_argv(cfg: Cfg, prog: string, a: string, b: string): string[] {
   if cfg.strip_cr {
     argv = argv.append("--strip-trailing-cr");
   }
-  return argv.append("--horizon-lines=100").append("---no-directory").append("--").append(a).append(b);
+  argv.append("--horizon-lines=100").append("---no-directory").append("--").append(a).append(b)
 }
 
 // read_diff: the output of the diff program for the files a and b.
@@ -248,7 +248,7 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
   };
   p.r.close();
   check_status(prog, process.wait_status(pid));
-  return out;
+  out
 }
 
 // The diff program failed when it did not exit with status 0 or 1.
@@ -274,7 +274,7 @@ function byte_at(t: u8[], i: i32): i32 {
   if i < t.len() {
     return t[i] as i32;
   }
-  return 0;
+  0
 }
 
 function skip_white(t: u8[], i: i32): i32 {
@@ -286,7 +286,7 @@ function skip_white(t: u8[], i: i32): i32 {
     }
     k += 1;
   }
-  return k;
+  k
 }
 
 // A number of a control line, and the index after it, or -1.
@@ -304,7 +304,7 @@ function read_num(t: u8[], i: i32): (i32, i32) {
   if k == i {
     return (0, -1);
   }
-  return (v, k);
+  (v, k)
 }
 
 // A range of a control line: the first and last line and the index after it.
@@ -322,7 +322,7 @@ function read_range(t: u8[], at: i32): (i32, i32, i32) {
   if b.1 < 0 {
     return (0, 0, -1);
   }
-  return (a.0, b.0, b.1);
+  (a.0, b.0, b.1)
 }
 
 // diff failed: the rest of the line where the control line goes wrong.
@@ -367,7 +367,7 @@ function scan_line(t: u8[], at: i32, base: i32, lead: i32, edscript: bool): (i64
     }
     i = end;
   }
-  return (line_ref(base + start, len), i);
+  (line_ref(base + start, len), i)
 }
 
 // process_diff: the blocks of the output `t` of one diff. `base` is where
@@ -424,7 +424,7 @@ function process_diff(t: u8[], base: i32, edscript: bool): Block[] {
     }
     blocks = blocks.append(Block { lo: [lo0, lo1], hi: [r0.1, r1.1], lines: [lines0, lines1] });
   }
-  return blocks;
+  blocks
 }
 
 // The lines `from` of the text of the diffs, written at `at` of `to`. A line
@@ -441,7 +441,7 @@ function copy_lines(text: u8[], own to: i64[], at: i32, from: i64[]): (i64[], bo
       to = to.with(at + k, from[k]);
     }
   }
-  return (to, true);
+  (to, true)
 }
 
 function same_lines(text: u8[], a: i64[], b: i64[]): bool {
@@ -454,7 +454,7 @@ function same_lines(text: u8[], a: i64[], b: i64[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // using_to_diff3_block: the three-way block of the blocks from..to of each
@@ -530,11 +530,11 @@ function using_block(text: u8[], threads: Block[][], from: i32[], to: i32[], low
   } else if same_lines(text, lines[0], lines[1]) {
     kind = DIFF_3RD;
   }
-  return Block3 { kind: kind, lo: lo, hi: hi, lines: lines };
+  Block3 { kind: kind, lo: lo, hi: hi, lines: lines }
 }
 
 function low_c(b: Block): i32 {
-  return b.lo[1];
+  b.lo[1]
 }
 
 // make_3way_diff: the three-way diff of two diffs onto one common file. It
@@ -578,7 +578,7 @@ function make_3way(text: u8[], t0: Block[], t1: Block[]): Block3[] {
     last = using_block(text, threads, from, to, base, high, last);
     out = out.append(last);
   }
-  return out;
+  out
 }
 
 // The state of the output: the text of the diffs and the buffer.
@@ -618,7 +618,7 @@ function flush(o: Out): () {
 }
 
 function ends_line(o: Out, r: i64): bool {
-  return ref_len(r) > 0 && o.text[ref_off(r) + ref_len(r) - 1] == b'\n';
+  ref_len(r) > 0 && o.text[ref_off(r) + ref_len(r) - 1] == b'\n'
 }
 
 // output_diff3: the default format. A block starts with "====", and the
@@ -669,7 +669,7 @@ function user_kind(b: Block3, rev: i32[]): i32 {
   if b.kind == DIFF_ALL {
     return DIFF_ALL;
   }
-  return DIFF_1ST + rev[b.kind - DIFF_1ST];
+  DIFF_1ST + rev[b.kind - DIFF_1ST]
 }
 
 // Whether the output takes the block, and whether it is a conflict.
@@ -683,7 +683,7 @@ function take_block(cfg: Cfg, kind: i32): (bool, bool) {
   if kind == DIFF_ALL {
     return (!cfg.simple_only, cfg.flagging);
   }
-  return (false, false);
+  (false, false)
 }
 
 // dotlines: the lines of a file of the block, with each initial '.' doubled.
@@ -697,7 +697,7 @@ function dot_lines(o: Out, b: Block3, f: i32): bool {
     }
     put_line(o, r);
   }
-  return doubled;
+  doubled
 }
 
 // undotlines: the end of the text of a command, then a command that removes
@@ -715,7 +715,7 @@ function undot_lines(o: Out, doubled: bool, start: i32, num: i32): () {
 }
 
 function count(b: Block3, f: i32): i32 {
-  return b.hi[f] - b.lo[f] + 1;
+  b.hi[f] - b.lo[f] + 1
 }
 
 // output_diff3_edscript: an ed script that puts the changes into the first
@@ -775,7 +775,7 @@ function output_ed(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i32[
   if cfg.final_write {
     put(o, "w\nq\n");
   }
-  return conflicts;
+  conflicts
 }
 
 function put_lines(o: Out, lines: i64[]): () {
@@ -795,17 +795,17 @@ function open_source(name: string): Source {
       exit(EXIT_TROUBLE);
     },
   };
-  return Source { reader: r, bytes: cell_new([]), pos: cell_new(0) };
+  Source { reader: r, bytes: cell_new([]), pos: cell_new(0) }
 }
 
 function next_chunk(src: Source): u8[] {
-  return match src.reader.read_chunk_bytes(65536) {
+  match src.reader.read_chunk_bytes(65536) {
     Ok(bytes) => bytes,
     Err(_) => {
       fatal("read failed");
       []
     },
-  };
+  }
 }
 
 // Return the number of newlines still missing at EOF.
@@ -837,7 +837,7 @@ function take_source_lines(o: Out, src: Source, count: i32, copy: bool): i32 {
   }
   src.bytes.set(bytes);
   src.pos.set(pos);
-  return left;
+  left
 }
 
 // output_diff3_merge: the first file with the blocks put in. It gives
@@ -894,7 +894,7 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
     }
     put_range(o, bytes, 0, bytes.len());
   }
-  return conflicts;
+  conflicts
 }
 
 function put_range(o: Out, src: u8[], from: i32, to: i32): () {
@@ -959,5 +959,5 @@ function main(): i32 {
   }
   flush(o);
   buf_free(o.buf);
-  return if conflicts { 1 } else { 0 };
+  if conflicts { 1 } else { 0 }
 }

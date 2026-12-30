@@ -3,26 +3,26 @@ import "std/test";
 function test_i64_addition(): test.TestOutcome {
   let a: i64 = 5000000000;
   let b: i64 = 3000000000;
-  return test.assert_eq(a + b, 8000000000);
+  test.assert_eq(a + b, 8000000000)
 }
 
 function test_i64_max(): test.TestOutcome {
   let max: i64 = 9223372036854775807;
-  return test.assert_eq(max, 9223372036854775807);
+  test.assert_eq(max, 9223372036854775807)
 }
 
 function test_u32_max(): test.TestOutcome {
   let max: u32 = 4294967295u32;
-  return test.assert_eq(max, 4294967295u32);
+  test.assert_eq(max, 4294967295u32)
 }
 
 function test_u64_max(): test.TestOutcome {
   let max: u64 = 18446744073709551615u64;
-  return test.assert_eq(max, 18446744073709551615u64);
+  test.assert_eq(max, 18446744073709551615u64)
 }
 
 function test_u64_neq(): test.TestOutcome {
-  return test.assert_neq(0u64, 1u64);
+  test.assert_neq(0u64, 1u64)
 }
 
 function main(): i32 {
@@ -32,5 +32,5 @@ function main(): i32 {
   r = r.it("u32 max", test_u32_max);
   r = r.it("u64 max", test_u64_max);
   r = r.it("u64 neq", test_u64_neq);
-  return r.finish();
+  r.finish()
 }

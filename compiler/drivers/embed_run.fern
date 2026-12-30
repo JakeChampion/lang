@@ -50,11 +50,11 @@ function tree(): string {
       return "";
     }
   }
-  return dir;
+  dir
 }
 
 function blob(): u8[] {
-  return [65u8, 0u8, 66u8, 255u8, 67u8];
+  [65u8, 0u8, 66u8, 255u8, 67u8]
 }
 
 function bytes_are(bs: u8[], want: u8[]): bool {
@@ -66,7 +66,7 @@ function bytes_are(bs: u8[], want: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function bytes_of(e: ast.Expr): string {
@@ -82,7 +82,7 @@ function bytes_of(e: ast.Expr): string {
     },
     _ => {}
   }
-  return out;
+  out
 }
 
 function var_init_of(mod: ast.Module): ast.Expr {
@@ -99,7 +99,7 @@ function var_init_of(mod: ast.Module): ast.Expr {
       }
     }
   }
-  return ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark("none"), line: 0, col: 0 });
+  ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark("none"), line: 0, col: 0 })
 }
 
 function folded_init(src: string, a: embed.Assets): (ast.Expr, string[]) {
@@ -109,7 +109,7 @@ function folded_init(src: string, a: embed.Assets): (ast.Expr, string[]) {
   for d in folded.errs {
     msgs = msgs.append(d.code + " " + util.i32_to_string(d.line) + ":" + util.i32_to_string(d.col) + ": " + d.message);
   }
-  return (var_init_of(folded.module), msgs);
+  (var_init_of(folded.module), msgs)
 }
 
 function str_of(e: ast.Expr): string {
@@ -428,5 +428,5 @@ function main(): i32 {
     Err(e) => {}
   }
   write("embed: bundle and substitution agree\n");
-  return 0;
+  0
 }

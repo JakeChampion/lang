@@ -8,13 +8,13 @@ function hex(c: i32): string {
   for shift in [28, 24, 20, 16, 12, 8, 4, 0] {
     out += digits[c >> shift & 15];
   }
-  return out;
+  out
 }
 
 function test_black(): test.TestOutcome {
   let s = dim.defaults();
   let all = [dim.Settings { ...s, dark: 0 }, dim.Settings { ...s, dark: 40 }, dim.Settings { ...s, dark: 90 }].map((x: dim.Settings): string => hex(dim.color(x)));
-  return test.assert_eq(all.join(" "), "00000000 66000000 e6000000");
+  test.assert_eq(all.join(" "), "00000000 66000000 e6000000")
 }
 
 // 20% of the tint below 50% of black is a layer of 60% whose colour has a
@@ -22,21 +22,21 @@ function test_black(): test.TestOutcome {
 function test_tint(): test.TestOutcome {
   let s = dim.Settings { ...dim.defaults(), dark: 50, tint: 3, strength: 20 };
   let only = dim.Settings { ...s, dark: 0 };
-  return test.assert_eq(hex(dim.color(s)) + " " + hex(dim.color(only)), "992b0404 33ff1a1a");
+  test.assert_eq(hex(dim.color(s)) + " " + hex(dim.color(only)), "992b0404 33ff1a1a")
 }
 
 // The place where no turn is due is "-".
 function due(s: dim.Settings, seen: i64, now: i64): string {
-  return match dim.scheduled(s, seen, now) {
+  match dim.scheduled(s, seen, now) {
     Some(true) => "on",
     Some(false) => "off",
     None => "-",
-  };
+  }
 }
 
 // On at 22:00 and off at 07:00.
 function night(): dim.Settings {
-  return dim.Settings { ...dim.defaults(), auto_on: true, auto_off: true };
+  dim.Settings { ...dim.defaults(), auto_on: true, auto_off: true }
 }
 
 const DAY_9: i64 = 12960i64;
@@ -45,7 +45,7 @@ function test_schedule(): test.TestOutcome {
   let s = night();
   let at = (h: i64): i64 => DAY_9 + h * 60i64;
   let seen = [due(s, at(21i64), at(22i64) - 1i64), due(s, at(21i64), at(22i64)), due(s, at(22i64), at(23i64)), due(s, at(22i64), at(31i64)), due(s, at(21i64), at(30i64)), due(s, at(21i64), at(40i64))];
-  return test.assert_eq(seen.join(" "), "- on - off on off");
+  test.assert_eq(seen.join(" "), "- on - off on off")
 }
 
 function test_half_a_schedule(): test.TestOutcome {
@@ -53,7 +53,7 @@ function test_half_a_schedule(): test.TestOutcome {
   let none = dim.Settings { ...on, auto_on: false };
   let same = dim.Settings { ...night(), off_at: 22 * 60 };
   let later = DAY_9 + 2880i64;
-  return test.assert_eq(due(on, DAY_9, later) + " " + due(none, DAY_9, later) + " " + due(same, DAY_9, later), "on - -");
+  test.assert_eq(due(on, DAY_9, later) + " " + due(none, DAY_9, later) + " " + due(same, DAY_9, later), "on - -")
 }
 
 function steps(l: dim.Light, n: i32): dim.Light {
@@ -61,7 +61,7 @@ function steps(l: dim.Light, n: i32): dim.Light {
   for _ in 0..n {
     out = dim.filtered(out);
   }
-  return out;
+  out
 }
 
 function test_flash(): test.TestOutcome {
@@ -69,7 +69,7 @@ function test_flash(): test.TestOutcome {
   let flash = steps(dim.Light { raw: 1000.0, level: 2.0 }, 2);
   let long = steps(dim.Light { raw: 1000.0, level: 2.0 }, 20);
   let settled = steps(dim.Light { raw: 1000.0, level: 2.0 }, 100);
-  return test.assert_eq(dim.bright(s, flash, false).to_string() + " " + dim.bright(s, long, false).to_string() + " " + (settled.level == 1000.0).to_string(), "false true true");
+  test.assert_eq(dim.bright(s, flash, false).to_string() + " " + dim.bright(s, long, false).to_string() + " " + (settled.level == 1000.0).to_string(), "false true true")
 }
 
 function test_limit_has_two_sides(): test.TestOutcome {
@@ -78,7 +78,7 @@ function test_limit_has_two_sides(): test.TestOutcome {
   let low = dim.Light { raw: 60.0, level: 60.0 };
   let off = dim.Settings { ...s, light: false };
   let all = [dim.bright(s, l, false), dim.bright(s, l, true), dim.bright(s, low, true), dim.bright(off, dim.Light { raw: 9000.0, level: 9000.0 }, true)].map((b: bool): string => b.to_string());
-  return test.assert_eq(all.join(" "), "false true false false");
+  test.assert_eq(all.join(" "), "false true false false")
 }
 
 function test_file(): test.TestOutcome {
@@ -89,16 +89,16 @@ function test_file(): test.TestOutcome {
   if first != dim.saved(dim.defaults(), kv.empty("")).encode() {
     return test.fail("an empty file does not give the defaults");
   }
-  return test.assert_eq(back, text);
+  test.assert_eq(back, text)
 }
 
 function test_bad_file(): test.TestOutcome {
   let s = dim.restored(kv.empty("").set("dark", "100").set("tint", "99").set("strength", "-4").set("on_at", "5000").set("lux", "many"));
-  return test.assert_eq([s.dark, s.tint, s.strength, s.on_at, s.lux].map((n: i32): string => n.to_string()).join(" "), "90 5 0 1439 100");
+  test.assert_eq([s.dark, s.tint, s.strength, s.on_at, s.lux].map((n: i32): string => n.to_string()).join(" "), "90 5 0 1439 100")
 }
 
 function test_clock(): test.TestOutcome {
-  return test.assert_eq(dim.clock(425) + " " + dim.clock(1439), "07:05 23:59");
+  test.assert_eq(dim.clock(425) + " " + dim.clock(1439), "07:05 23:59")
 }
 
 function main(): i32 {
@@ -112,5 +112,5 @@ function main(): i32 {
   r = r.it("the file keeps each setting", test_file);
   r = r.it("a bad file gives valid settings", test_bad_file);
   r = r.it("the clock has two digits", test_clock);
-  return r.finish();
+  r.finish()
 }

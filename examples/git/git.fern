@@ -76,7 +76,7 @@ const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]
 
 function fatal(message: string): i32 {
   eprint("fatal: " + message);
-  return 128;
+  128
 }
 
 // The text of the C library for the error, as git writes it.
@@ -91,12 +91,12 @@ function why(e: IoError): string {
   if n == errno.EISDIR {
     return "Is a directory";
   }
-  return e.message();
+  e.message()
 }
 
 function usage(): i32 {
   eprint(USAGE);
-  return 129;
+  129
 }
 
 function put(bytes: u8[]): () {
@@ -130,7 +130,7 @@ function setup_repo(required: bool, warn_ignored_gitdir: bool): RepoSetup {
   if let Err(message) = r.abbrev {
     return RepoSetup { ...absent, error: switch_text(message) };
   }
-  return RepoSetup { ...absent, repo: [r] };
+  RepoSetup { ...absent, repo: [r] }
 }
 
 // The repository, or the exit status after its message.
@@ -142,7 +142,7 @@ function stop_filters(repo: refs.Repo[], status: i32): i32 {
       let _ = stderr().write_bytes(line.bytes());
     }
   }
-  return status;
+  status
 }
 
 function repo_or_fail(): (refs.Repo[], i32) {
@@ -151,7 +151,7 @@ function repo_or_fail(): (refs.Repo[], i32) {
     eprint(setup.error);
     return ([], 128);
   }
-  return (setup.repo, 0);
+  (setup.repo, 0)
 }
 
 function suggests_long_switch(word: string, long_names: string[]): bool {
@@ -165,7 +165,7 @@ function suggests_long_switch(word: string, long_names: string[]): bool {
       break;
     }
   }
-  return suggest;
+  suggest
 }
 
 function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i32 {
@@ -184,7 +184,7 @@ function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i
     eprint("error: unknown switch `" + ch + "'");
   }
   eprint(help);
-  return 129;
+  129
 }
 
 // ---- hash-object ----
@@ -200,7 +200,7 @@ function hash_output(): HashOutput {
     Some(text) => config.Entry { name: "", value: text, line: 0, bare: false }.maybe_bool(),
     None => match stream.w.stat() { Ok(st) => if st.is_file { 0 } else { 1 }, Err(_) => 1 },
   };
-  return HashOutput { stream: cell_new(stream), flush: flush, setting: setting.unwrap_or(""), terminal: terminal.is_terminal(1) };
+  HashOutput { stream: cell_new(stream), flush: flush, setting: setting.unwrap_or(""), terminal: terminal.is_terminal(1) }
 }
 
 function emit_hash(output: HashOutput, name: string): i32 {
@@ -224,7 +224,7 @@ function emit_hash(output: HashOutput, name: string): i32 {
   if let Some(e) = prior {
     return fatal("write failure on 'hash to stdout': " + errno.text(errno.of(e)));
   }
-  return 0;
+  0
 }
 
 struct HashArgs { output: HashOutput, attrs: Cell[Option[(attr.Stack, Map[string, merge.Filter])]], eol: merge.CleanEol, roundtrip: string[], path: Option[string], no_filters: bool, write: bool, stdin_count: i32, stdin_paths: bool, literally: bool, kind: string, files: string[] }
@@ -254,7 +254,7 @@ function hash_input_option(arg: string): Result[string, i32] {
     Err(status) => { return Err(status); },
   };
   let canonical = if option == "--no-no-filters" { "--filters" } else { option };
-  return Ok(canonical + objects.part(arg, end, arg.len()));
+  Ok(canonical + objects.part(arg, end, arg.len()))
 }
 
 function hash_args(argv: string[]): Result[HashArgs, i32] {
@@ -335,7 +335,7 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
     }
     i += 1;
   }
-  return Ok(a);
+  Ok(a)
 }
 
 // Prints the name of the object with `body`, and writes it when `-w` is set.
@@ -439,10 +439,10 @@ function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[stri
   if !a.write {
     return emit_hash(a.output, objects.hash_of(algo, a.kind, body));
   }
-  return match objects.write_loose(repo[0].objects(), algo, a.kind, body) {
+  match objects.write_loose(repo[0].objects(), algo, a.kind, body) {
     Ok(name) => emit_hash(a.output, name),
     Err(message) => fatal(message),
-  };
+  }
 }
 
 // Strip the record ending and the first NUL as Git does for newline input.
@@ -461,7 +461,7 @@ function input_name(own bytes: u8[], input_term: u8): (string, bool) {
       end = nul;
     }
   }
-  return (unsafe { string_from_bytes_unchecked(bytes.truncate(end)) }, empty);
+  (unsafe { string_from_bytes_unchecked(bytes.truncate(end)) }, empty)
 }
 
 // Git's quoted list paths use the C control escapes and three octal digits.
@@ -499,12 +499,12 @@ function list_path(line: string): Option[string] {
     }
     bytes = bytes.append(c);
   }
-  return None;
+  None
 }
 
 function hash_failure(write: bool, path: Option[string]): string {
   let name = switch_text(path.unwrap_or("(null)"));
-  return if write { "Unable to add " + name + " to database" } else { "Unable to hash " + name };
+  if write { "Unable to add " + name + " to database" } else { "Unable to hash " + name }
 }
 
 function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string): i32 {
@@ -526,7 +526,7 @@ function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string):
   if !objects.is_kind(a.kind) {
     return fatal("invalid object type \"" + a.kind + "\"");
   }
-  return hash_one(a, repo, body, filter_path);
+  hash_one(a, repo, body, filter_path)
 }
 
 function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
@@ -573,10 +573,10 @@ function hash_stdin_bytes(input: Reader, failed: string, label: string): Result[
       return Ok(bytes);
     }
   }
-  return match io.read_all_bytes(input) {
+  match io.read_all_bytes(input) {
     Ok(bytes) => Ok(bytes),
     Err(e) => Err(if errno.of(e) == errno.EISDIR { failed } else { "unable to read the standard input: " + e.message() }),
-  };
+  }
 }
 
 function hash_object(argv: string[]): i32 {
@@ -595,7 +595,7 @@ function hash_object(argv: string[]): i32 {
       return fatal("write failure on standard output: " + errno.text(errno.of(e)));
     }
   }
-  return status;
+  status
 }
 
 function roundtrip_encodings(c: config.Config): Result[string[], string] {
@@ -621,7 +621,7 @@ function roundtrip_encodings(c: config.Config): Result[string[], string] {
       start = i + 1;
     }
   }
-  return Ok(names);
+  Ok(names)
 }
 
 function hash_inputs(a: HashArgs): i32 {
@@ -647,7 +647,7 @@ function hash_inputs(a: HashArgs): i32 {
       Err(message) => { return fatal(message); },
     };
   }
-  return stop_filters(repo, hash_requests(a, repo));
+  stop_filters(repo, hash_requests(a, repo))
 }
 
 function hash_requests(a: HashArgs, repo: refs.Repo[]): i32 {
@@ -695,12 +695,12 @@ function hash_requests(a: HashArgs, repo: refs.Repo[]): i32 {
       return status;
     }
   }
-  return 0;
+  0
 }
 
 // The path as git names it in a message: from the top of the worktree.
 function shown_path(repo: refs.Repo[], file: string): string {
-  return if file.starts_with("/") || repo.len() == 0 { file } else { repo[0].prefix + file };
+  if file.starts_with("/") || repo.len() == 0 { file } else { repo[0].prefix + file }
 }
 
 // ---- cat-file ----
@@ -711,7 +711,7 @@ function pretty(raw: i32, o: objects.Object, quote_high: bool): Result[u8[], str
   if o.kind == "tree" {
     return objects.tree_text(o.body, raw, quote_high);
   }
-  return Ok(o.body);
+  Ok(o.body)
 }
 
 // Blobs stream through Git's object reader. Other raw bodies are written
@@ -726,7 +726,7 @@ function cat_write(body: u8[], blob: string, formatted: bool): i32 {
       return fatal(label + errno.text(errno.of(e)));
     }
   }
-  return 0;
+  0
 }
 
 // Write the requested object body, following the leading reference in a tag
@@ -761,14 +761,14 @@ function cat_typed(s: store.Store, hash: string, kind: string, name: string, mm:
       break;
     }
   }
-  return fatal("git cat-file " + name + ": bad file");
+  fatal("git cat-file " + name + ": bad file")
 }
 
 @derive(cmp.Eq)
 enum CatConversion { Stored, Display, Worktree }
 
 function cat_conversion(option: string): CatConversion {
-  return if option == "--filters" { Worktree } else if option == "--textconv" { Display } else { Stored };
+  if option == "--filters" { Worktree } else if option == "--textconv" { Display } else { Stored }
 }
 
 // A textconv driver takes one temporary filename and writes the display bytes.
@@ -801,7 +801,7 @@ function cat_converted(conversion: CatConversion, r: refs.Repo, path: string, oi
   if cache != "" {
     textcache.put(r, cache, command, oid, output);
   }
-  return Ok(Some(output));
+  Ok(Some(output))
 }
 
 function cat_run_textconv(top: string, path: string, command: string, converted: u8[]): Result[u8[], string] {
@@ -841,7 +841,7 @@ function cat_run_textconv(top: string, path: string, command: string, converted:
   if out.status != 0 {
     return Err("unable to read files to diff");
   }
-  return Ok(out.stdout);
+  Ok(out.stdout)
 }
 
 function cat_one(r: refs.Repo, mode: string, name: string, typed: bool, quote_high: bool, mm: mailmap.Mailmap, path: Option[string]): i32 {
@@ -902,10 +902,10 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: bool, quote_hi
   if conversion == Worktree {
     return cat_write(o.body, "", true);
   }
-  return match pretty(r.width, objects.Object { ...o, body: mailmap.object_body(mm, o) }, quote_high) {
+  match pretty(r.width, objects.Object { ...o, body: mailmap.object_body(mm, o) }, quote_high) {
     Ok(text) => cat_write(text, if o.kind == "blob" { hash } else { "" }, o.kind == "tree"),
     Err(message) => fatal(message),
-  };
+  }
 }
 
 struct BatchRequest { name: string, command: string }
@@ -924,7 +924,7 @@ function write_batch_header(out: io_buffered.BufWriter, line: string, found: boo
       }
     }
   }
-  return out;
+  out
 }
 
 @derive(cmp.Eq)
@@ -1052,7 +1052,7 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
   if !found {
     out = out.flush().unwrap_or(out);
   }
-  return (s, out);
+  (s, out)
 }
 
 // Git warns that an all-object listing in a partial clone can be incomplete.
@@ -1097,7 +1097,7 @@ function warn_promisors(c: config.Config, version: i64): i32 {
   if has {
     eprint("warning: This repository uses promisor remotes. Some objects may not be loaded.");
   }
-  return 0;
+  0
 }
 
 // Git visits non-indexed packs newest first, breaking ties by directory
@@ -1142,7 +1142,7 @@ function listing_packs(s: store.Store, loose: [string]): i32[] {
       order = order.append(i);
     }
   }
-  return order;
+  order
 }
 
 // Walk object databases directly, including objects unreachable from refs.
@@ -1213,7 +1213,7 @@ function cat_all_objects(r: refs.Repo, contents: bool, buffered: bool, unordered
   if let Err(e) = out.flush() {
     return fatal("write failure on standard output: " + errno.text(errno.of(e)));
   }
-  return 0;
+  0
 }
 
 // Batch commands load the map on first use and retain it across toggles.
@@ -1229,7 +1229,7 @@ function toggle_mailmap(r: refs.Repo, s: store.Store, current: BatchMailmap, val
     return BatchMailmap { ...current, active: mailmap.empty() };
   }
   let m = match current.cached { Some(m) => m, None => read_mailmap(r, s) };
-  return BatchMailmap { cached: Some(m), active: m };
+  BatchMailmap { cached: Some(m), active: m }
 }
 
 function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string, format: batchformat.Format, out: io_buffered.BufWriter, maps: BatchMailmap, filter: objectfilter.Filter, follow: bool, conversion: CatConversion): (store.Store, io_buffered.BufWriter, BatchMailmap) {
@@ -1242,7 +1242,7 @@ function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], o
       out = writer;
     }
   }
-  return (s, out.flush().unwrap_or(out), maps);
+  (s, out.flush().unwrap_or(out), maps)
 }
 
 // Batch names may contain arbitrary path bytes. In newline mode Git reads
@@ -1327,7 +1327,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: bool, input_term: u8, o
   if out.error().is_some() {
     return fatal("unknown write failure on standard output");
   }
-  return 0;
+  0
 }
 
 // Report a missing driver value or an invalid binary setting.
@@ -1336,7 +1336,7 @@ function bad_driver_config(r: refs.Repo, e: config.Entry): i32 {
     return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
   }
   eprint("error: " + config.missing_value(e));
-  return fatal(r.config.bad(e));
+  fatal(r.config.bad(e))
 }
 
 function quote_high_setting(r: refs.Repo, check_diff: bool): Result[bool, i32] {
@@ -1352,24 +1352,24 @@ function quote_high_setting(r: refs.Repo, check_diff: bool): Result[bool, i32] {
       return Err(bad_driver_config(r, e));
     }
   }
-  return Ok(quote_high);
+  Ok(quote_high)
 }
 
 function cat_usage(help: bool, all: bool): string {
   let unknown = if all { "    --[no-]allow-unknown-type\n                          historical option -- no-op\n" } else { "" };
   let alias = if help { "--[no-]mailmap    " } else { "--[no-]mailmap ..." };
   let nul = if all { "    -z                    stdin is NUL-terminated\n" } else { "" };
-  return "usage: git cat-file <type> <object>\n   or: git cat-file (-e | -p | -t | -s) <object>\n   or: git cat-file (--textconv | --filters)\n                    [<rev>:<path|tree-ish> | --path=<path|tree-ish> <rev>]\n   or: git cat-file (--batch | --batch-check | --batch-command) [--batch-all-objects]\n                    [--buffer] [--follow-symlinks] [--unordered]\n                    [--textconv | --filters] [-Z]\n\nCheck object existence or emit object contents\n    -e                    check if <object> exists\n    -p                    pretty-print <object> content\n\nEmit [broken] object attributes\n    -t                    show object type (one of 'blob', 'tree', 'commit', 'tag', ...)\n    -s                    show object size\n" + unknown + "    --[no-]use-mailmap    use mail map file\n    " + alias + "    alias of --use-mailmap\n\nBatch objects requested on stdin (or --batch-all-objects)\n    --batch[=<format>]    show full <object> or <rev> contents\n    --batch-check[=<format>]\n                          like --batch, but don't emit <contents>\n" + nul + "    -Z                    stdin and stdout is NUL-terminated\n    --batch-command[=<format>]\n                          read commands from stdin\n    --batch-all-objects   with --batch[-check]: ignores stdin, batches all known objects\n\nChange or optimize batch output\n    --[no-]buffer         buffer --batch output\n    --[no-]follow-symlinks\n                          follow in-tree symlinks\n    --[no-]unordered      do not order objects before emitting them\n\nEmit object (blob or tree) with conversion or filter (stand-alone, or with batch)\n    --textconv            run textconv on object's content\n    --filters             run filters on object's content\n    --[no-]path blob|tree use a <path> for (--textconv | --filters); Not with 'batch'\n    --[no-]filter <args>  object filtering\n";
+  "usage: git cat-file <type> <object>\n   or: git cat-file (-e | -p | -t | -s) <object>\n   or: git cat-file (--textconv | --filters)\n                    [<rev>:<path|tree-ish> | --path=<path|tree-ish> <rev>]\n   or: git cat-file (--batch | --batch-check | --batch-command) [--batch-all-objects]\n                    [--buffer] [--follow-symlinks] [--unordered]\n                    [--textconv | --filters] [-Z]\n\nCheck object existence or emit object contents\n    -e                    check if <object> exists\n    -p                    pretty-print <object> content\n\nEmit [broken] object attributes\n    -t                    show object type (one of 'blob', 'tree', 'commit', 'tag', ...)\n    -s                    show object size\n" + unknown + "    --[no-]use-mailmap    use mail map file\n    " + alias + "    alias of --use-mailmap\n\nBatch objects requested on stdin (or --batch-all-objects)\n    --batch[=<format>]    show full <object> or <rev> contents\n    --batch-check[=<format>]\n                          like --batch, but don't emit <contents>\n" + nul + "    -Z                    stdin and stdout is NUL-terminated\n    --batch-command[=<format>]\n                          read commands from stdin\n    --batch-all-objects   with --batch[-check]: ignores stdin, batches all known objects\n\nChange or optimize batch output\n    --[no-]buffer         buffer --batch output\n    --[no-]follow-symlinks\n                          follow in-tree symlinks\n    --[no-]unordered      do not order objects before emitting them\n\nEmit object (blob or tree) with conversion or filter (stand-alone, or with batch)\n    --textconv            run textconv on object's content\n    --filters             run filters on object's content\n    --[no-]path blob|tree use a <path> for (--textconv | --filters); Not with 'batch'\n    --[no-]filter <args>  object filtering\n"
 }
 
 function cat_usage_error(message: string): i32 {
   eprint("fatal: " + message + "\n\n" + cat_usage(false, false));
-  return 129;
+  129
 }
 
 function cat_conflict(option: string, previous: string): i32 {
   eprint("error: options '" + option + "' and '" + previous + "' cannot be used together");
-  return 129;
+  129
 }
 
 // An exact option wins over longer options. For an ambiguous prefix
@@ -1394,7 +1394,7 @@ function resolve_long_option(opt: string, arg: string, names: string[], help: st
   if last == "" {
     return Err(bad_switch(arg, 1, help, []));
   }
-  return Ok(last);
+  Ok(last)
 }
 
 function cat_file(argv: string[]): i32 {
@@ -1603,7 +1603,7 @@ function cat_file(argv: string[]): i32 {
     return stop_filters(repo, cat_batch(repo[0], mode, buffered, input_term, output_term, format, maps, filter, follow, conversion));
   }
   let typed = operation == "";
-  return stop_filters(repo, cat_one(repo[0], if typed { args[0] } else { operation }, args[args.len() - 1], typed, quote_high, mm, forced_path));
+  stop_filters(repo, cat_one(repo[0], if typed { args[0] } else { operation }, args[args.len() - 1], typed, quote_high, mm, forced_path))
 }
 
 // ---- rev-parse ----
@@ -1632,7 +1632,7 @@ function short_length(s: store.Store, flag: string): i32 {
     return 4;
   };
   let value = if negative { 0u64 - magnitude } else { magnitude };
-  return (value as i32).max(4).min(2 * s.width);
+  (value as i32).max(4).min(2 * s.width)
 }
 
 // Prints the lines that git prints while it reads a revision.
@@ -1645,13 +1645,13 @@ function print_errors(lines: string[]): () {
 // The lines of a second read of a revision: git reads it again to tell why
 // it names nothing, and that read is quiet about refs and short hashes.
 function second_errors(lines: string[]): string[] {
-  return lines.filter((line: string): bool => !line.starts_with("warning:") && !line.starts_with("hint:") && !line.starts_with("error: short object ID"));
+  lines.filter((line: string): bool => !line.starts_with("warning:") && !line.starts_with("hint:") && !line.starts_with("error: short object ID"))
 }
 
 // True if git reads `arg` as a pattern of paths: it has a wildcard or a
 // magic word.
 function looks_like_pathspec(arg: string): bool {
-  return arg.contains("*") || arg.contains("?") || arg.contains("[") || arg.contains("\\") || arg.starts_with(":(");
+  arg.contains("*") || arg.contains("?") || arg.contains("[") || arg.contains("\\") || arg.starts_with(":(")
 }
 
 // True if the path `arg` exists, from the current directory or, after
@@ -1669,10 +1669,10 @@ function path_exists(r: refs.Repo, arg: string): bool {
     }
     path = objects.part(arg, 2, arg.len());
   }
-  return match stat(path) {
+  match stat(path) {
     Ok(_) => true,
     Err(_) => false,
-  };
+  }
 }
 
 // The status of git for an argument that is no revision and no path, after
@@ -1688,11 +1688,11 @@ function no_such_name(r: refs.Repo, arg: string, named: rev.Rev): i32 {
       return fatal(named.message);
     }
   }
-  return fatal("ambiguous argument '" + arg + AMBIGUOUS);
+  fatal("ambiguous argument '" + arg + AMBIGUOUS)
 }
 
 function is_alnum(b: u8): bool {
-  return b >= b'0' && b <= b'9' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
+  b >= b'0' && b <= b'9' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z'
 }
 
 // The options of rev-parse and the store after the reads.
@@ -1705,7 +1705,7 @@ struct RevParse { hidden: i32, store: Option[store.Store], error: string, short:
 // Metadata queries do not open the pack indexes. Object operations retain
 // the opened store in the revision state for subsequent arguments.
 function (p: RevParse) object_store(r: refs.Repo): store.Store {
-  return match p.store { Some(s) => s, None => r.store() };
+  match p.store { Some(s) => s, None => r.store() }
 }
 
 const REVISIONS: i32 = 1;
@@ -1726,18 +1726,18 @@ function is_revision_flag(arg: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function prefixed_path(prefix: string, path: string): string {
-  return if path.starts_with("/") { path } else { prefix + path };
+  if path.starts_with("/") { path } else { prefix + path }
 }
 
 // Git sets up its working directory before applying a positional prefix.
 function setup_directory(r: refs.Repo): string {
   let cwd = canon.current_dir().unwrap_or("");
   let top = r.worktree().unwrap_or("");
-  return if refs.inside_path(cwd, top) { top } else { cwd };
+  if refs.inside_path(cwd, top) { top } else { cwd }
 }
 
 function prefix_path_exists(r: refs.Repo, arg: string, prefix: Option[string]): bool {
@@ -1752,7 +1752,7 @@ function prefix_path_exists(r: refs.Repo, arg: string, prefix: Option[string]): 
   }
   let name = if arg.starts_with(":!") || arg.starts_with(":^") { objects.part(arg, 2, arg.len()) } else { arg };
   let path = prefixed_path(text, name);
-  return path_exists(r, if path.starts_with("/") { path } else { setup_directory(r) + "/" + path });
+  path_exists(r, if path.starts_with("/") { path } else { setup_directory(r) + "/" + path })
 }
 
 function show_relative(r: refs.Repo, path: string, prefix: Option[string]): i32 {
@@ -1767,7 +1767,7 @@ function show_relative(r: refs.Repo, path: string, prefix: Option[string]): i32 
     base = if text.starts_with("/") { text } else { canon.canonicalize(setup_directory(r) + "/" + text, canon.missing(), false).unwrap_or(text) };
   }
   put(relative_to(path.bytes(), base).append(b'\n'));
-  return 0;
+  0
 }
 
 function show_path(p: RevParse, path: string): bool {
@@ -1775,7 +1775,7 @@ function show_path(p: RevParse, path: string): bool {
     return false;
   }
   show_arg(p, path);
-  return true;
+  true
 }
 
 // Positional arguments and flags are shell-quoted when --sq is active.
@@ -1816,7 +1816,7 @@ function show_rev(r: refs.Repo, p: RevParse, hash: string, name: string, exclude
     put("^".bytes());
   }
   show_arg(p, shown);
-  return p;
+  p
 }
 
 // A pending default is consumed before the first pathname or at end of input.
@@ -1831,7 +1831,7 @@ function show_default(r: refs.Repo, p: RevParse): (RevParse, bool) {
   if named.hash == "" || named.died != "" {
     return (next, false);
   }
-  return (show_rev(r, next, named.hash, p.fallback, false), true);
+  (show_rev(r, next, named.hash, p.fallback, false), true)
 }
 
 // The commit that `name` names, for a range: the hash, or "" after the
@@ -1839,7 +1839,7 @@ function show_default(r: refs.Repo, p: RevParse): (RevParse, bool) {
 function committish(r: refs.Repo, p: RevParse, name: string): (RevParse, string) {
   let named = rev.parse_with(r, p.object_store(r), name, rev.COMMITTISH);
   print_errors(named.errors);
-  return (RevParse { ...p, store: Some(named.store), error: named.died }, named.hash);
+  (RevParse { ...p, store: Some(named.store), error: named.died }, named.hash)
 }
 
 // `A..B`, `A...B`, `..B` and `A..`: true when `arg` is such a range of
@@ -1888,7 +1888,7 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool) 
   for base in bases {
     p = show_rev(r, p, base, "", true);
   }
-  return (p, true);
+  (p, true)
 }
 
 // `A^@`, `A^!` and `A^-N`: true when `arg` is such a revision, which it
@@ -1950,7 +1950,7 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
       p = show_rev(r, p, node.parents[i], parent, mode != "@");
     }
   }
-  return (p, true);
+  (p, true)
 }
 
 // Git 2.56.1 lists the names in local_repo_env in this order.
@@ -1990,7 +1990,7 @@ function sq_quote_table(): u8[] {
       table = table.with(offset, 1u8).with(offset + 1, c as u8);
     }
   }
-  return table;
+  table
 }
 
 // Quote each argument for the shell. Git also escapes ! outside the quotes.
@@ -2033,7 +2033,7 @@ function show_gitdir(argv: string[], index: i32, cwd: string): i32 {
 struct RefExclusions { patterns: string[], hidden: string[], configured: bool, namespace: string }
 
 function no_exclusions(): RefExclusions {
-  return RefExclusions { patterns: [], hidden: [], configured: false, namespace: "" };
+  RefExclusions { patterns: [], hidden: [], configured: false, namespace: "" }
 }
 
 function hidden_refs(r: refs.Repo, excludes: RefExclusions, section: string): Result[RefExclusions, string] {
@@ -2063,7 +2063,7 @@ function hidden_refs(r: refs.Repo, excludes: RefExclusions, section: string): Re
       namespace += "refs/namespaces/" + part + "/";
     }
   }
-  return Ok(RefExclusions { ...excludes, hidden: hidden, configured: r.config.entries.len() > 0, namespace: namespace });
+  Ok(RefExclusions { ...excludes, hidden: hidden, configured: r.config.entries.len() > 0, namespace: namespace })
 }
 
 function excluded_ref(excludes: RefExclusions, name: string): bool {
@@ -2090,7 +2090,7 @@ function excluded_ref(excludes: RefExclusions, name: string): bool {
       return !negative;
     }
   }
-  return false;
+  false
 }
 
 // Namespace selectors trim their prefix before displaying or excluding a ref.
@@ -2113,7 +2113,7 @@ function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[str
       }
     }
   }
-  return p;
+  p
 }
 
 // Each worktree has its own bisect terms. Git reads two LF-terminated
@@ -2154,7 +2154,7 @@ function parse_bisect_terms(data: u8[], path: string): Result[string[], string] 
     terms = terms.append(objects.part(text, start, term_end));
     start = end + 1;
   }
-  return Ok(terms);
+  Ok(terms)
 }
 
 function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefExclusions): RevParse {
@@ -2167,7 +2167,7 @@ function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefEx
       }
     }
   }
-  return p;
+  p
 }
 
 function check_index_header(b: u8[], name: string, width: i32): i32 {
@@ -2183,14 +2183,14 @@ function check_index_header(b: u8[], name: string, width: i32): i32 {
     eprint("error: bad index version " + version.to_string());
     return fatal("index file corrupt");
   }
-  return 0;
+  0
 }
 
 function index_read_error(name: string, e: IoError): i32 {
   if errno.of(e) == errno.EISDIR {
     return fatal(name + ": unable to map index file: No such device");
   }
-  return fatal(name + ": index file open failed: " + why(e));
+  fatal(name + ": index file open failed: " + why(e))
 }
 
 function shared_index_path(r: refs.Repo): Result[string, i32] {
@@ -2223,7 +2223,7 @@ function shared_index_path(r: refs.Repo): Result[string, i32] {
   if actual != hash {
     return Err(fatal("broken index, expect " + hash + " in " + shown + ", got " + actual));
   }
-  return Ok(canon.canonicalize(path, canon.existing(), false).unwrap_or(path));
+  Ok(canon.canonicalize(path, canon.existing(), false).unwrap_or(path))
 }
 
 function show_git_path(r: refs.Repo, name: string, format: string, prefix: Option[string]): i32 {
@@ -2258,7 +2258,7 @@ function show_git_path(r: refs.Repo, name: string, format: string, prefix: Optio
     return show_relative(r, physical, prefix);
   }
   put_line(physical);
-  return 0;
+  0
 }
 
 // Git keeps a relative common directory relative to the worktree root.
@@ -2298,7 +2298,7 @@ function show_repo_dir(r: refs.Repo, option: string, format: string, prefix_over
   } else {
     put_line(dir);
   }
-  return 0;
+  0
 }
 
 function show_worktree_path(r: refs.Repo, option: string, format: string, prefix_override: Option[string]): i32 {
@@ -2367,7 +2367,7 @@ function show_worktree_path(r: refs.Repo, option: string, format: string, prefix
       put_line("../".repeat(depth));
     }
   }
-  return 0;
+  0
 }
 
 function rev_parse(argv: string[]): i32 {
@@ -2712,7 +2712,7 @@ function rev_parse(argv: string[]): i32 {
   if p.verify && !used {
     return no_single(p);
   }
-  return 0;
+  0
 }
 
 // The end of `--verify` with no single revision: quiet with `-q`.
@@ -2720,7 +2720,7 @@ function no_single(p: RevParse): i32 {
   if p.quiet {
     return 1;
   }
-  return fatal("Needed a single revision");
+  fatal("Needed a single revision")
 }
 
 // ---- ls-tree ----
@@ -2741,7 +2741,7 @@ function size_column(st: store.Store, e: objects.TreeEntry): (store.Store, strin
   }
   let got = store.info(st, e.hash);
   let size = if got.why.len() == 0 { got.size.to_string() } else { "BAD" };
-  return (got.store, " " + size.pad_start_str(7, " "));
+  (got.store, " " + size.pad_start_str(7, " "))
 }
 
 // The lines that wait, with one more: `line`, a tab when `line` has text,
@@ -2762,7 +2762,7 @@ function ls_out(own out: u8[], line: string, path: u8[], end: u8): u8[] {
     return out;
   }
   put(out);
-  return [];
+  []
 }
 
 // The path `path` from the directory `prefix`, as `relative_path` of git
@@ -2832,7 +2832,7 @@ function relative_to(path: u8[], prefix: string): u8[] {
   if prefix[m - 1] != b'/' {
     out = out.concat("../".bytes());
   }
-  return out.concat(rest);
+  out.concat(rest)
 }
 
 // Expand a custom format after path selection, so a bad atom in an empty
@@ -2902,11 +2902,11 @@ function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], o: LsOpt
       }
     }
   }
-  return Listing { ...l, out: ls_out(l.out, "", line, end) };
+  Listing { ...l, out: ls_out(l.out, "", line, end) }
 }
 
 function ls_hash(st: store.Store, hash: string, abbrev: i32): string {
-  return if abbrev > 0 { refs.short_of(st, hash, abbrev) } else { hash };
+  if abbrev > 0 { refs.short_of(st, hash, abbrev) } else { hash }
 }
 
 // Adds the line of the entry `e`, whose path from the top is `path`.
@@ -2933,7 +2933,7 @@ function ls_line(own l: Listing, e: objects.TreeEntry, path: u8[], o: LsOpts): L
     st = after;
     head += column;
   }
-  return Listing { store: st, out: ls_out(out, head, shown, end), ok: ok, failure: "" };
+  Listing { store: st, out: ls_out(out, head, shown, end), ok: ok, failure: "" }
 }
 
 // True if one of `items` is the path `path`, or is below the directory
@@ -2949,7 +2949,7 @@ function item_matches(items: string[], path: u8[], is_tree: bool): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // True if the directory `base` (with its `/`) is in a directory of one of
@@ -2962,7 +2962,7 @@ function inside_item(items: string[], base: u8[]): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function prefix_bytes(text: string, bytes: u8[]): bool {
@@ -2971,7 +2971,7 @@ function prefix_bytes(text: string, bytes: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function prefix_of(bytes: u8[], text: string): bool {
@@ -2980,7 +2980,7 @@ function prefix_of(bytes: u8[], text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // True if the listing goes into the tree `path`: with `-r`, or when an
@@ -2994,7 +2994,7 @@ function goes_into(o: LsOpts, path: u8[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Adds the lines of the tree `hash`, whose path from the top is `base`.
@@ -3032,7 +3032,7 @@ function ls_walk(own l: Listing, hash: string, base: u8[], all_in: bool, o: LsOp
       }
     }
   }
-  return now;
+  now
 }
 
 function outside_item(arg: string, repo: refs.Repo, original: string): string {
@@ -3040,7 +3040,7 @@ function outside_item(arg: string, repo: refs.Repo, original: string): string {
   if where == "" {
     where = if repo.dir.starts_with("/") { repo.dir } else { canon.current_dir().unwrap_or("") + "/" + repo.dir };
   }
-  return (if original == "" { arg } else { original }) + ": '" + arg + "' is outside repository at '" + where + "'";
+  (if original == "" { arg } else { original }) + ": '" + arg + "' is outside repository at '" + where + "'"
 }
 
 // Strip the physical worktree prefix. Once inside, pathspec components are
@@ -3081,7 +3081,7 @@ function absolute_item(path: string, arg: string, repo: refs.Repo, original: str
     }
     end += 1;
   }
-  return Err(outside_item(arg, repo, original));
+  Err(outside_item(arg, repo, original))
 }
 
 // The path `arg` from the directory `prefix`, with `.`, `..` and the
@@ -3107,7 +3107,7 @@ function item_of(prefix: string, arg: string, repo: refs.Repo, original: string 
   let path = parts.join("/");
   let dir = arg.ends_with("/") || arg == "." || arg.ends_with("/.") || arg == ".." || arg.ends_with("/..");
   let normalized = if dir && path.len() > 0 { path + "/" } else { path };
-  return if absolute { absolute_item("/" + normalized, arg, repo, original) } else { Ok(normalized) };
+  if absolute { absolute_item("/" + normalized, arg, repo, original) } else { Ok(normalized) }
 }
 
 function pathspec_env(name: string): Result[bool, string] {
@@ -3118,7 +3118,7 @@ function pathspec_env(name: string): Result[bool, string] {
     }
     return Ok(flag == 1);
   }
-  return Ok(false);
+  Ok(false)
 }
 
 // ls-tree rejects attribute matching after it parses the requirements.
@@ -3159,7 +3159,7 @@ function ls_attr_error(spec: string): string {
       return "invalid attribute name " + name;
     }
   }
-  return "";
+  ""
 }
 
 // Top pathspecs use tree names verbatim, including any dot components.
@@ -3265,7 +3265,7 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
   if unsupported.len() > 0 {
     return Err(arg + ": pathspec magic not supported by this command: " + unsupported.join(", "));
   }
-  return Ok(item);
+  Ok(item)
 }
 
 const LS_TREE_USAGE: string = "usage: git ls-tree [<options>] <tree-ish> [<path>...]\n\n    -d                    only show trees\n    -r                    recurse into subtrees\n    -t                    show trees when recursing\n    -z                    terminate entries with NUL byte\n    -l, --long            include object size\n    --name-only           list only filenames\n    --name-status         list only filenames\n    --object-only         list only objects\n    --[no-]full-name      use full path names\n    --[no-]full-tree      list entire tree; not just current directory (implies --full-name)\n    --format <format>     format to use for the output\n    --[no-]abbrev[=<n>]   use <n> digits to display object names\n";
@@ -3275,7 +3275,7 @@ function ls_mode_compatible(previous: string, next: string): bool {
     return true;
   }
   eprint("error: options '" + next + "' and '" + previous + "' cannot be used together");
-  return false;
+  false
 }
 
 function ls_long_option(arg: string): Result[string, i32] {
@@ -3297,7 +3297,7 @@ function ls_long_option(arg: string): Result[string, i32] {
     Ok(found) => found,
     Err(status) => { return Err(status); },
   };
-  return Ok(name + objects.part(arg, eq, arg.len()));
+  Ok(name + objects.part(arg, eq, arg.len()))
 }
 
 function ls_tree(argv: string[]): i32 {
@@ -3475,7 +3475,7 @@ function ls_tree(argv: string[]): i32 {
   if !listed.ok {
     return fatal("unable to read a tree of " + names[0]);
   }
-  return 0;
+  0
 }
 
 // ---- log ----
@@ -3489,7 +3489,7 @@ function log_number(text: string): i32 {
     }
     n = n * 10 + (text[i] - b'0') as i32;
   }
-  return if text.len() == 0 { -1 } else { n };
+  if text.len() == 0 { -1 } else { n }
 }
 
 // The digits at the start of `text` as `strtoul` of C reads them, or 0.
@@ -3500,7 +3500,7 @@ function log_digits(text: string): i32 {
     n = n * 10 + (text[i] - b'0') as i32;
     i += 1;
   }
-  return n;
+  n
 }
 
 // The integer `text`, with a sign, or -1 when it is not one.
@@ -3509,12 +3509,12 @@ function log_digits_signed(text: string): i32 {
     let n = log_number(objects.part(text, 1, text.len()));
     return if n < 0 { -1 } else { -n };
   }
-  return log_number(text);
+  log_number(text)
 }
 
 // git 2.43 reads a limit that is not a count as 0.
 function log_limit(text: string): i32 {
-  return log_number(text).max(0);
+  log_number(text).max(0)
 }
 
 // The options of log. `form` is a built-in form or "format", and `format`
@@ -3544,7 +3544,7 @@ function log_form(o: LogOpts, text: string, from_format: bool): LogOpts {
   if text.contains("%") || from_format {
     return LogOpts { ...o, form: "format", format: text, terminator: true };
   }
-  return LogOpts { ...o, bad: "invalid --pretty format: " + text };
+  LogOpts { ...o, bad: "invalid --pretty format: " + text }
 }
 
 // The value of an option `--NAME=VALUE` or `--NAME VALUE`, and the count
@@ -3557,18 +3557,18 @@ function option_value(argv: string[], i: i32, name: string): (string, i32) {
   if x == name && i + 1 < argv.len() {
     return (argv[i + 1], 2);
   }
-  return ("", 0);
+  ("", 0)
 }
 
 // A time of `--since` and `--until`: the date that approxidate reads.
 function log_time(text: string): i64 {
   let (t, _) = date.approxidate(text);
-  return t;
+  t
 }
 
 // The diff with the form `f` on, and without `-s`.
 function with_form(o: LogOpts, d: patch.Opts): LogOpts {
-  return LogOpts { ...o, patch: d, no_output: false };
+  LogOpts { ...o, patch: d, no_output: false }
 }
 
 // The parts of `--stat=WIDTH,NAME-WIDTH,COUNT`.
@@ -3584,7 +3584,7 @@ function stat_value(d: patch.Opts, v: string): patch.Opts {
   if parts.len() > 2 && parts[2].len() > 0 {
     out = patch.Opts { ...out, stat_count: log_limit(parts[2]) };
   }
-  return out;
+  out
 }
 
 // Reads the option of the diff at `i`, and gives the count of arguments
@@ -3785,7 +3785,7 @@ function diff_option(o: LogOpts, argv: string[], i: i32): (LogOpts, i32) {
       return (with_form(o, patch.Opts { ...st, stat_count: n }), taken);
     }
   }
-  return (o, 0);
+  (o, 0)
 }
 
 // The value of the path setting `name`, with `~/` as the home directory
@@ -3797,7 +3797,7 @@ function config_path(r: refs.Repo, name: string, otherwise: string): string {
   if v.starts_with("~/") {
     return env("HOME").unwrap_or("") + objects.part(v, 1, v.len());
   }
-  return v;
+  v
 }
 
 // The programs and the settings of the check of a signature. The last of
@@ -3813,7 +3813,7 @@ function gpg_programs(r: refs.Repo): sig.Programs {
   if openpgp.starts_with("~/") {
     openpgp = env("HOME").unwrap_or("") + objects.part(openpgp, 1, openpgp.len());
   }
-  return sig.Programs { dir: if r.prefix.len() > 0 { r.top } else { "" }, openpgp: openpgp, x509: config_path(r, "gpg.x509.program", "gpgsm"), ssh: config_path(r, "gpg.ssh.program", "ssh-keygen"), allowed: config_path(r, "gpg.ssh.allowedsignersfile", ""), revocation: config_path(r, "gpg.ssh.revocationfile", ""), min_trust: sig.trust_of(r.config.get("gpg.mintrustlevel").unwrap_or("undefined")).max(0), config_error: fault.0, config_died: fault.1 };
+  sig.Programs { dir: if r.prefix.len() > 0 { r.top } else { "" }, openpgp: openpgp, x509: config_path(r, "gpg.x509.program", "gpgsm"), ssh: config_path(r, "gpg.ssh.program", "ssh-keygen"), allowed: config_path(r, "gpg.ssh.allowedsignersfile", ""), revocation: config_path(r, "gpg.ssh.revocationfile", ""), min_trust: sig.trust_of(r.config.get("gpg.mintrustlevel").unwrap_or("undefined")).max(0), config_error: fault.0, config_died: fault.1 }
 }
 
 // The check of the signature of the commit `body`
@@ -3823,7 +3823,7 @@ function verify_signature(width: i32, body: u8[], programs: sig.Programs): sig.C
   if !signed {
     return sig.unsigned();
   }
-  return sig.check(programs, payload, signature, "committer");
+  sig.check(programs, payload, signature, "committer")
 }
 
 // The object and the name of the tag `value`, or none for a tag that is
@@ -3863,7 +3863,7 @@ function tag_fields(value: u8[], width: i32): string[] {
   let Some(end) = objects.part(text, at + 4, text.len()).index_of("\n") else {
     return [];
   };
-  return [object, objects.part(text, at + 4, at + 4 + end)];
+  [object, objects.part(text, at + 4, at + 4 + end)]
 }
 
 // The lines of the signed tags of the merge `c` with `parents` in
@@ -3899,7 +3899,7 @@ function mergetag_lines(o: LogOpts, sh_in: Shown, c: log.Commit, parents: string
     sh = sh1;
     out += lines;
   }
-  return (sh, out);
+  (sh, out)
 }
 
 // The lines of the check of a signature in `--show-signature`, each in the
@@ -3922,7 +3922,7 @@ function signature_lines(o: LogOpts, sh_in: Shown, text: string, failed: bool): 
     }
     at = if nl < 0 { text.len() } else { nl + 1 };
   }
-  return (sh, out);
+  (sh, out)
 }
 
 // The trees of the notes that log shows (`load_display_notes` of git):
@@ -3953,7 +3953,7 @@ function notes_of(r: refs.Repo, s_in: store.Store, o: LogOpts): (store.Store, no
     s = s1;
     trees = trees.append(t);
   }
-  return (s, trees);
+  (s, trees)
 }
 
 // The diff of a merge that a value of `--diff-merges=` names, or "".
@@ -3980,7 +3980,7 @@ function merges_value(v: string, usual: string): string {
   if v == "remerge" || v == "r" {
     return "remerge";
   }
-  return "";
+  ""
 }
 
 // The options with the diff `m` of a merge (diff-merges.c of git). With
@@ -3989,7 +3989,7 @@ function merges_value(v: string, usual: string): string {
 // each merge in a walk with paths.
 function with_merges(o: LogOpts, m: string, need: bool, imply: bool): LogOpts {
   let full = m == "separate" || m == "first-parent" || m == "remerge";
-  return LogOpts { ...o, merges: m, merges_need: need, imply_patch: imply, walk: revwalk.Opts { ...o.walk, full_history: o.walk.full_history || full } };
+  LogOpts { ...o, merges: m, merges_need: need, imply_patch: imply, walk: revwalk.Opts { ...o.walk, full_history: o.walk.full_history || full } }
 }
 
 // The options of the diff that the configuration sets.
@@ -3997,7 +3997,7 @@ function with_merges(o: LogOpts, m: string, need: bool, imply: bool): LogOpts {
 // or -1.
 function color_when(v: string): i32 {
   let low = v.to_ascii_lower();
-  return if low == "never" { 0 } else if low == "always" { 1 } else if low == "auto" { 2 } else { -1 };
+  if low == "never" { 0 } else if low == "always" { 1 } else if low == "auto" { 2 } else { -1 }
 }
 
 // The value of a color setting of the configuration: a value of
@@ -4007,7 +4007,7 @@ function color_bool(c: config.Config, name: string, v: string): i32 {
   if choice >= 0 {
     return choice;
   }
-  return if c.flag(name, false) { 2 } else { 0 };
+  if c.flag(name, false) { 2 } else { 0 }
 }
 
 // True when the output has colors: auto gives colors to a terminal.
@@ -4015,7 +4015,7 @@ function wants_color(choice: i32): bool {
   if choice != 2 {
     return choice == 1;
   }
-  return terminal.is_terminal(1) && env("TERM").unwrap_or("dumb") != "dumb";
+  terminal.is_terminal(1) && env("TERM").unwrap_or("dumb") != "dumb"
 }
 
 function diff_config(r: refs.Repo, d: patch.Opts): patch.Opts {
@@ -4054,7 +4054,7 @@ function diff_config(r: refs.Repo, d: patch.Opts): patch.Opts {
   if let Some(v) = c.get("diff.statgraphwidth") {
     out = patch.Opts { ...out, stat_graph_width: log_limit(v) };
   }
-  return out;
+  out
 }
 
 // The search that `--diff-algorithm=NAME` selects, with an algorithm of
@@ -4073,7 +4073,7 @@ function diff_algorithm(a: linediff.Options, name: string): linediff.Options {
   if n == "histogram" {
     return linediff.Options { ...a, algorithm: linediff.HISTOGRAM };
   }
-  return linediff.Options { ...a, algorithm: -1 };
+  linediff.Options { ...a, algorithm: -1 }
 }
 
 // Reads the option at `i`, and gives the count of arguments that it takes,
@@ -4253,7 +4253,7 @@ function log_option(o_in: LogOpts, g_in: GrepArgs, argv: string[], i: i32): (Log
       return (o, g, taken);
     }
   }
-  return (o, g, 0);
+  (o, g, 0)
 }
 
 // The patterns of grep for the colors of their matches, with the colors
@@ -4270,7 +4270,7 @@ function highlight_of(r: refs.Repo, g: revwalk.Grep): log.Highlight {
       matched = color.parse(e.value).unwrap_or(matched);
     }
   }
-  return log.Highlight { body: conv(g.body), authors: conv(g.authors), committers: conv(g.committers), line: line, matched: matched, invert: g.invert };
+  log.Highlight { body: conv(g.body), authors: conv(g.authors), committers: conv(g.committers), line: line, matched: matched, invert: g.invert }
 }
 
 // The compiled patterns of grep, or the message of git for a pattern that
@@ -4285,7 +4285,7 @@ function grep_of(g: GrepArgs): Result[revwalk.Grep, string] {
     if re.err.len() > 0 {
       return Err("command line, '" + text + "': " + re.err);
     }
-    return Ok(revwalk.Pattern { re: re, fixed: "", is_fixed: false, icase: g.icase });
+    Ok(revwalk.Pattern { re: re, fixed: "", is_fixed: false, icase: g.icase })
   };
   let out = revwalk.Grep { ...revwalk.no_grep(), all_match: g.all_match, invert: g.invert };
   for a in g.authors {
@@ -4297,7 +4297,7 @@ function grep_of(g: GrepArgs): Result[revwalk.Grep, string] {
   for b in g.body {
     out = revwalk.Grep { ...out, body: out.body.append(compile(b)?) };
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // A pattern of `--decorate-refs`: a full ref name with `refs/` before
@@ -4305,14 +4305,14 @@ function grep_of(g: GrepArgs): Result[revwalk.Grep, string] {
 // refs below it (`normalize_glob_ref` of git).
 function ref_pattern(text: string): string {
   let p = if !text.starts_with("refs/") && text != "HEAD" { "refs/" + text } else { text };
-  return if p.ends_with("/") { objects.part(p, 0, p.len() - 1) } else { p };
+  if p.ends_with("/") { objects.part(p, 0, p.len() - 1) } else { p }
 }
 
 function pattern_matches(pattern: string, name: string): bool {
   if treediff.has_wildcard(pattern) {
     return fnmatch.fnmatch(pattern, name);
   }
-  return name.starts_with(pattern) && (name.len() == pattern.len() || name[pattern.len()] == b'/');
+  name.starts_with(pattern) && (name.len() == pattern.len() || name[pattern.len()] == b'/')
 }
 
 // The filter of the decorations: the patterns of `--decorate-refs`, of
@@ -4349,7 +4349,7 @@ function decorates(f: DecorationFilter, name: string): bool {
       return true;
     }
   }
-  return name == "HEAD" || name == "refs/stash";
+  name == "HEAD" || name == "refs/stash"
 }
 
 // The kind of the decoration of the ref `name`.
@@ -4366,7 +4366,7 @@ function decoration_kind(name: string): i32 {
   if name.starts_with("refs/replace/") {
     return color.DECORATION_GRAFTED;
   }
-  return if name == "refs/stash" { color.DECORATION_STASH } else { color.DECORATION_NONE };
+  if name == "refs/stash" { color.DECORATION_STASH } else { color.DECORATION_NONE }
 }
 
 // The decorations of each commit: the refs that name it, as `git log`
@@ -4410,7 +4410,7 @@ function decorations_of(r: refs.Repo, s: store.Store, full: bool, f: DecorationF
       by = by.insert(head.hash, [log.Decoration { name: "HEAD", kind: color.DECORATION_HEAD, branch: "" }].concat(list));
     }
   }
-  return (st, by);
+  (st, by)
 }
 
 // The changes of the commit `c` against the commit `parent`, or against
@@ -4422,7 +4422,7 @@ function commit_changes(st: store.Store, c: log.Commit, parent: string, o: LogOp
     return (s1, changes, path);
   }
   let (s2, kept) = patch.pickaxe(s1, changes, o.pick, o.patch);
-  return (s2, kept, path);
+  (s2, kept, path)
 }
 
 // The diff of a merge that the options select (`--diff-merges=` of git):
@@ -4434,7 +4434,7 @@ function merge_mode(o: LogOpts): string {
   if o.merges == "" || o.merges == "separate" {
     return if o.walk.first_parent { "first-parent" } else if o.merges == "" { "off" } else { "separate" };
   }
-  return o.merges;
+  o.merges
 }
 
 // The changes of a commit from a parent, and the parent of `-m` for the
@@ -4446,7 +4446,7 @@ function merge_mode(o: LogOpts): string {
 struct Diff { from: string, changes: treediff.Change[], headers: Map[string, string[]], remerge: bool, header_pairs: bool, note: string }
 
 function diff_of(from: string, changes: treediff.Change[]): Diff {
-  return Diff { from: from, changes: changes, headers: Map { }, remerge: false, header_pairs: false, note: "" };
+  Diff { from: from, changes: changes, headers: Map { }, remerge: false, header_pairs: false, note: "" }
 }
 
 // The diffs of the commit `c`: one for a commit with one parent or none,
@@ -4470,12 +4470,12 @@ function commit_diffs(st: store.Store, c: log.Commit, parents: string[], o: LogO
     path = path2;
     out = out.append(diff_of(p, changes));
   }
-  return (s, out, path);
+  (s, out, path)
 }
 
 // True when a diff has a change, or a line that git shows with no change.
 function any_change(diffs: Diff[]): bool {
-  return diffs.any((d: Diff): bool => d.changes.len() > 0 || d.header_pairs || d.note.len() > 0);
+  diffs.any((d: Diff): bool => d.changes.len() > 0 || d.header_pairs || d.note.len() > 0)
 }
 
 // The source of the file `path` that the commit adds, as `--follow` finds
@@ -4509,7 +4509,7 @@ function follow_source(st: store.Store, base: string, tree: string, path: u8[]):
       return (s3, [treediff.Change { ...c, status: if stays { b'C' } else { b'R' } }]);
     }
   }
-  return (s3, dst);
+  (s3, dst)
 }
 
 function commit_diff(st: store.Store, c: log.Commit, parent: string, o: LogOpts, follow: string): (store.Store, treediff.Change[], string) {
@@ -4522,7 +4522,7 @@ function commit_diff(st: store.Store, c: log.Commit, parent: string, o: LogOpts,
       base = log.commit_of(parent, p.body).tree;
     }
   }
-  return tree_diff(s, base, c, o, follow);
+  tree_diff(s, base, c, o, follow)
 }
 
 // The changes of the commit `c` against the tree `base`, or against no
@@ -4550,7 +4550,7 @@ function tree_diff(s: store.Store, base: string, c: log.Commit, o: LogOpts, foll
     return (after, found, follow);
   }
   let (s4, renamed) = treediff.detect(after, found, o.find, base, items);
-  return (s4, renamed, follow);
+  (s4, renamed, follow)
 }
 
 // The graph of the merge bases of `--remerge-diff` after the walk shows
@@ -4564,7 +4564,7 @@ function bases_graph(w: revwalk.Walk, bases: walk.Graph[], h: string): walk.Grap
   }
   let with_parents = (g: walk.Graph, c: string, ps: string[]): walk.Graph => {
     let (g1, n) = walk.node(g, c);
-    return walk.Graph { ...g1, nodes: g1.nodes.insert(c, walk.Node { ...n, parents: ps }) };
+    walk.Graph { ...g1, nodes: g1.nodes.insert(c, walk.Node { ...n, parents: ps }) }
   };
   if bases.len() == 0 && w.opts.simplify_merges {
     let g = w.g;
@@ -4577,7 +4577,7 @@ function bases_graph(w: revwalk.Walk, bases: walk.Graph[], h: string): walk.Grap
   let Some(ps) = w.parents.get(h) else {
     return bases;
   };
-  return [with_parents(if bases.len() > 0 { bases[0] } else { w.g }, h, ps)];
+  [with_parents(if bases.len() > 0 { bases[0] } else { w.g }, h, ps)]
 }
 
 // The diff of the merge `c` of the two commits `parents` against the
@@ -4632,7 +4632,7 @@ function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, pare
     }
   }
   let d = Diff { from: "", changes: changes, headers: headers, remerge: items.len() == 0 || !headers.is_empty(), header_pairs: !headers.is_empty() && o.pick.kind == 0, note: "" };
-  return (walk.Graph { ...g, store: s1 }, d, path, "", output);
+  (walk.Graph { ...g, store: s1 }, d, path, "", output)
 }
 
 // The lines of `--name-only` or `--name-status`.
@@ -4650,7 +4650,7 @@ function name_lines(changes: treediff.Change[], o: LogOpts): string {
       out += status + "\t" + unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path, o.patch.quote_high)) } + "\n";
     }
   }
-  return out;
+  out
 }
 
 // The pathspec of the paths `args`, from the current directory, or the
@@ -4664,7 +4664,7 @@ function log_items(r: refs.Repo, args: string[]): Result[string[], string] {
       items = items.append(item_of(r.prefix, a, r)?);
     }
   }
-  return Ok(items);
+  Ok(items)
 }
 
 // The commit that `text` names, or "", and the message of git when it
@@ -4677,7 +4677,7 @@ function log_commit(r: refs.Repo, w: revwalk.Walk, text: string): (revwalk.Walk,
   }
   let c = rev.commit_of(named.store, named.hash);
   print_errors(c.errors);
-  return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: c.store } }, c.hash, c.died);
+  (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: c.store } }, c.hash, c.died)
 }
 
 // Adds the commits that `name` gives to the walk: a range, the shorthands
@@ -4796,18 +4796,18 @@ function log_rev(r: refs.Repo, w_in: revwalk.Walk, name: string, excluded: bool,
   if kind == "commit" {
     w = revwalk.add_named(w, at, if not { on } else { off }, plain);
   }
-  return (w, true, "");
+  (w, true, "")
 }
 
 // The refs of `--all`, `--branches`, `--tags` and `--remotes`.
 function ref_option(x: string): string {
-  return match x {
+  match x {
     "--all" => "refs/",
     "--branches" => "refs/heads/",
     "--tags" => "refs/tags/",
     "--remotes" => "refs/remotes/",
     _ => "",
-  };
+  }
 }
 
 // The ranges of the arguments `args` of `-L` in the one commit that the
@@ -4836,7 +4836,7 @@ function line_log_init(r: refs.Repo, w_in: revwalk.Walk, args: string[]): (revwa
   if died.len() > 0 {
     return (w, died);
   }
-  return (revwalk.with_lines(w, start, entries), "");
+  (revwalk.with_lines(w, start, entries), "")
 }
 
 // The state of the output of log: the graph, and whether a commit is shown
@@ -4854,7 +4854,7 @@ function graph_pad(o: LogOpts, sh: Shown): (Shown, string) {
     return (sh, "");
   }
   let (g, line) = graph.padding_line(sh.graph);
-  return (Shown { ...sh, graph: g }, line);
+  (Shown { ...sh, graph: g }, line)
 }
 
 // The text of one commit, as `show_log` of git prints it, and the diff of
@@ -4967,7 +4967,7 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
     return (s, out, sh);
   }
   let (s5, text, sh5) = diff_text(s, changes, o.patch, least, o, sh);
-  return (s5, out + text, sh5);
+  (s5, out + text, sh5)
 }
 
 // The text of the diff of `changes` with the forms `d`, with the graph
@@ -4984,7 +4984,7 @@ function diff_text(s: store.Store, changes: treediff.Change[], d: patch.Opts, le
   }
   let (s5, text) = patch.render(s, changes, d, least, (k: i32): i32 => widths[k.min(widths.len() - 1)]);
   let (sh6, lines) = text_lines(o, sh_in, text);
-  return (s5, lines, Shown { ...sh6, fatal: text.fatal });
+  (s5, lines, Shown { ...sh6, fatal: text.fatal })
 }
 
 // The parts of `t` with the graph line of each call before them.
@@ -5001,7 +5001,7 @@ function text_lines(o: LogOpts, sh_in: Shown, t: patch.Text): (Shown, string) {
     let u = t.uses[i];
     out += (if u >= 0 { pads[u] } else { "" }) + t.lines[i] + (if t.ends[i] { "\n" } else { "" });
   }
-  return (sh, out);
+  (sh, out)
 }
 
 // The forms of the diff for a merge: with `--diff-merges=`, a merge has a
@@ -5010,7 +5010,7 @@ function merge_forms(o: LogOpts, merge: bool): LogOpts {
   if merge && o.merges_need && o.diff.len() == 0 && !o.no_output && !patch.any(o.patch) {
     return LogOpts { ...o, patch: patch.Opts { ...o.patch, patch: true } };
   }
-  return o;
+  o
 }
 
 // The text of one commit and its diffs: one text for each diff with a
@@ -5059,12 +5059,12 @@ function log_entry(st: store.Store, c: log.Commit, o_in: LogOpts, ctx: log.Conte
   if out.len() > 0 {
     return (s, out, sh);
   }
-  return entry_text(s, c, o, ctx, least, sh, []);
+  entry_text(s, c, o, ctx, least, sh, [])
 }
 
 // True when a form of the diff shows the changes of a commit.
 function diff_wanted(o: LogOpts): bool {
-  return o.diff.len() > 0 || !o.no_output && patch.any(o.patch);
+  o.diff.len() > 0 || !o.no_output && patch.any(o.patch)
 }
 
 // The text of a merge with its combined diff (`diff_tree_combined` of
@@ -5125,7 +5125,7 @@ function combined_entry(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Con
     t = t5;
   }
   let (sh6, text) = text_lines(o, sh, t);
-  return (s, out + text, sh6);
+  (s, out + text, sh6)
 }
 
 // The parents of `h` that the graph draws: the first parent that the walk
@@ -5145,7 +5145,7 @@ function graph_parents(w_in: revwalk.Walk, h: string, first_parent: bool): (revw
       return (w, out);
     }
   }
-  return (w, out);
+  (w, out)
 }
 
 // A commit of the log, with its parents in the graph when the log has a
@@ -5157,7 +5157,7 @@ function log_item(w: revwalk.Walk, h: string, o: LogOpts): (revwalk.Walk, LogIte
     return (w, LogItem { hash: h, parents: [] });
   }
   let (after, parents) = graph_parents(w, h, o.walk.first_parent);
-  return (after, LogItem { hash: h, parents: parents });
+  (after, LogItem { hash: h, parents: parents })
 }
 
 // The state of the walk of log: the walk, the counts of the commits that
@@ -5194,7 +5194,7 @@ function log_pull(p_in: Pull, o: LogOpts): (Pull, LogItem) {
     let (w2, item) = log_item(p.w, h, o);
     return (Pull { ...p, w: w2 }, item);
   }
-  return (p, none);
+  (p, none)
 }
 
 // The boundary commits of the parents `candidates` of the shown commits:
@@ -5209,7 +5209,7 @@ function boundary_commits(w_in: revwalk.Walk, candidates: string[]): (revwalk.Wa
       list = [c].concat(list);
     }
   }
-  return revwalk.sorted_topo(w, list);
+  revwalk.sorted_topo(w, list)
 }
 
 // The mark of a commit before its name, from its flags `f`:
@@ -5230,7 +5230,7 @@ function revision_mark(o: LogOpts, f: i32): string {
   if o.graph {
     return "*";
   }
-  return if o.walk.cherry_mark { "+" } else { "" };
+  if o.walk.cherry_mark { "+" } else { "" }
 }
 
 // The position of a reflog in a walk of `--walk-reflogs`: the name as the
@@ -5273,7 +5273,7 @@ function reflog_of(r: refs.Repo, text: string): ReflogPos[] {
   if entries.len() == 0 {
     return [];
   }
-  return [ReflogPos { name: base, entries: entries, at: entries.len() - 1 - start }];
+  [ReflogPos { name: base, entries: entries, at: entries.len() - 1 - start }]
 }
 
 // The short form of a ref name for `%gd`.
@@ -5283,7 +5283,7 @@ function short_ref(name: string): string {
       return objects.part(name, p.len(), name.len());
     }
   }
-  return name;
+  name
 }
 
 // The log of the entries of the reflogs of the names `names`, the latest
@@ -5367,7 +5367,7 @@ function reflog_walk(r: refs.Repo, w_in: revwalk.Walk, o: LogOpts, names: string
     }
   }
   put(buf);
-  return if sh.failed { 2 } else { 0 };
+  if sh.failed { 2 } else { 0 }
 }
 
 // The text of a commit, with the graph. `following` holds the commits
@@ -5468,7 +5468,7 @@ function log_show(w_in: revwalk.Walk, item: LogItem, o: LogOpts, decorations: Ma
     return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s5 } }, text1, after1);
   }
   let (s3, text, after) = log_entry(w.g.store, c, o, ctx, least, sh, []);
-  return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s3 } }, text, after);
+  (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s3 } }, text, after)
 }
 
 // The mailmap of the repository: `.mailmap` at the top of the worktree,
@@ -5505,7 +5505,7 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
     let path = if file.starts_with("~/") { env("HOME").unwrap_or("") + objects.part(file, 1, file.len()) } else if file.starts_with("/") || r.top.len() == 0 { file } else { r.top + "/" + file };
     m = mailmap.add_file(m, path);
   }
-  return m;
+  m
 }
 
 // The commit graph of the repository, or none when the configuration
@@ -5524,7 +5524,7 @@ function commit_graph(r: refs.Repo, s: store.Store): commitgraph.Graph {
     }
   }
   let version = if !r.config.flag("commitgraph.readchangedpaths", true) { 0 } else { log_digits_signed(r.config.get("commitgraph.changedpathsversion").unwrap_or("-1")) };
-  return commitgraph.open(r.objects(), r.width, if version < -1 || version > 2 { -1 } else { version });
+  commitgraph.open(r.objects(), r.width, if version < -1 || version > 2 { -1 } else { version })
 }
 
 function log_command(argv: string[]): i32 {
@@ -5532,7 +5532,7 @@ function log_command(argv: string[]): i32 {
   if status != 0 {
     return status;
   }
-  return stop_filters(repo, log_in(argv, repo[0]));
+  stop_filters(repo, log_in(argv, repo[0]))
 }
 
 function log_in(argv: string[], r: refs.Repo): i32 {
@@ -5970,7 +5970,7 @@ function log_in(argv: string[], r: refs.Repo): i32 {
     }
   }
   put(buf);
-  return if sh.failed { 2 } else { 0 };
+  if sh.failed { 2 } else { 0 }
 }
 
 // ---- index-pack ----
@@ -5988,14 +5988,14 @@ function index_parts(data: string, offsets: i64[], cuts: i32[], part: i32, raw: 
   }
   let w = worker.spawn((): string[] => index.names_part(data, offsets, first, end, raw));
   let rest = index_parts(data, offsets, cuts, part + 1, raw);
-  return [w.join()].concat(rest);
+  [w.join()].concat(rest)
 }
 
 // The names of the objects of a packfile: one part for each CPU.
 function index_names(data: string, offsets: i64[], raw: i32): string[][] {
   let count = offsets.len() - 1;
   let parts = if worker.parallel() && count >= MIN_PARALLEL { (system.cpus() as i32).max(1).min(16) } else { 1 };
-  return index_parts(data, offsets, index.parts_of(offsets, parts), 0, raw);
+  index_parts(data, offsets, index.parts_of(offsets, parts), 0, raw)
 }
 
 const INDEX_PACK_USAGE: string = "usage: git index-pack [-v] [-o <index-file>] [--keep | --keep=<msg>] [--[no-]rev-index] [--verify] [--strict[=<msg-id>=<severity>...]] [--fsck-objects[=<msg-id>=<severity>...]] (<pack-file> | --stdin [--fix-thin] [<pack-file>])";
@@ -6006,7 +6006,7 @@ function pack_hash_width(name: string): Result[i32, string] {
   if width == 0 || name == "" {
     return Err("unknown hash algorithm '" + name + "'");
   }
-  return Ok(width);
+  Ok(width)
 }
 
 struct PackArgs { verbose: bool, verify: bool, stdin: bool, thin: bool, rev: bool, out: string, file: string, keep: string, keeps: bool, version: i32, limit: i64, width: i32, bad: string, checking: checkpack.Policy, failure: string }
@@ -6033,7 +6033,7 @@ function number_of(text: string, c: bool): (i64, i32) {
     n = n * base + d;
     i += 1;
   }
-  return (n, i);
+  (n, i)
 }
 
 function pack_args(argv: string[]): PackArgs {
@@ -6105,7 +6105,7 @@ function pack_args(argv: string[]): PackArgs {
     }
     i += 1;
   }
-  return a;
+  a
 }
 
 // The file name `name` with the extension `to` in place of `from`, or the
@@ -6114,7 +6114,7 @@ function derived(name: string, from: string, to: string): Result[string, string]
   if !name.ends_with("." + from) || name.len() == from.len() + 1 {
     return Err("packfile name '" + name + "' does not end with '." + from + "'");
   }
-  return Ok(objects.part(name, 0, name.len() - from.len()) + to);
+  Ok(objects.part(name, 0, name.len() - from.len()) + to)
 }
 
 // Complete and close the new file before publishing it in the destination directory.
@@ -6140,7 +6140,7 @@ function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Re
     }
     return Ok(temp);
   }
-  return Err("unable to create temporary file for '" + path + "'");
+  Err("unable to create temporary file for '" + path + "'")
 }
 
 // Named indexes replace the directory entry even if the previous index is read-only.
@@ -6150,7 +6150,7 @@ function replace_index(path: string, bytes: u8[]): Result[(), string] {
     remove_file(temp);
     return Err("unable to create '" + path + "': " + why(e));
   }
-  return Ok(());
+  Ok(())
 }
 
 function matches_pack_file(path: string, bytes: u8[]): Result[bool, IoError] {
@@ -6201,7 +6201,7 @@ function install_pack_file(stem: string, kind: string, bytes: u8[]): Result[(), 
       eprint("error: unable to link '" + temp + "' to '" + path + "': " + why(e));
     }
   }
-  return Err("unable to rename temporary '*." + kind + "' file to '" + path + "'");
+  Err("unable to rename temporary '*." + kind + "' file to '" + path + "'")
 }
 
 // The objects of the repository that a thin pack does not have, or none.
@@ -6210,10 +6210,10 @@ function local_objects(repo: refs.Repo[], thin: bool): (string) => Option[object
     return (name: string): Option[objects.Object] => None;
   }
   let s = repo[0].store();
-  return (name: string): Option[objects.Object] => match store.read(s, name).object {
+  (name: string): Option[objects.Object] => match store.read(s, name).object {
     Ok(o) => Some(o),
     Err(_) => None,
-  };
+  }
 }
 
 // The zlib level of the objects that git writes, from `core.loosecompression`
@@ -6231,7 +6231,7 @@ function zlib_level(r: refs.Repo): Result[i32, string] {
       loose = loose || e.name == "core.loosecompression";
     }
   }
-  return Ok(level);
+  Ok(level)
 }
 
 // The zlib level of one entry of the configuration in `file`.
@@ -6245,7 +6245,7 @@ function compression_of(e: config.Entry, file: string): Result[i32, string] {
   if v < -1 || v > 9 {
     return Err("bad zlib compression level " + v.to_string());
   }
-  return Ok(if v == -1 { 6 } else { v });
+  Ok(if v == -1 { 6 } else { v })
 }
 
 // The names of the index and of the reverse index of the packfile `file`,
@@ -6259,7 +6259,7 @@ function index_names_of(a: PackArgs): Result[(string, string), string] {
   if a.rev && idx_name.len() > 0 {
     rev_name = derived(idx_name, "idx", "rev")?;
   }
-  return Ok((idx_name, rev_name));
+  Ok((idx_name, rev_name))
 }
 
 // Writes the `.keep` file of the packfile, and gives what `--stdin` reports:
@@ -6281,7 +6281,7 @@ function kept(a: PackArgs, stem: string): Result[string, string] {
   if let Err(e) = result {
     return Err("cannot write keep file '" + keep_name + "': " + why(e));
   }
-  return Ok("keep");
+  Ok("keep")
 }
 
 function index_pack(argv: string[]): i32 {
@@ -6352,7 +6352,7 @@ function index_pack(argv: string[]): i32 {
     }
     return status;
   }
-  return build_index_pack(a, repo, level, algo, idx_name, rev_name, None);
+  build_index_pack(a, repo, level, algo, idx_name, rev_name, None)
 }
 
 function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32, idx_name: string, rev_name: string, named_pack: Option[Writer]): i32 {
@@ -6491,7 +6491,7 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
       return 128;
     }
   }
-  return 0;
+  0
 }
 
 // The message of git when the file `path` with the bytes `old` is not the
@@ -6515,7 +6515,7 @@ function verified(path: string, old: u8[], new: u8[]): string {
   if old.len() > new.len() {
     return path + ": sha1 file has trailing garbage";
   }
-  return "";
+  ""
 }
 
 // The lines of the progress of a count to `total` with the title `title`,
@@ -6538,7 +6538,7 @@ function progress_lines(title: string, from: i64, total: i64, tail: string, end:
     }
     k += 1;
   }
-  return out + title + ": 100% (" + total.to_string() + "/" + total.to_string() + ")" + tail + ", " + end + ".\n";
+  out + title + ": 100% (" + total.to_string() + "/" + total.to_string() + ")" + tail + ", " + end + ".\n"
 }
 
 // A count of bytes as `strbuf_humanise_bytes` of git writes it.
@@ -6552,7 +6552,7 @@ function humanise(n: i64, rate: bool): string {
       return x.to_string() + "." + frac.to_string().pad_start_str(2, "0") + " " + units[k];
     }
   }
-  return n.to_string() + (if rate { if n == 1 { " byte/s" } else { " bytes/s" } } else if n == 1 { " byte" } else { " bytes" });
+  n.to_string() + (if rate { if n == 1 { " byte/s" } else { " bytes/s" } } else if n == 1 { " byte" } else { " bytes" })
 }
 
 // The progress of `index-pack -v`: the objects, with the bytes and their
@@ -6581,13 +6581,13 @@ function progress_text(built: index.Built, width: i32, stdin: bool, nanos: i64):
     tail = ", " + humanise(bytes, false) + " | " + humanise(bytes / (if misecs > 0 { misecs } else { 1 }) * 1024, true);
   }
   let out = progress_lines(if stdin { "Receiving objects" } else { "Indexing objects" }, 1, count, tail, "done");
-  return out + progress_lines("Resolving deltas", 0, deltas, "", "done");
+  out + progress_lines("Resolving deltas", 0, deltas, "", "done")
 }
 
 // ---- verify-pack ----
 
 function plural(n: i32): string {
-  return if n == 1 { " object" } else { " objects" };
+  if n == 1 { " object" } else { " objects" }
 }
 
 // The path of the packfile for the path of a packfile or of its index.
@@ -6595,7 +6595,7 @@ function pack_path(file: string): string {
   if file.ends_with(".idx") {
     return objects.part(file, 0, file.len() - 4) + ".pack";
   }
-  return if file.ends_with(".pack") { file } else { file + ".pack" };
+  if file.ends_with(".pack") { file } else { file + ".pack" }
 }
 
 // The places of the index in the order of the offsets in the packfile.
@@ -6604,7 +6604,7 @@ function by_offset(ix: pack.Index): i32[] {
   for i in 0..ix.count {
     order = order.append(i);
   }
-  return cmp.sort_by(order, (a: i32, b: i32): i32 => pack.offset_at(ix, a).cmp(pack.offset_at(ix, b)));
+  cmp.sort_by(order, (a: i32, b: i32): i32 => pack.offset_at(ix, a).cmp(pack.offset_at(ix, b)))
 }
 
 // The place in `order` of the object at `offset`, or -1.
@@ -6623,7 +6623,7 @@ function at_offset(ix: pack.Index, order: i32[], offset: i64): i32 {
       hi = mid;
     }
   }
-  return -1;
+  -1
 }
 
 // Check the pack before reading its objects. Git checks the index trailer
@@ -6634,7 +6634,7 @@ function pack_checksum_ok(width: i32, data: string): bool {
     return false;
   }
   let view = data.as_bytes();
-  return crypto.consteq(objects.digest(width, view[0:n - width]), view[n - width:n]);
+  crypto.consteq(objects.digest(width, view[0:n - width]), view[n - width:n])
 }
 
 // None means the index could not locate or identify the packed objects.
@@ -6702,7 +6702,7 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: bool, sta
       }
     }
   }
-  return Some(crcs_ok);
+  Some(crcs_ok)
 }
 
 // index-pack compares packed objects with existing objects of the same
@@ -6746,7 +6746,7 @@ function existing_pack_error(a: i32, data: string, actual: pack.Index): string {
     }
     return "fatal: SHA1 COLLISION FOUND WITH " + name + " !";
   }
-  return "";
+  ""
 }
 
 // Checks each object of one packfile: its chain of deltas gives an object
@@ -6813,7 +6813,7 @@ function verify_one(a: i32, file: string, verbose: bool, stats: bool): bool {
   if verbose && !stats {
     put_line(path + ": ok");
   }
-  return true;
+  true
 }
 
 const VERIFY_PACK_USAGE: string = "usage: git verify-pack [-v | --verbose] [-s | --stat-only] [--] <pack>.idx...\n\n    -v, --[no-]verbose    verbose\n    -s, --[no-]stat-only  show statistics only\n    --[no-]object-format <hash>\n                          specify the hash algorithm to use\n";
@@ -6834,7 +6834,7 @@ function verify_pack_option(arg: string): string {
       return option + objects.part(arg, end, arg.len());
     }
   }
-  return arg;
+  arg
 }
 
 // Git keeps tabs and newlines in diagnostics and replaces other ASCII
@@ -6847,7 +6847,7 @@ function switch_text(text: string): string {
       bytes = bytes.with(i, b'?');
     }
   }
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }
 
 function verify_pack_bad_option(arg: string): i32 {
@@ -6867,7 +6867,7 @@ function verify_pack_bad_option(arg: string): i32 {
     eprint("error: ambiguous option: " + word + " (could be " + choices + ")");
   }
   eprint(VERIFY_PACK_USAGE);
-  return 129;
+  129
 }
 
 function verify_pack(argv: string[]): i32 {
@@ -6968,7 +6968,7 @@ function verify_pack(argv: string[]): i32 {
       status = 1;
     }
   }
-  return status;
+  status
 }
 
 // Give initially closed standard streams their normal /dev/null behavior.
@@ -6993,7 +6993,7 @@ function open_standard_streams(): Result[(), IoError] {
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function main(): i32 {
@@ -7029,7 +7029,7 @@ function main(): i32 {
     return usage();
   }
   let rest = array.slice(argv, command + 1, argv.len());
-  return match argv[command] {
+  match argv[command] {
     "hash-object" => hash_object(rest),
     "cat-file" => cat_file(rest),
     "rev-parse" => rev_parse(rest),
@@ -7041,5 +7041,5 @@ function main(): i32 {
       eprint("git: '" + argv[command] + "' is not a command of this port.");
       1
     },
-  };
+  }
 }

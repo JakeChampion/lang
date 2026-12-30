@@ -36,11 +36,11 @@ struct Outcome { answer: string, tickets: client.Ticket[], resumed: bool }
 struct Raw { conn: client.Connection, data: u8[], truncated: bool }
 
 function setting(name: string, fallback: string): string {
-  return match env(name) { Some(v) => v, None => fallback };
+  match env(name) { Some(v) => v, None => fallback }
 }
 
 function port_of(name: string): i32 {
-  return setting(name, "0").parse_radix[i32](10).unwrap_or(0);
+  setting(name, "0").parse_radix[i32](10).unwrap_or(0)
 }
 
 function first_line(body: string): string {
@@ -48,7 +48,7 @@ function first_line(body: string): string {
   if lines.len() == 0 {
     return "<empty>";
   }
-  return lines[0].trim();
+  lines[0].trim()
 }
 
 function line(answer: Result[HttpResponse, fetch.FetchError]): string {
@@ -72,7 +72,7 @@ function identity_from(cert_path: string, key_path: string): Result[identity.Ide
   let Ok(key) = read_file(key_path) else {
     return Err("cannot read " + key_path);
   };
-  return match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) };
+  match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) }
 }
 
 function answered(raw: u8[]): string {
@@ -86,7 +86,7 @@ function answered(raw: u8[]): string {
     return code + " <no body>";
   };
   let (headers, body) = tail.split_at(at + 4);
-  return code + " " + first_line(body);
+  code + " " + first_line(body)
 }
 
 // A server that closes with no close_notify gives Truncated at the end.
@@ -120,7 +120,7 @@ function over(cfg: client.Config, port: i32): Result[Outcome, tls.TlsError] {
   c.close();
   let alpn = if c.session.alpn().len() > 0 { " " + c.session.alpn() } else { "" };
   let cut = if raw.truncated { " (no close_notify)" } else { "" };
-  return Ok(Outcome { answer: answered(raw.data) + alpn + cut, tickets: c.tickets, resumed: c.session.resumed() });
+  Ok(Outcome { answer: answered(raw.data) + alpn + cut, tickets: c.tickets, resumed: c.session.resumed() })
 }
 
 function describe(r: Result[Outcome, tls.TlsError], resumption: bool): string {
@@ -139,13 +139,13 @@ function describe(r: Result[Outcome, tls.TlsError], resumption: bool): string {
 }
 
 function millis_since(started: time.Instant): string {
-  return clock.elapsed(started).as_millis().to_string();
+  clock.elapsed(started).as_millis().to_string()
 }
 
 function bulk(base: string): string {
   let started = clock.instant();
   let roomy = http.HttpLimits { ...http.limits(), body: 17 * 1048576 };
-  return match fetch.send(fetch.get(base + "/bulk").with_limits(roomy)) { Ok(resp) => f"{resp.body_bytes().len()} bytes {millis_since(started)} ms", Err(e) => "error " + e.message() };
+  match fetch.send(fetch.get(base + "/bulk").with_limits(roomy)) { Ok(resp) => f"{resp.body_bytes().len()} bytes {millis_since(started)} ms", Err(e) => "error " + e.message() }
 }
 
 function handshakes(cfg: client.Config, port: i32): string {
@@ -160,7 +160,7 @@ function handshakes(cfg: client.Config, port: i32): string {
       }
     }
   }
-  return f"20 in {millis_since(started)} ms";
+  f"20 in {millis_since(started)} ms"
 }
 
 function main(): i32 {
@@ -198,5 +198,5 @@ function main(): i32 {
     print("bulk: " + bulk(base));
   }
   print("handshakes: " + handshakes(cfg, port));
-  return 0;
+  0
 }

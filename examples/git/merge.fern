@@ -54,12 +54,12 @@ pub struct Filter { smudge: Option[string], clean: Option[string], process: Opti
 
 // The text of a gap: a part of a merge that the port does not have.
 function gap(what: string): string {
-  return "the port does not have " + what + " in a merge (--remerge-diff)";
+  "the port does not have " + what + " in a merge (--remerge-diff)"
 }
 
 // The settings of git with no configuration.
 pub function defaults(): Options {
-  return Options { repo: None, style: linediff.STYLE_MERGE, algo: linediff.Options { algorithm: linediff.HISTOGRAM, minimal: false, indent_heuristic: false }, renames: true, renormalize: false, autocrlf: false, autocrlf_crlf: false, eol_crlf: false, filters: Map { }, filter_error: None, patch_headers: true, dir_renames: true, dir_moves: false, rename_limit: 7000, default_driver: "", driver_error: None, drivers: Map { }, verbosity: 2, abbrev: 7, attrs: [] };
+  Options { repo: None, style: linediff.STYLE_MERGE, algo: linediff.Options { algorithm: linediff.HISTOGRAM, minimal: false, indent_heuristic: false }, renames: true, renormalize: false, autocrlf: false, autocrlf_crlf: false, eol_crlf: false, filters: Map { }, filter_error: None, patch_headers: true, dir_renames: true, dir_moves: false, rename_limit: 7000, default_driver: "", driver_error: None, drivers: Map { }, verbosity: 2, abbrev: 7, attrs: [] }
 }
 
 // The settings of a merge from the configuration, or the message of git
@@ -74,7 +74,7 @@ function last_entry(c: config.Config, name: string): config.Entry[] {
       found = [e];
     }
   }
-  return found;
+  found
 }
 
 // The settings `base` with those of the configuration `c`, as
@@ -206,7 +206,7 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
     }
     o = Options { ...o, verbosity: n };
   }
-  return Configured { o: o, error: "", fatal: "" };
+  Configured { o: o, error: "", fatal: "" }
 }
 
 function invalid_filter_setting(c: config.Config, e: config.Entry, key: string): Option[(string, string)] {
@@ -216,7 +216,7 @@ function invalid_filter_setting(c: config.Config, e: config.Entry, key: string):
   if key == "required" && e.maybe_bool() < 0 {
     return Some(("", "bad boolean config value '" + e.value + "' for '" + e.name + "'"));
   }
-  return None;
+  None
 }
 
 pub function conversion_filters(c: config.Config): Result[Map[string, Filter], (string, string)] {
@@ -232,7 +232,7 @@ pub function conversion_filters(c: config.Config): Result[Map[string, Filter], (
       }
     }
   }
-  return Ok(o.filters);
+  Ok(o.filters)
 }
 
 // The settings `o` with the entry `e` of the filter driver `name`
@@ -251,7 +251,7 @@ function filter_setting(c: config.Config, o: Options, e: config.Entry, name: str
   } else if key == "required" {
     f = Filter { ...f, required: e.maybe_bool() == 1 };
   }
-  return Options { ...o, filters: o.filters.insert(name, f) };
+  Options { ...o, filters: o.filters.insert(name, f) }
 }
 
 // ---- The merge of three contents (merge-ll.c) ----
@@ -274,7 +274,7 @@ pub const DEFAULT_MARKER_SIZE: i32 = 7;
 // True when the content is binary for git: a NUL in its first 8000 bytes.
 function is_binary(data: u8[]): bool {
   let n = data.len().min(8000);
-  return __memchr_bytes(array.slice(data, 0, n), 0, 0) >= 0;
+  __memchr_bytes(array.slice(data, 0, n), 0, 0) >= 0
 }
 
 // The merge of `ours` and `theirs`, which each change `base`, with the
@@ -293,7 +293,7 @@ pub function merge_text(o: Options, driver: string, marker: i32, inner: bool, ba
   let n = linediff.merge(out, linediff.lines_of(base), linediff.lines_of(ours), linediff.lines_of(theirs), m);
   let bytes = buf_take_bytes(out);
   buf_free(out);
-  return Text { status: if n > 0 { CONFLICT } else { CLEAN }, bytes: bytes };
+  Text { status: if n > 0 { CONFLICT } else { CLEAN }, bytes: bytes }
 }
 
 // The size of a conflict marker that the value of the attribute
@@ -323,7 +323,7 @@ pub function marker_size(value: string): (i32, bool) {
   if value == attr.SET || value == attr.UNSET || i == digits || i < value.len() || n == 2147483648 && !negative {
     return (DEFAULT_MARKER_SIZE, false);
   }
-  return (if negative || n == 0 { DEFAULT_MARKER_SIZE } else { n as i32 }, true);
+  (if negative || n == 0 { DEFAULT_MARKER_SIZE } else { n as i32 }, true)
 }
 
 // ---- The state of a merge ----
@@ -371,7 +371,7 @@ struct Checks { index_ready: bool, index_root: string, convert_ready: bool, conv
 struct State { checks: Checks, store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: bool, dir_counts: treediff.DirCount[][], warnings: string[], output: u8[], fatal: string }
 
 function no_version(s: store.Store): Version {
-  return Version { mode: "", hash: objects.null_name(s.width) };
+  Version { mode: "", hash: objects.null_name(s.width) }
 }
 
 const TREE_MODE: string = "40000";
@@ -389,7 +389,7 @@ const KIND_TREE: i32 = 4;
 // The kind of the entry of a mode (`S_IFMT` of the mode), or -1 for a
 // mode that git does not write.
 function kind_of(mode: string): i32 {
-  return match mode {
+  match mode {
     "" => KIND_NONE,
     "100644" => KIND_FILE,
     "100755" => KIND_FILE,
@@ -397,11 +397,11 @@ function kind_of(mode: string): i32 {
     "160000" => KIND_COMMIT,
     "40000" => KIND_TREE,
     _ => -1,
-  };
+  }
 }
 
 function same(a: Version, b: Version): bool {
-  return a.mode == b.mode && a.hash == b.hash;
+  a.mode == b.mode && a.hash == b.hash
 }
 
 // Keeps a message for `path` as a header line of its diff (`path_msg` of
@@ -414,7 +414,7 @@ function message(st: State, path: string, text: string): State {
   let full = if st.depth > 0 { "  From inner merge:" + " ".repeat(st.depth * 2) + text } else { text };
   let line = "remerge " + full.replace("\n", "\n ");
   let paths = if st.messages.contains(path) { st.message_paths } else { st.message_paths.append(path) };
-  return State { ...st, messages: st.messages.insert(path, st.messages.get_or(path, []).append(line)), message_paths: paths };
+  State { ...st, messages: st.messages.insert(path, st.messages.get_or(path, []).append(line)), message_paths: paths }
 }
 
 // ---- The walk of three trees (`traverse_trees` of git) ----
@@ -431,7 +431,7 @@ function name_cmp(a: u8[], b: u8[]): i32 {
       return a[i] as i32 - b[i] as i32;
     }
   }
-  return a.len() - b.len();
+  a.len() - b.len()
 }
 
 // 0 when the entry `b` of a tree is the name `a`, 1 when the name can
@@ -448,7 +448,7 @@ function entry_match(a: u8[], b: u8[]): i32 {
   if a.len() < b.len() && name_cmp(a, array.slice(b, 0, a.len())) == 0 && b[a.len()] < b'/' {
     return 1;
   }
-  return -1;
+  -1
 }
 
 // The names of the trees `hashes` ("" for no tree) in the order of git,
@@ -516,17 +516,17 @@ function walk3(s_in: store.Store, hashes: string[]): (store.Store, Entry[]) {
     }
     out = out.append(Entry { name: unsafe { string_from_bytes_unchecked(first) }, versions: versions, mask: mask, dirmask: dirmask });
   }
-  return (s, out);
+  (s, out)
 }
 
 // ---- The paths of the three trees (`collect_merge_info` of git) ----
 
 function resolved(dir: string, v: Version): Info {
-  return Info { dir: dir, clean: true, is_null: v.mode.len() == 0, result: v, stages: [], names: [], filemask: 0, dirmask: 0, match_mask: 0, df_conflict: false, path_conflict: false };
+  Info { dir: dir, clean: true, is_null: v.mode.len() == 0, result: v, stages: [], names: [], filemask: 0, dirmask: 0, match_mask: 0, df_conflict: false, path_conflict: false }
 }
 
 function with_path(st: State, path: string, info: Info): State {
-  return State { ...st, paths: st.paths.insert(path, info) };
+  State { ...st, paths: st.paths.insert(path, info) }
 }
 
 // Adds the deleted file or the added file `path` of the side `side` to
@@ -556,7 +556,7 @@ function add_pair(st: State, e: Entry, path: string, side: i32, is_add: bool, ma
   }
   let v = e.versions[0];
   let deleted = treediff.Change { status: b'D', path: path.bytes(), old_mode: v.mode, new_mode: "", old_hash: v.hash, new_hash: zero, old_path: path.bytes(), score: 0 };
-  return State { ...now, pairs: now.pairs.with(side, now.pairs[side].append(deleted)) };
+  State { ...now, pairs: now.pairs.with(side, now.pairs[side].append(deleted)) }
 }
 
 // The part of one name for the search of renames (`collect_rename_info`
@@ -591,7 +591,7 @@ function collect_renames(st_in: State, e: Entry, dir: string, path: string, file
       st = add_pair(st, e, path, side, true, match_mask & filemask);
     }
   }
-  return st;
+  st
 }
 
 // The trees of the three sides below a name: a side that is not a tree
@@ -601,7 +601,7 @@ function trees_below(versions: Version[], dirmask: i32): string[] {
   for i in 0..3 {
     out = out.append(if (dirmask & 1 << i) != 0 { versions[i].hash } else { "" });
   }
-  return out;
+  out
 }
 
 // Takes one name of the directory `dir` (`collect_merge_info_callback`
@@ -647,7 +647,7 @@ function collect(st_in: State, dir: string, e: Entry): State {
   }
   st = with_path(st, path, Info { ...info, match_mask: info.match_mask & filemask });
   st = traverse(st, path, trees_below(e.versions, e.dirmask));
-  return State { ...st, mask: before };
+  State { ...st, mask: before }
 }
 
 // Takes each name of the trees `trees` of the directory `dir`. When one
@@ -670,14 +670,14 @@ function traverse(st_in: State, dir: string, trees: string[]): State {
       return st;
     }
   }
-  return st;
+  st
 }
 
 // Takes a deferred directory as the side `side` has it, with no walk
 // (`resolve_trivial_directory_merge` of git).
 function resolve_trivial(ci: Info, side: i32): Info {
   let dirmask = ci.dirmask & (7 ^ ci.match_mask);
-  return Info { ...ci, result: ci.stages[side], is_null: ci.stages[side].mode.len() == 0, dirmask: dirmask, filemask: ci.filemask & (7 ^ ci.match_mask), match_mask: 0, clean: !ci.df_conflict || dirmask != 0, df_conflict: false };
+  Info { ...ci, result: ci.stages[side], is_null: ci.stages[side].mode.len() == 0, dirmask: dirmask, filemask: ci.filemask & (7 ^ ci.match_mask), match_mask: 0, clean: !ci.df_conflict || dirmask != 0, df_conflict: false }
 }
 
 // The walk of the deferred directory `path` of the side `side`.
@@ -691,7 +691,7 @@ function walk_deferred(st: State, path: string, ci: Info, mask: i32): State {
     trees = trees.with(2, trees[1]);
   }
   let now = with_path(st, path, Info { ...ci, match_mask: ci.match_mask & ci.filemask });
-  return traverse(State { ...now, mask: mask }, path, trees);
+  traverse(State { ...now, mask: mask }, path, trees)
 }
 
 // Walks the deferred directories of each side that has a source of a
@@ -755,7 +755,7 @@ function handle_deferred(st_in: State): State {
   // git does the merge of the trees again with the renames that it finds
   // when the walk of the deferred directories gives three times the
   // paths.
-  return State { ...st, redo: walked && count_before > 0 && st.paths.len() / count_before >= 3 };
+  State { ...st, redo: walked && count_before > 0 && st.paths.len() / count_before >= 3 }
 }
 
 // ---- The merge of the contents of one path ----
@@ -767,10 +767,10 @@ function blob_of(st: State, hash: string): (State, u8[]) {
   }
   let got = store.read(st.store, hash);
   let now = State { ...st, store: got.store };
-  return match got.object {
+  match got.object {
     Ok(o) => if o.kind == "blob" { (now, o.body) } else { (State { ...now, fatal: "error: object " + hash + " is not a blob" }, []) },
     Err(_) => (State { ...now, fatal: "error: cannot read object " + hash }, []),
-  };
+  }
 }
 
 // A driver of a blob merge: a built-in driver ("text", "union" or
@@ -783,7 +783,7 @@ function named_driver(o: Options, name: string): Result[(string, Driver), string
   if let Some(d) = o.drivers.get(name) {
     return Ok((name, d));
   }
-  return Err(if name == "binary" || name == "union" { name } else { "text" });
+  Err(if name == "binary" || name == "union" { name } else { "text" })
 }
 
 // The driver of the merge of `path` (`ll_merge` of git). An inner merge
@@ -806,18 +806,18 @@ function driver_of(st: State, attrs: attr.Attrs[], path: string): (State, Chosen
       found = named_driver(st.o, d.recursive);
     }
   }
-  return match found {
+  match found {
     Err(builtin) => (st, Builtin(builtin)),
     Ok((name, d)) => match d.command {
       Some(command) => (st, External(command)),
       None => (State { ...st, fatal: "custom merge driver " + name + " lacks command line." }, Builtin("text")),
     },
-  };
+  }
 }
 
 // The text of `s` in single quotes for the shell (`sq_quote_buf` of git).
 function shell_quoted(s: string): string {
-  return "'" + s.replace("'", "'\\''").replace("!", "'\\!'") + "'";
+  "'" + s.replace("'", "'\\''").replace("!", "'\\!'") + "'"
 }
 
 // The command line of a driver with the names of its files and the
@@ -858,7 +858,7 @@ function driver_command(format: string, files: string[], marker: i32, path: stri
       i -= 1;
     }
   }
-  return out;
+  out
 }
 
 // A new file `.merge_file_XXXXXX` in the current directory with the
@@ -876,7 +876,7 @@ function merge_file(data: u8[]): string {
       return if wrote.is_ok() { name } else { "" };
     }
   }
-  return "";
+  ""
 }
 
 // The merge of a driver of the configuration (`ll_ext_merge` of git). The
@@ -936,7 +936,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
   if status > 128 {
     return (State { ...now, fatal: gap("a merge driver that stops with the status " + status.to_string()) }, failed);
   }
-  return (now, Text { status: if status == 0 { CLEAN } else { CONFLICT }, bytes: bytes });
+  (now, Text { status: if status == 0 { CLEAN } else { CONFLICT }, bytes: bytes })
 }
 
 @derive(cmp.Eq)
@@ -945,7 +945,7 @@ enum Conversion { Unchanged, Text, Ident, TextIdent, Auto, AutoIdent, Unsupporte
 // The value of a `text` or `crlf` attribute that `git_path_check_crlf`
 // knows. Git reads any other value as unspecified.
 function crlf_action(value: string): string {
-  return if value == attr.SET || value == attr.UNSET || value == "input" || value == "auto" { value } else { attr.UNSPECIFIED };
+  if value == attr.SET || value == attr.UNSET || value == "input" || value == "auto" { value } else { attr.UNSPECIFIED }
 }
 
 // The attributes with the blob `hash` in place of the root `.gitattributes`
@@ -956,10 +956,10 @@ function root_attrs(st: State, hash: string): (State, attr.Attrs[]) {
   }
   let got = store.read(st.store, hash);
   let now = State { ...st, store: got.store };
-  return match got.object {
+  match got.object {
     Ok(o) => if o.kind == "blob" { (now, [attr.with_root(st.o.attrs[0], o.body)]) } else { (now, st.o.attrs) },
     Err(_) => (now, st.o.attrs),
-  };
+  }
 }
 
 // The first use of the check of `convert_attrs`, with the index that
@@ -974,7 +974,7 @@ function start_convert(st_in: State, hash: string): State {
     return State { ...st_in, warnings: warnings, fatal: fatal, checks: Checks { ...st_in.checks, convert_ready: true, convert: st_in.o.attrs } };
   }
   let (st, attrs) = root_attrs(st_in, hash);
-  return State { ...st, checks: Checks { ...st.checks, convert_ready: true, convert: attrs } };
+  State { ...st, checks: Checks { ...st.checks, convert_ready: true, convert: attrs } }
 }
 
 // The temporary index of `initialize_attr_index`. A clean `.gitattributes`
@@ -1007,7 +1007,7 @@ function init_attr_index(st_in: State): State {
       }
     }
   }
-  return State { ...encoding_checked(st, ".gitattributes"), checks: Checks { ...st.checks, index_root: root } };
+  State { ...encoding_checked(st, ".gitattributes"), checks: Checks { ...st.checks, index_root: root } }
 }
 
 // `git_path_check_encoding` stops for `working-tree-encoding` with no
@@ -1016,7 +1016,7 @@ function encoding_checked(st: State, path: string): State {
   if st.checks.convert.len() > 0 && attr.value_of(st.checks.convert[0], path, "working-tree-encoding") == attr.SET {
     return State { ...st, fatal: "true/false are no valid working-tree-encodings" };
   }
-  return st;
+  st
 }
 
 // The attributes of the check of `convert_attrs` (with `merge.renormalize`)
@@ -1034,13 +1034,13 @@ function attrs_of(st_in: State, convert: bool): (State, attr.Attrs[]) {
     return (st_in, st_in.checks.merge);
   }
   let (st, attrs) = root_attrs(st_in, st_in.checks.index_root);
-  return (State { ...st, checks: Checks { ...st.checks, merge_ready: true, merge: attrs } }, attrs);
+  (State { ...st, checks: Checks { ...st.checks, merge_ready: true, merge: attrs } }, attrs)
 }
 
 // The reason why the conversion stops: the message of git, else the gap
 // of the port.
 function refusal(st: State): string {
-  return if st.fatal.len() > 0 { st.fatal } else { gap("merge.renormalize") };
+  if st.fatal.len() > 0 { st.fatal } else { gap("merge.renormalize") }
 }
 
 function conversion(st_in: State, path: string): (State, Conversion) {
@@ -1053,7 +1053,7 @@ function conversion(st_in: State, path: string): (State, Conversion) {
     return (st, Unsupported);
   }
   let how = conversion_by(st, attrs, path);
-  return (st, how);
+  (st, how)
 }
 
 function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion {
@@ -1088,7 +1088,7 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
   if st.o.autocrlf {
     return if ident { AutoIdent } else { Auto };
   }
-  return if ident { Ident } else { Unchanged };
+  if ident { Ident } else { Unchanged }
 }
 
 // Line-ending settings used when importing a worktree blob.
@@ -1123,7 +1123,7 @@ pub function clean_eol_config(c: config.Config): Result[CleanEol, string] {
       }
     }
   }
-  return Ok(CleanEol { auto_enabled: enabled, checkout_crlf: if enabled { crlf } else { checkout }, check: check });
+  Ok(CleanEol { auto_enabled: enabled, checkout_crlf: if enabled { crlf } else { checkout }, check: check })
 }
 
 // Hash-object does not load the index before applying its clean conversions.
@@ -1157,7 +1157,7 @@ pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing
       }
     }
   }
-  return (git_form(bytes, Text), change);
+  (git_form(bytes, Text), change)
 }
 
 // Convert one side of Git's checkout/check-in ident round trip. A foreign
@@ -1201,12 +1201,12 @@ function ident_keywords(bytes: u8[], replacement: u8[], checkout: bool): u8[] {
   for k in copied..bytes.len() {
     out = out.append(bytes[k]);
   }
-  return out;
+  out
 }
 
 // Contract expanded ident fields when converting a worktree blob to Git form.
 pub function clean_ident(bytes: u8[]): u8[] {
-  return ident_keywords(bytes, "$Id$".bytes(), false);
+  ident_keywords(bytes, "$Id$".bytes(), false)
 }
 
 // The binary test of `convert_is_binary` in git: a lone CR, a NUL, or
@@ -1237,17 +1237,17 @@ function binary_text(bytes: u8[]): bool {
   if bytes.len() > 0 && bytes[bytes.len() - 1] == 26u8 {
     control -= 1;
   }
-  return printable >> 7 < control;
+  printable >> 7 < control
 }
 
 function has_ident(how: Conversion): bool {
-  return how == Ident || how == TextIdent || how == AutoIdent;
+  how == Ident || how == TextIdent || how == AutoIdent
 }
 
 // The bytes `input` of the blob `oid` with the `$Id$` keywords of the
 // worktree (`ident_to_worktree` of git).
 function worktree_ident(input: u8[], how: Conversion, oid: string): u8[] {
-  return if has_ident(how) { ident_keywords(input, ("$Id: " + oid + " $").bytes(), true) } else { input };
+  if has_ident(how) { ident_keywords(input, ("$Id: " + oid + " $").bytes(), true) } else { input }
 }
 
 // The filter driver of `path`, with its name. A `filter` attribute that
@@ -1260,10 +1260,10 @@ function filter_of(o: Options, attrs: attr.Attrs[], path: string): Option[(strin
   if name == attr.SET || name == attr.UNSET || name == attr.UNSPECIFIED {
     return None;
   }
-  return match o.filters.get(name) {
+  match o.filters.get(name) {
     Some(f) => Some((name, f)),
     None => None,
-  };
+  }
 }
 
 // How the conversion to the worktree of `path` writes the ends of lines
@@ -1293,7 +1293,7 @@ function worktree_crlf(autocrlf_crlf: bool, eol_crlf: bool, attrs: attr.Attrs[],
       return if eol_crlf { ALL_CRLF } else { NO_CRLF };
     }
   }
-  return if autocrlf_crlf { AUTO_CRLF } else { NO_CRLF };
+  if autocrlf_crlf { AUTO_CRLF } else { NO_CRLF }
 }
 
 const NO_CRLF: i32 = 0;
@@ -1328,7 +1328,7 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
     }
     out = out.append(bytes[i]);
   }
-  return out;
+  out
 }
 
 function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: bool): (State, u8[]) {
@@ -1342,13 +1342,13 @@ function convert_encoding(st: State, path: string, encoding: string, bytes: u8[]
     }
     return (State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from UTF-8 to " + encoding + "\n") }, bytes);
   }
-  return match workencoding.to_git(encoding, bytes, path) {
+  match workencoding.to_git(encoding, bytes, path) {
     Ok(out) => (st, out),
     Err(problem) => {
       let hint = if problem.hint == "" { "" } else { "hint: " + problem.hint + "\n" };
       (State { ...st, warnings: st.warnings.append(hint + "error: " + problem.message + "\n") }, bytes)
     },
-  };
+  }
 }
 
 // The bytes of a blob after `renormalize_buffer` of git: the conversion to
@@ -1379,7 +1379,7 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
     return (State { ...st2, fatal: if st2.fatal.len() > 0 { st2.fatal } else { path + ": clean filter '" + name + "' failed" } }, []);
   }
   let (checkin, blob) = convert_encoding(st2, path, encoding, cleaned, false);
-  return (checkin, git_form(blob, how));
+  (checkin, git_form(blob, how))
 }
 
 // The bytes from the filter driver `f` for the request `wanted` (`apply_filter`
@@ -1394,7 +1394,7 @@ function run_driver(st: State, path: string, bytes: u8[], f: Filter, wanted: i32
     return (State { ...st, fatal: gap("a filter process with no repository") }, bytes, false);
   };
   let a = filterproc.apply(r.filters, command, r.top, path, bytes, wanted, "");
-  return (State { ...st, warnings: st.warnings.concat(a.errors), fatal: if a.fatal != "" { a.fatal } else { st.fatal } }, a.bytes, a.ok);
+  (State { ...st, warnings: st.warnings.concat(a.errors), fatal: if a.fatal != "" { a.fatal } else { st.fatal } }, a.bytes, a.ok)
 }
 
 // The bytes from the command `command` of a filter driver with the input
@@ -1404,7 +1404,7 @@ function run_driver(st: State, path: string, bytes: u8[], f: Filter, wanted: i32
 // path.
 function run_filter(st: State, path: string, bytes: u8[], command: Option[string]): (State, u8[], bool) {
   let (data, ok, warnings, fatal) = filter_bytes(st.o.repo, path, bytes, command);
-  return (State { ...st, warnings: st.warnings.concat(warnings), fatal: if fatal != "" { fatal } else { st.fatal } }, data, ok);
+  (State { ...st, warnings: st.warnings.concat(warnings), fatal: if fatal != "" { fatal } else { st.fatal } }, data, ok)
 }
 
 function filter_input(bytes: u8[]): string {
@@ -1418,7 +1418,7 @@ function filter_input(bytes: u8[]): string {
     let _ = remove_file(input.path);
     return "";
   }
-  return input.path;
+  input.path
 }
 
 function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], command: Option[string]): (u8[], bool, string[], string) {
@@ -1479,7 +1479,7 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
   if signal != 0 && signal != 2 && signal != 3 && signal != 13 {
     warnings = warnings.append("error: " + line + " died of signal " + signal.to_string() + "\n");
   }
-  return (bytes, false, warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed), "");
+  (bytes, false, warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed), "")
 }
 
 // Convert a stored blob to the working-tree bytes supplied to a display driver.
@@ -1519,7 +1519,7 @@ pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: s
   let Some(driver) = drivers.get(name) else {
     return Ok(body);
   };
-  return apply_blob_filter(r, path, body, name, driver, false, oid);
+  apply_blob_filter(r, path, body, name, driver, false, oid)
 }
 
 // A missing or failed optional command leaves the original bytes in place.
@@ -1542,7 +1542,7 @@ pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: str
   if !ok && driver.required {
     return Err(path + (if clean { ": clean filter '" + name + "' failed" } else { ": smudge filter " + name + " failed" }));
   }
-  return Ok(result);
+  Ok(result)
 }
 
 // The bytes in the form of git: the ends of lines and the `$Id$`
@@ -1562,7 +1562,7 @@ function git_form(input: u8[], how: Conversion): u8[] {
       out = out.append(bytes[i]);
     }
   }
-  return if ident { clean_ident(out) } else { out };
+  if ident { clean_ident(out) } else { out }
 }
 
 // The merge of the blobs `o`, `a` and `b` for `path`, and the name of its
@@ -1621,16 +1621,16 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
   if text.status == BINARY_CONFLICT {
     st = message(st, path, "warning: Cannot merge binary files: " + path + " (" + l.ours + " vs. " + l.theirs + ")");
   }
-  return (st, text.status, store.hold(st.store, "blob", text.bytes));
+  (st, text.status, store.hold(st.store, "blob", text.bytes))
 }
 
 // A missing path or empty directory cannot contain a Git repository.
 // A .git file can point elsewhere, so preserve it for repository lookup.
 function missing_or_empty_dir(path: string): bool {
-  return match read_dir(path) {
+  match read_dir(path) {
     Ok(names) => names.len() == 0,
     Err(_) => stat(path).is_err(),
-  };
+  }
 }
 
 // Look for .gitmodules in the worktree, index, then HEAD.
@@ -1656,7 +1656,7 @@ function module_config(parent: refs.Repo): config.Config {
       }
     }
   }
-  return config.empty();
+  config.empty()
 }
 
 enum ModuleLookup { AvailableModule(refs.Repo), MissingModule, UnknownModule, ModuleError(string), InvalidModuleDir(string) }
@@ -1718,7 +1718,7 @@ function submodule_at(parent: refs.Repo, path: string): ModuleLookup {
   if let Some(sub) = refs.stored_module(dir) {
     return AvailableModule(sub);
   }
-  return if missing_or_empty_dir(dir) { unavailable } else { UnknownModule };
+  if missing_or_empty_dir(dir) { unavailable } else { UnknownModule }
 }
 
 enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), BadRef(string), Diverged, Resolutions(string[]), Unresolved }
@@ -1795,7 +1795,7 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
       return Unresolved;
     }
   }
-  return if lines.len() == 0 { Diverged } else { Resolutions(lines) };
+  if lines.len() == 0 { Diverged } else { Resolutions(lines) }
 }
 
 // Local alternate databases have already been searched by the object store.
@@ -1809,7 +1809,7 @@ function may_fetch_objects(sub: refs.Repo): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Compare the commits of a checked-out submodule with their base.
@@ -1882,7 +1882,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
   if includes_b {
     return FastForward(a);
   }
-  return if inner { Diverged } else { submodule_resolutions(sub, gba, commits[1], commits[2], patch_headers, abbrev) };
+  if inner { Diverged } else { submodule_resolutions(sub, gba, commits[1], commits[2], patch_headers, abbrev) }
 }
 
 // The merge of the versions `o`, `a` and `b` of one path
@@ -1969,7 +1969,7 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
   if st.depth > 0 {
     return (st, false, o);
   }
-  return (st, false, Version { mode: mode, hash: a.hash });
+  (st, false, Version { mode: mode, hash: a.hash })
 }
 
 // ---- The renames (`detect_and_process_renames` of git) ----
@@ -1978,7 +1978,7 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
 struct Rename { old: string, new: string, side: i32 }
 
 function text_cmp(a: string, b: string): i32 {
-  return name_cmp(a.bytes(), b.bytes());
+  name_cmp(a.bytes(), b.bytes())
 }
 
 // Moves the sides of each renamed file to its new path, and keeps the
@@ -2069,7 +2069,7 @@ function process_renames(st_in: State, renames: Rename[]): State {
     }
     st = with_path(with_path(st, r.old, oldinfo), r.new, newinfo);
   }
-  return st;
+  st
 }
 
 // The paths of one side that the directory renames of the other side
@@ -2113,7 +2113,7 @@ function directory_renames(st_in: State): (State, Map[string, string][]) {
       found = [Map { }, found[1].remove(dir), found[2].remove(dir)];
     }
   }
-  return (st, found);
+  (st, found)
 }
 
 // The nearest directory above `path` that has a new place, or "".
@@ -2122,13 +2122,13 @@ function renamed_dir(path: string, dir_renames: Map[string, string]): string {
   while dir.len() > 0 && !dir_renames.contains(dir) {
     dir = treediff.dir_of(dir);
   }
-  return dir;
+  dir
 }
 
 // The path `path` below the directory `old_dir` in the new place of the
 // directory (`apply_dir_rename` of git).
 function in_new_dir(path: string, old_dir: string, new_dir: string): string {
-  return new_dir + objects.part(path, if new_dir.len() == 0 { old_dir.len() + 1 } else { old_dir.len() }, path.len());
+  new_dir + objects.part(path, if new_dir.len() == 0 { old_dir.len() + 1 } else { old_dir.len() }, path.len())
 }
 
 // The paths of `moves` that the directory renames `dir_renames` of the
@@ -2146,7 +2146,7 @@ function collisions_of(dir_renames: Map[string, string], moves: Rename[]): Map[s
       out = out.insert(new_path, Collision { ...c, sources: cmp.sort_by(c.sources.append(m.new), text_cmp) });
     }
   }
-  return out;
+  out
 }
 
 // The new path of the added or renamed file `m` when the other side
@@ -2186,7 +2186,7 @@ function directory_rename_of(st: State, m: Rename, dir_renames: Map[string, stri
     let now = message(st, new_path, "CONFLICT (implicit dir rename): Cannot map more than one path to " + new_path + "; implicit directory renames tried to put these paths there: " + sources);
     return (now, collisions.insert(new_path, Collision { ...c, reported: true }), "");
   }
-  return (st, collisions, new_path);
+  (st, collisions, new_path)
 }
 
 // Moves the file of one side at `old_path` to `new_path`, in the new
@@ -2238,7 +2238,7 @@ function move_path(st_in: State, old_path: string, new_path: string): State {
   }
   // With `merge.directoryRenames=conflict`, which is each value here but
   // true, the new place is a conflict of the path.
-  return with_path(st, new_path, Info { ...ci, path_conflict: ci.path_conflict || !st.o.dir_moves });
+  with_path(st, new_path, Info { ...ci, path_conflict: ci.path_conflict || !st.o.dir_moves })
 }
 
 // The deleted, the added and the renamed files of each side after the
@@ -2247,7 +2247,7 @@ function move_path(st_in: State, old_path: string, new_path: string): State {
 struct Searched { st: State, queues: treediff.Change[][], detected: bool, limited: bool }
 
 function side_renames_possible(st: State, side: i32): bool {
-  return st.pairs[side].len() > 0 && !st.relevant[side].is_empty();
+  st.pairs[side].len() > 0 && !st.relevant[side].is_empty()
 }
 
 // Finds the renames of each side that has a deleted file that the other
@@ -2278,7 +2278,7 @@ function search_renames(st_in: State): Searched {
     detected = true;
     limited = limited || found.limited;
   }
-  return Searched { st: st, queues: queues, detected: detected, limited: limited };
+  Searched { st: st, queues: queues, detected: detected, limited: limited }
 }
 
 // Keeps each rename and each deleted file of a source that the merge
@@ -2304,7 +2304,7 @@ function keep_renames(st_in: State, queues: treediff.Change[][]): State {
     }
     st = State { ...st, cache: st.cache.with(side, cache) };
   }
-  return st;
+  st
 }
 
 // The added and the renamed files of each side: those of the search, and
@@ -2331,7 +2331,7 @@ function moves_of(st: State, queues: treediff.Change[][]): Rename[][] {
     }
     moves = moves.with(side, list);
   }
-  return moves;
+  moves
 }
 
 // The renames of the two sides, after the move of each added and each
@@ -2363,7 +2363,7 @@ function with_directory_renames(st_in: State, moves: Rename[][]): (State, Rename
       }
     }
   }
-  return (st, renames);
+  (st, renames)
 }
 
 // Finds the renames of each side and applies them. The result is true
@@ -2387,7 +2387,7 @@ function detect_renames(st_in: State): (State, bool) {
     places = places.append(k);
   }
   let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if text_cmp(renames[a].old, renames[b].old) != 0 { text_cmp(renames[a].old, renames[b].old) } else { renames[a].side - renames[b].side });
-  return (process_renames(st, order.map((k: i32): Rename => renames[k])), false);
+  (process_renames(st, order.map((k: i32): Rename => renames[k])), false)
 }
 
 // ---- The result of each path (`process_entries` of git) ----
@@ -2409,7 +2409,7 @@ function path_order(one: string, two: string): i32 {
   if c1 == c2 {
     return if i < one.len() { 1 } else { -1 };
   }
-  return c1 as i32 - c2 as i32;
+  c1 as i32 - c2 as i32
 }
 
 // The order of two entries of one tree: a tree sorts as if `/` ends its
@@ -2423,7 +2423,7 @@ function entry_order(a: string, a_mode: string, b: string, b_mode: string): i32 
   }
   let c1 = if a.len() > n { a[n] } else if a_mode == TREE_MODE { b'/' } else { 0 };
   let c2 = if b.len() > n { b[n] } else if b_mode == TREE_MODE { b'/' } else { 0 };
-  return c1 as i32 - c2 as i32;
+  c1 as i32 - c2 as i32
 }
 
 // Holds the tree of the entries of `d` from `offset`, and gives its name.
@@ -2440,7 +2440,7 @@ function write_tree(s: store.Store, d: Dirs, offset: i32): string {
       body = body.concat(raw);
     }
   }
-  return store.hold(s, "tree", body);
+  store.hold(s, "tree", body)
 }
 
 // Adds the result of `path` to the entries of its directory.
@@ -2449,7 +2449,7 @@ function record(d: Dirs, path: string, info: Info): Dirs {
     return d;
   }
   let name = objects.part(path, if info.dir.len() > 0 { info.dir.len() + 1 } else { 0 }, path.len());
-  return Dirs { ...d, names: d.names.append(name), versions: d.versions.append(info.result) };
+  Dirs { ...d, names: d.names.append(name), versions: d.versions.append(info.result) }
 }
 
 // Writes the tree of the last directory when the next path is not in it
@@ -2472,7 +2472,7 @@ function complete_directory(st: State, d: Dirs, dir: string): (State, Dirs) {
   if top == 0 || out.offset_dirs[top - 1] != dir {
     out = Dirs { ...out, offset_dirs: out.offset_dirs.append(dir), offsets: out.offsets.append(out.names.len()) };
   }
-  return (now, Dirs { ...out, last: dir });
+  (now, Dirs { ...out, last: dir })
 }
 
 // A path with the name of a branch after it that no other path has
@@ -2485,7 +2485,7 @@ function unique_path(st: State, path: string, branch: string): string {
     out = base + "_" + suffix.to_string();
     suffix += 1;
   }
-  return out;
+  out
 }
 
 // The sides of `ci` that are files, with no entry for the others.
@@ -2496,7 +2496,7 @@ function files_only(st: State, ci: Info): Info {
       stages = stages.with(i, no_version(st.store));
     }
   }
-  return Info { ...ci, match_mask: ci.match_mask & (7 ^ ci.dirmask), dirmask: 0, stages: stages };
+  Info { ...ci, match_mask: ci.match_mask & (7 ^ ci.dirmask), dirmask: 0, stages: stages }
 }
 
 // The result of one path that has no result yet (`process_entry` of git).
@@ -2667,13 +2667,13 @@ function process_entries(st_in: State): (State, string) {
   if st.fatal.len() > 0 {
     return (st, "");
   }
-  return (st, write_tree(st.store, d, 0));
+  (st, write_tree(st.store, d, 0))
 }
 
 // ---- The merge of two commits ----
 
 function no_cache(): Cache {
-  return Cache { pairs: Map { }, irrelevant: Map { }, targets: Map { } };
+  Cache { pairs: Map { }, irrelevant: Map { }, targets: Map { } }
 }
 
 // The merge of the trees `base`, `side1` and `side2`: the name of its
@@ -2699,7 +2699,7 @@ function merge_trees(st_in: State, base: string, side1: string, side2: string): 
       break;
     }
   }
-  return process_entries(st);
+  process_entries(st)
 }
 
 // The state of the merge of two commits: the graph of the commits with
@@ -2749,7 +2749,7 @@ function merge_recursive(m_in: Merge, bases_in: string[], given: bool, h1: strin
   let (g4, n2) = walk.node(g3, h2);
   m = Merge { ...m, g: g4, st: State { ...m.st, store: g4.store, ancestor: ancestor } };
   let (st, tree) = merge_trees(m.st, base_tree, n1.tree, n2.tree);
-  return (Merge { ...m, st: st }, tree);
+  (Merge { ...m, st: st }, tree)
 }
 
 // The header lines of one path.
@@ -2772,5 +2772,5 @@ pub function merge_commits(g: walk.Graph, o: Options, bases: string[], h1: strin
   for path in m.st.message_paths {
     messages = messages.append(Messages { path: path, lines: m.st.messages.get_or(path, []) });
   }
-  return Merged { store: m.st.store, tree: tree, messages: messages, warnings: m.st.warnings, output: m.st.output, fatal: m.st.fatal };
+  Merged { store: m.st.store, tree: tree, messages: messages, warnings: m.st.warnings, output: m.st.output, fatal: m.st.fatal }
 }

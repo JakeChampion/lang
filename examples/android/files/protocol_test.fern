@@ -68,36 +68,36 @@ function all(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function holds(fact: bool, otherwise: string): test.TestOutcome {
-  return if fact { test.pass() } else { test.fail(otherwise) };
+  if fact { test.pass() } else { test.fail(otherwise) }
 }
 
 // The test vectors of RFC 1320.
 function test_md4(): test.TestOutcome {
   let empty: u8[] = [];
-  return all([
+  all([
     test.assert_eq(hex.encode(md4.sum(empty)), "31d6cfe0d16ae931b73c59d7e0c089c0"),
     test.assert_eq(hex.encode(md4.sum("abc".bytes())), "a448017aaf21d8525fc10ae87aa6729d"),
     test.assert_eq(hex.encode(md4.sum("12345678901234567890123456789012345678901234567890123456789012345678901234567890".bytes())), "e33b4ddc9c38f2199c3e7b164fcc0536"),
-  ]);
+  ])
 }
 
 // The HMAC-MD5 vector of RFC 2202, and the NTOWFv2 key of MS-NLMP 4.2.4.
 function test_ntlm_keys(): test.TestOutcome {
-  return all([
+  all([
     test.assert_eq(hex.encode(ntlm.hmac_md5("Jefe".bytes(), "what do ya want for nothing?".bytes())), "750c783e6ab0b503eaa86e310a5db738"),
     test.assert_eq(hex.encode(ntlm.v2_key("User", "Domain", "Password")), "0c868a403bfd7a93a3001ef22ef02e3f"),
     test.assert_eq(ntlm.text16(ntlm.utf16("Ünï cödé.txt")), "Ünï cödé.txt"),
-  ]);
+  ])
 }
 
 function test_challenge(): test.TestOutcome {
   let none = ntlm.challenge("not a message".bytes());
   let message = ntlm.negotiate();
-  return all([holds(none.is_none(), "text that is not NTLM gave a challenge"), test.assert_eq(hex.encode(ntlm.part(message, 0, 8)), "4e544c4d53535000")]);
+  all([holds(none.is_none(), "text that is not NTLM gave a challenge"), test.assert_eq(hex.encode(ntlm.part(message, 0, 8)), "4e544c4d53535000")])
 }
 
 // One record of a directory listing: a directory with the name "docs".
@@ -109,7 +109,7 @@ function record(name: string, dir: bool, size: i64, next: i32): u8[] {
   out = ntlm.put64(ntlm.put64(ntlm.put64(ntlm.put64(out, time), time), time), time);
   out = ntlm.put64(ntlm.put64(out, size), size);
   out = ntlm.put32(ntlm.put32(out, if dir { 16i64 } else { 32i64 }), wide.len() as i64);
-  return out.concat(wide);
+  out.concat(wide)
 }
 
 function test_listing(): test.TestOutcome {
@@ -120,13 +120,13 @@ function test_listing(): test.TestOutcome {
   if found.len() != 2 {
     return test.fail("the listing has " + found.len().to_string() + " entries");
   }
-  return all([
+  all([
     test.assert_eq(found[0].name, "docs"),
     holds(found[0].dir, "docs is not a directory"),
     test.assert_eq(found[1].name, "a.txt"),
     test.assert_eq(found[1].size, 1536i64),
     test.assert_eq(store.day_text(found[1].modified), "2026-11-22"),
-  ]);
+  ])
 }
 
 // A string of an RPC message, as a server writes it.
@@ -134,7 +134,7 @@ function wide_text(out: u8[], text: string): u8[] {
   let wide = ntlm.utf16(text).concat(ntlm.zeros(2));
   let count = (wide.len() / 2) as i64;
   let b = ntlm.put32(ntlm.put32(ntlm.put32(out, count), 0i64), count).concat(wide);
-  return b.concat(ntlm.zeros((4 - b.len() % 4) % 4));
+  b.concat(ntlm.zeros((4 - b.len() % 4) % 4))
 }
 
 // A server with no share has its shares at its top. The app does not change
@@ -144,17 +144,17 @@ function test_top_of_server(): test.TestOutcome {
   let media = smb.Server { ...top, share: "media" };
   let at = (s: smb.Server, path: string): string => {
     let (share, below) = smb.located(s, path);
-    return share + "|" + below;
+    share + "|" + below
   };
   let note = "This level holds the shares of the server. Open a share first.";
   let notes = [smb.remove(top, "media", true), smb.remove(media, "", true), smb.make_dir(top, "new"), smb.write(top, "a.txt", 0i64, []), smb.rename(top, "media", "films"), smb.rename(top, "media/a", "a")];
-  return all([
+  all([
     test.assert_eq(at(top, "") + " " + at(top, "/") + " " + at(top, "media") + " " + at(top, "media/a/b"), "| | media| media|a/b"),
     test.assert_eq(at(media, "") + " " + at(media, "a/b") + " " + at(smb.Server { ...top, share: "\\media\\Films" }, "a"), "media| media|a/b media|Films/a"),
     test.assert_eq(notes.filter((r: Result[(), string]): bool => r.err().unwrap_or("") == note).len(), notes.len()),
     test.assert_eq(smb.rename(top, "media/a", "home/a").err().unwrap_or(""), "A server does not rename an item from one share to another."),
     test.assert_eq(store.renames(store.Remote(store.Smb(top)), "media/a", "media") && !store.renames(store.Remote(store.Smb(top)), "media", "home"), true),
-  ]);
+  ])
 }
 
 // The reply to NetrShareEnum with a disk share, a hidden share, the pipe
@@ -171,7 +171,7 @@ function test_shares(): test.TestOutcome {
   stub = wide_text(stub, "Ünï");
   let request = smb.share_request("nas");
   let bind = smb.share_bind();
-  return all([
+  all([
     test.assert_eq(smb.share_names(stub).join(","), "media,Ünï"),
     test.assert_eq(smb.share_names([]).len(), 0),
     // A count that the reply has no room for gives no name.
@@ -180,7 +180,7 @@ function test_shares(): test.TestOutcome {
     test.assert_eq(ntlm.get16(request, 22), 15),
     test.assert_eq(bind.len(), 72),
     test.assert_eq(hex.encode(ntlm.part(bind, 32, 48)), "c84f324b7016d30112785a47bf6ee188"),
-  ]);
+  ])
 }
 
 // A reply has a good signature only with the key, the flag and each byte.
@@ -191,18 +191,18 @@ function test_signature(): test.TestOutcome {
   let msg = ntlm.part(framed, 4, framed.len());
   let changed = msg.with(66, 0u8);
   let plain = smb.sealed(ntlm.zeros(64), "body".bytes(), key);
-  return all([
+  all([
     holds(smb.signed_by(msg, key), "a signed reply did not pass"),
     holds(!smb.signed_by(changed, key), "a changed reply passed"),
     holds(!smb.signed_by(msg, ntlm.zeros(16)), "a reply passed with another key"),
     holds(!smb.signed_by(ntlm.part(plain, 4, plain.len()), key), "a reply with no signature flag passed"),
-  ]);
+  ])
 }
 
 // A read takes what the server and the credits allow, and costs one credit
 // for each 64 KiB.
 function test_request_sizes(): test.TestOutcome {
-  return all([
+  all([
     test.assert_eq(smb.payload(8388608, 8388608, 256), 4194304),
     test.assert_eq(smb.payload(8388608, 1048576, 256), 1048576),
     test.assert_eq(smb.payload(8388608, 8388608, 3), 196608),
@@ -212,7 +212,7 @@ function test_request_sizes(): test.TestOutcome {
     test.assert_eq(smb.charge_of(65536), 1),
     test.assert_eq(smb.charge_of(65537), 2),
     test.assert_eq(smb.charge_of(4194304), 64),
-  ]);
+  ])
 }
 
 // The AES-CMAC vectors of RFC 4493: no message, one block, 40 bytes.
@@ -220,11 +220,11 @@ function test_cmac(): test.TestOutcome {
   let key = hex.decode("2b7e151628aed2a6abf7158809cf4f3c").unwrap_or([]);
   let msg = hex.decode("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411").unwrap_or([]);
   let empty: u8[] = [];
-  return all([
+  all([
     test.assert_eq(hex.encode(smb3.cmac(key, empty)), "bb1d6929e95937287fa37d129b756746"),
     test.assert_eq(hex.encode(smb3.cmac(key, ntlm.part(msg, 0, 16))), "070a16b46b4d4144f79bdd9dd04a287c"),
     test.assert_eq(hex.encode(smb3.cmac(key, msg)), "dfa66747de9ae63030ca32611497c827"),
-  ]);
+  ])
 }
 
 // An encrypted message opens with its key, and not after a change.
@@ -237,14 +237,14 @@ function test_encrypted_message(): test.TestOutcome {
   let back = smb3.open(key, wire);
   let changed = smb3.open(key, wire.with(60, wire[60] ^ 1u8));
   let other = smb3.open(ntlm.zeros(16), wire);
-  return all([
+  all([
     test.assert_eq(wire.len(), 52 + 9),
     test.assert_eq(hex.encode(ntlm.part(wire, 0, 4)), "fd534d42"),
     test.assert_eq(ntlm.get32(wire, 36), 9i64),
     holds(back.is_ok() && back.unwrap_or([]) == "a request".bytes(), "the message did not come back"),
     holds(changed.is_err(), "a changed message opened"),
     holds(other.is_err(), "a message opened with another key"),
-  ]);
+  ])
 }
 
 // The contexts of a negotiation, and the cipher that a reply picks.
@@ -252,7 +252,7 @@ function test_negotiation_contexts(): test.TestOutcome {
   let sent = smb3.contexts(ntlm.zeros(32));
   let reply = ntlm.put16(ntlm.zeros(6), 3).concat(ntlm.zeros(52));
   reply = ntlm.put32(reply, 128i64).concat(sent);
-  return all([
+  all([
     test.assert_eq(sent.len(), 48 + 16 + 16),
     test.assert_eq(ntlm.get16(sent, 0), 1),
     test.assert_eq(ntlm.get16(sent, 48), 2),
@@ -263,7 +263,7 @@ function test_negotiation_contexts(): test.TestOutcome {
     test.assert_eq(smb3.gmac(ntlm.zeros(16), ntlm.zeros(64), true).len(), 16),
     holds(smb3.gmac(ntlm.zeros(16), ntlm.zeros(64), true) != smb3.gmac(ntlm.zeros(16), ntlm.zeros(64), false), "a request and a reply have one GMAC"),
     test.assert_eq(smb3.derived(ntlm.zeros(16), "SMBSigningKey\x00", ntlm.zeros(64)).len(), 16),
-  ]);
+  ])
 }
 
 // A scan finds the one address of its range that listens.
@@ -275,11 +275,11 @@ function test_scan(): test.TestOutcome {
   let found = scan.open_hosts([127u8, 0u8, 0u8, 9u8], 1, 4, port, 300i64);
   let closed = tcp_close(listener);
   let none = scan.open_hosts([127u8, 0u8, 0u8, 9u8], 1, 4, port, 300i64);
-  return all([test.assert_eq(found.join(","), "127.0.0.2"), test.assert_eq(none.len(), 0)]);
+  all([test.assert_eq(found.join(","), "127.0.0.2"), test.assert_eq(none.len(), 0)])
 }
 
 function test_paths(): test.TestOutcome {
-  return all([
+  all([
     test.assert_eq(smb.wire_path("/docs/a b.txt"), "docs\\a b.txt"),
     test.assert_eq(store.join("", "a"), "a"),
     test.assert_eq(store.join("/a/", "b"), "/a/b"),
@@ -288,16 +288,16 @@ function test_paths(): test.TestOutcome {
     test.assert_eq(store.base("/a/b c"), "b c"),
     test.assert_eq(store.free_name(["a.txt", "a (2).txt"], "a.txt"), "a (3).txt"),
     test.assert_eq(store.free_name(["docs"], "docs"), "docs (2)"),
-  ]);
+  ])
 }
 
 function test_types(): test.TestOutcome {
-  return all([
+  all([
     test.assert_eq(open.mime("Holiday.JPG"), "image/jpeg"),
     test.assert_eq(open.mime("/a/b.c/film.mkv"), "video/x-matroska"),
     test.assert_eq(open.mime("notes"), "application/octet-stream"),
     test.assert_eq(open.mime("archive.tar.xyz"), "application/octet-stream"),
-  ]);
+  ])
 }
 
 function test_prefs(): test.TestOutcome {
@@ -308,7 +308,7 @@ function test_prefs(): test.TestOutcome {
   let kept = back.left.map((l: files.Left): string => [l.from, l.dir, l.to, l.into, l.cut.to_string(), l.names.join(","), l.items.map((e: smb.Entry): string => e.name + ":" + e.dir.to_string() + ":" + e.size.to_string()).join(",")].join("|")).unwrap_or("none");
   let unnamed = prefs.decode(prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(files.Left { ...left, names: [] }) })).left.map((l: files.Left): i32 => l.names.len() + l.items.len()).unwrap_or(-1);
   let first = prefs.decode("not a store");
-  return all([
+  all([
     test.assert_eq(back.sort, 2),
     test.assert_eq(back.lock + " " + back.vault, "1:2:aa:bb 1:3:cc:dd"),
     test.assert_eq(back.tags.map((t: files.Mark): string => t.label + ":" + t.server + ":" + t.path).join(" "), "Green::/sdcard/a = b.txt Red:NAS:films/a.mkv"),
@@ -324,16 +324,16 @@ function test_prefs(): test.TestOutcome {
     test.assert_eq(kept, "NAS|films/new = 1||/sdcard/Movies|true|a b (2).mkv,Extras|a b.mkv:false:7000000000,Extras:true:0"),
     test.assert_eq(unnamed, 2),
     holds(first.left.is_none(), "the first preferences have a copy"),
-  ]);
+  ])
 }
 
 // HMAC-SHA1 of RFC 2202 and PBKDF2 of RFC 6070.
 function test_lock_keys(): test.TestOutcome {
-  return all([
+  all([
     test.assert_eq(hex.encode(lock.hmac_sha1("Jefe".bytes(), "what do ya want for nothing?".bytes())), "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79"),
     test.assert_eq(hex.encode(lock.pbkdf2_sha1("password".bytes(), "salt".bytes(), 2, 20)), "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957"),
     test.assert_eq(hex.encode(lock.pbkdf2_sha1("passwordPASSWORDpassword".bytes(), "saltSALTsaltSALTsaltSALTsaltSALTsalt".bytes(), 4096, 25)), "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038"),
-  ]);
+  ])
 }
 
 // An archive of `zip -P` with the old encryption, and archives of
@@ -362,12 +362,12 @@ function unlocked(archive_hex: string, secret: string): string {
       }
     }
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function test_locked_archives(): test.TestOutcome {
   let good = "notes.txt=360:The quick tiny.txt=2:hi";
-  return all([
+  all([
     test.assert_eq(unlocked(OLD_ZIP, "open sesame"), good),
     test.assert_eq(unlocked(AES256_ZIP, "open sesame"), good),
     test.assert_eq(unlocked(AES128_ZIP, "open sesame"), good),
@@ -375,7 +375,7 @@ function test_locked_archives(): test.TestOutcome {
     test.assert_eq(unlocked(AES256_ZIP, ""), lock.NEEDS_PASSWORD),
     test.assert_eq(unlocked(AES256_ZIP, "open sesam"), lock.WRONG_PASSWORD),
     test.assert_eq(unlocked(AES128_ZIP, "Open sesame"), lock.WRONG_PASSWORD),
-  ]);
+  ])
 }
 
 // One changed byte in the data of an AES member fails its sum.
@@ -389,7 +389,7 @@ function test_locked_sum(): test.TestOutcome {
   let Ok(members) = archive.members(src) else {
     return test.fail("no directory");
   };
-  return test.assert_eq(archive.bytes(src, members[0], 65536).is_err() && archive.bytes(src, members[1], 65536).is_ok(), true);
+  test.assert_eq(archive.bytes(src, members[0], 65536).is_err() && archive.bytes(src, members[1], 65536).is_ok(), true)
 }
 
 // The app makes an archive with a password and reads it again. The data
@@ -408,7 +408,7 @@ function test_lock_round_trip(): test.TestOutcome {
   let count = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/out", "pässword").unwrap_or(-1);
   let same = read_file(dir + "/out/in/a.txt").unwrap_or("") == line.repeat(40) && read_file(dir + "/out/in/sub/b.bin").unwrap_or("") == "\x01";
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(wrote, true),
     test.assert_eq(packed, 2),
     test.assert_eq(kinds, "in/:0 in/sub/:0 in/sub/b.bin:2 in/a.txt:2"),
@@ -418,7 +418,7 @@ function test_lock_round_trip(): test.TestOutcome {
     holds(no_folder, "a wrong password made a folder"),
     test.assert_eq(count, 2),
     holds(same, "the files did not come back"),
-  ]);
+  ])
 }
 
 // 7z archives of the folder `in`: notes.txt, empty.txt, the empty folder
@@ -470,7 +470,7 @@ function seven_text(dir: string, name: string, packed: string, secret: string): 
     }
   }
   let hollow = store.list(store.Local, into + "/in/hollow").map((es: smb.Entry[]): i32 => es.len()).unwrap_or(-1);
-  return names + " | " + count.unwrap_or(-1).to_string() + " " + read_file(into + "/in/notes.txt").unwrap_or("").len().to_string() + " " + read_file(into + "/in/sub/tiny.txt").unwrap_or("?") + one + " " + read_file(into + "/in/empty.txt").unwrap_or("?").len().to_string() + hollow.to_string();
+  names + " | " + count.unwrap_or(-1).to_string() + " " + read_file(into + "/in/notes.txt").unwrap_or("").len().to_string() + " " + read_file(into + "/in/sub/tiny.txt").unwrap_or("?") + one + " " + read_file(into + "/in/empty.txt").unwrap_or("?").len().to_string() + hollow.to_string()
 }
 
 function test_seven(): test.TestOutcome {
@@ -489,20 +489,20 @@ function test_seven(): test.TestOutcome {
     seven_text(dir, "text", "6e6f7420377a206174616c6c2c206f6e6c792074657874206f662061206c696e652e", ""),
   ];
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq_array(got, [good, good, good, good, good, good, good, good, good, good]),
     test.assert_eq_array(refused, [names + " | " + lock.NEEDS_PASSWORD, names + " | " + lock.WRONG_PASSWORD, lock.NEEDS_PASSWORD, lock.WRONG_PASSWORD, seven.NOT_SEVEN, seven.NOT_SEVEN]),
-  ]);
+  ])
 }
 
 // No name of an archive puts a file outside the folder of the extraction.
 function test_archive_names(): test.TestOutcome {
-  return all([
+  all([
     test.assert_eq(pack.safe_parts("../../etc/passwd").join("/"), "etc/passwd"),
     test.assert_eq(pack.safe_parts("/abs/./x").join("/"), "abs/x"),
     test.assert_eq(pack.safe_parts("a\\..\\b.txt").join("/"), "a/b.txt"),
     test.assert_eq(pack.safe_parts("..").len(), 0),
-  ]);
+  ])
 }
 
 // The range of a header in a file of 1000 bytes, as text.
@@ -510,11 +510,11 @@ function span(header: string): string {
   if let Some((first, last)) = stream.range_of(header, 1000i64) {
     return first.to_string() + "-" + last.to_string();
   }
-  return "none";
+  "none"
 }
 
 function test_ranges(): test.TestOutcome {
-  return all([
+  all([
     test.assert_eq(span("bytes=0-99"), "0-99"),
     test.assert_eq(span("bytes=500-"), "500-999"),
     test.assert_eq(span("bytes=-10"), "990-999"),
@@ -526,15 +526,15 @@ function test_ranges(): test.TestOutcome {
     test.assert_eq(stream.path_of("abc", "My film (1).mkv"), "/abc/My_film__1_.mkv"),
     test.assert_eq(stream.address(8080, "t", "a.mp3"), "http://127.0.0.1:8080/t/a.mp3"),
     holds(open.plays("a.MKV") && open.plays("b.flac") && !open.plays("c.pdf"), "the wrong files play"),
-  ]);
+  ])
 }
 
 function shown(v: docs.Value): string {
-  return match v {
+  match v {
     docs.Text(text) => text,
     docs.Number(n) => n.to_string(),
     docs.Empty => "-",
-  };
+  }
 }
 
 // The rows that the file picker of the system gets for a server and for
@@ -547,13 +547,13 @@ function test_documents(): test.TestOutcome {
   let one = ["document_id", "_display_name", "mime_type", "last_modified", "_size", "flags"].map((c: string): string => shown(docs.document_value(c, 2, "dir/a b.mkv", file))).join("|");
   let dir = ["mime_type", "last_modified", "_size"].map((c: string): string => shown(docs.document_value(c, 2, "x", folder))).join("|");
   let (at, path) = docs.document_of("2:dir/a:b.mkv").unwrap_or((-1, ""));
-  return all([
+  all([
     test.assert_eq(root, "2|Films|smb://nas/media|2:|9|1|-"),
     test.assert_eq(one, "2:dir/a b.mkv|a b.mkv|video/x-matroska|1000000|77|6"),
     test.assert_eq(dir, docs.DIRECTORY + "|-|-"),
     test.assert_eq(at.to_string() + " " + path, "2 dir/a:b.mkv"),
     holds(docs.document_of("x:1").is_none() && docs.document_of("nothing").is_none() && docs.document_of("-1:a").is_none(), "a bad ID gave a document"),
-  ]);
+  ])
 }
 
 // How the mode `mode` of openDocument writes, as a word.
@@ -564,7 +564,7 @@ function mode_word(mode: string): string {
   let Some(keep) = how else {
     return "read";
   };
-  return if keep { "keep" } else { "empty" };
+  if keep { "keep" } else { "empty" }
 }
 
 // What the picker may do with a document, where a new document goes, how
@@ -573,7 +573,7 @@ function test_document_writes(): test.TestOutcome {
   let modes = ["r", "w", "wt", "rwt", "wa", "rw"].map(mode_word).join(",");
   let u = docs.Upload { saved_dir: "/data/user/0/dev.fern.files/no_backup", server: 3, path: "Films/new film.mkv", copy: "/data/user/0/dev.fern.files/cache/documents/3-new film.mkv" };
   let back = docs.upload_of(docs.upload_text(u)).map((b: docs.Upload): string => b.saved_dir + "|" + b.server.to_string() + "|" + b.path + "|" + b.copy).unwrap_or("none");
-  return all([
+  all([
     test.assert_eq(docs.document_flags("", true), 8i64),
     test.assert_eq(docs.document_flags("Films", true), 12i64),
     test.assert_eq(docs.document_flags("Films/a.mkv", false), 6i64),
@@ -586,28 +586,28 @@ function test_document_writes(): test.TestOutcome {
     holds(docs.write_mode("x").is_err(), "an unknown mode must be an error"),
     test.assert_eq(back, u.saved_dir + "|3|" + u.path + "|" + u.copy),
     holds(docs.upload_of("").is_none() && docs.upload_of("a\nb\nc\nd").is_none() && docs.upload_of("a\n1\nc").is_none(), "a bad record gave an upload"),
-  ]);
+  ])
 }
 
 function test_trash_names(): test.TestOutcome {
   let name = store.trash_name(1795377562000i64, "/storage/emulated/0/Ünï dir", "a~b.txt");
   let (dir, base) = store.trashed(name).unwrap_or(("", ""));
-  return all([
+  all([
     test.assert_eq(dir, "/storage/emulated/0/Ünï dir"),
     test.assert_eq(base, "a~b.txt"),
     holds(!name.contains("/"), "the name of an item of the trash has a slash"),
     holds(store.trashed("plain.txt").is_none() && store.trashed("1~!!~x").is_none(), "a plain name read as an item of the trash"),
-  ]);
+  ])
 }
 
 function test_texts(): test.TestOutcome {
-  return all([
+  all([
     test.assert_eq(store.size_text(5i64), "5 B"),
     test.assert_eq(store.size_text(1536i64), "1.5 KB"),
     test.assert_eq(store.size_text(128849018880i64), "120 GB"),
     test.assert_eq(store.day_text(0i64), ""),
     test.assert_eq(store.day_text(951782400i64), "2000-02-29"),
-  ]);
+  ])
 }
 
 // A copy of a directory in steps of 1 MiB gives the same bytes.
@@ -646,13 +646,13 @@ function test_copy(): test.TestOutcome {
   let copy = read_file_bytes(dir + "/dst/in/big.bin").unwrap_or([]);
   let empty = read_file_bytes(dir + "/dst/in/empty");
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     holds(made && wrote, "the files of the test are not there"),
     test.assert_eq(steps.len(), 3),
     test.assert_eq(copy.len(), big.len()),
     holds(copy == big, "the copy has different bytes"),
     holds(empty.is_ok(), "the copy has no empty file"),
-  ]);
+  ])
 }
 
 // A file that shrinks after planning cannot complete the planned copy.
@@ -671,18 +671,18 @@ function test_short_copy(): test.TestOutcome {
   let retry = store.advance(store.Local, store.Local, step, 0i64);
   let copied = read_file_bytes(dst).unwrap_or([]);
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     holds(wrote && restored, "the test files were not written"),
     holds(first.is_err() && kept == [42u8], "a premature EOF replaced the destination"),
     holds(retry.unwrap_or(-1i64) == 47i64 && copied == data, "the retry lost data"),
-  ]);
+  ])
 }
 
 // The rest of a copy that stopped: the target has one folder with its
 // files and the first part of a large file. The steps start after the
 // bytes that the target has, and the copy ends with the same bytes.
 function kinds(text: string): string {
-  return peek.blocks(text).map((b: peek.Block): string => b.kind.to_string() + ":" + b.text).join("|");
+  peek.blocks(text).map((b: peek.Block): string => b.kind.to_string() + ":" + b.text).join("|")
 }
 
 // The table of the bytes of a file, the blocks of a Markdown document,
@@ -690,7 +690,7 @@ function kinds(text: string): string {
 function test_peek(): test.TestOutcome {
   let lines = peek.table([0u8, 72u8, 105u8, 255u8, 32u8, 126u8, 127u8, 10u8, 97u8]);
   let long = peek.table("a".repeat(peek.MOST_BYTES + 100).bytes());
-  return all([
+  all([
     test.assert_eq(lines.len(), 2),
     test.assert_eq(lines[0].at + " " + lines[0].cells.join(" ") + " " + lines[0].ascii, "000000 00 48 69 ff 20 7e 7f 0a .Hi. ~.."),
     test.assert_eq(lines[1].at + " " + lines[1].cells.join(" ") + " " + lines[1].ascii, "000008 61 a"),
@@ -701,11 +701,11 @@ function test_peek(): test.TestOutcome {
     test.assert_eq(peek.bare("Größe **größer**"), "Größe größer"),
     test.assert_eq(peek.is_markdown("READ.MD") && peek.is_markdown("a.markdown") && !peek.is_markdown("md"), true),
     test.assert_eq(peek.count("aXbXc", "X") * 10 + peek.count("abc", ""), 20),
-  ]);
+  ])
 }
 
 function file(name: string, size: i64): smb.Entry {
-  return smb.Entry { name: name, dir: false, size: size, modified: 0i64 };
+  smb.Entry { name: name, dir: false, size: size, modified: 0i64 }
 }
 
 // Two lists of files part into the files of one list only and the files
@@ -714,20 +714,20 @@ function test_compare_sides(): test.TestOutcome {
   let found = compare.sides([file("b", 1i64), file("a/x", 2i64), file("d", 3i64)], [file("c", 4i64), file("b", 5i64), file("a/x", 2i64)]);
   let both = found.both.map((p: compare.Pair): string => p.left.name + ":" + p.left.size.to_string() + ":" + p.right.size.to_string()).join(",");
   let none = compare.sides([], []);
-  return all([
+  all([
     test.assert_eq(found.left.map((e: smb.Entry): string => e.name).join(","), "d"),
     test.assert_eq(found.right.map((e: smb.Entry): string => e.name).join(","), "c"),
     test.assert_eq(both, "a/x:2:2,b:1:5"),
     test.assert_eq(none.left.len() + none.right.len() + none.both.len(), 0),
-  ]);
+  ])
 }
 
 function aged(name: string, size: i64, at: i64): smb.Entry {
-  return smb.Entry { name: name, dir: false, size: size, modified: at };
+  smb.Entry { name: name, dir: false, size: size, modified: at }
 }
 
 function step_text(steps: store.Step[]): string {
-  return steps.map((t: store.Step): string => (if t.dir { "dir " } else { "" }) + t.from + ">" + t.to).join(" ");
+  steps.map((t: store.Step): string => (if t.dir { "dir " } else { "" }) + t.from + ">" + t.to).join(" ")
 }
 
 // A sync gives each folder the files that it does not have. To one side
@@ -738,7 +738,7 @@ function test_sync_plan(): test.TestOutcome {
   let right = usage.Tree { files: [aged("a", 1i64, 20i64), aged("grown", 8i64, 50i64), aged("edited", 4i64, 20i64), aged("kept", 4i64, 99i64), aged("old/only", 5i64, 1i64), aged("far/away", 6i64, 1i64)], dirs: ["old", "far"], whole: false };
   let one = sync.plan(left, "L", right, "R", false);
   let two = sync.plan(left, "L", right, "R", true);
-  return all([
+  all([
     test.assert_eq(step_text(one.there), "dir L/new>R/new L/new/c>R/new/c dir L/new/deep>R/new/deep L/new/deep/b>R/new/deep/b L/edited>R/edited L/grown>R/grown"),
     test.assert_eq(one.back.len() * 10 + one.same, 2),
     test.assert_eq(one.whole, false),
@@ -746,11 +746,11 @@ function test_sync_plan(): test.TestOutcome {
     test.assert_eq(step_text(two.back), "dir R/far>L/far R/far/away>L/far/away R/old/only>L/old/only R/grown>L/grown"),
     test.assert_eq(two.same, 3),
     test.assert_eq(sync.bytes(two.back), 19i64),
-  ]);
+  ])
 }
 
 function code_sum(text: string, mask: i32): string {
-  return hex.encode(crypto.sha256(qr.rows(qr.build(text.bytes(), qr.version_for(text.len()), mask)).join("/").bytes()));
+  hex.encode(crypto.sha256(qr.rows(qr.build(text.bytes(), qr.version_for(text.len()), mask)).join("/").bytes()))
 }
 
 // A QR code has the modules that a reference encoder gives for the same
@@ -759,7 +759,7 @@ function test_qr(): test.TestOutcome {
   let hello = qr.rows(qr.build("HELLO".bytes(), 1, 3)).join("/");
   let best = qr.encode("HELLO").map((c: qr.Code): i32 => c.size).unwrap_or(0);
   let link = stream.link([192u8, 168u8, 100u8, 200u8], 59999, "0123456789abcdef", "A very long name of a holiday film (2024) final.mkv");
-  return all([
+  all([
     test.assert_eq(hello, "#######.#.###.#######/#.....#...##..#.....#/#.###.#.##.#..#.###.#/#.###.#.##..#.#.###.#/#.###.#.#..#..#.###.#/#.....#..####.#.....#/#######.#.#.#.#######/...........##......../####..#.######..###.#/##.#.#.##..####..##../..#.###....#.......##/##.#.#..##.#..####.#./#..####.#...#..#..#.#/........#..#..#...#.#/#######....##..#...../#.....#..##....#####./#.###.#...#.######.##/#.###.#.##.#..#.####./#.###.#.#...#.##..#../#.....#.#....#.##...#/#######.##...#.#....."),
     test.assert_eq(code_sum("http://192.168.1.23:38211/0123456789abcdef0123456789abcdef/photo.jpg", 5), "b0489ba7c83cd90cdc6a5e32d9223832afcc50816b9ed46c18e6edba401036fd"),
     test.assert_eq(code_sum("a".repeat(106), 7), "e76b77202c2034980158c599f9c69f8d6a2ff3389317b5a07bcd5df35afb5ce5"),
@@ -768,7 +768,7 @@ function test_qr(): test.TestOutcome {
     holds(qr.encode("a".repeat(107)).is_none(), "a text of 107 bytes must have no code"),
     test.assert_eq(link, "http://192.168.100.200:59999/0123456789abcdef/ay_film__2024__final.mkv"),
     holds(qr.encode(link).is_some(), "the longest link must have a code"),
-  ]);
+  ])
 }
 
 // A server that sends its whole text for each request, with no ranges.
@@ -777,19 +777,19 @@ function whole_server(port: i32, body: string): string {
     if req.path == "/stop" {
       let sent = signal.raise(signal.SIGTERM);
     }
-    return if req.path == "/gone" { http.text(404, "no") } else { http.text(200, body) };
+    if req.path == "/gone" { http.text(404, "no") } else { http.text(200, body) }
   };
-  return match serve.run(port, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler) {
+  match serve.run(port, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler) {
     Ok(_) => "",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function part_text(got: Result[smb.Part, string]): string {
-  return match got {
+  match got {
     Ok(part) => utf8.from_bytes_lossy(part.data) + ":" + part.size.to_string(),
     Err(e) => e,
-  };
+  }
 }
 
 // The name of the file of an address, and a download from a server that
@@ -804,19 +804,19 @@ function test_folder_server(): test.TestOutcome {
   let made = create_dir_all(top + "/sub").is_ok() && write_file(dir + "/secret.txt", "secret").is_ok() && write_file(top + "/in.txt", "inside").is_ok();
   let ask = (method: string, path: string, takes: bool): string => {
     let reply = stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("X-At", "0").with_text("new"));
-    return reply.status.to_string();
+    reply.status.to_string()
   };
   let reads = ask("GET", "/tok/in.txt", false) + " " + ask("GET", "/tok/../secret.txt", false) + " " + ask("GET", "/tok/sub/../../secret.txt", false) + " " + ask("GET", "/tok/sub/%2e%2e/%2e%2e/secret.txt", false) + " " + ask("GET", "/other/in.txt", false);
   let writes = ask("PUT", "/tok/sub/%2e%2e/%2e%2e/up.txt", true) + " " + ask("PUT", "/tok/../up.txt", true) + " " + ask("PUT", "/tok/sub%5c..%5cup.txt", true) + " " + ask("PUT", "/tok/sub/", true) + " " + ask("PUT", "/tok/sub/ok.txt", false) + " " + ask("PUT", "/tok/sub/ok.txt", true) + " " + ask("PUT", "/tok/sub/ok.txt", true);
   let kept = read_file(top + "/sub/ok.txt").unwrap_or("") + " " + stat(dir + "/up.txt").is_err().to_string() + " " + read_file(dir + "/secret.txt").unwrap_or("");
   let form = stream.page("", [], true).contains("type=\"file\"") && !stream.page("", [], false).contains("<script");
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(made && form, true),
     test.assert_eq(reads, "200 404 404 404 404"),
     test.assert_eq(writes, "404 404 404 400 403 201 409"),
     test.assert_eq(kept, "new true secret"),
-  ]);
+  ])
 }
 
 // A WebDAV client reads the folder that the phone serves: the list of
@@ -836,7 +836,7 @@ function test_folder_server_dav(): test.TestOutcome {
   let codes = [ask("OPTIONS", "/tok/", "", false).status, root.status, ask("PROPFIND", "/tok/none", "0", false).status, ask("PROPFIND", "/tok/../", "1", false).status, ask("MKCOL", "/tok/new", "", false).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/none/new", "", true).status, ask("DELETE", "/tok/a%20%26%20b.txt", "", true).status, ask("MOVE", "/tok/a%20%26%20b.txt", "", true).status].map((c: i32): string => c.to_string()).join(" ");
   let kept = stat(top + "/new").map((st: FileStat): bool => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(made, true),
     test.assert_eq(listed.len() == 2 && listed.contains("a & b.txt:6") && listed.contains("sub dir/"), true),
     test.assert_eq(below, "deep.txt"),
@@ -844,7 +844,7 @@ function test_folder_server_dav(): test.TestOutcome {
     test.assert_eq(file.body_text().unwrap_or("").contains("<d:getcontentlength>6</d:getcontentlength>"), true),
     test.assert_eq(codes, "200 207 404 404 403 201 405 409 405 405"),
     test.assert_eq(kept, true),
-  ]);
+  ])
 }
 
 // The XDR values and the RPC messages of the NFS client (RFC 4506,
@@ -871,7 +871,7 @@ function test_nfs(): test.TestOutcome {
     store.Nfs(x) => x.host + " " + x.port.to_string() + " " + x.export + " " + x.uid.to_string() + " " + x.gid.to_string() + " " + back[0].name == "nas.local 111 /volume1/files 1026 1026 Files",
     _ => false,
   };
-  return all([
+  all([
     test.assert_eq(hex.encode(packed), "01020304" + "0102030405060708" + "00000005" + "68656c6c6f000000"),
     test.assert_eq(first.to_string() + " " + (second == 0x0102030405060708i64).to_string() + " " + utf8.from_bytes_lossy(text) + " " + d.bad.to_string() + " " + c.bad.to_string() + " " + e.bad.to_string(), "16909060 true hello true false true"),
     test.assert_eq(hex.encode(call), head + cred + "00000000" + "00000000" + "09090909"),
@@ -879,7 +879,7 @@ function test_nfs(): test.TestOutcome {
     test.assert_eq(other + " | " + denied, "The server sent an answer that is not for this call. | The server refused the credentials of this phone."),
     test.assert_eq(nfs.status_text(2i64) + " " + nfs.status_text(999i64), "The server has no such file or folder. The server answered the error 999."),
     test.assert_eq(same && store.link_text(store.Nfs(server)) == "nfs://nas.local/volume1/files", true),
-  ]);
+  ])
 }
 
 function test_web(): test.TestOutcome {
@@ -898,13 +898,13 @@ function test_web(): test.TestOutcome {
   let gone = part_text(web.read(at + "/gone", 0i64, 4));
   let stopped = part_text(web.read(at + "/stop", 0i64, 1));
   let ended = server.join();
-  return all([
+  all([
     test.assert_eq(first + " " + rest, "0123:10 4567:10 89:10 :10"),
     test.assert_eq(gone, "The address has no such file."),
     test.assert_eq(ended, ""),
     test.assert_eq([web.name_of("https://example.com/a/b/Film%201.mkv?x=1#top"), web.name_of("https://example.com/"), web.name_of("https://example.com"), web.name_of("http://h/a:b\\c"), web.name_of("http://h/..")].join("|"), "Film_201.mkv|download|download|a_b_c|download"),
     holds(web.valid("https://example.com/a") && web.valid("http://10.0.0.2:8080/x") && !web.valid("ftp://example.com/a") && !web.valid("https:///a") && !web.valid("http://a b/c") && !web.valid("https://"), "the check of an address is wrong"),
-  ]);
+  ])
 }
 
 // Makes the archive `to` from the files of `parts`: each has a path in
@@ -920,14 +920,14 @@ function packed_as(dir: string, to: string, parts: (string, string)[]): bool {
     }
   }
   let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: read_dir(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
-  return pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok();
+  pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok()
 }
 
 function part_of(got: Result[doc.Part, string]): string {
-  return match got {
+  match got {
     Ok(part) => part.parts.to_string() + ":" + part.text,
     Err(e) => e,
-  };
+  }
 }
 
 // The text of a Word file, a presentation, an OpenDocument text, a
@@ -948,7 +948,7 @@ function test_office(): test.TestOutcome {
   let talk = part_of(doc.read(store.Local, dir + "/talk.pptx", 0));
   let letter = part_of(doc.read(store.Local, dir + "/letter.docx", 0)).take(8) + " / " + part_of(doc.read(store.Local, dir + "/empty.docx", 0));
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(doc.word(word), "# Plan\n\nFish & chips éA\tx\n\n- one"),
     test.assert_eq(doc.slide(slide), "Title\n\na < b\nc"),
     test.assert_eq(doc.open_text(open), "## Head\n\nOne two three\tx\n\n- item"),
@@ -964,7 +964,7 @@ function test_office(): test.TestOutcome {
     test.assert_eq(talk, "1:## Slide 1\n\nTitle\n\na < b\nc\n\n## Slide 2\n\ntwo"),
     test.assert_eq(letter, "1:# Plan / The document has no file word/document.xml."),
     holds(doc.reads("A.DOCX") && doc.reads("b.epub") && !doc.reads("c.doc") && !doc.reads("docx"), "the names of documents are wrong"),
-  ]);
+  ])
 }
 
 // The pages of a comic come in the order of their numbers.
@@ -978,13 +978,13 @@ function test_comic(): test.TestOutcome {
   let read = [text(0), text(1), text(2), text(3)].join(" ");
   let none = comic.read(store.Local, dir + "/none.cbz", 0, 1024).err().unwrap_or("");
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(made, true),
     test.assert_eq(read, "one:3 two:3 ten:3 The comic has no such page."),
     test.assert_eq(none, "The comic has no pages."),
     test.assert_eq([comic.natural("a2", "a10"), comic.natural("a10", "a2"), comic.natural("A1", "a1"), comic.natural("a", "ab"), comic.natural("b1", "a2"), comic.natural("p01", "p1")].map((n: i32): string => n.to_string()).join(","), "-1,1,0,-1,1,0"),
     holds(comic.reads("x.CBZ") && !comic.reads("x.cbr"), "the names of comics are wrong"),
-  ]);
+  ])
 }
 
 // The boxes of a map fill their box, do not cover one another, and have
@@ -1005,7 +1005,7 @@ function test_map_tiles(): test.TestOutcome {
       }
     }
   }
-  return all([
+  all([
     test.assert_eq(text(made), "0@10,20+100x100 1@110,20+70x57 2@110,77+70x43 3@180,20+30x66 4@180,86+30x34"),
     test.assert_eq(area, 20000),
     holds(apart, "two boxes of the map cover one another"),
@@ -1013,7 +1013,7 @@ function test_map_tiles(): test.TestOutcome {
     test.assert_eq(text(usage.tiles([3i64, 1i64], 0, 0, 40, 80)), "0@0,0+40x60 1@0,60+40x20"),
     test.assert_eq(usage.tiles([], 0, 0, 10, 10).len() + usage.tiles([0i64, 0i64], 0, 0, 10, 10).len() + usage.tiles([5i64, 5i64], 0, 0, 0, 10).len(), 0),
     test.assert_eq(usage.tops([smb.Entry { name: "a/b/c", dir: false, size: 5i64, modified: 0i64 }, smb.Entry { name: "z", dir: false, size: 9i64, modified: 0i64 }, smb.Entry { name: "a/d", dir: false, size: 6i64, modified: 0i64 }, smb.Entry { name: "b", dir: false, size: 9i64, modified: 0i64 }]).map((s: usage.Share): string => s.kind + ":" + s.bytes.to_string() + ":" + s.count.to_string()).join(" "), "a/:11:2 b:9:1 z:9:1"),
-  ]);
+  ])
 }
 
 // A picture of 3 by 2 pixels, where the red of each pixel is its number.
@@ -1022,7 +1022,7 @@ function numbered_pixels(): retouch.Pixels {
   for i in 0..6 {
     rgba = rgba.concat([i as u8, 0u8, 0u8, 255u8]);
   }
-  return retouch.Pixels { width: 3, height: 2, rgba: rgba };
+  retouch.Pixels { width: 3, height: 2, rgba: rgba }
 }
 
 // The numbers of the pixels of `p` with the size of the picture.
@@ -1031,7 +1031,7 @@ function reds(p: retouch.Pixels): string {
   for i in 0..p.width * p.height {
     out += p.rgba[i * 4].to_string();
   }
-  return out;
+  out
 }
 
 // The changes to a picture, and a changed copy of a PNG file and of a
@@ -1061,7 +1061,7 @@ function test_retouch(): test.TestOutcome {
   let large = retouch.save(store.Local, dir, "a.png", [retouch.Right], 10).err().unwrap_or("");
   let removed = remove_dir_all(dir);
   let up = (value: i32): string => reds(retouch.apply_all(p, retouch.upright(value)));
-  return all([
+  all([
     test.assert_eq(reds(p), "3x2:012345"),
     test.assert_eq(reds(retouch.apply(p, retouch.Right)), "2x3:304152"),
     test.assert_eq(reds(retouch.apply(p, retouch.Left)), "2x3:251403"),
@@ -1075,7 +1075,7 @@ function test_retouch(): test.TestOutcome {
     holds(bad.starts_with("The app cannot read this picture") && large == "The picture is too large to change.", "a bad picture gave: " + bad + " / " + large),
     holds(retouch.takes("a.JPEG") && retouch.takes("b.png") && !retouch.takes("c.gif") && !retouch.takes("d.webp"), "the names of pictures that change are wrong"),
     test.assert_eq(retouch.copy_name(["a edited.jpg"], "a.jpg") + "|" + retouch.copy_name([], "noend"), "a edited (2).jpg|noend edited"),
-  ]);
+  ])
 }
 
 // The app keeps a key of its password, and opens only for that password.
@@ -1083,7 +1083,7 @@ function test_guard(): test.TestOutcome {
   let salt = [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8];
   let kept = guard.sealed("pässword 1", salt);
   let other = guard.sealed("pässword 1", [9u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8]);
-  return all([
+  all([
     holds(kept.starts_with("1:200000:0102030405060708:") && kept.len() == 26 + 64 && !kept.contains("ssword"), "the kept text is wrong: " + kept),
     holds(kept != other, "two salts gave one key"),
     holds(guard.opens(kept, "pässword 1"), "the password did not open"),
@@ -1091,7 +1091,7 @@ function test_guard(): test.TestOutcome {
     holds(!guard.opens("", "") && !guard.opens("1:0:00:" + "0".repeat(64), "") && !guard.opens("2:1:00:" + "0".repeat(64), "") && !guard.opens("1:1:zz:" + "0".repeat(64), ""), "a bad kept text opened"),
     // PBKDF2 with HMAC-SHA256, from RFC 7914 section 11.
     test.assert_eq(guard.opens("1:1:73616c74:55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc", "passwd") && !guard.opens("1:2:73616c74:55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc", "passwd"), true),
-  ]);
+  ])
 }
 
 // The certificate that signed an APK, from the signing block of the file.
@@ -1115,13 +1115,13 @@ function test_apk_signer(): test.TestOutcome {
   let files_in = unpack.list(store.Local, dir + "/v2.apk", "").map((ms: archive.Member[]): i32 => ms.len()).unwrap_or(-1);
   let removed = remove_dir_all(dir);
   let none = "The file has no signature of scheme v2 or v3.";
-  return all([
+  all([
     test.assert_eq(wrote && made, true),
     test.assert_eq(found.join("|"), [sum, hex.encode(crypto.sha256(other)), none, none].join("|")),
     test.assert_eq(info, "dev.fern.sample " + sum),
     test.assert_eq(files_in, 2),
     holds(apkinfo.signer_of([]).is_none() && apkinfo.signer_of(v2.take(v2.len() - 3)).is_none() && apkinfo.signer_of([255u8, 255u8, 255u8, 255u8, 0u8, 0u8, 0u8, 0u8, 26u8, 135u8, 9u8, 113u8]).is_none(), "a cut block gave a signer"),
-  ]);
+  ])
 }
 
 // The trash drops an item 30 days after its delete, and no other file.
@@ -1139,12 +1139,12 @@ function test_trash_sweep(): test.TestOutcome {
   let left = read_dir(trash).unwrap_or([]);
   let none = store.sweep(top + "/absent", now).unwrap_or(-1);
   let removed = remove_dir_all(top);
-  return all([
+  all([
     test.assert_eq(made, true),
     test.assert_eq(count, 2),
     test.assert_eq(left.len() == 2 && left.contains(young) && left.contains("1~not ours"), true),
     test.assert_eq(none, 0),
-  ]);
+  ])
 }
 
 function test_plan_rest(): test.TestOutcome {
@@ -1193,22 +1193,22 @@ function test_plan_rest(): test.TestOutcome {
   // A target that has each item needs no step.
   let none = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst").map((r: (store.Step[], i64)): i32 => r.0.len()).unwrap_or(-1);
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     holds(made && wrote, "the test files were not written"),
     test.assert_eq(planned, "film.bin last.txt zoo/ zoo/c.txt"),
     test.assert_eq(offset, store.STEP as i64),
     test.assert_eq(failed, ""),
     holds(same, "the copy did not end with the same bytes"),
     test.assert_eq(none, 0),
-  ]);
+  ])
 }
 
 // The smb.Server of a saved server, or an empty one for each other kind.
 function smb_of(s: files.Saved): smb.Server {
-  return match s.link {
+  match s.link {
     store.Smb(x) => x,
     _ => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
-  };
+  }
 }
 
 // The three signatures that the S3 reference of Amazon gives for its
@@ -1220,7 +1220,7 @@ function test_s3_signature(): test.TestOutcome {
   let at = s3.stamp(1369353600i64);
   let usual = [("host", host), ("x-amz-content-sha256", empty), ("x-amz-date", at)];
   let ranged = [("host", host), ("range", "bytes=0-9"), ("x-amz-content-sha256", empty), ("x-amz-date", at)];
-  return all([
+  all([
     test.assert_eq(at, "20130524T000000Z"),
     test.assert_eq(s3.stamp(1798242301i64), "20261225T234501Z"),
     test.assert_eq(s3.signature(secret, "us-east-1", at, "GET", "/test.txt", "", ranged, empty), "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"),
@@ -1228,7 +1228,7 @@ function test_s3_signature(): test.TestOutcome {
     test.assert_eq(s3.signature(secret, "us-east-1", at, "GET", "/", "max-keys=2&prefix=J", usual, empty), "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"),
     test.assert_eq(s3.encoded("a b/Ünï+(1)&50%~_-.txt", true), "a%20b/%C3%9Cn%C3%AF%2B%281%29%2650%25~_-.txt"),
     test.assert_eq(s3.encoded("a/b", false), "a%2Fb"),
-  ]);
+  ])
 }
 
 // A list of a bucket: the folders, the files, and the key of the folder
@@ -1236,7 +1236,7 @@ function test_s3_signature(): test.TestOutcome {
 function test_s3_list(): test.TestOutcome {
   let xml = "<?xml version=\"1.0\"?><ListBucketResult><Name>b</Name><Prefix>films/</Prefix><IsTruncated>false</IsTruncated>" + "<Contents><Key>films/</Key><LastModified>2026-01-02T03:04:05.000Z</LastModified><Size>0</Size></Contents>" + "<Contents><Key>films/a &amp; b.mkv</Key><LastModified>2026-01-02T03:04:05.000Z</LastModified><ETag>&quot;x&quot;</ETag><Size>7000000000</Size></Contents>" + "<Contents><Key>other/c.txt</Key><Size>1</Size></Contents>" + "<CommonPrefixes><Prefix>films/2025/</Prefix></CommonPrefixes></ListBucketResult>";
   let got = s3.entries(xml, "films/").map((e: smb.Entry): string => e.name + "|" + e.dir.to_string() + "|" + e.size.to_string() + "|" + e.modified.to_string()).join(" ; ");
-  return test.assert_eq(got, "2025|true|0|0 ; a & b.mkv|false|7000000000|1767323045");
+  test.assert_eq(got, "2025|true|0|0 ; a & b.mkv|false|7000000000|1767323045")
 }
 
 // A bucket comes back from the vault with each of its values. A bucket
@@ -1248,7 +1248,7 @@ function test_vault_bucket(): test.TestOutcome {
     store.S3(x) => saved.name + "|" + x.url + "|" + x.region + "|" + x.bucket + "|" + x.key + "|" + x.secret,
     _ => "other",
   }).join(" ; ");
-  return test.assert_eq(got, "My films|https://s3.example|eu-west-2|films|AKIA=1|a/b+c=\n");
+  test.assert_eq(got, "My films|https://s3.example|eu-west-2|films|AKIA=1|a/b+c=\n")
 }
 
 function test_vault(): test.TestOutcome {
@@ -1271,7 +1271,7 @@ function test_vault(): test.TestOutcome {
   };
   // A server that an older Fern Files saved has no kind and is SMB.
   let old = vault.decode(kv.empty("").set("count", "1").set("0.name", base64.encode("NAS".bytes())).set("0.host", base64.encode("nas".bytes())).set("0.share", base64.encode("media".bytes())).set("0.port", "445").encode());
-  return all([
+  all([
     test.assert_eq(back[0].name, "Films = here"),
     test.assert_eq(smb_of(back[0]).password, "p=1\n\"é#"),
     test.assert_eq(smb_of(back[0]).port, 4450),
@@ -1280,14 +1280,14 @@ function test_vault(): test.TestOutcome {
     test.assert_eq(old.len() == 1 && smb_of(old[0]).share == "media" && smb_of(old[0]).port == 445, true),
     test.assert_eq(vault.decode("not a store").len(), 0),
     test.assert_eq(hosts, "Shell|nas.local|2222|jo|x y|/srv|0b|1f ; Old|ftp.example|21|||pub|true|0c"),
-  ]);
+  ])
 }
 
 function entry_text(e: Option[smb.Entry]): string {
-  return match e {
+  match e {
     Some(x) => x.name + "|" + x.dir.to_string() + "|" + x.size.to_string() + "|" + x.modified.to_string(),
     None => "none",
-  };
+  }
 }
 
 // The lines of the two kinds of FTP list, the reply that gives the port
@@ -1296,7 +1296,7 @@ function test_ftp_text(): test.TestOutcome {
   // 2024-07-01 00:00:00 UTC.
   let now = 1719792000i64;
   let server = ftp.Server { host: "h", port: 21, user: "", password: "", root: "", secure: false, pin: "" };
-  return all([
+  all([
     test.assert_eq(entry_text(ftp.fact_entry("type=file;size=5;modify=20240131235959; a name.txt")), "a name.txt|false|5|1706745599"),
     test.assert_eq(entry_text(ftp.fact_entry("Type=dir;Modify=19700101000001;UNIX.mode=0755; films")), "films|true|0|1"),
     test.assert_eq(entry_text(ftp.fact_entry("type=cdir;modify=20240131235959; .")) + " " + entry_text(ftp.fact_entry("type=pdir; ..")), "none none"),
@@ -1311,14 +1311,14 @@ function test_ftp_text(): test.TestOutcome {
     test.assert_eq(ftp.data_port(500, "Unknown command 12345."), 0),
     test.assert_eq(ftp.full(server, "") + " " + ftp.full(server, "a/b/") + " " + ftp.full(ftp.Server { ...server, root: "/" }, "a") + " " + ftp.full(ftp.Server { ...server, root: "/srv/" }, "/a"), ". a/b /a /srv/a"),
     test.assert_eq(ftp.refusal(530, "no") + " " + ftp.refusal(500, "What?"), "The user name or the password is wrong. The server refused: 500 What?"),
-  ]);
+  ])
 }
 
 function names_text(r: Result[string[], string]): string {
-  return match r {
+  match r {
     Ok(names) => names.join("|"),
     Err(why) => "no: " + why,
-  };
+  }
 }
 
 // The video shows on the window between the bar and the controls.
@@ -1346,23 +1346,23 @@ function test_zoom(): test.TestOutcome {
   let (g, short) = zoom.touched(f, []);
   let img = draw.Image { width: 4, height: 2, pixels: [1u8, 0u8, 0u8, 255u8, 2u8, 0u8, 0u8, 255u8, 3u8, 0u8, 0u8, 255u8, 4u8, 0u8, 0u8, 255u8, 5u8, 0u8, 0u8, 255u8, 6u8, 0u8, 0u8, 255u8, 7u8, 0u8, 0u8, 255u8, 8u8, 0u8, 0u8, 255u8] };
   let right = zoom.part(img, zoom.View { zoom: 2.0, x: 0.75, y: 0.25, last: [], drag: 0.0 }, 2, 1);
-  return all([
+  all([
     test.assert_eq(near(wide.zoom) + " " + near(most.zoom) + " " + near(lifted.zoom), "2 8 2"),
     test.assert_eq(near(moved.x) + " " + near(edge.x) + " " + near(off.zoom), "0.3 0.75 2"),
     test.assert_eq([s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11].map((n: i32): string => n.to_string()).join(""), "000000000000"),
     test.assert_eq(next.to_string() + " " + before.to_string() + " " + short.to_string(), "1 -1 0"),
     test.assert_eq(right.width.to_string() + "x" + right.height.to_string() + " " + right.pixels[0].to_string() + " " + right.pixels[4].to_string(), "2x1 3 4"),
     test.assert_eq(zoom.key(wide) != zoom.key(moved), true),
-  ]);
+  ])
 }
 
 function test_video_stage(): test.TestOutcome {
   let part = video.stage(1080, 2400, 300, 500);
   let none = video.stage(1080, 600, 300, 500);
-  return all([
+  all([
     test.assert_eq([part.x, part.y, part.w, part.h].map((n: i32): string => n.to_string()).join(" "), "0 300 1080 1600"),
     test.assert_eq(none.h, 0),
-  ]);
+  ])
 }
 
 // The image of a PDF page keeps the shape of the page and has a limit
@@ -1370,11 +1370,11 @@ function test_video_stage(): test.TestOutcome {
 function test_pdf_fit(): test.TestOutcome {
   let (w, h) = pdf.fit(612, 792, 1080);
   let (bw, bh) = pdf.fit(100, 100000, 1080);
-  return all([
+  all([
     test.assert_eq(w.to_string() + "x" + h.to_string(), "1080x1397"),
     test.assert_eq(bw as i64 * (bh as i64) <= 6000000i64 && bw > 0 && bh > 0, true),
     test.assert_eq(pdf.fit(0, 0, 0).0, 1),
-  ]);
+  ])
 }
 
 // The times and the words of a SubRip file and of a WebVTT file, and the
@@ -1385,13 +1385,13 @@ function test_subtitles(): test.TestOutcome {
   let shown = (cues: subs.Cue[]): string => cues.map((c: subs.Cue): string => c.from.to_string() + "-" + c.to.to_string() + ":" + c.text.replace("\n", "/")).join(" | ");
   let cues = subs.parse(srt);
   let names = ["Trip.MP4", "trip.srt.txt", "trip two.srt", "trip.fr.vtt", "Trip.SRT", "trip.a.b.srt", "other.srt"];
-  return all([
+  all([
     test.assert_eq(shown(cues), "62500-64000:One line/and two | 3600000-3601250:Last"),
     test.assert_eq(shown(subs.parse(vtt)), "1000-2000:First | 5000-7500:Hi"),
     test.assert_eq([62499i64, 62500i64, 63999i64, 64000i64, 3600500i64, 9000000i64].map((ms: i64): string => subs.at(cues, ms).replace("\n", "/")).join(","), ",One line/and two,One line/and two,,Last,"),
     test.assert_eq(subs.beside(names, "Trip.MP4").unwrap_or("none") + " " + subs.beside(["trip.fr.vtt", "a.srt"], "trip.mkv").unwrap_or("none") + " " + subs.beside(names, "film.mp4").unwrap_or("none"), "Trip.SRT trip.fr.vtt none"),
     test.assert_eq(subs.time("1:2").unwrap_or(-1i64) + subs.time("x").unwrap_or(-1i64) + subs.time("1:2:3:4").unwrap_or(-1i64), 61998i64),
-  ]);
+  ])
 }
 
 // A PDF file with a password names /Encrypt in its trailer, which is at
@@ -1404,7 +1404,7 @@ function test_pdf_locked(): test.TestOutcome {
   let wrote = write_file(dir + "/open.pdf", "%PDF-1.4\n" + filler + "trailer << /Size 5 /Root 1 0 R >>\n%%EOF\n").is_ok() && write_file(dir + "/end.pdf", "%PDF-1.4\n" + filler + "trailer << /Size 5 /Root 1 0 R /Encrypt 4 0 R >>\n%%EOF\n").is_ok() && write_file(dir + "/start.pdf", "%PDF-1.4\n<< /Linearized 1 >> trailer << /Encrypt 4 0 R >>\n" + filler + "%%EOF\n").is_ok() && write_file(dir + "/middle.pdf", "%PDF-1.4\n" + filler + "(a text about /Encrypt)\n" + filler + "%%EOF\n").is_ok();
   let got = ["open", "end", "start", "middle", "none"].map((name: string): string => pdf.locked(dir + "/" + name + ".pdf").to_string()).join(" ");
   let removed = remove_dir_all(dir);
-  return all([holds(wrote, "the test files were not written"), test.assert_eq(got, "false true true false false")]);
+  all([holds(wrote, "the test files were not written"), test.assert_eq(got, "false true true false false")])
 }
 
 // The kind of a file, the room of each kind, the files that can be
@@ -1417,7 +1417,7 @@ function test_usage_text(): test.TestOutcome {
   for i in 0..12 {
     twelve = twelve.append("p" + i.to_string() + ".jpg");
   }
-  return all([
+  all([
     test.assert_eq([".hidden", "a.b/c", "film.MKV", "x.apks", "notes.md", "song.flac"].map((n: string): string => usage.kind_of(n)).join(" "), "Other Other Video Apps Documents Music"),
     test.assert_eq(usage.shares(files).map((s: usage.Share): string => s.kind + ":" + s.bytes.to_string() + ":" + s.count.to_string()).join(" "), "Pictures:15:2 Other:10:3 Video:10:1 Archives:7:1 Documents:7:1"),
     test.assert_eq(usage.largest(files, 2).len(), 2),
@@ -1427,7 +1427,7 @@ function test_usage_text(): test.TestOutcome {
     test.assert_eq(names_text(usage.batch_names(["a.jpg", "b.jpg"], "Holiday")), "Holiday 1.jpg|Holiday 2.jpg"),
     test.assert_eq(names_text(usage.batch_names(twelve, "{n}")).take(13), "01.jpg|02.jpg"),
     test.assert_eq(names_text(usage.batch_names(["a.jpg"], "x/y")) + " " + names_text(usage.batch_names(["a.jpg"], " ")), "no: Give a name with no slash. no: Give a name with no slash."),
-  ]);
+  ])
 }
 
 // The fingerprint of an SSH key as OpenSSH shows it, the address of a
@@ -1437,18 +1437,18 @@ function test_ssh_text(): test.TestOutcome {
   let (host, port) = files.host_port("nas.local:2222", 22);
   let (plain, usual) = files.host_port("nas.local", 22);
   let (odd, kept) = files.host_port("nas:x", 22);
-  return all([
+  all([
     test.assert_eq(ssh.shown_fingerprint("0aff10"), "SHA256:Cv8Q"),
     test.assert_eq(host + " " + port.to_string() + " " + plain + " " + usual.to_string() + " " + odd + " " + kept.to_string(), "nas.local 2222 nas.local 22 nas:x 22"),
     test.assert_eq(files.host_text("nas", 22, 22) + " " + files.host_text("nas", 2222, 22), "nas nas:2222"),
     test.assert_eq(sftp.full(server, "") + " " + sftp.full(server, "/a/b/") + " " + sftp.full(ssh.Server { ...server, root: "/srv/" }, "a"), ". a/b /srv/a"),
     test.assert_eq(sftp.status_text(2i64, "") + " " + sftp.status_text(3i64, ""), "The server has no such file or folder. The server refused access."),
     test.assert_eq(store.link_text(store.Sftp(ssh.Server { ...server, root: "films" })) + " " + store.link_text(store.Ftp(ftp.Server { host: "h", port: 2121, user: "", password: "", root: "/pub/", secure: false, pin: "" })), "sftp://h/~/films ftp://h:2121/pub"),
-  ]);
+  ])
 }
 
 function info_text(i: apkinfo.Info): string {
-  return i.package + " " + i.version + " " + i.code.to_string() + " " + i.min_sdk.to_string() + " " + i.permissions.join(",");
+  i.package + " " + i.version + " " + i.code.to_string() + " " + i.min_sdk.to_string() + " " + i.permissions.join(",")
 }
 
 const SAMPLE: string = "dev.fern.sample 2.5 7 30 android.permission.CAMERA,android.permission.INTERNET";
@@ -1457,7 +1457,7 @@ function test_manifest(): test.TestOutcome {
   let wide = apkinfo.parse(apk_fixture.manifest(false)).map(info_text).unwrap_or("none");
   let narrow = apkinfo.parse(apk_fixture.manifest(true)).map(info_text).unwrap_or("none");
   let cut = apk_fixture.manifest(false);
-  return all([
+  all([
     test.assert_eq(wide, SAMPLE),
     test.assert_eq(narrow, SAMPLE),
     test.assert_eq(apkinfo.parse(cut.take(cut.len() / 2)).map(info_text).unwrap_or("none"), "none"),
@@ -1465,7 +1465,7 @@ function test_manifest(): test.TestOutcome {
     test.assert_eq(apkinfo.android_name(30) + " " + apkinfo.android_name(32) + " " + apkinfo.android_name(36) + " " + apkinfo.android_name(19) + " " + apkinfo.android_name(40), "11 12 16 API 19 API 40"),
     test.assert_eq(apkinfo.short_permission("android.permission.CAMERA") + " " + apkinfo.short_permission("com.example.READ"), "CAMERA com.example.READ"),
     test.assert_eq(apkinfo.is_apk("Fern Files.APK") && !apkinfo.is_apk("apk.txt"), true),
-  ]);
+  ])
 }
 
 function test_apk_archive(): test.TestOutcome {
@@ -1477,15 +1477,15 @@ function test_apk_archive(): test.TestOutcome {
   let bare = apkinfo.read(archive.file(store.Local, dir + "/other.apk")).is_err();
   let gone = apkinfo.read(archive.file(store.Local, dir + "/none.apk")).is_err();
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(wrote && other, true),
     test.assert_eq(read, SAMPLE),
     test.assert_eq(text.to_string() + " " + bare.to_string() + " " + gone.to_string(), "true true true"),
-  ]);
+  ])
 }
 
 function names_of(members: archive.Member[]): string {
-  return members.map((m: archive.Member): string => store.base(m.name)).join(" ");
+  members.map((m: archive.Member): string => store.base(m.name)).join(" ")
 }
 
 function test_bundle(): test.TestOutcome {
@@ -1512,7 +1512,7 @@ function test_bundle(): test.TestOutcome {
   let same = steps == 4 && read_file_bytes(dir + "/out/parts/0.apk").unwrap_or([]) == read_file_bytes(dir + "/.bundle-parts/base.apk").unwrap_or([1u8]);
   let data = read_file(dir + "/phone/Android/obb/dev.fern.sample/main.obb").unwrap_or("");
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(wrote, true),
     test.assert_eq(bundle.is_bundle("Game.XAPK") && bundle.is_bundle("a.apks") && bundle.is_bundle("a.apkm") && !bundle.is_bundle("a.apk"), true),
     test.assert_eq(bundle.kind_of("splits/base-arm64_v8a.apk") + " " + bundle.kind_of("config.armeabi_v7a.apk") + " " + bundle.kind_of("split_config.x86.apk") + " [" + bundle.kind_of("config.en.apk") + "]", "arm64_v8a armeabi_v7a x86 []"),
@@ -1526,7 +1526,7 @@ function test_bundle(): test.TestOutcome {
     test.assert_eq(["0.apk", "1.apk", "2.apk"].all((p: string): bool => parts.contains(p)) && parts.len() == 3, true),
     test.assert_eq(same, true),
     test.assert_eq(data, "data ".repeat(40000)),
-  ]);
+  ])
 }
 
 // A tar header for `name` with `size` bytes and the kind `kind`.
@@ -1540,12 +1540,12 @@ function tar_head(name: string, size: i32, kind: u8): u8[] {
   for i in 0..digits.len() {
     block = block.with(124 + 11 - digits.len() + i, digits[i]);
   }
-  return block.with(156, kind);
+  block.with(156, kind)
 }
 
 // The bytes of `data` with zero bytes to the end of a block of 512.
 function tar_body(data: u8[]): u8[] {
-  return data.concat(ntlm.zeros((512 - data.len() % 512) % 512));
+  data.concat(ntlm.zeros((512 - data.len() % 512) % 512))
 }
 
 function test_tar(): test.TestOutcome {
@@ -1567,7 +1567,7 @@ function test_tar(): test.TestOutcome {
   let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz", "").is_err();
   let listed = [names("a.tar"), names("a.tar.gz"), names("one.txt.gz")];
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(wrote, true),
     test.assert_eq(listed[0], wanted),
     test.assert_eq(listed[1], wanted),
@@ -1576,17 +1576,17 @@ function test_tar(): test.TestOutcome {
     test.assert_eq([same, one, single, bad].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
     test.assert_eq(unpack.opens("a.TAR.GZ") && unpack.opens("b.zip") && unpack.opens("c.xz") && !unpack.opens("d.txt"), true),
     test.assert_eq(unpack.plain_name("a.tar.gz") + " " + unpack.plain_name("b.zip") + " " + unpack.plain_name("c.txt.xz") + " " + unpack.plain_name("d"), "a b c.txt d files"),
-  ]);
+  ])
 }
 
 function test_incoming_name(): test.TestOutcome {
   let apk = "application/vnd.android.package-archive";
-  return all([
+  all([
     test.assert_eq(open.incoming_name("Game.apk", "content://downloads/7", apk), "Game.apk"),
     test.assert_eq(open.incoming_name("", "content://downloads/all/7", apk), "7.apk"),
     test.assert_eq(open.incoming_name("", "content://files/a/notes.txt?x=1", "text/plain"), "notes.txt"),
     test.assert_eq(open.incoming_name("game.xapk", "content://downloads/8", "application/octet-stream"), "game.xapk"),
-  ]);
+  ])
 }
 
 function test_sum(): test.TestOutcome {
@@ -1596,13 +1596,13 @@ function test_sum(): test.TestOutcome {
   let empty = store.sha256(store.Local, dir + "/empty").unwrap_or_else((e: string): string => e);
   let gone = store.sha256(store.Local, dir + "/none").is_err();
   let removed = remove_dir_all(dir);
-  return all([
+  all([
     test.assert_eq(wrote, true),
     test.assert_eq(abc, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
     test.assert_eq(empty, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
     test.assert_eq(gone, true),
     test.assert_eq(files.expected_sum("  BA78AD  abc.txt\n"), "ba78ad"),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -1669,5 +1669,5 @@ function main(): i32 {
   r = r.it("a file from another app gets a name", test_incoming_name);
   r = r.it("a tar archive and a gzip file give their files", test_tar);
   r = r.it("a bundle gives the APKs for this phone and its data files", test_bundle);
-  return r.finish();
+  r.finish()
 }

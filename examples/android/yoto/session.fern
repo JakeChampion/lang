@@ -34,7 +34,7 @@ pub function load(dir: string, env: jni.Env): Result[Option[api.Session], string
   if client.len() == 0 || refresh.len() == 0 {
     return Err("The saved Yoto sign-in is incomplete.");
   }
-  return Ok(Some(api.Session { client: client, refresh: refresh }));
+  Ok(Some(api.Session { client: client, refresh: refresh }))
 }
 
 pub function save(dir: string, env: jni.Env, remembered: Option[api.Session]): bool {
@@ -52,5 +52,5 @@ pub function save(dir: string, env: jni.Env, remembered: Option[api.Session]): b
     };
     store = store.set("session", base64.encode(sealed));
   }
-  return store.save().is_ok();
+  store.save().is_ok()
 }

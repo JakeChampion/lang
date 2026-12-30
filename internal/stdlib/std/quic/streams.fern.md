@@ -101,11 +101,11 @@ pub const MAX_HELD_SPANS: i32 = 1000;
 ```fern
 <<4 pub function reassembly(): Reassembly>>=
 pub function reassembly(): Reassembly {
-  return Reassembly { taken: 0 as i64, ready: [], held: [], held_from: 0 as i64, spans: [], held_bytes: 0 as i64, overrun: false };
+  Reassembly { taken: 0 as i64, ready: [], held: [], held_from: 0 as i64, spans: [], held_bytes: 0 as i64, overrun: false }
 }
 
 pub function (r: Reassembly) delivered(): i64 {
-  return r.taken + r.ready.len() as i64;
+  r.taken + r.ready.len() as i64
 }
 
 pub function (r: Reassembly) add(offset: i64, data: [u8]): Reassembly {
@@ -121,11 +121,11 @@ pub function (r: Reassembly) add(offset: i64, data: [u8]): Reassembly {
   if skip == 0 && r.ready.len() == 0 {
     return __drain(Reassembly { ...r, ready: __bytes_owned(data) });
   }
-  return __drain(Reassembly { ...r, ready: __append_range(r.ready, data, skip, data.len()) });
+  __drain(Reassembly { ...r, ready: __append_range(r.ready, data, skip, data.len()) })
 }
 
 pub function (r: Reassembly) take(): (Reassembly, u8[]) {
-  return (Reassembly { ...r, taken: r.delivered(), ready: [] }, r.ready);
+  (Reassembly { ...r, taken: r.delivered(), ready: [] }, r.ready)
 }
 ```
 
@@ -134,7 +134,7 @@ pub function (r: Reassembly) take(): (Reassembly, u8[]) {
 ```fern
 <<5 function (r: Reassembly) __discard(): Reassembly>>=
 function (r: Reassembly) __discard(): Reassembly {
-  return Reassembly { ...r, ready: [], held: [], spans: [], held_bytes: 0 as i64 };
+  Reassembly { ...r, ready: [], held: [], spans: [], held_bytes: 0 as i64 }
 }
 
 function __hold(r: Reassembly, offset: i64, data: [u8]): Reassembly {
@@ -177,7 +177,7 @@ function __hold(r: Reassembly, offset: i64, data: [u8]): Reassembly {
     from = r.delivered();
   }
   let at = (offset - from) as i32;
-  return Reassembly { ...r, held: __bytes_into(__room(r.held, at + data.len()), at, data, 0, data.len()), held_from: from, spans: spans, held_bytes: total };
+  Reassembly { ...r, held: __bytes_into(__room(r.held, at + data.len()), at, data, 0, data.len()), held_from: from, spans: spans, held_bytes: total }
 }
 
 // __room gives `held` a length of `n` or more. The length doubles, so the
@@ -190,7 +190,7 @@ function __room(held: u8[], n: i32): u8[] {
   if size < n {
     size = n;
   }
-  return __bytes_into(__alloc_u8(size), 0, held, 0, held.len());
+  __bytes_into(__alloc_u8(size), 0, held, 0, held.len())
 }
 
 function __drain(r: Reassembly): Reassembly {
@@ -218,7 +218,7 @@ function __drain(r: Reassembly): Reassembly {
     spans = spans.append(r.spans[i]);
     i += 1;
   }
-  return __compact(Reassembly { ...r, ready: ready, spans: spans, held_bytes: total });
+  __compact(Reassembly { ...r, ready: ready, spans: spans, held_bytes: total })
 }
 
 // __compact drops the start of `held` that is before the first range, when
@@ -229,7 +229,7 @@ function __compact(r: Reassembly): Reassembly {
     return r;
   }
   let live = (r.spans[r.spans.len() - 1] - r.spans[0]) as i32;
-  return Reassembly { ...r, held: __bytes_into(__alloc_u8(live), 0, r.held, dead, live), held_from: r.spans[0] };
+  Reassembly { ...r, held: __bytes_into(__alloc_u8(live), 0, r.held, dead, live), held_from: r.spans[0] }
 }
 ```
 
@@ -320,7 +320,7 @@ pub function table(server: bool, local: params.Params): Streams {
   let none = params.defaults();
   let s = Streams { server: server, list: [], local: local, peer: none, limits: [0 as i64, 0 as i64, 0 as i64, 0 as i64], opened: [0 as i64, 0 as i64, 0 as i64, 0 as i64], limits_dirty: [false, false, false, false], closed: [0 as i64, 0 as i64, 0 as i64, 0 as i64], open_blocked: [-1i64, -1i64, -1i64, -1i64], recv_max: local.initial_max_data, recv_window: local.initial_max_data, recv_highest: 0 as i64, recv_taken: 0 as i64, recv_max_dirty: false, send_max: 0 as i64, send_sent: 0 as i64, blocked_at: -1i64, next: 0, events: [], refused: "", failed: None, last_opened: -1i64, read_data: [], read_fin: false, filled: [], resend: [], fit: false, retired: 0, index: [], base: 0 as i64 };
   let bidi = s.__peer_type(false);
-  return Streams { ...s, limits: s.limits.with(bidi, local.initial_max_streams_bidi).with(bidi + 2, local.initial_max_streams_uni) };
+  Streams { ...s, limits: s.limits.with(bidi, local.initial_max_streams_bidi).with(bidi + 2, local.initial_max_streams_uni) }
 }
 
 pub function (s: Streams) with_peer(p: params.Params): Streams {
@@ -334,7 +334,7 @@ pub function (s: Streams) with_peer(p: params.Params): Streams {
     }
     list = list.append(next);
   }
-  return Streams { ...cur, list: list };
+  Streams { ...cur, list: list }
 }
 ```
 
@@ -350,19 +350,19 @@ function (s: Streams) __local_type(uni: bool): i32 {
   if uni {
     t += 2;
   }
-  return t;
+  t
 }
 
 function (s: Streams) __peer_type(uni: bool): i32 {
-  return s.__local_type(uni) ^ 1;
+  s.__local_type(uni) ^ 1
 }
 
 function (s: Streams) __is_local(id: i64): bool {
-  return (id & 1) == s.__local_type(false) as i64;
+  (id & 1) == s.__local_type(false) as i64
 }
 
 function __is_uni(id: i64): bool {
-  return (id & 2) != 0;
+  (id & 2) != 0
 }
 
 function (s: Streams) __recv_window(id: i64): i64 {
@@ -372,7 +372,7 @@ function (s: Streams) __recv_window(id: i64): i64 {
   if s.__is_local(id) {
     return s.local.initial_max_stream_data_bidi_local;
   }
-  return s.local.initial_max_stream_data_bidi_remote;
+  s.local.initial_max_stream_data_bidi_remote
 }
 
 function (s: Streams) __send_window(id: i64): i64 {
@@ -382,13 +382,13 @@ function (s: Streams) __send_window(id: i64): i64 {
   if s.__is_local(id) {
     return s.peer.initial_max_stream_data_bidi_remote;
   }
-  return s.peer.initial_max_stream_data_bidi_local;
+  s.peer.initial_max_stream_data_bidi_local
 }
 
 function (s: Streams) __new_stream(id: i64): Stream {
   let window = s.__recv_window(id);
   let local = s.__is_local(id);
-  return Stream { id: id, closed: false, has_send: local || !__is_uni(id), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, send_reset: -1i64, reset_state: NONE, blocked_at: -1i64, has_recv: !local || !__is_uni(id), data: reassembly(), highest: 0 as i64, final_size: -1i64, recv_max: window, window: window, max_dirty: false, recv_reset: -1i64, stop: -1i64, stop_state: NONE, fin_read: false };
+  Stream { id: id, closed: false, has_send: local || !__is_uni(id), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, send_reset: -1i64, reset_state: NONE, blocked_at: -1i64, has_recv: !local || !__is_uni(id), data: reassembly(), highest: 0 as i64, final_size: -1i64, recv_max: window, window: window, max_dirty: false, recv_reset: -1i64, stop: -1i64, stop_state: NONE, fin_read: false }
 }
 
 function (s: Streams) __find(id: i64): i32 {
@@ -416,7 +416,7 @@ function (s: Streams) __find(id: i64): i32 {
   if i < 0 || s.list[i].closed {
     return -1;
   }
-  return i;
+  i
 }
 
 function (s: Streams) __scan(id: i64): i32 {
@@ -430,11 +430,11 @@ function (s: Streams) __scan(id: i64): i32 {
     }
     i -= 1;
   }
-  return -1;
+  -1
 }
 
 function __bidi_key(id: i64): i64 {
-  return (id >> 2) * 2 + (id & 1);
+  (id >> 2) * 2 + (id & 1)
 }
 
 function (s: Streams) __indexed(id: i64, pos: i32): Streams {
@@ -449,7 +449,7 @@ function (s: Streams) __indexed(id: i64, pos: i32): Streams {
     let grown = Streams { ...s, index: __grown(s.index, k as i32 + 1) };
     return Streams { ...grown, index: grown.index.with(k as i32, pos + 1) };
   }
-  return Streams { ...s, index: s.index.with(k as i32, pos + 1) };
+  Streams { ...s, index: s.index.with(k as i32, pos + 1) }
 }
 
 function __grown(index: i32[], n: i32): i32[] {
@@ -463,11 +463,11 @@ function __grown(index: i32[], n: i32): i32[] {
     out = out.with(i, index[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function (s: Streams) __put(i: i32, st: Stream): Streams {
-  return Streams { ...s, list: s.list.with(i, st) };
+  Streams { ...s, list: s.list.with(i, st) }
 }
 ```
 
@@ -477,7 +477,7 @@ function (s: Streams) __put(i: i32, st: Stream): Streams {
 <<9 pub function (s: Streams) can_open(uni: bool): bool>>=
 pub function (s: Streams) can_open(uni: bool): bool {
   let t = s.__local_type(uni);
-  return s.opened[t] < s.limits[t];
+  s.opened[t] < s.limits[t]
 }
 ```
 
@@ -486,7 +486,7 @@ pub function (s: Streams) can_open(uni: bool): bool {
 ```fern
 <<10 function (s: Streams) __refuse(why: string): Streams>>=
 function (s: Streams) __refuse(why: string): Streams {
-  return Streams { ...s, refused: why };
+  Streams { ...s, refused: why }
 }
 ```
 
@@ -501,7 +501,7 @@ pub function (s: Streams) open(uni: bool): Streams {
   }
   let id = s.opened[t] * 4 + t as i64;
   let cur = Streams { ...s, list: s.list.append(s.__new_stream(id)), opened: s.opened.with(t, s.opened[t] + 1), refused: "", last_opened: id };
-  return cur.__indexed(id, cur.list.len() - 1);
+  cur.__indexed(id, cur.list.len() - 1)
 }
 
 pub function (s: Streams) write(id: i64, data: u8[], fin: bool): Streams {
@@ -517,7 +517,7 @@ pub function (s: Streams) write(id: i64, data: u8[], fin: bool): Streams {
   if st.buf.len() > 0 {
     buf = st.buf.concat(data);
   }
-  return s.__refuse("").__put(i, Stream { ...st, buf: buf, fin: fin });
+  s.__refuse("").__put(i, Stream { ...st, buf: buf, fin: fin })
 }
 
 pub function (s: Streams) read(id: i64): Streams {
@@ -532,15 +532,15 @@ pub function (s: Streams) read(id: i64): Streams {
   let bytes = st.data.ready;
   let fin = st.final_size >= 0 && st.data.delivered() == st.final_size;
   let cur = Streams { ...s, recv_taken: s.recv_taken + bytes.len() as i64, refused: "", read_data: bytes, read_fin: fin, list: s.list.with(i, s.list[i].__read_out(fin)) };
-  return cur.__retire_done(i);
+  cur.__retire_done(i)
 }
 
 function (st: Stream) __read_out(fin: bool): Stream {
-  return Stream { ...st, data: st.data.__emptied(), fin_read: fin };
+  Stream { ...st, data: st.data.__emptied(), fin_read: fin }
 }
 
 function (r: Reassembly) __emptied(): Reassembly {
-  return Reassembly { ...r, taken: r.delivered(), ready: [] };
+  Reassembly { ...r, taken: r.delivered(), ready: [] }
 }
 
 pub function (s: Streams) reset(id: i64, code: i64): Streams {
@@ -548,7 +548,7 @@ pub function (s: Streams) reset(id: i64, code: i64): Streams {
   if i < 0 || !s.list[i].has_send {
     return s.__refuse("no stream to reset");
   }
-  return s.__refuse("").__put(i, __reset_send(s.list[i], code));
+  s.__refuse("").__put(i, __reset_send(s.list[i], code))
 }
 
 pub function (s: Streams) stop(id: i64, code: i64): Streams {
@@ -560,7 +560,7 @@ pub function (s: Streams) stop(id: i64, code: i64): Streams {
   if st.stop >= 0 || st.recv_reset >= 0 || st.fin_read {
     return s.__refuse("");
   }
-  return s.__refuse("").__put(i, Stream { ...st, stop: code, stop_state: TO_SEND, data: st.data.__discard() });
+  s.__refuse("").__put(i, Stream { ...st, stop: code, stop_state: TO_SEND, data: st.data.__discard() })
 }
 
 pub function (s: Streams) buffered(id: i64): i64 {
@@ -568,11 +568,11 @@ pub function (s: Streams) buffered(id: i64): i64 {
   if i < 0 {
     return 0 as i64;
   }
-  return s.list[i].buf.len() as i64;
+  s.list[i].buf.len() as i64
 }
 
 pub function (s: Streams) events_taken(): Streams {
-  return Streams { ...s, events: [] };
+  Streams { ...s, events: [] }
 }
 ```
 
@@ -584,7 +584,7 @@ function __reset_send(st: Stream, code: i64): Stream {
   if st.send_reset >= 0 || st.fin_acked && st.buf.len() == 0 {
     return st;
   }
-  return Stream { ...st, buf: [], lost: [], acked: [], base: st.sent, send_reset: code, reset_state: TO_SEND };
+  Stream { ...st, buf: [], lost: [], acked: [], base: st.sent, send_reset: code, reset_state: TO_SEND }
 }
 ```
 
@@ -634,7 +634,7 @@ pub function (s: Streams) on_frame(f: frames.Frame): Streams {
 ```fern
 <<14 function (s: Streams) __fail(e: frames.FrameError): Streams>>=
 function (s: Streams) __fail(e: frames.FrameError): Streams {
-  return Streams { ...s, failed: Some(e) };
+  Streams { ...s, failed: Some(e) }
 }
 
 function (s: Streams) __on_connection_frame(f: frames.Frame): Streams {
@@ -670,7 +670,7 @@ function (s: Streams) __stream_for(id: i64, recv: bool, kind: i64): (Streams, i3
     cur = s.__peer_opens(t, n);
   }
   let i = cur.__find(id);
-  return (cur, i);
+  (cur, i)
 }
 
 function (s: Streams) __peer_opens(t: i32, n: i64): Streams {
@@ -682,7 +682,7 @@ function (s: Streams) __peer_opens(t: i32, n: i64): Streams {
     cur = cur.__indexed(id, cur.list.len() - 1);
     k += 1;
   }
-  return Streams { ...cur, opened: cur.opened.with(t, n + 1) };
+  Streams { ...cur, opened: cur.opened.with(t, n + 1) }
 }
 
 // on_stream takes a STREAM frame's fields, its data a view of the packet.
@@ -710,7 +710,7 @@ pub function (s: Streams) on_stream(id: i64, offset: i64, data: [u8], fin: bool)
   if next.list[i].data.overrun {
     return next.__fail(__error(frames.INTERNAL_ERROR, frames.STREAM, "more ranges of stream data out of order than this side holds"));
   }
-  return next.__readable_after(id, i, before, fin && !fin_read);
+  next.__readable_after(id, i, before, fin && !fin_read)
 }
 
 // __readable_after reports the stream readable when it delivered more data, or when
@@ -720,7 +720,7 @@ function (s: Streams) __readable_after(id: i64, i: i32, before: i64, first_fin: 
   if st.data.delivered() > before || first_fin && st.data.delivered() == st.final_size {
     return Streams { ...s, events: s.events.append(Readable(id)) };
   }
-  return s;
+  s
 }
 
 // __received takes a STREAM frame's data into the reassembly when keep,
@@ -733,7 +733,7 @@ function (st: Stream) __received(offset: i64, data: [u8], fin: bool, more: i64, 
   if !keep {
     return Stream { ...st, final_size: final, highest: st.highest + more };
   }
-  return Stream { ...st, final_size: final, highest: st.highest + more, data: st.data.add(offset, data) };
+  Stream { ...st, final_size: final, highest: st.highest + more, data: st.data.add(offset, data) }
 }
 
 function __final_error(r: Stream, end: i64, fin: bool, kind: i64): Option[frames.FrameError] {
@@ -743,7 +743,7 @@ function __final_error(r: Stream, end: i64, fin: bool, kind: i64): Option[frames
   if fin && end < r.highest {
     return Some(__error(frames.FINAL_SIZE_ERROR, kind, "a final size below data already received"));
   }
-  return None;
+  None
 }
 
 function (s: Streams) __credit_error(r: Stream, end: i64, kind: i64): Option[frames.FrameError] {
@@ -754,7 +754,7 @@ function (s: Streams) __credit_error(r: Stream, end: i64, kind: i64): Option[fra
   if s.recv_highest + more > s.recv_max {
     return Some(__error(frames.FLOW_CONTROL_ERROR, kind, "stream data past the connection's window"));
   }
-  return None;
+  None
 }
 
 function (s: Streams) __on_reset(rs: frames.ResetStream): Streams {
@@ -775,7 +775,7 @@ function (s: Streams) __on_reset(rs: frames.ResetStream): Streams {
   let more = __max(0 as i64, rs.final_size - st.highest);
   let unread = rs.final_size - st.data.taken;
   let next = Streams { ...cur, recv_highest: cur.recv_highest + more, recv_taken: cur.recv_taken + unread, events: cur.events.append(ResetByPeer(rs.stream, rs.code)) };
-  return next.__put(i, Stream { ...st, final_size: rs.final_size, highest: st.highest + more, recv_reset: rs.code, data: reassembly() }).__retire_done(i);
+  next.__put(i, Stream { ...st, final_size: rs.final_size, highest: st.highest + more, recv_reset: rs.code, data: reassembly() }).__retire_done(i)
 }
 ```
 
@@ -792,7 +792,7 @@ function (s: Streams) __on_stop(id: i64, code: i64): Streams {
   if st.send_reset >= 0 {
     return cur;
   }
-  return Streams { ...cur, events: cur.events.append(StopRequested(id, code)) }.__put(i, __reset_send(st, code));
+  Streams { ...cur, events: cur.events.append(StopRequested(id, code)) }.__put(i, __reset_send(st, code))
 }
 
 function (s: Streams) __on_max_stream_data(id: i64, v: i64): Streams {
@@ -801,11 +801,11 @@ function (s: Streams) __on_max_stream_data(id: i64, v: i64): Streams {
     return cur;
   }
   let st = cur.list[i];
-  return cur.__put(i, Stream { ...st, send_max: __max(st.send_max, v) });
+  cur.__put(i, Stream { ...st, send_max: __max(st.send_max, v) })
 }
 
 function __error(code: i64, kind: i64, reason: string): frames.FrameError {
-  return frames.FrameError { code: code, frame_type: kind, reason: reason };
+  frames.FrameError { code: code, frame_type: kind, reason: reason }
 }
 ```
 
@@ -814,11 +814,11 @@ function __error(code: i64, kind: i64, reason: string): frames.FrameError {
 ```fern
 <<16 pub function (s: Streams) fill(own out: u8[], room: i32): Streams>>=
 pub function (s: Streams) fill(own out: u8[], room: i32): Streams {
-  return Streams { ...s, filled: out, resend: [], fit: false }.__signals(room).__window_updates(room).__data(room);
+  Streams { ...s, filled: out, resend: [], fit: false }.__signals(room).__window_updates(room).__data(room)
 }
 
 pub function (s: Streams) fill_taken(): Streams {
-  return Streams { ...s, filled: [], resend: [] };
+  Streams { ...s, filled: [], resend: [] }
 }
 ```
 
@@ -831,7 +831,7 @@ function (s: Streams) __add(room: i32, f: frames.Frame): Streams {
   if s.filled.len() + bytes.len() > room {
     return Streams { ...s, fit: false };
   }
-  return Streams { ...s, filled: s.filled.concat(bytes), resend: s.resend.append(recovery.Again(f)), fit: true };
+  Streams { ...s, filled: s.filled.concat(bytes), resend: s.resend.append(recovery.Again(f)), fit: true }
 }
 
 function (s: Streams) __signals(room: i32): Streams {
@@ -854,7 +854,7 @@ function (s: Streams) __signals(room: i32): Streams {
     }
     i += 1;
   }
-  return cur;
+  cur
 }
 
 function (s: Streams) __window_updates(room: i32): Streams {
@@ -871,7 +871,7 @@ function (s: Streams) __window_updates(room: i32): Streams {
     }
     t += 1;
   }
-  return cur.__stream_windows(room);
+  cur.__stream_windows(room)
 }
 
 function (s: Streams) __opened_windows(): Streams {
@@ -889,7 +889,7 @@ function (s: Streams) __opened_windows(): Streams {
     }
     i += 1;
   }
-  return cur;
+  cur
 }
 
 function (s: Streams) __stream_windows(room: i32): Streams {
@@ -905,7 +905,7 @@ function (s: Streams) __stream_windows(room: i32): Streams {
     }
     i += 1;
   }
-  return cur;
+  cur
 }
 
 function (s: Streams) __data(room: i32): Streams {
@@ -921,7 +921,7 @@ function (s: Streams) __data(room: i32): Streams {
     cur = cur.__stream_data(i, room);
     k += 1;
   }
-  return Streams { ...cur, next: start + 1 }.__blocked(room);
+  Streams { ...cur, next: start + 1 }.__blocked(room)
 }
 
 function (s: Streams) __stream_data(i: i32, room: i32): Streams {
@@ -936,11 +936,11 @@ function (s: Streams) __stream_data(i: i32, room: i32): Streams {
   let resend = s.resend;
   let taken = Streams { ...s, filled: [], resend: [] };
   let (resent, o1, r1) = __resend_lost(st, out, room, resend);
-  return Streams { ...taken, filled: o1, resend: r1 }.__put(i, resent).__new_data(i, room);
+  Streams { ...taken, filled: o1, resend: r1 }.__put(i, resent).__new_data(i, room)
 }
 
 function __sends(st: Stream): bool {
-  return st.has_send && st.send_reset < 0 && __sendable(st);
+  st.has_send && st.send_reset < 0 && __sendable(st)
 }
 
 // __new_data adds the stream's next unsent bytes that the room and the
@@ -961,19 +961,19 @@ function (s: Streams) __new_data(i: i32, room: i32): Streams {
   let out = s.filled;
   let cur = Streams { ...s, filled: [] };
   out = __append_range(frames.put_stream_head(out, id, sent, n as i32, fin), cur.list[i].buf, at, at + n as i32);
-  return Streams { ...cur, filled: out, resend: cur.resend.append(recovery.StreamRange(id, sent, n as i32, fin)), send_sent: cur.send_sent + n, list: cur.list.with(i, cur.list[i].__sent(n, fin)) };
+  Streams { ...cur, filled: out, resend: cur.resend.append(recovery.StreamRange(id, sent, n as i32, fin)), send_sent: cur.send_sent + n, list: cur.list.with(i, cur.list[i].__sent(n, fin)) }
 }
 
 function (st: Stream) __sent(n: i64, fin: bool): Stream {
-  return Stream { ...st, sent: st.sent + n, fin_sent: st.fin_sent || fin };
+  Stream { ...st, sent: st.sent + n, fin_sent: st.fin_sent || fin }
 }
 
 function __written(st: Stream): i64 {
-  return st.base + st.buf.len() as i64;
+  st.base + st.buf.len() as i64
 }
 
 function __sendable(st: Stream): bool {
-  return st.lost.len() > 0 || __written(st) > st.sent || st.fin && !st.fin_sent;
+  st.lost.len() > 0 || __written(st) > st.sent || st.fin && !st.fin_sent
 }
 ```
 
@@ -1007,15 +1007,15 @@ function __resend_lost(snd: Stream, out: u8[], room: i32, resend: recovery.Resen
     }
     i += 2;
   }
-  return (Stream { ...snd, lost: kept }, o, rs);
+  (Stream { ...snd, lost: kept }, o, rs)
 }
 
 function (s: Streams) __blocked(room: i32): Streams {
-  return s.__stream_data_blocked(room).__data_blocked(room).__streams_blocked(room);
+  s.__stream_data_blocked(room).__data_blocked(room).__streams_blocked(room)
 }
 
 function __held(st: Stream): bool {
-  return st.has_send && st.send_reset < 0 && __written(st) > st.sent;
+  st.has_send && st.send_reset < 0 && __written(st) > st.sent
 }
 
 function (s: Streams) __stream_data_blocked(room: i32): Streams {
@@ -1031,7 +1031,7 @@ function (s: Streams) __stream_data_blocked(room: i32): Streams {
     }
     i += 1;
   }
-  return cur;
+  cur
 }
 
 function (s: Streams) __data_blocked(room: i32): Streams {
@@ -1042,7 +1042,7 @@ function (s: Streams) __data_blocked(room: i32): Streams {
   if cur.fit {
     return Streams { ...cur, blocked_at: cur.send_max };
   }
-  return cur;
+  cur
 }
 
 function (s: Streams) __streams_blocked(room: i32): Streams {
@@ -1057,7 +1057,7 @@ function (s: Streams) __streams_blocked(room: i32): Streams {
     }
     t += 1;
   }
-  return cur;
+  cur
 }
 ```
 
@@ -1067,7 +1067,7 @@ function (s: Streams) __streams_blocked(room: i32): Streams {
 <<19 pub function (s: Streams) blocked_open(uni: bool): Streams>>=
 pub function (s: Streams) blocked_open(uni: bool): Streams {
   let t = s.__local_type(uni);
-  return Streams { ...s, open_blocked: s.open_blocked.with(t, s.limits[t]) };
+  Streams { ...s, open_blocked: s.open_blocked.with(t, s.limits[t]) }
 }
 
 pub function (s: Streams) acked(item: recovery.Resend): Streams {
@@ -1112,7 +1112,7 @@ function (snd: Stream) __acked_send(offset: i64, len: i32, fin: bool): Stream {
     base = __max(base, acked[1]);
     acked = __rest_i64(__rest_i64(acked));
   }
-  return Stream { ...snd, acked: acked, base: base, buf: __dropped(snd.buf, (base - snd.base) as i32), fin_acked: snd.fin_acked || fin };
+  Stream { ...snd, acked: acked, base: base, buf: __dropped(snd.buf, (base - snd.base) as i32), fin_acked: snd.fin_acked || fin }
 }
 
 function __dropped(buf: u8[], n: i32): u8[] {
@@ -1122,7 +1122,7 @@ function __dropped(buf: u8[], n: i32): u8[] {
   if n == buf.len() {
     return [];
   }
-  return __slice_range(buf, n, buf.len());
+  __slice_range(buf, n, buf.len())
 }
 
 function __merge(ranges: i64[], lo: i64, hi: i64): i64[] {
@@ -1151,7 +1151,7 @@ function __merge(ranges: i64[], lo: i64, hi: i64): i64[] {
   if !placed {
     out = out.append(a).append(b);
   }
-  return out;
+  out
 }
 ```
 
@@ -1232,18 +1232,18 @@ function (s: Streams) __restate(id: i64, send: bool): Streams {
   if !send && st.stop_state == SENT && st.recv_reset < 0 && st.final_size < 0 {
     return s.__put(i, Stream { ...st, stop_state: TO_SEND });
   }
-  return s;
+  s
 }
 
 function (s: Streams) __initial_streams(t: i32): i64 {
   if (t & 2) == 0 {
     return s.local.initial_max_streams_bidi;
   }
-  return s.local.initial_max_streams_uni;
+  s.local.initial_max_streams_uni
 }
 
 function (st: Stream) __closed(): Stream {
-  return Stream { ...st, closed: true };
+  Stream { ...st, closed: true }
 }
 
 function (s: Streams) __retire_done(i: i32): Streams {
@@ -1267,7 +1267,7 @@ function (s: Streams) __retire_done(i: i32): Streams {
   if cur.retired >= 32 && cur.retired * 2 >= cur.list.len() {
     return cur.__sweep();
   }
-  return cur;
+  cur
 }
 
 function (s: Streams) __sweep(): Streams {
@@ -1294,11 +1294,11 @@ function (s: Streams) __sweep(): Streams {
     cur = cur.__indexed(list[i].id, i);
     i += 1;
   }
-  return cur;
+  cur
 }
 
 function __done(st: Stream): bool {
-  return __send_done(st) && __recv_done(st);
+  __send_done(st) && __recv_done(st)
 }
 
 function __send_done(st: Stream): bool {
@@ -1308,11 +1308,11 @@ function __send_done(st: Stream): bool {
   if st.send_reset >= 0 {
     return st.reset_state == ACKED;
   }
-  return st.fin_acked && st.buf.len() == 0;
+  st.fin_acked && st.buf.len() == 0
 }
 
 function __recv_done(st: Stream): bool {
-  return !st.has_recv || st.fin_read || st.recv_reset >= 0;
+  !st.has_recv || st.fin_read || st.recv_reset >= 0
 }
 ```
 
@@ -1327,7 +1327,7 @@ function __rest_i64(xs: i64[]): i64[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __append_range(out: u8[], src: [u8], from: i32, to: i32): u8[] {
@@ -1337,24 +1337,24 @@ function __append_range(out: u8[], src: [u8], from: i32, to: i32): u8[] {
   if out.len() == 0 {
     return __slice_range(src, from, to);
   }
-  return out.concat(src[from:to]);
+  out.concat(src[from:to])
 }
 
 function __slice_range(src: [u8], from: i32, to: i32): u8[] {
-  return __bytes_range(src, from, to);
+  __bytes_range(src, from, to)
 }
 
 function __min(a: i64, b: i64): i64 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 function __max(a: i64, b: i64): i64 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 ```

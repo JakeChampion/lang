@@ -24,14 +24,14 @@ function usage(): i32 {
     + "that the hash may have any value in the given position.\n\n"
     + "--header puts the padding in a `nonce` header line, so the commit message does not change. "
     + "A signed commit gets the padding at the end of its signature, as without the flag.");
-  return 1;
+  1
 }
 
 function processed(header: bool, commit: string): lucky.Processed {
   if header {
     return lucky.process_header(commit);
   }
-  return lucky.process(commit);
+  lucky.process(commit)
 }
 
 function workers(): i32 {
@@ -39,7 +39,7 @@ function workers(): i32 {
   if n < 1 {
     return 1;
   }
-  return n;
+  n
 }
 
 function git(argv: string[], input: string): Option[string] {
@@ -48,7 +48,7 @@ function git(argv: string[], input: string): Option[string] {
     eprint(r.stderr + "lucky_commit: git " + argv[0] + " finished with exit code " + f"{r.exit_code}");
     return None;
   }
-  return Some(r.stdout);
+  Some(r.stdout)
 }
 
 // benchmark makes a search that does not succeed, so it always costs 2^28
@@ -67,7 +67,7 @@ function benchmark(header: bool): i32 {
     eprint("lucky_commit: the benchmark found a match");
     return 1;
   }
-  return 0;
+  0
 }
 
 function run(header: bool, prefix: Option[string]): i32 {
@@ -109,7 +109,7 @@ function run(header: bool, prefix: Option[string]): i32 {
   let Some(_) = git(["update-ref", "-m", "amend with lucky_commit", "HEAD", new_hash, lucky.object_hex(algo, existing)], "") else {
     return 1;
   };
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -135,5 +135,5 @@ function main(): i32 {
     }
     return benchmark(header);
   }
-  return run(header, prefix);
+  run(header, prefix)
 }

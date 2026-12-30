@@ -17,7 +17,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The rule `r` as text: the name of an at-rule, the prelude, each
@@ -34,7 +34,7 @@ function shown(sheet: css.Stylesheet, r: i32): string {
   for inner in sheet.rules_in(r) {
     out += "(" + shown(sheet, inner) + ")";
   }
-  return out + "}";
+  out + "}"
 }
 
 // The rules of the style sheet `text` as text.
@@ -44,7 +44,7 @@ function read(text: string): string {
   for r in sheet.rules() {
     out += shown(sheet, r);
   }
-  return out;
+  out
 }
 
 // The declarations of the value `text` of a `style` attribute as text.
@@ -53,7 +53,7 @@ function style(text: string): string {
   for d in css.parse_declarations(text) {
     out += d.name + "=" + d.value + (if d.important { "!" } else { "" }) + ";";
   }
-  return out;
+  out
 }
 
 // `n` copies of `s`.
@@ -68,11 +68,11 @@ function times(s: string, n: i32): string {
     part += part;
     k >>= 1;
   }
-  return out;
+  out
 }
 
 function test_rules(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(read("a{b:c}"), "[a]{b=c;<a:1:>}"),
     test.assert_eq(read("  p.note > em ,h1::before { color : #333 ; margin: 0 !important }"), "[p.note > em ,h1::before]{color=#333;margin=0!;<p.note > em:1026:><h1::before:2:before>}"),
     test.assert_eq(read("a{b:c}d{e:f;g:h}"), "[a]{b=c;<a:1:>}[d]{e=f;g=h;<d:1:>}"),
@@ -86,12 +86,12 @@ function test_rules(): test.TestOutcome {
     test.assert_eq(read("a{b:rgb(1, 2 ,3);c:url( 'x;y' );d:url(a{b;c);e:[;] x;f:{;}}"), "[a]{b=rgb(1, 2 ,3);c=url( 'x;y' );d=url(a{b;c);e=[;] x;f={;};<a:1:>}"),
     test.assert_eq(read("a{b:'}';c:\"\\\"}\";d:\\};e:\\'}"), "[a]{b='}';c=\"\\\"}\";d=\\};e=\\';<a:1:>}"),
     test.assert_eq(read("a{b\\63:d}"), "[a]{bc=d;<a:1:>}"),
-  ]);
+  ])
 }
 
 // The rules and the declarations that CSS Syntax drops.
 function test_recovery(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(read("a{b:c"), "[a]{b=c;<a:1:>}"),
     test.assert_eq(read("a{b:c;"), "[a]{b=c;<a:1:>}"),
     test.assert_eq(read("a"), ""),
@@ -114,7 +114,7 @@ function test_recovery(): test.TestOutcome {
     test.assert_eq(read("a:b{c:d}e{f:g}"), "[e]{f=g;<e:1:>}"),
     test.assert_eq(read("a{b:c}/* d{e:f}"), "[a]{b=c;<a:1:>}"),
     test.assert_eq(read("a{b:c\\"), "[a]{b=c\\;<a:1:>}"),
-  ]);
+  ])
 }
 
 // The kinds of the top rules of the style sheet `text`, as one letter for
@@ -131,22 +131,22 @@ function kinds(text: string): string {
       }
     }
   }
-  return out;
+  out
 }
 
 function test_kinds(): test.TestOutcome {
   let sheet = css.parse("a{}");
-  return all_of([
+  all_of([
     test.assert_eq(kinds("@import 'a';@namespace 'b';c{}@media d{}@supports (e:f){}@font-face{}@page{}@keyframes g{}"), "insmufpo"),
     test.assert_eq(kinds("@IMPORT 'a';@Font-Face{}@\\70 age{}@media x;"), "ifp"),
     test.assert_eq(sheet.kind(0) == css.Style, true),
     test.assert_eq(sheet.kind(1) == css.Other, true),
     test.assert_eq(sheet.kind(-1) != css.Style, true),
-  ]);
+  ])
 }
 
 function test_at_rules(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(read("@media screen and (min-width:3em){a{b:c}d{e:f}}g{h:i}"), "media[screen and (min-width:3em)]{([a]{b=c;<a:1:>})([d]{e=f;<d:1:>})}[g]{h=i;<g:1:>}"),
     test.assert_eq(read("@MEDIA print{@supports (a:b){c{d:e}}f{g:h}}"), "media[print]{(supports[(a:b)]{([c]{d=e;<c:1:>})})([f]{g=h;<f:1:>})}"),
     test.assert_eq(read("@media x{a{b:c}"), "media[x]{([a]{b=c;<a:1:>})}"),
@@ -165,18 +165,18 @@ function test_at_rules(): test.TestOutcome {
     test.assert_eq(read("@namespace a b;@namespace 'u' x;@namespace;"), ""),
     test.assert_eq(read("@\\6d edia x{a{b:c}}"), "media[x]{([a]{b=c;<a:1:>})}"),
     test.assert_eq(read("@ media x{a{b:c}}"), ""),
-  ]);
+  ])
 }
 
 // The URL of the rule `n` of the style sheet `text`.
 function url_of(text: string, n: i32): string {
   let sheet = css.parse(text);
   let rules = sheet.rules();
-  return if n < rules.len() { sheet.url(rules[n]) } else { "no rule" };
+  if n < rules.len() { sheet.url(rules[n]) } else { "no rule" }
 }
 
 function test_urls(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(url_of("@import url(a.css) screen;", 0), "a.css"),
     test.assert_eq(url_of("@import url(  a\\ b.css  );", 0), "a b.css"),
     test.assert_eq(url_of("@import 'b\\'c.css' print;", 0), "b'c.css"),
@@ -187,18 +187,18 @@ function test_urls(): test.TestOutcome {
     test.assert_eq(url_of("@namespace 'u\\41';", 0), "uA"),
     test.assert_eq(url_of("a{}", 0), ""),
     test.assert_eq(url_of("a{}", 7), "no rule"),
-  ]);
+  ])
 }
 
 // The style of the first declaration of `text`, read again from its name
 // and its value.
 function reread(text: string): string {
   let d = css.parse_declarations(text)[0];
-  return style(d.name + ":" + d.value + (if d.important { "!important" } else { "" }));
+  style(d.name + ":" + d.value + (if d.important { "!important" } else { "" }))
 }
 
 function test_style_attributes(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(style("color: red; margin: 0 !important"), "color=red;margin=0!;"),
     test.assert_eq(style(""), ""),
     test.assert_eq(style("a:b}c;d:e"), "a=b}c;d=e;"),
@@ -213,7 +213,7 @@ function test_style_attributes(): test.TestOutcome {
     test.assert_eq(style("a:x \\\n y"), "a=x \\\n y;"),
     // At the end of the text, a backslash is an escape.
     test.assert_eq(style("a:b\\"), "a=b\\;"),
-  ]);
+  ])
 }
 
 const DOC: string = "<html xmlns='http://www.w3.org/1999/xhtml' xmlns:epub='http://www.idpf.org/2007/ops' xml:lang='en' id='r'><head id='h'><title id='t'>T</title></head><body id='b' class='main  dark'><h1 id='h1'>A</h1><p id='p1' class='first note'>x <em id='e1'>y</em> <a id='a1' href='#n'>z</a></p><p id='p2' lang='fr-CA'><span id='s1' epub:type='footnote noteref' title='Hello World'>q</span><span id='s2'/></p><div id='d1'><p id='p3'>r</p><ul id='u'><li id='l1'>1</li><li id='l2'>2</li><li id='l3'>3</li><li id='l4'>4</li><li id='l5'>5</li></ul><!-- c --></div><div id='d2'><!-- c --></div><svg:svg xmlns:svg='http://www.w3.org/2000/svg' id='v'><svg:a id='va'/></svg:svg></body></html>";
@@ -235,7 +235,7 @@ function walk(sheet: css.Stylesheet, sel: i32, d: xml.Document, path: i32[]): st
   for c in d.elements(node) {
     out += walk(sheet, sel, d, path.append(c));
   }
-  return out;
+  out
 }
 
 // The IDs of the elements of `DOC` that the selector `selector` matches,
@@ -252,17 +252,17 @@ function ids_in(head: string, selector: string): string {
       return walk(sheet, sels[0], d, [d.root()]).trim();
     }
   }
-  return "invalid";
+  "invalid"
 }
 
 function ids(selector: string): string {
-  return ids_in(SPACES, selector);
+  ids_in(SPACES, selector)
 }
 
 const ALL: string = "r h t b h1 p1 e1 a1 p2 s1 s2 d1 p3 u l1 l2 l3 l4 l5 d2 v va";
 
 function test_names(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ids("p"), "p1 p2 p3"),
     test.assert_eq(ids("*"), ALL),
     test.assert_eq(ids("P"), ""),
@@ -283,11 +283,11 @@ function test_names(): test.TestOutcome {
     test.assert_eq(ids("\\70"), "p1 p2 p3"),
     test.assert_eq(ids("\\70.n\\6f te#\\70 1"), "p1"),
     test.assert_eq(ids("\\50"), ""),
-  ]);
+  ])
 }
 
 function test_combinators(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ids("body > p"), "p1 p2"),
     test.assert_eq(ids("body>p"), "p1 p2"),
     test.assert_eq(ids("body p"), "p1 p2 p3"),
@@ -315,11 +315,11 @@ function test_combinators(): test.TestOutcome {
     test.assert_eq(ids("div div"), ""),
     test.assert_eq(ids("* * * * *"), "l1 l2 l3 l4 l5"),
     test.assert_eq(ids("* > * > * > * > * > *"), ""),
-  ]);
+  ])
 }
 
 function test_attributes(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ids("[href]"), "a1"),
     test.assert_eq(ids("[ href ]"), "a1"),
     test.assert_eq(ids("[id=p1]"), "p1"),
@@ -348,11 +348,11 @@ function test_attributes(): test.TestOutcome {
     test.assert_eq(ids("[|href]"), "a1"),
     test.assert_eq(ids("[svg|href]"), ""),
     test.assert_eq(ids("p[class][id=p1].note"), "p1"),
-  ]);
+  ])
 }
 
 function test_namespaces(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ids("svg|a"), "va"),
     test.assert_eq(ids("svg|*"), "v va"),
     test.assert_eq(ids("*|a"), "a1 va"),
@@ -371,11 +371,11 @@ function test_namespaces(): test.TestOutcome {
     test.assert_eq(ids_in("@namespace svg 'x';@namespace svg 'http://www.w3.org/2000/svg';", "svg|a"), "va"),
     test.assert_eq(ids_in("@namespace 'x';", "a"), ""),
     test.assert_eq(ids_in("", "svg|a"), "invalid"),
-  ]);
+  ])
 }
 
 function test_pseudo_classes(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ids(":root"), "r"),
     test.assert_eq(ids("body:root"), ""),
     test.assert_eq(ids(":first-child"), "r h t h1 e1 s1 p3 l1 va"),
@@ -411,11 +411,11 @@ function test_pseudo_classes(): test.TestOutcome {
     test.assert_eq(ids("p:not(p)"), ""),
     test.assert_eq(ids("p::before"), "p1 p2 p3"),
     test.assert_eq(ids("p:after"), "p1 p2 p3"),
-  ]);
+  ])
 }
 
 function test_nth(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ids("li:nth-child(2n+1)"), "l1 l3 l5"),
     test.assert_eq(ids("li:nth-child(odd)"), "l1 l3 l5"),
     test.assert_eq(ids("li:n\\74h-child(odd)"), "l1 l3 l5"),
@@ -446,7 +446,7 @@ function test_nth(): test.TestOutcome {
     test.assert_eq(ids("li:nth-child(99999999999999999999n+99999999999999999999)"), ""),
     test.assert_eq(ids("li:nth-child(99999999999999999999n-1073741823)"), "l1"),
     test.assert_eq(ids("li:nth-child(-99999999999999999999)"), ""),
-  ]);
+  ])
 }
 
 // Selectors that are not correct.
@@ -464,11 +464,11 @@ function test_bad_selectors(): test.TestOutcome {
       return test.fail("the selector `" + selector + "` gives `" + found + "`");
     }
   }
-  return all_of([
+  all_of([
     test.assert_eq(ids("a" + times(" a", css.COMPOUNDS - 1)), ""),
     test.assert_eq(ids("a" + times(" a", css.COMPOUNDS)), "invalid"),
     test.assert_eq(ids("li" + times(":not(p)", 2000)), "l1 l2 l3 l4 l5"),
-  ]);
+  ])
 }
 
 // The specificity of the first selector of the style sheet `text`.
@@ -479,11 +479,11 @@ function specificity(selector: string): i32 {
       return sheet.specificity(sel);
     }
   }
-  return -1;
+  -1
 }
 
 function test_specificity(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(specificity("*"), 0),
     test.assert_eq(specificity("li"), 1),
     test.assert_eq(specificity("ul li"), 2),
@@ -499,7 +499,7 @@ function test_specificity(): test.TestOutcome {
     test.assert_eq(specificity(":not(.a, #b)"), 1048576),
     test.assert_eq(specificity(":not(.a.b, c)"), 2048),
     test.assert_eq(specificity("a" + times(".b", 2000)), 1023 * 1024 + 1),
-  ]);
+  ])
 }
 
 // A selector or a rule that is not in the style sheet reads as nothing.
@@ -508,7 +508,7 @@ function test_numbers(): test.TestOutcome {
   let Ok(d) = xml.parse(DOC) else {
     return test.fail("no document");
   };
-  return all_of([
+  all_of([
     test.assert_eq(shown(sheet, 5), "[]{}"),
     test.assert_eq(shown(sheet, -1), "[]{}"),
     test.assert_eq(sheet.name(5), ""),
@@ -518,7 +518,7 @@ function test_numbers(): test.TestOutcome {
     test.assert_eq(sheet.matches(9, d, [d.root()]), false),
     test.assert_eq(sheet.matches(0, d, []), false),
     test.assert_eq(sheet.matches(0, d, [-5, 99999, 3]), false),
-  ]);
+  ])
 }
 
 function joined(a: u8[], b: u8[]): u8[] {
@@ -526,7 +526,7 @@ function joined(a: u8[], b: u8[]): u8[] {
   for x in b {
     out = out.append(x);
   }
-  return out;
+  out
 }
 
 // The bytes of the ASCII text `text` in UTF-16: the low byte is first for
@@ -536,7 +536,7 @@ function utf16(text: string, little: bool): u8[] {
   for b in text.bytes() {
     out = if little { out.append(b).append(0u8) } else { out.append(0u8).append(b) };
   }
-  return out;
+  out
 }
 
 // The rules of the style sheet of the bytes `bytes` as text.
@@ -546,11 +546,11 @@ function read_bytes(bytes: u8[]): string {
   for r in sheet.rules() {
     out += shown(sheet, r);
   }
-  return out;
+  out
 }
 
 function test_encodings(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(read_bytes("a{b:c}".bytes()), "[a]{b=c;<a:1:>}"),
     test.assert_eq(read_bytes(joined([0xEFu8, 0xBBu8, 0xBFu8], "a{b:c}".bytes())), "[a]{b=c;<a:1:>}"),
     test.assert_eq(read_bytes(joined([0xFFu8, 0xFEu8], utf16("a{b:c}", true))), "[a]{b=c;<a:1:>}"),
@@ -563,7 +563,7 @@ function test_encodings(): test.TestOutcome {
     test.assert_eq(css.parse_bytes([0u8, 123u8, 125u8]).rules().len(), 1),
     test.assert_eq(css.parse_bytes([97u8, 0u8, 98u8, 123u8, 99u8, 0u8, 58u8, 100u8, 125u8]).rules().len(), 1),
     test.assert_eq(css.parse_bytes([64u8, 0u8, 123u8, 125u8, 46u8, 0u8, 123u8, 125u8]).rules().len(), 2),
-  ]);
+  ])
 }
 
 // Does the selector `sel` read again from its text as one selector with the
@@ -581,8 +581,8 @@ function rereads(sheet: css.Stylesheet, sel: i32): bool {
     return false;
   }
   let one = again.selectors(rules[1])[0];
-  return again.selector_text(one) == text && again.specificity(one) == sheet.specificity(sel)
-    && again.pseudo_element(one) == sheet.pseudo_element(sel);
+  again.selector_text(one) == text && again.specificity(one) == sheet.specificity(sel)
+    && again.pseudo_element(one) == sheet.pseudo_element(sel)
 }
 
 // Is `name` made only of small letters and hyphens?
@@ -592,7 +592,7 @@ function is_plain(name: string): bool {
       return false;
     }
   }
-  return name.len() > 0;
+  name.len() > 0
 }
 
 // Does the declaration `d` read again from its name and its value?
@@ -601,7 +601,7 @@ function redeclares(d: css.Declaration): bool {
     return true;
   }
   let again = css.parse_declarations(d.name + ":" + d.value + (if d.important { "!important" } else { "" }));
-  return again.len() == 1 && again[0].name == d.name && again[0].value == d.value && again[0].important == d.important;
+  again.len() == 1 && again[0].name == d.name && again[0].value == d.value && again[0].important == d.important
 }
 
 // What is not correct in the selectors and the declarations of the rule
@@ -623,7 +623,7 @@ function rule_fault(sheet: css.Stylesheet, d: xml.Document, r: i32): string {
       return "the declaration " + decl.name + ":" + decl.value + " changes when it is read again";
     }
   }
-  return "";
+  ""
 }
 
 // Each text is a style sheet. Each rule of the style sheet has a place in
@@ -653,7 +653,7 @@ function check_any(input: u8[]): test.TestOutcome {
     }
     level = next;
   }
-  return test.assert_eq(css.parse_declarations(utf8.from_bytes_lossy(input)).len() >= 0, seen >= 0);
+  test.assert_eq(css.parse_declarations(utf8.from_bytes_lossy(input)).len() >= 0, seen >= 0)
 }
 
 function main(): i32 {
@@ -681,5 +681,5 @@ function main(): i32 {
     ":lang(en):root:empty:link svg|*,*|a,|b{}[a~=b],[c^=d],[e$=f],[g*=h]{}".bytes(),
   ];
   r = r.fuzz("each text is a style sheet", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
-  return r.finish();
+  r.finish()
 }

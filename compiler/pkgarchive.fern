@@ -35,7 +35,7 @@ pub function unpack_into(dir: string, raw: u8[]): string {
     Ok(_) => {},
     Err(_) => {}
   }
-  return err;
+  err
 }
 
 function install(tmp: string, dir: string): string {
@@ -90,11 +90,11 @@ function write_entries(tmp: string, t: u8[]): string {
       return err;
     }
   }
-  return "";
+  ""
 }
 
 function names_next_entry(kind: u8): bool {
-  return kind == b'g' || kind == b'x' || kind == b'L';
+  kind == b'g' || kind == b'x' || kind == b'L'
 }
 
 function names_next(t: u8[], e: Entry): string {
@@ -104,7 +104,7 @@ function names_next(t: u8[], e: Entry): string {
   if e.kind == b'L' {
     return c_string(t, e.at, e.size);
   }
-  return "";
+  ""
 }
 
 function write_entry(tmp: string, t: u8[], e: Entry): string {
@@ -132,11 +132,11 @@ function write_entry(tmp: string, t: u8[], e: Entry): string {
       return "cannot write " + dst + ": " + we.message();
     }
   }
-  return "";
+  ""
 }
 
 function escapes(name: string): bool {
-  return name.len() == 0 || name[0] == b'/' || name == ".." || name.starts_with("../");
+  name.len() == 0 || name[0] == b'/' || name == ".." || name.starts_with("../")
 }
 
 function made(r: Result[(), IoError], path: string): string {
@@ -165,7 +165,7 @@ function header(t: u8[], off: i32): Option[Entry] {
       name = prefix + "/" + name;
     }
   }
-  return Some(Entry { name: name, kind: t[off + 156], at: at, size: size });
+  Some(Entry { name: name, kind: t[off + 156], at: at, size: size })
 }
 
 function c_string(t: u8[], at: i32, n: i32): string {
@@ -183,7 +183,7 @@ function bytes(t: u8[], from: i32, to: i32): u8[] {
   for i in from..to {
     out = out.append(t[i]);
   }
-  return out;
+  out
 }
 
 function octal(t: u8[], at: i32, n: i32): Option[i32] {
@@ -199,7 +199,7 @@ function octal(t: u8[], at: i32, n: i32): Option[i32] {
       return None;
     }
   }
-  return Some(v);
+  Some(v)
 }
 
 function pax_path(t: u8[], at: i32, size: i32): string {
@@ -224,7 +224,7 @@ function pax_path(t: u8[], at: i32, size: i32): string {
     }
     i += len;
   }
-  return "";
+  ""
 }
 
 function decimal(t: u8[], from: i32, to: i32): Option[i32] {
@@ -239,7 +239,7 @@ function decimal(t: u8[], from: i32, to: i32): Option[i32] {
     }
     v = v * 10 + digit;
   }
-  return Some(v);
+  Some(v)
 }
 
 function clean(p: string): string {
@@ -259,7 +259,7 @@ function clean(p: string): string {
   if out.len() == 0 {
     return ".";
   }
-  return out;
+  out
 }
 
 function split(p: string): string[] {
@@ -271,7 +271,7 @@ function split(p: string): string[] {
       start = i + 1;
     }
   }
-  return out;
+  out
 }
 
 function drop_last(xs: string[]): string[] {
@@ -281,5 +281,5 @@ function drop_last(xs: string[]): string[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }

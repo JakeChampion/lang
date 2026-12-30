@@ -26,7 +26,7 @@ function label_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect
     return c;
   }
   let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
-  return text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, label, color);
+  text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, label, color)
 }
 
 // Draws the emoji `e` in the middle of `r`. An emoji that the fonts do
@@ -38,7 +38,7 @@ function emoji_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.The
     return c;
   }
   let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
-  return text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, e, t.ink);
+  text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, e, t.ink)
 }
 
 // The most characters of a text of the clipboard that a key shows.
@@ -51,7 +51,7 @@ pub function preview(s: string): string {
   for k in 0..cs.len().min(CLIP_SHOWN) {
     out += if cs[k] == "\n" || cs[k] == "\r" || cs[k] == "\t" { " " } else { cs[k] };
   }
-  return out;
+  out
 }
 
 // Draws the start of the text `s` of the clipboard in `r`, from the left.
@@ -60,12 +60,12 @@ function clip_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Them
   let pad = r.h / 4;
   let line = text.fit(fs, 0, px, preview(s), r.w - 2 * pad);
   let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
-  return text.text(c, f, fs, 0, px, 0, r.x + pad, base, line, t.ink);
+  text.text(c, f, fs, 0, px, 0, r.x + pad, base, line, t.ink)
 }
 
 // The icon of a key, or None for a key with a label.
 function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
-  return match b.key {
+  match b.key {
     keys.Menu => Some(if m.menu { icons.Close } else { icons.Menu }),
     keys.Clips => Some(icons.Clipboard),
     keys.Mic => Some(icons.Mic),
@@ -76,7 +76,7 @@ function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
     keys.Globe => Some(icons.Globe),
     keys.Enter => if b.label == "enter" { Some(icons.Enter) } else if b.label == "search" { Some(icons.Search) } else { None },
     _ => None,
-  };
+  }
 }
 
 // Draws a button of the strip. The microphone, and the clipboard while its
@@ -112,7 +112,7 @@ function menu_key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.The
   }
   let half = r.h / 2;
   let at = line_in(c, f, fs, look.Rect { ...part, y: r.y + r.h / 12, h: half }, b.label, px, t.ink);
-  return line_in(at, f, fs, look.Rect { ...part, y: r.y + half - r.h / 12, h: half }, value, px * 5 / 6, t.dim);
+  line_in(at, f, fs, look.Rect { ...part, y: r.y + half - r.h / 12, h: half }, value, px * 5 / 6, t.dim)
 }
 
 function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b: keys.Button, m: board.Model): text.Cache {
@@ -206,7 +206,7 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b
   if first.len() == 0 {
     return at;
   }
-  return label_in(at, f, fs, look.Rect { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h / 2 }, first, t.dim);
+  label_in(at, f, fs, look.Rect { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h / 2 }, first, t.dim)
 }
 
 // Draws the cells above the key that a finger is on. The selected cell
@@ -222,13 +222,13 @@ function cells(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme,
       _ => label_in(at, f, fs, r, p.cells[k].label, if picked { t.back } else { t.ink }),
     };
   }
-  return at;
+  at
 }
 
 // The part at the right of the strip that the meter has.
 pub function meter_rect(strip: look.Rect): look.Rect {
   let w = (strip.h * 5 / 2).min(strip.w / 3);
-  return look.Rect { x: strip.w - w, y: 0, w: w, h: strip.h };
+  look.Rect { x: strip.w - w, y: 0, w: w, h: strip.h }
 }
 
 // The loudness of the microphone at the right of the strip: ten dots, with
@@ -289,7 +289,7 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Th
   for k in 0..trail.len() / 2 {
     f.disc(trail[2 * k], trail[2 * k + 1], dot, t.live);
   }
-  return cells(at, f, fs, t, popup);
+  cells(at, f, fs, t, popup)
 }
 
 // The lines of the page of the activity: its title, the state of the
@@ -297,17 +297,17 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Th
 // and how to turn the keyboard on.
 pub function page_lines(allowed: bool, model: string): string[] {
   let first = if allowed { "The microphone is allowed" } else { "Tap to allow the microphone" };
-  return ["Fern Dictate", first, sentence(model), "1. Open the settings of Android", "2. Find the on-screen keyboards", "3. Turn on Fern Dictate", "4. Select it in a text field"];
+  ["Fern Dictate", first, sentence(model), "1. Open the settings of Android", "2. Find the on-screen keyboards", "3. Turn on Fern Dictate", "4. Select it in a text field"]
 }
 
 // `s` with a capital first letter and small letters after it.
 function sentence(s: string): string {
-  return s.to_ascii_lower().to_ascii_capitalize();
+  s.to_ascii_lower().to_ascii_capitalize()
 }
 
 // The height of one of the 44 rows of the page.
 function page_row(h: i32): i32 {
-  return (h / 44).max(1);
+  (h / 44).max(1)
 }
 
 // The part of the page for the line `k` of `page_lines`. The title has
@@ -318,7 +318,7 @@ pub function line_rect(w: i32, h: i32, k: i32): look.Rect {
     return look.Rect { x: w / 14, y: row * 2, w: w - w / 7, h: row * 2 };
   }
   let gap = if k >= 3 { row / 2 } else { 0 };
-  return look.Rect { x: w / 14, y: row * 4 + row / 2 + (k - 1) * (row + row / 4) + gap, w: w - w / 7, h: row + row / 4 };
+  look.Rect { x: w / 14, y: row * 4 + row / 2 + (k - 1) * (row + row / 4) + gap, w: w - w / 7, h: row + row / 4 }
 }
 
 // The largest size from `px` down at which each line of `lines` is not
@@ -330,7 +330,7 @@ function fitted(fs: text.Fonts, lines: string[], px: i32, room: i32): i32 {
       out -= 1;
     }
   }
-  return out;
+  out
 }
 
 // Draws `s` at the left of `r` with the first font of `fs`. With no font,
@@ -341,13 +341,13 @@ function line_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect,
     return c;
   }
   let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
-  return text.text(c, f, fs, 0, px, 0, r.x, base, s, color);
+  text.text(c, f, fs, 0, px, 0, r.x, base, s, color)
 }
 
 // A button with an outline in `color` and the label `label`.
 function button(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, label: string, color: i32): text.Cache {
   look.outlined(f, r, "", color);
-  return label_in(c, f, fs, r, label, color);
+  label_in(c, f, fs, r, label, color)
 }
 
 // The page of the activity: the state of the permission for the
@@ -376,12 +376,12 @@ pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: boo
     let top = look.Rect { x: f.width / 14, y: row / 2, w: f.width - f.width / 7, h: row };
     at = line_in(at, f, fs, top, sentence(note), fitted(fs, [note], row / 2, top.w), look.muted());
   }
-  return at;
+  at
 }
 
 // What the keyboard can do: a title, then one line for each function.
 pub function features(): string[] {
-  return [
+  [
     "What the keyboard does",
     "The microphone types the English that you say, with no network",
     "Say comma, full stop, question mark or new line for the mark",
@@ -416,13 +416,13 @@ pub function features(): string[] {
     "The four squares show undo, redo and each setting",
     "Its key One hand moves the keys to one side",
     "On a wide screen the keys are in two halves",
-  ];
+  ]
 }
 
 // The part of the page for the list of the functions.
 pub function features_rect(w: i32, h: i32): look.Rect {
   let row = page_row(h);
-  return look.Rect { x: w / 14, y: row * 16 + row / 2, w: w - w / 7, h: row * 23 };
+  look.Rect { x: w / 14, y: row * 16 + row / 2, w: w - w / 7, h: row * 23 }
 }
 
 // Draws the list of the functions on the page.
@@ -435,17 +435,17 @@ function list(own c: text.Cache, f: draw.Frame, fs: text.Fonts): text.Cache {
   for k in 0..lines.len() {
     at = line_in(at, f, fs, look.Rect { x: r.x, y: r.y + k * row, w: r.w, h: row }, lines[k], px, look.ink());
   }
-  return at;
+  at
 }
 
 pub function forget_line(learned: i32): string {
-  return "Forget " + learned.to_string() + " learned words";
+  "Forget " + learned.to_string() + " learned words"
 }
 
 // The button of the page that shows the settings.
 pub function settings_button(w: i32, h: i32): look.Rect {
   let row = page_row(h);
-  return look.Rect { x: w / 14, y: row * 13 + row / 2, w: w - w / 7, h: row * 2 };
+  look.Rect { x: w / 14, y: row * 13 + row / 2, w: w - w / 7, h: row * 2 }
 }
 
 // The line of the setting `k` on the page of the settings. The lines and
@@ -453,24 +453,24 @@ pub function settings_button(w: i32, h: i32): look.Rect {
 pub function setting_rect(w: i32, h: i32, k: i32): look.Rect {
   let top = h / 7;
   let row = (settings_back(w, h).y - top) / (settings.COUNT + 1);
-  return look.Rect { x: w / 12, y: top + k * row, w: w - w / 6, h: row - row / 6 };
+  look.Rect { x: w / 12, y: top + k * row, w: w - w / 6, h: row - row / 6 }
 }
 
 // The button that closes the page of the settings.
 pub function settings_back(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w / 4, y: h - h / 6, w: w / 2, h: h / 16 };
+  look.Rect { x: w / 4, y: h - h / 6, w: w / 2, h: h / 16 }
 }
 
 // The button of the page of the settings that shows the speech models.
 pub function models_button(w: i32, h: i32): look.Rect {
   let r = setting_rect(w, h, settings.COUNT);
-  return look.Rect { ...r, w: r.w / 2 - r.w / 48 };
+  look.Rect { ...r, w: r.w / 2 - r.w / 48 }
 }
 
 // The button of the page of the settings that shows the learned words.
 pub function words_button(w: i32, h: i32): look.Rect {
   let r = models_button(w, h);
-  return look.Rect { ...r, x: w - r.x - r.w };
+  look.Rect { ...r, x: w - r.x - r.w }
 }
 
 // The question of the dialog that removes a speech model.
@@ -517,7 +517,7 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
   }
   let last = models.card_rect(f.width, f.height, cards.len());
   at = line_in(at, f, fs, look.Rect { x: last.x + row / 2, y: last.y, w: room, h: row }, hint, small, look.muted());
-  return button(at, f, fs, models.back_rect(f.width, f.height), "Back", look.ink());
+  button(at, f, fs, models.back_rect(f.width, f.height), "Back", look.ink())
 }
 
 pub const MODELS_HINT: string = "Tap a model that is on the phone to use it";
@@ -559,7 +559,7 @@ pub function words_page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, listed
   if from + words.ROWS < listed.len() {
     at = button(at, f, fs, words.foot_rect(f.width, f.height, 2), "Next", look.ink());
   }
-  return button(at, f, fs, words.foot_rect(f.width, f.height, 1), "Back", look.ink());
+  button(at, f, fs, words.foot_rect(f.width, f.height, 1), "Back", look.ink())
 }
 
 // The setting at x and y on the page of the settings, or -1.
@@ -569,7 +569,7 @@ pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // Draws the page of the settings: one line for each setting, with its
@@ -602,17 +602,17 @@ pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings
   }
   at = button(at, f, fs, models_button(f.width, f.height), "Speech models", look.ink());
   at = button(at, f, fs, words_button(f.width, f.height), "Learned words", look.ink());
-  return button(at, f, fs, settings_back(f.width, f.height), "Back", look.ink());
+  button(at, f, fs, settings_back(f.width, f.height), "Back", look.ink())
 }
 
 // The question of the dialog that forgets the learned words.
 pub function forget_question(learned: i32): string {
-  return "FORGET " + learned.to_string() + " LEARNED WORDS?";
+  "FORGET " + learned.to_string() + " LEARNED WORDS?"
 }
 
 // The card of the dialog, in the middle of the page.
 pub function dialog_rect(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w / 10, y: h * 2 / 5, w: w - w / 5, h: h / 5 };
+  look.Rect { x: w / 10, y: h * 2 / 5, w: w - w / 5, h: h / 5 }
 }
 
 // The two buttons of the dialog: the one that leaves the words, and the
@@ -623,7 +623,7 @@ pub function dialog_buttons(w: i32, h: i32): (look.Rect, look.Rect) {
   let key_w = (card.w - 3 * gap) / 2;
   let key_h = card.h / 3;
   let y = card.y + card.h - key_h - gap;
-  return (look.Rect { x: card.x + gap, y: y, w: key_w, h: key_h }, look.Rect { x: card.x + 2 * gap + key_w, y: y, w: key_w, h: key_h });
+  (look.Rect { x: card.x + gap, y: y, w: key_w, h: key_h }, look.Rect { x: card.x + 2 * gap + key_w, y: y, w: key_w, h: key_h })
 }
 
 // What a tap on the page does to the learned words. `Ask` opens the
@@ -646,7 +646,7 @@ pub function forget_tap(open: bool, known: bool, w: i32, h: i32, x: f32, y: f32)
   if look.contains(line_rect(w, h, 2), x, y) {
     return Model;
   }
-  return if known && look.contains(forget_rect(w, h), x, y) { Ask } else { Ignore };
+  if known && look.contains(forget_rect(w, h), x, y) { Ask } else { Ignore }
 }
 
 // Draws the dialog that asks before the keyboard forgets `learned`
@@ -661,11 +661,11 @@ pub function dialog(own c: text.Cache, f: draw.Frame, fs: text.Fonts, question: 
   let at = label_in(c, f, fs, look.Rect { x: top.x, y: top.y + top.h / 4, w: top.w, h: top.h / 2 }, question, look.ink());
   look.outlined(f, leave, "CANCEL", look.muted());
   look.pill(f, forget, action, look.red(), look.ink());
-  return at;
+  at
 }
 
 // The part of the page that forgets the learned words at a tap.
 pub function forget_rect(w: i32, h: i32): look.Rect {
   let row = page_row(h);
-  return look.Rect { x: w / 14, y: row * 40, w: w - w / 7, h: row * 2 };
+  look.Rect { x: w / 14, y: row * 40, w: w - w / 7, h: row * 2 }
 }

@@ -32,5 +32,5 @@ function __fern_setgroups(gids: i64[]): Result[(), IoError] {
   if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
-  return Ok(());
+  Ok(())
 }

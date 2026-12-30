@@ -32,19 +32,19 @@ function eval_program(prog: ast.Stmt[]): interp.Value {
       return r.ret;
     }
   }
-  return interp.v_err("program reached end without `return`");
+  interp.v_err("program reached end without `return`")
 }
 
 function run_source(src: string): interp.Value {
   let toks = lexer.tokenize(src);
   let stmts = parser.parse_program(toks);
-  return eval_program(stmts);
+  eval_program(stmts)
 }
 
 function run_module(src: string): interp.Value {
   let toks = lexer.tokenize(src);
   let mod = parser.parse_module(toks);
-  return interp.eval_module(mod);
+  interp.eval_module(mod)
 }
 
 function main(): i32 {
@@ -70,7 +70,7 @@ function main(): i32 {
   r = r.it("maps", check_maps);
   r = r.it("numeric widths", check_numeric_widths);
   r = r.it("string ordering", check_string_ordering);
-  return r.finish();
+  r.finish()
 }
 
 function check_string_ordering(): test.TestOutcome {
@@ -85,7 +85,7 @@ function check_string_ordering(): test.TestOutcome {
       return test.fail("unexpected variant of r");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_arithmetic_and_idents(): test.TestOutcome {
@@ -180,7 +180,7 @@ function check_arithmetic_and_idents(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_conditionals_and_assignment(): test.TestOutcome {
@@ -244,7 +244,7 @@ function check_conditionals_and_assignment(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_while_loops(): test.TestOutcome {
@@ -288,7 +288,7 @@ function check_while_loops(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_functions_and_recursion(): test.TestOutcome {
@@ -356,7 +356,7 @@ function check_functions_and_recursion(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_arrays(): test.TestOutcome {
@@ -420,7 +420,7 @@ function check_arrays(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_string_indexing(): test.TestOutcome {
@@ -456,7 +456,7 @@ function check_string_indexing(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_slicing(): test.TestOutcome {
@@ -538,7 +538,7 @@ function check_slicing(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_compound_assignment(): test.TestOutcome {
@@ -568,7 +568,7 @@ function check_compound_assignment(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_structs_and_fields(): test.TestOutcome {
@@ -620,7 +620,7 @@ function check_structs_and_fields(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_match_statements(): test.TestOutcome {
@@ -711,7 +711,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_receiver_methods(): test.TestOutcome {
@@ -763,7 +763,7 @@ function check_receiver_methods(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_floats(): test.TestOutcome {
@@ -879,7 +879,7 @@ function check_floats(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_for_in_loops(): test.TestOutcome {
@@ -917,7 +917,7 @@ function check_for_in_loops(): test.TestOutcome {
       return test.fail("unexpected variant of r60");
     }
   }
-  return check_for_in_subjects();
+  check_for_in_subjects()
 }
 
 function check_for_in_subjects(): test.TestOutcome {
@@ -938,7 +938,7 @@ function check_for_in_subjects(): test.TestOutcome {
       return test.assert_eq(got.v, wants[i]);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_tuples(): test.TestOutcome {
@@ -998,7 +998,7 @@ function check_tuples(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_break_and_continue(): test.TestOutcome {
@@ -1054,7 +1054,7 @@ function check_break_and_continue(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_primitive_receivers(): test.TestOutcome {
@@ -1084,7 +1084,7 @@ function check_primitive_receivers(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_structural_equality(): test.TestOutcome {
@@ -1186,7 +1186,7 @@ function check_structural_equality(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_lambdas_and_closures(): test.TestOutcome {
@@ -1229,7 +1229,7 @@ function check_lambdas_and_closures(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_maps(): test.TestOutcome {
@@ -1302,7 +1302,7 @@ function check_maps(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_numeric_widths(): test.TestOutcome {
@@ -1344,5 +1344,5 @@ function check_numeric_widths(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }

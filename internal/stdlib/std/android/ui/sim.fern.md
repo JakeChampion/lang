@@ -67,12 +67,12 @@ pub struct Notes { add: (string, string) => (), put: (string, string) => (), get
 
 // Notes in the files of the directory `dir`.
 pub function files(dir: string): Notes {
-  return Notes {
+  Notes {
     add: (name: string, line: string): () => { let ok = write_file(dir + "/" + name, testkit.read_text(dir + "/" + name) + line + "\n"); },
     put: (name: string, text: string): () => { let ok = write_file(dir + "/" + name, text); },
     get: (name: string): string => testkit.read_text(dir + "/" + name),
     state: dir + "/state.kv",
-  };
+  }
 }
 
 // The program, its shell, the notes of the device, the size of the
@@ -86,12 +86,12 @@ function said(items: android.AccessItem[]): string {
   for it in items {
     out = out.append(it.text);
   }
-  return out.join("\n");
+  out.join("\n")
 }
 
 // A device with a window of w by h pixels at the time `now` in ms.
 function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl: bool, now: i64): ui.Device {
-  return ui.Device {
+  ui.Device {
     stays: (): bool => notes.get("kept") == "true",
     size: (window: usize): (i32, i32) => (w, h),
     density: (): f64 => d,
@@ -117,7 +117,7 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl
     pointers: (action: i32): ui.Pointer[] => pointers(notes, "pointers"),
     watch: (fd: i32): bool => watched(notes, fd),
     unwatch: (fd: i32): () => notes.add("looper", "unwatch " + fd.to_string()),
-  };
+  }
 }
 
 // The device has a looper when the note `looper` has text. It then takes
@@ -127,7 +127,7 @@ function watched(notes: Notes, fd: i32): bool {
     return false;
   }
   notes.add("looper", "watch " + fd.to_string());
-  return true;
+  true
 }
 
 // The pointers of the note `name`: a line for each, with its id, its x,
@@ -142,7 +142,7 @@ function pointers(notes: Notes, name: string): ui.Pointer[] {
       out = out.append(ui.Pointer { id: w[0].parse[i32]().unwrap_or(0), x: w[1].parse[i32]().unwrap_or(0), y: w[2].parse[i32]().unwrap_or(0), down: w[3] == "1" });
     }
   }
-  return out;
+  out
 }
 
 function pointer_lines(ps: ui.Pointer[]): string {
@@ -150,14 +150,14 @@ function pointer_lines(ps: ui.Pointer[]): string {
   for p in ps {
     out = out.append(p.id.to_string() + " " + p.x.to_string() + " " + p.y.to_string() + " " + (if p.down { "1" } else { "0" }));
   }
-  return out.join("\n");
+  out.join("\n")
 }
 
 // A simulator of the program `p` from the state `state`, on a window of
 // w by h pixels with `d` pixels to the dp, in the light theme. It draws
 // the first frame.
 pub function start[S, M](own state: S, own p: ui.Program[S, M], fonts: text.Fonts, w: i32, h: i32, d: f64): Sim[S, M] {
-  return start_with(state, p, fonts, files(temp_dir("fern-ui-sim").unwrap_or(".")), w, h, d);
+  start_with(state, p, fonts, files(temp_dir("fern-ui-sim").unwrap_or(".")), w, h, d)
 }
 
 // As `start`, with a device that keeps what the program asks of it in
@@ -167,19 +167,19 @@ pub function start_with[S, M](own state: S, own p: ui.Program[S, M], fonts: text
   let first = ui.restored(state, p, dev);
   let shell: ui.Shell[S, M] = ui.shell(first, fonts, dev);
   let s = Sim { p: p, shell: shell, notes: notes, w: w, h: h, d: d, dark: false, font: 1.0, rtl: false, now: 0i64 };
-  return event(event(s, android.Start), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  event(event(s, android.Start), android.WindowCreated(android.Window { ptr: 1 as usize }))
 }
 
 // The simulator after Android ended the process of the app and started
 // it again from `state`. The program restores what the last Pause kept.
 pub function relaunch[S, M](own s: Sim[S, M], own state: S): Sim[S, M] {
-  return start_with(state, s.p, s.shell.host.fonts, s.notes, s.w, s.h, s.d);
+  start_with(state, s.p, s.shell.host.fonts, s.notes, s.w, s.h, s.d)
 }
 
 // The simulator with the text of the system at the scale `font`: 1 is the
 // default font size.
 pub function scaled[S, M](own s: Sim[S, M], font: f64): Sim[S, M] {
-  return event(Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: font, rtl: s.rtl, now: s.now }, android.WindowResized(android.Window { ptr: 1 as usize }));
+  event(Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: font, rtl: s.rtl, now: s.now }, android.WindowResized(android.Window { ptr: 1 as usize }))
 }
 
 // The simulator with a looper that watches the jobs, as the loop of a
@@ -188,36 +188,36 @@ pub function scaled[S, M](own s: Sim[S, M], font: f64): Sim[S, M] {
 // that the looper gets or loses: `watch` or `unwatch`, and the descriptor.
 pub function looped[S, M](own s: Sim[S, M], on: bool): Sim[S, M] {
   s.notes.put("looper", if on { "on\n" } else { "" });
-  return s;
+  s
 }
 
 // Gives the shell the event of the looper for a job that ended, and draws
 // a frame.
 pub function job_ended[S, M](own s: Sim[S, M]): Sim[S, M] {
-  return event(s, android.Ready(android.IDENT_JOBS));
+  event(s, android.Ready(android.IDENT_JOBS))
 }
 
 // The simulator with the loop kept alive after a Destroy, as
 // `android.keep_alive` keeps it, or not.
 pub function kept[S, M](own s: Sim[S, M], on: bool): Sim[S, M] {
   s.notes.put("kept", on.to_string());
-  return s;
+  s
 }
 
 // The simulator with a layout that is right to left, or left to right, as
 // a language of the person sets it.
 pub function directed[S, M](own s: Sim[S, M], rtl: bool): Sim[S, M] {
-  return event(Sim { ...s, rtl: rtl }, android.WindowResized(android.Window { ptr: 1 as usize }));
+  event(Sim { ...s, rtl: rtl }, android.WindowResized(android.Window { ptr: 1 as usize }))
 }
 
 // The simulator with a window of w by h pixels, as after the screen turned.
 pub function resized[S, M](own s: Sim[S, M], w: i32, h: i32): Sim[S, M] {
-  return event(Sim { ...s, w: w, h: h }, android.WindowResized(android.Window { ptr: 1 as usize }));
+  event(Sim { ...s, w: w, h: h }, android.WindowResized(android.Window { ptr: 1 as usize }))
 }
 
 // The simulator in the dark theme, or in the light theme.
 pub function themed[S, M](own s: Sim[S, M], dark: bool): Sim[S, M] {
-  return event(Sim { ...s, dark: dark }, android.WindowResized(android.Window { ptr: 1 as usize }));
+  event(Sim { ...s, dark: dark }, android.WindowResized(android.Window { ptr: 1 as usize }))
 }
 ```
 
@@ -230,28 +230,28 @@ pub function themed[S, M](own s: Sim[S, M], dark: bool): Sim[S, M] {
 // The shell with the device of the time of the simulator.
 function at_now[S, M](own s: Sim[S, M]): Sim[S, M] {
   let dev = device(s.notes, s.w, s.h, s.d, s.dark, s.font, s.rtl, s.now);
-  return Sim { p: s.p, shell: ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: dev }, said: s.shell.said, jobs: s.shell.jobs }, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now };
+  Sim { p: s.p, shell: ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: dev }, said: s.shell.said, jobs: s.shell.jobs }, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now }
 }
 
 function stepped[S, M](own s: Sim[S, M], e: android.Event): Sim[S, M] {
   let t = at_now(s);
-  return Sim { p: t.p, shell: ui.step(t.shell, t.p, e), notes: t.notes, w: t.w, h: t.h, d: t.d, dark: t.dark, font: t.font, rtl: t.rtl, now: t.now };
+  Sim { p: t.p, shell: ui.step(t.shell, t.p, e), notes: t.notes, w: t.w, h: t.h, d: t.d, dark: t.dark, font: t.font, rtl: t.rtl, now: t.now }
 }
 
 // Draws a frame at the time of the simulator.
 pub function frame[S, M](own s: Sim[S, M]): Sim[S, M] {
   let ns = s.now * 1000000i64;
-  return stepped(s, android.Vsync(ns));
+  stepped(s, android.Vsync(ns))
 }
 
 function told[S, M](own s: Sim[S, M], m: M): Sim[S, M] {
   let t = at_now(s);
-  return Sim { p: t.p, shell: ui.send(t.shell, t.p, m), notes: t.notes, w: t.w, h: t.h, d: t.d, dark: t.dark, font: t.font, rtl: t.rtl, now: t.now };
+  Sim { p: t.p, shell: ui.send(t.shell, t.p, m), notes: t.notes, w: t.w, h: t.h, d: t.d, dark: t.dark, font: t.font, rtl: t.rtl, now: t.now }
 }
 
 // Gives `update` the message `m`, and draws a frame.
 pub function send[S, M](own s: Sim[S, M], m: M): Sim[S, M] {
-  return frame(told(s, m));
+  frame(told(s, m))
 }
 
 // The simulator after each job of the shell ended: it waits for each
@@ -259,20 +259,20 @@ pub function send[S, M](own s: Sim[S, M], m: M): Sim[S, M] {
 // the step of a frame, after that frame drew, so the frame comes also when
 // no job runs.
 pub function jobs_done[S, M: worker.Send](own s: Sim[S, M]): Sim[S, M] {
-  return frame(joined(s));
+  frame(joined(s))
 }
 
 function joined[S, M: worker.Send](own s: Sim[S, M]): Sim[S, M] {
-  return Sim { p: s.p, shell: ui.joined_jobs(s.shell, s.p), notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now };
+  Sim { p: s.p, shell: ui.joined_jobs(s.shell, s.p), notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now }
 }
 
 // Gives the program the event `e`, and draws a frame.
 pub function event[S, M](own s: Sim[S, M], e: android.Event): Sim[S, M] {
-  return frame(stepped(s, e));
+  frame(stepped(s, e))
 }
 
 function later[S, M](own s: Sim[S, M], ms: i64): Sim[S, M] {
-  return Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now + ms };
+  Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: s.font, rtl: s.rtl, now: s.now + ms }
 }
 
 // Lets `ms` milliseconds go by. The program gets each tick that it waits
@@ -290,18 +290,18 @@ pub function after[S, M](own s: Sim[S, M], ms: i64): Sim[S, M] {
     left -= wait.max(1i64);
     turns += 1;
   }
-  return frame(later(t, left.max(0i64)));
+  frame(later(t, left.max(0i64)))
 }
 
 // The shell of `s` with the device of its time, to read only.
 function at_now_view[S, M](s: Sim[S, M]): ui.Shell[S, M] {
-  return ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: device(s.notes, s.w, s.h, s.d, s.dark, s.font, s.rtl, s.now) }, said: s.shell.said, jobs: s.shell.jobs };
+  ui.Shell { app: s.shell.app, host: ui.Host { ...s.shell.host, dev: device(s.notes, s.w, s.h, s.d, s.dark, s.font, s.rtl, s.now) }, said: s.shell.said, jobs: s.shell.jobs }
 }
 
 // The milliseconds to the next tick that the program or its jobs wait for,
 // or -1 for none.
 pub function wait[S, M](s: Sim[S, M]): i32 {
-  return ui.wait(at_now_view(s), s.p);
+  ui.wait(at_now_view(s), s.p)
 }
 
 // Draws frames until no list flings, for at most 10 seconds.
@@ -312,7 +312,7 @@ pub function settle[S, M](own s: Sim[S, M]): Sim[S, M] {
     t = frame(later(t, FRAME_MS));
     turns += 1;
   }
-  return t;
+  t
 }
 ```
 
@@ -339,7 +339,7 @@ function touched[S, M](own s: Sim[S, M], action: i32, ps: ui.Pointer[]): Sim[S, 
   s.notes.put("fingers", pointer_lines(stay));
   let t = event(s, android.Touch(action, ps[0].x as f32, ps[0].y as f32));
   t.notes.put("pointers", "");
-  return t;
+  t
 }
 
 // The fingers that are down with the finger `id` at x and y, on the screen
@@ -358,20 +358,20 @@ function fingers_with[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: bool): 
   if found {
     return (out, out.len() - 1);
   }
-  return (out.append(ui.Pointer { id: id, x: x, y: y, down: down }), out.len());
+  (out.append(ui.Pointer { id: id, x: x, y: y, down: down }), out.len())
 }
 
 // The finger `id` goes down at x and y, while each other finger stays
 // where it is. A test gives each finger that is down a number of its own.
 pub function finger_down[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, M] {
   let (ps, others) = fingers_with(s, id, x, y, true);
-  return touched(s, if others == 0 { 0 } else { 5 }, ps);
+  touched(s, if others == 0 { 0 } else { 5 }, ps)
 }
 
 // The finger `id`, which is down, moves to x and y.
 pub function finger_to[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, M] {
   let (ps, _) = fingers_with(s, id, x, y, true);
-  return touched(s, 2, ps);
+  touched(s, 2, ps)
 }
 
 // The finger `id` lifts where it is, while each other finger stays.
@@ -382,12 +382,12 @@ pub function finger_up[S, M](own s: Sim[S, M], id: i32): Sim[S, M] {
       return touched(s, if others == 0 { 1 } else { 6 }, ps);
     }
   }
-  return s;
+  s
 }
 
 // A finger goes down at x and y, and lifts 50 ms later.
 pub function tap_at[S, M](own s: Sim[S, M], x: i32, y: i32): Sim[S, M] {
-  return finger_up(later(finger_down(s, FINGER, x, y), 50i64), FINGER);
+  finger_up(later(finger_down(s, FINGER, x, y), 50i64), FINGER)
 }
 
 // The node shows the text `label`, or an accessibility service reads
@@ -416,7 +416,7 @@ function middle(n: scene.Node): Option[(i32, i32)] {
   if y1 <= y0 && !empty {
     return None;
   }
-  return Some((n.x + n.w / 2, (y0 + y1) / 2));
+  Some((n.x + n.w / 2, (y0 + y1) / 2))
 }
 
 // Where a person puts a finger for `label`: the middle of the element
@@ -433,13 +433,13 @@ pub function place_of[S, M](s: Sim[S, M], label: string, nth: i32): Option[(i32,
       }
     }
   }
-  return None;
+  None
 }
 
 // A tap on the first element that shows or says `label`. Nothing happens
 // when the screen shows no such element.
 pub function tap[S, M](own s: Sim[S, M], label: string): Sim[S, M] {
-  return tap_nth(s, label, 0);
+  tap_nth(s, label, 0)
 }
 
 // A tap on the element number `nth`, from 0, that shows or says `label`.
@@ -447,13 +447,13 @@ pub function tap_nth[S, M](own s: Sim[S, M], label: string, nth: i32): Sim[S, M]
   let Some((x, y)) = place_of(s, label, nth) else {
     return s;
   };
-  return tap_at(s, x, y);
+  tap_at(s, x, y)
 }
 
 // A finger stays for 600 ms on the first element that shows or says
 // `label`, then lifts.
 pub function hold[S, M](own s: Sim[S, M], label: string): Sim[S, M] {
-  return hold_nth(s, label, 0);
+  hold_nth(s, label, 0)
 }
 
 // A finger stays for 600 ms on the element number `nth`, from 0, that
@@ -462,7 +462,7 @@ pub function hold_nth[S, M](own s: Sim[S, M], label: string, nth: i32): Sim[S, M
   let Some((x, y)) = place_of(s, label, nth) else {
     return s;
   };
-  return finger_up(after(finger_down(s, FINGER, x, y), 600i64), FINGER);
+  finger_up(after(finger_down(s, FINGER, x, y), 600i64), FINGER)
 }
 
 // A finger goes down on the first slider that says `label`, at `part` of
@@ -479,13 +479,13 @@ pub function slide[S, M](own s: Sim[S, M], label: string, part: f64): Sim[S, M] 
   let Some((x, y)) = at else {
     return s;
   };
-  return tap_at(s, x, y);
+  tap_at(s, x, y)
 }
 
 // A finger goes down at x0 and y0, moves to x1 and y1 in `ms`
 // milliseconds, and lifts there. A frame draws each 16 ms.
 pub function drag[S, M](own s: Sim[S, M], x0: i32, y0: i32, x1: i32, y1: i32, ms: i64): Sim[S, M] {
-  return finger_up(moved_to(finger_down(s, FINGER, x0, y0), (x0, y0), (x1, y1), ms), FINGER);
+  finger_up(moved_to(finger_down(s, FINGER, x0, y0), (x0, y0), (x1, y1), ms), FINGER)
 }
 
 // A finger stays for 600 ms at x0 and y0, so a long press lifts the row of
@@ -498,7 +498,7 @@ pub function hold_drag[S, M](own s: Sim[S, M], x0: i32, y0: i32, x1: i32, y1: i3
   for i in 0..(stay / FRAME_MS) as i32 {
     t = frame(later(t, FRAME_MS));
   }
-  return finger_up(t, FINGER);
+  finger_up(t, FINGER)
 }
 
 // The finger that is down at `from` moves to `to` in `ms` milliseconds,
@@ -513,7 +513,7 @@ function moved_to[S, M](own s: Sim[S, M], from: (i32, i32), to: (i32, i32), ms: 
     let y = y0 + (y1 - y0) * i / steps;
     t = finger_to(later(t, FRAME_MS), FINGER, x, y);
   }
-  return t;
+  t
 }
 
 // A tap on the field `name`, then the keyboard of the system gives it the
@@ -526,24 +526,24 @@ pub function type_in[S, M](own s: Sim[S, M], name: string, text: string): Sim[S,
       }
     }
   }
-  return s;
+  s
 }
 
 // The action key of the keyboard goes down.
 pub function enter[S, M](own s: Sim[S, M]): Sim[S, M] {
-  return event(s, android.TextAction(android.ACTION_DONE));
+  event(s, android.TextAction(android.ACTION_DONE))
 }
 
 // The key with the Android key code `code` goes down and up: 66 is the
 // enter key, 67 is the delete key, and 21 and 22 are the left and the right
 // arrow.
 pub function key[S, M](own s: Sim[S, M], code: i32): Sim[S, M] {
-  return event(event(s, android.Key(code, 0)), android.Key(code, 1));
+  event(event(s, android.Key(code, 0)), android.Key(code, 1))
 }
 
 // The back key goes down and up.
 pub function back[S, M](own s: Sim[S, M]): Sim[S, M] {
-  return event(event(s, android.Key(4, 0)), android.Key(4, 1));
+  event(event(s, android.Key(4, 0)), android.Key(4, 1))
 }
 ```
 
@@ -565,34 +565,34 @@ pub function texts[S, M](s: Sim[S, M]): string[] {
       _ => {}
     }
   }
-  return out;
+  out
 }
 
 // The screen shows the text `t`.
 pub function shows[S, M](s: Sim[S, M], t: string): bool {
-  return texts(s).contains(t);
+  texts(s).contains(t)
 }
 
 // The screen shows the text `label`, or an element says it, as a button
 // of icons does for an accessibility service.
 pub function says[S, M](s: Sim[S, M], label: string): bool {
-  return place_of(s, label, 0).is_some();
+  place_of(s, label, 0).is_some()
 }
 
 // The number of frames that the program asked the device for.
 pub function frames_asked[S, M](s: Sim[S, M]): i32 {
-  return s.notes.get("frames").len();
+  s.notes.get("frames").len()
 }
 
 // The number of times that the program gave the screen to the
 // accessibility service.
 pub function published[S, M](s: Sim[S, M]): i32 {
-  return s.notes.get("published").len();
+  s.notes.get("published").len()
 }
 
 // The program closed the app.
 pub function finished[S, M](s: Sim[S, M]): bool {
-  return s.notes.get("calls").contains("finish");
+  s.notes.get("calls").contains("finish")
 }
 
 // The text that the keyboard of the system shows, or None while the
@@ -607,7 +607,7 @@ pub function keyboard[S, M](s: Sim[S, M]): Option[string] {
   if last == "no keyboard" {
     return None;
   }
-  return Some(last.drop(9).to_owned());
+  Some(last.drop(9).to_owned())
 }
 
 // What an accessibility service reads on the screen, one item for each
@@ -617,7 +617,7 @@ pub function spoken[S, M](s: Sim[S, M]): string[] {
   for line in s.notes.get("spoken").split("\n") {
     out = out.append(line.to_owned());
   }
-  return out;
+  out
 }
 
 // The screen on a frame, as the CPU draws it. Release the frame with
@@ -627,6 +627,6 @@ pub function picture[S, M](s: Sim[S, M]): draw.Frame {
   let fr = draw.offscreen(s.w, s.h);
   fr.fill(0, 0, s.w, s.h, host.screen.theme.background);
   let c = scene.render(fr, host.fonts, text.new_cache(), ui.on_screen(ui.shown(host.input, host.lay, host.screen.theme.pressed), host.screen));
-  return fr;
+  fr
 }
 ```

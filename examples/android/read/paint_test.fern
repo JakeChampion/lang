@@ -17,25 +17,25 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 function font_of(name: string): truetype.Font {
   let Some(f) = truetype.parse(read_file_bytes(font_dir() + "/" + name).unwrap_or([])) else {
     exit(90);
   };
-  return f;
+  f
 }
 
 function fonts(): page.Fonts {
-  return page.fonts().add("Roboto", 400, false, font_of("Roboto-Regular.ttf")).add("Roboto", 700, false, font_of("Roboto-Bold.ttf")).named("serif", "Roboto");
+  page.fonts().add("Roboto", 400, false, font_of("Roboto-Regular.ttf")).add("Roboto", 700, false, font_of("Roboto-Bold.ttf")).named("serif", "Roboto")
 }
 
 const WIDTH: i32 = 200;
@@ -43,11 +43,11 @@ const WIDTH: i32 = 200;
 const HEIGHT: i32 = 300;
 
 function view(): book.View {
-  return book.View { width: WIDTH as f64, height: HEIGHT as f64 };
+  book.View { width: WIDTH as f64, height: HEIGHT as f64 }
 }
 
 function file(name: string, text: string): zip.File {
-  return zip.File { name: name, data: text.bytes() };
+  zip.File { name: name, data: text.bytes() }
 }
 
 // A book with one document, which has the style sheet `sheet` and the
@@ -64,7 +64,7 @@ function one(sheet: string, body: string): book.Reading {
   let Ok(r) = book.open(zip.write(files).unwrap_or([]), fonts(), view()) else {
     exit(91);
   };
-  return r;
+  r
 }
 
 // What a frame has after the painter drew a page on paper. `ink` is the
@@ -74,7 +74,7 @@ function one(sheet: string, body: string): book.Reading {
 struct Seen { ink: i32, left: i32, top: i32, right: i32, bottom: i32, found: i32, run: i32, kept: i32, bytes: u8[] }
 
 function seen(r: book.Reading, k: i32, scale: f64, find: i32): Seen {
-  return seen_in(r, k, scale, find, paint.day());
+  seen_in(r, k, scale, find, paint.day())
 }
 
 // What a frame has after a painter with the theme `theme` drew a page.
@@ -97,7 +97,7 @@ function seen_in(r: book.Reading, k: i32, scale: f64, find: i32, theme: paint.Th
     }
   }
   draw.release(fr);
-  return s;
+  s
 }
 
 const NONE: i32 = 0x123456;
@@ -108,7 +108,7 @@ function test_text(): test.TestOutcome {
   let r = one("", "<p>Hxxxxxxxxxxxxxxxxx</p>");
   let s = seen(r, 0, 1.0, paint.day().ink);
   let empty = seen(one("", ""), 0, 1.0, NONE);
-  return all_of([
+  all_of([
     test.assert_gt(s.ink, 200),
     test.assert_gt(s.found, 20),
     test.assert_le(s.left, 2),
@@ -118,7 +118,7 @@ function test_text(): test.TestOutcome {
     test.assert_lt(s.bottom, 22),
     test.assert_gt(s.kept, 1),
     test.assert_eq(empty.ink, 0),
-  ]);
+  ])
 }
 
 // A second painter gives the same pixels, and a page that the chapter
@@ -127,12 +127,12 @@ function test_again(): test.TestOutcome {
   let r = one("", "<p>The same text two times.</p>");
   let a = seen(r, 0, 1.0, NONE);
   let b = seen(r, 0, 1.0, NONE);
-  return all_of([
+  all_of([
     test.assert_true(a.bytes == b.bytes),
     test.assert_eq(a.kept, b.kept),
     test.assert_eq(seen(r, 1, 1.0, NONE).ink, 0),
     test.assert_eq(seen(r, -1, 1.0, NONE).ink, 0),
-  ]);
+  ])
 }
 
 // At two pixels for each CSS pixel, the text has two times the size.
@@ -140,13 +140,13 @@ function test_scale(): test.TestOutcome {
   let r = one("", "<p>Hxxxxxxxxx</p><p>Hxxxx</p>");
   let a = seen(r, 0, 1.0, NONE);
   let b = seen(r, 0, 2.0, NONE);
-  return all_of([
+  all_of([
     test.assert_ge(b.right, 2 * a.right - 2),
     test.assert_le(b.right, 2 * a.right + 3),
     test.assert_ge(b.bottom, 2 * a.bottom - 2),
     test.assert_le(b.bottom, 2 * a.bottom + 3),
     test.assert_gt(b.ink, 2 * a.ink),
-  ]);
+  ])
 }
 
 // Text with a colour has that colour, and a line below a text is as long
@@ -156,7 +156,7 @@ function test_colours(): test.TestOutcome {
   let plain = seen(one("p { color: #00f }", "<p>xxxxxxxxxx</p>"), 0, 2.0, blue);
   let lined = seen(one("p { color: #00f; text-decoration: underline }", "<p>xxxxxxxxxx</p>"), 0, 2.0, blue);
   let struck = seen(one("p { color: #00f; text-decoration: line-through }", "<p>xxxxxxxxxx</p>"), 0, 2.0, blue);
-  return all_of([
+  all_of([
     test.assert_gt(plain.found, 50),
     test.assert_lt(plain.run, 12),
     test.assert_eq(seen(one("p { color: #00f }", "<p>xxxxxxxxxx</p>"), 0, 2.0, paint.day().ink).found, 0),
@@ -164,7 +164,7 @@ function test_colours(): test.TestOutcome {
     test.assert_gt(lined.bottom, plain.bottom),
     test.assert_ge(struck.run, struck.right - struck.left),
     test.assert_eq(struck.bottom, plain.bottom),
-  ]);
+  ])
 }
 
 // On the dark paper of the night theme, black text and text with a dark
@@ -175,24 +175,24 @@ function test_night(): test.TestOutcome {
   let black = seen_in(one("", "<p>xxxxxxxxxx</p>"), 0, 2.0, night.ink, night);
   let navy = seen_in(one("p { color: #00f }", "<p>xxxxxxxxxx</p>"), 0, 2.0, night.ink, night);
   let yellow = one("p { color: #ff0 }", "<p>xxxxxxxxxx</p>");
-  return all_of([
+  all_of([
     test.assert_gt(black.found, 50),
     test.assert_eq(navy.found, black.found),
     test.assert_eq(seen_in(yellow, 0, 2.0, night.ink, night).found, 0),
     test.assert_eq(seen_in(yellow, 0, 2.0, draw.rgb(255, 255, 0), night).found, black.found),
     test.assert_eq(seen(one("p { color: #00f }", "<p>xxxxxxxxxx</p>"), 0, 2.0, draw.rgb(0, 0, 255)).found, black.found),
-  ]);
+  ])
 }
 
 // A rule is a line as wide as the column.
 function test_rule(): test.TestOutcome {
   let s = seen(one("hr { margin: 10px 0 }", "<hr/>"), 0, 1.0, paint.day().ink);
-  return all_of([
+  all_of([
     test.assert_eq(s.ink, WIDTH),
     test.assert_eq(s.run, WIDTH),
     test.assert_eq(s.top, 10),
     test.assert_eq(s.bottom, 10),
-  ]);
+  ])
 }
 
 // The mark of the sample book is a picture of 48 pixels that shows at 24
@@ -213,11 +213,11 @@ function test_picture(): test.TestOutcome {
       found += 1;
     }
   }
-  return all_of([
+  all_of([
     test.assert_eq(r.chapter.spine, 1),
     test.assert_gt(s.found, 400),
     test.assert_eq(found, s.found),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -229,5 +229,5 @@ function main(): i32 {
   r = r.it("the colours of the night theme", test_night);
   r = r.it("a rule", test_rule);
   r = r.it("a picture", test_picture);
-  return r.finish();
+  r.finish()
 }

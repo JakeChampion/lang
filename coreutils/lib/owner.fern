@@ -4,35 +4,35 @@ import "./pwdb";
 pub struct Db { pw: string, gr: string }
 
 pub function db_load(): Db {
-  return Db { pw: pwdb.passwd_text(), gr: pwdb.group_text() };
+  Db { pw: pwdb.passwd_text(), gr: pwdb.group_text() }
 }
 
 pub struct Spec { uid: i64, gid: i64, uname: string, has_uname: bool, gname: string, has_gname: bool }
 
 pub function spec_none(): Spec {
-  return Spec { uid: 0 - 1 as i64, gid: 0 - 1 as i64, uname: "", has_uname: false, gname: "", has_gname: false };
+  Spec { uid: 0 - 1 as i64, gid: 0 - 1 as i64, uname: "", has_uname: false, gname: "", has_gname: false }
 }
 
 pub function err_none(): i32 {
-  return 0;
+  0
 }
 
 pub function err_user(): i32 {
-  return 1;
+  1
 }
 
 pub function err_group(): i32 {
-  return 2;
+  2
 }
 
 pub function err_spec(): i32 {
-  return 3;
+  3
 }
 
 pub struct Parsed { ok: bool, spec: Spec, kind: i32, warn_dot: bool }
 
 function fail(kind: i32): Parsed {
-  return Parsed { ok: false, spec: spec_none(), kind: kind, warn_dot: false };
+  Parsed { ok: false, spec: spec_none(), kind: kind, warn_dot: false }
 }
 
 pub function (p: Parsed) reason(): string {
@@ -42,15 +42,15 @@ pub function (p: Parsed) reason(): string {
   if p.kind == err_group() {
     return "invalid group";
   }
-  return "invalid spec";
+  "invalid spec"
 }
 
 pub function (p: Parsed) message(spec: string): string {
-  return p.reason() + ": " + gnu.quote(spec);
+  p.reason() + ": " + gnu.quote(spec)
 }
 
 function is_space(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 pub function parse_number(s: string): Option[i64] {
@@ -75,15 +75,15 @@ pub function parse_number(s: string): Option[i64] {
   if digits == 0 {
     return None;
   }
-  return Some(v);
+  Some(v)
 }
 
 function forced_numeric(tok: string): bool {
-  return tok.len() > 0 && tok[0] as i32 == 43;
+  tok.len() > 0 && tok[0] as i32 == 43
 }
 
 function after_plus(tok: string): string {
-  return slice_unchecked(tok, 1, tok.len()) + "";
+  slice_unchecked(tok, 1, tok.len()) + ""
 }
 
 function resolve_user(db: Db, tok: string, into: Spec): Option[Spec] {
@@ -169,7 +169,7 @@ function split_first(s: string, sep: i32): Option[(string, string)] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 function parse_split(db: Db, user_tok: string, group_tok: string): Parsed {
@@ -247,7 +247,7 @@ pub function parse(db: Db, spec: string): Parsed {
     },
     None => {}
   }
-  return parse_user_only(db, spec);
+  parse_user_only(db, spec)
 }
 
 pub function parse_group_only(db: Db, spec: string): Parsed {
@@ -266,11 +266,11 @@ pub function parse_group_only(db: Db, spec: string): Parsed {
 }
 
 pub function dot_warning_reason(): string {
-  return "warning: '.' should be ':'";
+  "warning: '.' should be ':'"
 }
 
 pub function dot_warning(spec: string): string {
-  return dot_warning_reason() + ": " + gnu.quote(spec);
+  dot_warning_reason() + ": " + gnu.quote(spec)
 }
 
 pub function (sp: Spec) group_verb(chgrp_mode: bool): bool {
@@ -283,7 +283,7 @@ pub function (sp: Spec) group_verb(chgrp_mode: bool): bool {
   if sp.gid >= 0 as i64 {
     return !sp.has_uname && sp.uid < 0 as i64;
   }
-  return false;
+  false
 }
 
 pub function (sp: Spec) render(chgrp_mode: bool): string {
@@ -312,11 +312,11 @@ pub function (sp: Spec) render(chgrp_mode: bool): string {
   if sp.has_uname {
     return sp.uname;
   }
-  return sp.uid.to_string();
+  sp.uid.to_string()
 }
 
 pub function (sp: Spec) names_group(): bool {
-  return sp.gid >= 0 as i64 || sp.has_gname;
+  sp.gid >= 0 as i64 || sp.has_gname
 }
 
 pub function user_label(db: Db, uid: i64): string {
@@ -348,5 +348,5 @@ pub function current_label(db: Db, uid: i64, gid: i64, with_group: bool, group_v
   if with_group {
     return user_label(db, uid) + ":" + group_label(db, gid);
   }
-  return user_label(db, uid);
+  user_label(db, uid)
 }

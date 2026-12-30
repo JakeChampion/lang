@@ -17,23 +17,23 @@ pub const MOST: f64 = 8.0;
 const SWIPE: f64 = 0.2;
 
 pub function whole(): View {
-  return View { zoom: 1.0, x: 0.5, y: 0.5, last: [], drag: 0.0 };
+  View { zoom: 1.0, x: 0.5, y: 0.5, last: [], drag: 0.0 }
 }
 
 function clamp(v: f64, low: f64, high: f64): f64 {
-  return if v < low { low } else if v > high { high } else { v };
+  if v < low { low } else if v > high { high } else { v }
 }
 
 // The view with its middle where the picture still fills the box.
 function kept(v: View): View {
   let half = 0.5 / v.zoom;
-  return View { ...v, x: clamp(v.x, half, 1.0 - half), y: clamp(v.y, half, 1.0 - half) };
+  View { ...v, x: clamp(v.x, half, 1.0 - half), y: clamp(v.y, half, 1.0 - half) }
 }
 
 function apart(a: ui.Finger, b: ui.Finger): f64 {
   let dx = a.x - b.x;
   let dy = a.y - b.y;
-  return (dx * dx + dy * dy).sqrt();
+  (dx * dx + dy * dy).sqrt()
 }
 
 // The finger of `fingers` with the id of `f`.
@@ -43,7 +43,7 @@ function same(fingers: ui.Finger[], f: ui.Finger): Option[ui.Finger] {
       return Some(g);
     }
   }
-  return None;
+  None
 }
 
 // The view after the fingers `fingers` are down, and the step that the
@@ -76,7 +76,7 @@ pub function touched(v: View, fingers: ui.Finger[]): (View, i32) {
   let zoom = clamp(v.zoom * apart(fingers[0], fingers[1]) / was, 1.0, MOST);
   let dx = (fingers[0].x + fingers[1].x - a.x - b.x) / 2.0;
   let dy = (fingers[0].y + fingers[1].y - a.y - b.y) / 2.0;
-  return (kept(View { ...next, zoom: zoom, x: v.x - dx / zoom, y: v.y - dy / zoom, drag: 0.0 }), 0);
+  (kept(View { ...next, zoom: zoom, x: v.x - dx / zoom, y: v.y - dy / zoom, drag: 0.0 }), 0)
 }
 
 // The part of `img` that the view `v` shows, at `w` by `h` pixels.
@@ -90,10 +90,10 @@ pub function part(img: draw.Image, v: View, w: i32, h: i32): draw.Image {
     let from = (row * img.width + left) * 4;
     pixels = pixels.concat(img.pixels[from:from + wide * 4]);
   }
-  return draw.Image { width: wide, height: high, pixels: pixels }.scaled(w, h);
+  draw.Image { width: wide, height: high, pixels: pixels }.scaled(w, h)
 }
 
 // The key of a canvas that draws the view `v`.
 pub function key(v: View): string {
-  return ((v.zoom * 1000.0).round() as i32).to_string() + ":" + ((v.x * 10000.0).round() as i32).to_string() + ":" + ((v.y * 10000.0).round() as i32).to_string();
+  ((v.zoom * 1000.0).round() as i32).to_string() + ":" + ((v.x * 10000.0).round() as i32).to_string() + ":" + ((v.y * 10000.0).round() as i32).to_string()
 }

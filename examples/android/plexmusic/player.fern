@@ -66,40 +66,40 @@ pub struct Device {
 
 // The file of a track when the phone has each byte of it.
 pub function whole_path(dir: string, t: music.Track): string {
-  return dir + "/" + music.file_name(t);
+  dir + "/" + music.file_name(t)
 }
 
 // The file of a track while a worker gets it.
 pub function part_path(dir: string, t: music.Track): string {
-  return whole_path(dir, t) + ".part";
+  whole_path(dir, t) + ".part"
 }
 
 // The file with the gains and the lyrics of a track.
 pub function info_path(dir: string, t: music.Track): string {
-  return dir + "/" + t.key + ".info";
+  dir + "/" + t.key + ".info"
 }
 
 // The file with the keys of the tracks that the player waits for. A
 // worker stops when its track is not there.
 pub function want_path(dir: string): string {
-  return dir + "/want.txt";
+  dir + "/want.txt"
 }
 
 // The file with the tracks that the person downloads. The phone keeps
 // their files.
 pub function pins_path(dir: string): string {
-  return dir + "/pins.txt";
+  dir + "/pins.txt"
 }
 
 // The text file of what the player asks of the worker after a seek.
 pub function jump_path(dir: string): string {
-  return dir + "/jump.txt";
+  dir + "/jump.txt"
 }
 
 // The file of the bytes of the track `t` from the byte `from` on, that a
 // worker gets before the bytes between.
 pub function jumped_path(dir: string, t: music.Track, from: i64): string {
-  return part_path(dir, t) + "." + from.to_string();
+  part_path(dir, t) + "." + from.to_string()
 }
 
 // What the player asks of the worker that gets the file of a track: the
@@ -118,7 +118,7 @@ function number(text: string): i64 {
     }
     n = n * 10i64 + (text[i] - b'0') as i64;
   }
-  return n;
+  n
 }
 
 // The aim of the text `text` of jump.txt, for the track with the key `key`.
@@ -127,7 +127,7 @@ function aim_of(text: string, key: string): Aim {
   if words.len() != 3 || words[0] != key {
     return Aim { from: -1i64, focus: 0i64 };
   }
-  return Aim { from: number(words[1]), focus: number(words[2]).max(0i64) };
+  Aim { from: number(words[1]), focus: number(words[2]).max(0i64) }
 }
 
 // The bytes of the first request for a file, and of each request after
@@ -163,7 +163,7 @@ function file_size(path: string): i64 {
 }
 
 function wanted(dir: string, key: string): bool {
-  return read_file(want_path(dir)).unwrap_or("").split(" ").contains(key);
+  read_file(want_path(dir)).unwrap_or("").split(" ").contains(key)
 }
 
 // Removes the oldest files of the tracks until the directory has at most
@@ -224,7 +224,7 @@ function appended(path: string, bytes: u8[]): bool {
   };
   let wrote = out.write_bytes(bytes);
   let closed = out.close();
-  return wrote.is_ok() && closed.is_ok();
+  wrote.is_ok() && closed.is_ok()
 }
 
 // The file `to` with the bytes of the file `head` and then those of the
@@ -253,7 +253,7 @@ function joined(head: string, tail: string, to: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Gets the MP3 file that the server makes from the track `t`. The bytes
@@ -310,7 +310,7 @@ function made(open: (plex.Request, i32) => Flow, dir: string, c: plex.Client, b:
   if rename(part, whole_path(dir, t)).is_err() {
     return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
   }
-  return jukebox.Fetched(t.key, true, "");
+  jukebox.Fetched(t.key, true, "")
 }
 
 // The time limit for each wait for bytes of a part, and the number of
@@ -409,7 +409,7 @@ function fetched(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i
   if jump >= 0i64 {
     let cleared = remove_file(jumped_path(dir, t, jump));
   }
-  return jukebox.Fetched(t.key, true, "");
+  jukebox.Fetched(t.key, true, "")
 }
 
 // Gets the pictures `pictures`. A picture that the directory `art` of
@@ -429,7 +429,7 @@ function pictured(send: (plex.Request, i32) => plex.Reply, dir: string, pictures
     }
     out = out.append(jukebox.Raw { thumb: p.thumb, bytes: bytes });
   }
-  return jukebox.Pictured(out);
+  jukebox.Pictured(out)
 }
 
 // Does the job `job` and gives its message. It runs in a worker, so it can
@@ -493,12 +493,12 @@ pub function with_pins(dev: Device, own m: jukebox.Model): jukebox.Model {
   let text = utf8.from_bytes(dev.read(pins_path(dev.dir))).unwrap_or("");
   let next = jukebox.pinned(m, text);
   let have = next.pins.filter((t: music.Track): bool => dev.size(whole_path(dev.dir, t)) > 0i64).map((t: music.Track): string => t.key);
-  return jukebox.Model { ...next, have: have };
+  jukebox.Model { ...next, have: have }
 }
 
 // A player with the state `model` and no deck.
 pub function wrap(own model: jukebox.Model): Player {
-  return Player { model: model, deck: None, loading: -1, whole: false, later: -1.0, incoming: None };
+  Player { model: model, deck: None, loading: -1, whole: false, later: -1.0, incoming: None }
 }
 
 // A file of a track that the player opened, with what it shows for it.
@@ -508,7 +508,7 @@ struct Opened { deck: engine.Deck, whole: bool, detail: music.Detail, lyrics: tu
 // worker gets it.
 function source(dev: Device, t: music.Track): (i64, i32) => u8[] {
   let path = whole_path(dev.dir, t);
-  return (at: i64, n: i32): u8[] => {
+  (at: i64, n: i32): u8[] => {
     if dev.size(path) > 0i64 {
       return dev.part(path, at, n);
     }
@@ -517,8 +517,8 @@ function source(dev: Device, t: music.Track): (i64, i32) => u8[] {
     if out.len() < n && dev.size(path) > 0i64 {
       return dev.part(path, at, n);
     }
-    return out;
-  };
+    out
+  }
 }
 
 // The `n` bytes from the byte `at` of the file of the track `t` that a
@@ -537,7 +537,7 @@ function coming(dev: Device, t: music.Track, at: i64, n: i32): u8[] {
   if out.len() < n && reach >= jump {
     return out.concat(dev.part(jumped_path(dev.dir, t, jump), reach - jump, n - out.len()));
   }
-  return out;
+  out
 }
 
 // The bytes of the file of the track `t` that a worker got after a seek:
@@ -547,7 +547,7 @@ function far(dev: Device, t: music.Track): (i64, i64) {
   if aim.from < 0i64 || aim.from < dev.size(part_path(dev.dir, t)) {
     return (-1i64, 0i64);
   }
-  return (aim.from, dev.size(jumped_path(dev.dir, t, aim.from)));
+  (aim.from, dev.size(jumped_path(dev.dir, t, aim.from)))
 }
 
 // True when the phone has the bytes of the file of the track `t` from
@@ -561,7 +561,7 @@ function on_phone(dev: Device, t: music.Track, from: i64, to: i64): bool {
     return true;
   }
   let (jump, n) = far(dev, t);
-  return jump >= 0i64 && to <= jump + n && (from >= jump || head >= jump);
+  jump >= 0i64 && to <= jump + n && (from >= jump || head >= jump)
 }
 
 // Tells the worker that the player reads the file of the track `t` from
@@ -609,7 +609,7 @@ function opened(dev: Device, t: music.Track, partly: bool): Option[Opened] {
     words = sung;
   }
   // A file that an older build kept has the reply of the server as it came.
-  return Some(Opened { deck: d, whole: whole, detail: detail, lyrics: library.lrc(music.lyrics_text(words)) });
+  Some(Opened { deck: d, whole: whole, detail: detail, lyrics: library.lrc(music.lyrics_text(words)) })
 }
 
 // True when the phone has the bytes that the deck `d` of the track `t`
@@ -620,7 +620,7 @@ function reaches(dev: Device, t: music.Track, d: engine.Deck, part: f64): bool {
     return dev.size(whole_path(dev.dir, t)) > 0i64;
   }
   let from = d.byte_of(part);
-  return on_phone(dev, t, from, (from + 2i64 * (PART_WINDOW as i64)).min(d.size as i64));
+  on_phone(dev, t, from, (from + 2i64 * (PART_WINDOW as i64)).min(d.size as i64))
 }
 
 // The player at the part `part` of its track, from 0 to 1. A track whose
@@ -647,7 +647,7 @@ function sought(dev: Device, own p: Player, part: f64): Player {
   }
   let moved = d.seek(part);
   let at = moved.deck.position_ms();
-  return Player { model: jukebox.Model { ...m, pending: [], at_ms: at, told: "" }, deck: Some(moved), loading: loading, whole: whole, later: -1.0, incoming: None };
+  Player { model: jukebox.Model { ...m, pending: [], at_ms: at, told: "" }, deck: Some(moved), loading: loading, whole: whole, later: -1.0, incoming: None }
 }
 
 // The player with the deck of the track that it waits for, when the phone
@@ -691,7 +691,7 @@ function loaded(dev: Device, own p: Player, follow: bool): Player {
   if !all {
     aimed(dev, t, 0i64);
   }
-  return next;
+  next
 }
 
 // The player that waits for the file of the track at the place `spot`.
@@ -710,7 +710,7 @@ function waited(dev: Device, own p: Player, spot: i32, follow: bool): Player {
     return loaded(dev, Player { model: m, deck: None, loading: spot, whole: false, later: -1.0, incoming: None }, true);
   }
   dev.close(m.sound);
-  return loaded(dev, Player { model: jukebox.Model { ...m, sound: tune.no_sound(), pending: [] }, deck: None, loading: spot, whole: false, later: -1.0, incoming: None }, false);
+  loaded(dev, Player { model: jukebox.Model { ...m, sound: tune.no_sound(), pending: [] }, deck: None, loading: spot, whole: false, later: -1.0, incoming: None }, false)
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -758,7 +758,7 @@ function done(dev: Device, own p: Player, want: jukebox.Want): Player {
       dev.answer(id, items);
     }
   }
-  return p;
+  p
 }
 
 // The next track opened to fade in, when the track that plays is in its
@@ -780,7 +780,7 @@ function fading_in(dev: Device, m: jukebox.Model, whole: bool, left_ms: i64, fad
     return None;
   }
   let length = d.duration_ms();
-  return Some(Incoming { spot: next, voice: engine.voice(d), pending: [], detail: detail, lyrics: words, length_ms: length });
+  Some(Incoming { spot: next, voice: engine.voice(d), pending: [], detail: detail, lyrics: words, length_ms: length })
 }
 
 // The samples `ready`, with the next track faded in over its new samples
@@ -798,7 +798,7 @@ function faded(own incoming: Option[Incoming], ready: i32[], fresh: i32, t0: f64
   let (moved, theirs) = deck.filled(voice, pending, n, 1.0, 0, jukebox.leveled(m, detail));
   let take = n.min(theirs.len());
   let out = array.slice(ready, 0, fresh).concat(deck.crossed(array.slice(ready, fresh, ready.len()), array.slice(theirs, 0, take), t0, t1, m.sound.channels));
-  return (Some(Incoming { spot: spot, voice: moved, pending: array.slice(theirs, take, theirs.len()), detail: detail, lyrics: words, length_ms: length_ms }), out);
+  (Some(Incoming { spot: spot, voice: moved, pending: array.slice(theirs, take, theirs.len()), detail: detail, lyrics: words, length_ms: length_ms }), out)
 }
 
 // The deck `v` of the track `t` with the end of its file, when the phone
@@ -812,7 +812,7 @@ function ended(dev: Device, t: music.Track, own v: engine.Voice, whole: bool): e
     return v;
   }
   let engine.Voice { deck: grown, tempo, reader } = v;
-  return engine.Voice { deck: grown.ended_at(size as i32), tempo: tempo, reader: reader };
+  engine.Voice { deck: grown.ended_at(size as i32), tempo: tempo, reader: reader }
 }
 
 // While a track plays: reads the file until the player has enough samples
@@ -878,7 +878,7 @@ function pumped(dev: Device, own p: Player): Player {
   if ended {
     after = jukebox.update(after, jukebox.Finished);
   }
-  return Player { model: after, deck: Some(d), loading: loading, whole: all, later: later, incoming: inc };
+  Player { model: after, deck: Some(d), loading: loading, whole: all, later: later, incoming: inc }
 }
 
 // The player after the device did each thing that the state wants.
@@ -888,7 +888,7 @@ function turn(dev: Device, own p: Player): Player {
   for want in wants {
     state = done(dev, state, want);
   }
-  return pumped(dev, state);
+  pumped(dev, state)
 }
 
 // The player with one picture that a worker gave as an image. The name of
@@ -903,7 +903,7 @@ function drawn(dev: Device, own m: jukebox.Model): jukebox.Model {
   if raw.bytes.len() > 0 {
     image = dev.decode(raw.bytes, side, side);
   }
-  return jukebox.with_cover(jukebox.Model { ...m, raw: m.raw.drop(1) }, raw.thumb, image);
+  jukebox.with_cover(jukebox.Model { ...m, raw: m.raw.drop(1) }, raw.thumb, image)
 }
 
 // Tells Android the track and the state of the player when one of them is
@@ -924,7 +924,7 @@ function shown(dev: Device, own m: jukebox.Model): jukebox.Model {
     dev.sleep(awake);
     awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
   }
-  return jukebox.Model { ...m, told: key, awake: awake };
+  jukebox.Model { ...m, told: key, awake: awake }
 }
 
 // The player after the message `msg`: `jukebox.update` gives the next
@@ -939,7 +939,7 @@ pub function step(dev: Device, own p: Player, msg: jukebox.Msg): own Player {
     state = turn(dev, state);
     turns += 1;
   }
-  return Player { ...state, model: shown(dev, drawn(dev, state.model)) };
+  Player { ...state, model: shown(dev, drawn(dev, state.model)) }
 }
 
 // The state after the player gave back the sound, the locks that keep the
@@ -952,15 +952,15 @@ pub function closed(dev: Device, own m: jukebox.Model): jukebox.Model {
     dev.sleep(m.awake);
   }
   dev.quit(jukebox.current(m).map((t: music.Track): string => t.title).unwrap_or(music.PRODUCT));
-  return jukebox.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } };
+  jukebox.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } }
 }
 
 pub function program(dev: Device): ui.Program[Player, jukebox.Msg] {
-  return ui.program((p: Player, s: ui.Screen): ui.El[jukebox.Msg] => jukebox.view(p.model, s), (own p: Player, msg: jukebox.Msg): own Player => step(dev, p, msg)).with_jobs((p: Player, msg: jukebox.Msg): own worker.Worker[jukebox.Msg][] => {
+  ui.program((p: Player, s: ui.Screen): ui.El[jukebox.Msg] => jukebox.view(p.model, s), (own p: Player, msg: jukebox.Msg): own Player => step(dev, p, msg)).with_jobs((p: Player, msg: jukebox.Msg): own worker.Worker[jukebox.Msg][] => {
     let out: worker.Worker[jukebox.Msg][] = [];
     for job in p.model.jobs {
       out = out.append(dev.spawn(job));
     }
-    return out;
-  }).with_visible((p: Player, s: ui.Screen, layout: ui.Layout, input: ui.Input): Option[jukebox.Msg] => jukebox.visible(p.model, layout)).with_tick((p: Player): i32 => jukebox.beat(p.model), jukebox.Beat).with_back((p: Player): Option[jukebox.Msg] => jukebox.back(p.model)).with_theme_of((p: Player, dark: bool): ui.Theme => jukebox.theme(p.model, dark)).with_close((own p: Player): own Player => wrap(closed(dev, p.model)));
+    out
+  }).with_visible((p: Player, s: ui.Screen, layout: ui.Layout, input: ui.Input): Option[jukebox.Msg] => jukebox.visible(p.model, layout)).with_tick((p: Player): i32 => jukebox.beat(p.model), jukebox.Beat).with_back((p: Player): Option[jukebox.Msg] => jukebox.back(p.model)).with_theme_of((p: Player, dark: bool): ui.Theme => jukebox.theme(p.model, dark)).with_close((own p: Player): own Player => wrap(closed(dev, p.model)))
 }

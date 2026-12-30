@@ -14,7 +14,7 @@ function big_input(): u8[] {
   for k in 0..400 {
     big = big.concat("the end of the text ".bytes());
   }
-  return big;
+  big
 }
 
 // The streams of zlib_compress for an input of 78000 bytes are those of
@@ -34,7 +34,7 @@ function test_zlib_compress_large(): test.TestOutcome {
       return test.fail("the stream of level " + levels[k].to_string() + " reads back");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The stream of zlib_compress for each byte value three times is that of
@@ -50,7 +50,7 @@ function test_zlib_compress_bytes(): test.TestOutcome {
   if hex.encode(deflate.zlib_compress(all, 1)) != "7801" + want_all + "8e7f00a0627e90" || hex.encode(deflate.zlib_compress(all, 6)) != "789c" + want_all + "f63f00a0627e90" {
     return test.fail("zlib_compress of each byte value");
   }
-  return test.pass();
+  test.pass()
 }
 
 // At level 0 the stored blocks of zlib depend on the space for output of
@@ -82,7 +82,7 @@ function test_zlib_compress_rooms(): test.TestOutcome {
   if sum.finish() != 2204823324u32 || total != 6709376 {
     return test.fail("the stored streams of " + rooms.len().to_string() + " spaces are not those of zlib");
   }
-  return test.pass();
+  test.pass()
 }
 
 // The engine writes the zlib stream of an input after a dictionary: its
@@ -105,7 +105,7 @@ function test_zlib_dictionary(): test.TestOutcome {
       return test.fail("the stream after a dictionary at level " + levels[k].to_string() + ": " + got);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // At level 0 the stored blocks of zlib depend on the space for output of
@@ -123,7 +123,7 @@ function test_zlib_compress_stored(): test.TestOutcome {
       return test.fail("the stored stream " + k.to_string() + " reads back");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -133,5 +133,5 @@ function main(): i32 {
   r = r.it("zlib_compress_in writes the stored blocks of zlib", test_zlib_compress_stored);
   r = r.it("zlib_compress_in writes the stored blocks of zlib for each space", test_zlib_compress_rooms);
   r = r.it("a zlib stream after a dictionary is that of zlib", test_zlib_dictionary);
-  return r.finish();
+  r.finish()
 }

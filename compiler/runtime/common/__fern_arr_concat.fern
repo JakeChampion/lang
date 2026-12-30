@@ -21,5 +21,5 @@ function __fern_arr_concat(pa: usize, src: usize, count: i32, width: i32): i32[]
       return __raw_array(pa);
     }
   }
-  return __fern_arr_concat_slow(pa, src, count, width);
+  __fern_arr_concat_slow(pa, src, count, width)
 }

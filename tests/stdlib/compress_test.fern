@@ -34,7 +34,7 @@ const LZ4: u8[] = [
 ];
 
 function text(bytes: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }
 
 // The first `n` bytes of `b`.
@@ -43,12 +43,12 @@ function cut(b: u8[], n: i32): u8[] {
   for k in 0..n {
     out = out.append(b[k]);
   }
-  return out;
+  out
 }
 
 // `b` with the byte at `at` changed.
 function flipped(b: u8[], at: i32): u8[] {
-  return b.with(at, b[at] ^ 85u8);
+  b.with(at, b[at] ^ 85u8)
 }
 
 function test_round_trips(): test.TestOutcome {
@@ -57,7 +57,7 @@ function test_round_trips(): test.TestOutcome {
     text(lzw.decompress(Z).unwrap_or([])), text(lz4.decompress(LZ4).unwrap_or([])), text(bzip2.decompress(BZ2.concat(BZ2)).unwrap_or([])),
     text(xz.decompress_xz(XZ.concat([0u8, 0u8, 0u8, 0u8]).concat(XZ)).unwrap_or([])),
   ];
-  return test.assert_eq_array(got, [HELLO, HELLO, HELLO, HELLO, HELLO, HELLO + HELLO, HELLO + HELLO]);
+  test.assert_eq_array(got, [HELLO, HELLO, HELLO, HELLO, HELLO, HELLO + HELLO, HELLO + HELLO])
 }
 
 // The LZMA2 data of the block of `XZ`, with its end mark.
@@ -66,7 +66,7 @@ function lzma2_of_xz(): u8[] {
   for k in 24..44 {
     out = out.append(XZ[k]);
   }
-  return out;
+  out
 }
 
 function test_lzma2_with_no_container(): test.TestOutcome {
@@ -76,16 +76,16 @@ function test_lzma2_with_no_container(): test.TestOutcome {
     text(xz.decompress_lzma2(raw).unwrap_or([])), error(xz.decompress_lzma2(cut(raw, 19))), error(xz.decompress_lzma2(cut(raw, 10))),
     error(xz.decompress_lzma2_with_limit(raw, 23)), error(xz.decompress_lzma2_with_limit(raw, 24)),
   ];
-  return test.assert_eq_array(got, [HELLO, xz.Truncated.message(), xz.Truncated.message(), xz.OutputLimit.message(), "ok"]);
+  test.assert_eq_array(got, [HELLO, xz.Truncated.message(), xz.Truncated.message(), xz.OutputLimit.message(), "ok"])
 }
 
 function bz_error(input: u8[]): string {
   let d = bzip2.decode(input);
-  return text(d.out) + "|" + match d.error { Some(e) => e.message(), None => "ok" };
+  text(d.out) + "|" + match d.error { Some(e) => e.message(), None => "ok" }
 }
 
 function xz_error(d: xz.Decoded): string {
-  return text(d.out) + "|" + match d.error { Some(e) => e.message(), None => "ok" };
+  text(d.out) + "|" + match d.error { Some(e) => e.message(), None => "ok" }
 }
 
 function test_errors(): test.TestOutcome {
@@ -99,16 +99,16 @@ function test_errors(): test.TestOutcome {
     match lz4.decompress(cut(LZ4, 30)) { Ok(_) => "ok", Err(e) => e.message() },
   ];
   let cut_short = "compressed file ends unexpectedly";
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "|not a bzip2 file", "|compressed file ends unexpectedly", HELLO + "|data integrity error when decompressing", HELLO + "|ok",
     "|" + cut_short, "|" + cut_short, HELLO + "|" + cut_short, HELLO + "|" + cut_short, HELLO + "|ok", HELLO + "|" + cut_short, HELLO + "|ok",
     "|File format not recognized", "|Unexpected end of input", HELLO + "|Compressed data is corrupt", "hel|Unexpected end of input",
     "corrupt input", "not in compressed format", "unexpected end of input",
-  ]);
+  ])
 }
 
 function report(out: u8[], error: string): string {
-  return text(out) + "|" + error;
+  text(out) + "|" + error
 }
 
 // Each decoder gives the bytes up to its limit, and refuses the byte after.
@@ -140,7 +140,7 @@ function test_limits(): test.TestOutcome {
   if xz.decompress_xz_with_limit(XZ, 23).is_ok() || xz.decompress_lzma_with_limit(LZMA, 23).is_ok() {
     return test.fail("the xz decompress_with_limit gives bytes above the limit");
   }
-  return test.assert_eq_array(got, want);
+  test.assert_eq_array(got, want)
 }
 
 // Streams whose counts are not valid. Each one stopped the program, or gave
@@ -159,14 +159,14 @@ function test_hostile_counts(): test.TestOutcome {
     match lz4.decompress(stored) { Ok(_) => "ok", Err(e) => e.message() },
     xz_error(xz.decode_lzma(wide)),
   ];
-  return test.assert_eq_array(got, ["|data integrity error when decompressing", "unexpected end of input", "unexpected end of input", HELLO + "|ok"]);
+  test.assert_eq_array(got, ["|data integrity error when decompressing", "unexpected end of input", "unexpected end of input", HELLO + "|ok"])
 }
 
 // The CRC after the end mark of a stream combines the CRC of its blocks.
 // With a changed stream CRC, the bytes of the block come, and then the error.
 function test_stream_crc(): test.TestOutcome {
   let changed = BZ2.with(BZ2.len() - 1, 242u8);
-  return test.assert_eq_array([bz_error(changed), bz_error(BZ2.concat(changed))], [HELLO + "|data integrity error when decompressing", HELLO + HELLO + "|data integrity error when decompressing"]);
+  test.assert_eq_array([bz_error(changed), bz_error(BZ2.concat(changed))], [HELLO + "|data integrity error when decompressing", HELLO + HELLO + "|data integrity error when decompressing"])
 }
 
 function main(): i32 {
@@ -177,5 +177,5 @@ function main(): i32 {
   r = r.it("each decoder refuses output above a limit", test_limits);
   r = r.it("counts that are not valid are refused", test_hostile_counts);
   r = r.it("the CRC of a stream is checked", test_stream_crc);
-  return r.finish();
+  r.finish()
 }

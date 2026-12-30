@@ -6,7 +6,7 @@ import "std/platform";
 import "std/fetch";
 
 pub function routes[P: platform.Platform](): router.Router[P] {
-  return router.new[P]().get("/users/{id}", user).get("/healthz", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.ok("ok")));
+  router.new[P]().get("/users/{id}", user).get("/healthz", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.ok("ok")))
 }
 
 function user[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
@@ -17,5 +17,5 @@ function user[P: platform.Platform](req: HttpRequest, params: router.Params, pla
 }
 
 function main(): i32 {
-  return serve.exit_code(serve.supervise_shutdown(8080, serve.config(), routes[platform.Host]().handler(), (reason: string): () => eprint("api: stopped, " + reason)));
+  serve.exit_code(serve.supervise_shutdown(8080, serve.config(), routes[platform.Host]().handler(), (reason: string): () => eprint("api: stopped, " + reason)))
 }

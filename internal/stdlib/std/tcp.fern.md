@@ -60,7 +60,7 @@ pub function listen(iface: ip.Interface, port: i32, iss: u32): Listener {
   for i in 0..CONNECTIONS {
     connections = connections.append(conn.none());
   }
-  return Listener { iface: iface, port: port, connections: connections, iss: iss };
+  Listener { iface: iface, port: port, connections: connections, iss: iss }
 }
 
 // The connections that are open, in any state but Closed.
@@ -71,12 +71,12 @@ pub function (l: Listener) active(): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The state of connection `id`.
 pub function (l: Listener) state(id: ConnectionId): conn.State {
-  return l.connections[id.slot].state;
+  l.connections[id.slot].state
 }
 ```
 
@@ -117,7 +117,7 @@ pub function (l: Listener) poll(now: i64): (Listener, Event[]) {
   for e in more {
     events = events.append(e);
   }
-  return (flushed, events);
+  (flushed, events)
 }
 
 pub function (l: Listener) deliver(s: conn.Segment, now: i64): (Listener, Event[]) {
@@ -168,7 +168,7 @@ function (l: Listener) replace(id: ConnectionId, before: conn.Connection, after:
   if known && !before.is_closed() && after.is_closed() {
     events = events.append(Closed(id));
   }
-  return (Listener { ...l, connections: l.connections.with(id.slot, after) }, events);
+  (Listener { ...l, connections: l.connections.with(id.slot, after) }, events)
 }
 ```
 
@@ -179,11 +179,11 @@ function (l: Listener) replace(id: ConnectionId, before: conn.Connection, after:
 ```fern
 <<sending>>=
 pub function (l: Listener) write(id: ConnectionId, data: u8[]): Listener {
-  return Listener { ...l, connections: l.connections.with(id.slot, l.connections[id.slot].write(data)) };
+  Listener { ...l, connections: l.connections.with(id.slot, l.connections[id.slot].write(data)) }
 }
 
 pub function (l: Listener) close(id: ConnectionId): Listener {
-  return Listener { ...l, connections: l.connections.with(id.slot, l.connections[id.slot].close()) };
+  Listener { ...l, connections: l.connections.with(id.slot, l.connections[id.slot].close()) }
 }
 
 function (l: Listener) flush(now: i64): (Listener, Event[]) {
@@ -201,7 +201,7 @@ function (l: Listener) flush(now: i64): (Listener, Event[]) {
       events = events.append(e);
     }
   }
-  return (l, events);
+  (l, events)
 }
 
 function (l: Listener) send_all(out: conn.Segment[]): () {

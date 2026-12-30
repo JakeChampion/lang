@@ -7,11 +7,11 @@ import "std/stream";
 import "std/test";
 
 function take[R: traits.Read](own r: R): Result[(Option[u8[]], R), traits.ReadError] {
-  return r.pull_bytes();
+  r.pull_bytes()
 }
 
 function put[W: traits.Write](own w: W, bytes: u8[]): Result[W, IoError] {
-  return w.put_bytes(bytes);
+  w.put_bytes(bytes)
 }
 
 function test_memory(): test.TestOutcome {
@@ -28,7 +28,7 @@ function test_memory(): test.TestOutcome {
     return test.fail("second write");
   };
   let out = w2.into_bytes();
-  return test.assert_true(end.is_none() && out.len() == 3 && out[0] == b'a' && out[1] == b'b' && out[2] == 255 as u8);
+  test.assert_true(end.is_none() && out.len() == 3 && out[0] == b'a' && out[1] == b'b' && out[2] == 255 as u8)
 }
 
 function test_fault(): test.TestOutcome {
@@ -37,7 +37,7 @@ function test_fault(): test.TestOutcome {
   if let Err(traits.ReadStream(StreamTooLarge())) = take(stream.from_source(src)) {
     return test.assert_true(true);
   }
-  return test.fail("lost source fault");
+  test.fail("lost source fault")
 }
 
 function test_handles(): test.TestOutcome {
@@ -82,7 +82,7 @@ function test_handles(): test.TestOutcome {
   let Ok((Some(second), _)) = take(next) else {
     return test.fail("second chunk");
   };
-  return test.assert_true(end.is_none() && first.len() == 2 && second.len() == 2 && first[0] == b'a' && second[1] == b'd');
+  test.assert_true(end.is_none() && first.len() == 2 && second.len() == 2 && first[0] == b'a' && second[1] == b'd')
 }
 
 function main(): i32 {
@@ -91,5 +91,5 @@ function main(): i32 {
   r = r.it("preserve the source fault", test_fault);
   r = r.it("read and write through raw and buffered handles", test_handles);
   r.finish();
-  return 0;
+  0
 }

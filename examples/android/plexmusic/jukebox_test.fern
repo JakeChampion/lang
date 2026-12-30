@@ -39,7 +39,7 @@ function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 function test_fonts(): text.Fonts {
@@ -48,7 +48,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 // --- the server
@@ -69,15 +69,15 @@ function bytes_of(text: string): u8[] {
   for i in 0..text.len() {
     out = out.append(text[i]);
   }
-  return out;
+  out
 }
 
 function ok(body: string): plex.Reply {
-  return plex.Reply { status: 200, body: bytes_of(body), error: "" };
+  plex.Reply { status: 200, body: bytes_of(body), error: "" }
 }
 
 function listing(items: string[]): plex.Reply {
-  return ok("{\"MediaContainer\":{\"size\":" + items.len().to_string() + ",\"Metadata\":[" + items.join(",") + "]}}");
+  ok("{\"MediaContainer\":{\"size\":" + items.len().to_string() + ",\"Metadata\":[" + items.join(",") + "]}}")
 }
 
 // The track `key` of the server. The tracks 301 and 302 are on the album
@@ -93,7 +93,7 @@ function track(key: string): string {
   let index = if n < 2 { n + 1 } else { n - 1 };
   let part = "/library/parts/90" + (n + 1).to_string() + "/1/file." + kinds[n];
   let size = if n < 3 { file_len(ROOT + "/srv/90" + (n + 1).to_string()) } else { 4000i64 };
-  return "{\"ratingKey\":\"" + key + "\",\"type\":\"track\",\"title\":\"" + titles[n] + "\"," + album + ",\"grandparentTitle\":\"Fern\",\"grandparentRatingKey\":\"3\",\"duration\":" + lengths[n] + ",\"index\":" + index.to_string() + ",\"Media\":[{\"container\":\"" + kinds[n] + "\",\"Part\":[{\"key\":\"" + part + "\",\"size\":" + size.to_string() + ",\"container\":\"" + kinds[n] + "\"}]}]}";
+  "{\"ratingKey\":\"" + key + "\",\"type\":\"track\",\"title\":\"" + titles[n] + "\"," + album + ",\"grandparentTitle\":\"Fern\",\"grandparentRatingKey\":\"3\",\"duration\":" + lengths[n] + ",\"index\":" + index.to_string() + ",\"Media\":[{\"container\":\"" + kinds[n] + "\",\"Part\":[{\"key\":\"" + part + "\",\"size\":" + size.to_string() + ",\"container\":\"" + kinds[n] + "\"}]}]}"
 }
 
 const FIRST_LIGHT: string = "{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\",\"parentTitle\":\"Fern\",\"parentRatingKey\":\"3\",\"thumb\":\"/library/metadata/30/thumb/1\",\"year\":2021,\"leafCount\":2}";
@@ -112,7 +112,7 @@ function header(r: plex.Request, name: string): string {
       return h.1;
     }
   }
-  return "";
+  ""
 }
 
 function whole(text: string): i32 {
@@ -122,7 +122,7 @@ function whole(text: string): i32 {
       n = n * 10 + (text[i] - b'0') as i32;
     }
   }
-  return n;
+  n
 }
 
 // The bytes of the file `path` that the Range header of `r` asks for.
@@ -139,7 +139,7 @@ function ranged(r: plex.Request, path: string): plex.Reply {
   for i in from..(to + 1).min(all.len()) {
     out = out.append(all[i]);
   }
-  return plex.Reply { status: 206, body: out, error: "" };
+  plex.Reply { status: 206, body: out, error: "" }
 }
 
 // The reply of the server and of plex.tv to the request `r`.
@@ -163,7 +163,7 @@ function answered(r: plex.Request): plex.Reply {
   if file_len(ROOT + "/down") > 0i64 {
     return plex.Reply { status: 0, body: [], error: "no route" };
   }
-  return answered_at(r, u.drop(BASE.len()).to_owned(), true);
+  answered_at(r, u.drop(BASE.len()).to_owned(), true)
 }
 
 // The reply of the server to the request `r` for `path`. The address
@@ -249,7 +249,7 @@ function answered_at(r: plex.Request, path: string, near: bool): plex.Reply {
   if path.starts_with("/:/") {
     return ok("");
   }
-  return plex.Reply { status: 404, body: [], error: "" };
+  plex.Reply { status: 404, body: [], error: "" }
 }
 
 // Answers the request `r`, and writes it in the log of the requests.
@@ -259,7 +259,7 @@ function serve(r: plex.Request, seconds: i32): plex.Reply {
     let wrote = out.write(r.method + " " + r.url + (if range.len() > 0 { " " + range } else { "" }) + "\n");
     let closed = out.close();
   }
-  return answered(r);
+  answered(r)
 }
 
 // The reply of `serve` to `r`, with its body in pieces of 100000 bytes.
@@ -267,7 +267,7 @@ function flow(r: plex.Request, seconds: i32): player.Flow {
   let reply = serve(r, seconds);
   let at = cell_new(0);
   let body = reply.body;
-  return player.Flow {
+  player.Flow {
     status: reply.status,
     error: reply.error,
     next: (): Result[Option[u8[]], string] => {
@@ -277,14 +277,14 @@ function flow(r: plex.Request, seconds: i32): player.Flow {
       }
       let to = (from + 100000).min(body.len());
       at.set(to);
-      return Ok(Some(array.slice(body, from, to)));
+      Ok(Some(array.slice(body, from, to)))
     },
     close: (): () => {},
-  };
+  }
 }
 
 function requests(): string[] {
-  return read_file(ROOT + "/log.txt").unwrap_or("").split("\n");
+  read_file(ROOT + "/log.txt").unwrap_or("").split("\n")
 }
 
 // The requests of the log whose text has `part`.
@@ -295,7 +295,7 @@ function asked(part: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // --- the device
@@ -320,7 +320,7 @@ function rig(name: string): Rig {
   let cleared = write_file(ROOT + "/log.txt", "");
   let none: i32[] = [];
   let no_text: string[] = [];
-  return Rig { dir: dir, clock: cell_new(1000i64), sounds: cell_new(none), shown: cell_new(no_text), session: cell_new(""), prefs: cell_new(""), place: cell_new(""), backs: cell_new(0), started: cell_new(none), answers: cell_new(no_text) };
+  Rig { dir: dir, clock: cell_new(1000i64), sounds: cell_new(none), shown: cell_new(no_text), session: cell_new(""), prefs: cell_new(""), place: cell_new(""), backs: cell_new(0), started: cell_new(none), answers: cell_new(no_text) }
 }
 
 function part(path: string, at: i64, n: i32): u8[] {
@@ -342,7 +342,7 @@ function part(path: string, at: i64, n: i32): u8[] {
     }
   }
   let closed = reader.close();
-  return out;
+  out
 }
 
 // The device decodes the bytes that start as a JPEG file: the image has 4
@@ -355,11 +355,11 @@ function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
   for i in 0..4 {
     pixels = pixels.append(40u8).append(160u8).append(90u8).append(255u8);
   }
-  return Some(draw.Image { width: 2, height: 2, pixels: pixels });
+  Some(draw.Image { width: 2, height: 2, pixels: pixels })
 }
 
 function spawn(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
-  return worker.spawn((): jukebox.Msg => player.work(serve, flow, dir, job));
+  worker.spawn((): jukebox.Msg => player.work(serve, flow, dir, job))
 }
 
 // A worker that gets no file: the test writes the files of the tracks.
@@ -383,10 +383,10 @@ function device(r: Rig): player.Device {
     let played = (r.clock.get() - seen.get()) * ((s.rate * s.channels) as i64) / 1000i64;
     seen.set(r.clock.get());
     held.set((held.get() - played).max(0i64));
-    return held.get();
+    held.get()
   };
   let dir = r.dir;
-  return player.Device {
+  player.Device {
     now: (): i64 => r.clock.get() * 1000000i64,
     dir: dir,
     spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn(dir, job),
@@ -406,7 +406,7 @@ function device(r: Rig): player.Device {
     read: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
     open: (rate: i32, channels: i32): tune.Sound => {
       r.sounds.set(r.sounds.get().append(rate));
-      return tune.Sound { ptr: r.sounds.get().len() as usize, rate: rate, channels: channels, ring: 0 as usize };
+      tune.Sound { ptr: r.sounds.get().len() as usize, rate: rate, channels: channels, ring: 0 as usize }
     },
     rerouted: (s: tune.Sound): tune.Sound => s,
     start: (s: tune.Sound): () => r.started.set(r.started.get().append(s.ptr as i32)),
@@ -416,11 +416,11 @@ function device(r: Rig): player.Device {
     write: (s: tune.Sound, samples: [i32]): i32 => {
       let n = samples.len().min(((s.rate * s.channels * 2 / 5) as i64 - waiting(s)) as i32);
       held.set(held.get() + n as i64);
-      return n;
+      n
     },
     queued: (s: tune.Sound): i32 => (waiting(s) / (s.channels.max(1) as i64)) as i32,
     recent: (s: tune.Sound, n: i32): i32[] => [],
-  };
+  }
 }
 
 // Lets `ms` milliseconds go by on the device and in the simulator.
@@ -433,7 +433,7 @@ function wait(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg], ms: i64): sim.
     state = sim.after(state, step);
     left -= step;
   }
-  return state;
+  state
 }
 
 // The simulator after each worker ended, and each worker that the results
@@ -445,21 +445,21 @@ function settle(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg]): sim.Sim[pla
     state = wait(r, sim.jobs_done(state), 20i64);
     turns += 1;
   }
-  return state;
+  state
 }
 
 function session(): jukebox.Session {
-  return jukebox.Session { id: "dev-1", token: "acct", server_id: "abc", server_name: "Den", server_token: "srv", uri: BASE, section: "5", section_title: "Music" };
+  jukebox.Session { id: "dev-1", token: "acct", server_id: "abc", server_name: "Den", server_token: "srv", uri: BASE, section: "5", section_title: "Music" }
 }
 
 function begin(r: Rig, dev: player.Device, s: jukebox.Session, p: jukebox.Prefs): sim.Sim[player.Player, jukebox.Msg] {
-  return sim.start(player.wrap(jukebox.start("dev-1", "Pixel", s, p)), player.program(dev), test_fonts(), 1080, 2400, 2.75);
+  sim.start(player.wrap(jukebox.start("dev-1", "Pixel", s, p)), player.program(dev), test_fonts(), 1080, 2400, 2.75)
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp, with the
 // library of the server that the player kept.
 function started(r: Rig): sim.Sim[player.Player, jukebox.Msg] {
-  return settle(r, begin(r, device(r), session(), jukebox.no_prefs()));
+  settle(r, begin(r, device(r), session(), jukebox.no_prefs()))
 }
 
 function saved(s: sim.Sim[player.Player, jukebox.Msg], name: string): () {
@@ -471,11 +471,11 @@ function saved(s: sim.Sim[player.Player, jukebox.Msg], name: string): () {
 }
 
 function flags(all: bool[]): string {
-  return all.map((b: bool): string => b.to_string()).join(" ");
+  all.map((b: bool): string => b.to_string()).join(" ")
 }
 
 function queue(m: jukebox.Model): string {
-  return m.queue.map((t: music.Track): string => t.key).join(",") + " at " + m.spot.to_string();
+  m.queue.map((t: music.Track): string => t.key).join(",") + " at " + m.spot.to_string()
 }
 
 // --- the tests
@@ -494,7 +494,7 @@ function test_the_sign_in(): test.TestOutcome {
   let m = s.shell.app.model;
   let home = sim.shows(s, "Home") && sim.shows(s, "Recently Added") && sim.shows(s, "Second Light") && sim.shows(s, "Music · Den");
   let kept = jukebox.session_from(r.session.get());
-  return test.assert_eq(flags([first, code, home]) + " " + m.base.uri + " " + m.machine + " " + kept.token + " " + kept.uri + " " + kept.section, "true true true " + BASE + " abc tok-123 " + BASE + " 5");
+  test.assert_eq(flags([first, code, home]) + " " + m.base.uri + " " + m.machine + " " + kept.token + " " + kept.uri + " " + kept.section, "true true true " + BASE + " abc tok-123 " + BASE + " 5")
 }
 
 function test_the_library(): test.TestOutcome {
@@ -522,11 +522,11 @@ function test_the_library(): test.TestOutcome {
   s = settle(r, sim.tap(s, "Playlists"));
   s = settle(r, sim.tap(s, "Run"));
   let list = sim.shows(s, "Quick Light") && sim.shows(s, "Morning Fern") && sim.shows(s, "2 songs");
-  return test.assert_eq(lists + " " + flags([pictures, albums, sorted, artist, album, up, list]), "2 1 2 1 true true true true true true true");
+  test.assert_eq(lists + " " + flags([pictures, albums, sorted, artist, album, up, list]), "2 1 2 1 true true true true true true true")
 }
 
 function open_album(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg], name: string): sim.Sim[player.Player, jukebox.Msg] {
-  return settle(r, sim.tap(settle(r, sim.tap(s, "Albums")), name));
+  settle(r, sim.tap(settle(r, sim.tap(s, "Albums")), name))
 }
 
 function test_a_track_plays(): test.TestOutcome {
@@ -546,7 +546,7 @@ function test_a_track_plays(): test.TestOutcome {
   s = wait(r, sim.tap(s, "Lyrics off"), 40i64);
   let words = sim.shows(s, "Morning comes");
   let told = r.shown.get();
-  return test.assert_eq(queue(m) + " " + state + " " + sound + " " + flags([open, words, asked("/:/timeline") > 0, told.contains("Morning Fern true true")]), "301,302 at 0 true true true true true true -602 -350 2 301 302 true true true true");
+  test.assert_eq(queue(m) + " " + state + " " + sound + " " + flags([open, words, asked("/:/timeline") > 0, told.contains("Morning Fern true true")]), "301,302 at 0 true true true true true true -602 -350 2 301 302 true true true true")
 }
 
 function test_the_next_track_follows(): test.TestOutcome {
@@ -561,7 +561,7 @@ function test_the_next_track_follows(): test.TestOutcome {
   let second = m.spot.to_string() + " " + m.playing.to_string() + " " + r.sounds.get().len().to_string() + " " + (m.at_ms < 1500i64).to_string() + " " + (asked("/:/scrobble") == 1).to_string();
   s = settle(r, wait(r, s, 9000i64));
   let end = s.shell.app.model;
-  return test.assert_eq(near + " / " + second + " / " + end.spot.to_string() + " " + end.playing.to_string(), "0 true / 1 true 1 true true / 1 false");
+  test.assert_eq(near + " / " + second + " / " + end.spot.to_string() + " " + end.playing.to_string(), "0 true / 1 true 1 true true / 1 false")
 }
 
 function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
@@ -595,7 +595,7 @@ function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
   let renamed = write_file_bytes(dir + "/302.wav", all);
   s = wait(r, s, 300i64);
   let whole = s.shell.app.model;
-  return test.assert_eq(before + " / " + during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms > 6000i64 && whole.at_ms < 6600i64]), "true true true / true true true true / true true true true / true true true");
+  test.assert_eq(before + " / " + during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms > 6000i64 && whole.at_ms < 6600i64]), "true true true / true true true true / true true true true / true true true")
 }
 
 // The worker gives the file its name between the time when the player
@@ -612,7 +612,7 @@ function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome 
         armed.set(false);
         let renamed = rename(path, dir + "/302.wav");
       }
-      return part(path, at, n);
+      part(path, at, n)
     },
   };
   let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "First Light");
@@ -623,7 +623,7 @@ function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome 
   armed.set(true);
   s = wait(r, s, 2000i64);
   let m = s.shell.app.model;
-  return test.assert_eq(flags([!armed.get(), m.playing, m.at_ms > from + 1500i64]), "true true true");
+  test.assert_eq(flags([!armed.get(), m.playing, m.at_ms > from + 1500i64]), "true true true")
 }
 
 function same(a: u8[], b: u8[]): bool {
@@ -635,12 +635,12 @@ function same(a: u8[], b: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The bytes of `all` from `from` on.
 function rest_of(all: u8[], from: i32): u8[] {
-  return array.slice(all, from, all.len());
+  array.slice(all, from, all.len())
 }
 
 // A seek far after the bytes that the phone has asks the worker for the
@@ -666,7 +666,7 @@ function test_a_seek_past_the_bytes_of_the_phone(): test.TestOutcome {
   // A seek back to the bytes of the start tells the worker to go on there.
   s = wait(r, sim.send(s, jukebox.SeekMs(1000i64)), 200i64);
   let back = s.shell.app.model;
-  return test.assert_eq(asked + " / " + jumped + " / " + flags([back.at_ms >= 1000i64 && back.at_ms < 1500i64, read_file(dir + "/jump.txt").unwrap_or("") == "302 1146644 176444"]), "true true true / true true true true / true true");
+  test.assert_eq(asked + " / " + jumped + " / " + flags([back.at_ms >= 1000i64 && back.at_ms < 1500i64, read_file(dir + "/jump.txt").unwrap_or("") == "302 1146644 176444"]), "true true true / true true true true / true true")
 }
 
 // The worker gets first the bytes that jump.txt asks for, then those
@@ -685,7 +685,7 @@ function test_the_worker_gets_the_bytes_of_a_seek_first(): test.TestOutcome {
   let m = s.shell.app.model;
   let whole = same(read_file_bytes(r.dir + "/302.wav").unwrap_or([]), read_file_bytes(ROOT + "/srv/902").unwrap_or([]));
   let clean = file_len(r.dir + "/302.wav.part") == 0i64 && file_len(r.dir + "/302.wav.part.800000") == 0i64 && file_len(r.dir + "/302.wav.all") == 0i64;
-  return test.assert_eq(order.join(" ") + " / " + flags([whole, clean, m.playing, m.error.len() == 0]), "800000-1324287 1324288-1411243 0-524287 524288-799999 / true true true true");
+  test.assert_eq(order.join(" ") + " / " + flags([whole, clean, m.playing, m.error.len() == 0]), "800000-1324287 1324288-1411243 0-524287 524288-799999 / true true true true")
 }
 
 // A file that the server makes plays while its bytes come. It has no
@@ -710,7 +710,7 @@ function test_a_file_that_the_server_makes_plays_while_it_comes(): test.TestOutc
   let renamed = write_file_bytes(dir + "/305.mp3", all);
   s = wait(r, s, 300i64);
   let whole = s.shell.app.model;
-  return test.assert_eq(during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms >= 5900i64 && whole.at_ms < 6700i64]), "true true true / true true true / true true true");
+  test.assert_eq(during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms >= 5900i64 && whole.at_ms < 6700i64]), "true true true / true true true / true true true")
 }
 
 function test_a_file_that_does_not_come(): test.TestOutcome {
@@ -727,7 +727,7 @@ function test_a_file_that_does_not_come(): test.TestOutcome {
   let made = flags([old.playing, old.error.len() == 0, old.at_ms > 0i64, asked("/library/parts/905") == 0, asked("/music/:/transcode/universal/start.mp3?hasMDE=1&path=%2Flibrary%2Fmetadata%2F305&") == 1, file_len(r.dir + "/305.mp3") > 0i64]);
   s = wait(r, settle(r, sim.tap(s, "1. Quick Light")), 200i64);
   let good = s.shell.app.model;
-  return test.assert_eq(failed + " / " + made + " / " + flags([good.playing, good.error.len() == 0, good.at_ms > 0i64]), "true true true true / true true true true true true / true true true");
+  test.assert_eq(failed + " / " + made + " / " + flags([good.playing, good.error.len() == 0, good.at_ms > 0i64]), "true true true true / true true true true true true / true true true")
 }
 
 // The server gives the first part of a file, and then no more of it.
@@ -744,7 +744,7 @@ function test_a_file_that_stops_part_way(): test.TestOutcome {
   s = wait(r, sim.tap(s, "Now playing, Quick Light"), 40i64);
   s = wait(r, settle(r, sim.tap(s, "Play")), 3000i64);
   let on = s.shell.app.model;
-  return test.assert_eq(stopped + " / " + flags([on.playing, on.error.len() == 0, on.at_ms > 2500i64, file_len(r.dir + "/303.wav") == file_len(ROOT + "/srv/903"), asked("bytes=524288-") == before + 7]), "true true true true / true true true true true");
+  test.assert_eq(stopped + " / " + flags([on.playing, on.error.len() == 0, on.at_ms > 2500i64, file_len(r.dir + "/303.wav") == file_len(ROOT + "/srv/903"), asked("bytes=524288-") == before + 7]), "true true true true / true true true true true")
 }
 
 // The first address gives only small replies. The player gets the library
@@ -764,7 +764,7 @@ function test_a_library_that_stops(): test.TestOutcome {
   let n = t.shell.app.model;
   let gone = remove_file(ROOT + "/small").is_ok() && remove_file(ROOT + "/moved").is_ok();
   let got = flags([sim.shows(t, "Recently Added"), n.note.len() == 0, n.artists.len() == 1, n.albums.len() == 2, n.playlists.len() == 1, n.asked.len() == 0]);
-  return test.assert_eq(told + " / " + got + " " + n.base.uri, "true true true true / true true true true true true " + FAR);
+  test.assert_eq(told + " / " + got + " " + n.base.uri, "true true true true / true true true true true true " + FAR)
 }
 
 // The address of the server stops while a track comes. The player finds
@@ -777,7 +777,7 @@ function test_a_new_address(): test.TestOutcome {
   s = wait(r, settle(r, sim.tap(s, "1. Quick Light")), 3000i64);
   let gone = remove_file(ROOT + "/cut").is_ok() && remove_file(ROOT + "/moved").is_ok();
   let m = s.shell.app.model;
-  return test.assert_eq(flags([m.playing, !m.waiting, m.error.len() == 0, m.at_ms > 2500i64, file_len(r.dir + "/303.wav") == file_len(ROOT + "/srv/903")]) + " " + m.base.uri + " " + jukebox.session_from(r.session.get()).uri, "true true true true true " + FAR + " " + FAR);
+  test.assert_eq(flags([m.playing, !m.waiting, m.error.len() == 0, m.at_ms > 2500i64, file_len(r.dir + "/303.wav") == file_len(ROOT + "/srv/903")]) + " " + m.base.uri + " " + jukebox.session_from(r.session.get()).uri, "true true true true true " + FAR + " " + FAR)
 }
 
 // The person downloads an album. Its files stay on the phone, and they
@@ -805,7 +805,7 @@ function test_the_downloads(): test.TestOutcome {
   let played = flags([lobby, off.playing, !off.waiting, off.at_ms > 100i64, queue(off) == "301,302 at 1", off.error.len() == 0]);
   // The person removes the download: the list is empty.
   again = settle(r, sim.tap(again, "Remove download"));
-  return test.assert_eq(kept + " / " + got + " / " + played + " / " + again.shell.app.model.pins.len().to_string() + jukebox.pin_keys(read_file(player.pins_path(r.dir)).unwrap_or("")).join(","), "301,302 / true true true true true true / true true true true true true / 0");
+  test.assert_eq(kept + " / " + got + " / " + played + " / " + again.shell.app.model.pins.len().to_string() + jukebox.pin_keys(read_file(player.pins_path(r.dir)).unwrap_or("")).join(","), "301,302 / true true true true true true / true true true true true true / 0")
 }
 
 // The menu of a track puts it in a playlist or in a new one. In a
@@ -826,7 +826,7 @@ function test_the_playlists_change(): test.TestOutcome {
   let moved = flags([asked("PUT " + BASE + "/playlists/70/items/41/move?after=42") == 1, s.shell.app.model.chosen.len() == 1]);
   s = settle(r, sim.tap(s, "Remove from playlist"));
   let gone = flags([asked("DELETE " + BASE + "/playlists/70/items/41") == 1, s.shell.app.model.chosen.len() == 0]);
-  return test.assert_eq(added + " / " + made.to_string() + " / " + moved + " / " + gone, "true true true / true / true true / true true");
+  test.assert_eq(added + " / " + made.to_string() + " / " + moved + " / " + gone, "true true true / true / true true / true true")
 }
 
 // A media browser, such as Android Auto, asks before the library came. It
@@ -842,7 +842,7 @@ function test_a_media_browser(): test.TestOutcome {
   let late = r.answers.get().drop(1).join(" ");
   s = wait(r, settle(r, sim.send(s, jukebox.PlayFrom("playlist:70"))), 200i64);
   let m = s.shell.app.model;
-  return test.assert_eq(early + " / " + late + " / " + queue(m) + " " + m.queue_name + " " + m.playing.to_string(), "1=radio!,playlists,albums,artists / 2=playlist:70! 3=album:30!,album:31! 4= / 303,301 at 0 Run true");
+  test.assert_eq(early + " / " + late + " / " + queue(m) + " " + m.queue_name + " " + m.playing.to_string(), "1=radio!,playlists,albums,artists / 2=playlist:70! 3=album:30!,album:31! 4= / 303,301 at 0 Run true")
 }
 
 // The Next button of the widget starts the app: the player goes to the
@@ -856,7 +856,7 @@ function test_a_button_of_the_widget_starts_the_player(): test.TestOutcome {
   let first = jukebox.Model { ...jukebox.placed(jukebox.start("dev-1", "Pixel", session(), jukebox.no_prefs()), r.place.get()), early: [jukebox.Next] };
   let again = wait(r, settle(r, sim.start(player.wrap(first), player.program(dev), test_fonts(), 1080, 2400, 2.75)), 300i64);
   let m = again.shell.app.model;
-  return test.assert_eq(queue(m) + " " + m.playing.to_string() + " " + (m.at_ms > 0i64).to_string() + " " + sim.shows(again, "Home").to_string(), "301,302 at 1 true true true");
+  test.assert_eq(queue(m) + " " + m.playing.to_string() + " " + (m.at_ms > 0i64).to_string() + " " + sim.shows(again, "Home").to_string(), "301,302 at 1 true true true")
 }
 
 function test_the_buttons_of_the_track(): test.TestOutcome {
@@ -886,7 +886,7 @@ function test_the_buttons_of_the_track(): test.TestOutcome {
   let closed = !s.shell.app.model.open;
   s = sim.back(sim.back(sim.back(s)));
   let away = flags([closed, r.backs.get() == 1, !sim.finished(s), s.shell.app.model.playing]);
-  return test.assert_eq(held + " / " + liked + " / " + skipped + " / " + modes + " / " + away, "true true true true / true true true true / 1 true 0 true / true true true / true true true true");
+  test.assert_eq(held + " / " + liked + " / " + skipped + " / " + modes + " / " + away, "true true true true / true true true true / 1 true 0 true / true true true / true true true true")
 }
 
 function test_the_queue(): test.TestOutcome {
@@ -910,7 +910,7 @@ function test_the_queue(): test.TestOutcome {
   let jumped = queue(s.shell.app.model) + " " + s.shell.app.model.playing.to_string();
   s = settle(r, sim.send(s, jukebox.Drop(1)));
   s = settle(r, sim.send(s, jukebox.Shift(0, 2)));
-  return test.assert_eq(first + " / " + menu.to_string() + " " + added + " / " + shown.to_string() + " " + jumped + " / " + queue(s.shell.app.model), "303,304,305 at 0 / true 303,301,304,305,302 at 0 / true 303,301,304,305,302 at 4 true / 304,305,303,302 at 3");
+  test.assert_eq(first + " / " + menu.to_string() + " " + added + " / " + shown.to_string() + " " + jumped + " / " + queue(s.shell.app.model), "303,304,305 at 0 / true 303,301,304,305,302 at 0 / true 303,301,304,305,302 at 4 true / 304,305,303,302 at 3")
 }
 
 function test_the_radios(): test.TestOutcome {
@@ -927,7 +927,7 @@ function test_the_radios(): test.TestOutcome {
   s = settle(r, sim.tap(s, "Second Light"));
   s = settle(r, sim.tap(sim.tap_nth(s, "More", 0), "Track radio"));
   let t = s.shell.app.model;
-  return test.assert_eq(library + " / " + artist + " / " + queue(t) + " " + t.queue_name, "3 Library Radio true true / 302,303,301 at 0 Fern Radio true true / 303,301 at 0 Quick Light Radio");
+  test.assert_eq(library + " / " + artist + " / " + queue(t) + " " + t.queue_name, "3 Library Radio true true / 302,303,301 at 0 Fern Radio true true / 303,301 at 0 Quick Light Radio")
 }
 
 function test_the_search(): test.TestOutcome {
@@ -939,7 +939,7 @@ function test_the_search(): test.TestOutcome {
   saved(s, "search");
   let found = sim.shows(s, "Tracks") && sim.shows(s, "Slow Water") && asked("query=slow") == 1;
   s = wait(r, settle(r, sim.tap(s, "Slow Water")), 100i64);
-  return test.assert_eq(flags([waits, found, s.shell.app.model.playing]) + " " + queue(s.shell.app.model), "true true true 302 at 0");
+  test.assert_eq(flags([waits, found, s.shell.app.model.playing]) + " " + queue(s.shell.app.model), "true true true 302 at 0")
 }
 
 function test_the_settings(): test.TestOutcome {
@@ -958,7 +958,7 @@ function test_the_settings(): test.TestOutcome {
   let again = jukebox.prefs_from(r.prefs.get());
   s = settle(r, sim.tap(sim.tap(s, "Settings"), "Sign out"));
   let out = s.shell.app.model;
-  return test.assert_eq(flags([shows, tuner, closed]) + " " + sound + " " + again.fade.to_string() + " " + again.level.to_string() + " / " + flags([sim.shows(s, "Sign in"), out.client.token.len() == 0, jukebox.session_from(r.session.get()).token.len() == 0]), "true true true 3 2 true 3 2 / true true true");
+  test.assert_eq(flags([shows, tuner, closed]) + " " + sound + " " + again.fade.to_string() + " " + again.level.to_string() + " / " + flags([sim.shows(s, "Sign in"), out.client.token.len() == 0, jukebox.session_from(r.session.get()).token.len() == 0]), "true true true 3 2 true 3 2 / true true true")
 }
 
 function test_the_player_keeps_its_place(): test.TestOutcome {
@@ -976,7 +976,7 @@ function test_the_player_keeps_its_place(): test.TestOutcome {
   let stopped = queue(m) + " " + flags([!m.playing, !m.waiting, m.at_ms > 700i64 && m.at_ms < 1300i64, sim.says(again, "Now playing, Slow Water")]);
   again = wait(r, sim.tap(again, "Play"), 300i64);
   let on = again.shell.app.model;
-  return test.assert_eq(kept.to_string() + " " + stopped + " " + flags([on.playing, on.at_ms > m.at_ms]), "true 301,302 at 1 true true true true true true");
+  test.assert_eq(kept.to_string() + " " + stopped + " " + flags([on.playing, on.at_ms > m.at_ms]), "true 301,302 at 1 true true true true true true")
 }
 
 function test_a_track_fades_into_the_next(): test.TestOutcome {
@@ -988,14 +988,14 @@ function test_a_track_fades_into_the_next(): test.TestOutcome {
   s = wait(r, s, 2300i64);
   let m = s.shell.app.model;
   // The second track is 3 seconds in when the first one ends.
-  return test.assert_eq(flags([fading, m.spot == 1, m.playing, m.at_ms > 2500i64 && m.at_ms < 4000i64, r.sounds.get().len() == 1]), "true true true true true");
+  test.assert_eq(flags([fading, m.spot == 1, m.playing, m.at_ms > 2500i64 && m.at_ms < 4000i64, r.sounds.get().len() == 1]), "true true true true true")
 }
 
 function test_the_texts_that_the_player_keeps(): test.TestOutcome {
   let s = jukebox.session_from(jukebox.session_text(jukebox.Session { ...session(), server_name: "Den\tone\nline" }));
   let p = jukebox.prefs_from(jukebox.prefs_text(jukebox.Prefs { look: 1, tint: false, fade: 6, level: 2, tone: [1, -2, 3, 0, 12], shuffle: true, repeat: 2, sort: 3 }));
   let got = s.id + " " + s.token + " " + s.server_id + " [" + s.server_name + "] " + s.server_token + " " + s.uri + " " + s.section + " " + s.section_title + " / " + p.look.to_string() + " " + p.tint.to_string() + " " + p.fade.to_string() + " " + p.level.to_string() + " " + p.tone.map((d: i32): string => d.to_string()).join(",") + " " + p.shuffle.to_string() + " " + p.repeat.to_string() + " " + p.sort.to_string();
-  return test.assert_eq(got, "dev-1 acct abc [Den one line] srv " + BASE + " 5 Music / 1 false 6 2 1,-2,3,0,12 true 2 3");
+  test.assert_eq(got, "dev-1 acct abc [Den one line] srv " + BASE + " 5 Music / 1 false 6 2 1,-2,3,0,12 true 2 3")
 }
 
 pub function main(): i32 {
@@ -1036,5 +1036,5 @@ pub function main(): i32 {
   r = r.it("the player keeps its place for the next start", test_the_player_keeps_its_place);
   r = r.it("a track fades into the next one", test_a_track_fades_into_the_next);
   r = r.it("the session and the settings come back from their texts", test_the_texts_that_the_player_keeps);
-  return r.finish();
+  r.finish()
 }

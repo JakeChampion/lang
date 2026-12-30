@@ -60,7 +60,7 @@ pub enum Msg {
 }
 
 pub function start(): Model {
-  return Model { number: "", birth: "", expiry: "", stage: Idle, job: None, todo: [] };
+  Model { number: "", birth: "", expiry: "", stage: Idle, job: None, todo: [] }
 }
 
 // A field as the zone has it: capital letters, and no spaces.
@@ -69,7 +69,7 @@ function tidy(text: string): string {
   for part in text.to_ascii_upper().split(" ") {
     out = out.append(part);
   }
-  return out.join("");
+  out.join("")
 }
 
 // The keys of the document with the three fields, or None when a field is
@@ -78,7 +78,7 @@ pub function keys(m: Model): Option[bac.Keys] {
   let Ok(information) = bac.mrz_information(tidy(m.number), tidy(m.birth), tidy(m.expiry)) else {
     return None;
   };
-  return Some(bac.document_keys(information));
+  Some(bac.document_keys(information))
 }
 
 // The model with no chip, and the work that lets go of the chip.
@@ -87,7 +87,7 @@ function quiet(own m: Model, stage: Stage): own Model {
   if let Some(j) = m.job {
     todo = todo.append(Close(j.link)).append(Release(j.held));
   }
-  return Model { ...m, stage: stage, job: None, todo: todo };
+  Model { ...m, stage: stage, job: None, todo: todo }
 }
 
 function found(own m: Model, near: tag.Tag): own Model {
@@ -97,7 +97,7 @@ function found(own m: Model, near: tag.Tag): own Model {
   if !near.card {
     return Model { ...m, stage: Failed("The tag is not the chip of a passport."), todo: m.todo.append(Release(near.held)) };
   }
-  return Model { ...m, stage: Reading, todo: m.todo.append(Open(near.held)) };
+  Model { ...m, stage: Reading, todo: m.todo.append(Open(near.held)) }
 }
 
 // The job of the model, when `link` is its link.
@@ -108,11 +108,11 @@ function (m: Model) job_of(link: tag.Link): Option[Job] {
   if j.link.held.ref != link.held.ref {
     return None;
   }
-  return Some(j);
+  Some(j)
 }
 
 function not_read(why: string): Stage {
-  return Failed("The phone did not read the passport: " + why + ".");
+  Failed("The phone did not read the passport: " + why + ".")
 }
 
 function answered(own m: Model, link: tag.Link, bytes: [u8]): own Model {
@@ -129,7 +129,7 @@ function answered(own m: Model, link: tag.Link, bytes: [u8]): own Model {
   let Some(read) = next.found else {
     return quiet(m, not_read(passport.Format.to_string()));
   };
-  return quiet(m, Done(read));
+  quiet(m, Done(read))
 }
 
 // The tab after an operation of the link did not succeed.
@@ -137,7 +137,7 @@ function failed(own m: Model, link: tag.Link, why: string): own Model {
   if m.job_of(link).is_none() {
     return m;
   }
-  return quiet(m, not_read(why));
+  quiet(m, not_read(why))
 }
 
 // The tab writes no tag, so the end of a write changes nothing.
@@ -209,14 +209,14 @@ function opened(own m: Model, d: tag.Device, random: (i32) => u8[], held: jni.Gl
     d.release(held);
     return Model { ...m, stage: lost };
   }
-  return Model { ...m, job: Some(Job { held: held, link: l, reader: r }) };
+  Model { ...m, job: Some(Job { held: held, link: l, reader: r }) }
 }
 
 function sent(own m: Model, d: tag.Device, l: tag.Link, bytes: u8[]): own Model {
   if d.send(l, bytes) {
     return m;
   }
-  return quiet(m, not_read(passport.Lost.to_string()));
+  quiet(m, not_read(passport.Lost.to_string()))
 }
 
 function done(own m: Model, d: tag.Device, random: (i32) => u8[], w: Work): own Model {
@@ -249,7 +249,7 @@ pub function effects(own m: Model, d: tag.Device, random: (i32) => u8[]): own Mo
       next = done(next, d, random, w);
     }
   }
-  return next;
+  next
 }
 
 // A date of the zone, YYMMDD, as `YY-MM-DD`.
@@ -257,7 +257,7 @@ pub function date_text(date: string): string {
   if date.len() != 6 {
     return date;
   }
-  return slice_unchecked(date, 0, 2).to_owned() + "-" + slice_unchecked(date, 2, 4).to_owned() + "-" + slice_unchecked(date, 4, 6).to_owned();
+  slice_unchecked(date, 0, 2).to_owned() + "-" + slice_unchecked(date, 2, 4).to_owned() + "-" + slice_unchecked(date, 4, 6).to_owned()
 }
 
 // The lines of the screen for a document.
@@ -268,7 +268,7 @@ pub function lines(p: passport.Passport): string[] {
     groups = groups.append(g.to_string());
   }
   let digits = if z.checked { "Each check digit of the zone is correct." } else { "A check digit of the zone is not correct." };
-  return [
+  [
     z.given_names + " " + z.surname,
     "Document " + z.number + ", type " + z.code,
     "Issuer " + z.issuer + ", nationality " + z.nationality,
@@ -276,17 +276,17 @@ pub function lines(p: passport.Passport): string[] {
     "Date of expiry " + date_text(z.expiry),
     digits,
     "Data groups of the chip: " + groups.join(", "),
-  ];
+  ]
 }
 
 pub function stage_text(s: Stage): string {
-  return match s {
+  match s {
     Idle => "",
     Waiting => "Hold the photo page of the passport on the back of the phone.",
     Reading => "The phone reads the chip. Do not move the passport.",
     Done(_) => "The phone read the chip. It does not examine the signature of the data.",
     Failed(text) => text,
-  };
+  }
 }
 
 // The button of the screen: a read, or the end of the wait for a document.
@@ -294,7 +294,7 @@ function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
   if m.stage == Waiting || m.stage == Reading {
     return ui.outlined_button("Do not read", lift(Cancel));
   }
-  return ui.button("Read the passport", lift(Start));
+  ui.button("Read the passport", lift(Start))
 }
 
 function result[M](p: passport.Passport): ui.El[M] {
@@ -302,7 +302,7 @@ function result[M](p: passport.Passport): ui.El[M] {
   for line in lines(p) {
     kids = kids.append(ui.text(line).sized(14.0).colored(ui.MUTED).wrapped());
   }
-  return ui.card(kids).spaced(8.0).wide();
+  ui.card(kids).spaced(8.0).wide()
 }
 
 // A field with the hint `label`. A field with a text shows no hint, so the
@@ -312,7 +312,7 @@ function entry[M](name: string, label: string, value: string, typed: (string) =>
   if value.len() == 0 {
     return field;
   }
-  return ui.column([ui.text(label).sized(13.0).colored(ui.MUTED), field]).spaced(4.0).wide();
+  ui.column([ui.text(label).sized(13.0).colored(ui.MUTED), field]).spaced(4.0).wide()
 }
 
 // The screen of the tab. `ready` is true while the reader mode of the
@@ -339,5 +339,5 @@ pub function view[M](m: Model, ready: bool, lift: (Msg) => M): ui.El[M] {
   if let Done(p) = m.stage {
     rows = rows.append(result(p));
   }
-  return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("document");
+  ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("document")
 }

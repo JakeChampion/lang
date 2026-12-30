@@ -10,15 +10,15 @@ function parse(src: string): ast.Module {
   for f in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...f, module: util.mangled_module(f.name) });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 function app_pkgs(governed: bool, grants: string[]): caps.Pkg[] {
   let none: string[] = [];
-  return [
+  [
     caps.Pkg { module: "", dir: "app", name: "app", root: true, governed: false, grants: none },
     caps.Pkg { module: "helper", dir: "helper", name: "helper", root: false, governed: governed, grants: grants },
-  ];
+  ]
 }
 
 function row_caps(rows: caps.Row[], pkg: string): string {
@@ -39,7 +39,7 @@ function row_caps(rows: caps.Row[], pkg: string): string {
       return out;
     }
   }
-  return "";
+  ""
 }
 
 function main(): i32 {
@@ -189,5 +189,5 @@ function main(): i32 {
   }
 
   print("caps: every package-capability rule agrees\n");
-  return 0;
+  0
 }

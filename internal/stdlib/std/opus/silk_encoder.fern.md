@@ -108,25 +108,25 @@ pub struct Report { bytes: i32, rate: i32, switch_ready: bool, allows_switch: bo
 pub struct Encoded { encoder: Encoder, range: range.Encoder, report: Report }
 
 function side(): Result[Side, pcm.AudioError] {
-  return Ok(Side {
+  Ok(Side {
     rate: 0, saved_rate: 0, coder: frame.channel(16, 4), resampler: resample.input_resampler(16)?, speech: [],
     copies: [], had_copies: false, redundant: false, gain_increase: 0, redundancy_gain: 0,
-  });
+  })
 }
 
 // The logarithm in Q7 of 60 Hz.
 function lowest_frequency(): i32 {
-  return math.lin2log(3932160) - 2048;
+  math.lin2log(3932160) - 2048
 }
 
 pub function encoder(): Result[Encoder, pcm.AudioError] {
   let weights = stereo.Weights { joint: 0, step0: 0, level0: 0, step1: 0, level1: 0 };
-  return Ok(Encoder {
+  Ok(Encoder {
     sides: [side()?, side()?], coded_channels: 1, previous_channels: 0, duration: 0,
     splitter: stereo.Splitter { ...stereo.splitter(), amplitudes: [0, 0, 0, 0], smooth_width_q14: 0 },
     weights: [weights, weights, weights], only_mid: [false, false, false], previous_only_mid: false, redundancy_bits: 0, excess_bits: 0,
     since_switch: 0, allows_switch: false, high_pass_q15: lowest_frequency() << 8,
-  });
+  })
 }
 ```
 
@@ -177,7 +177,7 @@ function target_snr(bitrate: i32, rate: i32, subframes: i32): i32 {
   if at <= 0 {
     return 0;
   }
-  return table[if at < table.len() { at } else { table.len() - 1 }] as i32 * 21;
+  table[if at < table.len() { at } else { table.len() - 1 }] as i32 * 21
 }
 ```
 
@@ -191,7 +191,7 @@ The low-pass filter of the frame encoder first removes the upper band.
 struct Bandwidth { rate: i32, low_pass: frame.LowPass, switch_ready: bool, max_bits: i32 }
 
 function reduced_bits(b: Bandwidth, duration: i32): i32 {
-  return b.max_bits - b.max_bits * 5 / (duration + 5);
+  b.max_bits - b.max_bits * 5 / (duration + 5)
 }
 
 // The next lower rate.
@@ -206,7 +206,7 @@ function lower(b: Bandwidth, c: Control): Bandwidth {
   if filter.position <= 0 {
     return Bandwidth { ...b, low_pass: filter, switch_ready: true, max_bits: reduced_bits(b, c.duration) };
   }
-  return Bandwidth { ...b, low_pass: frame.LowPass { ...filter, step: -2 } };
+  Bandwidth { ...b, low_pass: frame.LowPass { ...filter, step: -2 } }
 }
 
 // The next higher rate.
@@ -217,7 +217,7 @@ function higher(b: Bandwidth, c: Control): Bandwidth {
   if b.low_pass.step == 0 {
     return Bandwidth { ...b, switch_ready: true, max_bits: reduced_bits(b, c.duration) };
   }
-  return Bandwidth { ...b, low_pass: frame.LowPass { ...b.low_pass, step: 1 } };
+  Bandwidth { ...b, low_pass: frame.LowPass { ...b.low_pass, step: 1 } }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -245,7 +245,7 @@ function choose_bandwidth(st: Side, c: Control, allows_switch: bool, switch_read
   if b.low_pass.step < 0 {
     return Bandwidth { ...b, low_pass: frame.LowPass { ...b.low_pass, step: 1 } };
   }
-  return b;
+  b
 }
 ```
 
@@ -254,16 +254,16 @@ function choose_bandwidth(st: Side, c: Control, allows_switch: bool, switch_read
 ```fern
 <<setup>>=
 function subframes(duration: i32): i32 {
-  return if duration == 10 { 2 } else { 4 };
+  if duration == 10 { 2 } else { 4 }
 }
 
 function frame_count(duration: i32): i32 {
-  return if duration == 10 { 1 } else { duration / 20 };
+  if duration == 10 { 1 } else { duration / 20 }
 }
 
 function resampled(state: resample.State, input: [i32]): Result[(resample.State, i32[]), pcm.AudioError] {
   let count = input.len() / state.input_rate * state.output_rate;
-  return resample.process_into(resample.State { ...state }, input, pcm.zeros(count));
+  resample.process_into(resample.State { ...state }, input, pcm.zeros(count))
 }
 
 // The channel at a new internal rate, with its last samples at that rate.
@@ -289,7 +289,7 @@ function change_rate(st: Side, rate: i32): Result[Side, pcm.AudioError] {
   for i in 0..25 * rate {
     samples = samples.append(narrow[i] as f32);
   }
-  return Ok(Side { ...st, rate: rate, coder: frame.restart(st.coder, rate, samples), resampler: resampler });
+  Ok(Side { ...st, rate: rate, coder: frame.restart(st.coder, rate, samples), resampler: resampler })
 }
 
 // The settings of a channel for one packet. `forced_rate` is the internal
@@ -307,10 +307,10 @@ function set_up(st: Side, c: Control, b: Bandwidth, forced_rate: i32): Result[Si
       increase = 3;
     }
   }
-  return Ok(Side {
+  Ok(Side {
     ...next, coder: frame.Channel { ...next.coder, subframes: subframes(c.duration) }, speech: [],
     redundant: c.redundant, gain_increase: if c.redundant { increase } else { st.gain_increase },
-  });
+  })
 }
 ```
 
@@ -325,12 +325,12 @@ function channel_input(input: [i32], channels: i32, at: i32): i32[] {
   for i in 0..input.len() / channels {
     out = out.append(if at < 0 { math.rshift_round32(input[2 * i] + input[2 * i + 1], 1) } else { input[i * channels + at] });
   }
-  return out;
+  out
 }
 
 function resample_side(own sides: Side[], at: i32, input: [i32]): Result[(Side[], i32[]), pcm.AudioError] {
   let (state, samples) = resampled(sides[at].resampler, input)?;
-  return Ok((sides.with(at, Side { ...sides[at], resampler: state }), samples));
+  Ok((sides.with(at, Side { ...sides[at], resampler: state }), samples))
 }
 
 // The two input channels, or one channel twice, at the internal rate.
@@ -358,7 +358,7 @@ function take_input(st: Encoder, c: Control, input: [i32], first: bool): Result[
   for i in 0..samples.len() {
     mean = mean.append(samples[i] + other[i] >> 1);
   }
-  return Ok((last, mean, []));
+  Ok((last, mean, []))
 }
 ```
 
@@ -369,7 +369,7 @@ A packet starts with the copies of the frames of the previous packet.
 ```fern
 <<redundancy>>=
 function has_copy(st: Side, at: i32): bool {
-  return at >= 0 && at < st.copies.len() && st.copies[at].len() == 1;
+  at >= 0 && at < st.copies.len() && st.copies[at].len() == 1
 }
 
 function copy_flags(st: Side): i32 {
@@ -379,14 +379,14 @@ function copy_flags(st: Side): i32 {
       flags |= 1 << i;
     }
   }
-  return flags;
+  flags
 }
 
 function encode_copy_flags(own e: range.Encoder, flags: i32, frames: i32): range.Encoder {
   if flags == 0 || frames == 1 {
     return e;
   }
-  return e.icdf(flags - 1, if frames == 2 { COPY_FLAGS_40_MS } else { COPY_FLAGS_60_MS }, 8);
+  e.icdf(flags - 1, if frames == 2 { COPY_FLAGS_40_MS } else { COPY_FLAGS_60_MS }, 8)
 }
 
 const COPY_FLAGS_40_MS: u8[] = [203, 150, 0];
@@ -398,7 +398,7 @@ function encode_copy(own e: range.Encoder, st: Side, at: i32): Result[(range.Enc
   let coder = st.coder;
   let next = entropy.encode(e, x, coder.coded, coder.rate, 5 * coder.subframes, !has_copy(st, at - 1), false)?;
   let coded = entropy.History { ...coder.coded, lag: if x.signal == 3 { x.lag } else { coder.coded.lag }, voiced: x.signal == 3 };
-  return Ok((next, Side { ...st, coder: frame.Channel { ...coder, coded: coded } }));
+  Ok((next, Side { ...st, coder: frame.Channel { ...coder, coded: coded } }))
 }
 
 // Writes the space of the header flags and the copies of each channel.
@@ -432,7 +432,7 @@ function encode_copies(st: Encoder, own e: range.Encoder, frames: i32): Result[(
   }
   let bits = e.tell() - start;
   let smooth = if bits < 10 { 0 } else if st.redundancy_bits < 10 { bits } else { (st.redundancy_bits + bits) / 2 };
-  return Ok((Encoder { ...st, sides: sides, redundancy_bits: smooth }, e));
+  Ok((Encoder { ...st, sides: sides, redundancy_bits: smooth }, e))
 }
 ```
 
@@ -456,7 +456,7 @@ function follow_pitch(st: Encoder): i32 {
   }
   change = math.clamp(-51, change, 51);
   let next = math.smlawb(st.high_pass_q15, math.smulbb(coder.measured.activity_q8, change), 6554);
-  return math.clamp(math.lin2log(60) << 8, next, math.lin2log(100) << 8);
+  math.clamp(math.lin2log(60) << 8, next, math.lin2log(100) << 8)
 }
 ```
 
@@ -476,7 +476,7 @@ function target_rate(st: Encoder, c: Control, at: i32, tell: i32, prefill: bool)
   if !prefill && at > 0 {
     rate -= (tell - st.redundancy_bits - bits * at) * 1000 / 500;
   }
-  return if c.bitrate > 5000 { math.clamp(5000, rate, c.bitrate) } else { math.clamp(c.bitrate, rate, 5000) };
+  if c.bitrate > 5000 { math.clamp(5000, rate, c.bitrate) } else { math.clamp(c.bitrate, rate, 5000) }
 }
 
 // The largest number of bits after frame `at` of `frames`.
@@ -487,7 +487,7 @@ function bit_limit(max_bits: i32, at: i32, frames: i32): i32 {
   if frames == 3 && at < 2 {
     return if at == 0 { max_bits * 2 / 5 } else { max_bits * 3 / 4 };
   }
-  return max_bits;
+  max_bits
 }
 ```
 
@@ -511,12 +511,12 @@ function encode_channel(st: Side, own e: range.Encoder, c: Control, slot: Slot, 
   while copies.len() < slot.at {
     copies = copies.append([]);
   }
-  return Ok((Side { ...st, coder: done.channel, copies: copies.append(done.copies), redundancy_gain: done.redundancy_gain }, done.encoder));
+  Ok((Side { ...st, coder: done.channel, copies: copies.append(done.copies), redundancy_gain: done.redundancy_gain }, done.encoder))
 }
 
 function detect(st: Side, input: [i32]): Side {
   let coder = frame.detect(frame.Channel { ...st.coder }, input);
-  return Side { ...st, coder: coder, speech: st.speech.append(coder.signal != 1) };
+  Side { ...st, coder: coder, speech: st.speech.append(coder.signal != 1) }
 }
 
 // The input of each channel, and its bitrate.
@@ -529,13 +529,13 @@ function mix_mono(st: Encoder, own e: range.Encoder, samples: [i32], bitrate: i3
     mid = mid.append(samples[i]);
   }
   let splitter = stereo.Splitter { ...st.splitter, mid: [samples[count - 2], samples[count - 1]] };
-  return Mixed { encoder: Encoder { ...st, splitter: splitter }, range: e, mid: mid, side: [], mid_rate: bitrate, side_rate: 0 };
+  Mixed { encoder: Encoder { ...st, splitter: splitter }, range: e, mid: mid, side: [], mid_rate: bitrate, side_rate: 0 }
 }
 
 // The side channel starts again after a frame without it.
 function restart_side(st: Side): Side {
   let samples = analysis.part(st.coder.samples, 0, st.coder.samples.len());
-  return Side { ...st, coder: frame.restart(st.coder, st.rate, samples) };
+  Side { ...st, coder: frame.restart(st.coder, st.rate, samples) }
 }
 
 function mix_stereo(st: Encoder, own e: range.Encoder, c: Control, at: i32, left: [i32], right: [i32], bitrate: i32, prefill: bool): Mixed {
@@ -557,7 +557,7 @@ function mix_stereo(st: Encoder, own e: range.Encoder, c: Control, at: i32, left
   }
   let next = Encoder { ...st, splitter: split.splitter, sides: st.sides.with(1, other), weights: st.weights.with(at, split.weights), only_mid: st.only_mid.with(at, split.only_mid) };
   let mid = copied(split.mid[1:count + 1]);
-  return Mixed { encoder: next, range: e, mid: mid, side: copied(input), mid_rate: split.mid_rate, side_rate: split.side_rate };
+  Mixed { encoder: next, range: e, mid: mid, side: copied(input), mid_rate: split.mid_rate, side_rate: split.side_rate }
 }
 
 function copied(x: [i32]): i32[] {
@@ -565,7 +565,7 @@ function copied(x: [i32]): i32[] {
   for value in x {
     out = out.append(value);
   }
-  return out;
+  out
 }
 
 // Encodes frame `at` of the packet from its 48 kHz input. A prefill frame
@@ -613,7 +613,7 @@ function encode_frame(st: Encoder, own e: range.Encoder, c: Control, at: i32, in
     }
     current = Encoder { ...current, sides: current.sides.with(n, channel) };
   }
-  return Ok((Encoder { ...current, previous_only_mid: current.only_mid[at] }, e));
+  Ok((Encoder { ...current, previous_only_mid: current.only_mid[at] }, e))
 }
 ```
 
@@ -632,7 +632,7 @@ function valid(c: Control, input: [i32]): bool {
   if c.rate != 8 && c.rate != 12 && c.rate != 16 || c.max_bits < 0 || c.bitrate < 1 {
     return false;
   }
-  return c.loss_percent >= 0 && c.loss_percent <= 100 && input.len() == 48 * c.duration * c.channels;
+  c.loss_percent >= 0 && c.loss_percent <= 100 && input.len() == 48 * c.duration * c.channels
 }
 
 // The encoder with the settings of the packet, and the limit of its bits.
@@ -659,7 +659,7 @@ function start(st: Encoder, c: Control): Result[Ready, pcm.AudioError] {
     sides = sides.with(n, next);
   }
   let encoder = Encoder { ...st, sides: sides, splitter: splitter, coded_channels: c.coded_channels, duration: c.duration, allows_switch: false };
-  return Ok(Ready { encoder: encoder, max_bits: max_bits, switch_ready: switch_ready });
+  Ok(Ready { encoder: encoder, max_bits: max_bits, switch_ready: switch_ready })
 }
 
 // The voice activity flags and the redundancy flag of each channel.
@@ -671,23 +671,23 @@ function header_flags(st: Encoder): i32 {
     }
     flags = flags << 1 | (if st.sides[n].had_copies { 1 } else { 0 });
   }
-  return flags;
+  flags
 }
 
 function finish(st: Encoder, c: Control, bytes: i32): Encoder {
   let excess = math.clamp(0, st.excess_bits + bytes * 8 - c.bitrate * c.duration / 1000, 10000);
   let quiet = st.sides[0].coder.measured.activity_q8 < math.smlawb(frame.SPEECH_Q8, 3188, st.since_switch);
-  return Encoder { ...st, previous_channels: c.coded_channels, excess_bits: excess, allows_switch: quiet, since_switch: if quiet { 0 } else { st.since_switch + c.duration } };
+  Encoder { ...st, previous_channels: c.coded_channels, excess_bits: excess, allows_switch: quiet, since_switch: if quiet { 0 } else { st.since_switch + c.duration } }
 }
 
 function report(st: Encoder, c: Control, bytes: i32, switch_ready: bool): Report {
   let coder = st.sides[0].coder;
   let voiced = coder.signal == 3;
-  return Report {
+  Report {
     bytes: bytes, rate: coder.rate, switch_ready: switch_ready, allows_switch: st.allows_switch, full_band: coder.rate == 16 && coder.low_pass.step == 0,
     stereo_width_q14: if c.to_mono { 0 } else { st.splitter.smooth_width_q14 }, voiced: voiced,
     offset_q10: if voiced { if coder.high_offset { 100 } else { 32 } } else { if coder.high_offset { 240 } else { 100 } },
-  };
+  }
 }
 
 // Writes one packet of `input` to the start of `e`.
@@ -708,7 +708,7 @@ pub function encode(st: Encoder, own e: range.Encoder, c: Control, input: [i32])
   e = e.patch_initial_bits(header_flags(current) as u32, (frames + 1) * c.coded_channels);
   let bytes = e.tell() + 7 >> 3;
   let done = finish(current, c, bytes);
-  return Ok(Encoded { encoder: done, range: e, report: report(done, c, bytes, ready.switch_ready) });
+  Ok(Encoded { encoder: done, range: e, report: report(done, c, bytes, ready.switch_ready) })
 }
 
 // Starts the encoder again and gives it the history in the 10 ms of
@@ -730,6 +730,6 @@ pub function prefill(st: Encoder, c: Control, input: [i32], keeps_rate: bool): R
   }
   let ready = start(Encoder { ...st, sides: sides, high_pass_q15: lowest_frequency() << 8, duration: 0 }, control)?;
   let (next, _) = encode_frame(ready.encoder, range.encoder(1), control, 0, input, true)?;
-  return Ok(Encoder { ...next, previous_channels: c.coded_channels });
+  Ok(Encoder { ...next, previous_channels: c.coded_channels })
 }
 ```

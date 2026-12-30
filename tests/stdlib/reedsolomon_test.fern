@@ -8,7 +8,7 @@ import "std/test";
 struct Vector { bits: i32, polynomial: i32, first: i32, data: i32[], checks: i32[] }
 
 function vectors(): Vector[] {
-  return [
+  [
     // QR code.
     Vector { bits: 8, polynomial: 285, first: 0, data: [231, 238, 231, 97, 94, 243, 95, 48, 228, 155, 72, 46, 21, 202, 231, 80], checks: [184, 75, 40, 196, 71, 96, 249, 122, 108, 235] },
     Vector { bits: 8, polynomial: 285, first: 0, data: [7], checks: [96, 123, 225, 91, 49, 193, 86] },
@@ -20,7 +20,7 @@ function vectors(): Vector[] {
     Vector { bits: 6, polynomial: 67, first: 1, data: [6, 60, 48, 50, 53, 9, 25, 34, 43], checks: [27, 13, 27, 42, 9, 54, 0, 59] },
     Vector { bits: 10, polynomial: 1033, first: 1, data: [178, 637, 681, 31, 839, 241, 275, 504, 206, 22, 122, 952], checks: [684, 165, 416, 333, 685, 54, 392, 697, 346] },
     Vector { bits: 12, polynomial: 4201, first: 1, data: [3988, 1455, 1543, 3665, 1562, 1072, 3434, 3143, 954, 3234, 3446, 1743, 3, 2210, 2491], checks: [1689, 2313, 1996, 354, 3776, 584, 1373, 2934, 3400, 572, 2395, 3528] },
-  ];
+  ]
 }
 
 function shown(a: i32[]): string {
@@ -28,11 +28,11 @@ function shown(a: i32[]): string {
   for x in a {
     out = out.append(x.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function code_of(v: Vector): reedsolomon.Code {
-  return reedsolomon.code(reedsolomon.field(v.bits, v.polynomial), v.checks.len(), v.first);
+  reedsolomon.code(reedsolomon.field(v.bits, v.polynomial), v.checks.len(), v.first)
 }
 
 function joined(a: i32[], b: i32[]): i32[] {
@@ -40,12 +40,12 @@ function joined(a: i32[], b: i32[]): i32[] {
   for x in b {
     out = out.append(x);
   }
-  return out;
+  out
 }
 
 // A sequence of numbers that looks random.
 function next(seed: i32): i32 {
-  return seed * 1103515245 + 12345 & 0x7fffffff;
+  seed * 1103515245 + 12345 & 0x7fffffff
 }
 
 // `block` with `count` errors at different places. The errors and the
@@ -69,7 +69,7 @@ function damaged(block: i32[], count: i32, order: i32, seed: i32): i32[] {
       done += 1;
     }
   }
-  return out;
+  out
 }
 
 function test_checks(): test.TestOutcome {
@@ -81,7 +81,7 @@ function test_checks(): test.TestOutcome {
     }
     at += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function long_data(count: i32, step: i32, start: i32): i32[] {
@@ -89,7 +89,7 @@ function long_data(count: i32, step: i32, start: i32): i32[] {
   for i in 0..count {
     out = out.append((i * step + start) % 256);
   }
-  return out;
+  out
 }
 
 // Each block has 255 symbols, the most for a field of 8 bits.
@@ -108,7 +108,7 @@ function test_long_blocks(): test.TestOutcome {
   let Some(r) = dm.repair(damaged(block, 34, 255, 5)) else {
     return test.fail("34 errors in 255 symbols: no repair");
   };
-  return test.assert_eq(f"{r.block == block} {r.errors}", "true 34");
+  test.assert_eq(f"{r.block == block} {r.errors}", "true 34")
 }
 
 // Each count of errors that a code corrects, at three sets of places.
@@ -131,7 +131,7 @@ function test_repair(): test.TestOutcome {
     }
     at += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 // An error at the first place, at the last place, and at each place of one
@@ -149,7 +149,7 @@ function test_each_place(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // True when `block` is a block of the code: its check symbols are those of
@@ -161,7 +161,7 @@ function whole(c: reedsolomon.Code, block: i32[], data: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // With more errors than half of the check symbols, the result is None or a
@@ -192,7 +192,7 @@ function test_too_many_errors(): test.TestOutcome {
     }
     at += 1;
   }
-  return test.assert_eq(f"{none} {other}", "64 0");
+  test.assert_eq(f"{none} {other}", "64 0")
 }
 
 // The block of the data 0 0 1 has 6 symbols that are not 0, the least for a
@@ -214,7 +214,7 @@ function test_nearer_block(): test.TestOutcome {
   let Some(r) = c.repair(sent) else {
     return test.fail("no repair");
   };
-  return test.assert_eq(f"{r.block == other} {r.errors} {whole(c, other, 3)}", "true 2 true");
+  test.assert_eq(f"{r.block == other} {r.errors} {whole(c, other, 3)}", "true 2 true")
 }
 
 function test_no_checks(): test.TestOutcome {
@@ -223,7 +223,7 @@ function test_no_checks(): test.TestOutcome {
     return test.fail("no repair");
   };
   let negative = reedsolomon.code(reedsolomon.field(8, 285), -3, 0);
-  return test.assert_eq(f"{c.checks([1, 2, 3]).len()}, {shown(r.block)}, {r.errors}, {negative.checks([1]).len()}", "0, 1 2 3, 0, 0");
+  test.assert_eq(f"{c.checks([1, 2, 3]).len()}, {shown(r.block)}, {r.errors}, {negative.checks([1]).len()}", "0, 1 2 3, 0, 0")
 }
 
 // A block with no data symbol, and an empty block.
@@ -236,7 +236,7 @@ function test_short_blocks(): test.TestOutcome {
   let Some(e) = c.repair([]) else {
     return test.fail("no repair of the empty block");
   };
-  return test.assert_eq(f"{shown(checks)}, {shown(r.block)}, {r.errors}, {e.block.len()}, {e.errors}", "0 0 0 0, 0 0 0 0, 1, 0, 0");
+  test.assert_eq(f"{shown(checks)}, {shown(r.block)}, {r.errors}, {e.block.len()}, {e.errors}", "0 0 0 0, 0 0 0 0, 1, 0, 0")
 }
 
 function test_primitive(): test.TestOutcome {
@@ -251,7 +251,7 @@ function test_primitive(): test.TestOutcome {
   for (bits, polynomial) in [(8, 283), (8, 257), (8, 29), (8, 541), (1, 3), (13, 8219), (0, 1)] {
     got = got.append(reedsolomon.primitive(bits, polynomial).to_string());
   }
-  return test.assert_eq(got.join(" "), "true true true true true true false false false false false false false");
+  test.assert_eq(got.join(" "), "true true true true true true false false false false false false false")
 }
 
 // The count of the primitive polynomials of each degree is known.
@@ -266,7 +266,7 @@ function test_primitive_counts(): test.TestOutcome {
     }
     got = got.append(n.to_string());
   }
-  return test.assert_eq(got.join(" "), "1 2 2 6 6 18 16");
+  test.assert_eq(got.join(" "), "1 2 2 6 6 18 16")
 }
 
 function test_field(): test.TestOutcome {
@@ -283,7 +283,7 @@ function test_field(): test.TestOutcome {
   }
   // x^4 is x + 1 in this field.
   let powers = [f.power(0), f.power(1), f.power(4), f.power(15), f.power(19), f.mul(8, 2), f.div(1, 2), f.order];
-  return test.assert_eq(shown(powers), "1 2 3 1 3 3 9 15");
+  test.assert_eq(shown(powers), "1 2 3 1 3 3 9 15")
 }
 
 // The data codewords of a PDF417 symbol.
@@ -307,7 +307,7 @@ function test_prime_checks(): test.TestOutcome {
       return test.fail(f"case {i}: got {got[i]}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // `block` with `count` errors at different places, for the integers modulo
@@ -327,7 +327,7 @@ function prime_damaged(block: i32[], count: i32, prime: i32, seed: i32): i32[] {
       done += 1;
     }
   }
-  return out;
+  out
 }
 
 // 16 check symbols correct 0 to 8 errors.
@@ -344,7 +344,7 @@ function test_prime_repair(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // One error of each size at each place of a block, for each `first`. The
@@ -365,7 +365,7 @@ function test_prime_each_place(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_prime_too_many_errors(): test.TestOutcome {
@@ -391,7 +391,7 @@ function test_prime_too_many_errors(): test.TestOutcome {
     None => "none",
     Some(r) => if r.block == two.with(0, 16).with(5, 900) { "the block" } else { "a different block" },
   };
-  return test.assert_eq(f"{none} {found}", "40 none");
+  test.assert_eq(f"{none} {found}", "40 none")
 }
 
 // The first `count` different places that follow from `seed`, in a block
@@ -408,7 +408,7 @@ function some_places(len: i32, count: i32, seed: i32): i32[] {
       out = out.append(at);
     }
   }
-  return out;
+  out
 }
 
 // `block` with a different symbol at each of `places`.
@@ -419,7 +419,7 @@ function changed_at(block: i32[], places: i32[], seed: i32): i32[] {
     s = next(s);
     out = out.with(at, (out[at] + 1 + (s >> 8) % 928) % 929);
   }
-  return out;
+  out
 }
 
 // 16 check symbols correct each count of errors and erasures for which two
@@ -441,7 +441,7 @@ function test_prime_erasures(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // An erasure whose symbol is correct uses a check symbol also: 8 errors
@@ -457,7 +457,7 @@ function test_prime_erasure_of_a_correct_symbol(): test.TestOutcome {
     None => "none",
     Some(m) => if m.block == block { "the block" } else { "a different block" },
   };
-  return test.assert_eq(f"{r.block == block} {r.errors} {more}", "true 7 none");
+  test.assert_eq(f"{r.block == block} {r.errors} {more}", "true 7 none")
 }
 
 // Erasures that are not places of the block, an erasure two times, and
@@ -478,7 +478,7 @@ function test_prime_bad_erasures(): test.TestOutcome {
   let Some(clean) = c.repair_with(block, [-1, 99]) else {
     return test.fail("a block with no error: no repair");
   };
-  return test.assert_eq(f"{got.join(" ")} {clean.block == block}/{clean.errors}", "true/0 none none none none true/0");
+  test.assert_eq(f"{got.join(" ")} {clean.block == block}/{clean.errors}", "true/0 none none none none true/0")
 }
 
 function test_prime_short_blocks(): test.TestOutcome {
@@ -492,7 +492,7 @@ function test_prime_short_blocks(): test.TestOutcome {
   let Some(same) = reedsolomon.prime_code(929, 3, 0, 1).repair([1, 2, 3]) else {
     return test.fail("no repair with no check symbol");
   };
-  return test.assert_eq(f"{shown(r.block)}, {r.errors}, {e.block.len()}, {e.errors}, {shown(same.block)}, {same.errors}", "0 0 0 0, 1, 0, 0, 1 2 3, 0");
+  test.assert_eq(f"{shown(r.block)}, {r.errors}, {e.block.len()}, {e.errors}, {shown(same.block)}, {same.errors}", "0 0 0 0, 1, 0, 0, 1 2 3, 0")
 }
 
 function test_primitive_root(): test.TestOutcome {
@@ -506,7 +506,7 @@ function test_primitive_root(): test.TestOutcome {
   for root in 0..930 {
     count += if reedsolomon.primitive_root(929, root) { 1 } else { 0 };
   }
-  return test.assert_eq(shown(got) + f", {count}", "1 0 0 0 1 0 0 1 1 0 0 0, 448");
+  test.assert_eq(shown(got) + f", {count}", "1 0 0 0 1 0 0 1 1 0 0 0, 448")
 }
 
 function test_prime_field(): test.TestOutcome {
@@ -519,7 +519,7 @@ function test_prime_field(): test.TestOutcome {
     }
   }
   let powers = [f.power(0), f.power(1), f.power(6), f.power(7), f.power(928), f.div(1, 3), f.order];
-  return test.assert_eq(shown(powers), "1 3 729 329 1 310 928");
+  test.assert_eq(shown(powers), "1 3 729 329 1 310 928")
 }
 
 function main(): i32 {
@@ -545,5 +545,5 @@ function main(): i32 {
   r = r.it("short blocks of a prime field", test_prime_short_blocks);
   r = r.it("primitive roots", test_primitive_root);
   r = r.it("the arithmetic of a prime field", test_prime_field);
-  return r.finish();
+  r.finish()
 }

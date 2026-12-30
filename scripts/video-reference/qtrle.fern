@@ -43,5 +43,5 @@ function main(): i32 {
     };
     print((if v.hevc { "hevc" } else { "h264" }) + " " + v.argb + " " + hex.encode(csd.csd0) + hex.encode(csd.csd1) + hex.encode(converted));
   }
-  return 0;
+  0
 }

@@ -67,14 +67,14 @@ import "std/process";
 // open opens a pseudo-terminal: the two directions of its master, and its
 // slave.
 pub function open(): Result[Pty, IoError] {
-  return pty_open();
+  pty_open()
 }
 
 // new_session makes the process the leader of a new session, with the
 // terminal of `fd` as its controlling terminal. It gives 0, or the negated
 // error number of the host.
 pub function new_session(fd: i32): i32 {
-  return proc_new_session(fd);
+  proc_new_session(fd)
 }
 
 function __pty_close(own p: Pty): () {
@@ -103,7 +103,7 @@ pub function spawn(program: string, args: string[], rows: i32, cols: i32): Resul
     __pty_close(p);
     return Err(e);
   }
-  return __pty_start(p, paths, program, args, environ(), "");
+  __pty_start(p, paths, program, args, environ(), "")
 }
 
 // spawn_in is `spawn` for a child with more environment that starts in
@@ -117,7 +117,7 @@ pub function spawn_in(program: string, args: string[], env: string[], dir: strin
     __pty_close(p);
     return Err(e);
   }
-  return __pty_start(p, paths, program, args, process.environment_with(env), dir);
+  __pty_start(p, paths, program, args, process.environment_with(env), dir)
 }
 
 // start starts `program` with the arguments `args` on the slave of `p`.
@@ -159,7 +159,7 @@ function __pty_fork(slave: Reader, paths: string[], program: string, argv: strin
   let started: Result[(), IoError] = if pid < 0 { Err(Other("fork", program, -pid)) } else { process.await_start(pid, status.r, program) };
   let _ = status.r.close();
   started?;
-  return Ok(pid);
+  Ok(pid)
 }
 
 // A pipe whose write end is not a standard descriptor.
@@ -171,7 +171,7 @@ function __pty_status_pipe(): Result[Pipe, IoError] {
   let next = __pty_status_pipe();
   let _ = p.r.close();
   let _ = p.w.close();
-  return next;
+  next
 }
 
 // The child: it takes the slave as its terminal, and runs the program. It
@@ -208,23 +208,23 @@ pub function read(c: Child, max: i32): u8[] {
       }
     }
   }
-  return [];
+  []
 }
 
 // resize sets the window size of the terminal of `c`.
 pub function resize(c: Child, rows: i32, cols: i32): Result[(), IoError] {
-  return c.output.set_window_size(rows, cols);
+  c.output.set_window_size(rows, cols)
 }
 
 // size gives the window size of the terminal of `c`.
 pub function size(c: Child): Result[WinSize, IoError] {
-  return c.output.window_size();
+  c.output.window_size()
 }
 
 // wait waits for `c` with its terminal open, and gives its exit status and
 // the signal that stopped it, or zero.
 pub function wait(c: Child): (i32, i32) {
-  return process.wait_pid(c.pid);
+  process.wait_pid(c.pid)
 }
 
 // try_wait gives the exit status of `c` when it stopped, and None while it
@@ -232,7 +232,7 @@ pub function wait(c: Child): (i32, i32) {
 // that stopped the child. After a status, `close` the terminal: `wait` and
 // `finish` have no child to wait for.
 pub function try_wait(c: Child): Option[i32] {
-  return process.try_wait_pid(c.pid);
+  process.try_wait_pid(c.pid)
 }
 
 // finish closes the terminal of `c`, waits for it, and gives the same
@@ -240,7 +240,7 @@ pub function try_wait(c: Child): Option[i32] {
 pub function finish(own c: Child): (i32, i32) {
   let pid = c.pid;
   close(c);
-  return process.wait_pid(pid);
+  process.wait_pid(pid)
 }
 
 // close closes the terminal of a child that `wait` gave the status of.

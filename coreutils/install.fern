@@ -11,83 +11,83 @@ import "./lib/fts";
 import "std/process";
 
 function opt_backup(): i32 {
-  return 1;
+  1
 }
 
 function opt_compare(): i32 {
-  return 2;
+  2
 }
 
 function opt_context(): i32 {
-  return 3;
+  3
 }
 
 function opt_debug(): i32 {
-  return 4;
+  4
 }
 
 function opt_directory(): i32 {
-  return 5;
+  5
 }
 
 function opt_group(): i32 {
-  return 6;
+  6
 }
 
 function opt_mode(): i32 {
-  return 7;
+  7
 }
 
 function opt_no_target_directory(): i32 {
-  return 8;
+  8
 }
 
 function opt_owner(): i32 {
-  return 9;
+  9
 }
 
 function opt_preserve_timestamps(): i32 {
-  return 10;
+  10
 }
 
 function opt_preserve_context(): i32 {
-  return 11;
+  11
 }
 
 function opt_strip(): i32 {
-  return 12;
+  12
 }
 
 function opt_strip_program(): i32 {
-  return 13;
+  13
 }
 
 function opt_suffix(): i32 {
-  return 14;
+  14
 }
 
 function opt_target_directory(): i32 {
-  return 15;
+  15
 }
 
 function opt_verbose(): i32 {
-  return 16;
+  16
 }
 
 function opt_backup_short(): i32 {
-  return 17;
+  17
 }
 
 function opt_ignored(): i32 {
-  return 18;
+  18
 }
 
 function opt_create_leading(): i32 {
-  return 19;
+  19
 }
 
 function opt_context_short(): i32 {
-  return 20;
+  20
 }
 
 function option_table(): gnu.Opt[] {
@@ -112,7 +112,7 @@ function option_table(): gnu.Opt[] {
   opts = opts.append(gnu.flag("c", "", opt_ignored()));
   opts = opts.append(gnu.flag("D", "", opt_create_leading()));
   opts = opts.append(gnu.flag("Z", "", opt_context_short()));
-  return opts;
+  opts
 }
 
 function help_text(): string {
@@ -169,13 +169,13 @@ function help_text(): string {
   out += "\n";
   out += "--preserve-context, -Z and --context parse and carry nothing: SELinux is\n";
   out += "not available here.\n";
-  return out;
+  out
 }
 
 struct Scan { target_dir: string, have_target_dir: bool, no_target_dir: bool, directory: bool, create_leading: bool, compare: bool, mode_spec: string, have_mode: bool, owner_spec: string, have_owner: bool, group_spec: string, have_group: bool, preserve_timestamps: bool, strip: bool, strip_program: string, verbose: bool, debug: bool, backups: bool, control: i32, suffix: string, backup_given: bool, control_given: bool, control_text: string, suffix_given: bool, warn_context: bool, warn_preserve_context: bool, warn_strip_program: bool }
 
 function scan_new(): Scan {
-  return Scan { target_dir: "", have_target_dir: false, no_target_dir: false, directory: false, create_leading: false, compare: false, mode_spec: "", have_mode: false, owner_spec: "", have_owner: false, group_spec: "", have_group: false, preserve_timestamps: false, strip: false, strip_program: "strip", verbose: false, debug: false, backups: false, control: gnu.backup_existing(), suffix: "~", backup_given: false, control_given: false, control_text: "", suffix_given: false, warn_context: false, warn_preserve_context: false, warn_strip_program: false };
+  Scan { target_dir: "", have_target_dir: false, no_target_dir: false, directory: false, create_leading: false, compare: false, mode_spec: "", have_mode: false, owner_spec: "", have_owner: false, group_spec: "", have_group: false, preserve_timestamps: false, strip: false, strip_program: "strip", verbose: false, debug: false, backups: false, control: gnu.backup_existing(), suffix: "~", backup_given: false, control_given: false, control_text: "", suffix_given: false, warn_context: false, warn_preserve_context: false, warn_strip_program: false }
 }
 
 function apply_option(s: Scan, m: gnu.OptMatch): Scan {
@@ -242,7 +242,7 @@ function apply_option(s: Scan, m: gnu.OptMatch): Scan {
   if m.id == opt_verbose() {
     return Scan { ...s, verbose: true };
   }
-  return s;
+  s
 }
 
 function scan_options(argv: string[]): (Scan, string[]) {
@@ -260,11 +260,11 @@ function scan_options(argv: string[]): (Scan, string[]) {
       }
     }
   }
-  return (s, g.operands());
+  (s, g.operands())
 }
 
 function default_mode(): i32 {
-  return 493;
+  493
 }
 
 function resolve_mode(spec: string, is_dir: bool): Option[i32] {
@@ -299,14 +299,14 @@ function lookup_ids(s: Scan): Ids {
     }
     gid = pg.spec.gid;
   }
-  return Ids { uid: uid, gid: gid, err: "" };
+  Ids { uid: uid, gid: gid, err: "" }
 }
 
 function created_directory(s: Scan, path: string, o: io_buffered.BufWriter): io_buffered.BufWriter {
   if !s.verbose {
     return o;
   }
-  return gnu.put(o, gnu.prog() + ": creating directory " + gnu.quotea(path) + "\n");
+  gnu.put(o, gnu.prog() + ": creating directory " + gnu.quotea(path) + "\n")
 }
 
 struct DirOut { status: i32, out: io_buffered.BufWriter }
@@ -344,7 +344,7 @@ function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: bool
     }
   }
   w = created_directory(s, path, w);
-  return apply_attributes(path, want, ids, true, w);
+  apply_attributes(path, want, ids, true, w)
 }
 
 function apply_attributes(path: string, want: i32, ids: Ids, directory: bool, o: io_buffered.BufWriter): DirOut {
@@ -371,7 +371,7 @@ function apply_attributes(path: string, want: i32, ids: Ids, directory: bool, o:
       return DirOut { status: 1, out: w };
     }
   }
-  return DirOut { status: 0, out: w };
+  DirOut { status: 0, out: w }
 }
 
 function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, leading: bool, o: io_buffered.BufWriter): DirOut {
@@ -407,7 +407,7 @@ function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, leading: boo
     }
     i += 1;
   }
-  return DirOut { status: 0, out: w };
+  DirOut { status: 0, out: w }
 }
 
 function make_leading(s: Scan, dest: string, ids: Ids, o: io_buffered.BufWriter): DirOut {
@@ -415,7 +415,7 @@ function make_leading(s: Scan, dest: string, ids: Ids, o: io_buffered.BufWriter)
   if parent == "." || parent == "/" {
     return DirOut { status: 0, out: o };
   }
-  return make_path(s, parent, default_mode(), Ids { uid: 0 - 1, gid: 0 - 1, err: "" }, true, o);
+  make_path(s, parent, default_mode(), Ids { uid: 0 - 1, gid: 0 - 1, err: "" }, true, o)
 }
 
 function same_already(src: string, dest: string, want: i32, ids: Ids): bool {
@@ -455,7 +455,7 @@ function same_metadata(si: FileStat, di: FileStat, want: i32, ids: Ids): bool {
   if ids.gid >= 0 && di.gid as i64 != ids.gid {
     return false;
   }
-  return true;
+  true
 }
 
 function same_bytes(a: string, b: string): bool {
@@ -539,7 +539,7 @@ function run_strip(s: Scan, dest: string, o: io_buffered.BufWriter): StripOut {
     return StripOut { status: 0, out: w };
   }
   w = gnu.error_out(w, "strip process terminated abnormally");
-  return strip_failed(dest, w);
+  strip_failed(dest, w)
 }
 
 function strip_failed(dest: string, w: io_buffered.BufWriter): StripOut {
@@ -547,7 +547,7 @@ function strip_failed(dest: string, w: io_buffered.BufWriter): StripOut {
     Ok(_) => {},
     Err(_) => {}
   }
-  return StripOut { status: 1, out: w };
+  StripOut { status: 1, out: w }
 }
 
 function spawnable(name: string): Option[string] {
@@ -596,7 +596,7 @@ function spawnable(name: string): Option[string] {
     }
     from = end + 1;
   }
-  return Some(why);
+  Some(why)
 }
 
 function executable(path: string): Option[IoError] {
@@ -617,7 +617,7 @@ function engine_cfg(s: Scan): copy.Cfg {
   if s.preserve_timestamps {
     attrs = copy.Attrs { ...attrs, timestamps: true };
   }
-  return copy.Cfg { ...copy.cfg_new(), attrs: attrs, recursive: false, deref: copy.deref_always(), forced_mode: 384, backups: s.backups, control: s.control, suffix: s.suffix, verbose: s.verbose, debug: s.debug, remove_destination: true };
+  copy.Cfg { ...copy.cfg_new(), attrs: attrs, recursive: false, deref: copy.deref_always(), forced_mode: 384, backups: s.backups, control: s.control, suffix: s.suffix, verbose: s.verbose, debug: s.debug, remove_destination: true }
 }
 
 function install_file(s: Scan, src: string, dest: string, want: i32, ids: Ids, own o: io_buffered.BufWriter, unclonable: i64[], created: copy.Entries): FileOut {
@@ -654,7 +654,7 @@ function install_file(s: Scan, src: string, dest: string, want: i32, ids: Ids, o
     }
   }
   let changed = apply_attributes(dest, want, ids, false, w);
-  return FileOut { status: changed.status, out: changed.out, unclonable: cst.unclonable, created: cst.created };
+  FileOut { status: changed.status, out: changed.out, unclonable: cst.unclonable, created: cst.created }
 }
 
 function from_environment(s0: Scan): Scan {
@@ -690,12 +690,12 @@ function from_environment(s0: Scan): Scan {
   if control == gnu.backup_none() {
     return Scan { ...s, backups: false, control: control };
   }
-  return Scan { ...s, control: control };
+  Scan { ...s, control: control }
 }
 
 function finish(status: i32, own o: io_buffered.BufWriter): i32 {
   gnu.finish(o);
-  return status;
+  status
 }
 
 pub function main(): i32 {
@@ -856,5 +856,5 @@ pub function main(): i32 {
     }
     k += 1;
   }
-  return finish(status, out);
+  finish(status, out)
 }

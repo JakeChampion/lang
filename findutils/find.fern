@@ -294,7 +294,7 @@ function help_text(): string {
   out += "\n";
   out += "  --help     display this help and exit\n";
   out += "  --version  output version information and exit\n";
-  return out;
+  out
 }
 
 // One node of the expression. `l` and `r` are the operands of an operator,
@@ -415,20 +415,20 @@ struct Trace { prev_depth: i32, visits: i64[], wins: i64[] }
 function take_text(h: usize): string {
   let b = buf_take_bytes(h);
   buf_free(h);
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function zero_stat(): FileStat {
-  return FileStat { is_file: false, is_dir: false, size: 0i64, mode: 0u32, nlink: 0u32, uid: 0u32, gid: 0u32, dev: 0i64, rdev: 0i64, ino: 0i64, blksize: 0i64, blocks: 0i64, atime: 0i64, atime_nsec: 0i64, mtime: 0i64, mtime_nsec: 0i64, ctime: 0i64, ctime_nsec: 0i64, btime: 0i64, btime_nsec: 0i64 };
+  FileStat { is_file: false, is_dir: false, size: 0i64, mode: 0u32, nlink: 0u32, uid: 0u32, gid: 0u32, dev: 0i64, rdev: 0i64, ino: 0i64, blksize: 0i64, blocks: 0i64, atime: 0i64, atime_nsec: 0i64, mtime: 0i64, mtime_nsec: 0i64, ctime: 0i64, ctime_nsec: 0i64, btime: 0i64, btime_nsec: 0i64 }
 }
 
 function node(kind: i32): Pred {
-  return Pred { kind: kind, l: -1, r: -1, cmp: CMP_EQ, a: 0, b: 0, num: 0i64, num2: 0i64, s: "", name: "", arg: "", has_arg: false, cost: C_UNKNOWN, rate: 1.0 as f32, needs: 0, side: false };
+  Pred { kind: kind, l: -1, r: -1, cmp: CMP_EQ, a: 0, b: 0, num: 0i64, num2: 0i64, s: "", name: "", arg: "", has_arg: false, cost: C_UNKNOWN, rate: 1.0 as f32, needs: 0, side: false }
 }
 
 // A node with the data of the optimiser.
 function traits(n: Pred, rate: f32, needs: i32, side: bool): Pred {
-  return Pred { ...n, rate: rate, needs: needs, side: side };
+  Pred { ...n, rate: rate, needs: needs, side: side }
 }
 
 // ---------------------------------------------------------------------------
@@ -444,7 +444,7 @@ function warn(msg: string): () {
 }
 
 function q(s: string): string {
-  return quote_for_locale(s, locale.utf8());
+  quote_for_locale(s, locale.utf8())
 }
 
 function quote_for_locale(s: string, wide: bool): string {
@@ -454,25 +454,25 @@ function quote_for_locale(s: string, wide: bool): string {
   if s.is_ascii_only() {
     return "‘" + gnu.quote_style(s, 7) + "’";
   }
-  return gnu.quote_utf8(s, libc_ctype.class_ranges("print"));
+  gnu.quote_utf8(s, libc_ctype.class_ranges("print"))
 }
 
 // The text of an error, as GNU find writes it after a file name.
 function why(e: IoError): string {
-  return gnu.io_error_text(e);
+  gnu.io_error_text(e)
 }
 
 function report(own r: Run, msg: string): Run {
   flush_stdout(r.outs);
   gnu.error(msg);
-  return Run { ...r, status: 1 };
+  Run { ...r, status: 1 }
 }
 
 // ---------------------------------------------------------------------------
 // Numbers
 
 function digit(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 // The value of the decimal digits of `s` from `lo` to `hi`, or -1 when one
@@ -499,7 +499,7 @@ function decimal(s: string, lo: i32, hi: i32, limit: i64): i64 {
     }
     i += 1;
   }
-  return v;
+  v
 }
 
 // A comparison prefix: + is more than, - is less than.
@@ -510,7 +510,7 @@ function cmp_of(s: string): (i32, i32) {
   if s.len() > 0 && s[0] == b'-' {
     return (CMP_LT, 1);
   }
-  return (CMP_EQ, 0);
+  (CMP_EQ, 0)
 }
 
 // Numeric predicates store uintmax_t bits in the shared signed node field.
@@ -521,7 +521,7 @@ function compare_count(cmp: i32, v: i64, n: i64): bool {
   if cmp == CMP_LT {
     return v as u64 < n as u64;
   }
-  return v == n;
+  v == n
 }
 
 // The leading blanks that strtod skips.
@@ -530,7 +530,7 @@ function skip_space(s: string, at: i32): i32 {
   while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // A number as strtod reads it: a sign, digits, a fraction and an exponent.
@@ -595,7 +595,7 @@ function parse_real(s: string, at: i32): (bool, f64) {
   if neg {
     v = 0.0 - v;
   }
-  return (true, v);
+  (true, v)
 }
 
 // ---------------------------------------------------------------------------
@@ -605,11 +605,11 @@ function lower(c: i32): i32 {
   if c >= 65 && c <= 90 {
     return c + 32;
   }
-  return c;
+  c
 }
 
 function special(c: i32): bool {
-  return c == 42 || c == 63 || c == 91 || c == 92;
+  c == 42 || c == 63 || c == 91 || c == 92
 }
 
 // Whether `s` from `lo` to `hi` has no glob character.
@@ -621,7 +621,7 @@ function plain(s: string, lo: i32, hi: i32): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function bytes_of(s: string, lo: i32, hi: i32): u8[] {
@@ -631,7 +631,7 @@ function bytes_of(s: string, lo: i32, hi: i32): u8[] {
     out = out.append(s[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // GNU fnmatch falls back to bytes when the pattern or name is invalid UTF-8.
@@ -644,12 +644,12 @@ function folded_text(text: string, at: i32, end: i32): Option[string] {
     chars = chars.append(libc_ctype.lower(cp.0) as char);
     at += cp.1;
   }
-  return Some(utf8.encode_all(chars));
+  Some(utf8.encode_all(chars))
 }
 
 function literal_glob(kind: i32, pat: string, lo: i32, hi: i32, fold: bool): Glob {
   let wide = if fold && locale.utf8() { folded_text(pat, lo, hi) } else { None };
-  return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide, chars: None, c_collation: false };
+  Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide, chars: None, c_collation: false }
 }
 
 function glob_new(pat: string, fold: bool): Glob {
@@ -667,14 +667,14 @@ function glob_new(pat: string, fold: bool): Glob {
     return literal_glob(G_ANY, pat, 1, n - 1, fold);
   }
   let chars = if locale.utf8() && utf8.is_valid(pat) { Some(pat.chars()) } else { None };
-  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: fnmatch.c_collation() };
+  Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: fnmatch.c_collation() }
 }
 
 function byte_eq(a: i32, b: i32, fold: bool): bool {
   if fold {
     return lower(a) == lower(b);
   }
-  return a == b;
+  a == b
 }
 
 // Whether `lit` is in `s` at `at`.
@@ -689,7 +689,7 @@ function lit_at(s: string, at: i32, lit: u8[], fold: bool): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function lit_in(s: string, lo: i32, hi: i32, lit: u8[], fold: bool): bool {
@@ -701,7 +701,7 @@ function lit_in(s: string, lo: i32, hi: i32, lit: u8[], fold: bool): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 // Whether the glob matches `s` from `lo` to the end.
@@ -737,7 +737,7 @@ function glob_match(g: Glob, s: string, lo: i32): bool {
       return fnmatch.fnmatch_wide(g.pat, chars, slice_unchecked(s, lo, s.len()).to_owned(), g.fold, g.c_collation);
     }
   }
-  return fnmatch.fnmatch_from(g.pat, s, lo, g.fold);
+  fnmatch.fnmatch_from(g.pat, s, lo, g.fold)
 }
 
 // ---------------------------------------------------------------------------
@@ -757,7 +757,7 @@ function name_span(path: string, base: i32): (i32, i32) {
     }
     return (start, end);
   }
-  return (base, end);
+  (base, end)
 }
 
 // GNU's base_name: the last component, with one of the slashes after it.
@@ -780,7 +780,7 @@ function base_name(path: string): string {
   if end < n {
     end += 1;
   }
-  return slice_unchecked(path, start, end) + "";
+  slice_unchecked(path, start, end) + ""
 }
 
 // What precedes the last slash of the path, or "." when it has none. The
@@ -800,7 +800,7 @@ function dir_part(path: string): string {
     }
     i -= 1;
   }
-  return ".";
+  "."
 }
 
 // The path below the starting point, for %P.
@@ -812,21 +812,21 @@ function below_top(e: Ent): string {
   if e.path.len() > t && e.path[t] == b'/' {
     return slice_unchecked(e.path, t + 1, e.path.len()) + "";
   }
-  return slice_unchecked(e.path, t, e.path.len()) + "";
+  slice_unchecked(e.path, t, e.path.len()) + ""
 }
 
 function join(dir: string, name: string): string {
   if dir.len() > 0 && dir[dir.len() - 1] == b'/' {
     return dir + name;
   }
-  return dir + "/" + name;
+  dir + "/" + name
 }
 
 // ---------------------------------------------------------------------------
 // The stat of an entry
 
 function kind_of(st: FileStat): u32 {
-  return st.mode & S_IFMT;
+  st.mode & S_IFMT
 }
 
 // The stat that the walk uses for the entry: it follows a link with -L,
@@ -839,7 +839,7 @@ function stat_entry(follow: bool, path: string): Result[FileStat, IoError] {
       return with_type(got);
     }
   }
-  return with_type(lstat(path));
+  with_type(lstat(path))
 }
 
 // A WASI host gives no mode word, only whether the file is a directory or
@@ -857,7 +857,7 @@ function with_type(got: Result[FileStat, IoError]): Result[FileStat, IoError] {
   if st.is_file {
     return Ok(FileStat { ...st, mode: st.mode | S_IFREG });
   }
-  return got;
+  got
 }
 
 // Whether a stat through a link failed because the link leads nowhere, so
@@ -867,7 +867,7 @@ function dangling(got: Result[FileStat, IoError]): bool {
     let n = errno.of(e);
     return n == errno.ENOENT || n == errno.ENOTDIR;
   }
-  return false;
+  false
 }
 
 // stat_entry for an entry of the directory that the run holds open: the
@@ -885,11 +885,11 @@ function stat_in(r: Run, e: Ent, follow: bool): Result[FileStat, IoError] {
       return got;
     }
   }
-  return d.lstat(e.name);
+  d.lstat(e.name)
 }
 
 function follows(p: Prog, e: Ent): bool {
-  return p.o.follow == FOLLOW_ALL || p.o.follow == FOLLOW_ARGS && e.is_top;
+  p.o.follow == FOLLOW_ALL || p.o.follow == FOLLOW_ARGS && e.is_top
 }
 
 // The name that GNU find gives the stat calls of an entry: its name in its
@@ -898,7 +898,7 @@ function acc_path(p: Prog, e: Ent): string {
   if e.is_top || p.o.follow == FOLLOW_ALL {
     return e.path;
   }
-  return e.name;
+  e.name
 }
 
 // The entry with its stat filled in, as GNU's get_statinfo does it. A
@@ -917,7 +917,7 @@ function with_stat(p: Prog, own r: Run): Run {
       return Run { ...r2, e: Ent { ...r2.e, have: ST_FAILED } };
     }
   }
-  return r;
+  r
 }
 
 // with_stat under -D stat, which traces each stat. A later need of a stat
@@ -946,7 +946,7 @@ function with_stat_traced(p: Prog, own r: Run): Run {
       return Run { ...r2, e: Ent { ...r2.e, have: ST_FAILED } };
     }
   }
-  return r;
+  r
 }
 
 // The stat of the entry itself, never through a link.
@@ -965,13 +965,13 @@ function with_lstat(own r: Run): Run {
       return Run { ...r, e: Ent { ...r.e, lhave: ST_FAILED } };
     }
   }
-  return r;
+  r
 }
 
 // Whether the stat of the entry may have gone through a link: only a link
 // can give two different stats.
 function follows_link(e: Ent): bool {
-  return e.dtype == S_IFLNK || e.dtype == 0u32;
+  e.dtype == S_IFLNK || e.dtype == 0u32
 }
 
 // The type of the entry, as the walk sees it, without a stat when readdir
@@ -984,7 +984,7 @@ function type_of(p: Prog, own r: Run): (u32, Run) {
   if r.e.have != ST_OK {
     return (0u32, r);
   }
-  return (kind_of(r.e.st), r);
+  (kind_of(r.e.st), r)
 }
 
 // ---------------------------------------------------------------------------
@@ -1012,7 +1012,7 @@ struct Parser {
 
 function after_operand(ps: Parser): bool {
   let n = ps.toks.len();
-  return n > 0 && ends_operand(ps.toks[n - 1]);
+  n > 0 && ends_operand(ps.toks[n - 1])
 }
 
 // An implicit -a joins two operands that stand next to each other.
@@ -1020,14 +1020,14 @@ function joined(own ps: Parser): Parser {
   if after_operand(ps) {
     return Parser { ...ps, toks: ps.toks.append(Tok { kind: T_AND, node: -1, text: "-a", art: false }) };
   }
-  return ps;
+  ps
 }
 
 function add_node(own ps0: Parser, n: Pred, text: string): Parser {
   let ps = joined(ps0);
   let idx = ps.nodes.len();
   let named = Pred { ...n, name: text };
-  return Parser { ...ps, nodes: ps.nodes.append(named), toks: ps.toks.append(Tok { kind: T_PRED, node: idx, text: text, art: false }) };
+  Parser { ...ps, nodes: ps.nodes.append(named), toks: ps.toks.append(Tok { kind: T_PRED, node: idx, text: text, art: false }) }
 }
 
 // The argument of the predicate `name`, or the error of a missing one.
@@ -1036,14 +1036,14 @@ function arg_of(own ps: Parser, name: string): (string, Parser) {
     fail("missing argument to `" + name + "'");
   }
   let a = ps.argv[ps.i];
-  return (a, Parser { ...ps, i: ps.i + 1, last_arg: a });
+  (a, Parser { ...ps, i: ps.i + 1, last_arg: a })
 }
 
 function note_test(own ps: Parser, name: string): Parser {
   if ps.first_test == "" {
     return Parser { ...ps, first_test: name };
   }
-  return ps;
+  ps
 }
 
 // A global option after a test, as GNU warns of it.
@@ -1051,7 +1051,7 @@ function global_option(own ps: Parser, name: string): Parser {
   if ps.o.warn && ps.first_test != "" {
     warn("you have specified the global option " + name + " after the argument " + ps.first_test + ", but global options are not positional, i.e., " + name + " affects tests specified before it as well as those specified after it.  Please specify global options before other arguments.");
   }
-  return add_node(ps, node(P_TRUE), name);
+  add_node(ps, node(P_TRUE), name)
 }
 
 function depth_arg(own ps0: Parser, name: string): (i32, Parser) {
@@ -1066,7 +1066,7 @@ function depth_arg(own ps0: Parser, name: string): (i32, Parser) {
   if v < 0i64 {
     fail("Expected a positive decimal integer argument to " + name + ", but got " + q(a));
   }
-  return (v as i32, ps);
+  (v as i32, ps)
 }
 
 // A number of -links, -inum, -uid or -gid, with its comparison.
@@ -1080,7 +1080,7 @@ function count_arg(own ps0: Parser, name: string): (i32, u64, Parser) {
   if status != 0 {
     fail("invalid argument `" + a + "' to `" + name + "'");
   }
-  return (cmp, v, ps);
+  (cmp, v, ps)
 }
 
 function name_test(own ps0: Parser, name: string, fold: bool): Parser {
@@ -1091,7 +1091,7 @@ function name_test(own ps0: Parser, name: string, fold: bool): Parser {
   }
   let g = ps.globs.len();
   ps = Parser { ...ps, globs: ps.globs.append(glob_new(pat, fold)), names: true };
-  return add_node(ps, traits(Pred { ...node(P_NAME), a: g }, pattern_rate(pat, false), 0, false), name);
+  add_node(ps, traits(Pred { ...node(P_NAME), a: g }, pattern_rate(pat, false), 0, false), name)
 }
 
 function path_test(own ps0: Parser, name: string, fold: bool, kind: i32): Parser {
@@ -1110,7 +1110,7 @@ function path_test(own ps0: Parser, name: string, fold: bool, kind: i32): Parser
   if kind == P_LNAME {
     return add_node(ps, traits(n, (0.1 * (rate as f64)) as f32, NEED_STAT | NEED_TYPE, false), name);
   }
-  return add_node(ps, traits(n, rate, 0, false), name);
+  add_node(ps, traits(n, rate, 0, false), name)
 }
 
 function rx_syntax(kind: i32, fold: bool): bre.Syntax {
@@ -1123,7 +1123,7 @@ function rx_syntax(kind: i32, fold: bool): bre.Syntax {
   } else {
     s = bre.Syntax { ...s, no_empty_ranges: true };
   }
-  return bre.Syntax { ...s, icase: fold };
+  bre.Syntax { ...s, icase: fold }
 }
 
 function regex_test(own ps0: Parser, name: string, fold: bool): Parser {
@@ -1134,16 +1134,16 @@ function regex_test(own ps0: Parser, name: string, fold: bool): Parser {
   }
   let x = ps.rxs.len();
   ps = Parser { ...ps, rxs: ps.rxs.append(re) };
-  return add_node(ps, traits(Pred { ...node(P_REGEX), a: x }, pattern_rate(pat, true), 0, false), name);
+  add_node(ps, traits(Pred { ...node(P_REGEX), a: x }, pattern_rate(pat, true), 0, false), name)
 }
 
 function regextype_named(t: string): i32 {
-  return match t {
+  match t {
     "findutils-default" | "emacs" => RX_EMACS,
     "ed" | "grep" | "posix-basic" | "posix-minimal-basic" | "sed" => RX_BASIC,
     "gnu-awk" | "posix-awk" | "awk" | "posix-egrep" | "egrep" | "posix-extended" => RX_EXTENDED,
     _ => -1,
-  };
+  }
 }
 
 function regextype_option(own ps0: Parser): Parser {
@@ -1158,12 +1158,12 @@ function regextype_option(own ps0: Parser): Parser {
     fail("Unknown regular expression type " + quote_for_locale(t, wide) + "; valid types are " + names.join(", ") + ".");
   }
   ps = Parser { ...ps, o: Opts { ...ps.o, regextype: k } };
-  return add_node(ps, node(P_TRUE), "-regextype");
+  add_node(ps, node(P_TRUE), "-regextype")
 }
 
 // The type bit of a letter of -type, or 0.
 function type_bit(c: i32): u32 {
-  return match c {
+  match c {
     98 => S_IFBLK,
     99 => S_IFCHR,
     100 => S_IFDIR,
@@ -1173,7 +1173,7 @@ function type_bit(c: i32): u32 {
     115 => S_IFSOCK,
     68 => S_IFDOOR,
     _ => 0u32,
-  };
+  }
 }
 
 // The set of types of -type or -xtype: one bit for each type, indexed by
@@ -1213,12 +1213,12 @@ function type_test(own ps0: Parser, name: string, kind: i32): Parser {
     }
   }
   let needs = if kind == P_TYPE { NEED_TYPE } else { NEED_STAT };
-  return add_node(ps, traits(Pred { ...node(kind), num: set }, rate, needs, false), name);
+  add_node(ps, traits(Pred { ...node(kind), num: set }, rate, needs, false), name)
 }
 
 // GNU find's share of the files of each type, from its parser.
 function type_rate(c: i32): f32 {
-  return match c {
+  match c {
     98 => 0.000888 as f32,
     99 => 0.000443 as f32,
     100 => 0.0922 as f32,
@@ -1227,7 +1227,7 @@ function type_rate(c: i32): f32 {
     108 => 0.0311 as f32,
     115 => 0.0000159 as f32,
     _ => 0.00001 as f32,
-  };
+  }
 }
 
 // GNU's estimate of how often a pattern matches: a pattern with a wildcard
@@ -1241,7 +1241,7 @@ function pattern_rate(pat: string, regex: bool): f32 {
     }
     i += 1;
   }
-  return 0.1 as f32;
+  0.1 as f32
 }
 
 // GNU's estimate for a time: few files are newer than a day, and 30% are
@@ -1254,7 +1254,7 @@ function time_rate(o: Opts, at: i64): f32 {
   if days > 100i64 {
     return 0.3 as f32;
   }
-  return 0.39 as f32;
+  0.39 as f32
 }
 
 function size_test(own ps0: Parser): Parser {
@@ -1288,7 +1288,7 @@ function size_test(own ps0: Parser): Parser {
   let big = v * (unit as u64) > 20480u64;
   let rate = if cmp == CMP_EQ { 0.01 as f32 } else if cmp == CMP_GT && big || cmp == CMP_LT && !big { 0.1 as f32 } else { 0.9 as f32 };
   let n = traits(Pred { ...node(P_SIZE), cmp: cmp, num: v as i64, num2: unit, arg: slice_unchecked(a, 0, end) + "", has_arg: true }, rate, NEED_STAT, false);
-  return add_node(ps, n, "-size");
+  add_node(ps, n, "-size")
 }
 
 function perm_test(own ps0: Parser): Parser {
@@ -1316,7 +1316,7 @@ function perm_test(own ps0: Parser): Parser {
     warn("you have specified a mode pattern " + a + " (which is equivalent to /000). The meaning of -perm /000 has now been changed to be consistent with -perm -000; that is, while it used to match no files, it now matches all files.");
   }
   let rate = if how == 0 { 0.01 as f32 } else if how == 1 { 0.2 as f32 } else if zero_mask { 0.9986 as f32 } else { 0.3 as f32 };
-  return add_node(ps, traits(Pred { ...node(P_PERM), a: how, num: bits as i64, num2: dir_bits as i64 }, rate, NEED_STAT | NEED_TYPE, false), "-perm");
+  add_node(ps, traits(Pred { ...node(P_PERM), a: how, num: bits as i64, num2: dir_bits as i64 }, rate, NEED_STAT | NEED_TYPE, false), "-perm")
 }
 
 function octal_value(s: string): i32 {
@@ -1333,18 +1333,18 @@ function octal_value(s: string): i32 {
     }
     i += 1;
   }
-  return v;
+  v
 }
 
 // The four times of a file by the letters of -newerXY.
 function time_letter(c: i32): i32 {
-  return match c {
+  match c {
     97 => TIME_A,
     66 => TIME_B,
     99 => TIME_C,
     109 => TIME_M,
     _ => -1,
-  };
+  }
 }
 
 function time_of(st: FileStat, which: i32): (i64, i64) {
@@ -1357,13 +1357,13 @@ function time_of(st: FileStat, which: i32): (i64, i64) {
   if which == TIME_B {
     return (st.btime, st.btime_nsec);
   }
-  return (st.mtime, st.mtime_nsec);
+  (st.mtime, st.mtime_nsec)
 }
 
 // Only Darwin gives a birth time, and there a time of 0 or a nanosecond count
 // out of range means that the file system keeps none.
 function birth_known(st: FileStat): bool {
-  return target_os() == "darwin" && st.btime != 0 as i64 && st.btime_nsec >= 0 as i64 && st.btime_nsec < 1000000000 as i64;
+  target_os() == "darwin" && st.btime != 0 as i64 && st.btime_nsec >= 0 as i64 && st.btime_nsec < 1000000000 as i64
 }
 
 // The stat of a reference file of -newer, -samefile and the others.
@@ -1378,7 +1378,7 @@ function ref_stat(ps: Parser, f: string): FileStat {
       fail(q(f) + ": " + why(e));
     }
   }
-  return zero_stat();
+  zero_stat()
 }
 
 // The trace of -D stat for a reference file.
@@ -1392,7 +1392,7 @@ function newer_test(own ps0: Parser, name: string, which: i32): Parser {
   let (f, ps) = arg_of(ps0, name);
   let st = ref_stat(ps, f);
   let n = traits(Pred { ...node(P_NEWER), a: which, num: st.mtime, num2: st.mtime_nsec }, time_rate(ps.o, st.mtime), NEED_STAT | NEED_TYPE, false);
-  return add_node(ps, n, name);
+  add_node(ps, n, name)
 }
 
 function newer_xy(own ps0: Parser, name: string): Parser {
@@ -1424,7 +1424,7 @@ function newer_xy(own ps0: Parser, name: string): Parser {
   }
   let (sec, nsec) = time_of(st, y);
   let n = traits(Pred { ...node(P_NEWER), a: x, num: sec, num2: nsec, arg: name, has_arg: true }, time_rate(ps.o, sec), NEED_STAT | NEED_TYPE, false);
-  return add_node(ps, n, name);
+  add_node(ps, n, name)
 }
 
 // -atime and the others. The reference time and the window are fixed here:
@@ -1450,7 +1450,7 @@ function age_test(own ps0: Parser, name: string): Parser {
     debug_inserting(slice_unchecked(name, 1, name.len()) + "", cmp, sec);
   }
   let n = traits(Pred { ...node(P_AGE), a: which, cmp: cmp, num: sec, num2: nsec, b: unit as i32 }, time_rate(ps.o, sec), NEED_STAT | NEED_TYPE, false);
-  return add_node(ps, n, name);
+  add_node(ps, n, name)
 }
 
 // The start of the day of the time tests: 24 hours before now, or the
@@ -1461,7 +1461,7 @@ function day_start(o: Opts): i64 {
   }
   let z = tz.local_zone();
   let tm = timefmt.break_time(z, o.now);
-  return o.now - (tm.hour * 3600 + tm.min * 60 + tm.sec) as i64;
+  o.now - (tm.hour * 3600 + tm.min * 60 + tm.sec) as i64
 }
 
 // `sec`.`nsec` minus `by` seconds, as GNU splits a real into seconds and
@@ -1475,7 +1475,7 @@ function shift_back(sec: i64, nsec: i64, by: f64): (i64, i64) {
     n += 1000000000i64;
     s -= 1i64;
   }
-  return (s, n);
+  (s, n)
 }
 
 // -used N: the time from the change of the status to the access, in days.
@@ -1488,7 +1488,7 @@ function used_test(own ps0: Parser): Parser {
     fail("Invalid argument " + a + " to -used");
   }
   let (sec, nsec) = shift_back(0i64, 0i64, 0.0 - v * (DAY as f64));
-  return add_node(ps, traits(Pred { ...node(P_USED), cmp: cmp, num: sec, num2: nsec }, 0.01 as f32, NEED_STAT | NEED_TYPE, false), "-used");
+  add_node(ps, traits(Pred { ...node(P_USED), cmp: cmp, num: sec, num2: nsec }, 0.01 as f32, NEED_STAT | NEED_TYPE, false), "-used")
 }
 
 // An account name that failed lookup can still be a decimal ID. GNU find
@@ -1518,7 +1518,7 @@ function numeric_account_id(a: string, group: bool): i64 {
   if v < 0i64 {
     fail(a + ": " + gnu.erange_text());
   }
-  return v;
+  v
 }
 
 function user_test(own ps0: Parser): Parser {
@@ -1530,7 +1530,7 @@ function user_test(own ps0: Parser): Parser {
     None => {}
   }
   let v = numeric_account_id(a, false);
-  return add_node(ps, id_node(P_UID, v), "-user");
+  add_node(ps, id_node(P_UID, v), "-user")
 }
 
 function group_test(own ps0: Parser): Parser {
@@ -1542,13 +1542,13 @@ function group_test(own ps0: Parser): Parser {
     None => {}
   }
   let v = numeric_account_id(a, true);
-  return add_node(ps, traits(Pred { ...node(P_GID), num: v }, 0.99 as f32, NEED_STAT | NEED_TYPE, false), "-group");
+  add_node(ps, traits(Pred { ...node(P_GID), num: v }, 0.99 as f32, NEED_STAT | NEED_TYPE, false), "-group")
 }
 
 // A test of a user or group ID. GNU guesses that most files have a small ID.
 function id_node(kind: i32, v: i64): Pred {
   let rate = if v as u64 < 100u64 { 0.99 as f32 } else { 0.2 as f32 };
-  return traits(Pred { ...node(kind), num: v }, rate, NEED_STAT | NEED_TYPE, false);
+  traits(Pred { ...node(kind), num: v }, rate, NEED_STAT | NEED_TYPE, false)
 }
 
 function samefile_test(own ps0: Parser): Parser {
@@ -1566,7 +1566,7 @@ function samefile_test(own ps0: Parser): Parser {
       }
     }
   }
-  return add_node(ps, traits(Pred { ...node(P_SAMEFILE), num: st.dev, num2: st.ino }, 0.01 as f32, NEED_STAT, false), "-samefile");
+  add_node(ps, traits(Pred { ...node(P_SAMEFILE), num: st.dev, num2: st.ino }, 0.01 as f32, NEED_STAT, false), "-samefile")
 }
 
 // An output file, opened now as GNU opens it. Two predicates that name the
@@ -1594,7 +1594,7 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
   }
   let k = ps.outs.len();
   let spec = OutSpec { name: f };
-  return (k, Parser { ...ps, outs: ps.outs.append(spec), writers: ps.writers.append(w) });
+  (k, Parser { ...ps, outs: ps.outs.append(spec), writers: ps.writers.append(w) })
 }
 
 function print_action(own ps0: Parser, name: string, kind: i32, to_file: bool): Parser {
@@ -1609,7 +1609,7 @@ function print_action(own ps0: Parser, name: string, kind: i32, to_file: bool): 
   if kind == A_LS {
     return add_node(ps, traits(Pred { ...node(kind), b: f }, 1.0 as f32, NEED_STAT | NEED_TYPE, true), name);
   }
-  return add_node(ps, traits(Pred { ...node(kind), b: f }, 1.0 as f32, 0, true), name);
+  add_node(ps, traits(Pred { ...node(kind), b: f }, 1.0 as f32, 0, true), name)
 }
 
 function printf_action(own ps0: Parser, name: string, to_file: bool): Parser {
@@ -1633,7 +1633,7 @@ function printf_action(own ps0: Parser, name: string, to_file: bool): Parser {
   if !to_file {
     n = Pred { ...n, arg: edited_format(fmt), has_arg: true };
   }
-  return add_node(ps, n, name);
+  add_node(ps, n, name)
 }
 
 function exec_action(own ps0: Parser, name: string): Parser {
@@ -1690,7 +1690,7 @@ function exec_action(own ps0: Parser, name: string): Parser {
   let x = ps.execs.len();
   let spec = cmdline.spec_new(words, plus, dir, ask, name);
   ps = Parser { ...ps, execs: ps.execs.append(spec), i: j + 1, last_arg: ps.argv[j], names: true };
-  return add_node(ps, traits(Pred { ...node(A_EXEC), a: x }, 1.0 as f32, 0, true), name);
+  add_node(ps, traits(Pred { ...node(A_EXEC), a: x }, 1.0 as f32, 0, true), name)
 }
 
 // The cost and the needs of a -printf format, as GNU's parser finds them
@@ -1747,7 +1747,7 @@ function format_needs(f: string): (i32, i32) {
   if (needs & NEED_STAT) != 0 && cost < C_STAT {
     cost = C_STAT;
   }
-  return (cost, needs);
+  (cost, needs)
 }
 
 // The format of -printf as -D prints it. GNU's parser writes the byte of
@@ -1786,7 +1786,7 @@ function edited_format(f: string): string {
   while end < b.len() && b[end] != 0u8 {
     end += 1;
   }
-  return unsafe { string_from_bytes_range_unchecked(b, 0, end) };
+  unsafe { string_from_bytes_range_unchecked(b, 0, end) }
 }
 
 // -fstype. From -O2 a type that no mount has can never match, so GNU puts
@@ -1800,7 +1800,7 @@ function fstype_test(own ps0: Parser, name: string): Parser {
     return add_node(ps, traits(node(P_FALSE), 0.0 as f32, 0, false), name);
   }
   let rate = if root_fs_type() == a { 0.7 as f32 } else { 0.3 as f32 };
-  return add_node(ps, traits(Pred { ...node(P_FSTYPE), s: a }, rate, NEED_STAT | NEED_TYPE, false), name);
+  add_node(ps, traits(Pred { ...node(P_FSTYPE), s: a }, rate, NEED_STAT | NEED_TYPE, false), name)
 }
 
 function mount_list(): MountEntry[] {
@@ -1809,7 +1809,7 @@ function mount_list(): MountEntry[] {
       return ms;
     }
   }
-  return [];
+  []
 }
 
 // GNU's is_used_fs_type. AFS can be in use with no mount. When GNU cannot
@@ -1827,7 +1827,7 @@ function used_fs_type(fstype: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The type of the file system of "/", which GNU takes for the most common.
@@ -1840,7 +1840,7 @@ function root_fs_type(): string {
       return m.fstype;
     }
   }
-  return "unknown";
+  "unknown"
 }
 
 // The trace of a stat of -D stat. A stat that follows a link and finds
@@ -1873,7 +1873,7 @@ function debug_inserting(name: string, cmp: i32, sec: i64): () {
 
 // The text of C's ctime, with its newline.
 function ctime(z: tz.Zone, sec: i64): string {
-  return timefmt.strftime("%a %b %e %H:%M:%S %Y", z, sec, 0i64) + "\n";
+  timefmt.strftime("%a %b %e %H:%M:%S %Y", z, sec, 0i64) + "\n"
 }
 
 function context_test(own ps0: Parser): Parser {
@@ -1881,13 +1881,13 @@ function context_test(own ps0: Parser): Parser {
   if !selinux.enabled() {
     fail("invalid predicate -context: SELinux is not enabled.");
   }
-  return add_node(ps, traits(Pred { ...node(P_CONTEXT), s: a }, 0.01 as f32, 0, false), "-context");
+  add_node(ps, traits(Pred { ...node(P_CONTEXT), s: a }, 0.01 as f32, 0, false), "-context")
 }
 
 function files0_option(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-files0-from");
   ps = Parser { ...ps, o: Opts { ...ps.o, files0: a, has_files0: true } };
-  return global_option(ps, "-files0-from");
+  global_option(ps, "-files0-from")
 }
 
 function depth_option(own ps0: Parser, name: string, max: bool): Parser {
@@ -1897,7 +1897,7 @@ function depth_option(own ps0: Parser, name: string, max: bool): Parser {
   } else {
     ps = Parser { ...ps, o: Opts { ...ps.o, mindepth: v } };
   }
-  return global_option(ps, name);
+  global_option(ps, name)
 }
 
 function simple_option(own ps0: Parser, name: string): Parser {
@@ -1916,7 +1916,7 @@ function simple_option(own ps0: Parser, name: string): Parser {
   if name == "-d" && ps.o.warn {
     warn("the -d option is deprecated; please use -depth instead, because the latter is a POSIX-compliant feature.");
   }
-  return ps;
+  ps
 }
 
 // A positional option: it acts on what comes after it and is not warned of.
@@ -1934,7 +1934,7 @@ function positional_option(own ps: Parser, name: string): Parser {
     }
     return Parser { ...ps, o: o };
   }
-  return add_node(Parser { ...ps, o: o }, node(P_TRUE), name);
+  add_node(Parser { ...ps, o: o }, node(P_TRUE), name)
 }
 
 function count_test(own ps0: Parser, name: string, kind: i32): Parser {
@@ -1950,7 +1950,7 @@ function count_test(own ps0: Parser, name: string, kind: i32): Parser {
     let rate = if v == 1u64 { 0.99 as f32 } else if v == 2u64 { 0.01 as f32 } else { 0.001 as f32 };
     return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v as i64 }, rate, NEED_STAT | NEED_TYPE, false), name);
   }
-  return add_node(ps, Pred { ...id_node(kind, v as i64), cmp: cmp }, name);
+  add_node(ps, Pred { ...id_node(kind, v as i64), cmp: cmp }, name)
 }
 
 function show_help(): () {
@@ -2007,7 +2007,7 @@ function parse_test(own ps: Parser, name: string): (bool, Parser) {
   if name == "-group" {
     return (true, group_test(ps));
   }
-  return parse_test2(ps, name);
+  parse_test2(ps, name)
 }
 
 function parse_test2(own ps: Parser, name: string): (bool, Parser) {
@@ -2067,7 +2067,7 @@ function parse_test2(own ps: Parser, name: string): (bool, Parser) {
     _ => 0.9 as f32,
   };
   let needs = if simple == P_NOUSER || simple == P_NOGROUP || simple == P_EMPTY { NEED_STAT | NEED_TYPE } else { 0 };
-  return (true, add_node(ps, traits(Pred { ...node(simple), a: bit }, rate, needs, false), name));
+  (true, add_node(ps, traits(Pred { ...node(simple), a: bit }, rate, needs, false), name))
 }
 
 function parse_action(own ps: Parser, name: string): (bool, Parser) {
@@ -2112,7 +2112,7 @@ function parse_action(own ps: Parser, name: string): (bool, Parser) {
     let p3 = add_node(Parser { ...ps, has_action: true, o: o2 }, traits(node(A_DELETE), 1.0 as f32, 0, true), name);
     return (true, p3);
   }
-  return (false, ps);
+  (false, ps)
 }
 
 function parse_option(own ps: Parser, name: string): (bool, Parser) {
@@ -2140,15 +2140,15 @@ function parse_option(own ps: Parser, name: string): (bool, Parser) {
   if name == "-version" || name == "--version" {
     show_version();
   }
-  return (false, ps);
+  (false, ps)
 }
 
 function add_tok(own ps: Parser, kind: i32, text: string): Parser {
-  return Parser { ...ps, toks: ps.toks.append(Tok { kind: kind, node: -1, text: text, art: false }) };
+  Parser { ...ps, toks: ps.toks.append(Tok { kind: kind, node: -1, text: text, art: false }) }
 }
 
 function operator_kind(a: string): i32 {
-  return match a {
+  match a {
     "!" | "-not" => T_NOT,
     "-a" | "-and" => T_AND,
     "-o" | "-or" => T_OR,
@@ -2156,12 +2156,12 @@ function operator_kind(a: string): i32 {
     "(" => T_OPEN,
     ")" => T_CLOSE,
     _ => -1,
-  };
+  }
 }
 
 // Whether a token ends an operand, so that an implicit -a goes after it.
 function ends_operand(t: Tok): bool {
-  return t.kind == T_PRED || t.kind == T_CLOSE;
+  t.kind == T_PRED || t.kind == T_CLOSE
 }
 
 // A stray word in the expression. GNU adds a hint when the word names a
@@ -2213,7 +2213,7 @@ function parse_one(own ps0: Parser): Parser {
     return name_last(r3.1, a, start, before);
   }
   fail("unknown predicate `" + a + "'");
-  return r3.1;
+  r3.1
 }
 
 // After each predicate, GNU find gives the last item of the expression the
@@ -2238,7 +2238,7 @@ function name_last(own ps0: Parser, name: string, start: i32, before: i32): Pars
     renamed = Pred { ...renamed, arg: if took { ps.argv[start] } else { "" }, has_arg: took };
   }
   let (_, nodes) = ps.nodes.swap_at(tok.node, renamed);
-  return Parser { ...ps, nodes: nodes };
+  Parser { ...ps, nodes: nodes }
 }
 
 // ---------------------------------------------------------------------------
@@ -2248,26 +2248,26 @@ struct Tree { nodes: Pred[], toks: Tok[], i: i32 }
 
 // The precedence of a token, as GNU find gives it to the item.
 function prec_of(kind: i32): i32 {
-  return match kind {
+  match kind {
     T_COMMA => PREC_COMMA,
     T_OR => PREC_OR,
     T_AND => PREC_AND,
     T_NOT => PREC_NEGATE,
     _ => PREC_NO,
-  };
+  }
 }
 
 function op_node(kind: i32): i32 {
-  return match kind {
+  match kind {
     T_COMMA => N_COMMA,
     T_OR => N_OR,
     T_NOT => N_NOT,
     _ => N_AND,
-  };
+  }
 }
 
 function is_operator(t: Tok): bool {
-  return t.kind == T_NOT || t.kind == T_AND || t.kind == T_OR || t.kind == T_COMMA;
+  t.kind == T_NOT || t.kind == T_AND || t.kind == T_OR || t.kind == T_COMMA
 }
 
 // The name of a token: its word, or the name of its node.
@@ -2276,17 +2276,17 @@ function tok_name(t: Tree, k: i32): string {
   if tok.kind == T_PRED {
     return t.nodes[tok.node].name;
   }
-  return tok.text;
+  tok.text
 }
 
 function new_node(own t: Tree, n: Pred): (i32, Tree) {
   let i = t.nodes.len();
-  return (i, Tree { ...t, nodes: t.nodes.append(n) });
+  (i, Tree { ...t, nodes: t.nodes.append(n) })
 }
 
 // An operator node with the name of its token.
 function op_from(t: Tree, k: i32, l: i32, r: i32): Pred {
-  return Pred { ...node(op_node(t.toks[k].kind)), l: l, r: r, name: tok_name(t, k) };
+  Pred { ...node(op_node(t.toks[k].kind)), l: l, r: r, name: tok_name(t, k) }
 }
 
 // GNU find's get_expr: one operand, and the operators after it that bind
@@ -2338,7 +2338,7 @@ function get_expr(own t: Tree, prev_prec: i32, prev: i32): (i32, Tree) {
   if t.i < t.toks.len() && prec_of(t.toks[t.i].kind) > prev_prec {
     return scan_rest(t, next, prev_prec);
   }
-  return (next, t);
+  (next, t)
 }
 
 // GNU find's scan_rest: the binary operators after an operand.
@@ -2357,7 +2357,7 @@ function scan_rest(own t0: Tree, head: i32, prev_prec: i32): (i32, Tree) {
     tree = made;
     t = t3;
   }
-  return (tree, t);
+  (tree, t)
 }
 
 // The tokens of the expression. GNU find puts an expression without an
@@ -2374,7 +2374,7 @@ function full_tokens(own ps: Parser): (Tok[], Pred[]) {
   }
   let toks = [Tok { kind: T_OPEN, node: -1, text: "(", art: true }].concat(ps.toks);
   toks = toks.append(Tok { kind: T_CLOSE, node: -1, text: ")", art: true }).append(Tok { kind: T_AND, node: -1, text: "-a", art: true }).append(print_tok);
-  return (toks, nodes);
+  (toks, nodes)
 }
 
 // The tree of the expression, as GNU find's build_expression_tree makes it.
@@ -2400,7 +2400,7 @@ function build_tree(own ps: Parser): (i32, Pred[]) {
   if clash {
     fail("The -delete action automatically turns on -depth, but -prune does nothing when -depth is in effect.  If you want to carry on anyway, just explicitly use the -depth option.");
   }
-  return (root, t2.nodes);
+  (root, t2.nodes)
 }
 
 // ---------------------------------------------------------------------------
@@ -2422,17 +2422,17 @@ function dbg_out(s: string): () {
 }
 
 function is_binary(kind: i32): bool {
-  return kind == N_AND || kind == N_OR || kind == N_COMMA;
+  kind == N_AND || kind == N_OR || kind == N_COMMA
 }
 
 function node_prec(kind: i32): i32 {
-  return match kind {
+  match kind {
     N_AND => PREC_AND,
     N_OR => PREC_OR,
     N_COMMA => PREC_COMMA,
     N_NOT => PREC_NEGATE,
     _ => PREC_NO,
-  };
+  }
 }
 
 function slot_get(o: Opt, slot: i32): i32 {
@@ -2440,7 +2440,7 @@ function slot_get(o: Opt, slot: i32): i32 {
     return o.root;
   }
   let n = o.nodes[slot / 2];
-  return if slot % 2 == 0 { n.l } else { n.r };
+  if slot % 2 == 0 { n.l } else { n.r }
 }
 
 function slot_set(own o: Opt, slot: i32, v: i32): Opt {
@@ -2450,11 +2450,11 @@ function slot_set(own o: Opt, slot: i32, v: i32): Opt {
   let i = slot / 2;
   let n = o.nodes[i];
   let changed = if slot % 2 == 0 { Pred { ...n, l: v } } else { Pred { ...n, r: v } };
-  return Opt { ...o, nodes: o.nodes.with(i, changed) };
+  Opt { ...o, nodes: o.nodes.with(i, changed) }
 }
 
 function set_left(own o: Opt, i: i32, v: i32): Opt {
-  return slot_set(o, 2 * i, v);
+  slot_set(o, 2 * i, v)
 }
 
 function constrain(rate: f32): f32 {
@@ -2464,14 +2464,14 @@ function constrain(rate: f32): f32 {
   if rate < 0.0 as f32 {
     return 0.0 as f32;
   }
-  return rate;
+  rate
 }
 
 function rate_at(o: Opt, i: i32): f32 {
   if i < 0 {
     return 1.0 as f32;
   }
-  return o.nodes[i].rate;
+  o.nodes[i].rate
 }
 
 // GNU's calculate_derived_rates: the rate of each operator from its operands.
@@ -2495,7 +2495,7 @@ function derive(own o: Opt, p: i32): Opt {
   } else {
     return o;
   }
-  return Opt { ...o, nodes: o.nodes.with(p, Pred { ...n, rate: rate }) };
+  Opt { ...o, nodes: o.nodes.with(p, Pred { ...n, rate: rate }) }
 }
 
 // The cost of a node itself, without the data that it needs.
@@ -2529,7 +2529,7 @@ function own_cost(execs: cmdline.Spec[], n: Pred): i32 {
   if k == P_NAME || k == P_PATH || k == P_REGEX || k == P_TRUE || k == P_FALSE || k < P_TRUE || k == A_PRINT || k == A_PRINT0 || k == A_QUIT || k == A_PRUNE {
     return C_NOTHING;
   }
-  return C_STAT;
+  C_STAT
 }
 
 // GNU's estimate_costs: the cost of each node is the greater of its own
@@ -2543,11 +2543,11 @@ function estimate_costs(execs: cmdline.Spec[], own nodes: Pred[]): Pred[] {
     nodes = nodes.with(i, Pred { ...n, cost: if inherent > data { inherent } else { data } });
     i += 1;
   }
-  return nodes;
+  nodes
 }
 
 function cost_name(c: i32): string {
-  return match c {
+  match c {
     C_NOTHING => "Nothing",
     C_INODE => "InodeNumber",
     C_TYPE => "Type",
@@ -2559,17 +2559,17 @@ function cost_name(c: i32): string {
     C_IMMEDIATE => "ImmediateExec",
     C_USER => "UserInteraction",
     _ => "Unknown",
-  };
+  }
 }
 
 function prec_name(p: i32): string {
-  return match p {
+  match p {
     PREC_COMMA => "comma",
     PREC_OR => "or",
     PREC_AND => "and",
     PREC_NEGATE => "negate",
     _ => "no",
-  };
+  }
 }
 
 function type_name(kind: i32): string {
@@ -2579,18 +2579,18 @@ function type_name(kind: i32): string {
   if kind == N_NOT {
     return "uni_op";
   }
-  return "primary";
+  "primary"
 }
 
 function pred_text(n: Pred): string {
   if n.has_arg {
     return n.name + " " + n.arg;
   }
-  return n.name;
+  n.name
 }
 
 function indent_of(k: i32): string {
-  return repeat_byte(32, 4 * k);
+  repeat_byte(32, 4 * k)
 }
 
 // GNU's print_tree.
@@ -2631,7 +2631,7 @@ function tree_text(o: Opt, p: i32, indent: i32): string {
   if n.r >= 0 {
     return out + "right:\n" + tree_text(o, n.r, indent + 1);
   }
-  return out + "no right.\n";
+  out + "no right.\n"
 }
 
 // GNU's print_optlist: the expression in the order of evaluation, with the
@@ -2661,7 +2661,7 @@ function optlist_text(o: Opt, p: i32, visits: i64[], wins: i64[]): string {
       out += "=_] ";
     }
   }
-  return out + parenthesised(o, n.r, visits, wins);
+  out + parenthesised(o, n.r, visits, wins)
 }
 
 function parenthesised(o: Opt, p: i32, visits: i64[], wins: i64[]): string {
@@ -2675,7 +2675,7 @@ function parenthesised(o: Opt, p: i32, visits: i64[], wins: i64[]): string {
   if n.l >= 0 || n.r >= 0 {
     return " ( " + optlist_text(o, p, visits, wins) + " ) ";
   }
-  return optlist_text(o, p, visits, wins);
+  optlist_text(o, p, visits, wins)
 }
 
 // GNU's set_new_parent: a new operator of precedence `prec` above the node
@@ -2692,7 +2692,7 @@ function new_parent(own o: Opt, curr: i32, prec: i32, slot: i32): (i32, Opt) {
   }
   let idx = o.nodes.len();
   let made = Opt { ...o, nodes: o.nodes.append(Pred { ...n, cost: C_NOTHING, r: curr }) };
-  return (idx, slot_set(made, slot, idx));
+  (idx, slot_set(made, slot, idx))
 }
 
 // GNU's predlist_insert: the node in `slot` goes to the head of a list, and
@@ -2702,7 +2702,7 @@ function list_insert(own o: Opt, own ls: Lists, k: i32, curr: i32, slot: i32): (
   let o2 = slot_set(o, slot, below);
   let o3 = set_left(o2, curr, ls.head[k]);
   let tail = if ls.tail[k] < 0 { curr } else { ls.tail[k] };
-  return (o3, Lists { head: ls.head.with(k, curr), tail: ls.tail.with(k, tail) });
+  (o3, Lists { head: ls.head.with(k, curr), tail: ls.tail.with(k, tail) })
 }
 
 // GNU's predlist_merge_sort: the list in order of success, the likely
@@ -2754,7 +2754,7 @@ function merge_sort(own o: Opt, own ls: Lists, k: i32, last: i32): (Opt, Lists) 
   let rest = slot_get(o, last);
   o = set_left(o, new_tail, rest);
   o = slot_set(o, last, new_head);
-  return (o, Lists { head: ls.head.with(k, -1), tail: ls.tail.with(k, -1) });
+  (o, Lists { head: ls.head.with(k, -1), tail: ls.tail.with(k, -1) })
 }
 
 function merge_lists(own o: Opt, own ls: Lists, last: i32): (Opt, Lists) {
@@ -2765,7 +2765,7 @@ function merge_lists(own o: Opt, own ls: Lists, last: i32): (Opt, Lists) {
     ls = ls2;
     k += 1;
   }
-  return (o, ls);
+  (o, ls)
 }
 
 // GNU's opt_expr sets the flag of side effects with
@@ -2775,7 +2775,7 @@ function merge_lists(own o: Opt, own ls: Lists, last: i32): (Opt, Lists) {
 // call. Clang builds it on the other targets, and it reads the operand after
 // the call.
 function flag_before_call(): bool {
-  return target_os() == "linux";
+  target_os() == "linux"
 }
 
 // GNU's opt_expr on the subtree in `slot`: the tree as a chain of operators
@@ -2860,7 +2860,7 @@ function opt_expr(own o: Opt, slot: i32): (Opt, bool) {
     prevp = 2 * curr;
   }
   let (o8, _) = merge_lists(o, ls, prevp);
-  return (o8, side);
+  (o8, side)
 }
 
 function subtree_side(o: Opt, p: i32): bool {
@@ -2868,7 +2868,7 @@ function subtree_side(o: Opt, p: i32): bool {
     return false;
   }
   let n = o.nodes[p];
-  return n.side || subtree_side(o, n.l) || subtree_side(o, n.r);
+  n.side || subtree_side(o, n.l) || subtree_side(o, n.r)
 }
 
 function worst_cost(o: Opt, p: i32): i32 {
@@ -2877,7 +2877,7 @@ function worst_cost(o: Opt, p: i32): i32 {
   }
   let n = o.nodes[p];
   let worst = worst_cost(o, n.l).max(worst_cost(o, n.r));
-  return worst.max(n.cost);
+  worst.max(n.cost)
 }
 
 // GNU's consider_arm_swap: whether to swap the right operand of a node
@@ -2945,7 +2945,7 @@ function arm_swap(own o: Opt, p: i32): (Opt, bool) {
   if (o.dbg & D_OPT) != 0 {
     dbg_out("Not an arm swap candidate (" + reason + "):\n" + tree_text(o, p, 0));
   }
-  return (o, false);
+  (o, false)
 }
 
 // GNU's do_arm_swaps: a node until it needs no swap, then its operands.
@@ -2963,7 +2963,7 @@ function arm_swaps(own o: Opt, p: i32): Opt {
   let l = o.nodes[p].l;
   let o3 = arm_swaps(o, l);
   let r = o3.nodes[p].r;
-  return arm_swaps(o3, r);
+  arm_swaps(o3, r)
 }
 
 // The optimised tree, and what -D tree and -D opt print on the way.
@@ -2982,7 +2982,7 @@ function optimise(own nodes0: Pred[], root: i32, o0: Opts, execs: cmdline.Spec[]
     let counts = if (o3.dbg & D_RATES) != 0 { zeros(o3.nodes.len()) } else { none };
     dbg_out("Optimized Eval Tree:\n" + tree_text(o3, o3.root, 0) + "Optimized command line:\n" + optlist_text(o3, o3.root, counts, counts) + "\n");
   }
-  return (o3.nodes, o3.root);
+  (o3.nodes, o3.root)
 }
 
 function zeros(n: i32): i64[] {
@@ -2990,7 +2990,7 @@ function zeros(n: i32): i64[] {
   for _ in 0..n {
     out = out.append(0i64);
   }
-  return out;
+  out
 }
 
 // ---------------------------------------------------------------------------
@@ -3009,7 +3009,7 @@ function exact_digits(v: f64): (string, i32) {
   if e2 >= 0 {
     return (big.shl(e2).to_string(), 0);
   }
-  return (big.mul_pow5(0 - e2).to_string(), 0 - e2);
+  (big.mul_pow5(0 - e2).to_string(), 0 - e2)
 }
 
 // The first `keep` digits of `ds`, rounded to nearest with ties to even.
@@ -3058,7 +3058,7 @@ function round_digits(ds: string, keep: i32): (string, bool) {
   }
   let out = buf_take(h);
   buf_free(h);
-  return (out, carry == 1);
+  (out, carry == 1)
 }
 
 function strip_point_zeros(s: string): string {
@@ -3072,7 +3072,7 @@ function strip_point_zeros(s: string): string {
   if n > 0 && s[n - 1] == b'.' {
     n -= 1;
   }
-  return slice_unchecked(s, 0, n) + "";
+  slice_unchecked(s, 0, n) + ""
 }
 
 // %.<prec>g, and %#.<prec>g with `alt`, of v >= 0.
@@ -3113,7 +3113,7 @@ function fmt_g(v: f64, prec0: i32, alt: bool): string {
   if !alt {
     out = strip_point_zeros(out);
   }
-  return out;
+  out
 }
 
 // %f of v >= 0: six digits after the point.
@@ -3125,33 +3125,33 @@ function fmt_f(v: f64): string {
     g = repeat_byte(48, 7 - g.len()) + g;
   }
   let cut = g.len() - 6;
-  return slice_unchecked(g, 0, cut) + "." + slice_unchecked(g, cut, g.len());
+  slice_unchecked(g, 0, cut) + "." + slice_unchecked(g, cut, g.len())
 }
 
 // ---------------------------------------------------------------------------
 // -printf formats
 
 function is_flag(c: i32): bool {
-  return c == 45 || c == 43 || c == 32 || c == 35 || c == 48;
+  c == 45 || c == 43 || c == 32 || c == 35 || c == 48
 }
 
 function time_dir(c: i32): bool {
-  return c == 65 || c == 66 || c == 67 || c == 84;
+  c == 65 || c == 66 || c == 67 || c == 84
 }
 
 function str_of_byte(c: i32): string {
   let h = buf_new(1);
   buf_push_byte(h, c);
   let s = take_text(h);
-  return s;
+  s
 }
 
 function known_dir(c: i32): bool {
-  return "abcdDfFgGhHiklmMnpPsStuUyYZ".contains(str_of_byte(c));
+  "abcdDfFgGhHiklmMnpPsStuUyYZ".contains(str_of_byte(c))
 }
 
 function escape_byte(c: i32): i32 {
-  return match c {
+  match c {
     97 => 7,
     98 => 8,
     102 => 12,
@@ -3161,11 +3161,11 @@ function escape_byte(c: i32): i32 {
     118 => 11,
     92 => 92,
     _ => -1,
-  };
+  }
 }
 
 function text_piece(t: u8[]): Piece {
-  return Piece { text: t, dir: 0, sub: 0, flags: "", width: -1, prec: -1 };
+  Piece { text: t, dir: 0, sub: 0, flags: "", width: -1, prec: -1 }
 }
 
 function append_range(own lit: u8[], f: string, lo: i32, hi: i32): u8[] {
@@ -3174,7 +3174,7 @@ function append_range(own lit: u8[], f: string, lo: i32, hi: i32): u8[] {
     lit = lit.append(f[k]);
     k += 1;
   }
-  return lit;
+  lit
 }
 
 // An escape of a -printf format at `i`: the bytes it gives and where the
@@ -3203,7 +3203,7 @@ function format_escape(f: string, i: i32, own lit: u8[]): (u8[], i32, bool) {
     warn("unrecognized escape `\\" + str_of_byte(d) + "'");
     return (lit.append(92 as u8).append(d as u8), i + 2, false);
   }
-  return (lit.append(e as u8), i + 2, false);
+  (lit.append(e as u8), i + 2, false)
 }
 
 // The pieces of a -printf format. A directive GNU does not know is text,
@@ -3289,11 +3289,11 @@ function compile_format(f: string): Fmt {
     i = stop;
   }
   pieces = pieces.append(text_piece(lit));
-  return Fmt { pieces: pieces };
+  Fmt { pieces: pieces }
 }
 
 function has_flag(p: Piece, c: string): bool {
-  return p.flags.contains(c);
+  p.flags.contains(c)
 }
 
 function repeat_byte(c: i32, n: i32): string {
@@ -3304,11 +3304,11 @@ function repeat_byte(c: i32, n: i32): string {
     i += 1;
   }
   let s = take_text(h);
-  return s;
+  s
 }
 
 function spaces(n: i32): string {
-  return repeat_byte(32, n);
+  repeat_byte(32, n)
 }
 
 // A string under the width and the precision of a directive, as %s pads it.
@@ -3326,7 +3326,7 @@ function pad_text(p: Piece, s0: string): string {
     }
     return spaces(p.width - s.len()) + s;
   }
-  return s;
+  s
 }
 
 // The digits of a number under the rules of %d or %o: the sign, the
@@ -3360,7 +3360,7 @@ function pad_number(p: Piece, digits0: string, neg: bool, octal: bool): string {
     }
     return spaces(p.width - len) + sign + digits;
   }
-  return sign + digits;
+  sign + digits
 }
 
 function octal_text(v: i64): string {
@@ -3373,7 +3373,7 @@ function octal_text(v: i64): string {
     s = str_of_byte(48 + (x % 8i64) as i32) + s;
     x = x / 8i64;
   }
-  return s;
+  s
 }
 
 function strip_zeros(s: string): string {
@@ -3381,7 +3381,7 @@ function strip_zeros(s: string): string {
   while n > 0 && s[n - 1] == b'0' {
     n -= 1;
   }
-  return slice_unchecked(s, 0, n) + "";
+  slice_unchecked(s, 0, n) + ""
 }
 
 // The digits of `v` with `prec` significant digits, and the exponent of
@@ -3413,7 +3413,7 @@ function significant(v: f64, prec: i32): (string, i32) {
     digits = digits / 10i64;
     ex += 1;
   }
-  return (digits.to_string(), ex);
+  (digits.to_string(), ex)
 }
 
 // %g of a real that is not negative.
@@ -3454,7 +3454,7 @@ function g_text(v: f64, prec0: i32, alt: bool): string {
   if frac.len() > 0 || alt {
     return whole + "." + frac;
   }
-  return whole;
+  whole
 }
 
 function pad_real(p: Piece, v: f64): string {
@@ -3475,19 +3475,19 @@ function pad_real(p: Piece, v: f64): string {
     }
     return spaces(p.width - len) + sign + s;
   }
-  return sign + s;
+  sign + s
 }
 
 // The ten digits that GNU find writes after the seconds of a time: the
 // nanoseconds, then a zero.
 function frac10(nsec: i64): string {
   let s = nsec.to_string();
-  return repeat_byte(48, 9 - s.len()) + s + "0";
+  repeat_byte(48, 9 - s.len()) + s + "0"
 }
 
 function ctime_text(p: Prog, sec: i64, nsec: i64): string {
   let head = timefmt.strftime("%a %b %e %H:%M:%S", p.zone, sec, 0i64);
-  return head + "." + frac10(nsec) + timefmt.strftime(" %Y", p.zone, sec, 0i64);
+  head + "." + frac10(nsec) + timefmt.strftime(" %Y", p.zone, sec, 0i64)
 }
 
 // A time under a letter of %A, %C or %T. The letters are those of the C
@@ -3508,12 +3508,12 @@ function time_text(p: Prog, sec: i64, nsec: i64, k: i32): string {
   if k == 113 || k == 78 {
     return "%" + str_of_byte(k);
   }
-  return timefmt.strftime("%" + str_of_byte(k), p.zone, sec, 0i64);
+  timefmt.strftime("%" + str_of_byte(k), p.zone, sec, 0i64)
 }
 
 function type_letter(m: u32): string {
   let k = m & S_IFMT;
-  return match k {
+  match k {
     S_IFREG => "f",
     S_IFDIR => "d",
     S_IFLNK => "l",
@@ -3523,7 +3523,7 @@ function type_letter(m: u32): string {
     S_IFSOCK => "s",
     S_IFDOOR => "D",
     _ => "U",
-  };
+  }
 }
 
 // %Y: the type of the file a link leads to, L for a loop and N for a
@@ -3560,17 +3560,17 @@ function link_target(path: string): string {
     },
     Err(_) => {}
   }
-  return "";
+  ""
 }
 
 function user_name(own r: Run, uid: u32): (string, Run) {
   let (name, names) = r.names.user(uid as i64);
-  return (name, Run { ...r, names: names });
+  (name, Run { ...r, names: names })
 }
 
 function group_name(own r: Run, gid: u32): (string, Run) {
   let (name, names) = r.names.group(gid as i64);
-  return (name, Run { ...r, names: names });
+  (name, Run { ...r, names: names })
 }
 
 // The SELinux context of an entry. WASI has no extended attributes. A
@@ -3620,18 +3620,18 @@ function fs_type(own r0: Run, dev: i64): (string, Run) {
       return (m.fstype, r);
     }
   }
-  return ("unknown", r);
+  ("unknown", r)
 }
 
 function sparseness(st: FileStat): f64 {
   if st.size == 0i64 {
     return 1.0;
   }
-  return (st.blocks * 512i64) as f64 / (st.size as f64);
+  (st.blocks * 512i64) as f64 / (st.size as f64)
 }
 
 function number_dir(st: FileStat, c: i32): string {
-  return match c {
+  match c {
     98 => st.blocks.to_string(),
     107 => ((st.blocks + 1i64) / 2i64).to_string(),
     115 => st.size.to_string(),
@@ -3641,7 +3641,7 @@ function number_dir(st: FileStat, c: i32): string {
     85 => (st.uid as i64).to_string(),
     71 => (st.gid as i64).to_string(),
     _ => "",
-  };
+  }
 }
 
 // The text of one directive that needs the stat of the file.
@@ -3690,7 +3690,7 @@ function stat_dir(p: Prog, own r0: Run, d: Piece): (string, Run) {
     let (sec2, nsec2) = time_of(st, which2);
     return (pad_text(d, time_text(p, sec2, nsec2, d.sub)), r);
   }
-  return (pad_text(d, number_dir(st, c)), r);
+  (pad_text(d, number_dir(st, c)), r)
 }
 
 function name_dir(p: Prog, own r: Run, d: Piece): (string, Run) {
@@ -3725,7 +3725,7 @@ function name_dir(p: Prog, own r: Run, d: Piece): (string, Run) {
       }
     }
   }
-  return stat_dir(p, r, d);
+  stat_dir(p, r, d)
 }
 
 function directive(p: Prog, own r: Run, d: Piece): (string, Run) {
@@ -3749,7 +3749,7 @@ function directive(p: Prog, own r: Run, d: Piece): (string, Run) {
   if c == 100 {
     return (pad_number(d, e.depth.to_string(), false, false), r);
   }
-  return name_dir(p, r, d);
+  name_dir(p, r, d)
 }
 
 // %y: the type of the entry as the walk sees it, through a link under -L.
@@ -3758,7 +3758,7 @@ function type_of_entry(p: Prog, own r0: Run): (string, Run) {
   if t == 0u32 {
     return ("U", r);
   }
-  return (type_letter(t), r);
+  (type_letter(t), r)
 }
 
 function mode_string(m: u32): string {
@@ -3766,7 +3766,7 @@ function mode_string(m: u32): string {
   if (m & S_IFMT) == S_IFDOOR {
     return "D" + slice_unchecked(text, 1, text.len());
   }
-  return text;
+  text
 }
 
 // ---------------------------------------------------------------------------
@@ -3825,7 +3825,7 @@ function with_streams(own outs: Out[], lists: bool[]): Out[] {
     }
     k += 1;
   }
-  return made;
+  made
 }
 
 function listed(own o: Out): Out {
@@ -3950,29 +3950,29 @@ function ls_quote(s: string): string {
     i += 1;
   }
   let t = take_text(h);
-  return t;
+  t
 }
 
 function left(s: string, w: i32): string {
   if s.len() >= w {
     return s;
   }
-  return s + spaces(w - s.len());
+  s + spaces(w - s.len())
 }
 
 function right(s: string, w: i32): string {
   if s.len() >= w {
     return s;
   }
-  return spaces(w - s.len()) + s;
+  spaces(w - s.len()) + s
 }
 
 function dev_major(rdev: i64): i64 {
-  return rdev >> 8i64 & 4095i64 | rdev >> 32i64 & -4096i64;
+  rdev >> 8i64 & 4095i64 | rdev >> 32i64 & -4096i64
 }
 
 function dev_minor(rdev: i64): i64 {
-  return rdev & 255i64 | rdev >> 12i64 & -256i64;
+  rdev & 255i64 | rdev >> 12i64 & -256i64
 }
 
 // The owner and the group of -ls. A name pads to the width of its column;
@@ -4056,7 +4056,7 @@ function ls_line(p: Prog, own r0: Run, dest: i32, stream: Cell[gnu.Stdio]): Run 
     list_field(r3.outs, o, stream, target, 1350);
   }
   list_field(r3.outs, o, stream, "\n", 1400);
-  return r3;
+  r3
 }
 
 function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
@@ -4087,14 +4087,14 @@ function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
     }
   }
   settle(o);
-  return r;
+  r
 }
 
 // ---------------------------------------------------------------------------
 // Evaluation
 
 function set_ok(own r: Run, ok: bool): Run {
-  return Run { ...r, ok: ok };
+  Run { ...r, ok: ok }
 }
 
 // GNU's apply_predicate: the node, after the data that it needs. A node
@@ -4131,7 +4131,7 @@ function eval(p: Prog, i: i32, own r: Run): Run {
   if k >= A_PRINT {
     return eval_action(p, n, r);
   }
-  return eval_test(p, n, r);
+  eval_test(p, n, r)
 }
 
 // eval under -D rates, which counts the visits and the successes of each
@@ -4169,7 +4169,7 @@ function eval_counted(p: Prog, i: i32, own r: Run): Run {
     let w = t2.wins[i] + 1i64;
     p.trace.set(Trace { ...t2, wins: t2.wins.with(i, w) });
   }
-  return done;
+  done
 }
 
 // An operand of ! or of a comma, counted under -D rates.
@@ -4177,7 +4177,7 @@ function eval_sub(p: Prog, i: i32, own r: Run): Run {
   if (p.o.dbg & D_RATES) != 0 {
     return eval_counted(p, i, r);
   }
-  return eval(p, i, r);
+  eval(p, i, r)
 }
 
 // The nodes other than -a and -o, for -D rates and for ! and the comma.
@@ -4204,14 +4204,14 @@ function eval_rest(p: Prog, n: Node, own r: Run): Run {
   if k >= A_PRINT {
     return eval_action(p, n, r);
   }
-  return eval_test(p, n, r);
+  eval_test(p, n, r)
 }
 
 // The tests that take the stat that they need first, and are false when
 // it fails, as after GNU's get_info. They need no check before them, but
 // for the trace of -D stat.
 function takes_stat(kind: i32): bool {
-  return kind == P_TYPE || kind >= P_LINKS && kind <= P_USED && kind != P_INUM && kind != P_ACCESS || kind == P_FSTYPE || kind == P_SAMEFILE;
+  kind == P_TYPE || kind >= P_LINKS && kind <= P_USED && kind != P_INUM && kind != P_ACCESS || kind == P_FSTYPE || kind == P_SAMEFILE
 }
 
 // A node after the stat that it needs. It is false when the stat fails.
@@ -4223,7 +4223,7 @@ function eval_with_info(p: Prog, n: Node, own r: Run): Run {
   if n.kind >= A_PRINT {
     return eval_action(p, n, r5);
   }
-  return eval_test(p, n, r5);
+  eval_test(p, n, r5)
 }
 
 // GNU's get_info: whether a node needs the stat of an entry that has none.
@@ -4231,7 +4231,7 @@ function eval_with_info(p: Prog, n: Node, own r: Run): Run {
 // inode number that readdir did not give for a file that is not a directory.
 function info_needed(needs: i32, e: Ent): bool {
   let typed = e.dtype != 0u32;
-  return (needs & NEED_STAT) != 0 || (needs & NEED_TYPE) != 0 && !typed || (needs & NEED_INUM) != 0 && (e.ino == 0i64 || !typed || e.dtype == S_IFDIR);
+  (needs & NEED_STAT) != 0 || (needs & NEED_TYPE) != 0 && !typed || (needs & NEED_INUM) != 0 && (e.ino == 0i64 || !typed || e.dtype == S_IFDIR)
 }
 
 function eval_name(p: Prog, n: Node, own r: Run): Run {
@@ -4258,14 +4258,14 @@ function eval_name(p: Prog, n: Node, own r: Run): Run {
   if r2.e.have == ST_OK && (r2.e.st.mode & S_IFMT) != S_IFLNK && follows(p, r2.e) {
     return set_ok(r2, false);
   }
-  return set_ok(r2, glob_match(p.globs[n.a], link_target(e.path), 0));
+  set_ok(r2, glob_match(p.globs[n.a], link_target(e.path), 0))
 }
 
 function type_in(set: i64, kind: u32): bool {
   if kind == 0u32 {
     return false;
   }
-  return (set & 1i64 << (kind >> 12u32) as i64) != 0i64;
+  (set & 1i64 << (kind >> 12u32) as i64) != 0i64
 }
 
 // -xtype: the type through a link when the walk does not follow it, and
@@ -4300,7 +4300,7 @@ function eval_xtype(p: Prog, n: Node, own r: Run): Run {
       }
     }
   }
-  return set_ok(r2, type_in(n.num, S_IFLNK));
+  set_ok(r2, type_in(n.num, S_IFLNK))
 }
 
 // Whether the directory of the entry has no entries. As in GNU find, the
@@ -4332,7 +4332,7 @@ function dir_size(r: Run): Result[i32, IoError] {
 }
 
 function time_after(sec: i64, nsec: i64, rs: i64, rn: i64): bool {
-  return sec > rs || sec == rs && nsec > rn;
+  sec > rs || sec == rs && nsec > rn
 }
 
 function eval_age(n: Node, st: FileStat): bool {
@@ -4343,7 +4343,7 @@ function eval_age(n: Node, st: FileStat): bool {
   if n.cmp == CMP_GT {
     return time_after(n.num, n.num2, sec, nsec);
   }
-  return time_after(sec, nsec, n.num, n.num2) && !time_after(sec, nsec, n.num + n.b as i64, n.num2);
+  time_after(sec, nsec, n.num, n.num2) && !time_after(sec, nsec, n.num + n.b as i64, n.num2)
 }
 
 // A file accessed before its status changed was not used after it.
@@ -4363,7 +4363,7 @@ function eval_used(n: Node, st: FileStat): bool {
   if n.cmp == CMP_GT {
     return time_after(sec, nsec, n.num, n.num2);
   }
-  return time_after(n.num, n.num2, sec, nsec) && !time_after(n.num - DAY, n.num2, sec, nsec);
+  time_after(n.num, n.num2, sec, nsec) && !time_after(n.num - DAY, n.num2, sec, nsec)
 }
 
 function eval_perm(n: Node, m: u32): bool {
@@ -4375,14 +4375,14 @@ function eval_perm(n: Node, m: u32): bool {
   if n.a == 1 {
     return (have & bits) == bits;
   }
-  return bits == 0i64 || (have & bits) != 0i64;
+  bits == 0i64 || (have & bits) != 0i64
 }
 
 function size_units(size: i64, unit: i64): i64 {
   if unit == 1i64 {
     return size;
   }
-  return (size + unit - 1i64) / unit;
+  (size + unit - 1i64) / unit
 }
 
 function eval_stat_test(p: Prog, n: Node, own r0: Run): Run {
@@ -4451,7 +4451,7 @@ function eval_stat_test(p: Prog, n: Node, own r0: Run): Run {
     let (t, r4) = fs_type(r, st.dev);
     return set_ok(r4, t == n.s);
   }
-  return set_ok(r, false);
+  set_ok(r, false)
 }
 
 function eval_test(p: Prog, n: Node, own r: Run): Run {
@@ -4490,7 +4490,7 @@ function eval_test(p: Prog, n: Node, own r: Run): Run {
     }
     return set_ok(r, ok2);
   }
-  return eval_stat_test(p, n, r);
+  eval_stat_test(p, n, r)
 }
 
 function eval_delete(own r: Run): Run {
@@ -4514,7 +4514,7 @@ function eval_delete(own r: Run): Run {
       return set_ok(r2, false);
     }
   }
-  return set_ok(r, false);
+  set_ok(r, false)
 }
 
 function eval_action(p: Prog, n: Node, own r: Run): Run {
@@ -4551,13 +4551,13 @@ function eval_action(p: Prog, n: Node, own r: Run): Run {
   if k == A_DELETE {
     return eval_delete(r);
   }
-  return eval_exec(p, n.a, r);
+  eval_exec(p, n.a, r)
 }
 
 // The output of an index of the parser: 0 is standard output, and the
 // others follow it. /dev/stdout and /dev/stderr are the streams themselves.
 function out_dest(p: Prog, k: i32): i32 {
-  return k;
+  k
 }
 
 // ---------------------------------------------------------------------------
@@ -4565,7 +4565,7 @@ function out_dest(p: Prog, k: i32): i32 {
 
 function flush_out(own r: Run): Run {
   flush_stdout(r.outs);
-  return r;
+  r
 }
 
 // The directory of -execdir, and the name of the file in it.
@@ -4580,7 +4580,7 @@ function exec_dir(e: Ent): (string, string) {
     let d = slice_unchecked(e.path, 0, lo) + "";
     return (d, "./" + b);
   }
-  return (slice_unchecked(e.path, 0, e.base) + "", "./" + name);
+  (slice_unchecked(e.path, 0, e.base) + "", "./" + name)
 }
 
 // GNU find opens the directory of the entry before the first argument of a
@@ -4627,7 +4627,7 @@ function exec_outcome(own r: Run, spec: cmdline.Spec, cmd: string, res: cmdline.
   if res.code != 0 && spec.plus {
     return Run { ...r, status: 1 };
   }
-  return r;
+  r
 }
 
 function eval_exec(p: Prog, x: i32, own r0: Run): Run {
@@ -4668,7 +4668,7 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
   let res = run_traced(p, argv, dir, spec.ask);
   let r2 = exec_outcome(r, spec, argv[0], res);
   exit_trace(p, res);
-  return set_ok(r2, res.errno == 0 && res.signal == 0 && res.code == 0);
+  set_ok(r2, res.errno == 0 && res.signal == 0 && res.code == 0)
 }
 
 // A command, with the trace of -D exec before it starts.
@@ -4680,7 +4680,7 @@ function run_traced(p: Prog, argv: string[], dir: string, ask: bool): cmdline.Ou
     }
     dbg_out(line + "\n");
   }
-  return cmdline.run(argv, dir, ask, p.env);
+  cmdline.run(argv, dir, ask, p.env)
 }
 
 // The trace of -D exec after a command ends. A command that could not
@@ -4701,7 +4701,7 @@ function add_to_batch(p: Prog, own r0: Run, x: i32, dir: string, arg: string): R
   }
   let nb = cmdline.batch_add(b, arg, dir);
   let (_, kept) = r.batches.swap_at(x, nb);
-  return Run { ...r, batches: kept };
+  Run { ...r, batches: kept }
 }
 
 function run_batch(p: Prog, own r0: Run, x: i32): Run {
@@ -4724,7 +4724,7 @@ function run_batch(p: Prog, own r0: Run, x: i32): Run {
   let r2 = exec_outcome(r, spec, argv[0], res);
   exit_trace(p, res);
   let (_, kept) = r2.batches.swap_at(x, cmdline.batch_new(spec));
-  return Run { ...r2, batches: kept };
+  Run { ...r2, batches: kept }
 }
 
 function run_batches(p: Prog, own r0: Run): Run {
@@ -4761,7 +4761,7 @@ function run_batches_here(p: Prog, own r0: Run): Run {
     }
     x += 1;
   }
-  return r;
+  r
 }
 
 // ---------------------------------------------------------------------------
@@ -4773,7 +4773,7 @@ struct Walker { anc: Anc[], top_dev: i64 }
 
 function eval_entry(p: Prog, own r: Run, own e: Ent): Run {
   let r1 = Run { ...r, e: e, prune: false };
-  return eval_sub(p, p.root, r1);
+  eval_sub(p, p.root, r1)
 }
 
 // The entries of a directory in the order of the walk. Names that are not
@@ -4794,7 +4794,7 @@ function list_dir(path: string): Result[DirEntry[], IoError] {
       }
     }
   }
-  return Ok(unchecked_entries(read_dir_ino_bytes(path)?));
+  Ok(unchecked_entries(read_dir_ino_bytes(path)?))
 }
 
 // The entries with their names as strings that can hold bytes that are not UTF-8.
@@ -4803,7 +4803,7 @@ function unchecked_entries(raw: DirEntryBytes[]): DirEntry[] {
   for e in raw {
     out = out.append(DirEntry { name: unsafe { string_from_bytes_unchecked(e.name) }, ino: e.ino, kind: e.kind });
   }
-  return out;
+  out
 }
 
 // gnulib's fts sorts each batch of more than SORT_THRESHOLD entries by inode
@@ -4835,21 +4835,21 @@ function fts_order(path: string, es: DirEntry[]): DirEntry[] {
     out = out.concat(part);
     lo = hi;
   }
-  return out;
+  out
 }
 
 // An entry of the directory `parent`. `prefix` is the path of the
 // directory with the slash that a name follows.
 function child_ent(parent: Ent, prefix: string, d: DirEntry, rel: bool): Ent {
   let path = prefix + d.name;
-  return Ent { path: path, base: prefix.len(), depth: parent.depth + 1, dtype: d.kind, st: parent.st, have: ST_NONE, lst: parent.st, lhave: ST_NONE, top: parent.top, is_top: false, rel: rel, name: d.name, ino: d.ino };
+  Ent { path: path, base: prefix.len(), depth: parent.depth + 1, dtype: d.kind, st: parent.st, have: ST_NONE, lst: parent.st, lhave: ST_NONE, top: parent.top, is_top: false, rel: rel, name: d.name, ino: d.ino }
 }
 
 function dir_prefix(path: string): string {
   if path.len() > 0 && path[path.len() - 1] == b'/' {
     return path;
   }
-  return path + "/";
+  path + "/"
 }
 
 // The children of a directory. The flag tells that the directory could not
@@ -4880,13 +4880,13 @@ function walk_children_by_path(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run,
       return (r, false);
     }
   }
-  return (r, false);
+  (r, false)
 }
 
 // A directory that the walk cannot read: fts gives it as FTS_DNR.
 function unreadable(p: Prog, own r0: Run, dir: Ent, e: IoError): Run {
   let r = early(p, r0, dir, "FTS_DNR");
-  return report(r, q(dir.path) + ": " + why(e));
+  report(r, q(dir.path) + ": " + why(e))
 }
 
 // Opens a directory of the walk: by its name in the directory the run holds
@@ -4908,7 +4908,7 @@ function open_entry(r: Run, dir: Ent): Result[Dir, IoError] {
       }
     }
   }
-  return filesystem.directory(dir.path);
+  filesystem.directory(dir.path)
 }
 
 // The entries of an open directory. Names that are not UTF-8 come from the
@@ -4929,7 +4929,7 @@ function entries_of(d: Dir): Result[DirEntry[], IoError] {
       }
     }
   }
-  return Ok(unchecked_entries(d.entries_ino_bytes()?));
+  Ok(unchecked_entries(d.entries_ino_bytes()?))
 }
 
 function walk_children_in(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool) {
@@ -4960,7 +4960,7 @@ function walk_children_in(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool
       break;
     }
   }
-  return (close_level(r, outer), false);
+  (close_level(r, outer), false)
 }
 
 // Closes the directory of a level of the walk, and goes back to the one
@@ -4972,7 +4972,7 @@ function close_level(own r: Run, outer: Option[Dir]): Run {
     },
     None => {}
   }
-  return Run { ...r, pd: outer };
+  Run { ...r, pd: outer }
 }
 
 function loop_of(w: Walker, st: FileStat): i32 {
@@ -4983,7 +4983,7 @@ function loop_of(w: Walker, st: FileStat): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 // The stat that fts takes of an entry that readdir did not type, of a
@@ -5015,14 +5015,14 @@ function fts_info(p: Prog, e: Ent, kind: u32): string {
   if kind == S_IFREG {
     return "FTS_F";
   }
-  return "FTS_DEFAULT";
+  "FTS_DEFAULT"
 }
 
 function pad_info(info: string): string {
   if info.len() < 6 {
     return info + spaces(6 - info.len());
   }
-  return info;
+  info
 }
 
 // Each entry that fts gives. When the depth changes, GNU runs the commands
@@ -5044,11 +5044,11 @@ function early(p: Prog, own r0: Run, e: Ent, info: string): Run {
   let t = p.trace.get();
   dbg_out("consider_visiting (early): " + q(e.path) + ": fts_info=" + pad_info(info) + ", fts_level=" + level + ", prev_depth=" + t.prev_depth.to_string() + " fts_path=" + q(e.path) + ", fts_accpath=" + q(acc_path(p, e)) + "\n");
   p.trace.set(Trace { ...t, prev_depth: e.depth });
-  return r;
+  r
 }
 
 function bit(b: bool): string {
-  return if b { "1" } else { "0" };
+  if b { "1" } else { "0" }
 }
 
 // The second line of -D search, before find evaluates the entry.
@@ -5077,7 +5077,7 @@ function nsok_entry(p: Prog, own r0: Run, own e: Ent, shallow: bool): Run {
   if shallow {
     return r;
   }
-  return eval_entry(p, r, e);
+  eval_entry(p, r, e)
 }
 
 // One entry of the walk, as GNU's consider_visiting takes it from fts.
@@ -5151,7 +5151,7 @@ function visit(p: Prog, own r0: Run, w: Walker, own e0: Ent): Run {
   if p.o.depth_first && evaluated {
     r = eval_entry(p, r, e);
   }
-  return r;
+  r
 }
 
 function top_ent(path: string): Ent {
@@ -5162,7 +5162,7 @@ function top_ent(path: string): Ent {
   while base > 0 && path[base - 1] != b'/' {
     base -= 1;
   }
-  return Ent { path: path, base: base, depth: 0, dtype: 0u32, st: zero_stat(), have: ST_NONE, lst: zero_stat(), lhave: ST_NONE, top: path, is_top: true, rel: false, name: path, ino: 0i64 };
+  Ent { path: path, base: base, depth: 0, dtype: 0u32, st: zero_stat(), have: ST_NONE, lst: zero_stat(), lhave: ST_NONE, top: path, is_top: true, rel: false, name: path, ino: 0i64 }
 }
 
 function walk_top(p: Prog, own r1: Run, path: string): Run {
@@ -5185,7 +5185,7 @@ function walk_top(p: Prog, own r1: Run, path: string): Run {
   }
   let r = r0;
   let w = Walker { anc: [], top_dev: st.dev };
-  return visit(p, r, w, Ent { ...e, st: st, have: ST_OK });
+  visit(p, r, w, Ent { ...e, st: st, have: ST_OK })
 }
 
 // ---------------------------------------------------------------------------
@@ -5194,7 +5194,7 @@ function walk_top(p: Prog, own r1: Run, path: string): Run {
 function opts_new(): Opts {
   let ms = clock.unix_millis();
   let ns = clock.unix_nanos();
-  return Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, posixly_correct: env("POSIXLY_CORRECT") != None, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 };
+  Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, posixly_correct: env("POSIXLY_CORRECT") != None, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 }
 }
 
 // The options before the paths: -H, -L, -P, -D and -O.
@@ -5224,7 +5224,7 @@ function leading_options(argv: string[], own o: Opts): (i32, Opts) {
     }
     i += 1;
   }
-  return (i, o);
+  (i, o)
 }
 
 // The level of -O. GNU's levels go up to 65535.
@@ -5247,11 +5247,11 @@ function optimisation_level(a: string): i32 {
   if v < 0i64 {
     fail("Optimisation level " + text + " is too high.  If you want to find files very quickly, consider using GNU locate.");
   }
-  return v as i32;
+  v as i32
 }
 
 function debug_flag(name: string): i32 {
-  return match name {
+  match name {
     "exec" => D_EXEC,
     "opt" => D_OPT,
     "rates" => D_RATES,
@@ -5262,7 +5262,7 @@ function debug_flag(name: string): i32 {
     "all" => D_ALL,
     "help" => D_HELP,
     _ => 0,
-  };
+  }
 }
 
 // The flags of one argument of -D, a list with commas. GNU splits the
@@ -5309,14 +5309,14 @@ function debug_flags(arg: string): i32 {
     gnu.write_out(out);
     exit(0);
   }
-  return flags;
+  flags
 }
 
 function starts_expression(a: string): bool {
   if a.len() >= 2 && a[0] == b'-' {
     return true;
   }
-  return a == "(" || a == "!";
+  a == "(" || a == "!"
 }
 
 // Walk each start point as its record arrives. A quit action stops before
@@ -5347,7 +5347,7 @@ function walk_files0_reader(p: Prog, own r: Run, rd: Reader, origin: string): Ru
       }
     }
   }
-  return r;
+  r
 }
 
 function walk_files0(p: Prog, own r: Run, name: string): Run {
@@ -5371,7 +5371,7 @@ function open_outputs(outs: OutSpec[]): io_buffered.BufWriter[] {
   for o in outs {
     ws = ws.append(io_buffered.buf_writer_new(stderr(), 1));
   }
-  return ws;
+  ws
 }
 
 function main(): i32 {
@@ -5470,7 +5470,7 @@ function main(): i32 {
   if cleanup {
     r = run_batches(p, r);
   }
-  return finish(r, cleanup);
+  finish(r, cleanup)
 }
 
 // Writes what the outputs still hold, and reports the outputs that failed.
@@ -5509,5 +5509,5 @@ function finish(r: Run, cleanup: bool): i32 {
     }
     return 1;
   }
-  return status;
+  status
 }

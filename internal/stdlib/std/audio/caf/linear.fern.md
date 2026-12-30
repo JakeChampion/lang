@@ -29,7 +29,7 @@ import "std/f64";
 pub struct Limits { audio: pcm.Limits, max_chunks: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), max_chunks: 65536 };
+  Limits { audio: pcm.default_limits(), max_chunks: 65536 }
 }
 
 // Validate the scalar format flags, packet stride, and sample width together.
@@ -93,7 +93,7 @@ function description(input: [u8]): Result[samples.Format, pcm.AudioError] {
   if bytes != channels * (storage as u64 / 8u64) {
     return Err(pcm.Header);
   }
-  return Ok(samples.Format { sample_rate: rate as i32, channels: channels as i32, bits: depth, storage_bits: storage, little_endian: little, kind: kind });
+  Ok(samples.Format { sample_rate: rate as i32, channels: channels as i32, bits: depth, storage_bits: storage, little_endian: little, kind: kind })
 }
 
 function presentation(table: [u8], frames: i32): Result[(i32, i32), pcm.AudioError] {
@@ -113,7 +113,7 @@ function presentation(table: [u8], frames: i32): Result[(i32, i32), pcm.AudioErr
   if valid + priming + remainder != frames as u64 {
     return Err(pcm.Header);
   }
-  return Ok((priming as i32, valid as i32));
+  Ok((priming as i32, valid as i32))
 }
 
 pub function inspect(input: [u8], limits: Limits): Result[samples.Index, pcm.AudioError] {
@@ -130,7 +130,7 @@ pub function inspect(input: [u8], limits: Limits): Result[samples.Index, pcm.Aud
   if let Some(chunk) = file.channels {
     check_layout(input[chunk.start:chunk.end], chunk.end - chunk.start, index.information().format.channels)?;
   }
-  return Ok(index);
+  Ok(index)
 }
 
 // Validate channel counts and record extents. Linear PCM retains stored order,
@@ -150,7 +150,7 @@ pub function check_layout(prefix: [u8], bytes: i32, channels: i32): Result[(), p
     65536u64 => descriptions == 0u64 && bitmap.count_ones() == channels,
     _ => bitmap == 0u64 && descriptions == 0u64 && (tag & 65535u64) == channels as u64,
   };
-  return if valid { Ok(()) } else { Err(pcm.Header) };
+  if valid { Ok(()) } else { Err(pcm.Header) }
 }
 
 // An absent packet table is represented by an empty view.
@@ -159,16 +159,16 @@ pub function inspect_metadata(file_bytes: i32, offset: i32, bytes: i32, desc: [u
   let physical = samples.create_extent(file_bytes, offset, bytes, format, limits)?;
   let (skip, frames) = presentation(table, physical.information().frames)?;
   let stride = format.channels * (format.storage_bits / 8);
-  return samples.create_extent(file_bytes, offset + skip * stride, frames * stride, format, limits);
+  samples.create_extent(file_bytes, offset + skip * stride, frames * stride, format, limits)
 }
 
 pub function decode(input: [u8], limits: Limits): Result[pcm.Block, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  return index.read_integer(input, 0, index.information().frames, limits.audio);
+  index.read_integer(input, 0, index.information().frames, limits.audio)
 }
 
 pub function decode_float(input: [u8], limits: Limits): Result[samples.Floats, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  return index.read_float(input, 0, index.information().frames, limits.audio);
+  index.read_float(input, 0, index.information().frames, limits.audio)
 }
 ```

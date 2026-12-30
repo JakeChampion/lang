@@ -56,29 +56,29 @@ pub struct Frame { window: usize, buffer: usize, bits: usize, width: i32, height
 
 // The pixel word of an opaque color.
 pub function rgb(r: i32, g: i32, b: i32): i32 {
-  return rgba(r, g, b, 255);
+  rgba(r, g, b, 255)
 }
 
 // The pixel word of a color with the alpha `a`, from 0 for none to 255 for
 // opaque.
 pub function rgba(r: i32, g: i32, b: i32, a: i32): i32 {
-  return (a & 255) << 24 | (b & 255) << 16 | (g & 255) << 8 | r & 255;
+  (a & 255) << 24 | (b & 255) << 16 | (g & 255) << 8 | r & 255
 }
 
 // The pixel word of `color` drawn over the pixel word `under`. It is opaque
 // when `under` is opaque.
 pub function over(color: i32, under: i32): i32 {
-  return blend(color, under, weight(color, 15));
+  blend(color, under, weight(color, 15))
 }
 
 function alpha_of(color: i32): i32 {
-  return color >> 24 & 255;
+  color >> 24 & 255
 }
 
 // The weight from 0 to 255 of `color` on a pixel that it covers by `a`, from
 // 0 to 15.
 function weight(color: i32, a: i32): i32 {
-  return a * 17 * alpha_of(color) / 255;
+  a * 17 * alpha_of(color) / 255
 }
 
 function clamp(v: i32, lo: i32, hi: i32): i32 {
@@ -88,7 +88,7 @@ function clamp(v: i32, lo: i32, hi: i32): i32 {
   if v > hi {
     return hi;
   }
-  return v;
+  v
 }
 
 // Fills the rectangle at x and y, of width w and height h, with `color`
@@ -133,7 +133,7 @@ function cover_row(to: usize, n: i32, color: i32): () {
 
 // Each lane of `x` divided by 255, for a lane up to 255 * 255.
 function by_255(x: u16x8): u16x8 {
-  return __u16x8_shr(x + __u16x8_shr(x, 8) + __u16x8_splat(1), 8);
+  __u16x8_shr(x + __u16x8_shr(x, 8) + __u16x8_splat(1), 8)
 }
 
 // Writes the pixel word `color` into each pixel of the rectangle at x and y,
@@ -229,7 +229,7 @@ function mix_word(src: i32, dst: i32, w: i32): i32 {
   let rb = srb * k + drb * (256i64 - k) >> 8 & 16711935i64;
   let g = (src & 65280) * w + (dst & 65280) * (256 - w) >> 8 & 65280;
   let a = 255 * w + (dst >> 24 & 255) * (256 - w) >> 8;
-  return a << 24 | rb as i32 | g;
+  a << 24 | rb as i32 | g
 }
 
 // `mix_word` for each of the `n` pixels from `from` over the pixels at `to`.
@@ -403,7 +403,7 @@ function blend_row(to: usize, rgba: [u8], from: i32, n: i32): () {
 function premultiplied_over(r: i32, g: i32, b: i32, a: i32, under: i32): i32 {
   let keep = 255 - a;
   let part = (v: i32, shift: i32): i32 => (v + ((under >> shift & 255) * keep + 127) / 255).min(255);
-  return rgba(part(r, 0), part(g, 8), part(b, 16), part(a, 24));
+  rgba(part(r, 0), part(g, 8), part(b, 16), part(a, 24))
 }
 
 // The pixel word at x and y, or 0 outside the frame.
@@ -439,7 +439,7 @@ function cover(d: f64, r: f64): i32 {
   if c >= 1.0 {
     return 15;
   }
-  return (c * 15.0) as i32;
+  (c * 15.0) as i32
 }
 
 // Blends `color` over the pixel at x and y with the coverage `a`.
@@ -502,7 +502,7 @@ pub function (f: Frame) ring(cx: i32, cy: i32, r: i32, width: i32, color: i32): 
 // distance squared from the centre is `dy2`.
 function squared_at(x: i32, cx: i32, dy2: f64): f64 {
   let dx = x as f64 + 0.5 - cx as f64;
-  return dx * dx + dy2;
+  dx * dx + dy2
 }
 
 // The span [a, b) of the pixels within [lo, hi) of a row whose distance
@@ -530,11 +530,11 @@ function span(cx: i32, dy2: f64, t: f64, strict: bool, lo: i32, hi: i32): (i32, 
   let a = 2i64 * (cx as i64) - 1i64 - b;
   let first = a.clamp(lo as i64, hi as i64) as i32;
   let end = (b + 1i64).clamp(lo as i64, hi as i64) as i32;
-  return if first < end { (first, end) } else { (mid, mid) };
+  if first < end { (first, end) } else { (mid, mid) }
 }
 
 function within(v: f64, t: f64, strict: bool): bool {
-  return if strict { v < t } else { v <= t };
+  if strict { v < t } else { v <= t }
 }
 
 function solid(f: Frame, a: i32, b: i32, y: i32, color: i32): () {
@@ -630,7 +630,7 @@ pub function (img: Image) pixel(x: i32, y: i32): i32 {
     return 0;
   }
   let at = (y * img.width + x) * 4;
-  return rgba(img.pixels[at] as i32, img.pixels[at + 1] as i32, img.pixels[at + 2] as i32, img.pixels[at + 3] as i32);
+  rgba(img.pixels[at] as i32, img.pixels[at + 1] as i32, img.pixels[at + 2] as i32, img.pixels[at + 3] as i32)
 }
 
 // `img` at w by h pixels. Each pixel takes the four pixels of `img` nearest
@@ -677,7 +677,7 @@ pub function (img: Image) scaled(w: i32, h: i32): Image {
       }
     }
   }
-  return Image { width: w, height: h, pixels: out };
+  Image { width: w, height: h, pixels: out }
 }
 
 // The two source pixels, of `n`, nearest to the centre of pixel `i` at
@@ -686,7 +686,7 @@ function nearest(i: i32, s: f64, n: i32): (i32, i32, f64) {
   let f = (i as f64 + 0.5) * s - 0.5;
   let i0 = clamp(f.floor() as i32, 0, n - 1);
   let i1 = clamp(i0 + 1, 0, n - 1);
-  return (i0, i1, (f - i0 as f64).max(0.0));
+  (i0, i1, (f - i0 as f64).max(0.0))
 }
 
 // The size of an image of w0 by h0 scaled to cover a box of w by h, with its
@@ -699,7 +699,7 @@ pub function cover_size(w0: i32, h0: i32, w: i32, h: i32): (i32, i32) {
   if w0 as i64 * (h as i64) >= h0 as i64 * (w as i64) {
     return (((w0 as i64 * (h as i64) + h0 as i64 - 1i64) / (h0 as i64)) as i32, h);
   }
-  return (w, ((h0 as i64 * (w as i64) + w0 as i64 - 1i64) / (w0 as i64)) as i32);
+  (w, ((h0 as i64 * (w as i64) + w0 as i64 - 1i64) / (w0 as i64)) as i32)
 }
 
 // Copies the middle w by h part of `img` to x and y. A box larger than the
@@ -774,7 +774,7 @@ function linear(v: i32): f64 {
   if c <= 0.04045 {
     return c / 12.92;
   }
-  return ((c + 0.055) / 1.055).pow(2.4);
+  ((c + 0.055) / 1.055).pow(2.4)
 }
 
 function encoded(c: f64): i32 {
@@ -782,7 +782,7 @@ function encoded(c: f64): i32 {
   if v <= 0.0031308 {
     return (v * 12.92 * 255.0).round() as i32;
   }
-  return ((1.055 * v.pow(1.0 / 2.4) - 0.055) * 255.0).round() as i32;
+  ((1.055 * v.pow(1.0 / 2.4) - 0.055) * 255.0).round() as i32
 }
 
 // The OKLCH form of the pixel word `color`. The alpha is not part of it.
@@ -795,7 +795,7 @@ pub function lch_of(color: i32): Lch {
   let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
   let a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
   let bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
-  return Lch { l: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, c: (a * a + bb * bb).sqrt(), h: bb.atan2(a) };
+  Lch { l: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, c: (a * a + bb * bb).sqrt(), h: bb.atan2(a) }
 }
 
 // The linear red, green and blue of `lch`.
@@ -808,11 +808,11 @@ function linear_rgb(lch: Lch): (f64, f64, f64) {
   let l3 = l * l * l;
   let m3 = m * m * m;
   let s3 = s * s * s;
-  return (4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3, -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3, -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3);
+  (4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3, -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3, -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3)
 }
 
 function fits(v: f64): bool {
-  return v >= -0.0005 && v <= 1.0005;
+  v >= -0.0005 && v <= 1.0005
 }
 
 // The opaque pixel word of `lch`.
@@ -826,12 +826,12 @@ pub function color_of(lch: Lch): i32 {
     at = Lch { ...at, c: at.c * 0.85 };
   }
   let (r, g, b) = linear_rgb(at);
-  return rgb(encoded(r), encoded(g), encoded(b));
+  rgb(encoded(r), encoded(g), encoded(b))
 }
 
 // The pixel word `color` with the alpha `a`.
 pub function with_alpha(color: i32, a: i32): i32 {
-  return color & 16777215 | (a & 255) << 24;
+  color & 16777215 | (a & 255) << 24
 }
 
 // The hue of a pixel that a person sees as a color, from 0 to HUES - 1, or
@@ -845,7 +845,7 @@ function hue_of(color: i32): i32 {
     return -1;
   }
   let turn = (lch.h + 3.141592653589793) / (2.0 * 3.141592653589793);
-  return (turn * (HUES as f64)) as i32 % HUES;
+  (turn * (HUES as f64)) as i32 % HUES
 }
 
 // The color that `img` shows most, or None when it shows no color.
@@ -871,7 +871,7 @@ pub function (img: Image) key_color(): Option[i32] {
       }
     }
   }
-  return heaviest(weights, sums);
+  heaviest(weights, sums)
 }
 
 // The mean color of the heaviest hue of `weights`, or None.
@@ -886,7 +886,7 @@ function heaviest(weights: f64[], sums: i64[]): Option[i32] {
     return None;
   }
   let n = sums[best * 4 + 3];
-  return Some(rgb((sums[best * 4] / n) as i32, (sums[best * 4 + 1] / n) as i32, (sums[best * 4 + 2] / n) as i32));
+  Some(rgb((sums[best * 4] / n) as i32, (sums[best * 4 + 1] / n) as i32, (sums[best * 4 + 2] / n) as i32))
 }
 ```
 
@@ -898,7 +898,7 @@ Text is UTF-8. Each code point takes one cell. The font has the printable ASCII,
 <<text>>=
 // The width in pixels of `s` at `scale`.
 pub function text_width(s: string, scale: i32): i32 {
-  return text_cells(s) * font.CELL_W * scale;
+  text_cells(s) * font.CELL_W * scale
 }
 
 // The count of cells of `s`: one for each code point.
@@ -909,19 +909,19 @@ pub function text_cells(s: string): i32 {
     n += 1;
     i += code_point(s, i).1;
   }
-  return n;
+  n
 }
 
 // The height in pixels of a line of text at `scale`.
 pub function text_height(scale: i32): i32 {
-  return font.CELL_H * scale;
+  font.CELL_H * scale
 }
 
 // One channel of `fg` over `bg`, with the coverage `a` from 0 to 15.
 function mix(fg: i32, bg: i32, shift: i32, w: i32): i32 {
   let f = fg >> shift & 255;
   let b = bg >> shift & 255;
-  return (f * w + b * (255 - w)) / 255 << shift;
+  (f * w + b * (255 - w)) / 255 << shift
 }
 
 // `fg` over the premultiplied `bg` with the weight `w` from 0 to 255. The
@@ -931,7 +931,7 @@ function blend(fg: i32, bg: i32, w: i32): i32 {
     return fg | -16777216;
   }
   let a = (255 * w + (bg >> 24 & 255) * (255 - w)) / 255;
-  return a << 24 | mix(fg, bg, 16, w) | mix(fg, bg, 8, w) | mix(fg, bg, 0, w);
+  a << 24 | mix(fg, bg, 16, w) | mix(fg, bg, 8, w) | mix(fg, bg, 0, w)
 }
 
 // Blends `color` over the square of `scale` pixels at x and y.
@@ -1001,6 +1001,6 @@ function code_point(s: string, i: i32): (i32, i32) {
   if let Some(got) = utf8.decode_at(s, i) {
     return got;
   }
-  return (63, 1);
+  (63, 1)
 }
 ```

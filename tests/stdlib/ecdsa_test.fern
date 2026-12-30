@@ -6,23 +6,23 @@ import "std/crypto/ecdsa";
 import "std/crypto/sha2";
 
 function point_a(): string {
-  return "04a23b9022d49b897ce4b6226ea2eaa36dd59f277918f9898473c8ce63303383790df2d39e99356fefe7d0437f100e5db677df12dbbc6676242f6421ac1df486b5";
+  "04a23b9022d49b897ce4b6226ea2eaa36dd59f277918f9898473c8ce63303383790df2d39e99356fefe7d0437f100e5db677df12dbbc6676242f6421ac1df486b5"
 }
 
 function point_b(): string {
-  return "04774b4b57e541af2d09b64e237491791181537742a0344af1166d21addbd63ae070e88fd056b5604e61b44bd7ed01994cfe7d0da40347ebdd71dd5bbf777f627c";
+  "04774b4b57e541af2d09b64e237491791181537742a0344af1166d21addbd63ae070e88fd056b5604e61b44bd7ed01994cfe7d0da40347ebdd71dd5bbf777f627c"
 }
 
 function compressed_a(): string {
-  return "02a23b9022d49b897ce4b6226ea2eaa36dd59f277918f9898473c8ce6330338379";
+  "02a23b9022d49b897ce4b6226ea2eaa36dd59f277918f9898473c8ce6330338379"
 }
 
 function sig256(): string {
-  return "3045022048904d4503626fdc06a955c8d520721abef0207349e167c61d5058ff7dd208d2022100deb3c0f1dd86a4b857c2d9735d719115d0dcda2d96aa7c04a68acfeb9e739509";
+  "3045022048904d4503626fdc06a955c8d520721abef0207349e167c61d5058ff7dd208d2022100deb3c0f1dd86a4b857c2d9735d719115d0dcda2d96aa7c04a68acfeb9e739509"
 }
 
 function sig384(): string {
-  return "304502203b50f948beff36ed1b3a2de838361ab73b2384e71cd4242022cada876ee24b040221009ac88530dcf6676c4325f34c6cfedae34e0d3f497a9b33c7f12c2b35fcf3604c";
+  "304502203b50f948beff36ed1b3a2de838361ab73b2384e71cd4242022cada876ee24b040221009ac88530dcf6676c4325f34c6cfedae34e0d3f497a9b33c7f12c2b35fcf3604c"
 }
 
 const POINT_C: string = "0424d15cd6cf842cbd66ec6aebdfef6d4d5eefd3872704e2b0c4a22dab1139e3c7dd54cb6d0149c7456fbce2dcb3b55f9da8423fb1b1c42a0deaba26868f064c0d031d5aaf567ca9302aec61d59e9f67cce9e69aec9c9d0c0001be7df5d28d7c2c";
@@ -36,15 +36,15 @@ const SIG384_256: string = "3065023006556c37920c25ca6552bcfe9a3a163b1c49c0763654
 const SIG384_512: string = "3065023100d5d0b7849d83c8c13e60484a866095a7495167748a535f3169376baf27644676b87ea8f35e2d862a20b120f697a0d53202307c97ebb7ca3d8123b3a40ef967d9628dc4980512010b59cc2f5fd0282cc44a98180624de069c5081ab4a7685fcd70839";
 
 function message(): u8[] {
-  return "fern p256 verification".bytes();
+  "fern p256 verification".bytes()
 }
 
 function message384(): u8[] {
-  return "fern p384 verification".bytes();
+  "fern p384 verification".bytes()
 }
 
 function verified(point: string, h: sha2.Hash, msg: u8[], sig: string): bool {
-  return verified_on(ecdsa.P256, point, h, msg, sig);
+  verified_on(ecdsa.P256, point, h, msg, sig)
 }
 
 function verified_on(curve: ecdsa.Curve, point: string, h: sha2.Hash, msg: u8[], sig: string): bool {
@@ -56,11 +56,11 @@ function verified_on(curve: ecdsa.Curve, point: string, h: sha2.Hash, msg: u8[],
       return false;
     }
   }
-  return false;
+  false
 }
 
 function key_error(point: string): string {
-  return key_error_on(ecdsa.P256, point);
+  key_error_on(ecdsa.P256, point)
 }
 
 function key_error_on(curve: ecdsa.Curve, point: string): string {
@@ -72,15 +72,15 @@ function key_error_on(curve: ecdsa.Curve, point: string): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_sha256(): test.TestOutcome {
-  return test.assert_true(verified(point_a(), sha2.Sha256, message(), sig256()));
+  test.assert_true(verified(point_a(), sha2.Sha256, message(), sig256()))
 }
 
 function test_sha384(): test.TestOutcome {
-  return test.assert_true(verified(point_a(), sha2.Sha384, message(), sig384()));
+  test.assert_true(verified(point_a(), sha2.Sha384, message(), sig384()))
 }
 
 // For each curve choose a point R with x = n + r, s = 1, and Q = (R - eG)/r.
@@ -93,7 +93,7 @@ function test_x_above_order(): test.TestOutcome {
   if !verified_on(ecdsa.P384, "04246dd3c9ae4414e4180cea534b2284e4848efdc9a7b119e564b0363c58ee8e369ec80617e99019f8fb255fa2d293b4d2d939c4cb646b3768615d2b7bf9fa55f75dfab50d0fec03493edff13b7667f25134953a74a624fcc34d6eb7737ab5c8c4", sha2.Sha384, msg, "3006020102020101") {
     return test.fail("P-384 refused x = n + 2");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_refusals(): test.TestOutcome {
@@ -114,7 +114,7 @@ function test_refusals(): test.TestOutcome {
   if verified(point_a(), sha2.Sha256, message(), sig256() + "00") {
     return test.fail("a signature with a trailing byte verified");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_p384(): test.TestOutcome {
@@ -132,7 +132,7 @@ function test_p384(): test.TestOutcome {
   }
   let flipped = __codec_bytes(hex.decode(SIG384_384));
   flipped = flipped.with(30, flipped[30] ^ 1 as u8);
-  return test.assert_true(!verified_on(ecdsa.P384, POINT_C, sha2.Sha384, message384(), hex.encode(flipped)));
+  test.assert_true(!verified_on(ecdsa.P384, POINT_C, sha2.Sha384, message384(), hex.encode(flipped)))
 }
 
 const P256_POINT: string = "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299";
@@ -177,7 +177,7 @@ function signed(curve: ecdsa.Curve, d: string, point: string, h: sha2.Hash, msg:
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_signing(): test.TestOutcome {
@@ -190,13 +190,13 @@ function test_signing(): test.TestOutcome {
   if signed(ecdsa.P384, P384_D, P384_POINT, sha2.Sha384, "sample") != P384_SHA384_SAMPLE {
     return test.fail("P-384 SHA-384: " + signed(ecdsa.P384, P384_D, P384_POINT, sha2.Sha384, "sample"));
   }
-  return test.assert_eq(signed(ecdsa.P384, P384_D, P384_POINT, sha2.Sha256, "test"), P384_SHA256_TEST);
+  test.assert_eq(signed(ecdsa.P384, P384_D, P384_POINT, sha2.Sha256, "test"), P384_SHA256_TEST)
 }
 
 // The high form of RFC 6979 A.2.5 verifies, as each other signer may give it.
 function test_high_s_verifies(): test.TestOutcome {
   let high = "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8";
-  return test.assert_true(verified_on(ecdsa.P256, P256_POINT, sha2.Sha256, "sample".bytes(), high));
+  test.assert_true(verified_on(ecdsa.P256, P256_POINT, sha2.Sha256, "sample".bytes(), high))
 }
 
 function key_refusal(curve: ecdsa.Curve, d: string): string {
@@ -215,7 +215,7 @@ function key_refusal(curve: ecdsa.Curve, d: string): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_signing_refusals(): test.TestOutcome {
@@ -226,7 +226,7 @@ function test_signing_refusals(): test.TestOutcome {
   if key_refusal(ecdsa.P256, zero) != range || key_refusal(ecdsa.P256, n) != range || key_refusal(ecdsa.P384, P256_D) != range {
     return test.fail("a scalar out of range or of the wrong size");
   }
-  return test.assert_eq(key_refusal(ecdsa.P256, n_minus_1), "ecdsa: signing takes SHA-256 or SHA-384");
+  test.assert_eq(key_refusal(ecdsa.P256, n_minus_1), "ecdsa: signing takes SHA-256 or SHA-384")
 }
 
 function test_bad_keys(): test.TestOutcome {
@@ -243,7 +243,7 @@ function test_bad_keys(): test.TestOutcome {
   }
   let off = __codec_bytes(hex.decode(point_a()));
   off = off.with(64, off[64] ^ 1 as u8);
-  return test.assert_eq(key_error(hex.encode(off)), "ecdsa: the point is not on the curve");
+  test.assert_eq(key_error(hex.encode(off)), "ecdsa: the point is not on the curve")
 }
 
 function ecdh_shown(curve: ecdsa.Curve, d: string, peer: string): string {
@@ -262,7 +262,7 @@ function ecdh_shown(curve: ecdsa.Curve, d: string, peer: string): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_sign_checks_stored_public_key(): test.TestOutcome {
@@ -290,7 +290,7 @@ function signed_by(signer: ecdsa.SigningKey, h: sha2.Hash, msg: string): string 
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_signing_key(): test.TestOutcome {
@@ -310,7 +310,7 @@ function test_signing_key(): test.TestOutcome {
   if hex.encode(s256.public_point()) != P256_POINT {
     return test.fail("the public point");
   }
-  return test.assert_eq(signed_by(k384.signing_key(), sha2.Sha384, "sample"), P384_SHA384_SAMPLE);
+  test.assert_eq(signed_by(k384.signing_key(), sha2.Sha384, "sample"), P384_SHA384_SAMPLE)
 }
 
 // The self-check of a SigningKey uses its VerifyingKey. The scalar of another
@@ -340,7 +340,7 @@ function test_signing_key_checks(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq_array(got, ["signed", "refused", "refused"]);
+  test.assert_eq_array(got, ["signed", "refused", "refused"])
 }
 
 // A VerifyingKey gives the result of PublicKey.verify. A table of the wrong
@@ -367,7 +367,7 @@ function test_verifying_key(): test.TestOutcome {
   for g in got {
     shown = shown.append(g.to_string());
   }
-  return test.assert_eq_array(shown, ["true", "false", "true", "false", "true", "false"]);
+  test.assert_eq_array(shown, ["true", "false", "true", "false", "true", "false"])
 }
 
 function test_erase_key(): test.TestOutcome {
@@ -376,7 +376,7 @@ function test_erase_key(): test.TestOutcome {
   };
   let point = hex.encode(k.public_point());
   k.erase();
-  return test.assert_eq(point, P256_POINT);
+  test.assert_eq(point, P256_POINT)
 }
 
 function test_erase_shared_key(): test.TestOutcome {
@@ -393,7 +393,7 @@ function test_erase_shared_key(): test.TestOutcome {
     return test.fail("the other key holder could not sign");
   };
   k.erase();
-  return test.assert_true(public.verify(sha2.Sha256, msg, sig));
+  test.assert_true(public.verify(sha2.Sha256, msg, sig))
 }
 
 function test_ecdh(): test.TestOutcome {
@@ -415,7 +415,7 @@ function test_ecdh(): test.TestOutcome {
   if ecdh_shown(ecdsa.P256, "c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433", hex.encode(off)) != "ecdsa: the point is not on the curve" {
     return test.fail("a point off the curve");
   }
-  return test.assert_eq(ecdh_shown(ecdsa.P256, "c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433", pb), "ecdsa: the key is not an uncompressed SEC 1 point on its curve");
+  test.assert_eq(ecdh_shown(ecdsa.P256, "c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433", pb), "ecdsa: the key is not an uncompressed SEC 1 point on its curve")
 }
 
 function main(): i32 {
@@ -436,7 +436,7 @@ function main(): i32 {
   r = r.it("ECDH", test_ecdh);
   r = r.it("erase consumes a private key", test_erase_key);
   r = r.it("erase preserves another key holder", test_erase_shared_key);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

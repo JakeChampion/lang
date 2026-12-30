@@ -93,7 +93,7 @@ pub function defaults(input: [u8], mvex: boxes.Box, budget: boxes.Budget, maximu
   if out.len() == 0 {
     return Err(pcm.Header);
   }
-  return Ok((next, out));
+  Ok((next, out))
 }
 
 function find(values: [Defaults], track: u32): Option[Defaults] {
@@ -102,7 +102,7 @@ function find(values: [Defaults], track: u32): Option[Defaults] {
       return Some(value);
     }
   }
-  return None;
+  None
 }
 
 function sequence(input: [u8], mfhd: boxes.Box): Result[i64, pcm.AudioError] {
@@ -112,14 +112,14 @@ function sequence(input: [u8], mfhd: boxes.Box): Result[i64, pcm.AudioError] {
   if mfhd.end - mfhd.data != 8 {
     return Err(pcm.Header);
   }
-  return Ok(wire.be(input, mfhd.data + 4, 4) as i64);
+  Ok(wire.be(input, mfhd.data + 4, 4) as i64)
 }
 
 function field(input: [u8], at: i32, present: bool, fallback: u32): (i32, u32) {
   if present {
     return (at + 4, wire.be(input, at, 4) as u32);
   }
-  return (at, fallback);
+  (at, fallback)
 }
 
 // Resolve every optional `tfhd` field against the `trex` defaults of its track.
@@ -161,7 +161,7 @@ function track_header(input: [u8], tfhd: boxes.Box, moof: Fragment, previous: i6
   let (a1, description) = field(input, at, (flags & DESCRIPTION_INDEX) != 0u64, value.description);
   let (a2, duration) = field(input, a1, (flags & DEFAULT_DURATION) != 0u64, value.duration);
   let (_, bytes) = field(input, a2, (flags & DEFAULT_SIZE) != 0u64, value.bytes);
-  return Ok(Header { track: track, base: base, description: description, duration: duration, bytes: bytes, empty: (flags & DURATION_IS_EMPTY) != 0u64 });
+  Ok(Header { track: track, base: base, description: description, duration: duration, bytes: bytes, empty: (flags & DURATION_IS_EMPTY) != 0u64 })
 }
 
 // A `tfdt` box must start the fragment where the earlier packets of its track end.
@@ -177,11 +177,11 @@ function decode_time(input: [u8], children: [boxes.Box], position: i64): Result[
   if wire.be(input, tfdt.data + 4, width) != position as u64 {
     return Err(pcm.Unsupported);
   }
-  return Ok(());
+  Ok(())
 }
 
 function signed(value: u64): i64 {
-  return if value >= 2147483648u64 { value as i64 - 4294967296i64 } else { value as i64 };
+  if value >= 2147483648u64 { value as i64 - 4294967296i64 } else { value as i64 }
 }
 
 // Check the run layout, then build one packet per sample. Runs of tracks that
@@ -256,7 +256,7 @@ function sample_run(input: [u8], trun: boxes.Box, header: Header, tracked: bool,
     };
     at = next;
   }
-  return Ok((Scan { ...scan, packets: scan.packets + count as i32 }, Run { at: at, position: position, packets: packets }));
+  Ok((Scan { ...scan, packets: scan.packets + count as i32 }, Run { at: at, position: position, packets: packets }))
 }
 
 function target(targets: [Target], track: u32): i32 {
@@ -265,7 +265,7 @@ function target(targets: [Target], track: u32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function end(packets: [tables.Packet]): i64 {
@@ -273,7 +273,7 @@ function end(packets: [tables.Packet]): i64 {
     return 0i64;
   }
   let last = packets[packets.len() - 1];
-  return last.position + last.duration as i64;
+  last.position + last.duration as i64
 }
 
 // Append the runs of one track fragment and return where its data ends.
@@ -303,7 +303,7 @@ function track_fragment(input: [u8], moof: Fragment, traf: boxes.Box, previous: 
     let value = targets[number];
     targets = targets.with(number, Target { ...value, packets: run.packets });
   }
-  return Ok((scan, targets, run.at));
+  Ok((scan, targets, run.at))
 }
 
 // Append the packets of every `moof` box, in file order, to the matching targets.
@@ -328,6 +328,6 @@ pub function append(input: [u8], moofs: [Fragment], defaults: [Defaults], own ta
       }
     }
   }
-  return Ok((scan, targets));
+  Ok((scan, targets))
 }
 ```

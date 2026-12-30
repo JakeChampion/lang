@@ -196,14 +196,14 @@ function u8_at(b: [u8], at: i32): i32 {
   if at < 0 || at >= b.len() {
     return 0;
   }
-  return b[at] as i32;
+  b[at] as i32
 }
 
 function u16_at(b: [u8], at: i32): i32 {
   if at >= 0 && at < b.len() - 1 {
     return b[at] as i32 << 8 | b[at + 1] as i32;
   }
-  return u8_at(b, at) << 8 | u8_at(b, at + 1);
+  u8_at(b, at) << 8 | u8_at(b, at + 1)
 }
 
 function i16_at(b: [u8], at: i32): i32 {
@@ -211,24 +211,24 @@ function i16_at(b: [u8], at: i32): i32 {
   if v >= 32768 {
     return v - 65536;
   }
-  return v;
+  v
 }
 
 function u32_at(b: [u8], at: i32): i32 {
-  return u16_at(b, at) << 16 | u16_at(b, at + 2);
+  u16_at(b, at) << 16 | u16_at(b, at + 2)
 }
 
 // The offset of the table `tag` of the font whose table directory is at
 // `base`, or -1.
 function table(b: [u8], base: i32, tag: string): i32 {
   let r = table_record(b, base, tag);
-  return if r < 0 { -1 } else { u32_at(b, r + 8) };
+  if r < 0 { -1 } else { u32_at(b, r + 8) }
 }
 
 // The offset of the end of the table `tag`, or -1.
 function table_end(b: [u8], base: i32, tag: string): i32 {
   let r = table_record(b, base, tag);
-  return if r < 0 { -1 } else { u32_at(b, r + 8) + u32_at(b, r + 12) };
+  if r < 0 { -1 } else { u32_at(b, r + 8) + u32_at(b, r + 12) }
 }
 
 // The offset of the record of the table `tag` in the table directory at
@@ -241,19 +241,19 @@ function table_record(b: [u8], base: i32, tag: string): i32 {
       return r;
     }
   }
-  return -1;
+  -1
 }
 
 // The font in `data`, or None when it is not a font with outlines or with
 // color bitmaps. For a collection, it is the first font.
 pub function parse(data: u8[]): Option[Font] {
-  return parse_index(data, 0);
+  parse_index(data, 0)
 }
 
 // The font number `index` of the collection in `data`, from 0. A file that
 // is not a collection holds the font 0 alone. The font keeps `data`.
 pub function parse_index(data: u8[], index: i32): Option[Font] {
-  return parsed(data, index, false);
+  parsed(data, index, false)
 }
 
 // The font program in `data`: a font that a document holds for its own
@@ -261,7 +261,7 @@ pub function parse_index(data: u8[], index: i32): Option[Font] {
 // Unicode character map and no `cmap` table. `glyph` then gives 0, and the
 // caller finds a glyph with `glyph_in` or has its number.
 pub function parse_program(data: u8[]): Option[Font] {
-  return parsed(data, 0, true);
+  parsed(data, 0, true)
 }
 
 // The offset of the table directory of the font `index` in `b`, or -1
@@ -271,7 +271,7 @@ function directory(b: [u8], index: i32): i32 {
   if base < 0 || b.len() < base + 12 || !known_version(u32_at(b, base)) {
     return -1;
   }
-  return base;
+  base
 }
 
 // The CFF or CFF2 table of the font at `base`, which has `glyphs` glyphs.
@@ -280,13 +280,13 @@ function cff_table(b: [u8], base: i32, glyphs: i32): Cff {
   if cff.charstrings < 0 {
     return cff2_of(b, table(b, base, "CFF2"), glyphs);
   }
-  return cff;
+  cff
 }
 
 // Whether a font has glyphs that the module can draw: outlines in a CFF
 // table or in `glyf`, or color bitmaps.
 function drawn(cff: Cff, glyf: bool, bitmaps: bool): bool {
-  return cff.charstrings >= 0 || glyf || bitmaps;
+  cff.charstrings >= 0 || glyf || bitmaps
 }
 
 // The font `index` in `data`. A `program` needs no Unicode character map.
@@ -312,7 +312,7 @@ function parsed(data: u8[], index: i32, program: bool): Option[Font] {
     return None;
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
-  return Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+  Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 })
 }
 
 // The offset of the table directory of the font `index` of a collection,
@@ -324,13 +324,13 @@ function font_base(b: [u8], index: i32): i32 {
   if index < 0 || index >= u32_at(b, 8) {
     return -1;
   }
-  return u32_at(b, 12 + 4 * index);
+  u32_at(b, 12 + 4 * index)
 }
 
 // The versions of a TrueType font, of an Apple TrueType font, "true", and
 // of an OpenType font with CFF outlines.
 function known_version(v: i32): bool {
-  return v == 65536 || v == 1953658213 || v == OTTO;
+  v == 65536 || v == 1953658213 || v == OTTO
 }
 
 // The first four bytes of a collection file, "ttcf", and of an OpenType
@@ -349,7 +349,7 @@ function tables(b: [u8], base: i32, tags: string[]): Option[i32[]] {
     }
     out = out.append(at);
   }
-  return Some(out);
+  Some(out)
 }
 
 // The Unicode subtable of the character map: format 12 for all of Unicode,
@@ -373,7 +373,7 @@ function cmap_subtable(b: [u8], cmap: i32): (i32, i32) {
       best_format = 4;
     }
   }
-  return (best, best_format);
+  (best, best_format)
 }
 
 // The glyph of the code point `cp`, or 0, the glyph of a missing character.
@@ -388,7 +388,7 @@ pub function (f: Font) glyph(cp: i32): i32 {
   if f.cmap_format != 4 || cp > 65535 {
     return 0;
   }
-  return segments_glyph(f.data, f.cmap, cp);
+  segments_glyph(f.data, f.cmap, cp)
 }
 
 // The offset of the subtable of the character map for `platform` and
@@ -404,12 +404,12 @@ function map_of(f: Font, platform: i32, encoding: i32): i32 {
       return f.maps + u32_at(b, r + 4);
     }
   }
-  return -1;
+  -1
 }
 
 // Whether the font has a character map for `platform` and `encoding`.
 pub function (f: Font) has_map(platform: i32, encoding: i32): bool {
-  return map_of(f, platform, encoding) >= 0;
+  map_of(f, platform, encoding) >= 0
 }
 
 // The glyph of the code `code` in the character map for `platform` and
@@ -422,7 +422,7 @@ pub function (f: Font) glyph_in(platform: i32, encoding: i32, code: i32): i32 {
     return 0;
   }
   let g = mapped_glyph(f.data, at, code);
-  return if g < f.glyphs { g } else { 0 };
+  if g < f.glyphs { g } else { 0 }
 }
 
 // The glyph of the code `code` in the subtable at `at` of a character
@@ -439,7 +439,7 @@ function mapped_glyph(b: u8[], at: i32, code: i32): i32 {
     let k = code - u16_at(b, at + 6);
     return if k >= 0 && k < u16_at(b, at + 8) { u16_at(b, at + 10 + 2 * k) } else { 0 };
   }
-  return 0;
+  0
 }
 
 // The names of the glyphs of the standard Macintosh order, which the
@@ -463,7 +463,7 @@ function post_strings(b: u8[], at: i32, end: i32): string[] {
     out = out.append(utf8.from_bytes_lossy(b[p + 1:p + 1 + n]));
     p += 1 + n;
   }
-  return out;
+  out
 }
 
 // The place of the name of the glyph `g` for a `post` table at `post` of
@@ -477,7 +477,7 @@ function post_place(b: [u8], post: i32, version: i32, g: i32): i32 {
     let d = u8_at(b, post + 34 + g);
     return g + (if d >= 128 { d - 256 } else { d });
   }
-  return g;
+  g
 }
 
 function post_name(strings: [string], place: i32): string {
@@ -485,7 +485,7 @@ function post_name(strings: [string], place: i32): string {
     return MAC_GLYPHS[place];
   }
   let k = place - MAC_GLYPHS.len();
-  return if k >= 0 && k < strings.len() { strings[k] } else { "" };
+  if k >= 0 && k < strings.len() { strings[k] } else { "" }
 }
 
 // The count of the glyphs with a name in a `post` table of the version
@@ -499,7 +499,7 @@ function post_count(b: [u8], at: i32, version: i32, room: i32): i32 {
   if version == POST_2_5 {
     return u16_at(b, at).min(room);
   }
-  return if version == POST_1 { MAC_GLYPHS.len() } else { 0 };
+  if version == POST_1 { MAC_GLYPHS.len() } else { 0 }
 }
 
 // The name of each glyph of the font in its `post` table, or "" for a
@@ -520,7 +520,7 @@ pub function (f: Font) glyph_names(): string[] {
   for g in 0..count.min(f.glyphs) {
     out = out.append(post_name(strings, post_place(b, f.post, version, g)));
   }
-  return out;
+  out
 }
 
 // The most code points in the table of `with_character_table`: those of the
@@ -538,7 +538,7 @@ pub function (f: Font) with_character_table(): Font {
   if f.cmap_format == 12 {
     return Font { ...f, mapped: groups_table(b, f.cmap) };
   }
-  return Font { ...f, mapped: segments_table(b, f.cmap) };
+  Font { ...f, mapped: segments_table(b, f.cmap) }
 }
 
 // The glyph of each code point below MAX_MAPPED in the groups of a format
@@ -566,14 +566,14 @@ function groups_table(b: u8[], t: i32): u16[] {
       out = out.with(cp, (u32_at(b, g + 8) + cp - from) as u16);
     }
   }
-  return out;
+  out
 }
 
 // Whether the table can hold the group of the code points `from` to `to`,
 // whose first glyph is `first`.
 function group_fits(from: i32, to: i32, first: i32): bool {
   let most = first + to.min(MAX_MAPPED - 1) - from;
-  return from >= 0 && from <= to && first >= 0 && (from >= MAX_MAPPED || most <= 65535);
+  from >= 0 && from <= to && first >= 0 && (from >= MAX_MAPPED || most <= 65535)
 }
 
 // The glyph of each code point of the segments of a format 4 cmap subtable
@@ -596,7 +596,7 @@ function segments_table(b: u8[], t: i32): u16[] {
       out = out.with(cp, segment_glyph(b, starts, segs, k, cp) as u16);
     }
   }
-  return out;
+  out
 }
 
 // The glyph of `cp` in the groups of a format 12 cmap subtable at `t`. The
@@ -616,7 +616,7 @@ function groups_glyph(b: u8[], t: i32, cp: i32): i32 {
       return u32_at(b, g + 8) + cp - u32_at(b, g);
     }
   }
-  return 0;
+  0
 }
 
 // The glyph of `cp` in the segments of a format 4 cmap subtable at `t`.
@@ -637,7 +637,7 @@ function segments_glyph(b: u8[], t: i32, cp: i32): i32 {
   if lo >= segs {
     return 0;
   }
-  return segment_glyph(b, starts, segs, lo, cp);
+  segment_glyph(b, starts, segs, lo, cp)
 }
 
 // The glyph of `cp` in the segment `k` of the `segs` segments whose first
@@ -658,7 +658,7 @@ function segment_glyph(b: u8[], starts: i32, segs: i32, k: i32, cp: i32): i32 {
   if g == 0 {
     return 0;
   }
-  return g + delta & 65535;
+  g + delta & 65535
 }
 
 // The advance of glyph `g` in font units.
@@ -674,7 +674,7 @@ pub function (f: Font) advance(g: i32): i32 {
   if f.coords.len() == 0 {
     return base;
   }
-  return base + (advance_delta(f, g) + 0.5).floor() as i32;
+  base + (advance_delta(f, g) + 0.5).floor() as i32
 }
 ```
 
@@ -716,7 +716,7 @@ function kern_subtables(b: [u8], gpos: i32): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The indices of the lookups of each "kern" feature, each once, in a list
@@ -746,7 +746,7 @@ function kern_lookups(b: [u8], features: i32, count: i32): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The index of glyph `g` in a coverage table, or -1.
@@ -778,7 +778,7 @@ function coverage(b: [u8], at: i32, g: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 // The class of glyph `g` in a class definition table.
@@ -804,13 +804,13 @@ function class_of(b: [u8], at: i32, g: i32): i32 {
       return u16_at(b, r + 4);
     }
   }
-  return 0;
+  0
 }
 
 // The bytes of a value record of `format`: two for each bit.
 @inline
 function value_size(format: i32): i32 {
-  return 2 * (format & 0xFF).count_ones();
+  2 * (format & 0xFF).count_ones()
 }
 
 // The field `bit` of the value record of `format` at `at`, or 0. The
@@ -820,7 +820,7 @@ function value_field(b: [u8], at: i32, format: i32, bit: i32): i32 {
   if (format & bit) == 0 {
     return 0;
   }
-  return i16_at(b, at + value_size(format & bit - 1));
+  i16_at(b, at + value_size(format & bit - 1))
 }
 
 // The offset of the first value record of the pair of `g1` and `g2` in the
@@ -846,14 +846,14 @@ function pair_record(b: [u8], st: i32, cov: i32, g1: i32, g2: i32, size: i32): i
     lo = if second < g2 { mid + 1 } else { lo };
     hi = if second < g2 { hi } else { mid - 1 };
   }
-  return -1;
+  -1
 }
 
 // The offset of the first value record of the classes `c1` and `c2` in the
 // pair adjustment subtable by class at `st`, or -1.
 function class_record(b: [u8], st: i32, c1: i32, c2: i32, size: i32): i32 {
   let n2 = u16_at(b, st + 14);
-  return if c1 < u16_at(b, st + 12) && c2 < n2 { st + 16 + (c1 * n2 + c2) * size } else { -1 };
+  if c1 < u16_at(b, st + 12) && c2 < n2 { st + 16 + (c1 * n2 + c2) * size } else { -1 }
 }
 
 // The kerning between glyphs `a` and `b`, in font units.
@@ -868,7 +868,7 @@ pub function (f: Font) kerning(a: i32, g2: i32): i32 {
       return k;
     }
   }
-  return 0;
+  0
 }
 ```
 
@@ -956,11 +956,11 @@ const EACH_GLYPH: Digest = Digest { a: 0xffffffffffffffffu64, b: 0xfffffffffffff
 
 @inline
 function in_digest(d: Digest, g: i32): bool {
-  return (d.a >> (g & 63) as u64 & d.b >> (g >> 4 & 63) as u64 & d.c >> (g >> 9 & 63) as u64 & 1u64) != 0u64;
+  (d.a >> (g & 63) as u64 & d.b >> (g >> 4 & 63) as u64 & d.c >> (g >> 9 & 63) as u64 & 1u64) != 0u64
 }
 
 function with_glyph(d: Digest, g: i32): Digest {
-  return Digest { a: d.a | 1u64 << (g & 63) as u64, b: d.b | 1u64 << (g >> 4 & 63) as u64, c: d.c | 1u64 << (g >> 9 & 63) as u64 };
+  Digest { a: d.a | 1u64 << (g & 63) as u64, b: d.b | 1u64 << (g >> 4 & 63) as u64, c: d.c | 1u64 << (g >> 9 & 63) as u64 }
 }
 
 // Where `dense` of a lookup has the values of the glyphs of a table: the
@@ -1009,7 +1009,7 @@ const MIN_LIMIT: i32 = 16384;
 const SUBTABLES_PER_ATTEMPT: i32 = 64;
 
 function tag_is(b: [u8], at: i32, tag: string): bool {
-  return tag.len() == 4 && u8_at(b, at) == tag[0] as i32 && u8_at(b, at + 1) == tag[1] as i32 && u8_at(b, at + 2) == tag[2] as i32 && u8_at(b, at + 3) == tag[3] as i32;
+  tag.len() == 4 && u8_at(b, at) == tag[0] as i32 && u8_at(b, at + 1) == tag[1] as i32 && u8_at(b, at + 2) == tag[2] as i32 && u8_at(b, at + 3) == tag[3] as i32
 }
 
 // The default language system of the script `script` in the script list
@@ -1026,7 +1026,7 @@ function lang_sys(b: [u8], scripts: i32, script: string): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 // A run of the glyphs `glyphs`, with the clusters `clusters` and the masks
@@ -1035,19 +1035,19 @@ pub function run_of(glyphs: i32[], clusters: i32[], masks: i32[]): Run {
   let none: i32[] = [];
   let zeros = __alloc_i32(glyphs.len());
   let n = glyphs.len().min(MAX_GLYPHS);
-  return Run { glyphs: glyphs, clusters: clusters, masks: masks, ligs: zeros, props: zeros, vars: zeros, serial: 0, pos: Positions { advances: none, dx: none, dy: none, chain: none, attach: none, rtl: false }, max_len: (n * LEN_FACTOR).max(MIN_LIMIT).min(MAX_GLYPHS), ops: (n * OPS_FACTOR).max(MIN_LIMIT) };
+  Run { glyphs: glyphs, clusters: clusters, masks: masks, ligs: zeros, props: zeros, vars: zeros, serial: 0, pos: Positions { advances: none, dx: none, dy: none, chain: none, attach: none, rtl: false }, max_len: (n * LEN_FACTOR).max(MIN_LIMIT).min(MAX_GLYPHS), ops: (n * OPS_FACTOR).max(MIN_LIMIT) }
 }
 
 // The GSUB lookups of the feature `feature` for the script `script`, in
 // the order of their indices, each one time.
 pub function (f: Font) feature_lookups(script: string, feature: string): i32[] {
-  return layout_lookups(f.data, f.gsub, script, feature);
+  layout_lookups(f.data, f.gsub, script, feature)
 }
 
 // The GPOS lookups of the feature `feature` for the script `script`, as
 // `feature_lookups` gives those of GSUB.
 pub function (f: Font) position_lookups(script: string, feature: string): i32[] {
-  return layout_lookups(f.data, f.gpos, script, feature);
+  layout_lookups(f.data, f.gpos, script, feature)
 }
 
 // Whether the GSUB table, or the GPOS table with `gpos`, has the script
@@ -1064,19 +1064,19 @@ pub function (f: Font) has_script(script: string, gpos: bool): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Whether the GSUB or the GPOS table has the feature `feature` for the
 // script `script`, with lookups or without.
 pub function (f: Font) has_feature(script: string, feature: string): bool {
-  return feature_tables(f.data, f.gsub, script, feature).len() > 0 || feature_tables(f.data, f.gpos, script, feature).len() > 0;
+  feature_tables(f.data, f.gsub, script, feature).len() > 0 || feature_tables(f.data, f.gpos, script, feature).len() > 0
 }
 
 // Whether the GPOS table has the feature `feature` for the script
 // `script`, with lookups or without.
 pub function (f: Font) has_position_feature(script: string, feature: string): bool {
-  return feature_tables(f.data, f.gpos, script, feature).len() > 0;
+  feature_tables(f.data, f.gpos, script, feature).len() > 0
 }
 
 // The lookups of the feature `feature` for the script `script` in the GSUB
@@ -1094,7 +1094,7 @@ function layout_lookups(b: [u8], t: i32, script: string, feature: string): i32[]
       out = out.append(li);
     }
   }
-  return out;
+  out
 }
 
 // The offsets of the feature tables of `feature` for the script `script` in
@@ -1121,7 +1121,7 @@ function feature_tables(b: [u8], t: i32, script: string, feature: string): i32[]
       }
     }
   }
-  return out;
+  out
 }
 
 // Whether a GSUB lookup of the feature `feature` for the script `script`
@@ -1129,13 +1129,13 @@ function feature_tables(b: [u8], t: i32, script: string, feature: string): i32[]
 // `zero_context` a chain context with glyphs before or after its input does
 // not apply.
 pub function (f: Font) would_substitute(script: string, feature: string, gs: i32[], zero_context: bool): bool {
-  return would_substitute_lookups(f.prepared_substitutions(script, feature), gs, zero_context);
+  would_substitute_lookups(f.prepared_substitutions(script, feature), gs, zero_context)
 }
 
 // A prepared lookup for each GSUB lookup of the feature `feature` for the
 // script `script`.
 pub function (f: Font) prepared_substitutions(script: string, feature: string): PreparedLookup[] {
-  return f.prepare_lookups(f.feature_lookups(script, feature), false);
+  f.prepare_lookups(f.feature_lookups(script, feature), false)
 }
 
 // Whether one of the prepared GSUB lookups `ps` applies to the glyphs `gs`,
@@ -1157,7 +1157,7 @@ pub function would_substitute_lookups(ps: PreparedLookup[], gs: i32[], zero_cont
       }
     }
   }
-  return false;
+  false
 }
 
 // Whether the GSUB subtable `sub` of `l` applies to the glyphs `gs`.
@@ -1173,7 +1173,7 @@ function would_apply(b: [u8], l: Lookup, sub: Subtable, gs: i32[], zero_context:
   if kind == 4 {
     return ligature_would_apply(b, st, cov, gs);
   }
-  return gs.len() == 1 && kind >= 1 && kind <= 8;
+  gs.len() == 1 && kind >= 1 && kind <= 8
 }
 
 // Whether a ligature of the set `cov` of the subtable `st` has the parts
@@ -1189,7 +1189,7 @@ function ligature_would_apply(b: [u8], st: i32, cov: i32, gs: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Whether a rule of the context subtable `st` has the input `gs`.
@@ -1208,7 +1208,7 @@ function context_would_apply(b: [u8], st: i32, kind: i32, cov: i32, gs: i32[], z
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Whether the glyphs of `gs` from `from` are the values of `s`.
@@ -1218,7 +1218,7 @@ function seq_matches(b: [u8], s: Seq, gs: i32[], from: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The lookup `li` of the GSUB or GPOS table at `t`.
@@ -1232,7 +1232,7 @@ function lookup_of(f: Font, t: i32, gpos: bool, li: i32): Lookup {
   let n = u16_at(b, lk + 4);
   let flag = u16_at(b, lk + 2);
   let set = if (flag & 16) != 0 { mark_set(f, u16_at(b, lk + 6 + 2 * n)) } else { -1 };
-  return Lookup { kind: u16_at(b, lk), flag: flag, at: lk, count: n, set: set, table: t, gpos: gpos, subs: [], dense: [], seconds: EACH_GLYPH, products: EACH_GLYPH, marks: NOT_DENSE, only: 0, starts: [] };
+  Lookup { kind: u16_at(b, lk), flag: flag, at: lk, count: n, set: set, table: t, gpos: gpos, subs: [], dense: [], seconds: EACH_GLYPH, products: EACH_GLYPH, marks: NOT_DENSE, only: 0, starts: [] }
 }
 
 // The offset and the type of subtable `i` of `l`. An extension subtable,
@@ -1242,30 +1242,30 @@ function subtable(b: [u8], l: Lookup, i: i32): (i32, i32) {
   if l.kind == (if l.gpos { 9 } else { 7 }) {
     return (st + u32_at(b, st + 4), u16_at(b, st + 2));
   }
-  return (st, l.kind);
+  (st, l.kind)
 }
 
 // The GDEF class of glyph `g`: 1 base, 2 ligature, 3 mark, 4 component,
 // or 0 when the font gives no class.
 pub function (f: Font) glyph_class(g: i32): i32 {
-  return gdef_class(f, 4, g);
+  gdef_class(f, 4, g)
 }
 
 // The class of `g` in the class definition at the offset `field` of GDEF.
 function gdef_class(f: Font, field: i32, g: i32): i32 {
   let at = gdef_offset(f, field);
-  return if at == 0 { 0 } else { class_of(f.data, f.gdef + at, g) };
+  if at == 0 { 0 } else { class_of(f.data, f.gdef + at, g) }
 }
 
 function gdef_offset(f: Font, field: i32): i32 {
-  return if f.gdef < 0 { 0 } else { u16_at(f.data, f.gdef + field) };
+  if f.gdef < 0 { 0 } else { u16_at(f.data, f.gdef + field) }
 }
 
 // The offset of the mark glyph sets of GDEF, or -1.
 function mark_sets(f: Font): i32 {
   let b = f.data;
   let at = if f.gdef < 0 || u32_at(b, f.gdef) < 65538 { 0 } else { u16_at(b, f.gdef + 12) };
-  return if at == 0 { -1 } else { f.gdef + at };
+  if at == 0 { -1 } else { f.gdef + at }
 }
 
 // The offset of the coverage of the mark glyph set `set` of GDEF, or -1. A
@@ -1275,12 +1275,12 @@ function mark_set(f: Font, set: i32): i32 {
   if sets < 0 || set >= u16_at(f.data, sets + 2) {
     return -1;
   }
-  return sets + u32_at(f.data, sets + 4 + 4 * set);
+  sets + u32_at(f.data, sets + 4 + 4 * set)
 }
 
 // Whether the GDEF table gives the glyph classes.
 pub function (f: Font) has_glyph_classes(): bool {
-  return gdef_offset(f, 4) != 0;
+  gdef_offset(f, 4) != 0
 }
 
 // The class of the glyph at `i` of `r`, as `glyph_class` gives it. A font
@@ -1292,7 +1292,7 @@ pub function (f: Font) class_at(r: Run, i: i32): i32 {
     return f.classes[g] as i32;
   }
   let at = gdef_offset(f, 4);
-  return if at == 0 { r.props[i] >> CLASS_SHIFT & 3 } else { class_of(f.data, f.gdef + at, g) };
+  if at == 0 { r.props[i] >> CLASS_SHIFT & 3 } else { class_of(f.data, f.gdef + at, g) }
 }
 
 // `f` with the class of each glyph as `glyph_class` gives it in a table of
@@ -1308,22 +1308,22 @@ pub function (f: Font) with_glyph_classes(): Font {
   for g in 0..out.len() {
     out = out.with(g, class_of(f.data, f.gdef + at, g).min(255) as u8);
   }
-  return Font { ...f, classes: out };
+  Font { ...f, classes: out }
 }
 
 // The properties `p` with the class `c`.
 function with_class(p: i32, c: i32): i32 {
-  return p & ~(3 << CLASS_SHIFT) | c << CLASS_SHIFT;
+  p & ~(3 << CLASS_SHIFT) | c << CLASS_SHIFT
 }
 
 // The right-to-left flag alone does not filter any glyph class.
 function filters_classes(l: Lookup): bool {
-  return (l.flag & ~1) != 0 || l.set >= 0;
+  (l.flag & ~1) != 0 || l.set >= 0
 }
 
 // Whether the flags of `l` make it skip the glyph at `i` of `r`.
 function skipped(f: Font, l: Lookup, r: Run, i: i32): bool {
-  return filters_classes(l) && skipped_class(f, l, r, i);
+  filters_classes(l) && skipped_class(f, l, r, i)
 }
 
 // `skipped_class`, with no call for a glyph that the class table of the font
@@ -1335,7 +1335,7 @@ function skips(f: Font, l: Lookup, r: Run, i: i32): bool {
   if g >= 0 && g < f.classes.len() && f.classes[g] < 3u8 {
     return (l.flag & f.classes[g] as i32 << 1) != 0;
   }
-  return skipped_class(f, l, r, i);
+  skipped_class(f, l, r, i)
 }
 
 function skipped_class(f: Font, l: Lookup, r: Run, i: i32): bool {
@@ -1357,25 +1357,25 @@ function skipped_class(f: Font, l: Lookup, r: Run, i: i32): bool {
     return coverage(f.data, l.set, g) < 0;
   }
   let kind = l.flag >> 8;
-  return kind != 0 && gdef_class(f, 10, g) != kind;
+  kind != 0 && gdef_class(f, 10, g) != kind
 }
 
 // The matcher of the input of `l` from the glyph at `i`, with the mask
 // and the flags of `a`.
 function input_matcher(r: Run, l: Lookup, a: Apply, i: i32): Matcher {
-  return Matcher { mask: a.mask, syllable: syllable_at(r, l, a, i), zwnj: l.gpos, zwj: (a.opts & MANUAL_ZWJ) == 0 };
+  Matcher { mask: a.mask, syllable: syllable_at(r, l, a, i), zwnj: l.gpos, zwj: (a.opts & MANUAL_ZWJ) == 0 }
 }
 
 // The matcher of the glyphs before or after the input of `l` at `i`. They
 // stay in the syllable of `i` only with `same_syllable`.
 function context_matcher(r: Run, l: Lookup, a: Apply, i: i32, same_syllable: bool): Matcher {
   let syllable = if same_syllable { syllable_at(r, l, a, i) } else { 0 };
-  return Matcher { mask: -1, syllable: syllable, zwnj: l.gpos || (a.opts & MANUAL_ZWNJ) == 0, zwj: true };
+  Matcher { mask: -1, syllable: syllable, zwnj: l.gpos || (a.opts & MANUAL_ZWNJ) == 0, zwj: true }
 }
 
 // The syllable that a GSUB lookup with PER_SYLLABLE keeps to at `i`, or 0.
 function syllable_at(r: Run, l: Lookup, a: Apply, i: i32): i32 {
-  return if !l.gpos && (a.opts & PER_SYLLABLE) != 0 { r.props[i] >> SYLLABLE_SHIFT } else { 0 };
+  if !l.gpos && (a.opts & PER_SYLLABLE) != 0 { r.props[i] >> SYLLABLE_SHIFT } else { 0 }
 }
 
 // The index of the glyph after `i` in the direction `step` that `m` takes,
@@ -1390,7 +1390,7 @@ function next_match(f: Font, r: Run, l: Lookup, m: Matcher, i: i32, step: i32, s
     }
     j += step;
   }
-  return -1;
+  -1
 }
 
 // What `m` makes of the glyph at `j`, as `next_match` asks it: 1 when the
@@ -1406,32 +1406,32 @@ function match_at(f: Font, r: Run, l: Lookup, m: Matcher, j: i32, s: Seq, k: i32
   if counts && (if k < 0 { !maybe } else { seq_has(f.data, s, k, r.glyphs[j]) }) {
     return 1;
   }
-  return if maybe { 0 } else { -1 };
+  if maybe { 0 } else { -1 }
 }
 
 // Whether a glyph with the properties `p` is default ignorable. As in
 // HarfBuzz, a glyph that a GSUB lookup substituted is not.
 pub function is_ignorable(p: i32): bool {
-  return (p & IGNORABLE) != 0 && (p & SUBSTITUTED) == 0;
+  (p & IGNORABLE) != 0 && (p & SUBSTITUTED) == 0
 }
 
 // Whether a glyph with the properties `p` is a default ignorable glyph that
 // the search can skip.
 function may_skip(p: i32, m: Matcher, gpos: bool): bool {
-  return is_ignorable(p) && (m.zwnj || (p & ZWNJ) == 0) && (m.zwj || (p & ZWJ) == 0) && (gpos || (p & HIDDEN) == 0);
+  is_ignorable(p) && (m.zwnj || (p & ZWNJ) == 0) && (m.zwj || (p & ZWJ) == 0) && (gpos || (p & HIDDEN) == 0)
 }
 
 // The index of the glyph after `i` in the direction `step` that `m` takes
 // with any value, or -1.
 function next_any(f: Font, r: Run, l: Lookup, m: Matcher, i: i32, step: i32): i32 {
-  return next_match(f, r, l, m, i, step, Seq { kind: 0, table: 0, at: 0, n: 0 }, -1);
+  next_match(f, r, l, m, i, step, Seq { kind: 0, table: 0, at: 0, n: 0 }, -1)
 }
 
 // The index after `i` when no matcher of `l` can skip that glyph, else -1.
 @inline
 function plain_next(r: Run, l: Lookup, i: i32): i32 {
   let j = i + 1;
-  return if j < r.glyphs.len() && !filters_classes(l) && (r.props[j] & IGNORABLE) == 0 { j } else { -1 };
+  if j < r.glyphs.len() && !filters_classes(l) && (r.props[j] & IGNORABLE) == 0 { j } else { -1 }
 }
 
 function seq_has(b: [u8], s: Seq, k: i32, g: i32): bool {
@@ -1442,7 +1442,7 @@ function seq_has(b: [u8], s: Seq, k: i32, g: i32): bool {
   if s.kind == 1 {
     return class_of(b, s.table, g) == v;
   }
-  return coverage(b, s.table + v, g) >= 0;
+  coverage(b, s.table + v, g) >= 0
 }
 
 // The position of the last input glyph when the input matches `s` from the
@@ -1464,7 +1464,7 @@ function input_end(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq): i32 {
     }
     base = b;
   }
-  return j;
+  j
 }
 
 // The positions of the input glyphs of an input that `input_end` matched.
@@ -1476,7 +1476,7 @@ function input_positions(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq): 
     j = next_match(f, r, l, m, j, 1, s, k);
     out = out.append(j);
   }
-  return out;
+  out
 }
 
 // Whether the glyph at `j` can be in one input with the glyph at `i`, as
@@ -1495,7 +1495,7 @@ function same_ligature(f: Font, r: Run, l: Lookup, i: i32, j: i32, base0: i32): 
     return (true, base0);
   }
   let base = if base0 == 0 { ligature_base(f, r, l, i, first_id) } else { base0 };
-  return (base == 2, base);
+  (base == 2, base)
 }
 
 // 2 when a glyph before `i` that is the base of the ligature `id` is
@@ -1508,7 +1508,7 @@ function ligature_base(f: Font, r: Run, l: Lookup, i: i32, id: i32): i32 {
       return if skipped(f, l, r, k) { 2 } else { 1 };
     }
   }
-  return 1;
+  1
 }
 
 // Whether the glyphs from `i` in the direction `step` match `s`. With
@@ -1522,7 +1522,7 @@ function matched_context(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq, s
       return false;
     }
   }
-  return true;
+  true
 }
 
 // `l` applied to the glyph at `i` of `r`, and the index of the glyph to
@@ -1559,14 +1559,14 @@ function applied(f: Font, own r: Run, l: Lookup, i: i32, a: Apply, budget: i32, 
     }
     r = next;
   }
-  return (r, -1, budget - l.count / SUBTABLES_PER_ATTEMPT);
+  (r, -1, budget - l.count / SUBTABLES_PER_ATTEMPT)
 }
 
 // The type of a context subtable as GSUB numbers it, 5 or 6, or 0 for a
 // subtable that is not a context. In GPOS a context has the type 7 or 8.
 function context_kind(l: Lookup, kind: i32): i32 {
   let k = if l.gpos { kind - 2 } else { kind };
-  return if k == 5 || k == 6 { k } else { 0 };
+  if k == 5 || k == 6 { k } else { 0 }
 }
 
 // Format 3 stores one coverage per input glyph. In a chaining context the
@@ -1580,14 +1580,14 @@ function first_coverage_table(b: [u8], st: i32, kind: i32): Option[i32] {
     let first = if kind == 5 { st + 6 } else { count_at + 2 };
     return Some(st + u16_at(b, first));
   }
-  return Some(st + u16_at(b, st + 2));
+  Some(st + u16_at(b, st + 2))
 }
 
 function first_coverage(b: [u8], st: i32, kind: i32, g: i32): i32 {
   let Some(table) = first_coverage_table(b, st, kind) else {
     return -1;
   };
-  return coverage(b, table, g);
+  coverage(b, table, g)
 }
 
 // `r` after the subtable `st` of type 1 to 4 at the glyph at `i`, and the
@@ -1611,7 +1611,7 @@ function substituted(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i3
   // A ligature that splits into more glyphs gives bases, as in HarfBuzz.
   let split = to.len() > 1 && f.class_at(r, i) == 2;
   let from = if split { Run { ...r, props: r.props.with(i, with_class(r.props[i], 1)) } } else { r };
-  return (replaced(from, i, to, to.len() > 1), i + to.len());
+  (replaced(from, i, to, to.len() > 1), i + to.len())
 }
 
 // What the subtable `st` of type 1 to 4 gives at the glyph at `i`, whose
@@ -1644,7 +1644,7 @@ function substitution(f: Font, r: Run, l: Lookup, st: i32, kind: i32, cov: i32, 
   if kind == 4 {
     return ligature_parts(f, r, l, at, i, a);
   }
-  return if u16_at(b, at) > 0 { ([u16_at(b, at + 2)], 1) } else { (none, 0) };
+  if u16_at(b, at) > 0 { ([u16_at(b, at + 2)], 1) } else { (none, 0) }
 }
 
 // The values of 16 bits after their count at `at`.
@@ -1653,7 +1653,7 @@ function values(b: [u8], at: i32): i32[] {
   for k in 0..u16_at(b, at) {
     out = out.append(u16_at(b, at + 2 + 2 * k));
   }
-  return out;
+  out
 }
 
 // The positions of the parts of the first ligature of the set at `at`
@@ -1672,7 +1672,7 @@ function ligature_parts(f: Font, r: Run, l: Lookup, at: i32, i: i32, a: Apply): 
     }
   }
   let none: i32[] = [];
-  return (none, 0);
+  (none, 0)
 }
 
 // `r` with the glyph at `i` replaced with `to`. The new glyphs take the
@@ -1686,12 +1686,12 @@ function replaced(own r: Run, i: i32, to: i32[], multiplied: bool): Run {
   for k in 0..to.len() {
     run = Run { ...run, glyphs: run.glyphs.with(i + k, to[k]), props: run.props.with(i + k, prop), ligs: if parts { run.ligs.with(i + k, k & 15) } else { run.ligs } };
   }
-  return run;
+  run
 }
 
 // `r` with `n` copies of the glyph at `i` in its place.
 function resized(own r: Run, i: i32, n: i32): Run {
-  return Run { ...r, glyphs: with_copies(r.glyphs, i, n), clusters: with_copies(r.clusters, i, n), masks: with_copies(r.masks, i, n), ligs: with_copies(r.ligs, i, n), props: with_copies(r.props, i, n), vars: with_copies(r.vars, i, n) };
+  Run { ...r, glyphs: with_copies(r.glyphs, i, n), clusters: with_copies(r.clusters, i, n), masks: with_copies(r.masks, i, n), ligs: with_copies(r.ligs, i, n), props: with_copies(r.props, i, n), vars: with_copies(r.vars, i, n) }
 }
 
 // `xs` with `n` copies of the number at `i` in its place.
@@ -1715,33 +1715,33 @@ function with_copies(own xs: i32[], i: i32, n: i32): i32[] {
   for m in 0..n {
     xs = xs.with(i + m, x);
   }
-  return xs;
+  xs
 }
 
 // The ligature id, the part and the count of parts of the ligature value
 // `p` of a glyph, as HarfBuzz reads them. A glyph that is not a ligature
 // has one part.
 pub function lig_id(p: i32): i32 {
-  return p >> 5;
+  p >> 5
 }
 
 // The component of a ligature that a glyph with the ligature value `p` is
 // on, from 1, or 0.
 pub function lig_part(p: i32): i32 {
-  return if (p & 16) != 0 { 0 } else { p & 15 };
+  if (p & 16) != 0 { 0 } else { p & 15 }
 }
 
 // The count of parts of the glyph at `q` of `r`.
 pub function lig_parts(f: Font, r: Run, q: i32): i32 {
   let p = r.ligs[q];
-  return if f.class_at(r, q) == 2 && (p & 16) != 0 { p & 15 } else { 1 };
+  if f.class_at(r, q) == 2 && (p & 16) != 0 { p & 15 } else { 1 }
 }
 
 // The count of parts that the glyph at `q` of `r` adds to a ligature after
 // its first glyph. As in HarfBuzz, a later part of a multiple substitution
 // adds none: it is on the part of the first one.
 function parts_in_ligature(f: Font, r: Run, q: i32): i32 {
-  return if (r.props[q] & MULTIPLIED) != 0 && lig_part(r.ligs[q]) != 0 { 0 } else { lig_parts(f, r, q) };
+  if (r.props[q] & MULTIPLIED) != 0 && lig_part(r.ligs[q]) != 0 { 0 } else { lig_parts(f, r, q) }
 }
 
 // `r` with no glyph at `i`. When no glyph next to it has its cluster, the
@@ -1760,7 +1760,7 @@ function deleted(own r: Run, i: i32): Run {
     return out;
   }
   let step = if i > 0 { -1 } else { 1 };
-  return Run { ...out, clusters: merged(out.clusters, at, step, old, cl.min(old)) };
+  Run { ...out, clusters: merged(out.clusters, at, step, old, cl.min(old)) }
 }
 
 // `cs` with the cluster `cl` in place of `old`, from `at` in the
@@ -1772,7 +1772,7 @@ function merged(cs: i32[], at: i32, step: i32, old: i32, cl: i32): i32[] {
     out = out.with(j, cl);
     j += step;
   }
-  return out;
+  out
 }
 
 // The glyph in the place of a part of a ligature after the first part, until
@@ -1794,7 +1794,7 @@ function ligated(f: Font, own r: Run, ps: i32[], lig: i32): Run {
   for k in 1..ps.len() {
     run = Run { ...run, glyphs: run.glyphs.with(ps[k], JOINED) };
   }
-  return run;
+  run
 }
 
 // `r` with no JOINED glyphs.
@@ -1804,7 +1804,7 @@ function without_joined(own r: Run): Run {
   while n < gs.len() && gs[n] != JOINED {
     n += 1;
   }
-  return Run { ...r, glyphs: gs.filter((g: i32): bool => g != JOINED), clusters: kept(r.clusters, gs, n), masks: kept(r.masks, gs, n), ligs: kept(r.ligs, gs, n), props: kept(r.props, gs, n), vars: kept(r.vars, gs, n) };
+  Run { ...r, glyphs: gs.filter((g: i32): bool => g != JOINED), clusters: kept(r.clusters, gs, n), masks: kept(r.masks, gs, n), ligs: kept(r.ligs, gs, n), props: kept(r.props, gs, n), vars: kept(r.vars, gs, n) }
 }
 
 // The numbers of `xs` whose glyph in `gs` is not JOINED. The first such glyph
@@ -1816,7 +1816,7 @@ function kept(own xs: i32[], gs: i32[], n: i32): i32[] {
       n += 1;
     }
   }
-  return xs.truncate(n);
+  xs.truncate(n)
 }
 
 // `cs` with the clusters from `start` to `end` merged, as the
@@ -1825,7 +1825,7 @@ function kept(own xs: i32[], gs: i32[], n: i32): i32[] {
 // have the cluster of the last one, and over those before `start` that
 // have the cluster of the first one, when that cluster changes.
 pub function merged_clusters(cs: i32[], start: i32, end: i32): i32[] {
-  return clusters_merged(cs.take(cs.len()), start, end);
+  clusters_merged(cs.take(cs.len()), start, end)
 }
 
 function clusters_merged(own cs: i32[], start: i32, end: i32): i32[] {
@@ -1847,7 +1847,7 @@ function clusters_merged(own cs: i32[], start: i32, end: i32): i32[] {
   for j in a..b {
     cs = cs.with(j, cl);
   }
-  return cs;
+  cs
 }
 
 // `r` with the serial and the ligature values that it has after the glyphs
@@ -1861,19 +1861,19 @@ function with_ligature_values(f: Font, own r: Run, ps: i32[]): Run {
   let c0 = f.class_at(r, ps[0]);
   let is_lig = !marks || c0 != 1 && c0 != 3;
   let serial = if is_lig { next_serial(r.serial) } else { r.serial };
-  return with_parts(f, Run { ...r, serial: serial }, ps, if is_lig { serial & 7 } else { 0 }, marks && c0 == 3);
+  with_parts(f, Run { ...r, serial: serial }, ps, if is_lig { serial & 7 } else { 0 }, marks && c0 == 3)
 }
 
 // The properties `p` of a new ligature glyph. A glyph that is not a base or
 // a mark with marks after it takes the class of a ligature.
 function lig_class(p: i32, is_lig: bool): i32 {
-  return if is_lig { with_class(p, 2) } else { p };
+  if is_lig { with_class(p, 2) } else { p }
 }
 
 // The serial after `serial` that gives a ligature id from 1 to 7.
 function next_serial(serial: i32): i32 {
   let s = serial + 1;
-  return if (s & 7) == 0 { s + 1 } else { s };
+  if (s & 7) == 0 { s + 1 } else { s }
 }
 
 // `r` with the ligature values that it has when the glyphs at `ps` become
@@ -1904,7 +1904,7 @@ function with_parts(f: Font, own r: Run, ps: i32[], id: i32, mark_lig: bool): Ru
   }
   let last = ps[ps.len() - 1];
   let last_id = lig_id(run.ligs[last]);
-  return if mark_lig || last_id == 0 { run } else { with_marks_after(run, last + 1, last_id, id << 5, so_far - last_n, last_n) };
+  if mark_lig || last_id == 0 { run } else { with_marks_after(run, last + 1, last_id, id << 5, so_far - last_n, last_n) }
 }
 
 // `r` with the marks from `j` that belong to the ligature `old` moved to the
@@ -1916,13 +1916,13 @@ function with_marks_after(own r: Run, j: i32, old: i32, id: i32, before: i32, n:
     r = with_lig(r, j, id | part & 15);
     j += 1;
   }
-  return r;
+  r
 }
 
 // `r` with the ligature value `v` at `i`.
 @inline
 function with_lig(own r: Run, i: i32, v: i32): Run {
-  return Run { ...r, ligs: r.ligs.with(i, v) };
+  Run { ...r, ligs: r.ligs.with(i, v) }
 }
 
 // `r` after the first rule of the context subtable at `st` that matches at
@@ -1968,7 +1968,7 @@ function contextual(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32
     let records = end + chain * (4 + 2 * na);
     return records_applied(f, r, l, ps, records, u16_at(b, if chain == 1 { records - 2 } else { at + 2 }), a, budget);
   }
-  return (r, -1, budget);
+  (r, -1, budget)
 }
 
 // The rule-set offset for glyph g in context formats 1 and 2, or zero
@@ -1987,34 +1987,34 @@ function rule_set(b: [u8], st: i32, kind: i32, cov: i32, g: i32, format: i32): i
     return 0;
   }
   let offset = u16_at(b, sets + 2 * index);
-  return if offset == 0 { 0 } else { st + offset };
+  if offset == 0 { 0 } else { st + offset }
 }
 
 function rule_count(b: [u8], set: i32, format: i32): i32 {
   if format == 3 {
     return 1;
   }
-  return if set == 0 { 0 } else { u16_at(b, set) };
+  if set == 0 { 0 } else { u16_at(b, set) }
 }
 
 // The offset of the first count of rule `k` of the set at `set`. A subtable
 // of format 3 is its one rule.
 function rule_at(b: [u8], st: i32, set: i32, format: i32, k: i32): i32 {
-  return if format == 3 { st + 2 } else { set + u16_at(b, set + 2 + 2 * k) };
+  if format == 3 { st + 2 } else { set + u16_at(b, set + 2 + 2 * k) }
 }
 
 // How far the first input value of a rule is after the count of its input.
 // A context has the count of its lookup records between them. Format 3 has
 // the coverage of the first glyph, which matched already.
 function first_input(chain: i32, format: i32): i32 {
-  return 4 - 2 * chain + (if format == 3 { 2 } else { 0 });
+  4 - 2 * chain + (if format == 3 { 2 } else { 0 })
 }
 
 // The table that the values of a rule of the subtable `st` refer to: the
 // class definition whose offset is at `field` in format 2, and the subtable
 // in format 3.
 function rule_table(b: [u8], st: i32, format: i32, field: i32): i32 {
-  return if format == 2 { st + u16_at(b, st + field) } else if format == 3 { st } else { 0 };
+  if format == 2 { st + u16_at(b, st + field) } else if format == 3 { st } else { 0 }
 }
 
 // `r` after the `count` lookup records at `records`, at the input positions
@@ -2051,7 +2051,7 @@ function records_applied(f: Font, own r: Run, l: Lookup, ps0: i32[], records: i3
     }
     ps = moved_positions(ps, idx, delta);
   }
-  return (run, end, left);
+  (run, end, left)
 }
 
 // The positions `ps` after the lookup at position `idx` adds `delta`
@@ -2068,7 +2068,7 @@ function moved_positions(ps: i32[], idx: i32, delta: i32): i32[] {
   for j in from..ps.len() {
     out = out.append(ps[j] + delta);
   }
-  return out;
+  out
 }
 
 // The most rules and sequences that `joins` reads.
@@ -2109,13 +2109,13 @@ pub function (f: Font) joins(ls: i32[], gpos: bool, g: i32): bool {
     }
     next = more;
   }
-  return left <= 0;
+  left <= 0
 }
 
 // Whether the flags `flag` of a lookup can skip a glyph of the class
 // `class`. The flags can name a set of marks, so it is true for each mark.
 function can_skip(flag: i32, class: i32): bool {
-  return class == 3 || class == 1 && (flag & 2) != 0 || class == 2 && (flag & 4) != 0;
+  class == 3 || class == 1 && (flag & 2) != 0 || class == 2 && (flag & 4) != 0
 }
 
 // `js` after the subtables of the lookup `l`, for the glyph `g` of the
@@ -2138,14 +2138,14 @@ function lookup_joins(f: Font, l: Lookup, g: i32, class: i32, js: Joins): Joins 
       break;
     }
   }
-  return js;
+  js
 }
 
 // Whether the GPOS subtable `st` of a type that has no rules can join two
 // glyphs over `g`. A pair adjustment that moves its second glyph does. A
 // cursive join and a mark do when they are `g`.
 function position_joins(b: [u8], st: i32, kind: i32, g: i32): bool {
-  return match kind {
+  match kind {
     1 => false,
     2 => u16_at(b, st + 6) != 0,
     3 => coverage(b, st + u16_at(b, st + 2), g) >= 0,
@@ -2153,7 +2153,7 @@ function position_joins(b: [u8], st: i32, kind: i32, g: i32): bool {
     5 => coverage(b, st + u16_at(b, st + 2), g) >= 0,
     6 => coverage(b, st + u16_at(b, st + 2), g) >= 0,
     _ => true,
-  };
+  }
 }
 
 // `js` after the GSUB subtable `st` of a type that has no rules: with none
@@ -2162,11 +2162,11 @@ function substitution_joins(b: [u8], st: i32, kind: i32, g: i32, js: Joins): Joi
   if kind < 1 || kind > 8 || coverage(b, st + u16_at(b, st + 2), g) >= 0 {
     return Joins { ...js, left: 0 };
   }
-  return match kind {
+  match kind {
     4 => ligature_joins(b, st, g, js),
     8 => reverse_joins(b, st, g, js),
     _ => js,
-  };
+  }
 }
 
 // `js` after the reverse chaining subtable `st`: with none left when the
@@ -2175,7 +2175,7 @@ function reverse_joins(b: [u8], st: i32, g: i32, js: Joins): Joins {
   let before = u16_at(b, st + 4);
   let ahead = st + 6 + 2 * before;
   let has = seq_holds(b, Seq { kind: 2, table: st, at: st + 6, n: before }, g) || seq_holds(b, Seq { kind: 2, table: st, at: ahead + 2, n: u16_at(b, ahead) }, g);
-  return Joins { ...js, left: if has { 0 } else { js.left - 1 } };
+  Joins { ...js, left: if has { 0 } else { js.left - 1 } }
 }
 
 // `js` after the ligature subtable `st`: with none left when a ligature has
@@ -2193,7 +2193,7 @@ function ligature_joins(b: [u8], st: i32, g: i32, js: Joins): Joins {
       }
     }
   }
-  return Joins { ...js, left: left };
+  Joins { ...js, left: left }
 }
 
 // Whether a value of `s` matches the glyph `g`.
@@ -2203,7 +2203,7 @@ function seq_holds(b: [u8], s: Seq, g: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // `js` after the rules of the context subtable `st`, which is of `kind` 5
@@ -2228,7 +2228,7 @@ function context_joins(b: [u8], st: i32, kind: i32, g: i32, js: Joins): Joins {
       break;
     }
   }
-  return js;
+  js
 }
 
 // `js` after the rules of the set at `set` of the context subtable `st`.
@@ -2240,7 +2240,7 @@ function rules_joins(b: [u8], st: i32, kind: i32, set: i32, g: i32, js: Joins): 
       break;
     }
   }
-  return js;
+  js
 }
 
 // `js` after the rule at `at` of the context subtable `st`.
@@ -2267,7 +2267,7 @@ function rule_joins(b: [u8], st: i32, kind: i32, at: i32, g: i32, js: Joins): Jo
       more = more.append(li);
     }
   }
-  return Joins { left: left, more: more };
+  Joins { left: left, more: more }
 }
 
 // Cache a lookup and its first-glyph coverage for use across text runs.
@@ -2302,16 +2302,16 @@ pub function (f: Font) prepare_lookups(ls: i32[], gpos: bool): PreparedLookup[] 
     }
     out = out.append(p);
   }
-  return out;
+  out
 }
 
 // The count of the 16-bit values that `p` keeps.
 function kept_values(p: PreparedLookup): i32 {
   let n = p.lookup.dense.len() + 4 * p.lookup.starts.len();
-  return match p.kerns {
+  match p.kerns {
     Some(k) => n + k.glyphs.len() / 2 + k.cells.len() + 4 * k.sets.len(),
     None => n,
-  };
+  }
 }
 
 // The digests of the bases, the ligatures and the marks of `f`. Each of them
@@ -2327,19 +2327,19 @@ function class_digests(f: Font): Digest[] {
       out = out.with(c - 1, with_glyph(out[c - 1], g));
     }
   }
-  return out;
+  out
 }
 
 @inline
 function either_digest(d: Digest, e: Digest): Digest {
-  return Digest { a: d.a | e.a, b: d.b | e.b, c: d.c | e.c };
+  Digest { a: d.a | e.a, b: d.b | e.b, c: d.c | e.c }
 }
 
 // The digest of the glyphs that `l` can skip by its flags.
 function skipped_glyphs(l: Lookup, classes: Digest[]): Digest {
   let d = if (l.flag & 2) != 0 { classes[0] } else { NO_GLYPH };
   d = if (l.flag & 4) != 0 { either_digest(d, classes[1]) } else { d };
-  return if (l.flag & 8) != 0 || l.set >= 0 || l.flag >> 8 != 0 { either_digest(d, classes[2]) } else { d };
+  if (l.flag & 8) != 0 || l.set >= 0 || l.flag >> 8 != 0 { either_digest(d, classes[2]) } else { d }
 }
 
 // The lookup `l` prepared. With `reads` it keeps the facts of its subtables,
@@ -2353,7 +2353,7 @@ function prepared_lookup(f: Font, l: Lookup, reads: bool, room: i32, classes: Di
   }
   let facts = with_subtables(f.data, l, room);
   let pairs = l.gpos && l.count > 0 && l.count < SUBTABLES_PER_ATTEMPT && facts.subs.all((sub: Subtable): bool => sub.kind == 2);
-  return PreparedLookup { font: f, lookup: facts, reverse: reverse, pairs: pairs, kerns: if pairs { kerns_of(f, facts) } else { None }, skips: skips, digests: lookup_digests(f.data, facts) };
+  PreparedLookup { font: f, lookup: facts, reverse: reverse, pairs: pairs, kerns: if pairs { kerns_of(f, facts) } else { None }, skips: skips, digests: lookup_digests(f.data, facts) }
 }
 
 // A pair adjustment lookup that only moves the pen after the first glyph.
@@ -2409,7 +2409,7 @@ function kerns_of(f: Font, l: Lookup): Option[Kerns] {
     }
     tables = tables.append(KernTable { by_class: by_class, at: sub.at, first: c.first, count: c.count, ones: ones, second: sub.two.first, seconds: sub.two.count, twos: twos, columns: u16_at(b, sub.at + 14) });
   }
-  return Some(Kerns { glyphs: glyphs, tables: tables, cells: cells, sets: sets });
+  Some(Kerns { glyphs: glyphs, tables: tables, cells: cells, sets: sets })
 }
 
 // 1 more than the index of the pair set of the first glyph `g`, or with
@@ -2418,7 +2418,7 @@ function kerns_of(f: Font, l: Lookup): Option[Kerns] {
 function first_number(l: Lookup, sub: Subtable, by_class: bool, rows: i32, g: i32): i32 {
   let k = dense_value(l, sub.covered, g) - 1;
   let row = if k < 0 || !by_class { k } else { dense_value(l, sub.one, g) };
-  return if row < rows { row + 1 } else { 0 };
+  if row < rows { row + 1 } else { 0 }
 }
 
 // KERN_SKIPS for each glyph whose class a lookup with the flags `flag`
@@ -2431,7 +2431,7 @@ function skip_states(classes: u8[], flag: i32): u8[] {
       out = out.with(g, KERN_SKIPS);
     }
   }
-  return out;
+  out
 }
 
 // Whether `sub` has dense tables, and each pair of it only moves the first
@@ -2442,12 +2442,12 @@ function moves_the_pen(b: [u8], sub: Subtable): bool {
     2 => sub.one.count >= 0 && sub.two.count >= 0,
     _ => false,
   };
-  return known && sub.covered.count >= 0 && u16_at(b, sub.at + 4) == 4 && u16_at(b, sub.at + 6) == 0;
+  known && sub.covered.count >= 0 && u16_at(b, sub.at + 4) == 4 && u16_at(b, sub.at + 6) == 0
 }
 
 // `states` with KERN_FIRST for `g`.
 function with_first(own states: u8[], g: i32): u8[] {
-  return if g < states.len() { states.with(g, states[g] | KERN_FIRST) } else { states };
+  if g < states.len() { states.with(g, states[g] | KERN_FIRST) } else { states }
 }
 
 // `xs` with the values that `d` has in `dense` after its values.
@@ -2455,7 +2455,7 @@ function with_values(own xs: u16[], dense: u16[], d: Dense): u16[] {
   for k in 0..d.count {
     xs = xs.append(dense[d.at + k]);
   }
-  return xs;
+  xs
 }
 
 // `xs` with the bits of the `rows` pair sets of the subtable at `at` after
@@ -2464,7 +2464,7 @@ function with_sets(own xs: u64[], b: [u8], at: i32, rows: i32): u64[] {
   for k in 0..rows {
     xs = xs.append(set_bits(b, at + u16_at(b, at + 10 + 2 * k)));
   }
-  return xs;
+  xs
 }
 
 // The bits of `sets` for the pair set at `at`, whose records have 4 bytes.
@@ -2478,14 +2478,14 @@ function set_bits(b: [u8], at: i32): u64 {
   for k in 0..n {
     bits |= 1u64 << (u16_at(b, at + 2 + 4 * k) & 63) as u64;
   }
-  return bits;
+  bits
 }
 
 // The number of `t` in `cells` for the glyph `g`, or 0.
 @inline
 function first_cell(k: Kerns, t: KernTable, g: i32): i32 {
   let at = g - t.first;
-  return if at >= 0 && at < t.count { k.cells[t.ones + at] as i32 } else { 0 };
+  if at >= 0 && at < t.count { k.cells[t.ones + at] as i32 } else { 0 }
 }
 
 // The offset of the movement that `t` gives for a pair of `g2` with a first
@@ -2497,7 +2497,7 @@ function kern_at(b: [u8], k: Kerns, t: KernTable, one: i32, g1: i32, g2: i32): i
     let two = if at >= 0 && at < t.seconds { k.cells[t.twos + at] as i32 } else { 0 };
     return if two < t.columns { t.at + 16 + ((one - 1) * t.columns + two) * 2 } else { -1 };
   }
-  return if (k.sets[t.twos + one - 1] >> (g2 & 63) as u64 & 1u64) == 0u64 { -1 } else { pair_record(b, t.at, one - 1, g1, g2, 2) };
+  if (k.sets[t.twos + one - 1] >> (g2 & 63) as u64 & 1u64) == 0u64 { -1 } else { pair_record(b, t.at, one - 1, g1, g2, 2) }
 }
 
 // `kern_at` in the first of `tables` that has the pair of `g1` and `g2`.
@@ -2510,21 +2510,21 @@ function kern_of(b: [u8], k: Kerns, tables: KernTable[], g1: i32, g2: i32): i32 
       return at;
     }
   }
-  return -1;
+  -1
 }
 
 // The state of the glyph `g` in `states`. A glyph that the font does not
 // have is not the first of a pair.
 @inline
 function kern_state(states: u8[], g: i32): u8 {
-  return if g >= 0 && g < states.len() { states[g] } else { 0u8 };
+  if g >= 0 && g < states.len() { states[g] } else { 0u8 }
 }
 
 // Whether the glyph `g` at `j` can be the second of a pair with the glyph
 // before it, as far as its class, its mask and its properties tell.
 @inline
 function pairs_directly(r: Run, states: u8[], a: Apply, j: i32, g: i32): bool {
-  return (kern_state(states, g) & KERN_SKIPS) == 0u8 && (r.props[j] & IGNORABLE) == 0 && (r.masks[j] & a.mask) != 0;
+  (kern_state(states, g) & KERN_SKIPS) == 0u8 && (r.props[j] & IGNORABLE) == 0 && (r.masks[j] & a.mask) != 0
 }
 
 // `pairs_placed` for a lookup with `Kerns`.
@@ -2566,7 +2566,7 @@ function kerned(f: Font, r: Run, l: Lookup, a: Apply, k: Kerns): (Run, bool) {
     changed = true;
     next = j;
   }
-  return (Run { ...r, pos: Positions { ...r.pos, advances: advances }, ops: budget }, changed);
+  (Run { ...r, pos: Positions { ...r.pos, advances: advances }, ops: budget }, changed)
 }
 
 const NOT_DENSE: Dense = Dense { first: 0, count: -1, at: 0 };
@@ -2595,7 +2595,7 @@ function with_subtables(b: [u8], l: Lookup, room: i32): Lookup {
     subs = subs.append(sub);
   }
   let (all, marks) = if l.set >= 0 { with_dense(xs, b, l.set, true, room) } else { (xs, NOT_DENSE) };
-  return Lookup { ...l, subs: subs, dense: all, seconds: ligature_seconds(b, l.gpos, subs), products: products_of(b, l.gpos, subs), marks: marks, only: only_kind(b, l.gpos, subs), starts: starts_of(subs, all) };
+  Lookup { ...l, subs: subs, dense: all, seconds: ligature_seconds(b, l.gpos, subs), products: products_of(b, l.gpos, subs), marks: marks, only: only_kind(b, l.gpos, subs), starts: starts_of(subs, all) }
 }
 
 // `starts` of a lookup with the subtables `subs` and the values `dense`.
@@ -2620,7 +2620,7 @@ function starts_of(subs: Subtable[], dense: u16[]): u64[] {
       }
     }
   }
-  return bits;
+  bits
 }
 
 // `only` of a lookup with the subtables `subs`.
@@ -2634,7 +2634,7 @@ function only_kind(b: [u8], gpos: bool, subs: Subtable[]): i32 {
       return 0;
     }
   }
-  return kind;
+  kind
 }
 
 // Whether a sequence of the subtable at `at` has no glyphs.
@@ -2644,7 +2644,7 @@ function has_empty_sequence(b: [u8], at: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The most ligatures or glyphs that a digest of a lookup reads.
@@ -2676,7 +2676,7 @@ function ligature_seconds(b: [u8], gpos: bool, subs: Subtable[]): Digest {
       }
     }
   }
-  return out;
+  out
 }
 
 // The glyphs that the subtables `subs` of the types 1, 2 and 4 can give, or
@@ -2701,14 +2701,14 @@ function products_of(b: [u8], gpos: bool, subs: Subtable[]): Digest {
       }
     }
   }
-  return out;
+  out
 }
 
 // The glyph `m` of the sequence at `at`, or with `kind` 4 the glyph of the
 // ligature `m` of the set at `at`.
 function product(b: [u8], kind: i32, at: i32, m: i32): i32 {
   let v = u16_at(b, at + 2 + 2 * m);
-  return if kind == 2 { v } else { u16_at(b, at + v) };
+  if kind == 2 { v } else { u16_at(b, at + v) }
 }
 
 // `xs` with the values of the table at `at` after its values, and their
@@ -2741,7 +2741,7 @@ function with_dense(own xs: u16[], b: [u8], at: i32, cover: bool, room: i32): (u
     xs = with_range(xs, d.at + lo - first, hi - lo + 1, v, step);
     next = hi + 1;
   }
-  return (xs, d);
+  (xs, d)
 }
 
 // `xs` with `n` zeros after its values.
@@ -2749,7 +2749,7 @@ function with_zeros(own xs: u16[], n: i32): u16[] {
   for _ in 0..n {
     xs = xs.append(0 as u16);
   }
-  return xs;
+  xs
 }
 
 // `xs` with `n` values from `at`: `v`, and `step` more for each one after it.
@@ -2757,7 +2757,7 @@ function with_range(own xs: u16[], at: i32, n: i32, v: i32, step: i32): u16[] {
   for k in 0..n {
     xs = xs.with(at + k, (v + step * k) as u16);
   }
-  return xs;
+  xs
 }
 
 // `with_dense` for the class definition of the format 1 at `at`, which has
@@ -2770,7 +2770,7 @@ function with_class_array(own xs: u16[], b: [u8], at: i32, room: i32): (u16[], D
   for k in 0..d.count {
     xs = xs.append(u16_at(b, at + 6 + 2 * k) as u16);
   }
-  return (xs, d);
+  (xs, d)
 }
 
 // The first glyph, the last glyph and the first value of the range `k` of
@@ -2782,14 +2782,14 @@ function range_of(b: [u8], at: i32, k: i32, more: i32): (i32, i32, i32) {
     return (g, g, k + more);
   }
   let to = at + 4 + 6 * k;
-  return (u16_at(b, to), u16_at(b, to + 2), u16_at(b, to + 4) + more);
+  (u16_at(b, to), u16_at(b, to + 2), u16_at(b, to + 4) + more)
 }
 
 // The value of the glyph `g` in `d`, a table that `l` holds, or 0.
 @inline
 function dense_value(l: Lookup, d: Dense, g: i32): i32 {
   let k = g - d.first;
-  return if k >= 0 && k < d.count { l.dense[d.at + k] as i32 } else { 0 };
+  if k >= 0 && k < d.count { l.dense[d.at + k] as i32 } else { 0 }
 }
 
 // The index of the glyph `g` in the first coverage table of `sub`, a
@@ -2799,7 +2799,7 @@ function covered_index(b: [u8], l: Lookup, sub: Subtable, g: i32): i32 {
   if sub.covered.count >= 0 {
     return dense_value(l, sub.covered, g) - 1;
   }
-  return if sub.cover < 0 { -1 } else { coverage(b, sub.cover, g) };
+  if sub.cover < 0 { -1 } else { coverage(b, sub.cover, g) }
 }
 
 // A digest is three words. Each word has one bit for each value of six bits
@@ -2848,7 +2848,7 @@ function lookup_digests(b: [u8], l: Lookup): u64[] {
       out = out.concat(bits);
     }
   }
-  return out;
+  out
 }
 
 const DIGEST_SHIFTS: i32[] = [0, 4, 9];
@@ -2860,7 +2860,7 @@ function digest_bits(lo: i32, hi: i32, shift: i32): u64 {
   if n >= 64 {
     return 0xffffffffffffffffu64;
   }
-  return ((1u64 << n as u64) - 1u64).rotate_left(a & 63);
+  ((1u64 << n as u64) - 1u64).rotate_left(a & 63)
 }
 
 // Whether the digest at `at` of `ds` can hold the glyph `g`. A digest that
@@ -2870,14 +2870,14 @@ function digest_has(ds: [u64], at: i32, g: i32): bool {
   if at + 2 >= ds.len() {
     return true;
   }
-  return (ds[at] & 1u64 << (g & 63) as u64) != 0u64 && (ds[at + 1] & 1u64 << (g >> 4 & 63) as u64) != 0u64 && (ds[at + 2] & 1u64 << (g >> 9 & 63) as u64) != 0u64;
+  (ds[at] & 1u64 << (g & 63) as u64) != 0u64 && (ds[at + 1] & 1u64 << (g >> 4 & 63) as u64) != 0u64 && (ds[at + 2] & 1u64 << (g >> 9 & 63) as u64) != 0u64
 }
 
 pub function (p: PreparedLookup) apply(r: Run, mask: i32, opts: i32): Run {
   if !p.reverse && p.digests.len() >= 3 && !holds_tried(p, r, mask, p.digests[0], p.digests[1], p.digests[2]) {
     return with_attempts_taken(r, attempts(p, r, mask));
   }
-  return applied_prepared(p, r, mask, opts).0;
+  applied_prepared(p, r, mask, opts).0
 }
 
 // `r` after each lookup of `ps` in turn, with the mask `masks[k]` and the
@@ -2926,20 +2926,20 @@ pub function apply_each(ps: PreparedLookup[], r: Run, masks: i32[], opts: i32[])
       known = known && (!changed || p.lookup.gpos);
     }
   }
-  return with_attempts_taken(run, owed);
+  with_attempts_taken(run, owed)
 }
 
 // Whether a run with the digest `all` can have a glyph that `p` starts at and
 // the second part of one of its ligatures.
 @inline
 function can_hold(p: PreparedLookup, all: Digest): bool {
-  return shares(Digest { a: p.digests[0], b: p.digests[1], c: p.digests[2] }, all) && shares(p.lookup.seconds, all);
+  shares(Digest { a: p.digests[0], b: p.digests[1], c: p.digests[2] }, all) && shares(p.lookup.seconds, all)
 }
 
 // Whether each word of `x` and of `y` has a bit in common.
 @inline
 function shares(x: Digest, y: Digest): bool {
-  return (x.a & y.a) != 0u64 && (x.b & y.b) != 0u64 && (x.c & y.c) != 0u64;
+  (x.a & y.a) != 0u64 && (x.b & y.b) != 0u64 && (x.c & y.c) != 0u64
 }
 
 // The digest of the glyphs `gs`.
@@ -2951,7 +2951,7 @@ function digest_of(gs: i32[]): Digest {
     b |= 1u64 << (g >> 4 & 63) as u64;
     c |= 1u64 << (g >> 9 & 63) as u64;
   }
-  return Digest { a: a, b: b, c: c };
+  Digest { a: a, b: b, c: c }
 }
 
 // The bits that each mask of `ms` has.
@@ -2961,7 +2961,7 @@ function bits_of_all(ms: i32[]): i32 {
   for m in ms {
     bits &= m;
   }
-  return bits;
+  bits
 }
 
 // `r` after `p` at each glyph that it tries, and whether `p` applied at one
@@ -2977,7 +2977,7 @@ function applied_prepared(p: PreparedLookup, r: Run, mask: i32, opts: i32): (Run
   if p.pairs {
     return pairs_placed(p.font, r, p.lookup, a);
   }
-  return applied_to_each(p.font, r, p.lookup, a, p.digests);
+  applied_to_each(p.font, r, p.lookup, a, p.digests)
 }
 
 // `r` after a lookup that applied at no glyph took `tried` attempts.
@@ -2985,7 +2985,7 @@ function with_attempts_taken(r: Run, tried: i32): Run {
   if tried == 0 || r.ops <= 0 {
     return r;
   }
-  return Run { ...r, ops: (r.ops - tried).max(0) };
+  Run { ...r, ops: (r.ops - tried).max(0) }
 }
 
 // Whether the digest `d0`, `d4`, `d9` and `starts` hold a glyph of `r` that the lookup
@@ -3007,7 +3007,7 @@ function holds_tried(p: PreparedLookup, r: Run, mask: i32, d0: u64, d4: u64, d9:
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The attempts that `applied_to_each` takes from the run when the lookup of
@@ -3032,7 +3032,7 @@ function attempts(p: PreparedLookup, r: Run, mask: i32): i32 {
       tried += 1;
     }
   }
-  return tried;
+  tried
 }
 
 // `r` after the GSUB lookup `li` at each glyph whose mask has a bit of
@@ -3043,13 +3043,13 @@ pub function (f: Font) substitute(r: Run, li: i32, mask: i32, opts: i32): Run {
   if l.count > 0 && subtable(f.data, l, 0).1 == 8 {
     return reverse_substituted(f, r, l, a);
   }
-  return applied_to_each(f, r, l, a, []).0;
+  applied_to_each(f, r, l, a, []).0
 }
 
 // `r` after the GPOS lookup `li` at each glyph whose mask has a bit of
 // `mask`, with the flags `opts`. `r` has its advances from `with_advances`.
 pub function (f: Font) position(r: Run, li: i32, mask: i32, opts: i32): Run {
-  return applied_to_each(f, r, lookup_of(f, f.gpos, true, li), Apply { mask: mask, opts: opts, base: r.glyphs.len() }, []).0;
+  applied_to_each(f, r, lookup_of(f, f.gpos, true, li), Apply { mask: mask, opts: opts, base: r.glyphs.len() }, []).0
 }
 
 // `r` after `l` at each glyph whose mask has a bit of `a.mask`, from the first
@@ -3080,7 +3080,7 @@ function applied_to_each(f: Font, r: Run, l: Lookup, a: Apply, digests: [u64]): 
   if changed && l.only == 4 {
     run = without_joined(run);
   }
-  return (Run { ...run, ops: budget }, changed);
+  (Run { ...run, ops: budget }, changed)
 }
 
 // The index of the first glyph from `i` that `l` can apply to, as far as
@@ -3105,7 +3105,7 @@ function next_tried(f: Font, r: Run, l: Lookup, a: Apply, digest: Digest, i: i32
     }
     i += 1;
   }
-  return (i, budget);
+  (i, budget)
 }
 
 // The index of the first glyph of `gs` from `i` that `d` holds, or the count
@@ -3124,7 +3124,7 @@ function next_in(d: Digest, gs: i32[], ms: i32[], mask: i32, i: i32, budget: i32
     }
     i += 1;
   }
-  return (i, budget);
+  (i, budget)
 }
 
 // `next_in` for the first glyph that `l` can apply to: it has a bit in
@@ -3151,7 +3151,7 @@ function next_start(l: Lookup, r: Run, mask: i32, i: i32, budget: i32): (i32, i3
     }
     i += 1;
   }
-  return (i, budget);
+  (i, budget)
 }
 
 // `applied_to_each` for a lookup of sequences only. It finds the sequence of
@@ -3192,14 +3192,14 @@ function multiplied(f: Font, r: Run, l: Lookup, a: Apply, digests: [u64]): (Run,
   if more > 0 {
     run = with_sequences(b, run, at, sequences, more);
   }
-  return (Run { ...run, ops: budget }, run.glyphs.len() > 0);
+  (Run { ...run, ops: budget }, run.glyphs.len() > 0)
 }
 
 // The properties of the glyph at `i` when a sequence of more glyphs takes its
 // place. A ligature gives bases, as in HarfBuzz.
 function split_props(f: Font, r: Run, i: i32): i32 {
   let p = if f.class_at(r, i) == 2 { with_class(r.props[i], 1) } else { r.props[i] };
-  return p | MULTIPLIED;
+  p | MULTIPLIED
 }
 
 // The table of the first sequence of `l` for the glyph `g` that has at most
@@ -3215,7 +3215,7 @@ function sequence_of(b: [u8], l: Lookup, g: i32, room: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 // `r` with each glyph at a position of `at` made the glyphs of the sequence
@@ -3238,7 +3238,7 @@ function with_sequences(b: [u8], own r: Run, at: i32[], sequences: i32[], more: 
     }
     shift += grown[k] - 1;
   }
-  return run;
+  run
 }
 
 // `xs` with `grown[k]` copies of the number at `at[k]` in its place, which
@@ -3263,7 +3263,7 @@ function with_room(own xs: i32[], at: i32[], grown: i32[], more: i32): i32[] {
     }
     k -= 1;
   }
-  return xs;
+  xs
 }
 
 // `tries`, or true for a lookup that is not prepared or that has too many
@@ -3271,7 +3271,7 @@ function with_room(own xs: i32[], at: i32[], grown: i32[], more: i32): i32[] {
 @inline
 function can_try(b: [u8], r: Run, l: Lookup, i: i32): bool {
   let n = l.subs.len();
-  return n == 0 || n >= SUBTABLES_PER_ATTEMPT || tries(b, r, l, i);
+  n == 0 || n >= SUBTABLES_PER_ATTEMPT || tries(b, r, l, i)
 }
 
 // Whether the prepared lookup `l` can apply to the glyph at `i`: a subtable
@@ -3288,7 +3288,7 @@ function tries(b: [u8], r: Run, l: Lookup, i: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // `r` after a lookup of type 8. It goes from the last glyph to the first,
@@ -3327,7 +3327,7 @@ function reverse_substituted(f: Font, r: Run, l: Lookup, a: Apply): Run {
     }
     i -= 1;
   }
-  return Run { ...run, ops: budget };
+  Run { ...run, ops: budget }
 }
 ```
 
@@ -3349,7 +3349,7 @@ pub function (f: Font) with_advances(r: Run, rtl: bool): Run {
     advances = advances.with(i, if fixed { u16_at(f.data, f.hmtx + 4 * (if g < f.hmetrics { g } else { f.hmetrics - 1 })) } else { f.advance(g) });
   }
   let none = __alloc_i32(r.glyphs.len());
-  return Run { ...r, pos: Positions { advances: advances, dx: none, dy: none, chain: none, attach: none, rtl: rtl } };
+  Run { ...r, pos: Positions { advances: advances, dx: none, dy: none, chain: none, attach: none, rtl: rtl } }
 }
 
 // `r` after the GPOS subtable `st` of type 1 to 6 at the glyph at `i`, whose
@@ -3368,7 +3368,7 @@ function positioned(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32
   if kind >= 4 && kind <= 6 {
     return mark_placed(f, r, l, st, kind, cov, i, a);
   }
-  return (r, -1);
+  (r, -1)
 }
 
 // `p` with the value record of `format` at `at` added to the glyph at `i`.
@@ -3382,7 +3382,7 @@ function valued(own p: Positions, b: [u8], at: i32, format: i32, i: i32): Positi
   }
   let dx = p.dx.with(i, p.dx[i] + value_field(b, at, format, 1));
   let dy = p.dy.with(i, p.dy[i] + value_field(b, at, format, 2));
-  return Positions { ...p, advances: p.advances.with(i, p.advances[i] + value_field(b, at, format, 4)), dx: dx, dy: dy };
+  Positions { ...p, advances: p.advances.with(i, p.advances[i] + value_field(b, at, format, 4)), dx: dx, dy: dy }
 }
 
 // A single adjustment: one value record for each glyph, or one for all.
@@ -3394,7 +3394,7 @@ function single_placed(f: Font, own r: Run, st: i32, cov: i32, i: i32): (Run, i3
     return (r, -1);
   }
   let at = if format == 1 { st + 6 } else { st + 8 + cov * value_size(vf) };
-  return (Run { ...r, pos: valued(r.pos, b, at, vf, i) }, i + 1);
+  (Run { ...r, pos: valued(r.pos, b, at, vf, i) }, i + 1)
 }
 
 // A pair adjustment of the glyph at `i` and the next glyph that `l` does
@@ -3414,7 +3414,7 @@ function pair_placed(f: Font, own r: Run, l: Lookup, st: i32, cov: i32, i: i32, 
     return (r, -1);
   }
   let p = valued(valued(r.pos, b, at, vf1, i), b, at + s1, vf2, j);
-  return (Run { ...r, pos: p }, if vf2 != 0 { j + 1 } else { j });
+  (Run { ...r, pos: p }, if vf2 != 0 { j + 1 } else { j })
 }
 
 // `r` after the prepared lookup `l`, whose subtables are all pair
@@ -3438,7 +3438,7 @@ function pairs_placed(f: Font, r: Run, l: Lookup, a: Apply): (Run, bool) {
     changed = changed || at >= 0;
     i = if at < 0 { i + 1 } else { at };
   }
-  return (Run { ...run, ops: budget }, changed);
+  (Run { ...run, ops: budget }, changed)
 }
 
 // `r` after `l` at the glyph `i`, and the index of the next glyph to try, or
@@ -3469,7 +3469,7 @@ function placed_at(f: Font, own r: Run, l: Lookup, a: Apply, i: i32, filter: boo
       return (Run { ...r, pos: valued(valued(r.pos, b, at, vf1, i), b, at + s1, vf2, j) }, if vf2 != 0 { j + 1 } else { j });
     }
   }
-  return (r, -1);
+  (r, -1)
 }
 
 // The glyph that `l` pairs with the glyph at `i`, as `next_any` gives it.
@@ -3479,18 +3479,18 @@ function next_pair(f: Font, r: Run, l: Lookup, a: Apply, i: i32, filter: bool): 
   if j < r.glyphs.len() && (r.props[j] & IGNORABLE) == 0 && (r.masks[j] & a.mask) != 0 && !(filter && skips(f, l, r, j)) {
     return j;
   }
-  return far_pair(f, r, l, a, i);
+  far_pair(f, r, l, a, i)
 }
 
 @noinline
 function far_pair(f: Font, r: Run, l: Lookup, a: Apply, i: i32): i32 {
-  return next_any(f, r, l, input_matcher(r, l, a, i), i, 1);
+  next_any(f, r, l, input_matcher(r, l, a, i), i, 1)
 }
 
 // The x and y of the anchor table at `at`, of any format. The contour
 // point of format 2 and the device tables of format 3 have no effect.
 function anchor(b: [u8], at: i32): (i32, i32) {
-  return (i16_at(b, at + 2), i16_at(b, at + 4));
+  (i16_at(b, at + 2), i16_at(b, at + 4))
 }
 
 // The offset of the anchor at `field` of the entry and exit record `k` of
@@ -3500,7 +3500,7 @@ function cursive_anchor(b: [u8], st: i32, k: i32, field: i32): i32 {
     return -1;
   }
   let at = u16_at(b, st + 6 + 4 * k + field);
-  return if at == 0 { -1 } else { st + at };
+  if at == 0 { -1 } else { st + at }
 }
 
 // A cursive attachment: the entry of the glyph at `i` joins the exit of the
@@ -3532,7 +3532,7 @@ function cursive_placed(f: Font, own r: Run, l: Lookup, st: i32, cov: i32, i: i3
   if p.chain[parent] == -p.chain[child] {
     p = Positions { ...p, chain: p.chain.with(parent, 0), dy: p.dy.with(parent, 0) };
   }
-  return (Run { ...r, pos: p }, i + 1);
+  (Run { ...r, pos: p }, i + 1)
 }
 
 // `p` with the cursive chain from `i` turned the other way, up to the glyph
@@ -3548,7 +3548,7 @@ function reversed_cursive(own p: Positions, i: i32, parent: i32): Positions {
     return out;
   }
   out = reversed_cursive(out, j, parent);
-  return Positions { ...out, dy: out.dy.with(j, -out.dy[i]), chain: out.chain.with(j, -chain), attach: out.attach.with(j, 2) };
+  Positions { ...out, dy: out.dy.with(j, -out.dy[i]), chain: out.chain.with(j, -chain), attach: out.attach.with(j, 2) }
 }
 
 // A mark attachment of the mark at `i`: of type 4 to a base, of type 5 to a
@@ -3568,7 +3568,7 @@ function mark_placed(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i3
   let (ax, ay) = anchor(b, target);
   let p = r.pos;
   let placed = Positions { ...p, dx: p.dx.with(i, ax - mx), dy: p.dy.with(i, ay - my + cross_offset(p, k)), attach: p.attach.with(i, 1), chain: p.chain.with(i, k - i) };
-  return (Run { ...r, pos: placed }, i + 1);
+  (Run { ...r, pos: placed }, i + 1)
 }
 
 // The y offset of the glyph at `k` now, with the y offsets of the glyphs
@@ -3587,7 +3587,7 @@ function cross_offset(p: Positions, k: i32): i32 {
     off += p.dy[j];
     n += 1;
   }
-  return off;
+  off
 }
 
 // The glyph that the mark at `i` attaches to, or -1. A base or a ligature
@@ -3615,7 +3615,7 @@ function mark_target(f: Font, r: Run, l: Lookup, st: i32, kind: i32, i: i32, m: 
     }
     j -= 1;
   }
-  return -1;
+  -1
 }
 
 // Whether the glyph at `j` is not a later part of a multiple substitution:
@@ -3627,7 +3627,7 @@ function first_part(f: Font, r: Run, j: i32): bool {
     return true;
   }
   let h = j - 1;
-  return f.class_at(r, h) == 3 || (r.props[h] & MULTIPLIED) == 0 || lig_id(r.ligs[j]) != lig_id(r.ligs[h]) || part != lig_part(r.ligs[h]) + 1;
+  f.class_at(r, h) == 3 || (r.props[h] & MULTIPLIED) == 0 || lig_id(r.ligs[j]) != lig_id(r.ligs[h]) || part != lig_part(r.ligs[h]) + 1
 }
 
 // Whether two marks with the ligature values `a` and `b` are on the same
@@ -3638,7 +3638,7 @@ function same_part(a: i32, b: i32): bool {
   if id1 == id2 {
     return id1 == 0 || c1 == c2;
   }
-  return id1 > 0 && c1 == 0 || id2 > 0 && c2 == 0;
+  id1 > 0 && c1 == 0 || id2 > 0 && c2 == 0
 }
 
 // The offset of the anchor of the class `cls` on the glyph of coverage index
@@ -3657,7 +3657,7 @@ function target_anchor(b: [u8], at: i32, kind: i32, idx: i32, classes: i32, cls:
     row = if same { lig_part(mark).min(parts) - 1 } else { parts - 1 };
   }
   let off = if row < 0 { 0 } else { u16_at(b, table + 2 + 2 * (row * classes + cls)) };
-  return if off == 0 { -1 } else { table + off };
+  if off == 0 { -1 } else { table + off }
 }
 ```
 
@@ -3692,7 +3692,7 @@ function kern_table(b: [u8], t: i32, end0: i32): i32[] {
   if t < 0 || t + 8 > end || version > 1 {
     return [];
   }
-  return if version == 1 { kern_subtables_at(b, t + 8, u32_at(b, t + 4), end, true) } else { kern_subtables_at(b, t + 4, u16_at(b, t + 2), end, false) };
+  if version == 1 { kern_subtables_at(b, t + 8, u32_at(b, t + 4), end, true) } else { kern_subtables_at(b, t + 4, u16_at(b, t + 2), end, false) }
 }
 
 // The `n` subtables from `at0` of a kern table that ends at `end`, as
@@ -3711,7 +3711,7 @@ function kern_subtables_at(b: [u8], at0: i32, n: i32, end: i32, apple: bool): i3
     at += length;
     i += 1;
   }
-  return out;
+  out
 }
 
 // The flags of a subtable with the coverage byte `c`.
@@ -3719,7 +3719,7 @@ function kern_flags(c: i32, apple: bool): i32 {
   if apple {
     return (if (c & 0x80) == 0 { KERN_HORIZONTAL } else { 0 }) | (if (c & 0x40) != 0 { KERN_CROSS } else { 0 }) | (if (c & 0x20) != 0 { KERN_VARIATION } else { 0 });
   }
-  return (if (c & 1) != 0 { KERN_HORIZONTAL } else { 0 }) | (if (c & 4) != 0 { KERN_CROSS } else { 0 });
+  (if (c & 1) != 0 { KERN_HORIZONTAL } else { 0 }) | (if (c & 4) != 0 { KERN_CROSS } else { 0 })
 }
 
 // Whether the subtable at `at` of the format `format`, with its data at
@@ -3734,17 +3734,17 @@ function kern_subtable_ok(b: [u8], at: i32, d: i32, format: i32, limit: i32): bo
   if format == 3 {
     return d + 6 <= limit && d + 6 + 2 * u8_at(b, d + 2) + 2 * u16_at(b, d) + u8_at(b, d + 3) * u8_at(b, d + 4) <= limit;
   }
-  return true;
+  true
 }
 
 // Whether the class table of format 2 at `at` stays before `limit`.
 function class_table_ok(b: [u8], at: i32, limit: i32): bool {
-  return at + 4 <= limit && at + 4 + 2 * u16_at(b, at + 2) <= limit;
+  at + 4 <= limit && at + 4 + 2 * u16_at(b, at + 2) <= limit
 }
 
 // Whether the font has a kern table with a subtable.
 pub function (f: Font) has_kern_table(): bool {
-  return f.kern.len() > 0;
+  f.kern.len() > 0
 }
 
 // Whether a subtable of the kern table has the format `format`, or with
@@ -3757,17 +3757,17 @@ function kern_has(f: Font, format: i32): bool {
     }
     k += KERN_FIELDS;
   }
-  return false;
+  false
 }
 
 // Whether a subtable of the kern table is a state machine, of format 1.
 pub function (f: Font) has_kern_machine(): bool {
-  return kern_has(f, 1);
+  kern_has(f, 1)
 }
 
 // Whether a subtable of the kern table moves the glyphs up or down.
 pub function (f: Font) has_cross_kern(): bool {
-  return kern_has(f, -1);
+  kern_has(f, -1)
 }
 
 // `r`, whose glyphs have their advances, after the subtables of the kern
@@ -3794,7 +3794,7 @@ pub function (f: Font) with_kern_table(r: Run): Run {
     }
     p = kerned_by(f, Run { ...r, pos: p }, order, sub, cross);
   }
-  return Run { ...r, pos: p };
+  Run { ...r, pos: p }
 }
 
 // `p` with each glyph attached to the glyph before it in visual order, as
@@ -3807,7 +3807,7 @@ function cross_chained(own p: Positions): Positions {
     chain = chain.append(if p.rtl { 1 } else { -1 });
     attach = attach.append(2);
   }
-  return Positions { ...p, chain: chain, attach: attach };
+  Positions { ...p, chain: chain, attach: attach }
 }
 
 // Whether a glyph of `r` is a first glyph of the subtable `sub`, which
@@ -3826,7 +3826,7 @@ function kern_touches(f: Font, r: Run, sub: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Whether glyph `g` is the first glyph of a pair of the subtable of format 0
@@ -3842,7 +3842,7 @@ function first_of_pair(b: [u8], d: i32, g: i32): bool {
       hi = mid;
     }
   }
-  return lo < u16_at(b, d) && u16_at(b, d + 8 + 6 * lo) == g;
+  lo < u16_at(b, d) && u16_at(b, d + 8 + 6 * lo) == g
 }
 
 // The class of glyph `g` in the class table of format 2 at `at`, or -1 when
@@ -3853,7 +3853,7 @@ function kern_class(b: [u8], at: i32, g: i32): i32 {
     return -1;
   }
   let c = u16_at(b, at + 4 + 2 * i);
-  return if c == 1 { -1 } else { c };
+  if c == 1 { -1 } else { c }
 }
 
 // The positions of `r` after the subtable `sub`, for the glyphs in the
@@ -3882,7 +3882,7 @@ function kerned_by(f: Font, r: Run, order: i32[], sub: i32[], cross: bool): Posi
     }
     idx = j;
   }
-  return p;
+  p
 }
 
 // The kerning of the glyphs `g1` and `g2` in the subtable `sub`.
@@ -3901,7 +3901,7 @@ function kern_value(b: [u8], sub: i32[], g1: i32, g2: i32): i32 {
     let v = at + array + 2 * ((l + r - array) / 2);
     return if v + 2 <= limit { i16_at(b, v) } else { 0 };
   }
-  return class_kern(b, d, g1, g2);
+  class_kern(b, d, g1, g2)
 }
 
 // The kerning of the pair `key`, the first glyph and the second, in the
@@ -3921,7 +3921,7 @@ function pair_kern(b: [u8], d: i32, key: i32): i32 {
       return i16_at(b, at + 4);
     }
   }
-  return 0;
+  0
 }
 
 // The kerning of `g1` and `g2` in the subtable of format 3 with its data at
@@ -3937,7 +3937,7 @@ function class_kern(b: [u8], d: i32, g1: i32, g2: i32): i32 {
     return 0;
   }
   let index = u8_at(b, right + glyphs + lc * rights + rc);
-  return if index < values { i16_at(b, d + 6 + 2 * index) } else { 0 };
+  if index < values { i16_at(b, d + 6 + 2 * index) } else { 0 }
 }
 ```
 
@@ -3948,7 +3948,7 @@ A variable font holds the outlines of its default design. For each glyph the `gv
 ```fern
 <<variations>>=
 function fixed_at(b: [u8], at: i32): f64 {
-  return i16_at(b, at) as f64 + u16_at(b, at + 2) as f64 / 65536.0;
+  i16_at(b, at) as f64 + u16_at(b, at + 2) as f64 / 65536.0
 }
 
 // The index of the axis `tag`, or -1.
@@ -3965,12 +3965,12 @@ function axis_index(f: Font, tag: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // True when the font has the axis `tag`, such as "wght" for the weight.
 pub function (f: Font) has_axis(tag: string): bool {
-  return axis_index(f, tag) >= 0;
+  axis_index(f, tag) >= 0
 }
 
 // The place of `value` on axis `i`: -1 at the least value of the axis, 0 at
@@ -3993,7 +3993,7 @@ function normalized(f: Font, i: i32, value: f64): f64 {
   if v > base && high > base {
     return (v - base) / (high - base);
   }
-  return 0.0;
+  0.0
 }
 
 // The place `v` on axis `i` after the segment map of the `avar` table.
@@ -4013,7 +4013,7 @@ function avar_map(b: [u8], avar: i32, i: i32, v: f64): f64 {
       return f2dot14(b, r - 2) + (v - from0) * (f2dot14(b, r + 2) - f2dot14(b, r - 2)) / (from1 - from0);
     }
   }
-  return v;
+  v
 }
 
 // The font at `value` on the axis `tag`, in the units of the axis: 400 to
@@ -4035,7 +4035,7 @@ pub function (f: Font) at_axis(tag: string, value: f64): Font {
     }
     coords = coords.append(c);
   }
-  return Font { ...f, coords: coords };
+  Font { ...f, coords: coords }
 }
 
 // The part of a region that applies at the place `v` on one axis. The
@@ -4053,7 +4053,7 @@ function axis_scalar(s: f64, p: f64, e: f64, v: f64): f64 {
   if v < p {
     return (v - s) / (p - s);
   }
-  return (e - v) / (e - p);
+  (e - v) / (e - p)
 }
 
 // The part of a tuple of `gvar` that applies to the font. `peak` is the
@@ -4073,7 +4073,7 @@ function tuple_scalar(f: Font, peak: i32, mid: i32): f64 {
     }
     out = out * axis_scalar(s, p, e, f.coords[a]);
   }
-  return out;
+  out
 }
 
 // A list of point numbers from the font. `every` is true for the list that
@@ -4106,7 +4106,7 @@ function packed_points(b: [u8], at: i32): PointList {
       out = out.append(v);
     }
   }
-  return PointList { points: out, every: false, next: p };
+  PointList { points: out, every: false, next: p }
 }
 
 // `count` packed deltas from `at`, or some more where the last run is
@@ -4131,7 +4131,7 @@ function packed_deltas(b: [u8], at: i32, count: i32): i32[] {
       out = out.append(d);
     }
   }
-  return out;
+  out
 }
 
 function zeros(n: i32): f64[] {
@@ -4139,7 +4139,7 @@ function zeros(n: i32): f64[] {
   for i in 0..n {
     out = out.append(0.0);
   }
-  return out;
+  out
 }
 
 // The delta of a point at the coordinate `c` that the tuple does not name,
@@ -4164,7 +4164,7 @@ function between(c: i32, ca: i32, cb: i32, da: f64, db: f64): f64 {
   if c >= hi {
     return dhi;
   }
-  return dlo + (c - lo) as f64 * (dhi - dlo) / ((hi - lo) as f64);
+  dlo + (c - lo) as f64 * (dhi - dlo) / ((hi - lo) as f64)
 }
 
 // Gives each point of the contour from `first` to `last` that the tuple
@@ -4195,7 +4195,7 @@ function fill_contour(own d: f64[], named: bool[], cs: i32[], first: i32, last: 
       out = out.with(i, between(cs[i], cs[a], cs[b], da, db));
     }
   }
-  return out;
+  out
 }
 
 function fill(own d: f64[], named: bool[], cs: i32[], ends: i32[]): f64[] {
@@ -4207,7 +4207,7 @@ function fill(own d: f64[], named: bool[], cs: i32[], ends: i32[]): f64[] {
     }
     first = e + 1;
   }
-  return out;
+  out
 }
 
 // The deltas of one coordinate of a tuple for each point of the glyph.
@@ -4233,7 +4233,7 @@ function tuple_deltas(l: PointList, values: i32[], from: i32, cs: i32[], ends: i
       named = named.with(i, true);
     }
   }
-  return fill(out, named, cs, ends);
+  fill(out, named, cs, ends)
 }
 
 function add_scaled(own sum: f64[], d: f64[], s: f64): f64[] {
@@ -4242,7 +4242,7 @@ function add_scaled(own sum: f64[], d: f64[], s: f64): f64[] {
     let old = out[i];
     out = out.with(i, old + s * d[i]);
   }
-  return out;
+  out
 }
 
 // The offset of the variation data of glyph `g` in the font, or -1.
@@ -4264,7 +4264,7 @@ function gvar_data(f: Font, g: i32): i32 {
   if end <= start {
     return -1;
   }
-  return gv + u32_at(b, gv + 16) + start;
+  gv + u32_at(b, gv + 16) + start
 }
 
 // The change to the x and the y of each point of glyph `g`, and of its four
@@ -4329,7 +4329,7 @@ function glyph_deltas(f: Font, g: i32, o: Outline, room: i32): (f64[], f64[], i3
     }
     data += size;
   }
-  return (dx, dy, left);
+  (dx, dy, left)
 }
 
 // The part of region `region` of the list at `regions` that applies to the
@@ -4344,7 +4344,7 @@ function region_scalar(f: Font, regions: i32, region: i32): f64 {
   for a in 0..axes {
     out = out * axis_scalar(f2dot14(f.data, r + 6 * a), f2dot14(f.data, r + 6 * a + 2), f2dot14(f.data, r + 6 * a + 4), f.coords[a]);
   }
-  return out;
+  out
 }
 
 // The delta of item `inner` of the data `outer` of the variation store at
@@ -4380,7 +4380,7 @@ function store_delta(f: Font, store: i32, outer: i32, inner: i32): f64 {
     p += size;
     sum += v as f64 * region_scalar(f, store + u32_at(b, store + 2), u16_at(b, d + 6 + 2 * r));
   }
-  return sum;
+  sum
 }
 
 // The data and the item of glyph `g` in the index map at `m`.
@@ -4406,7 +4406,7 @@ function delta_index(b: [u8], m: i32, g: i32): (i32, i32) {
     entry = entry << 8 | u8_at(b, at + k);
   }
   let bits = (format & 15) + 1;
-  return (entry >> bits, entry & (1 << bits) - 1);
+  (entry >> bits, entry & (1 << bits) - 1)
 }
 
 // The change to the advance of glyph `g` at the place of the font: from the
@@ -4431,7 +4431,7 @@ function advance_delta(f: Font, g: i32): f64 {
     o = simple(b, at, end, i16_at(b, at));
   }
   let (dx, _, _) = glyph_deltas(f, g, o, MAX_GLYPH_POINTS);
-  return dx[o.xs.len() + 1] - dx[o.xs.len()];
+  dx[o.xs.len() + 1] - dx[o.xs.len()]
 }
 ```
 
@@ -4467,7 +4467,7 @@ function glyph_span(f: Font, g: i32): (i32, i32) {
   if f.glyf < 0 || start < 0 || end < 10 || start > end - 10 || end > b.len() - f.glyf {
     return (-1, -1);
   }
-  return (f.glyf + start, f.glyf + end);
+  (f.glyf + start, f.glyf + end)
 }
 
 // The most points that the outline of one glyph can read: the points of its
@@ -4490,14 +4490,14 @@ function contours(f: Font, g: i32): Point[][] {
     }
     out = out.append(moved);
   }
-  return out;
+  out
 }
 
 // The font with each point of its outlines moved to the right by `by` of
 // its height above the baseline. A font with no italic design shows
 // italic text at 0.25, as Android does. The advances stay as they are.
 pub function (f: Font) slanted(by: f64): Font {
-  return Font { ...f, slant: by };
+  Font { ...f, slant: by }
 }
 
 // The contours of glyph `g`, and the count of points, or of charstring
@@ -4507,7 +4507,7 @@ function contours_read(f: Font, g: i32): (Point[][], i32) {
     return cff_contours(f, g);
   }
   let (cs, left, origin) = contours_within(f, g, 0, MAX_GLYPH_POINTS);
-  return (moved_left(cs, origin), MAX_GLYPH_POINTS - left);
+  (moved_left(cs, origin), MAX_GLYPH_POINTS - left)
 }
 
 // `cs` with each point moved to the left by `by`.
@@ -4523,7 +4523,7 @@ function moved_left(own cs: Point[][], by: f64): Point[][] {
     }
     out = out.append(moved);
   }
-  return out;
+  out
 }
 
 // The x of the origin of glyph `g`, whose data is at `at`, in the
@@ -4534,7 +4534,7 @@ function origin_of(f: Font, g: i32, at: i32): f64 {
     return 0.0;
   }
   let left = if at >= 0 { i16_at(f.data, at + 2) } else { 0 };
-  return (left - left_bearing(f, g, left)) as f64;
+  (left - left_bearing(f, g, left)) as f64
 }
 
 // The contours of glyph `g` and the points that remain of `room`. A glyph
@@ -4560,7 +4560,7 @@ function contours_within(f: Font, g: i32, depth: i32, room: i32): (Point[][], i3
   for i in 0..o.xs.len() {
     pts = pts.append(Point { x: o.xs[i] as f64 + dx[i], y: o.ys[i] as f64 + dy[i], on: (o.flags[i] & 1) != 0, cubic: false });
   }
-  return (split_contours(pts, o.ends), left, origin_of(f, g, at) + dx[o.xs.len()]);
+  (split_contours(pts, o.ends), left, origin_of(f, g, at) + dx[o.xs.len()])
 }
 
 // The points that the simple glyph at `at` with `n` contours says it has.
@@ -4569,7 +4569,7 @@ function simple_size(b: [u8], at: i32, end: i32, n: i32): i32 {
   if n == 0 || end - at < 12 + 2 * n {
     return 0;
   }
-  return (u16_at(b, at + 8 + 2 * n) + 1).max(n);
+  (u16_at(b, at + 8 + 2 * n) + 1).max(n)
 }
 
 function simple(b: [u8], at: i32, end: i32, n: i32): Outline {
@@ -4605,7 +4605,7 @@ function simple(b: [u8], at: i32, end: i32, n: i32): Outline {
   if ys.len() != count {
     return empty;
   }
-  return Outline { xs: xs, ys: ys, flags: flags, ends: ends };
+  Outline { xs: xs, ys: ys, flags: flags, ends: ends }
 }
 
 // The flags of `count` points from `p`, with their repeats, and the offset
@@ -4631,7 +4631,7 @@ function read_flags(b: [u8], at: i32, end: i32, count: i32): (i32[], i32) {
       }
     }
   }
-  return (flags, p);
+  (flags, p)
 }
 
 // The x or the y coordinates of the points, and the offset after them. The
@@ -4662,7 +4662,7 @@ function read_coords(b: [u8], at: i32, end: i32, flags: i32[], short: i32, same:
     }
     out = out.append(v);
   }
-  return (out, p);
+  (out, p)
 }
 
 // The points split into contours at the last point of each.
@@ -4679,7 +4679,7 @@ function split_contours(pts: Point[], ends: i32[]): Point[][] {
     out = out.append(c);
     first = e + 1;
   }
-  return out;
+  out
 }
 
 // A part of a composite glyph: the glyph, its offset, its matrix, and the
@@ -4725,7 +4725,7 @@ function read_part(b: [u8], at0: i32): Part {
   if (flags & 32) == 0 {
     at = -1;
   }
-  return Part { glyph: u16_at(b, at0 + 2), dx: dx, dy: dy, a: a, b: bb, c: c, d: d, metrics: (flags & 512) != 0, next: at };
+  Part { glyph: u16_at(b, at0 + 2), dx: dx, dy: dy, a: a, b: bb, c: c, d: d, metrics: (flags & 512) != 0, next: at }
 }
 
 // The first `most` parts of the composite glyph at `at`.
@@ -4737,7 +4737,7 @@ function parts(b: [u8], at: i32, most: i32): Part[] {
     out = out.append(part);
     next = part.next;
   }
-  return out;
+  out
 }
 
 // The offsets of the parts as an outline: each part is a point and a
@@ -4747,7 +4747,7 @@ function part_outline(ps: Part[]): Outline {
   for i in 0..ps.len() {
     o = Outline { xs: o.xs.append(ps[i].dx), ys: o.ys.append(ps[i].dy), flags: o.flags, ends: o.ends.append(i) };
   }
-  return o;
+  o
 }
 
 // A composite glyph: the contours of its parts, each moved and scaled, and
@@ -4778,11 +4778,11 @@ function composite(f: Font, g: i32, at: i32, depth: i32, room: i32): (Point[][],
       out = out.append(moved);
     }
   }
-  return (out, left, origin);
+  (out, left, origin)
 }
 
 function f2dot14(b: [u8], at: i32): f64 {
-  return i16_at(b, at) as f64 / 16384.0;
+  i16_at(b, at) as f64 / 16384.0
 }
 ```
 
@@ -4800,7 +4800,7 @@ function offset_at(b: [u8], at: i32, size: i32): i32 {
   for i in 0..size {
     v = v << 8 | u8_at(b, at + i);
   }
-  return v;
+  v
 }
 
 // The count of the INDEX at `at`, whose count has `cb` bytes. An INDEX
@@ -4812,7 +4812,7 @@ function index_count(b: [u8], at: i32, cb: i32): i32 {
   if at < 0 || n <= 0 || size < 1 || size > 4 || (n as i64 + 1i64) * (size as i64) > room as i64 {
     return 0;
   }
-  return n;
+  n
 }
 
 // The start and the end of item `i` of the INDEX at `at`. An item that
@@ -4830,7 +4830,7 @@ function index_item(b: [u8], at: i32, cb: i32, i: i32): (i32, i32) {
   if start < offsets || end < start || end > b.len() {
     return (0, 0);
   }
-  return (start, end);
+  (start, end)
 }
 
 // The offset after the INDEX at `at`.
@@ -4840,7 +4840,7 @@ function index_end(b: [u8], at: i32, cb: i32): i32 {
     return at + cb;
   }
   let (_, end) = index_item(b, at, cb, n - 1);
-  return end;
+  end
 }
 
 // The operand of a DICT at `i` and the offset after it. A real number
@@ -4856,7 +4856,7 @@ function dict_operand(b: [u8], i: i32): (i32, i32) {
   if b0 == 30 {
     return (0, real_end(b, i + 1));
   }
-  return short_number(b, i);
+  short_number(b, i)
 }
 
 // A number of one or two bytes, the same in a DICT and in a charstring.
@@ -4868,7 +4868,7 @@ function short_number(b: [u8], i: i32): (i32, i32) {
   if b0 <= 250 {
     return ((b0 - 247) * 256 + u8_at(b, i + 1) + 108, i + 2);
   }
-  return (-(b0 - 251) * 256 - u8_at(b, i + 1) - 108, i + 2);
+  (-(b0 - 251) * 256 - u8_at(b, i + 1) - 108, i + 2)
 }
 
 // The offset after the nibbles of a real number, which end with 15.
@@ -4881,7 +4881,7 @@ function real_end(b: [u8], at: i32): i32 {
       return i;
     }
   }
-  return i;
+  i
 }
 
 // The operands of the operator `op` in the DICT from `start` up to `end`,
@@ -4906,11 +4906,11 @@ function dict_operands(b: [u8], start: i32, end: i32, op: i32): i32[] {
     args = [];
     i += if b0 == 12 { 2 } else { 1 };
   }
-  return [];
+  []
 }
 
 function no_cff(): Cff {
-  return Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 };
+  Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 }
 }
 
 // The parts of the CFF table at `at`, for a font of `glyphs` glyphs.
@@ -4931,7 +4931,7 @@ function cff_of(b: [u8], at: i32, glyphs: i32): Cff {
   if fdarray.len() != 1 || fdselect.len() != 1 {
     return one;
   }
-  return with_dicts(b, at, one, at + fdarray[0], at + fdselect[0]);
+  with_dicts(b, at, one, at + fdarray[0], at + fdselect[0])
 }
 
 // The CFF2 table at `at`. Its top DICT follows the header, and the global
@@ -4950,7 +4950,7 @@ function cff2_of(b: [u8], at: i32, glyphs: i32): Cff {
   let fdselect = dict_operands(b, ts, te, 1237);
   let vstore = dict_operands(b, ts, te, 24);
   let base = Cff { ...no_cff(), charstrings: at + cs[0], gsubrs: te, count_bytes: 4, vstore: if vstore.len() == 1 { at + vstore[0] + 2 } else { -1 } };
-  return with_dicts(b, at, base, at + fdarray[0], if fdselect.len() == 1 { at + fdselect[0] } else { -1 });
+  with_dicts(b, at, base, at + fdarray[0], if fdselect.len() == 1 { at + fdselect[0] } else { -1 })
 }
 
 // `c` with the local subroutines and the first vsindex of each font dict
@@ -4963,7 +4963,7 @@ function with_dicts(b: [u8], at: i32, c: Cff, fds: i32, fdselect: i32): Cff {
     subrs = subrs.append(private_subrs(b, at, fs, fe));
     vsindex = vsindex.append(private_vsindex(b, at, fs, fe));
   }
-  return Cff { ...c, subrs: subrs, vsindex: vsindex, fdselect: fdselect };
+  Cff { ...c, subrs: subrs, vsindex: vsindex, fdselect: fdselect }
 }
 
 // The offset of the local subroutines of the Private DICT that the DICT
@@ -4975,7 +4975,7 @@ function private_subrs(b: [u8], at: i32, start: i32, end: i32): i32 {
   }
   let ps = at + p[1];
   let s = dict_operands(b, ps, ps + p[0], 19);
-  return if s.len() == 1 { ps + s[0] } else { -1 };
+  if s.len() == 1 { ps + s[0] } else { -1 }
 }
 
 // The vsindex of the Private DICT that the DICT from `start` up to `end`
@@ -4987,7 +4987,7 @@ function private_vsindex(b: [u8], at: i32, start: i32, end: i32): i32 {
   }
   let ps = at + p[1];
   let v = dict_operands(b, ps, ps + p[0], 22);
-  return if v.len() == 1 { v[0] } else { 0 };
+  if v.len() == 1 { v[0] } else { 0 }
 }
 
 // The font dict of glyph `g`, from FDSelect of format 0 or 3.
@@ -5007,7 +5007,7 @@ function fd_of(f: Font, g: i32): i32 {
       return u8_at(b, r + 2);
     }
   }
-  return 0;
+  0
 }
 
 // The bias of the numbers of a set of `n` subroutines.
@@ -5015,7 +5015,7 @@ function bias(n: i32): i32 {
   if n < 1240 {
     return 107;
   }
-  return if n < 33900 { 1131 } else { 32768 };
+  if n < 33900 { 1131 } else { 32768 }
 }
 
 // The state of the Type 2 interpreter: the stack, the current point, the
@@ -5044,7 +5044,7 @@ function cff_contours(f: Font, g: i32): (Point[][], i32) {
   // A CFF2 charstring has no width.
   let t = run(f, local, T2 { stack: [], x: 0.0, y: 0.0, cs: [], cur: [], stems: 0, width: cb == 4, done: false, ops: 0, vsindex: vsindex }, s, e, 0);
   let ops = t.ops;
-  return (closed(t).cs, ops);
+  (closed(t).cs, ops)
 }
 
 // Runs the charstring from `start` up to `end`. `local` is the offset of
@@ -5076,21 +5076,21 @@ function run(f: Font, local: i32, own st: T2, start: i32, end: i32, depth: i32):
       i += if b0 == 12 { 2 } else { 1 };
     }
   }
-  return t;
+  t
 }
 
 // The first bytes of a number, of a call of a local or a global
 // subroutine, and of a hint mask or a counter mask.
 function is_number(b0: i32): bool {
-  return b0 >= 32 || b0 == 28;
+  b0 >= 32 || b0 == 28
 }
 
 function is_call(b0: i32): bool {
-  return b0 == 10 || b0 == 29;
+  b0 == 10 || b0 == 29
 }
 
 function is_mask(b0: i32): bool {
-  return b0 == 19 || b0 == 20;
+  b0 == 19 || b0 == 20
 }
 
 // vsindex, which selects the regions of the blends after it, and blend.
@@ -5121,7 +5121,7 @@ function varied(f: Font, own t: T2, op: i32): T2 {
     }
     out = out.append(v);
   }
-  return T2 { ...t, stack: out };
+  T2 { ...t, stack: out }
 }
 
 // The scalar of each region of the item variation data `vsindex` of the
@@ -5137,7 +5137,7 @@ function region_scalars(f: Font, vsindex: i32): f64[] {
   for r in 0..u16_at(b, d + 4) {
     out = out.append(region_scalar(f, store + u32_at(b, store + 2), u16_at(b, d + 6 + 2 * r)));
   }
-  return out;
+  out
 }
 
 // The number of a charstring at `i`, and the offset after it.
@@ -5150,7 +5150,7 @@ function t2_number(b: [u8], i: i32): (f64, i32) {
     return (u32_at(b, i + 1) as f64 / 65536.0, i + 5);
   }
   let (v, next) = short_number(b, i);
-  return (v as f64, next);
+  (v as f64, next)
 }
 
 // A call of the subroutine whose biased number is on the top of the stack,
@@ -5170,11 +5170,11 @@ function called(f: Font, local: i32, own st: T2, set: i32, depth: i32): T2 {
   if e <= s {
     return t;
   }
-  return run(f, local, t, s, e, depth + 1);
+  run(f, local, t, s, e, depth + 1)
 }
 
 function cleared(own t: T2): T2 {
-  return T2 { ...t, stack: [] };
+  T2 { ...t, stack: [] }
 }
 
 // The state with the width settled: the first number of the stack is the
@@ -5183,7 +5183,7 @@ function settled(own t: T2, extra: bool): T2 {
   if t.width || !extra {
     return T2 { ...t, width: true };
   }
-  return T2 { ...t, stack: t.stack.drop(1), width: true };
+  T2 { ...t, stack: t.stack.drop(1), width: true }
 }
 
 // The stems of a stem operator or of a hint mask, which counts the stems of
@@ -5191,20 +5191,20 @@ function settled(own t: T2, extra: bool): T2 {
 function stemmed(own t: T2): T2 {
   let odd = t.stack.len() % 2 == 1;
   let s = settled(t, odd);
-  return T2 { ...s, stems: s.stems + s.stack.len() / 2, stack: [] };
+  T2 { ...s, stems: s.stems + s.stack.len() / 2, stack: [] }
 }
 
 // The stem operators, the moves and the lines.
 function is_stem(op: i32): bool {
-  return op == 1 || op == 3 || op == 18 || op == 23;
+  op == 1 || op == 3 || op == 18 || op == 23
 }
 
 function is_move(op: i32): bool {
-  return op == 21 || op == 22 || op == 4;
+  op == 21 || op == 22 || op == 4
 }
 
 function is_line(op: i32): bool {
-  return op == 5 || op == 6 || op == 7;
+  op == 5 || op == 6 || op == 7
 }
 
 function operated(own t: T2, op: i32, next: i32): T2 {
@@ -5225,7 +5225,7 @@ function operated(own t: T2, op: i32, next: i32): T2 {
   if op == 12 {
     return flexed(t, next);
   }
-  return curved(t, op);
+  curved(t, op)
 }
 
 // The open contour added to the contours that are done.
@@ -5233,7 +5233,7 @@ function closed(own t: T2): T2 {
   if t.cur.len() < 2 {
     return T2 { ...t, cur: [] };
   }
-  return T2 { ...t, cs: t.cs.append(t.cur), cur: [] };
+  T2 { ...t, cs: t.cs.append(t.cur), cur: [] }
 }
 
 function moved(own st: T2, op: i32): T2 {
@@ -5251,13 +5251,13 @@ function moved(own st: T2, op: i32): T2 {
   }
   let x = t.x + dx;
   let y = t.y + dy;
-  return T2 { ...t, x: x, y: y, cur: [Point { x: x, y: y, on: true, cubic: false }] };
+  T2 { ...t, x: x, y: y, cur: [Point { x: x, y: y, on: true, cubic: false }] }
 }
 
 function line_to(own t: T2, dx: f64, dy: f64): T2 {
   let x = t.x + dx;
   let y = t.y + dy;
-  return T2 { ...t, x: x, y: y, cur: t.cur.append(Point { x: x, y: y, on: true, cubic: false }) };
+  T2 { ...t, x: x, y: y, cur: t.cur.append(Point { x: x, y: y, on: true, cubic: false }) }
 }
 
 function curve_to(own t: T2, dx1: f64, dy1: f64, dx2: f64, dy2: f64, dx3: f64, dy3: f64): T2 {
@@ -5265,7 +5265,7 @@ function curve_to(own t: T2, dx1: f64, dy1: f64, dx2: f64, dy2: f64, dx3: f64, d
   let (x2, y2) = (x1 + dx2, y1 + dy2);
   let (x3, y3) = (x2 + dx3, y2 + dy3);
   let cur = t.cur.append(Point { x: x1, y: y1, on: false, cubic: true }).append(Point { x: x2, y: y2, on: false, cubic: true }).append(Point { x: x3, y: y3, on: true, cubic: false });
-  return T2 { ...t, x: x3, y: y3, cur: cur };
+  T2 { ...t, x: x3, y: y3, cur: cur }
 }
 
 // rlineto, hlineto and vlineto. hlineto and vlineto change between
@@ -5282,7 +5282,7 @@ function lined(own st: T2, op: i32): T2 {
   for k in 0..s.len() {
     t = if k % 2 == 0 == (op == 6) { line_to(t, s[k], 0.0) } else { line_to(t, 0.0, s[k]) };
   }
-  return t;
+  t
 }
 
 // rrcurveto, rcurveline, rlinecurve, hhcurveto, vvcurveto, vhcurveto and
@@ -5300,7 +5300,7 @@ function curved(own t: T2, op: i32): T2 {
   if op == 30 || op == 31 {
     return turning_curves(t, op == 31);
   }
-  return t;
+  t
 }
 
 // rrcurveto, or rcurveline with `line` true: curves of six numbers, then a
@@ -5315,7 +5315,7 @@ function curves_then_line(own t: T2, line: bool): T2 {
     out = curve_to(out, s[k], s[k + 1], s[k + 2], s[k + 3], s[k + 4], s[k + 5]);
     k += 6;
   }
-  return if line && k + 2 == n { line_to(out, s[k], s[k + 1]) } else { out };
+  if line && k + 2 == n { line_to(out, s[k], s[k + 1]) } else { out }
 }
 
 // rlinecurve: lines, then one curve from the last six numbers.
@@ -5331,7 +5331,7 @@ function line_curve(own t: T2): T2 {
     out = line_to(out, s[k], s[k + 1]);
     k += 2;
   }
-  return curve_to(out, s[n - 6], s[n - 5], s[n - 4], s[n - 3], s[n - 2], s[n - 1]);
+  curve_to(out, s[n - 6], s[n - 5], s[n - 4], s[n - 3], s[n - 2], s[n - 1])
 }
 
 // hhcurveto, with `across` true, or vvcurveto: curves that start and end
@@ -5348,7 +5348,7 @@ function straight_curves(own t: T2, across: bool): T2 {
     first = 0.0;
     k += 4;
   }
-  return out;
+  out
 }
 
 // hvcurveto, with `across` true, or vhcurveto: curves whose tangents change
@@ -5365,7 +5365,7 @@ function turning_curves(own t: T2, across: bool): T2 {
     h = !h;
     k += 4;
   }
-  return out;
+  out
 }
 
 // The two-byte operators 12 x: flex, hflex, hflex1 and flex1, each two
@@ -5385,7 +5385,7 @@ function flexed(own t: T2, x: i32): T2 {
   if x == 37 && n >= 11 {
     return flex1(t);
   }
-  return t;
+  t
 }
 
 // flex1: the last point moves along the axis on which the five points
@@ -5395,7 +5395,7 @@ function flex1(own t: T2): T2 {
   let dx = s[0] + s[2] + s[4] + s[6] + s[8];
   let dy = s[1] + s[3] + s[5] + s[7] + s[9];
   let (ex, ey) = if dx.abs() > dy.abs() { (s[10], 0.0 - dy) } else { (0.0 - dx, s[10]) };
-  return curve_to(curve_to(t, s[0], s[1], s[2], s[3], s[4], s[5]), s[6], s[7], s[8], s[9], ex, ey);
+  curve_to(curve_to(t, s[0], s[1], s[2], s[3], s[4], s[5]), s[6], s[7], s[8], s[9], ex, ey)
 }
 ```
 
@@ -5425,7 +5425,7 @@ const MAX_NAME: i32 = 127;
 
 // The start and the end of the Top DICT of the CFF table at `at`.
 function top_dict(b: [u8], at: i32): (i32, i32) {
-  return index_item(b, index_end(b, at + u8_at(b, at + 2), 2), 2, 0);
+  index_item(b, index_end(b, at + u8_at(b, at + 2), 2), 2, 0)
 }
 
 // A real number of a DICT while its nibbles are read: the digits as one
@@ -5446,13 +5446,13 @@ function (r: Real) with_nibble(n: i32): Real {
   if n == 11 || n == 12 {
     return Real { ...r, part: 2, down: n == 12 };
   }
-  return Real { ...r, negative: r.negative || n == 14 };
+  Real { ...r, negative: r.negative || n == 14 }
 }
 
 function (r: Real) value(): f64 {
   let power = (if r.down { -r.exponent } else { r.exponent }) - r.places;
   let v = r.digits * 10.0.pow(power as f64);
-  return if r.negative { -v } else { v };
+  if r.negative { -v } else { v }
 }
 
 // The real number of a DICT whose nibbles start at `at`.
@@ -5471,7 +5471,7 @@ function dict_real(b: [u8], at: i32): f64 {
     }
     r = r.with_nibble(v & 15);
   }
-  return r.value();
+  r.value()
 }
 
 // The first operand of the operator `op` in the DICT from `start` up to
@@ -5498,7 +5498,7 @@ function dict_first(b: [u8], start: i32, end: i32, op: i32): f64 {
     count = 0;
     i += if b0 == 12 { 2 } else { 1 };
   }
-  return 0.0;
+  0.0
 }
 
 // The units to the em of the CFF table at `at`, whose Top DICT is from
@@ -5518,7 +5518,7 @@ function cff_units(b: [u8], at: i32, ts: i32, te: i32): i32 {
       return units as i32;
     }
   }
-  return 1000;
+  1000
 }
 
 // A font from a CFF font program: the data of a `CFF ` table with no
@@ -5538,7 +5538,7 @@ pub function parse_cff(data: u8[]): Option[Font] {
   if glyphs <= 0 || cff.charstrings < 0 {
     return None;
   }
-  return Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+  Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 })
 }
 
 // Whether the font has a CID-keyed CFF table.
@@ -5547,7 +5547,7 @@ pub function (f: Font) cff_is_cid(): bool {
     return false;
   }
   let (ts, te) = top_dict(f.data, f.cff.top);
-  return dict_operands(f.data, ts, te, 1230).len() == 3;
+  dict_operands(f.data, ts, te, 1230).len() == 3
 }
 
 // The identifier of each of the `glyphs` glyphs of one of the three
@@ -5565,7 +5565,7 @@ function usual_charset(kind: i32, glyphs: i32): i32[] {
     }
     out = out.append(id);
   }
-  return out;
+  out
 }
 
 // `out` with the identifiers of the ranges of the charset at `at`, up to
@@ -5581,7 +5581,7 @@ function with_ranges(own out: i32[], b: [u8], at: i32, glyphs: i32, wide: bool):
       out = out.append(first + k);
     }
   }
-  return out;
+  out
 }
 
 // The identifier of each of the `glyphs` glyphs in the charset at `at`.
@@ -5598,7 +5598,7 @@ function charset_at(b: [u8], at: i32, glyphs: i32): i32[] {
   while out.len() < glyphs {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 // The identifier of each glyph of a font with a CFF table: the string
@@ -5616,7 +5616,7 @@ pub function (f: Font) cff_charset(): i32[] {
   if offset >= 0 && offset <= 2 {
     return usual_charset(offset, f.glyphs);
   }
-  return charset_at(f.data, at + offset, f.glyphs);
+  charset_at(f.data, at + offset, f.glyphs)
 }
 
 // The string with the identifier `sid` in a font with a CFF table: the
@@ -5636,7 +5636,7 @@ pub function (f: Font) cff_string(sid: i32): string {
   if s < 0 || e > b.len() || e <= s || e - s > MAX_NAME {
     return "";
   }
-  return utf8.from_bytes_lossy(b[s:e]);
+  utf8.from_bytes_lossy(b[s:e])
 }
 
 // The first glyph with each identifier from 0 to 65535 in the charset
@@ -5653,13 +5653,13 @@ function glyphs_by_id(ids: [i32]): i32[] {
       out = out.with(id, g);
     }
   }
-  return out;
+  out
 }
 
 // The glyph of the string identifier `id` in the result `by` of
 // `glyphs_by_id`, or 0.
 function glyph_by(by: [i32], id: i32): i32 {
-  return if id < by.len() { by[id] } else { 0 };
+  if id < by.len() { by[id] } else { 0 }
 }
 
 // The glyph of each code in the Standard encoding, for a font whose
@@ -5672,14 +5672,14 @@ function standard_codes(by: [i32]): i32[] {
       out = out.with(code, glyph_by(by, STANDARD_RUNS[3 * run + 2] + code - first));
     }
   }
-  return out;
+  out
 }
 
 // `out` with the glyph `g` for the code `code`, for a code below 256
 // and a glyph below `glyphs`.
 @inline
 function with_coded(own out: i32[], code: i32, g: i32, glyphs: i32): i32[] {
-  return if code < 256 && g < glyphs { out.with(code, g) } else { out };
+  if code < 256 && g < glyphs { out.with(code, g) } else { out }
 }
 
 // `out` with the codes of the encoding at `at` of the format `format`,
@@ -5699,7 +5699,7 @@ function with_codes(own out: i32[], b: [u8], at: i32, format: i32, n: i32, glyph
       g += 1;
     }
   }
-  return (out, at + 2 * n);
+  (out, at + 2 * n)
 }
 
 // The glyph of each code in the encoding at `at`, for a font whose
@@ -5718,7 +5718,7 @@ function encoding_at(b: [u8], at: i32, ids: [i32]): i32[] {
   for k in 0..u8_at(b, after) {
     out = out.with(u8_at(b, after + 1 + 3 * k), glyph_by(by, u16_at(b, after + 2 + 3 * k)));
   }
-  return out;
+  out
 }
 
 // The glyph of each of the 256 codes in the encoding of a CFF font. A
@@ -5738,7 +5738,7 @@ pub function (f: Font) cff_encoding(): i32[] {
   if offset < 0 || offset == 1 {
     return __alloc_i32(256);
   }
-  return encoding_at(f.data, f.cff.top + offset, ids);
+  encoding_at(f.data, f.cff.top + offset, ids)
 }
 ```
 
@@ -5766,7 +5766,7 @@ pub function (f: Font) extents(g: i32): Option[Extents] {
     return Some(Extents { x_bearing: 0, y_bearing: 0, width: 0, height: 0 });
   }
   let (x0, y0, x1, y1) = (i16_at(b, at + 2), i16_at(b, at + 4), i16_at(b, at + 6), i16_at(b, at + 8));
-  return Some(Extents { x_bearing: left_bearing(f, g, x0.min(x1)), y_bearing: y0.max(y1), width: x0.max(x1) - x0.min(x1), height: y0.min(y1) - y0.max(y1) });
+  Some(Extents { x_bearing: left_bearing(f, g, x0.min(x1)), y_bearing: y0.max(y1), width: x0.max(x1) - x0.min(x1), height: y0.min(y1) - y0.max(y1) })
 }
 
 // Whether the font is at a place that is not its default design.
@@ -5776,14 +5776,14 @@ function is_varied(f: Font): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The left side bearing of glyph `g` in `hmtx`, or `none` when the table
 // does not hold it.
 function left_bearing(f: Font, g: i32, none: i32): i32 {
   let at = if g < f.hmetrics { f.hmtx + 4 * g + 2 } else { f.hmtx + 4 * f.hmetrics + 2 * (g - f.hmetrics) };
-  return if at + 2 <= f.data.len() { i16_at(f.data, at) } else { none };
+  if at + 2 <= f.data.len() { i16_at(f.data, at) } else { none }
 }
 
 // The box of the points of `cs`, each edge rounded. With `per_axis`, as
@@ -5801,7 +5801,7 @@ function points_extents(cs: Point[][], per_axis: bool): Extents {
   }
   let (left, width) = rounded_span(x0, x1, x0 < x1 && (per_axis || y0 < y1));
   let (top, height) = rounded_span(y1, y0, y0 < y1 && (per_axis || x0 < x1));
-  return Extents { x_bearing: left, y_bearing: top, width: width, height: height };
+  Extents { x_bearing: left, y_bearing: top, width: width, height: height }
 }
 
 // The edge `from` rounded, and the distance from it to the edge `to`
@@ -5811,7 +5811,7 @@ function rounded_span(from: f64, to: f64, ok: bool): (i32, i32) {
     return (0, 0);
   }
   let start = from.round() as i32;
-  return (start, to.round() as i32 - start);
+  (start, to.round() as i32 - start)
 }
 ```
 
@@ -5872,7 +5872,7 @@ function line(r: Raster, x0: f64, y0: f64, x1: f64, y1: f64): Raster {
     acc = row_cells(acc, y * r.w, x, xnext, dy * dir);
     x = xnext;
   }
-  return Raster { w: r.w, h: r.h, acc: acc, cells: r.cells - cost as i32 };
+  Raster { w: r.w, h: r.h, acc: acc, cells: r.cells - cost as i32 }
 }
 
 function clampi(v: i32, lo: i32, hi: i32): i32 {
@@ -5882,7 +5882,7 @@ function clampi(v: i32, lo: i32, hi: i32): i32 {
   if v > hi {
     return hi;
   }
-  return v;
+  v
 }
 
 // Adds the area of the part of a line in one row, from x to xnext and of
@@ -5918,7 +5918,7 @@ function row_cells(own acc: f64[], row: i32, x: f64, xnext: f64, d: f64): f64[] 
     let a2 = a1 + (xbi - xai - 3) as f64 * s;
     out = add(out, row + xbi - 1, d * (1.0 - a2 - am));
   }
-  return add(out, row + xbi, d * am);
+  add(out, row + xbi, d * am)
 }
 
 function add(own acc: f64[], i: i32, v: f64): f64[] {
@@ -5926,7 +5926,7 @@ function add(own acc: f64[], i: i32, v: f64): f64[] {
     return acc;
   }
   let old = acc[i];
-  return acc.with(i, old + v);
+  acc.with(i, old + v)
 }
 
 // A quadratic curve as lines, about one for each two pixels of its length.
@@ -5953,7 +5953,7 @@ function curve(r: Raster, x0: f64, y0: f64, cx: f64, cy: f64, x1: f64, y1: f64):
     px = qx;
     py = qy;
   }
-  return out;
+  out
 }
 
 // A cubic curve as lines, about one for each two pixels of its length.
@@ -5982,7 +5982,7 @@ function cubic(r: Raster, x0: f64, y0: f64, c1: Point, c2: Point, x1: f64, y1: f
     px = qx;
     py = qy;
   }
-  return out;
+  out
 }
 
 // The most pixels of one bitmap. The coordinates of a glyph and the size are
@@ -6019,7 +6019,7 @@ pub function (f: Font) render(g: i32, px: f64, dx: f64): Bitmap {
   if r.cells < 0 {
     return none;
   }
-  return Bitmap { width: w, height: h, left: left, top: top, coverage: shade(r) };
+  Bitmap { width: w, height: h, left: left, top: top, coverage: shade(r) }
 }
 
 // The pixel edges of the contours `cs` at `scale`, moved `dx` to the
@@ -6039,7 +6039,7 @@ function bounds(cs: Point[][], scale: f64, dx: f64): (f64, f64, f64, f64) {
       maxy = maxy.max(y);
     }
   }
-  return (minx, miny, maxx, maxy);
+  (minx, miny, maxx, maxy)
 }
 
 // The coverage of each pixel: the running sum of the accumulated area,
@@ -6052,7 +6052,7 @@ function shade(r: Raster): u8[] {
     let a = sum.abs().min(1.0);
     cov = cov.append((a * 255.0 + 0.5) as u8);
   }
-  return cov;
+  cov
 }
 
 // Adds one contour: its lines and its curves, with the on-curve point
@@ -6104,7 +6104,7 @@ function outline(r: Raster, c: Point[], m: Affine): Raster {
   if control {
     return curve(out, cx, cy, qx, qy, sx, sy);
   }
-  return line(out, cx, cy, sx, sy);
+  line(out, cx, cy, sx, sy)
 }
 
 // `p` with the part of a contour that goes to the point `q`. The part
@@ -6120,7 +6120,7 @@ function with_point(own p: vector.Path, q: Point, control: bool, qx: f64, qy: f6
   if control {
     return p.quad_to(qx, qy, (qx + q.x) / 2.0, (qy + q.y) / 2.0);
   }
-  return p;
+  p
 }
 
 // `p` with the contour `c` as one closed part. As `outline`, it adds the
@@ -6156,7 +6156,7 @@ function with_contour(own p: vector.Path, c: Point[]): vector.Path {
   if control {
     p = p.quad_to(qx, qy, sx, sy);
   }
-  return p.close();
+  p.close()
 }
 
 // The outline of glyph `g` as a path, in font units with y up. Each
@@ -6166,7 +6166,7 @@ pub function (f: Font) path(g: i32): vector.Path {
   for c in contours(f, g) {
     p = with_contour(p, c);
   }
-  return p;
+  p
 }
 
 // The point where a contour starts: its first point on the curve, or the
@@ -6177,7 +6177,7 @@ function start_point(pts: Point[]): (i32, f64, f64) {
       return (i, pts[i].x, pts[i].y);
     }
   }
-  return (0, (pts[0].x + pts[1].x) / 2.0, (pts[0].y + pts[1].y) / 2.0);
+  (0, (pts[0].x + pts[1].x) / 2.0, (pts[0].y + pts[1].y) / 2.0)
 }
 ```
 
@@ -6225,25 +6225,25 @@ const MAX_COLOR_PIXELS: f64 = 2097152.0;
 const FOREGROUND: i32 = 65535;
 
 function u24_at(b: [u8], at: i32): i32 {
-  return u8_at(b, at) << 16 | u16_at(b, at + 1);
+  u8_at(b, at) << 16 | u16_at(b, at + 1)
 }
 
 function fixed(b: [u8], at: i32): f64 {
-  return u32_at(b, at) as f64 / 65536.0;
+  u32_at(b, at) as f64 / 65536.0
 }
 
 // m after n: n applies first.
 function times(m: Affine, n: Affine): Affine {
-  return Affine { xx: m.xx * n.xx + m.xy * n.yx, yx: m.yx * n.xx + m.yy * n.yx, xy: m.xx * n.xy + m.xy * n.yy, yy: m.yx * n.xy + m.yy * n.yy, dx: m.xx * n.dx + m.xy * n.dy + m.dx, dy: m.yx * n.dx + m.yy * n.dy + m.dy };
+  Affine { xx: m.xx * n.xx + m.xy * n.yx, yx: m.yx * n.xx + m.yy * n.yx, xy: m.xx * n.xy + m.xy * n.yy, yy: m.yx * n.xy + m.yy * n.yy, dx: m.xx * n.dx + m.xy * n.dy + m.dx, dy: m.yx * n.dx + m.yy * n.dy + m.dy }
 }
 
 function shifted(dx: f64, dy: f64): Affine {
-  return Affine { xx: 1.0, yx: 0.0, xy: 0.0, yy: 1.0, dx: dx, dy: dy };
+  Affine { xx: 1.0, yx: 0.0, xy: 0.0, yy: 1.0, dx: dx, dy: dy }
 }
 
 // `t` about the center (cx, cy).
 function about(t: Affine, cx: f64, cy: f64): Affine {
-  return times(shifted(cx, cy), times(t, shifted(0.0 - cx, 0.0 - cy)));
+  times(shifted(cx, cy), times(t, shifted(0.0 - cx, 0.0 - cy)))
 }
 
 // The inverse of `m`, or None when it has none.
@@ -6253,7 +6253,7 @@ function inverse(m: Affine): Option[Affine] {
     return None;
   }
   let (xx, xy, yx, yy) = (m.yy / det, 0.0 - m.xy / det, 0.0 - m.yx / det, m.xx / det);
-  return Some(Affine { xx: xx, yx: yx, xy: xy, yy: yy, dx: 0.0 - xx * m.dx - xy * m.dy, dy: 0.0 - yx * m.dx - yy * m.dy });
+  Some(Affine { xx: xx, yx: yx, xy: xy, yy: yy, dx: 0.0 - xx * m.dx - xy * m.dy, dy: 0.0 - yx * m.dx - yy * m.dy })
 }
 
 // The offset of the paint of glyph `g` in the base glyph list of COLR
@@ -6279,7 +6279,7 @@ function base_paint(f: Font, g: i32): i32 {
     lo = if v < g { mid + 1 } else { lo };
     hi = if v < g { hi } else { mid - 1 };
   }
-  return -1;
+  -1
 }
 
 // The record of glyph `g` in the base glyph records of COLR version 0, or
@@ -6301,17 +6301,17 @@ function base_record(f: Font, g: i32): i32 {
     lo = if v < g { mid + 1 } else { lo };
     hi = if v < g { hi } else { mid - 1 };
   }
-  return -1;
+  -1
 }
 
 // Whether glyph `g` has colors in COLR.
 function (f: Font) has_paints(g: i32): bool {
-  return f.cpal >= 0 && (base_paint(f, g) >= 0 || base_record(f, g) >= 0);
+  f.cpal >= 0 && (base_paint(f, g) >= 0 || base_record(f, g) >= 0)
 }
 
 // Whether glyph `g` has colors: in COLR, or as a color bitmap.
 pub function (f: Font) has_colors(g: i32): bool {
-  return f.has_paints(g) || f.has_bitmap(g);
+  f.has_paints(g) || f.has_bitmap(g)
 }
 
 // The premultiplied color of palette entry `i` of the first palette, with
@@ -6324,7 +6324,7 @@ function palette_color(f: Font, i: i32, alpha: f64, fg: i32): (f64, f64, f64, f6
   let argb = if i == FOREGROUND { fg } else { bgra << 24 | (bgra >> 8 & 255) << 16 | (bgra >> 16 & 255) << 8 | bgra >> 24 & 255 };
   let (r, g, bl, a) = (argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >> 24 & 255);
   let al = (a as f64 / 255.0 * alpha).max(0.0).min(1.0);
-  return (r as f64 / 255.0 * al, g as f64 / 255.0 * al, bl as f64 / 255.0 * al, al);
+  (r as f64 / 255.0 * al, g as f64 / 255.0 * al, bl as f64 / 255.0 * al, al)
 }
 
 // The box of glyph `g` in font units: its clip box in COLR, or else its
@@ -6342,7 +6342,7 @@ function color_box(f: Font, g: i32): (f64, f64, f64, f64) {
       }
     }
   }
-  return (0.0, f.descender as f64, f.advance(g) as f64, f.ascender as f64);
+  (0.0, f.descender as f64, f.advance(g) as f64, f.ascender as f64)
 }
 
 // The colors of glyph `g` at `px` pixels to the em, with its pen `dx`
@@ -6373,7 +6373,7 @@ pub function (f: Font) render_color(g: i32, px: f64, dx: f64, fg: i32): ColorBit
   for v in out.rgba {
     bytes = bytes.append((v.max(0.0).min(1.0) * 255.0 + 0.5) as u8);
   }
-  return ColorBitmap { width: w, height: h, left: left, top: top, rgba: bytes };
+  ColorBitmap { width: w, height: h, left: left, top: top, rgba: bytes }
 }
 
 function full_clip(n: i32): f64[] {
@@ -6381,7 +6381,7 @@ function full_clip(n: i32): f64[] {
   for _ in 0..n {
     out = out.append(1.0);
   }
-  return out;
+  out
 }
 
 // The layers of glyph `g` of COLR version 0, each a glyph in one color.
@@ -6402,7 +6402,7 @@ function layers_v0(f: Font, g: i32, m: Affine, clip: f64[], own dst: Layer, fg: 
     left = after;
     out = solid_over(out, cover, c);
   }
-  return out;
+  out
 }
 
 // `clip` times the coverage of the outline of glyph `g` through `m`, and
@@ -6426,7 +6426,7 @@ function glyph_clip(f: Font, g: i32, m: Affine, clip: f64[], w: i32, h: i32, roo
     sum += r.acc[i];
     out = out.with(i, out[i] * sum.abs().min(1.0));
   }
-  return (out, left);
+  (out, left)
 }
 
 // `dst` with the color `c` over it, where `cover` is above 0.
@@ -6439,14 +6439,14 @@ function solid_over(own dst: Layer, cover: f64[], c: (f64, f64, f64, f64)): Laye
       px = blended(px, 4 * i, r * k, g * k, b * k, a * k);
     }
   }
-  return Layer { ...dst, rgba: px };
+  Layer { ...dst, rgba: px }
 }
 
 // `px` with the premultiplied color (r, g, b, a) over the pixel at `at`.
 function blended(own px: f64[], at: i32, r: f64, g: f64, b: f64, a: f64): f64[] {
   let keep = 1.0 - a;
   let out = px.with(at, r + px[at] * keep).with(at + 1, g + px[at + 1] * keep);
-  return out.with(at + 2, b + out[at + 2] * keep).with(at + 3, a + out[at + 3] * keep);
+  out.with(at + 2, b + out[at + 2] * keep).with(at + 3, a + out[at + 3] * keep)
 }
 
 // `dst` after the paint at `at`, through the transform `m` and in the
@@ -6468,7 +6468,7 @@ function painted(f: Font, at: i32, m: Affine, clip: f64[], own dst: Layer, fg: i
   if format == 32 {
     return composited(f, at, m, clip, dst, fg, depth, budget - PAINT_CELLS);
   }
-  return (filled(f, at, format, m, clip, dst, fg), left);
+  (filled(f, at, format, m, clip, dst, fg), left)
 }
 
 // `dst` with a solid color or a gradient over it, or as it is for a
@@ -6478,7 +6478,7 @@ function filled(f: Font, at: i32, format: i32, m: Affine, clip: f64[], own dst: 
   if format == 2 || format == 3 {
     return solid_over(dst, clip, palette_color(f, u16_at(b, at + 1), f2dot14(b, at + 3), fg));
   }
-  return if format >= 4 && format <= 9 { gradient_over(f, at, m, clip, dst, fg) } else { dst };
+  if format >= 4 && format <= 9 { gradient_over(f, at, m, clip, dst, fg) } else { dst }
 }
 
 // `dst` after a paint of the formats 10 to 31, which paints a child: in
@@ -6497,13 +6497,13 @@ function child_painted(f: Font, at: i32, format: i32, m: Affine, clip: f64[], ow
     let base = base_paint(f, u16_at(b, at + 1));
     return if base < 0 { (dst, budget) } else { painted(f, base, m, clip, dst, fg, depth + 1, budget) };
   }
-  return painted(f, at + u24_at(b, at + 1), times(m, paint_transform(b, at, format)), clip, dst, fg, depth + 1, budget);
+  painted(f, at + u24_at(b, at + 1), times(m, paint_transform(b, at, format)), clip, dst, fg, depth + 1, budget)
 }
 
 // The depth of the child of a paint at `depth` that holds `values` values
 // while the child draws.
 function child_depth(depth: i32, values: i32): i32 {
-  return depth + 1 + (values + LEVEL_VALUES - 1) / LEVEL_VALUES;
+  depth + 1 + (values + LEVEL_VALUES - 1) / LEVEL_VALUES
 }
 
 // The layers of a PaintColrLayers at `at`, from the layer list of COLR.
@@ -6521,7 +6521,7 @@ function colr_layers(f: Font, at: i32, m: Affine, clip: f64[], own dst: Layer, f
     out = next;
     left = rest;
   }
-  return (out, left);
+  (out, left)
 }
 
 // The transform of a paint of the formats 12 to 31. A format of a
@@ -6544,7 +6544,7 @@ function paint_transform(b: [u8], at: i32, format: i32): Affine {
     let s = Affine { xx: k, yx: 0.0, xy: 0.0, yy: k, dx: 0.0, dy: 0.0 };
     return if kind == 22 { about(s, i16_at(b, at + 6) as f64, i16_at(b, at + 8) as f64) } else { s };
   }
-  return turned(b, at, kind);
+  turned(b, at, kind)
 }
 
 // The rotation of a paint of the formats 24 to 27, or the skew of one of
@@ -6557,7 +6557,7 @@ function turned(b: [u8], at: i32, kind: i32): Affine {
     return if kind == 26 { about(r, i16_at(b, at + 6) as f64, i16_at(b, at + 8) as f64) } else { r };
   }
   let s = Affine { xx: 1.0, yx: (f2dot14(b, at + 6) * 180.0 * deg).tan(), xy: 0.0 - (f2dot14(b, at + 4) * 180.0 * deg).tan(), yy: 1.0, dx: 0.0, dy: 0.0 };
-  return if kind == 30 { about(s, i16_at(b, at + 8) as f64, i16_at(b, at + 10) as f64) } else { s };
+  if kind == 30 { about(s, i16_at(b, at + 8) as f64, i16_at(b, at + 10) as f64) } else { s }
 }
 
 // `dst` with the result of a PaintComposite over it: the source paint and
@@ -6580,7 +6580,7 @@ function composited(f: Font, at: i32, m: Affine, clip: f64[], own dst: Layer, fg
     let (r, g, bl, a) = joined_colors(mode, src.rgba, back.rgba, k);
     px = blended(px, k, r, g, bl, a);
   }
-  return (Layer { ...dst, rgba: px }, rest);
+  (Layer { ...dst, rgba: px }, rest)
 }
 ```
 
@@ -6611,7 +6611,7 @@ function gradient_over(f: Font, at: i32, m: Affine, clip: f64[], own dst: Layer,
       }
     }
   }
-  return Layer { ...dst, rgba: px };
+  Layer { ...dst, rgba: px }
 }
 
 // A color line: its extend mode, then each stop as five values: its place
@@ -6627,7 +6627,7 @@ function color_stops(f: Font, at: i32, var: bool, fg: i32): ColorLine {
     let (r, g, bl, a) = palette_color(f, u16_at(b, s + 2), f2dot14(b, s + 4), fg);
     stops = sorted_stop(stops, [f2dot14(b, s), r, g, bl, a]);
   }
-  return ColorLine { extend: u8_at(b, at), stops: stops };
+  ColorLine { extend: u8_at(b, at), stops: stops }
 }
 
 // `stops` with `stop` after each stop of the same or an earlier place.
@@ -6636,7 +6636,7 @@ function sorted_stop(stops: f64[], stop: f64[]): f64[] {
   while at > 0 && stops[at - 5] > stop[0] {
     at -= 5;
   }
-  return stops.take(at).concat(stop).concat(stops.drop(at));
+  stops.take(at).concat(stop).concat(stops.drop(at))
 }
 
 // The color of `line` at the place `t`.
@@ -6666,7 +6666,7 @@ function line_color(line: ColorLine, t: f64): (f64, f64, f64, f64) {
   }
   let (a, z) = (5 * k, 5 * (k + 1));
   let w = (u - s[a]) / (s[z] - s[a]);
-  return (s[a + 1] + (s[z + 1] - s[a + 1]) * w, s[a + 2] + (s[z + 2] - s[a + 2]) * w, s[a + 3] + (s[z + 3] - s[a + 3]) * w, s[a + 4] + (s[z + 4] - s[a + 4]) * w);
+  (s[a + 1] + (s[z + 1] - s[a + 1]) * w, s[a + 2] + (s[z + 2] - s[a + 2]) * w, s[a + 3] + (s[z + 3] - s[a + 3]) * w, s[a + 4] + (s[z + 4] - s[a + 4]) * w)
 }
 
 // The place on the color line of the point (x, y) in the units of the
@@ -6695,7 +6695,7 @@ function gradient_place(b: [u8], at: i32, format: i32, x: f64, y: f64): Option[f
   let end = (f2dot14(b, at + 10) + 1.0) * 180.0;
   let angle = (y - p[1]).atan2(x - p[0]) * deg;
   let a = if angle < 0.0 { angle + 360.0 } else { angle };
-  return if end == start { None } else { Some((a - start) / (end - start)) };
+  if end == start { None } else { Some((a - start) / (end - start)) }
 }
 
 // The largest place t of a two-circle gradient where the circle of t,
@@ -6720,7 +6720,7 @@ function radial_place(p: f64[], x: f64, y: f64): Option[f64] {
   if p[2] + hi * dr >= 0.0 {
     return Some(hi);
   }
-  return if p[2] + lo * dr >= 0.0 { Some(lo) } else { None };
+  if p[2] + lo * dr >= 0.0 { Some(lo) } else { None }
 }
 ```
 
@@ -6741,13 +6741,13 @@ function joined_colors(mode: i32, src: f64[], back: f64[], k: i32): (f64, f64, f
   let d = unpremultiplied(back, k);
   let mixed = if mode >= 24 { hsl_blend(mode, s, d) } else { [channel_blend(mode, s[0], d[0]), channel_blend(mode, s[1], d[1]), channel_blend(mode, s[2], d[2])] };
   let joined = (c: i32): f64 => src[k + c] * (1.0 - da) + back[k + c] * (1.0 - sa) + sa * da * mixed[c];
-  return (joined(0), joined(1), joined(2), sa + da - sa * da);
+  (joined(0), joined(1), joined(2), sa + da - sa * da)
 }
 
 // The factors of the source and of the backdrop for a Porter-Duff mode.
 function porter_duff(mode: i32, sa: f64, da: f64): (f64, f64) {
   let pairs = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0 - sa), (1.0 - da, 1.0), (da, 0.0), (0.0, sa), (1.0 - da, 0.0), (0.0, 1.0 - sa), (da, 1.0 - sa), (1.0 - da, sa), (1.0 - da, 1.0 - sa), (1.0, 1.0)];
-  return pairs[mode];
+  pairs[mode]
 }
 
 function unpremultiplied(px: f64[], k: i32): f64[] {
@@ -6755,7 +6755,7 @@ function unpremultiplied(px: f64[], k: i32): f64[] {
   if a <= 0.0 {
     return [0.0, 0.0, 0.0];
   }
-  return [(px[k] / a).min(1.0), (px[k + 1] / a).min(1.0), (px[k + 2] / a).min(1.0)];
+  [(px[k] / a).min(1.0), (px[k + 1] / a).min(1.0), (px[k + 2] / a).min(1.0)]
 }
 
 // The blend of the source channel `s` and the backdrop channel `d`.
@@ -6772,7 +6772,7 @@ function channel_blend(mode: i32, s: f64, d: f64): f64 {
   if mode == 17 {
     return if d == 0.0 { 0.0 } else if s >= 1.0 { 1.0 } else { (d / (1.0 - s)).min(1.0) };
   }
-  return more_channel_blend(mode, s, d);
+  more_channel_blend(mode, s, d)
 }
 
 // The blend of a channel for the modes 18 to 23.
@@ -6789,7 +6789,7 @@ function more_channel_blend(mode: i32, s: f64, d: f64): f64 {
   if mode == 21 || mode == 22 {
     return if mode == 21 { (s - d).abs() } else { s + d - 2.0 * s * d };
   }
-  return s * d;
+  s * d
 }
 
 function hard_light(s: f64, d: f64): f64 {
@@ -6797,7 +6797,7 @@ function hard_light(s: f64, d: f64): f64 {
     return d * 2.0 * s;
   }
   let t = 2.0 * s - 1.0;
-  return d + t - d * t;
+  d + t - d * t
 }
 
 function soft_light(s: f64, d: f64): f64 {
@@ -6805,7 +6805,7 @@ function soft_light(s: f64, d: f64): f64 {
     return d - (1.0 - 2.0 * s) * d * (1.0 - d);
   }
   let dd = if d <= 0.25 { ((16.0 * d - 12.0) * d + 4.0) * d } else { d.sqrt() };
-  return d + (2.0 * s - 1.0) * (dd - d);
+  d + (2.0 * s - 1.0) * (dd - d)
 }
 
 // The blend of the colors `s` and `d` by hue, saturation, color or
@@ -6817,15 +6817,15 @@ function hsl_blend(mode: i32, s: f64[], d: f64[]): f64[] {
   if mode == 25 {
     return with_lum(with_sat(d, sat(s)), lum(d));
   }
-  return if mode == 26 { with_lum(s, lum(d)) } else { with_lum(d, lum(s)) };
+  if mode == 26 { with_lum(s, lum(d)) } else { with_lum(d, lum(s)) }
 }
 
 function lum(c: f64[]): f64 {
-  return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
 }
 
 function sat(c: f64[]): f64 {
-  return c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2]);
+  c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])
 }
 
 function with_lum(c: f64[], l: f64): f64[] {
@@ -6833,12 +6833,12 @@ function with_lum(c: f64[], l: f64): f64[] {
   let m = c.map((v: f64): f64 => v + d);
   let lm = lum(m);
   let (lo, hi) = (m[0].min(m[1]).min(m[2]), m[0].max(m[1]).max(m[2]));
-  return m.map((v: f64): f64 => if lo < 0.0 { lm + (v - lm) * lm / (lm - lo) } else if hi > 1.0 { lm + (v - lm) * (1.0 - lm) / (hi - lm) } else { v });
+  m.map((v: f64): f64 => if lo < 0.0 { lm + (v - lm) * lm / (lm - lo) } else if hi > 1.0 { lm + (v - lm) * (1.0 - lm) / (hi - lm) } else { v })
 }
 
 function with_sat(c: f64[], s: f64): f64[] {
   let (lo, hi) = (c[0].min(c[1]).min(c[2]), c[0].max(c[1]).max(c[2]));
-  return c.map((v: f64): f64 => if hi > lo { (v - lo) * s / (hi - lo) } else { 0.0 });
+  c.map((v: f64): f64 => if hi > lo { (v - lo) * s / (hi - lo) } else { 0.0 })
 }
 ```
 
@@ -6855,7 +6855,7 @@ const MAX_SBIT_PIXELS: i32 = 1048576;
 
 function i8_at(b: [u8], at: i32): i32 {
   let v = u8_at(b, at);
-  return if v >= 128 { v - 256 } else { v };
+  if v >= 128 { v - 256 } else { v }
 }
 
 // The image of a glyph in a strike: the offset and the length of its PNG
@@ -6876,7 +6876,7 @@ function sbit_entry(b: [u8], ids: i32, step: i32, n: i32, g: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The offsets of the CBDT, the CBLC and the sbix tables of the font at
@@ -6885,7 +6885,7 @@ function bitmap_tables(b: [u8], base: i32): (i32, i32, i32) {
   let cbdt = table(b, base, "CBDT");
   let cblc = table(b, base, "CBLC");
   let sbix = table(b, base, "sbix");
-  return if cbdt >= 0 && cblc >= 0 { (cbdt, cblc, sbix) } else { (-1, -1, sbix) };
+  if cbdt >= 0 && cblc >= 0 { (cbdt, cblc, sbix) } else { (-1, -1, sbix) }
 }
 
 // Where the image of glyph `g` is, from the index subtable at `sub` whose
@@ -6912,14 +6912,14 @@ function sbit_place(b: [u8], sub: i32, data: i32, g: i32, first: i32): (i32, i32
     let j = sbit_entry(b, sub + 24, 2, u32_at(b, sub + 20), g);
     return if j < 0 { (-1, 0, -1) } else { (data + u32_at(b, sub + 8) * j, u32_at(b, sub + 8), sub + 12) };
   }
-  return (-1, 0, -1);
+  (-1, 0, -1)
 }
 
 // The number of bytes of metrics before the length of the PNG file in the
 // image format `image`, or -1 for a format with no PNG file. The image
 // format 19 has its metrics in the index subtable.
 function sbit_head(image: i32): i32 {
-  return if image == 17 { 5 } else if image == 18 { 8 } else if image == 19 { 0 } else { -1 };
+  if image == 17 { 5 } else if image == 18 { 8 } else if image == 19 { 0 } else { -1 }
 }
 
 // The image of the image format `image` in the `len` bytes at `at`, for
@@ -6937,7 +6937,7 @@ function sbit_png(f: Font, r: i32, image: i32, at: i32, len: i32, shared: i32): 
   if size <= 0 || size > len - head - 4 {
     return NO_SBIT;
   }
-  return Sbit { at: at + head + 4, len: size, left: i8_at(b, metrics + 2), top: i8_at(b, metrics + 3), ppem_x: u8_at(b, r + 44), ppem_y: u8_at(b, r + 45), bottom: false };
+  Sbit { at: at + head + 4, len: size, left: i8_at(b, metrics + 2), top: i8_at(b, metrics + 3), ppem_x: u8_at(b, r + 44), ppem_y: u8_at(b, r + 45), bottom: false }
 }
 
 // The image of glyph `g` in the strike whose record is at `r`.
@@ -6957,7 +6957,7 @@ function sbit(f: Font, r: i32, g: i32): Sbit {
     let (at, len, shared) = sbit_place(b, sub, f.cbdt + u32_at(b, sub + 4), g, first);
     return sbit_png(f, r, u16_at(b, sub + 2), at, len, shared);
   }
-  return NO_SBIT;
+  NO_SBIT
 }
 
 // The one of the images `best` and `s` for `px` pixels to the em: the one
@@ -6973,7 +6973,7 @@ function better(best: Sbit, s: Sbit, px: f64): Sbit {
   if enough != best.ppem_y as f64 >= px {
     return if enough { s } else { best };
   }
-  return if s.ppem_y != best.ppem_y && s.ppem_y < best.ppem_y == enough { s } else { best };
+  if s.ppem_y != best.ppem_y && s.ppem_y < best.ppem_y == enough { s } else { best }
 }
 
 // The image of glyph `g` in the strike at `strike` of the `sbix` table.
@@ -6994,11 +6994,11 @@ function sbix_image(f: Font, strike: i32, g: i32, again: bool): Sbit {
   if !table_tag(b, at + 4, "png ") {
     return NO_SBIT;
   }
-  return Sbit { at: at + 8, len: len - 8, left: i16_at(b, at), top: i16_at(b, at + 2), ppem_x: ppem, ppem_y: ppem, bottom: true };
+  Sbit { at: at + 8, len: len - 8, left: i16_at(b, at), top: i16_at(b, at + 2), ppem_x: ppem, ppem_y: ppem, bottom: true }
 }
 
 function table_tag(b: [u8], at: i32, tag: string): bool {
-  return at >= 0 && b.len() >= at + 4 && b[at] == tag[0] && b[at + 1] == tag[1] && b[at + 2] == tag[2] && b[at + 3] == tag[3];
+  at >= 0 && b.len() >= at + 4 && b[at] == tag[0] && b[at + 1] == tag[1] && b[at + 2] == tag[2] && b[at + 3] == tag[3]
 }
 
 // The image of glyph `g` for `px` pixels to the em, from `CBDT` or else
@@ -7017,17 +7017,17 @@ function sbit_for(f: Font, g: i32, px: f64): Sbit {
       best = better(best, sbix_image(f, f.sbix + u32_at(b, f.sbix + 8 + 4 * i), g, true), px);
     }
   }
-  return best;
+  best
 }
 
 // Whether glyph `g` has a color bitmap.
 pub function (f: Font) has_bitmap(g: i32): bool {
-  return sbit_for(f, g, 0.0).len > 0;
+  sbit_for(f, g, 0.0).len > 0
 }
 
 // The part of the range from `from` to `to` that the cell `k` holds.
 function cell_part(k: i32, from: f64, to: f64): f64 {
-  return (to.min((k + 1) as f64) - from.max(k as f64)).max(0.0);
+  (to.min((k + 1) as f64) - from.max(k as f64)).max(0.0)
 }
 
 // The premultiplied color of the pixel (x, y) of `img` at a scale of `sx`
@@ -7050,7 +7050,7 @@ function mean(img: png.Image, x: i32, y: i32, sx: f64, sy: f64): (u8, u8, u8, u8
   }
   // The pixel is 1 / sx wide and 1 / sy high in the image.
   let whole = sx * sy;
-  return ((r * whole / 255.0 + 0.5) as u8, (g * whole / 255.0 + 0.5) as u8, (b * whole / 255.0 + 0.5) as u8, (a * whole + 0.5) as u8);
+  ((r * whole / 255.0 + 0.5) as u8, (g * whole / 255.0 + 0.5) as u8, (b * whole / 255.0 + 0.5) as u8, (a * whole + 0.5) as u8)
 }
 
 // The place in font units from which an `sbix` image of glyph `g` has its
@@ -7061,7 +7061,7 @@ function sbix_origin(f: Font, g: i32): (i32, i32) {
   if at < 0 || i16_at(f.data, at) <= 0 {
     return (0, 0);
   }
-  return (left_bearing(f, g, 0), i16_at(f.data, at + 4));
+  (left_bearing(f, g, 0), i16_at(f.data, at + 4))
 }
 
 // The color bitmap of glyph `g` at `px` pixels to the em, with its pen
@@ -7094,6 +7094,6 @@ function (f: Font) render_bitmap(g: i32, px: f64, dx: f64): ColorBitmap {
       out = out.append(r).append(gr).append(b).append(a);
     }
   }
-  return ColorBitmap { width: w, height: h, left: (s.left as f64 * sx + ox as f64 * em + dx).floor() as i32, top: (0.0 - above as f64 * sy - oy as f64 * em).floor() as i32, rgba: out };
+  ColorBitmap { width: w, height: h, left: (s.left as f64 * sx + ox as f64 * em + dx).floor() as i32, top: (0.0 - above as f64 * sy - oy as f64 * em).floor() as i32, rgba: out }
 }
 ```

@@ -5,35 +5,35 @@ import "./lib/locale";
 import "./lib/libc_ctype";
 
 function opt_crown(): i32 {
-  return 1;
+  1
 }
 
 function opt_prefix(): i32 {
-  return 2;
+  2
 }
 
 function opt_split(): i32 {
-  return 3;
+  3
 }
 
 function opt_tagged(): i32 {
-  return 4;
+  4
 }
 
 function opt_uniform(): i32 {
-  return 5;
+  5
 }
 
 function opt_width(): i32 {
-  return 6;
+  6
 }
 
 function opt_goal(): i32 {
-  return 7;
+  7
 }
 
 function opt_digit(d: i32): i32 {
-  return 10 + d;
+  10 + d
 }
 
 function help_text(): string {
@@ -54,31 +54,31 @@ function help_text(): string {
   out += "  -g, --goal=WIDTH          goal width (default of 93% of width)\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function block_size(): i32 {
-  return 16384;
+  16384
 }
 
 function tab_width(): i32 {
-  return 8;
+  8
 }
 
 function buffer_words(): i32 {
-  return 998;
+  998
 }
 
 function buffer_bytes(): i32 {
-  return 5000;
+  5000
 }
 
 function max_width_limit(): i32 {
-  return 2500;
+  2500
 }
 
 const SHORT: i64 = 100;
@@ -108,51 +108,51 @@ const COST_MAX: i64 = 9223372036854775807;
 struct Words { lines: u8[][], nl: i32, pos: i64[], meta: i64[], sp: i64[], n: i32, at: i32[], best: i64[], link: i64[], dq: i32[], breaks: i32[], costs: i64[], nb: i32 }
 
 function words_new(): Words {
-  return Words { lines: [], nl: 0, pos: [], meta: [], sp: [], n: 0, at: [], best: [], link: [], dq: [], breaks: [], costs: [], nb: 0 };
+  Words { lines: [], nl: 0, pos: [], meta: [], sp: [], n: 0, at: [], best: [], link: [], dq: [], breaks: [], costs: [], nb: 0 }
 }
 
 function f_period(): i32 {
-  return 1;
+  1
 }
 
 function f_sentence(): i32 {
-  return 2;
+  2
 }
 
 function f_punct(): i32 {
-  return 4;
+  4
 }
 
 function f_paren(): i32 {
-  return 8;
+  8
 }
 
 function lo32(v: i64): i32 {
-  return (v & 4294967295 as i64) as i32;
+  (v & 4294967295 as i64) as i32
 }
 
 function hi32(v: i64): i32 {
-  return (v >> 32 as i64) as i32;
+  (v >> 32 as i64) as i32
 }
 
 function pair(hi: i32, lo: i32): i64 {
-  return hi as i64 << 32 as i64 | lo as i64 & 4294967295 as i64;
+  hi as i64 << 32 as i64 | lo as i64 & 4294967295 as i64
 }
 
 function is_blank_byte(c: i32): bool {
-  return c == 32 || c == 9;
+  c == 32 || c == 9
 }
 
 function is_closer(c: i32): bool {
-  return c == 41 || c == 93 || c == 39 || c == 34;
+  c == 41 || c == 93 || c == 39 || c == 34
 }
 
 function is_paren(c: i32): bool {
-  return c == 40 || c == 91 || c == 96 || c == 39 || c == 34;
+  c == 40 || c == 91 || c == 96 || c == 39 || c == 34
 }
 
 function is_end_punct(c: i32): bool {
-  return c == 46 || c == 63 || c == 33;
+  c == 46 || c == 63 || c == 33
 }
 
 function is_punct(c: i32): bool {
@@ -168,7 +168,7 @@ function is_punct(c: i32): bool {
   if c >= 97 && c <= 122 {
     return false;
   }
-  return true;
+  true
 }
 
 function byte_classes(): u8[] {
@@ -190,7 +190,7 @@ function byte_classes(): u8[] {
     cls = cls.with(c, k as u8);
     c += 1;
   }
-  return cls;
+  cls
 }
 
 function word_flags(cls: u8[], line: u8[], lo: i32, hi: i32, gap: i32, at_eol: bool): i32 {
@@ -211,7 +211,7 @@ function word_flags(cls: u8[], line: u8[], lo: i32, hi: i32, gap: i32, at_eol: b
   if (cls[line[lo] as i32] as i32 & 8) != 0 {
     f = f | f_paren();
   }
-  return f;
+  f
 }
 
 struct Settings { max_width: i32, goal: i32, crown: bool, tagged: bool, split: bool, uniform: bool, prefix: string, prefix_out: string, prefix_lead: i32, blank: u8[], ink: u8[], cls: u8[] }
@@ -225,7 +225,7 @@ function byte_set(members: bool): u8[] {
     }
     c += 1;
   }
-  return set;
+  set
 }
 
 struct Out { w: io_buffered.BufWriter, col: i32, tabs: bool }
@@ -258,11 +258,11 @@ function push_spacing(h: usize, col: i32, n: i32, tabs: bool): () {
 struct Para { open: bool, pending: bool, first_indent: i32, other_indent: i32, p_indent: i32, sticky: i32, last_len: i32 }
 
 function para_new(): Para {
-  return Para { open: false, pending: false, first_indent: 0, other_indent: 0, p_indent: 0, sticky: 0, last_len: 0 };
+  Para { open: false, pending: false, first_indent: 0, other_indent: 0, p_indent: 0, sticky: 0, last_len: 0 }
 }
 
 function para_reset(p: Para): Para {
-  return Para { ...p, open: false, pending: false, first_indent: 0, other_indent: 0, p_indent: 0, last_len: 0 };
+  Para { ...p, open: false, pending: false, first_indent: 0, other_indent: 0, p_indent: 0, last_len: 0 }
 }
 
 function base_cost(pos: i64[], meta: i64[], s: i32, sentence_at: i32): i64 {
@@ -291,7 +291,7 @@ function base_cost(pos: i64[], meta: i64[], s: i32, sentence_at: i32): i64 {
   } else if (f & f_sentence()) != 0 {
     c = c + ORPHAN_COST / ((lo32(pos[s]) + 2) as i64);
   }
-  return c;
+  c
 }
 
 function choose(own ws: Words, n: i32, last: bool, p: Para, st: Settings, lead: i32): Words {
@@ -423,7 +423,7 @@ function choose(own ws: Words, n: i32, last: bool, p: Para, st: Settings, lead: 
     nb += 1;
     i = j;
   }
-  return Words { lines: lines, nl: nl, pos: pos, meta: meta, sp: sp, n: count, at: at, best: best, link: link, dq: dq, breaks: breaks, costs: costs, nb: nb };
+  Words { lines: lines, nl: nl, pos: pos, meta: meta, sp: sp, n: count, at: at, best: best, link: link, dq: dq, breaks: breaks, costs: costs, nb: nb }
 }
 
 function emit(o0: Out, ws: Words, p: Para, st: Settings, upto: i32): (Out, i32) {
@@ -477,7 +477,7 @@ function emit(o0: Out, ws: Words, p: Para, st: Settings, upto: i32): (Out, i32) 
     first = false;
     i = j;
   }
-  return (Out { w: w, col: col, tabs: tabs }, last);
+  (Out { w: w, col: col, tabs: tabs }, last)
 }
 
 function chunk(o0: Out, p0: Para, own ws: Words, n: i32, st: Settings, col: i32): (Out, Para, Words) {
@@ -520,7 +520,7 @@ function chunk(o0: Out, p0: Para, own ws: Words, n: i32, st: Settings, col: i32)
     b += 1;
   }
   let e: (Out, i32) = emit(o0, ws, p, st, split);
-  return (e.0, Para { ...p, last_len: e.1 }, drop_front(ws, split));
+  (e.0, Para { ...p, last_len: e.1 }, drop_front(ws, split))
 }
 
 function drop_front(own ws: Words, k: i32): Words {
@@ -553,7 +553,7 @@ function drop_front(own ws: Words, k: i32): Words {
     lines = lines.with(j - l0, lines[j]);
     j += 1;
   }
-  return Words { lines: lines, nl: nl - l0, pos: pos, meta: meta, sp: sp, n: n - k, at: at, best: best, link: link, dq: dq, breaks: breaks, costs: costs, nb: 0 };
+  Words { lines: lines, nl: nl - l0, pos: pos, meta: meta, sp: sp, n: n - k, at: at, best: best, link: link, dq: dq, breaks: breaks, costs: costs, nb: 0 }
 }
 
 function held_bytes(pos: i64[], n: i32): i32 {
@@ -563,7 +563,7 @@ function held_bytes(pos: i64[], n: i32): i32 {
     total += lo32(pos[k]);
     k += 1;
   }
-  return total;
+  total
 }
 
 function flush_para(own s: State): State {
@@ -597,7 +597,7 @@ function flush_para(own s: State): State {
   let n = ws.n;
   ws = choose(ws, n, true, p, st, lead);
   let e: (Out, i32) = emit(s.o, ws, p, st, n);
-  return State { ...s, o: e.0, p: para_reset(p), words: Words { ...ws, nl: 0, n: 0 } };
+  State { ...s, o: e.0, p: para_reset(p), words: Words { ...ws, nl: 0, n: 0 } }
 }
 
 struct Head { kind: i32, p_indent: i32, indent: i32, at: i32, col: i32, pfx: bool }
@@ -613,7 +613,7 @@ function starts_with_at(s: u8[], at: i32, pre: string): bool {
     }
     k += 1;
   }
-  return true;
+  true
 }
 
 function eat_blanks(line: u8[], i0: i32, col0: i32, tabs0: bool): (i32, i32, bool) {
@@ -629,7 +629,7 @@ function eat_blanks(line: u8[], i0: i32, col0: i32, tabs0: bool): (i32, i32, boo
     }
     i += 1;
   }
-  return (i, col, tabs);
+  (i, col, tabs)
 }
 
 function scan_head_blank_prefix(line: u8[], st: Settings, tabs0: bool): (Head, bool) {
@@ -660,7 +660,7 @@ function scan_head_blank_prefix(line: u8[], st: Settings, tabs0: bool): (Head, b
   if i >= line.len() {
     return (Head { kind: 1, p_indent: lead, indent: 0, at: 0, col: 0, pfx: true }, tabs);
   }
-  return (Head { kind: 2, p_indent: lead, indent: col - lead, at: i, col: col, pfx: true }, tabs);
+  (Head { kind: 2, p_indent: lead, indent: col - lead, at: i, col: col, pfx: true }, tabs)
 }
 
 function scan_head(line: u8[], st: Settings, tabs0: bool): (Head, bool) {
@@ -697,7 +697,7 @@ function scan_head(line: u8[], st: Settings, tabs0: bool): (Head, bool) {
   if lead < st.prefix_lead {
     return (Head { kind: 0, p_indent: lead, indent: col - start, at: i, col: col, pfx: true }, tabs);
   }
-  return (Head { kind: 2, p_indent: lead, indent: col - start, at: i, col: col, pfx: true }, tabs);
+  (Head { kind: 2, p_indent: lead, indent: col - start, at: i, col: col, pfx: true }, tabs)
 }
 
 function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
@@ -840,7 +840,7 @@ function scan_body(own s: State, line: u8[], at: i32, col0: i32): State {
       bytes = held_bytes(pos, nw);
     }
   }
-  return State { ...s, o: o, p: p, bytes: bytes, words: Words { lines: lines, nl: nl, pos: pos, meta: meta, sp: gaps, n: nw, at: tat, best: tbest, link: tlink, dq: tdq, breaks: tbr, costs: tco, nb: 0 } };
+  State { ...s, o: o, p: p, bytes: bytes, words: Words { lines: lines, nl: nl, pos: pos, meta: meta, sp: gaps, n: nw, at: tat, best: tbest, link: tlink, dq: tdq, breaks: tbr, costs: tco, nb: 0 } }
 }
 
 struct State { o: Out, p: Para, words: Words, spare: Words, bytes: i32, st: Settings, ok: bool }
@@ -910,7 +910,7 @@ function feed(own s: State, line: u8[], term: bool): State {
     s = State { ...s, o: Out { ...s.o, tabs: true } };
   }
   s = State { ...s, p: p };
-  return scan_body(s, line, h.at, h.col);
+  scan_body(s, line, h.at, h.col)
 }
 
 function width_of(text: string, max: i32, range: bool): i32 {
@@ -944,11 +944,11 @@ function width_of(text: string, max: i32, range: bool): i32 {
     gnu.error("invalid width: " + gnu.quote(text) + why);
     exit(1);
   }
-  return value as i32;
+  value as i32
 }
 
 function digit_of(id: i32): string {
-  return slice_unchecked("0123456789", id - 10, id - 9) + "";
+  slice_unchecked("0123456789", id - 10, id - 9) + ""
 }
 
 pub function main(): i32 {
@@ -1057,12 +1057,12 @@ pub function main(): i32 {
   if files.len() == 0 {
     files = files.append("-");
   }
-  return run(files, st);
+  run(files, st)
 }
 
 function quoted_file(name: string): string {
   let printable = if locale.utf8() { libc_ctype.class_ranges("print") } else { [] };
-  return gnu.quote_style_with(name, gnu.quoting_style_default(), "", printable);
+  gnu.quote_style_with(name, gnu.quoting_style_default(), "", printable)
 }
 
 function run(files: string[], st: Settings): i32 {
@@ -1145,9 +1145,9 @@ function run(files: string[], st: Settings): i32 {
   if !s.ok {
     return 1;
   }
-  return 0;
+  0
 }
 
 function report(o: Out, msg: string): Out {
-  return Out { ...o, w: gnu.error_out(o.w, msg) };
+  Out { ...o, w: gnu.error_out(o.w, msg) }
 }

@@ -15,7 +15,7 @@ function server(): dav.Server {
   if parts.len() != 3 {
     return dav.Server { url: "", user: "", password: "", pin: "" };
   }
-  return dav.Server { url: parts[0], user: parts[1], password: parts[2], pin: "" };
+  dav.Server { url: parts[0], user: parts[1], password: parts[2], pin: "" }
 }
 
 function all(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -24,7 +24,7 @@ function all(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_wrong_password(): test.TestOutcome {
@@ -65,7 +65,7 @@ function test_round_trip(): test.TestOutcome {
   let end = dav.read(s, "live/Ünï up.bin", 2999990i64, 65536);
   let past = dav.read(s, "live/Ünï up.bin", 3000000i64, 65536);
   let text = dav.read(s, "live/note.txt", 0i64, 100).map((p: smb.Part): string => utf8.from_bytes_lossy(p.data)).unwrap_or("");
-  return all([
+  all([
     test.assert_eq(wrote && made.is_ok() && small.is_ok() && sent.is_ok(), true),
     test.assert_eq(listed.len(), 2),
     test.assert_eq(shown.contains("Ünï up.bin:3000000") && shown.contains("note.txt:13"), true),
@@ -74,7 +74,7 @@ function test_round_trip(): test.TestOutcome {
     test.assert_eq(past.map((p: smb.Part): i32 => p.data.len()).unwrap_or(-1), 0),
     test.assert_eq(text, "Fern & WebDAV"),
     test.assert_eq(dav.write(s, "live/note.txt", 5i64, "x".bytes()).is_err(), true),
-  ]);
+  ])
 }
 
 // A rename keeps an item that has the new name, and a delete takes a
@@ -86,11 +86,11 @@ function test_rename_and_remove(): test.TestOutcome {
   let moved = dav.rename(s, "live/a.txt", "live/c d.txt").is_ok();
   let names = dav.list(s, "live").unwrap_or([]).map((e: smb.Entry): string => e.name);
   let gone = dav.remove(s, "live").is_ok() && dav.list(s, "live").is_err();
-  return all([
+  all([
     test.assert_eq(a && refused && moved, true),
     test.assert_eq(names.contains("c d.txt") && !names.contains("a.txt") && names.contains("b.txt"), true),
     test.assert_eq(gone, true),
-  ]);
+  ])
 }
 
 // The server of FILES_DAV_TLS speaks HTTPS with a self-signed certificate
@@ -109,12 +109,12 @@ function test_pinned(): test.TestOutcome {
   let names = dav.list(pinned, "").unwrap_or([]).map((e: smb.Entry): string => e.name);
   let first = if parts[3].starts_with("00") { "ff" } else { "00" };
   let wrong = dav.list(dav.Server { ...s, pin: first + parts[3].drop(2) }, "").err().unwrap_or("");
-  return all([
+  all([
     test.assert_eq(refused, dav.UNTRUSTED),
     test.assert_eq(seen, parts[3]),
     test.assert_eq(wrote && names.contains("pinned.txt"), true),
     test.assert_eq(wrong, dav.UNTRUSTED),
-  ]);
+  ])
 }
 
 // The most memory that this process held, in bytes: the VmHWM line of
@@ -129,7 +129,7 @@ function most_memory(): i64 {
       return kb.parse[i64]().unwrap_or(0i64) * 1024i64;
     }
   }
-  return 0i64;
+  0i64
 }
 
 function size_of(local: string): i64 {
@@ -141,7 +141,7 @@ function size_of(local: string): i64 {
     Err(_) => 0i64,
   };
   r.close();
-  return size;
+  size
 }
 
 // The file of FILES_DAV_LARGE goes to the server from the disk in parts:
@@ -157,12 +157,12 @@ function test_large_file(): test.TestOutcome {
   let sizes = dav.list(s, "").unwrap_or([]).filter((e: smb.Entry): bool => e.name == "large.bin").map((e: smb.Entry): string => e.size.to_string()).join(",");
   let removed = dav.remove(s, "large.bin");
   let held = most_memory();
-  return all([
+  all([
     test.assert_eq(sent.err().unwrap_or(""), ""),
     test.assert_eq(sizes, size.to_string()),
     test.assert_eq(removed.is_ok(), true),
     test.assert_eq(held > 0i64 && held < size / 2i64, true),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -176,5 +176,5 @@ function main(): i32 {
   r = r.it("a rename keeps an item of that name, and a delete takes a folder", test_rename_and_remove);
   r = r.it("a server with a self-signed certificate needs its pin", test_pinned);
   r = r.it("a large file goes to the server and stays out of memory", test_large_file);
-  return r.finish();
+  r.finish()
 }

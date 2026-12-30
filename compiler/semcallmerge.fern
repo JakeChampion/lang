@@ -37,7 +37,7 @@ pub function pure_functions(funcs: ssasem.Func[], names: string[], usable: bool[
     rows = util.name_index(found);
     left = later;
   }
-  return rows;
+  rows
 }
 
 function scalar_signature(f: ssasem.Func): bool {
@@ -49,7 +49,7 @@ function scalar_signature(f: ssasem.Func): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function only_computes(f: ssasem.Func): bool {
@@ -60,12 +60,12 @@ function only_computes(f: ssasem.Func): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function computes(k: i32): bool {
-  return k == ssa.PARAM || k == ssa.PHI || k == ssa.COPY || k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_FLOAT || k == ssa.BINARY || k == ssa.UNARY
-    || k == ssasem.cast() || k == ssasem.variant_new() || k == ssasem.variant_is() || k == ssasem.call();
+  k == ssa.PARAM || k == ssa.PHI || k == ssa.COPY || k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_FLOAT || k == ssa.BINARY || k == ssa.UNARY
+    || k == ssasem.cast() || k == ssasem.variant_new() || k == ssasem.variant_is() || k == ssasem.call()
 }
 
 function calls_only(f: ssasem.Func, rows: util.NameIndex): bool {
@@ -76,7 +76,7 @@ function calls_only(f: ssasem.Func, rows: util.NameIndex): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 // The calls of the functions in `pure`, with the block of each.
@@ -91,7 +91,7 @@ function pure_calls(f: ssasem.Func, pure: util.NameIndex): Calls {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function merge(f: ssasem.Func, pure: util.NameIndex): semcse.Merged {
@@ -124,7 +124,7 @@ pub function merge(f: ssasem.Func, pure: util.NameIndex): semcse.Merged {
   if merged == 0 {
     return semcse.Merged { f: f, merged: 0 };
   }
-  return semcse.Merged { f: semcse.replaced(f, same), merged: merged };
+  semcse.Merged { f: semcse.replaced(f, same), merged: merged }
 }
 
 function same_call(defs: ssa.SInst[], a: ssa.SInst, b: ssa.SInst, same: i32[]): bool {
@@ -136,17 +136,17 @@ function same_call(defs: ssa.SInst[], a: ssa.SInst, b: ssa.SInst, same: i32[]): 
       return false;
     }
   }
-  return true;
+  true
 }
 
 function depth_limit(): i32 {
-  return 4;
+  4
 }
 
 // A part of a value that cannot change: a constant, or a field of a record or
 // of a tuple.
 function field_read(ins: ssa.SInst): bool {
-  return (ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && ins.args.len() == 1;
+  (ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && ins.args.len() == 1
 }
 
 function same_arg(defs: ssa.SInst[], a: i32, b: i32, same: i32[], depth: i32): bool {
@@ -163,7 +163,7 @@ function same_arg(defs: ssa.SInst[], a: i32, b: i32, same: i32[], depth: i32): b
   if d.kind_tag != e.kind_tag || d.imm != e.imm || d.str != e.str {
     return false;
   }
-  return d.kind_tag == ssa.CONST_INT || field_read(d) && same_arg(defs, d.args[0], e.args[0], same, depth + 1);
+  d.kind_tag == ssa.CONST_INT || field_read(d) && same_arg(defs, d.args[0], e.args[0], same, depth + 1)
 }
 
 function call_hash(defs: ssa.SInst[], c: ssa.SInst, same: i32[]): i32 {
@@ -171,7 +171,7 @@ function call_hash(defs: ssa.SInst[], c: ssa.SInst, same: i32[]): i32 {
   for a in c.args {
     h = (h & 1048575) * 31 + arg_hash(defs, a, same, 0);
   }
-  return h;
+  h
 }
 
 function arg_hash(defs: ssa.SInst[], a: i32, same: i32[], depth: i32): i32 {
@@ -185,5 +185,5 @@ function arg_hash(defs: ssa.SInst[], a: i32, same: i32[], depth: i32): i32 {
       return (arg_hash(defs, d.args[0], same, depth + 1) & 1048575) * 31 + (d.imm & 65535);
     }
   }
-  return x & 1048575;
+  x & 1048575
 }

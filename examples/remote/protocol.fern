@@ -103,13 +103,13 @@ pub enum ProtocolError {
 }
 
 pub function (e: ProtocolError) message(): string {
-  return match e {
+  match e {
     Empty => "remote: the message is empty",
     TooLong => "remote: the message is longer than " + MAX_MESSAGE.to_string() + " bytes",
     UnknownType(t) => "remote: unknown message type " + t.to_string(),
     Length(t) => "remote: wrong length for message type " + t.to_string(),
     Value(field) => "remote: the value of " + field + " is not permitted",
-  };
+  }
 }
 
 const T_HELLO: i32 = 1;
@@ -137,17 +137,17 @@ const T_BYE: i32 = 11;
 const FRAME_HEADER: i32 = 14;
 
 function start(t: i32): u8[] {
-  return [t as u8];
+  [t as u8]
 }
 
 function put16(own out: u8[], v: i32): u8[] {
-  return binary.append_u16_be(out, (v & 65535) as u16);
+  binary.append_u16_be(out, (v & 65535) as u16)
 }
 
 function encode_pointer(p: PointerInfo): u8[] {
   let out = start(T_POINTER).append(p.kind).append(p.button as u8);
   out = binary.append_u16_be(binary.append_u16_be(out, p.x), p.y);
-  return put16(put16(out, p.dx), p.dy);
+  put16(put16(out, p.dx), p.dy)
 }
 
 function encode_text(scalars: [u32]): u8[] {
@@ -155,7 +155,7 @@ function encode_text(scalars: [u32]): u8[] {
   for c in scalars {
     out = binary.append_u32_be(out, c);
   }
-  return out;
+  out
 }
 
 pub function encode(m: Message): u8[] {
@@ -201,7 +201,7 @@ pub function encode(m: Message): u8[] {
 
 // The fixed length of a message of type `t`, or -1 when the length varies.
 function fixed_length(t: i32): i32 {
-  return match t {
+  match t {
     T_HELLO => 8,
     T_STREAM => 15,
     T_KEYFRAME_REQUEST => 1,
@@ -212,26 +212,26 @@ function fixed_length(t: i32): i32 {
     T_ERROR => 3,
     T_BYE => 1,
     _ => -1,
-  };
+  }
 }
 
 function u16_at(b: [u8], at: i32): i32 {
-  return b[at] as i32 << 8 | b[at + 1] as i32;
+  b[at] as i32 << 8 | b[at + 1] as i32
 }
 
 function u32_at(b: [u8], at: i32): u32 {
-  return u16_at(b, at) as u32 << 16 | u16_at(b, at + 2) as u32;
+  u16_at(b, at) as u32 << 16 | u16_at(b, at + 2) as u32
 }
 
 function u64_at(b: [u8], at: i32): u64 {
-  return u32_at(b, at) as u64 << 32 | u32_at(b, at + 4) as u64;
+  u32_at(b, at) as u64 << 32 | u32_at(b, at + 4) as u64
 }
 
 function signed16(v: i32): i32 {
   if v >= 32768 {
     return v - 65536;
   }
-  return v;
+  v
 }
 
 function decode_stream(b: [u8]): Result[Message, ProtocolError] {
@@ -245,7 +245,7 @@ function decode_stream(b: [u8]): Result[Message, ProtocolError] {
   if s.depth != 24 && s.depth != 32 {
     return Err(Value("depth"));
   }
-  return Ok(Stream(s));
+  Ok(Stream(s))
 }
 
 function decode_frame(b: [u8]): Result[Message, ProtocolError] {
@@ -256,7 +256,7 @@ function decode_frame(b: [u8]): Result[Message, ProtocolError] {
   if (f.flags & ~(FRAME_KEY | FRAME_CONFIG)) != 0u8 {
     return Err(Value("frame flags"));
   }
-  return Ok(Frame(f, binary.append_bytes([], b[FRAME_HEADER:b.len()])));
+  Ok(Frame(f, binary.append_bytes([], b[FRAME_HEADER:b.len()])))
 }
 
 function decode_pointer(b: [u8]): Result[Message, ProtocolError] {
@@ -267,7 +267,7 @@ function decode_pointer(b: [u8]): Result[Message, ProtocolError] {
   if p.button > MAX_BUTTON {
     return Err(Value("button"));
   }
-  return Ok(Pointer(p));
+  Ok(Pointer(p))
 }
 
 function decode_text(b: [u8]): Result[Message, ProtocolError] {
@@ -283,7 +283,7 @@ function decode_text(b: [u8]): Result[Message, ProtocolError] {
     }
     scalars = scalars.append(c);
   }
-  return Ok(Text(scalars));
+  Ok(Text(scalars))
 }
 
 function decode_fixed(t: i32, b: [u8]): Result[Message, ProtocolError] {
@@ -318,7 +318,7 @@ function decode_fixed(t: i32, b: [u8]): Result[Message, ProtocolError] {
   if t == T_KEYFRAME_REQUEST {
     return Ok(KeyframeRequest);
   }
-  return Ok(Bye);
+  Ok(Bye)
 }
 
 // The message in `b`. `b` must hold one whole message and no other bytes.
@@ -343,5 +343,5 @@ pub function decode(b: [u8]): Result[Message, ProtocolError] {
   if b.len() != n {
     return Err(Length(t));
   }
-  return decode_fixed(t, b);
+  decode_fixed(t, b)
 }

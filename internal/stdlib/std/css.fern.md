@@ -315,17 +315,17 @@ A selector has three words and then two words for each of its parts. The three w
 // A word of a tape: two numbers of 32 bits.
 @inline
 function pair(low: i32, high: i32): u64 {
-  return (low as u32) as u64 | (high as u32) as u64 << 32 as u64;
+  (low as u32) as u64 | (high as u32) as u64 << 32 as u64
 }
 
 @inline
 function low(w: u64): i32 {
-  return (w & 0xFFFFFFFFu64) as i32;
+  (w & 0xFFFFFFFFu64) as i32
 }
 
 @inline
 function high(w: u64): i32 {
-  return (w >> 32 as u64) as i32;
+  (w >> 32 as u64) as i32
 }
 
 // The number of words of a rule, of a declaration, of the head of a
@@ -629,7 +629,7 @@ function byte(s: string, i: i32): i32 {
   if i >= s.len() {
     return -1;
   }
-  return s[i] as i32;
+  s[i] as i32
 }
 
 // The classes of the byte `i` of `s`, or 0 after its end.
@@ -638,13 +638,13 @@ function bits(s: string, i: i32): i32 {
   if i >= s.len() {
     return 0;
   }
-  return CLASS[s[i] as i32] as i32;
+  CLASS[s[i] as i32] as i32
 }
 
 // Are the bytes of `s` at `i` the bytes of `word`?
 function starts(s: string, i: i32, word: string): bool {
   let end = i + word.len();
-  return end <= s.len() && slice_unchecked(s, i, end) == word;
+  end <= s.len() && slice_unchecked(s, i, end) == word
 }
 
 // The end of the white space at `i`.
@@ -654,7 +654,7 @@ function spaces(s: string, i: i32): i32 {
   while (bits(s, at) & SPACE) != 0 {
     at += 1;
   }
-  return at;
+  at
 }
 
 // The end of the digits at `i`.
@@ -663,7 +663,7 @@ function digits(s: string, i: i32): i32 {
   while (bits(s, at) & DIGIT) != 0 {
     at += 1;
   }
-  return at;
+  at
 }
 
 // Is the name `s[from:to]` the word `word`, without the case of the ASCII
@@ -678,7 +678,7 @@ function word_is(s: string, from: i32, to: i32, word: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -781,13 +781,13 @@ function escape_end(s: string, i: i32): i32 {
   if byte(s, at) == 13 && byte(s, at + 1) == 10 {
     return at + 2;
   }
-  return if (bits(s, at) & SPACE) != 0 { at + 1 } else { at };
+  if (bits(s, at) & SPACE) != 0 { at + 1 } else { at }
 }
 
 // Is the byte at `i` a backslash that starts an escape?
 @inline
 function escapes(s: string, i: i32): bool {
-  return byte(s, i) == 92 && (bits(s, i + 1) & LINE) == 0;
+  byte(s, i) == 92 && (bits(s, i + 1) & LINE) == 0
 }
 
 // The end of the name at `i`.
@@ -800,7 +800,7 @@ function name_end(s: string, i: i32): i32 {
     }
     at = escape_end(s, at + 1);
   }
-  return at;
+  at
 }
 
 // Do the bytes at `i` start an identifier?
@@ -811,7 +811,7 @@ function starts_ident(s: string, i: i32): bool {
   if byte(s, i) != 45 {
     return escapes(s, i);
   }
-  return (bits(s, i + 1) & START) != 0 || byte(s, i + 1) == 45 || escapes(s, i + 1);
+  (bits(s, i + 1) & START) != 0 || byte(s, i + 1) == 45 || escapes(s, i + 1)
 }
 
 // Do the bytes at `i` start a number?
@@ -821,7 +821,7 @@ function starts_number(s: string, i: i32): bool {
   if (bits(s, at) & DIGIT) != 0 {
     return true;
   }
-  return byte(s, at) == 46 && (bits(s, at + 1) & DIGIT) != 0;
+  byte(s, at) == 46 && (bits(s, at + 1) & DIGIT) != 0
 }
 
 // Do the bytes at `i` start the exponent of a number?
@@ -831,7 +831,7 @@ function exponent_at(s: string, i: i32): bool {
     return false;
   }
   let sign = byte(s, i + 1);
-  return (bits(s, if sign == 43 || sign == 45 { i + 2 } else { i + 1 }) & DIGIT) != 0;
+  (bits(s, if sign == 43 || sign == 45 { i + 2 } else { i + 1 }) & DIGIT) != 0
 }
 
 // The end of the number at `i`.
@@ -845,7 +845,7 @@ function number_end(s: string, i: i32): i32 {
     return at;
   }
   let sign = byte(s, at + 1);
-  return digits(s, if sign == 43 || sign == 45 { at + 3 } else { at + 2 });
+  digits(s, if sign == 43 || sign == 45 { at + 3 } else { at + 2 })
 }
 
 // The token of the number at `i`.
@@ -854,7 +854,7 @@ function numeric(s: string, i: i32): u64 {
   if starts_ident(s, end) {
     return pair(T_DIMENSION, name_end(s, end));
   }
-  return if byte(s, end) == 37 { pair(T_PERCENT, end + 1) } else { pair(T_NUMBER, end) };
+  if byte(s, end) == 37 { pair(T_PERCENT, end + 1) } else { pair(T_NUMBER, end) }
 }
 
 // The end of the escape in a string whose backslash is before `i`. A
@@ -863,7 +863,7 @@ function string_escape(s: string, i: i32): i32 {
   if byte(s, i) == 13 && byte(s, i + 1) == 10 {
     return i + 2;
   }
-  return if (bits(s, i) & LINE) != 0 { i + 1 } else { escape_end(s, i) };
+  if (bits(s, i) & LINE) != 0 { i + 1 } else { escape_end(s, i) }
 }
 
 // The end of the text of the string whose quote is at `i`: the position
@@ -888,7 +888,7 @@ function string_token(s: string, i: i32): u64 {
   if b < 0 {
     return pair(T_STRING, end);
   }
-  return if b == s[i] as i32 { pair(T_STRING, end + 1) } else { pair(T_BAD_STRING, end) };
+  if b == s[i] as i32 { pair(T_STRING, end + 1) } else { pair(T_BAD_STRING, end) }
 }
 
 // The end of a URL that is not correct, from `i`.
@@ -911,7 +911,7 @@ function url_close(s: string, at: i32): u64 {
   if b < 0 || b == 41 {
     return pair(T_URL, if b < 0 { at } else { at + 1 });
   }
-  return pair(T_BAD_URL, bad_url_end(s, at));
+  pair(T_BAD_URL, bad_url_end(s, at))
 }
 
 // The token of the URL without quotes whose text starts at `i`.
@@ -928,7 +928,7 @@ function url_token(s: string, i: i32): u64 {
 
 // Is the name `s[i:end]` the name `url`?
 function is_url(s: string, i: i32, end: i32): bool {
-  return end - i == 3 && (s[i] as i32 | 32) == 117 && (s[i + 1] as i32 | 32) == 114 && (s[i + 2] as i32 | 32) == 108;
+  end - i == 3 && (s[i] as i32 | 32) == 117 && (s[i + 1] as i32 | 32) == 114 && (s[i + 2] as i32 | 32) == 108
 }
 
 // The token that starts with the name at `i`: an identifier, a function,
@@ -943,7 +943,7 @@ function ident_like(s: string, i: i32): u64 {
   }
   let at = spaces(s, end + 1);
   let b = byte(s, at);
-  return if b == 34 || b == 39 { pair(T_FUNCTION, end + 1) } else { url_token(s, at) };
+  if b == 34 || b == 39 { pair(T_FUNCTION, end + 1) } else { url_token(s, at) }
 }
 
 // The end of the comment whose text starts at `i`.
@@ -974,7 +974,7 @@ function signed_token(s: string, i: i32, lead: i32): u64 {
   }
   // A backslash before a line end is a delimiter. The token has the line
   // end, because the backslash starts an escape before each other byte.
-  return pair(T_DELIM, if lead == L_ESCAPE { string_escape(s, i + 1) } else { i + 1 });
+  pair(T_DELIM, if lead == L_ESCAPE { string_escape(s, i + 1) } else { i + 1 })
 }
 
 // The token at `i` that starts with `#`, `@`, `<` or `/`.
@@ -989,7 +989,7 @@ function marked_token(s: string, i: i32, lead: i32): u64 {
   if lead == L_AT && starts_ident(s, end) {
     return pair(T_AT, name_end(s, end));
   }
-  return if lead == L_LESS && starts(s, i, "<!--") { pair(T_CDO, i + 4) } else { pair(T_DELIM, end) };
+  if lead == L_LESS && starts(s, i, "<!--") { pair(T_CDO, i + 4) } else { pair(T_DELIM, end) }
 }
 
 // The token at `i` whose first byte has the less frequent start `lead`.
@@ -1000,7 +1000,7 @@ function rare_token(s: string, i: i32, lead: i32): u64 {
   if lead == L_HASH || lead == L_AT || lead == L_LESS || lead == L_SLASH {
     return marked_token(s, i, lead);
   }
-  return signed_token(s, i, lead);
+  signed_token(s, i, lead)
 }
 
 // The token at `i`: its kind, and the position after it.
@@ -1018,7 +1018,7 @@ function token(s: string, i: i32): u64 {
   if lead < L_SPACE {
     return pair(if lead == 0 { T_DELIM } else { lead }, i + 1);
   }
-  return if lead == L_DIGIT { numeric(s, i) } else { rare_token(s, i, lead) };
+  if lead == L_DIGIT { numeric(s, i) } else { rare_token(s, i, lead) }
 }
 ```
 
@@ -1044,7 +1044,7 @@ function closer(k: i32): i32 {
   if k == T_OPEN_SQUARE {
     return T_CLOSE_SQUARE;
   }
-  return if k == T_OPEN_PAREN || k == T_FUNCTION { T_CLOSE_PAREN } else { 0 };
+  if k == T_OPEN_PAREN || k == T_FUNCTION { T_CLOSE_PAREN } else { 0 }
 }
 
 // The position after the block that a token of the kind `close` ends.
@@ -1074,7 +1074,7 @@ function block_end(s: string, i: i32, close: i32): i32 {
 // token opens a block.
 function past(s: string, t: u64): i32 {
   let close = closer(low(t));
-  return if close != 0 { block_end(s, high(t), close) } else { high(t) };
+  if close != 0 { block_end(s, high(t), close) } else { high(t) }
 }
 
 // The position of the first token at or after `i`, outside each block,
@@ -1134,7 +1134,7 @@ function last_end(s: string, from: i32, to: i32): i32 {
     }
     at = high(t);
   }
-  return last.min(to);
+  last.min(to)
 }
 ```
 
@@ -1166,7 +1166,7 @@ function push_character(h: usize, c: i32): () {
 // The number of the hexadecimal digit `b`.
 @inline
 function hex_value(b: i32): i32 {
-  return (b & 15) + (b >> 6) * 9;
+  (b & 15) + (b >> 6) * 9
 }
 
 // The character of the hexadecimal digits at `i`. U+FFFD for 0, for a
@@ -1181,7 +1181,7 @@ function hex_character(s: string, i: i32): i32 {
   if c == 0 || c > 0x10FFFF || c >= 0xD800 && c <= 0xDFFF {
     return 0xFFFD;
   }
-  return c;
+  c
 }
 
 // Add to `h` the character of the escape whose backslash is before `i`,
@@ -1203,7 +1203,7 @@ function push_escape(s: string, i: i32, to: i32, h: usize, name: bool): i32 {
     return escape_end(s, i).min(to);
   }
   buf_push_byte(h, s[i] as i32);
-  return i + 1;
+  i + 1
 }
 
 // The position of the first backslash of `s[from:to]`, or `to`.
@@ -1212,7 +1212,7 @@ function slash_at(s: string, from: i32, to: i32): i32 {
   while at < to && s[at] != 92u8 {
     at += 1;
   }
-  return at;
+  at
 }
 
 // The text of `s[from:to]` without its escapes. `name` is true for a
@@ -1230,7 +1230,7 @@ function unescaped(s: string, from: i32, to: i32, name: bool): string {
   }
   let out = buf_take(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // The range of the URL of the token at `i`, as the start in the low
@@ -1249,7 +1249,7 @@ function link_range(s: string, i: i32): u64 {
   if low(t) != T_FUNCTION || !is_url(s, i, high(t) - 1) || low(token(s, quote)) != T_STRING {
     return pair(-1, -1);
   }
-  return pair(quote + 1, string_end(s, quote));
+  pair(quote + 1, string_end(s, quote))
 }
 
 // The end of the text of a URL without quotes in `s[from:to]`: the white
@@ -1304,7 +1304,7 @@ struct P {
 
 // The state of a parse that starts at `at`.
 function start(at: i32): P {
-  return P {
+  P {
     rules: [],
     decls: [],
     sels: [],
@@ -1325,17 +1325,17 @@ function start(at: i32): P {
     pseudo: 0,
     bad: false,
     inner: false,
-  };
+  }
 }
 
 // The selector is not correct.
 function failed(own p: P): P {
-  return P { ...p, bad: true };
+  P { ...p, bad: true }
 }
 
 // Add a part to the selector.
 function part(own p: P, kind: i32, flags: i32, a: i32, b: i32, c: i32): P {
-  return P { ...p, parts: p.parts.append(pair(kind | flags << 8, a)).append(pair(b, c)) };
+  P { ...p, parts: p.parts.append(pair(kind | flags << 8, a)).append(pair(b, c)) }
 }
 
 // Add a part whose name is `s[from:to]`. `name` is false for the text
@@ -1347,12 +1347,12 @@ function named_part(s: string, own p: P, kind: i32, flags: i32, from: i32, to: i
   let index = p.names.len();
   let text = unescaped(s, from, to, name);
   p = P { ...p, names: p.names.append(text) };
-  return part(p, kind, flags | NAMED, index, 0, c);
+  part(p, kind, flags | NAMED, index, 0, c)
 }
 
 // The specificity of a selector with these counts, as one number.
 function packed(ids: i32, classes: i32, types: i32): i32 {
-  return ids.min(1023) << 20 | classes.min(1023) << 10 | types.min(1023);
+  ids.min(1023) << 20 | classes.min(1023) << 10 | types.min(1023)
 }
 ```
 
@@ -1374,7 +1374,7 @@ function name_piece(s: string, i: i32): u64 {
     return if byte(s, i) == 42 { pair(2, i + 1) } else { pair(0, i) };
   }
   let t = token(s, i);
-  return if low(t) == T_IDENT { pair(1, high(t)) } else { pair(0, i) };
+  if low(t) == T_IDENT { pair(1, high(t)) } else { pair(0, i) }
 }
 
 // The namespace of the prefix `s[from:to]`. The last declaration of a
@@ -1388,7 +1388,7 @@ function prefix_space(s: string, prefixes: string[], from: i32, to: i32): i32 {
     }
     k -= 1;
   }
-  return NS_BAD;
+  NS_BAD
 }
 
 // The name at `i`.
@@ -1404,7 +1404,7 @@ function qname(s: string, prefixes: string[], i: i32): QName {
     return QName { space: NS_BAD, from: -1, to: -1, end: bar + 1 };
   }
   let space = if low(first) == 0 { NS_NONE } else if low(first) == 2 { NS_ANY } else { prefix_space(s, prefixes, i, bar) };
-  return QName { space: space, from: if low(second) == 2 { -1 } else { bar + 1 }, to: high(second), end: high(second) };
+  QName { space: space, from: if low(second) == 2 { -1 } else { bar + 1 }, to: high(second), end: high(second) }
 }
 
 // Read the type selector or `*` at `i`. A compound selector without them
@@ -1428,7 +1428,7 @@ function type_part(s: string, own p: P, i: i32): P {
   if space != NS_ANY {
     p = part(p, E_SPACE, 0, 0, 0, space);
   }
-  return P { ...p, at: q.end, pieces: 1 };
+  P { ...p, at: q.end, pieces: 1 }
 }
 ```
 
@@ -1449,7 +1449,7 @@ function operator_at(s: string, i: i32): u64 {
     return pair(A_EXISTS, i);
   }
   let op = OPERATORS[b] as i32;
-  return pair(op, if op == A_EXISTS { i } else { i + 2 });
+  pair(op, if op == A_EXISTS { i } else { i + 2 })
 }
 
 // The flag `i` or `s` of an attribute selector at `at`: `pair(flags, end)`.
@@ -1462,7 +1462,7 @@ function attribute_flag(s: string, at: i32): u64 {
   if word_is(s, at, high(t), "i") {
     return pair(CASELESS, skip(s, high(t)));
   }
-  return pair(0, if word_is(s, at, high(t), "s") { skip(s, high(t)) } else { at });
+  pair(0, if word_is(s, at, high(t), "s") { skip(s, high(t)) } else { at })
 }
 
 // Read the value of an attribute selector at `i`, its flag, and `]`.
@@ -1478,7 +1478,7 @@ function attribute_value(s: string, own p: P, i: i32): P {
   if byte(s, high(flag)) != 93 {
     return failed(p);
   }
-  return named_part(s, P { ...p, at: high(flag) + 1 }, E_VALUE, low(flag), from, to, 0, !quoted);
+  named_part(s, P { ...p, at: high(flag) + 1 }, E_VALUE, low(flag), from, to, 0, !quoted)
 }
 
 // Read the attribute selector whose `[` is before `i`.
@@ -1497,7 +1497,7 @@ function attribute(s: string, own p: P, i: i32): P {
   if byte(s, at) != 93 {
     return failed(p);
   }
-  return named_part(s, P { ...p, at: at + 1 }, E_ATTRIBUTE, A_EXISTS, q.from, q.to, space, true);
+  named_part(s, P { ...p, at: at + 1 }, E_ATTRIBUTE, A_EXISTS, q.from, q.to, space, true)
 }
 ```
 
@@ -1533,7 +1533,7 @@ function word_index(s: string, from: i32, to: i32, words: string[]): i32 {
       return k + 1;
     }
   }
-  return 0;
+  0
 }
 
 // The numbers of `an+b`.
@@ -1549,7 +1549,7 @@ function count_of(s: string, from: i32, to: i32): i32 {
   for k in from..to {
     n = (n * 10i64 + (s[k] as i64 - 48i64)).min(1073741824i64);
   }
-  return n as i32;
+  n as i32
 }
 
 // The `+b` of `an+b` at `i`, for the number `a`. `to` is the end of the
@@ -1564,7 +1564,7 @@ function nth_step(s: string, a: i32, i: i32, to: i32): Nth {
   let end = digits(s, start);
   let ok = (sign == 43 || sign == 45) && end > start && high(gap(s, end)) == to;
   let b = count_of(s, start, end);
-  return Nth { ok: ok, a: a, b: if sign == 45 { -b } else { b } };
+  Nth { ok: ok, a: a, b: if sign == 45 { -b } else { b } }
 }
 
 // The numbers of the argument `s[from:to]` of `:nth-child()`.
@@ -1575,7 +1575,7 @@ function nth(s: string, from: i32, to: i32): Nth {
   if odd || low(t) == T_IDENT && word_is(s, i, high(t), "even") {
     return Nth { ok: high(gap(s, high(t))) == to, a: 2, b: if odd { 1 } else { 0 } };
   }
-  return nth_numbers(s, i, to);
+  nth_numbers(s, i, to)
 }
 
 // The numbers of `an+b` or `b` at `s[i:to]`.
@@ -1587,7 +1587,7 @@ function nth_numbers(s: string, i: i32, to: i32): Nth {
   if (byte(s, end) | 32) == 110 {
     return nth_step(s, sign * count_of(s, start, end), end + 1, to);
   }
-  return Nth { ok: end > start && high(gap(s, end)) == to, a: 0, b: sign * count_of(s, start, end) };
+  Nth { ok: end > start && high(gap(s, end)) == to, a: 0, b: sign * count_of(s, start, end) }
 }
 
 // Read the argument `s[open:close]` of `:lang()`.
@@ -1597,14 +1597,14 @@ function lang(s: string, own p: P, open: i32, close: i32): P {
   if low(t) != T_IDENT || skip(s, high(t)) != close {
     return failed(p);
   }
-  return named_part(s, P { ...p, classes: p.classes + 1, at: close + 1 }, E_LANG, 0, at, high(t), 0, true);
+  named_part(s, P { ...p, classes: p.classes + 1, at: close + 1 }, E_LANG, 0, at, high(t), 0, true)
 }
 
 // End the argument of `:not()` whose part is at `head`. `best` is the
 // specificity of the most specific compound selector of the argument.
 function negated(own p: P, head: i32, best: i32, close: i32): P {
   let size = p.parts.len() - head - PART;
-  return P {
+  P {
     ...p,
     parts: p.parts.with(head, pair(E_NOT, size)),
     ids: p.ids + (best >> 20),
@@ -1612,7 +1612,7 @@ function negated(own p: P, head: i32, best: i32, close: i32): P {
     types: p.types + (best & 1023),
     inner: false,
     at: close + 1,
-  };
+  }
 }
 
 // Read the argument `s[open:close]` of `:not()`: a list of compound
@@ -1656,7 +1656,7 @@ function functional(s: string, own p: P, from: i32, open: i32): P {
   if which == 0 || !n.ok {
     return failed(p);
   }
-  return part(P { ...p, classes: p.classes + 1, at: close + 1 }, E_NTH, which - 1, n.a, n.b, 0);
+  part(P { ...p, classes: p.classes + 1, at: close + 1 }, E_NTH, which - 1, n.a, n.b, 0)
 }
 
 // Read the pseudo-class or the pseudo-element whose first colon is
@@ -1679,7 +1679,7 @@ function pseudo(s: string, own p: P, i: i32): P {
   if two || which == 0 {
     return failed(p);
   }
-  return part(P { ...p, classes: p.classes + 1, at: high(t) }, E_PSEUDO, PSEUDO_CODES[which - 1], 0, 0, 0);
+  part(P { ...p, classes: p.classes + 1, at: high(t) }, E_PSEUDO, PSEUDO_CODES[which - 1], 0, 0, 0)
 }
 ```
 
@@ -1707,7 +1707,7 @@ function piece(s: string, own p: P, at: i32): P {
   if p.pseudo != 0 || k == T_HASH && !starts_ident(s, at + 1) {
     return failed(p);
   }
-  return known_piece(s, P { ...p, pieces: p.pieces + 1 }, at, k, high(t));
+  known_piece(s, P { ...p, pieces: p.pieces + 1 }, at, k, high(t))
 }
 
 // Read the piece at `at`. Its first token has the kind `k`. `end` is the
@@ -1719,7 +1719,7 @@ function known_piece(s: string, own p: P, at: i32, k: i32, end: i32): P {
   if k == T_DELIM {
     return named_part(s, P { ...p, classes: p.classes + 1, at: end }, E_CLASS, 0, at + 1, end, 0, true);
   }
-  return if k == T_COLON { pseudo(s, p, at + 1) } else { attribute(s, p, at + 1) };
+  if k == T_COLON { pseudo(s, p, at + 1) } else { attribute(s, p, at + 1) }
 }
 
 // Read the compound selector at `i`.
@@ -1733,7 +1733,7 @@ function compound(s: string, own p: P, i: i32): P {
       return if before == 0 { failed(p) } else { p };
     }
   }
-  return p;
+  p
 }
 
 // The combinator that starts with the byte `b`. `spaced` is 1 when white
@@ -1745,12 +1745,12 @@ function combinator(b: i32, spaced: i32): i32 {
   if b == 43 {
     return C_NEXT;
   }
-  return if b == 126 { C_LATER } else if spaced != 0 { C_DESCENDANT } else { 0 };
+  if b == 126 { C_LATER } else if spaced != 0 { C_DESCENDANT } else { 0 }
 }
 
 // Add a word to the tape of the selectors.
 function put(own p: P, w: u64): P {
-  return P { ...p, sels: p.sels.append(w) };
+  P { ...p, sels: p.sels.append(w) }
 }
 
 // Write the selector of `parts` to the tape. `s[from:end]` is its text.
@@ -1774,7 +1774,7 @@ function emit(own p: P, from: i32, end: i32): P {
     k -= 2;
   }
   let first = pair(packed(p.ids, p.classes, p.types), p.sels.len());
-  return P { ...p, sels: p.sels.with(head, first), heads: p.heads.append(head) };
+  P { ...p, sels: p.sels.with(head, first), heads: p.heads.append(head) }
 }
 
 // Read the selector at `i`, and add it to the tape. `p.at` is then the
@@ -1842,7 +1842,7 @@ function value_token(s: string, v: V, t: u64): V {
   if k == T_DELIM && s[v.at] == 33u8 {
     return V { at: end, last: end, bang: v.at, before: v.last, since: 0, bad: bad };
   }
-  return V { ...v, at: end, last: end, since: v.since + 1, bad: bad };
+  V { ...v, at: end, last: end, since: v.since + 1, bad: bad }
 }
 
 // Scan the value at `i` to the token that ends the declaration. `stops`
@@ -1865,7 +1865,7 @@ function is_important(s: string, v: V): bool {
   }
   let at = skip(s, v.bang + 1);
   let t = token(s, at);
-  return low(t) == T_IDENT && word_is(s, at, high(t), "important");
+  low(t) == T_IDENT && word_is(s, at, high(t), "important")
 }
 
 // Read the declaration whose name is `s[from:to]`. `p.at` is then the
@@ -1883,7 +1883,7 @@ function declaration(s: string, own p: P, from: i32, to: i32, stops: i32): P {
   let important = is_important(s, v);
   let end = if important { v.before } else { v.last };
   let flags = if important { IMPORTANT } else { 0 };
-  return P { ...p, at: v.at, decls: p.decls.append(pair(from, to)).append(pair(start, end)).append(pair(flags, 0)) };
+  P { ...p, at: v.at, decls: p.decls.append(pair(from, to)).append(pair(start, end)).append(pair(flags, 0)) }
 }
 
 // The position after the tokens at `at` that are not a declaration. `t`
@@ -1896,7 +1896,7 @@ function junk_end(s: string, at: i32, t: u64, stops: i32): i32 {
     return stop_at(s, at, stops);
   }
   let stop = stop_at(s, high(t), stops | AT_CURLY);
-  return if byte(s, stop) == 123 { block_end(s, stop + 1, T_CLOSE_CURLY) } else { stop };
+  if byte(s, stop) == 123 { block_end(s, stop + 1, T_CLOSE_CURLY) } else { stop }
 }
 
 // Read the declarations from `i`. With `AT_CLOSE` in `stops`, they end
@@ -1932,7 +1932,7 @@ const AT_RULES: string[] = ["media", "supports", "font-face", "page", "import", 
 // Add a rule to the tape.
 function rule(own p: P, kind: i32, prelude: u64, body: u64, tail: u64): P {
   let after = p.rules.len() / RULE + 1;
-  return P { ...p, rules: p.rules.append(pair(kind, after)).append(prelude).append(body).append(tail) };
+  P { ...p, rules: p.rules.append(pair(kind, after)).append(prelude).append(body).append(tail) }
 }
 
 // The position after the qualified rule at `from` that is not correct:
@@ -1940,7 +1940,7 @@ function rule(own p: P, kind: i32, prelude: u64, body: u64, tail: u64): P {
 // in when `nested` is true.
 function rule_end(s: string, from: i32, nested: bool): i32 {
   let brace = stop_at(s, from, if nested { AT_CURLY | AT_CLOSE } else { AT_CURLY });
-  return if byte(s, brace) == 123 { block_end(s, brace + 1, T_CLOSE_CURLY) } else { brace };
+  if byte(s, brace) == 123 { block_end(s, brace + 1, T_CLOSE_CURLY) } else { brace }
 }
 
 // Read the style rule at `p.at`. A list of selectors that is correct ends
@@ -1961,7 +1961,7 @@ function style_rule(s: string, own p: P): P {
   p = declarations(s, p, brace + 1, AT_SEMICOLON | AT_CLOSE);
   let d1 = p.decls.len() / DECLARATION;
   let last = p.heads.len();
-  return rule(P { ...p, phase: 2 }, R_STYLE, pair(from, brace), pair(d0, d1), pair(first, last));
+  rule(P { ...p, phase: 2 }, R_STYLE, pair(from, brace), pair(d0, d1), pair(first, last))
 }
 
 // Read the at-rule with a block. `prelude` is the range of its prelude,
@@ -1979,7 +1979,7 @@ function block_rule(s: string, own p: P, kind: i32, prelude: u64, name: u64): P 
   let d0 = p.decls.len() / DECLARATION;
   p = declarations(s, p, open, AT_SEMICOLON | AT_CLOSE);
   let d1 = p.decls.len() / DECLARATION;
-  return rule(P { ...p, phase: 2 }, kind, prelude, pair(d0, d1), name);
+  rule(P { ...p, phase: 2 }, kind, prelude, pair(d0, d1), name)
 }
 
 // Read the prelude of an `@namespace` rule: a prefix or nothing, and
@@ -1996,7 +1996,7 @@ function space_rule(s: string, own p: P, prelude: u64, name: u64): P {
   let prefix = if named { unescaped(s, from, high(t), true) } else { "" };
   let fallback = if named { p.fallback } else { p.uris.len() };
   let uri = unescaped(s, low(link), high(link), false);
-  return rule(P { ...p, phase: 1, fallback: fallback, prefixes: p.prefixes.append(prefix), uris: p.uris.append(uri) }, R_NAMESPACE, prelude, 0u64, name);
+  rule(P { ...p, phase: 1, fallback: fallback, prefixes: p.prefixes.append(prefix), uris: p.uris.append(uri) }, R_NAMESPACE, prelude, 0u64, name)
 }
 
 // Read the at-rule without a block, whose prelude is `prelude`.
@@ -2008,7 +2008,7 @@ function statement(s: string, own p: P, kind: i32, prelude: u64, name: u64): P {
   if kind == R_NAMESPACE && top && p.phase <= 1 {
     return space_rule(s, p, prelude, name);
   }
-  return p;
+  p
 }
 
 // Read the at-rule at `p.at`. `name_to` is the end of its name.
@@ -2023,7 +2023,7 @@ function at_rule(s: string, own p: P, name_to: i32): P {
     return block_rule(s, p, kind, pair(from, stop), name);
   }
   let end = if byte(s, stop) == 59 { stop + 1 } else { stop };
-  return statement(s, P { ...p, at: end }, kind, pair(from, stop), name);
+  statement(s, P { ...p, at: end }, kind, pair(from, stop), name)
 }
 
 // End the block of the last open rule at the position `at`.
@@ -2031,7 +2031,7 @@ function close_group(own p: P, at: i32): P {
   let last = p.open.len() - 1;
   let word = p.open[last] * RULE;
   let after = p.rules.len() / RULE;
-  return P { ...p, at: at, open: p.open.truncate(last), rules: p.rules.with(word, pair(low(p.rules[word]), after)) };
+  P { ...p, at: at, open: p.open.truncate(last), rules: p.rules.with(word, pair(low(p.rules[word]), after)) }
 }
 
 // Read the rule that starts with the token `t` at `p.at`.
@@ -2044,7 +2044,7 @@ function rule_at(s: string, own p: P, t: u64): P {
   if (k == T_CDO || k == T_CDC) && !nested {
     return P { ...p, at: high(t) };
   }
-  return if k == T_AT { at_rule(s, p, high(t)) } else { style_rule(s, p) };
+  if k == T_AT { at_rule(s, p, high(t)) } else { style_rule(s, p) }
 }
 
 // Read the rules of `s` from `p.at`.
@@ -2096,14 +2096,14 @@ pub struct Declaration { name: string, value: string, important: bool }
 pub function parse(text: string): Stylesheet {
   let mark = byte(text, 0) == 0xEF && byte(text, 1) == 0xBB && byte(text, 2) == 0xBF;
   let p = read(text, start(if mark { 3 } else { 0 }));
-  return Stylesheet { text: text, rules: p.rules, decls: p.decls, sels: p.sels, heads: p.heads, names: p.names, uris: p.uris };
+  Stylesheet { text: text, rules: p.rules, decls: p.decls, sels: p.sels, heads: p.heads, names: p.names, uris: p.uris }
 }
 
 // The name of a property: `s[from:to]` in lower case, or as it is for a
 // custom property.
 function property(s: string, from: i32, to: i32): string {
   let name = unescaped(s, from, to, true);
-  return if starts(name, 0, "--") { name } else { name.to_ascii_lower() };
+  if starts(name, 0, "--") { name } else { name.to_ascii_lower() }
 }
 
 // The declarations `from` to `to` of the tape `decls`.
@@ -2114,14 +2114,14 @@ function listed(s: string, decls: u64[], from: i32, to: i32): Declaration[] {
     let value = slice_unchecked(s, low(decls[w + 1]), high(decls[w + 1])).to_owned();
     out = out.append(Declaration { name: property(s, low(decls[w]), high(decls[w])), value: value, important: (low(decls[w + 2]) & IMPORTANT) != 0 });
   }
-  return out;
+  out
 }
 
 // The declarations of the text `text`, which is the value of a `style`
 // attribute.
 pub function parse_declarations(text: string): Declaration[] {
   let p = declarations(text, start(0), 0, AT_SEMICOLON);
-  return listed(text, p.decls, 0, p.decls.len() / DECLARATION);
+  listed(text, p.decls, 0, p.decls.len() / DECLARATION)
 }
 
 // The word `k` of the rule `r`, or 0 for a number that is not a rule.
@@ -2129,12 +2129,12 @@ function (s: Stylesheet) rule_word(r: i32, k: i32): u64 {
   if r < 0 || r >= s.rules.len() / RULE {
     return 0u64;
   }
-  return s.rules[r * RULE + k];
+  s.rules[r * RULE + k]
 }
 
 // The rule after the rule `r` and the rules in its block.
 function (s: Stylesheet) after(r: i32): i32 {
-  return high(s.rule_word(r, 0)).max(r + 1);
+  high(s.rule_word(r, 0)).max(r + 1)
 }
 
 // The rules from `from` to `end` that are not in the block of one of
@@ -2146,17 +2146,17 @@ function (s: Stylesheet) level(from: i32, end: i32): i32[] {
     out = out.append(r);
     r = s.after(r);
   }
-  return out;
+  out
 }
 
 // The rules at the top of the style sheet, in its order.
 pub function (s: Stylesheet) rules(): i32[] {
-  return s.level(0, s.rules.len() / RULE);
+  s.level(0, s.rules.len() / RULE)
 }
 
 // The rules in the block of the `@media` or `@supports` rule `r`.
 pub function (s: Stylesheet) rules_in(r: i32): i32[] {
-  return s.level(r + 1, high(s.rule_word(r, 0)));
+  s.level(r + 1, high(s.rule_word(r, 0)))
 }
 
 // The kind of the rule `r`.
@@ -2180,12 +2180,12 @@ pub function (s: Stylesheet) kind(r: i32): RuleKind {
   if k == R_IMPORT {
     return Import;
   }
-  return if k == R_NAMESPACE { Namespace } else { Other };
+  if k == R_NAMESPACE { Namespace } else { Other }
 }
 
 // Is the rule `r` an at-rule?
 function (s: Stylesheet) is_at(r: i32): bool {
-  return low(s.rule_word(r, 0)) != R_STYLE;
+  low(s.rule_word(r, 0)) != R_STYLE
 }
 
 // The name of the at-rule `r` in lower case, without the `@`. "" for a
@@ -2195,14 +2195,14 @@ pub function (s: Stylesheet) name(r: i32): string {
     return "";
   }
   let w = s.rule_word(r, 3);
-  return unescaped(s.text, low(w), high(w), true).to_ascii_lower();
+  unescaped(s.text, low(w), high(w), true).to_ascii_lower()
 }
 
 // The text before the block of the rule `r`: the selectors of a style
 // rule, or the text after the name of an at-rule.
 pub function (s: Stylesheet) prelude(r: i32): string {
   let w = s.rule_word(r, 1);
-  return slice_unchecked(s.text, low(w), last_end(s.text, low(w), high(w))).to_owned();
+  slice_unchecked(s.text, low(w), last_end(s.text, low(w), high(w))).to_owned()
 }
 
 // The URL of the `@import` rule `r`, or the name of the namespace of the
@@ -2215,13 +2215,13 @@ pub function (s: Stylesheet) url(r: i32): string {
   let from = low(s.rule_word(r, 1));
   let t = token(s.text, from);
   let link = link_range(s.text, if low(t) == T_IDENT { skip(s.text, high(t)) } else { from });
-  return unescaped(s.text, low(link), high(link), false);
+  unescaped(s.text, low(link), high(link), false)
 }
 
 // The declarations of the rule `r`, in the order of the style sheet.
 pub function (s: Stylesheet) declarations(r: i32): Declaration[] {
   let w = s.rule_word(r, 2);
-  return listed(s.text, s.decls, low(w), high(w));
+  listed(s.text, s.decls, low(w), high(w))
 }
 
 // The selectors of the style rule `r`.
@@ -2234,7 +2234,7 @@ pub function (s: Stylesheet) selectors(r: i32): i32[] {
   for sel in low(w)..high(w) {
     out = out.append(sel);
   }
-  return out;
+  out
 }
 
 // The word `k` of the head of the selector `sel`, or 0 for a number that
@@ -2243,13 +2243,13 @@ function (s: Stylesheet) head_word(sel: i32, k: i32): u64 {
   if sel < 0 || sel >= s.heads.len() {
     return 0u64;
   }
-  return s.sels[s.heads[sel] + k];
+  s.sels[s.heads[sel] + k]
 }
 
 // The text of the selector `sel`.
 pub function (s: Stylesheet) selector_text(sel: i32): string {
   let w = s.head_word(sel, 1);
-  return slice_unchecked(s.text, low(w), high(w)).to_owned();
+  slice_unchecked(s.text, low(w), high(w)).to_owned()
 }
 
 // The specificity of the selector `sel` as one number: the count of the
@@ -2258,14 +2258,14 @@ pub function (s: Stylesheet) selector_text(sel: i32): string {
 // of the type selectors and the pseudo-elements. Each count is 1023 at
 // the most.
 pub function (s: Stylesheet) specificity(sel: i32): i32 {
-  return low(s.head_word(sel, 0));
+  low(s.head_word(sel, 0))
 }
 
 // The pseudo-element of the selector `sel`, for example `before`. "" for
 // a selector without one.
 pub function (s: Stylesheet) pseudo_element(sel: i32): string {
   let which = low(s.head_word(sel, 2));
-  return if which <= 0 || which > PSEUDO_ELEMENTS.len() { "" } else { PSEUDO_ELEMENTS[which - 1] };
+  if which <= 0 || which > PSEUDO_ELEMENTS.len() { "" } else { PSEUDO_ELEMENTS[which - 1] }
 }
 ```
 
@@ -2288,12 +2288,12 @@ struct Tree { d: xml.Document, path: i32[], known: bool, locals: string[], ids: 
 
 // The tree of the last element of `path`, without the keys.
 function tree(d: xml.Document, path: i32[]): Tree {
-  return Tree { d: d, path: path, known: false, locals: [], ids: [], classes: [], above: 0u64, olds: [], starts: [] };
+  Tree { d: d, path: path, known: false, locals: [], ids: [], classes: [], above: 0u64, olds: [], starts: [] }
 }
 
 // The bit of the name `name` of the kind `kind` in a set of keys.
 function bit_of(kind: i32, name: str): u64 {
-  return 1u64 << (hashed(kind, name) as u32 >> 26u32) as u64;
+  1u64 << (hashed(kind, name) as u32 >> 26u32) as u64
 }
 
 // The bits of the classes of `value`.
@@ -2305,7 +2305,7 @@ function class_bits(value: string): u64 {
     out |= bit_of(E_CLASS, slice_unchecked(value, at, end));
     at = spaces(value, end);
   }
-  return out;
+  out
 }
 
 // The tree of the last element of `path`, with the keys.
@@ -2325,17 +2325,17 @@ function keyed_tree(d: xml.Document, path: i32[]): Tree {
     ids = ids.append(id);
     classes = classes.append(class);
   }
-  return Tree { d: d, path: path, known: true, locals: locals, ids: ids, classes: classes, above: above, olds: [], starts: [] };
+  Tree { d: d, path: path, known: true, locals: locals, ids: ids, classes: classes, above: above, olds: [], starts: [] }
 }
 
 // Does the tree have the keys of the element `node` at the depth `depth`?
 function (t: Tree) knows(depth: i32, node: i32): bool {
-  return t.known && node == t.path[depth];
+  t.known && node == t.path[depth]
 }
 
 // The parent of the element at the depth `depth` of the path.
 function parent_of(t: Tree, depth: i32): i32 {
-  return if depth <= 0 { t.d.top() } else { t.path[depth - 1] };
+  if depth <= 0 { t.d.top() } else { t.path[depth - 1] }
 }
 
 // The end of the word of `value` at `i`.
@@ -2344,7 +2344,7 @@ function word_end(value: string, i: i32): i32 {
   while at < value.len() && (bits(value, at) & SPACE) == 0 {
     at += 1;
   }
-  return at;
+  at
 }
 
 // Is `word` one of the words of `value`, which white space separates?
@@ -2357,12 +2357,12 @@ function has_word(value: string, word: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Does `v` start with `w` and then `-`, or is it `w`?
 function dashed(v: string, w: string): bool {
-  return v == w || v.len() > w.len() && starts(v, 0, w) && v[w.len()] == 45u8;
+  v == w || v.len() > w.len() && starts(v, 0, w) && v[w.len()] == 45u8
 }
 
 // Does the value `v` of an attribute have the text `w` in the way of the
@@ -2380,12 +2380,12 @@ function compares(op: i32, v: string, w: string): bool {
   if op == A_PREFIX {
     return starts(v, 0, w);
   }
-  return if op == A_SUFFIX { starts(v, v.len() - w.len(), w) } else { v.contains(w) };
+  if op == A_SUFFIX { starts(v, v.len() - w.len(), w) } else { v.contains(w) }
 }
 
 // Do the elements `a` and `b` have the same name?
 function same_name(d: xml.Document, a: i32, b: i32): bool {
-  return d.local(a) == d.local(b) && d.namespace(a) == d.namespace(b);
+  d.local(a) == d.local(b) && d.namespace(a) == d.namespace(b)
 }
 
 // Does the child `child` count for the place of `node`?
@@ -2393,7 +2393,7 @@ function counts(d: xml.Document, child: i32, node: i32, typed: bool): bool {
   if child == node || !d.is_element(child) {
     return child == node;
   }
-  return !typed || same_name(d, child, node);
+  !typed || same_name(d, child, node)
 }
 
 // The place of the element `node` in the element children of `parent`,
@@ -2457,13 +2457,13 @@ function later(d: xml.Document, parent: i32, node: i32, typed: bool): i32 {
 // Does the tree have the element children of the parent of `node` that
 // are before `node`, which is at the depth `depth`?
 function (t: Tree) tracks(depth: i32, node: i32): bool {
-  return depth < t.starts.len() && node == t.path[depth];
+  depth < t.starts.len() && node == t.path[depth]
 }
 
 // The end in `t.olds` of the list of the depth `depth`: the place after
 // the element of the path.
 function (t: Tree) level_end(depth: i32): i32 {
-  return if depth + 1 < t.starts.len() { t.starts[depth + 1] } else { t.olds.len() };
+  if depth + 1 < t.starts.len() { t.starts[depth + 1] } else { t.olds.len() }
 }
 
 // The place of the element `node` at the depth `depth` in the element
@@ -2486,7 +2486,7 @@ function place_of(t: Tree, depth: i32, node: i32, typed: bool, last: bool): i32 
       count += 1;
     }
   }
-  return count;
+  count
 }
 
 // Does the element `node` have no element and no text in it?
@@ -2526,7 +2526,7 @@ function is_link(d: xml.Document, node: i32): bool {
   if let Some(_) = d.attribute(node, "href") {
     return true;
   }
-  return false;
+  false
 }
 
 // The language that the element `node` gives, in lower case.
@@ -2537,7 +2537,7 @@ function lang_of(d: xml.Document, node: i32): Option[string] {
   if let Some(v) = d.attribute(node, "lang") {
     return Some(v.to_ascii_lower());
   }
-  return None;
+  None
 }
 
 // Is `an+b` the number `place` for an `n` that is not negative?
@@ -2546,7 +2546,7 @@ function nth_holds(a: i32, b: i32, place: i32): bool {
   if a == 0 || place == 0 {
     return place != 0 && rest == 0i64;
   }
-  return rest % (a as i64) == 0i64 && rest / (a as i64) >= 0i64;
+  rest % (a as i64) == 0i64 && rest / (a as i64) >= 0i64
 }
 ```
 
@@ -2570,7 +2570,7 @@ function (s: Stylesheet) word(i: i32): str {
   if (low(w) >> 8 & NAMED) != 0 {
     return s.names[high(w)];
   }
-  return slice_unchecked(s.text, high(w), low(s.sels[i + 1]));
+  slice_unchecked(s.text, high(w), low(s.sels[i + 1]))
 }
 
 // Does the element `node` have the name and the namespace of the type
@@ -2583,7 +2583,7 @@ function (s: Stylesheet) typed(i: i32, t: Tree, depth: i32, node: i32): bool {
     return any || (if t.knows(depth, node) { t.locals[depth] == s.word(i) } else { d.has_local(node, s.word(i)) });
   }
   let uri = if space >= 0 { s.uris[space] } else { "" };
-  return if any { d.namespace(node) == uri } else { d.named_in(node, uri, s.word(i)) };
+  if any { d.namespace(node) == uri } else { d.named_in(node, uri, s.word(i)) }
 }
 
 // The value of the attribute of the element `node` that the part at `i`
@@ -2601,7 +2601,7 @@ function (s: Stylesheet) attribute_of(i: i32, d: xml.Document, node: i32): Optio
       return Some(a.value);
     }
   }
-  return None;
+  None
 }
 
 // The count of the words of the attribute selector at `i` when the
@@ -2617,7 +2617,7 @@ function (s: Stylesheet) attributed(i: i32, d: xml.Document, node: i32): i32 {
   let want = s.word(i + PART);
   let caseless = (low(s.sels[i + PART]) >> 8 & CASELESS) != 0;
   let ok = if caseless { compares(op, v.to_ascii_lower(), want.to_ascii_lower()) } else { compares(op, v, want) };
-  return if ok { 2 * PART } else { 0 };
+  if ok { 2 * PART } else { 0 }
 }
 
 // Does the element `node` have the ID or the class of the part at `i`?
@@ -2629,7 +2629,7 @@ function (s: Stylesheet) marked(i: i32, t: Tree, depth: i32, node: i32): bool {
   let Some(v) = t.d.attribute(node, if by_class { "class" } else { "id" }) else {
     return false;
   };
-  return if by_class { has_word(v, s.word(i)) } else { v == s.word(i) };
+  if by_class { has_word(v, s.word(i)) } else { v == s.word(i) }
 }
 
 // Is the element `node` at the depth `depth` in the state of the
@@ -2644,7 +2644,7 @@ function structural(which: i32, t: Tree, depth: i32, node: i32): bool {
   let typed = which >= P_FIRST_OF_TYPE;
   let side = if typed { which - 3 } else { which };
   let first = side == P_LAST_CHILD || place_of(t, depth, node, typed, false) == 1;
-  return first && (side == P_FIRST_CHILD || place_of(t, depth, node, typed, true) == 1);
+  first && (side == P_FIRST_CHILD || place_of(t, depth, node, typed, true) == 1)
 }
 
 // Does the element `node`, or the nearest element above it with a
@@ -2668,7 +2668,7 @@ function (s: Stylesheet) speaks(i: i32, t: Tree, depth: i32, node: i32): bool {
 // The count of the words of the part at `i`.
 function (s: Stylesheet) part_size(i: i32): i32 {
   let w = low(s.sels[i]);
-  return if (w & 255) == E_ATTRIBUTE && (w >> 8 & 15) != A_EXISTS { 2 * PART } else { PART };
+  if (w & 255) == E_ATTRIBUTE && (w >> 8 & 15) != A_EXISTS { 2 * PART } else { PART }
 }
 
 // The count of the words of the `:not()` at `i` when the element `node`
@@ -2686,7 +2686,7 @@ function (s: Stylesheet) refuses(i: i32, t: Tree, depth: i32, node: i32): i32 {
     every = bar || every && size != 0;
     at += if size != 0 { size } else { s.part_size(at) };
   }
-  return if every { 0 } else { end - i };
+  if every { 0 } else { end - i }
 }
 
 // The count of the words of the pseudo-class at `i` when the element
@@ -2705,7 +2705,7 @@ function (s: Stylesheet) stated(i: i32, t: Tree, depth: i32, node: i32): i32 {
   } else {
     kind == E_NTH && nth_holds(high(w), low(s.sels[i + 1]), place_of(t, depth, node, (flags & N_TYPED) != 0, (flags & N_LAST) != 0))
   };
-  return if ok { PART } else { 0 };
+  if ok { PART } else { 0 }
 }
 
 // The count of the words of the part at `i` when the element `node` at
@@ -2718,7 +2718,7 @@ function (s: Stylesheet) holds(i: i32, t: Tree, depth: i32, node: i32): i32 {
   if kind == E_ID || kind == E_CLASS {
     return if s.marked(i, t, depth, node) { PART } else { 0 };
   }
-  return if kind == E_ATTRIBUTE { s.attributed(i, t.d, node) } else { s.stated(i, t, depth, node) };
+  if kind == E_ATTRIBUTE { s.attributed(i, t.d, node) } else { s.stated(i, t, depth, node) }
 }
 
 // Match the parts from `rest` with an element above the element at the
@@ -2736,7 +2736,7 @@ function (s: Stylesheet) above(rest: i32, end: i32, t: Tree, depth: i32, child: 
     }
     k -= 1;
   }
-  return FAILS_ALL;
+  FAILS_ALL
 }
 
 // Match the parts from `rest` with the elements `from` to `to` of
@@ -2751,7 +2751,7 @@ function (s: Stylesheet) beside(rest: i32, end: i32, t: Tree, depth: i32, next: 
     }
     k -= 1;
   }
-  return FAILS_SIBLINGS;
+  FAILS_SIBLINGS
 }
 
 // Match the parts after the combinator at `i` with the elements that the
@@ -2766,7 +2766,7 @@ function (s: Stylesheet) related(i: i32, end: i32, t: Tree, depth: i32, node: i3
     return s.beside(rest, end, t, depth, how == C_NEXT, t.olds, t.starts[depth], t.level_end(depth) - 1);
   }
   let before = elements_before(t.d, parent_of(t, depth), node);
-  return s.beside(rest, end, t, depth, how == C_NEXT, before, 0, before.len());
+  s.beside(rest, end, t, depth, how == C_NEXT, before, 0, before.len())
 }
 
 // Match the parts from `at` to `end` with the element `node` at the
@@ -2780,7 +2780,7 @@ function (s: Stylesheet) chain(at: i32, end: i32, t: Tree, depth: i32, node: i32
     }
     i += size;
   }
-  return if i >= end { MATCHES } else { s.related(i, end, t, depth, node) };
+  if i >= end { MATCHES } else { s.related(i, end, t, depth, node) }
 }
 
 // Does the selector `sel` match the last element of `path`? `path` has
@@ -2791,7 +2791,7 @@ pub function (s: Stylesheet) matches(sel: i32, d: xml.Document, path: i32[]): bo
   }
   let head = s.heads[sel];
   let depth = path.len() - 1;
-  return s.chain(head + HEAD, high(s.sels[head]), tree(d, path), depth, path[depth]) == MATCHES;
+  s.chain(head + HEAD, high(s.sels[head]), tree(d, path), depth, path[depth]) == MATCHES
 }
 ```
 
@@ -2823,7 +2823,7 @@ pub struct Media {
 // A screen with a viewport of `width` by `height` CSS pixels, with 8 bits
 // for each colour, a mouse, and no preference of the user.
 pub function screen(width: f64, height: f64): Media {
-  return Media {
+  Media {
     kind: "screen",
     width: width,
     height: height,
@@ -2838,7 +2838,7 @@ pub function screen(width: f64, height: f64): Media {
       "scan", "progressive", "grid", "0", "update", "fast", "overflow-block", "scroll", "overflow-inline", "scroll", "color-gamut", "srgb", "pointer", "fine", "hover", "hover", "any-pointer", "fine", "any-hover", "hover",
       "prefers-color-scheme", "light", "prefers-reduced-motion", "no-preference", "prefers-contrast", "no-preference", "prefers-reduced-transparency", "no-preference", "forced-colors", "none", "inverted-colors", "none", "scripting", "none", "dynamic-range", "standard", "video-dynamic-range", "standard", "display-mode", "browser",
     ],
-  };
+  }
 }
 
 // `m` with the value `value` for the feature `name`, which are in lower
@@ -2852,7 +2852,7 @@ pub function (m: Media) set(name: string, value: string): Media {
     }
     k += 2;
   }
-  return Media { ...m, keywords: m.keywords.append(name).append(value) };
+  Media { ...m, keywords: m.keywords.append(name).append(value) }
 }
 
 // The value of the feature `name` whose value is a word.
@@ -2867,7 +2867,7 @@ function (m: Media) keyword(name: string): Option[string] {
     }
     k += 2;
   }
-  return None;
+  None
 }
 
 // A value of a media feature: its kind, its number, and the position
@@ -2893,7 +2893,7 @@ const RANGED: string[] = ["width", "height", "device-width", "device-height", "a
 
 // `a / b`, or 0 when `b` is 0.
 function ratio(a: f64, b: f64): f64 {
-  return if b == 0.0 { 0.0 } else { a / b };
+  if b == 0.0 { 0.0 } else { a / b }
 }
 
 // The length of the feature `k` of `RANGED`, for `k` less than 4.
@@ -2901,7 +2901,7 @@ function (m: Media) length_of(k: i32): f64 {
   if k < 2 {
     return if k == 0 { m.width } else { m.height };
   }
-  return if k == 2 { m.device_width } else { m.device_height };
+  if k == 2 { m.device_width } else { m.device_height }
 }
 
 // The count of the feature `k` of `RANGED`, for `k` from 6 to 8.
@@ -2909,7 +2909,7 @@ function (m: Media) count_of(k: i32): i32 {
   if k == 6 {
     return m.color;
   }
-  return if k == 7 { m.color_index } else { m.monochrome };
+  if k == 7 { m.color_index } else { m.monochrome }
 }
 
 // The value of the feature `k` of `RANGED`.
@@ -2924,7 +2924,7 @@ function (m: Media) ranged(k: i32): Quantity {
   if k < 9 {
     return Quantity { kind: Q_NUMBER, v: m.count_of(k) as f64, end: 0 };
   }
-  return Quantity { kind: Q_RESOLUTION, v: m.resolution, end: 0 };
+  Quantity { kind: Q_RESOLUTION, v: m.resolution, end: 0 }
 }
 
 // The units of a length, and then the units of a resolution.
@@ -2955,7 +2955,7 @@ function (m: Media) pixels(k: i32): f64 {
   if k < 13 {
     return (if k == 11 { m.width } else { m.height }) / 100.0;
   }
-  return (if k == 13 { m.width.min(m.height) } else { m.width.max(m.height) }) / 100.0;
+  (if k == 13 { m.width.min(m.height) } else { m.width.max(m.height) }) / 100.0
 }
 
 // The letters of each unit of `UNITS` in one number, with the first
@@ -2966,7 +2966,7 @@ const UNIT_KEYS: u32[] = [0x7078u32, 0x636Du32, 0x6D6Du32, 0x71u32, 0x696Eu32, 0
 @inline
 function is_letter(b: i32): bool {
   let c = (b | 32) - 97;
-  return c >= 0 && c < 26;
+  c >= 0 && c < 26
 }
 
 // The letters `s[from:to]` in lower case in one number, or 0 when the
@@ -2983,7 +2983,7 @@ function unit_key(s: string, from: i32, to: i32): u32 {
     }
     key = key << 8u32 | s[k] as u32 | 32u32;
   }
-  return key;
+  key
 }
 
 // The place in `UNITS` of the unit with the key `key`, or -1.
@@ -2994,7 +2994,7 @@ function unit_place(key: u32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The place in `UNITS` of the unit `s[from:to]`, or -1.
@@ -3003,7 +3003,7 @@ function unit_of(s: string, from: i32, to: i32): i32 {
   if key != 0u32 {
     return unit_place(key);
   }
-  return UNITS.index_of(lowered(s, from, to)).unwrap_or(-1);
+  UNITS.index_of(lowered(s, from, to)).unwrap_or(-1)
 }
 
 // The quantity of the number `v` with the unit `s[from:to]`.
@@ -3016,12 +3016,12 @@ function (m: Media) measured(v: f64, s: string, from: i32, to: i32): Quantity {
     return Quantity { kind: Q_LENGTH, v: v * m.pixels(k), end: to };
   }
   let dots = if k < 17 { v } else if k == 17 { v / 96.0 } else { v * 2.54 / 96.0 };
-  return Quantity { kind: Q_RESOLUTION, v: dots, end: to };
+  Quantity { kind: Q_RESOLUTION, v: dots, end: to }
 }
 
 // The name `s[from:to]` in lower case.
 function lowered(s: string, from: i32, to: i32): string {
-  return unescaped(s, from, to, true).to_ascii_lower();
+  unescaped(s, from, to, true).to_ascii_lower()
 }
 
 // The powers of ten that a number of 15 digits can need.
@@ -3043,7 +3043,7 @@ function more_digits(s: string, at: i32, start: u64): u64 {
     k += 1;
     c = byte(s, k) - 48;
   }
-  return (start >> 56u64) + (k - at).min(100) as u64 << 56u64 | whole & LOW56;
+  (start >> 56u64) + (k - at).min(100) as u64 << 56u64 | whole & LOW56
 }
 
 // The number at `at` when it has 15 digits at the most and no exponent.
@@ -3064,7 +3064,7 @@ function plain_number(s: string, at: i32): Quantity {
     return Quantity { kind: Q_NONE, v: 0.0, end: at };
   }
   let size = ((all & LOW56) as i64) as f64 / POWERS[n - n1];
-  return Quantity { kind: Q_NUMBER, v: if b == 45 { -size } else { size }, end: end };
+  Quantity { kind: Q_NUMBER, v: if b == 45 { -size } else { size }, end: end }
 }
 
 // The number of the token at `at`, which is a number or a dimension.
@@ -3073,7 +3073,7 @@ function number_at(s: string, at: i32): Option[f64] {
   if q.kind == Q_NONE {
     return slice_unchecked(s, at, number_end(s, at)).parse[f64]().ok();
   }
-  return Some(q.v);
+  Some(q.v)
 }
 
 // The ratio whose first number is `v` and whose `/` is at `slash`.
@@ -3086,7 +3086,7 @@ function over(s: string, v: f64, slash: i32): Quantity {
   if low(t) != T_NUMBER || w <= 0.0 {
     return Quantity { kind: Q_NONE, v: 0.0, end: high(t) };
   }
-  return Quantity { kind: Q_RATIO, v: v / w, end: high(t) };
+  Quantity { kind: Q_RATIO, v: v / w, end: high(t) }
 }
 
 // The quantity at `at` in `s[:to]`: a number, a number with a unit, or
@@ -3107,7 +3107,7 @@ function (m: Media) quantity(s: string, at: i32, to: i32): Quantity {
   if slash < to && byte(s, slash) == 47 {
     return over(s, v, slash);
   }
-  return Quantity { kind: Q_NUMBER, v: v, end: high(t) };
+  Quantity { kind: Q_NUMBER, v: v, end: high(t) }
 }
 ```
 
@@ -3138,12 +3138,12 @@ function operator(s: string, at: i32): u64 {
     return pair(-1, at);
   }
   let strict = if b == 60 { O_LESS } else { O_MORE };
-  return if byte(s, at + 1) == 61 { pair(strict + 1, at + 2) } else { pair(strict, at + 1) };
+  if byte(s, at + 1) == 61 { pair(strict + 1, at + 2) } else { pair(strict, at + 1) }
 }
 
 // The operator `op'` for which `a op b` is `b op' a`.
 function mirrored(op: i32): i32 {
-  return if op == O_EQUAL { op } else { (op - 1 ^ 2) + 1 };
+  if op == O_EQUAL { op } else { (op - 1 ^ 2) + 1 }
 }
 
 // Is `a op b` true?
@@ -3154,7 +3154,7 @@ function ordered(a: f64, op: i32, b: f64): bool {
   if op == O_LESS || op == O_LESS_EQUAL {
     return a < b || op == O_LESS_EQUAL && a == b;
   }
-  return a > b || op == O_MORE_EQUAL && a == b;
+  a > b || op == O_MORE_EQUAL && a == b
 }
 
 // Can a feature of the kind `kind` compare with `q`? A length compares
@@ -3163,13 +3163,13 @@ function comparable(kind: i32, q: Quantity): bool {
   if q.kind == kind {
     return true;
   }
-  return q.kind == Q_NUMBER && (kind == Q_RATIO || kind == Q_LENGTH && q.v == 0.0);
+  q.kind == Q_NUMBER && (kind == Q_RATIO || kind == Q_LENGTH && q.v == 0.0)
 }
 
 // The value of `feature op q` for the feature `k` of `RANGED`.
 function (m: Media) compared(k: i32, op: i32, q: Quantity): i32 {
   let have = m.ranged(k);
-  return if comparable(have.kind, q) { truth(ordered(have.v, op, q.v)) } else { V_UNKNOWN };
+  if comparable(have.kind, q) { truth(ordered(have.v, op, q.v)) } else { V_UNKNOWN }
 }
 
 // The value of the feature `name` with no value.
@@ -3180,7 +3180,7 @@ function (m: Media) present(name: string): i32 {
   let Some(have) = m.keyword(name) else {
     return V_UNKNOWN;
   };
-  return truth(have != "none" && have != "0" && have != "no-preference");
+  truth(have != "none" && have != "0" && have != "no-preference")
 }
 
 // The value of the feature `name` whose value is the word or the number
@@ -3193,7 +3193,7 @@ function (m: Media) worded(name: string, s: string, at: i32, to: i32): i32 {
   if low(t) != T_IDENT && low(t) != T_NUMBER || skip(s, high(t)) < to {
     return V_UNKNOWN;
   }
-  return truth(word_is(s, at, high(t), have));
+  truth(word_is(s, at, high(t), have))
 }
 
 // The value of the feature `name` with the value at `at` in `s[:to]`.
@@ -3209,7 +3209,7 @@ function (m: Media) plain(name: string, s: string, at: i32, to: i32): i32 {
     return V_UNKNOWN;
   }
   let op = if !prefixed { O_EQUAL } else if least { O_MORE_EQUAL } else { O_LESS_EQUAL };
-  return m.compared(k, op, q);
+  m.compared(k, op, q)
 }
 
 // The value of the range in `s[:to]` whose name is `name` and whose
@@ -3220,12 +3220,12 @@ function (m: Media) range_after(name: string, s: string, at: i32, to: i32): i32 
   let Some(k) = RANGED.index_of(name) else {
     return V_UNKNOWN;
   };
-  return if low(op) < 0 || skip(s, q.end) < to { V_UNKNOWN } else { m.compared(k, low(op), q) };
+  if low(op) < 0 || skip(s, q.end) < to { V_UNKNOWN } else { m.compared(k, low(op), q) }
 }
 
 // Do the two operators of a range with two values have one direction?
 function one_direction(a: i32, b: i32): bool {
-  return a != O_EQUAL && b != O_EQUAL && a <= O_LESS_EQUAL == b <= O_LESS_EQUAL;
+  a != O_EQUAL && b != O_EQUAL && a <= O_LESS_EQUAL == b <= O_LESS_EQUAL
 }
 
 // The value of the second part of a range in `s[:to]`: the feature `k`,
@@ -3240,7 +3240,7 @@ function (m: Media) range_end(k: i32, first: i32, left: i32, s: string, at: i32,
   if low(op) < 0 || skip(s, q.end) < to || !one_direction(first, low(op)) {
     return V_UNKNOWN;
   }
-  return joined(left, m.compared(k, low(op), q), false);
+  joined(left, m.compared(k, low(op), q), false)
 }
 
 // The value of the range in `s[from:to]` that starts with a quantity.
@@ -3255,7 +3255,7 @@ function (m: Media) range_before(s: string, from: i32, to: i32): i32 {
   let Some(k) = RANGED.index_of(lowered(s, at, high(t))) else {
     return V_UNKNOWN;
   };
-  return m.range_end(k, low(op), m.compared(k, mirrored(low(op)), q), s, skip(s, high(t)), to);
+  m.range_end(k, low(op), m.compared(k, mirrored(low(op)), q), s, skip(s, high(t)), to)
 }
 
 // The value of the media feature `s[from:to]`, which is the text between
@@ -3273,7 +3273,7 @@ function (m: Media) feature(s: string, from: i32, to: i32): i32 {
   if byte(s, after) == 58 {
     return m.plain(name, s, skip(s, after + 1), to);
   }
-  return m.range_after(name, s, after, to);
+  m.range_after(name, s, after, to)
 }
 ```
 
@@ -3303,7 +3303,7 @@ pub const NESTING: i32 = 32;
 struct Terms { media: Media, can: (string, string) => bool, queries: bool }
 
 function truth(b: bool): i32 {
-  return if b { V_TRUE } else { V_FALSE };
+  if b { V_TRUE } else { V_FALSE }
 }
 
 // The value of `not v`.
@@ -3311,7 +3311,7 @@ function inverted(v: i32): i32 {
   if v == V_TRUE {
     return V_FALSE;
   }
-  return if v == V_FALSE { V_TRUE } else { v };
+  if v == V_FALSE { V_TRUE } else { v }
 }
 
 // The value of `a and b`, or of `a or b` when `either` is true.
@@ -3323,13 +3323,13 @@ function joined(a: i32, b: i32, either: bool): i32 {
   if a == decides || b == decides {
     return decides;
   }
-  return if a == V_UNKNOWN || b == V_UNKNOWN { V_UNKNOWN } else { inverted(decides) };
+  if a == V_UNKNOWN || b == V_UNKNOWN { V_UNKNOWN } else { inverted(decides) }
 }
 
 // Is the token at `at` the name `word`?
 function names(s: string, at: i32, word: string): bool {
   let t = token(s, at);
-  return low(t) == T_IDENT && word_is(s, at, high(t), word);
+  low(t) == T_IDENT && word_is(s, at, high(t), word)
 }
 
 // Is `text` one selector that the module can read?
@@ -3339,7 +3339,7 @@ function selects(text: string): bool {
   }
   let sheet = parse(text + "{}");
   let rules = sheet.rules();
-  return rules.len() == 1 && sheet.selectors(rules[0]).len() == 1;
+  rules.len() == 1 && sheet.selectors(rules[0]).len() == 1
 }
 
 // The value of the function whose name starts at `at` and whose
@@ -3348,7 +3348,7 @@ function (c: Terms) called(s: string, at: i32, open: i32, to: i32): i32 {
   if c.queries || !word_is(s, at, open - 1, "selector") {
     return V_UNKNOWN;
   }
-  return truth(selects(slice_unchecked(s, open, to).to_owned()));
+  truth(selects(slice_unchecked(s, open, to).to_owned()))
 }
 
 // The value of the declaration `s[from:to]` of an `@supports` condition.
@@ -3365,7 +3365,7 @@ function (c: Terms) declared(s: string, from: i32, to: i32): i32 {
     return V_UNKNOWN;
   }
   let end = if is_important(s, v) { v.before } else { v.last };
-  return truth(c.can(property(s, from, high(t)), slice_unchecked(s, start, end.min(to)).to_owned()));
+  truth(c.can(property(s, from, high(t)), slice_unchecked(s, start, end.min(to)).to_owned()))
 }
 
 // The value of the text `s[from:to]` between two parentheses.
@@ -3382,7 +3382,7 @@ function (c: Terms) grouped(s: string, from: i32, to: i32, depth: i32): i32 {
     return V_UNKNOWN;
   }
   let v = c.condition(s, from, to, depth + 1, true);
-  return if v == V_INVALID { V_UNKNOWN } else { v };
+  if v == V_INVALID { V_UNKNOWN } else { v }
 }
 
 // The value of the part at `at` in `s[:to]`, which is in parentheses or
@@ -3395,7 +3395,7 @@ function (c: Terms) enclosed(s: string, at: i32, to: i32, depth: i32): u64 {
   }
   let close = stop_at(s, high(t), 1 << T_CLOSE_PAREN).min(to);
   let v = if k == T_FUNCTION { c.called(s, at, high(t), close) } else { c.grouped(s, high(t), close, depth) };
-  return pair(v, (close + 1).min(to));
+  pair(v, (close + 1).min(to))
 }
 
 // The value of the parts of `s[:to]` after the part `first`, which `and`
@@ -3415,7 +3415,7 @@ function (c: Terms) rest(s: string, first: u64, to: i32, depth: i32, either: boo
     v = joined(v, low(part), any);
     at = skip(s, high(part));
   }
-  return v;
+  v
 }
 
 // The value of the condition `s[from:to]`.
@@ -3425,13 +3425,13 @@ function (c: Terms) condition(s: string, from: i32, to: i32, depth: i32, either:
     return c.rest(s, c.enclosed(s, at, to, depth), to, depth, either);
   }
   let part = c.enclosed(s, skip(s, high(token(s, at))), to, depth);
-  return if skip(s, high(part)) < to { V_INVALID } else { inverted(low(part)) };
+  if skip(s, high(part)) < to { V_INVALID } else { inverted(low(part)) }
 }
 
 // Is the name `s[from:to]` a word that is not a media type?
 function reserved(s: string, from: i32, to: i32): bool {
   let word = lowered(s, from, to);
-  return ["and", "or", "not", "only", "layer"].index_of(word).is_some();
+  ["and", "or", "not", "only", "layer"].index_of(word).is_some()
 }
 
 // Is the media query in `s[:to]` true? Its media type is at `at`.
@@ -3448,7 +3448,7 @@ function (c: Terms) of_type(s: string, at: i32, to: i32, negate: bool): bool {
     }
     v = joined(v, c.condition(s, high(token(s, joiner)), to, 0, false), false);
   }
-  return (if negate { inverted(v) } else { v }) == V_TRUE;
+  (if negate { inverted(v) } else { v }) == V_TRUE
 }
 
 // Is the media query `s[from:to]` true?
@@ -3461,7 +3461,7 @@ function (c: Terms) query(s: string, from: i32, to: i32): bool {
     return c.condition(s, at, to, 0, true) == V_TRUE;
   }
   let only = word_is(s, at, high(t), "only");
-  return c.of_type(s, if negate || only { next } else { at }, to, negate);
+  c.of_type(s, if negate || only { next } else { at }, to, negate)
 }
 
 // Is one of the media queries of the list `s[from:to]` true? A list
@@ -3478,18 +3478,18 @@ function (c: Terms) listed_queries(s: string, from: i32, to: i32): bool {
     }
     at = end + 1;
   }
-  return false;
+  false
 }
 
 // The answer of a program that supports no declaration.
 function supports_nothing(name: string, value: string): bool {
-  return false;
+  false
 }
 
 // Is the list of media queries `queries` true for the media `m`?
 pub function media_matches(queries: string, m: Media): bool {
   let c = Terms { media: m, can: supports_nothing, queries: true };
-  return c.listed_queries(queries, 0, queries.len());
+  c.listed_queries(queries, 0, queries.len())
 }
 
 // Is the condition `condition` of an `@supports` rule true? `can(name,
@@ -3497,7 +3497,7 @@ pub function media_matches(queries: string, m: Media): bool {
 // `name`, which is in lower case, and the value `value`.
 pub function supports(condition: string, can: (string, string) => bool): bool {
   let c = Terms { media: screen(0.0, 0.0), can: can, queries: false };
-  return c.condition(condition, 0, condition.len(), 0, true) == V_TRUE;
+  c.condition(condition, 0, condition.len(), 0, true) == V_TRUE
 }
 ```
 
@@ -3512,7 +3512,7 @@ function (s: Stylesheet) holds_for(r: i32, asks: Terms, tests: Terms): bool {
   if low(s.rules[r * RULE]) == R_MEDIA {
     return asks.listed_queries(s.text, low(w), high(w));
   }
-  return tests.condition(s.text, low(w), high(w), 0, true) == V_TRUE;
+  tests.condition(s.text, low(w), high(w), 0, true) == V_TRUE
 }
 
 // The rules of the style sheet that apply for the media `m`, in the
@@ -3535,7 +3535,7 @@ pub function (s: Stylesheet) active(m: Media, can: (string, string) => bool): i3
       r = if s.holds_for(r, asks, tests) { r + 1 } else { s.after(r) };
     }
   }
-  return out;
+  out
 }
 
 // The media queries of the `@import` rule `r`: the text after its URL.
@@ -3547,7 +3547,7 @@ pub function (s: Stylesheet) import_media(r: i32): string {
   let w = s.rule_word(r, 1);
   let t = token(s.text, low(w));
   let from = skip(s.text, past(s.text, t)).min(high(w));
-  return slice_unchecked(s.text, from, last_end(s.text, from, high(w))).to_owned();
+  slice_unchecked(s.text, from, last_end(s.text, from, high(w))).to_owned()
 }
 ```
 
@@ -3598,20 +3598,20 @@ const ANY: i32 = 0;
 // A styler with no style sheet for the media `m`. A declaration of an
 // `@supports` condition is not supported.
 pub function styler(m: Media): Styler {
-  return styler_with(m, supports_nothing);
+  styler_with(m, supports_nothing)
 }
 
 // A styler with no style sheet for the media `m`. `can` is the function
 // that `supports` takes.
 pub function styler_with(m: Media, can: (string, string) => bool): Styler {
-  return Styler { media: m, can: can, sheets: [], origins: [], chain: [], what: [], whose: [], needs: [], slots: [], spans: [], urgent: [], given: [], words: words(), longs: [], long_spans: [], long_splits: [] };
+  Styler { media: m, can: can, sheets: [], origins: [], chain: [], what: [], whose: [], needs: [], slots: [], spans: [], urgent: [], given: [], words: words(), longs: [], long_spans: [], long_splits: [] }
 }
 
 function level(origin: Origin): i32 {
   if origin == Agent {
     return 0;
   }
-  return if origin == User { 1 } else { 2 };
+  if origin == User { 1 } else { 2 }
 }
 
 // The key of the name `name` of the kind `kind`, which is `E_ID`,
@@ -3621,7 +3621,7 @@ function hashed(kind: i32, name: str): i32 {
   for k in 0..name.len() {
     h = (h ^ name[k] as u32) * 16777619u32;
   }
-  return h as i32;
+  h as i32
 }
 
 // How much a part of the kind `kind` is preferred as the key.
@@ -3629,7 +3629,7 @@ function rank(kind: i32): i32 {
   if kind == E_ID {
     return 3;
   }
-  return if kind == E_CLASS { 2 } else if kind == E_TYPE { 1 } else { 0 };
+  if kind == E_CLASS { 2 } else if kind == E_TYPE { 1 } else { 0 }
 }
 
 // The key of the selector whose head is at `head`.
@@ -3649,7 +3649,7 @@ function (s: Stylesheet) key_of(head: i32): i32 {
     }
     i += if kind == E_NOT { PART + high(s.sels[i]) } else { s.part_size(i) };
   }
-  return key;
+  key
 }
 
 // A bit for each ID, class and type that the selector whose head is at
@@ -3669,7 +3669,7 @@ function (s: Stylesheet) needed(head: i32): u64 {
     }
     i += if kind == E_NOT { PART + high(s.sels[i]) } else { s.part_size(i) };
   }
-  return out;
+  out
 }
 
 // The count of the declarations `from` to `to` of the tape `decls` with
@@ -3679,7 +3679,7 @@ function urgent_in(decls: u64[], from: i32, to: i32): i32 {
   for k in from..to {
     n += low(decls[k * DECLARATION + 2]) & IMPORTANT;
   }
-  return n;
+  n
 }
 
 // `st` with the declarations of the style rule `r` and an entry for
@@ -3706,7 +3706,7 @@ function (own st: Styler) entered(sheet: Stylesheet, owner: i32, r: i32): Styler
   let l = Longs { w: st.words, longs: st.longs }.with_range(given, from, given.len() - urgent);
   let split = l.longs.len();
   l = l.with_range(given, given.len() - urgent, given.len());
-  return Styler {
+  Styler {
     ...st,
     chain: chain,
     what: what,
@@ -3719,13 +3719,13 @@ function (own st: Styler) entered(sheet: Stylesheet, owner: i32, r: i32): Styler
     longs: l.longs,
     long_spans: st.long_spans.append(pair(first, l.longs.len())),
     long_splits: st.long_splits.append(split),
-  };
+  }
 }
 
 // The slot of the key `key` in a table of `size` slots. `size` is a power
 // of two.
 function slot_of(key: i32, size: i32): i32 {
-  return (key as u32 & (size - 1) as u32) as i32;
+  (key as u32 & (size - 1) as u32) as i32
 }
 
 // `st` with the entries from `from` in the table. The table grows when
@@ -3756,7 +3756,7 @@ function (own st: Styler) indexed(from: i32): Styler {
     slots = slots.with(at, e);
     e -= 1;
   }
-  return Styler { ...st, chain: chain, slots: slots };
+  Styler { ...st, chain: chain, slots: slots }
 }
 
 // `st` with the style sheet `sheet`, which comes after each style sheet
@@ -3772,7 +3772,7 @@ pub function (own st: Styler) add(sheet: Stylesheet, origin: Origin): Styler {
       next = next.entered(sheet, owner, r);
     }
   }
-  return next.indexed(from);
+  next.indexed(from)
 }
 
 // Does the selector of the entry `e` match the element of `t`, with the
@@ -3785,7 +3785,7 @@ function (st: Styler) fits(e: i32, t: Tree, pseudo: i32): bool {
   let sheet = st.sheets[low(who)];
   let head = sheet.heads[low(st.what[e])];
   let depth = t.path.len() - 1;
-  return sheet.chain(head + HEAD, high(sheet.sels[head]), t, depth, t.path[depth]) == MATCHES;
+  sheet.chain(head + HEAD, high(sheet.sels[head]), t, depth, t.path[depth]) == MATCHES
 }
 
 // `found` and the entries with the key `key` that match the element of
@@ -3799,7 +3799,7 @@ function (st: Styler) probed(own found: u64[], t: Tree, pseudo: i32, key: i32): 
     }
     e = high(link);
   }
-  return found;
+  found
 }
 
 // `found` and the entries that match the element of `t` and whose key is
@@ -3811,7 +3811,7 @@ function (st: Styler) classed(own found: u64[], t: Tree, pseudo: i32, value: str
     found = st.probed(found, t, pseudo, hashed(E_CLASS, slice_unchecked(value, at, end)));
     at = spaces(value, end);
   }
-  return found;
+  found
 }
 
 // The entries that match the element of `t`. An entry can be in the list
@@ -3827,28 +3827,28 @@ function (st: Styler) hits(t: Tree, pseudo: i32): u64[] {
   if t.ids[depth] != "" {
     found = st.probed(found, t, pseudo, hashed(E_ID, t.ids[depth]));
   }
-  return st.classed(found, t, pseudo, t.classes[depth]);
+  st.classed(found, t, pseudo, t.classes[depth])
 }
 
 // The specificity of the selector of the entry `e`.
 function (st: Styler) weight(e: i32): i32 {
   let sheet = st.sheets[low(st.whose[e])];
-  return low(sheet.sels[sheet.heads[low(st.what[e])]]);
+  low(sheet.sels[sheet.heads[low(st.what[e])]])
 }
 
 // Are the entries `a` and `b` selectors of one rule?
 function (st: Styler) one_rule(a: i32, b: i32): bool {
-  return high(st.what[a]) == high(st.what[b]);
+  high(st.what[a]) == high(st.what[b])
 }
 
 // The entry of a key.
 function entry_of(key: u64): i32 {
-  return (key & 0x7FFFFFFFu64) as i32;
+  (key & 0x7FFFFFFFu64) as i32
 }
 
 // The origin of a key.
 function origin_of(key: u64): i32 {
-  return (key >> 62 as u64) as i32;
+  (key >> 62 as u64) as i32
 }
 
 // A key for each rule of the entries `found`, in the order of the
@@ -3870,7 +3870,7 @@ function (st: Styler) ranked(own found: u64[]): u64[] {
     let origin = st.origins[low(st.whose[e])];
     keys = keys.append(origin as u64 << 62 as u64 | best as u64 << 31 as u64 | e as u64);
   }
-  return cmp.sort(keys);
+  cmp.sort(keys)
 }
 
 // `out` and the declarations `from` to `to` of the tape `decls` that
@@ -3883,7 +3883,7 @@ function gathered(own out: Declaration[], s: string, decls: u64[], from: i32, to
       out = out.append(Declaration { name: property(s, low(decls[w]), high(decls[w])), value: value, important: important });
     }
   }
-  return out;
+  out
 }
 
 // `out` and the declarations of the rules of `keys[from:to]` that have
@@ -3898,7 +3898,7 @@ function (st: Styler) chosen(own out: Declaration[], keys: u64[], from: i32, to:
       out = out.append(st.given[i]);
     }
   }
-  return out;
+  out
 }
 
 // The first key of `keys` whose origin is `origin` or a later origin.
@@ -3907,7 +3907,7 @@ function first_of(keys: u64[], origin: i32): i32 {
   while k < keys.len() && origin_of(keys[k]) < origin {
     k += 1;
   }
-  return k;
+  k
 }
 
 // The declarations for the element of `t` in the order of the cascade.
@@ -3924,7 +3924,7 @@ function (st: Styler) cascaded(t: Tree, pseudo: i32, inline: string): Declaratio
   out = st.chosen(out, keys, author, keys.len(), true);
   out = gathered(out, inline, own_rule.decls, 0, count, true);
   out = st.chosen(out, keys, user, author, true);
-  return st.chosen(out, keys, 0, user, true);
+  st.chosen(out, keys, 0, user, true)
 }
 
 // The declarations that apply to the last element of `path`, in the
@@ -3936,7 +3936,7 @@ pub function (st: Styler) declarations(d: xml.Document, path: i32[], inline: str
   if path.len() == 0 {
     return [];
   }
-  return st.cascaded(keyed_tree(d, path), 0, inline);
+  st.cascaded(keyed_tree(d, path), 0, inline)
 }
 
 // The declarations that apply to the pseudo-element `pseudo` of the last
@@ -3949,7 +3949,7 @@ pub function (st: Styler) pseudo_declarations(d: xml.Document, path: i32[], pseu
   if path.len() == 0 {
     return [];
   }
-  return st.cascaded(keyed_tree(d, path), which + 1, "");
+  st.cascaded(keyed_tree(d, path), which + 1, "")
 }
 ```
 
@@ -3969,7 +3969,7 @@ function part_spans(value: string): u64[] {
     out = out.append(pair(at, end));
     at = skip(value, end);
   }
-  return out;
+  out
 }
 
 // The parts of the value of a declaration: the text of each component
@@ -3981,7 +3981,7 @@ pub function parts(value: string): string[] {
   for span in part_spans(value) {
     out = out.append(slice_unchecked(value, low(span), high(span)).to_owned());
   }
-  return out;
+  out
 }
 
 // The unit of a length. `Px` is for each absolute unit, `Percent` for a
@@ -4007,7 +4007,7 @@ pub struct Length { number: f64, unit: Unit }
 
 // The unit of the unit `k` of `UNITS`, from `em` to `vmax`.
 function relative(k: i32): Unit {
-  return match k {
+  match k {
     7 => Em,
     8 => Rem,
     9 => Ex,
@@ -4016,7 +4016,7 @@ function relative(k: i32): Unit {
     12 => Vh,
     13 => Vmin,
     _ => Vmax,
-  };
+  }
 }
 
 // The length of the number `v` with the unit `k` of `UNITS`, or -1.
@@ -4024,7 +4024,7 @@ function with_unit(v: f64, k: i32): Option[Length] {
   if k < 0 || k >= U_RESOLUTION {
     return None;
   }
-  return Some(if k < 7 { Length { number: v * PIXELS[k], unit: Px } } else { Length { number: v, unit: relative(k) } });
+  Some(if k < 7 { Length { number: v * PIXELS[k], unit: Px } } else { Length { number: v, unit: relative(k) } })
 }
 
 // The length that all of `text` is, from its tokens.
@@ -4041,7 +4041,7 @@ function token_length(text: string): Option[Length] {
   if kind == T_DIMENSION {
     return with_unit(v, unit_of(text, number_end(text, at), high(t)));
   }
-  return Some(Length { number: v, unit: if kind == T_NUMBER { Unitless } else { Percent } });
+  Some(Length { number: v, unit: if kind == T_NUMBER { Unitless } else { Percent } })
 }
 
 // The end of `text` without the white space before it, which is not
@@ -4052,7 +4052,7 @@ function back(text: string, from: i32): i32 {
   while to > from && (bits(text, to - 1) & SPACE) != 0 {
     to -= 1;
   }
-  return to;
+  to
 }
 
 // The length, the percentage or the number that all of `text` is. A
@@ -4069,7 +4069,7 @@ pub function length(text: string): Option[Length] {
   if key != 0u32 {
     return with_unit(q.v, unit_place(key));
   }
-  return Some(Length { number: q.v, unit: if percent { Percent } else { Unitless } });
+  Some(Length { number: q.v, unit: if percent { Percent } else { Unitless } })
 }
 
 // The CSS pixels of one of a unit of the viewport.
@@ -4080,7 +4080,7 @@ function (m: Media) viewport(unit: Unit): f64 {
     Vmin => m.width.min(m.height),
     _ => m.width.max(m.height),
   };
-  return side / 100.0;
+  side / 100.0
 }
 
 // The CSS pixels of the length. `em` is the font size of the element and
@@ -4098,7 +4098,7 @@ pub function (l: Length) pixels(em: f64, rem: f64, whole: f64, m: Media): f64 {
     Percent => whole / 100.0,
     _ => m.viewport(l.unit),
   };
-  return l.number * one;
+  l.number * one
 }
 
 // A colour: red, green, blue and alpha, each from 0 to 255. An alpha of 0
@@ -4189,13 +4189,13 @@ const COLOR_SLOTS: u8[] = [
 // The colour of the four bytes of `v`.
 @inline
 function unpacked(v: u32): Color {
-  return Color { r: (v >> 24u32) as u8, g: (v >> 16u32 & 255u32) as u8, b: (v >> 8u32 & 255u32) as u8, a: (v & 255u32) as u8 };
+  Color { r: (v >> 24u32) as u8, g: (v >> 16u32 & 255u32) as u8, b: (v >> 8u32 & 255u32) as u8, a: (v & 255u32) as u8 }
 }
 
 // The four bytes of a colour in one number.
 @inline
 function rgba(r: u8, g: u8, b: u8, a: u8): i64 {
-  return (r as u32 << 24u32 | g as u32 << 16u32 | b as u32 << 8u32 | a as u32) as i64;
+  (r as u32 << 24u32 | g as u32 << 16u32 | b as u32 << 8u32 | a as u32) as i64
 }
 
 // Are the bytes of `s` at `from` the letters of `word`, without the case
@@ -4207,7 +4207,7 @@ function letters_are(s: string, from: i32, word: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The end of the ASCII letters of `s` at `from`, which is not after `to`,
@@ -4220,7 +4220,7 @@ function letters(s: string, from: i32, to: i32): u64 {
     h = (h ^ (s[at] as u32 | 32u32)) * 16777619u32;
     at += 1;
   }
-  return pair(h as i32, at);
+  pair(h as i32, at)
 }
 
 // The colour of the name `s[from:to]`, which has the hash `h`, or -1.
@@ -4233,14 +4233,14 @@ function named_color(s: string, from: i32, to: i32, h: u32): i64 {
     }
     at = at + 1 & 255;
   }
-  return -1;
+  -1
 }
 
 // The byte of the number `v`, which rounds to the nearest byte from 0 to
 // 255.
 @inline
 function channel(v: f64): u8 {
-  return ((v.max(0.0).min(255.0) + 0.5) as i32) as u8;
+  ((v.max(0.0).min(255.0) + 0.5) as i32) as u8
 }
 
 // The colour of the hexadecimal digits `text[from:to]`, or -1. A colour
@@ -4265,7 +4265,7 @@ function hex_color(text: string, from: i32, to: i32): i64 {
   }
   let w = if n == 3 { v << 4u32 | 15u32 } else { v };
   let wide = (w & 0xF000u32) << 12u32 | (w & 0xF00u32) << 8u32 | (w & 0xF0u32) << 4u32 | w & 15u32;
-  return (wide * 17u32) as i64;
+  (wide * 17u32) as i64
 }
 
 // The arguments of a colour function: four numbers at the most. `n` is
@@ -4278,24 +4278,24 @@ struct Arguments { v0: f64, v1: f64, v2: f64, v3: f64, n: i32, percent: i32, com
 // `a` with one more number.
 function (own a: Arguments) pushed(v: f64, percent: bool): Arguments {
   let bits = if percent { a.percent | 1 << a.n } else { a.percent };
-  return match a.n {
+  match a.n {
     0 => Arguments { ...a, v0: v, n: 1, percent: bits },
     1 => Arguments { ...a, v1: v, n: 2, percent: bits },
     2 => Arguments { ...a, v2: v, n: 3, percent: bits },
     3 => Arguments { ...a, v3: v, n: 4, percent: bits },
     _ => Arguments { ...a, ok: false },
-  };
+  }
 }
 
 // The number `k` of the arguments.
 @inline
 function (a: Arguments) number(k: i32): f64 {
-  return match k {
+  match k {
     0 => a.v0,
     1 => a.v1,
     2 => a.v2,
     _ => a.v3,
-  };
+  }
 }
 
 // `a` with the token of the kind `kind` at `at`, which is a number, a
@@ -4308,7 +4308,7 @@ function (own a: Arguments) with_number(text: string, at: i32, kind: i32, end: i
   if kind != T_NUMBER && kind != T_PERCENT && !angle {
     return Arguments { ...a, ok: false };
   }
-  return a.pushed(v, kind == T_PERCENT);
+  a.pushed(v, kind == T_PERCENT)
 }
 
 // `a` with the token of the kind `kind` at `at`.
@@ -4322,7 +4322,7 @@ function (own a: Arguments) with_token(text: string, at: i32, kind: i32, end: i3
   if kind == T_IDENT && word_is(text, at, end, "none") {
     return a.pushed(0.0, false);
   }
-  return a.with_number(text, at, kind, end);
+  a.with_number(text, at, kind, end)
 }
 
 // The arguments `text[from:to]` of a colour function, from their tokens.
@@ -4334,13 +4334,13 @@ function token_arguments(text: string, from: i32, to: i32): Arguments {
     a = a.with_token(text, at, low(t), high(t));
     at = skip(text, past(text, t));
   }
-  return a;
+  a
 }
 
 // Does the byte `i` of `s` end an argument: white space, `,` or `/`?
 @inline
 function ends_argument(s: string, i: i32): bool {
-  return (bits(s, i) & SPACE) != 0 || byte(s, i) == 44 || byte(s, i) == 47;
+  (bits(s, i) & SPACE) != 0 || byte(s, i) == 44 || byte(s, i) == 47
 }
 
 // The argument at `at` of a colour function, which ends at `to`: a
@@ -4355,7 +4355,7 @@ function plain_argument(text: string, at: i32, to: i32): Quantity {
   if q.kind == Q_NONE || after < to && !ends_argument(text, after) {
     return Quantity { ...q, kind: Q_NONE, end: to };
   }
-  return Quantity { ...q, kind: if b == 37 { Q_PERCENT } else { Q_NUMBER }, end: after };
+  Quantity { ...q, kind: if b == 37 { Q_PERCENT } else { Q_NUMBER }, end: after }
 }
 
 // The white space at `at` with one `,` or one `/` in it: 1 for a comma, 2
@@ -4371,32 +4371,32 @@ function separator(text: string, at: i32): u64 {
   if b == 47 {
     return pair(if byte(text, p + 1) == 42 { 3 } else { 2 }, spaces(text, p + 1));
   }
-  return pair(0, p);
+  pair(0, p)
 }
 
 // 1 when the separator `s` is a comma.
 @inline
 function comma(s: u64): i32 {
-  return if low(s) == 1 { 1 } else { 0 };
+  if low(s) == 1 { 1 } else { 0 }
 }
 
 // The bit `k` when the argument `q` is a percentage.
 @inline
 function percent_bit(q: Quantity, k: i32): i32 {
-  return if q.kind == Q_PERCENT { 1 << k } else { 0 };
+  if q.kind == Q_PERCENT { 1 << k } else { 0 }
 }
 
 // Is each of the four arguments a number or a percentage?
 @inline
 function numbered(a: Quantity, b: Quantity, c: Quantity, d: Quantity): bool {
-  return a.kind != Q_NONE && b.kind != Q_NONE && c.kind != Q_NONE && d.kind != Q_NONE;
+  a.kind != Q_NONE && b.kind != Q_NONE && c.kind != Q_NONE && d.kind != Q_NONE
 }
 
 // Are the three separators white space or a comma, with a `/` only
 // before a fourth number? `more` tells that the fourth number is there.
 @inline
 function separated(s1: u64, s2: u64, s3: u64, more: bool): bool {
-  return low(s1) < 2 && low(s2) < 2 && low(s3) < 3 && (more || low(s3) == 0);
+  low(s1) < 2 && low(s2) < 2 && low(s3) < 3 && (more || low(s3) == 0)
 }
 
 // The arguments `text[from:to]` of a colour function, from their bytes:
@@ -4412,7 +4412,7 @@ function plain_arguments(text: string, from: i32, to: i32): Arguments {
   let s3 = separator(text, c.end);
   let more = high(s3) < to;
   let d = if more { plain_argument(text, high(s3), to) } else { Quantity { kind: Q_NUMBER, v: 0.0, end: to } };
-  return Arguments {
+  Arguments {
     v0: a.v,
     v1: b.v,
     v2: c.v,
@@ -4422,7 +4422,7 @@ function plain_arguments(text: string, from: i32, to: i32): Arguments {
     commas: comma(s1) + comma(s2) + (if more { comma(s3) } else { 0 }),
     slash: if low(s3) == 2 { 3 } else { -1 },
     ok: spaces(text, d.end) == to && numbered(a, b, c, d) && separated(s1, s2, s3, more),
-  };
+  }
 }
 
 // Are the arguments three or four numbers, with a comma between each two
@@ -4435,7 +4435,7 @@ function (a: Arguments) correct(): bool {
   if a.commas > 0 {
     return a.commas == a.n - 1 && a.slash < 0;
   }
-  return if a.n == 4 { a.slash == 3 } else { a.slash < 0 };
+  if a.n == 4 { a.slash == 3 } else { a.slash < 0 }
 }
 
 // The alpha of the arguments, from 0 to 255.
@@ -4444,13 +4444,13 @@ function (a: Arguments) alpha(): u8 {
   if a.n < 4 {
     return 255u8;
   }
-  return channel(if (a.percent & 8) != 0 { a.v3 / 100.0 * 255.0 } else { a.v3 * 255.0 });
+  channel(if (a.percent & 8) != 0 { a.v3 / 100.0 * 255.0 } else { a.v3 * 255.0 })
 }
 
 // `v` in the range from 0 to `period`, less a whole number of periods.
 @inline
 function wrapped(v: f64, period: f64): f64 {
-  return v - period * (v / period).floor();
+  v - period * (v / period).floor()
 }
 
 // The part of red, of green or of blue of a colour with the hue `h` in
@@ -4458,7 +4458,7 @@ function wrapped(v: f64, period: f64): f64 {
 function hsl_part(h: f64, s: f64, l: f64, n: f64): f64 {
   let k = wrapped(n + h / 30.0, 12.0);
   let a = s * l.min(1.0 - l);
-  return l - a * (k - 3.0).min(9.0 - k).min(1.0).max(-1.0);
+  l - a * (k - 3.0).min(9.0 - k).min(1.0).max(-1.0)
 }
 
 // The colour of the arguments of `hsl()`.
@@ -4466,13 +4466,13 @@ function (a: Arguments) from_hsl(): i64 {
   let h = wrapped(a.v0, 360.0);
   let s = (a.v1 / 100.0).max(0.0).min(1.0);
   let l = (a.v2 / 100.0).max(0.0).min(1.0);
-  return rgba(channel(hsl_part(h, s, l, 0.0) * 255.0), channel(hsl_part(h, s, l, 8.0) * 255.0), channel(hsl_part(h, s, l, 4.0) * 255.0), a.alpha());
+  rgba(channel(hsl_part(h, s, l, 0.0) * 255.0), channel(hsl_part(h, s, l, 8.0) * 255.0), channel(hsl_part(h, s, l, 4.0) * 255.0), a.alpha())
 }
 
 // The byte of the argument `k` of `rgb()`.
 @inline
 function (a: Arguments) byte_of(k: i32): u8 {
-  return channel(if (a.percent >> k & 1) != 0 { a.number(k) / 100.0 * 255.0 } else { a.number(k) });
+  channel(if (a.percent >> k & 1) != 0 { a.number(k) / 100.0 * 255.0 } else { a.number(k) })
 }
 
 // The colour of the arguments of a function, or -1 when the arguments
@@ -4481,7 +4481,7 @@ function (a: Arguments) colour(hsl: bool): i64 {
   if !a.correct() {
     return -1;
   }
-  return if hsl { a.from_hsl() } else { rgba(a.byte_of(0), a.byte_of(1), a.byte_of(2), a.alpha()) };
+  if hsl { a.from_hsl() } else { rgba(a.byte_of(0), a.byte_of(1), a.byte_of(2), a.alpha()) }
 }
 
 // The kind of the colour function with the name `s[from:to]`: 1 for
@@ -4491,7 +4491,7 @@ function color_function(s: string, from: i32, to: i32): i32 {
   if n != 3 && n != 4 || n == 4 && (s[to - 1] as i32 | 32) != 97 {
     return 0;
   }
-  return if letters_are(s, from, "rgb") { 1 } else if letters_are(s, from, "hsl") { 2 } else { 0 };
+  if letters_are(s, from, "rgb") { 1 } else if letters_are(s, from, "hsl") { 2 } else { 0 }
 }
 
 // The colour that all of `text` is, from its tokens, or -1.
@@ -4510,7 +4510,7 @@ function token_color(text: string): i64 {
     return named_color(name, 0, name.len(), low(letters(name, 0, name.len())) as u32);
   }
   let kind = if low(t) == T_FUNCTION && byte(text, end - 1) == 41 { color_function(name, 0, name.len() - 1) } else { 0 };
-  return if kind == 0 { -1 } else { token_arguments(text, high(t), end - 1).colour(kind == 2) };
+  if kind == 0 { -1 } else { token_arguments(text, high(t), end - 1).colour(kind == 2) }
 }
 
 // The colour of `text[from:to]`, which has no white space at its ends,
@@ -4531,7 +4531,7 @@ function plain_color(text: string, from: i32, to: i32): i64 {
     return -2;
   }
   let a = plain_arguments(text, end + 1, to - 1);
-  return if a.ok && a.correct() { a.colour(kind == 2) } else { -2 };
+  if a.ok && a.correct() { a.colour(kind == 2) } else { -2 }
 }
 
 // The colour that all of `text` is: a name of CSS Color Level 4,
@@ -4542,7 +4542,7 @@ pub function color(text: string): Option[Color] {
   let from = spaces(text, 0);
   let plain = plain_color(text, from, back(text, from));
   let v = if plain == -2 { token_color(text) } else { plain };
-  return if v < 0 { None } else { Some(unpacked(v as u32)) };
+  if v < 0 { None } else { Some(unpacked(v as u32)) }
 }
 ```
 
@@ -4578,7 +4578,7 @@ function family_name(value: string): string {
     out = out + (if out == "" { "" } else { " " }) + unescaped(value, at, high(t), true);
     at = skip(value, high(t));
   }
-  return out;
+  out
 }
 
 // One weight of the `font-weight` descriptor: `normal`, `bold`, or a
@@ -4592,7 +4592,7 @@ function one_weight(part: string): i32 {
     return 0;
   }
   let v = number_at(part, 0).unwrap_or(0.0);
-  return if v >= 1.0 && v <= 1000.0 { v as i32 } else { 0 };
+  if v >= 1.0 && v <= 1000.0 { v as i32 } else { 0 }
 }
 
 // The lightest and the heaviest weight of the `font-weight` descriptor
@@ -4602,7 +4602,7 @@ function weights_of(value: string): (i32, i32) {
   let ps = parts(value);
   let a = if ps.len() >= 1 && ps.len() <= 2 { one_weight(ps[0]) } else { 0 };
   let b = if ps.len() == 2 { one_weight(ps[1]) } else { a };
-  return if a == 0 || b == 0 { (0, 0) } else { (a.min(b), a.max(b)) };
+  if a == 0 || b == 0 { (0, 0) } else { (a.min(b), a.max(b)) }
 }
 
 // The text of the first argument of the function at `at`, whose name
@@ -4613,7 +4613,7 @@ function argument(value: string, open: i32): string {
   if low(t) == T_STRING {
     return unescaped(value, at + 1, string_end(value, at), false);
   }
-  return if low(t) == T_IDENT { unescaped(value, at, high(t), true) } else { "" };
+  if low(t) == T_IDENT { unescaped(value, at, high(t), true) } else { "" }
 }
 
 // The source in `value[from:to]`, which is one item of the `src`
@@ -4639,7 +4639,7 @@ function source_of(value: string, from: i32, to: i32): Option[FontSource] {
     }
     next = skip(value, past(value, f));
   }
-  return Some(FontSource { url: unescaped(value, low(link), high(link), false), format: format, local: "" });
+  Some(FontSource { url: unescaped(value, low(link), high(link), false), format: format, local: "" })
 }
 
 // The sources of the `src` descriptor `value`, in its order. An item
@@ -4654,7 +4654,7 @@ function sources_of(value: string): FontSource[] {
     }
     from = to + 1;
   }
-  return out;
+  out
 }
 
 // The descriptors of the `@font-face` rule `r`. None for a different
@@ -4679,7 +4679,7 @@ pub function (s: Stylesheet) font_face(r: i32): Option[FontFace] {
       face = FontFace { ...face, sources: sources_of(d.value) };
     }
   }
-  return if face.family == "" || face.sources.len() == 0 { None } else { Some(face) };
+  if face.family == "" || face.sources.len() == 0 { None } else { Some(face) }
 }
 ```
 
@@ -4746,7 +4746,7 @@ function same_word(part: string, word: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Is `part` a word of `list`, without the case of the ASCII letters?
@@ -4756,7 +4756,7 @@ function has(list: string[], part: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The lists of the longhand properties of the shorthands `k` of
@@ -4771,7 +4771,7 @@ function longhands(k: i32): string[] {
   if k < 10 {
     return BORDER_NAMES;
   }
-  return if k == 10 { FONT_NAMES } else if k == 11 { LIST_NAMES } else { BACKGROUND_NAMES };
+  if k == 10 { FONT_NAMES } else if k == 11 { LIST_NAMES } else { BACKGROUND_NAMES }
 }
 
 // A declaration for each longhand property of the shorthand `k` of
@@ -4785,7 +4785,7 @@ function declared_each(k: i32, values: string[], important: bool): Declaration[]
   for i in 0..count {
     out = out.append(Declaration { name: names[from + i], value: values[i % values.len()], important: important });
   }
-  return out;
+  out
 }
 
 // Is the length `l` a length or a percentage that is not negative? A
@@ -4794,7 +4794,7 @@ function (l: Length) sized(percent: bool): bool {
   if l.unit == Unitless {
     return l.number == 0.0;
   }
-  return l.number >= 0.0 && (percent || l.unit != Percent);
+  l.number >= 0.0 && (percent || l.unit != Percent)
 }
 
 // Is `part` a width of a border?
@@ -4802,12 +4802,12 @@ function is_line_width(part: string): bool {
   let Some(l) = length(part) else {
     return has(LINE_WIDTHS, part);
   };
-  return l.sized(false);
+  l.sized(false)
 }
 
 // Is `part` a colour, or `currentcolor`?
 function is_color(part: string): bool {
-  return same_word(part, "currentcolor") || color(part).is_some();
+  same_word(part, "currentcolor") || color(part).is_some()
 }
 
 // Is `part` a value for one side of the shorthand `k` of `SHORTHANDS`,
@@ -4819,7 +4819,7 @@ function fits_side(k: i32, part: string): bool {
   let Some(l) = length(part) else {
     return k == 0 && same_word(part, "auto");
   };
-  return if k == 0 { l.unit != Unitless || l.number == 0.0 } else { l.sized(true) };
+  if k == 0 { l.unit != Unitless || l.number == 0.0 } else { l.sized(true) }
 }
 
 // The values of the four sides from one to four parts, or an empty list
@@ -4835,7 +4835,7 @@ function four_sides(k: i32, given: string[]): string[] {
     }
   }
   let right = if n > 1 { given[1] } else { given[0] };
-  return [given[0], right, if n > 2 { given[2] } else { given[0] }, if n > 3 { given[3] } else { right }];
+  [given[0], right, if n > 2 { given[2] } else { given[0] }, if n > 3 { given[3] } else { right }]
 }
 
 // The place of a part of a border value: 0 for a width, 1 for a style
@@ -4847,7 +4847,7 @@ function border_part(part: string): i32 {
   if is_line_width(part) {
     return 0;
   }
-  return if is_color(part) { 2 } else { -1 };
+  if is_color(part) { 2 } else { -1 }
 }
 
 // The width, the style and the colour of a border from one to three
@@ -4863,7 +4863,7 @@ function border_values(given: string[]): string[] {
     seen |= 1 << k;
     out = out.with(k, part);
   }
-  return if given.len() == 0 { [] } else { out };
+  if given.len() == 0 { [] } else { out }
 }
 
 // Is `part` a weight of a font: a word, or a number from 1 to 1000?
@@ -4871,7 +4871,7 @@ function is_weight(part: string): bool {
   let Some(l) = length(part) else {
     return has(FONT_WEIGHTS, part);
   };
-  return l.unit == Unitless && l.number >= 1.0 && l.number <= 1000.0;
+  l.unit == Unitless && l.number >= 1.0 && l.number <= 1000.0
 }
 
 // The place in `FONT_NAMES` of a part before the size of a `font` value,
@@ -4889,7 +4889,7 @@ function font_part(part: string): i32 {
   if is_weight(part) {
     return 2;
   }
-  return if has(FONT_STRETCHES, part) { 3 } else { -1 };
+  if has(FONT_STRETCHES, part) { 3 } else { -1 }
 }
 
 // Is `part` a size of a font?
@@ -4897,7 +4897,7 @@ function is_font_size(part: string): bool {
   let Some(l) = length(part) else {
     return has(FONT_SIZES, part);
   };
-  return l.sized(true);
+  l.sized(true)
 }
 
 // Is `part` a height of a line?
@@ -4905,7 +4905,7 @@ function is_line_height(part: string): bool {
   let Some(l) = length(part) else {
     return same_word(part, "normal");
   };
-  return l.number >= 0.0;
+  l.number >= 0.0
 }
 
 // The values of `FONT_NAMES` from the value `value` of `font`, or an
@@ -4928,7 +4928,7 @@ function font_values(value: string): string[] {
     out = if k < 7 { out.with(k, part.to_owned()) } else { out };
     i += 1;
   }
-  return font_tail(value, spans, i, out);
+  font_tail(value, spans, i, out)
 }
 
 // `out` with the size, the height of a line and the family of a `font`
@@ -4950,7 +4950,7 @@ function font_tail(value: string, spans: u64[], i: i32, own out: string[]): stri
   if at >= spans.len() {
     return [];
   }
-  return out.with(6, slice_unchecked(value, low(spans[at]), high(spans[spans.len() - 1])).to_owned());
+  out.with(6, slice_unchecked(value, low(spans[at]), high(spans[spans.len() - 1])).to_owned())
 }
 
 // The place in `LIST_NAMES` of a part of a `list-style` value, or -1. A
@@ -4963,7 +4963,7 @@ function list_part(part: string): i32 {
     return 2;
   }
   let kind = low(token(part, 0));
-  return if kind == T_IDENT || kind == T_STRING { 0 } else { -1 };
+  if kind == T_IDENT || kind == T_STRING { 0 } else { -1 }
 }
 
 // The type, the position and the image of a list from one to three
@@ -4981,7 +4981,7 @@ function list_values(given: string[]): string[] {
   if given.len() == 0 {
     return [];
   }
-  return [if out[0] == "" { "disc" } else { out[0] }, if out[1] == "" { "outside" } else { out[1] }, if out[2] == "" { "none" } else { out[2] }];
+  [if out[0] == "" { "disc" } else { out[0] }, if out[1] == "" { "outside" } else { out[1] }, if out[2] == "" { "none" } else { out[2] }]
 }
 
 // The place in `BACKGROUND_NAMES` of a part of a `background` value, or
@@ -4999,14 +4999,14 @@ function background_part(part: string): i32 {
   if has(ATTACHMENTS, part) {
     return 3;
   }
-  return if has(POSITIONS, part) || length(part).is_some() { 4 } else { -1 };
+  if has(POSITIONS, part) || length(part).is_some() { 4 } else { -1 }
 }
 
 // Tells if the place `k` of `BACKGROUND_NAMES` takes a second part after
 // a part of the place `last`. Only a repeat and a position have two parts,
 // one after the other. `pair` tells that the place has two parts.
 function second_part(k: i32, last: i32, pair: bool): bool {
-  return k == last && !pair && (k == 2 || k == 4);
+  k == last && !pair && (k == 2 || k == 4)
 }
 
 // The values of `BACKGROUND_NAMES` from the parts of a `background`
@@ -5035,7 +5035,7 @@ function background_values(given: string[]): string[] {
   for k in 0..5 {
     out = if out[k] == "" { out.with(k, initial[k]) } else { out };
   }
-  return out;
+  out
 }
 
 // The values of the longhand properties of the shorthand `k` of
@@ -5053,7 +5053,7 @@ function expanded(k: i32, value: string, given: string[]): string[] {
   if k == 10 {
     return font_values(value);
   }
-  return if k == 11 { list_values(given) } else { background_values(given) };
+  if k == 11 { list_values(given) } else { background_values(given) }
 }
 
 // Does `value` have `var(`, without the case of the ASCII letters?
@@ -5063,7 +5063,7 @@ function has_var(value: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Does the shorthand `k` of `SHORTHANDS` stay as it is for the value
@@ -5075,7 +5075,7 @@ function stays(k: i32, value: string, given: string[]): bool {
   if k == 10 {
     return given.len() == 1 && has(SYSTEM_FONTS, given[0]);
   }
-  return k == 12 && (has(given, ",") || has(given, "/"));
+  k == 12 && (has(given, ",") || has(given, "/"))
 }
 
 // The longhand declarations of the declaration `d`. For a property that
@@ -5093,7 +5093,7 @@ pub function expand(d: Declaration): Declaration[] {
     return [d];
   }
   let values = expanded(k, d.value, given);
-  return if values.len() == 0 { [] } else { declared_each(k, values, d.important) };
+  if values.len() == 0 { [] } else { declared_each(k, values, d.important) }
 }
 ```
 
@@ -5134,7 +5134,7 @@ const INHERITED: string[] = [
 // Does an element take the property `name` from its parent when it has no
 // declaration for it? `name` is in lower case, as a parse gives it.
 pub function inherits(name: string): bool {
-  return name.starts_with("--") || INHERITED.index_of(name).is_some();
+  name.starts_with("--") || INHERITED.index_of(name).is_some()
 }
 
 // The kinds of a property name: an element takes it from its parent, and
@@ -5189,7 +5189,7 @@ function (w: Words) place(name: string): i32 {
     }
     at = slot_of(at + 1, size);
   }
-  return -1;
+  -1
 }
 
 // `slots` with the place `k` of the name `name`. `slots` has an empty
@@ -5199,7 +5199,7 @@ function slotted(own slots: i32[], name: string, k: i32): i32[] {
   while slots[at] >= 0 {
     at = slot_of(at + 1, slots.len());
   }
-  return slots.with(at, k);
+  slots.with(at, k)
 }
 
 // A table of slots for the names `names`, with no more than one half of
@@ -5216,7 +5216,7 @@ function slots_for(names: string[]): i32[] {
   for k in 0..names.len() {
     slots = slotted(slots, names[k], k);
   }
-  return slots;
+  slots
 }
 
 // The kind of the property `name`.
@@ -5224,7 +5224,7 @@ function kind_of(name: string): u8 {
   if name.starts_with("--") {
     return K_INHERITED | K_CUSTOM;
   }
-  return if INHERITED.index_of(name).is_some() { K_INHERITED } else { 0u8 };
+  if INHERITED.index_of(name).is_some() { K_INHERITED } else { 0u8 }
 }
 
 // `w` with the name `name`, which `w` does not have.
@@ -5232,12 +5232,12 @@ function (own w: Words) named(name: string): Words {
   let names = w.names.append(name);
   let kinds = w.kinds.append(kind_of(name));
   let slots = if w.slots.len() < 2 * names.len() { slots_for(names) } else { slotted(w.slots, name, names.len() - 1) };
-  return Words { ...w, names: names, slots: slots, kinds: kinds };
+  Words { ...w, names: names, slots: slots, kinds: kinds }
 }
 
 // The words with the names `font-size` and `line-height`.
 function words(): Words {
-  return Words { names: [], slots: [], kinds: [], texts: [], marks: [] }.named("font-size").named("line-height");
+  Words { names: [], slots: [], kinds: [], texts: [], marks: [] }.named("font-size").named("line-height")
 }
 
 // The value that `value` is when it is `inherit`, `initial`, `unset`,
@@ -5258,7 +5258,7 @@ function keyword(value: string): i32 {
       return V_INHERIT - k;
     }
   }
-  return if same_word(word, "revert-layer") { V_REVERT } else { NONE };
+  if same_word(word, "revert-layer") { V_REVERT } else { NONE }
 }
 
 // The mark of the token `t` at `at` of `value`.
@@ -5270,7 +5270,7 @@ function token_mark(value: string, at: i32, t: u64): u8 {
     return 0u8;
   }
   let k = unit_of(value, number_end(value, at), high(t));
-  return if k >= U_EM && k <= U_CH { M_FONT } else { 0u8 };
+  if k >= U_EM && k <= U_CH { M_FONT } else { 0u8 }
 }
 
 // The marks of the value `value`.
@@ -5282,7 +5282,7 @@ function marked(value: string): u8 {
     out |= token_mark(value, at, t);
     at = high(t).max(at + 1);
   }
-  return out;
+  out
 }
 
 // Words and a list of longhand declarations: for each one the place of
@@ -5307,7 +5307,7 @@ function (own l: Longs) with_long(name: string, value: string): Longs {
     v = w.texts.len();
     w = Words { ...w, texts: w.texts.append(value), marks: w.marks.append(marked(value)) };
   }
-  return Longs { w: w, longs: l.longs.append(pair(n, v)) };
+  Longs { w: w, longs: l.longs.append(pair(n, v)) }
 }
 
 // `l` with the longhand declarations of the declarations `from` to `to`
@@ -5318,7 +5318,7 @@ function (own l: Longs) with_range(given: Declaration[], from: i32, to: i32): Lo
       l = l.with_long(long.name, long.value);
     }
   }
-  return l;
+  l
 }
 
 // The CSS pixels of the first 8 names of `FONT_SIZES`.
@@ -5336,7 +5336,7 @@ function font_pixels(text: string, parent: f64, root: f64, m: Media): f64 {
       return if k < 8 { SIZE_PIXELS[k] } else if k == 8 { parent * 1.2 } else { parent / 1.2 };
     }
   }
-  return -1.0;
+  -1.0
 }
 
 // The CSS pixels of the token `t` at `at` of `value` when it is a length
@@ -5357,7 +5357,7 @@ function token_pixels(value: string, at: i32, t: u64, em: f64, rem: f64, percent
   if k < U_EM || k > U_CH {
     return None;
   }
-  return Some(v * (if k == U_EM { em } else if k == U_REM { rem } else { em * 0.5 }));
+  Some(v * (if k == U_EM { em } else if k == U_REM { rem } else { em * 0.5 }))
 }
 
 // `value` with each length in `em`, `rem`, `ex` or `ch` in CSS pixels.
@@ -5376,7 +5376,7 @@ function fixed(value: string, em: f64, rem: f64, percent: bool): string {
     }
     at = end;
   }
-  return out + slice_unchecked(value, from, value.len()).to_owned();
+  out + slice_unchecked(value, from, value.len()).to_owned()
 }
 
 // The values that win for one element. `stamp` has, for each name, the
@@ -5394,13 +5394,13 @@ function (own s: Slate) grown(names: i32): Slate {
     stamp = stamp.append(0);
     win = win.append(NONE).append(NONE).append(NONE);
   }
-  return Slate { ...s, stamp: stamp, win: win };
+  Slate { ...s, stamp: stamp, win: win }
 }
 
 // `s` for the next element, with a slot for each of `names` names.
 function (own s: Slate) fresh(names: i32): Slate {
   let next = s.grown(names);
-  return Slate { ...next, touched: next.touched.truncate(0), epoch: next.epoch + 1 };
+  Slate { ...next, touched: next.touched.truncate(0), epoch: next.epoch + 1 }
 }
 
 // `s` with the declaration of the value `value` for the name `name`, from
@@ -5426,7 +5426,7 @@ function (own s: Slate) put(name: i32, value: i32, origin: i32): Slate {
   if origin == 0 {
     win = win.with(at, v);
   }
-  return Slate { ...s, win: win };
+  Slate { ...s, win: win }
 }
 
 // `s` with the declarations `from` to `to` of `longs`, from the origin
@@ -5435,7 +5435,7 @@ function (own s: Slate) taken(longs: u64[], from: i32, to: i32, origin: i32): Sl
   for i in from..to {
     s = s.put(low(longs[i]), high(longs[i]), origin);
   }
-  return s;
+  s
 }
 
 // `s` with the longhand declarations of the rules of `keys[from:to]` that
@@ -5447,7 +5447,7 @@ function (st: Styler) laid(own s: Slate, keys: u64[], from: i32, to: i32, import
     let split = st.long_splits[rule];
     s = s.taken(st.longs, if important { split } else { low(span) }, if important { high(span) } else { split }, origin_of(keys[k]));
   }
-  return s;
+  s
 }
 
 // The style of each element of a document. `nodes` has the elements in
@@ -5511,7 +5511,7 @@ function pass(st: Styler): Pass {
     memo_em = memo_em.append(0.0);
     memo_id = memo_id.append(NONE);
   }
-  return Pass {
+  Pass {
     media: st.media,
     path: [],
     locals: [],
@@ -5537,7 +5537,7 @@ function pass(st: Styler): Pass {
     mapped_for: 0,
     root: MEDIUM,
     got: NONE,
-  };
+  }
 }
 
 // `p` with the keys of the element `node`, which is below the last
@@ -5550,7 +5550,7 @@ function (own p: Pass) entered(d: xml.Document, node: i32): Pass {
   let above = if depth == 0 { 0u64 } else { p.under[depth - 1] };
   let bits = above | bit_of(E_TYPE, local) | class_bits(class) | (if id == "" { 0u64 } else { bit_of(E_ID, id) });
   let starts = if p.starts.len() == depth { p.starts.append(p.olds.len()) } else { p.starts };
-  return Pass {
+  Pass {
     ...p,
     path: p.path.append(node),
     locals: p.locals.append(local),
@@ -5559,14 +5559,14 @@ function (own p: Pass) entered(d: xml.Document, node: i32): Pass {
     under: p.under.append(bits),
     olds: p.olds.append(node),
     starts: starts,
-  };
+  }
 }
 
 // `p` without its last element.
 function (own p: Pass) left(): Pass {
   let depth = p.path.len() - 1;
   let below = p.starts.len() > depth + 1;
-  return Pass {
+  Pass {
     ...p,
     path: p.path.truncate(depth),
     locals: p.locals.truncate(depth),
@@ -5576,7 +5576,7 @@ function (own p: Pass) left(): Pass {
     index: p.index.truncate(depth),
     olds: if below { p.olds.truncate(p.starts[depth + 1]) } else { p.olds },
     starts: if below { p.starts.truncate(depth + 1) } else { p.starts },
-  };
+  }
 }
 
 // `p` with the values that win from the rules of `keys` and from the
@@ -5596,7 +5596,7 @@ function (own p: Pass) with_inline(st: Styler, own s: Slate, keys: u64[], inline
   s = s.grown(l.w.names.len()).taken(l.longs, 0, split, 2);
   s = st.laid(s, keys, author, keys.len(), true).taken(l.longs, split, l.longs.len(), 2);
   s = st.laid(st.laid(s, keys, user, author, true), keys, 0, user, true);
-  return Pass { ...p, words: l.w, scratch: l.longs, slate: s };
+  Pass { ...p, words: l.w, scratch: l.longs, slate: s }
 }
 
 // `p` with the values that win for the element `node`, which is the last
@@ -5613,7 +5613,7 @@ function (own p: Pass) cascaded(st: Styler, d: xml.Document, node: i32): Pass {
   let user = first_of(keys, 1);
   let author = first_of(keys, 2);
   s = st.laid(s, keys, author, keys.len(), true);
-  return Pass { ...p, slate: st.laid(st.laid(s, keys, user, author, true), keys, 0, user, true) };
+  Pass { ...p, slate: st.laid(st.laid(s, keys, user, author, true), keys, 0, user, true) }
 }
 
 // The font size of the element in work. `parent` is the font size of its
@@ -5627,14 +5627,14 @@ function (p: Pass) sized(parent: f64): f64 {
     return if v == V_INITIAL { MEDIUM } else { parent };
   }
   let size = font_pixels(p.words.texts[v], parent, p.root, p.media);
-  return if size < 0.0 { parent } else { size };
+  if size < 0.0 { parent } else { size }
 }
 
 // `p` with `p.got` as the place of a new value `text`.
 function (own p: Pass) made(text: string): Pass {
   let w = p.words;
   let id = w.texts.len();
-  return Pass { ...p, words: Words { ...w, texts: w.texts.append(text), marks: w.marks.append(0u8) }, got: id };
+  Pass { ...p, words: Words { ...w, texts: w.texts.append(text), marks: w.marks.append(0u8) }, got: id }
 }
 
 // `p` with `p.got` as the computed value of the value `v` of the property
@@ -5650,7 +5650,7 @@ function (own p: Pass) computed(v: i32, name: i32, em: f64, size: f64): Pass {
   if !known {
     return next;
   }
-  return Pass { ...next, memo_em: next.memo_em.with(v, em), memo_id: next.memo_id.with(v, next.got) };
+  Pass { ...next, memo_em: next.memo_em.with(v, em), memo_id: next.memo_id.with(v, next.got) }
 }
 
 // Is the computed value of a value with the marks `mark` different from
@@ -5662,7 +5662,7 @@ function changes(name: i32, kind: u8, mark: u8): bool {
   if (kind & K_CUSTOM) != 0u8 {
     return false;
   }
-  return (mark & M_FONT) != 0u8 || name == LINE_HEIGHT && (mark & M_PERCENT) != 0u8;
+  (mark & M_FONT) != 0u8 || name == LINE_HEIGHT && (mark & M_PERCENT) != 0u8
 }
 
 // `p` with the place in the tape of each property of the parent that is
@@ -5681,7 +5681,7 @@ function (own p: Pass) mapped(e: Parent): Pass {
     at = at.with(low(p.tape[i]), i);
     at_stamp = at_stamp.with(low(p.tape[i]), p.slate.epoch);
   }
-  return Pass { ...p, at: at, at_stamp: at_stamp, mapped_for: p.slate.epoch };
+  Pass { ...p, at: at, at_stamp: at_stamp, mapped_for: p.slate.epoch }
 }
 
 // `p` with the value of the parent for the property `name`, which is not
@@ -5698,7 +5698,7 @@ function (own p: Pass) handed(name: i32, e: Parent): Pass {
   }
   let text = fixed(q.words.texts[v], e.size, q.root, false);
   let next = q.made(text);
-  return Pass { ...next, tape: next.tape.append(pair(name, next.got)) };
+  Pass { ...next, tape: next.tape.append(pair(name, next.got)) }
 }
 
 // `p` with the value of the inherited property `name` for the element in
@@ -5716,7 +5716,7 @@ function (own p: Pass) settled_inherited(name: i32, e: Parent): Pass {
     return Pass { ...p, tape: p.tape.append(pair(name, v)) };
   }
   let next = p.computed(v, name, if name == FONT_SIZE { e.size } else { e.own_size }, e.own_size);
-  return Pass { ...next, tape: next.tape.append(pair(name, next.got)) };
+  Pass { ...next, tape: next.tape.append(pair(name, next.got)) }
 }
 
 // `p` with the value of the property `name` for the element in work,
@@ -5726,7 +5726,7 @@ function (own p: Pass) settled(name: i32, e: Parent): Pass {
   if v == V_INHERIT {
     return p.handed(name, e);
   }
-  return if v < 0 { p } else { Pass { ...p, tape: p.tape.append(pair(name, v)) } };
+  if v < 0 { p } else { Pass { ...p, tape: p.tape.append(pair(name, v)) } }
 }
 
 // `p` with the values of the element in work for the properties that
@@ -5738,7 +5738,7 @@ function (own p: Pass) settled_all(inherited: bool, e: Parent): Pass {
       p = if inherited { p.settled_inherited(name, e) } else { p.settled(name, e) };
     }
   }
-  return p;
+  p
 }
 
 // `p` with the style of the element `node`, which is the last element of
@@ -5760,7 +5760,7 @@ function (own p: Pass) emitted(node: i32): Pass {
   let next = Pass { ...p, root: if up < 0 { size } else { p.root } }.settled_all(true, e);
   let end = next.tape.len();
   next = next.settled_all(false, e);
-  return Pass {
+  Pass {
     ...next,
     nodes: next.nodes.append(node),
     spans: next.spans.append(pair(from, next.tape.len())),
@@ -5768,7 +5768,7 @@ function (own p: Pass) emitted(node: i32): Pass {
     links: next.links.append(link),
     sizes: next.sizes.append(size),
     index: next.index.append(me),
-  };
+  }
 }
 
 // The first element of the children of `parent` at `at` or after it, or
@@ -5807,7 +5807,7 @@ pub function (st: Styler) style(d: xml.Document): Styles {
       }
     }
   }
-  return Styles { media: p.media, words: p.words, nodes: p.nodes, spans: p.spans, mids: p.mids, links: p.links, sizes: p.sizes, tape: p.tape, root: p.root };
+  Styles { media: p.media, words: p.words, nodes: p.nodes, spans: p.spans, mids: p.mids, links: p.links, sizes: p.sizes, tape: p.tape, root: p.root }
 }
 
 // The place of the element `node` in `s.nodes`, or -1.
@@ -5825,7 +5825,7 @@ function (s: Styles) place(node: i32): i32 {
       to = at;
     }
   }
-  return -1;
+  -1
 }
 
 // The place in `s.tape[from:to]` of the entry of the name `n`, or -1.
@@ -5835,7 +5835,7 @@ function (s: Styles) entry(n: i32, from: i32, to: i32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The place in the tape of the entry that gives the element `k` its
@@ -5854,7 +5854,7 @@ function (s: Styles) source(k: i32, n: i32): i32 {
     }
     up = s.links[up];
   }
-  return -1;
+  -1
 }
 
 // The value of the property `name` for the element `node`, or `None` for
@@ -5868,19 +5868,19 @@ pub function (s: Styles) value(node: i32, name: string): Option[string] {
     return None;
   }
   let i = s.source(k, n);
-  return if i < 0 || high(s.tape[i]) < 0 { None } else { Some(s.words.texts[high(s.tape[i])]) };
+  if i < 0 || high(s.tape[i]) < 0 { None } else { Some(s.words.texts[high(s.tape[i])]) }
 }
 
 // The names of the properties of the style. An entry of an element has
 // the place of its name in this list.
 pub function (s: Styles) names(): string[] {
-  return s.words.names;
+  s.words.names
 }
 
 // The values of the style. An entry of an element has the place of its
 // value in this list.
 pub function (s: Styles) texts(): string[] {
-  return s.words.texts;
+  s.words.texts
 }
 
 // The place of the element `node` among the elements of the style, or
@@ -5892,7 +5892,7 @@ pub function (s: Styles) place_after(node: i32, before: i32): i32 {
   if next >= 0 && next < s.nodes.len() && s.nodes[next] == node {
     return next;
   }
-  return s.place(node);
+  s.place(node)
 }
 
 // The first entry of the element at the place `k` and the place after
@@ -5902,26 +5902,26 @@ pub function (s: Styles) entries(k: i32): (i32, i32) {
   if k < 0 || k >= s.spans.len() {
     return (0, 0);
   }
-  return (low(s.spans[k]), high(s.spans[k]));
+  (low(s.spans[k]), high(s.spans[k]))
 }
 
 // The place in `names` of the property of the entry `i`.
 @inline
 pub function (s: Styles) entry_name(i: i32): i32 {
-  return low(s.tape[i]);
+  low(s.tape[i])
 }
 
 // The place in `texts` of the value of the entry `i`. It is negative
 // for an entry that gives the property its initial value.
 @inline
 pub function (s: Styles) entry_text(i: i32): i32 {
-  return high(s.tape[i]);
+  high(s.tape[i])
 }
 
 // The font size in CSS pixels of the element at the place `k`. A place
 // that is not of an element has the size of `medium`.
 pub function (s: Styles) size_at(k: i32): f64 {
-  return if k < 0 || k >= s.sizes.len() { MEDIUM } else { s.sizes[k] };
+  if k < 0 || k >= s.sizes.len() { MEDIUM } else { s.sizes[k] }
 }
 
 // The properties of an element, and for each name whether an entry for
@@ -5940,7 +5940,7 @@ function (s: Styles) listed(own l: Listing, from: i32, to: i32): Listing {
     }
     seen = seen.with(n, true);
   }
-  return Listing { out: out, seen: seen };
+  Listing { out: out, seen: seen }
 }
 
 // Each property of the element `node` that has a value, with the value:
@@ -5961,14 +5961,14 @@ pub function (s: Styles) properties(node: i32): Declaration[] {
     l = s.listed(l, low(s.spans[up]), s.mids[up]);
     up = s.links[up];
   }
-  return l.out;
+  l.out
 }
 
 // The font size of the element `node` in CSS pixels. A node that is not
 // an element of the document has the size of `medium`.
 pub function (s: Styles) font_size(node: i32): f64 {
   let k = s.place(node);
-  return if k < 0 { MEDIUM } else { s.sizes[k] };
+  if k < 0 { MEDIUM } else { s.sizes[k] }
 }
 
 // The CSS pixels of the property `name` for the element `node`, when its
@@ -5981,7 +5981,7 @@ pub function (s: Styles) pixels(node: i32, name: string, whole: f64): Option[f64
   let Some(l) = length(text) else {
     return None;
   };
-  return Some(l.pixels(s.font_size(node), s.root, whole, s.media));
+  Some(l.pixels(s.font_size(node), s.root, whole, s.media))
 }
 ```
 
@@ -6001,7 +6001,7 @@ function leads(b: [u8], word: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The name of the encoding that an `@charset` rule at the start of `b`
@@ -6016,7 +6016,7 @@ function charset_of(b: [u8]): string {
   if end < 0 || byte(head, end + 1) != 59 {
     return "";
   }
-  return encoding.label(slice_unchecked(head, 10, end).to_owned());
+  encoding.label(slice_unchecked(head, 10, end).to_owned())
 }
 
 // The style sheet of the bytes of a CSS file.
@@ -6031,6 +6031,6 @@ pub function parse_bytes(bytes: [u8]): Stylesheet {
   if name == "" || name == "UTF-8" || name == "UTF-16LE" || name == "UTF-16BE" {
     return parse(utf8.from_bytes_lossy(bytes));
   }
-  return parse(encoding.decoder(name).decode_view(bytes));
+  parse(encoding.decoder(name).decode_view(bytes))
 }
 ```

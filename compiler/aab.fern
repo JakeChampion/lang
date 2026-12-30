@@ -22,7 +22,7 @@ const FILE_PNG: i64 = 1i64;
 const FILE_PROTO_XML: i64 = 3i64;
 
 function message(number: i32, body: [u8]): u8[] {
-  return protobuf.bytes_field(number, body);
+  protobuf.bytes_field(number, body)
 }
 
 function join(parts: u8[][]): u8[] {
@@ -30,7 +30,7 @@ function join(parts: u8[][]): u8[] {
   for p in parts {
     out = util.append_bytes(out, p);
   }
-  return out;
+  out
 }
 
 // The Item of an entry: the file at `path`, or an ID for "".
@@ -42,7 +42,7 @@ function entry_item(path: string): u8[] {
   if path.ends_with(".png") {
     kind = FILE_PNG;
   }
-  return message(5, join([protobuf.string_field(1, path), protobuf.varint_field(2, kind)]));
+  message(5, join([protobuf.string_field(1, path), protobuf.varint_field(2, kind)]))
 }
 
 // The resources.pb of the module: the ResourceTable message of aapt2, with
@@ -62,16 +62,16 @@ pub function resource_table(app: apk.App): u8[] {
       types = util.append_bytes(types, message(3, ty));
     }
   }
-  return message(2, join([message(1, protobuf.varint_field(1, 127i64)), protobuf.string_field(2, app.package), types]));
+  message(2, join([message(1, protobuf.varint_field(1, 127i64)), protobuf.string_field(2, app.package), types]))
 }
 
 // The BundleConfig.pb of the bundle: the version of bundletool.
 pub function bundle_config(): u8[] {
-  return message(1, protobuf.string_field(2, BUNDLETOOL_VERSION));
+  message(1, protobuf.string_field(2, BUNDLETOOL_VERSION))
 }
 
 function entry(name: string, data: u8[]): apk.Entry {
-  return apk.Entry { name: name, data: data, deflated: true };
+  apk.Entry { name: name, data: data, deflated: true }
 }
 
 // The files of the bundle, with no signature.
@@ -101,7 +101,7 @@ pub function files(app: apk.App, libs: apk.Lib[]): apk.Entry[] {
   for l in libs {
     out = out.append(entry(BASE + "lib/" + l.abi + "/lib" + l.name + ".so", l.image));
   }
-  return out;
+  out
 }
 
 // The JAR signature of the bundle, which Google Play checks with the upload
@@ -131,15 +131,15 @@ function header(out: u8[], key: string, value: string): u8[] {
     k = end;
     room = 71;
   }
-  return out;
+  out
 }
 
 function digest(data: [u8]): string {
-  return base64.encode(crypto.sha256(data));
+  base64.encode(crypto.sha256(data))
 }
 
 function blank(out: u8[]): u8[] {
-  return util.append_bytes(out, "\r\n".as_bytes());
+  util.append_bytes(out, "\r\n".as_bytes())
 }
 
 // The manifest, and the section of each file in it.
@@ -152,7 +152,7 @@ function jar_manifest(entries: apk.Entry[]): (u8[], u8[][]) {
     sections = sections.append(section);
     all = util.append_bytes(all, section);
   }
-  return (all, sections);
+  (all, sections)
 }
 
 function signature_file(entries: apk.Entry[], manifest: [u8], sections: u8[][]): u8[] {
@@ -160,17 +160,17 @@ function signature_file(entries: apk.Entry[], manifest: [u8], sections: u8[][]):
   for k in 0..entries.len() {
     out = blank(header(header(out, "Name", entries[k].name), "SHA-256-Digest", digest(sections[k])));
   }
-  return out;
+  out
 }
 
 // The object identifiers of SHA-256, of PKCS #7 data, and of PKCS #7
 // signedData.
 function sha256_algorithm(): u8[] {
-  return derout.seq([derout.oid([96 as u8, 134 as u8, 72 as u8, 1 as u8, 101 as u8, 3 as u8, 4 as u8, 2 as u8, 1 as u8])]);
+  derout.seq([derout.oid([96 as u8, 134 as u8, 72 as u8, 1 as u8, 101 as u8, 3 as u8, 4 as u8, 2 as u8, 1 as u8])])
 }
 
 function pkcs7(last: u8): u8[] {
-  return derout.oid([42 as u8, 134 as u8, 72 as u8, 134 as u8, 247 as u8, 13 as u8, 1 as u8, 7 as u8, last]);
+  derout.oid([42 as u8, 134 as u8, 72 as u8, 134 as u8, 247 as u8, 13 as u8, 1 as u8, 7 as u8, last])
 }
 
 // The PKCS #7 SignedData of `sf`, with no content and with the certificate
@@ -180,7 +180,7 @@ pub function signature_block(key: ecdsa.PrivateKey, sf: [u8]): u8[] {
   let issuer = derout.seq([apk.name(apk.SUBJECT), derout.der(2, apk.serial(key))]);
   let signer = derout.seq([version, issuer, sha256_algorithm(), apk.ecdsa_sha256(), derout.der(4, apk.sign(key, sf))]);
   let signed = derout.seq([version, derout.der(49, sha256_algorithm()), derout.seq([pkcs7(1 as u8)]), derout.der(160, apk.certificate(key)), derout.der(49, signer)]);
-  return derout.seq([pkcs7(2 as u8), derout.der(160, signed)]);
+  derout.seq([pkcs7(2 as u8), derout.der(160, signed)])
 }
 
 // The bundle of `app` and `libs`, signed with the P-256 scalar `d`, or no

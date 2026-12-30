@@ -26,20 +26,20 @@ pub struct Viewer {
 }
 
 pub function viewer(): Viewer {
-  return Viewer { greeted: false, closed: false, can_send_input: false, format: frame.Format { width: 0, height: 0 }, depth: 0, pixels: [], next: 0u32, waits_for_key: true, shown: 0i64, dropped: 0i64, error: 0u16 };
+  Viewer { greeted: false, closed: false, can_send_input: false, format: frame.Format { width: 0, height: 0 }, depth: 0, pixels: [], next: 0u32, waits_for_key: true, shown: 0i64, dropped: 0i64, error: 0u16 }
 }
 
 // The first message of the client.
 pub function hello(): u8[] {
-  return protocol.encode(protocol.Hello(protocol.HelloInfo { version: protocol.VERSION, role: protocol.ROLE_CLIENT, capabilities: protocol.CAP_QTRLE | protocol.CAP_INPUT }));
+  protocol.encode(protocol.Hello(protocol.HelloInfo { version: protocol.VERSION, role: protocol.ROLE_CLIENT, capabilities: protocol.CAP_QTRLE | protocol.CAP_INPUT }))
 }
 
 function limits(): frame.Limits {
-  return frame.Limits { max_pixels: MAX_PIXELS, max_packet_bytes: protocol.MAX_MESSAGE };
+  frame.Limits { max_pixels: MAX_PIXELS, max_packet_bytes: protocol.MAX_MESSAGE }
 }
 
 function refuse(own v: Viewer, code: u16): (Viewer, u8[][]) {
-  return (Viewer { ...v, closed: true }, [protocol.encode(protocol.Error(code))]);
+  (Viewer { ...v, closed: true }, [protocol.encode(protocol.Error(code))])
 }
 
 function start(own v: Viewer, s: protocol.StreamInfo): (Viewer, u8[][]) {
@@ -50,12 +50,12 @@ function start(own v: Viewer, s: protocol.StreamInfo): (Viewer, u8[][]) {
   let Ok(blank) = frame.create(format, limits()) else {
     return refuse(v, protocol.ERROR_PROTOCOL);
   };
-  return (Viewer { ...v, format: format, depth: s.depth, pixels: blank.pixels, next: 0u32, waits_for_key: true }, []);
+  (Viewer { ...v, format: format, depth: s.depth, pixels: blank.pixels, next: 0u32, waits_for_key: true }, [])
 }
 
 function lose(own v: Viewer): (Viewer, u8[][]) {
   let ask: u8[][] = if v.waits_for_key { [] } else { [protocol.encode(protocol.KeyframeRequest)] };
-  return (Viewer { ...v, waits_for_key: true, dropped: v.dropped + 1i64 }, ask);
+  (Viewer { ...v, waits_for_key: true, dropped: v.dropped + 1i64 }, ask)
 }
 
 function show(own v: Viewer, info: protocol.FrameInfo, data: [u8]): (Viewer, u8[][]) {
@@ -71,11 +71,11 @@ function show(own v: Viewer, info: protocol.FrameInfo, data: [u8]): (Viewer, u8[
   let Ok(picture) = qtrle.decode_into(data, format, depth, v.pixels, limits()) else {
     return refuse(Viewer { ...v, pixels: [] }, protocol.ERROR_PROTOCOL);
   };
-  return (Viewer { ...v, pixels: picture.pixels, next: info.sequence + 1u32, waits_for_key: false, shown: v.shown + 1i64 }, []);
+  (Viewer { ...v, pixels: picture.pixels, next: info.sequence + 1u32, waits_for_key: false, shown: v.shown + 1i64 }, [])
 }
 
 function dispatch(own v: Viewer, m: protocol.Message): (Viewer, u8[][]) {
-  return match m {
+  match m {
     protocol.Stream(s) => start(v, s),
     protocol.Frame(info, data) => show(v, info, data),
     protocol.Ping(nonce) => (v, [protocol.encode(protocol.Pong(nonce))]),
@@ -84,7 +84,7 @@ function dispatch(own v: Viewer, m: protocol.Message): (Viewer, u8[][]) {
     protocol.Bye => (Viewer { ...v, closed: true }, []),
     // Only a client sends input, a key frame request or Hello a second time.
     _ => refuse(v, protocol.ERROR_PROTOCOL),
-  };
+  }
 }
 
 // One encoded message from the host. The second result holds the encoded
@@ -105,5 +105,5 @@ pub function (own v: Viewer) receive(message: [u8]): (Viewer, u8[][]) {
   if !v.greeted {
     return refuse(v, protocol.ERROR_PROTOCOL);
   }
-  return dispatch(v, m);
+  dispatch(v, m)
 }
