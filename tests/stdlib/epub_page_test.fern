@@ -11,6 +11,7 @@ import "std/string";
 import "std/test";
 import "std/xml";
 import "./page_checks";
+import "./shape_vertical_vectors";
 import "./typeset_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -29,11 +30,17 @@ const TAIL: string = "</body></html>";
 // The flow of a document with the body `body` in a column of `width` CSS
 // pixels. The text has a font size of 20 CSS pixels.
 function flow_of(sheet: string, body: string, width: f64): Option[flow.Flow] {
+  return flow_in(sheet, body, width, 0.0);
+}
+
+// `flow_of` for a page of `height` CSS pixels, which can have vertical
+// lines.
+function flow_in(sheet: string, body: string, width: f64, height: f64): Option[flow.Flow] {
   let Ok(d) = xml.parse(HEAD + body + TAIL) else {
     return None;
   };
   let st = css.styler(css.screen(width, 600.0)).add(flow.sheet(), css.Agent).add(css.parse("body{margin:0;font-size:20px;font-family:plain}" + sheet), css.Author);
-  return Some(flow.flow(d, st.style(d), flow.options(width)));
+  return Some(flow.flow(d, st.style(d), flow.options(width).with_height(height)));
 }
 
 function shaped_of(sheet: string, body: string, width: f64, height: f64): Option[page.Shaped] {
@@ -485,6 +492,72 @@ function test_again(): test.TestOutcome {
   ]);
 }
 
+// The pages of the vertical document with the body `body`, on a page that
+// is 200 CSS pixels wide and 100 high. The family `kana` has a font whose
+// ideographs and kana are 20 CSS pixels high, and whose letter A is 10
+// CSS pixels wide.
+function vertical_of(sheet: string, body: string): Option[page.Shaped] {
+  let kana = page_checks.font_of(shape_vertical_vectors.fonts()[0][3])?;
+  let d = xml.parse(HEAD + body + TAIL).ok()?;
+  let st = css.styler(css.screen(200.0, 100.0)).add(flow.sheet(), css.Agent).add(css.parse("html{writing-mode:vertical-rl}body{margin:0;font-size:20px;font-family:plain,kana}p{margin:0}" + sheet), css.Author);
+  let f = flow.flow(d, st.style(d), flow.options(200.0).with_height(100.0));
+  return Some(page.shape(f, page_checks.fonts().add("kana", 400, false, kana), [], page.layout(200.0, 100.0)));
+}
+
+function vertical_pages(sheet: string, body: string): string {
+  let Some(s) = vertical_of(sheet, body) else {
+    return "no document";
+  };
+  let wrong = page_checks.wrong(s);
+  return if wrong != "" { wrong } else { page_checks.shown(s.pages()) };
+}
+
+// A line goes down from the top of the page, and the first line is at the
+// right. A row has its place in the frame of the lines.
+function test_vertical_rows(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(vertical_pages("", WORDS), "{0.0 0,0 85x20^10;0.1 0,20 85x20^10;}"),
+    test.assert_eq(vertical_pages("p{margin:30px 10px 5px 20px}", "<p>aaaa</p><p>bb</p>"), "{0.0 30,10 40x20^10;1.0 30,50 20x20^10;}"),
+    test.assert_eq(vertical_pages("p{height:60px;margin:auto 0}", "<p>aaaa</p>"), "{0.0 20,0 40x20^10;}"),
+    test.assert_eq(vertical_pages("p{text-align:right;border-right:3px solid}", "<p>aaaa</p>"), "{0.0 60,3 40x20^10;}"),
+    test.assert_eq(vertical_pages("", ps(12)).split("}{").len(), 2),
+    test.assert_eq(vertical_pages("", "<p>aa <img src='a' width='30' height='50'/></p>"), "{0.0 0,0 75x30^15;}"),
+    test.assert_eq(vertical_pages("", "<p>aa</p><img style='display:block' src='a' width='30' height='500'/>"), "{0.0 0,0 20x20^10;1.-1 0,20 100x6^6;}"),
+    test.assert_eq(vertical_pages("html{writing-mode:horizontal-tb}body{writing-mode:vertical-rl}", "<p>aa</p>"), "{0.0 0,0 20x20^10;}"),
+    test.assert_eq(vertical_pages("html{writing-mode:horizontal-tb}", "<p>aa</p>"), "{0.0 0,0 20x20^16;}"),
+  ]);
+}
+
+function shown_boxes(boxes: page.Box[]): string {
+  return boxes.map((b: page.Box): string => f"{page_checks.px(b.x)},{page_checks.px(b.y)} {page_checks.px(b.width)}x{page_checks.px(b.height)}").join(" ");
+}
+
+// The glyphs of a vertical line: 日 and あ are upright, and A turns. A
+// rectangle and a point have their places on the page.
+function test_vertical_ink(): test.TestOutcome {
+  let Some(s) = vertical_of("p{font-family:kana}", "<p>日あA</p><p>あ<img src='a' width='30' height='50'/></p>") else {
+    return test.fail("no document");
+  };
+  let p = s.pages();
+  let i = s.ink(p, 0);
+  let at = (x: i32, y: i32): string => match s.place_at(p, 0, x * 64, y * 64) {
+    Some(a) => f"{a.block}:{a.at}",
+    None => "none",
+  };
+  let spans = s.spans(p, 0).map((x: page.Span): string => page_checks.px(x.from) + "-" + page_checks.px(x.to)).join(" ");
+  return all_of([
+    test.assert_eq(page_checks.shown(p), "{0.0 0,0 50x20^10;1.0 0,20 70x30^15;}"),
+    test.assert_eq(page_checks.inked(s, p, 0), "p17.59,20 p37.59,20 p40,17.59 "),
+    test.assert_eq(i.sides.map((side: bool): string => side.to_string()).join(" "), "false false true"),
+    test.assert_eq(page_checks.inked(s, p, 1), "p17.59,45 #0@20,50 "),
+    test.assert_eq(spans, "0-50"),
+    test.assert_eq(shown_boxes(s.boxes(p, 0, 0, 3, 6)), "180,20 20x20"),
+    test.assert_eq(shown_boxes(s.boxes(p, 0, 0, 0, 7)), "180,0 20x50"),
+    test.assert_eq(shown_boxes([s.on_page(page.Box { x: 20 * 64, y: 20 * 64, width: 50 * 64, height: 30 * 64 })]), "150,20 30x50"),
+    test.assert_eq([at(199, 10), at(185, 25), at(181, 90), at(179, 5), at(100, 5)].join(" "), "0:0 0:3 0:6 1:7 none"),
+  ]);
+}
+
 function wrong_in(sheet: string, body: string, width: f64, height: f64): string {
   let Some(f) = flow_of(sheet, body, 100.0) else {
     return "no document";
@@ -542,6 +615,7 @@ const RULES: string[] = [
   ".a{width:50%;margin:0 auto}", ".c{font-size:150%;font-family:rich;letter-spacing:1px}", "p{widows:3;orphans:1}", ".a{line-height:3}", "span{line-height:5px}",
   ".b{margin:1e30px;text-indent:-1e30%}", "img{display:block;margin:auto}", ".c{hyphens:none}", ".b{text-indent:9px;text-align:right}", ".a{white-space:nowrap}",
   "b{font-size:300px}", ".b{direction:rtl}", "p{line-height:0}", ".c{font-size:0}",
+  "html{writing-mode:vertical-rl}",
 ];
 
 // The style sheet and the body that the bytes of `input` are for, after
@@ -584,7 +658,7 @@ function check_pages(input: u8[]): test.TestOutcome {
   let (sheet, body) = made(input);
   let width = if input.len() > 0 { input[0] as f64 * 2.0 } else { 100.0 };
   let height = if input.len() > 1 { input[1] as f64 * 2.0 } else { 100.0 };
-  let Some(f) = flow_of(sheet, body, width) else {
+  let Some(f) = flow_in(sheet, body, width, height) else {
     return test.fail("no document for " + body);
   };
   let natural = [sized(40.0, 25.0), sized(700.0, 900.0)];
@@ -592,7 +666,7 @@ function check_pages(input: u8[]): test.TestOutcome {
   if page_checks.wrong(s) != "" {
     return test.fail(page_checks.wrong(s) + " for " + sheet + " and " + body + " at " + width.to_string() + " by " + height.to_string());
   }
-  let Some(g) = flow_of(sheet, body, 61.0) else {
+  let Some(g) = flow_in(sheet, body, 61.0, 77.0) else {
     return test.fail("no document for " + body);
   };
   let again = page.shape_again(s, g, page_checks.fonts(), natural, page.layout(61.0, 77.0));
@@ -621,6 +695,8 @@ function main(): i32 {
   r = r.it("the text of a row", test_words);
   r = r.it("places in a book", test_places);
   r = r.it("a new size of the page", test_again);
+  r = r.it("the rows of a vertical page", test_vertical_rows);
+  r = r.it("the glyphs of a vertical page", test_vertical_ink);
   r = r.it("documents and sizes that are not trusted", test_hostile);
   let seeds = [
     [50u8, 40u8, 0u8, 2u8, 5u8, 18u8, 8u8, 1u8, 14u8, 1u8, 24u8, 21u8, 2u8, 1u8, 1u8, 255u8, 0u8, 2u8, 11u8],

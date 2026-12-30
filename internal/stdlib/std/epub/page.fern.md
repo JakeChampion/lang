@@ -30,6 +30,14 @@ A `Layout` has the width and the height of the column of a page. `layout(width, 
 
 A person who reads a book changes the size of the text. For the module, a larger text is a smaller page: the program divides the size of its window by the scale of the text. The program then calls `flow` of `std/epub/flow` for the new width, and `shape_again(old, f, fonts, natural, l)` for the new flow. `shape_again` shapes only the blocks that changed. For a new size of the page, those are the blocks with pictures.
 
+### Vertical lines
+
+A flow with `Flow.vertical` has vertical lines. The first line is at the right of the page, and each line goes from the top to the bottom. A `Row`, a `Span` and an `Ink` have their places as the lines see them: `x` goes along the line, and `y` goes from the first line to the last line. `Shaped.width` is then the height of the page, and `Shaped.widths` has the height of each picture on the page.
+
+`on_page(box)` of a `Shaped` gives the place on the page of such a rectangle. `in_lines(x, y)` goes the other way. For horizontal lines, the two change nothing. `boxes` and `place_at` have the places of the page.
+
+`Row.base` gives the center line of a vertical row. `Ink.sides[k]` tells that the glyph `k` turns by 90 degrees clockwise about its origin, as a letter of Latin does. Each other glyph stays upright.
+
 ### The pages
 
 `Pages.count()` gives the count of the pages. `rows(k)` gives the rows of the page `k` from the top to the bottom. A `Row` is one line of a `Text` block, one picture, or one rule.
@@ -77,7 +85,7 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 - `font-variant: small-caps` changes nothing.
 - The height of a line is the largest height of its text and of the text of its block element. `Leading.Normal` is the ascent, the descent and the line gap of the font of the text. `Leading.Times` and `Leading.Pixels` put the same space above and below the text, as CSS does.
 - Text above or below the baseline does not make its line higher. Text above the baseline goes up by 2/5 of its font size for each level. Text below the baseline goes down by 1/5 of its font size for each level.
-- A picture in a line stands on the baseline.
+- A picture in a line stands on the baseline. In a vertical line, its middle is on the center line.
 - A picture is not wider than the column of its block, and not higher than the page. The module keeps the ratio of its width and its height. A picture with no size in the document and no size in `natural` has the size 0. The module does not show the `alt` text.
 - A rule has no height. Its space is in the space above it and above the next block.
 - A group of rows that the rules keep on one page, but that is higher than a page, breaks between two rows. A row that is higher than a page goes below the end of its page.
@@ -434,7 +442,8 @@ struct Build {
   faces: typeset.Face[],
   first: i32,
   keys: Table,
-  shapers: shape.Shaper[],
+  vertical: bool,
+  shapers: typeset.Face[],
   shaper_keys: Table,
   scripts: string[],
   spot: i32[],
@@ -443,8 +452,8 @@ struct Build {
   last: i32,
 }
 
-function build(): Build {
-  return Build { faces: [], first: 0, keys: table(), shapers: [], shaper_keys: table(), scripts: [], spot: [], local: [], text: typeset.text(), last: -1 };
+function build(vertical: bool): Build {
+  return Build { faces: [], first: 0, keys: table(), vertical: vertical, shapers: [], shaper_keys: table(), scripts: [], spot: [], local: [], text: typeset.text(), last: -1 };
 }
 
 // `b` in which `b.last` is the number of the script `tag`.
@@ -455,15 +464,15 @@ function (own b: Build) script(tag: string): Build {
   return Build { ...b, last: b.scripts.len(), scripts: b.scripts.append(tag) };
 }
 
-// `b` in which `b.last` is the shaper of the font `font` of `f` for the
-// script `script` of `b.scripts`.
+// `b` in which `b.last` is the place in `b.shapers` of the font `font` of
+// `f` for the script `script` of `b.scripts`: a face with the size 0.
 function (own b: Build) shaper(f: Fonts, font: i32, script: i32): Build {
   let key = font as i64 << 20 | script as i64;
   let k = b.shaper_keys.find(key);
   if k >= 0 {
     return Build { ...b, last: k };
   }
-  let made = shape.shaper(f.fonts[font], b.scripts[script]);
+  let made = if b.vertical { typeset.vertical_face(f.fonts[font], b.scripts[script], 0) } else { typeset.face(f.fonts[font], b.scripts[script], 0) };
   return Build { ...b, last: b.shapers.len(), shapers: b.shapers.append(made), shaper_keys: b.shaper_keys.with_key(key) };
 }
 
@@ -478,7 +487,7 @@ function (own b: Build) face(f: Fonts, font: i32, tag: string, size: i32): Build
     return Build { ...b, last: b.first + k };
   }
   b = b.shaper(f, font, script);
-  let made = typeset.Face { shaper: b.shapers[b.last], size: size };
+  let made = typeset.Face { ...b.shapers[b.last], size: size };
   return Build { ...b, last: b.faces.len(), faces: b.faces.append(made), keys: b.keys.with_key(key), spot: b.spot.append(-1) };
 }
 
@@ -743,6 +752,12 @@ function order_at(orders: i32[][], k: i32): i32[] {
 // and the size of each picture in units.
 struct Known { orders: i32[][], sizes: i32[], widths: i32[], heights: i32[] }
 
+// How much of a picture of the height `height` is below the baseline of
+// its line: one half in a vertical line, whose baseline is its center.
+function half_below(f: flow.Flow, height: i32): i32 {
+  return if f.vertical { height / 2 } else { 0 };
+}
+
 // `b` with the run `r` of the block `block` after its text.
 function (own b: Build) run(fonts: Fonts, f: flow.Flow, known: Known, block: flow.Block, r: flow.Run): Build {
   let style = style_of(f, r.style);
@@ -750,42 +765,46 @@ function (own b: Build) run(fonts: Fonts, f: flow.Flow, known: Known, block: flo
   let size = if r.style >= 0 && r.style < known.sizes.len() { known.sizes[r.style] } else { 0 };
   if r.picture >= 0 && r.picture < known.widths.len() {
     let face = -1;
+    let below = half_below(f, known.heights[r.picture]);
     if order.len() > 0 {
       b = b.placed(fonts, order[0], "DFLT", size);
       face = b.last;
     }
-    return Build { ...b, text: b.text.add_box(face, known.widths[r.picture], known.heights[r.picture], 0) };
+    return Build { ...b, text: b.text.add_box(face, known.widths[r.picture], known.heights[r.picture] - below, below) };
   }
   let part = if hyphens_of(block.hyphens) == 2 { unhyphenated(f.part(r)) } else { f.part(r) };
   b = Build { ...b, text: b.text.spaced(units(style.spacing)).joined(!style.wrap) };
   return b.written(fonts, part, order, size);
 }
 
-// The size in units of each picture of `f` in a column of the page `l`.
-// A picture in a block is not wider than the text of the block.
+// The size in units of each picture of `f` in a column of the page `l`,
+// whose lines are not longer than `length`. A picture in a block is not
+// wider than the text of the block. For vertical lines, the width of a
+// picture is its height on the page.
 function picture_sizes(f: flow.Flow, natural: Size[], l: Layout): Known {
+  let length = if f.vertical { l.height } else { l.width };
   let column: f64[] = [];
   for _ in f.pictures {
-    column = column.append(l.width);
+    column = column.append(length);
   }
   for b in f.blocks {
     for k in b.from.max(0)..b.to.min(f.runs.len()) {
       let p = f.runs[k].picture;
       if p >= 0 && p < column.len() {
-        column = column.with(p, l.width - b.left - b.right);
+        column = column.with(p, length - b.left - b.right);
       }
     }
     if b.picture >= 0 && b.picture < column.len() {
-      column = column.with(b.picture, l.width - b.left - b.right);
+      column = column.with(b.picture, length - b.left - b.right);
     }
   }
   let widths: i32[] = [];
   let heights: i32[] = [];
   for k in 0..f.pictures.len() {
     let given = if k < natural.len() { natural[k] } else { Size { width: 0.0, height: 0.0 } };
-    let s = size_of(f.pictures[k], given, column[k], l.height);
-    widths = widths.append(units(s.width));
-    heights = heights.append(units(s.height));
+    let s = if f.vertical { size_of(f.pictures[k], given, l.width, column[k]) } else { size_of(f.pictures[k], given, column[k], l.height) };
+    widths = widths.append(units(if f.vertical { s.height } else { s.width }));
+    heights = heights.append(units(if f.vertical { s.width } else { s.height }));
   }
   return Known { orders: [], sizes: [], widths: widths, heights: heights };
 }
@@ -807,14 +826,16 @@ function metrics_of(fonts: Fonts, f: flow.Flow, known: Known, l: Layout): Shaped
     let font = fonts.fonts[order[0]];
     let em = (font.units_per_em as i64).max(1);
     let size = known.sizes[k] as i64;
-    ascents = ascents.append(limited(font.ascender as i64 * size / em));
-    descents = descents.append(limited(-(font.descender as i64) * size / em));
+    // The middle of the font is on the center of a vertical line.
+    let middle = if f.vertical { (font.ascender as i64 + font.descender as i64) / 2 } else { 0 };
+    ascents = ascents.append(limited((font.ascender as i64 - middle) * size / em));
+    descents = descents.append(limited((middle - font.descender as i64) * size / em));
     gaps = gaps.append(limited(font.line_gap as i64 * size / em));
   }
   return Shaped {
     source: f,
-    width: units(l.width).max(0),
-    height: units(l.height).max(0),
+    width: units(if f.vertical { l.height } else { l.width }).max(0),
+    height: units(if f.vertical { l.width } else { l.height }).max(0),
     first_left: l.first_left,
     faces: [],
     texts: [],
@@ -934,7 +955,7 @@ function shaped(old: Shaped, same: bool, f: flow.Flow, fonts: Fonts, natural: Si
   for _ in f.runs {
     ends = ends.append(0);
   }
-  let start = build();
+  let start = build(f.vertical);
   if same {
     start = Build { ...start, faces: old.faces, first: old.faces.len(), spot: empty_slots(old.faces.len()) };
   }
@@ -956,7 +977,7 @@ function shaped(old: Shaped, same: bool, f: flow.Flow, fonts: Fonts, natural: Si
 // the size of the file of the picture `k` of `f.pictures`. `l` is the
 // column of a page, and its width is the width that the flow got.
 pub function shape(f: flow.Flow, fonts: Fonts, natural: Size[], l: Layout): Shaped {
-  let none = flow.Flow { text: "", blocks: [], runs: [], styles: [], pictures: [], links: [], ids: [], places: [], below: 0.0 };
+  let none = flow.Flow { text: "", blocks: [], runs: [], styles: [], pictures: [], links: [], ids: [], places: [], below: 0.0, vertical: false };
   return shaped(metrics_of(fonts, none, Known { orders: [], sizes: [], widths: [], heights: [] }, l), false, f, fonts, natural, l);
 }
 ```
@@ -1013,7 +1034,7 @@ function same_blocks(a: flow.Flow, b: flow.Flow): bool {
 // Do `a` and `b` have the same text in the same blocks, runs and styles?
 // The lengths of the blocks can be different.
 function same_text(a: flow.Flow, b: flow.Flow): bool {
-  if a.blocks.len() != b.blocks.len() || a.runs.len() != b.runs.len() || a.styles.len() != b.styles.len() || a.text != b.text {
+  if a.blocks.len() != b.blocks.len() || a.runs.len() != b.runs.len() || a.styles.len() != b.styles.len() || a.vertical != b.vertical || a.text != b.text {
     return false;
   }
   return same_styles(a, b) && same_runs(a, b) && same_blocks(a, b);
@@ -1131,7 +1152,9 @@ function (s: Shaped) height_of(b: flow.Block, l: typeset.Line): (i32, i32) {
   for k in s.run_at(from, to, l.from)..to {
     let r = s.source.runs[k];
     if r.picture >= 0 && r.picture < s.heights.len() {
-      up = up.max(s.heights[r.picture]);
+      let below = half_below(s.source, s.heights[r.picture]);
+      up = up.max(s.heights[r.picture] - below);
+      down = down.max(below);
     } else {
       let (a, d) = s.reach(r.style, b.leading);
       up = up.max(a);
@@ -1596,15 +1619,26 @@ The rows of a block are in the order of its lines, and the runs of a block are i
 // for a picture: -1 is the picture 0 of `Flow.pictures`. `xs[k]` and
 // `ys[k]` are the place of the origin of the glyph on the page, and the
 // origin of a picture is its lower left corner. `runs[k]` is a place in
-// `Flow.runs`, or -1 for a glyph of the marker of a list item.
-pub struct Ink { faces: i32[], glyphs: i32[], xs: i32[], ys: i32[], runs: i32[] }
+// `Flow.runs`, or -1 for a glyph of the marker of a list item. `sides[k]`
+// is `true` for a glyph of a vertical line that turns by 90 degrees
+// clockwise.
+pub struct Ink { faces: i32[], glyphs: i32[], xs: i32[], ys: i32[], runs: i32[], sides: bool[] }
 
 // A part of a row with one run. `from` and `to` are its left end and its
 // right end on the page.
 pub struct Span { run: i32, from: i32, to: i32 }
 
-function (own i: Ink) with_glyph(face: i32, glyph: i32, x: i32, y: i32, run: i32): Ink {
-  return Ink { faces: i.faces.append(face), glyphs: i.glyphs.append(glyph), xs: i.xs.append(x), ys: i.ys.append(y), runs: i.runs.append(run) };
+function (own i: Ink) with_glyph(face: i32, glyph: i32, x: i32, y: i32, run: i32, side: bool): Ink {
+  return Ink { faces: i.faces.append(face), glyphs: i.glyphs.append(glyph), xs: i.xs.append(x), ys: i.ys.append(y), runs: i.runs.append(run), sides: i.sides.append(side) };
+}
+
+// Does the glyph `k` of a line turn?
+function on_side(g: typeset.Glyphs, k: i32): bool {
+  return k < g.sides.len() && g.sides[k];
+}
+
+function picture_height(s: Shaped, k: i32): i32 {
+  return if k >= 0 && k < s.heights.len() { s.heights[k] } else { 0 };
 }
 
 // The face of `s.faces` for the face `face` of the text `t`.
@@ -1640,14 +1674,14 @@ function (s: Shaped) with_marker(own i: Ink, block: i32, base: i32): Ink {
   let space = if b.style >= 0 && b.style < s.sizes.len() { s.sizes[b.style] as i64 / 4 } else { 0 };
   let from = if b.rtl { s.width as i64 - units(b.right) as i64 + space } else { units(b.left) as i64 - space - lines[0].width as i64 };
   for k in 0..g.glyphs.len() {
-    i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], limited(from + g.xs[k] as i64), limited(base as i64 - g.ys[k] as i64), -1);
+    i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], limited(from + g.xs[k] as i64), limited(base as i64 - g.ys[k] as i64), -1, on_side(g, k));
   }
   return i;
 }
 
 // The glyphs of the row `row` of all the rows of `p`.
 pub function (s: Shaped) ink(p: Pages, row: i32): Ink {
-  let i = Ink { faces: [], glyphs: [], xs: [], ys: [], runs: [] };
+  let i = Ink { faces: [], glyphs: [], xs: [], ys: [], runs: [], sides: [] };
   if row < 0 || row >= p.block.len() {
     return i;
   }
@@ -1670,12 +1704,31 @@ pub function (s: Shaped) ink(p: Pages, row: i32): Ink {
     let r = s.source.runs[run];
     let x = limited(p.x[row] as i64 + g.xs[k] as i64);
     if g.glyphs[k] < 0 {
-      i = i.with_glyph(-1, -1 - r.picture, x, base, run);
+      i = i.with_glyph(-1, -1 - r.picture, x, base + half_below(s.source, picture_height(s, r.picture)), run, false);
     } else {
-      i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], x, limited(base as i64 - g.ys[k] as i64 - s.rise(r.style) as i64), run);
+      i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], x, limited(base as i64 - g.ys[k] as i64 - s.rise(r.style) as i64), run, on_side(g, k));
     }
   }
   return i;
+}
+
+// Is the glyph `k` of `i` upright on a vertical line?
+function (s: Shaped) is_upright(i: Ink, k: i32): bool {
+  return s.source.vertical && !i.sides[k] && i.glyphs[k] >= 0 && i.faces[k] >= 0;
+}
+
+// The left end of the glyph `k` of `i`.
+function (s: Shaped) left_of(i: Ink, k: i32): i32 {
+  if !s.is_upright(i, k) {
+    return i.xs[k];
+  }
+  let face = s.faces[i.faces[k]];
+  return limited(i.xs[k] as i64 - in_units(face, face.shaper.font.vertical_origin(i.glyphs[k])));
+}
+
+// `v` units of the font of `face` in the units of the page.
+function in_units(face: typeset.Face, v: i32): i64 {
+  return v as i64 * (face.size as i64) / (face.shaper.font.units_per_em as i64).max(1);
 }
 
 // The right end of the glyph `k` of `i`.
@@ -1688,8 +1741,10 @@ function (s: Shaped) right_of(i: Ink, k: i32): i32 {
     return i.xs[k];
   }
   let face = s.faces[i.faces[k]];
-  let font = face.shaper.font;
-  return limited(i.xs[k] as i64 + font.advance(g) as i64 * (face.size as i64) / (font.units_per_em as i64).max(1));
+  if s.is_upright(i, k) {
+    return limited(s.left_of(i, k) as i64 + in_units(face, face.shaper.font.vertical_advance(g)));
+  }
+  return limited(i.xs[k] as i64 + in_units(face, face.shaper.font.advance(g)));
 }
 
 // The parts of the row `row` of all the rows of `p` that have one run
@@ -1705,7 +1760,7 @@ pub function (s: Shaped) spans(p: Pages, row: i32): Span[] {
       continue;
     }
     if start >= 0 && i.runs[k] != i.runs[start] {
-      out = out.append(Span { run: i.runs[start], from: i.xs[start], to: s.right_of(i, last).max(i.xs[start]) });
+      out = out.append(Span { run: i.runs[start], from: s.left_of(i, start), to: s.right_of(i, last).max(s.left_of(i, start)) });
       start = -1;
     }
     if start < 0 {
@@ -1714,7 +1769,7 @@ pub function (s: Shaped) spans(p: Pages, row: i32): Span[] {
     last = k;
   }
   if start >= 0 {
-    out = out.append(Span { run: i.runs[start], from: i.xs[start], to: s.right_of(i, last).max(i.xs[start]) });
+    out = out.append(Span { run: i.runs[start], from: s.left_of(i, start), to: s.right_of(i, last).max(s.left_of(i, start)) });
   }
   return out;
 }
@@ -1728,6 +1783,22 @@ A reader marks the text that a person looks for. `boxes` gives the rectangles of
 <<marks>>=
 // A rectangle of a page. The lengths are in units.
 pub struct Box { x: i32, y: i32, width: i32, height: i32 }
+
+// The place on the page of the rectangle `b`, whose place is that of a
+// `Row` or of an `Ink`. On a page with vertical lines, `x` goes down from
+// the top of the page and `y` goes to the left from its right edge.
+pub function (s: Shaped) on_page(b: Box): Box {
+  if !s.source.vertical {
+    return b;
+  }
+  return Box { x: limited(s.height as i64 - b.y as i64 - b.height as i64), y: b.x, width: b.height, height: b.width };
+}
+
+// The point (x, y) of the page as a point of a `Row`: how far it is along
+// the lines, and how far it is across them from the first line.
+pub function (s: Shaped) in_lines(x: i32, y: i32): (i32, i32) {
+  return if s.source.vertical { (y, limited(s.height as i64 - 1 - x as i64)) } else { (x, y) };
+}
 
 // The parts of the row `row` whose glyphs are from the bytes `from` to
 // `to` of the text of the block of the row. A part is its left end and
@@ -1748,7 +1819,7 @@ function (s: Shaped) reaches(p: Pages, row: i32, from: i32, to: i32): (i32, i32)
   let open = false;
   for k in 0..g.glyphs.len() {
     let inside = g.offsets[k] >= from && g.offsets[k] < to;
-    let (left, right) = (i.xs[skip + k], s.right_of(i, skip + k));
+    let (left, right) = (s.left_of(i, skip + k), s.right_of(i, skip + k));
     if inside && open {
       let last = out[out.len() - 1];
       out = out.with(out.len() - 1, (last.0.min(left), last.1.max(right)));
@@ -1772,7 +1843,7 @@ pub function (s: Shaped) boxes(p: Pages, k: i32, block: i32, from: i32, to: i32)
   for row in p.starts[k]..p.starts[k + 1] {
     if p.block[row] == block {
       for part in s.reaches(p, row, lo, hi) {
-        out = out.append(Box { x: part.0, y: p.y[row], width: part.1 - part.0, height: p.height[row] });
+        out = out.append(s.on_page(Box { x: part.0, y: p.y[row], width: part.1 - part.0, height: p.height[row] }));
       }
     }
   }
@@ -1809,7 +1880,7 @@ function (s: Shaped) place_in(p: Pages, row: i32, x: i32): Option[Place] {
   let best = -1;
   let least = 0;
   for k in 0..g.glyphs.len() {
-    let (left, right) = (i.xs[skip + k], s.right_of(i, skip + k));
+    let (left, right) = (s.left_of(i, skip + k), s.right_of(i, skip + k));
     let far = if x < left { left - x } else { (x - right + 1).max(0) };
     if best < 0 || far < least {
       best = k;
@@ -1827,9 +1898,10 @@ pub function (s: Shaped) place_at(p: Pages, k: i32, x: i32, y: i32): Option[Plac
   if k < 0 || k >= p.count() {
     return None;
   }
+  let (along, across) = s.in_lines(x, y);
   for row in p.starts[k]..p.starts[k + 1] {
-    if y >= p.y[row] && y < p.y[row] + p.height[row] {
-      return s.place_in(p, row, x);
+    if across >= p.y[row] && across < p.y[row] + p.height[row] {
+      return s.place_in(p, row, along);
     }
   }
   return None;

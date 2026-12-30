@@ -124,6 +124,7 @@ A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.line
 `std/linebreak/table` has the tables, which `scripts/gen-linebreak-table.py` makes from the rules and the Unicode Character Database.
 
 `shape.vertical_shaper(font, script)` gives the glyphs of a vertical line, for Japanese, Chinese and Korean text.
+`typeset.vertical_face(font, script, size)` makes a face for vertical lines.
 `std/typeset` sets the text of a paragraph in lines: it joins `std/shape`, `std/linebreak`, `std/hyphen` and `std/paragraph`.
 `typeset.prepare(text, faces, options)` shapes a text that has parts in different faces, and `lines(widths)` of its result gives the lines for each width.
 `typeset.prepare_with` does the same with a store of words, `typeset.words()`, so that a long document shapes each different word one time.
@@ -386,6 +387,7 @@ The module does not replace `var()`, and it does not know the initial value of a
 Each `flow.Block` has the space above it as CSS collapses the margins, and its left and right edge.
 It also has the values for its lines and for the pages.
 `flow.options(width).in_language(tag)` gives the language of the text that no `lang` attribute applies to.
+`with_height(height)` of the options permits the vertical lines of a Japanese or a Chinese book.
 
 The text of a block is in runs of one style, with white space as CSS shows it, and a list item has its marker.
 `flow.sheet()` is the style sheet of the defaults of XHTML.

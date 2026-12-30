@@ -6,9 +6,13 @@ This module reads a content document of a book with its styles. It gives the blo
 
 A content document of an EPUB book is an XHTML document. `std/xml` reads it, and `std/css` gives each element its style. A program that shows the document then needs boxes: which text is one paragraph, how much space a paragraph has above it, and where its left edge is. CSS calls this step box generation.
 
-`sheet()` gives the style sheet of the defaults of XHTML: a `p` element is a block, an `h1` element has a large bold font, and a `script` element shows nothing. Add it to the styler with the origin `css.Agent`, before the style sheets of the book. The sheet gives the `body` element no margin, because the margins of a page are the business of the program. The padding of a list is on the side where its lines start: the sheet gives it with `-webkit-padding-start`, which gives a side only when the element has no `padding-left` or `padding-right` for that side.
+`sheet()` gives the style sheet of the defaults of XHTML: a `p` element is a block, an `h1` element has a large bold font, and a `script` element shows nothing. Add it to the styler with the origin `css.Agent`, before the style sheets of the book. The sheet gives the `body` element no margin, because the margins of a page are the business of the program.
+
+The padding of a list is on the side where its lines start: the sheet gives it with `-webkit-padding-start`. That property gives a side only when the element has no `padding-left` or `padding-right` for that side. The margins of the sheet are of the same type, such as `-webkit-margin-before`.
 
 `flow(d, styles, o)` gives a `Flow`. `o.width` is the width of the column of the page in CSS pixels. `options(width).in_language(tag)` gives the language of the text that no `lang` attribute applies to, such as the language of the package of a book.
+
+A Japanese or a Chinese book can ask for vertical lines with the property `writing-mode`. `options(width).with_height(height)` permits them, and `Flow.vertical` then tells that the lines of the document are vertical. Such a flow has its lengths as the lines see them. The left of a block is where its lines start, which is the top of the page. The space above a block is at its right on the page. The width of the column is then `height`.
 
 A `Block` is one box that goes below the box before it:
 
@@ -38,13 +42,15 @@ The module gives no lines. `std/typeset` breaks the text of a block into lines, 
 
 ## Contracts
 
+- All the lines of a document are horizontal, or all of them are vertical. The `writing-mode` of the `body` element tells it, or that of the root element. The property changes nothing on a different element. `vertical-lr` gives the flow of `vertical-rl`.
+- With no `with_height`, the lines of each document are horizontal.
 - `styles` is the result of `style` of a styler for the document `d`, and the styler has the sheet of `sheet()`. With a different style, the result has blocks, but they are not the blocks of the document.
 - A document from another program is not trusted. No document and no style sheet makes the module read outside an array or loop without an end. The module does not call itself for a child element.
 - The time and the memory are in proportion to the size of the document.
 - Each length of the result is a number. A length of a box is not longer than 16777216 CSS pixels, as in a browser.
 - The module opens no file. A reference of a picture or of a link is the text of its attribute. `resolve` of `std/epub` gives its file.
 - A percentage of a margin, a padding or a width is a part of the width of the box that the element is in. `margin-left: auto` and `margin-right: auto` with a `width` put a block in the middle or at an edge.
-- `margin-inline-start`, `margin-inline-end`, `padding-inline-start` and `padding-inline-end` give a side of an element for its direction. Each wins over the property of that side, also when that property comes after it in the style sheet. `margin-inline-start: auto` is no margin.
+- `margin-inline-start`, `margin-inline-end`, `padding-inline-start` and `padding-inline-end` give a side of an element for its direction. `margin-block-start`, `margin-block-end`, `padding-block-start` and `padding-block-end` give the sides before and after its lines. Each wins over the property of that side, also when that property comes after it in the style sheet.
 - `float` and `position` change nothing: the element stays in the flow. `visibility` changes nothing.
 - A block is not wider than the box that it is in.
 - A table gives the blocks of its cells in the order of the document. Each cell has the full width of the table.
@@ -69,7 +75,7 @@ The table has the time for the document of `scripts/bench-css`: 13921 elements w
 
 No other program does only this step: a browser and a reader of books do it together with the layout of the lines. Thus the table has no time of a different program.
 
-The space and the text agree with Chromium 158 for 1000 documents of random blocks with margins, padding and borders. They also agree for the cases of `tests/stdlib/epub_flow_test.fern`. The cases that do not agree are in the Contracts: a table, a float, a block that is wider than its box, and the font size of `monospace`. A logical property with the property of its side after it is one more.
+The space and the text agree with Chromium 158 for 1000 documents of random blocks with margins, padding and borders. They agree also for 2000 random documents with vertical lines, and for the cases of `tests/stdlib/epub_flow_test.fern`. The cases that do not agree are in the Contracts: a table, a float, a block that is wider than its box, and the font size of `monospace`. A logical property with the property of its side after it is one more.
 
 ## Executable example
 
@@ -143,17 +149,17 @@ const SHEET: string[] = [
   "li{display:list-item}",
   "head,script,style,title,meta,link,base,template,param,datalist,area,audio,video,iframe,canvas,embed,col,colgroup,[hidden]{display:none}",
   "table{display:table}caption{display:table-caption;text-align:center}thead,tbody,tfoot{display:table-row-group}tr{display:table-row}td,th{display:table-cell;padding:1px}th{font-weight:bold;text-align:center}",
-  "h1{font-size:2em;margin:.67em 0}h2{font-size:1.5em;margin:.83em 0}h3{font-size:1.17em;margin:1em 0}h4{margin:1.33em 0}h5{font-size:.83em;margin:1.67em 0}h6{font-size:.67em;margin:2.33em 0}",
+  "h1{font-size:2em;-webkit-margin-before:.67em;-webkit-margin-after:.67em}h2{font-size:1.5em;-webkit-margin-before:.83em;-webkit-margin-after:.83em}h3{font-size:1.17em;-webkit-margin-before:1em;-webkit-margin-after:1em}h4{-webkit-margin-before:1.33em;-webkit-margin-after:1.33em}h5{font-size:.83em;-webkit-margin-before:1.67em;-webkit-margin-after:1.67em}h6{font-size:.67em;-webkit-margin-before:2.33em;-webkit-margin-after:2.33em}",
   "h1,h2,h3,h4,h5,h6,b,strong{font-weight:bold}",
-  "p,dl,pre,ol,ul,dir,menu{margin:1em 0}blockquote,figure{margin:1em 40px}",
+  "p,dl,pre,ol,ul,dir,menu,blockquote,figure{-webkit-margin-before:1em;-webkit-margin-after:1em}blockquote,figure{-webkit-margin-start:40px;-webkit-margin-end:40px}",
   "i,cite,em,var,address,dfn{font-style:italic}",
   "pre,tt,code,kbd,samp{font-family:monospace}pre{white-space:pre}",
   "big{font-size:larger}small,sub,sup{font-size:smaller}sub{vertical-align:sub}sup{vertical-align:super}",
   "s,strike,del{text-decoration:line-through}u,ins{text-decoration:underline}",
   "a[href]{color:#0000ee;text-decoration:underline}",
   "ol,ul,dir,menu{-webkit-padding-start:40px}ul,dir,menu{list-style-type:disc}ol{list-style-type:decimal}",
-  "ol ol,ol ul,ul ol,ul ul{margin-top:0;margin-bottom:0}ol ul,ul ul{list-style-type:circle}ol ol ul,ol ul ul,ul ol ul,ul ul ul{list-style-type:square}",
-  "dd{-webkit-margin-start:40px}center{text-align:center}hr{margin:.5em auto;border:1px inset}",
+  "ol ol,ol ul,ul ol,ul ul{-webkit-margin-before:0;-webkit-margin-after:0}ol ul,ul ul{list-style-type:circle}ol ol ul,ol ul ul,ul ol ul,ul ul ul{list-style-type:square}",
+  "dd{-webkit-margin-start:40px}center{text-align:center}hr{-webkit-margin-before:.5em;-webkit-margin-after:.5em;-webkit-margin-start:auto;-webkit-margin-end:auto;border:1px inset}",
   "[dir=rtl]{direction:rtl}[dir=ltr]{direction:ltr}[align=left]{text-align:left}[align=right]{text-align:right}[align=center]{text-align:center}[align=justify]{text-align:justify}",
 ];
 
@@ -275,13 +281,21 @@ pub struct Flow {
   ids: string[],
   places: i32[],
   below: f64,
+  vertical: bool,
 }
 
-pub struct Options { width: f64, language: string }
+pub struct Options { width: f64, height: f64, language: string }
 
-// The options for a column of `width` CSS pixels.
+// The options for a column of `width` CSS pixels. The lines of each
+// document are horizontal.
 pub function options(width: f64): Options {
-  return Options { width: width, language: "" };
+  return Options { width: width, height: 0.0, language: "" };
+}
+
+// `o` for a column of `height` CSS pixels from the top to the bottom. A
+// document that asks for vertical lines gets them.
+pub function (o: Options) with_height(height: f64): Options {
+  return Options { ...o, height: height };
 }
 
 // `o` in which `tag` is the language of the text that no `lang` attribute
@@ -376,6 +390,14 @@ const P_MARGIN_START: i32 = 42;
 
 const P_PADDING_START: i32 = 46;
 
+const P_MARGIN_BEFORE: i32 = 50;
+
+const P_PADDING_BEFORE: i32 = 54;
+
+const P_MAX_HEIGHT: i32 = 58;
+
+const P_WRITING: i32 = 59;
+
 const NAMES: string[] = [
   "display", "margin-top", "margin-right", "margin-bottom", "margin-left",
   "padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width",
@@ -387,12 +409,14 @@ const NAMES: string[] = [
   "break-before", "break-after", "break-inside", "widows", "orphans",
   "hyphens", "overflow", "margin-inline-start", "margin-inline-end", "-webkit-margin-start",
   "-webkit-margin-end", "padding-inline-start", "padding-inline-end", "-webkit-padding-start", "-webkit-padding-end",
+  "margin-block-start", "margin-block-end", "-webkit-margin-before", "-webkit-margin-after", "padding-block-start",
+  "padding-block-end", "-webkit-padding-before", "-webkit-padding-after", "max-height", "writing-mode",
 ];
 
 // A second name of a property, and the number of the property.
-const OTHER_NAMES: string[] = ["page-break-before", "page-break-after", "page-break-inside", "text-decoration-line", "font-variant-caps", "-webkit-hyphens", "-epub-hyphens"];
+const OTHER_NAMES: string[] = ["page-break-before", "page-break-after", "page-break-inside", "text-decoration-line", "font-variant-caps", "-webkit-hyphens", "-epub-hyphens", "-webkit-writing-mode", "-epub-writing-mode"];
 
-const OTHER_KEYS: i32[] = [35, 36, 37, 30, 28, 40, 40];
+const OTHER_KEYS: i32[] = [35, 36, 37, 30, 28, 40, 40, 59, 59];
 
 // For each name of `names`, the number of its property, or -1.
 function keys(names: string[]): i32[] {
@@ -509,6 +533,7 @@ struct Walk {
   touched: i32[],
   root: f64,
   media: css.Media,
+  vertical: bool,
   slots: i32[],
   stack: Frame[],
   h: usize,
@@ -1007,7 +1032,7 @@ The margins above and below a block collapse, as CSS 2.1 tells in section 8.3.1.
 
 `pos` and `neg` are the margins that touch at this place of the walk. A border, a padding or a block ends them: `settled` moves their sum to `solid`.
 
-A block with a `width` and an `auto` margin goes to the middle or to one edge. Else the right margin takes the space that is free, as CSS tells for a block from left to right.
+A block with a `width` and an `auto` margin goes to the middle or to one edge. Else the margin at the end of the lines of its box takes the space that is free.
 
 ```fern
 <<boxes>>=
@@ -1024,23 +1049,47 @@ function (w: Walk) side(physical: i32, logical: i32, old: i32): i32 {
   return if !w.has(physical) && w.has(old) { old } else { physical };
 }
 
-// The sides of the four properties from `first`. `auto` counts as 0.
-// `group` is the first of four properties for the two sides of a line:
-// the logical properties of the start and of the end, and then the
-// `-webkit-` properties of the start and of the end. `rtl` is the
+// The property of the side `k` of the four properties from `first`. The
+// sides are 0 for the top, 1 for the right, 2 for the bottom and 3 for the
+// left of horizontal lines. On a page with vertical lines, the lines start
+// at the top of the page and the first line is at the right.
+//
+// `ends` is the first of four properties for the two ends of a line: the
+// logical properties of the start and of the end, and then the `-webkit-`
+// properties of the start and of the end. `along` is the first of four
+// such properties for the sides before and after the lines. `rtl` is the
 // direction of the element.
-function (w: Walk) sides(first: i32, group: i32, rtl: bool, em: f64, whole: f64): Sides {
-  let from = if rtl { first + 1 } else { first + 3 };
-  let to = if rtl { first + 3 } else { first + 1 };
-  let start = w.size(w.side(from, group, group + 2), em, whole, 0.0);
-  let end = w.size(w.side(to, group + 1, group + 3), em, whole, 0.0);
-  let right = if rtl { start } else { end };
-  let left = if rtl { end } else { start };
-  return Sides { top: w.size(first, em, whole, 0.0), right: right, bottom: w.size(first + 2, em, whole, 0.0), left: left };
+function (w: Walk) side_property(first: i32, ends: i32, along: i32, k: i32, rtl: bool): i32 {
+  let group = if (k & 1) == 0 { along } else { ends };
+  let second = if (k & 1) == 0 { k == 2 } else { k == 1 != rtl };
+  let logical = if second { group + 1 } else { group };
+  return w.side(first + w.edge(k), logical, logical + 2);
 }
 
-// The width of the border of the side `k`: 0 with no border style.
-function (w: Walk) border(k: i32, em: f64): f64 {
+// The side of the page that is the side `k` of the lines.
+@inline
+function (w: Walk) edge(k: i32): i32 {
+  return if w.vertical { k + 1 & 3 } else { k };
+}
+
+function (w: Walk) margins(rtl: bool, em: f64, whole: f64): Sides {
+  let at = (k: i32): f64 => w.size(w.side_property(P_MARGIN, P_MARGIN_START, P_MARGIN_BEFORE, k, rtl), em, whole, 0.0);
+  return Sides { top: at(0), right: at(1), bottom: at(2), left: at(3) };
+}
+
+function (w: Walk) paddings(rtl: bool, em: f64, whole: f64): Sides {
+  let at = (k: i32): f64 => w.size(w.side_property(P_PADDING, P_PADDING_START, P_PADDING_BEFORE, k, rtl), em, whole, 0.0);
+  return Sides { top: at(0), right: at(1), bottom: at(2), left: at(3) };
+}
+
+// Is the margin of the side `k` `auto`?
+function (w: Walk) is_auto(k: i32, rtl: bool): bool {
+  return w.given(w.side_property(P_MARGIN, P_MARGIN_START, P_MARGIN_BEFORE, k, rtl)) == "auto";
+}
+
+// The width of the border of the side `side`: 0 with no border style.
+function (w: Walk) border(side: i32, em: f64): f64 {
+  let k = w.edge(side);
   let style = w.given(P_BORDER_STYLE + k);
   if style == "" || style == "none" || style == "hidden" {
     return 0.0;
@@ -1075,10 +1124,11 @@ function (own w: Walk) settled(space: f64, barrier: bool): Walk {
 
 // The width of the content of a block in a box of `whole` CSS pixels,
 // when the element gives one: its `width`, and its `max-width` when that
-// is less. -1 for no width. `fill` is the width with no `width`.
+// is less. -1 for no width. `fill` is the width with no `width`. The
+// width of vertical lines is a height of the page.
 function (w: Walk) wide(em: f64, whole: f64, fill: f64): f64 {
-  let given = w.size(P_WIDTH, em, whole, -1.0);
-  let most = w.size(P_MAX_WIDTH, em, whole, -1.0);
+  let given = w.size(if w.vertical { P_HEIGHT } else { P_WIDTH }, em, whole, -1.0);
+  let most = w.size(if w.vertical { P_MAX_HEIGHT } else { P_MAX_WIDTH }, em, whole, -1.0);
   if most >= 0.0 && most < (if given < 0.0 { fill } else { given }) {
     return most;
   }
@@ -1094,9 +1144,9 @@ function (w: Walk) placed(own f: Frame, up: Frame, m: Sides, inner: Sides): Fram
     return Frame { ...f, left: up.left + m.left + inner.left, right: up.right + m.right + inner.right, width: fill.max(0.0) };
   }
   let free = fill - given;
-  let left_auto = w.given(P_MARGIN + 3) == "auto";
-  let right_auto = w.given(P_MARGIN + 1) == "auto";
-  let before = if left_auto && right_auto { free / 2.0 } else if left_auto { free } else { 0.0 };
+  let left_auto = w.is_auto(3, f.rtl);
+  let right_auto = w.is_auto(1, f.rtl);
+  let before = if left_auto && right_auto { free / 2.0 } else if left_auto || up.rtl && !right_auto { free } else { 0.0 };
   return Frame { ...f, left: up.left + m.left + inner.left + before, right: up.right + m.right + inner.right + free - before, width: given };
 }
 
@@ -1137,8 +1187,8 @@ function stronger(a: i32, b: i32): i32 {
 // of the block.
 function (own w: Walk) block_top(own f: Frame, kind: i32): (Walk, Frame) {
   let up = w.stack[f.cont];
-  let m = w.sides(P_MARGIN, P_MARGIN_START, f.rtl, f.size, up.width);
-  let pad = w.sides(P_PADDING, P_PADDING_START, f.rtl, f.size, up.width);
+  let m = w.margins(f.rtl, f.size, up.width);
+  let pad = w.paddings(f.rtl, f.size, up.width);
   let inner = Sides { top: pad.top.max(0.0) + w.border(0, f.size), right: pad.right.max(0.0) + w.border(1, f.size), bottom: pad.bottom.max(0.0) + w.border(2, f.size), left: pad.left.max(0.0) + w.border(3, f.size) };
   let barrier = kind == D_CELL || w.has(P_OVERFLOW) && w.given(P_OVERFLOW) != "visible" && w.given(P_OVERFLOW) != "";
   let avoid = BREAK_KINDS[w.pick(P_INSIDE, BREAKS, 0)] == B_AVOID;
@@ -1152,7 +1202,7 @@ function (own w: Walk) block_top(own f: Frame, kind: i32): (Walk, Frame) {
       solid: inner.bottom,
       barrier: barrier,
       after: BREAK_KINDS[w.pick(P_AFTER, BREAKS, 0)],
-      height: w.size(P_HEIGHT, f.size, 0.0, 0.0),
+      height: w.size(if w.vertical { P_WIDTH } else { P_HEIGHT }, f.size, 0.0, 0.0),
       first: w.blocks.len(),
       whole: if f.whole < 0 && avoid { w.blocks.len() } else { f.whole },
     },
@@ -1591,8 +1641,7 @@ function (own w: Walk) boxed(m: Sides, rule: bool): Walk {
     let box = w.placed(Frame { ...f, cont: at }, c, m, Sides { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 });
     return Walk { ...w, stack: w.stack.with(at, box) };
   }
-  let left_auto = w.given(P_MARGIN + 3) == "auto";
-  let align = if !left_auto { 2 } else if w.given(P_MARGIN + 1) == "auto" { 4 } else { 3 };
+  let align = if !w.is_auto(3, f.rtl) { 2 } else if w.is_auto(1, f.rtl) { 4 } else { 3 };
   return Walk { ...w, stack: w.stack.with(at, Frame { ...f, cont: at, left: c.left + m.left, right: c.right + m.right, align: align }) };
 }
 
@@ -1605,9 +1654,9 @@ function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: i32): W
   let c = w.stack[up.cont];
   let svg = d.has_local(n, "svg");
   let source = if svg { "" } else { d.attribute(n, "src").unwrap_or("") };
-  let p = Picture { node: n, source: source, alt: d.attribute(n, "alt").unwrap_or(""), width: w.measure(d, n, "width", P_WIDTH, up.size, c.width), height: w.measure(d, n, "height", P_HEIGHT, up.size, 0.0) };
+  let p = Picture { node: n, source: source, alt: d.attribute(n, "alt").unwrap_or(""), width: w.measure(d, n, "width", P_WIDTH, up.size, if w.vertical { 0.0 } else { c.width }), height: w.measure(d, n, "height", P_HEIGHT, up.size, if w.vertical { c.width } else { 0.0 }) };
   let k = w.pictures.len();
-  let m = w.sides(P_MARGIN, P_MARGIN_START, up.rtl, up.size, c.width);
+  let m = w.margins(up.rtl, up.size, c.width);
   let with = Walk { ...w, pictures: w.pictures.append(p) };
   if kind != D_INLINE {
     let at = with.closed().margin(m.top).boxed(m, false);
@@ -1624,7 +1673,7 @@ function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: i32): W
 // `w` with the rule of an `hr` element `n`.
 function (own w: Walk) rule(n: i32, up: Frame): Walk {
   let c = w.stack[up.cont];
-  let m = w.sides(P_MARGIN, P_MARGIN_START, up.rtl, up.size, c.width);
+  let m = w.margins(up.rtl, up.size, c.width);
   let at = w.closed().margin(m.top).boxed(m, true);
   let from = at.runs.len();
   return at.emitted(Rule, n, from, -1).margin(m.bottom);
@@ -1768,6 +1817,20 @@ function (own w: Walk) walked(d: xml.Document, st: css.Styles, root: i32): Walk 
   return w;
 }
 
+// `w` in which `vertical` tells if the document asks for vertical lines.
+// Its `body` element tells it, or its root element.
+function (own w: Walk) turned(d: xml.Document, st: css.Styles): Walk {
+  let mode = "";
+  for n in [d.root()].concat(d.elements(d.root())) {
+    if n == d.root() || d.has_local(n, "body") {
+      let k = st.place_after(n, w.at);
+      w = w.read(st, k);
+      mode = if w.has(P_WRITING) { w.given(P_WRITING) } else { mode };
+    }
+  }
+  return Walk { ...w, at: -1, vertical: mode.starts_with("vertical-") || mode == "tb-rl" || mode == "tb" };
+}
+
 // The flow of the document `d` with the style `styles` of its elements.
 pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
   let vals: i32[] = [];
@@ -1804,8 +1867,9 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     touched: none,
     root: styles.root,
     media: css.screen(styles.media.width, styles.media.height),
+    vertical: false,
     slots: none,
-    stack: [root_frame(if o.width > 0.0 { bound(o.width) } else { 0.0 }, o.language)],
+    stack: [],
     h: buf_new(d.text.len()),
     blocks: blocks,
     runs: runs,
@@ -1829,9 +1893,13 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     marker: "",
     marked: -1,
   };
-  let w = start.walked(d, styles, d.top()).closed();
+  if o.height > 0.0 {
+    start = start.turned(d, styles);
+  }
+  let width = if start.vertical { o.height } else { o.width };
+  let w = Walk { ...start, stack: [root_frame(if width > 0.0 { bound(width) } else { 0.0 }, o.language)] }.walked(d, styles, d.top()).closed();
   let text = buf_take(w.h);
   buf_free(w.h);
-  return Flow { text: text, blocks: w.blocks, runs: w.runs, styles: w.inlines, pictures: w.pictures, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg };
+  return Flow { text: text, blocks: w.blocks, runs: w.runs, styles: w.inlines, pictures: w.pictures, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical };
 }
 ```

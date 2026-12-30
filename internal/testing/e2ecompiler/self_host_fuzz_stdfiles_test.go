@@ -597,6 +597,7 @@ func flowSeeds(testing.TB) [][]byte {
 		{".a{break-before:page} .k{break-inside:avoid;widows:3;orphans:4} h2{break-after:avoid}", "<h2>a</h2><p>b</p><div class='k'><p>c</p><p class='a'>d</p></div>"},
 		{"", "<table><caption>cap</caption><tr><th>h</th><td>a <b>b</b></td></tr></table><ruby>a<rt>b</rt></ruby><script>x</script>"},
 		{"p{margin:1e30px -1e30px;padding:1e308px;text-indent:1e308%;font-size:1e308px;line-height:1e308;width:1e308px} div{margin:-1e308px;height:1e308px}", "<p>a <b>b</b></p><div></div><img src='x' width='1e308' height='-1e308'/>"},
+		{"html{writing-mode:vertical-rl} p{margin:1px 2px 3px 4px;padding-block-start:5px;height:50%} div{margin:auto 0;max-height:80%} img{width:50%;height:9px}", "<div><p>\u65e5\u3042, a\u0301 b<img src='a'/></p><p dir='rtl'>\u05d0 c</p><hr/><img src='b' style='display:block;margin:auto'/></div><ul><li>d</li></ul>"},
 		{"*{display:block;margin:-1px;padding:1px;float:left}", strings.Repeat("<div><span>", 40) + "x" + strings.Repeat("</span></div>", 40)},
 		{"*{display:inline}", "<p>a</p><div>b<p>c</p></div>"},
 		{"*{display:contents}", "<p>a</p><ul><li>b</li></ul>"},
