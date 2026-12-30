@@ -469,7 +469,7 @@ pub function (i: Info) to_line(): string {
   if let Some(pid) = i.pid {
     out += ", pid " + pid.to_string();
   }
-  out += ", " + i.queued.to_string() + " queued, " + i.restarts.to_string() + if i.restarts == 1 { " restart" } else { " restarts" };
+  out += ", " + i.queued.to_string() + " queued, " + i.restarts.to_string() + (if i.restarts == 1 { " restart" } else { " restarts" });
   if let Some(kib) = i.memory_kib {
     out += ", " + kib.to_string() + " KiB";
   }
