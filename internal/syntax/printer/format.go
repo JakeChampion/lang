@@ -1319,7 +1319,7 @@ func (f *formatter) formatBody(stmts []ast.Stmt, tail ast.Expr, lines bool, end 
 		f.b.WriteByte(' ')
 	}
 	if tail != nil {
-		f.formatExpr(tail, 0)
+		f.formatTail(tail, false)
 		f.b.WriteByte(' ')
 	}
 	f.b.WriteByte('}')
@@ -1367,14 +1367,26 @@ func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, af
 		f.formatLetElseValue(m, depth)
 		return
 	}
+	f.formatTail(tail, fn && len(stmts) > 0 && takesOperand(stmts[len(stmts)-1]))
+	f.emitAfter(ln)
+}
+
+// formatTail writes the tail of a body. An unsafe block at the start of a line
+// is a statement, so a longer value that starts with one has parentheses. With
+// operand, a tail that starts with an operator is a `return`.
+func (f *formatter) formatTail(tail ast.Expr, operand bool) {
 	start := f.b.Len()
 	f.formatExpr(tail, 0)
-	if fn && len(stmts) > 0 && takesOperand(stmts[len(stmts)-1]) && strings.IndexByte("([-", f.b.String()[start]) >= 0 {
-		text := f.b.String()
-		f.b.Reset()
-		f.b.WriteString(text[:start] + "return " + text[start:] + ";")
+	text := f.b.String()
+	head, value := text[:start], text[start:]
+	if _, block := asBlock(tail); !block && strings.HasPrefix(value, "unsafe {") {
+		value = "(" + value + ")"
 	}
-	f.emitAfter(ln)
+	if operand && strings.IndexByte("([-", value[0]) >= 0 {
+		value = "return " + value + ";"
+	}
+	f.b.Reset()
+	f.b.WriteString(head + value)
 }
 
 // takesOperand is true when a value on the next line can continue s: a match,

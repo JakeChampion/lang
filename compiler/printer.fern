@@ -394,10 +394,11 @@ function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt
 
 // print_leading_c prints a value in a place where a first `{` opens a body. A
 // value that starts with a block has parentheses. With block_fits, a value
-// that is only a block has none.
+// that is only a block has none, and a value that starts with an unsafe block
+// has them, because that block is a statement there.
 function print_leading_c(e: ast.Expr, block_fits: bool, depth: i32, f: Fmt): (string, Fmt) {
   let (text, g) = print_expr_c(e, prec_lowest(), depth, f);
-  if text.starts_with("{") && !(block_fits && is_block_value(e)) {
+  if (text.starts_with("{") || block_fits && text.starts_with("unsafe {")) && !(block_fits && is_block_value(e)) {
     return ("(" + text + ")", g);
   }
   return (text, g);

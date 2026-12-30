@@ -62,11 +62,26 @@ function used(): i32 {
   return n + 1;
 }
 
+function trusted(b: u8[]): i32 {
+  let n = {
+    print("t");
+    (unsafe { string_from_bytes_unchecked(b) }).len()
+  };
+  return unsafe { string_from_bytes_unchecked(b) }.len() + n;
+}
+
+function whole(b: u8[]): string { return unsafe { string_from_bytes_unchecked(b) }; }
+
+function operand(b: u8[]): i32 {
+  if b.len() > 1 { print("o"); } else { print("p"); }
+  return unsafe { string_from_bytes_unchecked(b) }.len();
+}
+
 function quiet(): () { print("q"); return; }
 
 function main(): i32 {
   let (a, b) = pair(false);
-  return early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size();
+  return early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8]);
 }
 `
 
@@ -149,6 +164,27 @@ function used(): i32 {
   return n + 1;
 }
 
+function trusted(b: u8[]): i32 {
+  let n = {
+    print("t");
+    (unsafe { string_from_bytes_unchecked(b) }.len())
+  };
+  (unsafe { string_from_bytes_unchecked(b) }.len() + n)
+}
+
+function whole(b: u8[]): string {
+  unsafe { string_from_bytes_unchecked(b) }
+}
+
+function operand(b: u8[]): i32 {
+  if b.len() > 1 {
+    print("o");
+  } else {
+    print("p");
+  }
+  return (unsafe { string_from_bytes_unchecked(b) }.len());
+}
+
 function quiet(): () {
   print("q");
   return;
@@ -156,7 +192,7 @@ function quiet(): () {
 
 function main(): i32 {
   let (a, b) = pair(false);
-  early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size()
+  early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8])
 }
 `
 
@@ -181,8 +217,8 @@ func TestSelfHostFmtTail(t *testing.T) {
 			}
 			run := exec.Command(bin, "-run", path)
 			_ = run.Run()
-			if code := run.ProcessState.ExitCode(); code != 26 {
-				t.Errorf("%s: %s gives %d, want 26", name, filepath.Base(path), code)
+			if code := run.ProcessState.ExitCode(); code != 30 {
+				t.Errorf("%s: %s gives %d, want 30", name, filepath.Base(path), code)
 			}
 		}
 	}
