@@ -137,7 +137,7 @@ pub struct EmitState {
   cold_in: bool,
   cold_dw: i64,
   nlab: i32,
-  rt_lower: (parser.Module) => physicalbody.Lowered,
+  rt_lower: (ast.Module) => physicalbody.Lowered,
   runtime_units: RuntimeUnits,
   runtime_target: string,
   named: util.NameIndex,
@@ -449,16 +449,16 @@ pub function (s: EmitState) with_named(name: string): EmitState {
 
 // RuntimeUnits keeps each runtime module that this emission loaded and lowered, by its roots.
 // The runtime fixpoint emits the runtime again when it finds a new need, and reuses them.
-pub struct RuntimeUnits { roots: util.NameIndex, mods: parser.Module[], lowered: physicalbody.Lowered[] }
+pub struct RuntimeUnits { roots: util.NameIndex, mods: ast.Module[], lowered: physicalbody.Lowered[] }
 
-pub function with_runtime_unit(s: EmitState, roots: string, m: parser.Module, lowered: physicalbody.Lowered): EmitState {
+pub function with_runtime_unit(s: EmitState, roots: string, m: ast.Module, lowered: physicalbody.Lowered): EmitState {
   let u = s.runtime_units;
   return EmitState { ...s, runtime_units: RuntimeUnits { roots: u.roots.added(roots), mods: u.mods.append(m), lowered: u.lowered.append(lowered) } };
 }
 
 // The lowering of a runtime module reads the struct table of that module, and
 // the emitter tags each box from `s.struct_decls`.
-pub function (s: EmitState) lower_runtime(m: parser.Module): physicalbody.Lowered {
+pub function (s: EmitState) lower_runtime(m: ast.Module): physicalbody.Lowered {
   let lowered = s.rt_lower(m);
   let bodies = lowered.bodies;
   for i in 0..bodies.len() {
@@ -467,13 +467,13 @@ pub function (s: EmitState) lower_runtime(m: parser.Module): physicalbody.Lowere
   return physicalbody.Lowered { ...lowered, bodies: bodies };
 }
 
-pub function no_rt_lower(mod: parser.Module): physicalbody.Lowered {
+pub function no_rt_lower(mod: ast.Module): physicalbody.Lowered {
   eprint("fern: internal error: a runtime helper was appended with no typed lowering to lower it");
   exit(3);
   return physicalbody.empty();
 }
 
-pub function unit_labels(mod: parser.Module, lo: i32, hi: i32, cache: irtables.LowerResult[]): string[] {
+pub function unit_labels(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[]): string[] {
   let out: string[] = [];
   for fi in lo..hi {
     if (cache.len() == 0 || !cache[fi].superseded) {
@@ -495,7 +495,7 @@ pub function tail_allocator(ins: ssa.SInst): string {
 
 pub struct FloatAbi { names: irtables.SigReg, masks: string[] }
 
-pub function unit_float_abi(mod: parser.Module, lo: i32, hi: i32, cache: irtables.LowerResult[]): FloatAbi {
+pub function unit_float_abi(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[]): FloatAbi {
   let names: string[] = [];
   let masks: string[] = [];
   for fi in 0..cache.len() {
@@ -577,7 +577,7 @@ pub function lane_result(mask: string): bool {
   return mask.len() > 0 && mask[mask.len() - 1] == b'v';
 }
 
-pub function unit_leaves(mod: parser.Module, lo: i32, hi: i32, cache: irtables.LowerResult[], kt: ssa_lift.KindTable): UnitLeaves {
+pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[], kt: ssa_lift.KindTable): UnitLeaves {
   let out: ssa.Leaf[] = [];
   let pre: Prelift[] = [];
   for fi in 0..cache.len() {
@@ -1967,7 +1967,7 @@ pub function runtime_files(s: EmitState, isa_key: string): string {
 // provider, print and eprint call it in place of a write syscall. With an
 // `exit` provider, `exit` and the return from `main` call it in place of a
 // trap.
-pub function with_providers(s: EmitState, mod: parser.Module): EmitState {
+pub function with_providers(s: EmitState, mod: ast.Module): EmitState {
   for pv in parser.marked(mod, "provide") {
     if (!platforms.provider_used(s.build_target, pv.arg)) {
       continue;
@@ -4871,7 +4871,7 @@ pub function escape_for_ascii(s: string): string {
   }
 }
 
-pub function has_main(mod: parser.Module): bool {
+pub function has_main(mod: ast.Module): bool {
   return declares_main(mod.funcs);
 }
 
@@ -5040,7 +5040,7 @@ function unknown_errors_stmts(stmts: ast.Stmt[], errs: util.Diag[]): util.Diag[]
   return errs;
 }
 
-pub function parse_unknown_errors_module(mod: parser.Module): util.Diag[] {
+pub function parse_unknown_errors_module(mod: ast.Module): util.Diag[] {
   let errs: util.Diag[] = [];
   for fi in 0..mod.funcs.len() {
     let pi = 0;
@@ -5111,7 +5111,7 @@ function display_arg_errs(e: ast.Expr): util.Diag[] {
   }
 }
 
-pub function display_errs_module(mod: parser.Module): util.Diag[] {
+pub function display_errs_module(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   for fd in mod.funcs {
     for st in fd.body {
@@ -5334,7 +5334,7 @@ pub function check_func(fd: ast.FuncDecl, s: EmitState): util.Diag[] {
   return ctx.diags;
 }
 
-pub function entry_check_errors(tm: parser.Module): util.Diag[] {
+pub function entry_check_errors(tm: ast.Module): util.Diag[] {
   let errs = parse_unknown_errors_module(tm);
   if (errs.len() > 0) {
     return errs;
@@ -5343,7 +5343,7 @@ pub function entry_check_errors(tm: parser.Module): util.Diag[] {
 }
 
 // The entry checks of a module that has no parse faults.
-pub function parsed_entry_errors(tm: parser.Module): util.Diag[] {
+pub function parsed_entry_errors(tm: ast.Module): util.Diag[] {
   if (util.debug_flag("FERN_DEBUG_ENTRY_CHECK_TRACE", "FERN_ENTRY_CHECK_TRACE")) {
     eprint("entry check\n");
   }
@@ -5354,7 +5354,7 @@ pub function parsed_entry_errors(tm: parser.Module): util.Diag[] {
   return errs;
 }
 
-function check_module(mod: parser.Module, s: EmitState): util.Diag[] {
+function check_module(mod: ast.Module, s: EmitState): util.Diag[] {
   let errs: util.Diag[] = [];
   for fi in 0..mod.funcs.len() {
     errs = util.append_diags(errs, check_func(mod.funcs[fi], s));
@@ -5373,7 +5373,7 @@ function emitter_call_names(): string[] {
   ];
 }
 
-function callgate_known_names(mod: parser.Module): string[] {
+function callgate_known_names(mod: ast.Module): string[] {
   let out = parser.builtin_function_names();
   let ei = 0;
   let extra = emitter_call_names();
@@ -5573,7 +5573,7 @@ function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: util.NameLayers, 
   return errs;
 }
 
-function callgate_free_names(mod: parser.Module): string[] {
+function callgate_free_names(mod: ast.Module): string[] {
   let names: string[] = [];
   for fi in 0..mod.funcs.len() {
     if (mod.funcs[fi].receiver_type.len() == 0) {
@@ -5583,7 +5583,7 @@ function callgate_free_names(mod: parser.Module): string[] {
   return names;
 }
 
-function callgate_free_argc(mod: parser.Module): i32[] {
+function callgate_free_argc(mod: ast.Module): i32[] {
   let argc: i32[] = [];
   for fi in 0..mod.funcs.len() {
     if (mod.funcs[fi].receiver_type.len() == 0) {
@@ -5593,7 +5593,7 @@ function callgate_free_argc(mod: parser.Module): i32[] {
   return argc;
 }
 
-function callgate_run(mod: parser.Module, g: CallGate): util.Diag[] {
+function callgate_run(mod: ast.Module, g: CallGate): util.Diag[] {
   let errs: util.Diag[] = [];
   for fi in 0..mod.funcs.len() {
     let fd = mod.funcs[fi];
@@ -5610,7 +5610,7 @@ function callgate_run(mod: parser.Module, g: CallGate): util.Diag[] {
   return errs;
 }
 
-pub function check_call_arity(mod: parser.Module): util.Diag[] {
+pub function check_call_arity(mod: ast.Module): util.Diag[] {
   let names = callgate_free_names(mod);
   return callgate_run(mod, CallGate {
     names: names, names_ix: util.name_index(names), argc: callgate_free_argc(mod), known: [],
@@ -5618,7 +5618,7 @@ pub function check_call_arity(mod: parser.Module): util.Diag[] {
   });
 }
 
-pub function check_decl_names(mod: parser.Module): util.Diag[] {
+pub function check_decl_names(mod: ast.Module): util.Diag[] {
   let errs: util.Diag[] = [];
   for i in 0..mod.funcs.len() {
     if (mod.funcs[i].name.len() == 0 && mod.funcs[i].is_const) {
@@ -5669,7 +5669,7 @@ pub function check_decl_names(mod: parser.Module): util.Diag[] {
   return errs;
 }
 
-pub function parse_errors(mod: parser.Module): util.Diag[] {
+pub function parse_errors(mod: ast.Module): util.Diag[] {
   let errs = util.append_diags(parse_unknown_errors_module(mod), check_decl_names(mod));
   let ordered: util.Diag[] = [];
   for d in errs {
@@ -5694,7 +5694,7 @@ function insert_by_position(ds: util.Diag[], d: util.Diag): util.Diag[] {
   return out;
 }
 
-pub function refuse_parse_errors(mods: parser.Module[]): bool {
+pub function refuse_parse_errors(mods: ast.Module[]): bool {
   let errs: util.Diag[] = [];
   for m in mods {
     errs = util.append_diags(errs, parse_errors(m));
@@ -5712,16 +5712,16 @@ function malformed_type_decl_message(kw: string): string {
 
 // The parse errors of imported modules that are outside their functions. The
 // merged entry does not carry them.
-pub function imported_parse_errors(mods: parser.Module[]): util.Diag[] {
+pub function imported_parse_errors(mods: ast.Module[]): util.Diag[] {
   let errs: util.Diag[] = [];
   let none: ast.FuncDecl[] = [];
   for m in mods {
-    errs = util.append_diags(errs, parse_unknown_errors_module(parser.Module { ...m, funcs: none }));
+    errs = util.append_diags(errs, parse_unknown_errors_module(ast.Module { ...m, funcs: none }));
   }
   return errs;
 }
 
-pub function check_undefined_calls(mod: parser.Module): util.Diag[] {
+pub function check_undefined_calls(mod: ast.Module): util.Diag[] {
   let names = callgate_free_names(mod);
   return callgate_run(mod, CallGate {
     names: names, names_ix: util.name_index(names), argc: callgate_free_argc(mod),

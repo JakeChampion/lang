@@ -5,12 +5,12 @@ import "../parser";
 import "../util";
 import "std/test";
 
-function flatten_source(src: string): parser.Module {
+function flatten_source(src: string): ast.Module {
   let none: string[] = [];
   return flatten.flatten_qualified(parser.parse_module(lexer.tokenize(src)), none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none), util.name_index(none));
 }
 
-function mangle_source(src: string, prefix: string): parser.Module {
+function mangle_source(src: string, prefix: string): ast.Module {
   let none: string[] = [];
   return flatten.mangle_module(parser.parse_module(lexer.tokenize(src)), prefix, none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none), util.name_index(none));
 }
@@ -93,7 +93,7 @@ function test_qualified_names(): test.TestOutcome {
 }
 
 function test_field_access(): test.TestOutcome {
-  let mod2: parser.Module = flatten_source(
+  let mod2: ast.Module = flatten_source(
     "import \"./lexer\"; function g(): i32 { return p.x; }",
   );
   match (mod2.funcs[0].body[0]) {
@@ -305,10 +305,10 @@ function test_type_names(): test.TestOutcome {
 }
 
 function test_bundle(): test.TestOutcome {
-  let amod: parser.Module = parser.parse_module(lexer.tokenize(
+  let amod: ast.Module = parser.parse_module(lexer.tokenize(
     "pub function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return 0; }",
   ));
-  let emod: parser.Module = parser.parse_module(lexer.tokenize(
+  let emod: ast.Module = parser.parse_module(lexer.tokenize(
     "import \"./a\"; function main(): i32 { return a.add(2, 3); }",
   ));
   let loaded: flatten.LoadedModule[] = [];
@@ -359,13 +359,13 @@ function test_bundle(): test.TestOutcome {
 }
 
 function test_reexport(): test.TestOutcome {
-  let hmod: parser.Module = parser.parse_module(lexer.tokenize(
+  let hmod: ast.Module = parser.parse_module(lexer.tokenize(
     "pub function add5(n: i32): i32 { return n + 5; }",
   ));
-  let fmod: parser.Module = parser.parse_module(lexer.tokenize(
+  let fmod: ast.Module = parser.parse_module(lexer.tokenize(
     "pub use \"./helpers\".{add5};",
   ));
-  let rxmod: parser.Module = parser.parse_module(lexer.tokenize(
+  let rxmod: ast.Module = parser.parse_module(lexer.tokenize(
     "import \"./facade\"; function main(): i32 { return facade.add5(10); }",
   ));
   let rxloaded: flatten.LoadedModule[] = [];
@@ -430,10 +430,10 @@ function arm_kind(body: ast.Stmt[], at: i32): string {
 }
 
 function test_const_pattern(): test.TestOutcome {
-  let kmod: parser.Module = parser.parse_module(lexer.tokenize(
+  let kmod: ast.Module = parser.parse_module(lexer.tokenize(
     "pub const ONE: i32 = 1; pub enum Colour { Red, Green }",
   ));
-  let emod: parser.Module = parser.parse_module(lexer.tokenize(
+  let emod: ast.Module = parser.parse_module(lexer.tokenize(
     "import \"./k\"; function main(): i32 { match (2) { k.ONE => { return 1; }, k.Red => { return 2; }, k.ONE(x) => { return 3; }, _ => { return 0; } } }",
   ));
   let loaded: flatten.LoadedModule[] = [flatten.LoadedModule { name: "k", ident: "", mod: kmod }];

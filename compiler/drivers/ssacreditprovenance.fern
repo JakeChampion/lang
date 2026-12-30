@@ -7,6 +7,7 @@ import "../semlower";
 import "../physicalbody";
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../valueclass";
 
 function require(ok: bool, code: i32): void {
@@ -80,7 +81,7 @@ function frame(): void {
   same(m.bodies, [transformed]);
 }
 
-function check_prune(mod: parser.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[], indices: i32[]): semndprune.MappedResult {
+function check_prune(mod: ast.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[], indices: i32[]): semndprune.MappedResult {
   let mapped = semndprune.unused_adapter_mapped(mod, bodies, extra);
   let old = semndprune.unused_adapter(mod, bodies, extra);
   same(mapped.result.bodies, old.bodies);
@@ -112,7 +113,7 @@ function pruned(): void {
   check_prune(absent, bodies, extra, [0, 1, 2, 3, 4]);
   check_prune(absent, [], [], []);
   check_prune(mod, bodies, [], []);
-  let exported = parser.Module { ...mod, exports: [parser.ExportBinding { func_name: "ndarray__inner_kernel", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
+  let exported = ast.Module { ...mod, exports: [ast.ExportBinding { func_name: "ndarray__inner_kernel", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
   check_prune(exported, bodies, extra, [0, 1, 2, 3, 4]);
 }
 

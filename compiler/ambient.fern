@@ -47,7 +47,7 @@ function gated_calls(fd: ast.FuncDecl, wanted: util.NameIndex): string[] {
   return out;
 }
 
-function chain_of(mod: parser.Module, parent: i32[], at: i32): string[] {
+function chain_of(mod: ast.Module, parent: i32[], at: i32): string[] {
   let rev: string[] = [];
   let n = at;
   while (n >= 0) {
@@ -68,7 +68,7 @@ struct Reach { known: bool[], edges: i32[][], refs: treeshake.RefIndex }
 
 struct Found { out: Violation[], reach: Reach }
 
-function no_reach(mod: parser.Module): Reach {
+function no_reach(mod: ast.Module): Reach {
   let known: bool[] = [];
   let edges: i32[][] = [];
   while (known.len() < mod.funcs.len()) {
@@ -78,7 +78,7 @@ function no_reach(mod: parser.Module): Reach {
   return Reach { known: known, edges: edges, refs: treeshake.ref_index(mod.funcs) };
 }
 
-function with_edges(mod: parser.Module, cur: i32, own r: Reach): Reach {
+function with_edges(mod: ast.Module, cur: i32, own r: Reach): Reach {
   if (r.known[cur]) {
     return r;
   }
@@ -92,7 +92,7 @@ function with_edges(mod: parser.Module, cur: i32, own r: Reach): Reach {
   return Reach { ...r, known: r.known.with(cur, true), edges: r.edges.with(cur, out) };
 }
 
-function handler_violations(mod: parser.Module, hi: i32, bag: string, wanted: util.NameIndex, own out: Violation[], own reach: Reach): Found {
+function handler_violations(mod: ast.Module, hi: i32, bag: string, wanted: util.NameIndex, own out: Violation[], own reach: Reach): Found {
   let parent: i32[] = [];
   for pi in 0..mod.funcs.len() {
     parent = parent.append(-2);
@@ -220,7 +220,7 @@ function by_capability(vs: Violation[]): Violation[] {
   return out;
 }
 
-pub function enforce(mod: parser.Module): Violation[] {
+pub function enforce(mod: ast.Module): Violation[] {
   let gates = platforms.gated_builtins();
   let names: string[] = [];
   for gi in 0..gates.len() {

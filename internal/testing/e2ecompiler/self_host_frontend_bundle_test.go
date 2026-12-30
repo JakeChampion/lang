@@ -9,10 +9,10 @@ func TestSelfHostFrontendBundleX86_64(t *testing.T) {
 	gcc, runner, driverBin := buildModloadDriverX86(t)
 
 	entry := "import \"./lexer\";\n" +
-		"import \"./parser\";\n" +
+		"import \"./parser\"; import \"./ast\";\n" +
 		"function main(): i32 {\n" +
 		"    let toks: lexer.Token[] = lexer.tokenize(\"function f(): i32 { return 42; }\");\n" +
-		"    let mod: parser.Module = parser.parse_module(toks);\n" +
+		"    let mod: ast.Module = parser.parse_module(toks);\n" +
 		"    return mod.funcs.len();\n" +
 		"}\n"
 

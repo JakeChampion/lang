@@ -177,7 +177,7 @@ function report_rows(r: Rows, prefix: string): i32 {
   return 0;
 }
 
-function produced_at(built: semsource.Built, mod: parser.Module, i: i32): semsource.Produced {
+function produced_at(built: semsource.Built, mod: ast.Module, i: i32): semsource.Produced {
   if (i < mod.funcs.len()) {
     return built.decls[i];
   }
@@ -198,7 +198,7 @@ function plan_reusable(prev: Rows, changed: bool[], i: i32): bool {
 
 struct Planned { r: Rows, views: ssaunits.SchemaView[] }
 
-function rows_planned(mod: parser.Module, built: semsource.Built, prev: Rows, changed: bool[], lend: bool): Planned {
+function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, changed: bool[], lend: bool): Planned {
   let r = no_reuse();
   let keys: string[] = [];
   let funcs: ssasem.Func[] = [];
@@ -299,7 +299,7 @@ function with_lenders(views: ssaunits.SchemaView[], lenders: ssasem.Lenders): ss
 // The functions that may lend their result: only direct calls in the module
 // reach them (no dispatch, finalizer, function value, export or emitted
 // text), and their signature can lend (`ssaunits.may_lend`).
-function lend_open(mod: parser.Module, built: semsource.Built, keys: string[], funcs: ssasem.Func[], modes: passing.Mode[][], running: bool[], lend: bool): bool[] {
+function lend_open(mod: ast.Module, built: semsource.Built, keys: string[], funcs: ssasem.Func[], modes: passing.Mode[][], running: bool[], lend: bool): bool[] {
   let out = __alloc_bool(funcs.len());
   if (!lend || util.debug_flag("FERN_DEBUG_NO_LEND", "FERN_NO_LEND")) {
     return out;
@@ -325,7 +325,7 @@ function lend_open(mod: parser.Module, built: semsource.Built, keys: string[], f
   return out;
 }
 
-function running_bodies(mod: parser.Module, built: semsource.Built, keys: string[]): bool[] {
+function running_bodies(mod: ast.Module, built: semsource.Built, keys: string[]): bool[] {
   let lowered = built.builtins.names;
   let out: bool[] = [];
   for i in 0..keys.len() {
@@ -354,7 +354,7 @@ function base_plan(prev: Rows, changed: bool[], i: i32, p: semsource.Produced, v
   return produced_plan(p, view, dump);
 }
 
-function relowered(built: semsource.Built, mod: parser.Module, inferred: Planned, prev: Rows, changed: bool[]): bool[] {
+function relowered(built: semsource.Built, mod: ast.Module, inferred: Planned, prev: Rows, changed: bool[]): bool[] {
   let out: bool[] = [];
   let tables_agree = ssaunits.write_tables_agree(prev.writes, inferred.r.writes);
   for i in 0..inferred.r.plans.len() {
@@ -367,7 +367,7 @@ function relowered(built: semsource.Built, mod: parser.Module, inferred: Planned
   return out;
 }
 
-function rows_lowered(mod: parser.Module, structs: irtables.StructTab, a_built: semsource.Built, a: Planned, b_built: semsource.Built, b: Planned, take_b: bool[]): Rows {
+function rows_lowered(mod: ast.Module, structs: irtables.StructTab, a_built: semsource.Built, a: Planned, b_built: semsource.Built, b: Planned, take_b: bool[]): Rows {
   let r = b.r;
   let sw = ssaunits.reuse_switches();
   for i in 0..b.r.plans.len() {
@@ -496,7 +496,7 @@ function plans_ok(plans: ssaunits.Plan[]): bool[] {
   return out;
 }
 
-function inferred_rows(mod: parser.Module, built: semsource.Built, declared: Planned, structs: irtables.StructTab, lend: bool): Inference {
+function inferred_rows(mod: ast.Module, built: semsource.Built, declared: Planned, structs: irtables.StructTab, lend: bool): Inference {
   let resunk = semsource.with_lent_rereads(semsource.with_inferred_modes(built));
   let widened = resunk.built;
   let changed = semsource.changed_rows(built, widened);
@@ -521,7 +521,7 @@ function inferred_rows(mod: parser.Module, built: semsource.Built, declared: Pla
 
 // lend says the module is a whole program, so that a function may lend its
 // result (`ssaunits.lend_rows`).
-function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: semsource.BuildOpts, lend: bool): Inference {
+function produced_rows(mod: ast.Module, structs: irtables.StructTab, opts: semsource.BuildOpts, lend: bool): Inference {
   let built = with_dyn_drops(semsource.with_analyses(semsource.build_module_with(mod, opts)));
   util.arr_push_cliff_report("sem:built", 0);
   let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), packed_decls(structs, built));
@@ -724,7 +724,7 @@ function instance_bodies(built: semsource.Built, r: Rows, helpers: ssarc.Helpers
   return InstanceBodies { helpers: helpers, bodies: instances, origins: instance_origins, unspliced: unspliced };
 }
 
-pub function substitution(mod: parser.Module, structs: irtables.StructTab, opts: semsource.BuildOpts): ircore.Sub {
+pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: semsource.BuildOpts): ircore.Sub {
   let inf = produced_rows(mod, structs, opts, true);
   let built = inf.built;
   let r = inf.rows;
@@ -895,7 +895,7 @@ function contract_rows(cs: ssasem.Contracts, r: Rows): string[] {
   return out;
 }
 
-function array_storage_report(mod: parser.Module, built: semsource.Built, r: Rows, sink: semarrayreport.Sink): i32 {
+function array_storage_report(mod: ast.Module, built: semsource.Built, r: Rows, sink: semarrayreport.Sink): i32 {
   if (sink == semarrayreport.Off) {
     return 0;
   }
@@ -970,9 +970,9 @@ pub function runtime_lowering(src: string): physicalbody.Lowered {
   return runtime_module_lowering(parser.parse_module(lexer.tokenize(src)));
 }
 
-pub function runtime_module_lowering(source: parser.Module): physicalbody.Lowered {
+pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
   let parsed = returninfer.infer_ret_types_module(source);
-  let mod = parser.Module { ...parsed, structs: parser.inject_builtin_enums(unpositioned(parsed.structs)) };
+  let mod = ast.Module { ...parsed, structs: parser.inject_builtin_enums(unpositioned(parsed.structs)) };
   let diags = checker.build_runtime_gate_diags(mod);
   if (diags.len() > 0) {
     eprint(util.pos_str("(runtime)", rtmodule.paths(), diags[0].line, diags[0].col) + ": " + diags[0].code + ": " + diags[0].message);
@@ -1035,19 +1035,19 @@ function runtime_refused(name: string, why: string): physicalbody.Lowered {
   return physicalbody.empty();
 }
 
-function first_name(mod: parser.Module): string {
+function first_name(mod: ast.Module): string {
   if (mod.funcs.len() == 0) {
     return "(empty source)";
   }
   return mod.funcs[0].name;
 }
 
-pub function gated_module(mod: parser.Module): parser.Module {
+pub function gated_module(mod: ast.Module): ast.Module {
   return returninfer.infer_ret_types_module(mod);
 }
 
 // `annotated` is the typed module of the checker.
-pub function view_escape_diags(annotated: parser.Module): util.Diag[] {
+pub function view_escape_diags(annotated: ast.Module): util.Diag[] {
   let typed = astpasses.module_with_builtins_typed(annotated);
   let im = gated_module(ircore.lift_lambdas_typed(typed));
   return semsource.check_views(im);
@@ -1057,7 +1057,7 @@ pub function build_opts(debug_lines: bool, size: bool, whole: bool, array_report
   return semsource.BuildOpts { debug_lines: debug_lines, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes() };
 }
 
-pub function target_substitution(typed: parser.Module, target: string, opts: semsource.BuildOpts): ircore.Sub {
+pub function target_substitution(typed: ast.Module, target: string, opts: semsource.BuildOpts): ircore.Sub {
   if (is_wasm(target)) {
     return substitution_of(wasm_gated(typed), semsource.BuildOpts { ...opts, debug_lines: false, stack_phi_joins: true, shape_slot: true, pack_fields: false });
   }
@@ -1069,45 +1069,45 @@ function is_wasm(target: string): bool {
   return target.starts_with("wasm");
 }
 
-function wasm_gated(typed: parser.Module): parser.Module {
+function wasm_gated(typed: ast.Module): ast.Module {
   return lift.lift_lambdas_typed(ircore.scale_f64_maps_module(typed));
 }
 
-function substitution_of(im: parser.Module, opts: semsource.BuildOpts): ircore.Sub {
+function substitution_of(im: ast.Module, opts: semsource.BuildOpts): ircore.Sub {
   let stab = irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums);
   util.arr_push_cliff_report("sem:gated", 0);
   let sub = substitution(im, stab, opts);
   return ircore.Sub { ...sub, rt_lower: runtime_module_lowering };
 }
 
-pub struct Driven { full: parser.Module, sub: ircore.Sub }
+pub struct Driven { full: ast.Module, sub: ircore.Sub }
 
-pub function driven(mod: parser.Module, target: string): Driven {
+pub function driven(mod: ast.Module, target: string): Driven {
   return driven_annotated(checker.annotate_module(mod), target);
 }
 
-pub function driven_annotated(annotated: parser.Module, target: string): Driven {
+pub function driven_annotated(annotated: ast.Module, target: string): Driven {
   return driven_with(annotated, target, build_opts(false, false, false, semarrayreport.from_env()));
 }
 
 // The program that per-module units come from. A function that `main` does not
 // reach can use what the target does not have, so it is not in the program.
-pub function driven_units(merged: parser.Module, target: string): Driven {
+pub function driven_units(merged: ast.Module, target: string): Driven {
   let desc = platforms.for_target(target);
   let folded = constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa));
   return driven_annotated(treeshake.treeshake(checker.annotate_module(folded)), target);
 }
 
-pub function driven_shaken(annotated: parser.Module, target: string): Driven {
+pub function driven_shaken(annotated: ast.Module, target: string): Driven {
   return driven_with(annotated, target, build_opts(false, false, true, semarrayreport.from_env()));
 }
 
-function driven_with(annotated: parser.Module, target: string, opts: semsource.BuildOpts): Driven {
+function driven_with(annotated: ast.Module, target: string, opts: semsource.BuildOpts): Driven {
   let typed = checked_typed(annotated, target);
   return Driven { full: viewerase.erase_view_module(typed), sub: ircore.Sub { ...target_substitution(typed, target, opts), checked: true } };
 }
 
-function checked_typed(annotated: parser.Module, target: string): parser.Module {
+function checked_typed(annotated: ast.Module, target: string): ast.Module {
   let t = typed_for(annotated, target);
   if (t.errs.len() > 0) {
     eprint(util.format_diags(t.errs));
@@ -1116,9 +1116,9 @@ function checked_typed(annotated: parser.Module, target: string): parser.Module 
   return t.mod;
 }
 
-struct Typed { mod: parser.Module, errs: util.Diag[] }
+struct Typed { mod: ast.Module, errs: util.Diag[] }
 
-function typed_for(annotated: parser.Module, target: string): Typed {
+function typed_for(annotated: ast.Module, target: string): Typed {
   let desc = platforms.for_target(target);
   let folded = constfold.fold_target_name(annotated, desc.environment, desc.isa);
   let typed = astpasses.module_with_builtins_typed(folded);
@@ -1129,11 +1129,11 @@ pub struct Verdict { ok: bool, errors: util.Diag[], rows: VerdictRow[] }
 
 pub struct VerdictRow { name: string, state: string, why: string }
 
-pub function verdict(mod: parser.Module, target: string): Verdict {
+pub function verdict(mod: ast.Module, target: string): Verdict {
   return verdict_annotated(checker.annotate_module(mod), target);
 }
 
-pub function verdict_ok(mod: parser.Module, target: string): bool {
+pub function verdict_ok(mod: ast.Module, target: string): bool {
   let t = typed_for(checker.annotate_module(mod), target);
   if (t.errs.len() > 0) {
     return false;
@@ -1148,14 +1148,14 @@ pub function verdict_ok(mod: parser.Module, target: string): bool {
   return true;
 }
 
-function verdict_module(mod: parser.Module, target: string): parser.Module {
+function verdict_module(mod: ast.Module, target: string): ast.Module {
   if (is_wasm(target)) {
     return wasm_gated(mod);
   }
   return gated_module(ircore.lift_lambdas_typed(mod));
 }
 
-pub function verdict_annotated(annotated: parser.Module, target: string): Verdict {
+pub function verdict_annotated(annotated: ast.Module, target: string): Verdict {
   let t = typed_for(annotated, target);
   if (t.errs.len() > 0) {
     return Verdict { ok: false, errors: t.errs, rows: [] };
@@ -1174,7 +1174,7 @@ pub function verdict_annotated(annotated: parser.Module, target: string): Verdic
   return Verdict { ok: ok, errors: [], rows: rows };
 }
 
-function verdict_row(im: parser.Module, inf: Inference, i: i32): VerdictRow {
+function verdict_row(im: ast.Module, inf: Inference, i: i32): VerdictRow {
   let name = inf.rows.n1[i];
   if (i < im.funcs.len()) {
     name = parser.decl_key(im.funcs[i]);

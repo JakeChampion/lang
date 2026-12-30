@@ -186,7 +186,7 @@ function selected_parameter(arm: bool, prelude: string, parameter: string): void
 
 function selected_dotted(g: ircore.Gated, arm: bool): void {
   let fd = ast.FuncDecl { ...g.im.funcs[0], receiver_type: "Token" };
-  let renamed = ircore.Gated { ...g, im: parser.Module { ...g.im, funcs: g.im.funcs.with(0, fd) } };
+  let renamed = ircore.Gated { ...g, im: ast.Module { ...g.im, funcs: g.im.funcs.with(0, fd) } };
   for aligned in [false, true] {
     for fused in [false, true] {
       for inverted in [false, true] {

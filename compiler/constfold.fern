@@ -214,20 +214,20 @@ function fold_block(body: ast.Stmt[]): ast.Stmt[] {
   return astwalk.map_stmts(body, fold_node);
 }
 
-pub function fold_module(mod: parser.Module): parser.Module {
+pub function fold_module(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(ast.FuncDecl { ...mod.funcs[i], body: fold_block(mod.funcs[i].body) });
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
-pub function prune_literal_branches(mod: parser.Module): parser.Module {
+pub function prune_literal_branches(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: prune_block(fd.body) });
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 function prune_block(body: ast.Stmt[]): ast.Stmt[] {
@@ -311,7 +311,7 @@ const PTR_WIDTH_BUILTIN: string = "__ptr_width";
 
 struct TargetAcc { env: string, arch: string }
 
-pub function fold_target_name(mod: parser.Module, env: string, arch: string): parser.Module {
+pub function fold_target_name(mod: ast.Module, env: string, arch: string): ast.Module {
   if (env.len() == 0) {
     return mod;
   }
@@ -327,7 +327,7 @@ pub function fold_target_name(mod: parser.Module, env: string, arch: string): pa
     acc = a2;
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 // The bytes of a word on the ISA `arch`.
@@ -378,12 +378,12 @@ function to_expr(e: ast.Expr, a: TargetAcc): (ast.Expr, TargetAcc, bool) {
   }
 }
 
-pub function elide_asserts(mod: parser.Module): parser.Module {
+pub function elide_asserts(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(ast.FuncDecl { ...mod.funcs[i], body: astwalk.splice_stmts_with_lambda(mod.funcs[i].body, drop_assert, elided_lambda_captures) });
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 function elided_lambda_captures(lm: ast.ExprLambda): ast.ExprLambda {
