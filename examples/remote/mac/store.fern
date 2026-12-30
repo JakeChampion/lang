@@ -12,7 +12,7 @@ const HOST_KEY: string = "host-key";
 const CLIENT_KEYS: string = "client-keys";
 
 function put(service: string, account: string, bytes: [u8]): Result[(), keychain.KeychainError] {
-  let pages = match (secret.new(bytes.len())) {
+  let pages = match secret.new(bytes.len()) {
     Ok(p) => p,
     Err(e) => {
       return Err(keychain.Pages(e));
@@ -26,10 +26,10 @@ function put(service: string, account: string, bytes: [u8]): Result[(), keychain
 
 // The bytes of an item, or empty when the Keychain has no such item.
 function get(service: string, account: string): Result[u8[], keychain.KeychainError] {
-  let pages = match (keychain.load(service, account)) {
+  let pages = match keychain.load(service, account) {
     Ok(p) => p,
     Err(e) => {
-      return match (e) {
+      return match e {
         keychain.NotFound => Ok([]),
         _ => Err(e),
       };
@@ -37,7 +37,7 @@ function get(service: string, account: string): Result[u8[], keychain.KeychainEr
   };
   let bytes = pages.read(0, pages.len());
   pages.wipe();
-  return match (bytes) {
+  return match bytes {
     Ok(b) => Ok(b),
     Err(e) => Err(keychain.Pages(e)),
   };
@@ -47,7 +47,7 @@ function get(service: string, account: string): Result[u8[], keychain.KeychainEr
 // from the random source of the system and keeps it.
 pub function host_key(service: string): Result[u8[], keychain.KeychainError] {
   let kept = get(service, HOST_KEY)?;
-  if (kept.len() == session.KEY_LEN) {
+  if kept.len() == session.KEY_LEN {
     return Ok(kept);
   }
   let made = rand.bytes(session.KEY_LEN);

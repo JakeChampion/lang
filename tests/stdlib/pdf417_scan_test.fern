@@ -55,10 +55,10 @@ function covered(code: pdf417.Code, t: vision.Transform, x: i32, y: i32): i32 {
     let (u, v) = t.map(x as f64 + ((k % 2) as f64 + 0.5) / 2.0, y as f64 + ((k / 2) as f64 + 0.5) / 2.0);
     // A pixel is smaller than a module. When one part is more than a module
     // from the symbol, no part is in the symbol.
-    if (u < -1.0 || v < -1.0 || u > (code.width + 1) as f64 || v > (code.rows + 1) as f64) {
+    if u < -1.0 || v < -1.0 || u > (code.width + 1) as f64 || v > (code.rows + 1) as f64 {
       return 0;
     }
-    if (u >= 0.0 && v >= 0.0 && code.dark(u as i32, v as i32)) {
+    if u >= 0.0 && v >= 0.0 && code.dark(u as i32, v as i32) {
       count += 1;
     }
   }
@@ -79,7 +79,7 @@ function draw(c: vision.Gray, code: pdf417.Code, corners: (f64, f64)[], light: i
   for y in top..bottom {
     for x in left..right {
       let count = covered(code, to_modules, x, y);
-      if (count > 0) {
+      if count > 0 {
         pixels = pixels.with(y * c.width + x, (light - (light - dark) * count / 4) as u8);
       }
     }
@@ -216,14 +216,14 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // at `corners`. A corner is accurate to 2 modules of `scale` pixels.
 function reads(what: string, c: vision.Gray, text: string, code: pdf417.Code, corners: (f64, f64)[], scale: f64): test.TestOutcome {
   let found = scan.symbols(c);
-  if (texts(found) != text) {
+  if texts(found) != text {
     return test.fail(f"{what}: got {found.len()} symbols: {texts(found)}");
   }
   let r = found[0].reading;
-  if (r.rows != code.rows || r.cols != code.cols || r.level != code.level) {
+  if r.rows != code.rows || r.cols != code.cols || r.level != code.level {
     return test.fail(f"{what}: got {r.cols} columns, {r.rows} rows and the level {r.level}");
   }
-  if (corner_error(found[0], corners) > (scale * 20.0) as i32) {
+  if corner_error(found[0], corners) > (scale * 20.0) as i32 {
     return test.fail(f"{what}: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
   }
   return test.pass();
@@ -279,7 +279,7 @@ function test_rotations(): test.TestOutcome {
   let wide = code_of(TEXT, 6, 2);
   for k in 0..24 {
     let degrees = k as f64 * 15.0;
-    if (k % 2 == 0) {
+    if k % 2 == 0 {
       out = out.append(shown("tall", TEXT, tall, 3.0, degrees, 0.0));
     } else {
       out = out.append(shown("wide", TEXT, wide, 2.0, degrees + 7.0, 0.0));
@@ -293,7 +293,7 @@ function test_rotations(): test.TestOutcome {
 function test_shapes(): test.TestOutcome {
   let out: test.TestOutcome[] = [];
   for (cols, level, lines, degrees) in [(1, 0, 0, 0.0), (1, 2, 0, 97.0), (2, 1, 0, 180.0), (3, 3, 0, 263.0), (8, 2, 0, 0.0), (12, 4, 4, 97.0), (14, 5, 12, 3.0), (30, 2, 4, 0.0), (30, 6, 4, 90.0), (20, 7, 4, 187.0), (17, 8, 6, 270.0)] {
-    let text = if (lines == 0) { TEXT } else { large(lines) };
+    let text = if lines == 0 { TEXT } else { large(lines) };
     let code = code_of(text, cols, level);
     out = out.append(shown(f"{cols} columns by {code.rows} rows", text, code, 2.0, degrees, 0.0));
   }
@@ -363,7 +363,7 @@ function test_three_symbols(): test.TestOutcome {
   let got: string[] = [];
   for text in texts_of {
     for s in found {
-      if (utf8.from_bytes_lossy(s.reading.bytes()) == text) {
+      if utf8.from_bytes_lossy(s.reading.bytes()) == text {
         got = got.append(text);
       }
     }
@@ -446,7 +446,7 @@ function test_erasures(): test.TestOutcome {
   // 34 modules from the left side.
   let marked = filled(c, left + 68 * 3, top + 2 * 9, left + 102 * 3, top + 4 * 9, 235);
   let found = scan.symbols(marked);
-  let seen = if (found.len() == 1) { f"{found[0].reading.corrected} {found[0].reading.spare}" } else { "" };
+  let seen = if found.len() == 1 { f"{found[0].reading.corrected} {found[0].reading.spare}" } else { "" };
   return all_of([reads("a mark on 4 codewords", marked, TEXT, code, corners, 3.0), test.assert_eq(seen, "6 2")]);
 }
 
@@ -460,7 +460,7 @@ function test_scratch(): test.TestOutcome {
     let (left, top, right, bottom) = span(corners, c.width, c.height);
     let x = (left + right) / 2;
     let y = (top + bottom) / 2;
-    let cut = if (degrees == 90.0) { filled(c, x - 2, top - 9, x + 2, bottom + 9, 235) } else { filled(c, left - 9, y - 2, right + 9, y + 2, 235) };
+    let cut = if degrees == 90.0 { filled(c, x - 2, top - 9, x + 2, bottom + 9, 235) } else { filled(c, left - 9, y - 2, right + 9, y + 2, 235) };
     out = out.append(reads(f"scratch at {degrees} degrees", cut, TEXT, code, corners, 3.0));
   }
   return all_of(out);
@@ -510,7 +510,7 @@ function test_bytes(): test.TestOutcome {
   };
   let (width, height, corners) = fitted(code.width as f64 * 2.0, code.rows as f64 * 6.0, 23.0, 0.03, 32.0);
   let found = scan.symbols(draw(canvas(width, height, 235), code, corners, 235, 30));
-  if (found.len() != 1) {
+  if found.len() != 1 {
     return test.fail(f"got {found.len()} symbols");
   }
   let r = found[0].reading;
@@ -552,7 +552,7 @@ function test_no_symbol(): test.TestOutcome {
   for y in 0..60 {
     for x in 0..80 {
       state = state * 48271i64 % 2147483647i64;
-      if (state % 2i64 == 0i64) {
+      if state % 2i64 == 0i64 {
         squares = filled(squares, x * 4, y * 4, x * 4 + 4, y * 4 + 4, 30);
       }
     }
@@ -580,7 +580,7 @@ function test_patterns_only(): test.TestOutcome {
 // The columns from `from` to before `to` of the modules of `code`, with
 // one more dark column when `bar` is true.
 function part(code: pdf417.Code, from: i32, to: i32, bar: bool): pdf417.Code {
-  let width = to - from + (if (bar) { 1 } else { 0 });
+  let width = to - from + (if bar { 1 } else { 0 });
   let modules = __alloc_bool(code.rows * width);
   for y in 0..code.rows {
     for x in 0..width {
@@ -609,7 +609,7 @@ function columns(corners: (f64, f64)[], width: i32, from: i32, to: i32): (f64, f
 // pixels for each module, and the corners of the full symbol.
 function cut(code: pdf417.Code, from: i32, to: i32, bar: bool, degrees: f64, mirror: bool): (vision.Gray, (f64, f64)[]) {
   let (width, height, p) = fitted(code.width as f64 * 3.0, code.rows as f64 * 9.0, degrees, 0.0, 44.0);
-  let corners = if (mirror) { [p[1], p[0], p[3], p[2]] } else { p };
+  let corners = if mirror { [p[1], p[0], p[3], p[2]] } else { p };
   let shown = part(code, from, to, bar);
   return (draw(canvas(width, height, 235), shown, columns(corners, code.width, from, from + shown.width), 235, 30), corners);
 }
@@ -680,7 +680,7 @@ function test_symbol_in_squares(): test.TestOutcome {
   for y in 0..100 {
     for x in 0..160 {
       state = state * 48271i64 % 2147483647i64;
-      if (state % 2i64 == 0i64) {
+      if state % 2i64 == 0i64 {
         c = filled(c, x * 4, y * 4, x * 4 + 4, y * 4 + 4, 30);
       }
     }

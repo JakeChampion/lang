@@ -118,7 +118,7 @@ function limits(): test.TestOutcome {
   }
   let tight = alac.Limits { ...defaults, audio: pcm.Limits { max_samples: 32, max_input_bytes: input.len() }, max_tracks: 1, max_packets: 1, max_descriptions: 1, max_edits: 0 };
   if let Ok(audio) = alac.decode_track(input, index, 0, tight) {
-    if (audio.frames != 19i64) {
+    if audio.frames != 19i64 {
       return test.fail("exact budget extent");
     }
   } else {
@@ -145,7 +145,7 @@ function layouts(): test.TestOutcome {
   let Ok(decoded) = alac.decode(valid, alac.default_limits()) else {
     return test.fail("explicit Core Audio layout");
   };
-  if (decoded.channel_mask != 4u32 || decoded.frames != 19i64) {
+  if decoded.channel_mask != 4u32 || decoded.frames != 19i64 {
     return test.fail("explicit layout metadata");
   }
   let duplicate = inserted(valid, where.entry.end, chan, where.parents);
@@ -163,7 +163,7 @@ function layouts(): test.TestOutcome {
     rebuilt = field(rebuilt, parent.start, 4, (parent.end - parent.start + 8) as u64);
   }
   if let Ok(audio) = alac.decode(rebuilt, alac.default_limits()) {
-    if (audio.frames != 19i64 || audio.samples[0] != decoded.samples[0]) {
+    if audio.frames != 19i64 || audio.samples[0] != decoded.samples[0] {
       return test.fail("wave configuration PCM");
     }
   } else {
@@ -227,7 +227,7 @@ function edit_spans(): test.TestOutcome {
   let Ok(audio) = alac.decode(changed, alac.default_limits()) else {
     return test.fail("empty and repeated edits");
   };
-  if (audio.frames != 20i64 || audio.samples.len() != 20) {
+  if audio.frames != 20i64 || audio.samples.len() != 20 {
     return test.fail("edit extent");
   }
   let limits = alac.default_limits();
@@ -243,17 +243,17 @@ function edit_spans(): test.TestOutcome {
     };
     seek = next;
     for j in 0..4 {
-      if (range[j] != audio.samples[start + j]) {
+      if range[j] != audio.samples[start + j] {
         return test.fail("seek across edit");
       }
     }
-    if (range[4] != 9) {
+    if range[4] != 9 {
       return test.fail("overwrote output suffix");
     }
   }
   for i in 0..20 {
-    let sample = if (i >= 3 && i < 10) { ref.word(expected, (i + 2) * 4) } else if (i >= 12 && i < 16) { ref.word(expected, (i - 11) * 4) } else { 0 };
-    if (audio.samples[i] != sample) {
+    let sample = if i >= 3 && i < 10 { ref.word(expected, (i + 2) * 4) } else if i >= 12 && i < 16 { ref.word(expected, (i - 11) * 4) } else { 0 };
+    if audio.samples[i] != sample {
       return test.fail("edited integer PCM");
     }
   }

@@ -1,8 +1,8 @@
 function __fern_lsetxattr_bytes_u8(path: string, name: string, value: i32[]): Result[(), IoError] {
-  if (__count_byte(name, 0) > 0) {
+  if __count_byte(name, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(name, name.len())));
   }
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }
   let vlen = value.len();
@@ -10,7 +10,7 @@ function __fern_lsetxattr_bytes_u8(path: string, name: string, value: i32[]): Re
   let nlen = name.len();
   let namez = __raw_alloc(nlen + 1);
   let j = 0;
-  while (j < nlen) {
+  while j < nlen {
     __raw_store8(namez, j, name[j] as i32);
     j += 1;
   }
@@ -18,7 +18,7 @@ function __fern_lsetxattr_bytes_u8(path: string, name: string, value: i32[]): Re
   let plen = path.len();
   let pathz = __raw_alloc(plen + 1);
   let i = 0;
-  while (i < plen) {
+  while i < plen {
     __raw_store8(pathz, i, path[i] as i32);
     i += 1;
   }
@@ -26,7 +26,7 @@ function __fern_lsetxattr_bytes_u8(path: string, name: string, value: i32[]): Re
   let rc = __syscall5(189, pathz as i64, namez as i64, vp as i64, vlen as i64, 0) as i32;
   let namez_own = __raw_string(namez, nlen + 1);
   let pathz_own = __raw_string(pathz, plen + 1);
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
   return Ok(());

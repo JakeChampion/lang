@@ -33,7 +33,7 @@ struct Found { diags: util.Diag[], calls: string[] }
 pub function marks(mod: ast.Module): ast.FuncMark[] {
   let out: ast.FuncMark[] = [];
   for m in mod.marks {
-    if (m.attr == "norc" || m.attr == "interrupt" || m.attr == "early" || m.attr == "secondary") {
+    if m.attr == "norc" || m.attr == "interrupt" || m.attr == "early" || m.attr == "secondary" {
       out = out.append(m);
     }
   }
@@ -55,19 +55,19 @@ function x86_exceptions(): string[] {
 // number from 32 to 255 for an external interrupt. -1 for any other slot.
 pub function x86_vector(slot: string): i32 {
   let v = util.index_of_str(x86_exceptions(), slot);
-  if (slot.len() > 0 && v >= 0) {
+  if slot.len() > 0 && v >= 0 {
     return v;
   }
-  if (slot.len() == 0 || slot.len() > 3 || slot[0] == b'0') {
+  if slot.len() == 0 || slot.len() > 3 || slot[0] == b'0' {
     return -1;
   }
   for i in 0..slot.len() {
-    if (slot[i] < b'0' || slot[i] > b'9') {
+    if slot[i] < b'0' || slot[i] > b'9' {
       return -1;
     }
   }
   let n = util.digits_to_i32(slot);
-  if (n < 32 || n > 255) {
+  if n < 32 || n > 255 {
     return -1;
   }
   return n;
@@ -80,7 +80,7 @@ pub function x86_error_code(vector: i32): bool {
 }
 
 function slot_of(target: string, slot: string): bool {
-  if (target == "arm64-kernel") {
+  if target == "arm64-kernel" {
     return util.has_str(arm64_slots(), slot);
   }
   return x86_vector(slot) >= 0;
@@ -98,9 +98,9 @@ pub function interrupt_diags(mod: ast.Module): util.Diag[] {
   for m in parser.marked(mod, "interrupt") {
     let module = util.mangled_module(m.func_name);
     let what = handler_text(m);
-    if (!util.has_str(arm64_slots(), m.arg) && x86_vector(m.arg) < 0) {
+    if !util.has_str(arm64_slots(), m.arg) && x86_vector(m.arg) < 0 {
       out = out.append(util.violation_diag("E103", what + "names the slot \"" + m.arg + "\", which is no slot of an arm64 vector table or an x86-64 IDT", module, m.line, m.col));
-    } else if (util.has_str(seen, m.arg)) {
+    } else if util.has_str(seen, m.arg) {
       out = out.append(util.violation_diag("E103", what + "takes the slot \"" + m.arg + "\", which another handler already takes", module, m.line, m.col));
     }
     seen = seen.append(m.arg);
@@ -116,9 +116,9 @@ pub function interrupt_target_diags(mod: ast.Module, target: string): util.Diag[
   let kernel = target == "arm64-kernel" || target == "x86-64-kernel";
   for m in parser.marked(mod, "interrupt") {
     let module = util.mangled_module(m.func_name);
-    if (!kernel) {
+    if !kernel {
       out = out.append(util.violation_diag("E103", handler_text(m) + "needs a vector table, and only -target arm64-kernel and -target x86-64-kernel have one", module, m.line, m.col));
-    } else if (!slot_of(target, m.arg)) {
+    } else if !slot_of(target, m.arg) {
       out = out.append(util.violation_diag("E103", handler_text(m) + "takes the slot \"" + m.arg + "\", which -target " + target + " does not have", module, m.line, m.col));
     }
   }
@@ -133,13 +133,13 @@ pub function early_diags(mod: ast.Module): util.Diag[] {
   for m in parser.marked(mod, "early") {
     let module = util.mangled_module(m.func_name);
     let what = early_text(m);
-    if (first.len() > 0) {
+    if first.len() > 0 {
       out = out.append(util.violation_diag("E104", what + "is a second hook: \"" + first + "\" is the first, and the reset entry calls one", module, m.line, m.col));
     } else {
       first = util.mangled_name(m.func_name);
     }
     for fd in mod.funcs {
-      if (marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "()")) {
+      if marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "()") {
         out = out.append(util.violation_diag("E104", what + "must take no parameters and return ()", module, m.line, m.col));
       }
     }
@@ -150,7 +150,7 @@ pub function early_diags(mod: ast.Module): util.Diag[] {
 // E104: only a kernel target has a reset entry to call the hook.
 pub function early_target_diags(mod: ast.Module, target: string): util.Diag[] {
   let out: util.Diag[] = [];
-  if (target == "arm64-kernel" || target == "x86-64-kernel") {
+  if target == "arm64-kernel" || target == "x86-64-kernel" {
     return out;
   }
   for m in parser.marked(mod, "early") {
@@ -167,13 +167,13 @@ pub function secondary_diags(mod: ast.Module): util.Diag[] {
   for m in parser.marked(mod, "secondary") {
     let module = util.mangled_module(m.func_name);
     let what = secondary_text(m);
-    if (first.len() > 0) {
+    if first.len() > 0 {
       out = out.append(util.violation_diag("E105", what + "is a second entry: \"" + first + "\" is the first, and the secondary entry calls one", module, m.line, m.col));
     } else {
       first = util.mangled_name(m.func_name);
     }
     for fd in mod.funcs {
-      if (marks_function(fd, m) && (fd.params.len() != 1 || fd.params[0].type_name != "usize" || fd.ret_type != "()")) {
+      if marks_function(fd, m) && (fd.params.len() != 1 || fd.params[0].type_name != "usize" || fd.ret_type != "()") {
         out = out.append(util.violation_diag("E105", what + "must take one usize, the context id, and return ()", module, m.line, m.col));
       }
     }
@@ -184,7 +184,7 @@ pub function secondary_diags(mod: ast.Module): util.Diag[] {
 // E105: only -target arm64-kernel starts a second core.
 pub function secondary_target_diags(mod: ast.Module, target: string): util.Diag[] {
   let out: util.Diag[] = [];
-  if (target == "arm64-kernel") {
+  if target == "arm64-kernel" {
     return out;
   }
   for m in parser.marked(mod, "secondary") {
@@ -215,7 +215,7 @@ pub function marked(mod: ast.Module, fd: ast.FuncDecl): bool {
 
 function marked_by(rule: ast.FuncMark[], fd: ast.FuncDecl): bool {
   for m in rule {
-    if (marks_function(fd, m)) {
+    if marks_function(fd, m) {
       return true;
     }
   }
@@ -225,7 +225,7 @@ function marked_by(rule: ast.FuncMark[], fd: ast.FuncDecl): bool {
 function interrupt_shape(mod: ast.Module, m: ast.FuncMark, what: string, module: string): util.Diag[] {
   let out: util.Diag[] = [];
   for fd in mod.funcs {
-    if (marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "()")) {
+    if marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "()") {
       out = out.append(util.violation_diag("E103", what + "must take no parameters and return ()", module, m.line, m.col));
     }
   }
@@ -237,7 +237,7 @@ const MAX_RESULTS: i32 = 4;
 
 // `ty` is a tuple of two to four scalars.
 pub function scalar_tuple(ty: string): bool {
-  if (!ty.starts_with("(") || !ty.ends_with(")")) {
+  if !ty.starts_with("(") || !ty.ends_with(")") {
     return false;
   }
   let parts = ty.remove_prefix("(").remove_suffix(")").split(", ");
@@ -276,7 +276,7 @@ pub function read(mod: ast.Module): bool[] {
 pub function diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   let rule = marks(mod);
-  if (rule.len() == 0) {
+  if rule.len() == 0 {
     return out;
   }
   let callable = intrinsics();
@@ -284,12 +284,12 @@ pub function diags(mod: ast.Module): util.Diag[] {
     callable = callable.append(m.func_name);
   }
   for fd in mod.funcs {
-    if (direct_c_import(fd)) {
+    if direct_c_import(fd) {
       callable = callable.append(fd.name);
     }
   }
   for m in mod.marks {
-    if (m.attr == DIRECT_C_IMPORT) {
+    if m.attr == DIRECT_C_IMPORT {
       callable = callable.append(m.func_name);
     }
   }
@@ -300,7 +300,7 @@ pub function diags(mod: ast.Module): util.Diag[] {
   let bodies: Body[] = [];
   for m in rule {
     for fd in mod.funcs {
-      if (marks_function(fd, m)) {
+      if marks_function(fd, m) {
         let found = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, methods: methods, tuples: tuples, layouts: layouts, tables: tables, in_value: false }, m, Found { diags: out, calls: [] });
         out = found.diags;
         bodies = bodies.append(Body { mark: m, key: function_key(fd), calls: found.calls });
@@ -312,13 +312,13 @@ pub function diags(mod: ast.Module): util.Diag[] {
 
 // The key of `fd` in the calls that a body makes.
 function function_key(fd: ast.FuncDecl): string {
-  return if (fd.receiver_name.len() > 0) { method_key(fd.receiver_type, util.mangled_name(fd.name)) } else { fd.name };
+  return if fd.receiver_name.len() > 0 { method_key(fd.receiver_type, util.mangled_name(fd.name)) } else { fd.name };
 }
 
 function tuple_functions(mod: ast.Module, rule: ast.FuncMark[]): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
-    if (scalar_tuple(fd.ret_type) && marked_by(rule, fd)) {
+    if scalar_tuple(fd.ret_type) && marked_by(rule, fd) {
       out = out.append(function_key(fd));
     }
   }
@@ -332,7 +332,7 @@ struct Body { mark: ast.FuncMark, key: string, calls: string[] }
 function reached(bodies: Body[], from: i32): i32[] {
   let out = called_places(bodies, from, []);
   for read in 0..bodies.len() {
-    if (read < out.len()) {
+    if read < out.len() {
       out = called_places(bodies, out[read], out);
     }
   }
@@ -341,7 +341,7 @@ function reached(bodies: Body[], from: i32): i32[] {
 
 function called_places(bodies: Body[], from: i32, own out: i32[]): own i32[] {
   for k in 0..bodies.len() {
-    if (util.has_str(bodies[from].calls, bodies[k].key) && !out.contains(k)) {
+    if util.has_str(bodies[from].calls, bodies[k].key) && !out.contains(k) {
       out = out.append(k);
     }
   }
@@ -354,16 +354,16 @@ function called_places(bodies: Body[], from: i32, own out: i32[]): own i32[] {
 function recursion_diags(bodies: Body[], own out: util.Diag[]): util.Diag[] {
   for k in 0..bodies.len() {
     let m = bodies[k].mark;
-    if (m.attr != "interrupt") {
+    if m.attr != "interrupt" {
       continue;
     }
     let first = -1;
     for v in reached(bodies, k).append(k) {
-      if (reached(bodies, v).contains(v) && (first < 0 || earlier(bodies[v].mark, bodies[first].mark))) {
+      if reached(bodies, v).contains(v) && (first < 0 || earlier(bodies[v].mark, bodies[first].mark)) {
         first = v;
       }
     }
-    if (first >= 0) {
+    if first >= 0 {
       out = out.append(util.violation_diag("E103", handler_text(m) + "reaches \"" + util.mangled_name(bodies[first].mark.func_name) + "\", which can call itself again before it returns, so the handler has no bound for its stack", util.mangled_module(m.func_name), m.line, m.col));
     }
   }
@@ -394,9 +394,9 @@ function scalar_methods(mod: ast.Module, rule: ast.FuncMark[]): string[] {
   let with_mark: string[] = [];
   let no_mark: string[] = [];
   for fd in mod.funcs {
-    if (fd.receiver_name.len() > 0 && scalar(fd.receiver_type)) {
+    if fd.receiver_name.len() > 0 && scalar(fd.receiver_type) {
       let key = method_key(fd.receiver_type, util.mangled_name(fd.name));
-      if (marked_by(rule, fd)) {
+      if marked_by(rule, fd) {
         with_mark = with_mark.append(key);
       } else {
         no_mark = no_mark.append(key);
@@ -414,11 +414,11 @@ pub const DIRECT_C_IMPORT: string = "direct_c_import";
 // returns a scalar or nothing, and is not variadic. Its call moves registers only: it makes no
 // argument block, so it touches no heap.
 pub function direct_c_import(fd: ast.FuncDecl): bool {
-  if (!parser.is_c_library(fd.import_iface) || fd.params.len() > 6 || fd.import_form.fixed >= 0) {
+  if !parser.is_c_library(fd.import_iface) || fd.params.len() > 6 || fd.import_form.fixed >= 0 {
     return false;
   }
   for p in fd.params {
-    if (!scalar(p.type_name) || p.type_name == "f32" || p.type_name == "f64") {
+    if !scalar(p.type_name) || p.type_name == "f32" || p.type_name == "f64" {
       return false;
     }
   }
@@ -432,15 +432,15 @@ function bad(cx: Ctx, what: string, line: i32, col: i32, own out: Found): own Fo
 function check_function(fd: ast.FuncDecl, cx: Ctx, m: ast.FuncMark, own out: Found): own Found {
   // The parser erases a type parameter that binds nothing, so the written
   // list tells that the function is generic.
-  if (fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !scalar(fd.receiver_type)) {
+  if fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !scalar(fd.receiver_type) {
     return bad(cx, "must be a plain function or a method of a scalar, and not generic", m.line, m.col, out);
   }
   for p in fd.params {
-    if (!scalar(p.type_name)) {
+    if !scalar(p.type_name) {
       out = bad(cx, "takes \"" + p.name + "\" of type " + p.type_name + ", which is not a scalar", p.line, p.col, out);
     }
   }
-  if (fd.ret_type != "()" && !scalar(fd.ret_type) && !scalar_tuple(fd.ret_type)) {
+  if fd.ret_type != "()" && !scalar(fd.ret_type) && !scalar_tuple(fd.ret_type) {
     out = bad(cx, "returns " + fd.ret_type + ", which is not a scalar or a tuple of two to four scalars", m.line, m.col, out);
   }
   return check_block(fd.body, cx, out);
@@ -454,18 +454,18 @@ function check_block(body: ast.Stmt[], cx: Ctx, own out: Found): own Found {
 }
 
 function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
-  match (s) {
+  match s {
     ast.StmtVar(v) => {
-      if (ast.destructures(v) && v.destr.at.len() == 0) {
+      if ast.destructures(v) && v.destr.at.len() == 0 {
         return check_results(v.init, cx, out);
       }
-      if (!ast.destructures(v) && v.type_name.len() > 0 && !scalar(v.type_name)) {
+      if !ast.destructures(v) && v.type_name.len() > 0 && !scalar(v.type_name) {
         out = bad(cx, "declares \"" + v.name + "\" of type " + v.type_name + ", which is not a scalar", v.line, v.col, out);
       }
       return check_expr(v.init, cx, out);
     },
     ast.StmtAssign(a) => {
-      if (a.target.contains(".") || a.target.contains("[")) {
+      if a.target.contains(".") || a.target.contains("[") {
         return bad(cx, "may not write to a field or an element", a.line, a.col, out);
       }
       return check_expr(a.value, cx, out);
@@ -474,7 +474,7 @@ function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
       return check_results(e.value, cx, out);
     },
     ast.StmtReturn(r) => {
-      if (cx.in_value) {
+      if cx.in_value {
         return check_expr(r.value, cx, out);
       }
       if let ast.ExprTuple(t) = r.value {
@@ -515,7 +515,7 @@ function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
 // A `for` over a range is a counter and a compare. Each other `for` iterates
 // a value.
 function check_for(f: ast.StmtFor, cx: Ctx, own out: Found): own Found {
-  if (ast.range_call_name(f.iter) == "") {
+  if ast.range_call_name(f.iter) == "" {
     return bad(cx, "may not use a `for` loop that iterates a value; use a range or `while`", f.line, f.col, out);
   }
   if let ast.ExprCall(c) = f.iter {
@@ -529,10 +529,10 @@ function check_for(f: ast.StmtFor, cx: Ctx, own out: Found): own Found {
 function check_match(m: ast.StmtMatch, cx: Ctx, own out: Found): own Found {
   out = check_expr(m.scrutinee, cx, out);
   for arm in m.arms {
-    match (arm.pattern) {
+    match arm.pattern {
       ast.PatLiteral(lit) => {
         out = check_expr(lit.lit, cx, out);
-        if (lit.has_range) {
+        if lit.has_range {
           out = check_expr(lit.range_hi, cx, out);
         }
       },
@@ -541,7 +541,7 @@ function check_match(m: ast.StmtMatch, cx: Ctx, own out: Found): own Found {
         out = bad(cx, "may not use a `match` arm that is not a literal or `_`", arm.line, arm.col, out);
       }
     }
-    if (arm.has_guard) {
+    if arm.has_guard {
       out = check_expr(arm.guard, cx, out);
     }
     out = check_block(arm.body, cx, out);
@@ -550,7 +550,7 @@ function check_match(m: ast.StmtMatch, cx: Ctx, own out: Found): own Found {
 }
 
 function stmt_line(s: ast.Stmt): i32 {
-  match (s) {
+  match s {
     ast.StmtDefer(d) => {
       return d.line;
     },
@@ -561,7 +561,7 @@ function stmt_line(s: ast.Stmt): i32 {
 }
 
 function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
-  match (e) {
+  match e {
     ast.ExprNumber(_) => {
       return out;
     },
@@ -572,7 +572,7 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
       return out;
     },
     ast.ExprIdent(id) => {
-      if (!scalar(id.ty)) {
+      if !scalar(id.ty) {
         return bad(cx, "uses \"" + id.name + "\" of type " + util.demangle(id.ty) + ", which is not a scalar", id.line, id.col, out);
       }
       return out;
@@ -582,19 +582,19 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
       return check_expr(b.right, cx, out);
     },
     ast.ExprUnary(u) => {
-      if ((u.op == ast.CAST || u.op == ast.CHECKED_CAST) && !scalar(u.ty)) {
+      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) && !scalar(u.ty) {
         out = bad(cx, "casts to " + util.demangle(u.ty) + ", which is not a scalar", u.line, u.col, out);
       }
       return check_expr(u.operand, cx, out);
     },
     ast.ExprCall(c) => {
-      if (util.has_str(cx.tuples, called_key(c))) {
+      if util.has_str(cx.tuples, called_key(c)) {
         out = bad(cx, "must take the results of \"" + result_name(c) + "\" apart at once, as in `let (a, b) = f();`", c.line, c.col, out);
       }
       return check_call(c, cx, out);
     },
     ast.ExprIndex(ix) => {
-      if (!constant_table(ix.array, cx)) {
+      if !constant_table(ix.array, cx) {
         return bad(cx, "may use an index only on a constant array of scalars", ix.line, ix.col, out);
       }
       return check_expr(ix.index, cx, out);
@@ -644,7 +644,7 @@ function result_name(c: ast.ExprCall): string {
 function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
   if let ast.ExprLambda(lm) = c.callee {
     let value = lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_IF_DEAD_THEN || lm.origin == ast.ORIGIN_IF_DEAD_ELSE || lm.origin == ast.ORIGIN_IF_DEAD_BOTH || lm.origin == ast.ORIGIN_MATCH_EXPR;
-    if (value && c.args.len() == 0 && lm.params.len() == 0) {
+    if value && c.args.len() == 0 && lm.params.len() == 0 {
       return Some(lm.body);
     }
   }
@@ -655,19 +655,19 @@ function check_call(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
   if let Some(body) = value_if(c) {
     return check_block(body, Ctx { ...cx, in_value: true }, out);
   }
-  match (c.callee) {
+  match c.callee {
     ast.ExprIdent(id) => {
-      if (!util.has_str(cx.callable, id.name)) {
+      if !util.has_str(cx.callable, id.name) {
         return bad(cx, "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"" + util.mangled_name(id.name) + "\"", c.line, c.col, out);
       }
       out = Found { ...out, calls: out.calls.append(id.name) };
     },
     ast.ExprFieldAccess(fa) => {
-      if (layout_call(fa, cx)) {
+      if layout_call(fa, cx) {
         return check_args(c, cx, out);
       }
       let key = method_key(receiver_type(fa.obj), fa.field);
-      if (!util.has_str(cx.methods, key)) {
+      if !util.has_str(cx.methods, key) {
         return bad(cx, "may call a method only when it is a `@norc` method of a scalar, not \"" + fa.field + "\"", c.line, c.col, out);
       }
       out = check_expr(fa.obj, cx, Found { ...out, calls: out.calls.append(key) });
@@ -698,7 +698,7 @@ function layout_call(fa: ast.ExprFieldAccess, cx: Ctx): bool {
 // instruction encodes, so it is no heap value.
 function register_args(c: ast.ExprCall): i32 {
   if let ast.ExprIdent(id) = c.callee {
-    if (sysreg.intrinsic(id.name)) {
+    if sysreg.intrinsic(id.name) {
       return 1;
     }
   }
@@ -706,7 +706,7 @@ function register_args(c: ast.ExprCall): i32 {
 }
 
 function form(e: ast.Expr): string {
-  match (e) {
+  match e {
     ast.ExprString(_) => {
       return "a string";
     },

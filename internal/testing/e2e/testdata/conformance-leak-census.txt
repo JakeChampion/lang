@@ -21,6 +21,7 @@ a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
 a_block_that_holds_only_a_value_is_that_value 0
+a_block_value_reads_the_names_of_its_branch 0
 a_body_can_declare_again_a_name_its_header_binds     0
 a_bounded_call_takes_a_type_parameter_whose_bounds_imply_its_bound 0
 a_bounded_type_parameter_compares_through_its_trait  0
@@ -1986,6 +1987,7 @@ wasi_http_handler_not_found                          0
 wasm_string_helpers_copy_whole_spans                 0
 while_sum                                            0
 wide_array_append_grow                               0
+wide_keys_that_repeat_a_half_have_different_hashes   0
 wide_shift_by_variable                               0
 wider_use_settles_a_nested_payload_literal           0
 worker_exit_is_a_worker_failure                      0

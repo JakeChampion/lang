@@ -70,7 +70,7 @@ pub function home_view(): ui.View {
   let apps = sample_apps();
   let favs: paper.Entry[] = [];
   for a in apps {
-    if (a.label == "Email" || a.label == "Web browser" || a.label == "Maps" || a.label == "WhatsApp") {
+    if a.label == "Email" || a.label == "Web browser" || a.label == "Maps" || a.label == "WhatsApp" {
       favs = favs.append(a);
     }
   }
@@ -91,7 +91,7 @@ function draw_view(v: ui.View, name: string): draw.Frame {
 // The node with action `act`, or one far off the screen.
 function node_of(ns: scene.Node[], act: string): scene.Node {
   for n in ns {
-    if (n.tap.name == act) {
+    if n.tap.name == act {
       return n;
     }
   }
@@ -109,7 +109,7 @@ function test_home_layout(): test.TestOutcome {
   // and the clock has ink in its middle row.
   let ink_in_clock = false;
   for x in clock.x..clock.x + clock.w {
-    if (f.pixel(x, clock.y + clock.h / 2) == v.m.pal.ink) {
+    if f.pixel(x, clock.y + clock.h / 2) == v.m.pal.ink {
       ink_in_clock = true;
     }
   }
@@ -140,14 +140,14 @@ function test_home_access(): test.TestOutcome {
   let texts: string[] = [];
   let repeated = false;
   for it in items {
-    if (texts.contains(it.text)) {
+    if texts.contains(it.text) {
       repeated = true;
     }
     texts = texts.append(it.text);
-    if (it.text == v.time) {
+    if it.text == v.time {
       clock = it.actions.to_string();
     }
-    if (it.text == "Maps") {
+    if it.text == "Maps" {
       maps = it.actions;
     }
   }
@@ -189,7 +189,7 @@ function luminance(color: i32): f64 {
   for ch in 0..3 {
     let v = (color >> 8 * ch & 255) as f64 / 255.0;
     let linear = v / 12.92;
-    if (v > 0.03928) {
+    if v > 0.03928 {
       linear = ((v + 0.055) / 1.055).pow(2.4);
     }
     sum += weights[ch] * linear;
@@ -211,14 +211,14 @@ function test_system_wallpaper(): test.TestOutcome {
   let painted = 0;
   for n in ns {
     let key = scene.paint_key(n);
-    if (key.starts_with("custom|wall|") || key.starts_with("custom|fade|")) {
+    if key.starts_with("custom|wall|") || key.starts_with("custom|fade|") {
       painted += 1;
     }
   }
   let own = 0;
   for n in ui.nodes(fonts(), ui.View { ...v, system_wall: false }) {
     let key = scene.paint_key(n);
-    if (key.starts_with("custom|wall|") || key.starts_with("custom|fade|")) {
+    if key.starts_with("custom|wall|") || key.starts_with("custom|fade|") {
       own += 1;
     }
   }
@@ -243,17 +243,17 @@ function test_letter_index(): test.TestOutcome {
   let left = "";
   let right = "";
   for n in ns {
-    if (n.group == "index") {
-      if (n.x == 0) {
+    if n.group == "index" {
+      if n.x == 0 {
         left += n.tap.name.drop(5);
-      } else if (n.x + n.w == W) {
+      } else if n.x + n.w == W {
         right += n.tap.name.drop(5);
       }
     }
   }
   let searching = 0;
   for n in ui.nodes(fonts(), ui.View { ...v, query: "m" }) {
-    if (n.group == "index") {
+    if n.group == "index" {
       searching += 1;
     }
   }
@@ -305,7 +305,7 @@ function test_sheet_row_access(): test.TestOutcome {
   let ns = ui.nodes(fonts(), v);
   for it in scene.access_items(ns) {
     if let Some(n) = scene.access_node(ns, it.id) {
-      if (n.tap.name == r.act) {
+      if n.tap.name == r.act {
         return test.assert_eq(it.text, title + ", " + body);
       }
     }
@@ -326,7 +326,7 @@ function test_pick_sheet(): test.TestOutcome {
   let rows: ui.Row[] = [];
   for a in sample_apps() {
     let on = 0;
-    if (a.label == "Email") {
+    if a.label == "Email" {
       on = 1;
     }
     rows = rows.append(ui.Row { text: a.label, sub: "", check: on, act: "check:" + rows.len().to_string() });

@@ -44,7 +44,7 @@ function lit(f: draw.Frame, y0: i32, y1: i32): i32 {
   let n = 0;
   for y in y0..y1 {
     for x in 0..f.width {
-      if (light(f, x, y) > 150) {
+      if light(f, x, y) > 150 {
         n += 1;
       }
     }
@@ -80,7 +80,7 @@ pub function check(): i32 {
   let n = 0;
   let empty = shown(c, first, cfg);
   saved(empty, "1-empty");
-  if (testkit.near(empty.pixel(W / 2, H / 2), draw.rgb(0, 0, 64), DITHER) && testkit.near(empty.pixel(3, 3), draw.rgb(0, 0, 64), DITHER) && lit(empty, 0, H) == 0) {
+  if testkit.near(empty.pixel(W / 2, H / 2), draw.rgb(0, 0, 64), DITHER) && testkit.near(empty.pixel(3, 3), draw.rgb(0, 0, 64), DITHER) && lit(empty, 0, H) == 0 {
     n += 1;
   }
   draw.release(empty);
@@ -89,7 +89,7 @@ pub function check(): i32 {
   let f = first.splat(cfg, 0.5, 0.75, 0.0, -600.0, config.Rgb { r: 1.5, g: 0.3, b: 0.0 });
   let splat = shown(c, f, cfg);
   saved(splat, "2-splat");
-  if (light(splat, W / 2, H / 4) > 300 && lit(splat, 0, H / 2) > 50 && lit(splat, H / 2, H) == 0) {
+  if light(splat, W / 2, H / 4) > 300 && lit(splat, 0, H / 2) > 50 && lit(splat, H / 2, H) == 0 {
     n += 10;
   }
 
@@ -101,7 +101,7 @@ pub function check(): i32 {
   let still = shown(c, f, cfg);
   f.render(cfg, f.window(), false);
   let kept = c.read();
-  if (lit(moved, H / 2, H) > 50 && testkit.differ(moved, still, 0) == 0 && testkit.differ(moved, kept, 0) == 0) {
+  if lit(moved, H / 2, H) > 50 && testkit.differ(moved, still, 0) == 0 && testkit.differ(moved, kept, 0) == 0 {
     n += 100;
   }
   draw.release(splat);
@@ -112,7 +112,7 @@ pub function check(): i32 {
   f = f.resized(cfg, H, W, 1.0);
   let turned = shown(wide, f, cfg);
   saved(turned, "4-resized");
-  if (turned.width == H && turned.height == W && lit(turned, 0, W) > 50) {
+  if turned.width == H && turned.height == W && lit(turned, 0, W) > 50 {
     n += 1000;
   }
   draw.release(moved);
@@ -125,7 +125,7 @@ pub function check(): i32 {
   let rays = shown(wide, f.with_keywords(rays_cfg), rays_cfg);
   let bloom_cfg = config.Config { ...plain_cfg, bloom: true };
   let bloom = shown(wide, f.with_keywords(bloom_cfg), bloom_cfg);
-  if (testkit.differ(plain, turned, 4) > 0 && testkit.differ(plain, rays, 4) > 0 && testkit.differ(plain, bloom, 4) > 0) {
+  if testkit.differ(plain, turned, 4) > 0 && testkit.differ(plain, rays, 4) > 0 && testkit.differ(plain, bloom, 4) > 0 {
     n += 10000;
   }
   draw.release(rays);
@@ -135,7 +135,7 @@ pub function check(): i32 {
   let picture = f.capture(cfg);
   let bright = 0;
   for i in 0..picture.pixels.len() / 4 {
-    if (picture.pixels[i * 4] as i32 > 100) {
+    if picture.pixels[i * 4] as i32 > 100 {
       bright += 1;
     }
   }
@@ -144,7 +144,7 @@ pub function check(): i32 {
       let wrote = write_file_bytes(out + "/6-capture.png", bytes);
     }
   }
-  if (picture.width == 114 && picture.height == 64 && picture.pixels.len() == 114 * 64 * 4 && bright > 10) {
+  if picture.width == 114 && picture.height == 64 && picture.pixels.len() == 114 * 64 * 4 && bright > 10 {
     n += 100000;
   }
 
@@ -157,7 +157,7 @@ pub function check(): i32 {
   wide.draw(t, 10, 10, 1.0, 0, W);
   let over = wide.read();
   saved(over, "7-over");
-  if (over.pixel(10, 10) == draw.rgb(0, 255, 0) && over.pixel(11, 11) == draw.rgb(0, 255, 0) && testkit.differ(over, plain, 0) == 4) {
+  if over.pixel(10, 10) == draw.rgb(0, 255, 0) && over.pixel(11, 11) == draw.rgb(0, 255, 0) && testkit.differ(over, plain, 0) == 4 {
     n += 1000000;
   }
   draw.release(over);
@@ -185,7 +185,7 @@ function scaled(c: gl.Canvas, f: sim.Fluid, cfg: config.Config): i32 {
   let ok = f.view.texture == 0 && half.view.width == 180 && half.view.height == 320 && lit(full, 0, 640) > 50 && lit(small, 0, 640) > 50 && far < 360 * 640 / 50;
   draw.release(full);
   draw.release(small);
-  if (ok) {
+  if ok {
     return 100000000;
   }
   return 0;
@@ -196,7 +196,7 @@ function scaled(c: gl.Canvas, f: sim.Fluid, cfg: config.Config): i32 {
 function framed(c: gl.Canvas, f: sim.Fluid, m: fluid.Model, mt: overlay.Metrics, unfit: bool, name: string): draw.Frame {
   f.render(m.cfg, f.window(), true);
   c.resume();
-  if (unfit) {
+  if unfit {
     c.clear(draw.rgb(0, 0, 0));
   }
   let art = screen.paint(screen.no_art(), c, overlay_test.test_fonts(), mt, m, 0i64, unfit);
@@ -248,7 +248,7 @@ function controls(c: gl.Canvas, f: sim.Fluid, cfg: config.Config): i32 {
   saved(settings, "12-settings");
   draw.release(settings);
   screen.free_art(art);
-  if (ok) {
+  if ok {
     return 10000000;
   }
   return 0;

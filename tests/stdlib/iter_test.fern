@@ -39,7 +39,7 @@ function test_product(): test.TestOutcome {
 }
 
 function test_nth(): test.TestOutcome {
-  match (iter.nth(iter.range(0, 9), 4)) {
+  match iter.nth(iter.range(0, 9), 4) {
     Some(v) => {
       return test.assert_eq(v, 4);
     },
@@ -50,7 +50,7 @@ function test_nth(): test.TestOutcome {
 }
 
 function test_last(): test.TestOutcome {
-  match (iter.last(iter.range(0, 5))) {
+  match iter.last(iter.range(0, 5)) {
     Some(v) => {
       return test.assert_eq(v, 4);
     },
@@ -62,7 +62,7 @@ function test_last(): test.TestOutcome {
 
 function test_min(): test.TestOutcome {
   let xs: i32[] = [5, 2, 8, 1];
-  match (iter.min(iter.of(xs))) {
+  match iter.min(iter.of(xs)) {
     Some(v) => {
       return test.assert_eq(v, 1);
     },
@@ -74,7 +74,7 @@ function test_min(): test.TestOutcome {
 
 function test_max(): test.TestOutcome {
   let xs: i32[] = [5, 2, 8, 1];
-  match (iter.max(iter.of(xs))) {
+  match iter.max(iter.of(xs)) {
     Some(v) => {
       return test.assert_eq(v, 8);
     },

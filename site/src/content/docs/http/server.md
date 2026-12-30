@@ -166,7 +166,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         async.spawn(() => plat.http(fetch.get("https://example.com/"))),
         async.spawn(() => plat.http(fetch.get("https://example.org/"))),
     ];
-    match (async.wait(async.gather(calls))) {
+    match async.wait(async.gather(calls)) {
         Some(answers) => { return http.ok(answers.len().to_string()); },
         None => { return http.text(503, "cancelled"); }
     }
@@ -241,8 +241,8 @@ function init(): serve.Config {
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let i: i32 = 0;
-    while (i < 100) {
-        if (plat.cancelled()) {
+    while i < 100 {
+        if plat.cancelled() {
             return http.text(503, "gave up\n");
         }
         plat.sleep(time.duration_millis(50 as i64));

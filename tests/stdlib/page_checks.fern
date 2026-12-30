@@ -58,8 +58,8 @@ pub function inked(s: page.Shaped, p: page.Pages, row: i32): string {
   let i = s.ink(p, row);
   let out = "";
   for k in 0..i.glyphs.len() {
-    let name = if (i.glyphs[k] < 0) { "#" + (-1 - i.glyphs[k]).to_string() + "@" } else if (i.faces[k] < 0) { "?" } else if (s.faces[i.faces[k]].shaper.font.units_per_em == 1000) { "p" } else { "r" };
-    out += (if (i.runs[k] < 0) { "m" } else { "" }) + name + px(i.xs[k]) + "," + px(i.ys[k]) + " ";
+    let name = if i.glyphs[k] < 0 { "#" + (-1 - i.glyphs[k]).to_string() + "@" } else if i.faces[k] < 0 { "?" } else if s.faces[i.faces[k]].shaper.font.units_per_em == 1000 { "p" } else { "r" };
+    out += (if i.runs[k] < 0 { "m" } else { "" }) + name + px(i.xs[k]) + "," + px(i.ys[k]) + " ";
   }
   return out;
 }
@@ -67,7 +67,7 @@ pub function inked(s: page.Shaped, p: page.Pages, row: i32): string {
 // "" when `page_at` of the place of each page gives that page.
 pub function wrong_places(s: page.Shaped, p: page.Pages): string {
   for k in 0..p.count() {
-    if (p.rows(k).len() > 0 && s.page_at(p, s.place(p, k)) != k) {
+    if p.rows(k).len() > 0 && s.page_at(p, s.place(p, k)) != k {
       return "the place of the page " + k.to_string() + " is on the page " + s.page_at(p, s.place(p, k)).to_string();
     }
   }
@@ -100,14 +100,14 @@ function same_lengths(p: page.Pages): bool {
 // "" when the lists of `p` have the same length and the pages have all
 // the rows in order.
 function wrong_lists(p: page.Pages): string {
-  if (!same_lengths(p)) {
+  if !same_lengths(p) {
     return "the lists of the rows have different lengths";
   }
-  if (p.count() < 1 || p.starts[0] != 0 || p.starts[p.count()] != p.block.len()) {
+  if p.count() < 1 || p.starts[0] != 0 || p.starts[p.count()] != p.block.len() {
     return "the pages do not have all the rows";
   }
   for k in 0..p.count() {
-    if (p.starts[k + 1] < p.starts[k]) {
+    if p.starts[k + 1] < p.starts[k] {
       return "a page ends before its start";
     }
   }
@@ -117,7 +117,7 @@ function wrong_lists(p: page.Pages): string {
 // Is the row `k` of `p` a row of a block and a line that are there?
 function is_there(s: page.Shaped, p: page.Pages, k: i32): bool {
   let b = p.block[k];
-  if (b < 0 || b >= s.source.blocks.len() || p.line[k] < -1) {
+  if b < 0 || b >= s.source.blocks.len() || p.line[k] < -1 {
     return false;
   }
   return p.line[k] < 0 || p.first[b] + p.line[k] < p.lines.len();
@@ -126,13 +126,13 @@ function is_there(s: page.Shaped, p: page.Pages, k: i32): bool {
 // "" when the row `k` of `p` comes after the row before it: the next
 // line of the same block, or the first row of a block after it.
 function wrong_order(s: page.Shaped, p: page.Pages, k: i32): string {
-  if (!is_there(s, p, k)) {
+  if !is_there(s, p, k) {
     return "a row has a block or a line that is not there";
   }
-  if (k == 0 || p.block[k - 1] < p.block[k]) {
-    return if (p.line[k] <= 0) { "" } else { "a block does not start with its first line" };
+  if k == 0 || p.block[k - 1] < p.block[k] {
+    return if p.line[k] <= 0 { "" } else { "a block does not start with its first line" };
   }
-  return if (p.block[k - 1] == p.block[k] && p.line[k] == p.line[k - 1] + 1 && p.line[k] > 0) { "" } else { "the rows are not in order" };
+  return if p.block[k - 1] == p.block[k] && p.line[k] == p.line[k - 1] + 1 && p.line[k] > 0 { "" } else { "the rows are not in order" };
 }
 
 // "" when each row of `p` is on its page: only the first row of a page
@@ -141,13 +141,13 @@ function wrong_rows(s: page.Shaped, p: page.Pages): string {
   for page_number in 0..p.count() {
     for k in p.starts[page_number]..p.starts[page_number + 1] {
       let order = wrong_order(s, p, k);
-      if (order != "") {
+      if order != "" {
         return order;
       }
-      if (p.y[k] < 0 || p.height[k] < 0 || p.width[k] < 0) {
+      if p.y[k] < 0 || p.height[k] < 0 || p.width[k] < 0 {
         return "a row has a negative length";
       }
-      if (k > p.starts[page_number] && p.y[k] as i64 + p.height[k] as i64 > s.height as i64) {
+      if k > p.starts[page_number] && p.y[k] as i64 + p.height[k] as i64 > s.height as i64 {
         return "the row " + k.to_string() + " ends below its page";
       }
     }
@@ -157,7 +157,7 @@ function wrong_rows(s: page.Shaped, p: page.Pages): string {
 
 // Are the face, the run and the picture of the glyph `k` of `i` there?
 function glyph_is_there(s: page.Shaped, i: page.Ink, k: i32): bool {
-  if (i.faces[k] < -1 || i.faces[k] >= s.faces.len() || i.runs[k] < -1 || i.runs[k] >= s.source.runs.len()) {
+  if i.faces[k] < -1 || i.faces[k] >= s.faces.len() || i.runs[k] < -1 || i.runs[k] >= s.source.runs.len() {
     return false;
   }
   return i.glyphs[k] >= 0 || -1 - i.glyphs[k] < s.source.pictures.len();
@@ -168,12 +168,12 @@ function glyph_is_there(s: page.Shaped, i: page.Ink, k: i32): bool {
 function wrong_ink_of(s: page.Shaped, p: page.Pages, row: i32): string {
   let i = s.ink(p, row);
   for k in 0..i.glyphs.len() {
-    if (!glyph_is_there(s, i, k)) {
+    if !glyph_is_there(s, i, k) {
       return "a glyph has a face, a run or a picture that is not there";
     }
   }
   for x in s.spans(p, row) {
-    if (x.to < x.from || x.run < 0 || x.run >= s.source.runs.len()) {
+    if x.to < x.from || x.run < 0 || x.run >= s.source.runs.len() {
       return "a part of a row ends before its start";
     }
   }
@@ -183,7 +183,7 @@ function wrong_ink_of(s: page.Shaped, p: page.Pages, row: i32): string {
 function wrong_ink(s: page.Shaped, p: page.Pages): string {
   for row in 0..p.block.len() {
     let ink = wrong_ink_of(s, p, row);
-    if (ink != "") {
+    if ink != "" {
       return ink;
     }
   }
@@ -196,13 +196,13 @@ function wrong_ink(s: page.Shaped, p: page.Pages): string {
 pub function wrong(s: page.Shaped): string {
   let p = s.pages();
   let lists = wrong_lists(p);
-  if (lists != "") {
+  if lists != "" {
     return lists;
   }
   let rows = wrong_rows(s, p);
-  if (rows != "") {
+  if rows != "" {
     return rows;
   }
   let ink = wrong_ink(s, p);
-  return if (ink != "") { ink } else { wrong_places(s, p) };
+  return if ink != "" { ink } else { wrong_places(s, p) };
 }

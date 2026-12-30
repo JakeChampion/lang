@@ -1,6 +1,7 @@
 // The emoji of the keyboard: the groups of emoji_list.fern, a search by
 // name, the skin tones and the kind of the font.
 
+import "core/cmp";
 import "std/number_parse";
 import "std/result";
 import "std/string";
@@ -26,10 +27,11 @@ pub const OLDEST: i32 = 110;
 // The emoji that the keys show. `all` has the emoji of each group, and
 // `names` the names of each emoji: its name and a comma, and then other
 // words that a person can look for.
+@derive(cmp.Eq)
 pub struct Set { all: string[][], names: string[][] }
 
 function listed(group: i32): string[] {
-  return match (group) {
+  return match group {
     0 => emoji_list.FACES,
     1 => emoji_list.PEOPLE,
     2 => emoji_list.NATURE,
@@ -50,7 +52,7 @@ pub function set(newest: i32): Set {
     let called: string[] = [];
     for line in listed(g) {
       let parts = line.split(";");
-      if (parts.len() == 3 && parts[1].parse[i32]().unwrap_or(0) <= newest) {
+      if parts.len() == 3 && parts[1].parse[i32]().unwrap_or(0) <= newest {
         found = found.append(parts[0].to_owned());
         called = called.append(parts[2].to_owned());
       }
@@ -67,7 +69,7 @@ pub function set(newest: i32): Set {
 pub function newest(draws: (string) => bool): i32 {
   let out = OLDEST;
   for (version, sample) in emoji_list.SAMPLES {
-    if (!draws(sample)) {
+    if !draws(sample) {
       return out;
     }
     out = version;
@@ -94,7 +96,7 @@ pub function (s: Set) first(group: i32): i32 {
 pub function (s: Set) place(page: i32): (i32, i32) {
   let at = page - 1;
   for g in 0..GROUPS {
-    if (at < s.pages(g)) {
+    if at < s.pages(g) {
       return (g, at.max(0));
     }
     at -= s.pages(g);
@@ -126,17 +128,17 @@ function toned(e: string, tone: string): string {
     let one = c.to_string();
     let person = PERSONS.contains(one);
     persons = persons || person;
-    out += if (person) { one + tone } else { one };
+    out += if person { one + tone } else { one };
   }
-  if (persons) {
+  if persons {
     return out;
   }
   out = "";
   for c in e.chars() {
     let one = c.to_string();
-    if (out.len() == 0) {
+    if out.len() == 0 {
       out = one + tone;
-    } else if (one != SELECTOR || !out.ends_with(tone)) {
+    } else if one != SELECTOR || !out.ends_with(tone) {
       out += one;
     }
   }
@@ -146,7 +148,7 @@ function toned(e: string, tone: string): string {
 // `e` and its five skin tones, from light to dark, or nothing when the
 // emoji has no skin tone.
 pub function tones(e: string): string[] {
-  if (!emoji_list.TONED.contains(" " + e + " ")) {
+  if !emoji_list.TONED.contains(" " + e + " ") {
     return [];
   }
   let out: string[] = [e];
@@ -159,7 +161,7 @@ pub function tones(e: string): string[] {
 // True when each word of `wanted` starts a word of the names `name`.
 function named(name: string, wanted: string[]): bool {
   for w in wanted {
-    if (!name.starts_with(w) && !name.contains(" " + w)) {
+    if !name.starts_with(w) && !name.contains(" " + w) {
       return false;
     }
   }
@@ -173,26 +175,26 @@ function named(name: string, wanted: string[]): bool {
 pub function (s: Set) search(query: string, most: i32): string[] {
   let wanted: string[] = [];
   for w in query.to_ascii_lower().split(" ") {
-    if (w.len() > 0) {
+    if w.len() > 0 {
       wanted = wanted.append(w.to_owned());
     }
   }
   let exact: string[] = [];
   let first: string[] = [];
   let others: string[] = [];
-  if (wanted.len() == 0) {
+  if wanted.len() == 0 {
     return first;
   }
   let whole = wanted.join(" ") + ",";
   for g in 0..GROUPS {
     let called = s.names[g];
     for k in 0..called.len() {
-      if (named(called[k], wanted)) {
-        if (called[k].starts_with(whole)) {
+      if named(called[k], wanted) {
+        if called[k].starts_with(whole) {
           exact = exact.append(s.all[g][k]);
-        } else if (called[k].starts_with(wanted[0])) {
+        } else if called[k].starts_with(wanted[0]) {
           first = first.append(s.all[g][k]);
-        } else if (others.len() < most) {
+        } else if others.len() < most {
           others = others.append(s.all[g][k]);
         }
       }
@@ -206,7 +208,7 @@ pub function (s: Set) search(query: string, most: i32): string[] {
 pub function used(recent: string[], e: string): string[] {
   let out: string[] = [e];
   for r in recent {
-    if (r != e && out.len() < PAGE) {
+    if r != e && out.len() < PAGE {
       out = out.append(r);
     }
   }
@@ -221,10 +223,10 @@ pub function picture(bytes: u8[], index: i32, cp: i32): string {
     return "NOT READ";
   };
   let g = f.glyph(cp);
-  if (g == 0) {
+  if g == 0 {
     return "NO GLYPH";
   }
-  return if (f.render_color(g, 64.0, 0.0, 0).width > 0) { "DRAWS" } else { "NO PICTURE" };
+  return if f.render_color(g, 64.0, 0.0, 0).width > 0 { "DRAWS" } else { "NO PICTURE" };
 }
 
 // How the font file `bytes` holds its emoji: "COLR" for layers of
@@ -232,27 +234,27 @@ pub function picture(bytes: u8[], index: i32, cp: i32): string {
 // keyboard cannot draw, "OUTLINES" for a font with none of these, and
 // "NOT A FONT".
 pub function font_kind(bytes: u8[]): string {
-  if (bytes.len() < 12) {
+  if bytes.len() < 12 {
     return "NOT A FONT";
   }
   let tables = bytes[4] as i32 * 256 + bytes[5] as i32;
   let kind = "OUTLINES";
   for k in 0..tables {
     let at = 12 + 16 * k;
-    if (at + 4 > bytes.len()) {
+    if at + 4 > bytes.len() {
       return "NOT A FONT";
     }
     let tag = utf8.from_bytes_lossy(bytes.slice(at, at + 4));
-    if (tag == "COLR") {
+    if tag == "COLR" {
       return "COLR";
     }
-    if (tag == "CBDT") {
+    if tag == "CBDT" {
       kind = "CBDT";
     }
-    if (tag == "sbix") {
+    if tag == "sbix" {
       kind = "SBIX";
     }
-    if (tag == "SVG " && kind == "OUTLINES") {
+    if tag == "SVG " && kind == "OUTLINES" {
       kind = "SVG";
     }
   }

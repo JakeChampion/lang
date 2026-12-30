@@ -62,7 +62,7 @@ const PENDING_FLAGS: i32 = 201326592;
 
 // The action of the Intent that Android sent, or "".
 pub function action(e: jni.Env, intent: usize): string {
-  if (intent == 0 as usize || !jni.push_local_frame(e, 32)) {
+  if intent == 0 as usize || !jni.push_local_frame(e, 32) {
     return "";
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -85,7 +85,7 @@ function broadcast_button(e: jni.Env, c: bindings.Classes, views: bindings.Remot
   let aimed = c.intent.set_class_name(e, intent, package, provider)?;
   defer jni.delete_local_ref(e, aimed.local());
   let pending = c.pending_intent.get_broadcast(e, context, item, intent, PENDING_FLAGS)?;
-  if (pending.is_null()) {
+  if pending.is_null() {
     return Ok(());
   }
   defer jni.delete_local_ref(e, pending.local());
@@ -94,7 +94,7 @@ function broadcast_button(e: jni.Env, c: bindings.Classes, views: bindings.Remot
 
 function launch_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, item: i32, request: i32, intent: bindings.Intent): Result[(), jni.JavaError] {
   let pending = c.pending_intent.get_activity(e, context, request, intent, PENDING_FLAGS)?;
-  if (pending.is_null()) {
+  if pending.is_null() {
     return Ok(());
   }
   defer jni.delete_local_ref(e, pending.local());
@@ -118,13 +118,13 @@ function populate(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, 
     let (item, name) = pair;
     broadcast_button(e, c, views, context, package, provider, item, name)?;
   }
-  if (look.opens.len() > 0 || look.starts.len() > 0) {
+  if look.opens.len() > 0 || look.starts.len() > 0 {
     let manager = c.context.get_package_manager(e, context)?;
-    if (manager.is_null()) {
+    if manager.is_null() {
       return Ok(false);
     }
     let launch = c.package_manager.get_launch_intent_for_package(e, manager, package)?;
-    if (!launch.is_null()) {
+    if !launch.is_null() {
       for item in look.opens {
         launch_button(e, c, views, context, item, 64 + item, launch)?;
       }
@@ -141,11 +141,11 @@ function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, prov
   let package = c.context.get_package_name(e, context)?;
   let views = c.remote_views.new(e, package, LAYOUT)?;
   let ready = populate(e, c, views, context, package, provider, look)?;
-  if (!ready) {
+  if !ready {
     return Ok(false);
   }
   let manager = c.app_widget_manager.get_instance(e, context)?;
-  if (manager.is_null()) {
+  if manager.is_null() {
     return Ok(false);
   }
   let component = c.component_name.new(e, package, provider)?;
@@ -155,7 +155,7 @@ function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, prov
 
 // Shows the layout on every widget for the given provider.
 pub function show(e: jni.Env, context: usize, provider: string, look: Look): bool {
-  if (context == 0 as usize || !jni.push_local_frame(e, 32)) {
+  if context == 0 as usize || !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);

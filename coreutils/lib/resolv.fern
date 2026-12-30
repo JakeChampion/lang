@@ -16,7 +16,7 @@ pub function unavail(): i32 {
 }
 
 function nss_status(e: dns.DnsError): i32 {
-  match (e) {
+  match e {
     NoSuchName => {
       return notfound();
     },
@@ -35,8 +35,8 @@ pub function ipv4_word(a: i32, b: i32, c: i32, d: i32): i32 {
 
 function first_v4_word(xs: net.IpAddr[]): Option[i32] {
   let i = 0;
-  while (i < xs.len()) {
-    match (xs[i].packed_v4()) {
+  while i < xs.len() {
+    match xs[i].packed_v4() {
       Some(w) => {
         return Some(w);
       },
@@ -60,10 +60,10 @@ pub function default_sources(): Source[] {
 pub function nsswitch_hosts(contents: string): Source[] {
   let lines = contents.lines();
   let i = 0;
-  while (i < lines.len()) {
+  while i < lines.len() {
     let line = strip_comment(lines[i]).trim() + "";
     i += 1;
-    if (!line.starts_with("hosts:")) {
+    if !line.starts_with("hosts:") {
       continue;
     }
     return parse_sources(slice_unchecked(line, 6, line.len()) + "");
@@ -83,25 +83,25 @@ function parse_sources(rest: string): Source[] {
   let toks = rest.fields();
   let in_bracket = false;
   let i = 0;
-  while (i < toks.len()) {
+  while i < toks.len() {
     let t = toks[i];
     i += 1;
-    if (t.starts_with("[")) {
+    if t.starts_with("[") {
       in_bracket = true;
       t = slice_unchecked(t, 1, t.len()) + "";
     }
     let closes = t.ends_with("]");
-    if (closes) {
+    if closes {
       t = slice_unchecked(t, 0, t.len() - 1) + "";
     }
-    if (in_bracket) {
-      if (t.len() > 0 && out.len() > 0) {
+    if in_bracket {
+      if t.len() > 0 && out.len() > 0 {
         out = out.with(out.len() - 1, apply_action(out[out.len() - 1], t));
       }
-    } else if (t.len() > 0) {
+    } else if t.len() > 0 {
       out = out.append(source(t));
     }
-    if (closes) {
+    if closes {
       in_bracket = false;
     }
   }
@@ -115,40 +115,40 @@ function apply_action(s: Source, pair: string): Source {
   let status = (slice_unchecked(pair, 0, eq) + "").to_ascii_lower();
   let ret = (slice_unchecked(pair, eq + 1, pair.len()) + "").eq_ignore_ascii_case("return");
   let negate = status.starts_with("!");
-  if (negate) {
+  if negate {
     status = slice_unchecked(status, 1, status.len()) + "";
   }
   let on_success = status == "success";
   let on_notfound = status == "notfound";
   let on_unavail = status == "unavail" || status == "tryagain";
-  if (!on_success && !on_notfound && !on_unavail) {
+  if !on_success && !on_notfound && !on_unavail {
     return s;
   }
   let r = s;
-  if (on_success != negate) {
+  if on_success != negate {
     r = Source { ...r, success_return: ret };
   }
-  if (on_notfound != negate) {
+  if on_notfound != negate {
     r = Source { ...r, notfound_return: ret };
   }
-  if (on_unavail != negate) {
+  if on_unavail != negate {
     r = Source { ...r, unavail_return: ret };
   }
   return r;
 }
 
 pub function (s: Source) stops(status: i32): bool {
-  if (status == success()) {
+  if status == success() {
     return s.success_return;
   }
-  if (status == notfound()) {
+  if status == notfound() {
     return s.notfound_return;
   }
   return s.unavail_return;
 }
 
 function system_sources(): Source[] {
-  match (read_file("/etc/nsswitch.conf")) {
+  match read_file("/etc/nsswitch.conf") {
     Ok(c) => {
       return nsswitch_hosts(c);
     },
@@ -160,13 +160,13 @@ function system_sources(): Source[] {
 
 pub function lookup(name: string, sources: Source[]): Option[i32] {
   let i = 0;
-  while (i < sources.len()) {
+  while i < sources.len() {
     let s = sources[i];
     let r: (i32, i32) = lookup_source(s.name, name);
-    if (r.0 == success()) {
+    if r.0 == success() {
       return Some(r.1);
     }
-    if (s.stops(r.0)) {
+    if s.stops(r.0) {
       return None;
     }
     i += 1;
@@ -175,17 +175,17 @@ pub function lookup(name: string, sources: Source[]): Option[i32] {
 }
 
 function lookup_source(src: string, name: string): (i32, i32) {
-  if (src == "files") {
+  if src == "files" {
     return files_lookup(name);
   }
-  if (src == "dns") {
+  if src == "dns" {
     return dns_lookup(name);
   }
   return (unavail(), 0);
 }
 
 function files_lookup(name: string): (i32, i32) {
-  match (read_file("/etc/hosts")) {
+  match read_file("/etc/hosts") {
     Ok(c) => {
       return found_word(first_v4_word(dns.hosts_lookup(dns.parse_hosts(c), name)));
     },
@@ -196,7 +196,7 @@ function files_lookup(name: string): (i32, i32) {
 }
 
 function dns_lookup(name: string): (i32, i32) {
-  match (dns.lookup_a(dns.system_conf(), name)) {
+  match dns.lookup_a(dns.system_conf(), name) {
     Ok(xs) => {
       return found_word(first_v4_word(xs));
     },
@@ -207,7 +207,7 @@ function dns_lookup(name: string): (i32, i32) {
 }
 
 function found_word(w: Option[i32]): (i32, i32) {
-  match (w) {
+  match w {
     Some(v) => {
       return (success(), v);
     },
@@ -223,7 +223,7 @@ pub function resolve(name: string): Option[i32] {
 
 // A login record can append an X display to the hostname.
 pub function login_host(host: string, lookup: bool): string {
-  if (!lookup) {
+  if !lookup {
     return host;
   }
   let name = host;
@@ -232,7 +232,7 @@ pub function login_host(host: string, lookup: bool): string {
     name = slice_unchecked(host, 0, colon) + "";
     display = slice_unchecked(host, colon, host.len()) + "";
   }
-  if (name.len() > 0) {
+  if name.len() > 0 {
     if let Some(canon) = canon_host(name) {
       return canon + display;
     }
@@ -241,7 +241,7 @@ pub function login_host(host: string, lookup: bool): string {
 }
 
 pub function canon_host(name: string): Option[string] {
-  match (net.ip_parse(name)) {
+  match net.ip_parse(name) {
     Ok(_) => {
       return Some(name);
     },
@@ -249,13 +249,13 @@ pub function canon_host(name: string): Option[string] {
   }
   let sources = system_sources();
   let i = 0;
-  while (i < sources.len()) {
+  while i < sources.len() {
     let s = sources[i];
     let r: (i32, string) = canon_source(s.name, name);
-    if (r.0 == success()) {
+    if r.0 == success() {
       return Some(r.1);
     }
-    if (s.stops(r.0)) {
+    if s.stops(r.0) {
       return None;
     }
     i += 1;
@@ -264,10 +264,10 @@ pub function canon_host(name: string): Option[string] {
 }
 
 function canon_source(src: string, name: string): (i32, string) {
-  if (src == "files") {
-    match (read_file("/etc/hosts")) {
+  if src == "files" {
+    match read_file("/etc/hosts") {
       Ok(c) => {
-        match (dns.hosts_canonical(dns.parse_hosts(c), name)) {
+        match dns.hosts_canonical(dns.parse_hosts(c), name) {
           Some(n) => {
             return (success(), n);
           },
@@ -281,8 +281,8 @@ function canon_source(src: string, name: string): (i32, string) {
       }
     }
   }
-  if (src == "dns") {
-    match (dns.canonical_name(dns.system_conf(), name)) {
+  if src == "dns" {
+    match dns.canonical_name(dns.system_conf(), name) {
       Ok(n) => {
         return (success(), n);
       },

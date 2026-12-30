@@ -49,15 +49,15 @@ function copied(input: [u8]): u8[] {
 }
 
 function mapped(input: [u8], channels: i32, version: i32): Result[(i32, i32, u8[]), pcm.AudioError] {
-  if (input.len() < 21 + channels) {
+  if input.len() < 21 + channels {
     return Err(pcm.Truncated);
   }
-  if (version <= 1 && input.len() != 21 + channels) {
+  if version <= 1 && input.len() != 21 + channels {
     return Err(pcm.Header);
   }
   let streams = input[19] as i32;
   let coupled = input[20] as i32;
-  if (streams == 0 || coupled > streams || streams + coupled > 255) {
+  if streams == 0 || coupled > streams || streams + coupled > 255 {
     return Err(pcm.Header);
   }
   return Ok((streams, coupled, indices(input, channels, streams + coupled)?));
@@ -67,7 +67,7 @@ function indices(input: [u8], channels: i32, decoded: i32): Result[u8[], pcm.Aud
   let map: u8[] = [];
   for i in 0..channels {
     let index = input[21 + i] as i32;
-    if (index != 255 && index >= decoded) {
+    if index != 255 && index >= decoded {
       return Err(pcm.Header);
     }
     map = map.append(index as u8);
@@ -76,34 +76,34 @@ function indices(input: [u8], channels: i32, decoded: i32): Result[u8[], pcm.Aud
 }
 
 function mapping(input: [u8], channels: i32, family: i32, version: i32): Result[(i32, i32, u8[]), pcm.AudioError] {
-  if (family == 0) {
-    if (channels > 2 || version <= 1 && input.len() != 19) {
+  if family == 0 {
+    if channels > 2 || version <= 1 && input.len() != 19 {
       return Err(pcm.Header);
     }
-    return Ok((1, channels - 1, if (channels == 1) { [0u8] } else { [0u8, 1u8] }));
+    return Ok((1, channels - 1, if channels == 1 { [0u8] } else { [0u8, 1u8] }));
   }
-  if (family != 1 && family != 255) {
+  if family != 1 && family != 255 {
     return Err(pcm.Unsupported);
   }
-  if (family == 1 && channels > 8) {
+  if family == 1 && channels > 8 {
     return Err(pcm.Header);
   }
   return mapped(input, channels, version);
 }
 
 pub function inspect(input: [u8]): Result[Header, pcm.AudioError] {
-  if (input.len() < 19) {
+  if input.len() < 19 {
     return Err(pcm.Truncated);
   }
-  if (!wire.tag(input, 0, "OpusHead")) {
+  if !wire.tag(input, 0, "OpusHead") {
     return Err(pcm.Header);
   }
   let version = input[8] as i32;
-  if (version > 15) {
+  if version > 15 {
     return Err(pcm.Unsupported);
   }
   let channels = input[9] as i32;
-  if (channels == 0) {
+  if channels == 0 {
     return Err(pcm.Header);
   }
   let family = input[18] as i32;
@@ -117,12 +117,12 @@ pub function inspect(input: [u8]): Result[Header, pcm.AudioError] {
 }
 
 function field(input: [u8], at: i32): Result[(u8[], i32), pcm.AudioError] {
-  if (input.len() - at < 4) {
+  if input.len() - at < 4 {
     return Err(pcm.Truncated);
   }
   let size = wire.le(input, at, 4);
   let start = at + 4;
-  if (size > (input.len() - start) as u64) {
+  if size > (input.len() - start) as u64 {
     return Err(pcm.Truncated);
   }
   let end = start + size as i32;
@@ -130,13 +130,13 @@ function field(input: [u8], at: i32): Result[(u8[], i32), pcm.AudioError] {
 }
 
 function tag_start(input: [u8], limits: TagLimits): Result[(u8[], i32), pcm.AudioError] {
-  if (limits.max_bytes < 0 || limits.max_comments < 0 || input.len() > limits.max_bytes) {
+  if limits.max_bytes < 0 || limits.max_comments < 0 || input.len() > limits.max_bytes {
     return Err(pcm.Limit);
   }
-  if (input.len() < 16) {
+  if input.len() < 16 {
     return Err(pcm.Truncated);
   }
-  if (!wire.tag(input, 0, "OpusTags")) {
+  if !wire.tag(input, 0, "OpusTags") {
     return Err(pcm.Header);
   }
   return field(input, 8);
@@ -144,15 +144,15 @@ function tag_start(input: [u8], limits: TagLimits): Result[(u8[], i32), pcm.Audi
 
 pub function tags(input: [u8], limits: TagLimits): Result[Tags, pcm.AudioError] {
   let (vendor, at) = tag_start(input, limits)?;
-  if (input.len() - at < 4) {
+  if input.len() - at < 4 {
     return Err(pcm.Truncated);
   }
   let count = wire.le(input, at, 4);
   at += 4;
-  if (count > ((input.len() - at) / 4) as u64) {
+  if count > ((input.len() - at) / 4) as u64 {
     return Err(pcm.Truncated);
   }
-  if (count > limits.max_comments as u64) {
+  if count > limits.max_comments as u64 {
     return Err(pcm.Limit);
   }
   let comments: u8[][] = [];
@@ -162,22 +162,22 @@ pub function tags(input: [u8], limits: TagLimits): Result[Tags, pcm.AudioError] 
     at = end;
   }
   let suffix: u8[] = [];
-  if (at < input.len() && (input[at] & 1u8) != 0u8) {
+  if at < input.len() && (input[at] & 1u8) != 0u8 {
     suffix = copied(input[at:]);
   }
   return Ok(Tags { vendor: vendor, comments: comments, suffix: suffix });
 }
 
 function folded(byte: u8): u8 {
-  return if (byte >= 65u8 && byte <= 90u8) { byte + 32u8 } else { byte };
+  return if byte >= 65u8 && byte <= 90u8 { byte + 32u8 } else { byte };
 }
 
 function named(comment: [u8], key: [u8]): bool {
-  if (comment.len() <= key.len() || comment[key.len()] != 61u8) {
+  if comment.len() <= key.len() || comment[key.len()] != 61u8 {
     return false;
   }
   for i in 0..key.len() {
-    if (folded(comment[i]) != folded(key[i])) {
+    if folded(comment[i]) != folded(key[i]) {
       return false;
     }
   }
@@ -188,7 +188,7 @@ pub function values(tags: Tags, key: string): u8[][] {
   let found: u8[][] = [];
   let name = key.as_bytes();
   for comment in tags.comments {
-    if (named(comment, name)) {
+    if named(comment, name) {
       found = found.append(copied(comment[name.len() + 1:]));
     }
   }

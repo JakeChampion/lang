@@ -21,9 +21,9 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 function shown(bytes: [u8]): string {
   let out = "";
   for b in bytes {
-    if (b == 0x1bu8) {
+    if b == 0x1bu8 {
       out += "^[";
-    } else if (b >= 0x20u8 && b < 0x7fu8) {
+    } else if b >= 0x20u8 && b < 0x7fu8 {
       out += utf8.encode(b as char);
     } else {
       out += f"<{hex.encode([b])}>";

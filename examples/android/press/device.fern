@@ -31,5 +31,5 @@ pub function read(ctx: usize, uri: usize, dir: string): Result[(string, u8[]), s
   let Some((name, bytes)) = document.read(ctx, uri, dir + "/press-picked", MOST_BYTES) else {
     return Err("Press could not read the image.");
   };
-  return Ok((if (name.len() > 0) { name } else { "image" }, bytes));
+  return Ok((if name.len() > 0 { name } else { "image" }, bytes));
 }

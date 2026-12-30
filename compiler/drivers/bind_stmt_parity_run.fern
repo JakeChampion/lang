@@ -5,20 +5,20 @@ import "./rundriver";
 import "../util";
 
 function scope_diff(want: checker.Scope, got: checker.Scope): string {
-  if (want.names.len() != got.names.len()) {
+  if want.names.len() != got.names.len() {
     return "check_stmt bound " + util.i32_to_string(want.names.len()) + " name(s), bind_stmt " + util.i32_to_string(got.names.len());
   }
-  if (want.types.len() != got.types.len()) {
+  if want.types.len() != got.types.len() {
     return "check_stmt bound " + util.i32_to_string(want.types.len()) + " type(s), bind_stmt " + util.i32_to_string(got.types.len());
   }
-  if (want.loop_depth != got.loop_depth) {
+  if want.loop_depth != got.loop_depth {
     return "check_stmt left loop_depth " + util.i32_to_string(want.loop_depth) + ", bind_stmt " + util.i32_to_string(got.loop_depth);
   }
   for i in 0..want.names.len() {
-    if (want.names[i] != got.names[i]) {
+    if want.names[i] != got.names[i] {
       return "binding " + util.i32_to_string(i) + " is `" + want.names[i] + "` under check_stmt and `" + got.names[i] + "` under bind_stmt";
     }
-    if (checker.type_debug(want.types[i]) != checker.type_debug(got.types[i])) {
+    if checker.type_debug(want.types[i]) != checker.type_debug(got.types[i]) {
       return "binding `" + want.names[i] + "` is " + checker.type_debug(want.types[i]) + " under check_stmt and " + checker.type_debug(got.types[i]) + " under bind_stmt";
     }
   }
@@ -26,7 +26,7 @@ function scope_diff(want: checker.Scope, got: checker.Scope): string {
 }
 
 function form_of(st: ast.Stmt): string {
-  match (st) {
+  match st {
     ast.StmtVar(_) => {
       return "StmtVar";
     },
@@ -72,7 +72,7 @@ function walk(body: ast.Stmt[], s: checker.Scope, where: string, acc: Walked): W
   let out = acc;
   let cur = s;
   for st in body {
-    match (st) {
+    match st {
       ast.StmtIf(f) => {
         out = walk(f.then_body, cur, where, out);
         out = walk(f.else_body, cur, where, out);
@@ -97,12 +97,12 @@ function walk(body: ast.Stmt[], s: checker.Scope, where: string, acc: Walked): W
     let want = checker.check_stmt(st, cur).scope;
     let diff = scope_diff(want, checker.bind_stmt(st, cur));
     let found = out.diffs;
-    if (diff.len() > 0) {
+    if diff.len() > 0 {
       found = found.append(where + ": " + diff);
     }
     let seen = out.forms;
     let form = form_of(st);
-    if (!util.has_str(seen, form)) {
+    if !util.has_str(seen, form) {
       seen = seen.append(form);
     }
     out = Walked { diffs: found, compared: out.compared + 1, forms: seen };
@@ -124,13 +124,13 @@ function main(): i32 {
   print("# compared " + util.i32_to_string(acc.compared));
   let forms = "";
   for k in 0..acc.forms.len() {
-    if (k > 0) {
+    if k > 0 {
       forms += ",";
     }
     forms += acc.forms[k];
   }
   print("# forms " + forms);
-  if (acc.diffs.len() > 0) {
+  if acc.diffs.len() > 0 {
     return 1;
   }
   return 0;

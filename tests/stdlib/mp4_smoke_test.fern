@@ -14,7 +14,7 @@ function independent(): test.TestOutcome {
   let Ok(index) = mp4.inspect(input, mp4.default_limits()) else {
     return test.fail("independent sample tables");
   };
-  if (index.tracks.len() != 1 || index.tracks[0].packets.len() != v.packets) {
+  if index.tracks.len() != 1 || index.tracks[0].packets.len() != v.packets {
     return test.fail("independent track and packet counts");
   }
   let Ok(value) = mp4.decode_track(input, index, 0, mp4.default_limits()) else {

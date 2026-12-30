@@ -198,21 +198,21 @@ const LIMIT: i32 = 0x3fffffff;
 
 // `v` CSS pixels in units. A value that is not a number is 0.
 function units(v: f64): i32 {
-  if (v != v) {
+  if v != v {
     return 0;
   }
   let u = v * 64.0;
-  if (u >= 1073741823.0) {
+  if u >= 1073741823.0 {
     return LIMIT;
   }
-  if (u <= -1073741823.0) {
+  if u <= -1073741823.0 {
     return -LIMIT;
   }
-  return if (u >= 0.0) { (u + 0.5) as i32 } else { -((0.5 - u) as i32) };
+  return if u >= 0.0 { (u + 0.5) as i32 } else { -((0.5 - u) as i32) };
 }
 
 function limited(v: i64): i32 {
-  return if (v > LIMIT as i64) { LIMIT } else if (v < -(LIMIT as i64)) { -LIMIT } else { v as i32 };
+  return if v > LIMIT as i64 { LIMIT } else if v < -(LIMIT as i64) { -LIMIT } else { v as i32 };
 }
 
 // The size of the column of a page in CSS pixels. `first_left` tells that
@@ -272,7 +272,7 @@ pub function (own f: Fonts) hyphenated(language: string, patterns: hyphen.Patter
 function primary(tag: string): string {
   let b = tag.as_bytes();
   let end = 0;
-  while (end < b.len() && b[end] != 0x2du8 && b[end] != 0x5fu8) {
+  while end < b.len() && b[end] != 0x2du8 && b[end] != 0x5fu8 {
     end += 1;
   }
   return tag[0:end].unwrap_or("").trim().to_lower();
@@ -295,7 +295,7 @@ A value of `font-family` is a list of names with commas between them. A name can
 function bare(name: string): string {
   let b = name.as_bytes();
   let n = b.len();
-  if (n >= 2 && (b[0] == 0x22u8 || b[0] == 0x27u8) && b[n - 1] == b[0]) {
+  if n >= 2 && (b[0] == 0x22u8 || b[0] == 0x27u8) && b[n - 1] == b[0] {
     return name[1:n - 1].unwrap_or("").trim();
   }
   return name;
@@ -313,19 +313,19 @@ function family_of(f: Fonts, name: string): string {
 // How far the weight `have` is from the weight `want`, in the order in
 // which CSS tries the weights of a family. A smaller number is nearer.
 function weight_distance(want: i32, have: i32): i32 {
-  if (have == want) {
+  if have == want {
     return 0;
   }
-  if (want >= 400 && want <= 500) {
-    if (have > want && have <= 500) {
+  if want >= 400 && want <= 500 {
+    if have > want && have <= 500 {
       return have - want;
     }
-    return if (have < want) { 1000 + want - have } else { 3000 + have };
+    return if have < want { 1000 + want - have } else { 3000 + have };
   }
-  if (want < 400) {
-    return if (have < want) { want - have } else { 2000 + have };
+  if want < 400 {
+    return if have < want { want - have } else { 2000 + have };
   }
-  return if (have > want) { have - want } else { 2000 + want - have };
+  return if have > want { have - want } else { 2000 + want - have };
 }
 
 // The font of `family` that is nearest to the weight and to the slope, or
@@ -334,11 +334,11 @@ function nearest(f: Fonts, family: string, weight: i32, italic: bool): i32 {
   let best = -1;
   let least = 0;
   for k in 0..f.families.len() {
-    if (f.families[k] != family) {
+    if f.families[k] != family {
       continue;
     }
-    let far = weight_distance(weight, f.weights[k]) + (if (f.italics[k] != italic) { 10000 } else { 0 });
-    if (best < 0 || far < least) {
+    let far = weight_distance(weight, f.weights[k]) + (if f.italics[k] != italic { 10000 } else { 0 });
+    if best < 0 || far < least {
       best = k;
       least = far;
     }
@@ -354,17 +354,17 @@ function order_of(f: Fonts, s: flow.Inline): i32[] {
   let used: string[] = [];
   for part in s.family.split(",") {
     let family = family_of(f, bare(part.trim()).to_lower());
-    if (used.contains(family)) {
+    if used.contains(family) {
       continue;
     }
     let k = nearest(f, family, s.weight, s.italic);
-    if (k >= 0) {
+    if k >= 0 {
       out = out.append(k);
       used = used.append(family);
     }
   }
   for family in f.families {
-    if (!used.contains(family)) {
+    if !used.contains(family) {
       out = out.append(nearest(f, family, s.weight, s.italic));
       used = used.append(family);
     }
@@ -399,7 +399,7 @@ function slot_of(slots: i32[], keys: i64[], key: i64): i32 {
   let h = key as u64;
   let a = (h ^ h >> 33) * 0xff51afd7ed558ccdu64;
   let at = ((a ^ a >> 29) & last as u64) as i32;
-  while (slots[at] >= 0 && keys[slots[at]] != key) {
+  while slots[at] >= 0 && keys[slots[at]] != key {
     at = at + 1 & last;
   }
   return at;
@@ -414,7 +414,7 @@ function (t: Table) find(key: i64): i32 {
 function (own t: Table) with_key(key: i64): Table {
   let keys = t.keys.append(key);
   let slots = t.slots;
-  if (keys.len() * 2 > slots.len()) {
+  if keys.len() * 2 > slots.len() {
     slots = empty_slots(slots.len() * 2);
     for k in 0..keys.len() - 1 {
       slots = slots.with(slot_of(slots, keys, keys[k]), k);
@@ -460,7 +460,7 @@ function (own b: Build) script(tag: string): Build {
 function (own b: Build) shaper(f: Fonts, font: i32, script: i32): Build {
   let key = font as i64 << 20 | script as i64;
   let k = b.shaper_keys.find(key);
-  if (k >= 0) {
+  if k >= 0 {
     return Build { ...b, last: k };
   }
   let made = shape.shaper(f.fonts[font], b.scripts[script]);
@@ -474,7 +474,7 @@ function (own b: Build) face(f: Fonts, font: i32, tag: string, size: i32): Build
   let script = b.last;
   let key = (font as i64 << 20 | script as i64) << 32 | size as i64;
   let k = b.keys.find(key);
-  if (k >= 0) {
+  if k >= 0 {
     return Build { ...b, last: b.first + k };
   }
   b = b.shaper(f, font, script);
@@ -486,7 +486,7 @@ function (own b: Build) face(f: Fonts, font: i32, tag: string, size: i32): Build
 function (own b: Build) placed(f: Fonts, font: i32, tag: string, size: i32): Build {
   b = b.face(f, font, tag, size);
   let k = b.last;
-  if (b.spot[k] >= 0) {
+  if b.spot[k] >= 0 {
     return Build { ...b, last: b.spot[k] };
   }
   return Build { ...b, last: b.local.len(), spot: b.spot.with(k, b.local.len()), local: b.local.append(k) };
@@ -521,16 +521,16 @@ Each character gets the first font of the order of its style that has a glyph fo
 // of `order`. With no font it is -1.
 function font_with(f: Fonts, order: i32[], c: i32): i32 {
   for k in order {
-    if (f.fonts[k].glyph(c) != 0) {
+    if f.fonts[k].glyph(c) != 0 {
       return k;
     }
   }
-  return if (order.len() > 0) { order[0] } else { -1 };
+  return if order.len() > 0 { order[0] } else { -1 };
 }
 
 // Does `c` stay in the font `k` of the character before it?
 function stays(f: Fonts, k: i32, c: i32): bool {
-  if (k < 0 || f.fonts[k].glyph(c) == 0) {
+  if k < 0 || f.fonts[k].glyph(c) == 0 {
     return false;
   }
   return (c as char).is_mark() || c == 0x200C || c == 0x200D;
@@ -539,11 +539,11 @@ function stays(f: Fonts, k: i32, c: i32): bool {
 // `b` with the bytes from `from` to `to` of `part` in the font `font` of
 // `f`, or with no face when `font` is -1.
 function (own b: Build) piece(f: Fonts, part: string, from: i32, to: i32, font: i32, tag: string, size: i32): Build {
-  if (to <= from) {
+  if to <= from {
     return b;
   }
   let face = -1;
-  if (font >= 0) {
+  if font >= 0 {
     b = b.placed(f, font, tag, size);
     face = b.last;
   }
@@ -556,13 +556,13 @@ function (own b: Build) covered(f: Fonts, part: string, from: i32, to: i32, orde
   let start = from;
   let current = -1;
   let i = from;
-  while (i < to) {
-    let (c, width) = if (bytes[i] < 0x80u8) { (bytes[i] as i32, 1) } else { utf8.decode_at(part, i).unwrap_or((0xFFFD, 1)) };
+  while i < to {
+    let (c, width) = if bytes[i] < 0x80u8 { (bytes[i] as i32, 1) } else { utf8.decode_at(part, i).unwrap_or((0xFFFD, 1)) };
     // The first font of the order that has the character is the result
     // with `stays` and without it.
     let same = current >= 0 && current == order[0] && f.fonts[current].glyph(c) != 0;
-    let k = if (same || stays(f, current, c)) { current } else { font_with(f, order, c) };
-    if (k != current && i > start) {
+    let k = if same || stays(f, current, c) { current } else { font_with(f, order, c) };
+    if k != current && i > start {
       b = b.piece(f, part, start, i, current, tag, size);
       start = i;
     }
@@ -583,14 +583,14 @@ function (own b: Build) written(f: Fonts, part: string, order: i32[], size: i32)
 
 // `part` with no soft hyphen.
 function unhyphenated(part: string): string {
-  if (!part.contains("\u{00AD}")) {
+  if !part.contains("\u{00AD}") {
     return part;
   }
   let b = part.as_bytes();
   let out = buf_new(b.len());
   let i = 0;
-  while (i < b.len()) {
-    if (i + 1 < b.len() && b[i] == 0xc2u8 && b[i + 1] == 0xadu8) {
+  while i < b.len() {
+    if i + 1 < b.len() && b[i] == 0xc2u8 && b[i + 1] == 0xadu8 {
       i += 2;
     } else {
       buf_push_byte(out, b[i]);
@@ -609,7 +609,7 @@ function unhyphenated(part: string): string {
 <<pictures>>=
 // `v`, or 0 when `v` is not a number above 0.
 function positive(v: f64): f64 {
-  return if (v > 0.0 && v - v == 0.0) { v } else { 0.0 };
+  return if v > 0.0 && v - v == 0.0 { v } else { 0.0 };
 }
 
 // The size of the picture `p` in CSS pixels. `natural` is the size of its
@@ -620,19 +620,19 @@ function size_of(p: flow.Picture, natural: Size, width: f64, height: f64): Size 
   let nh = positive(natural.height);
   let w = positive(p.width);
   let h = positive(p.height);
-  if (w == 0.0 && h == 0.0) {
+  if w == 0.0 && h == 0.0 {
     w = nw;
     h = nh;
-  } else if (w == 0.0) {
-    w = if (nh > 0.0) { h * nw / nh } else { 0.0 };
-  } else if (h == 0.0) {
-    h = if (nw > 0.0) { w * nh / nw } else { 0.0 };
+  } else if w == 0.0 {
+    w = if nh > 0.0 { h * nw / nh } else { 0.0 };
+  } else if h == 0.0 {
+    h = if nw > 0.0 { w * nh / nw } else { 0.0 };
   }
   let scale = 1.0;
-  if (w > positive(width)) {
+  if w > positive(width) {
     scale = positive(width) / w;
   }
-  if (h * scale > positive(height)) {
+  if h * scale > positive(height) {
     scale = positive(height) / h;
   }
   return Size { width: positive(w * scale), height: positive(h * scale) };
@@ -686,14 +686,14 @@ function (own t: Texts) with_text(b: Build, o: typeset.Options): Texts {
 }
 
 function is_justified(a: flow.Align): bool {
-  return match (a) {
+  return match a {
     flow.Justify => true,
     _ => false,
   };
 }
 
 function is_text(k: flow.Kind): bool {
-  return match (k) {
+  return match k {
     flow.Text => true,
     _ => false,
   };
@@ -701,7 +701,7 @@ function is_text(k: flow.Kind): bool {
 
 // 0 for `Manual`, 1 for `Automatic` and 2 for `Never`.
 function hyphens_of(h: flow.Hyphens): i32 {
-  return match (h) {
+  return match h {
     flow.Automatic => 1,
     flow.Never => 2,
     _ => 0,
@@ -712,14 +712,14 @@ function hyphens_of(h: flow.Hyphens): i32 {
 // language `lang`.
 function options_for(f: Fonts, b: flow.Block, lang: string): typeset.Options {
   let o = typeset.options();
-  let patterns = if (hyphens_of(b.hyphens) == 1) { patterns_for(f, lang) } else { None };
-  return typeset.Options { ...o, justify: is_justified(b.align), patterns: patterns, direction: if (b.rtl) { bidi.RTL } else { bidi.LTR } };
+  let patterns = if hyphens_of(b.hyphens) == 1 { patterns_for(f, lang) } else { None };
+  return typeset.Options { ...o, justify: is_justified(b.align), patterns: patterns, direction: if b.rtl { bidi.RTL } else { bidi.LTR } };
 }
 
 // The style `k` of `f`, or a style with no font for a place outside the
 // list.
 function style_of(f: flow.Flow, k: i32): flow.Inline {
-  if (k >= 0 && k < f.styles.len()) {
+  if k >= 0 && k < f.styles.len() {
     return f.styles[k];
   }
   return flow.Inline { family: "", size: 0.0, weight: 400, italic: false, caps: false, color: css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 }, underline: false, strike: false, shift: 0, spacing: 0.0, wrap: true, lang: "" };
@@ -736,7 +736,7 @@ function orders_of(fonts: Fonts, f: flow.Flow): i32[][] {
 
 // The fonts of the style `k`, or no font for a place outside the list.
 function order_at(orders: i32[][], k: i32): i32[] {
-  return if (k >= 0 && k < orders.len()) { orders[k] } else { [] };
+  return if k >= 0 && k < orders.len() { orders[k] } else { [] };
 }
 
 // What `shape` knows of the flow: the fonts and the size of each style,
@@ -747,16 +747,16 @@ struct Known { orders: i32[][], sizes: i32[], widths: i32[], heights: i32[] }
 function (own b: Build) run(fonts: Fonts, f: flow.Flow, known: Known, block: flow.Block, r: flow.Run): Build {
   let style = style_of(f, r.style);
   let order = order_at(known.orders, r.style);
-  let size = if (r.style >= 0 && r.style < known.sizes.len()) { known.sizes[r.style] } else { 0 };
-  if (r.picture >= 0 && r.picture < known.widths.len()) {
+  let size = if r.style >= 0 && r.style < known.sizes.len() { known.sizes[r.style] } else { 0 };
+  if r.picture >= 0 && r.picture < known.widths.len() {
     let face = -1;
-    if (order.len() > 0) {
+    if order.len() > 0 {
       b = b.placed(fonts, order[0], "DFLT", size);
       face = b.last;
     }
     return Build { ...b, text: b.text.add_box(face, known.widths[r.picture], known.heights[r.picture], 0) };
   }
-  let part = if (hyphens_of(block.hyphens) == 2) { unhyphenated(f.part(r)) } else { f.part(r) };
+  let part = if hyphens_of(block.hyphens) == 2 { unhyphenated(f.part(r)) } else { f.part(r) };
   b = Build { ...b, text: b.text.spaced(units(style.spacing)).joined(!style.wrap) };
   return b.written(fonts, part, order, size);
 }
@@ -771,18 +771,18 @@ function picture_sizes(f: flow.Flow, natural: Size[], l: Layout): Known {
   for b in f.blocks {
     for k in b.from.max(0)..b.to.min(f.runs.len()) {
       let p = f.runs[k].picture;
-      if (p >= 0 && p < column.len()) {
+      if p >= 0 && p < column.len() {
         column = column.with(p, l.width - b.left - b.right);
       }
     }
-    if (b.picture >= 0 && b.picture < column.len()) {
+    if b.picture >= 0 && b.picture < column.len() {
       column = column.with(b.picture, l.width - b.left - b.right);
     }
   }
   let widths: i32[] = [];
   let heights: i32[] = [];
   for k in 0..f.pictures.len() {
-    let given = if (k < natural.len()) { natural[k] } else { Size { width: 0.0, height: 0.0 } };
+    let given = if k < natural.len() { natural[k] } else { Size { width: 0.0, height: 0.0 } };
     let s = size_of(f.pictures[k], given, column[k], l.height);
     widths = widths.append(units(s.width));
     heights = heights.append(units(s.height));
@@ -798,7 +798,7 @@ function metrics_of(fonts: Fonts, f: flow.Flow, known: Known, l: Layout): Shaped
   let gaps: i32[] = [];
   for k in 0..f.styles.len() {
     let order = known.orders[k];
-    if (order.len() == 0) {
+    if order.len() == 0 {
       ascents = ascents.append(0);
       descents = descents.append(0);
       gaps = gaps.append(0);
@@ -846,12 +846,12 @@ function known_of(fonts: Fonts, f: flow.Flow, natural: Size[], l: Layout): Known
 // tells that the blocks, the runs and the styles did not change, and the
 // block has no picture in a line.
 function reusable(old: Shaped, f: flow.Flow, same: bool, k: i32): bool {
-  if (!same || k >= old.text_of.len() || old.text_of[k] < 0) {
+  if !same || k >= old.text_of.len() || old.text_of[k] < 0 {
     return false;
   }
   let b = f.blocks[k];
   for r in b.from.max(0)..b.to.min(f.runs.len()) {
-    if (f.runs[r].picture >= 0) {
+    if f.runs[r].picture >= 0 {
       return false;
     }
   }
@@ -879,20 +879,20 @@ function (own t: Texts) kept(old: Shaped, k: i32): Texts {
 // `w` with the marker of the block `k` of `f`, when it has one.
 function (own w: Work) marker(fonts: Fonts, f: flow.Flow, known: Known, k: i32): Work {
   let b = f.blocks[k];
-  if (b.marker.len() == 0) {
+  if b.marker.len() == 0 {
     return Work { ...w, marker_of: w.marker_of.append(-1) };
   }
-  let size = if (b.style >= 0 && b.style < known.sizes.len()) { known.sizes[b.style] } else { 0 };
+  let size = if b.style >= 0 && b.style < known.sizes.len() { known.sizes[b.style] } else { 0 };
   let build = w.build.written(fonts, b.marker, order_at(known.orders, b.style), size);
   let o = typeset.options();
-  let texts = w.texts.with_text(build, typeset.Options { ...o, justify: false, direction: if (b.rtl) { bidi.RTL } else { bidi.LTR } });
+  let texts = w.texts.with_text(build, typeset.Options { ...o, justify: false, direction: if b.rtl { bidi.RTL } else { bidi.LTR } });
   return Work { ...w, build: build.cleared(), texts: texts, marker_of: w.marker_of.append(texts.texts.len() - 1) };
 }
 
 // `w` with the text of the block `k` of `f`.
 function (own w: Work) block(fonts: Fonts, f: flow.Flow, known: Known, k: i32): Work {
   let b = f.blocks[k];
-  if (!is_text(b.kind)) {
+  if !is_text(b.kind) {
     return Work { ...w, text_of: w.text_of.append(-1) };
   }
   let build = w.build;
@@ -920,7 +920,7 @@ function (own w: Work) block_of(old: Shaped, f: flow.Flow, k: i32): Work {
 
 // `w` with the marker of the block `k`, which is that of `old`.
 function (own w: Work) marker_of_old(old: Shaped, k: i32): Work {
-  if (old.marker_of[k] < 0) {
+  if old.marker_of[k] < 0 {
     return Work { ...w, marker_of: w.marker_of.append(-1) };
   }
   let at = w.texts.texts.len();
@@ -935,12 +935,12 @@ function shaped(old: Shaped, same: bool, f: flow.Flow, fonts: Fonts, natural: Si
     ends = ends.append(0);
   }
   let start = build();
-  if (same) {
+  if same {
     start = Build { ...start, faces: old.faces, first: old.faces.len(), spot: empty_slots(old.faces.len()) };
   }
   let w = Work { build: start, texts: Texts { texts: [], used: [], used_from: [0], words: typeset.words() }, text_of: [], marker_of: [], ends: ends };
   for k in 0..f.blocks.len() {
-    if (reusable(old, f, same, k)) {
+    if reusable(old, f, same, k) {
       w = w.block_of(old, f, k);
       w = w.marker_of_old(old, k);
     } else {
@@ -966,7 +966,7 @@ The faces of the old result are not in the tables of the new `Build`. A block th
 ```fern
 <<shape>>=
 function same_style(a: flow.Inline, b: flow.Inline): bool {
-  if (a.family != b.family || a.size != b.size || a.weight != b.weight || a.italic != b.italic) {
+  if a.family != b.family || a.size != b.size || a.weight != b.weight || a.italic != b.italic {
     return false;
   }
   return a.spacing == b.spacing && a.wrap == b.wrap && a.lang == b.lang;
@@ -977,7 +977,7 @@ function same_run(a: flow.Run, b: flow.Run): bool {
 }
 
 function same_block(a: flow.Block, b: flow.Block): bool {
-  if (a.from != b.from || a.to != b.to || a.style != b.style || a.rtl != b.rtl || a.marker != b.marker) {
+  if a.from != b.from || a.to != b.to || a.style != b.style || a.rtl != b.rtl || a.marker != b.marker {
     return false;
   }
   return is_text(a.kind) == is_text(b.kind) && is_justified(a.align) == is_justified(b.align) && hyphens_of(a.hyphens) == hyphens_of(b.hyphens);
@@ -985,7 +985,7 @@ function same_block(a: flow.Block, b: flow.Block): bool {
 
 function same_styles(a: flow.Flow, b: flow.Flow): bool {
   for k in 0..a.styles.len() {
-    if (!same_style(a.styles[k], b.styles[k])) {
+    if !same_style(a.styles[k], b.styles[k]) {
       return false;
     }
   }
@@ -994,7 +994,7 @@ function same_styles(a: flow.Flow, b: flow.Flow): bool {
 
 function same_runs(a: flow.Flow, b: flow.Flow): bool {
   for k in 0..a.runs.len() {
-    if (!same_run(a.runs[k], b.runs[k])) {
+    if !same_run(a.runs[k], b.runs[k]) {
       return false;
     }
   }
@@ -1003,7 +1003,7 @@ function same_runs(a: flow.Flow, b: flow.Flow): bool {
 
 function same_blocks(a: flow.Flow, b: flow.Flow): bool {
   for k in 0..a.blocks.len() {
-    if (!same_block(a.blocks[k], b.blocks[k])) {
+    if !same_block(a.blocks[k], b.blocks[k]) {
       return false;
     }
   }
@@ -1013,7 +1013,7 @@ function same_blocks(a: flow.Flow, b: flow.Flow): bool {
 // Do `a` and `b` have the same text in the same blocks, runs and styles?
 // The lengths of the blocks can be different.
 function same_text(a: flow.Flow, b: flow.Flow): bool {
-  if (a.blocks.len() != b.blocks.len() || a.runs.len() != b.runs.len() || a.styles.len() != b.styles.len() || a.text != b.text) {
+  if a.blocks.len() != b.blocks.len() || a.runs.len() != b.runs.len() || a.styles.len() != b.styles.len() || a.text != b.text {
     return false;
   }
   return same_styles(a, b) && same_runs(a, b) && same_blocks(a, b);
@@ -1073,7 +1073,7 @@ function (own r: Rows) with_row(block: i32, line: i32, x: i32, width: i32, up: i
 
 // How the first row of the block `b` starts.
 function start_of(b: flow.Block): i32 {
-  return match (b.before) {
+  return match b.before {
     flow.Avoid => GLUED,
     flow.Page => PAGE,
     flow.LeftPage => LEFT,
@@ -1090,11 +1090,11 @@ The height of a line is that of CSS. Each text of the line has a height: the lea
 // The space above and below the baseline for text of the style `k` in a
 // block with the leading `leading`.
 function (s: Shaped) reach(k: i32, leading: flow.Leading): (i32, i32) {
-  if (k < 0 || k >= s.sizes.len()) {
+  if k < 0 || k >= s.sizes.len() {
     return (0, 0);
   }
   let filled = s.ascents[k] as i64 + s.descents[k] as i64;
-  let height = match (leading) {
+  let height = match leading {
     flow.Times(by) => units(by * (s.sizes[k] as f64) / 64.0) as i64,
     flow.Pixels(by) => units(by) as i64,
     _ => filled + s.gaps[k] as i64,
@@ -1108,9 +1108,9 @@ function (s: Shaped) reach(k: i32, leading: flow.Leading): (i32, i32) {
 function (s: Shaped) run_at(from: i32, to: i32, at: i32): i32 {
   let lo = from;
   let hi = to - 1;
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (s.ends[mid] > at) {
+    if s.ends[mid] > at {
       hi = mid;
     } else {
       lo = mid + 1;
@@ -1125,19 +1125,19 @@ function (s: Shaped) height_of(b: flow.Block, l: typeset.Line): (i32, i32) {
   let (up, down) = s.reach(b.style, b.leading);
   let from = b.from.max(0);
   let to = b.to.min(s.source.runs.len());
-  if (to <= from || l.to <= l.from) {
+  if to <= from || l.to <= l.from {
     return (up, down);
   }
   for k in s.run_at(from, to, l.from)..to {
     let r = s.source.runs[k];
-    if (r.picture >= 0 && r.picture < s.heights.len()) {
+    if r.picture >= 0 && r.picture < s.heights.len() {
       up = up.max(s.heights[r.picture]);
     } else {
       let (a, d) = s.reach(r.style, b.leading);
       up = up.max(a);
       down = down.max(d);
     }
-    if (s.ends[k] >= l.to) {
+    if s.ends[k] >= l.to {
       break;
     }
   }
@@ -1152,12 +1152,12 @@ A line starts at the left edge of its block, and the alignment of the block move
 // 0 for a block whose lines start at the left, 1 for lines in the middle
 // and 2 for lines that end at the right.
 function side_of(b: flow.Block): i32 {
-  return match (b.align) {
+  return match b.align {
     flow.Left => 0,
     flow.Center => 1,
     flow.Right => 2,
-    flow.End => if (b.rtl) { 0 } else { 2 },
-    _ => if (b.rtl) { 2 } else { 0 },
+    flow.End => if b.rtl { 0 } else { 2 },
+    _ => if b.rtl { 2 } else { 0 },
   };
 }
 
@@ -1165,13 +1165,13 @@ function side_of(b: flow.Block): i32 {
 // starts at `from`.
 function moved(from: i32, room: i32, width: i32, side: i32, rtl: bool): i32 {
   let free = room as i64 - width as i64;
-  if (side == 0) {
+  if side == 0 {
     return from;
   }
-  if (side == 1) {
+  if side == 1 {
     return limited(from as i64 + free.max(0) / 2);
   }
-  return limited(from as i64 + (if (rtl) { free } else { free.max(0) }));
+  return limited(from as i64 + (if rtl { free } else { free.max(0) }));
 }
 
 // The place of the lines of a block: the left edge, the room of a line
@@ -1188,10 +1188,10 @@ function (s: Shaped) column_of(b: flow.Block): Column {
 // The left end of the line `j` of the width `width` in the column `c` of
 // a block with the indent `indent`.
 function (c: Column) start_of_line(j: i32, width: i32, indent: i32): i32 {
-  if (j > 0) {
+  if j > 0 {
     return moved(c.left, c.room, width, c.side, c.rtl);
   }
-  let from = if (c.rtl) { c.left } else { limited(c.left as i64 + indent as i64) };
+  let from = if c.rtl { c.left } else { limited(c.left as i64 + indent as i64) };
   return moved(from, c.short, width, c.side, c.rtl);
 }
 
@@ -1207,8 +1207,8 @@ function (own r: Rows) with_lines(s: Shaped, k: i32): Rows {
   let c = s.column_of(b);
   let lines = s.texts[s.text_of[k]].lines([c.short, c.room]);
   let count = lines.len();
-  if (count == 0) {
-    if (s.marker_of[k] < 0) {
+  if count == 0 {
+    if s.marker_of[k] < 0 {
       return r;
     }
     let (up, down) = s.reach(b.style, b.leading);
@@ -1221,8 +1221,8 @@ function (own r: Rows) with_lines(s: Shaped, k: i32): Rows {
   for j in 0..count {
     let l = lines[j];
     let (up, down) = s.height_of(b, l);
-    let flag = if (j == 0) { start_of(b) } else if (glued(b, j, count)) { GLUED } else { 0 };
-    r = r.with_row(k, j, c.start_of_line(j, l.width, units(b.indent)), l.width, up, down, if (j == 0) { units(b.above) } else { 0 }, flag);
+    let flag = if j == 0 { start_of(b) } else if glued(b, j, count) { GLUED } else { 0 };
+    r = r.with_row(k, j, c.start_of_line(j, l.width, units(b.indent)), l.width, up, down, if j == 0 { units(b.above) } else { 0 }, flag);
     all = all.append(l);
   }
   return Rows { ...r, all: all };
@@ -1232,7 +1232,7 @@ function (own r: Rows) with_lines(s: Shaped, k: i32): Rows {
 function (own r: Rows) with_box(s: Shaped, k: i32): Rows {
   let b = s.source.blocks[k];
   let c = s.column_of(b);
-  if (b.picture < 0 || b.picture >= s.widths.len()) {
+  if b.picture < 0 || b.picture >= s.widths.len() {
     return r.with_row(k, -1, c.left, c.room, 0, 0, units(b.above), start_of(b));
   }
   let width = s.widths[b.picture];
@@ -1245,7 +1245,7 @@ function rows_of(s: Shaped): Rows {
   let r = Rows { block: [], line: [], x: [], width: [], up: [], down: [], gap: [], flag: [], all: [], first: [] };
   for k in 0..s.source.blocks.len() {
     r = Rows { ...r, first: r.first.append(r.all.len()) };
-    r = if (s.text_of[k] >= 0) { r.with_lines(s, k) } else { r.with_box(s, k) };
+    r = if s.text_of[k] >= 0 { r.with_lines(s, k) } else { r.with_box(s, k) };
   }
   return r;
 }
@@ -1303,16 +1303,16 @@ function (own f: Fill) turned(kept: bool): Fill {
 // `f` at the start of a page for a row that starts with `flag`. `left`
 // tells that the page 0 is a left page.
 function (own f: Fill) started(flag: i32, left: bool): Fill {
-  if (flag < PAGE) {
+  if flag < PAGE {
     return f;
   }
-  if (!f.empty()) {
+  if !f.empty() {
     f = f.turned(true);
   }
   f = Fill { ...f, kept: true };
   let odd = (f.starts.len() - 1) % 2 == 1;
   let is_left = odd != left;
-  if (flag == LEFT && !is_left || flag == RIGHT && is_left) {
+  if flag == LEFT && !is_left || flag == RIGHT && is_left {
     f = f.turned(true);
   }
   return f;
@@ -1327,7 +1327,7 @@ function (own f: Fill) put(r: Rows, k: i32, gap: i32): Fill {
 // The end of the chunk that starts at the row `from` of `r`.
 function chunk_end(r: Rows, from: i32): i32 {
   let to = from + 1;
-  while (to < r.flag.len() && r.flag[to] == GLUED) {
+  while to < r.flag.len() && r.flag[to] == GLUED {
     to += 1;
   }
   return to;
@@ -1338,7 +1338,7 @@ function chunk_end(r: Rows, from: i32): i32 {
 function end_of(r: Rows, from: i32, to: i32, top: i64, gap: i32): i64 {
   let y = top;
   for k in from..to {
-    let above = if (k == from) { gap } else { r.gap[k] };
+    let above = if k == from { gap } else { r.gap[k] };
     y = (y + above as i64).max(0) + r.up[k] as i64 + r.down[k] as i64;
   }
   return y;
@@ -1349,7 +1349,7 @@ function end_of(r: Rows, from: i32, to: i32, top: i64, gap: i32): i64 {
 // that starts where the document asks for it keeps the space, but not
 // more than its free space.
 function (f: Fill) lead(gap: i32, need: i64, height: i32): i32 {
-  if (!f.kept) {
+  if !f.kept {
     return 0;
   }
   return limited((gap as i64).min((height as i64 - need).max(0)));
@@ -1359,10 +1359,10 @@ function (f: Fill) lead(gap: i32, need: i64, height: i32): i32 {
 // fits.
 function (own f: Fill) put_each(r: Rows, from: i32, to: i32, height: i32): Fill {
   for k in from..to {
-    if (!f.empty() && end_of(r, k, k + 1, f.top, r.gap[k]) > height as i64) {
+    if !f.empty() && end_of(r, k, k + 1, f.top, r.gap[k]) > height as i64 {
       f = f.turned(false);
     }
-    let gap = if (f.empty()) { f.lead(r.gap[k], end_of(r, k, k + 1, 0, 0), height) } else { r.gap[k] };
+    let gap = if f.empty() { f.lead(r.gap[k], end_of(r, k, k + 1, 0, 0), height) } else { r.gap[k] };
     f = f.put(r, k, gap);
   }
   return f;
@@ -1370,17 +1370,17 @@ function (own f: Fill) put_each(r: Rows, from: i32, to: i32, height: i32): Fill 
 
 // `f` with the chunk of the rows `from` to `to - 1` of `r`.
 function (own f: Fill) put_chunk(r: Rows, from: i32, to: i32, height: i32): Fill {
-  if (!f.empty() && end_of(r, from, to, f.top, r.gap[from]) > height as i64) {
+  if !f.empty() && end_of(r, from, to, f.top, r.gap[from]) > height as i64 {
     f = f.turned(false);
   }
-  if (!f.empty()) {
+  if !f.empty() {
     for k in from..to {
       f = f.put(r, k, r.gap[k]);
     }
     return f;
   }
   let need = end_of(r, from, to, 0, 0);
-  if (need > height as i64) {
+  if need > height as i64 {
     return f.put_each(r, from, to, height);
   }
   let gap = f.lead(r.gap[from], need, height);
@@ -1396,7 +1396,7 @@ pub function (s: Shaped) pages(): Pages {
   let r = rows_of(s);
   let f = Fill { starts: [0], y: [], count: 0, top: 0, kept: true };
   let from = 0;
-  while (from < r.block.len()) {
+  while from < r.block.len() {
     let to = chunk_end(r, from);
     f = f.started(r.flag[from], s.first_left);
     f = f.put_chunk(r, from, to, s.height);
@@ -1427,7 +1427,7 @@ pub function (p: Pages) row(k: i32): Row {
 // The rows of the page `k`, or no row for a page that is not there.
 pub function (p: Pages) rows(k: i32): Row[] {
   let out: Row[] = [];
-  if (k < 0 || k >= p.count()) {
+  if k < 0 || k >= p.count() {
     return out;
   }
   for j in p.starts[k]..p.starts[k + 1] {
@@ -1440,9 +1440,9 @@ pub function (p: Pages) rows(k: i32): Row[] {
 function (p: Pages) page_of_row(row: i32): i32 {
   let lo = 0;
   let hi = p.count() - 1;
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo + 1) / 2;
-    if (p.starts[mid] <= row) {
+    if p.starts[mid] <= row {
       lo = mid;
     } else {
       hi = mid - 1;
@@ -1456,9 +1456,9 @@ function (p: Pages) page_of_row(row: i32): i32 {
 function (p: Pages) row_of(block: i32): i32 {
   let lo = 0;
   let hi = p.block.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (p.block[mid] >= block) {
+    if p.block[mid] >= block {
       hi = mid;
     } else {
       lo = mid + 1;
@@ -1480,11 +1480,11 @@ function (s: Shaped) byte_of(block: i32, at: i32): i32 {
   let b = s.source.blocks[block];
   let from = b.from.max(0);
   let to = b.to.min(s.source.runs.len());
-  if (to <= from) {
+  if to <= from {
     return -1;
   }
   let k = s.run_at(from, to, at);
-  let start = if (k > from) { s.ends[k - 1] } else { 0 };
+  let start = if k > from { s.ends[k - 1] } else { 0 };
   let r = s.source.runs[k];
   return (r.from + (at - start).max(0)).min(r.to);
 }
@@ -1492,12 +1492,12 @@ function (s: Shaped) byte_of(block: i32, at: i32): i32 {
 // The place of the first row of the page `k`, or of the first row after
 // it. A page after the last row gives the place after the last block.
 pub function (s: Shaped) place(p: Pages, k: i32): Place {
-  let row = if (k < 0) { 0 } else if (k >= p.count()) { p.block.len() } else { p.starts[k] };
-  if (row >= p.block.len()) {
+  let row = if k < 0 { 0 } else if k >= p.count() { p.block.len() } else { p.starts[k] };
+  if row >= p.block.len() {
     return Place { block: s.source.blocks.len(), at: -1 };
   }
   let block = p.block[row];
-  if (p.line[row] < 0 || s.text_of[block] < 0) {
+  if p.line[row] < 0 || s.text_of[block] < 0 {
     return Place { block: block, at: -1 };
   }
   return Place { block: block, at: s.byte_of(block, p.lines[p.first[block] + p.line[row]].from) };
@@ -1509,11 +1509,11 @@ pub function (s: Shaped) place(p: Pages, k: i32): Place {
 function (s: Shaped) run_words(k: i32, text: string, start: i32, from: i32, to: i32): string {
   let lo = start.max(from);
   let hi = s.ends[k].min(to);
-  if (lo >= hi) {
+  if lo >= hi {
     return "";
   }
   let picture = s.source.runs[k].picture;
-  if (picture < 0 || picture >= s.source.pictures.len()) {
+  if picture < 0 || picture >= s.source.pictures.len() {
     return text[lo:hi].unwrap_or("").to_owned();
   }
   return s.source.pictures[picture].alt;
@@ -1525,7 +1525,7 @@ function (s: Shaped) run_words(k: i32, text: string, start: i32, from: i32, to: 
 // have the hyphen that a break in a word adds. `hyphen` of the line of
 // the row tells that the word goes on in the next row.
 pub function (s: Shaped) words(p: Pages, row: i32): string {
-  if (row < 0 || row >= p.block.len() || p.line[row] < 0 || s.text_of[p.block[row]] < 0) {
+  if row < 0 || row >= p.block.len() || p.line[row] < 0 || s.text_of[p.block[row]] < 0 {
     return "";
   }
   let block = p.block[row];
@@ -1547,35 +1547,35 @@ function (s: Shaped) byte_in(block: i32, at: i32): i32 {
   let b = s.source.blocks[block];
   let from = b.from.max(0);
   let to = b.to.min(s.source.runs.len());
-  if (to <= from) {
+  if to <= from {
     return 0;
   }
   let k = from;
   let hi = to - 1;
-  while (k < hi) {
+  while k < hi {
     let mid = k + (hi - k) / 2;
-    if (s.source.runs[mid].to <= at) {
+    if s.source.runs[mid].to <= at {
       k = mid + 1;
     } else {
       hi = mid;
     }
   }
-  let start = if (k > from) { s.ends[k - 1] } else { 0 };
+  let start = if k > from { s.ends[k - 1] } else { 0 };
   return (start + (at - s.source.runs[k].from).max(0)).min(s.ends[k]);
 }
 
 // The page of the place `at`.
 pub function (s: Shaped) page_at(p: Pages, at: Place): i32 {
   let row = p.row_of(at.block);
-  if (row >= p.block.len() || p.block[row] != at.block || at.at < 0 || p.line[row] < 0) {
+  if row >= p.block.len() || p.block[row] != at.block || at.at < 0 || p.line[row] < 0 {
     return p.page_of(at.block);
   }
   let byte = s.byte_in(at.block, at.at);
   let first = p.first[at.block];
   let hi = p.row_of(at.block + 1) - 1;
-  while (row < hi) {
+  while row < hi {
     let mid = row + (hi - row + 1) / 2;
-    if (p.lines[first + p.line[mid]].from <= byte) {
+    if p.lines[first + p.line[mid]].from <= byte {
       row = mid;
     } else {
       hi = mid - 1;
@@ -1610,16 +1610,16 @@ function (own i: Ink) with_glyph(face: i32, glyph: i32, x: i32, y: i32, run: i32
 // The face of `s.faces` for the face `face` of the text `t`.
 function (s: Shaped) face_of(t: i32, face: i32): i32 {
   let k = s.used_from[t] + face;
-  return if (face >= 0 && k < s.used_from[t + 1]) { s.used[k] } else { -1 };
+  return if face >= 0 && k < s.used_from[t + 1] { s.used[k] } else { -1 };
 }
 
 // How far text of the style `k` goes up from the baseline.
 function (s: Shaped) rise(k: i32): i32 {
-  if (k < 0 || k >= s.source.styles.len()) {
+  if k < 0 || k >= s.source.styles.len() {
     return 0;
   }
   let shift = s.source.styles[k].shift as i64;
-  let by = if (shift > 0) { shift * 2 * (s.sizes[k] as i64) / 5 } else { shift * (s.sizes[k] as i64) / 5 };
+  let by = if shift > 0 { shift * 2 * (s.sizes[k] as i64) / 5 } else { shift * (s.sizes[k] as i64) / 5 };
   return limited(by);
 }
 
@@ -1628,17 +1628,17 @@ function (s: Shaped) rise(k: i32): i32 {
 // baseline of the row.
 function (s: Shaped) with_marker(own i: Ink, block: i32, base: i32): Ink {
   let t = s.marker_of[block];
-  if (t < 0) {
+  if t < 0 {
     return i;
   }
   let lines = s.texts[t].lines([LIMIT]);
-  if (lines.len() == 0) {
+  if lines.len() == 0 {
     return i;
   }
   let b = s.source.blocks[block];
   let g = s.texts[t].glyphs(lines[0]);
-  let space = if (b.style >= 0 && b.style < s.sizes.len()) { s.sizes[b.style] as i64 / 4 } else { 0 };
-  let from = if (b.rtl) { s.width as i64 - units(b.right) as i64 + space } else { units(b.left) as i64 - space - lines[0].width as i64 };
+  let space = if b.style >= 0 && b.style < s.sizes.len() { s.sizes[b.style] as i64 / 4 } else { 0 };
+  let from = if b.rtl { s.width as i64 - units(b.right) as i64 + space } else { units(b.left) as i64 - space - lines[0].width as i64 };
   for k in 0..g.glyphs.len() {
     i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], limited(from + g.xs[k] as i64), limited(base as i64 - g.ys[k] as i64), -1);
   }
@@ -1648,19 +1648,19 @@ function (s: Shaped) with_marker(own i: Ink, block: i32, base: i32): Ink {
 // The glyphs of the row `row` of all the rows of `p`.
 pub function (s: Shaped) ink(p: Pages, row: i32): Ink {
   let i = Ink { faces: [], glyphs: [], xs: [], ys: [], runs: [] };
-  if (row < 0 || row >= p.block.len()) {
+  if row < 0 || row >= p.block.len() {
     return i;
   }
   let block = p.block[row];
   let t = s.text_of[block];
-  if (t < 0) {
+  if t < 0 {
     return i;
   }
   let base = limited(p.y[row] as i64 + p.base[row] as i64);
-  if (p.line[row] <= 0) {
+  if p.line[row] <= 0 {
     i = s.with_marker(i, block, base);
   }
-  if (p.line[row] < 0) {
+  if p.line[row] < 0 {
     return i;
   }
   let b = s.source.blocks[block];
@@ -1669,7 +1669,7 @@ pub function (s: Shaped) ink(p: Pages, row: i32): Ink {
     let run = s.run_at(b.from.max(0), b.to.min(s.source.runs.len()), g.offsets[k]);
     let r = s.source.runs[run];
     let x = limited(p.x[row] as i64 + g.xs[k] as i64);
-    if (g.glyphs[k] < 0) {
+    if g.glyphs[k] < 0 {
       i = i.with_glyph(-1, -1 - r.picture, x, base, run);
     } else {
       i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], x, limited(base as i64 - g.ys[k] as i64 - s.rise(r.style) as i64), run);
@@ -1681,10 +1681,10 @@ pub function (s: Shaped) ink(p: Pages, row: i32): Ink {
 // The right end of the glyph `k` of `i`.
 function (s: Shaped) right_of(i: Ink, k: i32): i32 {
   let g = i.glyphs[k];
-  if (g < 0) {
-    return limited(i.xs[k] as i64 + (if (-1 - g < s.widths.len()) { s.widths[-1 - g] } else { 0 }) as i64);
+  if g < 0 {
+    return limited(i.xs[k] as i64 + (if -1 - g < s.widths.len() { s.widths[-1 - g] } else { 0 }) as i64);
   }
-  if (i.faces[k] < 0) {
+  if i.faces[k] < 0 {
     return i.xs[k];
   }
   let face = s.faces[i.faces[k]];
@@ -1701,19 +1701,19 @@ pub function (s: Shaped) spans(p: Pages, row: i32): Span[] {
   let start = -1;
   let last = -1;
   for k in 0..i.runs.len() {
-    if (i.runs[k] < 0) {
+    if i.runs[k] < 0 {
       continue;
     }
-    if (start >= 0 && i.runs[k] != i.runs[start]) {
+    if start >= 0 && i.runs[k] != i.runs[start] {
       out = out.append(Span { run: i.runs[start], from: i.xs[start], to: s.right_of(i, last).max(i.xs[start]) });
       start = -1;
     }
-    if (start < 0) {
+    if start < 0 {
       start = k;
     }
     last = k;
   }
-  if (start >= 0) {
+  if start >= 0 {
     out = out.append(Span { run: i.runs[start], from: i.xs[start], to: s.right_of(i, last).max(i.xs[start]) });
   }
   return out;
@@ -1735,11 +1735,11 @@ pub struct Box { x: i32, y: i32, width: i32, height: i32 }
 function (s: Shaped) reaches(p: Pages, row: i32, from: i32, to: i32): (i32, i32)[] {
   let block = p.block[row];
   let out: (i32, i32)[] = [];
-  if (p.line[row] < 0 || s.text_of[block] < 0) {
+  if p.line[row] < 0 || s.text_of[block] < 0 {
     return out;
   }
   let line = p.lines[p.first[block] + p.line[row]];
-  if (line.to <= from || line.from >= to) {
+  if line.to <= from || line.from >= to {
     return out;
   }
   let g = s.texts[s.text_of[block]].glyphs(line);
@@ -1749,10 +1749,10 @@ function (s: Shaped) reaches(p: Pages, row: i32, from: i32, to: i32): (i32, i32)
   for k in 0..g.glyphs.len() {
     let inside = g.offsets[k] >= from && g.offsets[k] < to;
     let (left, right) = (i.xs[skip + k], s.right_of(i, skip + k));
-    if (inside && open) {
+    if inside && open {
       let last = out[out.len() - 1];
       out = out.with(out.len() - 1, (last.0.min(left), last.1.max(right)));
-    } else if (inside) {
+    } else if inside {
       out = out.append((left, right.max(left)));
     }
     open = inside;
@@ -1765,12 +1765,12 @@ function (s: Shaped) reaches(p: Pages, row: i32, from: i32, to: i32): (i32, i32)
 // is not there has no rectangle, and a block with no text has none.
 pub function (s: Shaped) boxes(p: Pages, k: i32, block: i32, from: i32, to: i32): Box[] {
   let out: Box[] = [];
-  if (k < 0 || k >= p.count() || block < 0 || block >= s.text_of.len() || s.text_of[block] < 0) {
+  if k < 0 || k >= p.count() || block < 0 || block >= s.text_of.len() || s.text_of[block] < 0 {
     return out;
   }
   let (lo, hi) = (s.byte_in(block, from), s.byte_in(block, to));
   for row in p.starts[k]..p.starts[k + 1] {
-    if (p.block[row] == block) {
+    if p.block[row] == block {
       for part in s.reaches(p, row, lo, hi) {
         out = out.append(Box { x: part.0, y: p.y[row], width: part.1 - part.0, height: p.height[row] });
       }
@@ -1788,7 +1788,7 @@ pub function (s: Shaped) boxes(p: Pages, k: i32, block: i32, from: i32, to: i32)
 // byte, and the byte after the last byte. A space at the end of the
 // line is not in them. A row with no text gives (-1, -1).
 pub function (s: Shaped) span(p: Pages, row: i32): (i32, i32) {
-  if (row < 0 || row >= p.block.len() || p.line[row] < 0 || s.text_of[p.block[row]] < 0) {
+  if row < 0 || row >= p.block.len() || p.line[row] < 0 || s.text_of[p.block[row]] < 0 {
     return (-1, -1);
   }
   let block = p.block[row];
@@ -1800,7 +1800,7 @@ pub function (s: Shaped) span(p: Pages, row: i32): (i32, i32) {
 // `None` for a row with no text.
 function (s: Shaped) place_in(p: Pages, row: i32, x: i32): Option[Place] {
   let block = p.block[row];
-  if (p.line[row] < 0 || s.text_of[block] < 0) {
+  if p.line[row] < 0 || s.text_of[block] < 0 {
     return None;
   }
   let g = s.texts[s.text_of[block]].glyphs(p.lines[p.first[block] + p.line[row]]);
@@ -1810,13 +1810,13 @@ function (s: Shaped) place_in(p: Pages, row: i32, x: i32): Option[Place] {
   let least = 0;
   for k in 0..g.glyphs.len() {
     let (left, right) = (i.xs[skip + k], s.right_of(i, skip + k));
-    let far = if (x < left) { left - x } else { (x - right + 1).max(0) };
-    if (best < 0 || far < least) {
+    let far = if x < left { left - x } else { (x - right + 1).max(0) };
+    if best < 0 || far < least {
       best = k;
       least = far;
     }
   }
-  return if (best < 0) { None } else { Some(Place { block: block, at: s.byte_of(block, g.offsets[best]) }) };
+  return if best < 0 { None } else { Some(Place { block: block, at: s.byte_of(block, g.offsets[best]) }) };
 }
 
 // The place of the character of the page `k` of `p` at the point (x, y).
@@ -1824,11 +1824,11 @@ function (s: Shaped) place_in(p: Pages, row: i32, x: i32): Option[Place] {
 // in a row of text gives the character of the row that is nearest to it.
 // A point in no row of text gives `None`.
 pub function (s: Shaped) place_at(p: Pages, k: i32, x: i32, y: i32): Option[Place] {
-  if (k < 0 || k >= p.count()) {
+  if k < 0 || k >= p.count() {
     return None;
   }
   for row in p.starts[k]..p.starts[k + 1] {
-    if (y >= p.y[row] && y < p.y[row] + p.height[row]) {
+    if y >= p.y[row] && y < p.y[row] + p.height[row] {
       return s.place_in(p, row, x);
     }
   }

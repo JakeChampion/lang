@@ -26,7 +26,7 @@ function app_main(ctx: usize): usize {
 
 function draw(w: android.Window): () {
   let f: android.Frame = w.lock();
-  if (f.width == 0) {
+  if f.width == 0 {
     return;
   }
   f.fill(0, 0, f.width, f.height, android.rgb(70, 40, 20));
@@ -39,7 +39,7 @@ function text(b: u8[]): string {
 
 // The output and the exit status of `program`, or "refused".
 function ran(program: string): string {
-  match (process.run(program, ["one", "two"], "")) {
+  match process.run(program, ["one", "two"], "") {
     Ok(out) => {
       return "[" + text(out.stdout).trim() + "] status " + out.status.to_string();
     },
@@ -76,7 +76,7 @@ function exercise(ctx: usize): () {
 }
 
 function step(own s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.WindowCreated(w) => {
       draw(w);
     },
@@ -87,13 +87,13 @@ function step(own s: App, e: android.Event): App {
       draw(w);
     },
     android.Focus(on) => {
-      if (on && !s.done) {
+      if on && !s.done {
         exercise(s.ctx);
         return App { ...s, done: true };
       }
     },
     android.Key(code, action) => {
-      if (code == 4 && action == 1) {
+      if code == 4 && action == 1 {
         android.finish(s.ctx);
       }
     },

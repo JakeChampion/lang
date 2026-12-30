@@ -121,18 +121,18 @@ function commitment(public: [u8], nonce: [u8]): u8[] {
 // The initiator makes a key pair. The responder keeps 32 bytes for its
 // encapsulation.
 function kem_start(initiator: bool, own random: u8[]): (u8[], u8[]) {
-  if (random.len() != KEM_RANDOM) {
+  if random.len() != KEM_RANDOM {
     crypto.erase(random);
     return ([], []);
   }
-  if (!initiator) {
+  if !initiator {
     let m = part(random, 0, 32);
     crypto.erase(random);
     return (m, []);
   }
   let result = mlkem768.keygen_derand(part(random, 0, 32), part(random, 32, 32));
   crypto.erase(random);
-  match (result) {
+  match result {
     Ok(kp) => {
       return (kp.decapsulation_key, kp.encapsulation_key);
     },
@@ -145,7 +145,7 @@ function kem_start(initiator: bool, own random: u8[]): (u8[], u8[]) {
 // nonce, and KEM_RANDOM for ML-KEM.
 pub function start(initiator: bool, own random_key: u8[], random_nonce: u8[], own random_kem: u8[]): Handshake {
   let public: u8[] = [];
-  match (x25519.public_key(random_key)) {
+  match x25519.public_key(random_key) {
     Ok(p) => {
       public = p;
     },
@@ -154,7 +154,7 @@ pub function start(initiator: bool, own random_key: u8[], random_nonce: u8[], ow
   let (kem, ek) = kem_start(initiator, random_kem);
   let kem_ok = initiator && ek.len() == EK_LEN || !initiator && kem.len() == 32;
   let h = Handshake { initiator: initiator, private: cell_new(random_key), kem: cell_new(kem), phase: cell_new(FRESH), public: public, nonce: random_nonce, ek: ek, ct: [], commit: [], peer_key: [], peer_nonce: [], done: false, failed: public.len() != 32 || random_nonce.len() != 16 || !kem_ok };
-  if (h.failed) {
+  if h.failed {
     erase_private(h);
   }
   return h;
@@ -182,7 +182,7 @@ function refused(h: Handshake): (Handshake, u8[]) {
 
 // The initiator's first message.
 pub function first(h: Handshake): u8[] {
-  if (!h.initiator || h.failed || h.done || h.phase.get() > COMMITTED || h.private.get().len() != 32) {
+  if !h.initiator || h.failed || h.done || h.phase.get() > COMMITTED || h.private.get().len() != 32 {
     return [];
   }
   h.phase.set(COMMITTED);
@@ -195,23 +195,23 @@ pub function first(h: Handshake): u8[] {
 // third party that sends in the name of the peer. Only a closed handshake
 // fails.
 pub function receive(h: Handshake, m: u8[]): (Handshake, u8[]) {
-  if (h.failed || h.private.get().len() != 32) {
+  if h.failed || h.private.get().len() != 32 {
     return refused(h);
   }
-  if (h.done || m.len() == 0) {
+  if h.done || m.len() == 0 {
     return (h, []);
   }
   let t = m[0] as i32;
-  if (!h.initiator && t == M_COMMIT && m.len() == 33 + EK_LEN && h.phase.get() == FRESH) {
+  if !h.initiator && t == M_COMMIT && m.len() == 33 + EK_LEN && h.phase.get() == FRESH {
     return encapsulate(h, part(m, 1, 32), part(m, 33, EK_LEN));
   }
-  if (h.initiator && t == M_KEY && m.len() == 49 + CT_LEN && h.phase.get() == COMMITTED) {
+  if h.initiator && t == M_KEY && m.len() == 49 + CT_LEN && h.phase.get() == COMMITTED {
     return decapsulate(h, part(m, 1, 32), part(m, 33, 16), part(m, 49, CT_LEN));
   }
-  if (!h.initiator && t == M_REVEAL && m.len() == 49 && h.phase.get() == COMMITTED && h.commit.len() == 32) {
+  if !h.initiator && t == M_REVEAL && m.len() == 49 && h.phase.get() == COMMITTED && h.commit.len() == 32 {
     let key = part(m, 1, 32);
     let nonce = part(m, 33, 16);
-    if (commitment(key, nonce) != h.commit) {
+    if commitment(key, nonce) != h.commit {
       return (h, []);
     }
     h.phase.set(READY);
@@ -252,7 +252,7 @@ function decapsulate(h: Handshake, key: u8[], nonce: u8[], ct: u8[]): (Handshake
 // The keys of a finished handshake, and its short authentication string:
 // six decimal digits that both users read out.
 pub function keys(h: Handshake): Option[Keys] {
-  if (!h.done || h.failed || h.phase.get() != READY) {
+  if !h.done || h.failed || h.phase.get() != READY {
     return None;
   }
   // Take the shared slot before derivation. No handshake copy can use it again.
@@ -264,7 +264,7 @@ pub function keys(h: Handshake): Option[Keys] {
   let kem = h.kem.get();
   h.kem.set([]);
   let shared: u8[] = [];
-  match (result) {
+  match result {
     Ok(s) => {
       shared = cat(s, kem);
       crypto.erase(s);
@@ -272,7 +272,7 @@ pub function keys(h: Handshake): Option[Keys] {
     Err(_) => {}
   }
   crypto.erase(kem);
-  if (shared.len() != 64) {
+  if shared.len() != 64 {
     crypto.erase(shared);
     return None;
   }
@@ -280,7 +280,7 @@ pub function keys(h: Handshake): Option[Keys] {
   let theirs = cat(h.peer_key, h.peer_nonce);
   let first_part = theirs;
   let second_part = mine;
-  if (h.initiator) {
+  if h.initiator {
     first_part = mine;
     second_part = theirs;
   }
@@ -299,10 +299,10 @@ pub function keys(h: Handshake): Option[Keys] {
   let n: i64 = (sas_bytes[0] as i64 << 24 as i64 | sas_bytes[1] as i64 << 16 as i64 | sas_bytes[2] as i64 << 8 as i64 | sas_bytes[3] as i64) % (1000000 as i64);
   crypto.erase(sas_bytes);
   let sas = n.to_string();
-  while (sas.len() < 6) {
+  while sas.len() < 6 {
     sas = "0" + sas;
   }
-  if (h.initiator) {
+  if h.initiator {
     return Some(Keys { send_ctl: cell_new(i2r_ctl), recv_ctl: cell_new(r2i_ctl), send_voice: cell_new(i2r_voice), recv_voice: cell_new(r2i_voice), sas: sas, binding: binding, send_id: cell_new(i2r_id), recv_id: cell_new(r2i_id), next_id: cell_new(0i64) });
   }
   return Some(Keys { send_ctl: cell_new(r2i_ctl), recv_ctl: cell_new(i2r_ctl), send_voice: cell_new(r2i_voice), recv_voice: cell_new(i2r_voice), sas: sas, binding: binding, send_id: cell_new(r2i_id), recv_id: cell_new(i2r_id), next_id: cell_new(0i64) });
@@ -314,7 +314,7 @@ function way(own key: u8[]): Way {
     seen = seen.append(false);
   }
   // A drained or closed slot gives a way that seals and opens nothing.
-  if (key.len() != 32) {
+  if key.len() != 32 {
     crypto.erase(key);
     return Way { key: [], next: 0 as i64, high: -1i64, seen: seen, epoch: 0, old: [], chain: [] };
   }
@@ -382,13 +382,13 @@ function nonce(seq: i64): u8[] {
 }
 
 function seal_way(w: Way, kind: i32, plain: [u8]): (Way, u8[]) {
-  if (w.next < 0 as i64 || w.next == MAX_SEQUENCE) {
+  if w.next < 0 as i64 || w.next == MAX_SEQUENCE {
     return (w, []);
   }
   let h = head(kind, w.epoch, w.next);
-  match (chacha20poly1305.key(w.key)) {
+  match chacha20poly1305.key(w.key) {
     Ok(key) => {
-      match (key.seal(nonce(w.next), plain, h)) {
+      match key.seal(nonce(w.next), plain, h) {
         Ok(sealed) => {
           return (Way { ...w, next: w.next + 1 as i64 }, cat(h, sealed));
         },
@@ -404,10 +404,10 @@ function seal_way(w: Way, kind: i32, plain: [u8]): (Way, u8[]) {
 // of the epoch before. Another epoch gives an empty key.
 function frame_key(w: Way, frame: [u8]): u8[] {
   let epoch = frame[1] as i32 << 24 | frame[2] as i32 << 16 | frame[3] as i32 << 8 | frame[4] as i32;
-  if (epoch == w.epoch) {
+  if epoch == w.epoch {
     return w.key;
   }
-  if (epoch == w.epoch - 1) {
+  if epoch == w.epoch - 1 {
     return w.old;
   }
   return [];
@@ -415,19 +415,19 @@ function frame_key(w: Way, frame: [u8]): u8[] {
 
 // The plain bytes of `frame` on this way, without the replay check.
 function open_frame(w: Way, kind: i32, frame: [u8]): Option[(i64, u8[])] {
-  if (frame.len() < HEAD + 16 || frame[0] as i32 != kind) {
+  if frame.len() < HEAD + 16 || frame[0] as i32 != kind {
     return None;
   }
   let seq = 0 as i64;
   for k in 5..HEAD {
     seq = seq << 8 as i64 | frame[k] as i64;
   }
-  if (seq < 0 as i64 || seq == MAX_SEQUENCE) {
+  if seq < 0 as i64 || seq == MAX_SEQUENCE {
     return None;
   }
-  match (chacha20poly1305.key(frame_key(w, frame))) {
+  match chacha20poly1305.key(frame_key(w, frame)) {
     Ok(key) => {
-      match (key.open(nonce(seq), frame[HEAD:frame.len()], frame[0:HEAD])) {
+      match key.open(nonce(seq), frame[HEAD:frame.len()], frame[0:HEAD]) {
         Ok(plain) => {
           return Some((seq, plain));
         },
@@ -454,9 +454,9 @@ pub function seal_voice(c: Channel, plain: [u8]): (Channel, u8[]) {
 // A control frame opens once inside the window, in any order.
 pub function open_control(c: Channel, frame: [u8]): (Channel, Option[u8[]]) {
   let w = c.recv_ctl.get();
-  match (open_frame(w, CTL, frame)) {
+  match open_frame(w, CTL, frame) {
     Some((seq, plain)) => {
-      match (accept(w, seq)) {
+      match accept(w, seq) {
         Some(next) => {
           c.recv_ctl.set(next);
           return (c, Some(plain));
@@ -473,9 +473,9 @@ pub function open_control(c: Channel, frame: [u8]): (Channel, Option[u8[]]) {
 // sequence number with its plaintext, so a gap shows a lost frame.
 pub function open_voice(c: Channel, frame: [u8]): (Channel, Option[(i64, u8[])]) {
   let w = c.recv_voice.get();
-  match (open_frame(w, VOICE, frame)) {
+  match open_frame(w, VOICE, frame) {
     Some((seq, plain)) => {
-      match (accept(w, seq)) {
+      match accept(w, seq) {
         Some(next) => {
           c.recv_voice.set(next);
           return (c, Some((seq, plain)));
@@ -491,7 +491,7 @@ pub function open_voice(c: Channel, frame: [u8]): (Channel, Option[(i64, u8[])])
 // The receive state after frame `seq`, when its number is above the window,
 // or in the window and not seen yet.
 function accept(w: Way, seq: i64): Option[Way] {
-  if (seq > w.high) {
+  if seq > w.high {
     let seen = w.seen;
     let shift = seq - w.high;
     for k in 0..WINDOW {
@@ -501,7 +501,7 @@ function accept(w: Way, seq: i64): Option[Way] {
     return Some(Way { ...w, high: seq, seen: seen.with(0, true) });
   }
   let back = w.high - seq;
-  if (back >= WINDOW as i64 || w.seen[back as i32]) {
+  if back >= WINDOW as i64 || w.seen[back as i32] {
     return None;
   }
   return Some(Way { ...w, seen: w.seen.with(back as i32, true) });
@@ -551,7 +551,7 @@ function seal_identity(k: Keys, kind: u8, body: [u8]): u8[] {
     return [];
   };
   let seq = k.next_id.get();
-  if (seq < 0i64 || seq == MAX_SEQUENCE) {
+  if seq < 0i64 || seq == MAX_SEQUENCE {
     return [];
   }
   k.next_id.set(seq + 1i64);
@@ -565,7 +565,7 @@ function seal_identity(k: Keys, kind: u8, body: [u8]): u8[] {
 
 // The kind and the body of an identity frame from the peer of `k`.
 function open_identity(k: Keys, frame: [u8]): Option[(u8, u8[])] {
-  if (frame.len() < IDENTITY_HEAD + 16 || frame[0] > PROOF) {
+  if frame.len() < IDENTITY_HEAD + 16 || frame[0] > PROOF {
     return None;
   }
   let Ok(key) = chacha20poly1305.key(k.recv_id.get()) else {
@@ -587,11 +587,11 @@ pub function recognize(k: Keys, frame: [u8], pins: [u8[]]): Option[u8[]] {
   let Some((kind, body)) = open_identity(k, frame) else {
     return None;
   };
-  if (kind != TAG || body.len() != 32) {
+  if kind != TAG || body.len() != 32 {
     return None;
   }
   for p in pins {
-    if (identity_tag(k.binding, p) == body) {
+    if identity_tag(k.binding, p) == body {
       return Some(p);
     }
   }
@@ -612,14 +612,14 @@ pub function check_proof(k: Keys, frame: [u8]): Option[u8[]] {
   let Some((kind, body)) = open_identity(k, frame) else {
     return None;
   };
-  if (kind != PROOF || body.len() != 96) {
+  if kind != PROOF || body.len() != 96 {
     return None;
   }
   let identity = part(body, 0, 32);
   let Ok(public) = ed25519.public_key(identity) else {
     return None;
   };
-  if (!public.verify(cat(cat(text("walkie identity"), k.binding), identity), part(body, 32, 64))) {
+  if !public.verify(cat(cat(text("walkie identity"), k.binding), identity), part(body, 32, 64)) {
     return None;
   }
   return Some(identity);
@@ -655,7 +655,7 @@ pub function recv_epoch(c: Channel): i32 {
 // random bytes.
 pub function offer(c: Channel, own random: u8[]): Option[Offer] {
   let epoch = c.send_voice.get().epoch + 1;
-  match (x25519.public_key(random)) {
+  match x25519.public_key(random) {
     Ok(public) => {
       return Some(Offer { epoch: epoch, private: cell_new(random), public: public });
     },
@@ -695,7 +695,7 @@ function rekeyed(own w: Way, epoch: i32, own chain: u8[], own key: u8[], keep: b
   crypto.erase(old);
   crypto.erase(spent);
   let before: u8[] = [];
-  if (keep) {
+  if keep {
     before = last;
   } else {
     crypto.erase(last);
@@ -708,7 +708,7 @@ function rekeyed(own w: Way, epoch: i32, own chain: u8[], own key: u8[], keep: b
 // key to send back. An offer for another epoch gives no key.
 pub function accept_offer(c: Channel, epoch: i32, speaker: [u8], own random: u8[]): (Channel, u8[]) {
   let w = c.recv_voice.get();
-  if (epoch != w.epoch + 1) {
+  if epoch != w.epoch + 1 {
     crypto.erase(random);
     return (c, []);
   }
@@ -732,7 +732,7 @@ pub function complete_offer(c: Channel, o: Offer, epoch: i32, listener: [u8]): C
   let secret = o.private.get();
   o.private.set([]);
   let w = c.send_voice.get();
-  if (epoch != o.epoch || epoch != w.epoch + 1) {
+  if epoch != o.epoch || epoch != w.epoch + 1 {
     crypto.erase(secret);
     return c;
   }

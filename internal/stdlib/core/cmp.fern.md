@@ -149,7 +149,7 @@ impl Display for i32 {
 
 impl Display for i64 {
   function (self: i64) to_string(): string {
-    if (self < 0) {
+    if self < 0 {
       return int.__int_to_string_u64(-self, 1);
     }
     return int.__int_to_string_u64(self, 0);
@@ -216,7 +216,7 @@ impl Display for i16 {
 
 impl Display for bool {
   function (self: bool) to_string(): string {
-    if (self) {
+    if self {
       return "true";
     }
     return "false";
@@ -299,7 +299,7 @@ impl Eq for char {
 
 impl Eq for f64 {
   function (self: f64) eq(other: f64): bool {
-    if (self != self) {
+    if self != self {
       return other != other;
     }
     return self == other;
@@ -308,7 +308,7 @@ impl Eq for f64 {
 
 impl Eq for f32 {
   function (self: f32) eq(other: f32): bool {
-    if (self != self) {
+    if self != self {
       return other != other;
     }
     return self == other;
@@ -319,17 +319,17 @@ impl Eq for f32 {
 
 impl Ord for bool {
   function (self: bool) cmp(other: bool): i32 {
-    if (self == other) {
+    if self == other {
       return 0;
     }
-    if (self) {
+    if self {
       return 1;
     }
     return -1;
   }
 
   function (self: bool) cmp_prefix(offset: i32): u64 {
-    if (self) {
+    if self {
       return 1u64;
     }
     return 0u64;
@@ -341,7 +341,7 @@ impl Ord for bool {
 
 impl[T: Eq] Eq for Option[T] {
   function (self: Option[T]) eq(other: Option[T]): bool {
-    match (self) {
+    match self {
       Some(a) => {
         if let Some(b) = other {
           return a.eq(b);
@@ -360,7 +360,7 @@ impl[T: Eq] Eq for Option[T] {
 
 impl[T: Ord] Ord for Option[T] {
   function (self: Option[T]) cmp(other: Option[T]): i32 {
-    match (self) {
+    match self {
       Some(a) => {
         if let Some(b) = other {
           return a.cmp(b);
@@ -388,7 +388,7 @@ impl[T: Hash] Hash for Option[T] {
 
 impl[T: Eq, E: Eq] Eq for Result[T, E] {
   function (self: Result[T, E]) eq(other: Result[T, E]): bool {
-    match (self) {
+    match self {
       Ok(a) => {
         if let Ok(b) = other {
           return a.eq(b);
@@ -407,9 +407,9 @@ impl[T: Eq, E: Eq] Eq for Result[T, E] {
 
 impl[T: Ord, E: Ord] Ord for Result[T, E] {
   function (self: Result[T, E]) cmp(other: Result[T, E]): i32 {
-    match (self) {
+    match self {
       Ok(a) => {
-        match (other) {
+        match other {
           Ok(b) => {
             return a.cmp(b);
           },
@@ -419,7 +419,7 @@ impl[T: Ord, E: Ord] Ord for Result[T, E] {
         }
       },
       Err(a) => {
-        match (other) {
+        match other {
           Ok(_) => {
             return 1;
           },
@@ -434,7 +434,7 @@ impl[T: Ord, E: Ord] Ord for Result[T, E] {
 
 impl[T: Hash, E: Hash] Hash for Result[T, E] {
   function (self: Result[T, E]) hash(): i32 {
-    match (self) {
+    match self {
       Ok(a) => {
         return __hash_mix_i32(a.hash() * 2);
       },
@@ -451,11 +451,11 @@ impl[T: Hash, E: Hash] Hash for Result[T, E] {
 
 impl[T: Eq] Eq for T[] {
   function (self: T[]) eq(other: T[]): bool {
-    if (self.len() != other.len()) {
+    if self.len() != other.len() {
       return false;
     }
     for i in 0..self.len() {
-      if (!self[i].eq(other[i])) {
+      if !self[i].eq(other[i]) {
         return false;
       }
     }
@@ -466,12 +466,12 @@ impl[T: Eq] Eq for T[] {
 impl[T: Ord] Ord for T[] {
   function (self: T[]) cmp(other: T[]): i32 {
     let n = self.len();
-    if (other.len() < n) {
+    if other.len() < n {
       n = other.len();
     }
     for i in 0..n {
       let c = self[i].cmp(other[i]);
-      if (c != 0) {
+      if c != 0 {
         return c;
       }
     }
@@ -498,7 +498,7 @@ impl[A: Eq, B: Eq] Eq for (A, B) {
 impl[A: Ord, B: Ord] Ord for (A, B) {
   function (self: (A, B)) cmp(other: (A, B)): i32 {
     let c = self.0.cmp(other.0);
-    if (c != 0) {
+    if c != 0 {
       return c;
     }
     return self.1.cmp(other.1);
@@ -520,11 +520,11 @@ impl[A: Eq, B: Eq, C: Eq] Eq for (A, B, C) {
 impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
   function (self: (A, B, C)) cmp(other: (A, B, C)): i32 {
     let c = self.0.cmp(other.0);
-    if (c != 0) {
+    if c != 0 {
       return c;
     }
     c = self.1.cmp(other.1);
-    if (c != 0) {
+    if c != 0 {
       return c;
     }
     return self.2.cmp(other.2);
@@ -546,15 +546,15 @@ impl[A: Eq, B: Eq, C: Eq, D: Eq] Eq for (A, B, C, D) {
 impl[A: Ord, B: Ord, C: Ord, D: Ord] Ord for (A, B, C, D) {
   function (self: (A, B, C, D)) cmp(other: (A, B, C, D)): i32 {
     let c = self.0.cmp(other.0);
-    if (c != 0) {
+    if c != 0 {
       return c;
     }
     c = self.1.cmp(other.1);
-    if (c != 0) {
+    if c != 0 {
       return c;
     }
     c = self.2.cmp(other.2);
-    if (c != 0) {
+    if c != 0 {
       return c;
     }
     return self.3.cmp(other.3);
@@ -573,10 +573,10 @@ impl[A: Hash, B: Hash, C: Hash, D: Hash] Hash for (A, B, C, D) {
 <<4 impl Ord for i32>>=
 impl Ord for i32 {
   function (self: i32) cmp(other: i32): i32 {
-    if (self < other) {
+    if self < other {
       return 0 - 1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -589,10 +589,10 @@ impl Ord for i32 {
 
 impl Ord for i64 {
   function (self: i64) cmp(other: i64): i32 {
-    if (self < other) {
+    if self < other {
       return 0 - 1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -605,10 +605,10 @@ impl Ord for i64 {
 
 impl Ord for u32 {
   function (self: u32) cmp(other: u32): i32 {
-    if (self < other) {
+    if self < other {
       return 0 - 1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -621,10 +621,10 @@ impl Ord for u32 {
 
 impl Ord for u64 {
   function (self: u64) cmp(other: u64): i32 {
-    if (self < other) {
+    if self < other {
       return 0 - 1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -637,10 +637,10 @@ impl Ord for u64 {
 
 impl Ord for usize {
   function (self: usize) cmp(other: usize): i32 {
-    if (self < other) {
+    if self < other {
       return -1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -653,10 +653,10 @@ impl Ord for usize {
 
 impl Ord for u8 {
   function (self: u8) cmp(other: u8): i32 {
-    if (self < other) {
+    if self < other {
       return -1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -669,10 +669,10 @@ impl Ord for u8 {
 
 impl Ord for u16 {
   function (self: u16) cmp(other: u16): i32 {
-    if (self < other) {
+    if self < other {
       return -1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -685,10 +685,10 @@ impl Ord for u16 {
 
 impl Ord for i16 {
   function (self: i16) cmp(other: i16): i32 {
-    if (self < other) {
+    if self < other {
       return -1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -703,10 +703,10 @@ impl Ord for char {
   function (self: char) cmp(other: char): i32 {
     let a = self as i32;
     let b = other as i32;
-    if (a < b) {
+    if a < b {
       return -1;
     }
-    if (a > b) {
+    if a > b {
       return 1;
     }
     return 0;
@@ -719,19 +719,19 @@ impl Ord for char {
 
 impl Ord for f64 {
   function (self: f64) cmp(other: f64): i32 {
-    if (self < other) {
+    if self < other {
       return 0 - 1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
-    if (self != self) {
-      if (other != other) {
+    if self != self {
+      if other != other {
         return 0;
       }
       return 1;
     }
-    if (other != other) {
+    if other != other {
       return 0 - 1;
     }
     return 0;
@@ -740,19 +740,19 @@ impl Ord for f64 {
 
 impl Ord for f32 {
   function (self: f32) cmp(other: f32): i32 {
-    if (self < other) {
+    if self < other {
       return 0 - 1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
-    if (self != self) {
-      if (other != other) {
+    if self != self {
+      if other != other {
         return 0;
       }
       return 1;
     }
-    if (other != other) {
+    if other != other {
       return 0 - 1;
     }
     return 0;
@@ -765,10 +765,10 @@ impl Ord for f32 {
 <<5 impl Ord for string>>=
 impl Ord for string {
   function (self: string) cmp(other: string): i32 {
-    if (self < other) {
+    if self < other {
       return 0 - 1;
     }
-    if (self > other) {
+    if self > other {
       return 1;
     }
     return 0;
@@ -777,9 +777,9 @@ impl Ord for string {
   function (self: string) cmp_prefix(offset: i32): u64 {
     let w: u64 = 0u64;
     let i = offset;
-    while (i < offset + 8) {
+    while i < offset + 8 {
       w = w << 8u64;
-      if (i < self.len()) {
+      if i < self.len() {
         w = w | self[i] as u64;
       }
       i += 1;
@@ -789,7 +789,7 @@ impl Ord for string {
 
   function (self: string) cmp_shared(other: string): i32 {
     let n = self.len();
-    if (other.len() < n) {
+    if other.len() < n {
       n = other.len();
     }
     return __mismatch(self, 0, other, 0, n);
@@ -808,6 +808,16 @@ function __hash_mix_i32(x: i32): i32 {
   h *= 668265261;
   h = h ^ (h as u32 >> 15 as u32) as i32;
   return h;
+}
+
+// Each bit of `x` changes about half of the bits of the result. The first
+// product brings the low bits up, the shift brings the high bits down, and
+// the second product brings all of them to the high half.
+pub(package) function __hash_mix_i64(x: i64): i32 {
+  let k = 0x9e3779b97f4a7c15 as u64;
+  let h = x as u64 * k;
+  h = (h ^ h >> 32 as u64) * k;
+  return (h >> 32 as u64) as i32;
 }
 ```
 ### `7 impl Hash for i32`
@@ -852,59 +862,50 @@ impl Hash for char {
 
 impl Hash for i64 {
   function (self: i64) hash(): i32 {
-    let lo = self as i32;
-    let hi = (self >> 32 as i64) as i32;
-    return __hash_mix_i32(lo ^ hi);
+    return __hash_mix_i64(self);
   }
 }
 
 impl Hash for u64 {
   function (self: u64) hash(): i32 {
-    let lo = self as i32;
-    let hi = (self >> 32 as u64) as i32;
-    return __hash_mix_i32(lo ^ hi);
+    return __hash_mix_i64(self as i64);
   }
 }
 
 // Float hashes follow Eq: both zeros share a hash, and all NaNs share a hash.
 impl Hash for f64 {
   function (self: f64) hash(): i32 {
-    if (self == 0.0) {
+    if self == 0.0 {
       return __hash_mix_i32(0);
     }
-    if (self != self) {
+    if self != self {
       return __hash_mix_i32(0x7ff80000);
     }
-    let bits = f64_bits(self);
-    return __hash_mix_i32(bits as i32 ^ (bits >> 32 as i64) as i32);
+    return __hash_mix_i64(f64_bits(self));
   }
 }
 
 impl Hash for f32 {
   function (self: f32) hash(): i32 {
-    if (self == 0.0 as f32) {
+    if self == 0.0 as f32 {
       return __hash_mix_i32(0);
     }
-    if (self != self) {
+    if self != self {
       return __hash_mix_i32(0x7fc00000);
     }
     return __hash_mix_i32(f32_bits(self));
   }
 }
 
-// Folded through u64 so a 32-bit usize (wasm) never shifts by its own width.
 impl Hash for usize {
   function (self: usize) hash(): i32 {
-    let w = self as u64;
-    let lo = w as i32;
-    let hi = (w >> 32 as u64) as i32;
-    return __hash_mix_i32(lo ^ hi);
+    return __hash_mix_i64(self as i64);
   }
 }
 
 impl Hash for bool {
   function (self: bool) hash(): i32 {
-    if (self) {
+    if self {
       return 1;
     }
     return 0;
@@ -1048,7 +1049,7 @@ impl Debug for f32 {
 
 impl Debug for bool {
   function (self: bool) to_debug(): string {
-    if (self) {
+    if self {
       return "true";
     }
     return "false";
@@ -1060,21 +1061,21 @@ impl Debug for string {
     let out: u8[] = [];
     let i = 0;
     let n = self.len();
-    while (i < n) {
+    while i < n {
       let b = self[i] as i32;
-      if (b == 34) {
+      if b == 34 {
         out = out.append(92 as u8);
         out = out.append(34 as u8);
       } else {
-        if (b == 92) {
+        if b == 92 {
           out = out.append(92 as u8);
           out = out.append(92 as u8);
         } else {
-          if (b == 10) {
+          if b == 10 {
             out = out.append(92 as u8);
             out = out.append(110 as u8);
           } else {
-            if (b == 9) {
+            if b == 9 {
               out = out.append(92 as u8);
               out = out.append(116 as u8);
             } else {
@@ -1096,37 +1097,37 @@ impl Debug for string {
 ```fern
 <<9 pub function min[T: Ord](a: T, b: T): T>>=
 pub function min[T: Ord](a: T, b: T): T {
-  if (b.cmp(a) < 0) {
+  if b.cmp(a) < 0 {
     return b;
   }
   return a;
 }
 
 pub function max[T: Ord](a: T, b: T): T {
-  if (a.cmp(b) < 0) {
+  if a.cmp(b) < 0 {
     return b;
   }
   return a;
 }
 
 pub function clamp[T: Ord](x: T, lo: T, hi: T): T {
-  if (x.cmp(lo) < 0) {
+  if x.cmp(lo) < 0 {
     return lo;
   }
-  if (x.cmp(hi) > 0) {
+  if x.cmp(hi) > 0 {
     return hi;
   }
   return x;
 }
 
 pub function max_of[T: Ord](xs: T[]): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let best = xs[0];
   let i = 1;
-  while (i < xs.len()) {
-    if (xs[i].cmp(best) > 0) {
+  while i < xs.len() {
+    if xs[i].cmp(best) > 0 {
       best = xs[i];
     }
     i += 1;
@@ -1135,13 +1136,13 @@ pub function max_of[T: Ord](xs: T[]): Option[T] {
 }
 
 pub function min_of[T: Ord](xs: T[]): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let best = xs[0];
   let i = 1;
-  while (i < xs.len()) {
-    if (xs[i].cmp(best) < 0) {
+  while i < xs.len() {
+    if xs[i].cmp(best) < 0 {
       best = xs[i];
     }
     i += 1;
@@ -1168,8 +1169,8 @@ pub function gte[T: Ord](a: T, b: T): bool {
 pub function is_sorted[T: Ord](arr: T[]): bool {
   let i = 1;
   let n = arr.len();
-  while (i < n) {
-    if (arr[i].cmp(arr[i - 1]) < 0) {
+  while i < n {
+    if arr[i].cmp(arr[i - 1]) < 0 {
       return false;
     }
     i += 1;
@@ -1187,15 +1188,15 @@ function __cmp_min_run(): i32 {
 
 function __cmp_insertion[T: Ord](own a: T[], lo: i32, hi: i32, desc: bool): T[] {
   let i = lo + 1;
-  while (i < hi) {
+  while i < hi {
     let j = i;
     let moving = true;
-    while (moving && j > lo) {
+    while moving && j > lo {
       let o = a[j - 1].cmp(a[j]);
-      if (desc) {
+      if desc {
         o = 0 - o;
       }
-      if (o > 0) {
+      if o > 0 {
         a = a.swap(j - 1, j);
         j -= 1;
       } else {
@@ -1213,77 +1214,77 @@ function __cmp_insertion[T: Ord](own a: T[], lo: i32, hi: i32, desc: bool): T[] 
 <<11 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[]>>=
 function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[] {
   let n = arr.len();
-  if (n < 2) {
+  if n < 2 {
     return arr;
   }
 
   let a: T[] = [];
   let c = 0;
-  while (c < n) {
+  while c < n {
     a = a.append(arr[c]);
     c += 1;
   }
 
-  if (n <= 32) {
+  if n <= 32 {
     a = __cmp_insertion(a, 0, n, desc);
     return a;
   }
 
   let bounds: i32[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     bounds = bounds.append(i);
     let e = i + 1;
-    if (e < n) {
+    if e < n {
       let head = a[i].cmp(a[e]);
-      if (desc) {
+      if desc {
         head = 0 - head;
       }
-      if (head > 0) {
+      if head > 0 {
         let falling = true;
-        while (falling) {
+        while falling {
           e += 1;
           falling = false;
-          if (e < n) {
+          if e < n {
             let od = a[e - 1].cmp(a[e]);
-            if (desc) {
+            if desc {
               od = 0 - od;
             }
-            if (od > 0) {
+            if od > 0 {
               falling = true;
             }
           }
         }
         let lo = i;
         let hi = e - 1;
-        while (lo < hi) {
+        while lo < hi {
           a = a.swap(lo, hi);
           lo += 1;
           hi -= 1;
         }
       } else {
         let rising = true;
-        while (rising) {
+        while rising {
           e += 1;
           rising = false;
-          if (e < n) {
+          if e < n {
             let oa = a[e - 1].cmp(a[e]);
-            if (desc) {
+            if desc {
               oa = 0 - oa;
             }
-            if (oa <= 0) {
+            if oa <= 0 {
               rising = true;
             }
           }
         }
       }
     }
-    if (e - i < __cmp_min_run()) {
+    if e - i < __cmp_min_run() {
       let ext = i + __cmp_min_run();
-      if (ext > n) {
+      if ext > n {
         ext = n;
       }
-      if (ext > e) {
+      if ext > e {
         a = __cmp_insertion(a, i, ext, desc);
         e = ext;
       }
@@ -1292,14 +1293,14 @@ function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[] {
   }
   bounds = bounds.append(n);
 
-  while (bounds.len() > 2) {
+  while bounds.len() > 2 {
     let out: T[] = [];
     let next: i32[] = [];
     let r = 0;
-    while (r + 1 < bounds.len()) {
+    while r + 1 < bounds.len() {
       let mlo = bounds[r];
       next = next.append(mlo);
-      if (r + 2 < bounds.len()) {
+      if r + 2 < bounds.len() {
         let mmid = bounds[r + 1];
         let mhi = bounds[r + 2];
         let p = mlo;
@@ -1307,32 +1308,32 @@ function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[] {
         // Keep both run heads and reload only the one consumed.
         let left = a[p];
         let right = a[q];
-        while (true) {
+        while true {
           let om = left.cmp(right);
-          if (desc) {
+          if desc {
             om = 0 - om;
           }
-          if (om > 0) {
+          if om > 0 {
             out = out.append(right);
             q += 1;
-            if (q == mhi) {
+            if q == mhi {
               break;
             }
             right = a[q];
           } else {
             out = out.append(left);
             p += 1;
-            if (p == mmid) {
+            if p == mmid {
               break;
             }
             left = a[p];
           }
         }
-        while (p < mmid) {
+        while p < mmid {
           out = out.append(a[p]);
           p += 1;
         }
-        while (q < mhi) {
+        while q < mhi {
           out = out.append(a[q]);
           q += 1;
         }
@@ -1340,7 +1341,7 @@ function __cmp_sort_adaptive[T: Ord](arr: T[], desc: bool): T[] {
       } else {
         let mend = bounds[r + 1];
         let mk = mlo;
-        while (mk < mend) {
+        while mk < mend {
           out = out.append(a[mk]);
           mk += 1;
         }
@@ -1368,53 +1369,53 @@ pub function sort_desc[T: Ord](arr: T[]): T[] {
 
 pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
   let n = arr.len();
-  if (n < 2) {
+  if n < 2 {
     return arr;
   }
 
   let a: T[] = [];
   let c = 0;
-  while (c < n) {
+  while c < n {
     a = a.append(arr[c]);
     c += 1;
   }
 
-  if (n <= 32) {
+  if n <= 32 {
     a = __cmp_insertion_by(a, 0, n, order);
     return a;
   }
 
   let bounds: i32[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     bounds = bounds.append(i);
     let e = i + 1;
-    if (e < n) {
-      if (order(a[i], a[e]) > 0) {
+    if e < n {
+      if order(a[i], a[e]) > 0 {
         let falling = true;
-        while (falling) {
+        while falling {
           e += 1;
           falling = false;
-          if (e < n) {
-            if (order(a[e - 1], a[e]) > 0) {
+          if e < n {
+            if order(a[e - 1], a[e]) > 0 {
               falling = true;
             }
           }
         }
         let lo = i;
         let hi = e - 1;
-        while (lo < hi) {
+        while lo < hi {
           a = a.swap(lo, hi);
           lo += 1;
           hi -= 1;
         }
       } else {
         let rising = true;
-        while (rising) {
+        while rising {
           e += 1;
           rising = false;
-          if (e < n) {
-            if (order(a[e - 1], a[e]) <= 0) {
+          if e < n {
+            if order(a[e - 1], a[e]) <= 0 {
               rising = true;
             }
           }
@@ -1425,14 +1426,14 @@ pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
   }
   bounds = bounds.append(n);
 
-  while (bounds.len() > 2) {
+  while bounds.len() > 2 {
     let out: T[] = [];
     let next: i32[] = [];
     let r = 0;
-    while (r + 1 < bounds.len()) {
+    while r + 1 < bounds.len() {
       let mlo = bounds[r];
       next = next.append(mlo);
-      if (r + 2 < bounds.len()) {
+      if r + 2 < bounds.len() {
         let mmid = bounds[r + 1];
         let mhi = bounds[r + 2];
         let p = mlo;
@@ -1440,28 +1441,28 @@ pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
         // Keep both run heads and reload only the one consumed.
         let left = a[p];
         let right = a[q];
-        while (true) {
-          if (order(left, right) > 0) {
+        while true {
+          if order(left, right) > 0 {
             out = out.append(right);
             q += 1;
-            if (q == mhi) {
+            if q == mhi {
               break;
             }
             right = a[q];
           } else {
             out = out.append(left);
             p += 1;
-            if (p == mmid) {
+            if p == mmid {
               break;
             }
             left = a[p];
           }
         }
-        while (p < mmid) {
+        while p < mmid {
           out = out.append(a[p]);
           p += 1;
         }
-        while (q < mhi) {
+        while q < mhi {
           out = out.append(a[q]);
           q += 1;
         }
@@ -1469,7 +1470,7 @@ pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
       } else {
         let mend = bounds[r + 1];
         let mk = mlo;
-        while (mk < mend) {
+        while mk < mend {
           out = out.append(a[mk]);
           mk += 1;
         }
@@ -1489,11 +1490,11 @@ pub function sort_by[T](arr: T[], order: (T, T) => i32): T[] {
 <<13 function __cmp_insertion_by[T](own a: T[], lo: i32, hi: i32, order: (T, T)>>=
 function __cmp_insertion_by[T](own a: T[], lo: i32, hi: i32, order: (T, T) => i32): T[] {
   let i = lo + 1;
-  while (i < hi) {
+  while i < hi {
     let j = i;
     let moving = true;
-    while (moving && j > lo) {
-      if (order(a[j - 1], a[j]) > 0) {
+    while moving && j > lo {
+      if order(a[j - 1], a[j]) > 0 {
         a = a.swap(j - 1, j);
         j -= 1;
       } else {
@@ -1512,8 +1513,8 @@ function __cmp_insertion_by[T](own a: T[], lo: i32, hi: i32, order: (T, T) => i3
 pub function is_sorted_by[T](arr: T[], order: (T, T) => i32): bool {
   let i = 1;
   let n = arr.len();
-  while (i < n) {
-    if (order(arr[i], arr[i - 1]) < 0) {
+  while i < n {
+    if order(arr[i], arr[i - 1]) < 0 {
       return false;
     }
     i += 1;
@@ -1528,34 +1529,34 @@ pub function sort_by_key[T, K: Ord](arr: T[], key: (T) => K): T[] {
     srck = srck.append(key(x));
   }
   let n = srcv.len();
-  if (n < 2) {
+  if n < 2 {
     return srcv;
   }
   let width = 1;
-  while (width < n) {
+  while width < n {
     let dstv: T[] = [];
     let dstk: K[] = [];
     let c = 0;
-    while (c < n) {
+    while c < n {
       dstv = dstv.append(srcv[c]);
       dstk = dstk.append(srck[c]);
       c += 1;
     }
     let lo = 0;
-    while (lo < n) {
+    while lo < n {
       let mid = lo + width;
-      if (mid > n) {
+      if mid > n {
         mid = n;
       }
       let hi = lo + width + width;
-      if (hi > n) {
+      if hi > n {
         hi = n;
       }
       let i = lo;
       let j = mid;
       let k = lo;
-      while (i < mid && j < hi) {
-        if (srck[j].cmp(srck[i]) < 0) {
+      while i < mid && j < hi {
+        if srck[j].cmp(srck[i]) < 0 {
           dstv = dstv.with(k, srcv[j]);
           dstk = dstk.with(k, srck[j]);
           j += 1;
@@ -1566,13 +1567,13 @@ pub function sort_by_key[T, K: Ord](arr: T[], key: (T) => K): T[] {
         }
         k += 1;
       }
-      while (i < mid) {
+      while i < mid {
         dstv = dstv.with(k, srcv[i]);
         dstk = dstk.with(k, srck[i]);
         i += 1;
         k += 1;
       }
-      while (j < hi) {
+      while j < hi {
         dstv = dstv.with(k, srcv[j]);
         dstk = dstk.with(k, srck[j]);
         j += 1;
@@ -1614,7 +1615,7 @@ function __cmp_ascending[T: Ord](a: T, b: T): i32 {
 function __cmp_reverse_in_place[T](own a: T[]): T[] {
   let i = 0;
   let j = a.len() - 1;
-  while (i < j) {
+  while i < j {
     a = a.swap(i, j);
     i += 1;
     j -= 1;
@@ -1625,12 +1626,12 @@ function __cmp_reverse_in_place[T](own a: T[]): T[] {
 function __cmp_heap_sort[T](own a: T[], order: (T, T) => i32): T[] {
   let n = a.len();
   let start = n / 2 - 1;
-  while (start >= 0) {
+  while start >= 0 {
     a = __cmp_sift_down(a, start, n, order);
     start -= 1;
   }
   let end = n - 1;
-  while (end > 0) {
+  while end > 0 {
     a = a.swap(0, end);
     a = __cmp_sift_down(a, 0, end, order);
     end -= 1;
@@ -1640,12 +1641,12 @@ function __cmp_heap_sort[T](own a: T[], order: (T, T) => i32): T[] {
 
 function __cmp_sift_down[T](own a: T[], root: i32, n: i32, order: (T, T) => i32): T[] {
   let r = root;
-  while (2 * r + 1 < n) {
+  while 2 * r + 1 < n {
     let child = 2 * r + 1;
-    if (child + 1 < n && order(a[child], a[child + 1]) < 0) {
+    if child + 1 < n && order(a[child], a[child + 1]) < 0 {
       child += 1;
     }
-    if (order(a[r], a[child]) >= 0) {
+    if order(a[r], a[child]) >= 0 {
       return a;
     }
     a = a.swap(r, child);
@@ -1660,7 +1661,7 @@ function __cmp_sift_down[T](own a: T[], root: i32, n: i32, order: (T, T) => i32)
 <<16 pub function contains[T: Eq](xs: T[], target: T): bool>>=
 pub function contains[T: Eq](xs: T[], target: T): bool {
   for x in xs {
-    if (x.eq(target)) {
+    if x.eq(target) {
       return true;
     }
   }
@@ -1670,7 +1671,7 @@ pub function contains[T: Eq](xs: T[], target: T): bool {
 pub function index_of[T: Eq](xs: T[], target: T): Option[i32] {
   let i = 0;
   for x in xs {
-    if (x.eq(target)) {
+    if x.eq(target) {
       return Some(i);
     }
     i += 1;
@@ -1681,7 +1682,7 @@ pub function index_of[T: Eq](xs: T[], target: T): Option[i32] {
 pub function distinct[T: Eq](xs: T[]): T[] {
   let out: T[] = [];
   for x in xs {
-    if (!contains(out, x)) {
+    if !contains(out, x) {
       out = out.append(x);
     }
   }

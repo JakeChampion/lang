@@ -107,8 +107,8 @@ pub function no_params(): Params {
 
 pub function (p: Params) get(name: string): Option[string] {
   let i = 0;
-  while (i < p.names.len()) {
-    if (p.names[i] == name) {
+  while i < p.names.len() {
+    if p.names[i] == name {
       return Some(p.values[i]);
     }
     i += 1;
@@ -117,7 +117,7 @@ pub function (p: Params) get(name: string): Option[string] {
 }
 
 pub function (p: Params) param(name: string): Result[string, http.HttpError] {
-  match (p.get(name)) {
+  match p.get(name) {
     Some(v) => {
       return Ok(v);
     },
@@ -129,7 +129,7 @@ pub function (p: Params) param(name: string): Result[string, http.HttpError] {
 
 pub function (p: Params) int(name: string): Result[i32, http.HttpError] {
   let v = p.param(name)?;
-  match (v.parse_radix[i32](10)) {
+  match v.parse_radix[i32](10) {
     Ok(n) => {
       return Ok(n);
     },
@@ -183,7 +183,7 @@ impl cmp.Display for RouteError {}
 ```fern
 <<8 pub function (e: RouteError) message(): string>>=
 pub function (e: RouteError) message(): string {
-  match (e) {
+  match e {
     BadPattern(p, why) => {
       return "http router: pattern " + p + ": " + why;
     },
@@ -201,11 +201,11 @@ pub function (r: Router[P]) route(pattern: string, handler: (HttpRequest, Params
   if let Some(_) = r.refused {
     return r;
   }
-  match (__parse(pattern)) {
+  match __parse(pattern) {
     Ok(parsed) => {
       let route = Route { method: parsed.0, pattern: pattern, segments: parsed.1, params: Params { names: __names(parsed.1), values: [] }, handler: handler };
       for other in r.routes {
-        if (__conflicts(__relation(route.method, route.segments, other.method, other.segments))) {
+        if __conflicts(__relation(route.method, route.segments, other.method, other.segments)) {
           return Router { ...r, refused: Some(PatternConflict(pattern, other.pattern)) };
         }
       }
@@ -242,7 +242,7 @@ pub function (r: Router[P]) wrap(middleware: (HttpRequest, P, (HttpRequest) => R
 }
 
 pub function (r: Router[P]) check(): Result[Router[P], RouteError] {
-  match (r.refused) {
+  match r.refused {
     Some(e) => {
       return Err(e);
     },
@@ -256,7 +256,7 @@ pub function (r: Router[P]) handle(req: HttpRequest, plat: P): HttpResponse {
   if let Some(e) = r.refused {
     return http.problem(500, "", e.message());
   }
-  if (r.wraps.len() == 0) {
+  if r.wraps.len() == 0 {
     return http.respond(__dispatch(r, req, plat));
   }
   return http.respond(__wrapped(r, 0, req, plat));
@@ -268,7 +268,7 @@ pub function (r: Router[P]) handle(req: HttpRequest, plat: P): HttpResponse {
 ```fern
 <<9 function __wrapped[P](r: Router[P], i: i32, req: HttpRequest, plat: P): Result[HttpResponse, dyn http.ToRes...>>=
 function __wrapped[P](r: Router[P], i: i32, req: HttpRequest, plat: P): Result[HttpResponse, dyn http.ToResponse] {
-  if (i >= r.wraps.len()) {
+  if i >= r.wraps.len() {
     return __dispatch(r, req, plat);
   }
   let middleware = r.wraps[i];
@@ -278,13 +278,13 @@ function __wrapped[P](r: Router[P], i: i32, req: HttpRequest, plat: P): Result[H
 function __dispatch[P](r: Router[P], req: HttpRequest, plat: P): Result[HttpResponse, dyn http.ToResponse] {
   let end = __path_end(req.path);
   let picked = __pick(r, req.path, end, req.method);
-  if (picked >= 0) {
+  if picked >= 0 {
     let route = r.routes[picked];
     let h = route.handler;
     return h(req, __bind(route, req.path, end), plat);
   }
   let allowed = __allowed(r, req.path, end, req.method);
-  if (allowed.len() > 0) {
+  if allowed.len() > 0 {
     return Ok(http.problem(405, "", "").with_header("allow", allowed.join(", ")));
   }
   return Ok(http.not_found());
@@ -311,10 +311,10 @@ pub function (r: Router[P]) handler(): (HttpRequest, P) => HttpResponse {
 function __pick[P](r: Router[P], path: string, end: i32, method: string): i32 {
   let best = -1;
   let i = 0;
-  while (i < r.routes.len()) {
+  while i < r.routes.len() {
     let route = r.routes[i];
-    if (__method_allows(route.method, method) && __matches(route.segments, path, end)) {
-      if (best < 0 || __relation(route.method, route.segments, r.routes[best].method, r.routes[best].segments) == REL_NARROWER) {
+    if __method_allows(route.method, method) && __matches(route.segments, path, end) {
+      if best < 0 || __relation(route.method, route.segments, r.routes[best].method, r.routes[best].segments) == REL_NARROWER {
         best = i;
       }
     }
@@ -326,9 +326,9 @@ function __pick[P](r: Router[P], path: string, end: i32, method: string): i32 {
 function __allowed[P](r: Router[P], path: string, end: i32, method: string): string[] {
   let allowed: string[] = [];
   for route in r.routes {
-    if (!__method_allows(route.method, method) && __matches(route.segments, path, end)) {
+    if !__method_allows(route.method, method) && __matches(route.segments, path, end) {
       allowed = __add_once(allowed, route.method);
-      if (route.method == "GET") {
+      if route.method == "GET" {
         allowed = __add_once(allowed, "HEAD");
       }
     }
@@ -338,7 +338,7 @@ function __allowed[P](r: Router[P], path: string, end: i32, method: string): str
 
 function __add_once(xs: string[], x: string): string[] {
   for y in xs {
-    if (y == x) {
+    if y == x {
       return xs;
     }
   }
@@ -351,8 +351,8 @@ function __method_allows(route: string, method: string): bool {
 
 function __path_end(path: string): i32 {
   let i = 0;
-  while (i < path.len()) {
-    if (path[i] == b'?' || path[i] == b'#') {
+  while i < path.len() {
+    if path[i] == b'?' || path[i] == b'#' {
       return i;
     }
     i += 1;
@@ -362,8 +362,8 @@ function __path_end(path: string): i32 {
 
 function __next_slash(path: string, from: i32, end: i32): i32 {
   let i = from;
-  while (i < end) {
-    if (path[i] == b'/') {
+  while i < end {
+    if path[i] == b'/' {
       return i;
     }
     i += 1;
@@ -372,12 +372,12 @@ function __next_slash(path: string, from: i32, end: i32): i32 {
 }
 
 function __range_is(path: string, a: i32, b: i32, s: string): bool {
-  if (b - a != s.len()) {
+  if b - a != s.len() {
     return false;
   }
   let i = 0;
-  while (i < s.len()) {
-    if (path[a + i] != s[i]) {
+  while i < s.len() {
+    if path[a + i] != s[i] {
       return false;
     }
     i += 1;
@@ -388,24 +388,24 @@ function __range_is(path: string, a: i32, b: i32, s: string): bool {
 function __matches(segs: Segment[], path: string, end: i32): bool {
   let pos = 0;
   let i = 0;
-  while (i < segs.len()) {
-    if (pos >= end || path[pos] != b'/') {
+  while i < segs.len() {
+    if pos >= end || path[pos] != b'/' {
       return false;
     }
-    match (segs[i]) {
+    match segs[i] {
       PathRest(_) => {
         return true;
       },
       PathLiteral(s) => {
         let stop = __next_slash(path, pos + 1, end);
-        if (!__range_is(path, pos + 1, stop, s)) {
+        if !__range_is(path, pos + 1, stop, s) {
           return false;
         }
         pos = stop;
       },
       PathParam(_) => {
         let stop = __next_slash(path, pos + 1, end);
-        if (stop == pos + 1) {
+        if stop == pos + 1 {
           return false;
         }
         pos = stop;
@@ -420,7 +420,7 @@ function __names(segs: Segment[]): string[] {
   let names: string[] = [];
   for seg in segs {
     let n = __bound_name(seg);
-    if (n.len() > 0) {
+    if n.len() > 0 {
       names = names.append(n);
     }
   }
@@ -433,21 +433,21 @@ function __names(segs: Segment[]): string[] {
 ```fern
 <<12 function __bind[P](route: Route[P], path: string, end: i32): Params>>=
 function __bind[P](route: Route[P], path: string, end: i32): Params {
-  if (route.params.names.len() == 0) {
+  if route.params.names.len() == 0 {
     return route.params;
   }
   let values: string[] = [];
   let pos = 0;
   let i = 0;
-  while (i < route.segments.len()) {
-    match (route.segments[i]) {
+  while i < route.segments.len() {
+    match route.segments[i] {
       PathParam(_) => {
         let stop = __next_slash(path, pos + 1, end);
         values = values.append(slice_unchecked(path, pos + 1, stop) + "");
         pos = stop;
       },
       PathRest(n) => {
-        if (n.len() > 0) {
+        if n.len() > 0 {
           values = values.append(slice_unchecked(path, pos + 1, end) + "");
         }
       },
@@ -463,9 +463,9 @@ function __bind[P](route: Route[P], path: string, end: i32): Params {
 function __parse(pattern: string): Result[(string, Segment[]), RouteError] {
   let method = "";
   let path = pattern;
-  if (!pattern.starts_with("/")) {
+  if !pattern.starts_with("/") {
     let parts = pattern.splitn(" ", 2);
-    if (parts.len() != 2 || !__is_method(parts[0]) || !parts[1].starts_with("/")) {
+    if parts.len() != 2 || !__is_method(parts[0]) || !parts[1].starts_with("/") {
       return Err(BadPattern(pattern, "expected [METHOD ]/path"));
     }
     method = parts[0];
@@ -476,11 +476,11 @@ function __parse(pattern: string): Result[(string, Segment[]), RouteError] {
 }
 
 function __is_method(s: string): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return false;
   }
   for b in s.bytes() {
-    if (b as i32 < 65 || b as i32 > 90) {
+    if b as i32 < 65 || b as i32 > 90 {
       return false;
     }
   }
@@ -492,11 +492,11 @@ function __segments(pattern: string, path: string): Result[Segment[], RouteError
   let out: Segment[] = [];
   let names: string[] = [];
   let i = 1;
-  while (i < raw.len()) {
+  while i < raw.len() {
     let seg = __segment(pattern, raw[i], i == raw.len() - 1)?;
     let name = __bound_name(seg);
-    if (name != "") {
-      if (__add_once(names, name).len() == names.len()) {
+    if name != "" {
+      if __add_once(names, name).len() == names.len() {
         return Err(BadPattern(pattern, "parameter " + name + " is bound twice"));
       }
       names = names.append(name);
@@ -508,7 +508,7 @@ function __segments(pattern: string, path: string): Result[Segment[], RouteError
 }
 
 function __bound_name(seg: Segment): string {
-  match (seg) {
+  match seg {
     PathParam(n) => {
       return n;
     },
@@ -522,46 +522,46 @@ function __bound_name(seg: Segment): string {
 }
 
 function __segment(pattern: string, s: string, last: bool): Result[Segment, RouteError] {
-  if (s == "") {
-    if (!last) {
+  if s == "" {
+    if !last {
       return Err(BadPattern(pattern, "empty segment"));
     }
     return Ok(PathRest(""));
   }
-  if (s == "{$}") {
-    if (!last) {
+  if s == "{$}" {
+    if !last {
       return Err(BadPattern(pattern, "{$} must be the last segment"));
     }
     return Ok(PathLiteral(""));
   }
-  if (s.starts_with("{") && s.ends_with("}")) {
+  if s.starts_with("{") && s.ends_with("}") {
     return __wildcard(pattern, s.slice_snap(1, s.len() - 1), last);
   }
   return __literal(pattern, s);
 }
 
 function __literal(pattern: string, s: string): Result[Segment, RouteError] {
-  if (s.contains("{") || s.contains("}")) {
+  if s.contains("{") || s.contains("}") {
     return Err(BadPattern(pattern, "a brace inside the segment " + s));
   }
-  if (s.contains("?") || s.contains("#")) {
+  if s.contains("?") || s.contains("#") {
     return Err(BadPattern(pattern, "a query or fragment in the segment " + s));
   }
   return Ok(PathLiteral(s));
 }
 
 function __wildcard(pattern: string, inner: string, last: bool): Result[Segment, RouteError] {
-  if (inner.ends_with("...")) {
-    if (!last) {
+  if inner.ends_with("...") {
+    if !last {
       return Err(BadPattern(pattern, "{name...} must be the last segment"));
     }
     let name = inner.slice_snap(0, inner.len() - 3);
-    if (!__is_name(name)) {
+    if !__is_name(name) {
       return Err(BadPattern(pattern, "bad parameter name " + name));
     }
     return Ok(PathRest(name));
   }
-  if (!__is_name(inner)) {
+  if !__is_name(inner) {
     return Err(BadPattern(pattern, "bad parameter name " + inner));
   }
   return Ok(PathParam(inner));
@@ -573,12 +573,12 @@ function __wildcard(pattern: string, inner: string, last: bool): Result[Segment,
 ```fern
 <<13 function __is_name(s: string): bool>>=
 function __is_name(s: string): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return false;
   }
   let i = 0;
   for b in s.bytes() {
-    if (!__name_byte(b as i32, i == 0)) {
+    if !__name_byte(b as i32, i == 0) {
       return false;
     }
     i += 1;
@@ -587,7 +587,7 @@ function __is_name(s: string): bool {
 }
 
 function __name_byte(c: i32, first: bool): bool {
-  if (c >= 65 && c <= 90 || c >= 97 && c <= 122 || c == 95) {
+  if c >= 65 && c <= 90 || c >= 97 && c <= 122 || c == 95 {
     return true;
   }
   return !first && c >= 48 && c <= 57;
@@ -618,13 +618,13 @@ function __conflicts(rel: i32): bool {
 }
 
 function __combine(acc: i32, r: i32): i32 {
-  if (acc == REL_APART || r == REL_APART) {
+  if acc == REL_APART || r == REL_APART {
     return REL_APART;
   }
-  if (acc == REL_SAME) {
+  if acc == REL_SAME {
     return r;
   }
-  if (r == REL_SAME || r == acc) {
+  if r == REL_SAME || r == acc {
     return acc;
   }
   return REL_CROSSED;
@@ -635,19 +635,19 @@ function __relation(method_a: string, a: Segment[], method_b: string, b: Segment
 }
 
 function __method_relation(a: string, b: string): i32 {
-  if (a == b) {
+  if a == b {
     return REL_SAME;
   }
-  if (a == "") {
+  if a == "" {
     return REL_WIDER;
   }
-  if (b == "") {
+  if b == "" {
     return REL_NARROWER;
   }
-  if (a == "GET" && b == "HEAD") {
+  if a == "GET" && b == "HEAD" {
     return REL_WIDER;
   }
-  if (a == "HEAD" && b == "GET") {
+  if a == "HEAD" && b == "GET" {
     return REL_NARROWER;
   }
   return REL_APART;
@@ -656,25 +656,25 @@ function __method_relation(a: string, b: string): i32 {
 function __path_relation(a: Segment[], b: Segment[]): i32 {
   let acc = REL_SAME;
   let i = 0;
-  while (i < a.len() && i < b.len()) {
+  while i < a.len() && i < b.len() {
     let step = __segment_relation(a[i], b[i]);
-    if (__is_rest(a[i]) || __is_rest(b[i])) {
+    if __is_rest(a[i]) || __is_rest(b[i]) {
       return __combine(acc, step);
     }
     acc = __combine(acc, step);
-    if (acc == REL_APART) {
+    if acc == REL_APART {
       return REL_APART;
     }
     i += 1;
   }
-  if (i < a.len() || i < b.len()) {
+  if i < a.len() || i < b.len() {
     return REL_APART;
   }
   return acc;
 }
 
 function __is_rest(s: Segment): bool {
-  match (s) {
+  match s {
     PathRest(_) => {
       return true;
     },
@@ -685,9 +685,9 @@ function __is_rest(s: Segment): bool {
 }
 
 function __segment_relation(a: Segment, b: Segment): i32 {
-  match (a) {
+  match a {
     PathRest(_) => {
-      if (__is_rest(b)) {
+      if __is_rest(b) {
         return REL_SAME;
       }
       return REL_WIDER;
@@ -702,15 +702,15 @@ function __segment_relation(a: Segment, b: Segment): i32 {
 }
 
 function __literal_relation(x: string, b: Segment): i32 {
-  match (b) {
+  match b {
     PathLiteral(y) => {
-      if (x == y) {
+      if x == y {
         return REL_SAME;
       }
       return REL_APART;
     },
     PathParam(_) => {
-      if (x == "") {
+      if x == "" {
         return REL_APART;
       }
       return REL_NARROWER;
@@ -722,9 +722,9 @@ function __literal_relation(x: string, b: Segment): i32 {
 }
 
 function __param_relation(b: Segment): i32 {
-  match (b) {
+  match b {
     PathLiteral(y) => {
-      if (y == "") {
+      if y == "" {
         return REL_APART;
       }
       return REL_WIDER;

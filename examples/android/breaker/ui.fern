@@ -30,11 +30,11 @@ pub function layout(w: i32, h: i32, top: i32): Layout {
   let scale = w as f64 / breaker.FIELD_W;
   let field_h = room / scale;
   let x0 = 0;
-  if (field_h < breaker.MIN_FIELD_H) {
+  if field_h < breaker.MIN_FIELD_H {
     field_h = breaker.MIN_FIELD_H;
     scale = room / field_h;
     x0 = (w - (breaker.FIELD_W * scale) as i32) / 2;
-  } else if (field_h > breaker.MAX_FIELD_H) {
+  } else if field_h > breaker.MAX_FIELD_H {
     field_h = breaker.MAX_FIELD_H;
     y0 += ((room - field_h * scale) / 2.0) as i32;
   }
@@ -68,10 +68,10 @@ function grey(v: i32): i32 {
 
 // The colour of a brick that breaks after `hits` hits.
 pub function brick_color(hits: i32): i32 {
-  if (hits <= 1) {
+  if hits <= 1 {
     return look.ink();
   }
-  if (hits == 2) {
+  if hits == 2 {
     return grey(165);
   }
   return grey(100);
@@ -90,21 +90,21 @@ function brick(p: Pen, kind: i32, x: f64, y: f64, time: f64): () {
   let cx = left + w / 2;
   let cy = top + h / 2;
   let t = arcade.at_least(h / 9, 1);
-  if (kind <= 3) {
+  if kind <= 3 {
     p.f.round_rect(left, top, w, h, r, brick_color(kind));
-  } else if (kind == breaker.STEEL) {
+  } else if kind == breaker.STEEL {
     p.f.round_rect(left, top, w, h, r, look.outline());
     p.f.round_rect(left + t, top + t, w - 2 * t, h - 2 * t, r - t, look.surface());
     p.f.disc(left + h / 2, cy, t, look.outline());
     p.f.disc(left + w - h / 2, cy, t, look.outline());
-  } else if (kind == breaker.BOMB) {
+  } else if kind == breaker.BOMB {
     p.f.round_rect(left, top, w, h, r, look.surface());
     p.f.disc(cx, cy, h * 30 / 100, look.red());
-  } else if (kind == breaker.PRIZE) {
+  } else if kind == breaker.PRIZE {
     p.f.round_rect(left, top, w, h, r, look.ink());
     p.f.round_rect(left + t, top + t, w - 2 * t, h - 2 * t, r - t, look.bg());
     p.f.disc(cx, cy, h * 22 / 100, look.ink());
-  } else if (breaker.blink_solid(time)) {
+  } else if breaker.blink_solid(time) {
     p.f.round_rect(left, top, w, h, r, look.muted());
     p.f.disc(cx, cy, h * 22 / 100, look.bg());
   } else {
@@ -116,7 +116,7 @@ function brick(p: Pen, kind: i32, x: f64, y: f64, time: f64): () {
 
 function bricks(p: Pen, g: breaker.Game): () {
   for i in 0..g.bricks.len() {
-    if (g.bricks[i] != breaker.EMPTY) {
+    if g.bricks[i] != breaker.EMPTY {
       brick(p, g.bricks[i], (i % breaker.COLS) as f64 * breaker.BRICK_W, breaker.BRICKS_TOP + (i / breaker.COLS) as f64 * breaker.BRICK_H, g.time);
     }
   }
@@ -138,7 +138,7 @@ function room_y(g: breaker.Game): f64 {
 // It fades while the chain ends.
 function chain(p: Pen, g: breaker.Game): () {
   let m = breaker.multiplier(g.combo);
-  if (m < 2) {
+  if m < 2 {
     return;
   }
   let opacity = 3 + (g.combo_left / breaker.COMBO_SECONDS * 7.0) as i32;
@@ -148,9 +148,9 @@ function chain(p: Pen, g: breaker.Game): () {
 // The capsule of an item: red for a bad item, and grey for a mystery.
 function drop(p: Pen, d: breaker.Drop, table: [breaker.Item]): () {
   let color = look.ink();
-  if (table[d.kind].bad) {
+  if table[d.kind].bad {
     color = look.red();
-  } else if (d.kind == breaker.MYSTERY) {
+  } else if d.kind == breaker.MYSTERY {
     color = look.muted();
   }
   let x = px(p, d.x - breaker.DROP_W / 2.0);
@@ -170,11 +170,11 @@ function paddles(p: Pen, g: breaker.Game): () {
   for cx in breaker.paddle_xs(g) {
     let left = px(p, cx - w / 2.0);
     p.f.round_rect(left, top, len(p, w), h, h / 2, look.ink());
-    if (breaker.fx_on(g, breaker.LASER)) {
+    if breaker.fx_on(g, breaker.LASER) {
       p.f.disc(left + h / 2, top + h / 2, h * 35 / 100, look.red());
       p.f.disc(left + len(p, w) - h / 2, top + h / 2, h * 35 / 100, look.red());
     }
-    if (breaker.fx_on(g, breaker.MAGNET)) {
+    if breaker.fx_on(g, breaker.MAGNET) {
       p.f.disc(left + len(p, w) / 2, top + h / 2, h * 35 / 100, look.bg());
     }
   }
@@ -187,10 +187,10 @@ function balls(p: Pen, g: breaker.Game): () {
   for b in g.balls {
     let cx = px(p, b.x);
     let cy = py(p, b.y);
-    if (blast) {
+    if blast {
       p.f.ring(cx, cy, r + arcade.at_least(r / 2, 3), arcade.at_least(r / 5, 1), look.red());
     }
-    if (fire) {
+    if fire {
       p.f.disc(cx, cy, r, look.red());
       p.f.disc(cx, cy, r / 2, look.ink());
     } else {
@@ -201,7 +201,7 @@ function balls(p: Pen, g: breaker.Game): () {
 
 // The shield: a line of dots below the paddle.
 function shield(p: Pen, g: breaker.Game): () {
-  if (!g.shield) {
+  if !g.shield {
     return;
   }
   let y = py(p, breaker.shield_y(g));
@@ -212,7 +212,7 @@ function shield(p: Pen, g: breaker.Game): () {
 
 // The open walls: a column of dots at each side of the field.
 function walls(p: Pen, g: breaker.Game): () {
-  if (!breaker.fx_on(g, breaker.WRAP)) {
+  if !breaker.fx_on(g, breaker.WRAP) {
     return;
   }
   let n = (g.field_h / 50.0) as i32;
@@ -228,7 +228,7 @@ function walls(p: Pen, g: breaker.Game): () {
 function effects(p: Pen, g: breaker.Game, table: [breaker.Item]): () {
   let n = 0;
   for k in 0..breaker.ITEMS {
-    if (g.fx[k] > 0.0) {
+    if g.fx[k] > 0.0 {
       n += 1;
     }
   }
@@ -236,18 +236,18 @@ function effects(p: Pen, g: breaker.Game, table: [breaker.Item]): () {
   let x = (breaker.FIELD_W - cell * (n as f64)) / 2.0 + cell / 2.0;
   let y = g.field_h - 50.0;
   for k in 0..breaker.ITEMS {
-    if (g.fx[k] <= 0.0) {
+    if g.fx[k] <= 0.0 {
       continue;
     }
     let color = look.muted();
-    if (table[k].bad) {
+    if table[k].bad {
       color = look.red();
     }
     words(p, x, y - 10.0, table[k].label, 5.0, color);
     let lit = (g.fx[k] / table[k].seconds * 5.0).ceil() as i32;
     for d in 0..5 {
       let c = look.outline();
-      if (d < lit) {
+      if d < lit {
         c = color;
       }
       p.f.disc(px(p, x + (d - 2) as f64 * 13.0), py(p, y + 26.0), len(p, 3.5), c);
@@ -269,7 +269,7 @@ function shake_y(time: f64, amount: f64): f64 {
 function field(f: draw.Frame, l: Layout, g: breaker.Game): () {
   let p = Pen { f: f, l: l, sx: (shake_x(g.time, g.shake) * l.scale) as i32, sy: (shake_y(g.time, g.shake) * l.scale) as i32 };
   let table = breaker.items();
-  if (l.x0 > 0) {
+  if l.x0 > 0 {
     let line = arcade.at_least(arcade.dp(f.width, f.height, 1), 1);
     f.fill(l.x0 - line, l.y0, line, f.height - l.y0, look.outline());
     f.fill(l.x0 + (breaker.FIELD_W * l.scale) as i32, l.y0, line, f.height - l.y0, look.outline());
@@ -288,22 +288,22 @@ function field(f: draw.Frame, l: Layout, g: breaker.Game): () {
   balls(p, g);
   for s in g.sparks {
     let color = look.ink();
-    if (s.red) {
+    if s.red {
       color = look.red();
     }
     p.f.disc(px(p, s.x), py(p, s.y), len(p, 3.0 + 4.0 * s.life), look.faded(color, (s.life * 20.0) as i32));
   }
   for n in g.notes {
     let color = look.ink();
-    if (n.red) {
+    if n.red {
       color = look.red();
     }
     words(p, n.x, n.y, n.text, 6.0, look.faded(color, (n.life * 24.0) as i32));
   }
   effects(p, g, table);
-  if (g.state == breaker.SERVE) {
+  if g.state == breaker.SERVE {
     words(p, breaker.FIELD_W / 2.0, room_y(g), "TAP TO LAUNCH", 7.0, look.muted());
-  } else if (g.state == breaker.CLEARED) {
+  } else if g.state == breaker.CLEARED {
     words(p, breaker.FIELD_W / 2.0, room_y(g) - 110.0, "LEVEL CLEAR", 10.0, look.ink());
   }
 }
@@ -325,7 +325,7 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
   matrix.text(f, m, y, "SCORE", small, look.muted());
   matrix.text(f, m, y2, score, big, look.ink());
   let best = v.game.score;
-  if (v.scores.len() > 0 && v.scores[0] > best) {
+  if v.scores.len() > 0 && v.scores[0] > best {
     best = v.scores[0];
   }
   let text = best.to_string();
@@ -334,7 +334,7 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
   let level = "LEVEL " + (v.game.level + 1).to_string();
   matrix.text(f, (w - matrix.width(level, small)) / 2, y, level, small, look.muted());
   let lives = v.game.lives;
-  if (lives > LIFE_DOTS) {
+  if lives > LIFE_DOTS {
     lives = LIFE_DOTS;
   }
   let r = arcade.at_least(arcade.dp(w, h, 4), 2);
@@ -342,7 +342,7 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
   let x = w / 2 - (lives - 1) * step / 2;
   for k in 0..lives {
     let color = look.ink();
-    if (lives == 1) {
+    if lives == 1 {
       color = look.red();
     }
     f.disc(x + k * step, y2 + matrix.height(big) / 2, r, color);
@@ -357,7 +357,7 @@ function title(f: draw.Frame, v: View): () {
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
   let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
-  if (w > h) {
+  if w > h {
     // A wide window has room for the table only.
     arcade.table(f, y, end, v.scores, v.place);
     arcade.buttons(f);
@@ -385,15 +385,15 @@ function title(f: draw.Frame, v: View): () {
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
-  if (v.page == arcade.TITLE) {
+  if v.page == arcade.TITLE {
     title(f, v);
     return;
   }
-  if (v.page == arcade.ENDED) {
+  if v.page == arcade.ENDED {
     arcade.ended(f, v.top, v.game.score, v.scores, v.place, "LEVEL " + (v.game.level + 1).to_string() + "   CHAIN " + v.game.best_combo.to_string());
     return;
   }
-  if (v.page == arcade.SETTINGS) {
+  if v.page == arcade.SETTINGS {
     arcade.settings(f, v.top, v.sound);
     return;
   }
@@ -401,7 +401,7 @@ pub function render(f: draw.Frame, v: View): () {
   field(f, l, v.game);
   f.fill(0, 0, f.width, l.bar_y + l.bar_h, look.bg());
   bar(f, l, v);
-  if (v.page == arcade.PAUSED) {
+  if v.page == arcade.PAUSED {
     arcade.paused(f);
   }
 }

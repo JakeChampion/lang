@@ -95,8 +95,8 @@ is a flag variable threaded through both levels:
 function find_pair(xs: i32[], target: i32): (i32, i32) {
     search: for i in 0..xs.len() {
         for j in (i + 1)..xs.len() {
-            if (xs[i] + xs[j] == target) { return (i, j); }
-            if (xs[j] > target) { continue search; }
+            if xs[i] + xs[j] == target { return (i, j); }
+            if xs[j] > target { continue search; }
         }
     }
     return (-1, -1);
@@ -270,7 +270,7 @@ A bare name in a payload position binds the payload. Its capitalization does not
 enum Color { Red, Blue }
 
 function color_code(value: Option[Color]): i32 {
-  return match (value) { Some(Color.Red()) => 1, Some(color) => 2, None => 0 };
+  return match value { Some(Color.Red()) => 1, Some(color) => 2, None => 0 };
 }
 
 function main(): i32 {
@@ -315,7 +315,7 @@ pattern fits *and* the guard holds, so several arms can share one variant
 without nesting an `if` inside each body:
 
 ```fern
-match (reading) {
+match reading {
     Temp(c) when c > 30 => { return "hot"; },
     Temp(c) when c < 0  => { return "freezing"; },
     Temp(_)             => { return "mild"; },
@@ -339,7 +339,7 @@ value, so it must be last.
 
 ```fern
 function classify(n: i32): string {
-    return match (n) {
+    return match n {
         0 => "zero",
         1..=9 => "digit",
         -100..=-1 => "small negative",
@@ -349,7 +349,7 @@ function classify(n: i32): string {
 }
 
 function answer(s: string): i32 {
-    match (s) {
+    match s {
         "yes" | "y" => { return 1; },
         "no" => { return 0; },
         _ => { return -1; },
@@ -369,7 +369,7 @@ const FIRST_DIGIT: i32 = 7;
 const LAST_DIGIT: i32 = 16;
 
 function key(code: i32): string {
-    return match (code) {
+    return match code {
         ENTER => "enter",
         FIRST_DIGIT..=LAST_DIGIT => "digit",
         _ => "other",
@@ -393,8 +393,8 @@ import "std/string";
 
 function main(): i32 {
     let x: i32 = { let a = 2; a * 3 };
-    let y: i32 = if (x > 5) { let k = x + 1; k } else { 0 };
-    let z: string = match (y) {
+    let y: i32 = if x > 5 { let k = x + 1; k } else { 0 };
+    let z: string = match y {
         7 => { let s = "seven"; s },
         _ => "other",
     };
@@ -537,13 +537,13 @@ string, a locale table), reach for
 ## `loop`
 
 `loop { … }` is the canonical infinite loop — clearer intent than
-`while (true)`. Exit it with `break` (or `return`):
+`while true`. Exit it with `break` (or `return`):
 
 ```fern
 let n: i32 = 0;
 loop {
     n = n + 1;
-    if (n * n > 100) { break; }
+    if n * n > 100 { break; }
 }
 ```
 
@@ -735,7 +735,7 @@ import "std/async";
 import "std/fetch";
 
 function status(url: string): string {
-    match (fetch.send(fetch.get(url))) {
+    match fetch.send(fetch.get(url)) {
         Ok(resp) => { return url + " " + resp.status.to_string(); },
         Err(e) => { return url + " " + e.message(); }
     }
@@ -748,7 +748,7 @@ function main(): i32 {
         async.spawn(() => status("https://example.net/")),
     ];
     // All three requests are in flight at once; the results come back in order.
-    match (async.block_on(async.gather(calls))) {
+    match async.block_on(async.gather(calls)) {
         Some(lines) => {
             for line in lines {
                 print(line);

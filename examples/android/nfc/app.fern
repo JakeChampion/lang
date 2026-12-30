@@ -53,7 +53,7 @@ function kept_card(ctx: usize): (u8[], i32) {
   let path = card_file(ctx);
   let store = kv.open(path).unwrap_or(kv.empty(path));
   if let Ok(number) = hex.decode(store.text("number", "")) {
-    if (number.len() == NUMBER_SIZE) {
+    if number.len() == NUMBER_SIZE {
       return (number, store.int("points", 0i64) as i32);
     }
   }
@@ -77,7 +77,7 @@ function keep_points(ctx: usize, points: i32): () {
 // The message of the app for an event of the card service or of the
 // reader.
 function system(event: android.Event): Option[wallet.Msg] {
-  match (hce.event(event)) {
+  match hce.event(event) {
     Some(hce.Command(to, bytes)) => {
       return Some(wallet.Asked(to, bytes));
     },

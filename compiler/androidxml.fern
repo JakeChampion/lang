@@ -50,7 +50,7 @@ pub function int_attr(name: string, id: i32, kind: i32, data: i32): Attr {
 }
 
 pub function bool_attr(name: string, id: i32, on: bool): Attr {
-  return int_attr(name, id, BOOLEAN, if (on) { -1 } else { 0 });
+  return int_attr(name, id, BOOLEAN, if on { -1 } else { 0 });
 }
 
 // Little-endian encodings.
@@ -66,25 +66,25 @@ pub function put32(out: u8[], v: i32): u8[] {
 pub function utf16(s: string): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
     let n = 1;
-    if (c >= 240) {
+    if c >= 240 {
       c &= 7;
       n = 4;
-    } else if (c >= 224) {
+    } else if c >= 224 {
       c &= 15;
       n = 3;
-    } else if (c >= 192) {
+    } else if c >= 192 {
       c &= 31;
       n = 2;
     }
     for k in 1..n {
-      if (i + k < s.len()) {
+      if i + k < s.len() {
         c = c << 6 | s[i + k] as i32 & 63;
       }
     }
-    if (c >= 65536) {
+    if c >= 65536 {
       out = out.append(55296 + (c - 65536 >> 10)).append(56320 + (c - 65536 & 1023));
     } else {
       out = out.append(c);
@@ -107,7 +107,7 @@ pub function string_pool(strings: string[]): u8[] {
     }
     data = put16(data, 0);
   }
-  while (data.len() % 4 != 0) {
+  while data.len() % 4 != 0 {
     data = data.append(0 as u8);
   }
   let head = put16(put16([], 1), 28);
@@ -130,7 +130,7 @@ function with_id(ids: i32[], names: string[], id: i32, name: string): (i32[], st
   let out_names: string[] = [];
   let placed = false;
   for k in 0..ids.len() {
-    if (!placed && id < ids[k]) {
+    if !placed && id < ids[k] {
       out_ids = out_ids.append(id);
       out_names = out_names.append(name);
       placed = true;
@@ -138,7 +138,7 @@ function with_id(ids: i32[], names: string[], id: i32, name: string): (i32[], st
     out_ids = out_ids.append(ids[k]);
     out_names = out_names.append(names[k]);
   }
-  if (!placed) {
+  if !placed {
     out_ids = out_ids.append(id);
     out_names = out_names.append(name);
   }
@@ -147,7 +147,7 @@ function with_id(ids: i32[], names: string[], id: i32, name: string): (i32[], st
 
 function framework_attrs(e: Element, ids: i32[], names: string[]): (i32[], string[]) {
   for a in e.attrs {
-    if (a.id != 0 && ids.binary_search(a.id).is_none()) {
+    if a.id != 0 && ids.binary_search(a.id).is_none() {
       let (more_ids, more_names) = with_id(ids, names, a.id, a.name);
       ids = more_ids;
       names = more_names;
@@ -162,7 +162,7 @@ function framework_attrs(e: Element, ids: i32[], names: string[]): (i32[], strin
 }
 
 function add(strings: string[], s: string): string[] {
-  if (util.has_str(strings, s)) {
+  if util.has_str(strings, s) {
     return strings;
   }
   return strings.append(s);
@@ -171,10 +171,10 @@ function add(strings: string[], s: string): string[] {
 function other_strings(e: Element, strings: string[]): string[] {
   strings = add(strings, e.name);
   for a in e.attrs {
-    if (a.id == 0) {
+    if a.id == 0 {
       strings = add(strings, a.name);
     }
-    if (a.kind == STRING) {
+    if a.kind == STRING {
       strings = add(strings, a.text);
     }
   }
@@ -200,7 +200,7 @@ function node(out: u8[], kind: i32, size: i32, line: i32): u8[] {
 }
 
 function attr_name(p: Pool, a: Attr): i32 {
-  if (a.id != 0) {
+  if a.id != 0 {
     return p.ids.binary_search(a.id).unwrap_or(-1);
   }
   return index(p, a.name);
@@ -213,12 +213,12 @@ function encode_element(out: u8[], p: Pool, e: Element, line: i32): (u8[], i32) 
   out = put16(put16(put16(put16(put16(put16(out, 20), 20), e.attrs.len()), 0), 0), 0);
   for a in e.attrs {
     let ns: i32 = -1;
-    if (a.id != 0) {
+    if a.id != 0 {
       ns = uri;
     }
     let raw: i32 = -1;
     let data = a.data;
-    if (a.kind == STRING) {
+    if a.kind == STRING {
       raw = index(p, a.text);
       data = raw;
     }
@@ -267,24 +267,24 @@ function fixed32_field(number: i32, v: i32): u8[] {
 
 // The Item message of the compiled value of `a`.
 pub function item(a: Attr): u8[] {
-  if (a.kind == STRING) {
+  if a.kind == STRING {
     return message(2, protobuf.string_field(1, a.text));
   }
-  if (a.kind == REFERENCE) {
+  if a.kind == REFERENCE {
     return message(1, uint32_field(2, a.data));
   }
   let prim: u8[] = [];
-  if (a.kind == BOOLEAN) {
-    prim = protobuf.varint_field(8, if (a.data != 0) { 1i64 } else { 0i64 });
-  } else if (a.kind == INT_DEC) {
+  if a.kind == BOOLEAN {
+    prim = protobuf.varint_field(8, if a.data != 0 { 1i64 } else { 0i64 });
+  } else if a.kind == INT_DEC {
     prim = protobuf.varint_field(6, a.data as i64);
-  } else if (a.kind == INT_HEX) {
+  } else if a.kind == INT_HEX {
     prim = uint32_field(7, a.data);
-  } else if (a.kind == DIMENSION) {
+  } else if a.kind == DIMENSION {
     prim = uint32_field(13, a.data);
-  } else if (a.kind == COLOR_ARGB8) {
+  } else if a.kind == COLOR_ARGB8 {
     prim = uint32_field(9, a.data);
-  } else if (a.kind == FLOAT) {
+  } else if a.kind == FLOAT {
     prim = fixed32_field(3, a.data);
   }
   return message(7, prim);
@@ -292,23 +292,23 @@ pub function item(a: Attr): u8[] {
 
 // The text of the value of `a`, as aapt2 keeps it beside the compiled value.
 function value_text(a: Attr): string {
-  if (a.kind == STRING) {
+  if a.kind == STRING {
     return a.text;
   }
-  if (a.kind == BOOLEAN) {
-    return if (a.data != 0) { "true" } else { "false" };
+  if a.kind == BOOLEAN {
+    return if a.data != 0 { "true" } else { "false" };
   }
   return util.i32_to_string(a.data);
 }
 
 function proto_attr(a: Attr): u8[] {
   let out: u8[] = [];
-  if (a.id != 0) {
+  if a.id != 0 {
     out = protobuf.string_field(1, ANDROID_URI);
   }
   out = util.append_bytes(out, protobuf.string_field(2, a.name));
   out = util.append_bytes(out, protobuf.string_field(3, value_text(a)));
-  if (a.id != 0) {
+  if a.id != 0 {
     out = util.append_bytes(out, uint32_field(5, a.id));
   }
   return util.append_bytes(out, message(6, item(a)));
@@ -316,7 +316,7 @@ function proto_attr(a: Attr): u8[] {
 
 function proto_element(e: Element, root: bool): u8[] {
   let out: u8[] = [];
-  if (root) {
+  if root {
     out = message(1, util.append_bytes(protobuf.string_field(1, "android"), protobuf.string_field(2, ANDROID_URI)));
   }
   out = util.append_bytes(out, protobuf.string_field(3, e.name));

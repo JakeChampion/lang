@@ -4,8 +4,8 @@ function expand_set(s: string): u8[] {
   let n = s.len();
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
-    if (i + 2 < n && s[i + 1] == b'-' && s[i] <= s[i + 2]) {
+  while i < n {
+    if i + 2 < n && s[i + 1] == b'-' && s[i] <= s[i + 2] {
       for c in s[i] as i32..=s[i + 2] as i32 {
         out = out.append(c as u8);
       }
@@ -26,10 +26,10 @@ function transform(set1: u8[], set2: u8[], del: bool, squeeze: bool): i32 {
   }
   for i in 0..set1.len() {
     let b = set1[i] as i32;
-    if (member[b] == 0) {
+    if member[b] == 0 {
       member = member.with(b, 1u8);
-      let k = if (i >= set2.len()) { set2.len() - 1 } else { i };
-      if (set2.len() > 0) {
+      let k = if i >= set2.len() { set2.len() - 1 } else { i };
+      if set2.len() > 0 {
         mapped = mapped.with(b, set2[k]);
       }
     }
@@ -39,29 +39,29 @@ function transform(set1: u8[], set2: u8[], del: bool, squeeze: bool): i32 {
   let out = buf_new(4096);
   let prev = -1;
   loop {
-    match (reader.read_chunk_bytes(4096)) {
+    match reader.read_chunk_bytes(4096) {
       Err(_) => {
         buf_free(out);
         eprint("tr: input read failed");
         return 1;
       },
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         for byte in chunk {
           let b = byte as i32;
           let in_set = member[b] != 0;
-          if (del) {
-            if (!in_set) {
+          if del {
+            if !in_set {
               buf_push_byte(out, b);
             }
-          } else if (squeeze) {
-            if (!in_set || b != prev) {
+          } else if squeeze {
+            if !in_set || b != prev {
               buf_push_byte(out, b);
             }
             prev = b;
-          } else if (!in_set || set2.len() > 0) {
+          } else if !in_set || set2.len() > 0 {
             buf_push_byte(out, mapped[b] as i32);
           }
         }
@@ -85,7 +85,7 @@ function main(): i32 {
   let sets: string[] = [];
 
   for a in array.drop(argv, 1) {
-    match (a) {
+    match a {
       "-d" => {
         del = true;
       },
@@ -98,15 +98,15 @@ function main(): i32 {
     }
   }
 
-  if (sets.len() == 0) {
+  if sets.len() == 0 {
     eprint("usage: tr [-d|-s] SET1 [SET2]");
     return 2;
   }
 
-  if (!del && !squeeze && sets.len() < 2) {
+  if !del && !squeeze && sets.len() < 2 {
     eprint(f"tr: missing operand after '{sets[0]}'");
     return 2;
   }
-  let set2: u8[] = if (sets.len() >= 2) { expand_set(sets[1]) } else { [] };
+  let set2: u8[] = if sets.len() >= 2 { expand_set(sets[1]) } else { [] };
   return transform(expand_set(sets[0]), set2, del, squeeze);
 }

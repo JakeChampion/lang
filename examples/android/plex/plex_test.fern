@@ -13,7 +13,7 @@ function base(): plex.Base {
 
 function header(r: plex.Request, name: string): string {
   for h in r.headers {
-    if (h.0 == name) {
+    if h.0 == name {
       return h.1;
     }
   }
@@ -22,10 +22,10 @@ function header(r: plex.Request, name: string): string {
 
 function test_headers_name_the_client(): test.TestOutcome {
   let r = plex.pin_request(client());
-  if (r.method != "POST" || header(r, "X-Plex-Client-Identifier") != "dev-1" || header(r, "Accept") != "application/json") {
+  if r.method != "POST" || header(r, "X-Plex-Client-Identifier") != "dev-1" || header(r, "Accept") != "application/json" {
     return test.fail("pin request headers");
   }
-  if (header(r, "X-Plex-Token").len() != 0) {
+  if header(r, "X-Plex-Token").len() != 0 {
     return test.fail("a token on a request with none");
   }
   return test.assert_eq(header(plex.sections(client(), base()), "X-Plex-Token"), "srv");
@@ -36,13 +36,13 @@ function test_pin_parse(): test.TestOutcome {
   let Some(p) = waiting else {
     return test.fail("no pin");
   };
-  if (p.id != 2918i64 || p.code != "7XKP" || p.token.len() != 0) {
+  if p.id != 2918i64 || p.code != "7XKP" || p.token.len() != 0 {
     return test.fail("waiting pin " + p.code + " " + p.token);
   }
   let Some(done) = plex.parse_pin("{\"id\":2918,\"code\":\"7XKP\",\"authToken\":\"tok-123\"}") else {
     return test.fail("no linked pin");
   };
-  if (plex.parse_pin("{\"errors\":[]}").is_some()) {
+  if plex.parse_pin("{\"errors\":[]}").is_some() {
     return test.fail("an error as a pin");
   }
   return test.assert_eq(done.token, "tok-123");
@@ -52,7 +52,7 @@ const RESOURCES: string = "[{\"name\":\"Den\",\"product\":\"Plex Media Server\",
 
 function test_servers_and_connection_order(): test.TestOutcome {
   let servers = plex.parse_servers(RESOURCES);
-  if (servers.len() != 1 || servers[0].name != "Den" || servers[0].token != "srv" || !servers[0].owned) {
+  if servers.len() != 1 || servers[0].name != "Den" || servers[0].token != "srv" || !servers[0].owned {
     return test.fail("servers " + servers.len().to_string());
   }
   let order = plex.connection_order(servers[0]);
@@ -67,7 +67,7 @@ const TAILNET: string = "[{\"name\":\"Synology\",\"provides\":\"server\",\"clien
 
 function test_private_connections_get_http(): test.TestOutcome {
   let servers = plex.parse_servers(TAILNET);
-  if (servers.len() != 1) {
+  if servers.len() != 1 {
     return test.fail("servers " + servers.len().to_string());
   }
   let want = [
@@ -127,13 +127,13 @@ function test_item_fields(): test.TestOutcome {
   let Some(it) = plex.parse_item(MOVIE) else {
     return test.fail("no item");
   };
-  if (it.key != "501" || it.year != 2010 || it.duration_ms != 8880000i64 || it.offset_ms != 4440000i64 || it.genres.join("/") != "Action/Sci-Fi") {
+  if it.key != "501" || it.year != 2010 || it.duration_ms != 8880000i64 || it.offset_ms != 4440000i64 || it.genres.join("/") != "Action/Sci-Fi" {
     return test.fail("fields of " + it.title);
   }
-  if (it.media.len() != 1 || it.media[0].parts[0].key != "/library/parts/11/1/file.mkv" || it.media[0].audio != "dca") {
+  if it.media.len() != 1 || it.media[0].parts[0].key != "/library/parts/11/1/file.mkv" || it.media[0].audio != "dca" {
     return test.fail("media");
   }
-  if (plex.progress(it) != 500) {
+  if plex.progress(it) != 500 {
     return test.fail("progress " + plex.progress(it).to_string());
   }
   return test.assert_eq(plex.facts(it), "2010 · 2h 28m · PG-13 · 8.7 · 1080p");
@@ -164,28 +164,28 @@ function test_stream_choice(): test.TestOutcome {
   // The phone has no DTS decoder, so the server converts the sound and
   // copies the video, with no limit of the bitrate.
   let s = plex.stream_for(client(), base(), it, original, 60000i64, "s1", phone, plex.no_choice());
-  if (!s.transcode || s.offset_ms != 60000i64 || !s.url.contains("/video/:/transcode/universal/start.m3u8?") || s.url.contains("offset=") || !s.url.contains("session=s1") || !s.url.contains("directStream=1") || !s.url.contains("X-Plex-Platform=Generic") || s.url.contains("add-limitation")) {
+  if !s.transcode || s.offset_ms != 60000i64 || !s.url.contains("/video/:/transcode/universal/start.m3u8?") || s.url.contains("offset=") || !s.url.contains("session=s1") || !s.url.contains("directStream=1") || !s.url.contains("X-Plex-Platform=Generic") || s.url.contains("add-limitation") {
     return test.fail("transcode " + s.url);
   }
-  if (!s.url.contains("X-Plex-Client-Profile-Extra=add-settings%28DirectPlayStreamSelection%3Dtrue%29%2Badd-transcode-target%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%26container%3Dmpegts%26videoCodec%3Dh264%26audioCodec%3Daac%2Ceac3%29")) {
+  if !s.url.contains("X-Plex-Client-Profile-Extra=add-settings%28DirectPlayStreamSelection%3Dtrue%29%2Badd-transcode-target%28type%3DvideoProfile%26context%3Dstreaming%26protocol%3Dhls%26container%3Dmpegts%26videoCodec%3Dh264%26audioCodec%3Daac%2Ceac3%29") {
     return test.fail("profile " + s.url);
   }
   let eac3 = plex.Item { ...it, media: [plex.Media { ...it.media[0], audio: "eac3" }] };
-  if (!plex.direct_playable(eac3, phone) || plex.direct_playable(eac3, ["video/avc", "audio/mp4a-latm"]) || plex.direct_playable(eac3, [])) {
+  if !plex.direct_playable(eac3, phone) || plex.direct_playable(eac3, ["video/avc", "audio/mp4a-latm"]) || plex.direct_playable(eac3, []) {
     return test.fail("an E-AC-3 decoder decides direct play");
   }
   let hevc = plex.Item { ...it, media: [plex.Media { ...it.media[0], video: "hevc" }] };
   let full = plex.stream_for(client(), base(), hevc, original, 0i64, "s3", phone, plex.no_choice());
-  if (!full.url.contains("name%3Dvideo.bitrate%26value%3D8000") || !full.url.contains("directStream=0") || !full.url.contains("videoQuality=60")) {
+  if !full.url.contains("name%3Dvideo.bitrate%26value%3D8000") || !full.url.contains("directStream=0") || !full.url.contains("videoQuality=60") {
     return test.fail("no HEVC decoder, so the server converts the video too: " + full.url);
   }
   let aac = plex.Item { ...it, media: [plex.Media { ...it.media[0], audio: "aac" }] };
   let d = plex.stream_for(client(), base(), aac, original, 60000i64, "s1", phone, plex.no_choice());
-  if (d.transcode || d.offset_ms != 60000i64) {
+  if d.transcode || d.offset_ms != 60000i64 {
     return test.fail("direct " + d.url);
   }
   let low = plex.stream_for(client(), base(), aac, plex.qualities()[3], 0i64, "s2", phone, plex.no_choice());
-  if (!low.url.contains("value%3D4000") || !low.url.contains("videoResolution=1280x720") || !low.url.contains("videoQuality=100")) {
+  if !low.url.contains("value%3D4000") || !low.url.contains("videoResolution=1280x720") || !low.url.contains("videoQuality=100") {
     return test.fail("720p " + low.url);
   }
   return test.assert_eq(d.url, "https://10-0-0-5.abc.plex.direct:32400/library/parts/11/1/file.mkv?X-Plex-Session-Identifier=s1&X-Plex-Token=srv");
@@ -195,7 +195,7 @@ const HUBS: string = "{\"MediaContainer\":{\"size\":2,\"Hub\":[{\"title\":\"Cont
 
 function test_hubs(): test.TestOutcome {
   let hubs = plex.parse_hubs(HUBS);
-  if (hubs.len() != 2 || hubs[1].items.len() != 1) {
+  if hubs.len() != 2 || hubs[1].items.len() != 1 {
     return test.fail("hubs " + hubs.len().to_string());
   }
   let ep = hubs[0].items[0];
@@ -213,10 +213,10 @@ function test_full_titles(): test.TestOutcome {
 
 function test_page_total(): test.TestOutcome {
   let page = plex.parse_items("{\"MediaContainer\":{\"size\":2,\"totalSize\":340,\"offset\":0,\"Metadata\":[{\"ratingKey\":\"1\",\"type\":\"show\",\"title\":\"A\",\"leafCount\":10,\"viewedLeafCount\":10},{\"ratingKey\":\"2\",\"type\":\"show\",\"title\":\"B\",\"leafCount\":10,\"viewedLeafCount\":3}]}}");
-  if (page.total != 340 || page.items.len() != 2) {
+  if page.total != 340 || page.items.len() != 2 {
     return test.fail("page " + page.total.to_string());
   }
-  if (!plex.watched(page.items[0]) || plex.watched(page.items[1])) {
+  if !plex.watched(page.items[0]) || plex.watched(page.items[1]) {
     return test.fail("watched");
   }
   return test.assert_eq(plex.parse_items("not json").items.len().to_string(), "0");
@@ -229,18 +229,18 @@ function test_text(): test.TestOutcome {
 
 function test_urls(): test.TestOutcome {
   let img = plex.image_url(base(), "/library/metadata/501/thumb/1", 240, 360);
-  if (!img.starts_with("https://10-0-0-5.abc.plex.direct:32400/photo/:/transcode?width=240&height=360") || !img.contains("url=%2Flibrary%2Fmetadata%2F501%2Fthumb%2F1")) {
+  if !img.starts_with("https://10-0-0-5.abc.plex.direct:32400/photo/:/transcode?width=240&height=360") || !img.contains("url=%2Flibrary%2Fmetadata%2F501%2Fthumb%2F1") {
     return test.fail(img);
   }
-  if (!img.contains("upscale=0")) {
+  if !img.contains("upscale=0") {
     return test.fail("an image grows past its source: " + img);
   }
   let tr = plex.timeline(client(), base(), "501", "paused", 1000i64, 9000i64, "s1");
-  if (!tr.url.contains("/:/timeline?ratingKey=501&key=%2Flibrary%2Fmetadata%2F501&state=paused&time=1000&duration=9000") || !tr.headers.contains(("X-Plex-Session-Identifier", "s1"))) {
+  if !tr.url.contains("/:/timeline?ratingKey=501&key=%2Flibrary%2Fmetadata%2F501&state=paused&time=1000&duration=9000") || !tr.headers.contains(("X-Plex-Session-Identifier", "s1")) {
     return test.fail(tr.url);
   }
   let ping = plex.ping_transcode(client(), base(), "s1").url;
-  if (ping != "https://10-0-0-5.abc.plex.direct:32400/video/:/transcode/universal/ping?session=s1") {
+  if ping != "https://10-0-0-5.abc.plex.direct:32400/video/:/transcode/universal/ping?session=s1" {
     return test.fail(ping);
   }
   let q = plex.search(client(), base(), "star wars").url;
@@ -251,11 +251,11 @@ function test_next_episode(): test.TestOutcome {
   let a = plex.Item { ...plex.no_item(), key: "1" };
   let b = plex.Item { ...plex.no_item(), key: "2" };
   let eps = [a, b];
-  let next = match (plex.next_episode(eps, "1")) {
+  let next = match plex.next_episode(eps, "1") {
     Some(it) => it.key,
     None => "none",
   };
-  let last = match (plex.next_episode(eps, "2")) {
+  let last = match plex.next_episode(eps, "2") {
     Some(it) => it.key,
     None => "none",
   };
@@ -275,7 +275,7 @@ function bif_bytes(): u8[] {
       out = out.append(x);
     }
   }
-  while (out.len() < 64) {
+  while out.len() < 64 {
     out = out.append(0u8);
   }
   let data = 64 + 4 * 8;
@@ -295,16 +295,16 @@ function test_bif(): test.TestOutcome {
   let Some(f) = plex.parse_bif(bif_bytes()) else {
     return test.fail("no BIF");
   };
-  if (f.times_ms != [0i64, 10000i64, 20000i64]) {
+  if f.times_ms != [0i64, 10000i64, 20000i64] {
     return test.fail("times");
   }
   let frames = [plex.bif_frame(f, -1i64), plex.bif_frame(f, 0i64), plex.bif_frame(f, 15000i64), plex.bif_frame(f, 99000i64)];
-  if (frames != [-1, 0, 1, 2]) {
+  if frames != [-1, 0, 1, 2] {
     return test.fail("frames");
   }
   let bad = bif_bytes().with(0, 0u8);
   let short = bif_bytes().take(70);
-  if (plex.parse_bif(bad).is_some() || plex.parse_bif(short).is_some()) {
+  if plex.parse_bif(bad).is_some() || plex.parse_bif(short).is_some() {
     return test.fail("a file that is no BIF parsed");
   }
   return test.assert_eq(plex.bif_jpeg(f, 1).len().to_string() + " " + plex.bif_jpeg(f, 2)[0].to_string(), "2 67");
@@ -314,7 +314,7 @@ function test_thumbnail_part(): test.TestOutcome {
   let Some(it) = plex.parse_item(MOVIE) else {
     return test.fail("no item");
   };
-  if (plex.thumbnail_part(it).is_some()) {
+  if plex.thumbnail_part(it).is_some() {
     return test.fail("a part with no indexes has thumbnails");
   }
   let marked = plex.Item { ...it, media: [plex.Media { ...it.media[0], parts: [plex.Part { ...it.media[0].parts[0], indexes: "sd" }] }] };
@@ -374,38 +374,38 @@ function test_tracks(): test.TestOutcome {
   };
   let sounds = plex.audio_tracks(it);
   let subs = plex.subtitle_tracks(it);
-  if (sounds.len() != 2 || subs.len() != 2 || sounds[1].title != "Commentary (AAC Stereo)" || !subs[0].external || subs[0].key != "/library/streams/31") {
+  if sounds.len() != 2 || subs.len() != 2 || sounds[1].title != "Commentary (AAC Stereo)" || !subs[0].external || subs[0].key != "/library/streams/31" {
     return test.fail("tracks");
   }
   let kept = plex.remembered(it);
-  if (kept.audio != "21" || kept.subtitle != "31") {
+  if kept.audio != "21" || kept.subtitle != "31" {
     return test.fail("remembered " + kept.audio + " " + kept.subtitle);
   }
   let put = plex.select_tracks(client(), base(), "11", plex.Choice { audio: "22", subtitle: "" });
-  if (put.method != "PUT" || put.url != "https://10-0-0-5.abc.plex.direct:32400/library/parts/11?audioStreamID=22&subtitleStreamID=0&allParts=1") {
+  if put.method != "PUT" || put.url != "https://10-0-0-5.abc.plex.direct:32400/library/parts/11?audioStreamID=22&subtitleStreamID=0&allParts=1" {
     return test.fail(put.method + " " + put.url);
   }
   let phone = ["video/avc", "audio/mp4a-latm"];
   let original = plex.qualities()[0];
   let commentary = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, plex.Choice { audio: "22", subtitle: "" });
-  if (commentary.transcode) {
+  if commentary.transcode {
     return test.fail("the AAC track did not play as it is");
   }
   let main = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, plex.Choice { audio: "21", subtitle: "" });
-  if (!main.transcode || !main.url.contains("audioStreamID=21") || !main.url.contains("subtitles=none")) {
+  if !main.transcode || !main.url.contains("audioStreamID=21") || !main.url.contains("subtitles=none") {
     return test.fail("the E-AC-3 track did not convert: " + main.url);
   }
   let drawn = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, plex.Choice { audio: "22", subtitle: "31" });
-  if (drawn.transcode || plex.text_subtitle(it, plex.Choice { audio: "22", subtitle: "31" }).is_none()) {
+  if drawn.transcode || plex.text_subtitle(it, plex.Choice { audio: "22", subtitle: "31" }).is_none() {
     return test.fail("the SubRip subtitle did not play with the file as it is: " + drawn.url);
   }
   let in_transcode = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, plex.Choice { audio: "21", subtitle: "31" });
-  if (!in_transcode.url.contains("subtitles=none")) {
+  if !in_transcode.url.contains("subtitles=none") {
     return test.fail("a transcode burned the subtitle that the app draws: " + in_transcode.url);
   }
   let pgs = plex.Choice { audio: "22", subtitle: "32" };
   let shown = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, pgs);
-  if (shown.transcode || plex.image_subtitle_index(it, pgs) != 0) {
+  if shown.transcode || plex.image_subtitle_index(it, pgs) != 0 {
     return test.fail("the PGS subtitle inside the file did not play with the file as it is: " + shown.url);
   }
   let burn = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, plex.Choice { audio: "21", subtitle: "32" });
@@ -431,11 +431,11 @@ function test_embedded_subtitles(): test.TestOutcome {
       return test.fail("the app does not draw the subtitle " + id);
     };
     let stream = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, choice);
-    if (stream.transcode) {
+    if stream.transcode {
       return test.fail("the subtitle " + id + " burned in a transcode: " + stream.url);
     }
     let r = plex.subtitle_request(client(), base(), track);
-    if (r.url != "https://10-0-0-5.abc.plex.direct:32400/library/streams/" + id) {
+    if r.url != "https://10-0-0-5.abc.plex.direct:32400/library/streams/" + id {
       return test.fail("the text of the subtitle " + id + " is not asked for at its stream: " + r.url);
     }
   }
@@ -458,10 +458,10 @@ function test_file_item(): test.TestOutcome {
   let ids = (ts: plex.Track[]): string => ts.map((t: plex.Track): string => t.id).join(",");
   let whole = plex.file_item(it, false);
   let copy = plex.file_item(it, true);
-  if (ids(plex.audio_tracks(whole)) != "21,22" || ids(plex.subtitle_tracks(whole)) != "31,32") {
+  if ids(plex.audio_tracks(whole)) != "21,22" || ids(plex.subtitle_tracks(whole)) != "31,32" {
     return test.fail("the tracks of the file as it is: " + ids(plex.audio_tracks(whole)) + " " + ids(plex.subtitle_tracks(whole)));
   }
-  if (ids(plex.audio_tracks(copy)) != "21" || ids(plex.subtitle_tracks(copy)) != "31" || plex.remembered(copy).audio != "21") {
+  if ids(plex.audio_tracks(copy)) != "21" || ids(plex.subtitle_tracks(copy)) != "31" || plex.remembered(copy).audio != "21" {
     return test.fail("the tracks of the transcode: " + ids(plex.audio_tracks(copy)) + " " + ids(plex.subtitle_tracks(copy)));
   }
   let mp4 = plex.Item { ...it, media: [plex.Media { ...it.media[0], container: "mp4" }] };
@@ -477,15 +477,15 @@ function test_download_transcode(): test.TestOutcome {
     return test.fail("no item");
   };
   let phone = ["video/avc", "audio/mp4a-latm"];
-  if (plex.direct_playable(it, phone) || plex.download_name(it, true) != "7.transcode.mkv" || plex.download_name(it, false) != "7.mkv") {
+  if plex.direct_playable(it, phone) || plex.download_name(it, true) != "7.transcode.mkv" || plex.download_name(it, false) != "7.mkv" {
     return test.fail("the name of the download");
   }
   let r = plex.download_transcode_request(client(), base(), it, plex.qualities()[0], "s1", phone, plex.remembered(it));
-  if (!r.url.starts_with("https://10-0-0-5.abc.plex.direct:32400/video/:/transcode/universal/start?") || !r.url.contains("&protocol=http&") || !r.url.contains("&directStream=1&") || !r.url.contains("container%3Dmkv") || r.url.contains("fastSeek")) {
+  if !r.url.starts_with("https://10-0-0-5.abc.plex.direct:32400/video/:/transcode/universal/start?") || !r.url.contains("&protocol=http&") || !r.url.contains("&directStream=1&") || !r.url.contains("container%3Dmkv") || r.url.contains("fastSeek") {
     return test.fail("the download of a transcode: " + r.url);
   }
   let hls = plex.hls_url(client(), base(), it, plex.qualities()[0], "s1", ["video/avc", "audio/mp4a-latm", "audio/ac3"], plex.remembered(it));
-  if (!hls.contains("audioCodec%3Daac%2Cac3%29")) {
+  if !hls.contains("audioCodec%3Daac%2Cac3%29") {
     return test.fail("a transcode does not copy the Dolby Digital that the phone plays: " + hls);
   }
   return test.assert_eq((hls.contains("/start.m3u8?") && hls.contains("&protocol=hls&") && hls.contains("container%3Dmpegts") && hls.contains("&fastSeek=1&X-Plex-Incomplete-Segments=1")).to_string(), "true");
@@ -497,25 +497,25 @@ function test_download_transcode(): test.TestOutcome {
 function test_cues(): test.TestOutcome {
   let srt = "1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Hello</i>\r\nthere\r\n\r\n2\r\n01:02:03,004 --> 01:02:04,000\r\n{\\an8}Top\r\n";
   let cues = plex.parse_cues(srt);
-  if (cues.len() != 2 || cues[0].start_ms != 1500i64 || cues[0].end_ms != 3000i64 || cues[0].text != "Hello\nthere" || cues[1].start_ms != 3723004i64 || cues[1].text != "Top") {
+  if cues.len() != 2 || cues[0].start_ms != 1500i64 || cues[0].end_ms != 3000i64 || cues[0].text != "Hello\nthere" || cues[1].start_ms != 3723004i64 || cues[1].text != "Top" {
     return test.fail("SubRip cues");
   }
   let vtt = "WEBVTT\n\n00:05.250 --> 00:07.000 align:start\nShort time\n\nnote\n00:00:08.000 --> 00:00:09.5\nLast\n";
   let v = plex.parse_cues(vtt);
-  if (v.len() != 2 || v[0].start_ms != 5250i64 || v[0].end_ms != 7000i64 || v[0].text != "Short time" || v[1].end_ms != 9500i64) {
+  if v.len() != 2 || v[0].start_ms != 5250i64 || v[0].end_ms != 7000i64 || v[0].text != "Short time" || v[1].end_ms != 9500i64 {
     return test.fail("WebVTT cues");
   }
-  if (plex.cue_at(cues, 1499i64) != "" || plex.cue_at(cues, 1500i64) != "Hello\nthere" || plex.cue_at(cues, 3000i64) != "") {
+  if plex.cue_at(cues, 1499i64) != "" || plex.cue_at(cues, 1500i64) != "Hello\nthere" || plex.cue_at(cues, 3000i64) != "" {
     return test.fail("the cue at a time");
   }
   let ass = "[Script Info]\nTitle: x\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\i1}Yes,{\\i0} and\\Nno\nComment: 0,0:00:04.00,0:00:05.00,Default,,0,0,0,,Hidden\nDialogue: 0,1:02:03.04,1:02:04.00,Default,,0,0,0,,Top\\hline\nDialogue: 0,0:00:09.00,0:00:08.00,Default,,0,0,0,,Backwards\n";
   let a = plex.parse_cues(ass);
-  if (a.len() != 2 || a[0].start_ms != 1500i64 || a[0].end_ms != 3000i64 || a[0].text != "Yes, and\nno" || a[1].start_ms != 3723040i64 || a[1].text != "Top line") {
+  if a.len() != 2 || a[0].start_ms != 1500i64 || a[0].end_ms != 3000i64 || a[0].text != "Yes, and\nno" || a[1].start_ms != 3723040i64 || a[1].text != "Top line" {
     return test.fail("ASS cues: " + a.map((c: plex.Cue): string => c.start_ms.to_string() + "-" + c.end_ms.to_string() + " " + c.text).join(" | "));
   }
   let ssa = "[Events]\nFormat: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: Marked=0,0:00:02.00,0:00:04.00,Default,NTP,0000,0000,0000,!Effect,Old style\n";
   let o = plex.parse_cues(ssa);
-  if (o.len() != 1 || o[0].start_ms != 2000i64 || o[0].text != "Old style") {
+  if o.len() != 1 || o[0].start_ms != 2000i64 || o[0].text != "Old style" {
     return test.fail("SSA cues");
   }
   return test.pass();
@@ -527,7 +527,7 @@ function test_cache_name(): test.TestOutcome {
   let a = plex.image_url(base(), "/library/metadata/501/thumb/1", 240, 360);
   let b = plex.image_url(plex.Base { ...base(), token: "other" }, "/library/metadata/501/thumb/1", 240, 360);
   let c = plex.image_url(base(), "/library/metadata/502/thumb/1", 240, 360);
-  if (plex.cache_name(a) != plex.cache_name(b) || plex.cache_name(a) == plex.cache_name(c) || plex.cache_name(a).contains("/")) {
+  if plex.cache_name(a) != plex.cache_name(b) || plex.cache_name(a) == plex.cache_name(c) || plex.cache_name(a).contains("/") {
     return test.fail(plex.cache_name(a) + " " + plex.cache_name(b) + " " + plex.cache_name(c));
   }
   return test.assert_eq(plex.cache_name(a).ends_with(".img").to_string(), "true");
@@ -538,14 +538,14 @@ function test_markers(): test.TestOutcome {
   let Some(it) = plex.parse_item(body) else {
     return test.fail("no item");
   };
-  if (it.markers.len() != 2) {
+  if it.markers.len() != 2 {
     return test.fail("markers " + it.markers.len().to_string());
   }
-  let at = (ms: i64): string => match (plex.marker_at(it, ms)) {
+  let at = (ms: i64): string => match plex.marker_at(it, ms) {
     Some(m) => m.kind,
     None => "-",
   };
-  if (plex.metadata(client(), base(), "77").url != "https://10-0-0-5.abc.plex.direct:32400/library/metadata/77?includeMarkers=1") {
+  if plex.metadata(client(), base(), "77").url != "https://10-0-0-5.abc.plex.direct:32400/library/metadata/77?includeMarkers=1" {
     return test.fail("no markers asked for");
   }
   return test.assert_eq([at(0i64), at(5000i64), at(64999i64), at(65000i64), at(70500i64), at(2450000i64)].join(" "), "- intro intro - - credits");

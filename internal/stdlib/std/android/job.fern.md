@@ -82,10 +82,10 @@ pub function event(e: android.Event): Option[Event] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind == STARTED) {
+  if kind == STARTED {
     return job_of(android.taken_text(arg));
   }
-  return if (kind == STOPPED) { Some(Stopped) } else { None };
+  return if kind == STOPPED { Some(Stopped) } else { None };
 }
 ```
 
@@ -105,12 +105,12 @@ function drop_refs(e: jni.Env, j: Job): () {
 // takes it. It is false when no loop took the job, and Android then ends
 // the job.
 pub function started(e: jni.Env, service: usize, params: usize, thread_main: usize): u8 {
-  if (android.service_ended(e, service)) {
+  if android.service_ended(e, service) {
     return 0u8;
   }
   android.start_alone(e, service, thread_main, android.HOLDER_JOB);
   let j = Job { service: jni.new_global_ref(e, service), params: jni.new_global_ref(e, params) };
-  if (!android.tell_text(e, STARTED, (j.service.ref as u64).to_string() + " " + (j.params.ref as u64).to_string())) {
+  if !android.tell_text(e, STARTED, (j.service.ref as u64).to_string() + " " + (j.params.ref as u64).to_string()) {
     drop_refs(e, j);
     return 0u8;
   }
@@ -130,7 +130,7 @@ pub function destroyed(e: jni.Env, service: usize): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_JOB, false);
   let class = jni.find_class(e, "android/app/job/JobService");
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return;
   }
   let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
@@ -161,12 +161,12 @@ function scheduler(e: jni.Env, c: bindings.Classes, context: bindings.Context): 
 
 function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Plan): Result[bool, jni.JavaError] {
   let to = scheduler(e, c, context)?;
-  if (to.is_null()) {
+  if to.is_null() {
     return Ok(false);
   }
   let builder = c.job_info_builder.new(e, p.id, c.component_name.new(e, context, p.class)?)?;
   c.job_info_builder.set_minimum_latency(e, builder, p.delay_ms)?;
-  if (p.network) {
+  if p.network {
     c.job_info_builder.set_required_network_type(e, builder, ANY_NETWORK)?;
   }
   c.job_info_builder.set_persisted(e, builder, p.persists)?;
@@ -177,7 +177,7 @@ function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Pl
 // it, such as for a permission that the manifest does not have.
 pub function schedule(ctx: usize, p: Plan): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -185,7 +185,7 @@ pub function schedule(ctx: usize, p: Plan): bool {
     return false;
   };
   defer c.release(e);
-  match (asked(e, c, bindings.Context { ref: android.activity_object(ctx) }, p)) {
+  match asked(e, c, bindings.Context { ref: android.activity_object(ctx) }, p) {
     Ok(done) => {
       return done;
     },
@@ -198,7 +198,7 @@ pub function schedule(ctx: usize, p: Plan): bool {
 
 function unasked(e: jni.Env, c: bindings.Classes, context: bindings.Context, id: i32): Result[(), jni.JavaError] {
   let to = scheduler(e, c, context)?;
-  if (to.is_null()) {
+  if to.is_null() {
     return Ok(());
   }
   return c.job_scheduler.cancel(e, to, id);
@@ -208,7 +208,7 @@ function unasked(e: jni.Env, c: bindings.Classes, context: bindings.Context, id:
 // runs.
 pub function cancel(ctx: usize, id: i32): () {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);

@@ -6,7 +6,7 @@ import "std/array";
 function reversed(s: string): string {
   let out = "";
   let end = s.len();
-  while (end > 0) {
+  while end > 0 {
     let start = utf8.floor_char_boundary(s, end - 1);
     out += slice_unchecked(s, start, end);
     end = start;
@@ -18,12 +18,12 @@ function main(): i32 {
   let argv = args();
   let inputs = array.drop(argv, 1);
   let status = 0;
-  if (inputs.len() == 0) {
+  if inputs.len() == 0 {
     inputs = inputs.append("-");
   }
 
   for input in inputs {
-    match (io.read_input(input)) {
+    match io.read_input(input) {
       Ok(text) => {
         for line in text.lines() {
           print(reversed(line));

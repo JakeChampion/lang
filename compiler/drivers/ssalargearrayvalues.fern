@@ -1,7 +1,7 @@
 import "../ssalargearrayvalue" as value;
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("large-array capacity controls failed: " + group);
     exit(180);
   }
@@ -79,12 +79,12 @@ function constant_predicates(r: value.Interval, n: value.Value): () {
 }
 
 function scalar_class(bytes: i64): i32 {
-  if (bytes > 1073741824 as i64) {
+  if bytes > 1073741824 as i64 {
     return -2;
   }
   let quantum = 131072 as i64;
   let octave = 0;
-  while (bytes > quantum * (8 as i64)) {
+  while bytes > quantum * (8 as i64) {
     quantum *= 2 as i64;
     octave += 1;
   }
@@ -114,12 +114,12 @@ function row(r: value.Interval): () {
     require(expected == scalar_class((c + 3 as i64) * (8 as i64)), "independent scalar class");
   }
   let order = value.compare(r, bytes, 1073741824 as i64);
-  require(order.less_equal == (if (expected == -2) { 0 } else { 1 }), "oversized predicate");
+  require(order.less_equal == (if expected == -2 { 0 } else { 1 }), "oversized predicate");
 }
 
 function wrap_boundaries(): () {
   let k = 1 as i64;
-  while (k <= 8 as i64) {
+  while k <= 8 as i64 {
     let cut = k * (536870912 as i64) - 3 as i64;
     let crossing = value.Interval { low: cut - 1 as i64, high: cut };
     let bytes = value.times_eight(crossing, value.add(crossing, value.capacity(crossing), 3 as i64));
@@ -143,7 +143,7 @@ pub function audit(limit: i32): () {
   for r in rows {
     require(r.low == next, "adjacent complete partition");
     next = r.high + 1 as i64;
-    if (at < limit) {
+    if at < limit {
       row(r);
     }
     at += 1;

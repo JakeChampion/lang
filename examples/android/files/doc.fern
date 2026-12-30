@@ -33,7 +33,7 @@ pub function reads(name: string): bool {
 pub struct Part { text: string, parts: i32 }
 
 function named(code: string): string {
-  return match (code) {
+  return match code {
     "amp" => "&",
     "lt" => "<",
     "gt" => ">",
@@ -53,11 +53,11 @@ function named(code: string): string {
 }
 
 function numbered(code: string): string {
-  let number = if (code.starts_with("#x") || code.starts_with("#X")) { code.drop(2).parse_radix[i32](16) } else { code.drop(1).parse[i32]() };
+  let number = if code.starts_with("#x") || code.starts_with("#X") { code.drop(2).parse_radix[i32](16) } else { code.drop(1).parse[i32]() };
   let Ok(point) = number else {
     return "";
   };
-  if (point < 9 || point > 0x10ffff || point >= 0xd800 && point <= 0xdfff) {
+  if point < 9 || point > 0x10ffff || point >= 0xd800 && point <= 0xdfff {
     return "";
   }
   return utf8.encode(point as char);
@@ -66,7 +66,7 @@ function numbered(code: string): string {
 // `text` with each XML entity as its character. An entity that the
 // function does not know stays as it is.
 pub function plain(text: string): string {
-  if (!text.contains("&")) {
+  if !text.contains("&") {
     return text;
   }
   let parts = text.split("&");
@@ -74,9 +74,9 @@ pub function plain(text: string): string {
   for at in 1..parts.len() {
     let part = parts[at];
     let end = part.take(10).index_of(";").unwrap_or(-1);
-    let code = if (end > 0) { part.take(end) } else { "" };
-    let made = if (code.starts_with("#")) { numbered(code) } else { named(code) };
-    out += if (made.len() > 0) { made + part.drop(end + 1) } else { "&" + part };
+    let code = if end > 0 { part.take(end) } else { "" };
+    let made = if code.starts_with("#") { numbered(code) } else { named(code) };
+    out += if made.len() > 0 { made + part.drop(end + 1) } else { "&" + part };
   }
   return out;
 }
@@ -94,7 +94,7 @@ pub function attr(tag: string, name: string): string {
 // The name of a tag: `/w:p` for `</w:p>`, and `w:br` for `<w:br/>`.
 function tag_name(tag: string): string {
   let name = tag.split(" ")[0].split("\n")[0].split("\t")[0];
-  return if (name.len() > 1 && name.ends_with("/")) { name.take(name.len() - 1) } else { name };
+  return if name.len() > 1 && name.ends_with("/") { name.take(name.len() - 1) } else { name };
 }
 
 // Each tag of `xml` with the text that follows it.
@@ -102,7 +102,7 @@ function pieces(xml: string): (string, string)[] {
   let out: (string, string)[] = [];
   let parts = xml.split("<");
   for at in 1..parts.len() {
-    out = out.append(match (parts[at].split_once(">")) {
+    out = out.append(match parts[at].split_once(">") {
       Some((tag, text)) => (tag, text),
       None => (parts[at], ""),
     });
@@ -122,10 +122,10 @@ function joined(lines: string[]): string {
 // The level of the title that a Word style names, or 0.
 function title_level(style: string): i32 {
   let low = style.to_lower();
-  if (low == "title") {
+  if low == "title" {
     return 1;
   }
-  if (low.starts_with("heading")) {
+  if low.starts_with("heading") {
     return low.drop(7).trim().parse[i32]().unwrap_or(1);
   }
   return 0;
@@ -138,19 +138,19 @@ pub function word(xml: string): string {
   let lead = "";
   for piece in pieces(xml) {
     let (tag, text) = piece;
-    match (tag_name(tag)) {
+    match tag_name(tag) {
       "w:p" => {
         line = "";
         lead = "";
       },
       "w:pStyle" => {
         let level = title_level(attr(tag, "w:val"));
-        if (level > 0) {
+        if level > 0 {
           lead = hashes(level);
         }
       },
       "w:numPr" => {
-        if (lead.len() == 0) {
+        if lead.len() == 0 {
           lead = "- ";
         }
       },
@@ -164,7 +164,7 @@ pub function word(xml: string): string {
         line += "\n";
       },
       "/w:p" => {
-        if (line.trim().len() > 0) {
+        if line.trim().len() > 0 {
           lines = lines.append(lead + line);
         }
         line = "";
@@ -181,7 +181,7 @@ pub function slide(xml: string): string {
   let line = "";
   for piece in pieces(xml) {
     let (tag, text) = piece;
-    match (tag_name(tag)) {
+    match tag_name(tag) {
       "a:t" => {
         line += plain(text);
       },
@@ -207,24 +207,24 @@ pub function open_text(xml: string): string {
   let depth = 0;
   for piece in pieces(xml) {
     let (tag, text) = piece;
-    match (tag_name(tag)) {
+    match tag_name(tag) {
       "text:list-item" => {
         item = true;
       },
       "text:h" | "text:p" => {
-        if (!tag.ends_with("/")) {
+        if !tag.ends_with("/") {
           depth += 1;
-          if (depth == 1) {
+          if depth == 1 {
             line = "";
-            lead = if (tag_name(tag) == "text:h") { hashes(attr(tag, "text:outline-level").parse[i32]().unwrap_or(1)) } else if (item) { "- " } else { "" };
+            lead = if tag_name(tag) == "text:h" { hashes(attr(tag, "text:outline-level").parse[i32]().unwrap_or(1)) } else if item { "- " } else { "" };
             item = false;
           }
         }
       },
       "/text:h" | "/text:p" => {
         depth -= 1;
-        if (depth == 0) {
-          if (line.trim().len() > 0) {
+        if depth == 0 {
+          if line.trim().len() > 0 {
             lines = lines.append(lead + line);
           }
           line = "";
@@ -242,7 +242,7 @@ pub function open_text(xml: string): string {
       },
       _ => {}
     }
-    if (depth > 0) {
+    if depth > 0 {
       line += plain(text);
     }
   }
@@ -258,7 +258,7 @@ pub function strings(xml: string): string[] {
     let skip = false;
     for piece in pieces(parts[at].split("</si>")[0]) {
       let (tag, after) = piece;
-      match (tag_name(tag)) {
+      match tag_name(tag) {
         "rPh" => {
           skip = true;
         },
@@ -266,7 +266,7 @@ pub function strings(xml: string): string[] {
           skip = false;
         },
         "t" => {
-          if (!skip) {
+          if !skip {
             text += plain(after);
           }
         },
@@ -287,7 +287,7 @@ pub function sheet(xml: string, shared: string[]): string {
   let inline = false;
   for piece in pieces(xml) {
     let (tag, text) = piece;
-    match (tag_name(tag)) {
+    match tag_name(tag) {
       "row" => {
         cells = [];
       },
@@ -296,8 +296,8 @@ pub function sheet(xml: string, shared: string[]): string {
       },
       "v" => {
         let value = plain(text);
-        let at = if (kind == "s") { value.trim().parse[i32]().unwrap_or(-1) } else { -1 };
-        cells = cells.append(if (kind != "s") { value } else if (at >= 0 && at < shared.len()) { shared[at] } else { "" });
+        let at = if kind == "s" { value.trim().parse[i32]().unwrap_or(-1) } else { -1 };
+        cells = cells.append(if kind != "s" { value } else if at >= 0 && at < shared.len() { shared[at] } else { "" });
       },
       "is" => {
         inline = true;
@@ -307,12 +307,12 @@ pub function sheet(xml: string, shared: string[]): string {
         inline = false;
       },
       "t" => {
-        if (inline && cells.len() > 0) {
+        if inline && cells.len() > 0 {
           cells = cells.with(cells.len() - 1, cells[cells.len() - 1] + plain(text));
         }
       },
       "/row" => {
-        if (cells.len() > 0) {
+        if cells.len() > 0 {
           rows = rows.append(cells.join("\t"));
         }
         cells = [];
@@ -324,7 +324,7 @@ pub function sheet(xml: string, shared: string[]): string {
 }
 
 function spaced(text: string): string {
-  let flat = utf8.from_bytes_lossy(text.bytes().map((b: u8): u8 => if (b == 10u8 || b == 13u8 || b == 9u8) { 32u8 } else { b }));
+  let flat = utf8.from_bytes_lossy(text.bytes().map((b: u8): u8 => if b == 10u8 || b == 13u8 || b == 9u8 { 32u8 } else { b }));
   return flat.split(" ").filter((word: string): bool => word.len() > 0).join(" ");
 }
 
@@ -339,25 +339,25 @@ pub function page(xhtml: string): string {
     let (tag, text) = piece;
     let name = tag_name(tag).to_lower();
     let ends = name.starts_with("/");
-    let bare = if (ends) { name.drop(1) } else { name };
-    if (bare == "script" || bare == "style") {
-      hidden += if (ends) { -1 } else if (tag.ends_with("/")) { 0 } else { 1 };
+    let bare = if ends { name.drop(1) } else { name };
+    if bare == "script" || bare == "style" {
+      hidden += if ends { -1 } else if tag.ends_with("/") { 0 } else { 1 };
     }
-    if (["p", "div", "li", "tr", "br", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "section", "body", "ul", "ol", "table", "hr"].contains(bare)) {
-      if (spaced(line).len() > 0) {
+    if ["p", "div", "li", "tr", "br", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "section", "body", "ul", "ol", "table", "hr"].contains(bare) {
+      if spaced(line).len() > 0 {
         lines = lines.append(lead + spaced(line));
       }
       line = "";
-      lead = if (ends) { "" } else if (bare == "li") { "- " } else if (bare.len() == 2 && bare.starts_with("h") && bare != "hr") { hashes(bare.drop(1).parse[i32]().unwrap_or(1)) } else { "" };
+      lead = if ends { "" } else if bare == "li" { "- " } else if bare.len() == 2 && bare.starts_with("h") && bare != "hr" { hashes(bare.drop(1).parse[i32]().unwrap_or(1)) } else { "" };
     }
-    if (bare == "td" || bare == "th") {
+    if bare == "td" || bare == "th" {
       line += " ";
     }
-    if (hidden <= 0 && !name.starts_with("!") && !name.starts_with("?")) {
+    if hidden <= 0 && !name.starts_with("!") && !name.starts_with("?") {
       line += plain(text);
     }
   }
-  if (spaced(line).len() > 0) {
+  if spaced(line).len() > 0 {
     lines = lines.append(lead + spaced(line));
   }
   return joined(lines);
@@ -366,7 +366,7 @@ pub function page(xhtml: string): string {
 // The path of the package file that `META-INF/container.xml` names.
 pub function root_file(container: string): string {
   for piece in pieces(container) {
-    if (tag_name(piece.0) == "rootfile") {
+    if tag_name(piece.0) == "rootfile" {
       return attr(piece.0, "full-path");
     }
   }
@@ -381,15 +381,15 @@ pub function spine(package: string, at: string): string[] {
   let order: string[] = [];
   for piece in pieces(package) {
     let name = tag_name(piece.0);
-    if (name == "item" || name.ends_with(":item")) {
+    if name == "item" || name.ends_with(":item") {
       ids = ids.append(attr(piece.0, "id"));
       paths = paths.append(url.decode(attr(piece.0, "href")));
     }
-    if (name == "itemref" || name.ends_with(":itemref")) {
+    if name == "itemref" || name.ends_with(":itemref") {
       order = order.append(attr(piece.0, "idref"));
     }
   }
-  let dir = match (at.rsplit_once("/")) {
+  let dir = match at.rsplit_once("/") {
     Some((folder, _)) => folder + "/",
     None => "",
   };
@@ -423,7 +423,7 @@ function xml_of(src: archive.Source, all: archive.Member[], name: string): Resul
 }
 
 function cut(text: string): string {
-  return if (text.len() > MOST_TEXT) { text.take(MOST_TEXT) + CUT } else { text };
+  return if text.len() > MOST_TEXT { text.take(MOST_TEXT) + CUT } else { text };
 }
 
 // The part `part` of the document at `path` of `place`. The first part
@@ -432,13 +432,13 @@ pub function read(place: store.Place, path: string, part: i32): Result[Part, str
   let src = archive.file(place, path);
   let all = archive.members(src)?;
   let low = path.to_lower();
-  if (low.ends_with(".docx")) {
+  if low.ends_with(".docx") {
     return Ok(Part { text: cut(word(xml_of(src, all, "word/document.xml")?)), parts: 1 });
   }
-  if (low.ends_with(".odt")) {
+  if low.ends_with(".odt") {
     return Ok(Part { text: cut(open_text(xml_of(src, all, "content.xml")?)), parts: 1 });
   }
-  if (low.ends_with(".pptx")) {
+  if low.ends_with(".pptx") {
     let slides = numbered_members(all, "ppt/slides/slide");
     let out: string[] = [];
     for at in 0..slides.len() {
@@ -446,17 +446,17 @@ pub function read(place: store.Place, path: string, part: i32): Result[Part, str
     }
     return Ok(Part { text: cut(out.join("\n\n")), parts: 1 });
   }
-  if (low.ends_with(".xlsx")) {
+  if low.ends_with(".xlsx") {
     let sheets = numbered_members(all, "xl/worksheets/sheet");
-    if (part < 0 || part >= sheets.len()) {
+    if part < 0 || part >= sheets.len() {
       return Err("The workbook has no such sheet.");
     }
-    let shared = if (all.any((m: archive.Member): bool => m.name == "xl/sharedStrings.xml")) { strings(xml_of(src, all, "xl/sharedStrings.xml")?) } else { [] };
+    let shared = if all.any((m: archive.Member): bool => m.name == "xl/sharedStrings.xml") { strings(xml_of(src, all, "xl/sharedStrings.xml")?) } else { [] };
     return Ok(Part { text: cut(sheet(utf8.from_bytes_lossy(archive.bytes(src, sheets[part], MOST_XML)?), shared)), parts: sheets.len() });
   }
   let at = root_file(xml_of(src, all, "META-INF/container.xml")?);
   let chapters = spine(xml_of(src, all, at)?, at);
-  if (part < 0 || part >= chapters.len()) {
+  if part < 0 || part >= chapters.len() {
     return Err("The book has no such chapter.");
   }
   return Ok(Part { text: cut(page(xml_of(src, all, chapters[part])?)), parts: chapters.len() });

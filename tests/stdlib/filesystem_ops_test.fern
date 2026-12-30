@@ -4,14 +4,14 @@ import "std/test";
 import "std/io";
 
 function test_temp_dir_returns_abs_path(): test.TestOutcome {
-  match (temp_dir("fs-ops")) {
+  match temp_dir("fs-ops") {
     Ok(dir) => {
       let ok = dir.starts_with("/") || dir.starts_with("\\");
-      match (remove_dir_all(dir)) {
+      match remove_dir_all(dir) {
         Ok(_) => {},
         Err(_) => {}
       }
-      if (ok) {
+      if ok {
         return test.pass();
       }
       return test.fail("temp_dir returned non-absolute path \"" + dir + "\"");
@@ -25,23 +25,23 @@ function test_temp_dir_returns_abs_path(): test.TestOutcome {
 
 function test_temp_file_round_trip(): test.TestOutcome {
   let made = io.temp_file("fs-ops");
-  match (made) {
+  match made {
     Ok(t) => {
       let path = t.path;
-      match (t.file.write("abc")) {
+      match t.file.write("abc") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write to the temp file failed");
         }
       }
-      match (t.file.close()) {
+      match t.file.close() {
         Ok(_) => {},
         Err(_) => {
           return test.fail("close of the temp file failed");
         }
       }
       let got = "";
-      match (read_file(path)) {
+      match read_file(path) {
         Ok(text) => {
           got = text;
         },
@@ -49,7 +49,7 @@ function test_temp_file_round_trip(): test.TestOutcome {
           return test.fail("read back of the temp file failed");
         }
       }
-      match (remove_file(path)) {
+      match remove_file(path) {
         Ok(_) => {},
         Err(_) => {
           return test.fail("remove of the temp file failed");
@@ -79,7 +79,7 @@ function temp_file_in_steps(dir: Dir): Result[string, string] {
   let Ok(st) = dir.lstat(name) else {
     return Err("lstat");
   };
-  if (!st.is_file || (st.mode & 511u32) != 384u32) {
+  if !st.is_file || (st.mode & 511u32) != 384u32 {
     return Err("mode " + (st.mode & 511u32).to_string());
   }
   let Ok(r) = dir.open_reader(name) else {
@@ -91,7 +91,7 @@ function temp_file_in_steps(dir: Dir): Result[string, string] {
   let Ok(_) = r.close() else {
     return Err("close of the reader");
   };
-  if (io.temp_file_in(dir, "a/b").is_ok()) {
+  if io.temp_file_in(dir, "a/b").is_ok() {
     return Err("a prefix with a separator was accepted");
   }
   let Ok(_) = dir.remove_file(name) else {
@@ -111,9 +111,9 @@ function test_temp_file_in_a_directory(): test.TestOutcome {
   let done = temp_file_in_steps(dir);
   let closed = dir.close();
   let removed = remove_dir(root);
-  match (done) {
+  match done {
     Ok(text) => {
-      if (!text.starts_with("in-") || !text.ends_with(" 3")) {
+      if !text.starts_with("in-") || !text.ends_with(" 3") {
         return test.fail("unexpected name and size: " + text);
       }
     },
@@ -121,7 +121,7 @@ function test_temp_file_in_a_directory(): test.TestOutcome {
       return test.fail(step);
     }
   }
-  if (closed.is_err() || removed.is_err()) {
+  if closed.is_err() || removed.is_err() {
     return test.fail("the directory did not close and go");
   }
   return test.pass();
@@ -138,23 +138,23 @@ function test_open_writer_with_private_bit(): test.TestOutcome {
   };
   let closed = w.close();
   let mode = 0u32;
-  match (stat(path)) {
+  match stat(path) {
     Ok(st) => {
       mode = st.mode & 511u32;
     },
     Err(_) => {}
   }
   let removed = remove_dir_all(root);
-  if (closed.is_err() || removed.is_err()) {
+  if closed.is_err() || removed.is_err() {
     return test.fail("the file did not close and go");
   }
   return test.assert_eq(mode, 384u32);
 }
 
 function test_temp_file_refuses_a_separator(): test.TestOutcome {
-  match (io.temp_file("a/b")) {
+  match io.temp_file("a/b") {
     Ok(t) => {
-      match (remove_file(t.path)) {
+      match remove_file(t.path) {
         Ok(_) => {},
         Err(_) => {}
       }
@@ -168,37 +168,37 @@ function test_temp_file_refuses_a_separator(): test.TestOutcome {
 }
 
 function test_read_dir_lists_what_we_wrote(): test.TestOutcome {
-  match (temp_dir("readdir-fixture")) {
+  match temp_dir("readdir-fixture") {
     Ok(dir) => {
-      match (write_file(dir + "/a.txt", "a")) {
+      match write_file(dir + "/a.txt", "a") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write a failed");
         }
       }
-      match (write_file(dir + "/b.txt", "b")) {
+      match write_file(dir + "/b.txt", "b") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write b failed");
         }
       }
-      match (write_file(dir + "/c.txt", "c")) {
+      match write_file(dir + "/c.txt", "c") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write c failed");
         }
       }
-      match (read_dir(dir)) {
+      match read_dir(dir) {
         Ok(names) => {
           let sorted = cmp.sort(names);
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.assert_eq_array(sorted, ["a.txt", "b.txt", "c.txt"]);
         },
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
@@ -214,42 +214,42 @@ function test_read_dir_lists_what_we_wrote(): test.TestOutcome {
 }
 
 function test_remove_file_removes_a_single_file(): test.TestOutcome {
-  match (temp_dir("rmfile-fixture")) {
+  match temp_dir("rmfile-fixture") {
     Ok(dir) => {
       let keep = dir + "/keep.txt";
       let doomed = dir + "/doomed.txt";
-      match (write_file(keep, "keep")) {
+      match write_file(keep, "keep") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write keep failed");
         }
       }
-      match (write_file(doomed, "doomed")) {
+      match write_file(doomed, "doomed") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write doomed failed");
         }
       }
-      match (remove_file(doomed)) {
+      match remove_file(doomed) {
         Ok(_) => {},
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.fail("remove_file returned Err");
         }
       }
-      match (read_dir(dir)) {
+      match read_dir(dir) {
         Ok(names) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.assert_eq_array(names, ["keep.txt"]);
         },
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
@@ -265,7 +265,7 @@ function test_remove_file_removes_a_single_file(): test.TestOutcome {
 }
 
 function test_remove_file_on_missing_target_is_an_error(): test.TestOutcome {
-  match (remove_file("/tmp/lang-this-file-definitely-does-not-exist-83274")) {
+  match remove_file("/tmp/lang-this-file-definitely-does-not-exist-83274") {
     Ok(_) => {
       return test.fail("expected error on missing target, got None");
     },
@@ -277,39 +277,39 @@ function test_remove_file_on_missing_target_is_an_error(): test.TestOutcome {
 }
 
 function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
-  match (temp_dir("mkdirp-fixture")) {
+  match temp_dir("mkdirp-fixture") {
     Ok(dir) => {
       let leaf = dir + "/one/two/three";
-      match (create_dir_all(leaf)) {
+      match create_dir_all(leaf) {
         Ok(_) => {},
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.fail("create_dir_all returned Err");
         }
       }
-      match (write_file(leaf + "/deep.txt", "deep")) {
+      match write_file(leaf + "/deep.txt", "deep") {
         Ok(_) => {},
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.fail("write into the created chain failed");
         }
       }
-      match (read_dir(dir + "/one/two")) {
+      match read_dir(dir + "/one/two") {
         Ok(names) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.assert_eq_array(names, ["three"]);
         },
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
@@ -325,18 +325,18 @@ function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
 }
 
 function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
-  match (temp_dir("mkdirp-exists")) {
+  match temp_dir("mkdirp-exists") {
     Ok(dir) => {
-      match (create_dir_all(dir)) {
+      match create_dir_all(dir) {
         Ok(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.pass();
         },
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
@@ -353,10 +353,10 @@ function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
 
 // The parent exists, so only the leaf is new.
 function test_create_dir_all_makes_a_leaf_under_an_existing_parent(): test.TestOutcome {
-  match (temp_dir("mkdirp-leaf")) {
+  match temp_dir("mkdirp-leaf") {
     Ok(dir) => {
       let made = create_dir_all(dir + "/leaf").is_ok() && write_file(dir + "/leaf/f", "x").is_ok();
-      match (remove_dir_all(dir)) {
+      match remove_dir_all(dir) {
         Ok(_) => {},
         Err(_) => {}
       }
@@ -369,29 +369,29 @@ function test_create_dir_all_makes_a_leaf_under_an_existing_parent(): test.TestO
 }
 
 function test_create_dir_all_under_a_file_is_an_error(): test.TestOutcome {
-  match (temp_dir("mkdirp-notdir")) {
+  match temp_dir("mkdirp-notdir") {
     Ok(dir) => {
       let blocker = dir + "/blocker";
-      match (write_file(blocker, "x")) {
+      match write_file(blocker, "x") {
         Ok(_) => {},
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.fail("write blocker failed");
         }
       }
-      match (create_dir_all(blocker + "/inner")) {
+      match create_dir_all(blocker + "/inner") {
         Ok(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
           return test.fail("expected Err under a regular file, got Ok");
         },
         Err(_) => {
-          match (remove_dir_all(dir)) {
+          match remove_dir_all(dir) {
             Ok(_) => {},
             Err(_) => {}
           }
@@ -407,7 +407,7 @@ function test_create_dir_all_under_a_file_is_an_error(): test.TestOutcome {
 }
 
 function test_remove_dir_all_silently_ok_on_missing_target(): test.TestOutcome {
-  match (remove_dir_all("/tmp/lang-this-dir-definitely-does-not-exist-83274")) {
+  match remove_dir_all("/tmp/lang-this-dir-definitely-does-not-exist-83274") {
     Ok(_) => {
       return test.pass();
     },

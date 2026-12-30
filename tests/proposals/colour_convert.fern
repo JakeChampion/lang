@@ -8,13 +8,13 @@ struct Rgb { r: i32, g: i32, b: i32 }
 struct Hsl { h: i32, s: i32, l: i32 }
 
 function hex_digit_of(b: i32): i32 {
-  if (b >= 48 && b <= 57) {
+  if b >= 48 && b <= 57 {
     return b - 48;
   }
-  if (b >= 97 && b <= 102) {
+  if b >= 97 && b <= 102 {
     return b - 87;
   }
-  if (b >= 65 && b <= 70) {
+  if b >= 65 && b <= 70 {
     return b - 55;
   }
   return -1;
@@ -22,22 +22,22 @@ function hex_digit_of(b: i32): i32 {
 
 function parse_hex(s: string): Option[Rgb] {
   let start = 0;
-  if (s.len() > 0 && s[0] as i32 == 35) {
+  if s.len() > 0 && s[0] as i32 == 35 {
     start = 1;
   }
   let n = s.len() - start;
-  if (n != 6 && n != 3) {
+  if n != 6 && n != 3 {
     return None;
   }
   let digits: i32[] = [];
   for i in 0..n {
     let d = hex_digit_of(s[start + i] as i32);
-    if (d < 0) {
+    if d < 0 {
       return None;
     }
     digits = digits.append(d);
   }
-  if (n == 3) {
+  if n == 3 {
     return Some(Rgb { r: digits[0] * 17, g: digits[1] * 17, b: digits[2] * 17 });
   }
   return Some(Rgb {
@@ -64,10 +64,10 @@ function rdiv(n: i32, d: i32): i32 {
 
 function max3(a: i32, b: i32, c: i32): i32 {
   let m = a;
-  if (b > m) {
+  if b > m {
     m = b;
   }
-  if (c > m) {
+  if c > m {
     m = c;
   }
   return m;
@@ -75,10 +75,10 @@ function max3(a: i32, b: i32, c: i32): i32 {
 
 function min3(a: i32, b: i32, c: i32): i32 {
   let m = a;
-  if (b < m) {
+  if b < m {
     m = b;
   }
-  if (c < m) {
+  if c < m {
     m = c;
   }
   return m;
@@ -88,28 +88,28 @@ function rgb_to_hsl(c: Rgb): Hsl {
   let mx = max3(c.r, c.g, c.b);
   let mn = min3(c.r, c.g, c.b);
   let l = rdiv((mx + mn) * 1000, 2 * 255);
-  if (mx == mn) {
+  if mx == mn {
     return Hsl { h: 0, s: 0, l: l };
   }
   let d = mx - mn;
   let s = 0;
-  if (mx + mn <= 255) {
+  if mx + mn <= 255 {
     s = rdiv(d * 1000, mx + mn);
   } else {
     s = rdiv(d * 1000, 2 * 255 - mx - mn);
   }
   let h = 0;
-  if (mx == c.r) {
+  if mx == c.r {
     h = (c.g - c.b) * 600 / d;
-  } else if (mx == c.g) {
+  } else if mx == c.g {
     h = (c.b - c.r) * 600 / d + 1200;
   } else {
     h = (c.r - c.g) * 600 / d + 2400;
   }
-  if (h < 0) {
+  if h < 0 {
     h += 3600;
   }
-  if (h >= 3600) {
+  if h >= 3600 {
     h -= 3600;
   }
   return Hsl { h: h, s: s, l: l };
@@ -117,31 +117,31 @@ function rgb_to_hsl(c: Rgb): Hsl {
 
 function hue_to_channel(p: i32, q: i32, t_in: i32): i32 {
   let t = t_in;
-  if (t < 0) {
+  if t < 0 {
     t += 3600;
   }
-  if (t >= 3600) {
+  if t >= 3600 {
     t -= 3600;
   }
-  if (t * 6 < 3600) {
+  if t * 6 < 3600 {
     return p + rdiv((q - p) * 6 * t, 3600);
   }
-  if (t * 2 < 3600) {
+  if t * 2 < 3600 {
     return q;
   }
-  if (t * 3 < 2 * 3600) {
+  if t * 3 < 2 * 3600 {
     return p + rdiv((q - p) * (2400 - t) * 6, 3600);
   }
   return p;
 }
 
 function hsl_to_rgb(c: Hsl): Rgb {
-  if (c.s == 0) {
+  if c.s == 0 {
     let v = rdiv(c.l * 255, 1000);
     return Rgb { r: v, g: v, b: v };
   }
   let q = 0;
-  if (c.l < 500) {
+  if c.l < 500 {
     q = rdiv(c.l * (1000 + c.s), 1000);
   } else {
     q = c.l + c.s - rdiv(c.l * c.s, 1000);
@@ -157,10 +157,10 @@ function hsl_to_rgb(c: Hsl): Rgb {
 }
 
 function clamp255(v: i32): i32 {
-  if (v < 0) {
+  if v < 0 {
     return 0;
   }
-  if (v > 255) {
+  if v > 255 {
     return 255;
   }
   return v;
@@ -201,7 +201,7 @@ function nearest_named(c: Rgb): Named {
   let ps = palette();
   let best = 0;
   for i in 0..ps.len() {
-    if (dist2(c, ps[i].c) < dist2(c, ps[best].c)) {
+    if dist2(c, ps[i].c) < dist2(c, ps[best].c) {
       best = i;
     }
   }
@@ -243,15 +243,15 @@ function test_the_round_trip_is_lossless_to_one_unit(): test.TestOutcome {
     let dg = abs_i(back.g - cs[i].g);
     let db = abs_i(back.b - cs[i].b);
     let m = max3(dr, dg, db);
-    if (m > worst) {
+    if m > worst {
       worst = m;
     }
-    if (m > 1) {
+    if m > 1 {
       return test.fail(rgb_str(cs[i]) + " -> " + hsl_str(rgb_to_hsl(cs[i]))
         + " -> " + rgb_str(back) + ", off by " + m.to_string());
     }
   }
-  if (worst == 0 && cs.len() > 10) {
+  if worst == 0 && cs.len() > 10 {
     return test.fail("every colour round-tripped exactly, which means the"
       + " conversion is probably not happening");
   }
@@ -259,7 +259,7 @@ function test_the_round_trip_is_lossless_to_one_unit(): test.TestOutcome {
 }
 
 function abs_i(v: i32): i32 {
-  if (v < 0) {
+  if v < 0 {
     return 0 - v;
   }
 
@@ -279,7 +279,7 @@ function test_the_reference_colours_are_exact(): test.TestOutcome {
   let want_l: i32[] = [500, 500, 500, 1000, 0, 502, 500];
   for i in 0..ins.len() {
     let got = rgb_to_hsl(ins[i]);
-    if (got.h != want_h[i] || got.s != want_s[i] || got.l != want_l[i]) {
+    if got.h != want_h[i] || got.s != want_s[i] || got.l != want_l[i] {
       return test.fail(names[i] + ": got " + hsl_str(got) + " (h=" + got.h.to_string()
         + " s=" + got.s.to_string() + " l=" + got.l.to_string()
         + "), wanted h=" + want_h[i].to_string() + " s=" + want_s[i].to_string()
@@ -292,15 +292,15 @@ function test_the_reference_colours_are_exact(): test.TestOutcome {
 function test_greys_have_no_hue(): test.TestOutcome {
   for v in 0..256 {
     let g = rgb_to_hsl(Rgb { r: v, g: v, b: v });
-    if (g.s != 0) {
+    if g.s != 0 {
       return test.fail("grey " + v.to_string() + " has saturation "
         + g.s.to_string());
     }
-    if (g.h != 0) {
+    if g.h != 0 {
       return test.fail("grey " + v.to_string() + " has hue " + g.h.to_string());
     }
     let back = hsl_to_rgb(g);
-    if (abs_i(back.r - v) > 1 || back.r != back.g || back.g != back.b) {
+    if abs_i(back.r - v) > 1 || back.r != back.g || back.g != back.b {
       return test.fail("grey " + v.to_string() + " came back as " + rgb_str(back));
     }
   }
@@ -315,19 +315,19 @@ function test_hex_agrees_with_the_stdlib(): test.TestOutcome {
   for i in 0..good.len() {
     let mine = parse_hex(good[i]);
     let theirs = math.parse_rgb_hex(good[i]).ok();
-    match (mine) {
+    match mine {
       None => {
         return test.fail("rejected \"" + good[i] + "\", which is valid");
       },
       Some(c) => {
-        match (theirs) {
+        match theirs {
           None => {
             return test.fail("std/math rejected \"" + good[i]
               + "\" but this file accepted it");
           },
           Some(packed) => {
             let want = math.pack_rgb(c.r, c.g, c.b);
-            if (packed != want) {
+            if packed != want {
               return test.fail("\"" + good[i] + "\": std/math says "
                 + packed.to_string() + ", this file says "
                 + want.to_string());
@@ -342,7 +342,7 @@ function test_hex_agrees_with_the_stdlib(): test.TestOutcome {
     "ff88 0", "#ff-800", "12345",
   ];
   for i in 0..bad.len() {
-    match (parse_hex(bad[i])) {
+    match parse_hex(bad[i]) {
       Some(c) => {
         return test.fail("accepted malformed \"" + bad[i] + "\" as " + rgb_str(c));
       },
@@ -356,15 +356,15 @@ function test_hex_formatting_is_canonical(): test.TestOutcome {
   let cs = sweep();
   for i in 0..cs.len() {
     let s = to_hex(cs[i]);
-    if (s.len() != 7 || s[0] as i32 != 35) {
+    if s.len() != 7 || s[0] as i32 != 35 {
       return test.fail("formatted " + rgb_str(cs[i]) + " as \"" + s + "\"");
     }
-    match (parse_hex(s)) {
+    match parse_hex(s) {
       None => {
         return test.fail("could not reparse my own output \"" + s + "\"");
       },
       Some(back) => {
-        if (back.r != cs[i].r || back.g != cs[i].g || back.b != cs[i].b) {
+        if back.r != cs[i].r || back.g != cs[i].g || back.b != cs[i].b {
           return test.fail("hex round trip: " + rgb_str(cs[i]) + " -> "
             + s + " -> " + rgb_str(back));
         }
@@ -373,12 +373,12 @@ function test_hex_formatting_is_canonical(): test.TestOutcome {
   }
   let spellings: string[] = ["#FF8800", "#ff8800", "ff8800", "#F80", "#f80", "f80"];
   for i in 0..spellings.len() {
-    match (parse_hex(spellings[i])) {
+    match parse_hex(spellings[i]) {
       None => {
         return test.fail("rejected \"" + spellings[i] + "\"");
       },
       Some(c) => {
-        if (to_hex(c) != "#ff8800") {
+        if to_hex(c) != "#ff8800" {
           return test.fail("\"" + spellings[i] + "\" formatted as " + to_hex(c));
         }
       }
@@ -391,11 +391,11 @@ function test_a_named_colour_finds_itself(): test.TestOutcome {
   let ps = palette();
   for i in 0..ps.len() {
     let got = nearest_named(ps[i].c);
-    if (got.name != ps[i].name) {
+    if got.name != ps[i].name {
       return test.fail(ps[i].name + " " + rgb_str(ps[i].c)
         + " looked up as " + got.name);
     }
-    if (dist2(ps[i].c, ps[i].c) != 0) {
+    if dist2(ps[i].c, ps[i].c) != 0 {
       return test.fail("distance to self is not 0");
     }
   }
@@ -404,7 +404,7 @@ function test_a_named_colour_finds_itself(): test.TestOutcome {
     let got = nearest_named(probes[i]);
     let d = dist2(probes[i], got.c);
     for k in 0..ps.len() {
-      if (dist2(probes[i], ps[k].c) < d) {
+      if dist2(probes[i], ps[k].c) < d {
         return test.fail(rgb_str(probes[i]) + " -> " + got.name
           + " but " + ps[k].name + " is closer");
       }
@@ -417,16 +417,16 @@ function test_lightness_is_monotone(): test.TestOutcome {
   let prev = -1;
   for v in 0..256 {
     let l = rgb_to_hsl(Rgb { r: v, g: v, b: v }).l;
-    if (l < prev) {
+    if l < prev {
       return test.fail("lightness fell from " + prev.to_string() + " to "
         + l.to_string() + " at grey " + v.to_string());
     }
     prev = l;
   }
-  if (rgb_to_hsl(Rgb { r: 0, g: 0, b: 0 }).l != 0) {
+  if rgb_to_hsl(Rgb { r: 0, g: 0, b: 0 }).l != 0 {
     return test.fail("black is not L=0");
   }
-  if (rgb_to_hsl(Rgb { r: 255, g: 255, b: 255 }).l != 1000) {
+  if rgb_to_hsl(Rgb { r: 255, g: 255, b: 255 }).l != 1000 {
     return test.fail("white is not L=1000");
   }
   return test.pass();
@@ -436,7 +436,7 @@ function main(): i32 {
   eprint("colour_convert — hex, HSL and the nearest name");
   let samples: string[] = ["#ff8800", "#3366cc", "#f80", "#808080", "#00ff7f"];
   for i in 0..samples.len() {
-    match (parse_hex(samples[i])) {
+    match parse_hex(samples[i]) {
       None => {
         eprint("  " + samples[i] + " -> malformed");
       },
@@ -457,7 +457,7 @@ function main(): i32 {
       abs_i(back.r - cs[i].r), abs_i(back.g - cs[i].g),
       abs_i(back.b - cs[i].b),
     );
-    if (m > worst) {
+    if m > worst {
       worst = m;
     }
   }

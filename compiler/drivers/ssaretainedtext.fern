@@ -12,7 +12,7 @@ import "./ssaallocatorisas" as allocators;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("retained final-text controls failed: " + group);
     exit(180);
   }
@@ -36,7 +36,7 @@ function emit(): ssaprepare.Output {
 function check(output: ssaprepare.Output, ok: bool, group: string): () {
   let result = binding.resolve(output, "parent");
   require(result.error == "" == ok, group + ": " + result.error);
-  require(if (ok) { result.rows.len() == 1 && result.lines.len() > 3 } else { result.rows.len() == 0 && result.lines.len() == 0 }, "result extent: " + group);
+  require(if ok { result.rows.len() == 1 && result.lines.len() > 3 } else { result.rows.len() == 0 && result.lines.len() == 0 }, "result extent: " + group);
 }
 
 function boundaries(output: ssaprepare.Output, row: ssaprepare.Emitted): () {

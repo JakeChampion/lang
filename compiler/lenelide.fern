@@ -22,7 +22,7 @@ pub function elide_len_bounded_body(stmts: ast.Stmt[]): ast.Stmt[] {
   let bound = LenLocal { name: "", path: LenPath { path: "", root: "" }, clear: 0 };
   for p in 0..lowered.len() {
     let st = lowered[p];
-    match (st) {
+    match st {
       ast.StmtVar(v) => {
         names = names.append(v.name);
         at = at.append(p);
@@ -30,10 +30,10 @@ pub function elide_len_bounded_body(stmts: ast.Stmt[]): ast.Stmt[] {
       },
       ast.StmtWhile(w) => {
         let m = elb_loop_match(w.cond);
-        if (m.ok) {
-          if (m.bound != "") {
+        if m.ok {
+          if m.bound != "" {
             let k = lets.find(names, m.bound);
-            bound = elb_len_local(bound, lowered, if (k < 0) { -1 } else { at[k] }, p, m.bound);
+            bound = elb_len_local(bound, lowered, if k < 0 { -1 } else { at[k] }, p, m.bound);
           }
           st = elb_try_while(w, lowered, p, m, bound.path);
         }
@@ -46,7 +46,7 @@ pub function elide_len_bounded_body(stmts: ast.Stmt[]): ast.Stmt[] {
 }
 
 function elb_recurse_stmt(st: ast.Stmt): ast.Stmt {
-  match (st) {
+  match st {
     ast.StmtIf(f) => {
       return ast.StmtIf(ast.StmtIf { ...f, cond: f.cond, then_body: elide_len_bounded_body(f.then_body), else_body: elide_len_bounded_body(f.else_body) });
     },
@@ -76,33 +76,33 @@ function elb_recurse_stmt(st: ast.Stmt): ast.Stmt {
 function elb_try_while(w: ast.StmtWhile, stmts: ast.Stmt[], p: i32, m: LenLoopMatch, local: LenPath): ast.Stmt {
   let same = ast.StmtWhile(w);
   let lp = LenPath { path: m.arr, root: m.root };
-  if (m.bound != "") {
+  if m.bound != "" {
     lp = local;
-    if (lp.path == "" || elb_assigns_stmts(w.body, m.bound) || elb_binds_stmts(w.body, m.bound)) {
+    if lp.path == "" || elb_assigns_stmts(w.body, m.bound) || elb_binds_stmts(w.body, m.bound) {
       return same;
     }
   }
-  if (lp.root == m.idx || elb_assigns_stmts(w.body, lp.root)) {
+  if lp.root == m.idx || elb_assigns_stmts(w.body, lp.root) {
     return same;
   }
-  if (elb_binds_stmts(w.body, m.idx) || elb_binds_stmts(w.body, lp.root)) {
+  if elb_binds_stmts(w.body, m.idx) || elb_binds_stmts(w.body, lp.root) {
     return same;
   }
-  if (!elb_idx_monotonic_stmts(w.body, m.idx)) {
+  if !elb_idx_monotonic_stmts(w.body, m.idx) {
     return same;
   }
-  if (!elb_starts_nonneg(stmts, p, m.idx)) {
+  if !elb_starts_nonneg(stmts, p, m.idx) {
     return same;
   }
   let nb: ast.Stmt[] = [];
   let i = 0;
   let stop = false;
-  while (i < w.body.len()) {
+  while i < w.body.len() {
     let st = w.body[i];
-    if (!stop && elb_assigns_stmt(st, m.idx)) {
+    if !stop && elb_assigns_stmt(st, m.idx) {
       stop = true;
     }
-    if (!stop) {
+    if !stop {
       st = elb_mark_stmt(st, m.idx, lp.path);
     }
     nb = nb.append(st);
@@ -113,25 +113,25 @@ function elb_try_while(w: ast.StmtWhile, stmts: ast.Stmt[], p: i32, m: LenLoopMa
 }
 
 function elb_loop_match(cond: ast.Expr): LenLoopMatch {
-  match (cond) {
+  match cond {
     ast.ExprBinary(b) => {
-      if (b.op == "&&") {
+      if b.op == "&&" {
         let l = elb_loop_match(b.left);
-        if (l.ok) {
+        if l.ok {
           return l;
         }
         return elb_loop_match(b.right);
       }
-      if (b.op == "<") {
-        match (b.left) {
+      if b.op == "<" {
+        match b.left {
           ast.ExprIdent(li) => {
             let lp = elb_len_path(b.right);
-            if (lp.path != "") {
+            if lp.path != "" {
               return LenLoopMatch { ok: true, idx: li.name, arr: lp.path, root: lp.root, bound: "" };
             }
-            match (b.right) {
+            match b.right {
               ast.ExprIdent(ni) => {
-                if (ni.name != li.name) {
+                if ni.name != li.name {
                   return LenLoopMatch { ok: true, idx: li.name, arr: "", root: "", bound: ni.name };
                 }
               },
@@ -148,11 +148,11 @@ function elb_loop_match(cond: ast.Expr): LenLoopMatch {
 }
 
 function elb_len_path(e: ast.Expr): LenPath {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
-      match (c.callee) {
+      match c.callee {
         ast.ExprFieldAccess(fa) => {
-          if (fa.field == "len" && c.args.len() == 0) {
+          if fa.field == "len" && c.args.len() == 0 {
             return LenPath { path: elb_path(fa.obj), root: elb_path_root(fa.obj) };
           }
         },
@@ -165,13 +165,13 @@ function elb_len_path(e: ast.Expr): LenPath {
 }
 
 function elb_path(e: ast.Expr): string {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
       return id.name;
     },
     ast.ExprFieldAccess(fa) => {
       let base = elb_path(fa.obj);
-      if (base != "") {
+      if base != "" {
         return base + "." + fa.field;
       }
     },
@@ -181,7 +181,7 @@ function elb_path(e: ast.Expr): string {
 }
 
 function elb_path_root(e: ast.Expr): string {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
       return id.name;
     },
@@ -197,13 +197,13 @@ function elb_path_root(e: ast.Expr): string {
 // is the local that the last loop asked for.
 function elb_len_local(own before: LenLocal, stmts: ast.Stmt[], q: i32, p: i32, n: string): LenLocal {
   let l = before;
-  if (l.name != n || l.clear <= q) {
+  if l.name != n || l.clear <= q {
     l = LenLocal { name: n, path: elb_let_length(stmts, q), clear: q + 1 };
   }
-  while (l.clear < p && l.path.path != "") {
+  while l.clear < p && l.path.path != "" {
     let st = stmts[l.clear];
     let root = l.path.root;
-    if (elb_assigns_stmt(st, n) || elb_assigns_stmt(st, root) || elb_binds_stmts([st], root)) {
+    if elb_assigns_stmt(st, n) || elb_assigns_stmt(st, root) || elb_binds_stmts([st], root) {
       return LenLocal { ...l, path: LenPath { path: "", root: "" } };
     }
     l = LenLocal { ...l, clear: l.clear + 1 };
@@ -212,7 +212,7 @@ function elb_len_local(own before: LenLocal, stmts: ast.Stmt[], q: i32, p: i32, 
 }
 
 function elb_let_length(stmts: ast.Stmt[], q: i32): LenPath {
-  if (q >= 0) {
+  if q >= 0 {
     if let ast.StmtVar(v) = stmts[q] {
       return elb_len_path(v.init);
     }
@@ -222,22 +222,22 @@ function elb_let_length(stmts: ast.Stmt[], q: i32): LenPath {
 
 function elb_starts_nonneg(stmts: ast.Stmt[], p: i32, idx: string): bool {
   let q = p - 1;
-  while (q >= 0) {
+  while q >= 0 {
     let st = stmts[q];
-    match (st) {
+    match st {
       ast.StmtVar(v) => {
-        if (v.name == idx) {
+        if v.name == idx {
           return elb_is_nonneg_int(v.init);
         }
       },
       ast.StmtAssign(a) => {
-        if (a.target == idx) {
+        if a.target == idx {
           return elb_is_nonneg_int(a.value);
         }
       },
       _ => {}
     }
-    if (elb_assigns_stmt(st, idx) || elb_binds_stmts([st], idx)) {
+    if elb_assigns_stmt(st, idx) || elb_binds_stmts([st], idx) {
       return false;
     }
     q -= 1;
@@ -246,12 +246,12 @@ function elb_starts_nonneg(stmts: ast.Stmt[], p: i32, idx: string): bool {
 }
 
 function elb_is_nonneg_int(e: ast.Expr): bool {
-  match (e) {
+  match e {
     ast.ExprNumber(n) => {
-      if (n.is_float) {
+      if n.is_float {
         return false;
       }
-      if (n.text.len() == 0) {
+      if n.text.len() == 0 {
         return false;
       }
       let c0 = n.text[0] as i32;
@@ -265,10 +265,10 @@ function elb_is_nonneg_int(e: ast.Expr): bool {
 
 function elb_assigns_stmt(st: ast.Stmt, name: string): bool {
   function vs(s: ast.Stmt, own hit: bool): bool {
-    if (hit) {
+    if hit {
       return true;
     }
-    match (s) {
+    match s {
       ast.StmtAssign(a) => {
         return a.target == name;
       },
@@ -282,7 +282,7 @@ function elb_assigns_stmt(st: ast.Stmt, name: string): bool {
 
 function elb_assigns_stmts(stmts: ast.Stmt[], name: string): bool {
   for st in stmts {
-    if (elb_assigns_stmt(st, name)) {
+    if elb_assigns_stmt(st, name) {
       return true;
     }
   }
@@ -295,12 +295,12 @@ function elb_binds_stmts(stmts: ast.Stmt[], name: string): bool {
 
 function elb_idx_monotonic_stmts(stmts: ast.Stmt[], idx: string): bool {
   function vs(s: ast.Stmt, own ok: bool): bool {
-    if (!ok) {
+    if !ok {
       return false;
     }
-    match (s) {
+    match s {
       ast.StmtAssign(a) => {
-        if (a.target == idx) {
+        if a.target == idx {
           return elb_is_monotonic_incr(a.value, idx);
         }
         return true;
@@ -318,12 +318,12 @@ function elb_idx_monotonic_stmts(stmts: ast.Stmt[], idx: string): bool {
 }
 
 function elb_is_monotonic_incr(v: ast.Expr, idx: string): bool {
-  match (v) {
+  match v {
     ast.ExprBinary(b) => {
-      if (b.op == "+") {
-        match (b.left) {
+      if b.op == "+" {
+        match b.left {
           ast.ExprIdent(li) => {
-            if (li.name == idx) {
+            if li.name == idx {
               return elb_is_nonneg_int(b.right);
             }
           },
@@ -345,7 +345,7 @@ function elb_mark_stmts(stmts: ast.Stmt[], idx: string, arr: string): ast.Stmt[]
 }
 
 function elb_mark_stmt(st: ast.Stmt, idx: string, arr: string): ast.Stmt {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: elb_mark_expr(v.init, idx, arr), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
     },
@@ -384,11 +384,11 @@ function elb_mark_stmt(st: ast.Stmt, idx: string, arr: string): ast.Stmt {
 struct CondMark { e: ast.Expr, past: bool }
 
 function elb_mark_cond(c: ast.Expr, m: LenLoopMatch, arr: string): CondMark {
-  match (c) {
+  match c {
     ast.ExprBinary(b) => {
-      if (b.op == "&&") {
+      if b.op == "&&" {
         let l = elb_mark_cond(b.left, m, arr);
-        if (l.past) {
+        if l.past {
           return CondMark { e: ast.binary(b.op, l.e, elb_mark_expr(b.right, m.idx, arr), b.line, b.col, b.ty), past: true };
         }
         let r = elb_mark_cond(b.right, m, arr);
@@ -402,12 +402,12 @@ function elb_mark_cond(c: ast.Expr, m: LenLoopMatch, arr: string): CondMark {
 }
 
 function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprIndex(ix) => {
       let mark = ix.unchecked;
-      match (ix.index) {
+      match ix.index {
         ast.ExprIdent(iid) => {
-          if (iid.name == idx && elb_path(ix.array) == arr) {
+          if iid.name == idx && elb_path(ix.array) == arr {
             mark = true;
           }
         },
@@ -424,7 +424,7 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
     ast.ExprCall(c) => {
       let na: ast.Expr[] = [];
       let i = 0;
-      while (i < c.args.len()) {
+      while i < c.args.len() {
         na = na.append(elb_mark_expr(c.args[i], idx, arr));
         i += 1;
       }
@@ -433,7 +433,7 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
     ast.ExprArray(a) => {
       let ne: ast.Expr[] = [];
       let i = 0;
-      while (i < a.elements.len()) {
+      while i < a.elements.len() {
         ne = ne.append(elb_mark_expr(a.elements[i], idx, arr));
         i += 1;
       }
@@ -442,7 +442,7 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
     ast.ExprTuple(t) => {
       let ne: ast.Expr[] = [];
       let i = 0;
-      while (i < t.elements.len()) {
+      while i < t.elements.len() {
         ne = ne.append(elb_mark_expr(t.elements[i], idx, arr));
         i += 1;
       }
@@ -457,7 +457,7 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
         nv = nv.append(elb_mark_expr(sl.field_values[i], idx, arr));
       }
       let nbase = sl.base;
-      if (sl.has_base) {
+      if sl.has_base {
         nbase = elb_mark_expr(sl.base, idx, arr);
       }
       return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase });

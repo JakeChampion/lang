@@ -37,9 +37,9 @@ const MOST_BODY: i32 = 16777216;
 // The address of `path` below the top folder of `s`. Each part of the
 // path is encoded on its own, so a slash in a name cannot occur.
 pub function address(s: Server, path: string): string {
-  let top = if (s.url.ends_with("/")) { s.url.take(s.url.len() - 1) } else { s.url };
+  let top = if s.url.ends_with("/") { s.url.take(s.url.len() - 1) } else { s.url };
   let parts = path.split("/").filter((p: string): bool => p.len() > 0).map((p: string): string => url.encode(p));
-  return if (parts.len() == 0) { top + "/" } else { top + "/" + parts.join("/") };
+  return if parts.len() == 0 { top + "/" } else { top + "/" + parts.join("/") };
 }
 
 // The path part of an address or of an href, decoded, with no slash at
@@ -47,24 +47,24 @@ pub function address(s: Server, path: string): string {
 pub function path_part(href: string): string {
   let rest = href;
   if let Some((_, after)) = href.split_once("://") {
-    rest = match (after.index_of("/")) {
+    rest = match after.index_of("/") {
       Some(at) => after.drop(at),
       None => "/",
     };
   }
-  let clean = match (rest.index_of("?")) {
+  let clean = match rest.index_of("?") {
     Some(at) => rest.take(at),
     None => rest,
   };
   let decoded = url.decode(clean);
-  return if (decoded.len() > 1 && decoded.ends_with("/")) { decoded.take(decoded.len() - 1) } else { decoded };
+  return if decoded.len() > 1 && decoded.ends_with("/") { decoded.take(decoded.len() - 1) } else { decoded };
 }
 
 // The request `method` to `path` of `s`, with the password of `s`.
 function asked(s: Server, method: string, path: string): fetch.Request {
   let limits = http.HttpLimits { ...http.limits(), body: MOST_BODY };
   let req = fetch.request(method, address(s, path)).with_limits(limits).with_redirects(0);
-  if (s.user.len() > 0) {
+  if s.user.len() > 0 {
     req = req.with_header("Authorization", "Basic " + base64.encode((s.user + ":" + s.password).bytes()));
   }
   return req;
@@ -72,7 +72,7 @@ function asked(s: Server, method: string, path: string): fetch.Request {
 
 // The text of a failed request.
 pub function status_text(code: i32): string {
-  return match (code) {
+  return match code {
     401 => "The server refused the user or the password.",
     403 => "The server does not let this user do that.",
     404 => "The server has no such file or folder.",
@@ -87,7 +87,7 @@ pub function status_text(code: i32): string {
 
 // The reply of `req` to `s`, with the pin of `s` when it has one.
 function asked_with_trust(s: Server, req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
-  if (s.pin.len() == 0) {
+  if s.pin.len() == 0 {
     return fetch.send(req);
   }
   let Ok(pin) = hex.decode(s.pin) else {
@@ -108,7 +108,7 @@ function not_pinned(e: fetch.FetchError): Option[string] {
 // The reply of `req` to `s`, or the text of its failure. A status that is
 // not in `wanted` is a failure.
 function sent(s: Server, req: fetch.Request, wanted: i32[]): Result[HttpResponse, string] {
-  let reply = match (asked_with_trust(s, req)) {
+  let reply = match asked_with_trust(s, req) {
     Ok(r) => r,
     Err(e) => {
       if let fetch.Tls(tls.Untrusted(_)) = e {
@@ -117,7 +117,7 @@ function sent(s: Server, req: fetch.Request, wanted: i32[]): Result[HttpResponse
       return Err("The server did not answer: " + e.message());
     },
   };
-  if (!wanted.contains(reply.status)) {
+  if !wanted.contains(reply.status) {
     return Err(status_text(reply.status));
   }
   return Ok(reply);
@@ -136,12 +136,12 @@ pub function read(s: Server, path: string, offset: i64, n: i32): Result[smb.Part
   let last = offset + n as i64 - 1i64;
   let req = asked(s, "GET", path).with_header("Range", "bytes=" + offset.to_string() + "-" + last.to_string());
   let reply = sent(s, req, [200, 206, 416])?;
-  if (reply.status == 416) {
+  if reply.status == 416 {
     let size = total_of(reply.headers.get("Content-Range").unwrap_or("")).unwrap_or(offset);
     return Ok(smb.Part { data: [], size: size });
   }
   let body = reply.body.bytes();
-  if (reply.status == 206) {
+  if reply.status == 206 {
     let size = total_of(reply.headers.get("Content-Range").unwrap_or("")).unwrap_or(offset + body.len() as i64);
     return Ok(smb.Part { data: body, size: size });
   }
@@ -160,7 +160,7 @@ pub function fingerprint(s: Server): string {
   for i in 0..32 {
     none = none.append(0u8);
   }
-  return match (fetch.send_trusting(req, verify.pinned([none]))) {
+  return match fetch.send_trusting(req, verify.pinned([none])) {
     Ok(_) => "",
     Err(e) => not_pinned(e).unwrap_or(""),
   };
@@ -187,7 +187,7 @@ pub function total_of(range: string): Option[i64] {
 // Writes `data` as the whole file `path`. WebDAV writes a file whole, so a
 // write at an offset other than 0 is an error.
 pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(), string] {
-  if (offset != 0i64) {
+  if offset != 0i64 {
     return Err("A WebDAV server takes a file whole.");
   }
   let reply = sent(s, asked(s, "PUT", path).with_bytes(data), [200, 201, 204])?;
@@ -235,16 +235,16 @@ function tokens(xml: string): Token[] {
   let out: Token[] = [];
   let at = 0;
   let n = xml.len();
-  while (at < n) {
+  while at < n {
     let Some(lt) = xml.drop(at).index_of("<") else {
       out = out.append(Text(xml.drop(at).to_owned()));
       break;
     };
-    if (lt > 0) {
+    if lt > 0 {
       out = out.append(Text(xml.slice_snap(at, at + lt).to_owned()));
     }
     let open = at + lt;
-    if (xml.drop(open).starts_with("<![CDATA[")) {
+    if xml.drop(open).starts_with("<![CDATA[") {
       let end = xml.drop(open).index_of("]]>").unwrap_or(n - open);
       out = out.append(Text(entities_kept(xml.slice_snap(open + 9, open + end))));
       at = open + end + 3;
@@ -255,16 +255,16 @@ function tokens(xml: string): Token[] {
     };
     let inner = xml.slice_snap(open + 1, open + gt);
     at = open + gt + 1;
-    if (inner.starts_with("?") || inner.starts_with("!")) {
+    if inner.starts_with("?") || inner.starts_with("!") {
       continue;
     }
-    if (inner.starts_with("/")) {
+    if inner.starts_with("/") {
       out = out.append(End(local(inner.drop(1))));
       continue;
     }
     let name = local(inner);
     out = out.append(Start(name));
-    if (inner.ends_with("/")) {
+    if inner.ends_with("/") {
       out = out.append(End(name));
     }
   }
@@ -286,7 +286,7 @@ function local(inner: string): string {
       name = name.take(at);
     }
   }
-  return match (name.rsplit_once(":")) {
+  return match name.rsplit_once(":") {
     Some((_, after)) => after.to_owned(),
     None => name.to_owned(),
   };
@@ -296,7 +296,7 @@ function local(inner: string): string {
 pub function decoded(text: string): string {
   let out = "";
   let rest = text;
-  while (true) {
+  while true {
     let Some(amp) = rest.index_of("&") else {
       return out + rest;
     };
@@ -306,7 +306,7 @@ pub function decoded(text: string): string {
       return out + rest;
     };
     let name = rest.slice_snap(1, semi);
-    let one = match (name) {
+    let one = match name {
       "amp" => "&",
       "lt" => "<",
       "gt" => ">",
@@ -314,7 +314,7 @@ pub function decoded(text: string): string {
       "apos" => "'",
       _ => numbered(name),
     };
-    if (one.len() == 0) {
+    if one.len() == 0 {
       out += "&";
       rest = rest.drop(1);
     } else {
@@ -326,11 +326,11 @@ pub function decoded(text: string): string {
 
 // The character of a numeric entity such as "#233" or "#xE9", or "".
 function numbered(name: string): string {
-  if (!name.starts_with("#")) {
+  if !name.starts_with("#") {
     return "";
   }
   let digits = name.drop(1);
-  let value = if (digits.starts_with("x") || digits.starts_with("X")) { digits.drop(1).parse_radix[i32](16) } else { digits.parse[i32]() };
+  let value = if digits.starts_with("x") || digits.starts_with("X") { digits.drop(1).parse_radix[i32](16) } else { digits.parse[i32]() };
   let Ok(code) = value else {
     return "";
   };
@@ -351,32 +351,32 @@ pub function entries(xml: string, folder: string): smb.Entry[] {
   let now = Found { href: "", dir: false, size: 0i64, modified: 0i64 };
   let within = false;
   for t in tokens(xml) {
-    match (t) {
+    match t {
       Start(name) => {
-        if (name == "response") {
+        if name == "response" {
           now = Found { href: "", dir: false, size: 0i64, modified: 0i64 };
           within = true;
         }
-        if (within && name == "collection" && open.contains("resourcetype")) {
+        if within && name == "collection" && open.contains("resourcetype") {
           now = Found { ...now, dir: true };
         }
         open = open.append(name);
       },
       End(name) => {
-        if (name == "response" && within) {
+        if name == "response" && within {
           found = found.append(now);
           within = false;
         }
-        if (open.len() > 0) {
+        if open.len() > 0 {
           open = open.take(open.len() - 1);
         }
       },
       Text(text) => {
-        if (!within || open.len() == 0) {
+        if !within || open.len() == 0 {
           continue;
         }
         let value = decoded(text.trim());
-        match (open[open.len() - 1]) {
+        match open[open.len() - 1] {
           "href" => {
             now = Found { ...now, href: now.href + value };
           },
@@ -384,7 +384,7 @@ pub function entries(xml: string, folder: string): smb.Entry[] {
             now = Found { ...now, size: value.parse[i64]().unwrap_or(0i64) };
           },
           "getlastmodified" => {
-            let at = match (time.http_date_parse(value)) {
+            let at = match time.http_date_parse(value) {
               Ok(stamp) => stamp.sec,
               Err(_) => 0i64,
             };
@@ -399,15 +399,15 @@ pub function entries(xml: string, folder: string): smb.Entry[] {
   let out: smb.Entry[] = [];
   for f in found {
     let path = path_part(f.href);
-    if (path == here || path.len() == 0) {
+    if path == here || path.len() == 0 {
       continue;
     }
-    let name = match (path.rsplit_once("/")) {
+    let name = match path.rsplit_once("/") {
       Some((_, last)) => last.to_owned(),
       None => path,
     };
-    if (name.len() > 0) {
-      out = out.append(smb.Entry { name: name, dir: f.dir, size: if (f.dir) { 0i64 } else { f.size }, modified: f.modified });
+    if name.len() > 0 {
+      out = out.append(smb.Entry { name: name, dir: f.dir, size: if f.dir { 0i64 } else { f.size }, modified: f.modified });
     }
   }
   return out;

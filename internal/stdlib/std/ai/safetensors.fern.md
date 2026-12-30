@@ -98,7 +98,7 @@ pub enum Dtype { F32, F16, BF16 }
 
 // The number of bytes of one value.
 pub function (d: Dtype) width(): i32 {
-  match (d) {
+  match d {
     F32 => {
       return 4;
     },
@@ -113,7 +113,7 @@ pub function (d: Dtype) width(): i32 {
 
 // The name of the dtype in the header of a file.
 pub function (d: Dtype) name(): string {
-  match (d) {
+  match d {
     F32 => {
       return "F32";
     },
@@ -127,13 +127,13 @@ pub function (d: Dtype) name(): string {
 }
 
 function dtype_of(name: string): Option[Dtype] {
-  if (name == "F32") {
+  if name == "F32" {
     return Some(F32);
   }
-  if (name == "F16") {
+  if name == "F16" {
     return Some(F16);
   }
-  if (name == "BF16") {
+  if name == "BF16" {
     return Some(BF16);
   }
   return None;
@@ -173,7 +173,7 @@ pub enum Error {
 // One arm for each case.
 // fern-lint: allow cyclomatic-complexity
 pub function (e: Error) message(): string {
-  match (e) {
+  match e {
     TooShort => {
       return "safetensors: the file has fewer than 8 bytes";
     },
@@ -234,7 +234,7 @@ pub function (e: Entry) size(): i32 {
 // stays in the type of the file, which is half the memory of `f32`. Each
 // other tensor is small and becomes `f32`.
 pub function (e: Entry) keeps_half(): bool {
-  let bf16 = match (e.dtype) {
+  let bf16 = match e.dtype {
     BF16 => true,
     _ => false,
   };
@@ -250,7 +250,7 @@ pub function (h: Header) len(): i32 {
 
 // The tensor with the name `name`.
 pub function (h: Header) find(name: string): Option[Entry] {
-  match (h.places.get(name)) {
+  match h.places.get(name) {
     Some(at) => {
       return Some(h.entries[at]);
     },
@@ -292,7 +292,7 @@ function count_of(shape: i32[], width: i32): Option[i32] {
   let most = 2147483647 / width;
   let n = 1;
   for extent in shape {
-    if (extent < 0 || extent != 0 && n > most / extent) {
+    if extent < 0 || extent != 0 && n > most / extent {
       return None;
     }
     n *= extent;
@@ -336,7 +336,7 @@ function span_field(name: string, fields: json.JsonObject): Result[(i32, i32), E
   let Some(json.JArray(span)) = fields.get("data_offsets") else {
     return Err(BadField(name, "data_offsets"));
   };
-  if (span.len() != 2) {
+  if span.len() != 2 {
     return Err(BadField(name, "data_offsets"));
   }
   return Ok((offset(name, span[0])?, offset(name, span[1])?));
@@ -354,10 +354,10 @@ function entry_of(name: string, value: json.JsonValue, data: i32, end: i32): Res
   let Some(count) = count_of(shape, dtype.width()) else {
     return Err(BadShape(name));
   };
-  if (from < 0 || to < from || to > end - data) {
+  if from < 0 || to < from || to > end - data {
     return Err(Outside(name));
   }
-  if (to - from != count * dtype.width()) {
+  if to - from != count * dtype.width() {
     return Err(WrongSize(name));
   }
   return Ok(Entry { name: name, dtype: dtype, shape: shape, start: data + from, count: count });
@@ -369,7 +369,7 @@ function entry_of(name: string, value: json.JsonValue, data: i32, end: i32): Res
 ```fern
 <<parse>>=
 function by_start(a: Entry, b: Entry): i32 {
-  if (a.start != b.start) {
+  if a.start != b.start {
     return a.start - b.start;
   }
   return a.size() - b.size();
@@ -391,7 +391,7 @@ function fields_of(head: [u8]): Result[json.JsonObject, Error] {
 function header_of(fields: json.JsonObject, data: i32, end: i32): Result[Header, Error] {
   let found: Entry[] = [];
   for (name, value) in fields.entries() {
-    if (name == "__metadata__") {
+    if name == "__metadata__" {
       continue;
     }
     found = found.append(entry_of(name, value, data, end)?);
@@ -400,7 +400,7 @@ function header_of(fields: json.JsonObject, data: i32, end: i32): Result[Header,
   let places: Map[string, i32] = Map { };
   for i in 0..entries.len() {
     // A tensor with no values has an empty range, which overlaps nothing.
-    if (i > 0 && entries[i].size() > 0 && entries[i - 1].start + entries[i - 1].size() > entries[i].start) {
+    if i > 0 && entries[i].size() > 0 && entries[i - 1].start + entries[i - 1].size() > entries[i].start {
       return Err(Overlap(entries[i - 1].name, entries[i].name));
     }
     places = places.insert(entries[i].name, i);
@@ -416,7 +416,7 @@ pub function header_length(first: [u8]): Result[i32, Error] {
   let Ok(size) = binary.read_u64_le(first, 0) else {
     return Err(TooShort);
   };
-  if (size > HEADER_LIMIT) {
+  if size > HEADER_LIMIT {
     return Err(HeaderLength);
   }
   return Ok(size as i32);
@@ -434,7 +434,7 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
   let Ok(size) = binary.read_u64_le(bytes, 0) else {
     return Err(TooShort);
   };
-  if (size > (bytes.len() - 8) as u64) {
+  if size > (bytes.len() - 8) as u64 {
     return Err(HeaderLength);
   }
   let data = 8 + size as i32;
@@ -454,11 +454,11 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
 // `dtype` that start at the index `at` of `bytes`. A caller that reads a
 // file in parts uses it for each part.
 pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dtype: Dtype): f32[] {
-  match (dtype) {
+  match dtype {
     F32 => {
       // 16 values for each pass, then the values that are left.
       let i = 0;
-      while (i + 16 <= count) {
+      while i + 16 <= count {
         let b = at + 4 * i;
         out = __f32x4_with(out, to + i, __f32x4_from_bits(__u32x4_load_view(bytes, b)));
         out = __f32x4_with(out, to + i + 4, __f32x4_from_bits(__u32x4_load_view(bytes, b + 16)));
@@ -466,7 +466,7 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dty
         out = __f32x4_with(out, to + i + 12, __f32x4_from_bits(__u32x4_load_view(bytes, b + 48)));
         i += 16;
       }
-      while (i < count) {
+      while i < count {
         let b = at + 4 * i;
         out = out.with(to + i, f32_from_bits(bytes[b] as i32 | bytes[b + 1] as i32 << 8 | bytes[b + 2] as i32 << 16 | bytes[b + 3] as i32 << 24));
         i += 1;
@@ -490,7 +490,7 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dty
 
 // The values of the tensor `e` of the file `bytes`, in row-major order.
 pub function read(bytes: [u8], e: Entry): Result[f32[], Error] {
-  if (e.start < 0 || e.count < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start) {
+  if e.start < 0 || e.count < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start {
     return Err(Truncated(e.name));
   }
   return Ok(fill(__alloc_f32(e.count), 0, bytes, e.start, e.count, e.dtype));
@@ -522,8 +522,8 @@ pub function tensors(bytes: [u8]): Result[Tensors, Error] {
   let h = parse(bytes)?;
   let all: tensor.Tensor[] = [];
   for e in h.entries {
-    if (e.keeps_half()) {
-      if (e.start < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start) {
+    if e.keeps_half() {
+      if e.start < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start {
         return Err(Truncated(e.name));
       }
       let half: u8[] = [];
@@ -543,14 +543,14 @@ pub function tensors_in(file: string): Result[Tensors, Error] {
   let h = parse(bytes)?;
   let all: tensor.Tensor[] = [];
   for e in h.entries {
-    if (e.start < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start) {
+    if e.start < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start {
       return Err(Truncated(e.name));
     }
-    if (e.keeps_half()) {
+    if e.keeps_half() {
       let half: u8[] = [];
       all = all.append(tensor.of_half(e.shape, half.concat(bytes[e.start:e.start + e.size()])));
-    } else if (e.shape.len() == 2 && e.count > 0) {
-      all = all.append(if (e.dtype.width() == 4) { tensor.of_file(e.shape, file, e.start) } else { tensor.of_half_file(e.shape, file, e.start) });
+    } else if e.shape.len() == 2 && e.count > 0 {
+      all = all.append(if e.dtype.width() == 4 { tensor.of_file(e.shape, file, e.start) } else { tensor.of_half_file(e.shape, file, e.start) });
     } else {
       all = all.append(tensor.of(e.shape, read(bytes, e)?));
     }

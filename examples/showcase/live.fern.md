@@ -51,7 +51,7 @@ The socket uses nonblocking I/O. A full notification queue already contains a pe
 ```fern
 <<Create a subscription>>=
 pub function subscribe(state: State, room: string): Result[Subscription, http.HttpError] {
-  if (state.listeners.get().len() >= 256) {
+  if state.listeners.get().len() >= 256 {
     return Err(http.fail(503, "all live subscriptions are in use"));
   }
   let sock = net.udp_socket(net.socket_addr(net.ipv4_loopback(), 0)).map_err((e: net.NetError): http.HttpError => http.fail(503, "cannot create a live notification"))?;
@@ -59,7 +59,7 @@ pub function subscribe(state: State, room: string): Result[Subscription, http.Ht
     let closed = net.close(sock);
     return Err(http.fail(503, "cannot locate a live notification"));
   };
-  if (net.set_nonblocking(sock, true).is_err()) {
+  if net.set_nonblocking(sock, true).is_err() {
     let closed = net.close(sock);
     return Err(http.fail(503, "cannot configure a live notification"));
   }
@@ -71,7 +71,7 @@ pub function subscribe(state: State, room: string): Result[Subscription, http.Ht
 pub function move(subscription: Subscription, room: string): () {
   let listeners = subscription.state.listeners.get();
   for index in 0..listeners.len() {
-    if (listeners[index].id == subscription.listener.id) {
+    if listeners[index].id == subscription.listener.id {
       listeners = listeners.with(index, Listener { ...listeners[index], room: room });
     }
   }
@@ -94,7 +94,7 @@ function signal(listener: Listener): () {
 
 pub function notify(state: State, room: string, except: string): () {
   for listener in state.listeners.get() {
-    if (listener.room == room && listener.id != except) {
+    if listener.room == room && listener.id != except {
       signal(listener);
     }
   }
@@ -109,16 +109,16 @@ pub function wait(subscription: Subscription): bool {
 }
 
 pub function wait_for(subscription: Subscription, timeout: Option[time.Duration]): bool {
-  if (!subscription.alive.get() || async.task_cancelled()) {
+  if !subscription.alive.get() || async.task_cancelled() {
     return false;
   }
   let until = timeout.map((d: time.Duration): time.Instant => clock.instant().add(d));
   let ready = async.wait_any([subscription.listener.sock.fd, 1], until);
-  if (!subscription.alive.get() || async.task_cancelled()) {
+  if !subscription.alive.get() || async.task_cancelled() {
     return false;
   }
   let buffer = __alloc_u8(64);
-  while (net.recv(subscription.listener.sock, buffer).is_ok()) {}
+  while net.recv(subscription.listener.sock, buffer).is_ok() {}
   return true;
 }
 ```
@@ -131,7 +131,7 @@ An upgrade error calls `dispose` directly because no producer started.
 ```fern
 <<End a subscription>>=
 pub function cancel(subscription: Subscription): () {
-  if (!subscription.alive.get()) {
+  if !subscription.alive.get() {
     return;
   }
   subscription.alive.set(false);

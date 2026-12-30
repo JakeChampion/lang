@@ -194,23 +194,23 @@ def emit_family(p, *, tag, struct, ty, width, nwords, block, len_bytes, big_endi
     p("    let n = bs.len();")
     p("    let pos = 0;")
     p("    let bl = h.buf_len;")
-    p("    if (bl > 0) {")
+    p("    if bl > 0 {")
     p(f"        let take = {block} - bl;")
-    p("        if (take > n) { take = n; }")
+    p("        if take > n { take = n; }")
     p(f"        h = {struct} {{ ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) }};")
     p("        bl += take;")
     p("        pos = take;")
-    p(f"        if (bl == {block}) {{")
+    p(f"        if bl == {block} {{")
     p(f"            h = __{tag}_blocks(h, h.buf, 0, 1);")
     p("            bl = 0;")
     p("        }")
     p("    }")
     p(f"    let nb = (n - pos) / {block};")
-    p("    if (nb > 0) {")
+    p("    if nb > 0 {")
     p(f"        h = __{tag}_blocks(h, bs, pos, nb);")
     p(f"        pos += nb * {block};")
     p("    }")
-    p("    if (pos < n) {")
+    p("    if pos < n {")
     p(f"        h = {struct} {{ ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) }};")
     p("        bl += n - pos;")
     p("    }")
@@ -225,7 +225,7 @@ def emit_family(p, *, tag, struct, ty, width, nwords, block, len_bytes, big_endi
     p(f"pub function (h: {struct}) finish(): u8[] {{")
     p("    let bl = h.buf_len;")
     p(f"    let plen = {block};")
-    p(f"    if (bl >= {block - len_bytes}) {{ plen = {2 * block}; }}")
+    p(f"    if bl >= {block - len_bytes} {{ plen = {2 * block}; }}")
     p("    let pad = __bytes_into(__zero_u8(plen), 0, h.buf, 0, bl);")
     p("    pad = pad.with(bl, 0x80 as u8);")
     p("    let bits = h.total << (3 as u64);")
@@ -241,7 +241,7 @@ def emit_family(p, *, tag, struct, ty, width, nwords, block, len_bytes, big_endi
     for i in range(nwords):
         line = f"out = {put}(out, {i * bpw}, st.h{i});"
         if (i + 1) * bpw > min(v[1] for v in ivs.values()):
-            p(f"    if (st.out_len >= {(i + 1) * bpw}) {{ {line} }}")
+            p(f"    if st.out_len >= {(i + 1) * bpw} {{ {line} }}")
         else:
             p(f"    {line}")
     p("    return out;")
@@ -275,7 +275,7 @@ def emit_hw_blocks(p, tag, struct, nwords, block):
     little-endian u32 words, or over the rounds where __{tag}_hw is false."""
     p(f"// __{tag}_blocks uses hardware instructions when the target supports them.")
     p(f"function __{tag}_blocks(st: {struct}, bs: [u8], from: i32, nblocks: i32): {struct} {{")
-    p(f"    if (!__{tag}_hw()) {{ return __{tag}_soft_blocks(st, bs, from, nblocks); }}")
+    p(f"    if !__{tag}_hw() {{ return __{tag}_soft_blocks(st, bs, from, nblocks); }}")
     p(f"    let words = __alloc_u8({4 * nwords});")
     for i in range(nwords):
         p(f"    words = __put_le32(words, {4 * i}, st.h{i});")
@@ -311,7 +311,7 @@ def sha2_rounds(width, rounds, K, bs0, bs1, ss0, ss1):
             p(f"    let w{i} = {'0' if width == 32 else '(0 as u64)'};")
         p("    let off = from;")
         p("    let blk = 0;")
-        p("    while (blk < nblocks) {")
+        p("    while blk < nblocks {")
         for i in range(16):
             p(f"        w{i} = {load_word(i, bpw, True, ty, width)};")
         for n in names:
@@ -346,7 +346,7 @@ def sha1_rounds(p):
         p(f"    let w{i} = 0;")
     p("    let off = from;")
     p("    let blk = 0;")
-    p("    while (blk < nblocks) {")
+    p("    while blk < nblocks {")
     for i in range(16):
         p(f"        w{i} = {load_word(i, 4, True, 'u32', 32)};")
     for n in names:
@@ -383,7 +383,7 @@ def md5_rounds(p):
         p(f"    let x{i} = 0;")
     p("    let off = from;")
     p("    let blk = 0;")
-    p("    while (blk < nblocks) {")
+    p("    while blk < nblocks {")
     for i in range(16):
         p(f"        x{i} = {load_word(i, 4, False, 'u32', 32)};")
     for n in names:
@@ -430,7 +430,7 @@ def sm3_rounds(p):
     p("    let ss1 = 0;")
     p("    let off = from;")
     p("    let blk = 0;")
-    p("    while (blk < nblocks) {")
+    p("    while blk < nblocks {")
     for i in range(16):
         p(f"        w{i} = {load_word(i, 4, True, 'u32', 32)};")
     for n in names:
@@ -490,7 +490,7 @@ def emit_blake2b(p):
     p("// blake2b_new constructs a digest state for `out_len` bytes, from 1 through 64.")
     p("// The default length for `b2sum` is 64 bytes. Its `-l` option accepts bits.")
     p("pub function blake2b_new(out_len: i32): Result[Blake2b, Blake2bError] {")
-    p("    if (out_len < 1 || out_len > 64) { return Err(InvalidDigestLength(out_len)); }")
+    p("    if out_len < 1 || out_len > 64 { return Err(InvalidDigestLength(out_len)); }")
     fields = ", ".join(f"h{i}: {u64(v)}" for i, v in enumerate(SHA512_IV))
     p(f"    let h: Blake2b = Blake2b {{ {fields},")
     p("        buf: __zero_u8(128), buf_len: 0, total: 0 as u64, out_len: out_len };")
@@ -508,13 +508,13 @@ def emit_blake2b(p):
     p("    let counter = t;")
     p("    let off = from;")
     p("    let blk = 0;")
-    p("    while (blk < nblocks) {")
+    p("    while blk < nblocks {")
     for i in range(8):
         p(f"        v{i} = h{i};")
     for i in range(8):
         p(f"        v{i + 8} = {u64(SHA512_IV[i])};")
     p("        v12 ^= counter;")
-    p("        if (last && blk == nblocks - 1) { v14 ^= 0xffffffffffffffff as u64; }")
+    p("        if last && blk == nblocks - 1 { v14 ^= 0xffffffffffffffff as u64; }")
     for r in range(12):
         s = BLAKE2B_SIGMA[r % 10]
         for gi, (a, b, c, d) in enumerate([(0, 4, 8, 12), (1, 5, 9, 13), (2, 6, 10, 14), (3, 7, 11, 15),
@@ -541,21 +541,21 @@ def emit_blake2b(p):
     p("")
     p("function __blake2b_absorb(own h: Blake2b, bs: [u8]): Blake2b {")
     p("    let n = bs.len();")
-    p("    if (n == 0) { return h; }")
+    p("    if n == 0 { return h; }")
     p("    let pos = 0;")
     p("    let bl = h.buf_len;")
     p("    let total = h.total;")
     p("    // Compress a full block only when more input follows. The final block")
     p("    // must have `last` set.")
-    p("    if (bl + n > 128) {")
+    p("    if bl + n > 128 {")
     p("        let take = 128 - bl;")
-    p("        if (take > 0) { h = Blake2b { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) }; }")
+    p("        if take > 0 { h = Blake2b { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) }; }")
     p("        total += 128 as u64;")
     p("        h = __blake2b_blocks(h, h.buf, 0, 1, total, false);")
     p("        bl = 0;")
     p("        pos = take;")
     p("        let nb = (n - pos - 1) / 128;")
-    p("        if (nb > 0) {")
+    p("        if nb > 0 {")
     p("            h = __blake2b_blocks(h, bs, pos, nb, total + (128 as u64), false);")
     p("            total += (nb * 128) as u64;")
     p("            pos += nb * 128;")
@@ -576,7 +576,7 @@ def emit_blake2b(p):
     p("    let full = __alloc_u8(64);")
     for i in range(8):
         p(f"    full = __put_le64(full, {8 * i}, st.h{i});")
-    p("    if (st.out_len == 64) { return full; }")
+    p("    if st.out_len == 64 { return full; }")
     p("    let out = __bytes_into(__alloc_u8(st.out_len), 0, full, 0, st.out_len);")
     p("    erase(full);")
     p("    return out;")

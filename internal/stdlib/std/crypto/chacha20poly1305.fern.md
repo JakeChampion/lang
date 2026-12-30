@@ -93,7 +93,7 @@ function __put_le32(own d: u8[], at: i32, v: u32): u8[] {
 }
 
 pub function key(bytes: [u8]): Result[Key, aead.AeadError] {
-  if (bytes.len() != 32) {
+  if bytes.len() != 32 {
     return Err(aead.KeyLength(bytes.len()));
   }
   return Ok(Key { k: __bytes_owned(bytes) });
@@ -107,7 +107,7 @@ pub function key(bytes: [u8]): Result[Key, aead.AeadError] {
 // The block counter, little-endian, and then the nonce: iv with seq folded into its last eight bytes, as
 // TLS 1.3 and QUIC build a record's.
 function __counter_block(iv: [u8], seq: u64, counter: u32): Result[u8[], aead.AeadError] {
-  if (iv.len() != 12) {
+  if iv.len() != 12 {
     return Err(aead.NonceLength(iv.len()));
   }
   let b = __put_le32(__bytes_into(__alloc_u8(16), 4, iv, 0, 12), 0, counter);
@@ -127,7 +127,7 @@ function __counter_block(iv: [u8], seq: u64, counter: u32): Result[u8[], aead.Ae
 pub function (k: Key) chacha20_xor(nonce: [u8], counter: u32, data: [u8]): Result[u8[], aead.AeadError] {
   let ctr = __counter_block(nonce, 0 as u64, counter)?;
   let blocks = (data.len() as i64 + 63) / 64;
-  if (counter as i64 + blocks > 4294967296) {
+  if counter as i64 + blocks > 4294967296 {
     return Err(aead.CounterRange);
   }
   return Ok(__chacha20_xor_into(k.k, ctr, __bytes_owned(data), 0, data.len()));
@@ -180,7 +180,7 @@ function __poly_finish(own st: u8[], s: [u8]): u8[] {
 <<9 pub function poly1305(key: [u8], msg: [u8]): Result[u8[], aead.AeadError]>>=
 // Computes a MAC with a one-time key. Reusing the key breaks authentication. Use crypto.hmac_sha256 for a reusable MAC key.
 pub function poly1305(key: [u8], msg: [u8]): Result[u8[], aead.AeadError] {
-  if (key.len() != 32) {
+  if key.len() != 32 {
     return Err(aead.KeyLength(key.len()));
   }
   let st = __poly1305_blocks(__poly_new(key), msg, 0, msg.len());
@@ -205,7 +205,7 @@ pub function (k: Key) seal(nonce: [u8], plaintext: [u8], aad: [u8]): Result[u8[]
 
 pub function (k: Key) open(nonce: [u8], sealed: [u8], aad: [u8]): Result[u8[], aead.AeadError] {
   unsafe {
-    if (sealed.len() < 16) {
+    if sealed.len() < 16 {
       __counter_block(nonce, 0 as u64, 0)?;
       return Err(aead.Forged);
     }
@@ -223,7 +223,7 @@ pub function (k: Key) open(nonce: [u8], sealed: [u8], aad: [u8]): Result[u8[], a
 // the buffer aborts, as an out-of-range slice does.
 pub function (k: Key) seal_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i32, aad_n: i32, at: i32, n: i32): Result[u8[], aead.AeadError] {
   let ctr = __counter_block(iv, seq, 0)?;
-  if (aead.overlaps(aad_at, aad_n, at, n)) {
+  if aead.overlaps(aad_at, aad_n, at, n) {
     return Err(aead.Overlap);
   }
   return Ok(__chacha20_poly1305_seal_into(k.k, ctr, buf, aad_at, aad_n, at, n));
@@ -233,12 +233,12 @@ pub function (k: Key) seal_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i
 // one pass. If the tag does not verify, the function erases the buffer and returns Forged.
 pub function (k: Key) open_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i32, aad_n: i32, at: i32, n: i32): Result[u8[], aead.AeadError] {
   let ctr = __counter_block(iv, seq, 0)?;
-  if (aead.overlaps(aad_at, aad_n, at, n)) {
+  if aead.overlaps(aad_at, aad_n, at, n) {
     return Err(aead.Overlap);
   }
   buf = __chacha20_poly1305_open_into(k.k, ctr, buf, aad_at, aad_n, at, n);
   __ct_public(buf[at + n:at + n + 1]);
-  if (buf[at + n] != 0) {
+  if buf[at + n] != 0 {
     crypto.erase(buf);
     return Err(aead.Forged);
   }
@@ -266,7 +266,7 @@ function __hchacha20(k: Key, input: u8[]): Key {
 }
 
 function __xparameters(k: Key, nonce: [u8]): Result[(Key, u8[]), aead.AeadError] {
-  if (nonce.len() != 24) {
+  if nonce.len() != 24 {
     return Err(aead.ExtendedNonceLength(nonce.len()));
   }
   return Ok((__hchacha20(k, __bytes_owned(nonce[0:16])), __bytes_into(__alloc_u8(12), 4, nonce, 16, 8)));
@@ -293,7 +293,7 @@ pub function (k: Key) seal_random(plaintext: [u8], aad: [u8]): Result[u8[], aead
 }
 
 pub function (k: Key) open_prefixed(message: [u8], aad: [u8]): Result[u8[], aead.AeadError] {
-  if (message.len() < 24 + 16) {
+  if message.len() < 24 + 16 {
     return Err(aead.Forged);
   }
   return k.open_xchacha(message[0:24], message[24:], aad);

@@ -109,25 +109,25 @@ var commentAttachmentCorpus = []struct {
 
 function f(a: bool, b: bool, o: Option[i32]): i32 {
   let n: i32 = 0;
-  if (a) {} else if (b) {
+  if a {} else if b {
     // Only b.
   } else {
     // Neither.
   }
-  if (a) {
-    if (b) {
+  if a {
+    if b {
       n = 1;
     }
   } else {
     // Outer else.
   }
-  if (a) {
+  if a {
     let p: P = P { x: 1 };
     n = p.x;
   } else {}
-  while (n > 9) {  // Spin.
+  while n > 9 {  // Spin.
   }
-  match (o) {
+  match o {
     Some(x) => {
       // Ignore x.
     },
@@ -193,7 +193,7 @@ function main(): i32 {
 	{"value-arm-block-comments", `enum E { A, B(i32), C }
 
 function f(n: i32): i32 {
-  return match (n) {
+  return match n {
     1 => {
       // Before the value.
       n + 1
@@ -212,7 +212,7 @@ function f(n: i32): i32 {
 }
 
 function g(e: E): i32 {
-  let v = match (e) {
+  let v = match e {
     A => {
       // A variant.
       1
@@ -231,7 +231,7 @@ function main(): i32 {
 }
 `},
 	{"comment-after-the-value-of-a-block", `function f(n: i32): i32 {
-  return if (n > 0) {
+  return if n > 0 {
     n + 1
     // After the value of a then branch.
   } else {
@@ -241,7 +241,7 @@ function main(): i32 {
 }
 
 function g(n: i32): i32 {
-  return match (n) {
+  return match n {
     1 => {
       let m = n;
       m + 1
@@ -262,7 +262,7 @@ function g(n: i32): i32 {
 }
 
 function h(n: i32): i32 {
-  let v = if (n > 1) {
+  let v = if n > 1 {
     // Before.
     1
     // After.
@@ -367,7 +367,7 @@ function main(): i32 { return LIMIT; }
 	{"match-header-and-arm-trailing", `enum E { A, B(i32), C }
 
 function f(e: E, s: string, t: (i32, i32)): i32 {
-  match (e) {  // on the match
+  match e {  // on the match
     A => {  // on the arm
       return 0;
     },
@@ -376,13 +376,13 @@ function f(e: E, s: string, t: (i32, i32)): i32 {
     },  // after the arm
     C => {}  // after an empty arm
   }
-  match (s) {  // literal patterns
+  match s {  // literal patterns
     "a" => {
       return 1;
     },  // after a literal arm
     _ => {}  // after the last arm
   }
-  match (t) {  // tuple patterns
+  match t {  // tuple patterns
     (0, y) => {
       return y;
     },  // after a tuple arm
@@ -396,7 +396,7 @@ function f(e: E, s: string, t: (i32, i32)): i32 {
 	{"comment-before-a-match-arm", `enum E { A, B(i32), C, D }
 
 function f(e: E, s: string, t: (i32, i32)): i32 {
-  match (e) {
+  match e {
     // before the first arm
     A => {
       return 0;
@@ -414,14 +414,14 @@ function f(e: E, s: string, t: (i32, i32)): i32 {
       return 2;
     }
   }
-  match (s) {
+  match s {
     "a" => {
       return 1;
     },
     // before the last literal arm
     _ => {}
   }
-  match (t) {
+  match t {
     // before a tuple arm
     (0, y) => {
       return y;
@@ -557,7 +557,7 @@ func TestFormatKeepsBlockCloserCommentOutOfLastStatement(t *testing.T) {
 } // end f
 
 function g(a: i32): i32 {
-  if (a > 0) {
+  if a > 0 {
     let xs = [a,
       2];
   } // end if
@@ -577,7 +577,7 @@ function g(a: i32): i32 {
 // end f
 
 function g(a: i32): i32 {
-  if (a > 0) {
+  if a > 0 {
     let xs = [
       a,
       2,

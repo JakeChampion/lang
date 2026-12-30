@@ -11,7 +11,7 @@ function main(): i32 {
   for i in 0..mt.diags.len() {
     print(mt.diags[i].code + "\t" + mt.diags[i].message);
   }
-  if (mt.diags.len() > 0) {
+  if mt.diags.len() > 0 {
     return 1;
   }
   return 0;

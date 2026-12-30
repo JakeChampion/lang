@@ -2,7 +2,7 @@
 function __fern_pty_slave_path(n: i32): string {
   let ndig = 1;
   let tt = n;
-  while (tt >= 10) {
+  while tt >= 10 {
     ndig += 1;
     tt /= 10;
   }
@@ -19,7 +19,7 @@ function __fern_pty_slave_path(n: i32): string {
   __raw_store8(buf, 8, 47);
   let pos = total - 1;
   let v = n;
-  while (pos >= 9) {
+  while pos >= 9 {
     __raw_store8(buf, pos, 48 + v % 10);
     v /= 10;
     pos -= 1;

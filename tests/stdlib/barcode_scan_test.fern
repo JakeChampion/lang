@@ -46,7 +46,7 @@ function covered(bars: [bool], p: Place, u: f64, v: f64, ca: f64, sa: f64): i32 
     let ox = (k % 2) as f64 * 0.5 - 0.25;
     let oy = (k / 2) as f64 * 0.5 - 0.25;
     let m = ((u + ox * ca + oy * sa) / p.scale).floor() as i32;
-    if ((v + oy * ca - ox * sa).abs() <= p.height / 2.0 && m >= 0 && m < bars.len() && bars[m]) {
+    if (v + oy * ca - ox * sa).abs() <= p.height / 2.0 && m >= 0 && m < bars.len() && bars[m] {
       count += 1;
     }
   }
@@ -70,7 +70,7 @@ function draw(c: vision.Gray, bars: [bool], p: Place): vision.Gray {
       let dy = y as f64 + 0.5 - p.cy;
       let u = dx * ca + dy * sa;
       let v = dy * ca - dx * sa;
-      if (v.abs() < high + 1.0 && u.abs() < half + 1.0) {
+      if v.abs() < high + 1.0 && u.abs() < half + 1.0 {
         let count = covered(bars, p, u + half, v, ca, sa);
         let at = y * c.width + x;
         let light = pixels[at] as i32;
@@ -84,7 +84,7 @@ function draw(c: vision.Gray, bars: [bool], p: Place): vision.Gray {
 // The bars of the symbol of `text`. A text that does not encode gives no
 // bars, which no test reads.
 function bars_of(kind: barcode.Kind, text: string): bool[] {
-  return match (barcode.encode(kind, text)) {
+  return match barcode.encode(kind, text) {
     Ok(w) => barcode.modules(w),
     Err(_) => [],
   };
@@ -169,10 +169,10 @@ function corner_error(s: scan.Symbol, want: [(f64, f64)], inside: f64): f64 {
     let (x, y) = s.corners[k];
     let (wx, wy) = want[k];
     // The distance to the middle along the bars is positive.
-    let sign = if (k < 2) { 1.0 } else { -1.0 };
+    let sign = if k < 2 { 1.0 } else { -1.0 };
     let along = sign * ((x - wx) * (bx - ax) + (y - wy) * (by - ay)) / length;
     let across = ((x - wx) * (by - ay) - (y - wy) * (bx - ax)) / length;
-    let off = if (along < 0.0) { -along } else { (along - inside).max(0.0) };
+    let off = if along < 0.0 { -along } else { (along - inside).max(0.0) };
     worst = worst.max(off).max(across.abs());
   }
   return worst;
@@ -247,7 +247,7 @@ function test_runs_light(): test.TestOutcome {
   let got = scan.runs(line_of(parts.append((40, 120))), 24);
   let fours = 0;
   for r in got {
-    fours += if (r == 4.0) { 1 } else { 0 };
+    fours += if r == 4.0 { 1 } else { 0 };
   }
   // Each half has 10 bars and 9 spaces of 4 samples. The step of the light
   // in the middle makes one more dark run.
@@ -261,9 +261,9 @@ function test_runs_long(): test.TestOutcome {
   let want: string[] = [];
   for i in 0..40 {
     let count = 1 + (i * 7 + 3) % 19;
-    parts = parts.append((count, if (i % 2 == 0) { 220 } else { 30 }));
+    parts = parts.append((count, if i % 2 == 0 { 220 } else { 30 }));
     // The first and the last run have half of a sample less.
-    want = want.append(if (i == 0 || i == 39) { f"{count - 1}.5" } else { count.to_string() });
+    want = want.append(if i == 0 || i == 39 { f"{count - 1}.5" } else { count.to_string() });
   }
   let got = shown(scan.runs(line_of(parts), 24));
   return test.assert_eq(got, want.join(" "));
@@ -330,12 +330,12 @@ function test_upright(): test.TestOutcome {
       let width = (bars.len() as f64 * scale) as i32 + 80;
       let p = Place { cx: width as f64 / 2.0, cy: 70.0, degrees: 0.0, scale: scale, height: 80.0, dark: 20 };
       let found = scan.symbols(draw(canvas(width, 140, 235), bars, p));
-      if (texts(found) != want) {
+      if texts(found) != want {
         return test.fail(f"{want} with {scale} pixels for each module: got {texts(found)}");
       }
       // The lines are 4 pixels apart.
       let error = corner_error(found[0], corners_of(p, bars.len()), 4.0);
-      if (error > 1.0) {
+      if error > 1.0 {
         return test.fail(f"{want} with {scale} pixels for each module: a corner is {error} pixels away");
       }
     }
@@ -346,17 +346,17 @@ function test_upright(): test.TestOutcome {
 function test_rotations(): test.TestOutcome {
   let all = samples().with(4, (barcode.Kind.Code39, "FERN", "Code 39 FERN"));
   for step in 0..32 {
-    let degrees = step as f64 * 11.25 + (if (step % 3 == 1) { 4.0 } else { 0.0 });
+    let degrees = step as f64 * 11.25 + (if step % 3 == 1 { 4.0 } else { 0.0 });
     let (kind, text, want) = all[step % 5];
     let bars = bars_of(kind, text);
     let p = Place { cx: 150.0, cy: 150.0, degrees: degrees, scale: 2.0, height: 80.0, dark: 30 };
     let found = scan.symbols(draw(canvas(300, 300, 225), bars, p));
-    if (texts(found) != want) {
+    if texts(found) != want {
       return test.fail(f"{want} at {degrees} degrees: got {texts(found)}");
     }
     // The lines are 6 pixels apart.
     let error = corner_error(found[0], corners_of(p, bars.len()), 8.0);
-    if (error > 2.5) {
+    if error > 2.5 {
       return test.fail(f"{want} at {degrees} degrees: a corner is {error} pixels away");
     }
   }
@@ -369,7 +369,7 @@ function test_top_down(): test.TestOutcome {
   let bars = bars_of(barcode.Kind.Code128, "Fern");
   let p = Place { cx: 160.0, cy: 70.0, degrees: 180.0, scale: 3.0, height: 60.0, dark: 20 };
   let found = scan.symbols(draw(canvas(320, 140, 235), bars, p));
-  if (texts(found) != "Code 128 Fern") {
+  if texts(found) != "Code 128 Fern" {
     return test.fail(f"got {texts(found)}");
   }
   let (x, y) = found[0].corners[0];
@@ -405,7 +405,7 @@ function test_label(): test.TestOutcome {
     let bars = bars_of(kind, text);
     let half = bars.len() * 3 / 2 + 30;
     let found = scan.symbols(draw(with_label(canvas(560, 140, 235), 280 - half, 280 + half, 150), bars, p));
-    if (texts(found) != want) {
+    if texts(found) != want {
       got = got.append(f"{want}: got [{texts(found)}]");
     }
   }
@@ -416,7 +416,7 @@ function test_light(): test.TestOutcome {
   for (kind, text, want) in samples() {
     let p = Place { cx: 250.0, cy: 80.0, degrees: 8.0, scale: 3.0, height: 90.0, dark: 40 };
     let found = scan.symbols(shade(draw(canvas(500, 160, 240), bars_of(kind, text), p), 35));
-    if (texts(found) != want) {
+    if texts(found) != want {
       return test.fail(f"{want}: got {texts(found)}");
     }
   }
@@ -429,7 +429,7 @@ function test_noise(): test.TestOutcome {
     seed += 1i64;
     let p = Place { cx: 250.0, cy: 80.0, degrees: 350.0, scale: 3.0, height: 90.0, dark: 50 };
     let found = scan.symbols(noise(draw(canvas(500, 160, 205), bars_of(kind, text), p), 25, seed));
-    if (texts(found) != want) {
+    if texts(found) != want {
       return test.fail(f"{want}: got {texts(found)}");
     }
   }
@@ -440,7 +440,7 @@ function test_blur(): test.TestOutcome {
   for (kind, text, want) in samples() {
     let p = Place { cx: 250.0, cy: 80.0, degrees: 5.0, scale: 3.0, height: 90.0, dark: 30 };
     let found = scan.symbols(blur(blur(draw(canvas(500, 160, 230), bars_of(kind, text), p))));
-    if (texts(found) != want) {
+    if texts(found) != want {
       return test.fail(f"{want}: got {texts(found)}");
     }
   }
@@ -456,7 +456,7 @@ function test_small_modules(): test.TestOutcome {
       let width = (bars.len() as f64 * scale) as i32 + 80;
       let p = Place { cx: width as f64 / 2.0 + 0.3, cy: 40.0, degrees: 0.0, scale: scale, height: 50.0, dark: 20 };
       let found = scan.symbols(draw(canvas(width, 80, 235), bars, p));
-      if (texts(found) != want) {
+      if texts(found) != want {
         return test.fail(f"{want} with {scale} pixels for each module: got {texts(found)}");
       }
     }
@@ -472,7 +472,7 @@ function test_many_symbols(): test.TestOutcome {
   // A second symbol with the text of the first one is a symbol of its own.
   c = draw(c, bars_of(barcode.Kind.Ean13, "590123412345"), Place { cx: 470.0, cy: 60.0, degrees: 0.0, scale: 2.0, height: 50.0, dark: 20 });
   let found = scan.symbols(c);
-  if (texts(found) != "EAN-13 5901234123457 | EAN-13 5901234123457 | Code 128 Fern | Code 39 AB-1") {
+  if texts(found) != "EAN-13 5901234123457 | EAN-13 5901234123457 | Code 128 Fern | Code 39 AB-1" {
     return test.fail(f"got {texts(found)}");
   }
   // The symbol on the right has the first line that reads a symbol.

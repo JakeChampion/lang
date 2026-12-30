@@ -13,7 +13,7 @@ function independent(): test.TestOutcome {
   let Ok(index) = mp3_file_check.index(src, file.default_limits()) else {
     return test.fail("file index");
   };
-  if (index.frames != 576i64 || index.info.sample_rate != 8000 || index.info.channels != 1) {
+  if index.frames != 576i64 || index.info.sample_rate != 8000 || index.info.channels != 1 {
     return test.fail("reference format or length");
   }
   let Ok(cursor) = file.reader(index).seek(mp3_seek_smoke_vectors.POSITION) else {
@@ -22,11 +22,11 @@ function independent(): test.TestOutcome {
   let Ok((next, Some(audio))) = cursor.next_with(io.seek_source(src), io.read_source(src)) else {
     return test.fail("file PCM");
   };
-  if (audio.position != mp3_seek_smoke_vectors.POSITION || audio.samples.len() != mp3_seek_smoke_vectors.SAMPLE_BITS.len()) {
+  if audio.position != mp3_seek_smoke_vectors.POSITION || audio.samples.len() != mp3_seek_smoke_vectors.SAMPLE_BITS.len() {
     return test.fail("reference sample interval");
   }
   for i in 0..audio.samples.len() {
-    if (f32_bits(audio.samples[i]) != mp3_seek_smoke_vectors.SAMPLE_BITS[i] as i32) {
+    if f32_bits(audio.samples[i]) != mp3_seek_smoke_vectors.SAMPLE_BITS[i] as i32 {
       return test.fail("independent minimp3 PCM bits");
     }
   }

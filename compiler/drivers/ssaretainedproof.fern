@@ -17,22 +17,22 @@ import "../ssacreditabi" as abi;
 import "../ssacreditbound" as bound;
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
 
 function emit(arm: bool, scalar: bool, single: bool): ssaprepare.Emitted[] {
-  let child = if (scalar) { "i32" } else { "Leaf" };
+  let child = if scalar { "i32" } else { "Leaf" };
   let src = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 } struct Parent { left: " + child + ", right: " + child + " } @noinline function parent(left: " + child + ", right: " + child + "): Parent { return Parent { left: left, right: right }; } function main(): i32 { return 0; }";
-  if (single) {
+  if single {
     src = "struct Parent { left: i32 } @noinline function parent(left: i32): Parent { return Parent { left: left }; } function main(): i32 { return 0; }";
   }
   let mod = parser.parse_module(lexer.tokenize(src));
   require(!asmcore.refuse_parse_errors([mod]), 51);
   let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
-  if (arm) {
+  if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true).bodies;
   }
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies;
@@ -40,7 +40,7 @@ function emit(arm: bool, scalar: bool, single: bool): ssaprepare.Emitted[] {
 
 function check(rows: ssaprepare.Emitted[], name: string, architecture: string, ok: bool): () {
   let p = abi.check_emitted_producer(rows, name, architecture);
-  if (p.proof.ok != ok || p.proof.function_name != name || ok && (p.words < 1 || p.words > 2)) {
+  if p.proof.ok != ok || p.proof.function_name != name || ok && (p.words < 1 || p.words > 2) {
     print(p.proof.function_name + ": " + p.proof.message);
     exit(53);
   }
@@ -62,7 +62,7 @@ function effects(row: ssaprepare.Emitted, architecture: string): () {
   let hits = 0;
   let insts: ssa.SInst[] = [];
   for op in b.insts {
-    if (op.kind_tag == ssa.ST_AT) {
+    if op.kind_tag == ssa.ST_AT {
       hits += 1;
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false });
     } else {
@@ -110,7 +110,7 @@ function entry(row: ssaprepare.Emitted, architecture: string): () {
 }
 
 pub function run(arm: bool): () {
-  let architecture = if (arm) { "arm64" } else { "x86-64" };
+  let architecture = if arm { "arm64" } else { "x86-64" };
   let rows = emit(arm, false, false);
   check(rows, "parent", architecture, true);
   let binding = bound.resolve(rows, "parent", architecture);
@@ -132,7 +132,7 @@ pub function run(arm: bool): () {
   check([other, renamed(scalar, "Other__parent")], "Other.parent", architecture, false);
   check([other], "parent", architecture, false);
   check([row], "parent", "wasm32-wasi", false);
-  check([row], "parent", if (arm) { "x86-64" } else { "arm64" }, false);
+  check([row], "parent", if arm { "x86-64" } else { "arm64" }, false);
   origins(row, architecture);
   effects(row, architecture);
   entry(row, architecture);

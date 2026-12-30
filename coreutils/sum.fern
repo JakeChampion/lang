@@ -33,21 +33,21 @@ function ctx_new(sysv: bool): Ctx {
 }
 
 function ctx_update(c: Ctx, chunk: u8[]): Ctx {
-  if (c.sysv) {
+  if c.sysv {
     return Ctx { ...c, sv: c.sv.update(chunk) };
   }
   return Ctx { ...c, bsd: c.bsd.update(chunk) };
 }
 
 function ctx_checksum(c: Ctx): i64 {
-  if (c.sysv) {
+  if c.sysv {
     return c.sv.finish() as i64;
   }
   return c.bsd.finish() as i64;
 }
 
 function ctx_blocks(c: Ctx): i64 {
-  if (c.sysv) {
+  if c.sysv {
     return c.sv.blocks() as i64;
   }
   return c.bsd.blocks() as i64;
@@ -61,33 +61,33 @@ function read_size(): i32 {
 
 function sum_reader(own r: Reader, sysv: bool, owned: bool): Tally {
   let c = ctx_new(sysv);
-  while (true) {
-    match (r.read_chunk_bytes(read_size())) {
+  while true {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         c = ctx_update(c, chunk);
       },
       Err(e) => {
-        if (owned) {
+        if owned {
           r.close();
         }
         return Tally { checksum: 0 as i64, blocks: 0 as i64, err: Some(e), failed: true };
       }
     }
   }
-  if (owned) {
+  if owned {
     r.close();
   }
   return Tally { checksum: ctx_checksum(c), blocks: ctx_blocks(c), err: None, failed: false };
 }
 
 function sum_path(path: string, sysv: bool): Tally {
-  if (path == "-") {
+  if path == "-" {
     return sum_reader(stdin(), sysv, false);
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       return sum_reader(r, sysv, true);
     },
@@ -101,19 +101,19 @@ function write_line(out: io_buffered.BufWriter, t: Tally, sysv: bool, name: stri
   let h = out.handle();
   let checksum = t.checksum as u64;
   let blocks = t.blocks as u64;
-  if (!sysv) {
+  if !sysv {
     buf_push_range(h, "00000", 0, 5 - gnu.decimal_len(checksum));
   }
   buf_push_decimal(h, checksum);
   buf_push_byte(h, 32);
-  if (!sysv) {
+  if !sysv {
     let n = gnu.decimal_len(blocks);
-    if (n < 5) {
+    if n < 5 {
       buf_push_range(h, "     ", 0, 5 - n);
     }
   }
   buf_push_decimal(h, blocks);
-  if (named) {
+  if named {
     buf_push_byte(h, 32);
     buf_push(h, name);
   }
@@ -129,10 +129,10 @@ pub function main(): i32 {
 
   let sysv = false;
   let g = gnu.getopt_new(argv, opts, "sum", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
         sysv = m.id == opt_sysv();
       },
@@ -144,18 +144,18 @@ pub function main(): i32 {
 
   let operands = g.operands();
   let named = operands.len() > 0;
-  if (!named) {
+  if !named {
     operands = ["-"];
   }
 
   let out = gnu.out_new();
   let ok = true;
   let i = 0;
-  while (i < operands.len()) {
+  while i < operands.len() {
     let t = sum_path(operands[i], sysv);
-    if (t.failed) {
+    if t.failed {
       ok = false;
-      match (t.err) {
+      match t.err {
         Some(e) => {
           out = gnu.error_out(out, gnu.quotef(operands[i]) + ": " + gnu.io_error_text(e));
         },
@@ -167,7 +167,7 @@ pub function main(): i32 {
     i += 1;
   }
   gnu.close_stdout(out, false);
-  if (!ok) {
+  if !ok {
     return 1;
   }
   return 0;

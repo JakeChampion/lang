@@ -89,19 +89,19 @@ pub function event(e: android.Event): Option[Event] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind == ADDED) {
+  if kind == ADDED {
     return Some(Added);
   }
-  if (kind == REMOVED) {
+  if kind == REMOVED {
     return Some(Removed);
   }
-  if (kind == LISTENING) {
+  if kind == LISTENING {
     return Some(Listening(Tile { held: jni.Global { ref: arg } }));
   }
-  if (kind == STOPPED) {
+  if kind == STOPPED {
     return Some(Stopped);
   }
-  if (kind == CLICKED) {
+  if kind == CLICKED {
     return Some(Clicked);
   }
   return None;
@@ -117,7 +117,7 @@ pub struct Look { state: State, label: string, subtitle: string }
 
 // Tile.STATE_UNAVAILABLE, STATE_INACTIVE or STATE_ACTIVE for `s`.
 pub function state_code(s: State): i32 {
-  return match (s) {
+  return match s {
     Unavailable => 0,
     Inactive => 1,
     Active => 2,
@@ -126,7 +126,7 @@ pub function state_code(s: State): i32 {
 
 // The state after a click: `Active` and `Inactive` change places.
 pub function toggled(s: State): State {
-  return match (s) {
+  return match s {
     Unavailable => Unavailable,
     Inactive => Active,
     Active => Inactive,
@@ -143,15 +143,15 @@ A callback can be the first call into a new process. Each callback that can come
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
 function begin(e: jni.Env): bool {
-  if (e.is_null()) {
+  if e.is_null() {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (!pending.is_null()) {
+  if !pending.is_null() {
     jni.delete_local_ref(e, pending);
     return false;
   }
-  if (!jni.push_local_frame(e, 16)) {
+  if !jni.push_local_frame(e, 16) {
     return false;
   }
   return true;
@@ -165,7 +165,7 @@ function end(e: jni.Env): () {
 // until `destroyed`. It is false for a service after its onDestroy, which
 // holds no loop.
 function hold(e: jni.Env, service: usize, thread_main: usize): bool {
-  if (android.service_ended(e, service)) {
+  if android.service_ended(e, service) {
     return false;
   }
   android.start_alone(e, service, thread_main, android.HOLDER_TILE);
@@ -187,7 +187,7 @@ pub function removed(e: jni.Env, service: usize, thread_main: usize): () {
 
 // A global reference to the tile of the service, or 0.
 function tile_of(e: jni.Env, service: usize): jni.Global {
-  if (!begin(e)) {
+  if !begin(e) {
     return jni.Global { ref: 0 as usize };
   }
   defer end(e);
@@ -198,7 +198,7 @@ function tile_of(e: jni.Env, service: usize): jni.Global {
   let Ok(t) = c.get_qs_tile(e, bindings.TileService { ref: service }) else {
     return jni.Global { ref: 0 as usize };
   };
-  if (t.is_null()) {
+  if t.is_null() {
     return jni.Global { ref: 0 as usize };
   }
   return jni.new_global_ref(e, t.ref);
@@ -206,15 +206,15 @@ function tile_of(e: jni.Env, service: usize): jni.Global {
 
 // The onStartListening of the service: Android shows the tile.
 pub function listening(e: jni.Env, service: usize, thread_main: usize): () {
-  if (!hold(e, service, thread_main)) {
+  if !hold(e, service, thread_main) {
     return;
   }
   let held = tile_of(e, service);
-  if (held.is_null()) {
+  if held.is_null() {
     log.warn("tile: the service has no tile");
     return;
   }
-  if (!android.tell(e, LISTENING, held.ref)) {
+  if !android.tell(e, LISTENING, held.ref) {
     jni.delete_global_ref(e, held);
   }
 }
@@ -235,7 +235,7 @@ pub function destroyed(e: jni.Env, service: usize): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_TILE, false);
   let class = jni.find_class(e, "android/service/quicksettings/TileService");
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return;
   }
   let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
@@ -258,15 +258,15 @@ const PENDING_OPEN: i32 = 256;
 function opened(e: jni.Env, c: bindings.Classes, service: bindings.TileService, action: string): Result[bool, jni.JavaError] {
   let context = service.as_context();
   let manager = c.context.get_package_manager(e, context)?;
-  if (manager.is_null()) {
+  if manager.is_null() {
     return Ok(false);
   }
   let launch = c.package_manager.get_launch_intent_for_package(e, manager, c.context.get_package_name(e, context)?)?;
-  if (launch.is_null()) {
+  if launch.is_null() {
     return Ok(false);
   }
   let intent = c.intent.set_action(e, launch, action)?;
-  if (!c.tile_service.has_start_activity_and_collapse_pending_intent()) {
+  if !c.tile_service.has_start_activity_and_collapse_pending_intent() {
     c.tile_service.start_activity_and_collapse_intent(e, service, intent)?;
     return Ok(true);
   }
@@ -279,7 +279,7 @@ function opened(e: jni.Env, c: bindings.Classes, service: bindings.TileService, 
 // with the action `action`. Call it in the onClick of the service. It is
 // false when Android did not start the activity.
 pub function open(e: jni.Env, service: usize, action: string): bool {
-  if (!begin(e)) {
+  if !begin(e) {
     return false;
   }
   defer end(e);
@@ -287,7 +287,7 @@ pub function open(e: jni.Env, service: usize, action: string): bool {
     return false;
   };
   defer c.release(e);
-  match (opened(e, c, bindings.TileService { ref: service }, action)) {
+  match opened(e, c, bindings.TileService { ref: service }, action) {
     Ok(done) => {
       return done;
     },
@@ -308,7 +308,7 @@ pub function open(e: jni.Env, service: usize, action: string): bool {
 // Makes the tile `t` show `look`. It is false when Android did not get it.
 pub function show(ctx: usize, t: Tile, look: Look): bool {
   let e = android.env(ctx);
-  if (!begin(e)) {
+  if !begin(e) {
     return false;
   }
   defer end(e);
@@ -325,7 +325,7 @@ pub function show(ctx: usize, t: Tile, look: Look): bool {
 
 // A Java string of `text`, or the Java null for "".
 function text_or_null(e: jni.Env, text: string): Result[jni.Object, jni.JavaError] {
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return Ok(jni.Object { ref: 0 as usize });
   }
   return Ok(jni.Object { ref: jni.checked_string(e, text)?.ref });
@@ -335,7 +335,7 @@ function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[(
   let tile = bindings.Tile { ref: t.held.ref };
   c.set_state(e, tile, state_code(look.state))?;
   c.set_label(e, tile, text_or_null(e, look.label)?)?;
-  if (c.has_set_subtitle()) {
+  if c.has_set_subtitle() {
     c.set_subtitle(e, tile, text_or_null(e, look.subtitle)?)?;
   }
   return c.update_tile(e, tile);

@@ -103,7 +103,7 @@ function options(): gnu.Opt[] {
 
 // The arguments of diff for each option of sdiff that diff takes.
 function diff_option(m: gnu.OptMatch): string[] {
-  return match (m.id) {
+  return match m.id {
     OPT_EXPAND_TABS => ["-t"],
     OPT_ALL_SPACE => ["-w"],
     OPT_BLANK_LINES => ["-B"],
@@ -131,17 +131,17 @@ function parse(argv: string[]): (Cfg, string[]) {
   let none: string[] = [];
   let cfg = Cfg { diff_args: none, program: none, output: none, suppress: false };
   let g = gnu.getopt_new(argv, options(), "sdiff", help_text(), EXIT_TROUBLE).in_package("diffutils");
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
     let Some(m) = r.0 else {
       break;
     };
-    if (m.id == OPT_DIFF_PROGRAM) {
+    if m.id == OPT_DIFF_PROGRAM {
       cfg = Cfg { ...cfg, program: [m.value] };
-    } else if (m.id == OPT_OUTPUT) {
+    } else if m.id == OPT_OUTPUT {
       cfg = Cfg { ...cfg, output: [m.value] };
-    } else if (m.id == OPT_SUPPRESS_COMMON) {
+    } else if m.id == OPT_SUPPRESS_COMMON {
       cfg = Cfg { ...cfg, suppress: true };
     } else {
       for a in diff_option(m) {
@@ -150,17 +150,17 @@ function parse(argv: string[]): (Cfg, string[]) {
     }
   }
   let ops = g.operands();
-  if (ops.len() < 2) {
+  if ops.len() < 2 {
     diff.missing_operand(argv, ops);
   }
-  if (ops.len() > 2) {
+  if ops.len() > 2 {
     usage_error("extra operand '" + ops[2] + "'");
   }
   return (cfg, ops);
 }
 
 function program(cfg: Cfg): string {
-  if (cfg.program.len() > 0) {
+  if cfg.program.len() > 0 {
     return cfg.program[0];
   }
   return "diff";
@@ -181,15 +181,15 @@ function diff_argv(cfg: Cfg, tail: string[]): string[] {
 // place; this port runs its own diff unless --diff-program names another.
 function side_by_side(cfg: Cfg, ops: string[]): i32 {
   let tail: string[] = [];
-  if (cfg.suppress) {
+  if cfg.suppress {
     tail = tail.append("--suppress-common-lines");
   }
   let argv = diff_argv(cfg, tail.append("-y").append("--").append(ops[0]).append(ops[1]));
-  if (cfg.program.len() == 0) {
+  if cfg.program.len() == 0 {
     process.set_arguments(argv);
     return diff.run_diff(argv);
   }
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     gnu.error(program(cfg) + ": " + errno.text(38));
     return EXIT_TROUBLE;
   } else {
@@ -223,7 +223,7 @@ function refill_lines(m: Merge, f: Lines): bool {
   let Some(r) = f.source else {
     return false;
   };
-  match (io.read_up_to(r, 65536)) {
+  match io.read_up_to(r, 65536) {
     Ok(bytes) => {
       f.eof.set(bytes.len() < 65536);
       f.pos.set(0);
@@ -243,30 +243,30 @@ enum LineOutput { SkipLines, PrintLines, WriteLines(Cell[gnu.Stdio]) }
 // multiple 64 KiB buffers, each of which is written before refilling.
 function take_lines(m: Merge, f: Lines, n: i64, output: LineOutput): () {
   let left = n;
-  while (left > 0) {
+  while left > 0 {
     let bytes = f.bytes.get();
     let start = f.pos.get();
-    if (start == bytes.len()) {
-      if (f.eof.get() || !refill_lines(m, f)) {
+    if start == bytes.len() {
+      if f.eof.get() || !refill_lines(m, f) {
         return;
       }
       continue;
     }
     let end = start;
-    while (left > 0 && end < bytes.len()) {
+    while left > 0 && end < bytes.len() {
       let nl = __memchr_bytes(bytes, 10, end);
-      if (nl < 0) {
+      if nl < 0 {
         end = bytes.len();
         break;
       }
       end = nl + 1;
       left -= 1;
     }
-    match (output) {
+    match output {
       SkipLines => {},
       PrintLines => {
         buf_push_bytes_range(m.out, bytes, start, end);
-        if (buf_len(m.out) >= 65536) {
+        if buf_len(m.out) >= 65536 {
           flush_out(m);
         }
       },
@@ -279,7 +279,7 @@ function take_lines(m: Merge, f: Lines, n: i64, output: LineOutput): () {
 }
 
 function flush_out(m: Merge): () {
-  if (buf_len(m.out) == 0) {
+  if buf_len(m.out) == 0 {
     return;
   }
   let bytes = buf_take_bytes(m.out);
@@ -289,8 +289,8 @@ function flush_out(m: Merge): () {
 }
 
 function remove_tmp(m: Merge): () {
-  if (m.tmp.get().len() > 0) {
-    match (remove_file(m.tmp.get())) {
+  if m.tmp.get().len() > 0 {
+    match remove_file(m.tmp.get()) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -299,7 +299,7 @@ function remove_tmp(m: Merge): () {
 }
 
 function cancel_child(pid: i32): () {
-  if (pid > 0) {
+  if pid > 0 {
     let _ = signal.send(pid, signal.SIGPIPE);
   }
 }
@@ -313,7 +313,7 @@ function die(m: Merge, msg: string): () {
 
 // Stop the child and exit. The output file is closed or not in use.
 function quit(child: i32, msg: string): () {
-  if (target_os() != "wasi") {
+  if target_os() != "wasi" {
     cancel_child(child);
   }
   gnu.error(msg);
@@ -322,15 +322,15 @@ function quit(child: i32, msg: string): () {
 
 // Refill the command input when its current chunk is exhausted.
 function command_input(m: Merge): bool {
-  if (m.at.get() < m.input.get().len()) {
+  if m.at.get() < m.input.get().len() {
     return true;
   }
-  if (m.eof.get()) {
+  if m.eof.get() {
     return false;
   }
-  match (stdin().read_chunk_bytes(4096)) {
+  match stdin().read_chunk_bytes(4096) {
     Ok(chunk) => {
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         m.eof.set(true);
         return false;
       }
@@ -346,13 +346,13 @@ function command_input(m: Merge): bool {
 }
 
 function skip_white(m: Merge): i32 {
-  while (command_input(m)) {
+  while command_input(m) {
     let bytes = m.input.get();
     let at = m.at.get();
-    while (at < bytes.len()) {
+    while at < bytes.len() {
       let c = bytes[at];
       at += 1;
-      if (c == 10 || c != 32 && (c < 9 || c > 13)) {
+      if c == 10 || c != 32 && (c < 9 || c > 13) {
         m.at.set(at);
         return c as i32;
       }
@@ -363,10 +363,10 @@ function skip_white(m: Merge): i32 {
 }
 
 function flush_line(m: Merge): () {
-  while (command_input(m)) {
+  while command_input(m) {
     let bytes = m.input.get();
     let nl = __memchr_bytes(bytes, 10, m.at.get());
-    if (nl >= 0) {
+    if nl >= 0 {
       m.at.set(nl + 1);
       return;
     }
@@ -391,32 +391,32 @@ function give_help(m: Merge): () {
 
 // One command of the user: its letter, and the letter after 'e'.
 function read_command(m: Merge): (i32, i32) {
-  while (true) {
+  while true {
     buf_push_byte(m.out, 37);
     flush_out(m);
     let c0 = skip_white(m);
-    if (c0 == 49 || c0 == 50 || c0 == 108 || c0 == 114 || c0 == 115 || c0 == 118 || c0 == 113) {
-      if (skip_white(m) == 10) {
+    if c0 == 49 || c0 == 50 || c0 == 108 || c0 == 114 || c0 == 115 || c0 == 118 || c0 == 113 {
+      if skip_white(m) == 10 {
         return (c0, 0);
       }
       give_help(m);
       flush_line(m);
-    } else if (c0 == 101) {
+    } else if c0 == 101 {
       let c1 = skip_white(m);
-      if (c1 == 10) {
+      if c1 == 10 {
         return (c0, c1);
       }
-      if (c1 == 49 || c1 == 50 || c1 == 98 || c1 == 100 || c1 == 108 || c1 == 114) {
-        if (skip_white(m) == 10) {
+      if c1 == 49 || c1 == 50 || c1 == 98 || c1 == 100 || c1 == 108 || c1 == 114 {
+        if skip_white(m) == 10 {
           return (c0, c1);
         }
       }
       give_help(m);
       flush_line(m);
-    } else if (c0 < 0) {
+    } else if c0 < 0 {
       return (113, 0);
     } else {
-      if (c0 != 10) {
+      if c0 != 10 {
         flush_line(m);
       }
       give_help(m);
@@ -432,24 +432,24 @@ struct Change { left: Lines, lname: string, lline: i64, llen: i64, right: Lines,
 // edit: the commands of the user for one block of changes. It gives false
 // when the user quits.
 function edit(m: Merge, c: Change): bool {
-  while (true) {
+  while true {
     let cmd = read_command(m);
     let c0 = cmd.0;
-    if (c0 == 49 || c0 == 108) {
+    if c0 == 49 || c0 == 108 {
       take_lines(m, c.left, c.llen, WriteLines(m.merged));
       take_lines(m, c.right, c.rlen, SkipLines);
       return true;
     }
-    if (c0 == 50 || c0 == 114) {
+    if c0 == 50 || c0 == 114 {
       take_lines(m, c.right, c.rlen, WriteLines(m.merged));
       take_lines(m, c.left, c.llen, SkipLines);
       return true;
     }
-    if (c0 == 115) {
+    if c0 == 115 {
       m.quiet.set(true);
-    } else if (c0 == 118) {
+    } else if c0 == 118 {
       m.quiet.set(false);
-    } else if (c0 == 113) {
+    } else if c0 == 113 {
       return false;
     } else {
       edit_with_editor(m, c, cmd.1);
@@ -460,7 +460,7 @@ function edit(m: Merge, c: Change): bool {
 }
 
 function range_header(mark: string, name: string, line: i64, n: i64): string {
-  if (n == 1) {
+  if n == 1 {
     return mark + " " + name + " " + line.to_string() + "\n";
   }
   return mark + " " + name + " " + line.to_string() + "," + (line + n - 1).to_string() + "\n";
@@ -479,18 +479,18 @@ function write_range(m: Merge, stream: Cell[gnu.Stdio], bytes: u8[], start: i32,
 function edit_with_editor(m: Merge, c: Change, how: i32): () {
   let (name, w) = temp_file(m);
   let stream = cell_new(gnu.stdio_for(w));
-  if (how == 100 && c.llen > 0) {
+  if how == 100 && c.llen > 0 {
     stream.set(stream.get().fwrite(range_header("---", c.lname, c.lline, c.llen)));
   }
-  if (how == 100 || how == 49 || how == 98 || how == 108) {
+  if how == 100 || how == 49 || how == 98 || how == 108 {
     take_lines(m, c.left, c.llen, WriteLines(stream));
   } else {
     take_lines(m, c.left, c.llen, SkipLines);
   }
-  if (how == 100 && c.rlen > 0) {
+  if how == 100 && c.rlen > 0 {
     stream.set(stream.get().fwrite(range_header("+++", c.rname, c.rline, c.rlen)));
   }
-  if (how == 100 || how == 50 || how == 98 || how == 114) {
+  if how == 100 || how == 50 || how == 98 || how == 114 {
     take_lines(m, c.right, c.rlen, WriteLines(stream));
   } else {
     take_lines(m, c.right, c.rlen, SkipLines);
@@ -504,17 +504,17 @@ function edit_with_editor(m: Merge, c: Change, how: i32): () {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
   run_editor(m, name);
-  let edited = match (open_reader(name)) {
+  let edited = match open_reader(name) {
     Ok(r) => r,
     Err(e) => {
       die(m, name + ": " + gnu.io_error_text(e));
       return;
     },
   };
-  while (true) {
-    match (edited.read_chunk_bytes(65536)) {
+  while true {
+    match edited.read_chunk_bytes(65536) {
       Ok(bytes) => {
-        if (bytes.len() == 0) {
+        if bytes.len() == 0 {
           break;
         }
         write_range(m, m.merged, bytes, 0, bytes.len());
@@ -531,9 +531,9 @@ function edit_with_editor(m: Merge, c: Change, how: i32): () {
 
 // The temporary file of the editor: made once, in TMPDIR or /tmp.
 function temp_file(m: Merge): (string, Writer) {
-  if (m.tmp.get().len() > 0) {
+  if m.tmp.get().len() > 0 {
     let name = m.tmp.get();
-    match (open_writer(name)) {
+    match open_writer(name) {
       Ok(w) => {
         return (name, w);
       },
@@ -542,11 +542,11 @@ function temp_file(m: Merge): (string, Writer) {
       }
     }
   }
-  let dir = match (env("TMPDIR")) {
+  let dir = match env("TMPDIR") {
     Some(d) => d,
     None => "/tmp",
   };
-  if (dir.len() == 0) {
+  if dir.len() == 0 {
     dir = "/tmp";
   }
   let letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -558,13 +558,13 @@ function temp_file(m: Merge): (string, Writer) {
     }
     let name = buf_take(h);
     buf_free(h);
-    match (open_exclusive(name)) {
+    match open_exclusive(name) {
       Ok(w) => {
         m.tmp.set(name);
         return (name, w);
       },
       Err(e) => {
-        match (e) {
+        match e {
           AlreadyExists(_) => {},
           _ => {
             die(m, "mkstemp: " + gnu.io_error_text(e));
@@ -578,12 +578,12 @@ function temp_file(m: Merge): (string, Writer) {
 }
 
 function run_editor(m: Merge, name: string): () {
-  let editor = match (env("EDITOR")) {
+  let editor = match env("EDITOR") {
     Some(e) => e,
     None => "ed",
   };
   flush_out(m);
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     die(m, "subsidiary program '" + editor + "' could not be invoked");
   } else {
     spawn_editor(m, editor, name);
@@ -592,11 +592,11 @@ function run_editor(m: Merge, name: string): () {
 
 function spawn_editor(m: Merge, editor: string, name: string): () {
   let pid = process.fork();
-  if (pid == 0) {
+  if pid == 0 {
     let rc = gnu.exec_command(editor, [editor, name], environ());
-    exit(if (rc == 2) { 127 } else { 126 });
+    exit(if rc == 2 { 127 } else { 126 });
   }
-  if (pid < 0) {
+  if pid < 0 {
     die(m, "fork: " + errno.text(-pid));
   }
   check_child(m, editor, process.wait_status(pid), 0);
@@ -606,7 +606,7 @@ function spawn_editor(m: Merge, editor: string, name: string): () {
 // of `max_ok` or less.
 function check_child(m: Merge, prog: string, st: i32, max_ok: i32): () {
   let trouble = child_trouble(prog, st, max_ok);
-  if (trouble.len() > 0) {
+  if trouble.len() > 0 {
     die(m, trouble);
   }
 }
@@ -614,17 +614,17 @@ function check_child(m: Merge, prog: string, st: i32, max_ok: i32): () {
 // The message for a wait status that check_child refuses, or "".
 function child_trouble(prog: string, st: i32, max_ok: i32): string {
   let code = st >> 8 & 255;
-  if ((st & 127) == 0 && code <= max_ok) {
+  if (st & 127) == 0 && code <= max_ok {
     return "";
   }
   let what = "subsidiary program '" + prog + "' ";
-  if ((st & 127) != 0) {
+  if (st & 127) != 0 {
     return what + "failed";
   }
-  if (code == 126) {
+  if code == 126 {
     return what + "could not be invoked";
   }
-  if (code == 127) {
+  if code == 127 {
     return what + "not found";
   }
   return what + "failed (exit status " + code.to_string() + ")";
@@ -636,8 +636,8 @@ struct Commands { lines: Lines, pid: i32, status: i32 }
 // GNU sdiff runs diff as a child; this port runs its own diff in a child
 // process when it can, so an error of diff ends the child alone.
 function merge_commands(cfg: Cfg, argv: string[]): Commands {
-  if (target_os() == "wasi") {
-    if (cfg.program.len() > 0) {
+  if target_os() == "wasi" {
+    if cfg.program.len() > 0 {
       gnu.error("subsidiary program '" + program(cfg) + "' could not be invoked");
       exit(EXIT_TROUBLE);
     }
@@ -649,7 +649,7 @@ function merge_commands(cfg: Cfg, argv: string[]): Commands {
 }
 
 function forked_commands(cfg: Cfg, argv: string[]): Commands {
-  let p = match (process.new_pipe()) {
+  let p = match process.new_pipe() {
     Ok(p) => p,
     Err(e) => {
       gnu.error("pipe: " + gnu.io_error_text(e));
@@ -658,19 +658,19 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
     },
   };
   let pid = process.fork();
-  if (pid == 0) {
+  if pid == 0 {
     let _ = signal.default(signal.SIGPIPE);
     p.r.close();
     p.w.dup_onto(1);
     p.w.close();
-    if (cfg.program.len() == 0) {
+    if cfg.program.len() == 0 {
       process.set_arguments(argv);
       exit(diff.run_diff(argv));
     }
     let rc = gnu.exec_command(program(cfg), argv, environ());
-    exit(if (rc == 2) { 127 } else { 126 });
+    exit(if rc == 2 { 127 } else { 126 });
   }
-  if (pid < 0) {
+  if pid < 0 {
     gnu.error("fork: " + errno.text(-pid));
     exit(EXIT_TROUBLE);
   }
@@ -679,7 +679,7 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
 }
 
 function finish_commands(own c: Commands): i32 {
-  if (target_os() != "wasi") {
+  if target_os() != "wasi" {
     let pid = c.pid;
     let lines = c.lines;
     if let Some(reader) = lines.source {
@@ -694,28 +694,28 @@ function finish_commands(own c: Commands): i32 {
 function command_num(s: u8[], at: i32, end: i32): (i64, i32) {
   let i = at;
   let neg = false;
-  while (i < end && (s[i] == b' ' || s[i] >= 9 as u8 && s[i] <= 13 as u8)) {
+  while i < end && (s[i] == b' ' || s[i] >= 9 as u8 && s[i] <= 13 as u8) {
     i += 1;
   }
-  if (i < end && (s[i] == b'+' || s[i] == b'-')) {
+  if i < end && (s[i] == b'+' || s[i] == b'-') {
     neg = s[i] == b'-';
     i += 1;
   }
   let start = i;
   let v = 0i64;
-  while (i < end && s[i] >= b'0' && s[i] <= b'9') {
+  while i < end && s[i] >= b'0' && s[i] <= b'9' {
     let digit = (s[i] - b'0') as i64;
-    if (v > (9223372036854775807i64 - digit) / 10i64) {
+    if v > (9223372036854775807i64 - digit) / 10i64 {
       return (0i64, -1);
     }
     v = v * 10i64 + digit;
     i += 1;
   }
-  if (i == start) {
+  if i == start {
     // GNU strtoimax leaves the end pointer at the input when no digits match.
     return (0, at);
   }
-  if (neg && v != 0) {
+  if neg && v != 0 {
     return (0, -1);
   }
   return (v, i);
@@ -732,25 +732,25 @@ function bad_command(m: Merge, bytes: u8[], start: i32, end: i32): () {
 function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right: Lines, rname: string): bool {
   let lline = 1i64;
   let rline = 1i64;
-  while (true) {
+  while true {
     let cmds = diff_lines.bytes.get();
     let start = diff_lines.pos.get();
-    if (start == cmds.len()) {
-      if (diff_lines.eof.get() || !refill_lines(m, diff_lines)) {
+    if start == cmds.len() {
+      if diff_lines.eof.get() || !refill_lines(m, diff_lines) {
         return true;
       }
       continue;
     }
     let nl = __memchr_bytes(cmds, 10, start);
-    if (nl < 0) {
+    if nl < 0 {
       // Only a header crossing a refill needs a copy.
       let tail = cmds.len() - start;
-      if (tail >= COMMAND_MAX || diff_lines.eof.get() || !refill_lines(m, diff_lines)) {
+      if tail >= COMMAND_MAX || diff_lines.eof.get() || !refill_lines(m, diff_lines) {
         return false;
       }
       let next = diff_lines.bytes.get();
       let stop = __memchr_bytes(next, 10, 0);
-      if (stop < 0 || stop >= COMMAND_MAX - tail) {
+      if stop < 0 || stop >= COMMAND_MAX - tail {
         return false;
       }
       let joined = __alloc_u8(tail + stop);
@@ -760,45 +760,45 @@ function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right
       nl = cmds.len();
       diff_lines.pos.set(stop + 1);
     } else {
-      if (nl - start >= COMMAND_MAX) {
+      if nl - start >= COMMAND_MAX {
         return false;
       }
       diff_lines.pos.set(nl + 1);
     }
     // GNU consumes the whole header line but interprets it as a C string.
     let end = start;
-    while (end < nl && cmds[end] != 0) {
+    while end < nl && cmds[end] != 0 {
       end += 1;
     }
-    if (start < end && cmds[start] == b' ') {
+    if start < end && cmds[start] == b' ' {
       buf_push_bytes_range(m.out, cmds, start + 1, end);
       buf_push_byte(m.out, 10);
-      if (buf_len(m.out) >= 65536) {
+      if buf_len(m.out) >= 65536 {
         flush_out(m);
       }
       continue;
     }
     let a = command_num(cmds, start + 1, end);
-    if (a.1 < 0 || a.1 >= end || cmds[a.1] != b',') {
+    if a.1 < 0 || a.1 >= end || cmds[a.1] != b',' {
       bad_command(m, cmds, start, end);
     }
     let b = command_num(cmds, a.1 + 1, end);
-    if (b.1 != end) {
+    if b.1 != end {
       bad_command(m, cmds, start, end);
     }
-    let lmax = if (a.0 > b.0) { a.0 } else { b.0 };
-    if (cmds[start] == b'i') {
-      if (m.quiet.get()) {
+    let lmax = if a.0 > b.0 { a.0 } else { b.0 };
+    if cmds[start] == b'i' {
+      if m.quiet.get() {
         take_lines(m, diff_lines, lmax, SkipLines);
       } else {
         take_lines(m, diff_lines, lmax, PrintLines);
       }
       take_lines(m, left, a.0, WriteLines(m.merged));
       take_lines(m, right, b.0, SkipLines);
-    } else if (cmds[start] == b'c') {
+    } else if cmds[start] == b'c' {
       take_lines(m, diff_lines, lmax, PrintLines);
       let c = Change { left: left, lname: lname, lline: lline, llen: a.0, right: right, rname: rname, rline: rline, rlen: b.0 };
-      if (!edit(m, c)) {
+      if !edit(m, c) {
         return false;
       }
     } else {
@@ -806,7 +806,7 @@ function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right
     }
     lline += a.0;
     rline += b.0;
-    if (buf_len(m.out) >= 65536) {
+    if buf_len(m.out) >= 65536 {
       flush_out(m);
     }
   }
@@ -814,7 +814,7 @@ function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right
 }
 
 function is_dir_name(name: string): bool {
-  return match (stat(name)) {
+  return match stat(name) {
     Ok(st) => (st.mode & 61440 as u32) == 16384 as u32,
     Err(_) => false,
   };
@@ -823,22 +823,22 @@ function is_dir_name(name: string): bool {
 // expand_name: a directory operand stands for the file in it with the base
 // name of the other operand.
 function expand_name(name: string, dir: bool, other: string): string {
-  if (name == "-") {
+  if name == "-" {
     gnu.error("cannot interactively merge standard input");
     exit(EXIT_TROUBLE);
   }
-  if (!dir) {
+  if !dir {
     return name;
   }
   let base = gnu.base_name(other);
-  if (name.ends_with("/")) {
+  if name.ends_with("/") {
     return name + base;
   }
   return name + "/" + base;
 }
 
 function open_input(name: string): Reader {
-  return match (open_reader(name)) {
+  return match open_reader(name) {
     Ok(r) => r,
     Err(e) => {
       gnu.error(name + ": " + gnu.io_error_text(e));
@@ -851,7 +851,7 @@ function open_input(name: string): Reader {
 function merge(cfg: Cfg, ops: string[]): i32 {
   let leftdir = is_dir_name(ops[0]);
   let rightdir = is_dir_name(ops[1]);
-  if (leftdir && rightdir) {
+  if leftdir && rightdir {
     gnu.error("both files to be compared are directories");
     return EXIT_TROUBLE;
   }
@@ -861,7 +861,7 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   let rname = expand_name(ops[1], rightdir, ops[0]);
   let rfile = open_input(rname);
   let right = lines_from(rfile);
-  let w = match (open_writer(cfg.output[0])) {
+  let w = match open_writer(cfg.output[0]) {
     Ok(w) => w,
     Err(e) => {
       gnu.error(cfg.output[0] + ": " + gnu.io_error_text(e));
@@ -886,11 +886,11 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   lfile.close();
   rfile.close();
   let status = finish_commands(r);
-  if (!ok) {
+  if !ok {
     return EXIT_TROUBLE;
   }
   let trouble = child_trouble(program(cfg), status, 1);
-  if (trouble.len() > 0) {
+  if trouble.len() > 0 {
     gnu.error(trouble);
     return EXIT_TROUBLE;
   }
@@ -902,7 +902,7 @@ function main(): i32 {
   let parsed = parse(args());
   let cfg = parsed.0;
   let ops = parsed.1;
-  if (cfg.output.len() == 0) {
+  if cfg.output.len() == 0 {
     return side_by_side(cfg, ops);
   }
   return merge(cfg, ops);

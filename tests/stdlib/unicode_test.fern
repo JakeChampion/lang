@@ -38,56 +38,56 @@ function test_char_level(): test.TestOutcome {
 }
 
 function test_sharp_s_expands(): test.TestOutcome {
-  if ("straße".to_upper() != "STRASSE") {
+  if "straße".to_upper() != "STRASSE" {
     return test.fail("straße -> STRASSE");
   }
-  if ((223 as char).to_upper() as i32 != 223) {
+  if (223 as char).to_upper() as i32 != 223 {
     return test.fail("to_upper_char leaves ß alone");
   }
   return test.pass();
 }
 
 function test_eq_ignore_case(): test.TestOutcome {
-  if (!"Café".eq_ignore_case("cafÉ")) {
+  if !"Café".eq_ignore_case("cafÉ") {
     return test.fail("Café ~ cafÉ");
   }
-  if (!"ПРИВЕТ".eq_ignore_case("привет")) {
+  if !"ПРИВЕТ".eq_ignore_case("привет") {
     return test.fail("cyrillic fold");
   }
-  if ("abc".eq_ignore_case("abd")) {
+  if "abc".eq_ignore_case("abd") {
     return test.fail("abc != abd");
   }
-  if ("ab".eq_ignore_case("abc")) {
+  if "ab".eq_ignore_case("abc") {
     return test.fail("length differs");
   }
-  if ("abc".eq_ignore_case("ab")) {
+  if "abc".eq_ignore_case("ab") {
     return test.fail("length differs, reversed");
   }
-  if (!"K".eq_ignore_case("k")) {
+  if !"K".eq_ignore_case("k") {
     return test.fail("kelvin sign ~ k");
   }
-  if ("K".eq_ignore_case("kk")) {
+  if "K".eq_ignore_case("kk") {
     return test.fail("kelvin sign != kk");
   }
-  if (!"ß".eq_ignore_case("ss")) {
+  if !"ß".eq_ignore_case("ss") {
     return test.fail("ß ~ ss");
   }
-  if (!"STRASSE".eq_ignore_case("straße")) {
+  if !"STRASSE".eq_ignore_case("straße") {
     return test.fail("STRASSE ~ straße");
   }
-  if (!"ſ".eq_ignore_case("s")) {
+  if !"ſ".eq_ignore_case("s") {
     return test.fail("long s ~ s");
   }
-  if ("ß".eq_ignore_case("s")) {
+  if "ß".eq_ignore_case("s") {
     return test.fail("ß != s");
   }
-  if ("ß".case_fold() != "ss") {
+  if "ß".case_fold() != "ss" {
     return test.fail("case_fold ß");
   }
-  if ("HELLO".case_fold() != "hello") {
+  if "HELLO".case_fold() != "hello" {
     return test.fail("case_fold ascii");
   }
-  if ("İ".case_fold() != "i̇") {
+  if "İ".case_fold() != "i̇" {
     return test.fail("case_fold İ");
   }
   return test.pass();
@@ -95,11 +95,11 @@ function test_eq_ignore_case(): test.TestOutcome {
 
 function test_roundtrip(): test.TestOutcome {
   let s = "Gross-Ελλάδα";
-  if (s.to_upper().to_lower() != s.to_lower()) {
+  if s.to_upper().to_lower() != s.to_lower() {
     return test.fail("simple-mapping roundtrip");
   }
   let e = "Groß";
-  if (e.to_upper().to_lower() == e.to_lower()) {
+  if e.to_upper().to_lower() == e.to_lower() {
     return test.fail("expansion should break the roundtrip");
   }
   return test.pass();
@@ -149,7 +149,7 @@ function test_composition(): test.TestOutcome {
 // The lookups that use a page index, at the first and the last code point
 // of a page, at the last row of a table, and above the pages of the index.
 function test_page_edges(): test.TestOutcome {
-  let marks = [0x2FF, 0x300, 0x36F, 0x370, 0x37F, 0x380, 0xE00FF, 0xE0100, 0xE01EF, 0xE01F0, 0x10FFFF].map((c: i32): string => if ((c as char).is_mark()) { "1" } else { "0" });
+  let marks = [0x2FF, 0x300, 0x36F, 0x370, 0x37F, 0x380, 0xE00FF, 0xE0100, 0xE01EF, 0xE01F0, 0x10FFFF].map((c: i32): string => if (c as char).is_mark() { "1" } else { "0" });
   let classes = [0x300, 0x37F, 0x1E94A, 0x1E94B, 0x2F800, 0x10FFFF].map((c: i32): string => unicode.combining_class(c as char).to_string());
   let show = (c: i32): string => unicode.decomposition(c as char).map((d: char): string => (d as i32).to_string()).join(" ");
   let step = (c: i32): string => unicode.decomposition_step(c as char).map((d: char): string => (d as i32).to_string()).join(" ");
@@ -189,12 +189,12 @@ function test_script_agrees_with_ranges(): test.TestOutcome {
     };
     ranges += rs.len() / 2;
     for k in 0..rs.len() {
-      if (unicode.script(rs[k] as char) != code) {
+      if unicode.script(rs[k] as char) != code {
         wrong += code + ":" + rs[k].to_string() + " ";
       }
     }
   }
-  return if (ranges > 300) { test.assert_eq(wrong, "") } else { test.fail("too few ranges: " + ranges.to_string()) };
+  return if ranges > 300 { test.assert_eq(wrong, "") } else { test.fail("too few ranges: " + ranges.to_string()) };
 }
 
 function script_report(s: string): string {
@@ -282,7 +282,7 @@ function test_east_asian_width_ranges(): test.TestOutcome {
       let hi = rs[r * 2 + 1];
       let inside = unicode.east_asian_width(lo as char) == w && unicode.east_asian_width(hi as char) == w;
       let outside = unicode.east_asian_width((lo - 1) as char) != w && unicode.east_asian_width((hi + 1) as char) != w;
-      if (lo <= last || hi < lo || !inside || !outside) {
+      if lo <= last || hi < lo || !inside || !outside {
         return test.fail(f"the width {w} has the bad range {lo} to {hi}");
       }
       last = hi;
@@ -299,14 +299,14 @@ function test_is_digit(): test.TestOutcome {
 }
 
 function test_is_alnum_whitespace(): test.TestOutcome {
-  if (!(97 as char).is_alphanumeric() || !(48 as char).is_alphanumeric()) {
+  if !(97 as char).is_alphanumeric() || !(48 as char).is_alphanumeric() {
     return test.fail("alnum");
   }
-  if ((32 as char).is_alphanumeric()) {
+  if (32 as char).is_alphanumeric() {
     return test.fail("space is not alnum");
   }
-  if (!(32 as char).is_whitespace() || !(9 as char).is_whitespace()
-    || !(0xA0 as char).is_whitespace()) {
+  if !(32 as char).is_whitespace() || !(9 as char).is_whitespace()
+    || !(0xA0 as char).is_whitespace() {
     return test.fail("whitespace");
   }
   return test.assert_false((97 as char).is_whitespace());
@@ -319,54 +319,54 @@ function test_is_upper_lower(): test.TestOutcome {
 }
 
 function test_ascii_fast_path_agrees(): test.TestOutcome {
-  if ("abcXYZ 123!".to_upper() != "ABCXYZ 123!") {
+  if "abcXYZ 123!".to_upper() != "ABCXYZ 123!" {
     return test.fail("ascii fast path");
   }
-  if ("abcXYZ 123!é".to_upper() != "ABCXYZ 123!É") {
+  if "abcXYZ 123!é".to_upper() != "ABCXYZ 123!É" {
     return test.fail("decode path prefix");
   }
-  if ("ABCxyz 123!".to_lower() != "abcxyz 123!") {
+  if "ABCxyz 123!".to_lower() != "abcxyz 123!" {
     return test.fail("ascii fast path lower");
   }
-  if ("ABCxyz 123!É".to_lower() != "abcxyz 123!é") {
+  if "ABCxyz 123!É".to_lower() != "abcxyz 123!é" {
     return test.fail("decode path prefix lower");
   }
-  if ((127 as char).to_upper() as i32 != 127) {
+  if (127 as char).to_upper() as i32 != 127 {
     return test.fail("U+007F unchanged");
   }
-  if ((0xB5 as char).to_upper() as i32 != 0x39C) {
+  if (0xB5 as char).to_upper() as i32 != 0x39C {
     return test.fail("µ -> Μ across the boundary");
   }
   return test.pass();
 }
 
 function test_alternating_run(): test.TestOutcome {
-  if ((0x100 as char).to_lower() as i32 != 0x101) {
+  if (0x100 as char).to_lower() as i32 != 0x101 {
     return test.fail("Ā -> ā");
   }
-  if ((0x101 as char).to_upper() as i32 != 0x100) {
+  if (0x101 as char).to_upper() as i32 != 0x100 {
     return test.fail("ā -> Ā");
   }
-  if ((0x100 as char).to_upper() as i32 != 0x100) {
+  if (0x100 as char).to_upper() as i32 != 0x100 {
     return test.fail("Ā is already upper");
   }
-  if ((0x101 as char).to_lower() as i32 != 0x101) {
+  if (0x101 as char).to_lower() as i32 != 0x101 {
     return test.fail("ā is already lower");
   }
-  if ((0x12F as char).to_upper() as i32 != 0x12E) {
+  if (0x12F as char).to_upper() as i32 != 0x12E {
     return test.fail("į -> Į");
   }
   return test.assert_eq("ăćĕ".to_upper(), "ĂĆĔ");
 }
 
 function test_large_delta_and_non_bmp(): test.TestOutcome {
-  if ((0x250 as char).to_upper() as i32 != 0x2C6F) {
+  if (0x250 as char).to_upper() as i32 != 0x2C6F {
     return test.fail("ɐ -> Ɐ (delta 10783)");
   }
-  if ((0x10400 as char).to_lower() as i32 != 0x10428) {
+  if (0x10400 as char).to_lower() as i32 != 0x10428 {
     return test.fail("Deseret upper -> lower");
   }
-  if ((0x10428 as char).to_upper() as i32 != 0x10400) {
+  if (0x10428 as char).to_upper() as i32 != 0x10400 {
     return test.fail("Deseret lower -> upper");
   }
   return test.assert_eq("𐐨𐐩".to_upper(), "𐐀𐐁");

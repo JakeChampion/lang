@@ -13,7 +13,7 @@ function test_set_eq_i32_multiset(): test.TestOutcome {
 }
 
 function test_set_eq_i32_multiset_mismatch(): test.TestOutcome {
-  match (test.assert_set_eq([1, 1, 2], [1, 2, 2])) {
+  match test.assert_set_eq([1, 1, 2], [1, 2, 2]) {
     Fail(_) => {
       return test.pass();
     },
@@ -29,9 +29,9 @@ function test_set_eq_strings(): test.TestOutcome {
 }
 
 function test_set_eq_length_mismatch(): test.TestOutcome {
-  match (test.assert_set_eq([1, 2], [1, 2, 3])) {
+  match test.assert_set_eq([1, 2], [1, 2, 3]) {
     Fail(msg) => {
-      if (!msg.contains("length differs")) {
+      if !msg.contains("length differs") {
         return test.fail("missing `length differs` in: " + msg);
       }
       return test.pass();
@@ -48,9 +48,9 @@ function test_subset_i32_pass(): test.TestOutcome {
 }
 
 function test_subset_i32_requires_multiplicity(): test.TestOutcome {
-  match (test.assert_subset([1, 2, 3], [1, 1])) {
+  match test.assert_subset([1, 2, 3], [1, 1]) {
     Fail(msg) => {
-      if (!msg.contains("not in superset")) {
+      if !msg.contains("not in superset") {
         return test.fail("missing reason in: " + msg);
       }
       return test.pass();

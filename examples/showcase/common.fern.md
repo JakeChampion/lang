@@ -47,11 +47,11 @@ pub function path(req: HttpRequest): string {
 
 pub function query(req: HttpRequest, name: string, fallback: string): string {
   let parts = req.path.splitn("?", 2);
-  if (parts.len() < 2) {
+  if parts.len() < 2 {
     return fallback;
   }
   if let Some(values) = url.query_parse(parts[1]).get(name) {
-    if (values.len() > 0) {
+    if values.len() > 0 {
       return values[0];
     }
   }
@@ -60,7 +60,7 @@ pub function query(req: HttpRequest, name: string, fallback: string): string {
 
 pub function integer(req: HttpRequest, name: string, fallback: i32, low: i32, high: i32): Result[i32, http.HttpError] {
   let value = query(req, name, fallback.to_string()).parse[i64]().map_err((e: number_parse.ParseNumberError): http.HttpError => http.fail(400, "invalid " + name))?;
-  if (value < low as i64 || value > high as i64) {
+  if value < low as i64 || value > high as i64 {
     return Err(http.fail(400, name + " is outside its range"));
   }
   return Ok(value as i32);
@@ -80,11 +80,11 @@ pub function token(): string {
 }
 
 pub function room_name(value: string): bool {
-  if (value.len() < 1 || value.len() > 32) {
+  if value.len() < 1 || value.len() > 32 {
     return false;
   }
   for c in value.as_bytes() {
-    if (!(c >= b'a' && c <= b'z' || c >= b'0' && c <= b'9' || c == b'-' || c == b'_')) {
+    if !(c >= b'a' && c <= b'z' || c >= b'0' && c <= b'9' || c == b'-' || c == b'_') {
       return false;
     }
   }

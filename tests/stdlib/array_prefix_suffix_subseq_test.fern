@@ -14,12 +14,12 @@ function test_starts_with_i32_full_array_is_own_prefix(): test.TestOutcome {
 }
 
 function test_starts_with_i32_prefix_too_long(): test.TestOutcome {
-  match (test.assert_array_starts_with([1, 2], [1, 2, 3])) {
+  match test.assert_array_starts_with([1, 2], [1, 2, 3]) {
     Pass => {
       return test.fail("too-long prefix should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("array length 2") || !msg.contains("prefix length 3")) {
+      if !msg.contains("array length 2") || !msg.contains("prefix length 3") {
         return test.fail("expected both lengths in failure: " + msg);
       }
       return test.pass();
@@ -28,12 +28,12 @@ function test_starts_with_i32_prefix_too_long(): test.TestOutcome {
 }
 
 function test_starts_with_i32_mismatch_at_index(): test.TestOutcome {
-  match (test.assert_array_starts_with([1, 99, 3], [1, 2, 3])) {
+  match test.assert_array_starts_with([1, 99, 3], [1, 2, 3]) {
     Pass => {
       return test.fail("mismatch should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("at index 1")) {
+      if !msg.contains("at index 1") {
         return test.fail("expected 'at index 1': " + msg);
       }
       return test.pass();
@@ -58,12 +58,12 @@ function test_ends_with_i32_empty_suffix_vacuous(): test.TestOutcome {
 }
 
 function test_ends_with_i32_suffix_too_long(): test.TestOutcome {
-  match (test.assert_array_ends_with([1, 2], [1, 2, 3])) {
+  match test.assert_array_ends_with([1, 2], [1, 2, 3]) {
     Pass => {
       return test.fail("too-long suffix should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("array length 2") || !msg.contains("suffix length 3")) {
+      if !msg.contains("array length 2") || !msg.contains("suffix length 3") {
         return test.fail("expected both lengths in failure: " + msg);
       }
       return test.pass();
@@ -72,12 +72,12 @@ function test_ends_with_i32_suffix_too_long(): test.TestOutcome {
 }
 
 function test_ends_with_i32_mismatch_reports_arr_index(): test.TestOutcome {
-  match (test.assert_array_ends_with([1, 2, 99, 4, 5], [3, 4, 5])) {
+  match test.assert_array_ends_with([1, 2, 99, 4, 5], [3, 4, 5]) {
     Pass => {
       return test.fail("mismatch should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("at index 2")) {
+      if !msg.contains("at index 2") {
         return test.fail("expected 'at index 2': " + msg);
       }
       return test.pass();
@@ -119,7 +119,7 @@ function test_subseq_i32_empty_vacuous(): test.TestOutcome {
 }
 
 function test_subseq_i32_needle_longer(): test.TestOutcome {
-  match (test.assert_array_contains_subseq([1, 2], [1, 2, 3])) {
+  match test.assert_array_contains_subseq([1, 2], [1, 2, 3]) {
     Pass => {
       return test.fail("over-long needle should fail");
     },
@@ -130,14 +130,14 @@ function test_subseq_i32_needle_longer(): test.TestOutcome {
 }
 
 function test_subseq_i32_order_matters(): test.TestOutcome {
-  match (test.assert_array_contains_subseq(
+  match test.assert_array_contains_subseq(
     [1, 2, 3, 4, 5], [2, 4],
-  )) {
+  ) {
     Pass => {
       return test.fail("non-contiguous should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("length 2") || !msg.contains("length 5")) {
+      if !msg.contains("length 2") || !msg.contains("length 5") {
         return test.fail("expected both lengths in failure: " + msg);
       }
       return test.pass();
@@ -159,10 +159,10 @@ function test_subseq_string_pass(): test.TestOutcome {
 }
 
 function test_subseq_string_missing(): test.TestOutcome {
-  match (test.assert_array_contains_subseq(
+  match test.assert_array_contains_subseq(
     ["GET", "/foo", "HTTP/1.1"],
     ["POST"],
-  )) {
+  ) {
     Pass => {
       return test.fail("missing needle should fail");
     },

@@ -10,7 +10,7 @@ function signal(frames: i32, cc: i32): i32[] {
   for i in 0..frames * cc {
     x = x * 1664525u32 + 1013904223u32;
     let v = (x >> 16) as i32 - 32768;
-    if (i % 7 < 3) {
+    if i % 7 < 3 {
       v = i * 31 % 65536 - 32768;
     }
     samples = samples.append(v);
@@ -46,14 +46,14 @@ function frames(bytes: [u8], clean: [i32], c: Case, flipped: i32): Result[i32, s
   let at = 8;
   let start = 0;
   let decoded = 0;
-  while (start < c.frames) {
+  while start < c.frames {
     let Ok(frame) = qoa.decode_frame_into(bytes, at, buffer, pcm.default_limits()) else {
       return Err("frame at " + at.to_string());
     };
     let changed = flipped >= at && flipped < at + full;
     for i in 0..frame.frames * c.channels {
       let v = frame.samples[i];
-      if (v < -32768 || v > 32767 || !changed && v != clean[start * c.channels + i]) {
+      if v < -32768 || v > 32767 || !changed && v != clean[start * c.channels + i] {
         return Err("sample " + i.to_string() + " of the frame at " + at.to_string());
       }
     }
@@ -77,7 +77,7 @@ function slice_flips(): test.TestOutcome {
       let full = 8 + (16 + 256 * 8) * c.channels;
       let at = 8 + (seed % ((bytes.len() - 8) as u32)) as i32;
       let offset = (at - 8) % full;
-      if (offset < 8) {
+      if offset < 8 {
         continue;
       }
       let changed = bytes.with(at, bytes[at] ^ 1u8 << (seed >> 24 & 7u32) as u8);
@@ -90,7 +90,7 @@ function slice_flips(): test.TestOutcome {
       let first = (at - 8) / full * qoa.FRAME_LEN * c.channels;
       let last = first + qoa.FRAME_LEN * c.channels;
       for i in 0..clean.len() {
-        if ((i < first || i >= last) && whole.samples[i] != clean[i]) {
+        if (i < first || i >= last) && whole.samples[i] != clean[i] {
           return test.fail("whole-file sample " + i.to_string() + " outside the frame with the flipped bit");
         }
       }
@@ -116,11 +116,11 @@ function header_flips(): test.TestOutcome {
           let changed = bytes.with(at + offset, bytes[at + offset] ^ 1u8 << bit as u8);
           let rate = offset >= 1 && offset <= 3;
           if let Ok(_) = qoa.decode(changed, pcm.default_limits()) {
-            if (count > 1 || !rate) {
+            if count > 1 || !rate {
               return test.fail("whole-file decode with a header bit at " + (at + offset).to_string());
             }
           }
-          if (offset >= 6) {
+          if offset >= 6 {
             if let Ok(_) = qoa.decode_frame(changed, at, pcm.default_limits()) {
               return test.fail("frame decode with a size bit at " + (at + offset).to_string());
             }
@@ -146,12 +146,12 @@ function truncations(): test.TestOutcome {
       if let Ok(_) = qoa.decode(bytes[:end], pcm.default_limits()) {
         return test.fail("decode of the first " + end.to_string() + " bytes");
       }
-      if (end < 8) {
+      if end < 8 {
         continue;
       }
       let at = 8 + (end - 8) / full * full;
-      if (at < end) {
-        match (qoa.decode_frame(bytes[:end], at, pcm.default_limits())) {
+      if at < end {
+        match qoa.decode_frame(bytes[:end], at, pcm.default_limits()) {
           Err(pcm.Truncated) => {},
           _ => {
             return test.fail("frame at " + at.to_string() + " cut at " + end.to_string());

@@ -93,7 +93,7 @@ impl cmp.Display for MlKemError {}
 ```fern
 <<6 pub function (e: MlKemError) message(): string>>=
 pub function (e: MlKemError) message(): string {
-  match (e) {
+  match e {
     SeedLength(n) => {
       return "mlkem768: the seed is " + n.to_string() + " bytes, want 32";
     },
@@ -165,7 +165,7 @@ function __reduce(x: i32): i32 {
 function __zeros(n: i32): i32[] {
   let a = __alloc_i32(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     a = a.with(i, 0);
     i += 1;
   }
@@ -174,7 +174,7 @@ function __zeros(n: i32): i32[] {
 
 function __add(own f: i32[], g: [i32], count: i32): i32[] {
   let i = 0;
-  while (i < count) {
+  while i < count {
     f = f.with(i, __csubq(f[i] + g[i]));
     i += 1;
   }
@@ -187,13 +187,13 @@ function __add(own f: i32[], g: [i32], count: i32): i32[] {
 function __ntt(own f: i32[], at: i32): i32[] {
   let k = 1;
   let len = 128;
-  while (len >= 2) {
+  while len >= 2 {
     let start = at;
-    while (start < at + 256) {
+    while start < at + 256 {
       let zeta = ZETAS[k];
       k += 1;
       let j = start;
-      while (j < start + len) {
+      while j < start + len {
         let t = __reduce(zeta * f[j + len]);
         let a = f[j];
         f = f.with(j + len, a - t + Q);
@@ -217,13 +217,13 @@ function __inv_ntt(own f: i32[], at: i32): i32[] {
   let k = 127;
   let len = 2;
   let lift = Q;
-  while (len <= 128) {
+  while len <= 128 {
     let start = at;
-    while (start < at + 256) {
+    while start < at + 256 {
       let zeta = ZETAS[k];
       k -= 1;
       let j = start;
-      while (j < start + len) {
+      while j < start + len {
         let t = f[j];
         let u = f[j + len];
         f = f.with(j, t + u);
@@ -236,7 +236,7 @@ function __inv_ntt(own f: i32[], at: i32): i32[] {
     lift *= 2;
   }
   let i = at;
-  while (i < at + 256) {
+  while i < at + 256 {
     f = f.with(i, __reduce(f[i] * 3303));
     i += 1;
   }
@@ -245,7 +245,7 @@ function __inv_ntt(own f: i32[], at: i32): i32[] {
 
 function __mul_acc(own acc: i32[], at: i32, a: [i32], ai: i32, b: [i32], bi: i32): i32[] {
   let i = 0;
-  while (i < 64) {
+  while i < 64 {
     let g = ZETAS[64 + i];
     acc = __basemul(acc, at + 4 * i, a, ai + 4 * i, b, bi + 4 * i, g);
     acc = __basemul(acc, at + 4 * i + 2, a, ai + 4 * i + 2, b, bi + 4 * i + 2, Q - g);
@@ -267,9 +267,9 @@ function __basemul(own acc: i32[], at: i32, a: [i32], ai: i32, b: [i32], bi: i32
 
 function __mat_vec(a: [i32], v: [i32], own acc: i32[]): i32[] {
   let i = 0;
-  while (i < 3) {
+  while i < 3 {
     let j = 0;
-    while (j < 3) {
+    while j < 3 {
       acc = __mul_acc(acc, 256 * i, a, 768 * i + 256 * j, v, 256 * j);
       j += 1;
     }
@@ -281,7 +281,7 @@ function __mat_vec(a: [i32], v: [i32], own acc: i32[]): i32[] {
 function __dot(a: [i32], v: [i32]): i32[] {
   let acc = __zeros(256);
   let j = 0;
-  while (j < 3) {
+  while j < 3 {
     acc = __mul_acc(acc, 0, a, 256 * j, v, 256 * j);
     j += 1;
   }
@@ -297,19 +297,19 @@ function __sample_ntt(own a: i32[], at: i32, rho: [u8], j: i32, i: i32): i32[] {
   let seed = __bytes_into(__alloc_u8(34), 0, rho, 0, 32).with(32, j as u8).with(33, i as u8);
   let x = crypto.shake128_new().update(seed).reader();
   let n = 0;
-  while (n < 256) {
+  while n < 256 {
     let next = x.squeeze(168);
     let b = next.0;
     x = next.1;
     let k = 0;
-    while (k < 168 && n < 256) {
+    while k < 168 && n < 256 {
       let d1 = b[k] as i32 | (b[k + 1] as i32 & 15) << 8;
       let d2 = b[k + 1] as i32 >> 4 | b[k + 2] as i32 << 4;
-      if (d1 < Q) {
+      if d1 < Q {
         a = a.with(at + n, d1);
         n += 1;
       }
-      if (d2 < Q && n < 256) {
+      if d2 < Q && n < 256 {
         a = a.with(at + n, d2);
         n += 1;
       }
@@ -322,10 +322,10 @@ function __sample_ntt(own a: i32[], at: i32, rho: [u8], j: i32, i: i32): i32[] {
 function __matrix(rho: [u8], transposed: bool): i32[] {
   let a = __alloc_i32(2304);
   let i = 0;
-  while (i < 3) {
+  while i < 3 {
     let j = 0;
-    while (j < 3) {
-      if (transposed) {
+    while j < 3 {
+      if transposed {
         a = __sample_ntt(a, 768 * i + 256 * j, rho, i, j);
       } else {
         a = __sample_ntt(a, 768 * i + 256 * j, rho, j, i);
@@ -340,7 +340,7 @@ function __matrix(rho: [u8], transposed: bool): i32[] {
 function __cbd(own f: i32[], at: i32, s: [u8], n: i32): i32[] {
   let b = crypto.shake256_new().update(__bytes_into(__alloc_u8(33), 0, s, 0, 32).with(32, n as u8)).reader().squeeze(128).0;
   let i = 0;
-  while (i < 128) {
+  while i < 128 {
     let x = b[i] as i32;
     let t = (x & 0x55) + (x >> 1 & 0x55);
     f = f.with(at + 2 * i, __csubq((t & 3) - (t >> 2 & 3) + Q));
@@ -355,10 +355,10 @@ function __encode(own out: u8[], at: i32, f: [i32], count: i32, d: i32): u8[] {
   let bits: i32 = 0;
   let pos = at;
   let i = 0;
-  while (i < count) {
+  while i < count {
     acc = acc | f[i] as i64 << bits;
     bits += d;
-    while (bits >= 8) {
+    while bits >= 8 {
       out = out.with(pos, (acc & 255) as u8);
       acc = acc >> 8;
       bits -= 8;
@@ -376,8 +376,8 @@ function __decode(b: [u8], from: i32, count: i32, d: i32): i32[] {
   let bits = 0;
   let pos = from;
   let i = 0;
-  while (i < count) {
-    while (bits < d) {
+  while i < count {
+    while bits < d {
       acc |= b[pos] as i64 << bits;
       bits += 8;
       pos += 1;
@@ -393,7 +393,7 @@ function __decode(b: [u8], from: i32, count: i32, d: i32): i32[] {
 function __decode12(b: [u8], from: i32): i32[] {
   let f = __decode(b, from, 768, 12);
   let i = 0;
-  while (i < 768) {
+  while i < 768 {
     f = f.with(i, __csubq(f[i]));
     i += 1;
   }
@@ -402,7 +402,7 @@ function __decode12(b: [u8], from: i32): i32[] {
 
 function __compress(own f: i32[], d: i32): i32[] {
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     let y: i64 = (f[i] as i64 << d) + 1664;
     f = f.with(i, (y * 330282857 >> 40) as i32 & (1 << d) - 1);
     i += 1;
@@ -412,7 +412,7 @@ function __compress(own f: i32[], d: i32): i32[] {
 
 function __decompress(own f: i32[], d: i32): i32[] {
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     f = f.with(i, f[i] * Q + (1 << d - 1) >> d);
     i += 1;
   }
@@ -441,7 +441,7 @@ function __keygen(d: [u8], z: [u8]): KeyPair {
   let s = __alloc_i32(768);
   let e = __alloc_i32(768);
   let i = 0;
-  while (i < 3) {
+  while i < 3 {
     s = __ntt(__cbd(s, 256 * i, sigma, i), 256 * i);
     e = __ntt(__cbd(e, 256 * i, sigma, 3 + i), 256 * i);
     i += 1;
@@ -459,14 +459,14 @@ function __encrypt(t: [i32], rho: [u8], m: [u8], r: [u8]): u8[] {
   let y = __alloc_i32(768);
   let e1 = __alloc_i32(768);
   let i = 0;
-  while (i < 3) {
+  while i < 3 {
     y = __ntt(__cbd(y, 256 * i, r, i), 256 * i);
     e1 = __cbd(e1, 256 * i, r, 3 + i);
     i += 1;
   }
   let u = __mat_vec(at, y, __zeros(768));
   i = 0;
-  while (i < 3) {
+  while i < 3 {
     u = __inv_ntt(u, 256 * i);
     i += 1;
   }
@@ -481,14 +481,14 @@ function __encrypt(t: [i32], rho: [u8], m: [u8], r: [u8]): u8[] {
 function __decrypt(s: [i32], c: [u8]): u8[] {
   let u = __decompress(__decode(c, 0, 768, 10), 10);
   let i = 0;
-  while (i < 3) {
+  while i < 3 {
     u = __ntt(u, 256 * i);
     i += 1;
   }
   let w = __inv_ntt(__dot(s, u), 0);
   let v = __decompress(__decode(c, 960, 256, 4), 4);
   i = 0;
-  while (i < 256) {
+  while i < 256 {
     v = v.with(i, __csubq(v[i] - w[i] + Q));
     i += 1;
   }
@@ -498,7 +498,7 @@ function __decrypt(s: [i32], c: [u8]): u8[] {
 function __same(a: [u8], b: [u8], n: i32): bool {
   let diff: u8 = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     diff = diff | a[i] ^ b[i];
     i += 1;
   }
@@ -511,10 +511,10 @@ function __same(a: [u8], b: [u8], n: i32): bool {
 ```fern
 <<11 pub function keygen_derand(d: [u8], z: [u8]): Result[KeyPair, MlKemError]>>=
 pub function keygen_derand(d: [u8], z: [u8]): Result[KeyPair, MlKemError] {
-  if (d.len() != 32) {
+  if d.len() != 32 {
     return Err(SeedLength(d.len()));
   }
-  if (z.len() != 32) {
+  if z.len() != 32 {
     return Err(SeedLength(z.len()));
   }
   return Ok(__keygen(d, z));
@@ -523,10 +523,10 @@ pub function keygen_derand(d: [u8], z: [u8]): Result[KeyPair, MlKemError] {
 // The checks of FIPS 203 section 7.2 on an encapsulation key: its length and
 // its modulus.
 pub function check_encapsulation_key(ek: [u8]): Result[(), MlKemError] {
-  if (ek.len() != 1184) {
+  if ek.len() != 1184 {
     return Err(EncapsulationKeyLength(ek.len()));
   }
-  if (!__same(__encode(__alloc_u8(1152), 0, __decode12(ek, 0), 768, 12), ek, 1152)) {
+  if !__same(__encode(__alloc_u8(1152), 0, __decode12(ek, 0), 768, 12), ek, 1152) {
     return Err(EncapsulationKeyModulus);
   }
   return Ok(());
@@ -534,7 +534,7 @@ pub function check_encapsulation_key(ek: [u8]): Result[(), MlKemError] {
 
 pub function encaps_derand(ek: [u8], m: [u8]): Result[Encapsulation, MlKemError] {
   check_encapsulation_key(ek)?;
-  if (m.len() != 32) {
+  if m.len() != 32 {
     return Err(MessageLength(m.len()));
   }
   let t = __decode12(ek, 0);
@@ -543,17 +543,17 @@ pub function encaps_derand(ek: [u8], m: [u8]): Result[Encapsulation, MlKemError]
 }
 
 pub function decaps(dk: [u8], c: [u8]): Result[u8[], MlKemError] {
-  if (dk.len() != 2400) {
+  if dk.len() != 2400 {
     return Err(DecapsulationKeyLength(dk.len()));
   }
-  if (c.len() != 1088) {
+  if c.len() != 1088 {
     return Err(CiphertextLength(c.len()));
   }
   let ek = __bytes_into(__alloc_u8(1184), 0, dk, 1152, 1184);
   let h = __bytes_into(__alloc_u8(32), 0, dk, 2336, 32);
   __ct_public(ek);
   __ct_public(h);
-  if (!__same(__h(ek), h, 32)) {
+  if !__same(__h(ek), h, 32) {
     return Err(DecapsulationKeyHash);
   }
   let m = __decrypt(__decode12(dk, 0), c);
@@ -562,14 +562,14 @@ pub function decaps(dk: [u8], c: [u8]): Result[u8[], MlKemError] {
   let again = __encrypt(__decode12(ek, 0), ek[1152:1184], m, kr[32:64]);
   let diff = 0;
   let i = 0;
-  while (i < 1088) {
+  while i < 1088 {
     diff |= (c[i] ^ again[i]) as i32;
     i += 1;
   }
   let keep = diff - 1 >> 31 & 255;
   let k = __alloc_u8(32);
   i = 0;
-  while (i < 32) {
+  while i < 32 {
     k = k.with(i, (kr[i] as i32 & keep | rejected[i] as i32 & (keep ^ 255)) as u8);
     i += 1;
   }

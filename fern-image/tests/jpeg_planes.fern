@@ -17,7 +17,7 @@ function emit(path: string): i32 {
   for i in 0..image.planes.len() {
     let plane = image.planes[i];
     let layout = plane.layout;
-    if (layout.width <= 0 || layout.height <= 0 || layout.stride != layout.width || layout.bytes != layout.width * layout.height || plane.data.len() != layout.bytes) {
+    if layout.width <= 0 || layout.height <= 0 || layout.stride != layout.width || layout.bytes != layout.width * layout.height || plane.data.len() != layout.bytes {
       return 4;
     }
     let output = f"{path}.plane-{i}.raw";
@@ -27,7 +27,7 @@ function emit(path: string): i32 {
     print(f"plane {i} {layout.component} {layout.horizontal} {layout.vertical} {layout.width} {layout.height} {layout.stride} {layout.bytes}");
     total += layout.bytes;
   }
-  if (total != image.plan.bytes) {
+  if total != image.plan.bytes {
     return 6;
   }
   print("end " + path);
@@ -36,12 +36,12 @@ function emit(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let result = emit(paths[i]);
-    if (result != 0) {
+    if result != 0 {
       return result;
     }
   }

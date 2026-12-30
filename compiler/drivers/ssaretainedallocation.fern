@@ -22,7 +22,7 @@ import "../parser";
 import "../ast";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -30,7 +30,7 @@ function require(ok: bool, code: i32): () {
 // Only trailing slots with storage in the caller can shrink the local frame.
 function local_slots(a: ssaprepare.Allocation): i32 {
   let slots = ssa.spill_count(a.alloc.reg_of);
-  while (slots > 0 && slots <= a.arg_homes.len() && a.arg_homes[slots - 1] != 0) {
+  while slots > 0 && slots <= a.arg_homes.len() && a.arg_homes[slots - 1] != 0 {
     slots -= 1;
   }
   return slots;
@@ -44,7 +44,7 @@ pub function consistent(row: ssaprepare.Emitted): () {
   require(a.fusions.len() == f.blocks.len(), 112);
   require(a.frame_bytes >= local_slots(a) * 8 && (a.framed || a.frame_bytes == 0), 113);
   let arm = row.context.architecture == "arm64";
-  require(a.save_bytes == (if (arm) { (a.saved.len() + 1) / 2 * 16 } else { a.saved.len() * 8 }), 114);
+  require(a.save_bytes == (if arm { (a.saved.len() + 1) / 2 * 16 } else { a.saved.len() * 8 }), 114);
   require(!arm || a.framed == sites.arm_frame_record(row, false), 115);
   unfused(a.fusions);
   sites.consistent(row);
@@ -52,7 +52,7 @@ pub function consistent(row: ssaprepare.Emitted): () {
 
 function unfused(fusions: ssaprepare.Fusion[]): () {
   for fu in fusions {
-    if (fu.n == 0) {
+    if fu.n == 0 {
       require(fu.tag == 0 && !fu.inverted && fu.a == 0 && fu.b == 0 && !fu.unique && !fu.aligned, 127);
     }
   }
@@ -61,7 +61,7 @@ function unfused(fusions: ssaprepare.Fusion[]): () {
 function emit(g: ircore.Gated, r: irtables.LowerResult, arm: bool, retain: bool): ssaprepare.Output {
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   let cache = g.cache.with(0, r);
-  if (arm) {
+  if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, cache, g.physical, semlower.runtime_module_lowering, sw, retain);
   }
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, retain);
@@ -84,7 +84,7 @@ function frame_matches(text: string, bytes: i32): bool {
 }
 
 function spill_frame(out: ssaprepare.Output, arm: bool): () {
-  if (arm) {
+  if arm {
     return;
   }
   let a = out.bodies[0].allocation;
@@ -92,7 +92,7 @@ function spill_frame(out: ssaprepare.Output, arm: bool): () {
   let padded = (raw + a.save_bytes + 15) / 16 * 16 - a.save_bytes;
   require(a.frame_bytes == padded && (a.frame_bytes == 0 || frame_matches(out.text, a.frame_bytes)), 128);
   require(!frame_matches(out.text, a.frame_bytes + 8) && !frame_matches(out.text, a.frame_bytes - 8), 129);
-  if (raw != padded) {
+  if raw != padded {
     require(!frame_matches(out.text, raw), 130);
   }
 }
@@ -107,13 +107,13 @@ function spills(g: ircore.Gated, arm: bool, params: i32): () {
   spill_frame(out, arm);
   let a = out.bodies[0].allocation;
   require(a.framed && ssa.spill_count(a.alloc.reg_of) > 0, 119);
-  if (arm) {
+  if arm {
     require(a.saved.len() > 0, 119);
   } else {
     let incoming = false;
     for p in 6..params {
       let h = a.alloc.reg_of[p];
-      if (h < -1 && a.arg_homes[ssa.spill_slot(h)] != 0) {
+      if h < -1 && a.arg_homes[ssa.spill_slot(h)] != 0 {
         require(a.arg_homes[ssa.spill_slot(h)] == 16 + 8 * p, 119);
         incoming = true;
       }
@@ -121,7 +121,7 @@ function spills(g: ircore.Gated, arm: bool, params: i32): () {
     require(incoming, 119);
   }
   for home in a.alloc.reg_of {
-    if (home < -1) {
+    if home < -1 {
       require(out.text.contains(sites.spill_address(out.bodies[0], home)), 120);
     }
   }
@@ -129,12 +129,12 @@ function spills(g: ircore.Gated, arm: bool, params: i32): () {
 
 function uniqueness_body(g: ircore.Gated, fused: bool, inverted: bool, aligned: bool): irtables.LowerResult {
   let call = ir.op_call_direct("__fern_rc_is_unique", 1);
-  call = ir.Op { ...call, i64_imm: if (aligned) { 4i64 } else { 0i64 } };
+  call = ir.Op { ...call, i64_imm: if aligned { 4i64 } else { 0i64 } };
   let ops = [ir.op_load_local(0), call];
-  if (inverted) {
+  if inverted {
     ops = ops.append(ir.op_bin("not", 32, false));
   }
-  if (fused) {
+  if fused {
     ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_return(), ir.op_else(), ir.op_const_i32(9), ir.op_return(), ir.op_end()]);
   } else {
     ops = ops.append(ir.op_return());
@@ -168,12 +168,12 @@ function selected_uniqueness(arm: bool): () {
 function selected_parameter(arm: bool, prelude: string, parameter: string): () {
   let mod = parser.parse_module(lexer.tokenize(prelude + "function first(xs: " + parameter + "): i32 { return 0; } function main(): i32 { return 0; }"));
   let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
-  if (prelude == "" && parameter == "i32[]") {
+  if prelude == "" && parameter == "i32[]" {
     selected_dotted(g, arm);
   }
   for fused in [false, true] {
     for inverted in [false, true] {
-      if (prelude == "") {
+      if prelude == "" {
         let out = uniqueness(g, arm, fused, inverted, true);
         alignmentproof.run(out.bodies[0]);
         alignmentproof.final_output(out);
@@ -213,7 +213,7 @@ function selected_record(g: ircore.Gated, arm: bool, fused: bool, inverted: bool
 
 function phi_join(g: ircore.Gated, arm: bool, inverted: bool): () {
   let ops = [ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1)];
-  if (inverted) {
+  if inverted {
     ops = ops.append(ir.op_bin("not", 32, false));
   }
   ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_store_local(1), ir.op_else(), ir.op_const_i32(9), ir.op_store_local(1), ir.op_end(), ir.op_load_local(1), ir.op_return()]);
@@ -226,9 +226,9 @@ function fusion(out: ssaprepare.Output, fused: bool, inverted: bool, aligned: bo
   let count = 0;
   let bi = 0;
   for fu in row.allocation.fusions {
-    if (fu.unique) {
+    if fu.unique {
       count += 1;
-      require(fu.inverted == inverted && fu.aligned == aligned && fu.n == (if (inverted) { 2 } else { 1 }), 121);
+      require(fu.inverted == inverted && fu.aligned == aligned && fu.n == (if inverted { 2 } else { 1 }), 121);
       let blk = row.body.formed.f.blocks[bi];
       let ins = blk.insts[blk.insts.len() - fu.n];
       require(ins.str == "__fern_rc_is_unique" && ins.args[0] == fu.a, 122);
@@ -237,15 +237,15 @@ function fusion(out: ssaprepare.Output, fused: bool, inverted: bool, aligned: bo
     }
     bi += 1;
   }
-  require(count == (if (fused) { 1 } else { 0 }), 124);
+  require(count == (if fused { 1 } else { 0 }), 124);
   require(fused || out.text.contains(".Lssa_first_rcuniq"), 125);
 }
 
 function comparison(g: ircore.Gated, arm: bool, mode: i32): () {
-  let left = if (mode == 2) { ir.op_const_i32(13) } else { ir.op_load_local(0) };
-  let right = if (mode == 1) { ir.op_const_i32(13) } else { ir.op_load_local(1) };
+  let left = if mode == 2 { ir.op_const_i32(13) } else { ir.op_load_local(0) };
+  let right = if mode == 1 { ir.op_const_i32(13) } else { ir.op_load_local(1) };
   let ops = [left, right, ir.op_bin("gt_s", 32, false)];
-  if (mode == 1) {
+  if mode == 1 {
     ops = ops.append(ir.op_bin("not", 32, false));
   }
   ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_return(), ir.op_else(), ir.op_load_local(1), ir.op_load_local(1), ir.op_bin("div_s", 32, false), ir.op_return(), ir.op_end()]);
@@ -257,7 +257,7 @@ function compare_fusion(row: ssaprepare.Emitted, mode: i32): () {
   let count = 0;
   let bi = 0;
   for fu in row.allocation.fusions {
-    if (fu.n > 0) {
+    if fu.n > 0 {
       count += 1;
       let blk = row.body.formed.f.blocks[bi];
       compare_operands(blk, fu, mode);
@@ -270,18 +270,18 @@ function compare_fusion(row: ssaprepare.Emitted, mode: i32): () {
 }
 
 function compare_operands(blk: ssa.SBlock, fu: ssaprepare.Fusion, mode: i32): () {
-  require(!fu.unique && !fu.aligned && fu.inverted == (mode == 1) && fu.n == (if (mode == 1) { 2 } else { 1 }), 132);
+  require(!fu.unique && !fu.aligned && fu.inverted == (mode == 1) && fu.n == (if mode == 1 { 2 } else { 1 }), 132);
   let cmp = blk.insts[blk.insts.len() - fu.n];
   require(cmp.kind_tag == ssa.BINARY && cmp.ir_kind == ir.K_GT_S, 133);
-  require(fu.tag == ir.kind_id(if (mode == 2) { "lt_s" } else { "gt_s" }), 134);
-  let first = if (mode == 2) { 1 } else { 0 };
+  require(fu.tag == ir.kind_id(if mode == 2 { "lt_s" } else { "gt_s" }), 134);
+  let first = if mode == 2 { 1 } else { 0 };
   require(fu.a == cmp.args[first] && fu.b == cmp.args[1 - first], 135);
 }
 
 function unique_pressure(g: ircore.Gated, arm: bool): () {
   let ops: ir.Op[] = [];
   let i = 0;
-  while (i < 25) {
+  while i < 25 {
     ops = util.append_all(ops, [ir.op_load_local(i), ir.op_call_direct("__fern_rc_is_unique", 1), ir.op_store_local(25 + i)]);
     i += 1;
   }

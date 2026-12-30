@@ -65,21 +65,21 @@ function golden(file: string, name: string): Result[f32[], string] {
 // The largest difference between `got` and `want`, or a line that tells
 // that the lengths are different.
 function gap(got: f32[], want: f32[]): string {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return got.len().to_string() + " values, not " + want.len().to_string();
   }
   let worst = 0.0f32;
   for i in 0..got.len() {
     worst = worst.max((got[i] - want[i]).abs());
   }
-  if (worst < 0.0002f32) {
+  if worst < 0.0002f32 {
     return "near";
   }
   return "a difference of " + worst.to_string();
 }
 
 function told(r: Result[string, string]): string {
-  return match (r) {
+  return match r {
     Ok(text) => text,
     Err(text) => text,
   };
@@ -110,13 +110,13 @@ function decoder_gap(m: model.Model, file: string): Result[string, string] {
     d = next;
     token = tensor.argmax(scores).unwrap_or(-1);
     ids = ids.append(token.to_string());
-    if (token != want[step + 1] as i32) {
+    if token != want[step + 1] as i32 {
       return Ok("step " + step.to_string() + " gives the token " + token.to_string());
     }
-    if (step == 0) {
+    if step == 0 {
       lines = lines.append("first " + gap(scores, golden(file, "first_logits")?));
     }
-    if (step == 9) {
+    if step == 9 {
       lines = lines.append("last " + gap(scores, golden(file, "last_logits")?));
     }
   }
@@ -139,7 +139,7 @@ function guessed(m: model.Model, most: i32): Result[string, string] {
   let seen: string[] = [];
   for guess in guesses {
     let got = m.tokens_after(m.decoder(heard, frames)?, guess, most)?;
-    seen = seen.append(if (got == want) { "same" } else { got.len().to_string() + " tokens" });
+    seen = seen.append(if got == want { "same" } else { got.len().to_string() + " tokens" });
   }
   return Ok(want.len().to_string() + ": " + seen.join(" "));
 }
@@ -167,7 +167,7 @@ function test_tokens(): test.TestOutcome {
 }
 
 function why(bytes: u8[]): string {
-  return match (model.from_bytes(small(), bytes)) {
+  return match model.from_bytes(small(), bytes) {
     Ok(m) => m.weights.len().to_string() + " tensors",
     Err(text) => text,
   };
@@ -202,7 +202,7 @@ function test_vocabulary(): test.TestOutcome {
   let Ok(v) = vocabulary.parse(file) else {
     return test.fail("no vocabulary");
   };
-  let bad = match (vocabulary.parse("{\"model\":{\"vocab\":{\"a\":4}}}")) {
+  let bad = match vocabulary.parse("{\"model\":{\"vocab\":{\"a\":4}}}") {
     Ok(_) => "a vocabulary",
     Err(why) => why,
   };
@@ -253,26 +253,26 @@ function test_live_pause(): test.TestOutcome {
   let passed = 15000;
   let texts: i32[] = [];
   let have = r;
-  while (have < 27000) {
+  while have < 27000 {
     have += 613;
     let quiet_ms = (have - r) / 320 * 20;
     let read = engine.live(have, passed, r, true, quiet_ms, 800);
-    if (read > engine.last(have, r, quiet_ms, 1000)) {
+    if read > engine.last(have, r, quiet_ms, 1000) {
       return test.fail("a live text reads quiet time that the last text does not have");
     }
-    if (read > 0) {
+    if read > 0 {
       texts = texts.append(read);
       passed = read;
     }
   }
-  if (engine.last(have, r, (have - r) / 320 * 20, 1000) < passed) {
+  if engine.last(have, r, (have - r) / 320 * 20, 1000) < passed {
     return test.fail("the last text is shorter than a live text");
   }
   return test.assert_eq(texts.len().to_string() + " " + (passed >= r && passed <= r + 8000).to_string(), "1 true");
 }
 
 function cut_name(c: engine.Cut): string {
-  return match (c) {
+  return match c {
     engine.Go => "go",
     engine.Drop => "drop",
     engine.Part(keep) => "part " + keep.to_string(),
@@ -322,7 +322,7 @@ function two_files(): install.Manifest {
 }
 
 function outcome(r: Result[(), string]): string {
-  return match (r) {
+  return match r {
     Ok(_) => "installed",
     Err(why) => why,
   };
@@ -358,7 +358,7 @@ function taken(from: string, to: string, want: install.Manifest): string {
   let Ok(r) = open_reader(from) else {
     return "no reader";
   };
-  let out = match (engine.take_file(r, to, want)) {
+  let out = match engine.take_file(r, to, want) {
     Ok(name) => name,
     Err(why) => why,
   };
@@ -393,7 +393,7 @@ function model_dir(): Result[string, string] {
   for id in 0..48 {
     pieces = pieces.append("\"t" + id.to_string() + "\":" + id.to_string());
   }
-  if (write_file_bytes(dir + "/" + engine.WEIGHTS, bytes).is_err() || write_file(dir + "/" + engine.TOKENIZER, "{\"model\":{\"vocab\":{" + pieces.join(",") + "}}}").is_err()) {
+  if write_file_bytes(dir + "/" + engine.WEIGHTS, bytes).is_err() || write_file(dir + "/" + engine.TOKENIZER, "{\"model\":{\"vocab\":{" + pieces.join(",") + "}}}").is_err() {
     return Err("cannot write the model");
   }
   return Ok(dir);
@@ -402,7 +402,7 @@ function model_dir(): Result[string, string] {
 function heard_text(): Result[string, string] {
   let dir = model_dir()?;
   let empty: f32[] = [];
-  let missing = match (engine.transcribe(dir + "/none", engine.Moonshine(small()), audio())) {
+  let missing = match engine.transcribe(dir + "/none", engine.Moonshine(small()), audio()) {
     Ok(text) => text,
     Err(why) => why,
   };
@@ -464,13 +464,13 @@ function stepped_gap(all: f32[], step: i32): Result[string, string] {
   let h = model.heard();
   let kept = 0;
   let at = 0;
-  while (at < all.len()) {
+  while at < all.len() {
     at = (at + step).min(all.len());
-    kept = if (h.fixed.len() == 0) { 0 } else { h.fixed[h.fixed.len() - 1] };
+    kept = if h.fixed.len() == 0 { 0 } else { h.fixed[h.fixed.len() - 1] };
     h = m.hear(h, all.slice(0, at))?;
   }
   let (got, rows) = m.rows(h)?;
-  if (rows != count || got.len() != want.len()) {
+  if rows != count || got.len() != want.len() {
     return Err("the steps gave " + rows.to_string() + " rows, not " + count.to_string());
   }
   let worst = 0.0f32;
@@ -506,7 +506,7 @@ function shown(d: listener.Done): string {
 // A listener loads the model one time. Each recording gets the text that
 // a new load gives, also a second one, a short one and an empty one.
 function test_listener(): test.TestOutcome {
-  let dir = match (model_dir()) {
+  let dir = match model_dir() {
     Ok(dir) => dir,
     Err(why) => {
       return test.fail(why);
@@ -533,7 +533,7 @@ function test_listener(): test.TestOutcome {
 // that keeps the rows of the encoder, the text that a new load gives. The
 // small model reads one second at most.
 function test_listener_keeps_rows(): test.TestOutcome {
-  let dir = match (model_dir()) {
+  let dir = match model_dir() {
     Ok(dir) => dir,
     Err(why) => {
       return test.fail(why);
@@ -569,7 +569,7 @@ function test_listener_with_no_model(): test.TestOutcome {
 }
 
 function shape(k: engine.Kind): string {
-  return match (k) {
+  return match k {
     engine.Moonshine(c) => c.ears.hidden.to_string() + "/" + c.words.hidden.to_string() + " " + c.back.len().to_string(),
     engine.Parakeet => "whole",
   };
@@ -621,7 +621,7 @@ function test_workers(): test.TestOutcome {
   };
   let differ = 0;
   for i in 0..one.len().min(many.len()) {
-    if (one[i] != many[i]) {
+    if one[i] != many[i] {
       differ += 1;
     }
   }
@@ -664,7 +664,7 @@ function test_decoder_workers(): test.TestOutcome {
     return test.fail("the encoder gives an error");
   };
   let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
-  let one = match (alone.tokens(rows, count, 12)) {
+  let one = match alone.tokens(rows, count, 12) {
     Ok(one) => one,
     Err(why) => {
       return test.fail("one worker: " + why);

@@ -43,7 +43,7 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - `Document.object` gives `Null` for a number with no object, and for an object that does not parse. PDF gives a reference to such an object the value null.
 - An object nests arrays and dictionaries 100 deep at most. `Document.resolved` follows 32 references at most.
 - `Document.stream` decodes the filters `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode`, `CCITTFaxDecode` and `JBIG2Decode`, and their short names. It applies the PNG predictors and the TIFF predictor of 8 and of 16 bits.
-- `Document.stream` stops at `DCTDecode` and `JPXDecode`. `Data.codec` has the long name of that filter. It is empty when all the filters are done.
+- `Document.stream` stops at `DCTDecode` and `JPXDecode`. `Data.codec` has the long name of that filter. It is empty when all the filters are done. `Document.codec_with_cost(dict)` gives that name from the dictionary of a stream, before a read of its bytes.
 - A `JBIG2Decode` stream gives the rows of an image of `Width` by `Height` pixels, from the page that `std/jbig2` reads. A 0 bit is a black pixel. The `JBIG2Globals` parameter names the stream of the shared segments. A pixel that the page does not have is white, and a page with more pixels than the image is an error.
 - The module does not read the `JBIG2Decode` filter of an object stream, of an inline image, or of the shared segments of a different stream.
 - A `CCITTFaxDecode` stream gives the rows that `std/fax` reads, with the `K`, `Columns`, `Rows`, `EncodedByteAlign` and `BlackIs1` parameters. Damaged data gives the rows before the damage, and `Data.damaged` is true. The module does not read the `EndOfLine`, `EndOfBlock` and `DamagedRowsBeforeError` parameters: `std/fax` reads data with and without the codes that those parameters tell of.
@@ -237,7 +237,7 @@ function is_digit(b: u8): bool {
 // space.
 function spaces(b: [u8], at: i32): i32 {
   let i = at;
-  while (i < b.len() && is_space(b[i])) {
+  while i < b.len() && is_space(b[i]) {
     i += 1;
   }
   return i;
@@ -247,11 +247,11 @@ function spaces(b: [u8], at: i32): i32 {
 // and not in a comment.
 function skip(b: [u8], at: i32): i32 {
   let i = at;
-  while (i < b.len()) {
-    if (is_space(b[i])) {
+  while i < b.len() {
+    if is_space(b[i]) {
       i += 1;
-    } else if (b[i] == 37u8) {
-      while (i < b.len() && b[i] != 10u8 && b[i] != 13u8) {
+    } else if b[i] == 37u8 {
+      while i < b.len() && b[i] != 10u8 && b[i] != 13u8 {
         i += 1;
       }
     } else {
@@ -264,11 +264,11 @@ function skip(b: [u8], at: i32): i32 {
 // Whether the bytes of `word` are at `at`.
 function at_word(b: [u8], at: i32, word: string): bool {
   let w = word.as_bytes();
-  if (at < 0 || at + w.len() > b.len()) {
+  if at < 0 || at + w.len() > b.len() {
     return false;
   }
   for k in 0..w.len() {
-    if (b[at + k] != w[k]) {
+    if b[at + k] != w[k] {
       return false;
     }
   }
@@ -285,9 +285,9 @@ function keyword(b: [u8], at: i32, word: string): bool {
 function find(b: [u8], from: i32, word: string): i32 {
   let first = word.as_bytes()[0];
   let last = b.len() - word.len();
-  let i = if (from < 0) { 0 } else { from };
-  while (i <= last) {
-    if (b[i] == first && at_word(b, i, word)) {
+  let i = if from < 0 { 0 } else { from };
+  while i <= last {
+    if b[i] == first && at_word(b, i, word) {
       return i;
     }
     i += 1;
@@ -299,8 +299,8 @@ function find(b: [u8], from: i32, word: string): i32 {
 function find_last(b: [u8], word: string): i32 {
   let first = word.as_bytes()[0];
   let i = b.len() - word.len();
-  while (i >= 0) {
-    if (b[i] == first && at_word(b, i, word)) {
+  while i >= 0 {
+    if b[i] == first && at_word(b, i, word) {
       return i;
     }
     i -= 1;
@@ -314,14 +314,14 @@ function find_last(b: [u8], word: string): i32 {
 function count_at(b: [u8], at: i32): Option[(i32, i32)] {
   let i = at;
   let n = 0i64;
-  while (i < b.len() && is_digit(b[i])) {
+  while i < b.len() && is_digit(b[i]) {
     n = n * 10i64 + (b[i] - 48u8) as i64;
-    if (n > 2147483647i64) {
+    if n > 2147483647i64 {
       return None;
     }
     i += 1;
   }
-  if (i == at) {
+  if i == at {
     return None;
   }
   return Some((n as i32, i));
@@ -343,9 +343,9 @@ function whole_at(b: [u8], at: i32): (i64, f64, i32, bool) {
   let whole = 0i64;
   let real = 0.0;
   let large = false;
-  while (i < b.len() && is_digit(b[i])) {
+  while i < b.len() && is_digit(b[i]) {
     let d = (b[i] - 48u8) as i64;
-    if (whole > 922337203685477579i64) {
+    if whole > 922337203685477579i64 {
       large = true;
     } else {
       whole = whole * 10i64 + d;
@@ -362,7 +362,7 @@ function fraction_at(b: [u8], at: i32): (f64, i32) {
   let i = at;
   let value = 0.0;
   let scale = 0.1;
-  while (i < b.len() && is_digit(b[i])) {
+  while i < b.len() && is_digit(b[i]) {
     value += (b[i] - 48u8) as f64 * scale;
     scale /= 10.0;
     i += 1;
@@ -372,7 +372,7 @@ function fraction_at(b: [u8], at: i32): (f64, i32) {
 
 // `at`, or the position after the sign at `at`.
 function after_sign(b: [u8], at: i32): i32 {
-  return if (at < b.len() && (b[at] == 43u8 || b[at] == 45u8)) { at + 1 } else { at };
+  return if at < b.len() && (b[at] == 43u8 || b[at] == 45u8) { at + 1 } else { at };
 }
 
 // The number at `at` and the position after it, or `None`.
@@ -382,30 +382,30 @@ function number_at(b: [u8], at: i32): Option[(pdf.Object, i32)] {
   let (whole, real, i, large) = whole_at(b, start);
   let digits = i - start;
   let fraction = i < b.len() && b[i] == 46u8;
-  if (fraction) {
+  if fraction {
     let (value, after) = fraction_at(b, i + 1);
     digits += after - i - 1;
     real += value;
     i = after;
   }
-  if (digits == 0) {
+  if digits == 0 {
     return None;
   }
-  if (fraction || large) {
-    return Some((pdf.Real(if (negative) { 0.0 - real } else { real }), i));
+  if fraction || large {
+    return Some((pdf.Real(if negative { 0.0 - real } else { real }), i));
   }
-  return Some((pdf.Int(if (negative) { 0i64 - whole } else { whole }), i));
+  return Some((pdf.Int(if negative { 0i64 - whole } else { whole }), i));
 }
 
 // The value of a hexadecimal digit, or -1.
 function hex_value(b: u8): i32 {
-  if (is_digit(b)) {
+  if is_digit(b) {
     return (b - 48u8) as i32;
   }
-  if (b >= 65u8 && b <= 70u8) {
+  if b >= 65u8 && b <= 70u8 {
     return (b - 55u8) as i32;
   }
-  if (b >= 97u8 && b <= 102u8) {
+  if b >= 97u8 && b <= 102u8 {
     return (b - 87u8) as i32;
   }
   return -1;
@@ -431,8 +431,8 @@ function name_text(bytes: [u8]): string {
 function name_at(b: [u8], at: i32): (string, i32) {
   let i = at;
   let out: u8[] = [];
-  while (i < b.len() && is_regular(b[i])) {
-    if (b[i] == 35u8 && i + 2 < b.len() && hex_value(b[i + 1]) >= 0 && hex_value(b[i + 2]) >= 0) {
+  while i < b.len() && is_regular(b[i]) {
+    if b[i] == 35u8 && i + 2 < b.len() && hex_value(b[i + 1]) >= 0 && hex_value(b[i + 2]) >= 0 {
       out = out.append((hex_value(b[i + 1]) * 16 + hex_value(b[i + 2])) as u8);
       i += 3;
     } else {
@@ -445,19 +445,19 @@ function name_at(b: [u8], at: i32): (string, i32) {
 
 // The byte of an escape of one letter in a literal string, or -1.
 function escaped(b: u8): i32 {
-  if (b == 110u8) {
+  if b == 110u8 {
     return 10;
   }
-  if (b == 114u8) {
+  if b == 114u8 {
     return 13;
   }
-  if (b == 116u8) {
+  if b == 116u8 {
     return 9;
   }
-  if (b == 98u8) {
+  if b == 98u8 {
     return 8;
   }
-  if (b == 102u8) {
+  if b == 102u8 {
     return 12;
   }
   return -1;
@@ -468,7 +468,7 @@ function escaped(b: u8): i32 {
 function octal_at(b: [u8], at: i32): (i32, i32) {
   let value = 0;
   let i = at;
-  while (i < at + 3 && i < b.len() && b[i] >= 48u8 && b[i] <= 55u8) {
+  while i < at + 3 && i < b.len() && b[i] >= 48u8 && b[i] <= 55u8 {
     value = value * 8 + (b[i] - 48u8) as i32;
     i += 1;
   }
@@ -477,25 +477,25 @@ function octal_at(b: [u8], at: i32): (i32, i32) {
 
 // `at`, or the position after the line feed at `at`.
 function after_feed(b: [u8], at: i32): i32 {
-  return if (at < b.len() && b[at] == 10u8) { at + 1 } else { at };
+  return if at < b.len() && b[at] == 10u8 { at + 1 } else { at };
 }
 
 // `out` with the bytes of the escape whose first byte after `\` is at
 // `at`, and the position after the escape.
 function escape_at(own out: u8[], b: [u8], at: i32): (u8[], i32) {
   let e = b[at];
-  if (e >= 48u8 && e <= 55u8) {
+  if e >= 48u8 && e <= 55u8 {
     let (value, next) = octal_at(b, at);
     return (out.append((value & 255) as u8), next);
   }
-  if (e == 13u8) {
+  if e == 13u8 {
     // A `\` before the end of a line joins two lines.
     return (out, after_feed(b, at + 1));
   }
-  if (e == 10u8) {
+  if e == 10u8 {
     return (out, at + 1);
   }
-  return (out.append(if (escaped(e) >= 0) { escaped(e) as u8 } else { e }), at + 1);
+  return (out.append(if escaped(e) >= 0 { escaped(e) as u8 } else { e }), at + 1);
 }
 
 // The bytes of the literal string whose first byte after `(` is at `at`,
@@ -504,21 +504,21 @@ function literal_at(b: [u8], at: i32): Result[(u8[], i32), ReadError] {
   let out: u8[] = [];
   let depth = 1;
   let i = at;
-  while (i < b.len()) {
+  while i < b.len() {
     let c = b[i];
     i += 1;
-    if (c == 92u8 && i < b.len()) {
+    if c == 92u8 && i < b.len() {
       let (next, after) = escape_at(out, b, i);
       out = next;
       i = after;
-    } else if (c == 41u8 && depth == 1) {
+    } else if c == 41u8 && depth == 1 {
       return Ok((out, i));
-    } else if (c == 13u8) {
+    } else if c == 13u8 {
       // Each end of a line is one line feed.
       out = out.append(10u8);
       i = after_feed(b, i);
     } else {
-      depth += if (c == 40u8) { 1 } else if (c == 41u8) { -1 } else { 0 };
+      depth += if c == 40u8 { 1 } else if c == 41u8 { -1 } else { 0 };
       out = out.append(c);
     }
   }
@@ -532,24 +532,24 @@ function hex_at(b: [u8], at: i32): Result[(u8[], i32), ReadError] {
   let out: u8[] = [];
   let high = -1;
   let i = at;
-  while (i < b.len()) {
+  while i < b.len() {
     let c = b[i];
     i += 1;
-    if (c == 62u8) {
-      if (high >= 0) {
+    if c == 62u8 {
+      if high >= 0 {
         out = out.append((high * 16) as u8);
       }
       return Ok((out, i));
     }
     let v = hex_value(c);
-    if (v >= 0) {
-      if (high < 0) {
+    if v >= 0 {
+      if high < 0 {
         high = v;
       } else {
         out = out.append((high * 16 + v) as u8);
         high = -1;
       }
-    } else if (!is_space(c)) {
+    } else if !is_space(c) {
       return Err(bad(i - 1, "a hexadecimal string has a byte that is not a digit"));
     }
   }
@@ -563,10 +563,10 @@ function number_or_ref(b: [u8], at: i32): Result[(pdf.Object, i32), ReadError] {
     return Err(bad(at, "a number has no digit"));
   };
   if let pdf.Int(n) = first {
-    if (n >= 0i64 && n < OBJECTS as i64 && is_digit(b[at])) {
+    if n >= 0i64 && n < OBJECTS as i64 && is_digit(b[at]) {
       if let Some((_, after)) = count_at(b, spaces(b, next)) {
         let mark = spaces(b, after);
-        if (after > next && keyword(b, mark, "R")) {
+        if after > next && keyword(b, mark, "R") {
           return Ok((pdf.Ref(n as i32), mark + 1));
         }
       }
@@ -580,12 +580,12 @@ function number_or_ref(b: [u8], at: i32): Result[(pdf.Object, i32), ReadError] {
 function list_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), ReadError] {
   let items: pdf.Object[] = [];
   let i = skip(b, at);
-  while (i < b.len() && b[i] != 93u8) {
+  while i < b.len() && b[i] != 93u8 {
     let (item, next) = object_at(b, i, depth + 1)?;
     items = items.append(item);
     i = skip(b, next);
   }
-  if (i >= b.len()) {
+  if i >= b.len() {
     return Err(bad(b.len(), "an array has no end"));
   }
   return Ok((pdf.List(items), i + 1));
@@ -596,8 +596,8 @@ function list_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), ReadEr
 function dict_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), ReadError] {
   let entries: pdf.Entry[] = [];
   let i = skip(b, at);
-  while (i < b.len() && !at_word(b, i, ">>")) {
-    if (b[i] != 47u8) {
+  while i < b.len() && !at_word(b, i, ">>") {
+    if b[i] != 47u8 {
       return Err(bad(i, "a key of a dictionary is not a name"));
     }
     let (key, after) = name_at(b, i + 1);
@@ -605,7 +605,7 @@ function dict_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), ReadEr
     entries = entries.append(pdf.entry(key, value));
     i = skip(b, next);
   }
-  if (i >= b.len()) {
+  if i >= b.len() {
     return Err(bad(b.len(), "a dictionary has no end"));
   }
   return Ok((pdf.Dict(entries), i + 2));
@@ -614,7 +614,7 @@ function dict_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), ReadEr
 // The dictionary or the hexadecimal string whose `<` is at `i`, and the
 // position after it.
 function angle_at(b: [u8], i: i32, depth: i32): Result[(pdf.Object, i32), ReadError] {
-  if (at_word(b, i, "<<")) {
+  if at_word(b, i, "<<") {
     return dict_at(b, i + 2, depth);
   }
   let (bytes, next) = hex_at(b, i + 1)?;
@@ -623,13 +623,13 @@ function angle_at(b: [u8], i: i32, depth: i32): Result[(pdf.Object, i32), ReadEr
 
 // The object of the keyword at `i`, and the position after it.
 function word_at(b: [u8], i: i32): Result[(pdf.Object, i32), ReadError] {
-  if (keyword(b, i, "true")) {
+  if keyword(b, i, "true") {
     return Ok((pdf.Bool(true), i + 4));
   }
-  if (keyword(b, i, "false")) {
+  if keyword(b, i, "false") {
     return Ok((pdf.Bool(false), i + 5));
   }
-  if (keyword(b, i, "null")) {
+  if keyword(b, i, "null") {
     return Ok((pdf.Null, i + 4));
   }
   return Err(bad(i, "a byte starts no object"));
@@ -643,28 +643,28 @@ function starts_number(c: u8): bool {
 // The object at or after `at`, and the position after it.
 function object_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), ReadError] {
   let i = skip(b, at);
-  if (i >= b.len()) {
+  if i >= b.len() {
     return Err(bad(i, "the file ends before an object"));
   }
-  if (depth > DEPTH) {
+  if depth > DEPTH {
     return Err(bad(i, "an object nests too deep"));
   }
   let c = b[i];
-  if (c == 47u8) {
+  if c == 47u8 {
     let (name, next) = name_at(b, i + 1);
     return Ok((pdf.Name(name), next));
   }
-  if (c == 40u8) {
+  if c == 40u8 {
     let (bytes, next) = literal_at(b, i + 1)?;
     return Ok((pdf.Text(bytes), next));
   }
-  if (c == 60u8) {
+  if c == 60u8 {
     return angle_at(b, i, depth);
   }
-  if (c == 91u8) {
+  if c == 91u8 {
     return list_at(b, i + 1, depth);
   }
-  if (starts_number(c)) {
+  if starts_number(c) {
     return number_or_ref(b, i);
   }
   return word_at(b, i);
@@ -682,7 +682,7 @@ function header_at(b: [u8], at: i32): Option[(i32, i32, i32)] {
   let (number, after) = count_at(b, at)?;
   let (generation, end) = count_at(b, spaces(b, after))?;
   let word = spaces(b, end);
-  if (after == spaces(b, after) || end == word || !keyword(b, word, "obj")) {
+  if after == spaces(b, after) || end == word || !keyword(b, word, "obj") {
     return None;
   }
   return Some((number, generation, word + 3));
@@ -693,7 +693,7 @@ function header_at(b: [u8], at: i32): Option[(i32, i32, i32)] {
 // reference.
 function past_number(b: [u8], at: i32): i32 {
   let end = spaces(b, at);
-  while (end < b.len() && is_digit(b[end])) {
+  while end < b.len() && is_digit(b[end]) {
     end += 1;
   }
   return spaces(b, end);
@@ -707,15 +707,15 @@ function indirect_at(b: [u8], at: i32): Result[Indirect, ReadError] {
   };
   let (object, next) = object_at(b, body, 0)?;
   let word = skip(b, next);
-  if (!keyword(b, word, "stream")) {
+  if !keyword(b, word, "stream") {
     return Ok(Indirect { number: number, generation: generation, object: object, data: -1, next: next, reached: word.max(past_number(b, next)) });
   }
   // The data starts after one end of a line.
   let data = word + 6;
-  if (data < b.len() && b[data] == 13u8) {
+  if data < b.len() && b[data] == 13u8 {
     data += 1;
   }
-  if (data < b.len() && b[data] == 10u8) {
+  if data < b.len() && b[data] == 10u8 {
     data += 1;
   }
   return Ok(Indirect { number: number, generation: generation, object: object, data: data, next: data, reached: data });
@@ -776,7 +776,7 @@ function budget(length: i32): i64 {
 // The value of the key `key` of the entries of a dictionary, or `Null`.
 function value(entries: [pdf.Entry], key: string): pdf.Object {
   for e in entries {
-    if (e.key == key) {
+    if e.key == key {
       return e.value;
     }
   }
@@ -804,15 +804,15 @@ pub function entry_count(o: pdf.Object): i64 {
 // The object `number`, which is at the index `index` of the object stream
 // `pack` of `d.packs`.
 function (d: Document) packed(pack: i32, index: i32, number: i32): (Option[Indirect], i64) {
-  if (pack < 0 || pack >= d.packs.len()) {
+  if pack < 0 || pack >= d.packs.len() {
     return (None, 1i64);
   }
   let p = d.packs[pack];
-  if (index < 0 || index >= p.numbers.len() || p.numbers[index] != number) {
+  if index < 0 || index >= p.numbers.len() || p.numbers[index] != number {
     return (None, 1i64);
   }
   let at = p.offsets[index];
-  match (object_at(p.data, at, 0)) {
+  match object_at(p.data, at, 0) {
     Ok((object, next)) => {
       let reached = past_number(p.data, next);
       return (Some(Indirect { number: number, generation: 0, object: object, data: -1, next: -1, reached: reached }), span(at, reached));
@@ -827,18 +827,18 @@ function (d: Document) packed(pack: i32, index: i32, number: i32): (Option[Indir
 // of a read that started at `from` and stopped at `to`.
 @inline
 function span(from: i32, to: i32): i64 {
-  return if (to > from) { (to - from) as i64 + 1i64 } else { 1i64 };
+  return if to > from { (to - from) as i64 + 1i64 } else { 1i64 };
 }
 
 // The indirect object at the offset `offset` that has the number `number`,
 // or `None`, and the cost of the read.
 function (d: Document) indirect_in_file(offset: i32, number: i32): (Option[Indirect], i64) {
-  match (indirect_at(d.bytes, offset)) {
+  match indirect_at(d.bytes, offset) {
     Ok(found) => {
-      if (found.number != number) {
+      if found.number != number {
         return (None, span(offset, found.reached));
       }
-      return (Some(if (d.crypt.strings == CLEAR) { found } else { d.crypt.cleared(found) }), span(offset, found.reached));
+      return (Some(if d.crypt.strings == CLEAR { found } else { d.crypt.cleared(found) }), span(offset, found.reached));
     },
     Err(e) => {
       // A header that is not correct can have two numbers.
@@ -850,10 +850,10 @@ function (d: Document) indirect_in_file(offset: i32, number: i32): (Option[Indir
 // The indirect object of a number, or `None`, and the cost of the read.
 // The cost is the count of the bytes that the reader read, and 1 more.
 function (d: Document) indirect_with_cost(number: i32): (Option[Indirect], i64) {
-  if (number <= 0 || number >= d.places.len()) {
+  if number <= 0 || number >= d.places.len() {
     return (None, 1i64);
   }
-  match (d.places[number]) {
+  match d.places[number] {
     At(offset) => {
       return d.indirect_in_file(offset, number);
     },
@@ -918,7 +918,7 @@ pub function (d: Document) resolved_with_cost(o: pdf.Object): (pdf.Object, i64) 
 // `Null` and is not read.
 pub function (d: Document) resolved_within(o: pdf.Object, spent: i64): (pdf.Object, i64) {
   if let pdf.Ref(_) = o {
-    if (spent > d.limit as i64) {
+    if spent > d.limit as i64 {
       return (pdf.Null, 0i64);
     }
   }
@@ -955,7 +955,7 @@ pub function (d: Document) catalog(): pdf.Object {
 // `i32` is `otherwise`.
 pub function int_of(o: pdf.Object, otherwise: i32): i32 {
   if let pdf.Int(n) = o {
-    if (n >= -2147483648i64 && n <= 2147483647i64) {
+    if n >= -2147483648i64 && n <= 2147483647i64 {
       return n as i32;
     }
   }
@@ -964,7 +964,7 @@ pub function int_of(o: pdf.Object, otherwise: i32): i32 {
 
 // The number `o`, or `None`.
 function real_of(o: pdf.Object): Option[f64] {
-  match (o) {
+  match o {
     pdf.Int(n) => {
       return Some(n as f64);
     },
@@ -1014,13 +1014,13 @@ function salvaged(input: [u8], from: i32, limit: i32): (u8[], bool) {
   let st = deflate.inflate_stream();
   let out: u8[] = [];
   let at = from;
-  while (out.len() <= limit) {
+  while out.len() <= limit {
     let part = deflate.inflate_part(st, input, at, true);
     out = out.concat(part.out);
-    if (part.done) {
+    if part.done {
       return (out, true);
     }
-    if (part.error.is_some() || part.used == 0 && part.out.len() == 0) {
+    if part.error.is_some() || part.used == 0 && part.out.len() == 0 {
       return (out, false);
     }
     at += part.used;
@@ -1033,18 +1033,18 @@ function salvaged(input: [u8], from: i32, limit: i32): (u8[], bool) {
 // whether the stream is damaged. Also the count of the bytes that the
 // search made. `first` is the error of the decoder.
 function damaged_flate(input: [u8], header: bool, limit: i32, at: i32, first: deflate.InflateError): (Result[(u8[], bool), ReadError], i64) {
-  let (out, ended) = salvaged(input, if (header) { 2 } else { 0 }, limit);
-  if (header && !ended && out.len() == 0) {
+  let (out, ended) = salvaged(input, if header { 2 } else { 0 }, limit);
+  if header && !ended && out.len() == 0 {
     // The first two bytes can be data that looks like a header.
     let (again, complete) = salvaged(input, 0, limit);
     out = again;
     ended = complete;
   }
   let made = out.len() as i64;
-  if (out.len() > limit) {
+  if out.len() > limit {
     return (Err(bad(at, "FlateDecode: the output is above the limit")), made);
   }
-  if (!ended && out.len() == 0) {
+  if !ended && out.len() == 0 {
     return (Err(bad(at, "FlateDecode: " + first.message())), made);
   }
   return (Ok((out, !ended)), made);
@@ -1056,12 +1056,12 @@ function damaged_flate(input: [u8], header: bool, limit: i32, at: i32, first: de
 // compute the checksum. A damaged stream gives the bytes before the
 // damage.
 function inflated(input: [u8], limit: i32, at: i32): (Result[(u8[], bool), ReadError], i64) {
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return (Ok(([], false)), 0i64);
   }
   // Some writers give no zlib header.
   let header = input.len() >= 2 && (input[0] & 15u8) == 8u8 && (input[0] as i32 * 256 + input[1] as i32) % 31 == 0;
-  match (deflate.inflate_from(input, if (header) { 2 } else { 0 }, limit)) {
+  match deflate.inflate_from(input, if header { 2 } else { 0 }, limit) {
     Ok(got) => {
       let made = got.out.len() as i64;
       return (Ok((got.out, false)), made);
@@ -1088,7 +1088,7 @@ function (t: Codes) written(own out: u8[], code: i32): u8[] {
   }
   let now = code;
   let at = start + length - 1;
-  while (at >= start) {
+  while at >= start {
     out = out.with(at, t.last[now]);
     now = t.before[now];
     at -= 1;
@@ -1126,42 +1126,42 @@ function lzw(input: [u8], early: bool, limit: i32, at: i32): (Result[u8[], ReadE
   let held = 0;
   let i = 0;
   loop {
-    while (held < width && i < input.len()) {
+    while held < width && i < input.len() {
       bits = (bits << 8 | input[i] as i32) & 16777215;
       held += 8;
       i += 1;
     }
-    if (held < width) {
+    if held < width {
       return made(out);
     }
     let code = bits >> held - width & (1 << width) - 1;
     held -= width;
-    if (code == 257) {
+    if code == 257 {
       return made(out);
     }
-    if (code == 256) {
+    if code == 256 {
       next = 258;
       width = 9;
       previous = -1;
     } else {
-      if (code > next || code == next && previous < 0) {
+      if code > next || code == next && previous < 0 {
         return (Err(bad(at, "LZWDecode: a code is not in the table")), out.len() as i64);
       }
-      if (out.len() > limit) {
+      if out.len() > limit {
         return (Err(bad(at, "LZWDecode: the output is above the limit")), out.len() as i64);
       }
-      if (previous >= 0 && next < 4096) {
+      if previous >= 0 && next < 4096 {
         // The new entry is the entry before and one byte. For a code
         // that is the new entry, that byte is the first byte of the
         // entry before.
-        let byte = t.first[if (code == next) { previous } else { code }];
+        let byte = t.first[if code == next { previous } else { code }];
         t = Codes { before: t.before.with(next, previous), last: t.last.with(next, byte), first: t.first.with(next, t.first[previous]), lengths: t.lengths.with(next, t.lengths[previous] + 1) };
         next += 1;
       }
       out = t.written(out, code);
       previous = code;
-      let change = if (early) { next + 1 } else { next };
-      if (change >= 1 << width && width < 12) {
+      let change = if early { next + 1 } else { next };
+      if change >= 1 << width && width < 12 {
         width += 1;
       }
     }
@@ -1186,24 +1186,24 @@ function ascii85(input: [u8], at: i32): Result[u8[], ReadError] {
   let group = 0i64;
   let count = 0;
   for c in input {
-    if (c == 126u8) {
+    if c == 126u8 {
       break;
     }
-    if (c == 122u8 && count == 0) {
+    if c == 122u8 && count == 0 {
       out = out.append(0u8).append(0u8).append(0u8).append(0u8);
-    } else if (c >= 33u8 && c <= 117u8) {
+    } else if c >= 33u8 && c <= 117u8 {
       group = group * 85i64 + (c - 33u8) as i64;
       count += 1;
-      if (count == 5) {
+      if count == 5 {
         out = out.append((group >> 24i64 & 255i64) as u8).append((group >> 16i64 & 255i64) as u8).append((group >> 8i64 & 255i64) as u8).append((group & 255i64) as u8);
         group = 0i64;
         count = 0;
       }
-    } else if (!is_space(c)) {
+    } else if !is_space(c) {
       return Err(bad(at, "ASCII85Decode: a byte is not in the encoding"));
     }
   }
-  if (count == 1) {
+  if count == 1 {
     return Err(bad(at, "ASCII85Decode: the last group has one character"));
   }
   return Ok(last_group(out, group, count));
@@ -1213,22 +1213,22 @@ function ascii_hex(input: [u8], at: i32): Result[u8[], ReadError] {
   let out: u8[] = [];
   let high = -1;
   for c in input {
-    if (c == 62u8) {
+    if c == 62u8 {
       break;
     }
     let v = hex_value(c);
-    if (v >= 0) {
-      if (high < 0) {
+    if v >= 0 {
+      if high < 0 {
         high = v;
       } else {
         out = out.append((high * 16 + v) as u8);
         high = -1;
       }
-    } else if (!is_space(c)) {
+    } else if !is_space(c) {
       return Err(bad(at, "ASCIIHexDecode: a byte is not a digit"));
     }
   }
-  if (high >= 0) {
+  if high >= 0 {
     out = out.append((high * 16) as u8);
   }
   return Ok(out);
@@ -1239,20 +1239,20 @@ function ascii_hex(input: [u8], at: i32): Result[u8[], ReadError] {
 function run_length(input: [u8], limit: i32, at: i32): (Result[u8[], ReadError], i64) {
   let out: u8[] = [];
   let i = 0;
-  while (i < input.len()) {
+  while i < input.len() {
     let n = input[i] as i32;
     i += 1;
-    if (n == 128) {
+    if n == 128 {
       break;
     }
-    if (out.len() > limit) {
+    if out.len() > limit {
       return (Err(bad(at, "RunLengthDecode: the output is above the limit")), out.len() as i64);
     }
-    if (n < 128) {
-      let end = if (i + n + 1 > input.len()) { input.len() } else { i + n + 1 };
+    if n < 128 {
+      let end = if i + n + 1 > input.len() { input.len() } else { i + n + 1 };
       out = out.concat(input[i:end]);
       i = end;
-    } else if (i < input.len()) {
+    } else if i < input.len() {
       for k in 0..257 - n {
         out = out.append(input[i]);
       }
@@ -1269,10 +1269,10 @@ function paeth(left: i32, above: i32, corner: i32): i32 {
   let pa = (p - left).abs();
   let pb = (p - above).abs();
   let pc = (p - corner).abs();
-  if (pa <= pb && pa <= pc) {
+  if pa <= pb && pa <= pc {
     return left;
   }
-  return if (pb <= pc) { above } else { corner };
+  return if pb <= pc { above } else { corner };
 }
 
 // The data without the PNG predictors. A row has `row` bytes after the
@@ -1284,11 +1284,11 @@ function png_rows(data: [u8], row: i32, step: i32): u8[] {
     let kind = data[y * (row + 1)];
     let from = y * (row + 1) + 1;
     let to = y * row;
-    if (kind == 2u8 && y > 0) {
+    if kind == 2u8 && y > 0 {
       for x in 0..row {
         out = out.with(to + x, data[from + x] + out[to + x - row]);
       }
-    } else if (kind == 0u8 || kind == 2u8) {
+    } else if kind == 0u8 || kind == 2u8 {
       out = __bytes_into(out, to, data, from, row);
     } else {
       out = png_row(out, data, kind, from, to, row, step);
@@ -1300,7 +1300,7 @@ function png_rows(data: [u8], row: i32, step: i32): u8[] {
 // `out` with the row of `row` bytes at `to`, from the bytes at `from` of
 // `data` and the predictor `kind`: Sub, Average or Paeth.
 function png_row(own out: u8[], data: [u8], kind: u8, from: i32, to: i32, row: i32, step: i32): u8[] {
-  if (kind == 1u8) {
+  if kind == 1u8 {
     out = __bytes_into(out, to, data, from, row.min(step));
     for x in step..row {
       out = out.with(to + x, data[from + x] + out[to + x - step]);
@@ -1308,10 +1308,10 @@ function png_row(own out: u8[], data: [u8], kind: u8, from: i32, to: i32, row: i
     return out;
   }
   for x in 0..row {
-    let left = if (x >= step) { out[to + x - step] as i32 } else { 0 };
-    let above = if (to > 0) { out[to + x - row] as i32 } else { 0 };
-    let corner = if (to > 0 && x >= step) { out[to + x - row - step] as i32 } else { 0 };
-    let add = if (kind == 3u8) { (left + above) / 2 } else if (kind == 4u8) { paeth(left, above, corner) } else { 0 };
+    let left = if x >= step { out[to + x - step] as i32 } else { 0 };
+    let above = if to > 0 { out[to + x - row] as i32 } else { 0 };
+    let corner = if to > 0 && x >= step { out[to + x - row - step] as i32 } else { 0 };
+    let add = if kind == 3u8 { (left + above) / 2 } else if kind == 4u8 { paeth(left, above, corner) } else { 0 };
     out = out.with(to + x, (data[from + x] as i32 + add & 255) as u8);
   }
   return out;
@@ -1324,8 +1324,8 @@ function tiff_rows(own data: u8[], row: i32, colors: i32, bytes: i32): u8[] {
   let rows = data.len() / row;
   for y in 0..rows {
     let x = y * row + step;
-    while (x + bytes <= (y + 1) * row) {
-      if (bytes == 1) {
+    while x + bytes <= (y + 1) * row {
+      if bytes == 1 {
         data = data.with(x, (data[x] as i32 + data[x - step] as i32 & 255) as u8);
       } else {
         let sum = (data[x] as i32 << 8 | data[x + 1] as i32) + (data[x - step] as i32 << 8 | data[x - step + 1] as i32);
@@ -1340,30 +1340,30 @@ function tiff_rows(own data: u8[], row: i32, colors: i32, bytes: i32): u8[] {
 // The number of bytes of a row of `columns` samples of `colors` colors
 // and `bits` bits, or 0 for a size that is not valid.
 function row_bytes(colors: i32, bits: i32, columns: i32): i32 {
-  if (colors < 1 || colors > 64 || bits < 1 || bits > 16 || columns < 1) {
+  if colors < 1 || colors > 64 || bits < 1 || bits > 16 || columns < 1 {
     return 0;
   }
   let row = (columns as i64 * ((colors * bits) as i64) + 7i64) / 8i64;
-  return if (row > LIMIT as i64) { 0 } else { row as i32 };
+  return if row > LIMIT as i64 { 0 } else { row as i32 };
 }
 
 // `data` without the predictor that the parameters `parms` of its filter
 // name.
 function unpredicted(own data: u8[], parms: pdf.Object, at: i32): Result[u8[], ReadError] {
   let predictor = int_of(get(parms, "Predictor"), 1);
-  if (predictor <= 1) {
+  if predictor <= 1 {
     return Ok(data);
   }
   let colors = int_of(get(parms, "Colors"), 1);
   let bits = int_of(get(parms, "BitsPerComponent"), 8);
   let row = row_bytes(colors, bits, int_of(get(parms, "Columns"), 1));
-  if (row == 0) {
+  if row == 0 {
     return Err(bad(at, "a predictor has a size that is not valid"));
   }
-  if (predictor >= 10) {
+  if predictor >= 10 {
     return Ok(png_rows(data, row, (colors * bits + 7) / 8));
   }
-  if (predictor != 2 || bits != 8 && bits != 16) {
+  if predictor != 2 || bits != 8 && bits != 16 {
     return Err(bad(at, "a predictor is not supported"));
   }
   return Ok(tiff_rows(data, row, colors, bits / 8));
@@ -1372,10 +1372,10 @@ function unpredicted(own data: u8[], parms: pdf.Object, at: i32): Result[u8[], R
 // The long name of the filter `name`. Each long name has more than 3
 // bytes.
 function long_name(name: string): string {
-  if (name.len() > 3) {
+  if name.len() > 3 {
     return name;
   }
-  match (name) {
+  match name {
     "Fl" => {
       return "FlateDecode";
     },
@@ -1422,12 +1422,12 @@ function is_true(o: pdf.Object): bool {
 // Damaged data gives the rows before the damage.
 function faxed(input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8[], bool), ReadError], i64) {
   let k = int_of(get(parms, "K"), 0);
-  let scheme = if (k < 0) { fax.TwoD } else if (k == 0) { fax.OneD } else { fax.Mixed };
+  let scheme = if k < 0 { fax.TwoD } else if k == 0 { fax.OneD } else { fax.Mixed };
   let rows = int_of(get(parms, "Rows"), 0).max(0);
   let o = fax.Options { scheme: scheme, columns: int_of(get(parms, "Columns"), 1728), rows: rows, aligned: is_true(get(parms, "EncodedByteAlign")), black_one: is_true(get(parms, "BlackIs1")) };
   let d = fax.decode_with_limit(input, o, limit);
   let made = d.out.len() as i64;
-  match (d.error) {
+  match d.error {
     Some(fax.OutputLimit) => {
       return (Err(bad(at, "CCITTFaxDecode: the output is above the limit")), limit as i64);
     },
@@ -1446,13 +1446,13 @@ function faxed(input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8
 // `input` after the filter with the long name `name`, which has no
 // parameters, and the count of the bytes that the filter made.
 function unpacked(name: string, input: [u8], limit: i32, at: i32): (Result[u8[], ReadError], i64) {
-  if (name == "ASCII85Decode") {
+  if name == "ASCII85Decode" {
     return (ascii85(input, at), input.len() as i64);
   }
-  if (name == "ASCIIHexDecode") {
+  if name == "ASCIIHexDecode" {
     return (ascii_hex(input, at), input.len() as i64);
   }
-  if (name == "RunLengthDecode") {
+  if name == "RunLengthDecode" {
     return run_length(input, limit, at);
   }
   return (Err(bad(at, "the filter " + name + " is not supported")), 0i64);
@@ -1474,19 +1474,19 @@ function predicted(step: Result[(u8[], bool), ReadError], parms: pdf.Object, at:
 // of the bytes that the filter made. A filter that gives an error also
 // made bytes.
 function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8[], bool), ReadError], i64) {
-  if (name == "FlateDecode") {
+  if name == "FlateDecode" {
     let (step, made) = inflated(input, limit, at);
     return (predicted(step, parms, at), made);
   }
-  if (name == "LZWDecode") {
+  if name == "LZWDecode" {
     let (step, made) = lzw(input, int_of(get(parms, "EarlyChange"), 1) != 0, limit, at);
     return (predicted(plain_step(step), parms, at), made);
   }
-  if (name == "CCITTFaxDecode") {
+  if name == "CCITTFaxDecode" {
     return faxed(input, parms, limit, at);
   }
   // The bytes of a stream are decrypted before its filters.
-  if (name == "Crypt") {
+  if name == "Crypt" {
     return (Ok((copied(input), false)), input.len() as i64);
   }
   let (step, made) = unpacked(name, input, limit, at);
@@ -1509,24 +1509,24 @@ pub struct Data { bytes: u8[], codec: string, damaged: bool }
 // `None` is a stream with no end.
 function (d: Document) range(dict: [pdf.Entry], from: i32): (Option[(i32, i32)], i64) {
   let b = d.bytes;
-  if (from > b.len()) {
+  if from > b.len() {
     return (None, 0i64);
   }
   let (given, cost) = d.resolved_with_cost(value(dict, "Length"));
   let length = int_of(given, -1);
-  if (length >= 0 && length <= b.len() - from && keyword(b, spaces(b, from + length), "endstream")) {
+  if length >= 0 && length <= b.len() - from && keyword(b, spaces(b, from + length), "endstream") {
     return (Some((from, from + length)), cost);
   }
   let end = find(b, from, "endstream");
-  if (end < 0) {
+  if end < 0 {
     return (None, cost + (b.len() - from) as i64);
   }
   let searched = cost + (end - from) as i64;
   // The end of the line before the keyword is not data.
-  if (end > from && b[end - 1] == 10u8) {
+  if end > from && b[end - 1] == 10u8 {
     end -= 1;
   }
-  if (end > from && b[end - 1] == 13u8) {
+  if end > from && b[end - 1] == 13u8 {
     end -= 1;
   }
   return (Some((from, end)), searched);
@@ -1537,7 +1537,7 @@ function (d: Document) range(dict: [pdf.Entry], from: i32): (Option[(i32, i32)],
 function (d: Document) settled(o: pdf.Object, depth: i32, spent: i64): (pdf.Object, i64) {
   let (found, more) = d.resolved_within(o, spent);
   let cost = spent + more;
-  if (depth == 0) {
+  if depth == 0 {
     return (found, cost);
   }
   if let pdf.List(items) = found {
@@ -1565,9 +1565,9 @@ function (d: Document) settled(o: pdf.Object, depth: i32, spent: i64): (pdf.Obje
 // a dictionary, or null. A value that is not an array is the parameters
 // of a filter that is `single`: the `Filter` value is a name.
 function parms_at(given: pdf.Object, k: i32, single: bool): pdf.Object {
-  let one = if (single) { given } else { pdf.Null };
+  let one = if single { given } else { pdf.Null };
   if let pdf.List(each) = given {
-    one = if (k < each.len()) { each[k] } else { pdf.Null };
+    one = if k < each.len() { each[k] } else { pdf.Null };
   }
   if let pdf.Dict(_) = one {
     return one;
@@ -1587,7 +1587,7 @@ function (d: Document) filters(dict: [pdf.Entry]): (string[], pdf.Object[], i64)
       names = names.append(long_name(name_of(items[k])));
       parms = parms.append(parms_at(given, k, false));
     }
-  } else if (name_of(filter) != "") {
+  } else if name_of(filter) != "" {
     names = names.append(long_name(name_of(filter)));
     parms = parms.append(parms_at(given, 0, true));
   }
@@ -1597,7 +1597,7 @@ function (d: Document) filters(dict: [pdf.Entry]): (string[], pdf.Object[], i64)
 // The bytes `input` of a stream at `from` that has no filter, or whose
 // first filter is the codec `codec`.
 function unfiltered(input: [u8], codec: string, from: i32, limit: i32): Result[Data, ReadError] {
-  if (input.len() > limit) {
+  if input.len() > limit {
     return Err(bad(from, "the stream is above the limit"));
   }
   return Ok(Data { bytes: copied(input), codec: codec, damaged: false });
@@ -1612,8 +1612,8 @@ function image_rows(page: jbig2.Bitmap, width: i32, height: i32): u8[] {
   let last = 0xff00 >> width - 8 * (stride - 1) & 0xff;
   for y in 0..height {
     for k in 0..stride {
-      let black = if (y < page.height && k < page.stride) { page.bits[y * page.stride + k] as i32 } else { 0 };
-      let mask = if (k == stride - 1) { last } else { 0xff };
+      let black = if y < page.height && k < page.stride { page.bits[y * page.stride + k] as i32 } else { 0 };
+      let mask = if k == stride - 1 { last } else { 0xff };
       out = out.with(y * stride + k, ((0xff ^ black) & mask) as u8);
     }
   }
@@ -1625,9 +1625,9 @@ function image_rows(page: jbig2.Bitmap, width: i32, height: i32): u8[] {
 // the dictionary `dict` and `count` filters. -1 is no such stream.
 function (d: Document) shared_number(dict: [pdf.Entry], k: i32, count: i32): (i32, i64) {
   let (given, cost) = d.resolved_with_cost(value(dict, "DecodeParms"));
-  let one = if (count == 1) { given } else { pdf.Null };
+  let one = if count == 1 { given } else { pdf.Null };
   if let pdf.List(each) = given {
-    if (k >= each.len()) {
+    if k >= each.len() {
       return (-1, cost);
     }
     let (item, more) = d.resolved_with_cost(each[k]);
@@ -1645,13 +1645,13 @@ function (d: Document) shared_number(dict: [pdf.Entry], k: i32, count: i32): (i3
 // `count` filters. A stream with no such segments gives no bytes.
 function (d: Document) shared_segments(dict: [pdf.Entry], k: i32, count: i32, limit: i32, at: i32): (Result[u8[], ReadError], i64) {
   let (number, cost) = d.shared_number(dict, k, count);
-  if (number < 0) {
+  if number < 0 {
     return (Ok([]), cost);
   }
   let (stream, more) = d.stream_at(number, limit, false);
-  match (stream) {
+  match stream {
     Ok(data) => {
-      if (data.codec != "") {
+      if data.codec != "" {
         return (Err(bad(at, "JBIG2Decode: the shared segments have the filter " + data.codec)), cost + more);
       }
       return (Ok(data.bytes), cost + more);
@@ -1670,15 +1670,15 @@ function (d: Document) unsymboled(dict: [pdf.Entry], input: [u8], shared: [u8], 
   let (h, second) = d.resolved_with_cost(value(dict, "Height"));
   let width = int_of(w, 0);
   let height = int_of(h, 0);
-  if (width <= 0 || height <= 0) {
+  if width <= 0 || height <= 0 {
     return (Err(bad(at, "JBIG2Decode: the stream has no size")), first + second);
   }
   let size = (width as i64 + 7i64) / 8i64 * (height as i64);
-  if (size > limit as i64) {
+  if size > limit as i64 {
     return (Err(bad(at, "JBIG2Decode: the output is above the limit")), first + second + limit as i64);
   }
   let (page, work) = jbig2.decode_with_work(input, shared, width as i64 * (height as i64));
-  match (page) {
+  match page {
     Ok(p) => {
       return (Ok((image_rows(p, width, height), false)), first + second + work + size);
     },
@@ -1696,11 +1696,11 @@ struct Chain { names: string[], parms: pdf.Object[], from: i32, images: bool }
 // `input` after the filter `k` of `c`, and the cost of the work. The
 // stream has the dictionary `dict`.
 function (d: Document) stepped(dict: [pdf.Entry], c: Chain, k: i32, input: [u8], limit: i32): (Result[(u8[], bool), ReadError], i64) {
-  if (c.names[k] != "JBIG2Decode" || !c.images) {
+  if c.names[k] != "JBIG2Decode" || !c.images {
     return filtered(c.names[k], input, c.parms[k], limit, c.from);
   }
   let (shared, cost) = d.shared_segments(dict, k, c.names.len(), limit, c.from);
-  match (shared) {
+  match shared {
     Ok(bytes) => {
       let (step, made) = d.unsymboled(dict, input, bytes, limit, c.from);
       return (step, cost + made);
@@ -1719,22 +1719,22 @@ function (d: Document) stepped(dict: [pdf.Entry], c: Chain, k: i32, input: [u8],
 function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit: i32, images: bool): (Result[Data, ReadError], i64) {
   let (names, parms, cost) = d.filters(dict);
   let work = cost + input.len() as i64;
-  if (names.len() == 0 || is_codec(names[0])) {
-    return (unfiltered(input, if (names.len() == 0) { "" } else { names[0] }, from, limit), work);
+  if names.len() == 0 || is_codec(names[0]) {
+    return (unfiltered(input, if names.len() == 0 { "" } else { names[0] }, from, limit), work);
   }
   let c = Chain { names: names, parms: parms, from: from, images: images };
   let data: u8[] = [];
   let damaged = false;
   for k in 0..c.names.len() {
-    if (is_codec(c.names[k])) {
+    if is_codec(c.names[k]) {
       return (Ok(Data { bytes: data, codec: c.names[k], damaged: damaged }), work);
     }
-    if (work > budget(d.limit)) {
+    if work > budget(d.limit) {
       return (Err(bad(from, "the filters of the stream make too much work")), work);
     }
-    let (step, made) = if (k == 0) { d.stepped(dict, c, k, input, limit) } else { d.stepped(dict, c, k, data, limit) };
+    let (step, made) = if k == 0 { d.stepped(dict, c, k, input, limit) } else { d.stepped(dict, c, k, data, limit) };
     work += made;
-    match (step) {
+    match step {
       Ok((out, bad_data)) => {
         data = out;
         damaged = damaged || bad_data;
@@ -1753,14 +1753,30 @@ function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit:
 // file is encrypted.
 function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pdf.Entry], from: i32, to: i32, limit: i32, images: bool): (Result[Data, ReadError], i64) {
   let cipher = d.stream_cipher(dict);
-  if (cipher == CLEAR) {
+  if cipher == CLEAR {
     return d.decoded(dict, d.bytes[from:to], from, limit, images);
   }
-  if (cipher == UNKNOWN) {
+  if cipher == UNKNOWN {
     return (Err(bad(from, "the stream has an encryption that the module does not read")), 0i64);
   }
   let key = d.crypt.object_key(cipher, number, generation);
   return d.decoded(dict, deciphered(cipher, key, d.bytes[from:to]), from, limit, images);
+}
+
+// The long name of the image filter where `stream` stops for a stream
+// with the dictionary `dict`, and the cost of the read. The name is
+// empty when `stream` does all the filters.
+pub function (d: Document) codec_with_cost(dict: pdf.Object): (string, i64) {
+  let pdf.Dict(entries) = dict else {
+    return ("", 0i64);
+  };
+  let (names, _, cost) = d.filters(entries);
+  for name in names {
+    if is_codec(name) {
+      return (name, cost);
+    }
+  }
+  return ("", cost);
 }
 
 // Whether the object `number` is a stream.
@@ -1782,14 +1798,14 @@ function (d: Document) stream_at(number: i32, limit: i32, images: bool): (Result
   if let pdf.Dict(entries) = found.object {
     dict = entries;
   }
-  if (found.data < 0) {
+  if found.data < 0 {
     return (Err(bad(0, "the object is not a stream")), cost);
   }
   let (place, search) = d.range(dict, found.data);
   let Some((from, to)) = place else {
     return (Err(bad(found.data, "a stream has no end")), cost + search);
   };
-  let (data, work) = if (d.crypt.key.len() == 0) { d.decoded(dict, d.bytes[from:to], from, limit, images) } else { d.deciphered_stream(found.number, found.generation, dict, from, to, limit, images) };
+  let (data, work) = if d.crypt.key.len() == 0 { d.decoded(dict, d.bytes[from:to], from, limit, images) } else { d.deciphered_stream(found.number, found.generation, dict, from, to, limit, images) };
   return (data, cost + search + work);
 }
 
@@ -1888,11 +1904,11 @@ function xored(key: [u8], with: i32): u8[] {
 
 // Whether the first `count` bytes of `a` and of `b` are equal.
 function same(a: [u8], b: [u8], count: i32): bool {
-  if (a.len() < count || b.len() < count) {
+  if a.len() < count || b.len() < count {
     return false;
   }
   for i in 0..count {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -1907,11 +1923,11 @@ function (l: Lock) old_key(password: [u8]): u8[] {
     input = input.append((l.permissions >> 8 * k & 255) as u8);
   }
   input = input.concat(l.id);
-  if (l.revision >= 4 && !l.metadata) {
+  if l.revision >= 4 && !l.metadata {
     input = input.concat([255u8, 255u8, 255u8, 255u8]);
   }
   let hash = crypto.md5(input);
-  if (l.revision >= 3) {
+  if l.revision >= 3 {
     for round in 0..50 {
       hash = crypto.md5(hash[0:l.length]);
     }
@@ -1922,7 +1938,7 @@ function (l: Lock) old_key(password: [u8]): u8[] {
 // Whether `key` is the key of the file, from the entry `U`: Algorithms 4
 // and 5.
 function (l: Lock) old_matches(key: [u8]): bool {
-  if (l.revision == 2) {
+  if l.revision == 2 {
     return same(arcfour(key, FILL), l.user, 32);
   }
   let out = arcfour(key, crypto.md5(copied(FILL).concat(l.id)));
@@ -1936,13 +1952,13 @@ function (l: Lock) old_matches(key: [u8]): bool {
 // gives, from the entry `O`: Algorithm 7.
 function (l: Lock) user_of_owner(password: [u8]): u8[] {
   let hash = crypto.md5(password);
-  if (l.revision >= 3) {
+  if l.revision >= 3 {
     for round in 0..50 {
       hash = crypto.md5(hash);
     }
   }
   let key = hash[0:l.length];
-  if (l.revision == 2) {
+  if l.revision == 2 {
     return arcfour(key, l.owner[0:32]);
   }
   let out = copied(l.owner[0:32]);
@@ -1957,11 +1973,11 @@ function (l: Lock) user_of_owner(password: [u8]): u8[] {
 // For the revisions 2 to 4.
 function (l: Lock) old_opened(password: [u8]): Option[(u8[], bool)] {
   let key = l.old_key(filled(password));
-  if (l.old_matches(key)) {
+  if l.old_matches(key) {
     return Some((key, false));
   }
   let other = l.old_key(l.user_of_owner(filled(password)));
-  if (l.old_matches(other)) {
+  if l.old_matches(other) {
     return Some((other, true));
   }
   return None;
@@ -1990,14 +2006,14 @@ function hardened(password: [u8], salt: [u8], extra: [u8]): u8[] {
     for i in 0..16 {
       sum += sealed[i] as i32;
     }
-    if (sum % 3 == 0) {
+    if sum % 3 == 0 {
       hash = crypto.sha256(sealed);
-    } else if (sum % 3 == 1) {
+    } else if sum % 3 == 1 {
       hash = crypto.sha384(sealed);
     } else {
       hash = crypto.sha512(sealed);
     }
-    if (round >= 64 && sealed[sealed.len() - 1] as i32 <= round - 32) {
+    if round >= 64 && sealed[sealed.len() - 1] as i32 <= round - 32 {
       return copied(hash[0:32]);
     }
   }
@@ -2007,7 +2023,7 @@ function hardened(password: [u8], salt: [u8], extra: [u8]): u8[] {
 // The hash of the revisions 5 and 6 for `password`, the salt `salt` and
 // the bytes `extra`. It has 32 bytes.
 function (l: Lock) hashed(password: [u8], salt: [u8], extra: [u8]): u8[] {
-  if (l.revision == 5) {
+  if l.revision == 5 {
     return crypto.sha256(copied(password).concat(salt).concat(extra));
   }
   return hardened(password, salt, extra);
@@ -2019,7 +2035,7 @@ const NO_VECTOR: u8[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 // when `password` and the salts of `check` give the hash at the start of
 // `check`. `check` is the entry `U` or `O`.
 function (l: Lock) unsealed(password: [u8], check: [u8], extra: [u8], sealed: [u8]): Option[u8[]] {
-  if (!same(l.hashed(password, check[32:40], extra), check, 32)) {
+  if !same(l.hashed(password, check[32:40], extra), check, 32) {
     return None;
   }
   if let Ok(key) = aes.cbc_decrypt(l.hashed(password, check[40:48], extra), NO_VECTOR, sealed[0:32]) {
@@ -2045,7 +2061,7 @@ function (l: Lock) new_opened(password: [u8]): Option[(u8[], bool)] {
 function latin(password: string): u8[] {
   let out: u8[] = [];
   for c in password.chars() {
-    if (c as i32 > 255) {
+    if c as i32 > 255 {
       return [];
     }
     out = out.append((c as i32) as u8);
@@ -2057,14 +2073,14 @@ function latin(password: string): u8[] {
 // owner password. A password of the revisions 2 to 4 is in UTF-8 or in
 // Latin-1.
 function (l: Lock) opened(password: string): Option[(u8[], bool)] {
-  if (l.revision >= 5) {
+  if l.revision >= 5 {
     return l.new_opened(password.as_bytes());
   }
   if let Some(found) = l.old_opened(password.as_bytes()) {
     return Some(found);
   }
   let other = latin(password);
-  if (other.len() == 0 || other.len() == password.len()) {
+  if other.len() == 0 || other.len() == password.len() {
     return None;
   }
   return l.old_opened(other);
@@ -2075,7 +2091,7 @@ function (l: Lock) opened(password: string): Option[(u8[], bool)] {
 function low_bits(o: pdf.Object): i32 {
   if let pdf.Int(n) = o {
     let low = n & 4294967295i64;
-    return (if (low >= 2147483648i64) { low - 4294967296i64 } else { low }) as i32;
+    return (if low >= 2147483648i64 { low - 4294967296i64 } else { low }) as i32;
   }
   return 0;
 }
@@ -2091,7 +2107,7 @@ function bytes_of(o: pdf.Object): u8[] {
 // The first identifier of the file, or no bytes.
 function (d: Document) first_id(): u8[] {
   if let pdf.List(items) = d.resolved(value(d.trailer, "ID")) {
-    if (items.len() > 0) {
+    if items.len() > 0 {
       return bytes_of(d.resolved(items[0]));
     }
   }
@@ -2100,16 +2116,16 @@ function (d: Document) first_id(): u8[] {
 
 // The cipher of the crypt filter method `method`.
 function cipher_of(method: string): i32 {
-  if (method == "V2") {
+  if method == "V2" {
     return RC4;
   }
-  if (method == "AESV2") {
+  if method == "AESV2" {
     return AES;
   }
-  if (method == "AESV3") {
+  if method == "AESV3" {
     return AES_FILE;
   }
-  return if (method == "None" || method == "") { CLEAR } else { UNKNOWN };
+  return if method == "None" || method == "" { CLEAR } else { UNKNOWN };
 }
 
 // The names of the crypt filters of the encryption dictionary `e`, and
@@ -2133,7 +2149,7 @@ const NAMED_FILTERS: i32 = 16;
 // `Identity` and a name with no filter give `CLEAR`.
 function (c: Crypt) named(name: string): i32 {
   for k in 0..c.names.len() {
-    if (c.names[k] == name && name != "Identity") {
+    if c.names[k] == name && name != "Identity" {
       return c.ciphers[k];
     }
   }
@@ -2143,20 +2159,20 @@ function (c: Crypt) named(name: string): i32 {
 // The length in bytes of the key of the encryption dictionary `e` with
 // the algorithm `v`, or 0 for a length that PDF does not permit.
 function (d: Document) key_length(e: pdf.Object, v: i32): i32 {
-  if (v == 1) {
+  if v == 1 {
     return 5;
   }
-  if (v == 5) {
+  if v == 5 {
     return 32;
   }
-  let bits = int_of(d.get(e, "Length"), if (v == 4) { 0 } else { 40 });
-  if (bits == 0) {
+  let bits = int_of(d.get(e, "Length"), if v == 4 { 0 } else { 40 });
+  if bits == 0 {
     // Some programs give the length only in the crypt filter, in bits or
     // in bytes.
     bits = int_of(d.get(d.get(d.get(e, "CF"), name_of(d.get(e, "StmF"))), "Length"), 128);
-    bits = if (bits < 40) { bits * 8 } else { bits };
+    bits = if bits < 40 { bits * 8 } else { bits };
   }
-  return if (bits < 40 || bits > 128 || bits % 8 != 0) { 0 } else { bits / 8 };
+  return if bits < 40 || bits > 128 || bits % 8 != 0 { 0 } else { bits / 8 };
 }
 
 // The values of the encryption dictionary `e` with the algorithm `v`, or
@@ -2176,24 +2192,24 @@ function (d: Document) lock(e: pdf.Object, v: i32): Option[Lock] {
   if let pdf.Bool(encrypted) = d.get(e, "EncryptMetadata") {
     l = Lock { ...l, metadata: encrypted };
   }
-  if (v == 5) {
+  if v == 5 {
     let whole = l.owner.len() >= 48 && l.user.len() >= 48 && l.owner_key.len() >= 32 && l.user_key.len() >= 32;
-    return if (whole && (l.revision == 5 || l.revision == 6)) { Some(l) } else { None };
+    return if whole && (l.revision == 5 || l.revision == 6) { Some(l) } else { None };
   }
   let whole = l.owner.len() >= 32 && l.user.len() >= 32 && l.length > 0;
-  return if (whole && l.revision >= 2 && l.revision <= 4) { Some(l) } else { None };
+  return if whole && l.revision >= 2 && l.revision <= 4 { Some(l) } else { None };
 }
 
 // The error for a file that the password `password` does not open.
 function locked(password: string): ReadError {
-  let reason = if (password == "") { "the file needs a password" } else { "the password is not correct" };
+  let reason = if password == "" { "the file needs a password" } else { "the password is not correct" };
   return ReadError { offset: 0, reason: reason, password: true };
 }
 
 // The ciphers of the strings and of the streams of the encryption
 // dictionary `e` with the algorithm `v`.
 function (d: Document) ciphers(e: pdf.Object, v: i32, own c: Crypt): Crypt {
-  if (v < 4) {
+  if v < 4 {
     return Crypt { ...c, strings: RC4, streams: RC4 };
   }
   let (names, ciphers) = d.crypt_filters(e);
@@ -2213,7 +2229,7 @@ function (own d: Document) unlocked(password: string): Result[Document, ReadErro
   let e = d.resolved(entry);
   let v = int_of(d.get(e, "V"), 0);
   let name = name_of(d.get(e, "Filter"));
-  if (name != "Standard" || v != 1 && v != 2 && v != 4 && v != 5) {
+  if name != "Standard" || v != 1 && v != 2 && v != 4 && v != 5 {
     return Err(bad(0, "the file has an encryption that the module does not read"));
   }
   let Some(l) = d.lock(e, v) else {
@@ -2226,8 +2242,8 @@ function (own d: Document) unlocked(password: string): Result[Document, ReadErro
   if let pdf.Ref(n) = entry {
     number = n;
   }
-  let c = d.ciphers(e, v, Crypt { ...clear(), key: key, metadata: l.metadata, dictionary: number, permissions: if (owner) { -1 } else { l.permissions } });
-  if (c.strings == UNKNOWN || c.streams == UNKNOWN) {
+  let c = d.ciphers(e, v, Crypt { ...clear(), key: key, metadata: l.metadata, dictionary: number, permissions: if owner { -1 } else { l.permissions } });
+  if c.strings == UNKNOWN || c.streams == UNKNOWN {
     return Err(bad(0, "the file has an encryption that the module does not read"));
   }
   return Ok(Document { ...d, crypt: c });
@@ -2236,12 +2252,12 @@ function (own d: Document) unlocked(password: string): Result[Document, ReadErro
 // The key of the object `number` with the generation `generation`, for
 // the cipher `cipher`: Algorithm 1.
 function (c: Crypt) object_key(cipher: i32, number: i32, generation: i32): u8[] {
-  if (cipher == AES_FILE) {
+  if cipher == AES_FILE {
     return c.key;
   }
   let input = copied(c.key).append((number & 255) as u8).append((number >> 8 & 255) as u8).append((number >> 16 & 255) as u8);
   input = input.append((generation & 255) as u8).append((generation >> 8 & 255) as u8);
-  if (cipher == AES) {
+  if cipher == AES {
     input = input.concat("sAlT".as_bytes());
   }
   return copied(crypto.md5(input)[0:(c.key.len() + 5).min(16)]);
@@ -2251,29 +2267,29 @@ function (c: Crypt) object_key(cipher: i32, number: i32, generation: i32): u8[] 
 // whole block gives no bytes, and bytes after the last whole block are
 // not read. Padding that is not correct stays.
 function deciphered(cipher: i32, key: [u8], data: [u8]): u8[] {
-  if (cipher == RC4) {
+  if cipher == RC4 {
     return arcfour(key, data);
   }
   let blocks = data.len() / 16 - 1;
-  if (blocks < 1) {
+  if blocks < 1 {
     return [];
   }
   let Ok(out) = aes.cbc_decrypt(key, data[0:16], data[16:16 + 16 * blocks]) else {
     return [];
   };
   let padding = out[out.len() - 1] as i32;
-  return if (padding < 1 || padding > 16) { out } else { out.truncate(out.len() - padding) };
+  return if padding < 1 || padding > 16 { out } else { out.truncate(out.len() - padding) };
 }
 
 // Whether `o` has a string.
 function has_string(o: pdf.Object): bool {
-  match (o) {
+  match o {
     pdf.Text(_) => {
       return true;
     },
     pdf.List(items) => {
       for item in items {
-        if (has_string(item)) {
+        if has_string(item) {
           return true;
         }
       }
@@ -2281,7 +2297,7 @@ function has_string(o: pdf.Object): bool {
     },
     pdf.Dict(entries) => {
       for e in entries {
-        if (has_string(e.value)) {
+        if has_string(e.value) {
           return true;
         }
       }
@@ -2295,7 +2311,7 @@ function has_string(o: pdf.Object): bool {
 
 // `o` with each string after the cipher `cipher` with the key `key`.
 function plain(o: pdf.Object, cipher: i32, key: [u8]): pdf.Object {
-  match (o) {
+  match o {
     pdf.Text(bytes) => {
       return pdf.Text(deciphered(cipher, key, bytes));
     },
@@ -2322,10 +2338,10 @@ function plain(o: pdf.Object, cipher: i32, key: [u8]): pdf.Object {
 // `found` with its strings decrypted. The strings of the encryption
 // dictionary and of a cross-reference stream are not encrypted.
 function (c: Crypt) cleared(found: Indirect): Indirect {
-  if (c.strings == CLEAR || found.number == c.dictionary || !has_string(found.object)) {
+  if c.strings == CLEAR || found.number == c.dictionary || !has_string(found.object) {
     return found;
   }
-  if (found.data >= 0 && name_of(get(found.object, "Type")) == "XRef") {
+  if found.data >= 0 && name_of(get(found.object, "Type")) == "XRef" {
     return found;
   }
   let key = c.object_key(c.strings, found.number, found.generation);
@@ -2338,11 +2354,11 @@ function (c: Crypt) cleared(found: Indirect): Indirect {
 // crypt filter that its parameters name.
 function (d: Document) stream_cipher(dict: [pdf.Entry]): i32 {
   let kind = name_of(value(dict, "Type"));
-  if (kind == "XRef" || kind == "Metadata" && !d.crypt.metadata) {
+  if kind == "XRef" || kind == "Metadata" && !d.crypt.metadata {
     return CLEAR;
   }
   let (names, parms, _) = d.filters(dict);
-  if (d.crypt.filters && names.len() > 0 && names[0] == "Crypt") {
+  if d.crypt.filters && names.len() > 0 && names[0] == "Crypt" {
     return d.crypt.named(name_of(d.get(parms[0], "Name")));
   }
   return d.crypt.streams;
@@ -2368,7 +2384,7 @@ struct Xref { places: Place[], trailer: pdf.Entry[], most: i32, raw: i64, left: 
 // `x` after a section that used `count` bytes of the file. An error when
 // `raw` has less.
 function (own x: Xref) used(count: i32, at: i32): Result[Xref, ReadError] {
-  if (x.raw < count as i64) {
+  if x.raw < count as i64 {
     return Err(bad(at, "the cross-reference data is too large"));
   }
   return Ok(Xref { ...x, raw: x.raw - count as i64 });
@@ -2376,7 +2392,7 @@ function (own x: Xref) used(count: i32, at: i32): Result[Xref, ReadError] {
 
 // `x` with the trailer `entries`, when it has none.
 function (own x: Xref) with_trailer(entries: pdf.Entry[]): Xref {
-  if (x.trailer.len() > 0) {
+  if x.trailer.len() > 0 {
     return x;
   }
   return Xref { ...x, trailer: entries };
@@ -2384,7 +2400,7 @@ function (own x: Xref) with_trailer(entries: pdf.Entry[]): Xref {
 
 // `places` with `Unset` for each number below `count`.
 function grown(own places: Place[], count: i32): Place[] {
-  while (places.len() < count) {
+  while places.len() < count {
     places = places.append(Unset);
   }
   return places;
@@ -2402,26 +2418,26 @@ function entry_spaces(b: [u8], i: i32): bool {
 // free entry.
 @inline
 function entry_offset(b: [u8], i: i32): i64 {
-  if (!entry_spaces(b, i)) {
+  if !entry_spaces(b, i) {
     return -1i64;
   }
   let n = 0i64;
   for k in 0..10 {
     let digit = b[i + k] - 48u8;
-    if (digit > 9u8) {
+    if digit > 9u8 {
       return -1i64;
     }
     n = n * 10i64 + digit as i64;
   }
   for k in 11..16 {
-    if (b[i + k] - 48u8 > 9u8) {
+    if b[i + k] - 48u8 > 9u8 {
       return -1i64;
     }
   }
-  if (b[i + 17] == 110u8) {
+  if b[i + 17] == 110u8 {
     return n;
   }
-  return if (b[i + 17] == 102u8) { 0i64 } else { -1i64 };
+  return if b[i + 17] == 102u8 { 0i64 } else { -1i64 };
 }
 
 // The offset of the entry at `i`, which does not have the form of 20
@@ -2435,10 +2451,10 @@ function loose_entry(b: [u8], i: i32): Result[(i64, i32), ReadError] {
     return Err(bad(gen, "a cross-reference table has an entry that is not valid"));
   };
   let mark = spaces(b, kind);
-  if (mark >= b.len()) {
+  if mark >= b.len() {
     return Err(bad(mark, "a cross-reference table has no end"));
   }
-  return Ok((if (b[mark] == 110u8) { value as i64 } else { 0i64 }, spaces(b, mark + 1)));
+  return Ok((if b[mark] == 110u8 { value as i64 } else { 0i64 }, spaces(b, mark + 1)));
 }
 
 // `places` with the place of the offset `offset` for the object `n`. A
@@ -2446,11 +2462,11 @@ function loose_entry(b: [u8], i: i32): Result[(i64, i32), ReadError] {
 // first. An object at the offset 0 is a free number.
 @inline
 function with_offset(own places: Place[], n: i32, offset: i64): Place[] {
-  if (n >= places.len()) {
+  if n >= places.len() {
     return places;
   }
   if let Unset = places[n] {
-    return places.with(n, if (offset > 0i64 && offset <= 2147483647i64) { At(offset as i32) } else { Free });
+    return places.with(n, if offset > 0i64 && offset <= 2147483647i64 { At(offset as i32) } else { Free });
   }
   return places;
 }
@@ -2460,7 +2476,7 @@ function with_offset(own places: Place[], n: i32, offset: i64): Place[] {
 function (own x: Xref) table(b: [u8], at: i32): Result[(Xref, i32), ReadError] {
   let Xref { places, trailer, most, raw, left } = x;
   let i = skip(b, at);
-  while (!keyword(b, i, "trailer")) {
+  while !keyword(b, i, "trailer") {
     let Some((first, after)) = count_at(b, i) else {
       return Err(bad(i, "a cross-reference table has no trailer"));
     };
@@ -2473,7 +2489,7 @@ function (own x: Xref) table(b: [u8], at: i32): Result[(Xref, i32), ReadError] {
     places = grown(places, end);
     for k in 0..count {
       let offset = entry_offset(b, i);
-      if (offset >= 0i64) {
+      if offset >= 0i64 {
         i += 20;
       } else {
         let (value, next) = loose_entry(b, i)?;
@@ -2498,10 +2514,10 @@ function field(data: [u8], at: i32, width: i32): i64 {
 
 // The place that one entry of a cross-reference stream gives.
 function place_of(kind: i64, second: i64, third: i64): Place {
-  if (kind == 1i64 && second > 0i64 && second <= 2147483647i64) {
+  if kind == 1i64 && second > 0i64 && second <= 2147483647i64 {
     return At(second as i32);
   }
-  if (kind == 2i64 && second > 0i64 && second < OBJECTS as i64 && third >= 0i64 && third < OBJECTS as i64) {
+  if kind == 2i64 && second > 0i64 && second < OBJECTS as i64 && third >= 0i64 && third < OBJECTS as i64 {
     return In(second as i32, third as i32);
   }
   return Free;
@@ -2526,7 +2542,7 @@ function with_fields(own places: Place[], data: [u8], at: i32, first: i32, end: 
   let p = at;
   for n in first..end {
     if let Unset = places[n] {
-      let kind = if (w0 == 0) { 1i64 } else { field(data, p, w0) };
+      let kind = if w0 == 0 { 1i64 } else { field(data, p, w0) };
       places = places.with(n, place_of(kind, field(data, p + w0, w1), field(data, p + w0 + w1, w2)));
     }
     p += w0 + w1 + w2;
@@ -2543,24 +2559,24 @@ function is_width(width: i32): bool {
 // its data after the filters.
 function (own x: Xref) stream_entries(dict: [pdf.Entry], data: [u8], at: i32): Result[Xref, ReadError] {
   let widths = integers(value(dict, "W"));
-  if (widths.len() != 3 || !is_width(widths[0]) || !is_width(widths[1]) || !is_width(widths[2])) {
+  if widths.len() != 3 || !is_width(widths[0]) || !is_width(widths[1]) || !is_width(widths[2]) {
     return Err(bad(at, "a cross-reference stream has widths that are not valid"));
   }
   let entry = widths[0] + widths[1] + widths[2];
-  if (entry == 0) {
+  if entry == 0 {
     return Err(bad(at, "a cross-reference stream has entries of no bytes"));
   }
   let groups = integers(value(dict, "Index"));
-  if (groups.len() == 0) {
+  if groups.len() == 0 {
     groups = [0, int_of(value(dict, "Size"), 0)];
   }
   let Xref { places, trailer, most, raw, left } = x;
   let p = 0;
   let g = 0;
-  while (g + 1 < groups.len()) {
+  while g + 1 < groups.len() {
     let first = groups[g];
     let count = groups[g + 1];
-    if (first < 0 || count < 0) {
+    if first < 0 || count < 0 {
       return Err(bad(at, "a cross-reference stream has a group that is not valid"));
     }
     // The entries of the group that the data has.
@@ -2581,7 +2597,7 @@ function (own x: Xref) stream_section(bytes: u8[], at: i32): Result[(Xref, pdf.E
   if let pdf.Dict(entries) = found.object {
     dict = entries;
   }
-  if (found.data < 0 || name_of(value(dict, "Type")) != "XRef") {
+  if found.data < 0 || name_of(value(dict, "Type")) != "XRef" {
     return Err(bad(at, "no cross-reference data is at the offset"));
   }
   // The keys of this stream are direct, so a document with no places reads
@@ -2608,7 +2624,7 @@ function (own x: Xref) stream_section(bytes: u8[], at: i32): Result[(Xref, pdf.E
 // `x` with the entries of the section at `i`, which is a table or a
 // stream, and the trailer of the section.
 function (own x: Xref) section(bytes: u8[], i: i32): Result[(Xref, pdf.Entry[]), ReadError] {
-  if (!keyword(bytes, i, "xref")) {
+  if !keyword(bytes, i, "xref") {
     return x.stream_section(bytes, i);
   }
   let (next, after) = x.table(bytes, i + 4)?;
@@ -2625,13 +2641,13 @@ function sections(bytes: u8[], start: i32, limit: i32): Result[Xref, ReadError] 
   let x = Xref { places: [], trailer: [], most: most_objects(bytes.len()), raw: budget(bytes.len()), left: limit as i64 };
   let todo: i32[] = [start];
   let done: i32[] = [];
-  while (todo.len() > 0) {
+  while todo.len() > 0 {
     let at = todo[todo.len() - 1];
     todo = todo.take(todo.len() - 1);
-    if (at < 0 || at >= bytes.len() || done.contains(at)) {
+    if at < 0 || at >= bytes.len() || done.contains(at) {
       continue;
     }
-    if (done.len() >= 4096) {
+    if done.len() >= 4096 {
       return Err(bad(at, "the file has too many sections of cross-reference data"));
     }
     done = done.append(at);
@@ -2640,11 +2656,11 @@ function sections(bytes: u8[], start: i32, limit: i32): Result[Xref, ReadError] 
     // The stream of a file with a table and a stream comes before the
     // older section.
     let before = int_of(value(trailer, "Prev"), -1);
-    if (before >= 0) {
+    if before >= 0 {
       todo = todo.append(before);
     }
     let stream = int_of(value(trailer, "XRefStm"), -1);
-    if (stream >= 0) {
+    if stream >= 0 {
       todo = todo.append(stream);
     }
   }
@@ -2654,7 +2670,7 @@ function sections(bytes: u8[], start: i32, limit: i32): Result[Xref, ReadError] 
 // The places and the trailer of the file, from its keyword `startxref`.
 function xref_of(bytes: u8[], limit: i32): Result[Xref, ReadError] {
   let word = find_last(bytes, "startxref");
-  if (word < 0) {
+  if word < 0 {
     return Err(bad(bytes.len(), "the file has no startxref"));
   }
   let Some((start, _)) = count_at(bytes, spaces(bytes, word + 9)) else {
@@ -2683,7 +2699,7 @@ function pack_of(own data: u8[], count: i32, first: i32): Pack {
     let Some((offset, next)) = count_at(data, spaces(data, after)) else {
       break;
     };
-    if (next > first || offset > data.len() - first) {
+    if next > first || offset > data.len() - first {
       break;
     }
     numbers = numbers.append(n);
@@ -2704,7 +2720,7 @@ function (d: Document) pack_head(number: i32): Option[(i32, i32, pdf.Entry[], In
   let found = d.indirect(number)?;
   let count = int_of(get(found.object, "N"), -1);
   let first = int_of(get(found.object, "First"), -1);
-  if (found.data < 0 || count < 0 || count >= OBJECTS || first < 0) {
+  if found.data < 0 || count < 0 || count >= OBJECTS || first < 0 {
     return None;
   }
   if let pdf.Dict(entries) = found.object {
@@ -2716,7 +2732,7 @@ function (d: Document) pack_head(number: i32): Option[(i32, i32, pdf.Entry[], In
 // The object stream of the object `number`, or `None`, and the budget
 // after the read.
 function (d: Document) pack(number: i32, own budget: Budget): (Option[Pack], Budget) {
-  if (budget.raw <= 0i64 || budget.left <= 0i64) {
+  if budget.raw <= 0i64 || budget.left <= 0i64 {
     return (None, budget);
   }
   let Some((count, first, dict, found)) = d.pack_head(number) else {
@@ -2732,7 +2748,7 @@ function (d: Document) pack(number: i32, own budget: Budget): (Option[Pack], Bud
     return (None, Budget { raw: raw, left: budget.left });
   };
   let after = Budget { raw: raw, left: budget.left - got.bytes.len() as i64 };
-  if (got.codec != "" || first > got.bytes.len()) {
+  if got.codec != "" || first > got.bytes.len() {
     return (None, after);
   }
   return (Some(pack_of(got.bytes, count, first)), after);
@@ -2742,11 +2758,11 @@ function (d: Document) pack(number: i32, own budget: Budget): (Option[Pack], Bud
 // has the number, or the result of a search of `steps` objects at most.
 // -1 when the search does not find the number.
 function (p: Pack) index_of(number: i32, index: i32, steps: i32): i32 {
-  if (index >= 0 && index < p.numbers.len() && p.numbers[index] == number) {
+  if index >= 0 && index < p.numbers.len() && p.numbers[index] == number {
     return index;
   }
   for k in 0..p.numbers.len().min(steps) {
-    if (p.numbers[k] == number) {
+    if p.numbers[k] == number {
       return k;
     }
   }
@@ -2767,8 +2783,8 @@ function (own d: Document) loaded(): Document {
   let steps = 4 * places.len() + 65536;
   for n in 0..places.len() {
     if let In(stream, k) = d.places[n] {
-      let known = if (stream < places.len()) { known_of[stream] } else { -1 };
-      if (known == 0) {
+      let known = if stream < places.len() { known_of[stream] } else { -1 };
+      if known == 0 {
         known = -1;
         // An object stream is not in an object stream.
         if let At(_) = d.places[stream] {
@@ -2782,13 +2798,13 @@ function (own d: Document) loaded(): Document {
         known_of = known_of.with(stream, known);
       }
       let at = -1;
-      if (known > 0) {
+      if known > 0 {
         at = packs[known - 1].index_of(n, k, steps);
-        if (at != k) {
+        if at != k {
           steps -= packs[known - 1].numbers.len().min(steps);
         }
       }
-      places = places.with(n, if (at >= 0) { In(known - 1, at) } else { Free });
+      places = places.with(n, if at >= 0 { In(known - 1, at) } else { Free });
     }
   }
   return Document { ...d, places: places, packs: packs };
@@ -2809,35 +2825,35 @@ struct Found { places: Place[], trailer: pdf.Entry[], catalog: i32, streams: i32
 
 // `f` with the indirect object `got`, which is at `at`.
 function (own f: Found) noted(got: Indirect, at: i32, most: i32): Found {
-  if (got.number <= 0 || got.number >= most) {
+  if got.number <= 0 || got.number >= most {
     return f;
   }
   let places = f.places;
-  while (places.len() <= got.number) {
+  while places.len() <= got.number {
     places = places.append(Unset);
   }
   let kind = name_of(get(got.object, "Type"));
   let trailer = f.trailer;
-  if (kind == "XRef") {
+  if kind == "XRef" {
     if let pdf.Dict(entries) = got.object {
       trailer = entries;
     }
   }
   let streams = f.streams;
-  if (kind == "ObjStm" && got.data >= 0) {
+  if kind == "ObjStm" && got.data >= 0 {
     streams = streams.append(got.number);
   }
-  return Found { places: places.with(got.number, At(at)), trailer: trailer, catalog: if (kind == "Catalog") { got.number } else { f.catalog }, streams: streams };
+  return Found { places: places.with(got.number, At(at)), trailer: trailer, catalog: if kind == "Catalog" { got.number } else { f.catalog }, streams: streams };
 }
 
 // The position where the search continues after the object `got`. The
 // text of an object in a string or in a stream is not an object.
 function after_object(b: [u8], got: Indirect): i32 {
-  if (got.data < 0) {
+  if got.data < 0 {
     return got.next;
   }
   let end = find(b, got.data, "endstream");
-  return if (end < 0) { b.len() } else { end + 9 };
+  return if end < 0 { b.len() } else { end + 9 };
 }
 
 // The trailer dictionary after the keyword `trailer` at `i`, when it has
@@ -2856,7 +2872,7 @@ function trailer_at(b: [u8], i: i32): Option[pdf.Entry[]] {
 // The position of the first byte at or after `at` that is not a digit.
 function after_digits(b: [u8], at: i32): i32 {
   let i = at;
-  while (i < b.len() && is_digit(b[i])) {
+  while i < b.len() && is_digit(b[i]) {
     i += 1;
   }
   return i;
@@ -2876,25 +2892,25 @@ function searched(b: [u8]): Found {
   // no bytes left, the search continues after such an object.
   let waste = 8i64 * (b.len() as i64) + 65536i64;
   let i = 0;
-  while (i < b.len()) {
-    if (number_start(b, i)) {
+  while i < b.len() {
+    if number_start(b, i) {
       let next = i + 1;
       if let Some(_) = header_at(b, i) {
-        match (indirect_at(b, i)) {
+        match indirect_at(b, i) {
           Ok(got) => {
             next = after_object(b, got);
             f = f.noted(got, i, most);
           },
           Err(e) => {
             waste -= (e.offset - i) as i64;
-            if (waste < 0i64) {
+            if waste < 0i64 {
               next = next.max(e.offset);
             }
           }
         }
       }
       i = after_digits(b, next);
-    } else if (keyword(b, i, "trailer")) {
+    } else if keyword(b, i, "trailer") {
       if let Some(entries) = trailer_at(b, i) {
         f = Found { ...f, trailer: entries };
       }
@@ -2917,13 +2933,13 @@ function (own c: Claims) with_pack(p: Pack, stream: i32, most: i32): Claims {
   let catalog = c.catalog;
   for k in 0..p.numbers.len() {
     let n = p.numbers[k];
-    if (n <= 0 || n >= most) {
+    if n <= 0 || n >= most {
       continue;
     }
     places = grown(places, n + 1);
     if let Unset = places[n] {
       places = places.with(n, In(stream, k));
-      if (c.wanted && catalog == 0 && p.is_catalog(k)) {
+      if c.wanted && catalog == 0 && p.is_catalog(k) {
         catalog = n;
       }
     }
@@ -2957,10 +2973,10 @@ function repaired(bytes: u8[], o: Options): Result[Document, ReadError] {
       c = c.with_pack(p, stream, most);
     }
   }
-  if (rooted) {
+  if rooted {
     return Ok(Document { ...d, places: c.places });
   }
-  if (c.catalog == 0) {
+  if c.catalog == 0 {
     return Err(bad(0, "the file has no catalog"));
   }
   return Ok(Document { ...d, places: c.places, trailer: [pdf.entry("Root", pdf.Ref(c.catalog))] });
@@ -2985,7 +3001,7 @@ function (d: Document) box_of(o: pdf.Object, otherwise: Box): Box {
       }
     }
   }
-  if (sides.len() != 4) {
+  if sides.len() != 4 {
     return otherwise;
   }
   return Box { left: sides[0].min(sides[2]), bottom: sides[1].min(sides[3]), right: sides[0].max(sides[2]), top: sides[1].max(sides[3]) };
@@ -3043,7 +3059,7 @@ function (own t: Tree) with_leaf(number: i32, group: i32): Tree {
 // or that has 1 in `seen`.
 function fresh(seen: [u8], o: pdf.Object): i32 {
   if let pdf.Ref(n) = o {
-    if (n > 0 && n < seen.len() && seen[n] == 0u8) {
+    if n > 0 && n < seen.len() && seen[n] == 0u8 {
       return n;
     }
   }
@@ -3070,10 +3086,10 @@ function (d: Document) below(own t: Tree, number: i32, group: i32, depth: i32): 
   let only_pages = int_of(d.get(node, "Count"), -1) == kids.len();
   for kid in kids {
     let n = fresh(t.seen, kid);
-    if (n > 0) {
-      if (only_pages) {
+    if n > 0 {
+      if only_pages {
         t = t.with_leaf(n, here);
-      } else if (depth < DEPTH) {
+      } else if depth < DEPTH {
         t = d.below(t, n, here, depth + 1);
       }
     }
@@ -3086,7 +3102,7 @@ function (own d: Document) paged(): Document {
   let none = Above { resources: pdf.Null, media: pdf.Null, crop: pdf.Null, rotate: pdf.Null };
   let t = Tree { leaves: [], groups: [], aboves: [none], seen: __alloc_u8(d.places.len()) };
   let root = fresh(t.seen, get(d.catalog(), "Pages"));
-  if (root > 0) {
+  if root > 0 {
     t = d.below(t, root, 0, 0);
   }
   return Document { ...d, leaves: t.leaves, groups: t.groups, aboves: t.aboves };
@@ -3102,13 +3118,13 @@ function unit_of(o: pdf.Object): f64 {
   let Some(u) = real_of(o) else {
     return 1.0;
   };
-  return if (u > 0.0 && u.is_finite()) { u } else { 1.0 };
+  return if u > 0.0 && u.is_finite() { u } else { 1.0 };
 }
 
 // The page at the index `index`, from 0. `None` for an index that is not
 // of a page.
 pub function (d: Document) page(index: i32): Option[Page] {
-  if (index < 0 || index >= d.leaves.len()) {
+  if index < 0 || index >= d.leaves.len() {
     return None;
   }
   let number = d.leaves[index];
@@ -3117,18 +3133,18 @@ pub function (d: Document) page(index: i32): Option[Page] {
   let media = d.box_of(values.media, Box { left: 0.0, bottom: 0.0, right: 612.0, top: 792.0 });
   let crop = d.box_of(values.crop, media);
   let inside = Box { left: crop.left.max(media.left), bottom: crop.bottom.max(media.bottom), right: crop.right.min(media.right), top: crop.top.min(media.top) };
-  if (inside.right <= inside.left || inside.top <= inside.bottom) {
+  if inside.right <= inside.left || inside.top <= inside.bottom {
     inside = media;
   }
   let turn = int_of(d.resolved(values.rotate), 0) % 360;
-  if (turn < 0) {
+  if turn < 0 {
     turn += 360;
   }
   return Some(Page {
     number: number,
     media: media,
     crop: inside,
-    rotate: if (turn % 90 == 0) { turn } else { 0 },
+    rotate: if turn % 90 == 0 { turn } else { 0 },
     unit: unit_of(d.resolved(get(node, "UserUnit"))),
     resources: d.resolved(values.resources),
     contents: d.content_numbers(get(node, "Contents")),
@@ -3141,16 +3157,16 @@ pub function (d: Document) contents(p: Page): Result[u8[], ReadError] {
   let out: u8[] = [];
   let spent = 0i64;
   for k in 0..p.contents.len() {
-    if (spent > budget(d.limit)) {
+    if spent > budget(d.limit) {
       return Err(bad(0, "the content streams of the page make too much work"));
     }
     let (stream, cost) = d.stream_with_cost(p.contents[k], d.limit - out.len());
     let got = stream?;
     spent += cost;
-    if (got.codec != "") {
+    if got.codec != "" {
       return Err(bad(0, "a content stream has the filter " + got.codec));
     }
-    if (k > 0 && out.len() < d.limit) {
+    if k > 0 && out.len() < d.limit {
       out = out.append(10u8);
     }
     out = out.concat(got.bytes);
@@ -3174,7 +3190,7 @@ pub struct Operation { operator: string, operands: pdf.Object[], next: i32 }
 // The position after the regular characters at `at`.
 function word_end(b: [u8], at: i32): i32 {
   let i = at;
-  while (i < b.len() && is_regular(b[i])) {
+  while i < b.len() && is_regular(b[i]) {
     i += 1;
   }
   return i;
@@ -3186,7 +3202,7 @@ function word_end(b: [u8], at: i32): i32 {
 function image_keys(b: [u8], at: i32): (pdf.Entry[], i32) {
   let entries: pdf.Entry[] = [];
   let i = skip(b, at);
-  while (i < b.len() && b[i] == 47u8) {
+  while i < b.len() && b[i] == 47u8 {
     let (key, after) = name_at(b, i + 1);
     let Ok((value, next)) = object_at(b, after, 0) else {
       return (entries, after);
@@ -3194,7 +3210,7 @@ function image_keys(b: [u8], at: i32): (pdf.Entry[], i32) {
     entries = entries.append(pdf.entry(key, value));
     i = skip(b, next);
   }
-  return (entries, if (keyword(b, i, "ID")) { i + 2 } else { i });
+  return (entries, if keyword(b, i, "ID") { i + 2 } else { i });
 }
 
 // The position of the `EI` that ends the image bytes at `from`, or the
@@ -3203,10 +3219,10 @@ function image_end(b: [u8], from: i32): i32 {
   let i = from;
   loop {
     i = find(b, i, "EI");
-    if (i < 0) {
+    if i < 0 {
       return b.len();
     }
-    if (i > 0 && is_space(b[i - 1]) && (i + 2 >= b.len() || is_space(b[i + 2]))) {
+    if i > 0 && is_space(b[i - 1]) && (i + 2 >= b.len() || is_space(b[i + 2])) {
       return i;
     }
     i += 2;
@@ -3216,9 +3232,9 @@ function image_end(b: [u8], from: i32): i32 {
 // The operation of the inline image whose `BI` ends at `at`.
 function image_at(b: [u8], at: i32): Operation {
   let (entries, after) = image_keys(b, at);
-  let from = if (after < b.len() && is_space(b[after])) { after + 1 } else { after };
+  let from = if after < b.len() && is_space(b[after]) { after + 1 } else { after };
   let end = image_end(b, from);
-  let last = if (end > from && end < b.len()) { end - 1 } else { end };
+  let last = if end > from && end < b.len() { end - 1 } else { end };
   let data: u8[] = [];
   return Operation { operator: "BI", operands: [pdf.Dict(entries), pdf.Text(data.concat(b[from:last.max(from)]))], next: (end + 2).min(b.len()) };
 }
@@ -3231,7 +3247,7 @@ function starts_operand(c: u8): bool {
 // The operand at `i` and the position after it. `None` for bytes that
 // are not an operand: `next` is then the position to continue from.
 function operand_at(b: [u8], i: i32): (Option[pdf.Object], i32) {
-  match (object_at(b, i, 0)) {
+  match object_at(b, i, 0) {
     Ok((value, next)) => {
       return (Some(value), next);
     },
@@ -3247,8 +3263,8 @@ const IMAGE_KEYS: string[] = ["BPC", "BitsPerComponent", "CS", "ColorSpace", "D"
 // The long key of the key `key` of an inline image.
 function long_key(key: string): string {
   let k = 0;
-  while (k < IMAGE_KEYS.len()) {
-    if (IMAGE_KEYS[k] == key) {
+  while k < IMAGE_KEYS.len() {
+    if IMAGE_KEYS[k] == key {
       return IMAGE_KEYS[k + 1];
     }
     k += 2;
@@ -3283,17 +3299,17 @@ pub function (d: Document) image_data(dict: pdf.Object, bytes: [u8], limit: i32)
 pub function operation_at(content: [u8], at: i32): Option[Operation] {
   let operands: pdf.Object[] = [];
   let i = skip(content, at.max(0));
-  while (i < content.len()) {
+  while i < content.len() {
     let end = word_end(content, i);
-    if (starts_operand(content[i]) || keyword(content, i, "true") || keyword(content, i, "false") || keyword(content, i, "null")) {
+    if starts_operand(content[i]) || keyword(content, i, "true") || keyword(content, i, "false") || keyword(content, i, "null") {
       let (value, next) = operand_at(content, i);
       if let Some(operand) = value {
         operands = operands.append(operand);
       }
       i = skip(content, next);
-    } else if (end == i) {
+    } else if end == i {
       i = skip(content, i + 1);
-    } else if (end == i + 2 && at_word(content, i, "BI")) {
+    } else if end == i + 2 && at_word(content, i, "BI") {
       return Some(image_at(content, end));
     } else {
       return Some(Operation { operator: name_text(content[i:end]), operands: operands, next: end });
@@ -3341,21 +3357,21 @@ pub function open(bytes: u8[]): Result[Document, ReadError] {
 pub function open_with(bytes: u8[], o: Options): Result[Document, ReadError] {
   let d = document(bytes, [], [], o.limit);
   let good = false;
-  match (listed(bytes, o)) {
+  match listed(bytes, o) {
     Ok(found) => {
       good = found.has_catalog();
       d = found;
     },
     Err(e) => {
-      if (e.password) {
+      if e.password {
         return Err(e);
       }
     }
   }
-  if (!good) {
+  if !good {
     let found = repaired(bytes, o)?;
     d = found.loaded();
-    if (!d.has_catalog()) {
+    if !d.has_catalog() {
       return Err(bad(0, "the file has no catalog"));
     }
   }
@@ -3403,12 +3419,12 @@ function with_char(own out: char[], cp: i32): char[] {
 function utf16(bytes: [u8]): char[] {
   let out: char[] = [];
   let i = 0;
-  while (i + 1 < bytes.len()) {
+  while i + 1 < bytes.len() {
     let unit = bytes[i] as i32 << 8 | bytes[i + 1] as i32;
     i += 2;
-    if (unit >= 0xd800 && unit < 0xdc00 && i + 1 < bytes.len()) {
+    if unit >= 0xd800 && unit < 0xdc00 && i + 1 < bytes.len() {
       let low = bytes[i] as i32 << 8 | bytes[i + 1] as i32;
-      if (low >= 0xdc00 && low < 0xe000) {
+      if low >= 0xdc00 && low < 0xe000 {
         unit = 0x10000 + (unit - 0xd800 << 10) + (low - 0xdc00);
         i += 2;
       }
@@ -3420,21 +3436,21 @@ function utf16(bytes: [u8]): char[] {
 
 // The code point of the byte `b` in PDFDocEncoding.
 function doc_char(b: i32): i32 {
-  if (b >= 24 && b < 32) {
+  if b >= 24 && b < 32 {
     return LOW[b - 24];
   }
-  if (b >= 128 && b <= 160) {
+  if b >= 128 && b <= 160 {
     return HIGH[b - 128];
   }
-  return if (b == 173) { 0xfffd } else { b };
+  return if b == 173 { 0xfffd } else { b };
 }
 
 // The text of a text string of PDF.
 pub function text(bytes: [u8]): string {
-  if (bytes.len() >= 2 && bytes[0] == 254u8 && bytes[1] == 255u8) {
+  if bytes.len() >= 2 && bytes[0] == 254u8 && bytes[1] == 255u8 {
     return utf8.encode_all(utf16(bytes[2:bytes.len()]));
   }
-  if (bytes.len() >= 3 && bytes[0] == 239u8 && bytes[1] == 187u8 && bytes[2] == 191u8) {
+  if bytes.len() >= 3 && bytes[0] == 239u8 && bytes[1] == 187u8 && bytes[2] == 191u8 {
     return utf8.from_bytes_lossy(bytes[3:bytes.len()]);
   }
   let out: char[] = [];
@@ -3504,8 +3520,8 @@ struct Walk { out: Heading[], seen: u8[], spent: i64 }
 // -1, 0 or 1 for bytes `a` that are before, equal to or after `b`.
 function ordered(a: [u8], b: [u8]): i32 {
   for k in 0..a.len().min(b.len()) {
-    if (a[k] != b[k]) {
-      return if (a[k] < b[k]) { -1 } else { 1 };
+    if a[k] != b[k] {
+      return if a[k] < b[k] { -1 } else { 1 };
     }
   }
   return (a.len() - b.len()).signum();
@@ -3538,14 +3554,14 @@ function (d: Document) leaf_value(names: pdf.Object[], key: [u8], spent: i64): (
   let low = 0;
   let high = names.len() / 2;
   let cost = 0i64;
-  while (low < high) {
+  while low < high {
     let mid = (low + high) / 2;
     let (order, more) = d.key_order(key, names[2 * mid], spent + cost);
     cost += more;
-    if (order == 0) {
+    if order == 0 {
       return (names[2 * mid + 1], cost);
     }
-    if (order < 0) {
+    if order < 0 {
       high = mid;
     } else {
       low = mid + 1;
@@ -3564,12 +3580,12 @@ function (d: Document) limits_order(key: [u8], kid: pdf.Object, spent: i64): (i3
   let pdf.List(ends) = limits else {
     return (0, cost);
   };
-  if (ends.len() != 2) {
+  if ends.len() != 2 {
     return (0, cost);
   }
   let (least, first) = d.key_order(key, ends[0], spent + cost);
   let (most, second) = d.key_order(key, ends[1], spent + cost + first);
-  return (if (least < 0) { -1 } else if (most > 0) { 1 } else { 0 }, cost + first + second);
+  return (if least < 0 { -1 } else if most > 0 { 1 } else { 0 }, cost + first + second);
 }
 
 // The node of `kids` whose limits have the key `key`, or `Null`, and the
@@ -3578,14 +3594,14 @@ function (d: Document) kid_with(kids: pdf.Object[], key: [u8], spent: i64): (pdf
   let low = 0;
   let high = kids.len();
   let cost = 0i64;
-  while (low < high) {
+  while low < high {
     let mid = (low + high) / 2;
     let (order, more) = d.limits_order(key, kids[mid], spent + cost);
     cost += more;
-    if (order == 0) {
+    if order == 0 {
       return (kids[mid], cost);
     }
-    if (order < 0) {
+    if order < 0 {
       high = mid;
     } else {
       low = mid + 1;
@@ -3645,10 +3661,10 @@ function (d: Document) destinations(): Places {
 // or -1.
 function (p: Places) index_of(o: pdf.Object): i32 {
   if let pdf.Ref(n) = o {
-    return if (n > 0 && n < p.pages.len()) { p.pages[n] - 1 } else { -1 };
+    return if n > 0 && n < p.pages.len() { p.pages[n] - 1 } else { -1 };
   }
   if let pdf.Int(k) = o {
-    return if (k >= 0i64 && k < p.count as i64) { k as i32 } else { -1 };
+    return if k >= 0i64 && k < p.count as i64 { k as i32 } else { -1 };
   }
   return -1;
 }
@@ -3668,7 +3684,7 @@ function (d: Document) page_at(p: Places, dest: pdf.Object, spent: i64): (i32, i
     cost += more;
   }
   if let pdf.List(items) = value {
-    return (if (items.len() > 0) { p.index_of(items[0]) } else { -1 }, cost);
+    return (if items.len() > 0 { p.index_of(items[0]) } else { -1 }, cost);
   }
   return (-1, cost);
 }
@@ -3680,7 +3696,7 @@ function (d: Document) dest_of(item: pdf.Object, spent: i64): (pdf.Object, i64) 
   if let pdf.Null = dest {
     let (action, cost) = d.resolved_within(get(item, "A"), spent);
     let (kind, more) = d.resolved_within(get(action, "S"), spent + cost);
-    return (if (name_of(kind) == "GoTo") { get(action, "D") } else { pdf.Null }, cost + more + entry_count(action));
+    return (if name_of(kind) == "GoTo" { get(action, "D") } else { pdf.Null }, cost + more + entry_count(action));
   }
   return (dest, 0i64);
 }
@@ -3701,13 +3717,13 @@ function (d: Document) headings(own w: Walk, p: Places, first: pdf.Object, depth
   let at = first;
   for _ in 0..HEADINGS {
     let n = fresh(w.seen, at);
-    if (n == 0 || w.out.len() >= HEADINGS || w.spent > budget(d.limit)) {
+    if n == 0 || w.out.len() >= HEADINGS || w.spent > budget(d.limit) {
       return w;
     }
     let (item, cost) = d.object_with_cost(n);
     let (heading, more) = d.heading_of(p, item, depth, w.spent + cost);
     w = Walk { out: w.out.append(heading), seen: w.seen.with(n, 1u8), spent: w.spent + cost + more };
-    if (depth + 1 < LEVELS) {
+    if depth + 1 < LEVELS {
       w = d.headings(w, p, get(item, "First"), depth + 1);
     }
     at = get(item, "Next");
@@ -3755,12 +3771,12 @@ function (d: Document) stream_number(o: pdf.Object, spent: i64): (i32, i64) {
   let pdf.Ref(n) = o else {
     return (0, 0i64);
   };
-  if (spent > d.limit as i64) {
+  if spent > d.limit as i64 {
     return (0, 0i64);
   }
   let (found, cost) = d.indirect_with_cost(n);
   if let Some(indirect) = found {
-    return (if (indirect.data >= 0) { n } else { 0 }, cost);
+    return (if indirect.data >= 0 { n } else { 0 }, cost);
   }
   return (0, cost);
 }
@@ -3772,7 +3788,7 @@ function (d: Document) appearance_of(item: pdf.Object, spent: i64): (i32, i64) {
   let normal = get(all, "N");
   let cost = first + entry_count(all);
   let (direct, second) = d.stream_number(normal, spent + cost);
-  if (direct > 0) {
+  if direct > 0 {
     return (direct, cost + second);
   }
   let (states, third) = d.resolved_within(normal, spent + cost + second);
@@ -3786,7 +3802,7 @@ function (d: Document) appearance_of(item: pdf.Object, spent: i64): (i32, i64) {
 function (d: Document) rect_of(o: pdf.Object): Box {
   let none = Box { left: 0.0, bottom: 0.0, right: 0.0, top: 0.0 };
   if let pdf.List(items) = o {
-    if (items.len() == 4) {
+    if items.len() == 4 {
       return d.box_of(o, none);
     }
   }
@@ -3806,7 +3822,7 @@ function (d: Document) annotation_of(item: pdf.Object, spent: i64): (Annotation,
 // The values of the `Annots` array of the page `p`, and the cost of the
 // reads.
 function (d: Document) annots(p: Page): (pdf.Object[], i64) {
-  if (p.number <= 0) {
+  if p.number <= 0 {
     return ([], 0i64);
   }
   let (node, first) = d.object_with_cost(p.number);
@@ -3823,7 +3839,7 @@ pub function (d: Document) annotations_with_cost(p: Page): (Annotation[], i64) {
   let out: Annotation[] = [];
   let (items, spent) = d.annots(p);
   for item in items {
-    if (out.len() >= ANNOTATIONS || spent > budget(d.limit)) {
+    if out.len() >= ANNOTATIONS || spent > budget(d.limit) {
       break;
     }
     let (dict, cost) = d.resolved_within(item, spent);
@@ -3865,7 +3881,7 @@ function (d: Document) address_of(item: pdf.Object, spent: i64): (string, i64) {
   let (address, third) = d.resolved_within(get(action, "URI"), spent + first + second);
   let cost = first + second + third + entry_count(action);
   if let pdf.Text(bytes) = address {
-    return (if (name_of(kind) == "URI") { text(bytes) } else { "" }, cost);
+    return (if name_of(kind) == "URI" { text(bytes) } else { "" }, cost);
   }
   return ("", cost);
 }
@@ -3875,17 +3891,17 @@ function (d: Document) target_of(p: Places, item: pdf.Object, spent: i64): (Opti
   let (dest, first) = d.dest_of(item, spent);
   if let pdf.Null = dest {
     let (address, second) = d.address_of(item, spent + first);
-    return (if (address == "") { None } else { Some(ToAddress(address)) }, first + second);
+    return (if address == "" { None } else { Some(ToAddress(address)) }, first + second);
   }
   let (page, second) = d.page_at(p, dest, spent + first);
-  return (if (page < 0) { None } else { Some(ToPage(page)) }, first + second);
+  return (if page < 0 { None } else { Some(ToPage(page)) }, first + second);
 }
 
 // The link of the annotation `item`, or None for an annotation that is
 // not a link to a place. The cost of the reads is with it.
 function (d: Document) link_of(p: Places, item: pdf.Object, spent: i64): (Option[Link], i64) {
   let (kind, first) = d.resolved_within(get(item, "Subtype"), spent);
-  if (name_of(kind) != "Link") {
+  if name_of(kind) != "Link" {
     return (None, first + entry_count(item));
   }
   let (rect, second) = d.resolved_within(get(item, "Rect"), spent + first);
@@ -3901,12 +3917,12 @@ function (d: Document) link_of(p: Places, item: pdf.Object, spent: i64): (Option
 pub function (d: Document) links_with_cost(p: Page): (Link[], i64) {
   let out: Link[] = [];
   let (items, spent) = d.annots(p);
-  if (items.len() == 0) {
+  if items.len() == 0 {
     return (out, spent);
   }
   let places = d.destinations();
   for item in items {
-    if (out.len() >= ANNOTATIONS || spent > budget(d.limit)) {
+    if out.len() >= ANNOTATIONS || spent > budget(d.limit) {
       break;
     }
     let (dict, cost) = d.resolved_within(item, spent);
@@ -3962,7 +3978,7 @@ function with_groups(own hidden: u8[], o: pdf.Object, value: u8): u8[] {
   };
   for item in items {
     if let pdf.Ref(n) = item {
-      if (n > 0 && n < hidden.len()) {
+      if n > 0 && n < hidden.len() {
         hidden = hidden.with(n, value);
       }
     }
@@ -3974,7 +3990,7 @@ function with_groups(own hidden: u8[], o: pdf.Object, value: u8): u8[] {
 function names(o: pdf.Object, name: string): bool {
   if let pdf.List(items) = o {
     for item in items {
-      if (name_of(item) == name) {
+      if name_of(item) == name {
         return true;
       }
     }
@@ -3988,7 +4004,7 @@ function names(o: pdf.Object, name: string): bool {
 // before these, and the cost of these reads is with the result.
 function (d: Document) with_usage(own hidden: u8[], usage: pdf.Object, spent: i64): (u8[], i64) {
   let cost = entry_count(usage);
-  if (name_of(get(usage, "Event")) != "View" || !names(d.resolved(get(usage, "Category")), "View")) {
+  if name_of(get(usage, "Event")) != "View" || !names(d.resolved(get(usage, "Category")), "View") {
     return (hidden, cost);
   }
   let pdf.List(groups) = d.resolved(get(usage, "OCGs")) else {
@@ -3998,14 +4014,14 @@ function (d: Document) with_usage(own hidden: u8[], usage: pdf.Object, spent: i6
     let pdf.Ref(n) = item else {
       continue;
     };
-    if (n <= 0 || n >= hidden.len() || spent + cost > d.limit as i64) {
+    if n <= 0 || n >= hidden.len() || spent + cost > d.limit as i64 {
       continue;
     }
     let (group, more) = d.object_with_cost(n);
     let state = name_of(d.get(d.get(d.get(group, "Usage"), "View"), "ViewState"));
     cost += more + 1i64;
-    if (state == "ON" || state == "OFF") {
-      hidden = hidden.with(n, if (state == "OFF") { 1u8 } else { 0u8 });
+    if state == "ON" || state == "OFF" {
+      hidden = hidden.with(n, if state == "OFF" { 1u8 } else { 0u8 });
     }
   }
   return (hidden, cost);
@@ -4020,7 +4036,7 @@ pub function (d: Document) layers(): Layers {
   };
   let config = d.resolved(get(properties, "D"));
   let hidden = __alloc_u8(d.places.len());
-  if (name_of(d.resolved(get(config, "BaseState"))) == "OFF") {
+  if name_of(d.resolved(get(config, "BaseState"))) == "OFF" {
     hidden = with_groups(hidden, d.resolved(get(properties, "OCGs")), 1u8);
   }
   hidden = with_groups(hidden, d.resolved(get(config, "ON")), 0u8);
@@ -4043,7 +4059,7 @@ function (d: Document) group_shows(l: Layers, o: pdf.Object, spent: i64): (bool,
   let pdf.Ref(n) = o else {
     return (true, 0i64);
   };
-  if (n <= 0 || n >= l.hidden.len() || l.hidden[n] == 0u8) {
+  if n <= 0 || n >= l.hidden.len() || l.hidden[n] == 0u8 {
     return (true, 0i64);
   }
   let (group, first) = d.resolved_within(o, spent);
@@ -4065,20 +4081,20 @@ function (d: Document) expressed(l: Layers, o: pdf.Object, depth: i32, spent: i6
     let (shows, more) = d.group_shows(l, o, spent + cost);
     return Verdict { shows: shows, cost: cost + more, count: seen + 1 };
   };
-  let operator = if (items.len() > 1) { name_of(items[0]) } else { "" };
-  if (depth >= EXPRESSION || !OPERATORS.contains(operator)) {
+  let operator = if items.len() > 1 { name_of(items[0]) } else { "" };
+  if depth >= EXPRESSION || !OPERATORS.contains(operator) {
     return Verdict { shows: true, cost: cost, count: seen + 1 };
   }
   let all = operator != "Or";
   let count = seen + 1;
   for k in 1..items.len() {
-    if (count > OPERANDS) {
+    if count > OPERANDS {
       break;
     }
     let inner = d.expressed(l, items[k], depth + 1, spent + cost, count);
     cost += inner.cost;
     count = inner.count;
-    if (operator == "Not" || inner.shows != all) {
+    if operator == "Not" || inner.shows != all {
       return Verdict { shows: inner.shows != (operator == "Not"), cost: cost, count: count };
     }
   }
@@ -4088,16 +4104,16 @@ function (d: Document) expressed(l: Layers, o: pdf.Object, depth: i32, spent: i6
 // Whether the counts `on` and `off` of the groups of a membership
 // dictionary show its content with the policy `policy`.
 function agreed(policy: string, on: i32, off: i32): bool {
-  if (on + off == 0) {
+  if on + off == 0 {
     return true;
   }
-  if (policy == "AllOn") {
+  if policy == "AllOn" {
     return off == 0;
   }
-  if (policy == "AnyOff") {
+  if policy == "AnyOff" {
     return off > 0;
   }
-  return if (policy == "AllOff") { on == 0 } else { on > 0 };
+  return if policy == "AllOff" { on == 0 } else { on > 0 };
 }
 
 // Whether the content of the membership dictionary `dict` shows, and the
@@ -4118,12 +4134,12 @@ function (d: Document) member_shows(l: Layers, dict: pdf.Object, spent: i64): (b
     let pdf.Ref(_) = item else {
       continue;
     };
-    if (spent + cost > d.limit as i64) {
+    if spent + cost > d.limit as i64 {
       break;
     }
     let (shows, more) = d.group_shows(l, item, spent + cost);
     cost += more + 1i64;
-    if (shows) {
+    if shows {
       on += 1;
     } else {
       off += 1;
@@ -4136,11 +4152,11 @@ function (d: Document) member_shows(l: Layers, dict: pdf.Object, spent: i64): (b
 // reads. `o` refers to a group or to a membership dictionary. `spent` is
 // the cost of the reads before these.
 pub function (d: Document) shows_with_cost(l: Layers, o: pdf.Object, spent: i64): (bool, i64) {
-  if (l.hidden.len() == 0) {
+  if l.hidden.len() == 0 {
     return (true, 0i64);
   }
   let (dict, cost) = d.resolved_within(o, spent);
-  if (name_of(get(dict, "Type")) == "OCMD") {
+  if name_of(get(dict, "Type")) == "OCMD" {
     let (shows, more) = d.member_shows(l, dict, spent + cost);
     return (shows, cost + more + entry_count(dict));
   }

@@ -237,14 +237,14 @@ func stdlibMethodsFernSource(index, narrow map[string]map[string]string) string 
 		for _, method := range sortedKeys(narrow[recv]) {
 			_, params := stdlibReceiverPattern(index[recv][method], narrow[recv][method])
 			if len(params) > 0 {
-				fmt.Fprintf(&b, "  if (receiver == %q && method == %q) {\n    return %s;\n  }\n", recv, method, list(params))
+				fmt.Fprintf(&b, "  if receiver == %q && method == %q {\n    return %s;\n  }\n", recv, method, list(params))
 			}
 		}
 	}
 	b.WriteString("  return [];\n}\n\n")
 	b.WriteString(`pub function module_of(receiver: string, method: string): string {
   for i in 0..METHODS.len() {
-    if (METHODS[i] == method && RECEIVERS[i] == receiver) {
+    if METHODS[i] == method && RECEIVERS[i] == receiver {
       return MODULES[MODULE_SLOTS[i] as i32];
     }
   }
@@ -254,9 +254,9 @@ func stdlibMethodsFernSource(index, narrow map[string]map[string]string) string 
 `)
 	b.WriteString("pub function receiver_of(receiver: string, method: string): string {\n")
 	for _, recv := range sortedKeys(narrow) {
-		fmt.Fprintf(&b, "  if (receiver == %q) {\n", recv)
+		fmt.Fprintf(&b, "  if receiver == %q {\n", recv)
 		for _, method := range sortedKeys(narrow[recv]) {
-			fmt.Fprintf(&b, "    if (method == %q) {\n      return %q;\n    }\n", method, narrow[recv][method])
+			fmt.Fprintf(&b, "    if method == %q {\n      return %q;\n    }\n", method, narrow[recv][method])
 		}
 		b.WriteString("  }\n")
 	}
@@ -264,7 +264,7 @@ func stdlibMethodsFernSource(index, narrow map[string]map[string]string) string 
 	b.WriteString(`pub function methods_on(receiver: string): string[] {
   let out: string[] = [];
   for i in 0..METHODS.len() {
-    if (RECEIVERS[i] == receiver) {
+    if RECEIVERS[i] == receiver {
       out = out.append(METHODS[i]);
     }
   }

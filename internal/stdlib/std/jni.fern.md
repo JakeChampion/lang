@@ -252,7 +252,7 @@ pub function cstr(s: string): usize {
     let n: i32 = s.len();
     let buf: usize = alloc_buffer(n + 4);
     let i = 0;
-    while (i + 4 <= n) {
+    while i + 4 <= n {
       let w: i32 = s[i] as i32 | s[i + 1] as i32 << 8 | s[i + 2] as i32 << 16 | s[i + 3] as i32 << 24;
       __store_i32(buf + i as usize, w);
       i += 4;
@@ -260,7 +260,7 @@ pub function cstr(s: string): usize {
     let base: i32 = i;
     let t = 0;
     let sh = 0;
-    while (i < n) {
+    while i < n {
       t |= s[i] as i32 << sh;
       sh += 8;
       i += 1;
@@ -321,27 +321,27 @@ pub function new_string_utf(env: Env, bytes: usize): Local {
 // byte that does not start a whole character is U+FFFD, and takes one byte.
 function next_char(s: string, i: i32): (i32, i32) {
   let b = s[i] as i32;
-  if (b < 128) {
+  if b < 128 {
     return (b, 1);
   }
   let k = 1;
   let c = 0;
-  if (b >= 240 && b < 248) {
+  if b >= 240 && b < 248 {
     k = 4;
     c = b & 7;
-  } else if (b >= 224 && b < 240) {
+  } else if b >= 224 && b < 240 {
     k = 3;
     c = b & 15;
-  } else if (b >= 192 && b < 224) {
+  } else if b >= 192 && b < 224 {
     k = 2;
     c = b & 31;
   }
-  if (k == 1 || i + k > s.len()) {
+  if k == 1 || i + k > s.len() {
     return (65533, 1);
   }
   for j in 1..k {
     let t = s[i + j] as i32;
-    if (t < 128 || t >= 192) {
+    if t < 128 || t >= 192 {
       return (65533, 1);
     }
     c = c << 6 | t & 63;
@@ -367,10 +367,10 @@ pub function new_string(env: Env, s: string): Local {
     let units: usize = alloc_buffer(2 * s.len() + 2);
     let n = 0;
     let i = 0;
-    while (i < s.len()) {
+    while i < s.len() {
       let (c, used) = next_char(s, i);
       i += used;
-      if (c >= 65536) {
+      if c >= 65536 {
         put_unit(units, n, 55296 + (c - 65536 >> 10));
         put_unit(units, n + 1, 56320 + (c - 65536 & 1023));
         n += 2;
@@ -429,7 +429,7 @@ pub function exception_clear(env: Env): usize {
 // returned by ExceptionOccurred.
 function clear_if_thrown(env: Env): bool {
   let thrown = exception_occurred(env);
-  if (thrown.is_null()) {
+  if thrown.is_null() {
     return false;
   }
   exception_clear(env);
@@ -478,7 +478,7 @@ pub function delete_weak_global_ref(env: Env, w: WeakGlobal): usize {
 // Starts a frame with room for `capacity` local references. It is false,
 // with the exception cleared, when the VM has no memory for the frame.
 pub function push_local_frame(env: Env, capacity: i32): bool {
-  if (call1(env, 19, capacity as usize) as i32 != 0) {
+  if call1(env, 19, capacity as usize) as i32 != 0 {
     exception_clear(env);
     return false;
   }
@@ -766,7 +766,7 @@ pub function jvalues(args: usize[]): usize {
     let n: i32 = args.len();
     let buf: usize = alloc_buffer(n * 8);
     let i = 0;
-    while (i < n) {
+    while i < n {
       __store_i64(buf + (i * 8) as usize, args[i] as i64);
       i += 1;
     }
@@ -779,7 +779,7 @@ pub function jvalue_alloc(n: i32): usize {
   unsafe {
     let buf: usize = alloc_buffer(n * 8);
     let i = 0;
-    while (i < n) {
+    while i < n {
       __store_i64(buf + (i * 8) as usize, 0 as i64);
       i += 1;
     }
@@ -883,7 +883,7 @@ pub function thread_env(vm: JavaVm): Option[Env] {
     let status: usize = __c_call3(get_env, vm.ptr, buf, 65542 as usize);
     let env: usize = __load_ptr(buf);
     free_buffer(buf);
-    if (env == 0 as usize) {
+    if env == 0 as usize {
       return None;
     }
     return Some(Env { ptr: env });
@@ -952,12 +952,12 @@ pub function load_class(env: Env, obj: usize, name: string): LocalClass {
 // The text of the Java string `jstr`, or "" for null. An unpaired
 // UTF-16 surrogate becomes U+FFFD.
 pub function string_of(env: Env, jstr: usize): string {
-  if (jstr == 0 as usize) {
+  if jstr == 0 as usize {
     return "";
   }
   let n: i32 = get_string_utf_length(env, jstr);
   let chars: usize = get_string_utf_chars(env, jstr, 0 as usize);
-  if (chars == 0 as usize) {
+  if chars == 0 as usize {
     return "";
   }
   // Only C0 (NUL) and ED (a possible surrogate) need a second pass.
@@ -971,7 +971,7 @@ pub function string_of(env: Env, jstr: usize): string {
     }
   }
   let released: usize = release_string_utf_chars(env, jstr, chars);
-  if (modified) {
+  if modified {
     bytes = utf8.normalize_modified(bytes, true);
   }
   return utf8.from_bytes_lossy(bytes);
@@ -1044,7 +1044,7 @@ const GET_STATIC_FIELD: i32 = 145;
 // exception.
 pub function check(env: Env): Result[(), JavaError] {
   let thrown = exception_occurred(env);
-  if (thrown.is_null()) {
+  if thrown.is_null() {
     return Ok(());
   }
   exception_clear(env);
@@ -1053,11 +1053,11 @@ pub function check(env: Env): Result[(), JavaError] {
   let failed = clear_if_thrown(env);
   delete_local_ref(env, thrown);
   for depth in 0..MAX_CAUSES {
-    if (failed || cause.is_null()) {
+    if failed || cause.is_null() {
       break;
     }
     let text = described(env, cause.ref);
-    if (text != "" && !out.contains(text)) {
+    if text != "" && !out.contains(text) {
       out += ": caused by " + text;
     }
     let next = call_object(env, cause.ref, "getCause", "()Ljava/lang/Throwable;", []);
@@ -1065,7 +1065,7 @@ pub function check(env: Env): Result[(), JavaError] {
     delete_local_ref(env, cause);
     cause = next;
   }
-  if (!cause.is_null()) {
+  if !cause.is_null() {
     delete_local_ref(env, cause);
   }
   return Err(JavaError { text: out });
@@ -1074,7 +1074,7 @@ pub function check(env: Env): Result[(), JavaError] {
 // The result of the toString method of `thrown`, or "" when it throws.
 function described(env: Env, thrown: usize): string {
   let text = call_object(env, thrown, "toString", "()Ljava/lang/String;", []);
-  if (clear_if_thrown(env)) {
+  if clear_if_thrown(env) {
     return "";
   }
   let out = string_of(env, text.ref);
@@ -1085,7 +1085,7 @@ function described(env: Env, thrown: usize): string {
 // Makes a Java string for a method argument. The caller owns the local reference.
 pub function checked_string(env: Env, value: string): Result[Local, JavaError] {
   let ref = new_string(env, value);
-  if (ref.is_null()) {
+  if ref.is_null() {
     check(env)?;
     return Err(JavaError { text: "cannot allocate Java string" });
   }
@@ -1096,12 +1096,12 @@ pub function checked_string(env: Env, value: string): Result[Local, JavaError] {
 pub function global_class(env: Env, name: string): Result[GlobalClass, JavaError] {
   let local = find_class(env, name);
   check(env)?;
-  if (local.is_null()) {
+  if local.is_null() {
     return Err(JavaError { text: "cannot find Java class " + name });
   }
   let class = new_global_class(env, local.borrow());
   delete_local_class(env, local);
-  if (class.is_null()) {
+  if class.is_null() {
     check(env)?;
     return Err(JavaError { text: "cannot retain Java class " + name });
   }
@@ -1111,7 +1111,7 @@ pub function global_class(env: Env, name: string): Result[GlobalClass, JavaError
 // The number of a member that a device can lack, or None. A lookup that
 // fails throws, and this clears the exception.
 function optional_member(env: Env, id: usize): Option[usize] {
-  if (clear_if_thrown(env) || id == 0 as usize) {
+  if clear_if_thrown(env) || id == 0 as usize {
     return None;
   }
   return Some(id);
@@ -1157,7 +1157,7 @@ pub function absent(member: string): JavaError {
 // not exist.
 pub function check_lookup(env: Env, class: GlobalClass): Result[(), JavaError] {
   let looked = check(env);
-  if (looked.is_err()) {
+  if looked.is_err() {
     delete_global_class(env, class);
   }
   return looked;
@@ -1194,7 +1194,7 @@ pub function write_static_field(env: Env, result: i32, clazz: Class, field: Stat
 
 // The value 1 for true and 0 for false, as a jvalue holds a boolean.
 pub function jbool(b: bool): usize {
-  if (b) {
+  if b {
     return 1 as usize;
   }
   return 0 as usize;

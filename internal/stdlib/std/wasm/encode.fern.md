@@ -77,7 +77,7 @@ pub function put_bytes(buf: u8[], src: u8[]): u8[] {
   let n: i32 = src.len();
   let out: u8[] = buf;
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(src[i]);
     i += 1;
   }
@@ -107,7 +107,7 @@ pub function put_name(buf: u8[], s: string): u8[] {
   let n: i32 = s.len();
   let out: u8[] = leb128.uleb_u32(buf, n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(s[i] as u8);
     i += 1;
   }

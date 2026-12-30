@@ -26,7 +26,7 @@ function step(s: App, e: android.Event): App {
   if let Some(c) = speech.event(e) {
     return heard(s, c);
   }
-  match (e) {
+  match e {
     android.Resume => {
       return resumed(s);
     },
@@ -37,13 +37,13 @@ function step(s: App, e: android.Event): App {
 }
 
 function resumed(s: App): App {
-  if (s.started) {
+  if s.started {
     return s;
   }
-  if (speech.allowed(s.ctx)) {
+  if speech.allowed(s.ctx) {
     return start(App { ...s, started: true });
   }
-  if (s.asked) {
+  if s.asked {
     log.warn("speechtest: no permission to record");
     android.finish(s.ctx);
     return App { ...s, started: true };
@@ -63,7 +63,7 @@ function start(s: App): App {
 }
 
 function heard(s: App, c: speech.Change): App {
-  match (c) {
+  match c {
     speech.Ready => {
       log.warn("speechtest: listening");
       return s;

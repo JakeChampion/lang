@@ -29,13 +29,13 @@ pub function empty(t: Table): bool {
 }
 
 function rows(first: i32, count: i32, masks: i32[]): i32[][] {
-  if (first < 0 || count < 1 || count > 31) {
+  if first < 0 || count < 1 || count > 31 {
     eprint("SSA fixed-register table: invalid register range");
     exit(3);
   }
   let any = 0;
   for mask in masks {
-    if (mask < 0 || mask >> count != 0) {
+    if mask < 0 || mask >> count != 0 {
       eprint("SSA fixed-register table: mask outside register range");
       exit(3);
     }
@@ -44,14 +44,14 @@ function rows(first: i32, count: i32, masks: i32[]): i32[][] {
   let zero = __alloc_i32(masks.len() + 1);
   let same = all_or_none(masks, any);
   let shared = zero;
-  if (same) {
+  if same {
     shared = prefix_counts(masks, __ctz32(any as u32) as i32);
   }
   let out: i32[][] = [];
   for reg in 0..count {
-    if ((any & 1 << reg) == 0) {
+    if (any & 1 << reg) == 0 {
       out = out.append(zero);
-    } else if (same) {
+    } else if same {
       out = out.append(shared);
     } else {
       out = out.append(prefix_counts(masks, reg));
@@ -62,11 +62,11 @@ function rows(first: i32, count: i32, masks: i32[]): i32[][] {
 
 // Whether each mask is 0 or `any`. Then each register of `any` has the same row.
 function all_or_none(masks: i32[], any: i32): bool {
-  if (any == 0) {
+  if any == 0 {
     return false;
   }
   for mask in masks {
-    if (mask != 0 && mask != any) {
+    if mask != 0 && mask != any {
       return false;
     }
   }
@@ -89,12 +89,12 @@ pub function validate(t: Table, nregs: i32, positions: i32): () {
 }
 
 function validate_rows(first: i32, rows: i32[][], nregs: i32, positions: i32): () {
-  if (first < 0 || rows.len() > nregs || first > nregs - rows.len()) {
+  if first < 0 || rows.len() > nregs || first > nregs - rows.len() {
     eprint("SSA fixed-register table: range outside caller registers");
     exit(3);
   }
   for row in rows {
-    if (row.len() != positions + 1) {
+    if row.len() != positions + 1 {
       eprint("SSA fixed-register table: incorrect position count");
       exit(3);
     }
@@ -108,16 +108,16 @@ pub function allows(t: Table, reg: i32, lo: i32, hi: i32): bool {
 // The same test for one range of a value that has more: `before` counts from
 // `lo` to `hi`, and `clobbers` from `from` to before `to`.
 pub function allows_range(t: Table, reg: i32, lo: i32, hi: i32, from: i32, to: i32): bool {
-  if (denied(t, reg)) {
+  if denied(t, reg) {
     return false;
   }
-  if (reg >= t.first && reg - t.first < t.before.len()) {
+  if reg >= t.first && reg - t.first < t.before.len() {
     let row = t.before[reg - t.first];
-    if (row[hi + 1] != row[lo]) {
+    if row[hi + 1] != row[lo] {
       return false;
     }
   }
-  if (reg >= t.clobber_first && reg - t.clobber_first < t.clobbers.len() && to > from) {
+  if reg >= t.clobber_first && reg - t.clobber_first < t.clobbers.len() && to > from {
     let row = t.clobbers[reg - t.clobber_first];
     return row[to] == row[from];
   }

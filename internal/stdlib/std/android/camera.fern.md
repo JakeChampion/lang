@@ -293,7 +293,7 @@ function camera_failed(block: usize, device: usize, error: i32): () {}
 // The newest frame of `c`, when `e` is the Ready event of the camera.
 pub function event(c: Camera, e: android.Event): Option[Frame] {
   if let android.Ready(ident) = e {
-    if (ident == android.IDENT_CAMERA) {
+    if ident == android.IDENT_CAMERA {
       return newest(c);
     }
   }
@@ -310,7 +310,7 @@ pub function newest(c: Camera): Option[Frame] {
 function drain(fd: i32): () {
   unsafe {
     let buf: usize = __alloc(64);
-    while (c_read(fd, buf, 64 as usize) > 0i64) {}
+    while c_read(fd, buf, 64 as usize) > 0i64 {}
     __free(buf, 64);
   }
 }
@@ -321,7 +321,7 @@ function latest(c: Camera): Option[Frame] {
     __store_ptr(slot, 0 as usize);
     let got: i32 = c_latest_image(c.reader, slot);
     let image: usize = __load_ptr(slot);
-    if (got != 0 || image == 0 as usize) {
+    if got != 0 || image == 0 as usize {
       __free(slot, 8);
       return None;
     }
@@ -354,16 +354,16 @@ function plane(image: usize, index: i32, w: i32, h: i32): u8[] {
     let data: usize = __load_ptr(slots);
     let length: i32 = __load_i32(slots + 8 as usize);
     __free(slots, 16);
-    if (rows != 0 || pixels != 0 || got != 0 || data == 0 as usize || w <= 0 || h <= 0) {
+    if rows != 0 || pixels != 0 || got != 0 || data == 0 as usize || w <= 0 || h <= 0 {
       return [];
     }
-    if ((h - 1) * row_stride + (w - 1) * pixel_stride >= length) {
+    if (h - 1) * row_stride + (w - 1) * pixel_stride >= length {
       return [];
     }
     let out = __alloc_u8(w * h);
     for row in 0..h {
       let from = data + (row * row_stride) as usize;
-      if (pixel_stride == 1) {
+      if pixel_stride == 1 {
         __memcpy(__bytes_data(out[row * w:(row + 1) * w]), from, w);
       } else {
         for col in 0..w {
@@ -382,7 +382,7 @@ function clamped(v: i32): u8 {
 // The frame as red, green, blue and alpha, with the colours of BT.601.
 pub function (f: Frame) rgba(): draw.Image {
   let cw = f.width / 2;
-  if (f.y.len() < f.width * f.height || f.u.len() < cw * (f.height / 2) || f.v.len() < cw * (f.height / 2)) {
+  if f.y.len() < f.width * f.height || f.u.len() < cw * (f.height / 2) || f.v.len() < cw * (f.height / 2) {
     return draw.Image { width: 0, height: 0, pixels: [] };
   }
   let px: u8[] = [];
@@ -412,7 +412,7 @@ pub function allowed(ctx: usize): bool {
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
 pub function ask(ctx: usize): () {
-  if (!allowed(ctx)) {
+  if !allowed(ctx) {
     android.request_permissions(ctx, [PERMISSION]);
   }
 }
@@ -442,7 +442,7 @@ function facts(manager: usize, id: usize): usize {
     let s = slot();
     let status: i32 = c_characteristics(manager, id, s);
     let meta = taken(s);
-    return if (status == 0) { meta } else { 0 as usize };
+    return if status == 0 { meta } else { 0 as usize };
   }
 }
 
@@ -452,7 +452,7 @@ function entry_of(meta: usize, tag: u32): (i32, usize) {
   unsafe {
     let entry: usize = __alloc(24);
     let found = (0, 0 as usize);
-    if (c_entry(meta, tag, entry) == 0) {
+    if c_entry(meta, tag, entry) == 0 {
       found = (__load_i32(entry + 8 as usize), __load_ptr(entry + 16 as usize));
     }
     __free(entry, 24);
@@ -465,11 +465,11 @@ function entry_of(meta: usize, tag: u32): (i32, usize) {
 function turn_of(manager: usize, id: usize): i32 {
   unsafe {
     let meta = facts(manager, id);
-    if (meta == 0 as usize) {
+    if meta == 0 as usize {
       return 0;
     }
     let (n, at) = entry_of(meta, SENSOR_ORIENTATION);
-    let turn = if (n > 0) { __load_i32(at) } else { 0 };
+    let turn = if n > 0 { __load_i32(at) } else { 0 };
     c_metadata_free(meta);
     return (turn % 360 + 360) % 360;
   }
@@ -479,11 +479,11 @@ function turn_of(manager: usize, id: usize): i32 {
 function facing_of(manager: usize, id: usize): i32 {
   unsafe {
     let meta = facts(manager, id);
-    if (meta == 0 as usize) {
+    if meta == 0 as usize {
       return -1;
     }
     let (n, at) = entry_of(meta, LENS_FACING);
-    let facing = if (n > 0) { __load_u8(at) as i32 } else { -1 };
+    let facing = if n > 0 { __load_u8(at) as i32 } else { -1 };
     c_metadata_free(meta);
     return facing;
   }
@@ -495,14 +495,14 @@ function sizes_of(manager: usize, id: usize): i32[] {
   let out: i32[] = [];
   unsafe {
     let meta = facts(manager, id);
-    if (meta == 0 as usize) {
+    if meta == 0 as usize {
       return out;
     }
     let (n, data) = entry_of(meta, STREAM_CONFIGURATIONS);
     let i = 0;
-    while (i + 3 < n) {
+    while i + 3 < n {
       let at = data + (i * 4) as usize;
-      if (__load_i32(at) == YUV_420_888 && __load_i32(at + 12 as usize) == 0) {
+      if __load_i32(at) == YUV_420_888 && __load_i32(at + 12 as usize) == 0 {
         out = out.append(__load_i32(at + 4 as usize)).append(__load_i32(at + 8 as usize));
       }
       i += 4;
@@ -521,7 +521,7 @@ function has_byte(meta: usize, tag: u32, want: u8): bool {
   unsafe {
     let (n, at) = entry_of(meta, tag);
     for i in 0..n {
-      if (__load_u8(at + i as usize) == want) {
+      if __load_u8(at + i as usize) == want {
         return true;
       }
     }
@@ -541,7 +541,7 @@ function takes_region(meta: usize): bool {
 function zoom_of(meta: usize): f64 {
   unsafe {
     let (n, at) = entry_of(meta, MAX_DIGITAL_ZOOM);
-    return if (n > 0) { (f32_from_bits(__load_i32(at)) as f64).max(1.0) } else { 1.0 };
+    return if n > 0 { (f32_from_bits(__load_i32(at)) as f64).max(1.0) } else { 1.0 };
   }
 }
 
@@ -550,13 +550,13 @@ function zoom_of(meta: usize): f64 {
 function lens_of(manager: usize, id: usize): Lens {
   unsafe {
     let meta = facts(manager, id);
-    if (meta == 0 as usize) {
+    if meta == 0 as usize {
       return no_lens();
     }
     let torch = has_byte(meta, FLASH_AVAILABLE, 1u8);
     let (n, at) = entry_of(meta, ACTIVE_ARRAY_SIZE);
     let lens = Lens { ...no_lens(), torch: torch };
-    if (n > 3) {
+    if n > 3 {
       let pointed = has_byte(meta, AF_AVAILABLE_MODES, AF_AUTO) && takes_region(meta);
       lens = Lens { torch: torch, focus: pointed, steady: has_byte(meta, AF_AVAILABLE_MODES, AF_CONTINUOUS_PICTURE), zoom: zoom_of(meta), width: __load_i32(at + 8 as usize), height: __load_i32(at + 12 as usize) };
     }
@@ -573,7 +573,7 @@ function find(manager: usize, list: usize, facing: i32): usize {
     let ids: usize = __load_ptr(list + 8 as usize);
     for i in 0..n {
       let id: usize = __load_ptr(ids + (i * 8) as usize);
-      if (facing_of(manager, id) == facing) {
+      if facing_of(manager, id) == facing {
         return id;
       }
     }
@@ -589,10 +589,10 @@ function of_camera[T](facing: i32, none: T, read: (usize, usize) => T): T {
   unsafe {
     let manager: usize = c_manager_create();
     let s = slot();
-    if (c_id_list(manager, s) == 0) {
+    if c_id_list(manager, s) == 0 {
       let list = taken(s);
       let id = find(manager, list, facing);
-      if (id != 0 as usize) {
+      if id != 0 as usize {
         out = read(manager, id);
       }
       c_id_list_delete(list);
@@ -612,7 +612,7 @@ pub function sizes(facing: i32): (i32, i32)[] {
   let flat = of_camera(facing, none, (manager: usize, id: usize): i32[] => sizes_of(manager, id));
   let out: (i32, i32)[] = [];
   let i = 0;
-  while (i + 1 < flat.len()) {
+  while i + 1 < flat.len() {
     out = out.append((flat[i], flat[i + 1]));
     i += 2;
   }
@@ -659,20 +659,20 @@ function callbacks(block: usize): () {
 }
 
 pub function start(ctx: usize, facing: i32, width: i32, height: i32): Option[Camera] {
-  if (!allowed(ctx)) {
+  if !allowed(ctx) {
     return None;
   }
   unsafe {
     let manager: usize = c_manager_create();
     let s = slot();
-    if (c_id_list(manager, s) != 0) {
+    if c_id_list(manager, s) != 0 {
       let none = taken(s);
       c_manager_delete(manager);
       return None;
     }
     let list = taken(s);
     let id = find(manager, list, facing);
-    if (id == 0 as usize) {
+    if id == 0 as usize {
       c_id_list_delete(list);
       c_manager_delete(manager);
       return None;
@@ -680,7 +680,7 @@ pub function start(ctx: usize, facing: i32, width: i32, height: i32): Option[Cam
     let lens = lens_of(manager, id);
     let block: usize = __alloc(CALLBACKS);
     let fds: usize = __alloc(8);
-    if (c_pipe2(fds, PIPE_FLAGS) != 0) {
+    if c_pipe2(fds, PIPE_FLAGS) != 0 {
       __free(fds, 8);
       __free(block, CALLBACKS);
       c_id_list_delete(list);
@@ -697,7 +697,7 @@ pub function start(ctx: usize, facing: i32, width: i32, height: i32): Option[Cam
     c_id_list_delete(list);
     let device = taken(device_slot);
     let c = Camera { manager: manager, device: device, reader: 0 as usize, container: 0 as usize, output: 0 as usize, target: 0 as usize, request: 0 as usize, session: 0 as usize, pipe: pipe, block: block, width: width, height: height, lens: lens };
-    if (opened != 0 || device == 0 as usize) {
+    if opened != 0 || device == 0 as usize {
       stop(c);
       return None;
     }
@@ -712,7 +712,7 @@ function given(c: Camera, each: bool): bool {
   unsafe {
     let requests: usize = __alloc(8);
     __store_ptr(requests, c.request);
-    let status: i32 = if (each) { c_repeat(c.session, 0 as usize, 1, requests, 0 as usize) } else { c_capture(c.session, 0 as usize, 1, requests, 0 as usize) };
+    let status: i32 = if each { c_repeat(c.session, 0 as usize, 1, requests, 0 as usize) } else { c_capture(c.session, 0 as usize, 1, requests, 0 as usize) };
     __free(requests, 8);
     return status == 0;
   }
@@ -725,7 +725,7 @@ function streamed(c: Camera): Option[Camera] {
     let s = slot();
     let made: i32 = c_reader_new(c.width, c.height, YUV_420_888, IMAGES, s);
     let r = Camera { ...c, reader: taken(s) };
-    if (made != 0 || r.reader == 0 as usize) {
+    if made != 0 || r.reader == 0 as usize {
       stop(r);
       return None;
     }
@@ -742,7 +742,7 @@ function streamed(c: Camera): Option[Camera] {
     let qs = slot();
     let request_made: i32 = c_request_create(r.device, TEMPLATE_PREVIEW, qs);
     let o = Camera { ...r, container: taken(cs), output: taken(os), target: taken(ts), request: taken(qs) };
-    if (listened != 0 || windowed != 0 || contained != 0 || output_made != 0 || target_made != 0 || request_made != 0) {
+    if listened != 0 || windowed != 0 || contained != 0 || output_made != 0 || target_made != 0 || request_made != 0 {
       stop(o);
       return None;
     }
@@ -751,13 +751,13 @@ function streamed(c: Camera): Option[Camera] {
     let ss = slot();
     let sessioned: i32 = c_session_create(o.device, o.container, o.block + (BLOCK + 40) as usize, ss);
     let out = Camera { ...o, session: taken(ss) };
-    if (added != 0 || targeted != 0 || sessioned != 0) {
+    if added != 0 || targeted != 0 || sessioned != 0 {
       stop(out);
       return None;
     }
     let repeating = given(out, true);
     let added_fd: i32 = c_looper_add_fd(c_looper_for_thread(), out.pipe, android.IDENT_CAMERA, 1, 0 as usize, 0 as usize);
-    if (!repeating || added_fd != 1) {
+    if !repeating || added_fd != 1 {
       stop(out);
       return None;
     }
@@ -768,26 +768,26 @@ function streamed(c: Camera): Option[Camera] {
 // Closes the camera of `c` and frees each part of it.
 pub function stop(c: Camera): () {
   unsafe {
-    if (c.session != 0 as usize) {
+    if c.session != 0 as usize {
       let stopped: i32 = c_stop_repeating(c.session);
       c_session_close(c.session);
     }
-    if (c.request != 0 as usize) {
+    if c.request != 0 as usize {
       c_request_free(c.request);
     }
-    if (c.target != 0 as usize) {
+    if c.target != 0 as usize {
       c_target_free(c.target);
     }
-    if (c.output != 0 as usize) {
+    if c.output != 0 as usize {
       c_output_free(c.output);
     }
-    if (c.container != 0 as usize) {
+    if c.container != 0 as usize {
       c_container_free(c.container);
     }
-    if (c.device != 0 as usize) {
+    if c.device != 0 as usize {
       let closed: i32 = c_device_close(c.device);
     }
-    if (c.reader != 0 as usize) {
+    if c.reader != 0 as usize {
       c_reader_delete(c.reader);
     }
     c_manager_delete(c.manager);
@@ -836,10 +836,10 @@ function set_numbers(c: Camera, tag: u32, values: [i32]): bool {
 
 // Turns the light of `c` on or off.
 pub function torch(c: Camera, on: bool): bool {
-  if (!c.lens.torch) {
+  if !c.lens.torch {
     return false;
   }
-  return set_byte(c, FLASH_MODE, if (on) { FLASH_TORCH } else { 0u8 }) && given(c, true);
+  return set_byte(c, FLASH_MODE, if on { FLASH_TORCH } else { 0u8 }) && given(c, true);
 }
 
 // The part of the sensor of `l` that the zoom `ratio` shows: its left
@@ -856,7 +856,7 @@ function crop_of(l: Lens, ratio: f64): i32[] {
 // middle. A ratio outside 1.0 to `c.lens.zoom` becomes the nearest of the
 // two.
 pub function zoom(c: Camera, ratio: f64): bool {
-  if (c.lens.zoom <= 1.0) {
+  if c.lens.zoom <= 1.0 {
     return false;
   }
   return set_numbers(c, CROP_REGION, crop_of(c.lens, ratio)) && given(c, true);
@@ -868,10 +868,10 @@ function crop_now(c: Camera): i32[] {
   let crop = [0, 0, c.lens.width, c.lens.height];
   unsafe {
     let entry: usize = __alloc(24);
-    if (c_request_entry(c.request, CROP_REGION, entry) == 0 && __load_i32(entry + 8 as usize) > 3) {
+    if c_request_entry(c.request, CROP_REGION, entry) == 0 && __load_i32(entry + 8 as usize) > 3 {
       let at: usize = __load_ptr(entry + 16 as usize);
       let set = [__load_i32(at), __load_i32(at + 4 as usize), __load_i32(at + 8 as usize), __load_i32(at + 12 as usize)];
-      if (set[2] > 0 && set[3] > 0) {
+      if set[2] > 0 && set[3] > 0 {
         crop = set;
       }
     }
@@ -899,7 +899,7 @@ function region_of(crop: [i32], fw: i32, fh: i32, x: f64, y: f64): i32[] {
 // first corner of a frame, and (1.0, 1.0) is the opposite corner. The lens
 // then stays at that distance until the next `focus` or `refocus`.
 pub function focus(c: Camera, x: f64, y: f64): bool {
-  if (!c.lens.focus) {
+  if !c.lens.focus {
     return false;
   }
   let region = region_of(crop_now(c), c.width, c.height, x, y);
@@ -912,12 +912,12 @@ pub function focus(c: Camera, x: f64, y: f64): bool {
 // Gives the focus back to the camera. A camera that is steady then keeps
 // the picture sharp while the scene changes.
 pub function refocus(c: Camera): bool {
-  if (!c.lens.focus) {
+  if !c.lens.focus {
     return false;
   }
   let cancelled = set_byte(c, AF_TRIGGER, TRIGGER_CANCEL) && given(c, false);
   let idle = set_byte(c, AF_TRIGGER, TRIGGER_IDLE);
-  let mode = if (c.lens.steady) { AF_CONTINUOUS_PICTURE } else { AF_AUTO };
+  let mode = if c.lens.steady { AF_CONTINUOUS_PICTURE } else { AF_AUTO };
   return cancelled && idle && set_byte(c, AF_MODE, mode) && set_numbers(c, AF_REGIONS, [0, 0, 0, 0, 0]) && given(c, true);
 }
 ```

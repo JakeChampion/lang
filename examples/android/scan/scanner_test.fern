@@ -61,7 +61,7 @@ function frame_with(message: string, bars: bool[]): camera.Frame {
   for row in 0..HEIGHT {
     for col in 0..WIDTH {
       let square = message.len() > 0 && col >= 40 && row >= 40 && code.dark((col - 40) / 4, (row - 40) / 4);
-      y = y.append(if (square || on_bar(bars, col, row)) { 16u8 } else { 235u8 });
+      y = y.append(if square || on_bar(bars, col, row) { 16u8 } else { 235u8 });
     }
   }
   let none: u8[] = [];
@@ -80,7 +80,7 @@ function with_matrix(f: camera.Frame, text: string): camera.Frame {
   let y = f.y;
   for row in 0..code.rows * 4 {
     for col in 0..code.cols * 4 {
-      if (code.modules[row / 4 * code.cols + col / 4]) {
+      if code.modules[row / 4 * code.cols + col / 4] {
         y = y.with((40 + row) * f.width + 200 + col, 16u8);
       }
     }
@@ -97,7 +97,7 @@ function with_aztec(f: camera.Frame, text: string): camera.Frame {
   let y = f.y;
   for row in 0..code.size * 4 {
     for col in 0..code.size * 4 {
-      if (code.dark(col / 4, row / 4)) {
+      if code.dark(col / 4, row / 4) {
         y = y.with((136 + row) * f.width + 216 + col, 16u8);
       }
     }
@@ -114,7 +114,7 @@ function with_pdf417(f: camera.Frame, text: string): camera.Frame {
   let y = f.y;
   for row in 0..code.rows * 6 {
     for col in 0..code.width * 2 {
-      if (code.dark(col / 2, row / 6)) {
+      if code.dark(col / 2, row / 6) {
         y = y.with((150 + row) * f.width + 40 + col, 16u8);
       }
     }
@@ -216,14 +216,14 @@ function device(f: Fake): scanner.Device {
     open: (width: i32, height: i32): Option[scanner.Opened] => {
       f.opens.set(f.opens.get() + 1);
       f.sizes.set(f.sizes.get().append(width.to_string() + "x" + height.to_string()));
-      if (!f.has_camera.get()) {
+      if !f.has_camera.get() {
         return None;
       }
       return Some(scanner.Opened { cam: no_camera(f.lens.get()), turn: 90 });
     },
     frame: (c: camera.Camera): Option[camera.Frame] => {
       let waiting = f.frames.get();
-      if (waiting.len() == 0) {
+      if waiting.len() == 0 {
         return None;
       }
       let rest: camera.Frame[] = [];
@@ -267,7 +267,7 @@ function device(f: Fake): scanner.Device {
 
 // A control as a text. Each number is in parts of 1/100.
 function control_name(k: scanner.Control): string {
-  return match (k) {
+  return match k {
     scanner.Light(on) => "light " + on.to_string(),
     scanner.Magnify(ratio) => "zoom " + (ratio * 100.0).round().to_string(),
     scanner.Point(x, y) => "point " + (x * 100.0).round().to_string() + " " + (y * 100.0).round().to_string(),
@@ -315,7 +315,7 @@ function outline_pixels(s: sim.Sim[scanner.Model, scanner.Msg]): i32 {
   let img = s.shell.app.shown;
   let n = 0;
   for i in 0..img.width * img.height {
-    if (img.pixels[i * 4] == 255u8 && img.pixels[i * 4 + 1] == 48u8 && img.pixels[i * 4 + 2] == 48u8) {
+    if img.pixels[i * 4] == 255u8 && img.pixels[i * 4 + 1] == 48u8 && img.pixels[i * 4 + 2] == 48u8 {
       n += 1;
     }
   }
@@ -355,7 +355,7 @@ function outline_rows(s: sim.Sim[scanner.Model, scanner.Msg], top: i32, bottom: 
   let n = 0;
   for y in top..bottom {
     for x in 0..img.width {
-      if (img.pixel(x, y) == draw.rgb(255, 48, 48)) {
+      if img.pixel(x, y) == draw.rgb(255, 48, 48) {
         n += 1;
       }
     }
@@ -448,8 +448,8 @@ function test_outline_follows_the_turn(): test.TestOutcome {
   let outside = 0;
   for y in 0..img.height {
     for x in 0..img.width {
-      if (img.pixel(x, y) == draw.rgb(255, 48, 48)) {
-        if (x >= 240 - 40 - 21 * 4 - 6 && x <= 240 - 40 + 6 && y >= 40 - 6 && y <= 40 + 21 * 4 + 6) {
+      if img.pixel(x, y) == draw.rgb(255, 48, 48) {
+        if x >= 240 - 40 - 21 * 4 - 6 && x <= 240 - 40 + 6 && y >= 40 - 6 && y <= 40 + 21 * 4 + 6 {
           inside += 1;
         } else {
           outside += 1;
@@ -558,7 +558,7 @@ function test_copy(): test.TestOutcome {
 
 function test_copy_of_no_entry(): test.TestOutcome {
   let m = scanner.update(scanner.update(scanner.start(), scanner.Copy(0)), scanner.Copy(-1));
-  let nothing = match (m.want) {
+  let nothing = match m.want {
     scanner.Nothing => true,
     _ => false,
   };
@@ -626,7 +626,7 @@ function test_no_new_frame(): test.TestOutcome {
 function test_system_events(): test.TestOutcome {
   let got: string[] = [];
   for e in [android.Resume, android.Pause, android.Ready(android.IDENT_CAMERA), android.Ready(android.IDENT_CAMERA + 1), android.Stop] {
-    got = got.append(match (scanner.system(e)) {
+    got = got.append(match scanner.system(e) {
       Some(scanner.Resumed) => "resumed",
       Some(scanner.Paused) => "paused",
       Some(scanner.Ready) => "ready",
@@ -644,10 +644,10 @@ function within(v: i32, low: i32, high: i32): bool {
 
 // The luma of a pixel of the frame of a page on a table.
 function page_luma(col: i32, row: i32): u8 {
-  if (!within(col, 60, 260) || !within(row, 40, 200)) {
+  if !within(col, 60, 260) || !within(row, 40, 200) {
     return 60u8;
   }
-  return if (within(col, 70, 90) && within(row, 170, 190)) { 30u8 } else { 220u8 };
+  return if within(col, 70, 90) && within(row, 170, 190) { 30u8 } else { 220u8 };
 }
 
 // A frame of a dark table. With `page`, a light page has its corners at
@@ -657,7 +657,7 @@ function table(page: bool): camera.Frame {
   let y = __alloc_u8(WIDTH * HEIGHT);
   for row in 0..HEIGHT {
     for col in 0..WIDTH {
-      y = y.with(row * WIDTH + col, if (page) { page_luma(col, row) } else { 60u8 });
+      y = y.with(row * WIDTH + col, if page { page_luma(col, row) } else { 60u8 });
     }
   }
   let none = __alloc_u8(WIDTH * HEIGHT / 4);
@@ -684,7 +684,7 @@ function page_pixels(s: sim.Sim[scanner.Model, scanner.Msg]): i32 {
   let n = 0;
   for y in 0..img.height {
     for x in 0..img.width {
-      if (img.pixel(x, y) == draw.rgb(48, 200, 96)) {
+      if img.pixel(x, y) == draw.rgb(48, 200, 96) {
         n += 1;
       }
     }
@@ -752,7 +752,7 @@ function pale_table(): camera.Frame {
   for row in 0..HEIGHT / 2 {
     for col in 0..WIDTH / 2 {
       let paper = within(col, 30, 130) && within(row, 20, 100);
-      u = u.with(row * (WIDTH / 2) + col, if (paper) { 140u8 } else { 120u8 });
+      u = u.with(row * (WIDTH / 2) + col, if paper { 140u8 } else { 120u8 });
       v = v.with(row * (WIDTH / 2) + col, 128u8);
     }
   }
@@ -764,7 +764,7 @@ function test_finds_a_page_by_color(): test.TestOutcome {
   let f = fake(true);
   let s = shown(on_document(f), f, pale_table());
   let outlines = s.shell.app.outlines;
-  if (outlines.len() != 1) {
+  if outlines.len() != 1 {
     return test.fail("the frame has " + outlines.len().to_string() + " pages");
   }
   let (x, y) = outlines[0][0];
@@ -779,7 +779,7 @@ function test_adds_a_page(): test.TestOutcome {
   let f = fake(true);
   let s = added(on_document(f), f, table(true));
   let m = s.shell.app;
-  if (m.sheets.len() != 1) {
+  if m.sheets.len() != 1 {
     return test.fail("the document has " + m.sheets.len().to_string() + " pages");
   }
   let kept = m.sheets[0].page;
@@ -894,7 +894,7 @@ function corner_near(s: sim.Sim[scanner.Model, scanner.Msg], fx: f64, fy: f64): 
   };
   for (x, y) in fix.corners {
     let d = (x - fx).abs() + (y - fy).abs();
-    if (d < least) {
+    if d < least {
       best = (x, y);
       least = d;
     }
@@ -926,7 +926,7 @@ function test_corners_of_no_page(): test.TestOutcome {
   let key = s.shell.app.shown_key;
   s = sim.tap(s, "Use page");
   let m = s.shell.app;
-  if (m.sheets.len() != 1) {
+  if m.sheets.len() != 1 {
     return test.fail("the document has " + m.sheets.len().to_string() + " pages");
   }
   let p = m.sheets[0].page.gray;
@@ -1032,7 +1032,7 @@ function count_of(bytes: u8[], text: string): i32 {
     for k in 0..want.len() {
       same = same && bytes[at + k] == want[k];
     }
-    if (same) {
+    if same {
       n += 1;
     }
   }

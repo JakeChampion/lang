@@ -3,30 +3,30 @@ function __fern_uname_field(idx: i32): string {
   let domain = 1;
   let field = 1;
   let valid = idx >= 0 && idx < 5;
-  if (idx == 1) {
+  if idx == 1 {
     field = 10;
   }
-  if (idx == 2) {
+  if idx == 2 {
     field = 2;
   }
-  if (idx == 3) {
+  if idx == 3 {
     field = 4;
   }
-  if (idx == 4) {
+  if idx == 4 {
     domain = 6;
   }
   let n = 0;
-  if (valid) {
+  if valid {
     __store_i32(buf, domain);
     __store_i32(buf + 4, field);
     __store_i64(buf + 8, 384i64);
-    if (__syscall6(202, buf as i64, 2, (buf + 16) as i64, (buf + 8) as i64, 0, 0) >= 0i64) {
-      while (n < 384 && __raw_load8(buf, 16 + n) != 0) {
+    if __syscall6(202, buf as i64, 2, (buf + 16) as i64, (buf + 8) as i64, 0, 0) >= 0i64 {
+      while n < 384 && __raw_load8(buf, 16 + n) != 0 {
         n += 1;
       }
     }
   }
-  if (__fern_utf8_valid(buf + 16, n) == 0) {
+  if __fern_utf8_valid(buf + 16, n) == 0 {
     n = 0;
   }
   let p = __raw_alloc(n);

@@ -11,39 +11,39 @@ pub function nonnegative(r: value.Interval, v: value.Value): bool {
 }
 
 pub function numeric(r: value.Interval, v: value.Value): machine.Word {
-  if (!value.valid(r, v)) {
+  if !value.valid(r, v) {
     return machine.identity(0, 0);
   }
   let low = value.zero32(r, v);
-  if (!value.valid(r, low)) {
+  if !value.valid(r, low) {
     return machine.identity(0, 0);
   }
-  let high = if (nonnegative(r, v)) { 0 as i64 } else { 4294967295 as i64 };
+  let high = if nonnegative(r, v) { 0 as i64 } else { 4294967295 as i64 };
   return machine.from_halves(machine.numeric_half(low), machine.numeric_half(value.number(r, high)));
 }
 
 pub function number(r: value.Interval, w: machine.Word, width: i32): value.Value {
-  if (w.low.kind != 1 || !nonnegative(r, w.low.number)) {
+  if w.low.kind != 1 || !nonnegative(r, w.low.number) {
     return value.unknown();
   }
-  if (width == 32) {
+  if width == 32 {
     return w.low.number;
   }
-  if (w.high.kind != 1 || w.high.number.factor != 0) {
+  if w.high.kind != 1 || w.high.number.factor != 0 {
     return value.unknown();
   }
-  if (w.high.number.offset == 0) {
+  if w.high.number.offset == 0 {
     return w.low.number;
   }
-  if (w.high.number.offset == 4294967295 as i64) {
+  if w.high.number.offset == 4294967295 as i64 {
     let v = value.Value { factor: w.low.number.factor, offset: w.low.number.offset - 4294967296 as i64, residue: 0 };
-    return if (value.valid(r, v)) { v } else { value.unknown() };
+    return if value.valid(r, v) { v } else { value.unknown() };
   }
   return value.unknown();
 }
 
 pub function narrowed(r: value.Interval, w: machine.Word, width: i32): machine.Word {
-  return if (width == 32) { machine.from_halves(w.low, zero(r)) } else { w };
+  return if width == 32 { machine.from_halves(w.low, zero(r)) } else { w };
 }
 
 pub function read(s: machine.State, r: value.Interval, at: i32, width: i32): machine.Word {

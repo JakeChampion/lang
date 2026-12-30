@@ -65,31 +65,31 @@ function __int_pair_table(): string {
 }
 
 function __int_u32_digits(u: u32): i32 {
-  if (u < 10 as u32) {
+  if u < 10 as u32 {
     return 1;
   }
-  if (u < 100 as u32) {
+  if u < 100 as u32 {
     return 2;
   }
-  if (u < 1000 as u32) {
+  if u < 1000 as u32 {
     return 3;
   }
-  if (u < 10000 as u32) {
+  if u < 10000 as u32 {
     return 4;
   }
-  if (u < 100000 as u32) {
+  if u < 100000 as u32 {
     return 5;
   }
-  if (u < 1000000 as u32) {
+  if u < 1000000 as u32 {
     return 6;
   }
-  if (u < 10000000 as u32) {
+  if u < 10000000 as u32 {
     return 7;
   }
-  if (u < 100000000 as u32) {
+  if u < 100000000 as u32 {
     return 8;
   }
-  if (u < 1000000000 as u32) {
+  if u < 1000000000 as u32 {
     return 9;
   }
   return 10;
@@ -101,24 +101,24 @@ function __int_u32_digits(u: u32): i32 {
 ```fern
 <<4 pub(package) function int_to_string(n: i32): string>>=
 pub(package) function int_to_string(n: i32): string {
-  if (n >= 0 && n < 100) {
+  if n >= 0 && n < 100 {
     return SMALL_INTS[n];
   }
   let neg = false;
-  if (n < 0) {
+  if n < 0 {
     neg = true;
     n = -n;
   }
   let u = n as u32;
   let ndig = __int_u32_digits(u);
   let total = ndig;
-  if (neg) {
+  if neg {
     total += 1;
   }
   let buf = __alloc_u8(total);
   let tbl = __int_pair_table();
   let w = total;
-  while (u >= 100 as u32) {
+  while u >= 100 as u32 {
     let r = (u % (100 as u32)) as i32;
     u /= 100 as u32;
     w -= 2;
@@ -126,7 +126,7 @@ pub(package) function int_to_string(n: i32): string {
     buf = buf.with(w + 1, tbl[r * 2 + 1] as u8);
   }
   let last = u as i32;
-  if (u >= 10 as u32) {
+  if u >= 10 as u32 {
     w -= 2;
     buf = buf.with(w, tbl[last * 2] as u8);
     buf = buf.with(w + 1, tbl[last * 2 + 1] as u8);
@@ -134,7 +134,7 @@ pub(package) function int_to_string(n: i32): string {
     w -= 1;
     buf = buf.with(w, (last + 48) as u8);
   }
-  if (neg) {
+  if neg {
     buf = buf.with(0, 45 as u8);
   }
   unsafe {
@@ -146,21 +146,21 @@ pub(package) function __int_to_string_u64(mag: i64, neg: i32): string {
   let m = mag as u64;
   let ndig = 1;
   let probe = m;
-  while (probe >= 100 as u64) {
+  while probe >= 100 as u64 {
     ndig += 2;
     probe /= 100 as u64;
   }
-  if (probe >= 10 as u64) {
+  if probe >= 10 as u64 {
     ndig += 1;
   }
   let total = ndig;
-  if (neg != 0) {
+  if neg != 0 {
     total += 1;
   }
   let buf = __alloc_u8(total);
   let tbl = __int_pair_table();
   let w = total;
-  while (m >= 100 as u64) {
+  while m >= 100 as u64 {
     let r = (m % (100 as u64)) as i32;
     m /= 100 as u64;
     w -= 2;
@@ -168,7 +168,7 @@ pub(package) function __int_to_string_u64(mag: i64, neg: i32): string {
     buf = buf.with(w + 1, tbl[r * 2 + 1] as u8);
   }
   let last = m as i32;
-  if (m >= 10 as u64) {
+  if m >= 10 as u64 {
     w -= 2;
     buf = buf.with(w, tbl[last * 2] as u8);
     buf = buf.with(w + 1, tbl[last * 2 + 1] as u8);
@@ -176,7 +176,7 @@ pub(package) function __int_to_string_u64(mag: i64, neg: i32): string {
     w -= 1;
     buf = buf.with(w, (last + 48) as u8);
   }
-  if (neg != 0) {
+  if neg != 0 {
     buf = buf.with(0, 45 as u8);
   }
   unsafe {
@@ -185,20 +185,20 @@ pub(package) function __int_to_string_u64(mag: i64, neg: i32): string {
 }
 
 pub(package) function __radix_digit(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c as i32 - 48;
   }
-  if (c >= 97 && c <= 122) {
+  if c >= 97 && c <= 122 {
     return c as i32 - 87;
   }
-  if (c >= 65 && c <= 90) {
+  if c >= 65 && c <= 90 {
     return c as i32 - 55;
   }
   return 0 - 1;
 }
 
 pub(package) function __radix_char(d: i32): i32 {
-  if (d < 10) {
+  if d < 10 {
     return d + 48;
   }
   return d + 87;
@@ -211,38 +211,38 @@ pub(package) function __radix_char(d: i32): i32 {
 ```fern
 <<numeric parser and format additions>>=
 pub(package) function _format_integer(magnitude: u64, negative: bool, base: i32): string {
-  if (base < 2 || base > 36) {
+  if base < 2 || base > 36 {
     return "";
   }
-  if (base == 10) {
+  if base == 10 {
     let sign = 0;
-    if (negative) {
+    if negative {
       sign = 1;
     }
     return __int_to_string_u64(magnitude as i64, sign);
   }
-  if (magnitude == 0 as u64) {
+  if magnitude == 0 as u64 {
     return "0";
   }
   let mag = magnitude;
   let radix = base as u64;
   let digits = __alloc_u8(65);
   let count = 0;
-  while (mag > 0 as u64) {
+  while mag > 0 as u64 {
     digits = digits.with(count, __radix_char((mag % radix) as i32) as u8);
     count += 1;
     mag /= radix;
   }
   let sign_bytes = 0;
-  if (negative) {
+  if negative {
     sign_bytes = 1;
   }
   let buf = __alloc_u8(count + sign_bytes);
-  if (negative) {
+  if negative {
     buf = buf.with(0, 45 as u8);
   }
   let i = 0;
-  while (i < count) {
+  while i < count {
     buf = buf.with(i + sign_bytes, digits[count - 1 - i]);
     i += 1;
   }
@@ -253,30 +253,30 @@ pub(package) function _format_integer(magnitude: u64, negative: bool, base: i32)
 
 pub(package) function _group_integer(text: string, separator: string): string {
   let start = 0;
-  if (text.len() > 0 && text[0] == 45) {
+  if text.len() > 0 && text[0] == 45 {
     start = 1;
   }
   let digits = text.len() - start;
-  if (digits <= 3 || separator.len() == 0) {
+  if digits <= 3 || separator.len() == 0 {
     return text;
   }
   let groups: i32 = (digits - 1) / 3;
   let total = text.len() as i64 + groups as i64 * (separator.len() as i64);
-  if (total > 2147483647 as i64) {
+  if total > 2147483647 as i64 {
     exit(1);
     return "";
   }
   let buf = __alloc_u8(total as i32);
   let pos = 0;
-  if (start == 1) {
+  if start == 1 {
     buf = buf.with(0, 45 as u8);
     pos = 1;
   }
   let i = start;
-  while (i < text.len()) {
-    if (i > start && (text.len() - i) % 3 == 0) {
+  while i < text.len() {
+    if i > start && (text.len() - i) % 3 == 0 {
       let j = 0;
-      while (j < separator.len()) {
+      while j < separator.len() {
         buf = buf.with(pos, separator[j]);
         pos += 1;
         j += 1;
@@ -293,7 +293,7 @@ pub(package) function _group_integer(text: string, separator: string): string {
 
 pub(package) function _magnitude(n: i64): u64 {
   let raw = n as u64;
-  if (n < 0 as i64) {
+  if n < 0 as i64 {
     return 0 as u64 - raw;
   }
   return raw;
@@ -301,23 +301,23 @@ pub(package) function _magnitude(n: i64): u64 {
 
 pub(package) function _pad_integer(text: string, width: i32): string {
   let n = text.len();
-  if (n >= width) {
+  if n >= width {
     return text;
   }
   let start = 0;
   let buf = __alloc_u8(width);
-  if (n > 0 && text[0] == 45) {
+  if n > 0 && text[0] == 45 {
     start = 1;
     buf = buf.with(0, 45 as u8);
   }
   let gap = width - n;
   let i = start;
-  while (i < start + gap) {
+  while i < start + gap {
     buf = buf.with(i, 48 as u8);
     i += 1;
   }
   let j = start;
-  while (j < n) {
+  while j < n {
     buf = buf.with(i, text[j]);
     i += 1;
     j += 1;

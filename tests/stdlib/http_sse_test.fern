@@ -6,7 +6,7 @@ import "std/array";
 import "std/option";
 
 function retry_ms(r: Option[time.Duration]): i64 {
-  match (r) {
+  match r {
     Some(d) => {
       return d.as_millis();
     },
@@ -64,13 +64,13 @@ function test_decode_pieces(): test.TestOutcome {
   let bs = bom.concat("event: add\r\nid: 3\r\ndata: café\r\ndata: two\r\n\r\n: comment\nretry: 1500\ndata: last\n\n".bytes());
   let want = "[add|3|café\ntwo][|3|last]";
   let cut = 1;
-  while (cut < bs.len()) {
+  while cut < bs.len() {
     let d = sse.decoder();
     let evs: sse.Event[] = [];
     let at = 0;
-    while (at < bs.len()) {
+    while at < bs.len() {
       let end = at + cut;
-      if (end > bs.len()) {
+      if end > bs.len() {
         end = bs.len();
       }
       let fed: (sse.Decoder, sse.Event[]) = d.feed(array.slice(bs, at, end));
@@ -78,7 +78,7 @@ function test_decode_pieces(): test.TestOutcome {
       evs = evs.concat(fed.1);
       at = end;
     }
-    if (shown(evs) != want || retry_ms(d.retry) != 1500) {
+    if shown(evs) != want || retry_ms(d.retry) != 1500 {
       return test.fail("pieces of " + cut.to_string() + " bytes: " + shown(evs) + " retry " + retry_ms(d.retry).to_string());
     }
     cut += 1;
@@ -93,7 +93,7 @@ function test_decode_ignored_fields(): test.TestOutcome {
 }
 
 function ticks(i: i32): Option[sse.Event] {
-  if (i >= 3) {
+  if i >= 3 {
     return None;
   }
   return Some(sse.event("tick " + i.to_string()).with_id(i.to_string()));

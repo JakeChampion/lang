@@ -9,7 +9,7 @@ function main(): i32 {
   };
   let count = n as i64;
   let trees = rbtree_ck.make_tree(5i64, count);
-  if (rbtree_ck.length(trees, 0i64) != count / 5i64 + 1i64) {
+  if rbtree_ck.length(trees, 0i64) != count / 5i64 + 1i64 {
     return 3;
   }
   print(rbtree_ck.count_head(trees).to_string());

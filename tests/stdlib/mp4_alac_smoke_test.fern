@@ -17,11 +17,11 @@ function exact(): test.TestOutcome {
   let Ok(audio) = mp4.decode_alac(encoded, alac.default_limits()) else {
     return test.fail("integer M4A decode");
   };
-  if (audio.frames != 19i64 || audio.samples.len() != 19 || audio.format.bits_per_sample != 16 || audio.format.channels != 1 || audio.format.sample_rate != 48000 || audio.channel_mask != 4u32) {
+  if audio.frames != 19i64 || audio.samples.len() != 19 || audio.format.bits_per_sample != 16 || audio.format.channels != 1 || audio.format.sample_rate != 48000 || audio.channel_mask != 4u32 {
     return test.fail("lossless track metadata");
   }
   for i in 0..19 {
-    if (audio.samples[i] != ref.word(expected, i * 4)) {
+    if audio.samples[i] != ref.word(expected, i * 4) {
       return test.fail("exact integer PCM");
     }
   }

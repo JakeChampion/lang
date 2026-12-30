@@ -14,8 +14,8 @@ function word(bytes: [u8], at: i32): i32 {
 }
 
 function reference(index: i32): Result[Reference, pcm.AudioError] {
-  let packed = match (base64.decode(audio_ogg_vectors.CASES[index])) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
-  let data = match (deflate.zlib_decode(packed, 1048576)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+  let packed = match base64.decode(audio_ogg_vectors.CASES[index]) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+  let data = match deflate.zlib_decode(packed, 1048576) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
   let raw: u8[] = [];
   let metadata: i32[] = [];
   let starts: i32[] = [];
@@ -35,10 +35,10 @@ function reference(index: i32): Result[Reference, pcm.AudioError] {
 
 function compare_packets(packets: [ogg.Packet], data: [u8], own at: i32): test.TestOutcome {
   for packet in packets {
-    if (packet.bytes.len() != word(data, at) || crc32.of(packet.bytes) != word(data, at + 4) as u32) {
+    if packet.bytes.len() != word(data, at) || crc32.of(packet.bytes) != word(data, at + 4) as u32 {
       return test.fail("packet length or bytes");
     }
-    if (packet.offset != wire.le(data, at + 8, 8) as i64 || packet.page_offset != wire.le(data, at + 16, 8) as i64) {
+    if packet.offset != wire.le(data, at + 8, 8) as i64 || packet.page_offset != wire.le(data, at + 16, 8) as i64 {
       return test.fail("packet byte or page offset");
     }
     at += 24;
@@ -54,25 +54,25 @@ function compare(page: ogg.Page, expected: Reference, index: i32): test.TestOutc
   let data = expected.records;
   let at = expected.metadata[index];
   let flags = word(data, at + 16);
-  if (page.serial != word(data, at) as u32 || page.sequence != word(data, at + 4) as u32 || page.granule != wire.le(data, at + 8, 8) as i64) {
+  if page.serial != word(data, at) as u32 || page.sequence != word(data, at + 4) as u32 || page.granule != wire.le(data, at + 8, 8) as i64 {
     return test.fail("page serial, sequence, or granule");
   }
-  if (!valid_flags(page, flags)) {
+  if !valid_flags(page, flags) {
     return test.fail("page flags");
   }
-  if (page.offset != wire.le(data, at + 20, 8) as i64 || page.packets.len() != word(data, at + 28)) {
+  if page.offset != wire.le(data, at + 20, 8) as i64 || page.packets.len() != word(data, at + 28) {
     return test.fail("page offset or packet count");
   }
   return compare_packets(page.packets, data, at + 32);
 }
 
 function chunk_size(remaining: i32, total: i32, mode: i32, turn: i32): i32 {
-  if (mode == 0) {
+  if mode == 0 {
     return remaining;
   }
   let sizes: i32[] = [1, 26, 255, 4096, 65536];
-  let limit = if (total < 2048) { 1 } else { sizes[turn % sizes.len()] };
-  return if (remaining > limit) { limit } else { remaining };
+  let limit = if total < 2048 { 1 } else { sizes[turn % sizes.len()] };
+  return if remaining > limit { limit } else { remaining };
 }
 
 function valid_progress(state: ogg.Decoder, used: i32, count: i32): bool {
@@ -80,7 +80,7 @@ function valid_progress(state: ogg.Decoder, used: i32, count: i32): bool {
 }
 
 function compare_event(actual: Option[ogg.Page], expected: Reference, pages: i32): (i32, test.TestOutcome) {
-  match (actual) {
+  match actual {
     Some(page) => {
       return (pages + 1, compare(page, expected, pages));
     },
@@ -91,7 +91,7 @@ function compare_event(actual: Option[ogg.Page], expected: Reference, pages: i32
 }
 
 function complete(state: ogg.Decoder, actual: i32, expected: i32): test.TestOutcome {
-  match (state.finish()) {
+  match state.finish() {
     Ok(_) => {},
     Err(_) => {
       return test.fail("complete stream rejected");
@@ -101,19 +101,19 @@ function complete(state: ogg.Decoder, actual: i32, expected: i32): test.TestOutc
 }
 
 function read_case(expected: Reference, mode: i32): test.TestOutcome {
-  let state = match (ogg.decoder(ogg.default_limits())) { Ok(value) => value, Err(_) => { return test.fail("Ogg decoder creation"); } };
+  let state = match ogg.decoder(ogg.default_limits()) { Ok(value) => value, Err(_) => { return test.fail("Ogg decoder creation"); } };
   let at = 0;
   let pages = 0;
   let turn = 0;
-  while (at < expected.raw.len()) {
+  while at < expected.raw.len() {
     let count = chunk_size(expected.raw.len() - at, expected.raw.len(), mode, turn);
-    let (next, used, page) = match (state.feed(expected.raw[at:at + count])) { Ok(value) => value, Err(error) => { return test.fail("Ogg reference rejected: " + error.to_string()); } };
+    let (next, used, page) = match state.feed(expected.raw[at:at + count]) { Ok(value) => value, Err(error) => { return test.fail("Ogg reference rejected: " + error.to_string()); } };
     state = next;
-    if (!valid_progress(state, used, count)) {
+    if !valid_progress(state, used, count) {
       return test.fail("input progress or storage bound");
     }
     let (total, outcome) = compare_event(page, expected, pages);
-    match (outcome) {
+    match outcome {
       test.Pass => {},
       test.Fail(message) => {
         return test.fail("page " + pages.to_string() + ": " + message);
@@ -128,9 +128,9 @@ function read_case(expected: Reference, mode: i32): test.TestOutcome {
 
 function references(): test.TestOutcome {
   for index in 0..audio_ogg_vectors.CASES.len() {
-    let expected = match (reference(index)) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
+    let expected = match reference(index) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
     for mode in 0..2 {
-      match (read_case(expected, mode)) {
+      match read_case(expected, mode) {
         test.Pass => {},
         test.Fail(message) => {
           return test.fail("case " + index.to_string() + ": " + message);
@@ -148,7 +148,7 @@ function seal(bytes: u8[]): u8[] {
   for byte in bytes {
     crc = crc ^ byte as u32 << 24u32;
     for _ in 0..8 {
-      crc = if ((crc & 2147483648u32) != 0u32) { crc << 1u32 ^ 79764919u32 } else { crc << 1u32 };
+      crc = if (crc & 2147483648u32) != 0u32 { crc << 1u32 ^ 79764919u32 } else { crc << 1u32 };
     }
   }
   for i in 0..4 {
@@ -186,10 +186,10 @@ function joined(a: [u8], b: [u8]): u8[] {
 function check_stream(input: [u8], limits: ogg.Limits): Result[(), pcm.AudioError] {
   let state = ogg.decoder(limits)?;
   let at = 0;
-  while (at < input.len()) {
+  while at < input.len() {
     let (next, used, _) = state.feed(input[at:])?;
     state = next;
-    if (used <= 0) {
+    if used <= 0 {
       return Err(pcm.Buffer);
     }
     at += used;
@@ -198,7 +198,7 @@ function check_stream(input: [u8], limits: ogg.Limits): Result[(), pcm.AudioErro
 }
 
 function expect_error(input: [u8], limits: ogg.Limits, expected: pcm.AudioError): bool {
-  match (check_stream(input, limits)) {
+  match check_stream(input, limits) {
     Err(actual) => {
       return actual == expected;
     },
@@ -213,12 +213,12 @@ function headers(): test.TestOutcome {
   let cases: u8[][] = [page.with(0, 0), seal(page.with(4, 1)), seal(page.with(5, 14)), page.with(29, 99), seal(page.with(6, 254).with(7, 255).with(8, 255).with(9, 255).with(10, 255).with(11, 255).with(12, 255).with(13, 255))];
   let errors = [pcm.Header, pcm.Unsupported, pcm.Header, pcm.Checksum, pcm.Header];
   for i in 0..cases.len() {
-    if (!expect_error(cases[i], ogg.default_limits(), errors[i])) {
+    if !expect_error(cases[i], ogg.default_limits(), errors[i]) {
       return test.fail("header error " + i.to_string());
     }
   }
   for length in 1..page.len() {
-    if (!expect_error(page[:length], ogg.default_limits(), pcm.Truncated)) {
+    if !expect_error(page[:length], ogg.default_limits(), pcm.Truncated) {
       return test.fail("truncated page " + length.to_string());
     }
   }
@@ -229,13 +229,13 @@ function stream_rules(): test.TestOutcome {
   let first = make_page(42u32, 0u32, 2u8, 0i64, [0u8], []);
   let cases: u8[][] = [make_page(42u32, 0u32, 4u8, 0i64, [], []), make_page(42u32, 0u32, 3u8, 0i64, [], []), make_page(42u32, 1u32, 6u8, 0i64, [], [])];
   for page in cases {
-    if (!expect_error(page, ogg.default_limits(), pcm.Header)) {
+    if !expect_error(page, ogg.default_limits(), pcm.Header) {
       return test.fail("invalid first page");
     }
   }
   let tails: u8[][] = [make_page(42u32, 0u32, 4u8, 0i64, [], []), make_page(42u32, 2u32, 4u8, 0i64, [], []), make_page(42u32, 1u32, 6u8, 0i64, [], []), make_page(42u32, 1u32, 5u8, 0i64, [0u8], []), make_page(43u32, 1u32, 4u8, 0i64, [], [])];
   for tail in tails {
-    if (!expect_error(joined(first, tail), ogg.default_limits(), pcm.Header)) {
+    if !expect_error(joined(first, tail), ogg.default_limits(), pcm.Header) {
       return test.fail("sequence, BOS, serial, or continuation");
     }
   }
@@ -256,10 +256,10 @@ function continuation(): test.TestOutcome {
   if let Err(_) = check_stream(joined(first, end), ogg.default_limits()) {
     return test.fail("exact multiple of 255 across pages");
   }
-  if (!expect_error(joined(first, make_page(42u32, 1u32, 4u8, 1i64, [0u8], [])), ogg.default_limits(), pcm.Header)) {
+  if !expect_error(joined(first, make_page(42u32, 1u32, 4u8, 1i64, [0u8], [])), ogg.default_limits(), pcm.Header) {
     return test.fail("missing continuation flag");
   }
-  if (!expect_error(make_page(42u32, 0u32, 6u8, -1i64, [255u8], repeated(255)), ogg.default_limits(), pcm.Header)) {
+  if !expect_error(make_page(42u32, 0u32, 6u8, -1i64, [255u8], repeated(255)), ogg.default_limits(), pcm.Header) {
     return test.fail("EOS with incomplete packet");
   }
   return test.assert_true(expect_error(first, ogg.default_limits(), pcm.Truncated));
@@ -276,15 +276,15 @@ function writer_page_boundary(): test.TestOutcome {
     let size = 255 * 255 + extra;
     let packet = repeated(size);
     let (bytes, next) = ogg.paged([packet, [], [42u8]], 9u32, 4294967295u32, 51i64);
-    if (next != 1u32) {
+    if next != 1u32 {
       return test.fail("two pages across sequence rollover");
     }
-    let cut = if (extra < 0) { size } else { 255 * 255 };
-    let laces = if (extra < 0) { full.with(254, 254u8) } else { full };
-    let first = make_page(9u32, 4294967295u32, 0u8, if (extra < 0) { 51i64 } else { -1i64 }, laces, packet[:cut]);
-    let tail: u8[] = if (extra == 1) { [packet[cut], 42u8] } else { [42u8] };
-    let last_laces: u8[] = if (extra < 0) { [0u8, 1u8] } else { [extra as u8, 0u8, 1u8] };
-    let last = make_page(9u32, 0u32, if (extra < 0) { 0u8 } else { 1u8 }, 51i64, last_laces, tail);
+    let cut = if extra < 0 { size } else { 255 * 255 };
+    let laces = if extra < 0 { full.with(254, 254u8) } else { full };
+    let first = make_page(9u32, 4294967295u32, 0u8, if extra < 0 { 51i64 } else { -1i64 }, laces, packet[:cut]);
+    let tail: u8[] = if extra == 1 { [packet[cut], 42u8] } else { [42u8] };
+    let last_laces: u8[] = if extra < 0 { [0u8, 1u8] } else { [extra as u8, 0u8, 1u8] };
+    let last = make_page(9u32, 0u32, if extra < 0 { 0u8 } else { 1u8 }, 51i64, last_laces, tail);
     if let test.Fail(reason) = test.assert_eq_array(bytes, joined(first, last)) {
       return test.fail("packet of " + size.to_string() + " bytes: " + reason);
     }
@@ -298,16 +298,16 @@ function limits(): test.TestOutcome {
   if let Err(_) = check_stream(exact, small) {
     return test.fail("packet at its exact limit");
   }
-  if (!expect_error(make_page(42u32, 0u32, 6u8, 1i64, [255u8, 1u8], repeated(256)), small, pcm.Limit)) {
+  if !expect_error(make_page(42u32, 0u32, 6u8, 1i64, [255u8, 1u8], repeated(256)), small, pcm.Limit) {
     return test.fail("packet limit");
   }
   let first = make_page(42u32, 0u32, 2u8, -1i64, [255u8], repeated(255));
   let second = make_page(43u32, 0u32, 2u8, -1i64, [255u8], repeated(255));
-  if (!expect_error(joined(first, second), small, pcm.Limit)) {
+  if !expect_error(joined(first, second), small, pcm.Limit) {
     return test.fail("active stream limit");
   }
   let aggregate = ogg.Limits { max_streams: 2, max_packet_bytes: 300, max_pending_bytes: 400 };
-  if (!expect_error(joined(first, second), aggregate, pcm.Limit)) {
+  if !expect_error(joined(first, second), aggregate, pcm.Limit) {
     return test.fail("aggregate incomplete packet limit");
   }
   let empty = ogg.Limits { max_streams: 1, max_packet_bytes: 0, max_pending_bytes: 0 };
@@ -333,7 +333,7 @@ function multiplexed_budget(): test.TestOutcome {
   ];
   // One more byte in the continued packet must be counted before release.
   let over = make_page(1u32, 1u32, 1u8, 1i64, [1u8, 255u8], joined([99u8], c));
-  if (!expect_error(joined(joined(pages[0], pages[1]), over), limits, pcm.Limit)) {
+  if !expect_error(joined(joined(pages[0], pages[1]), over), limits, pcm.Limit) {
     return test.fail("one byte over the aggregate limit");
   }
   let pending = [255, 510, 510, 255, 0];
@@ -349,24 +349,24 @@ function multiplexed_budget(): test.TestOutcome {
     let Some(page) = event else {
       return test.fail("missing page");
     };
-    if (used != pages[i].len() || state.pending_bytes != pending[i]) {
+    if used != pages[i].len() || state.pending_bytes != pending[i] {
       return test.fail("pending byte count on page " + i.to_string());
     }
-    if (i < 2) {
-      if (page.packets.len() != 0) {
+    if i < 2 {
+      if page.packets.len() != 0 {
         return test.fail("incomplete packet emitted");
       }
-    } else if (page.packets.len() != 1 || page.packets[0].bytes != packets[i - 2]) {
+    } else if page.packets.len() != 1 || page.packets[0].bytes != packets[i - 2] {
       return test.fail("completed packet on page " + i.to_string());
     }
   }
-  return match (state.finish()) { Ok(_) => test.pass(), Err(_) => test.fail("incomplete stream") };
+  return match state.finish() { Ok(_) => test.pass(), Err(_) => test.fail("incomplete stream") };
 }
 
 function invalid_limits(): test.TestOutcome {
   let cases = [ogg.Limits { max_streams: 0, max_packet_bytes: 1, max_pending_bytes: 1 }, ogg.Limits { max_streams: 257, max_packet_bytes: 1, max_pending_bytes: 1 }, ogg.Limits { max_streams: 1, max_packet_bytes: -1, max_pending_bytes: 1 }, ogg.Limits { max_streams: 1, max_packet_bytes: 2, max_pending_bytes: 1 }];
   for limits in cases {
-    match (ogg.decoder(limits)) {
+    match ogg.decoder(limits) {
       Err(pcm.Limit) => {},
       _ => {
         return test.fail("invalid decoder limits");
@@ -377,7 +377,7 @@ function invalid_limits(): test.TestOutcome {
     return test.fail("decoder creation");
   };
   state = ogg.Decoder { ...state, offset: 9223372036854775800i64 };
-  match (state.feed(make_page(42u32, 0u32, 6u8, 0i64, [], []))) {
+  match state.feed(make_page(42u32, 0u32, 6u8, 0i64, [], [])) {
     Err(pcm.Limit) => {},
     _ => {
       return test.fail("byte offset overflow");
@@ -393,7 +393,7 @@ function sequence_wrap(): test.TestOutcome {
   let Ok((empty, used, event)) = state.feed([]) else {
     return test.fail("empty input");
   };
-  if (used != 0) {
+  if used != 0 {
     return test.fail("empty input consumes no bytes");
   }
   if let Some(_) = event {
@@ -417,7 +417,7 @@ function sequence_wrap(): test.TestOutcome {
 function mutations(): test.TestOutcome {
   for half in 0..(audio_ogg_vectors.CASES.len() + 1) / 2 {
     let index = half * 2;
-    let expected = match (reference(index)) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
+    let expected = match reference(index) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
     let seed = 3041u32 + expected.raw.len() as u32;
     for _ in 0..8 {
       seed = seed * 1664525u32 + 1013904223u32;

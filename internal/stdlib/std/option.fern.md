@@ -72,7 +72,7 @@ The predicate methods call their callback only for `Some`. For `None`, `is_some_
 <<is_some>>=
 // is_some returns true for Some.
 pub function (o: Option[T]) is_some(): bool {
-  match (o) {
+  match o {
     Some(x) => {
       return true;
     },
@@ -87,7 +87,7 @@ pub function (o: Option[T]) is_some(): bool {
 <<is_none>>=
 // is_none returns true for None.
 pub function (o: Option[T]) is_none(): bool {
-  match (o) {
+  match o {
     Some(x) => {
       return false;
     },
@@ -102,7 +102,7 @@ pub function (o: Option[T]) is_none(): bool {
 <<is_some_and>>=
 // is_some_and tests the value, or returns false for None.
 pub function (o: Option[T]) is_some_and(pred: (T) => bool): bool {
-  match (o) {
+  match o {
     Some(x) => {
       return pred(x);
     },
@@ -117,7 +117,7 @@ pub function (o: Option[T]) is_some_and(pred: (T) => bool): bool {
 <<is_none_or>>=
 // is_none_or tests the value, or returns true for None.
 pub function (o: Option[T]) is_none_or(pred: (T) => bool): bool {
-  match (o) {
+  match o {
     Some(x) => {
       return pred(x);
     },
@@ -138,7 +138,7 @@ An option that contains a value retains that value.
 <<unwrap_or>>=
 // unwrap_or returns the value, or the supplied default for None.
 pub function (o: Option[T]) unwrap_or(fallback: T): T {
-  match (o) {
+  match o {
     Some(x) => {
       return x;
     },
@@ -153,7 +153,7 @@ pub function (o: Option[T]) unwrap_or(fallback: T): T {
 <<unwrap_or_else>>=
 // unwrap_or_else calls the default callback only for None.
 pub function (o: Option[T]) unwrap_or_else(f: () => T): T {
-  match (o) {
+  match o {
     Some(x) => {
       return x;
     },
@@ -168,7 +168,7 @@ pub function (o: Option[T]) unwrap_or_else(f: () => T): T {
 <<or>>=
 // or returns this option when it contains a value, or the other option for None.
 pub function (o: Option[T]) or(other: Option[T]): Option[T] {
-  match (o) {
+  match o {
     Some(x) => {
       return Some(x);
     },
@@ -183,7 +183,7 @@ pub function (o: Option[T]) or(other: Option[T]): Option[T] {
 <<or_else>>=
 // or_else calls the alternative callback only for None.
 pub function (o: Option[T]) or_else(f: () => Option[T]): Option[T] {
-  match (o) {
+  match o {
     Some(x) => {
       return Some(x);
     },
@@ -204,7 +204,7 @@ pub function (o: Option[T]) or_else(f: () => Option[T]): Option[T] {
 <<map>>=
 // map transforms the value inside Some and retains None.
 pub function (o: Option[T]) map[U](f: (T) => U): Option[U] {
-  match (o) {
+  match o {
     Some(x) => {
       return Some(f(x));
     },
@@ -219,7 +219,7 @@ pub function (o: Option[T]) map[U](f: (T) => U): Option[U] {
 <<map_or>>=
 // map_or transforms the value, or returns the supplied default for None.
 pub function (o: Option[T]) map_or[U](fallback: U, f: (T) => U): U {
-  match (o) {
+  match o {
     Some(x) => {
       return f(x);
     },
@@ -234,7 +234,7 @@ pub function (o: Option[T]) map_or[U](fallback: U, f: (T) => U): U {
 <<map_or_else>>=
 // map_or_else calls the value callback for Some and the default callback for None.
 pub function (o: Option[T]) map_or_else[U](default_fn: () => U, f: (T) => U): U {
-  match (o) {
+  match o {
     Some(x) => {
       return f(x);
     },
@@ -249,9 +249,9 @@ pub function (o: Option[T]) map_or_else[U](default_fn: () => U, f: (T) => U): U 
 <<filter>>=
 // filter retains the value when the predicate returns true.
 pub function (o: Option[T]) filter(pred: (T) => bool): Option[T] {
-  match (o) {
+  match o {
     Some(x) => {
-      if (pred(x)) {
+      if pred(x) {
         return Some(x);
       }
       return None;
@@ -274,7 +274,7 @@ pub function (o: Option[T]) filter(pred: (T) => bool): Option[T] {
 <<and>>=
 // and returns the other option for Some and None for None.
 pub function (o: Option[T]) and[U](other: Option[U]): Option[U] {
-  match (o) {
+  match o {
     Some(x) => {
       return other;
     },
@@ -289,7 +289,7 @@ pub function (o: Option[T]) and[U](other: Option[U]): Option[U] {
 <<and_then>>=
 // and_then calls the next option callback only for Some.
 pub function (o: Option[T]) and_then[U](f: (T) => Option[U]): Option[U] {
-  match (o) {
+  match o {
     Some(x) => {
       return f(x);
     },
@@ -304,9 +304,9 @@ pub function (o: Option[T]) and_then[U](f: (T) => Option[U]): Option[U] {
 <<zip>>=
 // zip returns a tuple when both options contain values.
 pub function (o: Option[T]) zip[U](other: Option[U]): Option[(T, U)] {
-  match (o) {
+  match o {
     Some(a) => {
-      match (other) {
+      match other {
         Some(b) => {
           return Some((a, b));
         },
@@ -326,7 +326,7 @@ pub function (o: Option[T]) zip[U](other: Option[U]): Option[(T, U)] {
 <<unzip>>=
 // unzip separates an optional tuple into two options.
 pub function (o: Option[(T, U)]) unzip(): (Option[T], Option[U]) {
-  match (o) {
+  match o {
     Some(p) => {
       return (Some(p.0), Some(p.1));
     },
@@ -341,9 +341,9 @@ pub function (o: Option[(T, U)]) unzip(): (Option[T], Option[U]) {
 <<xor>>=
 // xor retains a value when exactly one option contains a value.
 pub function (o: Option[T]) xor(other: Option[T]): Option[T] {
-  match (o) {
+  match o {
     Some(x) => {
-      match (other) {
+      match other {
         Some(y) => {
           return None;
         },
@@ -363,7 +363,7 @@ pub function (o: Option[T]) xor(other: Option[T]): Option[T] {
 <<flatten>>=
 // flatten removes one option layer.
 pub function (o: Option[Option[T]]) flatten(): Option[T] {
-  match (o) {
+  match o {
     Some(inner) => {
       return inner;
     },
@@ -384,7 +384,7 @@ pub function (o: Option[Option[T]]) flatten(): Option[T] {
 <<ok_or>>=
 // ok_or converts Some to Ok and None to the supplied error.
 pub function (o: Option[T]) ok_or[E](e: E): Result[T, E] {
-  match (o) {
+  match o {
     Some(x) => {
       return Ok(x);
     },
@@ -399,7 +399,7 @@ pub function (o: Option[T]) ok_or[E](e: E): Result[T, E] {
 <<ok_or_else>>=
 // ok_or_else calculates an error only for None.
 pub function (o: Option[T]) ok_or_else[E](f: () => E): Result[T, E] {
-  match (o) {
+  match o {
     Some(x) => {
       return Ok(x);
     },
@@ -414,9 +414,9 @@ pub function (o: Option[T]) ok_or_else[E](f: () => E): Result[T, E] {
 <<transpose>>=
 // transpose exchanges Option and Result, with None as Ok(None).
 pub function (o: Option[Result[T, E]]) transpose(): Result[Option[T], E] {
-  match (o) {
+  match o {
     Some(r) => {
-      match (r) {
+      match r {
         Ok(x) => {
           return Ok(Some(x));
         },

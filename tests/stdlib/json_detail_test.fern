@@ -5,12 +5,12 @@ function test_has_key_pass(): test.TestOutcome {
 }
 
 function test_has_key_missing(): test.TestOutcome {
-  match (test.assert_json_has_key("{\"name\":\"alice\"}", "age")) {
+  match test.assert_json_has_key("{\"name\":\"alice\"}", "age") {
     Pass => {
       return test.fail("missing key should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("\"age\"") || !msg.contains("size 1")) {
+      if !msg.contains("\"age\"") || !msg.contains("size 1") {
         return test.fail("expected key + size in failure: " + msg);
       }
       return test.pass();
@@ -19,12 +19,12 @@ function test_has_key_missing(): test.TestOutcome {
 }
 
 function test_has_key_invalid_json(): test.TestOutcome {
-  match (test.assert_json_has_key("not-json{", "x")) {
+  match test.assert_json_has_key("not-json{", "x") {
     Pass => {
       return test.fail("invalid JSON should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("not valid JSON")) {
+      if !msg.contains("not valid JSON") {
         return test.fail("expected 'not valid JSON': " + msg);
       }
       return test.pass();
@@ -33,12 +33,12 @@ function test_has_key_invalid_json(): test.TestOutcome {
 }
 
 function test_has_key_array_top_level(): test.TestOutcome {
-  match (test.assert_json_has_key("[1, 2, 3]", "0")) {
+  match test.assert_json_has_key("[1, 2, 3]", "0") {
     Pass => {
       return test.fail("array top-level should fail has_key");
     },
     Fail(msg) => {
-      if (!msg.contains("array, not object")) {
+      if !msg.contains("array, not object") {
         return test.fail("expected 'array, not object': " + msg);
       }
       return test.pass();
@@ -47,12 +47,12 @@ function test_has_key_array_top_level(): test.TestOutcome {
 }
 
 function test_has_key_null_top_level(): test.TestOutcome {
-  match (test.assert_json_has_key("null", "x")) {
+  match test.assert_json_has_key("null", "x") {
     Pass => {
       return test.fail("null top-level should fail has_key");
     },
     Fail(msg) => {
-      if (!msg.contains("null, not object")) {
+      if !msg.contains("null, not object") {
         return test.fail("expected 'null, not object': " + msg);
       }
       return test.pass();
@@ -65,15 +65,15 @@ function test_lacks_key_pass(): test.TestOutcome {
 }
 
 function test_lacks_key_present_fails(): test.TestOutcome {
-  match (test.assert_json_lacks_key(
+  match test.assert_json_lacks_key(
     "{\"name\":\"alice\",\"password\":\"x\"}",
     "password",
-  )) {
+  ) {
     Pass => {
       return test.fail("present key should fail lacks_key");
     },
     Fail(msg) => {
-      if (!msg.contains("unexpectedly present")) {
+      if !msg.contains("unexpectedly present") {
         return test.fail("expected 'unexpectedly present': " + msg);
       }
       return test.pass();
@@ -90,12 +90,12 @@ function test_array_len_empty(): test.TestOutcome {
 }
 
 function test_array_len_wrong(): test.TestOutcome {
-  match (test.assert_json_array_len("[1, 2]", 5)) {
+  match test.assert_json_array_len("[1, 2]", 5) {
     Pass => {
       return test.fail("wrong length should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("expected length 5") || !msg.contains("got 2")) {
+      if !msg.contains("expected length 5") || !msg.contains("got 2") {
         return test.fail("expected both lengths in failure: " + msg);
       }
       return test.pass();
@@ -104,12 +104,12 @@ function test_array_len_wrong(): test.TestOutcome {
 }
 
 function test_array_len_object_top_level(): test.TestOutcome {
-  match (test.assert_json_array_len("{\"k\":\"v\"}", 0)) {
+  match test.assert_json_array_len("{\"k\":\"v\"}", 0) {
     Pass => {
       return test.fail("object top-level should fail array_len");
     },
     Fail(msg) => {
-      if (!msg.contains("object, not array")) {
+      if !msg.contains("object, not array") {
         return test.fail("expected 'object, not array': " + msg);
       }
       return test.pass();
@@ -126,12 +126,12 @@ function test_object_size_empty(): test.TestOutcome {
 }
 
 function test_object_size_wrong(): test.TestOutcome {
-  match (test.assert_json_object_size("{\"a\":1}", 5)) {
+  match test.assert_json_object_size("{\"a\":1}", 5) {
     Pass => {
       return test.fail("wrong size should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("expected 5 keys") || !msg.contains("got 1")) {
+      if !msg.contains("expected 5 keys") || !msg.contains("got 1") {
         return test.fail("expected both counts in failure: " + msg);
       }
       return test.pass();

@@ -4,7 +4,7 @@ import "std/time";
 function workload_tiny(): () {
   let i = 0;
   let sum = 0;
-  while (i < 100) {
+  while i < 100 {
     sum += i;
     i += 1;
   }
@@ -13,7 +13,7 @@ function workload_tiny(): () {
 function workload_string_build(): () {
   let s = "";
   let i = 0;
-  while (i < 50) {
+  while i < 50 {
     s += "x";
     i += 1;
   }

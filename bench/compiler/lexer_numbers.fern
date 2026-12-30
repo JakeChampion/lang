@@ -10,7 +10,7 @@ function main(): i32 {
   for _ in 0..100 {
     let tokens = lexer.tokenize(src);
     sum += tokens.len() as i64;
-    match (tokens[0]) {
+    match tokens[0] {
       lexer.TokNumber(t) => {
         sum += t.text.len() as i64;
       },

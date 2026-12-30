@@ -10,24 +10,24 @@ function continuation(b: u8[], i: i32): bool {
 // The offset of the first invalid sequence of `b`, or its length.
 function reference(b: u8[]): i32 {
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     let c = b[i] as i32;
-    if (c < 128) {
+    if c < 128 {
       i += 1;
       continue;
     }
     let width = 0;
     let cp = 0;
     let least = 0;
-    if (c >= 194 && c < 224) {
+    if c >= 194 && c < 224 {
       width = 2;
       cp = c - 192;
       least = 128;
-    } else if (c >= 224 && c < 240) {
+    } else if c >= 224 && c < 240 {
       width = 3;
       cp = c - 224;
       least = 2048;
-    } else if (c >= 240 && c < 245) {
+    } else if c >= 240 && c < 245 {
       width = 4;
       cp = c - 240;
       least = 65536;
@@ -35,12 +35,12 @@ function reference(b: u8[]): i32 {
       return i;
     }
     for k in 1..width {
-      if (!continuation(b, i + k)) {
+      if !continuation(b, i + k) {
         return i;
       }
       cp = cp * 64 + (b[i + k] as i32 - 128);
     }
-    if (cp < least || cp > 1114111 || cp >= 55296 && cp <= 57343) {
+    if cp < least || cp > 1114111 || cp >= 55296 && cp <= 57343 {
       return i;
     }
     i += width;
@@ -49,7 +49,7 @@ function reference(b: u8[]): i32 {
 }
 
 function checked(b: u8[]): i32 {
-  match (utf8.from_bytes(b)) {
+  match utf8.from_bytes(b) {
     Ok(_) => {
       return b.len();
     },
@@ -105,7 +105,7 @@ function test_each_error_at_each_offset(): test.TestOutcome {
         let b = joined(joined(ascii(k), seq), ascii(tail));
         let want = reference(b);
         let got = checked(b);
-        if (got != want) {
+        if got != want {
           return test.fail("after " + k.to_string() + " ASCII bytes and " + tail.to_string() + " after: offset " + got.to_string() + ", want " + want.to_string());
         }
       }
@@ -126,7 +126,7 @@ function test_errors_after_ascii_runs(): test.TestOutcome {
           let b = joined(joined(joined(joined(ascii(first), middle), ascii(second)), seq), ascii(20));
           let want = reference(b);
           let got = checked(b);
-          if (got != want) {
+          if got != want {
             return test.fail("runs of " + first.to_string() + " and " + second.to_string() + " ASCII bytes: offset " + got.to_string() + ", want " + want.to_string());
           }
         }
@@ -145,7 +145,7 @@ function test_valid_text_at_each_alignment(): test.TestOutcome {
       b = joined(b, text);
     }
     let got = checked(b);
-    if (got != b.len()) {
+    if got != b.len() {
       return test.fail("after " + k.to_string() + " ASCII bytes: offset " + got.to_string() + " of " + b.len().to_string());
     }
   }
@@ -167,13 +167,13 @@ function test_random_text_matches_the_reference(): test.TestOutcome {
     for _ in 0..count {
       seed = next(seed);
       let r = (seed >> 33) as i32 & 2147483647;
-      if (round % 4 == 0 || r % 9 != 0) {
+      if round % 4 == 0 || r % 9 != 0 {
         let cp = r % 128;
-        if (r % 4 == 1) {
+        if r % 4 == 1 {
           cp = 128 + r % 1920;
-        } else if (r % 4 == 2) {
+        } else if r % 4 == 2 {
           cp = 2048 + r % 53248;
-        } else if (r % 4 == 3) {
+        } else if r % 4 == 3 {
           cp = 65536 + r % 1048576;
         }
         b = joined(b, utf8.encode(cp as char).bytes());
@@ -183,7 +183,7 @@ function test_random_text_matches_the_reference(): test.TestOutcome {
     }
     let want = reference(b);
     let got = checked(b);
-    if (got != want) {
+    if got != want {
       return test.fail("round " + round.to_string() + ", " + b.len().to_string() + " bytes: offset " + got.to_string() + ", want " + want.to_string());
     }
   }

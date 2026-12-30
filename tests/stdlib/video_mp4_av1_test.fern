@@ -16,20 +16,20 @@ function reference(): test.TestOutcome {
     let Ok(value) = configuration.inspect(bytes, frame.default_limits()) else {
       return test.fail(v.name);
     };
-    if (fields.values(value) != v.values) {
+    if fields.values(value) != v.values {
       return test.fail("CBS configuration " + v.name);
     }
     let Ok(absent) = configuration.inspect(bytes[:4], frame.default_limits()) else {
       return test.fail("optional sequence");
     };
-    if (absent.maximum != None) {
+    if absent.maximum != None {
       return test.fail("unknown maximum without sequence");
     }
     for delay in 0..16 {
       let Ok(delayed) = configuration.inspect(bytes.with(3, (16 + delay) as u8), frame.default_limits()) else {
         return test.fail("delay field");
       };
-      if (delayed.presentation_delay != delay + 1) {
+      if delayed.presentation_delay != delay + 1 {
         return test.fail("delay value");
       }
     }
@@ -38,22 +38,22 @@ function reference(): test.TestOutcome {
 }
 
 function expect(bytes: [u8], error: frame.VideoError): bool {
-  return match (configuration.inspect(bytes, frame.default_limits())) { Err(value) => value == error, _ => false };
+  return match configuration.inspect(bytes, frame.default_limits()) { Err(value) => value == error, _ => false };
 }
 
 function headers(): test.TestOutcome {
   for length in 0..4 {
-    if (!expect([129u8, 0u8, 12u8, 0u8][:length], frame.Truncated)) {
+    if !expect([129u8, 0u8, 12u8, 0u8][:length], frame.Truncated) {
       return test.fail("header prefix");
     }
   }
   for bytes in [[1u8, 0u8, 12u8, 0u8], [129u8, 0u8, 12u8, 1u8], [129u8, 0u8, 12u8, 32u8], [129u8, 0u8, 140u8, 0u8], [129u8, 0u8, 44u8, 0u8], [129u8, 0u8, 15u8, 0u8], [129u8, 32u8, 16u8, 0u8], [129u8, 64u8, 0u8, 0u8]] {
-    if (!expect(bytes, frame.Header)) {
+    if !expect(bytes, frame.Header) {
       return test.fail("reserved or inferred field");
     }
   }
   for bytes in [[130u8, 0u8, 12u8, 0u8], [129u8, 96u8, 12u8, 0u8]] {
-    if (!expect(bytes, frame.Unsupported)) {
+    if !expect(bytes, frame.Unsupported) {
       return test.fail("version and profile");
     }
   }
@@ -62,25 +62,25 @@ function headers(): test.TestOutcome {
 
 function sequence_envelope(bytes: u8[]): bool {
   for cut in 5..bytes.len() {
-    if (configuration.inspect(bytes[:cut], frame.default_limits()).is_ok()) {
+    if configuration.inspect(bytes[:cut], frame.default_limits()).is_ok() {
       return false;
     }
   }
-  if (!expect(bytes.with(1, bytes[1] ^ 1u8), frame.Header) || !expect(bytes.with(2, bytes[2] ^ 16u8), frame.Header)) {
+  if !expect(bytes.with(1, bytes[1] ^ 1u8), frame.Header) || !expect(bytes.with(2, bytes[2] ^ 16u8), frame.Header) {
     return false;
   }
   let doubled = source.copy(bytes);
   for byte in bytes[4:] {
     doubled = doubled.append(byte);
   }
-  if (!expect(doubled, frame.Header)) {
+  if !expect(doubled, frame.Header) {
     return false;
   }
   let late: u8[] = [bytes[0], bytes[1], bytes[2], bytes[3], 122, 0];
   for byte in bytes[4:] {
     late = late.append(byte);
   }
-  if (!expect(late, frame.Header)) {
+  if !expect(late, frame.Header) {
     return false;
   }
   return true;
@@ -92,7 +92,7 @@ function boundaries(): test.TestOutcome {
       return test.fail("fixture hex");
     };
     let exact = frame.Limits { max_pixels: v.values[9] * v.values[10], max_packet_bytes: bytes.len() };
-    if (configuration.inspect(bytes, exact).is_err()) {
+    if configuration.inspect(bytes, exact).is_err() {
       return test.fail("exact budgets");
     }
     for bad in [frame.Limits { ...exact, max_packet_bytes: bytes.len() - 1 }, frame.Limits { ...exact, max_pixels: exact.max_pixels - 1 }] {
@@ -100,7 +100,7 @@ function boundaries(): test.TestOutcome {
         return test.fail("early budgets");
       }
     }
-    if (!sequence_envelope(bytes)) {
+    if !sequence_envelope(bytes) {
       return test.fail("sequence match and envelope");
     }
   }
@@ -109,11 +109,11 @@ function boundaries(): test.TestOutcome {
 
 function opaque_obus(): test.TestOutcome {
   for bytes in [[129u8, 0u8, 12u8, 0u8], [129u8, 0u8, 12u8, 0u8, 122u8, 0u8], [129u8, 0u8, 12u8, 0u8, 42u8, 1u8, 255u8]] {
-    if (configuration.inspect(bytes, frame.default_limits()).is_err()) {
+    if configuration.inspect(bytes, frame.default_limits()).is_err() {
       return test.fail("optional sequence and opaque payload");
     }
   }
-  if (!expect([129u8, 0u8, 12u8, 0u8, 120u8], frame.Unsupported) || !expect([129u8, 0u8, 12u8, 0u8, 122u8, 1u8], frame.Truncated)) {
+  if !expect([129u8, 0u8, 12u8, 0u8, 120u8], frame.Unsupported) || !expect([129u8, 0u8, 12u8, 0u8, 122u8, 1u8], frame.Truncated) {
     return test.fail("OBU size field");
   }
   return test.pass();
@@ -128,18 +128,18 @@ function same_description(config: mp4.Description, v: vectors.File): bool {
 }
 
 function packet_metadata(index: mp4.Index, v: vectors.File): bool {
-  if (index.tracks.len() != 1) {
+  if index.tracks.len() != 1 {
     return false;
   }
   let track = index.tracks[0];
   let config = track.descriptions[0];
-  if (!same_description(config, v) || track.clock.scale != v.scale || track.packets.len() != v.packets.len()) {
+  if !same_description(config, v) || track.clock.scale != v.scale || track.packets.len() != v.packets.len() {
     return false;
   }
   for i in 0..v.packets.len() {
     let p = track.packets[i];
     let e = v.packets[i];
-    if (!same_packet(p, e)) {
+    if !same_packet(p, e) {
       return false;
     }
   }
@@ -154,7 +154,7 @@ function complete(): test.TestOutcome {
     let Ok(index) = mp4.inspect(bytes, mp4.default_limits()) else {
       return test.fail(v.name);
     };
-    if (!packet_metadata(index, v)) {
+    if !packet_metadata(index, v) {
       return test.fail("FFprobe complete index " + v.name);
     }
   }
@@ -174,7 +174,7 @@ function seekable(): test.TestOutcome {
       let Ok(index) = mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits()) else {
         return test.fail("metadata-only source " + v.name);
       };
-      if (!packet_metadata(index, v)) {
+      if !packet_metadata(index, v) {
         return test.fail("FFprobe seekable index");
       }
     }
@@ -186,7 +186,7 @@ function locate(bytes: [u8], tag: string): i32 {
   let wanted = tag.bytes();
   let found = -1;
   for i in 0..bytes.len() - 3 {
-    if (bytes[i] == wanted[0] && bytes[i + 1] == wanted[1] && bytes[i + 2] == wanted[2] && bytes[i + 3] == wanted[3]) {
+    if bytes[i] == wanted[0] && bytes[i + 1] == wanted[1] && bytes[i + 2] == wanted[2] && bytes[i + 3] == wanted[3] {
       found = i;
     }
   }
@@ -200,7 +200,7 @@ function descriptions(): test.TestOutcome {
     };
     let config = locate(bytes, "av1C");
     let entry = locate(bytes, "av01");
-    if (config < 0 || entry < 0) {
+    if config < 0 || entry < 0 {
       return test.fail("fixture boxes");
     }
     for bad in [bytes.with(config, 102u8), bytes.with(config + 4, 1u8), bytes.with(config + 7, 32u8), bytes.with(entry + 29, 63u8), bytes.with(entry + 31, 35u8)] {
@@ -226,18 +226,18 @@ function optional_sequence(): test.TestOutcome {
     let config = locate(bytes, "av1C");
     let at = config + 8;
     let end = config + 4 + record.len();
-    if ((end - at) % 2 != 0) {
+    if (end - at) % 2 != 0 {
       bytes = bytes.with(at, 122u8).with(at + 1, 1u8).with(at + 2, 128u8);
       at += 3;
     }
-    while (at < end) {
+    while at < end {
       bytes = bytes.with(at, 122u8).with(at + 1, 0u8);
       at += 2;
     }
     let Ok(index) = mp4.inspect(bytes, mp4.default_limits()) else {
       return test.fail("configuration without sequence");
     };
-    if (index.tracks[0].packets.len() != 3 || index.tracks[0].descriptions[0].codec != mp4.AV1) {
+    if index.tracks[0].packets.len() != 3 || index.tracks[0].descriptions[0].codec != mp4.AV1 {
       return test.fail("sequence remains in media samples");
     }
   }

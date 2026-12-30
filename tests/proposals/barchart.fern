@@ -4,21 +4,21 @@ import "std/i64";
 import "std/string";
 
 function nice_max(v: i32): i32 {
-  if (v <= 0) {
+  if v <= 0 {
     return 1;
   }
   let step = 1;
-  while (true) {
-    if (v <= step) {
+  while true {
+    if v <= step {
       return step;
     }
-    if (v <= step * 2) {
+    if v <= step * 2 {
       return step * 2;
     }
-    if (v <= step * 5) {
+    if v <= step * 5 {
       return step * 5;
     }
-    if (step > 214748364) {
+    if step > 214748364 {
       return 2147483647;
     }
     step *= 10;
@@ -27,10 +27,10 @@ function nice_max(v: i32): i32 {
 }
 
 function bar_len(v: i32, axis_max: i32, width: i32): i32 {
-  if (v <= 0 || axis_max <= 0 || width <= 0) {
+  if v <= 0 || axis_max <= 0 || width <= 0 {
     return 0;
   }
-  if (v >= axis_max) {
+  if v >= axis_max {
     return width;
   }
   let num = v as i64 * (width as i64) * 2 + axis_max as i64;
@@ -40,7 +40,7 @@ function bar_len(v: i32, axis_max: i32, width: i32): i32 {
 function repeat(c: string, n: i32): string {
   let out = "";
   let i = 0;
-  while (i < n) {
+  while i < n {
     out += c;
     i += 1;
   }
@@ -48,14 +48,14 @@ function repeat(c: string, n: i32): string {
 }
 
 function pad_left(s: string, w: i32): string {
-  if (s.len() >= w) {
+  if s.len() >= w {
     return s;
   }
   return repeat(" ", w - s.len()) + s;
 }
 
 function pad_right(s: string, w: i32): string {
-  if (s.len() >= w) {
+  if s.len() >= w {
     return s;
   }
   return s + repeat(" ", w - s.len());
@@ -64,8 +64,8 @@ function pad_right(s: string, w: i32): string {
 function max_len(xs: string[]): i32 {
   let m = 0;
   let i = 0;
-  while (i < xs.len()) {
-    if (xs[i].len() > m) {
+  while i < xs.len() {
+    if xs[i].len() > m {
       m = xs[i].len();
     }
     i += 1;
@@ -76,8 +76,8 @@ function max_len(xs: string[]): i32 {
 function max_val(vs: i32[]): i32 {
   let m = 0;
   let i = 0;
-  while (i < vs.len()) {
-    if (vs[i] > m) {
+  while i < vs.len() {
+    if vs[i] > m {
       m = vs[i];
     }
     i += 1;
@@ -87,7 +87,7 @@ function max_val(vs: i32[]): i32 {
 
 function chart(labels: string[], values: i32[], width: i32): string[] {
   let out: string[] = [];
-  if (labels.len() == 0 || labels.len() != values.len() || width <= 0) {
+  if labels.len() == 0 || labels.len() != values.len() || width <= 0 {
     return out;
   }
   let lw = max_len(labels);
@@ -95,7 +95,7 @@ function chart(labels: string[], values: i32[], width: i32): string[] {
   let vw = axis.to_string().len();
 
   let i = 0;
-  while (i < labels.len()) {
+  while i < labels.len() {
     let n = bar_len(values[i], axis, width);
     out = out.append(pad_left(labels[i], lw) + " |" + pad_right(repeat("#", n), width)
       + "| " + pad_left(values[i].to_string(), vw));
@@ -108,7 +108,7 @@ function chart(labels: string[], values: i32[], width: i32): string[] {
   let top = axis.to_string();
   let gap = width - zero.len() - top.len();
   let ticks = zero + repeat(" ", gap) + top;
-  if (gap < 0) {
+  if gap < 0 {
     ticks = pad_right(zero, width);
   }
   out = out.append(repeat(" ", lw) + " " + pad_right(ticks, width + 2) + " " + repeat(" ", vw));
@@ -116,17 +116,17 @@ function chart(labels: string[], values: i32[], width: i32): string[] {
 }
 
 function bf_nice_max(v: i32): i32 {
-  if (v <= 0) {
+  if v <= 0 {
     return 1;
   }
   let best = 0;
   let step = 1;
   let k = 0;
-  while (k < 9) {
+  while k < 9 {
     let cands: i32[] = [step, step * 2, step * 5];
     let c = 0;
-    while (c < 3) {
-      if (cands[c] >= v && (best == 0 || cands[c] < best)) {
+    while c < 3 {
+      if cands[c] >= v && (best == 0 || cands[c] < best) {
         best = cands[c];
       }
       c += 1;
@@ -134,7 +134,7 @@ function bf_nice_max(v: i32): i32 {
     step *= 10;
     k += 1;
   }
-  if (best == 0) {
+  if best == 0 {
     return 2147483647;
   }
   return best;
@@ -142,8 +142,8 @@ function bf_nice_max(v: i32): i32 {
 
 function test_nice_max_agrees_with_brute_force(): test.TestOutcome {
   let v = 1;
-  while (v <= 2000) {
-    if (nice_max(v) != bf_nice_max(v)) {
+  while v <= 2000 {
+    if nice_max(v) != bf_nice_max(v) {
       return test.fail("nice_max(" + v.to_string() + ") = "
         + nice_max(v).to_string() + ", want " + bf_nice_max(v).to_string());
     }
@@ -151,14 +151,14 @@ function test_nice_max_agrees_with_brute_force(): test.TestOutcome {
   }
   let pow = 1;
   let k = 0;
-  while (k < 8) {
+  while k < 8 {
     let probes: i32[] = [
       pow - 1, pow, pow + 1, pow * 2 - 1, pow * 2, pow * 2 + 1,
       pow * 5 - 1, pow * 5, pow * 5 + 1,
     ];
     let i = 0;
-    while (i < probes.len()) {
-      if (probes[i] > 0 && nice_max(probes[i]) != bf_nice_max(probes[i])) {
+    while i < probes.len() {
+      if probes[i] > 0 && nice_max(probes[i]) != bf_nice_max(probes[i]) {
         return test.fail("nice_max(" + probes[i].to_string() + ") = "
           + nice_max(probes[i]).to_string() + ", want "
           + bf_nice_max(probes[i]).to_string());
@@ -173,13 +173,13 @@ function test_nice_max_agrees_with_brute_force(): test.TestOutcome {
 
 function test_nice_max_is_idempotent(): test.TestOutcome {
   let v = 1;
-  while (v <= 3000) {
+  while v <= 3000 {
     let once = nice_max(v);
-    if (nice_max(once) != once) {
+    if nice_max(once) != once {
       return test.fail("nice_max not idempotent at " + v.to_string() + ": "
         + once.to_string() + " -> " + nice_max(once).to_string());
     }
-    if (once < v) {
+    if once < v {
       return test.fail("nice_max(" + v.to_string() + ") = " + once.to_string()
         + " does not contain its input");
     }
@@ -191,17 +191,17 @@ function test_nice_max_is_idempotent(): test.TestOutcome {
 function test_bar_lengths_are_monotone(): test.TestOutcome {
   let widths: i32[] = [1, 7, 20, 64, 100];
   let w = 0;
-  while (w < widths.len()) {
+  while w < widths.len() {
     let axis = 500;
     let prev = 0;
     let v = 0;
-    while (v <= axis) {
+    while v <= axis {
       let cur = bar_len(v, axis, widths[w]);
-      if (cur < prev) {
+      if cur < prev {
         return test.fail("bar_len fell at v=" + v.to_string() + " width="
           + widths[w].to_string() + ": " + prev.to_string() + " -> " + cur.to_string());
       }
-      if (cur < 0 || cur > widths[w]) {
+      if cur < 0 || cur > widths[w] {
         return test.fail("bar_len out of range at v=" + v.to_string() + ": "
           + cur.to_string() + " for width " + widths[w].to_string());
       }
@@ -214,28 +214,28 @@ function test_bar_lengths_are_monotone(): test.TestOutcome {
 }
 
 function test_bar_length_endpoints_are_exact(): test.TestOutcome {
-  if (bar_len(0, 100, 40) != 0) {
+  if bar_len(0, 100, 40) != 0 {
     return test.fail("zero did not render an empty bar");
   }
-  if (bar_len(100, 100, 40) != 40) {
+  if bar_len(100, 100, 40) != 40 {
     return test.fail("the axis maximum did not fill the field");
   }
-  if (bar_len(50, 100, 40) != 20) {
+  if bar_len(50, 100, 40) != 20 {
     return test.fail("half the axis gave " + bar_len(50, 100, 40).to_string() + ", want 20");
   }
-  if (bar_len(1, 8, 4) != 1) {
+  if bar_len(1, 8, 4) != 1 {
     return test.fail("half a cell rounded down: " + bar_len(1, 8, 4).to_string());
   }
-  if (bar_len(999, 100, 40) != 40) {
+  if bar_len(999, 100, 40) != 40 {
     return test.fail("an over-axis value did not clamp");
   }
-  if (bar_len(5, 0, 40) != 0) {
+  if bar_len(5, 0, 40) != 0 {
     return test.fail("zero axis did not yield 0");
   }
-  if (bar_len(5, 100, 0) != 0) {
+  if bar_len(5, 100, 0) != 0 {
     return test.fail("zero width did not yield 0");
   }
-  if (bar_len(-5, 100, 40) != 0) {
+  if bar_len(-5, 100, 40) != 0 {
     return test.fail("a negative value did not yield 0");
   }
   return test.pass();
@@ -245,17 +245,17 @@ function test_every_line_is_the_same_width(): test.TestOutcome {
   let cases: string[] = ["a|bb|ccc", "one", "alpha|beta|gamma|delta|epsilon"];
   let vals: i32[][] = [[1, 50, 300], [7], [0, 1, 99, 100, 1000]];
   let c = 0;
-  while (c < cases.len()) {
+  while c < cases.len() {
     let labels = cases[c].split("|");
     let lines = chart(labels, vals[c], 30);
-    if (lines.len() != labels.len() + 2) {
+    if lines.len() != labels.len() + 2 {
       return test.fail("wanted " + (labels.len() + 2).to_string()
         + " lines, got " + lines.len().to_string());
     }
     let w = lines[0].len();
     let i = 1;
-    while (i < lines.len()) {
-      if (lines[i].len() != w) {
+    while i < lines.len() {
+      if lines[i].len() != w {
         return test.fail("line " + i.to_string() + " is " + lines[i].len().to_string()
           + " wide, line 0 is " + w.to_string());
       }
@@ -271,9 +271,9 @@ function test_label_column_fits_the_widest_label(): test.TestOutcome {
   let lines = chart(labels, [1, 2, 3], 10);
   let lw = max_len(labels);
   let i = 0;
-  while (i < labels.len()) {
+  while i < labels.len() {
     let head = lines[i].take(lw).to_owned();
-    if (head.trim().to_owned() != labels[i]) {
+    if head.trim().to_owned() != labels[i] {
       return test.fail("row " + i.to_string() + " label column is \"" + head
         + "\", want \"" + labels[i] + "\" right-aligned in " + lw.to_string());
     }
@@ -288,25 +288,25 @@ function test_bars_stay_inside_the_field(): test.TestOutcome {
   let lines = chart(labels, [0, 1, 999, 500], width);
   let lw = 1;
   let i = 0;
-  while (i < labels.len()) {
+  while i < labels.len() {
     let line = lines[i];
-    if (line[lw + 1] as i32 != 124) {
+    if line[lw + 1] as i32 != 124 {
       return test.fail("row " + i.to_string() + " has no opening bar at column "
         + (lw + 1).to_string());
     }
-    if (line[lw + 2 + width] as i32 != 124) {
+    if line[lw + 2 + width] as i32 != 124 {
       return test.fail("row " + i.to_string() + " has no closing bar at column "
         + (lw + 2 + width).to_string());
     }
     let seen_space = false;
     let k = 0;
-    while (k < width) {
+    while k < width {
       let ch = line[lw + 2 + k] as i32;
-      if (ch == 35) {
-        if (seen_space) {
+      if ch == 35 {
+        if seen_space {
           return test.fail("row " + i.to_string() + " has a gap inside its bar");
         }
-      } else if (ch == 32) {
+      } else if ch == 32 {
         seen_space = true;
       } else {
         return test.fail("row " + i.to_string() + " has byte " + ch.to_string()
@@ -323,35 +323,35 @@ function test_adding_a_smaller_row_does_not_rescale(): test.TestOutcome {
   let before = chart(["a", "b"], [10, 100], 20);
   let after = chart(["a", "b", "c"], [10, 100, 3], 20);
   let i = 0;
-  while (i < 2) {
-    if (before[i] != after[i]) {
+  while i < 2 {
+    if before[i] != after[i] {
       return test.fail("row " + i.to_string() + " moved when a smaller row was added:\n"
         + "  " + before[i] + "\n  " + after[i]);
     }
     i += 1;
   }
   let bigger = chart(["a", "b", "c"], [10, 100, 5000], 20);
-  if (bigger[0] == after[0]) {
+  if bigger[0] == after[0] {
     return test.fail("a larger row did not rescale the chart");
   }
   return test.pass();
 }
 
 function test_degenerate_inputs(): test.TestOutcome {
-  if (chart([], [], 20).len() != 0) {
+  if chart([], [], 20).len() != 0 {
     return test.fail("empty input produced lines");
   }
-  if (chart(["a"], [], 20).len() != 0) {
+  if chart(["a"], [], 20).len() != 0 {
     return test.fail("mismatched lengths produced lines");
   }
-  if (chart(["a"], [1], 0).len() != 0) {
+  if chart(["a"], [1], 0).len() != 0 {
     return test.fail("zero width produced lines");
   }
   let z = chart(["a", "b"], [0, 0], 10);
-  if (z.len() != 4) {
+  if z.len() != 4 {
     return test.fail("all-zero chart had " + z.len().to_string() + " lines");
   }
-  if (z[0].contains("#")) {
+  if z[0].contains("#") {
     return test.fail("a zero value drew a bar");
   }
   return test.pass();
@@ -364,7 +364,7 @@ function main(): i32 {
   let values: i32[] = [420, 137, 890, 12, 655];
   let lines = chart(labels, values, 40);
   let i = 0;
-  while (i < lines.len()) {
+  while i < lines.len() {
     eprint(lines[i]);
     i += 1;
   }
@@ -374,7 +374,7 @@ function main(): i32 {
   let probes: i32[] = [1, 3, 7, 12, 45, 99, 100, 101, 4999, 5000, 5001];
   let p = 0;
   let line = "nice_max:";
-  while (p < probes.len()) {
+  while p < probes.len() {
     line = line + " " + probes[p].to_string() + "->" + nice_max(probes[p]).to_string();
     p += 1;
   }

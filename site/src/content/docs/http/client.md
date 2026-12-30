@@ -23,7 +23,7 @@ import "std/option";
 import "std/result";
 
 function main(): i32 {
-    match (fetch.send(fetch.get("https://example.com/"))) {
+    match fetch.send(fetch.get("https://example.com/")) {
         Ok(resp) => {
             print(resp.status.to_string() + " " + resp.headers.get("content-type").unwrap_or("?"));
             print(resp.body_text().ok().unwrap_or("<not UTF-8>"));
@@ -92,12 +92,12 @@ the response arrives. The program then reads the body a piece at a time:
 import "std/fetch";
 
 function main(): () {
-    match (fetch.open(fetch.get("https://example.com/big.iso"))) {
+    match fetch.open(fetch.get("https://example.com/big.iso")) {
         Ok(reply) => {
             print("status " + reply.status.to_string());
             let got = 0;
-            while (true) {
-                match (reply.next()) {
+            while true {
+                match reply.next() {
                     Ok(Some(piece)) => { got += piece.len(); },
                     Ok(None()) => { break; },
                     Err(e) => { print(e.message()); break; }
@@ -196,7 +196,7 @@ import "std/fetch";
 import "std/platform";
 
 function init(): serve.Config {
-    match (fetch.allow(["api.github.com", "*.stripe.com", "hooks.example.com:8443"])) {
+    match fetch.allow(["api.github.com", "*.stripe.com", "hooks.example.com:8443"]) {
         Ok(a) => { return serve.Config { ...serve.config(), http_allow: Some(a) }; },
         Err(e) => {
             eprint(e.message());
@@ -228,10 +228,10 @@ function main(): i32 {
     let jar: cookie.Jar = cookie.jar();
     let policy: fetch.Policy = fetch.Policy { ...fetch.public_policy(), jar: Some(jar) };
     let tr: fetch.Sockets = fetch.sockets();
-    match (fetch.send_on(tr, fetch.get("https://example.com/login"), policy)) {
+    match fetch.send_on(tr, fetch.get("https://example.com/login"), policy) {
         Ok(first) => {
             // Cookies the first response set ride along on this one.
-            match (fetch.send_on(tr, fetch.get("https://example.com/account"), policy)) {
+            match fetch.send_on(tr, fetch.get("https://example.com/account"), policy) {
                 Ok(second) => { print(second.status.to_string()); },
                 Err(e) => { eprint(e.message()); }
             }
@@ -275,17 +275,17 @@ import "std/tls/verify";
 
 function main(): i32 {
     let mozilla_policy: fetch.Policy = fetch.Policy { ...fetch.public_policy(), roots: Some(mozilla.roots()) };
-    match (verify.roots_from_file("/etc/my-ca.pem")) {
+    match verify.roots_from_file("/etc/my-ca.pem") {
         Ok(internal) => {
             let internal_policy: fetch.Policy = fetch.Policy { ...fetch.public_policy(), public_only: false, roots: Some(internal) };
-            match (fetch.send_on(fetch.sockets(), fetch.get("https://billing.internal/"), internal_policy)) {
+            match fetch.send_on(fetch.sockets(), fetch.get("https://billing.internal/"), internal_policy) {
                 Ok(r) => { print(r.status.to_string()); },
                 Err(e) => { eprint(e.message()); }
             }
         },
         Err(e) => { eprint("no CA file"); }
     }
-    match (fetch.send_on(fetch.sockets(), fetch.get("https://example.com/"), mozilla_policy)) {
+    match fetch.send_on(fetch.sockets(), fetch.get("https://example.com/"), mozilla_policy) {
         Ok(r) => { print(r.status.to_string()); },
         Err(e) => { eprint(e.message()); }
     }

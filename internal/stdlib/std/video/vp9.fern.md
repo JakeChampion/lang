@@ -41,7 +41,7 @@ function indexed_packet(input: [u8], count: i32, width: i32, start: i32): Result
   let offset = 0;
   for i in 0..count {
     let size = wire.le(input, start + 1 + i * width, width);
-    if (size == 0u64 || size > (start - offset) as u64) {
+    if size == 0u64 || size > (start - offset) as u64 {
       return Err(frame.Header);
     }
     frames = frames.append(FrameRange { offset: offset, size: size as i32 });
@@ -52,21 +52,21 @@ function indexed_packet(input: [u8], count: i32, width: i32, start: i32): Result
 
 pub function split_packet(input: [u8], limits: frame.Limits): Result[Packet, frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return Err(frame.Truncated);
   }
   let marker = input[input.len() - 1];
-  if ((marker & 224u8) != 192u8) {
+  if (marker & 224u8) != 192u8 {
     return Ok(Packet { frames: [FrameRange { offset: 0, size: input.len() }], index_offset: input.len(), trailing_bytes: 0 });
   }
   let count = (marker & 7u8) as i32 + 1;
   let width = (marker >> 3 & 3u8) as i32 + 1;
   let bytes = 2 + count * width;
-  if (input.len() < bytes) {
+  if input.len() < bytes {
     return Err(frame.Truncated);
   }
   let start = input.len() - bytes;
-  if (input[start] != marker) {
+  if input[start] != marker {
     return Err(frame.Header);
   }
   return indexed_packet(input, count, width, start);
@@ -89,12 +89,12 @@ struct Tiles { at: i64, columns: i32, rows: i32 }
 struct Syntax { filter: Filter, quantizer: Quantizer, segmented: bool, tiles: Tiles }
 
 function read(input: [u8], at: i64, width: i32): Result[(i64, u32), frame.VideoError] {
-  return match (bits.read(input, at, width)) { Ok(value) => Ok(value), Err(pcm.Truncated) => Err(frame.Truncated), _ => Err(frame.Header) };
+  return match bits.read(input, at, width) { Ok(value) => Ok(value), Err(pcm.Truncated) => Err(frame.Truncated), _ => Err(frame.Header) };
 }
 
 function fixed(input: [u8], at: i64, width: i32, expected: u32): Result[i64, frame.VideoError] {
   let (next, value) = read(input, at, width)?;
-  if (value != expected) {
+  if value != expected {
     return Err(frame.Header);
   }
   return Ok(next);
@@ -106,7 +106,7 @@ function profile(input: [u8]): Result[(i64, i32), frame.VideoError] {
   let (next2, high) = read(input, next1, 1)?;
   at = next2;
   let profile = (low + 2u32 * high) as i32;
-  if (profile == 3) {
+  if profile == 3 {
     at = fixed(input, at, 1, 0u32)?;
   }
   return Ok((at, profile));
@@ -115,11 +115,11 @@ function profile(input: [u8]): Result[(i64, i32), frame.VideoError] {
 function prefix(input: [u8]): Result[Prefix, frame.VideoError] {
   let (at, profile) = profile(input)?;
   let (next3, existing) = read(input, at, 1)?;
-  if (existing != 0u32) {
+  if existing != 0u32 {
     return Err(frame.Unsupported);
   }
   let (next4, kind) = read(input, next3, 1)?;
-  if (kind != 0u32) {
+  if kind != 0u32 {
     return Err(frame.Unsupported);
   }
   let (next5, show) = read(input, next4, 1)?;
@@ -131,25 +131,25 @@ function prefix(input: [u8]): Result[Prefix, frame.VideoError] {
 function chroma_samples(input: [u8], at: i64, space: i32, depth: i32, full: bool): Result[Color, frame.VideoError] {
   let (next1, x) = read(input, at, 1)?;
   let (next2, y) = read(input, next1, 1)?;
-  if (x == 1u32 && y == 1u32) {
+  if x == 1u32 && y == 1u32 {
     return Err(frame.Header);
   }
   return Ok(Color { at: fixed(input, next2, 1, 0u32)?, depth: depth, space: space, full: full, x: x as i32, y: y as i32 });
 }
 
 function rgb(input: [u8], at: i64, profile: i32, depth: i32): Result[Color, frame.VideoError] {
-  if (profile == 0 || profile == 2) {
+  if profile == 0 || profile == 2 {
     return Err(frame.Header);
   }
   return Ok(Color { at: fixed(input, at, 1, 0u32)?, depth: depth, space: 7, full: true, x: 0, y: 0 });
 }
 
 function subsampling(input: [u8], at: i64, profile: i32, space: i32, depth: i32): Result[Color, frame.VideoError] {
-  if (space == 7) {
+  if space == 7 {
     return rgb(input, at, profile, depth);
   }
   let (next, full) = read(input, at, 1)?;
-  if (profile == 0 || profile == 2) {
+  if profile == 0 || profile == 2 {
     return Ok(Color { at: next, depth: depth, space: space, full: full != 0u32, x: 1, y: 1 });
   }
   return chroma_samples(input, next, space, depth, full != 0u32);
@@ -158,10 +158,10 @@ function subsampling(input: [u8], at: i64, profile: i32, space: i32, depth: i32)
 function color(input: [u8], p: Prefix): Result[Color, frame.VideoError] {
   let at = p.at;
   let depth = 8;
-  if (p.profile >= 2) {
+  if p.profile >= 2 {
     let (next, twelve) = read(input, at, 1)?;
     at = next;
-    depth = if (twelve != 0u32) { 12 } else { 10 };
+    depth = if twelve != 0u32 { 12 } else { 10 };
   }
   let (next, space) = read(input, at, 3)?;
   return subsampling(input, next, p.profile, space as i32, depth);
@@ -178,13 +178,13 @@ function dimensions(input: [u8], at: i64, limits: frame.Limits): Result[(i64, fr
 function extent(input: [u8], at: i64, limits: frame.Limits): Result[Extent, frame.VideoError] {
   let (next1, coded) = dimensions(input, at, limits)?;
   let (next2, different) = read(input, next1, 1)?;
-  let (next3, render) = if (different == 0u32) { (next2, coded) } else { dimensions(input, next2, limits)? };
+  let (next3, render) = if different == 0u32 { (next2, coded) } else { dimensions(input, next2, limits)? };
   return Ok(Extent { at: next3, coded: coded, render: render });
 }
 
 function optional_value(input: [u8], at: i64, width: i32): Result[i64, frame.VideoError] {
   let (next, present) = read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok(next);
   }
   let (end, _) = read(input, next, width)?;
@@ -193,12 +193,12 @@ function optional_value(input: [u8], at: i64, width: i32): Result[i64, frame.Vid
 
 function filter_deltas(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (next1, enabled) = read(input, at, 1)?;
-  if (enabled == 0u32) {
+  if enabled == 0u32 {
     return Ok(next1);
   }
   let (next2, update) = read(input, next1, 1)?;
   at = next2;
-  if (update != 0u32) {
+  if update != 0u32 {
     for _ in 0..6 {
       at = optional_value(input, at, 7)?;
     }
@@ -207,7 +207,7 @@ function filter_deltas(input: [u8], at: i64): Result[i64, frame.VideoError] {
 }
 
 function filter(input: [u8], at: i64, resilient: bool): Result[Filter, frame.VideoError] {
-  let (next1, _) = read(input, at, if (resilient) { 2 } else { 4 })?;
+  let (next1, _) = read(input, at, if resilient { 2 } else { 4 })?;
   let (next2, level) = read(input, next1, 6)?;
   let (next3, sharpness) = read(input, next2, 3)?;
   return Ok(Filter { at: filter_deltas(input, next3)?, level: level as i32, sharpness: sharpness as i32 });
@@ -225,13 +225,13 @@ function quantizer(input: [u8], at: i64): Result[Quantizer, frame.VideoError] {
 function probabilities(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (next1, update) = read(input, at, 1)?;
   at = next1;
-  if (update != 0u32) {
+  if update != 0u32 {
     for _ in 0..7 {
       at = optional_value(input, at, 8)?;
     }
     let (next2, temporal) = read(input, at, 1)?;
     at = next2;
-    if (temporal != 0u32) {
+    if temporal != 0u32 {
       for _ in 0..3 {
         at = optional_value(input, at, 8)?;
       }
@@ -243,7 +243,7 @@ function probabilities(input: [u8], at: i64): Result[i64, frame.VideoError] {
 function features(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (next1, update) = read(input, at, 1)?;
   at = next1;
-  if (update != 0u32) {
+  if update != 0u32 {
     let (next2, _) = read(input, at, 1)?;
     at = next2;
     for _ in 0..8 {
@@ -257,7 +257,7 @@ function features(input: [u8], at: i64): Result[i64, frame.VideoError] {
 
 function segmentation(input: [u8], at: i64): Result[(i64, bool), frame.VideoError] {
   let (next, enabled) = read(input, at, 1)?;
-  if (enabled == 0u32) {
+  if enabled == 0u32 {
     return Ok((next, false));
   }
   return Ok((features(input, probabilities(input, next)?)?, true));
@@ -265,10 +265,10 @@ function segmentation(input: [u8], at: i64): Result[(i64, bool), frame.VideoErro
 
 function increment(input: [u8], at: i64, minimum: i32, maximum: i32): Result[(i64, i32), frame.VideoError] {
   let value = minimum;
-  while (value < maximum) {
+  while value < maximum {
     let (next, more) = read(input, at, 1)?;
     at = next;
-    if (more == 0u32) {
+    if more == 0u32 {
       break;
     }
     value += 1;
@@ -279,11 +279,11 @@ function increment(input: [u8], at: i64, minimum: i32, maximum: i32): Result[(i6
 function tiles(input: [u8], at: i64, width: i32): Result[Tiles, frame.VideoError] {
   let blocks = (width + 63) / 64;
   let minimum = 0;
-  while (64 << minimum < blocks) {
+  while 64 << minimum < blocks {
     minimum += 1;
   }
   let maximum = 0;
-  while (blocks >> maximum + 1 >= 4) {
+  while blocks >> maximum + 1 >= 4 {
     maximum += 1;
   }
   let (next1, columns) = increment(input, at, minimum, maximum)?;
@@ -292,7 +292,7 @@ function tiles(input: [u8], at: i64, width: i32): Result[Tiles, frame.VideoError
 }
 
 function aligned(input: [u8], at: i64): Result[i32, frame.VideoError] {
-  while (at % 8i64 != 0i64) {
+  while at % 8i64 != 0i64 {
     at = fixed(input, at, 1, 0u32)?;
   }
   return Ok((at / 8i64) as i32);
@@ -308,14 +308,14 @@ function syntax(input: [u8], extent: Extent, resilient: bool): Result[Syntax, fr
 
 pub function inspect_keyframe(input: [u8], limits: frame.Limits): Result[Keyframe, frame.VideoError] {
   frame.check_packet(input, limits)?;
-  let window = input[:if (input.len() < 128) { input.len() } else { 128 }];
+  let window = input[:if input.len() < 128 { input.len() } else { 128 }];
   let p = prefix(window)?;
   let c = color(window, p)?;
   let e = extent(window, c.at, limits)?;
   let s = syntax(window, e, p.resilient)?;
   let (end, size) = read(window, s.tiles.at, 16)?;
   let bytes = aligned(window, end)?;
-  if (size > (input.len() - bytes) as u32) {
+  if size > (input.len() - bytes) as u32 {
     return Err(frame.Truncated);
   }
   return Ok(Keyframe { profile: p.profile, coded: e.coded, render: e.render, bit_depth: c.depth, color_space: c.space, full_range: c.full, subsampling_x: c.x, subsampling_y: c.y, show_frame: p.show, error_resilient: p.resilient, filter_level: s.filter.level, sharpness: s.filter.sharpness, base_quantizer: s.quantizer.base, segmentation: s.segmented, tile_columns_log2: s.tiles.columns, tile_rows_log2: s.tiles.rows, uncompressed_bytes: bytes, compressed_bytes: size as i32, tile_offset: bytes + size as i32 });

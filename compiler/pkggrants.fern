@@ -10,13 +10,13 @@ pub struct ManifestAt { dir: string, man: fern_toml.Manifest }
 struct Holding { dir: string, grants: string[] }
 
 pub function canonical_dir(dir: string): string {
-  if (dir.len() > 0 && dir[0] == b'/') {
+  if dir.len() > 0 && dir[0] == b'/' {
     return util.clean_path(dir);
   }
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     return util.clean_path(dir);
   } else {
-    match (workdir.current()) {
+    match workdir.current() {
       Ok(cwd) => {
         return util.clean_path(cwd + "/" + dir);
       },
@@ -30,16 +30,16 @@ pub function canonical_dir(dir: string): string {
 pub function with_manifest(own mans: ManifestAt[], dir: string, man: fern_toml.Manifest): ManifestAt[] {
   let explicit = false;
   for dep in man.deps {
-    if (dep.governed) {
+    if dep.governed {
       explicit = true;
     }
   }
-  if (!explicit) {
+  if !explicit {
     return mans;
   }
   let key = canonical_dir(dir);
   for i in 0..mans.len() {
-    if (mans[i].dir == key) {
+    if mans[i].dir == key {
       return mans;
     }
   }
@@ -49,17 +49,17 @@ pub function with_manifest(own mans: ManifestAt[], dir: string, man: fern_toml.M
 function union_grant(own held: Holding[], dir: string, grants: string[]): Holding[] {
   let at = -1;
   for i in 0..held.len() {
-    if (held[i].dir == dir) {
+    if held[i].dir == dir {
       at = i;
     }
   }
-  if (at < 0) {
+  if at < 0 {
     at = held.len();
     held = held.append(Holding { dir: dir, grants: [] });
   }
   let merged = held[at].grants;
   for cap in grants {
-    if (!util.has_str(merged, cap)) {
+    if !util.has_str(merged, cap) {
       merged = merged.append(cap);
     }
   }
@@ -70,7 +70,7 @@ struct GrantEdge { from: string, to: string, grants: string[] }
 
 function holding_index(held: Holding[], dir: string): Option[i32] {
   for i in 0..held.len() {
-    if (held[i].dir == dir) {
+    if held[i].dir == dir {
       return Some(i);
     }
   }
@@ -81,8 +81,8 @@ function grant_edges(mans: ManifestAt[]): GrantEdge[] {
   let edges: GrantEdge[] = [];
   for m in mans {
     for dep in m.man.deps {
-      if (dep.governed) {
-        match (modloader.dependency_dir(m.man, m.dir + "/", dep.name)) {
+      if dep.governed {
+        match modloader.dependency_dir(m.man, m.dir + "/", dep.name) {
           Some(dir) => {
             let to = canonical_dir(dir);
             edges = edges.append(GrantEdge { from: m.dir, to: to, grants: dep.caps });
@@ -107,23 +107,23 @@ function holdings(mans: ManifestAt[], root_dir: string): Holding[] {
   let edges = grant_edges(mans);
   let held = empty_holdings(edges);
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     for edge in edges {
-      let giver_holds: string[] = match (holding_index(held, edge.from)) { Some(from) => held[from].grants, None => edge.grants };
+      let giver_holds: string[] = match holding_index(held, edge.from) { Some(from) => held[from].grants, None => edge.grants };
       let Some(to) = holding_index(held, edge.to) else {
         continue;
       };
       let allowed: string[] = [];
       for cap in edge.grants {
-        if (edge.from == root_dir || util.has_str(giver_holds, cap)) {
-          if (!util.has_str(held[to].grants, cap)) {
+        if edge.from == root_dir || util.has_str(giver_holds, cap) {
+          if !util.has_str(held[to].grants, cap) {
             allowed = allowed.append(cap);
             changed = true;
           }
         }
       }
-      if (allowed.len() > 0) {
+      if allowed.len() > 0 {
         held = union_grant(held, edge.to, allowed);
       }
     }
@@ -137,9 +137,9 @@ function sorted_unique(input: string[]): string[] {
     xs = xs.append(x);
   }
   let i = 1;
-  while (i < xs.len()) {
+  while i < xs.len() {
     let j = i;
-    while (j > 0 && util.str_less(xs[j], xs[j - 1])) {
+    while j > 0 && util.str_less(xs[j], xs[j - 1]) {
       let a = xs[j];
       let b = xs[j - 1];
       xs = xs.with(j - 1, a).with(j, b);
@@ -149,7 +149,7 @@ function sorted_unique(input: string[]): string[] {
   }
   let out: string[] = [];
   for x in xs {
-    if (out.len() == 0 || out[out.len() - 1] != x) {
+    if out.len() == 0 || out[out.len() - 1] != x {
       out = out.append(x);
     }
   }
@@ -162,9 +162,9 @@ pub struct Refusal { dir: string, line: i32, message: string }
 
 function violations(m: ManifestAt, held: string[], own out: Refusal[]): Refusal[] {
   for dep in m.man.deps {
-    if (dep.governed) {
+    if dep.governed {
       for cap in sorted_unique(dep.caps) {
-        if (!util.has_str(held, cap)) {
+        if !util.has_str(held, cap) {
           out = out.append(Refusal { dir: m.dir, line: dep.line, message: "dependency \"" + dep.name + "\" of \"" + m.man.name + "\" is granted '" + cap + "' but \"" + m.man.name + "\" itself holds only [" + sorted_unique(held).join(", ") + "] (attenuation: a dependency may grant at most what it holds)" });
         }
       }
@@ -184,7 +184,7 @@ function attenuation_refusals(mans: ManifestAt[], held: Holding[], root_dir: str
       continue;
     };
     for m in mans {
-      if (m.dir == dir && dir != root_dir) {
+      if m.dir == dir && dir != root_dir {
         out = violations(m, held[at].grants, out);
       }
     }
@@ -205,7 +205,7 @@ pub function checked(mans: ManifestAt[], root: caps.Pkg, modules: ModuleAt[], pr
   let pkgs: caps.Pkg[] = [root];
   for i in 0..modules.len() {
     let m = modules[i];
-    if (!m.stdlib) {
+    if !m.stdlib {
       pkgs = pkgs.append(module_package(m, prefixes[i], root, held));
     }
   }
@@ -216,12 +216,12 @@ function module_package(m: ModuleAt, prefix: string, root: caps.Pkg, held: Holdi
   let dir = m.owner_dir;
   let name = m.name;
   for h in held {
-    if (within(m.dir, h.dir) && (!within(m.dir, dir) || h.dir.len() > dir.len())) {
+    if within(m.dir, h.dir) && (!within(m.dir, dir) || h.dir.len() > dir.len()) {
       dir = h.dir;
       name = slice_unchecked(dir, modloader.dirname(dir).len(), dir.len()).to_owned();
     }
   }
   let at = holding_index(held, dir);
-  let grants: string[] = match (at) { Some(i) => held[i].grants, None => [] };
+  let grants: string[] = match at { Some(i) => held[i].grants, None => [] };
   return caps.Pkg { module: prefix, dir: dir, name: name, root: dir == root.dir, governed: at.is_some(), grants: grants };
 }

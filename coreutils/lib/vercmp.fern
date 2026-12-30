@@ -11,13 +11,13 @@ pub function compare(a: string, b: string): i32 {
 }
 
 function ver_order(c: i32): i32 {
-  if (gnu.is_digit(c)) {
+  if gnu.is_digit(c) {
     return 0;
   }
-  if (c >= 65 && c <= 90 || c >= 97 && c <= 122) {
+  if c >= 65 && c <= 90 || c >= 97 && c <= 122 {
     return c;
   }
-  if (c == 126) {
+  if c == 126 {
     return -1;
   }
   return c + 256;
@@ -26,43 +26,43 @@ function ver_order(c: i32): i32 {
 function verrevcmp[T: byte_input.Input](ta: T, a0: i32, a1: i32, tb: T, b0: i32, b1: i32): i32 {
   let a = a0;
   let b = b0;
-  while (a < a1 || b < b1) {
+  while a < a1 || b < b1 {
     let first_diff = 0;
-    while (a < a1 && !gnu.is_digit(ta.byte_at(a) as i32) || b < b1 && !gnu.is_digit(tb.byte_at(b) as i32)) {
+    while a < a1 && !gnu.is_digit(ta.byte_at(a) as i32) || b < b1 && !gnu.is_digit(tb.byte_at(b) as i32) {
       let ca = 0;
-      if (a < a1) {
+      if a < a1 {
         ca = ver_order(ta.byte_at(a) as i32);
       }
       let cb = 0;
-      if (b < b1) {
+      if b < b1 {
         cb = ver_order(tb.byte_at(b) as i32);
       }
-      if (ca != cb) {
+      if ca != cb {
         return ca - cb;
       }
       a += 1;
       b += 1;
     }
-    while (a < a1 && ta.byte_at(a) as i32 == 48) {
+    while a < a1 && ta.byte_at(a) as i32 == 48 {
       a += 1;
     }
-    while (b < b1 && tb.byte_at(b) as i32 == 48) {
+    while b < b1 && tb.byte_at(b) as i32 == 48 {
       b += 1;
     }
-    while (a < a1 && b < b1 && gnu.is_digit(ta.byte_at(a) as i32) && gnu.is_digit(tb.byte_at(b) as i32)) {
-      if (first_diff == 0) {
+    while a < a1 && b < b1 && gnu.is_digit(ta.byte_at(a) as i32) && gnu.is_digit(tb.byte_at(b) as i32) {
+      if first_diff == 0 {
         first_diff = ta.byte_at(a) as i32 - tb.byte_at(b) as i32;
       }
       a += 1;
       b += 1;
     }
-    if (a < a1 && gnu.is_digit(ta.byte_at(a) as i32)) {
+    if a < a1 && gnu.is_digit(ta.byte_at(a) as i32) {
       return 1;
     }
-    if (b < b1 && gnu.is_digit(tb.byte_at(b) as i32)) {
+    if b < b1 && gnu.is_digit(tb.byte_at(b) as i32) {
       return -1;
     }
-    if (first_diff != 0) {
+    if first_diff != 0 {
       return first_diff;
     }
   }
@@ -71,9 +71,9 @@ function verrevcmp[T: byte_input.Input](ta: T, a0: i32, a1: i32, tb: T, b0: i32,
 
 function file_prefixlen[T: byte_input.Input](text: T, from: i32, end: i32): i32 {
   let i = from;
-  while (i < end) {
-    if (text.byte_at(i) as i32 == 46 && i > from) {
-      if (suffix_runs_to_end(text, i, end)) {
+  while i < end {
+    if text.byte_at(i) as i32 == 46 && i > from {
+      if suffix_runs_to_end(text, i, end) {
         return i;
       }
     }
@@ -84,22 +84,22 @@ function file_prefixlen[T: byte_input.Input](text: T, from: i32, end: i32): i32 
 
 function suffix_runs_to_end[T: byte_input.Input](text: T, at: i32, end: i32): bool {
   let i = at;
-  while (i < end) {
-    if (text.byte_at(i) as i32 != 46) {
+  while i < end {
+    if text.byte_at(i) as i32 != 46 {
       return false;
     }
     i += 1;
-    if (i >= end) {
+    if i >= end {
       return false;
     }
     let c = text.byte_at(i) as i32;
-    if (!is_alpha_b(c) && c != 126) {
+    if !is_alpha_b(c) && c != 126 {
       return false;
     }
     i += 1;
-    while (i < end) {
+    while i < end {
       let d = text.byte_at(i) as i32;
-      if (!is_alnum_b(d) && d != 126) {
+      if !is_alnum_b(d) && d != 126 {
         break;
       }
       i += 1;
@@ -125,47 +125,47 @@ pub function compare_text_prefixes(a: string, ap: i32, b: string, bp: i32): i32 
 }
 
 function compare_prefixes[T: byte_input.Input](ta: T, a0: i32, a1: i32, ap: i32, tb: T, b0: i32, b1: i32, bp: i32): i32 {
-  if (a0 == a1) {
-    if (b0 == b1) {
+  if a0 == a1 {
+    if b0 == b1 {
       return 0;
     }
     return -1;
   }
-  if (b0 == b1) {
+  if b0 == b1 {
     return 1;
   }
-  if (ta.byte_at(a0) as i32 == 46) {
-    if (tb.byte_at(b0) as i32 != 46) {
+  if ta.byte_at(a0) as i32 == 46 {
+    if tb.byte_at(b0) as i32 != 46 {
       return -1;
     }
     let adot = a1 - a0 == 1;
     let bdot = b1 - b0 == 1;
-    if (adot) {
-      if (bdot) {
+    if adot {
+      if bdot {
         return 0;
       }
       return -1;
     }
-    if (bdot) {
+    if bdot {
       return 1;
     }
     let add = a1 - a0 == 2 && ta.byte_at(a0 + 1) as i32 == 46;
     let bdd = b1 - b0 == 2 && tb.byte_at(b0 + 1) as i32 == 46;
-    if (add) {
-      if (bdd) {
+    if add {
+      if bdd {
         return 0;
       }
       return -1;
     }
-    if (bdd) {
+    if bdd {
       return 1;
     }
-  } else if (tb.byte_at(b0) as i32 == 46) {
+  } else if tb.byte_at(b0) as i32 == 46 {
     return 1;
   }
   let one_pass = ap == a1 && bp == b1;
   let r = verrevcmp(ta, a0, ap, tb, b0, bp);
-  if (r != 0 || one_pass) {
+  if r != 0 || one_pass {
     return r;
   }
   return verrevcmp(ta, a0, a1, tb, b0, b1);

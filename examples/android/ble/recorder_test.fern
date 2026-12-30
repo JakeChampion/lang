@@ -307,16 +307,16 @@ struct Spin { revolutions: u32, event: u16 }
 // One random step at the time `now`: a value of a sensor, bytes that are
 // not a measurement, or a tick. `a` is below 2048, and `b` is below 4.
 function random_step(own r: recorder.Recorder, now: i64, kind: i32, a: i32, b: i32, spin: Spin): recorder.Recorder {
-  if (kind == 0) {
+  if kind == 0 {
     return recorder.value(r, now, uuid.HEART_RATE_MEASUREMENT, heart((a & 255) as u16));
   }
-  if (kind == 1) {
+  if kind == 1 {
     return recorder.value(r, now, uuid.CSC_MEASUREMENT, wheel(spin.revolutions, spin.event));
   }
-  if (kind == 2) {
+  if kind == 2 {
     return recorder.value(r, now, uuid.RSC_MEASUREMENT, run(a as u16, 170, None));
   }
-  if (kind == 3) {
+  if kind == 3 {
     let bytes: u8[] = [];
     for k in 0..b {
       bytes = bytes.append((a + k & 255) as u8);
@@ -340,7 +340,7 @@ function test_random_values(): test.TestOutcome {
     let (s4, b) = rand.rng_below(s3, 4);
     state = s4;
     now += gap as i64;
-    if (kind == 1) {
+    if kind == 1 {
       spin = Spin { revolutions: spin.revolutions + b as u32, event: spin.event + a as u16 };
     }
     r = random_step(r, now, kind, a, b, spin);

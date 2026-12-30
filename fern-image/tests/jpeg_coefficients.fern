@@ -11,15 +11,15 @@ function emit_case(path: string): i32 {
   };
   let blocks: entropy.CoefficientBlock[] = [];
   let result = entropy.fold_blocks(input, entropy.default_limits(), never, blocks, (kept: entropy.CoefficientBlock[], block: entropy.CoefficientBlock): Result[entropy.CoefficientBlock[], string] => {
-    if (block.values.len() != 64) {
+    if block.values.len() != 64 {
       return Err("coefficient count");
     }
     return Ok(kept.append(block));
   });
   print("begin " + path);
-  match (result) {
+  match result {
     Ok(done) => {
-      if (done.value.len() != done.plan.output_blocks || done.consumed != input.len()) {
+      if done.value.len() != done.plan.output_blocks || done.consumed != input.len() {
         return 3;
       }
       for block in done.value {
@@ -43,12 +43,12 @@ function emit_case(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit_case(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

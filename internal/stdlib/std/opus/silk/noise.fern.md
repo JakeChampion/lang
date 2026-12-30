@@ -26,10 +26,10 @@ pub function state(): State {
 }
 
 function prepare(own previous: State, rate: i32): State {
-  if (previous.rate == rate) {
+  if previous.rate == rate {
     return previous;
   }
-  let order = if (rate == 16) { 16 } else { 10 };
+  let order = if rate == 16 { 16 } else { 10 };
   let step = 32767 / (order + 1);
   let lsf = previous.lsf;
   for i in 0..order {
@@ -44,21 +44,21 @@ pub function learn(own previous: State, control: entropy.Control, excitation: [i
   let synthesis = previous.synthesis;
   let samples = previous.excitation;
   let gain = previous.gain;
-  if (control.signal == 1) {
+  if control.signal == 1 {
     for i in 0..control.lsf.len() {
       lsf = lsf.with(i, math.s16(lsf[i] + math.smulwb(control.lsf[i] - lsf[i], 16348)));
     }
     let maximum = 0;
     let subframe = 0;
     for i in 0..control.gains.len() {
-      if (control.gains[i] > maximum) {
+      if control.gains[i] > maximum {
         maximum = control.gains[i];
         subframe = i;
       }
     }
     let length = rate * 5;
     let i = (duration / 5 - 1) * length - 1;
-    while (i >= 0) {
+    while i >= 0 {
       samples = samples.with(length + i, samples[i]);
       i -= 1;
     }
@@ -67,7 +67,7 @@ pub function learn(own previous: State, control: entropy.Control, excitation: [i
     }
     for value in control.gains {
       gain += math.smulwb(value - gain, 4634);
-      if (math.smulww(gain, 46396) > value) {
+      if math.smulww(gain, 46396) > value {
         gain = value;
       }
     }
@@ -80,7 +80,7 @@ pub function learn(own previous: State, control: entropy.Control, excitation: [i
 
 function noise_gain(smoothed: i32, scale: i32, previous_gain: i32): i32 {
   let gain = math.smulww(scale, previous_gain);
-  if (gain >= 1 << 21 || smoothed > 1 << 23) {
+  if gain >= 1 << 21 || smoothed > 1 << 23 {
     gain = (gain >> 16) * (gain >> 16);
     gain = (smoothed >> 16) * (smoothed >> 16) - (gain << 5);
     return math.sqrt_approx(gain) << 16;
@@ -92,7 +92,7 @@ function noise_gain(smoothed: i32, scale: i32, previous_gain: i32): i32 {
 
 pub function add(own previous: State, own output: i32[], rate: i32, frames: i32, random_scale: i32, previous_gain: i32): Result[(State, i32[]), pcm.AudioError] {
   previous = prepare(previous, rate);
-  let order = if (rate == 16) { 16 } else { 10 };
+  let order = if rate == 16 { 16 } else { 10 };
   let coefficients = predict.to_lpc(previous.lsf[0:order], rate == 16)?;
   let gain = noise_gain(previous.gain, random_scale, previous_gain) >> 6;
   let scratch = previous.scratch;
@@ -101,7 +101,7 @@ pub function add(own previous: State, own output: i32[], rate: i32, frames: i32,
     scratch = scratch.with(i, synthesis[i]);
   }
   let mask = 255;
-  while (mask > frames) {
+  while mask > frames {
     mask >>= 1;
   }
   let seed = previous.seed;

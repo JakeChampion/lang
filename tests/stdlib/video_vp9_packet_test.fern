@@ -28,11 +28,11 @@ function layout(count: i32, width: i32, trailing: i32): bool {
   let Ok(value) = vp9.split_packet(bytes, frame.default_limits()) else {
     return false;
   };
-  if (value.frames.len() != count || value.index_offset != count * (count + 1) / 2 + trailing || value.trailing_bytes != trailing) {
+  if value.frames.len() != count || value.index_offset != count * (count + 1) / 2 + trailing || value.trailing_bytes != trailing {
     return false;
   }
   for i in 0..count {
-    if (value.frames[i].offset != i * (i + 1) / 2 || value.frames[i].size != i + 1) {
+    if value.frames[i].offset != i * (i + 1) / 2 || value.frames[i].size != i + 1 {
       return false;
     }
   }
@@ -42,7 +42,7 @@ function layout(count: i32, width: i32, trailing: i32): bool {
 function configurations(): test.TestOutcome {
   for count in 1..9 {
     for width in 1..5 {
-      if (!layout(count, width, 0) || !layout(count, width, 3)) {
+      if !layout(count, width, 0) || !layout(count, width, 3) {
         return test.fail("one through eight frames and all size widths");
       }
     }
@@ -58,11 +58,11 @@ function reference(): test.TestOutcome {
     let Ok(value) = vp9.split_packet(bytes, frame.default_limits()) else {
       return test.fail(v.name);
     };
-    if (value.frames.len() != v.sizes.len() || value.index_offset != v.index_offset || value.trailing_bytes != v.trailing) {
+    if value.frames.len() != v.sizes.len() || value.index_offset != v.index_offset || value.trailing_bytes != v.trailing {
       return test.fail("independent packet layout " + v.name);
     }
     for i in 0..value.frames.len() {
-      if (value.frames[i].offset != v.offsets[i] || value.frames[i].size != v.sizes[i]) {
+      if value.frames[i].offset != v.offsets[i] || value.frames[i].size != v.sizes[i] {
         return test.fail("independent frame range " + v.name);
       }
     }
@@ -130,11 +130,11 @@ function budgets(): test.TestOutcome {
 function unindexed_prefixes(): test.TestOutcome {
   let bytes = fixture(8, 4, 0);
   for cut in 1..bytes.len() - 1 {
-    if ((bytes[cut - 1] & 224u8) != 192u8) {
+    if (bytes[cut - 1] & 224u8) != 192u8 {
       let Ok(value) = vp9.split_packet(bytes[:cut], frame.default_limits()) else {
         return test.fail("plain prefix");
       };
-      if (value.frames.len() != 1 || value.frames[0].size != cut || value.index_offset != cut || value.trailing_bytes != 0) {
+      if value.frames.len() != 1 || value.frames[0].size != cut || value.index_offset != cut || value.trailing_bytes != 0 {
         return test.fail("an unindexed prefix is opaque, not a proven complete frame");
       }
     }

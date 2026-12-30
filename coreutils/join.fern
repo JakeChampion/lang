@@ -106,10 +106,10 @@ function unset(): u64 {
 
 function field_number(s: string): u64 {
   let r: (u64, i32) = gnu.parse_number(s);
-  if (gnu.count_overflow(r.1)) {
+  if gnu.count_overflow(r.1) {
     return unset() - 1 as u64;
   }
-  if (r.1 != 0 || r.0 == 0 as u64) {
+  if r.1 != 0 || r.0 == 0 as u64 {
     gnu.error("invalid field number: " + diagnostic.quote(s));
     exit(1);
   }
@@ -118,7 +118,7 @@ function field_number(s: string): u64 {
 
 function file_number(s: string): i32 {
   let r: (u64, i32) = gnu.parse_number(s);
-  if (r.1 != 0 || r.0 == 0 as u64 || r.0 > 2 as u64) {
+  if r.1 != 0 || r.0 == 0 as u64 || r.0 > 2 as u64 {
     gnu.error("invalid file number: " + gnu.quote(s));
     exit(1);
   }
@@ -152,26 +152,26 @@ function inline_fields(): i32 {
 }
 
 function field_start(l: Line, n: i32): i32 {
-  if (n == 0) {
+  if n == 0 {
     return l.s0;
   }
-  if (n == 1) {
+  if n == 1 {
     return l.s1;
   }
-  if (n == 2) {
+  if n == 2 {
     return l.s2;
   }
   return l.s3;
 }
 
 function field_end(l: Line, n: i32): i32 {
-  if (n == 0) {
+  if n == 0 {
     return l.e0;
   }
-  if (n == 1) {
+  if n == 1 {
     return l.e1;
   }
-  if (n == 2) {
+  if n == 2 {
     return l.e2;
   }
   return l.e3;
@@ -185,12 +185,12 @@ function nfields(l: Line): u64 {
 // multibyte decoding. Plain ASCII field data can then use the byte scanner.
 function sep_table(eol: i32, blanks: locale.Class): u8[] {
   let t = __alloc_u8(256);
-  if (!locale.loaded(blanks)) {
+  if !locale.loaded(blanks) {
     t = t.with(32, 1u8);
     t = t.with(9, 1u8);
   } else {
     for cp in 0..256 {
-      if (cp >= 128 || locale.member(blanks, cp)) {
+      if cp >= 128 || locale.member(blanks, cp) {
         t = t.with(cp, 1u8);
       }
     }
@@ -201,22 +201,22 @@ function sep_table(eol: i32, blanks: locale.Class): u8[] {
 
 function skip_field_run(text: u8[], start: i32, hi: i32, o: Opts, separators: bool): i32 {
   let i = start;
-  while (i < hi) {
-    if (!separators) {
+  while i < hi {
+    if !separators {
       i = __scan_set_bytes(text, i, o.seps);
-      if (i < 0 || i >= hi) {
+      if i < 0 || i >= hi {
         return hi;
       }
     }
     let byte = text[i];
     let width = 1;
     let blank = o.seps[byte as i32] != 0u8;
-    if (byte >= 128u8 && locale.loaded(o.blanks)) {
+    if byte >= 128u8 && locale.loaded(o.blanks) {
       let (cp, size) = bre.utf8_decode(text, i);
       width = size;
       blank = locale.member(o.blanks, cp);
     }
-    if (blank != separators) {
+    if blank != separators {
       break;
     }
     i += width;
@@ -225,7 +225,7 @@ function skip_field_run(text: u8[], start: i32, hi: i32, o: Opts, separators: bo
 }
 
 function next_tab(text: u8[], from: i32, hi: i32, o: Opts): i32 {
-  if (o.decode_tab) {
+  if o.decode_tab {
     return bre.utf8_delimiter(text, from, hi, o.delimiter);
   }
   return __memchr_bytes(text, o.tab, from);
@@ -244,69 +244,69 @@ function make_line(text: u8[], lo: i32, hi: i32, o: Opts, jf: u64): Line {
   let s3 = lo;
   let e3 = lo;
   let n = 0;
-  if (hi > lo) {
+  if hi > lo {
     let want = jf as i32;
-    if (jf > 1000000000 as u64) {
+    if jf > 1000000000 as u64 {
       want = -1;
     }
     let i = lo;
     let f = lo;
     let more = true;
-    if (tab == 10) {
+    if tab == 10 {
       more = false;
-    } else if (tab < 0) {
+    } else if tab < 0 {
       i = skip_field_run(text, i, hi, o, true);
-      if (i >= hi) {
+      if i >= hi {
         more = false;
       }
     }
-    if (tab == 10) {
+    if tab == 10 {
       f = lo;
       i = hi;
       n = 1;
       s0 = lo;
       e0 = hi;
-      if (want == 0) {
+      if want == 0 {
         k1 = hi;
       }
     }
-    while (more) {
+    while more {
       f = i;
       let j = hi;
-      if (tab >= 0) {
+      if tab >= 0 {
         j = next_tab(text, f, hi, o);
       } else {
         j = skip_field_run(text, f, hi, o, false);
       }
-      if (j < 0 || j > hi) {
+      if j < 0 || j > hi {
         j = hi;
       }
       i = j;
-      if (n == want) {
+      if n == want {
         k0 = f;
         k1 = i;
       }
-      if (n == 0) {
+      if n == 0 {
         s0 = f;
         e0 = i;
-      } else if (n == 1) {
+      } else if n == 1 {
         s1 = f;
         e1 = i;
-      } else if (n == 2) {
+      } else if n == 2 {
         s2 = f;
         e2 = i;
-      } else if (n == 3) {
+      } else if n == 3 {
         s3 = f;
         e3 = i;
       }
       n += 1;
-      if (i >= hi) {
+      if i >= hi {
         more = false;
-      } else if (tab >= 0) {
+      } else if tab >= 0 {
         i += o.delimiter.len();
       } else {
         i = skip_field_run(text, i, hi, o, true);
-        if (i >= hi) {
+        if i >= hi {
           more = false;
         }
       }
@@ -316,7 +316,7 @@ function make_line(text: u8[], lo: i32, hi: i32, o: Opts, jf: u64): Line {
 }
 
 function fold(c: i32): i32 {
-  if (c >= 65 && c <= 90) {
+  if c >= 65 && c <= 90 {
     return c + 32;
   }
   return c;
@@ -330,34 +330,34 @@ function range_cmp(at: u8[], a0: i32, a1: i32, bt: u8[], b0: i32, b1: i32, ic: b
   let la = a1 - a0;
   let lb = b1 - b0;
   let n = la;
-  if (lb < n) {
+  if lb < n {
     n = lb;
   }
   let i = 0;
-  if (!ic) {
+  if !ic {
     i = __mismatch_bytes(at, a0, bt, b0, n);
-    if (i < n) {
-      if (at[a0 + i] as i32 < bt[b0 + i] as i32) {
+    if i < n {
+      if at[a0 + i] as i32 < bt[b0 + i] as i32 {
         return -1;
       }
       return 1;
     }
   }
-  while (i < n) {
+  while i < n {
     let x = fold(at[a0 + i] as i32);
     let y = fold(bt[b0 + i] as i32);
-    if (x != y) {
-      if (x < y) {
+    if x != y {
+      if x < y {
         return -1;
       }
       return 1;
     }
     i += 1;
   }
-  if (la == lb) {
+  if la == lb {
     return 0;
   }
-  if (la < lb) {
+  if la < lb {
     return -1;
   }
   return 1;
@@ -372,7 +372,7 @@ function read_size(): i32 {
 struct Run { unpairable: bool, disorder: bool }
 
 function needs_order_check(inp: In, o: Opts, unpairable: bool): bool {
-  if (o.check == check_off() || inp.warned) {
+  if o.check == check_off() || inp.warned {
     return false;
   }
   return o.check == check_on() || unpairable;
@@ -380,7 +380,7 @@ function needs_order_check(inp: In, o: Opts, unpairable: bool): bool {
 
 function report(inp: In, o: Opts, run: Run, w: io_buffered.BufWriter): (In, Run, io_buffered.BufWriter) {
   let out = gnu.error_out_bytes(w, inp.msg);
-  if (o.check == check_on()) {
+  if o.check == check_on() {
     exit(1);
   }
   return (In { ...inp, warned: true, msg: [] }, Run { ...run, disorder: true }, out);
@@ -388,7 +388,7 @@ function report(inp: In, o: Opts, run: Run, w: io_buffered.BufWriter): (In, Run,
 
 function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter): In {
   let jf = o.jf1;
-  if (inp.which == 2) {
+  if inp.which == 2 {
     jf = o.jf2;
   }
   let cur = inp;
@@ -397,11 +397,11 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
   let hi = 0;
   let npos = 0;
   let carry = 0 as usize;
-  while (true) {
+  while true {
     let j = __memchr_bytes(cur.buf, o.eol, cur.pos);
-    if (j >= 0) {
+    if j >= 0 {
       npos = j + 1;
-      if (carry == 0 as usize) {
+      if carry == 0 as usize {
         data = cur.buf;
         lo = cur.pos;
         hi = j;
@@ -413,9 +413,9 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
       }
       break;
     }
-    if (cur.eof) {
-      if (carry == 0 as usize) {
-        if (cur.pos >= cur.buf.len()) {
+    if cur.eof {
+      if carry == 0 as usize {
+        if cur.pos >= cur.buf.len() {
           return In { ...cur, have: false, line: blank_line() };
         }
         data = cur.buf;
@@ -430,18 +430,18 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
       npos = cur.buf.len();
       break;
     }
-    if (cur.pos < cur.buf.len()) {
-      if (carry == 0 as usize) {
+    if cur.pos < cur.buf.len() {
+      if carry == 0 as usize {
         carry = buf_new(read_size());
       }
       buf_push_bytes_range(carry, cur.buf, cur.pos, cur.buf.len());
     }
-    match (cur.r.read_chunk_bytes(read_size())) {
+    match cur.r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
         cur = In { ...cur, buf: chunk, pos: 0, eof: chunk.len() == 0 };
       },
       Err(e) => {
-        if (carry != 0 as usize) {
+        if carry != 0 as usize {
           buf_free(carry);
         }
         let w2 = gnu.error_out(w, "read error: " + gnu.io_error_text(e));
@@ -451,7 +451,7 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
   }
   let l = make_line(data, lo, hi, o, jf);
   let msg: u8[] = [];
-  if (cur.hasprev && needs_order_check(cur, o, unpairable) && keycmp(cur.line, l, o.ignore_case) > 0) {
+  if cur.hasprev && needs_order_check(cur, o, unpairable) && keycmp(cur.line, l, o.ignore_case) > 0 {
     let prefix = cur.name + ":" + (cur.no + 1 as u64).to_string() + ": is not sorted: ";
     let h = buf_new(prefix.len() + hi - lo);
     buf_push(h, prefix);
@@ -463,7 +463,7 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
 }
 
 function push_range_or_filler(h: usize, l: Line, f0: i32, f1: i32, o: Opts): () {
-  if (f1 > f0) {
+  if f1 > f0 {
     buf_push_bytes_range(h, l.text, f0, f1);
     return;
   }
@@ -471,29 +471,29 @@ function push_range_or_filler(h: usize, l: Line, f0: i32, f1: i32, o: Opts): () 
 }
 
 function push_field(h: usize, l: Line, n: u64, o: Opts): () {
-  if (n >= nfields(l)) {
+  if n >= nfields(l) {
     buf_push(h, o.filler);
     return;
   }
   let want = n as i32;
-  if (want < inline_fields()) {
+  if want < inline_fields() {
     push_range_or_filler(h, l, field_start(l, want), field_end(l, want), o);
     return;
   }
   let i = l.lo;
   let hi = l.hi;
-  if (o.tab == 10) {
+  if o.tab == 10 {
     push_range_or_filler(h, l, l.lo, hi, o);
     return;
   }
   let k = 0;
-  if (o.tab >= 0) {
-    while (true) {
+  if o.tab >= 0 {
+    while true {
       let j = next_tab(l.text, i, hi, o);
-      if (j < 0 || j > hi) {
+      if j < 0 || j > hi {
         j = hi;
       }
-      if (k == want) {
+      if k == want {
         push_range_or_filler(h, l, i, j, o);
         return;
       }
@@ -502,16 +502,16 @@ function push_field(h: usize, l: Line, n: u64, o: Opts): () {
     }
   }
   i = skip_field_run(l.text, i, hi, o, true);
-  while (true) {
+  while true {
     let f = i;
     i = skip_field_run(l.text, i, hi, o, false);
-    if (k == want) {
+    if k == want {
       push_range_or_filler(h, l, f, i, o);
       return;
     }
     k += 1;
     i = skip_field_run(l.text, i, hi, o, true);
-    if (i >= hi) {
+    if i >= hi {
       buf_push(h, o.filler);
       return;
     }
@@ -520,60 +520,60 @@ function push_field(h: usize, l: Line, n: u64, o: Opts): () {
 
 function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
   let skip = jf as i32;
-  if (jf > 1000000000 as u64) {
+  if jf > 1000000000 as u64 {
     skip = -1;
   }
   let stop = count as i32;
   let n = 0;
   let i = l.lo;
   let hi = l.hi;
-  if (l.nf <= inline_fields()) {
-    while (n < stop && n < l.nf) {
-      if (n != skip) {
+  if l.nf <= inline_fields() {
+    while n < stop && n < l.nf {
+      if n != skip {
         buf_push(h, o.output_sep);
         push_range_or_filler(h, l, field_start(l, n), field_end(l, n), o);
       }
       n += 1;
     }
-  } else if (l.nf > 0) {
-    if (o.tab == 10) {
-      if (skip != 0 && stop > 0) {
+  } else if l.nf > 0 {
+    if o.tab == 10 {
+      if skip != 0 && stop > 0 {
         buf_push(h, o.output_sep);
         push_range_or_filler(h, l, l.lo, hi, o);
       }
       n = 1;
-    } else if (o.tab >= 0) {
-      while (n < stop) {
+    } else if o.tab >= 0 {
+      while n < stop {
         let j = next_tab(l.text, i, hi, o);
-        if (j < 0 || j > hi) {
+        if j < 0 || j > hi {
           j = hi;
         }
-        if (n != skip) {
+        if n != skip {
           buf_push(h, o.output_sep);
           push_range_or_filler(h, l, i, j, o);
         }
         n += 1;
-        if (j >= hi) {
+        if j >= hi {
           break;
         }
         i = j + o.delimiter.len();
       }
     } else {
       i = skip_field_run(l.text, i, hi, o, true);
-      while (n < stop) {
+      while n < stop {
         let f = i;
         i = skip_field_run(l.text, i, hi, o, false);
-        if (n != skip) {
+        if n != skip {
           buf_push(h, o.output_sep);
           push_range_or_filler(h, l, f, i, o);
         }
         n += 1;
-        if (i >= hi) {
+        if i >= hi {
           break;
         }
         i = skip_field_run(l.text, i, hi, o, true);
-        if (i >= hi) {
-          if (n < stop && n != skip) {
+        if i >= hi {
+          if n < stop && n != skip {
             buf_push(h, o.output_sep);
             buf_push(h, o.filler);
           }
@@ -583,8 +583,8 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
       }
     }
   }
-  while (n < stop) {
-    if (n != skip) {
+  while n < stop {
+    if n != skip {
       buf_push(h, o.output_sep);
       buf_push(h, o.filler);
     }
@@ -593,20 +593,20 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
 }
 
 function push_join(h: usize, l1: Line, l2: Line, b1: bool, o: Opts, ac1: u64, ac2: u64): () {
-  if (o.specs.len() > 0) {
+  if o.specs.len() > 0 {
     let k = 0;
-    while (k < o.specs.len()) {
-      if (k > 0) {
+    while k < o.specs.len() {
+      if k > 0 {
         buf_push(h, o.output_sep);
       }
       let sp = o.specs[k];
-      if (sp.file == 0) {
-        if (b1) {
+      if sp.file == 0 {
+        if b1 {
           push_range_or_filler(h, l2, l2.k0, l2.k1, o);
         } else {
           push_range_or_filler(h, l1, l1.k0, l1.k1, o);
         }
-      } else if (sp.file == 1) {
+      } else if sp.file == 1 {
         push_field(h, l1, sp.field, o);
       } else {
         push_field(h, l2, sp.field, o);
@@ -618,11 +618,11 @@ function push_join(h: usize, l1: Line, l2: Line, b1: bool, o: Opts, ac1: u64, ac
   }
   let c1 = nfields(l1);
   let c2 = nfields(l2);
-  if (o.autofmt) {
+  if o.autofmt {
     c1 = ac1;
     c2 = ac2;
   }
-  if (b1) {
+  if b1 {
     push_range_or_filler(h, l2, l2.k0, l2.k1, o);
   } else {
     push_range_or_filler(h, l1, l1.k0, l1.k1, o);
@@ -638,39 +638,39 @@ function add_field_list(specs: Spec[], str: string): Spec[] {
   let bytes = str.bytes();
   let n = bytes.len();
   let wide = locale.wide();
-  let blanks = if (wide) { locale.blanks() } else { locale.no_class() };
-  while (true) {
+  let blanks = if wide { locale.blanks() } else { locale.no_class() };
+  while true {
     let j = i;
     let width = 1;
-    while (j < n) {
-      let (cp, size) = if (wide && bytes[j] >= 128u8) { bre.utf8_decode(bytes, j) } else { (bytes[j] as i32, 1) };
+    while j < n {
+      let (cp, size) = if wide && bytes[j] >= 128u8 { bre.utf8_decode(bytes, j) } else { (bytes[j] as i32, 1) };
       width = size;
-      let blank = if (wide) { locale.member(blanks, cp) } else { cp == 32 || cp == 9 };
-      if (cp == 44 || blank) {
+      let blank = if wide { locale.member(blanks, cp) } else { cp == 32 || cp == 9 };
+      if cp == 44 || blank {
         break;
       }
       j += width;
     }
     let item = slice_unchecked(str, i, j) + "";
-    if (item == "0") {
+    if item == "0" {
       out = out.append(Spec { file: 0, field: 0 as u64 });
     } else {
-      if (item.len() > 0 && item[0] as i32 == 48) {
+      if item.len() > 0 && item[0] as i32 == 48 {
         die_spec("invalid field specifier: ", item);
       }
       let fi = -1;
-      if (item.len() > 0) {
+      if item.len() > 0 {
         fi = item[0] as i32 - 48;
       }
-      if (fi != 1 && fi != 2) {
+      if fi != 1 && fi != 2 {
         die_spec("invalid file number in field spec: ", item);
       }
-      if (item.len() < 2 || item[1] as i32 != 46) {
+      if item.len() < 2 || item[1] as i32 != 46 {
         die_spec("invalid field specifier: ", item);
       }
       out = out.append(Spec { file: fi, field: field_number(slice_unchecked(item, 2, item.len()) + "") });
     }
-    if (j + width >= n) {
+    if j + width >= n {
       return out;
     }
     i = j + width;
@@ -711,7 +711,7 @@ function tok_auto(): i32 {
 struct Scan { o: Opts, toks: Tok[], nfiles: i32, pending: i32 }
 
 function set_field_1(o: Opts, v: u64): Opts {
-  if (o.jf1 != unset() && o.jf1 != v) {
+  if o.jf1 != unset() && o.jf1 != v {
     gnu.error("incompatible join fields " + o.jf1.to_string() + ", " + v.to_string());
     exit(1);
   }
@@ -719,7 +719,7 @@ function set_field_1(o: Opts, v: u64): Opts {
 }
 
 function set_field_2(o: Opts, v: u64): Opts {
-  if (o.jf2 != unset() && o.jf2 != v) {
+  if o.jf2 != unset() && o.jf2 != v {
     gnu.error("incompatible join fields " + o.jf2.to_string() + ", " + v.to_string());
     exit(1);
   }
@@ -727,7 +727,7 @@ function set_field_2(o: Opts, v: u64): Opts {
 }
 
 function take_operand(s: Scan, name: string): Scan {
-  if (s.nfiles == 2) {
+  if s.nfiles == 2 {
     gnu.die_usage("extra operand " + gnu.quote(name), 1);
   }
   return Scan { ...s, toks: s.toks.append(Tok { text: name, kind: 0 }), nfiles: s.nfiles + 1 };
@@ -759,16 +759,16 @@ pub function main(): i32 {
   let bare_j1 = 0;
   let bare_j2 = 0;
   let g = gnu.getopt_new(argv, opts, "join", help_text(), 1);
-  while (true) {
+  while true {
     let r: (i32, gnu.OptMatch, gnu.Getopt) = g.next_argv_order();
     g = r.2;
-    if (r.0 == 0) {
+    if r.0 == 0 {
       break;
     }
-    if (r.0 == 2) {
-      if (s.nfiles < 2 && s.pending != 0 && !g.after_dashdash()) {
+    if r.0 == 2 {
+      if s.nfiles < 2 && s.pending != 0 && !g.after_dashdash() {
         s = Scan { ...s, toks: s.toks.append(Tok { text: r.1.value, kind: s.pending }) };
-        if (s.pending != 1) {
+        if s.pending != 1 {
           s = Scan { ...s, pending: 0 };
         }
       } else {
@@ -778,57 +778,57 @@ pub function main(): i32 {
     }
     let m = r.1;
     let next_pending = 0;
-    if (m.id == opt_a()) {
-      if (file_number(m.value) == 1) {
+    if m.id == opt_a() {
+      if file_number(m.value) == 1 {
         s = Scan { ...s, o: Opts { ...s.o, unpair1: true } };
       } else {
         s = Scan { ...s, o: Opts { ...s.o, unpair2: true } };
       }
-    } else if (m.id == opt_v()) {
-      if (file_number(m.value) == 1) {
+    } else if m.id == opt_v() {
+      if file_number(m.value) == 1 {
         s = Scan { ...s, o: Opts { ...s.o, unpair1: true, pairs: false } };
       } else {
         s = Scan { ...s, o: Opts { ...s.o, unpair2: true, pairs: false } };
       }
-    } else if (m.id == opt_e()) {
-      if (have_filler && m.value != s.o.filler) {
+    } else if m.id == opt_e() {
+      if have_filler && m.value != s.o.filler {
         gnu.error("conflicting empty-field replacement strings");
         exit(1);
       }
       have_filler = true;
       s = Scan { ...s, o: Opts { ...s.o, filler: m.value } };
-    } else if (m.id == opt_ignore()) {
+    } else if m.id == opt_ignore() {
       s = Scan { ...s, o: Opts { ...s.o, ignore_case: true } };
-    } else if (m.id == opt_j()) {
-      if (m.value == "1" && glued(argv, g, m.value)) {
+    } else if m.id == opt_j() {
+      if m.value == "1" && glued(argv, g, m.value) {
         bare_j1 += 1;
         next_pending = 2;
-      } else if (m.value == "2" && glued(argv, g, m.value)) {
+      } else if m.value == "2" && glued(argv, g, m.value) {
         bare_j2 += 1;
         next_pending = 3;
       } else {
         s = Scan { ...s, toks: s.toks.append(Tok { text: m.value, kind: tok_field_both() }) };
       }
-    } else if (m.id == opt_o()) {
-      if (m.value == "auto") {
+    } else if m.id == opt_o() {
+      if m.value == "auto" {
         s = Scan { ...s, toks: s.toks.append(Tok { text: "", kind: tok_auto() }) };
       } else {
         s = Scan { ...s, toks: s.toks.append(Tok { text: m.value, kind: tok_ospec() }) };
       }
       next_pending = 1;
-    } else if (m.id == opt_t()) {
+    } else if m.id == opt_t() {
       s = Scan { ...s, o: set_tab(s.o, m.value) };
-    } else if (m.id == opt_1()) {
+    } else if m.id == opt_1() {
       s = Scan { ...s, toks: s.toks.append(Tok { text: m.value, kind: tok_field1() }) };
-    } else if (m.id == opt_2()) {
+    } else if m.id == opt_2() {
       s = Scan { ...s, toks: s.toks.append(Tok { text: m.value, kind: tok_field2() }) };
-    } else if (m.id == opt_check()) {
+    } else if m.id == opt_check() {
       s = Scan { ...s, o: Opts { ...s.o, check: check_on() } };
-    } else if (m.id == opt_nocheck()) {
+    } else if m.id == opt_nocheck() {
       s = Scan { ...s, o: Opts { ...s.o, check: check_off() } };
-    } else if (m.id == opt_zero()) {
+    } else if m.id == opt_zero() {
       s = Scan { ...s, o: Opts { ...s.o, eol: 0 } };
-    } else if (m.id == opt_header()) {
+    } else if m.id == opt_header() {
       s = Scan { ...s, o: Opts { ...s.o, header: true } };
     }
     s = Scan { ...s, pending: next_pending };
@@ -837,8 +837,8 @@ pub function main(): i32 {
   let toks = s.toks;
   let want = 2 - s.nfiles;
   let k = toks.len() - 1;
-  while (want > 0 && k >= 0) {
-    if (toks[k].kind >= 1 && toks[k].kind <= 3) {
+  while want > 0 && k >= 0 {
+    if toks[k].kind >= 1 && toks[k].kind <= 3 {
       toks = toks.with(k, Tok { text: toks[k].text, kind: tok_file() });
       want -= 1;
     }
@@ -846,23 +846,23 @@ pub function main(): i32 {
   }
   let files: string[] = [];
   k = 0;
-  while (k < toks.len()) {
+  while k < toks.len() {
     let t = toks[k];
-    if (t.kind == tok_file()) {
+    if t.kind == tok_file() {
       files = files.append(t.text);
-    } else if (t.kind == 1 || t.kind == tok_ospec()) {
+    } else if t.kind == 1 || t.kind == tok_ospec() {
       s = Scan { ...s, o: Opts { ...s.o, specs: add_field_list(s.o.specs, t.text), autofmt: false } };
-    } else if (t.kind == 2 || t.kind == tok_field1()) {
-      if (t.kind == 2) {
+    } else if t.kind == 2 || t.kind == tok_field1() {
+      if t.kind == 2 {
         bare_j1 -= 1;
       }
       s = Scan { ...s, o: set_field_1(s.o, field_number(t.text)) };
-    } else if (t.kind == 3 || t.kind == tok_field2()) {
-      if (t.kind == 3) {
+    } else if t.kind == 3 || t.kind == tok_field2() {
+      if t.kind == 3 {
         bare_j2 -= 1;
       }
       s = Scan { ...s, o: set_field_2(s.o, field_number(t.text)) };
-    } else if (t.kind == tok_field_both()) {
+    } else if t.kind == tok_field_both() {
       let v = field_number(t.text);
       s = Scan { ...s, o: set_field_2(set_field_1(s.o, v), v) };
     } else {
@@ -871,35 +871,35 @@ pub function main(): i32 {
     k += 1;
   }
 
-  if (files.len() == 0) {
+  if files.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
-  if (files.len() == 1) {
+  if files.len() == 1 {
     gnu.die_usage("missing operand after " + gnu.quote(files[0]), 1);
   }
 
   o = s.o;
   // A bare -j1 or -j2 whose possible argument became a filename sets
   // the join field on both sides, just like -j 1 or -j 2.
-  if (bare_j1 > 0) {
+  if bare_j1 > 0 {
     o = set_field_2(set_field_1(o, 0u64), 0u64);
   }
-  if (bare_j2 > 0) {
+  if bare_j2 > 0 {
     o = set_field_2(set_field_1(o, 1u64), 1u64);
   }
-  if (o.jf1 == unset()) {
+  if o.jf1 == unset() {
     o = Opts { ...o, jf1: 0 as u64 };
   }
-  if (o.jf2 == unset()) {
+  if o.jf2 == unset() {
     o = Opts { ...o, jf2: 0 as u64 };
   }
 
-  if (files[0] == "-" && files[1] == "-") {
+  if files[0] == "-" && files[1] == "-" {
     gnu.error("both files cannot be standard input");
     exit(1);
   }
 
-  let blanks = if (o.tab < 0 && locale.wide()) { locale.blanks() } else { locale.no_class() };
+  let blanks = if o.tab < 0 && locale.wide() { locale.blanks() } else { locale.no_class() };
   o = Opts { ...o, blanks: blanks, seps: sep_table(o.eol, blanks) };
   let in1 = open_input(files[0], 1);
   let in2 = open_input(files[1], 2);
@@ -916,29 +916,29 @@ pub function main(): i32 {
 
   let ac1 = 0 as u64;
   let ac2 = 0 as u64;
-  if (have1) {
+  if have1 {
     ac1 = nfields(l1);
   }
-  if (have2) {
+  if have2 {
     ac2 = nfields(l2);
   }
 
-  if (o.header && (have1 || have2)) {
+  if o.header && (have1 || have2) {
     let h1 = blank_line();
     let h2 = blank_line();
-    if (have1) {
+    if have1 {
       h1 = l1;
     }
-    if (have2) {
+    if have2 {
       h2 = l2;
     }
     push_join(w.handle(), h1, h2, !have1, o, ac1, ac2);
     w = gnu.settle(w);
     in1 = In { ...in1, hasprev: false };
     in2 = In { ...in2, hasprev: false };
-    if (have1) {
+    if have1 {
       in1 = next_line(in1, o, run.unpairable, w);
-      if (in1.msg.len() > 0) {
+      if in1.msg.len() > 0 {
         let lead1: (In, Run, io_buffered.BufWriter) = report(in1, o, run, w);
         in1 = lead1.0;
         run = lead1.1;
@@ -947,9 +947,9 @@ pub function main(): i32 {
       have1 = in1.have;
       l1 = in1.line;
     }
-    if (have2) {
+    if have2 {
       in2 = next_line(in2, o, run.unpairable, w);
-      if (in2.msg.len() > 0) {
+      if in2.msg.len() > 0 {
         let lead2: (In, Run, io_buffered.BufWriter) = report(in2, o, run, w);
         in2 = lead2.0;
         run = lead2.1;
@@ -963,15 +963,15 @@ pub function main(): i32 {
   let blank = blank_line();
   let g1: Line[] = [];
   let g2: Line[] = [];
-  while (have1 && have2) {
+  while have1 && have2 {
     let d = keycmp(l1, l2, o.ignore_case);
-    if (d < 0) {
-      if (o.unpair1) {
+    if d < 0 {
+      if o.unpair1 {
         push_join(w.handle(), l1, blank, false, o, ac1, ac2);
         w = gnu.settle(w);
       }
       in1 = next_line(in1, o, run.unpairable, w);
-      if (in1.msg.len() > 0) {
+      if in1.msg.len() > 0 {
         let odd1: (In, Run, io_buffered.BufWriter) = report(in1, o, run, w);
         in1 = odd1.0;
         run = odd1.1;
@@ -982,13 +982,13 @@ pub function main(): i32 {
       run = Run { ...run, unpairable: true };
       continue;
     }
-    if (d > 0) {
-      if (o.unpair2) {
+    if d > 0 {
+      if o.unpair2 {
         push_join(w.handle(), blank, l2, true, o, ac1, ac2);
         w = gnu.settle(w);
       }
       in2 = next_line(in2, o, run.unpairable, w);
-      if (in2.msg.len() > 0) {
+      if in2.msg.len() > 0 {
         let odd2: (In, Run, io_buffered.BufWriter) = report(in2, o, run, w);
         in2 = odd2.0;
         run = odd2.1;
@@ -1003,9 +1003,9 @@ pub function main(): i32 {
     let head2 = l2;
     let many1 = false;
     let many2 = false;
-    while (true) {
+    while true {
       in1 = next_line(in1, o, run.unpairable, w);
-      if (in1.msg.len() > 0) {
+      if in1.msg.len() > 0 {
         let grp1: (In, Run, io_buffered.BufWriter) = report(in1, o, run, w);
         in1 = grp1.0;
         run = grp1.1;
@@ -1013,18 +1013,18 @@ pub function main(): i32 {
       }
       have1 = in1.have;
       l1 = in1.line;
-      if (!have1 || keycmp(l1, head1, o.ignore_case) != 0) {
+      if !have1 || keycmp(l1, head1, o.ignore_case) != 0 {
         break;
       }
-      if (!many1) {
+      if !many1 {
         g1 = [head1];
         many1 = true;
       }
       g1 = g1.append(l1);
     }
-    while (true) {
+    while true {
       in2 = next_line(in2, o, run.unpairable, w);
-      if (in2.msg.len() > 0) {
+      if in2.msg.len() > 0 {
         let grp2: (In, Run, io_buffered.BufWriter) = report(in2, o, run, w);
         in2 = grp2.0;
         run = grp2.1;
@@ -1032,30 +1032,30 @@ pub function main(): i32 {
       }
       have2 = in2.have;
       l2 = in2.line;
-      if (!have2 || keycmp(l2, head2, o.ignore_case) != 0) {
+      if !have2 || keycmp(l2, head2, o.ignore_case) != 0 {
         break;
       }
-      if (!many2) {
+      if !many2 {
         g2 = [head2];
         many2 = true;
       }
       g2 = g2.append(l2);
     }
-    if (o.pairs) {
-      if (!many1 && !many2) {
+    if o.pairs {
+      if !many1 && !many2 {
         push_join(w.handle(), head1, head2, false, o, ac1, ac2);
         w = gnu.settle(w);
       } else {
-        if (!many1) {
+        if !many1 {
           g1 = [head1];
         }
-        if (!many2) {
+        if !many2 {
           g2 = [head2];
         }
         let i = 0;
-        while (i < g1.len()) {
+        while i < g1.len() {
           let j = 0;
-          while (j < g2.len()) {
+          while j < g2.len() {
             push_join(w.handle(), g1[i], g2[j], false, o, ac1, ac2);
             w = gnu.settle(w);
             j += 1;
@@ -1066,13 +1066,13 @@ pub function main(): i32 {
     }
   }
 
-  while (have1) {
-    if (o.unpair1) {
+  while have1 {
+    if o.unpair1 {
       push_join(w.handle(), l1, blank, false, o, ac1, ac2);
       w = gnu.settle(w);
     }
     in1 = next_line(in1, o, run.unpairable, w);
-    if (in1.msg.len() > 0) {
+    if in1.msg.len() > 0 {
       let tail1: (In, Run, io_buffered.BufWriter) = report(in1, o, run, w);
       in1 = tail1.0;
       run = tail1.1;
@@ -1081,13 +1081,13 @@ pub function main(): i32 {
     have1 = in1.have;
     l1 = in1.line;
   }
-  while (have2) {
-    if (o.unpair2) {
+  while have2 {
+    if o.unpair2 {
       push_join(w.handle(), blank, l2, true, o, ac1, ac2);
       w = gnu.settle(w);
     }
     in2 = next_line(in2, o, run.unpairable, w);
-    if (in2.msg.len() > 0) {
+    if in2.msg.len() > 0 {
       let tail2: (In, Run, io_buffered.BufWriter) = report(in2, o, run, w);
       in2 = tail2.0;
       run = tail2.1;
@@ -1097,13 +1097,13 @@ pub function main(): i32 {
     l2 = in2.line;
   }
 
-  if (!in1.is_stdin) {
+  if !in1.is_stdin {
     in1.r.close();
   }
-  if (!in2.is_stdin) {
+  if !in2.is_stdin {
     in2.r.close();
   }
-  if (run.disorder) {
+  if run.disorder {
     w = gnu.error_out(w, "input is not in sorted order");
     gnu.finish(w);
     return 1;
@@ -1113,23 +1113,23 @@ pub function main(): i32 {
 }
 
 function set_tab(o: Opts, arg: string): Opts {
-  let delimiter = if (arg == "") { "\n" } else if (arg == "\\0") { "\x00" } else { arg };
+  let delimiter = if arg == "" { "\n" } else if arg == "\\0" { "\x00" } else { arg };
   let bytes = delimiter.bytes();
   let decode = bytes[0] >= 128u8 && bytes[0] <= 244u8 && locale.utf8();
-  if (bytes.len() > 1 && (!decode || bre.utf8_decode(bytes, 0).1 != bytes.len())) {
+  if bytes.len() > 1 && (!decode || bre.utf8_decode(bytes, 0).1 != bytes.len()) {
     gnu.error("multi-character tab " + diagnostic.quote(arg));
     exit(1);
   }
-  if (o.tab >= 0 && (o.delimiter.len() != bytes.len() || __mismatch_bytes(o.delimiter, 0, bytes, 0, bytes.len()) != bytes.len())) {
+  if o.tab >= 0 && (o.delimiter.len() != bytes.len() || __mismatch_bytes(o.delimiter, 0, bytes, 0, bytes.len()) != bytes.len()) {
     gnu.error("incompatible tabs");
     exit(1);
   }
-  return Opts { ...o, tab: bytes[0] as i32, delimiter: bytes, decode_tab: decode, output_sep: if (arg == "") { o.output_sep } else { delimiter } };
+  return Opts { ...o, tab: bytes[0] as i32, delimiter: bytes, decode_tab: decode, output_sep: if arg == "" { o.output_sep } else { delimiter } };
 }
 
 function glued(argv: string[], g: gnu.Getopt, value: string): bool {
   let i = g.index() - 1;
-  if (i < 0 || i >= argv.len()) {
+  if i < 0 || i >= argv.len() {
     return false;
   }
   return argv[i] == "-j" + value;
@@ -1137,10 +1137,10 @@ function glued(argv: string[], g: gnu.Getopt, value: string): bool {
 
 function open_input(path: string, which: i32): In {
   let name = path;
-  if (path == "-") {
+  if path == "-" {
     return In { r: stdin(), is_stdin: true, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] };
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(f) => {
       return In { r: f, is_stdin: false, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] };
     },

@@ -14,7 +14,7 @@ function virtual_tile(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(1000, 10000, pixels.RGBA8, color.rgba(11, 22, 33, 17), limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.bilinear(graph, 500, 20000, limits)) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
+  graph = match pipeline.bilinear(graph, 500, 20000, limits) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
   let region = regions.Region { x: 488, y: 19995, width: 12, height: 5 };
   let Ok(plan) = regions.plan(graph, region, limits) else {
     return test.fail("plan");
@@ -34,7 +34,7 @@ function source_image(format: pixels.Format): Result[pixels.Image, pixels.ImageE
   let image = pixels.create(3, 3, pixels.channels(format) * 3 + 2, format, pixels.default_limits())?;
   for y in 0..3 {
     for x in 0..3 {
-      let alpha = if (pixels.channels(format) == 4) { (x * 80 + y * 10) as u8 } else { 255 };
+      let alpha = if pixels.channels(format) == 4 { (x * 80 + y * 10) as u8 } else { 255 };
       image = pixels.write_pixel(image, x, y, color.rgba((x * 70) as u8, (y * 60) as u8, ((x + y) * 30) as u8, alpha))?;
     }
   }
@@ -49,14 +49,14 @@ function agrees(format: pixels.Format): bool {
   let Ok(graph) = pipeline.from_image(source, limits) else {
     return false;
   };
-  graph = match (pipeline.bilinear(graph, 5, 7, limits)) { Ok(v) => v, Err(_) => { return false; } };
-  graph = match (pipeline.nearest(graph, 7, 5, limits)) { Ok(v) => v, Err(_) => { return false; } };
-  graph = match (pipeline.bilinear(graph, 6, 9, limits)) { Ok(v) => v, Err(_) => { return false; } };
+  graph = match pipeline.bilinear(graph, 5, 7, limits) { Ok(v) => v, Err(_) => { return false; } };
+  graph = match pipeline.nearest(graph, 7, 5, limits) { Ok(v) => v, Err(_) => { return false; } };
+  graph = match pipeline.bilinear(graph, 6, 9, limits) { Ok(v) => v, Err(_) => { return false; } };
   let Ok(eager) = resize.resize(source, 5, 7, resize.Bilinear, pixels.default_limits()) else {
     return false;
   };
-  eager = match (resize.resize(eager, 7, 5, resize.Nearest, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
-  eager = match (resize.resize(eager, 6, 9, resize.Bilinear, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
+  eager = match resize.resize(eager, 7, 5, resize.Nearest, pixels.default_limits()) { Ok(v) => v, Err(_) => { return false; } };
+  eager = match resize.resize(eager, 6, 9, resize.Bilinear, pixels.default_limits()) { Ok(v) => v, Err(_) => { return false; } };
   let Ok(tile) = regions.render_tile(graph, regions.Region { x: 1, y: 2, width: 4, height: 5 }, limits, never_cancel) else {
     return false;
   };
@@ -68,7 +68,7 @@ function agrees(format: pixels.Format): bool {
       let Ok(b) = pixels.read_pixel(eager, x + 1, y + 2) else {
         return false;
       };
-      if (a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a) {
+      if a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a {
         return false;
       }
     }
@@ -92,19 +92,19 @@ function dependencies(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(4, 4, pixels.RGBA8, color.rgb(1, 2, 3), limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.nearest(graph, 2, 2, limits)) { Ok(v) => v, Err(_) => { return test.fail("nearest"); } };
-  graph = match (pipeline.bilinear(graph, 3, 3, limits)) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
-  let source = match (regions.dependency_rows(graph, 0, 0, limits)) { Ok(None()) => true, _ => false };
-  let nearest = match (regions.dependency_rows(graph, 1, 1, limits)) { Ok(Some(v)) => v.node == 0 && v.first == 3 && v.last == 3, _ => false };
-  let middle = match (regions.dependency_rows(graph, 2, 1, limits)) { Ok(Some(v)) => v.node == 1 && v.first == 0 && v.last == 1, _ => false };
-  let edge = match (regions.dependency_rows(graph, 2, 2, limits)) { Ok(Some(v)) => v.first == 1 && v.last == 1, _ => false };
-  let at = match (regions.dependency_rows(graph, 3, 0, limits)) { Err(e) => e == pipeline.PipelineError.Bounds, Ok(_) => false };
-  let row = match (regions.dependency_rows(graph, 2, 3, limits)) { Err(e) => e == pipeline.PipelineError.Bounds, Ok(_) => false };
+  graph = match pipeline.nearest(graph, 2, 2, limits) { Ok(v) => v, Err(_) => { return test.fail("nearest"); } };
+  graph = match pipeline.bilinear(graph, 3, 3, limits) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
+  let source = match regions.dependency_rows(graph, 0, 0, limits) { Ok(None()) => true, _ => false };
+  let nearest = match regions.dependency_rows(graph, 1, 1, limits) { Ok(Some(v)) => v.node == 0 && v.first == 3 && v.last == 3, _ => false };
+  let middle = match regions.dependency_rows(graph, 2, 1, limits) { Ok(Some(v)) => v.node == 1 && v.first == 0 && v.last == 1, _ => false };
+  let edge = match regions.dependency_rows(graph, 2, 2, limits) { Ok(Some(v)) => v.first == 1 && v.last == 1, _ => false };
+  let at = match regions.dependency_rows(graph, 3, 0, limits) { Err(e) => e == pipeline.PipelineError.Bounds, Ok(_) => false };
+  let row = match regions.dependency_rows(graph, 2, 3, limits) { Err(e) => e == pipeline.PipelineError.Bounds, Ok(_) => false };
   return test.assert_true(source && nearest && middle && edge && at && row);
 }
 
 function rejected(graph: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
-  return match (regions.render_tile(graph, region, limits, never_cancel)) { Err(e) => e == error, Ok(_) => false };
+  return match regions.render_tile(graph, region, limits, never_cancel) { Err(e) => e == error, Ok(_) => false };
 }
 
 function budgets(): test.TestOutcome {
@@ -113,8 +113,8 @@ function budgets(): test.TestOutcome {
   };
   let region = regions.Region { x: 0, y: 0, width: 2, height: 2 };
   let limits = pipeline.Limits { ...pipeline.default_limits(), max_scratch_bytes: 128, max_samples: 50 };
-  let plan = match (regions.plan(graph, region, limits)) { Ok(v) => v.scratch_bytes == 128 && v.samples == 50, Err(_) => false };
-  let tile = match (regions.render_tile(graph, region, limits, never_cancel)) { Ok(v) => v.data.len() == 16, Err(_) => false };
+  let plan = match regions.plan(graph, region, limits) { Ok(v) => v.scratch_bytes == 128 && v.samples == 50, Err(_) => false };
+  let tile = match regions.render_tile(graph, region, limits, never_cancel) { Ok(v) => v.data.len() == 16, Err(_) => false };
   return test.assert_true(plan && tile
     && rejected(graph, region, pipeline.Limits { ...limits, max_scratch_bytes: 127 }, pipeline.Budget)
     && rejected(graph, region, pipeline.Limits { ...limits, max_samples: 49 }, pipeline.Budget)
@@ -145,7 +145,7 @@ function cancellation(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(256, 2, pixels.RGBA8, color.rgb(1, 2, 3), limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.bilinear(graph, 128, 1, limits)) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
+  graph = match pipeline.bilinear(graph, 128, 1, limits) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
   let region = regions.Region { x: 0, y: 0, width: 128, height: 1 };
   let good = true;
   for stop in [3, 10, 16, 18] {
@@ -154,10 +154,10 @@ function cancellation(): test.TestOutcome {
       calls.set(calls.get() + 1);
       return calls.get() >= stop;
     };
-    let during = match (regions.render_tile(graph, region, limits, cancelled)) { Err(pipeline.Cancelled) => true, _ => false };
+    let during = match regions.render_tile(graph, region, limits, cancelled) { Err(pipeline.Cancelled) => true, _ => false };
     good = good && during && calls.get() == stop;
   }
-  let after = match (regions.render_tile(graph, region, limits, never_cancel)) { Ok(v) => v.data.len() == 512, Err(_) => false };
+  let after = match regions.render_tile(graph, region, limits, never_cancel) { Ok(v) => v.data.len() == 512, Err(_) => false };
   return test.assert_true(good && after);
 }
 
@@ -183,7 +183,7 @@ function span_boundaries(): test.TestOutcome {
       };
       for y in 0..2 {
         for i in 0..width * channels {
-          if (tile.data[y * tile.layout.stride + i] != data[(y + 1) * image.layout.stride + 2 * channels + i]) {
+          if tile.data[y * tile.layout.stride + i] != data[(y + 1) * image.layout.stride + 2 * channels + i] {
             return test.fail("crop bytes");
           }
         }
@@ -201,7 +201,7 @@ function isolation(): test.TestOutcome {
   let Ok(graph) = pipeline.from_image(source, limits) else {
     return test.fail("graph");
   };
-  graph = match (pipeline.nearest(graph, 6, 6, limits)) { Ok(v) => v, Err(_) => { return test.fail("nearest"); } };
+  graph = match pipeline.nearest(graph, 6, 6, limits) { Ok(v) => v, Err(_) => { return test.fail("nearest"); } };
   let region = regions.Region { x: 0, y: 0, width: 2, height: 2 };
   let Ok(tile) = regions.render_tile(graph, region, limits, never_cancel) else {
     return test.fail("tile");
@@ -233,12 +233,12 @@ function large_plans(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(1, 2147483647, pixels.RGBA8, color.rgb(1, 2, 3), limits) else {
     return test.fail("large source");
   };
-  let overflow = match (regions.plan(graph, regions.Region { x: 0, y: 0, width: 1, height: 2147483647 }, limits)) { Err(e) => e == pipeline.Pixel(pixels.Overflow), Ok(_) => false };
-  graph = match (pipeline.solid(1, 1000000, pixels.RGBA8, color.rgb(1, 2, 3), limits)) { Ok(v) => v, Err(_) => { return test.fail("work source"); } };
+  let overflow = match regions.plan(graph, regions.Region { x: 0, y: 0, width: 1, height: 2147483647 }, limits) { Err(e) => e == pipeline.Pixel(pixels.Overflow), Ok(_) => false };
+  graph = match pipeline.solid(1, 1000000, pixels.RGBA8, color.rgb(1, 2, 3), limits) { Ok(v) => v, Err(_) => { return test.fail("work source"); } };
   for _ in 1..31 {
-    graph = match (pipeline.bilinear(graph, 1, 1000000, limits)) { Ok(v) => v, Err(_) => { return test.fail("deep graph"); } };
+    graph = match pipeline.bilinear(graph, 1, 1000000, limits) { Ok(v) => v, Err(_) => { return test.fail("deep graph"); } };
   }
-  let work = match (regions.plan(graph, regions.Region { x: 0, y: 0, width: 1, height: 1000000 }, limits)) { Err(e) => e == pipeline.Budget, Ok(_) => false };
+  let work = match regions.plan(graph, regions.Region { x: 0, y: 0, width: 1, height: 1000000 }, limits) { Err(e) => e == pipeline.Budget, Ok(_) => false };
   return test.assert_true(overflow && work);
 }
 

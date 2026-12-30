@@ -36,7 +36,7 @@ pub function enabled(d: ui.DirectDiscovery): bool {
 
 // The state of the search after a request to discover peers.
 pub function discovery(started: bool): ui.DirectDiscovery {
-  return if (started) { ui.Searching } else { ui.RequestFailed };
+  return if started { ui.Searching } else { ui.RequestFailed };
 }
 
 // True when the app asks again for peers because the last request failed.
@@ -51,9 +51,9 @@ pub function retries(d: ui.DirectDiscovery): bool {
 // a.b.c.d. The beacons go there as well, so that the two phones find each
 // other on the group.
 pub function subnet_broadcast(owner: string): Option[net.IpAddr] {
-  match (net.ip_parse(owner)) {
+  match net.ip_parse(owner) {
     Ok(net.V4(b)) => {
-      if (b.len() == 4) {
+      if b.len() == 4 {
         return Some(net.V4([b[0], b[1], b[2], 255u8]));
       }
       return None;
@@ -76,21 +76,21 @@ pub function same_owner(previous: Option[net.IpAddr], current: Option[net.IpAddr
 
 // The membership of the phone in the formed group `g`: the owner leads.
 pub function membership(g: p2p.Group): Membership {
-  let role = if (g.owner) { lan.ROLE_LEAD } else { lan.ROLE_FOLLOW };
+  let role = if g.owner { lan.ROLE_LEAD } else { lan.ROLE_FOLLOW };
   return Membership { role: role, owner: net.ip_parse(g.owner_address).ok(), broadcast: subnet_broadcast(g.owner_address) };
 }
 
 // The change that the group `g` makes to a phone with `role` in the group of
 // `owner`, which has a listening socket when `listening`.
 pub function change(role: i32, owner: Option[net.IpAddr], listening: bool, g: p2p.Group): Change {
-  if (!g.formed) {
+  if !g.formed {
     return Left;
   }
   let m = membership(g);
-  if (role != m.role || !same_owner(owner, m.owner)) {
+  if role != m.role || !same_owner(owner, m.owner) {
     return Joined(m);
   }
-  if (g.owner && !listening) {
+  if g.owner && !listening {
     return Relisten;
   }
   return Same;
@@ -106,7 +106,7 @@ pub function has_group(role: i32, streaming: bool, listening: bool): bool {
 // comes. A list that fits on one page, or that ends before the page,
 // shows from the first peer.
 pub function kept_start(start: i32, count: i32): i32 {
-  if (count <= screen.PEER_ROWS || start >= count) {
+  if count <= screen.PEER_ROWS || start >= count {
     return 0;
   }
   return start;
@@ -130,7 +130,7 @@ pub function page(peers: p2p.Peer[], start: i32): p2p.Peer[] {
 // The peer `k` that an invitation goes to, or None when the list does not
 // have it.
 pub function invitee(peers: p2p.Peer[], k: i32): Option[p2p.Peer] {
-  if (k < 0 || k >= peers.len()) {
+  if k < 0 || k >= peers.len() {
     return None;
   }
   return Some(peers[k]);

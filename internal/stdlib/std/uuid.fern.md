@@ -83,7 +83,7 @@ pub function (e: ParseError) message(): string {
 
 pub function (e: ParseError) to_string(): string {
   let reason = "expected 36 bytes";
-  match (e.kind) {
+  match e.kind {
     ParseErrorKind.InvalidLength => {},
     ParseErrorKind.InvalidSeparator => {
       reason = "expected a hyphen";
@@ -123,7 +123,7 @@ pub function v7(): string {
   let r = random_bytes(10);
   let b: u8[] = [];
   let shift = 40;
-  while (shift >= 0) {
+  while shift >= 0 {
     b = b.append((ms >> shift & 255) as u8);
     shift -= 8;
   }
@@ -131,7 +131,7 @@ pub function v7(): string {
   b = b.append(r[1]);
   b = b.append(r[2] & 63 | 128);
   let i = 3;
-  while (i < 10) {
+  while i < 10 {
     b = b.append(r[i]);
     i += 1;
   }
@@ -155,7 +155,7 @@ pub function is_nil(s: string): bool {
 }
 
 pub function is_valid(s: string): bool {
-  match (__problem(s)) {
+  match __problem(s) {
     None => {
       return true;
     },
@@ -171,16 +171,16 @@ pub function is_valid(s: string): bool {
 ```fern
 <<8 function __problem(s: string): Option[ParseError]>>=
 function __problem(s: string): Option[ParseError] {
-  if (s.len() != 36) {
-    let offset: i32 = if (s.len() < 36) { s.len() } else { 36 };
+  if s.len() != 36 {
+    let offset: i32 = if s.len() < 36 { s.len() } else { 36 };
     return Some(ParseError { offset: offset, kind: ParseErrorKind.InvalidLength });
   }
   for i in 0..36 {
-    if (i == 8 || i == 13 || i == 18 || i == 23) {
-      if (s[i] != 45) {
+    if i == 8 || i == 13 || i == 18 || i == 23 {
+      if s[i] != 45 {
         return Some(ParseError { offset: i, kind: ParseErrorKind.InvalidSeparator });
       }
-    } else if (!s[i].is_ascii_hex_digit()) {
+    } else if !s[i].is_ascii_hex_digit() {
       return Some(ParseError { offset: i, kind: ParseErrorKind.InvalidByte(s[i]) });
     }
   }
@@ -199,10 +199,10 @@ pub function version(s: string): Result[i32, ParseError] {
     return Err(problem);
   }
   let byte = s[14] as i32;
-  if (byte <= 57) {
+  if byte <= 57 {
     return Ok(byte - 48);
   }
-  if (byte <= 70) {
+  if byte <= 70 {
     return Ok(byte - 55);
   }
   return Ok(byte - 87);

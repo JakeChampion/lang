@@ -34,9 +34,9 @@ function app_main(ctx: usize): usize {
 }
 
 function step(ctx: usize, s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.Resume => {
-      if (!s.done) {
+      if !s.done {
         report("dns.google");
         report("192.0.2.7");
         tls_check("dns.google");
@@ -51,7 +51,7 @@ function step(ctx: usize, s: App, e: android.Event): App {
 }
 
 function report(name: string): () {
-  match (dns.resolve(name)) {
+  match dns.resolve(name) {
     Ok(addrs) => {
       let parts: string[] = [];
       for a in addrs {
@@ -66,7 +66,7 @@ function report(name: string): () {
 }
 
 function tls_check(host: string): () {
-  if (!override_check()) {
+  if !override_check() {
     log.warn("dnstest: environment failed: SSL_CERT_FILE override was not visible");
     return;
   }
@@ -75,7 +75,7 @@ function tls_check(host: string): () {
     log.warn("dnstest: no system roots");
     return;
   };
-  match (client.connect(host, 443, client.config(host, roots), time.duration_seconds(10 as i64))) {
+  match client.connect(host, 443, client.config(host, roots), time.duration_seconds(10 as i64)) {
     Ok(c) => {
       let closed = c.close();
       log.warn("dnstest: tls to " + host + " verified with " + roots.certs.len().to_string() + " system roots");
@@ -91,12 +91,12 @@ function override_check(): bool {
   let empty = jni.cstr("");
   let set = c_setenv(name, empty, 1);
   jni.free_buffer(empty);
-  if (set != 0) {
+  if set != 0 {
     jni.free_buffer(name);
     return false;
   }
   let overridden = false;
-  match (verify.system_roots()) {
+  match verify.system_roots() {
     None => {
       overridden = true;
     },

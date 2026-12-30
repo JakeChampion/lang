@@ -39,7 +39,7 @@ function grown(own each: u8[], w: i32): u8[] {
 // Gives the block `b` its own widths in `each`.
 function (own t: Table) split(b: i32): Table {
   let w = t.blocks[b];
-  if (w >= 3) {
+  if w >= 3 {
     return t;
   }
   let n = 3 + t.each.len() / 256;
@@ -52,11 +52,11 @@ function (own t: Table) painted(ranges: [i32], w: i32): Table {
   for r in 0..ranges.len() / 2 {
     let cp = ranges[r * 2];
     let hi = ranges[r * 2 + 1];
-    while (cp <= hi) {
+    while cp <= hi {
       let b = cp >> 8;
       let last = b << 8 | 0xff;
-      let end = if (hi < last) { hi } else { last };
-      if (cp == b << 8 && end == last) {
+      let end = if hi < last { hi } else { last };
+      if cp == b << 8 && end == last {
         t = Table { ...t, blocks: t.blocks.with(b, w) };
       } else {
         t = t.split(b);
@@ -92,11 +92,11 @@ pub function table(): Table {
 // The width of a code point: 0, 1 or 2. No character below U+0300 joins the
 // cell before it, and none is wide.
 pub function (t: Table) of(cp: i32): i32 {
-  if (cp < 0x300 || cp > 0x10ffff) {
+  if cp < 0x300 || cp > 0x10ffff {
     return 1;
   }
   let n = t.blocks[cp >> 8];
-  if (n < 3) {
+  if n < 3 {
     return n;
   }
   return t.each[n - 3 << 8 | cp & 0xff] as i32;

@@ -71,7 +71,7 @@ function busy(stage: i32): salvo.Game {
 // The boss of the stage `stage` in front of the ship.
 function boss(stage: i32, age: f64): salvo.Game {
   let e = salvo.Foe { ...foe(stages.boss(stage), 424.0, 100.0, false), age: age, hp: 90 };
-  return salvo.Game { ...busy(stage), cam: stages.LENGTH, fought: true, foes: [if (stage == 1) { salvo.Foe { ...e, x: 330.0, y: 90.0 } } else { e }], items: [], shots: [], bursts: [] };
+  return salvo.Game { ...busy(stage), cam: stages.LENGTH, fought: true, foes: [if stage == 1 { salvo.Foe { ...e, x: 330.0, y: 90.0 } } else { e }], items: [], shots: [], bursts: [] };
 }
 
 function test_layout(): test.TestOutcome {
@@ -79,7 +79,7 @@ function test_layout(): test.TestOutcome {
   let got = "";
   for size in [[2400, 1080], [1920, 1080], [1280, 720], [3120, 1440], [320, 480]] {
     let l = ui.layout(size[0], size[1]);
-    if (l.x0 < 0 || l.y0 < 0 || l.x0 + l.w * l.scale > size[0] || l.y0 + ui.HIGH * l.scale > size[1]) {
+    if l.x0 < 0 || l.y0 < 0 || l.x0 + l.w * l.scale > size[0] || l.y0 + ui.HIGH * l.scale > size[1] {
       got += "out ";
     }
     got += l.scale.to_string() + ":" + l.w.to_string() + " ";
@@ -95,7 +95,7 @@ function test_buttons(): test.TestOutcome {
     let a = ui.beam_button(size[0], size[1]);
     let b = ui.pod_button(size[0], size[1]);
     let gap = a.x - b.x;
-    if (a.x + a.r > size[0] || a.y + a.r > size[1] || b.x - b.r < size[0] / 2 || gap < a.r + b.r || !ui.on_button(a, a.x as f32, a.y as f32) || ui.on_button(b, a.x as f32, a.y as f32) || ui.on_button(a, b.x as f32, b.y as f32)) {
+    if a.x + a.r > size[0] || a.y + a.r > size[1] || b.x - b.r < size[0] / 2 || gap < a.r + b.r || !ui.on_button(a, a.x as f32, a.y as f32) || ui.on_button(b, a.x as f32, a.y as f32) || ui.on_button(a, b.x as f32, b.y as f32) {
       bad += " " + size[0].to_string();
     }
   }
@@ -108,7 +108,7 @@ function test_pictures(): test.TestOutcome {
   let bad = "";
   for rows in [art.SHIP, art.DART, art.GUNSHIP, art.CARRIER, art.TURRET, art.WALKER, art.WALKER_STEP, art.HATCH] {
     for row in rows {
-      if (row.trim_start().len() == 0 || (row.len() - rows[rows.len() - 1].len()).abs() > 3) {
+      if row.trim_start().len() == 0 || (row.len() - rows[rows.len() - 1].len()).abs() > 3 {
         bad += " " + row;
       }
     }
@@ -140,7 +140,7 @@ function test_bosses(): test.TestOutcome {
   // The line at the top shows the strength of a boss.
   let got = "";
   for stage in 0..stages.COUNT {
-    let c = colours_at("boss-" + stage.to_string(), W, H, view(arcade.PLAYING, boss(stage, if (stage == 2) { 12.3 } else { 6.5 })), [at(184, 6)]);
+    let c = colours_at("boss-" + stage.to_string(), W, H, view(arcade.PLAYING, boss(stage, if stage == 2 { 12.3 } else { 6.5 })), [at(184, 6)]);
     got += same(c[0], art.ember()[2]) + " ";
   }
   return test.assert_eq(got, "true true true true true ");

@@ -13,9 +13,9 @@ pub function stdin_input(): Input {
 pub struct Frame { inp: Input, body: string, done: bool, err: string }
 
 function fill(inp: Input, eof: string): Result[Input, string] {
-  match (inp.r.read_chunk_bytes(65536)) {
+  match inp.r.read_chunk_bytes(65536) {
     Ok(chunk) => {
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         return Err(eof);
       }
       unsafe {
@@ -30,9 +30,9 @@ function fill(inp: Input, eof: string): Result[Input, string] {
 
 pub function read_frame(inp: Input): Frame {
   let at = util.index_of_sub(inp.pending, "\r\n\r\n");
-  while (at < 0) {
-    let eof = if (inp.pending.len() == 0) { "" } else { "input ended inside a message header" };
-    match (fill(inp, eof)) {
+  while at < 0 {
+    let eof = if inp.pending.len() == 0 { "" } else { "input ended inside a message header" };
+    match fill(inp, eof) {
       Ok(more) => {
         inp = more;
       },
@@ -43,12 +43,12 @@ pub function read_frame(inp: Input): Frame {
     at = util.index_of_sub(inp.pending, "\r\n\r\n");
   }
   let n = content_length(slice_unchecked(inp.pending, 0, at).to_owned());
-  if (n < 0) {
+  if n < 0 {
     return Frame { inp: inp, body: "", done: true, err: "missing or malformed Content-Length header" };
   }
   let start = at + 4;
-  while (inp.pending.len() - start < n) {
-    match (fill(inp, "input ended inside a message")) {
+  while inp.pending.len() - start < n {
+    match fill(inp, "input ended inside a message") {
       Ok(more) => {
         inp = more;
       },
@@ -65,22 +65,22 @@ pub function read_frame(inp: Input): Frame {
 function content_length(headers: string): i32 {
   let n: i32 = -1;
   let rest = headers;
-  while (rest.len() > 0) {
+  while rest.len() > 0 {
     let end = util.index_of_sub(rest, "\r\n");
-    if (end < 0) {
+    if end < 0 {
       end = rest.len();
     }
     let line = slice_unchecked(rest, 0, end).to_owned();
     let colon = util.index_of_sub(line, ":");
-    if (colon > 0 && slice_unchecked(line, 0, colon).to_owned().trim().eq_ignore_ascii_case("Content-Length")) {
+    if colon > 0 && slice_unchecked(line, 0, colon).to_owned().trim().eq_ignore_ascii_case("Content-Length") {
       let v = slice_unchecked(line, colon + 1, line.len()).to_owned().trim();
-      if (util.is_all_digits(v)) {
+      if util.is_all_digits(v) {
         n = i32.from_text(v).unwrap_or(-1);
       } else {
         n = -1;
       }
     }
-    if (end + 2 >= rest.len()) {
+    if end + 2 >= rest.len() {
       return n;
     }
     rest = slice_unchecked(rest, end + 2, rest.len()).to_owned();
@@ -91,14 +91,14 @@ function content_length(headers: string): i32 {
 pub struct Message { method: string, id: string, params: json.JsonValue }
 
 pub function parse_message(body: string): Option[Message] {
-  match (json.parse(body)) {
+  match json.parse(body) {
     Ok(v) => {
       let method = get_string(v, "method");
-      if (method.len() == 0) {
+      if method.len() == 0 {
         return None;
       }
       let id = "";
-      match (json.get[json.JsonValue](v, "id")) {
+      match json.get[json.JsonValue](v, "id") {
         Some(iv) => {
           id = json.encode(iv);
         },
@@ -113,7 +113,7 @@ pub function parse_message(body: string): Option[Message] {
 }
 
 pub function get_value(v: json.JsonValue, key: string): json.JsonValue {
-  match (json.get[json.JsonValue](v, key)) {
+  match json.get[json.JsonValue](v, key) {
     Some(m) => {
       return m;
     },
@@ -124,7 +124,7 @@ pub function get_value(v: json.JsonValue, key: string): json.JsonValue {
 }
 
 pub function get_string(v: json.JsonValue, key: string): string {
-  match (json.get[string](v, key)) {
+  match json.get[string](v, key) {
     Some(s) => {
       return s;
     },
@@ -143,9 +143,9 @@ pub function position(params: json.JsonValue): (i32, i32) {
 }
 
 function position_in(p: json.JsonValue): (i32, i32) {
-  match (json.get[i32](p, "line")) {
+  match json.get[i32](p, "line") {
     Some(line) => {
-      match (json.get[i32](p, "character")) {
+      match json.get[i32](p, "character") {
         Some(ch) => {
           return (line, ch);
         },
@@ -161,16 +161,16 @@ pub function request_range(params: json.JsonValue): (i32, i32, i32, i32) {
   let r = get_value(params, "range");
   let (l0, c0) = position_in(get_value(r, "start"));
   let (l1, c1) = position_in(get_value(r, "end"));
-  if (l0 < 0 || l1 < 0) {
+  if l0 < 0 || l1 < 0 {
     return (-1, -1, -1, -1);
   }
   return (l0, c0, l1, c1);
 }
 
 pub function changed_text(params: json.JsonValue): Option[string] {
-  match (json.get_array(params, "contentChanges")) {
+  match json.get_array(params, "contentChanges") {
     Some(cs) => {
-      if (cs.len() == 0) {
+      if cs.len() == 0 {
         return None;
       }
       return json.get[string](cs[cs.len() - 1], "text");
@@ -223,7 +223,7 @@ pub function semantic_token_types(): string[] {
 pub enum TokenKind { FunctionToken, MethodToken, StructToken, EnumToken, EnumMemberToken, ParameterToken, VariableToken, PropertyToken, TypeToken, NamespaceToken }
 
 pub function token_number(k: TokenKind): i32 {
-  return match (k) {
+  return match k {
     FunctionToken => 0,
     MethodToken => 1,
     StructToken => 2,
@@ -244,7 +244,7 @@ pub function semantic_tokens(toks: SemanticToken[]): string {
   let line = 0;
   let start = 0;
   for t in sorted_tokens(toks) {
-    if (t.line != line) {
+    if t.line != line {
       start = 0;
     }
     out = out.append(util.i32_to_string(t.line - line) + "," + util.i32_to_string(t.start - start) + "," + util.i32_to_string(t.len) + "," + util.i32_to_string(token_number(t.kind)) + ",0");
@@ -258,7 +258,7 @@ function sorted_tokens(toks: SemanticToken[]): SemanticToken[] {
   for i in 1..toks.len() {
     let prev = toks[i - 1];
     let cur = toks[i];
-    if (prev.line > cur.line || prev.line == cur.line && prev.start > cur.start) {
+    if prev.line > cur.line || prev.line == cur.line && prev.start > cur.start {
       return merge_sort_tokens(toks);
     }
   }
@@ -266,7 +266,7 @@ function sorted_tokens(toks: SemanticToken[]): SemanticToken[] {
 }
 
 function merge_sort_tokens(toks: SemanticToken[]): SemanticToken[] {
-  if (toks.len() <= 1) {
+  if toks.len() <= 1 {
     return toks;
   }
   let half = toks.len() / 2;
@@ -275,8 +275,8 @@ function merge_sort_tokens(toks: SemanticToken[]): SemanticToken[] {
   let out: SemanticToken[] = [];
   let i = 0;
   let j = 0;
-  while (i < a.len() || j < b.len()) {
-    if (j >= b.len() || i < a.len() && (a[i].line < b[j].line || a[i].line == b[j].line && a[i].start <= b[j].start)) {
+  while i < a.len() || j < b.len() {
+    if j >= b.len() || i < a.len() && (a[i].line < b[j].line || a[i].line == b[j].line && a[i].start <= b[j].start) {
       out = out.append(a[i]);
       i += 1;
     } else {
@@ -303,7 +303,7 @@ pub function completion_list(items: string[]): string {
 pub enum CompletionKind { MethodItem, FunctionItem, FieldItem, VariableItem, EnumItem, KeywordItem, EnumMemberItem, ConstantItem, StructItem }
 
 function completion_number(k: CompletionKind): i32 {
-  return match (k) {
+  return match k {
     MethodItem => 2,
     FunctionItem => 3,
     FieldItem => 5,
@@ -318,7 +318,7 @@ function completion_number(k: CompletionKind): i32 {
 
 pub function completion_item(label: string, kind: CompletionKind, detail: string): string {
   let out = "{\"label\":" + quote(label) + ",\"kind\":" + util.i32_to_string(completion_number(kind));
-  if (detail.len() > 0) {
+  if detail.len() > 0 {
     out = out + ",\"detail\":" + quote(detail);
   }
   return out + "}";
@@ -330,7 +330,7 @@ pub function signature_help(label: string, starts: i32[], ends: i32[], active: i
     params = params.append("{\"label\":[" + util.i32_to_string(utf16_units(label, starts[i])) + "," + util.i32_to_string(utf16_units(label, ends[i])) + "]}");
   }
   let sig = "{\"label\":" + quote(label);
-  if (params.len() > 0) {
+  if params.len() > 0 {
     sig = sig + ",\"parameters\":" + json_array(params);
   }
   return "{\"signatures\":[" + sig + "}],\"activeSignature\":0,\"activeParameter\":" + util.i32_to_string(active) + "}";
@@ -340,7 +340,7 @@ pub function signature_help(label: string, starts: i32[], ends: i32[], active: i
 pub enum SymbolKind { MethodSymbol, FieldSymbol, EnumSymbol, FunctionSymbol, ConstantSymbol, EnumMemberSymbol, StructSymbol }
 
 function symbol_number(k: SymbolKind): i32 {
-  return match (k) {
+  return match k {
     MethodSymbol => 6,
     FieldSymbol => 8,
     EnumSymbol => 10,
@@ -353,11 +353,11 @@ function symbol_number(k: SymbolKind): i32 {
 
 pub function document_symbol(name: string, detail: string, kind: SymbolKind, range: string, selection: string, children: string[]): string {
   let out = "{\"name\":" + quote(name);
-  if (detail.len() > 0) {
+  if detail.len() > 0 {
     out = out + ",\"detail\":" + quote(detail);
   }
   out = out + ",\"kind\":" + util.i32_to_string(symbol_number(kind)) + ",\"range\":" + range + ",\"selectionRange\":" + selection;
-  if (children.len() > 0) {
+  if children.len() > 0 {
     out = out + ",\"children\":" + json_array(children);
   }
   return out + "}";
@@ -369,7 +369,7 @@ pub function inlay_hint(line: i32, character: i32, label: string): string {
 
 pub function hover_result(code: string, doc: string, range: string): string {
   let value = "```fern\n" + code + "\n```";
-  if (doc.len() > 0) {
+  if doc.len() > 0 {
     value = value + "\n\n" + doc;
   }
   return "{\"contents\":{\"kind\":\"markdown\",\"value\":" + quote(value) + "},\"range\":" + range + "}";
@@ -384,7 +384,7 @@ pub function publish_diagnostics(uri: string, diagnostics: string): string {
 }
 
 pub function json_array(items: string[]): string {
-  return match (items.len()) {
+  return match items.len() {
     0 => "[]",
     1 => "[" + items[0] + "]",
     _ => "[" + items.join(",") + "]",
@@ -397,22 +397,22 @@ pub function diagnostic(src: Text, line: i32, col: i32, code: string, message: s
 
 pub function diagnostic_with_related(src: Text, line: i32, col: i32, code: string, message: string, warning: bool, data: string, related: string[]): string {
   let r = range_json(0, 0, 0, 0);
-  if (line > 0) {
+  if line > 0 {
     r = span_range(src, line, col, 1);
   }
   let severity = "1";
-  if (warning) {
+  if warning {
     severity = "2";
   }
   let out = "{\"range\":" + r + ",\"severity\":" + severity + ",\"source\":\"fern\"";
-  if (util.is_diagnostic_code(code)) {
+  if util.is_diagnostic_code(code) {
     out = out + ",\"code\":" + quote(code);
   }
   out = out + ",\"message\":" + quote(message);
-  if (data.len() > 0) {
+  if data.len() > 0 {
     out = out + ",\"data\":" + data;
   }
-  if (related.len() > 0) {
+  if related.len() > 0 {
     out = out + ",\"relatedInformation\":" + json_array(related);
   }
   return out + "}";
@@ -420,7 +420,7 @@ pub function diagnostic_with_related(src: Text, line: i32, col: i32, code: strin
 
 pub function related_information(uri: string, src: Text, r: util.Related): string {
   let length = r.length;
-  if (length <= 0) {
+  if length <= 0 {
     length = 1;
   }
   let range = span_range(src, util.pos_line(r.line), r.col, length);
@@ -434,14 +434,14 @@ pub function fix_data(range: string, new_text: string, title: string): string {
 pub function code_actions(params: json.JsonValue): string {
   let uri = document_uri(params);
   let out: string[] = [];
-  match (json.get_array(get_value(params, "context"), "diagnostics")) {
+  match json.get_array(get_value(params, "context"), "diagnostics") {
     Some(ds) => {
       for d in ds {
         let data = get_value(d, "data");
         let title = get_string(data, "title");
         let text = get_string(data, "newText");
         let range = get_value(data, "range");
-        if (title.len() > 0 && text.len() > 0 && !json.is_null(range)) {
+        if title.len() > 0 && text.len() > 0 && !json.is_null(range) {
           let edit = text_edit(json.encode(range), text);
           out = out.append("{\"title\":" + quote(title) + ",\"kind\":\"quickfix\",\"diagnostics\":[" + json.encode(d) + "],\"edit\":" + workspace_edit([uri], [[edit]]) + "}");
         }
@@ -457,7 +457,7 @@ pub function text_edit(range: string, text: string): string {
 }
 
 pub function include_declaration(params: json.JsonValue): bool {
-  match (json.get[bool](get_value(params, "context"), "includeDeclaration")) {
+  match json.get[bool](get_value(params, "context"), "includeDeclaration") {
     Some(b) => {
       return b;
     },
@@ -469,7 +469,7 @@ pub function include_declaration(params: json.JsonValue): bool {
 pub function workspace_edit(uris: string[], edits: string[][]): string {
   let out = "{\"changes\":{";
   for i in 0..uris.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ",";
     }
     out = out + quote(uris[i]) + ":" + json_array(edits[i]);
@@ -510,7 +510,7 @@ pub struct Text { src: string, starts: i32[] }
 pub function text_of(src: string): Text {
   let starts: i32[] = [0];
   for i in 0..src.len() {
-    if (src[i] == b'\n') {
+    if src[i] == b'\n' {
       starts = starts.append(i + 1);
     }
   }
@@ -518,26 +518,26 @@ pub function text_of(src: string): Text {
 }
 
 pub function line_text(t: Text, n: i32): string {
-  if (n < 1 || n > t.starts.len()) {
+  if n < 1 || n > t.starts.len() {
     return "";
   }
   let start = t.starts[n - 1];
   let end = t.src.len();
-  if (n < t.starts.len()) {
+  if n < t.starts.len() {
     end = t.starts[n] - 1;
   }
-  if (end > start && t.src[end - 1] == b'\r') {
+  if end > start && t.src[end - 1] == b'\r' {
     end -= 1;
   }
   return slice_unchecked(t.src, start, end).to_owned();
 }
 
 pub function utf16_col(line: string, col: i32): i32 {
-  if (col <= 1) {
+  if col <= 1 {
     return 0;
   }
   let b = col - 1;
-  if (b > line.len()) {
+  if b > line.len() {
     b = line.len();
   }
   return utf16_units(line, b);
@@ -546,19 +546,19 @@ pub function utf16_col(line: string, col: i32): i32 {
 pub function byte_col(line: string, units: i32): i32 {
   let u = 0;
   let i = 0;
-  while (i < line.len()) {
+  while i < line.len() {
     let b = line[i] as i32;
     let w = 1;
     let n = 1;
-    if (b >= 240) {
+    if b >= 240 {
       w = 2;
       n = 4;
-    } else if (b >= 224) {
+    } else if b >= 224 {
       n = 3;
-    } else if (b >= 192) {
+    } else if b >= 192 {
       n = 2;
     }
-    if (u + w > units) {
+    if u + w > units {
       return i + 1;
     }
     u += w;
@@ -571,10 +571,10 @@ function utf16_units(s: string, n: i32): i32 {
   let units = 0;
   for i in 0..n {
     let b = s[i] as i32;
-    if (b < 128 || b >= 192) {
+    if b < 128 || b >= 192 {
       units += 1;
     }
-    if (b >= 240) {
+    if b >= 240 {
       units += 1;
     }
   }
@@ -583,12 +583,12 @@ function utf16_units(s: string, n: i32): i32 {
 
 pub function uri_path(uri: string): string {
   let scheme = "file://";
-  if (uri.len() <= scheme.len() || !uri.starts_with(scheme)) {
+  if uri.len() <= scheme.len() || !uri.starts_with(scheme) {
     return "";
   }
   let rest = slice_unchecked(uri, scheme.len(), uri.len()).to_owned();
   let slash = util.index_of_sub(rest, "/");
-  if (slash < 0) {
+  if slash < 0 {
     return "";
   }
   return percent_decode(slice_unchecked(rest, slash, rest.len()).to_owned());
@@ -599,7 +599,7 @@ pub function file_uri(path: string): string {
   let out: u8[] = [];
   for i in 0..path.len() {
     let b = path[i] as i32;
-    if (uri_unreserved(b)) {
+    if uri_unreserved(b) {
       out = out.append(path[i]);
     } else {
       out = out.append(b'%').append(hex[b / 16]).append(hex[b % 16]);
@@ -617,18 +617,18 @@ function uri_unreserved(b: i32): bool {
 function percent_decode(s: string): string {
   let out: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
-    if (s[i] != b'%') {
+  while i < s.len() {
+    if s[i] != b'%' {
       out = out.append(s[i]);
       i += 1;
       continue;
     }
-    if (i + 2 >= s.len()) {
+    if i + 2 >= s.len() {
       return "";
     }
     let hi = util.hex_value(s[i + 1]);
     let lo = util.hex_value(s[i + 2]);
-    if (hi < 0 || lo < 0) {
+    if hi < 0 || lo < 0 {
       return "";
     }
     out = out.append((hi * 16 + lo) as u8);

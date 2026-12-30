@@ -27,11 +27,11 @@ pub struct Request { mime: string, sample_rate: i32, channels: i32, profile: i32
 pub struct CodecInfo { name: string, request: Request, implementation: shared.Implementation, vendor: bool, alias: bool, supported: bool }
 
 pub function valid(request: Request): bool {
-  if (!request.mime.starts_with("audio/") || request.mime.len() < 7 || request.mime.len() > 128 || request.sample_rate < 1 || request.sample_rate > 768000 || request.channels < 1 || request.channels > 8 || request.profile < 0) {
+  if !request.mime.starts_with("audio/") || request.mime.len() < 7 || request.mime.len() > 128 || request.sample_rate < 1 || request.sample_rate > 768000 || request.channels < 1 || request.channels > 8 || request.profile < 0 {
     return false;
   }
   for b in request.mime.as_bytes() {
-    if (b == 0u8) {
+    if b == 0u8 {
       return false;
     }
   }
@@ -42,14 +42,14 @@ pub function ordered(infos: [CodecInfo], request: Request, policy: shared.Policy
   let out: CodecInfo[] = [];
   for rank in 0..3 {
     for info in infos {
-      if (info.supported && !info.alias && info.name.len() > 0 && info.request == request && shared.policy_rank(info.implementation, policy) == rank) {
+      if info.supported && !info.alias && info.name.len() > 0 && info.request == request && shared.policy_rank(info.implementation, policy) == rank {
         let duplicate = false;
         for previous in out {
-          if (previous.name == info.name) {
+          if previous.name == info.name {
             duplicate = true;
           }
         }
-        if (!duplicate) {
+        if !duplicate {
           out = out.append(info);
         }
       }
@@ -60,17 +60,17 @@ pub function ordered(infos: [CodecInfo], request: Request, policy: shared.Policy
 
 function request_format(env: jni.Env, c: bindings.Classes, request: Request): Result[bindings.MediaFormat, frame.VideoError] {
   let format = shared.platform(c.media_format.create_audio_format(env, request.mime, request.sample_rate, request.channels))?;
-  if (format.is_null()) {
+  if format.is_null() {
     return Err(frame.Platform);
   }
-  shared.set_positive(env, c, format, if (request.mime == "audio/mp4a-latm") { "aac-profile" } else { "profile" }, request.profile)?;
+  shared.set_positive(env, c, format, if request.mime == "audio/mp4a-latm" { "aac-profile" } else { "profile" }, request.profile)?;
   return Ok(format);
 }
 
 function inspect(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, format: bindings.MediaFormat, request: Request, api_level: i32): Result[Option[CodecInfo], frame.VideoError] {
   shared.push(env)?;
   defer shared.pop(env);
-  if (shared.is_encoder(env, c, info)? || !shared.supports_type(env, c, info, request.mime)?) {
+  if shared.is_encoder(env, c, info)? || !shared.supports_type(env, c, info, request.mime)? {
     return Ok(None);
   }
   let caps = shared.codec_caps(env, c, info, request.mime)?;
@@ -82,14 +82,14 @@ function inspect(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInf
 }
 
 function validate_discovery(env: jni.Env, api_level: i32, request: Request, max_codecs: i32): Result[(), frame.VideoError] {
-  if (env.is_null() || api_level < 21 || !valid(request)) {
+  if env.is_null() || api_level < 21 || !valid(request) {
     return Err(frame.Header);
   }
-  if (max_codecs < 0 || max_codecs > 4096) {
+  if max_codecs < 0 || max_codecs > 4096 {
     return Err(frame.Limit);
   }
   let pending = jni.exception_occurred(env);
-  if (!pending.is_null()) {
+  if !pending.is_null() {
     let _ = jni.delete_local_ref(env, pending);
     return Err(frame.Platform);
   }

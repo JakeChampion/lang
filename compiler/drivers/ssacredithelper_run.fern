@@ -9,19 +9,19 @@ import "../ssacredithelper" as proof;
 import "./ssacreditsparse" as sparse;
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function lift(r: irtables.LowerResult): ssa.SFunc {
   require(r.ok, 1);
-  let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false)) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
+  let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
   return lifted.func;
 }
 
 function expect(p: proof.Proof, ok: bool, name: string, id: i32): () {
-  if (p.ok != ok || p.function_name != name || p.message == "") {
+  if p.ok != ok || p.function_name != name || p.message == "" {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
@@ -31,7 +31,7 @@ function rename_call(r: irtables.LowerResult, from: string, to: string): irtable
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in r.ops {
-    if (op.kind_tag == ir.kind_id("call_direct") && op.str == from) {
+    if op.kind_tag == ir.kind_id("call_direct") && op.str == from {
       ops = ops.append(ir.op_call_direct(to, op.i32_imm));
       hits += 1;
     } else {
@@ -46,7 +46,7 @@ function duplicate_call(r: irtables.LowerResult, name: string): irtables.LowerRe
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in r.ops {
-    if (op.kind_tag == ir.kind_id("call_direct") && op.str == name) {
+    if op.kind_tag == ir.kind_id("call_direct") && op.str == name {
       ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct(name, 1)).append(ir.op_drop());
       hits += 1;
     }
@@ -63,10 +63,10 @@ function target_checks(target: string): () {
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
   for body in driven.sub.extra {
-    if (body.name == "__sem_drop_Parent") {
+    if body.name == "__sem_drop_Parent" {
       drops = drops.append(body);
     }
-    if (body.name == "__sem_release_Parent") {
+    if body.name == "__sem_release_Parent" {
       releases = releases.append(body);
     }
   }
@@ -83,7 +83,7 @@ function target_checks(target: string): () {
   let wrong_slot: ir.Op[] = [];
   let fields = 0;
   for op in drop.ops {
-    if (op.kind_tag == ir.kind_id("struct_get")) {
+    if op.kind_tag == ir.kind_id("struct_get") {
       wrong_slot = wrong_slot.append(ir.Op { ...op, i32_imm: 1 });
       fields += 1;
     } else {
@@ -98,7 +98,7 @@ function target_checks(target: string): () {
   expect(proof.release_body(lift(rename_call(release, "__fern_rc_is_unique", "__fern_rc_inc")), d, layout), false, r.name, 18);
   let reversed: ssa.SBlock[] = [];
   for b in r.blocks {
-    if (b.id == r.entry) {
+    if b.id == r.entry {
       reversed = reversed.append(ssa.SBlock { ...b, term: ssa.STerm { ...b.term, t: b.term.f, f: b.term.t } });
     } else {
       reversed = reversed.append(b);
@@ -112,7 +112,7 @@ function target_checks(target: string): () {
   expect(proof.release_body(ssa.form(renamed).f, ssa.form(ssa.SFunc { ...d, name: "audited_child_drop" }).f, layout), true, r.name, 82);
   let reordered: ssa.SBlock[] = [];
   let i = r.blocks.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     reordered = reordered.append(r.blocks[i]);
   }
@@ -121,7 +121,7 @@ function target_checks(target: string): () {
   for b in r.blocks {
     let ops: ssa.SInst[] = [];
     for op in b.insts {
-      if (op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec") {
+      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec" {
         ops = ops.append(ssa.SInst { ...op, args: [op.result] });
       } else {
         ops = ops.append(op);
@@ -149,10 +149,10 @@ function many_checks(target: string): () {
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
   for body in driven.sub.extra {
-    if (body.name == "__sem_drop_Parent") {
+    if body.name == "__sem_drop_Parent" {
       drops = drops.append(body);
     }
-    if (body.name == "__sem_release_Parent") {
+    if body.name == "__sem_release_Parent" {
       releases = releases.append(body);
     }
   }
@@ -183,25 +183,25 @@ function many_checks(target: string): () {
     let calls = 0;
     let fields = 0;
     for op in drop.ops {
-      if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+      if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
         calls += 1;
-        if (calls == 2 && mutation == 0) {
+        if calls == 2 && mutation == 0 {
           changed = changed.append(ir.op_call_direct("__fern_rc_is_unique", 1));
         } else {
-          if (calls == 2 && mutation == 1) {
+          if calls == 2 && mutation == 1 {
             changed = changed.append(ir.op_load_local(1)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop());
           }
           changed = changed.append(op);
         }
       } else {
-        if (op.kind_tag == ir.kind_id("struct_get")) {
+        if op.kind_tag == ir.kind_id("struct_get") {
           fields += 1;
-          if (fields == 2 && mutation >= 2) {
+          if fields == 2 && mutation >= 2 {
             let field = 0;
-            if (mutation == 3) {
+            if mutation == 3 {
               field = 1;
             }
-            if (mutation == 4) {
+            if mutation == 4 {
               field = 3;
             }
             changed = changed.append(ir.Op { ...op, i32_imm: field });
@@ -215,10 +215,10 @@ function many_checks(target: string): () {
     }
     require(calls == 2 && fields == 2, 39);
     let why = "child slot mismatch";
-    if (mutation == 0) {
+    if mutation == 0 {
       why = "child release mismatch";
     }
-    if (mutation == 1) {
+    if mutation == 1 {
       why = "unsupported drop effects";
     }
     many_expect(proof.release_body_many(r, lift(irtables.LowerResult { ...drop, ops: changed }), layout), false, d.name, why, 40 + mutation);
@@ -239,40 +239,40 @@ function optimized_drop(d: ssa.SFunc, layout: proof.FlatChildren): () {
   for mode in 0..10 {
     let changed = ops;
     let term = b.term;
-    if (mode == 0) {
+    if mode == 0 {
       changed = changed.with(2, ssa.SInst { ...ops[2], args: [ops[0].result] });
     }
-    if (mode == 1) {
+    if mode == 1 {
       changed = changed.with(1, ssa.SInst { ...ops[1], imm: ops[1].imm + 8 });
     }
-    if (mode == 2) {
+    if mode == 2 {
       changed = changed.with(2, ssa.SInst { ...ops[2], str: "__fern_rc_inc" });
     }
-    if (mode == 3) {
+    if mode == 3 {
       changed = changed.with(1, ssa.SInst { ...ops[1], args: [ops[1].result] });
     }
-    if (mode == 4) {
+    if mode == 4 {
       changed = changed.with(2, ssa.SInst { ...ops[2], result: ops[1].result });
     }
-    if (mode == 5) {
+    if mode == 5 {
       term = ssa.STerm { ...term, value: ops[0].result };
     }
-    if (mode == 6) {
+    if mode == 6 {
       changed = [ops[0], ops[ops.len() - 1]];
     }
-    if (mode == 7) {
+    if mode == 7 {
       changed = changed.append(ssa.SInst { ...ops[2], result: d.nvals });
     }
-    if (mode == 8) {
+    if mode == 8 {
       changed = changed.with(ops.len() - 1, ssa.SInst { ...ops[ops.len() - 1], imm: 1 });
     }
-    if (mode == 9) {
+    if mode == 9 {
       changed = changed.with(2, ssa.SInst { ...ops[2], imm: 1 });
     }
     let bad = ssa.SFunc { ...d, nvals: d.nvals + 1, blocks: [ssa.SBlock { ...b, insts: changed, term: term }] };
     expect(proof.drop_body_many(bad, layout), false, d.name, 51 + mode);
   }
-  if (layout.offsets.len() == 2) {
+  if layout.offsets.len() == 2 {
     let changed = ops.with(3, ssa.SInst { ...ops[3], imm: ops[1].imm });
     expect(proof.drop_body_many(ssa.SFunc { ...d, blocks: [ssa.SBlock { ...b, insts: changed }] }, layout), false, d.name, 61);
     changed = ops.with(4, ssa.SInst { ...ops[4], args: [ops[1].result] });
@@ -283,19 +283,19 @@ function optimized_drop(d: ssa.SFunc, layout: proof.FlatChildren): () {
 function guard_mutation(b: ssa.SBlock, mode: i32): ssa.SBlock {
   let ops = b.insts;
   let term = b.term;
-  if (mode == 0) {
+  if mode == 0 {
     term = ssa.STerm { ...term, t: term.f, f: term.t };
   }
-  if (mode == 1) {
+  if mode == 1 {
     ops = ops.with(1, ssa.SInst { ...ops[1], args: [ops[1].result] });
   }
-  if (mode == 2) {
+  if mode == 2 {
     ops = ops.with(1, ssa.SInst { ...ops[1], str: "__fern_rc_inc" });
   }
-  if (mode == 12) {
+  if mode == 12 {
     term = ssa.STerm { ...term, cond: ops[0].result };
   }
-  if (mode == 13) {
+  if mode == 13 {
     ops = ops.with(1, ssa.SInst { ...ops[1], imm: 0 });
   }
   return ssa.SBlock { ...b, insts: ops, term: term };
@@ -305,16 +305,16 @@ function unique_mutation(b: ssa.SBlock, entry: i32, mode: i32): ssa.SBlock {
   let ops = b.insts;
   let preds = b.preds;
   let term = b.term;
-  if (mode == 3) {
+  if mode == 3 {
     ops = [];
   }
-  if (mode == 4) {
+  if mode == 4 {
     ops = ops.with(0, ssa.SInst { ...ops[0], args: [ops[0].result] });
   }
-  if (mode == 5) {
+  if mode == 5 {
     term = ssa.STerm { ...term, target: entry };
   }
-  if (mode == 6) {
+  if mode == 6 {
     preds = [];
   }
   return ssa.SBlock { ...b, insts: ops, preds: preds, term: term };
@@ -324,22 +324,22 @@ function join_mutation(b: ssa.SBlock, r: ssa.SFunc, drop_name: string, mode: i32
   let ops = b.insts;
   let preds = b.preds;
   let term = b.term;
-  if (mode == 7) {
+  if mode == 7 {
     preds = [r.entry, r.entry];
   }
-  if (mode == 8) {
+  if mode == 8 {
     ops = ops.with(0, ssa.SInst { ...ops[0], str: drop_name });
   }
-  if (mode == 9) {
+  if mode == 9 {
     ops = ops.with(0, ssa.SInst { ...ops[0], args: [ops[0].result] });
   }
-  if (mode == 10) {
+  if mode == 10 {
     ops = ops.append(ssa.SInst { ...ops[0], result: r.nvals });
   }
-  if (mode == 11) {
+  if mode == 11 {
     term = ssa.STerm { ...term, value: ops[0].result };
   }
-  if (mode == 14) {
+  if mode == 14 {
     preds = [r.entry];
   }
   return ssa.SBlock { ...b, insts: ops, preds: preds, term: term };
@@ -350,10 +350,10 @@ function optimized_release(r: ssa.SFunc, d: ssa.SFunc, layout: proof.FlatChildre
   for mode in 0..15 {
     let blocks: ssa.SBlock[] = [];
     for b in r.blocks {
-      if (b.id == r.entry) {
+      if b.id == r.entry {
         blocks = blocks.append(guard_mutation(b, mode));
       } else {
-        if (b.term.kind_tag == ssa.BrTerm) {
+        if b.term.kind_tag == ssa.BrTerm {
           blocks = blocks.append(unique_mutation(b, r.entry, mode));
         } else {
           blocks = blocks.append(join_mutation(b, r, d.name, mode));
@@ -376,7 +376,7 @@ function optimized_checks(d: ssa.SFunc, r: ssa.SFunc, layout: proof.FlatChildren
   expect(proof.release_body_many(high_release, high_drop, layout), true, r.name, 80);
   let reordered: ssa.SBlock[] = [];
   let i = final_release.blocks.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     reordered = reordered.append(final_release.blocks[i]);
   }

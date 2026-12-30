@@ -13,11 +13,11 @@ function drop_prefix(): string {
 
 function is_resource_drop(name: string): bool {
   let pre = drop_prefix();
-  if (name.len() <= pre.len()) {
+  if name.len() <= pre.len() {
     return false;
   }
   for i in 0..pre.len() {
-    if (name[i] != pre[i]) {
+    if name[i] != pre[i] {
       return false;
     }
   }
@@ -36,7 +36,7 @@ function name_from(s: string, from: i32): string {
 
 function surface_resource(w: WorldWired, inst: i32, res: string): (WorldWired, i32) {
   for i in 0..w.res_names.len() {
-    if (w.res_names[i] == res) {
+    if w.res_names[i] == res {
       return (w, w.res_types[i]);
     }
   }
@@ -53,7 +53,7 @@ function wire_world(tbody: i32[], ci: wit_decode.WitCoreImports, req_ifaces: str
   let ifaces = req_ifaces;
   let wanted = req_names;
   for k in 0..ci.names.len() {
-    if (world_supplied(ci.ifaces[k], ci.names[k])) {
+    if world_supplied(ci.ifaces[k], ci.names[k]) {
       ifaces = ifaces.append(ci.ifaces[k]);
       wanted = wanted.append(world_name(ci.names[k]));
     }
@@ -65,7 +65,7 @@ function wire_world(tbody: i32[], ci: wit_decode.WitCoreImports, req_ifaces: str
   w = import_async_ifaces(w, tbody, asy.lowers);
   w = define_stream_types(w, ci);
   let i = 0;
-  while (i < ci.ifaces.len() && w.refused.len() == 0) {
+  while i < ci.ifaces.len() && w.refused.len() == 0 {
     w = wire_import(w, tbody, asy, ci.ifaces[i], ci.names[i]);
     i += 1;
   }
@@ -86,13 +86,13 @@ function is_async_lower(name: string): bool {
 
 function import_async_ifaces(w: WorldWired, tbody: i32[], lowers: watbin.AsyncLower[]): WorldWired {
   for l in lowers {
-    if (!util.has_str(w.async_ifaces, l.iface)) {
-      if (wit_decode.wit_world_declares(tbody, l.iface)) {
+    if !util.has_str(w.async_ifaces, l.iface) {
+      if wit_decode.wit_world_declares(tbody, l.iface) {
         return refuse(w, "async import from " + l.iface + ", an interface the world declares");
       }
       let mine: watbin.AsyncLower[] = [];
       for m in lowers {
-        if (m.iface == l.iface) {
+        if m.iface == l.iface {
           mine = mine.append(m);
         }
       }
@@ -105,20 +105,20 @@ function import_async_ifaces(w: WorldWired, tbody: i32[], lowers: watbin.AsyncLo
 }
 
 function world_name(name: string): string {
-  if (is_resource_drop(name)) {
+  if is_resource_drop(name) {
     return name_from(name, drop_prefix().len());
   }
   return name;
 }
 
 function wire_import(w: WorldWired, tbody: i32[], asy: watbin.AsyncSurface, iface: string, name: string): WorldWired {
-  if (iface == intrinsic_iface()) {
+  if iface == intrinsic_iface() {
     return wire_intrinsic(w, name);
   }
-  if (is_async_lower(name)) {
+  if is_async_lower(name) {
     return wire_async_lower(w, asy.lowers, iface, name);
   }
-  if (iface == task_return_iface()) {
+  if iface == task_return_iface() {
     let Some(vt) = task_return_result(asy.lifts, name) else {
       return refuse(w, "core imports " + name + " from " + iface + " for no async export");
     };
@@ -129,9 +129,9 @@ function wire_import(w: WorldWired, tbody: i32[], asy: watbin.AsyncSurface, ifac
   };
   let kind = 0;
   let rt = 0;
-  if (is_resource_drop(name)) {
+  if is_resource_drop(name) {
     let res = name_from(name, drop_prefix().len());
-    if (!wit_decode.wit_iface_has_resource(tbody, iface, res)) {
+    if !wit_decode.wit_iface_has_resource(tbody, iface, res) {
       return refuse(w, "world interface " + iface + " has no resource " + res + " to drop");
     }
     let (w2, rt2) = surface_resource(w, inst, res);
@@ -139,7 +139,7 @@ function wire_import(w: WorldWired, tbody: i32[], asy: watbin.AsyncSurface, ifac
     rt = rt2;
     kind = 3;
   } else {
-    if (!wit_decode.wit_iface_func_lookup(tbody, iface, name).found) {
+    if !wit_decode.wit_iface_func_lookup(tbody, iface, name).found {
       return refuse(w, "interface " + iface + " has no function " + name);
     }
     kind = wit_decode.wit_classify(tbody, iface, name);
@@ -151,7 +151,7 @@ function stream_op(name: string): Option[(i32, string)] {
   let ops: string[] = ["[stream-read]", "[stream-write]", "[stream-new]", "[stream-drop-readable]", "[stream-drop-writable]"];
   for j in 0..ops.len() {
     let pre = ops[j];
-    if (name.len() > pre.len() && name.starts_with(pre)) {
+    if name.len() > pre.len() && name.starts_with(pre) {
       return Some((9 + j, name_from(name, pre.len())));
     }
   }
@@ -162,7 +162,7 @@ function wit_elem_valtype(e: string): Option[i32] {
   let names: string[] = ["bool", "u8", "s32", "u32", "s64", "u64", "f32", "f64"];
   let vts: i32[] = [127, 125, 122, 121, 120, 119, 118, 117];
   for i in 0..names.len() {
-    if (names[i] == e) {
+    if names[i] == e {
       return Some(vts[i]);
     }
   }
@@ -170,18 +170,18 @@ function wit_elem_valtype(e: string): Option[i32] {
 }
 
 function define_stream_types(w: WorldWired, ci: wit_decode.WitCoreImports): WorldWired {
-  if (w.refused.len() > 0) {
+  if w.refused.len() > 0 {
     return w;
   }
   for k in 0..ci.names.len() {
-    if (ci.ifaces[k] != intrinsic_iface()) {
+    if ci.ifaces[k] != intrinsic_iface() {
       continue;
     }
     let Some(stream) = stream_op(ci.names[k]) else {
       continue;
     };
     let (_, e) = stream;
-    if (util.has_str(w.stream_elems, e)) {
+    if util.has_str(w.stream_elems, e) {
       continue;
     }
     let Some(vt) = wit_elem_valtype(e) else {
@@ -198,13 +198,13 @@ function wire_intrinsic(w: WorldWired, name: string): WorldWired {
     let t = w.stream_types[util.index_of_str(w.stream_elems, e)];
     return WorldWired { ...w, kinds: w.kinds.append(op), insts: w.insts.append(0), rts: w.rts.append(t) };
   }
-  if (name == "[waitable-set-wait]") {
+  if name == "[waitable-set-wait]" {
     return WorldWired { ...w, kinds: w.kinds.append(7), insts: w.insts.append(0), rts: w.rts.append(0) };
   }
   let names: string[] = ["[waitable-set-new]", "[waitable-join]", "[subtask-drop]", "[waitable-set-drop]"];
   let ops: i32[] = [31, 35, 13, 34];
   for j in 0..names.len() {
-    if (names[j] == name) {
+    if names[j] == name {
       return WorldWired { ...w, kinds: w.kinds.append(8), insts: w.insts.append(0), rts: w.rts.append(ops[j]) };
     }
   }
@@ -213,9 +213,9 @@ function wire_intrinsic(w: WorldWired, name: string): WorldWired {
 
 function wire_async_lower(w: WorldWired, lowers: watbin.AsyncLower[], iface: string, name: string): WorldWired {
   for j in 0..w.async_ifaces.len() {
-    if (w.async_ifaces[j] == iface) {
+    if w.async_ifaces[j] == iface {
       let kind = 5;
-      if (lower_result_in_memory(lowers, iface, watbin.lowered_name(name))) {
+      if lower_result_in_memory(lowers, iface, watbin.lowered_name(name)) {
         kind = 6;
       }
       return WorldWired { ...w, kinds: w.kinds.append(kind), insts: w.insts.append(w.async_insts[j]), rts: w.rts.append(0) };
@@ -226,7 +226,7 @@ function wire_async_lower(w: WorldWired, lowers: watbin.AsyncLower[], iface: str
 
 function lower_result_in_memory(lowers: watbin.AsyncLower[], iface: string, name: string): bool {
   for l in lowers {
-    if (l.iface == iface && l.name == name && l.result.len() > 0) {
+    if l.iface == iface && l.name == name && l.result.len() > 0 {
       return l.result[0] == 115 || l.result[0] == 112;
     }
   }
@@ -240,8 +240,8 @@ function task_return_iface(): string {
 // The task.return encoder takes -1 for a matched export with no result.
 function task_return_result(lifts: watbin.AsyncLift[], name: string): Option[i32] {
   for l in lifts {
-    if ("[task-return]" + l.core_name == name) {
-      return Some(if (l.result.len() == 0) { -1 } else { l.result[0] });
+    if "[task-return]" + l.core_name == name {
+      return Some(if l.result.len() == 0 { -1 } else { l.result[0] });
     }
   }
   return None;
@@ -251,22 +251,22 @@ pub struct ExportDecl { iface: string, name: string, params: string[], result: s
 
 function primitive_name(v: i32): string {
   let names: string[] = ["bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "char", "string"];
-  return if (v < 0 && v >= -names.len()) { names[-1 - v] } else { "" };
+  return if v < 0 && v >= -names.len() { names[-1 - v] } else { "" };
 }
 
 // Exported function types live in their interface's type space. Rebuild
 // primitive lists in the component type space before encoding the signature.
 function export_val(w: WorldWired, tbody: i32[], scope: wit_decode.WitScope, v: i32, fern: string): (WorldWired, i32, bool) {
-  if (v < 0) {
-    if (primitive_name(v) != fern) {
+  if v < 0 {
+    if primitive_name(v) != fern {
       return (refuse(w, "WIT expects " + primitive_name(v) + " where Fern declares " + fern), v, false);
     }
     return (w, v, v == -13);
   }
-  if (v < scope.offs.len() && scope.offs[v] >= 0) {
+  if v < scope.offs.len() && scope.offs[v] >= 0 {
     let d = wit_decode.wit_decode_def(tbody, scope.offs[v]).def;
-    if (d.tag == 112 && (d.elem == -1 || d.elem == -3 || d.elem <= -6 && d.elem >= -11)) {
-      if (primitive_name(d.elem) + "[]" != fern) {
+    if d.tag == 112 && (d.elem == -1 || d.elem == -3 || d.elem <= -6 && d.elem >= -11) {
+      if primitive_name(d.elem) + "[]" != fern {
         return (refuse(w, "WIT expects a list of " + primitive_name(d.elem) + " where Fern declares " + fern), v, false);
       }
       let sec = watbin.wsection(7, watbin.leb_i32([1, 112], d.elem));
@@ -279,12 +279,12 @@ function export_val(w: WorldWired, tbody: i32[], scope: wit_decode.WitScope, v: 
 function export_type(w: WorldWired, tbody: i32[], decl: ExportDecl): (WorldWired, watbin.SyncLift) {
   let lift = watbin.SyncLift { iface: decl.iface, name: decl.name, ty: 0, heap_arg: false, heap_result: false };
   let lookup = wit_decode.wit_iface_func_lookup(tbody, decl.iface, decl.name, true);
-  if (!lookup.found) {
+  if !lookup.found {
     return (refuse(w, "world does not export " + decl.iface + "#" + decl.name), lift);
   }
   let f = wit_decode.wit_decode_func(tbody, lookup.off).fn;
   let vals: i32[] = [];
-  if (f.p_vals.len() != decl.params.len()) {
+  if f.p_vals.len() != decl.params.len() {
     return (refuse(w, "WIT and Fern declare a different number of parameters"), lift);
   }
   for i in 0..f.p_vals.len() {
@@ -294,12 +294,12 @@ function export_type(w: WorldWired, tbody: i32[], decl: ExportDecl): (WorldWired
     lift = watbin.SyncLift { ...lift, heap_arg: lift.heap_arg || heap };
   }
   f = wit_decode.WitFunc { ...f, p_vals: vals };
-  if (f.named == 0) {
+  if f.named == 0 {
     let (next, val, heap) = export_val(w, tbody, lookup.scope, f.result, decl.result);
     w = next;
     f = wit_decode.WitFunc { ...f, result: val };
     lift = watbin.SyncLift { ...lift, heap_result: heap };
-  } else if (f.r_vals.len() > 0 || decl.result != "" && decl.result != "()") {
+  } else if f.r_vals.len() > 0 || decl.result != "" && decl.result != "()" {
     return (refuse(w, "WIT and Fern declare different results"), lift);
   }
   let section = watbin.wsection(7, wit_decode.wit_encode_func([1], f));
@@ -313,13 +313,13 @@ pub function compose_run(tbody: i32[], core: i32[], asy: watbin.AsyncSurface): C
 pub function compose_run_exports(tbody: i32[], core: i32[], asy: watbin.AsyncSurface, exports: ExportDecl[]): Composed {
   let ci = wit_decode.wit_core_func_imports(core);
   let w = wire_world(tbody, ci, [], [], asy);
-  if (w.refused.len() > 0) {
+  if w.refused.len() > 0 {
     return Composed { bytes: [], refused: w.refused };
   }
   let lifts: watbin.SyncLift[] = [];
   for decl in exports {
     let (next, lift) = export_type(w, tbody, decl);
-    if (next.refused.len() > 0) {
+    if next.refused.len() > 0 {
       return Composed { bytes: [], refused: decl.iface + "#" + decl.name + ": " + next.refused };
     }
     w = next;
@@ -338,7 +338,7 @@ pub function compose_http(tbody: i32[], core: i32[]): Composed {
   let ci = wit_decode.wit_core_func_imports(core);
   let http_iface = "wasi:http/types@0.2.0";
   let w = wire_world(tbody, ci, [http_iface, http_iface], ["incoming-request", "response-outparam"], watbin.AsyncSurface { lifts: [], lowers: [] });
-  if (w.refused.len() > 0) {
+  if w.refused.len() > 0 {
     return Composed { bytes: [], refused: w.refused };
   }
   let Some(http_inst) = wit_decode.wit_import_instance_index(tbody, w.plan, http_iface) else {

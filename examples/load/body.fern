@@ -24,9 +24,9 @@ pub function part(raw: string): Result[Part, string] {
   let filename: Option[string] = None;
   let content_type: Option[string] = None;
   let data = value.bytes();
-  if (value.starts_with("@") || value.starts_with("<")) {
+  if value.starts_with("@") || value.starts_with("<") {
     let path = value.drop(1);
-    match (read_file_bytes(path)) {
+    match read_file_bytes(path) {
       Ok(b) => {
         data = b;
       },
@@ -34,7 +34,7 @@ pub function part(raw: string): Result[Part, string] {
         return Err(f"-F: cannot read the file '{path}': {e.message()}");
       }
     }
-    if (value.starts_with("@")) {
+    if value.starts_with("@") {
       filename = base_name(path);
     }
   }
@@ -44,9 +44,9 @@ pub function part(raw: string): Result[Part, string] {
     };
     let key = items[k].take(at).trim();
     let v = items[k].drop(at + 1).trim();
-    if (key == "filename") {
+    if key == "filename" {
       filename = Some(v);
-    } else if (key == "type") {
+    } else if key == "type" {
       content_type = Some(v);
     }
   }
@@ -57,7 +57,7 @@ pub function part(raw: string): Result[Part, string] {
 function base_name(path: string): Option[string] {
   let trimmed = path.trim_end_chars("/");
   let name = if let Some(i) = trimmed.last_index_of("/") { trimmed.drop(i + 1) } else { trimmed };
-  if (name.len() == 0 || name == "..") {
+  if name.len() == 0 || name == ".." {
     return None;
   }
   return Some(name);
@@ -95,14 +95,14 @@ pub function lines(data: u8[]): u8[][] {
   let out: u8[][] = [];
   let start = 0;
   let n = data.len();
-  while (start < n) {
+  while start < n {
     let end = start;
-    while (end < n && data[end] != 10 as u8) {
+    while end < n && data[end] != 10 as u8 {
       end += 1;
     }
-    let stop = if (end > start && data[end - 1] == 13 as u8 && end < n) { end - 1 } else { end };
+    let stop = if end > start && data[end - 1] == 13 as u8 && end < n { end - 1 } else { end };
     let line = data.take(stop).drop(start);
-    if (utf8.from_bytes(line).is_err()) {
+    if utf8.from_bytes(line).is_err() {
       return out;
     }
     out = out.append(line);

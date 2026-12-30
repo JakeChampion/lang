@@ -31,7 +31,7 @@ function field(input: [u8], position: i32, width: i32, value: u32): u8[] {
     let at = position + i;
     let mask = 1u8 << (7 - at % 8) as u8;
     let bit = value >> (width - i - 1) as u32 & 1u32;
-    output = output.with(at / 8, if (bit == 0u32) { output[at / 8] & ~mask } else { output[at / 8] | mask });
+    output = output.with(at / 8, if bit == 0u32 { output[at / 8] & ~mask } else { output[at / 8] | mask });
   }
   return output;
 }
@@ -114,7 +114,7 @@ function data_elements(): test.TestOutcome {
   for tag in [0x80u8, 0x81u8, 0x9eu8, 0x9fu8] {
     for count in [0, 1, 254, 255, 256, 510] {
       let header = [tag, count.min(255) as u8];
-      if (count >= 255) {
+      if count >= 255 {
         header = header.append((count - 255) as u8);
       }
       for _ in 0..count {
@@ -123,7 +123,7 @@ function data_elements(): test.TestOutcome {
       let Ok(frames) = alac.inspect_packet(header.concat(packet), configuration, limits) else {
         return test.fail("complete data element");
       };
-      if (frames != 19) {
+      if frames != 19 {
         return test.fail("frame count after data element");
       }
       for cut in [1, header.len() - 1, header.len()] {
@@ -196,7 +196,7 @@ function bounded_bits(): test.TestOutcome {
   let Ok((_, signed)) = bits.signed([128u8, 0u8, 0u8, 0u8], 0i64, 32) else {
     return test.fail("signed read");
   };
-  if (signed != -2147483648) {
+  if signed != -2147483648 {
     return test.fail("signed 32-bit minimum");
   }
   if let Err(pcm.Truncated) = entropy.rice([255u8], 0i64, 14, 16) {} else {
@@ -224,14 +224,14 @@ function window_fields(): test.TestOutcome {
       for i in 0..64 {
         let bit = at + i;
         expected_window = expected_window << 1u64;
-        if (bit < size * 8) {
+        if bit < size * 8 {
           expected_window |= (input[bit / 8] >> (7 - bit % 8) as u8 & 1u8) as u64;
         }
       }
-      if (bits.window(input, at as i64) != expected_window) {
+      if bits.window(input, at as i64) != expected_window {
         return test.fail("full window at bit " + at.to_string() + " of " + size.to_string() + " bytes");
       }
-      let limit = if (size * 8 - at < 32) { size * 8 - at } else { 32 };
+      let limit = if size * 8 - at < 32 { size * 8 - at } else { 32 };
       for width in 0..limit + 1 {
         let expected = 0u32;
         for i in 0..width {
@@ -241,7 +241,7 @@ function window_fields(): test.TestOutcome {
         let Ok((end, value)) = bits.read(input, at as i64, width) else {
           return test.fail("field inside the input");
         };
-        if (value != expected || end != (at + width) as i64) {
+        if value != expected || end != (at + width) as i64 {
           return test.fail("field at bit " + at.to_string() + " width " + width.to_string() + " of " + size.to_string() + " bytes");
         }
       }
@@ -256,7 +256,7 @@ function rice_prefixes(): test.TestOutcome {
       let bytes = field([0u8, 0u8, 0u8], offset, ones, (1u32 << ones as u32) - 1u32);
       let end = offset + ones + 1;
       let expected = ones as u32;
-      if (ones == 9) {
+      if ones == 9 {
         bytes = field(bytes, offset + 9, 3, 5u32);
         end = offset + 12;
         expected = 5u32;
@@ -264,7 +264,7 @@ function rice_prefixes(): test.TestOutcome {
       let Ok((next, value)) = entropy.rice(bytes, offset as i64, 1, 3) else {
         return test.fail("aligned Rice prefix");
       };
-      if (next != end as i64 || value != expected) {
+      if next != end as i64 || value != expected {
         return test.fail("Rice prefix consumed the wrong bits");
       }
     }
@@ -274,7 +274,7 @@ function rice_prefixes(): test.TestOutcome {
     let Ok((next, _)) = entropy.rice([254u8], offset as i64, 1, 3) else {
       return test.fail("terminal zero in final byte");
     };
-    if (next != 8i64) {
+    if next != 8i64 {
       return test.fail("final byte extent");
     }
   }
@@ -296,7 +296,7 @@ function zero_runs(): test.TestOutcome {
   let Ok((_, values)) = entropy.residuals([0u8, 128u8], 0i64, initial, parameters, [17, 19, 23], 2) else {
     return test.fail("exact zero run");
   };
-  if (values[0] != 0 || values[1] != 0 || values[2] != 23) {
+  if values[0] != 0 || values[1] != 0 || values[2] != 23 {
     return test.fail("zero-run prefix and retained scratch suffix");
   }
   if let Err(pcm.Header) = predict.restore([0], 1, entropy.Parameters { ...parameters, order: 1 }, [1]) {} else {
@@ -311,7 +311,7 @@ function zero_runs(): test.TestOutcome {
   let Ok((after, taps)) = entropy.coefficients([0u8, 1u8, 255u8, 254u8], 0i64, entropy.Parameters { ...parameters, order: 2 }, [7, 7, 7]) else {
     return test.fail("coefficient read");
   };
-  if (after != 32i64 || taps[0] != 1 || taps[1] != -2 || taps[2] != 7) {
+  if after != 32i64 || taps[0] != 1 || taps[1] != -2 || taps[2] != 7 {
     return test.fail("coefficient prefix and retained tap suffix");
   }
   return test.pass();
@@ -324,17 +324,17 @@ function layouts(): test.TestOutcome {
       let Ok(mapped) = config.channel(channels, i) else {
         return test.fail("channel map");
       };
-      if (mapped < 0 || mapped >= channels || (seen & 1u32 << mapped as u32) != 0u32) {
+      if mapped < 0 || mapped >= channels || (seen & 1u32 << mapped as u32) != 0u32 {
         return test.fail("channel permutation");
       }
       seen |= 1u32 << mapped as u32;
     }
-    if (config.mask(channels) == 0u32) {
+    if config.mask(channels) == 0u32 {
       return test.fail("speaker mask");
     }
   }
   for value in alac_vectors.vectors() {
-    if (value.name != "compressed-32-low-eight") {
+    if value.name != "compressed-32-low-eight" {
       continue;
     }
     let Ok(configuration) = ref.unpack(value.configuration) else {
@@ -362,7 +362,7 @@ function packet_allocations(configuration: [u8], packets: [u8], channels: i32, p
   let output = pcm.zeros(decoder.information().frame_length * channels);
   let before = 0i64;
   for pass in 0..passes {
-    if (pass == 1) {
+    if pass == 1 {
       before = __heap_alloc_count();
     }
     let at = 4;
@@ -382,7 +382,7 @@ function packet_allocations(configuration: [u8], packets: [u8], channels: i32, p
 
 function steady_state(): test.TestOutcome {
   for value in alac_vectors.vectors() {
-    if (value.frames != 19) {
+    if value.frames != 19 {
       continue;
     }
     let Ok(configuration) = ref.unpack(value.configuration) else {
@@ -395,7 +395,7 @@ function steady_state(): test.TestOutcome {
     // and the predictor taps stay in the decoder, and the predictor record of
     // each channel travels as its fields, so a packet allocates nothing.
     let allocations = packet_allocations(configuration, packets, value.channels, 5);
-    if (allocations != 0i64) {
+    if allocations != 0i64 {
       return test.fail(value.name + ": allocations for 4 steady-state passes: " + allocations.to_string());
     }
   }

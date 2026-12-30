@@ -27,24 +27,24 @@ function refused(f: ssa.SFunc, why: string): Boundary {
 }
 
 function bindings(caller: string, producers: ssa.SFunc[], consumers: ssa.SFunc[], shape: string): string {
-  if (consumers.len() != 1 || producers.len() == 0) {
+  if consumers.len() != 1 || producers.len() == 0 {
     return "incoming boundary binding";
   }
   let c = consumers[0];
-  if (c.name == "" || c.name.starts_with("__fern_") || c.nparams != 2 || c.takes_env || c.blocks.len() == 0) {
+  if c.name == "" || c.name.starts_with("__fern_") || c.nparams != 2 || c.takes_env || c.blocks.len() == 0 {
     return "incoming boundary consumer binding";
   }
-  if (c.name == caller) {
+  if c.name == caller {
     return "incoming boundary binding";
   }
   let names = [caller, c.name];
   for p in producers {
-    if (util.has_str(names, p.name)) {
+    if util.has_str(names, p.name) {
       return "incoming boundary binding";
     }
     names = names.append(p.name);
     let checked = origin.producer(p, shape, [true, true]);
-    if (!checked.proof.ok || checked.words != 2) {
+    if !checked.proof.ok || checked.words != 2 {
       return "unproved incoming allocation producer";
     }
   }
@@ -64,14 +64,14 @@ function initial(ids: i32[]): State {
 function producer_call(s: State, op: ssa.SInst): State {
   for arg in op.args {
     let child = s.values[util.index_of_i32(s.ids, arg)];
-    if (child.kind != 1 || child.identity < 0 || child.identity > 1 || child.words != 0 || s.credits[child.identity] != 1) {
+    if child.kind != 1 || child.identity < 0 || child.identity > 1 || child.words != 0 || s.credits[child.identity] != 1 {
       return State { ...s, error: "invalid incoming producer credit transfer" };
     }
     s = State { ...s, credits: s.credits.with(child.identity, 0) };
   }
   let slot = util.index_of_i32(s.ids, op.result);
   let root = slot + 3;
-  if (s.credits[root] != 0) {
+  if s.credits[root] != 0 {
     return State { ...s, error: "duplicate incoming allocation credit" };
   }
   return State { ...s, values: s.values.with(slot, Value { kind: 1, identity: root, words: 2 }), credits: s.credits.with(root, 1) };
@@ -80,15 +80,15 @@ function producer_call(s: State, op: ssa.SInst): State {
 function consumer_call(s: State, op: ssa.SInst, block: i32, input: i32): State {
   let parent = s.values[util.index_of_i32(s.ids, op.args[0])];
   let child = s.values[util.index_of_i32(s.ids, op.args[1])];
-  if (parent.kind != 1 || parent.identity < 3 || parent.words != 2 || s.credits[parent.identity] != 1) {
+  if parent.kind != 1 || parent.identity < 3 || parent.words != 2 || s.credits[parent.identity] != 1 {
     return State { ...s, error: "owned matching-capacity consumer argument required" };
   }
-  if (child.kind != 1 || child.identity != 2 || child.words != 0 || s.credits[2] != 1) {
+  if child.kind != 1 || child.identity != 2 || child.words != 0 || s.credits[2] != 1 {
     return State { ...s, error: "independent incoming child argument required" };
   }
   let index = 0;
   for credit in s.credits {
-    if (index != parent.identity && index != 2 && credit != 0) {
+    if index != parent.identity && index != 2 && credit != 0 {
       return State { ...s, error: "leftover incoming boundary credits" };
     }
     index += 1;
@@ -98,25 +98,25 @@ function consumer_call(s: State, op: ssa.SInst, block: i32, input: i32): State {
 }
 
 function instruction(s: State, op: ssa.SInst, b: ssa.SBlock, previous: ssa.SBlock, predecessor: State, consumer: string, input: i32): State {
-  if (op.kind_tag == ssa.CALL) {
-    if (op.str == consumer) {
+  if op.kind_tag == ssa.CALL {
+    if op.str == consumer {
       return consumer_call(s, op, b.id, input);
     }
     return producer_call(s, op);
   }
   let value = Value { kind: 0, identity: 0, words: 0 };
-  if (op.kind_tag == ssa.PHI) {
+  if op.kind_tag == ssa.PHI {
     let pos = util.index_of_i32(b.preds, previous.id);
     value = predecessor.values[util.index_of_i32(s.ids, op.args[pos])];
-  } else if (op.kind_tag == ssa.PARAM) {
-    if (op.imm == 0) {
+  } else if op.kind_tag == ssa.PARAM {
+    if op.imm == 0 {
       value = Value { ...value, identity: input };
     } else {
       value = Value { kind: 1, identity: op.imm - 1, words: 0 };
     }
-  } else if (op.kind_tag == ssa.CONST_INT) {
+  } else if op.kind_tag == ssa.CONST_INT {
     value = Value { ...value, identity: op.imm };
-  } else if (op.kind_tag == ssa.COPY) {
+  } else if op.kind_tag == ssa.COPY {
     value = s.values[util.index_of_i32(s.ids, op.args[0])];
   }
   return State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), value) };
@@ -137,8 +137,8 @@ function input_case(f: ssa.SFunc, checked: graph.Graph, consumer: string, input:
     let active = b.id == f.entry;
     for p in b.preds {
       let pi = ssa.block_with_id(f, p);
-      if (destinations[pi] == b.id) {
-        if (active) {
+      if destinations[pi] == b.id {
+        if active {
           return State { ...empty, error: "ambiguous incoming boundary flow" };
         }
         active = true;
@@ -146,23 +146,23 @@ function input_case(f: ssa.SFunc, checked: graph.Graph, consumer: string, input:
         s = rows[pi];
       }
     }
-    if (active) {
+    if active {
       for op in b.insts {
         s = instruction(s, op, b, f.blocks[previous], rows[previous], consumer, input);
-        if (s.error != "" || s.sites.len() > 0) {
+        if s.error != "" || s.sites.len() > 0 {
           return s;
         }
       }
-      if (b.term.kind_tag == ssa.RetTerm) {
+      if b.term.kind_tag == ssa.RetTerm {
         return State { ...empty, error: "incoming consumer call missing" };
       }
       let destination = b.term.target;
-      if (b.term.kind_tag == ssa.BrIfTerm) {
+      if b.term.kind_tag == ssa.BrIfTerm {
         let condition = s.values[util.index_of_i32(s.ids, b.term.cond)];
-        if (condition.kind != 0 || condition.identity < 0 || condition.identity > 1) {
+        if condition.kind != 0 || condition.identity < 0 || condition.identity > 1 {
           return State { ...empty, error: "exact incoming Boolean required" };
         }
-        destination = if (condition.identity == 1) { b.term.t } else { b.term.f };
+        destination = if condition.identity == 1 { b.term.t } else { b.term.f };
       }
       rows = rows.with(index, s);
       destinations = destinations.with(index, destination);
@@ -173,17 +173,17 @@ function input_case(f: ssa.SFunc, checked: graph.Graph, consumer: string, input:
 
 pub function before_calls(f: ssa.SFunc, producers: ssa.SFunc[], consumers: ssa.SFunc[], shape: string): Boundary {
   let error = bindings(f.name, producers, consumers, shape);
-  if (error != "") {
+  if error != "" {
     return refused(f, error);
   }
   let checked = graph.check(f, util.append_all(producers, consumers), 4);
-  if (checked.error != "") {
+  if checked.error != "" {
     return refused(f, checked.error);
   }
   let sites: Site[] = [];
   for input in [0, 1] {
     let s = input_case(f, checked, consumers[0].name, input);
-    if (s.error != "") {
+    if s.error != "" {
       return refused(f, s.error);
     }
     sites = util.append_all(sites, s.sites);

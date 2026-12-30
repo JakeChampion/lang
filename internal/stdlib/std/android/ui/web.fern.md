@@ -104,17 +104,17 @@ const CHUNK: i32 = 65536;
 // The next line with no line break, or None at the end of stdin.
 function next(own l: Lines): (Option[string], Lines) {
   let from = 0;
-  while (true) {
+  while true {
     for i in from..l.held.len() {
-      if (l.held[i] == 10u8) {
+      if l.held[i] == 10u8 {
         let line = utf8.from_bytes(joined(l.held, 0, i, [])).unwrap_or("");
         return (Some(line), Lines { r: l.r, held: joined(l.held, i + 1, l.held.len(), []) });
       }
     }
     from = l.held.len();
     let chunk = l.r.read_chunk_bytes(CHUNK).unwrap_or([]);
-    if (chunk.len() == 0) {
-      if (from == 0) {
+    if chunk.len() == 0 {
+      if from == 0 {
         return (None, l);
       }
       return (Some(utf8.from_bytes(l.held).unwrap_or("")), Lines { r: l.r, held: [] });
@@ -147,12 +147,12 @@ const WEIGHTS: i32[] = [400, 500, 700];
 // the device.
 function with_line(dev: Device, line: string): Option[Device] {
   let args = line.split(" ");
-  if (args.len() == 4 && args[0] == "window") {
+  if args.len() == 4 && args[0] == "window" {
     return Some(Device { ...dev, w: int(args[1]), h: int(args[2]), d: args[3].parse[f64]().unwrap_or(2.0) });
   }
-  if (args.len() == 3 && args[0] == "font") {
+  if args.len() == 3 && args[0] == "font" {
     for i in 0..WEIGHTS.len() {
-      if (WEIGHTS[i] == int(args[1])) {
+      if WEIGHTS[i] == int(args[1]) {
         return Some(Device { ...dev, files: dev.files.with(i, base64.decode(args[2]).unwrap_or([])) });
       }
     }
@@ -172,11 +172,11 @@ function loaded(files: u8[][]): text.Fonts {
   let italics: Option[(fonts.Found, bool)][] = [];
   for i in 0..files.len() {
     let file: Option[fonts.Found] = None;
-    if (files[i].len() > 0) {
+    if files[i].len() > 0 {
       file = Some(fonts.Found { path: i.to_string(), index: 0, weight: WEIGHTS[i], axes: [] });
     }
     found = found.append(file);
-    if (i < WEIGHTS.len() && ITALIC_WEIGHTS.contains(WEIGHTS[i])) {
+    if i < WEIGHTS.len() && ITALIC_WEIGHTS.contains(WEIGHTS[i]) {
       italics = italics.append(file.map((f: fonts.Found): (fonts.Found, bool) => (f, false)));
     }
   }
@@ -210,25 +210,25 @@ const EVENTS: string[] = ["touch", "dark", "key", "text", "enter", "back", "afte
 function applied[S, M](own s: sim.Sim[S, M], line: string): sim.Sim[S, M] {
   let (name, rest) = line.split_once(" ").unwrap_or((line, ""));
   let args = rest.split(" ");
-  if (name == "touch" && args.len() == 3) {
+  if name == "touch" && args.len() == 3 {
     return sim.event(s, android.Touch(int(args[0]), int(args[1]) as f32, int(args[2]) as f32));
   }
-  if (name == "dark") {
+  if name == "dark" {
     return sim.themed(s, rest == "1");
   }
-  if (name == "key") {
+  if name == "key" {
     return sim.key(s, int(rest));
   }
-  if (name == "text") {
+  if name == "text" {
     return sim.event(s, android.Text(rest));
   }
-  if (name == "enter") {
+  if name == "enter" {
     return sim.enter(s);
   }
-  if (name == "back") {
+  if name == "back" {
     return sim.back(s);
   }
-  if (name == "after") {
+  if name == "after" {
     return sim.after(s, rest.parse[i64]().unwrap_or(0i64));
   }
   return s;
@@ -246,7 +246,7 @@ pub function run[S, M](own state: S, own p: ui.Program[S, M]): i32 {
 pub function run_with[S, M](own state: S, own p: ui.Program[S, M], told: (string) => Option[M]): i32 {
   let dev = Device { w: 720, h: 1280, d: 2.0, files: [[], [], []] };
   let (line, lines) = next(Lines { r: stdin(), held: [] });
-  while (true) {
+  while true {
     let Some(text) = line else {
       break;
     };
@@ -259,22 +259,22 @@ pub function run_with[S, M](own state: S, own p: ui.Program[S, M], told: (string
     lines = rest;
   }
   let s = sim.start_with(state, p, loaded(dev.files), notes(), dev.w, dev.h, dev.d);
-  while (true) {
+  while true {
     let Some(text) = line else {
       break;
     };
-    if (text == "frame") {
+    if text == "frame" {
       let fr = sim.picture(s);
       let ok = stdout().write_bytes(fr.bytes()[:]).is_ok();
       draw.release(fr);
-      if (!ok) {
+      if !ok {
         return 1;
       }
       let wait = sim.wait(s);
-      if (wait >= 0) {
+      if wait >= 0 {
         eprint("waits " + wait.to_string());
       }
-    } else if (EVENTS.contains(text.split_once(" ").unwrap_or((text, "")).0)) {
+    } else if EVENTS.contains(text.split_once(" ").unwrap_or((text, "")).0) {
       s = applied(s, text);
     } else if let Some(m) = told(text) {
       s = sim.send(s, m);

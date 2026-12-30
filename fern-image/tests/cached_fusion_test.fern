@@ -12,7 +12,7 @@ function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] 
   let image = pixels.create(4, 4, 4 * pixels.channels(format) + 3, format, pixels.default_limits())?;
   for y in 0..4 {
     for x in 0..4 {
-      let alpha = if (pixels.channels(format) == 4) { ((x + y) * 30) as u8 } else { 255 };
+      let alpha = if pixels.channels(format) == 4 { ((x + y) * 30) as u8 } else { 255 };
       image = pixels.write_pixel(image, x, y, color.rgba((10 + x * 30 + y * 4) as u8, (40 + x * 4 + y * 30) as u8, (100 + x + y) as u8, alpha))?;
     }
   }
@@ -54,8 +54,8 @@ function golden(format: pixels.Format, cache: i32): bool {
         return false;
       };
       let i = y * 2 + x;
-      let alpha = if (pixels.channels(format) == 4) { alphas[i] } else { 255 };
-      if (p.r != reds[i] || p.g != greens[i] || p.b != blues[i] || p.a != alpha) {
+      let alpha = if pixels.channels(format) == 4 { alphas[i] } else { 255 };
+      if p.r != reds[i] || p.g != greens[i] || p.b != blues[i] || p.a != alpha {
         return false;
       }
     }
@@ -80,7 +80,7 @@ function cache_hits(): test.TestOutcome {
     return test.fail("graph");
   };
   let consume = (n: i32, row: pixels.Image): Result[i32, string] => {
-    if (row.data.len() != 8 || row.data[0] != 17 || row.data[3] != 128) {
+    if row.data.len() != 8 || row.data[0] != 17 || row.data[3] != 128 {
       return Err("bytes");
     }
     return Ok(n + 1);
@@ -113,13 +113,13 @@ function mixed_format(format: pixels.Format): bool {
   let heights = [7, 5, 3, 4, 5, 3];
   for i in 0..widths.len() {
     let filter = resize.Nearest;
-    if (i == 0 || i == 3) {
+    if i == 0 || i == 3 {
       filter = resize.Bilinear;
-      graph = match (pipeline.bilinear(graph, widths[i], heights[i], limits)) { Ok(v) => v, Err(_) => { return false; } };
+      graph = match pipeline.bilinear(graph, widths[i], heights[i], limits) { Ok(v) => v, Err(_) => { return false; } };
     } else {
-      graph = match (pipeline.nearest(graph, widths[i], heights[i], limits)) { Ok(v) => v, Err(_) => { return false; } };
+      graph = match pipeline.nearest(graph, widths[i], heights[i], limits) { Ok(v) => v, Err(_) => { return false; } };
     }
-    eager = match (resize.resize(eager, widths[i], heights[i], filter, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
+    eager = match resize.resize(eager, widths[i], heights[i], filter, pixels.default_limits()) { Ok(v) => v, Err(_) => { return false; } };
   }
   let Ok(output) = collect(graph, 3, limits, 256) else {
     return false;
@@ -132,7 +132,7 @@ function mixed_format(format: pixels.Format): bool {
       let Ok(b) = pixels.read_pixel(eager, x, y) else {
         return false;
       };
-      if (a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a) {
+      if a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a {
         return false;
       }
     }
@@ -152,15 +152,15 @@ function admission(): test.TestOutcome {
   let Ok(graph) = chain(input, limits) else {
     return test.fail("graph");
   };
-  let exact = match (collect(graph, 2, limits, 72)) { Ok(v) => v.value.len() == 2, _ => false };
-  let scratch = match (collect(graph, 2, pipeline.Limits { ...limits, max_scratch_bytes: 143 }, 72)) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
-  let work = match (collect(graph, 2, pipeline.Limits { ...limits, max_samples: 17 }, 72)) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
+  let exact = match collect(graph, 2, limits, 72) { Ok(v) => v.value.len() == 2, _ => false };
+  let scratch = match collect(graph, 2, pipeline.Limits { ...limits, max_scratch_bytes: 143 }, 72) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
+  let work = match collect(graph, 2, pipeline.Limits { ...limits, max_samples: 17 }, 72) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
   let fallback_limits = pipeline.Limits { ...pipeline.default_limits(), max_scratch_bytes: 1064, max_samples: 133 };
   let Ok(fallback) = pipeline.solid(4, 1, pixels.RGBA8, color.rgb(17, 23, 99), fallback_limits) else {
     return test.fail("fallback source");
   };
-  fallback = match (pipeline.nearest(fallback, 1, 1, fallback_limits)) { Ok(v) => v, Err(_) => { return test.fail("small"); } };
-  fallback = match (pipeline.nearest(fallback, 128, 1, fallback_limits)) { Ok(v) => v, Err(_) => { return test.fail("large"); } };
+  fallback = match pipeline.nearest(fallback, 1, 1, fallback_limits) { Ok(v) => v, Err(_) => { return test.fail("small"); } };
+  fallback = match pipeline.nearest(fallback, 128, 1, fallback_limits) { Ok(v) => v, Err(_) => { return test.fail("large"); } };
   let Ok(output) = collect(fallback, 1, fallback_limits, 0) else {
     return test.fail("fallback");
   };
@@ -176,13 +176,13 @@ function consumer_error(): test.TestOutcome {
   let calls = cell_new(0);
   let consume = (rows: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => {
     calls.set(calls.get() + 1);
-    if (rows.len() == 1) {
+    if rows.len() == 1 {
       return Err("retained first row");
     }
     return Ok(rows.append(row));
   };
-  let rejected = match (pipeline.fold_rows_fused(graph, 0, 4, limits, 72, never_cancel, seed, consume)) { Err(pipeline.ConsumerFailure(error)) => error == "retained first row", _ => false };
-  let after = match (collect(graph, 4, limits, 72)) { Ok(v) => v.stats.rows == 4, _ => false };
+  let rejected = match pipeline.fold_rows_fused(graph, 0, 4, limits, 72, never_cancel, seed, consume) { Err(pipeline.ConsumerFailure(error)) => error == "retained first row", _ => false };
+  let after = match collect(graph, 4, limits, 72) { Ok(v) => v.stats.rows == 4, _ => false };
   return test.assert_true(rejected && calls.get() == 2 && seed.len() == 0 && after);
 }
 
@@ -194,13 +194,13 @@ function ownership(): test.TestOutcome {
   let seed: pixels.Image[] = [];
   let consume = (rows: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => {
     let row = row;
-    if (rows.len() == 0) {
-      row = match (pixels.write_pixel(row, 0, 0, color.rgb(255, 0, 0))) { Ok(v) => v, Err(_) => { return Err("write"); } };
+    if rows.len() == 0 {
+      row = match pixels.write_pixel(row, 0, 0, color.rgb(255, 0, 0)) { Ok(v) => v, Err(_) => { return Err("write"); } };
     }
     return Ok(rows.append(row));
   };
-  let output = match (pipeline.fold_rows_fused(graph, 0, 4, limits, 72, never_cancel, seed, consume)) { Ok(v) => v.value, Err(_) => { return test.fail("output"); } };
-  let after = match (collect(graph, 4, limits, 72)) { Ok(v) => v.value, Err(_) => { return test.fail("after"); } };
+  let output = match pipeline.fold_rows_fused(graph, 0, 4, limits, 72, never_cancel, seed, consume) { Ok(v) => v.value, Err(_) => { return test.fail("output"); } };
+  let after = match collect(graph, 4, limits, 72) { Ok(v) => v.value, Err(_) => { return test.fail("after"); } };
   return test.assert_true(output[0].data[0] == 255 && output[1].data[0] == 17 && output[3].data[3] == 128
     && after[0].data[0] == 17 && seed.len() == 0);
 }
@@ -210,15 +210,15 @@ function cancellation(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(384, 1, pixels.RGBA8, color.rgb(17, 23, 99), limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.nearest(graph, 256, 1, limits)) { Ok(v) => v, Err(_) => { return test.fail("middle"); } };
-  graph = match (pipeline.nearest(graph, 128, 2, limits)) { Ok(v) => v, Err(_) => { return test.fail("output"); } };
+  graph = match pipeline.nearest(graph, 256, 1, limits) { Ok(v) => v, Err(_) => { return test.fail("middle"); } };
+  graph = match pipeline.nearest(graph, 128, 2, limits) { Ok(v) => v, Err(_) => { return test.fail("output"); } };
   let polls = cell_new(0);
   let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => Ok(n + 1);
-  let control = match (pipeline.fold_rows_fused(graph, 0, 2, limits, 4096, control_cancel, 0, consume)) { Ok(v) => v.value == 2, _ => false };
+  let control = match pipeline.fold_rows_fused(graph, 0, 2, limits, 4096, control_cancel, 0, consume) { Ok(v) => v.value == 2, _ => false };
   let total = polls.get();
   for stop in 1..=total {
     polls.set(0);
@@ -226,8 +226,8 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };
-    let rejected = match (pipeline.fold_rows_fused(graph, 0, 2, limits, 4096, cancel, 0, consume)) { Err(pipeline.GraphFailure(pipeline.Cancelled)) => true, _ => false };
-    if (!rejected || polls.get() != stop) {
+    let rejected = match pipeline.fold_rows_fused(graph, 0, 2, limits, 4096, cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.Cancelled)) => true, _ => false };
+    if !rejected || polls.get() != stop {
       return test.fail("cancellation phase");
     }
   }
@@ -243,14 +243,14 @@ function depth(): test.TestOutcome {
     return test.fail("graph");
   };
   for _ in 1..64 {
-    graph = match (pipeline.nearest(graph, 4, 4, limits)) { Ok(v) => v, Err(_) => { return test.fail("depth"); } };
+    graph = match pipeline.nearest(graph, 4, 4, limits) { Ok(v) => v, Err(_) => { return test.fail("depth"); } };
   }
   let Ok(output) = collect(graph, 1, limits, 256) else {
     return test.fail("fold");
   };
-  let rejected = match (pipeline.nearest(graph, 4, 4, limits)) { Err(pipeline.InvalidGraph) => true, _ => false };
+  let rejected = match pipeline.nearest(graph, 4, 4, limits) { Err(pipeline.InvalidGraph) => true, _ => false };
   let invalid = pipeline.Graph { nodes: graph.nodes.with(1, pipeline.Node { ...graph.nodes[1], operation: pipeline.NearestSource(1) }) };
-  let hidden = match (collect(invalid, 1, limits, 256)) { Err(pipeline.GraphFailure(pipeline.InvalidGraph)) => true, _ => false };
+  let hidden = match collect(invalid, 1, limits, 256) { Err(pipeline.GraphFailure(pipeline.InvalidGraph)) => true, _ => false };
   return test.assert_true(rejected && hidden && output.stats.misses == 2 && output.stats.peak_cache_entries == 2
     && output.value[0].data[0] == 10 && output.value[0].data[3] == 0 && input.data[0] == 10);
 }

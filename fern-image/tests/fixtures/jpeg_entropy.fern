@@ -1,7 +1,7 @@
 import "std/hex";
 
 function bytes(text: string): u8[] {
-  return match (hex.decode(text)) { Ok(v) => v, Err(_) => [] };
+  return match hex.decode(text) { Ok(v) => v, Err(_) => [] };
 }
 
 pub function category_boundaries(): u8[] {

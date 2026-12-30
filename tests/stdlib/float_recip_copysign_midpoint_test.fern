@@ -3,7 +3,7 @@ import "std/test";
 import "std/f64";
 
 function test_recip(): test.TestOutcome {
-  if (!float_near(4.0.recip(), 0.25)) {
+  if !float_near(4.0.recip(), 0.25) {
     return test.fail("recip 4");
   }
   return test.assert_eq_f64_near(2.0.recip(), 0.5, 0.0001);
@@ -22,14 +22,14 @@ function test_copysign_negate(): test.TestOutcome {
 }
 
 function test_copysign_make_positive(): test.TestOutcome {
-  if (!float_near((0.0 - 3.0).copysign(2.0), 3.0)) {
+  if !float_near((0.0 - 3.0).copysign(2.0), 3.0) {
     return test.fail("copysign +");
   }
   return test.assert_eq_f64_near(5.0.copysign(0.0), 5.0, 0.0001);
 }
 
 function test_midpoint(): test.TestOutcome {
-  if (!float_near(2.0.midpoint(4.0), 3.0)) {
+  if !float_near(2.0.midpoint(4.0), 3.0) {
     return test.fail("midpoint 2,4");
   }
   return test.assert_eq_f64_near(1.0.midpoint(2.0), 1.5, 0.0001);
@@ -40,10 +40,10 @@ function test_midpoint_straddle_zero(): test.TestOutcome {
 }
 
 function test_f32(): test.TestOutcome {
-  if (!float_near((4.0 as f32).recip() as f64, 0.25)) {
+  if !float_near((4.0 as f32).recip() as f64, 0.25) {
     return test.fail("recip f32");
   }
-  if (!float_near((0.0 - 3.0 as f32).copysign(1.0 as f32) as f64, 3.0)) {
+  if !float_near((0.0 - 3.0 as f32).copysign(1.0 as f32) as f64, 3.0) {
     return test.fail("copysign f32");
   }
   return test.assert_eq_f64_near((10.0 as f32).midpoint(20.0 as f32) as f64, 15.0, 0.001);
@@ -51,7 +51,7 @@ function test_f32(): test.TestOutcome {
 
 function float_near(a: f64, b: f64): bool {
   let d = a - b;
-  if (d < 0.0) {
+  if d < 0.0 {
     d = 0.0 - d;
   }
   return d < 0.001;

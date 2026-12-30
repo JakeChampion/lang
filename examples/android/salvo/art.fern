@@ -187,7 +187,7 @@ pub const HATCH: string[] = [
 
 // Writes one pixel. A pixel outside the frame is not written.
 pub function put(f: draw.Frame, x: i32, y: i32, color: i32): () {
-  if (x < 0 || y < 0 || x >= f.width || y >= f.height) {
+  if x < 0 || y < 0 || x >= f.width || y >= f.height {
     return;
   }
   unsafe {
@@ -204,10 +204,10 @@ pub const FLIPPED: i32 = 1;
 pub const MIRRORED: i32 = 2;
 
 function row_of(k: i32, n: i32, how: i32): i32 {
-  if (how == FLIPPED) {
+  if how == FLIPPED {
     return n - 1 - k;
   }
-  if (k >= n) {
+  if k >= n {
     return 2 * (n - 1) - k;
   }
   return k;
@@ -217,14 +217,14 @@ function row_of(k: i32, n: i32, how: i32): i32 {
 // pixel white, for a foe that takes a hit.
 pub function picture(f: draw.Frame, cx: i32, cy: i32, rows: [string], colors: [i32], how: i32, white: bool): () {
   let n = rows.len();
-  let high = if (how == MIRRORED) { 2 * n - 1 } else { n };
+  let high = if how == MIRRORED { 2 * n - 1 } else { n };
   let left = cx - rows[n - 1].len() / 2;
   for k in 0..high {
     let bytes: [u8] = rows[row_of(k, n, how)].as_bytes();
     for x in 0..bytes.len() {
       let c = bytes[x] as i32 - 48;
-      if (c >= 0) {
-        put(f, left + x, cy - high / 2 + k, if (white) { draw.rgb(255, 255, 255) } else { colors[c] });
+      if c >= 0 {
+        put(f, left + x, cy - high / 2 + k, if white { draw.rgb(255, 255, 255) } else { colors[c] });
       }
     }
   }
@@ -237,10 +237,10 @@ const BAYER: i32[] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 // between two colors mix the two.
 pub function shade(v: f64, n: i32, x: i32, y: i32): i32 {
   let at = v * (n as f64) + (BAYER[(y & 3) * 4 + (x & 3)] as f64 - 7.5) / 20.0;
-  if (at < 0.0) {
+  if at < 0.0 {
     return 0;
   }
-  if (at >= n as f64) {
+  if at >= n as f64 {
     return n - 1;
   }
   return at as i32;
@@ -253,7 +253,7 @@ pub function ball(f: draw.Frame, cx: i32, cy: i32, r: i32, ramp: [i32]): () {
   for y in -r..r + 1 {
     for x in -r..r + 1 {
       let d = (x * x + y * y) as f64;
-      if (d <= rr) {
+      if d <= rr {
         let z = (1.0 - d / rr).sqrt();
         let v = 0.62 * z - (0.42 * (x as f64) + 0.58 * (y as f64)) / (r as f64 + 0.5) + 0.12;
         put(f, cx + x, cy + y, ramp[shade(v, ramp.len(), cx + x, cy + y)]);
@@ -266,7 +266,7 @@ pub function ball(f: draw.Frame, cx: i32, cy: i32, r: i32, ramp: [i32]): () {
 pub function disc(f: draw.Frame, cx: i32, cy: i32, r: i32, color: i32): () {
   for y in -r..r + 1 {
     for x in -r..r + 1 {
-      if (x * x + y * y <= r * r + r / 2) {
+      if x * x + y * y <= r * r + r / 2 {
         put(f, cx + x, cy + y, color);
       }
     }
@@ -279,7 +279,7 @@ pub function ring(f: draw.Frame, cx: i32, cy: i32, r: i32, t: i32, color: i32): 
   for y in -r..r + 1 {
     for x in -r..r + 1 {
       let d = x * x + y * y;
-      if (d <= r * r + r / 2 && d > inner) {
+      if d <= r * r + r / 2 && d > inner {
         put(f, cx + x, cy + y, color);
       }
     }

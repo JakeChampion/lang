@@ -19,7 +19,7 @@ const TD3: string = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<" + "L898902C36
 const COM_FILE: string = "60145f0104303130365f36063034303030305c026175";
 
 function bytes(digits: string): u8[] {
-  return match (hex.decode(digits)) {
+  return match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
   };
@@ -27,7 +27,7 @@ function bytes(digits: string): u8[] {
 
 // The random bytes of the reader in the worked example.
 function random(n: i32): u8[] {
-  return if (n == 8) { bytes("781723860c06c226") } else { bytes("0b795240cb7049b01c19b33e32804f0b") };
+  return if n == 8 { bytes("781723860c06c226") } else { bytes("0b795240cb7049b01c19b33e32804f0b") };
 }
 
 function the_link(): tag.Link {
@@ -58,7 +58,7 @@ function device(p: Phone): tag.Device {
     stop: (): () => {},
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
       p.did("link " + number(held.ref));
-      return if (p.links) { Some(the_link()) } else { None };
+      return if p.links { Some(the_link()) } else { None };
     },
     wait: (l: tag.Link, ms: i32): bool => {
       p.did("wait " + ms.to_string());
@@ -107,7 +107,7 @@ function example_chip(): chip.Chip {
 function exchanged(own m: document.Model, p: Phone, c: chip.Chip): document.Model {
   let card = c;
   for _ in 0..1000 {
-    if (m.job.is_none()) {
+    if m.job.is_none() {
       return m;
     }
     let sent = p.sent.get();
@@ -126,7 +126,7 @@ function test_the_keys_of_the_fields(): test.TestOutcome {
   let p = phone(true, true);
   let example = bac.document_keys("L898902C<369080619406236");
   let m = document.update(document.update(document.update(document.start(), document.Number(" l898902c ")), document.Birth("69 08 06")), document.Expiry("940623"));
-  if (document.keys(filled(p)) != Some(example) || document.keys(m) != Some(example)) {
+  if document.keys(filled(p)) != Some(example) || document.keys(m) != Some(example) {
     return test.fail("the fields of the worked example do not give its keys");
   }
   let none = [
@@ -138,7 +138,7 @@ function test_the_keys_of_the_fields(): test.TestOutcome {
     document.start(),
   ];
   for k in 0..none.len() {
-    if (document.keys(none[k]).is_some()) {
+    if document.keys(none[k]).is_some() {
       return test.fail(f"the fields {k} give keys");
     }
   }
@@ -148,15 +148,15 @@ function test_the_keys_of_the_fields(): test.TestOutcome {
 function test_a_read(): test.TestOutcome {
   let p = phone(true, true);
   let m = step(filled(p), p, document.Start);
-  if (m.stage != document.Waiting || p.calls.get().len() != 0) {
+  if m.stage != document.Waiting || p.calls.get().len() != 0 {
     return test.fail("the tab does not wait for a document");
   }
   m = step(m, p, heard(tag.Found(a_tag(true))));
-  if (m.stage != document.Reading || p.calls.get().join("|") != "link 7|wait 5000|send") {
+  if m.stage != document.Reading || p.calls.get().join("|") != "link 7|wait 5000|send" {
     return test.fail("the tab does not start the read: " + p.calls.get().join("|"));
   }
   // The first command selects the application of an e-passport.
-  if (hex.encode(p.sent.get()[0]) != "00a4040c07a0000002471001") {
+  if hex.encode(p.sent.get()[0]) != "00a4040c07a0000002471001" {
     return test.fail("the first command is " + hex.encode(p.sent.get()[0]));
   }
   m = exchanged(m, p, example_chip());

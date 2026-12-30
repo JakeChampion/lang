@@ -33,19 +33,19 @@ function app_main(ctx: usize): usize {
 
 function cleanup(own s: App): App {
   s = finish_sound(s);
-  match (s.playback) {
+  match s.playback {
     Some(p) => {
       let _ = p.close();
     },
     None => {}
   }
-  match (s.content) {
+  match s.content {
     Some(src) => {
       let _ = src.close();
     },
     None => {}
   }
-  if (s.fd >= 0) {
+  if s.fd >= 0 {
     roundtrip.close_file(s.fd);
   }
   return App { ...s, playback: None, fd: -1, content: None, sound: None };
@@ -62,30 +62,30 @@ function start(own s: App, window: android.Window): App {
   let api = android.sdk_version(s.ctx);
   log.warn("videotest: sdk=" + api.to_string() + " directory=" + base);
   let path = intents.current_extra(s.ctx, "av_path");
-  if (path != "") {
+  if path != "" {
     return start_av(s, window, path);
   }
   let av_uri = intents.current_extra(s.ctx, "av_uri");
-  if (av_uri != "") {
+  if av_uri != "" {
     return start_content(s, window, av_uri, true);
   }
   let uri = intents.current_extra(s.ctx, "uri");
-  if (uri != "") {
+  if uri != "" {
     return start_content(s, window, uri, false);
   }
-  match (roundtrip.export_file(env, api, base + "/byte.mp4", false)) {
+  match roundtrip.export_file(env, api, base + "/byte.mp4", false) {
     Err(e) => {
       return fail(s, e);
     },
     _ => {}
   }
-  match (roundtrip.export_file(env, api, base + "/surface.mp4", true)) {
+  match roundtrip.export_file(env, api, base + "/surface.mp4", true) {
     Err(e) => {
       return fail(s, e);
     },
     _ => {}
   }
-  match (latency.check(env, api)) {
+  match latency.check(env, api) {
     Err(e) => {
       return fail(s, e);
     },
@@ -97,8 +97,8 @@ function start(own s: App, window: android.Window): App {
 function start_file(own s: App, window: android.Window, path: string): App {
   let env = android.env(s.ctx);
   let api = android.sdk_version(s.ctx);
-  let fd = match (roundtrip.open_file(path, false)) { Ok(value) => value, Err(e) => { return fail(s, e); } };
-  let p = match (player.open(env, api, fd, 0i64, roundtrip.length(fd), window.ptr, capabilities.PreferHardware, frame.default_limits())) {
+  let fd = match roundtrip.open_file(path, false) { Ok(value) => value, Err(e) => { return fail(s, e); } };
+  let p = match player.open(env, api, fd, 0i64, roundtrip.length(fd), window.ptr, capabilities.PreferHardware, frame.default_limits()) {
     Ok(value) => value, Err(e) => { roundtrip.close_file(fd); return fail(s, e); },
   };
   log.warn("videotest: decoder name=" + p.info.name + " implementation=" + p.info.implementation.to_debug());
@@ -106,7 +106,7 @@ function start_file(own s: App, window: android.Window, path: string): App {
 }
 
 pub function start_sound(own s: App, own stream: audio_pcm.Stream, own reader: Reader, path: string): App {
-  let sound = match (create_sound(s, stream, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), path)) {
+  let sound = match create_sound(s, stream, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), path) {
     Ok(value) => value,
     Err(error) => { let _ = reader.close(); return fail(s, error); },
   };
@@ -114,16 +114,16 @@ pub function start_sound(own s: App, own stream: audio_pcm.Stream, own reader: R
 }
 
 function start_av(own s: App, window: android.Window, path: string): App {
-  match (audio_codec.check(android.env(s.ctx), android.sdk_version(s.ctx), path)) {
+  match audio_codec.check(android.env(s.ctx), android.sdk_version(s.ctx), path) {
     Err(e) => {
       return fail(s, e);
     },
     _ => {}
   }
-  let (stream, reader) = match (audio_pcm.open(path, 0i64)) { Ok(value) => value, Err(error) => { return fail(s, error); } };
+  let (stream, reader) = match audio_pcm.open(path, 0i64) { Ok(value) => value, Err(error) => { return fail(s, error); } };
   let frames = stream.info().frames;
   let opened = start_file(s, window, path);
-  if (opened.done) {
+  if opened.done {
     let _ = reader.close();
     return opened;
   }
@@ -133,32 +133,32 @@ function start_av(own s: App, window: android.Window, path: string): App {
 
 function start_content(own s: App, window: android.Window, uri: string, native_audio: bool): App {
   let env = android.env(s.ctx);
-  let src = match (source.open(env, android.activity_object(s.ctx), uri, 1000000000i64)) {
+  let src = match source.open(env, android.activity_object(s.ctx), uri, 1000000000i64) {
     Ok(value) => value,
     Err(e) => { return fail(s, e); },
   };
-  let checked = match (content_read.inspect(src)) {
+  let checked = match content_read.inspect(src) {
     Ok(value) => value,
     Err(e) => { let _ = src.close(); return fail(s, e); },
   };
   log.warn("videotest: native content bytes=" + checked.bytes.to_string() + " sha256=" + checked.digest);
-  let p = match (player.open(env, android.sdk_version(s.ctx), src.fd, src.offset, src.length, window.ptr, capabilities.PreferHardware, frame.default_limits())) {
+  let p = match player.open(env, android.sdk_version(s.ctx), src.fd, src.offset, src.length, window.ptr, capabilities.PreferHardware, frame.default_limits()) {
     Ok(value) => value,
     Err(e) => { let _ = src.close(); return fail(s, e); },
   };
   log.warn("videotest: source=content offset=" + src.offset.to_string() + " length=" + src.length.to_string());
   log.warn("videotest: decoder name=" + p.info.name + " implementation=" + p.info.implementation.to_debug());
-  if (native_audio) {
+  if native_audio {
     return start_content_sound(App { ...s, playback: Some(p), content: Some(src), started_ns: clock.monotonic_nanos() }, src, 0i64);
   }
   return App { ...s, playback: Some(p), content: Some(src), started_ns: clock.monotonic_nanos() };
 }
 
 pub function start_content_sound(own s: App, src: source.Source, media_us: i64): App {
-  let (stream, io) = match (audio_content.open(src, media_us)) { Ok(value) => value, Err(error) => { return fail(s, error); } };
+  let (stream, io) = match audio_content.open(src, media_us) { Ok(value) => value, Err(error) => { return fail(s, error); } };
   let frames = stream.info().frames;
-  let sound = match (create_sound(s, stream, io.seek, io.read, "")) { Ok(value) => value, Err(error) => { return fail(s, error); } };
-  if (media_us == 0i64) {
+  let sound = match create_sound(s, stream, io.seek, io.read, "") { Ok(value) => value, Err(error) => { return fail(s, error); } };
+  if media_us == 0i64 {
     log.warn("videotest: native AAC frames=" + frames.to_string() + " rate=48000 channels=2");
     log.warn("videotest: native AV source=content");
   }
@@ -189,7 +189,7 @@ pub function resume_sound(own s: App, now: i64): App {
   let (rest, source) = take_sound(s);
   if let Some(sound) = source {
     let resumed = sound.resume(now);
-    if (resumed.failed) {
+    if resumed.failed {
       return fail(App { ...rest, sound: Some(resumed) }, frame.Platform);
     }
     return App { ...rest, sound: Some(resumed) };
@@ -198,11 +198,11 @@ pub function resume_sound(own s: App, now: i64): App {
 }
 
 pub function pump_sound(own s: App): App {
-  if (s.lifecycle_pause_ns.is_some()) {
+  if s.lifecycle_pause_ns.is_some() {
     return s;
   }
   if let Some(p) = s.playback {
-    if (p.paused) {
+    if p.paused {
       return s;
     }
   }
@@ -222,7 +222,7 @@ pub function pump_sound(own s: App): App {
 }
 
 function accept_sound(own s: App, own sound: audio_path.State): App {
-  if (sound.failed) {
+  if sound.failed {
     return fail(App { ...s, sound: Some(sound) }, frame.Platform);
   }
   return App { ...s, sound: Some(sound) };
@@ -230,7 +230,7 @@ function accept_sound(own s: App, own sound: audio_path.State): App {
 
 function anchor(s: App, own p: player.Player): player.Tick {
   if let Some(sound) = s.sound {
-    if (!p.output_eos && !p.paused) {
+    if !p.output_eos && !p.paused {
       return p.synchronize_music(sound.music, sound.origin);
     }
   }
@@ -246,16 +246,16 @@ function seek_sound(own s: App, target_us: i64): App {
   if let Some(src) = s.content {
     return start_content_sound(s, src, target_us);
   }
-  let (stream, reader) = match (audio_pcm.open(path, target_us)) { Ok(value) => value, Err(error) => { return fail(s, error); } };
+  let (stream, reader) = match audio_pcm.open(path, target_us) { Ok(value) => value, Err(error) => { return fail(s, error); } };
   return start_sound(s, stream, reader, path);
 }
 
 function report_sound(sound: audio_path.State): () {
-  if (sound.source.is_some()) {
+  if sound.source.is_some() {
     log.warn("videotest: native AV cursor peak_samples=" + sound.peak.to_string());
   }
   log.warn("videotest: native AV submitted_frames=" + ((sound.at - sound.first) / 2).to_string() + " origin_us=" + sound.origin.media_us.to_string());
-  match (sound.music.timestamp()) {
+  match sound.music.timestamp() {
     Some(stamp) => {
       log.warn("videotest: native AV timestamp frames=" + stamp.frame_position.to_string() + " monotonic_ns=" + stamp.monotonic_ns.to_string());
     },
@@ -288,7 +288,7 @@ function pause_and_replace(own s: App, own p: player.Player, now: i64): App {
 }
 
 function tick_at(own s: App, now: i64): App {
-  if (s.done || s.lifecycle_pause_ns.is_some()) {
+  if s.done || s.lifecycle_pause_ns.is_some() {
     return s;
   }
   let Some(borrowed) = s.playback else {
@@ -296,27 +296,27 @@ function tick_at(own s: App, now: i64): App {
   };
   let p = player.Player { ...borrowed };
   s = pump_sound(s);
-  if (s.done) {
+  if s.done {
     return s;
   }
-  if (now - s.started_ns > 20000000000i64) {
+  if now - s.started_ns > 20000000000i64 {
     return fail(s, frame.Platform);
   }
-  if (s.stage == 0 && p.scheduled_frames >= 3i64) {
+  if s.stage == 0 && p.scheduled_frames >= 3i64 {
     return pause_and_replace(s, player.Player { ...p }, now);
   }
-  if (s.stage == 1) {
+  if s.stage == 1 {
     return after_pause(s, player.Player { ...p }, now);
   }
   return advance(s, player.Player { ...p }, now);
 }
 
 function after_pause(own s: App, own p: player.Player, now: i64): App {
-  if (now < s.resume_ns) {
+  if now < s.resume_ns {
     return s;
   }
   s = resume_sound(s, now);
-  if (s.done) {
+  if s.done {
     return s;
   }
   let resumed = p.resume(now);
@@ -330,7 +330,7 @@ function advance(own s: App, own p: player.Player, now: i64): App {
   }
   let next = anchored.player.tick(now);
   s = App { ...s, playback: Some(next.player) };
-  match (next.event) {
+  match next.event {
     player.Failure(e) => {
       return fail(s, e);
     },
@@ -345,20 +345,20 @@ function advance(own s: App, own p: player.Player, now: i64): App {
 
 function ended(own s: App, own p: player.Player): App {
   if let Some(sound) = s.sound {
-    if (!sound.ready(clock.monotonic_nanos())) {
+    if !sound.ready(clock.monotonic_nanos()) {
       return s;
     }
     report_sound(sound);
   }
-  if (s.stage < 2 || p.scheduled_frames == 0i64) {
+  if s.stage < 2 || p.scheduled_frames == 0i64 {
     return fail(s, frame.Header);
   }
-  if (s.stage == 2) {
-    if (p.scheduled_frames + p.dropped_frames != 12i64) {
+  if s.stage == 2 {
+    if p.scheduled_frames + p.dropped_frames != 12i64 {
       return fail(s, frame.Header);
     }
     let seek = p.seek(100000i64);
-    match (seek.event) {
+    match seek.event {
       player.Failure(e) => {
         return fail(App { ...s, playback: Some(seek.player) }, e);
       },
@@ -366,7 +366,7 @@ function ended(own s: App, own p: player.Player): App {
     }
     return seek_sound(App { ...s, playback: Some(seek.player), stage: 3 }, 100000i64);
   }
-  if (p.scheduled_frames + p.dropped_frames != 24i64) {
+  if p.scheduled_frames + p.dropped_frames != 24i64 {
     return fail(s, frame.Header);
   }
   log.warn("videotest: playback frames=" + p.scheduled_frames.to_string() + " dropped=" + p.dropped_frames.to_string() + " elapsed_ns=" + (clock.monotonic_nanos() - s.started_ns).to_string());
@@ -379,9 +379,9 @@ function step(own s: App, e: android.Event): App {
 }
 
 pub function step_at(own s: App, e: android.Event, now: i64): App {
-  match (e) {
+  match e {
     android.WindowCreated(w) => {
-      if (!s.done) {
+      if !s.done {
         return window_started_at(start(s, w), now);
       }
       return s;
@@ -406,19 +406,19 @@ pub function step_at(own s: App, e: android.Event, now: i64): App {
 
 // The window callback and host controls share this state transition after setup.
 pub function window_started_at(own s: App, now: i64): App {
-  if (s.done) {
+  if s.done {
     return s;
   }
   let paused = s.lifecycle_pause_ns.is_some();
   s = App { ...s, stage: 0, resume_ns: 0i64, started_ns: now, lifecycle_pause_ns: None, lifecycle_was_playing: false };
-  if (paused) {
+  if paused {
     return pause_lifecycle(s, now);
   }
   return s;
 }
 
 function pause_lifecycle(own s: App, now: i64): App {
-  if (s.done || s.lifecycle_pause_ns.is_some()) {
+  if s.done || s.lifecycle_pause_ns.is_some() {
     return s;
   }
   let playing = was_playing(s);
@@ -431,9 +431,9 @@ function resume_lifecycle(own s: App, now: i64): App {
   };
   let elapsed = (now - at).max(0i64);
   let playing = s.lifecycle_was_playing;
-  let deadline = if (s.stage == 1) { s.resume_ns + elapsed } else { s.resume_ns };
+  let deadline = if s.stage == 1 { s.resume_ns + elapsed } else { s.resume_ns };
   s = App { ...s, lifecycle_pause_ns: None, lifecycle_was_playing: false, started_ns: s.started_ns + elapsed, resume_ns: deadline };
-  if (!playing) {
+  if !playing {
     return s;
   }
   return resume_playback(s, now);
@@ -460,7 +460,7 @@ function pause_playback(own s: App, now: i64): App {
 
 function resume_playback(own s: App, now: i64): App {
   s = resume_sound(s, now);
-  if (s.done) {
+  if s.done {
     return s;
   }
   if let Some(p) = s.playback {

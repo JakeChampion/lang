@@ -29,7 +29,7 @@ function formulas(): test.TestOutcome {
     (4, [65536, 65536, 0, 65536, 32768, -16384, 16384], 0.5, 0.25),
     (4, [65536, 65536, 0, 65536, 32768, -16384, 16384], 0.75, 0.5),
   ] {
-    if (match (evaluate(kind, coefficients, input)) { Ok(v) => !near(v, expected, 0.000000000001), Err(_) => true }) {
+    if match evaluate(kind, coefficients, input) { Ok(v) => !near(v, expected, 0.000000000001), Err(_) => true } {
       return test.fail("all five formulas and distinct corrected type-4 offsets");
     }
   }
@@ -38,7 +38,7 @@ function formulas(): test.TestOutcome {
 
 function clipping_and_domains(): test.TestOutcome {
   for (coefficients, expected) in [([65536, 65536, 0, 131072], 1.0), ([65536, 65536, 0, -131072], 0.0)] {
-    if (match (evaluate(2, coefficients, 0.5)) { Ok(v) => v != expected, Err(_) => true }) {
+    if match evaluate(2, coefficients, 0.5) { Ok(v) => v != expected, Err(_) => true } {
       return test.fail("ICC output clipping follows the formula");
     }
   }
@@ -60,12 +60,12 @@ function clipping_and_domains(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     });
-    if (polls.get() != 0 || match (result) { Err(error) => error != expected, _ => true }) {
+    if polls.get() != 0 || match result { Err(error) => error != expected, _ => true } {
       return test.fail("public shape/domain admission and explicit unsupported subset precede callbacks");
     }
   }
   for input in [-0.1, 1.1, f64_from_bits(0x7ff0000000000000), f64_from_bits(0x7ff8000000000000)] {
-    if (match (evaluate(0, [65536], input)) { Err(parametric_eval.EvalError.Input) => false, _ => true }) {
+    if match evaluate(0, [65536], input) { Err(parametric_eval.EvalError.Input) => false, _ => true } {
       return test.fail("finite unit-interval input admission");
     }
   }
@@ -75,13 +75,13 @@ function clipping_and_domains(): test.TestOutcome {
 function gamma_extremes(): test.TestOutcome {
   for input in [0.0, -0.0, f64_from_bits(1), 0.5, 1.0] {
     for (kind, coefficients) in [(0, [65536]), (1, [65536, 65536, 0]), (2, [65536, 65536, 0, 0]), (3, [65536, 65536, 0, 65536, 32768]), (4, [65536, 65536, 0, 65536, 32768, 0, 0]), (3, [131072, 65536, 0, 65536, 65536]), (3, [65536, 65536, 0, 0, 0]), (4, [131072, 65536, 0, 65536, 65536, 0, 0]), (4, [65536, 65536, 0, 131072, 0, 0, 65536])] {
-      if (match (evaluate(kind, coefficients, input)) { Ok(v) => f64_bits(v) != f64_bits(input), Err(_) => true }) {
+      if match evaluate(kind, coefficients, input) { Ok(v) => f64_bits(v) != f64_bits(input), Err(_) => true } {
         return test.fail("exact identities across all five forms including negative zero");
       }
     }
   }
-  return test.assert_true(match (evaluate(0, [1], f64_from_bits(1))) { Ok(v) => near(v, 0.9887050187052799, 0.000000000001), Err(_) => false }
-    && match (evaluate(0, [2147483647], 0.5)) { Ok(v) => v == 0.0, Err(_) => false });
+  return test.assert_true(match evaluate(0, [1], f64_from_bits(1)) { Ok(v) => near(v, 0.9887050187052799, 0.000000000001), Err(_) => false }
+    && match evaluate(0, [2147483647], 0.5) { Ok(v) => v == 0.0, Err(_) => false });
 }
 
 function low_product(): test.TestOutcome {
@@ -91,10 +91,10 @@ function low_product(): test.TestOutcome {
   let b = -2147385344.0 / 65536.0;
   let gamma = 2147483647.0 / 65536.0;
   let naive = (a * input + b).pow(gamma);
-  if (near(naive, expected, 0.000000000001)) {
+  if near(naive, expected, 0.000000000001) {
     return test.fail("the naive control must expose the amplified low product");
   }
-  return test.assert_true(match (evaluate(1, [2147483647, 2147450880, -2147385344], input)) { Ok(v) => near(v, expected, 0.000000000000001), Err(_) => false });
+  return test.assert_true(match evaluate(1, [2147483647, 2147450880, -2147385344], input) { Ok(v) => near(v, expected, 0.000000000000001), Err(_) => false });
 }
 
 function ownership_and_cancellation(): test.TestOutcome {
@@ -106,7 +106,7 @@ function ownership_and_cancellation(): test.TestOutcome {
     shared.set(shared.get().with(6, 0));
     return false;
   });
-  if (polls.get() != 2 || coefficients[6] != 16384 || shared.get()[6] != 0 || match (result) { Ok(v) => v != 0.5, Err(_) => true }) {
+  if polls.get() != 2 || coefficients[6] != 16384 || shared.get()[6] != 0 || match result { Ok(v) => v != 0.5, Err(_) => true } {
     return test.fail("borrowed coefficient COW isolation across both polls");
   }
   for stop in 1..3 {
@@ -115,11 +115,11 @@ function ownership_and_cancellation(): test.TestOutcome {
       count.set(count.get() + 1);
       return count.get() == stop;
     });
-    if (count.get() != stop || match (result) { Err(parametric_eval.EvalError.Cancelled) => false, _ => true }) {
+    if count.get() != stop || match result { Err(parametric_eval.EvalError.Cancelled) => false, _ => true } {
       return test.fail("every bounded scalar cancellation poll");
     }
   }
-  return test.assert_true(match (evaluate(4, coefficients, 0.25)) { Ok(v) => v == 0.5, Err(_) => false });
+  return test.assert_true(match evaluate(4, coefficients, 0.25) { Ok(v) => v == 0.5, Err(_) => false });
 }
 
 function frozen_wire(): test.TestOutcome {
@@ -129,7 +129,7 @@ function frozen_wire(): test.TestOutcome {
   let Ok(curve) = tag_data.read_curve(profile[520:552], tag_data.default_curve_limits(), never) else {
     return test.fail("exact frozen curve reader");
   };
-  return test.assert_true(match (curve) { tag_data.Parametric(data) => match (parametric_eval.evaluate(data, 0.5, never)) { Ok(v) => near(v, 0.21404519268810552, 0.000000000001), Err(_) => false }, _ => false });
+  return test.assert_true(match curve { tag_data.Parametric(data) => match parametric_eval.evaluate(data, 0.5, never) { Ok(v) => near(v, 0.21404519268810552, 0.000000000001), Err(_) => false }, _ => false });
 }
 
 function main(): i32 {

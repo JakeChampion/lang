@@ -11,10 +11,10 @@ function verdict(ok: bool, message: string): helper.Proof {
 function definition(line: string): string {
   for i in 0..line.len() {
     let c = line[i];
-    if (c == b':') {
+    if c == b':' {
       return slice_unchecked(line, 0, i).to_owned();
     }
-    if (!util.is_symbol_byte(c)) {
+    if !util.is_symbol_byte(c) {
       return "";
     }
   }
@@ -31,7 +31,7 @@ function index(lines: string[]): names.Names {
 
 function assignment(line: string): bool {
   let i = 0;
-  while (i < line.len() && util.is_symbol_byte(line[i])) {
+  while i < line.len() && util.is_symbol_byte(line[i]) {
     i += 1;
   }
   let rest = slice_unchecked(line, i, line.len()).to_owned().trim();
@@ -42,18 +42,18 @@ function lines(text: string): string[] {
   let out: string[] = [];
   for raw in text.split("\n") {
     let line = raw.trim();
-    if (util.arm64_arch_line(line)) {
+    if util.arm64_arch_line(line) {
       continue;
     }
-    if (assignment(line)) {
+    if assignment(line) {
       return [];
     }
     for directive in [".set", ".equ", ".equiv", ".macro", ".include", ".if", ".rept", ".irp", ".symver", ".weakref", ".code", ".intel_syntax", ".att_syntax", ".arch", ".syntax", ".thumb", ".arm", ".altmacro"] {
-      if (line.starts_with(directive)) {
+      if line.starts_with(directive) {
         return [];
       }
     }
-    if (line != "") {
+    if line != "" {
       out = out.append(line);
     }
   }
@@ -64,7 +64,7 @@ function body(all: string[], start: i32): string[] {
   let out: string[] = [];
   for at in start + 1..all.len() {
     let line = all[at];
-    if (definition(line) != "" && !line.starts_with(".L")) {
+    if definition(line) != "" && !line.starts_with(".L") {
       return out;
     }
     out = out.append(line);
@@ -79,21 +79,21 @@ function program(all: names.Names, code: string[], arm: bool): Program {
   let local = index(code);
   for line in code {
     let name = definition(line);
-    if (name != "") {
-      if (line != name + ":" || !line.starts_with(".L") || names.unique_position(all, name) < 0) {
+    if name != "" {
+      if line != name + ":" || !line.starts_with(".L") || names.unique_position(all, name) < 0 {
         return Program { ops: [], error: "ambiguous uniqueness branch label" };
       }
       ops = ops.append(flow.Op { kind: 30, target: -1 });
     } else {
       let decoded = flow.decode(line, arm);
       let target = -1;
-      if (decoded.kind >= 20) {
+      if decoded.kind >= 20 {
         target = names.unique_position(local, decoded.target);
-        if (target < 0 || !decoded.target.starts_with(".L")) {
+        if target < 0 || !decoded.target.starts_with(".L") {
           return Program { ops: [], error: "missing or ambiguous uniqueness branch target" };
         }
       }
-      if (decoded.kind < 1) {
+      if decoded.kind < 1 {
         return Program { ops: [], error: "unsupported uniqueness instruction" };
       }
       ops = ops.append(flow.Op { kind: decoded.kind, target: target });
@@ -103,20 +103,20 @@ function program(all: names.Names, code: string[], arm: bool): Program {
 }
 
 pub function check(text: string, architecture: string): helper.Proof {
-  if (architecture != "x86-64" && architecture != "arm64") {
+  if architecture != "x86-64" && architecture != "arm64" {
     return verdict(false, "unsupported uniqueness architecture");
   }
   let all = lines(text);
   let ix = index(all);
   let start = names.unique_position(ix, "__fn___fern_rc_is_unique");
-  if (start < 0) {
+  if start < 0 {
     return verdict(false, "missing or ambiguous uniqueness implementation");
   }
-  if (all[start] != "__fn___fern_rc_is_unique:") {
+  if all[start] != "__fn___fern_rc_is_unique:" {
     return verdict(false, "unsupported uniqueness entry definition");
   }
   let p = program(ix, body(all, start), architecture == "arm64");
-  if (p.error != "") {
+  if p.error != "" {
     return verdict(false, p.error);
   }
   return paths(p.ops, architecture == "arm64");
@@ -126,7 +126,7 @@ function paths(ops: flow.Op[], arm: bool): helper.Proof {
   for tagged in [false, true] {
     for low in [false, true] {
       for rc in [-1, 0, 1, 2] {
-        if (!flow.path(ops, tagged, low, rc, arm)) {
+        if !flow.path(ops, tagged, low, rc, arm) {
           return verdict(false, "unproved uniqueness path");
         }
       }

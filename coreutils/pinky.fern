@@ -80,34 +80,34 @@ function mode_new(): Mode {
 }
 
 function apply(m: Mode, id: i32): Mode {
-  if (id == opt_long()) {
+  if id == opt_long() {
     return Mode { ...m, long_format: true };
   }
-  if (id == opt_short()) {
+  if id == opt_short() {
     return Mode { ...m, long_format: false };
   }
-  if (id == opt_omit_home()) {
+  if id == opt_omit_home() {
     return Mode { ...m, home: false };
   }
-  if (id == opt_omit_project()) {
+  if id == opt_omit_project() {
     return Mode { ...m, project: false };
   }
-  if (id == opt_omit_plan()) {
+  if id == opt_omit_plan() {
     return Mode { ...m, plan: false };
   }
-  if (id == opt_omit_heading()) {
+  if id == opt_omit_heading() {
     return Mode { ...m, heading: false };
   }
-  if (id == opt_omit_name()) {
+  if id == opt_omit_name() {
     return Mode { ...m, name: false };
   }
-  if (id == opt_omit_where()) {
+  if id == opt_omit_where() {
     return Mode { ...m, name: false, where: false };
   }
-  if (id == opt_omit_idle()) {
+  if id == opt_omit_idle() {
     return Mode { ...m, name: false, where: false, idle: false };
   }
-  if (id == opt_lookup()) {
+  if id == opt_lookup() {
     return Mode { ...m, lookup: true };
   }
   return m;
@@ -127,10 +127,10 @@ function parse_mode(argv: string[]): (Mode, string[]) {
   opts = opts.append(gnu.flag("", "lookup", opt_lookup()));
   let g = gnu.getopt_new(argv, opts, "pinky", help_text(), 1);
   let m = mode_new();
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(hit) => {
         m = apply(m, hit.id);
       },
@@ -145,7 +145,7 @@ function parse_mode(argv: string[]): (Mode, string[]) {
 function pad_right(s: string, w: i32): string {
   let out = s;
   let n = s.len();
-  while (n < w) {
+  while n < w {
     out += " ";
     n += 1;
   }
@@ -155,7 +155,7 @@ function pad_right(s: string, w: i32): string {
 function pad_left(s: string, w: i32): string {
   let out = "";
   let n = s.len();
-  while (n < w) {
+  while n < w {
     out += " ";
     n += 1;
   }
@@ -163,28 +163,28 @@ function pad_left(s: string, w: i32): string {
 }
 
 function fit(s: string, w: i32): string {
-  if (s.len() > w) {
+  if s.len() > w {
     return slice_unchecked(s, 0, w) + "";
   }
   return pad_right(s, w);
 }
 
 function two(v: i32): string {
-  if (v < 10) {
+  if v < 10 {
     return "0" + v.to_string();
   }
   return v.to_string();
 }
 
 function idle_string(now: i64, at: i64): string {
-  if (at == 0 as i64) {
+  if at == 0 as i64 {
     return "?????";
   }
   let secs = now - at;
-  if (secs < 60 as i64) {
+  if secs < 60 as i64 {
     return "     ";
   }
-  if (secs < 86400 as i64) {
+  if secs < 86400 as i64 {
     let hours = (secs / (3600 as i64)) as i32;
     let mins = (secs % (3600 as i64) / (60 as i64)) as i32;
     return two(hours) + ":" + two(mins);
@@ -194,15 +194,15 @@ function idle_string(now: i64, at: i64): string {
 
 function heading(m: Mode): string {
   let out = pad_right("Login", 8);
-  if (m.name) {
+  if m.name {
     out = out + " " + pad_right("Name", 19);
   }
   out = out + "  " + pad_right("TTY", 8);
-  if (m.idle) {
+  if m.idle {
     out = out + " " + pad_right("Idle", 6);
   }
   out = out + " " + pad_right("When", m.times.width());
-  if (m.where) {
+  if m.where {
     out = out + " " + "Where";
   }
   return out + "\n";
@@ -210,8 +210,8 @@ function heading(m: Mode): string {
 
 function entry_row(m: Mode, z: tz.Zone, now: i64, e: utmp.Entry): string {
   let out = pad_right(e.user, 8);
-  if (m.name) {
-    match (pwdb.user_by_name(e.user)) {
+  if m.name {
+    match pwdb.user_by_name(e.user) {
       Some(u) => {
         out = out + " " + fit(u.full_name(), 19);
       },
@@ -222,30 +222,30 @@ function entry_row(m: Mode, z: tz.Zone, now: i64, e: utmp.Entry): string {
   }
   let info = utmp.line_info(e.line);
   let state = "?";
-  if (info.present) {
+  if info.present {
     state = "*";
-    if (info.writable) {
+    if info.writable {
       state = " ";
     }
   }
   out = out + " " + state + pad_right(e.line, 8);
-  if (m.idle) {
+  if m.idle {
     out = out + " " + pad_right(idle_string(now, info.atime), 6);
   }
   out = out + " " + m.times.stamp(z, e.sec);
-  if (m.where && e.host.len() > 0) {
+  if m.where && e.host.len() > 0 {
     out = out + " " + resolv.login_host(e.host, m.lookup);
   }
   return out + "\n";
 }
 
 function wanted(names: string[], user: string): bool {
-  if (names.len() == 0) {
+  if names.len() == 0 {
     return true;
   }
   let i = 0;
-  while (i < names.len()) {
-    if (names[i] == user) {
+  while i < names.len() {
+    if names[i] == user {
       return true;
     }
     i += 1;
@@ -256,15 +256,15 @@ function wanted(names: string[], user: string): bool {
 function short_format(options: Mode, names: string[]): string {
   let m = Mode { ...options, times: login_time.selected() };
   let out = "";
-  if (m.heading) {
+  if m.heading {
     out += heading(m);
   }
   let z = tz.local_zone();
   let now = clock.unix_millis() / (1000 as i64);
   let entries = utmp.read_logins(utmp.default_path());
   let i = 0;
-  while (i < entries.len()) {
-    if (wanted(names, entries[i].user)) {
+  while i < entries.len() {
+    if wanted(names, entries[i].user) {
       out += entry_row(m, z, now, entries[i]);
     }
     i += 1;
@@ -273,13 +273,13 @@ function short_format(options: Mode, names: string[]): string {
 }
 
 function dot_file(o: io_buffered.BufWriter, label: string, dir: string, name: string): io_buffered.BufWriter {
-  match (open_reader(gnu.join_path(dir, name))) {
+  match open_reader(gnu.join_path(dir, name)) {
     Ok(r) => {
       let out = gnu.put(o, label);
-      while (true) {
-        match (r.read_chunk_bytes(4096)) {
+      while true {
+        match r.read_chunk_bytes(4096) {
           Ok(chunk) => {
-            if (chunk.len() == 0) {
+            if chunk.len() == 0 {
               r.close();
               return out;
             }
@@ -300,16 +300,16 @@ function dot_file(o: io_buffered.BufWriter, label: string, dir: string, name: st
 
 function long_entry(o: io_buffered.BufWriter, m: Mode, name: string): io_buffered.BufWriter {
   let out = gnu.put(o, "Login name: " + pad_right(name, 28) + "In real life: ");
-  match (pwdb.user_by_name(name)) {
+  match pwdb.user_by_name(name) {
     Some(u) => {
       out = gnu.put(out, " " + u.full_name() + "\n");
-      if (m.home) {
+      if m.home {
         out = gnu.put(out, "Directory: " + pad_right(u.dir, 29) + "Shell: " + " " + u.shell + "\n");
       }
-      if (m.project) {
+      if m.project {
         out = dot_file(out, "Project: ", u.dir, ".project");
       }
-      if (m.plan) {
+      if m.plan {
         out = dot_file(out, "Plan:\n", u.dir, ".plan");
       }
       return gnu.put(out, "\n");
@@ -323,7 +323,7 @@ function long_entry(o: io_buffered.BufWriter, m: Mode, name: string): io_buffere
 function long_format(o: io_buffered.BufWriter, m: Mode, names: string[]): io_buffered.BufWriter {
   let out = o;
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     out = long_entry(out, m, names[i]);
     i += 1;
   }
@@ -334,11 +334,11 @@ pub function main(): i32 {
   let parsed: (Mode, string[]) = parse_mode(args());
   let m = parsed.0;
   let names = parsed.1;
-  if (m.long_format && names.len() == 0) {
+  if m.long_format && names.len() == 0 {
     gnu.die_usage("no username specified; at least one must be specified when using -l", 1);
   }
   let out = gnu.out_new();
-  if (m.long_format) {
+  if m.long_format {
     out = long_format(out, m, names);
   } else {
     out = gnu.put(out, short_format(m, names));

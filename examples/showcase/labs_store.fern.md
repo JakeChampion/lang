@@ -27,13 +27,13 @@ import "std/string";
 import "std/array";
 
 pub function load(directory: string, name: string): Result[Option[string], string] {
-  if (directory == "") {
+  if directory == "" {
     return Ok(None);
   }
   let path = f"{directory}/{name}.json";
-  match (stat(path)) {
+  match stat(path) {
     Ok(info) => {
-      if (info.size > 16777216) {
+      if info.size > 16777216 {
         return Err("Saved project exceeds 16 MiB.");
       }
     },
@@ -46,17 +46,17 @@ pub function load(directory: string, name: string): Result[Option[string], strin
   }
   let record = read_file(path).map_err((e: IoError): string => e.message())?;
   let fields = record.splitn("\n", 2);
-  if (fields.len() != 2 || fields[0] != hex.encode(crypto.sha256_new().update(fields[1].as_bytes()).finish())) {
+  if fields.len() != 2 || fields[0] != hex.encode(crypto.sha256_new().update(fields[1].as_bytes()).finish()) {
     return Err("Saved project checksum does not match.");
   }
   return Ok(Some(fields[1]));
 }
 
 pub function save(directory: string, name: string, payload: string): Result[(), string] {
-  if (directory == "") {
+  if directory == "" {
     return Ok(());
   }
-  if (payload.len() > 16777000) {
+  if payload.len() > 16777000 {
     return Err("Saved project exceeds 16 MiB.");
   }
   create_dir_all(directory).map_err((e: IoError): string => e.message())?;

@@ -61,7 +61,7 @@ function parts(found: ble.Characteristic[]): hub.Part[] {
 // for each event.
 // fern-lint: allow cyclomatic-complexity
 pub function input(e: ble.Event): Option[hub.Input] {
-  match (e) {
+  match e {
     ble.Found(d) => {
       return Some(hub.Found(advert(d)));
     },
@@ -106,7 +106,7 @@ pub function scan(ctx: usize, r: Option[ble.Radio], on: bool): bool {
   let Some(radio) = r else {
     return false;
   };
-  if (on) {
+  if on {
     return ble.scan(ctx, radio, wanted(), ble.SCAN_LOW_LATENCY);
   }
   ble.stop_scan(ctx, radio);
@@ -115,7 +115,7 @@ pub function scan(ctx: usize, r: Option[ble.Radio], on: bool): bool {
 
 function link_of(links: ble.Link[], address: string): Option[ble.Link] {
   for l in links {
-    if (l.address == address) {
+    if l.address == address {
       return Some(l);
     }
   }
@@ -125,7 +125,7 @@ function link_of(links: ble.Link[], address: string): Option[ble.Link] {
 function without(links: ble.Link[], address: string): ble.Link[] {
   let out: ble.Link[] = [];
   for l in links {
-    if (l.address != address) {
+    if l.address != address {
       out = out.append(l);
     }
   }
@@ -133,7 +133,7 @@ function without(links: ble.Link[], address: string): ble.Link[] {
 }
 
 function started(ctx: usize, l: ble.Link, op: queue.Operation): bool {
-  return match (op) {
+  return match op {
     queue.Discover => ble.discover(ctx, l),
     queue.Read(ch) => ble.read(ctx, l, ch.service.to_string(), ch.id.to_string()),
     queue.Write { ch, value, response } => ble.write(ctx, l, ch.service.to_string(), ch.id.to_string(), value, response),
@@ -163,7 +163,7 @@ pub function command(ctx: usize, r: Option[ble.Radio], links: Cell[ble.Link[]], 
   let Some(l) = held else {
     return false;
   };
-  match (c) {
+  match c {
     queue.Start(op) => {
       return started(ctx, l, op);
     },

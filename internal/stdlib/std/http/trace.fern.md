@@ -67,7 +67,7 @@ pub function (c: Context) header(): string {
 
 pub function (c: Context) inject(h: HeaderMap): HeaderMap {
   let out = h.set("traceparent", c.header());
-  if (c.state.len() == 0) {
+  if c.state.len() == 0 {
     return out.remove("tracestate");
   }
   return out.set("tracestate", c.state);
@@ -82,7 +82,7 @@ pub function start(random: () => i32): Context {
 }
 
 pub function continue_from(h: HeaderMap, random: () => i32): Context {
-  match (from_headers(h)) {
+  match from_headers(h) {
     Some(caller) => {
       return caller.child(random);
     },
@@ -94,12 +94,12 @@ pub function continue_from(h: HeaderMap, random: () => i32): Context {
 
 pub function from_headers(h: HeaderMap): Option[Context] {
   let parents = h.get_all("traceparent");
-  if (parents.len() != 1) {
+  if parents.len() != 1 {
     return None;
   }
-  match (__parse(parents[0])) {
+  match __parse(parents[0]) {
     Some(c) => {
-      match (__parse_state(h.get_all("tracestate").join(","))) {
+      match __parse_state(h.get_all("tracestate").join(",")) {
         Some(s) => {
           return Some(Context { ...c, state: s });
         },
@@ -115,7 +115,7 @@ pub function from_headers(h: HeaderMap): Option[Context] {
 }
 
 pub function parse(v: string): Result[Context, headers.HeaderValueError] {
-  match (__parse(v)) {
+  match __parse(v) {
     Some(v) => {
       return Ok(v);
     },
@@ -127,13 +127,13 @@ pub function parse(v: string): Result[Context, headers.HeaderValueError] {
 
 function __parse(v: string): Option[Context] {
   let s = v.trim();
-  if (!__parent_shape(s)) {
+  if !__parent_shape(s) {
     return None;
   }
   let trace_id = s.drop(3).take(32);
   let span_id = s.drop(36).take(16);
   let flags = s.drop(53).take(2);
-  if (!__id_ok(trace_id) || !__id_ok(span_id) || !__lower_hex(flags)) {
+  if !__id_ok(trace_id) || !__id_ok(span_id) || !__lower_hex(flags) {
     return None;
   }
   return Some(Context { trace_id: trace_id, span_id: span_id, flags: __hex_value(flags), state: "" });
@@ -145,11 +145,11 @@ function __parse(v: string): Option[Context] {
 ```fern
 <<5 function __parent_shape(s: string): bool>>=
 function __parent_shape(s: string): bool {
-  if (s.len() < 55 || s[2] != b'-' || s[35] != b'-' || s[52] != b'-') {
+  if s.len() < 55 || s[2] != b'-' || s[35] != b'-' || s[52] != b'-' {
     return false;
   }
   let version = s.take(2);
-  if (!__lower_hex(version) || version == "ff") {
+  if !__lower_hex(version) || version == "ff" {
     return false;
   }
   return s.len() == 55 || version != "00" && s[55] == b'-';
@@ -161,7 +161,7 @@ function __parent_shape(s: string): bool {
 ```fern
 <<6 pub function parse_state(v: string): Result[string, headers.HeaderValueError]>>=
 pub function parse_state(v: string): Result[string, headers.HeaderValueError] {
-  match (__parse_state(v)) {
+  match __parse_state(v) {
     Some(v) => {
       return Ok(v);
     },
@@ -176,25 +176,25 @@ function __parse_state(v: string): Option[string] {
   let members: string[] = [];
   for raw in v.split(",") {
     let m = raw.trim();
-    if (m.len() == 0) {
+    if m.len() == 0 {
       continue;
     }
     let Some(eq) = m.index_of("=") else {
       return None;
     };
-    if (eq == 0 || !__state_key(m.take(eq)) || !__state_value(m.drop(eq + 1))) {
+    if eq == 0 || !__state_key(m.take(eq)) || !__state_value(m.drop(eq + 1)) {
       return None;
     }
     let key = m.take(eq);
     for k in keys {
-      if (k == key) {
+      if k == key {
         return None;
       }
     }
     keys = keys.append(key);
     members = members.append(m);
   }
-  if (members.len() > 32) {
+  if members.len() > 32 {
     return None;
   }
   return Some(members.join(","));
@@ -213,7 +213,7 @@ function __state_key(k: string): bool {
 }
 
 function __tenant_key(tenant: string, system: string): bool {
-  if (tenant.len() == 0 || tenant.len() > 241 || system.len() == 0 || system.len() > 14) {
+  if tenant.len() == 0 || tenant.len() > 241 || system.len() == 0 || system.len() > 14 {
     return false;
   }
   return __key_start(tenant[0], true) && __key_rest(tenant.drop(1)) && __key_start(system[0], false) && __key_rest(system.drop(1));
@@ -226,7 +226,7 @@ function __key_start(b: u8, digit: bool): bool {
 function __key_rest(s: string): bool {
   for b in s.bytes() {
     let ok = b >= b'a' && b <= b'z' || b >= b'0' && b <= b'9' || b == b'_' || b == b'-' || b == b'*' || b == b'/';
-    if (!ok) {
+    if !ok {
       return false;
     }
   }
@@ -234,11 +234,11 @@ function __key_rest(s: string): bool {
 }
 
 function __state_value(v: string): bool {
-  if (v.len() == 0 || v.len() > 256 || v[v.len() - 1] == b' ') {
+  if v.len() == 0 || v.len() > 256 || v[v.len() - 1] == b' ' {
     return false;
   }
   for b in v.bytes() {
-    if (b < 0x20 as u8 || b > 0x7e as u8 || b == b',' || b == b'=') {
+    if b < 0x20 as u8 || b > 0x7e as u8 || b == b',' || b == b'=' {
       return false;
     }
   }
@@ -246,11 +246,11 @@ function __state_value(v: string): bool {
 }
 
 function __id_ok(s: string): bool {
-  if (!__lower_hex(s)) {
+  if !__lower_hex(s) {
     return false;
   }
   for b in s.bytes() {
-    if (b != b'0') {
+    if b != b'0' {
       return true;
     }
   }
@@ -259,7 +259,7 @@ function __id_ok(s: string): bool {
 
 function __lower_hex(s: string): bool {
   for b in s.bytes() {
-    if (!(b >= b'0' && b <= b'9' || b >= b'a' && b <= b'f')) {
+    if !(b >= b'0' && b <= b'9' || b >= b'a' && b <= b'f') {
       return false;
     }
   }
@@ -270,7 +270,7 @@ function __hex_value(s: string): i32 {
   let n = 0;
   for b in s.bytes() {
     let d = (b - b'0') as i32;
-    if (b >= b'a') {
+    if b >= b'a' {
       d = (b - b'a') as i32 + 10;
     }
     n = n * 16 + d;
@@ -281,11 +281,11 @@ function __hex_value(s: string): i32 {
 function __id(random: () => i32, words: i32): string {
   let out = "";
   let i = 0;
-  while (i < words) {
+  while i < words {
     out += __hex(random(), 8);
     i += 1;
   }
-  if (!__id_ok(out)) {
+  if !__id_ok(out) {
     return out.take(out.len() - 1) + "1";
   }
   return out;
@@ -295,7 +295,7 @@ function __hex(n: i32, digits: i32): string {
   let alphabet = "0123456789abcdef";
   let out = "";
   let i = digits - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let nib = n >> i * 4 & 15;
     out += alphabet.drop(nib).take(1);
     i -= 1;

@@ -54,7 +54,7 @@ pub function start(g: state.Gba): () {
 // The time is `now` seconds from 1970 at the place of the person.
 pub function time(g: state.Gba, now: i64): () {
   let from_2000 = now - 946684800i64;
-  state.set(g, NOW, if (from_2000 < 0i64) { 0 } else { from_2000 as i32 });
+  state.set(g, NOW, if from_2000 < 0i64 { 0 } else { from_2000 as i32 });
 }
 
 // The address `a` is one of the pins, and the program can read them.
@@ -67,7 +67,7 @@ function digits(v: i32): i32 {
 }
 
 function days_in(year: i32, month: i32): i32 {
-  return if (month == 1 && year % 4 == 0) { 29 } else { MONTHS[month] };
+  return if month == 1 && year % 4 == 0 { 29 } else { MONTHS[month] };
 }
 
 // Puts the date and the time of NOW in the seven bytes. The first day of
@@ -77,18 +77,18 @@ function dated(g: state.Gba): () {
   let days = now / 86400;
   state.set(g, DATE + 3, (days + 6) % 7);
   let year = 0;
-  while (days >= (if (year % 4 == 0) { 366 } else { 365 })) {
-    days -= if (year % 4 == 0) { 366 } else { 365 };
+  while days >= (if year % 4 == 0 { 366 } else { 365 }) {
+    days -= if year % 4 == 0 { 366 } else { 365 };
     year += 1;
   }
   let month = 0;
-  while (days >= days_in(year, month)) {
+  while days >= days_in(year, month) {
     days -= days_in(year, month);
     month += 1;
   }
   let parts = [year % 100, month + 1, days + 1, -1, now % 86400 / 3600, now % 3600 / 60, now % 60];
   for k in 0..7 {
-    if (parts[k] >= 0) {
+    if parts[k] >= 0 {
       state.set(g, DATE + k, digits(parts[k]));
     }
   }
@@ -98,15 +98,15 @@ function dated(g: state.Gba): () {
 function received(g: state.Gba): () {
   let bits = state.get(g, BITS);
   let left = state.get(g, LEFT) - 1;
-  if (state.get(g, ACTIVE) == 0 && (bits & 15) == 6) {
+  if state.get(g, ACTIVE) == 0 && (bits & 15) == 6 {
     let kind = bits >> 4 & 7;
     state.set(g, COMMAND, bits);
     left = LENGTHS[kind];
-    if (kind == 0) {
+    if kind == 0 {
       state.set(g, STATUS, 0);
     }
     dated(g);
-  } else if (state.get(g, ACTIVE) != 0 && (state.get(g, COMMAND) >> 4 & 7) == 4) {
+  } else if state.get(g, ACTIVE) != 0 && (state.get(g, COMMAND) >> 4 & 7) == 4 {
     state.set(g, STATUS, bits);
   }
   state.set(g, BITS, 0);
@@ -117,9 +117,9 @@ function received(g: state.Gba): () {
 // A byte moved, and the command still moves `left` bytes.
 function ended(g: state.Gba, left: i32): () {
   state.set(g, COUNT, 0);
-  state.set(g, LEFT, if (left > 0) { left } else { 0 });
-  state.set(g, ACTIVE, if (left > 0) { 1 } else { 0 });
-  if (left <= 0) {
+  state.set(g, LEFT, if left > 0 { left } else { 0 });
+  state.set(g, ACTIVE, if left > 0 { 1 } else { 0 });
+  if left <= 0 {
     state.set(g, COMMAND, 0);
   }
 }
@@ -127,7 +127,7 @@ function ended(g: state.Gba, left: i32): () {
 // The next bit of the byte that the clock sends.
 function sent(g: state.Gba): i32 {
   let byte = state.get(g, STATUS);
-  if ((state.get(g, COMMAND) >> 4 & 7) != 4) {
+  if (state.get(g, COMMAND) >> 4 & 7) != 4 {
     byte = state.get(g, DATE + (7 - state.get(g, LEFT) & 7) % 7);
   }
   return byte >> state.get(g, COUNT) & 1;
@@ -138,20 +138,20 @@ function sent(g: state.Gba): i32 {
 // line is high. A command with the bit 7 reads from the clock.
 function moved(g: state.Gba, v: i32): () {
   let count = state.get(g, COUNT);
-  if ((v & 1) == 0) {
+  if (v & 1) == 0 {
     state.set(g, BITS, state.get(g, BITS) & ~(1 << count) | (v >> 1 & 1) << count);
-  } else if ((v & 4) == 0) {
+  } else if (v & 4) == 0 {
     ended(g, 0);
     state.set(g, STEP, 1);
-  } else if ((state.get(g, COMMAND) & 0x80) == 0) {
+  } else if (state.get(g, COMMAND) & 0x80) == 0 {
     state.set(g, COUNT, count + 1);
-    if (count == 7) {
+    if count == 7 {
       received(g);
     }
   } else {
     state.set(g, OUT, sent(g));
     state.set(g, COUNT, count + 1);
-    if (count == 7) {
+    if count == 7 {
       ended(g, state.get(g, LEFT) - 1);
     }
   }
@@ -162,32 +162,32 @@ function moved(g: state.Gba, v: i32): () {
 function pins(g: state.Gba, v: i32): () {
   let step = state.get(g, STEP);
   state.set(g, PINS, v);
-  if (step == 2) {
+  if step == 2 {
     moved(g, v);
-  } else if (step == 1 && (v & 5) == 5) {
+  } else if step == 1 && (v & 5) == 5 {
     state.set(g, STEP, 2);
   } else {
-    state.set(g, STEP, if ((v & 5) == 1) { 1 } else { 0 });
+    state.set(g, STEP, if (v & 5) == 1 { 1 } else { 0 });
   }
 }
 
 // The 16 bits of the pins at the address `a`.
 pub function read(g: state.Gba, a: i32): i32 {
   let driven = state.get(g, DRIVEN);
-  if ((a & 0xFE) == 0xC4) {
+  if (a & 0xFE) == 0xC4 {
     return state.get(g, PINS) & driven | (5 | state.get(g, OUT) << 1) & ~driven;
   }
-  return if ((a & 0xFE) == 0xC6) { driven } else { state.get(g, READS) };
+  return if (a & 0xFE) == 0xC6 { driven } else { state.get(g, READS) };
 }
 
 // A write of `v` to the address `a` of the ROM.
 pub function write(g: state.Gba, a: i32, v: i32): () {
   let at = a & 0x01FFFFFE;
-  if (at == 0xC4) {
+  if at == 0xC4 {
     pins(g, v & 15);
-  } else if (at == 0xC6) {
+  } else if at == 0xC6 {
     state.set(g, DRIVEN, v & 15);
-  } else if (at == 0xC8) {
+  } else if at == 0xC8 {
     state.set(g, READS, v & 1);
   }
 }

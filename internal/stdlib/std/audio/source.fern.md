@@ -30,7 +30,7 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub function (e: ReadError) message(): string {
-  return match (e) {
+  return match e {
     ReadIo(value) => value.message(),
     ReadAudio(value) => value.message(),
     ReadSize => "audio source read size is outside the configured limit",
@@ -50,7 +50,7 @@ pub function default_limits(): Limits {
 }
 
 pub function create(limits: Limits): Result[Buffer, ReadError] {
-  if (limits.chunk_size < 1 || limits.chunk_size > 1048576 || limits.max_buffer_bytes < 1) {
+  if limits.chunk_size < 1 || limits.chunk_size > 1048576 || limits.max_buffer_bytes < 1 {
     return Err(ReadSize);
   }
   return Ok(Buffer { bytes: [], position: 0, eof: false, limits: limits });
@@ -65,11 +65,11 @@ pub function (buffer: Buffer) available(): i32 {
 }
 
 pub function (own buffer: Buffer) advance(count: i32): Result[Buffer, ReadError] {
-  if (count < 0 || count > buffer.available()) {
+  if count < 0 || count > buffer.available() {
     return Err(ReadSize);
   }
   let at = buffer.position + count;
-  if (at == buffer.bytes.len()) {
+  if at == buffer.bytes.len() {
     return Ok(Buffer { ...buffer, bytes: [], position: 0 });
   }
   return Ok(Buffer { ...buffer, position: at });
@@ -84,12 +84,12 @@ function compact(buffer: Buffer): u8[] {
 }
 
 function extend(own buffer: Buffer, own chunk: u8[], count: i32): Buffer {
-  if (buffer.available() == 0) {
+  if buffer.available() == 0 {
     let ended = chunk.len() == 0;
     let bytes = chunk.bounded(count);
     return Buffer { bytes: bytes, position: 0, eof: ended, limits: buffer.limits };
   }
-  let bytes = if (buffer.position == 0) { buffer.bytes } else { compact(buffer) };
+  let bytes = if buffer.position == 0 { buffer.bytes } else { compact(buffer) };
   for byte in chunk {
     bytes = bytes.append(byte);
   }
@@ -97,17 +97,17 @@ function extend(own buffer: Buffer, own chunk: u8[], count: i32): Buffer {
 }
 
 pub function (own buffer: Buffer) ensure(needed: i32, read: (i32) => Result[u8[], IoError]): Result[(Buffer, bool), ReadError] {
-  if (needed < 0 || needed > buffer.limits.max_buffer_bytes) {
+  if needed < 0 || needed > buffer.limits.max_buffer_bytes {
     return Err(ReadSize);
   }
-  if (buffer.available() >= needed || buffer.eof) {
+  if buffer.available() >= needed || buffer.eof {
     let ready = buffer.available() >= needed;
     return Ok((buffer, ready));
   }
   let free = buffer.limits.max_buffer_bytes - buffer.available();
-  let count = if (buffer.limits.chunk_size < free) { buffer.limits.chunk_size } else { free };
-  let chunk = match (read(count)) { Ok(value) => value, Err(e) => { return Err(ReadIo(e)); } };
-  if (chunk.len() > count) {
+  let count = if buffer.limits.chunk_size < free { buffer.limits.chunk_size } else { free };
+  let chunk = match read(count) { Ok(value) => value, Err(e) => { return Err(ReadIo(e)); } };
+  if chunk.len() > count {
     return Err(ReadSize);
   }
   let next = extend(buffer, chunk, count);

@@ -63,7 +63,7 @@ pub function differ(a: draw.Frame, b: draw.Frame, tolerance: i32): i32 {
   let n = 0;
   for y in 0..a.height.max(b.height) {
     for x in 0..a.width.max(b.width) {
-      if (x >= a.width || x >= b.width || y >= a.height || y >= b.height || !near(a.pixel(x, y), b.pixel(x, y), tolerance)) {
+      if x >= a.width || x >= b.width || y >= a.height || y >= b.height || !near(a.pixel(x, y), b.pixel(x, y), tolerance) {
         n += 1;
       }
     }
@@ -75,7 +75,7 @@ pub function differ(a: draw.Frame, b: draw.Frame, tolerance: i32): i32 {
 // green and blue.
 pub function near(p: i32, q: i32, tolerance: i32): bool {
   for shift in [0, 8, 16] {
-    if (((p >> shift & 255) - (q >> shift & 255)).abs() > tolerance) {
+    if ((p >> shift & 255) - (q >> shift & 255)).abs() > tolerance {
       return false;
     }
   }
@@ -102,7 +102,7 @@ pub function rgba(f: draw.Frame): u8[] {
 // Writes `f` to `path` as a PNG file with an alpha channel. It is false
 // when the file cannot be written.
 pub function save_png(f: draw.Frame, path: string): bool {
-  match (png.encode_rgba8(f.width, f.height, rgba(f))) {
+  match png.encode_rgba8(f.width, f.height, rgba(f)) {
     Ok(bytes) => {
       return write_file_bytes(path, bytes).is_ok();
     },
@@ -115,7 +115,7 @@ pub function save_png(f: draw.Frame, path: string): bool {
 // The channel `v` of a premultiplied pixel with the alpha `a`, apart from
 // the alpha.
 function straight(v: i32, a: i32): i32 {
-  if (a == 0) {
+  if a == 0 {
     return 0;
   }
   return (v * 255 + a / 2) / a;
@@ -140,7 +140,7 @@ pub function runs(text: string): string {
   let out: string[] = [];
   let last = "";
   for line in text.split("\n") {
-    if (line != last) {
+    if line != last {
       out = out.append(line.to_owned());
       last = line.to_owned();
     }

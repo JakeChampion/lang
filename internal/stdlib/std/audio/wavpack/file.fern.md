@@ -51,16 +51,16 @@ function error(value: pcm.AudioError): source.ReadError {
 }
 
 pub function create(limits: Limits): Result[Builder, source.ReadError] {
-  if (limits.max_entries < 1) {
+  if limits.max_entries < 1 {
     return Err(error(pcm.Limit));
   }
   return Ok(Builder { decoder: Some(input.create(limits.input)?), entries: [], samples: [], started: false, done: false, limits: limits });
 }
 
 function build_event(own builder: Builder, value: input.ReadEvent): Result[(Builder, BuildEvent), source.ReadError] {
-  return match (value) {
+  return match value {
     input.Output(input.Samples(audio)) => {
-      if (builder.entries.len() >= builder.limits.max_entries) {
+      if builder.entries.len() >= builder.limits.max_entries {
         return Err(error(pcm.Limit));
       }
       let entry = Entry { offset: audio.offset, position: audio.position, bytes: audio.bytes, frames: audio.frames };
@@ -76,12 +76,12 @@ function build_event(own builder: Builder, value: input.ReadEvent): Result[(Buil
 }
 
 pub function (own builder: Builder) step_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Builder, BuildEvent), source.ReadError] {
-  if (builder.done) {
+  if builder.done {
     return Ok((builder, BuildFinished));
   }
-  if (!builder.started) {
-    let at = match (seek(0i64)) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
-    if (at != 0i64) {
+  if !builder.started {
+    let at = match seek(0i64) { Ok(value) => value, Err(e) => { return Err(source.ReadIo(e)); } };
+    if at != 0i64 {
       return Err(source.ReadSize);
     }
     return Ok((Builder { ...builder, started: true }, BuildPending));
@@ -100,10 +100,10 @@ pub function (own builder: Builder) step(reader: Reader): Result[(Builder, Build
 
 pub function inspect_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], limits: Limits): Result[Index, source.ReadError] {
   let builder = create(limits)?;
-  while (true) {
+  while true {
     let (next, event) = builder.step_with(seek, read)?;
     builder = next;
-    match (event) {
+    match event {
       BuildReady(index) => {
         return Ok(index);
       },
@@ -138,9 +138,9 @@ pub function reader(index: Index): Cursor {
 function entry_at(entries: [Entry], position: i64): i32 {
   let low = 0;
   let high = entries.len();
-  while (low < high) {
+  while low < high {
     let middle = low + (high - low) / 2;
-    if (entries[middle].position <= position) {
+    if entries[middle].position <= position {
       low = middle + 1;
     } else {
       high = middle;
@@ -150,15 +150,15 @@ function entry_at(entries: [Entry], position: i64): i32 {
 }
 
 pub function (own cursor: Cursor) seek(position: i64): Result[Cursor, source.ReadError] {
-  if (position < 0i64 || position > cursor.index.info.total_frames) {
+  if position < 0i64 || position > cursor.index.info.total_frames {
     return Err(error(pcm.Sample));
   }
-  let entry = if (position == cursor.index.info.total_frames) { cursor.index.entries.len() } else { entry_at(cursor.index.entries, position) };
+  let entry = if position == cursor.index.info.total_frames { cursor.index.entries.len() } else { entry_at(cursor.index.entries, position) };
   return Ok(Cursor { ...cursor, entry: entry, target: position, window: None });
 }
 
 function ready_group(plan: wavpack.GroupIndex, bytes: i32, expected_bytes: i32, frames: i32): Result[wavpack.GroupIndex, source.ReadError] {
-  if (bytes != expected_bytes || plan.frames() != frames) {
+  if bytes != expected_bytes || plan.frames() != frames {
     return Err(error(pcm.Header));
   }
   return Ok(plan);
@@ -166,12 +166,12 @@ function ready_group(plan: wavpack.GroupIndex, bytes: i32, expected_bytes: i32, 
 
 function group(view: [u8], index: Index, entry: Entry): Result[wavpack.GroupIndex, source.ReadError] {
   let limits = index.limits.input.codec;
-  let builder = match (wavpack.group_builder(Some(index.info), entry.position, limits)) { Ok(value) => value, Err(e) => { return Err(error(e)); } };
+  let builder = match wavpack.group_builder(Some(index.info), entry.position, limits) { Ok(value) => value, Err(e) => { return Err(error(e)); } };
   let at = 0;
-  while (at < view.len()) {
-    let value = match (block.read(view, at, limits.max_metadata, limits.audio)) { Ok(value) => value, Err(e) => { return Err(error(e)); } };
+  while at < view.len() {
+    let value = match block.read(view, at, limits.max_metadata, limits.audio) { Ok(value) => value, Err(e) => { return Err(error(e)); } };
     at = value.end;
-    match (builder.push(view, value)) {
+    match builder.push(view, value) {
       Err(e) => {
         return Err(error(e));
       },
@@ -194,14 +194,14 @@ function decode(own cursor: Cursor, window: file.Window, own output: i32[]): Res
   let Cursor { index, entry, target, window: _, scratch } = cursor;
   let selected = index.entries[entry];
   let plan = group(window.view(), index, selected)?;
-  let (reused, frame) = match (plan.decode_into(window.view(), scratch, output)) { Ok(value) => value, Err(e) => { return Err(error(e)); } };
-  let start = if (target > selected.position) { (target - selected.position) as i32 } else { 0 };
-  if (start < 0 || start >= frame.frames) {
+  let (reused, frame) = match plan.decode_into(window.view(), scratch, output) { Ok(value) => value, Err(e) => { return Err(error(e)); } };
+  let start = if target > selected.position { (target - selected.position) as i32 } else { 0 };
+  if start < 0 || start >= frame.frames {
     return Err(error(pcm.Sample));
   }
   let count = (frame.frames - start) * index.info.format.channels;
   let samples = frame.samples;
-  if (start > 0) {
+  if start > 0 {
     let skip = start * index.info.format.channels;
     for i in 0..count {
       samples = samples.with(i, samples[i + skip]);
@@ -213,13 +213,13 @@ function decode(own cursor: Cursor, window: file.Window, own output: i32[]): Res
 
 pub function (own cursor: Cursor) step_into_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
   let Cursor { index, entry, target, window, scratch } = cursor;
-  if (entry == index.entries.len()) {
+  if entry == index.entries.len() {
     return progress(Cursor { index: index, entry: entry, target: target, window: None, scratch: scratch }, Finished, samples);
   }
   let selected = index.entries[entry];
-  let current = match (window) { Some(value) => value, None => file.create(selected.offset, selected.bytes, index.limits.input.input)? };
+  let current = match window { Some(value) => value, None => file.create(selected.offset, selected.bytes, index.limits.input.input)? };
   let state = Cursor { index: index, entry: entry, target: target, window: None, scratch: scratch };
-  if (current.ready) {
+  if current.ready {
     return decode(state, current, samples);
   }
   return progress(Cursor { ...state, window: Some(current.step_with(seek, read)?) }, Pending, samples);
@@ -230,7 +230,7 @@ pub function (own cursor: Cursor) step_into(reader: Reader, own samples: i32[]):
 }
 
 pub function (own cursor: Cursor) next_into_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
-  while (true) {
+  while true {
     let Progress { state, event, samples: output } = cursor.step_into_with(seek, read, samples)?;
     if let Pending = event {
       cursor = state;

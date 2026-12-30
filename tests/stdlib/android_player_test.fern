@@ -4,19 +4,19 @@ import "std/jni";
 import "std/test";
 
 function simple_events(): test.TestOutcome {
-  match (player.event(android.Posted(19, 0 as usize))) {
+  match player.event(android.Posted(19, 0 as usize)) {
     Some(player.Prepared) => {},
     _ => {
       return test.fail("prepared event");
     }
   }
-  match (player.event(android.Posted(20, 0 as usize))) {
+  match player.event(android.Posted(20, 0 as usize)) {
     Some(player.Completed) => {},
     _ => {
       return test.fail("completion event");
     }
   }
-  match (player.event(android.Posted(23, 0 as usize))) {
+  match player.event(android.Posted(23, 0 as usize)) {
     Some(player.Seeked) => {},
     _ => {
       return test.fail("seek completion event");
@@ -36,49 +36,49 @@ function target_frames(): test.TestOutcome {
 }
 
 function info_events(): test.TestOutcome {
-  match (player.event(android.Posted(22, 3 as usize))) {
+  match player.event(android.Posted(22, 3 as usize)) {
     Some(player.Rendering) => {},
     _ => {
       return test.fail("first rendered frame");
     }
   }
-  match (player.event(android.Posted(22, 701 as usize))) {
+  match player.event(android.Posted(22, 701 as usize)) {
     Some(player.Buffering(true)) => {},
     _ => {
       return test.fail("buffering start");
     }
   }
-  match (player.event(android.Posted(22, 804 as usize))) {
+  match player.event(android.Posted(22, 804 as usize)) {
     Some(player.AudioNotPlaying) => {},
     _ => {
       return test.fail("audio not playing");
     }
   }
-  match (player.event(android.Posted(22, 805 as usize))) {
+  match player.event(android.Posted(22, 805 as usize)) {
     Some(player.VideoNotPlaying) => {},
     _ => {
       return test.fail("video not playing");
     }
   }
-  match (player.event(android.Posted(22, 702 as usize))) {
+  match player.event(android.Posted(22, 702 as usize)) {
     Some(player.Buffering(false)) => {},
     _ => {
       return test.fail("buffering end");
     }
   }
-  match (player.event(android.Posted(22, 900 as usize))) {
+  match player.event(android.Posted(22, 900 as usize)) {
     None => {},
     _ => {
       return test.fail("unknown platform info");
     }
   }
-  match (player.event(android.Posted(900, 0 as usize))) {
+  match player.event(android.Posted(900, 0 as usize)) {
     None => {},
     _ => {
       return test.fail("other posted event");
     }
   }
-  match (player.event(android.Tick)) {
+  match player.event(android.Tick) {
     None => {},
     _ => {
       return test.fail("other activity event");
@@ -91,10 +91,10 @@ function error_events(): test.TestOutcome {
   for (what, extra) in [(1, -1004), (-38, -2147483648), (2147483647, -1)] {
     let packed = ((what as u64 & 4294967295u64) << 32u64 | extra as u64 & 4294967295u64) as usize;
     // Posted carries a pointer-width argument. Android targets use 64 bits.
-    let expected_what = if (4294967296u64 as usize == 0 as usize) { 0 } else { what };
-    match (player.event(android.Posted(21, packed))) {
+    let expected_what = if 4294967296u64 as usize == 0 as usize { 0 } else { what };
+    match player.event(android.Posted(21, packed)) {
       Some(player.Failed(a, b)) => {
-        if (a != expected_what || b != extra) {
+        if a != expected_what || b != extra {
           return test.fail("signed platform error fields");
         }
       },
@@ -112,17 +112,17 @@ function slot_events(): test.TestOutcome {
   let first = player.Player { obj: jni.Global { ref: 0 as usize }, listener: jni.Global { ref: 0 as usize }, slot: 0 };
   let second = player.Player { ...first, slot: 1 };
   let prepared = android.Posted(19 | 1 << 8, 0 as usize);
-  match (player.event(prepared)) {
+  match player.event(prepared) {
     Some(player.Prepared) => {},
     _ => {
       return test.fail("a prepared event of the second player");
     }
   }
   // Posted carries a pointer-width argument. Android targets use 64 bits.
-  let what = if (4294967296u64 as usize == 0 as usize) { 0 } else { 1 };
-  match (player.event(android.Posted(21 | 1 << 8, (1u64 << 32u64 | 4294966292u64) as usize))) {
+  let what = if 4294967296u64 as usize == 0 as usize { 0 } else { 1 };
+  match player.event(android.Posted(21 | 1 << 8, (1u64 << 32u64 | 4294966292u64) as usize)) {
     Some(player.Failed(a, -1004)) => {
-      if (a != what) {
+      if a != what {
         return test.fail("the fields of a failure of the second player");
       }
     },
@@ -141,7 +141,7 @@ function posted_events(): test.TestOutcome {
   for c in [player.Prepared, player.Completed, player.Failed(2001, -3), player.Buffering(true), player.Buffering(false), player.Rendering, player.Seeked, player.AudioNotPlaying, player.VideoNotPlaying, player.Cues] {
     let (kind, arg) = player.posted(c, 3);
     let e = android.Posted(kind, arg);
-    let back = match (player.event(e)) {
+    let back = match player.event(e) {
       Some(player.Failed(what, extra)) => "failed " + what.to_string() + " " + extra.to_string(),
       Some(player.Buffering(on)) => "buffering " + on.to_string(),
       Some(_) => "same",
@@ -152,7 +152,7 @@ function posted_events(): test.TestOutcome {
   let (kind, arg) = player.posted(player.Prepared, -1);
   out = out.append(player.sent_by(android.Posted(kind, arg), 0).to_string());
   // Posted carries a pointer-width argument. Android targets use 64 bits.
-  let what = if (4294967296u64 as usize == 0 as usize) { "0" } else { "2001" };
+  let what = if 4294967296u64 as usize == 0 as usize { "0" } else { "2001" };
   return test.assert_eq(out.join(", "), "same true false, same true false, failed " + what + " -3 true false, buffering true true false, buffering false true false, same true false, same true false, same true false, same true false, same true false, true");
 }
 

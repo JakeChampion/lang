@@ -63,9 +63,9 @@ function test_min_zfill(): test.TestOutcome {
 function test_negative_widths(): test.TestOutcome {
   let s = "éab";
   for width in [minimum_width(), minimum_width() + 1, -1, 0] {
-    if (s.pad_start(width, '.') != s || s.pad_end(width, '.') != s
+    if s.pad_start(width, '.') != s || s.pad_end(width, '.') != s
       || s.pad_start_str(width, "中x") != s || s.pad_end_str(width, "中x") != s
-      || s.center(width, '.') != s || s.zfill(width) != s) {
+      || s.center(width, '.') != s || s.zfill(width) != s {
       return test.fail("a smaller width must preserve the input");
     }
   }
@@ -80,15 +80,15 @@ function test_unicode_string_fill(): test.TestOutcome {
 function test_empty_and_equal_widths(): test.TestOutcome {
   let s = "";
   let width = minimum_width();
-  if (s.pad_start(width, '.') != s || s.pad_end(width, '.') != s
+  if s.pad_start(width, '.') != s || s.pad_end(width, '.') != s
     || s.pad_start_str(width, "ab") != s || s.pad_end_str(width, "ab") != s
-    || s.center(width, '.') != s || s.zfill(width) != s) {
+    || s.center(width, '.') != s || s.zfill(width) != s {
     return test.fail("a negative width must preserve the empty string");
   }
   let t = "é";
-  if (t.pad_start(1, '.') != t || t.pad_end(1, '.') != t
+  if t.pad_start(1, '.') != t || t.pad_end(1, '.') != t
     || t.pad_start_str(1, "ab") != t || t.pad_end_str(1, "ab") != t
-    || t.center(1, '.') != t || t.zfill(1) != t) {
+    || t.center(1, '.') != t || t.zfill(1) != t {
     return test.fail("an equal width must preserve the input");
   }
   return test.assert_eq("".pad_start(2, 'é'), "éé");

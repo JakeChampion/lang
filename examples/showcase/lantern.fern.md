@@ -83,14 +83,14 @@ The archive holds at most 4096 documents, 4 MiB of text, 262144 tokens, and 6553
 ```fern
 <<Build the index>>=
 pub function add(index: Index, document: Document): Result[Index, string] {
-  if (index.documents.len() >= 4096 || document.id != index.documents.len() || document.title.len() == 0 || document.title.len() > 256 || document.text.len() > 8192) {
+  if index.documents.len() >= 4096 || document.id != index.documents.len() || document.title.len() == 0 || document.title.len() > 256 || document.text.len() > 8192 {
     return Err("Each document needs a title and at most 8192 bytes of text. The archive holds 4096 documents.");
   }
-  if (index.bytes + document.title.len() + document.text.len() > 4194304) {
+  if index.bytes + document.title.len() + document.text.len() > 4194304 {
     return Err("The archive exceeds its 4 MiB text limit.");
   }
   let words = tokenize(f"{document.title} {document.text}");
-  if (index.words + words.len() > 262144) {
+  if index.words + words.len() > 262144 {
     return Err("The archive exceeds its 262144-token limit.");
   }
   let counts: Map[string, i32] = map_new(128);
@@ -101,7 +101,7 @@ pub function add(index: Index, document: Document): Result[Index, string] {
   for entry in counts.entries() {
     terms = terms.insert(entry.0, terms.get(entry.0).unwrap_or([] as Posting[]).append(Posting { id: document.id, frequency: entry.1 }));
   }
-  if (terms.len() > 65536) {
+  if terms.len() > 65536 {
     return Err("The archive exceeds its 65536-term vocabulary limit.");
   }
   return Ok(Index { documents: index.documents.append(document), lengths: index.lengths.append(words.len()), terms: terms, words: index.words + words.len(), bytes: index.bytes + document.title.len() + document.text.len() });
@@ -121,7 +121,7 @@ pub function search(index: Index, query: string): Results {
   let seen: Map[string, bool] = map_new(16);
   let terms: string[] = [];
   for term in tokenize(query.take(1024)) {
-    if (!seen.contains(term) && terms.len() < 16) {
+    if !seen.contains(term) && terms.len() < 16 {
       seen = seen.insert(term, true);
       terms = terms.append(term);
     }
@@ -147,15 +147,15 @@ pub function search(index: Index, query: string): Results {
     let next: Hit[] = [];
     let inserted = false;
     for old in output {
-      if (!inserted && (hit.score > old.score || hit.score == old.score && hit.id < old.id)) {
+      if !inserted && (hit.score > old.score || hit.score == old.score && hit.id < old.id) {
         next = next.append(hit);
         inserted = true;
       }
-      if (next.len() < 20) {
+      if next.len() < 20 {
         next = next.append(old);
       }
     }
-    if (!inserted && next.len() < 20) {
+    if !inserted && next.len() < 20 {
       next = next.append(hit);
     }
     output = next.take(20);

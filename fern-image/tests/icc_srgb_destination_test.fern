@@ -13,7 +13,7 @@ function encode(x: f64, y: f64, z: f64): Result[srgb_destination.Srgb8, srgb_des
 }
 
 function bytes(result: Result[srgb_destination.Srgb8, srgb_destination.DestinationError], r: i32, g: i32, b: i32): bool {
-  return match (result) { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false };
+  return match result { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false };
 }
 
 // t times the sum of the selected columns, exact in binary64 for a dyadic t.
@@ -22,13 +22,13 @@ function columns(t: f64, red: bool, green: bool, blue: bool): Result[srgb_destin
   let xyz = [0.0, 0.0, 0.0];
   for row in 0..3 {
     let sum = 0;
-    if (red) {
+    if red {
       sum += m[row * 3];
     }
-    if (green) {
+    if green {
       sum += m[row * 3 + 1];
     }
-    if (blue) {
+    if blue {
       sum += m[row * 3 + 2];
     }
     xyz = xyz.with(row, t * (sum as f64) / 65536.0);
@@ -37,7 +37,7 @@ function columns(t: f64, red: bool, green: bool, blue: bool): Result[srgb_destin
 }
 
 function black_and_white(): test.TestOutcome {
-  if (!bytes(encode(0.0, 0.0, 0.0), 0, 0, 0) || !bytes(encode(-0.0, -0.0, -0.0), 0, 0, 0)) {
+  if !bytes(encode(0.0, 0.0, 0.0), 0, 0, 0) || !bytes(encode(-0.0, -0.0, -0.0), 0, 0, 0) {
     return test.fail("black encodes as zero bytes");
   }
   return test.assert_true(bytes(columns(1.0, true, true, true), 255, 255, 255));
@@ -45,7 +45,7 @@ function black_and_white(): test.TestOutcome {
 
 function gray_axis(): test.TestOutcome {
   for (t, level) in [(0.0009765625, 3), (0.0625, 71), (0.1875, 120), (0.25, 137), (0.5, 188), (0.75, 225)] {
-    if (!bytes(columns(t, true, true, true), level, level, level)) {
+    if !bytes(columns(t, true, true, true), level, level, level) {
       return test.fail(f"gray axis at {t}");
     }
   }
@@ -54,10 +54,10 @@ function gray_axis(): test.TestOutcome {
 
 function primaries(): test.TestOutcome {
   for (t, level) in [(0.25, 137), (1.0, 255)] {
-    if (!bytes(columns(t, true, false, false), level, 0, 0) || !bytes(columns(t, false, true, false), 0, level, 0) || !bytes(columns(t, false, false, true), 0, 0, level)) {
+    if !bytes(columns(t, true, false, false), level, 0, 0) || !bytes(columns(t, false, true, false), 0, level, 0) || !bytes(columns(t, false, false, true), 0, 0, level) {
       return test.fail("primaries map to one channel");
     }
-    if (!bytes(columns(t, true, true, false), level, level, 0) || !bytes(columns(t, false, true, true), 0, level, level) || !bytes(columns(t, true, false, true), level, 0, level)) {
+    if !bytes(columns(t, true, true, false), level, level, 0) || !bytes(columns(t, false, true, true), 0, level, level) || !bytes(columns(t, true, false, true), level, 0, level) {
       return test.fail("secondaries map to two channels");
     }
   }
@@ -65,7 +65,7 @@ function primaries(): test.TestOutcome {
 }
 
 function clipping(): test.TestOutcome {
-  if (!bytes(columns(2.0, true, false, false), 255, 0, 0) || !bytes(columns(-0.5, false, true, false), 0, 0, 0)) {
+  if !bytes(columns(2.0, true, false, false), 255, 0, 0) || !bytes(columns(-0.5, false, true, false), 0, 0, 0) {
     return test.fail("each linear channel clips independently");
   }
   return test.assert_true(bytes(encode(2.0, 2.0, 2.0), 255, 255, 255) && bytes(encode(-2.0, -2.0, -2.0), 0, 0, 0));
@@ -79,7 +79,7 @@ function admission(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     });
-    if (polls.get() != 0 || match (result) { Err(srgb_destination.DestinationError.Solve(actual)) => actual != error, _ => true }) {
+    if polls.get() != 0 || match result { Err(srgb_destination.DestinationError.Solve(actual)) => actual != error, _ => true } {
       return test.fail("input and domain errors before callbacks");
     }
   }
@@ -93,7 +93,7 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
-    if (polls.get() != stop || match (result) { Err(srgb_destination.DestinationError.Cancelled) => false, _ => true }) {
+    if polls.get() != stop || match result { Err(srgb_destination.DestinationError.Cancelled) => false, _ => true } {
       return test.fail("both cancellation polls");
     }
   }

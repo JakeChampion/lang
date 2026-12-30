@@ -7,7 +7,7 @@ import "std/hex";
 
 function main(): i32 {
   let a = args();
-  if (a.len() != 2) {
+  if a.len() != 2 {
     return 1;
   }
   let Ok(input) = io.read_input_bytes(a[1]) else {

@@ -14,7 +14,7 @@ function base(): plex.Base {
 
 function header(r: plex.Request, name: string): string {
   for h in r.headers {
-    if (h.0 == name) {
+    if h.0 == name {
       return h.1;
     }
   }
@@ -25,7 +25,7 @@ const ALBUM_TRACKS: string = "{\"MediaContainer\":{\"size\":2,\"Metadata\":[{\"r
 
 function test_tracks_of_an_album(): test.TestOutcome {
   let page = music.parse(ALBUM_TRACKS);
-  if (page.tracks.len() != 2 || page.entries.len() != 0 || page.total != 2) {
+  if page.tracks.len() != 2 || page.entries.len() != 0 || page.total != 2 {
     return test.fail("tracks " + page.tracks.len().to_string());
   }
   let a = page.tracks[0];
@@ -44,12 +44,12 @@ function test_files_of_tracks(): test.TestOutcome {
 
 function test_entries_and_shelves(): test.TestOutcome {
   let page = music.parse("{\"MediaContainer\":{\"size\":2,\"totalSize\":412,\"offset\":200,\"Metadata\":[{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\",\"parentTitle\":\"Fern\",\"parentRatingKey\":\"3\",\"thumb\":\"/t/30\",\"year\":2021,\"leafCount\":9},{\"ratingKey\":\"3\",\"type\":\"artist\",\"title\":\"Fern\",\"thumb\":\"/t/3\"}]}}");
-  if (page.entries.len() != 2 || page.total != 412 || page.start != 200) {
+  if page.entries.len() != 2 || page.total != 412 || page.start != 200 {
     return test.fail("page " + page.entries.len().to_string() + " of " + page.total.to_string());
   }
   let album = page.entries[0];
   let shelves = music.parse_shelves("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Recently Added\",\"Metadata\":[{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\"}]},{\"title\":\"Empty\"},{\"title\":\"Playlists\",\"Metadata\":[{\"ratingKey\":\"70\",\"type\":\"playlist\",\"playlistType\":\"audio\",\"title\":\"Run\",\"composite\":\"/playlists/70/composite/1\",\"leafCount\":12},{\"ratingKey\":\"71\",\"type\":\"playlist\",\"playlistType\":\"video\",\"title\":\"Films\"}]}]}}");
-  if (shelves.len() != 2 || shelves[1].entries.len() != 1) {
+  if shelves.len() != 2 || shelves[1].entries.len() != 1 {
     return test.fail("shelves " + shelves.len().to_string());
   }
   let list = shelves[1].entries[0];
@@ -60,7 +60,7 @@ function test_requests(): test.TestOutcome {
   let c = client();
   let b = base();
   let page = music.page(c, b, "5", music.ALBUM, "addedAt:desc", 200, 100);
-  if (header(page, "X-Plex-Product") != "Fern Music for Plex" || header(page, "X-Plex-Token") != "srv") {
+  if header(page, "X-Plex-Product") != "Fern Music for Plex" || header(page, "X-Plex-Token") != "srv" {
     return test.fail("the headers of a request");
   }
   let rate = music.rate(c, b, "301", 10);

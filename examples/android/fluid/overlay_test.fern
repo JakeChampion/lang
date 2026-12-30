@@ -50,11 +50,11 @@ function inside(inner: fluid.Rect, outer: fluid.Rect): bool {
 // Draws the premultiplied frame `src` over the opaque frame `f`.
 pub function over(f: draw.Frame, src: draw.Frame, x: i32, y: i32, clip0: i32, clip1: i32): () {
   for row in 0..src.height {
-    if (y + row >= clip0 && y + row < clip1) {
+    if y + row >= clip0 && y + row < clip1 {
       for col in 0..src.width {
         let p = src.pixel(col, row);
         let a = p >> 24 & 255;
-        if (a > 0) {
+        if a > 0 {
           let under = f.pixel(x + col, y + row);
           let out = -16777216;
           for shift in [0, 8, 16] {
@@ -74,7 +74,7 @@ function screen(mt: overlay.Metrics, m: fluid.Model, now_ms: i64): draw.Frame {
   let l = m.layout;
   let f = draw.offscreen(mt.width, mt.height);
   f.store(0, 0, mt.width, mt.height, draw.rgb(20, 8, 60));
-  if (m.kid) {
+  if m.kid {
     let e = overlay.exit_frame(mt, m.held(now_ms));
     over(f, e, l.exit.x, l.exit.y, 0, mt.height);
     draw.release(e);
@@ -83,7 +83,7 @@ function screen(mt: overlay.Metrics, m: fluid.Model, now_ms: i64): draw.Frame {
     over(f, b, l.button.x, l.button.y, 0, mt.height);
     draw.release(b);
   }
-  if (m.open) {
+  if m.open {
     f.fill(0, 0, mt.width, mt.height, draw.rgba(0, 0, 0, 115));
     let p = overlay.panel_frame(fs, mt, l, m.speed);
     over(f, p, l.panel.x, l.panel.y, 0, mt.height);
@@ -93,7 +93,7 @@ function screen(mt: overlay.Metrics, m: fluid.Model, now_ms: i64): draw.Frame {
     draw.release(rows);
   }
   let note = m.note_at(now_ms);
-  if (note.len() > 0) {
+  if note.len() > 0 {
     let n = overlay.note_frame(fs, mt, note);
     over(f, n, (mt.width - n.width) / 2, mt.height - mt.bottom - n.height - 55, 0, mt.height);
     draw.release(n);
@@ -166,7 +166,7 @@ function test_kid_mode_shows_the_exit_and_the_note(): test.TestOutcome {
 function texts(items: android.AccessItem[]): string {
   let out = "";
   for it in items {
-    if (out.len() > 0) {
+    if out.len() > 0 {
       out += "|";
     }
     out += it.id.to_string() + ":" + it.text.split(".")[0];

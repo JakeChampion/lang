@@ -105,7 +105,7 @@ impl cmp.Display for PemError {}
 ```fern
 <<6 pub function (e: PemError) message(): string>>=
 pub function (e: PemError) message(): string {
-  match (e) {
+  match e {
     Unterminated(label) => {
       return "pem: the " + label + " block has no END line";
     },
@@ -124,7 +124,7 @@ pub function (e: PemError) message(): string {
 ```fern
 <<7 function __label(line: string, kind: string): Option[string]>>=
 function __label(line: string, kind: string): Option[string] {
-  match (line.strip_prefix("-----" + kind + " ")) {
+  match line.strip_prefix("-----" + kind + " ") {
     Some(rest) => {
       return rest.strip_suffix("-----");
     },
@@ -151,18 +151,18 @@ pub function decode(text: string): Result[Block[], PemError] {
   let cur = Open { label: "", body: "", open: false };
   for raw in text.lines() {
     let line = raw.trim();
-    if (!cur.open) {
+    if !cur.open {
       if let Some(label) = __label(line, "BEGIN") {
         cur = Open { label: label, body: "", open: true };
       }
-    } else if (line.starts_with("-----END ")) {
+    } else if line.starts_with("-----END ") {
       out = out.append(__close(cur, line)?);
       cur = Open { label: "", body: "", open: false };
     } else {
       cur = Open { ...cur, body: cur.body + line };
     }
   }
-  if (cur.open) {
+  if cur.open {
     return Err(Unterminated(cur.label));
   }
   return Ok(out);
@@ -174,9 +174,9 @@ pub function decode(text: string): Result[Block[], PemError] {
 ```fern
 <<10 function __close(cur: Open, line: string): Result[Block, PemError]>>=
 function __close(cur: Open, line: string): Result[Block, PemError] {
-  match (__label(line, "END")) {
+  match __label(line, "END") {
     Some(label) => {
-      if (label != cur.label) {
+      if label != cur.label {
         return Err(MismatchedEnd(cur.label));
       }
     },
@@ -184,7 +184,7 @@ function __close(cur: Open, line: string): Result[Block, PemError] {
       return Err(MismatchedEnd(cur.label));
     }
   }
-  match (base64.decode(cur.body)) {
+  match base64.decode(cur.body) {
     Ok(b) => {
       return Ok(Block { label: cur.label, bytes: b });
     },
@@ -202,7 +202,7 @@ function __close(cur: Open, line: string): Result[Block, PemError] {
 pub function certificates(text: string): Result[u8[][], PemError] {
   let out: u8[][] = [];
   for b in decode(text)? {
-    if (b.label == "CERTIFICATE") {
+    if b.label == "CERTIFICATE" {
       out = out.append(b.bytes);
     }
   }
@@ -213,7 +213,7 @@ pub function encode(label: string, bytes: u8[]): string {
   let body = base64.encode(bytes);
   let out = "-----BEGIN " + label + "-----\n";
   let at = 0;
-  while (at < body.len()) {
+  while at < body.len() {
     out = out + body.drop(at).take(64) + "\n";
     at += 64;
   }

@@ -1,6 +1,6 @@
 function __fern_cov_hit(k: i32): bool {
   let t: usize = __raw_load_ptr(__raw_cover(), 0);
-  if (t == 0 as usize) {
+  if t == 0 as usize {
     t = __fern_cov_table();
   }
   let p: usize = t + (k * 8) as usize;

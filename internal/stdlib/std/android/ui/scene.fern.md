@@ -123,13 +123,13 @@ pub struct Pass { nodes: Node[], dy: i32, alpha: f64 }
 // under the point hides the nodes below it.
 pub function hit_index(ns: Node[], x: i32, y: i32): i32 {
   let k = ns.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let n = ns[k];
-    if (n.holds(x, y)) {
-      if (n.acts()) {
+    if n.holds(x, y) {
+      if n.acts() {
         return k;
       }
-      if (n.barrier) {
+      if n.barrier {
         return -1;
       }
     }
@@ -141,7 +141,7 @@ pub function hit_index(ns: Node[], x: i32, y: i32): i32 {
 // The topmost node under x and y that acts.
 pub function hit(ns: Node[], x: i32, y: i32): Option[Node] {
   let k = hit_index(ns, x, y);
-  if (k < 0) {
+  if k < 0 {
     return None;
   }
   return Some(ns[k]);
@@ -150,13 +150,13 @@ pub function hit(ns: Node[], x: i32, y: i32): Option[Node] {
 // The list that scrolls under x and y, or "".
 pub function group_at(ns: Node[], x: i32, y: i32): string {
   let k = ns.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let n = ns[k];
-    if (n.holds(x, y)) {
-      if (n.group.len() > 0) {
+    if n.holds(x, y) {
+      if n.group.len() > 0 {
         return n.group;
       }
-      if (n.barrier) {
+      if n.barrier {
         return "";
       }
     }
@@ -175,12 +175,12 @@ An item gets an id from the hash of its actions or of its text, so the id of a b
 // The text that a node shows, or "": the text of a label, or the
 // description of a node that does not act.
 function shown_text(n: Node): string {
-  match (n.paint) {
+  match n.paint {
     Label(s, _, _, _, _) => {
       return s;
     },
     _ => {
-      if (n.acts()) {
+      if n.acts() {
         return "";
       }
       return n.say;
@@ -210,7 +210,7 @@ function within(r: (i32, i32, i32, i32), n: Node): bool {
 function reachable(ns: Node[]): Node[] {
   let start = 0;
   for k in 0..ns.len() {
-    if (ns[k].barrier) {
+    if ns[k].barrier {
       start = k + 1;
     }
   }
@@ -220,7 +220,7 @@ function reachable(ns: Node[]): Node[] {
 // An id for the key `key`, which no id in `used` has.
 function access_id(key: string, used: i32[]): i32 {
   let id = (key.hash_fnv32() & 1073741823u32) as i32;
-  while (used.contains(id)) {
+  while used.contains(id) {
     id = id + 1 & 1073741823;
   }
   return id;
@@ -234,18 +234,18 @@ function said(reach: Node[], n: Node, r: (i32, i32, i32, i32), own named: bool[]
   let marks = named;
   for k in 0..reach.len() {
     let t = shown_text(reach[k]);
-    if (t.len() > 0 && within(r, reach[k])) {
+    if t.len() > 0 && within(r, reach[k]) {
       parts = parts.append(t);
       marks = marks.with(k, true);
     }
   }
-  if (n.say.len() > 0) {
+  if n.say.len() > 0 {
     return (n.say, marks);
   }
-  if (parts.len() > 0) {
+  if parts.len() > 0 {
     return (parts.join(", "), marks);
   }
-  if (n.tap.name.len() > 0) {
+  if n.tap.name.len() > 0 {
     return (n.tap.name, marks);
   }
   return (n.long.name, marks);
@@ -255,10 +255,10 @@ function said(reach: Node[], n: Node, r: (i32, i32, i32, i32), own named: bool[]
 // android.ACCESS_LONG_CLICK.
 function actions_of(n: Node): i32 {
   let actions = 0;
-  if (n.tap.name.len() > 0) {
+  if n.tap.name.len() > 0 {
     actions |= android.ACCESS_CLICK;
   }
-  if (n.long.name.len() > 0) {
+  if n.long.name.len() > 0 {
     actions |= android.ACCESS_LONG_CLICK;
   }
   return actions;
@@ -275,7 +275,7 @@ function access_pairs(ns: Node[]): (android.AccessItem, Node)[] {
   for n in reach {
     let r = visible(n);
     let (x, y, w, h) = r;
-    if (!n.acts() || w * h == 0) {
+    if !n.acts() || w * h == 0 {
       continue;
     }
     let (text, marks) = said(reach, n, r, named);
@@ -288,7 +288,7 @@ function access_pairs(ns: Node[]): (android.AccessItem, Node)[] {
     let n = reach[k];
     let t = shown_text(n);
     let (x, y, w, h) = visible(n);
-    if (t.len() == 0 || named[k] || n.acts() || w * h == 0) {
+    if t.len() == 0 || named[k] || n.acts() || w * h == 0 {
       continue;
     }
     let id = access_id("text|" + t, used);
@@ -310,7 +310,7 @@ pub function access_items(ns: Node[]): android.AccessItem[] {
 // The node of the item `id` of the nodes `ns`.
 pub function access_node(ns: Node[], id: i32): Option[Node] {
   for (item, n) in access_pairs(ns) {
-    if (item.id == id) {
+    if item.id == id {
       return Some(n);
     }
   }
@@ -326,7 +326,7 @@ pub function access_node(ns: Node[], id: i32): Option[Node] {
 // GPU, or "" for a node with no image: a blank node.
 pub function paint_key(n: Node): string {
   let size = "|" + n.w.to_string() + "x" + n.h.to_string();
-  match (n.paint) {
+  match n.paint {
     Blank => {
       return "";
     },
@@ -359,7 +359,7 @@ function key_with_text(h: u64, s: string): u64 {
   let out = key_with(h, s.len());
   let n = s.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = (out ^ s[i] as u64) * 0x100000001B3;
     i += 1;
   }
@@ -367,7 +367,7 @@ function key_with_text(h: u64, s: string): u64 {
 }
 
 function key_with_paint(h: u64, p: Paint): u64 {
-  match (p) {
+  match p {
     Blank => {
       return key_with(h, 0);
     },
@@ -400,7 +400,7 @@ pub function frame_key(h: u64, ns: Node[]): u64 {
     out = key_with_paint(out, n.paint);
     out = key_with(key_with_text(key_with(key_with_text(out, n.tap.name), n.tap.arg), n.long.name), n.long.arg);
     out = key_with_text(key_with_text(out, n.group), n.say);
-    if (n.barrier) {
+    if n.barrier {
       out = key_with(out, 1);
     }
   }
@@ -410,7 +410,7 @@ pub function frame_key(h: u64, ns: Node[]): u64 {
 // The pixels around node `n` that its image keeps, for the parts of glyphs
 // and of custom shapes that go past the box of the node.
 pub function margin(n: Node): i32 {
-  match (n.paint) {
+  match n.paint {
     Label(_, _, _, _, _) => {
       return 4;
     },
@@ -433,7 +433,7 @@ The edge of a rounded shape covers a part of each pixel that it crosses. `inside
 // How much of the pixel at px and py is inside the rounded rectangle of
 // w by h with its corner at 0 and 0, from 0 for none to 255 for all of it.
 function inside(px: i32, py: i32, w: i32, h: i32, r: i32): i32 {
-  if (w <= 0 || h <= 0) {
+  if w <= 0 || h <= 0 {
     return 0;
   }
   let rad = r as f64;
@@ -458,8 +458,8 @@ function outline(fr: draw.Frame, n: Node, color: i32, r0: i32, width: i32): () {
   for py in 0..n.h {
     let edge_row = py < band || py >= n.h - band;
     let px = 0;
-    while (px < n.w) {
-      if (!edge_row && px == width && n.w - width > width) {
+    while px < n.w {
+      if !edge_row && px == width && n.w - width > width {
         px = n.w - width;
       }
       let a = inside(px, py, n.w, n.h, r) - inside(px - width, py - width, n.w - 2 * width, n.h - 2 * width, (r - width).max(0));
@@ -481,7 +481,7 @@ function corner_pixels(fr: draw.Frame, n: Node, r: i32): i32[] {
   let out: i32[] = [];
   for py in 0..n.h {
     for px in 0..n.w {
-      if (in_corner(n, r, px, py)) {
+      if in_corner(n, r, px, py) {
         out = out.append(fr.pixel(n.x + px, n.y + py));
       }
     }
@@ -502,11 +502,11 @@ function round_over(fr: draw.Frame, n: Node, r: i32, under: i32[]): () {
   let k = 0;
   for py in 0..n.h {
     for px in 0..n.w {
-      if (!in_corner(n, r, px, py)) {
+      if !in_corner(n, r, px, py) {
         continue;
       }
       let a = inside(px, py, n.w, n.h, r);
-      if (a < 255) {
+      if a < 255 {
         let p = fr.pixel(n.x + px, n.y + py);
         let u = under[k];
         fr.store(n.x + px, n.y + py, 1, 1, draw.rgba(mixed(p & 255, u & 255, a), mixed(p >> 8 & 255, u >> 8 & 255, a), mixed(p >> 16 & 255, u >> 16 & 255, a), mixed(p >> 24 & 255, u >> 24 & 255, a)));
@@ -520,13 +520,13 @@ function round_over(fr: draw.Frame, n: Node, r: i32, under: i32[]): () {
 // box and round corners of `r0`. The pixels that were outside the corners
 // stay.
 function picture(fr: draw.Frame, n: Node, img: draw.Image, r0: i32): () {
-  if (img.width <= 0 || img.height <= 0 || n.w <= 0 || n.h <= 0) {
+  if img.width <= 0 || img.height <= 0 || n.w <= 0 || n.h <= 0 {
     return;
   }
   let r = radius_in(r0, n.w, n.h);
   let under = corner_pixels(fr, n, r);
   let (w, h) = draw.cover_size(img.width, img.height, n.w, n.h);
-  if (w == img.width && h == img.height) {
+  if w == img.width && h == img.height {
     fr.image(n.x, n.y, n.w, n.h, img);
   } else {
     fr.image(n.x, n.y, n.w, n.h, img.scaled(w, h));
@@ -535,12 +535,12 @@ function picture(fr: draw.Frame, n: Node, img: draw.Image, r0: i32): () {
 }
 
 function paint(fr: draw.Frame, f: text.Fonts, own c: text.Cache, n: Node): text.Cache {
-  match (n.paint) {
+  match n.paint {
     Blank => {
       return c;
     },
     Fill(color, r) => {
-      if (r > 0) {
+      if r > 0 {
         fr.round_rect(n.x, n.y, n.w, n.h, radius_in(r, n.w, n.h), color);
       } else {
         fr.fill(n.x, n.y, n.w, n.h, color);
@@ -580,7 +580,7 @@ function part(fr: draw.Frame, x0: i32, x1: i32, y0: i32, y1: i32): draw.Frame {
   let b = y1.min(fr.height);
   let l = x0.max(0);
   let r = x1.min(fr.width);
-  if (b <= a || r <= l) {
+  if b <= a || r <= l {
     return draw.Frame { ...fr, width: 0, height: 0 };
   }
   return draw.Frame { ...fr, bits: fr.bits + ((a * fr.stride + l) * 4) as usize, width: r - l, height: b - a };
@@ -591,11 +591,11 @@ function part(fr: draw.Frame, x0: i32, x1: i32, y0: i32, y1: i32): draw.Frame {
 pub function render(fr: draw.Frame, f: text.Fonts, own c: text.Cache, ns: Node[]): text.Cache {
   let cache = c;
   for n in ns {
-    if (n.clip0 > 0 || n.clip1 < fr.height || n.left > 0 || n.right < fr.width) {
+    if n.clip0 > 0 || n.clip1 < fr.height || n.left > 0 || n.right < fr.width {
       let top = n.clip0.max(0);
       let left = n.left.max(0);
       let b = part(fr, left, n.right, top, n.clip1);
-      if (b.height > 0) {
+      if b.height > 0 {
         cache = paint(b, f, cache, Node { ...n, x: n.x - left, y: n.y - top });
       }
     } else {

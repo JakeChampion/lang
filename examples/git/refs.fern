@@ -31,28 +31,28 @@ pub struct Repo { shallow: Cell[Option[store.Shallow]], ignore_case: bool, index
 // Git can use an explicit worktree, the discovered checkout, or no worktree.
 pub function (r: Repo) worktree(): Result[string, string] {
   let explicit = env("GIT_WORK_TREE");
-  let configured = if (r.version == -1i64) { None } else { r.config.get("core.worktree") };
-  if (explicit.is_none() && r.version != -1i64 && r.config.flag("core.bare", false)) {
+  let configured = if r.version == -1i64 { None } else { r.config.get("core.worktree") };
+  if explicit.is_none() && r.version != -1i64 && r.config.flag("core.bare", false) {
     return Ok("");
   }
-  if (explicit.is_some() || configured.is_some()) {
+  if explicit.is_some() || configured.is_some() {
     let name = explicit.unwrap_or(configured.unwrap_or(""));
-    if (name == "") {
+    if name == "" {
       return Err("The empty string is not a valid path");
     }
-    let path = if (explicit.is_some() || name.starts_with("/")) { name } else { r.dir + "/" + name };
-    return match (canon.canonicalize(path, canon.missing(), false)) {
+    let path = if explicit.is_some() || name.starts_with("/") { name } else { r.dir + "/" + name };
+    return match canon.canonicalize(path, canon.missing(), false) {
       Ok(top) => Ok(top),
       Err(_) => Err("unable to resolve work tree: " + path),
     };
   }
-  if (env("GIT_DIR").is_some()) {
+  if env("GIT_DIR").is_some() {
     if let Some(value) = env("GIT_IMPLICIT_WORK_TREE") {
       let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
-      if (flag < 0) {
+      if flag < 0 {
         return Err("bad boolean environment value '" + value + "' for 'GIT_IMPLICIT_WORK_TREE'");
       }
-      if (flag == 0) {
+      if flag == 0 {
         return Ok("");
       }
     }
@@ -69,12 +69,12 @@ pub function (r: Repo) index_path(): string {
   let Some(path) = env("GIT_INDEX_FILE") else {
     return r.dir + "/index";
   };
-  if (path == "" || path.starts_with("/")) {
+  if path == "" || path.starts_with("/") {
     return path;
   }
   let top = r.worktree().unwrap_or("");
   let cwd = canon.current_dir().unwrap_or("");
-  return if (inside_path(cwd, top)) { top + "/" + path } else { path };
+  return if inside_path(cwd, top) { top + "/" + path } else { path };
 }
 
 pub function (r: Repo) objects(): string {
@@ -82,8 +82,8 @@ pub function (r: Repo) objects(): string {
 }
 
 function (r: Repo) shallow_path(): string {
-  return match (env("GIT_SHALLOW_FILE")) {
-    Some(file) => if (file != "" && r.top != "") { joined(r.top, file) } else { file },
+  return match env("GIT_SHALLOW_FILE") {
+    Some(file) => if file != "" && r.top != "" { joined(r.top, file) } else { file },
     None => r.common + "/shallow",
   };
 }
@@ -100,14 +100,14 @@ pub function (r: Repo) store(): store.Store {
 }
 
 function is_dir(path: string): bool {
-  return match (stat(path)) {
+  return match stat(path) {
     Ok(st) => st.is_dir,
     Err(_) => false,
   };
 }
 
 function is_file(path: string): bool {
-  return match (stat(path)) {
+  return match stat(path) {
     Ok(st) => st.is_file,
     Err(_) => false,
   };
@@ -121,7 +121,7 @@ function read_git_bytes(path: string): Result[string, IoError] {
 
 function first_line(text: string): string {
   let end = 0;
-  while (end < text.len() && text[end] != b'\n' && text[end] != b'\r') {
+  while end < text.len() && text[end] != b'\n' && text[end] != b'\r' {
     end += 1;
   }
   return objects.part(text, 0, end);
@@ -129,17 +129,17 @@ function first_line(text: string): string {
 
 function parent(path: string): string {
   let i = path.len() - 1;
-  while (i > 0 && path[i] != b'/') {
+  while i > 0 && path[i] != b'/' {
     i -= 1;
   }
-  if (i <= 0) {
+  if i <= 0 {
     return "/";
   }
   return objects.part(path, 0, i);
 }
 
 function joined(base: string, path: string): string {
-  if (path.starts_with("/")) {
+  if path.starts_with("/") {
     return path;
   }
   return base + "/" + path;
@@ -150,7 +150,7 @@ function joined(base: string, path: string): string {
 function read_path_record(file: string): Result[string, IoError] {
   let text = read_git_bytes(file)?;
   let end = text.len();
-  while (end > 0 && (text[end - 1] == b'\r' || text[end - 1] == b'\n')) {
+  while end > 0 && (text[end - 1] == b'\r' || text[end - 1] == b'\n') {
     end -= 1;
   }
   return Ok(objects.part(text, 0, end));
@@ -158,7 +158,7 @@ function read_path_record(file: string): Result[string, IoError] {
 
 // The directory of the objects and the refs of the git directory `dir`.
 function common_of(dir: string): string {
-  return match (read_path_record(dir + "/commondir")) {
+  return match read_path_record(dir + "/commondir") {
     Ok(text) => joined(dir, text),
     Err(_) => dir,
   };
@@ -171,20 +171,20 @@ function git_dir_of(top: string): Result[string, string] {
   let Ok(st) = stat(entry) else {
     return Ok("");
   };
-  if (st.is_file) {
+  if st.is_file {
     return resolve_gitdir(entry, "");
   }
-  return Ok(if (st.is_dir && gitdir_signature(entry, "")) { entry } else { "" });
+  return Ok(if st.is_dir && gitdir_signature(entry, "") { entry } else { "" });
 }
 
 // The path `path` with no `.` part, and with no `..` part after a name.
 function cleaned(path: string): string {
   let kept: string[] = [];
   for part in path.split("/") {
-    if (part == "." || part == "" && kept.len() > 0) {
+    if part == "." || part == "" && kept.len() > 0 {
       continue;
     }
-    if (part == ".." && kept.len() > 0 && kept[kept.len() - 1] != ".." && kept[kept.len() - 1] != "") {
+    if part == ".." && kept.len() > 0 && kept[kept.len() - 1] != ".." && kept[kept.len() - 1] != "" {
       kept = array.slice(kept, 0, kept.len() - 1);
       continue;
     }
@@ -197,11 +197,11 @@ function cleaned(path: string): string {
 // containing them. Lockfiles live beside the corresponding unlocked path.
 function common_git_path(path: string): bool {
   let key = path.strip_suffix(".lock").unwrap_or(path);
-  while (key.contains("//")) {
+  while key.contains("//") {
     key = key.replace("//", "/");
   }
   for name in ["info/sparse-checkout", "logs/HEAD", "logs/refs/bisect", "logs/refs/rewritten", "logs/refs/worktree", "refs/bisect", "refs/rewritten", "refs/worktree"] {
-    if (key == name || key.starts_with(name + "/")) {
+    if key == name || key.starts_with(name + "/") {
       return false;
     }
   }
@@ -212,19 +212,19 @@ function common_git_path(path: string): bool {
 }
 
 function append_git_path(dir: string, name: string): string {
-  return dir + (if (dir.ends_with("/") || dir == "") { "" } else { "/" }) + name;
+  return dir + (if dir.ends_with("/") || dir == "" { "" } else { "/" }) + name;
 }
 
 function hook_path(value: string): Result[string, string] {
-  if (value.starts_with("%(prefix)/")) {
+  if value.starts_with("%(prefix)/") {
     return Ok("/usr/local/" + objects.part(value, 10, value.len()));
   }
-  if (!value.starts_with("~")) {
+  if !value.starts_with("~") {
     return Ok(value);
   }
   let slash = value.index_of("/").unwrap_or(value.len());
-  let home = if (slash == 1) { env("HOME") } else {
-    match (pwdb.user_by_name(objects.part(value, 1, slash))) { Some(user) => Some(user.dir), None => None }
+  let home = if slash == 1 { env("HOME") } else {
+    match pwdb.user_by_name(objects.part(value, 1, slash)) { Some(user) => Some(user.dir), None => None }
   };
   let Some(dir) = home else {
     return Err("fatal: failed to expand user dir in: '" + value + "'");
@@ -234,14 +234,14 @@ function hook_path(value: string): Result[string, string] {
 
 pub function (r: Repo) git_path(name: string): Result[string, string] {
   let out = r.raw_git_path(name)?;
-  return Ok(if (out.starts_with("./")) { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out });
+  return Ok(if out.starts_with("./") { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out });
 }
 
 // The Git directory as seen after repository setup. Ordinary discovery
 // enters the repository root. An explicit worktree keeps the discovered
 // directory's spelling unless entering that worktree made it absolute.
 pub function (r: Repo) setup_git_dir(): string {
-  if (env("GIT_DIR").is_none() && env("GIT_WORK_TREE").is_none() && r.dir == r.top + "/.git") {
+  if env("GIT_DIR").is_none() && env("GIT_WORK_TREE").is_none() && r.dir == r.top + "/.git" {
     return ".git";
   }
   return r.shown;
@@ -249,20 +249,20 @@ pub function (r: Repo) setup_git_dir(): string {
 
 function (r: Repo) raw_git_path(name: string): Result[string, string] {
   let dir = r.setup_git_dir();
-  let common = env("GIT_COMMON_DIR").unwrap_or(if (r.dir == r.common) { dir } else { canon.canonicalize(r.common, canon.missing(), false).unwrap_or(r.common) });
+  let common = env("GIT_COMMON_DIR").unwrap_or(if r.dir == r.common { dir } else { canon.canonicalize(r.common, canon.missing(), false).unwrap_or(r.common) });
   let out = append_git_path(dir, name);
-  if (name == "index") {
+  if name == "index" {
     out = env("GIT_INDEX_FILE").unwrap_or(dir + "/index");
-  } else if (name.starts_with("info/") && objects.part(name, 4, name.len()).trim_start_matches("/") == "grafts") {
+  } else if name.starts_with("info/") && objects.part(name, 4, name.len()).trim_start_matches("/") == "grafts" {
     out = env("GIT_GRAFT_FILE").unwrap_or(common + "/info/grafts");
-  } else if (name == "objects" || name.starts_with("objects/")) {
+  } else if name == "objects" || name.starts_with("objects/") {
     out = env("GIT_OBJECT_DIRECTORY").unwrap_or(common + "/objects") + objects.part(name, 7, name.len());
   } else {
     let configured = r.config.path_value("core.hookspath")?;
-    let hooks = match (configured) { Some(value) => hook_path(value)?, None => "" };
-    if (configured.is_some() && (name == "hooks" || name.starts_with("hooks/"))) {
+    let hooks = match configured { Some(value) => hook_path(value)?, None => "" };
+    if configured.is_some() && (name == "hooks" || name.starts_with("hooks/")) {
       out = hooks + objects.part(name, 5, name.len());
-    } else if (dir != common && common_git_path(name)) {
+    } else if dir != common && common_git_path(name) {
       out = append_git_path(common, name);
     }
   }
@@ -274,35 +274,35 @@ function (r: Repo) raw_git_path(name: string): Result[string, string] {
 // repository that `GIT_DIR` names. The directory of a linked worktree
 // gives the full path of the common directory.
 function config_name(dir: string, common: string, top: string): string {
-  if (common != dir) {
+  if common != dir {
     return cleaned(common) + "/config";
   }
-  if (top.len() > 0 && dir == top + "/.git") {
+  if top.len() > 0 && dir == top + "/.git" {
     return ".git/config";
   }
-  return (if (dir.starts_with("./")) { objects.part(dir, 2, dir.len()) } else { dir }) + "/config";
+  return (if dir.starts_with("./") { objects.part(dir, 2, dir.len()) } else { dir }) + "/config";
 }
 
 // A relative core.worktree is entered from the git directory during setup.
 // An absolute path or an explicit GIT_WORK_TREE does not require that chdir.
 function check_worktree(dir: string, cfg: config.Config, version: i64): Result[(), string] {
   let explicit = env("GIT_WORK_TREE");
-  let configured = if (version == -1i64) { None } else { cfg.get("core.worktree") };
-  if (explicit.is_none() && configured.is_none() || cfg.format_warning(version) != "") {
+  let configured = if version == -1i64 { None } else { cfg.get("core.worktree") };
+  if explicit.is_none() && configured.is_none() || cfg.format_warning(version) != "" {
     return Ok(());
   }
   if let Some(value) = explicit {
-    if (value == "") {
+    if value == "" {
       return Err("fatal: The empty string is not a valid path");
     }
     return Ok(());
   }
   if let Some(path) = configured {
-    if (cfg.flag("core.bare", false)) {
+    if cfg.flag("core.bare", false) {
       eprint("warning: core.bare and core.worktree do not make sense");
-    } else if (path == "") {
+    } else if path == "" {
       return Err("fatal: cannot chdir to '': No such file or directory");
-    } else if (!path.starts_with("/")) {
+    } else if !path.starts_with("/") {
       if let Err(e) = filemode.check_access(dir + "/" + path + "/.", 1) {
         return Err("fatal: cannot chdir to '" + path + "': " + errno.text(errno.of(e)));
       }
@@ -317,7 +317,7 @@ function repo_at(dir: string, prefix: string, shown: string, top: string, primar
   let common = common_of(dir);
   let cfg = config.read(common + "/config", config_name(dir, common, top));
   let version = cfg.repository_version()?;
-  if (primary) {
+  if primary {
     check_worktree(dir, cfg, version)?;
   }
   let width = objects.width_of(cfg.format_extension(version, "objectformat").unwrap_or(""));
@@ -328,21 +328,21 @@ function repo_at(dir: string, prefix: string, shown: string, top: string, primar
 }
 
 function explicit_worktree_prefix(r: Repo, cwd: string): Repo {
-  if (env("GIT_WORK_TREE").is_none()) {
+  if env("GIT_WORK_TREE").is_none() {
     return r;
   }
   let top = r.worktree().unwrap_or("");
-  if (cwd == top || !inside_path(cwd, top)) {
+  if cwd == top || !inside_path(cwd, top) {
     return Repo { ...r, prefix: "" };
   }
-  let at = if (top == "/") { 1 } else { top.len() + 1 };
+  let at = if top == "/" { 1 } else { top.len() + 1 };
   return Repo { ...r, prefix: objects.part(cwd, at, cwd.len()) + "/", shown: r.dir };
 }
 
 // The primary repository honors the object directory override. Git resolves
 // it from the worktree root after discovery, or from cwd with GIT_DIR.
 function with_object_dir(r: Repo, base: string): Repo {
-  return match (env("GIT_OBJECT_DIRECTORY")) {
+  return match env("GIT_OBJECT_DIRECTORY") {
     Some(path) => Repo { ...r, object_dir: lookup_path(base, path) },
     None => r,
   };
@@ -352,10 +352,10 @@ function valid_head(head: string): bool {
   let Ok(st) = lstat(head) else {
     return false;
   };
-  if ((st.mode & 0o170000u32) == 0o120000u32) {
+  if (st.mode & 0o170000u32) == 0o120000u32 {
     return canon.byte_link_target(head).unwrap_or("").starts_with("refs/");
   }
-  if (!st.is_file) {
+  if !st.is_file {
     return false;
   }
   let Ok(reader) = open_reader(head) else {
@@ -367,11 +367,11 @@ function valid_head(head: string): bool {
     return false;
   };
   let text = unsafe { string_from_bytes_unchecked(bytes) };
-  if (!text.starts_with("ref:")) {
+  if !text.starts_with("ref:") {
     return text.len() >= 40 && objects.is_hex(objects.part(text, 0, 40), 40);
   }
   let at = 4;
-  while (at < text.len() && objects.is_space(text[at])) {
+  while at < text.len() && objects.is_space(text[at]) {
     at += 1;
   }
   return objects.part(text, at, text.len()).starts_with("refs/");
@@ -379,14 +379,14 @@ function valid_head(head: string): bool {
 
 // Git recognizes a repository by HEAD and the two searchable store paths.
 function gitdir_signature(path: string, cwd: string): bool {
-  if (!valid_head(path + "/HEAD")) {
+  if !valid_head(path + "/HEAD") {
     return false;
   }
-  let common = match (env("GIT_COMMON_DIR")) {
+  let common = match env("GIT_COMMON_DIR") {
     Some(dir) => lookup_path(cwd, dir),
     None => common_of(path),
   };
-  let objects_path = match (env("GIT_OBJECT_DIRECTORY")) {
+  let objects_path = match env("GIT_OBJECT_DIRECTORY") {
     Some(dir) => lookup_path(cwd, dir),
     None => common + "/objects",
   };
@@ -394,45 +394,45 @@ function gitdir_signature(path: string, cwd: string): bool {
 }
 
 function lookup_path(cwd: string, name: string): string {
-  return if (name == "" || cwd == "") { name } else { joined(cwd, name) };
+  return if name == "" || cwd == "" { name } else { joined(cwd, name) };
 }
 
 // A direct directory keeps its spelling. A gitfile prints its physical target.
 pub function resolve_gitdir(name: string, cwd: string): Result[string, string] {
   let path = lookup_path(cwd, name);
-  if (path != "" && gitdir_signature(path, cwd)) {
+  if path != "" && gitdir_signature(path, cwd) {
     return Ok(name);
   }
   let invalid = "not a gitdir '" + name + "'";
   let Ok(st) = stat(path) else {
     return Err(invalid);
   };
-  if (!st.is_file) {
+  if !st.is_file {
     return Err(invalid);
   }
-  if (st.size > 1048576i64) {
+  if st.size > 1048576i64 {
     return Err("too large to be a .git file: '" + name + "'");
   }
-  let text = match (read_path_record(path)) {
+  let text = match read_path_record(path) {
     Ok(record) => record,
     Err(PermissionDenied(_)) => { return Err("error opening '" + name + "': Permission denied"); },
     Err(_) => { return Err("error reading " + name); },
   };
-  if (!text.starts_with("gitdir: ")) {
+  if !text.starts_with("gitdir: ") {
     return Err("invalid gitfile format: " + name);
   }
-  if (text.len() == 8) {
+  if text.len() == 8 {
     return Err("no path in gitfile: " + name);
   }
   let dir = objects.part(text, 8, text.len());
   let slash = path.last_index_of("/").unwrap_or(-1);
-  if (slash >= 0 && !dir.starts_with("/")) {
+  if slash >= 0 && !dir.starts_with("/") {
     dir = objects.part(path, 0, slash + 1) + dir;
   }
-  if (!gitdir_signature(dir, cwd)) {
+  if !gitdir_signature(dir, cwd) {
     return Err("gitfile does not point to a valid repository: " + name);
   }
-  return match (canon.canonicalize(dir, canon.existing(), false)) {
+  return match canon.canonicalize(dir, canon.existing(), false) {
     Ok(target) => Ok(target),
     Err(_) => Err("gitfile does not point to a valid repository: " + name),
   };
@@ -446,7 +446,7 @@ pub function checkout_at(top: string): Option[Repo] {
 
 function checkout(top: string): Result[Option[Repo], string] {
   let dir = git_dir_of(top)?;
-  if (dir == "" || !is_file(dir + "/HEAD")) {
+  if dir == "" || !is_file(dir + "/HEAD") {
     return Ok(None);
   }
   return Ok(Some(repo_at(dir, "", dir, top, false)?));
@@ -461,11 +461,11 @@ function discovery_ceilings(): string[] {
   };
   let resolve = true;
   for path in value.split(":") {
-    if (path == "") {
+    if path == "" {
       resolve = false;
-    } else if (path.starts_with("/")) {
-      let dir = if (resolve) { canon.canonicalize(path, canon.existing(), false).unwrap_or("") } else if (path.trim_end_matches("/") == "") { "/" } else { path.trim_end_matches("/") };
-      if (dir != "") {
+    } else if path.starts_with("/") {
+      let dir = if resolve { canon.canonicalize(path, canon.existing(), false).unwrap_or("") } else if path.trim_end_matches("/") == "" { "/" } else { path.trim_end_matches("/") };
+      if dir != "" {
         out = out.append(dir);
       }
     }
@@ -476,7 +476,7 @@ function discovery_ceilings(): string[] {
 // Look for a gitlink in the enclosing checkout's own index. Environment
 // overrides for the inner repository do not select the outer index.
 pub function superproject(path: string): string {
-  if (path == "" || path == "/") {
+  if path == "" || path == "/" {
     return "";
   }
   let top = parent(path);
@@ -486,19 +486,19 @@ pub function superproject(path: string): string {
       return "";
     };
     if let Some(repo) = found {
-      let name = objects.part(path, if (top == "/") { 1 } else { top.len() + 1 }, path.len()).bytes();
+      let name = objects.part(path, if top == "/" { 1 } else { top.len() + 1 }, path.len()).bytes();
       let index = dircache.read(repo.dir + "/index", repo.dir, repo.width);
       let at = dircache.first_of(index, name);
-      if (dircache.has_path(index, at, name) && index.entries[at].mode == 57344) {
+      if dircache.has_path(index, at, name) && index.entries[at].mode == 57344 {
         return top;
       }
       return "";
     }
-    if (top == "/" || gitdir_signature(top, "")) {
+    if top == "/" || gitdir_signature(top, "") {
       return "";
     }
     top = parent(top);
-    if (ceilings.contains(top)) {
+    if ceilings.contains(top) {
       return "";
     }
   }
@@ -506,10 +506,10 @@ pub function superproject(path: string): string {
 
 // Open a module store that has no associated checkout.
 pub function stored_module(dir: string): Option[Repo] {
-  if (dir == "" || !is_file(dir + "/HEAD") || !is_dir(common_of(dir) + "/objects")) {
+  if dir == "" || !is_file(dir + "/HEAD") || !is_dir(common_of(dir) + "/objects") {
     return None;
   }
-  return match (repo_at(dir, "", dir, "", false)) {
+  return match repo_at(dir, "", dir, "", false) {
     Ok(r) => Some(r),
     Err(_) => None,
   };
@@ -523,48 +523,48 @@ const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the par
 pub function find(required: bool): Result[Repo, string] {
   let here = canon.current_dir();
   if let Some(name) = env("GIT_DIR") {
-    let dir = match (resolve_gitdir(name, "")) {
+    let dir = match resolve_gitdir(name, "") {
       Ok(path) => path,
       Err(message) => {
-        if (is_file(name)) {
+        if is_file(name) {
           return Err("fatal: " + message);
         }
-        return Err(if (required) { "fatal: not a git repository: '" + name + "'" } else { "" });
+        return Err(if required { "fatal: not a git repository: '" + name + "'" } else { "" });
       },
     };
     let r = with_object_dir(repo_at(dir, "", dir, "", true)?, "");
-    if (r.version != -1i64 && r.config.flag("core.bare", false)) {
+    if r.version != -1i64 && r.config.flag("core.bare", false) {
       return Ok(r);
     }
-    return match (here) {
+    return match here {
       Ok(path) => Ok(Repo { ...r, top: path }),
       Err(_) => Ok(r),
     };
   }
-  let cwd = match (here) {
+  let cwd = match here {
     Ok(path) => path,
     Err(_) => {
-      return Err(if (required) { NOT_A_REPOSITORY } else { "" });
+      return Err(if required { NOT_A_REPOSITORY } else { "" });
     },
   };
   let top = cwd;
   let ceilings = discovery_ceilings();
-  while (true) {
-    let dir = match (git_dir_of(top)) {
+  while true {
+    let dir = match git_dir_of(top) {
       Ok(path) => path,
       Err(message) => { return Err("fatal: " + message); },
     };
-    if (dir.len() > 0) {
-      let prefix = if (top == cwd) { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
-      let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
+    if dir.len() > 0 {
+      let prefix = if top == cwd { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
+      let shown = if top == cwd && dir == top + "/.git" { ".git" } else { dir };
       return Ok(explicit_worktree_prefix(with_object_dir(repo_at(dir, prefix, shown, top, true)?, top), cwd));
     }
-    if (gitdir_signature(top, "")) {
-      let shown = if (top == cwd) { "." } else { top };
+    if gitdir_signature(top, "") {
+      let shown = if top == cwd { "." } else { top };
       return Ok(explicit_worktree_prefix(with_object_dir(repo_at(top, "", shown, "", true)?, ""), cwd));
     }
-    if (top == "/" || ceilings.contains(parent(top))) {
-      return Err(if (required) { NOT_A_REPOSITORY } else { "" });
+    if top == "/" || ceilings.contains(parent(top)) {
+      return Err(if required { NOT_A_REPOSITORY } else { "" });
     }
     top = parent(top);
   }
@@ -578,7 +578,7 @@ function packed_refs(common: string, a: i32): Map[string, string] {
   };
   let n = 2 * a;
   for line in text.split("\n") {
-    if (line.len() > n + 1 && line[0] != b'#' && line[0] != b'^' && line[n] == b' ') {
+    if line.len() > n + 1 && line[0] != b'#' && line[0] != b'^' && line[n] == b' ' {
       found = found.insert(objects.part(line, n + 1, line.len()), objects.part(line, 0, n));
     }
   }
@@ -594,7 +594,7 @@ const PRIVATE_REF_DIRS: string[] = ["refs/bisect", "refs/worktree", "refs/rewrit
 
 function private_ref(name: string): bool {
   for dir in PRIVATE_REF_DIRS {
-    if (name.starts_with(dir + "/")) {
+    if name.starts_with(dir + "/") {
       return true;
     }
   }
@@ -602,21 +602,21 @@ function private_ref(name: string): bool {
 }
 
 function ref_dir(r: Repo, name: string): string {
-  return if (name.starts_with("refs/") && !private_ref(name)) { r.common } else { r.dir };
+  return if name.starts_with("refs/") && !private_ref(name) { r.common } else { r.dir };
 }
 
 // The ref `name`, with each `ref: ` followed.
 pub function resolve_ref(r: Repo, name: string): Resolved {
   let at = name;
   for depth in 0..6 {
-    let text = match (read_git_bytes(ref_dir(r, at) + "/" + at)) {
+    let text = match read_git_bytes(ref_dir(r, at) + "/" + at) {
       Ok(t) => first_line(t),
       Err(_) => {
         return Resolved { hash: r.packed.get_or(at, ""), name: at };
       },
     };
-    if (!text.starts_with("ref: ")) {
-      return Resolved { hash: if (objects.is_name(r.width, text)) { text } else { "" }, name: at };
+    if !text.starts_with("ref: ") {
+      return Resolved { hash: if objects.is_name(r.width, text) { text } else { "" }, name: at };
     }
     at = objects.part(text, 5, text.len());
   }
@@ -630,7 +630,7 @@ pub function head_branch(r: Repo): string {
     return "";
   };
   let line = first_line(text);
-  return if (line.starts_with("ref: ")) { objects.part(line, 5, line.len()) } else { "" };
+  return if line.starts_with("ref: ") { objects.part(line, 5, line.len()) } else { "" };
 }
 
 // A name at the top of the git directory is a ref when it has capital
@@ -638,7 +638,7 @@ pub function head_branch(r: Repo): string {
 function top_ref(name: string): bool {
   for i in 0..name.len() {
     let b = name[i];
-    if (!(b >= b'A' && b <= b'Z' || b == b'_' || b == b'-')) {
+    if !(b >= b'A' && b <= b'Z' || b == b'_' || b == b'-') {
       return false;
     }
   }
@@ -651,12 +651,12 @@ function top_ref(name: string): bool {
 const RULE_PREFIXES: string[] = ["", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/", "refs/remotes/"];
 
 function rule_name(name: string, i: i32): string {
-  return RULE_PREFIXES[i] + name + (if (i == 5) { "/HEAD" } else { "" });
+  return RULE_PREFIXES[i] + name + (if i == 5 { "/HEAD" } else { "" });
 }
 
 pub function rule_names(name: string): string[] {
   let tries: string[] = [];
-  let first = if (top_ref(name) || name.starts_with("refs/")) { 0 } else { 1 };
+  let first = if top_ref(name) || name.starts_with("refs/") { 0 } else { 1 };
   for i in first..RULE_PREFIXES.len() {
     tries = tries.append(rule_name(name, i));
   }
@@ -667,27 +667,27 @@ pub function rule_names(name: string): string[] {
 // to avoid names that Git would resolve before the matching rule.
 pub function shorten_ref(r: Repo, full: string, strict: bool): string {
   let i = RULE_PREFIXES.len();
-  while (i > 1) {
+  while i > 1 {
     i -= 1;
     let prefix = RULE_PREFIXES[i];
-    if (!full.starts_with(prefix) || i == 5 && !full.ends_with("/HEAD")) {
+    if !full.starts_with(prefix) || i == 5 && !full.ends_with("/HEAD") {
       continue;
     }
-    let end = full.len() - (if (i == 5) { 5 } else { 0 });
-    if (end <= prefix.len()) {
+    let end = full.len() - (if i == 5 { 5 } else { 0 });
+    if end <= prefix.len() {
       continue;
     }
     let name = objects.part(full, prefix.len(), end);
-    let limit = if (strict) { RULE_PREFIXES.len() } else { i };
-    let first = if (top_ref(name) || name.starts_with("refs/")) { 0 } else { 1 };
+    let limit = if strict { RULE_PREFIXES.len() } else { i };
+    let first = if top_ref(name) || name.starts_with("refs/") { 0 } else { 1 };
     let ambiguous = false;
     for j in first..limit {
-      if (i != j && resolve_ref(r, rule_name(name, j)).hash != "") {
+      if i != j && resolve_ref(r, rule_name(name, j)).hash != "" {
         ambiguous = true;
         break;
       }
     }
-    if (!ambiguous) {
+    if !ambiguous {
       return name;
     }
   }
@@ -702,8 +702,8 @@ pub function dwim_ref(r: Repo, name: string): Dwim {
   let found = Dwim { hash: "", name: "", count: 0 };
   for t in rule_names(name) {
     let got = resolve_ref(r, t);
-    if (got.hash.len() > 0) {
-      if (found.count == 0) {
+    if got.hash.len() > 0 {
+      if found.count == 0 {
         found = Dwim { hash: got.hash, name: got.name, count: 1 };
       } else {
         found = Dwim { ...found, count: found.count + 1 };
@@ -728,10 +728,10 @@ pub function dwim_log(r: Repo, name: string): Dwim {
   let found = Dwim { hash: "", name: "", count: 0 };
   for t in rule_names(name) {
     let got = resolve_ref(r, t);
-    if (got.hash.len() > 0) {
-      let it = if (reflog_exists(r, t)) { t } else if (got.name != t && reflog_exists(r, got.name)) { got.name } else { "" };
-      if (it.len() > 0) {
-        found = if (found.count == 0) { Dwim { hash: got.hash, name: it, count: 1 } } else { Dwim { ...found, count: found.count + 1 } };
+    if got.hash.len() > 0 {
+      let it = if reflog_exists(r, t) { t } else if got.name != t && reflog_exists(r, got.name) { got.name } else { "" };
+      if it.len() > 0 {
+        found = if found.count == 0 { Dwim { hash: got.hash, name: it, count: 1 } } else { Dwim { ...found, count: found.count + 1 } };
       }
     }
   }
@@ -760,7 +760,7 @@ pub function reflog(r: Repo, name: string): LogEntry[] {
 
 function decimal_end(text: string, start: i32): i32 {
   let end = start;
-  while (end < text.len() && text[end] >= b'0' && text[end] <= b'9') {
+  while end < text.len() && text[end] >= b'0' && text[end] <= b'9' {
     end += 1;
   }
   return end;
@@ -769,12 +769,12 @@ function decimal_end(text: string, start: i32): i32 {
 // The files backend ignores a malformed record without losing its neighbors.
 function parse_log_entry(line: string, width: i32): Option[LogEntry] {
   let n = 2 * width;
-  if (line.len() <= 2 * n + 2 || line[n] != b' ' || line[2 * n + 1] != b' ') {
+  if line.len() <= 2 * n + 2 || line[n] != b' ' || line[2 * n + 1] != b' ' {
     return None;
   }
   let old = objects.part(line, 0, n);
   let new = objects.part(line, n + 1, 2 * n + 1);
-  if (!objects.is_name(width, old) || !objects.is_name(width, new)) {
+  if !objects.is_name(width, old) || !objects.is_name(width, new) {
     return None;
   }
   let start = 2 * n + 2;
@@ -784,41 +784,41 @@ function parse_log_entry(line: string, width: i32): Option[LogEntry] {
     return None;
   };
   let at = close + 1;
-  if (at >= person.len() || person[at] != b' ') {
+  if at >= person.len() || person[at] != b' ' {
     return None;
   }
-  while (at < person.len() && (objects.is_space(person[at]) || person[at] == 11 || person[at] == 12)) {
+  while at < person.len() && (objects.is_space(person[at]) || person[at] == 11 || person[at] == 12) {
     at += 1;
   }
   let negative = at < person.len() && person[at] == b'-';
-  if (negative || at < person.len() && person[at] == b'+') {
+  if negative || at < person.len() && person[at] == b'+' {
     at += 1;
   }
   let num = decimal_end(person, at);
-  if (num == at || num + 6 > person.len() || person[num] != b' ' || person[num + 1] != b'+' && person[num + 1] != b'-') {
+  if num == at || num + 6 > person.len() || person[num] != b' ' || person[num + 1] != b'+' && person[num + 1] != b'-' {
     return None;
   }
-  let t = match (slice_unchecked(person, at, num).parse[u64]()) {
-    Ok(v) => if (negative) { 0u64 - v } else { v },
+  let t = match slice_unchecked(person, at, num).parse[u64]() {
+    Ok(v) => if negative { 0u64 - v } else { v },
     Err(_) => u64.MAX,
   };
   let z = decimal_end(person, num + 2);
-  if (t == 0u64 || z < num + 6) {
+  if t == 0u64 || z < num + 6 {
     return None;
   }
-  let tz = slice_unchecked(person, num + 1, z).parse[i64]().unwrap_or(if (person[num + 1] == b'-') { i64.MIN } else { i64.MAX });
+  let tz = slice_unchecked(person, num + 1, z).parse[i64]().unwrap_or(if person[num + 1] == b'-' { i64.MIN } else { i64.MAX });
   let msg = num + 6;
-  if (msg < person.len() && person[msg] == b'\t') {
+  if msg < person.len() && person[msg] == b'\t' {
     msg += 1;
   }
-  return Some(LogEntry { old: old.to_ascii_lower(), new: new.to_ascii_lower(), who: objects.part(person, 0, close + 1), time: t as i64, zone: tz as i32, message: objects.part(person, msg, person.len()) + (if (end == line.len()) { "\n" } else { "" }) });
+  return Some(LogEntry { old: old.to_ascii_lower(), new: new.to_ascii_lower(), who: objects.part(person, 0, close + 1), time: t as i64, zone: tz as i32, message: objects.part(person, msg, person.len()) + (if end == line.len() { "\n" } else { "" }) });
 }
 
 // Each ref under `refs/` with its hash, in the order of the names. A
 // loose ref hides the packed ref of its name.
 pub function all_refs(r: Repo): Resolved[] {
   let names = loose_names(r.common + "/refs", "refs");
-  if (r.dir != r.common) {
+  if r.dir != r.common {
     names = names.filter((n: string): bool => !private_ref(n));
     for dir in PRIVATE_REF_DIRS {
       names = names.concat(loose_names(r.dir + "/" + dir, dir));
@@ -829,13 +829,13 @@ pub function all_refs(r: Repo): Resolved[] {
   for n in names {
     let got = resolve_ref(r, n);
     seen = seen.insert(n, true);
-    if (got.hash.len() > 0) {
+    if got.hash.len() > 0 {
       out = out.append(Resolved { hash: got.hash, name: n });
     }
   }
   for e in r.packed.entries() {
     let (name, hash) = e;
-    if (!seen.contains(name)) {
+    if !seen.contains(name) {
       out = out.append(Resolved { hash: hash, name: name });
     }
   }
@@ -851,7 +851,7 @@ function loose_names(dir: string, prefix: string): string[] {
   for bytes in names {
     let n = unsafe { string_from_bytes_unchecked(bytes) };
     let path = dir + "/" + n;
-    if (is_dir(path)) {
+    if is_dir(path) {
       out = out.concat(loose_names(path, prefix + "/" + n));
     } else {
       out = out.append(prefix + "/" + n);
@@ -864,7 +864,7 @@ function loose_names(dir: string, prefix: string): string[] {
 // object has.
 pub function short_of(s: store.Store, hash: string, least: i32): string {
   let n = least;
-  while (n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 1) {
+  while n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 1 {
     n += 1;
   }
   return objects.part(hash, 0, n);

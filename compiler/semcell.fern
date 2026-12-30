@@ -13,7 +13,7 @@ pub struct Taken { f: ssasem.Func, taken: i32 }
 // update can drop an element and run its finalizer. E049 keeps a closure out
 // of a captured value, so that finalizer cannot reach the cell.
 pub function take_cells(f: ssasem.Func): Taken {
-  if (!reads_cells(f)) {
+  if !reads_cells(f) {
     return Taken { f: f, taken: 0 };
   }
   let uses = ssa.use_counts(f.graph);
@@ -21,14 +21,14 @@ pub function take_cells(f: ssasem.Func): Taken {
   let blocks = f.graph.blocks;
   for i in 0..blocks.len() {
     let b = blocks[i];
-    if (!takes_any(f, b.insts, uses)) {
+    if !takes_any(f, b.insts, uses) {
       continue;
     }
     let insts: ssa.SInst[] = [];
     for p in 0..b.insts.len() {
       let ins = b.insts[p];
       insts = insts.append(ins);
-      if (taken_read(f, b.insts, p, uses)) {
+      if taken_read(f, b.insts, p, uses) {
         let empty = values.len();
         values = values.append(f.values[ins.result]).append(typeinfo.t_void());
         insts = insts.append(sem_inst(ssasem.array_new(), empty, [])).append(sem_inst(ssasem.cell_set(), empty + 1, [ins.args[0], empty]));
@@ -38,7 +38,7 @@ pub function take_cells(f: ssasem.Func): Taken {
   }
   // Each take adds two values: the empty array and the result of its store.
   let taken = (values.len() - f.values.len()) / 2;
-  if (taken == 0) {
+  if taken == 0 {
     return Taken { f: f, taken: 0 };
   }
   return Taken { f: ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }, taken: taken };
@@ -47,7 +47,7 @@ pub function take_cells(f: ssasem.Func): Taken {
 function reads_cells(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.cell_get()) {
+      if ins.kind_tag == ssasem.cell_get() {
         return true;
       }
     }
@@ -57,7 +57,7 @@ function reads_cells(f: ssasem.Func): bool {
 
 function takes_any(f: ssasem.Func, insts: ssa.SInst[], uses: i32[]): bool {
   for p in 0..insts.len() {
-    if (taken_read(f, insts, p, uses)) {
+    if taken_read(f, insts, p, uses) {
       return true;
     }
   }
@@ -73,15 +73,15 @@ function sem_inst(kind: i32, result: i32, args: i32[]): ssa.SInst {
 // come between the read and the store.
 function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): bool {
   let ins = insts[p];
-  if (ins.kind_tag != ssasem.cell_get() || ins.args.len() != 1 || ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 1 || !owned_array(f.values[ins.result])) {
+  if ins.kind_tag != ssasem.cell_get() || ins.args.len() != 1 || ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 1 || !owned_array(f.values[ins.result]) {
     return false;
   }
   for q in p + 1..insts.len() {
     let next = insts[q];
-    if (reaches_cells(next.kind_tag)) {
+    if reaches_cells(next.kind_tag) {
       return false;
     }
-    if (updates(next.kind_tag) && next.args.len() > 0 && next.args[0] == ins.result) {
+    if updates(next.kind_tag) && next.args.len() > 0 && next.args[0] == ins.result {
       return stored_back(insts, q, ins.args[0], next.result);
     }
   }
@@ -91,10 +91,10 @@ function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): bo
 function stored_back(insts: ssa.SInst[], q: i32, cell: i32, v: i32): bool {
   for k in q + 1..insts.len() {
     let ins = insts[k];
-    if (ins.kind_tag == ssasem.cell_set()) {
+    if ins.kind_tag == ssasem.cell_set() {
       return ins.args.len() == 2 && ins.args[0] == cell && ins.args[1] == v;
     }
-    if (reaches_cells(ins.kind_tag)) {
+    if reaches_cells(ins.kind_tag) {
       return false;
     }
   }

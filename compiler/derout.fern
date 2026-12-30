@@ -6,11 +6,11 @@ import "./util";
 pub function der(tag: i32, content: [u8]): u8[] {
   let out = util.put_u8([], tag);
   let n = content.len();
-  if (n < 128) {
+  if n < 128 {
     out = util.put_u8(out, n);
-  } else if (n < 256) {
+  } else if n < 256 {
     out = util.put_u8(util.put_u8(out, 129), n);
-  } else if (n < 65536) {
+  } else if n < 65536 {
     out = util.put_u8(util.put_u8(util.put_u8(out, 130), n >> 8), n);
   } else {
     out = util.put_u8(util.put_u8(util.put_u8(util.put_u8(out, 131), n >> 16), n >> 8), n);
@@ -51,12 +51,12 @@ pub function object_id(dotted: string): u8[] {
     let v = arcs[k];
     let groups: i32[] = [(v & 127i64) as i32];
     v >>= 7;
-    while (v > 0i64) {
+    while v > 0i64 {
       groups = groups.append((v & 127i64) as i32 | 128);
       v >>= 7;
     }
     let j = groups.len() - 1;
-    while (j >= 0) {
+    while j >= 0 {
       out = util.put_u8(out, groups[j]);
       j -= 1;
     }

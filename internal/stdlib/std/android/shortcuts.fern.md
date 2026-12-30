@@ -59,7 +59,7 @@ function build_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity
 }
 
 function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, list: bindings.ArrayList, item: Shortcut): Result[bool, jni.JavaError] {
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return Ok(false);
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -70,7 +70,7 @@ function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activit
 // Gives the launcher the shortcuts in place of those it has.
 pub function set(ctx: usize, items: Shortcut[]): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -82,14 +82,14 @@ pub function set(ctx: usize, items: Shortcut[]): bool {
   let Ok(service) = c.context.get_system_service(e, activity.as_context(), "shortcut") else {
     return false;
   };
-  if (service.ref == 0 as usize) {
+  if service.ref == 0 as usize {
     return false;
   }
   let Ok(list) = c.array_list.new(e) else {
     return false;
   };
   for item in items {
-    if (!append_item(e, c, activity, list, item).unwrap_or(false)) {
+    if !append_item(e, c, activity, list, item).unwrap_or(false) {
       return false;
     }
   }
@@ -98,11 +98,11 @@ pub function set(ctx: usize, items: Shortcut[]): bool {
 
 // Asks the launcher to pin a shortcut to the home screen.
 pub function pin(ctx: usize, item: Shortcut): bool {
-  if (android.detached(ctx)) {
+  if android.detached(ctx) {
     return false;
   }
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -114,7 +114,7 @@ pub function pin(ctx: usize, item: Shortcut): bool {
   let Ok(service) = c.context.get_system_service(e, activity.as_context(), "shortcut") else {
     return false;
   };
-  if (service.ref == 0 as usize) {
+  if service.ref == 0 as usize {
     return false;
   }
   let Ok(info) = build_item(e, c, activity, item) else {

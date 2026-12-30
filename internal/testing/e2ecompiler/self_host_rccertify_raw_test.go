@@ -15,7 +15,8 @@ import (
 func TestSelfHostRcCertifyRawBytes(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `function main(): i32 {
+	prog := `import "std/process";
+function main(): i32 {
   let n = 0;
   match (read_dir(".")) {
     Ok(names) => {
@@ -23,7 +24,7 @@ func TestSelfHostRcCertifyRawBytes(t *testing.T) {
     },
     Err(_) => {}
   }
-  let r = subprocess("/bin/true", [], "");
+  let r = process.run_text("/bin/true", [], "");
   return n + r.exit_code;
 }
 `

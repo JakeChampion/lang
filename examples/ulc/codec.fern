@@ -23,7 +23,7 @@ pub function reader(data: u8[], byte_offset: i32, seed: u32): BitReader {
 }
 
 function read(own r: BitReader): BitReader {
-  if (r.error || r.pos < 0 || r.pos / 2 >= r.data.len()) {
+  if r.error || r.pos < 0 || r.pos / 2 >= r.data.len() {
     return BitReader { ...r, error: true, value: 0 };
   }
   let v = r.data[r.pos / 2] as i32 >> (r.pos & 1) * 4 & 15;
@@ -33,7 +33,7 @@ function read(own r: BitReader): BitReader {
 @inline
 function nybble(data: u8[], pos: i32): i32 {
   let index = pos >> 1;
-  if (index as u32 >= data.len() as u32) {
+  if index as u32 >= data.len() as u32 {
     return -1;
   }
   return data[index] as i32 >> (pos & 1) * 4 & 15;
@@ -59,19 +59,19 @@ function quantizer(data: u8[], pos0: i32): i64 {
   let pos = pos0;
   let q = nybble(data, pos);
   pos += 1;
-  if (q < 0) {
+  if q < 0 {
     return quantizer_result(pos, -3);
   }
-  if (q == 15) {
+  if q == 15 {
     return quantizer_result(pos, -2);
   }
-  if (q == 14) {
+  if q == 14 {
     let extended = nybble(data, pos);
     pos += 1;
-    if (extended < 0 || extended == 13 || extended == 14) {
+    if extended < 0 || extended == 13 || extended == 14 {
       return quantizer_result(pos, -3);
     }
-    if (extended == 15) {
+    if extended == 15 {
       return quantizer_result(pos, -1);
     }
     q += extended;
@@ -94,22 +94,22 @@ function random(seed: u32): u32 {
 pub struct Coefficients { reader: BitReader, values: f64[], noise_samples: i32, silent: bool, needs_scale: bool }
 
 pub function coefficients(own r: BitReader, size: i32): Result[Coefficients, string] {
-  if (size < 16 || size > 32768 || r.error) {
+  if size < 16 || size > 32768 || r.error {
     return Err("invalid subblock size or reader state");
   }
   return coefficients_into(r, size, transform.zeros(size), false);
 }
 
 function coefficients_into(own r: BitReader, size: i32, own out: f64[], clear: bool): Result[Coefficients, string] {
-  if (size < 16 || size > 32768 || r.error || out.len() < size) {
+  if size < 16 || size > 32768 || r.error || out.len() < size {
     return Err("invalid coefficient buffer or reader state");
   }
   unsafe {
-    if (__load_i32(out as usize - 8 as usize) != 1) {
+    if __load_i32(out as usize - 8 as usize) != 1 {
       out = __send_copy(out);
     }
     let address = out as usize + 8 as usize;
-    if (clear) {
+    if clear {
       __memset(address, 0, 8 * size);
     }
     let parsed = coefficient_buffer(r, size, address, false)?;
@@ -122,7 +122,7 @@ pub struct CoefficientCursor { reader: BitReader, noise_samples: i32, silent: bo
 @inline
 function store_coefficient(address: usize, n: i32, value: f64, packed: bool): () {
   unsafe {
-    if (packed) {
+    if packed {
       __store_i32(address + (4 * n) as usize, f32_bits(value as f32));
     } else {
       __store_i64(address + (8 * n) as usize, f64_bits(value));
@@ -133,10 +133,10 @@ function store_coefficient(address: usize, n: i32, value: f64, packed: bool): ()
 @inline
 function noise_word(magnitude: u32, packed: bool): u32 {
   let bits = magnitude;
-  if (packed) {
-    if (bits >= 8388608u32) {
+  if packed {
+    if bits >= 8388608u32 {
       bits += 805306368u32;
-    } else if (bits != 0u32) {
+    } else if bits != 0u32 {
       let shift = __clz32(bits) - 8;
       bits = bits << shift as u32 & 8388607u32 | (97 - shift) as u32 << 23u32;
     }
@@ -147,7 +147,7 @@ function noise_word(magnitude: u32, packed: bool): u32 {
 @inline
 function store_noise_word(address: usize, n: i32, magnitude: u32, sign: u32, packed: bool): () {
   unsafe {
-    if (packed) {
+    if packed {
       __store_i32(address + (4 * n) as usize, (magnitude ^ sign) as i32);
     } else {
       __store_i64(address + (8 * n) as usize, f64_bits(f32_from_bits((magnitude ^ sign) as i32) as f64));
@@ -178,12 +178,12 @@ unsafe function fill_noise[const PACKED: i32](address: usize, begin: i32, count:
   let packed = PACKED != 0;
   let word = noise_word(magnitude, packed);
   unsafe {
-    if (packed) {
+    if packed {
       let value = __f32x4_splat(f32_from_bits(word as i32));
-      while (end - n >= 32) {
+      while end - n >= 32 {
         let stream = noise_stream(seed);
         seed = (stream >> 32u64) as u32;
-        let signs = stream as u32 ^ (if (sign == 0u32) { 0u32 } else { 4294967295u32 });
+        let signs = stream as u32 ^ (if sign == 0u32 { 0u32 } else { 4294967295u32 });
         sign = signs & 2147483648u32;
         for group in 0..8 {
           let mask = __f32x4_load_bytes(noise_jump.SIGN_FACTORS, 16 * ((signs & 15u32) as i32));
@@ -193,7 +193,7 @@ unsafe function fill_noise[const PACKED: i32](address: usize, begin: i32, count:
         }
       }
     }
-    while (n < end) {
+    while n < end {
       seed = random(seed);
       sign ^= seed & 2147483648u32;
       store_noise_word(address, n, word, sign, packed);
@@ -207,7 +207,7 @@ unsafe function fill_noise[const PACKED: i32](address: usize, begin: i32, count:
 @inline
 pub unsafe function coefficient_buffer(own r: BitReader, size: i32, output_address: usize, packed: bool): Result[CoefficientCursor, string] {
   unsafe {
-    if (packed) {
+    if packed {
       return coefficient_impl[1](r, size, output_address);
     }
     return coefficient_impl[0](r, size, output_address);
@@ -216,7 +216,7 @@ pub unsafe function coefficient_buffer(own r: BitReader, size: i32, output_addre
 
 unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32, output_address: usize): Result[CoefficientCursor, string] {
   let packed = PACKED != 0;
-  if (size < 16 || size > 32768 || r.error) {
+  if size < 16 || size > 32768 || r.error {
     return Err("invalid subblock size or reader state");
   }
   let data = r.data;
@@ -225,10 +225,10 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
   let noise_samples = 0;
   let silent = true;
   let needs_scale = false;
-  if (quantizer_value(initial) < -1) {
+  if quantizer_value(initial) < -1 {
     return Err("invalid initial quantizer or truncated block");
   }
-  if (quantizer_value(initial) == -1) {
+  if quantizer_value(initial) == -1 {
     return Ok(CoefficientCursor { reader: BitReader { ...r, pos: pos }, noise_samples: noise_samples, silent: silent, needs_scale: needs_scale });
   }
   let seed = r.seed;
@@ -236,52 +236,52 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
   // Packed values multiply each square by 2^(91-q). All valid quantizers keep the result normal.
   let direct_exponent = (91 - quantizer_value(initial)) as u32 << 23u32;
   let n = 0;
-  while (n < size) {
-    if (packed) {
+  while n < size {
+    if packed {
       let copied = direct_run(data, pos, size - n, output_address + (4 * n) as usize, direct_exponent);
-      if (copied > 0) {
+      if copied > 0 {
         n += copied;
         pos += copied;
         silent = false;
-        if (n == size) {
+        if n == size {
           break;
         }
       }
     }
     let code = nybble(data, pos);
     pos += 1;
-    if (code < 0) {
+    if code < 0 {
       return Err("truncated coefficient command");
     }
-    if (code != 0 && code != 1 && code != 8 && code != 15) {
+    if code != 0 && code != 1 && code != 8 && code != 15 {
       silent = false;
       unsafe {
-        if (packed) {
+        if packed {
           __store_i32(output_address + (4 * n) as usize, (SIGNED_SQUARE_BITS[code] + direct_exponent) as i32);
         } else {
           store_coefficient(output_address, n, SIGNED_SQUARES[code] * quant, false);
         }
       }
       n += 1;
-    } else if (code == 0 || code == 1 || code == 8) {
+    } else if code == 0 || code == 1 || code == 8 {
       let hi = nybble(data, pos);
       pos += 1;
-      if (hi < 0) {
+      if hi < 0 {
         return Err("truncated coefficient run");
       }
       let count = hi + 1;
       let level = 0.0;
-      if (code == 1 || code == 8) {
+      if code == 1 || code == 8 {
         let lo = nybble(data, pos);
         pos += 1;
-        if (lo < 0) {
+        if lo < 0 {
           return Err("truncated coefficient run");
         }
         count = (hi << 4 | lo) + 33;
-        if (code == 8) {
+        if code == 8 {
           let extra = nybble(data, pos);
           pos += 1;
-          if (extra < 0) {
+          if extra < 0 {
             return Err("truncated noise run");
           }
           count = ((hi << 4 | lo) << 1 | extra & 1) + 16;
@@ -289,14 +289,14 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
           level = v as f64 * (v as f64) * quant * 0.25;
         }
       }
-      if (count > size - n) {
+      if count > size - n {
         return Err("coefficient run exceeds subblock");
       }
-      if (code == 8) {
+      if code == 8 {
         silent = false;
         noise_samples += count;
       }
-      if (code == 8) {
+      if code == 8 {
         let filled = 0u64;
         unsafe {
           filled = fill_noise[PACKED](output_address, n, count, seed, f32_bits(level as f32) as u32, 0u32);
@@ -309,20 +309,20 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
     } else {
       let next_quant = quantizer(data, pos);
       pos = quantizer_position(next_quant);
-      if (quantizer_value(next_quant) == -3) {
+      if quantizer_value(next_quant) == -3 {
         return Err("invalid quantizer or truncated block");
       }
-      if (quantizer_value(next_quant) >= 0) {
+      if quantizer_value(next_quant) >= 0 {
         quant = scale(quantizer_value(next_quant));
         direct_exponent = (91 - quantizer_value(next_quant)) as u32 << 23u32;
-      } else if (quantizer_value(next_quant) == -1) {
+      } else if quantizer_value(next_quant) == -1 {
         n = size;
       } else {
         let v = nybble(data, pos);
         let hi = nybble(data, pos + 1);
         let lo = nybble(data, pos + 2);
         pos += 3;
-        if (v < 0 || hi < 0 || lo < 0) {
+        if v < 0 || hi < 0 || lo < 0 {
           return Err("truncated noise tail");
         }
         let decay_code = hi << 4 | lo;
@@ -332,14 +332,14 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
         noise_samples += size - n;
         let magnitude = f32_bits(level as f32) as u32;
         let sign = 0u32;
-        if (decay != 1.0) {
+        if decay != 1.0 {
           let current = __f32x4_splat(level as f32);
           let factor = __f32x4_splat(decay as f32);
           // Magnitudes at least 2^-119 and decay at least 7/8 keep all 32 steps normal.
-          while (size - n >= 32 && magnitude >= 67108864u32) {
+          while size - n >= 32 && magnitude >= 67108864u32 {
             let stream = noise_stream(seed);
             seed = (stream >> 32u64) as u32;
-            let signs = stream as u32 ^ (if (sign == 0u32) { 0u32 } else { 4294967295u32 });
+            let signs = stream as u32 ^ (if sign == 0u32 { 0u32 } else { 4294967295u32 });
             sign = signs & 2147483648u32;
             for sample in 0..32 {
               store_noise(output_address, n, magnitude, (signs & 1u32) << 31u32, packed);
@@ -349,7 +349,7 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
               n += 1;
             }
           }
-          while (n < size && magnitude >= 8388608u32) {
+          while n < size && magnitude >= 8388608u32 {
             seed = random(seed);
             sign ^= seed & 2147483648u32;
             store_noise(output_address, n, magnitude, sign, packed);
@@ -358,7 +358,7 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
             n += 1;
           }
           let mantissa = (f32_bits(decay as f32) as u32 & 8388607u32 | 8388608u32) as u64;
-          while (n < size) {
+          while n < size {
             seed = random(seed);
             sign ^= seed & 2147483648u32;
             store_noise(output_address, n, magnitude, sign, packed);
@@ -366,7 +366,7 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
             let product = magnitude as u64 * mantissa;
             let next = (product + 8388607u64 + (product >> 24u64 & 1u64) >> 24u64) as u32;
             n += 1;
-            if (next == magnitude) {
+            if next == magnitude {
               break;
             }
             magnitude = next;
@@ -390,27 +390,27 @@ pub struct Scan { next_byte: i32, noise_samples: i32, last_size: i32, silent: bo
 // A successful scan packs a 31-bit cursor, a 16-bit count, and a silent bit.
 @inline
 function scan_result(pos: i32, noise: i32, silent: bool): i64 {
-  let flag = if (silent) { 1i64 << 48i64 } else { 0i64 };
+  let flag = if silent { 1i64 << 48i64 } else { 0i64 };
   return pos as i64 | noise as i64 << 32i64 | flag;
 }
 
 function scan_error(code: i64): string {
-  if (code == -1i64) {
+  if code == -1i64 {
     return "invalid initial quantizer or truncated block";
   }
-  if (code == -2i64) {
+  if code == -2i64 {
     return "truncated coefficient command";
   }
-  if (code == -3i64) {
+  if code == -3i64 {
     return "invalid quantizer or truncated block";
   }
-  if (code == -4i64) {
+  if code == -4i64 {
     return "truncated noise tail";
   }
-  if (code == -5i64) {
+  if code == -5i64 {
     return "truncated coefficient run";
   }
-  if (code == -6i64) {
+  if code == -6i64 {
     return "truncated noise run";
   }
   return "coefficient run exceeds subblock";
@@ -420,34 +420,34 @@ function scan_error(code: i64): string {
 function scan_coefficients(data: u8[], start: i32, size: i32): i64 {
   let initial = quantizer(data, start);
   let pos = quantizer_position(initial);
-  if (quantizer_value(initial) < -1) {
+  if quantizer_value(initial) < -1 {
     return -1i64;
   }
-  if (quantizer_value(initial) == -1) {
+  if quantizer_value(initial) == -1 {
     return scan_result(pos, 0, true);
   }
   let n = 0;
   let noise = 0;
   let silent = true;
-  while (n < size) {
+  while n < size {
     let code = nybble(data, pos);
     pos += 1;
-    if (code < 0) {
+    if code < 0 {
       return -2i64;
     }
-    if (code != 0 && code != 1 && code != 8 && code != 15) {
+    if code != 0 && code != 1 && code != 8 && code != 15 {
       silent = false;
       n += 1;
-    } else if (code == 15) {
+    } else if code == 15 {
       let q = quantizer(data, pos);
       pos = quantizer_position(q);
-      if (quantizer_value(q) == -3) {
+      if quantizer_value(q) == -3 {
         return -3i64;
       }
-      if (quantizer_value(q) == -1) {
+      if quantizer_value(q) == -1 {
         n = size;
-      } else if (quantizer_value(q) == -2) {
-        if (nybble(data, pos + 2) < 0) {
+      } else if quantizer_value(q) == -2 {
+        if nybble(data, pos + 2) < 0 {
           return -4i64;
         }
         pos += 3;
@@ -458,30 +458,30 @@ function scan_coefficients(data: u8[], start: i32, size: i32): i64 {
     } else {
       let hi = nybble(data, pos);
       pos += 1;
-      if (hi < 0) {
+      if hi < 0 {
         return -5i64;
       }
       let count = hi + 1;
-      if (code == 1 || code == 8) {
+      if code == 1 || code == 8 {
         let lo = nybble(data, pos);
         pos += 1;
-        if (lo < 0) {
+        if lo < 0 {
           return -5i64;
         }
         count = (hi << 4 | lo) + 33;
-        if (code == 8) {
+        if code == 8 {
           let extra = nybble(data, pos);
           pos += 1;
-          if (extra < 0) {
+          if extra < 0 {
             return -6i64;
           }
           count = ((hi << 4 | lo) << 1 | extra & 1) + 16;
         }
       }
-      if (count > size - n) {
+      if count > size - n {
         return -7i64;
       }
-      if (code == 8) {
+      if code == 8 {
         noise += count;
         silent = false;
       }
@@ -492,17 +492,17 @@ function scan_coefficients(data: u8[], start: i32, size: i32): i64 {
 }
 
 pub function scan_block(data: u8[], offset: i32, n: i32, channels: i32): Result[Scan, string] {
-  if (!valid_config(n, channels) || offset < 0 || offset >= data.len() || data.len() > 1073741823) {
+  if !valid_config(n, channels) || offset < 0 || offset >= data.len() || data.len() > 1073741823 {
     return Err("invalid scan configuration or offset");
   }
   let pos = offset * 2;
   let control = nybble(data, pos);
   pos += 1;
   let pattern_index = 1;
-  if ((control & 8) != 0) {
+  if (control & 8) != 0 {
     pattern_index = nybble(data, pos);
     pos += 1;
-    if (pattern_index < 2) {
+    if pattern_index < 2 {
       return Err("reserved window pattern");
     }
   }
@@ -511,10 +511,10 @@ pub function scan_block(data: u8[], offset: i32, n: i32, channels: i32): Result[
   let silent = true;
   for ch in 0..channels {
     let pattern = windows.pattern(pattern_index << 4 | control & 15);
-    while (pattern != 0) {
+    while pattern != 0 {
       last = n >> (pattern & 7);
       let parsed = scan_coefficients(data, pos, last);
-      if (parsed < 0i64) {
+      if parsed < 0i64 {
         return Err(scan_error(parsed));
       }
       pos = parsed as i32;
@@ -530,8 +530,8 @@ function apply_jump(columns: [u32], value: u32): u32 {
   let out = 0u32;
   let bits = value;
   let i = 0;
-  while (bits != 0u32) {
-    if ((bits & 1u32) != 0u32) {
+  while bits != 0u32 {
+    if (bits & 1u32) != 0u32 {
       out ^= columns[i];
     }
     bits >>= 1u32;
@@ -543,7 +543,7 @@ function apply_jump(columns: [u32], value: u32): u32 {
 // Xorshift is linear over GF(2). Cached matrix powers skip noise samples.
 pub function advance_seed(seed: u32, steps: i32): u32 {
   let value = seed;
-  if (steps < 8) {
+  if steps < 8 {
     for i in 0..steps {
       value = random(value);
     }
@@ -551,8 +551,8 @@ pub function advance_seed(seed: u32, steps: i32): u32 {
   }
   let left = steps;
   let bit = 0;
-  while (left > 0) {
-    if ((left & 1) != 0) {
+  while left > 0 {
+    if (left & 1) != 0 {
       value = apply_jump(noise_jump.POWERS[bit], value);
     }
     left >>= 1;
@@ -566,7 +566,7 @@ pub struct Decoder { block_size: i32, channels: i32, last_size: i32, lap: f64[],
 pub struct Block { state: Decoder, samples: f64[], next_byte: i32, silent: bool }
 
 pub function decoder(block_size: i32, channels: i32): Result[Decoder, string] {
-  if (!valid_config(block_size, channels)) {
+  if !valid_config(block_size, channels) {
     return Err("block size must be a power of two from 256 to 32768; channels must be 1..255");
   }
   let plans: packed_transform.Plan[] = [];
@@ -582,7 +582,7 @@ pub function decoder(block_size: i32, channels: i32): Result[Decoder, string] {
 function store_sample(address: usize, sample: i32, channels: i32, channel: i32, value: f64): () {
   unsafe {
     let at = address + (8 * (sample * channels + channel)) as usize;
-    if ((channel & 1) != 0) {
+    if (channel & 1) != 0 {
       let mid = f64_from_bits(__load_i64(at - 8 as usize));
       __store_i64(at - 8 as usize, f64_bits(mid + value));
       __store_i64(at, f64_bits(mid - value));
@@ -604,15 +604,15 @@ pub function decode_block_precise(own state: Decoder, data: u8[], offset: i32): 
 }
 
 function decode_block_impl[const PRECISE: i32](own state: Decoder, data: u8[], offset: i32): Result[Block, string] {
-  if (!valid_config(state.block_size, state.channels) || state.coefs.len() != state.block_size || state.lap.len() != state.channels * state.block_size / 2 || state.lap_scratch.len() != state.block_size / 2 || state.output.len() != state.block_size * state.channels || state.zero_samples.len() != state.block_size * state.channels || state.last_size < 0 || state.last_size > state.block_size) {
+  if !valid_config(state.block_size, state.channels) || state.coefs.len() != state.block_size || state.lap.len() != state.channels * state.block_size / 2 || state.lap_scratch.len() != state.block_size / 2 || state.output.len() != state.block_size * state.channels || state.zero_samples.len() != state.block_size * state.channels || state.last_size < 0 || state.last_size > state.block_size {
     return Err("invalid decoder state");
   }
-  if (offset < 0 || offset >= data.len() || data.len() > 1073741823) {
+  if offset < 0 || offset >= data.len() || data.len() > 1073741823 {
     return Err("missing block data");
   }
-  if (state.lap_zero) {
+  if state.lap_zero {
     let parsed = scan_block(data, offset, state.block_size, state.channels)?;
-    if (parsed.silent) {
+    if parsed.silent {
       return Ok(Block { state: Decoder { ...state, last_size: parsed.last_size }, samples: state.zero_samples, next_byte: parsed.next_byte, silent: true });
     }
   }
@@ -620,7 +620,7 @@ function decode_block_impl[const PRECISE: i32](own state: Decoder, data: u8[], o
   let output_address = 0 as usize;
   unsafe {
     // The validated output spans n * channels doubles. Preserve retained blocks.
-    if (__load_i32(output as usize - 8 as usize) != 1) {
+    if __load_i32(output as usize - 8 as usize) != 1 {
       output = __send_copy(output);
     }
     output_address = output as usize + 8 as usize;
@@ -628,24 +628,24 @@ function decode_block_impl[const PRECISE: i32](own state: Decoder, data: u8[], o
   let r = read(reader(data, offset, seed));
   let control = r.value;
   let pattern_index = 1;
-  if ((control & 8) != 0) {
+  if (control & 8) != 0 {
     r = read(r);
     pattern_index = r.value;
-    if (pattern_index < 2) {
+    if pattern_index < 2 {
       return Err("reserved window pattern");
     }
   }
   let last = previous_size;
   let silent = true;
   unsafe {
-    if (__load_i32(all_lap as usize - 8 as usize) != 1) {
+    if __load_i32(all_lap as usize - 8 as usize) != 1 {
       all_lap = __send_copy(all_lap);
     }
   }
   for channel in 0..channels {
     unsafe {
       // The cached arrays own separate storage. Each copy spans one channel.
-      if (__load_i32(lap as usize - 8 as usize) != 1) {
+      if __load_i32(lap as usize - 8 as usize) != 1 {
         lap = __send_copy(lap);
       }
       __memcpy(lap as usize + 8 as usize, all_lap as usize + 8 as usize + (channel * n * 4) as usize, n * 4);
@@ -653,24 +653,24 @@ function decode_block_impl[const PRECISE: i32](own state: Decoder, data: u8[], o
     last = previous_size;
     let pattern = windows.pattern(pattern_index << 4 | control & 15);
     let at = 0;
-    while (pattern != 0) {
+    while pattern != 0 {
       let subsize = n >> (pattern & 7);
       let decoded = coefficients_into(r, subsize, coefs, true)?;
       coefs = decoded.values;
       r = decoded.reader;
       silent = silent && decoded.silent;
       let overlap = subsize;
-      if ((pattern & 8) != 0) {
+      if (pattern & 8) != 0 {
         overlap >>= control & 7;
       }
-      if (overlap > last) {
+      if overlap > last {
         overlap = last;
       }
       last = subsize;
-      let inv = if (PRECISE != 0) { packed_transform.inverse_precise(decoded.values, lap, overlap, plans[pattern & 7], work) } else { packed_transform.inverse(decoded.values, lap, overlap, plans[pattern & 7], work, decoded.needs_scale) };
+      let inv = if PRECISE != 0 { packed_transform.inverse_precise(decoded.values, lap, overlap, plans[pattern & 7], work) } else { packed_transform.inverse(decoded.values, lap, overlap, plans[pattern & 7], work, decoded.needs_scale) };
       work = inv.work;
       lap = inv.lap;
-      if (subsize == n) {
+      if subsize == n {
         for i in 0..n {
           unsafe {
             store_sample(output_address, i, channels, channel, work.samples[i]);
@@ -681,7 +681,7 @@ function decode_block_impl[const PRECISE: i32](own state: Decoder, data: u8[], o
         let dst = n / 2;
         let src = n / 2;
         let j = 0;
-        if (subsize <= available) {
+        if subsize <= available {
           for i in 0..subsize {
             src -= 1;
             unsafe {
@@ -731,13 +731,13 @@ function decode_block_impl[const PRECISE: i32](own state: Decoder, data: u8[], o
 @noinline
 function direct_run(data: u8[], pos: i32, size: i32, address: usize, exponent: u32): i32 {
   let n = 0;
-  while (n < size) {
+  while n < size {
     let code = nybble(data, pos + n);
-    if (code < 0) {
+    if code < 0 {
       break;
     }
     let word = SIGNED_SQUARE_BITS[code];
-    if (word == 0u32) {
+    if word == 0u32 {
       break;
     }
     unsafe {

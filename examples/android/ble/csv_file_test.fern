@@ -70,7 +70,7 @@ function test_reads_back(): test.TestOutcome {
     return test.fail("the file is not CSV");
   };
   for record in records {
-    if (record.len() != 7) {
+    if record.len() != 7 {
       return test.fail(f"a record has {record.len()} fields");
     }
   }

@@ -26,7 +26,7 @@ function report_unreachable(names: string[]): () {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 2) {
+  if argv.len() < 2 {
     eprint("usage: vclcheck FILE.vcl");
     return 2;
   }
@@ -36,13 +36,13 @@ function main(): i32 {
     return 2;
   };
   let p = parser.parse(src);
-  if (p.diags.len() > 0) {
+  if p.diags.len() > 0 {
     report_parse(path, p.diags);
     return 2;
   }
   let problems = check.check(p.decls);
   report_unreachable(check.unreachable_subs(p.decls));
-  if (problems.len() == 0) {
+  if problems.len() == 0 {
     print("ok: " + path);
     return 0;
   }

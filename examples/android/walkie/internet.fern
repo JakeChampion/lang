@@ -76,7 +76,7 @@ pub enum Progress {
 function ipv4_addresses(addrs: [net.IpAddr]): net.IpAddr[] {
   let found: net.IpAddr[] = [];
   for ip in addrs {
-    if (ip.is_v4() && !found.any((a: net.IpAddr): bool => a.eq(ip))) {
+    if ip.is_v4() && !found.any((a: net.IpAddr): bool => a.eq(ip)) {
       found = found.append(ip);
     }
   }
@@ -92,7 +92,7 @@ pub function request(host: string, port: i32, line: string, code: string, roots:
   if let Ok(ip) = net.ip_parse(host) {
     return Request { ...r, addresses: [ip] };
   }
-  if (target_os() != "android") {
+  if target_os() != "android" {
     if let Ok(addrs) = dns.resolve(host) {
       return Request { ...r, addresses: ipv4_addresses(addrs) };
     }
@@ -135,16 +135,16 @@ function unknown(r: Request): Progress {
 
 // The request after one step at `now`: it waits for nothing.
 pub function step(r: Request, now: i64): Progress {
-  if (now >= r.until) {
+  if now >= r.until {
     return failed(r, "the server did not reply");
   }
-  if (r.addresses.len() == 0) {
+  if r.addresses.len() == 0 {
     return resolving(r);
   }
-  if (r.sock.get().is_none()) {
+  if r.sock.get().is_none() {
     return connecting(r, now);
   }
-  if (r.tls.is_none()) {
+  if r.tls.is_none() {
     return connected(r, now);
   }
   return talking(r);
@@ -154,7 +154,7 @@ function resolving(r: Request): Progress {
   let Some(sock) = r.netd.get() else {
     return unknown(r);
   };
-  if (r.out.len() > 0) {
+  if r.out.len() > 0 {
     let Ok(rest) = net.write_rest(sock, r.out) else {
       return unknown(r);
     };
@@ -168,9 +168,9 @@ function resolving(r: Request): Progress {
     return unknown(r);
   };
   let heard = r.heard.concat(b);
-  match (dns.netd_reply(heard)) {
+  match dns.netd_reply(heard) {
     dns.NetdMore => {
-      if (b.len() == 0) {
+      if b.len() == 0 {
         return unknown(r);
       }
       return Pending(Request { ...r, heard: heard });
@@ -178,7 +178,7 @@ function resolving(r: Request): Progress {
     dns.NetdDone(Ok(addrs)) => {
       close_slot(r.netd);
       let t = Request { ...r, heard: [], addresses: ipv4_addresses(addrs) };
-      if (t.addresses.len() == 0) {
+      if t.addresses.len() == 0 {
         return failed(t, "the server has no IPv4 address");
       }
       return Pending(t);
@@ -193,7 +193,7 @@ function resolving(r: Request): Progress {
 // belongs to that server, and its reply determines the UDP relay endpoint.
 function next_address(r: Request, why: string): Progress {
   close_slot(r.sock);
-  if (r.index + 1 < r.addresses.len()) {
+  if r.index + 1 < r.addresses.len() {
     return Pending(Request { ...r, index: r.index + 1 });
   }
   return failed(r, why);
@@ -201,7 +201,7 @@ function next_address(r: Request, why: string): Progress {
 
 function connecting(r: Request, now: i64): Progress {
   let ip = r.addresses[r.index];
-  match (net.connect_start(net.socket_addr(ip, r.port))) {
+  match net.connect_start(net.socket_addr(ip, r.port)) {
     Ok(sock) => {
       r.sock.set(Some(sock));
       // Leave time for the remaining addresses when this one drops packets.
@@ -220,8 +220,8 @@ function connected(r: Request, now: i64): Progress {
   };
   let up = net.connect_result(sock);
   if let Err(e) = up {
-    if (e.eq(net.InProgress)) {
-      if (now >= r.connect_until) {
+    if e.eq(net.InProgress) {
+      if now >= r.connect_until {
         return next_address(r, "the server did not reply");
       }
       return Pending(r);
@@ -244,7 +244,7 @@ function flush(r: Request): Option[Request] {
   let Some(sock) = r.sock.get() else {
     return Some(r);
   };
-  if (r.out.len() == 0) {
+  if r.out.len() == 0 {
     return Some(r);
   }
   let sent = net.write_rest(sock, r.out);
@@ -263,7 +263,7 @@ function flush(r: Request): Option[Request] {
 function talking(r: Request): Progress {
   let t = r;
   if let Some(tls) = t.tls {
-    if (tls.connected() && !t.asked) {
+    if tls.connected() && !t.asked {
       let Ok(w) = tls.write((t.line + "\n").as_bytes()) else {
         return failed(t, "the server closed the connection");
       };
@@ -286,7 +286,7 @@ function talking(r: Request): Progress {
   let Ok(b) = input else {
     return failed(u, "the server closed the connection");
   };
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return finished(u);
   }
   let Ok(st) = session.read(b, clock.now()) else {
@@ -297,7 +297,7 @@ function talking(r: Request): Progress {
     return finished(Request { ...v, got: u.got.concat(st.data.take(end)) });
   }
   v = Request { ...v, got: u.got.concat(st.data) };
-  return if (st.closed) { finished(v) } else { Pending(v) };
+  return if st.closed { finished(v) } else { Pending(v) };
 }
 
 function finished(r: Request): Progress {
@@ -309,7 +309,7 @@ function finished(r: Request): Progress {
 
 // The room of a reply, with the relay `relay`.
 pub function room_of(reply: rooms.Reply, code: string, relay: net.SocketAddr): Option[Room] {
-  match (reply) {
+  match reply {
     rooms.Created(c, token) => {
       return Some(Room { code: c, token: token, relay: relay, sent: cell_new(0i64), lead: true });
     },

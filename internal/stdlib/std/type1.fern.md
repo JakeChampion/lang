@@ -78,7 +78,7 @@ The text of a program is a list of tokens with white space between them. A comme
 ```fern
 <<tokens>>=
 function u8_at(b: [u8], at: i32): i32 {
-  if (at < 0 || at >= b.len()) {
+  if at < 0 || at >= b.len() {
     return 0;
   }
   return b[at] as i32;
@@ -99,7 +99,7 @@ const MARKS: string = "()<>[]{}/%";
 
 function is_mark(c: i32): bool {
   for m in MARKS.as_bytes() {
-    if (m as i32 == c) {
+    if m as i32 == c {
       return true;
     }
   }
@@ -110,13 +110,13 @@ function is_mark(c: i32): bool {
 // and is not in a comment. The offset is `end` for no such byte.
 function after_space(b: [u8], at: i32, end: i32): i32 {
   let i = at;
-  while (i < end) {
+  while i < end {
     let c = b[i] as i32;
-    if (c == 0x25) {
-      while (i < end && b[i] != 10u8 && b[i] != 13u8) {
+    if c == 0x25 {
+      while i < end && b[i] != 10u8 && b[i] != 13u8 {
         i += 1;
       }
-    } else if (is_space(c)) {
+    } else if is_space(c) {
       i += 1;
     } else {
       return i;
@@ -129,17 +129,17 @@ function after_space(b: [u8], at: i32, end: i32): i32 {
 function string_end(b: [u8], at: i32, end: i32): i32 {
   let depth = 0;
   let i = at;
-  while (i < end) {
+  while i < end {
     let c = b[i] as i32;
-    if (c == 0x5c) {
+    if c == 0x5c {
       i += 1;
-    } else if (c == 0x28) {
+    } else if c == 0x28 {
       depth += 1;
-    } else if (c == 0x29) {
+    } else if c == 0x29 {
       depth -= 1;
     }
     i += 1;
-    if (depth == 0) {
+    if depth == 0 {
       return i.min(end);
     }
   }
@@ -150,18 +150,18 @@ function string_end(b: [u8], at: i32, end: i32): i32 {
 // The start is `end` when there is no token.
 function token(b: [u8], at: i32, end: i32): (i32, i32) {
   let s = after_space(b, at, end);
-  if (s >= end) {
+  if s >= end {
     return (end, end);
   }
   let c = b[s] as i32;
-  if (c == 0x28) {
+  if c == 0x28 {
     return (s, string_end(b, s, end));
   }
   let i = s + 1;
-  if (c != 0x2f && is_mark(c)) {
+  if c != 0x2f && is_mark(c) {
     return (s, i);
   }
-  while (i < end && !is_space(b[i] as i32) && !is_mark(b[i] as i32)) {
+  while i < end && !is_space(b[i] as i32) && !is_mark(b[i] as i32) {
     i += 1;
   }
   return (s, i);
@@ -170,11 +170,11 @@ function token(b: [u8], at: i32, end: i32): (i32, i32) {
 // Whether the bytes of `b` from `s` up to `e` are the text `word`.
 function is_word(b: [u8], s: i32, e: i32, word: string): bool {
   let w = word.as_bytes();
-  if (e - s != w.len() || e > b.len()) {
+  if e - s != w.len() || e > b.len() {
     return false;
   }
   for k in 0..w.len() {
-    if (b[s + k] != w[k]) {
+    if b[s + k] != w[k] {
       return false;
     }
   }
@@ -184,30 +184,30 @@ function is_word(b: [u8], s: i32, e: i32, word: string): bool {
 // The whole number of the bytes of `b` from `s` up to `e`.
 function whole(b: [u8], s: i32, e: i32): Option[i32] {
   let i = s;
-  if (i < e && b[i] == 0x2du8) {
+  if i < e && b[i] == 0x2du8 {
     i += 1;
   }
-  if (i >= e || e - i > 9) {
+  if i >= e || e - i > 9 {
     return None;
   }
   let v = 0;
   for k in i..e {
     let c = b[k] as i32;
-    if (c < 48 || c > 57) {
+    if c < 48 || c > 57 {
       return None;
     }
     v = v * 10 + c - 48;
   }
-  return Some(if (i > s) { -v } else { v });
+  return Some(if i > s { -v } else { v });
 }
 
 // The offset after the first token of `b` before `end` that is the text
 // `key`, or -1.
 function key_end(b: [u8], end: i32, key: string): i32 {
   let at = 0;
-  while (at < end) {
+  while at < end {
     let (s, e) = token(b, at, end);
-    if (is_word(b, s, e, key)) {
+    if is_word(b, s, e, key) {
       return e;
     }
     at = e;
@@ -260,15 +260,15 @@ const CHARSTRING: i32 = 4330;
 // The bytes of a program with no segment headers. A segment of text has
 // the kind 1, and a segment of bytes has the kind 2.
 function joined(data: u8[]): u8[] {
-  if (u8_at(data, 0) != 128) {
+  if u8_at(data, 0) != 128 {
     return data;
   }
   let out: u8[] = [];
   let at = 0;
-  while (at + 6 <= data.len() && data[at] == 128u8 && (data[at + 1] == 1u8 || data[at + 1] == 2u8)) {
+  while at + 6 <= data.len() && data[at] == 128u8 && (data[at + 1] == 1u8 || data[at + 1] == 2u8) {
     let n = u8_at(data, at + 2) | u8_at(data, at + 3) << 8 | u8_at(data, at + 4) << 16 | u8_at(data, at + 5) << 24;
     let most = data.len() - at - 6;
-    let end = at + 6 + (if (n < 0 || n > most) { most } else { n });
+    let end = at + 6 + (if n < 0 || n > most { most } else { n });
     out = out.concat(data[at + 6:end]);
     at = end;
   }
@@ -279,9 +279,9 @@ function joined(data: u8[]): u8[] {
 // white space that follows it. -1 for bytes with no such word.
 function cipher_start(b: [u8]): i32 {
   for at in 0..b.len() - 5 {
-    if (b[at] == 0x65u8 && is_word(b, at, at + 5, "eexec") && is_break(b[at + 5] as i32)) {
+    if b[at] == 0x65u8 && is_word(b, at, at + 5, "eexec") && is_break(b[at + 5] as i32) {
       let i = at + 5;
-      while (i < b.len() && is_break(b[i] as i32)) {
+      while i < b.len() && is_break(b[i] as i32) {
         i += 1;
       }
       return i;
@@ -292,17 +292,17 @@ function cipher_start(b: [u8]): i32 {
 
 // The value of the hexadecimal digit `c`, or -1.
 function digit(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
   let lower = c | 32;
-  return if (lower >= 97 && lower <= 102) { lower - 87 } else { -1 };
+  return if lower >= 97 && lower <= 102 { lower - 87 } else { -1 };
 }
 
 // Whether the 4 bytes of `b` from `at` are hexadecimal digits.
 function is_hex(b: [u8], at: i32): bool {
   for k in 0..4 {
-    if (digit(u8_at(b, at + k)) < 0 || at + k >= b.len()) {
+    if digit(u8_at(b, at + k)) < 0 || at + k >= b.len() {
       return false;
     }
   }
@@ -316,13 +316,13 @@ function from_hex(b: [u8], at: i32): u8[] {
   let high = -1;
   for k in at..b.len() {
     let d = digit(b[k] as i32);
-    if (d < 0 && !is_space(b[k] as i32)) {
+    if d < 0 && !is_space(b[k] as i32) {
       return out;
     }
-    if (d >= 0 && high >= 0) {
+    if d >= 0 && high >= 0 {
       out = out.append((high * 16 + d) as u8);
       high = -1;
-    } else if (d >= 0) {
+    } else if d >= 0 {
       high = d;
     }
   }
@@ -336,9 +336,9 @@ function with_plain(own out: u8[], b: [u8], s: i32, e: i32, key: i32, skip: i32)
   let r = key as i64;
   for k in s..e {
     let c = b[k] as i64;
-    if (skip < 0) {
+    if skip < 0 {
       out = out.append(b[k]);
-    } else if (k - s >= skip) {
+    } else if k - s >= skip {
       out = out.append((c ^ r >> 8i64) as u8);
     }
     r = (c + r) * 52845i64 + 22719i64 & 65535i64;
@@ -357,7 +357,7 @@ function span_after(p: [u8], at: i32, end: i32): (i32, i32) {
     return (-1, at);
   };
   let (_, word) = token(p, e, end);
-  if (n < 0 || word >= end || n > end - word - 1) {
+  if n < 0 || word >= end || n > end - word - 1 {
     return (-1, word);
   }
   return (word + 1, word + 1 + n);
@@ -371,18 +371,18 @@ function subrs_at(p: [u8], at: i32, end: i32): (i32[], i32) {
   let count = whole(p, s, e).unwrap_or(0).max(0).min(MAX_SUBRS);
   let out = __alloc_i32(2 * count);
   let i = e;
-  while (i < end) {
+  while i < end {
     let (ts, te) = token(p, i, end);
-    if (ts >= end || p[ts] == 0x2fu8) {
+    if ts >= end || p[ts] == 0x2fu8 {
       return (out, ts);
     }
     i = te;
     let (ns, ne) = token(p, te, end);
     let index = whole(p, ns, ne).unwrap_or(-1);
     // The word `dup` with no index after it is not an entry.
-    if (index >= 0 && is_word(p, ts, te, "dup")) {
+    if index >= 0 && is_word(p, ts, te, "dup") {
       let (from, to) = span_after(p, ne, end);
-      if (from >= 0 && index < count) {
+      if from >= 0 && index < count {
         out = out.with(2 * index, from).with(2 * index + 1, to);
       }
       i = to;
@@ -393,7 +393,7 @@ function subrs_at(p: [u8], at: i32, end: i32): (i32[], i32) {
 
 // The name of a glyph from the bytes of `p` from `s` up to `e`.
 function name_of(p: [u8], s: i32, e: i32): string {
-  if (e <= s || e - s > MAX_NAME) {
+  if e <= s || e - s > MAX_NAME {
     return "";
   }
   return utf8.from_bytes_lossy(p[s:e]);
@@ -406,19 +406,19 @@ function chars_at(p: [u8], at: i32, end: i32): (string[], i32[]) {
   let names = [".notdef"];
   let chars = [0, 0];
   let i = at;
-  while (i < end && names.len() <= MAX_GLYPHS) {
+  while i < end && names.len() <= MAX_GLYPHS {
     let (s, e) = token(p, i, end);
     i = e;
-    if (is_word(p, s, e, "end")) {
+    if is_word(p, s, e, "end") {
       return (names, chars);
     }
-    if (s < end && p[s] == 0x2fu8) {
+    if s < end && p[s] == 0x2fu8 {
       let (from, to) = span_after(p, e, end);
       i = to;
       let name = name_of(p, s + 1, e);
-      if (from >= 0 && name == ".notdef") {
+      if from >= 0 && name == ".notdef" {
         chars = chars.with(0, from).with(1, to);
-      } else if (from >= 0) {
+      } else if from >= 0 {
         names = names.append(name);
         chars = chars.append(from).append(to);
       }
@@ -437,17 +437,17 @@ function parts_of(p: [u8]): Parts {
   let subrs: i32[] = [];
   let end = p.len();
   let at = 0;
-  while (at < end) {
+  while at < end {
     let (s, e) = token(p, at, end);
     at = e;
-    if (is_word(p, s, e, "/lenIV")) {
+    if is_word(p, s, e, "/lenIV") {
       let (ns, ne) = token(p, e, end);
       skip = whole(p, ns, ne).unwrap_or(4);
-    } else if (is_word(p, s, e, "/Subrs")) {
+    } else if is_word(p, s, e, "/Subrs") {
       let (found, next) = subrs_at(p, e, end);
       subrs = found;
       at = next;
-    } else if (is_word(p, s, e, "/CharStrings")) {
+    } else if is_word(p, s, e, "/CharStrings") {
       let (names, chars) = chars_at(p, e, end);
       return Parts { skip: skip, subrs: subrs, names: names, chars: chars };
     }
@@ -470,15 +470,15 @@ function with_spans(own code: u8[], p: [u8], spans: [i32], skip: i32): (u8[], i3
 // The units to the em that the font matrix of the text `b` gives.
 function units_of(b: [u8], end: i32): i32 {
   let at = key_end(b, end, "/FontMatrix");
-  if (at < 0) {
+  if at < 0 {
     return 1000;
   }
   let (_, open) = token(b, at, end);
   let (s, e) = token(b, open, end);
   let scale = utf8.from_bytes_lossy(b[s:e]).parse[f64]().ok().unwrap_or(0.0);
-  if (scale > 0.0 && scale <= 1.0) {
+  if scale > 0.0 && scale <= 1.0 {
     let units = (1.0 / scale).round();
-    if (units <= 65535.0) {
+    if units <= 65535.0 {
       return units as i32;
     }
   }
@@ -489,7 +489,7 @@ function units_of(b: [u8], end: i32): i32 {
 function by_name(names: [string]): Map[string, i32] {
   let out: Map[string, i32] = Map { };
   for g in 0..names.len() {
-    if (!out.contains(names[g])) {
+    if !out.contains(names[g]) {
       out = out.insert(names[g], g);
     }
   }
@@ -502,17 +502,17 @@ function by_name(names: [string]): Map[string, i32] {
 function listed(b: [u8], at: i32, end: i32, by: Map[string, i32]): i32[] {
   let out = __alloc_i32(256);
   let i = at;
-  while (i < end) {
+  while i < end {
     let (s, e) = token(b, i, end);
     i = e;
-    if (is_word(b, s, e, "def")) {
+    if is_word(b, s, e, "def") {
       return out;
     }
-    if (is_word(b, s, e, "dup")) {
+    if is_word(b, s, e, "dup") {
       let (cs, ce) = token(b, e, end);
       let (ns, ne) = token(b, ce, end);
       let code = whole(b, cs, ce).unwrap_or(-1);
-      if (code >= 0 && code < 256 && u8_at(b, ns) == 0x2f) {
+      if code >= 0 && code < 256 && u8_at(b, ns) == 0x2f {
         out = out.with(code, by.get(name_of(b, ns + 1, ne)).unwrap_or(0));
       }
     }
@@ -523,11 +523,11 @@ function listed(b: [u8], at: i32, end: i32, by: Map[string, i32]): i32[] {
 // The glyph of each code in the encoding of the text `b`.
 function encoding_of(b: [u8], end: i32, by: Map[string, i32]): i32[] {
   let at = key_end(b, end, "/Encoding");
-  if (at < 0) {
+  if at < 0 {
     return __alloc_i32(256);
   }
   let (s, e) = token(b, at, end);
-  if (!is_word(b, s, e, "StandardEncoding")) {
+  if !is_word(b, s, e, "StandardEncoding") {
     return listed(b, e, end, by);
   }
   let out: i32[] = [];
@@ -541,18 +541,18 @@ function encoding_of(b: [u8], end: i32, by: Map[string, i32]): i32[] {
 pub function parse(data: u8[]): Option[Font] {
   let b = joined(data);
   let at = cipher_start(b);
-  if (at < 0) {
+  if at < 0 {
     return None;
   }
   let plain: u8[] = [];
-  if (is_hex(b, at)) {
+  if is_hex(b, at) {
     let bytes = from_hex(b, at);
     plain = with_plain(plain, bytes, 0, bytes.len(), EEXEC, 4);
   } else {
     plain = with_plain(plain, b, at, b.len(), EEXEC, 4);
   }
   let parts = parts_of(plain);
-  if (parts.names.len() < 2) {
+  if parts.names.len() < 2 {
     return None;
   }
   let (first, chars) = with_spans([], plain, parts.chars, parts.skip);
@@ -564,7 +564,7 @@ pub function parse(data: u8[]): Option[Font] {
 // The glyph with the name `name`, or 0.
 pub function (f: Font) glyph(name: string): i32 {
   for g in 1..f.names.len() {
-    if (f.names[g] == name) {
+    if f.names[g] == name {
       return g;
     }
   }
@@ -618,19 +618,19 @@ function draw(): Draw {
 
 // The number of `s` at the index `k`, or 0.
 function num(s: [f64], k: i32): f64 {
-  return if (k >= 0 && k < s.len()) { s[k] } else { 0.0 };
+  return if k >= 0 && k < s.len() { s[k] } else { 0.0 };
 }
 
 // The number at `i` of the charstring `b`, and the offset after it.
 function number(b: [u8], i: i32): (f64, i32) {
   let b0 = u8_at(b, i);
-  if (b0 <= 246) {
+  if b0 <= 246 {
     return ((b0 - 139) as f64, i + 1);
   }
-  if (b0 <= 250) {
+  if b0 <= 250 {
     return (((b0 - 247) * 256 + u8_at(b, i + 1) + 108) as f64, i + 2);
   }
-  if (b0 <= 254) {
+  if b0 <= 254 {
     return ((-(b0 - 251) * 256 - u8_at(b, i + 1) - 108) as f64, i + 2);
   }
   return ((u8_at(b, i + 1) << 24 | u8_at(b, i + 2) << 16 | u8_at(b, i + 3) << 8 | u8_at(b, i + 4)) as f64, i + 5);
@@ -640,7 +640,7 @@ function number(b: [u8], i: i32): (f64, i32) {
 function moved(own d: Draw, dx: f64, dy: f64): Draw {
   let x = d.x + dx;
   let y = d.y + dy;
-  if (d.flexing) {
+  if d.flexing {
     return Draw { ...d, x: x, y: y, flex: d.flex.append(x).append(y) };
   }
   return Draw { ...d, x: x, y: y, open: true, path: d.path.move_to(x, y) };
@@ -649,7 +649,7 @@ function moved(own d: Draw, dx: f64, dy: f64): Draw {
 // The state with an open part of the outline. A line or a curve with no
 // move before it starts a part at the current point.
 function begun(own d: Draw): Draw {
-  if (d.open) {
+  if d.open {
     return d;
   }
   return Draw { ...d, open: true, path: d.path.move_to(d.x, d.y) };
@@ -675,7 +675,7 @@ function curved(own d: Draw, dx1: f64, dy1: f64, dx2: f64, dy2: f64, dx3: f64, d
 // of an other glyph does not change the width of that glyph.
 function started(own d: Draw, sx: f64, sy: f64, w: f64): Draw {
   let placed = Draw { ...d, x: d.ox + sx, y: d.oy + sy };
-  if (placed.part) {
+  if placed.part {
     return placed;
   }
   return Draw { ...placed, left: sx, width: w };
@@ -686,7 +686,7 @@ function started(own d: Draw, sx: f64, sy: f64, w: f64): Draw {
 function flexed(own d: Draw, x: f64, y: f64): Draw {
   let p = d.flex;
   let b = Draw { ...d, flexing: false, flex: [], results: [y, x] };
-  if (p.len() != 14) {
+  if p.len() != 14 {
     return b;
   }
   let c = begun(b);
@@ -699,13 +699,13 @@ function other(own d: Draw, which: i32, n: i32): Draw {
   let s = d.stack;
   let from = (s.len() - n).max(0);
   let rest = Draw { ...d, stack: s.take(from) };
-  if (which == 0) {
+  if which == 0 {
     return flexed(rest, num(s, from + 1), num(s, from + 2));
   }
-  if (which == 1) {
+  if which == 1 {
     return Draw { ...rest, flexing: true, flex: [] };
   }
-  if (which == 2) {
+  if which == 2 {
     return rest;
   }
   let back: f64[] = [];
@@ -721,14 +721,14 @@ function other(own d: Draw, which: i32, n: i32): Draw {
 function counted(own d: Draw, op: i32): Draw {
   let s = d.stack;
   let n = s.len();
-  if (op == 44 && n >= 2) {
+  if op == 44 && n >= 2 {
     let by = s[n - 1];
-    return Draw { ...d, stack: s.take(n - 2).append(if (by == 0.0) { 0.0 } else { s[n - 2] / by }) };
+    return Draw { ...d, stack: s.take(n - 2).append(if by == 0.0 { 0.0 } else { s[n - 2] / by }) };
   }
-  if (op == 48 && n >= 2) {
+  if op == 48 && n >= 2 {
     return other(Draw { ...d, stack: s.take(n - 2) }, s[n - 1] as i32, (s[n - 2] as i32).max(0));
   }
-  if (op == 49) {
+  if op == 49 {
     let r = d.results;
     let v = num(r, r.len() - 1);
     return Draw { ...d, stack: s.append(v), results: r.take((r.len() - 1).max(0)) };
@@ -740,22 +740,22 @@ function counted(own d: Draw, op: i32): Draw {
 // outline.
 function moves(own d: Draw, op: i32): Draw {
   let s = d.stack;
-  if (op == 21) {
+  if op == 21 {
     return moved(d, num(s, 0), num(s, 1));
   }
-  if (op == 22) {
+  if op == 22 {
     return moved(d, num(s, 0), 0.0);
   }
-  if (op == 4) {
+  if op == 4 {
     return moved(d, 0.0, num(s, 0));
   }
-  if (op == 13) {
+  if op == 13 {
     return started(d, num(s, 0), 0.0, num(s, 1));
   }
-  if (op == 39) {
+  if op == 39 {
     return started(d, num(s, 0), num(s, 1), num(s, 2));
   }
-  if (op == 65) {
+  if op == 65 {
     return Draw { ...d, x: d.ox + num(s, 0), y: d.oy + num(s, 1) };
   }
   return d;
@@ -764,25 +764,25 @@ function moves(own d: Draw, op: i32): Draw {
 // The operators that add to the outline.
 function draws(own d: Draw, op: i32): Draw {
   let s = d.stack;
-  if (op == 5) {
+  if op == 5 {
     return lined(d, num(s, 0), num(s, 1));
   }
-  if (op == 6) {
+  if op == 6 {
     return lined(d, num(s, 0), 0.0);
   }
-  if (op == 7) {
+  if op == 7 {
     return lined(d, 0.0, num(s, 0));
   }
-  if (op == 8) {
+  if op == 8 {
     return curved(d, num(s, 0), num(s, 1), num(s, 2), num(s, 3), num(s, 4), num(s, 5));
   }
-  if (op == 30) {
+  if op == 30 {
     return curved(d, 0.0, num(s, 0), num(s, 1), num(s, 2), num(s, 3), 0.0);
   }
-  if (op == 31) {
+  if op == 31 {
     return curved(d, num(s, 0), 0.0, num(s, 1), num(s, 2), 0.0, num(s, 3));
   }
-  if (op == 9 && d.open) {
+  if op == 9 && d.open {
     return Draw { ...d, open: false, path: d.path.close() };
   }
   return d;
@@ -792,15 +792,15 @@ function draws(own d: Draw, op: i32): Draw {
 // than its second byte. Each operator but a counted one clears the stack.
 // The hint operators only clear it.
 function operated(f: Font, own d: Draw, op: i32, depth: i32): Draw {
-  if (op == 44 || op == 48 || op == 49) {
+  if op == 44 || op == 48 || op == 49 {
     return counted(d, op);
   }
   let after = d;
-  if (op == 14) {
+  if op == 14 {
     after = Draw { ...after, done: true };
-  } else if (op == 38) {
+  } else if op == 38 {
     after = accented(f, after, depth);
-  } else if (op >= 5 && op <= 9 || op == 30 || op == 31) {
+  } else if op >= 5 && op <= 9 || op == 30 || op == 31 {
     after = draws(after, op);
   } else {
     after = moves(after, op);
@@ -811,12 +811,12 @@ function operated(f: Font, own d: Draw, op: i32, depth: i32): Draw {
 // The call of the subroutine whose number is the last number of the stack.
 function called(f: Font, own d: Draw, depth: i32): Draw {
   let n = d.stack.len();
-  if (n == 0) {
+  if n == 0 {
     return d;
   }
   let k = d.stack[n - 1] as i32;
   let rest = Draw { ...d, stack: d.stack.take(n - 1) };
-  if (k < 0 || 2 * k + 1 >= f.subrs.len() || depth >= MAX_DEPTH) {
+  if k < 0 || 2 * k + 1 >= f.subrs.len() || depth >= MAX_DEPTH {
     return rest;
   }
   return run(f, rest, f.subrs[2 * k], f.subrs[2 * k + 1], depth + 1);
@@ -826,20 +826,20 @@ function called(f: Font, own d: Draw, depth: i32): Draw {
 function run(f: Font, own d: Draw, start: i32, end: i32, depth: i32): Draw {
   let b = f.code;
   let i = start;
-  while (i < end && !d.done && d.ops < MAX_OPS) {
+  while i < end && !d.done && d.ops < MAX_OPS {
     let b0 = b[i] as i32;
-    if (b0 >= 32) {
+    if b0 >= 32 {
       let (v, next) = number(b, i);
       d = Draw { ...d, stack: d.stack.append(v), done: d.stack.len() >= ROOM };
       i = next;
       continue;
     }
     d = Draw { ...d, ops: d.ops + 1 };
-    i += if (b0 == 12) { 2 } else { 1 };
-    if (b0 == 11) {
+    i += if b0 == 12 { 2 } else { 1 };
+    if b0 == 11 {
       return d;
     }
-    d = if (b0 == 10) { called(f, d, depth) } else { operated(f, d, if (b0 == 12) { 32 + u8_at(b, i - 1) } else { b0 }, depth) };
+    d = if b0 == 10 { called(f, d, depth) } else { operated(f, d, if b0 == 12 { 32 + u8_at(b, i - 1) } else { b0 }, depth) };
   }
   return d;
 }
@@ -857,7 +857,7 @@ function part(f: Font, own d: Draw, g: i32, ox: f64, oy: f64, depth: i32): Draw 
 // has the codes of the two parts in the Standard encoding.
 function accented(f: Font, own d: Draw, depth: i32): Draw {
   let s = d.stack;
-  if (d.part || s.len() < 5) {
+  if d.part || s.len() < 5 {
     return Draw { ...d, done: true };
   }
   let ax = d.left + s[1] - s[0];
@@ -865,10 +865,10 @@ function accented(f: Font, own d: Draw, depth: i32): Draw {
   let base = f.glyph(STANDARD[s[3] as i32 & 255]);
   let accent = f.glyph(STANDARD[s[4] as i32 & 255]);
   let after = d;
-  if (base > 0) {
+  if base > 0 {
     after = part(f, after, base, 0.0, 0.0, depth);
   }
-  if (accent > 0) {
+  if accent > 0 {
     after = part(f, after, accent, ax, ay, depth);
   }
   return Draw { ...after, part: false, done: true };
@@ -876,7 +876,7 @@ function accented(f: Font, own d: Draw, depth: i32): Draw {
 
 // The state after the charstring of the glyph `g`.
 function drawn(f: Font, g: i32): Draw {
-  if (g < 0 || g >= f.glyphs) {
+  if g < 0 || g >= f.glyphs {
     return draw();
   }
   return run(f, draw(), f.chars[2 * g], f.chars[2 * g + 1], 0);

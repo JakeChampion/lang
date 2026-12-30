@@ -18,7 +18,7 @@ pub struct Header { profile: i32, level: i32, bit_depth: i32, chroma_subsampling
 
 function level_ok(value: i32): bool {
   for level in [0, 10, 11, 20, 21, 30, 31, 40, 41, 50, 51, 52, 60, 61, 62] {
-    if (value == level) {
+    if value == level {
       return true;
     }
   }
@@ -26,17 +26,17 @@ function level_ok(value: i32): bool {
 }
 
 function precision_ok(h: Header): bool {
-  if (h.profile < 2) {
+  if h.profile < 2 {
     return h.bit_depth == 8;
   }
   return h.bit_depth == 10 || h.bit_depth == 12;
 }
 
 function chroma_ok(h: Header): bool {
-  if (h.chroma_subsampling > 3 || h.matrix_coefficients == 0 && h.chroma_subsampling != 3) {
+  if h.chroma_subsampling > 3 || h.matrix_coefficients == 0 && h.chroma_subsampling != 3 {
     return false;
   }
-  return (h.profile & 1) == (if (h.chroma_subsampling < 2) { 0 } else { 1 });
+  return (h.profile & 1) == (if h.chroma_subsampling < 2 { 0 } else { 1 });
 }
 
 function shape_ok(input: [u8]): bool {
@@ -45,17 +45,17 @@ function shape_ok(input: [u8]): bool {
 
 pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (input.len() < 12) {
+  if input.len() < 12 {
     return Err(frame.Truncated);
   }
-  if (input[0] != 1u8) {
+  if input[0] != 1u8 {
     return Err(frame.Unsupported);
   }
-  if (!shape_ok(input)) {
+  if !shape_ok(input) {
     return Err(frame.Header);
   }
   let h = Header { profile: input[4] as i32, level: input[5] as i32, bit_depth: (input[6] >> 4) as i32, chroma_subsampling: (input[6] >> 1 & 7u8) as i32, full_range: (input[6] & 1u8) != 0u8, color_primaries: input[7] as i32, transfer_characteristics: input[8] as i32, matrix_coefficients: input[9] as i32 };
-  if (h.profile > 3 || !level_ok(h.level) || !precision_ok(h) || !chroma_ok(h)) {
+  if h.profile > 3 || !level_ok(h.level) || !precision_ok(h) || !chroma_ok(h) {
     return Err(frame.Header);
   }
   return Ok(h);

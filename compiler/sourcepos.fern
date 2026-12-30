@@ -20,10 +20,10 @@ const FIELD_MAX: i32 = 65535;
 // scope that does not fit becomes the function itself.
 pub function pack(pos: SourcePos): i64 {
   let col = util.digits_to_i32(pos.col);
-  if (col > FIELD_MAX) {
+  if col > FIELD_MAX {
     col = FIELD_MAX;
   }
-  let scope = if (pos.scope > FIELD_MAX) { 0 } else { pos.scope };
+  let scope = if pos.scope > FIELD_MAX { 0 } else { pos.scope };
   return pos.line as i64 << 32 | scope as i64 << 16 | col as i64;
 }
 
@@ -57,15 +57,15 @@ function padded(out: SourcePos[], n: i32): SourcePos[] {
 }
 
 pub function merge(a: SourceInfo, b: SourceInfo, map: i32[]): SourceInfo {
-  if (b.entry.line == 0) {
+  if b.entry.line == 0 {
     return a;
   }
   let out = a;
   out = grow_values(out, map);
-  let count = if (b.values.len() < map.len()) { b.values.len() } else { map.len() };
+  let count = if b.values.len() < map.len() { b.values.len() } else { map.len() };
   for i in 0..count {
     let v = map[i];
-    if (v >= 0 && b.values[i].line > 0) {
+    if v >= 0 && b.values[i].line > 0 {
       out = SourceInfo { ...out, values: out.values.with(v, b.values[i]) };
     }
   }
@@ -85,7 +85,7 @@ pub function with_inlined(a: Inlined[], b: Inlined[], name: string, call: Source
 
 // The position in the function itself that holds the code at `pos`.
 pub function outermost(source: SourceInfo, pos: SourcePos): SourcePos {
-  while (pos.scope > 0) {
+  while pos.scope > 0 {
     pos = source.inlined[pos.scope - 1].call;
   }
   return pos;
@@ -95,17 +95,17 @@ pub function outermost(source: SourceInfo, pos: SourcePos): SourcePos {
 // `call`. `map` gives the new id of each value of `b`. An id below
 // `first` is an argument, which keeps its own position.
 pub function spliced(a: SourceInfo, b: SourceInfo, name: string, call: SourcePos, map: i32[], first: i32): SourceInfo {
-  if (a.entry.line == 0 || b.entry.line == 0) {
+  if a.entry.line == 0 || b.entry.line == 0 {
     return a;
   }
   let scope = a.inlined.len() + 1;
   let out = a;
   out = grow_values(out, map);
   out = SourceInfo { ...out, inlined: with_inlined(out.inlined, b.inlined, name, call) };
-  let count = if (b.values.len() < map.len()) { b.values.len() } else { map.len() };
+  let count = if b.values.len() < map.len() { b.values.len() } else { map.len() };
   for i in 0..count {
     let pos = b.values[i];
-    if (map[i] >= first && pos.line > 0) {
+    if map[i] >= first && pos.line > 0 {
       out = SourceInfo { ...out, values: out.values.with(map[i], SourcePos { ...pos, scope: pos.scope + scope }) };
     }
   }
@@ -113,14 +113,14 @@ pub function spliced(a: SourceInfo, b: SourceInfo, name: string, call: SourcePos
 }
 
 pub function renamed(source: SourceInfo, map: i32[]): SourceInfo {
-  if (source.entry.line == 0) {
+  if source.entry.line == 0 {
     return source;
   }
   return merge(SourceInfo { ...source, values: blanks(source.values.len()) }, source, map);
 }
 
 pub function continued(source: SourceInfo, block: i32, cont: i32): SourceInfo {
-  if (source.entry.line == 0 || block < 0 || block >= source.terms.len()) {
+  if source.entry.line == 0 || block < 0 || block >= source.terms.len() {
     return source;
   }
   let terms = padded(source.terms, cont + 1);
@@ -129,7 +129,7 @@ pub function continued(source: SourceInfo, block: i32, cont: i32): SourceInfo {
 
 // The value `to` takes the position of the value `from`.
 pub function copied_value(source: SourceInfo, from: i32, to: i32): SourceInfo {
-  if (source.entry.line == 0) {
+  if source.entry.line == 0 {
     return source;
   }
   let rows = padded(source.values, to + 1);
@@ -137,7 +137,7 @@ pub function copied_value(source: SourceInfo, from: i32, to: i32): SourceInfo {
 }
 
 pub function at(rows: SourcePos[], id: i32): SourcePos {
-  if (id < 0 || id >= rows.len()) {
+  if id < 0 || id >= rows.len() {
     return nowhere();
   }
   return rows[id];
@@ -146,7 +146,7 @@ pub function at(rows: SourcePos[], id: i32): SourcePos {
 function grow_values(own out: SourceInfo, map: i32[]): SourceInfo {
   let n = out.values.len();
   for v in map {
-    if (v >= n) {
+    if v >= n {
       n = v + 1;
     }
   }
@@ -155,7 +155,7 @@ function grow_values(own out: SourceInfo, map: i32[]): SourceInfo {
 
 // pad_values pads the value positions of a source with empty ones up to n.
 pub function pad_values(source: SourceInfo, n: i32): SourceInfo {
-  if (source.entry.line == 0) {
+  if source.entry.line == 0 {
     return source;
   }
   return SourceInfo { ...source, values: padded(source.values, n) };

@@ -131,7 +131,7 @@ function test_a_push_at_the_edge(): test.TestOutcome {
   for k in 0..200 {
     end = end.pushed(320, 200, 1000, 1000, -5.0f32, 500.0f32);
   }
-  let stays = if (end.pushed(320, 200, 1000, 1000, 0.0f32, 500.0f32).same(end) && v.pushed(320, 200, 1000, 1000, 500.0f32, 500.0f32).same(v)) { "same" } else { "moved" };
+  let stays = if end.pushed(320, 200, 1000, 1000, 0.0f32, 500.0f32).same(end) && v.pushed(320, 200, 1000, 1000, 500.0f32, 500.0f32).same(v) { "same" } else { "moved" };
   let got = zoomed(v) + " | " + zoomed(left) + " | " + zoomed(corner) + " | " + zoomed(end) + " | " + stays;
   return test.assert_eq(got, "-1500,-750 4000x2500 | -1476,-750 4000x2500 | -1523,-762 4000x2500 | 0,-750 4000x2500 | same");
 }

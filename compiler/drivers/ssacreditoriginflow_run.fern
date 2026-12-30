@@ -7,7 +7,7 @@ import "../ssacreditoriginflow" as flow;
 import "./ssacreditsparse" as sparse_ids;
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
@@ -15,7 +15,7 @@ function require(ok: bool, id: i32): () {
 function expect(f: ssa.SFunc, producers: ssa.SFunc[], why: string, id: i32): () {
   let p = flow.caller(f, producers, "Parent");
   let ok = why == "";
-  if (p.proof.ok != ok || p.proof.function_name != f.name || ok && (p.words != 2 || p.proof.message != "proved caller allocation origin") || !ok && (p.words != 0 || p.proof.message != why)) {
+  if p.proof.ok != ok || p.proof.function_name != f.name || ok && (p.words != 2 || p.proof.message != "proved caller allocation origin") || !ok && (p.words != 0 || p.proof.message != why) {
     print(p.proof.function_name + ": " + p.proof.message);
     exit(id);
   }
@@ -28,81 +28,81 @@ function changed(f: ssa.SFunc, mode: i32): ssa.SFunc {
     let term = b.term;
     for original in b.insts {
       let op = original;
-      if (op.kind_tag == ssa.CALL) {
-        if (mode == 0) {
+      if op.kind_tag == ssa.CALL {
+        if mode == 0 {
           op = ssa.SInst { ...op, str: "unknown" };
         }
-        if (mode == 1) {
+        if mode == 1 {
           op = ssa.SInst { ...op, args: [op.args[0], op.args[0]] };
         }
-        if (mode == 2) {
+        if mode == 2 {
           op = ssa.SInst { ...op, args: [0, op.args[1]] };
         }
-        if (mode == 3) {
+        if mode == 3 {
           op = ssa.SInst { ...op, args: [op.args[0]] };
         }
-        if (mode == 4) {
+        if mode == 4 {
           op = ssa.SInst { ...op, args: [op.result, op.args[1]] };
         }
-        if (mode == 5) {
+        if mode == 5 {
           op = ssa.SInst { ...op, imm: 8 };
         }
-        if (mode == 10) {
+        if mode == 10 {
           op = ssa.SInst { ...op, result: 0 };
         }
-        if (mode == 12) {
+        if mode == 12 {
           op = ssa.SInst { ...op, kind_tag: ssa.COPY, args: [op.args[0]], imm: 0, str: "" };
         }
-        if (mode == 20) {
+        if mode == 20 {
           op = ssa.SInst { ...op, str: "renamed_producer" };
         }
       }
-      if (op.kind_tag == ssa.PHI) {
-        if (mode == 8) {
+      if op.kind_tag == ssa.PHI {
+        if mode == 8 {
           op = ssa.SInst { ...op, args: [op.args[1], op.args[0]] };
         }
-        if (mode == 9) {
+        if mode == 9 {
           op = ssa.SInst { ...op, args: [op.result, op.args[1]] };
         }
-        if (mode == 19) {
+        if mode == 19 {
           op = ssa.SInst { ...op, args: [3, op.args[1]] };
         }
-        if (mode == 6) {
+        if mode == 6 {
           op = ssa.SInst { ...op, args: [] };
         }
       }
-      if (op.kind_tag == ssa.PARAM && op.imm == 2) {
-        if (mode == 17) {
+      if op.kind_tag == ssa.PARAM && op.imm == 2 {
+        if mode == 17 {
           op = ssa.SInst { ...op, kind_tag: ssa.CONST_INT, imm: 0 };
         }
-        if (mode == 18) {
+        if mode == 18 {
           op = ssa.SInst { ...op, imm: 1 };
         }
       }
-      if (op.result == 3) {
-        if (mode == 11) {
+      if op.result == 3 {
+        if mode == 11 {
           op = ssa.SInst { ...op, kind_tag: ssa.CALL, str: "parent", args: [1, 2] };
         }
-        if (mode == 14) {
+        if mode == 14 {
           op = ssa.SInst { ...op, imm: 17 };
         }
-        if (mode == 16) {
+        if mode == 16 {
           op = ssa.SInst { ...op, kind_tag: ssa.RT_CALL, str: "rc_dec", args: [1] };
         }
       }
       insts = insts.append(op);
     }
-    if (term.kind_tag == ssa.RetTerm && mode == 7) {
+    if term.kind_tag == ssa.RetTerm && mode == 7 {
       term = ssa.STerm { ...term, value: 1 };
     }
-    if (term.kind_tag == ssa.BrIfTerm) {
-      if (mode == 13) {
+    if term.kind_tag == ssa.BrIfTerm {
+      if mode == 13 {
         term = ssa.STerm { ...term, cond: 1 };
       }
-      if (mode == 14) {
+      if mode == 14 {
         term = ssa.STerm { ...term, cond: 3 };
       }
-      if (mode == 15) {
+      if mode == 15 {
         term = ssa.STerm { ...term, cond: 2147483647 };
       }
     }
@@ -117,16 +117,16 @@ function copies(f: ssa.SFunc): ssa.SFunc {
     let insts: ssa.SInst[] = [];
     let term = b.term;
     for op in b.insts {
-      if (op.kind_tag == ssa.CALL) {
-        insts = insts.append(ssa.SInst { ...op, args: [if (op.args[0] == 1) { f.nvals } else { 2 }, if (op.args[1] == 1) { f.nvals } else { 2 }] });
+      if op.kind_tag == ssa.CALL {
+        insts = insts.append(ssa.SInst { ...op, args: [if op.args[0] == 1 { f.nvals } else { 2 }, if op.args[1] == 1 { f.nvals } else { 2 }] });
       } else {
         insts = insts.append(op);
       }
     }
-    if (b.id == f.entry) {
+    if b.id == f.entry {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals, args: [1], imm: 0, str: "", counted: false });
     }
-    if (term.kind_tag == ssa.RetTerm) {
+    if term.kind_tag == ssa.RetTerm {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals + 1, args: [term.value], imm: 0, str: "", counted: false });
       term = ssa.STerm { ...term, value: f.nvals + 1 };
     }
@@ -138,7 +138,7 @@ function copies(f: ssa.SFunc): ssa.SFunc {
 function sparse(f: ssa.SFunc): ssa.SFunc {
   let blocks: ssa.SBlock[] = [];
   let i = f.blocks.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     let b = f.blocks[i];
     let preds: i32[] = [];
@@ -146,10 +146,10 @@ function sparse(f: ssa.SFunc): ssa.SFunc {
       preds = preds.append(2147483647 - p);
     }
     let term = b.term;
-    if (term.kind_tag == ssa.BrTerm) {
+    if term.kind_tag == ssa.BrTerm {
       term = ssa.STerm { ...term, target: 2147483647 - term.target };
     }
-    if (term.kind_tag == ssa.BrIfTerm) {
+    if term.kind_tag == ssa.BrIfTerm {
       term = ssa.STerm { ...term, t: 2147483647 - term.t, f: 2147483647 - term.f };
     }
     blocks = blocks.append(ssa.SBlock { ...b, id: 2147483647 - b.id, preds: preds, term: term });
@@ -166,7 +166,7 @@ function phi_controls(f: ssa.SFunc, producer: ssa.SFunc): () {
     let extra: ssa.SInst[] = [];
     let preds = b.preds;
     for op in b.insts {
-      if (op.kind_tag == ssa.PHI) {
+      if op.kind_tag == ssa.PHI {
         insts = insts.append(ssa.SInst { ...op, args: [op.args[1], op.args[0]] });
         preds = [b.preds[1], b.preds[0]];
         extra = extra.append(op);
@@ -178,7 +178,7 @@ function phi_controls(f: ssa.SFunc, producer: ssa.SFunc): () {
     }
     swapped = swapped.append(ssa.SBlock { ...b, insts: insts, preds: preds });
     chained = chained.append(ssa.SBlock { ...b, insts: extra });
-    duplicate = duplicate.append(if (b.preds.len() == 2) { ssa.SBlock { ...b, preds: [b.preds[0], b.preds[0]] } } else { b });
+    duplicate = duplicate.append(if b.preds.len() == 2 { ssa.SBlock { ...b, preds: [b.preds[0], b.preds[0]] } } else { b });
   }
   expect(ssa.SFunc { ...f, blocks: swapped }, [producer], "", 51);
   expect(sparse_ids.rename(ssa.SFunc { ...f, blocks: swapped }), [producer], "", 51);
@@ -191,12 +191,12 @@ function phi_controls(f: ssa.SFunc, producer: ssa.SFunc): () {
   let dead: ssa.SBlock[] = [];
   for b in f.blocks {
     let term = b.term;
-    if (term.kind_tag == ssa.BrIfTerm) {
+    if term.kind_tag == ssa.BrIfTerm {
       term = ssa.STerm { ...term, cond: 3 };
     }
     let insts: ssa.SInst[] = [];
     for op in b.insts {
-      insts = insts.append(if (op.kind_tag == ssa.CALL && op.args[0] == 1) { ssa.SInst { ...op, str: "unknown" } } else { op });
+      insts = insts.append(if op.kind_tag == ssa.CALL && op.args[0] == 1 { ssa.SInst { ...op, str: "unknown" } } else { op });
     }
     dead = dead.append(ssa.SBlock { ...b, insts: insts, term: term });
   }
@@ -217,7 +217,7 @@ function controls(f: ssa.SFunc, producer: ssa.SFunc): () {
   let pb = producer.blocks[0];
   let insts: ssa.SInst[] = [];
   for op in pb.insts {
-    insts = insts.append(if (op.kind_tag == ssa.ARR_BOX) { ssa.SInst { ...op, imm: 4 } } else { op });
+    insts = insts.append(if op.kind_tag == ssa.ARR_BOX { ssa.SInst { ...op, imm: 4 } } else { op });
   }
   expect(f, [ssa.SFunc { ...producer, blocks: [ssa.SBlock { ...pb, insts: insts }] }], "unproved caller allocation producer", 42);
   expect(f, [ssa.SFunc { ...producer, name: "wrong_binding" }], "caller origin producer binding", 43);
@@ -246,10 +246,10 @@ function target_checks(target: string): () {
   let producers: ssa.SFunc[] = [];
   let callers: ssa.SFunc[] = [];
   for body in sub.bodies {
-    if (body.name == "parent" || body.name == "select_parent") {
+    if body.name == "parent" || body.name == "select_parent" {
       require(body.ok, 2);
-      let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), body.name, body.n_params, body.n_locals, body.ops, false)) { Ok(l) => l, Err(message) => { eprint(message); exit(3); } };
-      if (body.name == "parent") {
+      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), body.name, body.n_params, body.n_locals, body.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(3); } };
+      if body.name == "parent" {
         producers = producers.append(lifted.func);
       } else {
         callers = callers.append(lifted.func);

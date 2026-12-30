@@ -127,7 +127,7 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl
 // The device has a looper when the note `looper` has text. It then takes
 // each descriptor, and the note gets a line for each call.
 function watched(notes: Notes, fd: i32): bool {
-  if (notes.get("looper").len() == 0) {
+  if notes.get("looper").len() == 0 {
     return false;
   }
   notes.add("looper", "watch " + fd.to_string());
@@ -142,7 +142,7 @@ function pointers(notes: Notes, name: string): ui.Pointer[] {
   let out: ui.Pointer[] = [];
   for line in notes.get(name).split("\n") {
     let w = line.split(" ");
-    if (w.len() == 4) {
+    if w.len() == 4 {
       out = out.append(ui.Pointer { id: w[0].parse[i32]().unwrap_or(0), x: w[1].parse[i32]().unwrap_or(0), y: w[2].parse[i32]().unwrap_or(0), down: w[3] == "1" });
     }
   }
@@ -152,7 +152,7 @@ function pointers(notes: Notes, name: string): ui.Pointer[] {
 function pointer_lines(ps: ui.Pointer[]): string {
   let out: string[] = [];
   for p in ps {
-    out = out.append(p.id.to_string() + " " + p.x.to_string() + " " + p.y.to_string() + " " + (if (p.down) { "1" } else { "0" }));
+    out = out.append(p.id.to_string() + " " + p.x.to_string() + " " + p.y.to_string() + " " + (if p.down { "1" } else { "0" }));
   }
   return out.join("\n");
 }
@@ -191,7 +191,7 @@ pub function scaled[S, M](own s: Sim[S, M], font: f64): Sim[S, M] {
 // from `job_ended` only. The note `looper` has a line for each descriptor
 // that the looper gets or loses: `watch` or `unwatch`, and the descriptor.
 pub function looped[S, M](own s: Sim[S, M], on: bool): Sim[S, M] {
-  s.notes.put("looper", if (on) { "on\n" } else { "" });
+  s.notes.put("looper", if on { "on\n" } else { "" });
   return s;
 }
 
@@ -285,9 +285,9 @@ pub function after[S, M](own s: Sim[S, M], ms: i64): Sim[S, M] {
   let t = s;
   let left = ms;
   let turns = 0;
-  while (turns < 10000) {
+  while turns < 10000 {
     let wait = ui.wait(at_now_view(t), t.p) as i64;
-    if (wait < 0i64 || wait > left) {
+    if wait < 0i64 || wait > left {
       break;
     }
     t = event(later(t, wait.max(1i64)), android.Tick);
@@ -312,7 +312,7 @@ pub function wait[S, M](s: Sim[S, M]): i32 {
 pub function settle[S, M](own s: Sim[S, M]): Sim[S, M] {
   let t = s;
   let turns = 0;
-  while (t.shell.host.input.flinging() && turns < 625) {
+  while t.shell.host.input.flinging() && turns < 625 {
     t = frame(later(t, FRAME_MS));
     turns += 1;
   }
@@ -330,12 +330,12 @@ const FINGER: i32 = 0;
 // The simulator after the touch event with the action `action` and the
 // pointers `ps`. The fingers that stay down are in the note `fingers`.
 function touched[S, M](own s: Sim[S, M], action: i32, ps: ui.Pointer[]): Sim[S, M] {
-  if (ps.len() == 0) {
+  if ps.len() == 0 {
     return s;
   }
   let stay: ui.Pointer[] = [];
   for p in ps {
-    if (p.down) {
+    if p.down {
       stay = stay.append(p);
     }
   }
@@ -352,14 +352,14 @@ function fingers_with[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: bool): 
   let out: ui.Pointer[] = [];
   let found = false;
   for p in pointers(s.notes, "fingers") {
-    if (p.id == id) {
+    if p.id == id {
       found = true;
       out = out.append(ui.Pointer { id: id, x: x, y: y, down: down });
     } else {
       out = out.append(p);
     }
   }
-  if (found) {
+  if found {
     return (out, out.len() - 1);
   }
   return (out.append(ui.Pointer { id: id, x: x, y: y, down: down }), out.len());
@@ -369,7 +369,7 @@ function fingers_with[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: bool): 
 // where it is. A test gives each finger that is down a number of its own.
 pub function finger_down[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, M] {
   let (ps, others) = fingers_with(s, id, x, y, true);
-  return touched(s, if (others == 0) { 0 } else { 5 }, ps);
+  return touched(s, if others == 0 { 0 } else { 5 }, ps);
 }
 
 // The finger `id`, which is down, moves to x and y.
@@ -381,9 +381,9 @@ pub function finger_to[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, 
 // The finger `id` lifts where it is, while each other finger stays.
 pub function finger_up[S, M](own s: Sim[S, M], id: i32): Sim[S, M] {
   for p in pointers(s.notes, "fingers") {
-    if (p.id == id) {
+    if p.id == id {
       let (ps, others) = fingers_with(s, id, p.x, p.y, false);
-      return touched(s, if (others == 0) { 1 } else { 6 }, ps);
+      return touched(s, if others == 0 { 1 } else { 6 }, ps);
     }
   }
   return s;
@@ -397,10 +397,10 @@ pub function tap_at[S, M](own s: Sim[S, M], x: i32, y: i32): Sim[S, M] {
 // The node shows the text `label`, or an accessibility service reads
 // `label` for it.
 function labelled(n: scene.Node, label: string): bool {
-  if (n.say == label) {
+  if n.say == label {
     return true;
   }
-  match (n.paint) {
+  match n.paint {
     scene.Label(t, _, _, _, _) => {
       return t == label;
     },
@@ -417,7 +417,7 @@ function middle(n: scene.Node): Option[(i32, i32)] {
   let y0 = n.y.max(n.clip0);
   let y1 = (n.y + n.h).min(n.clip1);
   let empty = n.h == 0 && n.y >= n.clip0 && n.y < n.clip1;
-  if (y1 <= y0 && !empty) {
+  if y1 <= y0 && !empty {
     return None;
   }
   return Some((n.x + n.w / 2, (y0 + y1) / 2));
@@ -428,9 +428,9 @@ function middle(n: scene.Node): Option[(i32, i32)] {
 pub function place_of[S, M](s: Sim[S, M], label: string, nth: i32): Option[(i32, i32)] {
   let seen = 0;
   for n in ui.on_screen(s.shell.host.lay.nodes, s.shell.host.screen) {
-    if (labelled(n, label)) {
+    if labelled(n, label) {
       if let Some(at) = middle(n) {
-        if (seen == nth) {
+        if seen == nth {
           return Some(at);
         }
         seen += 1;
@@ -474,7 +474,7 @@ pub function hold_nth[S, M](own s: Sim[S, M], label: string, nth: i32): Sim[S, M
 pub function slide[S, M](own s: Sim[S, M], label: string, part: f64): Sim[S, M] {
   let at: Option[(i32, i32)] = None;
   for n in ui.on_screen(s.shell.host.lay.nodes, s.shell.host.screen) {
-    if (at.is_none() && n.tap.name == ui.SLIDER_ACTION && n.say == label) {
+    if at.is_none() && n.tap.name == ui.SLIDER_ACTION && n.say == label {
       if let Some((_, y)) = middle(n) {
         at = Some((ui.slide_x(n, part, s.d), y));
       }
@@ -524,7 +524,7 @@ function moved_to[S, M](own s: Sim[S, M], from: (i32, i32), to: (i32, i32), ms: 
 // text `text`.
 pub function type_in[S, M](own s: Sim[S, M], name: string, text: string): Sim[S, M] {
   for n in ui.on_screen(s.shell.host.lay.nodes, s.shell.host.screen) {
-    if (n.tap.name == ui.FIELD_ACTION + name) {
+    if n.tap.name == ui.FIELD_ACTION + name {
       if let Some((x, y)) = middle(n) {
         return event(tap_at(s, x, y), android.Text(text));
       }
@@ -560,9 +560,9 @@ pub function back[S, M](own s: Sim[S, M]): Sim[S, M] {
 pub function texts[S, M](s: Sim[S, M]): string[] {
   let out: string[] = [];
   for n in ui.on_screen(s.shell.host.lay.nodes, s.shell.host.screen) {
-    match (n.paint) {
+    match n.paint {
       scene.Label(t, _, _, _, _) => {
-        if (n.y + n.h > n.clip0 && n.y < n.clip1) {
+        if n.y + n.h > n.clip0 && n.y < n.clip1 {
           out = out.append(t);
         }
       },
@@ -609,11 +609,11 @@ pub function finished[S, M](s: Sim[S, M]): bool {
 pub function keyboard[S, M](s: Sim[S, M]): Option[string] {
   let last = "no keyboard";
   for line in s.notes.get("calls").split("\n") {
-    if (line == "no keyboard" || line.starts_with("keyboard ")) {
+    if line == "no keyboard" || line.starts_with("keyboard ") {
       last = line.to_owned();
     }
   }
-  if (last == "no keyboard") {
+  if last == "no keyboard" {
     return None;
   }
   return Some(last.drop(9).to_owned());

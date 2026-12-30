@@ -47,44 +47,44 @@ function lane_memory(t: i32): bool {
 }
 
 function memory_effects(t: i32): i32 {
-  if (t == ir.K_LOAD || t == ir.K_LOAD_I32 || t == ir.K_LOAD_I64 || t == ir.K_LOAD_PTR || t == ir.K_RAW_LOAD8 || t == ir.K_RAW_LOAD_PTR
+  if t == ir.K_LOAD || t == ir.K_LOAD_I32 || t == ir.K_LOAD_I64 || t == ir.K_LOAD_PTR || t == ir.K_RAW_LOAD8 || t == ir.K_RAW_LOAD_PTR
     || t == ir.K_ARR_LEN || t == ir.K_ARR_RC || t == ir.K_STR_LEN || t == ir.K_STR_DATA || t == ir.K_STR_EQ || t == ir.K_STR_CMP
     || t == ir.K_STRUCT_GET || t == ir.K_TUPLE_GET || t == ir.K_OPT_TAG || t == ir.K_OPT_PAYLOAD
-    || t == ir.K_VARIANT_IS || t == ir.K_VARIANT_BELOW || t == ir.K_VARIANT_INDEX || t == ir.K_VLOAD || t == ir.K_VLOAD_F32 || t == ir.K_AREA_GET) {
+    || t == ir.K_VARIANT_IS || t == ir.K_VARIANT_BELOW || t == ir.K_VARIANT_INDEX || t == ir.K_VLOAD || t == ir.K_VLOAD_F32 || t == ir.K_AREA_GET {
     return READS;
   }
-  if (t == ir.K_STORE || t == ir.K_STORE_I32 || t == ir.K_STORE_I64 || t == ir.K_STORE_PTR || t == ir.K_RAW_STORE8 || t == ir.K_RAW_STORE_PTR
-    || t == ir.K_MEMSET || t == ir.K_STRUCT_SET || t == ir.K_STRUCT_SET_SHAPE || t == ir.K_TUPLE_SET || t == ir.K_OPT_SET_PAYLOAD || t == ir.K_VSTORE || t == ir.K_AREA_SET) {
+  if t == ir.K_STORE || t == ir.K_STORE_I32 || t == ir.K_STORE_I64 || t == ir.K_STORE_PTR || t == ir.K_RAW_STORE8 || t == ir.K_RAW_STORE_PTR
+    || t == ir.K_MEMSET || t == ir.K_STRUCT_SET || t == ir.K_STRUCT_SET_SHAPE || t == ir.K_TUPLE_SET || t == ir.K_OPT_SET_PAYLOAD || t == ir.K_VSTORE || t == ir.K_AREA_SET {
     return WRITES;
   }
-  if (t == ir.K_MEMCPY) {
+  if t == ir.K_MEMCPY {
     return READS | WRITES;
   }
-  if (t == ir.K_ARR_MAKE || t == ir.K_STRUCT_MAKE || t == ir.K_TUPLE_MAKE || t == ir.K_OPT_MAKE || t == ir.K_ALLOC || t == ir.K_RAW_ALLOC
-    || t == ir.K_ALLOC_U8 || t == ir.K_ALLOC_UNINIT) {
+  if t == ir.K_ARR_MAKE || t == ir.K_STRUCT_MAKE || t == ir.K_TUPLE_MAKE || t == ir.K_OPT_MAKE || t == ir.K_ALLOC || t == ir.K_RAW_ALLOC
+    || t == ir.K_ALLOC_U8 || t == ir.K_ALLOC_UNINIT {
     return ALLOCATES | WRITES | TRAPS;
   }
   return -1;
 }
 
 function ordered_effects(t: i32): i32 {
-  if (t == ir.K_ATOMIC_LOAD_ACQUIRE || t == ir.K_MMIO_LOAD) {
+  if t == ir.K_ATOMIC_LOAD_ACQUIRE || t == ir.K_MMIO_LOAD {
     return READS | ORDERS;
   }
-  if (t == ir.K_ATOMIC_STORE_RELEASE || t == ir.K_MMIO_STORE) {
+  if t == ir.K_ATOMIC_STORE_RELEASE || t == ir.K_MMIO_STORE {
     return WRITES | ORDERS;
   }
-  if (t == ir.K_ATOMIC_FETCH_ADD || t == ir.K_ATOMIC_CAS) {
+  if t == ir.K_ATOMIC_FETCH_ADD || t == ir.K_ATOMIC_CAS {
     return READS | WRITES | ORDERS;
   }
-  return if (t == ir.K_FENCE) { ORDERS } else { -1 };
+  return if t == ir.K_FENCE { ORDERS } else { -1 };
 }
 
 function call_effects(o: ir.Op): i32 {
-  if (o.str == "__fern_rc_is_unique") {
+  if o.str == "__fern_rc_is_unique" {
     return READS;
   }
-  if (o.str == "__fern_rc_inc") {
+  if o.str == "__fern_rc_inc" {
     return READS | WRITES | COUNTS;
   }
   return unknown_effects();
@@ -94,25 +94,25 @@ function call_effects(o: ir.Op): i32 {
 // proof took its check away (`ir.in_bounds`).
 pub function effects_of(o: ir.Op): i32 {
   let t = o.kind_tag;
-  if (is_value(t)) {
+  if is_value(t) {
     return 0;
   }
-  if (t == ir.K_CALL_DIRECT) {
+  if t == ir.K_CALL_DIRECT {
     return call_effects(o);
   }
-  let trap = if (o.i32_imm == 1) { 0 } else { TRAPS };
-  if (t == ir.K_ARR_GET || t == ir.K_STR_INDEX || t == ir.K_VGET) {
+  let trap = if o.i32_imm == 1 { 0 } else { TRAPS };
+  if t == ir.K_ARR_GET || t == ir.K_STR_INDEX || t == ir.K_VGET {
     return READS | trap;
   }
-  if (t == ir.K_ARR_SET || t == ir.K_VSET) {
+  if t == ir.K_ARR_SET || t == ir.K_VSET {
     return WRITES | trap;
   }
   let memory = memory_effects(t);
-  if (memory >= 0) {
+  if memory >= 0 {
     return memory;
   }
   let ordered = ordered_effects(t);
-  return if (ordered >= 0) { ordered } else { unknown_effects() };
+  return if ordered >= 0 { ordered } else { unknown_effects() };
 }
 
 function is_pinned(o: ir.Op): bool {
@@ -125,7 +125,7 @@ function same_effect(a: ir.Op, b: ir.Op): bool {
 
 function next_pinned(ops: ir.Op[], from: i32): i32 {
   for i in from..ops.len() {
-    if (is_pinned(ops[i])) {
+    if is_pinned(ops[i]) {
       return i;
     }
   }
@@ -136,8 +136,8 @@ function next_pinned(ops: ir.Op[], from: i32): i32 {
 function kept_all(before: ir.Op[], after: ir.Op[]): bool {
   let i = next_pinned(before, 0);
   let j = next_pinned(after, 0);
-  while (i < before.len() && j < after.len()) {
-    if (!same_effect(before[i], after[j])) {
+  while i < before.len() && j < after.len() {
+    if !same_effect(before[i], after[j]) {
       return false;
     }
     i = next_pinned(before, i + 1);
@@ -149,7 +149,7 @@ function kept_all(before: ir.Op[], after: ir.Op[]): bool {
 function pinned_ops(ops: ir.Op[]): i32[] {
   let out: i32[] = [];
   let i = next_pinned(ops, 0);
-  while (i < ops.len()) {
+  while i < ops.len() {
     out = out.append(i);
     i = next_pinned(ops, i + 1);
   }
@@ -159,7 +159,7 @@ function pinned_ops(ops: ir.Op[]): i32[] {
 // The end of the basic block that starts at `from`: the index after its last op.
 function block_end(ops: ir.Op[], from: i32): i32 {
   for i in from..ops.len() {
-    if (is_control(ops[i].kind_tag) || ops[i].kind_tag == ir.K_EXIT) {
+    if is_control(ops[i].kind_tag) || ops[i].kind_tag == ir.K_EXIT {
       return i + 1;
     }
   }
@@ -169,7 +169,7 @@ function block_end(ops: ir.Op[], from: i32): i32 {
 // How many effects of `block` the effects `left` of `after` repeat from `start`.
 function matched(block: ir.Op[], after: ir.Op[], left: i32[], start: i32): i32 {
   for n in 0..block.len() {
-    if (start + n >= left.len() || !same_effect(block[n], after[left[start + n]])) {
+    if start + n >= left.len() || !same_effect(block[n], after[left[start + n]]) {
       return n;
     }
   }
@@ -187,37 +187,37 @@ struct Reach { whole: bool, far: i32 }
 function reach(before: ir.Op[], after: ir.Op[], left: i32[], prune: bool): Reach {
   let at: i32[] = [0];
   let held = __alloc_bool(left.len() + 1).with(0, true);
-  let rest = if (prune) { pinned_ops(before).len() } else { left.len() };
+  let rest = if prune { pinned_ops(before).len() } else { left.len() };
   let far = 0;
   let from = 0;
-  while (from < before.len()) {
+  while from < before.len() {
     let end = block_end(before, from);
     let block: ir.Op[] = [];
     let i = next_pinned(before, from);
-    while (i < end) {
+    while i < end {
       block = block.append(before[i]);
       i = next_pinned(before, i + 1);
     }
-    if (block.len() > 0) {
+    if block.len() > 0 {
       let reached: i32[] = [];
       for start in at {
-        if (from > 0 && left.len() - start <= rest) {
+        if from > 0 && left.len() - start <= rest {
           reached = reached.append(start);
         }
       }
-      if (from == 0) {
+      if from == 0 {
         held = held.with(0, false);
       }
       for start in at {
         let n = matched(block, after, left, start);
         far = far.max(start + n);
-        if (n == block.len() && !held[start + n]) {
+        if n == block.len() && !held[start + n] {
           held = held.with(start + n, true);
           reached = reached.append(start + n);
         }
       }
       at = reached;
-      if (prune) {
+      if prune {
         rest -= block.len();
       }
     }
@@ -231,15 +231,15 @@ function reach(before: ir.Op[], after: ir.Op[], left: i32[], prune: bool): Reach
 // keeps it. The result is empty, or it names the first effect that breaks the
 // rule.
 pub function problem(before: ir.Op[], after: ir.Op[]): string {
-  if (kept_all(before, after)) {
+  if kept_all(before, after) {
     return "";
   }
   let left = pinned_ops(after);
-  if (reach(before, after, left, true).whole) {
+  if reach(before, after, left, true).whole {
     return "";
   }
   let far = reach(before, after, left, false).far;
-  if (far < left.len()) {
+  if far < left.len() {
     let op = left[far];
     return "op " + util.i32_to_string(op) + " (" + ir.kind_name(after[op].kind_tag) + "): the passes add, repeat or move this effect, or drop one before it";
   }
@@ -250,9 +250,9 @@ pub function problem(before: ir.Op[], after: ir.Op[]): string {
 // effects of the body.
 pub function optimize_ops(name: string, ops: ir.Op[], n_params: i32, n_locals: i32): ir.OptimizedOps {
   let out = ir.optimize_ops(ops, n_params, n_locals);
-  if (util.verify_on()) {
+  if util.verify_on() {
     let why = problem(ops, out.ops);
-    if (why != "") {
+    if why != "" {
       eprint("fern: error: internal: the op passes change the effects of " + name + ": " + why);
       exit(4);
     }

@@ -19,10 +19,10 @@ pub function new(port: i32, far: i32): Net {
 
 // The ports open or close.
 pub function opened(own n: Net, open: bool): Net {
-  if (n.open == open) {
+  if n.open == open {
     return n;
   }
-  if (!open) {
+  if !open {
     let m = hung(n);
     let said = tcp.close_listener(m.said);
     let calls = tcp.close_listener(m.calls);
@@ -42,7 +42,7 @@ function datagrams(port: i32): Option[Socket] {
   let Ok(s) = net.udp_socket(net.socket_addr(net.ipv4_unspecified(), port)) else {
     return None;
   };
-  if (net.set_nonblocking(s, true).is_ok() && net.set_broadcast(s, true).is_ok()) {
+  if net.set_nonblocking(s, true).is_ok() && net.set_broadcast(s, true).is_ok() {
     return Some(s);
   }
   let closed = net.close(s);
@@ -53,7 +53,7 @@ function datagrams(port: i32): Option[Socket] {
 pub function took(own n: Net): (Net, party.Mail) {
   let said = heard(n.said);
   let m = moved(n, []);
-  let up = match (m.stream) {
+  let up = match m.stream {
     Some(st) => st.connected,
     None => false,
   };
@@ -66,11 +66,11 @@ pub function gave(own n: Net, o: party.Orders): Net {
   for s in o.said {
     shout(n.said, s, n.far);
   }
-  let m = if (o.frames.len() > 0) { moved(n, o.frames) } else { n };
-  if (o.hang) {
+  let m = if o.frames.len() > 0 { moved(n, o.frames) } else { n };
+  if o.hang {
     m = hung(m);
   }
-  if (o.call.len() == 0) {
+  if o.call.len() == 0 {
     return m;
   }
   let q = hung(m);
@@ -90,7 +90,7 @@ function shout(o: Option[Socket], s: party.Said, port: i32): () {
   let Some(sock) = o else {
     return;
   };
-  if let Ok(ip) = net.ip_parse(if (s.address.len() == 0) { "255.255.255.255" } else { s.address }) {
+  if let Ok(ip) = net.ip_parse(if s.address.len() == 0 { "255.255.255.255" } else { s.address }) {
     let sent = net.send_to(sock, s.bytes, net.socket_addr(ip, port));
   }
 }
@@ -114,16 +114,16 @@ function heard(o: Option[Socket]): party.Said[] {
 // The stream sends `frames`, and the messages that came go in `kept`. A phone
 // that calls gets the stream when there is none.
 function moved(own n: Net, frames: u8[][]): Net {
-  if (n.lost) {
+  if n.lost {
     return n;
   }
-  let m = if (n.stream.is_none()) { Net { ...n, stream: answered(n.calls) } } else { n };
+  let m = if n.stream.is_none() { Net { ...n, stream: answered(n.calls) } } else { n };
   let q = Net { ...m, stream: tcp.step_option(tcp.send_all(m.stream, frames)) };
   let Some(st) = q.stream else {
     return q;
   };
   // The buttons are small messages, and each one goes at once.
-  if (st.connected) {
+  if st.connected {
     let fast = net.set_nodelay(st.sock, true);
   }
   let kept = q.kept.concat(st.frames);

@@ -15,13 +15,13 @@ function reference(name: string, encoded_text: string, formats_text: string, pcm
   let Ok(expected) = ref.unpack(pcm_text) else {
     return test.fail("PCM");
   };
-  let index = match (seek.inspect(encoded, seek.default_limits())) { Ok(v) => v, Err(e) => { return test.fail(name + " index: " + e.message()); } };
+  let index = match seek.inspect(encoded, seek.default_limits()) { Ok(v) => v, Err(e) => { return test.fail(name + " index: " + e.message()); } };
   let links = index.links();
-  if (links.len() * 12 != formats.len() || index.packet_count() < 1) {
+  if links.len() * 12 != formats.len() || index.packet_count() < 1 {
     return test.fail("indexed link or packet counts");
   }
   for i in 0..links.len() {
-    if (links[i].frames != ref.word(formats, 12 * i + 8) as i64) {
+    if links[i].frames != ref.word(formats, 12 * i + 8) as i64 {
       return test.fail("indexed complete length");
     }
   }

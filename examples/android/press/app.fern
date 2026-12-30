@@ -19,7 +19,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 
 @jni("dev.fern.press.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
 pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
-  if (request == device.REQUEST) {
+  if request == device.REQUEST {
     device.picked(env, result, data);
   }
 }
@@ -33,7 +33,7 @@ const MOST_FRAME_BYTES: i64 = 201326592i64;
 // The message for the image of the document `uri`. An image of more than
 // image.MAX_PIXELS pixels opens at the largest size that has fewer.
 function opened(ctx: usize, uri: usize, dir: string): press.Msg {
-  let (name, bytes) = match (device.read(ctx, uri, dir)) {
+  let (name, bytes) = match device.read(ctx, uri, dir) {
     Ok(got) => got,
     Err(note) => {
       return press.OpenFailed(note);
@@ -48,12 +48,12 @@ function opened(ctx: usize, uri: usize, dir: string): press.Msg {
     return press.Opened(press.Picked { name: name, bytes: bytes.len(), image: first, preview: pixels.resized(first, fw, fh), frames: anim.frames, delays: anim.delays_ms });
   }
   let (w, h) = (w0, h0);
-  while (w as i64 * (h as i64) > image.MAX_PIXELS as i64) {
+  while w as i64 * (h as i64) > image.MAX_PIXELS as i64 {
     w = w * 3 / 4;
     h = h * 3 / 4;
   }
   let (pw, ph) = pixels.fit(w, h, press.PREVIEW);
-  let full = if (w == w0) { image.decode(bytes) } else { image.decode_cover(bytes, w, h) };
+  let full = if w == w0 { image.decode(bytes) } else { image.decode_cover(bytes, w, h) };
   let Some(img) = full else {
     return press.OpenFailed("Android cannot read " + name + " as an image.");
   };
@@ -66,15 +66,15 @@ function app_main(ctx: usize): usize {
   let d = press.Device {
     pick: (): bool => device.pick(ctx),
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => image.decode_cover(bytes, w, h),
-    webp: (img: draw.Image, quality: i32, lossless: bool): Option[u8[]] => image.encode(img, if (lossless) { image.WebpLossless } else { image.Webp }, if (lossless) { 75 } else { quality }),
+    webp: (img: draw.Image, quality: i32, lossless: bool): Option[u8[]] => image.encode(img, if lossless { image.WebpLossless } else { image.Webp }, if lossless { 75 } else { quality }),
     save: (name: string, mime: string, dir: string, bytes: u8[]): bool => media.save(android.env(ctx), android.activity_object(ctx), name, mime, dir, bytes),
     share: (name: string, mime: string, dir: string, bytes: u8[]): bool => media.share(ctx, name, mime, dir, bytes),
   };
   let base = press.program(d);
   let p = base.with_system((event: android.Event): Option[press.Msg] => {
     if let android.Posted(kind, uri) = event {
-      if (kind == device.PICKED) {
-        if (uri == 0 as usize) {
+      if kind == device.PICKED {
+        if uri == 0 as usize {
           log.info("press: no image chosen");
           return None;
         }

@@ -5,32 +5,32 @@ import "std/string";
 function ref_trim(s: string): string {
   let n = s.len();
   let lo = 0;
-  while (lo < n && s[lo] == b' ') {
+  while lo < n && s[lo] == b' ' {
     lo += 1;
   }
   let hi = n;
-  while (hi > lo && s[hi - 1] == b' ') {
+  while hi > lo && s[hi - 1] == b' ' {
     hi -= 1;
   }
   return slice_unchecked(s, lo, hi).to_owned();
 }
 
 function ref_sum_supported(t: string): bool {
-  if (t.len() > 8 && t.starts_with("Option[") && t[t.len() - 1] == b']') {
+  if t.len() > 8 && t.starts_with("Option[") && t[t.len() - 1] == b']' {
     let p = ref_trim(slice_unchecked(t, 7, t.len() - 1));
     return p == "i32" || p == "u32";
   }
-  if (t.len() > 8 && t.starts_with("Result[") && t[t.len() - 1] == b']') {
+  if t.len() > 8 && t.starts_with("Result[") && t[t.len() - 1] == b']' {
     let inner = slice_unchecked(t, 7, t.len() - 1);
     let i = 0;
     let depth = 0;
-    while (i < inner.len()) {
+    while i < inner.len() {
       let c = inner[i] as i32;
-      if (c == 91) {
+      if c == 91 {
         depth += 1;
-      } else if (c == 93) {
+      } else if c == 93 {
         depth -= 1;
-      } else if (c == 44 && depth == 0) {
+      } else if c == 44 && depth == 0 {
         let ok = ref_trim(slice_unchecked(inner, 0, i));
         let er = ref_trim(slice_unchecked(inner, i + 1, inner.len()));
         return (ok == "i32" || ok == "u32") && (er == "i32" || er == "u32");
@@ -47,7 +47,7 @@ function ref_is_option(t: string): bool {
 }
 
 function b(x: bool): string {
-  if (x) {
+  if x {
     return "1";
   }
 
@@ -71,7 +71,7 @@ function main(): i32 {
     let os = ref_sum_supported(t);
     let oo = ref_is_option(t);
     let mark = "ok  ";
-    if (ns != os || no != oo) {
+    if ns != os || no != oo {
       mark = "BAD ";
       bad += 1;
     }

@@ -82,10 +82,10 @@ function weight(color: i32, a: i32): i32 {
 }
 
 function clamp(v: i32, lo: i32, hi: i32): i32 {
-  if (v < lo) {
+  if v < lo {
     return lo;
   }
-  if (v > hi) {
+  if v > hi {
     return hi;
   }
   return v;
@@ -94,7 +94,7 @@ function clamp(v: i32, lo: i32, hi: i32): i32 {
 // Fills the rectangle at x and y, of width w and height h, with `color`
 // blended over the frame. The part outside the frame is not drawn.
 pub function (f: Frame) fill(x: i32, y: i32, w: i32, h: i32, color: i32): () {
-  if (alpha_of(color) == 255) {
+  if alpha_of(color) == 255 {
     f.store(x, y, w, h, color);
     return;
   }
@@ -144,7 +144,7 @@ pub function (f: Frame) store(x: i32, y: i32, w: i32, h: i32, color: i32): () {
   let y0 = clamp(y, 0, f.height);
   let x1 = clamp(x + w, 0, f.width);
   let y1 = clamp(y + h, 0, f.height);
-  if (x1 <= x0 || y1 <= y0) {
+  if x1 <= x0 || y1 <= y0 {
     return;
   }
   unsafe {
@@ -161,7 +161,7 @@ pub function (f: Frame) store(x: i32, y: i32, w: i32, h: i32, color: i32): () {
 // Blends `color` over the pixel at x and y, which it covers by `a`, from 0
 // for none to 255 for all of it. A pixel outside the frame is not drawn.
 pub function (f: Frame) cover(x: i32, y: i32, color: i32, a: i32): () {
-  if (a <= 0 || x < 0 || y < 0 || x >= f.width || y >= f.height) {
+  if a <= 0 || x < 0 || y < 0 || x >= f.width || y >= f.height {
     return;
   }
   unsafe {
@@ -175,7 +175,7 @@ pub function (f: Frame) cover(x: i32, y: i32, color: i32, a: i32): () {
 pub function offscreen(w: i32, h: i32): Frame {
   unsafe {
     let n = w * h * 4;
-    if (w <= 0 || h <= 0) {
+    if w <= 0 || h <= 0 {
       return Frame { window: 0 as usize, buffer: 0 as usize, bits: 0 as usize, width: 0, height: 0, stride: 0 };
     }
     let bits = __alloc(n);
@@ -186,7 +186,7 @@ pub function offscreen(w: i32, h: i32): Frame {
 // Frees a frame that `offscreen` gave. Do not give it the frame of a
 // window.
 pub function release(f: Frame): () {
-  if (f.bits == 0 as usize || f.window != 0 as usize) {
+  if f.bits == 0 as usize || f.window != 0 as usize {
     return;
   }
   unsafe {
@@ -201,7 +201,7 @@ pub function (f: Frame) blit(src: Frame, x: i32, y: i32): () {
   let x1 = (x + src.width).min(f.width);
   let y0 = y.max(0);
   let y1 = (y + src.height).min(f.height);
-  if (x1 <= x0 || y1 <= y0) {
+  if x1 <= x0 || y1 <= y0 {
     return;
   }
   let to = f.bits + ((y0 * f.stride + x0) * 4) as usize;
@@ -258,19 +258,19 @@ function mix_row(to: usize, from: usize, n: i32, w: i32): () {
 // Blends `src` over the frame with its top left corner at x and y, with the
 // weight `alpha` from 0 to 255 for each pixel.
 pub function (f: Frame) blend_frame(src: Frame, x: i32, y: i32, alpha: i32): () {
-  if (alpha <= 0) {
+  if alpha <= 0 {
     return;
   }
   let x0 = x.max(0);
   let x1 = (x + src.width).min(f.width);
   let y0 = y.max(0);
   let y1 = (y + src.height).min(f.height);
-  if (x1 <= x0 || y1 <= y0) {
+  if x1 <= x0 || y1 <= y0 {
     return;
   }
   let to = f.bits + ((y0 * f.stride + x0) * 4) as usize;
   let from = src.bits + (((y0 - y) * src.stride + x0 - x) * 4) as usize;
-  if (alpha >= 255) {
+  if alpha >= 255 {
     copy_rows(to, from, f.stride, src.stride, x1 - x0, y1 - y0);
     return;
   }
@@ -291,7 +291,7 @@ pub function (f: Frame) mask(x: i32, y: i32, w: i32, h: i32, cov: [u8], color: i
   let x1 = clamp(x + w, 0, f.width);
   let y0 = clamp(y, 0, f.height);
   let y1 = clamp(y + h, 0, f.height);
-  if (x1 <= x0 || y1 <= y0 || cov.len() < w * h || ca == 0) {
+  if x1 <= x0 || y1 <= y0 || cov.len() < w * h || ca == 0 {
     return;
   }
   for row in y0..y1 {
@@ -360,7 +360,7 @@ pub function (f: Frame) blend_part(x: i32, y: i32, w: i32, h: i32, rgba: [u8], a
   let y0 = clamp(y, 0, f.height);
   let y1 = clamp(y + h, 0, f.height);
   let inside = left >= 0 && top >= 0 && left + w <= across && (top + h) as i64 * (across as i64) * 4i64 <= rgba.len() as i64;
-  if (x1 <= x0 || y1 <= y0 || !inside) {
+  if x1 <= x0 || y1 <= y0 || !inside {
     return;
   }
   for row in y0..y1 {
@@ -391,7 +391,7 @@ function blend_row(to: usize, rgba: [u8], from: i32, n: i32): () {
     for i in n / 4 * 4..n {
       let k = from + 4 * i;
       let a = rgba[k + 3] as i32;
-      if (a != 0) {
+      if a != 0 {
         let at = to + (i * 4) as usize;
         __store_i32(at, premultiplied_over(rgba[k] as i32, rgba[k + 1] as i32, rgba[k + 2] as i32, a, __load_i32(at)));
       }
@@ -408,7 +408,7 @@ function premultiplied_over(r: i32, g: i32, b: i32, a: i32, under: i32): i32 {
 
 // The pixel word at x and y, or 0 outside the frame.
 pub function (f: Frame) pixel(x: i32, y: i32): i32 {
-  if (x < 0 || y < 0 || x >= f.width || y >= f.height) {
+  if x < 0 || y < 0 || x >= f.width || y >= f.height {
     return 0;
   }
   unsafe {
@@ -433,10 +433,10 @@ pub function (f: Frame) bytes(): u8[] {
 // centre of a disc of radius `r`. The edge is one pixel wide.
 function cover(d: f64, r: f64): i32 {
   let c = r - d + 0.5;
-  if (c <= 0.0) {
+  if c <= 0.0 {
     return 0;
   }
-  if (c >= 1.0) {
+  if c >= 1.0 {
     return 15;
   }
   return (c * 15.0) as i32;
@@ -444,7 +444,7 @@ function cover(d: f64, r: f64): i32 {
 
 // Blends `color` over the pixel at x and y with the coverage `a`.
 function put(f: Frame, x: i32, y: i32, color: i32, a: i32): () {
-  if (a <= 0 || x < 0 || y < 0 || x >= f.width || y >= f.height) {
+  if a <= 0 || x < 0 || y < 0 || x >= f.width || y >= f.height {
     return;
   }
   unsafe {
@@ -462,15 +462,15 @@ pub function (f: Frame) disc(cx: i32, cy: i32, r: i32, color: i32): () {
 // Fills the band of `width` pixels inside the circle of radius `r` around cx
 // and cy, with smooth edges.
 pub function (f: Frame) ring(cx: i32, cy: i32, r: i32, width: i32, color: i32): () {
-  if (r <= 0 || width <= 0 || alpha_of(color) == 0) {
+  if r <= 0 || width <= 0 || alpha_of(color) == 0 {
     return;
   }
   let outer = r as f64;
   let inner = outer - width as f64;
   // Squared radii separate the solid runs from the two antialiased edges.
   let full = (outer - 0.5) * (outer - 0.5);
-  let hole = if (inner < 0.5) { -1.0 } else { (inner - 0.5) * (inner - 0.5) };
-  let band = if (inner < 0.0) { -1.0 } else { (inner + 0.5) * (inner + 0.5) };
+  let hole = if inner < 0.5 { -1.0 } else { (inner - 0.5) * (inner - 0.5) };
+  let band = if inner < 0.0 { -1.0 } else { (inner + 0.5) * (inner + 0.5) };
   let edge = (outer + 0.5) * (outer + 0.5);
   let x0 = (cx as i64 - r as i64).clamp(0i64, f.width as i64) as i32;
   let x1 = (cx as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
@@ -482,16 +482,16 @@ pub function (f: Frame) ring(cx: i32, cy: i32, r: i32, width: i32, color: i32): 
     // A pixel is solid from `full` to `band`, and an edge out to `edge` and
     // in to `hole`.
     let (f0, f1) = span(cx, dy2, full, false, x0, x1);
-    let (b0, b1) = if (band < 0.0) { (f0, f0) } else { span(cx, dy2, band, true, x0, x1) };
+    let (b0, b1) = if band < 0.0 { (f0, f0) } else { span(cx, dy2, band, true, x0, x1) };
     let (e0, e1) = span(cx, dy2, edge, true, x0, x1);
-    let (h0, h1) = if (hole < 0.0) { (b0, b0) } else { span(cx, dy2, hole, false, x0, x1) };
-    if (b0 >= b1) {
+    let (h0, h1) = if hole < 0.0 { (b0, b0) } else { span(cx, dy2, hole, false, x0, x1) };
+    if b0 >= b1 {
       solid(f, f0, f1, y, color);
     } else {
       solid(f, f0, b0, y, color);
       solid(f, b1, f1, y, color);
-      ring_edge(f, b0, if (h0 >= h1) { b1 } else { h0 }, y, cx, dy2, outer, inner, color);
-      ring_edge(f, if (h0 >= h1) { b1 } else { h1 }, b1, y, cx, dy2, outer, inner, color);
+      ring_edge(f, b0, if h0 >= h1 { b1 } else { h0 }, y, cx, dy2, outer, inner, color);
+      ring_edge(f, if h0 >= h1 { b1 } else { h1 }, b1, y, cx, dy2, outer, inner, color);
     }
     ring_edge(f, e0, f0, y, cx, dy2, outer, inner, color);
     ring_edge(f, f1, e1, y, cx, dy2, outer, inner, color);
@@ -512,33 +512,33 @@ function squared_at(x: i32, cx: i32, dy2: f64): f64 {
 // `cx` clamped to [lo, hi], which each span of the row reaches.
 function span(cx: i32, dy2: f64, t: f64, strict: bool, lo: i32, hi: i32): (i32, i32) {
   let mid = clamp(cx, lo, hi);
-  if (!within(squared_at(cx, cx, dy2), t, strict)) {
+  if !within(squared_at(cx, cx, dy2), t, strict) {
     return (mid, mid);
   }
   let room = t - dy2;
-  let s = if (room > 0.0) { room.sqrt() } else { 0.0 };
+  let s = if room > 0.0 { room.sqrt() } else { 0.0 };
   let b = (cx as f64 - 0.5 + s).floor() as i64;
-  if (b < cx as i64) {
+  if b < cx as i64 {
     b = cx as i64;
   }
-  while (b > cx as i64 && !within(squared_at(b as i32, cx, dy2), t, strict)) {
+  while b > cx as i64 && !within(squared_at(b as i32, cx, dy2), t, strict) {
     b -= 1i64;
   }
-  while (within(squared_at((b + 1i64) as i32, cx, dy2), t, strict)) {
+  while within(squared_at((b + 1i64) as i32, cx, dy2), t, strict) {
     b += 1i64;
   }
   let a = 2i64 * (cx as i64) - 1i64 - b;
   let first = a.clamp(lo as i64, hi as i64) as i32;
   let end = (b + 1i64).clamp(lo as i64, hi as i64) as i32;
-  return if (first < end) { (first, end) } else { (mid, mid) };
+  return if first < end { (first, end) } else { (mid, mid) };
 }
 
 function within(v: f64, t: f64, strict: bool): bool {
-  return if (strict) { v < t } else { v <= t };
+  return if strict { v < t } else { v <= t };
 }
 
 function solid(f: Frame, a: i32, b: i32, y: i32, color: i32): () {
-  if (a < b) {
+  if a < b {
     f.fill(a, y, b - a, 1, color);
   }
 }
@@ -556,14 +556,14 @@ function ring_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, outer: f
 // rounded to radius `r` and smooth edges. A radius of half the height makes
 // a pill.
 pub function (f: Frame) round_rect(x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): () {
-  if (alpha_of(color) == 0) {
+  if alpha_of(color) == 0 {
     return;
   }
   let r = r0;
-  if (r > w / 2) {
+  if r > w / 2 {
     r = w / 2;
   }
-  if (r > h / 2) {
+  if r > h / 2 {
     r = h / 2;
   }
   f.fill(x + r, y, w - 2 * r, h, color);
@@ -581,7 +581,7 @@ function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32
   let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
   let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
   let left = clamp(x0, 0, f.width);
-  if (left >= x1) {
+  if left >= x1 {
     return;
   }
   let radius = r as f64;
@@ -593,7 +593,7 @@ function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32
     // A pixel is inside to `inner`, an edge to `outer`, and outside after it.
     let (i0, i1) = span(cx, dy2, inner, false, left, x1);
     let (o0, o1) = span(cx, dy2, outer, true, left, x1);
-    if (outside) {
+    if outside {
       solid(f, left, o0, y, color);
       solid(f, o1, x1, y, color);
     } else {
@@ -609,7 +609,7 @@ function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32
 function corner_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, radius: f64, color: i32, outside: bool): () {
   for x in a..b {
     let c = cover(squared_at(x, cx, dy2).sqrt(), radius);
-    put(f, x, y, color, if (outside) { 15 - c } else { c });
+    put(f, x, y, color, if outside { 15 - c } else { c });
   }
 }
 ```
@@ -626,7 +626,7 @@ pub struct Image { width: i32, height: i32, pixels: u8[] }
 
 // The pixel word of pixel x, y of `img`, or 0 outside it.
 pub function (img: Image) pixel(x: i32, y: i32): i32 {
-  if (x < 0 || y < 0 || x >= img.width || y >= img.height) {
+  if x < 0 || y < 0 || x >= img.width || y >= img.height {
     return 0;
   }
   let at = (y * img.width + x) * 4;
@@ -636,7 +636,7 @@ pub function (img: Image) pixel(x: i32, y: i32): i32 {
 // `img` at w by h pixels. Each pixel takes the four pixels of `img` nearest
 // to its centre, weighed by how near they are.
 pub function (img: Image) scaled(w: i32, h: i32): Image {
-  if (w <= 0 || h <= 0 || img.width <= 0 || img.height <= 0 || img.pixels.len() < img.width * img.height * 4) {
+  if w <= 0 || h <= 0 || img.width <= 0 || img.height <= 0 || img.pixels.len() < img.width * img.height * 4 {
     return Image { width: 0, height: 0, pixels: [] };
   }
   let px = img.pixels;
@@ -693,10 +693,10 @@ function nearest(i: i32, s: f64, n: i32): (i32, i32, f64) {
 // shape kept: one side is the side of the box, and the other is at least as
 // long.
 pub function cover_size(w0: i32, h0: i32, w: i32, h: i32): (i32, i32) {
-  if (w0 <= 0 || h0 <= 0) {
+  if w0 <= 0 || h0 <= 0 {
     return (w, h);
   }
-  if (w0 as i64 * (h as i64) >= h0 as i64 * (w as i64)) {
+  if w0 as i64 * (h as i64) >= h0 as i64 * (w as i64) {
     return (((w0 as i64 * (h as i64) + h0 as i64 - 1i64) / (h0 as i64)) as i32, h);
   }
   return (w, ((h0 as i64 * (w as i64) + w0 as i64 - 1i64) / (w0 as i64)) as i32);
@@ -707,11 +707,11 @@ pub function cover_size(w0: i32, h0: i32, w: i32, h: i32): (i32, i32) {
 // frame is not written.
 pub function (f: Frame) image(x: i32, y: i32, w: i32, h: i32, img: Image): () {
   let cw = w;
-  if (cw > img.width) {
+  if cw > img.width {
     cw = img.width;
   }
   let ch = h;
-  if (ch > img.height) {
+  if ch > img.height {
     ch = img.height;
   }
   let sx = (img.width - cw) / 2;
@@ -722,14 +722,14 @@ pub function (f: Frame) image(x: i32, y: i32, w: i32, h: i32, img: Image): () {
   let x1 = clamp(dx + cw, 0, f.width);
   let y0 = clamp(dy, 0, f.height);
   let y1 = clamp(dy + ch, 0, f.height);
-  if (x1 <= x0 || y1 <= y0 || img.width as i64 * (img.height as i64) > (img.pixels.len() / 4) as i64) {
+  if x1 <= x0 || y1 <= y0 || img.width as i64 * (img.height as i64) > (img.pixels.len() / 4) as i64 {
     return;
   }
   // Copy full contiguous rows in one pass. Clipped or padded rows each
   // need their own copy.
   let n = (x1 - x0) * 4;
   let end = y1;
-  if (x1 - x0 == img.width && x1 - x0 == f.stride) {
+  if x1 - x0 == img.width && x1 - x0 == f.stride {
     n *= y1 - y0;
     end = y0 + 1;
   }
@@ -745,7 +745,7 @@ pub function (f: Frame) image(x: i32, y: i32, w: i32, h: i32, img: Image): () {
 // h, outside the quarter circles of radius `r`, with smooth edges. Over an
 // opaque image it gives the image rounded corners.
 pub function (f: Frame) clip_corners(x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): () {
-  if (alpha_of(bg) == 0) {
+  if alpha_of(bg) == 0 {
     return;
   }
   corner(f, x + r, y + r, x, y, r, bg, true);
@@ -771,7 +771,7 @@ const HUES: i32 = 24;
 
 function linear(v: i32): f64 {
   let c = v as f64 / 255.0;
-  if (c <= 0.04045) {
+  if c <= 0.04045 {
     return c / 12.92;
   }
   return ((c + 0.055) / 1.055).pow(2.4);
@@ -779,7 +779,7 @@ function linear(v: i32): f64 {
 
 function encoded(c: f64): i32 {
   let v = c.max(0.0).min(1.0);
-  if (v <= 0.0031308) {
+  if v <= 0.0031308 {
     return (v * 12.92 * 255.0).round() as i32;
   }
   return ((1.055 * v.pow(1.0 / 2.4) - 0.055) * 255.0).round() as i32;
@@ -820,7 +820,7 @@ pub function color_of(lch: Lch): i32 {
   let at = lch;
   for turn in 0..16 {
     let (r, g, b) = linear_rgb(at);
-    if (fits(r) && fits(g) && fits(b) || at.c < 0.001) {
+    if fits(r) && fits(g) && fits(b) || at.c < 0.001 {
       return rgb(encoded(r), encoded(g), encoded(b));
     }
     at = Lch { ...at, c: at.c * 0.85 };
@@ -837,11 +837,11 @@ pub function with_alpha(color: i32, a: i32): i32 {
 // The hue of a pixel that a person sees as a color, from 0 to HUES - 1, or
 // -1 for a grey, a dark, a light or a transparent pixel.
 function hue_of(color: i32): i32 {
-  if (alpha_of(color) < 128) {
+  if alpha_of(color) < 128 {
     return -1;
   }
   let lch = lch_of(color);
-  if (lch.c < 0.03 || lch.l < 0.15 || lch.l > 0.95) {
+  if lch.c < 0.03 || lch.l < 0.15 || lch.l > 0.95 {
     return -1;
   }
   let turn = (lch.h + 3.141592653589793) / (2.0 * 3.141592653589793);
@@ -851,7 +851,7 @@ function hue_of(color: i32): i32 {
 // The color that `img` shows most, or None when it shows no color.
 pub function (img: Image) key_color(): Option[i32] {
   let small = img;
-  if (img.width > 48 || img.height > 48) {
+  if img.width > 48 || img.height > 48 {
     small = img.scaled(48.min(img.width), 48.min(img.height));
   }
   let weights: f64[] = [];
@@ -864,7 +864,7 @@ pub function (img: Image) key_color(): Option[i32] {
     for x in 0..small.width {
       let color = small.pixel(x, y);
       let hue = hue_of(color);
-      if (hue >= 0) {
+      if hue >= 0 {
         weights = weights.with(hue, weights[hue] + lch_of(color).c);
         let at = hue * 4;
         sums = sums.with(at, sums[at] + (color & 255) as i64).with(at + 1, sums[at + 1] + (color >> 8 & 255) as i64).with(at + 2, sums[at + 2] + (color >> 16 & 255) as i64).with(at + 3, sums[at + 3] + 1i64);
@@ -878,11 +878,11 @@ pub function (img: Image) key_color(): Option[i32] {
 function heaviest(weights: f64[], sums: i64[]): Option[i32] {
   let best = -1;
   for k in 0..weights.len() {
-    if (weights[k] > 0.0 && (best < 0 || weights[k] > weights[best])) {
+    if weights[k] > 0.0 && (best < 0 || weights[k] > weights[best]) {
       best = k;
     }
   }
-  if (best < 0) {
+  if best < 0 {
     return None;
   }
   let n = sums[best * 4 + 3];
@@ -905,7 +905,7 @@ pub function text_width(s: string, scale: i32): i32 {
 pub function text_cells(s: string): i32 {
   let n = 0;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     n += 1;
     i += code_point(s, i).1;
   }
@@ -927,7 +927,7 @@ function mix(fg: i32, bg: i32, shift: i32, w: i32): i32 {
 // `fg` over the premultiplied `bg` with the weight `w` from 0 to 255. The
 // result is opaque when `bg` is opaque.
 function blend(fg: i32, bg: i32, w: i32): i32 {
-  if (w >= 255) {
+  if w >= 255 {
     return fg | -16777216;
   }
   let a = (255 * w + (bg >> 24 & 255) * (255 - w)) / 255;
@@ -940,7 +940,7 @@ function dot(f: Frame, x: i32, y: i32, scale: i32, color: i32, a: i32): () {
     for dx in 0..scale {
       let px = x + dx;
       let py = y + dy;
-      if (px >= 0 && py >= 0 && px < f.width && py < f.height) {
+      if px >= 0 && py >= 0 && px < f.width && py < f.height {
         unsafe {
           let at = f.bits + ((py * f.stride + px) * 4) as usize;
           __store_i32(at, blend(color, __load_i32(at), weight(color, a)));
@@ -953,21 +953,21 @@ function dot(f: Frame, x: i32, y: i32, scale: i32, color: i32, a: i32): () {
 function glyph(f: Frame, x: i32, y: i32, c: i32, scale: i32, color: i32): () {
   let right = x as i64 + font.CELL_W as i64 * (scale as i64);
   let bottom = y as i64 + font.CELL_H as i64 * (scale as i64);
-  if (scale <= 0 || right <= 0 || bottom <= 0 || x >= f.width || y >= f.height) {
+  if scale <= 0 || right <= 0 || bottom <= 0 || x >= f.width || y >= f.height {
     return;
   }
-  let x0 = if (x < 0) { (-(x as i64) / (scale as i64)) as i32 } else { 0 };
-  let y0 = if (y < 0) { (-(y as i64) / (scale as i64)) as i32 } else { 0 };
-  let x1 = if (right > f.width as i64) { ((f.width as i64 - x as i64 - 1i64) / (scale as i64) + 1i64) as i32 } else { font.CELL_W };
-  let y1 = if (bottom > f.height as i64) { ((f.height as i64 - y as i64 - 1i64) / (scale as i64) + 1i64) as i32 } else { font.CELL_H };
+  let x0 = if x < 0 { (-(x as i64) / (scale as i64)) as i32 } else { 0 };
+  let y0 = if y < 0 { (-(y as i64) / (scale as i64)) as i32 } else { 0 };
+  let x1 = if right > f.width as i64 { ((f.width as i64 - x as i64 - 1i64) / (scale as i64) + 1i64) as i32 } else { font.CELL_W };
+  let y1 = if bottom > f.height as i64 { ((f.height as i64 - y as i64 - 1i64) / (scale as i64) + 1i64) as i32 } else { font.CELL_H };
   let g = font.glyph_index(c);
   for gy in y0..y1 {
     for gx in x0..x1 {
       let a = font.glyph_coverage(g, gx, gy);
-      if (a > 0) {
+      if a > 0 {
         let px = x + gx * scale;
         let py = y + gy * scale;
-        if (scale >= 4) {
+        if scale >= 4 {
           f.fill(px, py, scale, scale, with_alpha(color, weight(color, a)));
         } else {
           dot(f, px, py, scale, color, a);
@@ -980,13 +980,13 @@ function glyph(f: Frame, x: i32, y: i32, c: i32, scale: i32, color: i32): () {
 // Draws `s` with the top-left corner of its first cell at x and y, in the
 // pixel word `color`, at `scale`.
 pub function (f: Frame) text(x: i32, y: i32, s: string, scale: i32, color: i32): () {
-  if (scale <= 0 || y >= f.height || y as i64 + font.CELL_H as i64 * (scale as i64) <= 0) {
+  if scale <= 0 || y >= f.height || y as i64 + font.CELL_H as i64 * (scale as i64) <= 0 {
     return;
   }
   let advance = font.CELL_W as i64 * (scale as i64);
   let at = x as i64;
   let i = 0;
-  while (i < s.len() && at < f.width as i64) {
+  while i < s.len() && at < f.width as i64 {
     let (c, n) = code_point(s, i);
     glyph(f, at as i32, y, c, scale, color);
     at += advance;

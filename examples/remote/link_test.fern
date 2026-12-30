@@ -22,7 +22,7 @@ function pump(own a: link.Link, own b: link.Link, want_a: i32, want_b: i32): (li
     b = b1;
     got_a = got_a.concat(ra);
     got_b = got_b.concat(rb);
-    if (got_a.len() >= want_a && got_b.len() >= want_b || a.lost || b.lost) {
+    if got_a.len() >= want_a && got_b.len() >= want_b || a.lost || b.lost {
       break;
     }
     clock.sleep_millis(2i64);
@@ -53,7 +53,7 @@ function test_a_session_on_loopback(): test.TestOutcome {
   };
   let (c1, sent1) = c.send(session.greeting(session.PAIR).concat(m1));
   let (c2, h1, _, to_host) = pump(c1, h, 0, 2);
-  if (!sent1 || to_host.len() != 2 || !session.kind_of(to_host[0]).is_ok()) {
+  if !sent1 || to_host.len() != 2 || !session.kind_of(to_host[0]).is_ok() {
     return test.fail("the greeting did not arrive");
   }
   let Ok(ho1) = ho.read(to_host[1]) else {
@@ -64,7 +64,7 @@ function test_a_session_on_loopback(): test.TestOutcome {
   };
   let (h2, _) = h1.send(m2);
   let (c3, h3, to_client, _) = pump(c2, h2, 1, 0);
-  if (to_client.len() != 1) {
+  if to_client.len() != 1 {
     return test.fail("m2 did not arrive");
   }
   let Ok(co2) = co1.read(to_client[0]) else {
@@ -75,7 +75,7 @@ function test_a_session_on_loopback(): test.TestOutcome {
   };
   let (c4, _) = c3.send(m3);
   let (c5, h4, _, last) = pump(c4, h3, 0, 1);
-  if (last.len() != 1) {
+  if last.len() != 1 {
     return test.fail("m3 did not arrive");
   }
   let Ok(ho3) = ho2.read(last[0]) else {
@@ -112,7 +112,7 @@ function test_a_session_on_loopback(): test.TestOutcome {
   c7.close();
   h6.close();
   let closed = net.close(p.listener);
-  if (!sent_frame || down.len() != 10 || up.len() != 2) {
+  if !sent_frame || down.len() != 10 || up.len() != 2 {
     return test.fail("records: " + down.len().to_string() + " down, " + up.len().to_string() + " up");
   }
 
@@ -153,7 +153,7 @@ function test_a_link_has_a_limit(): test.TestOutcome {
   for _ in 0..20 {
     let (next, ok) = c.send(chunk);
     c = next;
-    if (ok) {
+    if ok {
       accepted += 1;
     }
   }

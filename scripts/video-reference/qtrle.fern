@@ -22,7 +22,7 @@ function main(): i32 {
         return 3;
       };
       pixels = decoded.pixels;
-      let base = if (i == 0) { [] } else { previous };
+      let base = if i == 0 { [] } else { previous };
       let Ok(encoded) = qtrle.encode(pixels, base, format, v.depth, limits) else {
         return 4;
       };
@@ -36,12 +36,12 @@ function main(): i32 {
     let Ok(packet) = hex.decode(v.packet) else {
       return 6;
     };
-    let parsed = if (v.hevc) { nal.hevc_config(config, limits) } else { nal.avc_config(config, limits) };
-    let csd = match (parsed) { Ok(value) => value, Err(e) => { eprint((if (v.hevc) { "HEVC: " } else { "AVC: " }) + e.message()); return 7; } };
+    let parsed = if v.hevc { nal.hevc_config(config, limits) } else { nal.avc_config(config, limits) };
+    let csd = match parsed { Ok(value) => value, Err(e) => { eprint((if v.hevc { "HEVC: " } else { "AVC: " }) + e.message()); return 7; } };
     let Ok(converted) = nal.to_annex_b(packet, csd.length_size, limits) else {
       return 8;
     };
-    print((if (v.hevc) { "hevc" } else { "h264" }) + " " + v.argb + " " + hex.encode(csd.csd0) + hex.encode(csd.csd1) + hex.encode(converted));
+    print((if v.hevc { "hevc" } else { "h264" }) + " " + v.argb + " " + hex.encode(csd.csd0) + hex.encode(csd.csd1) + hex.encode(converted));
   }
   return 0;
 }

@@ -100,14 +100,14 @@ function optish(a: string): bool {
 // Whether `a` is the long option `name`, or a group of short options that
 // holds `short`.
 function is_option(a: string, short: u8, name: string): bool {
-  if (a.len() > 2 && a[1] == b'-') {
+  if a.len() > 2 && a[1] == b'-' {
     return slice_unchecked(a, 2, a.len()).to_owned() == name;
   }
-  if (a[1] == b'-' || short == 0u8) {
+  if a[1] == b'-' || short == 0u8 {
     return false;
   }
   for i in 1..a.len() {
-    if (a[i] == short) {
+    if a[i] == short {
       return true;
     }
   }
@@ -120,7 +120,7 @@ function usage(progname: string, short: bool): string {
     + "jq is a tool for processing JSON inputs, applying the given filter to\nits JSON text inputs and producing the filter's results as JSON on\nstandard output.\n\n"
     + "The simplest filter is ., which copies jq's input to its output\nunmodified except for formatting. For more advanced filters see\nthe jq(1) manpage (\"man jq\") and/or https://jqlang.github.io/jq/.\n\n"
     + "Example:\n\n\t$ echo '{\"foo\": 0}' | jq .\n\t{\n\t  \"foo\": 0\n\t}\n\n";
-  if (short) {
+  if short {
     return head + "For listing the command options, use " + progname + " --help.\n";
   }
   return head + "Command options:\n"
@@ -169,15 +169,15 @@ function (o: Options) failing(message: string): Options {
 // The argument `a` when it is not an option: the program, an argument after
 // `--args` or `--jsonargs`, or an input file.
 function (o: Options) operand(a: string, mode: i32): Options {
-  if (!o.have_program) {
+  if !o.have_program {
     return Options { ...o, program: a, have_program: true };
   }
-  if (mode == 1) {
+  if mode == 1 {
     return Options { ...o, positional: o.positional.append(json.JString(a)) };
   }
-  if (mode == 2) {
+  if mode == 2 {
     let parsed = input.values_of(a);
-    if (parsed.error.len() > 0 || parsed.texts.len() != 1) {
+    if parsed.error.len() > 0 || parsed.texts.len() != 1 {
       return o.failing(o.progname + ": invalid JSON text passed to --jsonargs");
     }
     return Options { ...o, positional: o.positional.append(parsed.texts[0].value) };
@@ -187,29 +187,29 @@ function (o: Options) operand(a: string, mode: i32): Options {
 
 // A named argument. The first one of a name stays.
 function (o: Options) with_named(name: string, v: json.JsonValue): Options {
-  if (o.names.contains(name)) {
+  if o.names.contains(name) {
     return o;
   }
   return Options { ...o, names: o.names.append(name), named: o.named.append(v) };
 }
 
 function options(argv: string[]): Options {
-  let o = new_options(if (argv.len() > 0) { argv[0] } else { "jq" });
+  let o = new_options(if argv.len() > 0 { argv[0] } else { "jq" });
   let done = false;
   let mode = 0;
   let i = 1;
-  while (i < argv.len() && o.exit < 0 && !o.run_tests) {
+  while i < argv.len() && o.exit < 0 && !o.run_tests {
     let a = argv[i];
-    if (!done && a == "--run-tests") {
+    if !done && a == "--run-tests" {
       o = Options { ...o, run_tests: true, test_args: array.slice(argv, i + 1, argv.len()) };
-    } else if (done || !optish(a)) {
+    } else if done || !optish(a) {
       o = o.operand(a, mode);
-    } else if (a == "--") {
+    } else if a == "--" {
       done = true;
-    } else if (a[1] == b'L') {
-      if (a.len() > 2) {
+    } else if a[1] == b'L' {
+      if a.len() > 2 {
         o = Options { ...o, library: o.library.append(modules.realpath(slice_unchecked(a, 2, a.len()).to_owned())) };
-      } else if (i >= argv.len() - 1) {
+      } else if i >= argv.len() - 1 {
         o = Options { ...o, fail: "-L takes a parameter: (e.g. -L /search/path or -L/search/path)\n" + die_text(o.progname), exit: 2 };
       } else {
         o = Options { ...o, library: o.library.append(modules.realpath(argv[i + 1])) };
@@ -219,15 +219,15 @@ function options(argv: string[]): Options {
       let (next, used, skip) = o.option(argv, i);
       o = next;
       i += skip;
-      if (o.exit < 0 && used >= 0 && a[1] != b'-' && a.len() != used + 1) {
+      if o.exit < 0 && used >= 0 && a[1] != b'-' && a.len() != used + 1 {
         o = o.failing(o.progname + ": Unknown option " + a);
       }
-      if (o.exit < 0 && used < 0) {
+      if o.exit < 0 && used < 0 {
         o = o.failing(o.progname + ": Unknown option " + a);
       }
-      if (a == "--args") {
+      if a == "--args" {
         mode = 1;
-      } else if (a == "--jsonargs") {
+      } else if a == "--jsonargs" {
         mode = 2;
       }
     }
@@ -245,39 +245,39 @@ function (o: Options) option(argv: string[], i: i32): (Options, i32, i32) {
   let flags: (u8, string)[] = [(b's', "slurp"), (b'r', "raw-output"), (0u8, "raw-output0"), (b'j', "join-output"), (b'c', "compact-output"), (b'C', "color-output"), (b'M', "monochrome-output"), (b'a', "ascii-output"), (0u8, "unbuffered"), (b'S', "sort-keys"), (b'R', "raw-input"), (b'n', "null-input"), (b'f', "from-file"), (b'b', "binary"), (0u8, "tab"), (0u8, "seq"), (0u8, "stream"), (0u8, "stream-errors"), (b'e', "exit-status"), (0u8, "args"), (0u8, "jsonargs")];
   for flag in flags {
     let (short, name) = flag;
-    if (is_option(a, short, name)) {
+    if is_option(a, short, name) {
       r = r.set_flag(name);
-      if (a[1] == b'-') {
+      if a[1] == b'-' {
         return (r, 0, 0);
       }
       n += 1;
     }
   }
-  if (a == "--indent") {
-    if (i >= argv.len() - 1) {
+  if a == "--indent" {
+    if i >= argv.len() - 1 {
       return (r.failing(r.progname + ": --indent takes one parameter"), 0, 0);
     }
     let width = leading_int(argv[i + 1]);
-    if (width < -1 || width > 7) {
+    if width < -1 || width > 7 {
       return (r.failing(r.progname + ": --indent takes a number between -1 and 7"), 0, 0);
     }
-    return (Options { ...r, indent: if (width < 0) { 2 } else { width }, tab: width < 0 }, 0, 1);
+    return (Options { ...r, indent: if width < 0 { 2 } else { width }, tab: width < 0 }, 0, 1);
   }
-  if (a == "--arg" || a == "--argjson" || a == "--rawfile" || a == "--slurpfile") {
+  if a == "--arg" || a == "--argjson" || a == "--rawfile" || a == "--slurpfile" {
     return r.named_option(argv, i);
   }
-  if (is_option(a, b'h', "help")) {
+  if is_option(a, b'h', "help") {
     return (Options { ...r, fail: usage(r.progname, false), exit: 0 }, 0, 0);
   }
-  if (is_option(a, b'V', "version")) {
+  if is_option(a, b'V', "version") {
     print("jq-" + VERSION);
     return (Options { ...r, exit: 0 }, 0, 0);
   }
-  if (a == "--build-configuration") {
+  if a == "--build-configuration" {
     print(BUILD_CONFIGURATION);
     return (Options { ...r, exit: 0 }, 0, 0);
   }
-  if (a[1] == b'-') {
+  if a[1] == b'-' {
     return (r, -1, 0);
   }
   return (r, n, 0);
@@ -286,24 +286,24 @@ function (o: Options) option(argv: string[], i: i32): (Options, i32, i32) {
 // The number at the start of `s`, as C `atoi` reads it.
 function leading_int(s: string): i32 {
   let i = 0;
-  while (i < s.len() && (s[i] == b' ' || s[i] == b'\t')) {
+  while i < s.len() && (s[i] == b' ' || s[i] == b'\t') {
     i += 1;
   }
   let negative = false;
-  if (i < s.len() && (s[i] == b'-' || s[i] == b'+')) {
+  if i < s.len() && (s[i] == b'-' || s[i] == b'+') {
     negative = s[i] == b'-';
     i += 1;
   }
   let n = 0;
-  while (i < s.len() && s[i] >= b'0' && s[i] <= b'9' && n < 100000) {
+  while i < s.len() && s[i] >= b'0' && s[i] <= b'9' && n < 100000 {
     n = n * 10 + (s[i] - b'0') as i32;
     i += 1;
   }
-  return if (negative) { -n } else { n };
+  return if negative { -n } else { n };
 }
 
 function (o: Options) set_flag(name: string): Options {
-  return match (name) {
+  return match name {
     "slurp" => Options { ...o, slurp: true },
     "raw-output" => Options { ...o, raw_output: true },
     "raw-output0" => Options { ...o, raw_output: true, join: true, raw_output0: true },
@@ -329,8 +329,8 @@ function (o: Options) set_flag(name: string): Options {
 // `--arg`, `--argjson`, `--rawfile` and `--slurpfile`.
 function (o: Options) named_option(argv: string[], i: i32): (Options, i32, i32) {
   let which = slice_unchecked(argv[i], 2, argv[i].len()).to_owned();
-  if (i >= argv.len() - 2) {
-    let example = match (which) {
+  if i >= argv.len() - 2 {
+    let example = match which {
       "arg" => "varname value",
       "argjson" => "varname text",
       _ => "varname filename",
@@ -339,30 +339,30 @@ function (o: Options) named_option(argv: string[], i: i32): (Options, i32, i32) 
   }
   let name = argv[i + 1];
   let text = argv[i + 2];
-  if (o.names.contains(name)) {
+  if o.names.contains(name) {
     return (o, 0, 2);
   }
-  if (which == "arg") {
+  if which == "arg" {
     return (o.with_named(name, json.JString(text)), 0, 2);
   }
-  if (which == "argjson") {
+  if which == "argjson" {
     let parsed = input.values_of(text);
-    if (parsed.error.len() > 0 || parsed.texts.len() != 1) {
+    if parsed.error.len() > 0 || parsed.texts.len() != 1 {
       return (o.failing(o.progname + ": invalid JSON text passed to --argjson"), 0, 2);
     }
     return (o.with_named(name, parsed.texts[0].value), 0, 2);
   }
-  let data = match (io.read_input_bytes(text)) {
+  let data = match io.read_input_bytes(text) {
     Ok(b) => unsafe { string_from_bytes_unchecked(b) },
     Err(e) => {
       return (Options { ...o, fail: o.progname + ": Bad JSON in --" + which + " " + name + " " + text + ": Could not open " + text + ": " + input.os_message(e) + "\n", exit: 2 }, 0, 2);
     },
   };
-  if (which == "rawfile") {
+  if which == "rawfile" {
     return (o.with_named(name, json.JString(data)), 0, 2);
   }
   let parsed = input.values_of(data);
-  if (parsed.error.len() > 0) {
+  if parsed.error.len() > 0 {
     return (Options { ...o, fail: o.progname + ": Bad JSON in --" + which + " " + name + " " + text + ": " + parsed.error + "\n", exit: 2 }, 0, 2);
   }
   let all: json.JsonValue[] = [];
@@ -390,11 +390,11 @@ function (o: Options) variables(): eval.Env {
 
 function (o: Options) format(): output.Format {
   let colors: string[] = [];
-  if (o.color && !o.no_color) {
+  if o.color && !o.no_color {
     colors = output.default_colors();
     if let Some(spec) = env("JQ_COLORS") {
       let set = output.colors_of(spec);
-      if (set.len() == 0) {
+      if set.len() == 0 {
         eprint("Failed to set $JQ_COLORS");
       } else {
         colors = set;
@@ -407,10 +407,10 @@ function (o: Options) format(): output.Format {
 // The text of the program: the argument, or the file of `-f` without a
 // first line that starts with `#!`.
 function (o: Options) program_text(): Result[string, string] {
-  if (!o.from_file) {
+  if !o.from_file {
     return Ok(o.program);
   }
-  return match (io.read_input_bytes(o.program)) {
+  return match io.read_input_bytes(o.program) {
     Ok(b) => Ok(unsafe { string_from_bytes_unchecked(b) }),
     Err(e) => Err(o.progname + ": Could not open " + o.program + ": " + input.os_message(e)),
   };
@@ -427,11 +427,11 @@ function emit(v: json.JsonValue, o: Options, f: output.Format, own st: eval.St):
   let out = st.out;
   let s = eval.St { ...st, out: "" };
   if let json.JString(text) = v {
-    if (o.raw_output) {
-      if (o.raw_output0 && text.contains("\x00")) {
+    if o.raw_output {
+      if o.raw_output0 && text.contains("\x00") {
         return eval.St { ...s, out: out, sig: eval.ERROR, err: json.JString("Cannot dump a string containing NUL with --raw-output0 option") };
       }
-      if (o.ascii) {
+      if o.ascii {
         out = output.write_quoted(out, text, true);
       } else {
         out += text;
@@ -439,10 +439,10 @@ function emit(v: json.JsonValue, o: Options, f: output.Format, own st: eval.St):
       return finish_output(out, 2, o, s);
     }
   }
-  if (!eval.truthy(v)) {
+  if !eval.truthy(v) {
     kind = 1;
   }
-  if (o.seq) {
+  if o.seq {
     out += "\x1e";
   }
   out = output.write(out, v, f, 0);
@@ -451,13 +451,13 @@ function emit(v: json.JsonValue, o: Options, f: output.Format, own st: eval.St):
 
 function finish_output(own out: string, kind: i32, o: Options, own s: eval.St): own eval.St {
   let buf = out;
-  if (!o.join) {
+  if !o.join {
     buf += "\n";
   }
-  if (o.raw_output0) {
+  if o.raw_output0 {
     buf += "\x00";
   }
-  if (o.unbuffered || buf.len() >= 65536) {
+  if o.unbuffered || buf.len() >= 65536 {
     let _ = stdout().write(buf);
     buf = "";
   }
@@ -465,7 +465,7 @@ function finish_output(own out: string, kind: i32, o: Options, own s: eval.St): 
 }
 
 function flush(own st: eval.St): own eval.St {
-  if (st.out.len() > 0) {
+  if st.out.len() > 0 {
     let _ = stdout().write(st.out);
   }
   return eval.St { ...st, out: "" };
@@ -480,11 +480,11 @@ struct Ran { st: eval.St, code: i32, halted: bool }
 
 function apply(f: filter.Ast, v: json.JsonValue, e: eval.Env, k: (json.JsonValue, own eval.St) => own eval.St, own st: eval.St): Ran {
   let s = eval.evaluate(f, v, e, k, eval.St { ...st, last: 0 });
-  if (s.sig == eval.HALT) {
+  if s.sig == eval.HALT {
     let code = s.code;
     return Ran { st: flush(s), code: code, halted: true };
   }
-  if (s.sig == eval.ERROR) {
+  if s.sig == eval.ERROR {
     let message = eval.error_text(s.err);
     let at = s.io.location();
     eprint("jq: error (at " + at + ")" + message);
@@ -502,7 +502,7 @@ function streamed(v: json.JsonValue, k: (json.JsonValue, own eval.St) => own eva
     let r = apply(f, ev, e, k, s);
     s = r.st;
     code = r.code;
-    if (r.halted) {
+    if r.halted {
       return r;
     }
   }
@@ -511,26 +511,26 @@ function streamed(v: json.JsonValue, k: (json.JsonValue, own eval.St) => own eva
 
 function main(): i32 {
   let o = options(args());
-  if (o.exit >= 0) {
-    if (o.exit == 0) {
+  if o.exit >= 0 {
+    if o.exit == 0 {
       print_raw(o.fail);
     } else {
       eprint_raw(o.fail);
     }
     return o.exit;
   }
-  if (o.run_tests) {
+  if o.run_tests {
     return runtests.run(o.library, o.test_args);
   }
-  if (!o.have_program) {
-    if (terminal.is_terminal(0) && terminal.is_terminal(1)) {
+  if !o.have_program {
+    if terminal.is_terminal(0) && terminal.is_terminal(1) {
       eprint_raw(usage(o.progname, true));
       return 2;
     }
     o = Options { ...o, program: ".", have_program: true };
   }
   let text = "";
-  match (o.program_text()) {
+  match o.program_text() {
     Ok(t) => {
       text = t;
     },
@@ -539,44 +539,44 @@ function main(): i32 {
       return 2;
     }
   }
-  let origin = modules.realpath(if (o.from_file) { modules.dirname(o.program) } else { "." });
+  let origin = modules.realpath(if o.from_file { modules.dirname(o.program) } else { "." });
   let jq_origin = modules.dirname(o.progname);
   let vars = o.variables();
   let compiled = modules.compile(skip_shebang(text), o.library, vars.names, origin, jq_origin);
-  if (compiled.errors.len() > 0) {
+  if compiled.errors.len() > 0 {
     for message in compiled.errors {
       eprint(message);
     }
-    eprint("jq: " + compiled.count.to_string() + " compile error" + (if (compiled.count == 1) { "" } else { "s" }));
+    eprint("jq: " + compiled.count.to_string() + " compile error" + (if compiled.count == 1 { "" } else { "s" }));
     return 3;
   }
   vars = vars.with("*search", compiled.search).with("*jq_origin", json.JString(jq_origin)).with("*prog_origin", json.JString(origin));
   let env = eval.load(compiled, vars);
   let f = compiled.ast;
   let src = input.source(o.files, o.raw_input, o.seq);
-  if (o.slurp) {
+  if o.slurp {
     src = input.slurped(src);
   }
   let st = eval.state(src);
   let k = writer(o, o.format());
   let code = -4;
   let last = -1;
-  if (o.null_input) {
+  if o.null_input {
     let r = apply(f, json.JNull, env, k, st);
     st = r.st;
     code = r.code;
-    if (r.code == 0 && !r.halted) {
-      code = if (st.last == 0) { -4 } else if (st.last == 1) { -1 } else { 0 };
+    if r.code == 0 && !r.halted {
+      code = if st.last == 0 { -4 } else if st.last == 1 { -1 } else { 0 };
     }
   } else {
-    while (true) {
+    while true {
       let (io, next) = st.io.next();
       st = eval.St { ...st, io: io };
-      if (next.kind == input.END) {
+      if next.kind == input.END {
         break;
       }
-      if (next.kind == input.FAILED) {
-        if (o.seq) {
+      if next.kind == input.FAILED {
+        if o.seq {
           eprint("jq: ignoring parse error: " + next.message);
           continue;
         }
@@ -585,52 +585,52 @@ function main(): i32 {
         code = 5;
         break;
       }
-      let r = if (o.stream) { streamed(next.value, k, f, env, st) } else { apply(f, next.value, env, k, st) };
+      let r = if o.stream { streamed(next.value, k, f, env, st) } else { apply(f, next.value, env, k, st) };
       st = r.st;
       code = r.code;
-      if (r.halted) {
+      if r.halted {
         break;
       }
-      if (code == 0) {
-        code = if (st.last == 0) { -4 } else if (st.last == 1) { -1 } else { 0 };
-        if (code != -4) {
-          last = if (code == -1) { 0 } else { 1 };
+      if code == 0 {
+        code = if st.last == 0 { -4 } else if st.last == 1 { -1 } else { 0 };
+        if code != -4 {
+          last = if code == -1 { 0 } else { 1 };
         }
       }
     }
   }
   st = flush(st);
-  if (st.io.unreadable) {
+  if st.io.unreadable {
     code = 2;
   }
-  if (o.exit_status) {
-    if (code != -4) {
-      return if (code < 0) { -code } else { code };
+  if o.exit_status {
+    if code != -4 {
+      return if code < 0 { -code } else { code };
     }
-    if (last == -1) {
+    if last == -1 {
       return 4;
     }
-    return if (last == 0) { 1 } else { 0 };
+    return if last == 0 { 1 } else { 0 };
   }
-  return if (code > 0) { code } else { 0 };
+  return if code > 0 { code } else { 0 };
 }
 
 // The program after a first line `#!...` that a second line continues, as
 // jq takes a program file that starts with a shell command.
 function skip_shebang(text: string): string {
-  if (!text.starts_with("#!")) {
+  if !text.starts_with("#!") {
     return text;
   }
   let first = line_end(text, 0);
-  if (first < 0 || first + 1 >= text.len() || text[first + 1] != b'#') {
+  if first < 0 || first + 1 >= text.len() || text[first + 1] != b'#' {
     return text;
   }
   let second = line_end(text, first + 1);
-  if (second < 0 || second + 1 >= text.len() || text[second + 1] == b'#' || text[second - 1] != b'\\' || text[second - 2] == b'\\') {
+  if second < 0 || second + 1 >= text.len() || text[second + 1] == b'#' || text[second - 1] != b'\\' || text[second - 2] == b'\\' {
     return text;
   }
   let third = line_end(text, second + 1);
-  if (third < 0) {
+  if third < 0 {
     return text;
   }
   return slice_unchecked(text, third + 1, text.len()).to_owned();
@@ -638,8 +638,8 @@ function skip_shebang(text: string): string {
 
 function line_end(s: string, from: i32): i32 {
   let i = from;
-  while (i < s.len()) {
-    if (s[i] == b'\n') {
+  while i < s.len() {
+    if s[i] == b'\n' {
       return i;
     }
     i += 1;

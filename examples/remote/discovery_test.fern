@@ -29,7 +29,7 @@ function sighting(s: mdns.Service): Option[mdns.Sighting] {
     return None;
   };
   let seen = mdns.sightings(read, discovery.KIND);
-  if (seen.len() != 1) {
+  if seen.len() != 1 {
     return None;
   }
   return Some(seen[0]);
@@ -37,7 +37,7 @@ function sighting(s: mdns.Service): Option[mdns.Sighting] {
 
 function test_service_round_trip(): test.TestOutcome {
   let s = office([net.ipv4(192, 168, 43, 20)]);
-  if (s.host != "Front-Office-2-.local") {
+  if s.host != "Front-Office-2-.local" {
     return test.fail("host name " + s.host);
   }
   let Some(seen) = sighting(s) else {
@@ -76,11 +76,11 @@ function test_refused_sightings(): test.TestOutcome {
 function test_long_name(): test.TestOutcome {
   let name = "sjc20-cw937-a1b2c3d4-a1b2c3d4-a1b2c3d4-a1b2c3d4-a1b2c3d4-a1b2c3d4-5E7C.local";
   let s = discovery.service(name, 7000, host_key(), []);
-  if (s.instance.len() != 63 || s.host.len() != 63 + 6) {
+  if s.instance.len() != 63 || s.host.len() != 63 + 6 {
     return test.fail("lengths " + s.instance.len().to_string() + " " + s.host.len().to_string());
   }
   let accented = discovery.service("ééééééééééééééééééééééééééééééééé", 7000, host_key(), []);
-  if (accented.instance.len() != 62) {
+  if accented.instance.len() != 62 {
     return test.fail("a character was cut: " + accented.instance.len().to_string());
   }
   let Some(seen) = sighting(s) else {

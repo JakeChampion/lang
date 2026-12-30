@@ -51,7 +51,7 @@ struct ElementHeader { at: i64, frames: i32, shift: i32, raw: bool }
 pub function create(configuration: [u8], limits: pcm.Limits): Result[Decoder, pcm.AudioError] {
   let info = config.read(configuration, limits)?;
   let stereo = info.format.channels > 1;
-  let work = Work { first: pcm.zeros(info.frame_length), second: if (stereo) { pcm.zeros(info.frame_length) } else { [] }, first_taps: pcm.zeros(MAX_TAPS), second_taps: if (stereo) { pcm.zeros(MAX_TAPS) } else { [] } };
+  let work = Work { first: pcm.zeros(info.frame_length), second: if stereo { pcm.zeros(info.frame_length) } else { [] }, first_taps: pcm.zeros(MAX_TAPS), second_taps: if stereo { pcm.zeros(MAX_TAPS) } else { [] } };
   return Ok(Decoder { info: info, work: work });
 }
 
@@ -62,29 +62,29 @@ pub function (value: Decoder) information(): config.Info {
 function header(input: [u8], at: i64, info: config.Info): Result[ElementHeader, pcm.AudioError] {
   // The complete header occupies at most 52 bits after the element tag.
   let remaining = input.len() as i64 * 8i64 - at;
-  if (remaining < 16i64) {
+  if remaining < 16i64 {
     return Err(pcm.Truncated);
   }
   let word = bits.window_prefix(input, at);
-  if ((word >> 48u64 & 4095u64) != 0u64) {
+  if (word >> 48u64 & 4095u64) != 0u64 {
     return Err(pcm.Header);
   }
-  if (remaining < 20i64) {
+  if remaining < 20i64 {
     return Err(pcm.Truncated);
   }
   let flags = (word >> 44u64) as u32;
   let shift = (flags >> 1u32 & 3u32) as i32 * 8;
-  if (shift >= 24 || shift >= info.format.bits_per_sample) {
+  if shift >= 24 || shift >= info.format.bits_per_sample {
     return Err(pcm.Header);
   }
   at += 20i64;
   let count = info.frame_length;
-  if ((flags & 8u32) != 0u32) {
-    if (remaining < 52i64) {
+  if (flags & 8u32) != 0u32 {
+    if remaining < 52i64 {
       return Err(pcm.Truncated);
     }
     let size = (word >> 12u64) as u32;
-    if (size < 1u32 || size > info.frame_length as u32) {
+    if size < 1u32 || size > info.frame_length as u32 {
       return Err(pcm.Header);
     }
     at += 32i64;
@@ -95,18 +95,18 @@ function header(input: [u8], at: i64, info: config.Info): Result[ElementHeader, 
 
 function check_input(input: [u8], info: config.Info, limits: pcm.Limits): Result[(), pcm.AudioError] {
   pcm.check_input(input, limits)?;
-  if (info.max_frame_bytes > 0i64 && input.len() as i64 > info.max_frame_bytes) {
+  if info.max_frame_bytes > 0i64 && input.len() as i64 > info.max_frame_bytes {
     return Err(pcm.Limit);
   }
   return Ok(());
 }
 
 function element_channels(tag: u32, available: i32): Result[i32, pcm.AudioError] {
-  if (tag == 2u32 || tag == 5u32) {
+  if tag == 2u32 || tag == 5u32 {
     return Err(pcm.Unsupported);
   }
-  let count = if (tag == 1u32) { 2 } else { 1 };
-  if (tag == 7u32 || count > available) {
+  let count = if tag == 1u32 { 2 } else { 1 };
+  if tag == 7u32 || count > available {
     return Err(pcm.Header);
   }
   return Ok(count);
@@ -125,10 +125,10 @@ pub function inspect_packet(input: [u8], configuration: [u8], limits: pcm.Limits
 function packet_frame_count(input: [u8], info: config.Info, limits: pcm.Limits): Result[i32, pcm.AudioError] {
   check_input(input, info, limits)?;
   let at = 0i64;
-  while (true) {
+  while true {
     let (next, tag) = bits.read(input, at, 3)?;
     at = next;
-    if (tag == 4u32 || tag == 6u32) {
+    if tag == 4u32 || tag == 6u32 {
       at = ancillary(input, at, tag)?;
       continue;
     }
@@ -148,13 +148,13 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
   let pairs = fields.frames;
   let stride = info.format.channels;
   let other = second_channel;
-  if (count == 1) {
+  if count == 1 {
     // A mono pair spans consecutive frames in the same output channel.
     pairs = fields.frames / 2;
     other = first_channel + stride;
     stride *= 2;
   }
-  if (width == 32i64) {
+  if width == 32i64 {
     // The full window includes the ninth byte when the pair is unaligned.
     for i in 0..pairs {
       let pair = bits.window(input, at);
@@ -171,7 +171,7 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
       at += 2i64 * width;
     }
   }
-  if (at < end) {
+  if at < end {
     let last = bits.window_prefix(input, at);
     output = output.with(pairs * stride + first_channel, (last as i64 >> unused) as i32);
   }
@@ -185,11 +185,11 @@ function compressed_element(input: [u8], info: config.Info, paired: bool, fields
   let count = fields.frames;
   let shift = fields.shift;
   let Work { first, second, first_taps, second_taps } = work;
-  let depth = info.format.bits_per_sample - shift + (if (paired) { 1 } else { 0 });
+  let depth = info.format.bits_per_sample - shift + (if paired { 1 } else { 0 });
   let (p5, mixing) = bits.read(input, at, 16)?;
   let mid_shift = mixing >> 8u32;
   let weight = (mixing << 24u32) as i32 >> 24;
-  if (!paired && (mid_shift != 0u32 || weight != 0) || weight != 0 && mid_shift > 31u32) {
+  if !paired && (mid_shift != 0u32 || weight != 0) || weight != 0 && mid_shift > 31u32 {
     return Err(pcm.Header);
   }
   let (p6, parameters) = entropy.parameters(input, p5, info, depth)?;
@@ -197,7 +197,7 @@ function compressed_element(input: [u8], info: config.Info, paired: bool, fields
   first_taps = read_taps;
   at = p7;
   let other_parameters: Option[entropy.Parameters] = None;
-  if (paired) {
+  if paired {
     let (p8, other) = entropy.parameters(input, at, info, depth)?;
     let (p9, other_taps) = entropy.coefficients(input, p8, other, second_taps)?;
     second_taps = other_taps;
@@ -205,7 +205,7 @@ function compressed_element(input: [u8], info: config.Info, paired: bool, fields
     other_parameters = Some(other);
   }
   let tail = at;
-  let channels = if (paired) { 2 } else { 1 };
+  let channels = if paired { 2 } else { 1 };
   at = bits.skip(input, at, count as i64 * (channels as i64) * (shift as i64))?;
   let (p10, residuals) = entropy.residuals(input, at, info, parameters, first, count)?;
   let (restored, used_taps) = predict.restore(residuals, count, parameters, first_taps)?;
@@ -218,7 +218,7 @@ function compressed_element(input: [u8], info: config.Info, paired: bool, fields
     second = restored_pair;
     second_taps = used_pair_taps;
     at = p11;
-    if (weight != 0) {
+    if weight != 0 {
       for i in 0..count {
         let left = first[i] + second[i] - (second[i] * weight >> mid_shift as i32);
         let right = left - second[i];
@@ -227,7 +227,7 @@ function compressed_element(input: [u8], info: config.Info, paired: bool, fields
       }
     }
   }
-  if (shift > 0) {
+  if shift > 0 {
     // The skip above checked every low bit. Both channel fields fit in one window.
     let low = tail;
     let stride = (channels * shift) as i64;
@@ -235,7 +235,7 @@ function compressed_element(input: [u8], info: config.Info, paired: bool, fields
     for i in 0..count {
       let pair = bits.window_prefix(input, low);
       first = first.with(i, first[i] << shift | (pair >> high) as i32);
-      if (paired) {
+      if paired {
         second = second.with(i, second[i] << shift | (pair << shift as u64 >> high) as i32);
       }
       low += stride;
@@ -247,18 +247,18 @@ function compressed_element(input: [u8], info: config.Info, paired: bool, fields
 // Data and fill elements have distinct bounded length and alignment fields.
 // fern-lint: allow cyclomatic-complexity
 function ancillary(input: [u8], at: i64, tag: u32): Result[i64, pcm.AudioError] {
-  if (tag == 4u32) {
+  if tag == 4u32 {
     // Four instance bits, the byte-alignment flag, and the eight-bit size.
     let (next, fields) = bits.read(input, at, 13)?;
     at = next;
     let size = fields & 255u32;
     let count = size;
-    if (size == 255u32) {
+    if size == 255u32 {
       let (p4, extra) = bits.read(input, at, 8)?;
       at = p4;
       count += extra;
     }
-    if ((fields & 256u32) != 0u32) {
+    if (fields & 256u32) != 0u32 {
       at = bits.skip(input, at, (8i64 - at % 8i64) % 8i64)?;
     }
     return bits.skip(input, at, count as i64 * 8i64);
@@ -266,7 +266,7 @@ function ancillary(input: [u8], at: i64, tag: u32): Result[i64, pcm.AudioError] 
   let (p5, size) = bits.read(input, at, 4)?;
   at = p5;
   let count = size;
-  if (size == 15u32) {
+  if size == 15u32 {
     let (p6, extra) = bits.read(input, at, 8)?;
     at = p6;
     count += extra - 1u32;
@@ -277,7 +277,7 @@ function ancillary(input: [u8], at: i64, tag: u32): Result[i64, pcm.AudioError] 
 function ended(input: [u8], at: i64): Result[(), pcm.AudioError] {
   let padding = ((8i64 - at % 8i64) % 8i64) as i32;
   let (end, value) = bits.read(input, at, padding)?;
-  if (value != 0u32 || end != input.len() as i64 * 8i64) {
+  if value != 0u32 || end != input.len() as i64 * 8i64 {
     return Err(pcm.Header);
   }
   return Ok(());
@@ -291,35 +291,35 @@ pub function (own value: Decoder) decode_packet_into(input: [u8], own output: i3
   let at = 0i64;
   let channel = 0;
   let frames = 0;
-  while (true) {
+  while true {
     let (next, tag) = bits.read(input, at, 3)?;
     at = next;
-    if (tag == 7u32) {
-      if (channel != info.format.channels || frames < 1) {
+    if tag == 7u32 {
+      if channel != info.format.channels || frames < 1 {
         return Err(pcm.Header);
       }
       ended(input, at)?;
       return Ok((Decoder { info: info, work: work }, Frame { format: info.format, frames: frames, bytes_read: input.len(), samples: output }));
     }
-    if (tag == 4u32 || tag == 6u32) {
+    if tag == 4u32 || tag == 6u32 {
       at = ancillary(input, at, tag)?;
       continue;
     }
     let count = element_channels(tag, info.format.channels - channel)?;
     let paired = count == 2;
     let fields = header(input, at, info)?;
-    if (frames == 0) {
+    if frames == 0 {
       let needed = pcm.sample_count(fields.frames, info.format.channels, limits)?;
-      if (needed > output.len()) {
+      if needed > output.len() {
         return Err(pcm.Buffer);
       }
       frames = fields.frames;
-    } else if (frames != fields.frames) {
+    } else if frames != fields.frames {
       return Err(pcm.Header);
     }
     let first_channel = config.channel(info.format.channels, channel)?;
-    let second_channel = if (paired) { config.channel(info.format.channels, channel + 1)? } else { first_channel };
-    if (fields.raw) {
+    let second_channel = if paired { config.channel(info.format.channels, channel + 1)? } else { first_channel };
+    if fields.raw {
       let (next_at, samples) = raw_element(input, info, fields, count, first_channel, second_channel, output)?;
       output = samples;
       at = next_at;
@@ -330,7 +330,7 @@ pub function (own value: Decoder) decode_packet_into(input: [u8], own output: i3
     work = next_work;
     at = after_element;
     let clip = 32 - info.format.bits_per_sample;
-    if (paired) {
+    if paired {
       for i in 0..frames {
         let start = i * info.format.channels;
         output = output.with(start + first_channel, work.first[i] << clip >> clip);

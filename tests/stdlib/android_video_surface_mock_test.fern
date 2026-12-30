@@ -70,17 +70,17 @@ function pending(): Result[player.Player, frame.VideoError] {
 }
 
 function idle(event: player.Event): bool {
-  return match (event) { player.Idle => true, _ => false };
+  return match event { player.Idle => true, _ => false };
 }
 
 function failure(event: player.Event, error: frame.VideoError): bool {
-  return match (event) { player.Failure(value) => value == error, _ => false };
+  return match event { player.Failure(value) => value == error, _ => false };
 }
 
 function snapshot(p: player.Player): i64[] {
   let values: i64[] = [p.config_next as i64, p.target_us, p.last_input_us, p.last_frame_us, p.recovery_us, p.scheduled_frames, p.dropped_frames];
   if let Some(c) = p.clock {
-    values = values.append(c.media_us).append(c.monotonic_ns).append(c.paused_ns).append(if (c.paused) { 1i64 } else { 0i64 });
+    values = values.append(c.media_us).append(c.monotonic_ns).append(c.paused_ns).append(if c.paused { 1i64 } else { 0i64 });
   }
   if let Some(b) = p.pending {
     values = values.append(b.index as i64).append(b.offset as i64).append(b.size as i64).append(b.presentation_time_us).append(b.flags as i64);
@@ -92,14 +92,14 @@ function finish(own p: player.Player, code: i32): i32 {
   let Ok(_) = p.close() else {
     return code;
   };
-  return if (live() == 0) { 0 } else { code + 1 };
+  return if live() == 0 { 0 } else { code + 1 };
 }
 
 function renders(own p: player.Player, code: i32): i32 {
   expect_deadline(9976543210i64);
   let result = p.tick(9976543210i64);
-  let event = match (result.event) { player.FrameScheduled(value) => value == 223456i64, _ => false };
-  if (!event || render_window() != 456 as usize || result.player.scheduled_frames != 2 || released() != 2) {
+  let event = match result.event { player.FrameScheduled(value) => value == 223456i64, _ => false };
+  if !event || render_window() != 456 as usize || result.player.scheduled_frames != 2 || released() != 2 {
     return code;
   }
   return finish(result.player, code + 1);
@@ -116,10 +116,10 @@ function replacement(): i32 {
   let before = snapshot(p);
   let count = queued();
   let result = p.replace_surface(456 as usize);
-  if (!switched(result, before)) {
+  if !switched(result, before) {
     return 102;
   }
-  if (calls() != 1 || flushes() != 0 || released() != 1 || queued() != count || result.player.failed) {
+  if calls() != 1 || flushes() != 0 || released() != 1 || queued() != count || result.player.failed {
     return 103;
   }
   return renders(result.player, 104);
@@ -132,7 +132,7 @@ function paused(): i32 {
   let result = p.pause(9876543210i64);
   let before = snapshot(result.player);
   let changed = result.player.replace_surface(456 as usize);
-  if (!idle(changed.event) || !changed.player.paused || snapshot(changed.player) != before || calls() != 1 || flushes() != 0) {
+  if !idle(changed.event) || !changed.player.paused || snapshot(changed.player) != before || calls() != 1 || flushes() != 0 {
     return 202;
   }
   let resumed = changed.player.resume(9876543210i64);
@@ -144,13 +144,13 @@ function recovery(): i32 {
     return 301;
   };
   let changed = p.replace_surface(456 as usize);
-  if (!idle(changed.event)) {
+  if !idle(changed.event) {
     return 302;
   }
   expect_window(456 as usize);
   let recovered = changed.player.recover_software(env(), 29);
-  let event = match (recovered.event) { player.Recovered(_) => true, _ => false };
-  if (!event || recovered.player.window != 456 as usize || configured_window() != 456 as usize || calls() != 1 || flushes() != 1) {
+  let event = match recovered.event { player.Recovered(_) => true, _ => false };
+  if !event || recovered.player.window != 456 as usize || configured_window() != 456 as usize || calls() != 1 || flushes() != 1 {
     return 303;
   }
   return finish(recovered.player, 304);
@@ -162,13 +162,13 @@ function retained_failure(result: player.Tick): bool {
 
 function recover_failed(own p: player.Player, count: i32): i32 {
   let stopped = p.tick(9976543210i64);
-  if (!failure(stopped.event, frame.State) || released() != 1 || queued() != count) {
+  if !failure(stopped.event, frame.State) || released() != 1 || queued() != count {
     return 404;
   }
   status(0);
   let recovered = stopped.player.recover_software(env(), 29);
-  let event = match (recovered.event) { player.Recovered(_) => true, _ => false };
-  if (!event || configured_window() != 123 as usize || recovered.player.window != 123 as usize) {
+  let event = match recovered.event { player.Recovered(_) => true, _ => false };
+  if !event || configured_window() != 123 as usize || recovered.player.window != 123 as usize {
     return 405;
   }
   return finish(recovered.player, 406);
@@ -182,10 +182,10 @@ function platform_error(): i32 {
   let count = queued();
   status(-10000);
   let result = p.replace_surface(456 as usize);
-  if (!retained_failure(result)) {
+  if !retained_failure(result) {
     return 402;
   }
-  if (snapshot(result.player) != before || flushes() != 0 || calls() != 1 || queued() != count || released() != 1) {
+  if snapshot(result.player) != before || flushes() != 0 || calls() != 1 || queued() != count || released() != 1 {
     return 403;
   }
   return recover_failed(result.player, count);
@@ -197,11 +197,11 @@ function invalid(): i32 {
   };
   let before = snapshot(p);
   let result = p.replace_surface(0 as usize);
-  if (!failure(result.event, frame.Header) || result.player.failed || snapshot(result.player) != before || calls() != 0 || result.player.window != 123 as usize) {
+  if !failure(result.event, frame.Header) || result.player.failed || snapshot(result.player) != before || calls() != 0 || result.player.window != 123 as usize {
     return 502;
   }
   let changed = result.player.replace_surface(456 as usize);
-  if (!idle(changed.event) || calls() != 1) {
+  if !idle(changed.event) || calls() != 1 {
     return 503;
   }
   return finish(changed.player, 504);
@@ -213,12 +213,12 @@ function inactive(): i32 {
   };
   let closed = player.Player { ...p, decoder_live: false };
   let result = closed.replace_surface(456 as usize);
-  if (!failure(result.event, frame.State) || calls() != 0 || result.player.decoder_live || result.player.failed) {
+  if !failure(result.event, frame.State) || calls() != 0 || result.player.decoder_live || result.player.failed {
     return 602;
   }
   let failed = player.Player { ...result.player, decoder_live: true, failed: true };
   let changed = player.Player { ...failed }.replace_surface(456 as usize);
-  if (!failure(changed.event, frame.State) || calls() != 0 || !changed.player.failed) {
+  if !failure(changed.event, frame.State) || calls() != 0 || !changed.player.failed {
     return 603;
   }
   return finish(changed.player, 604);
@@ -230,13 +230,13 @@ function repeated(): i32 {
   };
   let before = snapshot(p);
   for i in 0..256 {
-    let result = p.replace_surface(if (i % 2 == 0) { 456 as usize } else { 123 as usize });
-    if (!idle(result.event)) {
+    let result = p.replace_surface(if i % 2 == 0 { 456 as usize } else { 123 as usize });
+    if !idle(result.event) {
       return 702;
     }
     p = result.player;
   }
-  if (calls() != 256 || flushes() != 0 || released() != 1 || snapshot(p) != before || p.window != 123 as usize) {
+  if calls() != 256 || flushes() != 0 || released() != 1 || snapshot(p) != before || p.window != 123 as usize {
     return 703;
   }
   return finish(p, 704);
@@ -250,7 +250,7 @@ function invalid_decoder(decoder: video.Decoder): i32 {
   let Err(closed) = empty.set_output_surface(123 as usize) else {
     return 805;
   };
-  if (invalid != frame.Header || closed != frame.State || calls() != 1 || flushes() != 0) {
+  if invalid != frame.Header || closed != frame.State || calls() != 1 || flushes() != 0 {
     return 806;
   }
   return 0;
@@ -265,24 +265,24 @@ function byte_buffers(): i32 {
   let Err(error) = decoder.set_output_surface(456 as usize) else {
     return 802;
   };
-  if (error != frame.Platform || calls() != 1 || current_window() != 0 as usize) {
+  if error != frame.Platform || calls() != 1 || current_window() != 0 as usize {
     return 803;
   }
   let check = invalid_decoder(decoder);
-  if (check != 0) {
+  if check != 0 {
     return check;
   }
   let Ok(_) = decoder.close() else {
     return 807;
   };
-  return if (live() == 0) { 0 } else { 808 };
+  return if live() == 0 { 0 } else { 808 };
 }
 
 function main(): i32 {
   let checks = [replacement, paused, recovery, platform_error, invalid, inactive, repeated, byte_buffers];
   for check in checks {
     let result = check();
-    if (result != 0) {
+    if result != 0 {
       return result;
     }
   }

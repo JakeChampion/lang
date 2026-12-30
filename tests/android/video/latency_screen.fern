@@ -28,16 +28,16 @@ function app_main(ctx: usize): usize {
 
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
   let kids: ui.El[Msg][] = [ui.text("Fern video latency check").sized(22.0).weighted(700)];
-  if (!m.ran) {
+  if !m.ran {
     kids = kids.append(ui.text("Tap the button. Then wait about 20 seconds. The screen does not change while the check runs.").colored(ui.MUTED));
   }
   for line in m.lines {
     kids = kids.append(ui.text(line).sized(14.0));
   }
-  if (m.ran) {
+  if m.ran {
     kids = kids.append(ui.text("Take a screenshot of this screen.").colored(ui.MUTED));
   }
-  kids = kids.append(ui.button(if (m.ran) { "Run again" } else { "Run the check" }, Run));
+  kids = kids.append(ui.button(if m.ran { "Run again" } else { "Run the check" }, Run));
   return ui.column(kids).spaced(12.0).padding_xy(20.0, 24.0).centered();
 }
 
@@ -50,7 +50,7 @@ function sizes(): frame.Format[] {
 }
 
 function held(m: latency.Measurement): string {
-  return if (m.held_all) { "no frame" } else { m.inputs.to_string() };
+  return if m.held_all { "no frame" } else { m.inputs.to_string() };
 }
 
 function results(ctx: usize): string[] {
@@ -60,7 +60,7 @@ function results(ctx: usize): string[] {
   for format in sizes() {
     let size = format.width.to_string() + "x" + format.height.to_string();
     let label = "latency-device: size=" + size;
-    match (latency.measured(env, api, format)) {
+    match latency.measured(env, api, format) {
       Err(e) => {
         log.warn(label + " error " + e.message());
         out = out.append(size + ": error, " + e.message());
@@ -69,7 +69,7 @@ function results(ctx: usize): string[] {
         for i in 0..ms.len() {
           log.warn(label + " low_latency=" + (i == 1).to_string() + " inputs_before_output=" + ms[i].inputs.to_string() + " held_all=" + ms[i].held_all.to_string() + " feature=" + ms[i].feature.to_string() + " decoder=" + ms[i].name);
         }
-        out = out.append(size + ": first frame after " + held(ms[0]) + " (normal), " + held(ms[1]) + " (low latency). Feature: " + (if (ms[1].feature) { "yes" } else { "no" }) + ". Decoder: " + ms[1].name);
+        out = out.append(size + ": first frame after " + held(ms[0]) + " (normal), " + held(ms[1]) + " (low latency). Feature: " + (if ms[1].feature { "yes" } else { "no" }) + ". Decoder: " + ms[1].name);
       }
     }
   }

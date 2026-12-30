@@ -49,8 +49,8 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[]
   let todo: i32[] = [];
   for i in 0..funcs.len() {
     let layout: Option[Shape] = None;
-    if (paired[i] && (area_enum_at(funcs[i], pg.split[i]) || pg.wide[i] && semscalarreturn.enum_element(funcs[i]) >= 0)) {
-      if (rewrite[i] && calls_paired(funcs[i], ix, paired)) {
+    if paired[i] && (area_enum_at(funcs[i], pg.split[i]) || pg.wide[i] && semscalarreturn.enum_element(funcs[i]) >= 0) {
+      if rewrite[i] && calls_paired(funcs[i], ix, paired) {
         pending = pending.with(i, true);
         todo = todo.append(i);
       } else {
@@ -59,10 +59,10 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[]
     }
     areas = areas.append(layout);
   }
-  while (todo.len() > 0) {
+  while todo.len() > 0 {
     let next: i32[] = [];
     for i in todo {
-      if (calls_paired(funcs[i], ix, pending)) {
+      if calls_paired(funcs[i], ix, pending) {
         next = next.append(i);
       } else {
         let f = split_fields(rebuild_calls(funcs[i], funcs, ix, pg, areas), modes[i]);
@@ -74,7 +74,7 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[]
     }
     // Mutually recursive calls and functions that depend on them retain
     // their original layouts on both sides of every call.
-    if (next.len() == todo.len()) {
+    if next.len() == todo.len() {
       for i in next {
         areas = areas.with(i, Some(result_shape(funcs[i], funcs[i], pg.wide[i], kept[i])));
       }
@@ -87,16 +87,16 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[]
   for i in 0..funcs.len() {
     let f = bodies[i];
     let c = false;
-    if (paired[i]) {
-      if (pg.wide[i]) {
+    if paired[i] {
+      if pg.wide[i] {
         if let Some(sh) = areas[i] {
           f = area_tuple_callee(f, funcs[i], sh);
         } else {
           f = semscalarreturn.area_callee(f);
         }
-      } else if (semscalarreturn.eligible(f, f.result)) {
+      } else if semscalarreturn.eligible(f, f.result) {
         f = semscalarreturn.callee(f);
-      } else if (area_result(f, f.result)) {
+      } else if area_result(f, f.result) {
         f = semscalarreturn.area_callee(f);
       } else if let Some(sh) = areas[i] {
         f = area_enum_callee(f, sh);
@@ -105,7 +105,7 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[]
       }
       c = true;
     }
-    if (!rebuilt[i] && rewrite[i] && calls_paired(f, ix, paired)) {
+    if !rebuilt[i] && rewrite[i] && calls_paired(f, ix, paired) {
       f = rebuild_calls(f, funcs, ix, pg, areas);
       c = true;
     }
@@ -122,11 +122,11 @@ function elements_kept(funcs: ssasem.Func[], ix: Callees, pg: Pairing): bool[] {
   let elem: i32[] = [];
   let any = false;
   for i in 0..funcs.len() {
-    let j = if (pg.ok[i] && pg.wide[i]) { semscalarreturn.enum_element(funcs[i]) } else { -1 };
+    let j = if pg.ok[i] && pg.wide[i] { semscalarreturn.enum_element(funcs[i]) } else { -1 };
     elem = elem.append(j);
     any = any || j >= 0;
   }
-  if (!any) {
+  if !any {
     return out;
   }
   for f in funcs {
@@ -139,27 +139,27 @@ function elements_kept(funcs: ssasem.Func[], ix: Callees, pg: Pairing): bool[] {
     let found = false;
     for b in f.graph.blocks {
       for ins in b.insts {
-        if (ins.kind_tag == ssasem.tuple_get() && ins.args.len() == 1 && ins.result >= 0) {
+        if ins.kind_tag == ssasem.tuple_get() && ins.args.len() == 1 && ins.result >= 0 {
           let at = paired_callee(f, ssa.copy_source(defs, ins.args[0]), ix, pg.ok);
-          if (at >= 0 && elem[at] == ins.imm) {
+          if at >= 0 && elem[at] == ins.imm {
             of = of.with(ins.result, at);
             found = true;
           }
         }
       }
     }
-    if (!found) {
+    if !found {
       continue;
     }
     let whole = whole_in(f, ix, pg.ok, false);
     for b in f.graph.blocks {
       for ins in b.insts {
-        if (ins.result >= 0 && ins.result < of.len() && of[ins.result] >= 0 && whole[ins.result]) {
+        if ins.result >= 0 && ins.result < of.len() && of[ins.result] >= 0 && whole[ins.result] {
           out = out.with(of[ins.result], true);
         }
-        if (ins.kind_tag == ssasem.variant_get() && ins.args.len() == 1 && whole[ins.result]) {
+        if ins.kind_tag == ssasem.variant_get() && ins.args.len() == 1 && whole[ins.result] {
           let e = ssa.copy_source(defs, ins.args[0]).result;
-          if (e >= 0 && e < of.len() && of[e] >= 0) {
+          if e >= 0 && e < of.len() && of[e] >= 0 {
             out = out.with(of[e], true);
           }
         }
@@ -187,11 +187,11 @@ function in_area(f: ssasem.Func, pg: Pairing, at: i32): bool {
 
 // An enum callee that cannot have an area returns in the pair words.
 function without_area(pg: Pairing, f: ssasem.Func, at: i32): Pairing {
-  if (area_enum_at(f, pg.split[at])) {
+  if area_enum_at(f, pg.split[at]) {
     return Pairing { ...pg, split: pg.split.with(at, false) };
   }
   // Without its area, a wide tuple returns in the lanes or the pair words.
-  if (pg.wide[at] && (semscalarreturn.eligible(f, f.result) || pair_type(f, f.result))) {
+  if pg.wide[at] && (semscalarreturn.eligible(f, f.result) || pair_type(f, f.result)) {
     return Pairing { ...pg, wide: pg.wide.with(at, false) };
   }
   return Pairing { ...pg, ok: pg.ok.with(at, false), wide: pg.wide.with(at, false) };
@@ -206,7 +206,7 @@ function without_parked_areas(funcs: ssasem.Func[], names: string[], ix: Callees
   for i in 0..funcs.len() {
     any = any || pg.ok[i] && in_area(funcs[i], pg, i);
   }
-  if (!any) {
+  if !any {
     return pg;
   }
   let parks = suspend.classify(names, funcs);
@@ -215,12 +215,12 @@ function without_parked_areas(funcs: ssasem.Func[], names: string[], ix: Callees
     for b in funcs[j].graph.blocks {
       for ins in b.insts {
         let at = paired_callee(funcs[j], ins, ix, pg.ok);
-        if (at >= 0 && in_area(funcs[at], pg, at) && (parked || at == j)) {
+        if at >= 0 && in_area(funcs[at], pg, at) && (parked || at == j) {
           pg = without_area(pg, funcs[at], at);
         }
       }
     }
-    if (parked && pg.ok[j] && in_area(funcs[j], pg, j)) {
+    if parked && pg.ok[j] && in_area(funcs[j], pg, j) {
       pg = without_area(pg, funcs[j], j);
     }
   }
@@ -257,11 +257,11 @@ function no_valued(): Valued {
 // each closure of that type and each call through one is in these bodies.
 // Then a closure names each such function and nothing else does.
 function valued(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[], unnamed: bool[], whole: bool): Valued {
-  if (!whole) {
+  if !whole {
     return no_valued();
   }
   let vd = closure_types(funcs, ix, rewrite, unnamed);
-  if (vd.first.len() == 0) {
+  if vd.first.len() == 0 {
     return vd;
   }
   let dead = __alloc_bool(vd.first.len());
@@ -274,30 +274,30 @@ function valued(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[], unnam
     for b in f.graph.blocks {
       for ins in b.insts {
         let at = -1;
-        if (ins.kind_tag != ssasem.closure_new() && !names_data(ins.kind_tag)) {
+        if ins.kind_tag != ssasem.closure_new() && !names_data(ins.kind_tag) {
           at = ix.find(ins.str);
         }
-        if (at >= 0 && vd.of[at] >= 0) {
+        if at >= 0 && vd.of[at] >= 0 {
           dead = dead.with(vd.of[at], true);
         }
         let outside = ins.kind_tag == ssasem.call() && (at < 0 || !rewrite[at]) || exposes_kind(ins.kind_tag) || lowered_loop(ins);
-        if (ins.kind_tag == ssasem.call_value() && ins.args.len() > 0) {
+        if ins.kind_tag == ssasem.call_value() && ins.args.len() > 0 {
           let k = vd.keys.find(ssasem.type_key(f.values[ins.args[0]]));
           outside = k >= 0 && vd.first[k] >= 0 && (!rewrite[j] || ins.imm != 0 || !semtypes.equal(f.values[ins.result], funcs[vd.first[k]].result));
         }
-        if (!outside) {
+        if !outside {
           continue;
         }
         for t in operand_types(f, ins) {
           let key = ssasem.type_key(t);
-          if (!seen.has(key)) {
+          if !seen.has(key) {
             seen = util.grown(seen, key);
             dead = without_funcs(dead, vd, f, t);
           }
         }
       }
     }
-    if (!unnamed[j]) {
+    if !unnamed[j] {
       for t in f.params.append(f.result) {
         dead = without_funcs(dead, vd, f, t);
       }
@@ -306,12 +306,12 @@ function valued(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[], unnam
   let first = vd.first;
   let of = vd.of;
   for k in 0..first.len() {
-    if (dead[k]) {
+    if dead[k] {
       first = first.with(k, -1);
     }
   }
   for i in 0..of.len() {
-    if (of[i] >= 0 && dead[of[i]]) {
+    if of[i] >= 0 && dead[of[i]] {
       of = of.with(i, -1);
     }
   }
@@ -336,25 +336,25 @@ function closure_types(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]
     let f = funcs[j];
     for b in f.graph.blocks {
       for ins in b.insts {
-        if (ins.kind_tag != ssasem.closure_new() || !is_tuple(ssasem.func_result(f.values[ins.result]))) {
+        if ins.kind_tag != ssasem.closure_new() || !is_tuple(ssasem.func_result(f.values[ins.result])) {
           continue;
         }
         let key = ssasem.type_key(f.values[ins.result]);
         let k = keys.find(key);
-        if (k < 0) {
+        if k < 0 {
           k = first.len();
           keys = util.grown(keys, key);
           first = first.append(-1);
           bad = bad.append(false);
         }
         let t = ix.find(ins.str);
-        if (!rewrite[j] || t < 0 || !rewrite[t] || !unnamed[t] || !value_shaped(funcs[t]) || !semtypes.equal(ssasem.func_result(f.values[ins.result]), funcs[t].result)) {
+        if !rewrite[j] || t < 0 || !rewrite[t] || !unnamed[t] || !value_shaped(funcs[t]) || !semtypes.equal(ssasem.func_result(f.values[ins.result]), funcs[t].result) {
           bad = bad.with(k, true);
-        } else if (of[t] >= 0 && of[t] != k) {
+        } else if of[t] >= 0 && of[t] != k {
           bad = bad.with(k, true).with(of[t], true);
         } else {
           of = of.with(t, k);
-          if (first[k] < 0) {
+          if first[k] < 0 {
             first = first.with(k, t);
           }
         }
@@ -362,7 +362,7 @@ function closure_types(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]
     }
   }
   for k in 0..first.len() {
-    if (bad[k]) {
+    if bad[k] {
       first = first.with(k, -1);
     }
   }
@@ -385,17 +385,17 @@ function value_shaped(f: ssasem.Func): bool {
 function without_funcs(own dead: bool[], vd: Valued, f: ssasem.Func, t0: typeinfo.Type): bool[] {
   let seen = util.name_index([]);
   let work: typeinfo.Type[] = [t0];
-  while (work.len() > 0) {
+  while work.len() > 0 {
     let next: typeinfo.Type[] = [];
     for t in work {
       let key = ssasem.type_key(t);
-      if (seen.has(key)) {
+      if seen.has(key) {
         continue;
       }
       seen = util.grown(seen, key);
-      if (ssasem.is_func(t)) {
+      if ssasem.is_func(t) {
         let k = vd.keys.find(key);
-        if (k >= 0) {
+        if k >= 0 {
           dead = dead.with(k, true);
         }
         next = util.append_all(next, ssasem.func_params(t).append(ssasem.func_result(t)));
@@ -416,7 +416,7 @@ function values_built(funcs: ssasem.Func[], vd: Valued): bool[] {
     out = out.append(true);
   }
   for i in 0..vd.of.len() {
-    if (vd.of[i] >= 0 && out[vd.of[i]] && !always_built(funcs[i])) {
+    if vd.of[i] >= 0 && out[vd.of[i]] && !always_built(funcs[i]) {
       out = out.with(vd.of[i], false);
     }
   }
@@ -424,7 +424,7 @@ function values_built(funcs: ssasem.Func[], vd: Valued): bool[] {
 }
 
 function built_at(funcs: ssasem.Func[], vd: Valued, built: bool[], at: i32): bool {
-  if (vd.of.len() > 0 && vd.of[at] >= 0) {
+  if vd.of.len() > 0 && vd.of[at] >= 0 {
     return built[vd.of[at]];
   }
   return always_built(funcs[at]);
@@ -432,11 +432,11 @@ function built_at(funcs: ssasem.Func[], vd: Valued, built: bool[], at: i32): boo
 
 // Each function that a closure of one type names stops with the others.
 function without_callee(own ok: bool[], vd: Valued, at: i32): bool[] {
-  if (vd.of.len() == 0 || vd.of[at] < 0) {
+  if vd.of.len() == 0 || vd.of[at] < 0 {
     return ok.with(at, false);
   }
   for i in 0..vd.of.len() {
-    if (vd.of[i] == vd.of[at]) {
+    if vd.of[i] == vd.of[at] {
       ok = ok.with(i, false);
     }
   }
@@ -446,7 +446,7 @@ function without_callee(own ok: bool[], vd: Valued, at: i32): bool[] {
 // If each split payload is a fresh scalar pair, a caller that keeps it can
 // rebuild that pair at the use. Other callers can still consume the words.
 function builds_split_payloads(f: ssasem.Func): bool {
-  if (semscalarreturn.area_enum(f, f.result)) {
+  if semscalarreturn.area_enum(f, f.result) {
     return builds_area_payloads(f);
   }
   return builds_scalar_payloads(f);
@@ -456,15 +456,15 @@ function builds_split_payloads(f: ssasem.Func): bool {
 function builds_area_payloads(f: ssasem.Func): bool {
   let defs = ssa.inst_defs(f.graph);
   for b in f.graph.blocks {
-    if (b.term.kind_tag != ssa.RetTerm) {
+    if b.term.kind_tag != ssa.RetTerm {
       continue;
     }
     let d = ssa.copy_source(defs, b.term.value);
-    if (d.kind_tag != ssasem.variant_new()) {
+    if d.kind_tag != ssasem.variant_new() {
       return false;
     }
     for arg in d.args {
-      if (semscalarreturn.payload_layout(f, f.values[arg], []).types.len() > 0 && !semscalarreturn.built_value(defs, arg, 0)) {
+      if semscalarreturn.payload_layout(f, f.values[arg], []).types.len() > 0 && !semscalarreturn.built_value(defs, arg, 0) {
         return false;
       }
     }
@@ -475,16 +475,16 @@ function builds_area_payloads(f: ssasem.Func): bool {
 function builds_scalar_payloads(f: ssasem.Func): bool {
   let defs = ssa.inst_defs(f.graph);
   for b in f.graph.blocks {
-    if (b.term.kind_tag != ssa.RetTerm) {
+    if b.term.kind_tag != ssa.RetTerm {
       continue;
     }
     let d = ssa.copy_source(defs, b.term.value);
-    if (d.kind_tag != ssasem.variant_new()) {
+    if d.kind_tag != ssasem.variant_new() {
       return false;
     }
     for arg in d.args {
       let parts = payload_words(f.records, f.finalizers, f.values[arg]);
-      if (parts.len() > 0 && (!parts.all(ssasem.is_scalar) || !semscalarreturn.built_value(defs, arg, 0))) {
+      if parts.len() > 0 && (!parts.all(ssasem.is_scalar) || !semscalarreturn.built_value(defs, arg, 0)) {
         return false;
       }
     }
@@ -507,7 +507,7 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
   let rebuilds = __alloc_i32(funcs.len());
   let builds = __alloc_i32(funcs.len());
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     // A callee that builds each area result keeps its area while a caller
     // takes the result apart. A caller that keeps it whole builds the box
@@ -515,8 +515,8 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
     let held = __alloc_bool(funcs.len());
     let taken = __alloc_bool(funcs.len());
     let j = 0;
-    while (j < funcs.len()) {
-      if (dead[j]) {
+    while j < funcs.len() {
+      if dead[j] {
         j += 1;
         continue;
       }
@@ -527,10 +527,10 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
       for b in funcs[j].graph.blocks {
         for ins in b.insts {
           let at = paired_callee(funcs[j], ins, ix, ok);
-          if (at >= 0 && !computed) {
+          if at >= 0 && !computed {
             let defs = ssa.inst_defs(funcs[j].graph);
             let returned: bool[] = [];
-            if (ok[j] && area_enum_at(funcs[j], split[j])) {
+            if ok[j] && area_enum_at(funcs[j], split[j]) {
               returned = returned_constructions(funcs[j], defs);
             }
             whole = through_joins(defs, seeded(funcs[j], defs, ix, ok, [], ok[j], returned));
@@ -538,21 +538,21 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
             inner = payloads_whole(funcs[j], defs, ix, Pairing { ...pg0, ok: ok, split: split }, ok[j], ok[j] && !split[j]);
             computed = true;
           }
-          if (at >= 0 && builds[at] == 0) {
-            builds = builds.with(at, if (built_at(funcs, ix.vd, built, at)) { 1 } else { 2 });
-            rebuilds = rebuilds.with(at, if (builds[at] == 1 && (pg0.wide[at] || area_result(funcs[at], funcs[at].result))) { 1 } else { 2 });
+          if at >= 0 && builds[at] == 0 {
+            builds = builds.with(at, if built_at(funcs, ix.vd, built, at) { 1 } else { 2 });
+            rebuilds = rebuilds.with(at, if builds[at] == 1 && (pg0.wide[at] || area_result(funcs[at], funcs[at].result)) { 1 } else { 2 });
           }
           let rebuilt = at >= 0 && rebuilds[at] == 1;
           let keeps = at >= 0 && keeps_result(funcs[at], pg0.wide[at], builds[at] == 1, ins.result, whole, scalar_whole);
-          if (rebuilt) {
+          if rebuilt {
             held = held.with(at, held[at] || keeps);
             taken = taken.with(at, taken[at] || !keeps);
           }
-          if (keeps && !rebuilt) {
+          if keeps && !rebuilt {
             ok = without_callee(ok, ix.vd, at);
             split = split.with(at, false);
             changed = true;
-          } else if (at >= 0 && split[at] && inner[ins.result] && !fresh[at]) {
+          } else if at >= 0 && split[at] && inner[ins.result] && !fresh[at] {
             split = split.with(at, false);
             changed = true;
           }
@@ -561,7 +561,7 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
       j += 1;
     }
     for at in 0..funcs.len() {
-      if (held[at] && !taken[at] && ok[at]) {
+      if held[at] && !taken[at] && ok[at] {
         ok = without_callee(ok, ix.vd, at);
         split = split.with(at, false);
         changed = true;
@@ -575,18 +575,18 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
 // whole, or returned whole by a callee that hands it on in one word.
 function payloads_whole(f: ssasem.Func, defs: ssa.SInst[], ix: Callees, pg: Pairing, paired: bool, returns_whole: bool): bool[] {
   let returned: bool[] = [];
-  if (paired && !returns_whole) {
+  if paired && !returns_whole {
     returned = returned_constructions(f, defs);
   }
   let whole = constructions_apart(f, defs, ix, pg, paired, returned);
   let inner = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.variant_get() && whole[ins.result] && may_split(f.values[ins.result])) {
+      if ins.kind_tag == ssasem.variant_get() && whole[ins.result] && may_split(f.values[ins.result]) {
         inner = marked_all(inner, ins.args);
       }
     }
-    if (b.term.kind_tag == ssa.RetTerm && returns_whole) {
+    if b.term.kind_tag == ssa.RetTerm && returns_whole {
       inner = marked(inner, b.term.value);
     }
   }
@@ -599,19 +599,19 @@ function constructions_apart(f: ssasem.Func, defs: ssa.SInst[], ix: Callees, pg:
   let whole = through_joins(defs, seeded(f, defs, ix, pg.ok, pg.split, paired, returned));
   let apart = __alloc_bool(f.graph.nvals);
   let grew = true;
-  while (grew) {
+  while grew {
     grew = false;
     for b in f.graph.blocks {
       for ins in b.insts {
         let k = ins.kind_tag;
         let built = k == ssasem.variant_new() || k == ssasem.record_new() || k == ssasem.tuple_new();
-        if (ins.result >= 0 && !apart[ins.result] && (built && !whole[ins.result] || ins.result < returned.len() && returned[ins.result])) {
+        if ins.result >= 0 && !apart[ins.result] && (built && !whole[ins.result] || ins.result < returned.len() && returned[ins.result]) {
           apart = apart.with(ins.result, true);
           grew = true;
         }
       }
     }
-    if (grew) {
+    if grew {
       whole = through_joins(defs, seeded(f, defs, ix, pg.ok, pg.split, paired, apart));
     }
   }
@@ -621,9 +621,9 @@ function constructions_apart(f: ssasem.Func, defs: ssa.SInst[], ix: Callees, pg:
 function returned_constructions(f: ssasem.Func, defs: ssa.SInst[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
+    if b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 {
       let d = ssa.copy_source(defs, b.term.value);
-      if (d.kind_tag == ssasem.variant_new() && d.result >= 0 && semtypes.equal(f.values[d.result], f.result)) {
+      if d.kind_tag == ssasem.variant_new() && d.result >= 0 && semtypes.equal(f.values[d.result], f.result) {
         out = out.with(d.result, true);
       }
     }
@@ -634,10 +634,10 @@ function returned_constructions(f: ssasem.Func, defs: ssa.SInst[]): bool[] {
 function keeps_result(callee: ssasem.Func, wide: bool, built: bool, value: i32, whole: bool[], scalar_whole: bool[]): bool {
   // A caller that keeps an area result whole reads each part back and builds
   // the box again, so the area adds code and saves no box.
-  if (wide || area_result(callee, callee.result)) {
+  if wide || area_result(callee, callee.result) {
     return whole[value] || scalar_whole[value];
   }
-  if (built) {
+  if built {
     return false;
   }
   return whole[value] || semscalarreturn.eligible(callee, callee.result) && scalar_whole[value];
@@ -653,7 +653,7 @@ function keeps_result(callee: ssasem.Func, wide: bool, built: bool, value: i32, 
 function always_built(f: ssasem.Func): bool {
   let slots = field_count(f, f.result);
   for p in f.params {
-    if (semtypes.equal(p, f.result) || slots > 0 && field_count(f, p) == slots) {
+    if semtypes.equal(p, f.result) || slots > 0 && field_count(f, p) == slots {
       return false;
     }
   }
@@ -661,10 +661,10 @@ function always_built(f: ssasem.Func): bool {
   let constants = false;
   let built = false;
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.RetTerm) {
-      if (semscalarreturn.built_value(defs, b.term.value, 0)) {
+    if b.term.kind_tag == ssa.RetTerm {
+      if semscalarreturn.built_value(defs, b.term.value, 0) {
         built = true;
-      } else if (semscalarreturn.constant_value(defs, b.term.value, 0)) {
+      } else if semscalarreturn.constant_value(defs, b.term.value, 0) {
         constants = true;
       } else {
         return false;
@@ -679,15 +679,15 @@ function always_built(f: ssasem.Func): bool {
 // that a closure of the type names.
 function paired_callee(f: ssasem.Func, ins: ssa.SInst, ix: Callees, ok: bool[]): i32 {
   let at = -1;
-  if (ins.kind_tag == ssasem.call()) {
+  if ins.kind_tag == ssasem.call() {
     at = ix.ix.find(ins.str);
-  } else if (ins.kind_tag == ssasem.call_value() && ix.vd.first.len() > 0 && ins.args.len() > 0) {
+  } else if ins.kind_tag == ssasem.call_value() && ix.vd.first.len() > 0 && ins.args.len() > 0 {
     let k = ix.vd.keys.find(ssasem.type_key(f.values[ins.args[0]]));
-    if (k >= 0) {
+    if k >= 0 {
       at = ix.vd.first[k];
     }
   }
-  if (at >= 0 && ok[at]) {
+  if at >= 0 && ok[at] {
     return at;
   }
   return -1;
@@ -710,13 +710,13 @@ function retained_values(f: ssasem.Func, defs: ssa.SInst[], ix: Callees, ok: boo
   let none: bool[] = [];
   let found = -1;
   let more = true;
-  while (more) {
+  while more {
     let apart = __alloc_bool(f.graph.nvals);
     let n = 0;
     for b in f.graph.blocks {
       for ins in b.insts {
         let k = ins.kind_tag;
-        if ((k == ssasem.variant_new() || k == ssasem.record_new() || k == ssasem.tuple_new()) && !whole[ins.result]) {
+        if (k == ssasem.variant_new() || k == ssasem.record_new() || k == ssasem.tuple_new()) && !whole[ins.result] {
           apart = apart.with(ins.result, true);
           n += 1;
         }
@@ -724,7 +724,7 @@ function retained_values(f: ssasem.Func, defs: ssa.SInst[], ix: Callees, ok: boo
     }
     more = n > found && n > 0;
     found = n;
-    if (more) {
+    if more {
       whole = through_joins(defs, seeded(f, defs, ix, ok, none, paired, apart));
     }
   }
@@ -740,18 +740,18 @@ function seeded(f: ssasem.Func, defs: ssa.SInst[], ix: Callees, ok: bool[], spli
   for b in g.blocks {
     for ins in b.insts {
       let apart = reads_apart(ins.kind_tag) || ins.result >= 0 && ins.result < returned.len() && returned[ins.result];
-      if (!apart && ins.kind_tag != ssa.COPY && ins.kind_tag != ssa.PHI) {
+      if !apart && ins.kind_tag != ssa.COPY && ins.kind_tag != ssa.PHI {
         whole = marked_all(whole, ins.args);
       }
-      if (ins.kind_tag == ssa.PHI && !joins_apart(f, ins, defs, ix, ok, split)) {
+      if ins.kind_tag == ssa.PHI && !joins_apart(f, ins, defs, ix, ok, split) {
         whole = marked(whole, ins.result);
       }
       let donor = ssasem.update_base(ins);
-      if (donor >= 0) {
+      if donor >= 0 {
         whole = marked(whole, donor);
       }
     }
-    if (b.term.kind_tag == ssa.RetTerm && !paired) {
+    if b.term.kind_tag == ssa.RetTerm && !paired {
       whole = marked(whole, b.term.value);
     }
   }
@@ -762,18 +762,18 @@ function through_joins(defs: ssa.SInst[], whole0: bool[]): bool[] {
   let whole = whole0;
   let work: i32[] = [];
   for v in 0..whole.len() {
-    if (whole[v] && joins_on(defs, v)) {
+    if whole[v] && joins_on(defs, v) {
       work = work.append(v);
     }
   }
   let k = 0;
-  while (k < work.len()) {
+  while k < work.len() {
     let w = work[k];
     k += 1;
     for a in defs[w].args {
-      if (a >= 0 && a < whole.len() && !whole[a]) {
+      if a >= 0 && a < whole.len() && !whole[a] {
         whole = whole.with(a, true);
-        if (joins_on(defs, a)) {
+        if joins_on(defs, a) {
           work = work.append(a);
         }
       }
@@ -790,7 +790,7 @@ function joins_apart(f: ssasem.Func, phi: ssa.SInst, defs: ssa.SInst[], ix: Call
   for a in phi.args {
     let d = ssa.copy_source(defs, a);
     let k = d.kind_tag;
-    if (k != ssasem.variant_new() && k != ssasem.tuple_new() && k != ssasem.record_new() && k != ssasem.zero() && k != ssa.PHI && paired_callee(f, d, ix, ok) < 0 && !split_payload(f, d, defs, ix, split)) {
+    if k != ssasem.variant_new() && k != ssasem.tuple_new() && k != ssasem.record_new() && k != ssasem.zero() && k != ssa.PHI && paired_callee(f, d, ix, ok) < 0 && !split_payload(f, d, defs, ix, split) {
       return false;
     }
   }
@@ -800,16 +800,16 @@ function joins_apart(f: ssasem.Func, phi: ssa.SInst, defs: ssa.SInst[], ix: Call
 // A payload read from the result of a split callee, or from a phi of such
 // results and of variant constructions.
 function split_payload(f: ssasem.Func, d: ssa.SInst, defs: ssa.SInst[], ix: Callees, split: bool[]): bool {
-  if (split.len() == 0 || d.kind_tag != ssasem.variant_get() || d.args.len() != 1) {
+  if split.len() == 0 || d.kind_tag != ssasem.variant_get() || d.args.len() != 1 {
     return false;
   }
   let sources = semscalarreturn.phi_sources(defs, d.args[0]);
   let called = false;
   for v in sources {
     let x = ssa.copy_source(defs, v);
-    if (paired_callee(f, x, ix, split) >= 0) {
+    if paired_callee(f, x, ix, split) >= 0 {
       called = true;
-    } else if (x.kind_tag != ssasem.variant_new()) {
+    } else if x.kind_tag != ssasem.variant_new() {
       return false;
     }
   }
@@ -822,7 +822,7 @@ function joins_on(defs: ssa.SInst[], v: i32): bool {
 }
 
 function marked(own flags: bool[], v: i32): bool[] {
-  if (v >= 0 && v < flags.len()) {
+  if v >= 0 && v < flags.len() {
     return flags.with(v, true);
   }
   return flags;
@@ -831,7 +831,7 @@ function marked(own flags: bool[], v: i32): bool[] {
 function marked_all(own flags: bool[], vs: i32[]): bool[] {
   let out = flags;
   for v in vs {
-    if (v >= 0 && v < out.len()) {
+    if v >= 0 && v < out.len() {
       out = out.with(v, true);
     }
   }
@@ -840,7 +840,7 @@ function marked_all(own flags: bool[], vs: i32[]): bool[] {
 
 function all_marked(flags: bool[], vs: i32[]): bool {
   for v in vs {
-    if (v >= 0 && v < flags.len() && !flags[v]) {
+    if v >= 0 && v < flags.len() && !flags[v] {
       return false;
     }
   }
@@ -859,13 +859,13 @@ function refs_of(funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]): Ref
   for j in 0..funcs.len() {
     for b in funcs[j].graph.blocks {
       for ins in b.insts {
-        if (names_data(ins.kind_tag)) {
+        if names_data(ins.kind_tag) {
           continue;
         }
         let at = ix.find(ins.str);
-        if (at >= 0 && ins.kind_tag == ssasem.call() && rewrite[j]) {
+        if at >= 0 && ins.kind_tag == ssasem.call() && rewrite[j] {
           calls = calls.with(at, calls[at] + 1);
-        } else if (at >= 0) {
+        } else if at >= 0 {
           other = other.with(at, true);
         }
       }
@@ -880,19 +880,19 @@ function names_data(k: i32): bool {
 }
 
 function shaped(f: ssasem.Func): bool {
-  if (pair_type(f, f.result) || semscalarreturn.eligible(f, f.result) || semscalarreturn.area_eligible(f, f.result) || semscalarreturn.area_split(f)) {
+  if pair_type(f, f.result) || semscalarreturn.eligible(f, f.result) || semscalarreturn.area_eligible(f, f.result) || semscalarreturn.area_split(f) {
     return true;
   }
   let at = semrecords.find_enum(f.enums, f.result);
   // An enum with no payload is one word already.
-  if (at < 0 || ssasem.immediate_enum(f, f.result)) {
+  if at < 0 || ssasem.immediate_enum(f, f.result) {
     return false;
   }
   let e = f.enums.list[at];
-  if (e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum) {
+  if e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum {
     return false;
   }
-  if (e.views || e.variants.len() == 0 || e.variants.len() > max_variants()) {
+  if e.views || e.variants.len() == 0 || e.variants.len() > max_variants() {
     return false;
   }
   return !ssasem.has_finalizer(f, f.result) && (payloads_fit(f, e) || semscalarreturn.variant_in_lanes(e));
@@ -900,10 +900,10 @@ function shaped(f: ssasem.Func): bool {
 
 function pair_type(f: ssasem.Func, t: typeinfo.Type): bool {
   let parts = pair_types(f, t);
-  if (semscalarreturn.three_reference_tuple(t)) {
+  if semscalarreturn.three_reference_tuple(t) {
     return carried(f, parts[0]) && word(f, parts[1]) && word(f, parts[2]) && !ssasem.has_finalizer(f, t) && !ssasem.has_finalizer(f, parts[0]) && !ssasem.has_finalizer(f, parts[1]) && !ssasem.has_finalizer(f, parts[2]);
   }
-  if (semscalarreturn.two_reference_tail(t)) {
+  if semscalarreturn.two_reference_tail(t) {
     return carried(f, parts[0]) && word(f, parts[1]) && !ssasem.has_finalizer(f, t) && !ssasem.has_finalizer(f, parts[0]) && !ssasem.has_finalizer(f, parts[1]);
   }
   return parts.len() == 2 && carried(f, parts[0]) && word(f, parts[1]);
@@ -918,7 +918,7 @@ function pair_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
 
 function payloads_fit(f: ssasem.Func, e: semrecords.Enum): bool {
   for v in e.variants {
-    if (v.fields.len() > 1 || v.fields.len() == 1 && !word(f, v.fields[0].ty) && !ssasem.is_wide(v.fields[0].ty)) {
+    if v.fields.len() > 1 || v.fields.len() == 1 && !word(f, v.fields[0].ty) && !ssasem.is_wide(v.fields[0].ty) {
       return false;
     }
   }
@@ -930,10 +930,10 @@ function word(f: ssasem.Func, t: typeinfo.Type): bool {
 }
 
 function fits_word(t: typeinfo.Type): bool {
-  if (ssasem.reference(t)) {
+  if ssasem.reference(t) {
     return true;
   }
-  if (ssasem.is_wide(t) || ssasem.is_float(t)) {
+  if ssasem.is_wide(t) || ssasem.is_float(t) {
     return false;
   }
   return ssasem.is_integer(t) || ssasem.is_bool(t) || ssasem.is_char(t) || semtypes.is_handle(t);
@@ -950,15 +950,15 @@ function may_split(t: typeinfo.Type): bool {
 }
 
 function splits(f: ssasem.Func): bool {
-  if (semscalarreturn.area_enum(f, f.result)) {
+  if semscalarreturn.area_enum(f, f.result) {
     return true;
   }
   let at = semrecords.find_enum(f.enums, f.result);
-  if (at < 0 || semscalarreturn.variant_in_lanes(f.enums.list[at])) {
+  if at < 0 || semscalarreturn.variant_in_lanes(f.enums.list[at]) {
     return false;
   }
   for v in f.enums.list[at].variants {
-    if (v.fields.len() == 1 && payload_words(f.records, f.finalizers, v.fields[0].ty).len() > 0) {
+    if v.fields.len() == 1 && payload_words(f.records, f.finalizers, v.fields[0].ty).len() > 0 {
       return true;
     }
   }
@@ -975,7 +975,7 @@ pub function split_parts(records: semrecords.Records, finalizers: ssasem.Finaliz
   let parts: typeinfo.Type[] = [];
   if let typeinfo.TypeStruct(s) = t {
     let at = semrecords.find(records, t);
-    if (at >= 0 && !records.list[at].views && ssasem.finalizer_index(finalizers, s.name).is_none()) {
+    if at >= 0 && !records.list[at].views && ssasem.finalizer_index(finalizers, s.name).is_none() {
       for field in records.list[at].fields {
         parts = parts.append(field.ty);
       }
@@ -985,7 +985,7 @@ pub function split_parts(records: semrecords.Records, finalizers: ssasem.Finaliz
 }
 
 function two_words(parts: typeinfo.Type[]): typeinfo.Type[] {
-  if (parts.len() != 2 || !fits_part(parts[0]) || !fits_part(parts[1])) {
+  if parts.len() != 2 || !fits_part(parts[0]) || !fits_part(parts[1]) {
     return [];
   }
   return parts;
@@ -996,14 +996,14 @@ function two_words(parts: typeinfo.Type[]): typeinfo.Type[] {
 // Empty when the payload stays one word.
 pub function payload_words(records: semrecords.Records, finalizers: ssasem.Finalizer[], t: typeinfo.Type): typeinfo.Type[] {
   let two = split_parts(records, finalizers, t);
-  if (two.len() == 2) {
+  if two.len() == 2 {
     return two;
   }
   if let typeinfo.TypeStruct(s) = t {
     let at = semrecords.find(records, t);
-    if (at >= 0 && !records.list[at].views && ssasem.finalizer_index(finalizers, s.name).is_none() && records.list[at].fields.len() == 1) {
+    if at >= 0 && !records.list[at].views && ssasem.finalizer_index(finalizers, s.name).is_none() && records.list[at].fields.len() == 1 {
       let field = records.list[at].fields[0].ty;
-      if (ssasem.is_scalar(field) && fits_part(field)) {
+      if ssasem.is_scalar(field) && fits_part(field) {
         return [field];
       }
     }
@@ -1024,7 +1024,7 @@ function carried(f: ssasem.Func, t: typeinfo.Type): bool {
 
 function shape_of(f: ssasem.Func, ty: typeinfo.Type, split: bool): Shape {
   let pair = pair_types(f, ty);
-  if (pair.len() == 2 || semscalarreturn.two_reference_tail(ty) || semscalarreturn.three_reference_tuple(ty)) {
+  if pair.len() == 2 || semscalarreturn.two_reference_tail(ty) || semscalarreturn.three_reference_tuple(ty) {
     return Shape { ty: ty, names: [], payloads: pair, has: [true, true], pair: true, lanes: false, split: false, parts: [], layouts: [], elem: -1, base: 0 };
   }
   let e = f.enums.list[semrecords.find_enum(f.enums, ty)];
@@ -1035,10 +1035,10 @@ function shape_of(f: ssasem.Func, ty: typeinfo.Type, split: bool): Shape {
   for v in e.variants {
     names = names.append(v.name);
     let two: typeinfo.Type[] = [];
-    if (v.fields.len() == 1) {
+    if v.fields.len() == 1 {
       payloads = payloads.append(v.fields[0].ty);
       has = has.append(true);
-      if (split) {
+      if split {
         two = payload_words(f.records, f.finalizers, v.fields[0].ty);
       }
     } else {
@@ -1052,7 +1052,7 @@ function shape_of(f: ssasem.Func, ty: typeinfo.Type, split: bool): Shape {
 
 // The types a variant's payload goes back in, one per pair word or area word.
 function word_types(sh: Shape, at: i32): typeinfo.Type[] {
-  if (sh.parts[at].len() > 0) {
+  if sh.parts[at].len() > 0 {
     return sh.parts[at];
   }
   return [sh.payloads[at]];
@@ -1064,11 +1064,11 @@ function pair_callee(f0: ssasem.Func, sh: Shape): ssasem.Func {
   let n = f.graph.blocks.len();
   for bi in 0..n {
     let b = f.graph.blocks[bi];
-    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
+    if b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 {
       let d = ssa.copy_source(defs, b.term.value);
-      if (sh.pair) {
+      if sh.pair {
         f = pair_return(f, bi, sh, defs);
-      } else if (d.kind_tag == ssasem.variant_new() && semtypes.equal(f.values[d.result], sh.ty)) {
+      } else if d.kind_tag == ssasem.variant_new() && semtypes.equal(f.values[d.result], sh.ty) {
         let at = util.index_of_str(sh.names, d.str);
         let arm = arm_return(Arm { f: f, insts: b.insts, tag: -1 }, sh, at, d.args, defs);
         f = with_block(arm.f, bi, ssa.SBlock { ...b, insts: arm.insts, term: ssa.t_ret(arm.tag) });
@@ -1078,16 +1078,16 @@ function pair_callee(f0: ssasem.Func, sh: Shape): ssasem.Func {
     }
   }
   let calls = f.calls;
-  if (sh.pair) {
+  if sh.pair {
     calls = calls.with_contract(pair_set_contract(sh.payloads[1], 0));
-    if (semscalarreturn.three_reference_tuple(sh.ty)) {
+    if semscalarreturn.three_reference_tuple(sh.ty) {
       calls = calls.with_contract(pair_set_contract(sh.payloads[2], 1));
     }
-  } else if (!sh.lanes) {
+  } else if !sh.lanes {
     for i in 0..sh.payloads.len() {
       let ts = word_types(sh, i);
       for slot in 0..ts.len() {
-        if (!in_lane(ts, slot)) {
+        if !in_lane(ts, slot) {
           calls = calls.with_contract(pair_set_contract(ts[slot], slot));
         }
       }
@@ -1097,10 +1097,10 @@ function pair_callee(f0: ssasem.Func, sh: Shape): ssasem.Func {
 }
 
 function pair_result(sh: Shape): typeinfo.Type {
-  if (sh.pair) {
+  if sh.pair {
     return sh.payloads[0];
   }
-  if (sh.lanes) {
+  if sh.lanes {
     return semscalarreturn.word_type();
   }
   return typeinfo.t_i32();
@@ -1113,8 +1113,8 @@ function pair_return(f0: ssasem.Func, bi: i32, sh: Shape, defs: ssa.SInst[]): ss
   let set = f.values.len();
   f = with_value(f, typeinfo.t_i32());
   let insts = a.a.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: set, args: [a.words[1]], imm: 0, str: pair_set_name(sh.payloads[1], 0), counted: false });
-  if (sh.payloads.len() == 3) {
-    if (ssasem.reference(sh.payloads[2])) {
+  if sh.payloads.len() == 3 {
+    if ssasem.reference(sh.payloads[2]) {
       let set_third = f.values.len();
       f = with_value(f, typeinfo.t_i32());
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: set_third, args: [a.words[2]], imm: 0, str: pair_set_name(sh.payloads[2], 1), counted: false });
@@ -1124,7 +1124,7 @@ function pair_return(f0: ssasem.Func, bi: i32, sh: Shape, defs: ssa.SInst[]): ss
       insts = lane.insts;
     }
   }
-  if (sh.payloads.len() == 4) {
+  if sh.payloads.len() == 4 {
     let lane = semscalarreturn.flag_pair(f, insts, a.words[2], a.words[3], 1);
     f = lane.f;
     insts = lane.insts;
@@ -1135,13 +1135,13 @@ function pair_return(f0: ssasem.Func, bi: i32, sh: Shape, defs: ssa.SInst[]): ss
 struct Arm { f: ssasem.Func, insts: ssa.SInst[], tag: i32 }
 
 function arm_return(a0: Arm, sh: Shape, at: i32, payload: i32[], defs: ssa.SInst[]): Arm {
-  if (sh.lanes) {
+  if sh.lanes {
     return arm_lanes(a0, sh, at, payload);
   }
   let a = a0;
   let words = payload;
   let ts = word_types(sh, at);
-  if (payload.len() == 1 && sh.parts[at].len() > 0) {
+  if payload.len() == 1 && sh.parts[at].len() > 0 {
     let p = parts_of(a, payload[0], sh.payloads[at], ts, defs);
     a = p.a;
     words = p.words;
@@ -1149,7 +1149,7 @@ function arm_return(a0: Arm, sh: Shape, at: i32, payload: i32[], defs: ssa.SInst
   let f = a.f;
   let insts = a.insts;
   for slot in 0..words.len() {
-    if (in_lane(ts, slot)) {
+    if in_lane(ts, slot) {
       let l = semscalarreturn.lane_set(f, insts, words[slot], ts[slot], slot);
       f = l.f;
       insts = l.insts;
@@ -1172,7 +1172,7 @@ struct Parts { a: Arm, words: i32[] }
 function parts_of(a: Arm, v: i32, ty: typeinfo.Type, ts: typeinfo.Type[], defs: ssa.SInst[]): Parts {
   let d = ssa.copy_source(defs, v);
   let built = d.kind_tag == ssasem.record_new() || d.kind_tag == ssasem.tuple_new();
-  if (built && d.args.len() == ts.len() && semtypes.equal(a.f.values[d.result], ty)) {
+  if built && d.args.len() == ts.len() && semtypes.equal(a.f.values[d.result], ty) {
     return Parts { a: a, words: d.args };
   }
   let f = a.f;
@@ -1182,7 +1182,7 @@ function parts_of(a: Arm, v: i32, ty: typeinfo.Type, ts: typeinfo.Type[], defs: 
   for i in 0..ts.len() {
     let x = f.values.len();
     f = with_value(f, ts[i]);
-    if (rec >= 0) {
+    if rec >= 0 {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: x, args: [v], imm: i, str: f.records.list[rec].fields[i].name, counted: false });
     } else {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.tuple_get(), result: x, args: [v], imm: i, str: "", counted: false });
@@ -1194,7 +1194,7 @@ function parts_of(a: Arm, v: i32, ty: typeinfo.Type, ts: typeinfo.Type[], defs: 
 
 function arm_lanes(a: Arm, sh: Shape, at: i32, payload: i32[]): Arm {
   let l = semscalarreturn.Lanes { f: a.f, insts: a.insts, value: -1 };
-  if (payload.len() == 1) {
+  if payload.len() == 1 {
     l = semscalarreturn.set_lanes(l.f, l.insts, payload[0], sh.payloads[at]);
   }
   l = semscalarreturn.tag_word(l.f, l.insts, at);
@@ -1211,7 +1211,7 @@ function return_tested(f0: ssasem.Func, bi: i32, sh: Shape, defs: ssa.SInst[]): 
   for i in 0..n {
     let a = Arm { f: f, insts: [], tag: -1 };
     let payload: i32[] = [];
-    if (sh.has[i]) {
+    if sh.has[i] {
       let x = a.f.values.len();
       a = Arm { ...a, f: with_value(a.f, sh.payloads[i]), insts: [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_get(), result: x, args: [v], imm: 0, str: sh.names[i], counted: false }] };
       payload = [x];
@@ -1244,7 +1244,7 @@ function element_shape(orig: ssasem.Func, f: ssasem.Func, kept: bool): Shape {
 // The shape of a result in an area: an enum result, or the enum element of a
 // tuple result.
 function result_shape(orig: ssasem.Func, f: ssasem.Func, wide: bool, kept: bool): Shape {
-  if (wide) {
+  if wide {
     return element_shape(orig, f, kept);
   }
   return area_shape(f);
@@ -1258,7 +1258,7 @@ function laid_shape(f: ssasem.Func, sh: Shape, elem: i32, built: bool): Shape {
   for i in 0..sh.payloads.len() {
     let lay = semscalarreturn.AreaParts { types: [], outer: [], inner: [] };
     let payloads = returned_payloads(f, sh.names[i], elem);
-    if (sh.has[i] && (!built || all_built(defs, payloads))) {
+    if sh.has[i] && (!built || all_built(defs, payloads)) {
       lay = semscalarreturn.payload_layout(f, sh.payloads[i], semscalarreturn.fresh_fields(f, sh.payloads[i], payloads));
     }
     parts = parts.append(lay.types);
@@ -1269,7 +1269,7 @@ function laid_shape(f: ssasem.Func, sh: Shape, elem: i32, built: bool): Shape {
 
 function all_built(defs: ssa.SInst[], values: i32[]): bool {
   for v in values {
-    if (!semscalarreturn.built_value(defs, v, 0)) {
+    if !semscalarreturn.built_value(defs, v, 0) {
       return false;
     }
   }
@@ -1285,27 +1285,27 @@ function returned_payloads(f: ssasem.Func, name: string, elem: i32): i32[] {
   for v in semscalarreturn.returned_values(f) {
     // A forwarded result can be the join of the rebuilt variant arms.
     let sources = semscalarreturn.phi_sources(defs, v);
-    if (sources.len() == 0) {
+    if sources.len() == 0 {
       return [];
     }
     for x in sources {
       let variants = [x];
-      if (elem >= 0) {
+      if elem >= 0 {
         let t = ssa.copy_source(defs, x);
-        if (t.kind_tag != ssasem.tuple_new() || t.args.len() <= elem) {
+        if t.kind_tag != ssasem.tuple_new() || t.args.len() <= elem {
           return [];
         }
         variants = semscalarreturn.phi_sources(defs, t.args[elem]);
-        if (variants.len() == 0) {
+        if variants.len() == 0 {
           return [];
         }
       }
       for y in variants {
         let d = ssa.copy_source(defs, y);
-        if (d.kind_tag != ssasem.variant_new()) {
+        if d.kind_tag != ssasem.variant_new() {
           return [];
         }
-        if (d.str == name && d.args.len() == 1) {
+        if d.str == name && d.args.len() == 1 {
           out = out.append(d.args[0]);
         }
       }
@@ -1323,9 +1323,9 @@ function area_enum_callee(f0: ssasem.Func, sh: Shape): ssasem.Func {
   let n = f.graph.blocks.len();
   for bi in 0..n {
     let b = f.graph.blocks[bi];
-    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
+    if b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 {
       let d = ssa.copy_source(defs, b.term.value);
-      if (d.kind_tag == ssasem.variant_new() && semtypes.equal(f.values[d.result], sh.ty)) {
+      if d.kind_tag == ssasem.variant_new() && semtypes.equal(f.values[d.result], sh.ty) {
         let l = area_arm(f, b.insts, area, sh, util.index_of_str(sh.names, d.str), d.args);
         f = with_block(l.f, bi, ssa.SBlock { ...b, insts: l.insts, term: ssa.t_ret(-1) });
       } else {
@@ -1348,7 +1348,7 @@ function area_tuple_callee(f0: ssasem.Func, orig: ssasem.Func, sh: Shape): ssase
   let n = f.graph.blocks.len();
   for bi in 0..n {
     let b = f.graph.blocks[bi];
-    if (b.term.kind_tag != ssa.RetTerm || b.term.value < 0) {
+    if b.term.kind_tag != ssa.RetTerm || b.term.value < 0 {
       continue;
     }
     let read = semscalarreturn.split_reads(semscalarreturn.Build { f: f, insts: b.insts, result: -1 }, parts, b.term.value);
@@ -1358,18 +1358,18 @@ function area_tuple_callee(f0: ssasem.Func, orig: ssasem.Func, sh: Shape): ssase
       let t = parts.types[i];
       let v = l.f.values.len();
       l = semscalarreturn.Lanes { ...l, f: with_value(l.f, t), insts: l.insts.append(semscalarreturn.part_get(parts, v, b.term.value, read.list, i)) };
-      if (i == sh.base) {
+      if i == sh.base {
         element = v;
       } else {
-        l = semscalarreturn.area_write(l.f, l.insts, area, if (i < sh.base) { i } else { i - 1 + words }, v, t);
+        l = semscalarreturn.area_write(l.f, l.insts, area, if i < sh.base { i } else { i - 1 + words }, v, t);
       }
     }
     let d = ssa.copy_source(defs, b.term.value);
     let e = d;
-    if (d.kind_tag == ssasem.tuple_new() && d.args.len() > sh.elem) {
+    if d.kind_tag == ssasem.tuple_new() && d.args.len() > sh.elem {
       e = ssa.copy_source(defs, d.args[sh.elem]);
     }
-    if (e.kind_tag == ssasem.variant_new() && semtypes.equal(f.values[e.result], sh.ty)) {
+    if e.kind_tag == ssasem.variant_new() && semtypes.equal(f.values[e.result], sh.ty) {
       l = area_arm(l.f, l.insts, area, sh, util.index_of_str(sh.names, e.str), e.args);
       f = with_block(l.f, bi, ssa.SBlock { ...b, insts: l.insts, term: ssa.t_ret(-1) });
     } else {
@@ -1382,11 +1382,11 @@ function area_tuple_callee(f0: ssasem.Func, orig: ssasem.Func, sh: Shape): ssase
 function area_arm(f: ssasem.Func, insts: ssa.SInst[], area: i32, sh: Shape, at: i32, payload: i32[]): semscalarreturn.Lanes {
   let tag = f.values.len();
   let l = semscalarreturn.area_write(with_value(f, typeinfo.t_i32()), insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: tag, args: [], imm: at, str: "", counted: false }), area, sh.base, tag, typeinfo.t_i32());
-  if (payload.len() != 1) {
+  if payload.len() != 1 {
     return l;
   }
   let ts = word_types(sh, at);
-  if (sh.parts[at].len() == 0) {
+  if sh.parts[at].len() == 0 {
     return semscalarreturn.area_write(l.f, l.insts, area, sh.base + 1, payload[0], ts[0]);
   }
   for slot in 0..ts.len() {
@@ -1407,7 +1407,7 @@ function area_tested(f0: ssasem.Func, bi: i32, area: i32, sh: Shape, v: i32): ss
   for i in 0..n {
     let l = semscalarreturn.Lanes { f: f, insts: [], value: -1 };
     let payload: i32[] = [];
-    if (sh.has[i]) {
+    if sh.has[i] {
       let x = l.f.values.len();
       l = semscalarreturn.Lanes { ...l, f: with_value(l.f, sh.payloads[i]), insts: [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_get(), result: x, args: [v], imm: 0, str: sh.names[i], counted: false }] };
       payload = [x];
@@ -1424,7 +1424,7 @@ function rebuild_area_enum(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: 
   let call = f0.graph.blocks[bi].insts[k];
   let f = f0;
   for i in 0..sh.payloads.len() {
-    if (sh.parts[i].len() > 0) {
+    if sh.parts[i].len() > 0 {
       f = semscalarreturn.with_records_of(f, callee, sh.payloads[i]);
     }
   }
@@ -1444,7 +1444,7 @@ function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee:
   let words = semscalarreturn.area_enum_words(callee, sh.ty);
   let f = semscalarreturn.with_records_of(f0, callee, callee.result);
   for i in 0..sh.payloads.len() {
-    if (sh.parts[i].len() > 0) {
+    if sh.parts[i].len() > 0 {
       f = semscalarreturn.with_records_of(f, callee, sh.payloads[i]);
     }
   }
@@ -1455,14 +1455,14 @@ function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee:
   let tag = -1;
   let element = -1;
   for i in 0..parts.types.len() {
-    if (i == sh.base) {
+    if i == sh.base {
       l = semscalarreturn.area_read(l.f, l.insts, a.value, sh.base, typeinfo.t_i32());
       tag = l.value;
       element = l.f.values.len();
       l = semscalarreturn.Lanes { ...l, f: with_value(l.f, sh.ty) };
       args = args.append(element);
     } else {
-      l = semscalarreturn.area_read(l.f, l.insts, a.value, if (i < sh.base) { i } else { i - 1 + words }, parts.types[i]);
+      l = semscalarreturn.area_read(l.f, l.insts, a.value, if i < sh.base { i } else { i - 1 + words }, parts.types[i]);
       args = args.append(l.value);
     }
   }
@@ -1481,7 +1481,7 @@ function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee:
 // with each construction in its own block, joined by a phi.
 function branched_selects(f0: ssasem.Func): ssasem.Func {
   let f = f0;
-  while (true) {
+  while true {
     let Some((bi, at)) = option_select(f) else {
       return f;
     };
@@ -1501,7 +1501,7 @@ function option_select(f: ssasem.Func): Option[(i32, i32)] {
     let insts = f.graph.blocks[bi].insts;
     for k in 2..insts.len() {
       let ins = insts[k];
-      if (ins.kind_tag == ssa.SELECT && ins.args.len() == 3 && ins.args[1] == insts[k - 2].result && ins.args[2] == insts[k - 1].result && insts[k - 2].kind_tag == ssasem.variant_new() && insts[k - 1].kind_tag == ssasem.variant_new()) {
+      if ins.kind_tag == ssa.SELECT && ins.args.len() == 3 && ins.args[1] == insts[k - 2].result && ins.args[2] == insts[k - 1].result && insts[k - 2].kind_tag == ssasem.variant_new() && insts[k - 1].kind_tag == ssasem.variant_new() {
         return Some((bi, k));
       }
     }
@@ -1517,7 +1517,7 @@ function area_payload_read(f: ssasem.Func, insts: ssa.SInst[], sh: Shape, i: i32
     l = semscalarreturn.area_read(l.f, l.insts, area, sh.base + slot + 1, ts[slot]);
     parts = parts.append(l.value);
   }
-  if (sh.parts[i].len() == 0) {
+  if sh.parts[i].len() == 0 {
     return l;
   }
   let v = l.f.values.len();
@@ -1526,7 +1526,7 @@ function area_payload_read(f: ssasem.Func, insts: ssa.SInst[], sh: Shape, i: i32
 
 function calls_paired(f: ssasem.Func, ix: Callees, paired: bool[]): bool {
   for b in f.graph.blocks {
-    if (paired_call_at(f, b, ix, paired, 0) >= 0) {
+    if paired_call_at(f, b, ix, paired, 0) >= 0 {
       return true;
     }
   }
@@ -1535,7 +1535,7 @@ function calls_paired(f: ssasem.Func, ix: Callees, paired: bool[]): bool {
 
 function paired_call_at(f: ssasem.Func, b: ssa.SBlock, ix: Callees, paired: bool[], from: i32): i32 {
   for k in from..b.insts.len() {
-    if (b.insts[k].imm == 0 && paired_callee(f, b.insts[k], ix, paired) >= 0) {
+    if b.insts[k].imm == 0 && paired_callee(f, b.insts[k], ix, paired) >= 0 {
       return k;
     }
   }
@@ -1554,9 +1554,9 @@ function rebuild_in_place(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg
   let k = paired_call_at(f, b, ix, pg.ok, from);
   let out: ssa.SInst[] = [];
   let done = 0;
-  while (k >= 0) {
+  while k >= 0 {
     let at = paired_callee(f, b.insts[k], ix, pg.ok);
-    if (areas[at].is_some() || !stays_in_block(funcs[at], pg.split[at], pg.wide[at])) {
+    if areas[at].is_some() || !stays_in_block(funcs[at], pg.split[at], pg.wide[at]) {
       break;
     }
     for p in done..k {
@@ -1567,10 +1567,10 @@ function rebuild_in_place(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg
     done = k + 1;
     k = paired_call_at(f, b, ix, pg.ok, done);
   }
-  if (done == 0) {
+  if done == 0 {
     return InPlace { f: f, next: k };
   }
-  let next = if (k < 0) { -1 } else { out.len() + k - done };
+  let next = if k < 0 { -1 } else { out.len() + k - done };
   for p in done..b.insts.len() {
     out = out.append(b.insts[p]);
   }
@@ -1590,16 +1590,16 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
   let places = ssa.block_positions(f.graph);
   let bi = 0;
   let from = 0;
-  while (bi < f.graph.blocks.len()) {
+  while bi < f.graph.blocks.len() {
     let run = rebuild_in_place(f, funcs, ix, pg, areas, places, bi, from);
     f = run.f;
     let k = run.next;
-    if (k >= 0) {
+    if k >= 0 {
       let at = paired_callee(f, f.graph.blocks[bi].insts[k], ix, pg.ok);
       let nblocks = f.graph.blocks.len();
       if let Some(sh) = areas[at] {
         // The rest of the block moves to the join of the variants.
-        if (sh.elem >= 0) {
+        if sh.elem >= 0 {
           f = rebuild_area_tuple(f, places, bi, k, funcs[at], sh);
         } else {
           f = rebuild_area_enum(f, places, bi, k, funcs[at], sh);
@@ -1618,20 +1618,20 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
 }
 
 function rebuild_at(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.Func, split: bool, wide: bool): ssasem.Func {
-  if (wide) {
+  if wide {
     return semscalarreturn.area_caller(f0, bi, k, callee);
   }
-  if (semscalarreturn.eligible(callee, callee.result)) {
+  if semscalarreturn.eligible(callee, callee.result) {
     return semscalarreturn.caller(f0, bi, k, callee);
   }
-  if (area_result(callee, callee.result)) {
+  if area_result(callee, callee.result) {
     return semscalarreturn.area_caller(f0, bi, k, callee);
   }
   let f = f0;
   let b = f.graph.blocks[bi];
   let call = b.insts[k];
   let sh = shape_of(callee, callee.result, split);
-  if (sh.pair) {
+  if sh.pair {
     return rebuild_pair(f, bi, k, sh);
   }
   return dispatched(at, bi, k, sh, captured(f, call, sh), callee);
@@ -1641,18 +1641,18 @@ function rebuild_at(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.
 struct Captured { f: ssasem.Func, insts: ssa.SInst[], tag: i32, w: i32, words: i32[], lanes: i32[], area: i32 }
 
 function captured(f0: ssasem.Func, call: ssa.SInst, sh: Shape): Captured {
-  if (sh.lanes) {
+  if sh.lanes {
     return captured_lanes(f0, call, sh);
   }
   let count = 1;
-  if (sh.split) {
+  if sh.split {
     count = 2;
   }
   let wide = 0;
   for i in 0..sh.payloads.len() {
     let ts = word_types(sh, i);
     for slot in 0..ts.len() {
-      if (in_lane(ts, slot)) {
+      if in_lane(ts, slot) {
         wide |= 1 << slot;
       }
     }
@@ -1669,7 +1669,7 @@ function captured(f0: ssasem.Func, call: ssa.SInst, sh: Shape): Captured {
   }
   let lanes: i32[] = [-1, -1];
   for slot in 0..2 {
-    if ((wide >> slot & 1) != 0) {
+    if (wide >> slot & 1) != 0 {
       let lane = f.values.len();
       f = with_value(f, semscalarreturn.word_type());
       f = ssasem.Func { ...f, calls: f.calls.with_contract(lane_contract(slot)) };
@@ -1689,7 +1689,7 @@ function captured_lanes(f0: ssasem.Func, call: ssa.SInst, sh: Shape): Captured {
   let count = 0;
   for t in sh.payloads {
     let n = semscalarreturn.lanes_of(t).len();
-    if (n > count) {
+    if n > count {
       count = n;
     }
   }
@@ -1697,7 +1697,7 @@ function captured_lanes(f0: ssasem.Func, call: ssa.SInst, sh: Shape): Captured {
   let f = with_value(f0, semscalarreturn.word_type());
   let words: i32[] = [];
   let k = 0;
-  while (k < count) {
+  while k < count {
     words = words.append(f.values.len());
     f = with_value(f, semscalarreturn.word_type());
     k += 1;
@@ -1711,10 +1711,10 @@ function captured_lanes(f0: ssasem.Func, call: ssa.SInst, sh: Shape): Captured {
 }
 
 function arm_payload(f: ssasem.Func, insts: ssa.SInst[], sh: Shape, i: i32, c: Captured): semscalarreturn.Lanes {
-  if (c.area >= 0) {
+  if c.area >= 0 {
     return area_payload_read(f, insts, sh, i, c.area);
   }
-  if (sh.lanes) {
+  if sh.lanes {
     return semscalarreturn.from_lanes(f, insts, c.words, sh.payloads[i]);
   }
   let ts = word_types(sh, i);
@@ -1722,7 +1722,7 @@ function arm_payload(f: ssasem.Func, insts: ssa.SInst[], sh: Shape, i: i32, c: C
   let out = insts;
   let parts: i32[] = [];
   for slot in 0..ts.len() {
-    if (in_lane(ts, slot)) {
+    if in_lane(ts, slot) {
       let l = semscalarreturn.lane_as(g, out, c.lanes[slot], ts[slot]);
       g = l.f;
       out = l.insts;
@@ -1734,7 +1734,7 @@ function arm_payload(f: ssasem.Func, insts: ssa.SInst[], sh: Shape, i: i32, c: C
       parts = parts.append(x);
     }
   }
-  if (sh.parts[i].len() == 0) {
+  if sh.parts[i].len() == 0 {
     return semscalarreturn.Lanes { f: g, insts: out, value: parts[0] };
   }
   let kind = ssasem.record_new();
@@ -1761,7 +1761,7 @@ function dispatched(at: i32[], bi: i32, k: i32, sh: Shape, c: Captured, callee: 
   for i in 0..n {
     let l = semscalarreturn.Lanes { f: f, insts: [], value: -1 };
     let args: i32[] = [];
-    if (sh.has[i]) {
+    if sh.has[i] {
       l = arm_payload(f, [], sh, i, c);
       args = [l.value];
     }
@@ -1777,7 +1777,7 @@ function dispatched(at: i32[], bi: i32, k: i32, sh: Shape, c: Captured, callee: 
   f = repointed(f, at, ssa.term_targets(b.term), b.id, join);
   f = with_block(f, bi, ssa.SBlock { ...f.graph.blocks[bi], insts: head });
   f = tests_on(f, bi, tests, first, n, c.tag, sh);
-  if (c.area >= 0) {
+  if c.area >= 0 {
     return with_callee_enum(ssasem.Func { ...f, calls: semscalarreturn.area_contract(f.calls, call, callee) }, callee, sh);
   }
   return with_callee_enum(ssasem.Func { ...f, calls: dispatch_contracts(f.calls, call, sh) }, callee, sh);
@@ -1801,17 +1801,17 @@ function after(insts: ssa.SInst[], k: i32): ssa.SInst[] {
 
 function dispatch_contracts(calls0: ssasem.Calls, call: ssa.SInst, sh: Shape): ssasem.Calls {
   let calls = result_retyped(calls0, call, pair_result(sh));
-  if (sh.lanes) {
+  if sh.lanes {
     return calls;
   }
   calls = calls.with_contract(word_contract(0));
-  if (sh.split) {
+  if sh.split {
     calls = calls.with_contract(word_contract(1));
   }
   for i in 0..sh.payloads.len() {
     let ts = word_types(sh, i);
     for slot in 0..ts.len() {
-      if (!in_lane(ts, slot)) {
+      if !in_lane(ts, slot) {
         calls = calls.with_contract(ssasem.Contract { name: word_as_name(ts[slot]), params: [typeinfo.t_usize()], modes: [passing.Value], result: ts[slot] });
       }
     }
@@ -1822,7 +1822,7 @@ function dispatch_contracts(calls0: ssasem.Calls, call: ssa.SInst, sh: Shape): s
 // A call through a function value has no contract. The type of its result
 // value gives the result.
 function result_retyped(calls: ssasem.Calls, call: ssa.SInst, t: typeinfo.Type): ssasem.Calls {
-  if (call.kind_tag != ssasem.call()) {
+  if call.kind_tag != ssasem.call() {
     return calls;
   }
   let at = calls.find(call.str);
@@ -1835,12 +1835,12 @@ function word_contract(slot: i32): ssasem.Contract {
 
 function with_callee_enum(f0: ssasem.Func, callee: ssasem.Func, sh: Shape): ssasem.Func {
   let f = f0;
-  if (semrecords.find_enum(f.enums, sh.ty) < 0) {
+  if semrecords.find_enum(f.enums, sh.ty) < 0 {
     f = ssasem.Func { ...f, enums: semrecords.with_enum(f.enums, callee.enums.list[semrecords.find_enum(callee.enums, sh.ty)]), schema_checked: false };
   }
   for i in 0..sh.payloads.len() {
     let at = semrecords.find(callee.records, sh.payloads[i]);
-    if (sh.parts[i].len() > 0 && at >= 0 && semrecords.find(f.records, sh.payloads[i]) < 0) {
+    if sh.parts[i].len() > 0 && at >= 0 && semrecords.find(f.records, sh.payloads[i]) < 0 {
       f = ssasem.Func { ...f, records: semrecords.records_of(f.records.list.append(callee.records.list[at])), schema_checked: false };
     }
   }
@@ -1848,7 +1848,7 @@ function with_callee_enum(f0: ssasem.Func, callee: ssasem.Func, sh: Shape): ssas
 }
 
 function rebuild_pair(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ssasem.Func {
-  if (sh.payloads.len() >= 3) {
+  if sh.payloads.len() >= 3 {
     return rebuild_reference_tail(f0, bi, k, sh);
   }
   let f = f0;
@@ -1865,7 +1865,7 @@ function rebuild_pair(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ssasem.Func 
   f = with_value(with_value(with_value(with_value(f, sh.payloads[0]), typeinfo.t_i32()), typeinfo.t_usize()), sh.payloads[1]);
   let insts: ssa.SInst[] = [];
   for p in 0..b.insts.len() {
-    if (p == k) {
+    if p == k {
       insts = insts.append(ssa.SInst { ...call, result: first, imm: ssasem.pair_capture_imm(w, 1, 0) });
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: zero, args: [], imm: 0, str: "", counted: false });
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: w, args: [zero], imm: 0, str: pair_word_name(0), counted: false });
@@ -1883,7 +1883,7 @@ function rebuild_pair(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ssasem.Func 
 }
 
 function rebuild_reference_tail(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ssasem.Func {
-  if (semscalarreturn.three_reference_tuple(sh.ty)) {
+  if semscalarreturn.three_reference_tuple(sh.ty) {
     return rebuild_three_references(f0, bi, k, sh);
   }
   let b = f0.graph.blocks[bi];
@@ -1902,7 +1902,7 @@ function rebuild_reference_tail(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ss
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: second, args: [w], imm: 0, str: word_as_name(sh.payloads[1]), counted: false },
   ];
   let fields: i32[] = [first, second];
-  if (sh.payloads.len() == 4) {
+  if sh.payloads.len() == 4 {
     let lo = semscalarreturn.flag_part(f, pre, lane, 0);
     let hi = semscalarreturn.flag_part(lo.f, lo.insts, lane, 1);
     f = hi.f;
@@ -1917,7 +1917,7 @@ function rebuild_reference_tail(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ss
   pre = pre.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.tuple_new(), result: call.result, args: fields, imm: 0, str: "", counted: false });
   let insts: ssa.SInst[] = [];
   for pos in 0..b.insts.len() {
-    if (pos == k) {
+    if pos == k {
       insts = util.append_all(insts, pre);
     } else {
       insts = insts.append(b.insts[pos]);
@@ -1952,7 +1952,7 @@ function rebuild_three_references(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): 
   ];
   let insts: ssa.SInst[] = [];
   for pos in 0..b.insts.len() {
-    if (pos == k) {
+    if pos == k {
       insts = util.append_all(insts, pre);
     } else {
       insts = insts.append(b.insts[pos]);
@@ -1975,10 +1975,10 @@ function test_ids(start: i32, next: i32, n: i32): i32[] {
 }
 
 function arm_test(i: i32, n: i32): i32 {
-  if (i < n - 1) {
+  if i < n - 1 {
     return i;
   }
-  if (n > 1) {
+  if n > 1 {
     return n - 2;
   }
   return 0;
@@ -1986,19 +1986,19 @@ function arm_test(i: i32, n: i32): i32 {
 
 function tests_on(f0: ssasem.Func, bi: i32, tests: i32[], first: i32, n: i32, v: i32, sh: Shape): ssasem.Func {
   let f = f0;
-  if (n == 1) {
+  if n == 1 {
     let b = f.graph.blocks[bi];
     return with_block(f, bi, ssa.SBlock { ...b, term: ssa.t_br(first) });
   }
   for j in 0..n - 1 {
     let next = first + n - 1;
-    if (j + 1 < n - 1) {
+    if j + 1 < n - 1 {
       next = tests[j + 1];
     }
     let t = test(f, v, j, sh);
     let term = ssa.STerm { kind_tag: ssa.BrIfTerm, cond: t.cond, target: 0, t: first + j, f: next, value: 0, targets: [] };
     f = t.f;
-    if (j == 0) {
+    if j == 0 {
       let b = f.graph.blocks[bi];
       f = with_block(f, bi, ssa.SBlock { ...b, insts: util.append_all(b.insts, t.insts), term: term });
     } else {
@@ -2013,7 +2013,7 @@ struct Test { f: ssasem.Func, insts: ssa.SInst[], cond: i32 }
 function test(f0: ssasem.Func, v: i32, j: i32, sh: Shape): Test {
   let f = f0;
   let cond = f.values.len();
-  if (semtypes.equal(f.values[v], sh.ty)) {
+  if semtypes.equal(f.values[v], sh.ty) {
     f = with_value(f, typeinfo.t_bool());
     return Test { f: f, insts: [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_is(), result: cond, args: [v], imm: 0, str: sh.names[j], counted: false }], cond: cond };
   }
@@ -2028,7 +2028,7 @@ function test(f0: ssasem.Func, v: i32, j: i32, sh: Shape): Test {
 }
 
 function pair_lane_name(slot: i32): string {
-  if (slot == 1) {
+  if slot == 1 {
     return "__pair_lane1";
   }
   return "__pair_lane";
@@ -2036,10 +2036,10 @@ function pair_lane_name(slot: i32): string {
 
 // The pair slot whose 64-bit lane a caller's read names, or -1.
 pub function pair_lane_slot(name: string): Option[i32] {
-  if (name == "__pair_lane") {
+  if name == "__pair_lane" {
     return Some(0);
   }
-  if (name == "__pair_lane1") {
+  if name == "__pair_lane1" {
     return Some(1);
   }
   return None;
@@ -2050,7 +2050,7 @@ function lane_contract(slot: i32): ssasem.Contract {
 }
 
 function pair_word_name(slot: i32): string {
-  if (slot == 1) {
+  if slot == 1 {
     return "__pair_word1";
   }
   return "__pair_word";
@@ -2058,10 +2058,10 @@ function pair_word_name(slot: i32): string {
 
 // The pair word a caller's read names, or -1.
 pub function pair_word_slot(name: string): Option[i32] {
-  if (name == "__pair_word") {
+  if name == "__pair_word" {
     return Some(0);
   }
-  if (name == "__pair_word1") {
+  if name == "__pair_word1" {
     return Some(1);
   }
   return None;
@@ -2072,7 +2072,7 @@ pub function word_as_prefix(): string {
 }
 
 function pair_set_prefix(slot: i32): string {
-  if (slot == 1) {
+  if slot == 1 {
     return "__pair_set1:";
   }
   return "__pair_set:";
@@ -2080,10 +2080,10 @@ function pair_set_prefix(slot: i32): string {
 
 // The pair word a callee's set names, or -1.
 pub function pair_set_slot(name: string): i32 {
-  if (name.starts_with(pair_set_prefix(0))) {
+  if name.starts_with(pair_set_prefix(0)) {
     return 0;
   }
-  if (name.starts_with(pair_set_prefix(1))) {
+  if name.starts_with(pair_set_prefix(1)) {
     return 1;
   }
   return -1;
@@ -2099,7 +2099,7 @@ function pair_set_name(t: typeinfo.Type, slot: i32): string {
 
 function pair_set_contract(t: typeinfo.Type, slot: i32): ssasem.Contract {
   let mode = passing.Value;
-  if (semtypes.needs_anchor(t)) {
+  if semtypes.needs_anchor(t) {
     mode = passing.Counted;
   }
   return ssasem.Contract { name: pair_set_name(t, slot), params: [t], modes: [mode], result: typeinfo.t_i32() };
@@ -2123,13 +2123,13 @@ function with_new_block(f: ssasem.Func, b: ssa.SBlock): ssasem.Func {
 function repointed(own f: ssasem.Func, at: i32[], targets: i32[], from: i32, to: i32): ssasem.Func {
   for id in targets {
     let pos = ssa.position_of(at, id);
-    if (pos < 0) {
+    if pos < 0 {
       continue;
     }
     let b = f.graph.blocks[pos];
     let preds: i32[] = [];
     for q in b.preds {
-      preds = preds.append(if (q == from) { to } else { q });
+      preds = preds.append(if q == from { to } else { q });
     }
     f = with_block(f, pos, ssa.SBlock { ...b, preds: preds });
   }
@@ -2140,7 +2140,7 @@ function repointed(own f: ssasem.Func, at: i32[], targets: i32[], from: i32, to:
 function placed_from(own at: i32[], g: ssa.SFunc, from: i32): i32[] {
   for pos in from..g.blocks.len() {
     let id = g.blocks[pos].id;
-    while (at.len() <= id) {
+    while at.len() <= id {
       at = at.append(-1);
     }
     at = at.with(id, pos);
@@ -2170,18 +2170,18 @@ pub function scalar_params(funcs: ssasem.Func[], names: string[], rewrite: bool[
     let f = params_forwarded(funcs[i], names[i], split[i]);
     let m = modes[i];
     let c = false;
-    if (rewrite[i] && has_sites(f, sites)) {
+    if rewrite[i] && has_sites(f, sites) {
       f = split_calls(f, sites, split[i]);
       c = true;
     }
     let p = split[i].len() - 1;
-    while (p >= 0) {
-      if (split[i][p]) {
+    while p >= 0 {
+      if split[i][p] {
         let parts = semscalarreturn.param_parts(f, f.params[p]);
         let based = is_update_base(f, p);
         f = part_copies_forwarded(semscalarreturn.split_param(f, p, parts), p, parts.len());
         m = spliced_modes(m, p, parts);
-        if (based) {
+        if based {
           m = counted_changes(f, m, p, parts.len());
         }
         c = true;
@@ -2199,9 +2199,9 @@ pub function scalar_params(funcs: ssasem.Func[], names: string[], rewrite: bool[
 function forward_phi(f: ssasem.Func, name: string, p: i32): i32 {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.PHI && ins.str == name && ins.imm == p && ins.args.len() > 0 && ins.args[0] == p) {
+      if ins.kind_tag == ssa.PHI && ins.str == name && ins.imm == p && ins.args.len() > 0 && ins.args[0] == p {
         for a in ins.args {
-          if (a != p && a != ins.result) {
+          if a != p && a != ins.result {
             return -1;
           }
         }
@@ -2218,15 +2218,15 @@ function params_forwarded(f: ssasem.Func, name: string, which: bool[]): ssasem.F
   let alias = util.minus_ones(f.graph.nvals);
   let any = false;
   for p in 0..which.len() {
-    if (which[p]) {
+    if which[p] {
       let r = forward_phi(f, name, p);
-      if (r >= 0) {
+      if r >= 0 {
         alias = alias.with(r, p);
         any = true;
       }
     }
   }
-  if (!any) {
+  if !any {
     return f;
   }
   return aliased(f, alias);
@@ -2239,13 +2239,13 @@ function part_copies_forwarded(f: ssasem.Func, first: i32, n: i32): ssasem.Func 
   let any = false;
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.COPY && ins.args.len() == 1 && ins.args[0] >= first && ins.args[0] < first + n && !ssasem.is_scalar(f.values[ins.args[0]])) {
+      if ins.kind_tag == ssa.COPY && ins.args.len() == 1 && ins.args[0] >= first && ins.args[0] < first + n && !ssasem.is_scalar(f.values[ins.args[0]]) {
         alias = alias.with(ins.result, ins.args[0]);
         any = true;
       }
     }
   }
-  if (!any) {
+  if !any {
     return f;
   }
   return aliased(f, alias);
@@ -2257,7 +2257,7 @@ function aliased(f: ssasem.Func, alias: i32[]): ssasem.Func {
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if (ins.result < 0 || alias[ins.result] < 0) {
+      if ins.result < 0 || alias[ins.result] < 0 {
         insts = insts.append(forwarded_inst(ins, alias));
       }
     }
@@ -2275,7 +2275,7 @@ function forwarded_values(alias: i32[], vs: i32[]): i32[] {
 }
 
 function forwarded_value(alias: i32[], v: i32): i32 {
-  if (v >= 0 && v < alias.len() && alias[v] >= 0) {
+  if v >= 0 && v < alias.len() && alias[v] >= 0 {
     return alias[v];
   }
   return v;
@@ -2288,17 +2288,17 @@ function forwarded_inst(ins: ssa.SInst, alias: i32[]): ssa.SInst {
   }
   let imm = ins.imm;
   let donor = ssasem.update_base(ins);
-  if (donor >= 0) {
+  if donor >= 0 {
     imm = forwarded_value(alias, donor) + 1;
   }
   return ssa.SInst { ...ins, args: args, imm: imm };
 }
 
 function forwarded_term(t: ssa.STerm, alias: i32[]): ssa.STerm {
-  if (t.kind_tag == ssa.RetTerm && t.value >= 0) {
+  if t.kind_tag == ssa.RetTerm && t.value >= 0 {
     return ssa.STerm { ...t, value: forwarded_value(alias, t.value) };
   }
-  if (t.kind_tag == ssa.BrIfTerm) {
+  if t.kind_tag == ssa.BrIfTerm {
     return ssa.STerm { ...t, cond: forwarded_value(alias, t.cond) };
   }
   return t;
@@ -2322,7 +2322,7 @@ function param_candidates(funcs: ssasem.Func[], names: string[], ix: util.NameIn
       // as many fields: the plan can reuse the box of the parameter for it.
       let eligible = ok && parts.len() > 0 && !(reuses_box(f, p) && boxed_result(f)) && nested_read_apart(f, p);
       row = row.append(eligible);
-      if (eligible && parts.len() > 4 && field_count(f, t) > 4) {
+      if eligible && parts.len() > 4 && field_count(f, t) > 4 {
         positions = positions.append(p);
         any_wide = true;
       }
@@ -2330,7 +2330,7 @@ function param_candidates(funcs: ssasem.Func[], names: string[], ix: util.NameIn
     wide = wide.append(positions);
     out = out.append(row);
   }
-  if (any_wide) {
+  if any_wide {
     for caller in funcs {
       out = keep_loop_arguments(caller.graph, wide, ix, out);
     }
@@ -2345,26 +2345,26 @@ function keep_loop_arguments(g: ssa.SFunc, wide: i32[][], ix: util.NameIndex, ow
   let blocks: i32[] = [];
   for bi in 0..g.blocks.len() {
     for ins in g.blocks[bi].insts {
-      if (ins.kind_tag != ssasem.call()) {
+      if ins.kind_tag != ssasem.call() {
         continue;
       }
       let callee = ix.find(ins.str);
-      if (callee < 0) {
+      if callee < 0 {
         continue;
       }
       for p in wide[callee] {
-        if (p >= ins.args.len() || !split[callee][p]) {
+        if p >= ins.args.len() || !split[callee][p] {
           continue;
         }
-        if (cycles.len() == 0) {
+        if cycles.len() == 0 {
           cycles = block_cycles(g);
         }
-        if (cycles[bi] >= 0) {
-          if (blocks.len() == 0) {
+        if cycles[bi] >= 0 {
+          if blocks.len() == 0 {
             blocks = ssa.def_sites_of(g).block;
           }
           let at = blocks[ins.args[p]];
-          if (at >= 0 && cycles[at] != cycles[bi]) {
+          if at >= 0 && cycles[at] != cycles[bi] {
             split = split.with(callee, split[callee].with(p, false));
           }
         }
@@ -2393,24 +2393,24 @@ function block_cycles(g: ssa.SFunc): i32[] {
 // parameter whole.
 function nested_read_apart(f: ssasem.Func, p: i32): bool {
   let lay = semscalarreturn.param_layout(f, f.params[p]);
-  if (lay.start.len() == 0) {
+  if lay.start.len() == 0 {
     return true;
   }
   for b in f.graph.blocks {
-    if (term_uses(b.term, p)) {
+    if term_uses(b.term, p) {
       return false;
     }
     for ins in b.insts {
-      if (ssasem.update_base(ins) == p) {
+      if ssasem.update_base(ins) == p {
         return false;
       }
-      if (!util.has_i32(ins.args, p) || ins.kind_tag == ssasem.call()) {
+      if !util.has_i32(ins.args, p) || ins.kind_tag == ssasem.call() {
         continue;
       }
-      if (ins.kind_tag != ssasem.record_get() || ins.args.len() != 1 || ins.imm < 0 || ins.imm >= lay.nested.len()) {
+      if ins.kind_tag != ssasem.record_get() || ins.args.len() != 1 || ins.imm < 0 || ins.imm >= lay.nested.len() {
         return false;
       }
-      if (lay.nested[ins.imm] && !fields_read(f, ins.result)) {
+      if lay.nested[ins.imm] && !fields_read(f, ins.result) {
         return false;
       }
     }
@@ -2421,11 +2421,11 @@ function nested_read_apart(f: ssasem.Func, p: i32): bool {
 // True when each use of `v` reads one of its fields.
 function fields_read(f: ssasem.Func, v: i32): bool {
   for b in f.graph.blocks {
-    if (term_uses(b.term, v)) {
+    if term_uses(b.term, v) {
       return false;
     }
     for ins in b.insts {
-      if (ssasem.update_base(ins) == v || util.has_i32(ins.args, v) && (ins.kind_tag != ssasem.record_get() || ins.args.len() != 1)) {
+      if ssasem.update_base(ins) == v || util.has_i32(ins.args, v) && (ins.kind_tag != ssasem.record_get() || ins.args.len() != 1) {
         return false;
       }
     }
@@ -2451,7 +2451,7 @@ function reuses_box(f: ssasem.Func, p: i32): bool {
 
 function counts_a_part(parts: typeinfo.Type[]): bool {
   for t in parts {
-    if (!ssasem.is_scalar(t)) {
+    if !ssasem.is_scalar(t) {
       return true;
     }
   }
@@ -2461,7 +2461,7 @@ function counts_a_part(parts: typeinfo.Type[]): bool {
 // The number of fields of record type `t`, or -1.
 function field_count(f: ssasem.Func, t: typeinfo.Type): i32 {
   let at = semrecords.find(f.records, t);
-  if (at < 0) {
+  if at < 0 {
     return -1;
   }
   return f.records.list[at].fields.len();
@@ -2483,11 +2483,11 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
   let split = split0;
   let calls = call_sites(funcs, ix);
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     for j in 0..funcs.len() {
       // Each step below only clears a mark, so a function with none is done.
-      if (!util.any_true(split[j])) {
+      if !util.any_true(split[j]) {
         continue;
       }
       let f = funcs[j];
@@ -2495,7 +2495,7 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
       // its box for the result, unless a caller takes the result apart. The
       // area of the result stays while one caller does (taken_apart).
       for p in 0..split[j].len() {
-        if (split[j][p] && reuses_box(f, p) && !(returns_parts(f) && a_caller_takes_apart(funcs, ix, calls, split, j, f.result))) {
+        if split[j][p] && reuses_box(f, p) && !(returns_parts(f) && a_caller_takes_apart(funcs, ix, calls, split, j, f.result)) {
           split = split.with(j, split[j].with(p, false));
           changed = true;
         }
@@ -2507,15 +2507,15 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
           // for every update base. A base whose update each caller takes
           // apart has no box to reuse, so it stays split.
           let donor = ssasem.update_base(ins);
-          if (donor >= 0 && donor < split[j].len() && split[j][donor]) {
-            if (!update_apart(funcs, ix, calls, split, j, ins)) {
+          if donor >= 0 && donor < split[j].len() && split[j][donor] {
+            if !update_apart(funcs, ix, calls, split, j, ins) {
               split = split.with(j, split[j].with(donor, false));
               changed = true;
             }
           }
           for pos in 0..ins.args.len() {
             let a = ins.args[pos];
-            if (a >= 0 && a < split[j].len() && split[j][a] && !param_read_apart(funcs, ix, calls, split, j, ins, pos)) {
+            if a >= 0 && a < split[j].len() && split[j][a] && !param_read_apart(funcs, ix, calls, split, j, ins, pos) {
               split = split.with(j, split[j].with(a, false));
               changed = true;
             }
@@ -2523,13 +2523,13 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
         }
         let t = b.term;
         let used: i32 = -1;
-        if (t.kind_tag == ssa.RetTerm) {
+        if t.kind_tag == ssa.RetTerm {
           used = t.value;
         }
-        if (t.kind_tag == ssa.BrIfTerm) {
+        if t.kind_tag == ssa.BrIfTerm {
           used = t.cond;
         }
-        if (used >= 0 && used < split[j].len() && split[j][used] && !(t.kind_tag == ssa.RetTerm && returned_apart(funcs, ix, calls, split, j, used))) {
+        if used >= 0 && used < split[j].len() && split[j][used] && !(t.kind_tag == ssa.RetTerm && returned_apart(funcs, ix, calls, split, j, used)) {
           split = split.with(j, split[j].with(used, false));
           changed = true;
         }
@@ -2545,7 +2545,7 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
 function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, p: i32): bool {
   let f = funcs[j];
   let t = f.params[p];
-  if (!returns_apart(f) && !pair_type(f, f.result) || !semtypes.equal(t, f.result)) {
+  if !returns_apart(f) && !pair_type(f, f.result) || !semtypes.equal(t, f.result) {
     return false;
   }
   return callers_take_apart(funcs, ix, calls, split, j, t, [j]);
@@ -2553,23 +2553,23 @@ function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSit
 
 function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, ins: ssa.SInst, pos: i32): bool {
   let f = funcs[j];
-  if (reads_apart(ins.kind_tag) && ins.args.len() == 1) {
+  if reads_apart(ins.kind_tag) && ins.args.len() == 1 {
     return true;
   }
   let k = ins.kind_tag;
-  if (k == ssa.PHI || k == ssasem.record_new() || k == ssasem.tuple_new() && semscalarreturn.area_enum(f, f.result) || k == ssasem.variant_new() && payload_apart(f, ins)) {
+  if k == ssa.PHI || k == ssasem.record_new() || k == ssasem.tuple_new() && semscalarreturn.area_enum(f, f.result) || k == ssasem.variant_new() && payload_apart(f, ins) {
     let t = f.params[ins.args[pos]];
-    if (semscalarreturn.option_payload(f, t).len() > 0 || !joined_apart(funcs, ix, split, f, ins.result)) {
+    if semscalarreturn.option_payload(f, t).len() > 0 || !joined_apart(funcs, ix, split, f, ins.result) {
       return false;
     }
     // A record with a counted part keeps its box, so that a loop can update
     // it in place, unless each caller takes the record apart.
-    if (k == ssasem.record_new() || counts_a_part(semscalarreturn.param_parts(f, t))) {
+    if k == ssasem.record_new() || counts_a_part(semscalarreturn.param_parts(f, t)) {
       return returns_parts(f) && callers_take_apart(funcs, ix, calls, split, j, t, [j]);
     }
     return true;
   }
-  if (ins.kind_tag != ssasem.call()) {
+  if ins.kind_tag != ssasem.call() {
     return false;
   }
   let at = ix.find(ins.str);
@@ -2585,18 +2585,18 @@ function payload_apart(f: ssasem.Func, ins: ssa.SInst): bool {
 // True when the return of `f` carries each record or tuple payload of its
 // enum result as parts: in the area, or in the pair words.
 function payloads_apart(f: ssasem.Func): bool {
-  if (semscalarreturn.area_enum(f, f.result)) {
+  if semscalarreturn.area_enum(f, f.result) {
     return true;
   }
   let at = semrecords.find_enum(f.enums, f.result);
-  if (at < 0 || semscalarreturn.variant_in_lanes(f.enums.list[at])) {
+  if at < 0 || semscalarreturn.variant_in_lanes(f.enums.list[at]) {
     return false;
   }
   let any = false;
   for v in f.enums.list[at].variants {
-    if (v.fields.len() == 1) {
+    if v.fields.len() == 1 {
       let apart = payload_words(f.records, f.finalizers, v.fields[0].ty).len() > 0;
-      if (!apart && may_split(v.fields[0].ty)) {
+      if !apart && may_split(v.fields[0].ty) {
         return false;
       }
       any = any || apart;
@@ -2615,14 +2615,14 @@ function joined_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: bool[][],
   let rets = semscalarreturn.returned_values(f);
   let defs = ssa.inst_defs(f.graph);
   let returned = false;
-  while (work.len() > 0) {
+  while work.len() > 0 {
     let next: i32[] = [];
     for w in work {
       let Some(joined) = joins_of(funcs, ix, split, f, defs, w) else {
         return false;
       };
       for r in joined {
-        if (!seen[r]) {
+        if !seen[r] {
           seen = seen.with(r, true);
           next = next.append(r);
         }
@@ -2655,10 +2655,10 @@ function call_sites(funcs: ssasem.Func[], ix: util.NameIndex): CallSite[][] {
     for b in funcs[g].graph.blocks {
       for ins in b.insts {
         let j = -1;
-        if (ins.kind_tag == ssasem.call() && ins.result >= 0) {
+        if ins.kind_tag == ssasem.call() && ins.result >= 0 {
           j = ix.find(ins.str);
         }
-        if (j >= 0) {
+        if j >= 0 {
           out = out.with(j, out[j].append(CallSite { at: g, result: ins.result }));
         }
       }
@@ -2672,7 +2672,7 @@ function call_sites(funcs: ssasem.Func[], ix: util.NameIndex): CallSite[][] {
 // hands the test to its own callers. `path` holds the functions under test.
 function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, t: typeinfo.Type, path: i32[]): bool {
   for c in calls[j] {
-    if (!result_apart(funcs, ix, calls, split, c.at, c.result, t, path)) {
+    if !result_apart(funcs, ix, calls, split, c.at, c.result, t, path) {
       return false;
     }
   }
@@ -2683,7 +2683,7 @@ function callers_take_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: Cal
 // it reads from the result of the call.
 function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], j: i32, t: typeinfo.Type): bool {
   for c in calls[j] {
-    if (result_apart(funcs, ix, calls, split, c.at, c.result, t, [j])) {
+    if result_apart(funcs, ix, calls, split, c.at, c.result, t, [j]) {
       return true;
     }
   }
@@ -2696,28 +2696,28 @@ function a_caller_takes_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: C
 // and a return gives the test to the callers of `funcs[g]`.
 function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: bool[][], g: i32, r: i32, t: typeinfo.Type, path: i32[]): bool {
   let f = funcs[g];
-  if (!may_hold(f, f.values[r], t, 3)) {
+  if !may_hold(f, f.values[r], t, 3) {
     return true;
   }
   let readers = readers_of(f.graph);
   let seen = __alloc_bool(f.graph.nvals).with(r, true);
   let work = [r];
-  while (work.len() > 0) {
+  while work.len() > 0 {
     let next: i32[] = [];
     for w in work {
       let record = semtypes.equal(f.values[w], t);
       for i in readers.start[w]..readers.start[w + 1] {
         let bi = readers.block[i];
         let at = readers.at[i];
-        if (i > readers.start[w] && bi == readers.block[i - 1] && at == readers.at[i - 1]) {
+        if i > readers.start[w] && bi == readers.block[i - 1] && at == readers.at[i - 1] {
           continue;
         }
         let b = f.graph.blocks[bi];
-        if (at < 0) {
-          if (b.term.kind_tag == ssa.BrIfTerm && b.term.cond == w) {
+        if at < 0 {
+          if b.term.kind_tag == ssa.BrIfTerm && b.term.cond == w {
             return false;
           }
-          if (b.term.kind_tag == ssa.RetTerm && b.term.value == w && (util.has_i32(path, g) || !returns_parts(f) || !callers_take_apart(funcs, ix, calls, split, g, t, path.append(g)))) {
+          if b.term.kind_tag == ssa.RetTerm && b.term.value == w && (util.has_i32(path, g) || !returns_parts(f) || !callers_take_apart(funcs, ix, calls, split, g, t, path.append(g))) {
             return false;
           }
           continue;
@@ -2727,17 +2727,17 @@ function result_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[
         // the record is fresh. An update of a record that holds one carries
         // it to the result.
         let based = ssasem.update_base(ins) == w;
-        if (based && record && !base_fresh(ssa.inst_defs(f.graph), w, [])) {
+        if based && record && !base_fresh(ssa.inst_defs(f.graph), w, []) {
           return false;
         }
-        if (!based && (ins.kind_tag == ssasem.variant_is() || record && split_argument(funcs, ix, split, f, ins, w))) {
+        if !based && (ins.kind_tag == ssasem.variant_is() || record && split_argument(funcs, ix, split, f, ins, w)) {
           continue;
         }
-        if (!carries_apart(ins)) {
+        if !carries_apart(ins) {
           return false;
         }
         let x = ins.result;
-        if (x >= 0 && x < seen.len() && !seen[x] && may_hold(f, f.values[x], t, 3)) {
+        if x >= 0 && x < seen.len() && !seen[x] && may_hold(f, f.values[x], t, 3) {
           seen = seen.with(x, true);
           next = next.append(x);
         }
@@ -2761,17 +2761,17 @@ function readers_of(f: ssa.SFunc): Readers {
   for b in f.blocks {
     for ins in b.insts {
       let base = ssasem.update_base(ins);
-      if (base >= 0 && base < n) {
+      if base >= 0 && base < n {
         count = count.with(base + 1, count[base + 1] + 1);
       }
       for a in ins.args {
-        if (a >= 0 && a < n) {
+        if a >= 0 && a < n {
           count = count.with(a + 1, count[a + 1] + 1);
         }
       }
     }
     let t = ssa.term_operand(b.term);
-    if (t >= 0 && t < n) {
+    if t >= 0 && t < n {
       count = count.with(t + 1, count[t + 1] + 1);
     }
   }
@@ -2786,13 +2786,13 @@ function readers_of(f: ssa.SFunc): Readers {
     for ii in 0..b.insts.len() {
       let ins = b.insts[ii];
       let base = ssasem.update_base(ins);
-      if (base >= 0 && base < n) {
+      if base >= 0 && base < n {
         block = block.with(fill[base], bi);
         at = at.with(fill[base], ii);
         fill = fill.with(base, fill[base] + 1);
       }
       for a in ins.args {
-        if (a >= 0 && a < n) {
+        if a >= 0 && a < n {
           block = block.with(fill[a], bi);
           at = at.with(fill[a], ii);
           fill = fill.with(a, fill[a] + 1);
@@ -2800,7 +2800,7 @@ function readers_of(f: ssa.SFunc): Readers {
       }
     }
     let t = ssa.term_operand(b.term);
-    if (t >= 0 && t < n) {
+    if t >= 0 && t < n {
       block = block.with(fill[t], bi);
       at = at.with(fill[t], -1);
       fill = fill.with(t, fill[t] + 1);
@@ -2813,7 +2813,7 @@ function readers_of(f: ssa.SFunc): Readers {
 // result holds what it takes and keeps no box of its own.
 function carries_apart(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  if (ins.args.len() == 1 && (k == ssa.COPY || reads_apart(k))) {
+  if ins.args.len() == 1 && (k == ssa.COPY || reads_apart(k)) {
     return true;
   }
   return k == ssa.PHI || k == ssasem.record_new() || k == ssasem.tuple_new() || k == ssasem.variant_new();
@@ -2822,34 +2822,34 @@ function carries_apart(ins: ssa.SInst): bool {
 // True when a value of type `ty` can hold a record of type `t`, at most
 // `depth` levels down.
 function may_hold(f: ssasem.Func, ty: typeinfo.Type, t: typeinfo.Type, depth: i32): bool {
-  if (semtypes.equal(ty, t)) {
+  if semtypes.equal(ty, t) {
     return true;
   }
-  if (depth == 0) {
+  if depth == 0 {
     return false;
   }
   if let typeinfo.TypeTuple(tup) = ty {
     for e in tup.elements {
-      if (may_hold(f, e, t, depth - 1)) {
+      if may_hold(f, e, t, depth - 1) {
         return true;
       }
     }
     return false;
   }
   let at = semrecords.find(f.records, ty);
-  if (at >= 0) {
+  if at >= 0 {
     for field in f.records.list[at].fields {
-      if (may_hold(f, field.ty, t, depth - 1)) {
+      if may_hold(f, field.ty, t, depth - 1) {
         return true;
       }
     }
     return false;
   }
   let e = semrecords.find_enum(f.enums, ty);
-  if (e >= 0) {
+  if e >= 0 {
     for v in f.enums.list[e].variants {
       for field in v.fields {
-        if (may_hold(f, field.ty, t, depth - 1)) {
+        if may_hold(f, field.ty, t, depth - 1) {
           return true;
         }
       }
@@ -2863,19 +2863,19 @@ function may_hold(f: ssasem.Func, ty: typeinfo.Type, t: typeinfo.Type, depth: i3
 function joins_of(funcs: ssasem.Func[], ix: util.NameIndex, split: bool[][], f: ssasem.Func, defs: ssa.SInst[], v: i32): Option[i32[]] {
   let out: i32[] = [];
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v) {
+    if b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v {
       return None;
     }
     for ins in b.insts {
-      if (ssasem.update_base(ins) == v && !base_fresh(defs, v, [])) {
+      if ssasem.update_base(ins) == v && !base_fresh(defs, v, []) {
         return None;
       }
-      if (!util.has_i32(ins.args, v) || reads_apart(ins.kind_tag) && ins.args.len() == 1 || split_argument(funcs, ix, split, f, ins, v)) {
+      if !util.has_i32(ins.args, v) || reads_apart(ins.kind_tag) && ins.args.len() == 1 || split_argument(funcs, ix, split, f, ins, v) {
         continue;
       }
       let k = ins.kind_tag;
       let joins = k == ssa.PHI || k == ssasem.record_new() || k == ssasem.tuple_new() || k == ssasem.variant_new();
-      if (!joins || ssasem.update_base(ins) == v) {
+      if !joins || ssasem.update_base(ins) == v {
         return None;
       }
       out = out.append(ins.result);
@@ -2892,7 +2892,7 @@ function joins_of(funcs: ssasem.Func[], ix: util.NameIndex, split: bool[][], f: 
 // (semscalarreturn.fresh_within). `seen` holds the values under test.
 function base_fresh(defs: ssa.SInst[], v: i32, seen: i32[]): bool {
   let sources = semscalarreturn.phi_sources(defs, v);
-  if (sources.len() == 0 || seen.len() > 8) {
+  if sources.len() == 0 || seen.len() > 8 {
     return false;
   }
   for s in sources {
@@ -2900,13 +2900,13 @@ function base_fresh(defs: ssa.SInst[], v: i32, seen: i32[]): bool {
     let k = d.kind_tag;
     let base = ssasem.update_base(d);
     let fresh = k == ssa.PARAM || k == ssasem.zero() || k == ssasem.variant_new() || util.has_i32(seen, d.result);
-    if (!fresh && k == ssasem.record_new()) {
+    if !fresh && k == ssasem.record_new() {
       fresh = base < 0 || base_fresh(defs, base, seen.append(d.result));
     }
-    if (!fresh && (k == ssasem.record_get() || k == ssasem.tuple_get()) && d.args.len() == 1 && d.imm >= 0) {
+    if !fresh && (k == ssasem.record_get() || k == ssasem.tuple_get()) && d.args.len() == 1 && d.imm >= 0 {
       fresh = field_fresh(defs, ssa.copy_source(defs, d.args[0]), d.imm, seen.append(d.result));
     }
-    if (!fresh) {
+    if !fresh {
       return false;
     }
   }
@@ -2921,36 +2921,36 @@ function base_fresh(defs: ssa.SInst[], v: i32, seen: i32[]): bool {
 function field_fresh(defs: ssa.SInst[], holder: ssa.SInst, j: i32, seen: i32[]): bool {
   let payload = holder.kind_tag == ssasem.variant_get() && holder.args.len() == 1;
   let from = holder.result;
-  if (payload) {
+  if payload {
     from = holder.args[0];
   }
   let sources = semscalarreturn.phi_sources(defs, from);
-  if (sources.len() == 0) {
+  if sources.len() == 0 {
     return false;
   }
   for s in sources {
     let d = ssa.copy_source(defs, s);
-    if (d.kind_tag == ssasem.call()) {
+    if d.kind_tag == ssasem.call() {
       continue;
     }
     let built = d;
-    if (payload) {
-      if (d.kind_tag != ssasem.variant_new()) {
+    if payload {
+      if d.kind_tag != ssasem.variant_new() {
         return false;
       }
-      if (d.str != holder.str) {
+      if d.str != holder.str {
         continue;
       }
-      if (d.args.len() != 1) {
+      if d.args.len() != 1 {
         return false;
       }
       built = ssa.copy_source(defs, d.args[0]);
-      if (built.kind_tag == ssasem.call()) {
+      if built.kind_tag == ssasem.call() {
         continue;
       }
     }
     let k = built.kind_tag;
-    if (k != ssasem.record_new() && k != ssasem.tuple_new() || j >= built.args.len() || !base_fresh(defs, built.args[j], seen)) {
+    if k != ssasem.record_new() && k != ssasem.tuple_new() || j >= built.args.len() || !base_fresh(defs, built.args[j], seen) {
       return false;
     }
   }
@@ -2960,14 +2960,14 @@ function field_fresh(defs: ssa.SInst[], holder: ssa.SInst, j: i32, seen: i32[]):
 // True when call `ins` hands `v` only to parameters of its callee that split.
 function split_argument(funcs: ssasem.Func[], ix: util.NameIndex, split: bool[][], f: ssasem.Func, ins: ssa.SInst, v: i32): bool {
   let at = -1;
-  if (ins.kind_tag == ssasem.call()) {
+  if ins.kind_tag == ssasem.call() {
     at = ix.find(ins.str);
   }
-  if (at < 0) {
+  if at < 0 {
     return false;
   }
   for pos in 0..ins.args.len() {
-    if (ins.args[pos] == v && !(pos < split[at].len() && split[at][pos] && semtypes.equal(funcs[at].params[pos], f.values[v]))) {
+    if ins.args[pos] == v && !(pos < split[at].len() && split[at][pos] && semtypes.equal(funcs[at].params[pos], f.values[v])) {
       return false;
     }
   }
@@ -2977,7 +2977,7 @@ function split_argument(funcs: ssasem.Func[], ix: util.NameIndex, split: bool[][
 // A result whose return carries each record of scalars as its fields. A
 // record in a tuple payload can travel as fields when the enum uses an area.
 function returns_apart(f: ssasem.Func): bool {
-  if (semrecords.find_enum(f.enums, f.result) >= 0) {
+  if semrecords.find_enum(f.enums, f.result) >= 0 {
     return semscalarreturn.area_enum(f, f.result);
   }
   return semscalarreturn.eligible(f, f.result) || semscalarreturn.area_split_type(f, f.result) || semscalarreturn.area_eligible(f, f.result);
@@ -2997,13 +2997,13 @@ struct Site { decl: ssasem.Contract, split: bool[], call: bool }
 
 function site_of(f: ssasem.Func, ins: ssa.SInst, s: Sites): Site {
   let at = split_callee(ins, s.ix, s.split);
-  if (at >= 0) {
+  if at >= 0 {
     let decl = ssasem.Contract { name: ins.str, params: s.funcs[at].params, modes: s.modes[at], result: s.funcs[at].result };
     return Site { decl: decl, split: s.split[at], call: true };
   }
-  if (ins.kind_tag == ssasem.record_new()) {
+  if ins.kind_tag == ssasem.record_new() {
     let r = laid_index(s.lay, f.values[ins.result]);
-    if (r >= 0) {
+    if r >= 0 {
       let decl = ssasem.Contract { name: "", params: field_types(s.lay.list[r].old), modes: [], result: f.values[ins.result] };
       return Site { decl: decl, split: s.lay.list[r].flat, call: false };
     }
@@ -3014,7 +3014,7 @@ function site_of(f: ssasem.Func, ins: ssa.SInst, s: Sites): Site {
 function has_sites(f: ssasem.Func, s: Sites): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (site_of(f, ins, s).split.len() > 0) {
+      if site_of(f, ins, s).split.len() > 0 {
         return true;
       }
     }
@@ -3023,7 +3023,7 @@ function has_sites(f: ssasem.Func, s: Sites): bool {
 }
 
 function split_site(f: ssasem.Func, ins: ssa.SInst, site: Site, defs: ssa.SInst[], given: semscalarreturn.Given): semscalarreturn.SplitCall {
-  if (site.call) {
+  if site.call {
     return semscalarreturn.split_args(f, ins, site.decl, site.split, defs, given);
   }
   let ops = semscalarreturn.split_operands(f, ins, site.decl, site.split, defs, given);
@@ -3031,15 +3031,15 @@ function split_site(f: ssasem.Func, ins: ssa.SInst, site: Site, defs: ssa.SInst[
 }
 
 function split_callee(ins: ssa.SInst, ix: util.NameIndex, split: bool[][]): i32 {
-  if (ins.kind_tag != ssasem.call()) {
+  if ins.kind_tag != ssasem.call() {
     return -1;
   }
   let at = ix.find(ins.str);
-  if (at < 0) {
+  if at < 0 {
     return -1;
   }
   for s in split[at] {
-    if (s) {
+    if s {
       return at;
     }
   }
@@ -3062,7 +3062,7 @@ function split_calls(f0: ssasem.Func, sites: Sites, own: bool[]): ssasem.Func {
     pending = pending.append(semscalarreturn.no_given());
   }
   let bi = 0;
-  while (bi < f.graph.blocks.len()) {
+  while bi < f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     let insts: ssa.SInst[] = [];
     for j in 0..done[bi] {
@@ -3072,12 +3072,12 @@ function split_calls(f0: ssasem.Func, sites: Sites, own: bool[]): ssasem.Func {
     for k in done[bi]..b.insts.len() {
       let ins = b.insts[k];
       let site = site_of(f, ins, sites);
-      if (site.split.len() == 0) {
+      if site.split.len() == 0 {
         insts = insts.append(ins);
         continue;
       }
       let given = semscalarreturn.no_given();
-      if (k == done[bi]) {
+      if k == done[bi] {
         given = pending[bi];
       }
       let Some(u) = branch_position(f, defs, site, ins, own, given) else {
@@ -3094,7 +3094,7 @@ function split_calls(f0: ssasem.Func, sites: Sites, own: bool[]): ssasem.Func {
       branched = true;
       break;
     }
-    if (!branched) {
+    if !branched {
       f = with_block(f, bi, ssa.SBlock { ...b, insts: insts });
     }
     bi += 1;
@@ -3105,7 +3105,7 @@ function split_calls(f0: ssasem.Func, sites: Sites, own: bool[]): ssasem.Func {
 function branch_position(f: ssasem.Func, defs: ssa.SInst[], site: Site, ins: ssa.SInst, own: bool[], given: semscalarreturn.Given): Option[i32] {
   for pos in 0..ins.args.len() {
     let open = pos < site.split.len() && site.split[pos] && !util.has_i32(given.at, pos);
-    if (open && semscalarreturn.needs_branch(f, defs, site.decl.params[pos], ins.args[pos], own)) {
+    if open && semscalarreturn.needs_branch(f, defs, site.decl.params[pos], ins.args[pos], own) {
       return Some(pos);
     }
   }
@@ -3136,7 +3136,7 @@ function branched_block(f0: ssasem.Func, bi: i32, b: ssa.SBlock, head: ssa.SInst
 function is_update_base(f: ssasem.Func, v: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ssasem.update_base(ins) == v) {
+      if ssasem.update_base(ins) == v {
         return true;
       }
     }
@@ -3153,9 +3153,9 @@ function counted_changes(f: ssasem.Func, modes: passing.Mode[], at: i32, n: i32)
   for b in f.graph.blocks {
     for ins in b.insts {
       let k = ins.kind_tag;
-      if ((k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate() || k == ssasem.arr_swap()) && ins.args.len() > 0) {
+      if (k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate() || k == ssasem.arr_swap()) && ins.args.len() > 0 {
         let d = ssa.copy_source(defs, ins.args[0]);
-        if (d.kind_tag == ssa.PARAM && d.result >= at && d.result < at + n && d.result < out.len() && !ssasem.is_scalar(f.params[d.result])) {
+        if d.kind_tag == ssa.PARAM && d.result >= at && d.result < at + n && d.result < out.len() && !ssasem.is_scalar(f.params[d.result]) {
           out = out.with(d.result, passing.Counted);
         }
       }
@@ -3167,7 +3167,7 @@ function counted_changes(f: ssasem.Func, modes: passing.Mode[], at: i32, n: i32)
 function spliced_modes(modes: passing.Mode[], at: i32, parts: typeinfo.Type[]): passing.Mode[] {
   let out: passing.Mode[] = [];
   for i in 0..modes.len() {
-    if (i == at) {
+    if i == at {
       for t in parts {
         out = out.append(semscalarreturn.part_mode(t, modes[i]));
       }
@@ -3190,7 +3190,7 @@ function no_layout(): Layout {
 }
 
 function laid_index(lay: Layout, t: typeinfo.Type): i32 {
-  if (lay.list.len() == 0) {
+  if lay.list.len() == 0 {
     return -1;
   }
   if let typeinfo.TypeStruct(_) = t {
@@ -3227,10 +3227,10 @@ pub function laid_fields(funcs: ssasem.Func[], names: string[], rewrite: bool[])
   for i in 0..funcs.len() {
     let f = funcs[i];
     let c = records.len() > 0 && rewrite[i] && touches(f, lay);
-    if (c) {
+    if c {
       f = relaid(f, lay);
     }
-    if (records.len() > 0) {
+    if records.len() > 0 {
       f = with_laid_records(f, lay);
     }
     out = out.append(f);
@@ -3245,19 +3245,19 @@ function field_candidates(funcs: ssasem.Func[], rewrite: bool[]): Layout {
   let keys: string[] = [];
   let read: i32[] = [];
   for i in 0..funcs.len() {
-    if (!rewrite[i]) {
+    if !rewrite[i] {
       continue;
     }
     let f = funcs[i];
     for at in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
       let rec = f.records.list[at];
       let key = ssasem.type_key(rec.ty);
-      if (seen.has(key)) {
+      if seen.has(key) {
         continue;
       }
       seen = util.grown(seen, key);
       let r = relay_of(f, rec, key);
-      if (laid_candidate(f, rec) && util.any_true(r.flat)) {
+      if laid_candidate(f, rec) && util.any_true(r.flat) {
         list = list.append(r);
         keys = keys.append(key);
       }
@@ -3275,12 +3275,12 @@ function union_members(funcs: ssasem.Func[]): util.NameIndex {
   for f in funcs {
     for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
       let e = f.enums.list[i];
-      if (e.layout != semrecords.MemberStructs) {
+      if e.layout != semrecords.MemberStructs {
         continue;
       }
       for v in e.variants {
         let key = ssasem.type_key(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }));
-        if (!out.has(key)) {
+        if !out.has(key) {
           out = util.grown(out, key);
         }
       }
@@ -3315,7 +3315,7 @@ function relay_of(f: ssasem.Func, rec: semrecords.Record, key: string): Relay {
 function unexposed(lay0: Layout, funcs: ssasem.Func[], ix: util.NameIndex, rewrite: bool[]): Layout {
   let lay = lay0;
   for i in 0..funcs.len() {
-    if (rewrite[i] && lay.list.len() > 0) {
+    if rewrite[i] && lay.list.len() > 0 {
       lay = unexposed_in(lay, funcs[i], ix, rewrite);
     }
   }
@@ -3327,12 +3327,12 @@ function unexposed_in(lay0: Layout, f: ssasem.Func, ix: util.NameIndex, rewrite:
   let seen = util.name_index([]);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (!exposes(ins, ix, rewrite)) {
+      if !exposes(ins, ix, rewrite) {
         continue;
       }
       for t in operand_types(f, ins) {
         let key = ssasem.type_key(t);
-        if (!seen.has(key)) {
+        if !seen.has(key) {
           seen = util.grown(seen, key);
           lay = without_records(lay, reached_records(f, t));
         }
@@ -3343,7 +3343,7 @@ function unexposed_in(lay0: Layout, f: ssasem.Func, ix: util.NameIndex, rewrite:
 }
 
 function exposes(ins: ssa.SInst, ix: util.NameIndex, rewrite: bool[]): bool {
-  if (ins.kind_tag == ssasem.call()) {
+  if ins.kind_tag == ssasem.call() {
     let at = ix.find(ins.str);
     return at < 0 || !rewrite[at];
   }
@@ -3361,11 +3361,11 @@ function exposes_kind(k: i32): bool {
 function operand_types(f: ssasem.Func, ins: ssa.SInst): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   for a in ins.args {
-    if (a >= 0 && a < f.values.len()) {
+    if a >= 0 && a < f.values.len() {
       out = out.append(f.values[a]);
     }
   }
-  if (ins.result >= 0 && ins.result < f.values.len()) {
+  if ins.result >= 0 && ins.result < f.values.len() {
     out = out.append(f.values[ins.result]);
   }
   return out;
@@ -3378,15 +3378,15 @@ function reached_records(f: ssasem.Func, t0: typeinfo.Type): string[] {
   let out: string[] = [];
   let seen = util.name_index([]);
   let work: typeinfo.Type[] = [t0];
-  while (work.len() > 0) {
+  while work.len() > 0 {
     let next: typeinfo.Type[] = [];
     for t in work {
       let key = ssasem.type_key(t);
-      if (seen.has(key)) {
+      if seen.has(key) {
         continue;
       }
       seen = util.grown(seen, key);
-      if (semrecords.find(f.records, t) >= 0) {
+      if semrecords.find(f.records, t) >= 0 {
         out = out.append(key);
       }
       next = util.append_all(next, held_types(f, t));
@@ -3397,10 +3397,10 @@ function reached_records(f: ssasem.Func, t0: typeinfo.Type): string[] {
 }
 
 function held_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
-  if (typeinfo.is_cell(t)) {
+  if typeinfo.is_cell(t) {
     return [typeinfo.cell_elem(t)];
   }
-  match (t) {
+  match t {
     typeinfo.TypeArray(a) => {
       return [a.elem];
     },
@@ -3412,7 +3412,7 @@ function held_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
     },
     typeinfo.TypeStruct(_) | typeinfo.TypeEnv(_) => {
       let at = semrecords.find(f.records, t);
-      if (at >= 0) {
+      if at >= 0 {
         return field_types(f.records.list[at]);
       }
     },
@@ -3427,7 +3427,7 @@ function held_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
 function variant_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0) {
+  if at < 0 {
     return out;
   }
   for v in f.enums.list[at].variants {
@@ -3442,7 +3442,7 @@ function without_records(lay: Layout, keys: string[]): Layout {
   let list = lay.list;
   for key in keys {
     let r = lay.keys.find(key);
-    if (r >= 0) {
+    if r >= 0 {
       list = list.with(r, Relay { ...list[r], flat: __alloc_bool(list[r].flat.len()) });
     }
   }
@@ -3457,22 +3457,22 @@ function no_field(): FieldRef {
 
 // The field of a laid-out record that `ins` reads, if it reads one.
 function read_field(f: ssasem.Func, lay: Layout, ins: ssa.SInst): FieldRef {
-  if (ins.kind_tag != ssasem.record_get() || ins.args.len() != 1) {
+  if ins.kind_tag != ssasem.record_get() || ins.args.len() != 1 {
     return no_field();
   }
   let r = laid_index(lay, f.values[ins.args[0]]);
-  if (r < 0 || ins.imm < 0 || ins.imm >= lay.list[r].flat.len()) {
+  if r < 0 || ins.imm < 0 || ins.imm >= lay.list[r].flat.len() {
     return no_field();
   }
   return FieldRef { r: r, i: ins.imm };
 }
 
 function flat_read(f: ssasem.Func, lay: Layout, defs: ssa.SInst[], v: i32): FieldRef {
-  if (v < 0 || v >= defs.len()) {
+  if v < 0 || v >= defs.len() {
     return no_field();
   }
   let fl = read_field(f, lay, defs[v]);
-  if (fl.r >= 0 && lay.list[fl.r].flat[fl.i]) {
+  if fl.r >= 0 && lay.list[fl.r].flat[fl.i] {
     return fl;
   }
   return no_field();
@@ -3483,10 +3483,10 @@ function flat_read(f: ssasem.Func, lay: Layout, defs: ssa.SInst[], v: i32): Fiel
 function fields_kept_apart(lay0: Layout, funcs: ssasem.Func[], rewrite: bool[]): Layout {
   let lay = lay0;
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     for i in 0..funcs.len() {
-      if (rewrite[i] && touches(funcs[i], lay)) {
+      if rewrite[i] && touches(funcs[i], lay) {
         let next = apart_in(lay, funcs[i]);
         changed = changed || next.changed;
         lay = next.lay;
@@ -3506,14 +3506,14 @@ function apart_in(lay0: Layout, f: ssasem.Func): Narrowed {
     for ins in b.insts {
       for pos in 0..ins.args.len() {
         let fl = flat_read(f, lay, defs, ins.args[pos]);
-        if (fl.r >= 0 && !field_read_apart(f, lay, ins, pos, fl)) {
+        if fl.r >= 0 && !field_read_apart(f, lay, ins, pos, fl) {
           lay = without_field(lay, fl);
           changed = true;
         }
       }
     }
     let fl = flat_read(f, lay, defs, ssa.term_operand(b.term));
-    if (fl.r >= 0) {
+    if fl.r >= 0 {
       lay = without_field(lay, fl);
       changed = true;
     }
@@ -3522,14 +3522,14 @@ function apart_in(lay0: Layout, f: ssasem.Func): Narrowed {
 }
 
 function field_read_apart(f: ssasem.Func, lay: Layout, ins: ssa.SInst, pos: i32, fl: FieldRef): bool {
-  if (reads_apart(ins.kind_tag) && ins.args.len() == 1) {
+  if reads_apart(ins.kind_tag) && ins.args.len() == 1 {
     return true;
   }
-  if (ins.kind_tag != ssasem.record_new()) {
+  if ins.kind_tag != ssasem.record_new() {
     return false;
   }
   let r = laid_index(lay, f.values[ins.result]);
-  if (r < 0 || pos >= lay.list[r].flat.len() || !lay.list[r].flat[pos]) {
+  if r < 0 || pos >= lay.list[r].flat.len() || !lay.list[r].flat[pos] {
     return false;
   }
   return semtypes.equal(lay.list[r].old.fields[pos].ty, lay.list[fl.r].old.fields[fl.i].ty);
@@ -3546,7 +3546,7 @@ function settled(lay: Layout): Layout {
   let list: Relay[] = [];
   let keys: string[] = [];
   for r in lay.list {
-    if (util.any_true(r.flat)) {
+    if util.any_true(r.flat) {
       list = list.append(laid_relay(r));
       keys = keys.append(r.key);
     }
@@ -3560,7 +3560,7 @@ function laid_relay(r: Relay): Relay {
   for i in 0..r.old.fields.len() {
     at = at.append(fields.len());
     let fl = r.old.fields[i];
-    if (!r.flat[i]) {
+    if !r.flat[i] {
       fields = fields.append(fl);
       continue;
     }
@@ -3575,7 +3575,7 @@ function touches(f: ssasem.Func, lay: Layout): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       let built = ins.kind_tag == ssasem.record_new() && laid_index(lay, f.values[ins.result]) >= 0;
-      if (built || read_field(f, lay, ins).r >= 0) {
+      if built || read_field(f, lay, ins).r >= 0 {
         return true;
       }
     }
@@ -3586,7 +3586,7 @@ function touches(f: ssasem.Func, lay: Layout): bool {
 function relaid(f0: ssasem.Func, lay: Layout): ssasem.Func {
   let f = f0;
   let sites = Sites { funcs: [], modes: [], ix: util.name_index([]), split: [], lay: lay };
-  if (has_sites(f, sites)) {
+  if has_sites(f, sites) {
     f = split_calls(f, sites, flat_reads(f, lay));
   }
   return read_laid(f, lay);
@@ -3597,7 +3597,7 @@ function flat_reads(f: ssasem.Func, lay: Layout): bool[] {
   for b in f.graph.blocks {
     for ins in b.insts {
       let fl = read_field(f, lay, ins);
-      if (fl.r >= 0 && lay.list[fl.r].flat[fl.i]) {
+      if fl.r >= 0 && lay.list[fl.r].flat[fl.i] {
         out = out.with(ins.result, true);
       }
     }
@@ -3614,7 +3614,7 @@ function read_laid(f0: ssasem.Func, lay: Layout): ssasem.Func {
   for b in f0.graph.blocks {
     for ins in b.insts {
       let fl = read_field(f0, lay, ins);
-      if (fl.r >= 0 && lay.list[fl.r].flat[fl.i]) {
+      if fl.r >= 0 && lay.list[fl.r].flat[fl.i] {
         rd = part_values(rd, ins.result, lay.list[fl.r].parts[fl.i], lay.list[fl.r].payloads[fl.i]);
       }
     }
@@ -3644,12 +3644,12 @@ function part_values(rd: Reads, v: i32, types: typeinfo.Type[], payload: typeinf
 
 function laid_reads(f: ssasem.Func, lay: Layout, rd: Reads, ins: ssa.SInst): ssa.SInst[] {
   let fl = read_field(f, lay, ins);
-  if (fl.r >= 0) {
+  if fl.r >= 0 {
     return field_reads(lay.list[fl.r], fl.i, rd, ins);
   }
-  if (ins.args.len() == 1 && reads_apart(ins.kind_tag)) {
+  if ins.args.len() == 1 && reads_apart(ins.kind_tag) {
     let a = ins.args[0];
-    if (a >= 0 && a < rd.slot.len() && rd.slot[a] > 0) {
+    if a >= 0 && a < rd.slot.len() && rd.slot[a] > 0 {
       return [semscalarreturn.read_of_parts(ins, ins.result, rd.parts[rd.slot[a] - 1], rd.payloads[rd.slot[a] - 1])];
     }
   }
@@ -3657,7 +3657,7 @@ function laid_reads(f: ssasem.Func, lay: Layout, rd: Reads, ins: ssa.SInst): ssa
 }
 
 function field_reads(r: Relay, i: i32, rd: Reads, ins: ssa.SInst): ssa.SInst[] {
-  if (!r.flat[i]) {
+  if !r.flat[i] {
     return [ssa.SInst { ...ins, imm: r.at[i] }];
   }
   let ids = rd.parts[rd.slot[ins.result] - 1];
@@ -3674,14 +3674,14 @@ function with_laid_records(f: ssasem.Func, lay: Layout): ssasem.Func {
   let changed = false;
   for rec in f.records.list {
     let r = laid_index(lay, rec.ty);
-    if (r >= 0) {
+    if r >= 0 {
       list = list.append(lay.list[r].laid);
       changed = true;
     } else {
       list = list.append(rec);
     }
   }
-  if (!changed) {
+  if !changed {
     return f;
   }
   return ssasem.Func { ...f, records: semrecords.records_of(list), schema_checked: false };

@@ -19,7 +19,7 @@ import "std/audio/pcm";
 import "std/audio/wire";
 
 function encoding(code: u64): Result[(linear.Kind, i32, i32), pcm.AudioError] {
-  return match (code) {
+  return match code {
     1u64 => Ok((linear.MuLaw, 16, 8)),
     2u64 => Ok((linear.Signed, 8, 8)),
     3u64 => Ok((linear.Signed, 16, 16)),
@@ -35,15 +35,15 @@ function encoding(code: u64): Result[(linear.Kind, i32, i32), pcm.AudioError] {
 function extent(input: [u8], file_bytes: i32): Result[(i32, i32), pcm.AudioError] {
   let offset = wire.be(input, 4, 4);
   let declared = wire.be(input, 8, 4);
-  if (offset < 24u64) {
+  if offset < 24u64 {
     return Err(pcm.Header);
   }
-  if (offset > file_bytes as u64) {
+  if offset > file_bytes as u64 {
     return Err(pcm.Truncated);
   }
   let bytes = file_bytes - offset as i32;
-  if (declared != 4294967295u64 && declared != bytes as u64) {
-    return Err(if (declared > bytes as u64) { pcm.Truncated } else { pcm.Header });
+  if declared != 4294967295u64 && declared != bytes as u64 {
+    return Err(if declared > bytes as u64 { pcm.Truncated } else { pcm.Header });
   }
   return Ok((offset as i32, bytes));
 }
@@ -53,20 +53,20 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[linear.Index, pcm.
 }
 
 pub function inspect_header(input: [u8], file_bytes: i32, limits: pcm.Limits): Result[linear.Index, pcm.AudioError] {
-  if (file_bytes < 0 || file_bytes > limits.max_input_bytes || limits.max_samples < 0) {
+  if file_bytes < 0 || file_bytes > limits.max_input_bytes || limits.max_samples < 0 {
     return Err(pcm.Limit);
   }
-  if (input.len() < 24 || file_bytes < 24) {
+  if input.len() < 24 || file_bytes < 24 {
     return Err(pcm.Truncated);
   }
-  if (!wire.tag(input, 0, ".snd")) {
+  if !wire.tag(input, 0, ".snd") {
     return Err(pcm.Header);
   }
   let (offset, bytes) = extent(input, file_bytes)?;
   let (kind, bits, storage) = encoding(wire.be(input, 12, 4))?;
   let rate = wire.be(input, 16, 4);
   let channels = wire.be(input, 20, 4);
-  if (rate > 16777215u64 || channels > 8u64) {
+  if rate > 16777215u64 || channels > 8u64 {
     return Err(pcm.Header);
   }
   let format = linear.Format { sample_rate: rate as i32, channels: channels as i32, bits: bits, storage_bits: storage, little_endian: false, kind: kind };

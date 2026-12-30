@@ -93,7 +93,7 @@ function phone(dirs: page.Dirs, sys: page.System, memory: i64): sim.Sim[page.Pag
 
 // Waits while the file `hold` has text, until the page asks for a stop.
 function wait_at(hold: string, out: worker.Outbox): () {
-  while (read_file_bytes(hold).unwrap_or([]).len() > 0 && !out.cancelled()) {
+  while read_file_bytes(hold).unwrap_or([]).len() > 0 && !out.cancelled() {
     clock.sleep_millis(1i64);
   }
 }
@@ -136,7 +136,7 @@ function new_dir(name: string): string {
 // The simulator after the page is at `phase`, or after 20 seconds.
 function until(own s: sim.Sim[page.Page, page.Msg], phase: i32): sim.Sim[page.Page, page.Msg] {
   let steps = 0;
-  while (s.shell.app.phase != phase && steps < 2000) {
+  while s.shell.app.phase != phase && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -148,7 +148,7 @@ function until(own s: sim.Sim[page.Page, page.Msg], phase: i32): sim.Sim[page.Pa
 // `label`.
 function down_to(own s: sim.Sim[page.Page, page.Msg], label: string): sim.Sim[page.Page, page.Msg] {
   let steps = 0;
-  while (!sim.shows(s, label) && steps < 12) {
+  while !sim.shows(s, label) && steps < 12 {
     s = sim.after(sim.drag(s, 540, 1700, 540, 1100, 400i64), 600i64);
     steps += 1;
   }
@@ -163,7 +163,7 @@ function settings(own s: sim.Sim[page.Page, page.Msg], label: string): sim.Sim[p
 // The page after the answer to a question that the page asks itself.
 function until_asked(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
   let steps = 0;
-  while ((s.shell.app.eager || s.shell.app.phase != page.READY || s.shell.app.answer == "") && steps < 2000) {
+  while (s.shell.app.eager || s.shell.app.phase != page.READY || s.shell.app.answer == "") && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -197,7 +197,7 @@ function test_examples(): test.TestOutcome {
   let s = ready();
   let shown = 0;
   for q in page.EXAMPLES {
-    if (sim.shows(s, q)) {
+    if sim.shows(s, q) {
       shown += 1;
     }
   }
@@ -260,14 +260,14 @@ function test_a_wrong_file(): test.TestOutcome {
   let shared = new_dir("shared");
   for f in library.fixture().files {
     let bytes = read_file_bytes(fixture_dir() + "/" + f.name).unwrap_or([]);
-    if (f.name == library.WEIGHTS) {
+    if f.name == library.WEIGHTS {
       bytes = bytes.with(bytes.len() - 1, bytes[bytes.len() - 1] ^ 1 as u8);
     }
     let wrote = write_file_bytes(shared + "/" + f.name, bytes);
   }
   let s = started(page.Dirs { model: new_dir("private"), shared: shared, talks: "" });
   let steps = 0;
-  while ((s.shell.app.phase != page.NO_MODEL || s.shell.app.note == page.NOTE_NO_MODEL) && steps < 2000) {
+  while (s.shell.app.phase != page.NO_MODEL || s.shell.app.note == page.NOTE_NO_MODEL) && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -283,10 +283,10 @@ function test_a_wrong_file(): test.TestOutcome {
 function downloads(shared: string, looks: Cell[i32]): page.Fetch {
   return page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
-      if (!address.starts_with("https://huggingface.co/Qwen/") && !address.starts_with("https://huggingface.co/unsloth/Qwen3-")) {
+      if !address.starts_with("https://huggingface.co/Qwen/") && !address.starts_with("https://huggingface.co/unsloth/Qwen3-") {
         return -1i64;
       }
-      let file = if (name == library.BLOCKS) { library.WEIGHTS } else { name };
+      let file = if name == library.BLOCKS { library.WEIGHTS } else { name };
       let wrote = write_file_bytes(shared + "/" + file, read_file_bytes(fixture_dir() + "/" + file).unwrap_or([]));
       let noted = write_file(shared + "/.wifi", wifi.to_string());
       let asked = write_file(shared + "/.asked", read_file(shared + "/.asked").unwrap_or("") + address + "\n");
@@ -299,7 +299,7 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
     },
     state: (id: i64): (i32, i64) => {
       looks.set(looks.get() + 1);
-      return (if (looks.get() > 4) { page.FETCH_DONE } else { page.FETCH_RUNNING }, 1000000i64);
+      return (if looks.get() > 4 { page.FETCH_DONE } else { page.FETCH_RUNNING }, 1000000i64);
     },
   };
 }
@@ -480,7 +480,7 @@ function test_files(): test.TestOutcome {
     ...base,
     folders: page.Folders {
       pick: (): bool => true,
-      list: (address: string): Option[folder.File[]] => Some(texts.map(((id, name, text): (string, string, string)): folder.File => folder.File { id: id, name: name, mime: "text/plain", size: text.len() as i64, changed: if (id == "3") { changed.get() } else { 1i64 } })),
+      list: (address: string): Option[folder.File[]] => Some(texts.map(((id, name, text): (string, string, string)): folder.File => folder.File { id: id, name: name, mime: "text/plain", size: text.len() as i64, changed: if id == "3" { changed.get() } else { 1i64 } })),
       open: (address: string, id: string): Option[i32] => {
         opened.set(opened.get() + id);
         return open_text(texts[id.parse[i32]().unwrap_or(1) - 1].2);
@@ -517,7 +517,7 @@ function test_files(): test.TestOutcome {
 function read_all(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
   let steps = 0;
   s = sim.after(s, 30i64);
-  while ((s.shell.app.filing != 0 || s.shell.app.todo.len() > 0 || s.shell.app.reader.is_some()) && steps < 2000) {
+  while (s.shell.app.filing != 0 || s.shell.app.todo.len() > 0 || s.shell.app.reader.is_some()) && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -532,7 +532,7 @@ function test_stronger(): test.TestOutcome {
   pretend(private, library.small());
   pretend(private, library.large());
   let _ = library.select(private, "Qwen3-0.6B");
-  let sys = page.System { ...searches(""), model: (dir: string): own session.Session => session.scripted([session.Line { has: "France", text: if (dir.contains("1.7B")) { "<think>\n</think>\n\nThe city of Paris." } else { "<think>\n</think>\n\nParis." } }]) };
+  let sys = page.System { ...searches(""), model: (dir: string): own session.Session => session.scripted([session.Line { has: "France", text: if dir.contains("1.7B") { "<think>\n</think>\n\nThe city of Paris." } else { "<think>\n</think>\n\nParis." } }]) };
   let s = until(started_on(page.Dirs { model: private, shared: "", talks: new_dir("stronger") }, sys), page.READY);
   let label = page.STRONGER_LABEL + "Qwen3-1.7B";
   s = until(ask(s, "France?"), page.READY);
@@ -559,7 +559,7 @@ function test_automatic(): test.TestOutcome {
   s = settings(s, page.AUTOMATIC_START);
   s = sim.back(sim.back(sim.tap(s, page.AUTOMATIC_START)));
   for q in ["Is it?", "I have two. Is it more?", "new", "I have two. Is it more?", "Is it?", "new", "Is it?"] {
-    if (q == "new") {
+    if q == "new" {
       s = sim.send(s, page.New(false));
       continue;
     }
@@ -597,7 +597,7 @@ function test_download_a_second_model(): test.TestOutcome {
   let kept = s.shell.app.coming + " " + s.shell.app.fetching.len().to_string();
   looks.set(100);
   let steps = 0;
-  while (s.shell.app.coming != "" && steps < 2000) {
+  while s.shell.app.coming != "" && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 600i64);
     steps += 1;
@@ -718,7 +718,7 @@ function test_a_long_conversation(): test.TestOutcome {
 function at(s: sim.Sim[page.Page, page.Msg], t: string): i32 {
   let all = sim.texts(s);
   for i in 0..all.len() {
-    if (all[i] == t) {
+    if all[i] == t {
       return i;
     }
   }
@@ -884,7 +884,7 @@ function test_thoughts_and_the_fast_mode(): test.TestOutcome {
   for group in [folded, open, fast, back] {
     let line = "";
     for flag in group {
-      line += if (flag) { "y" } else { "n" };
+      line += if flag { "y" } else { "n" };
     }
     flags = flags.append(line);
   }
@@ -1020,11 +1020,11 @@ function searches(hold: string): page.System {
     model: (dir: string): own session.Session => session.scripted(lines),
     form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64).remembering(tools.memory_of(who)),
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => {
-      while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
+      while read_file_bytes(hold).unwrap_or([]).len() > 0 {
         clock.sleep_millis(1i64);
       }
-      if (u.name == tools.READ) {
-        return tools.page_read(u.text, if (u.text.contains("gone")) { None } else { Some("Ferns are old.") });
+      if u.name == tools.READ {
+        return tools.page_read(u.text, if u.text.contains("gone") { None } else { Some("Ferns are old.") });
       }
       return tools.Outcome { text: "1. Storm (w.example)\nSnow today: " + u.text, sources: [tools.Source { title: "Storm", link: "https://w.example/storm" }] };
     }),
@@ -1278,7 +1278,7 @@ function test_calendar(): test.TestOutcome {
     ...searches(""),
     events: (from: i64, to: i64): agenda.Reply => {
       calls.set(calls.get() + 1);
-      if (calls.get() == 1) {
+      if calls.get() == 1 {
         return agenda.Asked;
       }
       asked.set(((begin - from) / 3600000i64).to_string() + " " + ((to - begin) / 3600000i64).to_string());
@@ -1325,7 +1325,7 @@ function test_day(): test.TestOutcome {
   let waits = s.shell.app.prompt;
   s = sim.send(s, page.Draft(""));
   let steps = 0;
-  while (s.shell.app.day != 0 && steps < 2000) {
+  while s.shell.app.day != 0 && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -1352,7 +1352,7 @@ function test_day(): test.TestOutcome {
 // The page after the model wrote the next questions, or stopped.
 function settled(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
   let steps = 0;
-  while ((s.shell.app.hinting || s.shell.app.hint_due) && steps < 2000) {
+  while (s.shell.app.hinting || s.shell.app.hint_due) && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -1390,7 +1390,7 @@ function test_nexts(): test.TestOutcome {
 // The page after the model read the start of the next prompt.
 function read_ahead(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
   let steps = 0;
-  while ((s.shell.app.priming || s.shell.app.hinting || s.shell.app.hint_due) && steps < 2000) {
+  while (s.shell.app.priming || s.shell.app.hinting || s.shell.app.hint_due) && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -1578,7 +1578,7 @@ function test_a_long_file(): test.TestOutcome {
     for k in 0..100 {
       words = words.append("filler" + ((i * 7 + k) % 13).to_string());
     }
-    lines = lines.append(if (i == 20) { "The warranty of the pump ends after 18 months. " + words.join(" ") } else { words.join(" ") });
+    lines = lines.append(if i == 20 { "The warranty of the pump ends after 18 months. " + words.join(" ") } else { words.join(" ") });
   }
   let text = lines.join("\n");
   let s = sim.send(ready_in(talks, searches("")), page.Filed("manual.txt", text));
@@ -1654,14 +1654,14 @@ function stopped_notes(late: bool): string {
 // `sys` with a `working` that writes each call to `calls` as a digit: 1
 // for the start of the work and 2 for its end.
 function recorded(sys: page.System, calls: Cell[i32]): page.System {
-  return page.System { ...sys, working: (on: bool): () => calls.set(calls.get() * 10 + (if (on) { 1 } else { 2 })) };
+  return page.System { ...sys, working: (on: bool): () => calls.set(calls.get() * 10 + (if on { 1 } else { 2 })) };
 }
 
 // True when the digits of `calls` are pairs of a start and an end.
 function paired(calls: i32): bool {
   let n = calls;
-  while (n > 0) {
-    if (n % 100 != 12) {
+  while n > 0 {
+    if n % 100 != 12 {
       return false;
     }
     n /= 100;
@@ -1687,7 +1687,7 @@ function test_summary(): test.TestOutcome {
   // The page is ready for a moment between the summary and the answer.
   s = ask(s, "And then?");
   let steps = 0;
-  while (!(s.shell.app.phase == page.READY && s.shell.app.prompt == "And then?") && steps < 2000) {
+  while !(s.shell.app.phase == page.READY && s.shell.app.prompt == "And then?") && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -1767,7 +1767,7 @@ function test_a_conversation_by_voice(): test.TestOutcome {
   let sys = page.System {
     ...searches(""),
     hears: true,
-    listen: (): i32 => if (logged(log, "listen")) { page.LISTEN_STARTED } else { page.LISTEN_FAILED },
+    listen: (): i32 => if logged(log, "listen") { page.LISTEN_STARTED } else { page.LISTEN_FAILED },
     deafen: (): bool => logged(log, "deafen"),
     say: (text: string): bool => logged(log, "say " + text),
     hush: (): bool => logged(log, "hush"),
@@ -1886,7 +1886,7 @@ function test_speech_model(): test.TestOutcome {
   let tiny = read_file_bytes("../dictate/parakeet/testdata/tiny.gguf").unwrap_or([]);
   let f = page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
-      let put = write_file_bytes(shared + "/" + name, if (name.ends_with(engine.TOKENIZER)) { SPEECH_WORDS.bytes() } else { tiny });
+      let put = write_file_bytes(shared + "/" + name, if name.ends_with(engine.TOKENIZER) { SPEECH_WORDS.bytes() } else { tiny });
       return 7i64;
     },
     state: (id: i64): (i32, i64) => (page.FETCH_DONE, 10i64),
@@ -1900,7 +1900,7 @@ function test_speech_model(): test.TestOutcome {
     read: (): Option[i32[]] => {
       let from = at.get();
       at.set(from + 1600);
-      return Some(if (from >= speech.len()) { sound(100, 0.0) } else { speech.slice(from, (from + 1600).min(speech.len())) });
+      return Some(if from >= speech.len() { sound(100, 0.0) } else { speech.slice(from, (from + 1600).min(speech.len())) });
     },
     close: (): () => closes.set(closes.get() + 1),
   };
@@ -1912,7 +1912,7 @@ function test_speech_model(): test.TestOutcome {
   let before = sim.shows(s, page.SPEAK_LABEL).to_string();
   s = sim.send(s, page.Speech(ears.Download(true)));
   for _ in 0..500 {
-    if (sim.shows(s, page.SPEAK_LABEL)) {
+    if sim.shows(s, page.SPEAK_LABEL) {
       break;
     }
     s = sim.after(s, 30i64);
@@ -1922,7 +1922,7 @@ function test_speech_model(): test.TestOutcome {
   s = sim.after(sim.tap(s, page.SPEAK_LABEL), 30i64);
   let listens = s.shell.app.note;
   for _ in 0..500 {
-    if (s.shell.app.ear == page.EAR_QUIET) {
+    if s.shell.app.ear == page.EAR_QUIET {
       break;
     }
     s = sim.after(s, 60i64);
@@ -2004,7 +2004,7 @@ function test_an_entry_ends_a_conversation_by_voice(): test.TestOutcome {
     s = sim.send(s, page.New(speak));
     let p = s.shell.app;
     got = got.append([on.to_string(), p.hands.to_string(), p.fast.to_string(), (p.ear == page.EAR_LISTENING).to_string()].join("|"));
-    s = stepped(sim.send(s, if (speak) { page.Heard("Why?") } else { page.Deaf }), 2);
+    s = stepped(sim.send(s, if speak { page.Heard("Why?") } else { page.Deaf }), 2);
     got = got.append([s.shell.app.draft, (s.shell.app.ear == page.EAR_QUIET).to_string()].join("|"));
     s = sim.event(s, android.Destroy);
   }

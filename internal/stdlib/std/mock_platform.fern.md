@@ -206,7 +206,7 @@ impl platform.Platform for MockPlatform {
   function (self: MockPlatform) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
     let summary = req.method + " " + req.url;
     self.record("http", summary);
-    match (self.answers.get(summary)) {
+    match self.answers.get(summary) {
       Some(outcome) => {
         return outcome;
       },
@@ -222,13 +222,13 @@ impl platform.Platform for MockPlatform {
 
   function (self: MockPlatform) stat(path: string): Result[FileStat, IoError] {
     self.record("stat", path);
-    match (self.files.get(path)) {
+    match self.files.get(path) {
       Some(f) => {
         return Ok(__file_stat(false, f.content.len() as i64, f.mtime));
       },
       None => {}
     }
-    if (self.dirs.contains(path)) {
+    if self.dirs.contains(path) {
       return Ok(__file_stat(true, 0 as i64, time.Timestamp { sec: 0, nsec: 0 }));
     }
     return Err(NotFound(path));
@@ -279,7 +279,7 @@ pub function (m: MockPlatform) reset(): () {
 }
 
 pub function (m: MockPlatform) has_call(name: string): bool {
-  match (m.find_call(name)) {
+  match m.find_call(name) {
     Some(c) => {
       return true;
     },
@@ -291,7 +291,7 @@ pub function (m: MockPlatform) has_call(name: string): bool {
 
 pub function (m: MockPlatform) find_call(name: string): Option[MockCall] {
   for c in m.sink.get() {
-    if (c.name == name) {
+    if c.name == name {
       return Some(c);
     }
   }
@@ -304,9 +304,9 @@ pub function (m: MockPlatform) find_call(name: string): Option[MockCall] {
 ```fern
 <<7 pub function (m: MockPlatform) materialize(resp: HttpResponse): HttpResponse>>=
 pub function (m: MockPlatform) materialize(resp: HttpResponse): HttpResponse {
-  match (resp.body) {
+  match resp.body {
     BodyFile(path) => {
-      match (m.files.get(path)) {
+      match m.files.get(path) {
         Some(f) => {
           return HttpResponse { ...resp, body: BodyBytes(f.content.bytes()) };
         },
@@ -331,7 +331,7 @@ pub function (m: MockPlatform) materialize(resp: HttpResponse): HttpResponse {
 <<8 function __materialized(m: MockPlatform, resp: HttpResponse, path: string, ranges: i64[], seams: u8[][]): H...>>=
 function __materialized(m: MockPlatform, resp: HttpResponse, path: string, ranges: i64[], seams: u8[][]): HttpResponse {
   let content = "";
-  match (m.files.get(path)) {
+  match m.files.get(path) {
     Some(f) => {
       content = f.content;
     },
@@ -339,7 +339,7 @@ function __materialized(m: MockPlatform, resp: HttpResponse, path: string, range
       return http.not_found();
     }
   }
-  match (http.file_ranges_bytes(ranges, seams, (offset: i64, len: i64): Option[u8[]] => __canned_range(content, offset, len))) {
+  match http.file_ranges_bytes(ranges, seams, (offset: i64, len: i64): Option[u8[]] => __canned_range(content, offset, len)) {
     Some(bs) => {
       return HttpResponse { ...resp, body: BodyBytes(bs) };
     },
@@ -350,7 +350,7 @@ function __materialized(m: MockPlatform, resp: HttpResponse, path: string, range
 }
 
 function __canned_range(content: string, offset: i64, len: i64): Option[u8[]] {
-  if (offset + len > content.len() as i64) {
+  if offset + len > content.len() as i64 {
     return None;
   }
   return Some((slice_unchecked(content, offset as i32, (offset + len) as i32) + "").bytes());

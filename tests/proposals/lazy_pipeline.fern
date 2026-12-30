@@ -25,27 +25,27 @@ function run(src: Src, stages: Stage[], n: i32): Run {
   let out: i32[] = [];
   let s = src;
   let applied = 0;
-  while (out.len() < n) {
+  while out.len() < n {
     let p: (i32, Src) = pull(s);
     s = p.1;
     let v = p.0;
     let keep = true;
     for k in 0..stages.len() {
-      if (keep) {
-        match (stages[k]) {
+      if keep {
+        match stages[k] {
           Map(f) => {
             v = f(v);
             applied += 1;
           },
           Filter(g) => {
-            if (!g(v)) {
+            if !g(v) {
               keep = false;
             }
           }
         }
       }
     }
-    if (keep) {
+    if keep {
       out = out.append(v);
     }
   }
@@ -63,12 +63,12 @@ function eager(src: Src, stages: Stage[], n: i32, prefix: i32): i32[] {
   for k in 0..stages.len() {
     let next: i32[] = [];
     for i in 0..vals.len() {
-      match (stages[k]) {
+      match stages[k] {
         Map(f) => {
           next = next.append(f(vals[i]));
         },
         Filter(g) => {
-          if (g(vals[i])) {
+          if g(vals[i]) {
             next = next.append(vals[i]);
           }
         }
@@ -78,7 +78,7 @@ function eager(src: Src, stages: Stage[], n: i32, prefix: i32): i32[] {
   }
   let out: i32[] = [];
   for i in 0..vals.len() {
-    if (out.len() < n) {
+    if out.len() < n {
       out = out.append(vals[i]);
     }
   }
@@ -88,7 +88,7 @@ function eager(src: Src, stages: Stage[], n: i32, prefix: i32): i32[] {
 function show(xs: i32[]): string {
   let s = "[";
   for i in 0..xs.len() {
-    if (i > 0) {
+    if i > 0 {
       s += ", ";
     }
     s += xs[i].to_string();
@@ -97,11 +97,11 @@ function show(xs: i32[]): string {
 }
 
 function same(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -112,10 +112,10 @@ function test_the_source_is_pulled_exactly_as_far_as_needed(): test.TestOutcome 
   let st: Stage[] = [Stage.Filter((x: i32) => x % 2 == 0)];
   let r = run(naturals(), st, 5);
   let want: i32[] = [0, 2, 4, 6, 8];
-  if (!same(r.out, want)) {
+  if !same(r.out, want) {
     return test.fail("took " + show(r.out) + ", wanted " + show(want));
   }
-  if (r.src.pulls != 9) {
+  if r.src.pulls != 9 {
     return test.fail("pulled " + r.src.pulls.to_string()
       + " elements to take 5 evens; 9 are needed and 9 suffice");
   }
@@ -125,13 +125,13 @@ function test_the_source_is_pulled_exactly_as_far_as_needed(): test.TestOutcome 
 function test_take_zero_pulls_nothing(): test.TestOutcome {
   let st: Stage[] = [Stage.Map((x: i32) => x * 2), Stage.Filter((x: i32) => x > 100)];
   let r = run(naturals(), st, 0);
-  if (r.out.len() != 0) {
+  if r.out.len() != 0 {
     return test.fail("take 0 returned " + show(r.out));
   }
-  if (r.src.pulls != 0) {
+  if r.src.pulls != 0 {
     return test.fail("take 0 pulled " + r.src.pulls.to_string() + " elements");
   }
-  if (r.applied != 0) {
+  if r.applied != 0 {
     return test.fail("take 0 applied " + r.applied.to_string() + " maps");
   }
   return test.pass();
@@ -141,10 +141,10 @@ function test_a_stage_after_a_rejecting_filter_never_runs(): test.TestOutcome {
   let st: Stage[] = [Stage.Filter((x: i32) => x % 2 == 0), Stage.Map((x: i32) => x * 2)];
   let r = run(naturals(), st, 3);
   let want: i32[] = [0, 4, 8];
-  if (!same(r.out, want)) {
+  if !same(r.out, want) {
     return test.fail("took " + show(r.out) + ", wanted " + show(want));
   }
-  if (r.applied != 3) {
+  if r.applied != 3 {
     return test.fail("applied the map " + r.applied.to_string()
       + " times for 3 results — it is running on elements the filter"
       + " already rejected");
@@ -168,7 +168,7 @@ function test_the_lazy_pipeline_agrees_with_an_eager_one(): test.TestOutcome {
   for i in 0..pipes.len() {
     let lazy = run(naturals(), pipes[i], 6).out;
     let eag = eager(naturals(), pipes[i], 6, 200);
-    if (!same(lazy, eag)) {
+    if !same(lazy, eag) {
       return test.fail(names[i] + ": lazy gave " + show(lazy)
         + ", eager gave " + show(eag));
     }
@@ -185,11 +185,11 @@ function test_the_source_resumes_where_it_stopped(): test.TestOutcome {
     joined = joined.append(second.out[i]);
   }
   let whole = run(naturals(), st, 10);
-  if (!same(joined, whole.out)) {
+  if !same(joined, whole.out) {
     return test.fail("5 then 5 gave " + show(joined) + ", 10 at once gave "
       + show(whole.out));
   }
-  if (second.src.pulls != whole.src.pulls) {
+  if second.src.pulls != whole.src.pulls {
     return test.fail("resuming cost " + second.src.pulls.to_string()
       + " total pulls, taking 10 at once cost "
       + whole.src.pulls.to_string());
@@ -202,15 +202,15 @@ function test_fusing_two_maps_changes_the_cost_and_not_the_answer(): test.TestOu
   let one: Stage[] = [Stage.Map((x: i32) => (x + 1) * 2)];
   let a = run(naturals(), two, 6);
   let b = run(naturals(), one, 6);
-  if (!same(a.out, b.out)) {
+  if !same(a.out, b.out) {
     return test.fail("map;map gave " + show(a.out) + ", the fused map gave "
       + show(b.out));
   }
-  if (a.src.pulls != b.src.pulls) {
+  if a.src.pulls != b.src.pulls {
     return test.fail("fusing changed the pull count: "
       + a.src.pulls.to_string() + " vs " + b.src.pulls.to_string());
   }
-  if (a.applied != 12 || b.applied != 6) {
+  if a.applied != 12 || b.applied != 6 {
     return test.fail("expected 12 map applications unfused and 6 fused, got "
       + a.applied.to_string() + " and " + b.applied.to_string());
   }
@@ -222,12 +222,12 @@ function test_stage_order_is_observable(): test.TestOutcome {
   let mf: Stage[] = [Stage.Map((x: i32) => x * 2), Stage.Filter((x: i32) => x % 2 == 1)];
   let a = run(naturals(), fm, 4);
   let want: i32[] = [2, 6, 10, 14];
-  if (!same(a.out, want)) {
+  if !same(a.out, want) {
     return test.fail("filter then map gave " + show(a.out) + ", wanted "
       + show(want));
   }
   let b = eager(naturals(), mf, 4, 200);
-  if (b.len() != 0) {
+  if b.len() != 0 {
     return test.fail("map then filter gave " + show(b)
       + ", but doubling first leaves nothing odd to keep");
   }
@@ -238,16 +238,16 @@ function test_a_different_infinite_source_is_the_same_machinery(): test.TestOutc
   let none: Stage[] = [];
   let r = run(fibonacci(), none, 10);
   let want: i32[] = [0, 1, 1, 2, 3, 5, 8, 13, 21, 34];
-  if (!same(r.out, want)) {
+  if !same(r.out, want) {
     return test.fail("fibonacci gave " + show(r.out) + ", wanted " + show(want));
   }
-  if (r.src.pulls != 10) {
+  if r.src.pulls != 10 {
     return test.fail("10 elements cost " + r.src.pulls.to_string() + " pulls");
   }
   let even: Stage[] = [Stage.Filter((x: i32) => x % 2 == 0)];
   let e = run(fibonacci(), even, 5);
   let wante: i32[] = [0, 2, 8, 34, 144];
-  if (!same(e.out, wante)) {
+  if !same(e.out, wante) {
     return test.fail("even fibonacci gave " + show(e.out) + ", wanted "
       + show(wante));
   }

@@ -14,7 +14,7 @@ const CLASSIC: i32[] = [0xFA, 0x00, 0x40, 0xEA, 0x10, 0xC0, 0x18, 0xF8];
 // A machine of the kind `kind`. The programs of the first and of the third
 // console copy a byte 1 of their ROM to C010 and to 10 for ever.
 function machine(kind: i32): console.Console {
-  let rom = match (kind) {
+  let rom = match kind {
     console.CLASSIC => testrom.cartridge(0, 0, 2, CLASSIC),
     console.ADVANCE => testrom.advance("EAFFFFFE"),
     console.NES => testrom.nes(0, 0, 1, "ADF0FF 8510 4C00E0", "40"),
@@ -23,7 +23,7 @@ function machine(kind: i32): console.Console {
   let Ok(m) = console.load(rom, 48000) else {
     exit(1);
   };
-  if (kind == console.ADVANCE) {
+  if kind == console.ADVANCE {
     for pair in [[0x02000000, 5], [0x02000003, 0x80], [0x02000010, 0x20], [0x02000013, 2]] {
       console.poke(m, pair[0], pair[1], 0);
     }

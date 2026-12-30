@@ -7,7 +7,7 @@ struct UF { parent: i32[] }
 function uf_new(n: i32): UF {
   let p: i32[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     p = p.append(i);
     i += 1;
   }
@@ -16,7 +16,7 @@ function uf_new(n: i32): UF {
 
 function uf_root(u: UF, x: i32): i32 {
   let r = x;
-  while (u.parent[r] != r) {
+  while u.parent[r] != r {
     r = u.parent[r];
   }
   return r;
@@ -26,7 +26,7 @@ function uf_find(u: UF, x: i32): (i32, UF) {
   let r = uf_root(u, x);
   let p = u.parent;
   let cur = x;
-  while (p[cur] != r) {
+  while p[cur] != r {
     let next = p[cur];
     p = p.with(cur, r);
     cur = next;
@@ -37,7 +37,7 @@ function uf_find(u: UF, x: i32): (i32, UF) {
 function uf_union(u: UF, a: i32, b: i32): UF {
   let (ra, u1) = uf_find(u, a);
   let (rb, u2) = uf_find(u1, b);
-  if (ra == rb) {
+  if ra == rb {
     return u2;
   }
   return UF { parent: u2.parent.with(ra, rb) };
@@ -52,7 +52,7 @@ struct Grid { n: i32, open: bool[], uf: UF }
 function grid_new(n: i32): Grid {
   let o: bool[] = [];
   let i = 0;
-  while (i < n * n) {
+  while i < n * n {
     o = o.append(false);
     i += 1;
   }
@@ -68,7 +68,7 @@ function is_open(g: Grid, r: i32, c: i32): bool {
 }
 
 function grid_open(g: Grid, r: i32, c: i32): Grid {
-  if (is_open(g, r, c)) {
+  if is_open(g, r, c) {
     return g;
   }
   let n = g.n;
@@ -76,22 +76,22 @@ function grid_open(g: Grid, r: i32, c: i32): Grid {
   let o = g.open.with(i, true);
   let u = g.uf;
 
-  if (r == 0) {
+  if r == 0 {
     u = uf_union(u, i, n * n);
   }
-  if (r == n - 1) {
+  if r == n - 1 {
     u = uf_union(u, i, n * n + 1);
   }
-  if (r > 0 && o[idx(n, r - 1, c)]) {
+  if r > 0 && o[idx(n, r - 1, c)] {
     u = uf_union(u, i, idx(n, r - 1, c));
   }
-  if (r < n - 1 && o[idx(n, r + 1, c)]) {
+  if r < n - 1 && o[idx(n, r + 1, c)] {
     u = uf_union(u, i, idx(n, r + 1, c));
   }
-  if (c > 0 && o[idx(n, r, c - 1)]) {
+  if c > 0 && o[idx(n, r, c - 1)] {
     u = uf_union(u, i, idx(n, r, c - 1));
   }
-  if (c < n - 1 && o[idx(n, r, c + 1)]) {
+  if c < n - 1 && o[idx(n, r, c + 1)] {
     u = uf_union(u, i, idx(n, r, c + 1));
   }
 
@@ -105,8 +105,8 @@ function percolates(g: Grid): bool {
 function open_count(g: Grid): i32 {
   let c = 0;
   let i = 0;
-  while (i < g.open.len()) {
-    if (g.open[i]) {
+  while i < g.open.len() {
+    if g.open[i] {
       c += 1;
     }
     i += 1;
@@ -124,7 +124,7 @@ function xs_next(s: i64): i64 {
 
 function xs_below(s: i64, m: i32): i32 {
   let v = s;
-  if (v < 0) {
+  if v < 0 {
     v = 0 - v;
   }
   return (v % (m as i64)) as i32;
@@ -134,7 +134,7 @@ function sites_to_percolate(n: i32, seed: i64): i32 {
   let g = grid_new(n);
   let s = seed;
   let guard = 0;
-  while (!percolates(g) && guard < n * n * 40) {
+  while !percolates(g) && guard < n * n * 40 {
     s = xs_next(s);
     let r = xs_below(s, n);
     s = xs_next(s);
@@ -147,24 +147,24 @@ function sites_to_percolate(n: i32, seed: i64): i32 {
 
 function test_empty_and_full_grids(): test.TestOutcome {
   let empty = grid_new(5);
-  if (percolates(empty)) {
+  if percolates(empty) {
     return test.fail("an empty grid percolated");
   }
 
   let full = grid_new(5);
   let r = 0;
-  while (r < 5) {
+  while r < 5 {
     let c = 0;
-    while (c < 5) {
+    while c < 5 {
       full = grid_open(full, r, c);
       c += 1;
     }
     r += 1;
   }
-  if (!percolates(full)) {
+  if !percolates(full) {
     return test.fail("a full grid did not percolate");
   }
-  if (open_count(full) != 25) {
+  if open_count(full) != 25 {
     return test.fail("wanted 25 open, got " + open_count(full).to_string());
   }
   return test.pass();
@@ -173,23 +173,23 @@ function test_empty_and_full_grids(): test.TestOutcome {
 function test_a_single_channel_is_enough_and_necessary(): test.TestOutcome {
   let g = grid_new(5);
   let r = 0;
-  while (r < 5) {
+  while r < 5 {
     g = grid_open(g, r, 2);
     r += 1;
   }
-  if (!percolates(g)) {
+  if !percolates(g) {
     return test.fail("an open column did not percolate");
   }
 
   let b = grid_new(5);
   let k = 0;
-  while (k < 5) {
-    if (k != 2) {
+  while k < 5 {
+    if k != 2 {
       b = grid_open(b, k, 2);
     }
     k += 1;
   }
-  if (percolates(b)) {
+  if percolates(b) {
     return test.fail("a broken column percolated");
   }
   return test.pass();
@@ -200,21 +200,21 @@ function test_percolation_is_monotone(): test.TestOutcome {
   let s: i64 = 12345;
   let seen = false;
   let step = 0;
-  while (step < 200) {
+  while step < 200 {
     s = xs_next(s);
     let r = xs_below(s, 6);
     s = xs_next(s);
     let c = xs_below(s, 6);
     g = grid_open(g, r, c);
-    if (percolates(g)) {
+    if percolates(g) {
       seen = true;
-    } else if (seen) {
+    } else if seen {
       return test.fail("grid stopped percolating at step "
         + step.to_string());
     }
     step += 1;
   }
-  if (!seen) {
+  if !seen {
     return test.fail("200 random opens on a 6x6 never percolated");
   }
   return test.pass();
@@ -222,28 +222,28 @@ function test_percolation_is_monotone(): test.TestOutcome {
 
 function test_union_find_contracts(): test.TestOutcome {
   let u = uf_new(10);
-  if (!uf_connected(u, 3, 3)) {
+  if !uf_connected(u, 3, 3) {
     return test.fail("not reflexive");
   }
-  if (uf_connected(u, 3, 4)) {
+  if uf_connected(u, 3, 4) {
     return test.fail("connected before union");
   }
 
   u = uf_union(u, 1, 2);
   u = uf_union(u, 2, 3);
-  if (!uf_connected(u, 1, 3)) {
+  if !uf_connected(u, 1, 3) {
     return test.fail("not transitive");
   }
-  if (!uf_connected(u, 3, 1)) {
+  if !uf_connected(u, 3, 1) {
     return test.fail("not symmetric");
   }
-  if (uf_connected(u, 1, 9)) {
+  if uf_connected(u, 1, 9) {
     return test.fail("connected unrelated nodes");
   }
 
   let before = uf_root(u, 1);
   u = uf_union(u, 1, 3);
-  if (uf_root(u, 1) != before) {
+  if uf_root(u, 1) != before {
     return test.fail("re-union of connected nodes moved the root");
   }
   return test.pass();
@@ -254,12 +254,12 @@ function test_threshold_is_near_the_known_value(): test.TestOutcome {
   let seeds: i64[] = [1, 7, 99, 12345, 424242];
   let total = 0;
   let i = 0;
-  while (i < seeds.len()) {
+  while i < seeds.len() {
     total += sites_to_percolate(n, seeds[i]);
     i += 1;
   }
   let pct = total * 100 / (seeds.len() * n * n);
-  if (pct < 45 || pct > 75) {
+  if pct < 45 || pct > 75 {
     return test.fail("threshold estimate " + pct.to_string()
       + "% is outside the plausible band around 59%");
   }
@@ -273,7 +273,7 @@ function main(): i32 {
   let seeds: i64[] = [1, 7, 99, 12345, 424242];
   let total = 0;
   let i = 0;
-  while (i < seeds.len()) {
+  while i < seeds.len() {
     let k = sites_to_percolate(n, seeds[i]);
     total += k;
     eprint("  seed " + seeds[i].to_string() + ": percolated after "

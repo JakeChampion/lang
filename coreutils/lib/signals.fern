@@ -5,60 +5,60 @@ import "std/u8";
 import "std/signal";
 
 pub function names(): string[] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "EMT", "FPE", "KILL", "BUS", "SEGV", "SYS", "PIPE", "ALRM", "TERM", "URG", "STOP", "TSTP", "CONT", "CHLD", "TTIN", "TTOU", "IO", "XCPU", "XFSZ", "VTALRM", "PROF", "WINCH", "INFO", "USR1", "USR2"];
   }
   return ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "BUS", "FPE", "KILL", "USR1", "SEGV", "USR2", "PIPE", "ALRM", "TERM", "STKFLT", "CHLD", "CONT", "STOP", "TSTP", "TTIN", "TTOU", "URG", "XCPU", "XFSZ", "VTALRM", "PROF", "WINCH", "POLL", "PWR", "SYS"];
 }
 
 pub function rt_min(): i32 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return 0;
   }
   return 34;
 }
 
 pub function rt_max(): i32 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return 0;
   }
   return 64;
 }
 
 pub function highest(): i32 {
-  if (rt_max() != 0) {
+  if rt_max() != 0 {
     return rt_max();
   }
   return names().len();
 }
 
 pub function name(n: i32): string {
-  if (n == 0) {
+  if n == 0 {
     return "EXIT";
   }
   let ns = names();
-  if (n >= 1 && n <= ns.len()) {
+  if n >= 1 && n <= ns.len() {
     return ns[n - 1];
   }
   let lo = rt_min();
   let hi = rt_max();
-  if (lo == 0 || n < lo || n > hi) {
+  if lo == 0 || n < lo || n > hi {
     return "";
   }
-  if (n == lo) {
+  if n == lo {
     return "RTMIN";
   }
-  if (n == hi) {
+  if n == hi {
     return "RTMAX";
   }
-  if (n - lo <= hi - n) {
+  if n - lo <= hi - n {
     return "RTMIN+" + (n - lo).to_string();
   }
   return "RTMAX-" + (hi - n).to_string();
 }
 
 function descriptions(): string[] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return ["Hangup", "Interrupt", "Quit", "Illegal instruction", "Trace/BPT trap", "Abort trap", "EMT trap", "Floating point exception", "Killed", "Bus error", "Segmentation fault", "Bad system call", "Broken pipe", "Alarm clock", "Terminated", "Urgent I/O condition", "Suspended (signal)", "Suspended", "Continued", "Child exited", "Stopped (tty input)", "Stopped (tty output)", "I/O possible", "Cputime limit exceeded", "Filesize limit exceeded", "Virtual timer expired", "Profiling timer expired", "Window size changes", "Information request", "User defined signal 1", "User defined signal 2"];
   }
   return ["Hangup", "Interrupt", "Quit", "Illegal instruction", "Trace/breakpoint trap", "Aborted", "Bus error", "Floating point exception", "Killed", "User defined signal 1", "Segmentation fault", "User defined signal 2", "Broken pipe", "Alarm clock", "Terminated", "Stack fault", "Child exited", "Continued", "Stopped (signal)", "Stopped", "Stopped (tty input)", "Stopped (tty output)", "Urgent I/O condition", "CPU time limit exceeded", "File size limit exceeded", "Virtual timer expired", "Profiling timer expired", "Window changed", "I/O possible", "Power failure", "Bad system call"];
@@ -66,46 +66,46 @@ function descriptions(): string[] {
 
 pub function description(n: i32): string {
   let dar = target_os() == "darwin";
-  if (n == 0) {
-    if (dar) {
+  if n == 0 {
+    if dar {
       return "Unknown signal: 0";
     }
     return "Unknown signal 0";
   }
   let ds = descriptions();
-  if (n >= 1 && n <= ds.len()) {
-    if (dar) {
+  if n >= 1 && n <= ds.len() {
+    if dar {
       return ds[n - 1] + ": " + n.to_string();
     }
     return ds[n - 1];
   }
   let lo = rt_min();
-  if (lo == 0 || n < lo || n > rt_max()) {
+  if lo == 0 || n < lo || n > rt_max() {
     return "";
   }
   return "Real-time signal " + (n - lo).to_string();
 }
 
 function alternates(): string[] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return ["IOT"];
   }
   return ["IOT", "IO", "CLD"];
 }
 
 function alternate_values(): i32[] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return [6];
   }
   return [6, 29, 17];
 }
 
 pub function number(s: string): i32 {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return 0;
   }
   let bare = upper(s);
-  if (bare.starts_with("SIG")) {
+  if bare.starts_with("SIG") {
     bare = slice_unchecked(bare, 3, bare.len()) + "";
   }
   return table_number(bare);
@@ -114,8 +114,8 @@ pub function number(s: string): i32 {
 function table_number(bare: string): i32 {
   let ns = names();
   let i = 0;
-  while (i < ns.len()) {
-    if (ns[i] == bare) {
+  while i < ns.len() {
+    if ns[i] == bare {
       return i + 1;
     }
     i += 1;
@@ -123,8 +123,8 @@ function table_number(bare: string): i32 {
   let alt = alternates();
   let av = alternate_values();
   let j = 0;
-  while (j < alt.len()) {
-    if (alt[j] == bare) {
+  while j < alt.len() {
+    if alt[j] == bare {
       return av[j];
     }
     j += 1;
@@ -133,21 +133,21 @@ function table_number(bare: string): i32 {
 }
 
 function parse_u31(s: string): i32 {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return -1;
   }
   let v = 0;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c < 48 || c > 57) {
+    if c < 48 || c > 57 {
       return -1;
     }
     let d = c - 48;
-    if (v > 214748364) {
+    if v > 214748364 {
       return -1;
     }
-    if (v == 214748364 && d > 7) {
+    if v == 214748364 && d > 7 {
       return -1;
     }
     v = v * 10 + d;
@@ -157,49 +157,49 @@ function parse_u31(s: string): i32 {
 }
 
 function str2signum(bare: string): i32 {
-  if (bare.len() == 0) {
+  if bare.len() == 0 {
     return -1;
   }
   let c0 = bare[0] as i32;
-  if (c0 >= 48 && c0 <= 57) {
+  if c0 >= 48 && c0 <= 57 {
     let v = parse_u31(bare);
-    if (v < 0 || v > highest()) {
+    if v < 0 || v > highest() {
       return -1;
     }
     return v;
   }
-  if (bare == "EXIT") {
+  if bare == "EXIT" {
     return 0;
   }
   let t = table_number(bare);
-  if (t != 0) {
+  if t != 0 {
     return t;
   }
   return -1;
 }
 
 pub function operand2sig(operand: string): i32 {
-  if (operand.len() == 0) {
+  if operand.len() == 0 {
     return -1;
   }
   let c0 = operand[0] as i32;
-  if (c0 >= 48 && c0 <= 57) {
+  if c0 >= 48 && c0 <= 57 {
     let v = parse_u31(operand);
-    if (v < 0) {
+    if v < 0 {
       return -1;
     }
     let n = v % 128;
-    if (v >= 255) {
+    if v >= 255 {
       n = v % 256;
     }
-    if (n > highest()) {
+    if n > highest() {
       return -1;
     }
     return n;
   }
   let up = upper(operand);
   let found = str2signum(up);
-  if (found < 0 && up.starts_with("SIG")) {
+  if found < 0 && up.starts_with("SIG") {
     found = str2signum(slice_unchecked(up, 3, up.len()) + "");
   }
   return found;
@@ -208,37 +208,37 @@ pub function operand2sig(operand: string): i32 {
 function realtime_number(bare: string): i32 {
   let lo = rt_min();
   let hi = rt_max();
-  if (lo == 0) {
+  if lo == 0 {
     return 0;
   }
-  if (bare == "RTMIN") {
+  if bare == "RTMIN" {
     return lo;
   }
-  if (bare == "RTMAX") {
+  if bare == "RTMAX" {
     return hi;
   }
   let base = 0;
-  if (bare.starts_with("RTMIN")) {
+  if bare.starts_with("RTMIN") {
     base = lo;
-  } else if (bare.starts_with("RTMAX")) {
+  } else if bare.starts_with("RTMAX") {
     base = hi;
   } else {
     return 0;
   }
   let i = 5;
-  while (i < bare.len() && bare[i].is_ascii_whitespace()) {
+  while i < bare.len() && bare[i].is_ascii_whitespace() {
     i += 1;
   }
   let negative = i < bare.len() && bare[i] == b'-';
-  if (negative || i < bare.len() && bare[i] == b'+') {
+  if negative || i < bare.len() && bare[i] == b'+' {
     i += 1;
   }
   let offset = parse_u31(slice_unchecked(bare, i, bare.len()) + "");
-  if (offset < 0 || offset > hi - lo) {
+  if offset < 0 || offset > hi - lo {
     return 0;
   }
-  let n = if (negative) { base - offset } else { base + offset };
-  if (n < lo || n > hi) {
+  let n = if negative { base - offset } else { base + offset };
+  if n < lo || n > hi {
     return 0;
   }
   return n;

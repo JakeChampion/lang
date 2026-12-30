@@ -21,13 +21,13 @@ function build(n: i32): ndarray.NdArray[f64] {
 }
 
 function correct(a: ndarray.NdArray[f64], n: i32, factor: f64): bool {
-  if (a.len() != n || a.shape()[0] != n || !a.is_packed()) {
+  if a.len() != n || a.shape()[0] != n || !a.is_packed() {
     return false;
   }
   let xs = a.to_flat();
   for i in 0..n {
     let expected = (i % 127 + 1) as f64 * factor;
-    if (xs[i] != expected) {
+    if xs[i] != expected {
       return false;
     }
   }
@@ -36,10 +36,10 @@ function correct(a: ndarray.NdArray[f64], n: i32, factor: f64): bool {
 
 function main(): i32 {
   let argv = args();
-  let n = if (argv.len() > 1) { argv[1].parse[i32]().unwrap_or(1000) } else { 1000 };
-  let rounds = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
+  let n = if argv.len() > 1 { argv[1].parse[i32]().unwrap_or(1000) } else { 1000 };
+  let rounds = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
   let shared = argv.len() > 3 && argv[3] == "1";
-  if (n < 1 || rounds < 1 || rounds > 1000) {
+  if n < 1 || rounds < 1 || rounds > 1000 {
     return 1;
   }
   let current = build(n);
@@ -48,12 +48,12 @@ function main(): i32 {
   let elapsed = 0i64;
   let factor = 1.0;
   for _ in 0..rounds {
-    if (shared) {
+    if shared {
       let alias = current;
       let start = clock.monotonic_nanos();
       current = scale(current);
       elapsed += clock.monotonic_nanos() - start;
-      if (!correct(alias, n, factor)) {
+      if !correct(alias, n, factor) {
         return 2;
       }
     } else {
@@ -62,13 +62,13 @@ function main(): i32 {
       elapsed += clock.monotonic_nanos() - start;
     }
     factor *= 2.0;
-    if (!correct(current, n, factor)) {
+    if !correct(current, n, factor) {
       return 3;
     }
   }
   let calls = __heap_alloc_count() - mark_calls;
   let bytes = __heap_bump_bytes() - mark_bytes;
-  let mode = if (shared) { "shared" } else { "unique" };
+  let mode = if shared { "shared" } else { "unique" };
   print("{\"n\":" + n.to_string() + ",\"rounds\":" + rounds.to_string() + ",\"mode\":\"" + mode + "\",\"alloc_calls\":" + calls.to_string() + ",\"fresh_bytes\":" + bytes.to_string() + ",\"ns_per_map\":" + (elapsed / (rounds as i64)).to_string() + "}");
   return 0;
 }

@@ -35,11 +35,11 @@ function join(parts: u8[][]): u8[] {
 
 // The Item of an entry: the file at `path`, or an ID for "".
 function entry_item(path: string): u8[] {
-  if (path.len() == 0) {
+  if path.len() == 0 {
     return message(6, []);
   }
   let kind = FILE_PROTO_XML;
-  if (path.ends_with(".png")) {
+  if path.ends_with(".png") {
     kind = FILE_PNG;
   }
   return message(5, join([protobuf.string_field(1, path), protobuf.varint_field(2, kind)]));
@@ -51,7 +51,7 @@ function entry_item(path: string): u8[] {
 pub function resource_table(app: apk.App): u8[] {
   let types: u8[] = [];
   for t in apk.res_types(app) {
-    if (t.entries.len() > 0) {
+    if t.entries.len() > 0 {
       let ty = join([message(1, protobuf.varint_field(1, t.id as i64)), protobuf.string_field(2, t.name)]);
       for k in 0..t.entries.len() {
         let r = t.entries[k];
@@ -80,13 +80,13 @@ pub function files(app: apk.App, libs: apk.Lib[]): apk.Entry[] {
   for d in apk.dex_files(app) {
     out = out.append(entry(BASE + "dex/" + d.name, d.data));
   }
-  if (apk.has_resources(app)) {
+  if apk.has_resources(app) {
     out = out.append(entry(BASE + "resources.pb", resource_table(app)));
   }
-  if (app.icon.len() > 0) {
+  if app.icon.len() > 0 {
     out = out.append(entry(BASE + apk.ICON_PATH, app.icon));
   }
-  if (app.banner.len() > 0) {
+  if app.banner.len() > 0 {
     out = out.append(entry(BASE + apk.BANNER_PATH, app.banner));
   }
   for sv in apk.iconed(app) {
@@ -116,12 +116,12 @@ function header(out: u8[], key: string, value: string): u8[] {
   line = util.append_bytes(util.append_bytes(util.append_bytes(line, key.as_bytes()), ": ".as_bytes()), value.as_bytes());
   let k = 0;
   let room = 72;
-  while (k < line.len()) {
+  while k < line.len() {
     let end = k + room;
-    if (end > line.len()) {
+    if end > line.len() {
       end = line.len();
     }
-    if (k > 0) {
+    if k > 0 {
       out = out.append(32 as u8);
     }
     for i in k..end {
@@ -186,7 +186,7 @@ pub function signature_block(key: ecdsa.PrivateKey, sf: [u8]): u8[] {
 // The bundle of `app` and `libs`, signed with the P-256 scalar `d`, or no
 // bytes when `d` is not a key.
 pub function write(app: apk.App, libs: apk.Lib[], d: [u8]): u8[] {
-  match (ecdsa.private_key(ecdsa.P256, d)) {
+  match ecdsa.private_key(ecdsa.P256, d) {
     Ok(key) => {
       let body = files(app, libs);
       let (mf, sections) = jar_manifest(body);

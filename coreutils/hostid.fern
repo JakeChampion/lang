@@ -15,9 +15,9 @@ function help_text(): string {
 }
 
 function stored_id(): Option[i64] {
-  match (read_file_bytes("/etc/hostid")) {
+  match read_file_bytes("/etc/hostid") {
     Ok(bs) => {
-      if (bs.len() < 4) {
+      if bs.len() < 4 {
         return None;
       }
       return Some(resolv.ipv4_word(bs[0] as i32, bs[1] as i32, bs[2] as i32, bs[3] as i32) as i64 & 4294967295);
@@ -29,9 +29,9 @@ function stored_id(): Option[i64] {
 }
 
 function darwin_host_id(): i64 {
-  match (system.kernel_variable([1, 11])) {
+  match system.kernel_variable([1, 11]) {
     Ok(bs) => {
-      if (bs.len() < 4) {
+      if bs.len() < 4 {
         return 0;
       }
       return (bs[0] as i64 | bs[1] as i64 << 8 | bs[2] as i64 << 16 | bs[3] as i64 << 24) & 4294967295;
@@ -48,20 +48,20 @@ function address_id(word: i32): i64 {
 }
 
 function host_id(): i64 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return darwin_host_id();
   }
-  match (stored_id()) {
+  match stored_id() {
     Some(id) => {
       return id;
     },
     None => {}
   }
   let name = system.host_name();
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return 0;
   }
-  match (resolv.resolve(name)) {
+  match resolv.resolve(name) {
     Some(word) => {
       return address_id(word);
     },
@@ -75,12 +75,12 @@ function hex8(v: i64): string {
   let digits = "0123456789abcdef";
   let out = "";
   let x = v;
-  while (x > 0) {
+  while x > 0 {
     let d = (x & 15) as i32;
     out = slice_unchecked(digits, d, d + 1) + out;
     x = x >> 4;
   }
-  while (out.len() < 8) {
+  while out.len() < 8 {
     out = "0" + out;
   }
   return out;
@@ -88,7 +88,7 @@ function hex8(v: i64): string {
 
 pub function main(): i32 {
   let operands = gnu.parse_standard_options_only(args(), "hostid", help_text(), 1);
-  if (operands.len() > 0) {
+  if operands.len() > 0 {
     gnu.die_usage("extra operand " + gnu.quote(operands[0]), 1);
   }
   gnu.write_out(hex8(host_id()) + "\n");

@@ -154,8 +154,8 @@ function drop_focus(ctx: usize, media: Media): () {
 // Holds the locks while `on`, and lets them go otherwise.
 function keep_awake(ctx: usize, media: Media, on: bool): () {
   let held = media.awake.get();
-  if (on) {
-    if (held.is_none()) {
+  if on {
+    if held.is_none() {
       media.awake.set(Some(service.stay_awake(ctx, "fern:plex")));
     }
     return;
@@ -178,7 +178,7 @@ function now_playing(ctx: usize, media: Media, title: string, artist: string, al
   android.keep_alive(ctx, playing);
   session.set_track(ctx, s, title, artist, album, length_ms, None);
   session.set_state(ctx, s, playing, at_ms);
-  if (playing && !service.start_media(ctx, SERVICE, session.token(ctx, s))) {
+  if playing && !service.start_media(ctx, SERVICE, session.token(ctx, s)) {
     log.info("plex: Android gave no foreground service");
   }
 }
@@ -197,7 +197,7 @@ const POST_NOTIFICATIONS: string = "android.permission.POST_NOTIFICATIONS";
 // Android 13 (API 33) and later show a notification of the app only with
 // this permission.
 function ask_notifications(ctx: usize): () {
-  if (android.sdk_version(ctx) >= 33 && !android.has_permission(ctx, POST_NOTIFICATIONS)) {
+  if android.sdk_version(ctx) >= 33 && !android.has_permission(ctx, POST_NOTIFICATIONS) {
     android.request_permissions(ctx, [POST_NOTIFICATIONS]);
   }
 }
@@ -227,10 +227,10 @@ function send_one(r: plex.Request): plex.Reply {
   for h in r.headers {
     req = req.with_header(h.0, h.1);
   }
-  if (r.method == "POST") {
+  if r.method == "POST" {
     req = req.with_text(r.body);
   }
-  match (fetch.send(req)) {
+  match fetch.send(req) {
     Ok(resp) => {
       return plex.Reply { status: resp.status, body: resp.body.bytes(), error: "" };
     },
@@ -265,16 +265,16 @@ function cached_all(dir: string, rs: plex.Request[]): plex.Reply[] {
   for r in rs {
     let path = dir + "/" + plex.cache_name(r.url);
     let kept: u8[] = [];
-    if (made) {
+    if made {
       if let Ok(b) = read_file_bytes(path) {
         kept = b;
       }
     }
-    if (kept.len() > 0) {
+    if kept.len() > 0 {
       out = out.append(plex.Reply { status: 200, body: kept, error: "" });
     } else {
       let reply = send_one(r);
-      if (made && reply.ok() && reply.body.len() > 0) {
+      if made && reply.ok() && reply.body.len() > 0 {
         let written = write_file_bytes(path, reply.body);
       }
       out = out.append(reply);
@@ -306,7 +306,7 @@ function decoders(ctx: usize): string[] {
   };
   let types = all;
   if let Ok(fast) = capabilities.accelerated_decoder_types(android.env(ctx), android.sdk_version(ctx), limits) {
-    if (fast.any((t: string): bool => t.starts_with("video/"))) {
+    if fast.any((t: string): bool => t.starts_with("video/")) {
       types = fast;
     }
   }
@@ -337,7 +337,7 @@ function new_gpu(): Option[Gpu] {
 // and then the app draws with the CPU.
 function attach_gpu(gpu: Cell[Option[Gpu]], window: usize): bool {
   let made = gpu.get();
-  if (made.is_none()) {
+  if made.is_none() {
     made = new_gpu();
   }
   let Some(g) = made else {
@@ -364,14 +364,14 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
   let Some(g) = gpu.get() else {
     return false;
   };
-  if (!painter.attached(g.painter)) {
+  if !painter.attached(g.painter) {
     return false;
   }
   let w = android.Window { ptr: window };
   let ww = w.width();
   let wh = w.height();
   let passes = [scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 }];
-  if (!video) {
+  if !video {
     let pt = painter.present(painter.with_size(g.painter, ww, wh), passes, draw.rgb(0, 0, 0));
     gpu.set(Some(Gpu { ...g, painter: pt, w: ww, h: wh, overlaid: false }));
     return true;
@@ -388,13 +388,13 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
     held = f.held();
   }
   let changed = time != g.shown_ns || ww != g.w || wh != g.h || nodes.len() > 0 || g.overlaid;
-  if (!changed) {
+  if !changed {
     return true;
   }
   let (vw, vh) = exoplayer.video_size(ctx, p);
   let tex = g.texture;
   let under = (c: gl.Canvas): () => {
-    if (held) {
+    if held {
       c.draw_external(tex, matrix, gl.fit(vw, vh, gl.Part { x: 0, y: 0, w: c.width, h: c.height }));
     }
   };
@@ -407,13 +407,13 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
 // into the texture, and present draws it. Otherwise the player draws on the
 // window itself, so the painter leaves the window first.
 function show_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]], window: usize): bool {
-  if (!has) {
+  if !has {
     return false;
   }
   if let Some(g) = gpu.get() {
     // The target can come from the other player, so this player gets it.
     if let Some(t) = g.target {
-      if (painter.attached(g.painter) && exoplayer.show_target(ctx, p, t)) {
+      if painter.attached(g.painter) && exoplayer.show_target(ctx, p, t) {
         gpu.set(Some(Gpu { ...g, shown_ns: -1i64 }));
         log.info("plex: video on a texture");
         return true;
@@ -421,9 +421,9 @@ function show_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option
       exoplayer.close_target(ctx, p, t);
       g = Gpu { ...g, target: None };
     }
-    if (painter.attached(g.painter) && g.texture.id != 0) {
+    if painter.attached(g.painter) && g.texture.id != 0 {
       if let Some(t) = player.target(ctx, g.texture.id) {
-        if (exoplayer.show_target(ctx, p, t)) {
+        if exoplayer.show_target(ctx, p, t) {
           gpu.set(Some(Gpu { ...g, target: Some(t), shown_ns: -1i64, matrix: [], held: false }));
           log.info("plex: video on a texture");
           return true;
@@ -443,7 +443,7 @@ function show_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option
 // the window itself goes.
 function pause_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]]): () {
   if let Some(g) = gpu.get() {
-    if (g.target.is_some()) {
+    if g.target.is_some() {
       return;
     }
   }
@@ -453,7 +453,7 @@ function pause_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Optio
 // Takes the video off the window, and gives the window back to the
 // painter.
 function hide_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option[Gpu]]): () {
-  if (!has) {
+  if !has {
     return;
   }
   exoplayer.hide(ctx, p);
@@ -462,7 +462,7 @@ function hide_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option
       exoplayer.close_target(ctx, p, t);
     }
     let pt = g.painter;
-    if (!painter.attached(pt) && g.window != 0 as usize) {
+    if !painter.attached(pt) && g.window != 0 as usize {
       pt = painter.attach(pt, g.window);
     }
     gpu.set(Some(Gpu { ...g, painter: pt, target: None }));
@@ -486,7 +486,7 @@ function browse_connect(ctx: usize, media: Media, svc: browse.Service): () {
     log.warn("plex: no media session for the browser");
     return;
   };
-  if (!browse.connect(ctx, svc, session.token(ctx, s))) {
+  if !browse.connect(ctx, svc, session.token(ctx, s)) {
     log.warn("plex: the browser did not take the session");
   }
 }
@@ -515,7 +515,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     ask_notifications: (): () => ask_notifications(ctx),
     has_voice: rec.is_some(),
     voice_result: (e: android.Event): Option[string] => {
-      match (speech.event(e)) {
+      match speech.event(e) {
         Some(speech.Words(q)) => {
           return Some(q);
         },
@@ -531,12 +531,12 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
       let Some(r) = rec else {
         return false;
       };
-      if (!speech.allowed(ctx)) {
+      if !speech.allowed(ctx) {
         speech.ask(ctx);
         return false;
       }
       let started = speech.start(ctx, r, "");
-      if (started) {
+      if started {
         log.info("plex: requested voice search");
       }
       return started;
@@ -562,7 +562,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     image_cues: (): ui.Picture[] => exoplayer.image_cues(ctx, playing(ps)).map((c: exoplayer.ImageCue): ui.Picture => ui.Picture { image: c.image, key: "", x: c.x, y: c.y, w: c.width, h: c.height }),
     video_size: (): (i32, i32) => exoplayer.video_size(ctx, playing(ps)),
     frame_rate: (window: usize, fps: f32): () => {
-      if (window != 0 as usize && !exoplayer.match_frame_rate(ctx, android.Window { ptr: window }, fps)) {
+      if window != 0 as usize && !exoplayer.match_frame_rate(ctx, android.Window { ptr: window }, fps) {
         log.info("plex: the display took no frame rate");
       }
     },
@@ -610,14 +610,14 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
 struct Players { first: exoplayer.Player, second: exoplayer.Player, flipped: Cell[bool], queued: Cell[string], chained: Cell[bool] }
 
 function playing(ps: Players): exoplayer.Player {
-  if (ps.flipped.get()) {
+  if ps.flipped.get() {
     return ps.second;
   }
   return ps.first;
 }
 
 function waiting(ps: Players): exoplayer.Player {
-  if (ps.flipped.get()) {
+  if ps.flipped.get() {
     return ps.first;
   }
   return ps.second;
@@ -634,9 +634,9 @@ function queue_next(ctx: usize, ps: Players, uri: string): bool {
 // gap after its item, or takes it away. The waiting player stops either
 // way.
 function chain(ctx: usize, ps: Players, on: bool): () {
-  if (on) {
+  if on {
     ps.chained.set(exoplayer.chain(ctx, playing(ps), ps.queued.get()));
-  } else if (ps.chained.get()) {
+  } else if ps.chained.get() {
     let off = exoplayer.chain(ctx, playing(ps), "");
     ps.chained.set(false);
   }
@@ -647,7 +647,7 @@ function chain(ctx: usize, ps: Players, on: bool): () {
 // the waiting player takes over, and the player that ended waits for the
 // item after.
 function swap(ctx: usize, ps: Players): () {
-  if (ps.chained.get()) {
+  if ps.chained.get() {
     ps.chained.set(false);
     return;
   }
@@ -659,7 +659,7 @@ function swap(ctx: usize, ps: Players): () {
 // no such row, and this changes nothing.
 function watch_next(ctx: usize, key: string, title: string, kind: i32, at: i64, length: i64, poster: string): () {
   let link = watchnext.app_link(ctx, "play", key);
-  if (watchnext.keep(ctx, watchnext.Program { id: key, title: title, kind: kind, position_ms: at, duration_ms: length, poster: poster, link: link })) {
+  if watchnext.keep(ctx, watchnext.Program { id: key, title: title, kind: kind, position_ms: at, duration_ms: length, poster: poster, link: link }) {
     log.info("plex: published Watch Next");
   }
 }
@@ -668,42 +668,42 @@ function watch_next(ctx: usize, key: string, title: string, kind: i32, at: i64, 
 // keeps the ID of the channel, so the app adds the channel one time. When
 // the person removed the channel, the app adds it again.
 function fill_channel(ctx: usize, path: string, cards: control.Card[]): () {
-  if (!watchnext.home_rows(ctx)) {
+  if !watchnext.home_rows(ctx) {
     return;
   }
   let programs = cards.map((c: control.Card): watchnext.Program => watchnext.Program { id: c.key, title: c.title, kind: program_kind(c.kind), position_ms: 0i64, duration_ms: 0i64, poster: c.poster, link: watchnext.app_link(ctx, "play", c.key) });
   let kept = control.num64(read_text(path).trim());
-  if (kept > 0i64 && watchnext.show_channel(ctx, kept, programs)) {
+  if kept > 0i64 && watchnext.show_channel(ctx, kept, programs) {
     return;
   }
   let made = watchnext.add_channel(ctx, "Fern for Plex", watchnext.app_link(ctx, "from", "channel"));
-  if (made < 0i64) {
+  if made < 0i64 {
     return;
   }
   write_text(path, made.to_string());
-  if (watchnext.show_channel(ctx, made, programs)) {
+  if watchnext.show_channel(ctx, made, programs) {
     log.info("plex: published preview channel");
   }
 }
 
 // The kind of a program of the channel for the kind of a Plex item.
 function program_kind(kind: string): i32 {
-  if (kind == "show") {
+  if kind == "show" {
     return watchnext.SERIES;
   }
-  if (kind == "season") {
+  if kind == "season" {
     return watchnext.SEASON;
   }
-  if (kind == "episode") {
+  if kind == "episode" {
     return watchnext.EPISODE;
   }
-  if (kind == "track") {
+  if kind == "track" {
     return watchnext.TRACK;
   }
-  if (kind == "album") {
+  if kind == "album" {
     return watchnext.ALBUM;
   }
-  if (kind == "artist") {
+  if kind == "artist" {
     return watchnext.ARTIST;
   }
   return watchnext.MOVIE;
@@ -712,12 +712,12 @@ function program_kind(kind: string): i32 {
 // Keeps the screen in the shape of the video: landscape for a wide one,
 // portrait for a tall one. Off, the screen follows the device again.
 function turn(ctx: usize, p: exoplayer.Player, on: bool): () {
-  if (!on) {
+  if !on {
     android.orientation(ctx, android.ORIENTATION_ANY);
     return;
   }
   let (w, h) = exoplayer.video_size(ctx, p);
-  if (h > w) {
+  if h > w {
     android.orientation(ctx, android.ORIENTATION_PORTRAIT);
     return;
   }
@@ -727,7 +727,7 @@ function turn(ctx: usize, p: exoplayer.Player, on: bool): () {
 // Gives Android the shape of the video for a picture-in-picture window.
 function pip(ctx: usize, p: exoplayer.Player, on: bool): () {
   let (w, h) = exoplayer.video_size(ctx, p);
-  if (w <= 0 || h <= 0) {
+  if w <= 0 || h <= 0 {
     android.pip_auto(ctx, on, 16, 9);
     return;
   }

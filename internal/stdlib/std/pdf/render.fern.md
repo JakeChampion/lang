@@ -34,7 +34,12 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A section and the same rectangle of the whole picture can be different in a small number of pixels. The move of the view changes the last bit of a place. Thus a place at the edge between two pixels, or between two samples of an image, can go to the other side.
 - Each `section` reads the content of the page from its start, and it has the full budget of a page.
 - `page` gives an error when a content stream of the page does not decode.
-- The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces that the module reads as one of them: `CalGray`, `CalRGB` and `ICCBased` with 1, 3 or 4 numbers. An `Indexed` space with one of those bases gives the colours of its table. The module does not change the colours for the profile of a space.
+- The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces with a profile: `CalGray`, `CalRGB` and `ICCBased`. An `Indexed` space with one of those bases gives the colours of its table.
+- A colour of a `CalGray` or a `CalRGB` space has the sRGB colour that the eye sees as the same colour. `std/icc` gives that colour from the `WhitePoint`, the `Gamma` and the `Matrix` of the space. A `CalRGB` space has a gamma of 1 when `Gamma` does not have three numbers. It has the unit matrix when `Matrix` does not have nine numbers. The module does not read the `BlackPoint`.
+- A calibrated space with no white point is the device space with the same count of numbers. That is also a space with a white point that is not above 0, and the name of the family with no dictionary.
+- An `ICCBased` space has the colours of its profile when `std/icc` reads the profile. That is a gray profile or an RGB profile with a matrix and curves. Its count of channels must be the `N` of the stream. Each other space with 1, 3 or 4 numbers is the device space with that count. Thus a CMYK profile, a profile with a table of colours, and data that is not a profile do not change a colour.
+- A profile whose colours are the colours of sRGB within 1 level does not change a colour.
+- A sample of an image in a space with a profile first becomes a level from 0 to 255. Its colour is then within 1 level of the colour of that level.
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
 - A colour of a `Lab` space has the sRGB colour that the eye sees as the same colour. The module changes the colour from the white point of the space to the white of sRGB with the Bradford method. A colour that sRGB does not have gets the nearest level for each of its red, its green and its blue.
 - A number of a `Lab` colour that is not in its range has the nearest number of the range. The range of L* is 0 to 100, and the `Range` entry gives that of a* and of b*. A pair of that entry that is not in order is -100 and 100.
@@ -116,14 +121,18 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - An image with the filter `DCTDecode` is a JPEG file. The file gives the count of its columns and of its rows, and each level of a component is a sample of 8 bits. The `Decode` array, the colour key and the colour space apply to those samples.
 - A JPEG file with four components has the four numbers of a CMYK colour. Adobe software writes a level of 255 for no ink, and the `Decode` array of such an image is `[1 0 1 0 1 0 1 0]`.
 - A JPEG file with three components gives its reds to a space with one number. A file with one component gives its level to each of the three numbers of a space. A file with a different count of components than the numbers of the space paints nothing.
+- An image with the filter `JPXDecode` is a JPEG 2000 image, which `std/jpeg2000` decodes. The file gives the count of its columns and of its rows. Each level is a sample of 8 bits, and the `Decode` array does not apply. The image needs no `BitsPerComponent` entry.
+- A JPEG 2000 image with no `ColorSpace` entry has the colour space of its file: gray, RGB or CMYK. A file with the sYCC space gives RGB levels. A file with no space is gray, RGB or CMYK for 1, 3 or 4 channels. In an `Indexed` space, the samples of the file are the entries of the table.
+- The `SMaskInData` entry of a JPEG 2000 image gives the opacity of the file to the image. A value of 1 makes the opacity the alpha of each sample. A value of 2 also says that the colours have the opacity as a factor, and the module removes the factor. A value of 0 gives an opaque image. A JPEG 2000 image with `ImageMask` paints nothing.
 - A pixel has the sample at its middle. When the unit square has two or more samples for each pixel across, each sample is first the mean of a block of samples. The count of the samples in a block is a power of two, and the same applies down. When the square then still has more samples than pixels, a pixel has the mean of the samples at four places in it. A sample with more alpha has more of each mean.
 - An image with `Interpolate` and with fewer samples than pixels, across or down, has a colour between its samples. The colour of a pixel is between the four samples about its middle, and the middle of a sample has the colour of the sample. The alpha of a stencil and of a mask is between the samples too. An image with no such entry has the nearest sample, and so has an image with a sample or more for each pixel.
-- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with the filter `JPXDecode`. A JPEG file with damage also paints nothing.
+- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read. A JPEG file with damage also paints nothing, and so does JPEG 2000 data that `std/jpeg2000` does not read.
 - Data that stops before the end of an image has samples of 0 after its end.
-- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
+- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. A JPEG 2000 image also uses the work of its decoder, in the units of `std/jpeg2000`. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
 - `Known` keeps the samples of the images that the module read: 64 images and 67108864 bytes at most, and `with_image_limit` gives a different count of bytes. The oldest images go first. A later paint of such an image does not read it again. That paint uses the budget of the first read, so a page has the same picture with the image and without it.
 - The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The read of a mesh also uses 1 for each number that the module keeps. The paint of a mesh also uses 8 for each triangle. The box of a triangle is its part of the rectangle of the mask. The paint uses 4 for each row of the box, and 1 for each pixel of the box. A patch uses 1 for each corner of its grid, and it uses the work of the triangles of the grid. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
 - A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
+- A scope also keeps the last 16 colour spaces that its content named. The read of a space uses the cost of its objects, and the cost of the stream of its profile. A space that the scope keeps uses 1 of the budget.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
@@ -176,7 +185,9 @@ function main(): i32 {
 import "core/map";
 import "std/f64";
 import "std/i32";
+import "std/icc";
 import "std/jpeg";
+import "std/jpeg2000";
 import "std/option";
 import "std/pdf";
 import "std/pdf/font";
@@ -267,7 +278,7 @@ function clip_of(box: vector.Region): Clip {
 
 // The rectangle of the clip `c` in a picture of `w` by `h` pixels.
 function region_of(c: Clip, w: i32, h: i32): vector.Region {
-  if (c.all) {
+  if c.all {
     return vector.Region { left: 0, top: 0, width: w, height: h };
   }
   return vector.Region { left: c.mask.left, top: c.mask.top, width: c.mask.width, height: c.mask.height };
@@ -276,7 +287,7 @@ function region_of(c: Clip, w: i32, h: i32): vector.Region {
 // The coverage of the clip `c` at the pixel (x, y) of its rectangle.
 @inline
 function clip_at(c: Clip, x: i32, y: i32): i32 {
-  if (c.all) {
+  if c.all {
     return 255;
   }
   return c.mask.coverage[(y - c.mask.top) * c.mask.width + x - c.mask.left] as i32;
@@ -292,7 +303,7 @@ function mixed(under: u8, over: i32, a: i32): u8 {
 // fourth byte of a pixel is the part of it that has paint.
 @inline
 function over(own out: u8[], i: i32, c: Color, a: i32): u8[] {
-  if (a == 255) {
+  if a == 255 {
     return out.with(i, c.r as u8).with(i + 1, c.g as u8).with(i + 2, c.b as u8).with(i + 3, 255u8);
   }
   let (r, g, b) = (mixed(out[i], c.r, a), mixed(out[i + 1], c.g, a), mixed(out[i + 2], c.b, a));
@@ -349,7 +360,7 @@ function painted_pixels(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Cl
   let y = p.top + row;
   for col in first..p.cols {
     let cover = m.coverage[row * m.width + col] as i32;
-    if (cover != 0) {
+    if cover != 0 {
       let x = p.left + col;
       let a = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
       out = over(out, 4 * (y * w + x), c, a);
@@ -365,9 +376,9 @@ function painted_pixels(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Cl
 // of the pixels of the row that have their colour.
 @inline
 function painted_ends(own out: u8[], to: i32, cov: [u8], from: i32, x: i32, n: i32, part: u16x8, alpha: u16x8): (u8[], i32) {
-  while (x < n && cov.len() >= 16 && to + 4 * x + 16 <= out.len()) {
+  while x < n && cov.len() >= 16 && to + 4 * x + 16 <= out.len() {
     let cover = window(cov, from + x, from + n);
-    if ((__u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8))) & 15) != 0) {
+    if (__u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8))) & 15) != 0 {
       out = over_four(out, to + 4 * x, cover, part, alpha);
     }
     x += 4;
@@ -386,21 +397,21 @@ function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Cli
     let to = 4 * ((p.top + row) * w + p.left + p.col);
     let from = row * m.width + p.col;
     let x = 0;
-    while (x + 4 <= n && from + x + 16 <= m.coverage.len()) {
+    while x + 4 <= n && from + x + 16 <= m.coverage.len() {
       let cover = __u8x16_load_view(m.coverage, from + x);
       let found = __u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8)));
-      if (found == 0 && x + 16 <= n) {
+      if found == 0 && x + 16 <= n {
         x += 16;
         continue;
       }
-      if ((found & 15) != 0) {
+      if (found & 15) != 0 {
         out = over_four(out, to + 4 * x, cover, part, weight);
       }
       x += 4;
     }
     let (o, done) = painted_ends(out, to, m.coverage, from, x, n, part, weight);
     out = o;
-    if (done < n) {
+    if done < n {
       out = painted_pixels(out, w, m, p, clip, c, alpha, row, p.col + done);
     }
   }
@@ -411,7 +422,7 @@ function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Cli
 // `m`, which is in the rectangle of `clip`. The picture has `w` pixels in
 // a row, and `alpha` is from 0 to 255.
 function painted_part(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32): u8[] {
-  if (clip.all) {
+  if clip.all {
     return painted_fours(out, w, m, p, clip, c, alpha);
   }
   for row in p.row..p.rows {
@@ -440,7 +451,7 @@ function shaped(veil: [Veil], m: vector.Mask): Veil[] {
 // The clip `c` with only the part of each pixel that is also in the mask
 // `m`. The mask is in the rectangle of `c`.
 function narrowed(c: Clip, m: vector.Mask): Clip {
-  if (c.all) {
+  if c.all {
     return Clip { all: false, mask: m };
   }
   let coverage = m.coverage;
@@ -484,6 +495,10 @@ const NO_INK: i32 = 8;
 
 const LAB: i32 = 9;
 
+// A space with a profile: a calibrated space, or a space of an ICC
+// profile whose colours are not the colours of sRGB.
+const PROFILE: i32 = 10;
+
 // What a `Lab` space keeps. `range` has the least and the largest value
 // of a* and of b*. `light` is a matrix in rows. It gives the red, the
 // green and the blue in linear light for the three parts of the white
@@ -495,19 +510,21 @@ struct Lab { range: f64[], light: f64[] }
 // space of the kind `TINT` has its tint function in `tint`. Its `base` is
 // the kind of the space of the outputs of that function. A space of the
 // kind `LAB`, and a space whose `base` is `LAB`, has one item in `lab`.
-struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[], lab: Lab[] }
+// A space of the kind `PROFILE`, and a space whose `base` is `PROFILE`,
+// has one item in `profile`.
+struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[], lab: Lab[], profile: icc.Profile[] }
 
 @inline
 function plain(kind: i32): Space {
-  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [] };
+  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [], profile: [] };
 }
 
 // The level from 0 to 255 of a number from 0 to 1.
 function level(x: f64): i32 {
-  if (!(x > 0.0)) {
+  if !(x > 0.0) {
     return 0;
   }
-  if (x >= 1.0) {
+  if x >= 1.0 {
     return 255;
   }
   return (x * 255.0 + 0.5) as i32;
@@ -521,7 +538,7 @@ function black(): Color {
 // The number `k` of `n`, or 0.
 @inline
 function part(n: f64[], k: i32): f64 {
-  return if (k < n.len()) { n[k] } else { 0.0 };
+  return if k < n.len() { n[k] } else { 0.0 };
 }
 
 // The level of one ink of a CMYK colour with the black `k`.
@@ -533,38 +550,30 @@ function ink(c: f64, k: f64): i32 {
 
 // The colour of the numbers `n` in a space of the kind `kind`.
 function device(kind: i32, n: f64[]): Color {
-  if (kind == GRAY) {
+  if kind == GRAY {
     let v = level(part(n, 0));
     return Color { r: v, g: v, b: v, none: false };
   }
-  if (kind == RGB) {
+  if kind == RGB {
     return Color { r: level(part(n, 0)), g: level(part(n, 1)), b: level(part(n, 2)), none: false };
   }
-  if (kind == CMYK) {
+  if kind == CMYK {
     let k = part(n, 3);
     return Color { r: ink(part(n, 0), k), g: ink(part(n, 1), k), b: ink(part(n, 2), k), none: false };
   }
   return Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK };
 }
 
-// The level of the sRGB colour for the linear light `x`.
-function encoded(x: f64): i32 {
-  if (!(x > 0.0031308)) {
-    return level(12.92 * x);
-  }
-  return level(1.055 * x.pow(1.0 / 2.4) - 0.055);
-}
-
 // The part of the white point for the value `t` of a `Lab` colour.
 @inline
 function uncubed(t: f64): f64 {
-  return if (t >= 6.0 / 29.0) { t * t * t } else { 108.0 / 841.0 * (t - 4.0 / 29.0) };
+  return if t >= 6.0 / 29.0 { t * t * t } else { 108.0 / 841.0 * (t - 4.0 / 29.0) };
 }
 
 // The number `x`, or the nearest number from `lo` to `hi`.
 @inline
 function held(x: f64, lo: f64, hi: f64): f64 {
-  return if (x > lo) { x.min(hi) } else { lo };
+  return if x > lo { x.min(hi) } else { lo };
 }
 
 // The linear light of one of the red, the green and the blue: the row
@@ -582,20 +591,28 @@ function lab_color(s: Lab, n: f64[]): Color {
   let y = uncubed(m);
   let z = uncubed(m - held(part(n, 2), s.range[2], s.range[3]) / 200.0);
   let t = s.light;
-  return Color { r: encoded(light_at(t, 0, x, y, z)), g: encoded(light_at(t, 3, x, y, z)), b: encoded(light_at(t, 6, x, y, z)), none: false };
+  return Color { r: icc.encoded(light_at(t, 0, x, y, z)), g: icc.encoded(light_at(t, 3, x, y, z)), b: icc.encoded(light_at(t, 6, x, y, z)), none: false };
+}
+
+// The colour of the numbers `n` in the profile `p`.
+function profile_color(p: icc.Profile, n: f64[]): Color {
+  let (r, g, b) = p.srgb(n);
+  return Color { r: r, g: g, b: b, none: false };
 }
 
 // The colour of the numbers `n` in the space that the `base` of `s` is.
-@inline
 function based(s: Space, n: f64[]): Color {
-  return if (s.base == LAB) { lab_color(s.lab[0], n) } else { device(s.base, n) };
+  if s.base == PROFILE {
+    return profile_color(s.profile[0], n);
+  }
+  return if s.base == LAB { lab_color(s.lab[0], n) } else { device(s.base, n) };
 }
 
 // The colour of the index `i` of the table of `s`.
 function indexed(s: Space, i: i32): Color {
   let size = s.base;
   let at = i.max(0) * size;
-  if (size < 1 || at + size > s.table.len()) {
+  if size < 1 || at + size > s.table.len() {
     return black();
   }
   let n: f64[] = [];
@@ -607,27 +624,30 @@ function indexed(s: Space, i: i32): Color {
 
 // The colour of the numbers `n` in the space `s`.
 function color_in(s: Space, n: f64[]): Color {
-  if (s.kind == TINT) {
+  if s.kind == TINT {
     return based(s, s.tint[0].eval(n));
   }
-  if (s.kind == LAB) {
+  if s.kind == LAB {
     return lab_color(s.lab[0], n);
   }
-  if (s.kind != INDEXED) {
+  if s.kind == PROFILE {
+    return profile_color(s.profile[0], n);
+  }
+  if s.kind != INDEXED {
     return device(s.kind, n);
   }
   let i = part(n, 0);
-  return indexed(s, if (i >= 0.0 && i < 256.0) { i as i32 } else { 0 });
+  return indexed(s, if i >= 0.0 && i < 256.0 { i as i32 } else { 0 });
 }
 
 // The colour that a space has before the content sets one. A space with
 // inks has the number 1 for each ink.
 function first_in(s: Space): Color {
-  if (s.kind == CMYK) {
+  if s.kind == CMYK {
     return black();
   }
   let n: f64[] = [];
-  if (s.kind == TINT) {
+  if s.kind == TINT {
     for k in 0..s.tint[0].inputs {
       n = n.append(1.0);
     }
@@ -637,57 +657,85 @@ function first_in(s: Space): Color {
 
 // The space of the family `name`, for a family that needs no more data.
 function family(name: string): Space {
-  if (name == "DeviceGray" || name == "G" || name == "CalGray") {
+  if name == "DeviceGray" || name == "G" || name == "CalGray" {
     return plain(GRAY);
   }
-  if (name == "DeviceRGB" || name == "RGB" || name == "CalRGB") {
+  if name == "DeviceRGB" || name == "RGB" || name == "CalRGB" {
     return plain(RGB);
   }
-  if (name == "DeviceCMYK" || name == "CMYK") {
+  if name == "DeviceCMYK" || name == "CMYK" {
     return plain(CMYK);
   }
-  return plain(if (name == "Pattern") { PATTERN } else { UNKNOWN });
+  return plain(if name == "Pattern" { PATTERN } else { UNKNOWN });
 }
 
-// The space of an `ICCBased` profile stream, from its count of numbers,
-// and the cost of the read.
+// The space of an `ICCBased` profile stream, and the cost of the read.
+// A profile that `std/icc` reads gives its own colours, unless they are
+// the colours of sRGB. Each other profile gives the device space of its
+// count of numbers.
 function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   let (count, cost) = d.get_with_cost(stream, "N");
   let n = read.real(count) as i32;
-  return (plain(if (n == GRAY || n == RGB || n == CMYK) { n } else { UNKNOWN }), cost);
+  let device = plain(if n == GRAY || n == RGB || n == CMYK { n } else { UNKNOWN });
+  let pdf.Ref(number) = stream else {
+    return (device, cost);
+  };
+  if n != GRAY && n != RGB {
+    return (device, cost);
+  }
+  let (data, more) = d.stream_with_cost(number, d.limit);
+  let Ok(got) = data else {
+    return (device, cost + more);
+  };
+  let Ok(p) = icc.parse(got.bytes) else {
+    return (device, cost + more);
+  };
+  if p.channels != n || p.is_srgb() {
+    return (device, cost + more);
+  }
+  return (Space { ...plain(PROFILE), profile: [p] }, cost + more);
 }
 
-// The Bradford matrix in rows. It gives the responses of the cones of
-// the eye for a CIE XYZ colour.
-const CONES: f64[] = [0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296];
+// The gamma of a `CalGray` space: the number `o`, or 1 for no number.
+function gamma_of(o: pdf.Object): f64 {
+  match o {
+    pdf.Null => {
+      return 1.0;
+    },
+    _ => {
+      return read.real(o);
+    }
+  }
+}
 
-// The responses of the cones for the white of sRGB, which is D65.
-const WHITE: f64[] = [0.9414285, 1.0404175, 1.0895327];
-
-// A matrix in rows. It gives the linear light of sRGB for the responses
-// of the cones.
-const LIGHT: f64[] = [2.538044, -1.2932769, -0.0402366, -0.1460037, 1.1166483, -0.0223291, -0.0422986, -0.0716073, 1.0227527];
+// The space of a `CalGray` or a `CalRGB` family with the dictionary `o`,
+// and the cost of the read. `parts` is the count of its numbers. A
+// dictionary with no white point gives the device space.
+function calibrated(d: read.Document, o: pdf.Object, parts: i32): (Space, i64) {
+  let (dict, first) = d.resolved_with_cost(o);
+  let (white, second) = numbers_of(d, read.get(dict, "WhitePoint"));
+  let (curve, third) = d.resolved_with_cost(read.get(dict, "Gamma"));
+  let (gammas, fourth) = numbers_of(d, curve);
+  let (matrix, fifth) = numbers_of(d, read.get(dict, "Matrix"));
+  let cost = first + second + third + fourth + fifth + read.entry_count(dict);
+  let found = if parts == 1 {
+    icc.calibrated(white, [gamma_of(curve)], [])
+  } else {
+    icc.calibrated(white, if gammas.len() == 3 { gammas } else { [1.0, 1.0, 1.0] }, if matrix.len() == 9 { matrix } else { [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] })
+  };
+  let Some(p) = found else {
+    return (plain(parts), cost);
+  };
+  return (Space { ...plain(PROFILE), profile: [p] }, cost);
+}
 
 // The `light` matrix of a `Lab` space with the white point `w`. The
-// Bradford method changes a colour for the white of sRGB. The result is
-// empty for a white point that has no such change.
+// result is empty for a white point that has no such matrix.
 function light_of(w: f64[]): f64[] {
-  let seen: f64[] = [];
-  for k in 0..3 {
-    let cone = CONES[3 * k] * w[0] + CONES[3 * k + 1] * w[1] + CONES[3 * k + 2] * w[2];
-    if (!(cone > 0.0) || !cone.is_finite()) {
-      return [];
-    }
-    seen = seen.append(WHITE[k] / cone);
-  }
+  let t = icc.light_of(w);
   let out: f64[] = [];
-  for at in 0..9 {
-    let (i, j) = (at / 3, at % 3);
-    let sum = 0.0;
-    for k in 0..3 {
-      sum += LIGHT[3 * i + k] * seen[k] * CONES[3 * k + j];
-    }
-    out = out.append(sum * w[j]);
+  for at in 0..t.len() {
+    out = out.append(t[at] * w[at % 3]);
   }
   return out;
 }
@@ -700,7 +748,7 @@ function lab_range(r: f64[]): f64[] {
   for k in 0..2 {
     let (lo, hi) = (part(r, 2 * k), part(r, 2 * k + 1));
     let ok = r.len() >= 2 * k + 2 && lo <= hi;
-    out = out.append(if (ok) { lo } else { -100.0 }).append(if (ok) { hi } else { 100.0 });
+    out = out.append(if ok { lo } else { -100.0 }).append(if ok { hi } else { 100.0 });
   }
   return out;
 }
@@ -713,11 +761,11 @@ function lab_space(d: read.Document, o: pdf.Object): (Space, i64) {
   let (white, second) = numbers_of(d, read.get(dict, "WhitePoint"));
   let (range, third) = numbers_of(d, read.get(dict, "Range"));
   let cost = first + second + third + read.entry_count(dict);
-  if (white.len() < 3 || !(white[1] > 0.0)) {
+  if white.len() < 3 || !(white[1] > 0.0) {
     return (plain(UNKNOWN), cost);
   }
   let light = light_of([white[0] / white[1], 1.0, white[2] / white[1]]);
-  if (light.len() == 0) {
+  if light.len() == 0 {
     return (plain(UNKNOWN), cost);
   }
   return (Space { ...plain(LAB), lab: [Lab { range: lab_range(range), light: light }] }, cost);
@@ -738,7 +786,7 @@ function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
   }
   let (stream, more) = d.stream_with_cost(number, 1024);
   if let Ok(data) = stream {
-    return (if (data.codec == "") { data.bytes } else { [] }, cost + more);
+    return (if data.codec == "" { data.bytes } else { [] }, cost + more);
   }
   return ([], cost + more);
 }
@@ -753,11 +801,11 @@ function is_device(kind: i32): bool {
 // second space and the tint function.
 function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let (ink_name, first) = d.resolved_with_cost(items[1]);
-  if (read.name_of(ink_name) == "None") {
+  if read.name_of(ink_name) == "None" {
     return (plain(NO_INK), first);
   }
   let (other, second) = space_in(d, items[2], 2);
-  if (!is_device(other.kind) && other.kind != LAB) {
+  if !is_device(other.kind) && other.kind != LAB && other.kind != PROFILE {
     return (plain(UNKNOWN), first + second);
   }
   let budget = d.limit as i64;
@@ -766,18 +814,18 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let Some(tint) = found else {
     return (plain(UNKNOWN), cost);
   };
-  if (tint.outputs < parts_of(other)) {
+  if tint.outputs < parts_of(other) {
     return (plain(UNKNOWN), cost);
   }
-  return (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab }, cost);
+  return (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab, profile: other.profile }, cost);
 }
 
 // The least and the largest number of the part `k` of a colour of `s`.
 function ends_of(s: Space, k: i32): (f64, f64) {
-  if (s.kind != LAB) {
+  if s.kind != LAB {
     return (0.0, 1.0);
   }
-  if (k == 0) {
+  if k == 0 {
     return (0.0, 100.0);
   }
   let r = s.lab[0].range;
@@ -806,22 +854,22 @@ function color_table(s: Space, table: [u8]): u8[] {
 // the read.
 function tabled(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let (base, cost) = space_in(d, items[1], 1);
-  if (parts_of(base) == 0) {
+  if parts_of(base) == 0 {
     return (plain(UNKNOWN), cost);
   }
   let (table, more) = table_of(d, items[3]);
-  if (!is_device(base.kind)) {
-    let work = if (base.kind == TINT) { 256i64 * base.tint[0].steps() } else { 0i64 };
+  if !is_device(base.kind) {
+    let work = if base.kind == TINT { 256i64 * base.tint[0].steps() } else { 0i64 };
     return (Space { ...plain(INDEXED), base: RGB, table: color_table(base, table) }, cost + more + work);
   }
   let most = 256 * base.kind;
-  return (Space { ...plain(INDEXED), base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table } }, cost + more);
+  return (Space { ...plain(INDEXED), base: base.kind, table: if table.len() > most { table.truncate(most) } else { table } }, cost + more);
 }
 
 // The space of the array `items`, whose first item is the family `name`,
 // and the cost of the read.
 function paired(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
-  if (name != "Pattern" || items.len() < 2 || depth != 0) {
+  if name != "Pattern" || items.len() < 2 || depth != 0 {
     return (family(name), 0i64);
   }
   let (under, cost) = space_in(d, items[1], 1);
@@ -829,13 +877,16 @@ function paired(d: read.Document, items: [pdf.Object], name: string, depth: i32)
 }
 
 function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
-  if (items.len() > 1 && name == "ICCBased") {
+  if items.len() > 1 && name == "ICCBased" {
     return profiled(d, items[1]);
   }
-  if (items.len() > 1 && name == "Lab") {
+  if items.len() > 1 && (name == "CalGray" || name == "CalRGB") {
+    return calibrated(d, items[1], if name == "CalGray" { GRAY } else { RGB });
+  }
+  if items.len() > 1 && name == "Lab" {
     return lab_space(d, items[1]);
   }
-  if (items.len() < 4) {
+  if items.len() < 4 {
     return paired(d, items, name, depth);
   }
   return of_four(d, items, name, depth);
@@ -844,10 +895,10 @@ function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32)
 // The space of the array `items` of four items or more, whose first item
 // is the family `name`, and the cost of the read.
 function of_four(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
-  if ((name == "Indexed" || name == "I") && depth == 0) {
+  if (name == "Indexed" || name == "I") && depth == 0 {
     return tabled(d, items);
   }
-  if ((name == "Separation" || name == "DeviceN") && depth < 2) {
+  if (name == "Separation" || name == "DeviceN") && depth < 2 {
     return inked(d, items);
   }
   return (family(name), 0i64);
@@ -865,7 +916,7 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
   let pdf.List(items) = value else {
     return (plain(UNKNOWN), cost);
   };
-  if (items.len() == 0) {
+  if items.len() == 0 {
     return (plain(UNKNOWN), cost);
   }
   let (first, more) = d.resolved_with_cost(items[0]);
@@ -877,7 +928,7 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
 // `spaces` of the resources, and the cost of the read.
 function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space, i64) {
   let known = family(name);
-  if (known.kind != UNKNOWN) {
+  if known.kind != UNKNOWN {
     return (known, 0i64);
   }
   let (s, cost) = space_in(d, read.get(spaces, name), 0);
@@ -928,24 +979,24 @@ struct Graphics {
 
 // `g` with no soft mask.
 function (g: Graphics) unveiled(): Graphics {
-  if (g.veil.len() == 0) {
+  if g.veil.len() == 0 {
     return g;
   }
   return Graphics { ...g, clip: g.veil[0].shape, veil: [] };
 }
 
 function cap_of(n: f64): vector.Cap {
-  if (n == 1.0) {
+  if n == 1.0 {
     return vector.RoundCap;
   }
-  return if (n == 2.0) { vector.SquareCap } else { vector.Butt };
+  return if n == 2.0 { vector.SquareCap } else { vector.Butt };
 }
 
 function join_of(n: f64): vector.Join {
-  if (n == 1.0) {
+  if n == 1.0 {
     return vector.RoundJoin;
   }
-  return if (n == 2.0) { vector.Bevel } else { vector.Miter };
+  return if n == 2.0 { vector.Bevel } else { vector.Miter };
 }
 
 // The numbers of the array `o`, or an empty array, and the cost of the
@@ -972,22 +1023,22 @@ function (g: Graphics) dashed(dashes: f64[], phase: f64): Graphics {
 // `g` with the key `key` of a graphics state dictionary, which has the
 // number `n`.
 function (g: Graphics) with_number(key: string, n: f64): Graphics {
-  if (key == "LW") {
+  if key == "LW" {
     return Graphics { ...g, pen: vector.Pen { ...g.pen, width: n } };
   }
-  if (key == "LC") {
+  if key == "LC" {
     return Graphics { ...g, pen: vector.Pen { ...g.pen, cap: cap_of(n) } };
   }
-  if (key == "LJ") {
+  if key == "LJ" {
     return Graphics { ...g, pen: vector.Pen { ...g.pen, join: join_of(n) } };
   }
-  if (key == "ML") {
+  if key == "ML" {
     return Graphics { ...g, pen: vector.Pen { ...g.pen, miter_limit: n } };
   }
-  if (key == "CA") {
+  if key == "CA" {
     return Graphics { ...g, stroke_alpha: level(n) };
   }
-  if (key == "ca") {
+  if key == "ca" {
     return Graphics { ...g, fill_alpha: level(n) };
   }
   return g;
@@ -1017,9 +1068,9 @@ function mode_of(d: read.Document, value: pdf.Object): (i32, i64) {
 // `g` with the key `key` of a graphics state dictionary, which has the
 // value `value`, and the cost of the read.
 function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Object): (Graphics, i64) {
-  if (key == "D") {
+  if key == "D" {
     if let pdf.List(items) = value {
-      if (items.len() == 2) {
+      if items.len() == 2 {
         let (dashes, cost) = numbers_of(d, items[0]);
         let (phase, more) = d.resolved_with_cost(items[1]);
         return (g.dashed(dashes, read.real(phase)), cost + more);
@@ -1027,7 +1078,7 @@ function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Obje
     }
     return (g, 0i64);
   }
-  if (key == "BM") {
+  if key == "BM" {
     let (mode, cost) = mode_of(d, value);
     return (Graphics { ...g, blend: mode }, cost);
   }
@@ -1046,7 +1097,7 @@ function (g: Graphics) with_state(d: read.Document, dict: pdf.Object): (Graphics
   let out = g;
   let cost = entries.len() as i64;
   for e in entries {
-    if (cost <= d.limit as i64 && STATE_KEYS.contains(e.key)) {
+    if cost <= d.limit as i64 && STATE_KEYS.contains(e.key) {
       let (value, read_cost) = d.resolved_with_cost(e.value);
       let (next, more) = out.with_entry(d, e.key, value);
       out = next;
@@ -1059,12 +1110,12 @@ function (g: Graphics) with_state(d: read.Document, dict: pdf.Object): (Graphics
 // The pen of `g` for a stroke. A pen with the width 0 gets the width of
 // one pixel.
 function (g: Graphics) nib(): vector.Pen {
-  if (g.pen.width != 0.0) {
+  if g.pen.width != 0.0 {
     return g.pen;
   }
   let m = g.matrix;
   let area = (m.a * m.d - m.b * m.c).abs();
-  return vector.Pen { ...g.pen, width: if (area > 0.0) { 1.0 / area.sqrt() } else { 0.0 } };
+  return vector.Pen { ...g.pen, width: if area > 0.0 { 1.0 / area.sqrt() } else { 0.0 } };
 }
 ```
 
@@ -1087,7 +1138,7 @@ function no_trace(): Trace {
 
 // The operand `k` of `op` as a real number, or 0.
 function operand(op: read.Operation, k: i32): f64 {
-  return if (k < op.operands.len()) { read.real(op.operands[k]) } else { 0.0 };
+  return if k < op.operands.len() { read.real(op.operands[k]) } else { 0.0 };
 }
 
 // `t` with a cubic curve to (x, y).
@@ -1100,16 +1151,16 @@ function (own t: Trace) curved(ax: f64, ay: f64, bx: f64, by: f64, x: f64, y: f6
 function (own t: Trace) lined(op: read.Operation): Trace {
   let Trace { path, x, y, sx, sy, clip } = t;
   let (px, py) = (operand(op, 0), operand(op, 1));
-  if (op.operator == "m") {
+  if op.operator == "m" {
     return Trace { path: path.move_to(px, py), x: px, y: py, sx: px, sy: py, clip: clip };
   }
-  if (op.operator == "l") {
+  if op.operator == "l" {
     return Trace { path: path.line_to(px, py), x: px, y: py, sx: sx, sy: sy, clip: clip };
   }
-  if (op.operator == "re") {
+  if op.operator == "re" {
     return Trace { path: path.rect(px, py, operand(op, 2), operand(op, 3)), x: px, y: py, sx: px, sy: py, clip: clip };
   }
-  if (op.operator == "h") {
+  if op.operator == "h" {
     return Trace { path: path.close(), x: sx, y: sy, sx: sx, sy: sy, clip: clip };
   }
   return Trace { path: path, x: x, y: y, sx: sx, sy: sy, clip: clip };
@@ -1118,14 +1169,14 @@ function (own t: Trace) lined(op: read.Operation): Trace {
 // `t` after the path operation `op`.
 function (own t: Trace) traced(op: read.Operation): Trace {
   let (a, b, c, d) = (operand(op, 0), operand(op, 1), operand(op, 2), operand(op, 3));
-  if (op.operator == "c") {
+  if op.operator == "c" {
     return t.curved(a, b, c, d, operand(op, 4), operand(op, 5));
   }
-  if (op.operator == "v") {
+  if op.operator == "v" {
     let (x, y) = (t.x, t.y);
     return t.curved(x, y, a, b, c, d);
   }
-  if (op.operator == "y") {
+  if op.operator == "y" {
     return t.curved(a, b, c, d, c, d);
   }
   return t.lined(op);
@@ -1181,21 +1232,21 @@ enum Program { Absent, Tables(truetype.Font), Type1(type1.Font), Drawn(Procedure
 // A glyph that is wider than the width of its code in `of` becomes
 // narrower, to that width.
 function (b: Borrowed) path(g: i32): vector.Path {
-  if (g < 1) {
+  if g < 1 {
     return vector.path();
   }
   let code = (g - 1) % 65536;
   let glyph = b.font.glyph(character_of(b.of, 1 + (g - 1) / 65536, code));
   let natural = b.font.advance(glyph) as f64 / (b.font.units_per_em as f64);
-  let w = if (b.of.composite) { b.of.wide(code as i64) } else { b.of.width(code) };
-  let across = if (w > 0.0 && natural > w) { w / natural } else { 1.0 };
+  let w = if b.of.composite { b.of.wide(code as i64) } else { b.of.width(code) };
+  let across = if w > 0.0 && natural > w { w / natural } else { 1.0 };
   return b.font.path(glyph).transformed(vector.Matrix { a: across, b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 });
 }
 
 // The count of the units of `p` in one em, or 0 for no program. The
 // outlines of a Type 3 font are in the units of the text.
 function (p: Program) units(): i32 {
-  match (p) {
+  match p {
     Tables(f) => {
       return f.units_per_em;
     },
@@ -1216,7 +1267,7 @@ function (p: Program) units(): i32 {
 
 // The outline of the glyph `g` of `p`, in the units of the program.
 function (p: Program) path(g: i32): vector.Path {
-  match (p) {
+  match p {
     Tables(f) => {
       return f.path(g);
     },
@@ -1224,7 +1275,7 @@ function (p: Program) path(g: i32): vector.Path {
       return f.path(g);
     },
     Drawn(f) => {
-      return if (g < f.outlines.len()) { f.outlines[g] } else { vector.path() };
+      return if g < f.outlines.len() { f.outlines[g] } else { vector.path() };
     },
     Lent(b) => {
       return b.path(g);
@@ -1273,9 +1324,9 @@ const GLYPHS: i64 = 4096i64;
 // How well `s` fits a font with the look `l`: the family first, then
 // bold, then italic.
 function (s: Substitute) fit(l: font.Look): i32 {
-  let family = if (s.look.family == l.family) { 4 } else { 0 };
-  let bold = if (s.look.bold == l.bold) { 2 } else { 0 };
-  return family + bold + (if (s.look.italic == l.italic) { 1 } else { 0 });
+  let family = if s.look.family == l.family { 4 } else { 0 };
+  let bold = if s.look.bold == l.bold { 2 } else { 0 };
+  return family + bold + (if s.look.italic == l.italic { 1 } else { 0 });
 }
 
 // The index in `all` of the substitute font for a font with the look
@@ -1285,7 +1336,7 @@ function substitute_for(all: [Substitute], l: font.Look): i32 {
   let most = -1;
   for k in 0..all.len() {
     let fit = all[k].fit(l);
-    if (fit > most) {
+    if fit > most {
       best = k;
       most = fit;
     }
@@ -1297,16 +1348,16 @@ function substitute_for(all: [Substitute], l: font.Look): i32 {
 // substitute font, or 0. The encoding of a simple font gives it, or
 // else the text of the code when that text is one character.
 function character_of(f: font.Font, n: i32, code: i32): i32 {
-  if (f.composite) {
+  if f.composite {
     let (value, before) = f.value(n, code as i64);
-    return if (before == "" && value > 0 && value != font.UNKNOWN) { value } else { 0 };
+    return if before == "" && value > 0 && value != font.UNKNOWN { value } else { 0 };
   }
   let point = f.encoded[code];
-  if (point > 0 && point != font.UNKNOWN) {
+  if point > 0 && point != font.UNKNOWN {
     return point;
   }
   let value = f.values[code];
-  return if (value > 0 && value != font.UNKNOWN) { value } else { 0 };
+  return if value > 0 && value != font.UNKNOWN { value } else { 0 };
 }
 
 // The part of its height that a point of a glyph moves across, when a
@@ -1316,12 +1367,12 @@ const SLANT: f64 = 0.2;
 // The font `f` with the glyphs of the substitute font `s`.
 function borrowed_face(f: font.Font, s: Substitute): Face {
   let codes: i32[] = [];
-  if (!f.composite) {
+  if !f.composite {
     for code in 0..256 {
-      codes = codes.append(if (s.font.glyph(character_of(f, 1, code)) > 0) { code + 1 } else { 0 });
+      codes = codes.append(if s.font.glyph(character_of(f, 1, code)) > 0 { code + 1 } else { 0 });
     }
   }
-  let slant = if (f.look.italic && !s.look.italic) { SLANT } else { 0.0 };
+  let slant = if f.look.italic && !s.look.italic { SLANT } else { 0.0 };
   return Face { font: f, program: Lent(Borrowed { font: s.font, of: f, slant: slant }), glyphs: codes, map: [] };
 }
 
@@ -1330,10 +1381,10 @@ function borrowed_face(f: font.Font, s: Substitute): Face {
 // of a simple font.
 function substituted(own f: font.Font, all: [Substitute]): (Face, i64) {
   let k = substitute_for(all, f.look);
-  if (k < 0) {
+  if k < 0 {
     return (no_program(f), 0i64);
   }
-  let cost = if (f.composite) { 0i64 } else { GLYPHS };
+  let cost = if f.composite { 0i64 } else { GLYPHS };
   return (borrowed_face(f, all[k]), cost);
 }
 
@@ -1358,9 +1409,9 @@ function program_number(descriptor: pdf.Object): (i32, bool) {
 // stream. Bytes that start as a font with tables are such a font, and
 // each other program is a CFF font program.
 function tables_of(bytes: u8[]): Program {
-  let tag = if (bytes.len() < 4) { 0 } else { bytes[0] as i32 << 24 | bytes[1] as i32 << 16 | bytes[2] as i32 << 8 | bytes[3] as i32 };
+  let tag = if bytes.len() < 4 { 0 } else { bytes[0] as i32 << 24 | bytes[1] as i32 << 16 | bytes[2] as i32 << 8 | bytes[3] as i32 };
   let with_tables = tag == 0x00010000 || tag == 0x4f54544f || tag == 0x74727565;
-  if let Some(f) = if (with_tables) { truetype.parse_program(bytes) } else { truetype.parse_cff(bytes) } {
+  if let Some(f) = if with_tables { truetype.parse_program(bytes) } else { truetype.parse_cff(bytes) } {
     return Tables(f);
   }
   return Absent;
@@ -1369,7 +1420,7 @@ function tables_of(bytes: u8[]): Program {
 // The program of the bytes of a font program. The bytes of a `FontFile`
 // stream are a Type 1 program.
 function parsed_program(bytes: u8[], plain: bool): Program {
-  if (!plain) {
+  if !plain {
     return tables_of(bytes);
   }
   if let Some(f) = type1.parse(bytes) {
@@ -1383,12 +1434,12 @@ function parsed_program(bytes: u8[], plain: bool): Program {
 function program_of(d: read.Document, descriptor: pdf.Object): (Program, i64) {
   let search = read.entry_count(descriptor);
   let (number, plain) = program_number(descriptor);
-  if (number < 0) {
+  if number < 0 {
     return (Absent, search);
   }
   let (stream, cost) = d.stream_with_cost(number, d.limit);
   if let Ok(data) = stream {
-    if (data.codec == "") {
+    if data.codec == "" {
       return (parsed_program(data.bytes, plain), search + cost);
     }
   }
@@ -1404,7 +1455,7 @@ struct Maps { unicode: bool, mac: bool, symbol: bool }
 function symbol_glyph(p: truetype.Font, code: i32): i32 {
   for start in [0xf000, 0xf100, 0xf200, 0] {
     let g = p.glyph_in(3, 0, start + code);
-    if (g != 0) {
+    if g != 0 {
       return g;
     }
   }
@@ -1413,31 +1464,31 @@ function symbol_glyph(p: truetype.Font, code: i32): i32 {
 
 // The glyph of the code `code`, whose encoding gives the value `point`.
 function named_glyph(p: truetype.Font, maps: Maps, code: i32, point: i32): i32 {
-  if (point <= 0 || point == font.UNKNOWN) {
+  if point <= 0 || point == font.UNKNOWN {
     return 0;
   }
-  if (maps.unicode) {
+  if maps.unicode {
     return p.glyph(point);
   }
-  if (maps.mac) {
+  if maps.mac {
     let mac = font.mac_code(point);
-    return if (mac == 0) { 0 } else { p.glyph_in(1, 0, mac) };
+    return if mac == 0 { 0 } else { p.glyph_in(1, 0, mac) };
   }
-  return if (maps.symbol) { symbol_glyph(p, code) } else { 0 };
+  return if maps.symbol { symbol_glyph(p, code) } else { 0 };
 }
 
 // The glyph of the code `code` of a font that uses its codes directly.
 function coded_glyph(p: truetype.Font, maps: Maps, code: i32): i32 {
-  if (maps.symbol) {
+  if maps.symbol {
     return symbol_glyph(p, code);
   }
-  if (maps.mac) {
+  if maps.mac {
     return p.glyph_in(1, 0, code);
   }
-  if (maps.unicode) {
+  if maps.unicode {
     return p.glyph(code);
   }
-  return if (code < p.glyphs) { code } else { 0 };
+  return if code < p.glyphs { code } else { 0 };
 }
 
 // The glyph of each code of the simple font `f` in its program `p`.
@@ -1446,9 +1497,9 @@ function glyphs_of(p: truetype.Font, f: font.Font, named: bool): i32[] {
   let maps = Maps { unicode: p.cmap >= 0, mac: p.has_map(1, 0), symbol: p.has_map(3, 0) };
   let out: i32[] = [];
   for code in 0..256 {
-    out = out.append(if (named) { named_glyph(p, maps, code, f.encoded[code]) } else { coded_glyph(p, maps, code) });
+    out = out.append(if named { named_glyph(p, maps, code, f.encoded[code]) } else { coded_glyph(p, maps, code) });
   }
-  return if (named) { with_post_names(out, p.glyph_names(), f) } else { out };
+  return if named { with_post_names(out, p.glyph_names(), f) } else { out };
 }
 
 // `glyphs` with a glyph for each code of the simple font `f` that has
@@ -1457,13 +1508,13 @@ function glyphs_of(p: truetype.Font, f: font.Font, named: bool): i32[] {
 // gets the glyph of that name. Each other code gets the glyph with a
 // name for its character.
 function with_post_names(own glyphs: i32[], each: [string], f: font.Font): i32[] {
-  if (each.len() == 0) {
+  if each.len() == 0 {
     return glyphs;
   }
   let named = named_of(each);
   for code in 0..256 {
-    if (glyphs[code] == 0) {
-      let g = if (f.names[code] != "") { named.glyph(f.names[code]) } else { named.points.get(f.encoded[code]).unwrap_or(0) };
+    if glyphs[code] == 0 {
+      let g = if f.names[code] != "" { named.glyph(f.names[code]) } else { named.points.get(f.encoded[code]).unwrap_or(0) };
       glyphs = glyphs.with(code, g);
     }
   }
@@ -1478,8 +1529,8 @@ struct Named { names: Map[string, i32], points: Map[i32, i32] }
 // name with a suffix, such as "A.small", is not the glyph of a code
 // point. The first glyph of a code point stays.
 function with_point(own points: Map[i32, i32], name: string, g: i32): Map[i32, i32] {
-  let point = if (name.contains(".")) { font.UNKNOWN } else { font.name_point(name) };
-  if (point == font.UNKNOWN || points.contains(point)) {
+  let point = if name.contains(".") { font.UNKNOWN } else { font.name_point(name) };
+  if point == font.UNKNOWN || points.contains(point) {
     return points;
   }
   return points.insert(point, g);
@@ -1492,7 +1543,7 @@ function named_of(each: [string]): Named {
   let points: Map[i32, i32] = Map { };
   for g in 1..each.len() {
     let name = each[g];
-    if (name != "" && !names.contains(name)) {
+    if name != "" && !names.contains(name) {
       names = names.insert(name, g);
       points = with_point(points, name, g);
     }
@@ -1530,11 +1581,11 @@ function named_glyphs(each: [string], built: [i32], f: font.Font): i32[] {
   let out: i32[] = [];
   for code in 0..256 {
     let g = 0;
-    if (f.names[code] != "") {
+    if f.names[code] != "" {
       g = named.glyph(f.names[code]);
-    } else if (f.based) {
+    } else if f.based {
       g = named.points.get(f.encoded[code]).unwrap_or(0);
-    } else if (code < built.len()) {
+    } else if code < built.len() {
       g = built[code];
     }
     out = out.append(g);
@@ -1553,7 +1604,7 @@ function cid_map(p: truetype.Font): u8[] {
   let out = __alloc_u8(2 * most + 2);
   for g in 1..ids.len() {
     let id = ids[g];
-    if (id > 0 && id <= most) {
+    if id > 0 && id <= most {
       out = out.with(2 * id, (g >> 8) as u8).with(2 * id + 1, (g & 255) as u8);
     }
   }
@@ -1593,7 +1644,7 @@ function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, al
     let (face, fourth) = substituted(f, all);
     return (face, budget - first - second - third - fourth);
   };
-  if (p.cff_is_cid()) {
+  if p.cff_is_cid() {
     return (Face { font: f, program: program, glyphs: [], map: cid_map(p) }, budget - first - second - third);
   }
   let (map, fourth) = map_of(d, below);
@@ -1624,7 +1675,7 @@ function drawn_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget
     }
   }
   let glyphs = named_glyphs(names, [], f);
-  let program = Drawn(Procedures { procs: numbers, kinds: __alloc_i32(numbers.len()), outlines: outlines, contents: 0, matrix: if (six.len() == 6) { matrix_of(six) } else { vector.scaling(0.001, 0.001) }, resources: resources });
+  let program = Drawn(Procedures { procs: numbers, kinds: __alloc_i32(numbers.len()), outlines: outlines, contents: 0, matrix: if six.len() == 6 { matrix_of(six) } else { vector.scaling(0.001, 0.001) }, resources: resources });
   return (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - GLYPHS - entries.len() as i64);
 }
 
@@ -1633,13 +1684,13 @@ function drawn_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget
 // the substitute fonts for a font with no font program.
 function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: i64): (Face, i64) {
   let (f, left) = font.font_of(d, dict, budget);
-  if (left < 0i64) {
+  if left < 0i64 {
     return (no_program(f), left);
   }
-  if (f.composite) {
+  if f.composite {
     return composite_face(d, dict, f, all, left);
   }
-  if (read.name_of(read.get(dict, "Subtype")) == "Type3") {
+  if read.name_of(read.get(dict, "Subtype")) == "Type3" {
     return drawn_face(d, dict, f, left);
   }
   let (descriptor, first) = d.get_with_cost(dict, "FontDescriptor");
@@ -1652,7 +1703,7 @@ function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: 
     let (face, third) = substituted(f, all);
     return (face, left - first - second - third);
   };
-  if (p.cff.top >= 0) {
+  if p.cff.top >= 0 {
     let glyphs = named_glyphs(cff_names(p), p.cff_encoding(), f);
     return (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - first - second - GLYPHS);
   }
@@ -1664,23 +1715,23 @@ function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: 
 // The glyph of the code `code` of `n` bytes in `c`, or 0 for a code with
 // no glyph.
 function (c: Face) glyph(n: i32, code: i64): i32 {
-  if (code < 0i64 || code > 65535i64) {
+  if code < 0i64 || code > 65535i64 {
     return 0;
   }
   let k = code as i32;
-  if (!c.font.composite) {
-    return if (k < c.glyphs.len()) { c.glyphs[k] } else { 0 };
+  if !c.font.composite {
+    return if k < c.glyphs.len() { c.glyphs[k] } else { 0 };
   }
   if let Lent(b) = c.program {
-    return if (b.font.glyph(character_of(c.font, n, k)) > 0) { (n - 1) * 65536 + k + 1 } else { 0 };
+    return if b.font.glyph(character_of(c.font, n, k)) > 0 { (n - 1) * 65536 + k + 1 } else { 0 };
   }
-  if (!c.font.identity) {
+  if !c.font.identity {
     return 0;
   }
-  if (c.map.len() == 0) {
+  if c.map.len() == 0 {
     return k;
   }
-  return if (2 * k + 1 < c.map.len()) { c.map[2 * k] as i32 << 8 | c.map[2 * k + 1] as i32 } else { 0 };
+  return if 2 * k + 1 < c.map.len() { c.map[2 * k] as i32 << 8 | c.map[2 * k + 1] as i32 } else { 0 };
 }
 ```
 
@@ -1737,16 +1788,16 @@ function slot_of(key: i32): i32 {
 
 // The index of the mask of `key` in `s`, or -1.
 function (s: Strike) find(key: i32): i32 {
-  if (s.slots.len() == 0) {
+  if s.slots.len() == 0 {
     return -1;
   }
   let at = slot_of(key);
   for probe in 0..SLOTS {
     let k = s.slots[at];
-    if (k == 0) {
+    if k == 0 {
       return -1;
     }
-    if (s.keys[k - 1] == key) {
+    if s.keys[k - 1] == key {
       return k - 1;
     }
     at = at + 1 & SLOTS - 1;
@@ -1759,14 +1810,14 @@ function (s: Strike) find(key: i32): i32 {
 function (own s: Strike) with_mask(key: i32, m: vector.Mask): Strike {
   let Strike { face, a, d, slots, keys, masks, bytes } = s;
   let size = m.coverage.len();
-  if (slots.len() == 0 || keys.len() >= MASKS || bytes + size > BYTES) {
+  if slots.len() == 0 || keys.len() >= MASKS || bytes + size > BYTES {
     slots = __alloc_i32(SLOTS);
     keys = [];
     masks = [];
     bytes = 0;
   }
   let at = slot_of(key);
-  while (slots[at] != 0) {
+  while slots[at] != 0 {
     at = at + 1 & SLOTS - 1;
   }
   return Strike { face: face, a: a, d: d, slots: slots.with(at, keys.len() + 1), keys: keys.append(key), masks: masks.append(m), bytes: bytes + size };
@@ -1776,7 +1827,7 @@ function (own s: Strike) with_mask(key: i32, m: vector.Mask): Strike {
 // `d` in `strikes`, or -1.
 function strike_at(strikes: [Strike], face: i32, a: f64, d: f64): i32 {
   for k in 0..strikes.len() {
-    if (strikes[k].face == face && strikes[k].a == a && strikes[k].d == d) {
+    if strikes[k].face == face && strikes[k].a == a && strikes[k].d == d {
       return k;
     }
   }
@@ -1790,11 +1841,11 @@ function strike_at(strikes: [Strike], face: i32, a: f64, d: f64): i32 {
 function lent_strike(own known: Known, k: i32, fresh: Strike): (Strike, Known, i32) {
   let Known { numbers, faces, strikes, turn, substitutes, images } = known;
   let none = strike(fresh.face, fresh.a, fresh.d);
-  if (k >= 0) {
+  if k >= 0 {
     let found = strikes[k];
     return (found, Known { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn, substitutes: substitutes, images: images }, k);
   }
-  if (strikes.len() < STRIKES) {
+  if strikes.len() < STRIKES {
     let at = strikes.len();
     return (fresh, Known { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn, substitutes: substitutes, images: images }, at);
   }
@@ -1816,7 +1867,7 @@ function glyph_mask(p: Program, g: i32, a: f64, d: f64, px: i32, py: i32, most: 
     return (Some(vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] }), cost);
   };
   let reach = REACH as f64;
-  if (b.left >= -reach && b.top >= -reach && b.right <= reach && b.bottom <= reach) {
+  if b.left >= -reach && b.top >= -reach && b.right <= reach && b.bottom <= reach {
     let (m, work) = vector.fill_with(placed, vector.NonZero, vector.Region { left: -REACH, top: -REACH, width: 2 * REACH, height: 2 * REACH }, most - cost);
     return (Some(m), cost + work);
   }
@@ -1855,13 +1906,17 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 
 ```fern
 <<paints>>=
+// A colour space that the content named `name`.
+struct Chosen { name: string, space: Space }
+
 // The parts of the resources that the content names. `base` is the
 // matrix at the start of the content, which takes the space of a pattern
 // to pixels. `kept` has the shadings that the content named, and `tiles`
 // has the pictures of the patterns of tiles that it named. `marks` is
 // the count of the marked-content sequences that are open. `hidden` is
 // that count at the start of the sequence that hides the content, or 0
-// for content that shows.
+// for content that shows. `chosen` has the last colour spaces that the
+// content named, `KEPT` of them at most.
 struct Scope {
   resources: pdf.Object,
   objects: pdf.Object,
@@ -1876,6 +1931,7 @@ struct Scope {
   properties: pdf.Object,
   marks: i32,
   hidden: i32,
+  chosen: Chosen[],
 }
 
 // The scope of the resources `resources` for content that starts with the
@@ -1902,6 +1958,7 @@ function scope_of(d: read.Document, resources: pdf.Object, base: vector.Matrix):
     properties: properties,
     marks: 0,
     hidden: 0,
+    chosen: [],
   };
   return (scope, first + second + third + fourth + fifth + sixth + seventh);
 }
@@ -1977,16 +2034,16 @@ function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
 
 // `r` after a fill of `path` with the rule `rule`.
 function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
-  if (r.g.fill_alpha == 0 || r.g.fill.none && r.g.fill_pattern.len() == 0) {
+  if r.g.fill_alpha == 0 || r.g.fill.none && r.g.fill_pattern.len() == 0 {
     return r;
   }
   let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h), r.budget);
   let spent = Run { ...r, budget: r.budget - work };
-  if (spent.budget < 0i64) {
+  if spent.budget < 0i64 {
     return spent;
   }
   let (c, alpha) = (spent.g.fill, spent.g.fill_alpha);
-  if (spent.g.fill_pattern.len() > 0) {
+  if spent.g.fill_pattern.len() > 0 {
     let p = spent.g.fill_pattern[0];
     return spent.with_pattern(m, p, alpha);
   }
@@ -1995,17 +2052,17 @@ function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
 
 // `r` after a stroke of `path`.
 function (own r: Run) stroked(path: vector.Path): Run {
-  if (r.g.stroke_alpha == 0 || r.g.stroke.none && r.g.stroke_pattern.len() == 0) {
+  if r.g.stroke_alpha == 0 || r.g.stroke.none && r.g.stroke_pattern.len() == 0 {
     return r;
   }
-  let most = if (r.budget / EDGE < vector.MAX_EDGES as i64) { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
+  let most = if r.budget / EDGE < vector.MAX_EDGES as i64 { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
   let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most, r.budget);
   let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
   let spent = Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work };
-  if (spent.budget < 0i64) {
+  if spent.budget < 0i64 {
     return spent;
   }
-  if (spent.g.stroke_pattern.len() > 0) {
+  if spent.g.stroke_pattern.len() > 0 {
     let p = spent.g.stroke_pattern[0];
     return spent.with_pattern(m, p, alpha);
   }
@@ -2025,10 +2082,10 @@ function (own r: Run) clipped(path: vector.Path, rule: vector.Rule): Run {
 // The rule of a paint operator: 1 for a fill, 2 for a fill with the
 // even-odd rule, and 0 for no fill.
 function fill_of(name: string): i32 {
-  if (name == "f" || name == "F" || name == "B" || name == "b") {
+  if name == "f" || name == "F" || name == "B" || name == "b" {
     return 1;
   }
-  return if (name == "f*" || name == "B*" || name == "b*") { 2 } else { 0 };
+  return if name == "f*" || name == "B*" || name == "b*" { 2 } else { 0 };
 }
 
 function strokes(name: string): bool {
@@ -2041,23 +2098,23 @@ function closes(name: string): bool {
 
 @inline
 function rule_of(n: i32): vector.Rule {
-  return if (n == 2) { vector.EvenOdd } else { vector.NonZero };
+  return if n == 2 { vector.EvenOdd } else { vector.NonZero };
 }
 
 // `r` after the paint operator `name`, which ends the path.
 function (own r: Run) shown(name: string): Run {
   let (trace, rest) = r.taken();
   let Trace { path: open, x: _, y: _, sx: _, sy: _, clip } = trace;
-  let path = if (closes(name)) { open.close() } else { open };
+  let path = if closes(name) { open.close() } else { open };
   let rule = fill_of(name);
   r = rest;
-  if (rule != 0) {
+  if rule != 0 {
     r = r.filled(path, rule_of(rule));
   }
-  if (strokes(name)) {
+  if strokes(name) {
     r = r.stroked(path);
   }
-  if (clip != 0) {
+  if clip != 0 {
     let m = r.g.matrix;
     r = r.clipped(path.transformed(m), rule_of(clip));
   }
@@ -2088,10 +2145,10 @@ function no_mark(): Mark {
 
 // `m` with the rectangle of `width` by `height` pixels at (left, top).
 function (m: Mark) with(left: i32, top: i32, width: i32, height: i32): Mark {
-  if (width <= 0 || height <= 0) {
+  if width <= 0 || height <= 0 {
     return m;
   }
-  if (m.right <= m.left) {
+  if m.right <= m.left {
     return Mark { left: left, top: top, right: left + width, bottom: top + height };
   }
   return Mark { left: m.left.min(left), top: m.top.min(top), right: m.right.max(left + width), bottom: m.bottom.max(top + height) };
@@ -2107,7 +2164,7 @@ function (m: Mark) has(left: i32, top: i32, width: i32, height: i32): bool {
 function (m: Mark) region(w: i32, h: i32): vector.Region {
   let (left, top) = (m.left.max(0), m.top.max(0));
   let (right, bottom) = (m.right.min(w), m.bottom.min(h));
-  if (right <= left || bottom <= top) {
+  if right <= left || bottom <= top {
     return vector.Region { left: 0, top: 0, width: 0, height: 0 };
   }
   return vector.Region { left: left, top: top, width: right - left, height: bottom - top };
@@ -2128,7 +2185,7 @@ function (own l: Layer) with_mark(m: Mark): Layer {
 }
 
 function (own l: Layer) with_mask(m: vector.Mask): Layer {
-  if (l.mark.has(m.left, m.top, m.width, m.height)) {
+  if l.mark.has(m.left, m.top, m.width, m.height) {
     return l;
   }
   let Layer { spare, mark } = l;
@@ -2162,66 +2219,66 @@ function screened(b: i32, s: i32): i32 {
 // `HardLight` for the level `s` over the level `b`.
 @inline
 function hard(b: i32, s: i32): i32 {
-  return if (s < 128) { multiplied(b, 2 * s) } else { screened(b, 2 * s - 255) };
+  return if s < 128 { multiplied(b, 2 * s) } else { screened(b, 2 * s - 255) };
 }
 
 // `SoftLight` for the level `s` over the level `b`.
 function soft(b: i32, s: i32): i32 {
   let (cb, cs) = (b as f64 / 255.0, s as f64 / 255.0);
-  if (cs <= 0.5) {
+  if cs <= 0.5 {
     return ((cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)) * 255.0 + 0.5) as i32;
   }
-  let d = if (cb <= 0.25) { ((16.0 * cb - 12.0) * cb + 4.0) * cb } else { cb.sqrt() };
+  let d = if cb <= 0.25 { ((16.0 * cb - 12.0) * cb + 4.0) * cb } else { cb.sqrt() };
   return ((cb + (2.0 * cs - 1.0) * (d - cb)) * 255.0 + 0.5) as i32;
 }
 
 // `ColorDodge` and `ColorBurn` for the level `s` over the level `b`.
 function dodged(b: i32, s: i32): i32 {
-  if (b == 0) {
+  if b == 0 {
     return 0;
   }
-  return if (s == 255) { 255 } else { (b * 255 / (255 - s)).min(255) };
+  return if s == 255 { 255 } else { (b * 255 / (255 - s)).min(255) };
 }
 
 function burned(b: i32, s: i32): i32 {
-  if (b == 255) {
+  if b == 255 {
     return 255;
   }
-  return if (s == 0) { 0 } else { 255 - ((255 - b) * 255 / s).min(255) };
+  return if s == 0 { 0 } else { 255 - ((255 - b) * 255 / s).min(255) };
 }
 
 // The level `s` over the level `b` with the blend mode `mode`, for the
 // modes that have a contrast: from `Overlay` to `SoftLight` without
 // `Darken` and `Lighten`.
 function contrasted(mode: i32, b: i32, s: i32): i32 {
-  if (mode == 3) {
+  if mode == 3 {
     return hard(s, b);
   }
-  if (mode == 6) {
+  if mode == 6 {
     return dodged(b, s);
   }
-  if (mode == 7) {
+  if mode == 7 {
     return burned(b, s);
   }
-  return if (mode == 8) { hard(b, s) } else { soft(b, s) };
+  return if mode == 8 { hard(b, s) } else { soft(b, s) };
 }
 
 // The level `s` over the level `b` with the blend mode `mode`, which
 // uses each channel alone: a mode from `Multiply` to `Exclusion`.
 function blend_level(mode: i32, b: i32, s: i32): i32 {
-  if (mode == 1) {
+  if mode == 1 {
     return multiplied(b, s);
   }
-  if (mode == 2) {
+  if mode == 2 {
     return screened(b, s);
   }
-  if (mode == 4 || mode == 5) {
-    return if (mode == 4) { b.min(s) } else { b.max(s) };
+  if mode == 4 || mode == 5 {
+    return if mode == 4 { b.min(s) } else { b.max(s) };
   }
-  if (mode == 10) {
+  if mode == 10 {
     return (b - s).abs();
   }
-  if (mode == 11) {
+  if mode == 11 {
     return b + s - (2 * b * s + 127) / 255;
   }
   return contrasted(mode, b, s);
@@ -2241,10 +2298,10 @@ function range_of(c: Color): f64 {
 // of the colour.
 function fitted_level(v: f64, l: f64, low: f64, high: f64): i32 {
   let out = v;
-  if (low < 0.0) {
+  if low < 0.0 {
     out = l + (out - l) * l / (l - low);
   }
-  if (high > 255.0) {
+  if high > 255.0 {
     out = l + (out - l) * (255.0 - l) / (high - l);
   }
   return (out + 0.5).max(0.0).min(255.0) as i32;
@@ -2263,7 +2320,7 @@ function lit(r: f64, g: f64, b: f64, l: f64): Color {
 function ranged(c: Color, range: f64, l: f64): Color {
   let low = c.r.min(c.g).min(c.b) as f64;
   let wide = range_of(c);
-  if (wide <= 0.0) {
+  if wide <= 0.0 {
     return lit(0.0, 0.0, 0.0, l);
   }
   let k = range / wide;
@@ -2274,13 +2331,13 @@ function ranged(c: Color, range: f64, l: f64): Color {
 // uses the three channels together: a mode from `Hue` to `Luminosity`.
 function toned(mode: i32, b: Color, s: Color): Color {
   let below = lightness(b.r as f64, b.g as f64, b.b as f64);
-  if (mode == 12) {
+  if mode == 12 {
     return ranged(s, range_of(b), below);
   }
-  if (mode == 13) {
+  if mode == 13 {
     return ranged(b, range_of(s), below);
   }
-  if (mode == 14) {
+  if mode == 14 {
     return lit(s.r as f64, s.g as f64, s.b as f64, below);
   }
   return lit(b.r as f64, b.g as f64, b.b as f64, lightness(s.r as f64, s.g as f64, s.b as f64));
@@ -2288,7 +2345,7 @@ function toned(mode: i32, b: Color, s: Color): Color {
 
 // The colour `s` over the colour `b` with the blend mode `mode`.
 function blend_of(mode: i32, b: Color, s: Color): Color {
-  if (mode >= 12) {
+  if mode >= 12 {
     return toned(mode, b, s);
   }
   return Color { r: blend_level(mode, b.r, s.r), g: blend_level(mode, b.g, s.g), b: blend_level(mode, b.b, s.b), none: false };
@@ -2302,7 +2359,7 @@ function blended_pixel(own page: u8[], layer: [u8], i: i32, mode: i32, alpha: i3
   let s = Color { r: bare(layer[i], cover), g: bare(layer[i + 1], cover), b: bare(layer[i + 2], cover), none: false };
   let below = page[i + 3] as i32;
   let a = (cover * alpha + 127) / 255;
-  if (mode == 0 || below == 0) {
+  if mode == 0 || below == 0 {
     return over(page, i, s, a);
   }
   let c = blend_of(mode, Color { r: unpapered(page[i], below), g: unpapered(page[i + 1], below), b: unpapered(page[i + 2], below), none: false }, s);
@@ -2318,7 +2375,7 @@ function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode:
   for y in box.top..box.top + box.height {
     for x in box.left..box.left + box.width {
       let i = 4 * (y * w + x);
-      if (layer[i + 3] != 0u8) {
+      if layer[i + 3] != 0u8 {
         page = blended_pixel(page, layer, i, mode, (alpha * clip_at(values, x, y) + 127) / 255);
       }
     }
@@ -2335,7 +2392,7 @@ struct Soft { luminosity: bool, back: Color, table: u8[] }
 // The value of `s` for the pixel at `i` of the layer `layer`.
 function (s: Soft) at(layer: [u8], i: i32): u8 {
   let cover = layer[i + 3] as i32;
-  if (!s.luminosity) {
+  if !s.luminosity {
     return s.table[cover];
   }
   let none = 255 - cover;
@@ -2375,8 +2432,8 @@ function (own r: Run) lifted(): (u8[], Mark, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let Layer { spare, mark } = layer;
   let made = spare.len() != 4 * w * h;
-  let top = if (made) { __alloc_u8(4 * w * h) } else { spare };
-  let cost = if (made) { (w * h / 16 + 1) as i64 } else { 0i64 };
+  let top = if made { __alloc_u8(4 * w * h) } else { spare };
+  let cost = if made { (w * h / 16 + 1) as i64 } else { 0i64 };
   let plain = Graphics { ...g, blend: 0 };
   return (out, mark, Run { out: top, w: w, h: h, g: plain, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: no_layer() });
 }
@@ -2430,9 +2487,9 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   let value = read.get(r.scope.fonts, name);
   let number = number_of(value);
   let search = read.entry_count(r.scope.fonts) + r.known.numbers.len() as i64;
-  if (number >= 0) {
+  if number >= 0 {
     for k in 0..r.known.numbers.len() {
-      if (r.known.numbers[k] == number) {
+      if r.known.numbers[k] == number {
         return (Run { ...r, budget: r.budget - search }, k);
       }
     }
@@ -2461,22 +2518,22 @@ function (own r: Run) with_face(d: read.Document, name: string, size: f64): Run 
 // The text state `s` after the operator `name` sets one of its numbers
 // to `n`.
 function (s: Style) with_number(name: string, n: f64): Style {
-  if (name == "Tc") {
+  if name == "Tc" {
     return Style { ...s, spacing: n };
   }
-  if (name == "Tw") {
+  if name == "Tw" {
     return Style { ...s, word: n };
   }
-  if (name == "Tz") {
+  if name == "Tz" {
     return Style { ...s, scale: n * 0.01 };
   }
-  if (name == "TL") {
+  if name == "TL" {
     return Style { ...s, leading: n };
   }
-  if (name == "Ts") {
+  if name == "Ts" {
     return Style { ...s, rise: n };
   }
-  return Style { ...s, mode: if (n >= 0.0 && n < 8.0) { n as i32 } else { 0 } };
+  return Style { ...s, mode: if n >= 0.0 && n < 8.0 { n as i32 } else { 0 } };
 }
 
 // `r` with the start of a new line at (x, y) from the start of the line
@@ -2489,14 +2546,14 @@ function (own r: Run) lined(x: f64, y: f64): Run {
 // `r` after an operator that moves the text.
 function (own r: Run) placed(op: read.Operation): Run {
   let name = op.operator;
-  if (name == "Td") {
+  if name == "Td" {
     return r.lined(operand(op, 0), operand(op, 1));
   }
-  if (name == "TD") {
+  if name == "TD" {
     let style = Style { ...r.g.style, leading: -operand(op, 1) };
     return r.with_style(style).lined(operand(op, 0), operand(op, 1));
   }
-  if (name == "Tm") {
+  if name == "Tm" {
     let m = vector.Matrix { a: operand(op, 0), b: operand(op, 1), c: operand(op, 2), d: operand(op, 3), e: operand(op, 4), f: operand(op, 5) };
     return Run { ...r, text: m, line: m };
   }
@@ -2531,7 +2588,7 @@ function shape_of(t: Style, upem: i32, v: font.Vertical): vector.Matrix {
 // The move of the text after a glyph with the width `w` and the metrics
 // `v`. `word` is the word spacing for that glyph.
 function advance_of(c: Face, t: Style, w: f64, v: font.Vertical, word: f64): vector.Matrix {
-  if (c.font.vertical) {
+  if c.font.vertical {
     return vector.translation(0.0, v.fall * t.size + t.spacing + word);
   }
   return vector.translation((w * t.size + t.spacing + word) * t.scale, 0.0);
@@ -2554,7 +2611,7 @@ const FAR: f64 = 1000000.0;
 // that is too large for a mask is a fill of its outline. A glyph that
 // needs more than `most` gets no mask and no pixel.
 function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: Ink, most: i64): Shown {
-  if (!(m.e.abs() < FAR && m.f.abs() < FAR)) {
+  if !(m.e.abs() < FAR && m.f.abs() < FAR) {
     return s;
   }
   let Shown { path, text, cost, out, strike, mark } = s;
@@ -2562,10 +2619,10 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
   let (y, py) = split((m.f * (DOWN as f64)).round() as i32, DOWN);
   let key = g * (ACROSS * DOWN) + py * ACROSS + px;
   let k = strike.find(key);
-  if (k < 0) {
+  if k < 0 {
     let (made, more) = glyph_mask(p, g, strike.a, strike.d, px, py, most - cost);
     cost += more;
-    if (cost > most) {
+    if cost > most {
       return Shown { path: path, text: text, cost: cost, out: out, strike: strike, mark: mark };
     }
     if let Some(mask) = made {
@@ -2578,7 +2635,7 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
       mark = mark.with(whole.left, whole.top, whole.width, whole.height);
     }
   }
-  if (k >= 0) {
+  if k >= 0 {
     let mask = strike.masks[k];
     cost += mask.coverage.len() as i64 / 16i64;
     out = stamped(out, ink.w, mask, x, y, ink.within, ink.clip, ink.color);
@@ -2592,15 +2649,15 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
 // and the work of its mask. A stamp uses 1 more for each 16 pixels of its
 // mask. `most` is the budget of the string.
 function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64, most: i64): Shown {
-  let w = if (c.font.composite) { c.font.wide(code) } else { c.font.width(code as i32) };
-  let v = if (c.font.vertical) { c.font.tall(code) } else { FLAT };
+  let w = if c.font.composite { c.font.wide(code) } else { c.font.width(code as i32) };
+  let v = if c.font.vertical { c.font.tall(code) } else { FLAT };
   let g = c.glyph(n, code);
   let upem = c.program.units();
-  if (upem > 0 && g > 0 && t.mode != 3) {
+  if upem > 0 && g > 0 && t.mode != 3 {
     let shape = shape_of(t, upem, v).then(s.text);
-    s = if (ink.stamps) { s.with_stamp(c.program, g, shape.then(ink.matrix), ink, most) } else { s.with_outline(c.program, g, shape) };
+    s = if ink.stamps { s.with_stamp(c.program, g, shape.then(ink.matrix), ink, most) } else { s.with_outline(c.program, g, shape) };
   }
-  let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
+  let word = if n == 1 && code == 32i64 { t.word } else { 0.0 };
   let Shown { path, text, cost, out, strike, mark } = s;
   return Shown { path: path, text: advance_of(c, t, w, v, word).then(text), cost: cost + 1i64, out: out, strike: strike, mark: mark };
 }
@@ -2609,8 +2666,8 @@ function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64
 // cost is more than `most`.
 function (own s: Shown) with_string(c: Face, t: Style, ink: Ink, b: [u8], most: i64): Shown {
   let at = 0;
-  while (at < b.len() && s.cost <= most) {
-    let n = if (c.font.composite) { c.font.length_at(b, at) } else { 1 };
+  while at < b.len() && s.cost <= most {
+    let n = if c.font.composite { c.font.length_at(b, at) } else { 1 };
     s = s.with_code(c, t, ink, n, font.code_of(b[at:at + n]), most);
     at += n;
   }
@@ -2619,16 +2676,16 @@ function (own s: Shown) with_string(c: Face, t: Style, ink: Ink, b: [u8], most: 
 
 // `r` after a paint of the glyphs `path` in the text render mode `mode`.
 function (own r: Run) inked(path: vector.Path, mode: i32): Run {
-  if (path.verbs.len() == 0) {
+  if path.verbs.len() == 0 {
     return r;
   }
-  if (mode % 2 == 0) {
+  if mode % 2 == 0 {
     r = r.filled(path, vector.NonZero);
   }
-  if (mode % 4 == 1 || mode % 4 == 2) {
+  if mode % 4 == 1 || mode % 4 == 2 {
     r = r.stroked(path);
   }
-  if (mode >= 4) {
+  if mode >= 4 {
     let before = r.letters;
     let m = r.g.matrix;
     r = Run { ...r, letters: vector.path() };
@@ -2664,12 +2721,12 @@ function (r: Run) ink_of(c: Face, t: Style): (Ink, Strike, i32) {
   let ink = Ink { stamps: false, w: r.w, within: region_of(r.g.clip, r.w, r.h), clip: r.g.clip, color: r.g.fill, matrix: r.g.matrix };
   let none = strike(t.face, 0.0, 0.0);
   let upem = c.program.units();
-  if (upem == 0 || t.mode != 0 || r.g.fill.none || r.g.fill_alpha != 255) {
+  if upem == 0 || t.mode != 0 || r.g.fill.none || r.g.fill_alpha != 255 {
     return (ink, none, -1);
   }
   let m = shape_of(t, upem, FLAT).then(r.text).then(r.g.matrix);
   let em = upem as f64;
-  if (m.b == 0.0 && m.c == 0.0 && m.a.abs() * em <= LARGEST && m.d.abs() * em <= LARGEST) {
+  if m.b == 0.0 && m.c == 0.0 && m.a.abs() * em <= LARGEST && m.d.abs() * em <= LARGEST {
     return (Ink { ...ink, stamps: true }, strike(t.face, m.a, m.d), strike_at(r.known.strikes, t.face, m.a, m.d));
   }
   return (ink, none, -1);
@@ -2692,7 +2749,7 @@ function (own r: Run) styled(items: [pdf.Object], t: Style): Run {
   let pixels: u8[] = [];
   let masks = fresh;
   let index = found;
-  if (ink.stamps) {
+  if ink.stamps {
     let (lent, strike, rest, at) = r.lent(found, fresh);
     pixels = lent;
     masks = strike;
@@ -2705,13 +2762,13 @@ function (own r: Run) styled(items: [pdf.Object], t: Style): Run {
       s = s.with_string(c, t, ink, b, r.budget);
     } else {
       let back = read.real(item) * 0.001 * t.size;
-      let move = if (c.font.vertical) { vector.translation(0.0, -back) } else { vector.translation(-back * t.scale, 0.0) };
+      let move = if c.font.vertical { vector.translation(0.0, -back) } else { vector.translation(-back * t.scale, 0.0) };
       s = Shown { ...s, text: move.then(s.text) };
     }
   }
   let Shown { path, text, cost, out, strike: after, mark } = s;
   r = Run { ...r, text: text, budget: r.budget - cost };
-  if (ink.stamps) {
+  if ink.stamps {
     return r.with_stamps(out, after, index, mark);
   }
   return r.inked(path, t.mode);
@@ -2720,11 +2777,11 @@ function (own r: Run) styled(items: [pdf.Object], t: Style): Run {
 // `r` after an operator that shows text.
 function (own r: Run) written(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (name == "\"") {
+  if name == "\"" {
     let style = r.g.style.with_number("Tw", operand(op, 0)).with_number("Tc", operand(op, 1));
     r = r.with_style(style);
   }
-  if (name == "'" || name == "\"") {
+  if name == "'" || name == "\"" {
     let leading = r.g.style.leading;
     r = r.lined(0.0, -leading);
   }
@@ -2739,7 +2796,7 @@ function (own r: Run) written(d: read.Document, op: read.Operation): Run {
 // the clip.
 function (own r: Run) ended(): Run {
   let letters = r.letters;
-  if (letters.verbs.len() == 0) {
+  if letters.verbs.len() == 0 {
     return r;
   }
   let rest = Run { ...r, letters: vector.path() };
@@ -2760,20 +2817,20 @@ function is_text(name: string): bool {
 // `r` after the operator of text `op`.
 function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (SHOWS.contains(name)) {
+  if SHOWS.contains(name) {
     return r.written(d, op);
   }
-  if (MOVES.contains(name)) {
+  if MOVES.contains(name) {
     return r.placed(op);
   }
-  if (STYLES.contains(name)) {
+  if STYLES.contains(name) {
     let style = r.g.style.with_number(name, operand(op, 0));
     return r.with_style(style);
   }
-  if (name == "Tf") {
+  if name == "Tf" {
     return r.with_face(d, read.name_of(op.operands[0]), operand(op, 1));
   }
-  if (name == "BT") {
+  if name == "BT" {
     return Run { ...r, text: vector.identity(), line: vector.identity(), letters: vector.path() };
   }
   return r.ended();
@@ -2811,21 +2868,25 @@ function no_samples(): Samples {
 
 // What the dictionary of an image gives. `parts` is the count of the
 // numbers of a sample, and `key` has the ranges of a colour key mask.
-// `smooth` is the `Interpolate` entry.
-struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space, parts: i32, decode: f64[], key: f64[], smooth: bool }
+// `smooth` is the `Interpolate` entry. `jpx` is true for an image with
+// the filter `JPXDecode`, and `soft` is its `SMaskInData` entry.
+struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space, parts: i32, decode: f64[], key: f64[], smooth: bool, jpx: bool, soft: i32 }
 
 // The count of the numbers of a colour in the space `s`, or 0.
 function parts_of(s: Space): i32 {
-  if (s.kind == INDEXED) {
+  if s.kind == INDEXED {
     return 1;
   }
-  if (s.kind == TINT) {
+  if s.kind == TINT {
     return s.tint[0].inputs;
   }
-  if (s.kind == LAB) {
+  if s.kind == LAB {
     return 3;
   }
-  return if (is_device(s.kind)) { s.kind } else { 0 };
+  if s.kind == PROFILE {
+    return s.profile[0].channels;
+  }
+  return if is_device(s.kind) { s.kind } else { 0 };
 }
 
 function is_true(o: pdf.Object): bool {
@@ -2854,20 +2915,23 @@ function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Hea
   let (decode, fifth) = numbers_of(d, read.get(dict, "Decode"));
   let (key, sixth) = numbers_of(d, read.get(dict, "Mask"));
   let stencil = is_true(mask);
-  let (space, seventh) = if (stencil) { (plain(GRAY), 0i64) } else { image_space(d, read.get(dict, "ColorSpace"), spaces) };
+  let (space, seventh) = if stencil { (plain(GRAY), 0i64) } else { image_space(d, read.get(dict, "ColorSpace"), spaces) };
   let (smooth, eighth) = d.get_with_cost(dict, "Interpolate");
+  let (codec, ninth) = d.codec_with_cost(dict);
   let h = Header {
     width: read.int_of(width, 0),
     height: read.int_of(height, 0),
-    bits: if (stencil) { 1 } else { read.int_of(bits, 0) },
+    bits: if stencil { 1 } else { read.int_of(bits, 0) },
     stencil: stencil,
     space: space,
     parts: parts_of(space),
     decode: decode,
     key: key,
     smooth: is_true(smooth),
+    jpx: codec == "JPXDecode",
+    soft: read.int_of(read.get(dict, "SMaskInData"), 0),
   };
-  return (h, first + second + third + fourth + fifth + sixth + seventh + eighth);
+  return (h, first + second + third + fourth + fifth + sixth + seventh + eighth + ninth);
 }
 
 // The count of the bytes of a row of the image `h`.
@@ -2881,22 +2945,29 @@ function (h: Header) stride(): i64 {
 // for each sample, or for 256 samples when it has one ink.
 function (h: Header) work(): i64 {
   let count = h.width as i64 * (h.height as i64);
-  if (h.space.kind != TINT) {
+  if h.space.kind != TINT {
     return count;
   }
-  return count + h.space.tint[0].steps() * (if (h.parts == 1) { 256i64 } else { count });
+  return count + h.space.tint[0].steps() * (if h.parts == 1 { 256i64 } else { count });
+}
+
+// Whether the image `h` has a size that the module reads.
+function (h: Header) is_sized(): bool {
+  return h.width >= 1 && h.height >= 1 && h.width as i64 * (h.height as i64) <= SAMPLES;
 }
 
 // Whether the module reads the samples of an image with the header `h`.
+// A JPEG 2000 image has its own count of bits, and it can have its own
+// colour space.
 function (h: Header) is_read(): bool {
+  if h.jpx {
+    return h.is_sized() && !h.stencil;
+  }
   let bits = h.bits;
-  if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16) {
+  if bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16 {
     return false;
   }
-  if (h.width < 1 || h.height < 1 || h.parts < 1) {
-    return false;
-  }
-  return h.width as i64 * (h.height as i64) <= SAMPLES && h.stride() * (h.height as i64) <= read.LIMIT as i64;
+  return h.parts >= 1 && h.is_sized() && h.stride() * (h.height as i64) <= read.LIMIT as i64;
 }
 
 // The value of the part `i` of the row of samples that starts at the byte
@@ -2904,10 +2975,10 @@ function (h: Header) is_read(): bool {
 // high byte.
 @inline
 function part_at(b: [u8], row: i32, i: i32, bits: i32): i32 {
-  if (bits == 8) {
+  if bits == 8 {
     return b[row + i] as i32;
   }
-  if (bits == 16) {
+  if bits == 16 {
     return b[row + 2 * i] as i32;
   }
   let bit = i * bits;
@@ -2917,14 +2988,14 @@ function part_at(b: [u8], row: i32, i: i32, bits: i32): i32 {
 // The count of the values of a part of `bits` bits.
 @inline
 function span(bits: i32): i32 {
-  return if (bits >= 8) { 256 } else { 1 << bits };
+  return if bits >= 8 { 256 } else { 1 << bits };
 }
 
 // The number of each value of the part `k` of a sample of `h`. The
 // `Decode` array gives the number of the least value and of the largest
 // value. They are `least` and `most` in an image with no such array.
 function numbers_from(h: Header, k: i32, least: f64, most: f64): f64[] {
-  let (lo, hi) = if (h.decode.len() >= 2 * k + 2) { (h.decode[2 * k], h.decode[2 * k + 1]) } else { (least, most) };
+  let (lo, hi) = if h.decode.len() >= 2 * k + 2 { (h.decode[2 * k], h.decode[2 * k + 1]) } else { (least, most) };
   let n = span(h.bits);
   let out: f64[] = [];
   for v in 0..n {
@@ -2949,8 +3020,8 @@ function levels_in(h: Header, k: i32): u8[] {
 
 // One byte for each sample of the gray image `h` with the bytes `b`.
 function gray_levels(h: Header, b: u8[]): u8[] {
-  if (h.bits == 8 && h.decode.len() == 0) {
-    return if (b.len() == h.width * h.height) { b } else { b.take(h.width * h.height) };
+  if h.bits == 8 && h.decode.len() == 0 {
+    return if b.len() == h.width * h.height { b } else { b.take(h.width * h.height) };
   }
   let levels = levels_in(h, 0);
   let stride = h.stride() as i32;
@@ -2966,8 +3037,8 @@ function gray_levels(h: Header, b: u8[]): u8[] {
 // The colours of the RGB image `h` with the bytes `b`.
 function rgb_samples(h: Header, b: u8[]): u8[] {
   let count = 3 * h.width * h.height;
-  if (h.bits == 8 && h.decode.len() == 0) {
-    return if (b.len() == count) { b } else { b.take(count) };
+  if h.bits == 8 && h.decode.len() == 0 {
+    return if b.len() == count { b } else { b.take(count) };
   }
   let (red, green, blue) = (levels_in(h, 0), levels_in(h, 1), levels_in(h, 2));
   let stride = h.stride() as i32;
@@ -3019,7 +3090,7 @@ function looked_up(h: Header, b: [u8], table: [u8]): u8[] {
 function indexed_samples(h: Header, b: [u8]): u8[] {
   let table: u8[] = [];
   for x in numbers_in(h, 0, (span(h.bits) - 1) as f64) {
-    let c = indexed(h.space, if (x >= 0.0 && x < 256.0) { x as i32 } else { 0 });
+    let c = indexed(h.space, if x >= 0.0 && x < 256.0 { x as i32 } else { 0 });
     table = table.append(c.r as u8).append(c.g as u8).append(c.b as u8);
   }
   return looked_up(h, b, table);
@@ -3040,7 +3111,7 @@ function ink_colors(s: Space, numbers: [f64]): u8[] {
 // sample with the values of the sample before it has the same colour, and
 // the module does not find that colour again.
 function inked_samples(h: Header, b: [u8]): u8[] {
-  if (h.parts == 1) {
+  if h.parts == 1 {
     return looked_up(h, b, ink_colors(h.space, numbers_in(h, 0, 1.0)));
   }
   let numbers: f64[][] = [];
@@ -3061,7 +3132,7 @@ function inked_samples(h: Header, b: [u8]): u8[] {
         last = last.with(k, v);
         n = n.with(k, numbers[k][v]);
       }
-      if (!same) {
+      if !same {
         c = color_in(h.space, n);
       }
       let at = 3 * (y * h.width + x);
@@ -3078,24 +3149,24 @@ const CURVE: i32 = 4096;
 function curve_of(): u8[] {
   let out = __alloc_u8(CURVE + 1);
   for i in 0..CURVE + 1 {
-    out = out.with(i, encoded(i as f64 / (CURVE as f64)) as u8);
+    out = out.with(i, icc.encoded(i as f64 / (CURVE as f64)) as u8);
   }
   return out;
 }
 
-// The level that `encoded` gives for the linear light `x`, with the
+// The level that `icc.encoded` gives for the linear light `x`, with the
 // table `curve` of `curve_of`. Each number between two entries with the
 // same level has that level, and it needs no power function.
 @inline
 function quick(curve: [u8], x: f64): u8 {
-  if (!(x > 0.0)) {
+  if !(x > 0.0) {
     return 0u8;
   }
-  if (x >= 1.0) {
+  if x >= 1.0 {
     return 255u8;
   }
   let i = (x * (CURVE as f64)) as i32;
-  return if (curve[i] == curve[i + 1]) { curve[i] } else { encoded(x) as u8 };
+  return if curve[i] == curve[i + 1] { curve[i] } else { icc.encoded(x) as u8 };
 }
 
 // What each value of a sample of an image in a `Lab` space gives. `m`
@@ -3142,30 +3213,44 @@ function lab_samples(h: Header, b: [u8]): u8[] {
   return out;
 }
 
+// The sRGB level of each sample of the image `h` with the bytes `b`. The
+// space of the image has a profile with one channel.
+function profile_grays(h: Header, b: u8[]): u8[] {
+  let levels = h.space.profile[0].table().gray;
+  let out = gray_levels(h, b);
+  for i in 0..out.len() {
+    out = out.with(i, levels[out[i]]);
+  }
+  return out;
+}
+
 // The colours of the image `h` with the bytes `b`: three bytes for each
 // sample.
 function colors_of(h: Header, b: u8[]): u8[] {
-  if (h.space.kind == RGB) {
+  if h.space.kind == RGB {
     return rgb_samples(h, b);
   }
-  if (h.space.kind == TINT) {
+  if h.space.kind == TINT {
     return inked_samples(h, b);
   }
-  if (h.space.kind == LAB) {
+  if h.space.kind == LAB {
     return lab_samples(h, b);
   }
-  return if (h.space.kind == CMYK) { cmyk_samples(h, b) } else { indexed_samples(h, b) };
+  if h.space.kind == PROFILE {
+    return h.space.profile[0].table().rgb(rgb_samples(h, b), h.width * h.height);
+  }
+  return if h.space.kind == CMYK { cmyk_samples(h, b) } else { indexed_samples(h, b) };
 }
 
 // The alpha of each sample of the stencil `h` with the bytes `b`. A
 // sample of 0 paints, or a sample of 1 when the `Decode` array is [1 0].
 function stencil_alpha(h: Header, b: [u8]): u8[] {
-  let paints = if (h.decode.len() >= 2 && h.decode[0] > h.decode[1]) { 1 } else { 0 };
+  let paints = if h.decode.len() >= 2 && h.decode[0] > h.decode[1] { 1 } else { 0 };
   let stride = h.stride() as i32;
   let out = __alloc_u8(h.width * h.height);
   for y in 0..h.height {
     for x in 0..h.width {
-      if (part_at(b, y * stride, x, 1) == paints) {
+      if part_at(b, y * stride, x, 1) == paints {
         out = out.with(y * h.width + x, 255u8);
       }
     }
@@ -3176,10 +3261,10 @@ function stencil_alpha(h: Header, b: [u8]): u8[] {
 // Whether each part of the sample `x` of the row at `row` is in its range
 // of the colour key of `h`.
 function is_keyed(h: Header, b: [u8], row: i32, x: i32): bool {
-  let scale = if (h.bits == 16) { 256.0 } else { 1.0 };
+  let scale = if h.bits == 16 { 256.0 } else { 1.0 };
   for k in 0..h.parts {
     let v = part_at(b, row, h.parts * x + k, h.bits) as f64;
-    if (v < (h.key[2 * k] / scale).floor() || v > (h.key[2 * k + 1] / scale).floor()) {
+    if v < (h.key[2 * k] / scale).floor() || v > (h.key[2 * k + 1] / scale).floor() {
       return false;
     }
   }
@@ -3190,14 +3275,14 @@ function is_keyed(h: Header, b: [u8], row: i32, x: i32): bool {
 // sample in the ranges of the key is not opaque. An image with no such
 // mask has no alpha.
 function key_alpha(h: Header, b: [u8]): u8[] {
-  if (h.key.len() < 2 * h.parts) {
+  if h.key.len() < 2 * h.parts {
     return [];
   }
   let stride = h.stride() as i32;
   let out = __alloc_u8(h.width * h.height);
   for y in 0..h.height {
     for x in 0..h.width {
-      if (!is_keyed(h, b, y * stride, x)) {
+      if !is_keyed(h, b, y * stride, x) {
         out = out.with(y * h.width + x, 255u8);
       }
     }
@@ -3211,17 +3296,17 @@ function key_alpha(h: Header, b: [u8]): u8[] {
 // its level to each level of a sample with three. Each other difference
 // gives no levels.
 function refitted(bytes: u8[], channels: i32, parts: i32, count: i32): u8[] {
-  if (channels == parts) {
+  if channels == parts {
     return bytes;
   }
-  if (channels == 3 && parts == 1) {
+  if channels == 3 && parts == 1 {
     let reds = __alloc_u8(count);
     for i in 0..count {
       reds = reds.with(i, bytes[3 * i]);
     }
     return reds;
   }
-  if (channels != 1 || parts != 3) {
+  if channels != 1 || parts != 3 {
     return [];
   }
   let grays = __alloc_u8(3 * count);
@@ -3233,9 +3318,14 @@ function refitted(bytes: u8[], channels: i32, parts: i32, count: i32): u8[] {
 
 // The header of the image `h` with the data `data`. A JPEG file gives
 // the size of its frame, and its samples have 8 bits. Data that is not a
-// JPEG file gives a header with no size.
+// JPEG file gives a header with no size. The same applies to a JPEG
+// 2000 image, which also has no `Decode` array.
 function framed(h: Header, data: read.Data): Header {
-  if (data.codec != "DCTDecode") {
+  if data.codec == "JPXDecode" {
+    let (width, height) = jpeg2000.size_of(data.bytes).unwrap_or((0, 0));
+    return Header { ...h, width: width, height: height, bits: 8, decode: [] };
+  }
+  if data.codec != "DCTDecode" {
     return h;
   }
   let (width, height) = jpeg.size_of(data.bytes).unwrap_or((0, 0));
@@ -3250,7 +3340,7 @@ function jpeg_of(h: Header, b: [u8]): Samples {
   };
   let jpeg.Pixels { width, height, channels, bytes } = pixels;
   let levels = refitted(bytes, channels, h.parts, width * height);
-  if (width != h.width || height != h.height || levels.len() == 0) {
+  if width != h.width || height != h.height || levels.len() == 0 {
     return no_samples();
   }
   return coloured(h, levels);
@@ -3259,24 +3349,93 @@ function jpeg_of(h: Header, b: [u8]): Samples {
 // The samples of the image `h` from the bytes `b` of its rows.
 function coloured(h: Header, b: u8[]): Samples {
   let alpha = key_alpha(h, b);
-  if (h.space.kind == GRAY) {
+  if h.space.kind == GRAY {
     return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha, smooth: h.smooth };
   }
+  if h.space.kind == PROFILE && h.parts == 1 {
+    return Samples { width: h.width, height: h.height, parts: 1, data: profile_grays(h, b), alpha: alpha, smooth: h.smooth };
+  }
   return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth };
+}
+
+// The entries of an `Indexed` space from the first plane of `image`: one
+// byte for each sample. A plane with a different size gives no entries.
+function entries_of(image: jpeg2000.Image): u8[] {
+  let p = image.planes[0];
+  if p.width != image.width || p.height != image.height {
+    return [];
+  }
+  let out = __alloc_u8(p.width * p.height);
+  for i in 0..out.len() {
+    out = out.with(i, image.samples[p.base + i].clamp(0, 255) as u8);
+  }
+  return out;
+}
+
+// The levels `data` of samples with `parts` levels each, without the
+// factor of the alpha `alpha`.
+function unfactored(own data: u8[], alpha: [u8], parts: i32): u8[] {
+  for i in 0..alpha.len() {
+    let a = alpha[i] as i32;
+    if a > 0 && a < 255 {
+      for k in 0..parts {
+        data = data.with(parts * i + k, (data[parts * i + k] as i32 * 255 / a).min(255) as u8);
+      }
+    }
+  }
+  return data;
+}
+
+// The samples `s` of a JPEG 2000 image with the opacity `alpha` of its
+// file. `soft` is the `SMaskInData` entry of the image: 1 for an opacity
+// that is the alpha, and 2 for colours that also have it as a factor.
+function with_opacity(own s: Samples, alpha: u8[], soft: i32): Samples {
+  if soft < 1 || soft > 2 || alpha.len() != s.width * s.height {
+    return s;
+  }
+  let Samples { width, height, parts, data, alpha: _, smooth } = s;
+  let levels = if soft == 2 { unfactored(data, alpha, parts) } else { data };
+  return Samples { width: width, height: height, parts: parts, data: levels, alpha: alpha, smooth: smooth };
+}
+
+// The samples of the JPEG 2000 image `b` of an image with the header
+// `h`, which has the size of the image of `b`. An image with no colour
+// space in `h` has the space of `b`.
+function jpx_samples(h: Header, image: jpeg2000.Image): Samples {
+  let jpeg2000.Pixels { width, height, channels, bytes, alpha } = image.pixels();
+  let space = if h.parts > 0 { h.space } else { plain(channels) };
+  let real = Header { ...h, space: space, parts: parts_of(space) };
+  let count = h.width * h.height;
+  let levels = if space.kind == INDEXED { entries_of(image) } else { refitted(bytes, channels, real.parts, count) };
+  if width != h.width || height != h.height || levels.len() != real.parts * count {
+    return no_samples();
+  }
+  return with_opacity(coloured(real, levels), alpha, h.soft);
+}
+
+// The samples of the JPEG 2000 image `b` as `jpx_samples` gives them,
+// and the work of the decoder. `left` is the budget that remains. An
+// image that needs more has no samples, and a cost of more than `left`.
+function jpx_of(h: Header, b: [u8], left: i64): (Samples, i64) {
+  let (decoded, work) = jpeg2000.decode_in_budget(b, SAMPLES, 0, left);
+  let Ok(image) = decoded else {
+    return (no_samples(), if work >= left { left + 1i64 } else { work });
+  };
+  return (jpx_samples(h, image), work);
 }
 
 // The samples of the data `data` of an image with the header `h`. Data
 // that stops early has samples of 0 after its end.
 function samples_of(h: Header, data: read.Data): Samples {
-  if (data.codec == "DCTDecode") {
+  if data.codec == "DCTDecode" {
     return jpeg_of(h, data.bytes);
   }
-  if (data.codec != "") {
+  if data.codec != "" {
     return no_samples();
   }
   let need = (h.stride() * (h.height as i64)) as i32;
-  let b = if (data.bytes.len() < need) { data.bytes.concat(__alloc_u8(need - data.bytes.len())) } else { data.bytes };
-  if (h.stencil) {
+  let b = if data.bytes.len() < need { data.bytes.concat(__alloc_u8(need - data.bytes.len())) } else { data.bytes };
+  if h.stencil {
     return Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b), smooth: h.smooth };
   }
   return coloured(h, b);
@@ -3288,12 +3447,16 @@ function samples_of(h: Header, data: read.Data): Samples {
 // than `left`.
 function read_samples(h: Header, data: read.Data, left: i64): (Samples, i64) {
   let real = framed(h, data);
-  if (!real.is_read()) {
+  if !real.is_read() {
     return (no_samples(), h.work());
   }
   let work = real.work();
-  if (work > left) {
+  if work > left {
     return (no_samples(), left + 1i64);
+  }
+  if data.codec == "JPXDecode" {
+    let (samples, more) = jpx_of(real, data.bytes, left - work);
+    return (samples, work + more);
   }
   return (samples_of(real, data), work);
 }
@@ -3303,11 +3466,11 @@ function read_samples(h: Header, data: read.Data, left: i64): (Samples, i64) {
 // not read, and its cost is more than `budget`.
 function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64) {
   let (h, first) = header_of(d, dict, pdf.Null);
-  if (!h.is_read()) {
+  if !h.is_read() {
     return (no_samples(), first);
   }
   let work = h.work();
-  if (first + work > budget) {
+  if first + work > budget {
     return (no_samples(), budget + 1i64);
   }
   let (stream, second) = d.stream_with_cost(number, d.limit);
@@ -3325,11 +3488,11 @@ function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64):
 function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.Object, budget: i64): (Samples, i64) {
   let dict = read.image_dict(keys);
   let (h, first) = header_of(d, dict, spaces);
-  if (!h.is_read()) {
+  if !h.is_read() {
     return (no_samples(), first);
   }
   let work = h.work();
-  if (first + work > budget) {
+  if first + work > budget {
     return (no_samples(), budget + 1i64);
   }
   let (stream, second) = d.image_data(dict, bytes, d.limit);
@@ -3343,7 +3506,7 @@ function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.
 // The plane `plane` of `w` by `h` samples of `n` bytes, as a plane of
 // `width` by `height` samples. Each new sample is the nearest old sample.
 function resized(plane: u8[], n: i32, w: i32, h: i32, width: i32, height: i32): u8[] {
-  if (w == width && h == height) {
+  if w == width && h == height {
     return plane;
   }
   let out = __alloc_u8(n * width * height);
@@ -3362,8 +3525,8 @@ function resized(plane: u8[], n: i32, w: i32, h: i32, width: i32, height: i32): 
 // One byte for each sample of the mask `m`: the alpha of a stencil, or
 // the level of a gray image.
 function alpha_of(m: Samples): u8[] {
-  if (m.parts < 3) {
-    return if (m.parts == 0) { m.alpha } else { m.data };
+  if m.parts < 3 {
+    return if m.parts == 0 { m.alpha } else { m.data };
   }
   let out = __alloc_u8(m.width * m.height);
   for i in 0..out.len() {
@@ -3402,11 +3565,11 @@ function mask_number(dict: pdf.Object): i32 {
 // work. The two are not put together when the result has more samples
 // than `SAMPLES` or than `budget`: the cost is then more than `budget`.
 function joined(own s: Samples, m: Samples, budget: i64): (Samples, i64) {
-  if (m.width == 0) {
+  if m.width == 0 {
     return (s, 0i64);
   }
   let work = s.width.max(m.width) as i64 * (s.height.max(m.height) as i64);
-  if (work > SAMPLES || work > budget) {
+  if work > SAMPLES || work > budget {
     return (no_samples(), budget + 1i64);
   }
   return (s.with_mask(m), work);
@@ -3417,7 +3580,7 @@ function joined(own s: Samples, m: Samples, budget: i64): (Samples, i64) {
 function masked_image(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64) {
   let (s, cost) = image_of(d, number, dict, budget);
   let mask = mask_number(dict);
-  if (s.width == 0 || s.parts == 0 || mask < 0) {
+  if s.width == 0 || s.parts == 0 || mask < 0 {
     return (s, cost);
   }
   let (below, second) = d.object_with_cost(mask);
@@ -3459,7 +3622,7 @@ function (all: Images) bytes(): i64 {
 // The index in `all` of the image stream `number`, or -1.
 function (all: Images) find(number: i32): i32 {
   for k in 0..all.seen.len() {
-    if (all.seen[k].number == number) {
+    if all.seen[k].number == number {
       return k;
     }
   }
@@ -3474,7 +3637,7 @@ function (all: Images) trimmed(): Images {
   for k in 0..first {
     total -= all.seen[k].samples.bytes();
   }
-  while (first < all.seen.len() && total > all.most) {
+  while first < all.seen.len() && total > all.most {
     total -= all.seen[first].samples.bytes();
     first += 1;
   }
@@ -3489,7 +3652,7 @@ function (all: Images) trimmed(): Images {
 // had the cost `cost`. An image with more bytes than the limit is not
 // kept.
 function (all: Images) with_image(number: i32, s: Samples, cost: i64): Images {
-  if (s.bytes() > all.most) {
+  if s.bytes() > all.most {
     return all;
   }
   return Images { seen: all.seen.append(Seen { number: number, samples: s, cost: cost }), most: all.most }.trimmed();
@@ -3513,12 +3676,12 @@ pub function (own k: Known) with_image_limit(most: i64): Known {
 // result tells that the image is new and that `all` can keep it.
 function seen_image(all: Images, d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64, bool) {
   let at = all.find(number);
-  if (at < 0) {
+  if at < 0 {
     let (s, cost) = masked_image(d, number, dict, budget);
     return (s, cost, s.width != 0 && cost <= budget);
   }
   let found = all.seen[at];
-  if (found.cost > budget) {
+  if found.cost > budget {
     return (no_samples(), budget + 1i64, false);
   }
   return (found.samples, found.cost, false);
@@ -3558,11 +3721,11 @@ function sum_at(sums: [u8], i: i32): i32 {
 // `count` is not a power of two.
 function shift_of(count: i32): i32 {
   let bits = 0;
-  while (count > 1 && count % 2 == 0) {
+  while count > 1 && count % 2 == 0 {
     count /= 2;
     bits += 1;
   }
-  return if (count == 1) { bits } else { -1 };
+  return if count == 1 { bits } else { -1 };
 }
 
 // The mean of `count` bytes with the sum `sum`, to the nearest number.
@@ -3570,7 +3733,7 @@ function shift_of(count: i32): i32 {
 @inline
 function mean_of(sum: i32, count: i32, shift: i32): u8 {
   let rounded = sum + count / 2;
-  return (if (shift >= 0) { rounded >> shift } else { rounded / count }) as u8;
+  return (if shift >= 0 { rounded >> shift } else { rounded / count }) as u8;
 }
 
 // `out` with the means of the blocks from `first` to before `end` of one
@@ -3624,7 +3787,7 @@ function means_stored(own out: u8[], to: i32, sums: [u8], count: i32, half: i32,
 // block has `kx` samples of `rows` rows. The sum of a block must have 16
 // bits at most, and its count of samples must be a power of two.
 function wide_samples(n: i32, w: i32, kx: i32, rows: i32): i32 {
-  if (n != 1 || kx < 2 || rows * kx > 256 || shift_of(kx) < 0 || shift_of(rows) < 0) {
+  if n != 1 || kx < 2 || rows * kx > 256 || shift_of(kx) < 0 || shift_of(rows) < 0 {
     return 0;
   }
   return w / (16 * kx) * 16 * kx;
@@ -3635,7 +3798,7 @@ function wide_samples(n: i32, w: i32, kx: i32, rows: i32): i32 {
 // is as `wide_samples` gives it.
 function wide_means(own out: u8[], to: i32, own sums: u8[], count: i32, kx: i32, rows: i32): (u8[], u8[]) {
   let left = count;
-  while (left > count / kx) {
+  while left > count / kx {
     sums = pairs_summed(sums, left);
     left /= 2;
   }
@@ -3649,10 +3812,10 @@ function wide_means(own out: u8[], to: i32, own sums: u8[], count: i32, kx: i32,
 function row_means(own out: u8[], to: i32, own sums: u8[], n: i32, w: i32, kx: i32, rows: i32): (u8[], u8[]) {
   let (full, wide) = (w / kx, wide_samples(n, w, kx, rows));
   out = block_means(out, to, sums, n, kx, kx, rows, wide / kx, full);
-  if (w % kx != 0) {
+  if w % kx != 0 {
     out = block_means(out, to, sums, n, kx, w % kx, rows, full, full + 1);
   }
-  return if (wide == 0) { (out, sums) } else { wide_means(out, to, sums, wide, kx, rows) };
+  return if wide == 0 { (out, sums) } else { wide_means(out, to, sums, wide, kx, rows) };
 }
 
 // The plane `plane` of `w` by `h` samples of `n` bytes, with one sample
@@ -3702,7 +3865,7 @@ function reduced_colors(s: Samples, kx: i32, ky: i32): u8[] {
       let sums = block_sums(s, y * ky * s.width, x, kx, rows);
       let all = sums[s.parts];
       for k in 0..s.parts {
-        out = out.with(s.parts * (y * width + x) + k, (if (all == 0) { 0 } else { (sums[k] + all / 2) / all }) as u8);
+        out = out.with(s.parts * (y * width + x) + k, (if all == 0 { 0 } else { (sums[k] + all / 2) / all }) as u8);
       }
     }
   }
@@ -3712,11 +3875,11 @@ function reduced_colors(s: Samples, kx: i32, ky: i32): u8[] {
 // `s` with one sample for each block of `kx` columns and `ky` rows.
 function (s: Samples) reduced(kx: i32, ky: i32): Samples {
   let (width, height) = ((s.width + kx - 1) / kx, (s.height + ky - 1) / ky);
-  if (s.alpha.len() == 0) {
+  if s.alpha.len() == 0 {
     return Samples { width: width, height: height, parts: s.parts, data: reduced_plane(s.data, s.parts, s.width, s.height, kx, ky), alpha: [], smooth: s.smooth };
   }
   let alpha = reduced_plane(s.alpha, 1, s.width, s.height, kx, ky);
-  return Samples { width: width, height: height, parts: s.parts, data: if (s.parts == 0) { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha, smooth: s.smooth };
+  return Samples { width: width, height: height, parts: s.parts, data: if s.parts == 0 { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha, smooth: s.smooth };
 }
 
 // The count of the samples of one block: the largest power of two that
@@ -3724,7 +3887,7 @@ function (s: Samples) reduced(kx: i32, ky: i32): Samples {
 // samples of the image in that direction.
 function block_of(ratio: f64, count: i32): i32 {
   let k = 1;
-  while (k < 64 && (2 * k) as f64 <= ratio && k < count) {
+  while k < 64 && (2 * k) as f64 <= ratio && k < count {
     k = 2 * k;
   }
   return k;
@@ -3734,7 +3897,7 @@ function block_of(ratio: f64, count: i32): i32 {
 // for each pixel. `across` and `down` are the counts of the columns and
 // of the rows of `s` for each pixel.
 function shrunk(own s: Samples, across: f64, down: f64): Samples {
-  while (across >= 2.0 && s.width > 1 || down >= 2.0 && s.height > 1) {
+  while across >= 2.0 && s.width > 1 || down >= 2.0 && s.height > 1 {
     let (kx, ky) = (block_of(across, s.width), block_of(down, s.height));
     s = s.reduced(kx, ky);
     across /= kx as f64;
@@ -3747,7 +3910,7 @@ function shrunk(own s: Samples, across: f64, down: f64): Samples {
 // outside the image has the nearest column.
 @inline
 function column_at(u: f64, count: i32): i32 {
-  return if (u > 0.0) { (u.min(16777216.0) as i32).min(count - 1) } else { 0 };
+  return if u > 0.0 { (u.min(16777216.0) as i32).min(count - 1) } else { 0 };
 }
 
 // How the module finds the sample of a pixel. `to` moves a point of the
@@ -3763,7 +3926,7 @@ struct Lookup { s: Samples, to: vector.Matrix, flat: Color, taps: i32 }
 // sample two times.
 @inline
 function near(u: f64, count: i32): (i32, i32, i32) {
-  let t = if (u > 0.0) { u.min(count as f64) - 0.5 } else { 0.0 - 0.5 };
+  let t = if u > 0.0 { u.min(count as f64) - 0.5 } else { 0.0 - 0.5 };
   let low = t.floor();
   let first = low as i32;
   return (first.max(0), (first + 1).min(count - 1), ((t - low) * 256.0) as i32);
@@ -3788,11 +3951,11 @@ function (l: Lookup) at(px: f64, py: f64): i32 {
 // The colour of the sample `i` of the image of `l`.
 @inline
 function (l: Lookup) color(i: i32): Color {
-  if (l.s.parts == 1) {
+  if l.s.parts == 1 {
     let v = l.s.data[i] as i32;
     return Color { r: v, g: v, b: v, none: false };
   }
-  if (l.s.parts == 0) {
+  if l.s.parts == 0 {
     return l.flat;
   }
   return Color { r: l.s.data[3 * i] as i32, g: l.s.data[3 * i + 1] as i32, b: l.s.data[3 * i + 2] as i32, none: false };
@@ -3801,7 +3964,7 @@ function (l: Lookup) color(i: i32): Color {
 // The alpha of the sample `i` of the image of `l`.
 @inline
 function (l: Lookup) alpha(i: i32): i32 {
-  return if (l.s.alpha.len() == 0) { 255 } else { l.s.alpha[i] as i32 };
+  return if l.s.alpha.len() == 0 { 255 } else { l.s.alpha[i] as i32 };
 }
 
 // The colour and the alpha of the mean of the samples `a`, `b`, `c` and
@@ -3816,7 +3979,7 @@ function (l: Lookup) weighted(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
     blue += color.b * part;
     all += part;
   }
-  if (all == 0) {
+  if all == 0 {
     return (black(), 0);
   }
   return (Color { r: (red + all / 2) / all, g: (green + all / 2) / all, b: (blue + all / 2) / all, none: false }, (all + 2) / 4);
@@ -3826,11 +3989,11 @@ function (l: Lookup) weighted(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
 // `d` of the image of `l`.
 @inline
 function (l: Lookup) mean(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
-  if (l.s.alpha.len() != 0) {
+  if l.s.alpha.len() != 0 {
     return l.weighted(a, b, c, d);
   }
   let data = l.s.data;
-  if (l.s.parts == 1) {
+  if l.s.parts == 1 {
     let v = (data[a] as i32 + data[b] as i32 + data[c] as i32 + data[d] as i32 + 2) / 4;
     return (Color { r: v, g: v, b: v, none: false }, 255);
   }
@@ -3861,7 +4024,7 @@ function parted(a: i32, b: i32, c: i32, d: i32, parts: [i32], all: i32): i32 {
 function (l: Lookup) blend_alpha(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): (Color, i32) {
   let parts = [(256 - wx) * (256 - wy) * l.alpha(a), wx * (256 - wy) * l.alpha(b), (256 - wx) * wy * l.alpha(c), wx * wy * l.alpha(d)];
   let all = parts[0] + parts[1] + parts[2] + parts[3];
-  if (all == 0) {
+  if all == 0 {
     return (black(), 0);
   }
   let (p, q, r, s) = (l.color(a), l.color(b), l.color(c), l.color(d));
@@ -3872,7 +4035,7 @@ function (l: Lookup) blend_alpha(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i3
 // the image of `l`.
 @inline
 function (l: Lookup) four(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): (Color, i32) {
-  if (l.s.alpha.len() == 0) {
+  if l.s.alpha.len() == 0 {
     return (l.blend(a, b, c, d, wx, wy), 255);
   }
   return l.blend_alpha(a, b, c, d, wx, wy);
@@ -3889,10 +4052,10 @@ function (l: Lookup) about(px: f64, py: f64): (Color, i32) {
 
 // The colour and the alpha of the image of `l` at the pixel (x, y).
 function (l: Lookup) pixel(x: i32, y: i32): (Color, i32) {
-  if (l.taps == 4) {
+  if l.taps == 4 {
     return l.about(x as f64 + 0.5, y as f64 + 0.5);
   }
-  if (l.taps == 1) {
+  if l.taps == 1 {
     let i = l.at(x as f64 + 0.5, y as f64 + 0.5);
     return (l.color(i), l.alpha(i));
   }
@@ -3904,7 +4067,7 @@ function (l: Lookup) pixel(x: i32, y: i32): (Color, i32) {
 // a sample. `cover` is the coverage of the mask at the pixel.
 @inline
 function sampled(own out: u8[], w: i32, x: i32, y: i32, c: Color, a: i32, cover: i32, clip: Clip, alpha: i32): u8[] {
-  if (cover == 255 && alpha == 255 && clip.all) {
+  if cover == 255 && alpha == 255 && clip.all {
     return over(out, 4 * (y * w + x), c, a);
   }
   let part = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
@@ -3918,7 +4081,7 @@ function pictured(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, 
     let y = m.top + row;
     for col in 0..m.width {
       let cover = m.coverage[row * m.width + col] as i32;
-      if (cover != 0) {
+      if cover != 0 {
         let (c, a) = l.pixel(m.left + col, y);
         out = sampled(out, w, m.left + col, y, c, a, cover, clip, alpha);
       }
@@ -3944,11 +4107,11 @@ function columns_about(l: Lookup, m: vector.Mask): (i32[], i32[]) {
 // with one place for each pixel has the column at the middle two times.
 // The second result is empty when `l` has no colour between samples.
 function columns_of(l: Lookup, m: vector.Mask): (i32[], i32[]) {
-  if (l.taps == 4) {
+  if l.taps == 4 {
     return columns_about(l, m);
   }
   let out = __alloc_i32(2 * m.width);
-  let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  let half = if l.taps == 1 { 0.0 } else { 0.25 };
   for col in 0..m.width {
     let middle = (m.left + col) as f64 + 0.5;
     out = out.with(2 * col, column_at(l.to.a * (middle - half) + l.to.e, l.s.width)).with(2 * col + 1, column_at(l.to.a * (middle + half) + l.to.e, l.s.width));
@@ -3966,11 +4129,11 @@ struct Rows { columns: i32[], parts: i32[], above: i32, below: i32, part: i32 }
 // The first sample of each of the two rows of the image of `l` for a row
 // of pixels with its middle at `middle`, and the `part` of `Rows`.
 function (l: Lookup) rows_at(middle: f64): (i32, i32, i32) {
-  if (l.taps == 4) {
+  if l.taps == 4 {
     let (above, below, wy) = near(l.to.d * middle + l.to.f, l.s.height);
     return (above * l.s.width, below * l.s.width, wy);
   }
-  let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  let half = if l.taps == 1 { 0.0 } else { 0.25 };
   return (column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width, column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width, 0);
 }
 
@@ -3979,10 +4142,10 @@ function (l: Lookup) rows_at(middle: f64): (i32, i32, i32) {
 @inline
 function (l: Lookup) sample(at: Rows, col: i32): (Color, i32) {
   let (left, right) = (at.columns[2 * col], at.columns[2 * col + 1]);
-  if (l.taps == 1) {
+  if l.taps == 1 {
     return (l.color(at.above + left), l.alpha(at.above + left));
   }
-  if (l.taps == 4) {
+  if l.taps == 4 {
     return l.four(at.above + left, at.above + right, at.below + left, at.below + right, at.parts[col], at.part);
   }
   return l.mean(at.above + left, at.above + right, at.below + left, at.below + right);
@@ -3998,7 +4161,7 @@ struct Wide { row: i32, wide: u8[] }
 // `w` for the row of the image with the first sample `row`. `data` has
 // the samples of a gray image, and the row has `width` pixels.
 function widened(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide {
-  if (w.row == row) {
+  if w.row == row {
     return w;
   }
   let Wide { row: _, wide } = w;
@@ -4015,7 +4178,7 @@ function widened(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide 
 // those of the pixel. `data` thus has 16 bytes or more after each sample
 // of the row.
 function widened_colours(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide {
-  if (w.row == row) {
+  if w.row == row {
     return w;
   }
   let Wide { row: _, wide } = w;
@@ -4059,9 +4222,9 @@ struct Spare { levels: u8[], first: Wide, second: Wide }
 function spare_between(own s: Spare, data: [u8], parts: i32, at: Rows, width: i32): Spare {
   let Spare { levels, first, second } = s;
   let turned = second.row == at.above;
-  let (one, two) = if (turned) { (second, first) } else { (first, second) };
-  let above = if (parts == 1) { widened(one, data, at, at.above, width) } else { widened_colours(one, data, at, at.above, width) };
-  let below = if (parts == 1) { widened(two, data, at, at.below, width) } else { widened_colours(two, data, at, at.below, width) };
+  let (one, two) = if turned { (second, first) } else { (first, second) };
+  let above = if parts == 1 { widened(one, data, at, at.above, width) } else { widened_colours(one, data, at, at.above, width) };
+  let below = if parts == 1 { widened(two, data, at, at.below, width) } else { widened_colours(two, data, at, at.below, width) };
   let next = rows_between(levels, above.wide, below.wide, at.part, parts * width);
   return Spare { levels: next, first: above, second: below };
 }
@@ -4069,7 +4232,7 @@ function spare_between(own s: Spare, data: [u8], parts: i32, at: Rows, width: i3
 // `levels` with the gray level of each of the `width` pixels of a row.
 // `data` has the samples of a gray image, and `taps` is as in `Lookup`.
 function gray_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32): u8[] {
-  if (taps == 1) {
+  if taps == 1 {
     for col in 0..width {
       levels = levels.with(col, data[at.above + at.columns[2 * col]]);
     }
@@ -4089,7 +4252,7 @@ function gray_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32)
 // sample and writes 16 bytes, of which the first three are those of the
 // pixel. `data` thus has 16 bytes or more after each sample of the rows.
 function colour_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32): u8[] {
-  if (taps == 1) {
+  if taps == 1 {
     for col in 0..width {
       levels = __u8x16_with(levels, 3 * col, __u8x16_load_view(data, 3 * (at.above + at.columns[2 * col])));
     }
@@ -4126,11 +4289,11 @@ function (l: Lookup) roomy(at: Rows): bool {
 // `s` with the bytes of colour of a row of `width` pixels of an image
 // with three bytes for each sample, in its `levels`.
 function spare_colours(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
-  if (l.taps == 4 && l.roomy(at)) {
+  if l.taps == 4 && l.roomy(at) {
     return spare_between(s, l.s.data, 3, at, width);
   }
   let Spare { levels, first, second } = s;
-  let next = if (l.roomy(at)) { colour_row(levels, l.s.data, at, width, l.taps) } else { colour_few(levels, l, at, width) };
+  let next = if l.roomy(at) { colour_row(levels, l.s.data, at, width, l.taps) } else { colour_few(levels, l, at, width) };
   return Spare { levels: next, first: first, second: second };
 }
 
@@ -4138,10 +4301,10 @@ function spare_colours(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
 // `levels`. The image of `l` has no alpha. A pixel has one byte for a
 // gray image, and three bytes for an other image.
 function spare_row(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
-  if (l.s.parts != 1) {
+  if l.s.parts != 1 {
     return spare_colours(s, l, at, width);
   }
-  if (l.taps == 4) {
+  if l.taps == 4 {
     return spare_between(s, l.s.data, 1, at, width);
   }
   let Spare { levels, first, second } = s;
@@ -4158,7 +4321,7 @@ function levels_stored(own out: u8[], to: i32, levels: [u8], from: i32, parts: i
   let colours = __u8x16_of(0u8, 1u8, 2u8, 128u8, 3u8, 4u8, 5u8, 128u8, 6u8, 7u8, 8u8, 128u8, 9u8, 10u8, 11u8, 128u8);
   for q in 0..4 {
     let v = __u8x16_load_view(levels, from + 4 * parts * q);
-    out = __u8x16_with(out, to + 16 * q, __u8x16_or(__u8x16_swizzle(v, if (parts == 1) { gray } else { colours }), full));
+    out = __u8x16_with(out, to + 16 * q, __u8x16_or(__u8x16_swizzle(v, if parts == 1 { gray } else { colours }), full));
   }
   return out;
 }
@@ -4181,7 +4344,7 @@ function pictured_few(own out: u8[], k: Sheet, m: vector.Mask, l: Lookup, at: Ro
   let y = m.top + row;
   for x in col..end {
     let cover = m.coverage[row * m.width + x] as i32;
-    if (cover != 0) {
+    if cover != 0 {
       let (c, a) = l.sample(at, x);
       out = sampled(out, k.w, m.left + x, y, c, a, cover, k.clip, k.alpha);
     }
@@ -4197,7 +4360,7 @@ function plain_row(own out: u8[], own spare: Spare, k: Sheet, m: vector.Mask, l:
   let first = 4 * ((m.top + row) * k.w + m.left);
   for step in 0..(m.width + 15) / 16 {
     let col = 16 * step;
-    if (col + 16 <= m.width && sixteen_full(m.coverage, row * m.width + col)) {
+    if col + 16 <= m.width && sixteen_full(m.coverage, row * m.width + col) {
       out = levels_stored(out, first + 4 * col, levels, l.s.parts * col, l.s.parts);
     } else {
       out = pictured_few(out, k, m, l, at, row, col, (col + 16).min(m.width));
@@ -4209,7 +4372,7 @@ function plain_row(own out: u8[], own spare: Spare, k: Sheet, m: vector.Mask, l:
 // The arrays for the rows of a plain paint of the image of `l` in the
 // mask `m`.
 function spare_of(l: Lookup, m: vector.Mask): Spare {
-  let wide = if (l.taps == 4) { 2 * l.s.parts * m.width + 16 } else { 0 };
+  let wide = if l.taps == 4 { 2 * l.s.parts * m.width + 16 } else { 0 };
   return Spare { levels: __alloc_u8(3 * m.width + 16), first: Wide { row: -1, wide: __alloc_u8(wide) }, second: Wide { row: -1, wide: __alloc_u8(wide) } };
 }
 
@@ -4223,11 +4386,11 @@ function no_spare(): Spare {
 function pictured_upright(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
   let (columns, parts) = columns_of(l, m);
   let k = Sheet { w: w, clip: clip, alpha: alpha, plain: l.s.parts != 0 && l.s.alpha.len() == 0 && alpha == 255 && clip.all };
-  let spare = if (k.plain) { spare_of(l, m) } else { no_spare() };
+  let spare = if k.plain { spare_of(l, m) } else { no_spare() };
   for row in 0..m.height {
     let (above, below, part) = l.rows_at((m.top + row) as f64 + 0.5);
     let at = Rows { columns: columns, parts: parts, above: above, below: below, part: part };
-    if (k.plain) {
+    if k.plain {
       let (next, used) = plain_row(out, spare, k, m, l, at, row);
       out = next;
       spare = used;
@@ -4243,7 +4406,7 @@ function (own r: Run) imaged(own s: Samples): Run {
   let Some(back) = r.g.matrix.inverse() else {
     return r;
   };
-  if (r.g.fill_alpha == 0 || s.parts == 0 && r.g.fill.none) {
+  if r.g.fill_alpha == 0 || s.parts == 0 && r.g.fill.none {
     return r;
   }
   let across = s.width as f64 * (back.a * back.a + back.c * back.c).sqrt();
@@ -4253,12 +4416,12 @@ function (own r: Run) imaged(own s: Samples): Run {
   let (sw, sh) = (small.width as f64, small.height as f64);
   let to = vector.Matrix { a: sw * back.a, b: 0.0 - sh * back.b, c: sw * back.c, d: 0.0 - sh * back.d, e: sw * back.e, f: sh * (1.0 - back.f) };
   let fine = across * sw > width as f64 || down * sh > height as f64;
-  let taps = if (fine) { 2 } else if (small.smooth && (across < 1.0 || down < 1.0)) { 4 } else { 1 };
+  let taps = if fine { 2 } else if small.smooth && (across < 1.0 || down < 1.0) { 4 } else { 1 };
   let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(r.g.matrix), vector.NonZero, region_of(r.g.clip, r.w, r.h));
   let l = Lookup { s: small, to: to, flat: r.g.fill, taps: taps };
   let cost = cost_of(m) * PICTURE;
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  let next = if (to.b == 0.0 && to.c == 0.0) { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };
+  let next = if to.b == 0.0 && to.c == 0.0 { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };
   return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
@@ -4269,7 +4432,7 @@ function (own r: Run) with_inline(d: read.Document, op: read.Operation): Run {
   };
   let (s, cost) = inline_of(d, op.operands[0], bytes, r.scope.spaces, r.budget);
   let spent = Run { ...r, budget: r.budget - PAINT - cost };
-  if (s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0) {
+  if s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0 {
     return spent;
   }
   return spent.imaged(s);
@@ -4289,10 +4452,10 @@ function (own r: Run) keeping(number: i32, s: Samples, cost: i64): Run {
 function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object): Run {
   let (s, cost, fresh) = seen_image(r.known.images, d, number, dict, r.budget);
   let spent = Run { ...r, budget: r.budget - cost };
-  if (s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0) {
+  if s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0 {
     return spent;
   }
-  if (!fresh) {
+  if !fresh {
     return spent.imaged(s);
   }
   let kept = spent.keeping(number, s, cost);
@@ -4388,7 +4551,7 @@ struct Shade {
 
 // The numbers of a colour from the functions `fs` for the inputs `x`.
 function values_of(fs: [func.Function], x: [f64]): f64[] {
-  if (fs.len() == 1) {
+  if fs.len() == 1 {
     return fs[0].eval(x);
   }
   let out: f64[] = [];
@@ -4419,7 +4582,7 @@ function functions_of(d: read.Document, o: pdf.Object, inputs: i32, outputs: i32
     items = list;
   }
   let left = budget - cost - items.len() as i64;
-  if (items.len() > func.MAX_OUTPUTS) {
+  if items.len() > func.MAX_OUTPUTS {
     return (none, left);
   }
   let out: func.Function[] = [];
@@ -4430,13 +4593,13 @@ function functions_of(d: read.Document, o: pdf.Object, inputs: i32, outputs: i32
     let Some(f) = found else {
       return (none, left);
     };
-    if (f.inputs != inputs) {
+    if f.inputs != inputs {
       return (none, left);
     }
-    count += if (items.len() == 1) { f.outputs } else { 1 };
+    count += if items.len() == 1 { f.outputs } else { 1 };
     out = out.append(f);
   }
-  return (if (count >= outputs) { out } else { none }, left);
+  return (if count >= outputs { out } else { none }, left);
 }
 
 // The two flags of the `Extend` array `o`, and the cost of the read.
@@ -4458,13 +4621,13 @@ function flags_of(d: read.Document, o: pdf.Object): (bool, bool, i64) {
 // The numbers of a shading of the type `kind` for the numbers `c` of its
 // dictionary. The result is empty for a shading that paints nothing.
 function numbers_for(kind: i32, c: f64[]): f64[] {
-  if (kind == PLANE) {
-    return if (c.len() == 4) { c } else { [0.0, 1.0, 0.0, 1.0] };
+  if kind == PLANE {
+    return if c.len() == 4 { c } else { [0.0, 1.0, 0.0, 1.0] };
   }
-  if (kind == AXIAL) {
-    return if (c.len() == 4) { c } else { [] };
+  if kind == AXIAL {
+    return if c.len() == 4 { c } else { [] };
   }
-  return if (c.len() == 6 && c[2] >= 0.0 && c[5] >= 0.0) { c } else { [] };
+  return if c.len() == 6 && c[2] >= 0.0 && c[5] >= 0.0 { c } else { [] };
 }
 
 // The colours of a shading: its space, its functions, its background and
@@ -4487,18 +4650,18 @@ function is_null(o: pdf.Object): bool {
 function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: bool, budget: i64): (Dye[], i64) {
   let (s, first) = space_in(d, read.get(o, "ColorSpace"), 0);
   let need = parts_of(s);
-  if (need == 0 || s.kind == INDEXED) {
+  if need == 0 || s.kind == INDEXED {
     return ([], first);
   }
   let wanted = kind < TRIANGLES || !is_null(read.get(o, "Function"));
-  let (fs, left) = if (wanted) { functions_of(d, read.get(o, "Function"), if (kind == PLANE) { 2 } else { 1 }, need, budget - first) } else { ([], budget - first) };
-  if (fs.len() == 0 && wanted) {
+  let (fs, left) = if wanted { functions_of(d, read.get(o, "Function"), if kind == PLANE { 2 } else { 1 }, need, budget - first) } else { ([], budget - first) };
+  if fs.len() == 0 && wanted {
     return ([], budget - left);
   }
   let (back, second) = numbers_of(d, read.get(o, "Background"));
   let (ends, third) = numbers_of(d, read.get(o, "Domain"));
-  let ground = if (pattern && back.len() >= need) { color_in(s, back) } else { Color { r: 0, g: 0, b: 0, none: true } };
-  let (from, to) = if (ends.len() == 2) { (ends[0], ends[1]) } else { (0.0, 1.0) };
+  let ground = if pattern && back.len() >= need { color_in(s, back) } else { Color { r: 0, g: 0, b: 0, none: true } };
+  let (from, to) = if ends.len() == 2 { (ends[0], ends[1]) } else { (0.0, 1.0) };
   return ([Dye { space: s, functions: fs, ground: ground, from: from, to: to }], budget - left + second + third);
 }
 
@@ -4510,24 +4673,24 @@ function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: bool, budge
 function source_in(d: read.Document, at: i32, o: pdf.Object, pattern: bool, outer: vector.Matrix, budget: i64): (Source[], i64) {
   let (number, first) = d.get_with_cost(o, "ShadingType");
   let kind = read.int_of(number, 0);
-  if (kind < PLANE || kind > TENSOR) {
+  if kind < PLANE || kind > TENSOR {
     return ([], first);
   }
-  if (kind >= TRIANGLES) {
+  if kind >= TRIANGLES {
     let (found, more) = mesh_source(d, at, o, kind, pattern, outer, budget - first);
     return (found, first + more);
   }
-  let (c, second) = numbers_of(d, read.get(o, if (kind == PLANE) { "Domain" } else { "Coords" }));
+  let (c, second) = numbers_of(d, read.get(o, if kind == PLANE { "Domain" } else { "Coords" }));
   let (six, third) = numbers_of(d, read.get(o, "Matrix"));
   let (flag_before, flag_after, fourth) = flags_of(d, read.get(o, "Extend"));
   let (box, fifth) = numbers_of(d, read.get(o, "BBox"));
   let cost = first + second + third + fourth + fifth;
   let numbers = numbers_for(kind, c);
-  if (numbers.len() == 0) {
+  if numbers.len() == 0 {
     return ([], cost);
   }
   let (dyes, sixth) = dye_in(d, o, kind, pattern, budget - cost);
-  if (dyes.len() == 0) {
+  if dyes.len() == 0 {
     return ([], cost + sixth);
   }
   let Dye { space, functions, ground, from, to } = dyes[0];
@@ -4538,7 +4701,7 @@ function source_in(d: read.Document, at: i32, o: pdf.Object, pattern: bool, oute
     outer: outer,
     before: flag_before,
     after: flag_after,
-    box: if (box.len() == 4) { box } else { [] },
+    box: if box.len() == 4 { box } else { [] },
     space: space,
     functions: functions,
     ground: ground,
@@ -4556,7 +4719,7 @@ function pattern_source(d: read.Document, patterns: pdf.Object, name: string, bu
   let (dict, first) = d.get_with_cost(patterns, name);
   let (number, second) = d.get_with_cost(dict, "PatternType");
   let cost = first + second + read.entry_count(patterns);
-  if (read.int_of(number, 0) != 2) {
+  if read.int_of(number, 0) != 2 {
     return ([], cost);
   }
   let (six, third) = numbers_of(d, read.get(dict, "Matrix"));
@@ -4569,19 +4732,19 @@ function pattern_source(d: read.Document, patterns: pdf.Object, name: string, bu
 // of the shading to pixels. A plane has no ramp, and a mesh has a ramp
 // only for its function.
 function colours_for(s: Source, to: vector.Matrix): i32 {
-  if (s.kind == PLANE) {
+  if s.kind == PLANE {
     return 0;
   }
-  if (s.kind >= TRIANGLES) {
-    return if (s.functions.len() > 0) { MESH_RAMP } else { 0 };
+  if s.kind >= TRIANGLES {
+    return if s.functions.len() > 0 { MESH_RAMP } else { 0 };
   }
   let c = s.numbers;
-  let (dx, dy) = if (s.kind == AXIAL) { (c[2] - c[0], c[3] - c[1]) } else { (c[3] - c[0], c[4] - c[1]) };
+  let (dx, dy) = if s.kind == AXIAL { (c[2] - c[0], c[3] - c[1]) } else { (c[3] - c[0], c[4] - c[1]) };
   let (px, py) = (to.a * dx + to.c * dy, to.b * dx + to.d * dy);
   let (across, down) = (to.a * to.a + to.b * to.b, to.c * to.c + to.d * to.d);
-  let wide = if (s.kind == AXIAL) { 0.0 } else { (c[5] - c[2]).abs() * (if (across > down) { across } else { down }).sqrt() };
+  let wide = if s.kind == AXIAL { 0.0 } else { (c[5] - c[2]).abs() * (if across > down { across } else { down }).sqrt() };
   let length = (px * px + py * py).sqrt() + wide;
-  if (!(length + 2.0 < RAMP as f64)) {
+  if !(length + 2.0 < RAMP as f64) {
     return RAMP;
   }
   return length as i32 + 2;
@@ -4605,7 +4768,7 @@ function ramp_of(s: Source, n: i32): u8[] {
 function line_of(c: f64[], back: vector.Matrix): f64[] {
   let (dx, dy) = (c[2] - c[0], c[3] - c[1]);
   let length = dx * dx + dy * dy;
-  if (!(length > 0.0)) {
+  if !(length > 0.0) {
     return [];
   }
   let at = ((back.e - c[0]) * dx + (back.f - c[1]) * dy) / length;
@@ -4616,12 +4779,12 @@ function line_of(c: f64[], back: vector.Matrix): f64[] {
 // the space of the shading to pixels. The result is empty for a matrix
 // with no inverse, and for a line with its two points at the same place.
 function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
-  let whole = if (s.kind == PLANE) { s.inner.then(to) } else { to };
+  let whole = if s.kind == PLANE { s.inner.then(to) } else { to };
   let Some(back) = whole.inverse() else {
     return [];
   };
-  let numbers = if (s.kind == AXIAL) { line_of(s.numbers, back) } else { s.numbers };
-  if (numbers.len() == 0) {
+  let numbers = if s.kind == AXIAL { line_of(s.numbers, back) } else { s.numbers };
+  if numbers.len() == 0 {
     return [];
   }
   let shade = Shade {
@@ -4637,7 +4800,7 @@ function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
     space: s.space,
     box: s.box,
     ground: s.ground,
-    work: if (s.kind == PLANE) { s.work } else { 0i64 },
+    work: if s.kind == PLANE { s.work } else { 0i64 },
     field: no_field(),
   };
   return [shade];
@@ -4647,11 +4810,11 @@ function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
 // The result is `NOWHERE` when the shading has no colour at `t`.
 @inline
 function (s: Shade) ended(t: f64): f64 {
-  if (t < 0.0) {
-    return if (s.before) { 0.0 } else { NOWHERE };
+  if t < 0.0 {
+    return if s.before { 0.0 } else { NOWHERE };
   }
-  if (t > 1.0) {
-    return if (s.after) { 1.0 } else { NOWHERE };
+  if t > 1.0 {
+    return if s.after { 1.0 } else { NOWHERE };
   }
   return t;
 }
@@ -4659,7 +4822,7 @@ function (s: Shade) ended(t: f64): f64 {
 // The parameter for the circle of `s` at the parameter `t`, which has
 // no colour when its radius is below 0.
 function (s: Shade) circled(t: f64): f64 {
-  if (s.numbers[2] + t * (s.numbers[5] - s.numbers[2]) < 0.0) {
+  if s.numbers[2] + t * (s.numbers[5] - s.numbers[2]) < 0.0 {
     return NOWHERE;
   }
   return s.ended(t);
@@ -4674,24 +4837,24 @@ function (s: Shade) around(u: f64, v: f64): f64 {
   let a = dx * dx + dy * dy - dr * dr;
   let b = px * dx + py * dy + c[2] * dr;
   let k = px * px + py * py - c[2] * c[2];
-  if (a == 0.0) {
-    return if (b == 0.0) { NOWHERE } else { s.circled(k / (2.0 * b)) };
+  if a == 0.0 {
+    return if b == 0.0 { NOWHERE } else { s.circled(k / (2.0 * b)) };
   }
   let under = b * b - a * k;
-  if (!(under >= 0.0)) {
+  if !(under >= 0.0) {
     return NOWHERE;
   }
   let root = under.sqrt();
   let (first, second) = ((b + root) / a, (b - root) / a);
-  let large = s.circled(if (first > second) { first } else { second });
-  return if (large >= 0.0) { large } else { s.circled(if (first > second) { second } else { first }) };
+  let large = s.circled(if first > second { first } else { second });
+  return if large >= 0.0 { large } else { s.circled(if first > second { second } else { first }) };
 }
 
 // The colour of the ramp of `s` for the parameter `t`: a colour between
 // the two colours of the ramp that are nearest to `t`.
 @inline
 function (s: Shade) ramped(t: f64): Color {
-  if (!(t >= 0.0)) {
+  if !(t >= 0.0) {
     return s.ground;
   }
   let place = (t * s.last * 256.0) as i32;
@@ -4709,15 +4872,15 @@ function (s: Shade) ramped(t: f64): Color {
 // The colour of `s` at the middle of the pixel (x, y).
 function (s: Shade) color_at(x: i32, y: i32): Color {
   let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
-  if (s.kind == AXIAL) {
+  if s.kind == AXIAL {
     return s.ramped(s.ended(s.numbers[0] + s.numbers[1] * px + s.numbers[2] * py));
   }
   let (u, v) = s.back.apply(px, py);
-  if (s.kind == RADIAL) {
+  if s.kind == RADIAL {
     return s.ramped(s.around(u, v));
   }
   let n = s.numbers;
-  if (!(u >= n[0] && u <= n[1] && v >= n[2] && v <= n[3])) {
+  if !(u >= n[0] && u <= n[1] && v >= n[2] && v <= n[3]) {
     return s.ground;
   }
   return color_in(s.space, values_of(s.functions, [u, v]));
@@ -4735,14 +4898,14 @@ function field_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shad
     for col in 0..m.width {
       let k = row * m.width + col;
       let cover = m.coverage[k] as i32;
-      if (direct && cover == 255 && px[4 * k + 3] != 0u8) {
+      if direct && cover == 255 && px[4 * k + 3] != 0u8 {
         let to = 4 * (y * w + m.left + col);
         out = out.with(to, px[4 * k]).with(to + 1, px[4 * k + 1]).with(to + 2, px[4 * k + 2]).with(to + 3, 255u8);
         continue;
       }
-      if (cover != 0) {
+      if cover != 0 {
         let c = s.field.color_at(m.left + col, y, s.ground);
-        if (!c.none) {
+        if !c.none {
           out = sampled(out, w, m.left + col, y, c, 255, cover, clip, alpha);
         }
       }
@@ -4759,9 +4922,9 @@ function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Sha
     let y = m.top + row;
     for col in 0..m.width {
       let cover = m.coverage[row * m.width + col] as i32;
-      if (cover != 0) {
+      if cover != 0 {
         let c = s.color_at(m.left + col, y);
-        if (!c.none) {
+        if !c.none {
           out = sampled(out, w, m.left + col, y, c, 255, cover, clip, alpha);
         }
       }
@@ -4778,8 +4941,8 @@ function boxed(m: vector.Mask, box: vector.Mask, inside: bool): vector.Mask {
     let y = m.top + row - box.top;
     for col in 0..m.width {
       let x = m.left + col - box.left;
-      let in_box = if (x >= 0 && x < box.width && y >= 0 && y < box.height) { box.coverage[y * box.width + x] as i32 } else { 0 };
-      let part = if (inside) { in_box } else { 255 - in_box };
+      let in_box = if x >= 0 && x < box.width && y >= 0 && y < box.height { box.coverage[y * box.width + x] as i32 } else { 0 };
+      let part = if inside { in_box } else { 255 - in_box };
       out = out.with(row * m.width + col, ((m.coverage[row * m.width + col] as i32 * part + 127) / 255) as u8);
     }
   }
@@ -4791,31 +4954,31 @@ function boxed(m: vector.Mask, box: vector.Mask, inside: bool): vector.Mask {
 // pixels of the mask.
 function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
   let mesh = s.kind >= TRIANGLES;
-  if (s.box.len() == 0) {
-    return if (mesh) { field_pixels(out, w, m, clip, s, alpha) } else { shaded_pixels(out, w, m, clip, s, alpha) };
+  if s.box.len() == 0 {
+    return if mesh { field_pixels(out, w, m, clip, s, alpha) } else { shaded_pixels(out, w, m, clip, s, alpha) };
   }
   let b = s.box;
   let path = vector.path().rect(b[0], b[1], b[2] - b[0], b[3] - b[1]).transformed(s.to);
   let box = vector.fill(path, vector.NonZero, vector.Region { left: m.left, top: m.top, width: m.width, height: m.height });
-  if (!s.ground.none) {
+  if !s.ground.none {
     out = painted(out, w, boxed(m, box, false), clip, s.ground, alpha);
   }
   let inside = boxed(m, box, true);
-  return if (mesh) { field_pixels(out, w, inside, clip, s, alpha) } else { shaded_pixels(out, w, inside, clip, s, alpha) };
+  return if mesh { field_pixels(out, w, inside, clip, s, alpha) } else { shaded_pixels(out, w, inside, clip, s, alpha) };
 }
 
 // `r` after a paint of the shading `s` over the mask `m` with the alpha
 // `alpha`. A shading that needs more than the budget paints nothing.
 function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
   let area = m.width as i64 * (m.height as i64);
-  let each = if (s.kind == AXIAL) { ALONG } else { AROUND };
-  let plain = cost_of(m) * each * (if (s.box.len() == 0) { 1i64 } else { 2i64 }) + s.work * area;
-  if (plain > r.budget) {
+  let each = if s.kind == AXIAL { ALONG } else { AROUND };
+  let plain = cost_of(m) * each * (if s.box.len() == 0 { 1i64 } else { 2i64 }) + s.work * area;
+  if plain > r.budget {
     return Run { ...r, budget: r.budget - plain };
   }
-  let (ready, more) = if (s.kind >= TRIANGLES) { s.with_field(m, r.budget - plain) } else { (s, 0i64) };
+  let (ready, more) = if s.kind >= TRIANGLES { s.with_field(m, r.budget - plain) } else { (s, 0i64) };
   let cost = plain + more;
-  if (cost > r.budget) {
+  if cost > r.budget {
     return Run { ...r, budget: r.budget - cost };
   }
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
@@ -4827,7 +4990,7 @@ function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
 // -1.
 function kept_at(kept: [Kept], pattern: bool, name: string): i32 {
   for k in 0..kept.len() {
-    if (kept[k].pattern == pattern && kept[k].name == name) {
+    if kept[k].pattern == pattern && kept[k].name == name {
       return k;
     }
   }
@@ -4837,10 +5000,10 @@ function kept_at(kept: [Kept], pattern: bool, name: string): i32 {
 // `kept` with the shading `k` at the index `at`. An index of -1 adds the
 // shading, and the oldest shading goes when `kept` is full.
 function keeping(kept: Kept[], at: i32, k: Kept): Kept[] {
-  if (at >= 0) {
+  if at >= 0 {
     return kept.with(at, k);
   }
-  if (kept.len() < KEPT) {
+  if kept.len() < KEPT {
     return kept.append(k);
   }
   let out: Kept[] = [];
@@ -4851,10 +5014,10 @@ function keeping(kept: Kept[], at: i32, k: Kept): Kept[] {
 // its index in the shadings that the scope keeps, or -1, and the cost.
 function (r: Run) source_of(d: read.Document, pattern: bool, name: string): (Source[], i32, i64) {
   let at = kept_at(r.scope.kept, pattern, name);
-  if (at >= 0) {
+  if at >= 0 {
     return ([r.scope.kept[at].source], at, 1i64);
   }
-  if (pattern) {
+  if pattern {
     let (found, cost) = pattern_source(d, r.scope.patterns, name, r.budget);
     return (found, -1, cost);
   }
@@ -4871,19 +5034,19 @@ function (r: Run) source_of(d: read.Document, pattern: bool, name: string): (Sou
 function (own r: Run) with_shade(d: read.Document, pattern: bool, name: string): (Run, Shade[]) {
   let (sources, at, cost) = r.source_of(d, pattern, name);
   let spent = Run { ...r, budget: r.budget - cost };
-  if (sources.len() == 0 || spent.budget < 0i64) {
+  if sources.len() == 0 || spent.budget < 0i64 {
     return (spent, []);
   }
   let s = sources[0];
-  let to = if (pattern) { s.outer.then(spent.scope.base) } else { spent.g.matrix };
+  let to = if pattern { s.outer.then(spent.scope.base) } else { spent.g.matrix };
   let n = colours_for(s, to);
-  let old: u8[] = if (at >= 0) { spent.scope.kept[at].ramp } else { [] };
+  let old: u8[] = if at >= 0 { spent.scope.kept[at].ramp } else { [] };
   let fresh = n > 0 && old.len() != 3 * n + 3;
-  let work = if (fresh) { s.work * (n as i64) } else { 0i64 };
-  if (work > spent.budget) {
+  let work = if fresh { s.work * (n as i64) } else { 0i64 };
+  if work > spent.budget {
     return (Run { ...spent, budget: spent.budget - work }, []);
   }
-  let ramp = if (fresh) { ramp_of(s, n) } else { old };
+  let ramp = if fresh { ramp_of(s, n) } else { old };
   let kept = keeping(spent.scope.kept, at, Kept { pattern: pattern, name: name, source: s, ramp: ramp });
   let scope = Scope { ...spent.scope, kept: kept };
   return (Run { ...spent, scope: scope, budget: spent.budget - work }, placed(s, to, ramp));
@@ -4892,11 +5055,11 @@ function (own r: Run) with_shade(d: read.Document, pattern: bool, name: string):
 // `r` after the operator `sh` paints the shading that the content names
 // `name`. The shading paints each pixel of the clip.
 function (own r: Run) with_shading(d: read.Document, name: string): Run {
-  if (r.g.fixed) {
+  if r.g.fixed {
     return r;
   }
   let (spent, found) = r.with_shade(d, false, name);
-  if (found.len() == 0) {
+  if found.len() == 0 {
     return spent;
   }
   let within = region_of(spent.g.clip, spent.w, spent.h);
@@ -4909,15 +5072,15 @@ function (own r: Run) with_shading(d: read.Document, name: string): Run {
 // fill, or of a stroke when `stroke` is true. `n` has the numbers of the
 // colour for a pattern that has no colours of its own.
 function (own r: Run) patterned(d: read.Document, stroke: bool, name: string, n: f64[]): Run {
-  let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
+  let s = if stroke { r.g.stroke_space } else { r.g.fill_space };
   let g = r.g.colored(stroke, s, Color { r: 0, g: 0, b: 0, none: true });
   let plain = Run { ...r, g: g };
-  if (s.kind != PATTERN) {
+  if s.kind != PATTERN {
     return plain;
   }
-  let ink = if (s.under.len() > 0) { color_in(s.under[0], n) } else { Color { r: 0, g: 0, b: 0, none: true } };
+  let ink = if s.under.len() > 0 { color_in(s.under[0], n) } else { Color { r: 0, g: 0, b: 0, none: true } };
   let (spent, found) = plain.with_named(d, name, ink);
-  let next = if (stroke) { Graphics { ...spent.g, stroke_pattern: found } } else { Graphics { ...spent.g, fill_pattern: found } };
+  let next = if stroke { Graphics { ...spent.g, stroke_pattern: found } } else { Graphics { ...spent.g, fill_pattern: found } };
   return Run { ...spent, g: next };
 }
 ```
@@ -5005,9 +5168,9 @@ function bits_at(b: [u8], at: i64, n: i32): i64 {
   let v = 0i64;
   let k = at;
   let end = at + n as i64;
-  while (k < end) {
+  while k < end {
     let free = 8i64 - (k & 7i64);
-    let take = if (end - k < free) { end - k } else { free };
+    let take = if end - k < free { end - k } else { free };
     let low = b[(k >> 3i64) as i32] as i64 >> free - take;
     v = v << take | low & (1i64 << take) - 1i64;
     k += take;
@@ -5039,7 +5202,7 @@ function (l: Layout) with_point(own out: f64[], b: [u8], at: i64): f64[] {
 
 // `out` and then the three numbers of the colour at the bit `at` of `b`.
 function (l: Layout) with_colour(own out: f64[], b: [u8], at: i64): f64[] {
-  if (l.spaces.len() == 0) {
+  if l.spaces.len() == 0 {
     return out.append(share_at(b, at, l.level)).append(0.0).append(0.0);
   }
   let n: f64[] = [];
@@ -5068,22 +5231,22 @@ function (l: Layout) faces(b: [u8]): f64[] {
   let recent: f64[] = [];
   let wait = 0;
   for k in 0..b.len() / size {
-    if (out.len() >= MOST_FACES * 3 * CORNER) {
+    if out.len() >= MOST_FACES * 3 * CORNER {
       break;
     }
     let at = k as i64 * (size as i64) * 8i64;
     let flag = bits_at(b, at, l.flag);
     let from = at + l.flag as i64;
-    if (wait > 0) {
+    if wait > 0 {
       recent = l.with_corner(recent, b, from);
       wait -= 1;
-      out = if (wait == 0) { out.concat(recent) } else { out };
-    } else if (flag == 0i64 || recent.len() < 3 * CORNER) {
+      out = if wait == 0 { out.concat(recent) } else { out };
+    } else if flag == 0i64 || recent.len() < 3 * CORNER {
       let fresh: f64[] = [];
       recent = l.with_corner(fresh, b, from);
       wait = 2;
     } else {
-      let first = if (flag == 1i64) { CORNER } else { 0 };
+      let first = if flag == 1i64 { CORNER } else { 0 };
       let next: f64[] = [];
       recent = l.with_corner(next.concat(recent[first:first + CORNER]).concat(recent[2 * CORNER:3 * CORNER]), b, from);
       out = out.concat(recent);
@@ -5105,7 +5268,7 @@ function (l: Layout) lattice(b: [u8], per: i32): f64[] {
   let out: f64[] = [];
   for row in 0..rows - 1 {
     for col in 0..per - 1 {
-      if (out.len() >= MOST_FACES * 3 * CORNER) {
+      if out.len() >= MOST_FACES * 3 * CORNER {
         return out;
       }
       let a = CORNER * (row * per + col);
@@ -5157,17 +5320,17 @@ function (l: Layout) patches(b: [u8], tensor: bool): f64[] {
   let out: f64[] = [];
   let last: f64[] = [];
   let at = 0i64;
-  while (at + l.flag as i64 <= total && out.len() < MOST_PATCHES * PATCH) {
+  while at + l.flag as i64 <= total && out.len() < MOST_PATCHES * PATCH {
     let flag = (bits_at(b, at, l.flag) & 3i64) as i32;
     let joined = flag != 0 && last.len() == PATCH;
-    let points = (if (tensor) { 16 } else { 12 }) - (if (joined) { 4 } else { 0 });
-    let colours = if (joined) { 2 } else { 4 };
+    let points = (if tensor { 16 } else { 12 }) - (if joined { 4 } else { 0 });
+    let colours = if joined { 2 } else { 4 };
     let end = at + l.flag as i64 + points as i64 * l.point_bits() + colours as i64 * l.colour_bits();
-    if (end > total || flag != 0 && !joined) {
+    if end > total || flag != 0 && !joined {
       break;
     }
     let none: f64[] = [];
-    let (p, c) = if (joined) { shared(last, flag) } else { (none, none) };
+    let (p, c) = if joined { shared(last, flag) } else { (none, none) };
     let from = at + l.flag as i64;
     for k in 0..points {
       p = l.with_point(p, b, from + k as i64 * l.point_bits());
@@ -5176,7 +5339,7 @@ function (l: Layout) patches(b: [u8], tensor: bool): f64[] {
     for k in 0..colours {
       c = l.with_colour(c, b, from + k as i64 * l.colour_bits());
     }
-    let inner: f64[] = if (tensor) { [] } else { inner_of(p) };
+    let inner: f64[] = if tensor { [] } else { inner_of(p) };
     last = p.concat(inner).concat(c);
     out = out.concat(last);
     at = (end + 7i64) / 8i64 * 8i64;
@@ -5190,7 +5353,7 @@ function (l: Layout) patches(b: [u8], tensor: bool): f64[] {
 function count_in(d: read.Document, o: pdf.Object, key: string, least: i32, most: i32): (i32, i64) {
   let (value, cost) = d.get_with_cost(o, key);
   let n = read.int_of(value, 0);
-  return (if (n >= least && n <= most) { n } else { 0 }, cost);
+  return (if n >= least && n <= most { n } else { 0 }, cost);
 }
 
 // The layout of the data of the mesh of the type `kind` with the
@@ -5199,25 +5362,25 @@ function count_in(d: read.Document, o: pdf.Object, key: string, least: i32, most
 function layout_in(d: read.Document, o: pdf.Object, kind: i32, dye: Dye): (Layout[], i64) {
   let (place, first) = count_in(d, o, "BitsPerCoordinate", 1, 32);
   let (level, second) = count_in(d, o, "BitsPerComponent", 1, 16);
-  let (flag, third) = if (kind == LATTICE) { (0, 0i64) } else { count_in(d, o, "BitsPerFlag", 2, 8) };
+  let (flag, third) = if kind == LATTICE { (0, 0i64) } else { count_in(d, o, "BitsPerFlag", 2, 8) };
   let (decode, fourth) = numbers_of(d, read.get(o, "Decode"));
   let cost = first + second + third + fourth;
   let plain = dye.functions.len() == 0;
-  let parts = if (plain) { parts_of(dye.space) } else { 1 };
-  if (place == 0 || level == 0 || flag == 0 && kind != LATTICE || decode.len() < 4 + 2 * parts) {
+  let parts = if plain { parts_of(dye.space) } else { 1 };
+  if place == 0 || level == 0 || flag == 0 && kind != LATTICE || decode.len() < 4 + 2 * parts {
     return ([], cost);
   }
-  return ([Layout { flag: flag, place: place, level: level, parts: parts, decode: decode, spaces: if (plain) { [dye.space] } else { [] } }], cost);
+  return ([Layout { flag: flag, place: place, level: level, parts: parts, decode: decode, spaces: if plain { [dye.space] } else { [] } }], cost);
 }
 
 // The triangles or the patches of the mesh of the type `kind` from its
 // data `b`. `per` is the count of the corners in a row of a lattice.
 function (l: Layout) mesh_of(kind: i32, b: [u8], per: i32): f64[] {
-  if (kind == TRIANGLES) {
+  if kind == TRIANGLES {
     return l.faces(b);
   }
-  if (kind == LATTICE) {
-    return if (per >= 2) { l.lattice(b, per) } else { [] };
+  if kind == LATTICE {
+    return if per >= 2 { l.lattice(b, per) } else { [] };
   }
   return l.patches(b, kind == TENSOR);
 }
@@ -5227,7 +5390,7 @@ function (l: Layout) mesh_of(kind: i32, b: [u8], per: i32): f64[] {
 // dictionary. `pattern`, `outer` and `budget` are as in `source_in`.
 function mesh_source(d: read.Document, number: i32, o: pdf.Object, kind: i32, pattern: bool, outer: vector.Matrix, budget: i64): (Source[], i64) {
   let (dyes, first) = dye_in(d, o, kind, pattern, budget);
-  if (dyes.len() == 0 || number < 0) {
+  if dyes.len() == 0 || number < 0 {
     return ([], first);
   }
   let (layouts, second) = layout_in(d, o, kind, dyes[0]);
@@ -5238,20 +5401,20 @@ function mesh_source(d: read.Document, number: i32, o: pdf.Object, kind: i32, pa
   let Ok(data) = stream else {
     return ([], cost);
   };
-  if (layouts.len() == 0 || cost > budget) {
+  if layouts.len() == 0 || cost > budget {
     return ([], cost);
   }
   let l = layouts[0];
   let numbers = l.mesh_of(kind, data.bytes, read.int_of(per, 0));
   let Dye { space, functions, ground, from: _, to: _ } = dyes[0];
   let source = Source {
-    kind: if (kind <= LATTICE) { TRIANGLES } else { TENSOR },
+    kind: if kind <= LATTICE { TRIANGLES } else { TENSOR },
     numbers: numbers,
     inner: vector.identity(),
     outer: outer,
     before: false,
     after: false,
-    box: if (box.len() == 4) { box } else { [] },
+    box: if box.len() == 4 { box } else { [] },
     space: space,
     functions: functions,
     ground: ground,
@@ -5276,11 +5439,11 @@ function no_field(): Field {
 // no colour.
 function (f: Field) color_at(x: i32, y: i32, ground: Color): Color {
   let (col, row) = (x - f.left, y - f.top);
-  if (col < 0 || row < 0 || col >= f.width || row >= f.height) {
+  if col < 0 || row < 0 || col >= f.width || row >= f.height {
     return ground;
   }
   let at = 4 * (row * f.width + col);
-  if (f.pixels[at + 3] == 0u8) {
+  if f.pixels[at + 3] == 0u8 {
     return ground;
   }
   return Color { r: f.pixels[at] as i32, g: f.pixels[at + 1] as i32, b: f.pixels[at + 2] as i32, none: false };
@@ -5303,7 +5466,7 @@ const SEAM: f64 = 0.0625;
 function span_of(least: f64, most: f64, first: i32, count: i32): (i32, i32) {
   let from = (least - 0.5).ceil().max(first as f64);
   let to = (most - 0.5).floor().min((first + count - 1) as f64);
-  if (!(from <= to)) {
+  if !(from <= to) {
     return (0, -1);
   }
   return (from as i32, to as i32);
@@ -5313,7 +5476,7 @@ function span_of(least: f64, most: f64, first: i32, count: i32): (i32, i32) {
 // `d` is more than 0. If not, `lo`.
 @inline
 function span_from(lo: i32, w: f64, d: f64): i32 {
-  if (!(d > 0.0)) {
+  if !(d > 0.0) {
     return lo;
   }
   return (0.0 - w / d).ceil().max(lo as f64).min(1073741824.0) as i32;
@@ -5323,10 +5486,10 @@ function span_from(lo: i32, w: f64, d: f64): i32 {
 // is less than 0. A number that does not change and is below 0 gives -1.
 @inline
 function span_to(hi: i32, w: f64, d: f64): i32 {
-  if (d < 0.0) {
+  if d < 0.0 {
     return (0.0 - w / d).floor().min(hi as f64).max(-1.0) as i32;
   }
-  return if (d == 0.0 && w < 0.0) { -1 } else { hi };
+  return if d == 0.0 && w < 0.0 { -1 } else { hi };
 }
 
 // A number that changes evenly across a triangle. `at` is its value at
@@ -5363,10 +5526,10 @@ function tone_of(v: [f64], a: i32, b: i32, c: i32, k: i32, wa: Plane, wb: Plane)
 // The level `x` as a byte.
 @inline
 function level_of(x: f64): u8 {
-  if (!(x > 0.0)) {
+  if !(x > 0.0) {
     return 0u8;
   }
-  return if (x < 255.0) { (x + 0.5) as u8 } else { 255u8 };
+  return if x < 255.0 { (x + 0.5) as u8 } else { 255u8 };
 }
 
 // True when each level stays in the range of a byte at each pixel of a
@@ -5376,7 +5539,7 @@ function tame(v: [f64], a: i32, b: i32, c: i32, p: f64): bool {
   for k in 2..5 {
     let (least, most) = (v[a + k].min(v[b + k]).min(v[c + k]), v[a + k].max(v[b + k]).max(v[c + k]));
     let past = 2.0 * p * (most - least);
-    if (!(least - past >= -0.25 && most + past <= 255.25)) {
+    if !(least - past >= -0.25 && most + past <= 255.25) {
       return false;
     }
   }
@@ -5399,7 +5562,7 @@ function step_of(d: f64): i64 {
 // levels `r`, `g` and `b`, and each pixel adds `dr`, `dg` and `db`.
 // `sure` is true when each level stays in the range of a byte.
 function with_levels(own px: u8[], at: i32, n: i32, r: f64, g: f64, b: f64, dr: f64, dg: f64, db: f64, sure: bool): u8[] {
-  if (!sure) {
+  if !sure {
     for k in 0..n {
       let (to, far) = (at + 4 * k, k as f64);
       px = px.with(to, level_of(r + dr * far)).with(to + 1, level_of(g + dg * far)).with(to + 2, level_of(b + db * far)).with(to + 3, 1u8);
@@ -5410,7 +5573,7 @@ function with_levels(own px: u8[], at: i32, n: i32, r: f64, g: f64, b: f64, dr: 
   let (sr, sg, sb) = (step_of(dr), step_of(dg), step_of(db));
   let k = at;
   let end = at + 4 * n;
-  while (k < end) {
+  while k < end {
     px = px.with(k, (red >> 32i64) as u8).with(k + 1, (green >> 32i64) as u8).with(k + 2, (blue >> 32i64) as u8).with(k + 3, 1u8);
     red += sr;
     green += sg;
@@ -5447,7 +5610,7 @@ function with_face(own px: u8[], box: vector.Region, v: [f64], a: i32, b: i32, c
   let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
   let (x0, x1) = span_of(ax.min(bx).min(cx) - pad, ax.max(bx).max(cx) + pad, box.left, box.width);
   let (y0, y1) = span_of(ay.min(by).min(cy) - pad, ay.max(by).max(cy) + pad, box.top, box.height);
-  if (x1 < x0 || y1 < y0) {
+  if x1 < x0 || y1 < y0 {
     return (px, FACE_WORK);
   }
   let (mx, my) = (x0 as f64 + 0.5, y0 as f64 + 0.5);
@@ -5456,7 +5619,7 @@ function with_face(own px: u8[], box: vector.Region, v: [f64], a: i32, b: i32, c
   let wc = Plane { at: 1.0 - wa.at - wb.at, dx: 0.0 - wa.dx - wb.dx, dy: 0.0 - wa.dy - wb.dy };
   // A triangle with no area, or with a weight this large in its box,
   // has the middle of no pixel.
-  if (!(wa.reach(1.0) + wb.reach(1.0) + wa.at.abs() + wb.at.abs() < 1000000000000.0)) {
+  if !(wa.reach(1.0) + wb.reach(1.0) + wa.at.abs() + wb.at.abs() < 1000000000000.0) {
     return (px, FACE_WORK);
   }
   let (red, green, blue) = (tone_of(v, a, b, c, 2, wa, wb), tone_of(v, a, b, c, 3, wa, wb), tone_of(v, a, b, c, 4, wa, wb));
@@ -5468,12 +5631,12 @@ function with_face(own px: u8[], box: vector.Region, v: [f64], a: i32, b: i32, c
     let (ra, rb, rc) = (wa.first(j) + pa, wb.first(j) + pb, wc.first(j) + pc);
     let lo = span_from(span_from(span_from(0, ra, wa.dx), rb, wb.dx), rc, wc.dx);
     let hi = span_to(span_to(span_to(x1 - x0, ra, wa.dx), rb, wb.dx), rc, wc.dx);
-    if (lo > hi) {
+    if lo > hi {
       continue;
     }
     let at = 4 * ((y - box.top) * box.width + x0 + lo - box.left);
     let k = lo as f64;
-    px = if (ramped) { with_inputs(px, at, hi - lo + 1, red.value(k, j), red.dx, s) } else { with_levels(px, at, hi - lo + 1, red.value(k, j), green.value(k, j), blue.value(k, j), red.dx, green.dx, blue.dx, sure) };
+    px = if ramped { with_inputs(px, at, hi - lo + 1, red.value(k, j), red.dx, s) } else { with_levels(px, at, hi - lo + 1, red.value(k, j), green.value(k, j), blue.value(k, j), red.dx, green.dx, blue.dx, sure) };
   }
   return (px, (x1 - x0 + 1 + ROW_WORK) as i64 * ((y1 - y0 + 1) as i64) + FACE_WORK);
 }
@@ -5527,7 +5690,7 @@ function hue_twist(v: [f64], at: i32, ramped: bool): f64 {
   for k in 0..3 {
     most = most.max((v[hues + k] - v[hues + 3 + k] + v[hues + 6 + k] - v[hues + 9 + k]).abs());
   }
-  return if (ramped) { 255.0 * most } else { most };
+  return if ramped { 255.0 * most } else { most };
 }
 
 // The count of the parts along one side of the grid of the patch at
@@ -5537,7 +5700,7 @@ function hue_twist(v: [f64], at: i32, ramped: bool): f64 {
 // level or less from its value.
 function parts_in(v: [f64], at: i32, ramped: bool): i32 {
   let need = (24.0 * bend_of(v, at)).max(9.0 * twist_of(v, at)).max(0.5 * hue_twist(v, at, ramped));
-  if (!(need < (FINEST * FINEST) as f64)) {
+  if !(need < (FINEST * FINEST) as f64) {
     return FINEST;
   }
   return need.sqrt().ceil().max(1.0) as i32;
@@ -5630,15 +5793,15 @@ function (s: Shade) with_field(m: vector.Mask, budget: i64): (Shade, i64) {
   let box = vector.Region { left: m.left, top: m.top, width: m.width, height: m.height };
   let px = __alloc_u8(4 * m.width * m.height);
   let patches = s.kind == TENSOR;
-  let size = if (patches) { PATCH } else { 3 * CORNER };
-  let v = if (patches) { in_pixels(s.numbers, s.to, PATCH, 16) } else { in_pixels(s.numbers, s.to, CORNER, 1) };
+  let size = if patches { PATCH } else { 3 * CORNER };
+  let v = if patches { in_pixels(s.numbers, s.to, PATCH, 16) } else { in_pixels(s.numbers, s.to, CORNER, 1) };
   let work = (v.len() / 4 + m.width * m.height / 4) as i64;
   for k in 0..v.len() / size {
-    if (work > budget) {
+    if work > budget {
       break;
     }
     let at = k * size;
-    let (next, more) = if (patches) { with_patch(px, box, v, at, s) } else { with_face(px, box, v, at, at + CORNER, at + 2 * CORNER, s, 0.0) };
+    let (next, more) = if patches { with_patch(px, box, v, at, s) } else { with_face(px, box, v, at, at + CORNER, at + 2 * CORNER, s, 0.0) };
     px = next;
     work += more;
   }
@@ -5767,7 +5930,7 @@ function cell_named(d: read.Document, patterns: pdf.Object, name: string, outer:
   let (resources, seventh) = resources_of(d, dict, outer);
   let cost = count + first + second + third + fourth + fifth + sixth + seventh;
   let colours = read.int_of(paint, 0);
-  if (read.int_of(kind, 0) != 1 || four.len() != 4 || !(across > 0.0 && down > 0.0) || colours != 1 && colours != 2) {
+  if read.int_of(kind, 0) != 1 || four.len() != 4 || !(across > 0.0 && down > 0.0) || colours != 1 && colours != 2 {
     return ([], cost);
   }
   let box = [four[0].min(four[2]), four[1].min(four[3]), four[0].max(four[2]), four[1].max(four[3])];
@@ -5783,7 +5946,7 @@ function pixels_for(length: f64): (f64, bool) {
 
 // 1.0 for a number that is not below 0, and -1.0 for each other number.
 function sign_of(v: f64): f64 {
-  return if (v < 0.0) { -1.0 } else { 1.0 };
+  return if v < 0.0 { -1.0 } else { 1.0 };
 }
 
 // The matrix from a point of the cell (0, 0) to a pixel of a tile. The
@@ -5792,7 +5955,7 @@ function sign_of(v: f64): f64 {
 // the page goes that way in the tile. `quarter` is true when the first
 // step goes up or down on the page.
 function onto_of(to: vector.Matrix, across: f64, down: f64, quarter: bool): vector.Matrix {
-  if (quarter) {
+  if quarter {
     let (first, second) = (sign_of(to.b), sign_of(to.c));
     return vector.Matrix { a: 0.0, b: first * across, c: second * down, d: 0.0, e: (1.0 - second) / 2.0 * down, f: (1.0 - first) / 2.0 * across };
   }
@@ -5811,16 +5974,16 @@ function lay_of(c: Cell, to: vector.Matrix, back: vector.Matrix, w: i32, h: i32)
   let (even, level) = (pixels_for(across), pixels_for(down));
   let quarter = to.a == 0.0 && to.d == 0.0;
   let smooth = !(even.1 && level.1 && (quarter || to.b == 0.0 && to.c == 0.0));
-  let (first, second) = if (smooth) { (pixels_for(2.0 * across).0, pixels_for(2.0 * down).0) } else { (even.0, level.0) };
+  let (first, second) = if smooth { (pixels_for(2.0 * across).0, pixels_for(2.0 * down).0) } else { (even.0, level.0) };
   let onto = onto_of(to, first, second, quarter);
   let Some(from) = onto.inverse() else {
     return page;
   };
-  if (!(first * second <= w as f64 * (h as f64))) {
+  if !(first * second <= w as f64 * (h as f64)) {
     return page;
   }
   let into = moved(0.0 - c.box[0], 0.0 - c.box[1]).then(scaled(1.0 / c.across, 1.0 / c.down)).then(onto);
-  let (width, height) = if (quarter) { (second as i32, first as i32) } else { (first as i32, second as i32) };
+  let (width, height) = if quarter { (second as i32, first as i32) } else { (first as i32, second as i32) };
   return Lay { width: width, height: height, into: into, from: from, back: cells, onto: onto, smooth: smooth, page: false };
 }
 
@@ -5831,7 +5994,7 @@ function lay_of(c: Cell, to: vector.Matrix, back: vector.Matrix, w: i32, h: i32)
 function cells_along(low: f64, high: f64, reach: f64): (i32, i32) {
   let first = (low - reach + 0.000000001).floor() + 1.0;
   let last = (high - 0.000000001).ceil() - 1.0;
-  if (!(first > 0.0 - MANY && last < MANY)) {
+  if !(first > 0.0 - MANY && last < MANY) {
     return (0, -1);
   }
   return (first as i32, last as i32);
@@ -5858,7 +6021,7 @@ function (own r: Run) with_cells(d: read.Document, c: Cell, lay: Lay, content: [
   let (j0, j1) = cells_along(b[1], b[3], (c.box[3] - c.box[1]) / c.down);
   for j in j0..j1 + 1 {
     for i in i0..i1 + 1 {
-      if (r.budget < 0i64) {
+      if r.budget < 0i64 {
         return r;
       }
       r = r.with_cell(d, c, lay, content, i, j);
@@ -5885,9 +6048,9 @@ function stenciled(cells: [u8]): u8[] {
 function softened(p: [u8], w: i32, h: i32): u8[] {
   let out = __alloc_u8(p.len());
   for y in 0..h {
-    let (row, below) = (4 * y * w, 4 * (if (y + 1 < h) { y + 1 } else { 0 }) * w);
+    let (row, below) = (4 * y * w, 4 * (if y + 1 < h { y + 1 } else { 0 }) * w);
     for x in 0..w {
-      let (here, next) = (4 * x, 4 * (if (x + 1 < w) { x + 1 } else { 0 }));
+      let (here, next) = (4 * x, 4 * (if x + 1 < w { x + 1 } else { 0 }));
       for k in 0..4 {
         let sum = p[row + here + k] as i32 + p[row + next + k] as i32 + p[below + here + k] as i32 + p[below + next + k] as i32;
         out = out.with(row + here + k, (sum + 2 >> 2) as u8);
@@ -5899,7 +6062,7 @@ function softened(p: [u8], w: i32, h: i32): u8[] {
 
 // The pixels `p` of the picture of `lay` as a tile keeps them.
 function finished(own p: u8[], lay: Lay): u8[] {
-  if (lay.smooth) {
+  if lay.smooth {
     return softened(p, lay.width, lay.height);
   }
   return p;
@@ -5909,7 +6072,7 @@ function finished(own p: u8[], lay: Lay): u8[] {
 // and the fonts of `r` after the paint. The picture of `r` has no paint.
 function tile_pixels(d: read.Document, c: Cell, lay: Lay, content: [u8], own r: Run): (u8[], i64, Known) {
   let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget, text: _, line: _, letters: _, known, layers: _, layer: _ } = r.with_cells(d, c, lay, content);
-  let pixels = if (c.colours) { out } else { stenciled(out) };
+  let pixels = if c.colours { out } else { stenciled(out) };
   return (finished(pixels, lay), budget, known);
 }
 
@@ -5928,7 +6091,7 @@ function (own r: Run) laid(d: read.Document, c: Cell, name: string): (Run, Laid[
   let Ok(data) = stream else {
     return (spent, []);
   };
-  if (data.codec != "") {
+  if data.codec != "" {
     return (spent, []);
   }
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = spent;
@@ -5942,7 +6105,7 @@ function (own r: Run) laid(d: read.Document, c: Cell, name: string): (Run, Laid[
 // The index in `tiles` of the picture for the pattern `name`, or -1.
 function tile_at(tiles: [Laid], name: string): i32 {
   for k in 0..tiles.len() {
-    if (tiles[k].name == name) {
+    if tiles[k].name == name {
       return k;
     }
   }
@@ -5953,10 +6116,10 @@ function tile_at(tiles: [Laid], name: string): i32 {
 // bases of one scope are different only in where they put the cells. A
 // tile of one step across and down is good for each of them.
 function (k: Laid) for_base(base: vector.Matrix): Tile[] {
-  if (k.base.e == base.e && k.base.f == base.f) {
+  if k.base.e == base.e && k.base.f == base.f {
     return [k.tile];
   }
-  if (k.page) {
+  if k.page {
     return [];
   }
   let Some(back) = base.inverse() else {
@@ -5968,7 +6131,7 @@ function (k: Laid) for_base(base: vector.Matrix): Tile[] {
 // The tile that the scope `s` keeps for the pattern `name`, or no tile.
 function kept_tile(s: Scope, name: string): Tile[] {
   let at = tile_at(s.tiles, name);
-  if (at < 0) {
+  if at < 0 {
     return [];
   }
   return s.tiles[at].for_base(s.base);
@@ -5977,7 +6140,7 @@ function kept_tile(s: Scope, name: string): Tile[] {
 // `tiles` with no picture for the pattern `name`.
 function tiles_without(tiles: Laid[], name: string): Laid[] {
   let at = tile_at(tiles, name);
-  if (at < 0) {
+  if at < 0 {
     return tiles;
   }
   let out: Laid[] = [];
@@ -5991,9 +6154,9 @@ function tiles_with(tiles: Laid[], t: Laid, room: i64): Laid[] {
   let others = tiles_without(tiles, t.name);
   let sum = t.tile.width as i64 * (t.tile.height as i64);
   let first = others.len();
-  while (first > 0 && others.len() - first + 2 <= KEPT) {
+  while first > 0 && others.len() - first + 2 <= KEPT {
     sum += others[first - 1].tile.width as i64 * (others[first - 1].tile.height as i64);
-    if (sum > room) {
+    if sum > room {
       break;
     }
     first -= 1;
@@ -6005,7 +6168,7 @@ function tiles_with(tiles: Laid[], t: Laid, room: i64): Laid[] {
 // The pattern of the tile `t` for a paint with the colour `ink`. A tile
 // with no colours of its own and no colour of the paint paints nothing.
 function dyed(t: Tile, ink: Color): Pattern[] {
-  if (t.stencil && ink.none) {
+  if t.stencil && ink.none {
     return [];
   }
   return [Tiles(Tile { ...t, ink: ink })];
@@ -6016,16 +6179,16 @@ function dyed(t: Tile, ink: Color): Pattern[] {
 // does not paint the pattern.
 function (own r: Run) with_tile(d: read.Document, name: string, ink: Color): (Run, Pattern[]) {
   let kept = kept_tile(r.scope, name);
-  if (kept.len() != 0) {
+  if kept.len() != 0 {
     return (Run { ...r, budget: r.budget - 1i64 }, dyed(kept[0], ink));
   }
   let (cells, cost) = cell_named(d, r.scope.patterns, name, r.scope.resources);
   let spent = Run { ...r, budget: r.budget - cost };
-  if (cells.len() == 0 || spent.budget < 0i64 || spent.forms.len() >= FORMS || spent.forms.contains(cells[0].number)) {
+  if cells.len() == 0 || spent.budget < 0i64 || spent.forms.len() >= FORMS || spent.forms.contains(cells[0].number) {
     return (spent, []);
   }
   let (after, made) = spent.laid(d, cells[0], name);
-  if (made.len() == 0) {
+  if made.len() == 0 {
     return (after, []);
   }
   let scope = Scope { ...after.scope, tiles: tiles_with(after.scope.tiles, made[0], 2i64 * (after.w as i64) * (after.h as i64)) };
@@ -6035,11 +6198,11 @@ function (own r: Run) with_tile(d: read.Document, name: string, ink: Color): (Ru
 // `r` and the pattern that its content names `name`, for a paint. `ink`
 // is the colour for a pattern with no colours of its own.
 function (own r: Run) with_named(d: read.Document, name: string, ink: Color): (Run, Pattern[]) {
-  if (tile_at(r.scope.tiles, name) >= 0) {
+  if tile_at(r.scope.tiles, name) >= 0 {
     return r.with_tile(d, name, ink);
   }
   let (spent, found) = r.with_shade(d, true, name);
-  if (found.len() > 0) {
+  if found.len() > 0 {
     return (spent, [Shading(found[0])]);
   }
   return spent.with_tile(d, name, ink);
@@ -6049,17 +6212,17 @@ function (own r: Run) with_named(d: read.Document, name: string, ink: Color): (R
 @inline
 function within(v: f64, n: i32): i32 {
   let i = v as i32;
-  if (i < 0) {
+  if i < 0 {
     return 0;
   }
-  return if (i < n) { i } else { n - 1 };
+  return if i < n { i } else { n - 1 };
 }
 
 // The index `i` of a pixel in a row of `n` pixels that repeats.
 @inline
 function wrapped(i: i32, n: i32): i32 {
   let k = i % n;
-  return if (k < 0) { k + n } else { k };
+  return if k < 0 { k + n } else { k };
 }
 
 // The parts of a paint of a tile over the mask `m` that are the same for
@@ -6072,7 +6235,7 @@ struct Wash { w: i32, m: vector.Mask, clip: Clip, alpha: i32, stencil: bool, ink
 @inline
 function tiled_level(under: u8, paint: i32, through: i32, part: i32): u8 {
   let v = (under as i32 * through + 127) / 255 + (paint * part + 127) / 255;
-  return (if (v > 255) { 255 } else { v }) as u8;
+  return (if v > 255 { 255 } else { v }) as u8;
 }
 
 // `out` with a pixel of a tile over the pixel at `i`. The pixel of the
@@ -6096,10 +6259,10 @@ function dimmed(c: Color, a: i32): Color {
 @inline
 function tiled_one(own out: u8[], k: Wash, x: i32, y: i32, src: [u8], from: i32, cover: i32): u8[] {
   let a = src[from + 3] as i32;
-  if (a == 0 || cover == 0) {
+  if a == 0 || cover == 0 {
     return out;
   }
-  let c = if (k.stencil) { dimmed(k.ink, a) } else { Color { r: src[from] as i32, g: src[from + 1] as i32, b: src[from + 2] as i32, none: false } };
+  let c = if k.stencil { dimmed(k.ink, a) } else { Color { r: src[from] as i32, g: src[from + 1] as i32, b: src[from + 2] as i32, none: false } };
   return tiled_over(out, 4 * (y * k.w + x), c, a, (cover * clip_at(k.clip, x, y) * k.alpha + 32512) / 65025);
 }
 
@@ -6120,16 +6283,16 @@ function tiled_four(own out: u8[], to: i32, src: [u8], from: i32, cov: [u8], at:
   let s = __u8x16_load_view(src, from);
   let a = __u8x16_swizzle(s, __u8x16_of(3u8, 3u8, 3u8, 3u8, 7u8, 7u8, 7u8, 7u8, 11u8, 11u8, 11u8, 11u8, 15u8, 15u8, 15u8, 15u8));
   let least = __u8x16_min(a, c);
-  if (__u8x16_bitmask(__u8x16_ne(least, __u8x16_splat(0u8))) == 0) {
+  if __u8x16_bitmask(__u8x16_ne(least, __u8x16_splat(0u8))) == 0 {
     return out;
   }
-  if (!k.stencil && __u8x16_bitmask(__u8x16_eq(least, __u8x16_splat(255u8))) == 65535) {
+  if !k.stencil && __u8x16_bitmask(__u8x16_eq(least, __u8x16_splat(255u8))) == 65535 {
     return __u8x16_with(out, to, s);
   }
   let d = __u8x16_load_view(out, to);
   let lo = __u8x16_widen_lo(s);
   let hi = __u8x16_widen_hi(s);
-  if (k.stencil) {
+  if k.stencil {
     let ink = __u16x8_of(k.ink.r, k.ink.g, k.ink.b, 255, k.ink.r, k.ink.g, k.ink.b, 255);
     lo = by_255(lo * ink + __u16x8_splat(127));
     hi = by_255(hi * ink + __u16x8_splat(127));
@@ -6146,13 +6309,13 @@ function tiled_span(own out: u8[], k: Wash, row: i32, col: i32, n: i32, src: [u8
   let (x, y) = (k.m.left + col, k.m.top + row);
   let (to, at) = (4 * (y * k.w + x), row * k.m.width + col);
   let i = 0;
-  if (k.clip.all && k.alpha == 255) {
-    while (i + 4 <= n && at + i + 16 <= k.m.coverage.len() && from + 4 * i + 16 <= src.len() && to + 4 * i + 16 <= out.len()) {
+  if k.clip.all && k.alpha == 255 {
+    while i + 4 <= n && at + i + 16 <= k.m.coverage.len() && from + 4 * i + 16 <= src.len() && to + 4 * i + 16 <= out.len() {
       out = tiled_four(out, to + 4 * i, src, from + 4 * i, k.m.coverage, at + i, k);
       i += 4;
     }
   }
-  while (i < n) {
+  while i < n {
     out = tiled_one(out, k, x + i, y, src, from + 4 * i, k.m.coverage[at + i] as i32);
     i += 1;
   }
@@ -6169,7 +6332,7 @@ function (t: Tile) places(first: i32, n: i32, across: bool): f64[] {
     let middle = (first + k) as f64 + 0.5;
     let (u, v) = t.back.apply(middle, middle);
     let (px, py) = t.onto.apply(u - u.floor(), v - v.floor());
-    out = out.with(k, if (across) { px } else { py });
+    out = out.with(k, if across { px } else { py });
   }
   return out;
 }
@@ -6182,7 +6345,7 @@ function runs_of(xs: [f64], n: i32): i32[] {
   for back in 0..xs.len() {
     let k = xs.len() - 1 - back;
     let follows = k + 1 < xs.len() && within(xs[k + 1], n) == within(xs[k], n) + 1;
-    next = if (follows) { next + 1 } else { 1 };
+    next = if follows { next + 1 } else { 1 };
     out = out.with(k, next);
   }
   return out;
@@ -6197,7 +6360,7 @@ function tiled_crisp(own out: u8[], k: Wash, t: Tile): u8[] {
   for row in 0..k.m.height {
     let base = 4 * within(ys[row], t.height) * t.width;
     let col = 0;
-    while (col < k.m.width) {
+    while col < k.m.width {
       out = tiled_span(out, k, row, col, runs[col], t.pixels, base + 4 * within(xs[col], t.width));
       col += runs[col];
     }
@@ -6212,7 +6375,7 @@ function tiled_crisp(own out: u8[], k: Wash, t: Tile): u8[] {
 function two(v: f64, n: i32): (i32, i32, i32) {
   let first = v.floor();
   let a = wrapped(first as i32, n);
-  return (a, if (a + 1 < n) { a + 1 } else { 0 }, ((v - first) * 256.0) as i32);
+  return (a, if a + 1 < n { a + 1 } else { 0 }, ((v - first) * 256.0) as i32);
 }
 
 // The level between the levels at `a` and `b` in `p`, with the weight `w`
@@ -6244,7 +6407,7 @@ function blended(own line: u8[], rows: [u8], a: i32, b: i32, w: i32, n: i32): u8
   let second = __u16x8_splat(w);
   let half = __u16x8_splat(128);
   let i = 0;
-  while (i + 16 <= n) {
+  while i + 16 <= n {
     let x = __u8x16_load_view(rows, a + i);
     let y = __u8x16_load_view(rows, b + i);
     let lo = __u16x8_shr(__u8x16_widen_lo(x) * first + __u8x16_widen_lo(y) * second + half, 8);
@@ -6252,7 +6415,7 @@ function blended(own line: u8[], rows: [u8], a: i32, b: i32, w: i32, n: i32): u8
     line = __u8x16_with(line, i, __u16x8_narrow(lo, hi));
     i += 16;
   }
-  while (i < n) {
+  while i < n {
     line = line.with(i, between(rows, a + i, b + i, w));
     i += 1;
   }
@@ -6265,7 +6428,7 @@ struct Stretch { rows: u8[], slots: i32[], used: i32 }
 
 // `s` with the row `j` of `t` for each place of `xs`.
 function (own s: Stretch) with_row(t: Tile, j: i32, xs: [f64]): Stretch {
-  if (s.slots[j] >= 0) {
+  if s.slots[j] >= 0 {
     return s;
   }
   let Stretch { rows, slots, used } = s;
@@ -6301,14 +6464,14 @@ function tiled_smooth(own out: u8[], k: Wash, t: Tile): u8[] {
 function sixteenths(v: f64, limit: i64): i64 {
   let whole = limit as f64 / 65536.0;
   let parts = ((v - (v / whole).floor() * whole) * 65536.0) as i64;
-  return if (parts < 0i64) { 0i64 } else { parts.min(limit - 1i64) };
+  return if parts < 0i64 { 0i64 } else { parts.min(limit - 1i64) };
 }
 
 // `v` in a row of `limit` parts that repeats. `v` is from 0 to before
 // two times `limit`.
 @inline
 function lapped(v: i64, limit: i64): i64 {
-  return if (v >= limit) { v - limit } else { v };
+  return if v >= limit { v - limit } else { v };
 }
 
 // `out` with the tile `t` over the pixels of the mask of `k`, for a tile
@@ -6340,10 +6503,10 @@ function tiled_turned(own out: u8[], k: Wash, t: Tile): u8[] {
 // The count of the costs of its mask that the paint of the tile `t`
 // uses.
 function tile_costs(t: Tile, upright: bool): i64 {
-  if (!upright) {
+  if !upright {
     return 4i64;
   }
-  return if (t.smooth) { 2i64 } else { 1i64 };
+  return if t.smooth { 2i64 } else { 1i64 };
 }
 
 // `r` after a paint of the tile `t` over the mask `m` with the alpha
@@ -6353,14 +6516,14 @@ function (own r: Run) tiled(m: vector.Mask, t: Tile, alpha: i32): Run {
   let cost = cost_of(m) * tile_costs(t, upright);
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let k = Wash { w: w, m: m, clip: g.clip, alpha: alpha, stencil: t.stencil, ink: t.ink };
-  let next = if (!upright) { tiled_turned(out, k, t) } else { if (t.smooth) { tiled_smooth(out, k, t) } else { tiled_crisp(out, k, t) } };
+  let next = if !upright { tiled_turned(out, k, t) } else { if t.smooth { tiled_smooth(out, k, t) } else { tiled_crisp(out, k, t) } };
   return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
 // `r` after a paint of the pattern `p` over the mask `m` with the alpha
 // `alpha`.
 function (own r: Run) with_pattern(m: vector.Mask, p: Pattern, alpha: i32): Run {
-  match (p) {
+  match p {
     Shading(s) => {
       return r.shaded(m, s, alpha);
     },
@@ -6405,10 +6568,10 @@ function row_runs(own cell: vector.Path, s: Samples, y: i32): vector.Path {
   let start = -1;
   for x in 0..s.width + 1 {
     let on = x < s.width && s.alpha[y * s.width + x] != 0u8;
-    if (on && start < 0) {
+    if on && start < 0 {
       start = x;
     }
-    if (!on && start >= 0) {
+    if !on && start >= 0 {
       cell = cell.rect(start as f64, y as f64, (x - start) as f64, 1.0);
       start = -1;
     }
@@ -6436,7 +6599,7 @@ function (own s: Sketch) with_stencil(d: read.Document, op: read.Operation, budg
   };
   let (image, more) = inline_of(d, op.operands[0], bytes, pdf.Null, budget - cost);
   let is_small = image.parts == 0 && image.alpha.len() <= STENCIL;
-  let next = if (is_small) { stencil_path(path, image, m) } else { path };
+  let next = if is_small { stencil_path(path, image, m) } else { path };
   return Sketch { path: next, trace: trace, m: m, saved: saved, paints: paints + 1, plain: plain && is_small, cost: cost + more + image.alpha.len() as i64 };
 }
 
@@ -6446,23 +6609,23 @@ function (own s: Sketch) ended(name: string): Sketch {
   let Sketch { path, trace, m, saved, paints, plain, cost } = s;
   let is_fill = name == "f" || name == "F";
   let is_plain = plain && (is_fill || name == "n");
-  let next = if (is_fill) { path.with_path(trace.path, m) } else { path };
-  return Sketch { path: next, trace: no_trace(), m: m, saved: saved, paints: if (is_fill) { paints + 1 } else { paints }, plain: is_plain, cost: cost };
+  let next = if is_fill { path.with_path(trace.path, m) } else { path };
+  return Sketch { path: next, trace: no_trace(), m: m, saved: saved, paints: if is_fill { paints + 1 } else { paints }, plain: is_plain, cost: cost };
 }
 
 // `s` after `q`, `Q` or `cm`. An outline cannot have a `Q` with no `q`,
 // and it cannot have a `cm` in a path.
 function (own s: Sketch) moved(op: read.Operation): Sketch {
   let Sketch { path, trace, m, saved, paints, plain, cost } = s;
-  if (op.operator == "q") {
+  if op.operator == "q" {
     return Sketch { path: path, trace: trace, m: m, saved: saved.append(m), paints: paints, plain: plain, cost: cost };
   }
-  if (op.operator == "cm") {
+  if op.operator == "cm" {
     let (six, _) = numbers(op);
     return Sketch { path: path, trace: trace, m: matrix_of(six).then(m), saved: saved, paints: paints, plain: plain && trace.path.verbs.len() == 0, cost: cost };
   }
   let n = saved.len();
-  if (n == 0) {
+  if n == 0 {
     return Sketch { path: path, trace: trace, m: m, saved: saved, paints: paints, plain: false, cost: cost };
   }
   let before: vector.Matrix[] = [];
@@ -6473,20 +6636,20 @@ function (own s: Sketch) moved(op: read.Operation): Sketch {
 // do nothing in a procedure that starts with `d1`.
 function (own s: Sketch) sketched(d: read.Document, op: read.Operation, budget: i64): Sketch {
   let name = op.operator;
-  if (makes_path(name)) {
+  if makes_path(name) {
     let Sketch { path, trace, m, saved, paints, plain, cost } = s;
     return Sketch { path: path, trace: trace.traced(op), m: m, saved: saved, paints: paints, plain: plain, cost: cost + EDGE };
   }
-  if (ends_path(name)) {
+  if ends_path(name) {
     return s.ended(name);
   }
-  if (name == "q" || name == "Q" || name == "cm") {
+  if name == "q" || name == "Q" || name == "cm" {
     return s.moved(op);
   }
-  if (name == "BI") {
+  if name == "BI" {
     return s.with_stencil(d, op, budget);
   }
-  if (name == "d1" || sets_color(name)) {
+  if name == "d1" || sets_color(name) {
     return s;
   }
   return Sketch { ...s, plain: false };
@@ -6500,21 +6663,21 @@ function outline_of(d: read.Document, content: [u8], budget: i64): (Option[vecto
   let s = Sketch { path: vector.path(), trace: no_trace(), m: vector.identity(), saved: [], paints: 0, plain: true, cost: content.len() as i64 };
   let at = 0;
   let is_first = true;
-  while (s.plain && s.cost <= budget) {
+  while s.plain && s.cost <= budget {
     let Some(before) = read.operation_at(content, at) else {
       break;
     };
     at = before.next;
     let op = trimmed(before);
-    if (is_first && op.operator != "d1") {
+    if is_first && op.operator != "d1" {
       return (None, s.cost);
     }
     is_first = false;
-    if (op.operands.len() >= needs(op.operator)) {
+    if op.operands.len() >= needs(op.operator) {
       s = s.sketched(d, op, budget);
     }
   }
-  if (s.plain && s.paints <= 1 && s.cost <= budget) {
+  if s.plain && s.paints <= 1 && s.cost <= budget {
     return (Some(s.path), s.cost);
   }
   return (None, s.cost);
@@ -6528,7 +6691,7 @@ function glyph_shape(d: read.Document, number: i32, matrix: vector.Matrix, budge
   let Ok(data) = stream else {
     return (CONTENT, vector.path(), cost);
   };
-  if (data.codec != "") {
+  if data.codec != "" {
     return (CONTENT, vector.path(), cost);
   }
   let (found, more) = outline_of(d, data.bytes, budget - cost);
@@ -6546,7 +6709,7 @@ function unread(c: Face, p: Procedures, items: [pdf.Object]): i32[] {
     if let pdf.Text(b) = item {
       for code in b {
         let g = c.glyph(1, code as i64);
-        if (g > 0 && p.kinds[g] == UNREAD && !out.contains(g)) {
+        if g > 0 && p.kinds[g] == UNREAD && !out.contains(g) {
           out = out.append(g);
         }
       }
@@ -6563,21 +6726,21 @@ function (own r: Run) with_shapes(d: read.Document, face: i32, items: [pdf.Objec
     return r;
   };
   let missing = unread(c, p, items);
-  if (missing.len() == 0) {
+  if missing.len() == 0 {
     return r;
   }
   let Procedures { procs, kinds, outlines, contents, matrix, resources } = p;
   let budget = r.budget;
   for g in missing {
-    if (budget < 0i64) {
+    if budget < 0i64 {
       break;
     }
     let (kind, path, cost) = glyph_shape(d, procs[g], matrix, budget);
     budget -= cost;
-    if (budget >= 0i64) {
+    if budget >= 0i64 {
       kinds = kinds.with(g, kind);
       outlines = outlines.with(g, path);
-      contents = if (kind == CONTENT) { contents + 1 } else { contents };
+      contents = if kind == CONTENT { contents + 1 } else { contents };
     }
   }
   let program = Drawn(Procedures { procs: procs, kinds: kinds, outlines: outlines, contents: contents, matrix: matrix, resources: resources });
@@ -6589,7 +6752,7 @@ function (own r: Run) with_shapes(d: read.Document, face: i32, items: [pdf.Objec
 function shows_itself(forms: [i32], procs: [i32]): bool {
   for inside in forms {
     for number in procs {
-      if (number == inside) {
+      if number == inside {
         return true;
       }
     }
@@ -6604,7 +6767,7 @@ function shows_itself(forms: [i32], procs: [i32]): bool {
 // the text: its colour operators do nothing. The procedure cannot change
 // the text matrix of the content that shows it.
 function (own r: Run) glyphed(d: read.Document, number: i32, m: vector.Matrix, scope: Scope): Run {
-  if (r.forms.len() >= FORMS) {
+  if r.forms.len() >= FORMS {
     return r;
   }
   let (stream, cost) = d.stream_with_cost(number, d.limit);
@@ -6612,7 +6775,7 @@ function (own r: Run) glyphed(d: read.Document, number: i32, m: vector.Matrix, s
   let Ok(data) = stream else {
     return spent;
   };
-  if (data.codec != "") {
+  if data.codec != "" {
     return spent;
   }
   let (g, trace, outer, depth, floor) = (spent.g, spent.trace, spent.scope, spent.depth, spent.floor);
@@ -6632,11 +6795,11 @@ function (own r: Run) glyphed(d: read.Document, number: i32, m: vector.Matrix, s
 // `r` after the code `code` of the font `c`, whose glyph is of the kind
 // `CONTENT`. The glyph uses 1 of the budget, and the cost of its content.
 function (own r: Run) content_glyph(d: read.Document, c: Face, p: Procedures, scope: Scope, t: Style, code: i32): Run {
-  if (t.mode != 3 && r.budget >= 0i64) {
+  if t.mode != 3 && r.budget >= 0i64 {
     let m = p.matrix.then(shape_of(t, 1, FLAT)).then(r.text).then(r.g.matrix);
     r = r.glyphed(d, p.procs[c.glyph(1, code as i64)], m, scope);
   }
-  let word = if (code == 32) { t.word } else { 0.0 };
+  let word = if code == 32 { t.word } else { 0.0 };
   return Run { ...r, text: advance_of(c, t, c.font.width(code), FLAT, word).then(r.text), budget: r.budget - 1i64 };
 }
 
@@ -6652,7 +6815,7 @@ function (own r: Run) mixed(d: read.Document, c: Face, p: Procedures, scope: Sco
   let from = 0;
   for k in 0..b.len() {
     let g = c.glyph(1, b[k] as i64);
-    if (g > 0 && p.kinds[g] == CONTENT) {
+    if g > 0 && p.kinds[g] == CONTENT {
       r = r.styled([part_of(b, from, k)], t);
       r = r.content_glyph(d, c, p, scope, t, b[k] as i32);
       from = k + 1;
@@ -6673,8 +6836,8 @@ function (own r: Run) drawn_text(d: read.Document, items: [pdf.Object]): Run {
     return r;
   };
   let is_hidden = r.g.style.mode == 3 || shows_itself(r.forms, p.procs);
-  let t = Style { ...r.g.style, mode: if (is_hidden) { 3 } else { 0 } };
-  if (p.contents == 0) {
+  let t = Style { ...r.g.style, mode: if is_hidden { 3 } else { 0 } };
+  if p.contents == 0 {
     return r.styled(items, t);
   }
   let resources = r.scope.resources;
@@ -6729,7 +6892,7 @@ function numbers(op: read.Operation): (f64[], bool) {
 
 // `g` with the fill colour or the stroke colour `c` in the space `s`.
 function (g: Graphics) colored(stroke: bool, s: Space, c: Color): Graphics {
-  if (stroke) {
+  if stroke {
     return Graphics { ...g, stroke_space: s, stroke: c, stroke_pattern: [] };
   }
   return Graphics { ...g, fill_space: s, fill: c, fill_pattern: [] };
@@ -6740,13 +6903,29 @@ const NUMBERS: string[] = ["sc", "scn", "SC", "SCN"];
 
 // The kind of the space that a colour operator names, or `UNKNOWN`.
 function kind_of(name: string): i32 {
-  if (name == "g" || name == "G") {
+  if name == "g" || name == "G" {
     return GRAY;
   }
-  if (name == "rg" || name == "RG") {
+  if name == "rg" || name == "RG" {
     return RGB;
   }
-  return if (name == "k" || name == "K") { CMYK } else { UNKNOWN };
+  return if name == "k" || name == "K" { CMYK } else { UNKNOWN };
+}
+
+// `r` with the space that the content names `name` as the space of a
+// fill, or of a stroke for `stroke`. The scope keeps the space, thus the
+// module reads the profile of a space one time for each scope.
+function (own r: Run) in_space(d: read.Document, stroke: bool, name: string): Run {
+  for k in r.scope.chosen {
+    if k.name == name {
+      return Run { ...r, g: r.g.colored(stroke, k.space, first_in(k.space)), budget: r.budget - 1i64 };
+    }
+  }
+  let (s, cost) = space_named(d, r.scope.spaces, name);
+  let old = r.scope.chosen;
+  let chosen: Chosen[] = [];
+  chosen = chosen.concat(old[if old.len() < KEPT { 0 } else { 1 }:old.len()]).append(Chosen { name: name, space: s });
+  return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), scope: Scope { ...r.scope, chosen: chosen }, budget: r.budget - cost };
 }
 
 // `r` after the colour operator `op`. An operator with a capital letter
@@ -6756,21 +6935,20 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
   let stroke = name.as_bytes()[0] < 97u8;
   let (n, named) = numbers(op);
   let kind = kind_of(name);
-  if (r.g.fixed) {
+  if r.g.fixed {
     return r;
   }
-  if (kind != UNKNOWN) {
+  if kind != UNKNOWN {
     return Run { ...r, g: r.g.colored(stroke, plain(kind), device(kind, n)) };
   }
-  if (name == "cs" || name == "CS") {
-    let (s, cost) = space_named(d, r.scope.spaces, read.name_of(op.operands[0]));
-    return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), budget: r.budget - cost };
+  if name == "cs" || name == "CS" {
+    return r.in_space(d, stroke, read.name_of(op.operands[0]));
   }
-  if (NUMBERS.contains(name)) {
-    if (named) {
+  if NUMBERS.contains(name) {
+    if named {
       return r.patterned(d, stroke, read.name_of(op.operands[op.operands.len() - 1]), n);
     }
-    let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
+    let s = if stroke { r.g.stroke_space } else { r.g.fill_space };
     return Run { ...r, g: r.g.colored(stroke, s, color_in(s, n)) };
   }
   return r;
@@ -6778,7 +6956,7 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
 
 // The matrix of the six numbers `n`, or the unit matrix.
 function matrix_of(n: f64[]): vector.Matrix {
-  if (n.len() != 6) {
+  if n.len() != 6 {
     return vector.identity();
   }
   return vector.Matrix { a: n[0], b: n[1], c: n[2], d: n[3], e: n[4], f: n[5] };
@@ -6797,7 +6975,7 @@ function resources_of(d: read.Document, dict: pdf.Object, otherwise: pdf.Object)
 // The path of the rectangle of the four numbers `n`, or `None` for a
 // different count.
 function box_of(n: f64[]): Option[vector.Path] {
-  if (n.len() != 4) {
+  if n.len() != 4 {
     return None;
   }
   return Some(vector.path().rect(n[0], n[1], n[2] - n[0], n[3] - n[1]));
@@ -6825,7 +7003,7 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
   let Ok(data) = stream else {
     return spent;
   };
-  if (data.codec != "") {
+  if data.codec != "" {
     return spent;
   }
   let (g, trace, outer, depth, floor) = (spent.g, spent.trace, spent.scope, spent.depth, spent.floor);
@@ -6856,10 +7034,10 @@ function (own r: Run) blended_image(d: read.Document, number: i32, dict: pdf.Obj
 function (own r: Run) grouped(d: read.Document, dict: pdf.Object, content: [u8]): Run {
   let (mode, alpha, veil) = (r.g.blend, r.g.fill_alpha, r.g.veil);
   let plain = mode == 0 && alpha == 255 && veil.len() == 0;
-  if (plain || read.name_of(d.get(d.get(dict, "Group"), "S")) != "Transparency") {
+  if plain || read.name_of(d.get(d.get(dict, "Group"), "S")) != "Transparency" {
     return interpreted(d, r, content);
   }
-  let values = if (veil.len() == 0) { no_clip() } else { veil[0].values };
+  let values = if veil.len() == 0 { no_clip() } else { veil[0].values };
   let (page, under, top) = r.lifted();
   let bare = top.g.unveiled();
   let inside = Run { ...top, g: Graphics { ...bare, fill_alpha: 255, stroke_alpha: 255 } };
@@ -6879,7 +7057,7 @@ function transfer_of(d: read.Document, o: pdf.Object): (u8[], i64) {
   let Some(f) = found else {
     return (table, budget - left);
   };
-  if (f.inputs != 1 || f.outputs < 1) {
+  if f.inputs != 1 || f.outputs < 1 {
     return (table, budget - left);
   }
   for k in 0..256 {
@@ -6898,8 +7076,8 @@ function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Color,
   let (about, third) = d.get_with_cost(group, "Group");
   let (named, fourth) = space_in(d, read.get(about, "CS"), 0);
   let cost = first + second + third + fourth + read.entry_count(about);
-  let s = if (named.kind == UNKNOWN) { plain(n.len()) } else { named };
-  if (n.len() == 0 || s.kind == UNKNOWN || s.kind == 2 || s.kind > CMYK && named.kind == UNKNOWN) {
+  let s = if named.kind == UNKNOWN { plain(n.len()) } else { named };
+  if n.len() == 0 || s.kind == UNKNOWN || s.kind == 2 || s.kind > CMYK && named.kind == UNKNOWN {
     return (black(), cost);
   }
   return (color_in(s, n), cost);
@@ -6911,7 +7089,7 @@ function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Color,
 function soft_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Soft, i64) {
   let (kind, first) = d.get_with_cost(mask, "S");
   let (table, second) = transfer_of(d, read.get(mask, "TR"));
-  if (read.name_of(kind) == "Alpha") {
+  if read.name_of(kind) == "Alpha" {
     return (Soft { luminosity: false, back: black(), table: table }, first + second);
   }
   let (back, third) = back_of(d, mask, group);
@@ -6930,7 +7108,7 @@ function (own r: Run) veiled(d: read.Document, number: i32, dict: pdf.Object, co
   let forms = r.forms.append(number);
   let whole = region_of(g.clip, r.w, r.h);
   let (page, under, top) = r.lifted();
-  let inner = Graphics { ...first_state(m), clip: if (g.clip.all) { no_clip() } else { clip_of(whole) } };
+  let inner = Graphics { ...first_state(m), clip: if g.clip.all { no_clip() } else { clip_of(whole) } };
   let start = Run { ...top, g: inner, floor: depth, trace: no_trace(), scope: Scope { ...form.scope, base: m }, forms: forms, budget: top.budget - form.cost };
   if let Some(box) = form.box {
     start = start.clipped(box.transformed(m), vector.NonZero);
@@ -6955,13 +7133,13 @@ function (own r: Run) with_veil(d: read.Document, mask: pdf.Object): Run {
   let Ok(data) = stream else {
     return spent;
   };
-  if (data.codec != "") {
+  if data.codec != "" {
     return spent;
   }
   let (soft, cost) = soft_of(d, mask, dict);
   let ready = Run { ...spent, budget: spent.budget - cost };
   let shut = ready.forms.len() >= FORMS || ready.forms.contains(number);
-  return ready.veiled(d, number, dict, data.bytes[0:if (shut) { 0 } else { data.bytes.len() }], soft);
+  return ready.veiled(d, number, dict, data.bytes[0:if shut { 0 } else { data.bytes.len() }], soft);
 }
 
 // `r` after the `SMask` of the graphics state dictionary `state`. A
@@ -6988,17 +7166,17 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
   let (seen, more) = d.shows_with_cost(r.layers, read.get(dict, "OC"), 0i64);
   let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost - more };
   let subtype = read.name_of(read.get(dict, "Subtype"));
-  if (!seen) {
+  if !seen {
     return spent;
   }
-  if (subtype == "Image") {
-    return if (spent.g.blend == 0) { spent.with_image(d, number, dict) } else { spent.blended_image(d, number, dict) };
+  if subtype == "Image" {
+    return if spent.g.blend == 0 { spent.with_image(d, number, dict) } else { spent.blended_image(d, number, dict) };
   }
-  if (subtype != "Form" || spent.forms.len() >= FORMS) {
+  if subtype != "Form" || spent.forms.len() >= FORMS {
     return spent;
   }
   for inside in spent.forms {
-    if (inside == number) {
+    if inside == number {
       return spent;
     }
   }
@@ -7008,7 +7186,7 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
 // `r` with its graphics state saved.
 function (own r: Run) kept(): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  let more = if (depth < saved.len()) { saved.with(depth, g) } else { saved.append(g) };
+  let more = if depth < saved.len() { saved.with(depth, g) } else { saved.append(g) };
   return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer };
 }
 
@@ -7017,19 +7195,19 @@ function (own r: Run) penned(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
   let n = operand(op, 0);
   let pen = r.g.pen;
-  if (name == "w") {
+  if name == "w" {
     return Run { ...r, g: Graphics { ...r.g, pen: vector.Pen { ...pen, width: n } } };
   }
-  if (name == "J") {
+  if name == "J" {
     return Run { ...r, g: Graphics { ...r.g, pen: vector.Pen { ...pen, cap: cap_of(n) } } };
   }
-  if (name == "j") {
+  if name == "j" {
     return Run { ...r, g: Graphics { ...r.g, pen: vector.Pen { ...pen, join: join_of(n) } } };
   }
-  if (name == "M") {
+  if name == "M" {
     return Run { ...r, g: Graphics { ...r.g, pen: vector.Pen { ...pen, miter_limit: n } } };
   }
-  if (name == "d") {
+  if name == "d" {
     let (dashes, cost) = numbers_of(d, op.operands[0]);
     return Run { ...r, g: r.g.dashed(dashes, operand(op, 1)), budget: r.budget - cost };
   }
@@ -7039,29 +7217,29 @@ function (own r: Run) penned(d: read.Document, op: read.Operation): Run {
 // `r` after an operator of the graphics state.
 function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (name == "q" && r.depth < SAVED) {
+  if name == "q" && r.depth < SAVED {
     return r.kept();
   }
-  if (name == "Q" && r.depth > r.floor) {
+  if name == "Q" && r.depth > r.floor {
     return Run { ...r, g: r.saved[r.depth - 1], depth: r.depth - 1 };
   }
-  if (name == "cm") {
+  if name == "cm" {
     let m = vector.Matrix { a: operand(op, 0), b: operand(op, 1), c: operand(op, 2), d: operand(op, 3), e: operand(op, 4), f: operand(op, 5) };
     return Run { ...r, g: Graphics { ...r.g, matrix: m.then(r.g.matrix) } };
   }
-  if (name == "gs") {
+  if name == "gs" {
     let (dict, cost) = d.get_with_cost(r.scope.states, read.name_of(op.operands[0]));
     let (g, more) = r.g.with_state(d, dict);
     let next = Run { ...r, g: g, budget: r.budget - cost - more };
     return next.softened(d, dict);
   }
-  if (name == "Do") {
+  if name == "Do" {
     return r.painted_object(d, read.name_of(op.operands[0]));
   }
-  if (name == "BI") {
+  if name == "BI" {
     return r.with_inline(d, op);
   }
-  if (name == "sh") {
+  if name == "sh" {
     return r.with_shading(d, read.name_of(op.operands[0]));
   }
   return r.penned(d, op);
@@ -7096,19 +7274,19 @@ const ONE: string[] = ["w", "J", "j", "M", "g", "G", "gs", "Do", "cs", "CS", "sc
 
 // The count of the operands that the operator `name` needs.
 function needs(name: string): i32 {
-  if (SIX.contains(name)) {
+  if SIX.contains(name) {
     return 6;
   }
-  if (FOUR.contains(name)) {
+  if FOUR.contains(name) {
     return 4;
   }
-  if (THREE.contains(name)) {
+  if THREE.contains(name) {
     return 3;
   }
-  if (TWO.contains(name)) {
+  if TWO.contains(name) {
     return 2;
   }
-  return if (ONE.contains(name)) { 1 } else { 0 };
+  return if ONE.contains(name) { 1 } else { 0 };
 }
 
 // `op` with only the last operands that its operator needs. The
@@ -7116,7 +7294,7 @@ function needs(name: string): i32 {
 function trimmed(op: read.Operation): read.Operation {
   let need = needs(op.operator);
   let extra = op.operands.len() - need;
-  if (extra <= 0 || NUMBERS.contains(op.operator)) {
+  if extra <= 0 || NUMBERS.contains(op.operator) {
     return op;
   }
   let kept: pdf.Object[] = [];
@@ -7135,17 +7313,17 @@ function starts_optional(scope: Scope, op: read.Operation): bool {
 // membership dictionary does not show.
 function (own r: Run) marked(d: read.Document, op: read.Operation): Run {
   let scope = r.scope;
-  if (op.operator == "EMC") {
+  if op.operator == "EMC" {
     let marks = (scope.marks - 1).max(0);
-    return Run { ...r, scope: Scope { ...scope, marks: marks, hidden: if (scope.hidden > marks) { 0 } else { scope.hidden } } };
+    return Run { ...r, scope: Scope { ...scope, marks: marks, hidden: if scope.hidden > marks { 0 } else { scope.hidden } } };
   }
   let marks = scope.marks + 1;
-  if (!starts_optional(scope, op)) {
+  if !starts_optional(scope, op) {
     return Run { ...r, scope: Scope { ...scope, marks: marks } };
   }
   let name = read.name_of(op.operands[op.operands.len() - 1]);
   let (seen, cost) = d.shows_with_cost(r.layers, read.get(scope.properties, name), 0i64);
-  let hidden = if (seen) { 0 } else { marks };
+  let hidden = if seen { 0 } else { marks };
   return Run { ...r, scope: Scope { ...scope, marks: marks, hidden: hidden }, budget: r.budget - cost - read.entry_count(scope.properties) };
 }
 
@@ -7155,13 +7333,13 @@ function (own r: Run) marked(d: read.Document, op: read.Operation): Run {
 // the clip in a text render mode that does so.
 function (own r: Run) passed(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (ends_path(name)) {
+  if ends_path(name) {
     return r.shown("n");
   }
-  if (name == "Do" || name == "sh" || name == "BI") {
+  if name == "Do" || name == "sh" || name == "BI" {
     return r;
   }
-  if (!SHOWS.contains(name)) {
+  if !SHOWS.contains(name) {
     return r.acted(d, op);
   }
   let mode = r.g.style.mode;
@@ -7169,7 +7347,7 @@ function (own r: Run) passed(d: read.Document, op: read.Operation): Run {
   if let Drawn(_) = r.known.faces[r.g.style.face].program {
     clips = false;
   }
-  let unseen = Style { ...r.g.style, mode: if (clips) { 7 } else { 3 } };
+  let unseen = Style { ...r.g.style, mode: if clips { 7 } else { 3 } };
   let after = r.with_style(unseen).acted(d, op);
   let style = Style { ...after.g.style, mode: mode };
   return after.with_style(style);
@@ -7178,17 +7356,17 @@ function (own r: Run) passed(d: read.Document, op: read.Operation): Run {
 // `r` after the operation `before`.
 function (own r: Run) done(d: read.Document, before: read.Operation): Run {
   let mark = before.operator;
-  if (mark == "BMC" || mark == "BDC" || mark == "EMC") {
+  if mark == "BMC" || mark == "BDC" || mark == "EMC" {
     return r.marked(d, before);
   }
   let op = trimmed(before);
-  if (op.operands.len() < needs(op.operator)) {
+  if op.operands.len() < needs(op.operator) {
     return r;
   }
-  if (r.scope.hidden > 0) {
+  if r.scope.hidden > 0 {
     return r.passed(d, op);
   }
-  return if (r.g.blend != 0 && paints(op.operator)) { r.blended(d, op) } else { r.acted(d, op) };
+  return if r.g.blend != 0 && paints(op.operator) { r.blended(d, op) } else { r.acted(d, op) };
 }
 
 // Whether `name` is an operator that paints. `Do` is not one of them: an
@@ -7210,20 +7388,20 @@ function (own r: Run) blended(d: read.Document, op: read.Operation): Run {
 // needs.
 function (own r: Run) acted(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (makes_path(name)) {
+  if makes_path(name) {
     let (trace, rest) = r.taken();
     return Run { ...rest, trace: trace.traced(op) };
   }
-  if (ends_path(name)) {
+  if ends_path(name) {
     return r.shown(name);
   }
-  if (name == "W" || name == "W*") {
-    return Run { ...r, trace: Trace { ...r.trace, clip: if (name == "W") { 1 } else { 2 } } };
+  if name == "W" || name == "W*" {
+    return Run { ...r, trace: Trace { ...r.trace, clip: if name == "W" { 1 } else { 2 } } };
   }
-  if (sets_color(name)) {
+  if sets_color(name) {
     return r.tinted(d, op);
   }
-  if (is_text(name)) {
+  if is_text(name) {
     return r.typed(d, op);
   }
   return r.drawn(d, op);
@@ -7233,7 +7411,7 @@ function (own r: Run) acted(d: read.Document, op: read.Operation): Run {
 function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
   r = Run { ...r, budget: r.budget - content.len() as i64 };
   let at = 0;
-  while (r.budget >= 0i64) {
+  while r.budget >= 0i64 {
     let Some(op) = read.operation_at(content, at) else {
       break;
     };
@@ -7262,7 +7440,7 @@ struct View { matrix: vector.Matrix, width: i32, height: i32 }
 // is not from 1 to `MAX_PIXELS`.
 function pixels_of(length: f64): i32 {
   let n = (length - 0.000001).ceil();
-  return if (n >= 1.0 && n <= MAX_PIXELS as f64) { n as i32 } else { 0 };
+  return if n >= 1.0 && n <= MAX_PIXELS as f64 { n as i32 } else { 0 };
 }
 
 // The matrix of the crop box `b` at the scale `s`, for the rotation
@@ -7270,13 +7448,13 @@ function pixels_of(length: f64): i32 {
 function turned(b: read.Box, s: f64, turn: i32): vector.Matrix {
   let (left, right) = (b.left.min(b.right), b.left.max(b.right));
   let (bottom, top) = (b.bottom.min(b.top), b.bottom.max(b.top));
-  if (turn == 1) {
+  if turn == 1 {
     return vector.Matrix { a: 0.0, b: s, c: s, d: 0.0, e: 0.0 - bottom * s, f: 0.0 - left * s };
   }
-  if (turn == 2) {
+  if turn == 2 {
     return vector.Matrix { a: 0.0 - s, b: 0.0, c: 0.0, d: s, e: right * s, f: 0.0 - bottom * s };
   }
-  if (turn == 3) {
+  if turn == 3 {
     return vector.Matrix { a: 0.0, b: 0.0 - s, c: 0.0 - s, d: 0.0, e: top * s, f: right * s };
   }
   return vector.Matrix { a: s, b: 0.0, c: 0.0, d: 0.0 - s, e: 0.0 - left * s, f: top * s };
@@ -7287,14 +7465,14 @@ function turned(b: read.Box, s: f64, turn: i32): vector.Matrix {
 // for one point, and the matrix is for one unit of the page.
 function view_of(p: read.Page, scale: f64): Option[View] {
   let s = scale * p.unit;
-  if (!(s > 0.0) || !s.is_finite()) {
+  if !(s > 0.0) || !s.is_finite() {
     return None;
   }
   let turn = (p.rotate / 90 % 4 + 4) % 4;
   let across = (p.crop.right - p.crop.left).abs() * s;
   let up = (p.crop.top - p.crop.bottom).abs() * s;
-  let (w, h) = if (turn % 2 == 1) { (pixels_of(up), pixels_of(across)) } else { (pixels_of(across), pixels_of(up)) };
-  if (w == 0 || h == 0) {
+  let (w, h) = if turn % 2 == 1 { (pixels_of(up), pixels_of(across)) } else { (pixels_of(across), pixels_of(up)) };
+  if w == 0 || h == 0 {
     return None;
   }
   return Some(View { matrix: turned(p.crop, s, turn), width: w, height: h });
@@ -7323,7 +7501,7 @@ pub function size_of(p: read.Page, scale: f64): Option[(i32, i32)] {
   let Some(view) = view_of(p, scale) else {
     return None;
   };
-  if (!fits(view.width, view.height)) {
+  if !fits(view.width, view.height) {
     return None;
   }
   return Some((view.width, view.height));
@@ -7345,11 +7523,11 @@ function paper(w: i32, h: i32): u8[] {
   let out = __alloc_u8(4 * w * h);
   let four = __u8x16_of(255u8, 255u8, 255u8, 0u8, 255u8, 255u8, 255u8, 0u8, 255u8, 255u8, 255u8, 0u8, 255u8, 255u8, 255u8, 0u8);
   let i = 0;
-  while (i + 16 <= out.len()) {
+  while i + 16 <= out.len() {
     out = __u8x16_with(out, i, four);
     i += 16;
   }
-  while (i < out.len()) {
+  while i < out.len() {
     out = out.with(i, 255u8).with(i + 1, 255u8).with(i + 2, 255u8);
     i += 4;
   }
@@ -7360,11 +7538,11 @@ function paper(w: i32, h: i32): u8[] {
 function opaque(own out: u8[]): u8[] {
   let four = __u8x16_of(0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8);
   let i = 0;
-  while (i + 16 <= out.len()) {
+  while i + 16 <= out.len() {
     out = __u8x16_with(out, i, __u8x16_or(__u8x16_load_view(out, i), four));
     i += 16;
   }
-  while (i < out.len()) {
+  while i < out.len() {
     out = out.with(i + 3, 255u8);
     i += 4;
   }
@@ -7403,7 +7581,7 @@ function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vecto
   let (box, third) = d.get_with_cost(dict, "BBox");
   let (four, fourth) = numbers_of(d, box);
   let cost = first + second + third + fourth;
-  if (four.len() != 4) {
+  if four.len() != 4 {
     return (None, cost);
   }
   let m = matrix_of(six);
@@ -7413,7 +7591,7 @@ function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vecto
   let (x3, y3) = m.apply(four[0], four[3]);
   let (left, bottom) = (x0.min(x1).min(x2).min(x3), y0.min(y1).min(y2).min(y3));
   let (w, h) = (x0.max(x1).max(x2).max(x3) - left, y0.max(y1).max(y2).max(y3) - bottom);
-  if (!(w > 0.0) || !(h > 0.0) || !(to.right > to.left) || !(to.top > to.bottom)) {
+  if !(w > 0.0) || !(h > 0.0) || !(to.right > to.left) || !(to.top > to.bottom) {
     return (None, cost);
   }
   let (sx, sy) = ((to.right - to.left) / w, (to.top - to.bottom) / h);
@@ -7430,7 +7608,7 @@ function shows(a: read.Annotation): bool {
 // has the matrix `view`. The appearance starts with the graphics state
 // of the start of a page.
 function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.Matrix): Run {
-  if (!shows(a)) {
+  if !shows(a) {
     return r;
   }
   let (seen, first) = d.shows_with_cost(r.layers, a.layer, 0i64);
@@ -7440,7 +7618,7 @@ function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.M
   let Some(m) = place else {
     return spent;
   };
-  if (!seen) {
+  if !seen {
     return spent;
   }
   let start = Run { ...spent, g: first_state(m.then(view)), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
@@ -7450,13 +7628,13 @@ function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.M
 // `r` after the appearances of the annotations of the page `p`, in the
 // order of the page.
 function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Matrix): Run {
-  if (r.budget < 0i64) {
+  if r.budget < 0i64 {
     return r;
   }
   let (all, cost) = d.annotations_with_cost(p);
   r = Run { ...r, budget: r.budget - cost };
   for a in all {
-    if (r.budget < 0i64) {
+    if r.budget < 0i64 {
       break;
     }
     r = r.noted(d, a, view);
@@ -7477,7 +7655,7 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Kn
   let Some(view) = view_of(p, scale) else {
     return Err(no_size());
   };
-  if (!fits(view.width, view.height)) {
+  if !fits(view.width, view.height) {
     return Err(no_size());
   }
   return page_through(d, p, view.matrix, view.width, view.height, known);
@@ -7497,11 +7675,11 @@ pub function section_with(d: read.Document, p: read.Page, scale: f64, at: Sectio
     return Err(no_size());
   };
   let inside = at.left >= 0 && at.top >= 0 && at.left as i64 + at.width as i64 <= view.width as i64 && at.top as i64 + at.height as i64 <= view.height as i64;
-  if (!fits(at.width, at.height) || !inside) {
+  if !fits(at.width, at.height) || !inside {
     return Err(read.ReadError { offset: 0, reason: "the section is not a rectangle of the picture that the module can make", password: false });
   }
   let whole = at.left == 0 && at.top == 0;
-  let moved = if (whole) { view.matrix } else { view.matrix.then(vector.translation(0.0 - at.left as f64, 0.0 - at.top as f64)) };
+  let moved = if whole { view.matrix } else { view.matrix.then(vector.translation(0.0 - at.left as f64, 0.0 - at.top as f64)) };
   return page_through(d, p, moved, at.width, at.height, known);
 }
 

@@ -30,14 +30,14 @@ function test_sep_at_end(): test.TestOutcome {
 }
 
 function test_multichar(): test.TestOutcome {
-  if (!triple_is("a::b::c".partition("::"), "a", "::", "b::c")) {
+  if !triple_is("a::b::c".partition("::"), "a", "::", "b::c") {
     return test.fail("partition ::");
   }
   return test.assert_true(triple_is("a::b::c".rpartition("::"), "a::b", "::", "c"));
 }
 
 function test_empty_sep(): test.TestOutcome {
-  if (!triple_is("abc".partition(""), "abc", "", "")) {
+  if !triple_is("abc".partition(""), "abc", "", "") {
     return test.fail("partition empty");
   }
   return test.assert_true(triple_is("abc".rpartition(""), "", "", "abc"));

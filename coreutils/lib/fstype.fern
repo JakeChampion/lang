@@ -285,8 +285,8 @@ function names(): string[] {
 pub function name(magic: i64): Option[string] {
   let ms = magics();
   let i = 0;
-  while (i < ms.len()) {
-    if (ms[i] == magic) {
+  while i < ms.len() {
+    if ms[i] == magic {
       return Some(names()[i]);
     }
     i += 1;

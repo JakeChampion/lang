@@ -12,8 +12,9 @@ func TestSelfHostTreeshakeBareNameKeepsFreeFunctionOnly(t *testing.T) {
 	cli, stdlib := witSelfHostCLI(t)
 	dir := t.TempDir()
 	prog := filepath.Join(dir, "main.fern")
-	src := `struct D { n: i32 }
-function (d: D) run(): ProcessResult { return subprocess("true", [], ""); }
+	src := `import "std/process";
+struct D { n: i32 }
+function (d: D) run(): ProcessResult { return process.run_text("true", [], ""); }
 function run(): i32 { return 1; }
 function main(): i32 { return run(); }
 `
@@ -28,11 +29,12 @@ function main(): i32 { return run(); }
 
 func TestSelfHostTreeshakeMethodKeptByReceiver(t *testing.T) {
 	cli, stdlib := witSelfHostCLI(t)
-	const decls = `trait G { function (self: Self) get(): i32; }
+	const decls = `import "std/process";
+trait G { function (self: Self) get(): i32; }
 struct A { n: i32 }
 struct B { n: i32 }
 impl G for A { function (self: Self) get(): i32 { return self.n; } }
-impl G for B { function (self: Self) get(): i32 { return subprocess("true", [], "").exit_code; } }
+impl G for B { function (self: Self) get(): i32 { return process.run_text("true", [], "").exit_code; } }
 function via[T: G](x: T): i32 { return x.get(); }
 `
 	for _, tc := range []struct {
@@ -42,7 +44,7 @@ function via[T: G](x: T): i32 { return x.get(); }
 		{"declared", "function main(): i32 { let a: A = A { n: 1 }; return a.get(); }\n", false},
 		{"literal", "function main(): i32 { let a = A { n: 1 }; return a.get(); }\n", false},
 		{"bounded", "function main(): i32 { return via(A { n: 1 }); }\n", true},
-		{"str-view", "function (s: string) probe(): i32 { return subprocess(\"true\", [], \"\").exit_code; }\nfunction main(): i32 { let v: str = slice_unchecked(\"ab\", 0, 1); return v.probe(); }\n", true},
+		{"str-view", "import \"std/process\";\nfunction (s: string) probe(): i32 { return process.run_text(\"true\", [], \"\").exit_code; }\nfunction main(): i32 { let v: str = slice_unchecked(\"ab\", 0, 1); return v.probe(); }\n", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog := filepath.Join(t.TempDir(), "main.fern")
@@ -59,8 +61,9 @@ function via[T: G](x: T): i32 { return x.get(); }
 
 func TestSelfHostTreeshakeDropImplKeepsOnlyDropImpls(t *testing.T) {
 	cli, stdlib := witSelfHostCLI(t)
-	const sock = `struct Sock { fd: i32 }
-function (s: Sock) drop(n: i32): i32 { return subprocess("true", [], "").exit_code + n; }
+	const sock = `import "std/process";
+struct Sock { fd: i32 }
+function (s: Sock) drop(n: i32): i32 { return process.run_text("true", [], "").exit_code + n; }
 `
 	for _, tc := range []struct {
 		name, src string
@@ -74,14 +77,16 @@ impl mem.Drop for W { function (self: Self) drop(): () { print("dropped"); } }
 		{"string-drop-call", `import "std/string";
 ` + sock + `function main(): i32 { let s: string = "abcdef"; print(s.drop(2)); return 0; }
 `, false},
-		{"drop-impl-still-kept", `import "core/mem";
+		{"drop-impl-still-kept", `import "std/process";
+import "core/mem";
 struct W { n: i32 }
-impl mem.Drop for W { function (self: Self) drop(): () { print(subprocess("true", [], "").stdout); } }
+impl mem.Drop for W { function (self: Self) drop(): () { print(process.run_text("true", [], "").stdout); } }
 function main(): i32 { let w: W = W { n: 1 }; return w.n - 1; }
 `, true},
-		{"bounded-call-keeps-drop", `trait Shut { function (self: Self) drop(n: i32): i32; }
+		{"bounded-call-keeps-drop", `import "std/process";
+trait Shut { function (self: Self) drop(n: i32): i32; }
 struct Sock { fd: i32 }
-impl Shut for Sock { function (self: Self) drop(n: i32): i32 { return subprocess("true", [], "").exit_code + n; } }
+impl Shut for Sock { function (self: Self) drop(n: i32): i32 { return process.run_text("true", [], "").exit_code + n; } }
 function shut[T: Shut](x: T): i32 { return x.drop(1); }
 function main(): i32 { return shut(Sock { fd: 3 }); }
 `, true},
@@ -108,14 +113,16 @@ function main(): i32 { return shut(Sock { fd: 3 }); }
 // subprocess is not counted against the target.
 func TestSelfHostTreeshakeImportedReceiverKeepsNoBareName(t *testing.T) {
 	cli, stdlib := witSelfHostCLI(t)
-	const lib = `pub struct S { n: i32 }
+	const lib = `import "std/process";
+pub struct S { n: i32 }
 pub function make(): S { return S { n: 1 }; }
 pub function (s: S) run(): i32 { return s.n; }
 pub function run(): i32 { return 7; }
-pub function spawn(): i32 { return subprocess("true", [], "").exit_code; }
+pub function spawn(): i32 { return process.run_text("true", [], "").exit_code; }
 `
-	const head = `import "./lib";
-function run(): i32 { return subprocess("true", [], "").exit_code; }
+	const head = `import "std/process";
+import "./lib";
+function run(): i32 { return process.run_text("true", [], "").exit_code; }
 `
 	for _, tc := range []struct {
 		name, main string
@@ -150,10 +157,11 @@ function run(): i32 { return subprocess("true", [], "").exit_code; }
 // arguments and Atlas.neg one, so `a + b`, `a.add(b)` and `-a` keep neither.
 func TestSelfHostTreeshakeMethodArity(t *testing.T) {
 	cli, stdlib := witSelfHostCLI(t)
-	const decls = `import "core/ops";
+	const decls = `import "std/process";
+import "core/ops";
 struct Atlas { n: i32 }
-function (a: Atlas) add(w: i32, h: i32, n: i32): i32 { return subprocess("true", [], "").exit_code + w + h + n; }
-function (a: Atlas) neg(n: i32): i32 { return subprocess("true", [], "").exit_code + n; }
+function (a: Atlas) add(w: i32, h: i32, n: i32): i32 { return process.run_text("true", [], "").exit_code + w + h + n; }
+function (a: Atlas) neg(n: i32): i32 { return process.run_text("true", [], "").exit_code + n; }
 struct P { n: i32 }
 impl ops.Add for P { function (self: Self) add(o: Self): Self { return P { n: self.n + o.n }; } }
 impl ops.Neg for P { function (self: Self) neg(): Self { return P { n: 0 - self.n }; } }
@@ -216,7 +224,7 @@ function main(): i32 { return sum(P { n: 1 }, P { n: 2 }).n - 3; }
 func TestSelfHostTreeshakeModuleCallKeepsDefaultedFunction(t *testing.T) {
 	cli, stdlib := witSelfHostCLI(t)
 	dir := t.TempDir()
-	lib := "pub function scale(k: i32, j: i32 = 1): i32 { return subprocess(\"true\", [], \"\").exit_code * k * j; }\n"
+	lib := "import \"std/process\";\npub function scale(k: i32, j: i32 = 1): i32 { return process.run_text(\"true\", [], \"\").exit_code * k * j; }\n"
 	if err := os.WriteFile(filepath.Join(dir, "lib.fern"), []byte(lib), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -13,14 +13,14 @@ import "../util";
 import "./ssaretainedmutations" as mutations;
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
 
 pub function check(rows: ssaprepare.Emitted[], arch: string, ok: bool): () {
   let p = emitted.check_wrapper_native(rows, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", ["require"], arch);
-  if (p.ok != ok || p.function_name == "" || p.message == "") {
+  if p.ok != ok || p.function_name == "" || p.message == "" {
     print("native wrapper: " + p.function_name + ": " + p.message);
     exit(89);
   }
@@ -33,7 +33,7 @@ function wanted(name: string): bool {
 function without(rows: ssaprepare.Emitted[], name: string): ssaprepare.Emitted[] {
   let out: ssaprepare.Emitted[] = [];
   for row in rows {
-    if (row.label_name != name) {
+    if row.label_name != name {
       out = out.append(row);
     }
   }
@@ -46,7 +46,7 @@ function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare
 }
 
 function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: string): () {
-  if (row.release_entry.unique_drop == "") {
+  if row.release_entry.unique_drop == "" {
     return;
   }
   let rest = without(rows, row.label_name);
@@ -64,11 +64,11 @@ function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: str
 function helper_schema(rows: ssaprepare.Emitted[], arch: string): () {
   let changed: ssaprepare.Emitted[] = [];
   for row in rows {
-    if (row.label_name == "__sem_release_Parent" || row.label_name == "__sem_drop_Parent") {
+    if row.label_name == "__sem_release_Parent" || row.label_name == "__sem_drop_Parent" {
       let m = selected.metadata(row);
       let records: semrecords.Record[] = [];
       for r in m.records.list {
-        if (semrecords.name_of(r.ty) == "Leaf") {
+        if semrecords.name_of(r.ty) == "Leaf" {
           records = records.append(semrecords.Record { ...r, fields: [semrecords.Field { ...r.fields[0], name: "different" }] });
         } else {
           records = records.append(r);
@@ -81,7 +81,7 @@ function helper_schema(rows: ssaprepare.Emitted[], arch: string): () {
   }
   let hits = 0;
   for row in rows {
-    if (row.label_name == "replace") {
+    if row.label_name == "replace" {
       let cs = selected.contracts(row);
       require(cs.len() == 1 && cs[0].params.len() == 2, 91);
       let pair = bound.release(changed, "__sem_release_Parent", "__sem_drop_Parent", arch, cs[0].params[0]);
@@ -100,12 +100,12 @@ function boundary(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: str
   check(rest.append(mutations.damaged(row)), arch, false);
   check(rest.append(ssaprepare.Emitted { ...row, release_entry: ssaprepare.ReleaseEntry { ...row.release_entry, counted: !row.release_entry.counted } }), arch, false);
   check(rest.append(ssaprepare.Emitted { ...row, release_entry: ssaprepare.ReleaseEntry { ...row.release_entry, unique_drop: "wrong" } }), arch, false);
-  if (row.label_name != "require") {
+  if row.label_name != "require" {
     let m = selected.metadata(row);
     check(rest.append(metadata(row, physicalbody.Metadata { ...m, records: semrecords.no_records() })), arch, false);
     check(rest.append(metadata(row, physicalbody.Metadata { ...m, finalizers: [ssasem.Finalizer { receiver: "Leaf", symbol: "drop_leaf", writes: true }] })), arch, false);
   }
-  if (row.label_name == "__sem_release_Parent") {
+  if row.label_name == "__sem_release_Parent" {
     check(rest.append(ssaprepare.Emitted { ...row, context: ssaprepare.Context { ...row.context, rc_free_debug: true } }), arch, false);
     shortcut(rows, row, arch);
   }
@@ -117,7 +117,7 @@ pub function run(rows: ssaprepare.Emitted[], arch: string): () {
   check(rows, "wasm32-wasi", false);
   let own: ssaprepare.Emitted[] = [];
   for row in rows {
-    if (wanted(row.label_name)) {
+    if wanted(row.label_name) {
       boundary(rows, row, arch);
       let m = selected.metadata(row);
       let separate = metadata(row, physicalbody.Metadata { ...m, contracts: selected.contracts(row) });

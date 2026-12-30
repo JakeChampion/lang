@@ -54,7 +54,7 @@ function near(f: location.Fix): bool {
 
 function step(s: App, e: android.Event): App {
   if let android.Resume = e {
-    if (s.fixes > 0 || s.on.is_some()) {
+    if s.fixes > 0 || s.on.is_some() {
       return s;
     }
     let started = location.start(s.ctx, CLASS, true, 1000i64);
@@ -68,10 +68,10 @@ function step(s: App, e: android.Event): App {
     return s;
   };
   log.warn("locationtest: fix near " + near(f).to_string() + " accuracy " + f.accuracy.to_string());
-  if (!near(f)) {
+  if !near(f) {
     return s;
   }
-  let known = match (location.last(s.ctx, true)) {
+  let known = match location.last(s.ctx, true) {
     Some(l) => near(l),
     None => false,
   };

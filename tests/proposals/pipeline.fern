@@ -36,7 +36,7 @@ function failer(name: string, why: string): Stage {
 function guard(name: string, limit: i32): Stage {
   return Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
     let t = note(c, name);
-    if (t.value > limit) {
+    if t.value > limit {
       return Err(Fault { step: name, why: "over " + limit.to_string(), ran: t.ran });
     }
     return Ok(t);
@@ -50,7 +50,7 @@ function nop(name: string): Stage {
 function run_pipeline(stages: Stage[], input: Ctx): Result[Ctx, Fault] {
   let c = input;
   let i = 0;
-  while (i < stages.len()) {
+  while i < stages.len() {
     c = stages[i].run(c)?;
     i += 1;
   }
@@ -60,8 +60,8 @@ function run_pipeline(stages: Stage[], input: Ctx): Result[Ctx, Fault] {
 function run_explicit(stages: Stage[], input: Ctx): Result[Ctx, Fault] {
   let c = input;
   let i = 0;
-  while (i < stages.len()) {
-    match (stages[i].run(c)) {
+  while i < stages.len() {
+    match stages[i].run(c) {
       Err(e) => {
         return Err(e);
       },
@@ -77,7 +77,7 @@ function run_explicit(stages: Stage[], input: Ctx): Result[Ctx, Fault] {
 function concat_stages(a: Stage[], b: Stage[]): Stage[] {
   let out = a;
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     out = out.append(b[i]);
     i += 1;
   }
@@ -109,7 +109,7 @@ function pipelines(): Stage[][] {
 function names_of(ss: Stage[]): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < ss.len()) {
+  while i < ss.len() {
     out = out.append(ss[i].name);
     i += 1;
   }
@@ -117,12 +117,12 @@ function names_of(ss: Stage[]): string[] {
 }
 
 function strings_equal(a: string[], b: string[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -133,8 +133,8 @@ function strings_equal(a: string[], b: string[]): bool {
 function show(xs: string[]): string {
   let out = "[";
   let i = 0;
-  while (i < xs.len()) {
-    if (i > 0) {
+  while i < xs.len() {
+    if i > 0 {
       out += ",";
     }
     out += xs[i];
@@ -144,7 +144,7 @@ function show(xs: string[]): string {
 }
 
 function describe(r: Result[Ctx, Fault]): string {
-  match (r) {
+  match r {
     Ok(c) => {
       return "ok value=" + c.value.to_string() + " ran=" + show(c.ran);
     },
@@ -157,10 +157,10 @@ function describe(r: Result[Ctx, Fault]): string {
 function test_the_try_operator_matches_the_explicit_match(): test.TestOutcome {
   let ps = pipelines();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let a = describe(run_pipeline(ps[i], fresh()));
     let b = describe(run_explicit(ps[i], fresh()));
-    if (a != b) {
+    if a != b {
       return test.fail("pipeline " + i.to_string() + " differs:\n  ?     " + a
         + "\n  match " + b);
     }
@@ -172,31 +172,31 @@ function test_the_try_operator_matches_the_explicit_match(): test.TestOutcome {
 function test_no_stage_runs_after_the_failure(): test.TestOutcome {
   let ps = pipelines();
   let i = 0;
-  while (i < ps.len()) {
-    match (run_pipeline(ps[i], fresh())) {
+  while i < ps.len() {
+    match run_pipeline(ps[i], fresh()) {
       Ok(c) => {},
       Err(e) => {
         let at = -1;
         let k = 0;
-        while (k < ps[i].len()) {
-          if (at < 0 && ps[i][k].name == e.step) {
+        while k < ps[i].len() {
+          if at < 0 && ps[i][k].name == e.step {
             at = k;
           }
           k += 1;
         }
-        if (at < 0) {
+        if at < 0 {
           return test.fail("pipeline " + i.to_string() + " blamed \"" + e.step
             + "\", which is not in it");
         }
         let want: string[] = [];
         let m = 0;
-        while (m <= at) {
-          if (ps[i][m].name != "n") {
+        while m <= at {
+          if ps[i][m].name != "n" {
             want = want.append(ps[i][m].name);
           }
           m += 1;
         }
-        if (!strings_equal(e.ran, want)) {
+        if !strings_equal(e.ran, want) {
           return test.fail("pipeline " + i.to_string() + " failed at \"" + e.step
             + "\" but ran " + show(e.ran) + ", want " + show(want));
         }
@@ -212,18 +212,18 @@ function test_the_first_failure_wins(): test.TestOutcome {
     adder("a", 2), failer("first", "one"), failer("second", "two"),
     failer("third", "three"),
   ];
-  match (run_pipeline(ss, fresh())) {
+  match run_pipeline(ss, fresh()) {
     Ok(c) => {
       return test.fail("a pipeline of failures succeeded");
     },
     Err(e) => {
-      if (e.step != "first") {
+      if e.step != "first" {
         return test.fail("reported \"" + e.step + "\", want \"first\"");
       }
-      if (e.why != "one") {
+      if e.why != "one" {
         return test.fail("reported why=\"" + e.why + "\"");
       }
-      if (e.ran.len() != 2) {
+      if e.ran.len() != 2 {
         return test.fail("ran " + show(e.ran) + ", want just the adder and the first");
       }
     }
@@ -234,19 +234,19 @@ function test_the_first_failure_wins(): test.TestOutcome {
 function test_success_runs_every_stage_in_order(): test.TestOutcome {
   let ps = pipelines();
   let i = 0;
-  while (i < ps.len()) {
-    match (run_pipeline(ps[i], fresh())) {
+  while i < ps.len() {
+    match run_pipeline(ps[i], fresh()) {
       Err(e) => {},
       Ok(c) => {
         let want: string[] = [];
         let k = 0;
-        while (k < ps[i].len()) {
-          if (ps[i][k].name != "n") {
+        while k < ps[i].len() {
+          if ps[i][k].name != "n" {
             want = want.append(ps[i][k].name);
           }
           k += 1;
         }
-        if (!strings_equal(c.ran, want)) {
+        if !strings_equal(c.ran, want) {
           return test.fail("pipeline " + i.to_string() + " ran " + show(c.ran)
             + ", want " + show(want));
         }
@@ -259,18 +259,18 @@ function test_success_runs_every_stage_in_order(): test.TestOutcome {
 
 function test_the_fault_propagates_unchanged(): test.TestOutcome {
   let ss: Stage[] = [adder("a", 1), doubler("b"), failer("boom", "a distinctive reason")];
-  match (run_pipeline(ss, fresh())) {
+  match run_pipeline(ss, fresh()) {
     Ok(c) => {
       return test.fail("the pipeline succeeded");
     },
     Err(e) => {
-      if (e.step != "boom") {
+      if e.step != "boom" {
         return test.fail("step is \"" + e.step + "\"");
       }
-      if (e.why != "a distinctive reason") {
+      if e.why != "a distinctive reason" {
         return test.fail("why is \"" + e.why + "\"");
       }
-      if (!strings_equal(e.ran, ["a", "b", "boom"])) {
+      if !strings_equal(e.ran, ["a", "b", "boom"]) {
         return test.fail("ran " + show(e.ran));
       }
     }
@@ -281,16 +281,16 @@ function test_the_fault_propagates_unchanged(): test.TestOutcome {
 function test_composition_is_associative(): test.TestOutcome {
   let ps = pipelines();
   let a = 0;
-  while (a < ps.len()) {
+  while a < ps.len() {
     let b = 0;
-    while (b < ps.len()) {
+    while b < ps.len() {
       let c = 0;
-      while (c < ps.len()) {
+      while c < ps.len() {
         let left = concat_stages(concat_stages(ps[a], ps[b]), ps[c]);
         let right = concat_stages(ps[a], concat_stages(ps[b], ps[c]));
         let lr = describe(run_pipeline(left, fresh()));
         let rr = describe(run_pipeline(right, fresh()));
-        if (lr != rr) {
+        if lr != rr {
           return test.fail("(" + a.to_string() + "," + b.to_string() + ","
             + c.to_string() + ") is not associative:\n  " + lr + "\n  " + rr);
         }
@@ -306,24 +306,24 @@ function test_composition_is_associative(): test.TestOutcome {
 function test_a_nop_stage_is_an_identity(): test.TestOutcome {
   let ps = pipelines();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let base = describe(run_pipeline(ps[i], fresh()));
     let at = 0;
-    while (at <= ps[i].len()) {
+    while at <= ps[i].len() {
       let with_nop: Stage[] = [];
       let k = 0;
-      while (k < ps[i].len()) {
-        if (k == at) {
+      while k < ps[i].len() {
+        if k == at {
           with_nop = with_nop.append(nop("n"));
         }
         with_nop = with_nop.append(ps[i][k]);
         k += 1;
       }
-      if (at == ps[i].len()) {
+      if at == ps[i].len() {
         with_nop = with_nop.append(nop("n"));
       }
       let got = describe(run_pipeline(with_nop, fresh()));
-      if (got != base) {
+      if got != base {
         return test.fail("pipeline " + i.to_string() + " changed when a nop was "
           + "inserted at " + at.to_string() + ":\n  " + base + "\n  " + got);
       }
@@ -336,15 +336,15 @@ function test_a_nop_stage_is_an_identity(): test.TestOutcome {
 
 function test_the_empty_pipeline_is_the_input(): test.TestOutcome {
   let empty: Stage[] = [];
-  match (run_pipeline(empty, fresh())) {
+  match run_pipeline(empty, fresh()) {
     Err(e) => {
       return test.fail("the empty pipeline failed: " + e.step);
     },
     Ok(c) => {
-      if (c.value != 1) {
+      if c.value != 1 {
         return test.fail("value became " + c.value.to_string());
       }
-      if (c.ran.len() != 0) {
+      if c.ran.len() != 0 {
         return test.fail("something ran: " + show(c.ran));
       }
     }
@@ -354,23 +354,23 @@ function test_the_empty_pipeline_is_the_input(): test.TestOutcome {
 
 function test_a_guard_trips_on_the_value_it_sees(): test.TestOutcome {
   let trips: Stage[] = [adder("a", 10), guard("g", 5)];
-  match (run_pipeline(trips, fresh())) {
+  match run_pipeline(trips, fresh()) {
     Ok(c) => {
       return test.fail("the guard let 11 through a limit of 5");
     },
     Err(e) => {
-      if (e.step != "g") {
+      if e.step != "g" {
         return test.fail("blamed \"" + e.step + "\"");
       }
     }
   }
   let passes: Stage[] = [adder("a", 1), guard("g", 100)];
-  match (run_pipeline(passes, fresh())) {
+  match run_pipeline(passes, fresh()) {
     Err(e) => {
       return test.fail("the guard rejected 2 against a limit of 100");
     },
     Ok(c) => {
-      if (c.value != 2) {
+      if c.value != 2 {
         return test.fail("value is " + c.value.to_string());
       }
     }
@@ -383,7 +383,7 @@ function main(): i32 {
 
   let ps = pipelines();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     eprint("  " + show(names_of(ps[i])) + "  ->  " + describe(run_pipeline(ps[i], fresh())));
     i += 1;
   }

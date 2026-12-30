@@ -10,8 +10,8 @@ function build(n: i32): string[] {
 
 function find(names: string[], needle: string): i32 {
   let i = 0;
-  while (i < names.len()) {
-    if (names[i] == needle) {
+  while i < names.len() {
+    if names[i] == needle {
       return i;
     }
     i += 1;

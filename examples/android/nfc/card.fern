@@ -74,11 +74,11 @@ function owned(s: string): u8[] {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for k in 0..a.len() {
-    if (a[k] != b[k]) {
+    if a[k] != b[k] {
       return false;
     }
   }
@@ -93,7 +93,7 @@ function fits(command: apdu.Command, size: i32): bool {
 // The answer with `data`, or the status that tells the size of `data` when
 // the reader expects fewer bytes.
 function reply(command: apdu.Command, data: [u8]): u8[] {
-  if (!fits(command, data.len())) {
+  if !fits(command, data.len()) {
     return apdu.status(apdu.wrong_expected(data.len()));
   }
   return apdu.answer(data);
@@ -104,10 +104,10 @@ function points_bytes(points: i32): u8[] {
 }
 
 function (c: Card) select(command: apdu.Command): (Card, u8[]) {
-  if (command.p1 != 0x04 || command.p2 != 0x00) {
+  if command.p1 != 0x04 || command.p2 != 0x00 {
     return (c, apdu.status(apdu.WRONG_PARAMETERS));
   }
-  if (!same(command.data, AID)) {
+  if !same(command.data, AID) {
     return (c.deactivated(), apdu.status(apdu.NOT_FOUND));
   }
   let fci = tlv.constructed(TAG_FCI, [
@@ -118,36 +118,36 @@ function (c: Card) select(command: apdu.Command): (Card, u8[]) {
 }
 
 function (c: Card) get_data(command: apdu.Command): u8[] {
-  if (command.data.len() > 0) {
+  if command.data.len() > 0 {
     return apdu.status(apdu.WRONG_LENGTH);
   }
   let tag = command.p1 as i32 << 8 | command.p2 as i32;
-  if (tag == TAG_NUMBER) {
+  if tag == TAG_NUMBER {
     return reply(command, c.number);
   }
-  if (tag == TAG_POINTS) {
+  if tag == TAG_POINTS {
     return reply(command, points_bytes(c.points));
   }
   return apdu.status(apdu.DATA_NOT_FOUND);
 }
 
 function (c: Card) add_points(command: apdu.Command): (Card, u8[]) {
-  if (command.p1 != 0 || command.p2 != 0) {
+  if command.p1 != 0 || command.p2 != 0 {
     return (c, apdu.status(apdu.WRONG_PARAMETERS));
   }
-  if (command.data.len() != 2) {
+  if command.data.len() != 2 {
     return (c, apdu.status(apdu.WRONG_LENGTH));
   }
   let amount = command.data[0] as i32 << 8 | command.data[1] as i32;
-  if (amount == 0) {
+  if amount == 0 {
     return (c, apdu.status(apdu.WRONG_DATA));
   }
-  if (amount > MAX_POINTS - c.points) {
+  if amount > MAX_POINTS - c.points {
     return (c, apdu.status(apdu.CONDITIONS_NOT_SATISFIED));
   }
   let balance = points_bytes(c.points + amount);
   // A reader that expects too few bytes gets no points.
-  if (!fits(command, balance.len())) {
+  if !fits(command, balance.len()) {
     return (c, reply(command, balance));
   }
   return (Card { ...c, points: c.points + amount }, apdu.answer(balance));
@@ -155,28 +155,28 @@ function (c: Card) add_points(command: apdu.Command): (Card, u8[]) {
 
 // The card after one command of the reader, and the bytes of its answer.
 pub function (c: Card) step(bytes: [u8]): (Card, u8[]) {
-  let command = match (apdu.parse(bytes)) {
+  let command = match apdu.parse(bytes) {
     Ok(command) => command,
     Err(_) => {
       return (c, apdu.status(apdu.WRONG_LENGTH));
     },
   };
-  if (command.cla == 0x00 && command.ins == apdu.INS_SELECT) {
+  if command.cla == 0x00 && command.ins == apdu.INS_SELECT {
     return c.select(command);
   }
-  if (!c.selected) {
+  if !c.selected {
     return (c, apdu.status(apdu.CONDITIONS_NOT_SATISFIED));
   }
-  if (command.cla == 0x00) {
+  if command.cla == 0x00 {
     return (c, apdu.status(apdu.INSTRUCTION_NOT_SUPPORTED));
   }
-  if (command.cla != CLASS) {
+  if command.cla != CLASS {
     return (c, apdu.status(apdu.CLASS_NOT_SUPPORTED));
   }
-  if (command.ins == INS_GET_DATA) {
+  if command.ins == INS_GET_DATA {
     return (c, c.get_data(command));
   }
-  if (command.ins == INS_ADD_POINTS) {
+  if command.ins == INS_ADD_POINTS {
     return c.add_points(command);
   }
   return (c, apdu.status(apdu.INSTRUCTION_NOT_SUPPORTED));
@@ -199,7 +199,7 @@ pub enum Failure {
 }
 
 pub function (f: Failure) to_string(): string {
-  return match (f) {
+  return match f {
     Absent => "the card does not have the application",
     Lost => "the card went away",
     Status(status) => "the card gave: " + apdu.status_text(status),
@@ -225,7 +225,7 @@ pub struct CardReader { stage: Stage, add: i32, found: Reading }
 
 // No command of the reader has data or an expected size out of range.
 function bytes_of(command: apdu.Command): u8[] {
-  return match (command.encode()) {
+  return match command.encode() {
     Ok(bytes) => bytes,
     Err(_) => [],
   };
@@ -238,7 +238,7 @@ function get_data(tag: i32): u8[] {
 // A reader, and the first command that it sends. It adds 65535 points at
 // most.
 pub function reader(add: i32): (CardReader, u8[]) {
-  let amount = if (add < 0) { 0 } else if (add > 65535) { 65535 } else { add };
+  let amount = if add < 0 { 0 } else if add > 65535 { 65535 } else { add };
   let r = CardReader { stage: Selection, add: amount, found: Reading { label: "", number: [], points: 0 } };
   return (r, bytes_of(apdu.select(AID)));
 }
@@ -249,7 +249,7 @@ function (r: CardReader) failed(f: Failure): (CardReader, Option[u8[]]) {
 
 // The reader after the card went away.
 pub function (r: CardReader) lost(): CardReader {
-  if (r.stage == Done) {
+  if r.stage == Done {
     return r;
   }
   return CardReader { ...r, stage: Failed(Lost) };
@@ -258,7 +258,7 @@ pub function (r: CardReader) lost(): CardReader {
 // The label in the answer to a selection, when the answer has the name of
 // the application.
 function label_of(data: [u8]): Option[string] {
-  let nodes = match (tlv.parse(data)) {
+  let nodes = match tlv.parse(data) {
     Ok(nodes) => nodes,
     Err(_) => {
       return None;
@@ -267,24 +267,24 @@ function label_of(data: [u8]): Option[string] {
   let Some(name) = tlv.at_path(nodes, [TAG_FCI, TAG_NAME]) else {
     return None;
   };
-  if (!same(name.value, AID)) {
+  if !same(name.value, AID) {
     return None;
   }
   let Some(label) = tlv.at_path(nodes, [TAG_FCI, TAG_PROPRIETARY, TAG_LABEL]) else {
     return None;
   };
-  return match (utf8.from_bytes(label.value)) {
+  return match utf8.from_bytes(label.value) {
     Ok(text) => Some(text),
     Err(_) => None,
   };
 }
 
 function points_of(data: [u8]): Option[i32] {
-  if (data.len() != 4) {
+  if data.len() != 4 {
     return None;
   }
-  return match (binary.read_u32_be(data, 0)) {
-    Ok(points) => if (points > MAX_POINTS as u32) { None } else { Some(points as i32) },
+  return match binary.read_u32_be(data, 0) {
+    Ok(points) => if points > MAX_POINTS as u32 { None } else { Some(points as i32) },
     Err(_) => None,
   };
 }
@@ -292,14 +292,14 @@ function points_of(data: [u8]): Option[i32] {
 // The reader after the data of an answer of no error, and the next
 // command.
 function (r: CardReader) accepted(data: [u8]): (CardReader, Option[u8[]]) {
-  if (r.stage == Selection) {
+  if r.stage == Selection {
     let Some(label) = label_of(data) else {
       return r.failed(Format);
     };
     return (CardReader { ...r, stage: Number, found: Reading { ...r.found, label: label } }, Some(get_data(TAG_NUMBER)));
   }
-  if (r.stage == Number) {
-    if (data.len() == 0) {
+  if r.stage == Number {
+    if data.len() == 0 {
       return r.failed(Format);
     }
     let number: u8[] = [];
@@ -309,7 +309,7 @@ function (r: CardReader) accepted(data: [u8]): (CardReader, Option[u8[]]) {
     return r.failed(Format);
   };
   let read = CardReader { ...r, found: Reading { ...r.found, points: points } };
-  if (r.stage == Points && r.add > 0) {
+  if r.stage == Points && r.add > 0 {
     let amount: u8[] = [(r.add >> 8) as u8, r.add as u8];
     let add = apdu.Command { cla: CLASS, ins: INS_ADD_POINTS, p1: 0x00, p2: 0x00, data: amount, expects: Some(256) };
     return (CardReader { ...read, stage: Added }, Some(bytes_of(add)));
@@ -320,21 +320,21 @@ function (r: CardReader) accepted(data: [u8]): (CardReader, Option[u8[]]) {
 // The reader after one answer of the card, and the next command. The
 // reader has no next command when its stage is `Done` or `Failed`.
 pub function (r: CardReader) step(bytes: [u8]): (CardReader, Option[u8[]]) {
-  if (r.stage == Done) {
+  if r.stage == Done {
     return (r, None);
   }
   if let Failed(_) = r.stage {
     return (r, None);
   }
-  let answer = match (apdu.parse_response(bytes)) {
+  let answer = match apdu.parse_response(bytes) {
     Ok(answer) => answer,
     Err(_) => {
       return r.failed(Format);
     },
   };
-  if (answer.status == apdu.OK) {
+  if answer.status == apdu.OK {
     return r.accepted(answer.data);
   }
   let absent = r.stage == Selection && answer.status == apdu.NOT_FOUND;
-  return r.failed(if (absent) { Absent } else { Status(answer.status) });
+  return r.failed(if absent { Absent } else { Status(answer.status) });
 }

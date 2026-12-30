@@ -4,7 +4,7 @@ import "std/worker";
 
 function main(): i32 {
   let ready = true;
-  let n = if (ready) {
+  let n = if ready {
     let w = worker.spawn((): i32 => 5);
     1
   } else {

@@ -11,7 +11,7 @@ import "./state";
 function display_lags(g: block.Block, dots: i32): () {
   let lag = block.get(g, state.LAG) + dots;
   block.set(g, state.LAG, lag);
-  if (lag >= block.get(g, state.UNTIL)) {
+  if lag >= block.get(g, state.UNTIL) {
     ppu.sync(g);
   }
 }
@@ -20,9 +20,9 @@ function display_lags(g: block.Block, dots: i32): () {
 // pictures a second.
 function dots_now(g: block.Block): i32 {
   let dots = 3;
-  if (block.get(g, state.SLOW) != 0) {
+  if block.get(g, state.SLOW) != 0 {
     let part = block.get(g, state.PART) + 1;
-    if (part == 5) {
+    if part == 5 {
       part = 0;
       dots = 4;
     }
@@ -36,16 +36,16 @@ function dots_now(g: block.Block): i32 {
 pub function tick(g: block.Block): () {
   display_lags(g, 1);
   let seen = 0;
-  if (block.get(g, state.NMI) != 0) {
+  if block.get(g, state.NMI) != 0 {
     seen = 2;
-  } else if (block.get(g, state.IRQ) != 0 && (block.get(g, state.P) & 4) == 0) {
+  } else if block.get(g, state.IRQ) != 0 && (block.get(g, state.P) & 4) == 0 {
     seen = 1;
   }
   block.set(g, state.SEEN, seen);
   block.set(g, state.CYCLES, block.get(g, state.CYCLES) + 1);
   display_lags(g, dots_now(g) - 1);
   apu.tick(g);
-  if (block.get(g, state.COUNTS) != 0) {
+  if block.get(g, state.COUNTS) != 0 {
     cart.count(g);
   }
 }
@@ -53,7 +53,7 @@ pub function tick(g: block.Block): () {
 // The byte for the sound of the samples stops the processor for 4 cycles.
 function sample_fetched(g: block.Block): () {
   let at = apu.wanted(g);
-  if (at < 0) {
+  if at < 0 {
     return;
   }
   for k in 0..4 {
@@ -65,7 +65,7 @@ function sample_fetched(g: block.Block): () {
 // The next bit of the buttons of the pad whose bits start at the bit `at`.
 // After the 8 buttons, each bit is 1.
 function pad(g: block.Block, at: i32): i32 {
-  if (block.get(g, state.STROBE) != 0) {
+  if block.get(g, state.STROBE) != 0 {
     return block.get(g, state.KEYS) >> at & 1;
   }
   let bits = block.get(g, state.SHIFT);
@@ -75,17 +75,17 @@ function pad(g: block.Block, at: i32): i32 {
 }
 
 function port(g: block.Block, a: i32): i32 {
-  if (a == 0x4015) {
+  if a == 0x4015 {
     return apu.status(g);
   }
   let open = block.get(g, state.BUS);
-  if (a == 0x4016) {
+  if a == 0x4016 {
     return open & 0xE0 | pad(g, 0);
   }
-  if (a == 0x4017) {
+  if a == 0x4017 {
     return open & 0xE0 | pad(g, 8);
   }
-  return if (a < 0x4020) { open } else { cart.read(g, a) };
+  return if a < 0x4020 { open } else { cart.read(g, a) };
 }
 
 // The byte `v` of the program at `a` after the codes.
@@ -93,7 +93,7 @@ function coded(g: block.Block, a: i32, v: i32): i32 {
   for k in 0..block.get(g, state.CODES / 4) {
     let w = state.CODES / 4 + 1 + k * 3;
     let was = block.get(g, w + 2);
-    if (block.get(g, w) == a && (was < 0 || was == v)) {
+    if block.get(g, w) == a && (was < 0 || was == v) {
       return block.get(g, w + 1);
     }
   }
@@ -101,19 +101,19 @@ function coded(g: block.Block, a: i32, v: i32): i32 {
 }
 
 pub function read(g: block.Block, a: i32): i32 {
-  if (apu.wanted(g) >= 0) {
+  if apu.wanted(g) >= 0 {
     sample_fetched(g);
   }
   tick(g);
   let v = 0;
-  if (a < 0x2000) {
+  if a < 0x2000 {
     v = block.byte(g, state.RAM + (a & 0x7FF));
-  } else if (a >= 0x8000) {
+  } else if a >= 0x8000 {
     v = block.byte(g, block.get(g, state.PRG + (a >> 13 & 3)) + (a & 0x1FFF));
-    if (block.get(g, state.CODES / 4) != 0) {
+    if block.get(g, state.CODES / 4) != 0 {
       v = coded(g, a, v);
     }
-  } else if (a < 0x4000) {
+  } else if a < 0x4000 {
     v = ppu.read(g, a & 7);
   } else {
     v = port(g, a);
@@ -126,7 +126,7 @@ pub function read(g: block.Block, a: i32): i32 {
 // waits, and starts the copy on an even cycle.
 function copied(g: block.Block, page: i32): () {
   tick(g);
-  if ((block.get(g, state.CYCLES) & 1) != 0) {
+  if (block.get(g, state.CYCLES) & 1) != 0 {
     tick(g);
   }
   for k in 0..256 {
@@ -137,16 +137,16 @@ function copied(g: block.Block, page: i32): () {
 }
 
 function port_write(g: block.Block, a: i32, v: i32): () {
-  if (a == 0x4014) {
+  if a == 0x4014 {
     copied(g, v);
-  } else if (a == 0x4016) {
-    if ((v & 1) != 0 || block.get(g, state.STROBE) != 0) {
+  } else if a == 0x4016 {
+    if (v & 1) != 0 || block.get(g, state.STROBE) != 0 {
       block.set(g, state.SHIFT, block.get(g, state.KEYS));
     }
     block.set(g, state.STROBE, v & 1);
-  } else if (a < 0x4018) {
+  } else if a < 0x4018 {
     apu.write(g, a & 0x1F, v);
-  } else if (a >= 0x4020) {
+  } else if a >= 0x4020 {
     ppu.sync(g);
     apu.cart_write(g, a, v);
     cart.write(g, a, v);
@@ -156,14 +156,14 @@ function port_write(g: block.Block, a: i32, v: i32): () {
 pub function write(g: block.Block, a: i32, v: i32): () {
   tick(g);
   block.set(g, state.BUS, v);
-  if (a < 0x2000) {
+  if a < 0x2000 {
     block.set_byte(g, state.RAM + (a & 0x7FF), v);
-  } else if (a < 0x4000) {
+  } else if a < 0x4000 {
     ppu.write(g, a & 7, v);
-  } else if (a < 0x6000) {
+  } else if a < 0x6000 {
     port_write(g, a, v);
   } else {
-    if (a >= 0x8000) {
+    if a >= 0x8000 {
       ppu.sync(g);
     }
     apu.cart_write(g, a, v);

@@ -23,14 +23,14 @@ function main(): i32 {
 import "std/string";
 
 pub function (s: string) is_email_like(): bool {
-  match (s.split_once("@")) {
+  match s.split_once("@") {
     Some(p) => {
       let lo = p.0;
       let dom = p.1;
-      if (lo.len() == 0) {
+      if lo.len() == 0 {
         return false;
       }
-      if (dom.len() == 0) {
+      if dom.len() == 0 {
         return false;
       }
       return dom.contains(".");

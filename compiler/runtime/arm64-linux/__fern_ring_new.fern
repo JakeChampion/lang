@@ -1,17 +1,17 @@
 function __fern_ring_new(entries: i32): i64 {
-  if (entries <= 0 || entries > 32768) {
+  if entries <= 0 || entries > 32768 {
     return -22;
   }
   let p = __raw_scratch(128);
   let z = 0;
-  while (z < 16) {
+  while z < 16 {
     __store_i64(p + z as usize * 8, 0);
     z += 1;
   }
   __store_i32(p + 4, entries * 16);
   __store_i32(p + 8, 12296);
   let rfd = __syscall3(425, entries as i64, p as i64, 0);
-  if (rfd < 0 as i64) {
+  if rfd < 0 as i64 {
     return rfd;
   }
   let sqn = __load_i32(p) as i64;
@@ -28,18 +28,18 @@ function __fern_ring_new(entries: i32): i64 {
   let cq_len = cq_cqes as i64 + cqn * (16 as i64);
   let sqe_len = sqn * (64 as i64);
   let sq = __syscall6(222, 0, sq_len, 3, 32769, rfd, 0);
-  if (sq < 0 as i64) {
+  if sq < 0 as i64 {
     __syscall3(57, rfd, 0, 0);
     return sq;
   }
   let cq = __syscall6(222, 0, cq_len, 3, 32769, rfd, 134217728);
-  if (cq < 0 as i64) {
+  if cq < 0 as i64 {
     __syscall3(215, sq, sq_len, 0);
     __syscall3(57, rfd, 0, 0);
     return cq;
   }
   let sqes = __syscall6(222, 0, sqe_len, 3, 32769, rfd, 268435456);
-  if (sqes < 0 as i64) {
+  if sqes < 0 as i64 {
     __syscall3(215, cq, cq_len, 0);
     __syscall3(215, sq, sq_len, 0);
     __syscall3(57, rfd, 0, 0);
@@ -47,18 +47,18 @@ function __fern_ring_new(entries: i32): i64 {
   }
   let lim = __raw_scratch(16);
   let nfds = 65536 as i64;
-  if (__syscall4(261, 0, 7, 0, lim as i64) == 0 as i64) {
+  if __syscall4(261, 0, 7, 0, lim as i64) == 0 as i64 {
     nfds = __load_i64(lim + 8);
   }
-  if (nfds < 1024 as i64) {
+  if nfds < 1024 as i64 {
     nfds = 1048576 as i64;
   }
-  if (nfds > 1048576 as i64) {
+  if nfds > 1048576 as i64 {
     nfds = 1048576 as i64;
   }
   let size: i64 = (4096 as i64 + cqn * (8 as i64) + nfds * (20 as i64) + 8192 as i64 + 4095 as i64) / (4096 as i64) * (4096 as i64);
   let blk = __syscall6(222, 0, size, 3, 34, (-1) as i64, 0);
-  if (blk < 0 as i64) {
+  if blk < 0 as i64 {
     __syscall3(215, sqes, sqe_len, 0);
     __syscall3(215, cq, cq_len, 0);
     __syscall3(215, sq, sq_len, 0);
@@ -86,19 +86,19 @@ function __fern_ring_new(entries: i32): i64 {
   __store_i64(b + 104, size);
   __store_i32(b + 112, cqn as i32);
   let pb = __syscall6(222, 0, 1056768, 3, 34, (-1) as i64, 0);
-  if (pb >= 0 as i64) {
+  if pb >= 0 as i64 {
     let reg = __raw_scratch(40);
     let zr = 0;
-    while (zr < 5) {
+    while zr < 5 {
       __store_i64(reg + zr as usize * 8, 0);
       zr += 1;
     }
     __store_i64(reg, pb);
     __store_i32(reg + 8, 256);
-    if (__syscall4(427, rfd, 22, reg as i64, 1) == 0 as i64) {
+    if __syscall4(427, rfd, 22, reg as i64, 1) == 0 as i64 {
       __store_i64(b + 160, pb);
       let g = 0;
-      while (g < 256) {
+      while g < 256 {
         __fern_ring_give(b, g);
         g += 1;
       }

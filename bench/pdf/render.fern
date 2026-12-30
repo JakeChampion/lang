@@ -16,7 +16,7 @@ import "std/result";
 function count_of(digits: string): i32 {
   let n = 0;
   for b in digits.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -51,7 +51,7 @@ function run(own bytes: u8[], scale: f64): Option[Run] {
       continue;
     };
     let from = clock.monotonic_nanos();
-    match (render.page_with(d, p, scale, known)) {
+    match render.page_with(d, p, scale, known) {
       Ok((picture, fonts)) => {
         let took = clock.monotonic_nanos() - from;
         known = fonts;
@@ -76,7 +76,7 @@ function line_of(path: string, runs: i32, scale: f64): string {
     let Some(got) = run(bytes, scale) else {
       return "bad";
     };
-    if (n == 0 || got.nanos < least.nanos) {
+    if n == 0 || got.nanos < least.nanos {
       least = got;
     }
   }
@@ -85,7 +85,7 @@ function line_of(path: string, runs: i32, scale: f64): string {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 4) {
+  if argv.len() < 4 {
     print("usage: render RUNS PERCENT FILE...");
     return 2;
   }

@@ -70,7 +70,7 @@ pub struct Configured { o: Options, error: string, fatal: string }
 function last_entry(c: config.Config, name: string): config.Entry[] {
   let found: config.Entry[] = [];
   for e in c.entries {
-    if (e.name == name) {
+    if e.name == name {
       found = [e];
     }
   }
@@ -86,10 +86,10 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
   let missing = (e: config.Entry): Configured => Configured { o: base, error: "error: " + config.missing_value(e), fatal: c.bad(e) };
   for name in ["merge.verbosity", "diff.renamelimit", "merge.renamelimit"] {
     for e in last_entry(c, name) {
-      let value = if (e.bare) { "" } else { e.value };
-      match (config.integer(value)) {
+      let value = if e.bare { "" } else { e.value };
+      match config.integer(value) {
         Ok(n) => {
-          o = if (name == "merge.verbosity") { Options { ...o, verbosity: n as i32 } } else { Options { ...o, rename_limit: if (n <= 0) { 7000 } else { n } } };
+          o = if name == "merge.verbosity" { Options { ...o, verbosity: n as i32 } } else { Options { ...o, rename_limit: if n <= 0 { 7000 } else { n } } };
         },
         Err(why) => {
           return stop("bad numeric config value '" + value + "' for '" + name + "' in file " + c.file + ": " + why);
@@ -108,48 +108,48 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
   o = Options { ...o, eol_crlf: o.autocrlf_crlf || !input && o.eol_crlf };
   for e in last_entry(c, "merge.renormalize") {
     let b = e.maybe_bool();
-    if (b < 0) {
+    if b < 0 {
       return stop("bad boolean config value '" + e.value + "' for 'merge.renormalize'");
     }
     o = Options { ...o, renormalize: b == 1 };
   }
   for name in ["diff.renames", "merge.renames"] {
     for e in last_entry(c, name) {
-      if (e.bare) {
+      if e.bare {
         return missing(e);
       }
       let low = e.value.to_ascii_lower();
-      let b = if (low == "copies" || low == "copy") { 1 } else { e.maybe_bool() };
-      if (b < 0) {
+      let b = if low == "copies" || low == "copy" { 1 } else { e.maybe_bool() };
+      if b < 0 {
         return stop("bad boolean config value '" + e.value + "' for '" + name + "'");
       }
       o = Options { ...o, renames: b == 1 };
     }
   }
   for e in last_entry(c, "merge.directoryrenames") {
-    if (e.bare) {
+    if e.bare {
       return missing(e);
     }
     let b = e.maybe_bool();
-    if (b >= 0) {
+    if b >= 0 {
       o = Options { ...o, dir_renames: b == 1, dir_moves: b == 1 };
-    } else if (e.value.to_ascii_lower() == "conflict") {
+    } else if e.value.to_ascii_lower() == "conflict" {
       o = Options { ...o, dir_renames: true, dir_moves: false };
     }
   }
   for e in last_entry(c, "diff.algorithm") {
-    if (e.bare) {
+    if e.bare {
       return missing(e);
     }
     let low = e.value.to_ascii_lower();
     let a = o.algo;
-    if (low == "myers" || low == "default") {
+    if low == "myers" || low == "default" {
       a = linediff.Options { ...a, algorithm: linediff.MYERS };
-    } else if (low == "minimal") {
+    } else if low == "minimal" {
       a = linediff.Options { ...a, algorithm: linediff.MYERS, minimal: true };
-    } else if (low == "patience") {
+    } else if low == "patience" {
       a = linediff.Options { ...a, algorithm: linediff.PATIENCE };
-    } else if (low == "histogram") {
+    } else if low == "histogram" {
       a = linediff.Options { ...a, algorithm: linediff.HISTOGRAM };
     } else {
       return stop("unknown value for config 'diff.algorithm': " + e.value);
@@ -157,21 +157,21 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
     o = Options { ...o, algo: a };
   }
   for e in c.entries {
-    if (e.name == "merge.conflictstyle") {
-      if (e.bare) {
+    if e.name == "merge.conflictstyle" {
+      if e.bare {
         return missing(e);
       }
-      if (e.value == "merge") {
+      if e.value == "merge" {
         o = Options { ...o, style: linediff.STYLE_MERGE };
-      } else if (e.value == "diff3") {
+      } else if e.value == "diff3" {
         o = Options { ...o, style: linediff.STYLE_DIFF3 };
-      } else if (e.value == "zdiff3") {
+      } else if e.value == "zdiff3" {
         o = Options { ...o, style: linediff.STYLE_ZDIFF3 };
       } else {
         return Configured { o: base, error: "error: unknown style '" + e.value + "' given for 'merge.conflictstyle'", fatal: c.bad(e) };
       }
     }
-    if (e.name == "merge.default" && !e.bare) {
+    if e.name == "merge.default" && !e.bare {
       o = Options { ...o, default_driver: e.value };
     }
     // The name of a driver is the part between `merge.` and the last dot.
@@ -179,28 +179,28 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
     let is_driver = e.name.starts_with("merge.") && last > 6;
     let needs_value = e.name == "merge.default" || is_driver && (e.name.ends_with(".name") || e.name.ends_with(".driver") || e.name.ends_with(".recursive"));
     // Git reads the driver settings only when a blob merge selects a driver.
-    if (e.bare && needs_value && o.driver_error.is_none()) {
+    if e.bare && needs_value && o.driver_error.is_none() {
       o = Options { ...o, driver_error: Some(("error: " + config.missing_value(e), c.bad(e))) };
     }
-    if (e.name.starts_with("filter.") && last >= 7) {
+    if e.name.starts_with("filter.") && last >= 7 {
       o = filter_setting(c, o, e, objects.part(e.name, 7, last), objects.part(e.name, last + 1, e.name.len()));
     }
-    if (is_driver) {
+    if is_driver {
       let name = objects.part(e.name, 6, last);
       let key = objects.part(e.name, last + 1, e.name.len());
       let d = o.drivers.get_or(name, Driver { command: None, recursive: "" });
-      if (key == "driver" && !e.bare) {
+      if key == "driver" && !e.bare {
         d = Driver { ...d, command: Some(e.value) };
-      } else if (key == "recursive" && !e.bare) {
+      } else if key == "recursive" && !e.bare {
         d = Driver { ...d, recursive: e.value };
       }
       o = Options { ...o, drivers: o.drivers.insert(name, d) };
     }
   }
-  if (verbosity.len() > 0) {
+  if verbosity.len() > 0 {
     let n = 0;
     let i = 0;
-    while (i < verbosity.len() && verbosity[i] >= b'0' && verbosity[i] <= b'9' && n < 100) {
+    while i < verbosity.len() && verbosity[i] >= b'0' && verbosity[i] <= b'9' && n < 100 {
       n = n * 10 + (verbosity[i] - b'0') as i32;
       i += 1;
     }
@@ -210,10 +210,10 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
 }
 
 function invalid_filter_setting(c: config.Config, e: config.Entry, key: string): Option[(string, string)] {
-  if (e.bare && (key == "smudge" || key == "clean" || key == "process")) {
+  if e.bare && (key == "smudge" || key == "clean" || key == "process") {
     return Some(("error: " + config.missing_value(e), c.bad(e)));
   }
-  if (key == "required" && e.maybe_bool() < 0) {
+  if key == "required" && e.maybe_bool() < 0 {
     return Some(("", "bad boolean config value '" + e.value + "' for '" + e.name + "'"));
   }
   return None;
@@ -222,9 +222,9 @@ function invalid_filter_setting(c: config.Config, e: config.Entry, key: string):
 pub function conversion_filters(c: config.Config): Result[Map[string, Filter], (string, string)] {
   let o = defaults();
   for e in c.entries {
-    if (e.name.starts_with("filter.")) {
+    if e.name.starts_with("filter.") {
       let last = e.name.last_index_of(".").unwrap_or(-1);
-      if (last >= 7) {
+      if last >= 7 {
         o = filter_setting(c, o, e, objects.part(e.name, 7, last), objects.part(e.name, last + 1, e.name.len()));
         if let Some(problem) = o.filter_error {
           return Err(problem);
@@ -239,16 +239,16 @@ pub function conversion_filters(c: config.Config): Result[Map[string, Filter], (
 // (`read_convert_config` of git). Git reads these settings at the first
 // conversion, and it stops at the first bad one.
 function filter_setting(c: config.Config, o: Options, e: config.Entry, name: string, key: string): Options {
-  if (o.filter_error.is_some()) {
+  if o.filter_error.is_some() {
     return o;
   }
   if let Some(problem) = invalid_filter_setting(c, e, key) {
     return Options { ...o, filter_error: Some(problem) };
   }
   let f = o.filters.get_or(name, Filter { smudge: None, clean: None, process: None, required: false });
-  if (key == "smudge" || key == "clean" || key == "process") {
-    f = if (key == "smudge") { Filter { ...f, smudge: Some(e.value) } } else if (key == "clean") { Filter { ...f, clean: Some(e.value) } } else { Filter { ...f, process: Some(e.value) } };
-  } else if (key == "required") {
+  if key == "smudge" || key == "clean" || key == "process" {
+    f = if key == "smudge" { Filter { ...f, smudge: Some(e.value) } } else if key == "clean" { Filter { ...f, clean: Some(e.value) } } else { Filter { ...f, process: Some(e.value) } };
+  } else if key == "required" {
     f = Filter { ...f, required: e.maybe_bool() == 1 };
   }
   return Options { ...o, filters: o.filters.insert(name, f) };
@@ -282,48 +282,48 @@ function is_binary(data: u8[]): bool {
 // size of a conflict marker. In the merge of two merge bases (`inner`),
 // a binary file keeps the content of the base.
 pub function merge_text(o: Options, driver: string, marker: i32, inner: bool, base: u8[], ours: u8[], theirs: u8[], l: Labels): Text {
-  if (driver == "binary" || is_binary(base) || is_binary(ours) || is_binary(theirs)) {
-    if (inner) {
+  if driver == "binary" || is_binary(base) || is_binary(ours) || is_binary(theirs) {
+    if inner {
       return Text { status: CLEAN, bytes: base };
     }
     return Text { status: BINARY_CONFLICT, bytes: ours };
   }
   let out = buf_new(ours.len() + theirs.len() + 64);
-  let m = linediff.Merge { diff: o.algo, level: linediff.MERGE_ZEALOUS, style: o.style, favor: if (driver == "union") { linediff.FAVOR_UNION } else { linediff.FAVOR_NONE }, marker_size: marker, ours: l.ours, base: l.base, theirs: l.theirs };
+  let m = linediff.Merge { diff: o.algo, level: linediff.MERGE_ZEALOUS, style: o.style, favor: if driver == "union" { linediff.FAVOR_UNION } else { linediff.FAVOR_NONE }, marker_size: marker, ours: l.ours, base: l.base, theirs: l.theirs };
   let n = linediff.merge(out, linediff.lines_of(base), linediff.lines_of(ours), linediff.lines_of(theirs), m);
   let bytes = buf_take_bytes(out);
   buf_free(out);
-  return Text { status: if (n > 0) { CONFLICT } else { CLEAN }, bytes: bytes };
+  return Text { status: if n > 0 { CONFLICT } else { CLEAN }, bytes: bytes };
 }
 
 // The size of a conflict marker that the value of the attribute
 // `conflict-marker-size` gives. The second value is false for a value
 // that is not an integer (`strtol_i` of git).
 pub function marker_size(value: string): (i32, bool) {
-  if (value == attr.UNSPECIFIED) {
+  if value == attr.UNSPECIFIED {
     return (DEFAULT_MARKER_SIZE, true);
   }
   let i = 0;
-  while (i < value.len() && (value[i] == b' ' || value[i] >= 9 && value[i] <= 13)) {
+  while i < value.len() && (value[i] == b' ' || value[i] >= 9 && value[i] <= 13) {
     i += 1;
   }
   let negative = i < value.len() && value[i] == b'-';
-  if (i < value.len() && (value[i] == b'-' || value[i] == b'+')) {
+  if i < value.len() && (value[i] == b'-' || value[i] == b'+') {
     i += 1;
   }
   let digits = i;
   let n: i64 = 0;
-  while (i < value.len() && value[i] >= b'0' && value[i] <= b'9') {
+  while i < value.len() && value[i] >= b'0' && value[i] <= b'9' {
     n = n * 10 + (value[i] - b'0') as i64;
-    if (n > 2147483648) {
+    if n > 2147483648 {
       return (DEFAULT_MARKER_SIZE, false);
     }
     i += 1;
   }
-  if (value == attr.SET || value == attr.UNSET || i == digits || i < value.len() || n == 2147483648 && !negative) {
+  if value == attr.SET || value == attr.UNSET || i == digits || i < value.len() || n == 2147483648 && !negative {
     return (DEFAULT_MARKER_SIZE, false);
   }
-  return (if (negative || n == 0) { DEFAULT_MARKER_SIZE } else { n as i32 }, true);
+  return (if negative || n == 0 { DEFAULT_MARKER_SIZE } else { n as i32 }, true);
 }
 
 // ---- The state of a merge ----
@@ -389,7 +389,7 @@ const KIND_TREE: i32 = 4;
 // The kind of the entry of a mode (`S_IFMT` of the mode), or -1 for a
 // mode that git does not write.
 function kind_of(mode: string): i32 {
-  return match (mode) {
+  return match mode {
     "" => KIND_NONE,
     "100644" => KIND_FILE,
     "100755" => KIND_FILE,
@@ -408,12 +408,12 @@ function same(a: Version, b: Version): bool {
 // git): the messages of an inner merge are dropped unless the verbosity
 // is 5 or more.
 function message(st: State, path: string, text: string): State {
-  if (st.depth > 0 && st.o.verbosity < 5) {
+  if st.depth > 0 && st.o.verbosity < 5 {
     return st;
   }
-  let full = if (st.depth > 0) { "  From inner merge:" + " ".repeat(st.depth * 2) + text } else { text };
+  let full = if st.depth > 0 { "  From inner merge:" + " ".repeat(st.depth * 2) + text } else { text };
   let line = "remerge " + full.replace("\n", "\n ");
-  let paths = if (st.messages.contains(path)) { st.message_paths } else { st.message_paths.append(path) };
+  let paths = if st.messages.contains(path) { st.message_paths } else { st.message_paths.append(path) };
   return State { ...st, messages: st.messages.insert(path, st.messages.get_or(path, []).append(line)), message_paths: paths };
 }
 
@@ -427,7 +427,7 @@ struct Entry { name: string, versions: Version[], mask: i32, dirmask: i32 }
 function name_cmp(a: u8[], b: u8[]): i32 {
   let n = a.len().min(b.len());
   for i in 0..n {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return a[i] as i32 - b[i] as i32;
     }
   }
@@ -439,13 +439,13 @@ function name_cmp(a: u8[], b: u8[]): i32 {
 // (`check_entry_match` of git).
 function entry_match(a: u8[], b: u8[]): i32 {
   let c = name_cmp(a, b);
-  if (c == 0) {
+  if c == 0 {
     return 0;
   }
-  if (c > 0) {
+  if c > 0 {
     return 1;
   }
-  if (a.len() < b.len() && name_cmp(a, array.slice(b, 0, a.len())) == 0 && b[a.len()] < b'/') {
+  if a.len() < b.len() && name_cmp(a, array.slice(b, 0, a.len())) == 0 && b[a.len()] < b'/' {
     return 1;
   }
   return -1;
@@ -465,22 +465,22 @@ function walk3(s_in: store.Store, hashes: string[]): (store.Store, Entry[]) {
   let skipped: i32[][] = [[], [], []];
   let out: Entry[] = [];
   let none = no_version(s);
-  while (true) {
+  while true {
     let first: u8[] = [];
     let any = false;
     for i in 0..3 {
-      while (pos[i] < trees[i].count() && skipped[i].contains(pos[i])) {
+      while pos[i] < trees[i].count() && skipped[i].contains(pos[i]) {
         pos = pos.with(i, pos[i] + 1);
       }
-      if (pos[i] < trees[i].count()) {
+      if pos[i] < trees[i].count() {
         let name = trees[i].entry_name(pos[i]);
-        if (!any || name_cmp(name, first) < 0) {
+        if !any || name_cmp(name, first) < 0 {
           first = name;
           any = true;
         }
       }
     }
-    if (!any) {
+    if !any {
       break;
     }
     let versions: Version[] = [];
@@ -489,26 +489,26 @@ function walk3(s_in: store.Store, hashes: string[]): (store.Store, Entry[]) {
     for i in 0..3 {
       let found = -1;
       let k = pos[i];
-      while (k < trees[i].count()) {
+      while k < trees[i].count() {
         let m = entry_match(first, trees[i].entry_name(k));
-        if (m == 0) {
+        if m == 0 {
           found = k;
         }
-        if (m <= 0) {
+        if m <= 0 {
           break;
         }
         k += 1;
       }
-      if (found < 0) {
+      if found < 0 {
         versions = versions.append(none);
         continue;
       }
       versions = versions.append(Version { mode: trees[i].mode(found), hash: trees[i].hash_hex(found) });
       mask |= 1 << i;
-      if (trees[i].is_tree(found)) {
+      if trees[i].is_tree(found) {
         dirmask |= 1 << i;
       }
-      if (found == pos[i]) {
+      if found == pos[i] {
         pos = pos.with(i, pos[i] + 1);
       } else {
         skipped = skipped.with(i, skipped[i].append(found));
@@ -535,8 +535,8 @@ function with_path(st: State, path: string, info: Info): State {
 function add_pair(st: State, e: Entry, path: string, side: i32, is_add: bool, match_mask: i32): State {
   let zero = no_version(st.store).hash;
   let cache = st.cache[side];
-  if (is_add) {
-    if (cache.targets.contains(path)) {
+  if is_add {
+    if cache.targets.contains(path) {
       return st;
     }
     let v = e.versions[side];
@@ -544,14 +544,14 @@ function add_pair(st: State, e: Entry, path: string, side: i32, is_add: bool, ma
     return State { ...st, pairs: st.pairs.with(side, st.pairs[side].append(added)) };
   }
   let now = st;
-  if (match_mask == 0 && cache.irrelevant.contains(path)) {
+  if match_mask == 0 && cache.irrelevant.contains(path) {
     cache = Cache { ...cache, irrelevant: cache.irrelevant.remove(path) };
     now = State { ...now, cache: now.cache.with(side, cache) };
   }
-  if (match_mask == 0 || st.mask == 7) {
-    now = State { ...now, relevant: now.relevant.with(side, now.relevant[side].insert(path, if (match_mask == 0) { treediff.SOURCE_CONTENT } else { treediff.SOURCE_LOCATION })) };
+  if match_mask == 0 || st.mask == 7 {
+    now = State { ...now, relevant: now.relevant.with(side, now.relevant[side].insert(path, if match_mask == 0 { treediff.SOURCE_CONTENT } else { treediff.SOURCE_LOCATION })) };
   }
-  if (cache.pairs.contains(path) || cache.irrelevant.contains(path)) {
+  if cache.pairs.contains(path) || cache.irrelevant.contains(path) {
     return now;
   }
   let v = e.versions[0];
@@ -563,31 +563,31 @@ function add_pair(st: State, e: Entry, path: string, side: i32, is_add: bool, ma
 // of git): the removed directories, and the deleted and the added files.
 function collect_renames(st_in: State, e: Entry, dir: string, path: string, filemask: i32, dirmask: i32, match_mask: i32): State {
   let st = st_in;
-  if (st.mask != 7 && (dirmask == 3 || dirmask == 5)) {
+  if st.mask != 7 && (dirmask == 3 || dirmask == 5) {
     st = State { ...st, mask: dirmask & 6 };
   }
-  if (dirmask == 1 || dirmask == 3 || dirmask == 5) {
+  if dirmask == 1 || dirmask == 3 || dirmask == 5 {
     let sides = (7 - dirmask) / 2;
-    let relevance = if (st.mask == 7) { treediff.DIR_FOR_ANCESTOR } else { treediff.DIR_NOT_RELEVANT };
+    let relevance = if st.mask == 7 { treediff.DIR_FOR_ANCESTOR } else { treediff.DIR_NOT_RELEVANT };
     for side in 1..3 {
-      if ((sides & side) != 0) {
+      if (sides & side) != 0 {
         st = State { ...st, removed: st.removed.with(side, st.removed[side].insert(path, relevance)) };
       }
     }
   }
-  if (st.mask == 7 && (filemask == 2 || filemask == 4)) {
+  if st.mask == 7 && (filemask == 2 || filemask == 4) {
     let side = 3 - filemask / 2;
     st = State { ...st, removed: st.removed.with(side, st.removed[side].insert(dir, treediff.DIR_FOR_SELF)) };
   }
-  if (filemask == 0 || filemask == 7) {
+  if filemask == 0 || filemask == 7 {
     return st;
   }
   for side in 1..3 {
     let side_mask = 1 << side;
-    if ((filemask & 1) != 0 && (filemask & side_mask) == 0) {
+    if (filemask & 1) != 0 && (filemask & side_mask) == 0 {
       st = add_pair(st, e, path, side, false, match_mask & filemask);
     }
-    if ((filemask & 1) == 0 && (filemask & side_mask) != 0) {
+    if (filemask & 1) == 0 && (filemask & side_mask) != 0 {
       st = add_pair(st, e, path, side, true, match_mask & filemask);
     }
   }
@@ -599,7 +599,7 @@ function collect_renames(st_in: State, e: Entry, dir: string, path: string, file
 function trees_below(versions: Version[], dirmask: i32): string[] {
   let out: string[] = [];
   for i in 0..3 {
-    out = out.append(if ((dirmask & 1 << i) != 0) { versions[i].hash } else { "" });
+    out = out.append(if (dirmask & 1 << i) != 0 { versions[i].hash } else { "" });
   }
   return out;
 }
@@ -616,31 +616,31 @@ function collect(st_in: State, dir: string, e: Entry): State {
   let one_same = (e.mask & 3) == 3 && same(base, one);
   let two_same = (e.mask & 5) == 5 && same(base, two);
   let sides_same = (e.mask & 6) == 6 && same(one, two);
-  let match_mask = if (one_same) { if (two_same) { 7 } else { 3 } } else if (two_same) { 5 } else if (sides_same) { 6 } else { 0 };
-  let path = if (dir.len() == 0) { e.name } else { dir + "/" + e.name };
-  if (one_same && two_same) {
+  let match_mask = if one_same { if two_same { 7 } else { 3 } } else if two_same { 5 } else if sides_same { 6 } else { 0 };
+  let path = if dir.len() == 0 { e.name } else { dir + "/" + e.name };
+  if one_same && two_same {
     return with_path(st, path, resolved(dir, base));
   }
-  if (sides_same && filemask == 7) {
+  if sides_same && filemask == 7 {
     return with_path(st, path, resolved(dir, one));
   }
-  if (one_same && filemask == 7) {
+  if one_same && filemask == 7 {
     return with_path(st, path, resolved(dir, two));
   }
-  if (two_same && filemask == 7) {
+  if two_same && filemask == 7 {
     return with_path(st, path, resolved(dir, one));
   }
   st = collect_renames(st, e, dir, path, filemask, e.dirmask, match_mask);
   let info = Info { dir: dir, clean: false, is_null: e.dirmask != 0, result: no_version(st.store), stages: e.versions, names: [path, path, path], filemask: filemask, dirmask: e.dirmask, match_mask: match_mask, df_conflict: filemask != 0 && e.dirmask != 0, path_conflict: false };
-  if (e.dirmask == 0) {
+  if e.dirmask == 0 {
     return with_path(st, path, info);
   }
-  let side = if (one_same) { 2 } else if (two_same) { 1 } else { 0 };
-  if (filemask == 0 && (e.dirmask == 2 || e.dirmask == 4)) {
+  let side = if one_same { 2 } else if two_same { 1 } else { 0 };
+  if filemask == 0 && (e.dirmask == 2 || e.dirmask == 4) {
     info = Info { ...info, match_mask: 7 - e.dirmask };
     side = e.dirmask / 2;
   }
-  if (st.mask != 7 && side != 0 && st.deferred[side].okay && !st.deferred[side].targets.contains(path)) {
+  if st.mask != 7 && side != 0 && st.deferred[side].okay && !st.deferred[side].targets.contains(path) {
     let d = st.deferred[side];
     st = with_path(st, path, info);
     return State { ...st, deferred: st.deferred.with(side, Deferred { ...d, dirs: d.dirs.append(path), masks: d.masks.insert(path, st.mask) }), mask: before };
@@ -656,17 +656,17 @@ function collect(st_in: State, dir: string, e: Entry): State {
 function traverse(st_in: State, dir: string, trees: string[]): State {
   let (s, entries) = walk3(st_in.store, trees);
   let st = State { ...st_in, store: s };
-  if (st.mask == 2 || st.mask == 4) {
+  if st.mask == 2 || st.mask == 4 {
     for e in entries {
       let filemask = e.mask & (7 ^ e.dirmask);
-      if (filemask != 0 && filemask == st.mask) {
+      if filemask != 0 && filemask == st.mask {
         st = State { ...st, mask: 7 };
       }
     }
   }
   for e in entries {
     st = collect(st, dir, e);
-    if (st.fatal.len() > 0) {
+    if st.fatal.len() > 0 {
       return st;
     }
   }
@@ -683,11 +683,11 @@ function resolve_trivial(ci: Info, side: i32): Info {
 // The walk of the deferred directory `path` of the side `side`.
 function walk_deferred(st: State, path: string, ci: Info, mask: i32): State {
   let trees = trees_below(ci.stages, ci.dirmask);
-  if (ci.match_mask == 3) {
+  if ci.match_mask == 3 {
     trees = trees.with(1, trees[0]);
-  } else if (ci.match_mask == 5) {
+  } else if ci.match_mask == 5 {
     trees = trees.with(2, trees[0]);
-  } else if (ci.match_mask == 6) {
+  } else if ci.match_mask == 6 {
     trees = trees.with(2, trees[1]);
   }
   let now = with_path(st, path, Info { ...ci, match_mask: ci.match_mask & ci.filemask });
@@ -709,15 +709,15 @@ function handle_deferred(st_in: State): State {
     let targets: Map[string, bool] = Map { };
     for e in st.relevant[side].entries() {
       let (source, _) = e;
-      if (cache.irrelevant.contains(source)) {
+      if cache.irrelevant.contains(source) {
         continue;
       }
       let Some(target) = cache.pairs.get(source) else {
         okay = false;
         continue;
       };
-      let dir = if (target.len() == 0 || st.paths.contains(target)) { "" } else { treediff.dir_of(target) };
-      while (dir.len() > 0 && !targets.contains(dir)) {
+      let dir = if target.len() == 0 || st.paths.contains(target) { "" } else { treediff.dir_of(target) };
+      while dir.len() > 0 && !targets.contains(dir) {
         targets = targets.insert(dir, true);
         dir = treediff.dir_of(dir);
       }
@@ -729,12 +729,12 @@ function handle_deferred(st_in: State): State {
       let Some(ci) = st.paths.get(path) else {
         continue;
       };
-      if (okay && !targets.contains(path)) {
+      if okay && !targets.contains(path) {
         st = with_path(st, path, resolve_trivial(ci, side));
         continue;
       }
       st = walk_deferred(st, path, ci, d.masks.get_or(path, 0));
-      if (st.fatal.len() > 0) {
+      if st.fatal.len() > 0 {
         return st;
       }
     }
@@ -749,7 +749,7 @@ function handle_deferred(st_in: State): State {
     st = State { ...st, tables: st.tables.with(side, places) };
     walked = walked || !okay;
   }
-  if (walked && st.redo) {
+  if walked && st.redo {
     return State { ...st, fatal: gap("a source of a rename that the first merge of the trees did not find") };
   }
   // git does the merge of the trees again with the renames that it finds
@@ -762,13 +762,13 @@ function handle_deferred(st_in: State): State {
 
 // The content of the blob `hash`, or nothing for the name of zeros.
 function blob_of(st: State, hash: string): (State, u8[]) {
-  if (hash == no_version(st.store).hash) {
+  if hash == no_version(st.store).hash {
     return (st, []);
   }
   let got = store.read(st.store, hash);
   let now = State { ...st, store: got.store };
-  return match (got.object) {
-    Ok(o) => if (o.kind == "blob") { (now, o.body) } else { (State { ...now, fatal: "error: object " + hash + " is not a blob" }, []) },
+  return match got.object {
+    Ok(o) => if o.kind == "blob" { (now, o.body) } else { (State { ...now, fatal: "error: object " + hash + " is not a blob" }, []) },
     Err(_) => (State { ...now, fatal: "error: cannot read object " + hash }, []),
   };
 }
@@ -783,7 +783,7 @@ function named_driver(o: Options, name: string): Result[(string, Driver), string
   if let Some(d) = o.drivers.get(name) {
     return Ok((name, d));
   }
-  return Err(if (name == "binary" || name == "union") { name } else { "text" });
+  return Err(if name == "binary" || name == "union" { name } else { "text" });
 }
 
 // The driver of the merge of `path` (`ll_merge` of git). An inner merge
@@ -793,22 +793,22 @@ function driver_of(st: State, attrs: attr.Attrs[], path: string): (State, Chosen
     let (warning, fatal) = err;
     return (State { ...st, warnings: st.warnings.append(warning + "\n"), fatal: fatal }, Builtin("text"));
   }
-  let value = if (attrs.len() > 0) { attr.value_of(attrs[0], path, "merge") } else { attr.UNSPECIFIED };
-  if (value == attr.SET) {
+  let value = if attrs.len() > 0 { attr.value_of(attrs[0], path, "merge") } else { attr.UNSPECIFIED };
+  if value == attr.SET {
     return (st, Builtin("text"));
   }
-  if (value == attr.UNSET) {
+  if value == attr.UNSET {
     return (st, Builtin("binary"));
   }
-  let found = named_driver(st.o, if (value == attr.UNSPECIFIED) { st.o.default_driver } else { value });
+  let found = named_driver(st.o, if value == attr.UNSPECIFIED { st.o.default_driver } else { value });
   if let Ok((_, d)) = found {
-    if (st.depth > 0 && d.recursive.len() > 0) {
+    if st.depth > 0 && d.recursive.len() > 0 {
       found = named_driver(st.o, d.recursive);
     }
   }
-  return match (found) {
+  return match found {
     Err(builtin) => (st, Builtin(builtin)),
-    Ok((name, d)) => match (d.command) {
+    Ok((name, d)) => match d.command {
       Some(command) => (st, External(command)),
       None => (State { ...st, fatal: "custom merge driver " + name + " lacks command line." }, Builtin("text")),
     },
@@ -825,33 +825,33 @@ function shell_quoted(s: string): string {
 function driver_command(format: string, files: string[], marker: i32, path: string, l: Labels): string {
   let out = "";
   let i = 0;
-  while (i < format.len()) {
+  while i < format.len() {
     let pct = __memchr(format, 37, i);
-    if (pct < 0) {
+    if pct < 0 {
       out += objects.part(format, i, format.len());
       break;
     }
     out += objects.part(format, i, pct);
     i = pct + 1;
-    let c = if (i < format.len()) { format[i] } else { 0u8 };
+    let c = if i < format.len() { format[i] } else { 0u8 };
     i += 1;
-    if (c == b'%') {
+    if c == b'%' {
       out += "%";
-    } else if (c == b'O') {
+    } else if c == b'O' {
       out += files[0];
-    } else if (c == b'A') {
+    } else if c == b'A' {
       out += files[1];
-    } else if (c == b'B') {
+    } else if c == b'B' {
       out += files[2];
-    } else if (c == b'L') {
+    } else if c == b'L' {
       out += marker.to_string();
-    } else if (c == b'P') {
+    } else if c == b'P' {
       out += shell_quoted(path);
-    } else if (c == b'S') {
+    } else if c == b'S' {
       out += shell_quoted(l.base);
-    } else if (c == b'X') {
+    } else if c == b'X' {
       out += shell_quoted(l.ours);
-    } else if (c == b'Y') {
+    } else if c == b'Y' {
       out += shell_quoted(l.theirs);
     } else {
       out += "%";
@@ -873,7 +873,7 @@ function merge_file(data: u8[]): string {
     if let Ok(w) = open_exclusive(name) {
       let wrote = w.write_bytes(data);
       let _ = w.close();
-      return if (wrote.is_ok()) { name } else { "" };
+      return if wrote.is_ok() { name } else { "" };
     }
   }
   return "";
@@ -887,15 +887,15 @@ function merge_file(data: u8[]): string {
 function external_merge(st: State, command: string, path: string, marker: i32, base: u8[], ours: u8[], theirs: u8[], l: Labels): (State, Text) {
   let back = canon.current_dir().unwrap_or("");
   if let Some(r) = st.o.repo {
-    if (r.top.len() > 0) {
+    if r.top.len() > 0 {
       let _ = workdir.change(r.top);
     }
   }
   let files = [merge_file(base), merge_file(ours), merge_file(theirs)];
   let failed = Text { status: CONFLICT, bytes: [] };
-  if (files[0] == "" || files[1] == "" || files[2] == "") {
+  if files[0] == "" || files[1] == "" || files[2] == "" {
     for f in files {
-      if (f.len() > 0) {
+      if f.len() > 0 {
         let _ = remove_file(f);
       }
     }
@@ -907,16 +907,16 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
   // (`prepare_shell_cmd` of git).
   let direct = true;
   for b in line.bytes() {
-    if (__memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0) {
+    if __memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0 {
       direct = false;
     }
   }
   let status = -1;
   let now = st;
-  match (if (direct) { process.run(line, [], "") } else { process.run("/bin/sh", ["-c", line, line], "") }) {
+  match if direct { process.run(line, [], "") } else { process.run("/bin/sh", ["-c", line, line], "") } {
     Ok(out) => {
       now = State { ...now, output: now.output.concat(out.stdout) };
-      if (out.stderr.len() > 0) {
+      if out.stderr.len() > 0 {
         now = State { ...now, warnings: now.warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) }) };
       }
       status = out.status;
@@ -933,10 +933,10 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
   let Ok(bytes) = result else {
     return (State { ...now, fatal: gap("a merge driver that removes its result") }, failed);
   };
-  if (status > 128) {
+  if status > 128 {
     return (State { ...now, fatal: gap("a merge driver that stops with the status " + status.to_string()) }, failed);
   }
-  return (now, Text { status: if (status == 0) { CLEAN } else { CONFLICT }, bytes: bytes });
+  return (now, Text { status: if status == 0 { CLEAN } else { CONFLICT }, bytes: bytes });
 }
 
 @derive(cmp.Eq)
@@ -945,19 +945,19 @@ enum Conversion { Unchanged, Text, Ident, TextIdent, Auto, AutoIdent, Unsupporte
 // The value of a `text` or `crlf` attribute that `git_path_check_crlf`
 // knows. Git reads any other value as unspecified.
 function crlf_action(value: string): string {
-  return if (value == attr.SET || value == attr.UNSET || value == "input" || value == "auto") { value } else { attr.UNSPECIFIED };
+  return if value == attr.SET || value == attr.UNSET || value == "input" || value == "auto" { value } else { attr.UNSPECIFIED };
 }
 
 // The attributes with the blob `hash` in place of the root `.gitattributes`
 // of the worktree. When `hash` names no blob, git reads the worktree file.
 function root_attrs(st: State, hash: string): (State, attr.Attrs[]) {
-  if (st.o.attrs.len() == 0 || hash.len() == 0 || hash == no_version(st.store).hash) {
+  if st.o.attrs.len() == 0 || hash.len() == 0 || hash == no_version(st.store).hash {
     return (st, st.o.attrs);
   }
   let got = store.read(st.store, hash);
   let now = State { ...st, store: got.store };
-  return match (got.object) {
-    Ok(o) => if (o.kind == "blob") { (now, [attr.with_root(st.o.attrs[0], o.body)]) } else { (now, st.o.attrs) },
+  return match got.object {
+    Ok(o) => if o.kind == "blob" { (now, [attr.with_root(st.o.attrs[0], o.body)]) } else { (now, st.o.attrs) },
     Err(_) => (now, st.o.attrs),
   };
 }
@@ -965,12 +965,12 @@ function root_attrs(st: State, hash: string): (State, attr.Attrs[]) {
 // The first use of the check of `convert_attrs`, with the index that
 // shows the blob `hash`.
 function start_convert(st_in: State, hash: string): State {
-  if (st_in.checks.convert_ready) {
+  if st_in.checks.convert_ready {
     return st_in;
   }
   if let Some(err) = st_in.o.filter_error {
     let (line, fatal) = err;
-    let warnings = if (line.len() > 0) { st_in.warnings.append(line + "\n") } else { st_in.warnings };
+    let warnings = if line.len() > 0 { st_in.warnings.append(line + "\n") } else { st_in.warnings };
     return State { ...st_in, warnings: warnings, fatal: fatal, checks: Checks { ...st_in.checks, convert_ready: true, convert: st_in.o.attrs } };
   }
   let (st, attrs) = root_attrs(st_in, hash);
@@ -983,24 +983,24 @@ function start_convert(st_in: State, hash: string): State {
 // for the stream filter of `.gitattributes`, which uses the check of
 // `convert_attrs`, so git stops if that path has `working-tree-encoding`.
 function init_attr_index(st_in: State): State {
-  if (st_in.checks.index_ready) {
+  if st_in.checks.index_ready {
     return st_in;
   }
   let st = State { ...st_in, checks: Checks { ...st_in.checks, index_ready: true } };
-  if (!st.o.renormalize) {
+  if !st.o.renormalize {
     return st;
   }
   let Some(info) = st.paths.get(".gitattributes") else {
     return st;
   };
   let root = "";
-  if (info.clean) {
+  if info.clean {
     root = info.result.hash;
     st = start_convert(st, root);
   } else {
     for stage in 0..3 {
-      if ((info.filemask & 1 << stage) != 0) {
-        if (root.len() == 0 && stage != 1) {
+      if (info.filemask & 1 << stage) != 0 {
+        if root.len() == 0 && stage != 1 {
           root = info.stages[stage].hash;
         }
         st = start_convert(st, root);
@@ -1013,7 +1013,7 @@ function init_attr_index(st_in: State): State {
 // `git_path_check_encoding` stops for `working-tree-encoding` with no
 // value. An unset value is empty, so git ignores it.
 function encoding_checked(st: State, path: string): State {
-  if (st.checks.convert.len() > 0 && attr.value_of(st.checks.convert[0], path, "working-tree-encoding") == attr.SET) {
+  if st.checks.convert.len() > 0 && attr.value_of(st.checks.convert[0], path, "working-tree-encoding") == attr.SET {
     return State { ...st, fatal: "true/false are no valid working-tree-encodings" };
   }
   return st;
@@ -1023,14 +1023,14 @@ function encoding_checked(st: State, path: string): State {
 // or of `ll_merge`. With `merge.renormalize`, git reads the attributes in
 // the checkout direction: the temporary index first, then the worktree.
 function attrs_of(st_in: State, convert: bool): (State, attr.Attrs[]) {
-  if (!st_in.o.renormalize) {
+  if !st_in.o.renormalize {
     return (st_in, st_in.o.attrs);
   }
-  if (convert) {
+  if convert {
     let st = start_convert(st_in, st_in.checks.index_root);
     return (st, st.checks.convert);
   }
-  if (st_in.checks.merge_ready) {
+  if st_in.checks.merge_ready {
     return (st_in, st_in.checks.merge);
   }
   let (st, attrs) = root_attrs(st_in, st_in.checks.index_root);
@@ -1040,16 +1040,16 @@ function attrs_of(st_in: State, convert: bool): (State, attr.Attrs[]) {
 // The reason why the conversion stops: the message of git, else the gap
 // of the port.
 function refusal(st: State): string {
-  return if (st.fatal.len() > 0) { st.fatal } else { gap("merge.renormalize") };
+  return if st.fatal.len() > 0 { st.fatal } else { gap("merge.renormalize") };
 }
 
 function conversion(st_in: State, path: string): (State, Conversion) {
-  if (!st_in.o.renormalize) {
+  if !st_in.o.renormalize {
     return (st_in, Unchanged);
   }
   let (st_a, attrs) = attrs_of(st_in, true);
   let st = encoding_checked(st_a, path);
-  if (st.fatal.len() > 0) {
+  if st.fatal.len() > 0 {
     return (st, Unsupported);
   }
   let how = conversion_by(st, attrs, path);
@@ -1061,34 +1061,34 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
   for a in attrs {
     ident = attr.value_of(a, path, "ident") == attr.SET;
     let enc = attr.value_of(a, path, "working-tree-encoding");
-    if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
+    if enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "" {
       let name = enc.to_ascii_lower();
-      if (name != "utf-8" && name != "utf8" && !workencoding.can_renormalize(name)) {
+      if name != "utf-8" && name != "utf8" && !workencoding.can_renormalize(name) {
         return Unsupported;
       }
     }
     let text = crlf_action(attr.value_of(a, path, "text"));
-    if (text == attr.UNSPECIFIED) {
+    if text == attr.UNSPECIFIED {
       text = crlf_action(attr.value_of(a, path, "crlf"));
     }
-    if (text == attr.UNSET) {
-      return if (ident) { Ident } else { Unchanged };
+    if text == attr.UNSET {
+      return if ident { Ident } else { Unchanged };
     }
-    if (text == attr.SET || text == "input") {
-      return if (ident) { TextIdent } else { Text };
+    if text == attr.SET || text == "input" {
+      return if ident { TextIdent } else { Text };
     }
-    if (text == "auto") {
-      return if (ident) { AutoIdent } else { Auto };
+    if text == "auto" {
+      return if ident { AutoIdent } else { Auto };
     }
     let eol = attr.value_of(a, path, "eol");
-    if (eol == "lf" || eol == "crlf") {
-      return if (ident) { TextIdent } else { Text };
+    if eol == "lf" || eol == "crlf" {
+      return if ident { TextIdent } else { Text };
     }
   }
-  if (st.o.autocrlf) {
-    return if (ident) { AutoIdent } else { Auto };
+  if st.o.autocrlf {
+    return if ident { AutoIdent } else { Auto };
   }
-  return if (ident) { Ident } else { Unchanged };
+  return if ident { Ident } else { Unchanged };
 }
 
 // Line-ending settings used when importing a worktree blob.
@@ -1103,55 +1103,55 @@ pub function clean_eol_config(c: config.Config): Result[CleanEol, string] {
   let checkout = false;
   let check = WarnChanges;
   for e in c.entries {
-    if (e.name == "core.eol") {
+    if e.name == "core.eol" {
       checkout = e.value.to_ascii_lower() == "crlf";
-    } else if (e.name == "core.autocrlf" || e.name == "core.safecrlf") {
+    } else if e.name == "core.autocrlf" || e.name == "core.safecrlf" {
       let word = e.value.to_ascii_lower();
       let flag = e.maybe_bool();
-      if (e.name == "core.autocrlf" && word == "input") {
+      if e.name == "core.autocrlf" && word == "input" {
         enabled = true;
         crlf = false;
-      } else if (e.name == "core.safecrlf" && word == "warn") {
+      } else if e.name == "core.safecrlf" && word == "warn" {
         check = WarnChanges;
-      } else if (flag < 0) {
+      } else if flag < 0 {
         return Err("bad boolean config value '" + e.value + "' for '" + e.name + "'");
-      } else if (e.name == "core.safecrlf") {
-        check = if (flag == 1) { RejectChanges } else { IgnoreChanges };
+      } else if e.name == "core.safecrlf" {
+        check = if flag == 1 { RejectChanges } else { IgnoreChanges };
       } else {
         enabled = flag == 1;
         crlf = enabled;
       }
     }
   }
-  return Ok(CleanEol { auto_enabled: enabled, checkout_crlf: if (enabled) { crlf } else { checkout }, check: check });
+  return Ok(CleanEol { auto_enabled: enabled, checkout_crlf: if enabled { crlf } else { checkout }, check: check });
 }
 
 // Hash-object does not load the index before applying its clean conversions.
 pub function clean_eol(c: CleanEol, a: Map[string, string], bytes: u8[], writing: bool): (u8[], string) {
   let text = crlf_action(a.get_or("text", attr.UNSPECIFIED));
-  if (text == attr.UNSPECIFIED) {
+  if text == attr.UNSPECIFIED {
     text = crlf_action(a.get_or("crlf", attr.UNSPECIFIED));
   }
-  if (text == attr.UNSET) {
+  if text == attr.UNSET {
     return (bytes, "");
   }
   let eol = a.get_or("eol", attr.UNSPECIFIED);
   let explicit = eol == "lf" || eol == "crlf";
-  if (text == attr.UNSPECIFIED && !explicit && !c.auto_enabled) {
+  if text == attr.UNSPECIFIED && !explicit && !c.auto_enabled {
     return (bytes, "");
   }
   let auto = text == "auto" || text == attr.UNSPECIFIED && !explicit;
-  if (auto && binary_text(bytes)) {
+  if auto && binary_text(bytes) {
     return (bytes, "");
   }
-  let checkout = if (explicit) { eol == "crlf" } else { text != "input" && c.checkout_crlf };
+  let checkout = if explicit { eol == "crlf" } else { text != "input" && c.checkout_crlf };
   let change = "";
-  if (writing && c.check != IgnoreChanges) {
+  if writing && c.check != IgnoreChanges {
     for i in 0..bytes.len() {
-      if (bytes[i] == 10u8) {
+      if bytes[i] == 10u8 {
         let crlf = i > 0 && bytes[i - 1] == 13u8;
-        if (checkout != crlf) {
-          change = if (checkout) { "LF" } else { "CRLF" };
+        if checkout != crlf {
+          change = if checkout { "LF" } else { "CRLF" };
           break;
         }
       }
@@ -1167,21 +1167,21 @@ function ident_keywords(bytes: u8[], replacement: u8[], checkout: bool): u8[] {
   let out: u8[] = [];
   let copied = 0;
   let i = 0;
-  while (i < bytes.len()) {
-    if (i + 3 < bytes.len() && bytes[i] == b'$' && bytes[i + 1] == b'I' && bytes[i + 2] == b'd') {
+  while i < bytes.len() {
+    if i + 3 < bytes.len() && bytes[i] == b'$' && bytes[i + 1] == b'I' && bytes[i + 2] == b'd' {
       let marker = bytes[i + 3];
       let end = i + 3;
       let foreign = false;
-      if (marker == b':') {
+      if marker == b':' {
         end += 1;
-        while (end < bytes.len() && bytes[end] != b'$' && bytes[end] != 10u8) {
-          if (end > i + 4 && bytes[end] == b' ' && end + 1 < bytes.len() && bytes[end + 1] != b'$') {
+        while end < bytes.len() && bytes[end] != b'$' && bytes[end] != 10u8 {
+          if end > i + 4 && bytes[end] == b' ' && end + 1 < bytes.len() && bytes[end + 1] != b'$' {
             foreign = true;
           }
           end += 1;
         }
       }
-      if ((marker == b':' || checkout && marker == b'$') && end < bytes.len() && bytes[end] == b'$' && !(checkout && foreign)) {
+      if (marker == b':' || checkout && marker == b'$') && end < bytes.len() && bytes[end] == b'$' && !(checkout && foreign) {
         for k in copied..i {
           out = out.append(bytes[k]);
         }
@@ -1195,7 +1195,7 @@ function ident_keywords(bytes: u8[], replacement: u8[], checkout: bool): u8[] {
     }
     i += 1;
   }
-  if (copied == 0) {
+  if copied == 0 {
     return bytes;
   }
   for k in copied..bytes.len() {
@@ -1215,26 +1215,26 @@ function binary_text(bytes: u8[]): bool {
   let printable = 0;
   let control = 0;
   let i = 0;
-  while (i < bytes.len()) {
+  while i < bytes.len() {
     let c = bytes[i];
-    if (c == 13u8) {
-      if (i + 1 == bytes.len() || bytes[i + 1] != 10u8) {
+    if c == 13u8 {
+      if i + 1 == bytes.len() || bytes[i + 1] != 10u8 {
         return true;
       }
       i += 2;
       continue;
     }
-    if (c == 0u8) {
+    if c == 0u8 {
       return true;
     }
-    if (c == 127u8 || c < 32u8 && c != 10u8 && c != 8u8 && c != 9u8 && c != 27u8 && c != 12u8) {
+    if c == 127u8 || c < 32u8 && c != 10u8 && c != 8u8 && c != 9u8 && c != 27u8 && c != 12u8 {
       control += 1;
-    } else if (c != 10u8) {
+    } else if c != 10u8 {
       printable += 1;
     }
     i += 1;
   }
-  if (bytes.len() > 0 && bytes[bytes.len() - 1] == 26u8) {
+  if bytes.len() > 0 && bytes[bytes.len() - 1] == 26u8 {
     control -= 1;
   }
   return printable >> 7 < control;
@@ -1247,20 +1247,20 @@ function has_ident(how: Conversion): bool {
 // The bytes `input` of the blob `oid` with the `$Id$` keywords of the
 // worktree (`ident_to_worktree` of git).
 function worktree_ident(input: u8[], how: Conversion, oid: string): u8[] {
-  return if (has_ident(how)) { ident_keywords(input, ("$Id: " + oid + " $").bytes(), true) } else { input };
+  return if has_ident(how) { ident_keywords(input, ("$Id: " + oid + " $").bytes(), true) } else { input };
 }
 
 // The filter driver of `path`, with its name. A `filter` attribute that
 // names no driver of the configuration selects no filter.
 function filter_of(o: Options, attrs: attr.Attrs[], path: string): Option[(string, Filter)] {
-  if (attrs.len() == 0) {
+  if attrs.len() == 0 {
     return None;
   }
   let name = attr.value_of(attrs[0], path, "filter");
-  if (name == attr.SET || name == attr.UNSET || name == attr.UNSPECIFIED) {
+  if name == attr.SET || name == attr.UNSET || name == attr.UNSPECIFIED {
     return None;
   }
-  return match (o.filters.get(name)) {
+  return match o.filters.get(name) {
     Some(f) => Some((name, f)),
     None => None,
   };
@@ -1270,30 +1270,30 @@ function filter_of(o: Options, attrs: attr.Attrs[], path: string): Option[(strin
 // (`output_eol` of git): NO_CRLF, ALL_CRLF, or AUTO_CRLF, which changes
 // no file that is binary or that has a CR.
 function worktree_crlf(autocrlf_crlf: bool, eol_crlf: bool, attrs: attr.Attrs[], path: string): i32 {
-  if (attrs.len() > 0) {
+  if attrs.len() > 0 {
     let a = attrs[0];
     let text = crlf_action(attr.value_of(a, path, "text"));
-    if (text == attr.UNSPECIFIED) {
+    if text == attr.UNSPECIFIED {
       text = crlf_action(attr.value_of(a, path, "crlf"));
     }
-    if (text == attr.UNSET) {
+    if text == attr.UNSET {
       return NO_CRLF;
     }
     let eol = attr.value_of(a, path, "eol");
-    if (text == "auto") {
-      return if (eol == "crlf" || eol != "lf" && eol_crlf) { AUTO_CRLF } else { NO_CRLF };
+    if text == "auto" {
+      return if eol == "crlf" || eol != "lf" && eol_crlf { AUTO_CRLF } else { NO_CRLF };
     }
-    if (eol == "crlf") {
+    if eol == "crlf" {
       return ALL_CRLF;
     }
-    if (eol == "lf" || text == "input") {
+    if eol == "lf" || text == "input" {
       return NO_CRLF;
     }
-    if (text == attr.SET) {
-      return if (eol_crlf) { ALL_CRLF } else { NO_CRLF };
+    if text == attr.SET {
+      return if eol_crlf { ALL_CRLF } else { NO_CRLF };
     }
   }
-  return if (autocrlf_crlf) { AUTO_CRLF } else { NO_CRLF };
+  return if autocrlf_crlf { AUTO_CRLF } else { NO_CRLF };
 }
 
 const NO_CRLF: i32 = 0;
@@ -1305,25 +1305,25 @@ const AUTO_CRLF: i32 = 2;
 // The bytes with CRLF for each LF with no CR before it
 // (`crlf_to_worktree` of git).
 function with_crlf(bytes: u8[], how: i32): u8[] {
-  if (how == NO_CRLF || !bytes.any((b: u8): bool => b == 10u8)) {
+  if how == NO_CRLF || !bytes.any((b: u8): bool => b == 10u8) {
     return bytes;
   }
   let lone_lf = false;
   let cr = false;
   for i in 0..bytes.len() {
-    if (bytes[i] == 10u8 && (i == 0 || bytes[i - 1] != 13u8)) {
+    if bytes[i] == 10u8 && (i == 0 || bytes[i - 1] != 13u8) {
       lone_lf = true;
     }
-    if (bytes[i] == 13u8) {
+    if bytes[i] == 13u8 {
       cr = true;
     }
   }
-  if (!lone_lf || how == AUTO_CRLF && (cr || binary_text(bytes))) {
+  if !lone_lf || how == AUTO_CRLF && (cr || binary_text(bytes)) {
     return bytes;
   }
   let out: u8[] = [];
   for i in 0..bytes.len() {
-    if (bytes[i] == 10u8 && (i == 0 || bytes[i - 1] != 13u8)) {
+    if bytes[i] == 10u8 && (i == 0 || bytes[i - 1] != 13u8) {
       out = out.append(13u8);
     }
     out = out.append(bytes[i]);
@@ -1333,19 +1333,19 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
 
 function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: bool): (State, u8[]) {
   let name = encoding.to_ascii_lower();
-  if (bytes.len() == 0 || !workencoding.can_renormalize(name)) {
+  if bytes.len() == 0 || !workencoding.can_renormalize(name) {
     return (st, bytes);
   }
-  if (checkout) {
+  if checkout {
     if let Some(out) = workencoding.to_worktree_encoding(encoding, bytes) {
       return (st, out);
     }
     return (State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from UTF-8 to " + encoding + "\n") }, bytes);
   }
-  return match (workencoding.to_git(encoding, bytes, path)) {
+  return match workencoding.to_git(encoding, bytes, path) {
     Ok(out) => (st, out),
     Err(problem) => {
-      let hint = if (problem.hint == "") { "" } else { "hint: " + problem.hint + "\n" };
+      let hint = if problem.hint == "" { "" } else { "hint: " + problem.hint + "\n" };
       (State { ...st, warnings: st.warnings.append(hint + "error: " + problem.message + "\n") }, bytes)
     },
   };
@@ -1357,10 +1357,10 @@ function convert_encoding(st: State, path: string, encoding: string, bytes: u8[]
 function renormalized(st_in: State, path: string, input: u8[], how: Conversion, oid: string): (State, u8[]) {
   let (st, attrs) = attrs_of(st_in, true);
   let bytes = worktree_ident(input, how, oid);
-  let encoding = if (attrs.len() != 0) { attr.value_of(attrs[0], path, "working-tree-encoding") } else { "" };
+  let encoding = if attrs.len() != 0 { attr.value_of(attrs[0], path, "working-tree-encoding") } else { "" };
   let driver = filter_of(st.o, attrs, path);
   if let Some((_, f)) = driver {
-    if (f.smudge.is_some() || f.process.is_some()) {
+    if f.smudge.is_some() || f.process.is_some() {
       bytes = with_crlf(bytes, worktree_crlf(st.o.autocrlf_crlf, st.o.eol_crlf, attrs, path));
     }
   }
@@ -1371,12 +1371,12 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
   };
   let (name, f) = found;
   let (st1, smudged, ok1) = run_driver(checkout, path, worktree, f, filterproc.SMUDGE);
-  if (st1.fatal.len() > 0 || !ok1 && f.required) {
-    return (State { ...st1, fatal: if (st1.fatal.len() > 0) { st1.fatal } else { path + ": smudge filter " + name + " failed" } }, []);
+  if st1.fatal.len() > 0 || !ok1 && f.required {
+    return (State { ...st1, fatal: if st1.fatal.len() > 0 { st1.fatal } else { path + ": smudge filter " + name + " failed" } }, []);
   }
   let (st2, cleaned, ok2) = run_driver(st1, path, smudged, f, filterproc.CLEAN);
-  if (st2.fatal.len() > 0 || !ok2 && f.required) {
-    return (State { ...st2, fatal: if (st2.fatal.len() > 0) { st2.fatal } else { path + ": clean filter '" + name + "' failed" } }, []);
+  if st2.fatal.len() > 0 || !ok2 && f.required {
+    return (State { ...st2, fatal: if st2.fatal.len() > 0 { st2.fatal } else { path + ": clean filter '" + name + "' failed" } }, []);
   }
   let (checkin, blob) = convert_encoding(st2, path, encoding, cleaned, false);
   return (checkin, git_form(blob, how));
@@ -1387,14 +1387,14 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
 // empty one does nothing.
 function run_driver(st: State, path: string, bytes: u8[], f: Filter, wanted: i32): (State, u8[], bool) {
   let command = f.process.unwrap_or("");
-  if (command == "") {
-    return run_filter(st, path, bytes, if (f.process.is_some()) { None } else if (wanted == filterproc.CLEAN) { f.clean } else { f.smudge });
+  if command == "" {
+    return run_filter(st, path, bytes, if f.process.is_some() { None } else if wanted == filterproc.CLEAN { f.clean } else { f.smudge });
   }
   let Some(r) = st.o.repo else {
     return (State { ...st, fatal: gap("a filter process with no repository") }, bytes, false);
   };
   let a = filterproc.apply(r.filters, command, r.top, path, bytes, wanted, "");
-  return (State { ...st, warnings: st.warnings.concat(a.errors), fatal: if (a.fatal != "") { a.fatal } else { st.fatal } }, a.bytes, a.ok);
+  return (State { ...st, warnings: st.warnings.concat(a.errors), fatal: if a.fatal != "" { a.fatal } else { st.fatal } }, a.bytes, a.ok);
 }
 
 // The bytes from the command `command` of a filter driver with the input
@@ -1404,17 +1404,17 @@ function run_driver(st: State, path: string, bytes: u8[], f: Filter, wanted: i32
 // path.
 function run_filter(st: State, path: string, bytes: u8[], command: Option[string]): (State, u8[], bool) {
   let (data, ok, warnings, fatal) = filter_bytes(st.o.repo, path, bytes, command);
-  return (State { ...st, warnings: st.warnings.concat(warnings), fatal: if (fatal != "") { fatal } else { st.fatal } }, data, ok);
+  return (State { ...st, warnings: st.warnings.concat(warnings), fatal: if fatal != "" { fatal } else { st.fatal } }, data, ok);
 }
 
 function filter_input(bytes: u8[]): string {
-  let input = match (io.temp_file("git-filter")) {
+  let input = match io.temp_file("git-filter") {
     Ok(f) => f,
     Err(_) => { return ""; },
   };
   let written = input.file.write_bytes(bytes);
   let closed = input.file.close();
-  if (written.is_err() || closed.is_err()) {
+  if written.is_err() || closed.is_err() {
     let _ = remove_file(input.path);
     return "";
   }
@@ -1425,16 +1425,16 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
   let Some(cmd) = command else {
     return (bytes, false, [], "");
   };
-  if (cmd.len() == 0) {
+  if cmd.len() == 0 {
     return (bytes, false, [], "");
   }
   let line = "";
   let i = 0;
-  while (i < cmd.len()) {
-    if (cmd[i] == b'%' && i + 1 < cmd.len() && cmd[i + 1] == b'%') {
+  while i < cmd.len() {
+    if cmd[i] == b'%' && i + 1 < cmd.len() && cmd[i + 1] == b'%' {
       line += "%";
       i += 2;
-    } else if (cmd[i] == b'%' && i + 1 < cmd.len() && cmd[i + 1] == b'f') {
+    } else if cmd[i] == b'%' && i + 1 < cmd.len() && cmd[i + 1] == b'f' {
       line += shell_quoted(path);
       i += 2;
     } else {
@@ -1444,39 +1444,39 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
   }
   let back = canon.current_dir().unwrap_or("");
   if let Some(r) = repo {
-    if (r.top.len() > 0) {
+    if r.top.len() > 0 {
       let _ = workdir.change(r.top);
     }
   }
   let file = filter_input(bytes);
-  if (file == "") {
+  if file == "" {
     let _ = workdir.change(back);
     return (bytes, false, [], gap("a filter whose input the port cannot write"));
   }
   let direct = true;
   for b in line.bytes() {
-    if (__memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0) {
+    if __memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0 {
       direct = false;
     }
   }
-  let ran = if (direct) { process.run_with_signal(line, [], file) } else { process.run_with_signal("/bin/sh", ["-c", line, line], file) };
+  let ran = if direct { process.run_with_signal(line, [], file) } else { process.run_with_signal("/bin/sh", ["-c", line, line], file) };
   let _ = remove_file(file);
   let _ = workdir.change(back);
   let failed = "error: external filter '" + cmd + "' failed\n";
-  let (out, signal) = match (ran) {
+  let (out, signal) = match ran {
     Ok(done) => done,
     Err(e) => {
       return (bytes, false, [filterproc.cannot_start(line, e), "error: cannot fork to run external filter '" + cmd + "'\n", failed], "");
     },
   };
   let warnings: string[] = [];
-  if (out.stderr.len() > 0) {
+  if out.stderr.len() > 0 {
     warnings = warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) });
   }
-  if (out.status == 0) {
+  if out.status == 0 {
     return (out.stdout, true, warnings, "");
   }
-  if (signal != 0 && signal != 2 && signal != 3 && signal != 13) {
+  if signal != 0 && signal != 2 && signal != 3 && signal != 13 {
     warnings = warnings.append("error: " + line + " died of signal " + signal.to_string() + "\n");
   }
   return (bytes, false, warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed), "");
@@ -1486,14 +1486,14 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
 pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: string, bytes: u8[]): Result[u8[], string] {
   let eol = clean_eol_config(r.config)?;
   let ident = attr.value_of(attrs, path, "ident") == attr.SET;
-  let expanded = worktree_ident(bytes, if (ident) { Ident } else { Unchanged }, oid);
+  let expanded = worktree_ident(bytes, if ident { Ident } else { Unchanged }, oid);
   let body = with_crlf(expanded, worktree_crlf(eol.auto_enabled && eol.checkout_crlf, eol.checkout_crlf, [attrs], path));
   let enc = attr.value_of(attrs, path, "working-tree-encoding");
-  if (enc == attr.SET) {
+  if enc == attr.SET {
     return Err("true/false are no valid working-tree-encodings");
   }
-  if (body.len() > 0 && enc != "" && enc != attr.UNSPECIFIED && enc != attr.UNSET && enc.to_ascii_lower() != "utf-8") {
-    match (workencoding.to_worktree_encoding(enc, body)) {
+  if body.len() > 0 && enc != "" && enc != attr.UNSPECIFIED && enc != attr.UNSET && enc.to_ascii_lower() != "utf-8" {
+    match workencoding.to_worktree_encoding(enc, body) {
       Some(converted) => {
         body = converted;
       },
@@ -1503,14 +1503,14 @@ pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: s
     }
   }
   let name = attr.value_of(attrs, path, "filter");
-  if (name == attr.SET || name == attr.UNSET || name == attr.UNSPECIFIED) {
+  if name == attr.SET || name == attr.UNSET || name == attr.UNSPECIFIED {
     return Ok(body);
   }
-  let drivers = match (conversion_filters(r.config)) {
+  let drivers = match conversion_filters(r.config) {
     Ok(found) => found,
     Err(problem) => {
       let (line, message) = problem;
-      if (line != "") {
+      if line != "" {
         eprint(line);
       }
       return Err(message);
@@ -1527,20 +1527,20 @@ pub function checkout_blob(r: refs.Repo, attrs: attr.Attrs, path: string, oid: s
 // `blob` is the name of the blob for a process of a checkout, or "".
 pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: string, driver: Filter, clean: bool, blob: string): Result[u8[], string] {
   let command = driver.process.unwrap_or("");
-  let (result, ok, warnings, fatal) = if (command != "") {
-    let a = filterproc.apply(r.filters, command, r.top, path, body, if (clean) { filterproc.CLEAN } else { filterproc.SMUDGE }, blob);
+  let (result, ok, warnings, fatal) = if command != "" {
+    let a = filterproc.apply(r.filters, command, r.top, path, body, if clean { filterproc.CLEAN } else { filterproc.SMUDGE }, blob);
     (a.bytes, a.ok, a.errors, a.fatal)
   } else {
-    filter_bytes(Some(r), path, body, if (driver.process.is_some()) { None } else if (clean) { driver.clean } else { driver.smudge })
+    filter_bytes(Some(r), path, body, if driver.process.is_some() { None } else if clean { driver.clean } else { driver.smudge })
   };
   for warning in warnings {
     let _ = stderr().write_bytes(warning.bytes());
   }
-  if (fatal != "") {
+  if fatal != "" {
     return Err(fatal);
   }
-  if (!ok && driver.required) {
-    return Err(path + (if (clean) { ": clean filter '" + name + "' failed" } else { ": smudge filter " + name + " failed" }));
+  if !ok && driver.required {
+    return Err(path + (if clean { ": clean filter '" + name + "' failed" } else { ": smudge filter " + name + " failed" }));
   }
   return Ok(result);
 }
@@ -1550,43 +1550,43 @@ pub function apply_blob_filter(r: refs.Repo, path: string, body: u8[], name: str
 function git_form(input: u8[], how: Conversion): u8[] {
   let bytes = input;
   let ident = has_ident(how);
-  if (how == Unchanged) {
+  if how == Unchanged {
     return bytes;
   }
-  if (how == Ident || __memchr_bytes(bytes, 13, 0) < 0 || (how == Auto || how == AutoIdent) && binary_text(bytes)) {
-    return if (ident) { clean_ident(bytes) } else { bytes };
+  if how == Ident || __memchr_bytes(bytes, 13, 0) < 0 || (how == Auto || how == AutoIdent) && binary_text(bytes) {
+    return if ident { clean_ident(bytes) } else { bytes };
   }
   let out: u8[] = [];
   for i in 0..bytes.len() {
-    if (bytes[i] != 13u8 || i + 1 == bytes.len() || bytes[i + 1] != 10u8) {
+    if bytes[i] != 13u8 || i + 1 == bytes.len() || bytes[i + 1] != 10u8 {
       out = out.append(bytes[i]);
     }
   }
-  return if (ident) { clean_ident(out) } else { out };
+  return if ident { clean_ident(out) } else { out };
 }
 
 // The merge of the blobs `o`, `a` and `b` for `path`, and the name of its
 // blob (`merge_3way` of git). The names of the three sides are `names`.
 function merge_3way(st_in: State, path: string, o: string, a: string, b: string, names: string[], extra_marker: i32): (State, i32, string) {
   let (st_c, how) = conversion(init_attr_index(st_in), path);
-  if (st_c.fatal.len() > 0) {
+  if st_c.fatal.len() > 0 {
     return (st_c, CLEAN, "");
   }
-  if (how == Unsupported) {
+  if how == Unsupported {
     return (State { ...st_c, fatal: refusal(st_c) }, CLEAN, "");
   }
   let plain = names[0] == names[1] && names[1] == names[2];
-  let l = if (plain) { Labels { base: st_c.ancestor, ours: st_c.branch1, theirs: st_c.branch2 } } else { Labels { base: st_c.ancestor + ":" + names[0], ours: st_c.branch1 + ":" + names[1], theirs: st_c.branch2 + ":" + names[2] } };
+  let l = if plain { Labels { base: st_c.ancestor, ours: st_c.branch1, theirs: st_c.branch2 } } else { Labels { base: st_c.ancestor + ":" + names[0], ours: st_c.branch1 + ":" + names[1], theirs: st_c.branch2 + ":" + names[2] } };
   let (st0, base) = blob_of(st_c, o);
   let (st1, ours) = blob_of(st0, a);
   let (st2, theirs) = blob_of(st1, b);
   let sides = [base, ours, theirs];
-  if (st2.o.renormalize) {
+  if st2.o.renormalize {
     let names = [o, a, b];
     for k in 0..3 {
       let (now, bytes) = renormalized(st2, path, sides[k], how, names[k]);
       st2 = now;
-      if (st2.fatal.len() > 0) {
+      if st2.fatal.len() > 0 {
         return (st2, CLEAN, "");
       }
       sides = sides.with(k, bytes);
@@ -1595,17 +1595,17 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
   let (st3, attrs) = attrs_of(st2, false);
   let (st4, driver) = driver_of(st3, attrs, path);
   let st = st4;
-  if (st.fatal.len() > 0) {
+  if st.fatal.len() > 0 {
     return (st, CLEAN, "");
   }
-  let value = if (attrs.len() > 0) { attr.value_of(attrs[0], path, "conflict-marker-size") } else { attr.UNSPECIFIED };
+  let value = if attrs.len() > 0 { attr.value_of(attrs[0], path, "conflict-marker-size") } else { attr.UNSPECIFIED };
   let (marker, sound) = marker_size(value);
-  if (!sound) {
-    let shown = if (value == attr.SET) { "(builtin)true" } else if (value == attr.UNSET) { "" } else { value };
+  if !sound {
+    let shown = if value == attr.SET { "(builtin)true" } else if value == attr.UNSET { "" } else { value };
     st = State { ...st, warnings: st.warnings.append("warning: invalid marker-size '" + shown + "', expecting an integer\n") };
   }
   let text = Text { status: CLEAN, bytes: [] };
-  match (driver) {
+  match driver {
     Builtin(name) => {
       text = merge_text(st.o, name, marker + extra_marker, st.depth > 0, sides[0], sides[1], sides[2], l);
     },
@@ -1613,12 +1613,12 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
       let (st4, ran) = external_merge(st, command, path, marker + extra_marker, sides[0], sides[1], sides[2], l);
       st = st4;
       text = ran;
-      if (st.fatal.len() > 0) {
+      if st.fatal.len() > 0 {
         return (st, CLEAN, "");
       }
     }
   }
-  if (text.status == BINARY_CONFLICT) {
+  if text.status == BINARY_CONFLICT {
     st = message(st, path, "warning: Cannot merge binary files: " + path + " (" + l.ours + " vs. " + l.theirs + ")");
   }
   return (st, text.status, store.hold(st.store, "blob", text.bytes));
@@ -1627,7 +1627,7 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
 // A missing path or empty directory cannot contain a Git repository.
 // A .git file can point elsewhere, so preserve it for repository lookup.
 function missing_or_empty_dir(path: string): bool {
-  return match (read_dir(path)) {
+  return match read_dir(path) {
     Ok(names) => names.len() == 0,
     Err(_) => stat(path).is_err(),
   };
@@ -1640,18 +1640,18 @@ function module_config(parent: refs.Repo): config.Config {
   let path = ".gitmodules".bytes();
   let pos = dircache.first_of(ix, path);
   let staged = dircache.has_path(ix, pos, path);
-  if (staged && ix.entries[pos].stage != 0) {
+  if staged && ix.entries[pos].stage != 0 {
     return config.empty();
   }
   if let Ok(st) = lstat(file) {
-    return if ((st.mode & 61440) == 32768) { config.read(file, file) } else { config.empty() };
+    return if (st.mode & 61440) == 32768 { config.read(file, file) } else { config.empty() };
   }
   let db = parent.store();
-  let hash = if (staged) { ix.entries[pos].hash } else { rev.parse(parent, db, "HEAD:.gitmodules").hash };
-  if (hash != "") {
+  let hash = if staged { ix.entries[pos].hash } else { rev.parse(parent, db, "HEAD:.gitmodules").hash };
+  if hash != "" {
     let found = store.read(db, hash);
     if let Ok(obj) = found.object {
-      if (obj.kind == "blob") {
+      if obj.kind == "blob" {
         return config.parse(unsafe { string_from_bytes_unchecked(obj.body) });
       }
     }
@@ -1664,7 +1664,7 @@ enum ModuleLookup { AvailableModule(refs.Repo), MissingModule, UnknownModule, Mo
 // A checked-out submodule takes precedence over its named module store.
 function submodule_at(parent: refs.Repo, path: string): ModuleLookup {
   // Git reads the path-to-name mapping only when the superproject has a worktree.
-  if (parent.top == "") {
+  if parent.top == "" {
     return MissingModule;
   }
   let modules = parent.dir + "/modules";
@@ -1672,34 +1672,34 @@ function submodule_at(parent: refs.Repo, path: string): ModuleLookup {
   if let Some(sub) = refs.checkout_at(parent.top + "/" + path) {
     return AvailableModule(sub);
   }
-  let unavailable = if (missing_or_empty_dir(parent.top + "/" + path + "/.git")) { MissingModule } else { UnknownModule };
-  if (!configured && missing_or_empty_dir(modules)) {
+  let unavailable = if missing_or_empty_dir(parent.top + "/" + path + "/.git") { MissingModule } else { UnknownModule };
+  if !configured && missing_or_empty_dir(modules) {
     return unavailable;
   }
   let module_name = "";
   for e in module_config(parent).entries {
-    if (e.value != path || !e.name.starts_with("submodule.") || !e.name.ends_with(".path") || e.name.len() <= 15) {
+    if e.value != path || !e.name.starts_with("submodule.") || !e.name.ends_with(".path") || e.name.len() <= 15 {
       continue;
     }
     let name = objects.part(e.name, 10, e.name.len() - 5);
     for part in name.replace("\\", "/").split("/") {
-      if (part == "" || part == "." || part == "..") {
+      if part == "" || part == "." || part == ".." {
         return UnknownModule;
       }
     }
-    if (module_name != "") {
+    if module_name != "" {
       return UnknownModule;
     }
     module_name = name;
   }
-  if (module_name == "") {
+  if module_name == "" {
     return UnknownModule;
   }
   let dir = modules + "/" + module_name;
-  if (configured) {
+  if configured {
     let key = "submodule." + module_name + ".gitdir";
     let location = parent.config.get(key);
-    if (parent.config.flag("extensions.worktreeconfig", false)) {
+    if parent.config.flag("extensions.worktreeconfig", false) {
       let file = parent.dir + "/config.worktree";
       if let Some(local) = config.read(file, file).get(key) {
         location = Some(local);
@@ -1710,15 +1710,15 @@ function submodule_at(parent: refs.Repo, path: string): ModuleLookup {
     };
     // Git checks the configured spelling before resolving a relative path.
     let slash = value.last_index_of("/").unwrap_or(-1);
-    if (slash < 0 || !objects.part(value, 0, slash).ends_with("/modules")) {
+    if slash < 0 || !objects.part(value, 0, slash).ends_with("/modules") {
       return InvalidModuleDir(value);
     }
-    dir = if (value.starts_with("/")) { value } else { parent.top + "/" + value };
+    dir = if value.starts_with("/") { value } else { parent.top + "/" + value };
   }
   if let Some(sub) = refs.stored_module(dir) {
     return AvailableModule(sub);
   }
-  return if (missing_or_empty_dir(dir)) { unavailable } else { UnknownModule };
+  return if missing_or_empty_dir(dir) { unavailable } else { UnknownModule };
 }
 
 enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), BadRef(string), Diverged, Resolutions(string[]), Unresolved }
@@ -1726,44 +1726,44 @@ enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), Bad
 // A reachable merge resolution changes the conflict header, but the
 // remerged tree always keeps the gitlink from the first parent.
 function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: string, patch_headers: bool, abbrev: i32): SubmoduleHistory {
-  if (sub.config.get("extensions.refstorage").unwrap_or("files") != "files") {
+  if sub.config.get("extensions.refstorage").unwrap_or("files") != "files" {
     return Unresolved;
   }
   let tips = refs.all_refs(sub);
   let head = refs.resolve_ref(sub, "HEAD");
-  if (head.hash != "") {
+  if head.hash != "" {
     tips = tips.append(head);
   }
   let w = revwalk.walk_of(graph, revwalk.Opts { ...revwalk.options(), ancestry: true, min_parents: 2 });
   for tip in tips {
     let (peeled, hash, kind) = rev.peel_ref(w.g.store, tip.hash);
-    if (kind == "") {
-      if (objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub)) {
-        return BadRef(if (hash == tip.hash) { tip.name } else { hash });
+    if kind == "" {
+      if objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub) {
+        return BadRef(if hash == tip.hash { tip.name } else { hash });
       }
       return Unresolved;
     }
-    if (kind == "commit") {
+    if kind == "commit" {
       w = revwalk.add(revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: peeled.store } }, hash, 0);
     }
   }
   let candidates: string[] = [];
   w = revwalk.prepare(revwalk.add(w, a, revwalk.UNINTERESTING | revwalk.BOTTOM));
-  while (w.failed == "") {
+  while w.failed == "" {
     let (next, h) = revwalk.next(w);
     w = next;
-    if (h == "") {
+    if h == "" {
       break;
     }
-    if (patch_headers) {
+    if patch_headers {
       let (g, has_b) = walk.reaches(w.g, h, b);
       w = revwalk.Walk { ...w, g: g };
-      if (has_b) {
+      if has_b {
         candidates = candidates.append(h);
       }
     }
   }
-  if (w.failed != "") {
+  if w.failed != "" {
     return Unresolved;
   }
   let g = w.g;
@@ -1774,16 +1774,16 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
     // Keep revision-walk order among unrelated candidates.
     let first = true;
     for other in candidates {
-      if (h != other) {
+      if h != other {
         let (next, contains) = walk.reaches(g, h, other);
         g = next;
-        if (contains) {
+        if contains {
           first = false;
           break;
         }
       }
     }
-    if (first) {
+    if first {
       let (next, c) = walk.commit(g, h);
       g = next;
       lines = lines.append("    " + refs.short_of(g.store, h, least) + " " + log.subject(c.message));
@@ -1791,21 +1791,21 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
   }
   for entry in g.nodes.entries() {
     let (_, n) = entry;
-    if (!n.ok) {
+    if !n.ok {
       return Unresolved;
     }
   }
-  return if (lines.len() == 0) { Diverged } else { Resolutions(lines) };
+  return if lines.len() == 0 { Diverged } else { Resolutions(lines) };
 }
 
 // Local alternate databases have already been searched by the object store.
 // A partial clone can still retrieve a missing object from its promisor.
 function may_fetch_objects(sub: refs.Repo): bool {
-  if (sub.config.all("extensions.partialclone").len() > 0) {
+  if sub.config.all("extensions.partialclone").len() > 0 {
     return true;
   }
   for entry in sub.config.entries {
-    if (entry.name.ends_with(".promisor")) {
+    if entry.name.ends_with(".promisor") {
       return true;
     }
   }
@@ -1814,35 +1814,35 @@ function may_fetch_objects(sub: refs.Repo): bool {
 
 // Compare the commits of a checked-out submodule with their base.
 function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: bool, patch_headers: bool, abbrev: i32): SubmoduleHistory {
-  if (kind_of(base.mode) != KIND_COMMIT || a.hash.len() != 2 * sub.width) {
+  if kind_of(base.mode) != KIND_COMMIT || a.hash.len() != 2 * sub.width {
     return Unresolved;
   }
   let g = walk.graph_of(sub.store());
   let commits: string[] = [];
   for h in [base.hash, a.hash, b.hash] {
     let (next, n) = walk.node(g, h);
-    if (!n.ok) {
+    if !n.ok {
       let info = store.info(next.store, h);
-      if (info.kind == "tag") {
+      if info.kind == "tag" {
         let peeled = rev.commit_of(next.store, h);
-        if (peeled.errors.len() > 0) {
+        if peeled.errors.len() > 0 {
           return MissingCommit(peeled.errors[0]);
         }
-        if (peeled.hash == "") {
+        if peeled.hash == "" {
           return Unresolved;
         }
         let (tag_graph, target) = walk.node(walk.Graph { ...g, store: peeled.store }, peeled.hash);
-        if (!target.ok) {
+        if !target.ok {
           return Unresolved;
         }
         g = tag_graph;
         commits = commits.append(peeled.hash);
         continue;
       }
-      if (info.kind == "blob" || info.kind == "tree") {
+      if info.kind == "blob" || info.kind == "tree" {
         return MissingCommit("error: object " + h + " is a " + info.kind + ", not a commit");
       }
-      if (info.why != "missing" || may_fetch_objects(sub)) {
+      if info.why != "missing" || may_fetch_objects(sub) {
         return Unresolved;
       }
       // Parsing a commit registers its parents as commits in Git. A
@@ -1850,7 +1850,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
       for entry in g.nodes.entries() {
         let (_, seen) = entry;
         for parent in seen.parents {
-          if (parent == h) {
+          if parent == h {
             return MissingCommit("error: Could not read " + h);
           }
         }
@@ -1863,11 +1863,11 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
   for side in [commits[1], commits[2]] {
     let (next, forward) = walk.reaches(g, side, commits[0]);
     g = next;
-    if (!forward) {
+    if !forward {
       // An incomplete walk cannot establish that this side rewound.
       for entry in g.nodes.entries() {
         let (_, n) = entry;
-        if (!n.ok) {
+        if !n.ok {
           return Unresolved;
         }
       }
@@ -1875,14 +1875,14 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
     }
   }
   let (gab, includes_a) = walk.reaches(g, commits[2], commits[1]);
-  if (includes_a) {
+  if includes_a {
     return FastForward(b);
   }
   let (gba, includes_b) = walk.reaches(gab, commits[1], commits[2]);
-  if (includes_b) {
+  if includes_b {
     return FastForward(a);
   }
-  return if (inner) { Diverged } else { submodule_resolutions(sub, gba, commits[1], commits[2], patch_headers, abbrev) };
+  return if inner { Diverged } else { submodule_resolutions(sub, gba, commits[1], commits[2], patch_headers, abbrev) };
 }
 
 // The merge of the versions `o`, `a` and `b` of one path
@@ -1892,60 +1892,60 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
   let st = st_in;
   let clean = true;
   let mode = b.mode;
-  if (a.mode != b.mode && a.mode != o.mode) {
+  if a.mode != b.mode && a.mode != o.mode {
     mode = a.mode;
     clean = b.mode == o.mode;
   }
-  if (a.hash == b.hash || a.hash == o.hash) {
+  if a.hash == b.hash || a.hash == o.hash {
     return (st, clean, Version { mode: mode, hash: b.hash });
   }
-  if (b.hash == o.hash) {
+  if b.hash == o.hash {
     return (st, clean, Version { mode: mode, hash: a.hash });
   }
   let kind = kind_of(a.mode);
-  if (kind == KIND_FILE) {
+  if kind == KIND_FILE {
     let two_way = kind_of(o.mode) != kind;
-    let (st1, status, hash) = merge_3way(st, path, if (two_way) { no_version(st.store).hash } else { o.hash }, a.hash, b.hash, names, extra_marker);
+    let (st1, status, hash) = merge_3way(st, path, if two_way { no_version(st.store).hash } else { o.hash }, a.hash, b.hash, names, extra_marker);
     return (st1, clean && status == CLEAN, Version { mode: mode, hash: hash });
   }
-  if (kind == KIND_COMMIT) {
+  if kind == KIND_COMMIT {
     // Git first opens the checkout, then tries its stored module. When
     // both are absent it records a conflict and keeps the first parent.
     if let Some(repo) = st.o.repo {
       let found = submodule_at(repo, path);
       if let AvailableModule(sub) = found {
-        if (o.hash == no_version(st.store).hash) {
+        if o.hash == no_version(st.store).hash {
           st = message(st, path, "Failed to merge submodule " + path + " (no merge base)");
-          return (st, false, if (st.depth > 0) { o } else { a });
+          return (st, false, if st.depth > 0 { o } else { a });
         }
-        match (submodule_history(sub, o, a, b, st.depth > 0, st.o.patch_headers, st.store.abbrev)) {
+        match submodule_history(sub, o, a, b, st.depth > 0, st.o.patch_headers, st.store.abbrev) {
           FastForward(later) => {
             return (st, clean, later);
           },
           Diverged => {
-            if (st.depth == 0) {
+            if st.depth == 0 {
               st = message(st, path, "Failed to merge submodule " + path);
             }
-            return (st, false, if (st.depth > 0) { o } else { a });
+            return (st, false, if st.depth > 0 { o } else { a });
           },
           Resolutions(lines) => {
-            let why = if (lines.len() == 1) { ", but a possible merge resolution exists: " } else { ", but multiple possible merges exist:\n" };
+            let why = if lines.len() == 1 { ", but a possible merge resolution exists: " } else { ", but multiple possible merges exist:\n" };
             st = message(st, path, "Failed to merge submodule " + path + why + lines.join("\n"));
             return (st, false, a);
           },
           Rewind => {
             st = message(st, path, "Failed to merge submodule " + path + " (commits don't follow merge-base)");
-            return (st, false, if (st.depth > 0) { o } else { a });
+            return (st, false, if st.depth > 0 { o } else { a });
           },
           BadRef(name) => {
             return (State { ...st, fatal: "bad object " + name }, false, a);
           },
           MissingCommit(diagnostic) => {
-            if (diagnostic != "") {
+            if diagnostic != "" {
               st = State { ...st, warnings: st.warnings.append(diagnostic + "\n") };
             }
             st = message(st, path, "Failed to merge submodule " + path + " (commits not present)");
-            return (st, false, if (st.depth > 0) { o } else { a });
+            return (st, false, if st.depth > 0 { o } else { a });
           },
           Unresolved => {}
         }
@@ -1959,14 +1959,14 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
       }
       if let MissingModule = found {
         st = message(st, path, "Failed to merge submodule " + path + " (not checked out)");
-        return (st, false, if (st.depth > 0) { o } else { a });
+        return (st, false, if st.depth > 0 { o } else { a });
       }
     }
     return (State { ...st, fatal: gap("the merge of a submodule (" + path + ")") }, false, a);
   }
   // Two links: an inner merge keeps the base, and the last merge keeps
   // the first side.
-  if (st.depth > 0) {
+  if st.depth > 0 {
     return (st, false, o);
   }
   return (st, false, Version { mode: mode, hash: a.hash });
@@ -1987,28 +1987,28 @@ function process_renames(st_in: State, renames: Rename[]): State {
   let st = st_in;
   let none = no_version(st.store);
   let i = 0;
-  while (i < renames.len() && st.fatal.len() == 0) {
+  while i < renames.len() && st.fatal.len() == 0 {
     let r = renames[i];
     i += 1;
-    if (r.old == r.new) {
+    if r.old == r.new {
       continue;
     }
     let Some(found_old) = st.paths.get(r.old) else {
       continue;
     };
     let oldinfo = found_old;
-    if (oldinfo.clean) {
+    if oldinfo.clean {
       continue;
     }
     let Some(found_new) = st.paths.get(r.new) else {
       return State { ...st, fatal: gap("a rename to a path with no entry (" + r.new + ")") };
     };
     let newinfo = found_new;
-    if (i < renames.len() && renames[i].old == r.old) {
+    if i < renames.len() && renames[i].old == r.old {
       // The two sides renamed the file.
       let other_new = renames[i].new;
       i += 1;
-      if (other_new == r.new) {
+      if other_new == r.new {
         st = with_path(st, r.new, Info { ...newinfo, stages: newinfo.stages.with(0, oldinfo.stages[0]), filemask: newinfo.filemask | 1 });
         st = with_path(st, r.old, Info { ...oldinfo, is_null: true, clean: true });
         continue;
@@ -2016,19 +2016,19 @@ function process_renames(st_in: State, renames: Rename[]): State {
       let Some(side2) = st.paths.get(other_new) else {
         return State { ...st, fatal: gap("a rename to a path with no entry (" + other_new + ")") };
       };
-      if (newinfo.clean || side2.clean) {
+      if newinfo.clean || side2.clean {
         return State { ...st, fatal: gap("a rename to a path that has no conflict (" + r.old + ")") };
       }
       let (st1, clean, merged) = content_merge(st, r.old, oldinfo.stages[0], newinfo.stages[1], side2.stages[2], [r.old, r.new, other_new], 1 + 2 * st.depth);
       st = st1;
       let binary = !clean && same(merged, newinfo.stages[1]);
       st = with_path(st, r.new, Info { ...newinfo, stages: newinfo.stages.with(1, merged), path_conflict: true });
-      st = with_path(st, other_new, Info { ...side2, stages: side2.stages.with(2, if (binary) { side2.stages[2] } else { merged }), path_conflict: true });
+      st = with_path(st, other_new, Info { ...side2, stages: side2.stages.with(2, if binary { side2.stages[2] } else { merged }), path_conflict: true });
       st = with_path(st, r.old, Info { ...oldinfo, path_conflict: true });
       st = message(st, r.old, "CONFLICT (rename/rename): " + r.old + " renamed to " + r.new + " in " + st.branch1 + " and to " + other_new + " in " + st.branch2 + ".");
       continue;
     }
-    if (newinfo.clean) {
+    if newinfo.clean {
       return State { ...st, fatal: gap("a rename to a path that has no conflict (" + r.new + ")") };
     }
     let target = r.side;
@@ -2036,35 +2036,35 @@ function process_renames(st_in: State, renames: Rename[]): State {
     let source_deleted = oldinfo.filemask == 1;
     let type_changed = !source_deleted && kind_of(oldinfo.stages[other].mode) == KIND_FILE != (kind_of(newinfo.stages[target].mode) == KIND_FILE);
     let collision = (newinfo.filemask & 1 << other) != 0 && !type_changed;
-    let rename_branch = if (target == 1) { st.branch1 } else { st.branch2 };
-    let delete_branch = if (target == 1) { st.branch2 } else { st.branch1 };
+    let rename_branch = if target == 1 { st.branch1 } else { st.branch2 };
+    let delete_branch = if target == 1 { st.branch2 } else { st.branch1 };
     let deleted = "CONFLICT (rename/delete): " + r.old + " renamed to " + r.new + " in " + rename_branch + ", but deleted in " + delete_branch + ".";
-    if (collision && !source_deleted) {
+    if collision && !source_deleted {
       // A rename to a path that the other side has also.
       let names: string[] = [r.old, r.old, r.old].with(target, r.new);
-      let side1 = if (target == 1) { newinfo } else { oldinfo };
-      let side2 = if (target == 2) { newinfo } else { oldinfo };
+      let side1 = if target == 1 { newinfo } else { oldinfo };
+      let side2 = if target == 2 { newinfo } else { oldinfo };
       let (st1, clean, merged) = content_merge(st, r.old, oldinfo.stages[0], side1.stages[1], side2.stages[2], names, 1 + 2 * st.depth);
       st = st1;
       newinfo = Info { ...newinfo, stages: newinfo.stages.with(target, merged) };
-      if (!clean) {
+      if !clean {
         st = message(st, r.new, "CONFLICT (rename involved in collision): rename of " + r.old + " -> " + r.new + " has content conflicts AND collides with another path; this may result in nested conflict markers.");
       }
-    } else if (collision) {
+    } else if collision {
       newinfo = Info { ...newinfo, path_conflict: true };
       st = message(st, r.new, deleted);
     } else {
       newinfo = Info { ...newinfo, stages: newinfo.stages.with(0, oldinfo.stages[0]), filemask: newinfo.filemask | 1, names: newinfo.names.with(0, r.old) };
-      if (type_changed) {
+      if type_changed {
         oldinfo = Info { ...oldinfo, stages: oldinfo.stages.with(0, none), filemask: oldinfo.filemask & 6 };
-      } else if (source_deleted) {
+      } else if source_deleted {
         newinfo = Info { ...newinfo, path_conflict: true };
         st = message(st, r.new, deleted);
       } else {
         newinfo = Info { ...newinfo, stages: newinfo.stages.with(other, oldinfo.stages[other]), filemask: newinfo.filemask | 1 << other, names: newinfo.names.with(other, r.old) };
       }
     }
-    if (!type_changed) {
+    if !type_changed {
       oldinfo = Info { ...oldinfo, is_null: true, clean: true };
     }
     st = with_path(with_path(st, r.old, oldinfo), r.new, newinfo);
@@ -2089,18 +2089,18 @@ function directory_renames(st_in: State): (State, Map[string, string][]) {
       let twice = false;
       let best = "";
       for k in 0..d.targets.len() {
-        if (d.counts[k] == most) {
+        if d.counts[k] == most {
           twice = true;
-        } else if (d.counts[k] > most) {
+        } else if d.counts[k] > most {
           most = d.counts[k];
           twice = false;
           best = d.targets[k];
         }
       }
-      if (most == 0) {
+      if most == 0 {
         continue;
       }
-      if (twice) {
+      if twice {
         st = message(st, d.dir, "CONFLICT (directory rename split): Unclear where to rename " + d.dir + " to; it was renamed to multiple other directories, with no destination getting a majority of the files.");
       } else {
         found = found.with(side, found[side].insert(d.dir, best));
@@ -2109,7 +2109,7 @@ function directory_renames(st_in: State): (State, Map[string, string][]) {
   }
   for e in found[1].entries() {
     let (dir, _) = e;
-    if (found[2].contains(dir)) {
+    if found[2].contains(dir) {
       found = [Map { }, found[1].remove(dir), found[2].remove(dir)];
     }
   }
@@ -2119,7 +2119,7 @@ function directory_renames(st_in: State): (State, Map[string, string][]) {
 // The nearest directory above `path` that has a new place, or "".
 function renamed_dir(path: string, dir_renames: Map[string, string]): string {
   let dir = treediff.dir_of(path);
-  while (dir.len() > 0 && !dir_renames.contains(dir)) {
+  while dir.len() > 0 && !dir_renames.contains(dir) {
     dir = treediff.dir_of(dir);
   }
   return dir;
@@ -2128,7 +2128,7 @@ function renamed_dir(path: string, dir_renames: Map[string, string]): string {
 // The path `path` below the directory `old_dir` in the new place of the
 // directory (`apply_dir_rename` of git).
 function in_new_dir(path: string, old_dir: string, new_dir: string): string {
-  return new_dir + objects.part(path, if (new_dir.len() == 0) { old_dir.len() + 1 } else { old_dir.len() }, path.len());
+  return new_dir + objects.part(path, if new_dir.len() == 0 { old_dir.len() + 1 } else { old_dir.len() }, path.len());
 }
 
 // The paths of `moves` that the directory renames `dir_renames` of the
@@ -2137,12 +2137,12 @@ function collisions_of(dir_renames: Map[string, string], moves: Rename[]): Map[s
   let out: Map[string, Collision] = Map { };
   for m in moves {
     let dir = renamed_dir(m.new, dir_renames);
-    if (dir.len() == 0) {
+    if dir.len() == 0 {
       continue;
     }
     let new_path = in_new_dir(m.new, dir, dir_renames.get_or(dir, ""));
     let c = out.get_or(new_path, Collision { sources: [], reported: false });
-    if (!c.sources.contains(m.new)) {
+    if !c.sources.contains(m.new) {
       out = out.insert(new_path, Collision { ...c, sources: cmp.sort_by(c.sources.append(m.new), text_cmp) });
     }
   }
@@ -2155,22 +2155,22 @@ function collisions_of(dir_renames: Map[string, string], moves: Rename[]): Map[s
 // `own_renames` those of the side of `m`. A new path that is not free,
 // or that more than one file moves to, gives a message and no move.
 function directory_rename_of(st: State, m: Rename, dir_renames: Map[string, string], own_renames: Map[string, string], other_collisions: Map[string, Collision], collisions: Map[string, Collision]): (State, Map[string, Collision], string) {
-  if (dir_renames.is_empty() || other_collisions.contains(m.new)) {
+  if dir_renames.is_empty() || other_collisions.contains(m.new) {
     return (st, collisions, "");
   }
   let dir = renamed_dir(m.new, dir_renames);
-  if (dir.len() == 0) {
+  if dir.len() == 0 {
     return (st, collisions, "");
   }
   let new_dir = dir_renames.get_or(dir, "");
-  if (own_renames.contains(new_dir)) {
+  if own_renames.contains(new_dir) {
     return (st, collisions, "");
   }
   let new_path = in_new_dir(m.new, dir, new_dir);
   let Some(c) = collisions.get(new_path) else {
     return (State { ...st, fatal: gap("a directory rename with no record of its paths") }, collisions, "");
   };
-  if (c.reported) {
+  if c.reported {
     return (st, collisions, "");
   }
   let in_way = false;
@@ -2178,11 +2178,11 @@ function directory_rename_of(st: State, m: Rename, dir_renames: Map[string, stri
     in_way = info.clean || (1 << m.side & (info.filemask | info.dirmask)) != 0 || (info.filemask & 1) != 0 && m.old != new_path;
   }
   let sources = c.sources.join(", ");
-  if (in_way) {
+  if in_way {
     let now = message(st, new_path, "CONFLICT (implicit dir rename): Existing file/dir at " + new_path + " in the way of implicit directory rename(s) putting the following path(s) there: " + sources + ".");
     return (now, collisions.insert(new_path, Collision { ...c, reported: true }), "");
   }
-  if (c.sources.len() > 1) {
+  if c.sources.len() > 1 {
     let now = message(st, new_path, "CONFLICT (implicit dir rename): Cannot map more than one path to " + new_path + "; implicit directory renames tried to put these paths there: " + sources);
     return (now, collisions.insert(new_path, Collision { ...c, reported: true }), "");
   }
@@ -2199,29 +2199,29 @@ function move_path(st_in: State, old_path: string, new_path: string): State {
     return State { ...st, fatal: gap("a directory rename of a path with no entry (" + old_path + ")") };
   };
   let ci = found;
-  if (ci.clean || ci.filemask != 2 && ci.filemask != 4 || ci.dirmask > 1) {
+  if ci.clean || ci.filemask != 2 && ci.filemask != 4 || ci.dirmask > 1 {
     return State { ...st, fatal: gap("a directory rename of a path that is not a file of one side (" + old_path + ")") };
   }
   // The directories above the new path that the merge does not have yet.
   let missing: string[] = [];
   let parent = treediff.dir_of(new_path);
-  while (parent.len() > 0 && !st.paths.contains(parent)) {
+  while parent.len() > 0 && !st.paths.contains(parent) {
     missing = missing.append(parent);
     parent = treediff.dir_of(parent);
   }
   let k = missing.len();
-  while (k > 0) {
+  while k > 0 {
     k -= 1;
     st = with_path(st, missing[k], Info { dir: parent, clean: false, is_null: false, result: none, stages: [none, none, none], names: ["", "", ""], filemask: 0, dirmask: ci.filemask, match_mask: 0, df_conflict: false, path_conflict: false });
     parent = missing[k];
   }
-  if (ci.dirmask == 0) {
+  if ci.dirmask == 0 {
     st = State { ...st, paths: st.paths.remove(old_path) };
   } else {
     // A directory of the base stays at the old path.
     let stages = ci.stages;
     for i in 0..3 {
-      if ((ci.dirmask & 1 << i) == 0) {
+      if (ci.dirmask & 1 << i) == 0 {
         stages = stages.with(i, none);
       }
     }
@@ -2230,7 +2230,7 @@ function move_path(st_in: State, old_path: string, new_path: string): State {
   }
   ci = Info { ...ci, dir: parent };
   if let Some(there) = st.paths.get(new_path) {
-    if (there.clean || (there.filemask & ci.filemask) != 0) {
+    if there.clean || (there.filemask & ci.filemask) != 0 {
       return State { ...st, fatal: gap("a directory rename to a path that has no conflict (" + new_path + ")") };
     }
     let index = ci.filemask / 2;
@@ -2269,7 +2269,7 @@ function search_renames(st_in: State): Searched {
       relevant = relevant.remove(source);
     }
     st = State { ...st, relevant: st.relevant.with(side, relevant) };
-    if (!side_renames_possible(st, side)) {
+    if !side_renames_possible(st, side) {
       continue;
     }
     let found = treediff.merge_renames(st.store, st.pairs[side], st.o.rename_limit, treediff.Scope { relevant: relevant, dirs_removed: st.removed[side] });
@@ -2290,14 +2290,14 @@ function keep_renames(st_in: State, queues: treediff.Change[][]): State {
     let cache = st.cache[side];
     for c in queues[side] {
       let old = unsafe { string_from_bytes_unchecked(c.old_path) };
-      let value = if (c.status == b'A') { -1 } else { st.relevant[side].get_or(old, -1) };
-      if (value == treediff.SOURCE_NO_MORE) {
+      let value = if c.status == b'A' { -1 } else { st.relevant[side].get_or(old, -1) };
+      if value == treediff.SOURCE_NO_MORE {
         cache = Cache { ...cache, irrelevant: cache.irrelevant.insert(old, true) };
       }
-      if (value > 0 && c.status == b'D') {
+      if value > 0 && c.status == b'D' {
         cache = Cache { ...cache, pairs: cache.pairs.insert(old, "") };
       }
-      if (value > 0 && c.status == b'R') {
+      if value > 0 && c.status == b'R' {
         let new = unsafe { string_from_bytes_unchecked(c.path) };
         cache = Cache { ...cache, pairs: cache.pairs.insert(old, new), targets: cache.targets.insert(new, true) };
       }
@@ -2315,15 +2315,15 @@ function moves_of(st: State, queues: treediff.Change[][]): Rename[][] {
   for side in 1..3 {
     let list: Rename[] = [];
     for c in queues[side] {
-      if (c.status == b'R' || c.status == b'A') {
+      if c.status == b'R' || c.status == b'A' {
         list = list.append(Rename { old: unsafe { string_from_bytes_unchecked(c.old_path) }, new: unsafe { string_from_bytes_unchecked(c.path) }, side: side });
       }
     }
     for e in st.cache[side].pairs.entries() {
       let (old, new) = e;
-      if (new.len() > 0) {
+      if new.len() > 0 {
         if let Some(info) = st.paths.get(new) {
-          if (!info.clean) {
+          if !info.clean {
             list = list.append(Rename { old: old, new: new, side: side });
           }
         }
@@ -2340,7 +2340,7 @@ function moves_of(st: State, queues: treediff.Change[][]): Rename[][] {
 function with_directory_renames(st_in: State, moves: Rename[][]): (State, Rename[]) {
   let st = st_in;
   let dir_renames: Map[string, string][] = [Map { }, Map { }, Map { }];
-  if (st.depth == 0 && st.o.dir_renames) {
+  if st.depth == 0 && st.o.dir_renames {
     let (st1, found) = directory_renames(st);
     st = st1;
     dir_renames = found;
@@ -2352,13 +2352,13 @@ function with_directory_renames(st_in: State, moves: Rename[][]): (State, Rename
       let (st2, c2, new_path) = directory_rename_of(st, m, dir_renames[3 - side], dir_renames[side], collisions[3 - side], collisions[side]);
       st = st2;
       collisions = collisions.with(side, c2);
-      if (new_path.len() > 0) {
+      if new_path.len() > 0 {
         st = move_path(st, m.new, new_path);
-        if (st.fatal.len() > 0) {
+        if st.fatal.len() > 0 {
           return (st, renames);
         }
         renames = renames.append(Rename { ...m, new: new_path });
-      } else if (m.old != m.new) {
+      } else if m.old != m.new {
         renames = renames.append(m);
       }
     }
@@ -2371,22 +2371,22 @@ function with_directory_renames(st_in: State, moves: Rename[][]): (State, Rename
 // state then holds (`detect_and_process_renames` of git).
 function detect_renames(st_in: State): (State, bool) {
   let known = !st_in.cache[1].pairs.is_empty() || !st_in.cache[2].pairs.is_empty();
-  if (!side_renames_possible(st_in, 1) && !side_renames_possible(st_in, 2) && !known || !st_in.o.renames) {
+  if !side_renames_possible(st_in, 1) && !side_renames_possible(st_in, 2) && !known || !st_in.o.renames {
     return (st_in, false);
   }
   let found = search_renames(st_in);
-  if (found.st.redo && found.detected && !found.limited) {
+  if found.st.redo && found.detected && !found.limited {
     return (keep_renames(found.st, found.queues), true);
   }
   let (st, renames) = with_directory_renames(found.st, moves_of(found.st, found.queues));
-  if (st.fatal.len() > 0) {
+  if st.fatal.len() > 0 {
     return (st, false);
   }
   let places: i32[] = [];
   for k in 0..renames.len() {
     places = places.append(k);
   }
-  let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if (text_cmp(renames[a].old, renames[b].old) != 0) { text_cmp(renames[a].old, renames[b].old) } else { renames[a].side - renames[b].side });
+  let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if text_cmp(renames[a].old, renames[b].old) != 0 { text_cmp(renames[a].old, renames[b].old) } else { renames[a].side - renames[b].side });
   return (process_renames(st, order.map((k: i32): Rename => renames[k])), false);
 }
 
@@ -2401,13 +2401,13 @@ struct Dirs { names: string[], versions: Version[], offset_dirs: string[], offse
 // each path sorts as if `/` ends it.
 function path_order(one: string, two: string): i32 {
   let i = 0;
-  while (i < one.len() && i < two.len() && one[i] == two[i]) {
+  while i < one.len() && i < two.len() && one[i] == two[i] {
     i += 1;
   }
-  let c1 = if (i < one.len()) { one[i] } else { b'/' };
-  let c2 = if (i < two.len()) { two[i] } else { b'/' };
-  if (c1 == c2) {
-    return if (i < one.len()) { 1 } else { -1 };
+  let c1 = if i < one.len() { one[i] } else { b'/' };
+  let c2 = if i < two.len() { two[i] } else { b'/' };
+  if c1 == c2 {
+    return if i < one.len() { 1 } else { -1 };
   }
   return c1 as i32 - c2 as i32;
 }
@@ -2417,12 +2417,12 @@ function path_order(one: string, two: string): i32 {
 function entry_order(a: string, a_mode: string, b: string, b_mode: string): i32 {
   let n = a.len().min(b.len());
   for i in 0..n {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return a[i] as i32 - b[i] as i32;
     }
   }
-  let c1 = if (a.len() > n) { a[n] } else if (a_mode == TREE_MODE) { b'/' } else { 0 };
-  let c2 = if (b.len() > n) { b[n] } else if (b_mode == TREE_MODE) { b'/' } else { 0 };
+  let c1 = if a.len() > n { a[n] } else if a_mode == TREE_MODE { b'/' } else { 0 };
+  let c2 = if b.len() > n { b[n] } else if b_mode == TREE_MODE { b'/' } else { 0 };
   return c1 as i32 - c2 as i32;
 }
 
@@ -2445,31 +2445,31 @@ function write_tree(s: store.Store, d: Dirs, offset: i32): string {
 
 // Adds the result of `path` to the entries of its directory.
 function record(d: Dirs, path: string, info: Info): Dirs {
-  if (info.is_null) {
+  if info.is_null {
     return d;
   }
-  let name = objects.part(path, if (info.dir.len() > 0) { info.dir.len() + 1 } else { 0 }, path.len());
+  let name = objects.part(path, if info.dir.len() > 0 { info.dir.len() + 1 } else { 0 }, path.len());
   return Dirs { ...d, names: d.names.append(name), versions: d.versions.append(info.result) };
 }
 
 // Writes the tree of the last directory when the next path is not in it
 // (`write_completed_directory` of git).
 function complete_directory(st: State, d: Dirs, dir: string): (State, Dirs) {
-  if (d.started && dir == d.last) {
+  if d.started && dir == d.last {
     return (st, d);
   }
-  if (!d.started || dir.starts_with(d.last)) {
+  if !d.started || dir.starts_with(d.last) {
     return (st, Dirs { ...d, offset_dirs: d.offset_dirs.append(dir), offsets: d.offsets.append(d.names.len()), last: dir, started: true });
   }
   let top = d.offsets.len() - 1;
   let offset = d.offsets[top];
   let now = st;
   if let Some(info) = st.paths.get(d.last) {
-    let done = if (offset == d.names.len()) { Info { ...info, is_null: true } } else { Info { ...info, is_null: false, result: Version { mode: TREE_MODE, hash: write_tree(st.store, d, offset) } } };
+    let done = if offset == d.names.len() { Info { ...info, is_null: true } } else { Info { ...info, is_null: false, result: Version { mode: TREE_MODE, hash: write_tree(st.store, d, offset) } } };
     now = with_path(st, d.last, done);
   }
   let out = Dirs { ...d, names: array.slice(d.names, 0, offset), versions: array.slice(d.versions, 0, offset), offset_dirs: array.slice(d.offset_dirs, 0, top), offsets: array.slice(d.offsets, 0, top) };
-  if (top == 0 || out.offset_dirs[top - 1] != dir) {
+  if top == 0 || out.offset_dirs[top - 1] != dir {
     out = Dirs { ...out, offset_dirs: out.offset_dirs.append(dir), offsets: out.offsets.append(out.names.len()) };
   }
   return (now, Dirs { ...out, last: dir });
@@ -2481,7 +2481,7 @@ function unique_path(st: State, path: string, branch: string): string {
   let base = path + "~" + branch.replace("/", "_");
   let out = base;
   let suffix = 0;
-  while (st.paths.contains(out)) {
+  while st.paths.contains(out) {
     out = base + "_" + suffix.to_string();
     suffix += 1;
   }
@@ -2492,7 +2492,7 @@ function unique_path(st: State, path: string, branch: string): string {
 function files_only(st: State, ci: Info): Info {
   let stages = ci.stages;
   for i in 0..3 {
-    if ((ci.filemask & 1 << i) == 0) {
+    if (ci.filemask & 1 << i) == 0 {
       stages = stages.with(i, no_version(st.store));
     }
   }
@@ -2507,39 +2507,39 @@ function process_entry(st_in: State, d_in: Dirs, path_in: string, ci_in: Info): 
   let ci = ci_in;
   let none = no_version(st.store);
   let df_file_index = 0;
-  if (ci.dirmask != 0) {
+  if ci.dirmask != 0 {
     d = record(d, path, ci);
-    if (ci.filemask == 0) {
+    if ci.filemask == 0 {
       return (st, d);
     }
   }
-  if (ci.df_conflict && ci.result.mode.len() == 0) {
+  if ci.df_conflict && ci.result.mode.len() == 0 {
     // The directory is not in the way of the file.
     ci = Info { ...files_only(st, ci), df_conflict: false, clean: false, is_null: false };
-  } else if (ci.df_conflict) {
-    if (ci.filemask == 1) {
+  } else if ci.df_conflict {
+    if ci.filemask == 1 {
       return (with_path(st, path, Info { ...ci, filemask: 0 }), d);
     }
     // The directory stays, and the file moves to a new path.
-    df_file_index = if ((ci.dirmask & 2) != 0) { 2 } else { 1 };
-    let branch = if (df_file_index == 1) { st.branch1 } else { st.branch2 };
+    df_file_index = if (ci.dirmask & 2) != 0 { 2 } else { 1 };
+    let branch = if df_file_index == 1 { st.branch1 } else { st.branch2 };
     let moved = unique_path(st, path, branch);
     st = with_path(st, path, Info { ...ci, filemask: 0 });
     st = message(st, moved, "CONFLICT (file/directory): directory in the way of " + path + " from " + branch + "; moving it to " + moved + " instead.");
     ci = files_only(st, ci);
     path = moved;
   }
-  if (ci.match_mask != 0) {
+  if ci.match_mask != 0 {
     ci = Info { ...ci, clean: !ci.df_conflict && !ci.path_conflict };
-    if (ci.match_mask == 6) {
+    if ci.match_mask == 6 {
       ci = Info { ...ci, result: ci.stages[1] };
     } else {
-      let side = if ((7 & (7 ^ ci.match_mask)) == 4) { 2 } else { 1 };
+      let side = if (7 & (7 ^ ci.match_mask)) == 4 { 2 } else { 1 };
       let gone = ci.stages[side].mode.len() == 0;
       ci = Info { ...ci, result: ci.stages[side], is_null: gone, clean: ci.clean || gone };
     }
-  } else if (ci.filemask >= 6 && kind_of(ci.stages[1].mode) != kind_of(ci.stages[2].mode)) {
-    if (st.depth > 0) {
+  } else if ci.filemask >= 6 && kind_of(ci.stages[1].mode) != kind_of(ci.stages[2].mode) {
+    if st.depth > 0 {
       ci = Info { ...ci, clean: false, result: ci.stages[0], is_null: ci.stages[0].mode.len() == 0 };
     } else {
       // Two kinds of entry: a file moves to a new path, and with no file
@@ -2549,81 +2549,81 @@ function process_entry(st_in: State, d_in: Dirs, path_in: string, ci_in: Info): 
       let b_kind = kind_of(ci.stages[2].mode);
       let rename_a = a_kind == KIND_FILE || b_kind != KIND_FILE;
       let rename_b = a_kind != KIND_FILE;
-      let a_path = if (rename_a) { unique_path(st, path, st.branch1) } else { path };
-      let b_path = if (rename_b) { unique_path(st, path, st.branch2) } else { path };
-      let how = if (rename_a && rename_b) { "both of them so each can be" } else { "one of them so each can be" };
+      let a_path = if rename_a { unique_path(st, path, st.branch1) } else { path };
+      let b_path = if rename_b { unique_path(st, path, st.branch2) } else { path };
+      let how = if rename_a && rename_b { "both of them so each can be" } else { "one of them so each can be" };
       st = message(st, path, "CONFLICT (distinct types): " + path + " had different types on each side; renamed " + how + " recorded somewhere.");
       let second = Info { ...ci, clean: false, result: ci.stages[2], stages: ci.stages.with(1, none), filemask: 5 };
-      if (b_kind != o_kind) {
+      if b_kind != o_kind {
         second = Info { ...second, stages: second.stages.with(0, none), filemask: 4 };
       }
       ci = Info { ...ci, clean: false, result: ci.stages[1], stages: ci.stages.with(2, none), filemask: 3 };
-      if (a_kind != o_kind) {
+      if a_kind != o_kind {
         ci = Info { ...ci, stages: ci.stages.with(0, none), filemask: 2 };
       }
-      if (rename_a && rename_b) {
+      if rename_a && rename_b {
         st = State { ...st, paths: st.paths.remove(path) };
       }
       st = with_path(st, b_path, second);
       d = record(d, b_path, second);
       path = a_path;
     }
-  } else if (ci.filemask >= 6) {
+  } else if ci.filemask >= 6 {
     let (st1, clean, merged) = content_merge(st, path, ci.stages[0], ci.stages[1], ci.stages[2], ci.names, st.depth * 2);
     st = st1;
     ci = Info { ...ci, clean: clean && !ci.df_conflict && !ci.path_conflict, result: merged, is_null: merged.mode.len() == 0 };
-    if (!clean) {
-      let reason = if (kind_of(merged.mode) == KIND_COMMIT) { "submodule" } else if (ci.filemask == 6) { "add/add" } else { "content" };
+    if !clean {
+      let reason = if kind_of(merged.mode) == KIND_COMMIT { "submodule" } else if ci.filemask == 6 { "add/add" } else { "content" };
       st = message(st, path, "CONFLICT (" + reason + "): Merge conflict in " + path);
     }
-  } else if (ci.filemask == 3 || ci.filemask == 5) {
+  } else if ci.filemask == 3 || ci.filemask == 5 {
     // One side changed the file and the other side deleted it.
-    let side = if (ci.filemask == 5) { 2 } else { 1 };
+    let side = if ci.filemask == 5 { 2 } else { 1 };
     // Matching object IDs already establish equality without converting the blob.
-    if (st.o.renormalize) {
+    if st.o.renormalize {
       st = init_attr_index(st);
-      if (st.fatal.len() > 0) {
+      if st.fatal.len() > 0 {
         return (st, d);
       }
     }
-    if (st.o.renormalize && ci.stages[0].mode == ci.stages[side].mode) {
+    if st.o.renormalize && ci.stages[0].mode == ci.stages[side].mode {
       let unchanged = ci.stages[0].hash == ci.stages[side].hash;
-      if (!unchanged) {
+      if !unchanged {
         let (st1, how) = conversion(st, path);
         st = st1;
-        if (st.fatal.len() > 0) {
+        if st.fatal.len() > 0 {
           return (st, d);
         }
-        if (how == Unsupported) {
+        if how == Unsupported {
           return (State { ...st, fatal: refusal(st) }, d);
         }
         let (s1, base) = blob_of(st, ci.stages[0].hash);
         let (s2, changed) = blob_of(s1, ci.stages[side].hash);
         let (s3, base_form) = renormalized(s2, path, base, how, ci.stages[0].hash);
-        if (s3.fatal.len() > 0) {
+        if s3.fatal.len() > 0 {
           return (s3, d);
         }
         let (s4, side_form) = renormalized(s3, path, changed, how, ci.stages[side].hash);
         st = s4;
-        if (st.fatal.len() > 0) {
+        if st.fatal.len() > 0 {
           return (st, d);
         }
         unchanged = base_form == side_form;
       }
-      if (unchanged && !ci.path_conflict) {
+      if unchanged && !ci.path_conflict {
         ci = Info { ...ci, is_null: true, clean: true, df_conflict: false, result: none };
         return (with_path(st, path, ci), record(d, path, ci));
       }
     }
-    ci = Info { ...ci, result: ci.stages[if (st.depth > 0) { 0 } else { side }], clean: false };
-    let modify_branch = if (side == 1) { st.branch1 } else { st.branch2 };
-    let delete_branch = if (side == 1) { st.branch2 } else { st.branch1 };
-    if (!(ci.path_conflict && ci.stages[0].hash == ci.stages[side].hash)) {
+    ci = Info { ...ci, result: ci.stages[if st.depth > 0 { 0 } else { side }], clean: false };
+    let modify_branch = if side == 1 { st.branch1 } else { st.branch2 };
+    let delete_branch = if side == 1 { st.branch2 } else { st.branch1 };
+    if !(ci.path_conflict && ci.stages[0].hash == ci.stages[side].hash) {
       st = message(st, path, "CONFLICT (modify/delete): " + path + " deleted in " + delete_branch + " and modified in " + modify_branch + ".  Version " + modify_branch + " of " + path + " left in tree.");
     }
-  } else if (ci.filemask == 2 || ci.filemask == 4) {
+  } else if ci.filemask == 2 || ci.filemask == 4 {
     ci = Info { ...ci, result: ci.stages[ci.filemask / 2], clean: !ci.df_conflict && !ci.path_conflict };
-  } else if (ci.filemask == 1) {
+  } else if ci.filemask == 1 {
     ci = Info { ...ci, is_null: true, result: none, clean: !ci.path_conflict };
   }
   return (with_path(st, path, ci), record(d, path, ci));
@@ -2633,7 +2633,7 @@ function process_entry(st_in: State, d_in: Dirs, path_in: string, ci_in: Info): 
 // of the tree of the top.
 function process_entries(st_in: State): (State, string) {
   let st = st_in;
-  if (st.paths.is_empty()) {
+  if st.paths.is_empty() {
     return (st, store.hold(st.store, "tree", []));
   }
   let keys: string[] = [];
@@ -2644,7 +2644,7 @@ function process_entries(st_in: State): (State, string) {
   let sorted = cmp.sort_by(keys, path_order);
   let d = Dirs { names: [], versions: [], offset_dirs: [], offsets: [], last: "", started: false };
   let i = sorted.len();
-  while (i > 0 && st.fatal.len() == 0) {
+  while i > 0 && st.fatal.len() == 0 {
     i -= 1;
     let path = sorted[i];
     let Some(before) = st.paths.get(path) else {
@@ -2656,7 +2656,7 @@ function process_entries(st_in: State): (State, string) {
     let Some(info) = st.paths.get(path) else {
       continue;
     };
-    if (info.clean) {
+    if info.clean {
       d = record(d, path, info);
     } else {
       let (st2, d2) = process_entry(st, d, path, info);
@@ -2664,7 +2664,7 @@ function process_entries(st_in: State): (State, string) {
       d = d2;
     }
   }
-  if (st.fatal.len() > 0) {
+  if st.fatal.len() > 0 {
     return (st, "");
   }
   return (st, write_tree(st.store, d, 0));
@@ -2680,22 +2680,22 @@ function no_cache(): Cache {
 // tree (`merge_ort_nonrecursive_internal` of git).
 function merge_trees(st_in: State, base: string, side1: string, side2: string): (State, string) {
   let st = State { ...st_in, checks: Checks { ...st_in.checks, index_ready: false, index_root: "" }, cache: [no_cache(), no_cache(), no_cache()], redo: false, dir_counts: [[], [], []] };
-  while (true) {
+  while true {
     let fresh = Deferred { dirs: [], masks: Map { }, okay: true, targets: Map { } };
     st = State { ...st, paths: Map { }, pairs: [[], [], []], relevant: [Map { }, Map { }, Map { }], removed: [Map { }, Map { }, Map { }], deferred: [fresh, fresh, fresh], mask: 0 };
     st = traverse(st, "", [base, side1, side2]);
-    if (st.fatal.len() == 0) {
+    if st.fatal.len() == 0 {
       st = handle_deferred(st);
     }
-    if (st.fatal.len() > 0) {
+    if st.fatal.len() > 0 {
       return (st, "");
     }
     let (st1, again) = detect_renames(st);
     st = st1;
-    if (st.fatal.len() > 0) {
+    if st.fatal.len() > 0 {
       return (st, "");
     }
-    if (!again) {
+    if !again {
       break;
     }
   }
@@ -2713,7 +2713,7 @@ struct Merge { g: walk.Graph, st: State, made: i32 }
 function merge_recursive(m_in: Merge, bases_in: string[], given: bool, h1: string, h2: string): (Merge, string) {
   let m = m_in;
   let bases = bases_in;
-  if (!given) {
+  if !given {
     let (g1, found) = walk.merge_bases(walk.Graph { ...m.g, store: m.st.store }, h1, [h2]);
     m = Merge { ...m, g: g1, st: State { ...m.st, store: g1.store } };
     bases = found.reverse();
@@ -2721,16 +2721,16 @@ function merge_recursive(m_in: Merge, bases_in: string[], given: bool, h1: strin
   let ancestor = "empty tree";
   let base_tree = "";
   let prev = "";
-  if (bases.len() > 0) {
+  if bases.len() > 0 {
     prev = bases[0];
-    ancestor = if (bases.len() > 1) { "merged common ancestors" } else { refs.short_of(m.st.store, prev, m.st.o.abbrev) };
+    ancestor = if bases.len() > 1 { "merged common ancestors" } else { refs.short_of(m.st.store, prev, m.st.o.abbrev) };
   }
   for k in 1..bases.len() {
     let outer = m.st;
     m = Merge { ...m, st: State { ...outer, depth: outer.depth + 1, branch1: "Temporary merge branch 1", branch2: "Temporary merge branch 2" } };
     let (m1, tree) = merge_recursive(m, [], false, prev, bases[k]);
     m = m1;
-    if (m.st.fatal.len() > 0) {
+    if m.st.fatal.len() > 0 {
       return (m, "");
     }
     m = Merge { ...m, st: State { ...m.st, depth: outer.depth, branch1: outer.branch1, branch2: outer.branch2 } };
@@ -2740,7 +2740,7 @@ function merge_recursive(m_in: Merge, bases_in: string[], given: bool, h1: strin
     prev = name;
   }
   let g = walk.Graph { ...m.g, store: m.st.store };
-  if (prev.len() > 0) {
+  if prev.len() > 0 {
     let (g2, n) = walk.node(g, prev);
     g = g2;
     base_tree = n.tree;

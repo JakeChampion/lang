@@ -56,32 +56,32 @@ pub function reset_prediction(own previous: State): State {
 }
 
 function prepare(own previous: State, rate: i32, frames: i32): State {
-  if (previous.rate == rate) {
+  if previous.rate == rate {
     return previous;
   }
   return State { ...previous, rate: rate, pitch_q8: frames << 7, gain0: 65536, gain1: 65536, subframes: 2, length: 20 };
 }
 
 pub function recovery(control: entropy.Control, losses: i32): entropy.Control {
-  if (losses == 0) {
+  if losses == 0 {
     return control;
   }
   let lpc = control.lpc;
   let first = control.first_lpc;
   lpc = math.expand_lpc16(lpc, 63570);
-  if (first.len() > 0) {
+  if first.len() > 0 {
     first = math.expand_lpc16(first, 63570);
   }
   return entropy.Control { ...control, lpc: lpc, first_lpc: first };
 }
 
 function limit_ltp(own coefficients: i32[], gain: i32): i32[] {
-  if (gain < 11469) {
-    let scale = (11469 << 10) / (if (gain > 1) { gain } else { 1 });
+  if gain < 11469 {
+    let scale = (11469 << 10) / (if gain > 1 { gain } else { 1 });
     for i in 0..5 {
       coefficients = coefficients.with(i, math.s16(math.smulbb(coefficients[i], scale) >> 10));
     }
-  } else if (gain > 15565) {
+  } else if gain > 15565 {
     let scale = (15565 << 14) / gain;
     for i in 0..5 {
       coefficients = coefficients.with(i, math.s16(coefficients[i] * scale >> 14));
@@ -96,13 +96,13 @@ function update_pitch(own previous: State, control: entropy.Control, rate: i32, 
   for i in 0..5 {
     ltp = ltp.with(i, 0);
   }
-  if (control.signal != 3) {
+  if control.signal != 3 {
     return State { ...previous, ltp: ltp, pitch_q8: rate * 18 << 8 };
   }
   let gain = 0;
   let count = duration / 5;
   for offset in 0..count {
-    if (offset * rate * 5 >= control.pitch[count - 1]) {
+    if offset * rate * 5 >= control.pitch[count - 1] {
       break;
     }
     let subframe = count - 1 - offset;
@@ -110,7 +110,7 @@ function update_pitch(own previous: State, control: entropy.Control, rate: i32, 
     for tap in 0..5 {
       candidate += control.ltp[subframe * 5 + tap] * 128;
     }
-    if (candidate > gain) {
+    if candidate > gain {
       gain = candidate;
       pitch = control.pitch[subframe] << 8;
     }
@@ -134,38 +134,38 @@ function update(own previous: State, control: entropy.Control, rate: i32, durati
   }
   return State {
     ...previous, lpc: lpc, excitation: excitation,
-    previous_scale: if (control.signal == 3) { control.ltp_scale } else { 0 },
+    previous_scale: if control.signal == 3 { control.ltp_scale } else { 0 },
     gain0: control.gains[count - 2], gain1: control.gains[count - 1], subframes: count, length: rate * 5,
   };
 }
 
 function glue(own previous: State, own output: i32[], frames: i32): (State, i32[]) {
-  if (previous.count > 0) {
+  if previous.count > 0 {
     let (energy, shift) = math.sum_squares(output[0:frames]);
     return (State { ...previous, concealed_energy: energy, concealed_shift: shift, last_lost: true }, output);
   }
-  if (!previous.last_lost) {
+  if !previous.last_lost {
     return (previous, output);
   }
   let (value, shift) = math.sum_squares(output[0:frames]);
   let energy = value;
   let concealed = previous.concealed_energy;
-  if (shift > previous.concealed_shift) {
+  if shift > previous.concealed_shift {
     concealed >>= shift - previous.concealed_shift;
-  } else if (shift < previous.concealed_shift) {
+  } else if shift < previous.concealed_shift {
     energy >>= previous.concealed_shift - shift;
   }
-  if (energy > concealed) {
+  if energy > concealed {
     let leading = math.clz32(concealed) - 1;
     concealed <<= leading;
-    energy >>= if (24 - leading > 0) { 24 - leading } else { 0 };
-    let fraction = concealed / (if (energy > 1) { energy } else { 1 });
+    energy >>= if 24 - leading > 0 { 24 - leading } else { 0 };
+    let fraction = concealed / (if energy > 1 { energy } else { 1 });
     let gain = math.sqrt_approx(fraction) << 4;
     let slope = (65536 - gain) / frames << 2;
     for i in 0..frames {
       output = output.with(i, math.s16(math.smulwb(gain, output[i])));
       gain += slope;
-      if (gain > 65536) {
+      if gain > 65536 {
         break;
       }
     }
@@ -187,7 +187,7 @@ function energy(excitation: [i32], gain0: i32, gain1: i32, length: i32, count: i
   let scaled = pcm.zeros(length * 2);
   for block in 0..2 {
     let start = (block + count - 2) * length;
-    let gain = if (block == 0) { gain0 >> 6 } else { gain1 >> 6 };
+    let gain = if block == 0 { gain0 >> 6 } else { gain1 >> 6 };
     for i in 0..length {
       scaled = scaled.with(block * length + i, math.sat16(math.smulww(excitation[start + i], gain) >> 8));
     }
@@ -198,16 +198,16 @@ function energy(excitation: [i32], gain0: i32, gain1: i32, length: i32, count: i
 }
 
 function random_gains(previous: State, coefficients: [i32], voiced: bool, order: i32): (i32, i32, i32) {
-  let harmonic = if (previous.count > 0) { 31130 } else { 32440 };
-  let random = if (voiced) { if (previous.count > 0) { 26214 } else { 31130 } } else { if (previous.count > 0) { 29491 } else { 32440 } };
+  let harmonic = if previous.count > 0 { 31130 } else { 32440 };
+  let random = if voiced { if previous.count > 0 { 26214 } else { 31130 } } else { if previous.count > 0 { 29491 } else { 32440 } };
   let scale = previous.random_scale;
-  if (previous.count == 0) {
+  if previous.count == 0 {
     scale = 16384;
-    if (voiced) {
+    if voiced {
       for value in previous.ltp {
         scale = math.s16(scale - value);
       }
-      if (scale < 3277) {
+      if scale < 3277 {
         scale = 3277;
       }
       scale = math.s16(scale * previous.previous_scale >> 14);
@@ -225,7 +225,7 @@ function whiten(own pitch: i32[], own whitened: i32[], history: [i32], coefficie
   let start = memory - lag - order - 2;
   whitened = core.analysis_filter(whitened, history, coefficients, start, 0, memory - start);
   let inverse = math.inverse32_varq(gain, 46);
-  if (inverse > math.MAX32 >> 1) {
+  if inverse > math.MAX32 >> 1 {
     inverse = math.MAX32 >> 1;
   }
   for i in start + order..memory {
@@ -257,7 +257,7 @@ function long_term(own previous: State, own pitch: i32[], source: [i32], length:
     }
     scale = math.s16(scale * random >> 15);
     pitch_q8 = math.smlawb(pitch_q8, pitch_q8, 655);
-    if (pitch_q8 > 18 * previous.rate << 8) {
+    if pitch_q8 > 18 * previous.rate << 8 {
       pitch_q8 = 18 * previous.rate << 8;
     }
     lag = math.rshift_round32(pitch_q8, 8);
@@ -290,27 +290,27 @@ function short_term(own synthesis: core.State, own pitch: i32[], coefficients: [
 }
 
 pub function conceal(own previous: State, own synthesis: core.State, voiced: bool, rate: i32, duration: i32): Result[(State, core.State, i32[], i32), pcm.AudioError] {
-  if (!entropy.valid_frame(rate, duration)) {
+  if !entropy.valid_frame(rate, duration) {
     return Err(pcm.Header);
   }
   let length = rate * 5;
   let count = duration / 5;
   let frames = rate * duration;
   let memory = 4 * length;
-  let order = if (rate == 16) { 16 } else { 10 };
+  let order = if rate == 16 { 16 } else { 10 };
   previous = prepare(previous, rate, frames);
   let coefficients = previous.lpc;
-  if (previous.first) {
+  if previous.first {
     for i in 0..16 {
       coefficients = coefficients.with(i, 0);
     }
   }
   let (a, a_shift, b, b_shift) = energy(previous.excitation, previous.gain0, previous.gain1, length, count);
   let random_start = previous.subframes * previous.length - 128;
-  if (a >> b_shift < b >> a_shift) {
+  if a >> b_shift < b >> a_shift {
     random_start = (previous.subframes - 1) * previous.length - 128;
   }
-  if (random_start < 0) {
+  if random_start < 0 {
     random_start = 0;
   }
   coefficients = math.expand_lpc16(coefficients, 64881);

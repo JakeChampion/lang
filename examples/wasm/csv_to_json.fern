@@ -18,14 +18,14 @@ function main(): i32 {
     return 1;
   };
   let lines = text.trim().split("\n");
-  if (lines.len() == 0 || lines[0].is_empty()) {
+  if lines.len() == 0 || lines[0].is_empty() {
     print("[]");
     return 0;
   }
   let headers = lines[0].split(",");
   let rows: json.JsonValue[] = [];
   for line in array.drop(lines, 1) {
-    if (!line.is_empty()) {
+    if !line.is_empty() {
       rows = rows.append(row_to_object(headers, line.split(",")));
     }
   }

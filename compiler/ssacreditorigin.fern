@@ -10,11 +10,11 @@ function refused(f: ssa.SFunc, why: string): Origin {
 }
 
 pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
-  if (f.name == "" || f.name.starts_with("__fern_") || shape == "" || references.len() < 1 || references.len() > 2 || f.nparams != references.len() || f.takes_env || f.blocks.len() != 1) {
+  if f.name == "" || f.name.starts_with("__fern_") || shape == "" || references.len() < 1 || references.len() > 2 || f.nparams != references.len() || f.takes_env || f.blocks.len() != 1 {
     return refused(f, "unsupported allocation producer boundary");
   }
   let b = f.blocks[0];
-  if (b.id < 0 || b.id != f.entry || b.preds.len() != 0 || b.term.kind_tag != ssa.RetTerm || f.nvals < f.nparams) {
+  if b.id < 0 || b.id != f.entry || b.preds.len() != 0 || b.term.kind_tag != ssa.RetTerm || f.nvals < f.nparams {
     return refused(f, "unsupported allocation producer graph");
   }
   let values: i32[] = [];
@@ -27,61 +27,61 @@ pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
   for ref in references {
     params = params.append(false);
     fields = fields.append(false);
-    credits = credits.append(if (ref) { 1 } else { 0 });
+    credits = credits.append(if ref { 1 } else { 0 });
   }
   let words = references.len();
   let allocated = false;
   let shaped = false;
   for original in b.insts {
-    if (original.result < 0 || original.result >= f.nvals || util.index_of_i32(defined, original.result) >= 0) {
+    if original.result < 0 || original.result >= f.nvals || util.index_of_i32(defined, original.result) >= 0 {
       return refused(f, "invalid allocation producer definition");
     }
     let args: i32[] = [];
     for arg in original.args {
       let position = util.index_of_i32(defined, arg);
-      if (position < 0 || values[position] < 0) {
+      if position < 0 || values[position] < 0 {
         return refused(f, "unavailable allocation producer operand");
       }
       args = args.append(position);
     }
     defined = defined.append(original.result);
-    if (original.result > last) {
+    if original.result > last {
       last = original.result;
     }
     let op = ssa.SInst { ...original, args: args };
     let kind = -1;
-    if (op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.str == "") {
-      if (op.imm < 0 || op.imm >= params.len() || params[op.imm]) {
+    if op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.str == "" {
+      if op.imm < 0 || op.imm >= params.len() || params[op.imm] {
         return refused(f, "invalid allocation producer parameter");
       }
       params = params.with(op.imm, true);
       kind = op.imm + 3;
-    } else if (op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "") {
+    } else if op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "" {
       kind = 0;
-    } else if (op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "") {
+    } else if op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "" {
       kind = values[op.args[0]];
-    } else if (op.kind_tag == ssa.ARR_BOX && op.args.len() == 0 && op.str == "box") {
-      if (allocated || op.imm != words - 1) {
+    } else if op.kind_tag == ssa.ARR_BOX && op.args.len() == 0 && op.str == "box" {
+      if allocated || op.imm != words - 1 {
         return refused(f, "invalid allocation producer capacity or multiplicity");
       }
       allocated = true;
       kind = 1;
-    } else if (op.kind_tag == ssa.SHAPE_ADDR && op.args.len() == 0 && op.imm == 0 && op.str == shape) {
+    } else if op.kind_tag == ssa.SHAPE_ADDR && op.args.len() == 0 && op.imm == 0 && op.str == shape {
       kind = 2;
-    } else if (op.kind_tag == ssa.ST_AT && op.args.len() == 2 && values[op.args[0]] == 1) {
+    } else if op.kind_tag == ssa.ST_AT && op.args.len() == 2 && values[op.args[0]] == 1 {
       let source = values[op.args[1]];
-      if (op.imm == ssa.tag_offset() && op.str == "u32" && source == 2 && !shaped) {
+      if op.imm == ssa.tag_offset() && op.str == "u32" && source == 2 && !shaped {
         shaped = true;
       } else {
-        if (op.str != "" || op.imm < 0 || op.imm >= references.len() * 8 || op.imm % 8 != 0) {
+        if op.str != "" || op.imm < 0 || op.imm >= references.len() * 8 || op.imm % 8 != 0 {
           return refused(f, "invalid allocation producer initialization");
         }
         let slot = op.imm / 8;
-        if (fields[slot] || source != slot + 3) {
+        if fields[slot] || source != slot + 3 {
           return refused(f, "invalid allocation producer initialization");
         }
-        if (references[slot]) {
-          if (credits[slot] != 1) {
+        if references[slot] {
+          if credits[slot] != 1 {
             return refused(f, "invalid allocation producer credit transfer");
           }
           credits = credits.with(slot, 0);
@@ -93,19 +93,19 @@ pub function producer(f: ssa.SFunc, shape: string, references: bool[]): Origin {
     }
     values = values.append(kind);
   }
-  if (last < f.nvals - 1) {
+  if last < f.nvals - 1 {
     return refused(f, "unsupported allocation producer graph");
   }
-  if (!allocated || !shaped) {
+  if !allocated || !shaped {
     return refused(f, "incomplete allocation producer initialization");
   }
   for i in 0..fields.len() {
-    if (!params[i] || !fields[i] || credits[i] != 0) {
+    if !params[i] || !fields[i] || credits[i] != 0 {
       return refused(f, "incomplete allocation producer initialization");
     }
   }
   let returned = util.index_of_i32(defined, b.term.value);
-  if (returned < 0 || values[returned] != 1) {
+  if returned < 0 || values[returned] != 1 {
     return refused(f, "fresh allocation producer return required");
   }
   return Origin { proof: helper.Proof { ok: true, function_name: f.name, message: "proved initialized allocation origin" }, words: words };

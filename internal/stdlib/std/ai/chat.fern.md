@@ -85,7 +85,7 @@ pub enum Role {
 
 // The name of the role in a prompt.
 pub function (r: Role) name(): string {
-  match (r) {
+  match r {
     System => {
       return "system";
     },
@@ -156,7 +156,7 @@ pub function smollm2(): Template {
 // answer starts with empty thoughts, and the model writes the answer
 // only.
 pub function qwen3(thinks: bool): Template {
-  let answer = if (thinks) { "" } else { "<think>\n\n</think>\n\n" };
+  let answer = if thinks { "" } else { "<think>\n\n</think>\n\n" };
   return Template { open: "<|im_start|>", close: "<|im_end|>", system: "", answer: answer, tools: true };
 }
 
@@ -170,21 +170,21 @@ function (t: Template) one(role: Role, text: string): string {
 }
 
 function is_role(messages: Message[], i: i32, want: Role): bool {
-  if (i < 0 || i >= messages.len()) {
+  if i < 0 || i >= messages.len() {
     return false;
   }
   return messages[i].role.name() == want.name();
 }
 
 function no_lines_before(text: string): string {
-  while (text.starts_with("\n")) {
+  while text.starts_with("\n") {
     text = text.drop(1);
   }
   return text;
 }
 
 function no_lines_after(text: string): string {
-  while (text.ends_with("\n")) {
+  while text.ends_with("\n") {
     text = text.remove_suffix("\n");
   }
   return text;
@@ -199,17 +199,17 @@ const TOOLS_END: string = "\n</tools>\n\nFor each function call, return a json o
 function (t: Template) head(tools: Tool[], messages: Message[]): string {
   let first = t.system;
   let given = is_role(messages, 0, System);
-  if (given) {
+  if given {
     first = messages[0].text;
   }
-  if (!t.tools || tools.len() == 0) {
-    if (given || messages.len() > 0 && first != "") {
+  if !t.tools || tools.len() == 0 {
+    if given || messages.len() > 0 && first != "" {
       return t.one(System, first);
     }
     return "";
   }
   let out = t.open + System.name() + "\n";
-  if (given || first != "") {
+  if given || first != "" {
     out += first + "\n\n";
   }
   out += TOOLS_START;
@@ -223,9 +223,9 @@ function (t: Template) head(tools: Tool[], messages: Message[]): string {
 // is only the result of a function is not a question.
 function last_question(messages: Message[]): i32 {
   let i = messages.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let text = messages[i].text;
-    if (is_role(messages, i, User) && !(text.starts_with("<tool_response>") && text.ends_with("</tool_response>"))) {
+    if is_role(messages, i, User) && !(text.starts_with("<tool_response>") && text.ends_with("</tool_response>")) {
       return i;
     }
     i -= 1;
@@ -237,7 +237,7 @@ function last_question(messages: Message[]): i32 {
 // end of thoughts is all answer.
 function thoughts(text: string): (string, string) {
   let parts = text.split("</think>");
-  if (parts.len() < 2) {
+  if parts.len() < 2 {
     return ("", text);
   }
   let before = no_lines_after(parts[0]).split("<think>");
@@ -248,7 +248,7 @@ function thoughts(text: string): (string, string) {
 // thoughts stay only after the last question.
 function (t: Template) said(messages: Message[], i: i32, question: i32): string {
   let (thought, text) = thoughts(messages[i].text);
-  if (i > question && (i == messages.len() - 1 || thought != "")) {
+  if i > question && (i == messages.len() - 1 || thought != "") {
     text = "<think>\n" + no_lines_after(no_lines_before(thought)) + "\n</think>\n\n" + no_lines_before(text);
   }
   return t.open + Assistant.name() + "\n" + text + t.close + "\n";
@@ -258,11 +258,11 @@ function (t: Template) said(messages: Message[], i: i32, question: i32): string 
 // message of the user.
 function (t: Template) result(messages: Message[], i: i32): string {
   let out = "";
-  if (!is_role(messages, i - 1, Tool)) {
+  if !is_role(messages, i - 1, Tool) {
     out = t.open + User.name();
   }
   out += "\n<tool_response>\n" + messages[i].text + "\n</tool_response>";
-  if (!is_role(messages, i + 1, Tool)) {
+  if !is_role(messages, i + 1, Tool) {
     out += t.close + "\n";
   }
   return out;
@@ -281,18 +281,18 @@ pub function (t: Template) prompt_with(tools: Tool[], messages: Message[], start
   let out = t.head(tools, messages);
   let question = last_question(messages);
   for i in 0..messages.len() {
-    if (i == 0 && is_role(messages, 0, System)) {
+    if i == 0 && is_role(messages, 0, System) {
       continue;
     }
-    if (t.tools && is_role(messages, i, Assistant)) {
+    if t.tools && is_role(messages, i, Assistant) {
       out += t.said(messages, i, question);
-    } else if (t.tools && is_role(messages, i, Tool)) {
+    } else if t.tools && is_role(messages, i, Tool) {
       out += t.result(messages, i);
     } else {
       out += t.one(messages[i].role, messages[i].text);
     }
   }
-  if (start_answer) {
+  if start_answer {
     out += t.open + Assistant.name() + "\n" + t.answer;
   }
   return out;
@@ -325,7 +325,7 @@ function call_of(text: string): Option[Call] {
   let Some(json.JString(name)) = o.get("name") else {
     return None;
   };
-  match (o.get("arguments")) {
+  match o.get("arguments") {
     Some(json.JObject(arguments)) => {
       return Some(Call { name: name, arguments: json.encode(json.JObject(arguments)) });
     },
@@ -352,11 +352,11 @@ pub function calls(text: string): Call[] {
 // The thoughts of the answer `text`, and the text after them. An answer
 // that the model has not completed can have thoughts with no end.
 function thought_and_rest(text: string): (string, string) {
-  if (text.contains("</think>")) {
+  if text.contains("</think>") {
     return thoughts(text);
   }
   let parts = text.split("<think>");
-  if (parts.len() < 2) {
+  if parts.len() < 2 {
     return ("", text);
   }
   return (no_lines_before(parts[parts.len() - 1]), "");
@@ -375,7 +375,7 @@ pub function spoken(text: string): string {
   let out = parts[0];
   for i in 1..parts.len() {
     let after = parts[i].split("</tool_call>");
-    if (after.len() > 1) {
+    if after.len() > 1 {
       out += after[after.len() - 1];
     }
   }
@@ -396,7 +396,7 @@ pub enum Error {
 }
 
 pub function (e: Error) message(): string {
-  match (e) {
+  match e {
     NotJson => {
       return "chat: the file is not a JSON object";
     },
@@ -421,7 +421,7 @@ function token(v: json.JsonValue): Result[i32, Error] {
   let Ok(id) = text.parse[i32]() else {
     return Err(BadField("eos_token_id"));
   };
-  if (id < 0) {
+  if id < 0 {
     return Err(BadField("eos_token_id"));
   }
   return Ok(id);
@@ -437,7 +437,7 @@ pub function stops(text: string): Result[i32[], Error] {
     return Err(BadField("eos_token_id"));
   };
   let out: i32[] = [];
-  match (v) {
+  match v {
     json.JArray(items) => {
       for item in items {
         out = out.append(token(item)?);
@@ -447,7 +447,7 @@ pub function stops(text: string): Result[i32[], Error] {
       out = out.append(token(v)?);
     }
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return Err(BadField("eos_token_id"));
   }
   return Ok(out);

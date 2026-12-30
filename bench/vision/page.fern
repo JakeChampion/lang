@@ -35,7 +35,7 @@ function ink(u: f64, v: f64): i32 {
   let word = (u * 40.0) as i32;
   let on_line = v * 50.0 - line as f64 < 0.45 && line >= 3 && line < 47;
   let in_text = on_line && u > 0.08 && u < 0.92 && noise(line, word) % 5 != 0;
-  return if (in_text) { 40 } else { 230 };
+  return if in_text { 40 } else { 230 };
 }
 
 // The frame with the page at the corners `q`. The light falls to 65
@@ -49,7 +49,7 @@ function frame(q: (f64, f64)[]): Option[vision.Gray] {
     for x in 0..WIDTH {
       let (u, v) = t.map(x as f64 + 0.5, y as f64 + 0.5);
       let on_page = u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0;
-      let level = if (on_page) { ink(u, v) } else { 70 + noise(x, y) % 24 };
+      let level = if on_page { ink(u, v) } else { 70 + noise(x, y) % 24 };
       px = px.with(y * WIDTH + x, (level * (1920 * 100 - x * 35) / (1920 * 100)) as u8);
     }
   }
@@ -89,14 +89,14 @@ function least(step: () => i64): (i64, i64) {
 }
 
 function measure(g: vision.Gray, q: page.Quad, flat: vision.Gray): Times {
-  let (find, found) = least((): i64 => if (page.find(g).is_some()) { 1i64 } else { 0i64 });
+  let (find, found) = least((): i64 => if page.find(g).is_some() { 1i64 } else { 0i64 });
   let (flatten, first) = least((): i64 => page.flatten(g, q, flat.width, flat.height).map((p: vision.Gray): i64 => p.pixels[0] as i64).unwrap_or(0i64));
   let (clean, middle) = least((): i64 => {
     let c = page.clean(flat);
     return c.pixels[c.pixels.len() / 2] as i64;
   });
   let (frame_cb, frame_cr) = chroma(g.width / 2, g.height / 2);
-  let (find_color, colored) = least((): i64 => if (page.find_color(g, frame_cb, frame_cr).is_some()) { 1i64 } else { 0i64 });
+  let (find_color, colored) = least((): i64 => if page.find_color(g, frame_cb, frame_cr).is_some() { 1i64 } else { 0i64 });
   let (cb, cr) = chroma(flat.width, flat.height);
   let (color, red) = least((): i64 => vision.color_bt601(flat, cb, cr).map((c: vision.Color): i64 => c.red.pixels[0] as i64).unwrap_or(0i64));
   let Some(made) = vision.color_bt601(flat, cb, cr) else {
@@ -123,11 +123,11 @@ function chroma(width: i32, height: i32): (vision.Gray, vision.Gray) {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     print("usage: page FRAME small|large");
     return 2;
   }
-  let q = if (argv[2] == "large") { [(418.0, 263.0), (1445.0, 88.0), (1526.0, 808.0), (564.0, 904.0)] } else { [(711.0, 176.0), (1251.0, 116.0), (1323.0, 837.0), (843.0, 947.0)] };
+  let q = if argv[2] == "large" { [(418.0, 263.0), (1445.0, 88.0), (1526.0, 808.0), (564.0, 904.0)] } else { [(711.0, 176.0), (1251.0, 116.0), (1323.0, 837.0), (843.0, 947.0)] };
   let Some(g) = frame(q) else {
     return 1;
   };

@@ -20,7 +20,7 @@ import "./ai_scene_vectors";
 // The largest difference between `got` and `want`, or -1 when their
 // lengths are different.
 function apart(got: [f32], want: [f32]): f32 {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return -1.0f32;
   }
   let most = 0.0f32;
@@ -36,7 +36,7 @@ function near(got: [f32], want: [f32]): bool {
 }
 
 function said[T](r: Result[T, picture.Error]): Result[T, string] {
-  match (r) {
+  match r {
     Ok(v) => {
       return Ok(v);
     },
@@ -62,7 +62,7 @@ function eyes(): Result[scene.Model, string] {
 
 function words(): Result[decoder.Model, string] {
   let c = said(picture.words_config(ai_scene_vectors.config()))?;
-  match (decoder.model_at(c, tensors()?, "model.language_model.", "lm_head.weight")) {
+  match decoder.model_at(c, tensors()?, "model.language_model.", "lm_head.weight") {
     Ok(m) => {
       return Ok(m);
     },
@@ -96,16 +96,16 @@ function test_config(): test.TestOutcome {
 
 function changed(from: string, to: string): string {
   let text = ai_scene_vectors.config();
-  if (!text.contains(from)) {
+  if !text.contains(from) {
     return "the fixture does not have " + from;
   }
-  match (scene.config(text.replace(from, to))) {
+  match scene.config(text.replace(from, to)) {
     Ok(_) => {},
     Err(e) => {
       return e.message();
     }
   }
-  return match (picture.words_config(text.replace(from, to))) {
+  return match picture.words_config(text.replace(from, to)) {
     Ok(_) => "a configuration",
     Err(e) => e.message(),
   };
@@ -146,7 +146,7 @@ function test_bad_configs(): test.TestOutcome {
 }
 
 function test_view(): test.TestOutcome {
-  let m = match (eyes()) {
+  let m = match eyes() {
     Ok(m) => m,
     Err(why) => {
       return test.fail(why);
@@ -159,7 +159,7 @@ function test_view(): test.TestOutcome {
   let got = [near(v.rows, ai_scene_vectors.rows()), v.more.len() == 2 && near(v.more[0], want[0]), v.more.len() == 2 && near(v.more[1], want[1])];
   let faults: string[] = [];
   for p in [picture.Shaped { ...shot(), width: 16 }, picture.Shaped { ...shot(), width: 12, height: 32 }, picture.Shaped { width: 0, height: 0, rgb: [] }] {
-    faults = faults.append(match (m.view(p)) {
+    faults = faults.append(match m.view(p) {
       Ok(_) => "a view",
       Err(e) => e.message(),
     });
@@ -183,7 +183,7 @@ function answer(part: i32): Result[(f32[], i32[]), string] {
   let cache = decoder.showing(empty, v.placed(tokens, m.config.mark));
   let row: f32[] = [];
   let at = 0;
-  while (at < tokens.len()) {
+  while at < tokens.len() {
     let end = (at + part).min(tokens.len());
     let Ok((next, last)) = w.advance_rows(cache, x.slice(at * w.config.hidden, end * w.config.hidden)) else {
       return Err("the rows do not run");
@@ -198,7 +198,7 @@ function answer(part: i32): Result[(f32[], i32[]), string] {
   let none: i32[] = [];
   let run = generate.after(cache, scores, none, want);
   let made: i32[] = [];
-  while (true) {
+  while true {
     let Ok((after, token)) = generate.next(w, run) else {
       return Err("a step does not run");
     };
@@ -215,7 +215,7 @@ function answer(part: i32): Result[(f32[], i32[]), string] {
 function test_answer(): test.TestOutcome {
   let got: string[] = [];
   for part in [64, 1, 4] {
-    got = got.append(match (answer(part)) {
+    got = got.append(match answer(part) {
       Ok((scores, made)) => near(scores, ai_scene_vectors.scores()).to_string() + " " + joined(made),
       Err(why) => why,
     });
@@ -272,7 +272,7 @@ function test_bad_rows(): test.TestOutcome {
   let Ok(x) = w.embedded([3, 4]) else {
     return test.fail("there are no embeddings");
   };
-  return test.assert_eq(match (w.advance_rows(decoder.showing(cache, decoder.Picture { first: 0, high: 1, wide: 2, more: [[1.0f32]] }), x)) {
+  return test.assert_eq(match w.advance_rows(decoder.showing(cache, decoder.Picture { first: 0, high: 1, wide: 2, more: [[1.0f32]] }), x) {
     Ok(_) => "a row",
     Err(e) => e.message(),
   }, "decoder: tensor: advance_rows: the added values are not the rows of the picture");
@@ -318,16 +318,16 @@ function test_names(): test.TestOutcome {
     for i in 0..48 {
       part = part.concat(both.data.slice((2 * i + time) * 16, (2 * i + time + 1) * 16));
     }
-    places = places.insert(gguf.model_name("v.patch_embd.weight" + (if (time == 0) { "" } else { ".1" })), kept.len());
+    places = places.insert(gguf.model_name("v.patch_embd.weight" + (if time == 0 { "" } else { ".1" })), kept.len());
     kept = kept.append(tensor.of([16, 3, 4, 4], part));
-    if (time == 0) {
-      half = match (scene.model(c, safetensors.Tensors { places: places, tensors: kept })) {
+    if time == 0 {
+      half = match scene.model(c, safetensors.Tensors { places: places, tensors: kept }) {
         Ok(_) => "a model",
         Err(e) => e.message(),
       };
     }
   }
-  let m = match (scene.model(c, safetensors.Tensors { places: places, tensors: kept })) {
+  let m = match scene.model(c, safetensors.Tensors { places: places, tensors: kept }) {
     Ok(m) => m,
     Err(e) => {
       return test.fail(e.message());
@@ -349,12 +349,12 @@ function model_fault(name: string, shape: i32[]): string {
   let places: Map[string, i32] = Map { };
   let kept: tensor.Tensor[] = [];
   for (key, at) in all.places.entries() {
-    if (key != name || shape.len() > 0) {
+    if key != name || shape.len() > 0 {
       places = places.insert(key, kept.len());
-      kept = kept.append(if (key == name) { tensor.of(shape, all.tensors[at].data) } else { all.tensors[at] });
+      kept = kept.append(if key == name { tensor.of(shape, all.tensors[at].data) } else { all.tensors[at] });
     }
   }
-  return match (scene.model(c, safetensors.Tensors { places: places, tensors: kept })) {
+  return match scene.model(c, safetensors.Tensors { places: places, tensors: kept }) {
     Ok(_) => "a model",
     Err(e) => e.message(),
   };
@@ -385,7 +385,7 @@ function test_resized(): test.TestOutcome {
   let got: string[] = [];
   for s in ai_scene_vectors.resized() {
     let to = hex.decode(s.to).unwrap_or([]);
-    got = got.append(match (picture.resized(s.width, s.height, hex.decode(s.from).unwrap_or([]), s.wide, s.high, picture.Cubic)) {
+    got = got.append(match picture.resized(s.width, s.height, hex.decode(s.from).unwrap_or([]), s.wide, s.high, picture.Cubic) {
       Ok(rgb) => (rgb == to).to_string(),
       Err(e) => e.message(),
     });
@@ -407,7 +407,7 @@ function test_size(): test.TestOutcome {
 function test_fitted(): test.TestOutcome {
   let rgba: u8[] = [];
   for i in 0..2048 {
-    rgba = rgba.concat(if (i % 64 < 32) { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
+    rgba = rgba.concat(if i % 64 < 32 { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
   }
   let Ok(c) = scene.config(ai_scene_vectors.config()) else {
     return test.fail("the configuration does not parse");
@@ -415,7 +415,7 @@ function test_fitted(): test.TestOutcome {
   let Ok(p) = c.fitted(png.encode_rgba8(64, 32, rgba).unwrap_or([]), 600) else {
     return test.fail("the file is not read");
   };
-  let bad = match (c.fitted([1u8, 2u8], 600)) {
+  let bad = match c.fitted([1u8, 2u8], 600) {
     Ok(_) => "a picture",
     Err(e) => e.message(),
   };

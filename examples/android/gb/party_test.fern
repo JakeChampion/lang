@@ -30,7 +30,7 @@ struct Log { now: Cell[i64], roms: (string, u8[])[] }
 
 function file(l: Log, path: string): u8[] {
   for (name, bytes) in l.roms {
-    if (path == "/data/" + name + ".gb") {
+    if path == "/data/" + name + ".gb" {
       return bytes;
     }
   }
@@ -40,7 +40,7 @@ function file(l: Log, path: string): u8[] {
 function fake(l: Log, name: string): control.Device {
   let f = frame();
   return control.Device {
-    read: (path: string): string => if (path == "/data/library") { names(l) } else { "" },
+    read: (path: string): string => if path == "/data/library" { names(l) } else { "" },
     write: (path: string, t: string): () => {},
     read_bytes: (path: string): u8[] => file(l, path),
     write_bytes: (path: string, bytes: u8[]): () => {},
@@ -133,7 +133,7 @@ function run(own t: Two, l: Log, n: i32): Two {
   for k in 0..n {
     let at_frame = t.frame + k + 2;
     l.now.set(l.now.get() + FRAME_NS);
-    if (to_a.len() > t.late) {
+    if to_a.len() > t.late {
       a = control.App { ...a, mail: to_a[0] };
       b = control.App { ...b, mail: to_b[0] };
       to_a = to_a.drop(1);
@@ -168,7 +168,7 @@ function together(own t: Two, l: Log): (Two, string) {
 }
 
 function ui_rows(s: control.App): string {
-  return if (s.party.peers.len() > 0) { s.party.peers[0].name } else { "" };
+  return if s.party.peers.len() > 0 { s.party.peers[0].name } else { "" };
 }
 
 // A program that waits for its button A, sends the byte `byte` with the clock
@@ -233,7 +233,7 @@ function test_pads(): test.TestOutcome {
   let got_two = (t.a.aside.is_some() != t.b.aside.is_some()).to_string() + " ";
   t = Two { ...t, a: at(t.a, android.Key(A, 0)) };
   t = run(t, l, 60);
-  got_two += (sum(t.a, 0x10) + sum(t.a, 0x11)).to_string() + (sum(t.b, 0x10) + sum(t.b, 0x11)).to_string() + sum(t.a, if (t.a.party.leads) { 0x10 } else { 0x11 }).to_string() + " ";
+  got_two += (sum(t.a, 0x10) + sum(t.a, 0x11)).to_string() + (sum(t.b, 0x10) + sum(t.b, 0x11)).to_string() + sum(t.a, if t.a.party.leads { 0x10 } else { 0x11 }).to_string() + " ";
   t = Two { ...t, b: at(t.b, android.Key(A, 0)) };
   t = run(t, l, 60);
   got_two += (sum(t.a, 0x10) + sum(t.a, 0x11)).to_string() + (sum(t.b, 0x10) + sum(t.b, 0x11)).to_string() + " ";
@@ -277,8 +277,8 @@ function test_wire(): test.TestOutcome {
   let at_b = "";
   let end = "";
   for k in 0..200 {
-    let (c, from_b) = moved(a, if (k % 50 == 0) { first[k / 50] } else { none });
-    let (d, from_a) = moved(b, if (k == 100) { party.Orders { ...none, frames: [[2u8, 3u8]] } } else { none });
+    let (c, from_b) = moved(a, if k % 50 == 0 { first[k / 50] } else { none });
+    let (d, from_a) = moved(b, if k == 100 { party.Orders { ...none, frames: [[2u8, 3u8]] } } else { none });
     a = c;
     b = d;
     for s in from_a.said {

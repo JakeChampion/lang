@@ -13,12 +13,12 @@ function test_at_i32_last(): test.TestOutcome {
 }
 
 function test_at_i32_wrong_value(): test.TestOutcome {
-  match (test.assert_at([10, 20, 30], 1, 99)) {
+  match test.assert_at([10, 20, 30], 1, 99) {
     Pass => {
       return test.fail("wrong value should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("at index 1") || !msg.contains("expected 99") || !msg.contains("got 20")) {
+      if !msg.contains("at index 1") || !msg.contains("expected 99") || !msg.contains("got 20") {
         return test.fail("expected index + both values: " + msg);
       }
       return test.pass();
@@ -27,12 +27,12 @@ function test_at_i32_wrong_value(): test.TestOutcome {
 }
 
 function test_at_i32_out_of_bounds_high(): test.TestOutcome {
-  match (test.assert_at([10, 20, 30], 5, 0)) {
+  match test.assert_at([10, 20, 30], 5, 0) {
     Pass => {
       return test.fail("OOB high should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("out of bounds") || !msg.contains("length 3")) {
+      if !msg.contains("out of bounds") || !msg.contains("length 3") {
         return test.fail("expected 'out of bounds' + 'length 3': " + msg);
       }
       return test.pass();
@@ -41,12 +41,12 @@ function test_at_i32_out_of_bounds_high(): test.TestOutcome {
 }
 
 function test_at_i32_out_of_bounds_negative(): test.TestOutcome {
-  match (test.assert_at([10, 20, 30], -1, 0)) {
+  match test.assert_at([10, 20, 30], -1, 0) {
     Pass => {
       return test.fail("negative OOB should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("out of bounds")) {
+      if !msg.contains("out of bounds") {
         return test.fail("expected 'out of bounds': " + msg);
       }
       return test.pass();
@@ -56,7 +56,7 @@ function test_at_i32_out_of_bounds_negative(): test.TestOutcome {
 
 function test_at_i32_empty_array(): test.TestOutcome {
   let empty: i32[] = [];
-  match (test.assert_at(empty, 0, 0)) {
+  match test.assert_at(empty, 0, 0) {
     Pass => {
       return test.fail("empty array, idx 0 should fail OOB");
     },
@@ -71,12 +71,12 @@ function test_at_string_pass(): test.TestOutcome {
 }
 
 function test_at_string_wrong_value_embeds_both(): test.TestOutcome {
-  match (test.assert_at(["alpha", "beta"], 0, "ALPHA")) {
+  match test.assert_at(["alpha", "beta"], 0, "ALPHA") {
     Pass => {
       return test.fail("wrong value should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("ALPHA") || !msg.contains("alpha")) {
+      if !msg.contains("ALPHA") || !msg.contains("alpha") {
         return test.fail("expected both values in message: " + msg);
       }
       return test.pass();
@@ -91,12 +91,12 @@ function test_at_i64_pass(): test.TestOutcome {
 
 function test_at_i64_wrong_value(): test.TestOutcome {
   let arr: i64[] = [100 as i64, 200 as i64];
-  match (test.assert_at(arr, 0, 999 as i64)) {
+  match test.assert_at(arr, 0, 999 as i64) {
     Pass => {
       return test.fail("expected mismatch fail");
     },
     Fail(msg) => {
-      if (!msg.contains("expected 999") || !msg.contains("got 100")) {
+      if !msg.contains("expected 999") || !msg.contains("got 100") {
         return test.fail("expected both values: " + msg);
       }
       return test.pass();
@@ -114,7 +114,7 @@ function test_in_range_f32_pass(): test.TestOutcome {
 function test_in_range_f32_inclusive_bounds(): test.TestOutcome {
   let lo = 1.0 as f32;
   let hi = 2.0 as f32;
-  match (test.assert_in_range(lo, lo, hi)) {
+  match test.assert_in_range(lo, lo, hi) {
     Fail(msg) => {
       return test.fail("lo should be in range: " + msg);
     },
@@ -127,12 +127,12 @@ function test_in_range_f32_below(): test.TestOutcome {
   let v = 0.5 as f32;
   let lo = 1.0 as f32;
   let hi = 2.0 as f32;
-  match (test.assert_in_range(v, lo, hi)) {
+  match test.assert_in_range(v, lo, hi) {
     Pass => {
       return test.fail("below-range should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("lower bound")) {
+      if !msg.contains("lower bound") {
         return test.fail("expected 'lower bound': " + msg);
       }
       return test.pass();
@@ -145,12 +145,12 @@ function test_in_range_f32_nan_fails(): test.TestOutcome {
   let nan = z / z;
   let lo = 0.0 as f32;
   let hi = 1.0 as f32;
-  match (test.assert_in_range(nan, lo, hi)) {
+  match test.assert_in_range(nan, lo, hi) {
     Pass => {
       return test.fail("NaN should fail range check");
     },
     Fail(msg) => {
-      if (!msg.contains("NaN")) {
+      if !msg.contains("NaN") {
         return test.fail("expected 'NaN' in failure: " + msg);
       }
       return test.pass();

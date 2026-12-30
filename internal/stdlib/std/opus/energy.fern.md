@@ -93,14 +93,14 @@ function laplace_freq1(fs0: i32, decay: i32): i32 {
 }
 
 function min(a: i32, b: i32): i32 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
 }
 
 function max(a: i32, b: i32): i32 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -111,22 +111,22 @@ pub function laplace_encode(own e: range.Encoder, value: i32, fs0: i32, decay: i
   let fl = 0;
   let fs = fs0;
   let out = value;
-  if (value != 0) {
+  if value != 0 {
     let s = 0;
-    if (value < 0) {
+    if value < 0 {
       s = -1;
     }
     let val = value + s ^ s;
     fl = fs;
     fs = laplace_freq1(fs, decay);
     let i = 1;
-    while (fs > 0 && i < val) {
+    while fs > 0 && i < val {
       fs *= 2;
       fl = fl + fs + 2 * LAPLACE_MINP;
       fs = fs * decay >> 15;
       i += 1;
     }
-    if (fs == 0) {
+    if fs == 0 {
       let ndi_max = 32768 - fl + LAPLACE_MINP - 1;
       ndi_max = ndi_max - s >> 1;
       let di = min(val - i, ndi_max - 1);
@@ -135,7 +135,7 @@ pub function laplace_encode(own e: range.Encoder, value: i32, fs0: i32, decay: i
       out = i + di + s ^ s;
     } else {
       fs += LAPLACE_MINP;
-      if (s == 0) {
+      if s == 0 {
         fl += fs;
       }
     }
@@ -148,23 +148,23 @@ pub function laplace_decode(own d: range.Decoder, fs0: i32, decay: i32): (range.
   let val = 0;
   let fl = 0;
   let fs = fs0;
-  if (fm >= fs) {
+  if fm >= fs {
     val = 1;
     fl = fs;
     fs = laplace_freq1(fs, decay) + LAPLACE_MINP;
-    while (fs > LAPLACE_MINP && fm >= fl + 2 * fs) {
+    while fs > LAPLACE_MINP && fm >= fl + 2 * fs {
       fs *= 2;
       fl += fs;
       fs = (fs - 2 * LAPLACE_MINP) * decay >> 15;
       fs += LAPLACE_MINP;
       val += 1;
     }
-    if (fs <= LAPLACE_MINP) {
+    if fs <= LAPLACE_MINP {
       let di = fm - fl >> 1;
       val += di;
       fl += 2 * di * LAPLACE_MINP;
     }
-    if (fm < fl + fs) {
+    if fm < fl + fs {
       val = -val;
     } else {
       fl += fs;
@@ -189,7 +189,7 @@ const BETA_INTRA: f32 = 0.149993896484375f32;
 const SMALL_ENERGY_ICDF: u8[] = [2u8, 1u8, 0u8];
 
 function fmax(a: f32, b: f32): f32 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -197,21 +197,21 @@ function fmax(a: f32, b: f32): f32 {
 
 function model_at(lm: i32, intra: bool, i: i32): i32 {
   let k = 0;
-  if (intra) {
+  if intra {
     k = 1;
   }
   return (lm * 2 + k) * 42 + 2 * min(i, 20);
 }
 
 function coef_of(lm: i32, intra: bool): f32 {
-  if (intra) {
+  if intra {
     return 0.0f32;
   }
   return PRED_COEF[lm];
 }
 
 function beta_of(lm: i32, intra: bool): f32 {
-  if (intra) {
+  if intra {
     return BETA_INTRA;
   }
   return BETA_COEF[lm];
@@ -227,20 +227,20 @@ pub function unquant_coarse_energy(own d: range.Decoder, start: i32, end: i32, o
     for c in 0..channels {
       let left = budget - d.tell();
       let qi = -1;
-      if (left >= 15) {
+      if left >= 15 {
         let at = model_at(lm, intra, i);
         let (d1, v) = laplace_decode(d, modes.E_PROB_MODEL[at] << 7, modes.E_PROB_MODEL[at + 1] << 6);
         d = d1;
         qi = v;
-      } else if (left >= 2) {
+      } else if left >= 2 {
         let (d1, s) = d.icdf(SMALL_ENERGY_ICDF, 2);
         d = d1;
         qi = s >> 1 ^ 0 - (s & 1);
-      } else if (left >= 1) {
+      } else if left >= 1 {
         let (d1, b) = d.bit_logp(1);
         d = d1;
         qi = 0;
-        if (b) {
+        if b {
           qi = -1;
         }
       }
@@ -259,9 +259,9 @@ struct Pass { e: range.Encoder, old: f32[], error: f32[], badness: i32 }
 // The integer that the encoder codes, before the encoder clips it.
 function target(f: f32, x: f32, decay_bound: f32): i32 {
   let qi = (0.5f32 + f).floor() as i32;
-  if (qi < 0 && x < decay_bound) {
+  if qi < 0 && x < decay_bound {
     qi = qi + (decay_bound - x) as i32;
-    if (qi > 0) {
+    if qi > 0 {
       qi = 0;
     }
   }
@@ -269,7 +269,7 @@ function target(f: f32, x: f32, decay_bound: f32): i32 {
 }
 
 function abs(x: i32): i32 {
-  if (x < 0) {
+  if x < 0 {
     return -x;
   }
   return x;
@@ -280,13 +280,13 @@ function abs(x: i32): i32 {
 // upper bands.
 function limit(qi0: i32, bits_left: i32, not_first: bool, lfe_band: bool): i32 {
   let qi = qi0;
-  if (not_first && bits_left < 24) {
+  if not_first && bits_left < 24 {
     qi = min(1, qi);
   }
-  if (not_first && bits_left < 16) {
+  if not_first && bits_left < 16 {
     qi = max(-1, qi);
   }
-  if (lfe_band) {
+  if lfe_band {
     qi = min(qi, 0);
   }
   return qi;
@@ -294,18 +294,18 @@ function limit(qi0: i32, bits_left: i32, not_first: bool, lfe_band: bool): i32 {
 
 // Codes `qi` with the bits that are left, and gives the value that was coded.
 function code_coarse(own e: range.Encoder, qi0: i32, left: i32, at: i32): (range.Encoder, i32) {
-  if (left >= 15) {
+  if left >= 15 {
     return laplace_encode(e, qi0, modes.E_PROB_MODEL[at] << 7, modes.E_PROB_MODEL[at + 1] << 6);
   }
-  if (left >= 2) {
+  if left >= 2 {
     let qi = max(-1, min(qi0, 1));
     let s = 2 * qi;
-    if (qi < 0) {
+    if qi < 0 {
       s = s ^ 0 - 1;
     }
     return (e.icdf(s, SMALL_ENERGY_ICDF, 2), qi);
   }
-  if (left >= 1) {
+  if left >= 1 {
     let qi = min(0, qi0);
     return (e.bit_logp(qi != 0, 1), qi);
   }
@@ -316,7 +316,7 @@ function coarse_pass(own e0: range.Encoder, start: i32, end: i32, bands: [f32], 
   let e = e0;
   let old = old0;
   let error = error0;
-  if (tell0 + 3 <= budget) {
+  if tell0 + 3 <= budget {
     e = e.bit_logp(intra, 3);
   }
   let coef = coef_of(lm, intra);
@@ -343,7 +343,7 @@ function coarse_pass(own e0: range.Encoder, start: i32, end: i32, bands: [f32], 
       prev = prev.with(c, prev[c] + q - beta * q);
     }
   }
-  if (lfe) {
+  if lfe {
     badness = 0;
   }
   return Pass { e: e, old: old, error: error, badness: badness };
@@ -360,7 +360,7 @@ function loss_distortion(bands: [f32], old: [f32], start: i32, end: i32, channel
       dist = dist + d * d;
     }
   }
-  if (200.0f32 < dist) {
+  if 200.0f32 < dist {
     return 200.0f32;
   }
   return dist;
@@ -379,11 +379,11 @@ function start_intra(r: CoarseRequest): bool {
 
 // How far the energy of a band can fall in one frame.
 function max_decay_of(r: CoarseRequest): f32 {
-  if (r.lfe) {
+  if r.lfe {
     return 3.0f32;
   }
   let room: f32 = 0.125f32 * (r.available_bytes as f32);
-  if (r.end - r.start > 10 && room < 16.0f32) {
+  if r.end - r.start > 10 && room < 16.0f32 {
     return room;
   }
   return 16.0f32;
@@ -405,21 +405,21 @@ pub function quant_coarse_energy(e: range.Encoder, r: CoarseRequest, bands: [f32
   let new_distortion = loss_distortion(bands, old, r.start, r.eff_end, r.channels);
   let max_decay = max_decay_of(r);
   let first = Pass { e: e, old: old, error: error, badness: 0 };
-  if (two_pass || intra) {
+  if two_pass || intra {
     first = coarse_pass(range.Encoder { ...e }, r.start, r.end, bands, old, error, r.budget, tell, r.channels, r.lm, true, max_decay, r.lfe);
   }
   let chosen = first;
-  if (!intra) {
+  if !intra {
     let tell_intra = first.e.tell_frac();
     let second = coarse_pass(range.Encoder { ...e }, r.start, r.end, bands, old, error, r.budget, tell, r.channels, r.lm, false, max_decay, r.lfe);
     chosen = second;
-    if (two_pass && intra_wins(first, second, intra_bias, tell_intra)) {
+    if two_pass && intra_wins(first, second, intra_bias, tell_intra) {
       chosen = first;
       intra = true;
     }
   }
   let delayed = new_distortion;
-  if (!intra) {
+  if !intra {
     delayed = PRED_COEF[r.lm] * PRED_COEF[r.lm] * r.delayed_intra + new_distortion;
   }
   return Coarse { e: chosen.e, old: chosen.old, error: chosen.error, delayed_intra: delayed };
@@ -442,7 +442,7 @@ function final_offset(q2: i32, bits: i32): f32 {
 
 pub function unquant_fine_energy(own d: range.Decoder, start: i32, end: i32, own old: f32[], fine_quant: [i32], channels: i32): (range.Decoder, f32[]) {
   for i in start..end {
-    if (fine_quant[i] > 0) {
+    if fine_quant[i] > 0 {
       for c in 0..channels {
         let (d1, q2) = d.raw(fine_quant[i]);
         d = d1;
@@ -458,8 +458,8 @@ pub function unquant_energy_finalise(own d: range.Decoder, start: i32, end: i32,
   let bits_left = bits_left0;
   for prio in 0..2 {
     let i = start;
-    while (i < end && bits_left >= channels) {
-      if (fine_quant[i] < rate.MAX_FINE_BITS && fine_priority[i] == prio) {
+    while i < end && bits_left >= channels {
+      if fine_quant[i] < rate.MAX_FINE_BITS && fine_priority[i] == prio {
         for c in 0..channels {
           let (d1, q2) = d.raw(1);
           d = d1;
@@ -479,7 +479,7 @@ pub struct Fine { e: range.Encoder, old: f32[], error: f32[] }
 pub function quant_fine_energy(own e: range.Encoder, start: i32, end: i32, own old: f32[], own error: f32[], fine_quant: [i32], channels: i32): Fine {
   for i in start..end {
     let bits = fine_quant[i];
-    if (bits > 0) {
+    if bits > 0 {
       let frac = 1 << bits;
       for c in 0..channels {
         let at = i + c * modes.BANDS;
@@ -499,12 +499,12 @@ pub function quant_energy_finalise(own e: range.Encoder, start: i32, end: i32, o
   let bits_left = bits_left0;
   for prio in 0..2 {
     let i = start;
-    while (i < end && bits_left >= channels) {
-      if (fine_quant[i] < rate.MAX_FINE_BITS && fine_priority[i] == prio) {
+    while i < end && bits_left >= channels {
+      if fine_quant[i] < rate.MAX_FINE_BITS && fine_priority[i] == prio {
         for c in 0..channels {
           let at = i + c * modes.BANDS;
           let q2 = 1;
-          if (error[at] < 0.0f32) {
+          if error[at] < 0.0f32 {
             q2 = 0;
           }
           e = e.bits(q2 as u32, 1);
@@ -537,9 +537,9 @@ pub function amp2log2(band_e: [f32], eff_end: i32, end: i32, channels: i32): f32
   let out: f32[] = [];
   for c in 0..channels {
     for i in 0..modes.BANDS {
-      if (i < eff_end) {
+      if i < eff_end {
         out = out.append(celt_log2(band_e[i + c * modes.BANDS]) - modes.E_MEANS[i]);
-      } else if (i < end) {
+      } else if i < end {
         out = out.append(-14.0f32);
       } else {
         out = out.append(0.0f32);

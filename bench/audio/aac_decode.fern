@@ -16,7 +16,7 @@ function pass(own state: Pass, input: [u8]): Result[Pass, pcm.AudioError] {
   let Pass { decoder, output, frames, samples, packets, observed } = state;
   let limits = pcm.default_limits();
   let at = 0;
-  while (at < input.len()) {
+  while at < input.len() {
     let (next, frame) = decoder.decode_adts_into(input, at, output, limits)?;
     decoder = next;
     output = frame.samples;
@@ -42,13 +42,13 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
   let index = 0;
   for _ in 0..rounds {
     let at = 0;
-    while (at < input.len()) {
+    while at < input.len() {
       let started = clock.monotonic_nanos();
       let (next, frame) = decoder.decode_adts_into(input, at, output, limits)?;
       let elapsed = clock.monotonic_nanos() - started;
       decoder = next;
       output = frame.samples;
-      if (index >= count) {
+      if index >= count {
         return Err(pcm.AudioError.Buffer);
       }
       times = times.with(index, elapsed);
@@ -59,7 +59,7 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
       at += frame.bytes_read;
     }
   }
-  if (index != count) {
+  if index != count {
     return Err(pcm.AudioError.Buffer);
   }
   return Ok(Timed { state: Pass { decoder: decoder, output: output, frames: frames, samples: samples, packets: packets, observed: observed }, times: cmp.sort(times) });
@@ -71,7 +71,7 @@ function dump(input: [u8], c: config.Config): Result[u8[], pcm.AudioError] {
   let decoder = aac.create(c, limits)?;
   let bytes: u8[] = [];
   let at = 0;
-  while (at < input.len()) {
+  while at < input.len() {
     let (next, frame) = decoder.decode_adts(input, at, limits)?;
     decoder = next;
     for i in 0..frame.frames * frame.channels {
@@ -88,10 +88,10 @@ function peak_rss(): i32 {
     return 0;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
+    if line.starts_with("VmHWM:") {
       for part in line.split(" ") {
         let value = part.parse_radix[i32](10).unwrap_or(0);
-        if (value > 0) {
+        if value > 0 {
           return value;
         }
       }
@@ -103,17 +103,17 @@ function peak_rss(): i32 {
 // Usage: aac_decode FILE ROUNDS [PCM]. With PCM, it writes one decode of FILE as f32 and measures nothing.
 // Returns the round count of the arguments, or zero when they are not valid.
 function rounds_of(argv: [string]): i32 {
-  if (argv.len() != 3 && argv.len() != 4) {
+  if argv.len() != 3 && argv.len() != 4 {
     return 0;
   }
   let rounds = argv[2].parse_radix[i32](10).unwrap_or(0);
-  return if (rounds < 1 || rounds > 100000) { 0 } else { rounds };
+  return if rounds < 1 || rounds > 100000 { 0 } else { rounds };
 }
 
 function main(): i32 {
   let argv = args();
   let rounds = rounds_of(argv);
-  if (rounds == 0) {
+  if rounds == 0 {
     return 1;
   }
   let Ok(input) = io.read_input_bytes(argv[1]) else {
@@ -123,11 +123,11 @@ function main(): i32 {
   let Ok(header) = config.adts(input, 0, limits) else {
     return 3;
   };
-  if (argv.len() == 4) {
+  if argv.len() == 4 {
     let Ok(bytes) = dump(input, header.config) else {
       return 4;
     };
-    return match (write_file_bytes(argv[3], bytes)) { Ok(_) => 0, Err(_) => 6 };
+    return match write_file_bytes(argv[3], bytes) { Ok(_) => 0, Err(_) => 6 };
   }
   return measure(input, header.config, rounds);
 }
@@ -147,7 +147,7 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   let expected = state.frames / 4i64;
   let packets = state.packets / 4;
   let observations = packets as i64 * (rounds as i64);
-  if (observations < 1i64 || observations > 2147483647i64) {
+  if observations < 1i64 || observations > 2147483647i64 {
     return 5;
   }
   let count = observations as i32;
@@ -165,7 +165,7 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   let decode_peak = peak_rss();
-  if (state.frames != expected * (rounds as i64) || state.packets != count) {
+  if state.frames != expected * (rounds as i64) || state.packets != count {
     return 5;
   }
   let samples = state.samples;

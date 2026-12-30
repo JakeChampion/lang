@@ -29,14 +29,14 @@ function is_zero(defs: ssa.SInst[], v: i32): bool {
 }
 
 function test_of(defs: ssa.SInst[], term: ssa.STerm): Test {
-  if (term.kind_tag != ssa.BrIfTerm || term.t == term.f || term.cond < 0 || term.cond >= defs.len()) {
+  if term.kind_tag != ssa.BrIfTerm || term.t == term.f || term.cond < 0 || term.cond >= defs.len() {
     return no_test();
   }
   let c = defs[term.cond];
-  if (c.kind_tag != ssa.BINARY || c.args.len() != 2 || c.ir_kind != ir.K_EQ && c.ir_kind != ir.K_NE) {
+  if c.kind_tag != ssa.BINARY || c.args.len() != 2 || c.ir_kind != ir.K_EQ && c.ir_kind != ir.K_NE {
     return no_test();
   }
-  if (is_zero(defs, c.args[1]) && !is_zero(defs, c.args[0])) {
+  if is_zero(defs, c.args[1]) && !is_zero(defs, c.args[0]) {
     return Test { value: c.args[0], eq: c.ir_kind == ir.K_EQ, width: c.imm };
   }
   return no_test();
@@ -49,12 +49,12 @@ struct First { p: i32, yes: i32, no: i32, test: Test }
 function first_at(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], p: i32): First {
   let none = First { p: -1, yes: -1, no: -1, test: no_test() };
   let test = test_of(defs, f.blocks[p].term);
-  if (test.value < 0) {
+  if test.value < 0 {
     return none;
   }
   let yes = ssa.position_of(at, f.blocks[p].term.t);
   let no = ssa.position_of(at, f.blocks[p].term.f);
-  if (yes < 0 || no < 0 || f.blocks[yes].preds.len() != 1 || f.blocks[no].preds.len() != 1) {
+  if yes < 0 || no < 0 || f.blocks[yes].preds.len() != 1 || f.blocks[no].preds.len() != 1 {
     return none;
   }
   return First { p: p, yes: yes, no: no, test: test };
@@ -63,10 +63,10 @@ function first_at(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], p: i32): First {
 // 1 when the block at b is on the side of `first` where its test is true, 0
 // on the other side, and -1 on neither.
 function side_of(dom: ssadeps.Dom, first: First, b: i32): i32 {
-  if (ssadeps.dom_holds(dom, b, first.yes)) {
+  if ssadeps.dom_holds(dom, b, first.yes) {
     return 1;
   }
-  if (ssadeps.dom_holds(dom, b, first.no)) {
+  if ssadeps.dom_holds(dom, b, first.no) {
     return 0;
   }
   return -1;
@@ -75,7 +75,7 @@ function side_of(dom: ssadeps.Dom, first: First, b: i32): i32 {
 // The target that the test `again` picks on the side `side` of `first`.
 function picked(first: First, again: Test, term: ssa.STerm, side: i32): i32 {
   let zero = first.test.eq == (side == 1);
-  if (zero == again.eq) {
+  if zero == again.eq {
     return term.t;
   }
   return term.f;
@@ -86,13 +86,13 @@ function same_value(a: Test, b: Test): bool {
 }
 
 pub function decided(f: ssa.SFunc): ssa.SFunc {
-  if (!tested_twice(f)) {
+  if !tested_twice(f) {
     return f;
   }
   let g = f;
   for rounds in 0..64 {
     let next = round(g);
-    if (!next.changed) {
+    if !next.changed {
       return g;
     }
     g = next.f;
@@ -103,12 +103,12 @@ pub function decided(f: ssa.SFunc): ssa.SFunc {
 // The compare that decides the branch of b, when b holds it. -1 when it does
 // not.
 function own_test(b: ssa.SBlock): i32 {
-  if (b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f) {
+  if b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f {
     return -1;
   }
   for k in 0..b.insts.len() {
     let ins = b.insts[k];
-    if (ins.result == b.term.cond && ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.ir_kind == ir.K_EQ || ins.ir_kind == ir.K_NE)) {
+    if ins.result == b.term.cond && ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.ir_kind == ir.K_EQ || ins.ir_kind == ir.K_NE) {
       return k;
     }
   }
@@ -122,18 +122,18 @@ function tested_twice(f: ssa.SFunc): bool {
   let one = false;
   let two = false;
   for b in f.blocks {
-    if (own_test(b) >= 0) {
+    if own_test(b) >= 0 {
       two = one;
       one = true;
     }
   }
-  if (!two) {
+  if !two {
     return false;
   }
   let zeros = __alloc_bool(f.nvals);
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.CONST_INT && ins.imm == 0 && ins.str == "" && ins.result >= 0) {
+      if ins.kind_tag == ssa.CONST_INT && ins.imm == 0 && ins.str == "" && ins.result >= 0 {
         zeros = zeros.with(ins.result, true);
       }
     }
@@ -141,14 +141,14 @@ function tested_twice(f: ssa.SFunc): bool {
   let seen: i32[] = [];
   for b in f.blocks {
     let k = own_test(b);
-    if (k < 0) {
+    if k < 0 {
       continue;
     }
     let v = b.insts[k].args[0];
-    if (v < 0 || zeros[v] || !zeros[b.insts[k].args[1]]) {
+    if v < 0 || zeros[v] || !zeros[b.insts[k].args[1]] {
       continue;
     }
-    if (util.index_of_i32(seen, v) >= 0) {
+    if util.index_of_i32(seen, v) >= 0 {
       return true;
     }
     seen = seen.append(v);
@@ -161,7 +161,7 @@ function round(f: ssa.SFunc): ssa.Threading {
   let defs = ssa.inst_defs(f);
   let tests: i32[] = [];
   for k in 0..f.blocks.len() {
-    if (test_of(defs, f.blocks[k].term).value >= 0) {
+    if test_of(defs, f.blocks[k].term).value >= 0 {
       tests = tests.append(k);
     }
   }
@@ -169,27 +169,27 @@ function round(f: ssa.SFunc): ssa.Threading {
   let uses: i32[] = [];
   for p in tests {
     let first = first_at(f, at, defs, p);
-    if (first.p < 0) {
+    if first.p < 0 {
       continue;
     }
     for b in tests {
       let again = test_of(defs, f.blocks[b].term);
-      if (b == p || !same_value(first.test, again)) {
+      if b == p || !same_value(first.test, again) {
         continue;
       }
       let side = side_of(dom, first, b);
-      if (side >= 0) {
+      if side >= 0 {
         return ssa.Threading { f: reachable(below(f, dom, first, b, picked(first, again, f.blocks[b].term, side))), changed: true };
       }
       let jb = f.blocks[b];
-      if (jb.preds.len() != 2 || jb.id == f.entry) {
+      if jb.preds.len() != 2 || jb.id == f.entry {
         continue;
       }
-      if (uses.len() < f.nvals) {
+      if uses.len() < f.nvals {
         uses = ssa.use_counts(f);
       }
       let joined = at_join(f, at, defs, dom, first, b, again, uses);
-      if (joined.changed) {
+      if joined.changed {
         return joined;
       }
     }
@@ -202,17 +202,17 @@ function round(f: ssa.SFunc): ssa.Threading {
 // is still known to be fresh when no test is left above it.
 function below(f: ssa.SFunc, dom: ssadeps.Dom, first: First, b: i32, target: i32): ssa.SFunc {
   let blocks = f.blocks.with(b, ssa.SBlock { ...f.blocks[b], term: ssa.t_br(target) });
-  let zero_side = if (first.test.eq) { first.yes } else { first.no };
+  let zero_side = if first.test.eq { first.yes } else { first.no };
   for k in 0..blocks.len() {
-    if (!ssadeps.dom_holds(dom, k, zero_side)) {
+    if !ssadeps.dom_holds(dom, k, zero_side) {
       continue;
     }
     // The block at k has the zero f.nvals + k for its allocations.
     let insts: ssa.SInst[] = [];
     let changed = false;
     for ins in blocks[k].insts {
-      if (ssa.reuse_alloc_call(ins) && ins.args[0] == first.test.value) {
-        if (!changed) {
+      if ssa.reuse_alloc_call(ins) && ins.args[0] == first.test.value {
+        if !changed {
           insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: f.nvals + k, args: [], imm: 0, str: "", counted: false });
         }
         insts = insts.append(ssa.SInst { ...ins, args: [f.nvals + k, ins.args[1]] });
@@ -221,7 +221,7 @@ function below(f: ssa.SFunc, dom: ssadeps.Dom, first: First, b: i32, target: i32
         insts = insts.append(ins);
       }
     }
-    if (changed) {
+    if changed {
       blocks = blocks.with(k, ssa.SBlock { ...blocks[k], insts: insts });
     }
   }
@@ -233,7 +233,7 @@ function reachable(f: ssa.SFunc): ssa.SFunc {
   let live = ssadeps.reachable_blocks(f);
   let kept: ssa.SBlock[] = [];
   for k in 0..f.blocks.len() {
-    if (live[k]) {
+    if live[k] {
       kept = kept.append(f.blocks[k]);
     }
   }
@@ -245,11 +245,11 @@ function reachable(f: ssa.SFunc): ssa.SFunc {
 // join reads a zero or the test.
 function only_tests(b: ssa.SBlock, uses: i32[]): bool {
   for ins in b.insts {
-    if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.LINE) {
+    if ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.LINE {
       continue;
     }
     let pure = ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.BINARY && ins.result == b.term.cond;
-    if (!pure || ins.result < 0 || uses[ins.result] != 1) {
+    if !pure || ins.result < 0 || uses[ins.result] != 1 {
       return false;
     }
   }
@@ -261,28 +261,28 @@ function only_tests(b: ssa.SBlock, uses: i32[]): bool {
 function at_join(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, first: First, j: i32, again: Test, uses: i32[]): ssa.Threading {
   let same = ssa.Threading { f: f, changed: false };
   let jb = f.blocks[j];
-  if (!only_tests(jb, uses)) {
+  if !only_tests(jb, uses) {
     return same;
   }
   let a = ssa.position_of(at, jb.preds[0]);
   let b = ssa.position_of(at, jb.preds[1]);
-  if (a < 0 || b < 0 || a == b) {
+  if a < 0 || b < 0 || a == b {
     return same;
   }
   let sa = side_of(dom, first, a);
   let sb = side_of(dom, first, b);
-  if (sa < 0 || sb < 0 || sa == sb) {
+  if sa < 0 || sb < 0 || sa == sb {
     return same;
   }
   let ta = ssa.position_of(at, picked(first, again, jb.term, sa));
   let tb = ssa.position_of(at, picked(first, again, jb.term, sb));
-  if (ta < 0 || tb < 0 || ta == tb) {
+  if ta < 0 || tb < 0 || ta == tb {
     return same;
   }
-  if (only_jumps(f, ta, jb.id, f.blocks[tb].id) && two_preds(f.blocks[tb], jb.id, f.blocks[ta].id)) {
+  if only_jumps(f, ta, jb.id, f.blocks[tb].id) && two_preds(f.blocks[tb], jb.id, f.blocks[ta].id) {
     return ssa.Threading { f: threaded(f, j, a, b, ta, tb), changed: true };
   }
-  if (only_jumps(f, tb, jb.id, f.blocks[ta].id) && two_preds(f.blocks[ta], jb.id, f.blocks[tb].id)) {
+  if only_jumps(f, tb, jb.id, f.blocks[ta].id) && two_preds(f.blocks[ta], jb.id, f.blocks[tb].id) {
     return ssa.Threading { f: threaded(f, j, b, a, tb, ta), changed: true };
   }
   return same;
@@ -300,11 +300,11 @@ function two_preds(b: ssa.SBlock, x: i32, y: i32): bool {
 }
 
 function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
-  if (t.kind_tag == ssa.BrTerm && t.target == from) {
+  if t.kind_tag == ssa.BrTerm && t.target == from {
     return ssa.t_br(to);
   }
-  if (ssa.tests(t)) {
-    return ssa.STerm { ...t, t: if (t.t == from) { to } else { t.t }, f: if (t.f == from) { to } else { t.f }, targets: t.targets.map((id: i32): i32 => if (id == from) { to } else { id }) };
+  if ssa.tests(t) {
+    return ssa.STerm { ...t, t: if t.t == from { to } else { t.t }, f: if t.f == from { to } else { t.f }, targets: t.targets.map((id: i32): i32 => if id == from { to } else { id }) };
   }
   return t;
 }
@@ -313,7 +313,7 @@ function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
 // `slot`, or `v` when it is not such a phi.
 function from_slot(phis: ssa.SInst[], v: i32, slot: i32): i32 {
   for phi in phis {
-    if (phi.result == v) {
+    if phi.result == v {
       return phi.args[slot];
     }
   }
@@ -330,7 +330,7 @@ function threaded(f: ssa.SFunc, j: i32, x: i32, y: i32, s: i32, r: i32): ssa.SFu
   let ys = ssa.pred_slot(jb, f.blocks[y].id);
   let phis: ssa.SInst[] = [];
   for ins in jb.insts {
-    if (ins.kind_tag == ssa.PHI) {
+    if ins.kind_tag == ssa.PHI {
       phis = phis.append(ins);
     }
   }
@@ -356,7 +356,7 @@ function threaded(f: ssa.SFunc, j: i32, x: i32, y: i32, s: i32, r: i32): ssa.SFu
     rest_insts = rest_insts.append(ssa.SInst { ...phi, args: args });
   }
   for ins in rb.insts {
-    if (ins.kind_tag != ssa.PHI) {
+    if ins.kind_tag != ssa.PHI {
       rest_insts = rest_insts.append(ins);
       continue;
     }
@@ -367,7 +367,7 @@ function threaded(f: ssa.SFunc, j: i32, x: i32, y: i32, s: i32, r: i32): ssa.SFu
   blocks = blocks.with(r, ssa.SBlock { ...rb, insts: rest_insts, preds: rest_preds });
   let kept: ssa.SBlock[] = [];
   for k in 0..blocks.len() {
-    if (k != j) {
+    if k != j {
       kept = kept.append(blocks[k]);
     }
   }

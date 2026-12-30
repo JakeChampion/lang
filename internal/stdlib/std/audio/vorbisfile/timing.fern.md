@@ -25,7 +25,7 @@ pub function create(): Timing {
 // Validate page timestamps before returning any PCM from that page.
 // fern-lint: allow cyclomatic-complexity
 pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timing, pcm.AudioError] {
-  if (granule < 0i64 || frames < 0i64 || t.decoded != t.page_end) {
+  if granule < 0i64 || frames < 0i64 || t.decoded != t.page_end {
     return Err(pcm.Header);
   }
   if let Some(_) = t.trim_at {
@@ -36,26 +36,26 @@ pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timin
   };
   let start = t.start;
   let initial = t.initial;
-  if (!t.seen) {
-    if (granule > frames) {
+  if !t.seen {
+    if granule > frames {
       initial = granule - frames;
-    } else if (!eos) {
+    } else if !eos {
       start = frames - granule;
     }
   } else {
     let Some(expected) = t.last_granule +? frames else {
       return Err(pcm.Limit);
     };
-    if (granule < t.last_granule || granule > expected || !eos && granule != expected) {
+    if granule < t.last_granule || granule > expected || !eos && granule != expected {
       return Err(pcm.Header);
     }
   }
   let trim: Option[i64] = None;
-  if (eos) {
+  if eos {
     let Some(limit) = granule - initial +? start else {
       return Err(pcm.Limit);
     };
-    if (limit < t.decoded || limit > end) {
+    if limit < t.decoded || limit > end {
       return Err(pcm.Header);
     }
     trim = Some(limit);
@@ -64,23 +64,23 @@ pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timin
 }
 
 pub function advance(t: Timing, frames: i32): Result[(Timing, Range), pcm.AudioError] {
-  if (!t.seen || frames < 0 || frames > 4096) {
+  if !t.seen || frames < 0 || frames > 4096 {
     return Err(pcm.Header);
   }
   let Some(end) = t.decoded +? frames as i64 else {
     return Err(pcm.Limit);
   };
-  if (end > t.page_end) {
+  if end > t.page_end {
     return Err(pcm.Header);
   }
   return Ok((Timing { ...t, decoded: end }, samples(t, end)?));
 }
 
 function samples(t: Timing, end: i64): Result[Range, pcm.AudioError] {
-  let first = if (t.start > t.decoded) { t.start } else { t.decoded };
-  let last = match (t.trim_at) { Some(value) => if (value < end) { value } else { end }, None => end };
+  let first = if t.start > t.decoded { t.start } else { t.decoded };
+  let last = match t.trim_at { Some(value) => if value < end { value } else { end }, None => end };
   let range = Range { start: 0, end: 0, position: 0i64, granule: 0i64 };
-  if (first < last) {
+  if first < last {
     let position = first - t.start;
     let Some(granule) = t.initial +? position else {
       return Err(pcm.Limit);
@@ -91,11 +91,11 @@ function samples(t: Timing, end: i64): Result[Range, pcm.AudioError] {
 }
 
 pub function finish(t: Timing): Result[i64, pcm.AudioError] {
-  if (!t.seen || t.decoded != t.page_end) {
+  if !t.seen || t.decoded != t.page_end {
     return Err(pcm.Truncated);
   }
-  let end = match (t.trim_at) { Some(value) => value, None => t.decoded };
-  if (end < t.start) {
+  let end = match t.trim_at { Some(value) => value, None => t.decoded };
+  if end < t.start {
     return Err(pcm.Header);
   }
   return Ok(end - t.start);

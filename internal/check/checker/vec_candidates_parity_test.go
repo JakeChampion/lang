@@ -39,7 +39,7 @@ func TestVecCandidatesMatchCompiler(t *testing.T) {
 		return out
 	}
 	compiler := map[string][]string{}
-	for _, m := range regexp.MustCompile(`if \(elem == "([a-z0-9]+)"\) \{\s*return \[([^\]]*)\];\s*\}`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`if elem == "([a-z0-9]+)" \{\s*return \[([^\]]*)\];\s*\}`).FindAllStringSubmatch(body, -1) {
 		compiler[m[1]] = spellings(m[2])
 	}
 	tail := regexp.MustCompile(`\n  return \[([^\]]*)\];$`).FindStringSubmatch(body)

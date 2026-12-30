@@ -17,7 +17,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function bytes(digits: string): u8[] {
-  return match (hex.decode(digits)) {
+  return match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
   };
@@ -29,7 +29,7 @@ function row(r: ndef.Record): string {
 
 // The records of the message with these hexadecimal digits.
 function parsed(digits: string): string {
-  return match (ndef.parse(bytes(digits))) {
+  return match ndef.parse(bytes(digits)) {
     Ok(records) => {
       let out = f"{records.len()}";
       for r in records {
@@ -42,14 +42,14 @@ function parsed(digits: string): string {
 }
 
 function encoded(records: ndef.Record[]): string {
-  return match (ndef.encode(records)) {
+  return match ndef.encode(records) {
     Ok(b) => hex.encode(b),
     Err(e) => "error: " + e.to_string(),
   };
 }
 
 function held(r: ndef.Record): string {
-  return match (r.content()) {
+  return match r.content() {
     Ok(Nothing()) => "nothing",
     Ok(Text { language, text }) => f"text {language} {text}",
     Ok(Uri(u)) => "uri " + u,
@@ -91,7 +91,7 @@ function test_long_payload(): test.TestOutcome {
     data = data.append((k % 251) as u8);
   }
   let message = encoded([ndef.media("a/b", data)]);
-  let back = match (ndef.parse(bytes(message))) {
+  let back = match ndef.parse(bytes(message)) {
     Ok(records) => records.len() == 1 && records[0].payload == data,
     Err(_) => false,
   };
@@ -205,7 +205,7 @@ function test_uri(): test.TestOutcome {
   // Each prefix code gives its prefix, and the writer finds the code again.
   for code in 0..36 {
     let record = ndef.Record { tnf: ndef.WellKnown, type_name: bytes("55"), id: [], payload: [code as u8, 0x78u8] };
-    let u = match (record.content()) {
+    let u = match record.content() {
       Ok(Uri(u)) => u,
       _ => "",
     };
@@ -258,9 +258,9 @@ function random_record(state: i64): (i64, ndef.Record) {
   let (s5, id) = rand.rng_bytes(s4, id_size);
   // One payload in eight needs a size of four bytes.
   let (s6, large) = rand.rng_below(s5, 8);
-  let (s7, payload_size) = rand.rng_below(s6, if (large == 0) { 700 } else { 40 });
+  let (s7, payload_size) = rand.rng_below(s6, if large == 0 { 700 } else { 40 });
   let (s8, payload) = rand.rng_bytes(s7, payload_size);
-  let record = match (kind) {
+  let record = match kind {
     0 => ndef.empty(),
     1 => ndef.Record { tnf: ndef.WellKnown, type_name: type_name, id: id, payload: payload },
     2 => ndef.Record { tnf: ndef.Media, type_name: type_name, id: id, payload: payload },
@@ -290,11 +290,11 @@ function test_random_messages(): test.TestOutcome {
   for _ in 0..3000 {
     let (next, records) = random_message(state);
     state = next;
-    let back = match (ndef.encode(records)) {
+    let back = match ndef.encode(records) {
       Ok(b) => ndef.parse(b),
       Err(e) => Err(e),
     };
-    if (back != Ok(records)) {
+    if back != Ok(records) {
       return test.fail("a message of " + encoded(records) + " does not come back");
     }
   }
@@ -308,7 +308,7 @@ function test_changed_messages(): test.TestOutcome {
   let accepted = 0;
   for _ in 0..20000 {
     let (s1, records) = random_message(state);
-    let message = match (ndef.encode(records)) {
+    let message = match ndef.encode(records) {
       Ok(b) => b,
       Err(_) => [],
     };
@@ -317,14 +317,14 @@ function test_changed_messages(): test.TestOutcome {
     let (s3, value) = rand.rng_below(s2, 256);
     let (s4, cut) = rand.rng_below(s3, 4);
     state = s4;
-    let changed = if (cut == 0) { message.drop_last(message.len() - at) } else { message.with(at, value as u8) };
+    let changed = if cut == 0 { message.drop_last(message.len() - at) } else { message.with(at, value as u8) };
     if let Ok(found) = ndef.parse(changed) {
       accepted += 1;
-      let again = match (ndef.encode(found)) {
+      let again = match ndef.encode(found) {
         Ok(b) => ndef.parse(b),
         Err(e) => Err(e),
       };
-      if (again != Ok(found)) {
+      if again != Ok(found) {
         return test.fail(hex.encode(changed) + " gives records that do not come back");
       }
       for record in found {

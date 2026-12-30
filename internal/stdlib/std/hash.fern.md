@@ -56,12 +56,12 @@ pub function xxh64(bs: [u8], seed: u64): u64 {
   let n = bs.len();
   let at = 0;
   let h = seed + 0x27D4EB2F165667C5;
-  if (n >= 32) {
+  if n >= 32 {
     let v1 = seed + 0x9E3779B185EBCA87 + 0xC2B2AE3D27D4EB4F;
     let v2 = seed + 0xC2B2AE3D27D4EB4F;
     let v3 = seed;
     let v4 = seed - 0x9E3779B185EBCA87;
-    while (at + 32 <= n) {
+    while at + 32 <= n {
       v1 = __xxh_round(v1, __le64(bs, at));
       v2 = __xxh_round(v2, __le64(bs, at + 8));
       v3 = __xxh_round(v3, __le64(bs, at + 16));
@@ -81,16 +81,16 @@ pub function xxh64(bs: [u8], seed: u64): u64 {
 <<3 function __xxh_tail(bs: [u8], at: i32, h: u64): u64>>=
 function __xxh_tail(bs: [u8], at: i32, h: u64): u64 {
   let n = bs.len();
-  while (at + 8 <= n) {
+  while at + 8 <= n {
     h = __rotl64(h ^ __xxh_round(0, __le64(bs, at)), 27) * 0x9E3779B185EBCA87 + 0x85EBCA77C2B2AE63;
     at += 8;
   }
-  if (at + 4 <= n) {
+  if at + 4 <= n {
     let w = bs[at] as u64 | bs[at + 1] as u64 << 8 | bs[at + 2] as u64 << 16 | bs[at + 3] as u64 << 24;
     h = __rotl64(h ^ w * 0x9E3779B185EBCA87, 23) * 0xC2B2AE3D27D4EB4F + 0x165667B19E3779F9;
     at += 4;
   }
-  while (at < n) {
+  while at < n {
     h = __rotl64(h ^ bs[at] as u64 * 0x27D4EB2F165667C5, 11) * 0x9E3779B185EBCA87;
     at += 1;
   }
@@ -130,7 +130,7 @@ pub function (s: string) hash_fnv32(): u32 {
   let prime = 16777619u32;
   let n = s.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     h ^= s[i] as u32;
     h *= prime;
     i += 1;
@@ -143,7 +143,7 @@ pub function (s: string) hash_djb2(): u32 {
   let mult = 33 as u32;
   let n = s.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     h = h * mult + s[i] as u32;
     i += 1;
   }

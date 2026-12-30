@@ -172,7 +172,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
   for size in [[320, 480], [2400, 1080], [720, 3000]] {
     for page in [arcade.TITLE, arcade.PLAYING, arcade.PAUSED, arcade.ENDED, arcade.SETTINGS] {
       let c = colours_at("size-" + size[0].to_string() + "-" + page.to_string(), size[0], size[1], view(page, busy()), [[0, 0]]);
-      if (c[0] == look.bg()) {
+      if c[0] == look.bg() {
         n += 1;
       }
     }

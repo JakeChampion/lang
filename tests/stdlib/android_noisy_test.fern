@@ -8,7 +8,7 @@ function the_noisy_event(): test.TestOutcome {
 
 function other_events(): test.TestOutcome {
   for e in [android.Posted(18, 2 as usize), android.Posted(33, 0 as usize), android.Posted(100, 34 as usize), android.Resume] {
-    if (noisy.event(e)) {
+    if noisy.event(e) {
       return test.fail("an event of another kind is noisy");
     }
   }

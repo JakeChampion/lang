@@ -252,15 +252,15 @@ pub function text(): string {
 }
 
 pub function term_known(term: string): bool {
-  if (term.len() == 0) {
+  if term.len() == 0 {
     return false;
   }
   let lines = text().lines();
   let i = 0;
-  while (i < lines.len()) {
+  while i < lines.len() {
     let line = lines[i];
-    if (line.starts_with("TERM ")) {
-      if (fnmatch.fnmatch(slice_unchecked(line, 5, line.len()) + "", term)) {
+    if line.starts_with("TERM ") {
+      if fnmatch.fnmatch(slice_unchecked(line, 5, line.len()) + "", term) {
         return true;
       }
     }

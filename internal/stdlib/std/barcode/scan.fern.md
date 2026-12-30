@@ -133,9 +133,9 @@ pub function contrast(g: vision.Gray): i32 {
   let across = (g.width / 64).max(1);
   let total = 0;
   let y = down / 2;
-  while (y < g.height) {
+  while y < g.height {
     let x = across / 2;
-    while (x + 1 < g.width) {
+    while x + 1 < g.width {
       let d = (g.pixels[y * g.width + x] as i32 - g.pixels[y * g.width + x + 1] as i32).abs();
       counts = counts.with(d, counts[d] + 1);
       total += 1;
@@ -145,7 +145,7 @@ pub function contrast(g: vision.Gray): i32 {
   }
   let median = 0;
   let below = counts[0];
-  while (below * 2 < total) {
+  while below * 2 < total {
     median += 1;
     below += counts[median];
   }
@@ -202,7 +202,7 @@ function levels(v: [u8], least: i32): i32[] {
       low = low.min(lows[k] as i32);
       high = high.max(highs[k] as i32);
     }
-    out = out.with(b, if (high - low < least) { 0 } else { (low + high + 1) / 2 });
+    out = out.with(b, if high - low < least { 0 } else { (low + high + 1) / 2 });
   }
   return out;
 }
@@ -233,13 +233,13 @@ A level part has three samples with almost one value, each 2 samples from the ne
 // When the two samples are on one side, because their levels are
 // different, the edge is in the middle.
 function edge(v: [u8], i: i32, level: i32): f64 {
-  if (i == 0) {
+  if i == 0 {
     return 0.0;
   }
   let a = v[i - 1] as i32;
   let b = v[i] as i32;
   let part = (a - level) * (a - b);
-  if (part < 0 || part > (a - b) * (a - b) || a == b) {
+  if part < 0 || part > (a - b) * (a - b) || a == b {
     return i as f64 - 0.5;
   }
   return (i - 1) as f64 + (a - level) as f64 / ((a - b) as f64);
@@ -251,24 +251,24 @@ function edge(v: [u8], i: i32, level: i32): f64 {
 // in the result.
 function changes(v: [u8], at: i32, to: i32, level: i32, dark: bool): i32 {
   let bits = 0;
-  if (at + 16 <= to) {
+  if at + 16 <= to {
     bits = simd.bitmask_u8x16(simd.lt_u8x16(simd.load_view_u8x16(v, at), simd.splat_u8x16(level as u8)));
   } else {
     for i in at..to {
-      bits |= if (v[i] as i32 < level) { 1 << i - at } else { 0 };
+      bits |= if v[i] as i32 < level { 1 << i - at } else { 0 };
     }
     // The samples after the last one have its colour, so they are no edge.
     let last = bits >> to - at - 1 & 1;
     bits |= -last << to - at;
   }
-  return (bits ^ (bits << 1 | (if (dark) { 1 } else { 0 }))) & 65535;
+  return (bits ^ (bits << 1 | (if dark { 1 } else { 0 }))) & 65535;
 }
 
 // The index of the first block that has a level, or the count of the
 // blocks.
 function first_level(level: [i32]): i32 {
   let first = 0;
-  while (first < level.len() && level[first] == 0) {
+  while first < level.len() && level[first] == 0 {
     first += 1;
   }
   return first;
@@ -288,16 +288,16 @@ pub function runs(v: [u8], least: i32): f64[] {
   let level = levels(v, least);
   let first = first_level(level);
   let dark = dark_before(v, level, first);
-  let out: f64[] = if (dark) { [0.0] } else { [] };
+  let out: f64[] = if dark { [0.0] } else { [] };
   let last = 0.0;
   for b in first..level.len() {
     let to = ((b + 1) * BLOCK).min(v.len());
-    let at = if (level[b] != 0 || dark) { b * BLOCK } else { to };
+    let at = if level[b] != 0 || dark { b * BLOCK } else { to };
     // An edge into a block with no level uses the level of the block before.
-    let l = if (level[b] == 0 && b > 0) { level[b - 1] } else { level[b] };
-    while (at < to) {
+    let l = if level[b] == 0 && b > 0 { level[b - 1] } else { level[b] };
+    while at < to {
       let bits = changes(v, at, to, level[b], dark);
-      while (bits != 0) {
+      while bits != 0 {
         let e = edge(v, at + bits.trailing_zeros(), l);
         out = out.append(e - last);
         last = e;
@@ -317,10 +317,10 @@ function crossing(v: [u8], a: i32, b: i32): f64 {
   let twice = v[a] as i32 + v[b] as i32;
   let side = 2 * (v[b] as i32) - twice;
   let i = b;
-  while (i > a && (2 * (v[i - 1] as i32) - twice) * side > 0) {
+  while i > a && (2 * (v[i - 1] as i32) - twice) * side > 0 {
     i -= 1;
   }
-  if (i <= a) {
+  if i <= a {
     return a as f64;
   }
   let before = 2 * (v[i - 1] as i32) - twice;
@@ -367,21 +367,21 @@ function level(v: [u8], i: i32, step: i32, most: i32): bool {
 // `light`. It is `light`, or a sample of a level part beside the valley.
 // The level part is `change` or more from the valley and from the peak.
 function light_side(v: [u8], dark: i32, light: i32, change: i32): i32 {
-  let one = if (light > dark) { 1 } else { -1 };
+  let one = if light > dark { 1 } else { -1 };
   let low = v[dark] as i32 + change;
   let i = dark + one;
   let end = dark + one * REACH;
-  while (i != end && v[i] as i32 < low) {
+  while i != end && v[i] as i32 < low {
     i += one;
   }
-  if (i == end || (light - i) * one <= 3 * APART) {
+  if i == end || (light - i) * one <= 3 * APART {
     return light;
   }
   let at = i + one * APART;
-  if (!level(v, at, one * APART, change / 4)) {
+  if !level(v, at, one * APART, change / 4) {
     return light;
   }
-  return if (v[at] as i32 >= low && v[light] as i32 - v[at] as i32 >= change) { at } else { light };
+  return if v[at] as i32 >= low && v[light] as i32 - v[at] as i32 >= change { at } else { light };
 }
 
 // A level part does not go between a peak and a valley that are this
@@ -395,10 +395,10 @@ const NEAR: i32 = 18;
 function far_edge(v: [u8], from: i32, best: i32, way: i32, change: i32): f64 {
   // A level part does not go between samples that are less than two times
   // `change` apart.
-  if ((v[best] as i32 - v[from] as i32) * way < 2 * change) {
+  if (v[best] as i32 - v[from] as i32) * way < 2 * change {
     return crossing(v, from, best);
   }
-  if (way < 0) {
+  if way < 0 {
     return crossing(v, light_side(v, best, from, change), best);
   }
   return crossing(v, from, light_side(v, from, best, change));
@@ -427,8 +427,8 @@ pub function fine_runs(v: [u8], least: i32): f64[] {
       // All bits are set when `u` is more than `top`.
       best += i - best & top - u >> 31;
       top = top.max(u);
-      if (top - u >= change) {
-        let e = if (best - from > NEAR) { far_edge(v, from, best, way, change) } else { crossing(v, from, best) };
+      if top - u >= change {
+        let e = if best - from > NEAR { far_edge(v, from, best, way, change) } else { crossing(v, from, best) };
         out = out.append(e - last);
         last = e;
         from = best;
@@ -440,7 +440,7 @@ pub function fine_runs(v: [u8], least: i32): f64[] {
   }
   // The samples after the last peak or valley have one more edge when they
   // change as much as a peak and a valley.
-  if (top - v[from] as i32 * way >= small[small.len() - 1]) {
+  if top - v[from] as i32 * way >= small[small.len() - 1] {
     let e = far_edge(v, from, best, way, small[small.len() - 1]);
     out = out.append(e - last);
     last = e;
@@ -476,8 +476,8 @@ struct Line { v: u8[], x: f64, y: f64, dx: f64, dy: f64 }
 // `at + slope * (position + 0.5)` is in 0.5 to `limit - 0.5`. `count` is the
 // count of the positions.
 function reach(at: f64, slope: f64, limit: i32, count: i32): (i32, i32) {
-  if (slope == 0.0) {
-    return if (at < 0.5 || at > limit as f64 - 0.5) { (0, -1) } else { (0, count - 1) };
+  if slope == 0.0 {
+    return if at < 0.5 || at > limit as f64 - 0.5 { (0, -1) } else { (0, count - 1) };
   }
   let a = (0.5 - at) / slope - 0.5;
   let b = (limit as f64 - 0.5 - at) / slope - 0.5;
@@ -507,17 +507,17 @@ function sampled(px: [u8], first: i32, n: i32, at: f64, slope: f64, main: i32, o
 function line_at(g: vision.Gray, way: i32, at: f64): Line {
   let slope = SLOPE[way];
   let by_x = along_x(way);
-  let count = if (by_x) { g.width } else { g.height };
-  let limit = if (by_x) { g.height } else { g.width };
+  let count = if by_x { g.width } else { g.height };
+  let limit = if by_x { g.height } else { g.width };
   let (first, last) = reach(at, slope, limit, count);
   let n = last - first + 1;
-  if (n < SHORTEST) {
+  if n < SHORTEST {
     return Line { v: [], x: 0.0, y: 0.0, dx: 0.0, dy: 0.0 };
   }
-  let v = sampled(g.pixels, first, n, at, slope, if (by_x) { 1 } else { g.width }, if (by_x) { g.width } else { 1 });
+  let v = sampled(g.pixels, first, n, at, slope, if by_x { 1 } else { g.width }, if by_x { g.width } else { 1 });
   let m = first as f64 + 0.5;
   let o = at + slope * m;
-  return if (by_x) { Line { v: v, x: m, y: o, dx: 1.0, dy: slope } } else { Line { v: v, x: o, y: m, dx: slope, dy: 1.0 } };
+  return if by_x { Line { v: v, x: m, y: o, dx: 1.0, dy: slope } } else { Line { v: v, x: o, y: m, dx: slope, dy: 1.0 } };
 }
 
 // The count of runs of a line that can have a symbol with small modules.
@@ -528,11 +528,11 @@ const FINE_LEAST: i32 = 16;
 function with_line(own hits: Hit[], v: [u8], least: i32, x: f64, y: f64, dx: f64, dy: f64, way: i32, row: i32): Hit[] {
   let widths = runs(v, least);
   let spans = barcode.line(widths);
-  if (spans.len() == 0 && widths.len() >= FINE_LEAST) {
+  if spans.len() == 0 && widths.len() >= FINE_LEAST {
     widths = fine_runs(v, least);
     spans = barcode.line(widths);
   }
-  if (spans.len() == 0) {
+  if spans.len() == 0 {
     return hits;
   }
   let ends: f64[] = [0.0];
@@ -542,7 +542,7 @@ function with_line(own hits: Hit[], v: [u8], least: i32, x: f64, y: f64, dx: f64
   for s in spans {
     let a = (x + dx * ends[s.first], y + dy * ends[s.first]);
     let b = (x + dx * ends[s.first + s.count], y + dy * ends[s.first + s.count]);
-    hits = hits.append(Hit { reading: s.reading, from: if (s.reversed) { b } else { a }, to: if (s.reversed) { a } else { b }, way: way, row: row });
+    hits = hits.append(Hit { reading: s.reading, from: if s.reversed { b } else { a }, to: if s.reversed { a } else { b }, way: way, row: row });
   }
   return hits;
 }
@@ -551,7 +551,7 @@ function with_line(own hits: Hit[], v: [u8], least: i32, x: f64, y: f64, dx: f64
 function with_rows(own hits: Hit[], g: vision.Gray, gap: i32, least: i32): Hit[] {
   let y = gap / 2;
   let row = 0;
-  while (y < g.height && g.width >= SHORTEST) {
+  while y < g.height && g.width >= SHORTEST {
     hits = with_line(hits, g.pixels[y * g.width:(y + 1) * g.width], least, 0.5, y as f64 + 0.5, 1.0, 0.0, 0, row);
     y += gap;
     row += 1;
@@ -563,16 +563,16 @@ function with_rows(own hits: Hit[], g: vision.Gray, gap: i32, least: i32): Hit[]
 // `gap` pixels apart.
 function with_way(own hits: Hit[], g: vision.Gray, way: i32, gap: i32, least: i32): Hit[] {
   let slope = SLOPE[way];
-  let count = if (along_x(way)) { g.width } else { g.height };
-  let limit = if (along_x(way)) { g.height } else { g.width };
+  let count = if along_x(way) { g.width } else { g.height };
+  let limit = if along_x(way) { g.height } else { g.width };
   // Lines that are `gap` apart are this far apart on the other axis.
   let step = gap as f64 * (1.0 + slope * slope).sqrt();
   let at = step / 2.0 - (slope * (count as f64)).max(0.0);
   let end = limit as f64 - (slope * (count as f64)).min(0.0);
   let row = 0;
-  while (at < end) {
+  while at < end {
     let l = line_at(g, way, at);
-    if (l.v.len() > 0) {
+    if l.v.len() > 0 {
       hits = with_line(hits, l.v, least, l.x, l.y, l.dx, l.dy, way, row);
     }
     at += step;
@@ -632,9 +632,9 @@ function members_of(hits: [Hit], i: i32, own used: bool[]): (i32[], bool[]) {
   let members: i32[] = [i];
   used = used.with(i, true);
   let next = 0;
-  while (next < members.len()) {
+  while next < members.len() {
     for k in 0..hits.len() {
-      if (!used[k] && same_symbol(hits[members[next]], hits[k])) {
+      if !used[k] && same_symbol(hits[members[next]], hits[k]) {
         members = members.append(k);
         used = used.with(k, true);
       }
@@ -652,7 +652,7 @@ function best_way(hits: [Hit], members: [i32]): i32 {
   }
   let best = 0;
   for way in 1..8 {
-    if (counts[way] > counts[best]) {
+    if counts[way] > counts[best] {
       best = way;
     }
   }
@@ -671,7 +671,7 @@ function bars_way(hits: [Hit], members: [i32]): (f64, f64) {
   let way = best_way(hits, members);
   let lines: Hit[] = [];
   for m in members {
-    if (hits[m].way == way) {
+    if hits[m].way == way {
       lines = lines.append(hits[m]);
     }
   }
@@ -729,10 +729,10 @@ function grouped(hits: [Hit]): Symbol[] {
     used = used.append(false);
   }
   for i in 0..hits.len() {
-    if (!used[i]) {
+    if !used[i] {
       let (members, now) = members_of(hits, i, used);
       used = now;
-      if (members.len() >= NEEDED) {
+      if members.len() >= NEEDED {
         out = out.append(symbol_of(hits, members));
       }
     }

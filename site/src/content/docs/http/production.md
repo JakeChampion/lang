@@ -37,7 +37,7 @@ function main(): i32 {
     let reg: metrics.Registry = metrics.registry().with_counter(orders).with_histogram(basket);
     let cfg: serve.Config = serve.Config { ...serve.config(), metrics: reg, metrics_port: 9090 };
     return serve.exit_code(serve.supervise(8080, cfg, (req: HttpRequest, plat: platform.Host): HttpResponse => {
-        if (req.method == "POST" && req.path == "/orders") {
+        if req.method == "POST" && req.path == "/orders" {
             orders.inc();
             basket.observe(3.0);
             return http.created("ok\n");
@@ -84,7 +84,7 @@ function init(): serve.Config {
 
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, dyn http.ToResponse] {
     use req <- accesslog.logged(req, plat);
-    match (plat.trace()) {
+    match plat.trace() {
         Some(span) => { return Ok(http.plain("trace " + span.trace_id + "\n")); },
         None => { return Ok(http.plain("untraced\n")); }
     }
@@ -160,7 +160,7 @@ function init(): serve.Config {
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    if (req.path == "/ready") {
+    if req.path == "/ready" {
         return http.ok("ready\n");
     }
     return http.ok("ok\n");

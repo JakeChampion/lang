@@ -20,14 +20,14 @@ pub const ABOUT: i32 = 2;
 // `n` dp in pixels on a window of `w` by `h`.
 pub function dp(w: i32, h: i32, n: i32): i32 {
   let short = w;
-  if (h < short) {
+  if h < short {
     short = h;
   }
   return n * short / 400;
 }
 
 function at_least_one(n: i32): i32 {
-  if (n < 1) {
+  if n < 1 {
     return 1;
   }
   return n;
@@ -54,14 +54,14 @@ function gap(w: i32, h: i32): i32 {
 pub function dial_size(w: i32, h: i32, values: i32[]): i32 {
   let want = matrix.width("0:00:00", size_pitch(w, h, stopwatch.value(values, "stopwatch_size"))) * 100 / 62;
   let room = h * 92 / 100;
-  if (stopwatch.on(values, "clock_enabled")) {
+  if stopwatch.on(values, "clock_enabled") {
     room = room - matrix.height(clock_pitch(w, h, values)) - gap(w, h);
   }
   let d = want;
-  if (w * 88 / 100 < d) {
+  if w * 88 / 100 < d {
     d = w * 88 / 100;
   }
-  if (room < d) {
+  if room < d {
     d = room;
   }
   return at_least_one(d);
@@ -71,16 +71,16 @@ pub function dial_size(w: i32, h: i32, values: i32[]): i32 {
 pub function content_size(w: i32, h: i32, values: i32[], clock_text: string): (i32, i32) {
   let cw: i32 = 0;
   let ch: i32 = 0;
-  if (stopwatch.on(values, "clock_enabled")) {
+  if stopwatch.on(values, "clock_enabled") {
     cw = matrix.width(clock_text, clock_pitch(w, h, values));
     ch = matrix.height(clock_pitch(w, h, values));
   }
-  if (stopwatch.on(values, "stopwatch_enabled")) {
+  if stopwatch.on(values, "stopwatch_enabled") {
     let d = dial_size(w, h, values);
-    if (d > cw) {
+    if d > cw {
       cw = d;
     }
-    if (ch > 0) {
+    if ch > 0 {
       ch += gap(w, h);
     }
     ch += d;
@@ -212,12 +212,12 @@ pub function setting_card(w: i32, h: i32, k: i32, lines: i32[], line: i32, title
   let y = list_top(w, h);
   let section: string = "";
   for i in 0..k + 1 {
-    if (all[i].section != section) {
+    if all[i].section != section {
       section = all[i].section;
       y += section_h(w, h);
     }
     let ch = card_h(w, h, all[i].toggle, lines[i], line, title_h);
-    if (i == k) {
+    if i == k {
       return look.Rect { x: margin(w, h), y: y, w: w - 2 * margin(w, h), h: ch };
     }
     y = y + ch + dp(w, h, 8);
@@ -228,10 +228,10 @@ pub function setting_card(w: i32, h: i32, k: i32, lines: i32[], line: i32, title
 // The height of a card with `lines` lines of summary.
 pub function card_h(w: i32, h: i32, toggle: bool, lines: i32, line: i32, title_h: i32): i32 {
   let body = head_h(w, h, toggle, title_h);
-  if (lines > 0) {
+  if lines > 0 {
     body = body + dp(w, h, 6) + lines * line;
   }
-  if (!toggle) {
+  if !toggle {
     body = body + dp(w, h, 10) + slider_h(w, h);
   }
   return 2 * pad(w, h) + body;
@@ -241,7 +241,7 @@ pub function card_h(w: i32, h: i32, toggle: bool, lines: i32, line: i32, title_h
 // value.
 pub function head_h(w: i32, h: i32, toggle: bool, title_h: i32): i32 {
   let body = title_h;
-  if (toggle && body < switch_h(w, h)) {
+  if toggle && body < switch_h(w, h) {
     body = switch_h(w, h);
   }
   return body;
@@ -268,7 +268,7 @@ pub function value_w(w: i32, h: i32, k: i32): i32 {
   let s = stopwatch.settings()[k];
   let a = matrix.width(stopwatch.setting_value_text(k, s.min), value_pitch(w, h));
   let b = matrix.width(stopwatch.setting_value_text(k, s.max), value_pitch(w, h));
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -290,14 +290,14 @@ pub function knob(w: i32, h: i32): i32 {
 pub function slider_value(w: i32, h: i32, track: look.Rect, lo: i32, hi: i32, x: f32): i32 {
   let k = knob(w, h);
   let span = track.w - 2 * k;
-  if (span < 1) {
+  if span < 1 {
     span = 1;
   }
   let frac = (x - (track.x + k) as f32) / (span as f32);
-  if (frac < 0.0) {
+  if frac < 0.0 {
     frac = 0.0;
   }
-  if (frac > 1.0) {
+  if frac > 1.0 {
     frac = 1.0;
   }
   return lo + (frac * ((hi - lo) as f32) + 0.5) as i32;
@@ -306,7 +306,7 @@ pub function slider_value(w: i32, h: i32, track: look.Rect, lo: i32, hi: i32, x:
 // The dot of a slider that shows `v` from `lo` to `hi`.
 pub function slider_dot(v: i32, lo: i32, hi: i32): i32 {
   let span = hi - lo;
-  if (span < 1) {
+  if span < 1 {
     span = 1;
   }
   return ((v - lo) * (SLIDER_DOTS - 1) * 2 + span) / (2 * span);
@@ -316,7 +316,7 @@ pub function slider_dot(v: i32, lo: i32, hi: i32): i32 {
 // reaches the bottom of the window.
 pub function max_scroll(h: i32, bottom: i32, end_pad: i32): i32 {
   let m = bottom + end_pad - h;
-  if (m < 0) {
+  if m < 0 {
     return 0;
   }
   return m;

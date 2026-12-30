@@ -14,13 +14,13 @@ function never(): bool {
 function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
-    if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
+    if !ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240) {
       symbols = symbols.append(value as u8);
     }
   }
   let counts: u8[] = [];
   for i in 0..16 {
-    counts = counts.append(if (i == 7) { symbols.len() as u8 } else { 0 });
+    counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
   return header.HuffmanTable { counts: counts, symbols: symbols };
 }
@@ -50,7 +50,7 @@ function plane(width: i32, height: i32, value: u8): planes.Plane {
   let samples: u8[] = [];
   for y in 0..height {
     for x in 0..stride {
-      samples = samples.append(if (x < width) { value } else { 231 });
+      samples = samples.append(if x < width { value } else { 231 });
     }
   }
   return planes.Plane { samples: samples, layout: blocks.PlaneLayout { width: width, height: height, stride: stride }, edge: blocks.Replicate };
@@ -60,8 +60,8 @@ function source(components: [frame.Component], width: i32, height: i32): planes.
   let h = 1;
   let v = 1;
   for item in components {
-    h = if (item.horizontal > h) { item.horizontal } else { h };
-    v = if (item.vertical > v) { item.vertical } else { v };
+    h = if item.horizontal > h { item.horizontal } else { h };
+    v = if item.vertical > v { item.vertical } else { v };
   }
   let result: planes.Plane[] = [];
   for i in 0..components.len() {
@@ -72,11 +72,11 @@ function source(components: [frame.Component], width: i32, height: i32): planes.
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -102,13 +102,13 @@ function constants(): test.TestOutcome {
           for mcu in 0..plan.mcus {
             for i in 0..components.len() {
               let item = components[i];
-              let count = if (components.len() == 1) { 1 } else { item.horizontal * item.vertical };
+              let count = if components.len() == 1 { 1 } else { item.horizontal * item.vertical };
               let dc = (17 + i * 79 - 128) * 8;
               let q = t.quantization[item.quantization].values[0] as i32;
-              let rounded = if (dc < 0) { -((-dc * 2 + q) / (q * 2)) } else { (dc * 2 + q) / (q * 2) };
+              let rounded = if dc < 0 { -((-dc * 2 + q) / (q * 2)) } else { (dc * 2 + q) / (q * 2) };
               let values: i32[] = [];
               for k in 0..64 {
-                values = values.append(if (k == 0) { rounded } else { 0 });
+                values = values.append(if k == 0 { rounded } else { 0 });
               }
               for k in 0..count {
                 emit(values)?;
@@ -118,7 +118,7 @@ function constants(): test.TestOutcome {
           return Ok(());
         },
       );
-      if (!match (expected) { Ok(v) => same(encoded, v), _ => false }) {
+      if !match expected { Ok(v) => same(encoded, v), _ => false } {
         return test.fail("constant planes match exact mathematical DC blocks");
       }
     }
@@ -145,7 +145,7 @@ function earlier_grayscale(): test.TestOutcome {
       return test.fail("earlier grayscale adapter");
     };
     // The new raw frame omits the earlier writer's 18-byte JFIF segment.
-    if (encoded.len() != previous.len() - 18 || !same(encoded[2:encoded.len()], previous[20:previous.len()])) {
+    if encoded.len() != previous.len() - 18 || !same(encoded[2:encoded.len()], previous[20:previous.len()]) {
       return test.fail("earlier grayscale marker and entropy bytes");
     }
   }
@@ -165,26 +165,26 @@ function admission(): test.TestOutcome {
     for i in 0..count {
       bad = bad.append(input[i % 3]);
     }
-    if (!match (planes.encode(bad, components, tables(), options(17, 17), cancel)) { Err(planes.Shape) => true, _ => false }) {
+    if !match planes.encode(bad, components, tables(), options(17, 17), cancel) { Err(planes.Shape) => true, _ => false } {
       return test.fail("plane count admission");
     }
   }
   for layout in [blocks.PlaneLayout { width: 8, height: 9, stride: 9 }, blocks.PlaneLayout { width: 9, height: 8, stride: 9 }, blocks.PlaneLayout { width: 9, height: 9, stride: 8 }, blocks.PlaneLayout { width: 9, height: 9, stride: 2147483647 }] {
     let bad = input.with(1, planes.Plane { ...input[1], layout: layout });
-    if (!match (planes.encode(bad, components, tables(), options(17, 17), cancel)) { Err(planes.Shape) => true, Err(planes.Block(_)) => true, _ => false }) {
+    if !match planes.encode(bad, components, tables(), options(17, 17), cancel) { Err(planes.Shape) => true, Err(planes.Block(_)) => true, _ => false } {
       return test.fail("plane dimensions, stride and storage admission");
     }
   }
   for max_blocks in [-1, 0, 23] {
-    if (!match (planes.encode(input, components, tables(), planes.Options { ...options(17, 17), max_blocks: max_blocks }, cancel)) { Err(planes.Order(order.Limit)) => true, _ => false }) {
+    if !match planes.encode(input, components, tables(), planes.Options { ...options(17, 17), max_blocks: max_blocks }, cancel) { Err(planes.Order(order.Limit)) => true, _ => false } {
       return test.fail("complete padded block limit");
     }
   }
   let bad = input.with(1, planes.Plane { ...input[1], samples: [] });
-  if (!match (planes.encode(bad, components, tables(), options(17, 17), cancel)) { Err(planes.Block(blocks.Storage)) => true, _ => false }) {
+  if !match planes.encode(bad, components, tables(), options(17, 17), cancel) { Err(planes.Block(blocks.Storage)) => true, _ => false } {
     return test.fail("short sample storage");
   }
-  if (calls.get() != 0) {
+  if calls.get() != 0 {
     return test.fail("invalid planes precede callbacks");
   }
   return test.pass();
@@ -199,13 +199,13 @@ function limits(): test.TestOutcome {
   };
   for limit in 0..encoded.len() {
     let limited = planes.Options { ...config, frame: frame.Options { ...config.frame, max_output_bytes: limit } };
-    if (!match (planes.encode(input, components, tables(), limited, never)) { Err(planes.Frame(frame.Limit)) => true, _ => false }) {
+    if !match planes.encode(input, components, tables(), limited, never) { Err(planes.Frame(frame.Limit)) => true, _ => false } {
       return test.fail("every output byte belongs to the limit");
     }
   }
   for limit in [encoded.len(), encoded.len() + 1] {
     let limited = planes.Options { ...config, max_blocks: 24, frame: frame.Options { ...config.frame, max_output_bytes: limit } };
-    if (!match (planes.encode(input, components, tables(), limited, never)) { Ok(v) => same(encoded, v), _ => false }) {
+    if !match planes.encode(input, components, tables(), limited, never) { Ok(v) => same(encoded, v), _ => false } {
       return test.fail("exact block and byte admission");
     }
   }
@@ -224,7 +224,7 @@ function cancellation(): test.TestOutcome {
     return test.fail("component cancellation baseline");
   };
   let total = polls.get();
-  if (total <= 0) {
+  if total <= 0 {
     return test.fail("component producer polls cancellation");
   }
   for stop in 1..total + 1 {
@@ -233,14 +233,14 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };
-    if (!match (planes.encode(input, components, tables(), options(1, 1), cancel)) { Err(planes.Cancelled) => true, _ => false }) {
+    if !match planes.encode(input, components, tables(), options(1, 1), cancel) { Err(planes.Cancelled) => true, _ => false } {
       return test.fail("every stage cancellation checkpoint");
     }
-    if (polls.get() != stop) {
+    if polls.get() != stop {
       return test.fail("cancellation stops the producer immediately");
     }
   }
-  if (!match (planes.encode(input, components, tables(), options(1, 1), never)) { Ok(v) => same(encoded, v), _ => false }) {
+  if !match planes.encode(input, components, tables(), options(1, 1), never) { Ok(v) => same(encoded, v), _ => false } {
     return test.fail("fresh state after cancellation");
   }
   return test.pass();
@@ -257,7 +257,7 @@ function aliases(): test.TestOutcome {
   let saved = cell_new(encoded);
   let changed = encoded.with(0, 0);
   let modified = input.with(0, planes.Plane { ...input[0], samples: input[0].samples.with(0, 255) });
-  if (input[0].samples[0] != 17 || retained.get()[0].samples[0] != 17 || modified[0].samples[0] != 255 || saved.get()[0] != 255 || changed[0] != 0 || t.quantization[3].values[0] != 255) {
+  if input[0].samples[0] != 17 || retained.get()[0].samples[0] != 17 || modified[0].samples[0] != 255 || saved.get()[0] != 255 || changed[0] != 0 || t.quantization[3].values[0] != 255 {
     return test.fail("input, table and output aliases");
   }
   return test.pass();

@@ -24,7 +24,7 @@ function test_prefix_collisions(): test.TestOutcome {
     flatten.LoadedModule { name: "frame_1", ident: "std/frame_1", mod: empty },
   ];
   let prefixes = flatten.assign_prefixes(collisions);
-  if (prefixes[0] != "frame_3" || prefixes[1] != "frame_2" || prefixes[2] != "frame" || prefixes[3] != "frame_1") {
+  if prefixes[0] != "frame_3" || prefixes[1] != "frame_2" || prefixes[2] != "frame" || prefixes[3] != "frame_1" {
     return test.fail("colliding module names must skip the reserved frame_1 prefix");
   }
   return test.pass();
@@ -38,23 +38,23 @@ function test_qualified_names(): test.TestOutcome {
     + "   return 0;"
     + " }";
   let mod = flatten_source(src);
-  if (mod.funcs.len() != 1) {
+  if mod.funcs.len() != 1 {
     return test.fail("mod.funcs.len() != 1");
   }
-  if (mod.funcs[0].name != "f") {
+  if mod.funcs[0].name != "f" {
     return test.fail("mod.funcs[0].name != \"f\"");
   }
   let body = mod.funcs[0].body;
-  match (body[0]) {
+  match body[0] {
     ast.StmtVar(v) => {
-      if (v.type_name != "lexer__Token") {
+      if v.type_name != "lexer__Token" {
         return test.fail("v.type_name != \"lexer__Token\"");
       }
-      match (v.init) {
+      match v.init {
         ast.ExprCall(c) => {
-          match (c.callee) {
+          match c.callee {
             ast.ExprIdent(id) => {
-              if (id.name != "lexer__tokenize") {
+              if id.name != "lexer__tokenize" {
                 return test.fail("id.name != \"lexer__tokenize\"");
               }
             },
@@ -72,11 +72,11 @@ function test_qualified_names(): test.TestOutcome {
       return test.fail("expected a variable declaration");
     }
   }
-  match (body[1]) {
+  match body[1] {
     ast.StmtMatch(m) => {
-      match (m.arms[0].pattern) {
+      match m.arms[0].pattern {
         ast.PatVariant(pv) => {
-          if (pv.type_name != "lexer__TokNumber") {
+          if pv.type_name != "lexer__TokNumber" {
             return test.fail("pv.type_name != \"lexer__TokNumber\"");
           }
         },
@@ -96,16 +96,16 @@ function test_field_access(): test.TestOutcome {
   let mod2: ast.Module = flatten_source(
     "import \"./lexer\"; function g(): i32 { return p.x; }",
   );
-  match (mod2.funcs[0].body[0]) {
+  match mod2.funcs[0].body[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprFieldAccess(fa) => {
-          if (fa.field != "x") {
+          if fa.field != "x" {
             return test.fail("fa.field != \"x\"");
           }
-          match (fa.obj) {
+          match fa.obj {
             ast.ExprIdent(id) => {
-              if (id.name != "p") {
+              if id.name != "p" {
                 return test.fail("id.name != \"p\"");
               }
             },
@@ -134,37 +134,37 @@ function test_mangled_declarations(): test.TestOutcome {
     + " function consume(): i32 { let b: Box = make(5); return b.get(); }";
   let mm = mangle_source(msrc, "m");
 
-  if (mm.structs.len() != 1) {
+  if mm.structs.len() != 1 {
     return test.fail("mm.structs.len() != 1");
   }
-  if (mm.structs[0].name != "m__Box") {
+  if mm.structs[0].name != "m__Box" {
     return test.fail("mm.structs[0].name != \"m__Box\"");
   }
 
-  if (mm.funcs.len() != 3) {
+  if mm.funcs.len() != 3 {
     return test.fail("mm.funcs.len() != 3");
   }
-  if (mm.funcs[0].name != "get") {
+  if mm.funcs[0].name != "get" {
     return test.fail("mm.funcs[0].name != \"get\"");
   }
-  if (mm.funcs[0].receiver_type != "m__Box") {
+  if mm.funcs[0].receiver_type != "m__Box" {
     return test.fail("mm.funcs[0].receiver_type != \"m__Box\"");
   }
-  if (mm.funcs[1].name != "m__make") {
+  if mm.funcs[1].name != "m__make" {
     return test.fail("mm.funcs[1].name != \"m__make\"");
   }
-  if (mm.funcs[1].ret_type != "m__Box") {
+  if mm.funcs[1].ret_type != "m__Box" {
     return test.fail("mm.funcs[1].ret_type != \"m__Box\"");
   }
-  if (mm.funcs[2].name != "m__consume") {
+  if mm.funcs[2].name != "m__consume" {
     return test.fail("mm.funcs[2].name != \"m__consume\"");
   }
 
-  match (mm.funcs[1].body[0]) {
+  match mm.funcs[1].body[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprStructLit(sl) => {
-          if (sl.type_name != "m__Box") {
+          if sl.type_name != "m__Box" {
             return test.fail("sl.type_name != \"m__Box\"");
           }
         },
@@ -178,16 +178,16 @@ function test_mangled_declarations(): test.TestOutcome {
     }
   }
 
-  match (mm.funcs[2].body[0]) {
+  match mm.funcs[2].body[0] {
     ast.StmtVar(v) => {
-      if (v.type_name != "m__Box") {
+      if v.type_name != "m__Box" {
         return test.fail("v.type_name != \"m__Box\"");
       }
-      match (v.init) {
+      match v.init {
         ast.ExprCall(c) => {
-          match (c.callee) {
+          match c.callee {
             ast.ExprIdent(id) => {
-              if (id.name != "m__make") {
+              if id.name != "m__make" {
                 return test.fail("id.name != \"m__make\"");
               }
             },
@@ -205,18 +205,18 @@ function test_mangled_declarations(): test.TestOutcome {
       return test.fail("expected a declaration for b");
     }
   }
-  match (mm.funcs[2].body[1]) {
+  match mm.funcs[2].body[1] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprCall(c) => {
-          match (c.callee) {
+          match c.callee {
             ast.ExprFieldAccess(fa) => {
-              if (fa.field != "get") {
+              if fa.field != "get" {
                 return test.fail("fa.field != \"get\"");
               }
-              match (fa.obj) {
+              match fa.obj {
                 ast.ExprIdent(id) => {
-                  if (id.name != "b") {
+                  if id.name != "b" {
                     return test.fail("id.name != \"b\"");
                   }
                 },
@@ -270,7 +270,7 @@ function test_type_names(): test.TestOutcome {
     ("() => Token[]", "() => lx__Token[]"),
   ] {
     let rewritten = flatten.rewrite_type_name(source, ctx);
-    if (rewritten != expected) {
+    if rewritten != expected {
       return test.fail(source + " became " + rewritten + ", expected " + expected);
     }
   }
@@ -282,7 +282,7 @@ function test_type_names(): test.TestOutcome {
     ("lexer.Span", "lexer__Span"),
   ] {
     let rewritten = flatten.rewrite_type_name(source, rctx);
-    if (rewritten != expected) {
+    if rewritten != expected {
       return test.fail(source + " became " + rewritten + ", expected " + expected);
     }
   }
@@ -296,7 +296,7 @@ function test_type_names(): test.TestOutcome {
     ("Other.Wrap", "Other.Wrap"),
   ] {
     let rewritten = flatten.rewrite_type_name(source, ectx);
-    if (rewritten != expected) {
+    if rewritten != expected {
       return test.fail(source + " became " + rewritten + ", expected " + expected);
     }
   }
@@ -315,28 +315,28 @@ function test_bundle(): test.TestOutcome {
   loaded = loaded.append(flatten.LoadedModule { name: "a", ident: "", mod: amod });
   let merged = flatten.bundle(emod, loaded, "");
 
-  if (merged.imports.len() != 1 || merged.imports[0].path != "./a") {
+  if merged.imports.len() != 1 || merged.imports[0].path != "./a" {
     return test.fail("merged.imports.len() != 1 || merged.imports[0].path != \"./a\"");
   }
-  if (merged.funcs.len() != 3) {
+  if merged.funcs.len() != 3 {
     return test.fail("merged.funcs.len() != 3");
   }
-  if (merged.funcs[0].name != "a__add") {
+  if merged.funcs[0].name != "a__add" {
     return test.fail("merged.funcs[0].name != \"a__add\"");
   }
-  if (merged.funcs[1].name != "a__main") {
+  if merged.funcs[1].name != "a__main" {
     return test.fail("merged.funcs[1].name != \"a__main\"");
   }
-  if (merged.funcs[2].name != "main") {
+  if merged.funcs[2].name != "main" {
     return test.fail("merged.funcs[2].name != \"main\"");
   }
-  match (merged.funcs[2].body[0]) {
+  match merged.funcs[2].body[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprCall(c) => {
-          match (c.callee) {
+          match c.callee {
             ast.ExprIdent(id) => {
-              if (id.name != "a__add") {
+              if id.name != "a__add" {
                 return test.fail("id.name != \"a__add\"");
               }
             },
@@ -374,16 +374,16 @@ function test_reexport(): test.TestOutcome {
   let rxmerged = flatten.bundle(rxmod, rxloaded, "");
   let fi = 0;
   let found_main = false;
-  while (fi < rxmerged.funcs.len()) {
-    if (rxmerged.funcs[fi].name == "main") {
+  while fi < rxmerged.funcs.len() {
+    if rxmerged.funcs[fi].name == "main" {
       found_main = true;
-      match (rxmerged.funcs[fi].body[0]) {
+      match rxmerged.funcs[fi].body[0] {
         ast.StmtReturn(r) => {
-          match (r.value) {
+          match r.value {
             ast.ExprCall(c) => {
-              match (c.callee) {
+              match c.callee {
                 ast.ExprIdent(id) => {
-                  if (id.name != "helpers__add5") {
+                  if id.name != "helpers__add5" {
                     return test.fail("id.name != \"helpers__add5\"");
                   }
                 },
@@ -404,7 +404,7 @@ function test_reexport(): test.TestOutcome {
     }
     fi += 1;
   }
-  if (!found_main) {
+  if !found_main {
     return test.fail("!found_main");
   }
 
@@ -416,7 +416,7 @@ function arm_kind(body: ast.Stmt[], at: i32): string {
   let ast.StmtMatch(m) = body[0] else {
     return "no match";
   };
-  match (m.arms[at].pattern) {
+  match m.arms[at].pattern {
     ast.PatLiteral(_) => {
       return "literal";
     },
@@ -439,7 +439,7 @@ function test_const_pattern(): test.TestOutcome {
   let loaded: flatten.LoadedModule[] = [flatten.LoadedModule { name: "k", ident: "", mod: kmod }];
   let merged = flatten.bundle(emod, loaded, "");
   for fd in merged.funcs {
-    if (fd.name == "main") {
+    if fd.name == "main" {
       return test.assert_eq(arm_kind(fd.body, 0) + " " + arm_kind(fd.body, 1) + " " + arm_kind(fd.body, 2), "literal variant variant");
     }
   }

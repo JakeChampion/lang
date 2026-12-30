@@ -15,12 +15,12 @@ pub function hoist(f: ssasem.Func): Hoisted {
   for bi in 0..blocks.len() {
     let (insts, n, spent) = hoist_block(blocks[bi].insts, f, left);
     left = spent;
-    if (n > 0) {
+    if n > 0 {
       blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
       moved += n;
     }
   }
-  if (moved == 0) {
+  if moved == 0 {
     return Hoisted { f: f, moved: 0 };
   }
   return Hoisted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, moved: moved };
@@ -34,14 +34,14 @@ function hoist_block(insts: ssa.SInst[], f: ssasem.Func, own left: i32[]): (ssa.
   for ins in insts {
     left = counted_read(left, ins, 1);
   }
-  while (p < insts.len()) {
+  while p < insts.len() {
     let lifted: i32[] = [];
     for v in consumed(insts[p]) {
-      if (lifted.len() == 0 && v >= 0 && left[v] > 0) {
+      if lifted.len() == 0 && v >= 0 && left[v] > 0 {
         lifted = first_read(insts, p, v, f);
       }
     }
-    if (lifted.len() > 0) {
+    if lifted.len() > 0 {
       for at in lifted {
         left = counted_read(left, insts[at], -1);
       }
@@ -59,7 +59,7 @@ function hoist_block(insts: ssa.SInst[], f: ssasem.Func, own left: i32[]): (ssa.
 // `left` with `by` more reads of the value that `ins` reads a part of.
 function counted_read(own left: i32[], ins: ssa.SInst, by: i32): i32[] {
   let k = ins.kind_tag;
-  if ((k == ssasem.array_get() || k == ssasem.length() || k == ssasem.record_get()) && ins.args[0] >= 0) {
+  if (k == ssasem.array_get() || k == ssasem.length() || k == ssasem.record_get()) && ins.args[0] >= 0 {
     return left.with(ins.args[0], left[ins.args[0]] + by);
   }
   return left;
@@ -68,10 +68,10 @@ function counted_read(own left: i32[], ins: ssa.SInst, by: i32): i32[] {
 // The values that `ins` can consume: the receiver of a write, or each
 // argument of a call.
 function consumed(ins: ssa.SInst): i32[] {
-  if ((ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.truncate() || ins.kind_tag == ssasem.arr_swap()) && ins.args.len() > 0) {
+  if (ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.truncate() || ins.kind_tag == ssasem.arr_swap()) && ins.args.len() > 0 {
     return [ins.args[0]];
   }
-  if (ins.kind_tag == ssasem.call()) {
+  if ins.kind_tag == ssasem.call() {
     return ins.args;
   }
   return [];
@@ -80,8 +80,8 @@ function consumed(ins: ssa.SInst): i32[] {
 function first_read(insts: ssa.SInst[], p: i32, v: i32, f: ssasem.Func): i32[] {
   let call = insts[p].kind_tag == ssasem.call();
   let q = p + 1;
-  while (q < insts.len() && passable(insts[q])) {
-    if (reads(insts[q], v, call, f)) {
+  while q < insts.len() && passable(insts[q]) {
+    if reads(insts[q], v, call, f) {
       return feeders(insts, p, q);
     }
     q += 1;
@@ -94,11 +94,11 @@ function first_read(insts: ssa.SInst[], p: i32, v: i32, f: ssasem.Func): i32[] {
 // length of an array in place (`__arr_set_len`), but not a field. A counted
 // result would hold `v` across the call.
 function reads(ins: ssa.SInst, v: i32, call: bool, f: ssasem.Func): bool {
-  if (ins.args.len() == 0 || ins.args[0] != v) {
+  if ins.args.len() == 0 || ins.args[0] != v {
     return false;
   }
   let k = ins.kind_tag;
-  if (call) {
+  if call {
     return k == ssasem.record_get() && !ssasem.counted(f, f.values[ins.result]);
   }
   return k == ssasem.array_get() || k == ssasem.length();
@@ -115,11 +115,11 @@ function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
     keep = keep.append(i == q);
   }
   let at = q;
-  while (at > p) {
-    if (keep[at]) {
+  while at > p {
+    if keep[at] {
       for a in insts[at].args {
         if let Some(d) = defined_at(insts, p, at, a) {
-          if (d == p || !ssasem.reorderable(insts[d])) {
+          if d == p || !ssasem.reorderable(insts[d]) {
             return [];
           }
           keep = keep.with(d, true);
@@ -130,7 +130,7 @@ function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
   }
   let out: i32[] = [];
   for i in p + 1..=q {
-    if (keep[i]) {
+    if keep[i] {
       out = out.append(i);
     }
   }
@@ -139,7 +139,7 @@ function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
 
 function defined_at(insts: ssa.SInst[], p: i32, before: i32, v: i32): Option[i32] {
   for i in p..before {
-    if (insts[i].result == v) {
+    if insts[i].result == v {
       return Some(i);
     }
   }
@@ -155,7 +155,7 @@ function move_before(insts: ssa.SInst[], p: i32, lifted: i32[]): ssa.SInst[] {
     out = out.append(insts[at]);
   }
   for i in p..insts.len() {
-    if (util.index_of_i32(lifted, i) < 0) {
+    if util.index_of_i32(lifted, i) < 0 {
       out = out.append(insts[i]);
     }
   }
@@ -178,7 +178,7 @@ struct Chains { g: ssa.SFunc, values: typeinfo.Type[], writer: i32[], defs: ssa.
 pub function forward(f: ssasem.Func): Hoisted {
   let g = f.graph;
   let writer = writers(f);
-  if (!read_after_write(g, writer)) {
+  if !read_after_write(g, writer) {
     return Hoisted { f: f, moved: 0 };
   }
   let sites = ssa.def_sites_of(g);
@@ -191,17 +191,17 @@ pub function forward(f: ssasem.Func): Hoisted {
     let n = 0;
     for k in 0..insts.len() {
       let t = to[insts[k].result.max(0)];
-      if (insts[k].result >= 0 && t >= 0) {
+      if insts[k].result >= 0 && t >= 0 {
         insts = insts.with(k, ssa.SInst { ...insts[k], args: insts[k].args.with(0, t) });
         n += 1;
       }
     }
-    if (n > 0) {
+    if n > 0 {
       blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
       moved += n;
     }
   }
-  if (moved == 0) {
+  if moved == 0 {
     return Hoisted { f: f, moved: 0 };
   }
   return Hoisted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, moved: moved };
@@ -215,8 +215,8 @@ function writers(f: ssasem.Func): i32[] {
   let out = util.minus_ones(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (element_write(f, ins)) {
-        out = out.with(ins.args[0], if (out[ins.args[0]] == -1) { ins.result } else { -2 });
+      if element_write(f, ins) {
+        out = out.with(ins.args[0], if out[ins.args[0]] == -1 { ins.result } else { -2 });
       }
     }
   }
@@ -225,7 +225,7 @@ function writers(f: ssasem.Func): i32[] {
 
 // A read of an element, a test of an index, or a read of the length.
 function array_read(ins: ssa.SInst): bool {
-  if (ins.result < 0 || ins.args.len() == 0 || ins.args[0] < 0) {
+  if ins.result < 0 || ins.args.len() == 0 || ins.args[0] < 0 {
     return false;
   }
   return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 || ins.kind_tag == ssasem.length() && ins.args.len() == 1;
@@ -234,7 +234,7 @@ function array_read(ins: ssa.SInst): bool {
 function read_after_write(g: ssa.SFunc, writer: i32[]): bool {
   for b in g.blocks {
     for ins in b.insts {
-      if (array_read(ins) && writer[ins.args[0]] >= 0) {
+      if array_read(ins) && writer[ins.args[0]] >= 0 {
         return true;
       }
     }
@@ -246,10 +246,10 @@ function read_after_write(g: ssa.SFunc, writer: i32[]): bool {
 function chain_uses(g: ssa.SFunc, writer: i32[], pos: i32[]): Use[] {
   let wanted = __alloc_bool(g.nvals);
   for v in 0..g.nvals {
-    if (writer[v] != -1) {
+    if writer[v] != -1 {
       wanted = wanted.with(v, true);
     }
-    if (writer[v] >= 0) {
+    if writer[v] >= 0 {
       wanted = wanted.with(writer[v], true);
     }
   }
@@ -260,7 +260,7 @@ function chain_uses(g: ssa.SFunc, writer: i32[], pos: i32[]): Use[] {
       out = inst_uses(out, b, bi, k, wanted, pos);
     }
     let v = ssa.term_operand(b.term);
-    if (v >= 0 && wanted[v]) {
+    if v >= 0 && wanted[v] {
       out = out.append(Use { value: v, block: bi, at: b.insts.len(), slot: 0, kind: ssasem.term_use() });
     }
   }
@@ -271,9 +271,9 @@ function inst_uses(own out: Use[], b: ssa.SBlock, bi: i32, k: i32, wanted: bool[
   let ins = b.insts[k];
   for slot in 0..ins.args.len() {
     let v = ins.args[slot];
-    if (v >= 0 && v < wanted.len() && wanted[v]) {
-      if (ins.kind_tag == ssa.PHI) {
-        out = out.append(Use { value: v, block: if (slot < b.preds.len()) { pos[b.preds[slot]] } else { bi }, at: 1 << 30, slot: slot, kind: ssa.PHI });
+    if v >= 0 && v < wanted.len() && wanted[v] {
+      if ins.kind_tag == ssa.PHI {
+        out = out.append(Use { value: v, block: if slot < b.preds.len() { pos[b.preds[slot]] } else { bi }, at: 1 << 30, slot: slot, kind: ssa.PHI });
       } else {
         out = out.append(Use { value: v, block: bi, at: k, slot: slot, kind: ins.kind_tag });
       }
@@ -289,17 +289,17 @@ function targets(c: Chains): i32[] {
   for bi in 0..c.g.blocks.len() {
     let insts = c.g.blocks[bi].insts;
     for k in 0..insts.len() {
-      if (array_read(insts[k]) && c.writer[insts[k].args[0]] >= 0) {
+      if array_read(insts[k]) && c.writer[insts[k].args[0]] >= 0 {
         to = to.with(insts[k].result, newest(c, insts[k], bi, k));
       }
     }
   }
   let tested = __alloc_bool(c.g.nvals);
   for v in 0..c.g.nvals {
-    if (to[v] >= 0 && !tested[c.defs[v].args[0]]) {
+    if to[v] >= 0 && !tested[c.defs[v].args[0]] {
       let root = c.defs[v].args[0];
       tested = tested.with(root, true);
-      if (!dead_after_write(c, root, to)) {
+      if !dead_after_write(c, root, to) {
         to = unread(c, to, root);
       }
     }
@@ -309,7 +309,7 @@ function targets(c: Chains): i32[] {
 
 function unread(c: Chains, own to: i32[], root: i32): i32[] {
   for v in 0..to.len() {
-    if (to[v] >= 0 && c.defs[v].args[0] == root) {
+    if to[v] >= 0 && c.defs[v].args[0] == root {
       to = to.with(v, -1);
     }
   }
@@ -319,10 +319,10 @@ function unread(c: Chains, own to: i32[], root: i32): i32[] {
 // True when the place (`bi`, `k`) is after the definition of `v` on each path.
 function after_def(c: Chains, v: i32, bi: i32, k: i32): bool {
   let at = c.sites.block[v];
-  if (at < 0) {
+  if at < 0 {
     return false;
   }
-  return if (at == bi) { c.sites.at[v] < k } else { ssadeps.dom_holds(c.dom, bi, at) };
+  return if at == bi { c.sites.at[v] < k } else { ssadeps.dom_holds(c.dom, bi, at) };
 }
 
 // The newest result of a write that the read `ins` at (`bi`, `k`) can read,
@@ -330,17 +330,17 @@ function after_def(c: Chains, v: i32, bi: i32, k: i32): bool {
 // Each use of that result that is not a read comes after `ins`.
 function newest(c: Chains, ins: ssa.SInst, bi: i32, k: i32): i32 {
   let cur = ins.args[0];
-  while (c.writer[cur] >= 0 && after_def(c, c.writer[cur], bi, k)) {
-    if (!apart(c, c.defs[c.writer[cur]], ins)) {
+  while c.writer[cur] >= 0 && after_def(c, c.writer[cur], bi, k) {
+    if !apart(c, c.defs[c.writer[cur]], ins) {
       return -1;
     }
     cur = c.writer[cur];
   }
-  if (cur == ins.args[0]) {
+  if cur == ins.args[0] {
     return -1;
   }
   for u in c.uses {
-    if (u.value == cur && !reads_array(u) && !follows(c, u, bi, k)) {
+    if u.value == cur && !reads_array(u) && !follows(c, u, bi, k) {
       return -1;
     }
   }
@@ -353,27 +353,27 @@ function reads_array(u: Use): bool {
 
 // True when the use `u` comes after the place (`bi`, `k`) on each path.
 function follows(c: Chains, u: Use, bi: i32, k: i32): bool {
-  return if (u.block == bi) { u.at > k } else { ssadeps.dom_holds(c.dom, u.block, bi) };
+  return if u.block == bi { u.at > k } else { ssadeps.dom_holds(c.dom, u.block, bi) };
 }
 
 // The base of an i32 index and the constant that the index adds to it. The
 // base is -1 for a constant index. A constant that is not small is a base.
 function offset_of(c: Chains, v: i32): Option[(i32, i32)] {
-  if (v < 0 || !ssasem.is_i32(c.values[v])) {
+  if v < 0 || !ssasem.is_i32(c.values[v]) {
     return None;
   }
   let ins = c.defs[v];
-  if (small_constant(ins)) {
+  if small_constant(ins) {
     return Some((-1, ins.imm));
   }
-  if (!sum(ins)) {
+  if !sum(ins) {
     return Some((v, 0));
   }
   let (a, b) = (c.defs[ins.args[0]], c.defs[ins.args[1]]);
-  if (small_constant(b)) {
-    return Some((ins.args[0], if (ins.op == ast.AddOp) { b.imm } else { -b.imm }));
+  if small_constant(b) {
+    return Some((ins.args[0], if ins.op == ast.AddOp { b.imm } else { -b.imm }));
   }
-  if (ins.op == ast.AddOp && small_constant(a)) {
+  if ins.op == ast.AddOp && small_constant(a) {
     return Some((ins.args[1], a.imm));
   }
   return Some((v, 0));
@@ -390,7 +390,7 @@ function small_constant(ins: ssa.SInst): bool {
 // True when the write and the read have no element in common. A test of an
 // index and a read of the length read no element.
 function apart(c: Chains, write: ssa.SInst, read: ssa.SInst): bool {
-  if (read.kind_tag == ssasem.length() || read.imm == ssasem.check_only()) {
+  if read.kind_tag == ssasem.length() || read.imm == ssasem.check_only() {
     return true;
   }
   let Some((wb, wc)) = offset_of(c, write.args[1]) else {
@@ -407,12 +407,12 @@ function apart(c: Chains, write: ssa.SInst, read: ssa.SInst): bool {
 function entered_after(g: ssa.SFunc, pos: i32[], from: i32, stop: i32): bool[] {
   let seen = __alloc_bool(g.blocks.len());
   let work = [from];
-  while (work.len() > 0) {
+  while work.len() > 0 {
     let bi = work[work.len() - 1];
     work = work.truncate(work.len() - 1);
     for id in ssa.successors(g.blocks[bi].term) {
       let next = pos[id];
-      if (next != stop && !seen[next]) {
+      if next != stop && !seen[next] {
         seen = seen.with(next, true);
         work = work.append(next);
       }
@@ -428,7 +428,7 @@ function dead_after_write(c: Chains, root: i32, to: i32[]): bool {
   let (bi, k) = (c.sites.block[w], c.sites.at[w]);
   let entered = entered_after(c.g, c.sites.pos, bi, c.sites.block[root]);
   for u in c.uses {
-    if (u.value == root && !forwarded(c, u, to) && (if (u.block == bi) { u.at > k || entered[bi] } else { entered[u.block] })) {
+    if u.value == root && !forwarded(c, u, to) && (if u.block == bi { u.at > k || entered[bi] } else { entered[u.block] }) {
       return false;
     }
   }
@@ -436,7 +436,7 @@ function dead_after_write(c: Chains, root: i32, to: i32[]): bool {
 }
 
 function forwarded(c: Chains, u: Use, to: i32[]): bool {
-  if (!reads_array(u)) {
+  if !reads_array(u) {
     return false;
   }
   let r = c.g.blocks[u.block].insts[u.at].result;

@@ -15,9 +15,9 @@ function well(rows: [string]): i32[] {
   }
   for row in rows {
     for b in row.as_bytes() {
-      if (b == 35u8) {
+      if b == 35u8 {
         out = out.append(blocks.BLOCK);
-      } else if (b == 42u8) {
+      } else if b == 42u8 {
         out = out.append(blocks.BOMB);
       } else {
         out = out.append(blocks.EMPTY);
@@ -36,7 +36,7 @@ function game(rows: [string], p: blocks.Piece): blocks.Game {
 function filled(g: blocks.Game): i32 {
   let n = 0;
   for v in g.well {
-    if (v != blocks.EMPTY) {
+    if v != blocks.EMPTY {
       n += 1;
     }
   }
@@ -54,7 +54,7 @@ function text(cells: [i32[]]): string {
 // The game after the piece fell to rest and the next piece came.
 function to_rest(g: blocks.Game): blocks.Game {
   let t = g;
-  while (t.count == g.count && t.state == blocks.PLAY) {
+  while t.count == g.count && t.state == blocks.PLAY {
     t = blocks.dropped(t);
   }
   return t;
@@ -71,7 +71,7 @@ function test_new_game(): test.TestOutcome {
 function in_box(k: i32): bool {
   for r in 0..4 {
     for c in blocks.blocks_of(k, r) {
-      if (c[0] < 0 || c[1] < 0 || c[0] > 3 || c[1] > 3) {
+      if c[0] < 0 || c[1] < 0 || c[0] > 3 || c[1] > 3 {
         return false;
       }
     }
@@ -85,7 +85,7 @@ function test_high_well(): test.TestOutcome {
   let g = blocks.sized(1, 22);
   let well: i32[] = [];
   for k in 0..22 * blocks.COLS {
-    if (k / blocks.COLS == 21 && k % blocks.COLS >= 2) {
+    if k / blocks.COLS == 21 && k % blocks.COLS >= 2 {
       well = well.append(blocks.BLOCK);
     } else {
       well = well.append(blocks.EMPTY);
@@ -104,10 +104,10 @@ function test_each_kind_has_its_blocks(): test.TestOutcome {
     let n = blocks.blocks_of(k, 0).len();
     let small = k < blocks.LARGE && (n == 3 || n == 4);
     let large = k >= blocks.LARGE && n == 5;
-    if (!small && !large || text(blocks.blocks_of(k, 4)) != text(blocks.blocks_of(k, 0))) {
+    if !small && !large || text(blocks.blocks_of(k, 4)) != text(blocks.blocks_of(k, 0)) {
       bad += " " + k.to_string();
     }
-    if (!in_box(k)) {
+    if !in_box(k) {
       bad += " box" + k.to_string();
     }
   }
@@ -216,10 +216,10 @@ function test_bombs_come(): test.TestOutcome {
   let seen: bool[] = [false, false, false, false, false, false, false, false, false];
   for k in 0..300 {
     g = to_rest(blocks.Game { ...g, well: well([]), state: blocks.PLAY });
-    if (g.piece.bomb >= 0) {
+    if g.piece.bomb >= 0 {
       bombs += 1;
     }
-    if (g.piece.kind < blocks.LARGE && !seen[g.piece.kind]) {
+    if g.piece.kind < blocks.LARGE && !seen[g.piece.kind] {
       kinds_seen += 1;
       let next: bool[] = [];
       for i in 0..seen.len() {
@@ -239,10 +239,10 @@ function test_large_pieces_come_later(): test.TestOutcome {
   for k in 0..200 {
     early = to_rest(blocks.Game { ...early, well: well([]), state: blocks.PLAY });
     late = to_rest(blocks.Game { ...late, well: well([]), state: blocks.PLAY });
-    if (early.next.kind >= blocks.LARGE) {
+    if early.next.kind >= blocks.LARGE {
       early_large += 1;
     }
-    if (late.next.kind >= blocks.LARGE) {
+    if late.next.kind >= blocks.LARGE {
       late_large += 1;
     }
   }
@@ -259,7 +259,7 @@ function test_level_is_faster(): test.TestOutcome {
 function test_full_well_ends_the_game(): test.TestOutcome {
   let g = blocks.new_game(9);
   let n = 0;
-  while (g.state == blocks.PLAY && n < 400) {
+  while g.state == blocks.PLAY && n < 400 {
     g = to_rest(g);
     n += 1;
   }

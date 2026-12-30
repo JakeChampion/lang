@@ -52,7 +52,7 @@ function main(): i32 {
     let big: i32 = 2147483647;
     print((big + 1).to_string());    // -2147483648: wraps
     print((big +| 1).to_string());   // 2147483647: saturates
-    match (big +? 1) {
+    match big +? 1 {
         Some(n) => { print(n.to_string()); },
         None    => { print("overflow"); },   // this arm runs
     }
@@ -82,12 +82,12 @@ import "std/utf8";
 function main(): i32 {
     let s: string = "héllo";
     print(s.len().to_string());           // 6: é is two bytes
-    if (s[0] == b'h') { print("starts with h"); }
-    match (s[0:3]) {
+    if s[0] == b'h' { print("starts with h"); }
+    match s[0:3] {
         Some(v) => { print(v.to_string()); },  // hé
         None    => { print("out of range"); },
     }
-    match (s[0:2]) {
+    match s[0:2] {
         Some(v) => { print(v.to_string()); },
         None    => { print("splits é"); },     // this arm runs
     }
@@ -183,7 +183,7 @@ enum Shape {
 }
 
 function area(s: Shape): f64 {
-    return match (s) {
+    return match s {
         Circle { r } => 3.14159 * r * r,
         Rect { w, h } => w * h,
         Pair(a, b) => a * b,
@@ -217,7 +217,7 @@ enum Color { Red, Green }
 enum Signal { Red, Stop }
 
 function paint(c: Color): i32 {
-    return match (c) { Red => 1, Green => 2 };
+    return match c { Red => 1, Green => 2 };
 }
 
 function main(): i32 {
@@ -262,7 +262,7 @@ import "std/i32";
 let stock: Map[string, i32] = Map { "frond": 3, "spore": 7 };
 stock = stock.insert("rhizome", 1);
 
-match (stock.get("frond")) {
+match stock.get("frond") {
     Some(n) => { print(n.to_string()); },
     None    => { print("(none)"); },
 }
@@ -369,7 +369,7 @@ struct Mul { l: i32, r: i32 }
 enum Expr { Add(Add), Mul(Mul) }
 
 function eval(e: Expr): i32 {
-    match (e) {
+    match e {
         Add(a) => { return a.l + a.r; },
         Mul(m) => { return m.l * m.r; },
     }
@@ -437,7 +437,7 @@ function (own c: Conn) close(): i32 {
 
 function main(): i32 {
     let slot: Cell[Option[Conn]] = cell_new(Some(Conn { fd: 3 }));
-    match (slot.replace(None)) {
+    match slot.replace(None) {
         Some(c) => {
             return c.close();   // 3
         },

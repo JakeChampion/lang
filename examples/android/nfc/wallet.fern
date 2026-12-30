@@ -73,15 +73,15 @@ pub function start(number: [u8], points: i32): Model {
 
 // The app after the person selected the tab `tab`.
 function picked(own m: Model, tab: i32): own Model {
-  if (tab == m.tab) {
+  if tab == m.tab {
     return m;
   }
   let left = m.tab;
   let next = Model { ...m, tab: tab, reader: reader.update(m.reader, reader.Shown(tab != CARD_TAB)) };
-  if (left == WRITE_TAB) {
+  if left == WRITE_TAB {
     return Model { ...next, writer: writer.update(next.writer, writer.Hidden) };
   }
-  if (left == PASSPORT_TAB) {
+  if left == PASSPORT_TAB {
     return Model { ...next, document: document.update(next.document, document.Hidden) };
   }
   return next;
@@ -91,10 +91,10 @@ function picked(own m: Model, tab: i32): own Model {
 // operation is for the tab that has its link, and the other tabs ignore it.
 function heard(own m: Model, signal: tag.Signal): own Model {
   if let tag.Found(_) = signal {
-    if (m.tab == WRITE_TAB) {
+    if m.tab == WRITE_TAB {
       return Model { ...m, writer: writer.update(m.writer, writer.Heard(signal)) };
     }
-    if (m.tab == PASSPORT_TAB) {
+    if m.tab == PASSPORT_TAB {
       return Model { ...m, document: document.update(m.document, document.Heard(signal)) };
     }
     return Model { ...m, reader: reader.update(m.reader, reader.Heard(signal)) };
@@ -108,10 +108,10 @@ function heard(own m: Model, signal: tag.Signal): own Model {
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     Asked(to, bytes) => {
       let (next, answer) = m.card.step(bytes);
-      let first = if (m.near) { m.commands } else { 0 };
+      let first = if m.near { m.commands } else { 0 };
       return Model { ...m, card: next, near: true, commands: first + 1, outbox: m.outbox.append(Answer { to: to, bytes: answer }) };
     },
     Left => {
@@ -144,7 +144,7 @@ pub function effects(own m: Model, d: Device): own Model {
   for a in m.outbox {
     let sent = d.respond(a.to, a.bytes);
   }
-  if (m.card.points != m.kept) {
+  if m.card.points != m.kept {
     d.keep(m.card.points);
   }
   return Model {
@@ -168,8 +168,8 @@ pub function number_text(number: [u8]): string {
   let digits = hex.encode_upper(number);
   let groups: string[] = [];
   let at = 0;
-  while (at < digits.len()) {
-    let end = if (at + 4 < digits.len()) { at + 4 } else { digits.len() };
+  while at < digits.len() {
+    let end = if at + 4 < digits.len() { at + 4 } else { digits.len() };
     groups = groups.append(slice_unchecked(digits, at, end).to_owned());
     at = end;
   }
@@ -177,20 +177,20 @@ pub function number_text(number: [u8]): string {
 }
 
 pub function state_text(m: Model): string {
-  if (m.near) {
+  if m.near {
     return "A reader is near.";
   }
-  if (m.commands == 0) {
+  if m.commands == 0 {
     return "Hold the phone near a reader.";
   }
-  if (m.commands == 1) {
+  if m.commands == 1 {
     return "The last reader sent 1 command.";
   }
   return "The last reader sent " + m.commands.to_string() + " commands.";
 }
 
 function points_unit(n: i32): string {
-  return if (n == 1) { "point" } else { "points" };
+  return if n == 1 { "point" } else { "points" };
 }
 
 function card_view(m: Model): ui.El[Msg] {
@@ -201,7 +201,7 @@ function card_view(m: Model): ui.El[Msg] {
     ui.text(number_text(m.card.number)).sized(13.0).colored(ui.MUTED),
   ]).spaced(12.0).wide();
   let rows: ui.El[Msg][] = [face, ui.text(state_text(m)).colored(ui.MUTED).wrapped()];
-  if (m.card.points > 0) {
+  if m.card.points > 0 {
     rows = rows.append(ui.outlined_button("Set the points to zero", Reset));
   }
   return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("card");
@@ -209,13 +209,13 @@ function card_view(m: Model): ui.El[Msg] {
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   let body = card_view(m);
-  if (m.tab == READER_TAB) {
+  if m.tab == READER_TAB {
     body = reader.view(m.reader, (msg: reader.Msg): Msg => Reader(msg));
   }
-  if (m.tab == WRITE_TAB) {
+  if m.tab == WRITE_TAB {
     body = writer.view(m.writer, m.reader.on, (msg: writer.Msg): Msg => Writer(msg));
   }
-  if (m.tab == PASSPORT_TAB) {
+  if m.tab == PASSPORT_TAB {
     body = document.view(m.document, m.reader.on, (msg: document.Msg): Msg => Document(msg));
   }
   return ui.column([ui.app_bar("Loyalty card", None, []), ui.tabs(["Card", "Reader", "Write", "Passport"], m.tab, (i: i32): Msg => Picked(i)), body]).wide().tall();

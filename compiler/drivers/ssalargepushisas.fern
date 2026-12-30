@@ -5,7 +5,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("large-push instruction controls failed: " + group);
     exit(180);
   }
@@ -39,9 +39,9 @@ function addresses(): () {
   for i in 0..regs.len() {
     for width in [32, 64] {
       let values = registers.registers(false, width);
-      let suffix = if (width == 32) { "l" } else { "q" };
+      let suffix = if width == 32 { "l" } else { "q" };
       for scale in [1, 2, 4, 8] {
-        if (i != 4) {
+        if i != 4 {
           let addr = "-2147483648(%rsp," + regs[i] + "," + scale.to_string() + ")";
           indexed_pair(addr, values[i], suffix, i, width, scale);
         }
@@ -56,13 +56,13 @@ function addresses(): () {
 function shifts(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
-    let suffix = if (width == 32) { "l" } else { "q" };
+    let suffix = if width == 32 { "l" } else { "q" };
     for i in 0..regs.len() {
       for count in [0, 1, 2, 31, 32, 63, 64, 255] {
         for direction in ["shl", "shr"] {
           let line = direction + suffix + " $" + count.to_string() + ", " + regs[i];
           let op = sample(line);
-          require(op.kind == (if (direction == "shl") { 20 } else { 21 }) && op.width == width && op.destination == i && op.immediate == count, line);
+          require(op.kind == (if direction == "shl" { 20 } else { 21 }) && op.width == width && op.destination == i && op.immediate == count, line);
         }
       }
     }
@@ -107,7 +107,7 @@ function boundaries(): () {
 }
 
 function actual_branch(p: wide.WideProgram, body: text.Body, at: i32, op: isa.Op): () {
-  if (op.kind == 17) {
+  if op.kind == 17 {
     require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].instruction.kind == 1, "actual branch " + at.to_string());
     require(body.lines[at].ends_with(body.lines[op.target].split(":")[0]), "actual branch identity " + at.to_string());
   }

@@ -14,7 +14,7 @@ function state(n: i32, seed: i32, one_in: i32): u8[] {
   let x = seed * 7919 + 1;
   for k in 0..n {
     x = x * 1103515245 + 12345;
-    let v = if (seed != 0 && (x >> 16 & 0x7FFF) % one_in == 0) { x >> 8 & 255 } else { 0 };
+    let v = if seed != 0 && (x >> 16 & 0x7FFF) % one_in == 0 { x >> 8 & 255 } else { 0 };
     for b in 0..8 {
       out = out.append((v * (b & 1)) as u8);
     }
@@ -33,10 +33,10 @@ function test_each_state(): test.TestOutcome {
         t = tape.recorded(t, state(n, k, one_in));
       }
       for k in 0..8 {
-        wrong += if (t.last == state(n, 7 - k, one_in)) { 0 } else { 1 };
+        wrong += if t.last == state(n, 7 - k, one_in) { 0 } else { 1 };
         t = tape.back(t);
       }
-      wrong += if (t.last == state(n, 0, one_in) && tape.depth(t) == 0 && t.bytes == 0) { 0 } else { 1 };
+      wrong += if t.last == state(n, 0, one_in) && tape.depth(t) == 0 && t.bytes == 0 { 0 } else { 1 };
     }
   }
   return test.assert_eq(wrong, 0);
@@ -49,14 +49,14 @@ function test_limit(): test.TestOutcome {
   let two = state(131072, 2, 1);
   let t = tape.new();
   for k in 0..300 {
-    t = tape.recorded(t, if (k % 2 == 0) { one } else { two });
+    t = tape.recorded(t, if k % 2 == 0 { one } else { two });
   }
   let depth = tape.depth(t);
   let got = (depth > 30 && depth < 40).to_string() + " " + (t.bytes <= 33554432).to_string() + " " + (t.steps.len() < 300).to_string() + " ";
   for k in 0..depth + 5 {
     t = tape.back(t);
   }
-  got += tape.depth(t).to_string() + " " + (t.last == (if (depth % 2 == 0) { two } else { one })).to_string() + " ";
+  got += tape.depth(t).to_string() + " " + (t.last == (if depth % 2 == 0 { two } else { one })).to_string() + " ";
   t = tape.recorded(t, state(10, 1, 1));
   return test.assert_eq(got + tape.depth(t).to_string(), "true true true 0 true 0");
 }

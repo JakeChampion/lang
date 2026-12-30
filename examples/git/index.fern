@@ -37,7 +37,7 @@ function bad_object(at: i64, why: string): string {
 
 // The message of zlib for a stream that is not sound.
 function zlib_message(what: string): string {
-  return match (what) {
+  return match what {
     "a bit pattern that is no code length code" => "invalid code lengths set",
     "a bit pattern that is no distance code" => "invalid distance code",
     "a bit pattern that is no literal/length code" => "invalid literal/length code",
@@ -67,7 +67,7 @@ function data_error(at: i64, message: string): string {
 // The messages of git for an inflate that fails with `e`: Z_DATA_ERROR,
 // or Z_BUF_ERROR when the stream makes more bytes than the header tells.
 function inflate_error(at: i64, e: deflate.InflateError): string {
-  return match (e) {
+  return match e {
     OutputLimit => bad_object(at, "inflate returned -5"),
     Malformed(what) => data_error(at, zlib_message(what)),
     BadChecksum => data_error(at, "incorrect data check"),
@@ -81,42 +81,42 @@ function inflate_error(at: i64, e: deflate.InflateError): string {
 // are checked, as zlib checks them.
 function stream_end(data: string, at: i64, size: i32, start: i64): Result[i64, string] {
   let from = at as i32;
-  if (from + 2 > data.len()) {
+  if from + 2 > data.len() {
     return Err("fatal: early EOF");
   }
   let cmf = data[from] as i32;
   let flg = data[from + 1] as i32;
-  if ((cmf * 256 + flg) % 31 != 0) {
+  if (cmf * 256 + flg) % 31 != 0 {
     return Err(data_error(start, "incorrect header check"));
   }
-  if ((cmf & 15) != 8) {
+  if (cmf & 15) != 8 {
     return Err(data_error(start, "unknown compression method"));
   }
-  if (cmf >> 4 > 7) {
+  if cmf >> 4 > 7 {
     return Err(data_error(start, "invalid window size"));
   }
-  if ((flg & 32) != 0) {
+  if (flg & 32) != 0 {
     return Err(bad_object(start, "inflate returned 2"));
   }
-  let got = match (deflate.inflate_from(data.as_bytes(), from + 2, size)) {
+  let got = match deflate.inflate_from(data.as_bytes(), from + 2, size) {
     Ok(g) => g,
     Err(e) => {
-      return Err(match (e) {
+      return Err(match e {
         Truncated => "fatal: early EOF",
         _ => inflate_error(start, e),
       });
     },
   };
   let end = from + 2 + got.consumed;
-  if (end + 4 > data.len()) {
+  if end + 4 > data.len() {
     return Err("fatal: early EOF");
   }
   let sum = deflate.adler32(got.out) as i64;
   let have = data[end] as i64 << 24 | data[end + 1] as i64 << 16 | data[end + 2] as i64 << 8 | data[end + 3] as i64;
-  if (have != sum) {
+  if have != sum {
     return Err(data_error(start, "incorrect data check"));
   }
-  if (got.out.len() != size) {
+  if got.out.len() != size {
     return Err(bad_object(start, "inflate returned 1"));
   }
   return Ok((end + 4) as i64);
@@ -126,7 +126,7 @@ function stream_end(data: string, at: i64, size: i32, start: i64): Result[i64, s
 // that is not sound.
 function object_end(data: string, at: i64, raw: i32): Result[i64, string] {
   let i = at as i32;
-  if (i >= data.len()) {
+  if i >= data.len() {
     return Err("fatal: early EOF");
   }
   let c = data[i] as i32;
@@ -134,45 +134,45 @@ function object_end(data: string, at: i64, raw: i32): Result[i64, string] {
   let kind = c >> 4 & 7;
   let size = (c & 15) as i64;
   let shift: i64 = 4;
-  while ((c & 128) != 0) {
-    if (i >= data.len()) {
+  while (c & 128) != 0 {
+    if i >= data.len() {
       return Err("fatal: early EOF");
     }
     c = data[i] as i32;
     i += 1;
-    if (shift < 40) {
+    if shift < 40 {
       size += (c & 127) as i64 << shift;
     }
     shift += 7;
   }
-  if (kind == pack.REF_DELTA) {
+  if kind == pack.REF_DELTA {
     i += raw;
-  } else if (kind == pack.OFS_DELTA) {
-    if (i >= data.len()) {
+  } else if kind == pack.OFS_DELTA {
+    if i >= data.len() {
       return Err("fatal: early EOF");
     }
     c = data[i] as i32;
     i += 1;
     let back = (c & 127) as i64;
-    while ((c & 128) != 0) {
+    while (c & 128) != 0 {
       back += 1;
-      if (back >= 144115188075855872) {
+      if back >= 144115188075855872 {
         return Err(bad_object(at, "offset value overflow for delta base object"));
       }
-      if (i >= data.len()) {
+      if i >= data.len() {
         return Err("fatal: early EOF");
       }
       c = data[i] as i32;
       i += 1;
       back = (back << 7) + (c & 127) as i64;
     }
-    if (back >= at || back <= 0) {
+    if back >= at || back <= 0 {
       return Err(bad_object(at, "delta base offset is out of bound"));
     }
-  } else if (kind < 1 || kind > 4) {
+  } else if kind < 1 || kind > 4 {
     return Err(bad_object(at, "unknown object type " + kind.to_string()));
   }
-  if (size > 1073741824) {
+  if size > 1073741824 {
     return Err(bad_object(at, "inflate returned -5"));
   }
   return stream_end(data, i as i64, size as i32, at);
@@ -193,9 +193,9 @@ function offsets_of(data: string, count: i32, raw: i32): Result[i64[], string] {
 function starts(offsets: i64[], at: i64): bool {
   let lo = 0;
   let hi = offsets.len() - 1;
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (offsets[mid] < at) {
+    if offsets[mid] < at {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -207,7 +207,7 @@ function starts(offsets: i64[], at: i64): bool {
 // The source of the objects of the packfile: a delta by offset reads its
 // base only at the start of an object.
 function source(data: string, offsets: i64[], base: (u8[]) => i64, raw: i32): pack.Source {
-  return pack.Source { part: (at: i64, most: i32): pack.Window => if (starts(offsets, at)) { pack.whole(data, raw) } else { pack.Window { bytes: "", shift: at, width: raw } }, base: base };
+  return pack.Source { part: (at: i64, most: i32): pack.Window => if starts(offsets, at) { pack.whole(data, raw) } else { pack.Window { bytes: "", shift: at, width: raw } }, base: base };
 }
 
 // The names of the objects from `first` to `end`, in order. An object whose
@@ -220,7 +220,7 @@ pub function names_part(data: string, offsets: i64[], first: i32, end: i32, raw:
   for i in first..end {
     let (found, kept) = pack.object_cached(src, offsets[i], cache);
     cache = kept;
-    names = names.append(match (found) {
+    names = names.append(match found {
       Ok(o) => objects.hash_of(a, o.kind, o.body),
       Err(_) => "",
     });
@@ -236,7 +236,7 @@ pub function parts_of(offsets: i64[], parts: i32): i32[] {
   let cuts: i32[] = [0];
   for i in 1..count {
     let want = bytes * (cuts.len() as i64) / (parts as i64);
-    if (cuts.len() < parts && offsets[i] - offsets[0] >= want) {
+    if cuts.len() < parts && offsets[i] - offsets[0] >= want {
       cuts = cuts.append(i);
     }
   }
@@ -252,25 +252,25 @@ function resolved(data: string, offsets: i64[], own names: string[], raw: i32): 
   let count = offsets.len() - 1;
   let left = 0;
   for i in 0..count {
-    if (names[i].len() == 0) {
+    if names[i].len() == 0 {
       left += 1;
     }
   }
-  if (left == 0) {
+  if left == 0 {
     return Named { names: names, left: 0 };
   }
   let known: Map[string, i64] = Map { };
   for i in 0..count {
-    if (names[i].len() > 0) {
+    if names[i].len() > 0 {
       known = known.insert(names[i], offsets[i]);
     }
   }
   let cache = pack.cache_new();
-  while (left > 0) {
+  while left > 0 {
     let before = left;
     let src = source(data, offsets, (base: u8[]): i64 => known.get_or(hex.encode(base), -1), raw);
     for i in 0..count {
-      if (names[i].len() == 0) {
+      if names[i].len() == 0 {
         let (found, kept) = pack.object_cached(src, offsets[i], cache);
         cache = kept;
         if let Ok(o) = found {
@@ -281,7 +281,7 @@ function resolved(data: string, offsets: i64[], own names: string[], raw: i32): 
         }
       }
     }
-    if (left == before) {
+    if left == before {
       return Named { names: names, left: left };
     }
   }
@@ -296,7 +296,7 @@ function packed_object(o: objects.Object, kind: i32, level: i32): u8[] {
   let c = kind << 4 | (size & 15) as i32;
   size >>= 4;
   let out: u8[] = [];
-  while (size > 0) {
+  while size > 0 {
     out = out.append((c | 128) as u8);
     c = (size & 127) as i32;
     size >>= 7;
@@ -305,7 +305,7 @@ function packed_object(o: objects.Object, kind: i32, level: i32): u8[] {
 }
 
 function kind_number(kind: string): i32 {
-  return match (kind) {
+  return match kind {
     "commit" => 1,
     "tree" => 2,
     "blob" => 3,
@@ -332,15 +332,15 @@ function completed(data: string, offsets: i64[], bases: objects.Object[], o: Opt
 function place_of(offsets: i64[], at: i64): i32 {
   let lo = 0;
   let hi = offsets.len() - 1;
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (offsets[mid] < at) {
+    if offsets[mid] < at {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  return if (lo < offsets.len() - 1 && offsets[lo] == at) { lo } else { -1 };
+  return if lo < offsets.len() - 1 && offsets[lo] == at { lo } else { -1 };
 }
 
 // The deltas of a thin pack before its bases are known: the names of the
@@ -354,22 +354,22 @@ struct Thin { data: string, offsets: i64[], before: string[], after: string[], a
 function resolves(t: Thin, place: i32, added: string[]): bool {
   let at = place;
   for step in 0..t.offsets.len() {
-    if (t.before[at].len() > 0) {
+    if t.before[at].len() > 0 {
       return true;
     }
     let e = pack.entry_in(pack.whole(t.data, t.a), t.offsets[at]);
-    if (e.kind == pack.OFS_DELTA) {
+    if e.kind == pack.OFS_DELTA {
       at = place_of(t.offsets, e.base_offset);
-    } else if (e.kind == pack.REF_DELTA) {
+    } else if e.kind == pack.REF_DELTA {
       let base = hex.encode(e.base_name);
-      if (added.contains(base)) {
+      if added.contains(base) {
         return true;
       }
       at = t.after.index_of(base).unwrap_or(-1);
     } else {
       return true;
     }
-    if (at < 0 || at >= t.before.len()) {
+    if at < 0 || at >= t.before.len() {
       return false;
     }
   }
@@ -384,12 +384,12 @@ function thin_bases(data: string, offsets: i64[], names: string[], o: Options, l
   let count = offsets.len() - 1;
   let wanted: i32[] = [];
   for i in 0..count {
-    if (names[i].len() == 0 && pack.entry_in(pack.whole(data, o.width), offsets[i]).kind == pack.REF_DELTA) {
+    if names[i].len() == 0 && pack.entry_in(pack.whole(data, o.width), offsets[i]).kind == pack.REF_DELTA {
       wanted = wanted.append(i);
     }
   }
   let (all, all_names) = local_bases(data, offsets, wanted, o.width, local);
-  if (all.len() == 0) {
+  if all.len() == 0 {
     return all;
   }
   let (whole, ends) = completed(data, offsets, all, o);
@@ -402,7 +402,7 @@ function thin_bases(data: string, offsets: i64[], names: string[], o: Options, l
   let added: string[] = [];
   for i in wanted {
     let base = hex.encode(pack.entry_in(pack.whole(data, o.width), offsets[i]).base_name);
-    if (!resolves(t, i, added)) {
+    if !resolves(t, i, added) {
       if let Some(k) = all_names.index_of(base) {
         out = out.append(all[k]);
         added = added.append(base);
@@ -419,7 +419,7 @@ function local_bases(data: string, offsets: i64[], wanted: i32[], a: i32, local:
   let all_names: string[] = [];
   for i in wanted {
     let base = hex.encode(pack.entry_in(pack.whole(data, a), offsets[i]).base_name);
-    if (!all_names.contains(base)) {
+    if !all_names.contains(base) {
       if let Some(b) = local(base) {
         all = all.append(b);
         all_names = all_names.append(base);
@@ -431,13 +431,13 @@ function local_bases(data: string, offsets: i64[], wanted: i32[], a: i32, local:
 
 // The object count in a supported pack header.
 pub function header_count(data: string): Result[i32, string] {
-  if (data.len() < 12) {
+  if data.len() < 12 {
     return Err("fatal: early EOF");
   }
-  if (data[0] != b'P' || data[1] != b'A' || data[2] != b'C' || data[3] != b'K') {
+  if data[0] != b'P' || data[1] != b'A' || data[2] != b'C' || data[3] != b'K' {
     return Err("fatal: pack signature mismatch");
   }
-  if (data[4] != 0 || data[5] != 0 || data[6] != 0 || data[7] != 2 && data[7] != 3) {
+  if data[4] != 0 || data[5] != 0 || data[6] != 0 || data[7] != 2 && data[7] != 3 {
     let v = data[4] as i64 << 24 | data[5] as i64 << 16 | data[6] as i64 << 8 | data[7] as i64;
     return Err("fatal: pack version " + v.to_string() + " unsupported");
   }
@@ -447,19 +447,19 @@ pub function header_count(data: string): Result[i32, string] {
 // Locate the trailer by reading the declared objects, then verify it.
 pub function checked_offsets(data: string, count: i32, raw: i32): Result[i64[], string] {
   // The unsigned count cannot exceed the number of bytes in the input.
-  if (count < 0) {
+  if count < 0 {
     return Err("fatal: early EOF");
   }
   let offsets = offsets_of(data, count, raw)?;
   let end = offsets[count] as i32;
-  if (end > data.len() - raw) {
+  if end > data.len() - raw {
     return Err("fatal: early EOF");
   }
   let view = data.as_bytes();
-  if (!crypto.consteq(objects.digest(raw, view[0:end]), view[end:end + raw])) {
+  if !crypto.consteq(objects.digest(raw, view[0:end]), view[end:end + raw]) {
     return Err("fatal: pack is corrupted (SHA1 mismatch)");
   }
-  if (end + raw != data.len()) {
+  if end + raw != data.len() {
     return Err("fatal: pack has junk at the end");
   }
   return Ok(offsets);
@@ -477,15 +477,15 @@ pub function build_with(data: string, o: Options, first: (string, i64[]) => stri
   for part in first(data, offsets) {
     parts = parts.concat(part);
   }
-  if (parts.len() != count) {
+  if parts.len() != count {
     return Err("fatal: the names of the parts do not cover the packfile");
   }
   let named = resolved(data, offsets, parts, raw);
   let whole = data;
   let ends = offsets;
-  if (named.left > 0) {
+  if named.left > 0 {
     let bases = thin_bases(data, offsets, named.names, o, local);
-    if (bases.len() > 0) {
+    if bases.len() > 0 {
       let (fixed, more) = completed(data, offsets, bases, o);
       whole = fixed;
       ends = more;
@@ -496,8 +496,8 @@ pub function build_with(data: string, o: Options, first: (string, i64[]) => stri
       named = resolved(whole, more, names, raw);
     }
   }
-  if (named.left > 0) {
-    return Err("fatal: pack has " + named.left.to_string() + " unresolved delta" + (if (named.left == 1) { "" } else { "s" }));
+  if named.left > 0 {
+    return Err("fatal: pack has " + named.left.to_string() + " unresolved delta" + (if named.left == 1 { "" } else { "s" }));
   }
   let sum = objects.part(whole, whole.len() - raw, whole.len()).bytes();
   return Ok(Built { idx: idx_bytes(whole, ends, named.names, sum, o), rev: rev_bytes(ends, named.names, sum, o.width), name: hex.encode(sum), data: whole, input_count: count });
@@ -521,7 +521,7 @@ function idx_bytes(data: string, ends: i64[], names: string[], sum: u8[], o: Opt
     last = last.max(ends[i]);
   }
   let large = (offset: i64): bool => offset >= 2147483648 || offset > o.limit;
-  let version = if (large(last)) { 2 } else { o.version };
+  let version = if large(last) { 2 } else { o.version };
   let fanout = __alloc_i32(256);
   let table: u8[] = [];
   let crcs: u8[] = [];
@@ -534,13 +534,13 @@ function idx_bytes(data: string, ends: i64[], names: string[], sum: u8[], o: Opt
       return [];
     };
     fanout = fanout.with(raw[0] as i32, fanout[raw[0] as i32] + 1);
-    if (version < 2) {
+    if version < 2 {
       table = be32(table, ends[i]);
     }
     table = table.concat(raw);
     let bytes = data.as_bytes();
     crcs = be32(crcs, crc32.of(bytes[ends[i] as i32:ends[i + 1] as i32]) as i64);
-    if (large(ends[i])) {
+    if large(ends[i]) {
       at = be32(at, 2147483648 | wides as i64);
       wide = be32(be32(wide, ends[i] >> 32), ends[i] & 4294967295);
       wides += 1;
@@ -548,14 +548,14 @@ function idx_bytes(data: string, ends: i64[], names: string[], sum: u8[], o: Opt
       at = be32(at, ends[i]);
     }
   }
-  let idx: u8[] = if (version >= 2) { [255, b't', b'O', b'c', 0, 0, 0, 2] } else { [] };
+  let idx: u8[] = if version >= 2 { [255, b't', b'O', b'c', 0, 0, 0, 2] } else { [] };
   let total = 0;
   for b in 0..256 {
     total += fanout[b];
     idx = be32(idx, total as i64);
   }
   idx = idx.concat(table);
-  if (version >= 2) {
+  if version >= 2 {
     idx = idx.concat(crcs).concat(at).concat(wide);
   }
   idx = idx.concat(sum);
@@ -571,7 +571,7 @@ function rev_bytes(ends: i64[], names: string[], sum: u8[], a: i32): u8[] {
   for k in 0..count {
     place = place.with(sorted[k], k);
   }
-  let rev: u8[] = [b'R', b'I', b'D', b'X', 0, 0, 0, 1, 0, 0, 0, if (a == 32) { 2 } else { 1 }];
+  let rev: u8[] = [b'R', b'I', b'D', b'X', 0, 0, 0, 1, 0, 0, 0, if a == 32 { 2 } else { 1 }];
   for i in 0..count {
     rev = be32(rev, place[i] as i64);
   }

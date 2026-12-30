@@ -142,7 +142,7 @@ pub struct Bitmap { width: i32, height: i32, stride: i32, bits: u8[] }
 pub enum DecodeError { Truncated, BadSegment, BadData, Unsupported, TooLarge, NoPage }
 
 pub function (e: DecodeError) message(): string {
-  match (e) {
+  match e {
     Truncated => {
       return "jbig2: the data ends early";
     },
@@ -181,7 +181,7 @@ function blank(width: i32, height: i32, value: i32): Bitmap {
 // `bits` with the value `value` in each pixel of the rows from `from`
 // to `to`. A row has `width` pixels.
 function rows_of(width: i32, from: i32, to: i32, value: i32, own bits: u8[]): u8[] {
-  if (value == 0 || width == 0) {
+  if value == 0 || width == 0 {
     return bits;
   }
   let stride = (width + 7) / 8;
@@ -199,7 +199,7 @@ function rows_of(width: i32, from: i32, to: i32, value: i32, own bits: u8[]): u8
 // pixels, or 0 for a place that is not in the rows above the row
 // `height`.
 function pixel(bits: [u8], stride: i32, width: i32, x: i32, y: i32): i32 {
-  if (x < 0 || x >= width || y < 0) {
+  if x < 0 || x >= width || y < 0 {
     return 0;
   }
   return bits[y * stride + (x >> 3)] as i32 >> 7 - (x & 7) & 1;
@@ -226,16 +226,16 @@ const OP_XNOR: i32 = 3;
 // operator `op`. `mask` has the bits of the byte that get a pixel, and
 // `d` has 0 bits in the other places.
 function mixed(a: i32, d: i32, mask: i32, op: i32): i32 {
-  if (op == OP_OR) {
+  if op == OP_OR {
     return a | d;
   }
-  if (op == OP_AND) {
+  if op == OP_AND {
     return a & (d | 0xff ^ mask);
   }
-  if (op == OP_XOR) {
+  if op == OP_XOR {
     return a ^ d;
   }
-  return if (op == OP_XNOR) { a ^ (d ^ mask) } else { a & (0xff ^ mask) | d };
+  return if op == OP_XNOR { a ^ (d ^ mask) } else { a & (0xff ^ mask) | d };
 }
 
 // A rectangle of pixels in an array of rows: the offset of its first
@@ -246,11 +246,11 @@ struct Shape { at: i32, width: i32, height: i32 }
 // `width` pixels. `x` is -7 at least. A pixel that is not in the row
 // is 0.
 function eight(rows: [u8], from: i32, width: i32, x: i32): i32 {
-  if (x < 0) {
+  if x < 0 {
     return rows[from] as i32 >> -x;
   }
   let i = from + (x >> 3);
-  let second = if (8 * (x >> 3) + 8 < width) { rows[i + 1] as i32 } else { 0 };
+  let second = if 8 * (x >> 3) + 8 < width { rows[i + 1] as i32 } else { 0 };
   return (rows[i] as i32 << 8 | second) >> 8 - (x & 7) & 0xff;
 }
 
@@ -278,7 +278,7 @@ function drawn_edge(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: i3
 function drawn_whole(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: i32): u8[] {
   let shift = -s.x & 7;
   let from = s.from - (s.x + shift >> 3);
-  if (shift == 0) {
+  if shift == 0 {
     for i in k..end {
       out = out.with(s.to + i, mixed(out[s.to + i] as i32, rows[from + i] as i32, 0xff, op) as u8);
     }
@@ -308,7 +308,7 @@ function drawn(own out: u8[], width: i32, height: i32, rows: [u8], shape: Shape,
   let right = (x + shape.width as i64).min(width as i64);
   let top = y.max(0i64);
   let bottom = (y + shape.height as i64).min(height as i64);
-  if (left >= right || top >= bottom) {
+  if left >= right || top >= bottom {
     return out;
   }
   let stride = (width + 7) / 8;
@@ -363,7 +363,7 @@ function (own s: Coder) next(data: [u8], k: i32): Coder {
   let v = cx[k] as i32;
   let qe = mq.QE[v];
   a -= qe;
-  if (c >> 16 >= qe as i64 && (a & 0x8000) != 0) {
+  if c >> 16 >= qe as i64 && (a & 0x8000) != 0 {
     return Coder { c: c - (qe as i64 << 16), a: a, ct: ct, at: at, end: end, bit: v & 1, cx: cx, pos: pos };
   }
   let n = mq.step(data, c, a, ct, at, end, v, qe);
@@ -391,7 +391,7 @@ const INT_FIRST: i32[] = [0, 4, 20, 84, 340, 4436];
 function int_bit(data: [u8], own s: Coder, base: i32, prev: i32): (Coder, i32) {
   let after = s.next(data, base + prev);
   let d = after.bit;
-  return (after, if (prev < 256) { prev << 1 | d } else { (prev << 1 | d) & 511 | 256 });
+  return (after, if prev < 256 { prev << 1 | d } else { (prev << 1 | d) & 511 | 256 });
 }
 
 // `s` after an integer with its 512 contexts at `base`, and the
@@ -403,7 +403,7 @@ function integer(data: [u8], own s: Coder, base: i32): (Coder, Option[i64]) {
   s = first;
   let group = 0;
   let more = true;
-  while (more) {
+  while more {
     let (after, next) = int_bit(data, s, base, prev);
     s = after;
     prev = next;
@@ -418,10 +418,10 @@ function integer(data: [u8], own s: Coder, base: i32): (Coder, Option[i64]) {
     v = v << 1 | s.bit as i64;
   }
   v += INT_FIRST[group] as i64;
-  if (sign == 0) {
+  if sign == 0 {
     return (s, Some(v));
   }
-  return (s, if (v > 0i64) { Some(-v) } else { None });
+  return (s, if v > 0i64 { Some(-v) } else { None });
 }
 
 // `s` after the number of a symbol in `length` bits, and the number.
@@ -439,7 +439,7 @@ function identifier(data: [u8], own s: Coder, base: i32, length: i32): (Coder, i
 // page that takes time or memory adds to the work, as a count of
 // pixels.
 function spent(used: i64, more: i64, limit: i64): Result[i64, DecodeError] {
-  return if (used + more > limit) { Err(TooLarge) } else { Ok(used + more) };
+  return if used + more > limit { Err(TooLarge) } else { Ok(used + more) };
 }
 
 // The work of a symbol of `width` by `height` pixels: its rows, and the
@@ -473,7 +473,7 @@ struct Codes { low: i64[], range: i32[], lower: i32, oob: i32, order: i32[], fir
 function codes_of(lengths: [i32], own low: i64[], own range: i32[], lower: i32, oob: i32): Result[Codes, DecodeError] {
   let count = __alloc_i32(33);
   for n in lengths {
-    if (n < 0 || n > 32) {
+    if n < 0 || n > 32 {
       return Err(BadData);
     }
     count = count.with(n, count[n] + 1);
@@ -489,7 +489,7 @@ function codes_of(lengths: [i32], own low: i64[], own range: i32[], lower: i32, 
   let order = __alloc_i32(start[32] + count[32]);
   for k in 0..lengths.len() {
     let n = lengths[k];
-    if (n > 0) {
+    if n > 0 {
       order = order.with(start[n] + next[n], k);
       next = next.with(n, next[n] + 1);
     }
@@ -503,7 +503,7 @@ function bits_32(data: [u8], pos: i64, end: i32): i64 {
   let at = (pos >> 3) as i32;
   let out = 0i64;
   for k in 0..5 {
-    out = out << 8 | (if (at + k < end) { data[at + k] as i64 } else { 0i64 });
+    out = out << 8 | (if at + k < end { data[at + k] as i64 } else { 0i64 });
   }
   return out >> 8i64 - (pos & 7i64) & 0xffffffffi64;
 }
@@ -511,7 +511,7 @@ function bits_32(data: [u8], pos: i64, end: i32): i64 {
 // `s` after `n` bits of the data, and their value. `n` is 32 at most.
 function (own s: Coder) raw(data: [u8], n: i32): Result[(Coder, i64), DecodeError] {
   let after = s.pos + n as i64;
-  if (after > 8i64 * (s.end as i64)) {
+  if after > 8i64 * (s.end as i64) {
     return Err(BadData);
   }
   let v = bits_32(data, s.pos, s.end) >> 32 - n;
@@ -523,10 +523,10 @@ function (own s: Coder) raw(data: [u8], n: i32): Result[(Coder, i64), DecodeErro
 function (own s: Coder) valued(data: [u8], t: Codes, k: i32, n: i32): Result[(Coder, Option[i64]), DecodeError] {
   let from = s.pos + n as i64;
   let (after, v) = s.at_bit(from).raw(data, t.range[k])?;
-  if (k == t.oob) {
+  if k == t.oob {
     return Ok((after, None));
   }
-  return Ok((after, Some(if (k == t.lower) { t.low[k] - v } else { t.low[k] + v })));
+  return Ok((after, Some(if k == t.lower { t.low[k] - v } else { t.low[k] + v })));
 }
 
 // `s` after a value in the code of the table `t`, and the value.
@@ -535,7 +535,7 @@ function (own s: Coder) coded(data: [u8], t: Codes): Result[(Coder, Option[i64])
   let bits = bits_32(data, s.pos, s.end);
   for n in 1..t.first.len() {
     let k = (bits >> 32 - n) - t.first[n];
-    if (k >= 0i64 && k < t.count[n] as i64) {
+    if k >= 0i64 && k < t.count[n] as i64 {
       return s.valued(data, t, t.order[t.start[n] + k as i32], n);
     }
   }
@@ -617,10 +617,10 @@ function standard(n: i32): Result[Codes, DecodeError] {
   let lower = -1;
   let oob = -1;
   for k in STANDARD_AT[n - 1]..STANDARD_AT[n] {
-    if (STANDARD[4 * k + 3] == 1) {
+    if STANDARD[4 * k + 3] == 1 {
       lower = lengths.len();
     }
-    if (STANDARD[4 * k + 3] == 2) {
+    if STANDARD[4 * k + 3] == 2 {
       oob = lengths.len();
     }
     lengths = lengths.append(STANDARD[4 * k]);
@@ -641,10 +641,10 @@ function chosen(flags: i32, choice: [i32], user: [Codes]): Result[Codes[], Decod
   let used = 0;
   for k in 0..choice.len() / 6 {
     let n = choice[6 * k + 2 + (flags >> choice[6 * k] & choice[6 * k + 1])];
-    if (n < 0 || used + (if (n == 0) { 1 } else { 0 }) > user.len()) {
+    if n < 0 || used + (if n == 0 { 1 } else { 0 }) > user.len() {
       return Err(BadSegment);
     }
-    if (n == 0) {
+    if n == 0 {
       out = out.append(user[used]);
       used += 1;
     } else {
@@ -660,14 +660,14 @@ function chosen(flags: i32, choice: [i32], user: [Codes]): Result[Codes[], Decod
 // line of the values below the lower limit and the line of the values
 // from the upper limit. The value "out of band" has the last line.
 function table_of(b: [u8], at: i32, end: i32): Result[Codes, DecodeError] {
-  if (end - at < 9) {
+  if end - at < 9 {
     return Err(BadSegment);
   }
   let flags = b[at] as i32;
   let prefix = (flags >> 1 & 7) + 1;
   let high = i32_at(b, at + 5);
   let cur = i32_at(b, at + 1);
-  if (cur > high) {
+  if cur > high {
     return Err(BadSegment);
   }
   let c = coder(b, at + 9, end, 0);
@@ -675,11 +675,11 @@ function table_of(b: [u8], at: i32, end: i32): Result[Codes, DecodeError] {
   let low: i64[] = [];
   let range: i32[] = [];
   let more = true;
-  while (more) {
+  while more {
     let (c1, n) = c.raw(b, prefix)?;
     let (c2, bits) = c1.raw(b, (flags >> 4 & 7) + 1)?;
     c = c2;
-    if (bits > 32i64) {
+    if bits > 32i64 {
       return Err(BadData);
     }
     lengths = lengths.append(n as i32);
@@ -694,7 +694,7 @@ function table_of(b: [u8], at: i32, end: i32): Result[Codes, DecodeError] {
   lengths = lengths.append(below as i32).append(above as i32);
   low = low.append(i32_at(b, at + 1) - 1i64).append(high);
   range = range.append(32).append(32);
-  if ((flags & 1) == 0) {
+  if (flags & 1) == 0 {
     return codes_of(lengths, low, range, lower, -1);
   }
   let (_, last) = c4.raw(b, prefix)?;
@@ -765,7 +765,7 @@ function usual_places(template: i32): i32[] {
 function is_usual(g: Generic): bool {
   let first = 2 * AT_FIRST[g.template];
   for k in 0..g.at.len() {
-    if (g.at[k] != AT_USUAL[first + k]) {
+    if g.at[k] != AT_USUAL[first + k] {
       return false;
     }
   }
@@ -798,10 +798,10 @@ function window(bits: [u8], stride: i32, width: i32, y: i32, last: i32, count: i
 // Two bytes of the row `y` from the byte `k`, as a number of 16 bits. A
 // byte that is not in the rows is 0.
 function pair(bits: [u8], stride: i32, y: i32, k: i32): i32 {
-  if (y < 0) {
+  if y < 0 {
     return 0;
   }
-  let second = if (k + 1 < stride) { bits[y * stride + k + 1] as i32 } else { 0 };
+  let second = if k + 1 < stride { bits[y * stride + k + 1] as i32 } else { 0 };
   return bits[y * stride + k] as i32 << 8 | second;
 }
 
@@ -821,7 +821,7 @@ function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i3
   let low = LEFT[t];
   let high = LEFT[t] + ABOVE[t];
   let keep = (1 << high + TOP[t]) - 1 & (0xfffe ^ 1 << low ^ 1 << high);
-  let far_row = if (TOP[t] > 0) { y - 2 } else { -1 };
+  let far_row = if TOP[t] > 0 { y - 2 } else { -1 };
   let context = window(bits, stride, g.width, far_row, TOP_LAST[t], TOP[t]) << high | window(bits, stride, g.width, y - 1, ABOVE_LAST[t], ABOVE[t]) << low;
   let d = 0;
   for k in 0..stride {
@@ -830,11 +830,11 @@ function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i3
     let count = 8.min(g.width - 8 * k);
     let byte = 0;
     for j in 0..count {
-      let i = if (usual) { context } else { moved(context, bits, g, 8 * k + j, y) };
+      let i = if usual { context } else { moved(context, bits, g, 8 * k + j, y) };
       let v = cx[i] as i32;
       let qe = mq.QE[v];
       a -= qe;
-      if (c >> 16 >= qe as i64 && (a & 0x8000) != 0) {
+      if c >> 16 >= qe as i64 && (a & 0x8000) != 0 {
         c -= qe as i64 << 16;
         d = v & 1;
       } else {
@@ -850,7 +850,7 @@ function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i3
       context = context << 1 & keep | d | (near >> 15 & 1) << low | (far >> 15 & 1) << high;
       near <<= 1;
       far <<= 1;
-      if (!usual) {
+      if !usual {
         bits = bits.with(y * stride + k, (byte << 7 - j) as u8);
       }
     }
@@ -862,7 +862,7 @@ function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i3
 // `bits` with a copy of the row `y - 1` in the row `y`. The row 0 stays
 // white.
 function copied_row(own bits: u8[], stride: i32, y: i32): u8[] {
-  if (y == 0) {
+  if y == 0 {
     return bits;
   }
   for k in 0..stride {
@@ -878,11 +878,11 @@ function generic_rows(data: [u8], own s: Coder, g: Generic): (u8[], Coder) {
   let usual = is_usual(g);
   let same = 0;
   for y in 0..g.height {
-    if (g.typical) {
+    if g.typical {
       s = s.next(data, SAME_ROW[g.template]);
       same ^= s.bit;
     }
-    if (same != 0) {
+    if same != 0 {
       bits = copied_row(bits, stride, y);
     } else {
       let (more, after) = generic_row(data, s, bits, g, y, usual);
@@ -926,14 +926,14 @@ const REFINE_USUAL: i32[] = [-1, -1, -1, -1];
 // row below the pixel, and a place at the pixel or to its right in its
 // row, are thus not valid for it.
 function refine_places(b: [u8], at: i32, template: i32): Result[i32[], DecodeError] {
-  if (template != 0) {
+  if template != 0 {
     return Ok(REFINE_USUAL);
   }
   let out: i32[] = [];
   for k in 0..4 {
     out = out.append((b[at + k] as i32 ^ 128) - 128);
   }
-  if (out[1] > 0 || out[1] == 0 && out[0] >= 0) {
+  if out[1] > 0 || out[1] == 0 && out[0] >= 0 {
     return Err(BadSegment);
   }
   return Ok(out);
@@ -942,7 +942,7 @@ function refine_places(b: [u8], at: i32, template: i32): Result[i32[], DecodeErr
 // The adaptive pixels of `g` are in their usual places.
 function refine_is_usual(g: Refine): bool {
   for k in 0..4 {
-    if (g.at[k] != REFINE_USUAL[k]) {
+    if g.at[k] != REFINE_USUAL[k] {
       return false;
     }
   }
@@ -952,7 +952,7 @@ function refine_is_usual(g: Refine): bool {
 // The pixel of the column `x` and the row `y` of the rectangle `shape`
 // of `rows`. A pixel that is not in the rectangle is 0.
 function shape_pixel(rows: [u8], shape: Shape, x: i64, y: i64): i32 {
-  if (x < 0i64 || x >= shape.width as i64 || y < 0i64 || y >= shape.height as i64) {
+  if x < 0i64 || x >= shape.width as i64 || y < 0i64 || y >= shape.height as i64 {
     return 0;
   }
   let column = x as i32;
@@ -974,7 +974,7 @@ function refine_slid(old: i32, rows: [u8], shape: Shape, x: i64, y: i64): i32 {
 // to 2, with the same order, and the pixel to the left in the bit 3.
 // `first` and `second` are the two adaptive pixels.
 function refine_context(template: i32, old: i32, near: i32, first: i32, second: i32): i32 {
-  if (template == 0) {
+  if template == 0 {
     return old & 0xff | second << 8 | (near & 3) << 9 | (near & 8) << 8 | first << 12;
   }
   return old & 3 | (old >> 3 & 7) << 2 | (old >> 7 & 1) << 5 | (near & 15) << 6;
@@ -1001,13 +1001,13 @@ function refined_row(data: [u8], own s: Coder, own bits: u8[], rows: [u8], shape
     old = refine_slid(old, rows, shape, x as i64 + 1i64 - g.dx, ry);
     up = (up << 1 | pixel(bits, stride, g.width, x + 1, y - 1)) & 7;
     let d = old >> 4 & 1;
-    if (!typical || old != 0 && old != 0x1ff) {
-      let (first, second) = if (usual) { (up >> 2, old >> 8) } else { refine_moved(bits, rows, shape, g, x, y) };
+    if !typical || old != 0 && old != 0x1ff {
+      let (first, second) = if usual { (up >> 2, old >> 8) } else { refine_moved(bits, rows, shape, g, x, y) };
       s = s.next(data, g.cx + refine_context(g.template, old, up | left << 3, first, second));
       d = s.bit;
     }
     left = d;
-    if (d != 0) {
+    if d != 0 {
       let i = y * stride + (x >> 3);
       bits = bits.with(i, bits[i] | (0x80 >> (x & 7)) as u8);
     }
@@ -1022,7 +1022,7 @@ function refined_rows(data: [u8], own s: Coder, rows: [u8], shape: Shape, g: Ref
   let usual = refine_is_usual(g);
   let same = 0;
   for y in 0..g.height {
-    if (g.typical) {
+    if g.typical {
       s = s.next(data, g.cx + REFINE_SAME[g.template]);
       same ^= s.bit;
     }
@@ -1065,14 +1065,14 @@ struct Segment { number: i64, kind: i32, refers: i64[], page: i64, at: i32, leng
 // segment, and one more, come after a count of 4 bytes.
 function refers_count(b: [u8], at: i32): Result[(i32, i32), DecodeError] {
   let short = b[at] as i32 >> 5;
-  if (short < 7) {
+  if short < 7 {
     return Ok((short, 1));
   }
-  if (at + 4 > b.len()) {
+  if at + 4 > b.len() {
     return Err(Truncated);
   }
   let count = u32_at(b, at) & 0x1fffffffi64;
-  if (count > b.len() as i64) {
+  if count > b.len() as i64 {
     return Err(Truncated);
   }
   return Ok((count as i32, 4 + (count as i32 + 8) / 8));
@@ -1083,13 +1083,13 @@ function refers_count(b: [u8], at: i32): Result[(i32, i32), DecodeError] {
 function refers_at(b: [u8], at: i32, number: i64): Result[(i64[], i32), DecodeError] {
   let (count, first) = refers_count(b, at)?;
   let size = number_size(number);
-  if (at as i64 + first as i64 + count as i64 * (size as i64) > b.len() as i64) {
+  if at as i64 + first as i64 + count as i64 * (size as i64) > b.len() as i64 {
     return Err(Truncated);
   }
   let out: i64[] = [];
   for k in 0..count {
     let p = at + first + k * size;
-    out = out.append(if (size == 1) { b[p] as i64 } else if (size == 2) { b[p] as i64 << 8 | b[p + 1] as i64 } else { u32_at(b, p) });
+    out = out.append(if size == 1 { b[p] as i64 } else if size == 2 { b[p] as i64 << 8 | b[p + 1] as i64 } else { u32_at(b, p) });
   }
   return Ok((out, first + count * size));
 }
@@ -1097,13 +1097,13 @@ function refers_at(b: [u8], at: i32, number: i64): Result[(i64[], i32), DecodeEr
 // The count of the bytes of the number of a segment that the segment
 // `number` refers to.
 function number_size(number: i64): i32 {
-  return if (number <= 256i64) { 1 } else if (number <= 65536i64) { 2 } else { 4 };
+  return if number <= 256i64 { 1 } else if number <= 65536i64 { 2 } else { 4 };
 }
 
 // The segment whose header is at `at`, with no offset of its data, and
 // the offset after the header.
 function header_at(b: [u8], at: i32): Result[(Segment, i32), DecodeError] {
-  if (at + 6 > b.len()) {
+  if at + 6 > b.len() {
     return Err(Truncated);
   }
   let number = u32_at(b, at);
@@ -1111,31 +1111,31 @@ function header_at(b: [u8], at: i32): Result[(Segment, i32), DecodeError] {
   let (refers, size) = refers_at(b, at + 5, number)?;
   let wide = (flags & 64) != 0;
   let page_at = at + 5 + size;
-  let length_at = page_at + (if (wide) { 4 } else { 1 });
-  if (length_at + 4 > b.len()) {
+  let length_at = page_at + (if wide { 4 } else { 1 });
+  if length_at + 4 > b.len() {
     return Err(Truncated);
   }
-  let page = if (wide) { u32_at(b, page_at) } else { b[page_at] as i64 };
+  let page = if wide { u32_at(b, page_at) } else { b[page_at] as i64 };
   let length = u32_at(b, length_at);
-  if (length != 0xffffffffi64 && length > b.len() as i64) {
+  if length != 0xffffffffi64 && length > b.len() as i64 {
     return Err(Truncated);
   }
   let open = length == 0xffffffffi64;
-  return Ok((Segment { number: number, kind: flags & 63, refers: refers, page: page, at: 0, length: if (open) { -1 } else { length as i32 }, open: open }, length_at + 4));
+  return Ok((Segment { number: number, kind: flags & 63, refers: refers, page: page, at: 0, length: if open { -1 } else { length as i32 }, open: open }, length_at + 4));
 }
 
 // The length of the data at `at` of a generic region with an unknown
 // length. The code ends at the bytes FF AC, or at two 0 bytes for MMR
 // data. The count of the rows is in the 4 bytes after them.
 function open_length(b: [u8], at: i32): Result[i32, DecodeError] {
-  if (at + 18 > b.len()) {
+  if at + 18 > b.len() {
     return Err(Truncated);
   }
   let mmr = (b[at + 17] & 1u8) != 0u8;
-  let first = if (mmr) { 0u8 } else { 0xffu8 };
-  let second = if (mmr) { 0u8 } else { 0xacu8 };
+  let first = if mmr { 0u8 } else { 0xffu8 };
+  let second = if mmr { 0u8 } else { 0xacu8 };
   for p in at + 18..b.len() - 5 {
-    if (b[p] == first && b[p + 1] == second) {
+    if b[p] == first && b[p + 1] == second {
       return Ok(p + 6 - at);
     }
   }
@@ -1144,10 +1144,10 @@ function open_length(b: [u8], at: i32): Result[i32, DecodeError] {
 
 // `s` with the offset `at` of its data and with a known length.
 function placed(b: [u8], s: Segment, at: i32): Result[Segment, DecodeError] {
-  if (s.length >= 0) {
-    return if (at + s.length > b.len()) { Err(Truncated) } else { Ok(Segment { ...s, at: at }) };
+  if s.length >= 0 {
+    return if at + s.length > b.len() { Err(Truncated) } else { Ok(Segment { ...s, at: at }) };
   }
-  if (s.kind != KINDS.generic && s.kind != KINDS.generic_lossless) {
+  if s.kind != KINDS.generic && s.kind != KINDS.generic_lossless {
     return Err(BadSegment);
   }
   let length = open_length(b, at)?;
@@ -1158,11 +1158,11 @@ const FILE_ID: u8[] = [0x97, 0x4a, 0x42, 0x32, 0x0d, 0x0a, 0x1a, 0x0a];
 
 // `b` starts with the 8 bytes that start a JBIG2 file.
 function is_file(b: [u8]): bool {
-  if (b.len() < 9) {
+  if b.len() < 9 {
     return false;
   }
   for k in 0..8 {
-    if (b[k] != FILE_ID[k]) {
+    if b[k] != FILE_ID[k] {
       return false;
     }
   }
@@ -1174,12 +1174,12 @@ function is_file(b: [u8]): bool {
 function in_sequence(b: [u8], at: i32): Result[Segment[], DecodeError] {
   let out: Segment[] = [];
   let p = at;
-  while (p < b.len()) {
+  while p < b.len() {
     let (s, body) = header_at(b, p)?;
     let whole = placed(b, s, body)?;
     p = whole.at + whole.length;
     out = out.append(whole);
-    if (whole.kind == KINDS.end_of_file) {
+    if whole.kind == KINDS.end_of_file {
       break;
     }
   }
@@ -1191,7 +1191,7 @@ function in_sequence(b: [u8], at: i32): Result[Segment[], DecodeError] {
 function headers_first(b: [u8], at: i32): Result[Segment[], DecodeError] {
   let heads: Segment[] = [];
   let p = at;
-  while (heads.len() == 0 || heads[heads.len() - 1].kind != KINDS.end_of_file) {
+  while heads.len() == 0 || heads[heads.len() - 1].kind != KINDS.end_of_file {
     let (s, after) = header_at(b, p)?;
     heads = heads.append(s);
     p = after;
@@ -1210,12 +1210,12 @@ function headers_first(b: [u8], at: i32): Result[Segment[], DecodeError] {
 // the sequential organization, and the bit 1 is an unknown count of
 // pages. A known count is in the next 4 bytes.
 function segments_of(b: [u8]): Result[Segment[], DecodeError] {
-  if (!is_file(b)) {
+  if !is_file(b) {
     return in_sequence(b, 0);
   }
   let flags = b[8] as i32;
-  let at = if ((flags & 2) != 0) { 9 } else { 13 };
-  return if ((flags & 1) != 0) { in_sequence(b, at) } else { headers_first(b, at) };
+  let at = if (flags & 2) != 0 { 9 } else { 13 };
+  return if (flags & 1) != 0 { in_sequence(b, at) } else { headers_first(b, at) };
 }
 ```
 
@@ -1327,12 +1327,12 @@ struct SymbolHead { template: i32, at: i32[], refined: bool, change: i32, places
 // tables of the text region that makes a symbol. A dictionary with the
 // arithmetic code has no tables.
 function symbol_tables(flags: i32, user: [Codes]): Result[(Codes[], Codes[]), DecodeError] {
-  if ((flags & 1) == 0) {
+  if (flags & 1) == 0 {
     return Ok(([], []));
   }
   let f = chosen(flags, SYMBOL_CHOICE, user)?;
   let codes = [f[0], f[1], standard(1)?, f[3], f[2]];
-  if ((flags & 2) == 0) {
+  if (flags & 2) == 0 {
     return Ok((codes, []));
   }
   let move = standard(15)?;
@@ -1345,27 +1345,27 @@ function symbol_tables(flags: i32, user: [Codes]): Result[(Codes[], Codes[]), De
 // different dictionary. A dictionary with the Huffman code has no
 // template and no adaptive pixels for its symbols.
 function symbol_head(b: [u8], s: Segment, inputs: i64, user: [Codes]): Result[SymbolHead, DecodeError] {
-  if (s.length < 2) {
+  if s.length < 2 {
     return Err(BadSegment);
   }
   let flags = b[s.at] as i32 << 8 | b[s.at + 1] as i32;
-  if ((flags & 0x0100) != 0) {
+  if (flags & 0x0100) != 0 {
     return Err(Unsupported);
   }
   let coded = flags & 1;
   let template = (flags >> 10 & 3) * (1 - coded);
   let refined = (flags & 2) != 0;
-  let change = if (refined) { flags >> 12 & 1 } else { 1 };
+  let change = if refined { flags >> 12 & 1 } else { 1 };
   let places = s.at + 2 + 2 * AT_COUNT[template] * (1 - coded);
   let from = places + 4 * (1 - change);
-  if (from + 8 > s.at + s.length) {
+  if from + 8 > s.at + s.length {
     return Err(BadSegment);
   }
   let fresh = u32_at(b, from + 4);
-  if (refined && inputs + fresh > 0x3fffffffi64) {
+  if refined && inputs + fresh > 0x3fffffffi64 {
     return Err(TooLarge);
   }
-  let at = if (coded == 0) { adaptive(b, s.at + 2, template)? } else { usual_places(0) };
+  let at = if coded == 0 { adaptive(b, s.at + 2, template)? } else { usual_places(0) };
   let (codes, joined) = symbol_tables(flags, user)?;
   return Ok(SymbolHead { template: template, at: at, refined: refined, change: change, places: refine_places(b, places, change)?, inputs: inputs, exported: u32_at(b, from), fresh: fresh, length: id_length(inputs + fresh).max(coded), from: from + 8, codes: codes, joined: joined });
 }
@@ -1374,7 +1374,7 @@ function symbol_head(b: [u8], s: Segment, inputs: i64, user: [Codes]): Result[Sy
 // number. `cx` is the offset of the contexts of the number in the
 // arithmetic code.
 function dictionary_number(b: [u8], own s: Coder, head: SymbolHead, cx: i32): Result[(Coder, Option[i64]), DecodeError] {
-  if (head.codes.len() == 0) {
+  if head.codes.len() == 0 {
     return Ok(integer(b, s, cx));
   }
   return s.coded(b, head.codes[cx - SYMBOL_CX.height >> 9]);
@@ -1394,7 +1394,7 @@ struct Making { s: Coder, out: Symbols, used: i64 }
 // code, the pixels of a symbol come after all the symbols of its
 // height, and the rows are white until then.
 function symbol_rows(b: [u8], own s: Coder, head: SymbolHead, width: i32, height: i32): (u8[], Coder) {
-  if (width == 0 || height == 0 || head.codes.len() > 0) {
+  if width == 0 || height == 0 || head.codes.len() > 0 {
     return (__alloc_u8((width + 7) / 8 * height), s);
   }
   return generic_rows(b, s, Generic { width: width, height: height, template: head.template, typical: false, at: head.at });
@@ -1415,7 +1415,7 @@ function with_refined(b: [u8], own m: Making, head: SymbolHead, width: i32, heig
   let Some(dy) = y else {
     return Err(BadData);
   };
-  if (id >= out.at.len() as i64) {
+  if id >= out.at.len() as i64 {
     return Err(BadData);
   }
   let (c4, after) = sized(b, c3, t.codes)?;
@@ -1441,11 +1441,11 @@ function with_made(b: [u8], own m: Making, head: SymbolHead, width: i32, height:
   let Some(count) = n else {
     return Err(BadData);
   };
-  if (count < 1i64) {
+  if count < 1i64 {
     return Err(BadData);
   }
   let next = Making { s: after, out: out, used: used };
-  if (count == 1i64) {
+  if count == 1i64 {
     return with_refined(b, next, head, width, height);
   }
   return with_joined(b, next, head, width, height, count, limit);
@@ -1453,7 +1453,7 @@ function with_made(b: [u8], own m: Making, head: SymbolHead, width: i32, height:
 
 // `m` with one more symbol of `width` by `height` pixels.
 function with_new(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32, limit: i64): Result[Making, DecodeError] {
-  if (head.refined) {
+  if head.refined {
     return with_made(b, m, head, width, height, limit);
   }
   let Making { s, out, used } = m;
@@ -1478,15 +1478,15 @@ function with_class(b: [u8], own m: Making, head: SymbolHead, first: i32, height
   }
   let work = spent(used, total * (height as i64), limit)?;
   let from = c.pos + 7i64 >> 3;
-  let length = if (size == 0i64) { (total + 7i64) / 8i64 * (height as i64) } else { size };
-  if (size < 0i64 || from + length > c.end as i64) {
+  let length = if size == 0i64 { (total + 7i64) / 8i64 * (height as i64) } else { size };
+  if size < 0i64 || from + length > c.end as i64 {
     return Err(BadData);
   }
-  if (total > 0x7fffffffi64) {
+  if total > 0x7fffffffi64 {
     return Err(TooLarge);
   }
   let after = c.at_bit(8i64 * (from + length));
-  if (size == 0i64) {
+  if size == 0i64 {
     return Ok(Making { s: after, out: out.with_cut(b[from as i32:(from + length) as i32], first, total as i32), used: work });
   }
   let (rows, _) = mmr_rows(b, from as i32, (from + length) as i32, total as i32, height)?;
@@ -1499,13 +1499,13 @@ function class_symbols(b: [u8], own m: Making, head: SymbolHead, height: i32, li
   let width = 0i64;
   let first = m.out.at.len();
   let more = true;
-  while (more) {
+  while more {
     let Making { s, out, used } = m;
     let (after, delta) = dictionary_number(b, s, head, SYMBOL_CX.width)?;
-    match (delta) {
+    match delta {
       Some(d) => {
         width += d;
-        if (width < 0i64 || width > 0x7fffffffi64 || out.at.len() as i64 >= head.inputs + head.fresh) {
+        if width < 0i64 || width > 0x7fffffffi64 || out.at.len() as i64 >= head.inputs + head.fresh {
           return Err(BadData);
         }
         let work = spent(used, symbol_work(width as i32, height), limit)?;
@@ -1517,7 +1517,7 @@ function class_symbols(b: [u8], own m: Making, head: SymbolHead, height: i32, li
       }
     }
   }
-  if (head.codes.len() > 0 && !head.refined) {
+  if head.codes.len() > 0 && !head.refined {
     return with_class(b, m, head, first, height, limit);
   }
   return Ok(m);
@@ -1528,10 +1528,10 @@ function class_symbols(b: [u8], own m: Making, head: SymbolHead, height: i32, li
 // only.
 function symbol_contexts(head: SymbolHead): i32 {
   let coded = head.codes.len() > 0;
-  if (!head.refined) {
-    return if (coded) { 0 } else { SYMBOL_CX.instances };
+  if !head.refined {
+    return if coded { 0 } else { SYMBOL_CX.instances };
   }
-  return SYMBOL_CX.text + TEXT_CX.id + (if (coded) { 0 } else { 1 << head.length });
+  return SYMBOL_CX.text + TEXT_CX.id + (if coded { 0 } else { 1 << head.length });
 }
 
 // The symbols `inputs` and then the new symbols of the dictionary `s`,
@@ -1541,14 +1541,14 @@ function new_symbols(b: [u8], s: Segment, head: SymbolHead, inputs: Symbols, use
   let start = spent(used, inputs.work() + (count - SYMBOL_CX.instances).max(0) as i64, limit)?;
   let m = Making { s: coder(b, head.from, s.at + s.length, count), out: no_symbols().with_all(inputs), used: start };
   let height = 0i64;
-  while (m.out.at.len() as i64 < head.inputs + head.fresh) {
+  while m.out.at.len() as i64 < head.inputs + head.fresh {
     let Making { s: c, out, used: before } = m;
     let (after, delta) = dictionary_number(b, c, head, SYMBOL_CX.height)?;
     let Some(d) = delta else {
       return Err(BadData);
     };
     height += d;
-    if (height < 0i64 || height > 0x7fffffffi64) {
+    if height < 0i64 || height > 0x7fffffffi64 {
       return Err(BadData);
     }
     let work = spent(before, symbol_work(0, 0), limit)?;
@@ -1562,7 +1562,7 @@ function new_symbols(b: [u8], s: Segment, head: SymbolHead, inputs: Symbols, use
 function with_copies(own m: Making, all: Symbols, from: i64, to: i64, limit: i64): Result[Making, DecodeError] {
   let Making { s, out, used } = m;
   let id = from;
-  while (id < to) {
+  while id < to {
     let k = id as i32;
     used = spent(used, symbol_work(all.width[k], all.height[k]), limit)?;
     let at = all.at[k];
@@ -1582,22 +1582,22 @@ function exported(b: [u8], own s: Coder, all: Symbols, head: SymbolHead, used: i
   let m = Making { s: s, out: no_symbols(), used: used };
   let index = 0i64;
   let keep = false;
-  while (index < total) {
+  while index < total {
     let Making { s: c, out, used: before } = m;
     let (after, run) = dictionary_number(b, c, head, SYMBOL_CX.run)?;
     let Some(n) = run else {
       return Err(BadData);
     };
-    if (n < 0i64 || index + n > total) {
+    if n < 0i64 || index + n > total {
       return Err(BadData);
     }
     let work = spent(before, symbol_work(0, 0), limit)?;
-    m = with_copies(Making { s: after, out: out, used: work }, all, index, if (keep) { index + n } else { index }, limit)?;
+    m = with_copies(Making { s: after, out: out, used: work }, all, index, if keep { index + n } else { index }, limit)?;
     index += n;
     keep = !keep;
   }
   let Making { out: symbols, used: work, .. } = m;
-  if (symbols.at.len() as i64 > head.exported) {
+  if symbols.at.len() as i64 > head.exported {
     return Err(BadData);
   }
   return Ok((symbols, work));
@@ -1662,7 +1662,7 @@ struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: boo
 function id_length(count: i64): i32 {
   let n = 0;
   let most = 1i64;
-  while (most < count) {
+  while most < count {
     most <<= 1;
     n += 1;
   }
@@ -1683,33 +1683,33 @@ function text_tables(flags: i32, log: i32, user: [Codes]): Result[Codes[], Decod
 // A region with the Huffman code has two more bytes of flags, and the
 // table of the numbers of its symbols is at the start of its code.
 function text_head(b: [u8], s: Segment, p: Place, symbols: i64, user: [Codes]): Result[Text, DecodeError] {
-  if (s.length < 23) {
+  if s.length < 23 {
     return Err(BadSegment);
   }
   let flags = b[s.at + 17] as i32 << 8 | b[s.at + 18] as i32;
-  if (symbols > 0x3fffffffi64) {
+  if symbols > 0x3fffffffi64 {
     return Err(TooLarge);
   }
   let coded = flags & 1;
   let refined = (flags & 2) != 0;
-  let change = if (refined) { flags >> 15 } else { 1 };
+  let change = if refined { flags >> 15 } else { 1 };
   let places = s.at + 19 + 2 * coded;
   let count = places + 4 * (1 - change);
-  if (count + 4 > s.at + s.length) {
+  if count + 4 > s.at + s.length {
     return Err(BadSegment);
   }
   let codes: Codes[] = [];
-  if (coded == 1) {
+  if coded == 1 {
     codes = text_tables(b[s.at + 19] as i32 << 8 | b[s.at + 20] as i32, flags >> 2 & 3, user)?;
   }
   let offset = ((flags >> 10 & 31 ^ 16) - 16) as i64;
-  return Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, places, change)?, cx: 0, ids: if (refined) { TEXT_CX.id } else { TEXT_CX.refined }, codes: codes });
+  return Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, places, change)?, cx: 0, ids: if refined { TEXT_CX.id } else { TEXT_CX.refined }, codes: codes });
 }
 
 // `s` after a number of the text region `t`, and the number. `cx` is
 // the offset of the contexts of the number in the arithmetic code.
 function (own s: Coder) number(b: [u8], t: Text, cx: i32): Result[(Coder, Option[i64]), DecodeError] {
-  if (t.codes.len() == 0) {
+  if t.codes.len() == 0 {
     return Ok(integer(b, s, t.cx + cx));
   }
   return s.coded(b, t.codes[cx >> 9]);
@@ -1718,10 +1718,10 @@ function (own s: Coder) number(b: [u8], t: Text, cx: i32): Result[(Coder, Option
 // `s` after the number of a symbol of the text region `t`, and the
 // number.
 function symbol_id(b: [u8], own s: Coder, t: Text): Result[(Coder, i64), DecodeError] {
-  if (t.codes.len() == 0) {
+  if t.codes.len() == 0 {
     return Ok(identifier(b, s, t.ids, t.length));
   }
-  if (t.codes.len() == ID_CODES) {
+  if t.codes.len() == ID_CODES {
     return s.raw(b, t.length);
   }
   let (after, v) = s.coded(b, t.codes[ID_CODES])?;
@@ -1742,16 +1742,16 @@ const RUN_FIRST: i32[] = [1, 3, 3, 11];
 // symbols: such a symbol has no code.
 function run_lengths(b: [u8], own s: Coder, runs: Codes, count: i32): Result[(Coder, i32[]), DecodeError] {
   let out: i32[] = [];
-  while (out.len() < count) {
+  while out.len() < count {
     let (c1, v) = s.coded(b, runs)?;
     let code = v.unwrap_or(0i64) as i32;
     let (c2, more) = c1.raw(b, RUN_BITS[(code - 31).max(0)])?;
     s = c2;
     let n = RUN_FIRST[(code - 31).max(0)] + more as i32;
-    if (out.len() + n > count || code == 32 && out.len() == 0) {
+    if out.len() + n > count || code == 32 && out.len() == 0 {
       return Err(BadData);
     }
-    let length = if (code < 32) { code } else if (code == 32) { out[out.len() - 1] } else { 0 };
+    let length = if code < 32 { code } else if code == 32 { out[out.len() - 1] } else { 0 };
     for _ in 0..n {
       out = out.append(length);
     }
@@ -1786,7 +1786,7 @@ function symbol_codes(b: [u8], own s: Coder, count: i32): Result[(Coder, Codes),
 // bytes of the pixels is before them. The pixels start at a byte, and
 // the arithmetic decoder starts again there.
 function sized(b: [u8], own s: Coder, codes: [Codes]): Result[(Coder, i64), DecodeError] {
-  if (codes.len() == 0) {
+  if codes.len() == 0 {
     let pos = s.pos;
     return Ok((s, pos));
   }
@@ -1795,7 +1795,7 @@ function sized(b: [u8], own s: Coder, codes: [Codes]): Result[(Coder, i64), Deco
     return Err(BadData);
   };
   let from = c.pos + 7i64 >> 3;
-  if (size < 0i64 || from + size > c.end as i64) {
+  if size < 0i64 || from + size > c.end as i64 {
     return Err(BadData);
   }
   return Ok((c.restarted(b, from as i32), 8i64 * (from + size)));
@@ -1817,25 +1817,25 @@ function (own w: Writing) read(b: [u8], t: Text, cx: i32): Result[(Writing, Opti
 // The place of a symbol is the place of its far side along the strip:
 // its right side, or its bottom side for a transposed region.
 function from_far_side(t: Text): bool {
-  return if (t.transposed) { (t.corner & 1) == 0 } else { (t.corner & 2) != 0 };
+  return if t.transposed { (t.corner & 1) == 0 } else { (t.corner & 2) != 0 };
 }
 
 // The column and the row of a symbol of `width` by `height` pixels. Its
 // place is `along` the strip and `across` it. The bit 1 of the corner
 // is the right side, and the bit 0 is the top side.
 function corner_of(t: Text, width: i32, height: i32, along: i64, across: i64): (i64, i64) {
-  let x = if (t.transposed) { across } else { along };
-  let y = if (t.transposed) { along } else { across };
-  let left = if ((t.corner & 2) != 0) { x - width as i64 + 1i64 } else { x };
-  return (left, if ((t.corner & 1) == 0) { y - height as i64 + 1i64 } else { y });
+  let x = if t.transposed { across } else { along };
+  let y = if t.transposed { along } else { across };
+  let left = if (t.corner & 2) != 0 { x - width as i64 + 1i64 } else { x };
+  return (left, if (t.corner & 1) == 0 { y - height as i64 + 1i64 } else { y });
 }
 
 // The column and the row of a symbol of `width` by `height` pixels at
 // the place `cur` along the strip and `across` it, and the place after
 // the symbol.
 function place_of(t: Text, width: i32, height: i32, cur: i64, across: i64): (i64, i64, i64) {
-  let extent = (if (t.transposed) { height } else { width }) as i64 - 1i64;
-  let (x, y) = corner_of(t, width, height, if (from_far_side(t)) { cur + extent } else { cur }, across);
+  let extent = (if t.transposed { height } else { width }) as i64 - 1i64;
+  let (x, y) = corner_of(t, width, height, if from_far_side(t) { cur + extent } else { cur }, across);
   return (x, y, cur + extent);
 }
 
@@ -1865,14 +1865,14 @@ function change_from(dw: Option[i64], dh: Option[i64], dx: Option[i64], dy: Opti
 // and the change. `None` is an instance that paints its symbol as it
 // is.
 function change_of(b: [u8], own s: Coder, t: Text): Result[(Coder, Option[Change]), DecodeError] {
-  if (!t.refined) {
+  if !t.refined {
     return Ok((s, None));
   }
   let (c0, v) = s.number(b, t, TEXT_CX.refined)?;
   let Some(flag) = v else {
     return Err(BadData);
   };
-  if (flag == 0i64) {
+  if flag == 0i64 {
     return Ok((c0, None));
   }
   let (c1, dw) = c0.number(b, t, TEXT_CX.dw)?;
@@ -1888,7 +1888,7 @@ function change_of(b: [u8], own s: Coder, t: Text): Result[(Coder, Option[Change
 function refine_of(t: Text, all: Symbols, k: i32, g: Change): Result[Refine, DecodeError] {
   let width = all.width[k] as i64 + g.dw;
   let height = all.height[k] as i64 + g.dh;
-  if (width < 0i64 || width > 0x7fffffffi64 || height < 0i64 || height > 0x7fffffffi64) {
+  if width < 0i64 || width > 0x7fffffffi64 || height < 0i64 || height > 0x7fffffffi64 {
     return Err(BadData);
   }
   return Ok(Refine { width: width as i32, height: height as i32, template: t.change, typical: false, at: t.places, dx: (g.dw >> 1) + g.dx, dy: (g.dh >> 1) + g.dy, cx: t.cx + TEXT_CX.pixels });
@@ -1921,18 +1921,18 @@ function with_plain(own w: Writing, t: Text, all: Symbols, k: i32, cur: i64, acr
 // `w` with one symbol at the place `cur` along the strip, and the place
 // after the symbol.
 function with_instance(b: [u8], own w: Writing, t: Text, all: Symbols, cur: i64, limit: i64): Result[(Writing, i64), DecodeError] {
-  let (w1, v) = if (t.strips > 1) { w.read(b, t, TEXT_CX.row)? } else { (w, Some(0i64)) };
+  let (w1, v) = if t.strips > 1 { w.read(b, t, TEXT_CX.row)? } else { (w, Some(0i64)) };
   let Some(row) = v else {
     return Err(BadData);
   };
   let Writing { s, bits, used, placed, top, first } = w1;
   let (c1, id) = symbol_id(b, s, t)?;
-  if (id >= all.at.len() as i64) {
+  if id >= all.at.len() as i64 {
     return Err(BadData);
   }
   let (c2, how) = change_of(b, c1, t)?;
   let next = Writing { s: c2, bits: bits, used: used, placed: placed, top: top, first: first };
-  match (how) {
+  match how {
     Some(g) => {
       return with_changed(b, next, t, all, id as i32, g, cur, top + row, limit);
     },
@@ -1958,7 +1958,7 @@ function with_strip(b: [u8], own w: Writing, t: Text, all: Symbols, limit: i64):
   let top = w2.top + down * (t.strips as i64);
   let now = Writing { ...w2, top: top, first: cur };
   let more = true;
-  while (more) {
+  while more {
     let (next, end) = with_instance(b, now, t, all, cur, limit)?;
     let (after, gap) = next.read(b, t, TEXT_CX.next)?;
     now = after;
@@ -1977,7 +1977,7 @@ function text_strips(b: [u8], own c: Coder, t: Text, all: Symbols, used: i64, li
   };
   let Bitmap { bits: rows, .. } = blank(t.width, t.height, t.fill);
   let w = Writing { s: first, bits: rows, used: used, placed: 0i64, top: -(start * (t.strips as i64)), first: 0i64 };
-  while (w.placed < t.count) {
+  while w.placed < t.count {
     w = with_strip(b, w, t, all, limit)?;
   }
   let Writing { s, bits, used: work, .. } = w;
@@ -1999,13 +1999,13 @@ struct PatternHead { mmr: bool, template: i32, width: i32, height: i32, count: i
 
 // The header of the pattern dictionary `s`.
 function pattern_head(b: [u8], s: Segment): Result[PatternHead, DecodeError] {
-  if (s.length < 7 || b[s.at + 1] == 0u8 || b[s.at + 2] == 0u8) {
+  if s.length < 7 || b[s.at + 1] == 0u8 || b[s.at + 2] == 0u8 {
     return Err(BadSegment);
   }
   let flags = b[s.at] as i32;
   let width = b[s.at + 1] as i32;
   let count = u32_at(b, s.at + 3) + 1i64;
-  if (count * (width as i64) > 0x7fffffffi64) {
+  if count * (width as i64) > 0x7fffffffi64 {
     return Err(TooLarge);
   }
   return Ok(PatternHead { mmr: (flags & 1) != 0, template: flags >> 1 & 3, width: width, height: b[s.at + 2] as i32, count: count as i32 });
@@ -2014,7 +2014,7 @@ function pattern_head(b: [u8], s: Segment): Result[PatternHead, DecodeError] {
 // The bitmap of the pattern dictionary `s`.
 function pattern_bits(b: [u8], s: Segment, h: PatternHead): Result[u8[], DecodeError] {
   let end = s.at + s.length;
-  if (h.mmr) {
+  if h.mmr {
     let (rows, _) = mmr_rows(b, s.at + 7, end, h.count * h.width, h.height)?;
     return Ok(rows);
   }
@@ -2053,10 +2053,10 @@ function halftone_head(b: [u8], s: Segment, p: Place, patterns: i32): Result[Hal
   let flags = b[s.at + 17] as i32;
   let columns = u32_at(b, s.at + 18);
   let rows = u32_at(b, s.at + 22);
-  if ((flags >> 4 & 7) > 4) {
+  if (flags >> 4 & 7) > 4 {
     return Err(BadSegment);
   }
-  if (columns > 0x7fffffffi64 || rows > 0x7fffffffi64) {
+  if columns > 0x7fffffffi64 || rows > 0x7fffffffi64 {
     return Err(TooLarge);
   }
   let dx = b[s.at + 34] as i64 << 8 | b[s.at + 35] as i64;
@@ -2072,7 +2072,7 @@ function halftone_head(b: [u8], s: Segment, p: Place, patterns: i32): Result[Hal
 function halftone_work(h: Halftone, pattern: Shape): i64 {
   let places = (h.columns as i64 * (h.rows as i64)).min(1i64 << 44);
   let paint = pattern.height as i64 * ((pattern.width as i64 + 7i64) / 8i64 + 1i64);
-  let copies = if (h.mmr) { h.planes as i64 * ((h.end - h.from) as i64) } else { 0i64 };
+  let copies = if h.mmr { h.planes as i64 * ((h.end - h.from) as i64) } else { 0i64 };
   return h.width as i64 * (h.height as i64) + places * (h.planes as i64 + 1i64 + paint) + h.rows as i64 + copies;
 }
 
@@ -2090,7 +2090,7 @@ function hidden(h: Halftone, pattern: Shape): u8[] {
   for m in 0..h.rows {
     for n in 0..h.columns {
       let (x, y) = cell(h, m, n);
-      if (x + pattern.width as i64 <= 0i64 || x >= h.width as i64 || y + pattern.height as i64 <= 0i64 || y >= h.height as i64) {
+      if x + pattern.width as i64 <= 0i64 || x >= h.width as i64 || y + pattern.height as i64 <= 0i64 || y >= h.height as i64 {
         let k = m * stride + (n >> 3);
         out = out.with(k, out[k] | (0x80 >> (n & 7)) as u8);
       }
@@ -2109,11 +2109,11 @@ function skipping_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i
   let low = LEFT[t];
   let high = LEFT[t] + ABOVE[t];
   let keep = (1 << high + TOP[t]) - 1 & (0xfffe ^ 1 << low ^ 1 << high);
-  let far_row = if (TOP[t] > 0) { y - 2 } else { -1 };
+  let far_row = if TOP[t] > 0 { y - 2 } else { -1 };
   let context = window(bits, stride, g.width, far_row, TOP_LAST[t], TOP[t]) << high | window(bits, stride, g.width, y - 1, ABOVE_LAST[t], ABOVE[t]) << low;
   for x in 0..g.width {
     let d = 0;
-    if (pixel(skip, stride, g.width, x, y) == 0) {
+    if pixel(skip, stride, g.width, x, y) == 0 {
       s = s.next(data, context);
       d = s.bit;
       let k = y * stride + (x >> 3);
@@ -2129,7 +2129,7 @@ function skipping_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i
 // The rows of the region `g`, and the decoder after them. An empty
 // `skip` gives each pixel a bit of the code.
 function plane_rows(data: [u8], own s: Coder, g: Generic, skip: [u8]): (u8[], Coder) {
-  if (skip.len() == 0) {
+  if skip.len() == 0 {
     return generic_rows(data, s, g);
   }
   let bits = __alloc_u8((g.width + 7) / 8 * g.height);
@@ -2145,7 +2145,7 @@ function plane_rows(data: [u8], own s: Coder, g: Generic, skip: [u8]): (u8[], Co
 // bitmap is the XOR of `plane` and the last bitmap of `all`.
 function with_plane(own all: u8[], own plane: u8[], size: i32): u8[] {
   let from = all.len() - size;
-  if (from >= 0) {
+  if from >= 0 {
     for k in 0..size {
       plane = plane.with(k, plane[k] ^ all[from + k]);
     }
@@ -2159,7 +2159,7 @@ function with_plane(own all: u8[], own plane: u8[], size: i32): u8[] {
 function numbers(b: [u8], h: Halftone, pattern: Shape): Result[u8[], DecodeError] {
   let size = (h.columns + 7) / 8 * h.rows;
   let out: u8[] = [];
-  if (h.mmr) {
+  if h.mmr {
     let at = h.from;
     for _ in 0..h.planes {
       let (plane, next) = mmr_rows(b, at, h.end, h.columns, h.rows)?;
@@ -2169,7 +2169,7 @@ function numbers(b: [u8], h: Halftone, pattern: Shape): Result[u8[], DecodeError
     return Ok(out);
   }
   let g = Generic { width: h.columns, height: h.rows, template: h.template, typical: false, at: usual_places(h.template) };
-  let skip: u8[] = if (h.skip) { hidden(h, pattern) } else { [] };
+  let skip: u8[] = if h.skip { hidden(h, pattern) } else { [] };
   let s = coder(b, h.from, h.end, 65536);
   for _ in 0..h.planes {
     let (plane, after) = plane_rows(b, s, g, skip);
@@ -2225,12 +2225,12 @@ struct Place { width: i32, height: i32, x: i64, y: i64, op: i32 }
 // The place of the region whose data is at `at`. `most` is the limit of
 // the pixels.
 function place_at(b: [u8], s: Segment, most: i64): Result[Place, DecodeError] {
-  if (s.length < 18) {
+  if s.length < 18 {
     return Err(BadSegment);
   }
   let width = u32_at(b, s.at);
   let height = u32_at(b, s.at + 4);
-  if (width > 0x7fffffffi64 || height > 0x7fffffffi64 || width * height > most) {
+  if width > 0x7fffffffi64 || height > 0x7fffffffi64 || width * height > most {
     return Err(TooLarge);
   }
   return Ok(Place { width: width as i32, height: height as i32, x: u32_at(b, s.at + 8), y: u32_at(b, s.at + 12), op: b[s.at + 16] as i32 & 7 });
@@ -2239,10 +2239,10 @@ function place_at(b: [u8], s: Segment, most: i64): Result[Place, DecodeError] {
 // `r` with a page of `height` rows at least, when the height of the
 // page is not known. `most` is the limit of the pixels.
 function grown(own r: Reading, height: i64, most: i64): Result[Reading, DecodeError] {
-  if (!r.grows || height <= r.page.height as i64) {
+  if !r.grows || height <= r.page.height as i64 {
     return Ok(r);
   }
-  if (height * (r.page.width as i64) > most) {
+  if height * (r.page.width as i64) > most {
     return Err(TooLarge);
   }
   let Reading { page, seen, grows, fill, done, used, dictionaries } = r;
@@ -2267,15 +2267,15 @@ function painted(own r: Reading, bits: [u8], p: Place, most: i64): Result[Readin
 // end-of-line codes of fax data, and it ends at the end of a byte.
 function mmr_rows(b: [u8], at: i32, end: i32, width: i32, height: i32): Result[(u8[], i32), DecodeError] {
   let size = (width + 7) / 8 * height;
-  if (width == 0 || height == 0) {
+  if width == 0 || height == 0 {
     return Ok((__alloc_u8(size), at));
   }
   let d = fax.decode_with_limit(b[at:end], fax.Options { scheme: fax.TwoD, columns: width, rows: height, aligned: false, black_one: true }, size);
-  if (d.error.is_some()) {
+  if d.error.is_some() {
     return Err(BadData);
   }
   let out: u8[] = d.out;
-  let after = d.end + (if (bits_32(b, 8i64 * (at as i64) + d.end as i64, end) >> 8 == 0x001001i64) { 24 } else { 0 });
+  let after = d.end + (if bits_32(b, 8i64 * (at as i64) + d.end as i64, end) >> 8 == 0x001001i64 { 24 } else { 0 });
   return Ok((out.concat(__alloc_u8(size - out.len())), (at + (after + 7) / 8).min(end)));
 }
 
@@ -2287,7 +2287,7 @@ function adaptive(b: [u8], at: i32, template: i32): Result[i32[], DecodeError] {
   for k in 0..AT_COUNT[template] {
     let x = (b[at + 2 * k] as i32 ^ 128) - 128;
     let y = (b[at + 2 * k + 1] as i32 ^ 128) - 128;
-    if (y > 0 || y == 0 && x >= 0) {
+    if y > 0 || y == 0 && x >= 0 {
       return Err(BadSegment);
     }
     out = out.append(x).append(y);
@@ -2298,17 +2298,17 @@ function adaptive(b: [u8], at: i32, template: i32): Result[i32[], DecodeError] {
 // The rows of the generic region `s` at the place `p`.
 function generic_bits(b: [u8], s: Segment, p: Place): Result[u8[], DecodeError] {
   let flags = b[s.at + 17] as i32;
-  let end = s.at + s.length - (if (s.open) { 4 } else { 0 });
-  if ((flags & 1) != 0) {
+  let end = s.at + s.length - (if s.open { 4 } else { 0 });
+  if (flags & 1) != 0 {
     let (rows, _) = mmr_rows(b, s.at + 18, end, p.width, p.height)?;
     return Ok(rows);
   }
-  if ((flags & 16) != 0) {
+  if (flags & 16) != 0 {
     return Err(Unsupported);
   }
   let template = flags >> 1 & 3;
   let from = s.at + 18 + 2 * AT_COUNT[template];
-  if (from > end) {
+  if from > end {
     return Err(BadSegment);
   }
   let g = Generic { width: p.width, height: p.height, template: template, typical: (flags & 8) != 0, at: adaptive(b, s.at + 18, template)? };
@@ -2319,17 +2319,17 @@ function generic_bits(b: [u8], s: Segment, p: Place): Result[u8[], DecodeError] 
 // `r` with the page of the page information segment `s`. A second page
 // ends the first page.
 function with_page(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  if (r.seen) {
+  if r.seen {
     return Ok(Reading { ...r, done: true });
   }
-  if (s.length < 19) {
+  if s.length < 19 {
     return Err(BadSegment);
   }
   let width = u32_at(b, s.at);
   let height = u32_at(b, s.at + 4);
   let grows = height == 0xffffffffi64;
-  let rows = if (grows) { 0i64 } else { height };
-  if (width > 0x7fffffffi64 || rows > 0x7fffffffi64 || width * rows > most) {
+  let rows = if grows { 0i64 } else { height };
+  if width > 0x7fffffffi64 || rows > 0x7fffffffi64 || width * rows > most {
     return Err(TooLarge);
   }
   let fill = b[s.at + 16] as i32 >> 2 & 1;
@@ -2341,16 +2341,16 @@ function with_page(own r: Reading, b: [u8], s: Segment, most: i64): Result[Readi
 // the count of its rows in its last 4 bytes. A region of no pixels
 // paints nothing.
 function with_generic(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  if (!r.seen) {
+  if !r.seen {
     return Err(BadSegment);
   }
   let whole = place_at(b, s, most)?;
-  let p = if (s.open) { Place { ...whole, height: u32_at(b, s.at + s.length - 4).min(whole.height as i64) as i32 } } else { whole };
+  let p = if s.open { Place { ...whole, height: u32_at(b, s.at + s.length - 4).min(whole.height as i64) as i32 } } else { whole };
   let used = r.used + p.width as i64 * (p.height as i64);
-  if (p.width == 0 || p.height == 0) {
+  if p.width == 0 || p.height == 0 {
     return Ok(r);
   }
-  if (used > budget(most)) {
+  if used > budget(most) {
     return Err(TooLarge);
   }
   let bits = generic_bits(b, s, p)?;
@@ -2365,8 +2365,8 @@ function referred_at(all: [Dictionary], numbers: [i64], kind: i32): i32[] {
   let out: i32[] = [];
   for n in numbers {
     for k in 0..all.len() {
-      if (all[k].number == n) {
-        if (all[k].kind == kind) {
+      if all[k].number == n {
+        if all[k].kind == kind {
           out = out.append(k);
         }
         break;
@@ -2382,13 +2382,13 @@ function referred_at(all: [Dictionary], numbers: [i64], kind: i32): i32[] {
 function referred(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Result[(Symbols, i64), DecodeError] {
   let work = spent(used, symbol_work(0, 0) + all.len() as i64 * (numbers.len() as i64), limit)?;
   let places = referred_at(all, numbers, KINDS.symbols);
-  if (places.len() == 1) {
+  if places.len() == 1 {
     return Ok((all[places[0]].symbols, work));
   }
   let out = no_symbols();
   for k in places {
     work = spent(work, all[k].symbols.work(), limit)?;
-    if (out.bits.len() as i64 + all[k].symbols.bits.len() as i64 > 0x3fffffffi64) {
+    if out.bits.len() as i64 + all[k].symbols.bits.len() as i64 > 0x3fffffffi64 {
       return Err(TooLarge);
     }
     out = out.with_all(all[k].symbols);
@@ -2437,7 +2437,7 @@ function with_table(own r: Reading, b: [u8], s: Segment, most: i64): Result[Read
 // at `end`, and the region with all its tables. `symbols` is the count
 // of the symbols of the region.
 function text_start(b: [u8], own t: Text, end: i32, symbols: i32): Result[(Coder, Text), DecodeError] {
-  if (t.codes.len() == 0) {
+  if t.codes.len() == 0 {
     return Ok((coder(b, t.from, end, t.ids + (1 << t.length)), t));
   }
   let (c, ids) = symbol_codes(b, coder(b, t.from, end, TEXT_CX.id), symbols)?;
@@ -2447,7 +2447,7 @@ function text_start(b: [u8], own t: Text, end: i32, symbols: i32): Result[(Coder
 
 // `r` with the text region `s`.
 function with_text(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  if (!r.seen) {
+  if !r.seen {
     return Err(BadSegment);
   }
   let p = place_at(b, s, most)?;
@@ -2455,7 +2455,7 @@ function with_text(own r: Reading, b: [u8], s: Segment, most: i64): Result[Readi
   let (all, looked) = referred(r.dictionaries, s.refers, r.used, limit)?;
   let (user, found) = tables_of(r.dictionaries, s.refers, looked, limit)?;
   let head = text_head(b, s, p, all.at.len() as i64, user)?;
-  let numbers = if (head.codes.len() == 0) { 1i64 << head.length } else { 64i64 * (all.at.len() as i64) };
+  let numbers = if head.codes.len() == 0 { 1i64 << head.length } else { 64i64 * (all.at.len() as i64) };
   let work = spent(found, p.width as i64 * (p.height as i64) + numbers, limit)?;
   let (c, t) = text_start(b, head, s.at + s.length, all.at.len())?;
   let (rows, _, used) = text_strips(b, c, t, all, work, limit)?;
@@ -2466,19 +2466,19 @@ function with_text(own r: Reading, b: [u8], s: Segment, most: i64): Result[Readi
 // the page at the place of the region. The module does not read a
 // refinement region that refers to a different region.
 function with_refinement(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  if (!r.seen) {
+  if !r.seen {
     return Err(BadSegment);
   }
-  if (s.refers.len() > 0) {
+  if s.refers.len() > 0 {
     return Err(Unsupported);
   }
   let p = place_at(b, s, most)?;
   let template = b[s.at + 17] as i32 & 1;
   let from = s.at + 22 - 4 * template;
-  if (from > s.at + s.length) {
+  if from > s.at + s.length {
     return Err(BadSegment);
   }
-  if (p.width == 0 || p.height == 0) {
+  if p.width == 0 || p.height == 0 {
     return Ok(r);
   }
   let used = spent(r.used, 2i64 * (p.width as i64) * (p.height as i64), budget(most))?;
@@ -2496,7 +2496,7 @@ function with_patterns(own r: Reading, b: [u8], s: Segment, most: i64): Result[R
   let head = pattern_head(b, s)?;
   let pixels = head.count as i64 * ((head.width * head.height) as i64);
   let used = spent(r.used, 2i64 * pixels + 64i64 * (head.count as i64), budget(most))?;
-  if (pixels > 0x3fffffffi64) {
+  if pixels > 0x3fffffffi64 {
     return Err(TooLarge);
   }
   let symbols = patterns_of(pattern_bits(b, s, head)?, head);
@@ -2506,19 +2506,19 @@ function with_patterns(own r: Reading, b: [u8], s: Segment, most: i64): Result[R
 // `r` with the halftone region `s`, which refers to one pattern
 // dictionary.
 function with_halftone(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  if (!r.seen || s.length < 38 || s.refers.len() != 1) {
+  if !r.seen || s.length < 38 || s.refers.len() != 1 {
     return Err(BadSegment);
   }
   let looked = spent(r.used, r.dictionaries.len() as i64, budget(most))?;
   let places = referred_at(r.dictionaries, s.refers, KINDS.patterns);
-  if (places.len() != 1) {
+  if places.len() != 1 {
     return Err(BadSegment);
   }
   let p = place_at(b, s, most)?;
   let patterns = r.dictionaries[places[0]].symbols;
   let h = halftone_head(b, s, p, patterns.at.len())?;
   let used = spent(looked, halftone_work(h, patterns.shape(0)), budget(most))?;
-  if (h.planes as i64 * ((h.columns as i64 + 7i64) / 8i64) * (h.rows as i64) > 0x3fffffffi64) {
+  if h.planes as i64 * ((h.columns as i64 + 7i64) / 8i64) * (h.rows as i64) > 0x3fffffffi64 {
     return Err(TooLarge);
   }
   let rows = halftone_rows(h, numbers(b, h, patterns.shape(0))?, patterns);
@@ -2528,7 +2528,7 @@ function with_halftone(own r: Reading, b: [u8], s: Segment, most: i64): Result[R
 // `r` after the end of a stripe: the 4 bytes of the segment are the
 // last row of the stripe.
 function with_stripe(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  if (s.length < 4 || !r.seen) {
+  if s.length < 4 || !r.seen {
     return Err(BadSegment);
   }
   return grown(r, u32_at(b, s.at) + 1i64, most);
@@ -2536,16 +2536,16 @@ function with_stripe(own r: Reading, b: [u8], s: Segment, most: i64): Result[Rea
 
 // `r` after the segment `s`.
 function with_segment(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  if (s.kind == KINDS.page) {
+  if s.kind == KINDS.page {
     return with_page(r, b, s, most);
   }
-  if (s.kind == KINDS.generic || s.kind == KINDS.generic_lossless) {
+  if s.kind == KINDS.generic || s.kind == KINDS.generic_lossless {
     return with_generic(r, b, s, most);
   }
-  if (s.kind == KINDS.symbols) {
+  if s.kind == KINDS.symbols {
     return with_symbols(r, b, s, most);
   }
-  if (s.kind == KINDS.text || s.kind == KINDS.text_lossless) {
+  if s.kind == KINDS.text || s.kind == KINDS.text_lossless {
     return with_text(r, b, s, most);
   }
   return with_other(r, b, s, most);
@@ -2554,34 +2554,34 @@ function with_segment(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
 // `r` after a segment that is not a page, a generic region, a text
 // region or a symbol dictionary.
 function with_other(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
-  if (s.kind == KINDS.end_of_stripe) {
+  if s.kind == KINDS.end_of_stripe {
     return with_stripe(r, b, s, most);
   }
-  if (s.kind == KINDS.refinement || s.kind == KINDS.refinement_lossless) {
+  if s.kind == KINDS.refinement || s.kind == KINDS.refinement_lossless {
     return with_refinement(r, b, s, most);
   }
-  if (s.kind == KINDS.patterns) {
+  if s.kind == KINDS.patterns {
     return with_patterns(r, b, s, most);
   }
-  if (s.kind == KINDS.tables) {
+  if s.kind == KINDS.tables {
     return with_table(r, b, s, most);
   }
-  if (s.kind == KINDS.halftone || s.kind == KINDS.halftone_lossless) {
+  if s.kind == KINDS.halftone || s.kind == KINDS.halftone_lossless {
     return with_halftone(r, b, s, most);
   }
-  if (s.kind == KINDS.end_of_page || s.kind == KINDS.end_of_file) {
+  if s.kind == KINDS.end_of_page || s.kind == KINDS.end_of_file {
     return Ok(Reading { ...r, done: r.seen });
   }
-  if (s.kind == KINDS.profiles || s.kind == KINDS.extension) {
+  if s.kind == KINDS.profiles || s.kind == KINDS.extension {
     return Ok(r);
   }
-  return Err(if (NOT_READ.contains(s.kind)) { Unsupported } else { BadSegment });
+  return Err(if NOT_READ.contains(s.kind) { Unsupported } else { BadSegment });
 }
 
 // `r` after the segments of `b`, up to the end of the first page.
 function read(own r: Reading, b: [u8], most: i64): Result[Reading, DecodeError] {
   for s in segments_of(b)? {
-    if (!r.done) {
+    if !r.done {
       r = with_segment(r, b, s, most)?;
     }
   }
@@ -2598,10 +2598,10 @@ function read_all(data: [u8], globals: [u8], most: i64): Result[Reading, DecodeE
 // The first page as `decode` gives it, and the work of the decoder in
 // the units of its budget. An error gives the whole budget.
 pub function decode_with_work(data: [u8], globals: [u8], max_pixels: i64): (Result[Bitmap, DecodeError], i64) {
-  match (read_all(data, globals, max_pixels)) {
+  match read_all(data, globals, max_pixels) {
     Ok(r) => {
       let Reading { page, seen, used, .. } = r;
-      return (if (seen) { Ok(page) } else { Err(NoPage) }, used);
+      return (if seen { Ok(page) } else { Err(NoPage) }, used);
     },
     Err(e) => {
       return (Err(e), budget(max_pixels));

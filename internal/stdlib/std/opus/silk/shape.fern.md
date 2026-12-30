@@ -74,7 +74,7 @@ function warped_gain(coefficients: [f32], warping: f32): f32 {
   let lambda = -warping;
   let gain = coefficients[ORDER - 1];
   let i = ORDER - 2;
-  while (i >= 0) {
+  while i >= 0 {
     gain = lambda * gain + coefficients[i];
     i -= 1;
   }
@@ -91,7 +91,7 @@ function scaled(own coefficients: f32[], gain: f32): f32[] {
 // The filter with a first tap of 1, and the gain that this needs.
 function to_monic(own coefficients: f32[], lambda: f32): (f32[], f32) {
   let i = ORDER - 1;
-  while (i > 0) {
+  while i > 0 {
     coefficients = coefficients.with(i - 1, coefficients[i - 1] - lambda * coefficients[i]);
     i -= 1;
   }
@@ -103,8 +103,8 @@ function largest(coefficients: [f32]): (f32, i32) {
   let top = -1.0f32;
   let at = 0;
   for i in 0..coefficients.len() {
-    let size = if (coefficients[i] < 0.0f32) { -coefficients[i] } else { coefficients[i] };
-    if (size > top) {
+    let size = if coefficients[i] < 0.0f32 { -coefficients[i] } else { coefficients[i] };
+    if size > top {
       top = size;
       at = i;
     }
@@ -117,7 +117,7 @@ function limited_monic(own coefficients: f32[], lambda: f32): f32[] {
   let (filter, gain) = to_monic(coefficients, lambda);
   for iteration in 0..10 {
     let (top, at) = largest(filter);
-    if (top <= COEFFICIENT_LIMIT) {
+    if top <= COEFFICIENT_LIMIT {
       break;
     }
     for i in 1..ORDER {
@@ -154,9 +154,9 @@ function steady(residual: [f32], at: i32, rate: i32, subframes: i32): bool {
   let previous = 0.0f32;
   for k in 0..segments {
     let level = log2((count as f32 + analysis.energy(residual, at + k * count, count) as f32) as f64);
-    if (k > 0) {
+    if k > 0 {
       let change = level - previous;
-      variation += if (change < 0.0f32) { -change } else { change };
+      variation += if change < 0.0f32 { -change } else { change };
     }
     previous = level;
   }
@@ -170,11 +170,11 @@ const Q8: f32 = 1.0f32 / 256.0f32;
 function snr_db(r: Request, input_quality: f32, coding_quality: f32): f32 {
   let level = r.snr_db_q7 as f32 * (1.0f32 / 128.0f32);
   let snr = level;
-  if (!r.constant_rate) {
+  if !r.constant_rate {
     let b = 1.0f32 - r.activity_q8 as f32 * Q8;
     snr -= 2.0f32 * coding_quality * (0.5f32 + 0.5f32 * input_quality) * b * b;
   }
-  if (r.voiced) {
+  if r.voiced {
     return snr + 2.0f32 * r.correlation;
   }
   return snr + (-0.4f32 * (r.snr_db_q7 as f32) * (1.0f32 / 128.0f32) + 6.0f32) * (1.0f32 - input_quality);
@@ -196,11 +196,11 @@ function low_frequencies(r: Request): Low {
   let ma: f32[] = [];
   let ar: f32[] = [];
   for lag in r.lags {
-    let b = if (r.voiced) { 0.2f32 / (r.rate as f32) + 3.0f32 / (lag as f32) } else { 1.3f32 / (r.rate as f32) };
+    let b = if r.voiced { 0.2f32 / (r.rate as f32) + 3.0f32 / (lag as f32) } else { 1.3f32 / (r.rate as f32) };
     ma = ma.append(-1.0f32 + b);
-    ar = ar.append(if (r.voiced) { 1.0f32 - b - b * strength } else { 1.0f32 - b - b * strength * 0.6f32 });
+    ar = ar.append(if r.voiced { 1.0f32 - b - b * strength } else { 1.0f32 - b - b * strength * 0.6f32 });
   }
-  let tilt = if (r.voiced) { -0.25f32 - (1.0f32 - 0.25f32) * 0.35f32 * (r.activity_q8 as f32) * Q8 } else { -0.25f32 };
+  let tilt = if r.voiced { -0.25f32 - (1.0f32 - 0.25f32) * 0.35f32 * (r.activity_q8 as f32) * Q8 } else { -0.25f32 };
   return Low { ma: ma, ar: ar, tilt: tilt };
 }
 
@@ -239,7 +239,7 @@ pub function analyse(state: State, r: Request, x: [f32], residual: [f32], residu
   }
   let low = low_frequencies(r);
   let harmonic = 0.0f32;
-  if (r.voiced) {
+  if r.voiced {
     harmonic = 0.3f32 + 0.2f32 * (1.0f32 - (1.0f32 - coding_quality) * input_quality);
     harmonic *= (r.correlation as f64).sqrt() as f32;
   }

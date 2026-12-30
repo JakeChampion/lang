@@ -25,18 +25,18 @@ function silence(): test.TestOutcome {
     let Ok(value) = aac.decode(bytes, pcm.default_limits()) else {
       return test.fail("silent ADTS block count " + blocks.to_string());
     };
-    if (value.channels != 1 || value.sample_rate != 44100 || value.samples.len() != 1024 * blocks) {
+    if value.channels != 1 || value.sample_rate != 44100 || value.samples.len() != 1024 * blocks {
       return test.fail("silent format or count");
     }
     for sample in value.samples {
-      if (sample != 0.0f32) {
+      if sample != 0.0f32 {
         return test.fail("silent PCM");
       }
     }
     let Ok(mpeg2) = aac.decode(bytes.with(1, 249u8), pcm.default_limits()) else {
       return test.fail("MPEG-2 ADTS header");
     };
-    if (mpeg2.samples != value.samples) {
+    if mpeg2.samples != value.samples {
       return test.fail("MPEG-2 PCM");
     }
   }
@@ -58,11 +58,11 @@ function packet_and_buffer(): test.TestOutcome {
   let Ok((next, frame)) = decoder.decode_packet_into([0u8, 0u8, 0u8, 7u8], output, limits) else {
     return test.fail("raw access unit");
   };
-  if (frame.frames != 1024 || frame.bytes_read != 4 || next.configuration() != c || frame.samples.len() != 1100) {
+  if frame.frames != 1024 || frame.bytes_read != 4 || next.configuration() != c || frame.samples.len() != 1100 {
     return test.fail("packet metadata");
   }
   for i in 0..1100 {
-    if (frame.samples[i] != (if (i < 1024) { 0.0f32 } else { 1.0f32 })) {
+    if frame.samples[i] != (if i < 1024 { 0.0f32 } else { 1.0f32 }) {
       return test.fail("valid PCM prefix or retained buffer tail");
     }
   }
@@ -74,7 +74,7 @@ function packet_and_buffer(): test.TestOutcome {
 
 function reset(): test.TestOutcome {
   for v in aac_vectors.vectors() {
-    if (v.name == "codebook-1") {
+    if v.name == "codebook-1" {
       let Ok(bytes) = ref.unpack(v.bytes) else {
         return test.fail("reference bytes");
       };
@@ -185,10 +185,10 @@ function put(own out: bool[], value: i32, width: i32): bool[] {
 function packed(input: bool[]): u8[] {
   let bytes: u8[] = [];
   let at = 0;
-  while (at < input.len()) {
+  while at < input.len() {
     let byte = 0;
     for i in 0..8 {
-      byte = byte << 1 | (if (at + i < input.len() && input[at + i]) { 1 } else { 0 });
+      byte = byte << 1 | (if at + i < input.len() && input[at + i] { 1 } else { 0 });
     }
     bytes = bytes.append(byte as u8);
     at += 8;
@@ -203,18 +203,18 @@ function pce(placed: i32[], rate_index: i32): u8[] {
   for section in 0..4 {
     let count = 0;
     for p in placed {
-      if (p >> 6 == section) {
+      if p >> 6 == section {
         count += 1;
       }
     }
-    out = put(out, count, if (section == 3) { 2 } else { 4 });
+    out = put(out, count, if section == 3 { 2 } else { 4 });
   }
   out = put(put(put(put(put(put(out, 1, 3), 1, 4), 1, 1), 2, 4), 0, 1), 1, 1);
   out = put(put(out, 1, 2), 1, 1);
   for section in 0..4 {
     for p in placed {
-      if (p >> 6 == section) {
-        if (section < 3) {
+      if p >> 6 == section {
+        if section < 3 {
           out = put(out, p >> 4 & 1, 1);
         }
         out = put(out, p & 15, 4);
@@ -239,8 +239,8 @@ function layout(channel_config: i32): i32[] {
 function with_element(input: u8[], element: u8[]): Result[u8[], string] {
   let out: u8[] = [];
   let at = 0;
-  while (at < input.len()) {
-    if (input.len() - at < 7 || (input[at + 1] & 1u8) == 0u8 || (input[at + 6] & 3u8) != 0u8) {
+  while at < input.len() {
+    if input.len() - at < 7 || (input[at + 1] & 1u8) == 0u8 || (input[at + 6] & 3u8) != 0u8 {
       return Err("frame shape");
     }
     let bytes = (input[at + 3] as i32 & 3) << 11 | input[at + 4] as i32 << 3 | input[at + 5] as i32 >> 5;
@@ -267,7 +267,7 @@ function with_element(input: u8[], element: u8[]): Result[u8[], string] {
 function program_config(): test.TestOutcome {
   let limits = pcm.default_limits();
   for v in aac_vectors.vectors() {
-    if (v.name == "mono-44100" || v.name.starts_with("layout-")) {
+    if v.name == "mono-44100" || v.name.starts_with("layout-") {
       let Ok(input) = ref.unpack(v.bytes) else {
         return test.fail("program configuration reference");
       };
@@ -285,10 +285,10 @@ function program_config(): test.TestOutcome {
       let Ok(value) = aac.decode(changed, limits) else {
         return test.fail(v.name + " with a matching program configuration");
       };
-      if (value.samples != expected.samples) {
+      if value.samples != expected.samples {
         return test.fail(v.name + " PCM with a program configuration");
       }
-      let other = if (header.config.channel_config == 1) { 2 } else { 1 };
+      let other = if header.config.channel_config == 1 { 2 } else { 1 };
       let retagged = placed.with(0, placed[0] ^ 1);
       for bad in [pce(layout(other), rate), pce(retagged, rate)] {
         let Ok(wrong) = with_element(input, bad) else {
@@ -329,7 +329,7 @@ function program_config(): test.TestOutcome {
 
 function mutations(): test.TestOutcome {
   for v in aac_vectors.vectors() {
-    if (v.name == "codebook-11" || v.name == "pulse-signed" || v.name == "tns-4-1-1") {
+    if v.name == "codebook-11" || v.name == "pulse-signed" || v.name == "tns-4-1-1" {
       let Ok(bytes) = ref.unpack(v.bytes) else {
         return test.fail("mutation reference");
       };
@@ -338,11 +338,11 @@ function mutations(): test.TestOutcome {
         for bit in 0..8 {
           let changed = bytes.with(at, bytes[at] ^ 1u8 << bit as u8);
           if let Ok(value) = aac.decode(changed, limits) {
-            if (value.samples.len() > limits.max_samples) {
+            if value.samples.len() > limits.max_samples {
               return test.fail("mutated output budget");
             }
             for sample in value.samples {
-              if (!sample.is_finite()) {
+              if !sample.is_finite() {
                 return test.fail("non-finite mutated PCM");
               }
             }
@@ -371,10 +371,10 @@ function correlated_noise(): test.TestOutcome {
   };
   let nonzero = false;
   for i in 0..value.samples.len() / 2 {
-    if (value.samples[2 * i] != value.samples[2 * i + 1]) {
+    if value.samples[2 * i] != value.samples[2 * i + 1] {
       return test.fail("PNS stereo same-vector rule");
     }
-    if (value.samples[2 * i] != 0.0f32) {
+    if value.samples[2 * i] != 0.0f32 {
       nonzero = true;
     }
   }
@@ -385,7 +385,7 @@ function correlated_noise(): test.TestOutcome {
   };
   let different = false;
   for i in 0..separate.samples.len() / 2 {
-    if (separate.samples[2 * i] != separate.samples[2 * i + 1]) {
+    if separate.samples[2 * i] != separate.samples[2 * i + 1] {
       different = true;
     }
   }

@@ -10,7 +10,7 @@ import "./matrix";
 // with no fill is black or white, so red stays for what is selected.
 pub function theme(dark: bool): ui.Theme {
   let white = draw.rgb(255, 255, 255);
-  if (dark) {
+  if dark {
     return ui.Theme { background: look.bg(), surface: look.surface(), primary: look.red(), on_primary: white, action: white, ink: white, muted: draw.rgb(150, 150, 150), outline: look.outline(), track: draw.rgb(48, 48, 48), pressed: draw.rgba(255, 255, 255, 31), error: draw.rgb(255, 120, 120) };
   }
   return ui.Theme { background: draw.rgb(242, 242, 242), surface: white, primary: look.red(), on_primary: white, action: draw.rgb(0, 0, 0), ink: draw.rgb(0, 0, 0), muted: draw.rgb(110, 110, 110), outline: draw.rgb(200, 200, 200), track: draw.rgb(222, 222, 222), pressed: draw.rgba(0, 0, 0, 31), error: draw.rgb(179, 38, 30) };
@@ -27,11 +27,11 @@ pub function dots[M](text: string, high: f64, role: i32): ui.El[M] {
 // None tells that the text needs a text font: the dots have no glyph for a
 // character, or they are too small to read.
 function dots_high(text: string, high: f64, room: f64): Option[f64] {
-  if (text.len() == 0 || !matrix.covers(text)) {
+  if text.len() == 0 || !matrix.covers(text) {
     return None;
   }
   let fits = (room * (matrix.ROWS as f64) / (matrix.width(text, 1) as f64)).min(high);
-  return if (fits < 12.0) { None } else { Some(fits) };
+  return if fits < 12.0 { None } else { Some(fits) };
 }
 
 // The title of a screen in at most `room` dp, in dots where they fit.

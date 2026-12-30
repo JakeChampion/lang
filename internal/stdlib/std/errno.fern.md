@@ -213,7 +213,7 @@ pub const EOPNOTSUPP: i32 = 95;
 ```fern
 <<4 pub function of(e: IoError): i32>>=
 pub function of(e: IoError): i32 {
-  match (e) {
+  match e {
     NotFound(_) => {
       return ENOENT;
     },
@@ -240,16 +240,16 @@ pub function of(e: IoError): i32 {
 
 pub function from_host(n: i32): i32 {
   let e = n;
-  if (e == -2147483647 - 1) {
+  if e == -2147483647 - 1 {
     e = 2147483647;
-  } else if (e < 0) {
+  } else if e < 0 {
     e = -e;
   }
   let os = target_os();
-  if (os == "darwin") {
+  if os == "darwin" {
     return __from_table(__darwin_errnos(), e);
   }
-  if (os == "wasi" || os == "wasi-http") {
+  if os == "wasi" || os == "wasi-http" {
     return __from_table(__wasi_errnos(), e);
   }
   return e;
@@ -259,10 +259,10 @@ pub function from_host(n: i32): i32 {
 // tables do not carry is returned unchanged.
 pub function to_host(e: i32): i32 {
   let os = target_os();
-  if (os == "darwin") {
+  if os == "darwin" {
     return __to_table(__darwin_errnos(), e);
   }
-  if (os == "wasi" || os == "wasi-http") {
+  if os == "wasi" || os == "wasi-http" {
     return __to_table(__wasi_errnos(), e);
   }
   return e;
@@ -270,20 +270,20 @@ pub function to_host(e: i32): i32 {
 
 pub function text(n: i32): string {
   let os = target_os();
-  if (os == "darwin") {
+  if os == "darwin" {
     let i = __row(__darwin_errnos(), n);
-    if (i < 0) {
+    if i < 0 {
       return "Unknown error: " + n.to_string();
     }
     return __darwin_texts()[i];
   }
   let i = -1;
-  if (os == "wasi" || os == "wasi-http") {
+  if os == "wasi" || os == "wasi-http" {
     i = __row(__wasi_errnos(), n);
   } else {
     i = __row(__carried_errnos(), n);
   }
-  if (i < 0) {
+  if i < 0 {
     return "Unknown error " + n.to_string();
   }
   return __texts()[i];
@@ -296,7 +296,7 @@ pub function text(n: i32): string {
 <<5 function __from_table(host: i32[], e: i32): i32>>=
 function __from_table(host: i32[], e: i32): i32 {
   let i = __row(host, e);
-  if (i < 0) {
+  if i < 0 {
     return 0;
   }
   return __carried_errnos()[i];
@@ -305,8 +305,8 @@ function __from_table(host: i32[], e: i32): i32 {
 function __to_table(host: i32[], e: i32): i32 {
   let carried = __carried_errnos();
   let i = 0;
-  while (i < carried.len()) {
-    if (carried[i] == e && host[i] != 0) {
+  while i < carried.len() {
+    if carried[i] == e && host[i] != 0 {
       return host[i];
     }
     i += 1;
@@ -315,12 +315,12 @@ function __to_table(host: i32[], e: i32): i32 {
 }
 
 function __row(numbers: i32[], n: i32): i32 {
-  if (n == 0) {
+  if n == 0 {
     return -1;
   }
   let i = 0;
-  while (i < numbers.len()) {
-    if (numbers[i] == n) {
+  while i < numbers.len() {
+    if numbers[i] == n {
       return i;
     }
     i += 1;

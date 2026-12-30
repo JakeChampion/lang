@@ -233,7 +233,7 @@ const FILM_UNSUPPORTED: i32 = -1010;
 // The line that tells why the player failed, from the two values of the
 // error of MediaPlayer.
 pub function film_fault(what: i32, extra: i32): string {
-  if (extra == FILM_UNSUPPORTED) {
+  if extra == FILM_UNSUPPORTED {
     return "This phone cannot decode this file. Use Open with for a different player.";
   }
   return "Android cannot play this file (error " + what.to_string() + ", " + extra.to_string() + ").";
@@ -797,14 +797,14 @@ pub function shown(m: Model): smb.Entry[] {
 function ordered(m: Model, entries: smb.Entry[]): smb.Entry[] {
   let order = m.sort;
   return cmp.sort_by(entries, (a: smb.Entry, b: smb.Entry): i32 => {
-    if (a.dir != b.dir) {
-      return if (a.dir) { -1 } else { 1 };
+    if a.dir != b.dir {
+      return if a.dir { -1 } else { 1 };
     }
-    if (order == 1 && a.size != b.size) {
-      return if (a.size > b.size) { -1 } else { 1 };
+    if order == 1 && a.size != b.size {
+      return if a.size > b.size { -1 } else { 1 };
     }
-    if (order == 2 && a.modified != b.modified) {
-      return if (a.modified > b.modified) { -1 } else { 1 };
+    if order == 2 && a.modified != b.modified {
+      return if a.modified > b.modified { -1 } else { 1 };
     }
     return a.name.cmp_ignore_ascii_case(b.name);
   });
@@ -820,12 +820,12 @@ function start_paste(m: Model): Model {
     return m;
   };
   let revision = m.task_revision + 1i64;
-  if (clip.cut && store.same_place(clip.place, m.place) && store.renames(m.place, clip.dir, m.path)) {
-    if (clip.dir == m.path) {
+  if clip.cut && store.same_place(clip.place, m.place) && store.renames(m.place, clip.dir, m.path) {
+    if clip.dir == m.path {
       return told(Model { ...m, clip: None }, "The items are in this folder already.");
     }
     // A name that this folder has gets a new name, so no undo knows it.
-    let back = if (clip.items.any((e: smb.Entry): bool => entry_named(m, e.name).is_some())) { None } else { Some(Unmove(m.place, m.path, clip.items, clip.dir)) };
+    let back = if clip.items.any((e: smb.Entry): bool => entry_named(m, e.name).is_some()) { None } else { Some(Unmove(m.place, m.path, clip.items, clip.dir)) };
     return Model { ...m, task_revision: revision, clip: None, loading: true, undo_next: back, job: Some(Move(revision, m.place, clip.dir, clip.items, m.path)) };
   }
   let waiting = Task { src: clip.place, dst: m.place, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0, note: "" };
@@ -840,7 +840,7 @@ function saved_name(m: Model, place: store.Place): string {
 
 // The place of the saved server `name`, or the phone for "".
 function place_named(m: Model, name: string): Option[store.Place] {
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return Some(store.Local);
   }
   return m.servers.find((s: Saved): bool => s.name == name).map((s: Saved): store.Place => store.Remote(s.link));
@@ -850,7 +850,7 @@ function place_named(m: Model, name: string): Option[store.Place] {
 function auto_syncs(syncs: Sync[]): i32[] {
   let out: i32[] = [];
   for i in 0..syncs.len() {
-    if (syncs[i].auto) {
+    if syncs[i].auto {
       out = out.append(i);
     }
   }
@@ -866,7 +866,7 @@ const IN_STEP: string = "The two folders are in step.";
 
 // Starts the sync at the position `at`: the app reads the two folders.
 function start_sync(m: Model, at: i32): Model {
-  if (at < 0 || at >= m.syncs.len() || m.task.is_some()) {
+  if at < 0 || at >= m.syncs.len() || m.task.is_some() {
     return m;
   }
   let pair = m.syncs[at];
@@ -884,27 +884,27 @@ function start_sync(m: Model, at: i32): Model {
 // The model with the sync at `at` changed by `change`, for the file of
 // the preferences.
 function with_sync(m: Model, at: i32, change: (Sync) => Sync): Model {
-  if (at < 0 || at >= m.syncs.len()) {
+  if at < 0 || at >= m.syncs.len() {
     return m;
   }
   let syncs: Sync[] = [];
   for i in 0..m.syncs.len() {
-    syncs = syncs.append(if (i == at) { change(m.syncs[i]) } else { m.syncs[i] });
+    syncs = syncs.append(if i == at { change(m.syncs[i]) } else { m.syncs[i] });
   }
   return Model { ...m, syncs: syncs, unkept: true };
 }
 
 function sync_update(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     Address(text) => {
       return Model { ...m, address: text };
     },
     Download => {
       let url = m.address.trim();
-      if (!web.valid(url)) {
+      if !web.valid(url) {
         return failed(m, "Give an address that starts with http:// or https://.");
       }
-      if (m.task.is_some() || m.roots.len() == 0) {
+      if m.task.is_some() || m.roots.len() == 0 {
         return m;
       }
       let revision = m.task_revision + 1i64;
@@ -916,12 +916,12 @@ function sync_update(own m: Model, msg: Msg): Model {
       let Some(clip) = m.clip else {
         return m;
       };
-      if (clip.items.len() != 1 || !clip.items[0].dir || clip.cut) {
+      if clip.items.len() != 1 || !clip.items[0].dir || clip.cut {
         return m;
       }
       let left = Mark { label: clip.items[0].name, path: store.join(clip.dir, clip.items[0].name), server: name_of(m, clip.place) };
       let right = mark_here(m);
-      if (left.server == right.server && (left.path == right.path || inside(right.path, left.path) || inside(left.path, right.path))) {
+      if left.server == right.server && (left.path == right.path || inside(right.path, left.path) || inside(left.path, right.path)) {
         return failed(m, "A folder does not stay in step with itself or with a folder that it holds.");
       }
       let kept = Model { ...m, clip: None, syncs: m.syncs.append(Sync { left: left, right: right, both: false, auto: false }), unkept: true };
@@ -937,10 +937,10 @@ function sync_update(own m: Model, msg: Msg): Model {
       return with_sync(m, at, (s: Sync): Sync => Sync { ...s, auto: !s.auto });
     },
     DropSync(at) => {
-      if (at < 0 || at >= m.syncs.len()) {
+      if at < 0 || at >= m.syncs.len() {
         return m;
       }
-      if (m.confirm != "sync:" + at.to_string()) {
+      if m.confirm != "sync:" + at.to_string() {
         return Model { ...m, confirm: "sync:" + at.to_string() };
       }
       return Model { ...m, confirm: "", syncs: m.syncs.take(at).concat(m.syncs.drop(at + 1)), sync_due: [], unkept: true };
@@ -949,10 +949,10 @@ function sync_update(own m: Model, msg: Msg): Model {
       let Some(t) = m.task else {
         return m;
       };
-      if (revision != m.task_revision) {
+      if revision != m.task_revision {
         return m;
       }
-      let found = match (result) {
+      let found = match result {
         Ok(found) => found,
         Err(e) => {
           return failed(Model { ...m, task: None }, e);
@@ -960,13 +960,13 @@ function sync_update(own m: Model, msg: Msg): Model {
       };
       let there = Task { ...t, steps: found.there, total: sync.bytes(found.there) };
       let back = Task { ...t, src: t.dst, dst: t.src, steps: found.back, total: sync.bytes(found.back) };
-      if (found.there.len() == 0 && found.back.len() == 0) {
+      if found.there.len() == 0 && found.back.len() == 0 {
         return told(Model { ...m, task: None }, "The two folders are in step already.");
       }
-      if (found.there.len() == 0) {
+      if found.there.len() == 0 {
         return continue_task(m, back);
       }
-      return continue_task(Model { ...m, sync_back: if (found.back.len() > 0) { Some(back) } else { None } }, there);
+      return continue_task(Model { ...m, sync_back: if found.back.len() > 0 { Some(back) } else { None } }, there);
     },
     _ => {
       return m;
@@ -980,7 +980,7 @@ function start_again(m: Model): Model {
   let Some(left) = m.left else {
     return m;
   };
-  if (m.task.is_some()) {
+  if m.task.is_some() {
     return m;
   }
   let Some(src) = place_named(m, left.from) else {
@@ -1018,30 +1018,30 @@ pub function same_sums(src: store.Place, dst: store.Place, step: store.Step): Re
 // Starts the step that the task is at, or ends the task after its last
 // step. A cut then removes what it copied.
 function continue_task(m: Model, t: Task): Model {
-  if (t.stop) {
+  if t.stop {
     return reload(told(Model { ...m, task: None, left: None, sync_back: None, sync_due: [], unkept: true }, "The copy stopped. The part that it made stays."));
   }
-  if (t.at >= t.steps.len() && t.open.len() > 0) {
+  if t.at >= t.steps.len() && t.open.len() > 0 {
     return Model { ...m, task: None, launch: t.open };
   }
-  if (t.at < t.steps.len()) {
+  if t.at < t.steps.len() {
     return Model { ...m, task: Some(t), job: Some(Advance(m.task_revision, t.src, t.dst, t.steps[t.at], t.offset, t.tries as i64 * RETRY_MS)) };
   }
-  if (t.note.len() > 0) {
+  if t.note.len() > 0 {
     if let Some(next) = m.sync_back {
       return continue_task(Model { ...m, sync_back: None, task: None }, next);
     }
     return reload(told(Model { ...m, task: None }, t.note));
   }
-  let ended = told(Model { ...m, task: None, left: None, unkept: true }, if (t.clip.cut) { "Moved." } else { "Copied." });
-  if (t.clip.cut) {
+  let ended = told(Model { ...m, task: None, left: None, unkept: true }, if t.clip.cut { "Moved." } else { "Copied." });
+  if t.clip.cut {
     return Model { ...ended, loading: true, job: Some(Remove(m.task_revision, t.src, t.clip.dir, t.clip.items)) };
   }
   return reload(ended);
 }
 
 function task_update(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     Paste => {
       return start_paste(m);
     },
@@ -1049,10 +1049,10 @@ function task_update(own m: Model, msg: Msg): Model {
       let Some(t) = m.task else {
         return m;
       };
-      if (revision != m.task_revision) {
+      if revision != m.task_revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(steps) => {
           let total = 0i64;
           for s in steps {
@@ -1076,17 +1076,17 @@ function task_update(own m: Model, msg: Msg): Model {
       let Some(t) = m.task else {
         return m;
       };
-      if (revision != m.task_revision) {
+      if revision != m.task_revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(rest) => {
           let (steps, offset) = rest;
           let total = 0i64;
           for s in steps {
             total += s.size;
           }
-          let kept = Model { ...m, left: m.left.map((l: Left): Left => if (l.names.len() == l.items.len()) { l } else { named(l, steps) }), unkept: true };
+          let kept = Model { ...m, left: m.left.map((l: Left): Left => if l.names.len() == l.items.len() { l } else { named(l, steps) }), unkept: true };
           return continue_task(kept, Task { ...t, steps: steps, total: total, offset: offset, done: offset });
         },
         Err(e) => {
@@ -1098,14 +1098,14 @@ function task_update(own m: Model, msg: Msg): Model {
       let Some(t) = m.task else {
         return m;
       };
-      if (revision != m.task_revision) {
+      if revision != m.task_revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(n) => {
           let whole = t.steps[t.at].dir || n < store.STEP as i64;
-          let next = if (whole) { Task { ...t, at: t.at + 1, offset: 0i64, done: t.done + n, tries: 0 } } else { Task { ...t, offset: t.offset + n, done: t.done + n, tries: 0 } };
-          if (whole && m.proof && !t.steps[t.at].dir && !t.stop) {
+          let next = if whole { Task { ...t, at: t.at + 1, offset: 0i64, done: t.done + n, tries: 0 } } else { Task { ...t, offset: t.offset + n, done: t.done + n, tries: 0 } };
+          if whole && m.proof && !t.steps[t.at].dir && !t.stop {
             return Model { ...m, task: Some(next), job: Some(Prove(m.task_revision, t.src, t.dst, t.steps[t.at])) };
           }
           return continue_task(m, next);
@@ -1113,7 +1113,7 @@ function task_update(own m: Model, msg: Msg): Model {
         Err(e) => {
           // A step that fails starts again from its byte, after a wait
           // that grows: a connection that dropped can come back.
-          if (t.tries < MOST_TRIES && !t.stop) {
+          if t.tries < MOST_TRIES && !t.stop {
             return continue_task(told(m, "The copy tries again: " + e), Task { ...t, tries: t.tries + 1 });
           }
           return reload(failed(Model { ...m, task: None }, e));
@@ -1124,10 +1124,10 @@ function task_update(own m: Model, msg: Msg): Model {
       let Some(t) = m.task else {
         return m;
       };
-      if (revision != m.task_revision) {
+      if revision != m.task_revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(true) => {
           return continue_task(m, t);
         },
@@ -1152,7 +1152,7 @@ function task_update(own m: Model, msg: Msg): Model {
 }
 
 function name_update(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     NewFolder => {
       return Model { ...m, naming: Some(Folder), name_text: "", selecting: false, picked: [] };
     },
@@ -1160,7 +1160,7 @@ function name_update(own m: Model, msg: Msg): Model {
       return Model { ...m, page: Browse, naming: Some(NewName(name)), name_text: name };
     },
     RenamePicked => {
-      if (m.picked.len() < 2) {
+      if m.picked.len() < 2 {
         return m;
       }
       return Model { ...m, naming: Some(Many), name_text: "{name}", note: "", fault: "" };
@@ -1175,19 +1175,19 @@ function name_update(own m: Model, msg: Msg): Model {
       let Some(kind) = m.naming else {
         return m;
       };
-      if (is_many(kind)) {
+      if is_many(kind) {
         return rename_picked(m);
       }
       let name = m.name_text.trim();
-      if (!valid_name(name)) {
+      if !valid_name(name) {
         return failed(m, "Give a name with no slash.");
       }
-      if (entry_named(m, name).is_some()) {
+      if entry_named(m, name).is_some() {
         return failed(m, "That name is in use already.");
       }
       let revision = m.task_revision + 1i64;
       let next = Model { ...m, naming: None, task_revision: revision, loading: true, note: "", fault: "" };
-      match (kind) {
+      match kind {
         Folder => {
           return Model { ...next, job: Some(MakeDir(revision, m.place, store.join(m.path, name))) };
         },
@@ -1207,14 +1207,14 @@ function name_update(own m: Model, msg: Msg): Model {
 }
 
 function at_usage(m: Model): bool {
-  return match (m.page) {
+  return match m.page {
     Usage => true,
     _ => false,
   };
 }
 
 function is_many(kind: Naming): bool {
-  return match (kind) {
+  return match kind {
     Many => true,
     _ => false,
   };
@@ -1229,20 +1229,20 @@ function picked_in_order(m: Model): string[] {
 // field. A new name that an item outside the selection has stops it.
 function rename_picked(m: Model): Model {
   let from = picked_in_order(m);
-  let to = match (usage.batch_names(from, m.name_text)) {
+  let to = match usage.batch_names(from, m.name_text) {
     Ok(names) => names,
     Err(why) => {
       return failed(m, why);
     },
   };
   for name in to {
-    if (!from.contains(name) && entry_named(m, name).is_some()) {
+    if !from.contains(name) && entry_named(m, name).is_some() {
       return failed(m, "The name " + name + " is in use already.");
     }
   }
   // A new name that a later item of the selection has now would fail.
   for i in 0..to.len() {
-    if (to[i] != from[i] && from.contains(to[i])) {
+    if to[i] != from[i] && from.contains(to[i]) {
       return failed(m, "The name " + to[i] + " is in use already.");
     }
   }
@@ -1252,10 +1252,10 @@ function rename_picked(m: Model): Model {
 
 // Removes `items` of the folder that shows, on the second tap.
 function remove_items(m: Model, items: smb.Entry[], key: string): Model {
-  if (items.len() == 0) {
+  if items.len() == 0 {
     return m;
   }
-  if (m.confirm != key) {
+  if m.confirm != key {
     return Model { ...m, confirm: key };
   }
   let revision = m.task_revision + 1i64;
@@ -1263,7 +1263,7 @@ function remove_items(m: Model, items: smb.Entry[], key: string): Model {
   let trash = trash_of(m);
   // A delete on the phone moves the items to the trash. A delete in the
   // trash, or on a server, removes them.
-  if (trash.len() > 0 && !inside(m.path, trash)) {
+  if trash.len() > 0 && !inside(m.path, trash) {
     let now = clock.unix_millis();
     let gone = items.map((e: smb.Entry): smb.Entry => smb.Entry { ...e, name: store.trash_name(now, m.path, e.name) });
     return Model { ...next, undo_next: Some(Untrash(trash, gone)), job: Some(Trash(revision, store.parent(trash), m.path, items, now)) };
@@ -1283,7 +1283,7 @@ function trash_of(m: Model): string {
     return "";
   };
   for root in m.roots {
-    if (inside(m.path, root.path)) {
+    if inside(m.path, root.path) {
       return store.join(root.path, store.TRASH);
     }
   }
@@ -1294,7 +1294,7 @@ function trash_of(m: Model): string {
 // names of `store.trash_name`.
 // The folder of the vault, or "" when the phone reports no storage.
 function vault_of(m: Model): string {
-  return if (m.roots.len() > 0) { store.join(m.roots[0].path, safe.FOLDER) } else { "" };
+  return if m.roots.len() > 0 { store.join(m.roots[0].path, safe.FOLDER) } else { "" };
 }
 
 function at_vault(m: Model): bool {
@@ -1304,7 +1304,7 @@ function at_vault(m: Model): bool {
 // True when the items of the folder that shows can go to the vault: a
 // folder of the phone that is not the vault and not the trash.
 function vault_takes(m: Model): bool {
-  let local = match (m.place) {
+  let local = match m.place {
     store.Local => true,
     _ => false,
   };
@@ -1321,15 +1321,15 @@ function to_vault(m: Model, items: smb.Entry[], secret: string): Model {
 // The card that asks for the password of the vault, for the items that
 // wait. A new vault asks for its password two times.
 function vault_card(m: Model): ui.El[Msg][] {
-  if (m.vault_items.len() == 0) {
+  if m.vault_items.len() == 0 {
     return [];
   }
-  let count = if (m.vault_items.len() == 1) { m.vault_items[0].name + " goes" } else { m.vault_items.len().to_string() + " items go" };
+  let count = if m.vault_items.len() == 1 { m.vault_items[0].name + " goes" } else { m.vault_items.len().to_string() + " items go" };
   let rows: ui.El[Msg][] = [
     ui.text[Msg](count + " to the vault. The app removes what it moves from this folder.").wide(),
-    ui.field[Msg]("vault-secret", m.vault_text, if (m.vault.len() == 0) { "A password for the vault" } else { "The password of the vault" }).secret().on_edit((text: string): Msg => VaultText(text)).on_submit(VaultGo),
+    ui.field[Msg]("vault-secret", m.vault_text, if m.vault.len() == 0 { "A password for the vault" } else { "The password of the vault" }).secret().on_edit((text: string): Msg => VaultText(text)).on_submit(VaultGo),
   ];
-  if (m.vault.len() == 0) {
+  if m.vault.len() == 0 {
     rows = rows.append(ui.field[Msg]("vault-again", m.vault_again, "The password again").secret().on_edit((text: string): Msg => VaultAgain(text)).on_submit(VaultGo));
     rows = rows.append(ui.text[Msg]("The app does not keep the password. Without it, the items of the vault do not open.").colored(ui.MUTED).wide());
   }
@@ -1343,7 +1343,7 @@ function at_trash(m: Model): bool {
 // The name that the screen shows for an entry: an item of the trash shows
 // the name that it had.
 function shown_name(m: Model, e: smb.Entry): string {
-  if (at_trash(m)) {
+  if at_trash(m) {
     if let Some((dir, name)) = store.trashed(e.name) {
       return name;
     }
@@ -1352,18 +1352,18 @@ function shown_name(m: Model, e: smb.Entry): string {
 }
 
 function select_update(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     Tap(name) => {
-      if (m.selecting) {
-        let picked = if (m.picked.contains(name)) { m.picked.filter((p: string): bool => p != name) } else { m.picked.append(name) };
+      if m.selecting {
+        let picked = if m.picked.contains(name) { m.picked.filter((p: string): bool => p != name) } else { m.picked.append(name) };
         return Model { ...m, picked: picked, confirm: "" };
       }
       if let Some(e) = entry_named(m, name) {
-        if (e.dir) {
+        if e.dir {
           return open(m, m.place, m.label, m.top, store.join(m.path, name));
         }
         let path = store.join(m.path, name);
-        let job = if (apkinfo.is_apk(name)) { Some(ReadApk(m.place, path)) } else if (bundle.is_bundle(name)) { Some(ReadBundle(m.place, path)) } else { None };
+        let job = if apkinfo.is_apk(name) { Some(ReadApk(m.place, path)) } else if bundle.is_bundle(name) { Some(ReadBundle(m.place, path)) } else { None };
         return Model { ...m, page: Item(name), confirm: "", apk: None, ask_package: "", have: None, apk_fault: "", pack: None, sum: "", summing: false, expect: "", job: job };
       }
       return m;
@@ -1379,14 +1379,14 @@ function select_update(own m: Model, msg: Msg): Model {
     },
     NewTab => {
       let all = tabs_now(m);
-      if (all.len() >= MOST_TABS) {
+      if all.len() >= MOST_TABS {
         return failed(m, "The app has at most " + MOST_TABS.to_string() + " tabs.");
       }
       return Model { ...m, tabs: all.append(tab_here(m)), tab: all.len(), note: "", fault: "" };
     },
     ShowTab(at) => {
       let all = tabs_now(m);
-      if (at < 0 || at >= all.len() || at == m.tab) {
+      if at < 0 || at >= all.len() || at == m.tab {
         return m;
       }
       let to = all[at];
@@ -1394,13 +1394,13 @@ function select_update(own m: Model, msg: Msg): Model {
     },
     CloseTab => {
       let all = tabs_now(m);
-      if (all.len() < 2) {
+      if all.len() < 2 {
         return m;
       }
       let rest = all.take(m.tab).concat(all.drop(m.tab + 1));
       let at = m.tab.min(rest.len() - 1);
       let to = rest[at];
-      return open(Model { ...m, tabs: if (rest.len() > 1) { rest } else { [] }, tab: if (rest.len() > 1) { at } else { 0 } }, to.place, to.label, to.top, to.path);
+      return open(Model { ...m, tabs: if rest.len() > 1 { rest } else { [] }, tab: if rest.len() > 1 { at } else { 0 } }, to.place, to.label, to.top, to.path);
     },
     OpenApps => {
       return Model { ...m, page: Apps, apps_wanted: true, app_needle: "", note: "", fault: "" };
@@ -1421,7 +1421,7 @@ function select_update(own m: Model, msg: Msg): Model {
       let Some(app) = app_shown(m) else {
         return m;
       };
-      if (m.roots.len() == 0 || m.loading) {
+      if m.roots.len() == 0 || m.loading {
         return m;
       }
       let dir = store.join(m.roots[0].path, "Download");
@@ -1429,7 +1429,7 @@ function select_update(own m: Model, msg: Msg): Model {
       return Model { ...m, loading: true, note: "", fault: "", job: Some(KeepApp(app, store.join(dir, store.free_name(taken, apps.file_name(app))))) };
     },
     AppSaved(result) => {
-      match (result) {
+      match result {
         Ok(to) => {
           return told(Model { ...m, loading: false }, "The APK is in Download: " + store.base(to));
         },
@@ -1448,18 +1448,18 @@ function select_update(own m: Model, msg: Msg): Model {
       let Some(again) = m.ask else {
         return m;
       };
-      if (m.secret.len() == 0) {
+      if m.secret.len() == 0 {
         return m;
       }
       return routed(Model { ...m, ask: None }, again);
     },
     Zip(locked) => {
       let items = picked_entries(m);
-      if (items.len() == 0) {
+      if items.len() == 0 {
         return m;
       }
-      let secret = if (locked) { m.secret } else { "" };
-      let named = if (items.len() == 1) { items[0].name } else if (store.base(m.path).len() > 0) { store.base(m.path) } else { "Archive" };
+      let secret = if locked { m.secret } else { "" };
+      let named = if items.len() == 1 { items[0].name } else if store.base(m.path).len() > 0 { store.base(m.path) } else { "Archive" };
       let to = store.free_name(m.entries.map((e: smb.Entry): string => e.name), named + ".zip");
       let revision = m.task_revision + 1i64;
       return Model { ...m, selecting: false, picked: [], note: "", fault: "", task_revision: revision, loading: true, secret: "", job: Some(Pack(revision, m.place, m.path, items, store.join(m.path, to), secret)) };
@@ -1477,16 +1477,16 @@ function select_update(own m: Model, msg: Msg): Model {
       return Model { ...m, backup_text: text };
     },
     MakeBackup => {
-      if (m.backup_text.len() < BACKUP_FEWEST) {
+      if m.backup_text.len() < BACKUP_FEWEST {
         return failed(m, "Give a password of " + BACKUP_FEWEST.to_string() + " characters or more for the backup.");
       }
-      if (m.roots.len() == 0) {
+      if m.roots.len() == 0 {
         return failed(m, "The phone shows no storage for the backup.");
       }
       return Model { ...m, backup_to: store.join(store.join(m.roots[0].path, "Download"), BACKUP_NAME), note: "", fault: "" };
     },
     RestoreBackup(name) => {
-      if (m.backup_text.len() == 0) {
+      if m.backup_text.len() == 0 {
         return failed(m, "Give the password of the backup.");
       }
       return Model { ...m, backup_from: store.join(m.path, name), note: "", fault: "" };
@@ -1494,27 +1494,27 @@ function select_update(own m: Model, msg: Msg): Model {
     ToggleGrid => {
       let next = Model { ...m, grid: !m.grid, unkept: true };
       // A server folder gets its small pictures when the grid opens.
-      return if (next.grid && m.thumb_wait.len() == 0) { thumbs_started(next) } else { next };
+      return if next.grid && m.thumb_wait.len() == 0 { thumbs_started(next) } else { next };
     },
     ThumbRead(path, name, result) => {
-      if (path != m.path) {
+      if path != m.path {
         return m;
       }
       if let Ok(part) = result {
-        if (part.size == part.data.len() as i64 && part.data.len() > 0) {
+        if part.size == part.data.len() as i64 && part.data.len() > 0 {
           return next_thumb(Model { ...m, thumb_raw: part.data, thumb_name: name });
         }
       }
       return next_thumb(m);
     },
     StreamEnded(text) => {
-      if (text.len() > 0) {
+      if text.len() > 0 {
         return failed(Model { ...m, stream_port: 0, stream_token: "", link: "", link_name: "" }, text);
       }
       return m;
     },
     OpenTrash => {
-      if (m.roots.len() == 0) {
+      if m.roots.len() == 0 {
         return m;
       }
       let trash = store.join(m.roots[0].path, store.TRASH);
@@ -1522,7 +1522,7 @@ function select_update(own m: Model, msg: Msg): Model {
     },
     RestorePicked => {
       let items = picked_entries(m);
-      if (items.len() == 0 || !at_trash(m)) {
+      if items.len() == 0 || !at_trash(m) {
         return m;
       }
       let revision = m.task_revision + 1i64;
@@ -1534,7 +1534,7 @@ function select_update(own m: Model, msg: Msg): Model {
       };
       let revision = m.task_revision + 1i64;
       let next = Model { ...m, undo: None, task_revision: revision, loading: true, note: "", fault: "" };
-      return match (back) {
+      return match back {
         Untrash(trash, items) => Model { ...next, job: Some(Restore(revision, trash, items)) },
         Unname(place, dir, from, to) => Model { ...next, job: Some(RenameMany(revision, place, dir, from, to)) },
         Unmove(place, from, items, to) => Model { ...next, job: Some(Move(revision, place, from, items, to)) },
@@ -1545,7 +1545,7 @@ function select_update(own m: Model, msg: Msg): Model {
     },
     Copy(cut) => {
       let items = picked_entries(m);
-      if (items.len() == 0) {
+      if items.len() == 0 {
         return m;
       }
       return told(Model { ...m, clip: Some(Clip { place: m.place, dir: m.path, items: items, cut: cut }), selecting: false, picked: [] }, "");
@@ -1580,7 +1580,7 @@ pub function host_port(text: string, usual: i32): (string, i32) {
   let Ok(port) = tail.parse[i32]() else {
     return (text, usual);
   };
-  if (host.len() == 0 || tail.contains(":") || port < 1 || port > 65535) {
+  if host.len() == 0 || tail.contains(":") || port < 1 || port > 65535 {
     return (text, usual);
   }
   return (host.to_owned(), port);
@@ -1589,7 +1589,7 @@ pub function host_port(text: string, usual: i32): (string, i32) {
 // The text of an address field: the host, and the port when it is not the
 // port `usual`.
 pub function host_text(host: string, port: i32, usual: i32): string {
-  return if (port == usual || port <= 0) { host } else { host + ":" + port.to_string() };
+  return if port == usual || port <= 0 { host } else { host + ":" + port.to_string() };
 }
 
 // The server of an address field. "nas.local:4450" gives the host and the
@@ -1601,7 +1601,7 @@ pub function addressed(s: smb.Server): smb.Server {
   let Ok(port) = tail.parse[i32]() else {
     return s;
   };
-  if (host.len() == 0 || tail.contains(":") || port < 1 || port > 65535) {
+  if host.len() == 0 || tail.contains(":") || port < 1 || port > 65535 {
     return s;
   }
   return smb.Server { ...s, host: host.to_owned(), port: port };
@@ -1610,7 +1610,7 @@ pub function addressed(s: smb.Server): smb.Server {
 // The text of the address field for `s`: the host, and the port when it
 // is not the port of SMB.
 pub function address_text(s: smb.Server): string {
-  return if (s.port == SMB_PORT) { s.host } else { s.host + ":" + s.port.to_string() };
+  return if s.port == SMB_PORT { s.host } else { s.host + ":" + s.port.to_string() };
 }
 
 // The draft `d` with the field `field` of the form set to `text`: 0 the
@@ -1618,12 +1618,12 @@ pub function address_text(s: smb.Server): string {
 // domain. A WebDAV server has no share and no domain. For an SSH server
 // and an FTP server, the field 2 is the folder.
 function drafted(d: Saved, field: i32, text: string): Saved {
-  if (field == 0) {
+  if field == 0 {
     return Saved { ...d, name: text };
   }
-  match (d.link) {
+  match d.link {
     store.Smb(s) => {
-      let next = match (field) {
+      let next = match field {
         1 => smb.Server { ...s, host: text.trim() },
         2 => smb.Server { ...s, share: text.trim() },
         3 => smb.Server { ...s, user: text.trim() },
@@ -1633,7 +1633,7 @@ function drafted(d: Saved, field: i32, text: string): Saved {
       return Saved { ...d, link: store.Smb(next) };
     },
     store.Dav(s) => {
-      let next = match (field) {
+      let next = match field {
         1 => dav.Server { ...s, url: text.trim(), pin: "" },
         3 => dav.Server { ...s, user: text.trim() },
         4 => dav.Server { ...s, password: text },
@@ -1642,7 +1642,7 @@ function drafted(d: Saved, field: i32, text: string): Saved {
       return Saved { ...d, link: store.Dav(next) };
     },
     store.Sftp(s) => {
-      let next = match (field) {
+      let next = match field {
         1 => ssh.Server { ...s, host: text.trim(), pin: "" },
         2 => ssh.Server { ...s, root: text.trim() },
         3 => ssh.Server { ...s, user: text.trim() },
@@ -1652,7 +1652,7 @@ function drafted(d: Saved, field: i32, text: string): Saved {
       return Saved { ...d, link: store.Sftp(next) };
     },
     store.Ftp(s) => {
-      let next = match (field) {
+      let next = match field {
         1 => ftp.Server { ...s, host: text.trim(), pin: "" },
         2 => ftp.Server { ...s, root: text.trim() },
         3 => ftp.Server { ...s, user: text.trim() },
@@ -1665,7 +1665,7 @@ function drafted(d: Saved, field: i32, text: string): Saved {
     store.Nfs(s) => {
       // The field 2 is the export, and the field 3 the user number.
       let number = text.trim().parse[i32]().unwrap_or(s.uid);
-      let next = match (field) {
+      let next = match field {
         1 => nfs.Server { ...s, host: text.trim() },
         2 => nfs.Server { ...s, export: text.trim() },
         3 => nfs.Server { ...s, uid: number, gid: number },
@@ -1676,7 +1676,7 @@ function drafted(d: Saved, field: i32, text: string): Saved {
     store.S3(s) => {
       // The field 2 is the bucket, 3 the access key, 4 the secret, and 5
       // the region.
-      let next = match (field) {
+      let next = match field {
         1 => s3.Server { ...s, url: text.trim() },
         2 => s3.Server { ...s, bucket: text.trim() },
         3 => s3.Server { ...s, key: text.trim() },
@@ -1697,25 +1697,25 @@ function listed(revision: i64, place: store.Place, path: string): Msg {
   let result = store.list(place, path);
   if let Err(text) = result {
     if let store.Remote(store.Dav(server)) = place {
-      if (text == dav.UNTRUSTED) {
+      if text == dav.UNTRUSTED {
         let seen = dav.fingerprint(server);
-        if (seen.len() > 0) {
+        if seen.len() > 0 {
           return Untrusted(revision, seen);
         }
       }
     }
     if let store.Remote(store.Ftp(server)) = place {
-      if (text == ftp.UNTRUSTED) {
+      if text == ftp.UNTRUSTED {
         let seen = ftp.fingerprint(server);
-        if (seen.len() > 0) {
+        if seen.len() > 0 {
           return Untrusted(revision, seen);
         }
       }
     }
     if let store.Remote(store.Sftp(server)) = place {
-      if (text == ssh.UNTRUSTED) {
+      if text == ssh.UNTRUSTED {
         let seen = ssh.fingerprint(server);
-        if (seen.len() > 0) {
+        if seen.len() > 0 {
           return Untrusted(revision, seen);
         }
       }
@@ -1728,20 +1728,20 @@ function listed(revision: i64, place: store.Place, path: string): Msg {
 // with the fingerprint `m.untrusted`: the saved server of the folder keeps
 // it as its pin, and the folder loads again.
 function trusted(m: Model): Model {
-  if (m.untrusted.len() == 0) {
+  if m.untrusted.len() == 0 {
     return m;
   }
   let store.Remote(link) = m.place else {
     return m;
   };
-  let pinned = match (link) {
+  let pinned = match link {
     store.Dav(server) => store.Dav(dav.Server { ...server, pin: m.untrusted }),
     store.Sftp(server) => store.Sftp(ssh.Server { ...server, pin: m.untrusted }),
     store.Ftp(server) => store.Ftp(ftp.Server { ...server, pin: m.untrusted }),
     store.S3(server) => store.S3(server),
     _ => link,
   };
-  let servers = m.servers.map((s: Saved): Saved => if (store.same_place(store.Remote(s.link), m.place)) { Saved { ...s, link: pinned } } else { s });
+  let servers = m.servers.map((s: Saved): Saved => if store.same_place(store.Remote(s.link), m.place) { Saved { ...s, link: pinned } } else { s });
   return reload(Model { ...m, servers: servers, place: store.Remote(pinned), untrusted: "", unsaved: true, note: "", fault: "" });
 }
 
@@ -1759,7 +1759,7 @@ pub const KIND_S3: i32 = 4;
 pub const KIND_NFS: i32 = 5;
 
 pub function kind_now(link: store.Link): i32 {
-  return match (link) {
+  return match link {
     store.Smb(_) => KIND_SMB,
     store.Dav(_) => KIND_DAV,
     store.Sftp(_) => KIND_SFTP,
@@ -1772,7 +1772,7 @@ pub function kind_now(link: store.Link): i32 {
 // The draft `d` as a server of the kind `kind`. The user and the password
 // stay.
 pub function kind_of(d: Saved, kind: i32): Saved {
-  let (user, password) = match (d.link) {
+  let (user, password) = match d.link {
     store.Smb(s) => (s.user, s.password),
     store.Dav(s) => (s.user, s.password),
     store.Sftp(s) => (s.user, s.password),
@@ -1780,19 +1780,19 @@ pub function kind_of(d: Saved, kind: i32): Saved {
     store.S3(s) => (s.key, s.secret),
     store.Nfs(_) => ("", ""),
   };
-  if (kind == KIND_DAV) {
+  if kind == KIND_DAV {
     return Saved { ...d, link: store.Dav(dav.Server { url: "", user: user, password: password, pin: "" }) };
   }
-  if (kind == KIND_SFTP) {
+  if kind == KIND_SFTP {
     return Saved { ...d, link: store.Sftp(ssh.Server { host: "", port: SSH_PORT, user: user, password: password, root: "", pin: "", key: "" }) };
   }
-  if (kind == KIND_S3) {
+  if kind == KIND_S3 {
     return Saved { ...d, link: store.S3(s3.Server { url: "", region: "", bucket: "", key: user, secret: password }) };
   }
-  if (kind == KIND_NFS) {
+  if kind == KIND_NFS {
     return Saved { ...d, link: store.Nfs(nfs.Server { host: "", port: NFS_PORT, export: "", uid: NFS_USER, gid: NFS_USER }) };
   }
-  if (kind == KIND_FTP) {
+  if kind == KIND_FTP {
     return Saved { ...d, link: store.Ftp(ftp.Server { host: "", port: FTP_PORT, user: user, password: password, root: "", secure: true, pin: "" }) };
   }
   return Saved { ...d, link: store.Smb(smb.Server { host: "", port: SMB_PORT, share: "", user: user, password: password, domain: "" }) };
@@ -1806,55 +1806,55 @@ pub function dav_name(address: string): string {
   let host = host_port.split_once(":").map((parts: (string, string)): string => parts.0).unwrap_or(host_port);
   let path = dav.path_part(address);
   let last = path.rsplit_once("/").map((parts: (string, string)): string => parts.1).unwrap_or("");
-  return if (last.len() > 0) { last + " on " + host } else { host };
+  return if last.len() > 0 { last + " on " + host } else { host };
 }
 
 // The saved server of the draft `d`, or the note that says what it lacks.
 pub function checked(d: Saved): Result[Saved, string] {
   let name = d.name.trim();
-  match (d.link) {
+  match d.link {
     store.Smb(raw) => {
       let s = addressed(smb.Server { ...raw, share: smb.tidy(raw.share) });
-      if (s.host.len() == 0) {
+      if s.host.len() == 0 {
         return Err("Give the address.");
       }
-      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(s.share, s.host) }, link: store.Smb(s) });
+      return Ok(Saved { name: if name.len() > 0 { name.to_owned() } else { folder_name(s.share, s.host) }, link: store.Smb(s) });
     },
     store.Dav(s) => {
-      if (!s.url.starts_with("https://") && !s.url.starts_with("http://")) {
+      if !s.url.starts_with("https://") && !s.url.starts_with("http://") {
         return Err("Give the address of the WebDAV folder, with https://.");
       }
-      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { dav_name(s.url) }, link: store.Dav(s) });
+      return Ok(Saved { name: if name.len() > 0 { name.to_owned() } else { dav_name(s.url) }, link: store.Dav(s) });
     },
     store.Sftp(raw) => {
       let (host, port) = host_port(raw.host, SSH_PORT);
-      if (host.len() == 0 || raw.user.len() == 0) {
+      if host.len() == 0 || raw.user.len() == 0 {
         return Err("Give the address and the user.");
       }
-      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Sftp(ssh.Server { ...raw, host: host, port: port }) });
+      return Ok(Saved { name: if name.len() > 0 { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Sftp(ssh.Server { ...raw, host: host, port: port }) });
     },
     store.Ftp(raw) => {
       let (host, port) = host_port(raw.host, FTP_PORT);
-      if (host.len() == 0) {
+      if host.len() == 0 {
         return Err("Give the address.");
       }
-      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Ftp(ftp.Server { ...raw, host: host, port: port }) });
+      return Ok(Saved { name: if name.len() > 0 { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Ftp(ftp.Server { ...raw, host: host, port: port }) });
     },
     store.Nfs(raw) => {
       let (host, port) = host_port(raw.host, NFS_PORT);
-      if (host.len() == 0 || raw.export.len() == 0) {
+      if host.len() == 0 || raw.export.len() == 0 {
         return Err("Give the address and the folder that the server exports.");
       }
-      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.export, host) }, link: store.Nfs(nfs.Server { ...raw, host: host, port: port }) });
+      return Ok(Saved { name: if name.len() > 0 { name.to_owned() } else { folder_name(raw.export, host) }, link: store.Nfs(nfs.Server { ...raw, host: host, port: port }) });
     },
     store.S3(s) => {
-      if (!s.url.starts_with("https://") && !s.url.starts_with("http://")) {
+      if !s.url.starts_with("https://") && !s.url.starts_with("http://") {
         return Err("Give the address of the service, with https://.");
       }
-      if (s.bucket.len() == 0 || s.key.len() == 0 || s.secret.len() == 0) {
+      if s.bucket.len() == 0 || s.key.len() == 0 || s.secret.len() == 0 {
         return Err("Give the bucket, the access key and the secret.");
       }
-      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { s.bucket }, link: store.S3(s) });
+      return Ok(Saved { name: if name.len() > 0 { name.to_owned() } else { s.bucket }, link: store.S3(s) });
     }
   }
 }
@@ -1863,21 +1863,21 @@ pub function checked(d: Saved): Result[Saved, string] {
 function folder_name(root: string, host: string): string {
   let cut = root.trim_end_matches("/");
   let last = cut.rsplit_once("/").map((parts: (string, string)): string => parts.1).unwrap_or(cut);
-  return if (last.len() > 0) { last + " on " + host } else { host };
+  return if last.len() > 0 { last + " on " + host } else { host };
 }
 
 function server_update(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     OpenServer(i) => {
-      if (i < 0 || i >= m.servers.len()) {
+      if i < 0 || i >= m.servers.len() {
         return m;
       }
       let s = m.servers[i];
       return open(m, store.Remote(s.link), s.name, "", "");
     },
     EditServer(i) => {
-      let draft = if (i >= 0 && i < m.servers.len()) { m.servers[i] } else { no_server() };
-      draft = match (draft.link) {
+      let draft = if i >= 0 && i < m.servers.len() { m.servers[i] } else { no_server() };
+      draft = match draft.link {
         store.Smb(x) => Saved { ...draft, link: store.Smb(smb.Server { ...x, host: address_text(x), port: SMB_PORT }) },
         store.Sftp(x) => Saved { ...draft, link: store.Sftp(ssh.Server { ...x, host: host_text(x.host, x.port, SSH_PORT), port: SSH_PORT }) },
         store.Ftp(x) => Saved { ...draft, link: store.Ftp(ftp.Server { ...x, host: host_text(x.host, x.port, FTP_PORT), port: FTP_PORT }) },
@@ -1891,7 +1891,7 @@ function server_update(own m: Model, msg: Msg): Model {
       return Model { ...m, draft: next };
     },
     Untrusted(revision, seen) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
       let why = if let store.Remote(store.Sftp(_)) = m.place { ssh.UNTRUSTED } else { dav.UNTRUSTED };
@@ -1907,7 +1907,7 @@ function server_update(own m: Model, msg: Msg): Model {
       let store.Sftp(s) = m.draft.link else {
         return m;
       };
-      let made = match (msg) {
+      let made = match msg {
         MakeKey => ssh.new_key(),
         _ => "",
       };
@@ -1920,7 +1920,7 @@ function server_update(own m: Model, msg: Msg): Model {
       // The public key is not a secret, so it goes to a file that
       // another app can read.
       let to = store.join(m.cache, "fern-files-key.pub");
-      if (s.key.len() == 0 || write_file(to, ssh.public_line(s.key) + "\n").is_err()) {
+      if s.key.len() == 0 || write_file(to, ssh.public_line(s.key) + "\n").is_err() {
         return failed(m, "The app could not write the public key.");
       }
       return Model { ...m, launch: to, launch_as: Send, note: "", fault: "" };
@@ -1929,19 +1929,19 @@ function server_update(own m: Model, msg: Msg): Model {
       let store.Smb(s) = m.draft.link else {
         return m;
       };
-      if (s.host.len() == 0) {
+      if s.host.len() == 0 {
         return failed(m, "Give the address first.");
       }
       let revision = m.revision + 1i64;
       return Model { ...m, finding: true, shares: [], note: "", fault: "", revision: revision, job: Some(Shares(revision, addressed(s))) };
     },
     SharesFound(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(names) => {
-          return told(Model { ...m, finding: false, shares: names }, if (names.len() == 0) { "The server shows no shares." } else { "" });
+          return told(Model { ...m, finding: false, shares: names }, if names.len() == 0 { "The server shows no shares." } else { "" });
         },
         Err(e) => {
           return failed(Model { ...m, finding: false }, e);
@@ -1956,12 +1956,12 @@ function server_update(own m: Model, msg: Msg): Model {
       return Model { ...m, scanning: true, hosts: [], note: "", fault: "", revision: revision, job: Some(Scan(revision, scan_port(m.draft))) };
     },
     ServersFound(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(hosts) => {
-          return told(Model { ...m, scanning: false, hosts: hosts }, if (hosts.len() == 0) { "No server answers on this network." } else { "" });
+          return told(Model { ...m, scanning: false, hosts: hosts }, if hosts.len() == 0 { "No server answers on this network." } else { "" });
         },
         Err(e) => {
           return failed(Model { ...m, scanning: false }, e);
@@ -1975,28 +1975,28 @@ function server_update(own m: Model, msg: Msg): Model {
       let Server(i) = m.page else {
         return m;
       };
-      let named = match (checked(m.draft)) {
+      let named = match checked(m.draft) {
         Ok(saved) => saved,
         Err(text) => {
           return failed(m, text);
         },
       };
-      let servers = if (i >= 0 && i < m.servers.len()) { m.servers.with(i, named) } else { m.servers.append(named) };
+      let servers = if i >= 0 && i < m.servers.len() { m.servers.with(i, named) } else { m.servers.append(named) };
       return Model { ...m, servers: servers, page: Home, unsaved: true, note: "", fault: "" };
     },
     DeleteServer => {
       let Server(i) = m.page else {
         return m;
       };
-      if (i < 0 || i >= m.servers.len()) {
+      if i < 0 || i >= m.servers.len() {
         return Model { ...m, page: Home };
       }
-      if (m.confirm != "server") {
+      if m.confirm != "server" {
         return Model { ...m, confirm: "server" };
       }
       let servers: Saved[] = [];
       for k in 0..m.servers.len() {
-        if (k != i) {
+        if k != i {
           servers = servers.append(m.servers[k]);
         }
       }
@@ -2009,15 +2009,15 @@ function server_update(own m: Model, msg: Msg): Model {
 }
 
 function result_update(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     Listed(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(entries) => {
           let listed = thumbs_started(Model { ...m, entries: entries, loading: false, show: "" });
-          if (m.show.len() > 0) {
+          if m.show.len() > 0 {
             return update(listed, Tap(m.show));
           }
           return listed;
@@ -2028,10 +2028,10 @@ function result_update(own m: Model, msg: Msg): Model {
       }
     },
     Finished(revision, done, result) => {
-      if (revision != m.task_revision) {
+      if revision != m.task_revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(_) => {
           return reload(told(Model { ...m, secret: "", retry: None, undo: m.undo_next, undo_next: None, undo_note: done }, done));
         },
@@ -2041,12 +2041,12 @@ function result_update(own m: Model, msg: Msg): Model {
       }
     },
     PictureRead(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(part) => {
-          if (part.size > part.data.len() as i64) {
+          if part.size > part.data.len() as i64 {
             return failed(Model { ...m, loading: false }, "The image is too large to show.");
           }
           return Model { ...m, raw: part.data };
@@ -2057,10 +2057,10 @@ function result_update(own m: Model, msg: Msg): Model {
       }
     },
     DocRead(revision, part, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(got) => {
           return Model { ...m, loading: false, preview: got.text, doc_part: part, doc_parts: got.parts.max(1) };
         },
@@ -2070,10 +2070,10 @@ function result_update(own m: Model, msg: Msg): Model {
       }
     },
     ComicRead(revision, at, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(got) => {
           return Model { ...m, raw: got.0, comic_at: at, comic: got.1 };
         },
@@ -2083,12 +2083,12 @@ function result_update(own m: Model, msg: Msg): Model {
       }
     },
     TextRead(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(part) => {
-          let more = if (part.size > part.data.len() as i64) { "\n\n… the first " + store.size_text(part.data.len() as i64) + " of " + store.size_text(part.size) } else { "" };
+          let more = if part.size > part.data.len() as i64 { "\n\n… the first " + store.size_text(part.data.len() as i64) + " of " + store.size_text(part.size) } else { "" };
           let whole = more.len() == 0 && utf8.from_bytes(part.data).is_ok();
           return Model { ...m, loading: false, whole: whole, bytes: part.data.take(peek.MOST_BYTES), preview: utf8.from_bytes_lossy(part.data) + more };
         },
@@ -2119,9 +2119,9 @@ const THUMB_WIDE: i32 = 192;
 
 // The image files of the folder that wait for a small picture.
 pub function thumb_names(m: Model): string[] {
-  let (most, bytes) = match (m.place) {
+  let (most, bytes) = match m.place {
     store.Local => (MOST_THUMBS, THUMB_BYTES),
-    store.Remote(_) => if (m.grid) { (MOST_REMOTE_THUMBS, REMOTE_THUMB_BYTES) } else { (0, 0) },
+    store.Remote(_) => if m.grid { (MOST_REMOTE_THUMBS, REMOTE_THUMB_BYTES) } else { (0, 0) },
     store.Web => (0, 0),
   };
   let have = m.thumbs.map((t: Thumb): string => t.name);
@@ -2135,7 +2135,7 @@ function thumbs_started(m: Model): Model {
 
 // Reads the first image file that waits for a small picture.
 function next_thumb(m: Model): Model {
-  if (m.thumb_wait.len() == 0) {
+  if m.thumb_wait.len() == 0 {
     return m;
   }
   let name = m.thumb_wait[0];
@@ -2143,10 +2143,10 @@ function next_thumb(m: Model): Model {
 }
 
 function up(m: Model): Model {
-  if (m.found) {
+  if m.found {
     return reload(Model { ...m, query: "" });
   }
-  if (m.path == m.top || m.path.len() <= m.top.len()) {
+  if m.path == m.top || m.path.len() <= m.top.len() {
     return Model { ...m, page: Home, note: "", fault: "", selecting: false, picked: [], naming: None, need_roots: true };
   }
   return open(m, m.place, m.label, m.top, store.parent(m.path));
@@ -2161,7 +2161,7 @@ function server_name(m: Model): string {
 }
 
 function mark_here(m: Model): Mark {
-  let label = if (store.base(m.path).len() > 0 && m.path != m.top) { store.base(m.path) } else { m.label };
+  let label = if store.base(m.path).len() > 0 && m.path != m.top { store.base(m.path) } else { m.label };
   return Mark { label: label, path: m.path, server: server_name(m) };
 }
 
@@ -2171,7 +2171,7 @@ function tab_here(m: Model): Tab {
 
 // The tabs, with the folder that shows in the place of its tab.
 function tabs_now(m: Model): Tab[] {
-  if (m.tabs.len() == 0) {
+  if m.tabs.len() == 0 {
     return [tab_here(m)];
   }
   return m.tabs.take(m.tab).append(tab_here(m)).concat(m.tabs.drop(m.tab + 1));
@@ -2179,19 +2179,19 @@ function tabs_now(m: Model): Tab[] {
 
 // The name of a tab: its folder, or the storage at the top.
 function tab_name(t: Tab): string {
-  return if (t.path == t.top || store.base(t.path).len() == 0) { t.label } else { store.base(t.path) };
+  return if t.path == t.top || store.base(t.path).len() == 0 { t.label } else { store.base(t.path) };
 }
 
 // One button for each tab, and a button that closes the tab that shows.
 function tab_row(m: Model): ui.El[Msg][] {
-  if (m.tabs.len() < 2) {
+  if m.tabs.len() < 2 {
     return [];
   }
   let all = tabs_now(m);
   let buttons: ui.El[Msg][] = [];
   for at in 0..all.len() {
     let say = "Tab " + (at + 1).to_string() + ": " + tab_name(all[at]);
-    buttons = buttons.append(if (at == m.tab) { ui.outlined_button(tab_name(all[at]), ShowTab(at)).described(say + ", open") } else { ui.text_button(tab_name(all[at]), ShowTab(at)).described(say) });
+    buttons = buttons.append(if at == m.tab { ui.outlined_button(tab_name(all[at]), ShowTab(at)).described(say + ", open") } else { ui.text_button(tab_name(all[at]), ShowTab(at)).described(say) });
   }
   return [actions_row(buttons.append(ui.text_button("Close", CloseTab).described("Close this tab")))];
 }
@@ -2211,15 +2211,15 @@ function remembered(m: Model, name: string): Model {
 
 // Opens the folder of a pin, or the folder that holds a recent file.
 function open_mark(m: Model, mark: Mark): Model {
-  let dir = if (m.pins.any((p: Mark): bool => p.path == mark.path && p.server == mark.server)) { mark.path } else { store.parent(mark.path) };
-  if (mark.server.len() > 0) {
+  let dir = if m.pins.any((p: Mark): bool => p.path == mark.path && p.server == mark.server) { mark.path } else { store.parent(mark.path) };
+  if mark.server.len() > 0 {
     let Some(saved) = m.servers.find((s: Saved): bool => s.name == mark.server) else {
       return failed(m, "The server of this item is not saved.");
     };
     return open(m, store.Remote(saved.link), saved.name, "", dir);
   }
   for root in m.roots {
-    if (dir.starts_with(root.path)) {
+    if dir.starts_with(root.path) {
       return open(m, store.Local, root.label, root.path, dir);
     }
   }
@@ -2241,11 +2241,11 @@ function copied_in(fd: i32, to: string): Result[string, string] {
   let made = create_dir_all(store.parent(to));
   store.write(store.Local, to, 0i64, [])?;
   let at = 0i64;
-  while (true) {
+  while true {
     let Ok(part) = r.read_chunk_bytes(65536) else {
       return Err(UNREADABLE);
     };
-    if (part.len() == 0) {
+    if part.len() == 0 {
       return Ok(to);
     }
     store.write(store.Local, to, at, part)?;
@@ -2301,7 +2301,7 @@ function play_here(m: Model, name: string): Model {
   };
   let mark = film_mark(m, name, 0i64);
   let kept = m.films.filter((f: Mark): bool => f.path == mark.path && f.server == mark.server);
-  let resume = if (kept.len() > 0) { kept[0].label.parse[i64]().unwrap_or(0i64) } else { 0i64 };
+  let resume = if kept.len() > 0 { kept[0].label.parse[i64]().unwrap_or(0i64) } else { 0i64 };
   let clear = Model { ...m, page: Video(name), note: "", fault: "", film_do: FILM_OPEN, film_bare: false, film_seen: 0i64, film_resume: resume, cues: [], film_cue: "", film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64 };
   if let store.Local = m.place {
     return Model { ...clear, film_uri: store.join(m.path, name) };
@@ -2327,8 +2327,8 @@ function film_kept(m: Model): Model {
   let mark = film_mark(m, name, m.film_at);
   let rest = m.films.filter((f: Mark): bool => f.path != mark.path || f.server != mark.server);
   let middle = m.film_at > FILM_EDGE_MS && m.film_at < m.film_long - FILM_EDGE_MS;
-  let films = if (middle) { [mark].concat(rest).take(20) } else { rest };
-  if (films.len() == m.films.len() && !middle) {
+  let films = if middle { [mark].concat(rest).take(20) } else { rest };
+  if films.len() == m.films.len() && !middle {
     return m;
   }
   return Model { ...m, films: films, unkept: true };
@@ -2343,7 +2343,7 @@ function videos(m: Model): string[] {
 const FILM_HIDE_NS: i64 = 3000000000i64;
 
 function at_video(m: Model): bool {
-  return match (m.page) {
+  return match m.page {
     Video(_) => true,
     _ => false,
   };
@@ -2353,12 +2353,12 @@ function at_video(m: Model): bool {
 const FILM_POLL_NS: i64 = 500000000i64;
 
 function film_update(own m: Model, msg: Msg): Model {
-  if (!at_video(m)) {
+  if !at_video(m) {
     return m;
   }
-  match (msg) {
+  match msg {
     FilmChange(change) => {
-      if (change == FILM_READY) {
+      if change == FILM_READY {
         let ready = Model { ...m, film_ready: true, film_do: FILM_START, film_seen: 0i64 };
         let Video(name) = m.page else {
           return ready;
@@ -2368,7 +2368,7 @@ function film_update(own m: Model, msg: Msg): Model {
         };
         return Model { ...ready, job: Some(ReadSubs(name, m.place, store.join(m.path, file))) };
       }
-      if (change == FILM_ENDED) {
+      if change == FILM_ENDED {
         let done = film_kept(Model { ...m, film_at: m.film_long });
         return Model { ...done, film_playing: false, film_bare: false, film_do: FILM_FRAMED };
       }
@@ -2378,22 +2378,22 @@ function film_update(own m: Model, msg: Msg): Model {
       return failed(Model { ...m, film_ready: false, film_playing: false, film_do: FILM_CLOSE }, film_fault(what, extra));
     },
     FilmToggle => {
-      if (!m.film_ready) {
+      if !m.film_ready {
         return m;
       }
-      return Model { ...m, film_seen: 0i64, film_do: if (m.film_playing) { FILM_PAUSE } else { FILM_START } };
+      return Model { ...m, film_seen: 0i64, film_do: if m.film_playing { FILM_PAUSE } else { FILM_START } };
     },
     FilmBare(on) => {
-      return Model { ...m, film_bare: on, film_seen: 0i64, film_do: if (on) { FILM_BARE } else { FILM_FRAMED } };
+      return Model { ...m, film_bare: on, film_seen: 0i64, film_do: if on { FILM_BARE } else { FILM_FRAMED } };
     },
     FilmSkip(by) => {
-      if (!m.film_ready) {
+      if !m.film_ready {
         return m;
       }
       return Model { ...m, film_seen: 0i64, film_do: FILM_SEEK, film_ms: (m.film_at + by).max(0i64).min(m.film_long.max(0i64)) };
     },
     FilmSlide(part) => {
-      if (!m.film_ready || m.film_long <= 0i64) {
+      if !m.film_ready || m.film_long <= 0i64 {
         return m;
       }
       return Model { ...m, film_seen: 0i64, film_do: FILM_SEEK, film_ms: (part.max(0.0).min(1.0) * (m.film_long as f64)) as i64 };
@@ -2402,7 +2402,7 @@ function film_update(own m: Model, msg: Msg): Model {
       let Video(shown) = m.page else {
         return m;
       };
-      if (shown != name) {
+      if shown != name {
         return m;
       }
       return Model { ...m, cues: result.map((part: smb.Part): subs.Cue[] => subs.parse(utf8.from_bytes_lossy(part.data))).unwrap_or([]) };
@@ -2411,28 +2411,28 @@ function film_update(own m: Model, msg: Msg): Model {
       return Model { ...m, subs_on: !m.subs_on, film_seen: 0i64 };
     },
     FilmFrame(ns) => {
-      if (!m.film_ready || ns - m.film_polled < FILM_POLL_NS) {
+      if !m.film_ready || ns - m.film_polled < FILM_POLL_NS {
         // The player tells its position at each poll. Between two polls
         // the position goes on with the clock.
-        let now = if (m.film_playing) { m.film_at + (ns - m.film_polled).max(0i64) / 1000000i64 } else { m.film_at };
+        let now = if m.film_playing { m.film_at + (ns - m.film_polled).max(0i64) / 1000000i64 } else { m.film_at };
         let cue = subs.at(m.cues, now);
-        return if (cue == m.film_cue) { m } else { Model { ...m, film_cue: cue } };
+        return if cue == m.film_cue { m } else { Model { ...m, film_cue: cue } };
       }
       // The video goes to the place of the last time when it plays.
-      if (m.film_resume > 0i64 && m.film_playing) {
+      if m.film_resume > 0i64 && m.film_playing {
         return Model { ...m, film_polled: ns, film_resume: 0i64, film_do: FILM_SEEK, film_ms: m.film_resume };
       }
-      if (m.film_seen == 0i64) {
+      if m.film_seen == 0i64 {
         return Model { ...m, film_polled: ns, film_seen: ns, film_do: FILM_STATUS };
       }
-      if (m.film_playing && !m.film_bare && ns - m.film_seen >= FILM_HIDE_NS) {
+      if m.film_playing && !m.film_bare && ns - m.film_seen >= FILM_HIDE_NS {
         return Model { ...m, film_polled: ns, film_bare: true, film_do: FILM_BARE };
       }
       return Model { ...m, film_polled: ns, film_do: FILM_STATUS };
     },
     Left => {
       let kept = film_kept(m);
-      if (!m.film_playing) {
+      if !m.film_playing {
         return kept;
       }
       return Model { ...kept, film_do: FILM_PAUSE };
@@ -2453,15 +2453,15 @@ function open_file(m: Model, name: string, how: Launch): Model {
   if let store.Local = m.place {
     return Model { ...clear, launch: store.join(m.path, name) };
   }
-  let shows = match (how) {
+  let shows = match how {
     Show => true,
     _ => false,
   };
-  if (shows && open.plays(name)) {
+  if shows && open.plays(name) {
     let (served, address) = streamed(clear, e);
     return Model { ...served, play: address, play_name: name };
   }
-  if (m.task.is_some()) {
+  if m.task.is_some() {
     return failed(m, "Wait for the copy that runs.");
   }
   let to = store.join(m.cache, store.base(name));
@@ -2472,15 +2472,15 @@ function open_file(m: Model, name: string, how: Launch): Model {
 }
 
 function browse_update(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     OpenRoot(i) => {
-      if (i < 0 || i >= m.roots.len()) {
+      if i < 0 || i >= m.roots.len() {
         return m;
       }
       return open(m, store.Local, m.roots[i].label, m.roots[i].path, m.roots[i].path);
     },
     OpenFolder(label, path) => {
-      if (m.roots.len() == 0) {
+      if m.roots.len() == 0 {
         return m;
       }
       return open(m, store.Local, label, m.roots[0].path, store.join(m.roots[0].path, path));
@@ -2495,15 +2495,15 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, page: Home, note: "", fault: "", selecting: false, picked: [], naming: None, need_roots: true };
     },
     ClosePage => {
-      match (m.page) {
+      match m.page {
         Text(name) => {
           return Model { ...m, page: Item(name), preview: "", whole: false, edit: None, doc_parts: 0, note: "", fault: "" };
         },
         Inside(name) => {
-          if (m.inside_dir.len() > 0) {
+          if m.inside_dir.len() > 0 {
             // The folder above: the path without its last part.
             let above = store.parent(m.inside_dir.take(m.inside_dir.len() - 1));
-            return Model { ...m, inside_dir: if (above.len() > 0 && above != ".") { above + "/" } else { "" } };
+            return Model { ...m, inside_dir: if above.len() > 0 && above != "." { above + "/" } else { "" } };
           }
           return Model { ...m, page: Item(name), inside: [], secret: "", ask: None, note: "", fault: "" };
         },
@@ -2514,7 +2514,7 @@ function browse_update(own m: Model, msg: Msg): Model {
           return Model { ...m, page: Item(name), picture: None, pdf_path: "", leaves: 0, secret: "", ask: None, note: "", fault: "" };
         },
         Video(name) => {
-          if (m.film_bare) {
+          if m.film_bare {
             return Model { ...m, film_bare: false, film_seen: 0i64, film_do: FILM_FRAMED };
           }
           let kept = film_kept(m);
@@ -2562,7 +2562,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     CropToView => {
       let view = m.zoomed;
-      if (view.zoom <= 1.0) {
+      if view.zoom <= 1.0 {
         return m;
       }
       let side = 1.0 / view.zoom;
@@ -2572,7 +2572,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       let Picture(name) = m.page else {
         return m;
       };
-      if (m.ops.len() == 0 || m.task.is_some()) {
+      if m.ops.len() == 0 || m.task.is_some() {
         return m;
       }
       let revision = m.task_revision + 1i64;
@@ -2584,10 +2584,10 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     Preview(name) => {
       let revision = m.revision + 1i64;
-      return Model { ...m, page: Text(name), doc_parts: 0, preview: "", whole: false, bytes: [], view_as: if (peek.is_markdown(name)) { AS_DOCUMENT } else { AS_TEXT }, seek: "", swap: "", edit: None, loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
+      return Model { ...m, page: Text(name), doc_parts: 0, preview: "", whole: false, bytes: [], view_as: if peek.is_markdown(name) { AS_DOCUMENT } else { AS_TEXT }, seek: "", swap: "", edit: None, loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
     },
     EditStart => {
-      return Model { ...m, edit: if (m.whole) { Some(m.preview) } else { None }, note: "", fault: "" };
+      return Model { ...m, edit: if m.whole { Some(m.preview) } else { None }, note: "", fault: "" };
     },
     EditText(text) => {
       return Model { ...m, edit: m.edit.map((old: string): string => text) };
@@ -2606,10 +2606,10 @@ function browse_update(own m: Model, msg: Msg): Model {
         return m;
       };
       let count = peek.count(text, m.seek);
-      if (count == 0) {
+      if count == 0 {
         return told(m, "The text does not have that.");
       }
-      return told(Model { ...m, edit: Some(text.replace(m.seek, m.swap)) }, if (count == 1) { "Replaced 1 time." } else { "Replaced " + count.to_string() + " times." });
+      return told(Model { ...m, edit: Some(text.replace(m.seek, m.swap)) }, if count == 1 { "Replaced 1 time." } else { "Replaced " + count.to_string() + " times." });
     },
     EditCancel => {
       return Model { ...m, edit: None, note: "", fault: "" };
@@ -2656,10 +2656,10 @@ function browse_update(own m: Model, msg: Msg): Model {
       return open_file(m, name, Send);
     },
     ApkRead(path, result) => {
-      if (!at_item(m, path)) {
+      if !at_item(m, path) {
         return m;
       }
-      match (result) {
+      match result {
         Ok(info) => {
           return Model { ...m, apk: Some(info), ask_package: info.package };
         },
@@ -2669,10 +2669,10 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
     },
     BundleRead(path, result) => {
-      if (!at_item(m, path)) {
+      if !at_item(m, path) {
         return m;
       }
-      match (result) {
+      match result {
         Ok(info) => {
           return Model { ...m, pack: Some(info), apk: info.app, ask_package: info.app.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
         },
@@ -2682,21 +2682,21 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
     },
     InstallBundle(name) => {
-      if (m.installing) {
+      if m.installing {
         return m;
       }
-      let storage = if (m.roots.len() > 0) { m.roots[0].path } else { "" };
+      let storage = if m.roots.len() > 0 { m.roots[0].path } else { "" };
       // The APKs go to the cache, and then to the installer.
       let need = m.pack.map((info: bundle.Info): i64 => info.plan.bytes * 2i64).unwrap_or(0i64);
-      if (m.roots.len() > 0 && m.roots[0].total > 0i64 && m.roots[0].free < need) {
+      if m.roots.len() > 0 && m.roots[0].total > 0i64 && m.roots[0].free < need {
         return failed(m, "The phone does not have sufficient space for the app. The app needs " + store.size_text(need) + ".");
       }
       return Model { ...m, installing: true, install_text: "Unpacking…", note: "", fault: "", job: Some(UnpackBundle(m.place, store.join(m.path, name), store.join(m.cache, BUNDLE_DIR), storage, 0)) };
     },
     BundleUnpacked(place, path, into, storage, at, result) => {
-      match (result) {
+      match result {
         Ok(steps) => {
-          if (at + 1 < steps) {
+          if at + 1 < steps {
             let text = "Unpacking " + (at + 2).to_string() + " of " + steps.to_string() + "…";
             return Model { ...m, install_text: text, job: Some(UnpackBundle(place, path, into, storage, at + 1)) };
           }
@@ -2709,7 +2709,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     Installed(status) => {
       let done = Model { ...m, installing: false };
-      if (status != 0) {
+      if status != 0 {
         return failed(done, bundle.result_text(status));
       }
       return Model { ...done, note: bundle.result_text(status), fault: "", ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
@@ -2718,10 +2718,10 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, sum: "", summing: true, note: "", fault: "", job: Some(Digest(m.place, store.join(m.path, name))) };
     },
     Summed(path, result) => {
-      if (!at_item(m, path)) {
+      if !at_item(m, path) {
         return m;
       }
-      match (result) {
+      match result {
         Ok(sum) => {
           return Model { ...m, sum: sum, summing: false };
         },
@@ -2735,7 +2735,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     TogglePin => {
       let here = mark_here(m);
-      let pins = if (pinned(m)) { m.pins.filter((p: Mark): bool => p.path != here.path || p.server != here.server) } else { m.pins.append(here) };
+      let pins = if pinned(m) { m.pins.filter((p: Mark): bool => p.path != here.path || p.server != here.server) } else { m.pins.append(here) };
       return Model { ...m, pins: pins, unkept: true };
     },
     OpenMark(mark) => {
@@ -2746,34 +2746,34 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, loading: true, sort: 1, unkept: true, note: "", fault: "", revision: revision, job: Some(Measure(revision, m.place, m.path, m.entries)) };
     },
     Measured(revision, entries) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
       return Model { ...m, entries: entries, loading: false };
     },
     DeepSearch => {
-      if (m.query.trim().len() == 0) {
+      if m.query.trim().len() == 0 {
         return m;
       }
       let revision = m.revision + 1i64;
       return Model { ...m, loading: true, note: "", fault: "", revision: revision, job: Some(Search(revision, m.place, m.path, m.query.trim())) };
     },
     SearchInside => {
-      if (m.query.trim().len() == 0) {
+      if m.query.trim().len() == 0 {
         return m;
       }
       let revision = m.revision + 1i64;
       return Model { ...m, loading: true, note: "", fault: "", revision: revision, job: Some(SeekText(revision, m.place, m.path, m.query.trim())) };
     },
     Sought(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok((entries, all)) => {
           let text = "\"" + m.query.trim() + "\"";
-          let count = if (entries.len() == 1) { "1 file holds " + text + "." } else { entries.len().to_string() + " files hold " + text + "." };
-          let note = if (all) { count } else { count + " The search did not read each file." };
+          let count = if entries.len() == 1 { "1 file holds " + text + "." } else { entries.len().to_string() + " files hold " + text + "." };
+          let note = if all { count } else { count + " The search did not read each file." };
           // The filter is for names, so it must not hide these files.
           return told(Model { ...m, entries: entries, query: "", loading: false, found: true, selecting: false, picked: [] }, note);
         },
@@ -2783,12 +2783,12 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
     },
     Searched(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(entries) => {
-          let note = if (entries.len() >= store.MOST_FOUND) { "The first " + entries.len().to_string() + " items show." } else { "" };
+          let note = if entries.len() >= store.MOST_FOUND { "The first " + entries.len().to_string() + " items show." } else { "" };
           return told(Model { ...m, entries: entries, loading: false, found: true, selecting: false, picked: [] }, note);
         },
         Err(e) => {
@@ -2809,7 +2809,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       return film_update(m, msg);
     },
     TurnTo(at) => {
-      if (at < 0 || at >= m.leaves || m.pdf_path.len() == 0) {
+      if at < 0 || at >= m.leaves || m.pdf_path.len() == 0 {
         return m;
       }
       return Model { ...m, leaf: at, leaf_wanted: true, zoomed: zoom.whole() };
@@ -2820,7 +2820,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     LeafText(text) => {
       // The page of the number that the person typed, when the file has it.
       let at = text.trim().parse[i32]().unwrap_or(0) - 1;
-      if (at < 0 || at >= m.leaves || at == m.leaf || m.pdf_path.len() == 0) {
+      if at < 0 || at >= m.leaves || at == m.leaf || m.pdf_path.len() == 0 {
         return m;
       }
       return Model { ...m, leaf: at, leaf_wanted: true, zoomed: zoom.whole() };
@@ -2828,7 +2828,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     Touch(fingers) => {
       let (view, step) = zoom.touched(m.zoomed, fingers);
       let next = Model { ...m, zoomed: view };
-      return if (step == 0) { next } else { beside(next, step) };
+      return if step == 0 { next } else { beside(next, step) };
     },
     Beside(step) => {
       return beside(m, step);
@@ -2841,11 +2841,11 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, ask_access: true };
     },
     ToVault(name) => {
-      let items = if (name.len() > 0) { m.entries.filter((e: smb.Entry): bool => e.name == name) } else { picked_entries(m) };
-      if (items.len() == 0 || !vault_takes(m) || m.task.is_some()) {
+      let items = if name.len() > 0 { m.entries.filter((e: smb.Entry): bool => e.name == name) } else { picked_entries(m) };
+      if items.len() == 0 || !vault_takes(m) || m.task.is_some() {
         return m;
       }
-      if (m.vault_secret.len() > 0) {
+      if m.vault_secret.len() > 0 {
         return to_vault(m, items, m.vault_secret);
       }
       return Model { ...m, page: Browse, vault_items: items, vault_text: "", vault_again: "", note: "", fault: "" };
@@ -2860,22 +2860,22 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, vault_items: [], vault_text: "", vault_again: "" };
     },
     VaultGo => {
-      if (m.vault_items.len() == 0) {
+      if m.vault_items.len() == 0 {
         return m;
       }
-      if (m.vault_text.len() < guard.FEWEST) {
+      if m.vault_text.len() < guard.FEWEST {
         return failed(m, "Give a password of " + guard.FEWEST.to_string() + " characters or more.");
       }
-      if (m.vault.len() == 0 && m.vault_text != m.vault_again) {
+      if m.vault.len() == 0 && m.vault_text != m.vault_again {
         return failed(m, "The two passwords are not the same.");
       }
       return to_vault(m, m.vault_items, m.vault_text);
     },
     Vaulted(revision, result) => {
-      if (revision != m.task_revision) {
+      if revision != m.task_revision {
         return m;
       }
-      match (result) {
+      match result {
         Ok(kept) => {
           return reload(told(Model { ...m, vault: kept, vault_secret: m.vault_try, vault_try: "", unkept: true }, "The items are in the vault."));
         },
@@ -2885,11 +2885,11 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
     },
     Shortcut(action) => {
-      let name = match (action.rsplit_once(".")) {
+      let name = match action.rsplit_once(".") {
         Some((_, last)) => last,
         None => action,
       };
-      return match (name) {
+      return match name {
         "DOWNLOADS" => routed(Model { ...m, note: "", fault: "" }, OpenFolder("Downloads", "Download")),
         "SEARCH" => routed(Model { ...m, page: Home, need_roots: true }, SearchPhone(true)),
         "VAULT" => routed(Model { ...m, page: Home }, OpenVault),
@@ -2898,33 +2898,33 @@ function browse_update(own m: Model, msg: Msg): Model {
       };
     },
     OpenVault => {
-      if (m.roots.len() == 0) {
+      if m.roots.len() == 0 {
         return m;
       }
-      if (m.vault.len() == 0) {
+      if m.vault.len() == 0 {
         return told(m, "The vault is empty. Select items in a folder of the phone, and then tap Vault.");
       }
       return open(m, store.Local, "Vault", vault_of(m), vault_of(m));
     },
     TakeOut(name) => {
-      if (!at_vault(m) || m.task.is_some()) {
+      if !at_vault(m) || m.task.is_some() {
         return m;
       }
       let revision = m.task_revision + 1i64;
-      let secret = if (m.secret.len() > 0) { m.secret } else { m.vault_secret };
+      let secret = if m.secret.len() > 0 { m.secret } else { m.vault_secret };
       return Model { ...m, page: Browse, note: "", fault: "", task_revision: revision, loading: true, retry: Some(TakeOut(name)), job: Some(TakeVault(revision, m.path, name, store.join(m.roots[0].path, "Download"), secret)) };
     },
     LockText(text) => {
       return Model { ...m, lock_text: text };
     },
     Unlock => {
-      if (!m.locked || m.lock_text.len() == 0) {
+      if !m.locked || m.lock_text.len() == 0 {
         return m;
       }
       return Model { ...m, lock_text: "", loading: true, fault: "", note: "", job: Some(CheckLock(m.lock, m.lock_text)) };
     },
     LockChecked(right) => {
-      if (!right) {
+      if !right {
         return failed(Model { ...m, loading: false }, "That is not the password.");
       }
       return routed(Model { ...m, locked: false, loading: false, fault: "", note: "" }, Resumed);
@@ -2933,7 +2933,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, lock_new: text };
     },
     SetLock => {
-      if (m.lock_new.len() < guard.FEWEST) {
+      if m.lock_new.len() < guard.FEWEST {
         return failed(m, "Give a password of " + guard.FEWEST.to_string() + " characters or more.");
       }
       return Model { ...m, lock_new: "", note: "", fault: "", job: Some(MakeLock(m.lock_new)) };
@@ -2942,13 +2942,13 @@ function browse_update(own m: Model, msg: Msg): Model {
       return told(Model { ...m, lock: kept, unkept: true }, "The app asks for the password when it starts.");
     },
     DropLock => {
-      if (m.confirm != "lock") {
+      if m.confirm != "lock" {
         return Model { ...m, confirm: "lock" };
       }
       return told(Model { ...m, lock: "", confirm: "", unkept: true }, "The app has no password.");
     },
     LockNow => {
-      if (m.task.is_some()) {
+      if m.task.is_some() {
         return failed(m, "The app cannot lock while a copy runs.");
       }
       return Model { ...m, locked: m.lock.len() > 0, page: Home, lock_text: "", note: "", fault: "" };
@@ -2957,13 +2957,13 @@ function browse_update(own m: Model, msg: Msg): Model {
       let path = store.join(m.path, name);
       let server = server_name(m);
       let others = m.tags.filter((t: Mark): bool => t.path != path || t.server != server);
-      if (tag < 0 || tag >= TAGS.len() || tag_of(m, name) == tag) {
+      if tag < 0 || tag >= TAGS.len() || tag_of(m, name) == tag {
         return Model { ...m, tags: others, unkept: true };
       }
       return Model { ...m, tags: [Mark { label: TAGS[tag], path: path, server: server }].concat(others).take(MOST_TAGS), unkept: true };
     },
     ShowTag(tag) => {
-      return Model { ...m, tag_shown: if (m.tag_shown == tag) { -1 } else { tag } };
+      return Model { ...m, tag_shown: if m.tag_shown == tag { -1 } else { tag } };
     },
     MapInto(name) => {
       return open(m, m.place, m.label, m.top, store.join(m.path, name));
@@ -2976,30 +2976,30 @@ function browse_update(own m: Model, msg: Msg): Model {
       let Some(clip) = m.clip else {
         return m;
       };
-      if (clip.items.len() != 1 || !clip.items[0].dir) {
+      if clip.items.len() != 1 || !clip.items[0].dir {
         return m;
       }
       let revision = m.revision + 1i64;
       let from = store.join(clip.dir, clip.items[0].name);
-      return Model { ...m, page: Differ, diff: compare.empty(), diff_left: clip.items[0].name, diff_right: if (m.path == m.top) { m.label } else { store.base(m.path) }, revision: revision, loading: true, note: "", fault: "", job: Some(Compare(revision, clip.place, from, m.place, m.path)) };
+      return Model { ...m, page: Differ, diff: compare.empty(), diff_left: clip.items[0].name, diff_right: if m.path == m.top { m.label } else { store.base(m.path) }, revision: revision, loading: true, note: "", fault: "", job: Some(Compare(revision, clip.place, from, m.place, m.path)) };
     },
     Compared(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      return match (result) {
+      return match result {
         Ok(found) => Model { ...m, loading: false, diff: found },
         Err(e) => failed(Model { ...m, loading: false }, e),
       };
     },
     Surveyed(revision, result) => {
-      if (revision != m.revision) {
+      if revision != m.revision {
         return m;
       }
-      if (!at_usage(m)) {
+      if !at_usage(m) {
         return m;
       }
-      match (result) {
+      match result {
         Ok(report) => {
           return Model { ...m, usage: report, loading: false, confirm: "" };
         },
@@ -3012,11 +3012,11 @@ function browse_update(own m: Model, msg: Msg): Model {
       return open(Model { ...m, usage: usage.empty() }, m.place, m.label, m.top, store.join(m.path, store.parent(below)));
     },
     RemoveCopies(at) => {
-      if (at < 0 || at >= m.usage.twins.len() || m.loading) {
+      if at < 0 || at >= m.usage.twins.len() || m.loading {
         return m;
       }
       let key = "copies:" + at.to_string();
-      if (m.confirm != key) {
+      if m.confirm != key {
         return Model { ...m, confirm: key };
       }
       let revision = m.revision + 1i64;
@@ -3032,10 +3032,10 @@ function browse_update(own m: Model, msg: Msg): Model {
       let Inside(name) = m.page else {
         return m;
       };
-      if (store.join(m.path, name) != path) {
+      if store.join(m.path, name) != path {
         return m;
       }
-      match (result) {
+      match result {
         Ok(members) => {
           return Model { ...m, inside: members, loading: false };
         },
@@ -3051,33 +3051,33 @@ function browse_update(own m: Model, msg: Msg): Model {
       let Inside(name) = m.page else {
         return m;
       };
-      if (at < 0 || at >= m.inside.len() || m.loading) {
+      if at < 0 || at >= m.inside.len() || m.loading {
         return m;
       }
       let file = pack.safe_parts(m.inside[at].name);
-      if (file.len() == 0) {
+      if file.len() == 0 {
         return m;
       }
       let to = store.join(store.join(m.cache, RECEIVED_DIR), file[file.len() - 1]);
       return Model { ...m, loading: true, note: "", fault: "", retry: Some(InsideFile(at)), job: Some(ExtractOne(m.place, store.join(m.path, name), m.inside[at], to, m.secret)) };
     },
     Arrived(file) => {
-      if (file.fd < 0) {
+      if file.fd < 0 {
         return failed(m, UNREADABLE);
       }
       // A name from another app is not a path.
       let name = store.base(file.name.replace("\\", "/"));
-      let to = store.join(store.join(m.cache, RECEIVED_DIR), if (name.len() > 0 && name != "." && name != "..") { name } else { "file" });
+      let to = store.join(store.join(m.cache, RECEIVED_DIR), if name.len() > 0 && name != "." && name != ".." { name } else { "file" });
       return Model { ...m, need_roots: true, note: "", fault: "", job: Some(CopyIn(file.fd, to)) };
     },
     Received(fd, result) => {
       // A worker in a process of its own has its own copy of the descriptor.
-      if (worker.parallel()) {
+      if worker.parallel() {
         if let Ok(mine) = process.reader_on(fd) {
           let closed = mine.close();
         }
       }
-      match (result) {
+      match result {
         Ok(path) => {
           let dir = store.parent(path);
           return Model { ...open(m, store.Local, "Received", dir, dir), show: store.base(path) };
@@ -3088,16 +3088,16 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
     },
     Resumed => {
-      if (returns_locked(m, clock.unix_millis())) {
+      if returns_locked(m, clock.unix_millis()) {
         return Model { ...m, locked: true, page: Home, lock_text: "", left_at: 0i64, note: "", fault: "" };
       }
       // The installer of Android can change the version that the phone has.
       // Android can remove an app while this app waits.
-      let on_apps = match (m.page) {
+      let on_apps = match m.page {
         Apps | App(_) => true,
         _ => false,
       };
-      let due = if (returns_to_sync(m, clock.unix_millis())) { auto_syncs(m.syncs) } else { m.sync_due };
+      let due = if returns_to_sync(m, clock.unix_millis()) { auto_syncs(m.syncs) } else { m.sync_due };
       let again = Model { ...m, sync_due: due, need_roots: true, apps_wanted: on_apps, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
       if let Browse = m.page {
         return reload(again);
@@ -3111,30 +3111,30 @@ function browse_update(own m: Model, msg: Msg): Model {
 }
 
 function index_update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     SearchPhone(on) => {
       return Model { ...m, searching: on, everywhere: "", hits: [], hit_note: "", hit_revision: m.hit_revision + 1i64, note: "", fault: "" };
     },
     Everywhere(text) => {
-      if (text.trim().len() == 0) {
+      if text.trim().len() == 0 {
         return Model { ...m, everywhere: text, hits: [], hit_note: "", hit_revision: m.hit_revision + 1i64 };
       }
       let revision = m.hit_revision + 1i64;
       return Model { ...m, everywhere: text, hit_revision: revision, job: Some(Find(revision, m.cache, text)) };
     },
     Hits(revision, result) => {
-      if (revision != m.hit_revision) {
+      if revision != m.hit_revision {
         return m;
       }
-      return match (result) {
-        Ok(found) => Model { ...m, hits: found, hit_note: if (found.len() == 0) { "No file or folder has that name." } else { "" } },
+      return match result {
+        Ok(found) => Model { ...m, hits: found, hit_note: if found.len() == 0 { "No file or folder has that name." } else { "" } },
         Err(e) => Model { ...m, hits: [], hit_note: e },
       };
     },
     OpenHit(path, dir) => {
       for root in m.roots {
-        if (path.starts_with(root.path)) {
-          return open(Model { ...m, searching: false, everywhere: "", hits: [] }, store.Local, root.label, root.path, if (dir) { path } else { store.parent(path) });
+        if path.starts_with(root.path) {
+          return open(Model { ...m, searching: false, everywhere: "", hits: [] }, store.Local, root.label, root.path, if dir { path } else { store.parent(path) });
         }
       }
       return m;
@@ -3147,7 +3147,7 @@ function index_update(own m: Model, msg: Msg): own Model {
 
 // True for the answer of a job that changed files.
 function changed_files(msg: Msg): bool {
-  return match (msg) {
+  return match msg {
     Finished(_, _, _) => true,
     _ => false,
   };
@@ -3155,7 +3155,7 @@ function changed_files(msg: Msg): bool {
 
 // Starts the next sync that waits, when no job and no copy runs.
 function with_due_sync(own m: Model): own Model {
-  if (m.sync_due.len() == 0 || !m.granted || m.job.is_some() || m.task.is_some() || m.index_due) {
+  if m.sync_due.len() == 0 || !m.granted || m.job.is_some() || m.task.is_some() || m.index_due {
     return m;
   }
   let at = m.sync_due[0];
@@ -3166,7 +3166,7 @@ function with_due_sync(own m: Model): own Model {
 // starts with this message.
 function with_index(own m: Model, due: bool): own Model {
   let wanted = m.index_due || due;
-  if (!wanted || !m.granted || m.roots.len() == 0 || m.job.is_some()) {
+  if !wanted || !m.granted || m.roots.len() == 0 || m.job.is_some() {
     return Model { ...m, index_due: wanted };
   }
   return Model { ...m, index_due: false, job: Some(BuildIndex(m.roots.map((r: Root): string => r.path), m.cache, clock.unix_millis())) };
@@ -3193,15 +3193,15 @@ pub function returns_to_sync(m: Model, now: i64): bool {
 
 // True for a message that the app takes while it is locked.
 function for_lock(msg: Msg): bool {
-  return match (msg) {
+  return match msg {
     LockText(_) | Unlock | LockChecked(_) => true,
     _ => false,
   };
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  if (m.locked) {
-    return if (for_lock(msg)) { routed(m, msg) } else { Model { ...m, job: None } };
+  if m.locked {
+    return if for_lock(msg) { routed(m, msg) } else { Model { ...m, job: None } };
   }
   return with_due_sync(with_index(with_ask(routed(m, msg)), changed_files(msg)));
 }
@@ -3209,7 +3209,7 @@ pub function update(own m: Model, msg: Msg): own Model {
 // Shows the card of the password when the archive of the last job did
 // not open.
 function with_ask(own m: Model): own Model {
-  if (m.retry.is_none() || m.ask.is_some() || m.fault != lock.NEEDS_PASSWORD && m.fault != lock.WRONG_PASSWORD) {
+  if m.retry.is_none() || m.ask.is_some() || m.fault != lock.NEEDS_PASSWORD && m.fault != lock.WRONG_PASSWORD {
     return m;
   }
   return Model { ...m, ask: m.retry, retry: None };
@@ -3217,7 +3217,7 @@ function with_ask(own m: Model): own Model {
 
 function routed(own m: Model, msg: Msg): own Model {
   let idle = Model { ...m, job: None };
-  match (msg) {
+  match msg {
     IndexBuilt(_) | SearchPhone(_) | Everywhere(_) | Hits(_, _) | OpenHit(_, _) => {
       return index_update(idle, msg);
     },
@@ -3272,7 +3272,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
     return [];
   };
   return [worker.spawn((): Msg => {
-    match (job) {
+    match job {
       List(revision, place, path) => {
         return listed(revision, place, path);
       },
@@ -3280,13 +3280,13 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return Planned(revision, store.plan(clip.place, clip.dir, clip.items, place, path));
       },
       PlanRest(revision, clip, names, place, path) => {
-        if (names.len() != clip.items.len()) {
+        if names.len() != clip.items.len() {
           return Replanned(revision, store.plan(clip.place, clip.dir, clip.items, place, path).map((steps: store.Step[]): (store.Step[], i64) => (steps, 0i64)));
         }
         return Replanned(revision, store.plan_rest(clip.place, clip.dir, clip.items, names, place, path));
       },
       Advance(revision, src, dst, step, offset, wait) => {
-        if (wait > 0i64) {
+        if wait > 0i64 {
           clock.sleep_millis(wait);
         }
         return Advanced(revision, store.advance(src, dst, step, offset));
@@ -3319,7 +3319,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return Vaulted(revision, safe.put(dir, items, vault, secret, kept, rand.bytes(16)));
       },
       TakeVault(revision, vault, name, into, secret) => {
-        return match (safe.take(vault, name, into, secret)) {
+        return match safe.take(vault, name, into, secret) {
           Ok(folder) => Finished(revision, "The items are in Downloads, in the folder " + folder + ".", Ok(())),
           Err(e) => Finished(revision, "", Err(e)),
         };
@@ -3331,7 +3331,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return LockMade(guard.sealed(text, rand.bytes(16)));
       },
       Retouch(revision, place, dir, name, ops) => {
-        return match (retouch.save(place, dir, name, ops, PICTURE_BYTES)) {
+        return match retouch.save(place, dir, name, ops, PICTURE_BYTES) {
           Ok(to) => Finished(revision, "The changed picture is " + to + ".", Ok(())),
           Err(e) => Finished(revision, "", Err(e)),
         };
@@ -3424,7 +3424,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return Compared(revision, compare.folders(pa, a, pb, b));
       },
       RemoveTwins(revision, place, path, twins) => {
-        return match (usage.keep_first(place, path, twins)) {
+        return match usage.keep_first(place, path, twins) {
           Ok(_) => Surveyed(revision, usage.report(place, path, clock.unix_millis() / 1000i64)),
           Err(e) => Surveyed(revision, Err(e)),
         };
@@ -3452,8 +3452,8 @@ pub function busy_text(m: Model): string {
   let Some(t) = m.task else {
     return "";
   };
-  let verb = if (t.note == IN_STEP) { "Sync" } else if (t.open.len() > 0 || t.note.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
-  if (t.steps.len() == 0) {
+  let verb = if t.note == IN_STEP { "Sync" } else if t.open.len() > 0 || t.note.len() > 0 { "Downloading" } else if t.clip.cut { "Moving" } else { "Copying" };
+  if t.steps.len() == 0 {
     return verb + "…";
   }
   return verb + " " + (t.at + 1).min(t.steps.len()).to_string() + " of " + t.steps.len().to_string();
@@ -3467,7 +3467,7 @@ pub const BACKUP_FEWEST: i32 = 8;
 const BACKUP_END: string = ".fernbackup";
 
 function on_phone(place: store.Place): bool {
-  return match (place) {
+  return match place {
     store.Local => true,
     _ => false,
   };
@@ -3486,18 +3486,18 @@ function restored(m: Model, p: Prefs, servers: Saved[]): Model {
 
 function effects(m: Model, platform: Platform): Model {
   let next = m;
-  if (m.ask_access) {
+  if m.ask_access {
     let asked = platform.ask_access();
     next = Model { ...next, ask_access: false };
   }
-  if (m.backup_to.len() > 0) {
+  if m.backup_to.len() > 0 {
     let made = platform.backup(prefs_of(m), m.servers, m.backup_text, m.backup_to);
     next = Model { ...next, backup_to: "", backup_text: "" };
-    next = if (made) { told(next, "The backup is in Downloads: " + BACKUP_NAME) } else { failed(next, "The app could not write the backup.") };
+    next = if made { told(next, "The backup is in Downloads: " + BACKUP_NAME) } else { failed(next, "The app could not write the backup.") };
   }
-  if (m.backup_from.len() > 0) {
+  if m.backup_from.len() > 0 {
     next = Model { ...next, backup_from: "", backup_text: "" };
-    match (platform.restore(m.backup_from, m.backup_text)) {
+    match platform.restore(m.backup_from, m.backup_text) {
       Ok((p, servers)) => {
         next = told(restored(next, p, servers), "The settings of the backup are in the app.");
       },
@@ -3506,98 +3506,98 @@ function effects(m: Model, platform: Platform): Model {
       }
     }
   }
-  if (next.unsaved) {
+  if next.unsaved {
     let kept = platform.save(next.servers);
     next = Model { ...next, unsaved: false };
   }
-  if (m.thumb_raw.len() > 0) {
+  if m.thumb_raw.len() > 0 {
     next = Model { ...next, thumb_raw: [], thumb_name: "" };
     if let Some(small) = platform.decode(m.thumb_raw, THUMB_WIDE) {
       next = Model { ...next, thumbs: next.thumbs.append(Thumb { name: m.thumb_name, image: small }) };
     }
   }
-  if (m.raw.len() > 0) {
+  if m.raw.len() > 0 {
     let shown = platform.decode(m.raw, m.wide);
     next = Model { ...next, raw: [], loading: false, picture: shown };
-    if (shown.is_none()) {
+    if shown.is_none() {
       next = failed(next, "The app cannot read this image.");
     }
   }
-  if (next.unkept) {
+  if next.unkept {
     let kept = platform.keep(prefs_of(next));
     next = Model { ...next, unkept: false };
   }
   let work = busy_text(m);
-  if (work != m.busy) {
+  if work != m.busy {
     let told_android = platform.busy(work);
     next = Model { ...next, busy: work };
   }
-  if (m.play.len() > 0) {
+  if m.play.len() > 0 {
     next = Model { ...next, play: "", play_name: "" };
-    if (!platform.play(m.play, m.play_name)) {
+    if !platform.play(m.play, m.play_name) {
       next = failed(next, "No app on this phone plays this file.");
     }
   }
-  if (m.launch.len() > 0) {
+  if m.launch.len() > 0 {
     next = Model { ...next, launch: "", launch_as: Show };
-    let went = match (m.launch_as) {
+    let went = match m.launch_as {
       Show => platform.open(m.launch, false),
       Choose => platform.open(m.launch, true),
       Send => platform.share(m.launch),
       Install => platform.install(m.launch),
       Pages => true,
     };
-    let pages = match (m.launch_as) {
+    let pages = match m.launch_as {
       Pages => true,
       _ => false,
     };
-    if (pages) {
+    if pages {
       next = Model { ...next, page: Pdf(store.base(m.launch)), picture: None, pdf_path: m.launch, leaf: 0, leaves: 0, leaf_wanted: true, secret: "", ask: None };
     }
-    if (!went) {
-      let installs = match (m.launch_as) {
+    if !went {
+      let installs = match m.launch_as {
         Install => true,
         _ => false,
       };
-      next = failed(next, if (installs) { "Android did not start the installer." } else { "No app on this phone opens this file." });
+      next = failed(next, if installs { "Android did not start the installer." } else { "No app on this phone opens this file." });
     }
   }
-  if (m.apps_wanted) {
+  if m.apps_wanted {
     let found = platform.apps();
     next = Model { ...next, apps_wanted: false, apps: found };
     // The page of an app that is not on the phone closes.
     if let App(package) = next.page {
-      if (!found.any((a: apps.App): bool => a.package == package)) {
+      if !found.any((a: apps.App): bool => a.package == package) {
         next = Model { ...next, page: Apps };
       }
     }
   }
-  if (m.app_command != 0) {
+  if m.app_command != 0 {
     next = Model { ...next, app_command: 0 };
     if let App(package) = m.page {
-      if (!platform.app_act(m.app_command, package)) {
+      if !platform.app_act(m.app_command, package) {
         next = failed(next, "Android did not do this for the app.");
       }
     }
   }
-  if (m.film_do != 0) {
+  if m.film_do != 0 {
     let told = platform.film(m.film_do, m.film_uri, m.film_ms);
     next = Model { ...next, film_do: 0, film_at: told.at, film_long: told.long, film_playing: told.playing };
-    if (m.film_do == FILM_SEEK) {
+    if m.film_do == FILM_SEEK {
       next = Model { ...next, film_at: m.film_ms };
     }
-    if (m.film_do == FILM_OPEN && !told.ok) {
+    if m.film_do == FILM_OPEN && !told.ok {
       next = failed(next, "Android cannot play this file.");
     }
   }
-  if (next.leaf_wanted) {
+  if next.leaf_wanted {
     next = Model { ...next, leaf_wanted: false };
-    match (platform.pdf(next.pdf_path, next.leaf, next.wide, next.secret)) {
+    match platform.pdf(next.pdf_path, next.leaf, next.wide, next.secret) {
       Sheet(got) => {
         next = Model { ...next, picture: Some(got.image), leaves: got.pages };
       },
       Locked => {
-        let text = if (next.secret.len() == 0) { "The PDF file needs a password." } else { lock.WRONG_PASSWORD };
+        let text = if next.secret.len() == 0 { "The PDF file needs a password." } else { lock.WRONG_PASSWORD };
         next = failed(Model { ...next, picture: None, secret: "", ask: Some(PdfSecret) }, text);
       },
       Unable => {
@@ -3608,16 +3608,16 @@ function effects(m: Model, platform: Platform): Model {
       }
     }
   }
-  if (m.ask_package.len() > 0) {
+  if m.ask_package.len() > 0 {
     next = Model { ...next, ask_package: "", have: platform.installed(m.ask_package) };
   }
-  if (m.parts) {
+  if m.parts {
     next = Model { ...next, parts: false };
-    if (!platform.install_parts()) {
+    if !platform.install_parts() {
       next = failed(Model { ...next, installing: false }, "Android did not start the installer.");
     }
   }
-  if (m.need_roots) {
+  if m.need_roots {
     let roots = platform.roots();
     next = Model { ...next, need_roots: false, roots: roots, granted: platform.access() };
   }
@@ -3626,18 +3626,18 @@ function effects(m: Model, platform: Platform): Model {
 
 // Where the back key goes, or None to leave the app.
 pub function back(m: Model): Option[Msg] {
-  if (m.locked) {
+  if m.locked {
     return None;
   }
-  match (m.page) {
+  match m.page {
     Home => {
       return None;
     },
     Browse => {
-      if (m.naming.is_some()) {
+      if m.naming.is_some() {
         return Some(CancelName);
       }
-      if (m.selecting) {
+      if m.selecting {
         return Some(StopSelecting);
       }
       return Some(Up);
@@ -3678,19 +3678,19 @@ function is_photo(name: string): bool {
 // The picture of a file: what the end of its name says that it holds.
 function file_glyph(name: string, role: i32): ui.El[Msg] {
   let low = name.to_lower();
-  if (low.ends_with_any(PHOTO_ENDS)) {
+  if low.ends_with_any(PHOTO_ENDS) {
     return glyph(PHOTO, "photo", role);
   }
-  if (low.ends_with_any(SOUND_ENDS)) {
+  if low.ends_with_any(SOUND_ENDS) {
     return glyph(SOUND, "sound", role);
   }
-  if (low.ends_with_any(FILM_ENDS)) {
+  if low.ends_with_any(FILM_ENDS) {
     return glyph(FILM, "film", role);
   }
-  if (apkinfo.is_apk(name) || bundle.is_bundle(name)) {
+  if apkinfo.is_apk(name) || bundle.is_bundle(name) {
     return glyph(PACKAGE, "package", role);
   }
-  if (low.ends_with_any(ARCHIVE_ENDS)) {
+  if low.ends_with_any(ARCHIVE_ENDS) {
     return glyph(ARCHIVE, "archive", role);
   }
   return glyph(SHEET, "file", role);
@@ -3704,7 +3704,7 @@ function glyph(rows: string[], key: string, role: i32): ui.El[Msg] {
     for j in 0..rows.len() {
       let row = rows[j].bytes();
       for i in 0..row.len() {
-        if (row[i] == 49u8) {
+        if row[i] == 49u8 {
           f.disc(left + i * pitch, top + j * pitch, (pitch * 2 / 5).max(1), color);
         }
       }
@@ -3714,11 +3714,11 @@ function glyph(rows: string[], key: string, role: i32): ui.El[Msg] {
 }
 
 function notice(m: Model): ui.El[Msg][] {
-  if (m.note.len() == 0) {
+  if m.note.len() == 0 {
     return [];
   }
-  let note = ui.text[Msg](m.note).colored(if (m.note == m.fault) { ui.ERROR } else { ui.MUTED });
-  if (m.undo.is_some() && m.note == m.undo_note) {
+  let note = ui.text[Msg](m.note).colored(if m.note == m.fault { ui.ERROR } else { ui.MUTED });
+  if m.undo.is_some() && m.note == m.undo_note {
     return [ui.row([note, ui.text_button("Undo", TakeBack).described("Undo: " + m.note)]).spaced(8.0)];
   }
   return [note];
@@ -3735,7 +3735,7 @@ function section(title: string): ui.El[Msg] {
 // A row of the home screen: a picture, a name and a line below it.
 function place_row(picture: ui.El[Msg], name: string, detail: string, message: Msg): ui.El[Msg] {
   let words = [ui.text[Msg](name).sized(16.0).weighted(500).clamped(1)];
-  if (detail.len() > 0) {
+  if detail.len() > 0 {
     words = words.append(ui.text[Msg](detail).colored(ui.MUTED).clamped(1));
   }
   return ui.row([picture, ui.column(words).spaced(2.0).wide()]).aligned(ui.CENTER).spaced(14.0).padding_xy(4.0, 8.0).wide().on_tap(message).described(name);
@@ -3743,7 +3743,7 @@ function place_row(picture: ui.El[Msg], name: string, detail: string, message: M
 
 function root_card(root: Root, at: i32): ui.El[Msg] {
   let used = root.total - root.free;
-  let part = if (root.total > 0i64) { used as f64 / (root.total as f64) } else { 0.0 };
+  let part = if root.total > 0i64 { used as f64 / (root.total as f64) } else { 0.0 };
   return ui.card([
     ui.row([glyph(FOLDER, "root", ui.INK), ui.column([ui.text[Msg](root.label).sized(17.0).weighted(600).clamped(1), ui.text[Msg](store.size_text(root.free) + " free of " + store.size_text(root.total)).colored(ui.MUTED)]).spaced(2.0).wide()]).aligned(ui.CENTER).spaced(14.0),
     ui.progress(part),
@@ -3755,8 +3755,8 @@ function left_bar(m: Model): ui.El[Msg][] {
   let Some(left) = m.left else {
     return [];
   };
-  let what = if (left.items.len() == 1) { left.items[0].name } else { left.items.len().to_string() + " items" };
-  let line = (if (left.cut) { "A move" } else { "A copy" }) + " did not end: " + what + " to " + (if (store.base(left.into).len() > 0) { store.base(left.into) } else if (left.to.len() > 0) { left.to } else { "the phone" }) + ".";
+  let what = if left.items.len() == 1 { left.items[0].name } else { left.items.len().to_string() + " items" };
+  let line = (if left.cut { "A move" } else { "A copy" }) + " did not end: " + what + " to " + (if store.base(left.into).len() > 0 { store.base(left.into) } else if left.to.len() > 0 { left.to } else { "the phone" }) + ".";
   return [ui.card([
     ui.text[Msg](line).clamped(2).wide(),
     actions_row([ui.button("Continue", Again).described("Continue the copy"), ui.text_button("Discard", Forget).described("Forget the copy")]),
@@ -3768,14 +3768,14 @@ function task_bar(m: Model): ui.El[Msg][] {
   let Some(t) = m.task else {
     return left_bar(m);
   };
-  let verb = if (t.note == IN_STEP) { "Sync" } else if (t.open.len() > 0 || t.note.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
-  if (t.steps.len() == 0) {
+  let verb = if t.note == IN_STEP { "Sync" } else if t.open.len() > 0 || t.note.len() > 0 { "Downloading" } else if t.clip.cut { "Moving" } else { "Copying" };
+  if t.steps.len() == 0 {
     return [ui.card([ui.text[Msg](verb + ": reading the items…")]).wide()];
   }
-  let part = if (t.total > 0i64) { t.done as f64 / (t.total as f64) } else { t.at as f64 / (t.steps.len() as f64) };
+  let part = if t.total > 0i64 { t.done as f64 / (t.total as f64) } else { t.at as f64 / (t.steps.len() as f64) };
   let line = verb + " " + (t.at + 1).min(t.steps.len()).to_string() + " of " + t.steps.len().to_string() + " · " + store.size_text(t.done) + " of " + store.size_text(t.total);
   return [ui.card([
-    ui.row([ui.text[Msg](line).clamped(2).wide(), ui.text_button(if (t.stop) { "Stopping…" } else { "Stop" }, StopTask)]).aligned(ui.CENTER).spaced(8.0),
+    ui.row([ui.text[Msg](line).clamped(2).wide(), ui.text_button(if t.stop { "Stopping…" } else { "Stop" }, StopTask)]).aligned(ui.CENTER).spaced(8.0),
     ui.progress(part),
   ]).spaced(8.0).wide()];
 }
@@ -3785,13 +3785,13 @@ function clip_bar(m: Model): ui.El[Msg][] {
     return [];
   };
   let count = clip.items.len();
-  let what = if (count == 1) { clip.items[0].name } else { count.to_string() + " items" };
-  let line = (if (clip.cut) { "Move " } else { "Copy " }) + what;
+  let what = if count == 1 { clip.items[0].name } else { count.to_string() + " items" };
+  let line = (if clip.cut { "Move " } else { "Copy " }) + what;
   let buttons: ui.El[Msg][] = [];
   if let Browse = m.page {
-    if (m.task.is_none()) {
+    if m.task.is_none() {
       buttons = buttons.append(ui.button("Paste here", Paste));
-      if (count == 1 && clip.items[0].dir && !clip.cut) {
+      if count == 1 && clip.items[0].dir && !clip.cut {
         buttons = buttons.append(ui.text_button("Compare", CompareClip).described("Compare " + what + " with this folder"));
         buttons = buttons.append(ui.text_button("Sync", KeepInStep).described("Keep this folder in step with " + what));
       }
@@ -3803,26 +3803,26 @@ function clip_bar(m: Model): ui.El[Msg][] {
 
 // Where a mark is: its server, then its path.
 function mark_detail(mark: Mark): string {
-  return if (mark.server.len() > 0) { mark.server + " · /" + mark.path } else { mark.path };
+  return if mark.server.len() > 0 { mark.server + " · /" + mark.path } else { mark.path };
 }
 
 function home(m: Model): ui.El[Msg] {
   let title: ui.El[Msg][] = [look_ui.dots("FILES", 28.0, ui.INK), ui.box[Msg]().grow(1.0)];
-  if (m.granted && m.roots.len() > 0 && !m.searching) {
+  if m.granted && m.roots.len() > 0 && !m.searching {
     title = title.append(ui.text_button("Search", SearchPhone(true)).described("Search the phone"));
   }
-  if (!m.searching) {
+  if !m.searching {
     title = title.append(ui.text_button("Apps", OpenApps).described("Apps of the phone"));
   }
   let rows: ui.El[Msg][] = [ui.row(title).aligned(ui.CENTER).height(52.0).wide()];
   rows = rows.concat(notice(m));
-  if (!m.granted) {
+  if !m.granted {
     rows = rows.append(ui.card([
       ui.text[Msg]("Files needs access to all files to show the storage of the phone.").wide(),
       ui.button("Allow access", AskAccess),
     ]).spaced(12.0).wide());
   }
-  if (m.searching) {
+  if m.searching {
     rows = rows.append(ui.field[Msg]("everywhere", m.everywhere, "A part of the name").on_edit((text: string): Msg => Everywhere(text)));
     rows = rows.append(actions_row([ui.text_button("Close the search", SearchPhone(false))]));
     return home_frame(m, rows.concat(hit_rows(m)));
@@ -3831,7 +3831,7 @@ function home(m: Model): ui.El[Msg] {
   for i in 0..m.roots.len() {
     rows = rows.append(root_card(m.roots[i], i));
   }
-  if (m.roots.len() == 0) {
+  if m.roots.len() == 0 {
     rows = rows.append(ui.text[Msg]("The phone reports no storage.").colored(ui.MUTED));
   }
   rows = rows.append(section("PLACES"));
@@ -3839,19 +3839,19 @@ function home(m: Model): ui.El[Msg] {
     rows = rows.append(place_row(glyph(FOLDER, "place", ui.MUTED), place.0, "", OpenFolder(place.0, place.1)));
   }
   rows = rows.append(place_row(glyph(SHEET, "trash", ui.MUTED), "Trash", "What you deleted on the phone", OpenTrash));
-  if (m.pins.len() > 0) {
+  if m.pins.len() > 0 {
     rows = rows.append(section("PINNED"));
     for pin in m.pins {
       rows = rows.append(place_row(glyph(FOLDER, "pin", ui.PRIMARY), pin.label, mark_detail(pin), OpenMark(pin)).described("Pinned " + pin.label));
     }
   }
-  if (m.syncs.len() > 0) {
+  if m.syncs.len() > 0 {
     rows = rows.append(section("IN STEP"));
     for i in 0..m.syncs.len() {
       rows = rows.append(sync_card(m, i));
     }
   }
-  if (m.recent.len() > 0) {
+  if m.recent.len() > 0 {
     rows = rows.append(section("RECENT"));
     for item in m.recent {
       rows = rows.append(place_row(file_glyph(item.label, ui.MUTED), item.label, mark_detail(item), OpenMark(item)).described("Recent " + item.label));
@@ -3875,7 +3875,7 @@ function home(m: Model): ui.El[Msg] {
   ]).aligned(ui.CENTER).spaced(8.0).wide());
   rows = rows.concat([section("COPIES"), ui.row([
     ui.text[Msg]("Compare each copied file with its source").wide(),
-    ui.text_button(if (m.proof) { "On" } else { "Off" }, ToggleProof).described("Compare each copied file with its source"),
+    ui.text_button(if m.proof { "On" } else { "Off" }, ToggleProof).described("Compare each copied file with its source"),
   ]).aligned(ui.CENTER).spaced(8.0).wide()]);
   rows = rows.concat([section("BACKUP"), ui.text[Msg]("A file with the settings and the saved servers, for a different phone.").colored(ui.MUTED).wide(), ui.row([
     ui.field[Msg]("backup-password", m.backup_text, "A password for the backup").secret().on_edit((text: string): Msg => BackupText(text)).on_submit(MakeBackup).wide(),
@@ -3887,16 +3887,16 @@ function home(m: Model): ui.El[Msg] {
 
 function sync_card(m: Model, at: i32): ui.El[Msg] {
   let pair = m.syncs[at];
-  let title = pair.left.label + (if (pair.both) { " ↔ " } else { " → " }) + pair.right.label;
+  let title = pair.left.label + (if pair.both { " ↔ " } else { " → " }) + pair.right.label;
   let named = pair.left.label + " and " + pair.right.label;
-  let drop = if (m.confirm == "sync:" + at.to_string()) { "Confirm removal" } else { "Remove" };
+  let drop = if m.confirm == "sync:" + at.to_string() { "Confirm removal" } else { "Remove" };
   return ui.card([
     ui.text[Msg](title).weighted(600).clamped(1).wide(),
     ui.text[Msg](mark_detail(pair.left) + "\n" + mark_detail(pair.right)).sized(13.0).colored(ui.MUTED).clamped(4).wide(),
     actions_row([
       ui.button("Sync now", RunSync(at)).described("Sync " + named + " now"),
-      ui.text_button(if (pair.both) { "Both ways: on" } else { "Both ways: off" }, SyncBoth(at)).described("Both ways for " + named),
-      ui.text_button(if (pair.auto) { "At start: on" } else { "At start: off" }, SyncAuto(at)).described("At start for " + named),
+      ui.text_button(if pair.both { "Both ways: on" } else { "Both ways: off" }, SyncBoth(at)).described("Both ways for " + named),
+      ui.text_button(if pair.auto { "At start: on" } else { "At start: off" }, SyncAuto(at)).described("At start for " + named),
       ui.text_button(drop, DropSync(at)).described(drop + ": " + named),
     ]),
   ]).spaced(4.0).wide();
@@ -3910,12 +3910,12 @@ function home_frame(m: Model, rows: ui.El[Msg][]): ui.El[Msg] {
 // What the index has for the search of the home page.
 function hit_rows(m: Model): ui.El[Msg][] {
   let rows: ui.El[Msg][] = [];
-  if (m.hit_note.len() > 0) {
+  if m.hit_note.len() > 0 {
     rows = rows.append(ui.text[Msg](m.hit_note).colored(ui.MUTED));
   }
   for hit in m.hits {
     let name = store.base(hit.name);
-    let picture = if (hit.dir) { glyph(FOLDER, "hit", ui.MUTED) } else { file_glyph(name, ui.MUTED) };
+    let picture = if hit.dir { glyph(FOLDER, "hit", ui.MUTED) } else { file_glyph(name, ui.MUTED) };
     rows = rows.append(place_row(picture, name, store.parent(hit.name), OpenHit(hit.name, hit.dir)).described("Found " + hit.name));
   }
   return rows;
@@ -3923,11 +3923,11 @@ function hit_rows(m: Model): ui.El[Msg][] {
 
 function entry_detail(e: smb.Entry): string {
   let day = store.day_text(e.modified);
-  if (e.dir) {
-    let what = if (e.size > 0i64) { store.size_text(e.size) } else { "Folder" };
-    return if (day.len() > 0) { what + " · " + day } else { what };
+  if e.dir {
+    let what = if e.size > 0i64 { store.size_text(e.size) } else { "Folder" };
+    return if day.len() > 0 { what + " · " + day } else { what };
   }
-  return if (day.len() > 0) { store.size_text(e.size) + " · " + day } else { store.size_text(e.size) };
+  return if day.len() > 0 { store.size_text(e.size) + " · " + day } else { store.size_text(e.size) };
 }
 
 // The picture of an entry at `size` dp: its small picture when it has one,
@@ -3936,15 +3936,15 @@ function entry_picture(m: Model, e: smb.Entry, size: f64): ui.El[Msg] {
   if let Some(thumb) = m.thumbs.find((t: Thumb): bool => t.name == e.name) {
     return ui.picture[Msg]("thumb:" + m.path + "/" + e.name, thumb.image).width(size).height(size).rounded(6.0);
   }
-  let dots = if (e.dir) { glyph(FOLDER, "dir", ui.INK) } else { file_glyph(e.name, ui.MUTED) };
+  let dots = if e.dir { glyph(FOLDER, "dir", ui.INK) } else { file_glyph(e.name, ui.MUTED) };
   return ui.row([dots]).aligned(ui.CENTER).width(size).height(size);
 }
 
 // A tile of the grid: the picture of the entry over its name.
 function entry_tile(m: Model, e: smb.Entry): ui.El[Msg] {
   let on = m.selecting && m.picked.contains(e.name);
-  let name = ui.text[Msg](shown_name(m, e)).sized(13.0).clamped(2).colored(if (on) { ui.PRIMARY } else { ui.INK });
-  let state = if (on) { ", selected" } else { "" };
+  let name = ui.text[Msg](shown_name(m, e)).sized(13.0).clamped(2).colored(if on { ui.PRIMARY } else { ui.INK });
+  let state = if on { ", selected" } else { "" };
   return ui.column([entry_picture(m, e, 88.0), name]).spaced(4.0).aligned(ui.CENTER).padding_xy(4.0, 4.0).wide().on_tap(Tap(e.name)).on_long(Hold(e.name)).described(shown_name(m, e) + state);
 }
 
@@ -3952,7 +3952,7 @@ function entry_tile(m: Model, e: smb.Entry): ui.El[Msg] {
 function tile_row(m: Model, items: smb.Entry[], first: i32): ui.El[Msg] {
   let cells: ui.El[Msg][] = [];
   for k in 0..3 {
-    if (first + k < items.len()) {
+    if first + k < items.len() {
       cells = cells.append(entry_tile(m, items[first + k]));
     } else {
       cells = cells.append(ui.box[Msg]().wide());
@@ -3963,12 +3963,12 @@ function tile_row(m: Model, items: smb.Entry[], first: i32): ui.El[Msg] {
 
 // The tag of the item `name` of the folder that shows, or -1.
 function tag_of(m: Model, name: string): i32 {
-  if (m.tags.len() == 0) {
+  if m.tags.len() == 0 {
     return -1;
   }
   let path = store.join(m.path, name);
   let server = server_name(m);
-  return match (m.tags.find((t: Mark): bool => t.path == path && t.server == server)) {
+  return match m.tags.find((t: Mark): bool => t.path == path && t.server == server) {
     Some(found) => TAGS.index_of(found.label).unwrap_or(-1),
     None => -1,
   };
@@ -3978,7 +3978,7 @@ function tag_of(m: Model, name: string): i32 {
 function tag_dot(tag: i32, side: f64): ui.El[Msg] {
   let c = TAG_COLOURS[tag];
   let colour = draw.rgb(c.0, c.1, c.2);
-  return ui.canvas[Msg]("tag:" + tag.to_string() + ":" + (side as i32).to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.disc(x + w / 2, y + h / 2, (if (w < h) { w } else { h }) / 2, colour)).width(side).height(side);
+  return ui.canvas[Msg]("tag:" + tag.to_string() + ":" + (side as i32).to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.disc(x + w / 2, y + h / 2, (if w < h { w } else { h }) / 2, colour)).width(side).height(side);
 }
 
 // The row of the file screen that gives a tag to the file `name`.
@@ -3986,8 +3986,8 @@ function tag_row(m: Model, name: string): ui.El[Msg] {
   let has = tag_of(m, name);
   let kids: ui.El[Msg][] = [ui.text[Msg]("Tag").colored(ui.MUTED)];
   for tag in 0..TAGS.len() {
-    let dot = tag_dot(tag, if (tag == has) { 28.0 } else { 18.0 }).padding_xy(6.0, 6.0);
-    kids = kids.append(dot.on_tap(TagAs(name, tag)).described(if (tag == has) { "Remove the tag " + TAGS[tag] } else { "Tag as " + TAGS[tag] }));
+    let dot = tag_dot(tag, if tag == has { 28.0 } else { 18.0 }).padding_xy(6.0, 6.0);
+    kids = kids.append(dot.on_tap(TagAs(name, tag)).described(if tag == has { "Remove the tag " + TAGS[tag] } else { "Tag as " + TAGS[tag] }));
   }
   return ui.row(kids).aligned(ui.CENTER).spaced(4.0).wide();
 }
@@ -3995,18 +3995,18 @@ function tag_row(m: Model, name: string): ui.El[Msg] {
 // The tags of the home screen: a row for each tag that an item has, and
 // the items of the tag that the person chose.
 function tag_rows(m: Model): ui.El[Msg][] {
-  if (m.tags.len() == 0) {
+  if m.tags.len() == 0 {
     return [];
   }
   let rows: ui.El[Msg][] = [section("TAGS")];
   for tag in 0..TAGS.len() {
     let items = m.tags.filter((t: Mark): bool => t.label == TAGS[tag]);
-    if (items.len() == 0) {
+    if items.len() == 0 {
       continue;
     }
-    let count = if (items.len() == 1) { "1 item" } else { items.len().to_string() + " items" };
+    let count = if items.len() == 1 { "1 item" } else { items.len().to_string() + " items" };
     rows = rows.append(ui.row([tag_dot(tag, 18.0), ui.text[Msg](TAGS[tag]).sized(16.0).wide(), ui.text[Msg](count).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).padding_xy(4.0, 10.0).wide().on_tap(ShowTag(tag)).described("Tag " + TAGS[tag] + ", " + count));
-    if (m.tag_shown == tag) {
+    if m.tag_shown == tag {
       for item in items {
         rows = rows.append(place_row(file_glyph(store.base(item.path), ui.MUTED), store.base(item.path), mark_detail(item), OpenMark(item)).described("Tagged " + store.base(item.path)));
       }
@@ -4020,21 +4020,21 @@ function entry_row(m: Model, e: smb.Entry): ui.El[Msg] {
   let words = ui.column([ui.text[Msg](shown_name(m, e)).sized(16.0).clamped(1), ui.text[Msg](entry_detail(e)).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide();
   let kids = [picture, words];
   let tag = tag_of(m, e.name);
-  if (tag >= 0) {
+  if tag >= 0 {
     kids = kids.append(tag_dot(tag, 12.0));
   }
-  if (m.selecting) {
+  if m.selecting {
     let on = m.picked.contains(e.name);
-    let mark: ui.El[Msg] = ui.box().width(14.0).height(14.0).rounded(7.0).background(if (on) { ui.PRIMARY } else { ui.TRACK });
+    let mark: ui.El[Msg] = ui.box().width(14.0).height(14.0).rounded(7.0).background(if on { ui.PRIMARY } else { ui.TRACK });
     kids = kids.append(mark);
   }
-  let state = if (m.selecting && m.picked.contains(e.name)) { ", selected" } else { "" };
+  let state = if m.selecting && m.picked.contains(e.name) { ", selected" } else { "" };
   return ui.row(kids).aligned(ui.CENTER).spaced(14.0).padding_xy(4.0, 0.0).wide().height(64.0).on_tap(Tap(e.name)).on_long(Hold(e.name)).described(shown_name(m, e) + state);
 }
 
 // The path of the folder that shows, below the name of its place.
 function trail(m: Model): string {
-  let below = if (m.path.len() > m.top.len()) { m.path.drop(m.top.len()) } else { "" };
+  let below = if m.path.len() > m.top.len() { m.path.drop(m.top.len()) } else { "" };
   let parts = below.split("/").filter((p: string): bool => p.len() > 0);
   return [m.label].concat(parts).join(" / ");
 }
@@ -4043,7 +4043,7 @@ function naming_card(m: Model): ui.El[Msg][] {
   let Some(kind) = m.naming else {
     return [];
   };
-  let title = match (kind) {
+  let title = match kind {
     Folder => "New folder",
     NewName(_) => "Rename",
     Many => "Rename " + m.picked.len().to_string() + " items",
@@ -4052,10 +4052,10 @@ function naming_card(m: Model): ui.El[Msg][] {
     ui.text[Msg](title).weighted(600),
     ui.field[Msg]("name", m.name_text, "Name").on_edit((text: string): Msg => NameText(text)).on_submit(SaveName),
   ];
-  if (is_many(kind)) {
+  if is_many(kind) {
     let from = picked_in_order(m);
-    let example = match (usage.batch_names(from, m.name_text)) {
-      Ok(names) => if (names.len() > 0) { from[0] + " → " + names[0] } else { "" },
+    let example = match usage.batch_names(from, m.name_text) {
+      Ok(names) => if names.len() > 0 { from[0] + " → " + names[0] } else { "" },
       Err(why) => why,
     };
     rows = rows.append(ui.text[Msg]("{name} is the old name and {n} is a number. The end of each name stays.").colored(ui.MUTED).wide());
@@ -4065,17 +4065,17 @@ function naming_card(m: Model): ui.El[Msg][] {
 }
 
 function selection_bar(m: Model): ui.El[Msg][] {
-  if (!m.selecting) {
+  if !m.selecting {
     return [];
   }
-  let delete = if (m.confirm == "delete") { "Confirm delete" } else { "Delete" };
+  let delete = if m.confirm == "delete" { "Confirm delete" } else { "Delete" };
   let count = ui.row([ui.text[Msg](m.picked.len().to_string() + " selected").weighted(600).wide(), ui.text_button("Cancel", StopSelecting)]).aligned(ui.CENTER);
-  if (at_trash(m)) {
+  if at_trash(m) {
     return [ui.card([count, actions_row([ui.button("Restore", RestorePicked), ui.text_button(delete, Delete), ui.text_button("All", SelectAll)])]).spaced(4.0).wide()];
   }
   return [ui.card([
     count,
-    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip(false)), ui.text_button("Lock", AskSecret).described("Zip with a password"), ui.text_button("All", SelectAll)].concat(if (m.picked.len() > 1) { [ui.text_button("Rename", RenamePicked).described("Rename the selected items")] } else { [] }).concat(if (vault_takes(m)) { [ui.text_button("Vault", ToVault("")).described("Move to the vault")] } else { [] })),
+    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip(false)), ui.text_button("Lock", AskSecret).described("Zip with a password"), ui.text_button("All", SelectAll)].concat(if m.picked.len() > 1 { [ui.text_button("Rename", RenamePicked).described("Rename the selected items")] } else { [] }).concat(if vault_takes(m) { [ui.text_button("Vault", ToVault("")).described("Move to the vault")] } else { [] })),
   ]).spaced(4.0).wide()];
 }
 
@@ -4083,7 +4083,7 @@ function selection_bar(m: Model): ui.El[Msg][] {
 // not trust, or of an SSH key that the app does not know, with the button
 // that trusts it.
 function trust_card(m: Model): ui.El[Msg][] {
-  if (m.untrusted.len() == 0) {
+  if m.untrusted.len() == 0 {
     return [];
   }
   if let store.Remote(store.Sftp(_)) = m.place {
@@ -4102,11 +4102,11 @@ function trust_card(m: Model): ui.El[Msg][] {
 
 function browse(m: Model): ui.El[Msg] {
   let items = shown(m);
-  let title = if (m.path == m.top || store.base(m.path).len() == 0) { m.label } else { store.base(m.path) };
+  let title = if m.path == m.top || store.base(m.path).len() == 0 { m.label } else { store.base(m.path) };
   let head: ui.El[Msg][] = [ui.text[Msg](trail(m)).colored(ui.MUTED).clamped(1)];
   head = head.append(actions_row([
     ui.text_button("Sort: " + SORTS[m.sort], NextSort).described("Sort order · " + SORTS[m.sort]),
-    ui.text_button(if (m.hidden) { "Hidden: shown" } else { "Hidden: off" }, ToggleHidden),
+    ui.text_button(if m.hidden { "Hidden: shown" } else { "Hidden: off" }, ToggleHidden),
     ui.text_button("New", NewFolder).described("New folder"),
     ui.text_button("Sizes", MeasureFolders).described("Measure the folders"),
     ui.text_button("Use", Survey).described("What this folder holds"),
@@ -4116,22 +4116,22 @@ function browse(m: Model): ui.El[Msg] {
   head = head.concat(link_card(m, FOLDER_LINK));
   head = head.concat(tab_row(m));
   head = head.append(ui.field[Msg]("filter", m.query, "Filter this folder").on_edit((text: string): Msg => Query(text)).on_submit(DeepSearch));
-  if (m.found) {
+  if m.found {
     head = head.append(ui.row([ui.text[Msg]("Found below this folder").colored(ui.MUTED).wide(), ui.text_button("Show the folder", Enter(""))]).aligned(ui.CENTER));
-  } else if (m.query.trim().len() > 0) {
+  } else if m.query.trim().len() > 0 {
     head = head.append(actions_row([ui.text_button("Search the folders below", DeepSearch), ui.text_button("Search inside the files", SearchInside)]));
   }
   head = head.concat(naming_card(m)).concat(notice(m)).concat(secret_card(m)).concat(trust_card(m));
-  if (m.loading) {
+  if m.loading {
     head = head.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
-  } else if (items.len() == 0 && m.fault.len() == 0) {
-    head = head.append(ui.text[Msg](if (m.entries.len() == 0) { "This folder is empty." } else { "No name has this text." }).colored(ui.MUTED));
+  } else if items.len() == 0 && m.fault.len() == 0 {
+    head = head.append(ui.text[Msg](if m.entries.len() == 0 { "This folder is empty." } else { "No name has this text." }).colored(ui.MUTED));
   }
   let key = "entries:" + m.path + ":" + m.sort.to_string() + ":" + m.query + ":" + m.hidden.to_string() + ":" + m.thumbs.len().to_string();
-  let list = if (m.grid) { ui.list(key + ":grid", (items.len() + 2) / 3, 140.0, (i: i32): ui.El[Msg] => tile_row(m, items, i * 3)) } else { ui.list(key, items.len(), 64.0, (i: i32): ui.El[Msg] => entry_row(m, items[i])) };
+  let list = if m.grid { ui.list(key + ":grid", (items.len() + 2) / 3, 140.0, (i: i32): ui.El[Msg] => tile_row(m, items, i * 3)) } else { ui.list(key, items.len(), 64.0, (i: i32): ui.El[Msg] => entry_row(m, items[i])) };
   let bars = ui.column(vault_card(m).concat(selection_bar(m)).concat(task_bar(m)).concat(clip_bar(m))).spaced(8.0).wide();
   let body = ui.column(head.append(list).append(bars)).spaced(8.0).padding_xy(16.0, 8.0).wide().tall();
-  return ui.column([ui.app_bar(title, Some(Up), [ui.text_button(if (m.grid) { "List" } else { "Grid" }, ToggleGrid), ui.text_button(if (pinned(m)) { "Unpin" } else { "Pin" }, TogglePin), ui.text_button("Home", GoHome)]), body]).wide().tall();
+  return ui.column([ui.app_bar(title, Some(Up), [ui.text_button(if m.grid { "List" } else { "Grid" }, ToggleGrid), ui.text_button(if pinned(m) { "Unpin" } else { "Pin" }, TogglePin), ui.text_button("Home", GoHome)]), body]).wide().tall();
 }
 
 // A screen over the folder: a bar with a back arrow, then its rows.
@@ -4142,19 +4142,19 @@ function sheet(title: string, rows: ui.El[Msg][], name: string): ui.El[Msg] {
 
 // The button that shows what the file holds: its picture, or its text.
 function look_button(name: string, screen: ui.Screen): ui.El[Msg] {
-  if (is_photo(name)) {
+  if is_photo(name) {
     return ui.outlined_button("View picture", ShowPicture(name, screen.w));
   }
-  if (doc.reads(name)) {
+  if doc.reads(name) {
     return ui.outlined_button("Read", ReadDocument(name, 0)).described("Read the document");
   }
-  if (comic.reads(name)) {
+  if comic.reads(name) {
     return ui.outlined_button("Read", ShowComic(name, 0, screen.w)).described("Read the comic");
   }
-  if (open.plays(name)) {
+  if open.plays(name) {
     return ui.outlined_button("Play here", PlayHere(name));
   }
-  if (name.to_lower().ends_with(".pdf")) {
+  if name.to_lower().ends_with(".pdf") {
     return ui.outlined_button("View PDF", ShowPdf(name, screen.w));
   }
   return ui.outlined_button("Preview as text", Preview(name));
@@ -4163,27 +4163,27 @@ function look_button(name: string, screen: ui.Screen): ui.El[Msg] {
 // What the APK of the file screen says about itself.
 function apk_card(m: Model, name: string): ui.El[Msg][] {
   let packed = bundle.is_bundle(name);
-  if (!apkinfo.is_apk(name) && !packed) {
+  if !apkinfo.is_apk(name) && !packed {
     return [];
   }
-  if (m.apk_fault.len() > 0 || packed && m.pack.is_none() || !packed && m.apk.is_none()) {
-    return [ui.text[Msg](if (m.apk_fault.len() > 0) { m.apk_fault } else { "Reading the package…" }).colored(ui.MUTED)];
+  if m.apk_fault.len() > 0 || packed && m.pack.is_none() || !packed && m.apk.is_none() {
+    return [ui.text[Msg](if m.apk_fault.len() > 0 { m.apk_fault } else { "Reading the package…" }).colored(ui.MUTED)];
   }
   let Some(info) = m.apk else {
     return [ui.card(bundle_rows(m)).spaced(4.0).wide()];
   };
-  let version = if (info.version.len() > 0) { "Version " + info.version + " · code " + info.code.to_string() } else { "Version code " + info.code.to_string() };
+  let version = if info.version.len() > 0 { "Version " + info.version + " · code " + info.code.to_string() } else { "Version code " + info.code.to_string() };
   let rows = [ui.text[Msg](info.package).weighted(600).wide().described("Package " + info.package), ui.text[Msg](version).colored(ui.MUTED)];
-  if (info.min_sdk > 0) {
+  if info.min_sdk > 0 {
     rows = rows.append(ui.text[Msg]("Needs Android " + apkinfo.android_name(info.min_sdk) + " or later").colored(ui.MUTED));
   }
   if let Some(have) = m.have {
-    rows = rows.append(ui.text[Msg](have_text(have, info.code)).colored(if (have.code > info.code) { ui.ERROR } else { ui.MUTED }).wide());
+    rows = rows.append(ui.text[Msg](have_text(have, info.code)).colored(if have.code > info.code { ui.ERROR } else { ui.MUTED }).wide());
   }
   let differs = signer_differs(info, m.have);
-  rows = rows.append(ui.text[Msg](signer_text(info, m.have)).colored(if (differs) { ui.ERROR } else { ui.MUTED }).wide());
+  rows = rows.append(ui.text[Msg](signer_text(info, m.have)).colored(if differs { ui.ERROR } else { ui.MUTED }).wide());
   let count = info.permissions.len();
-  let asks = if (count == 0) { "Asks for no permission" } else if (count == 1) { "Asks for 1 permission: " } else { "Asks for " + count.to_string() + " permissions: " };
+  let asks = if count == 0 { "Asks for no permission" } else if count == 1 { "Asks for 1 permission: " } else { "Asks for " + count.to_string() + " permissions: " };
   rows = rows.append(ui.text[Msg](asks + info.permissions.map((p: string): string => apkinfo.short_permission(p)).join(", ")).colored(ui.MUTED).wide());
   return [ui.card(rows.concat(bundle_rows(m))).spaced(4.0).wide()];
 }
@@ -4191,7 +4191,7 @@ function apk_card(m: Model, name: string): ui.El[Msg][] {
 // True when the phone has the app of `info` from a different signer.
 // Android does not install such a file as an update.
 function signer_differs(info: apkinfo.Info, have: Option[Have]): bool {
-  return match (have) {
+  return match have {
     Some(h) => h.signer.len() > 0 && info.signer.len() > 0 && h.signer != info.signer,
     None => false,
   };
@@ -4199,27 +4199,27 @@ function signer_differs(info: apkinfo.Info, have: Option[Have]): bool {
 
 // What the screen of an APK says about the certificate that signed it.
 pub function signer_text(info: apkinfo.Info, have: Option[Have]): string {
-  if (info.signer.len() == 0) {
+  if info.signer.len() == 0 {
     return "The file has no signature of scheme v2 or v3";
   }
   let short = "SHA-256 " + info.signer.take(16) + "…";
   let Some(h) = have else {
     return "Signed with the certificate " + short;
   };
-  if (h.signer.len() == 0) {
+  if h.signer.len() == 0 {
     return "Signed with the certificate " + short;
   }
-  return if (h.signer == info.signer) { "Signed with the certificate of the app on the phone" } else { "Signed with a different certificate than the app on the phone (" + short + "). Android does not install it as an update." };
+  return if h.signer == info.signer { "Signed with the certificate of the app on the phone" } else { "Signed with a different certificate than the app on the phone (" + short + "). Android does not install it as an update." };
 }
 
 // What the screen of an APK with the version code `code` says about the
 // version that the phone has.
 function have_text(have: Have, code: i64): string {
-  let name = if (have.version.len() > 0) { have.version + " · code " + have.code.to_string() } else { "code " + have.code.to_string() };
-  if (have.code == code) {
+  let name = if have.version.len() > 0 { have.version + " · code " + have.code.to_string() } else { "code " + have.code.to_string() };
+  if have.code == code {
     return "The phone has this version";
   }
-  if (have.code < code) {
+  if have.code < code {
     return "Updates the version " + name + " of the phone";
   }
   return "The phone has a later version: " + name + ". Android does not install an earlier version.";
@@ -4231,7 +4231,7 @@ function install_label(m: Model): string {
     return "Install";
   };
   let older = m.have.map((have: Have): bool => have.code < info.code).unwrap_or(false);
-  return if (older) { "Update" } else { "Install" };
+  return if older { "Update" } else { "Install" };
 }
 
 // What the app installs from the bundle that the screen shows.
@@ -4241,12 +4241,12 @@ function bundle_rows(m: Model): ui.El[Msg][] {
   };
   let plan = info.plan;
   let count = plan.parts.len();
-  let parts = if (count == 1) { "Installs 1 APK" } else { "Installs " + count.to_string() + " APKs" };
+  let parts = if count == 1 { "Installs 1 APK" } else { "Installs " + count.to_string() + " APKs" };
   let rows = [ui.text[Msg](parts + " · " + store.size_text(plan.bytes)).colored(ui.MUTED).described("Bundle of " + count.to_string())];
-  if (plan.skipped > 0) {
+  if plan.skipped > 0 {
     rows = rows.append(ui.text[Msg]("Does not install " + plan.skipped.to_string() + " for other phones").colored(ui.MUTED));
   }
-  if (plan.data.len() > 0) {
+  if plan.data.len() > 0 {
     rows = rows.append(ui.text[Msg]("Copies " + plan.data.len().to_string() + " data files to the storage").colored(ui.MUTED));
   }
   return rows;
@@ -4255,16 +4255,16 @@ function bundle_rows(m: Model): ui.El[Msg][] {
 // The button that makes the SHA-256 sum of the file, then the sum and a
 // field for the sum that the file must have.
 function sum_rows(m: Model, name: string): ui.El[Msg][] {
-  if (name.to_lower().ends_with(BACKUP_END) && on_phone(m.place)) {
+  if name.to_lower().ends_with(BACKUP_END) && on_phone(m.place) {
     return [ui.row([
       ui.field[Msg]("restore-password", m.backup_text, "The password of the backup").secret().on_edit((text: string): Msg => BackupText(text)).on_submit(RestoreBackup(name)).wide(),
       ui.text_button("Restore", RestoreBackup(name)).described("Restore the settings of the backup"),
     ]).aligned(ui.CENTER).spaced(8.0).wide()];
   }
-  if (m.summing) {
+  if m.summing {
     return [ui.text[Msg]("Making the sum…").colored(ui.MUTED)];
   }
-  if (m.sum.len() == 0) {
+  if m.sum.len() == 0 {
     return [actions_row([ui.text_button("SHA-256 sum", Sum(name))])];
   }
   let rows = [
@@ -4273,9 +4273,9 @@ function sum_rows(m: Model, name: string): ui.El[Msg][] {
     ui.field[Msg]("expect", m.expect, "Compare with a sum").on_edit((text: string): Msg => Expect(text)),
   ];
   let want = expected_sum(m.expect);
-  if (want.len() > 0) {
+  if want.len() > 0 {
     let same = want == m.sum;
-    rows = rows.append(ui.text[Msg](if (same) { "The sums are the same." } else { "The sums are different." }).colored(if (same) { ui.INK } else { ui.ERROR }));
+    rows = rows.append(ui.text[Msg](if same { "The sums are the same." } else { "The sums are different." }).colored(if same { ui.INK } else { ui.ERROR }));
   }
   return [ui.card(rows).spaced(6.0).wide()];
 }
@@ -4283,12 +4283,12 @@ function sum_rows(m: Model, name: string): ui.El[Msg][] {
 // The picture of a QR code, with a light border of 2 modules.
 function qr_picture(code: qr.Code, key: string): ui.El[Msg] {
   let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
-    let side = if (w < h) { w } else { h };
+    let side = if w < h { w } else { h };
     let cell = side / (code.size + 4);
     f.fill(x, y, side, side, draw.rgb(255, 255, 255));
     for row in 0..code.size {
       for col in 0..code.size {
-        if (code.dark[row * code.size + col]) {
+        if code.dark[row * code.size + col] {
           f.fill(x + (col + 2) * cell, y + (row + 2) * cell, cell, cell, draw.rgb(0, 0, 0));
         }
       }
@@ -4304,19 +4304,19 @@ const FOLDER_LINK: string = "/";
 // code, while the app serves the file `name` or, with `FOLDER_LINK`, a
 // folder.
 function link_card(m: Model, name: string): ui.El[Msg][] {
-  if (m.link.len() == 0 || m.link_name != name) {
+  if m.link.len() == 0 || m.link_name != name {
     return [];
   }
-  let folder = if (m.link_takes) { "A browser on this network shows the folder at this address, and can add files to it. It stays open until you stop it:" } else { "A browser on this network shows the folder at this address. It stays open until you stop it:" };
-  let what = if (name == FOLDER_LINK) { folder } else { "A device on this network opens the file at this address:" };
+  let folder = if m.link_takes { "A browser on this network shows the folder at this address, and can add files to it. It stays open until you stop it:" } else { "A browser on this network shows the folder at this address. It stays open until you stop it:" };
+  let what = if name == FOLDER_LINK { folder } else { "A device on this network opens the file at this address:" };
   let lines: ui.El[Msg][] = [ui.text[Msg](what).wide(), ui.text[Msg](m.link).sized(13.0).wide()];
   if let Some(code) = qr.encode(m.link) {
     lines = lines.append(qr_picture(code, m.link));
   }
   let stop = ui.button("Stop", StopLink).described("Stop the link");
   // A new address goes with the change, so an old address cannot write.
-  let takes = if (m.link_takes) { ui.text_button("Read only", ServeFolder(false)).described("Let the browser only read the folder") } else { ui.text_button("Take files", ServeFolder(true)).described("Let the browser add files to the folder") };
-  lines = lines.append(actions_row(if (name == FOLDER_LINK) { [stop, takes] } else { [stop] }));
+  let takes = if m.link_takes { ui.text_button("Read only", ServeFolder(false)).described("Let the browser only read the folder") } else { ui.text_button("Take files", ServeFolder(true)).described("Let the browser add files to the folder") };
+  lines = lines.append(actions_row(if name == FOLDER_LINK { [stop, takes] } else { [stop] }));
   return [ui.card(lines).spaced(8.0).wide()];
 }
 
@@ -4324,8 +4324,8 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   let Some(e) = entry_named(m, name) else {
     return sheet(name, [ui.text[Msg]("The folder no longer has this file.").colored(ui.MUTED)], "item");
   };
-  let delete = if (m.confirm == "delete:" + name) { "Confirm delete" } else { "Delete" };
-  let first = if (bundle.is_bundle(name)) { [ui.button(if (m.installing) { m.install_text } else { install_label(m) }, InstallBundle(name))] } else if (apkinfo.is_apk(name)) { [ui.button(install_label(m), InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
+  let delete = if m.confirm == "delete:" + name { "Confirm delete" } else { "Delete" };
+  let first = if bundle.is_bundle(name) { [ui.button(if m.installing { m.install_text } else { install_label(m) }, InstallBundle(name))] } else if apkinfo.is_apk(name) { [ui.button(install_label(m), InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
   let rows = notice(m).concat([
     ui.row([file_glyph(e.name, ui.INK), ui.text[Msg](shown_name(m, e)).sized(18.0).weighted(600).wide()]).aligned(ui.CENTER).spaced(14.0),
     ui.text[Msg](store.size_text(e.size) + " · " + e.size.to_string() + " bytes").colored(ui.MUTED),
@@ -4336,7 +4336,7 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   ]).concat(link_card(m, name)).concat([
     tag_row(m, name),
     actions_row([ui.outlined_button("Copy", CopyOne(name, false)), ui.outlined_button("Move", CopyOne(name, true)), ui.text_button("Rename", StartRename(name)), ui.text_button(delete, DeleteOne(name))]),
-  ]).concat(if (at_vault(m)) { [actions_row([ui.button("Take out", TakeOut(name)).described("Take out of the vault")])] } else if (vault_takes(m)) { [actions_row([ui.text_button("Vault", ToVault(name)).described("Move to the vault")])] } else { [] }).concat(if (unpack.opens(name)) { [actions_row([ui.outlined_button("Look inside", LookInside(name)), ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
+  ]).concat(if at_vault(m) { [actions_row([ui.button("Take out", TakeOut(name)).described("Take out of the vault")])] } else if vault_takes(m) { [actions_row([ui.text_button("Vault", ToVault(name)).described("Move to the vault")])] } else { [] }).concat(if unpack.opens(name) { [actions_row([ui.outlined_button("Look inside", LookInside(name)), ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
   return sheet("File", rows, "item");
 }
 
@@ -4348,14 +4348,14 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
 const MOST_DIFFER: i32 = 100;
 
 function path_list(title: string, paths: string[]): ui.El[Msg][] {
-  if (paths.len() == 0) {
+  if paths.len() == 0 {
     return [];
   }
   let lines: ui.El[Msg][] = [ui.text[Msg](title + " · " + paths.len().to_string()).weighted(600).wide()];
   for path in paths.take(MOST_DIFFER) {
     lines = lines.append(ui.text[Msg](path).sized(13.0).clamped(2).wide());
   }
-  if (paths.len() > MOST_DIFFER) {
+  if paths.len() > MOST_DIFFER {
     lines = lines.append(ui.text[Msg]("… and " + (paths.len() - MOST_DIFFER).to_string() + " more").colored(ui.MUTED));
   }
   return [ui.card(lines).spaced(4.0).wide()];
@@ -4363,15 +4363,15 @@ function path_list(title: string, paths: string[]): ui.El[Msg][] {
 
 function differ_page(m: Model): ui.El[Msg] {
   let rows = notice(m);
-  if (m.loading) {
+  if m.loading {
     rows = rows.append(ui.text[Msg]("Reading the two folders…").colored(ui.MUTED));
     return sheet("Compare", rows, "differ");
   }
   let d = m.diff;
   let all_same = d.left.len() == 0 && d.right.len() == 0 && d.differ.len() == 0;
-  let same = if (d.same == 1) { "1 file is the same." } else { d.same.to_string() + " files are the same." };
-  rows = rows.append(ui.text[Msg](if (all_same && m.fault.len() == 0) { "The two folders hold the same files. " + same } else { same }).sized(17.0).wide());
-  if (!d.whole) {
+  let same = if d.same == 1 { "1 file is the same." } else { d.same.to_string() + " files are the same." };
+  rows = rows.append(ui.text[Msg](if all_same && m.fault.len() == 0 { "The two folders hold the same files. " + same } else { same }).sized(17.0).wide());
+  if !d.whole {
     rows = rows.append(ui.text[Msg]("A folder holds more than the app read, so this is a part of the comparison.").colored(ui.MUTED).wide());
   }
   rows = rows.concat(path_list("Not the same", d.differ)).concat(path_list("Only in " + m.diff_left, d.left)).concat(path_list("Only in " + m.diff_right, d.right));
@@ -4385,14 +4385,14 @@ const MAP_COLOURS: (i32, i32, i32)[] = [(66, 133, 244), (219, 68, 55), (244, 180
 const MOST_MAPPED: i32 = 8;
 
 function map_colour(at: i32): i32 {
-  let c = if (at < MAP_COLOURS.len()) { MAP_COLOURS[at] } else { (120, 120, 120) };
+  let c = if at < MAP_COLOURS.len() { MAP_COLOURS[at] } else { (120, 120, 120) };
   return draw.rgb(c.0, c.1, c.2);
 }
 
 // The items of the map: the largest folders and files of the folder,
 // and one item for all the others.
 pub function mapped(tops: usage.Share[]): usage.Share[] {
-  if (tops.len() <= MOST_MAPPED + 1) {
+  if tops.len() <= MOST_MAPPED + 1 {
     return tops;
   }
   let rest = tops.drop(MOST_MAPPED);
@@ -4409,7 +4409,7 @@ pub function mapped(tops: usage.Share[]): usage.Share[] {
 // an area in proportion to its bytes. A row below names each box.
 function map_rows(u: usage.Report): ui.El[Msg][] {
   let items = mapped(u.tops).filter((share: usage.Share): bool => share.bytes > 0i64);
-  if (items.len() < 2) {
+  if items.len() < 2 {
     return [];
   }
   let sizes = items.map((share: usage.Share): i64 => share.bytes);
@@ -4424,9 +4424,9 @@ function map_rows(u: usage.Report): ui.El[Msg][] {
     let share = items[at];
     let colour = map_colour(at);
     let chip = ui.canvas[Msg]("chip:" + at.to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.fill(x, y, w, h, colour)).width(16.0).height(16.0);
-    let part = if (u.bytes > 0i64) { (share.bytes * 100i64 / u.bytes) as i32 } else { 0 };
+    let part = if u.bytes > 0i64 { (share.bytes * 100i64 / u.bytes) as i32 } else { 0 };
     let row = ui.row([chip, ui.text[Msg](share.kind).clamped(1).wide(), ui.text[Msg](store.size_text(share.bytes) + " · " + part.to_string() + "%").colored(ui.MUTED)]).aligned(ui.CENTER).spaced(8.0).wide();
-    rows = rows.append(if (share.kind.ends_with("/")) { row.on_tap(MapInto(share.kind.take(share.kind.len() - 1))).described("Go to the folder " + share.kind) } else { row.described(share.kind + ", " + store.size_text(share.bytes)) });
+    rows = rows.append(if share.kind.ends_with("/") { row.on_tap(MapInto(share.kind.take(share.kind.len() - 1))).described("Go to the folder " + share.kind) } else { row.described(share.kind + ", " + store.size_text(share.bytes)) });
   }
   return rows;
 }
@@ -4434,35 +4434,35 @@ function map_rows(u: usage.Report): ui.El[Msg][] {
 function usage_page(m: Model): ui.El[Msg] {
   let rows = notice(m);
   let u = m.usage;
-  if (m.loading) {
+  if m.loading {
     rows = rows.append(ui.text[Msg]("Reading the folder…").colored(ui.MUTED));
     return sheet("What this folder holds", rows, "usage");
   }
-  let count = if (u.files == 1) { "1 file" } else { u.files.to_string() + " files" };
+  let count = if u.files == 1 { "1 file" } else { u.files.to_string() + " files" };
   rows = rows.append(ui.text[Msg](store.size_text(u.bytes) + " in " + count).sized(20.0).weighted(600).wide());
-  if (!u.whole) {
+  if !u.whole {
     rows = rows.append(ui.text[Msg]("The folder holds more than the app read, so these numbers are a part of it.").colored(ui.MUTED).wide());
   }
   for share in u.shares {
-    let part = if (u.bytes > 0i64) { (share.bytes * 100i64 / u.bytes) as i32 } else { 0 };
+    let part = if u.bytes > 0i64 { (share.bytes * 100i64 / u.bytes) as i32 } else { 0 };
     let line = ui.row([ui.text[Msg](share.kind).sized(16.0).wide(), ui.text[Msg](store.size_text(share.bytes) + " · " + part.to_string() + "%").colored(ui.MUTED)]).aligned(ui.CENTER).wide();
     rows = rows.append(ui.column([line, ui.progress[Msg](part as f64 / 100.0)]).spaced(4.0).wide().described(share.kind + ", " + store.size_text(share.bytes) + ", " + share.count.to_string() + " files"));
   }
-  if (u.largest.len() > 0) {
+  if u.largest.len() > 0 {
     rows = rows.append(ui.text[Msg]("Largest files").weighted(600).wide());
   }
   for f in u.largest {
     let row = ui.row([ui.text[Msg](f.name).clamped(2).wide(), ui.text[Msg](store.size_text(f.size)).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).wide();
     rows = rows.append(row.on_tap(OpenFound(f.name)).described("Go to " + f.name));
   }
-  if (u.old.len() > 0) {
+  if u.old.len() > 0 {
     rows = rows.append(ui.text[Msg]("Not changed for a year").weighted(600).wide());
   }
   for f in u.old {
     let row = ui.row([ui.text[Msg](f.name).clamped(2).wide(), ui.text[Msg](store.day_text(f.modified) + " · " + store.size_text(f.size)).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).wide();
     rows = rows.append(row.on_tap(OpenFound(f.name)).described("Go to the old file " + f.name));
   }
-  rows = rows.append(ui.text[Msg](if (u.twins.len() == 0) { "No file is a copy of another one." } else { "Copies" }).weighted(600).wide());
+  rows = rows.append(ui.text[Msg](if u.twins.len() == 0 { "No file is a copy of another one." } else { "Copies" }).weighted(600).wide());
   for at in 0..u.twins.len() {
     let twins = u.twins[at];
     let extra = twins.paths.len() - 1;
@@ -4471,10 +4471,10 @@ function usage_page(m: Model): ui.El[Msg] {
     let lines: ui.El[Msg][] = [];
     for which in 0..twins.paths.len() {
       let path = twins.paths[which];
-      let line = if (which == kept) { ui.text[Msg](path).wide().described("Keeps " + path) } else { ui.text[Msg](path).colored(ui.MUTED).wide().on_tap(KeepCopy(at, which)).described("Keep " + path) };
+      let line = if which == kept { ui.text[Msg](path).wide().described("Keeps " + path) } else { ui.text[Msg](path).colored(ui.MUTED).wide().on_tap(KeepCopy(at, which)).described("Keep " + path) };
       lines = lines.append(line);
     }
-    let label = if (m.confirm == "copies:" + at.to_string()) { "Confirm: keep " + store.base(twins.paths[kept]) } else if (extra == 1) { "Delete the copy · " + waste } else { "Delete " + extra.to_string() + " copies · " + waste };
+    let label = if m.confirm == "copies:" + at.to_string() { "Confirm: keep " + store.base(twins.paths[kept]) } else if extra == 1 { "Delete the copy · " + waste } else { "Delete " + extra.to_string() + " copies · " + waste };
     rows = rows.append(ui.card(lines.append(actions_row([ui.text_button(label, RemoveCopies(at))]))).spaced(4.0).wide());
   }
   return sheet("What this folder holds", rows.concat(map_rows(u)), "usage");
@@ -4486,14 +4486,14 @@ function app_shown(m: Model): Option[apps.App] {
     return None;
   };
   let found = m.apps.filter((a: apps.App): bool => a.package == package);
-  return if (found.len() > 0) { Some(found[0]) } else { None };
+  return if found.len() > 0 { Some(found[0]) } else { None };
 }
 
 // Copies the APK of `app` to the file `to`. An app with split APKs
 // becomes a bundle that Install takes.
 function kept_app(app: apps.App, to: string): Result[(), string] {
   let made = create_dir_all(store.parent(to));
-  if (app.splits.len() == 0) {
+  if app.splits.len() == 0 {
     let src = archive.file(store.Local, app.path);
     let (flow, sum) = archive.drain(archive.flow(src, 0i64, archive.size(src)?, false), -1i64, store.Local, to)?;
     return Ok(());
@@ -4512,9 +4512,9 @@ function apps_page(m: Model): ui.El[Msg] {
   }
   rows = rows.append(ui.field[Msg]("app", m.app_needle, "Search the apps").on_edit((text: string): Msg => AppNeedle(text)));
   rows = rows.append(ui.row([ui.toggle(m.app_system, "Apps of the phone itself", AppSystem(!m.app_system)), ui.text[Msg]("Apps of the phone itself").grow(1.0)]).spaced(12.0).centered().wide());
-  rows = rows.append(ui.text[Msg](list.len().to_string() + (if (list.len() == 1) { " app · " } else { " apps · " }) + store.size_text(total)).colored(ui.MUTED));
+  rows = rows.append(ui.text[Msg](list.len().to_string() + (if list.len() == 1 { " app · " } else { " apps · " }) + store.size_text(total)).colored(ui.MUTED));
   for a in list {
-    let detail = (if (a.version.len() > 0) { a.version + " · " } else { "" }) + store.size_text(a.size) + " · " + a.package;
+    let detail = (if a.version.len() > 0 { a.version + " · " } else { "" }) + store.size_text(a.size) + " · " + a.package;
     rows = rows.append(place_row(file_glyph("app.apk", ui.INK), a.label, detail, OpenApp(a.package)).described("App " + a.label));
   }
   return sheet("Apps", rows, "apps");
@@ -4525,22 +4525,22 @@ function app_page(m: Model, package: string): ui.El[Msg] {
     return sheet("App", notice(m), "app");
   };
   let rows = notice(m);
-  if (m.loading) {
+  if m.loading {
     rows = rows.append(ui.text[Msg]("Copying…").colored(ui.MUTED));
   }
   let facts = [("Package", a.package), ("Version", a.version), ("Size", store.size_text(a.size)), ("APK", a.path)];
-  if (a.splits.len() > 0) {
+  if a.splits.len() > 0 {
     facts = facts.append(("Split APKs", a.splits.len().to_string()));
   }
-  facts = facts.append(("Kind", if (a.system) { "An app of the phone itself" } else { "An app that a person installed" }));
+  facts = facts.append(("Kind", if a.system { "An app of the phone itself" } else { "An app that a person installed" }));
   for fact in facts {
-    if (fact.1.len() > 0) {
+    if fact.1.len() > 0 {
       rows = rows.append(ui.column([ui.text[Msg](fact.0).colored(ui.MUTED), ui.text[Msg](fact.1).wide()]).spaced(2.0).wide());
     }
   }
   rows = rows.append(actions_row([ui.button("Open", AppAct(apps.OPEN)).described("Open the app"), ui.outlined_button("App info", AppAct(apps.INFO))]));
-  rows = rows.append(actions_row([ui.outlined_button("Save the APK", SaveApp)].concat(if (a.system) { [] } else { [ui.outlined_button("Uninstall", AppAct(apps.REMOVE))] })));
-  rows = rows.append(ui.text[Msg](if (a.splits.len() > 0) { "Save the APK puts a bundle of the APK files in Download. Install takes that bundle." } else { "Save the APK puts a copy of the APK file in Download." }).colored(ui.MUTED).wide());
+  rows = rows.append(actions_row([ui.outlined_button("Save the APK", SaveApp)].concat(if a.system { [] } else { [ui.outlined_button("Uninstall", AppAct(apps.REMOVE))] })));
+  rows = rows.append(ui.text[Msg](if a.splits.len() > 0 { "Save the APK puts a bundle of the APK files in Download. Install takes that bundle." } else { "Save the APK puts a copy of the APK file in Download." }).colored(ui.MUTED).wide());
   return sheet(a.label, rows, "app");
 }
 
@@ -4549,27 +4549,27 @@ function secret_card(m: Model): ui.El[Msg][] {
   let Some(again) = m.ask else {
     return [];
   };
-  let makes = match (again) {
+  let makes = match again {
     Zip(_) => true,
     _ => false,
   };
-  let paper = match (again) {
+  let paper = match again {
     PdfSecret => true,
     _ => false,
   };
   let rows = [
-    ui.text[Msg](if (makes) { "Password of the new archive" } else if (paper) { "Password of the PDF file" } else { "Password of the archive" }).weighted(600),
+    ui.text[Msg](if makes { "Password of the new archive" } else if paper { "Password of the PDF file" } else { "Password of the archive" }).weighted(600),
     ui.field[Msg]("secret", m.secret, "Password").secret().on_edit((text: string): Msg => SecretText(text)).on_submit(SecretGo),
   ];
-  if (makes) {
+  if makes {
     rows = rows.append(ui.text[Msg]("The files get AES with a key of 256 bits. The names of the files stay in view.").colored(ui.MUTED).wide());
   }
-  return [ui.card(rows.append(actions_row([ui.button(if (makes) { "Zip" } else { "Continue" }, SecretGo), ui.text_button("Cancel", SecretCancel)]))).spaced(8.0).wide()];
+  return [ui.card(rows.append(actions_row([ui.button(if makes { "Zip" } else { "Continue" }, SecretGo), ui.text_button("Cancel", SecretCancel)]))).spaced(8.0).wide()];
 }
 
 function inside_page(m: Model, name: string): ui.El[Msg] {
   let rows = notice(m).concat(secret_card(m));
-  if (m.loading) {
+  if m.loading {
     rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
   }
   rows = rows.append(ui.text[Msg](name + "/" + m.inside_dir).colored(ui.MUTED).wide());
@@ -4581,11 +4581,11 @@ function inside_page(m: Model, name: string): ui.El[Msg] {
   for at in files {
     let member = m.inside[at];
     let short = store.base(pack.safe_parts(member.name).join("/"));
-    let detail = if (member.size >= 0i64) { store.size_text(member.size) } else { "" };
+    let detail = if member.size >= 0i64 { store.size_text(member.size) } else { "" };
     let words = ui.column([ui.text[Msg](short).sized(16.0).clamped(1), ui.text[Msg](detail).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide();
     rows = rows.append(ui.row([file_glyph(short, ui.INK), words]).aligned(ui.CENTER).spaced(14.0).wide().height(56.0).on_tap(InsideFile(at)).described("File " + short));
   }
-  if (!m.loading && folders.len() + files.len() == 0 && m.fault.len() == 0) {
+  if !m.loading && folders.len() + files.len() == 0 && m.fault.len() == 0 {
     rows = rows.append(ui.text[Msg]("This folder is empty.").colored(ui.MUTED));
   }
   return sheet("Inside", rows, "inside:" + name + ":" + m.inside_dir);
@@ -4593,22 +4593,22 @@ function inside_page(m: Model, name: string): ui.El[Msg] {
 
 // One block of a Markdown document.
 function block_row(b: peek.Block): ui.El[Msg] {
-  if (b.kind == peek.TITLE) {
+  if b.kind == peek.TITLE {
     return ui.text[Msg](b.text).sized(24.0).wide();
   }
-  if (b.kind == peek.HEAD) {
+  if b.kind == peek.HEAD {
     return ui.text[Msg](b.text).sized(20.0).wide();
   }
-  if (b.kind == peek.SMALL_HEAD) {
+  if b.kind == peek.SMALL_HEAD {
     return ui.text[Msg](b.text).sized(17.0).wide();
   }
-  if (b.kind == peek.CODE) {
+  if b.kind == peek.CODE {
     return ui.card([ui.text[Msg](b.text).sized(12.0).wide()]).wide();
   }
-  if (b.kind == peek.QUOTE) {
+  if b.kind == peek.QUOTE {
     return ui.text[Msg](b.text).colored(ui.MUTED).wide();
   }
-  if (b.kind == peek.RULE) {
+  if b.kind == peek.RULE {
     return ui.text[Msg]("———").colored(ui.MUTED).wide();
   }
   return ui.text[Msg](b.text).wide();
@@ -4624,16 +4624,16 @@ function byte_row(line: peek.Line): ui.El[Msg] {
 // The buttons that change how the text page shows the file.
 function view_buttons(m: Model, name: string): ui.El[Msg][] {
   let buttons: ui.El[Msg][] = [];
-  if (m.whole && m.view_as == AS_TEXT) {
+  if m.whole && m.view_as == AS_TEXT {
     buttons = buttons.append(ui.outlined_button("Edit", EditStart));
   }
-  if (m.view_as != AS_TEXT) {
+  if m.view_as != AS_TEXT {
     buttons = buttons.append(ui.text_button("Text", ViewAs(AS_TEXT)).described("Show as text"));
   }
-  if (m.view_as != AS_DOCUMENT && m.whole && peek.is_markdown(name)) {
+  if m.view_as != AS_DOCUMENT && m.whole && peek.is_markdown(name) {
     buttons = buttons.append(ui.text_button("Document", ViewAs(AS_DOCUMENT)).described("Show as a document"));
   }
-  if (m.view_as != AS_BYTES) {
+  if m.view_as != AS_BYTES {
     buttons = buttons.append(ui.text_button("Bytes", ViewAs(AS_BYTES)).described("Show the bytes"));
   }
   return buttons;
@@ -4645,31 +4645,31 @@ function text_page(m: Model, name: string): ui.El[Msg] {
     let found = peek.count(text, m.seek);
     rows = rows.append(actions_row([ui.button("Save", EditSave), ui.text_button("Discard", EditCancel)]));
     rows = rows.append(ui.field[Msg]("seek", m.seek, "Find").on_edit((now: string): Msg => Seek(now)));
-    if (m.seek.len() > 0) {
-      rows = rows.append(ui.text[Msg](if (found == 1) { "1 time in the text" } else { found.to_string() + " times in the text" }).colored(ui.MUTED));
+    if m.seek.len() > 0 {
+      rows = rows.append(ui.text[Msg](if found == 1 { "1 time in the text" } else { found.to_string() + " times in the text" }).colored(ui.MUTED));
       rows = rows.append(ui.field[Msg]("swap", m.swap, "Replace with").on_edit((now: string): Msg => Swap(now)));
       rows = rows.append(actions_row([ui.text_button("Replace all", SwapAll)]));
     }
     rows = rows.append(ui.area[Msg]("edit", text, "The text of the file", 16).on_edit((now: string): Msg => EditText(now)).sized(13.0));
     return sheet(name, rows, "text:" + name);
   }
-  if (m.loading) {
+  if m.loading {
     rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
     return sheet(name, rows, "text:" + name);
   }
-  if (m.doc_parts > 0) {
-    if (m.doc_parts > 1) {
+  if m.doc_parts > 0 {
+    if m.doc_parts > 1 {
       rows = rows.append(actions_row(turn_buttons(m.doc_part, m.doc_parts, "part", (to: i32): Msg => ReadDocument(name, to))));
     }
     return sheet(name, rows.concat(peek.blocks(m.preview).map(block_row)), "text:" + name + ":" + m.doc_part.to_string());
   }
   rows = rows.append(actions_row(view_buttons(m, name)));
-  if (m.view_as == AS_BYTES) {
-    if (m.bytes.len() == 0) {
+  if m.view_as == AS_BYTES {
+    if m.bytes.len() == 0 {
       rows = rows.append(ui.text[Msg]("The file is empty.").colored(ui.MUTED));
     }
     rows = rows.concat(peek.table(m.bytes).map(byte_row));
-  } else if (m.view_as == AS_DOCUMENT && m.whole) {
+  } else if m.view_as == AS_DOCUMENT && m.whole {
     rows = rows.concat(peek.blocks(m.preview).map(block_row));
   } else {
     rows = rows.append(ui.text[Msg](m.preview).sized(13.0).wide());
@@ -4682,7 +4682,7 @@ function text_page(m: Model, name: string): ui.El[Msg] {
 // part at the size of the box. `key` names the image.
 function zoomable(m: Model, key: string, shown: draw.Image): ui.El[Msg] {
   let view = m.zoomed;
-  let drawn = if (view.zoom <= 1.0) { ui.picture[Msg](key, shown) } else { ui.canvas[Msg](key + ":" + zoom.key(view), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.image(x, y, w, h, zoom.part(shown, view, w, h))) };
+  let drawn = if view.zoom <= 1.0 { ui.picture[Msg](key, shown) } else { ui.canvas[Msg](key + ":" + zoom.key(view), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.image(x, y, w, h, zoom.part(shown, view, w, h))) };
   return drawn.on_fingers("picture", (fingers: ui.Finger[]): Msg => Touch(fingers));
 }
 
@@ -4690,10 +4690,10 @@ function zoomable(m: Model, key: string, shown: draw.Image): ui.El[Msg] {
 // `count`, with the place of that one.
 function turn_buttons(at: i32, count: i32, what: string, to: (i32) => Msg): ui.El[Msg][] {
   let steps: ui.El[Msg][] = [];
-  if (at > 0) {
+  if at > 0 {
     steps = steps.append(ui.outlined_button("Previous", to(at - 1)).described("Previous " + what));
   }
-  if (at + 1 < count) {
+  if at + 1 < count {
     steps = steps.append(ui.outlined_button("Next", to(at + 1)).described("Next " + what));
   }
   return steps.append(ui.text[Msg](what.capitalize() + " " + (at + 1).to_string() + " of " + count.to_string()).colored(ui.MUTED));
@@ -4708,7 +4708,7 @@ pub const PICTURE_ROOM_DP: f64 = 220.0;
 // is then too high for the place.
 pub function fitted(w: i32, h: i32, wide: f64, high: f64): (f64, f64) {
   let full = wide * (h as f64) / (w.max(1) as f64);
-  if (full <= high || high <= 0.0) {
+  if full <= high || high <= 0.0 {
     return (wide, full);
   }
   return (high * (w as f64) / (h.max(1) as f64), high);
@@ -4716,40 +4716,40 @@ pub function fitted(w: i32, h: i32, wide: f64, high: f64): (f64, f64) {
 
 function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   let rows = notice(m);
-  if (m.loading) {
+  if m.loading {
     rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
   }
   if let Some(shown) = m.picture {
     // A page of a comic keeps the whole width, because its text must be legible.
-    let room = if (m.comic == 0) { screen.height() - PICTURE_ROOM_DP } else { 0.0 };
+    let room = if m.comic == 0 { screen.height() - PICTURE_ROOM_DP } else { 0.0 };
     let (wide, high) = fitted(shown.width, shown.height, screen.width() - 32.0, room);
     let view = m.zoomed;
     rows = rows.append(zoomable(m, "picture:" + m.path + "/" + name, shown).width(wide).height(high).rounded(8.0).described("Picture " + name));
     let size = shown.width.to_string() + " × " + shown.height.to_string() + " shown";
-    rows = rows.append(ui.text[Msg](if (view.zoom > 1.0) { size + " · " + ((view.zoom * 10.0).round() / 10.0).to_string() + "×" } else { size }).colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg](if view.zoom > 1.0 { size + " · " + ((view.zoom * 10.0).round() / 10.0).to_string() + "×" } else { size }).colored(ui.MUTED));
   }
-  if (m.comic == 0 && m.picture.is_some() && retouch.takes(name)) {
+  if m.comic == 0 && m.picture.is_some() && retouch.takes(name) {
     let tools = [
       ui.text_button("Left", Change(retouch.Left)).described("Turn the picture to the left"),
       ui.text_button("Right", Change(retouch.Right)).described("Turn the picture to the right"),
       ui.text_button("Mirror", Change(retouch.Mirror)).described("Mirror the picture"),
     ];
-    rows = rows.append(actions_row(if (m.zoomed.zoom > 1.0) { tools.append(ui.text_button("Crop", CropToView).described("Crop the picture to the view")) } else { tools }));
-    if (m.ops.len() > 0) {
+    rows = rows.append(actions_row(if m.zoomed.zoom > 1.0 { tools.append(ui.text_button("Crop", CropToView).described("Crop the picture to the view")) } else { tools }));
+    if m.ops.len() > 0 {
       rows = rows.append(actions_row([ui.button("Save a copy", SaveChanged), ui.text_button("Discard", ShowPicture(name, m.wide)).described("Discard the changes")]));
     }
   }
-  if (m.comic > 1) {
+  if m.comic > 1 {
     rows = rows.append(actions_row(turn_buttons(m.comic_at, m.comic, "page", (to: i32): Msg => ShowComic(name, to, m.wide))));
   }
   let all = pictures(m);
   let at = place_in(all, name);
-  if (m.comic == 0 && at >= 0 && all.len() > 1) {
+  if m.comic == 0 && at >= 0 && all.len() > 1 {
     let steps: ui.El[Msg][] = [];
-    if (at > 0) {
+    if at > 0 {
       steps = steps.append(ui.outlined_button("Previous", Beside(-1)).described("Previous picture"));
     }
-    if (at + 1 < all.len()) {
+    if at + 1 < all.len() {
       steps = steps.append(ui.outlined_button("Next", Beside(1)).described("Next picture"));
     }
     rows = rows.append(actions_row(steps.append(ui.text[Msg]((at + 1).to_string() + " of " + all.len().to_string()).colored(ui.MUTED))));
@@ -4760,9 +4760,9 @@ function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
 // A time in ms as minutes and seconds, with hours for a long video.
 pub function clock_text(ms: i64): string {
   let all = ms.max(0i64) / 1000i64;
-  let two = (n: i64): string => if (n < 10i64) { "0" + n.to_string() } else { n.to_string() };
+  let two = (n: i64): string => if n < 10i64 { "0" + n.to_string() } else { n.to_string() };
   let end = two(all % 60i64);
-  if (all < 3600i64) {
+  if all < 3600i64 {
     return (all / 60i64).to_string() + ":" + end;
   }
   return (all / 3600i64).to_string() + ":" + two(all / 60i64 % 60i64) + ":" + end;
@@ -4776,34 +4776,34 @@ pub const FILM_BOTTOM_DP: i32 = 216;
 
 // The Video page: the bar, the room for the video, and the controls.
 function video_page(m: Model, name: string): ui.El[Msg] {
-  let part = if (m.film_long > 0i64) { m.film_at as f64 / (m.film_long as f64) } else { 0.0 };
-  let state = if (m.fault.len() > 0) { "" } else if (!m.film_ready) { "Opening…" } else { clock_text(m.film_at) + " / " + clock_text(m.film_long) };
+  let part = if m.film_long > 0i64 { m.film_at as f64 / (m.film_long as f64) } else { 0.0 };
+  let state = if m.fault.len() > 0 { "" } else if !m.film_ready { "Opening…" } else { clock_text(m.film_at) + " / " + clock_text(m.film_long) };
   let controls = ui.card([
     ui.slider(part, (to: f64): Msg => FilmSlide(to)).described("Position"),
     ui.row([ui.text[Msg](state).colored(ui.MUTED).wide()]).wide(),
     actions_row([
       ui.text_button("−10 s", FilmSkip(-10000i64)).described("Back 10 seconds"),
-      ui.button(if (m.film_playing) { "Pause" } else { "Play" }, FilmToggle),
+      ui.button(if m.film_playing { "Pause" } else { "Play" }, FilmToggle),
       ui.text_button("+10 s", FilmSkip(10000i64)).described("Forward 10 seconds"),
     ]),
   ]).spaced(4.0).wide();
   // The words are over the bottom of the picture, white on black.
-  let words: ui.El[Msg][] = if (m.subs_on && m.film_cue.len() > 0) { [ui.column([ui.text[Msg](m.film_cue).colored(draw.rgb(255, 255, 255)).clamped(3).padding_xy(10.0, 4.0).background(draw.rgb(0, 0, 0)).rounded(4.0).described("Subtitle: " + m.film_cue)]).aligned(ui.CENTER).wide()] } else { [] };
-  if (m.film_bare) {
+  let words: ui.El[Msg][] = if m.subs_on && m.film_cue.len() > 0 { [ui.column([ui.text[Msg](m.film_cue).colored(draw.rgb(255, 255, 255)).clamped(3).padding_xy(10.0, 4.0).background(draw.rgb(0, 0, 0)).rounded(4.0).described("Subtitle: " + m.film_cue)]).aligned(ui.CENTER).wide()] } else { [] };
+  if m.film_bare {
     return ui.column([ui.box[Msg]().wide().tall().on_tap(FilmBare(false)).described("Video " + name + ", full screen")].concat(words)).wide().tall();
   }
   let all = videos(m);
   let at = place_in(all, name);
   let steps: ui.El[Msg][] = [];
-  if (at > 0) {
+  if at > 0 {
     steps = steps.append(ui.text_button("Previous", Beside(-1)).described("Previous video"));
   }
-  if (at >= 0 && at + 1 < all.len()) {
+  if at >= 0 && at + 1 < all.len() {
     steps = steps.append(ui.text_button("Next", Beside(1)).described("Next video"));
   }
   let room: ui.El[Msg] = ui.box().wide().tall().on_tap(FilmBare(true)).described("Video " + name);
-  if (m.cues.len() > 0) {
-    steps = steps.append(ui.text_button("Subtitles", SubsToggle).described("Subtitles, " + (if (m.subs_on) { "on" } else { "off" })));
+  if m.cues.len() > 0 {
+    steps = steps.append(ui.text_button("Subtitles", SubsToggle).described("Subtitles, " + (if m.subs_on { "on" } else { "off" })));
   }
   let body = ui.column(notice(m).append(room).concat(words).append(controls)).spaced(8.0).padding_xy(16.0, 8.0).wide().tall();
   return ui.column([ui.app_bar(name, Some(ClosePage), steps), body]).wide().tall();
@@ -4813,11 +4813,11 @@ function video_page(m: Model, name: string): ui.El[Msg] {
 // and to the page after.
 function pdf_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   let rows = notice(m).concat(secret_card(m));
-  if (m.leaves > 1) {
-    let turn = (label: string, to: i32): ui.El[Msg] => if (to < 0 || to >= m.leaves) { ui.text[Msg](label).colored(ui.MUTED).padding_xy(12.0, 8.0) } else { ui.text_button(label, TurnTo(to)).described(label + " page") };
+  if m.leaves > 1 {
+    let turn = (label: string, to: i32): ui.El[Msg] => if to < 0 || to >= m.leaves { ui.text[Msg](label).colored(ui.MUTED).padding_xy(12.0, 8.0) } else { ui.text_button(label, TurnTo(to)).described(label + " page") };
     rows = rows.append(ui.row([turn("Previous", m.leaf - 1), ui.text[Msg]("Page " + (m.leaf + 1).to_string() + " of " + m.leaves.to_string()).wide(), turn("Next", m.leaf + 1)]).aligned(ui.CENTER).wide());
   }
-  if (m.leaves > 3) {
+  if m.leaves > 3 {
     rows = rows.append(ui.field[Msg]("leaf", "", "Go to page").on_edit((text: string): Msg => LeafText(text)));
   }
   if let Some(shown) = m.picture {
@@ -4836,7 +4836,7 @@ function labelled(label: string, name: string, value: string, hint: string, fiel
 // The key of an SSH server in the form: a button that makes one, or its
 // public line with the buttons that share it and remove it.
 function key_rows(key: string): ui.El[Msg] {
-  if (key.len() == 0) {
+  if key.len() == 0 {
     return ui.column([
       ui.text[Msg]("Key").colored(ui.MUTED),
       ui.text[Msg]("A key signs in with no password. The server needs its public part.").colored(ui.MUTED).wide(),
@@ -4854,7 +4854,7 @@ function key_rows(key: string): ui.El[Msg] {
 // The place of `name` in `names`, or -1.
 function place_in(names: string[], name: string): i32 {
   for i in 0..names.len() {
-    if (names[i] == name) {
+    if names[i] == name {
       return i;
     }
   }
@@ -4871,7 +4871,7 @@ function pictures(m: Model): string[] {
 function beside(m: Model, step: i32): Model {
   if let Pdf(_) = m.page {
     let to = m.leaf + step;
-    if (to < 0 || to >= m.leaves || m.pdf_path.len() == 0) {
+    if to < 0 || to >= m.leaves || m.pdf_path.len() == 0 {
       return m;
     }
     return Model { ...m, leaf: to, leaf_wanted: true, zoomed: zoom.whole() };
@@ -4879,7 +4879,7 @@ function beside(m: Model, step: i32): Model {
   if let Video(film) = m.page {
     let all = videos(m);
     let at = place_in(all, film) + step;
-    if (at < 0 || at >= all.len() || !all.contains(film)) {
+    if at < 0 || at >= all.len() || !all.contains(film) {
       return m;
     }
     return play_here(film_kept(m), all[at]);
@@ -4887,9 +4887,9 @@ function beside(m: Model, step: i32): Model {
   let Picture(name) = m.page else {
     return m;
   };
-  if (m.comic > 0) {
+  if m.comic > 0 {
     let to = m.comic_at + step;
-    if (to < 0 || to >= m.comic) {
+    if to < 0 || to >= m.comic {
       return m;
     }
     let revision = m.revision + 1i64;
@@ -4897,7 +4897,7 @@ function beside(m: Model, step: i32): Model {
   }
   let all = pictures(m);
   let at = place_in(all, name) + step;
-  if (at < 0 || at >= all.len() || !all.contains(name)) {
+  if at < 0 || at >= all.len() || !all.contains(name) {
     return m;
   }
   let revision = m.revision + 1i64;
@@ -4906,7 +4906,7 @@ function beside(m: Model, step: i32): Model {
 
 // The file of the group `at` of copies that stays.
 function kept_of(m: Model, at: i32): i32 {
-  if (m.keep_group == at && m.keep_which >= 0 && m.keep_which < m.usage.twins[at].paths.len()) {
+  if m.keep_group == at && m.keep_which >= 0 && m.keep_which < m.usage.twins[at].paths.len() {
     return m.keep_which;
   }
   return 0;
@@ -4915,13 +4915,13 @@ function kept_of(m: Model, at: i32): i32 {
 // The button that asks the server for its shares, and a button for each
 // share that it gave.
 function share_picker(m: Model): ui.El[Msg] {
-  let buttons: ui.El[Msg][] = [ui.text_button(if (m.finding) { "Looking…" } else { "Find shares" }, FindShares)];
+  let buttons: ui.El[Msg][] = [ui.text_button(if m.finding { "Looking…" } else { "Find shares" }, FindShares)];
   for name in m.shares {
-    let chosen = match (m.draft.link) {
+    let chosen = match m.draft.link {
       store.Smb(s) => name == s.share,
       _ => false,
     };
-    let pick = if (chosen) { ui.button(name, PickShare(name)) } else { ui.outlined_button(name, PickShare(name)) };
+    let pick = if chosen { ui.button(name, PickShare(name)) } else { ui.outlined_button(name, PickShare(name)) };
     buttons = buttons.append(pick.described("Share " + name));
   }
   return actions_row(buttons);
@@ -4931,7 +4931,7 @@ function share_picker(m: Model): ui.El[Msg] {
 // and an S3 service have an address of the web, so the app does not look
 // for them.
 pub function scan_port(d: Saved): i32 {
-  return match (d.link) {
+  return match d.link {
     store.Sftp(_) => SSH_PORT,
     store.Ftp(_) => FTP_PORT,
     store.Nfs(_) => NFS_PORT,
@@ -4942,16 +4942,16 @@ pub function scan_port(d: Saved): i32 {
 // The button that looks for servers on the network, and a button for each
 // server that it found.
 function server_picker(m: Model): ui.El[Msg] {
-  let buttons: ui.El[Msg][] = [ui.text_button(if (m.scanning) { "Looking…" } else { "Find servers" }, FindServers)];
+  let buttons: ui.El[Msg][] = [ui.text_button(if m.scanning { "Looking…" } else { "Find servers" }, FindServers)];
   for host in m.hosts {
-    let chosen = match (m.draft.link) {
+    let chosen = match m.draft.link {
       store.Smb(s) => host == s.host,
       store.Sftp(s) => host == s.host,
       store.Ftp(s) => host == s.host,
       store.Nfs(s) => host == s.host,
       _ => false,
     };
-    let pick = if (chosen) { ui.button(host, PickServer(host)) } else { ui.outlined_button(host, PickServer(host)) };
+    let pick = if chosen { ui.button(host, PickServer(host)) } else { ui.outlined_button(host, PickServer(host)) };
     buttons = buttons.append(pick.described("Server " + host));
   }
   return actions_row(buttons);
@@ -4962,8 +4962,8 @@ function kind_picker(chosen: i32): ui.El[Msg] {
   let names = ["SMB", "WebDAV", "SFTP", "FTP", "S3", "NFS"];
   let buttons: ui.El[Msg][] = [];
   for kind in 0..names.len() {
-    let button = if (kind == chosen) { ui.button(names[kind], DraftKind(kind)) } else { ui.outlined_button(names[kind], DraftKind(kind)) };
-    buttons = buttons.append(button.described(names[kind] + " server" + (if (kind == chosen) { ", chosen" } else { "" })));
+    let button = if kind == chosen { ui.button(names[kind], DraftKind(kind)) } else { ui.outlined_button(names[kind], DraftKind(kind)) };
+    buttons = buttons.append(button.described(names[kind] + " server" + (if kind == chosen { ", chosen" } else { "" })));
   }
   return actions_row(buttons);
 }
@@ -4973,7 +4973,7 @@ function password_field(text: string): ui.El[Msg] {
 }
 
 function server_page(m: Model, at: i32): ui.El[Msg] {
-  let fields: ui.El[Msg][] = match (m.draft.link) {
+  let fields: ui.El[Msg][] = match m.draft.link {
     store.Smb(s) => [
       kind_picker(KIND_SMB),
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:4450", 1),
@@ -5005,7 +5005,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
       server_picker(m),
       labelled("User", "user", s.user, "Leave empty for anonymous", 3),
       password_field(s.password),
-      ui.row([ui.toggle(s.secure, "Encrypt with TLS", Draft(5, if (s.secure) { "" } else { "tls" })), ui.text[Msg]("Encryption").grow(1.0)]).spaced(12.0).centered().wide(),
+      ui.row([ui.toggle(s.secure, "Encrypt with TLS", Draft(5, if s.secure { "" } else { "tls" })), ui.text[Msg]("Encryption").grow(1.0)]).spaced(12.0).centered().wide(),
       labelled("Folder", "root", s.root, "Leave empty for the first folder", 2),
     ],
     store.Nfs(s) => [
@@ -5026,52 +5026,52 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
   };
   let rows = notice(m).concat(fields).append(labelled("Name in this app", "label", m.draft.name, "Optional", 0));
   let buttons = [ui.button("Save", SaveServer)];
-  if (at >= 0) {
-    buttons = buttons.append(ui.text_button(if (m.confirm == "server") { "Confirm removal" } else { "Remove" }, DeleteServer));
+  if at >= 0 {
+    buttons = buttons.append(ui.text_button(if m.confirm == "server" { "Confirm removal" } else { "Remove" }, DeleteServer));
   }
   rows = rows.append(actions_row(buttons));
-  let about = match (m.draft.link) {
+  let about = match m.draft.link {
     store.Smb(_) => "Files speaks SMB 2 and SMB 3, and encrypts with SMB 3.1.1. The password stays on this phone.",
     store.Dav(_) => "Files speaks WebDAV, such as Nextcloud and the WebDAV service of a NAS. Use https:// so that the password goes encrypted. The password stays on this phone.",
     store.Sftp(_) => "Files speaks SFTP, the file service of SSH, with a password. The connection is encrypted, and the app shows the key of a server that it sees for the first time. The password stays on this phone.",
     store.S3(_) => "Files speaks the S3 protocol of Amazon S3, Cloudflare R2, Backblaze B2, Wasabi and MinIO. Each request has a signature, so the secret key does not go to the service. Use https:// so that the files go encrypted. The secret key stays on this phone.",
     store.Nfs(_) => "Files speaks NFS version 3 over TCP. NFS has no password and no encryption: the server trusts the address of the phone and the user number. Use it only on a network that you trust.",
-    store.Ftp(x) => if (x.secure) { "Files speaks FTP with TLS: the password and the files go encrypted. A server with a certificate of its own shows its fingerprint the first time. The password stays on this phone." } else { "FTP with no TLS has no encryption: the password and the files go as they are. Use it only on a network that you trust." },
+    store.Ftp(x) => if x.secure { "Files speaks FTP with TLS: the password and the files go encrypted. A server with a certificate of its own shows its fingerprint the first time. The password stays on this phone." } else { "FTP with no TLS has no encryption: the password and the files go as they are. Use it only on a network that you trust." },
   };
   rows = rows.append(ui.text[Msg](about).colored(ui.MUTED));
-  return sheet(if (at >= 0) { "Edit server" } else { "Add a server" }, rows, "server");
+  return sheet(if at >= 0 { "Edit server" } else { "Add a server" }, rows, "server");
 }
 
 // The screen of a locked app: a field for the password, and nothing of
 // the phone.
 function lock_page(m: Model): ui.El[Msg] {
   let rows: ui.El[Msg][] = [look_ui.dots("FILES", 28.0, ui.INK), ui.text[Msg]("The app is locked.").sized(16.0)];
-  if (m.fault.len() > 0) {
+  if m.fault.len() > 0 {
     rows = rows.append(ui.text[Msg](m.fault).colored(ui.ERROR).wide());
   }
   rows = rows.append(ui.field[Msg]("lock", m.lock_text, "Password").secret().on_edit((text: string): Msg => LockText(text)).on_submit(Unlock));
-  rows = rows.append(if (m.loading) { ui.text[Msg]("One moment…").colored(ui.MUTED) } else { ui.button("Unlock", Unlock) });
+  rows = rows.append(if m.loading { ui.text[Msg]("One moment…").colored(ui.MUTED) } else { ui.button("Unlock", Unlock) });
   return ui.column(rows).spaced(16.0).padding_xy(24.0, 48.0).wide().tall();
 }
 
 // The rows of the home screen that set and remove the password.
 function lock_rows(m: Model): ui.El[Msg][] {
   let vault = place_row(glyph(FOLDER, "vault", ui.MUTED), "Vault", "Items with a password", OpenVault);
-  if (m.lock.len() == 0) {
+  if m.lock.len() == 0 {
     return [section("LOCK"), vault, ui.row([
       ui.field[Msg]("lock-new", m.lock_new, "A password for the app").secret().on_edit((text: string): Msg => NewLockText(text)).on_submit(SetLock).wide(),
       ui.text_button("Set", SetLock).described("Set the password of the app"),
     ]).aligned(ui.CENTER).spaced(8.0).wide()];
   }
-  let drop = if (m.confirm == "lock") { "Confirm: remove the password" } else { "Remove the password" };
+  let drop = if m.confirm == "lock" { "Confirm: remove the password" } else { "Remove the password" };
   return [section("LOCK"), vault, ui.text[Msg]("The app asks for the password when it starts.").colored(ui.MUTED).wide(), actions_row([ui.outlined_button("Lock now", LockNow), ui.text_button(drop, DropLock)])];
 }
 
 pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
-  if (m.locked) {
+  if m.locked {
     return lock_page(m);
   }
-  match (m.page) {
+  match m.page {
     Home => {
       return home(m);
     },
@@ -5115,33 +5115,33 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
 }
 
 function system(event: android.Event, platform: Platform): Option[Msg] {
-  let resumed = match (event) {
+  let resumed = match event {
     android.Resume => true,
     _ => false,
   };
-  let paused = match (event) {
+  let paused = match event {
     android.Pause => true,
     _ => false,
   };
   // Another app gives a file with the intent that starts the activity,
   // or with an intent for the activity that runs.
-  if (resumed || intents.event(event)) {
+  if resumed || intents.event(event) {
     if let Some(file) = platform.incoming() {
-      return Some(if (file.action.len() > 0) { Shortcut(file.action) } else { Arrived(file) });
+      return Some(if file.action.len() > 0 { Shortcut(file.action) } else { Arrived(file) });
     }
   }
-  if (resumed) {
+  if resumed {
     return Some(Resumed);
   }
   if let android.Posted(kind, status) = event {
-    if (kind == bundle.DONE) {
+    if kind == bundle.DONE {
       return Some(Installed(status as i32));
     }
   }
-  if (paused) {
+  if paused {
     return Some(Left);
   }
-  return match (player.event(event)) {
+  return match player.event(event) {
     Some(player.Prepared) => Some(FilmChange(FILM_READY)),
     Some(player.Completed) => Some(FilmChange(FILM_ENDED)),
     Some(player.Failed(what, extra)) => Some(FilmFailed(what, extra)),

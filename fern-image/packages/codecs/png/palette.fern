@@ -10,13 +10,13 @@ function valid_depth(depth: i32): bool {
 }
 
 function table_shape(colors: [u8], alpha: [u8], has_alpha: bool, depth: i32): Result[(), PaletteError] {
-  if (!valid_depth(depth)) {
+  if !valid_depth(depth) {
     return Err(PaletteError.Depth);
   }
-  if (colors.len() == 0 || colors.len() % 3 != 0 || colors.len() / 3 > 1 << depth) {
+  if colors.len() == 0 || colors.len() % 3 != 0 || colors.len() / 3 > 1 << depth {
     return Err(PaletteError.Palette);
   }
-  if (alpha.len() > colors.len() / 3 || !has_alpha && alpha.len() != 0) {
+  if alpha.len() > colors.len() / 3 || !has_alpha && alpha.len() != 0 {
     return Err(PaletteError.Transparency);
   }
   return Ok(());
@@ -25,32 +25,32 @@ function table_shape(colors: [u8], alpha: [u8], has_alpha: bool, depth: i32): Re
 // PLTE triples and optional tRNS bytes retain their exact sample values.
 pub function prepare(colors: [u8], alpha: [u8], has_alpha: bool, depth: i32, cancelled: () => bool): Result[IndexedPalette, PaletteError] {
   table_shape(colors, alpha, has_alpha, depth)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(PaletteError.Cancelled);
   }
   let rgba: u8[] = [];
   for i in 0..colors.len() / 3 {
-    if (i % 32 == 0 && cancelled()) {
+    if i % 32 == 0 && cancelled() {
       return Err(PaletteError.Cancelled);
     }
-    let opacity = if (i < alpha.len()) { alpha[i] } else { 255 as u8 };
+    let opacity = if i < alpha.len() { alpha[i] } else { 255 as u8 };
     rgba = rgba.append(colors[i * 3]).append(colors[i * 3 + 1]).append(colors[i * 3 + 2]).append(opacity);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(PaletteError.Cancelled);
   }
   return Ok(IndexedPalette { rgba: rgba, depth: depth, has_alpha: has_alpha });
 }
 
 function row_shape(row: [u8], width: i32, palette: IndexedPalette): Result[(), PaletteError] {
-  if (!valid_depth(palette.depth)) {
+  if !valid_depth(palette.depth) {
     return Err(PaletteError.Depth);
   }
-  if (palette.rgba.len() == 0 || palette.rgba.len() % 4 != 0 || palette.rgba.len() / 4 > 1 << palette.depth) {
+  if palette.rgba.len() == 0 || palette.rgba.len() % 4 != 0 || palette.rgba.len() / 4 > 1 << palette.depth {
     return Err(PaletteError.Palette);
   }
   let bytes = (width as i64 * (palette.depth as i64) + 7i64) / 8i64;
-  if (width <= 0 || bytes != row.len() as i64) {
+  if width <= 0 || bytes != row.len() as i64 {
     return Err(PaletteError.Shape);
   }
   return Ok(());
@@ -64,18 +64,18 @@ function sample(row: [u8], x: i32, depth: i32): i32 {
 
 pub function validate_row(row: [u8], width: i32, palette: IndexedPalette, cancelled: () => bool): Result[(), PaletteError] {
   row_shape(row, width, palette)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(PaletteError.Cancelled);
   }
   for x in 0..width {
-    if (x % 64 == 0 && cancelled()) {
+    if x % 64 == 0 && cancelled() {
       return Err(PaletteError.Cancelled);
     }
-    if (sample(row, x, palette.depth) >= palette.rgba.len() / 4) {
+    if sample(row, x, palette.depth) >= palette.rgba.len() / 4 {
       return Err(PaletteError.Index);
     }
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(PaletteError.Cancelled);
   }
   return Ok(());
@@ -83,7 +83,7 @@ pub function validate_row(row: [u8], width: i32, palette: IndexedPalette, cancel
 
 function output_size(width: i32, channels: i32, max_output_bytes: i32): Result[i32, PaletteError] {
   let output_bytes = width as i64 * (channels as i64);
-  if (max_output_bytes < 0 || output_bytes > max_output_bytes as i64) {
+  if max_output_bytes < 0 || output_bytes > max_output_bytes as i64 {
     return Err(PaletteError.Limit);
   }
   return Ok(output_bytes as i32);
@@ -91,12 +91,12 @@ function output_size(width: i32, channels: i32, max_output_bytes: i32): Result[i
 
 pub function expand_row(row: [u8], width: i32, palette: IndexedPalette, max_output_bytes: i32, cancelled: () => bool): Result[u8[], PaletteError] {
   row_shape(row, width, palette)?;
-  let channels = if (palette.has_alpha) { 4 } else { 3 };
+  let channels = if palette.has_alpha { 4 } else { 3 };
   let output_bytes = output_size(width, channels, max_output_bytes)?;
   validate_row(row, width, palette, cancelled)?;
   let output = __alloc_u8(output_bytes);
   for x in 0..width {
-    if (x % 64 == 0 && cancelled()) {
+    if x % 64 == 0 && cancelled() {
       return Err(PaletteError.Cancelled);
     }
     let index = sample(row, x, palette.depth);
@@ -104,7 +104,7 @@ pub function expand_row(row: [u8], width: i32, palette: IndexedPalette, max_outp
       output = output.with(x * channels + channel, palette.rgba[index * 4 + channel]);
     }
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(PaletteError.Cancelled);
   }
   return Ok(output);

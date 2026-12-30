@@ -53,10 +53,10 @@ function shown(c: Client, output: u8[]): Shown {
   let cl = c;
   let text = "";
   let at = 0;
-  while (at < output.len()) {
-    match (frame.read(output, at, frame.MAX_FRAME_SIZE)) {
+  while at < output.len() {
+    match frame.read(output, at, frame.MAX_FRAME_SIZE) {
       Ok(got) => {
-        match (got) {
+        match got {
           frame.Got(f, n) => {
             let d = describe(cl, f);
             cl = d.client;
@@ -77,7 +77,7 @@ function shown(c: Client, output: u8[]): Shown {
 }
 
 function flag(on: bool, name: string): string {
-  if (on) {
+  if on {
     return " " + name;
   }
   return "";
@@ -92,12 +92,12 @@ function fields_text(fs: hpack.Field[]): string {
 }
 
 function describe(c: Client, f: frame.Frame): Shown {
-  match (f) {
+  match f {
     frame.Data(d) => {
       return Shown { client: c, text: "DATA " + d.stream.to_string() + flag(d.end_stream, "END_STREAM") + " " + unsafe { string_from_bytes_unchecked(d.data) } };
     },
     frame.Headers(h) => {
-      match (c.dec.decode(h.block)) {
+      match c.dec.decode(h.block) {
         Ok(got) => {
           return Shown { client: Client { ...c, dec: got.decoder }, text: "HEADERS " + h.stream.to_string() + flag(h.end_stream, "END_STREAM") + flag(h.end_headers, "END_HEADERS") + fields_text(got.fields) };
         },
@@ -152,7 +152,7 @@ function asking(asked: (h2.Step, Option[h2.StreamId])): (h2.Step, h2.StreamId) {
 function events_text(events: h2.Event[]): string {
   let out = "";
   for e in events {
-    match (e) {
+    match e {
       h2.Request(stream, req) => {
         out = out + "request " + stream.number.to_string() + " " + req.method + " " + req.path + " host=" + header_or(req.headers, "host") + " body=" + unsafe { string_from_bytes_unchecked(req.body_bytes()) } + " trailer=" + header_or(req.trailers, "checksum") + "\n";
       },
@@ -183,7 +183,7 @@ function events_text(events: h2.Event[]): string {
 }
 
 function header_or(h: HeaderMap, name: string): string {
-  match (h.get(name)) {
+  match h.get(name) {
     Some(v) => {
       return v;
     },
@@ -197,7 +197,7 @@ function header_or(h: HeaderMap, name: string): string {
 function test_preface_and_settings(): test.TestOutcome {
   let o = opened(h2.config());
   let got = shown(o.client, o.output).text + events_text(o.events);
-  if (got != "SETTINGS 1=4096 2=0 3=100 4=65535 5=16384 6=65536\nSETTINGS ACK\n") {
+  if got != "SETTINGS 1=4096 2=0 3=100 4=65535 5=16384 6=65536\nSETTINGS ACK\n" {
     return test.fail(got);
   }
   let bad = h2.server(h2.config()).conn.read("GET / HTTP/1.1\r\n".bytes());
@@ -257,7 +257,7 @@ function test_request_targets(): test.TestOutcome {
         let step = o.conn.read(bytes);
         got = got + events_text(step.events) + shown(cl, step.output).text + step.conn.streams_open().to_string() + "/" + step.conn.handling().to_string() + "\n";
         want += "HEADERS 1 END_STREAM END_HEADERS :status=400\n";
-        if (!ended) {
+        if !ended {
           want += "RST_STREAM 1 0\n";
         }
         want += "0/0\n";
@@ -269,7 +269,7 @@ function test_request_targets(): test.TestOutcome {
     let o = opened(cfg);
     let (cl, bytes) = request(o.client, 1, post("/a/%62", "1"), false);
     let step = o.conn.read(bytes);
-    if (streaming) {
+    if streaming {
       got += events_text(step.events);
       want += "streamed 1 POST /a/b host=example.test\n";
     } else {
@@ -331,12 +331,12 @@ function test_continuation_out(): test.TestOutcome {
   let count = 0;
   let at = 0;
   let kinds = "";
-  while (at < answered.output.len()) {
-    match (frame.read(answered.output, at, frame.MAX_FRAME_SIZE)) {
+  while at < answered.output.len() {
+    match frame.read(answered.output, at, frame.MAX_FRAME_SIZE) {
       Ok(got) => {
-        match (got) {
+        match got {
           frame.Got(f, n) => {
-            match (f) {
+            match f {
               frame.Headers(h) => {
                 kinds = kinds + "H" + h.block.len().to_string() + flag(h.end_headers, "end");
               },
@@ -391,7 +391,7 @@ function test_header_floods(): test.TestOutcome {
   let o2 = opened(h2.config());
   let many: hpack.Field[] = [];
   let i = 0;
-  while (i < 300) {
+  while i < 300 {
     many = many.append(hpack.field("x-" + i.to_string(), "v"));
     i += 1;
   }
@@ -410,7 +410,7 @@ function test_reset_budgets(): test.TestOutcome {
   let cl = o.client;
   let bytes: u8[] = [];
   let stream = 1;
-  while (stream <= 7) {
+  while stream <= 7 {
     let (c, r) = request(cl, stream, get("/").append(hpack.field("Bad-Case", "x")), true);
     cl = c;
     bytes = bytes.concat(r);
@@ -435,7 +435,7 @@ function test_malformed(): test.TestOutcome {
   let shapes: hpack.Field[][] = [get("/").append(hpack.field("connection", "close")), [hpack.field(":method", "GET"), hpack.field(":scheme", "http")], [hpack.field(":method", "GET"), hpack.field("x", "y"), hpack.field(":path", "/")], get("/").append(hpack.field("te", "gzip")), get("/").append(hpack.field(":method", "POST")), [hpack.field(":method", ""), hpack.field(":method", "GET"), hpack.field(":scheme", "http"), hpack.field(":path", "/")], get("/").append(hpack.field("bad name", "x")), get("/").append(hpack.field("x-Upper", "x")), get("/").append(hpack.field("x", "a\nb"))];
   let bytes: u8[] = [];
   let i = 0;
-  while (i < shapes.len()) {
+  while i < shapes.len() {
     let (c, r) = request(cl, 1 + 2 * i, shapes[i], true);
     cl = c;
     bytes = bytes.concat(r);
@@ -515,7 +515,7 @@ function test_control_frames(): test.TestOutcome {
 }
 
 function __bool(b: bool): i32 {
-  if (b) {
+  if b {
     return 1;
   }
   return 0;
@@ -583,7 +583,7 @@ function exchanged(p: Pair, to_server: u8[], to_client: u8[]): Pair {
   let a = to_server;
   let b = to_client;
   let rounds = 0;
-  while ((a.len() > 0 || b.len() > 0) && rounds < 8) {
+  while (a.len() > 0 || b.len() > 0) && rounds < 8 {
     let ss = server.read(a);
     server = ss.conn;
     let cs = client.read(b);
@@ -623,7 +623,7 @@ function test_client_response_in_pieces(): test.TestOutcome {
 
 function test_client_round_trip(): test.TestOutcome {
   let p = paired();
-  if (!p.client.settings_acked() || !p.server.settings_acked() || p.events.len() != 0) {
+  if !p.client.settings_acked() || !p.server.settings_acked() || p.events.len() != 0 {
     return test.fail("settings " + __bool(p.client.settings_acked()).to_string() + " " + __bool(p.server.settings_acked()).to_string() + " " + events_text(p.events));
   }
   let (sent, stream) = asking(p.client.request(outgoing("GET", "/hello?x=1", "", headers.new())));
@@ -646,7 +646,7 @@ function test_client_reads_a_body_past_one_window(): test.TestOutcome {
   let answered = p.server.respond(stream, http.ok(body));
   p = exchanged(Pair { ...p, server: answered.conn, events: [] }, [], answered.output);
   let got = events_text(p.events);
-  if (!got.starts_with("answered 1 200 ") || got.len() < 150000) {
+  if !got.starts_with("answered 1 200 ") || got.len() < 150000 {
     return test.fail("the client got " + got.len().to_string() + " bytes of events, open " + p.client.streams_open().to_string());
   }
   return test.assert_eq(p.client.streams_open() + p.server.streams_open(), 0);
@@ -698,7 +698,7 @@ function test_client_produces_a_body(): test.TestOutcome {
   let fin = p.client.end(stream, headers.new());
   p = exchanged(Pair { ...p, client: fin.conn, events: [] }, fin.output, []);
   for e in p.events {
-    match (e) {
+    match e {
       h2.Request(sid, req) => {
         got = got + "request " + sid.number.to_string() + " " + req.method + " " + req.body_bytes().len().to_string() + " length=" + header_or(req.headers, "content-length");
       },
@@ -779,10 +779,10 @@ function status_only(status: string): u8[] {
 // RFC 9113 sections 8.1, 8.6 and 6.8.
 function test_client_rules(): test.TestOutcome {
   let data_first = frame.encode(frame.Data(frame.DataFrame { stream: 1, end_stream: true, data: "x".bytes(), padding: 0 }));
-  if (client_reads(data_first) != "reset 1 1\nopen 0") {
+  if client_reads(data_first) != "reset 1 1\nopen 0" {
     return test.fail("DATA before HEADERS: " + client_reads(data_first));
   }
-  if (client_reads(status_only("101")) != "reset 1 1\nopen 0") {
+  if client_reads(status_only("101")) != "reset 1 1\nopen 0" {
     return test.fail("a 101 response: " + client_reads(status_only("101")));
   }
   let p = paired();
@@ -825,7 +825,7 @@ function test_pseudo_header_values(): test.TestOutcome {
   let i = 0;
   for fields in cases {
     let got = one_request(fields);
-    if (got != "RST_STREAM 1 1\n") {
+    if got != "RST_STREAM 1 1\n" {
       return test.fail("case " + i.to_string() + ": " + got);
     }
     i += 1;
@@ -847,7 +847,7 @@ function test_connect_pseudo_headers(): test.TestOutcome {
   let i = 0;
   for fields in cases {
     let got = one_request(fields);
-    if (got != "RST_STREAM 1 1\n") {
+    if got != "RST_STREAM 1 1\n" {
       return test.fail("case " + i.to_string() + ": " + got);
     }
     i += 1;
@@ -876,7 +876,7 @@ function test_field_value_outer_space(): test.TestOutcome {
   let i = 0;
   for fields in cases {
     let got = one_request(fields);
-    if (got != "RST_STREAM 1 1\n") {
+    if got != "RST_STREAM 1 1\n" {
       return test.fail("case " + i.to_string() + ": " + got);
     }
     i += 1;
@@ -891,7 +891,7 @@ function test_cookie_crumbs_are_joined(): test.TestOutcome {
   let (cl, bytes) = request(o.client, 1, fields, true);
   let step = o.conn.read(bytes);
   for e in step.events {
-    match (e) {
+    match e {
       h2.Request(stream, req) => {
         return test.assert_eq(req.headers.get_all("cookie").join("|"), "a=1; c=2; d=3");
       },
@@ -904,7 +904,7 @@ function test_cookie_crumbs_are_joined(): test.TestOutcome {
 function occurrences(text: string, needle: string): i32 {
   let n = 0;
   let rest = text;
-  while (true) {
+  while true {
     let Some(at) = rest.index_of(needle) else {
       break;
     };
@@ -929,7 +929,7 @@ function test_discarded_data_returns_its_credit(): test.TestOutcome {
   let step = conn.read(head);
   let text = shown(cl, step.output).text + events_text(step.events);
   let sent = 0;
-  while (sent < 8) {
+  while sent < 8 {
     step = step.conn.read(block(1, 16384, false));
     text += shown(cl, step.output).text + events_text(step.events);
     sent += 1;
@@ -965,7 +965,7 @@ function test_reset_budget_is_not_diluted(): test.TestOutcome {
   let cl = o.client;
   let bytes: u8[] = [];
   let stream = 1;
-  while (stream <= 7) {
+  while stream <= 7 {
     let (c, r) = request(cl, stream, bad, true);
     cl = c;
     bytes = bytes.concat(r);
@@ -981,9 +981,9 @@ function test_reset_budget_is_not_diluted(): test.TestOutcome {
   cl = o2.client;
   bytes = [];
   stream = 1;
-  while (stream <= 11) {
+  while stream <= 11 {
     let fields = get("/");
-    if (stream == 1 || stream >= 9) {
+    if stream == 1 || stream >= 9 {
       fields = bad;
     }
     let (c, r) = request(cl, stream, fields, true);

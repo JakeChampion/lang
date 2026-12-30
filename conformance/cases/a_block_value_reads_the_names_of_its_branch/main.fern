@@ -1,0 +1,30 @@
+// A value of an `if` or a `match` reads the locals of its branch, also when
+// a local outside has the same name and another type.
+struct Box[T] {
+  v: T,
+}
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function two[T](x: T, y: T): T[] {
+  return [x, y];
+}
+
+function main(): i32 {
+  let c = args().len() >= 0;
+  let q = 1.5;
+  let a = wrap(if (c) { let q = 3; q } else { 2 });
+  print(a.v);
+  let b = two(if (c) { let q = 4; q } else { 2 }, 5);
+  print(b[0] + b[1]);
+  let n = 5;
+  let d = wrap(if (c) { let n = 2.5; n } else { 2 });
+  print(d.v);
+  let e = two(match (Some(8i64)) { Some(n) => n, None => 2 }, 5000000000);
+  print(e[0] + e[1]);
+  print(q);
+  print(n);
+  return 0;
+}

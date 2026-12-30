@@ -42,24 +42,24 @@ function frame(own g: Gen, own t: crc32.Crc32, own st: celt.Decoder, rate: i32, 
   let lm = r1 % 4;
   let c = 1 + r2 % 2;
   let start = 0;
-  if (r3 % 8 == 0) {
+  if r3 % 8 == 0 {
     start = 17;
   }
   let (g4, r4) = rnd(g3);
   g = g4;
   let end = 21;
-  if (r4 % 4 == 0) {
+  if r4 % 4 == 0 {
     let (g5, r5) = rnd(g);
     g = g5;
     end = 13 + r5 % 9;
   }
-  if (end <= start) {
+  if end <= start {
     end = 21;
   }
   let (g6, r6) = rnd(g);
   g = g6;
   let len = 0;
-  if (r6 % 4 == 0) {
+  if r6 % 4 == 0 {
     let (g7, r7) = rnd(g);
     g = g7;
     len = 2 + r7 % 1274;
@@ -76,13 +76,13 @@ function frame(own g: Gen, own t: crc32.Crc32, own st: celt.Decoder, rate: i32, 
   }
   let (g9, r9) = rnd(g);
   g = g9;
-  if (r9 % 16 == 0) {
+  if r9 % 16 == 0 {
     data = data.with(0, 255u8);
     data = data.with(1, 255u8);
   }
   let (g10, r10) = rnd(g);
   g = g10;
-  if (r10 % 5 == 0) {
+  if r10 % 5 == 0 {
     data = [];
     len = 0;
     start = 0;
@@ -90,7 +90,7 @@ function frame(own g: Gen, own t: crc32.Crc32, own st: celt.Decoder, rate: i32, 
   let fs: i32 = (120 << lm) / (48000 / rate);
   let (st1, res) = st.decode(data, celt.Frame { frame_size: fs, stream_channels: c, start: start, end: end });
   let out = "d " + lm.to_string() + " " + c.to_string() + " " + start.to_string() + " " + end.to_string() + " " + len.to_string() + " ";
-  match (res) {
+  match res {
     Ok(pcm) => {
       out = out + (pcm.len() / cc).to_string() + " " + st1.rng.to_string() + " |" + all_bits(pcm);
     },
@@ -108,7 +108,7 @@ function script(own g0: Gen, own t0: crc32.Crc32, frames: i32): Run {
   let rate = RATES[r1 % 5];
   let cc = 1 + r2 % 2;
   let t = line(t0, "s " + rate.to_string() + " " + cc.to_string());
-  match (celt.decoder(rate, cc)) {
+  match celt.decoder(rate, cc) {
     Ok(st) => {
       let d = st;
       for f in 0..frames {
@@ -145,16 +145,16 @@ function test_long_script(): test.TestOutcome {
 }
 
 function test_bad_arguments(): test.TestOutcome {
-  match (celt.decoder(44100, 1)) {
+  match celt.decoder(44100, 1) {
     Ok(_) => {
       return test.fail("a decoder at 44100 Hz");
     },
     Err(e) => {}
   }
-  match (celt.decoder(48000, 1)) {
+  match celt.decoder(48000, 1) {
     Ok(st) => {
       let (st1, res) = st.decode([1u8, 2u8, 3u8], celt.Frame { frame_size: 100, stream_channels: 1, start: 0, end: 21 });
-      match (res) {
+      match res {
         Ok(_) => {
           return test.fail("a frame of 100 samples");
         },
@@ -173,16 +173,16 @@ function test_bad_arguments(): test.TestOutcome {
 // A loss that starts with a hybrid frame has no pitch period for the CELT
 // frame after it. The decoder continues with noise until pitch history returns.
 function test_loss_after_a_hybrid_loss(): test.TestOutcome {
-  match (celt.decoder(48000, 1)) {
+  match celt.decoder(48000, 1) {
     Ok(st) => {
       let (st1, a) = st.decode([7u8, 99u8, 200u8, 13u8], celt.Frame { frame_size: 960, stream_channels: 1, start: 0, end: 21 });
       let (st2, b) = st1.decode([9u8, 17u8, 33u8], celt.Frame { frame_size: 960, stream_channels: 1, start: 0, end: 21 });
       let (st3, c) = st2.decode_lost(celt.Frame { frame_size: 480, stream_channels: 1, start: 17, end: 21 });
       let (st4, d) = st3.decode_lost(celt.Frame { frame_size: 960, stream_channels: 1, start: 0, end: 21 });
-      match (d) {
+      match d {
         Ok(pcm) => {
           for v in pcm {
-            if (!(v >= -1.0f32 && v <= 1.0f32)) {
+            if !(v >= -1.0f32 && v <= 1.0f32) {
               return test.fail("a concealed sample is " + v.to_string());
             }
           }

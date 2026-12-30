@@ -1,22 +1,22 @@
 function __fern_udp_sendto_u8(fd: i32, addr: i32[], port: i32, data: string): i32 {
-  if (addr.len() == 0) {
+  if addr.len() == 0 {
     return __syscall6(133, fd as i64, __raw_data(data) as i64, data.len() as i64, 524288, 0, 0) as i32;
   }
   let af = 2;
-  if (addr.len() == 16) {
+  if addr.len() == 16 {
     af = 30;
-  } else if (addr.len() != 4) {
+  } else if addr.len() != 4 {
     return -47;
   }
   let sa = __raw_scratch(28);
   let salen = 16;
   let at = 4;
-  if (addr.len() == 16) {
+  if addr.len() == 16 {
     salen = 28;
     at = 8;
   }
   let z = 0;
-  while (z < 28) {
+  while z < 28 {
     __raw_store8(sa, z, 0);
     z += 1;
   }
@@ -26,7 +26,7 @@ function __fern_udp_sendto_u8(fd: i32, addr: i32[], port: i32, data: string): i3
   __raw_store8(sa, 3, port & 255);
   let ap = __raw_arr_ptr(addr);
   let k = 0;
-  while (k < addr.len()) {
+  while k < addr.len() {
     __raw_store8(sa, at + k, __raw_load8(ap, 8 + k));
     k += 1;
   }

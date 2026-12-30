@@ -29,7 +29,7 @@ function frand(own g: Gen, lo: f32, hi: f32): (Gen, f32) {
 function reach(a: i32, b: i32): bool {
   let mn = a;
   let mx = b;
-  if (b < a) {
+  if b < a {
     mn = b;
     mx = a;
   }
@@ -37,7 +37,7 @@ function reach(a: i32, b: i32): bool {
 }
 
 function fits(n: i32, k: i32): bool {
-  if (!reach(n, k) || !reach(n, k + 1)) {
+  if !reach(n, k) || !reach(n, k + 1) {
     return false;
   }
   return pvq.u(n, k) as i64 + pvq.u(n, k + 1) as i64 < 4294967296i64;
@@ -68,7 +68,7 @@ function trace(seed: u32, cases: i32): u32 {
     let (g1, r1) = rnd(g);
     g = g1;
     let n = 0;
-    if (r1 % 2 == 1) {
+    if r1 % 2 == 1 {
       let (g2, r2) = rnd(g);
       g = g2;
       n = 2 + r2 % 15;
@@ -80,7 +80,7 @@ function trace(seed: u32, cases: i32): u32 {
     let (g3, r3) = rnd(g);
     g = g3;
     let k = 1 + r3 % 128;
-    while (!fits(n, k)) {
+    while !fits(n, k) {
       let (g4, r4) = rnd(g);
       g = g4;
       k = 1 + r4 % 128;
@@ -88,7 +88,7 @@ function trace(seed: u32, cases: i32): u32 {
     let (g5, r5) = rnd(g);
     g = g5;
     let b = 1 << r5 % 4;
-    while (n % b != 0) {
+    while n % b != 0 {
       b = b >> 1;
     }
     let (g6, r6) = rnd(g);
@@ -103,7 +103,7 @@ function trace(seed: u32, cases: i32): u32 {
       let (ga, a) = frand(g, -1.0f32, 1.0f32);
       let (gb, rb) = rnd(ga);
       g = gb;
-      if (rb % 4 == 0) {
+      if rb % 4 == 0 {
         a = 0.0f32;
       }
       let (gc, cw) = frand(g, -1.0f32, 1.0f32);
@@ -114,7 +114,7 @@ function trace(seed: u32, cases: i32): u32 {
     let q = vq.alg_quant(e, v, n, k, spread, b, gain, resynth);
     e = q.e;
     let rs = 0;
-    if (resynth) {
+    if resynth {
       rs = 1;
     }
     t = line(t, "q " + n.to_string() + " " + k.to_string() + " " + spread.to_string() + " " + b.to_string() + " " + rs.to_string() + " " + q.mask.to_string() + " tell " + e.tell_frac().to_string() + " |" + all_bits(q.x, n));
@@ -157,7 +157,7 @@ function test_rotation_round_trip(): test.TestOutcome {
   let y = vq.exp_rotation(vq.exp_rotation(ramp(), 48, 1, 2, 5, vq.SPREAD_NORMAL), 48, -1, 2, 5, vq.SPREAD_NORMAL);
   for i in 0..48 {
     let d = y[i] - x[i];
-    if (!d.is_finite() || d.abs() > 0.0001f32) {
+    if !d.is_finite() || d.abs() > 0.0001f32 {
       return test.fail("value " + i.to_string() + " moved by " + d.to_string());
     }
   }

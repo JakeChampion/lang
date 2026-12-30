@@ -14,7 +14,7 @@ function report(path: string, diags: diag.Diag[]): () {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 2) {
+  if argv.len() < 2 {
     eprint("usage: vclfmt FILE.vcl");
     return 2;
   }
@@ -24,7 +24,7 @@ function main(): i32 {
     return 2;
   };
   let r = parser.parse(src);
-  if (r.diags.len() > 0) {
+  if r.diags.len() > 0 {
     report(path, r.diags);
     return 1;
   }

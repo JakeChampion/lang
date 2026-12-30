@@ -58,7 +58,7 @@ function (own c: Code) with(kind: Op, n: i32, label: i32): own Code {
 
 // The code with the name `name` in its list.
 function (own c: Code) named(name: string): own Code {
-  if (c.names.has(name)) {
+  if c.names.has(name) {
     return c;
   }
   return Code { ...c, names: util.grown(c.names, name.to_owned()), at: c.at.append(-1) };
@@ -79,11 +79,11 @@ function (own c: Code) to(kind: Op, name: string): own Code {
 
 function (c: Code) numbered_name(name: string): string {
   let last = name.len() - 1;
-  if (last != 1 || name[0] < b'0' || name[0] > b'9' || name[last] != b'f' && name[last] != b'b') {
+  if last != 1 || name[0] < b'0' || name[0] > b'9' || name[last] != b'f' && name[last] != b'b' {
     return name;
   }
   let digit = (name[0] - b'0') as i32;
-  let count = c.numbered[digit] + (if (name[last] == b'f') { 1 } else { 0 });
+  let count = c.numbered[digit] + (if name[last] == b'f' { 1 } else { 0 });
   return number_label(digit, count);
 }
 
@@ -92,15 +92,15 @@ function number_label(digit: i32, count: i32): string {
 }
 
 function (own c: Code) failed(line: string): own Code {
-  return if (c.error == "") { Code { ...c, error: line.trim().to_owned() } } else { c };
+  return if c.error == "" { Code { ...c, error: line.trim().to_owned() } } else { c };
 }
 
 // The label `name` is here.
 function (own c: Code) labelled(name: string): own Code {
-  if (c.data) {
+  if c.data {
     return c;
   }
-  if (name.len() == 1 && name[0] >= b'0' && name[0] <= b'9') {
+  if name.len() == 1 && name[0] >= b'0' && name[0] <= b'9' {
     let digit = (name[0] - b'0') as i32;
     let count = c.numbered[digit] + 1;
     return Code { ...c, numbered: c.numbered.with(digit, count) }.labelled(number_label(digit, count));
@@ -118,27 +118,27 @@ function number(text: string): Option[i32] {
   let digits = s.remove_prefix("-");
   let v = 0;
   let base = 10;
-  if (digits.starts_with("0x")) {
+  if digits.starts_with("0x") {
     base = 16;
     digits = digits.drop(2);
   }
-  if (digits.len() == 0 || digits.len() > 9) {
+  if digits.len() == 0 || digits.len() > 9 {
     return None;
   }
   for i in 0..digits.len() {
     let d = util.hex_value(digits[i]);
-    if (d < 0 || d >= base) {
+    if d < 0 || d >= base {
       return None;
     }
     v = v * base + d;
   }
-  return Some(if (negative) { -v } else { v });
+  return Some(if negative { -v } else { v });
 }
 
 // An operation of the kind `kind` with the number of `text` times `sign`, or
 // a failure on `line`.
 function (own c: Code) numbered_op(kind: Op, text: string, sign: i32, line: string): own Code {
-  return match (number(text)) {
+  return match number(text) {
     Some(v) => c.with(kind, v * sign, -1),
     None => c.failed(line),
   };
@@ -146,10 +146,10 @@ function (own c: Code) numbered_op(kind: Op, text: string, sign: i32, line: stri
 
 // 1 for an open bracket, -1 for a closed one, and 0 for each other byte.
 function bracket(c: u8): i32 {
-  if (c == b'(' || c == b'[' || c == b'{') {
+  if c == b'(' || c == b'[' || c == b'{' {
     return 1;
   }
-  return if (c == b')' || c == b']' || c == b'}') { -1 } else { 0 };
+  return if c == b')' || c == b']' || c == b'}' { -1 } else { 0 };
 }
 
 // The operands of the text after the name of an instruction. A comma in
@@ -160,7 +160,7 @@ function operands(text: string): string[] {
   let start = 0;
   for i in 0..text.len() {
     depth += bracket(text[i]);
-    if (text[i] == b',' && depth == 0) {
+    if text[i] == b',' && depth == 0 {
       out = out.append(slice_unchecked(text, start, i).trim());
       start = i + 1;
     }
@@ -171,37 +171,37 @@ function operands(text: string): string[] {
 // The number of the operand `N(reg)`, or None for each other operand.
 function displaced(operand: string, reg: string): Option[i32] {
   let end = "(" + reg + ")";
-  if (!operand.ends_with(end)) {
+  if !operand.ends_with(end) {
     return None;
   }
   let n = operand.remove_suffix(end);
-  return if (n == "") { Some(0) } else { number(n) };
+  return if n == "" { Some(0) } else { number(n) };
 }
 
 // The symbol of an operand such as `sym(%rip)`, or "".
 function rip_symbol(operand: string): string {
-  return if (operand.ends_with("(%rip)")) { operand.remove_suffix("(%rip)") } else { "" };
+  return if operand.ends_with("(%rip)") { operand.remove_suffix("(%rip)") } else { "" };
 }
 
 // The x86-64 instruction `name` whose last operand is the stack pointer.
 function x86_to_stack(own c: Code, name: string, from: string, line: string): own Code {
-  if (name == "subq") {
+  if name == "subq" {
     return c.numbered_op(Grow, from, 1, line);
   }
-  if (name == "addq") {
+  if name == "addq" {
     return c.numbered_op(Grow, from, -1, line);
   }
-  if (name == "andq") {
+  if name == "andq" {
     // The mask -16 can move the pointer down by 15 bytes.
     return c.numbered_op(Grow, from, -1, line);
   }
-  if (name == "movq") {
-    if (from == "(%rsp)") {
+  if name == "movq" {
+    if from == "(%rsp)" {
       return c.with(Release, 0, -1);
     }
-    return if (from == "%rbp") { c.with(Restore, 0, -1) } else { c.with(SwitchStack, 0, -1) };
+    return if from == "%rbp" { c.with(Restore, 0, -1) } else { c.with(SwitchStack, 0, -1) };
   }
-  if (name == "leaq") {
+  if name == "leaq" {
     if let Some(n) = displaced(from, "%rsp") {
       return c.with(Grow, -n, -1);
     }
@@ -210,54 +210,54 @@ function x86_to_stack(own c: Code, name: string, from: string, line: string): ow
     }
     return c.with(SwitchStack, 0, -1);
   }
-  return if (name.starts_with("cmp") || name.starts_with("test")) { c } else { c.failed(line) };
+  return if name.starts_with("cmp") || name.starts_with("test") { c } else { c.failed(line) };
 }
 
 function x86(own c: Code, name: string, rest: string, line: string): own Code {
-  if (name == "call" || name == "jmp") {
-    if (rest.starts_with("*")) {
-      return c.with(if (name == "call") { CallPointer } else { JumpPointer }, 0, -1);
+  if name == "call" || name == "jmp" {
+    if rest.starts_with("*") {
+      return c.with(if name == "call" { CallPointer } else { JumpPointer }, 0, -1);
     }
-    return c.to(if (name == "call") { CallLabel } else { Jump }, rest);
+    return c.to(if name == "call" { CallLabel } else { Jump }, rest);
   }
-  if (name.starts_with("j")) {
+  if name.starts_with("j") {
     return c.to(Branch, rest);
   }
-  if (name.starts_with("push")) {
+  if name.starts_with("push") {
     return c.with(Grow, 8, -1);
   }
-  if (name.starts_with("popq") || name == "popfq") {
-    return if (rest == "%rsp") { c.failed(line) } else { c.with(Grow, -8, -1) };
+  if name.starts_with("popq") || name == "popfq" {
+    return if rest == "%rsp" { c.failed(line) } else { c.with(Grow, -8, -1) };
   }
-  if (name == "ret" || name == "iretq" || name == "ud2" || name == "sysretq") {
-    return c.with(ReturnCode, if (name == "iretq") { 1 } else { 0 }, -1);
+  if name == "ret" || name == "iretq" || name == "ud2" || name == "sysretq" {
+    return c.with(ReturnCode, if name == "iretq" { 1 } else { 0 }, -1);
   }
-  if (name == "syscall") {
+  if name == "syscall" {
     return c.with(SystemCall, 0, -1);
   }
-  if (name == "leave") {
+  if name == "leave" {
     return c.with(Restore, 0, -1).with(Grow, -8, -1);
   }
   let sym = rest.contains("(%rip)") && name == "leaq";
-  if (name == "movq" && rest.starts_with("%rsp, %r") && !rest.ends_with("%rbp")) {
+  if name == "movq" && rest.starts_with("%rsp, %r") && !rest.ends_with("%rbp") {
     return c.with(Hold, 0, -1);
   }
-  if (!sym && !rest.ends_with("%rsp") && !rest.ends_with("%rbp")) {
+  if !sym && !rest.ends_with("%rsp") && !rest.ends_with("%rbp") {
     return c;
   }
   let ops = operands(rest);
   let from = ops[0];
   let to = ops[ops.len() - 1];
-  if (sym && rip_symbol(from) != "") {
+  if sym && rip_symbol(from) != "" {
     return c.to(TakeAddress, rip_symbol(from));
   }
-  if (to == "%rsp") {
+  if to == "%rsp" {
     return x86_to_stack(c, name, from, line);
   }
-  if (to == "%rbp" && name == "movq" && from == "%rsp") {
+  if to == "%rbp" && name == "movq" && from == "%rsp" {
     return c.with(Save, 0, -1);
   }
-  if (to == "%rbp" && name == "leaq") {
+  if to == "%rbp" && name == "leaq" {
     if let Some(n) = displaced(from, "%rsp") {
       return c.with(Save, n, -1);
     }
@@ -272,72 +272,72 @@ function arm_condition(name: string): bool {
 
 // The stack that a load or a store of arm64 takes or gives back.
 function arm_memory(own c: Code, rest: string, line: string): own Code {
-  if (rest.ends_with("]!")) {
+  if rest.ends_with("]!") {
     let from = util.index_of_sub(rest, "[sp,");
-    return if (from < 0) { c } else { c.numbered_op(Grow, slice_unchecked(rest, from + 4, rest.len() - 2).trim(), -1, line) };
+    return if from < 0 { c } else { c.numbered_op(Grow, slice_unchecked(rest, from + 4, rest.len() - 2).trim(), -1, line) };
   }
   let after = util.index_of_sub(rest, "[sp],");
-  return if (after < 0) { c } else { c.numbered_op(Grow, slice_unchecked(rest, after + 5, rest.len()).trim(), -1, line) };
+  return if after < 0 { c } else { c.numbered_op(Grow, slice_unchecked(rest, after + 5, rest.len()).trim(), -1, line) };
 }
 
 // The arm64 instruction `name` whose first operand is the stack pointer.
 function arm_to_stack(own c: Code, name: string, ops: string[], line: string): own Code {
-  if (name == "mov") {
-    return c.with(if (ops[1] == "x29") { Restore } else { SwitchStack }, 0, -1);
+  if name == "mov" {
+    return c.with(if ops[1] == "x29" { Restore } else { SwitchStack }, 0, -1);
   }
-  if (name != "add" && name != "sub" || ops.len() < 3) {
+  if name != "add" && name != "sub" || ops.len() < 3 {
     return c.failed(line);
   }
-  let shift = if (ops.len() == 4 && ops[3] == "lsl #12") { 4096 } else { 1 };
-  if (ops[1] == "sp") {
-    return c.numbered_op(Grow, ops[2], if (name == "sub") { shift } else { -shift }, line);
+  let shift = if ops.len() == 4 && ops[3] == "lsl #12" { 4096 } else { 1 };
+  if ops[1] == "sp" {
+    return c.numbered_op(Grow, ops[2], if name == "sub" { shift } else { -shift }, line);
   }
-  if (ops[1] == "x29") {
-    return c.numbered_op(Restore, ops[2], if (name == "sub") { shift } else { -shift }, line);
+  if ops[1] == "x29" {
+    return c.numbered_op(Restore, ops[2], if name == "sub" { shift } else { -shift }, line);
   }
   return c.with(SwitchStack, 0, -1);
 }
 
 function arm64(own c: Code, name: string, rest: string, line: string): own Code {
-  if (name == "bl" || name == "b") {
-    return c.to(if (name == "bl") { CallLabel } else { Jump }, rest);
+  if name == "bl" || name == "b" {
+    return c.to(if name == "bl" { CallLabel } else { Jump }, rest);
   }
-  if (name == "blr" || name == "br") {
-    return c.with(if (name == "blr") { CallPointer } else { JumpPointer }, 0, -1);
+  if name == "blr" || name == "br" {
+    return c.with(if name == "blr" { CallPointer } else { JumpPointer }, 0, -1);
   }
-  if (arm_condition(name)) {
+  if arm_condition(name) {
     let ops = operands(rest);
     return c.to(Branch, ops[ops.len() - 1]);
   }
-  if (name.starts_with("ret") || name == "eret" || name == "udf") {
-    return c.with(ReturnCode, if (name == "eret") { 1 } else { 0 }, -1);
+  if name.starts_with("ret") || name == "eret" || name == "udf" {
+    return c.with(ReturnCode, if name == "eret" { 1 } else { 0 }, -1);
   }
-  if (name == "svc") {
+  if name == "svc" {
     return c.with(SystemCall, 0, -1);
   }
-  if (name == "adr" || name == "adrp") {
+  if name == "adr" || name == "adrp" {
     return c.to(TakeAddress, operands(rest)[1]);
   }
-  if (rest.starts_with("sp,")) {
+  if rest.starts_with("sp,") {
     return arm_to_stack(c, name, operands(rest), line);
   }
-  if (rest == "x29, sp") {
+  if rest == "x29, sp" {
     return c.with(Save, 0, -1);
   }
-  if (rest.starts_with("x29, sp,") && name == "add") {
+  if rest.starts_with("x29, sp,") && name == "add" {
     return c.numbered_op(Save, operands(rest)[2], 1, line);
   }
-  return if (rest.contains("[sp")) { arm_memory(c, rest, line) } else { c };
+  return if rest.contains("[sp") { arm_memory(c, rest, line) } else { c };
 }
 
 // The place of the colon of the label that starts `line`, or -1.
 function label_end(line: string): i32 {
-  if (line[0] == b' ') {
+  if line[0] == b' ' {
     return -1;
   }
   let colon = util.index_of_byte(line, b':', 0);
   let space = util.index_of_byte(line, b' ', 0);
-  return if (space >= 0 && space < colon) { -1 } else { colon };
+  return if space >= 0 && space < colon { -1 } else { colon };
 }
 
 // The code of the assembly `text`. A word of data that names a label takes
@@ -345,18 +345,18 @@ function label_end(line: string): i32 {
 function read(text: string, arm: bool): Code {
   let c = Code { arm: arm, kind: [], n: [], label: [], names: util.name_index([]), at: [], numbered: util.filled(10, 0), data: false, error: "" };
   let start = 0;
-  while (start < text.len()) {
+  while start < text.len() {
     let end = util.index_of_byte(text, b'\n', start);
-    if (end < 0) {
+    if end < 0 {
       end = text.len();
     }
     let line = slice_unchecked(text, start, end);
     start = end + 1;
-    if (line.len() == 0) {
+    if line.len() == 0 {
       continue;
     }
     let colon = label_end(line);
-    if (colon > 0) {
+    if colon > 0 {
       c = c.labelled(slice_unchecked(line, 0, colon));
       line = slice_unchecked(line, colon + 1, line.len());
     }
@@ -367,22 +367,22 @@ function read(text: string, arm: bool): Code {
 
 function instruction(own c: Code, line: string): own Code {
   let space = util.index_of_byte(line, b' ', 0);
-  let end = if (space < 0) { line.len() } else { space };
+  let end = if space < 0 { line.len() } else { space };
   let name = slice_unchecked(line, 0, end);
   let rest = slice_unchecked(line, end, line.len()).trim();
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return c;
   }
-  if (name[0] == b'.') {
-    if (name == ".globl" || name == ".global") {
+  if name[0] == b'.' {
+    if name == ".globl" || name == ".global" {
       return c.to(ExportLabel, rest);
     }
-    if (name == ".text" || name == ".data" || name == ".bss" || name == ".section") {
+    if name == ".text" || name == ".data" || name == ".bss" || name == ".section" {
       return Code { ...c, data: name != ".text" && !rest.starts_with(".text") && !rest.starts_with("__TEXT,__text") };
     }
-    return if (name == ".quad" && rest.len() > 0 && (rest[0] == b'_' || rest[0] == b'.')) { c.to(TakeAddress, rest) } else { c };
+    return if name == ".quad" && rest.len() > 0 && (rest[0] == b'_' || rest[0] == b'.') { c.to(TakeAddress, rest) } else { c };
   }
-  return if (c.arm) { arm64(c, name, rest, line) } else { x86(c, name, rest, line) };
+  return if c.arm { arm64(c, name, rest, line) } else { x86(c, name, rest, line) };
 }
 
 // The calls of the program. The node `k` is the label `k`. The last two nodes
@@ -422,17 +422,17 @@ function entries(c: Code): i32[] {
   let out = util.filled(c.names.names.len(), 0);
   for k in 0..c.kind.len() {
     let l = c.label[k];
-    if (l < 0 || c.at[l] < 0) {
+    if l < 0 || c.at[l] < 0 {
       continue;
     }
     let kind = c.kind[k];
     let slot = kind == Jump && k > 0 && (c.kind[k - 1] == Jump || c.kind[k - 1] == ReturnCode);
-    if (kind == CallLabel || kind == ExportLabel || (kind == TakeAddress || slot) && is_symbol(c.names.names[l])) {
+    if kind == CallLabel || kind == ExportLabel || (kind == TakeAddress || slot) && is_symbol(c.names.names[l]) {
       out = out.with(l, 1);
     }
   }
   for l in 0..c.names.names.len() {
-    if (c.at[l] >= 0 && c.names.names[l].starts_with(EXPORT)) {
+    if c.at[l] >= 0 && c.names.names[l].starts_with(EXPORT) {
       out = out.with(l, 1);
     }
   }
@@ -456,7 +456,7 @@ function graph(c: Code): Graph {
     entry: 0,
   };
   for l in 0..starts.len() {
-    if (starts[l] == 1 && w.graph.error == "") {
+    if starts[l] == 1 && w.graph.error == "" {
       w = walked(Walk { ...w, entry: l }, c, starts);
     }
   }
@@ -481,10 +481,10 @@ function pointer_targets(own g: Graph, c: Code, starts: i32[]): own Graph {
   g = Graph { ...g, own: g.own.with(any, 0).with(any + 1, 0) };
   for k in 0..c.kind.len() {
     let l = c.label[k];
-    if (c.kind[k] == TakeAddress && starts[l] == 1 && taken[l] == 0 && !(for_system(c.names.names[l]) || g.handler[l] == 1)) {
+    if c.kind[k] == TakeAddress && starts[l] == 1 && taken[l] == 0 && !(for_system(c.names.names[l]) || g.handler[l] == 1) {
       taken = taken.with(l, 1);
       g = g.edge(any, l, 0);
-      if (c.names.names[l].starts_with(HELPER)) {
+      if c.names.names[l].starts_with(HELPER) {
         g = g.edge(any + 1, l, 0);
       }
     }
@@ -496,7 +496,7 @@ function pointer_targets(own g: Graph, c: Code, starts: i32[]): own Graph {
 function walked(own w: Walk, c: Code, starts: i32[]): own Walk {
   let start = c.at[w.entry] + 1;
   w = w.waiting(Path { at: start, depth: 0, frame: 0, held: 0, table: -1 }).deep(0);
-  while (w.open > 0 && w.graph.error == "") {
+  while w.open > 0 && w.graph.error == "" {
     let p = w.paths[w.open - 1];
     w = followed(Walk { ...w, open: w.open - 1 }, c, starts, p);
   }
@@ -504,26 +504,26 @@ function walked(own w: Walk, c: Code, starts: i32[]): own Walk {
 }
 
 function (own w: Walk) waiting(p: Path): own Walk {
-  let paths = if (w.open < w.paths.len()) { w.paths.with(w.open, p) } else { w.paths.append(p) };
+  let paths = if w.open < w.paths.len() { w.paths.with(w.open, p) } else { w.paths.append(p) };
   return Walk { ...w, paths: paths, open: w.open + 1 };
 }
 
 // The bytes that a call puts on the stack for the return.
 function return_size(c: Code): i32 {
-  return if (c.arm) { 0 } else { 8 };
+  return if c.arm { 0 } else { 8 };
 }
 
 // The label of the call of `label`, or a call of a function that is not in
 // the program.
 function (own w: Walk) called(c: Code, label: i32, cost: i32): own Walk {
-  if (c.at[label] < 0) {
+  if c.at[label] < 0 {
     w = Walk { ...w, graph: Graph { ...w.graph, outside: w.graph.outside.with(label, 1), own: w.graph.own.with(label, 0) } };
   }
   return Walk { ...w, graph: w.graph.edge(w.entry, label, cost) }.deep(cost);
 }
 
 function (own w: Walk) deep(depth: i32): own Walk {
-  if (w.graph.own[w.entry] < depth) {
+  if w.graph.own[w.entry] < depth {
     return Walk { ...w, graph: Graph { ...w.graph, own: w.graph.own.with(w.entry, depth) } };
   }
   return w;
@@ -532,14 +532,14 @@ function (own w: Walk) deep(depth: i32): own Walk {
 // The walk with the jump of the path `p` to `label`: a jump to the start of
 // a function is a call that takes no bytes for a return.
 function (own w: Walk) jumped(c: Code, starts: i32[], p: Path, label: i32): own Walk {
-  if (c.at[label] < 0 || starts[label] == 1) {
+  if c.at[label] < 0 || starts[label] == 1 {
     return w.called(c, label, p.depth);
   }
-  if (w.seen[label] == w.entry && w.depth[label] >= p.depth) {
+  if w.seen[label] == w.entry && w.depth[label] >= p.depth {
     return w;
   }
-  let visits = if (w.seen[label] == w.entry) { w.visits[label] + 1 } else { 1 };
-  if (visits > MOST_VISITS) {
+  let visits = if w.seen[label] == w.entry { w.visits[label] + 1 } else { 1 };
+  if visits > MOST_VISITS {
     return Walk { ...w, graph: Graph { ...w.graph, error: "a loop in " + c.names.names[w.entry] + " takes stack at each turn" } };
   }
   return Walk { ...w, seen: w.seen.with(label, w.entry), depth: w.depth.with(label, p.depth), visits: w.visits.with(label, visits) }.waiting(Path { ...p, at: c.at[label] + 1 });
@@ -547,48 +547,48 @@ function (own w: Walk) jumped(c: Code, starts: i32[], p: Path, label: i32): own 
 
 // The walk along the path `p` to its next jump or its end.
 function followed(own w: Walk, c: Code, starts: i32[], own p: Path): own Walk {
-  while (p.at < c.kind.len()) {
+  while p.at < c.kind.len() {
     let kind = c.kind[p.at];
     let n = c.n[p.at];
     let l = c.label[p.at];
-    if (kind == LabelHere) {
+    if kind == LabelHere {
       // The system does not return from the end of the program, and the code
       // of the first function follows.
-      if (c.kind[p.at - 1] == SystemCall && c.names.names[l].starts_with("__fn_")) {
+      if c.kind[p.at - 1] == SystemCall && c.names.names[l].starts_with("__fn_") {
         return w;
       }
       return w.jumped(c, starts, p, l);
     }
-    if (kind == Jump) {
+    if kind == Jump {
       return w.jumped(c, starts, p, l);
     }
-    if (kind == JumpPointer) {
+    if kind == JumpPointer {
       return switched(w, c, starts, p);
     }
-    if (kind == ReturnCode) {
-      return if (n == 1) { Walk { ...w, graph: Graph { ...w.graph, handler: w.graph.handler.with(w.entry, 1) } } } else { w };
+    if kind == ReturnCode {
+      return if n == 1 { Walk { ...w, graph: Graph { ...w.graph, handler: w.graph.handler.with(w.entry, 1) } } } else { w };
     }
-    if (kind == Branch) {
+    if kind == Branch {
       w = w.jumped(c, starts, p, l);
-    } else if (kind == CallLabel) {
+    } else if kind == CallLabel {
       w = w.called(c, l, p.depth + return_size(c));
-    } else if (kind == CallPointer) {
+    } else if kind == CallPointer {
       w = w.called_any(c, p.depth + return_size(c));
-    } else if (kind == Grow) {
+    } else if kind == Grow {
       p = Path { ...p, depth: p.depth + n };
       w = w.deep(p.depth);
-    } else if (kind == Save) {
+    } else if kind == Save {
       p = Path { ...p, frame: p.depth - n };
-    } else if (kind == Restore) {
+    } else if kind == Restore {
       p = Path { ...p, depth: p.frame + n };
       w = w.deep(p.depth);
-    } else if (kind == Hold) {
+    } else if kind == Hold {
       p = Path { ...p, held: p.depth };
-    } else if (kind == Release) {
+    } else if kind == Release {
       p = Path { ...p, depth: p.held };
-    } else if (kind == SwitchStack) {
+    } else if kind == SwitchStack {
       p = Path { ...p, depth: 0 };
-    } else if (kind == TakeAddress && starts[l] == 0) {
+    } else if kind == TakeAddress && starts[l] == 0 {
       p = Path { ...p, table: l };
     }
     p = Path { ...p, at: p.at + 1 };
@@ -597,22 +597,22 @@ function followed(own w: Walk, c: Code, starts: i32[], own p: Path): own Walk {
 }
 
 function (own w: Walk) called_any(c: Code, cost: i32): own Walk {
-  let node = c.names.names.len() + (if (c.names.names[w.entry].starts_with(HELPER)) { 1 } else { 0 });
+  let node = c.names.names.len() + (if c.names.names[w.entry].starts_with(HELPER) { 1 } else { 0 });
   return Walk { ...w, graph: w.graph.edge(w.entry, node, cost) }.deep(cost);
 }
 
 // The walk after a jump through a register: to the slots of the table whose
 // address the path took, or to a function whose address the code takes.
 function switched(own w: Walk, c: Code, starts: i32[], p: Path): own Walk {
-  if (p.table < 0 || c.at[p.table] < 0) {
+  if p.table < 0 || c.at[p.table] < 0 {
     return w.called_any(c, p.depth);
   }
   let slots = c.at[p.table] + 1;
-  if (c.kind[slots] != Jump) {
+  if c.kind[slots] != Jump {
     return w.jumped(c, starts, p, p.table);
   }
   for k in slots..c.kind.len() {
-    if (c.kind[k] != Jump) {
+    if c.kind[k] != Jump {
       break;
     }
     w = w.jumped(c, starts, p, c.label[k]);
@@ -644,7 +644,7 @@ function groups(g: Graph): Depths {
     starts: [],
   };
   for root in 0..count {
-    if (g.own[root] >= 0 && t.index[root] < 0) {
+    if g.own[root] >= 0 && t.index[root] < 0 {
       t = t.searched(g, root);
     }
   }
@@ -658,25 +658,25 @@ struct Tarjan { index: i32[], low: i32[], edge: i32[], parent: i32[], group: i32
 
 function (own t: Tarjan) searched(g: Graph, root: i32): own Tarjan {
   let v = root;
-  while (v >= 0) {
-    if (t.index[v] < 0) {
+  while v >= 0 {
+    if t.index[v] < 0 {
       t = t.opened(v);
     }
     let e = t.edge[v];
-    if (e < 0) {
-      if (t.low[v] == t.index[v]) {
+    if e < 0 {
+      if t.low[v] == t.index[v] {
         t = t.closed(v);
       }
       v = t.parent[v];
       continue;
     }
     let to = g.to[e];
-    if (t.index[to] < 0) {
+    if t.index[to] < 0 {
       t = Tarjan { ...t, parent: t.parent.with(to, v) };
       v = to;
       continue;
     }
-    let low = if (t.group[to] < 0) { t.low[v].min(t.low[to]) } else { t.low[v] };
+    let low = if t.group[to] < 0 { t.low[v].min(t.low[to]) } else { t.low[v] };
     t = Tarjan { ...t, low: t.low.with(v, low), edge: t.edge.with(v, g.next[e]) };
   }
   return t;
@@ -685,7 +685,7 @@ function (own t: Tarjan) searched(g: Graph, root: i32): own Tarjan {
 function (own t: Tarjan) opened(v: i32): own Tarjan {
   let time = t.visited;
   let open = time - t.order.len();
-  let stack = if (open < t.stack.len()) { t.stack.with(open, v) } else { t.stack.append(v) };
+  let stack = if open < t.stack.len() { t.stack.with(open, v) } else { t.stack.append(v) };
   return Tarjan { ...t, index: t.index.with(v, time), low: t.low.with(v, time), visited: time + 1, stack: stack };
 }
 
@@ -694,7 +694,7 @@ function (own t: Tarjan) closed(v: i32): own Tarjan {
   let k = t.starts.len();
   let start = t.order.len();
   t = Tarjan { ...t, starts: t.starts.append(start) };
-  while (t.group[v] < 0) {
+  while t.group[v] < 0 {
     let u = t.stack[t.visited - t.order.len() - 1];
     t = Tarjan { ...t, group: t.group.with(u, k), order: t.order.append(u) };
   }
@@ -711,11 +711,11 @@ pub function bounds(text: string): Result[Bound[], string] {
   let out: Bound[] = [];
   for line in text.split("\n") {
     let words = line.split("#")[0].split(" ").filter((w: string): bool => w.trim() != "").map((w: string): string => w.trim().to_owned());
-    if (words.len() == 0) {
+    if words.len() == 0 {
       continue;
     }
     let calls = i32.from_text(words[0]).unwrap_or(0);
-    if (calls < 1 || words.len() < 2) {
+    if calls < 1 || words.len() < 2 {
       return Err("this line needs a number of calls and the names of functions: " + line.trim());
     }
     out = out.append(Bound { calls: calls, names: words.slice(1, words.len()) });
@@ -727,7 +727,7 @@ pub function bounds(text: string): Result[Bound[], string] {
 // with its module before it, or the name of a routine of the runtime.
 function shown(label: string): string {
   let name = label.remove_prefix("__fn_").remove_suffix(".r").remove_suffix(".k").remove_prefix(util.ENTRY_SHADOW_PREFIX);
-  return if (name.starts_with("__")) { name } else { name.replace("__", ".") };
+  return if name.starts_with("__") { name } else { name.replace("__", ".") };
 }
 
 // The names of the functions of the group `k`, in the order of the
@@ -735,9 +735,9 @@ function shown(label: string): string {
 function members(d: Depths, c: Code, k: i32): string[] {
   let out: string[] = [];
   for i in d.starts[k]..d.starts[k + 1] {
-    if (d.order[i] < c.names.names.len()) {
+    if d.order[i] < c.names.names.len() {
       let name = shown(c.names.names[d.order[i]]);
-      if (!util.has_str(out, name)) {
+      if !util.has_str(out, name) {
         out = out.append(name);
       }
     }
@@ -752,7 +752,7 @@ function helper_bound(d: Depths, c: Code, k: i32): i32 {
   let count = d.starts[k + 1] - d.starts[k];
   for i in d.starts[k]..d.starts[k + 1] {
     let v = d.order[i];
-    if (v < c.names.names.len() && !c.names.names[v].starts_with(HELPER)) {
+    if v < c.names.names.len() && !c.names.names[v].starts_with(HELPER) {
       return 0;
     }
   }
@@ -763,7 +763,7 @@ function helper_bound(d: Depths, c: Code, k: i32): i32 {
 function bound_of(d: Depths, c: Code, k: i32, given: Bound[]): i32 {
   let names = members(d, c, k);
   for b in given {
-    if (names.all((n: string): bool => util.has_str(b.names, n))) {
+    if names.all((n: string): bool => util.has_str(b.names, n)) {
       return b.calls;
     }
   }
@@ -792,19 +792,19 @@ function depths(g: Graph, c: Code, given: Bound[]): Depths {
       let v = d.order[i];
       let best = g.own[v] as i64;
       let e = g.first[v];
-      while (e >= 0) {
+      while e >= 0 {
         let to = g.to[e];
-        if (d.group[to] == k) {
+        if d.group[to] == k {
           inside = inside.max(g.cost[e]);
         } else {
           let through = g.cost[e] as i64 + bytes[to];
-          if (unbounded[to] >= 0 && free < 0) {
+          if unbounded[to] >= 0 && free < 0 {
             free = unbounded[to];
             then = then.with(v, e);
           }
-          if (through > best || through == best && then[v] < 0 && bytes[to] > 0i64) {
+          if through > best || through == best && then[v] < 0 && bytes[to] > 0i64 {
             best = through;
-            then = if (free < 0) { then.with(v, e) } else { then };
+            then = if free < 0 { then.with(v, e) } else { then };
           }
         }
         e = g.next[e];
@@ -812,9 +812,9 @@ function depths(g: Graph, c: Code, given: Bound[]): Depths {
       most = most.max(best);
       bytes = bytes.with(v, best);
     }
-    if (inside > 0) {
+    if inside > 0 {
       let calls = bound_of(d, c, k, given);
-      if (calls == 0) {
+      if calls == 0 {
         free = k;
       }
       most += (calls - 1).max(0) as i64 * (inside as i64);
@@ -822,7 +822,7 @@ function depths(g: Graph, c: Code, given: Bound[]): Depths {
     for i in d.starts[k]..d.starts[k + 1] {
       let v = d.order[i];
       unbounded = unbounded.with(v, free);
-      if (inside > 0) {
+      if inside > 0 {
         bytes = bytes.with(v, most);
         recursive = recursive.with(v, 1);
       }
@@ -834,7 +834,7 @@ function depths(g: Graph, c: Code, given: Bound[]): Depths {
 // The bytes that the CPU puts on the stack before it calls a handler. An
 // x86-64 CPU aligns the stack and pushes five registers and an error code.
 function interrupt_size(c: Code): i32 {
-  return if (c.arm) { 0 } else { 64 };
+  return if c.arm { 0 } else { 64 };
 }
 
 // The report of a program: its text, and the causes for a failure of the
@@ -855,22 +855,22 @@ function roots(g: Graph, c: Code, d: Depths): Root[] {
   }
   for k in 0..c.kind.len() {
     let l = c.label[k];
-    if (l < 0 || c.at[l] < 0) {
+    if l < 0 || c.at[l] < 0 {
       continue;
     }
     let name = c.names.names[l];
     let open = c.kind[k] == ExportLabel && !name.starts_with("__fern_");
     let entry = c.kind[k] == TakeAddress && called[l] == 0 && for_system(name);
     let exported = c.kind[k] == LabelHere && called[l] == 0 && name.starts_with(EXPORT);
-    if (open || entry || exported) {
+    if open || entry || exported {
       root = root.with(l, 1);
     }
   }
   let out: Root[] = [];
   for l in 0..c.names.names.len() {
     let handler = g.handler[l] == 1;
-    if (root[l] == 1 && (handler || g.own[l] > 0 || g.first[l] >= 0)) {
-      out = out.append(Root { label: l, bytes: d.bytes[l] + (if (handler) { interrupt_size(c) } else { 0 }) as i64, handler: handler });
+    if root[l] == 1 && (handler || g.own[l] > 0 || g.first[l] >= 0) {
+      out = out.append(Root { label: l, bytes: d.bytes[l] + (if handler { interrupt_size(c) } else { 0 }) as i64, handler: handler });
     }
   }
   return out;
@@ -884,15 +884,15 @@ function chain(g: Graph, c: Code, d: Depths, label: i32): string {
   let v = label;
   for _ in 0..g.own.len() {
     let e = d.then[v];
-    if (d.recursive[v] == 1 && d.unbounded[v] < 0) {
+    if d.recursive[v] == 1 && d.unbounded[v] < 0 {
       return out + d.bytes[v].to_string().pad_start(10, ' ') + "  a recursion of " + members(d, c, d.group[v]).join(" ") + "\n";
     }
-    let here = if (e < 0) { g.own[v] } else { g.cost[e] };
-    let name = if (v < c.names.names.len()) { shown(c.names.names[v]) } else { "a call through a pointer" };
-    if (here > 0 || e < 0) {
+    let here = if e < 0 { g.own[v] } else { g.cost[e] };
+    let name = if v < c.names.names.len() { shown(c.names.names[v]) } else { "a call through a pointer" };
+    if here > 0 || e < 0 {
       out += here.to_string().pad_start(10, ' ') + "  " + name + "\n";
     }
-    if (e < 0 || d.unbounded[v] >= 0 && d.group[v] == d.unbounded[v]) {
+    if e < 0 || d.unbounded[v] >= 0 && d.group[v] == d.unbounded[v] {
       return out;
     }
     v = g.to[e];
@@ -904,11 +904,11 @@ function chain(g: Graph, c: Code, d: Depths, label: i32): string {
 // the stack, or 0 for no check.
 pub function report(text: string, arm: bool, given: Bound[], limit: i64): Result[Report, string] {
   let c = read(text, arm);
-  if (c.error != "") {
+  if c.error != "" {
     return Err("cannot read this instruction: " + c.error);
   }
   let g = graph(c);
-  if (g.error != "") {
+  if g.error != "" {
     return Err(g.error);
   }
   let d = depths(g, c, given);
@@ -918,31 +918,31 @@ pub function report(text: string, arm: bool, given: Bound[], limit: i64): Result
   let handlers = 0i64;
   let all = roots(g, c, d);
   for r in all {
-    if (r.handler) {
+    if r.handler {
       handlers += r.bytes;
     }
   }
   for r in all {
     let name = shown(c.names.names[r.label]);
     let free = d.unbounded[r.label];
-    let what = (if (r.handler) { "interrupt handler " } else { "" }) + name;
-    if (free >= 0) {
+    let what = (if r.handler { "interrupt handler " } else { "" }) + name;
+    if free >= 0 {
       out += what + ": no bound\n" + chain(g, c, d, r.label);
-      if (!told.contains(free)) {
+      if !told.contains(free) {
         told = told.append(free);
         failures = failures.append("these functions call each other, and no line of -stack-bounds has them: " + members(d, c, free).join(" "));
       }
       continue;
     }
     out += what + ": " + r.bytes.to_string() + " bytes\n" + chain(g, c, d, r.label);
-    let full = r.bytes + (if (r.handler) { 0i64 } else { handlers });
-    if (limit > 0i64 && full > limit) {
-      let more = if (full > r.bytes) { " with the interrupt handlers" } else { "" };
+    let full = r.bytes + (if r.handler { 0i64 } else { handlers });
+    if limit > 0i64 && full > limit {
+      let more = if full > r.bytes { " with the interrupt handlers" } else { "" };
       failures = failures.append(what + " needs " + full.to_string() + " bytes" + more + ", and the stack has " + limit.to_string());
     }
   }
   for l in 0..c.names.names.len() {
-    if (g.outside[l] == 1) {
+    if g.outside[l] == 1 {
       failures = failures.append("the report does not have the stack of " + c.names.names[l] + ", which is not in the program");
     }
   }

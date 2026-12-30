@@ -61,14 +61,14 @@ pub function modulus(hex: string, bytes: i32): Modulus {
   let b = __alloc_u8(bytes);
   let bits = 0;
   let d = hex.len() - 1;
-  while (d >= 0) {
+  while d >= 0 {
     let v = __nibble(hex[d]);
     let at = bytes - 1 - (hex.len() - 1 - d) / 2;
-    if (v != 0 && at >= 0) {
+    if v != 0 && at >= 0 {
       b = b.with(at, b[at] | (v << 4 * ((hex.len() - 1 - d) % 2)) as u8);
       bits = 4 * (hex.len() - d);
       let top = 8;
-      while (v < top) {
+      while v < top {
         bits -= 1;
         top >>= 1;
       }
@@ -85,21 +85,21 @@ pub function modulus_of(b: [u8], bits: i32): Modulus {
   let p0 = p[0] as u64;
   let x = 1 as u64;
   let i = 0;
-  while (i < 6) {
+  while i < 6 {
     x *= 2 as u64 - p0 * x;
     i += 1;
   }
   let n0 = (0 as u64 - x) as i64;
   let kernel = __alloc_i64(limbs + 1).with(0, n0);
   i = 0;
-  while (i < limbs) {
+  while i < limbs {
     kernel = kernel.with(i + 1, p[i]);
     i += 1;
   }
   let m = Modulus { p: p, kernel: kernel, r2: [], one: [], limbs: limbs, bytes: bytes };
   let r = __zeros(limbs).with((bits - 1) / 64, (1 as u64 << ((bits - 1) % 64) as u64) as i64);
   i = bits - 1;
-  while (i < 64 * limbs) {
+  while i < 64 * limbs {
     r = add(m, r, r);
     i += 1;
   }
@@ -107,9 +107,9 @@ pub function modulus_of(b: [u8], bits: i32): Modulus {
   let rr = r;
   let e = 64 * limbs;
   let k = 31;
-  while (k >= 0) {
+  while k >= 0 {
     rr = mul(m, rr, rr);
-    if ((e >> k & 1) == 1) {
+    if (e >> k & 1) == 1 {
       rr = mul(m, rr, two);
     }
     k -= 1;
@@ -118,7 +118,7 @@ pub function modulus_of(b: [u8], bits: i32): Modulus {
 }
 
 function __nibble(c: u8): i32 {
-  if (c >= b'a') {
+  if c >= b'a' {
     return c as i32 - 87;
   }
   return c as i32 - 48;
@@ -130,7 +130,7 @@ function __limbs(b: [u8], limbs: i32): i64[] {
   let out = __zeros(limbs);
   let bit = 0;
   let i = b.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let limb = bit / 64;
     out = out.with(limb, (out[limb] as u64 | b[i] as u64 << (bit % 64) as u64) as i64);
     bit += 8;
@@ -151,7 +151,7 @@ pub function zero(m: Modulus): i64[] {
 function __zeros(n: i32): i64[] {
   let out = __alloc_i64(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.with(i, 0 as i64);
     i += 1;
   }
@@ -189,7 +189,7 @@ function __reduced(m: Modulus, own t: i64[], top: u64): i64[] {
   let d = __zeros(m.limbs);
   let borrow = 0 as u64;
   let i = 0;
-  while (i < m.limbs) {
+  while i < m.limbs {
     let a = t[i] as u64;
     let b = m.p[i] as u64;
     let x = a - b;
@@ -212,7 +212,7 @@ pub function select(a: [i64], b: [i64], flag: i64): i64[] {
   let mask = 0 as i64 - flag;
   let out = __alloc_i64(a.len());
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     out = out.with(i, a[i] ^ (a[i] ^ b[i]) & mask);
     i += 1;
   }
@@ -223,7 +223,7 @@ pub function add(m: Modulus, a: [i64], b: [i64]): i64[] {
   let s = __zeros(m.limbs);
   let carry = 0 as u64;
   let i = 0;
-  while (i < m.limbs) {
+  while i < m.limbs {
     let x = a[i] as u64;
     let y = b[i] as u64;
     let u = x + y;
@@ -239,7 +239,7 @@ pub function sub(m: Modulus, a: [i64], b: [i64]): i64[] {
   let d = __zeros(m.limbs);
   let borrow = 0 as u64;
   let i = 0;
-  while (i < m.limbs) {
+  while i < m.limbs {
     let x = a[i] as u64;
     let y = b[i] as u64;
     let u = x - y;
@@ -251,7 +251,7 @@ pub function sub(m: Modulus, a: [i64], b: [i64]): i64[] {
   let mask = 0 as u64 - borrow;
   let carry = 0 as u64;
   i = 0;
-  while (i < m.limbs) {
+  while i < m.limbs {
     let x = d[i] as u64;
     let y = m.p[i] as u64 & mask;
     let u = x + y;
@@ -277,7 +277,7 @@ pub function in_range(m: Modulus, b: [u8]): i64 {
   let v = __plain(m, b);
   let borrow = 0 as u64;
   let i = 0;
-  while (i < m.limbs) {
+  while i < m.limbs {
     let x = v[i] as u64;
     let y = m.p[i] as u64;
     let u = x - y;
@@ -296,16 +296,16 @@ pub function in_range(m: Modulus, b: [u8]): i64 {
 <<9 bytes>>=
 pub function from_bytes(m: Modulus, b: [u8]): i64[] {
   let w = 8 * m.limbs;
-  if (b.len() <= w) {
+  if b.len() <= w {
     return mul(m, __plain(m, b), m.r2);
   }
   let first = b.len() % w;
-  if (first == 0) {
+  if first == 0 {
     first = w;
   }
   let acc = mul(m, __plain(m, b[0:first]), m.r2);
   let at = first;
-  while (at < b.len()) {
+  while at < b.len() {
     acc = add(m, mul(m, acc, m.r2), mul(m, __plain(m, b[at:at + w]), m.r2));
     at += w;
   }
@@ -330,7 +330,7 @@ pub function to_bytes(m: Modulus, a: [i64]): u8[] {
 pub function plain_bytes(m: Modulus, v: [i64]): u8[] {
   let out = __alloc_u8(m.bytes);
   let i = 0;
-  while (i < m.bytes) {
+  while i < m.bytes {
     let bit = 8 * (m.bytes - 1 - i);
     out = out.with(i, (v[bit / 64] as u64 >> (bit % 64) as u64 & 255 as u64) as u8);
     i += 1;
@@ -343,7 +343,7 @@ pub function inv(m: Modulus, a: [i64]): i64[] {
   let e = __zeros(m.limbs);
   let borrow = 2 as u64;
   let k = 0;
-  while (k < m.limbs) {
+  while k < m.limbs {
     let x = m.p[k] as u64;
     let d = x - borrow;
     e = e.with(k, d as i64);
@@ -352,9 +352,9 @@ pub function inv(m: Modulus, a: [i64]): i64[] {
   }
   let r = m.one;
   let i = 64 * m.limbs - 1;
-  while (i >= 0) {
+  while i >= 0 {
     r = mul(m, r, r);
-    if ((e[i / 64] as u64 >> (i % 64) as u64 & 1 as u64) == 1 as u64) {
+    if (e[i / 64] as u64 >> (i % 64) as u64 & 1 as u64) == 1 as u64 {
       r = mul(m, r, a);
     }
     i -= 1;

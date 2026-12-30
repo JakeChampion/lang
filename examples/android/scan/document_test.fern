@@ -35,10 +35,10 @@ function test_upright_of_no_corner(): test.TestOutcome {
 // mark is near the corner of the page at (60, 40).
 function frame(): vision.Gray {
   return gray(320, 240, (x: i32, y: i32): i32 => {
-    if (!within(x, 60, 260) || !within(y, 40, 200)) {
+    if !within(x, 60, 260) || !within(y, 40, 200) {
       return 40;
     }
-    return if (within(x, 70, 100) && within(y, 50, 80)) { 30 } else { 230 };
+    return if within(x, 70, 100) && within(y, 50, 80) { 30 } else { 230 };
   });
 }
 
@@ -48,7 +48,7 @@ function within(v: i32, low: i32, high: i32): bool {
 }
 
 function at(p: vision.Gray, x: i32, y: i32): string {
-  return if (p.pixels[y * p.width + x] > 128u8) { "light" } else { "dark" };
+  return if p.pixels[y * p.width + x] > 128u8 { "light" } else { "dark" };
 }
 
 // The mark is at the top left of the page with no turn, and at the top
@@ -80,10 +80,10 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 function chroma(): document.Chroma {
   let red = (x: i32, y: i32): bool => within(x, 35, 50) && within(y, 25, 40);
   return document.Chroma {
-    cb: gray(160, 120, (x: i32, y: i32): i32 => if (red(x, y)) {
+    cb: gray(160, 120, (x: i32, y: i32): i32 => if red(x, y) {
       100
     } else { 118 }),
-    cr: gray(160, 120, (x: i32, y: i32): i32 => if (red(x, y)) { 220 } else { 136 }),
+    cr: gray(160, 120, (x: i32, y: i32): i32 => if red(x, y) { 220 } else { 136 }),
   };
 }
 
@@ -159,7 +159,7 @@ function color_page(width: i32, height: i32, red: i32, green: i32, blue: i32): d
 
 // Each pixel of the small image is the mean of its part of the page.
 function test_small(): test.TestOutcome {
-  let img = document.small(grey_page(gray(400, 200, (x: i32, y: i32): i32 => if (x < 200) { 0 } else if (y % 2 == 0) { 100 } else { 200 })), 100);
+  let img = document.small(grey_page(gray(400, 200, (x: i32, y: i32): i32 => if x < 200 { 0 } else if y % 2 == 0 { 100 } else { 200 })), 100);
   let size = img.width.to_string() + "x" + img.height.to_string() + " " + img.pixels.len().to_string();
   let left = img.pixels[(10 * 100 + 10) * 4];
   let at = (10 * 100 + 90) * 4;
@@ -191,7 +191,7 @@ function count_of(bytes: u8[], text: string): i32 {
     for k in 0..want.len() {
       same = same && bytes[at + k] == want[k];
     }
-    if (same) {
+    if same {
       n += 1;
     }
   }
@@ -210,7 +210,7 @@ function test_file(): test.TestOutcome {
 
 // A page with a light half and a grey half, and a line of ink in each.
 function inked(): vision.Gray {
-  return gray(400, 300, (x: i32, y: i32): i32 => if (y == 150) { 40 } else if (x < 200) { 255 } else { 170 });
+  return gray(400, 300, (x: i32, y: i32): i32 => if y == 150 { 40 } else if x < 200 { 255 } else { 170 });
 }
 
 // A file with only black and white has one bit for each pixel. A pixel

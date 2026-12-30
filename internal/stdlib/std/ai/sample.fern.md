@@ -123,9 +123,9 @@ function penalised(scores: [f32], seen: [i32], by: f32): f32[] {
     out = out.with(i, scores[i]);
   }
   for id in seen {
-    if (id >= 0 && id < scores.len()) {
+    if id >= 0 && id < scores.len() {
       let s = scores[id];
-      out = out.with(id, if (s > 0.0f32) { s / by } else { s * by });
+      out = out.with(id, if s > 0.0f32 { s / by } else { s * by });
     }
   }
   return out;
@@ -140,16 +140,16 @@ function penalised(scores: [f32], seen: [i32], by: f32): f32[] {
 // moved down to its place.
 function settle(own h: f32[], count: i32, at: i32): f32[] {
   let i = at;
-  while (true) {
+  while true {
     let low = i;
     let l = 2 * i + 1;
-    if (l < count && h[l] < h[low]) {
+    if l < count && h[l] < h[low] {
       low = l;
     }
-    if (l + 1 < count && h[l + 1] < h[low]) {
+    if l + 1 < count && h[l + 1] < h[low] {
       low = l + 1;
     }
-    if (low == i) {
+    if low == i {
       return h;
     }
     h = h.swap(i, low);
@@ -164,12 +164,12 @@ function kth_largest(scores: [f32], k: i32): f32 {
     h = h.with(i, scores[i]);
   }
   let i = k / 2 - 1;
-  while (i >= 0) {
+  while i >= 0 {
     h = settle(h, k, i);
     i -= 1;
   }
   for j in k..scores.len() {
-    if (scores[j] > h[0]) {
+    if scores[j] > h[0] {
       h = h.with(0, scores[j]);
       h = settle(h, k, 0);
     }
@@ -180,7 +180,7 @@ function kth_largest(scores: [f32], k: i32): f32 {
 // The tokens that top-k keeps, in the order of their numbers.
 function kept(scores: [f32], k: i32): i32[] {
   let ids: i32[] = [];
-  if (k <= 0 || k >= scores.len()) {
+  if k <= 0 || k >= scores.len() {
     for i in 0..scores.len() {
       ids = ids.append(i);
     }
@@ -188,7 +188,7 @@ function kept(scores: [f32], k: i32): i32[] {
   }
   let least = kth_largest(scores, k);
   for i in 0..scores.len() {
-    if (scores[i] >= least) {
+    if scores[i] >= least {
       ids = ids.append(i);
     }
   }
@@ -210,16 +210,16 @@ function after(scores: [f32], a: i32, b: i32): bool {
 // `at` moved down to its place.
 function sink(scores: [f32], own ids: i32[], count: i32, at: i32): i32[] {
   let i = at;
-  while (true) {
+  while true {
     let top = i;
     let l = 2 * i + 1;
-    if (l < count && after(scores, ids[l], ids[top])) {
+    if l < count && after(scores, ids[l], ids[top]) {
       top = l;
     }
-    if (l + 1 < count && after(scores, ids[l + 1], ids[top])) {
+    if l + 1 < count && after(scores, ids[l + 1], ids[top]) {
       top = l + 1;
     }
-    if (top == i) {
+    if top == i {
       return ids;
     }
     ids = ids.swap(i, top);
@@ -232,12 +232,12 @@ function sink(scores: [f32], own ids: i32[], count: i32, at: i32): i32[] {
 function sorted(scores: [f32], own ids: i32[]): i32[] {
   let count = ids.len();
   let i = count / 2 - 1;
-  while (i >= 0) {
+  while i >= 0 {
     ids = sink(scores, ids, count, i);
     i -= 1;
   }
   let end = count - 1;
-  while (end > 0) {
+  while end > 0 {
     ids = ids.swap(0, end);
     ids = sink(scores, ids, end, 0);
     end -= 1;
@@ -254,7 +254,7 @@ function sorted(scores: [f32], own ids: i32[]): i32[] {
 function largest(scores: [f32], ids: [i32]): f32 {
   let most = scores[ids[0]];
   for id in ids {
-    if (scores[id] > most) {
+    if scores[id] > most {
       most = scores[id];
     }
   }
@@ -270,7 +270,7 @@ function nucleus(c: Choices, p: f64): Choices {
     ids = ids.append(c.ids[i]);
     weights = weights.append(c.weights[i]);
     sum += c.weights[i];
-    if (sum >= p) {
+    if sum >= p {
       break;
     }
   }
@@ -282,12 +282,12 @@ function nucleus(c: Choices, p: f64): Choices {
 
 // The choices for the scores `s`, which have the penalty.
 function weighed(s: [f32], o: Options): Choices {
-  if (o.temperature <= 0.0f32) {
+  if o.temperature <= 0.0f32 {
     return Choices { ids: [tensor.argmax(s).unwrap_or(0)], weights: [1.0] };
   }
   let top_p = o.top_p > 0.0f32 && o.top_p < 1.0f32;
   let ids = kept(s, o.top_k);
-  if (top_p) {
+  if top_p {
     ids = sorted(s, ids);
   }
   let most = largest(s, ids);
@@ -302,7 +302,7 @@ function weighed(s: [f32], o: Options): Choices {
     weights = weights.with(i, weights[i] / sum);
   }
   let all = Choices { ids: ids, weights: weights };
-  if (top_p) {
+  if top_p {
     return nucleus(all, o.top_p as f64);
   }
   return all;
@@ -313,10 +313,10 @@ function weighed(s: [f32], o: Options): Choices {
 // read and wrote. With top-p, the most probable token is first. With no
 // top-p, the tokens are in the order of their numbers.
 pub function choices(scores: [f32], seen: [i32], o: Options): Choices {
-  if (scores.len() == 0) {
+  if scores.len() == 0 {
     return Choices { ids: [], weights: [] };
   }
-  if (o.penalises()) {
+  if o.penalises() {
     return weighed(penalised(scores, seen, o.repeat), o);
   }
   return weighed(scores, o);
@@ -330,7 +330,7 @@ pub function choices(scores: [f32], seen: [i32], o: Options): Choices {
 // One token of `c`, with the probability that `c` gives it, and the state
 // of the generator after the draw. -1 for no choices.
 pub function draw(c: Choices, state: i64): (i64, i32) {
-  if (c.ids.len() == 0) {
+  if c.ids.len() == 0 {
     return (state, -1);
   }
   let (next, bits) = pcg.rng_next(state);
@@ -338,7 +338,7 @@ pub function draw(c: Choices, state: i64): (i64, i32) {
   let sum = 0.0;
   for i in 0..c.ids.len() {
     sum += c.weights[i];
-    if (at < sum) {
+    if at < sum {
       return (next, c.ids[i]);
     }
   }

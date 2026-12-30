@@ -1,84 +1,84 @@
 function __fern_remove_dir_all(path: string): Result[(), IoError] {
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }
   let plen = path.len();
   let pathz = __raw_alloc(plen + 1);
   let i = 0;
-  while (i < plen) {
+  while i < plen {
     __raw_store8(pathz, i, path[i] as i32);
     i += 1;
   }
   __raw_store8(pathz, plen, 0);
   let fd = __syscall3(257, -100, pathz as i64, 65536 | 131072) as i32;
-  if (fd < 0) {
+  if fd < 0 {
     let e = -fd;
-    if (e == 20 || e == 40) {
+    if e == 20 || e == 40 {
       let rc = __syscall3(263, -100, pathz as i64, 0) as i32;
       e = -rc;
     }
     let pathz_own0 = __raw_string(pathz, plen + 1);
-    if (e <= 0 || e == 2) {
+    if e <= 0 || e == 2 {
       return Ok(());
     }
     return Err(__fern_io_error(e, __fern_path_copy(pathz_own0, plen)));
   }
   let basep = __raw_alloc(8);
   let done = 0;
-  while (done == 0) {
+  while done == 0 {
     let buf = __raw_alloc(65536);
     let n = __syscall4(217, fd as i64, buf as i64, 65536, basep as i64) as i32;
-    if (n < 0) {
+    if n < 0 {
       let buf_bad = __raw_string(buf, 65536);
       let basep_bad = __raw_string(basep, 8);
       __syscall3(3, fd as i64, 0, 0);
       let pathz_bad = __raw_string(pathz, plen + 1);
       return Err(__fern_io_error(-n, __fern_path_copy(pathz_bad, plen)));
     }
-    if (n == 0) {
+    if n == 0 {
       done = 1;
     } else {
       let pos = 0;
-      while (pos < n) {
+      while pos < n {
         let reclen = __raw_load8(buf, pos + 16) + __raw_load8(buf, pos + 17) * 256;
         let nlen = 0;
         let room = reclen - 19;
         let scan = 1;
-        while (scan == 1 && nlen + 8 <= room) {
+        while scan == 1 && nlen + 8 <= room {
           let w = __load_i64(buf + pos as usize + 19 + nlen as usize);
           let z = w - 72340172838076673 as i64 & (w ^ (-1) as i64) & (-9187201950435737472) as i64;
-          if (z != 0 as i64) {
+          if z != 0 as i64 {
             nlen += __ctz64(z as u64) >> 3;
             scan = 0;
           } else {
             nlen += 8;
           }
         }
-        if (scan == 1) {
-          while (__raw_load8(buf, pos + 19 + nlen) != 0) {
+        if scan == 1 {
+          while __raw_load8(buf, pos + 19 + nlen) != 0 {
             nlen += 1;
           }
         }
         let skip = 0;
-        if (nlen == 1) {
-          if (__raw_load8(buf, pos + 19) == 46) {
+        if nlen == 1 {
+          if __raw_load8(buf, pos + 19) == 46 {
             skip = 1;
           }
         }
-        if (nlen == 2) {
-          if (__raw_load8(buf, pos + 19) == 46) {
-            if (__raw_load8(buf, pos + 19 + 1) == 46) {
+        if nlen == 2 {
+          if __raw_load8(buf, pos + 19) == 46 {
+            if __raw_load8(buf, pos + 19 + 1) == 46 {
               skip = 1;
             }
           }
         }
-        if (skip == 0) {
+        if skip == 0 {
           let cl = plen + 1 + nlen;
           let cb = __raw_alloc(cl);
           __memcpy(cb, __raw_data(path), plen);
           __raw_store8(cb, plen, 47);
           __memcpy(cb + plen as usize + 1, buf + pos as usize + 19, nlen);
-          match (__fern_remove_dir_all(__raw_string(cb, cl))) {
+          match __fern_remove_dir_all(__raw_string(cb, cl)) {
             Ok(_) => {},
             Err(e) => {
               let buf_err = __raw_string(buf, 65536);
@@ -98,7 +98,7 @@ function __fern_remove_dir_all(path: string): Result[(), IoError] {
   __syscall3(3, fd as i64, 0, 0);
   let rc = __syscall3(263, -100, pathz as i64, 512) as i32;
   let pathz_own = __raw_string(pathz, plen + 1);
-  if (rc < 0 && rc != -2) {
+  if rc < 0 && rc != -2 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
   return Ok(());

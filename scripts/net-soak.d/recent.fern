@@ -23,9 +23,9 @@ function handle(r: Recent, req: HttpRequest, plat: platform.Platform): (Recent, 
   let key = req.path + "";
   let seen = r.hits.get_or(key, 0);
   let next = r;
-  if (seen == 0) {
+  if seen == 0 {
     next = Recent { hits: next.hits.insert(key, 1), order: next.order.append(key) };
-    if (next.order.len() > bound()) {
+    if next.order.len() > bound() {
       next = evict_oldest(next);
     }
   } else {

@@ -73,13 +73,13 @@ function restore(directory: string, name: string): Result[Room, string] {
   let db = fernbase.initial();
   if let Some(saved) = store.load(directory, "fernbase-" + name)? {
     db = json.decode[fernbase.Database](saved).map_err((e: json.JsonError): string => e.message())?;
-    if (db.rows.len() > 10000 || db.revision < 0) {
+    if db.rows.len() > 10000 || db.revision < 0 {
       return Err("Invalid database checkpoint.");
     }
     let previous = "";
     let first = true;
     for row in db.rows {
-      if (row.key.len() == 0 || row.key.len() > 128 || row.value.len() > 4096 || !first && row.key <= previous) {
+      if row.key.len() == 0 || row.key.len() > 128 || row.value.len() > 4096 || !first && row.key <= previous {
         return Err("Invalid primary index in checkpoint.");
       }
       previous = row.key;
@@ -90,7 +90,7 @@ function restore(directory: string, name: string): Result[Room, string] {
   let revision = 0i64;
   if let Some(saved) = store.load(directory, "lantern-" + name)? {
     let data = json.decode[SavedArchive](saved).map_err((e: json.JsonError): string => e.message())?;
-    if (data.revision < 0) {
+    if data.revision < 0 {
       return Err("Invalid archive revision.");
     }
     for document in data.documents {
@@ -113,7 +113,7 @@ function restore(directory: string, name: string): Result[Room, string] {
 
 function room(state: State, request: HttpRequest): Result[i32, http.HttpError] {
   let name = common.query(request, "room", "commons");
-  if (!common.room_name(name)) {
+  if !common.room_name(name) {
     return Err(http.fail(400, "Invalid room name."));
   }
   let rooms = state.rooms.get();
@@ -121,7 +121,7 @@ function room(state: State, request: HttpRequest): Result[i32, http.HttpError] {
     return Ok(at);
   }
   let at = rooms.len();
-  if (at >= 12) {
+  if at >= 12 {
     return Err(http.fail(429, "All database and archive rooms are in use."));
   }
   let found = restore(state.directory, name).map_err((e: string): http.HttpError => failure(e))?;
@@ -140,43 +140,43 @@ function persist(state: State, at: i32, name: string, value: string): Result[(),
 }
 
 pub function handle(state: State, application: string, action: string, request: HttpRequest): Result[HttpResponse, http.HttpError] {
-  if (application == "fernbase" && action != "state" && action != "query" && action != "recover" && action != "export") {
+  if application == "fernbase" && action != "state" && action != "query" && action != "recover" && action != "export" {
     return Err(http.fail(404, "Unknown database operation."));
   }
-  if (application == "lantern" && action != "state" && action != "search" && action != "import" && action != "recover" && action != "export") {
+  if application == "lantern" && action != "state" && action != "search" && action != "import" && action != "recover" && action != "export" {
     return Err(http.fail(404, "Unknown archive operation."));
   }
   let started = clock.monotonic_nanos();
   let at = room(state, request)?;
   let current = state.rooms.get()[at];
-  if (action == "recover") {
+  if action == "recover" {
     let restored = restore(state.directory, current.name).map_err((e: string): http.HttpError => failure(e))?;
-    if (application == "fernbase") {
+    if application == "fernbase" {
       current = Room { ...current, database: restored.database, fault: "" };
     } else {
       current = Room { ...current, archive: restored.archive, revision: restored.revision, fault: "" };
     }
     state.rooms.set(state.rooms.get().with(at, current));
   }
-  if (application == "fernbase") {
-    if (action == "export") {
+  if application == "fernbase" {
+    if action == "export" {
       return Ok(http.json_of(current.database).with_header("Cache-Control", "no-store"));
     }
-    if (action == "query") {
+    if action == "query" {
       let input = http.body_json[Query](request).map_err((e: http.BodyError): http.HttpError => http.fail(400, "Invalid query JSON."))?;
-      if (input.preview && input.revision != current.database.revision) {
+      if input.preview && input.revision != current.database.revision {
         return Err(http.fail(409, "The database changed during this draft. Roll back or retry from a new revision."));
       }
       let result = fernbase.execute(current.database, input.sql).map_err((e: string): http.HttpError => http.fail(400, e))?;
-      if (result.output.changed && !input.preview) {
-        if (current.fault != "") {
+      if result.output.changed && !input.preview {
+        if current.fault != "" {
           return Err(failure("Recover this project before another write."));
         }
-        if (input.revision != current.database.revision) {
+        if input.revision != current.database.revision {
           return Err(http.fail(409, "Another transaction committed. Refresh and retry."));
         }
         let checkpoint = result.database.to_json();
-        if (checkpoint.len() > 8388608) {
+        if checkpoint.len() > 8388608 {
           return Err(http.fail(413, "The database exceeds its 8 MiB checkpoint limit."));
         }
         persist(state, at, "fernbase-" + current.name, checkpoint)?;
@@ -186,19 +186,19 @@ pub function handle(state: State, application: string, action: string, request: 
     }
     return Ok(http.json_of(DatabaseStatus { revision: current.database.revision, rows: current.database.rows.take(200), total: current.database.rows.len(), persistent: state.directory != "", fault: current.fault }).with_header("Cache-Control", "no-store"));
   }
-  if (action == "export") {
+  if action == "export" {
     let text = "";
     for document in current.archive.documents {
       text += f"{document.to_json()}\n";
     }
     return Ok(http.ok(text).with_header("Content-Type", "application/x-ndjson").with_header("Cache-Control", "no-store"));
   }
-  if (action == "import") {
-    if (current.fault != "") {
+  if action == "import" {
+    if current.fault != "" {
       return Err(failure("Recover this project before another write."));
     }
     let input = http.body_json[Import](request).map_err((e: http.BodyError): http.HttpError => http.fail(400, "Invalid document JSON."))?;
-    if (input.revision != current.revision) {
+    if input.revision != current.revision {
       return Err(http.fail(409, "The archive changed. Refresh and retry."));
     }
     let index = lantern.add(current.archive, lantern.Document { id: current.archive.documents.len(), title: input.title, text: input.text }).map_err((e: string): http.HttpError => http.fail(400, e))?;
@@ -207,7 +207,7 @@ pub function handle(state: State, application: string, action: string, request: 
     current = Room { ...current, archive: index, revision: revision };
     state.rooms.set(state.rooms.get().with(at, current));
   }
-  if (action == "search") {
+  if action == "search" {
     let results = lantern.search(current.archive, common.query(request, "q", ""));
     return Ok(http.json_of(SearchResult { revision: current.revision, result: results, server_us: (clock.monotonic_nanos() - started) / 1000 }).with_header("Cache-Control", "no-store"));
   }
@@ -222,7 +222,7 @@ struct Reply { seq: i64, status: i32, body: string }
 
 pub function socket(state: State, application: string, req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
   let at = room(state, req)?;
-  if (state.connections.get() >= 64) {
+  if state.connections.get() >= 64 {
     return Err(http.fail(503, "All database and archive connections are in use."));
   }
   let name = state.rooms.get()[at].name;
@@ -243,26 +243,26 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
       let now = clock.monotonic_nanos();
       let refill = (now - last.get()) / 5000000;
       let available = (credits.get() + refill).min(32i64);
-      if (input.seq <= sequence.get() || available <= 0 || input.path.len() > 16384 || input.body.len() > 16384) {
+      if input.seq <= sequence.get() || available <= 0 || input.path.len() > 16384 || input.body.len() > 16384 {
         connection.close(1008, "Command exceeds this connection limit.");
         return;
       }
       sequence.set(input.seq);
       credits.set(available - 1);
-      if (refill > 0) {
+      if refill > 0 {
         last.set(last.get() + refill * 5000000);
       }
-      let method = if (input.post) { "POST" } else { "GET" };
+      let method = if input.post { "POST" } else { "GET" };
       let request = http.request(method, input.path).with_json(input.body);
       let prefix = f"/{application}/";
-      if (!common.path(request).starts_with(prefix) || common.query(request, "room", "commons") != name) {
+      if !common.path(request).starts_with(prefix) || common.query(request, "room", "commons") != name {
         connection.close(1008, "Command belongs to another application or room.");
         return;
       }
       state.inputs.set(state.inputs.get() + 1);
       let action = common.path(request).drop(prefix.len());
       let mutates = action == "query" || action == "import" || action == "recover";
-      let response = if (input.post == mutates) { http.respond(handle(state, application, action, request)) } else { http.text(405, "Use the operation method.") };
+      let response = if input.post == mutates { http.respond(handle(state, application, action, request)) } else { http.text(405, "Use the operation method.") };
       let reply = Reply { seq: input.seq, status: response.status, body: response.body_text_lossy() };
       if let websocket.Dropped = connection.send_text(reply.to_json()) {
         connection.close(1013, "Command receiver is too slow.");
@@ -273,7 +273,7 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
   };
   state.connections.set(state.connections.get() + 1);
   let options = websocket.Options { ...websocket.options(), max_message: 65536, backpressure: 16777216, max_backpressure: 33554432 };
-  match (websocket.accept(req, options, handlers)) {
+  match websocket.accept(req, options, handlers) {
     Ok(response) => {
       return Ok(response);
     },

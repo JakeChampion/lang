@@ -20,7 +20,7 @@ function shell(script: string): Result[session.Session, IoError] {
 // Reads the output to its end. A program that writes nothing for 20
 // seconds ends the read.
 function drained(own s: session.Session): session.Session {
-  while (!s.ended && poll.wait([s.fd()], WAIT_MS) == 0) {
+  while !s.ended && poll.wait([s.fd()], WAIT_MS) == 0 {
     s = s.read(65536);
   }
   return s;
@@ -29,7 +29,7 @@ function drained(own s: session.Session): session.Session {
 // True when a row of the screen is `text`.
 function has_row(s: session.Session, text: string): bool {
   for y in 0..s.term.screen.rows {
-    if (s.term.screen.row_text(y) == text) {
+    if s.term.screen.row_text(y) == text {
       return true;
     }
   }
@@ -38,7 +38,7 @@ function has_row(s: session.Session, text: string): bool {
 
 // Reads until a row of the screen is `text`, or to the end of the output.
 function until_row(own s: session.Session, text: string): session.Session {
-  while (!s.ended && !has_row(s, text) && poll.wait([s.fd()], WAIT_MS) == 0) {
+  while !s.ended && !has_row(s, text) && poll.wait([s.fd()], WAIT_MS) == 0 {
     s = s.read(65536);
   }
   return s;
@@ -85,7 +85,7 @@ function test_the_keys_reach_the_program(): test.TestOutcome {
   let sent = s.write(keys).is_ok();
   s = until_row(s, "hi");
   // The second line is the line that `cat` wrote.
-  while (!s.ended && s.term.screen.row_text(1) != "hi" && poll.wait([s.fd()], WAIT_MS) == 0) {
+  while !s.ended && s.term.screen.row_text(1) != "hi" && poll.wait([s.fd()], WAIT_MS) == 0 {
     s = s.read(65536);
   }
   let rows = rows_of(s);
@@ -157,7 +157,7 @@ function test_reap_does_not_wait(): test.TestOutcome {
   s = drained(s);
   for i in 0..5000 {
     s = s.reap();
-    if (s.status.is_some()) {
+    if s.status.is_some() {
       break;
     }
     clock.sleep_millis(1i64);
@@ -167,7 +167,7 @@ function test_reap_does_not_wait(): test.TestOutcome {
 }
 
 function test_a_program_that_does_not_start(): test.TestOutcome {
-  let got = match (session.open("no-such-program-of-the-test", [], 6, 40, 100)) {
+  let got = match session.open("no-such-program-of-the-test", [], 6, 40, 100) {
     Ok(_) => "started",
     Err(NotFound(_)) => "not found",
     Err(_) => "other",

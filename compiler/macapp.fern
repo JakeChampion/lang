@@ -20,10 +20,10 @@ function entry(key: string, value: string): string {
 // The text of Contents/Info.plist, with its keys in byte order.
 pub function info_plist(app: App): string {
   let body = entry("CFBundleExecutable", app.exec) + entry("CFBundleIdentifier", app.id) + entry("CFBundleInfoDictionaryVersion", "6.0") + entry("CFBundleName", app.name) + entry("CFBundlePackageType", "APPL") + entry("CFBundleShortVersionString", app.version) + entry("CFBundleVersion", app.build);
-  if (app.agent) {
+  if app.agent {
     body += "\t<key>LSUIElement</key>\n\t<true/>\n";
   }
-  if (app.local_network.len() > 0) {
+  if app.local_network.len() > 0 {
     body += entry("NSLocalNetworkUsageDescription", app.local_network);
   }
   return macsign.plist(body);
@@ -46,7 +46,7 @@ pub function code_resources(resources: Resource[]): string {
   let files2 = "";
   for n in macsign.sorted_names(names) {
     for r in resources {
-      if (r.name == n) {
+      if r.name == n {
         let key = "\t\t<key>Resources/" + macsign.escaped(n) + "</key>\n";
         files += key + "\t\t<data>\n\t\t" + base64.encode(crypto.sha1(r.data)) + "\n\t\t</data>\n";
         files2 += key + "\t\t<dict>\n\t\t\t<key>hash2</key>\n\t\t\t<data>\n\t\t\t" + base64.encode(crypto.sha256(r.data)) + "\n\t\t\t</data>\n\t\t</dict>\n";

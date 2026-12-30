@@ -19,11 +19,11 @@ function text(b: [u8]): string {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for k in 0..a.len() {
-    if (a[k] != b[k]) {
+    if a[k] != b[k] {
       return false;
     }
   }
@@ -38,15 +38,15 @@ function shown(o: pdf.Object): string {
 function find(all: [u8], part: string, from: i32): i32 {
   let p = part.as_bytes();
   let at = from;
-  while (at + p.len() <= all.len()) {
+  while at + p.len() <= all.len() {
     let same = true;
     for k in 0..p.len() {
-      if (all[at + k] != p[k]) {
+      if all[at + k] != p[k] {
         same = false;
         break;
       }
     }
-    if (same) {
+    if same {
       return at;
     }
     at += 1;
@@ -57,7 +57,7 @@ function find(all: [u8], part: string, from: i32): i32 {
 function number_at(all: [u8], from: i32): i32 {
   let n = 0;
   let at = from;
-  while (at < all.len() && all[at] >= 48u8 && all[at] <= 57u8) {
+  while at < all.len() && all[at] >= 48u8 && all[at] <= 57u8 {
     n = n * 10 + (all[at] as i32 - 48);
     at += 1;
   }
@@ -67,29 +67,29 @@ function number_at(all: [u8], from: i32): i32 {
 // What is wrong in the cross-reference table of a file, or "".
 function table_fault(all: [u8]): string {
   let start = find(all, "\nstartxref\n", 0);
-  if (start < 0 || find(all, "\n%%EOF\n", start) != all.len() - 7) {
+  if start < 0 || find(all, "\n%%EOF\n", start) != all.len() - 7 {
     return "no startxref or no end mark";
   }
   let table = number_at(all, start + 11);
-  if (find(all, "xref\n0 ", table) != table) {
+  if find(all, "xref\n0 ", table) != table {
     return "startxref is not the offset of the table";
   }
   let count = number_at(all, table + 7);
   let at = find(all, "\n", table + 7) + 1;
-  if (find(all, "0000000000 65535 f \n", at) != at) {
+  if find(all, "0000000000 65535 f \n", at) != at {
     return "no entry of object 0";
   }
   for k in 1..count {
     let entry = at + 20 * k;
-    if (find(all, " 00000 n \n", entry) != entry + 10) {
+    if find(all, " 00000 n \n", entry) != entry + 10 {
       return "entry " + k.to_string() + " is not 20 bytes";
     }
     let offset = number_at(all, entry);
-    if (find(all, k.to_string() + " 0 obj\n", offset) != offset) {
+    if find(all, k.to_string() + " 0 obj\n", offset) != offset {
       return "entry " + k.to_string() + " does not have the offset of its object";
     }
   }
-  if (find(all, "trailer\n<< /Size " + count.to_string() + " /Root 1 0 R", at + 20 * count) != at + 20 * count) {
+  if find(all, "trailer\n<< /Size " + count.to_string() + " /Root 1 0 R", at + 20 * count) != at + 20 * count {
     return "no trailer after the table";
   }
   return "";
@@ -137,7 +137,7 @@ function test_file(): test.TestOutcome {
 }
 
 function sizes(i: Option[pdf.Image]): string {
-  return match (i) {
+  return match i {
     Some(im) => im.width.to_string() + "x" + im.height.to_string() + " " + im.data.len().to_string(),
     None => "none",
   };
@@ -149,7 +149,7 @@ function test_images(): test.TestOutcome {
   // high bit. A pixel of 128 or more is white.
   let wide: u8[] = [];
   for k in 0..20 {
-    wide = wide.append(if (k % 3 == 0) { 200u8 } else { 100u8 });
+    wide = wide.append(if k % 3 == 0 { 200u8 } else { 100u8 });
   }
   let Some(mono) = pdf.mono_image(10, 2, wide, 128) else {
     return test.fail("no black-and-white image");
@@ -228,9 +228,9 @@ function test_mono_filter(): test.TestOutcome {
   for i in 0..128 * 128 {
     let dx = i % 128 - 64;
     let dy = i / 128 - 64;
-    disc = disc.append(if (dx * dx + dy * dy < 2500) { 0u8 } else { 255u8 });
+    disc = disc.append(if dx * dx + dy * dy < 2500 { 0u8 } else { 255u8 });
     seed = seed * 1103515245 + 12345 & 2147483647;
-    noise = noise.append(if ((seed >> 16 & 1) == 1) { 0u8 } else { 255u8 });
+    noise = noise.append(if (seed >> 16 & 1) == 1 { 0u8 } else { 255u8 });
   }
   let Some(round) = pdf.mono_image(128, 128, disc, 128) else {
     return test.fail("no image");
@@ -309,11 +309,11 @@ function test_jpeg(): test.TestOutcome {
   // width and the number of the components.
   let frame = -1;
   for k in 0..file.len() - 1 {
-    if (frame < 0 && file[k] == 255u8 && file[k + 1] == 192u8) {
+    if frame < 0 && file[k] == 255u8 && file[k + 1] == 192u8 {
       frame = k;
     }
   }
-  if (frame < 0) {
+  if frame < 0 {
     return test.fail("no frame header in the file of std/jpeg");
   }
   let Some(image) = pdf.jpeg_image(file) else {

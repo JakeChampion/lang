@@ -4,7 +4,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     print("decrement instruction program controls failed");
     exit(236);
   }
@@ -20,7 +20,7 @@ function sample(line: string): isa.Op {
 function register_moves(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
-    let mnemonic = if (width == 32) { "movl" } else { "movq" };
+    let mnemonic = if width == 32 { "movl" } else { "movq" };
     for i in 0..regs.len() {
       let j = (i + 1) % regs.len();
       let op = sample(mnemonic + " " + regs[i] + ", " + regs[j]);
@@ -94,15 +94,15 @@ function actual(output: string, entry: string): () {
   let unknown = 0;
   let at = 0;
   for op in p.ops {
-    if (op.kind == 10) {
+    if op.kind == 10 {
       require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].kind == 1);
       require(body.lines[at].ends_with(body.lines[op.target].split(":")[0]));
     }
-    if (body.lines[at] == "movl %ecx, -8(%rax)") {
+    if body.lines[at] == "movl %ecx, -8(%rax)" {
       actual_store(op);
       stores += 1;
     }
-    if (op.kind == 0) {
+    if op.kind == 0 {
       unknown += 1;
     }
     at += 1;

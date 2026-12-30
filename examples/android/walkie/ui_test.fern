@@ -168,7 +168,7 @@ function test_long_peer_names(): test.TestOutcome {
   let last = screen.peer_row(width, height, 1);
   for y in row.y..last.y + last.h {
     for x in 0..width {
-      if (actual_frame.pixel(x, y) != expected_frame.pixel(x, y)) {
+      if actual_frame.pixel(x, y) != expected_frame.pixel(x, y) {
         return test.fail("long peer name must fit beside its invitation status");
       }
     }
@@ -195,7 +195,7 @@ function test_long_server_card(): test.TestOutcome {
   expected.text(row.x + inset, y, name.take(prefix) + "..." + name.drop(name.len() - suffix), 1, look.muted());
   for yy in y..y + draw.text_height(1) {
     for x in 0..W {
-      if (f.pixel(x, yy) != expected.pixel(x, yy)) {
+      if f.pixel(x, yy) != expected.pixel(x, yy) {
         return test.fail("saved server name did not fit the settings card");
       }
     }
@@ -236,7 +236,7 @@ function test_dot_font(): test.TestOutcome {
   let rows: string = "";
   for row in 0..matrix.ROWS {
     for col in 0..matrix.COLS {
-      if (matrix.lit(65u8, col, row)) {
+      if matrix.lit(65u8, col, row) {
         rows = rows + "#";
       } else {
         rows = rows + ".";
@@ -264,7 +264,7 @@ function test_direct_search_status(): test.TestOutcome {
 }
 
 function test_invitation_notice(): test.TestOutcome {
-  if (ui.invitation_notice("Radio", false) != "could not invite Radio: tap to try again") {
+  if ui.invitation_notice("Radio", false) != "could not invite Radio: tap to try again" {
     return test.fail("a failed request must offer a retry");
   }
   return test.assert_eq(ui.invitation_notice("Radio", true), "inviting Radio: accept on the other phone");
@@ -273,7 +273,7 @@ function test_invitation_notice(): test.TestOutcome {
 function test_identity_error(): test.TestOutcome {
   let reason = "The identity key is unavailable.";
   let s = sim.start(reason.to_owned(), identity_error.program(), text.from_faces([], []), 720, 1600, 2.0);
-  if (!sim.shows(s, reason) || sim.finished(s)) {
+  if !sim.shows(s, reason) || sim.finished(s) {
     return test.fail("identity load failure must stay visible");
   }
   return test.assert_eq(sim.finished(sim.back(s)), true);

@@ -33,10 +33,10 @@ pub const MAX_ROWS: i32 = 36;
 pub function rows_for(w: i32, h: i32, top: i32): i32 {
   let cell = arcade.at_least((w - 2 * arcade.dp(w, h, 8)) / snake.COLS, 2);
   let rows = room(w, h, top) / cell;
-  if (rows < MIN_ROWS) {
+  if rows < MIN_ROWS {
     return MIN_ROWS;
   }
-  if (rows > MAX_ROWS) {
+  if rows > MAX_ROWS {
     return MAX_ROWS;
   }
   return rows;
@@ -49,7 +49,7 @@ pub function layout(w: i32, h: i32, top: i32, rows: i32): Layout {
   let bar_h = arcade.dp(w, h, 50);
   let high = room(w, h, top);
   let cell = (w - 2 * arcade.dp(w, h, 8)) / snake.COLS;
-  if (cell * rows > high) {
+  if cell * rows > high {
     cell = high / rows;
   }
   cell = arcade.at_least(cell, 2);
@@ -103,11 +103,11 @@ function grid(f: draw.Frame, l: Layout, g: snake.Game): () {
     // The body goes from white at the head to grey at the tail.
     block(f, l, g.body[k], grey(255 - 130 * k / n));
   }
-  if (g.food >= 0) {
+  if g.food >= 0 {
     let p = cell_point(l, g.food);
     f.ring(p.0, p.1, l.cell * 38 / 100, arcade.at_least(l.cell / 7, 1), look.ink());
   }
-  if (g.bonus >= 0) {
+  if g.bonus >= 0 {
     // The red food becomes small while its time goes.
     let p = cell_point(l, g.bonus);
     let part = 40 + (60.0 * g.bonus_left / snake.BONUS_S) as i32;
@@ -127,7 +127,7 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
   matrix.text(f, m, y, "SCORE", small, look.muted());
   matrix.text(f, m, y2, v.game.score.to_string(), big, look.ink());
   let best = v.game.score;
-  if (v.scores.len() > 0 && v.scores[0] > best) {
+  if v.scores.len() > 0 && v.scores[0] > best {
     best = v.scores[0];
   }
   let text = best.to_string();
@@ -135,7 +135,7 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
   matrix.text(f, w - m - matrix.width(text, big), y2, text, big, look.muted());
   arcade.centred(f, w / 2, y, "CHAIN", small, look.muted());
   let color = look.muted();
-  if (v.game.chain > 1) {
+  if v.game.chain > 1 {
     color = look.red();
   }
   arcade.centred(f, w / 2, y2, "X" + snake.multiplier(v.game.chain).to_string(), big, color);
@@ -150,7 +150,7 @@ function title(f: draw.Frame, v: View): () {
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
   let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
-  if (w > h) {
+  if w > h {
     arcade.table(f, y, end, v.scores, v.place);
     arcade.buttons(f);
     return;
@@ -170,25 +170,25 @@ function title(f: draw.Frame, v: View): () {
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
-  if (v.page == arcade.TITLE) {
+  if v.page == arcade.TITLE {
     title(f, v);
     return;
   }
-  if (v.page == arcade.ENDED) {
+  if v.page == arcade.ENDED {
     arcade.ended(f, v.top, v.game.score, v.scores, v.place, "LENGTH " + v.game.body.len().to_string() + "   CHAIN " + v.game.best_chain.to_string());
     return;
   }
-  if (v.page == arcade.SETTINGS) {
+  if v.page == arcade.SETTINGS {
     arcade.settings(f, v.top, v.sound);
     return;
   }
   let l = layout(f.width, f.height, v.top, v.game.rows);
   grid(f, l, v.game);
-  if (!v.game.started) {
+  if !v.game.started {
     arcade.centred(f, f.width / 2, l.y0 + l.cell * 4, "SWIPE TO START", arcade.at_least(arcade.dp(f.width, f.height, 2), 1), look.muted());
   }
   bar(f, l, v);
-  if (v.page == arcade.PAUSED) {
+  if v.page == arcade.PAUSED {
     arcade.paused(f);
   }
 }

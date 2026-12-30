@@ -66,7 +66,7 @@ pub enum Hash {
 ```fern
 <<4 pub function (h: Hash) size(): i32>>=
 pub function (h: Hash) size(): i32 {
-  match (h) {
+  match h {
     Sha256 => {
       return 32;
     },
@@ -80,7 +80,7 @@ pub function (h: Hash) size(): i32 {
 }
 
 pub function (h: Hash) digest(msg: [u8]): u8[] {
-  match (h) {
+  match h {
     Sha256 => {
       return crypto.sha256(msg);
     },

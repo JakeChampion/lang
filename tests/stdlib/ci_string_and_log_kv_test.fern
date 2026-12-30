@@ -9,12 +9,12 @@ function test_eq_string_ci_different_case(): test.TestOutcome {
 }
 
 function test_eq_string_ci_truly_different_reports(): test.TestOutcome {
-  match (test.assert_eq_string_ci("hello", "world")) {
+  match test.assert_eq_string_ci("hello", "world") {
     Pass => {
       return test.fail("expected ci-mismatch fail");
     },
     Fail(msg) => {
-      if (!msg.contains("\"hello\"") || !msg.contains("\"world\"")) {
+      if !msg.contains("\"hello\"") || !msg.contains("\"world\"") {
         return test.fail("expected both quoted raw: " + msg);
       }
       return test.pass();
@@ -27,7 +27,7 @@ function test_neq_string_ci_pass(): test.TestOutcome {
 }
 
 function test_neq_string_ci_matches_ci_fails(): test.TestOutcome {
-  match (test.assert_neq_string_ci("Hello", "HELLO")) {
+  match test.assert_neq_string_ci("Hello", "HELLO") {
     Pass => {
       return test.fail("matching case-insensitive must fail neq");
     },
@@ -46,12 +46,12 @@ function test_contains_ci_pass_subseq(): test.TestOutcome {
 }
 
 function test_contains_ci_missing_reports(): test.TestOutcome {
-  match (test.assert_contains_ci("hello world", "xyz")) {
+  match test.assert_contains_ci("hello world", "xyz") {
     Pass => {
       return test.fail("missing should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("hello world") || !msg.contains("xyz")) {
+      if !msg.contains("hello world") || !msg.contains("xyz") {
         return test.fail("expected both in failure: " + msg);
       }
       return test.pass();
@@ -64,7 +64,7 @@ function test_starts_with_ci_pass(): test.TestOutcome {
 }
 
 function test_starts_with_ci_fail(): test.TestOutcome {
-  match (test.assert_starts_with_ci("ABC", "xyz")) {
+  match test.assert_starts_with_ci("ABC", "xyz") {
     Pass => {
       return test.fail("mismatch should fail");
     },
@@ -79,7 +79,7 @@ function test_ends_with_ci_pass(): test.TestOutcome {
 }
 
 function test_ends_with_ci_fail(): test.TestOutcome {
-  match (test.assert_ends_with_ci("script.txt", ".fern")) {
+  match test.assert_ends_with_ci("script.txt", ".fern") {
     Pass => {
       return test.fail("mismatch should fail");
     },

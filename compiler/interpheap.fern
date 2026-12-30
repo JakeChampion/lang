@@ -40,9 +40,9 @@ pub function (k: MoveKeys) has_late(line: i32, col: i32): bool {
 function sorted_has(xs: i64[], want: i64): bool {
   let lo = 0;
   let hi = xs.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (xs[mid] < want) {
+    if xs[mid] < want {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -55,9 +55,9 @@ pub function (k: MoveKeys) has_field(line: i32, col: i32, field: string): bool {
   let want = move_at(line, col);
   let lo = 0;
   let hi = k.fields.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (k.fields[mid].at < want) {
+    if k.fields[mid].at < want {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -91,7 +91,7 @@ pub struct Root { heap: Heap, reference: Ref }
 pub struct Stats { slots: i32, live: i32, text_bytes: i64, words: i64, edges: i64, collections: i64, scanned: i64 }
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     eprint("interpreter heap invariant failed");
     exit(1);
   }
@@ -122,7 +122,7 @@ pub function serial(h: Heap): i64 {
 
 function raw_index(blocks: RawBlocks, addr: i64): Option[i32] {
   for i in 0..blocks.addrs.len() {
-    if (blocks.addrs[i] == addr) {
+    if blocks.addrs[i] == addr {
       return Some(i);
     }
   }
@@ -145,7 +145,7 @@ pub function raw_release(h: Heap, addr: i64): i32 {
   let Some(i) = raw_index(blocks, addr) else {
     return 0;
   };
-  if (!blocks.live[i]) {
+  if !blocks.live[i] {
     return -1;
   }
   h.raw.set(RawBlocks { ...blocks, live: blocks.live.with(i, false) });
@@ -157,11 +157,11 @@ pub function raw_release(h: Heap, addr: i64): i32 {
 function change_count(counter: Cell[Counts], r: Ref, delta: i32, fresh: bool): () {
   let counts = counter.get();
   counter.set(empty_counts());
-  if (fresh && r.slot == counts.values.len()) {
+  if fresh && r.slot == counts.values.len() {
     counts = Counts { generations: counts.generations.append(r.generation), values: counts.values.append(1) };
   } else {
     require(r.slot >= 0 && r.slot < counts.values.len());
-    if (fresh) {
+    if fresh {
       require(counts.values[r.slot] == 0);
       counts = Counts { generations: counts.generations.with(r.slot, r.generation), values: counts.values.with(r.slot, 1) };
     } else {
@@ -190,16 +190,16 @@ function reclaimed(own s: State, counts: Counts): State {
   for i in 0..s.nodes.len() {
     let root = s.nodes[i].active && counts.values[i] > 0;
     marked = marked.append(root);
-    if (root) {
+    if root {
       require(s.nodes[i].generation == counts.generations[i]);
       work = work.append(i);
     }
   }
   let at = 0;
-  while (at < work.len()) {
+  while at < work.len() {
     for edge in s.nodes[work[at]].payload.edges {
       require(live(s, edge));
-      if (!marked[edge.slot]) {
+      if !marked[edge.slot] {
         marked = marked.with(edge.slot, true);
         work = work.append(edge.slot);
       }
@@ -209,11 +209,11 @@ function reclaimed(own s: State, counts: Counts): State {
   let first_free = -1;
   let live_count = 0;
   for i in 0..s.nodes.len() {
-    if (s.nodes[i].active && !marked[i]) {
+    if s.nodes[i].active && !marked[i] {
       require(counts.values[i] == 0);
       s = State { ...s, nodes: s.nodes.with(i, Node { generation: s.nodes[i].generation, active: false, payload: empty_payload(), next_free: -1 }) };
     }
-    if (s.nodes[i].active) {
+    if s.nodes[i].active {
       live_count += 1;
     } else {
       s = State { ...s, nodes: s.nodes.with(i, Node { ...s.nodes[i], next_free: first_free }) };
@@ -222,10 +222,10 @@ function reclaimed(own s: State, counts: Counts): State {
   }
   // Collect after the live graph can double. Reuse free slots before growth.
   let threshold = 2147483647;
-  if (live_count <= 1073741823) {
+  if live_count <= 1073741823 {
     threshold = live_count * 2;
   }
-  if (threshold < 1) {
+  if threshold < 1 {
     threshold = 1;
   }
   return State {
@@ -263,12 +263,12 @@ pub function allocate_handle(h: Heap, handle: NativeHandle): Root {
 
 function allocate_payload(h: Heap, text: string, words: i64[], edges: Root[], closure: Option[ClosureCode], handle: Option[NativeHandle]): Root {
   let s = h.state.replace(empty_state());
-  if (s.first_free < 0 && s.nodes.len() >= s.next_collection) {
+  if s.first_free < 0 && s.nodes.len() >= s.next_collection {
     s = reclaimed(s, h.counts.get());
   }
   let slot = s.first_free;
   let generation: i64 = 1;
-  if (slot >= 0) {
+  if slot >= 0 {
     require(s.nodes[slot].generation < 9223372036854775807);
     generation = s.nodes[slot].generation + 1;
     s = State { ...s, first_free: s.nodes[slot].next_free };
@@ -279,7 +279,7 @@ function allocate_payload(h: Heap, text: string, words: i64[], edges: Root[], cl
   let payload = Payload { text: text, words: words, edges: references(s, edges), closure: closure, handle: handle };
   let node = Node { generation: generation, active: true, payload: payload, next_free: -1 };
   let r = Ref { slot: slot, generation: generation };
-  if (slot == s.nodes.len()) {
+  if slot == s.nodes.len() {
     s = State { ...s, nodes: s.nodes.append(node) };
   } else {
     s = State { ...s, nodes: s.nodes.with(slot, node) };
@@ -319,7 +319,7 @@ pub function replace(root: Root, text: string, words: i64[], edges: Root[]): () 
 }
 
 pub function retain(h: Heap, r: Ref): Option[Root] {
-  if (!live(h.state.get(), r)) {
+  if !live(h.state.get(), r) {
     return None;
   }
   change_count(h.counts, r, 1, false);
@@ -337,7 +337,7 @@ pub function pin(root: Root): i32 {
 // live node.
 pub function unpin(h: Heap, slot: i32): Option[Root] {
   let s = h.state.get();
-  if (slot < 0 || slot >= s.nodes.len() || !s.nodes[slot].active) {
+  if slot < 0 || slot >= s.nodes.len() || !s.nodes[slot].active {
     return None;
   }
   return Some(Root { heap: h, reference: Ref { slot: slot, generation: s.nodes[slot].generation } });
@@ -348,7 +348,7 @@ pub function children(root: Root): Root[] {
   let payload = get(root);
   let out: Root[] = [];
   for edge in payload.edges {
-    match (retain(h, edge)) {
+    match retain(h, edge) {
       Some(kept) => {
         out = out.append(kept);
       },
@@ -367,7 +367,7 @@ pub function stats(h: Heap): Stats {
     collections: state.collections, scanned: state.scanned,
   };
   for node in h.state.get().nodes {
-    if (node.active) {
+    if node.active {
       out = Stats {
         ...out, live: out.live + 1, text_bytes: out.text_bytes + node.payload.text.len() as i64,
         words: out.words + node.payload.words.len() as i64, edges: out.edges + node.payload.edges.len() as i64,

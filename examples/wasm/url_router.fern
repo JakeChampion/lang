@@ -17,7 +17,7 @@ function values_as_jarray(values: string[]): json.JsonValue {
 function describe(path: string, q: Map[string, string[]]): json.JsonValue {
   let out = json.object().insert("path", JString(path));
   if let Some(qs) = q.get("q") {
-    if (qs.len() > 0) {
+    if qs.len() > 0 {
       out = out.insert("q", JString(qs[0]));
     }
   }

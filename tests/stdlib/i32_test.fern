@@ -24,7 +24,7 @@ function test_is_alpha(): test.TestOutcome {
 }
 
 function test_hex_value(): test.TestOutcome {
-  if (!hex_is((97 as u8).hex_value(), 10) || !hex_is((57 as u8).hex_value(), 9) || !hex_is((70 as u8).hex_value(), 15)) {
+  if !hex_is((97 as u8).hex_value(), 10) || !hex_is((57 as u8).hex_value(), 9) || !hex_is((70 as u8).hex_value(), 15) {
     return test.fail("hex digit value");
   }
   return test.assert_is_none((120 as u8).hex_value());
@@ -153,38 +153,38 @@ function test_digits_basic(): test.TestOutcome {
 }
 
 function test_ordinal(): test.TestOutcome {
-  if (1.ordinal() != "1st") {
+  if 1.ordinal() != "1st" {
     return test.fail("1st");
   }
-  if (2.ordinal() != "2nd") {
+  if 2.ordinal() != "2nd" {
     return test.fail("2nd");
   }
-  if (3.ordinal() != "3rd") {
+  if 3.ordinal() != "3rd" {
     return test.fail("3rd");
   }
-  if (4.ordinal() != "4th") {
+  if 4.ordinal() != "4th" {
     return test.fail("4th");
   }
-  if (21.ordinal() != "21st") {
+  if 21.ordinal() != "21st" {
     return test.fail("21st");
   }
   return test.assert_eq(102.ordinal(), "102nd");
 }
 
 function test_ordinal_exceptions(): test.TestOutcome {
-  if (11.ordinal() != "11th") {
+  if 11.ordinal() != "11th" {
     return test.fail("11th");
   }
-  if (12.ordinal() != "12th") {
+  if 12.ordinal() != "12th" {
     return test.fail("12th");
   }
-  if (13.ordinal() != "13th") {
+  if 13.ordinal() != "13th" {
     return test.fail("13th");
   }
-  if (113.ordinal() != "113th") {
+  if 113.ordinal() != "113th" {
     return test.fail("113th");
   }
-  if (0.ordinal() != "0th") {
+  if 0.ordinal() != "0th" {
     return test.fail("0th");
   }
   return test.assert_eq((-1).ordinal(), "-1st");

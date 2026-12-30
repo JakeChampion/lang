@@ -17,21 +17,21 @@ import "std/audio/wavpack/bits";
 import "std/audio/wavpack/tables";
 
 pub function expand(log: i32): i32 {
-  let magnitude = if (log < 0) { -log } else { log };
+  let magnitude = if log < 0 { -log } else { log };
   let value = tables.EXP[magnitude & 255] | 256u32;
   let exponent = magnitude >> 8;
-  let decoded = if (exponent <= 9) { value >> (9 - exponent) as u32 } else { value << (exponent - 9 & 31) as u32 };
-  return (if (log < 0) { 0u32 - decoded } else { decoded }) as i32;
+  let decoded = if exponent <= 9 { value >> (9 - exponent) as u32 } else { value << (exponent - 9 & 31) as u32 };
+  return (if log < 0 { 0u32 - decoded } else { decoded }) as i32;
 }
 
 pub function medians(input: [u8], at: i32, size: i32, channels: i32): Result[u32[], pcm.AudioError] {
-  if (channels != 1 && channels != 2 || size != channels * 6 || at < 0 || at > input.len() || size > input.len() - at) {
+  if channels != 1 && channels != 2 || size != channels * 6 || at < 0 || at > input.len() || size > input.len() - at {
     return Err(pcm.Header);
   }
   let out: u32[] = [];
   for i in 0..6 {
-    let log = if (i < channels * 3) { wire.le(input, at + i * 2, 2) as i32 } else { 0 };
-    if (log > 8447) {
+    let log = if i < channels * 3 { wire.le(input, at + i * 2, 2) as i32 } else { 0 };
+    if log > 8447 {
       return Err(pcm.Header);
     }
     out = out.append(expand(log) as u32);
@@ -42,19 +42,19 @@ pub function medians(input: [u8], at: i32, size: i32, channels: i32): Result[u32
 function region(own levels: u32[], base: i32, quotient: u32): (u32[], u32, u32) {
   let low = 0u32;
   let high = 0u32;
-  if (quotient == 0u32) {
+  if quotient == 0u32 {
     high = levels[base] >> 4u32;
     levels = levels.with(base, levels[base] - (levels[base] + 126u32) / 128u32 * 2u32);
   } else {
     low = (levels[base] >> 4u32) + 1u32;
     levels = levels.with(base, levels[base] + (levels[base] + 128u32) / 128u32 * 5u32);
-    if (quotient == 1u32) {
+    if quotient == 1u32 {
       high = low + (levels[base + 1] >> 4u32);
       levels = levels.with(base + 1, levels[base + 1] - (levels[base + 1] + 62u32) / 64u32 * 2u32);
     } else {
       low += (levels[base + 1] >> 4u32) + 1u32;
       levels = levels.with(base + 1, levels[base + 1] + (levels[base + 1] + 64u32) / 64u32 * 5u32);
-      if (quotient == 2u32) {
+      if quotient == 2u32 {
         high = low + (levels[base + 2] >> 4u32);
         levels = levels.with(base + 2, levels[base + 2] - (levels[base + 2] + 30u32) / 32u32 * 2u32);
       } else {
@@ -68,10 +68,10 @@ function region(own levels: u32[], base: i32, quotient: u32): (u32[], u32, u32) 
 }
 
 function validate(channels: i32, count: i32, levels: [u32], output: [i32]): Result[(), pcm.AudioError] {
-  if (channels != 1 && channels != 2 || levels.len() != 6 || count < 0 || count > output.len()) {
+  if channels != 1 && channels != 2 || levels.len() != 6 || count < 0 || count > output.len() {
     return Err(pcm.Buffer);
   }
-  if (count % channels != 0) {
+  if count % channels != 0 {
     return Err(pcm.Buffer);
   }
   return Ok(());
@@ -89,11 +89,11 @@ function clear_levels(own levels: u32[]): u32[] {
 }
 
 function zero_run(input: [u8], at: i64, end: i64, previous: u32, remaining: i32): Result[(i64, u32), pcm.AudioError] {
-  if (previous != 0u32) {
+  if previous != 0u32 {
     return Ok((at, previous - 1u32));
   }
   let (next, run) = bits.exponential(input, at, end)?;
-  if (run > remaining as u32) {
+  if run > remaining as u32 {
     return Err(pcm.Header);
   }
   return Ok((next, run));
@@ -101,11 +101,11 @@ function zero_run(input: [u8], at: i64, end: i64, previous: u32, remaining: i32)
 
 function read_unary(input: [u8], at: i64, end: i64): Result[(i64, u32), pcm.AudioError] {
   let (next, unary) = bits.unary(input, at, end, 16)?;
-  if (unary != 16u32) {
+  if unary != 16u32 {
     return Ok((next, unary));
   }
   let (stop, extended) = bits.exponential(input, next, end)?;
-  if (extended > 4294967279u32) {
+  if extended > 4294967279u32 {
     return Err(pcm.Header);
   }
   return Ok((stop, unary + extended));
@@ -117,18 +117,18 @@ pub function decode(input: [u8], at: i64, end: i64, channels: i32, count: i32, o
   let holding_one = 0u32;
   let zeros = 0u32;
   for i in 0..count {
-    if (sparse(levels, holding_zero, holding_one)) {
+    if sparse(levels, holding_zero, holding_one) {
       let (next, run) = zero_run(input, at, end, zeros, count - i)?;
       at = next;
       zeros = run;
-      if (zeros != 0u32) {
+      if zeros != 0u32 {
         levels = clear_levels(levels);
         output = output.with(i, 0);
         continue;
       }
     }
     let quotient = 0u32;
-    if (holding_zero) {
+    if holding_zero {
       holding_zero = false;
     } else {
       let (next, coded) = read_unary(input, at, end)?;

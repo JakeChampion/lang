@@ -9,7 +9,7 @@ import "aac_kernel_check" as ref;
 
 function fixture(name: string): Result[(u8[], u8[]), string] {
   for vector in wavpack_smoke_vectors.all() {
-    if (vector.name == name) {
+    if vector.name == name {
       return Ok((ref.unpack(vector.encoded)?, ref.unpack(vector.pcm)?));
     }
   }
@@ -17,11 +17,11 @@ function fixture(name: string): Result[(u8[], u8[]), string] {
 }
 
 function rejected(input: [u8], limits: wavpack.Limits): bool {
-  return match (wavpack.decode(input, limits)) { Err(_) => true, _ => false };
+  return match wavpack.decode(input, limits) { Err(_) => true, _ => false };
 }
 
 function error_is(input: [u8], limits: wavpack.Limits, expected: pcm.AudioError): bool {
-  return match (wavpack.decode(input, limits)) { Err(actual) => actual == expected, _ => false };
+  return match wavpack.decode(input, limits) { Err(actual) => actual == expected, _ => false };
 }
 
 function prefixes(): test.TestOutcome {
@@ -29,7 +29,7 @@ function prefixes(): test.TestOutcome {
     return test.fail("fixture");
   };
   for end in 0..input.len() {
-    if (!rejected(input[:end], wavpack.default_limits())) {
+    if !rejected(input[:end], wavpack.default_limits()) {
       return test.fail("accepted truncated prefix " + end.to_string());
     }
   }
@@ -41,7 +41,7 @@ function mutations(): test.TestOutcome {
     return test.fail("fixture");
   };
   for at in 0..input.len() {
-    if (!rejected(input.with(at, input[at] ^ 1u8), wavpack.default_limits())) {
+    if !rejected(input.with(at, input[at] ^ 1u8), wavpack.default_limits()) {
       return test.fail("accepted corrupt byte " + at.to_string());
     }
   }
@@ -63,7 +63,7 @@ function budgets(): test.TestOutcome {
     wavpack.Limits { ...defaults, audio: pcm.Limits { ...audio, max_samples: 31 } },
     wavpack.Limits { ...defaults, audio: pcm.Limits { ...audio, max_samples: -1 } },
   ] {
-    if (!error_is(input, limit, pcm.Limit)) {
+    if !error_is(input, limit, pcm.Limit) {
       return test.fail("budget");
     }
   }
@@ -77,20 +77,20 @@ function exact_seek(input: [u8], expected: [u8], index: wavpack.Index, first: i3
   let reader = start;
   let buffer: i32[] = [];
   let at = first * 2;
-  while (true) {
-    let (next, frame) = match (reader.read(input, buffer)) { Ok(value) => value, Err(e) => { return test.fail(e.message()); } };
+  while true {
+    let (next, frame) = match reader.read(input, buffer) { Ok(value) => value, Err(e) => { return test.fail(e.message()); } };
     reader = next;
-    if (frame.first_frame != (at / 2) as i64) {
+    if frame.first_frame != (at / 2) as i64 {
       return test.fail("seek position");
     }
     for i in 0..frame.frames * 2 {
-      if (frame.samples[i] != ref.word(expected, at * 4)) {
+      if frame.samples[i] != ref.word(expected, at * 4) {
         return test.fail("seek sample");
       }
       at += 1;
     }
     buffer = frame.samples;
-    if (frame.frames == 0) {
+    if frame.frames == 0 {
       break;
     }
   }
@@ -104,7 +104,7 @@ function seeking(): test.TestOutcome {
   let Ok(index) = wavpack.inspect(input, wavpack.default_limits()) else {
     return test.fail("inspect");
   };
-  if (index.group_count() != 3) {
+  if index.group_count() != 3 {
     return test.fail("group count");
   }
   for first in 0..36 {
@@ -126,7 +126,7 @@ function bounded_stream(): test.TestOutcome {
     return test.fail("fixture");
   };
   let limits = wavpack.Limits { ...wavpack.default_limits(), audio: pcm.Limits { max_input_bytes: input.len(), max_samples: 32 } };
-  if (!error_is(input, limits, pcm.Limit)) {
+  if !error_is(input, limits, pcm.Limit) {
     return test.fail("whole-file budget");
   }
   let Ok(index) = wavpack.inspect(input, limits) else {
@@ -137,7 +137,7 @@ function bounded_stream(): test.TestOutcome {
 
 function matches_prefix(samples: [i32], expected: [u8], count: i32, capacity: i32): bool {
   for i in 0..count {
-    if (samples[i] != ref.word(expected, i * 4)) {
+    if samples[i] != ref.word(expected, i * 4) {
       return false;
     }
   }
@@ -165,10 +165,10 @@ function direct_group(): test.TestOutcome {
     let Ok((scratch, frame)) = group.decode_into(bytes, [12345], storage) else {
       return test.fail("direct decode");
     };
-    if (scratch.len() != 1 || scratch[0] != 12345) {
+    if scratch.len() != 1 || scratch[0] != 12345 {
       return test.fail("single block used packet scratch");
     }
-    if (!matches_prefix(frame.samples, expected, count, capacity)) {
+    if !matches_prefix(frame.samples, expected, count, capacity) {
       return test.fail("incorrect PCM or changed suffix");
     }
   }
@@ -193,11 +193,11 @@ function reusable_suffix(): test.TestOutcome {
       return test.fail("read");
     };
     reader = next;
-    if (frame.samples.len() != 80) {
+    if frame.samples.len() != 80 {
       return test.fail("capacity");
     }
     for i in frame.frames * 2..80 {
-      if (frame.samples[i] != held[i]) {
+      if frame.samples[i] != held[i] {
         return test.fail("suffix changed");
       }
     }
@@ -241,12 +241,12 @@ function sample_reads(own input: u8[], expected: [u8]): Result[(), string] {
     for size in [0, 1, 7, 3, 21, 16, 35] {
       let count = (info.total_frames - at).min(size as i64) as i32;
       let buffer = pcm.zeros(size * channels + 1).with(count * channels, -987654);
-      let (next, frame) = match (reader.read_into(size, buffer)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+      let (next, frame) = match reader.read_into(size, buffer) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
       reader = next;
-      if (!correct_position(frame, at, count, reader.position())) {
+      if !correct_position(frame, at, count, reader.position()) {
         return Err("position");
       }
-      if (!matches_prefix(frame.samples, expected[at as i32 * channels * 4:], count * channels, frame.samples.len())) {
+      if !matches_prefix(frame.samples, expected[at as i32 * channels * 4:], count * channels, frame.samples.len()) {
         return Err("PCM or buffer suffix");
       }
       at = reader.position();
@@ -265,7 +265,7 @@ function sample_reader_limits(): test.TestOutcome {
       return test.fail("open");
     };
     if let Err(actual) = state.read_into(frames, pcm.zeros(capacity)) {
-      if (actual != error) {
+      if actual != error {
         return test.fail(actual.message());
       }
     } else {

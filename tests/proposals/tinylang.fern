@@ -22,12 +22,12 @@ enum Value {
 }
 
 function lookup(env: Env, name: string): Value {
-  match (env) {
+  match env {
     Empty => {
       return VErr("unbound variable \"" + name + "\"");
     },
     Bind(n, v, rest) => {
-      if (n == name) {
+      if n == name {
         return v;
       }
       return lookup(rest, name);
@@ -36,7 +36,7 @@ function lookup(env: Env, name: string): Value {
 }
 
 function is_err(v: Value): bool {
-  match (v) {
+  match v {
     VErr(_) => {
       return true;
     },
@@ -47,7 +47,7 @@ function is_err(v: Value): bool {
 }
 
 function err_text(v: Value): string {
-  match (v) {
+  match v {
     VErr(m) => {
       return m;
     },
@@ -58,7 +58,7 @@ function err_text(v: Value): string {
 }
 
 function as_num(v: Value): i32 {
-  match (v) {
+  match v {
     VNum(n) => {
       return n;
     },
@@ -69,7 +69,7 @@ function as_num(v: Value): i32 {
 }
 
 function eval(e: Expr, env: Env): Value {
-  match (e) {
+  match e {
     Num(n) => {
       return VNum(n);
     },
@@ -78,16 +78,16 @@ function eval(e: Expr, env: Env): Value {
     },
     Add(l, r) => {
       let lv = eval(l, env);
-      if (is_err(lv)) {
+      if is_err(lv) {
         return lv;
       }
       let rv = eval(r, env);
-      if (is_err(rv)) {
+      if is_err(rv) {
         return rv;
       }
-      match (lv) {
+      match lv {
         VNum(a) => {
-          match (rv) {
+          match rv {
             VNum(b) => {
               return VNum(a + b);
             },
@@ -103,7 +103,7 @@ function eval(e: Expr, env: Env): Value {
     },
     Let(name, bound, body) => {
       let bv = eval(bound, env);
-      if (is_err(bv)) {
+      if is_err(bv) {
         return bv;
       }
       return eval(body, Bind(name, bv, env));
@@ -113,14 +113,14 @@ function eval(e: Expr, env: Env): Value {
     },
     App(f, arg) => {
       let fv = eval(f, env);
-      if (is_err(fv)) {
+      if is_err(fv) {
         return fv;
       }
       let av = eval(arg, env);
-      if (is_err(av)) {
+      if is_err(av) {
         return av;
       }
-      match (fv) {
+      match fv {
         VClos(param, body, captured) => {
           return eval(body, Bind(param, av, captured));
         },
@@ -137,11 +137,11 @@ function run(e: Expr): Value {
 }
 
 function test_arithmetic_and_let(): test.TestOutcome {
-  if (as_num(run(Add(Num(2), Add(Num(3), Num(4))))) != 9) {
+  if as_num(run(Add(Num(2), Add(Num(3), Num(4))))) != 9 {
     return test.fail("2 + (3 + 4) should be 9");
   }
   let e = Let("x", Num(5), Add(Var("x"), Var("x")));
-  if (as_num(run(e)) != 10) {
+  if as_num(run(e)) != 10 {
     return test.fail("let x = 5 in x + x should be 10");
   }
   return test.pass();
@@ -149,12 +149,12 @@ function test_arithmetic_and_let(): test.TestOutcome {
 
 function test_shadowing_is_innermost_wins(): test.TestOutcome {
   let e = Let("x", Num(1), Let("x", Num(2), Var("x")));
-  if (as_num(run(e)) != 2) {
+  if as_num(run(e)) != 2 {
     return test.fail("inner binding should shadow, got "
       + as_num(run(e)).to_string());
   }
   let f = Let("x", Num(1), Let("y", Num(2), Var("x")));
-  if (as_num(run(f)) != 1) {
+  if as_num(run(f)) != 1 {
     return test.fail("outer binding lost");
   }
   return test.pass();
@@ -172,10 +172,10 @@ function test_closures_capture_their_defining_scope(): test.TestOutcome {
     ),
   );
   let got = as_num(run(e));
-  if (got == 20) {
+  if got == 20 {
     return test.fail("closure saw the CALLER's x — that is dynamic scoping");
   }
-  if (got != 1) {
+  if got != 1 {
     return test.fail("closure should have captured x = 1, got "
       + got.to_string());
   }
@@ -187,7 +187,7 @@ function test_a_returned_closure_outlives_its_scope(): test.TestOutcome {
     "mk", Lam("a", Lam("b", Add(Var("a"), Var("b")))),
     App(App(Var("mk"), Num(3)), Num(4)),
   );
-  if (as_num(run(e)) != 7) {
+  if as_num(run(e)) != 7 {
     return test.fail("curried add should be 7, got "
       + as_num(run(e)).to_string());
   }
@@ -203,7 +203,7 @@ function test_closures_do_not_share_bindings(): test.TestOutcome {
       App(App(Var("mk"), Num(100)), Num(1)),
     ),
   );
-  if (as_num(run(e)) != 112) {
+  if as_num(run(e)) != 112 {
     return test.fail("wanted 11 + 101 = 112, got "
       + as_num(run(e)).to_string());
   }
@@ -212,24 +212,24 @@ function test_closures_do_not_share_bindings(): test.TestOutcome {
 
 function test_errors_propagate_with_a_reason(): test.TestOutcome {
   let unbound = run(Add(Num(1), Var("nope")));
-  if (!is_err(unbound)) {
+  if !is_err(unbound) {
     return test.fail("unbound variable was not an error");
   }
-  if (err_text(unbound) != "unbound variable \"nope\"") {
+  if err_text(unbound) != "unbound variable \"nope\"" {
     return test.fail("unhelpful error: " + err_text(unbound));
   }
   let applied = run(App(Num(1), Num(2)));
-  if (!is_err(applied)) {
+  if !is_err(applied) {
     return test.fail("applying a number was not an error");
   }
 
   let added = run(Add(Num(1), Lam("x", Var("x"))));
-  if (!is_err(added)) {
+  if !is_err(added) {
     return test.fail("adding a function was not an error");
   }
 
   let deep = run(Let("a", Num(1), Let("b", Num(2), Var("c"))));
-  if (!is_err(deep)) {
+  if !is_err(deep) {
     return test.fail("deep unbound variable was absorbed");
   }
   return test.pass();
@@ -238,22 +238,22 @@ function test_errors_propagate_with_a_reason(): test.TestOutcome {
 function test_deep_nesting(): test.TestOutcome {
   let e = Num(0);
   let i = 0;
-  while (i < 200) {
+  while i < 200 {
     e = Add(Num(1), e);
     i += 1;
   }
-  if (as_num(run(e)) != 200) {
+  if as_num(run(e)) != 200 {
     return test.fail("200 nested adds should be 200, got "
       + as_num(run(e)).to_string());
   }
   let body = Var("v0");
   let k = 100;
-  while (k > 0) {
+  while k > 0 {
     body = Let("v" + k.to_string(), Num(k), body);
     k -= 1;
   }
   let full = Let("v0", Num(42), body);
-  if (as_num(run(full)) != 42) {
+  if as_num(run(full)) != 42 {
     return test.fail("deep let chain lost the outermost binding");
   }
   return test.pass();
@@ -261,7 +261,7 @@ function test_deep_nesting(): test.TestOutcome {
 
 function show(label: string, e: Expr): () {
   let v = run(e);
-  if (is_err(v)) {
+  if is_err(v) {
     eprint("  " + label + " => error: " + err_text(v));
   } else {
     eprint("  " + label + " => " + as_num(v).to_string());

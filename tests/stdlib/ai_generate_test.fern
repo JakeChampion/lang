@@ -9,7 +9,7 @@ import "std/test";
 import "./ai_decoder_vectors";
 
 function model(): Result[decoder.Model, string] {
-  let c = match (decoder.config(ai_decoder_vectors.config())) {
+  let c = match decoder.config(ai_decoder_vectors.config()) {
     Ok(c) => c,
     Err(e) => {
       return Err(e.message());
@@ -18,13 +18,13 @@ function model(): Result[decoder.Model, string] {
   let Ok(bytes) = hex.decode(ai_decoder_vectors.weights()) else {
     return Err("the weights are not hexadecimal");
   };
-  let all = match (safetensors.tensors(bytes)) {
+  let all = match safetensors.tensors(bytes) {
     Ok(all) => all,
     Err(e) => {
       return Err(e.message());
     },
   };
-  match (decoder.model(c, all)) {
+  match decoder.model(c, all) {
     Ok(m) => {
       return Ok(m);
     },
@@ -55,7 +55,7 @@ function reference(count: i32): string {
 // The tokens and the stop cause of an answer to the prompt of the
 // reference, in a cache for `room` tokens.
 function answer(room: i32, stops: i32[], limit: i32): string {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return text;
@@ -64,7 +64,7 @@ function answer(room: i32, stops: i32[], limit: i32): string {
   let Ok(c) = m.cache(room) else {
     return "there is no cache";
   };
-  match (generate.greedy(m, c, ai_decoder_vectors.greedy().prompt, stops, limit)) {
+  match generate.greedy(m, c, ai_decoder_vectors.greedy().prompt, stops, limit) {
     Ok(out) => {
       return numbers(out.tokens) + " | " + out.stop.name() + " | " + out.cache.len().to_string();
     },
@@ -106,7 +106,7 @@ function test_context_full(): test.TestOutcome {
 // One call of `next` for each token gives the tokens of `greedy`, and the
 // memory of the cache then serves the same prompt again.
 function test_next(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -122,13 +122,13 @@ function test_next(): test.TestOutcome {
   };
   let tokens: i32[] = [];
   let calls = 0;
-  while (calls < 20) {
+  while calls < 20 {
     let Ok((after, token)) = generate.next(m, r) else {
       return test.fail("a step does not run");
     };
     r = after;
     calls += 1;
-    match (token) {
+    match token {
       Some(id) => {
         tokens = tokens.append(id);
       },
@@ -144,7 +144,7 @@ function test_next(): test.TestOutcome {
 
 // The tokens of an answer of `limit` tokens with the options `o`.
 function sampled(o: sample.Options, limit: i32): string {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return text;
@@ -160,12 +160,12 @@ function sampled(o: sample.Options, limit: i32): string {
   };
   let r = started.sampled(o, prompt);
   let tokens: i32[] = [];
-  while (true) {
+  while true {
     let Ok((after, token)) = generate.next(m, r) else {
       return "a step does not run";
     };
     r = after;
-    match (token) {
+    match token {
       Some(id) => {
         tokens = tokens.append(id);
       },

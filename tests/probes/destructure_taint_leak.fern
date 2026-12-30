@@ -18,7 +18,7 @@ function grab(n: i32): i32 {
 function main(): i32 {
   let acc = 0;
   let i = 0;
-  while (i < 500) {
+  while i < 500 {
     acc += grab(i % 3);
     i += 1;
   }

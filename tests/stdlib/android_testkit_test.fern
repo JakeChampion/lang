@@ -7,7 +7,7 @@ import "std/test";
 struct Counter { events: i32, vsyncs: i32, last_ns: i64 }
 
 function count_step(own s: Counter, e: android.Event): Counter {
-  match (e) {
+  match e {
     android.Vsync(ns) => {
       return Counter { events: s.events, vsyncs: s.vsyncs + 1, last_ns: ns };
     },

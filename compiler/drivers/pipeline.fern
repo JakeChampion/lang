@@ -10,7 +10,7 @@ function run_pipeline(src: string): interp.Value {
   let mod = parser.parse_module(toks);
   let folded = constfold.fold_module(mod);
   let mt = checker.check_module(folded);
-  if (!mt.all_well_typed) {
+  if !mt.all_well_typed {
     return interp.VErr(interp.VErr { msg: "pipeline: program does not type-check", abort: false });
   }
   return interp.eval_module(folded);
@@ -20,9 +20,9 @@ function main(): i32 {
   let src: string = "function fact(n: i32): i32 { if (n <= 1) { return 1; } return n * fact(n - 1); }"
     + " function main(): i32 { let c = 2 + 3; return fact(c); }";
   let r1 = run_pipeline(src);
-  match (r1) {
+  match r1 {
     interp.VInt(i) => {
-      if (i.v != 120) {
+      if i.v != 120 {
         return 10;
       }
     },
@@ -37,14 +37,14 @@ function main(): i32 {
   let toks2 = lexer.tokenize(src);
   let mod2 = parser.parse_module(toks2);
   let folded2 = constfold.fold_module(mod2);
-  if (folded2.funcs.len() != 2) {
+  if folded2.funcs.len() != 2 {
     return 20;
   }
-  match (folded2.funcs[1].body[0]) {
+  match folded2.funcs[1].body[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprNumber(n) => {
-          if (n.text != "5") {
+          if n.text != "5" {
             return 21;
           }
         },
@@ -60,7 +60,7 @@ function main(): i32 {
 
   let bad = "function f(): i32 { return \"oops\"; } function main(): i32 { return f() + 1; }";
   let r3 = run_pipeline(bad);
-  match (r3) {
+  match r3 {
     interp.VErr(_) => {},
     _ => {
       return 30;
@@ -73,9 +73,9 @@ function main(): i32 {
     + " while (i < a.len()) { s = s + a[i]; i = i + 1; }"
     + " return s; }";
   let r4 = run_pipeline(arr_src);
-  match (r4) {
+  match r4 {
     interp.VInt(i) => {
-      if (i.v != 24) {
+      if i.v != 24 {
         return 40;
       }
     },

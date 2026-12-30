@@ -76,13 +76,13 @@ const SLOTS: i32 = 7;
 // event.
 pub function event(e: android.Event): Option[Change] {
   if let android.Posted(kind, arg) = e {
-    if (kind == FIX) {
+    if kind == FIX {
       return Some(Moved(taken_fix(arg)));
     }
-    if (kind == ON) {
+    if kind == ON {
       return Some(On);
     }
-    if (kind == OFF) {
+    if kind == OFF {
       return Some(Off);
     }
   }
@@ -125,7 +125,7 @@ function taken_fix(buf: usize): Fix {
 ```fern
 <<the listener>>=
 pub function allowed(ctx: usize, precise: bool): bool {
-  if (android.has_permission(ctx, FINE)) {
+  if android.has_permission(ctx, FINE) {
     return true;
   }
   return !precise && android.has_permission(ctx, COARSE);
@@ -133,10 +133,10 @@ pub function allowed(ctx: usize, precise: bool): bool {
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
 pub function ask(ctx: usize, precise: bool): () {
-  if (allowed(ctx, precise)) {
+  if allowed(ctx, precise) {
     return;
   }
-  if (precise) {
+  if precise {
     android.request_permissions(ctx, [FINE, COARSE]);
   } else {
     android.request_permissions(ctx, [COARSE]);
@@ -144,10 +144,10 @@ pub function ask(ctx: usize, precise: bool): () {
 }
 
 function provider(ctx: usize, precise: bool): string {
-  if (android.sdk_version(ctx) >= 31) {
+  if android.sdk_version(ctx) >= 31 {
     return "fused";
   }
-  if (precise) {
+  if precise {
     return "gps";
   }
   return "network";
@@ -163,11 +163,11 @@ function new_listener(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
 // Fixes about each period_ms milliseconds for the app's LocationListener.
 pub function start(ctx: usize, class: string, precise: bool, period_ms: i64): Option[Location] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  if (!allowed(ctx, precise)) {
+  if !allowed(ctx, precise) {
     return None;
   }
   let Ok(c) = bindings.classes(e) else {
@@ -178,7 +178,7 @@ pub function start(ctx: usize, class: string, precise: bool, period_ms: i64): Op
   let Ok(service) = c.context.get_system_service(e, activity, "location") else {
     return None;
   };
-  if (service.ref == 0 as usize) {
+  if service.ref == 0 as usize {
     return None;
   }
   let manager = bindings.LocationManager { ref: service.ref };
@@ -189,12 +189,12 @@ pub function start(ctx: usize, class: string, precise: bool, period_ms: i64): Op
     return None;
   };
   let kept = jni.new_global_ref(e, manager.ref);
-  if (kept.is_null()) {
+  if kept.is_null() {
     let cleared = jni.exception_clear(e);
     return None;
   }
   let receiver = jni.new_global_ref(e, listener.ref);
-  if (receiver.is_null()) {
+  if receiver.is_null() {
     let cleared = jni.exception_clear(e);
     jni.delete_global_ref(e, kept);
     return None;
@@ -212,7 +212,7 @@ pub function stop(ctx: usize, l: Location): () {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, l.manager);
   defer jni.delete_global_ref(e, l.listener);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -225,11 +225,11 @@ pub function stop(ctx: usize, l: Location): () {
 
 pub function last(ctx: usize, precise: bool): Option[Fix] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  if (!allowed(ctx, precise)) {
+  if !allowed(ctx, precise) {
     return None;
   }
   let Ok(context) = bindings.context_class(e) else {
@@ -239,7 +239,7 @@ pub function last(ctx: usize, precise: bool): Option[Fix] {
   let Ok(service) = context.get_system_service(e, bindings.Context { ref: android.activity_object(ctx) }, "location") else {
     return None;
   };
-  if (service.ref == 0 as usize) {
+  if service.ref == 0 as usize {
     return None;
   }
   let Ok(manager) = bindings.location_manager_class(e) else {
@@ -249,7 +249,7 @@ pub function last(ctx: usize, precise: bool): Option[Fix] {
   let Ok(loc) = manager.get_last_known_location(e, bindings.LocationManager { ref: service.ref }, provider(ctx, precise)) else {
     return None;
   };
-  if (loc.is_null()) {
+  if loc.is_null() {
     return None;
   }
   return fix_of(e, loc);
@@ -287,7 +287,7 @@ function fix_of(e: jni.Env, loc: bindings.Location): Option[Fix] {
 // The onLocationChanged of the app's listener: `env`, `listener` and
 // `location` are its arguments. It sends the fix to the loop thread.
 pub function changed(e: jni.Env, listener: usize, location: usize): () {
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -295,7 +295,7 @@ pub function changed(e: jni.Env, listener: usize, location: usize): () {
     return;
   };
   let buf = fix_buffer(fix);
-  if (!android.tell(e, FIX, buf)) {
+  if !android.tell(e, FIX, buf) {
     let dropped = taken_fix(buf);
   }
 }

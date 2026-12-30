@@ -1,11 +1,11 @@
 function __fern_statfs(path: string): Result[FsStat, IoError] {
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }
   let plen = path.len();
   let pathz = __raw_alloc(plen + 1);
   let i = 0;
-  while (i < plen) {
+  while i < plen {
     __raw_store8(pathz, i, path[i] as i32);
     i += 1;
   }
@@ -13,7 +13,7 @@ function __fern_statfs(path: string): Result[FsStat, IoError] {
   let buf = __raw_scratch(128);
   let rc = __syscall3(137, pathz as i64, buf as i64, 0) as i32;
   let pathz_own = __raw_string(pathz, plen + 1);
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
   return Ok(FsStat { block_size: __load_i64(buf + 8), blocks: __load_i64(buf + 16), blocks_free: __load_i64(buf + 24), blocks_avail: __load_i64(buf + 32), files: __load_i64(buf + 40), files_free: __load_i64(buf + 48), fs_type: __load_i64(buf + 0), fsid: (__load_i32(buf + 56) as i64 & 4294967295 as i64) << 32 as i64 | __load_i32(buf + 56 + 4) as i64 & 4294967295 as i64, frag_size: __load_i64(buf + 72), name_max: __load_i64(buf + 64), path_max: 4096 as i64, fs_type_name: "" });

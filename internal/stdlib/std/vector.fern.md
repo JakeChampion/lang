@@ -136,13 +136,13 @@ struct Point { x: f64, y: f64 }
 // The lesser of two numbers that are not NaN.
 @inline
 function lesser(a: f64, b: f64): f64 {
-  return if (a < b) { a } else { b };
+  return if a < b { a } else { b };
 }
 
 // The greater of two numbers that are not NaN.
 @inline
 function greater(a: f64, b: f64): f64 {
-  return if (a > b) { a } else { b };
+  return if a > b { a } else { b };
 }
 
 // A coordinate of a path that `fill` reads has this size at most.
@@ -214,7 +214,7 @@ pub function (m: Matrix) apply(x: f64, y: f64): (f64, f64) {
 // one place.
 pub function (m: Matrix) inverse(): Option[Matrix] {
   let det = m.a * m.d - m.b * m.c;
-  if (det == 0.0 || !det.is_finite()) {
+  if det == 0.0 || !det.is_finite() {
     return None;
   }
   let (a, b, c, d) = (m.d / det, (0.0 - m.b) / det, (0.0 - m.c) / det, m.a / det);
@@ -272,7 +272,7 @@ pub function (own p: Path) move_to(x: f64, y: f64): Path {
 // `p` with the verb `verb`. A path with no verb gets a move to (0, 0)
 // first, so each point of its first subpath is in the path.
 function started(own p: Path, verb: u8): Path {
-  if (p.verbs.len() == 0) {
+  if p.verbs.len() == 0 {
     return with_verb(p.move_to(0.0, 0.0), verb);
   }
   return with_verb(p, verb);
@@ -312,7 +312,7 @@ pub function (own p: Path) rect(x: f64, y: f64, w: f64, h: f64): Path {
 pub function (p: Path) transformed(m: Matrix): Path {
   let verbs = p.verbs;
   let points: f64[] = [];
-  if (p.verbs.len() > 0 && p.verbs[0] != MOVE) {
+  if p.verbs.len() > 0 && p.verbs[0] != MOVE {
     let (x, y) = m.apply(0.0, 0.0);
     points = points.append(x).append(y);
     verbs = [MOVE];
@@ -321,7 +321,7 @@ pub function (p: Path) transformed(m: Matrix): Path {
     }
   }
   let i = 0;
-  while (i + 1 < p.points.len()) {
+  while i + 1 < p.points.len() {
     let (x, y) = m.apply(p.points[i], p.points[i + 1]);
     points = points.append(x).append(y);
     i += 2;
@@ -339,7 +339,7 @@ pub function (own p: Path) with_path(q: Path, m: Matrix): Path {
     verbs = verbs.append(verb);
   }
   let i = 0;
-  while (i + 1 < q.points.len()) {
+  while i + 1 < q.points.len() {
     let (x, y) = m.apply(q.points[i], q.points[i + 1]);
     points = points.append(x).append(y);
     i += 2;
@@ -354,15 +354,15 @@ pub struct Bounds { left: f64, top: f64, right: f64, bottom: f64 }
 // The bounds of `p`, or `None` for a path with no point. A path whose
 // first verb is not a move has the point (0, 0), where it starts.
 pub function (p: Path) bounds(): Option[Bounds] {
-  if (p.points.len() < 2 || p.verbs.len() == 0) {
+  if p.points.len() < 2 || p.verbs.len() == 0 {
     return None;
   }
   let b = Bounds { left: p.points[0], top: p.points[1], right: p.points[0], bottom: p.points[1] };
-  if (p.verbs[0] != MOVE) {
+  if p.verbs[0] != MOVE {
     b = Bounds { left: b.left.min(0.0), top: b.top.min(0.0), right: b.right.max(0.0), bottom: b.bottom.max(0.0) };
   }
   let i = 2;
-  while (i + 1 < p.points.len()) {
+  while i + 1 < p.points.len() {
     let (x, y) = (p.points[i], p.points[i + 1]);
     b = Bounds { left: b.left.min(x), top: b.top.min(y), right: b.right.max(x), bottom: b.bottom.max(y) };
     i += 2;
@@ -373,13 +373,13 @@ pub function (p: Path) bounds(): Option[Bounds] {
 // The count of the points of a verb, or -1 for a byte that is no verb.
 @inline
 function points_of(verb: u8): i32 {
-  if (verb <= LINE) {
+  if verb <= LINE {
     return 1;
   }
-  if (verb == CLOSE) {
+  if verb == CLOSE {
     return 0;
   }
-  return if (verb == QUAD) { 2 } else if (verb == CUBIC) { 3 } else { -1 };
+  return if verb == QUAD { 2 } else if verb == CUBIC { 3 } else { -1 };
 }
 
 // True when `fill` can read `p`: its verbs have their points, and each
@@ -388,16 +388,16 @@ function readable(p: Path): bool {
   let count = 0;
   for verb in p.verbs {
     let n = points_of(verb);
-    if (n < 0) {
+    if n < 0 {
       return false;
     }
     count += 2 * n;
   }
-  if (count != p.points.len()) {
+  if count != p.points.len() {
     return false;
   }
   for v in p.points {
-    if (!(v.abs() <= LIMIT)) {
+    if !(v.abs() <= LIMIT) {
       return false;
     }
   }
@@ -424,23 +424,23 @@ const MAX_SLOPE: f64 = 1.7976931348623157e308;
 @inline
 function edge(own edges: f64[], w: i32, h: i32, ax: f64, ay: f64, bx: f64, by: f64, dir: f64): f64[] {
   let low = h as f64;
-  if (by <= 0.0 || ay >= low || lesser(ax, bx) >= w as f64) {
+  if by <= 0.0 || ay >= low || lesser(ax, bx) >= w as f64 {
     return edges;
   }
   let slope = (bx - ax) / (by - ay);
-  if (!(slope.abs() <= MAX_SLOPE)) {
+  if !(slope.abs() <= MAX_SLOPE) {
     return edges;
   }
-  if (by > low) {
+  if by > low {
     bx = ax + (low - ay) * slope;
     by = low;
   }
-  if (ay < 0.0) {
+  if ay < 0.0 {
     ax -= ay * slope;
     ay = 0.0;
   }
   let wide = (bx - ax).abs();
-  if (wide > REACH && wide <= 2.0 * REACH && slope.abs() > REACH) {
+  if wide > REACH && wide <= 2.0 * REACH && slope.abs() > REACH {
     let (x, y) = (0.5 * (ax + bx), 0.5 * (ay + by));
     edges = edges.append(ax).append(x).append(ay).append(y).append(slope).append(dir);
     ax = x;
@@ -454,14 +454,14 @@ function inside(edges: f64[], w: i32): f64[] {
   let least = __f64x2_splat(0.0);
   let most = least;
   let k = 0;
-  while (k >= 0 && k <= edges.len() - EDGE) {
+  while k >= 0 && k <= edges.len() - EDGE {
     let x = __f64x2_load(edges, k);
     least = __f64x2_min(least, x);
     most = __f64x2_max(most, x);
     k += EDGE;
   }
   let side = w as f64;
-  if (__f64x2_bitmask(__f64x2_lt(least, __f64x2_splat(0.0))) + __f64x2_bitmask(__f64x2_lt(__f64x2_splat(side), most)) == 0) {
+  if __f64x2_bitmask(__f64x2_lt(least, __f64x2_splat(0.0))) + __f64x2_bitmask(__f64x2_lt(__f64x2_splat(side), most)) == 0 {
     return edges;
   }
   let out: f64[] = [];
@@ -476,7 +476,7 @@ function inside(edges: f64[], w: i32): f64[] {
 // corner of the mask can leave a part with no height, which is no edge.
 @inline
 function side_part(own edges: f64[], ax: f64, ay: f64, bx: f64, by: f64, slope: f64, dir: f64): f64[] {
-  if (!(ay < by)) {
+  if !(ay < by) {
     return edges;
   }
   return edges.append(ax).append(bx).append(ay).append(by).append(slope).append(dir);
@@ -487,27 +487,27 @@ function side_part(own edges: f64[], ax: f64, ay: f64, bx: f64, by: f64, slope: 
 // changes no pixel, so it is no edge.
 @noinline
 function sided(own edges: f64[], w: f64, ax: f64, ay: f64, bx: f64, by: f64, slope: f64, dir: f64): f64[] {
-  if (lesser(ax, bx) >= w) {
+  if lesser(ax, bx) >= w {
     return edges;
   }
-  if (greater(ax, bx) <= 0.0) {
+  if greater(ax, bx) <= 0.0 {
     return side_part(edges, 0.0, ay, 0.0, by, 0.0, dir);
   }
-  if (ax < 0.0) {
+  if ax < 0.0 {
     let y = lesser(ay - ax / slope, by);
     edges = side_part(edges, 0.0, ay, 0.0, y, 0.0, dir);
     ax = 0.0;
     ay = y;
-  } else if (bx < 0.0) {
+  } else if bx < 0.0 {
     let y = lesser(ay - ax / slope, by);
     edges = side_part(edges, 0.0, y, 0.0, by, 0.0, dir);
     bx = 0.0;
     by = y;
   }
-  if (ax > w) {
+  if ax > w {
     ay = lesser(ay + (w - ax) / slope, by);
     ax = w;
-  } else if (bx > w) {
+  } else if bx > w {
     by = lesser(ay + (w - ax) / slope, by);
     bx = w;
   }
@@ -517,10 +517,10 @@ function sided(own edges: f64[], w: f64, ax: f64, ay: f64, bx: f64, by: f64, slo
 // Adds the line from (x0, y0) to (x1, y1) to the edges.
 @inline
 function line_edge(own edges: f64[], w: i32, h: i32, x0: f64, y0: f64, x1: f64, y1: f64): f64[] {
-  if (y0 < y1) {
+  if y0 < y1 {
     return edge(edges, w, h, x0, y0, x1, y1, 1.0);
   }
-  if (y0 > y1) {
+  if y0 > y1 {
     return edge(edges, w, h, x1, y1, x0, y0, -1.0);
   }
   return edges;
@@ -556,13 +556,13 @@ const INSIDE: i32 = 3;
 // below them or to their right, `LEFT` when it is to their left, `INSIDE`
 // when it is in the mask, and `NEAR` when it can touch it.
 function place(w: i32, h: i32, left: f64, top: f64, right: f64, bottom: f64): i32 {
-  if (bottom <= 0.0 || top >= h as f64 || left >= w as f64) {
+  if bottom <= 0.0 || top >= h as f64 || left >= w as f64 {
     return OUTSIDE;
   }
-  if (left >= 0.0 && top >= 0.0 && right <= w as f64 && bottom <= h as f64) {
+  if left >= 0.0 && top >= 0.0 && right <= w as f64 && bottom <= h as f64 {
     return INSIDE;
   }
-  return if (right <= 0.0) { LEFT } else { NEAR };
+  return if right <= 0.0 { LEFT } else { NEAR };
 }
 
 @inline
@@ -582,7 +582,7 @@ function bend(a: Point, b: Point, c: Point): f64 {
 // that ends at `b`.
 @noinline
 function curve_steps(own edges: f64[], start: f64x2, first: f64x2, second: f64x2, third: f64x2, w: i32, h: i32, b: Point, n: i32, inside: bool): f64[] {
-  if (inside) {
+  if inside {
     return inner_steps(edges, start, first, second, third, __f64x2_of(b.x, b.y), n);
   }
   let (px, py) = (__f64x2_lane(start, 0), __f64x2_lane(start, 1));
@@ -590,7 +590,7 @@ function curve_steps(own edges: f64[], start: f64x2, first: f64x2, second: f64x2
   for i in 1..n + 1 {
     let t = __f64x2_splat(i as f64 / count);
     let p = ((third * t + second) * t + first) * t + start;
-    let (x, y) = if (i == n) { (b.x, b.y) } else { (__f64x2_lane(p, 0), __f64x2_lane(p, 1)) };
+    let (x, y) = if i == n { (b.x, b.y) } else { (__f64x2_lane(p, 0), __f64x2_lane(p, 1)) };
     edges = line_edge(edges, w, h, px, py, x, y);
     px = x;
     py = y;
@@ -607,13 +607,13 @@ function inner_steps(own edges: f64[], start: f64x2, first: f64x2, second: f64x2
   let p = start;
   for i in 1..n + 1 {
     let t = at / count;
-    let q = if (i == n) { b } else { ((third * t + second) * t + first) * t + start };
+    let q = if i == n { b } else { ((third * t + second) * t + first) * t + start };
     at += one;
     // The x of the two ends and then their y, from the top of the line.
     let down = __f64x2_lane(p, 1) < __f64x2_lane(q, 1);
     let above = p;
     let below = q;
-    if (!down) {
+    if !down {
       above = q;
       below = p;
     }
@@ -624,12 +624,12 @@ function inner_steps(own edges: f64[], start: f64x2, first: f64x2, second: f64x2
     let slope = __f64x2_lane(size, 0) / __f64x2_lane(size, 1);
     let steep = slope.abs();
     // A line with no height has no finite slope.
-    if (!(steep <= MAX_SLOPE)) {
+    if !(steep <= MAX_SLOPE) {
       continue;
     }
-    let dir = if (down) { 1.0 } else { -1.0 };
+    let dir = if down { 1.0 } else { -1.0 };
     let (ax, ay) = (__f64x2_lane(xs, 0), __f64x2_lane(ys, 0));
-    if (steep > REACH && __f64x2_lane(size, 0).abs() > REACH && __f64x2_lane(size, 0).abs() <= 2.0 * REACH) {
+    if steep > REACH && __f64x2_lane(size, 0).abs() > REACH && __f64x2_lane(size, 0).abs() <= 2.0 * REACH {
       let (x, y) = (0.5 * (ax + __f64x2_lane(xs, 1)), 0.5 * (ay + __f64x2_lane(ys, 1)));
       edges = edges.append(ax).append(x).append(ay).append(y).append(slope).append(dir);
       ax = x;
@@ -654,14 +654,14 @@ function quad_place(w: i32, h: i32, a: Point, c: Point, b: Point): i32 {
 // Adds the quadratic curve from `a` to `b` with the control point `c`.
 function quad(own edges: f64[], w: i32, h: i32, a: Point, c: Point, b: Point): f64[] {
   let where = quad_place(w, h, a, c, b);
-  if (where == OUTSIDE) {
+  if where == OUTSIDE {
     return edges;
   }
-  if (where == LEFT) {
+  if where == LEFT {
     return line(edges, w, h, a.x, a.y, b.x, b.y);
   }
   let n = (4.0 * bend(a, c, b)).sqrt().ceil();
-  if (n > STEPS) {
+  if n > STEPS {
     let ac = mid(a, c);
     let cb = mid(c, b);
     let m = mid(ac, cb);
@@ -694,14 +694,14 @@ function cubic_place(w: i32, h: i32, k: Cubic): i32 {
 // Adds the cubic curve `k`.
 function cubic(own edges: f64[], w: i32, h: i32, k: Cubic): f64[] {
   let where = cubic_place(w, h, k);
-  if (where == OUTSIDE) {
+  if where == OUTSIDE {
     return edges;
   }
-  if (where == LEFT) {
+  if where == LEFT {
     return line(edges, w, h, k.a.x, k.a.y, k.b.x, k.b.y);
   }
   let n = (12.0 * greater(bend(k.a, k.c, k.d), bend(k.c, k.d, k.b))).sqrt().ceil();
-  if (n > STEPS) {
+  if n > STEPS {
     let ac = mid(k.a, k.c);
     let cd = mid(k.c, k.d);
     let db = mid(k.d, k.b);
@@ -729,14 +729,14 @@ function point(p: Path, k: i32, dx: f64, dy: f64): Point {
 // Adds the verb `verb` from the point `at`. Its points start at `k` in the
 // points of `p`.
 function drawn(own edges: f64[], w: i32, h: i32, p: Path, verb: u8, k: i32, at: Point, o: Point): f64[] {
-  if (verb == LINE) {
+  if verb == LINE {
     let to = point(p, k, o.x, o.y);
     return line(edges, w, h, at.x, at.y, to.x, to.y);
   }
-  if (verb == QUAD) {
+  if verb == QUAD {
     return quad(edges, w, h, at, point(p, k, o.x, o.y), point(p, k + 2, o.x, o.y));
   }
-  if (verb == CUBIC) {
+  if verb == CUBIC {
     return cubic(edges, w, h, Cubic { a: at, c: point(p, k, o.x, o.y), d: point(p, k + 2, o.x, o.y), b: point(p, k + 4, o.x, o.y) });
   }
   return edges;
@@ -750,14 +750,14 @@ function traced(own edges: f64[], w: i32, h: i32, p: Path, o: Point): f64[] {
   let k = 0;
   for verb in p.verbs {
     let n = points_of(verb);
-    if (verb == MOVE || verb == CLOSE) {
+    if verb == MOVE || verb == CLOSE {
       edges = line(edges, w, h, at.x, at.y, start.x, start.y);
       at = start;
     }
-    if (verb == MOVE) {
+    if verb == MOVE {
       start = point(p, k, o.x, o.y);
       at = start;
-    } else if (n > 0) {
+    } else if n > 0 {
       edges = drawn(edges, w, h, p, verb, k, at, o);
       at = point(p, k + 2 * n - 2, o.x, o.y);
     }
@@ -779,11 +779,11 @@ The *work* of a mask is a count that is in proportion to the time of its edges. 
 // that is outside the pixels.
 function quad_lines(w: i32, h: i32, a: Point, c: Point, b: Point): f64 {
   let where = quad_place(w, h, a, c, b);
-  if (where == OUTSIDE || where == LEFT) {
+  if where == OUTSIDE || where == LEFT {
     return 1.0;
   }
   let n = (4.0 * bend(a, c, b)).sqrt().ceil();
-  if (n > STEPS) {
+  if n > STEPS {
     let ac = mid(a, c);
     let cb = mid(c, b);
     let m = mid(ac, cb);
@@ -796,11 +796,11 @@ function quad_lines(w: i32, h: i32, a: Point, c: Point, b: Point): f64 {
 // that is outside the pixels.
 function cubic_lines(w: i32, h: i32, k: Cubic): f64 {
   let where = cubic_place(w, h, k);
-  if (where == OUTSIDE || where == LEFT) {
+  if where == OUTSIDE || where == LEFT {
     return 1.0;
   }
   let n = (12.0 * greater(bend(k.a, k.c, k.d), bend(k.c, k.d, k.b))).sqrt().ceil();
-  if (n > STEPS) {
+  if n > STEPS {
     let ac = mid(k.a, k.c);
     let cd = mid(k.c, k.d);
     let db = mid(k.d, k.b);
@@ -815,10 +815,10 @@ function cubic_lines(w: i32, h: i32, k: Cubic): f64 {
 // The count of the lines that `drawn` makes for the verb `verb` from the
 // point `at`.
 function lines_of_verb(w: i32, h: i32, p: Path, verb: u8, k: i32, at: Point, o: Point): f64 {
-  if (verb == QUAD) {
+  if verb == QUAD {
     return quad_lines(w, h, at, point(p, k, o.x, o.y), point(p, k + 2, o.x, o.y));
   }
-  if (verb == CUBIC) {
+  if verb == CUBIC {
     return cubic_lines(w, h, Cubic { a: at, c: point(p, k, o.x, o.y), d: point(p, k + 2, o.x, o.y), b: point(p, k + 4, o.x, o.y) });
   }
   return 1.0;
@@ -832,14 +832,14 @@ function lines_of(w: i32, h: i32, p: Path, o: Point): f64 {
   let k = 0;
   for verb in p.verbs {
     let n = points_of(verb);
-    if (verb == MOVE) {
+    if verb == MOVE {
       start = point(p, k, o.x, o.y);
       at = start;
       count += 1.0;
-    } else if (verb == CLOSE) {
+    } else if verb == CLOSE {
       at = start;
       count += 1.0;
-    } else if (n > 0) {
+    } else if n > 0 {
       count += lines_of_verb(w, h, p, verb, k, at, o);
       at = point(p, k + 2 * n - 2, o.x, o.y);
     }
@@ -859,7 +859,7 @@ function crossings(edges: f64[], w: i32): i64 {
   let rows = zero;
   let columns = zero;
   let i = 0;
-  while (i <= edges.len() - EDGE) {
+  while i <= edges.len() - EDGE {
     let x = __f64x2_min(__f64x2_max(__f64x2_load(edges, i), zero), wide);
     rows += __f64x2_floor(__f64x2_load(edges, i + 2) * signs);
     columns += __f64x2_abs(x - __f64x2_swap_halves(x));
@@ -943,7 +943,7 @@ function whole(v: f64): i32 {
 @inline
 function marked(own bits: i64[], at: i32, i: i32, j: i32): i64[] {
   let k = i >> 8;
-  if (k == j >> 8) {
+  if k == j >> 8 {
     return bits.with(at + k, bits[at + k] | (2i64 << (j >> 2 & 63) as i64) - (1i64 << (i >> 2 & 63) as i64));
   }
   return marked_groups(bits, at, i >> 2, j >> 2);
@@ -964,7 +964,7 @@ function marked_groups(own bits: i64[], at: i32, first: i32, last: i32): i64[] {
 @inline
 function left_of(lo: f64, hi: f64, j: i32, tall: i32, each: f64): i32 {
   let start = j as f64;
-  if (lo >= start) {
+  if lo >= start {
     return whole(tall as f64 * (0.5 * (lo + hi) - start));
   }
   return whole(0.5 * each * (hi - start) * (hi - start));
@@ -987,26 +987,26 @@ function part(own acc: u8[], own bits: i64[], b: Band, r: i32, x0: f64, x1: f64,
   // The height that the pixels before `k` have, and the pixels up to `k`.
   let had = 0;
   let next = (i + 1) as f64;
-  let have = if (j > i) { whole(0.5 * each * (next - lo) * (next - lo)) } else { 0 };
-  while (k + 2 < j) {
+  let have = if j > i { whole(0.5 * each * (next - lo) * (next - lo)) } else { 0 };
+  while k + 2 < j {
     acc = add(acc, row + 4 * k, (have - had) * dir);
     had = have;
     k += 1;
     have = whole(each * (k as f64 + 0.5 - lo));
   }
   // The last 4 cells or less together.
-  let cells = if (k == j) {
+  let cells = if k == j {
     __i32x4_of(tall - after, after, 0, 0)
-  } else if (k + 1 == j) {
+  } else if k + 1 == j {
     __i32x4_of(have - had, tall - after - have, after, 0)
   } else {
     let most = whole(each * (k as f64 + 1.5 - lo));
     __i32x4_of(have - had, most - have, tall - after - most, after)
   };
   let c = row + 4 * k;
-  if (c >= 0 && c <= acc.len() - 16) {
+  if c >= 0 && c <= acc.len() - 16 {
     let old = __i32x4_load(acc, c);
-    acc = __i32x4_with(acc, c, if (dir < 0) { old - cells } else { old + cells });
+    acc = __i32x4_with(acc, c, if dir < 0 { old - cells } else { old + cells });
   }
   return (acc, marked(bits, at, i, j + 1));
 }
@@ -1032,12 +1032,12 @@ const EXACT: f32 = 12582912.0f32;
 @inline
 function with_cells(own acc: u8[], own bits: i64[], dense: bool, i: i32, cells: f32x4): (u8[], i64[]) {
   let c = 4 * i;
-  if (c >= 0 && c <= acc.len() - 16) {
+  if c >= 0 && c <= acc.len() - 16 {
     // The bits of `EXACT + v` are the bits of `EXACT` and the integer `v`.
     let added = __f32x4_to_bits(cells + __f32x4_splat(EXACT)) - __f32x4_to_bits(__f32x4_splat(EXACT));
     acc = __u32x4_with(acc, c, __u32x4_load(acc, c) + added);
   }
-  if (!dense) {
+  if !dense {
     let g = i >> 2;
     let h = i + 3 >> 2;
     bits = bits.with(g >> 6, bits[g >> 6] | 1i64 << (g & 63) as i64);
@@ -1062,12 +1062,12 @@ function settled(own acc: u8[], own bits: i64[], dense: bool, own parts: f32[], 
   let near = __f32x4_splat(0.5f32);
   let pixel = __f32x4_splat(1.0f32);
   // The parts after the last one have no height, and they are in the first cell.
-  if (count >= 0 && count <= parts.len() - (3 * ROOM + 4)) {
+  if count >= 0 && count <= parts.len() - (3 * ROOM + 4) {
     parts = __f32x4_with(__f32x4_with(parts, count, zero), count + ROOM, zero);
     parts = __f32x4_with(__f32x4_with(parts, count + 2 * ROOM, zero), count + 3 * ROOM, zero);
   }
   let k = 0;
-  while (k < count && k >= 0 && k <= parts.len() - (3 * ROOM + 4)) {
+  while k < count && k >= 0 && k <= parts.len() - (3 * ROOM + 4) {
     let a = __f32x4_load(parts, k);
     let z = __f32x4_load(parts, k + ROOM);
     let tall = __f32x4_load(parts, k + 2 * ROOM);
@@ -1140,22 +1140,22 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
   let below = __u32x4_of(0u32, cells as u32, (2 * cells) as u32, (3 * cells) as u32);
   let units = __f32x4_splat((1.0 / one) as f32);
   let most = room_of(y1 - y0);
-  while (i < active.len() && n <= most) {
+  while i < active.len() && n <= most {
     let k = active[i] * EDGE;
-    if (k < 0 || k > edges.len() - EDGE) {
+    if k < 0 || k > edges.len() - EDGE {
       break;
     }
     // The heights and the x of the two ends in the band.
     let y = __f64x2_load(edges, k + 2);
     let ends = __f64x2_max(__f64x2_min(__f64x2_floor((y - base) * ones + half), low), top);
     i += 1;
-    if (__f64x2_lane(ends, 1) <= __f64x2_lane(ends, 0)) {
+    if __f64x2_lane(ends, 1) <= __f64x2_lane(ends, 0) {
       continue;
     }
     let x = __f64x2_load(edges, k);
     let line = __f64x2_load(edges, k + 4);
     let across = x;
-    if (!dense) {
+    if !dense {
       // The edge can start above the band or end below it.
       let far = __f64x2_swap_halves(x);
       let cut = __f64x2_zip_lo(x, x) + (ends * unit + base - __f64x2_zip_lo(y, y)) * __f64x2_zip_lo(line, line);
@@ -1163,7 +1163,7 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
     }
     let other = __f64x2_swap_halves(across);
     let left = __f64x2_floor(__f64x2_min(across, other));
-    if (__f64x2_lane(line, 0).abs() > REACH && (__f64x2_lane(across, 0) - __f64x2_lane(other, 0)).abs() > REACH) {
+    if __f64x2_lane(line, 0).abs() > REACH && (__f64x2_lane(across, 0) - __f64x2_lane(other, 0)).abs() > REACH {
       i -= 1;
       break;
     }
@@ -1183,7 +1183,7 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
     let slopes = __f32x4_zip_lo(evens, evens) * units;
     let dirs = __f32x4_zip_hi(evens, evens);
     let at = below + __u32x4_splat((__f64x2_lane(r * wide + left, 0) as i32) as u32);
-    while (n >= 0 && n <= parts.len() - (3 * ROOM + 4)) {
+    while n >= 0 && n <= parts.len() - (3 * ROOM + 4) {
       let from_y = __f32x4_min(__f32x4_max(rows, first), last);
       let to_y = __f32x4_min(rows + row, last);
       parts = __f32x4_with(parts, n, __f32x4_max(__f32x4_min(a + (from_y - first) * slopes, largest), least));
@@ -1192,7 +1192,7 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
       parts = __f32x4_with(parts, n + 3 * ROOM, __f32x4_from_bits(at));
       n += __popcount32(__f32x4_bitmask(__f32x4_lt(rows, last)) as u32) as i32;
       rest -= four;
-      if (__f64x2_lane(rest, 1) <= 0.0) {
+      if __f64x2_lane(rest, 1) <= 0.0 {
         break;
       }
       a += (row + row + row + row - first) * slopes;
@@ -1208,14 +1208,14 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
 function crossed(own acc: u8[], own bits: i64[], b: Band, edges: f64[], active: i32[], y0: i32, y1: i32): (u8[], i64[]) {
   let parts = __alloc_f32(4 * ROOM);
   let i = 0;
-  while (i < active.len()) {
+  while i < active.len() {
     let (made, n, stop) = parted(parts, b, edges, active, i, y0, y1);
     let (a, m, p) = settled(acc, bits, b.dense, made, n);
     acc = a;
     bits = m;
     parts = p;
     i = stop;
-    if (n <= room_of(y1 - y0) && i < active.len()) {
+    if n <= room_of(y1 - y0) && i < active.len() {
       let (a2, m2) = shallow(acc, bits, b, edges, active[i] * EDGE, y0, y1);
       acc = a2;
       bits = m2;
@@ -1255,7 +1255,7 @@ function shallow(own acc: u8[], own bits: i64[], b: Band, edges: f64[], k: i32, 
 function levels(sum: u32x4, scale: i32, even_odd: bool): u32x4 {
   let one = __u32x4_splat(1u32 << scale as u32);
   let part = __u32x4_min(sum, __u32x4_splat(0u32) - sum);
-  if (even_odd) {
+  if even_odd {
     part = __u32x4_and(part, one + one - __u32x4_splat(1u32));
     part = __u32x4_min(part, one + one - part);
   } else {
@@ -1286,7 +1286,7 @@ function summed(cells: u32x4, before: u32x4): u32x4 {
 function run(own out: u8[], from: i32, to: i32, v: u8): u8[] {
   let lanes = __u8x16_splat(v);
   let i = from;
-  while (i >= 0 && i < to && i <= out.len() - 64) {
+  while i >= 0 && i < to && i <= out.len() - 64 {
     out = __u8x16_with(__u8x16_with(out, i, lanes), i + 16, lanes);
     out = __u8x16_with(__u8x16_with(out, i + 32, lanes), i + 48, lanes);
     i += 64;
@@ -1311,23 +1311,23 @@ function swept(own out: u8[], own acc: u8[], own bits: i64[], b: Band, rows: i32
     let last = 0u8;
     for k in 0..words {
       let left = bits[r * words + k] as u64;
-      if (left == 0u64) {
+      if left == 0u64 {
         continue;
       }
       bits = bits.with(r * words + k, 0i64);
-      if (done > 256 * k) {
+      if done > 256 * k {
         left &= ~1u64;
       }
-      while (left != 0u64) {
+      while left != 0u64 {
         let g = __ctz64(left);
         left &= ~(3u64 << g as u64);
         let x = 256 * k + 4 * g;
-        if (x > done) {
+        if x > done {
           out = run(out, at + done, at + x, last);
         }
         let c = r * stride + 4 * x;
         let o = at + x;
-        if (c < 0 || c > acc.len() - 32 || o < 0 || o > out.len() - 16) {
+        if c < 0 || c > acc.len() - 32 || o < 0 || o > out.len() - 16 {
           break;
         }
         let left_sums = summed(__u32x4_load(acc, c), sum);
@@ -1340,7 +1340,7 @@ function swept(own out: u8[], own acc: u8[], own bits: i64[], b: Band, rows: i32
         done = x + 8;
       }
     }
-    if (done < w) {
+    if done < w {
       out = run(out, at + done, at + w, last);
     }
     at += w;
@@ -1352,7 +1352,7 @@ function swept(own out: u8[], own acc: u8[], own bits: i64[], b: Band, rows: i32
 // copy has all the rows that are there before it.
 function repeated(own out: u8[], at: i32, w: i32, count: i32): u8[] {
   let done = 1;
-  while (done <= count) {
+  while done <= count {
     let rows = done.min(count + 1 - done);
     let to = at + done * w;
     for i in 0..rows * w {
@@ -1370,7 +1370,7 @@ function straight(edges: f64[], active: i32[], y0: i32, h: i32): i32 {
   let end = h;
   for e in active {
     let k = e * EDGE;
-    if (edges[k + 4] != 0.0 || edges[k + 2] > y0 as f64) {
+    if edges[k + 4] != 0.0 || edges[k + 2] > y0 as f64 {
       return y0;
     }
     end = end.min(edges[k + 3] as i32);
@@ -1383,7 +1383,7 @@ function remaining(own active: i32[], edges: f64[], y: i32): i32[] {
   let kept = 0;
   for i in 0..active.len() {
     let e = active[i];
-    if (edges[e * EDGE + 3] > y as f64) {
+    if edges[e * EDGE + 3] > y as f64 {
       active = active.with(kept, e);
       kept += 1;
     }
@@ -1423,7 +1423,7 @@ function swept_all(own out: u8[], acc: u8[], b: Band, rows: i32, even_odd: bool)
     let c = r * b.stride;
     let o = r * b.w;
     let end = o + b.w;
-    while (o < end && c >= 0 && c <= acc.len() - 32 && o >= 0 && o <= out.len() - 16) {
+    while o < end && c >= 0 && c <= acc.len() - 32 && o >= 0 && o <= out.len() - 16 {
       let left = summed(__u32x4_load(acc, c), sum);
       sum = summed(__u32x4_load(acc, c + 16), left);
       let pixels = __u32x4_narrow(levels(left, b.scale, even_odd), levels(sum, b.scale, even_odd));
@@ -1439,7 +1439,7 @@ function swept_all(own out: u8[], acc: u8[], b: Band, rows: i32, even_odd: bool)
 // edges.
 function covered(edges: f64[], w: i32, h: i32, even_odd: bool): u8[] {
   edges = inside(edges, w);
-  if (w <= SMALL && h <= SMALL) {
+  if w <= SMALL && h <= SMALL {
     return covered_small(edges, w, h, even_odd);
   }
   let bands = h + BAND - 1 >> 4;
@@ -1457,17 +1457,17 @@ function covered(edges: f64[], w: i32, h: i32, even_odd: bool): u8[] {
   let bits = __alloc_i64(band.words * rows);
   let active: i32[] = [];
   let b = 0;
-  while (b < bands) {
+  while b < bands {
     let y0 = b * BAND;
     let y1 = h.min(y0 + BAND);
     for k in starts[b]..starts[b + 1] {
       active = active.append(order[k]);
     }
     let end = straight(edges, active, y0, h);
-    let last = if (end >= y1) { y0 + 1 } else { y1 };
+    let last = if end >= y1 { y0 + 1 } else { y1 };
     // The sum of the cells of a row is less than 2^31.
     let scale = 20.min(__clz32(active.len() as u32) - 1);
-    if (scale != band.scale) {
+    if scale != band.scale {
       band = Band { ...band, scale: scale };
     }
     let (a, m) = crossed(acc, bits, band, edges, active, y0, last);
@@ -1478,8 +1478,8 @@ function covered(edges: f64[], w: i32, h: i32, even_odd: bool): u8[] {
     acc = a2;
     bits = m2;
     b += 1;
-    if (last < y1) {
-      while (b < bands && h.min((b + 1) * BAND) <= end && starts[b] == starts[b + 1]) {
+    if last < y1 {
+      while b < bands && h.min((b + 1) * BAND) <= end && starts[b] == starts[b + 1] {
         b += 1;
       }
       out = repeated(out, y0 * w, w, h.min(b * BAND) - y0 - 1);
@@ -1532,29 +1532,29 @@ pub function fill(p: Path, rule: Rule, within: Region): Mask {
 // the second value is then more than `most`.
 pub function fill_with(p: Path, rule: Rule, within: Region, most: i64): (Mask, i64) {
   let none = Mask { left: within.left, top: within.top, width: 0, height: 0, coverage: [] };
-  if (!readable(p) || within.width <= 0 || within.height <= 0) {
+  if !readable(p) || within.width <= 0 || within.height <= 0 {
     return (none, 0i64);
   }
   let Some(b) = p.bounds() else {
     return (none, 0i64);
   };
   let r = touched(b, within);
-  if (r.width <= 0 || r.height <= 0 || r.width as i64 * (r.height as i64) > MAX_PIXELS) {
+  if r.width <= 0 || r.height <= 0 || r.width as i64 * (r.height as i64) > MAX_PIXELS {
     return (none, 0i64);
   }
   let o = Point { x: 0.0 - r.left as f64, y: 0.0 - r.top as f64 };
   let lines = lines_of(r.width, r.height, p, o);
-  if (lines > MAX_EDGES as f64 || 2.0 * lines > most as f64) {
+  if lines > MAX_EDGES as f64 || 2.0 * lines > most as f64 {
     return (none, 2i64 * (lines as i64));
   }
   // The first lines of a small path then need no larger array.
   let room = __alloc_f64(2 * EDGE * (lesser(lines, 64.0) as i32)).truncate(0);
   let edges = traced(room, r.width, r.height, p, o);
   let work = 2i64 * (lines as i64) + crossings(edges, r.width);
-  if (work > most) {
+  if work > most {
     return (none, work);
   }
-  let even_odd = match (rule) {
+  let even_odd = match rule {
     NonZero => false,
     EvenOdd => true,
   };
@@ -1691,11 +1691,11 @@ struct Seg { a: Point, b: Point, u: Point, len: f64, in_a: Point, side_a: f64, i
 // `in_a` and `side_a` of a `Seg`, or `in_b` and `side_b`.
 @inline
 function ends_at(p: Point, o: Point, v: Point, side: f64): (Point, Point) {
-  let left = plus(p, if (side == 1.0 || side == POINTED) { v } else { o });
-  if (side == -1.0) {
+  let left = plus(p, if side == 1.0 || side == POINTED { v } else { o });
+  if side == -1.0 {
     return (left, plus(p, v));
   }
-  return (left, minus(p, if (side == POINTED) { v } else { o }));
+  return (left, minus(p, if side == POINTED { v } else { o }));
 }
 
 // Adds the piece of the line `s`: its two sides, and the edge of each end
@@ -1706,10 +1706,10 @@ function band(own edges: f64[], n: Nib, s: Seg): f64[] {
   let (left_a, right_a) = ends_at(s.a, o, s.in_a, s.side_a);
   let (left_b, right_b) = ends_at(s.b, o, s.in_b, s.side_b);
   edges = side(side(edges, n, left_a, left_b), n, right_b, right_a);
-  if (s.side_b == OPEN) {
+  if s.side_b == OPEN {
     edges = side(edges, n, left_b, right_b);
   }
-  return if (s.side_a == OPEN) { side(edges, n, right_a, left_a) } else { edges };
+  return if s.side_a == OPEN { side(edges, n, right_a, left_a) } else { edges };
 }
 
 // The line from `a` to `b` with the direction `u`, with no corner.
@@ -1724,7 +1724,7 @@ function plain(n: Nib, a: Point, b: Point, u: Point): Seg {
 @inline
 function pointed(n: Nib, dot: f64, round: bool): bool {
   let shape = join_number(n.join);
-  if (round || shape == 1) {
+  if round || shape == 1 {
     return n.radius * (1.0 - dot) <= 0.0625;
   }
   return shape == 0 && dot >= n.miter;
@@ -1738,17 +1738,17 @@ function pointed(n: Nib, dot: f64, round: bool): bool {
 function inner(n: Nib, s: Seg, t: Seg, round: bool): (Point, f64) {
   let cross = s.u.x * t.u.y - s.u.y * t.u.x;
   let dot = s.u.x * t.u.x + s.u.y * t.u.y;
-  if (cross == 0.0) {
-    return (s.b, if (dot > 0.0) { FLUSH } else { OPEN });
+  if cross == 0.0 {
+    return (s.b, if dot > 0.0 { FLUSH } else { OPEN });
   }
-  if (!(1.0 + dot > 0.0) || n.half * cross.abs() / (1.0 + dot) > 0.5 * lesser(s.len, t.len)) {
+  if !(1.0 + dot > 0.0) || n.half * cross.abs() / (1.0 + dot) > 0.5 * lesser(s.len, t.len) {
     return (s.b, OPEN);
   }
   let (n1, n2) = (across(n, s.u), across(n, t.u));
-  if (pointed(n, dot, round)) {
+  if pointed(n, dot, round) {
     return (to_pixels(n, Point { x: (n1.x + n2.x) / (1.0 + dot), y: (n1.y + n2.y) / (1.0 + dot) }), POINTED);
   }
-  let turn = if (cross > 0.0) { 1.0 } else { -1.0 };
+  let turn = if cross > 0.0 { 1.0 } else { -1.0 };
   return (to_pixels(n, Point { x: turn * (n1.x + n2.x) / (1.0 + dot), y: turn * (n1.y + n2.y) / (1.0 + dot) }), turn);
 }
 
@@ -1787,25 +1787,25 @@ function turned_by(from: Point, angle: f64): Point {
 function corner(own edges: f64[], n: Nib, v: Point, from: Point, to: Point, dot: f64, pointed: bool, whole: bool): f64[] {
   let p = plus(v, to_pixels(n, from));
   let q = plus(v, to_pixels(n, to));
-  if (whole) {
+  if whole {
     edges = side(edges, n, v, p);
   }
-  if (pointed) {
+  if pointed {
     let tip = plus(v, to_pixels(n, Point { x: (from.x + to.x) / (1.0 + dot), y: (from.y + to.y) / (1.0 + dot) }));
     edges = side(side(edges, n, p, tip), n, tip, q);
   } else {
     edges = side(edges, n, p, q);
   }
-  return if (whole) { side(edges, n, q, v) } else { edges };
+  return if whole { side(edges, n, q, v) } else { edges };
 }
 
 // Adds the outer side of a round corner, which is an arc.
 function round_corner(own edges: f64[], n: Nib, v: Point, from: Point, to: Point, cross: f64, dot: f64, whole: bool): f64[] {
-  if (whole) {
+  if whole {
     edges = side(edges, n, v, plus(v, to_pixels(n, from)));
   }
   edges = arc(edges, n, v, from, cross.abs().atan2(dot));
-  return if (whole) { side(edges, n, plus(v, to_pixels(n, to)), v) } else { edges };
+  return if whole { side(edges, n, plus(v, to_pixels(n, to)), v) } else { edges };
 }
 
 // Adds the corner at `v` between a line of the direction `u1` and a line
@@ -1815,14 +1815,14 @@ function round_corner(own edges: f64[], n: Nib, v: Point, from: Point, to: Point
 function join(own edges: f64[], n: Nib, v: Point, u1: Point, u2: Point, round: bool, whole: bool): f64[] {
   let cross = u1.x * u2.y - u1.y * u2.x;
   let dot = u1.x * u2.x + u1.y * u2.y;
-  if (cross == 0.0 && dot > 0.0) {
+  if cross == 0.0 && dot > 0.0 {
     return edges;
   }
   let (n1, n2) = (across(n, u1), across(n, u2));
-  let from = if (cross > 0.0) { Point { x: 0.0 - n2.x, y: 0.0 - n2.y } } else { n1 };
-  let to = if (cross > 0.0) { Point { x: 0.0 - n1.x, y: 0.0 - n1.y } } else { n2 };
+  let from = if cross > 0.0 { Point { x: 0.0 - n2.x, y: 0.0 - n2.y } } else { n1 };
+  let to = if cross > 0.0 { Point { x: 0.0 - n1.x, y: 0.0 - n1.y } } else { n2 };
   let point = pointed(n, dot, round);
-  if (!point && (round || join_number(n.join) == 1)) {
+  if !point && (round || join_number(n.join) == 1) {
     return round_corner(edges, n, v, from, to, cross, dot, whole);
   }
   return corner(edges, n, v, from, to, dot, point, whole);
@@ -1830,7 +1830,7 @@ function join(own edges: f64[], n: Nib, v: Point, u1: Point, u2: Point, round: b
 
 @inline
 function join_number(j: Join): i32 {
-  return match (j) {
+  return match j {
     Miter => 0,
     RoundJoin => 1,
     Bevel => 2,
@@ -1839,7 +1839,7 @@ function join_number(j: Join): i32 {
 
 @inline
 function cap_number(c: Cap): i32 {
-  return match (c) {
+  return match c {
     Butt => 0,
     RoundCap => 1,
     SquareCap => 2,
@@ -1851,15 +1851,15 @@ function cap_number(c: Cap): i32 {
 // the end of the line then has no edge.
 function capped(own edges: f64[], n: Nib, s: Seg, first: bool): (f64[], Seg) {
   let shape = cap_number(n.cap);
-  if (shape == 0) {
+  if shape == 0 {
     return (edges, s);
   }
-  if (shape == 2) {
+  if shape == 2 {
     let e = to_pixels(n, Point { x: s.u.x * n.half, y: s.u.y * n.half });
-    return (edges, if (first) { Seg { ...s, a: minus(s.a, e) } } else { Seg { ...s, b: plus(s.b, e) } });
+    return (edges, if first { Seg { ...s, a: minus(s.a, e) } } else { Seg { ...s, b: plus(s.b, e) } });
   }
   let o = across(n, s.u);
-  if (first) {
+  if first {
     return (arc(edges, n, s.a, Point { x: 0.0 - o.x, y: 0.0 - o.y }, PI), Seg { ...s, side_a: FLUSH });
   }
   return (arc(edges, n, s.b, o, PI), Seg { ...s, side_b: FLUSH });
@@ -1867,7 +1867,7 @@ function capped(own edges: f64[], n: Nib, s: Seg, first: bool): (f64[], Seg) {
 
 // Adds the disc of a `RoundCap` pen at `v`, for a line of no length.
 function dot_at(own edges: f64[], n: Nib, v: Point): f64[] {
-  if (cap_number(n.cap) == 1) {
+  if cap_number(n.cap) == 1 {
     return arc(edges, n, v, Point { x: n.half, y: 0.0 }, 2.0 * PI);
   }
   return edges;
@@ -1909,7 +1909,7 @@ function near(n: Nib, left: f64, top: f64, right: f64, bottom: f64): bool {
 
 // Adds the line from `a` to `b` with the tag `tag`, or a jump.
 function reached(own v: f64[], n: Nib, a: Point, b: Point, tag: f64): f64[] {
-  if (near(n, lesser(a.x, b.x), lesser(a.y, b.y), greater(a.x, b.x), greater(a.y, b.y))) {
+  if near(n, lesser(a.x, b.x), lesser(a.y, b.y), greater(a.x, b.x), greater(a.y, b.y)) {
     return vertex(v, b, tag);
   }
   return vertex(v, b, -1.0 - measure(n, minus(b, a)));
@@ -1950,18 +1950,18 @@ function bent_steps(own v: f64[], k: Cubic, count: i32): f64[] {
 // Adds the lines of the curve `k`, and a jump for each part that the pen
 // cannot draw into the mask.
 function bent(own v: f64[], n: Nib, k: Cubic): f64[] {
-  if (v.len() > 3 * MAX_LINES) {
+  if v.len() > 3 * MAX_LINES {
     return v;
   }
   let left = lesser(lesser(k.a.x, k.c.x), lesser(k.d.x, k.b.x));
   let top = lesser(lesser(k.a.y, k.c.y), lesser(k.d.y, k.b.y));
   let right = greater(greater(k.a.x, k.c.x), greater(k.d.x, k.b.x));
   let bottom = greater(greater(k.a.y, k.c.y), greater(k.d.y, k.b.y));
-  if (!near(n, left, top, right, bottom)) {
+  if !near(n, left, top, right, bottom) {
     return vertex(v, k.b, -1.0 - curve_length(n, k));
   }
   let count = (12.0 * greater(bend(k.a, k.c, k.d), bend(k.c, k.d, k.b))).sqrt().ceil();
-  if (count > STEPS) {
+  if count > STEPS {
     let ac = mid(k.a, k.c);
     let cd = mid(k.c, k.d);
     let db = mid(k.d, k.b);
@@ -1979,7 +1979,7 @@ function bent(own v: f64[], n: Nib, k: Cubic): f64[] {
 function curve_of(p: Path, verb: u8, k: i32, at: Point, o: Point): Cubic {
   let c = point(p, k, o.x, o.y);
   let b = point(p, k + 2, o.x, o.y);
-  if (verb == CUBIC) {
+  if verb == CUBIC {
     return Cubic { a: at, c: c, d: b, b: point(p, k + 4, o.x, o.y) };
   }
   let first = Point { x: at.x + (c.x - at.x) * 2.0 / 3.0, y: at.y + (c.y - at.y) * 2.0 / 3.0 };
@@ -1990,18 +1990,18 @@ function curve_of(p: Path, verb: u8, k: i32, at: Point, o: Point): Cubic {
 // Adds the verb `verb` from the point `at` of a subpath that starts at
 // `start`.
 function walked_verb(own v: f64[], n: Nib, p: Path, verb: u8, k: i32, at: Point, start: Point, o: Point): f64[] {
-  if (verb == MOVE) {
+  if verb == MOVE {
     return vertex(v, point(p, k, o.x, o.y), START);
   }
-  if (verb == LINE) {
+  if verb == LINE {
     return reached(v, n, at, point(p, k, o.x, o.y), SHARP);
   }
-  if (verb == CLOSE) {
+  if verb == CLOSE {
     return vertex(reached(v, n, at, start, CLOSED), start, START);
   }
   let from = v.len();
   v = bent(v, n, curve_of(p, verb, k, at, o));
-  if (v.len() > from + 2 && v[from + 2] == SMOOTH) {
+  if v.len() > from + 2 && v[from + 2] == SMOOTH {
     return v.with(from + 2, SHARP);
   }
   return v;
@@ -2017,10 +2017,10 @@ function walked(p: Path, n: Nib, o: Point): f64[] {
   for verb in p.verbs {
     let count = points_of(verb);
     v = walked_verb(v, n, p, verb, k, at, start, o);
-    if (verb == MOVE) {
+    if verb == MOVE {
       start = point(p, k, o.x, o.y);
       at = start;
-    } else if (verb == CLOSE) {
+    } else if verb == CLOSE {
       at = start;
     } else {
       at = point(p, k + 2 * count - 2, o.x, o.y);
@@ -2048,14 +2048,14 @@ function chain_at(n: Nib, p: Point): Chain {
 // Adds what remains of the run `c` at the end of its subpath: the pieces of
 // the lines that wait, and the caps.
 function finished(own edges: f64[], n: Nib, c: Chain): f64[] {
-  if (c.has) {
+  if c.has {
     let (e, last) = capped(edges, n, c.pend, false);
-    let (f, only) = if (c.lead) { capped(e, n, last, true) } else { (e, last) };
+    let (f, only) = if c.lead { capped(e, n, last, true) } else { (e, last) };
     edges = band(f, n, only);
-  } else if (c.lines) {
+  } else if c.lines {
     edges = dot_at(edges, n, c.at);
   }
-  if (c.waits) {
+  if c.waits {
     let (e, head) = capped(edges, n, c.head, true);
     edges = band(e, n, head);
   }
@@ -2065,11 +2065,11 @@ function finished(own edges: f64[], n: Nib, c: Chain): f64[] {
 // Ends the run `c` at a jump to `to`, and gives the run after it.
 function jumped(own edges: f64[], n: Nib, c: Chain, to: Point): (f64[], Chain) {
   let next = Chain { start: c.start, at: to, lines: false, first: false, pend: c.pend, has: false, lead: false, head: c.head, waits: c.waits };
-  if (!c.has) {
-    return (if (c.lines) { dot_at(edges, n, c.at) } else { edges }, next);
+  if !c.has {
+    return (if c.lines { dot_at(edges, n, c.at) } else { edges }, next);
   }
   let (e, last) = capped(edges, n, c.pend, false);
-  if (c.lead) {
+  if c.lead {
     return (e, Chain { ...next, head: last, waits: true });
   }
   return (band(e, n, last), next);
@@ -2077,11 +2077,11 @@ function jumped(own edges: f64[], n: Nib, c: Chain, to: Point): (f64[], Chain) {
 
 // Adds the corner of a subpath that closes, and gives the run after it.
 function closed(own edges: f64[], n: Nib, c: Chain): (f64[], Chain) {
-  if (!c.has || !c.waits) {
+  if !c.has || !c.waits {
     return (finished(edges, n, c), chain_at(n, c.start));
   }
   let (v, turn) = inner(n, c.pend, c.head, false);
-  if (turn != POINTED) {
+  if turn != POINTED {
     edges = join(edges, n, c.start, c.pend.u, c.head.u, false, turn == OPEN);
   }
   edges = band(edges, n, Seg { ...c.pend, in_b: v, side_b: turn });
@@ -2094,10 +2094,10 @@ function cornered(own edges: f64[], n: Nib, c: Chain, s: Seg, smooth: bool): (f6
   let (v, turn) = inner(n, c.pend, s, smooth);
   let done = Seg { ...c.pend, in_b: v, side_b: turn };
   let next = Chain { ...c, at: s.b, lines: true, pend: Seg { ...s, in_a: v, side_a: turn }, has: true, lead: false };
-  if (turn != POINTED) {
+  if turn != POINTED {
     edges = join(edges, n, c.at, c.pend.u, s.u, smooth, turn == OPEN);
   }
-  if (c.lead) {
+  if c.lead {
     return (edges, Chain { ...next, head: done, waits: true });
   }
   return (band(edges, n, done), next);
@@ -2108,20 +2108,20 @@ function cornered(own edges: f64[], n: Nib, c: Chain, s: Seg, smooth: bool): (f6
 function inked_line(own edges: f64[], n: Nib, c: Chain, to: Point, tag: f64): (f64[], Chain) {
   let len = measure(n, minus(to, c.at));
   let next = Chain { ...c, at: to, lines: true };
-  if (len > 0.0) {
+  if len > 0.0 {
     let u = to_path(n, minus(to, c.at));
     let s = plain(n, c.at, to, Point { x: u.x / len, y: u.y / len });
-    if (c.has) {
+    if c.has {
       let (e, after) = cornered(edges, n, c, s, tag == SMOOTH);
       edges = e;
       next = after;
     } else {
-      let (e, first) = if (c.first) { (edges, s) } else { capped(edges, n, s, true) };
+      let (e, first) = if c.first { (edges, s) } else { capped(edges, n, s, true) };
       edges = e;
       next = Chain { ...c, at: to, lines: true, pend: first, has: true, lead: c.first };
     }
   }
-  if (tag == CLOSED) {
+  if tag == CLOSED {
     return closed(edges, n, next);
   }
   return (edges, next);
@@ -2142,21 +2142,21 @@ function smoothed(own edges: f64[], n: Nib, c: Chain, v: f64[], i: i32, most: i3
   let (lx, ly, rx, ry) = (left.x, left.y, right.x, right.y);
   let (ix, iy) = (0.0, 0.0);
   let begin = i;
-  while (i + 2 < v.len() && edges.len() <= most) {
+  while i + 2 < v.len() && edges.len() <= most {
     let (x, y, tag) = (v[i], v[i + 1], v[i + 2]);
-    if (tag != SHARP && tag != SMOOTH) {
+    if tag != SHARP && tag != SMOOTH {
       break;
     }
     let (dx, dy) = (n.ia * (x - ax) + n.ic * (y - ay), n.ib * (x - ax) + n.id * (y - ay));
     let next = (dx * dx + dy * dy).sqrt();
-    if (!(next > 0.0)) {
+    if !(next > 0.0) {
       break;
     }
     let each = 1.0 / next;
     let (wx, wy) = (dx * each, dy * each);
     let cross = ux * wy - uy * wx;
     let dot = ux * wx + uy * wy;
-    if (cross == 0.0 || !(1.0 + dot > 0.0) || n.half * cross.abs() > 0.5 * lesser(len, next) * (1.0 + dot) || !pointed(n, dot, tag == SMOOTH)) {
+    if cross == 0.0 || !(1.0 + dot > 0.0) || n.half * cross.abs() > 0.5 * lesser(len, next) * (1.0 + dot) || !pointed(n, dot, tag == SMOOTH) {
       break;
     }
     let size = n.half / (1.0 + dot);
@@ -2178,7 +2178,7 @@ function smoothed(own edges: f64[], n: Nib, c: Chain, v: f64[], i: i32, most: i3
     len = next;
     i += 3;
   }
-  if (i == begin) {
+  if i == begin {
     return (edges, i, c);
   }
   let (a, b) = (Point { x: px, y: py }, Point { x: ax, y: ay });
@@ -2192,22 +2192,22 @@ function inked(v: f64[], n: Nib, most: i32): f64[] {
   let edges: f64[] = [];
   let c = chain_at(n, Point { x: 0.0, y: 0.0 });
   let i = 0;
-  while (i + 2 < v.len() && edges.len() / EDGE <= most) {
-    if (c.has && !c.lead && c.pend.side_a != OPEN) {
+  while i + 2 < v.len() && edges.len() / EDGE <= most {
+    if c.has && !c.lead && c.pend.side_a != OPEN {
       let (e, k, next) = smoothed(edges, n, c, v, i, most * EDGE);
       edges = e;
       c = next;
-      if (k != i) {
+      if k != i {
         i = k;
         continue;
       }
     }
     let to = Point { x: v[i], y: v[i + 1] };
     let tag = v[i + 2];
-    if (tag == START) {
+    if tag == START {
       edges = finished(edges, n, c);
       c = chain_at(n, to);
-    } else if (tag < 0.0) {
+    } else if tag < 0.0 {
       let (e, next) = jumped(edges, n, c, to);
       edges = e;
       c = next;
@@ -2238,16 +2238,16 @@ A jump moves the walk and adds no dash. The part of a long line that the pen can
 function pattern(p: Pen): f64[] {
   let sum = 0.0;
   for length in p.dashes {
-    if (!(length >= 0.0)) {
+    if !(length >= 0.0) {
       return [];
     }
     sum += length;
   }
-  if (!(sum > 0.0) || !sum.is_finite() || !p.phase.is_finite()) {
+  if !(sum > 0.0) || !sum.is_finite() || !p.phase.is_finite() {
     return [];
   }
   let out = p.dashes;
-  if (out.len() % 2 == 1) {
+  if out.len() % 2 == 1 {
     for length in p.dashes {
       out = out.append(length);
     }
@@ -2272,12 +2272,12 @@ struct Walk { at: i32, left: f64, open: bool }
 function advanced(lengths: f64[], w: Walk, distance: f64): Walk {
   let period = sum_of(lengths);
   let d = distance - (distance / period).floor() * period;
-  if (!(d >= 0.0)) {
+  if !(d >= 0.0) {
     d = 0.0;
   }
   let (at, left) = (w.at, w.left);
   let turns = 0;
-  while (d >= left && (d > 0.0 || left > 0.0) && turns <= lengths.len()) {
+  while d >= left && (d > 0.0 || left > 0.0) && turns <= lengths.len() {
     d -= left;
     at = (at + 1) % lengths.len();
     left = lengths[at];
@@ -2290,8 +2290,8 @@ function advanced(lengths: f64[], w: Walk, distance: f64): Walk {
 // is between `low` and `high`. The coordinate starts at `from` and changes
 // by `delta`.
 function cut(t0: f64, t1: f64, from: f64, delta: f64, low: f64, high: f64): (f64, f64) {
-  if (delta == 0.0) {
-    return if (from < low || from > high) { (1.0, 0.0) } else { (t0, t1) };
+  if delta == 0.0 {
+    return if from < low || from > high { (1.0, 0.0) } else { (t0, t1) };
   }
   let (p, q) = ((low - from) / delta, (high - from) / delta);
   return (greater(t0, lesser(p, q)), lesser(t1, greater(p, q)));
@@ -2322,16 +2322,16 @@ function shown(n: Nib, a: Point, b: Point): (f64, f64) {
 function dashed_part(own out: f64[], lengths: f64[], w: Walk, a: Point, b: Point, length: f64, t0: f64, t1: f64, tag: f64): (f64[], Walk) {
   let part = (t1 - t0) * length;
   let pos = 0.0;
-  while (pos < part) {
+  while pos < part {
     let step = lesser(w.left, part - pos);
-    if (w.at % 2 == 0) {
-      if (!w.open) {
+    if w.at % 2 == 0 {
+      if !w.open {
         out = vertex(out, along(a, b, t0 + pos / length), -1.0);
       }
-      out = vertex(out, along(a, b, if (step >= part - pos) { t1 } else { t0 + (pos + step) / length }), tag);
+      out = vertex(out, along(a, b, if step >= part - pos { t1 } else { t0 + (pos + step) / length }), tag);
     }
     pos += step;
-    w = if (step >= w.left) { turned(lengths, w) } else { Walk { at: w.at, left: w.left - step, open: w.at % 2 == 0 } };
+    w = if step >= w.left { turned(lengths, w) } else { Walk { at: w.at, left: w.left - step, open: w.at % 2 == 0 } };
   }
   return (out, w);
 }
@@ -2339,24 +2339,24 @@ function dashed_part(own out: f64[], lengths: f64[], w: Walk, a: Point, b: Point
 // Adds the dashes of the line from `a` to `b`.
 function dashed_line(own out: f64[], lengths: f64[], w: Walk, n: Nib, a: Point, b: Point, tag: f64): (f64[], Walk) {
   let length = measure(n, minus(b, a));
-  if (!(length > 0.0)) {
-    if (w.at % 2 != 0) {
+  if !(length > 0.0) {
+    if w.at % 2 != 0 {
       return (out, w);
     }
-    if (!w.open) {
+    if !w.open {
       out = vertex(out, b, -1.0);
     }
     return (vertex(out, b, tag), Walk { at: w.at, left: w.left, open: true });
   }
   let (t0, t1) = shown(n, a, b);
-  if (!(t0 < t1)) {
+  if !(t0 < t1) {
     return (out, advanced(lengths, w, length));
   }
-  if (t0 > 0.0) {
+  if t0 > 0.0 {
     w = advanced(lengths, w, t0 * length);
   }
   let (o, after) = dashed_part(out, lengths, w, a, b, length, t0, t1, tag);
-  if (t1 < 1.0) {
+  if t1 < 1.0 {
     return (o, advanced(lengths, after, (1.0 - t1) * length));
   }
   return (o, after);
@@ -2371,9 +2371,9 @@ function steps_of(v: f64[], lengths: f64[], n: Nib): f64 {
   let steps = 0.0;
   let at = Point { x: 0.0, y: 0.0 };
   let i = 0;
-  while (i + 2 < v.len()) {
+  while i + 2 < v.len() {
     let to = Point { x: v[i], y: v[i + 1] };
-    if (v[i + 2] > START) {
+    if v[i + 2] > START {
       let (t0, t1) = shown(n, at, to);
       steps += greater(t1 - t0, 0.0) * measure(n, minus(to, at)) / period * count;
     }
@@ -2390,18 +2390,18 @@ function dashed(v: f64[], lengths: f64[], phase: f64, n: Nib): f64[] {
   let w = Walk { at: 0, left: lengths[0], open: false };
   let at = Point { x: 0.0, y: 0.0 };
   let i = 0;
-  while (i + 2 < v.len()) {
+  while i + 2 < v.len() {
     let to = Point { x: v[i], y: v[i + 1] };
     let tag = v[i + 2];
-    if (tag == START) {
+    if tag == START {
       let first = advanced(lengths, Walk { at: 0, left: lengths[0], open: false }, phase);
       out = vertex(out, to, START);
       w = Walk { at: first.at, left: first.left, open: first.at % 2 == 0 };
-    } else if (tag < 0.0) {
+    } else if tag < 0.0 {
       w = advanced(lengths, w, -1.0 - tag);
     } else {
-      let (o, after) = dashed_line(out, lengths, w, n, at, to, if (tag == CLOSED) { SHARP } else { tag });
-      out = if (tag == CLOSED && after.open) { vertex(o, to, CLOSED) } else { o };
+      let (o, after) = dashed_line(out, lengths, w, n, at, to, if tag == CLOSED { SHARP } else { tag });
+      out = if tag == CLOSED && after.open { vertex(o, to, CLOSED) } else { o };
       w = after;
     }
     at = to;
@@ -2422,7 +2422,7 @@ The pen can touch the bounds of the path after the transform, made larger by the
 function arc_of(radius: f64): f64 {
   let angle = 0.5 * PI;
   let error = 0.00027 * radius;
-  while (error > 0.03125) {
+  while error > 0.03125 {
     angle *= 0.5;
     error /= 64.0;
   }
@@ -2435,18 +2435,18 @@ function nib_of(p: Pen, m: Matrix): Option[Nib] {
   let Some(back) = m.inverse() else {
     return None;
   };
-  if (!(p.width > 0.0) || !(m.e + m.f).is_finite()) {
+  if !(p.width > 0.0) || !(m.e + m.f).is_finite() {
     return None;
   }
-  let limit = if (p.miter_limit >= 1.0) { p.miter_limit } else { 1.0 };
-  let far = match (p.join) {
+  let limit = if p.miter_limit >= 1.0 { p.miter_limit } else { 1.0 };
+  let far = match p.join {
     Miter => greater(limit, 1.5),
     RoundJoin => 1.5,
     Bevel => 1.5,
   };
   let scale = (m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d).sqrt();
   let reach = 0.5 * p.width * scale * far + 1.0;
-  if (!(reach <= 0.5 * LIMIT) || !(back.a + back.b + back.c + back.d).is_finite()) {
+  if !(reach <= 0.5 * LIMIT) || !(back.a + back.b + back.c + back.d).is_finite() {
     return None;
   }
   return Some(Nib {
@@ -2474,12 +2474,12 @@ function nib_of(p: Pen, m: Matrix): Option[Nib] {
 // that the function made. The edges are `None` for dashes that need more
 // than `most` edges.
 function dashes_of(v: f64[], lengths: f64[], p: Pen, n: Nib, most: i32): (Option[f64[]], i32) {
-  if (!(2.0 * steps_of(v, lengths, n) <= most as f64)) {
+  if !(2.0 * steps_of(v, lengths, n) <= most as f64) {
     return (None, 0);
   }
   let edges = inked(dashed(v, lengths, p.phase, n), n, most);
   let made = edges.len() / EDGE;
-  return if (made <= most) { (Some(edges), made) } else { (None, made) };
+  return if made <= most { (Some(edges), made) } else { (None, made) };
 }
 
 // The edges of the stroke of the lines `v`, and the count of the edges
@@ -2489,7 +2489,7 @@ function dashes_of(v: f64[], lengths: f64[], p: Pen, n: Nib, most: i32): (Option
 function stroked(v: f64[], p: Pen, n: Nib, most: i32): (f64[], i32) {
   let lengths = pattern(p);
   let wasted = 0;
-  if (lengths.len() > 0) {
+  if lengths.len() > 0 {
     let (dashes, made) = dashes_of(v, lengths, p, n, most);
     if let Some(edges) = dashes {
       return (edges, made);
@@ -2498,7 +2498,7 @@ function stroked(v: f64[], p: Pen, n: Nib, most: i32): (f64[], i32) {
   }
   let edges = inked(v, n, most);
   let made = edges.len() / EDGE;
-  return if (made <= most) { (edges, wasted + made) } else { ([], wasted + made) };
+  return if made <= most { (edges, wasted + made) } else { ([], wasted + made) };
 }
 
 // The rectangle of the pixels that the edges can change, in a mask of `w`
@@ -2507,7 +2507,7 @@ function fitted(edges: f64[], w: i32, h: i32): Region {
   let (left, right) = (w as f64, 0.0);
   let (top, bottom) = (h as f64, 0.0);
   let i = 0;
-  while (i + 5 < edges.len()) {
+  while i + 5 < edges.len() {
     left = lesser(left, lesser(edges[i], edges[i + 1]));
     right = greater(right, greater(edges[i], edges[i + 1]));
     top = lesser(top, edges[i + 2]);
@@ -2524,7 +2524,7 @@ function moved(own edges: f64[], dx: f64, dy: f64): f64[] {
   let across = __f64x2_splat(dx);
   let down = __f64x2_splat(dy);
   let i = 0;
-  while (i >= 0 && i <= edges.len() - EDGE) {
+  while i >= 0 && i <= edges.len() - EDGE {
     edges = __f64x2_with(edges, i, __f64x2_load(edges, i) - across);
     edges = __f64x2_with(edges, i + 2, __f64x2_load(edges, i + 2) - down);
     i += EDGE;
@@ -2539,13 +2539,13 @@ function moved(own edges: f64[], dx: f64, dy: f64): f64[] {
 function stroke_in(q: Path, pen: Pen, n: Nib, r: Region, most: i32, work: i64): (Mask, i32, i64) {
   let none = Mask { left: r.left, top: r.top, width: 0, height: 0, coverage: [] };
   let v = walked(q, n, Point { x: 0.0 - r.left as f64, y: 0.0 - r.top as f64 });
-  if (v.len() > 3 * MAX_LINES) {
+  if v.len() > 3 * MAX_LINES {
     return (none, 0, 0i64);
   }
   let (edges, made) = stroked(v, pen, n, most);
   let needed = 2i64 * ((edges.len() / EDGE) as i64) + crossings(edges, r.width);
   let fit = fitted(edges, r.width, r.height);
-  if (needed > work || fit.width <= 0 || fit.height <= 0 || fit.width as i64 * (fit.height as i64) > MAX_PIXELS) {
+  if needed > work || fit.width <= 0 || fit.height <= 0 || fit.width as i64 * (fit.height as i64) > MAX_PIXELS {
     return (none, made, needed);
   }
   let coverage = covered(moved(edges, fit.left as f64, fit.top as f64), fit.width, fit.height, false);
@@ -2571,7 +2571,7 @@ pub function stroke(p: Path, pen: Pen, m: Matrix, within: Region): Mask {
 pub function stroke_with(p: Path, pen: Pen, m: Matrix, within: Region, edges: i32, most: i64): (Mask, i32, i64) {
   let none = Mask { left: within.left, top: within.top, width: 0, height: 0, coverage: [] };
   let q = p.transformed(m);
-  if (!readable(q) || within.width <= 0 || within.height <= 0) {
+  if !readable(q) || within.width <= 0 || within.height <= 0 {
     return (none, 0, 0i64);
   }
   let Some(nib) = nib_of(pen, m) else {
@@ -2581,10 +2581,10 @@ pub function stroke_with(p: Path, pen: Pen, m: Matrix, within: Region, edges: i3
     return (none, 0, 0i64);
   };
   let r = touched(Bounds { left: b.left - nib.reach, top: b.top - nib.reach, right: b.right + nib.reach, bottom: b.bottom + nib.reach }, within);
-  if (r.width <= 0 || r.height <= 0) {
+  if r.width <= 0 || r.height <= 0 {
     return (none, 0, 0i64);
   }
-  let limit = if (edges < MAX_EDGES) { edges } else { MAX_EDGES };
+  let limit = if edges < MAX_EDGES { edges } else { MAX_EDGES };
   return stroke_in(q, pen, Nib { ...nib, w: r.width, h: r.height }, r, limit, most);
 }
 ```

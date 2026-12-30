@@ -119,10 +119,10 @@ const BATCH: i32 = 32;
 
 // The number of values of a reading of each kind.
 function value_count(kind: i32): i32 {
-  if (kind == LIGHT || kind == PRESSURE || kind == PROXIMITY || kind == STEP_COUNTER) {
+  if kind == LIGHT || kind == PRESSURE || kind == PROXIMITY || kind == STEP_COUNTER {
     return 1;
   }
-  if (kind == ROTATION_VECTOR) {
+  if kind == ROTATION_VECTOR {
     return 5;
   }
   return 3;
@@ -130,12 +130,12 @@ function value_count(kind: i32): i32 {
 
 function manager_of(ctx: usize): usize {
   unsafe {
-    if (android.sdk_version(ctx) < 26) {
+    if android.sdk_version(ctx) < 26 {
       return c_manager();
     }
     let e = android.env(ctx);
     // The local frame bounds the local references during class and method lookup.
-    if (!jni.push_local_frame(e, 8)) {
+    if !jni.push_local_frame(e, 8) {
       return 0 as usize;
     }
     defer jni.pop_local_frame(e, 0 as usize);
@@ -163,23 +163,23 @@ pub function has(ctx: usize, kind: i32): bool {
 
 pub function start(ctx: usize, kinds: i32[], period_us: i32): Option[Sensors] {
   let m = manager_of(ctx);
-  if (m == 0 as usize) {
+  if m == 0 as usize {
     return None;
   }
   unsafe {
     let queue: usize = c_create_queue(m, c_looper_for_thread(), android.IDENT_SENSORS, 0 as usize, 0 as usize);
-    if (queue == 0 as usize) {
+    if queue == 0 as usize {
       return None;
     }
     let on = 0;
     for kind in kinds {
       let sensor: usize = c_default_sensor(m, kind);
-      if (sensor != 0 as usize && c_enable(queue, sensor) >= 0) {
+      if sensor != 0 as usize && c_enable(queue, sensor) >= 0 {
         let rate: i32 = c_set_rate(queue, sensor, period_us);
         on += 1;
       }
     }
-    if (on == 0) {
+    if on == 0 {
       let gone: i32 = c_destroy_queue(m, queue);
       return None;
     }
@@ -202,7 +202,7 @@ function reading_at(at: usize): Reading {
 // of the sensors, and none for each other event.
 pub function event(s: Sensors, e: android.Event): Reading[] {
   if let android.Ready(ident) = e {
-    if (ident == android.IDENT_SENSORS) {
+    if ident == android.IDENT_SENSORS {
       return drained(s);
     }
   }
@@ -212,15 +212,15 @@ pub function event(s: Sensors, e: android.Event): Reading[] {
 function drained(s: Sensors): Reading[] {
   let out: Reading[] = [];
   unsafe {
-    while (true) {
+    while true {
       let n: i64 = c_get_events(s.queue, s.events, BATCH as usize);
-      if (n <= 0i64) {
+      if n <= 0i64 {
         break;
       }
       for i in 0..n as i32 {
         out = out.append(reading_at(s.events + (i * EVENT_SIZE) as usize));
       }
-      if (n < BATCH as i64) {
+      if n < BATCH as i64 {
         break;
       }
     }

@@ -95,7 +95,7 @@ function test_beep_samples(): test.TestOutcome {
   let b = stopwatch.beep_samples(48000);
   let peak = 0;
   for x in b {
-    if (x > peak) {
+    if x > peak {
       peak = x;
     }
   }
@@ -117,12 +117,12 @@ function test_burn_in_range(): test.TestOutcome {
   let lo = 1000;
   let hi = -1000;
   let r = 0;
-  while (r < 2000) {
+  while r < 2000 {
     let x = stopwatch.burn_in_offset(1000, 400, 50, 10, r);
-    if (x < lo) {
+    if x < lo {
       lo = x;
     }
-    if (x > hi) {
+    if x > hi {
       hi = x;
     }
     r += 1;
@@ -151,7 +151,7 @@ function test_settings_keys_unique(): test.TestOutcome {
   let keys: string[] = [];
   let all = stopwatch.settings();
   let i = 0;
-  while (i < all.len()) {
+  while i < all.len() {
     keys = keys.append(all[i].key);
     i += 1;
   }
@@ -161,9 +161,9 @@ function test_settings_keys_unique(): test.TestOutcome {
 function test_settings_defaults_in_range(): test.TestOutcome {
   let all = stopwatch.settings();
   let i = 0;
-  while (i < all.len()) {
+  while i < all.len() {
     let s = all[i];
-    if (s.default < s.min || s.default > s.max) {
+    if s.default < s.min || s.default > s.max {
       return test.fail("default of " + s.key + " is out of range");
     }
     i += 1;

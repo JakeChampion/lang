@@ -9,7 +9,7 @@ function main(): i32 {
   let parsed = rundriver.parse_stdin("checker_run");
   let mod = flatten.qualify_entry_builtins(parsed);
   let mt = checker.check_module(mod);
-  if (mt.all_well_typed) {
+  if mt.all_well_typed {
     return 0;
   }
   eprint(util.format_diags(mt.diags));

@@ -33,7 +33,7 @@ function old_devanagari(): Option[truetype.Font] {
   };
   let out = b;
   for i in 0..b.len() - 3 {
-    if (b[i] == 100 as u8 && b[i + 1] == 101 as u8 && b[i + 2] == 118 as u8 && b[i + 3] == 50 as u8) {
+    if b[i] == 100 as u8 && b[i + 1] == 101 as u8 && b[i + 2] == 118 as u8 && b[i + 3] == 50 as u8 {
       out = out.with(i + 3, 48 as u8);
     }
   }
@@ -58,25 +58,25 @@ function differences(font: Option[truetype.Font], cases: string, script: string,
   let count = 0;
   for line in cases.split("\n") {
     let parts = line.split("\t");
-    if (parts.len() != 5 || parts[0] != script) {
+    if parts.len() != 5 || parts[0] != script {
       continue;
     }
     count += 1;
     let run = shaper.shape(parts[1]);
     let got = shape_reference.describe(run, placed);
-    let want = parts[2] + " " + parts[3] + (if (placed) { " " + parts[4] } else { "" });
-    if (got != want) {
+    let want = parts[2] + " " + parts[3] + (if placed { " " + parts[4] } else { "" });
+    if got != want {
       out = out + parts[1] + ": " + got + ", want " + want + "\n";
     }
-    if (script == "deva") {
+    if script == "deva" {
       continue;
     }
     let again = shape_reference.describe(shape.shape(f, parts[1], script), true);
-    if (again != shape_reference.describe(run, true)) {
+    if again != shape_reference.describe(run, true) {
       out = out + parts[1] + ": `shape` gives " + again + "\n";
     }
   }
-  return if (count == 0) { "no cases" } else { out };
+  return if count == 0 { "no cases" } else { out };
 }
 
 function test_arabic_matches_harfbuzz(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_would_substitute(): test.TestOutcome {
   let got = [f.has_script("dev2", false), f.has_script("dev2", true), f.has_script("mlm2", false), f.has_feature("dev2", "rphf"), f.has_feature("dev2", "pref"), f.would_substitute("dev2", "rphf", [ra, virama], true), f.would_substitute("dev2", "rphf", [ka, virama], true), f.would_substitute("dev2", "rphf", [ra], true), f.would_substitute("dev2", "blwf", [virama, ra], true)];
   let rphf = f.prepared_substitutions("dev2", "rphf");
   let prepared = [truetype.would_substitute_lookups(rphf, [ra, virama], true), truetype.would_substitute_lookups(rphf, [ka, virama], true), truetype.would_substitute_lookups(rphf, [], true), truetype.would_substitute_lookups([], [ra, virama], true)];
-  return test.assert_eq(got.concat(prepared).map((b: bool): string => if (b) { "1" } else { "0" }).join(""), "1101010011000");
+  return test.assert_eq(got.concat(prepared).map((b: bool): string => if b { "1" } else { "0" }).join(""), "1101010011000");
 }
 
 // Each type and format of GSUB lookup, the flags that skip marks and
@@ -307,7 +307,7 @@ function joins_over(gpos: bool, lookup: i32[]): bool {
   };
   let words = [1, 0, 0, 0, 10, 2, 6, 6 + 2 * lookup.len()];
   let second = [4, 0, 1, 8, 1, 18, 1, 8, 1, 4, 30, 2, 3, 1, 1, 10];
-  let font = truetype.Font { ...base, data: be16s(words.concat(lookup).concat(second)), gsub: if (gpos) { -1 } else { 0 }, gpos: if (gpos) { 0 } else { -1 }, gdef: -1 };
+  let font = truetype.Font { ...base, data: be16s(words.concat(lookup).concat(second)), gsub: if gpos { -1 } else { 0 }, gpos: if gpos { 0 } else { -1 }, gdef: -1 };
   return font.joins([0], gpos, 3);
 }
 
@@ -359,11 +359,11 @@ function test_joins(): test.TestOutcome {
   ];
   let got = "";
   for t in substitutions {
-    got += if (joins_over(false, t)) { "y" } else { "n" };
+    got += if joins_over(false, t) { "y" } else { "n" };
   }
   got += " ";
   for t in positions {
-    got += if (joins_over(true, t)) { "y" } else { "n" };
+    got += if joins_over(true, t) { "y" } else { "n" };
   }
   return test.assert_eq(got, "nynyynyynynyynyy nnynyy");
 }
@@ -405,8 +405,8 @@ function all_of(r: truetype.Run): string {
 
 // The count of the lookups of GSUB, or of GPOS.
 function lookup_count(f: truetype.Font, gpos: bool): i32 {
-  let table = if (gpos) { f.gpos } else { f.gsub };
-  if (table < 0) {
+  let table = if gpos { f.gpos } else { f.gsub };
+  if table < 0 {
     return 0;
   }
   let u16_at = (at: i32): i32 => f.data[at] as i32 << 8 | f.data[at + 1] as i32;
@@ -426,11 +426,11 @@ function random_run(f: truetype.Font, own seed: u64, n: i32): (truetype.Run, u64
     seed ^= seed >> 7;
     seed ^= seed << 17;
     let x = (seed >> 20 & 0xffffffu64) as i32;
-    start = if (k % 7 == 0) { x % f.glyphs } else { start };
+    start = if k % 7 == 0 { x % f.glyphs } else { start };
     glyphs = glyphs.append((start + x / 4096 % 9) % f.glyphs);
     clusters = clusters.append(k - x % 2 * (k % 3));
-    masks = masks.append(if (x % 11 == 0) { 2 } else { 1 });
-    props = props.append(if (x % 13 == 0) { truetype.IGNORABLE | truetype.ZWJ } else { 0 });
+    masks = masks.append(if x % 11 == 0 { 2 } else { 1 });
+    props = props.append(if x % 13 == 0 { truetype.IGNORABLE | truetype.ZWJ } else { 0 });
   }
   return (truetype.Run { ...truetype.run_of(glyphs, clusters, masks), props: props }, seed);
 }
@@ -453,7 +453,7 @@ function test_prepared_lookups_match_each_lookup(): test.TestOutcome {
       let ones: i32[] = [];
       let opts: i32[] = [];
       for li in 0..n {
-        if (fast.prepare_lookups([li], gpos)[0].lookup.count >= 64) {
+        if fast.prepare_lookups([li], gpos)[0].lookup.count >= 64 {
           continue;
         }
         lookups = lookups.append(li);
@@ -464,21 +464,21 @@ function test_prepared_lookups_match_each_lookup(): test.TestOutcome {
       for round in 0..60 {
         let (made, next) = random_run(f, seed, 40);
         seed = next;
-        let run = if (gpos) { f.with_advances(made, false) } else { made };
-        run = if (round >= 50) { truetype.Run { ...run, ops: 17 * (round - 49) } } else { run };
+        let run = if gpos { f.with_advances(made, false) } else { made };
+        run = if round >= 50 { truetype.Run { ...run, ops: 17 * (round - 49) } } else { run };
         let plain = run;
         for k in 0..lookups.len() {
           let li = lookups[k];
           let alone = prepared[k].apply(plain, 1, 0);
-          plain = if (gpos) { f.position(plain, li, 1, 0) } else { f.substitute(plain, li, 1, 0) };
-          if (all_of(alone) != all_of(plain)) {
+          plain = if gpos { f.position(plain, li, 1, 0) } else { f.substitute(plain, li, 1, 0) };
+          if all_of(alone) != all_of(plain) {
             return test.fail("lookup " + li.to_string() + " " + gpos.to_string() + " gave " + all_of(alone) + ", want " + all_of(plain));
           }
         }
         let got = all_of(truetype.apply_each(prepared, run, ones, opts));
         let want = all_of(plain);
-        changed += if (want == all_of(truetype.Run { ...run, ops: plain.ops })) { 0 } else { 1 };
-        if (got != want) {
+        changed += if want == all_of(truetype.Run { ...run, ops: plain.ops }) { 0 } else { 1 };
+        if got != want {
           return test.fail("the lookups in sequence gave " + got + ", want " + want);
         }
       }
@@ -598,7 +598,7 @@ function context_glyphs(base: truetype.Font, kind: i32, sub: u8[], input: i32[])
   let run = truetype.run_of(input, clusters, masks);
   let plain = joined(font.substitute(run, 0, 1, 0).glyphs);
   let prepared = joined(font.prepare_lookups([0], false)[0].apply(run, 1, 0).glyphs);
-  return if (plain == prepared) { plain } else { plain + " != " + prepared };
+  return if plain == prepared { plain } else { plain + " != " + prepared };
 }
 
 // A context and a chaining context find the parts of a rule in each format.
@@ -681,7 +681,7 @@ function test_a_cut_font_does_not_crash(): test.TestOutcome {
   };
   let shaped = 0;
   let n = 0;
-  while (n <= data.len()) {
+  while n <= data.len() {
     if let Some(f) = truetype.parse(data.take(n)) {
       shaped += shape.shape(f, "السَّلَامُ", "arab").glyphs.len();
     }
@@ -701,16 +701,16 @@ function test_glyph_classes_match_gdef(): test.TestOutcome {
   let wrong = 0;
   for g in 0..classes.len() {
     let c = f.glyph_class(g);
-    if (classes[g] as i32 != c) {
+    if classes[g] as i32 != c {
       wrong += 1;
     }
-    if (c < 4) {
+    if c < 4 {
       seen = seen.with(c, seen[c] + 1);
     }
   }
   let bare = truetype.Font { ...f, gdef: -1 };
   let got = [classes.len() == f.glyphs, wrong == 0, seen[1] > 0, seen[3] > 0, bare.with_glyph_classes().classes.len() == 0];
-  return test.assert_eq(got.map((b: bool): string => if (b) { "1" } else { "0" }).join(""), "11111");
+  return test.assert_eq(got.map((b: bool): string => if b { "1" } else { "0" }).join(""), "11111");
 }
 
 function main(): i32 {

@@ -340,8 +340,8 @@ Two consequences (Rust's semantics):
 
   ```fern
   function rank[T: Ord](a: T, b: T): i32 {
-      if (a.eq(b)) { return 0; }       // Eq method, reached via Ord's supertrait
-      if (a.lt(b)) { return -1; }
+      if a.eq(b) { return 0; }       // Eq method, reached via Ord's supertrait
+      if a.lt(b) { return -1; }
       return 1;
   }
   ```
@@ -466,7 +466,7 @@ fresh parameter per such parameter, named after it, bounded by the trait as
 written. Native does it in the checker (`desugarTraitParams`), before receiver
 type variables are bound; the self-host does a module's own traits in
 `parse_module_flagged` and an import's (`alias.Trait`) in `flatten.bundle`, both
-through `parser.desugar_trait_params`. The parameter's type has to be the trait
+through `traitparams.desugar_trait_params`. The parameter's type has to be the trait
 itself, with its type arguments when it has them (`s: Sink[i32]`); an array of a
 trait is not it. A trait's methods are not generic, so an impl's method keeps a
 trait-typed parameter as written. Anywhere else a trait is still no type (E064,

@@ -13,18 +13,18 @@ function test_all_starts_with_empty_array_vacuous(): test.TestOutcome {
 }
 
 function test_all_starts_with_first_violation_reports(): test.TestOutcome {
-  match (test.assert_all_starts_with(
+  match test.assert_all_starts_with(
     ["[INFO] ok", "[WARN] bad", "[INFO] still ok"],
     "[INFO]",
-  )) {
+  ) {
     Pass => {
       return test.fail("violation missed");
     },
     Fail(msg) => {
-      if (!msg.contains("index 1")) {
+      if !msg.contains("index 1") {
         return test.fail("expected 'index 1' in failure: " + msg);
       }
-      if (!msg.contains("[WARN] bad")) {
+      if !msg.contains("[WARN] bad") {
         return test.fail("expected '[WARN] bad' in failure: " + msg);
       }
       return test.pass();
@@ -40,14 +40,14 @@ function test_all_ends_with_pass(): test.TestOutcome {
 }
 
 function test_all_ends_with_violation(): test.TestOutcome {
-  match (test.assert_all_ends_with(
+  match test.assert_all_ends_with(
     ["a.fern", "b.txt"], ".fern",
-  )) {
+  ) {
     Pass => {
       return test.fail("violation missed");
     },
     Fail(msg) => {
-      if (!msg.contains("index 1") || !msg.contains("b.txt")) {
+      if !msg.contains("index 1") || !msg.contains("b.txt") {
         return test.fail("expected 'index 1' + 'b.txt': " + msg);
       }
       return test.pass();
@@ -63,14 +63,14 @@ function test_all_contain_pass(): test.TestOutcome {
 }
 
 function test_all_contain_violation(): test.TestOutcome {
-  match (test.assert_all_contain(
+  match test.assert_all_contain(
     ["ok one", "ok two", "bad three"], "ok",
-  )) {
+  ) {
     Pass => {
       return test.fail("violation missed");
     },
     Fail(msg) => {
-      if (!msg.contains("index 2") || !msg.contains("bad three")) {
+      if !msg.contains("index 2") || !msg.contains("bad three") {
         return test.fail("expected 'index 2' + 'bad three': " + msg);
       }
       return test.pass();
@@ -93,18 +93,18 @@ function test_starts_with_any_first_option(): test.TestOutcome {
 }
 
 function test_starts_with_any_no_match_reports(): test.TestOutcome {
-  match (test.assert_starts_with_any(
+  match test.assert_starts_with_any(
     "ftp://example.com",
     ["http://", "https://"],
-  )) {
+  ) {
     Pass => {
       return test.fail("no-match should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("ftp://example.com")) {
+      if !msg.contains("ftp://example.com") {
         return test.fail("expected value in failure: " + msg);
       }
-      if (!msg.contains("none of 2")) {
+      if !msg.contains("none of 2") {
         return test.fail("expected 'none of 2' in failure: " + msg);
       }
       return test.pass();
@@ -114,7 +114,7 @@ function test_starts_with_any_no_match_reports(): test.TestOutcome {
 
 function test_starts_with_any_empty_options_fails(): test.TestOutcome {
   let empty: string[] = [];
-  match (test.assert_starts_with_any("anything", empty)) {
+  match test.assert_starts_with_any("anything", empty) {
     Pass => {
       return test.fail("empty options should fail");
     },
@@ -132,10 +132,10 @@ function test_ends_with_any_pass(): test.TestOutcome {
 }
 
 function test_ends_with_any_no_match(): test.TestOutcome {
-  match (test.assert_ends_with_any(
+  match test.assert_ends_with_any(
     "README",
     [".md", ".txt", ".rst"],
-  )) {
+  ) {
     Pass => {
       return test.fail("README has no extension match");
     },

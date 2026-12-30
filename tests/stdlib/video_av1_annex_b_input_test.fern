@@ -35,14 +35,14 @@ function reference(): test.TestOutcome {
     let Ok(summary) = check.collect(bytes, short, limits()) else {
       return test.fail("short source");
     };
-    if (!source_bounds(summary)) {
+    if !source_bounds(summary) {
       return test.fail("source and event bounds");
     }
     let packets = summary.packets;
-    if (!packet_values(packets)) {
+    if !packet_values(packets) {
       return test.fail("independent temporal offsets and retained bytes");
     }
-    if (!retained_fields(packets)) {
+    if !retained_fields(packets) {
       return test.fail("retained scalar payload range");
     }
   }
@@ -53,7 +53,7 @@ function empty_and_prefetch(): test.TestOutcome {
   let Ok(empty) = check.collect([], 1, limits()) else {
     return test.fail("empty source");
   };
-  if (empty.packets.len() != 0 || empty.reads != 1) {
+  if empty.packets.len() != 0 || empty.reads != 1 {
     return test.fail("empty EOF read");
   }
   let Ok(bytes) = hex.decode("0302011003020110") else {
@@ -75,9 +75,9 @@ function append(own bytes: u8[], more: [u8]): u8[] {
 
 function widths(): test.TestOutcome {
   for width in 1..9 {
-    let bytes: u8[] = [if (width == 1) { 3u8 } else { 131u8 }];
+    let bytes: u8[] = [if width == 1 { 3u8 } else { 131u8 }];
     for i in 1..width {
-      bytes = bytes.append(if (i + 1 == width) { 0u8 } else { 128u8 });
+      bytes = bytes.append(if i + 1 == width { 0u8 } else { 128u8 });
     }
     bytes = append(bytes, [2u8, 1u8, 16u8]);
     for short in [1, 3, 0] {
@@ -85,7 +85,7 @@ function widths(): test.TestOutcome {
         return test.fail("nonminimal temporal size");
       };
       let packet = result.packets[0];
-      if (packet.bytes != bytes || packet.unit.offset != width || packet.unit.frames[0].offset != width + 1) {
+      if packet.bytes != bytes || packet.unit.offset != width || packet.unit.frames[0].offset != width + 1 {
         return test.fail("size-field preservation");
       }
     }
@@ -180,7 +180,7 @@ function early_bounds(): test.TestOutcome {
   if let Err(input.ReadVideo(frame.Limit)) = result {} else {
     return test.fail("oversized body before allocation");
   }
-  if (calls.get() != 1) {
+  if calls.get() != 1 {
     return test.fail("bounded header read");
   }
   let Ok(stream) = input.create(limits()) else {

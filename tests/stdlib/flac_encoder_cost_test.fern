@@ -161,7 +161,7 @@ function costs(): test.TestOutcome {
     let Ok((chosen, _)) = plan.choose(value.samples, 1, 0, 0, value.depth, value.order, value.partition, []) else {
       return test.fail("plan rejected");
     };
-    if (chosen.bit_count() != value.bits) {
+    if chosen.bit_count() != value.bits {
       return test.fail("exhaustive minimum: depth " + value.depth.to_string() + ", expected " + value.bits.to_string() + ", actual " + chosen.bit_count().to_string());
     }
   }

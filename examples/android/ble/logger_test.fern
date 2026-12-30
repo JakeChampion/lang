@@ -108,7 +108,7 @@ function device(f: Fake): logger.Device {
     allowed: (): bool => f.allowed.get(),
     ask: (): () => { f.asks.set(f.asks.get() + 1); },
     scan: (on: bool): bool => {
-      f.calls.set(f.calls.get().append(if (on) { "scan" } else { "stop scan" }));
+      f.calls.set(f.calls.get().append(if on { "scan" } else { "stop scan" }));
       return !on || !f.no_scan.get();
     },
     gatt: (address: string, command: queue.Command): bool => {
@@ -116,7 +116,7 @@ function device(f: Fake): logger.Device {
       return !f.no_gatt.get();
     },
     keep: (on: bool): bool => {
-      f.calls.set(f.calls.get().append(if (on) { "keep" } else { "let go" }));
+      f.calls.set(f.calls.get().append(if on { "keep" } else { "let go" }));
       return !on || !f.no_keep.get();
     },
     hide: (): () => { f.calls.set(f.calls.get().append("hide")); },
@@ -304,7 +304,7 @@ function inked(fr: draw.Frame, at: (i32, i32), rx: i32, ry: i32, color: i32): i3
   let n = 0;
   for y in cy - ry..cy + ry {
     for x in cx - rx..cx + rx {
-      if (fr.pixel(x, y) == color) {
+      if fr.pixel(x, y) == color {
         n += 1;
       }
     }
@@ -396,7 +396,7 @@ function test_file_refused(): test.TestOutcome {
 }
 
 function sport_name(s: fit.Sport): string {
-  return match (s) {
+  return match s {
     fit.Generic => "generic",
     fit.Running => "running",
     fit.Cycling => "cycling",

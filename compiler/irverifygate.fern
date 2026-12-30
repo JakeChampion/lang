@@ -21,7 +21,7 @@ pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, r
 
 pub function gate(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rccertify.Abis): Gate {
   let g = gate_unreported(sigs, kinds, abis);
-  if (!report_on()) {
+  if !report_on() {
     return g;
   }
   return Gate { ...g, seen: buf_new(64) };
@@ -30,7 +30,7 @@ pub function gate(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rcc
 pub function gate_unreported(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rccertify.Abis): Gate {
   let certify = util.certify_mode();
   let census = 0 as usize;
-  if (certify == 1 || certify == 3) {
+  if certify == 1 || certify == 3 {
     census = buf_new(256);
   }
   return Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), kinds: kinds, stack: irverifystack.stack_table(kinds.pops), census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify };
@@ -41,7 +41,7 @@ function physical_signatures(sigs: irverify.NameIndex, abis: rccertify.Abis): ir
   let params = sigs.params;
   for i in 0..sigs.names.len() {
     let at = abis.names.find(sigs.names[i]);
-    if (at >= 0 && params[i] != abis.modes[at].len()) {
+    if at >= 0 && params[i] != abis.modes[at].len() {
       params = params.with(i, abis.modes[at].len());
     }
   }
@@ -50,21 +50,21 @@ function physical_signatures(sigs: irverify.NameIndex, abis: rccertify.Abis): ir
 
 // The gate of a build of the mode `quick`.
 pub function in_mode(g: Gate, quick: bool): Gate {
-  if (util.checks_on(quick)) {
+  if util.checks_on(quick) {
     return g;
   }
   return Gate { ...g, verify: false, certify: 0 };
 }
 
 pub function with_memo(g: Gate, m: rcmemo.Memo): Gate {
-  if (g.certify != 2) {
+  if g.certify != 2 {
     return g;
   }
   return Gate { ...g, memo: m };
 }
 
 pub function open_memo(target: string): rcmemo.Memo {
-  if (util.certify_mode() != 2) {
+  if util.certify_mode() != 2 {
     return rcmemo.off();
   }
   return rcmemo.open(target);
@@ -72,24 +72,24 @@ pub function open_memo(target: string): rcmemo.Memo {
 
 pub function close_memo(m: rcmemo.Memo): () {
   let line = rcmemo.close(m);
-  if (line != "" && report_on()) {
+  if line != "" && report_on() {
     eprint("FERN_RC_CERTIFY: memo " + line);
   }
 }
 
 // The census lines of a gate. A unit's gate prints these and no summary.
 pub function report_census(g: Gate): () {
-  if (g.census != 0 as usize) {
+  if g.census != 0 as usize {
     let lines = buf_take(g.census);
     buf_free(g.census);
-    if (lines.len() > 0) {
+    if lines.len() > 0 {
       eprint(lines);
     }
   }
 }
 
 pub function report_on(): bool {
-  match (util.debug_env("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY")) {
+  match util.debug_env("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY") {
     Some(v) => {
       return envflag.value_on(v) && v != "quiet";
     },
@@ -106,7 +106,7 @@ pub function reports(g: Gate): bool {
 
 pub function report(g: Gate): () {
   report_census(g);
-  if (!report_on()) {
+  if !report_on() {
     return;
   }
   eprint("FERN_IR_VERIFY: " + util.i32_to_string(buf_len(g.seen)) + " functions verified");
@@ -118,7 +118,7 @@ pub function report(g: Gate): () {
 pub function verify_problems(fn_name: string, r: irtables.Lowered, g: Gate): irverify.Problem[] {
   let out = irverify.verify_fn(fn_name, r.ops, r.n_params, r.n_locals, g.sigs);
   let sr = irverifystack.verify_stack_fn(fn_name, r.ops, g.stack, irverifyclass.frame_of(r, g.sigs));
-  if (sr.bail.len() > 0 && out.len() == 0) {
+  if sr.bail.len() > 0 && out.len() == 0 {
     out = out.append(irverify.Problem {
       fn_name: fn_name, op: 0, kind: "stack",
       msg: "the stack verifier cannot model this body: " + sr.bail,
@@ -135,14 +135,14 @@ pub function verify_problems(fn_name: string, r: irtables.Lowered, g: Gate): irv
 }
 
 pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i32 {
-  if (!g.verify) {
+  if !g.verify {
     return 0;
   }
-  if (g.seen != 0 as usize) {
+  if g.seen != 0 as usize {
     buf_push_byte(g.seen, 1);
   }
   let ps = verify_problems(fn_name, r, g);
-  if (ps.len() == 0) {
+  if ps.len() == 0 {
     return 0;
   }
   eprint("FERN_IR_VERIFY: " + fn_name + " lowered to malformed IR (#6639):"
@@ -153,31 +153,31 @@ pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i3
 
 pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[], g: Gate): i32 {
   let mode = g.certify;
-  if (mode == 0) {
+  if mode == 0 {
     return 0;
   }
   let f = decided(lifted);
   let k: Option[rcmemo.Key] = None;
-  if (mode == 2 && g.memo.on) {
+  if mode == 2 && g.memo.on {
     let made = rcmemo.key(g.memo, fn_name, f, ops, g.abis);
-    if (rcmemo.hit(g.memo, made)) {
+    if rcmemo.hit(g.memo, made) {
       return 0;
     }
     k = Some(made);
   }
   let r = rccertify.certify(f, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
-  if (mode == 1 || mode == 3) {
+  if mode == 1 || mode == 3 {
     report_one(fn_name, f, r, g);
-    if (mode == 3 && r.findings.len() == 0 && r.failed == "") {
+    if mode == 3 && r.findings.len() == 0 && r.failed == "" {
       mutants(fn_name, f, ops, g, r);
     }
     return 0;
   }
-  if (r.failed != "") {
+  if r.failed != "" {
     dump_if_asked(fn_name, f);
     refuse_uncertified(fn_name, r.failed);
   }
-  if (r.findings.len() == 0) {
+  if r.findings.len() == 0 {
     if let Some(made) = k {
       rcmemo.add(g.memo, made);
     }
@@ -186,7 +186,7 @@ pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[],
   dump_if_asked(fn_name, f);
   let out = "FERN_RC_CERTIFY: " + fn_name + " emits unbalanced reference counting (#11908):";
   let i = 0;
-  while (i < r.findings.len() && i < 20) {
+  while i < r.findings.len() && i < 20 {
     out = out + "\n    " + rccertify.render(fn_name, r.findings[i]);
     i += 1;
   }
@@ -212,29 +212,29 @@ function report_one(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate)
 // added: the path that resumes restores words that the certifier does not
 // model, and the counting of the body is the same.
 pub function certify_body_or_refuse(fn_name: string, formed: ssa.SFunc, r: irtables.Lowered, g: Gate): i32 {
-  if (r.unsuspended.ops.len() > 0) {
+  if r.unsuspended.ops.len() > 0 {
     return certify_ops_or_refuse(fn_name, r.unsuspended.ops, r.n_params, r.unsuspended.n_locals, g);
   }
   return certify_or_refuse(fn_name, formed, r.ops, g);
 }
 
 pub function certify_lowered_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i32 {
-  if (r.unsuspended.ops.len() > 0) {
+  if r.unsuspended.ops.len() > 0 {
     return certify_ops_or_refuse(fn_name, r.unsuspended.ops, r.n_params, r.unsuspended.n_locals, g);
   }
   return certify_ops_or_refuse(fn_name, r.ops, r.n_params, r.n_locals, g);
 }
 
 pub function certify_ops_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): i32 {
-  if (g.certify == 0) {
+  if g.certify == 0 {
     return 0;
   }
-  match (ssa_lift.lift_from_ir_prod(g.kinds, fn_name, n_params, n_locals, ops, false)) {
+  match ssa_lift.lift_from_ir_prod(g.kinds, fn_name, n_params, n_locals, ops, false) {
     Ok(lifted) => {
       return certify_or_refuse(fn_name, ssa.form(lifted.func).f, ops, g);
     },
     Err(message) => {
-      if (g.census != 0 as usize) {
+      if g.census != 0 as usize {
         buf_push(g.census, "FERN_RC_CERTIFY: census " + fn_name + " failed=lift:" + message + "\n");
         return 0;
       }
@@ -251,7 +251,7 @@ pub function certify_ops_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32,
 pub function decided(f: ssa.SFunc): ssa.SFunc {
   let next = decided_once(f);
   for _ in 0..f.blocks.len() {
-    if (!next.changed) {
+    if !next.changed {
       break;
     }
     next = decided_once(next.f);
@@ -267,14 +267,14 @@ function decided_once(f: ssa.SFunc): Decided {
   let changed = false;
   for b in f.blocks {
     let taken = branch_taken(defs, b.term);
-    if (taken >= 0) {
+    if taken >= 0 {
       blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: taken, t: 0, f: 0, value: 0, targets: [] } });
       changed = true;
     } else {
       blocks = blocks.append(b);
     }
   }
-  if (!changed) {
+  if !changed {
     return Decided { f: f, changed: false };
   }
   let folded = ssa.SFunc { ...f, blocks: blocks };
@@ -282,7 +282,7 @@ function decided_once(f: ssa.SFunc): Decided {
   let live = ssadeps.reachable_blocks(folded);
   let kept: ssa.SBlock[] = [];
   for i in 0..folded.blocks.len() {
-    if (live[i]) {
+    if live[i] {
       kept = kept.append(folded.blocks[i]);
     }
   }
@@ -293,28 +293,28 @@ function decided_once(f: ssa.SFunc): Decided {
 // The block a branch takes when its condition compares two constants or one
 // value with itself, or -1.
 function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
-  if (t.kind_tag != ssa.BrIfTerm || t.cond < 0 || t.cond >= defs.len()) {
+  if t.kind_tag != ssa.BrIfTerm || t.cond < 0 || t.cond >= defs.len() {
     return -1;
   }
   let c = defs[t.cond];
-  if (c.kind_tag != ssa.BINARY || c.args.len() != 2) {
+  if c.kind_tag != ssa.BINARY || c.args.len() != 2 {
     return -1;
   }
   let holds = -1;
-  if (c.args[0] == c.args[1]) {
+  if c.args[0] == c.args[1] {
     holds = compared_with_itself(c.ir_kind);
   } else {
     let a = defs[c.args[0]];
     let b = defs[c.args[1]];
-    if (a.kind_tag != ssa.CONST_INT || b.kind_tag != ssa.CONST_INT || a.str != "" || b.str != "") {
+    if a.kind_tag != ssa.CONST_INT || b.kind_tag != ssa.CONST_INT || a.str != "" || b.str != "" {
       return -1;
     }
     holds = compared(c.ir_kind, c.imm, a.imm, b.imm);
   }
-  if (holds < 0) {
+  if holds < 0 {
     return -1;
   }
-  if (holds == 1) {
+  if holds == 1 {
     return t.t;
   }
   return t.f;
@@ -323,10 +323,10 @@ function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
 // 1 when the comparison of IR kind `op` holds of a value and itself, 0 when
 // it fails, -1 when `op` is not a comparison.
 function compared_with_itself(op: i32): i32 {
-  if (op == ir.K_EQ || op == ir.K_LE_S || op == ir.K_LE_U || op == ir.K_GE_S || op == ir.K_GE_U) {
+  if op == ir.K_EQ || op == ir.K_LE_S || op == ir.K_LE_U || op == ir.K_GE_S || op == ir.K_GE_U {
     return 1;
   }
-  if (op == ir.K_NE || op == ir.K_LT_S || op == ir.K_LT_U || op == ir.K_GT_S || op == ir.K_GT_U) {
+  if op == ir.K_NE || op == ir.K_LT_S || op == ir.K_LT_U || op == ir.K_GT_S || op == ir.K_GT_U {
     return 0;
   }
   return -1;
@@ -336,20 +336,20 @@ function compared_with_itself(op: i32): i32 {
 // constants `a` and `b`, 0 when it fails, -1 when it is not a comparison of 32
 // or 64 bits.
 function compared(op: i32, width: i32, a: i32, b: i32): i32 {
-  if (op == ir.K_EQ) {
-    return if (a == b) { 1 } else { 0 };
+  if op == ir.K_EQ {
+    return if a == b { 1 } else { 0 };
   }
-  if (op == ir.K_NE) {
-    return if (a != b) { 1 } else { 0 };
+  if op == ir.K_NE {
+    return if a != b { 1 } else { 0 };
   }
-  if (width != 32 && width != 64 || !ir.is_int_cmp_kind(op)) {
+  if width != 32 && width != 64 || !ir.is_int_cmp_kind(op) {
     return -1;
   }
   let x = a as i64;
   let y = b as i64;
   let unsigned = op >= ir.K_LT_U;
-  if (unsigned) {
-    if (width == 32) {
+  if unsigned {
+    if width == 32 {
       x &= 4294967295i64;
       y &= 4294967295i64;
     } else {
@@ -360,16 +360,16 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
     }
   }
   let holds = false;
-  if (op == ir.K_LT_S || op == ir.K_LT_U) {
+  if op == ir.K_LT_S || op == ir.K_LT_U {
     holds = x < y;
-  } else if (op == ir.K_LE_S || op == ir.K_LE_U) {
+  } else if op == ir.K_LE_S || op == ir.K_LE_U {
     holds = x <= y;
-  } else if (op == ir.K_GT_S || op == ir.K_GT_U) {
+  } else if op == ir.K_GT_S || op == ir.K_GT_U {
     holds = x > y;
   } else {
     holds = x >= y;
   }
-  return if (holds) { 1 } else { 0 };
+  return if holds { 1 } else { 0 };
 }
 
 // FERN_RC_CERTIFY=mutate: three mutants of a function the certifier passes.
@@ -383,18 +383,18 @@ function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccert
   let outcomes: string[] = [];
   for kind in [LoseRelease, LoseRetain, DoubleRelease] {
     let m = mutant(f, g, kind);
-    if (m.blocks.len() > 0) {
+    if m.blocks.len() > 0 {
       let mr = rccertify.certify(m, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
-      if (mr.findings.len() > 0) {
+      if mr.findings.len() > 0 {
         outcomes = outcomes.append("refuted");
-      } else if (mr.failed != "" || mr.unproved > r.unproved) {
+      } else if mr.failed != "" || mr.unproved > r.unproved {
         outcomes = outcomes.append("weakened");
       } else {
         outcomes = outcomes.append("missed");
       }
     }
   }
-  if (outcomes.len() > 0) {
+  if outcomes.len() > 0 {
     buf_push(g.census, "FERN_RC_CERTIFY: mutants " + fn_name + " refuted=" + util.i32_to_string(util.count_str(outcomes, "refuted"))
       + " weakened=" + util.i32_to_string(util.count_str(outcomes, "weakened")) + " missed=" + util.i32_to_string(util.count_str(outcomes, "missed")) + "\n");
   }
@@ -406,7 +406,7 @@ enum Fault { LoseRelease, LoseRetain, DoubleRelease }
 // `f` with one fault, at its middle release or its middle retain. A function
 // with no such call gives no blocks.
 function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
-  let want = if (kind == LoseRetain) { rcsigs.Retain } else { rcsigs.Release };
+  let want = if kind == LoseRetain { rcsigs.Retain } else { rcsigs.Release };
   let lits = literal_values(f);
   let dies = only_to_exit(f);
   let at_block: i32[] = [];
@@ -415,13 +415,13 @@ function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
     let insts = f.blocks[bi].insts;
     let kept = kind != LoseRelease || !dies[bi];
     for ii in 0..insts.len() {
-      if (kept && counting(insts[ii], g, want) && !lits.contains(insts[ii].args[0])) {
+      if kept && counting(insts[ii], g, want) && !lits.contains(insts[ii].args[0]) {
         at_block = at_block.append(bi);
         at_inst = at_inst.append(ii);
       }
     }
   }
-  if (at_block.len() == 0) {
+  if at_block.len() == 0 {
     return ssa.SFunc { ...f, blocks: [] };
   }
   let bi = at_block[at_block.len() / 2];
@@ -430,12 +430,12 @@ function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
   let ins = b.insts[ii];
   let insts: ssa.SInst[] = [];
   for j in 0..b.insts.len() {
-    if (j != ii) {
+    if j != ii {
       insts = insts.append(b.insts[j]);
-    } else if (kind == LoseRetain && ins.result >= 0) {
+    } else if kind == LoseRetain && ins.result >= 0 {
       // A retain's result names its operand, so the copy keeps each later read.
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
-    } else if (kind == DoubleRelease) {
+    } else if kind == DoubleRelease {
       insts = insts.append(ins);
       insts = insts.append(ssa.SInst { ...ins, result: -1 });
     }
@@ -453,11 +453,11 @@ function only_to_exit(f: ssa.SFunc): bool[] {
     dies = dies.append(calls_exit(b));
   }
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     for bi in 0..f.blocks.len() {
       let t = f.blocks[bi].term;
-      if (!dies[bi] && ssa.edge_count(t) > 0 && all_die(t, pos, dies)) {
+      if !dies[bi] && ssa.edge_count(t) > 0 && all_die(t, pos, dies) {
         dies = dies.with(bi, true);
         changed = true;
       }
@@ -469,7 +469,7 @@ function only_to_exit(f: ssa.SFunc): bool[] {
 function all_die(t: ssa.STerm, pos: i32[], dies: bool[]): bool {
   for e in 0..ssa.edge_count(t) {
     let at = ssa.block_index(pos, ssa.successor_id(t, e));
-    if (at < 0 || !dies[at]) {
+    if at < 0 || !dies[at] {
       return false;
     }
   }
@@ -478,7 +478,7 @@ function all_die(t: ssa.STerm, pos: i32[], dies: bool[]): bool {
 
 function calls_exit(b: ssa.SBlock): bool {
   for ins in b.insts {
-    if (ins.kind_tag == ssa.RT_CALL && ins.str == "exit") {
+    if ins.kind_tag == ssa.RT_CALL && ins.str == "exit" {
       return true;
     }
   }
@@ -491,17 +491,17 @@ function literal_values(f: ssa.SFunc): i32[] {
   let lits: i32[] = [];
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.STR_LIT || ins.kind_tag == ssa.AGG_LIT) {
+      if ins.kind_tag == ssa.STR_LIT || ins.kind_tag == ssa.AGG_LIT {
         lits = lits.append(ins.result);
       }
     }
   }
   let grew = lits.len() > 0;
-  while (grew) {
+  while grew {
     grew = false;
     for b in f.blocks {
       for ins in b.insts {
-        if (ins.kind_tag == ssa.PHI && !lits.contains(ins.result) && phi_of_literals(ins, lits)) {
+        if ins.kind_tag == ssa.PHI && !lits.contains(ins.result) && phi_of_literals(ins, lits) {
           lits = lits.append(ins.result);
           grew = true;
         }
@@ -513,7 +513,7 @@ function literal_values(f: ssa.SFunc): i32[] {
 
 function phi_of_literals(ins: ssa.SInst, lits: i32[]): bool {
   for a in ins.args {
-    if (a != ins.result && !lits.contains(a)) {
+    if a != ins.result && !lits.contains(a) {
       return false;
     }
   }
@@ -521,7 +521,7 @@ function phi_of_literals(ins: ssa.SInst, lits: i32[]): bool {
 }
 
 function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): bool {
-  if (ins.kind_tag != ssa.CALL || ins.args.len() == 0) {
+  if ins.kind_tag != ssa.CALL || ins.args.len() == 0 {
     return false;
   }
   let s = g.rc.lookup(ins.str);
@@ -529,13 +529,13 @@ function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): bool {
 }
 
 function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): () {
-  if (g.census == 0 as usize) {
+  if g.census == 0 as usize {
     return;
   }
   let line: string = "FERN_RC_CERTIFY: census " + fn_name + " tracked=" + util.i32_to_string(r.tracked)
     + " unproved=" + util.i32_to_string(r.unproved) + " findings=" + util.i32_to_string(r.findings.len())
     + " rounds=" + util.i32_to_string(r.rounds);
-  if (r.failed != "") {
+  if r.failed != "" {
     line = line + " failed=" + r.failed;
   }
   for v in r.unproved_at {
@@ -545,17 +545,17 @@ function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate
     line = line + " opaque=" + name;
   }
   let own = rccertify.own_abi(g.abis, fn_name, f.nparams);
-  if (!own.known) {
+  if !own.known {
     line += " abi=unknown";
   } else {
     line += " abi=";
     for m in own.modes {
       line += util.i32_to_string(passing.digit(m));
     }
-    if (own.drops_children) {
+    if own.drops_children {
       line += ">children";
     }
-    if (own.result_unit) {
+    if own.result_unit {
       line += ">unit";
     }
   }
@@ -563,9 +563,9 @@ function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate
 }
 
 function dump_if_asked(fn_name: string, f: ssa.SFunc): () {
-  match (util.debug_env("FERN_DEBUG_RC_CERTIFY_DUMP", "FERN_RC_CERTIFY_DUMP")) {
+  match util.debug_env("FERN_DEBUG_RC_CERTIFY_DUMP", "FERN_RC_CERTIFY_DUMP") {
     Some(want) => {
-      if (want == fn_name || want.ends_with("*") && fn_name.starts_with(slice_unchecked(want, 0, want.len() - 1))) {
+      if want == fn_name || want.ends_with("*") && fn_name.starts_with(slice_unchecked(want, 0, want.len() - 1)) {
         eprint("FERN_RC_CERTIFY: lifted " + fn_name + "\n" + ssa.print_func(f));
       }
     },

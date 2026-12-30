@@ -32,11 +32,11 @@ function names_line(st: Out, gids: i64[]): Out {
   let text = "";
   let s = st;
   let i = 0;
-  while (i < gids.len()) {
-    if (i > 0) {
+  while i < gids.len() {
+    if i > 0 {
       text += " ";
     }
-    match (names[i]) {
+    match names[i] {
       Some(n) => {
         text += n;
       },
@@ -54,12 +54,12 @@ function names_line(st: Out, gids: i64[]): Out {
 pub function main(): i32 {
   let operands = gnu.parse_standard_options_only(args(), "groups", help_text(), 1);
   let st = Out { w: gnu.out_new(), ok: true };
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     st = names_line(st, pwdb.process_groups());
   } else {
     let i = 0;
-    while (i < operands.len()) {
-      match (pwdb.user_by_name(operands[i])) {
+    while i < operands.len() {
+      match pwdb.user_by_name(operands[i]) {
         Some(u) => {
           st = put_text(st, operands[i] + " : ");
           st = names_line(st, pwdb.group_list(u.name, u.gid));
@@ -72,7 +72,7 @@ pub function main(): i32 {
     }
   }
   gnu.finish(st.w);
-  if (st.ok) {
+  if st.ok {
     return 0;
   }
   return 1;

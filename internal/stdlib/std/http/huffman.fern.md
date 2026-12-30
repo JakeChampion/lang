@@ -74,7 +74,7 @@ pub enum HuffmanError { InvalidCode, ExceedsRoom }
 ```fern
 <<4 pub function (e: HuffmanError) message(): string>>=
 pub function (e: HuffmanError) message(): string {
-  match (e) {
+  match e {
     InvalidCode => {
       return "invalid HTTP Huffman code";
     },
@@ -119,12 +119,12 @@ pub function encode(out: u8[], bytes: [u8]): u8[] {
     let len = (e & 255) as i32;
     acc = acc << len | e >> 8;
     n += len;
-    while (n >= 8) {
+    while n >= 8 {
       n -= 8;
       o = o.append((acc >> n & 255) as u8);
     }
   }
-  if (n > 0) {
+  if n > 0 {
     acc = acc << 8 - n | ((1 << 8 - n) - 1) as i64;
     o = o.append((acc & 255) as u8);
   }
@@ -136,7 +136,7 @@ pub function encode(out: u8[], bytes: [u8]): u8[] {
 pub function encoded_len_digits(n: i64): i32 {
   let bits = 0;
   let p = __decimal_top(n);
-  while (p > 0) {
+  while p > 0 {
     bits = bits + HUFF_LEN[48 + (n / p % 10) as i32] as i32;
     p /= 10;
   }
@@ -148,18 +148,18 @@ pub function encode_digits(out: u8[], n: i64): u8[] {
   let acc: i64 = 0;
   let k = 0;
   let p = __decimal_top(n);
-  while (p > 0) {
+  while p > 0 {
     let e = HUFF[48 + (n / p % 10) as i32];
     let len = (e & 255) as i32;
     acc = acc << len | e >> 8;
     k += len;
-    while (k >= 8) {
+    while k >= 8 {
       k -= 8;
       o = o.append((acc >> k & 255) as u8);
     }
     p /= 10;
   }
-  if (k > 0) {
+  if k > 0 {
     acc = acc << 8 - k | ((1 << 8 - k) - 1) as i64;
     o = o.append((acc & 255) as u8);
   }
@@ -169,7 +169,7 @@ pub function encode_digits(out: u8[], n: i64): u8[] {
 // __decimal_top is the power of ten of n's leading digit.
 function __decimal_top(n: i64): i64 {
   let p: i64 = 1;
-  while (n / p >= 10) {
+  while n / p >= 10 {
     p *= 10;
   }
   return p;
@@ -183,28 +183,28 @@ pub function decode(coded: [u8], room: i32): Result[u8[], HuffmanError] {
     let entry = DEC_ACCEPT;
     for b in coded {
       entry = HUFF_DEC[state * 16 + (b as i32 >> 4)];
-      if ((entry & DEC_FAIL) != 0) {
+      if (entry & DEC_FAIL) != 0 {
         return Err(InvalidCode);
       }
-      if ((entry & DEC_EMIT) != 0) {
-        if (out.len() >= room) {
+      if (entry & DEC_EMIT) != 0 {
+        if out.len() >= room {
           return Err(ExceedsRoom);
         }
         out = out.append((entry & 255) as u8);
       }
       entry = HUFF_DEC[(entry >> 11) * 16 + (b as i32 & 15)];
-      if ((entry & DEC_FAIL) != 0) {
+      if (entry & DEC_FAIL) != 0 {
         return Err(InvalidCode);
       }
-      if ((entry & DEC_EMIT) != 0) {
-        if (out.len() >= room) {
+      if (entry & DEC_EMIT) != 0 {
+        if out.len() >= room {
           return Err(ExceedsRoom);
         }
         out = out.append((entry & 255) as u8);
       }
       state = entry >> 11;
     }
-    if ((entry & DEC_ACCEPT) == 0) {
+    if (entry & DEC_ACCEPT) == 0 {
       return Err(InvalidCode);
     }
     return Ok(out);

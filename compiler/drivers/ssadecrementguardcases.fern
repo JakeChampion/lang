@@ -3,15 +3,15 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("decrement guard controls failed: " + group);
     exit(180);
   }
 }
 
 function change(s: string, string_entry: bool, from: string, to: string): string {
-  let name = if (string_entry) { "__fn___fern_str_free" } else { "__fn___fern_arr_dec" };
-  let after = if (string_entry) { "__fn___fern_str_view_free" } else { "__fn___fern_str_free" };
+  let name = if string_entry { "__fn___fern_str_free" } else { "__fn___fern_arr_dec" };
+  let after = if string_entry { "__fn___fern_str_view_free" } else { "__fn___fern_str_free" };
   let outer = s.split(name + ":\n");
   require(outer.len() == 2, "unique entry");
   let body = outer[1].split(after + ":\n");
@@ -22,7 +22,7 @@ function change(s: string, string_entry: bool, from: string, to: string): string
 }
 
 function mutation(s: string, string_entry: bool, from: string, to: string, expected: bool): () {
-  require(machine.check(change(s, string_entry, from, to), string_entry) == expected, if (string_entry) { "string: " + from + " -> " + to } else { "array: " + from + " -> " + to });
+  require(machine.check(change(s, string_entry, from, to), string_entry) == expected, if string_entry { "string: " + from + " -> " + to } else { "array: " + from + " -> " + to });
 }
 
 function identities(s: string, string_entry: bool): () {
@@ -42,7 +42,7 @@ function identities(s: string, string_entry: bool): () {
 }
 
 function guards(s: string, string_entry: bool): () {
-  let prefix = if (string_entry) { ".Lstrfree" } else { ".Larrdec" };
+  let prefix = if string_entry { ".Lstrfree" } else { ".Larrdec" };
   let edge = "jb " + prefix + "_ret";
   mutation(s, string_entry, edge, "", false);
   mutation(s, string_entry, edge, "jae " + prefix + "_ret", false);
@@ -67,7 +67,7 @@ pub function run(output: string): () {
     identities(output, string_entry);
     guards(output, string_entry);
     require(!machine.check(".set alias, __fn___fern_arr_dec\n" + output, string_entry), "closed namespace");
-    let name = if (string_entry) { "__fn___fern_str_free" } else { "__fn___fern_arr_dec" };
+    let name = if string_entry { "__fn___fern_str_free" } else { "__fn___fern_arr_dec" };
     let minimal = ".text\n" + name + ":\nmovq 8(%rsp), %rax\n" + name + ".r:\n" + name + ".u:\nret\n";
     require(machine.check(minimal, string_entry), "guard-only return needs no heap/dependency certificate");
   }

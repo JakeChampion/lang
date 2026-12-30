@@ -62,11 +62,11 @@ pub struct Cksum {
 function __cksum_tables(): u32[] {
   let t: u32[] = [];
   let i: u32 = 0;
-  while (i < 256) {
+  while i < 256 {
     let c = i << 24;
     let k = 0;
-    while (k < 8) {
-      if ((c & 0x80000000) != 0) {
+    while k < 8 {
+      if (c & 0x80000000) != 0 {
         c = c << 1 ^ 0x04c11db7;
       } else {
         c = c << 1;
@@ -78,7 +78,7 @@ function __cksum_tables(): u32[] {
   }
   let j = 0;
   let p: u32 = 0;
-  while (j < 1792) {
+  while j < 1792 {
     p = t[j];
     t = t.append(p << 8 ^ t[(p >> 24 & 255) as i32]);
     j += 1;
@@ -110,7 +110,7 @@ pub function (c: Cksum) finish(): u32 {
   let t = c.table;
   let crc = c.crc;
   let n = c.len;
-  while (n != 0 as u64) {
+  while n != 0 as u64 {
     crc = crc << 8 ^ t[((crc >> 24 ^ (n & 255 as u64) as u32) & 255) as i32];
     n >>= 8 as u64;
   }

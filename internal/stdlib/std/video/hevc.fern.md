@@ -56,8 +56,8 @@ pub(package) struct SequenceContext { sequence: Sequence, minimum: i32, ctb: i32
 struct Hrd { at: i64, nal: bool, vcl: bool, sub_picture: bool }
 
 function skip(input: [u8], at: i64, count: i32): Result[i64, frame.VideoError] {
-  while (count > 0) {
-    let take = if (count > 32) { 32 } else { count };
+  while count > 0 {
+    let take = if count > 32 { 32 } else { count };
     let (next, _) = bits.read(input, at, take)?;
     at = next;
     count -= take;
@@ -67,19 +67,19 @@ function skip(input: [u8], at: i64, count: i32): Result[i64, frame.VideoError] {
 
 function parameter_bytes(input: [u8], limits: frame.Limits): Result[u8[], frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (input.len() > MAX_SPS_BYTES) {
+  if input.len() > MAX_SPS_BYTES {
     return Err(frame.Limit);
   }
-  if (input.len() < 2) {
+  if input.len() < 2 {
     return Err(frame.Truncated);
   }
-  if ((input[0] & 128u8) != 0u8 || (input[1] & 7u8) == 0u8) {
+  if (input[0] & 128u8) != 0u8 || (input[1] & 7u8) == 0u8 {
     return Err(frame.Header);
   }
-  if ((input[0] >> 1u8 & 63u8) != 33u8 || (input[0] & 1u8) != 0u8 || input[1] >> 3u8 != 0u8) {
+  if (input[0] >> 1u8 & 63u8) != 33u8 || (input[0] & 1u8) != 0u8 || input[1] >> 3u8 != 0u8 {
     return Err(frame.Unsupported);
   }
-  if ((input[1] & 7u8) != 1u8) {
+  if (input[1] & 7u8) != 1u8 {
     return Err(frame.Header);
   }
   return bits.rbsp_bytes(input[2:]);
@@ -92,10 +92,10 @@ function sublayer_profiles(input: [u8], at: i64, sub: i32): Result[i64, frame.Vi
     at = next;
     flags |= value << (2 * i) as u32;
   }
-  if (sub > 0) {
+  if sub > 0 {
     let (next, reserved) = bits.read(input, at, 2 * (8 - sub))?;
     at = next;
-    if (reserved != 0u32) {
+    if reserved != 0u32 {
       return Err(frame.Header);
     }
   }
@@ -104,14 +104,14 @@ function sublayer_profiles(input: [u8], at: i64, sub: i32): Result[i64, frame.Vi
 
 function sublayer_entries(input: [u8], at: i64, flags: u32, sub: i32): Result[i64, frame.VideoError] {
   for i in 0..sub {
-    if ((flags & 2u32 << (2 * i) as u32) != 0u32) {
+    if (flags & 2u32 << (2 * i) as u32) != 0u32 {
       let (next, space) = bits.read(input, at, 2)?;
-      if (space != 0u32) {
+      if space != 0u32 {
         return Err(frame.Unsupported);
       }
       at = skip(input, next, 86)?;
     }
-    if ((flags & 1u32 << (2 * i) as u32) != 0u32) {
+    if (flags & 1u32 << (2 * i) as u32) != 0u32 {
       at = skip(input, at, 8)?;
     }
   }
@@ -120,7 +120,7 @@ function sublayer_entries(input: [u8], at: i64, flags: u32, sub: i32): Result[i6
 
 function temporal_layers(head: u32): Result[i32, frame.VideoError] {
   let sub = (head >> 1u32 & 7u32) as i32;
-  if (sub > 6 || sub == 0 && (head & 1u32) == 0u32) {
+  if sub > 6 || sub == 0 && (head & 1u32) == 0u32 {
     return Err(frame.Header);
   }
   return Ok(sub);
@@ -130,7 +130,7 @@ function prefix(input: [u8]): Result[Prefix, frame.VideoError] {
   let (at, head) = bits.read(input, 0i64, 8)?;
   let sub = temporal_layers(head)?;
   let (p1, profile) = bits.read(input, at, 8)?;
-  if (profile >> 6u32 != 0u32) {
+  if profile >> 6u32 != 0u32 {
     return Err(frame.Unsupported);
   }
   let (p2, compatibility) = bits.read(input, p1, 32)?;
@@ -141,15 +141,15 @@ function prefix(input: [u8]): Result[Prefix, frame.VideoError] {
 }
 
 function chroma_units(chroma: i32, separate: bool): (i32, i32) {
-  if (separate || chroma == 0) {
+  if separate || chroma == 0 {
     return (1, 1);
   }
-  return (if (chroma == 3) { 1 } else { 2 }, if (chroma == 1) { 2 } else { 1 });
+  return (if chroma == 3 { 1 } else { 2 }, if chroma == 1 { 2 } else { 1 });
 }
 
 function crop(input: [u8], at: i64, chroma: i32, separate: bool, format: frame.Format): Result[(i64, Crop), frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, Crop { left: 0, top: 0, right: 0, bottom: 0 }));
   }
   let (a, left) = bits.ue(input, at)?;
@@ -157,7 +157,7 @@ function crop(input: [u8], at: i64, chroma: i32, separate: bool, format: frame.F
   let (c, top) = bits.ue(input, b)?;
   let (d, bottom) = bits.ue(input, c)?;
   let (x, y) = chroma_units(chroma, separate);
-  if ((left as u64 + right as u64) * (x as u64) >= format.width as u64 || (top as u64 + bottom as u64) * (y as u64) >= format.height as u64) {
+  if (left as u64 + right as u64) * (x as u64) >= format.width as u64 || (top as u64 + bottom as u64) * (y as u64) >= format.height as u64 {
     return Err(frame.Header);
   }
   return Ok((d, Crop { left: (left * (x as u32)) as i32, right: (right * (x as u32)) as i32, top: (top * (y as u32)) as i32, bottom: (bottom * (y as u32)) as i32 }));
@@ -166,7 +166,7 @@ function crop(input: [u8], at: i64, chroma: i32, separate: bool, format: frame.F
 function dimensions(input: [u8], at: i64, limits: frame.Limits): Result[(i64, frame.Format), frame.VideoError] {
   let (a, width) = bits.ue(input, at)?;
   let (b, height) = bits.ue(input, a)?;
-  if (width > 2147483647u32 || height > 2147483647u32) {
+  if width > 2147483647u32 || height > 2147483647u32 {
     return Err(frame.Limit);
   }
   let format = frame.Format { width: width as i32, height: height as i32 };
@@ -179,7 +179,7 @@ function picture(input: [u8], at: i64, limits: frame.Limits): Result[Picture, fr
   let (b, chroma) = bits.bounded_ue(input, a, 3u32)?;
   at = b;
   let separate = 0u32;
-  if (chroma == 3u32) {
+  if chroma == 3u32 {
     let (next, value) = bits.read(input, at, 1)?;
     at = next;
     separate = value;
@@ -194,7 +194,7 @@ function picture(input: [u8], at: i64, limits: frame.Limits): Result[Picture, fr
 
 function ordering(input: [u8], at: i64, sub: i32): Result[Ordering, frame.VideoError] {
   let (at, all) = bits.read(input, at, 1)?;
-  let start = if (all != 0u32) { 0 } else { sub };
+  let start = if all != 0u32 { 0 } else { sub };
   let buffering = 0u32;
   let reorder = 0u32;
   for _ in start..sub + 1 {
@@ -202,7 +202,7 @@ function ordering(input: [u8], at: i64, sub: i32): Result[Ordering, frame.VideoE
     let (b, order) = bits.bounded_ue(input, a, buffer)?;
     let (c, _) = bits.ue(input, b)?;
     at = c;
-    if (buffer < buffering || order < reorder) {
+    if buffer < buffering || order < reorder {
       return Err(frame.Header);
     }
     buffering = buffer;
@@ -212,7 +212,7 @@ function ordering(input: [u8], at: i64, sub: i32): Result[Ordering, frame.VideoE
 }
 
 function block_dimensions(format: frame.Format, minimum: i32, ctb: i32): Result[(), frame.VideoError] {
-  if (ctb < 4 || format.width % (1 << minimum) != 0 || format.height % (1 << minimum) != 0) {
+  if ctb < 4 || format.width % (1 << minimum) != 0 || format.height % (1 << minimum) != 0 {
     return Err(frame.Header);
   }
   return Ok(());
@@ -226,7 +226,7 @@ function blocks(input: [u8], at: i64, format: frame.Format): Result[Blocks, fram
   block_dimensions(format, minimum, ctb)?;
   let (c, min_tb) = bits.bounded_ue(input, b, min_cb)?;
   let transform = min_tb as i32 + 2;
-  let max_tb = if (ctb < 5) { ctb } else { 5 };
+  let max_tb = if ctb < 5 { ctb } else { 5 };
   let (d, diff_tb) = bits.bounded_ue(input, c, (max_tb - transform) as u32)?;
   let (e, _) = bits.bounded_ue(input, d, (ctb - transform) as u32)?;
   let (f, _) = bits.bounded_ue(input, e, (ctb - transform) as u32)?;
@@ -234,17 +234,17 @@ function blocks(input: [u8], at: i64, format: frame.Format): Result[Blocks, fram
 }
 
 function coefficients(input: [u8], at: i64, size: i32): Result[i64, frame.VideoError] {
-  if (size > 1) {
+  if size > 1 {
     let (next, dc) = bits.se(input, at)?;
-    if (dc < -7 || dc > 247) {
+    if dc < -7 || dc > 247 {
       return Err(frame.Header);
     }
     at = next;
   }
-  let count = if (size == 0) { 16 } else { 64 };
+  let count = if size == 0 { 16 } else { 64 };
   for _ in 0..count {
     let (next, delta) = bits.se(input, at)?;
-    if (delta < -128 || delta > 127) {
+    if delta < -128 || delta > 127 {
       return Err(frame.Header);
     }
     at = next;
@@ -255,17 +255,17 @@ function coefficients(input: [u8], at: i64, size: i32): Result[i64, frame.VideoE
 pub(package) function scaling_lists(input: [u8], at: i64): Result[i64, frame.VideoError] {
   for size in 0..4 {
     let matrix = 0;
-    while (matrix < 6) {
+    while matrix < 6 {
       let (next, mode) = bits.read(input, at, 1)?;
       at = next;
-      if (mode == 0u32) {
-        let maximum = if (size == 3) { matrix / 3 } else { matrix };
+      if mode == 0u32 {
+        let maximum = if size == 3 { matrix / 3 } else { matrix };
         let (end, _) = bits.bounded_ue(input, at, maximum as u32)?;
         at = end;
       } else {
         at = coefficients(input, at, size)?;
       }
-      matrix += if (size == 3) { 3 } else { 1 };
+      matrix += if size == 3 { 3 } else { 1 };
     }
   }
   return Ok(at);
@@ -273,10 +273,10 @@ pub(package) function scaling_lists(input: [u8], at: i64): Result[i64, frame.Vid
 
 function scaling(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (at, enabled) = bits.read(input, at, 1)?;
-  if (enabled != 0u32) {
+  if enabled != 0u32 {
     let (next, present) = bits.read(input, at, 1)?;
     at = next;
-    if (present != 0u32) {
+    if present != 0u32 {
       return scaling_lists(input, at);
     }
   }
@@ -285,21 +285,21 @@ function scaling(input: [u8], at: i64): Result[i64, frame.VideoError] {
 
 function pcm(input: [u8], at: i64, picture: Picture, blocks: Blocks): Result[i64, frame.VideoError] {
   let (at, flags) = bits.read(input, at, 3)?;
-  if ((flags & 1u32) == 0u32) {
+  if (flags & 1u32) == 0u32 {
     return Ok(at);
   }
   let (a, depths) = bits.read(input, at, 8)?;
-  if ((depths >> 4u32) as i32 >= picture.luma || (depths & 15u32) as i32 >= picture.chroma_depth) {
+  if (depths >> 4u32) as i32 >= picture.luma || (depths & 15u32) as i32 >= picture.chroma_depth {
     return Err(frame.Header);
   }
   return pcm_sizes(input, a, blocks);
 }
 
 function pcm_sizes(input: [u8], at: i64, blocks: Blocks): Result[i64, frame.VideoError] {
-  let lower = if (blocks.minimum < 5) { blocks.minimum } else { 5 };
-  let upper = if (blocks.ctb < 5) { blocks.ctb } else { 5 };
+  let lower = if blocks.minimum < 5 { blocks.minimum } else { 5 };
+  let upper = if blocks.ctb < 5 { blocks.ctb } else { 5 };
   let (b, minimum) = bits.bounded_ue(input, at, (upper - 3) as u32)?;
-  if (minimum as i32 + 3 < lower) {
+  if minimum as i32 + 3 < lower {
     return Err(frame.Header);
   }
   let (c, _) = bits.bounded_ue(input, b, (upper - 3 - minimum as i32) as u32)?;
@@ -307,13 +307,13 @@ function pcm_sizes(input: [u8], at: i64, blocks: Blocks): Result[i64, frame.Vide
 }
 
 function poc_order(a: i32, b: i32): i32 {
-  if (a < 0 && b > 0) {
+  if a < 0 && b > 0 {
     return -1;
   }
-  if (a > 0 && b < 0) {
+  if a > 0 && b < 0 {
     return 1;
   }
-  return if (a < 0) { b - a } else { a - b };
+  return if a < 0 { b - a } else { a - b };
 }
 
 function predicted_values(input: [u8], at: i64, previous: [i32], delta: i32): Result[(i64, i32[]), frame.VideoError] {
@@ -322,14 +322,14 @@ function predicted_values(input: [u8], at: i64, previous: [i32], delta: i32): Re
     let (next, used) = bits.read(input, at, 1)?;
     at = next;
     let selected = used;
-    if (used == 0u32) {
+    if used == 0u32 {
       let (end, delta) = bits.read(input, at, 1)?;
       at = end;
       selected = delta;
     }
-    if (selected != 0u32) {
-      let poc = delta + (if (i == previous.len()) { 0 } else { previous[i] });
-      if (poc != 0) {
+    if selected != 0u32 {
+      let poc = delta + (if i == previous.len() { 0 } else { previous[i] });
+      if poc != 0 {
         values = values.append(poc);
       }
     }
@@ -340,9 +340,9 @@ function predicted_values(input: [u8], at: i64, previous: [i32], delta: i32): Re
 function predicted_set(input: [u8], at: i64, previous: [i32], maximum: i32): Result[(i64, i32[]), frame.VideoError] {
   let (a, sign) = bits.read(input, at, 1)?;
   let (b, magnitude) = bits.bounded_ue(input, a, 32767u32)?;
-  let delta = (magnitude as i32 + 1) * (if (sign != 0u32) { -1 } else { 1 });
+  let delta = (magnitude as i32 + 1) * (if sign != 0u32 { -1 } else { 1 });
   let (end, values) = predicted_values(input, b, previous, delta)?;
-  if (values.len() > maximum) {
+  if values.len() > maximum {
     return Err(frame.Header);
   }
   return Ok((end, values));
@@ -371,12 +371,12 @@ function reference_sets(input: [u8], at: i64, maximum: i32): Result[i64, frame.V
   let previous: i32[] = [];
   for i in 0..count as i32 {
     let predicted = 0u32;
-    if (i > 0) {
+    if i > 0 {
       let (next, value) = bits.read(input, at, 1)?;
       at = next;
       predicted = value;
     }
-    let (next, total) = if (predicted != 0u32) { predicted_set(input, at, previous, maximum)? } else { explicit_set(input, at, maximum)? };
+    let (next, total) = if predicted != 0u32 { predicted_set(input, at, previous, maximum)? } else { explicit_set(input, at, maximum)? };
     at = next;
     previous = total;
   }
@@ -385,7 +385,7 @@ function reference_sets(input: [u8], at: i64, maximum: i32): Result[i64, frame.V
 
 function long_term(input: [u8], at: i64, poc: i32): Result[i64, frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present != 0u32) {
+  if present != 0u32 {
     let (next, count) = bits.bounded_ue(input, at, 32u32)?;
     at = next;
     for _ in 0..count as i32 {
@@ -401,16 +401,16 @@ function empty_vui(): Vui {
 
 function aspect(input: [u8], at: i64): Result[(i64, AspectRatio), frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, AspectRatio { numerator: 0u32, denominator: 0u32 }));
   }
   let (a, id) = bits.read(input, at, 8)?;
-  if (id == 255u32) {
+  if id == 255u32 {
     let (b, width) = bits.read(input, a, 16)?;
     let (c, height) = bits.read(input, b, 16)?;
     return Ok((c, AspectRatio { numerator: width, denominator: height }));
   }
-  if (id > 16u32) {
+  if id > 16u32 {
     return Err(frame.Header);
   }
   let widths: u32[] = [0, 1, 12, 10, 16, 40, 24, 20, 32, 80, 18, 15, 64, 160, 4, 3, 2];
@@ -420,15 +420,15 @@ function aspect(input: [u8], at: i64): Result[(i64, AspectRatio), frame.VideoErr
 
 function signal(input: [u8], at: i64, value: Vui): Result[(i64, Vui), frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, value));
   }
   let (a, flags) = bits.read(input, at, 5)?;
-  if (flags >> 2u32 > 5u32) {
+  if flags >> 2u32 > 5u32 {
     return Err(frame.Header);
   }
   value = Vui { ...value, video_signal_present: true, video_format: (flags >> 2u32) as i32, full_range: (flags & 2u32) != 0u32 };
-  if ((flags & 1u32) == 0u32) {
+  if (flags & 1u32) == 0u32 {
     return Ok((a, value));
   }
   let (b, colour) = bits.read(input, a, 24)?;
@@ -437,7 +437,7 @@ function signal(input: [u8], at: i64, value: Vui): Result[(i64, Vui), frame.Vide
 
 function display_window(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present != 0u32) {
+  if present != 0u32 {
     let (a, _) = bits.bounded_ue(input, at, 16384u32)?;
     let (b, _) = bits.bounded_ue(input, a, 16384u32)?;
     let (c, _) = bits.bounded_ue(input, b, 16384u32)?;
@@ -450,14 +450,14 @@ function display_window(input: [u8], at: i64): Result[i64, frame.VideoError] {
 function hrd_common(input: [u8], at: i64): Result[Hrd, frame.VideoError] {
   let (at, flags) = bits.read(input, at, 2)?;
   let sub = 0u32;
-  if (flags != 0u32) {
+  if flags != 0u32 {
     let (next, value) = bits.read(input, at, 1)?;
     at = next;
     sub = value;
-    if (sub != 0u32) {
+    if sub != 0u32 {
       at = skip(input, at, 19)?;
     }
-    at = skip(input, at, if (sub != 0u32) { 12 } else { 8 })?;
+    at = skip(input, at, if sub != 0u32 { 12 } else { 8 })?;
     at = skip(input, at, 15)?;
   }
   return Ok(Hrd { at: at, nal: (flags & 2u32) != 0u32, vcl: (flags & 1u32) != 0u32, sub_picture: sub != 0u32 });
@@ -468,7 +468,7 @@ function cpb_entries(input: [u8], at: i64, count: i32, sub_picture: bool): Resul
     let (a, _) = bits.ue(input, at)?;
     let (b, _) = bits.ue(input, a)?;
     at = b;
-    if (sub_picture) {
+    if sub_picture {
       let (c, _) = bits.ue(input, at)?;
       let (d, _) = bits.ue(input, c)?;
       at = d;
@@ -481,13 +481,13 @@ function cpb_entries(input: [u8], at: i64, count: i32, sub_picture: bool): Resul
 function cpb_count(input: [u8], at: i64): Result[(i64, i32), frame.VideoError] {
   let (at, fixed_general) = bits.read(input, at, 1)?;
   let fixed = fixed_general;
-  if (fixed == 0u32) {
+  if fixed == 0u32 {
     let (next, value) = bits.read(input, at, 1)?;
     at = next;
     fixed = value;
   }
   let low_delay = 0u32;
-  if (fixed != 0u32) {
+  if fixed != 0u32 {
     let (next, _) = bits.bounded_ue(input, at, 2047u32)?;
     at = next;
   } else {
@@ -495,7 +495,7 @@ function cpb_count(input: [u8], at: i64): Result[(i64, i32), frame.VideoError] {
     at = next;
     low_delay = value;
   }
-  if (low_delay != 0u32) {
+  if low_delay != 0u32 {
     return Ok((at, 1));
   }
   let (next, count) = bits.bounded_ue(input, at, 31u32)?;
@@ -508,10 +508,10 @@ function hrd(input: [u8], at: i64, sub: i32): Result[i64, frame.VideoError] {
   for _ in 0..sub + 1 {
     let (next, count) = cpb_count(input, at)?;
     at = next;
-    if (common.nal) {
+    if common.nal {
       at = cpb_entries(input, at, count, common.sub_picture)?;
     }
-    if (common.vcl) {
+    if common.vcl {
       at = cpb_entries(input, at, count, common.sub_picture)?;
     }
   }
@@ -520,12 +520,12 @@ function hrd(input: [u8], at: i64, sub: i32): Result[i64, frame.VideoError] {
 
 function timing(input: [u8], at: i64, value: Vui, sub: i32): Result[(i64, Vui), frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, value));
   }
   let (a, tick) = bits.read(input, at, 32)?;
   let (b, scale) = bits.read(input, a, 32)?;
-  if (tick == 0u32 || scale == 0u32) {
+  if tick == 0u32 || scale == 0u32 {
     return Err(frame.Header);
   }
   at = timing_tail(input, b, sub)?;
@@ -534,13 +534,13 @@ function timing(input: [u8], at: i64, value: Vui, sub: i32): Result[(i64, Vui), 
 
 function timing_tail(input: [u8], at: i64, sub: i32): Result[i64, frame.VideoError] {
   let (at, proportional) = bits.read(input, at, 1)?;
-  if (proportional != 0u32) {
+  if proportional != 0u32 {
     let (next, _) = bits.ue(input, at)?;
     at = next;
   }
   let (d, present_hrd) = bits.read(input, at, 1)?;
   at = d;
-  if (present_hrd != 0u32) {
+  if present_hrd != 0u32 {
     at = hrd(input, at, sub)?;
   }
   return Ok(at);
@@ -548,7 +548,7 @@ function timing_tail(input: [u8], at: i64, sub: i32): Result[i64, frame.VideoErr
 
 function restriction(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok(at);
   }
   at = skip(input, at, 3)?;
@@ -562,7 +562,7 @@ function restriction(input: [u8], at: i64): Result[i64, frame.VideoError] {
 
 function vui(input: [u8], at: i64, sub: i32): Result[(i64, Vui), frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, empty_vui()));
   }
   let (a, value) = vui_signal(input, at)?;
@@ -583,14 +583,14 @@ function vui_signal(input: [u8], at: i64): Result[(i64, Vui), frame.VideoError] 
 
 function extensions(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (at, present) = bits.read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok(at);
   }
   let (next, flags) = bits.read(input, at, 8)?;
-  if ((flags & 127u32) != 0u32) {
+  if (flags & 127u32) != 0u32 {
     return Err(frame.Unsupported);
   }
-  return if ((flags & 128u32) != 0u32) { skip(input, next, 9) } else { Ok(next) };
+  return if (flags & 128u32) != 0u32 { skip(input, next, 9) } else { Ok(next) };
 }
 
 function body(bytes: [u8], p: Prefix, picture: Picture): Result[(i64, Ordering, Blocks), frame.VideoError] {

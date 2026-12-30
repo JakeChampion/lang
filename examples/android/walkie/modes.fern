@@ -16,7 +16,7 @@ pub function all(): Mode[] {
 
 // The position of `m` in `all`.
 pub function index(m: Mode): i32 {
-  match (m) {
+  match m {
     Automatic => {
       return 0;
     },
@@ -35,7 +35,7 @@ pub function index(m: Mode): i32 {
 // The mode at position `k` of `all`, or AUTOMATIC.
 pub function at(k: i32): Mode {
   let list: Mode[] = all();
-  if (k < 0 || k >= list.len()) {
+  if k < 0 || k >= list.len() {
     return Automatic;
   }
   return list[k];
@@ -43,7 +43,7 @@ pub function at(k: i32): Mode {
 
 // The name on the settings screen.
 pub function name(m: Mode): string {
-  match (m) {
+  match m {
     Automatic => {
       return "AUTOMATIC";
     },
@@ -61,7 +61,7 @@ pub function name(m: Mode): string {
 
 // The short name on the button that opens the settings screen.
 pub function short_name(m: Mode): string {
-  match (m) {
+  match m {
     Automatic => {
       return "AUTO";
     },
@@ -79,7 +79,7 @@ pub function short_name(m: Mode): string {
 
 // What the mode does, under its name on the settings screen.
 pub function help(m: Mode): string {
-  match (m) {
+  match m {
     Automatic => {
       return "all three at once";
     },
@@ -107,10 +107,10 @@ pub function uses_direct(m: Mode): bool {
 
 // Android 13 replaced fine location with the nearby-devices permission for discovery.
 pub function discovery_permission(m: Mode, sdk: i32): Option[string] {
-  if (!uses_direct(m)) {
+  if !uses_direct(m) {
     return None;
   }
-  return Some(if (sdk >= 33) { "android.permission.NEARBY_WIFI_DEVICES" } else { "android.permission.ACCESS_FINE_LOCATION" });
+  return Some(if sdk >= 33 { "android.permission.NEARBY_WIFI_DEVICES" } else { "android.permission.ACCESS_FINE_LOCATION" });
 }
 
 // True when the phone can make or join a room. A build with no server has
@@ -128,11 +128,11 @@ pub function available(m: Mode, server: string): bool {
 // network, and the subnet of the Wi-Fi Direct group when there is one.
 pub function beacon_targets(m: Mode, group: Option[net.IpAddr]): net.IpAddr[] {
   let out: net.IpAddr[] = [];
-  if (uses_wifi(m)) {
+  if uses_wifi(m) {
     out = out.append(net.V4([255u8, 255u8, 255u8, 255u8]));
   }
   if let Some(g) = group {
-    if (uses_direct(m)) {
+    if uses_direct(m) {
       out = out.append(g);
     }
   }
@@ -158,10 +158,10 @@ pub function accepts(m: Mode, room: Option[internet.Room], group: Option[net.IpA
   if let Some(r) = room {
     return from.eq(r.relay);
   }
-  if (index(m) == 3) {
+  if index(m) == 3 {
     return false;
   }
-  if (index(m) == 2) {
+  if index(m) == 2 {
     return in_group(group, from);
   }
   return true;
@@ -174,7 +174,7 @@ pub function to_byte(m: Mode): u8 {
 }
 
 pub function of_bytes(b: [u8]): Mode {
-  if (b.len() != 1) {
+  if b.len() != 1 {
     return Automatic;
   }
   return at(b[0] as i32);
@@ -183,19 +183,19 @@ pub function of_bytes(b: [u8]): Mode {
 // A room server has lowercase DNS labels, each 1..63 bytes. The empty
 // name selects the server of the build.
 pub function valid_host(name: string): bool {
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return true;
   }
-  if (name.len() > 253) {
+  if name.len() > 253 {
     return false;
   }
   for label in name.split(".") {
     let b = label.as_bytes();
-    if (b.len() == 0 || b.len() > 63 || !host_end(b[0]) || !host_end(b[b.len() - 1])) {
+    if b.len() == 0 || b.len() > 63 || !host_end(b[0]) || !host_end(b[b.len() - 1]) {
       return false;
     }
     for c in b {
-      if (!host_end(c) && c != b'-') {
+      if !host_end(c) && c != b'-' {
         return false;
       }
     }

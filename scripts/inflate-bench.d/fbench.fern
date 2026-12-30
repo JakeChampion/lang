@@ -17,11 +17,11 @@ function main(): i32 {
   let total = 0;
   for r in 0..rounds {
     let at = 0;
-    while (at + 8 <= data.len()) {
+    while at + 8 <= data.len() {
       let zlen = le32(data, at);
       let size = le32(data, at + 4);
       let z = data[at + 8:at + 8 + zlen];
-      match (deflate.zlib_decode(z, size)) {
+      match deflate.zlib_decode(z, size) {
         Ok(out) => {
           total += out.len();
         },

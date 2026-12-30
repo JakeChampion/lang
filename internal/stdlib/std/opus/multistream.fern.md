@@ -49,13 +49,13 @@ function routes(config: Config, stream: i32): Result[Route[], pcm.AudioError] {
   let out: Route[] = [];
   for channel in 0..config.channels {
     let index = config.mapping[channel] as i32;
-    if (index != 255) {
-      if (index >= config.streams + config.coupled) {
+    if index != 255 {
+      if index >= config.streams + config.coupled {
         return Err(pcm.Header);
       }
-      let owner = if (index < 2 * config.coupled) { index / 2 } else { index - config.coupled };
-      if (owner == stream) {
-        out = out.append(Route { output: channel, input: if (stream < config.coupled) { index & 1 } else { 0 } });
+      let owner = if index < 2 * config.coupled { index / 2 } else { index - config.coupled };
+      if owner == stream {
+        out = out.append(Route { output: channel, input: if stream < config.coupled { index & 1 } else { 0 } });
       }
     }
   }
@@ -68,16 +68,16 @@ function valid_limits(limits: Limits, streams: i32): bool {
 }
 
 pub function decoder(config: Config, limits: Limits): Result[Decoder, pcm.AudioError] {
-  if (!valid_layout(config)) {
+  if !valid_layout(config) {
     return Err(pcm.Header);
   }
-  if (!valid_limits(limits, config.streams)) {
+  if !valid_limits(limits, config.streams) {
     return Err(pcm.Limit);
   }
   let states: opus.Decoder[] = [];
   let map: Route[][] = [];
   for stream in 0..config.streams {
-    let channels = if (stream < config.coupled) { 2 } else { 1 };
+    let channels = if stream < config.coupled { 2 } else { 1 };
     states = states.append(opus.decoder(config.sample_rate, channels)?);
     map = map.append(routes(config, stream)?);
   }
@@ -93,7 +93,7 @@ function copied(input: [u8]): u8[] {
 }
 
 function split(input: [u8], config: Config, limits: Limits): Result[Packets, pcm.AudioError] {
-  if (input.len() > limits.max_input_bytes) {
+  if input.len() > limits.max_input_bytes {
     return Err(pcm.Limit);
   }
   let bodies: u8[][] = [];
@@ -101,15 +101,15 @@ function split(input: [u8], config: Config, limits: Limits): Result[Packets, pcm
   let frames = 0;
   for stream in 0..config.streams {
     let body: u8[] = [];
-    if (stream + 1 < config.streams) {
-      let parsed = match (packet.parse_delimited(input[at:])) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+    if stream + 1 < config.streams {
+      let parsed = match packet.parse_delimited(input[at:]) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
       body = parsed.packet;
       at += parsed.consumed;
     } else {
       body = copied(input[at:]);
     }
-    let count = match (packet.sample_count(body, config.sample_rate)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
-    if (stream > 0 && frames != count) {
+    let count = match packet.sample_count(body, config.sample_rate) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+    if stream > 0 && frames != count {
       return Err(pcm.Header);
     }
     frames = count;
@@ -119,13 +119,13 @@ function split(input: [u8], config: Config, limits: Limits): Result[Packets, pcm
 }
 
 function sample_count(config: Config, limits: Limits, frames: i32): Result[i32, pcm.AudioError] {
-  if (frames <= 0 || frames > config.sample_rate * 120 / 1000 || frames % (config.sample_rate / 400) != 0) {
+  if frames <= 0 || frames > config.sample_rate * 120 / 1000 || frames % (config.sample_rate / 400) != 0 {
     return Err(pcm.Header);
   }
   let Some(count) = frames *? config.channels else {
     return Err(pcm.Limit);
   };
-  if (count > limits.max_samples) {
+  if count > limits.max_samples {
     return Err(pcm.Limit);
   }
   return Ok(count);
@@ -140,10 +140,10 @@ function zeros(count: i32): f32[] {
 }
 
 function stream_decode(own state: opus.Decoder, input: [u8], action: i32, frames: i32): (opus.Decoder, Result[f32[], pcm.AudioError]) {
-  if (action == 1) {
+  if action == 1 {
     return state.decode_lost(frames);
   }
-  if (action == 2) {
+  if action == 2 {
     return state.decode_fec(input, frames);
   }
   return state.decode(input);
@@ -160,7 +160,7 @@ function routed(own output: f32[], samples: [f32], routes: [Route], frames: i32,
 
 function decode_packets(own d: Decoder, packets: Packets, action: i32, frames: i32, own output: f32[]): Result[(Decoder, Audio), pcm.AudioError] {
   let count = sample_count(d.config, d.limits, frames)?;
-  if (output.len() < count) {
+  if output.len() < count {
     return Err(pcm.Buffer);
   }
   for i in 0..count {
@@ -170,11 +170,11 @@ function decode_packets(own d: Decoder, packets: Packets, action: i32, frames: i
   let next_states: opus.Decoder[] = [];
   let stream = 0;
   for state in states {
-    let input: u8[] = if (action == 1) { [] } else { packets.bytes[stream] };
+    let input: u8[] = if action == 1 { [] } else { packets.bytes[stream] };
     let (next, result) = stream_decode(state, input, action, frames);
     let samples = result?;
-    let source_channels = if (stream < config.coupled) { 2 } else { 1 };
-    if (samples.len() != frames * source_channels) {
+    let source_channels = if stream < config.coupled { 2 } else { 1 };
+    if samples.len() != frames * source_channels {
       return Err(pcm.Header);
     }
     output = routed(output, samples, routes[stream], frames, config.channels, source_channels);
@@ -212,7 +212,7 @@ pub function (own d: Decoder) decode_fec(input: [u8], frames: i32): Result[(Deco
 pub function (own d: Decoder) decode_fec_into(input: [u8], frames: i32, own output: f32[]): Result[(Decoder, Audio), pcm.AudioError] {
   let count = sample_count(d.config, d.limits, frames)?;
   let packets = split(input, d.config, d.limits)?;
-  if (packets.frames > frames) {
+  if packets.frames > frames {
     return Err(pcm.Buffer);
   }
   return decode_packets(d, packets, 2, frames, output);

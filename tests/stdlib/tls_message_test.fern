@@ -43,7 +43,7 @@ function raw(kind: i32, body: string): message.Raw {
   let b = __codec_bytes(hex.decode(body));
   let out: u8[] = [kind as u8, (b.len() >> 16 & 255) as u8, (b.len() >> 8 & 255) as u8, (b.len() & 255) as u8];
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     out = out.append(b[i]);
     i += 1;
   }
@@ -53,7 +53,7 @@ function raw(kind: i32, body: string): message.Raw {
 function cat(a: u8[], b: u8[]): u8[] {
   let out = a;
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     out = out.append(b[i]);
     i += 1;
   }
@@ -61,7 +61,7 @@ function cat(a: u8[], b: u8[]): u8[] {
 }
 
 function refusal(r: Result[message.Message, message.MsgError]): string {
-  match (r) {
+  match r {
     Ok(m) => {
       return "accepted";
     },
@@ -73,7 +73,7 @@ function refusal(r: Result[message.Message, message.MsgError]): string {
 }
 
 function decoded(b: u8[]): message.Message {
-  match (message.decode(one(b))) {
+  match message.decode(one(b)) {
     Ok(m) => {
       return m;
     },
@@ -87,7 +87,7 @@ function decoded(b: u8[]): message.Message {
 function hexes(v: i32[]): string {
   let out = "";
   let i = 0;
-  while (i < v.len()) {
+  while i < v.len() {
     out = out + " " + v[i].to_string();
     i += 1;
   }
@@ -97,13 +97,13 @@ function hexes(v: i32[]): string {
 function test_round_trip(): test.TestOutcome {
   let all: u8[][] = [client_hello(), server_hello(), encrypted_extensions(), certificate(), certificate_verify(), server_finished(), client_finished(), new_session_ticket()];
   let i = 0;
-  while (i < all.len()) {
-    match (message.decode(one(all[i]))) {
+  while i < all.len() {
+    match message.decode(one(all[i])) {
       Ok(m) => {
-        if (hex.encode(message.encode(m)) != hex.encode(all[i])) {
+        if hex.encode(message.encode(m)) != hex.encode(all[i]) {
           return test.fail("message " + i.to_string() + " re-encodes differently");
         }
-        if (m.kind() != all[i][0] as i32) {
+        if m.kind() != all[i][0] as i32 {
           return test.fail("message " + i.to_string() + " kind");
         }
       },
@@ -117,28 +117,28 @@ function test_round_trip(): test.TestOutcome {
 }
 
 function test_client_hello_fields(): test.TestOutcome {
-  match (decoded(client_hello())) {
+  match decoded(client_hello()) {
     message.ClientHelloMsg(h) => {
-      if (hex.encode(h.random) != "cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7" || h.session_id.len() != 0) {
+      if hex.encode(h.random) != "cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7" || h.session_id.len() != 0 {
         return test.fail("random and session id");
       }
-      if (hexes(h.cipher_suites) != " 4865 4867 4866") {
+      if hexes(h.cipher_suites) != " 4865 4867 4866" {
         return test.fail("cipher suites");
       }
       let kinds: i32[] = [];
       let i = 0;
-      while (i < h.extensions.len()) {
+      while i < h.extensions.len() {
         kinds = kinds.append(h.extensions[i].kind);
         i += 1;
       }
-      if (hexes(kinds) != " 0 65281 10 35 51 43 13 45 28") {
+      if hexes(kinds) != " 0 65281 10 35 51 43 13 45 28" {
         return test.fail("extension kinds" + hexes(kinds));
       }
-      match (message.find(h.extensions, message.EXT_SERVER_NAME)) {
+      match message.find(h.extensions, message.EXT_SERVER_NAME) {
         Some(d) => {
-          match (message.server_name(d)) {
+          match message.server_name(d) {
             Ok(name) => {
-              if (name != "server") {
+              if name != "server" {
                 return test.fail(name);
               }
             },
@@ -151,11 +151,11 @@ function test_client_hello_fields(): test.TestOutcome {
           return test.fail("no server_name");
         }
       }
-      match (message.find(h.extensions, message.EXT_KEY_SHARE)) {
+      match message.find(h.extensions, message.EXT_KEY_SHARE) {
         Some(d) => {
-          match (message.key_shares(d)) {
+          match message.key_shares(d) {
             Ok(shares) => {
-              if (shares.len() != 1 || shares[0].group != 0x001d || hex.encode(shares[0].key) != "99381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c") {
+              if shares.len() != 1 || shares[0].group != 0x001d || hex.encode(shares[0].key) != "99381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e529aaf2c" {
                 return test.fail("key share");
               }
             },
@@ -168,9 +168,9 @@ function test_client_hello_fields(): test.TestOutcome {
           return test.fail("no key_share");
         }
       }
-      match (message.find(h.extensions, message.EXT_SUPPORTED_VERSIONS)) {
+      match message.find(h.extensions, message.EXT_SUPPORTED_VERSIONS) {
         Some(d) => {
-          match (message.supported_versions(d)) {
+          match message.supported_versions(d) {
             Ok(v) => {
               return test.assert_eq(hexes(v), " 772");
             },
@@ -192,16 +192,16 @@ function test_client_hello_fields(): test.TestOutcome {
 }
 
 function test_server_hello_fields(): test.TestOutcome {
-  match (decoded(server_hello())) {
+  match decoded(server_hello()) {
     message.ServerHelloMsg(h) => {
-      if (h.cipher_suite != 0x1301 || h.is_retry()) {
+      if h.cipher_suite != 0x1301 || h.is_retry() {
         return test.fail("cipher suite");
       }
-      match (message.find(h.extensions, message.EXT_KEY_SHARE)) {
+      match message.find(h.extensions, message.EXT_KEY_SHARE) {
         Some(d) => {
-          match (message.key_share(d)) {
+          match message.key_share(d) {
             Ok(e) => {
-              if (e.group != 0x001d || hex.encode(e.key) != "c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f") {
+              if e.group != 0x001d || hex.encode(e.key) != "c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f" {
                 return test.fail("key share");
               }
             },
@@ -214,9 +214,9 @@ function test_server_hello_fields(): test.TestOutcome {
           return test.fail("no key_share");
         }
       }
-      match (message.find(h.extensions, message.EXT_SUPPORTED_VERSIONS)) {
+      match message.find(h.extensions, message.EXT_SUPPORTED_VERSIONS) {
         Some(d) => {
-          match (message.selected_version(d)) {
+          match message.selected_version(d) {
             Ok(v) => {
               return test.assert_eq(v, message.TLS13);
             },
@@ -238,13 +238,13 @@ function test_server_hello_fields(): test.TestOutcome {
 }
 
 function test_server_flight_fields(): test.TestOutcome {
-  match (decoded(encrypted_extensions())) {
+  match decoded(encrypted_extensions()) {
     message.EncryptedExtensions(e) => {
-      match (message.find(e, message.EXT_SUPPORTED_GROUPS)) {
+      match message.find(e, message.EXT_SUPPORTED_GROUPS) {
         Some(d) => {
-          match (message.supported_groups(d)) {
+          match message.supported_groups(d) {
             Ok(g) => {
-              if (hexes(g) != " 29 23 24 25 256 257 258 259 260") {
+              if hexes(g) != " 29 23 24 25 256 257 258 259 260" {
                 return test.fail("supported_groups" + hexes(g));
               }
             },
@@ -262,9 +262,9 @@ function test_server_flight_fields(): test.TestOutcome {
       return test.fail("not EncryptedExtensions");
     }
   }
-  match (decoded(certificate())) {
+  match decoded(certificate()) {
     message.CertificateMsg(c) => {
-      if (c.context.len() != 0 || c.entries.len() != 1 || c.entries[0].data.len() != 432 || c.entries[0].extensions.len() != 0) {
+      if c.context.len() != 0 || c.entries.len() != 1 || c.entries[0].data.len() != 432 || c.entries[0].extensions.len() != 0 {
         return test.fail("certificate");
       }
     },
@@ -272,9 +272,9 @@ function test_server_flight_fields(): test.TestOutcome {
       return test.fail("not a Certificate");
     }
   }
-  match (decoded(certificate_verify())) {
+  match decoded(certificate_verify()) {
     message.CertificateVerifyMsg(v) => {
-      if (v.scheme != 0x0804 || v.signature.len() != 128) {
+      if v.scheme != 0x0804 || v.signature.len() != 128 {
         return test.fail("certificate verify");
       }
     },
@@ -282,9 +282,9 @@ function test_server_flight_fields(): test.TestOutcome {
       return test.fail("not a CertificateVerify");
     }
   }
-  match (decoded(new_session_ticket())) {
+  match decoded(new_session_ticket()) {
     message.NewSessionTicketMsg(t) => {
-      if (t.nonce.len() != 2 || t.ticket.len() != 178 || t.extensions.len() != 1) {
+      if t.nonce.len() != 2 || t.ticket.len() != 178 || t.extensions.len() != 1 {
         return test.fail("ticket");
       }
     },
@@ -292,7 +292,7 @@ function test_server_flight_fields(): test.TestOutcome {
       return test.fail("not a NewSessionTicket");
     }
   }
-  match (decoded(server_finished())) {
+  match decoded(server_finished()) {
     message.Finished(v) => {
       return test.assert_eq(hex.encode(v), "9b9b141d906337fbd2cbdce71df4deda4ab42c309572cb7fffee5454b78f0718");
     },
@@ -323,10 +323,10 @@ function test_build_client_hello(): test.TestOutcome {
 function test_pre_shared_key(): test.TestOutcome {
   let offer = message.OfferedPsks { identities: [message.PskIdentity { identity: "t1".bytes(), obfuscated_age: 0x01020304 as u32 }, message.PskIdentity { identity: "ticket-2".bytes(), obfuscated_age: 7 as u32 }], binders: [__codec_bytes(hex.decode("3add4fb2d8fdf822a0ca3cf7678ef5e88dae990141c5924d57bb6fa31b9e5f9d")), __codec_bytes(hex.decode("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"))] };
   let e = message.ext_pre_shared_key(offer);
-  if (e.kind != message.EXT_PRE_SHARED_KEY || message.binders_length(offer.binders) != 68 || e.data.len() != 2 + 8 + 14 + 68) {
+  if e.kind != message.EXT_PRE_SHARED_KEY || message.binders_length(offer.binders) != 68 || e.data.len() != 2 + 8 + 14 + 68 {
     return test.fail("offer encoding " + e.data.len().to_string());
   }
-  match (message.pre_shared_key(e.data)) {
+  match message.pre_shared_key(e.data) {
     Ok(o) => {
       if (o.identities.len() != 2 || o.binders.len() != 2 || unsafe { string_from_bytes_unchecked(o.identities[1].identity) } != "ticket-2" || o.identities[0].obfuscated_age != 0x01020304 as u32 || hex.encode(o.binders[0]) != hex.encode(offer.binders[0])) {
         return test.fail("offer read");
@@ -336,20 +336,20 @@ function test_pre_shared_key(): test.TestOutcome {
       return test.fail(err.message());
     }
   }
-  match (message.pre_shared_key(message.ext_pre_shared_key(message.OfferedPsks { ...offer, binders: [offer.binders[0]] }).data)) {
+  match message.pre_shared_key(message.ext_pre_shared_key(message.OfferedPsks { ...offer, binders: [offer.binders[0]] }).data) {
     Ok(o) => {
       return test.fail("one binder for two identities");
     },
     Err(err) => {
-      if (err.message() != "tls message: illegal pre_shared_key binders") {
+      if err.message() != "tls message: illegal pre_shared_key binders" {
         return test.fail(err.message());
       }
     }
   }
-  if (hex.encode(message.ext_selected_psk(1).data) != "0001") {
+  if hex.encode(message.ext_selected_psk(1).data) != "0001" {
     return test.fail("selected");
   }
-  match (message.selected_psk(__codec_bytes(hex.decode("0001")))) {
+  match message.selected_psk(__codec_bytes(hex.decode("0001"))) {
     Ok(i) => {
       return test.assert_eq(i, 1);
     },
@@ -361,18 +361,18 @@ function test_pre_shared_key(): test.TestOutcome {
 }
 
 function test_build_server_extensions(): test.TestOutcome {
-  if (hex.encode(message.ext_selected_version(message.TLS13).data) != "0304") {
+  if hex.encode(message.ext_selected_version(message.TLS13).data) != "0304" {
     return test.fail("selected version");
   }
-  if (hex.encode(message.ext_retry_group(0x11ec).data) != "11ec") {
+  if hex.encode(message.ext_retry_group(0x11ec).data) != "11ec" {
     return test.fail("retry group");
   }
-  if (hex.encode(message.ext_alpn(["h2", "http/1.1"]).data) != "000c02683208687474702f312e31") {
+  if hex.encode(message.ext_alpn(["h2", "http/1.1"]).data) != "000c02683208687474702f312e31" {
     return test.fail("alpn");
   }
-  match (message.alpn(__codec_bytes(hex.decode("000c02683208687474702f312e31")))) {
+  match message.alpn(__codec_bytes(hex.decode("000c02683208687474702f312e31"))) {
     Ok(p) => {
-      if (p.len() != 2 || p[0] != "h2" || p[1] != "http/1.1") {
+      if p.len() != 2 || p[0] != "h2" || p[1] != "http/1.1" {
         return test.fail("alpn read");
       }
     },
@@ -385,9 +385,9 @@ function test_build_server_extensions(): test.TestOutcome {
 
 function test_split(): test.TestOutcome {
   let flight = cat(cat(cat(encrypted_extensions(), certificate()), certificate_verify()), server_finished());
-  match (message.split(flight)) {
+  match message.split(flight) {
     Ok(s) => {
-      if (s.messages.len() != 4 || s.rest.len() != 0 || s.messages[3].kind != message.FINISHED) {
+      if s.messages.len() != 4 || s.rest.len() != 0 || s.messages[3].kind != message.FINISHED {
         return test.fail("whole flight");
       }
     },
@@ -395,7 +395,7 @@ function test_split(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (message.split(flight.take(100))) {
+  match message.split(flight.take(100)) {
     Ok(s) => {
       return test.assert_eq(s.messages.len().to_string() + " " + s.rest.len().to_string(), "1 60");
     },
@@ -407,7 +407,7 @@ function test_split(): test.TestOutcome {
 }
 
 function split_refusal(b: string): string {
-  match (message.split(__codec_bytes(hex.decode(b)))) {
+  match message.split(__codec_bytes(hex.decode(b))) {
     Ok(s) => {
       return "accepted";
     },
@@ -419,13 +419,13 @@ function split_refusal(b: string): string {
 }
 
 function test_split_refusals(): test.TestOutcome {
-  if (split_refusal("03000004") != "tls message: unknown handshake message type 3") {
+  if split_refusal("03000004") != "tls message: unknown handshake message type 3" {
     return test.fail("unknown type");
   }
-  if (split_refusal("14010001") != "tls message: a type 20 message of 65537 bytes is over the limit") {
+  if split_refusal("14010001") != "tls message: a type 20 message of 65537 bytes is over the limit" {
     return test.fail("too large");
   }
-  if (split_refusal("0b040001") != "tls message: a type 11 message of 262145 bytes is over the limit") {
+  if split_refusal("0b040001") != "tls message: a type 11 message of 262145 bytes is over the limit" {
     return test.fail("too large a Certificate");
   }
   return test.assert_eq(split_refusal("0b040000"), "accepted");
@@ -434,29 +434,29 @@ function test_split_refusals(): test.TestOutcome {
 function test_refusals(): test.TestOutcome {
   let ch = client_hello();
   let n = ch.len();
-  if (refusal(message.decode(message.Raw { kind: 1, bytes: ch.take(n - 1) })) != "tls message: malformed ClientHello extensions") {
+  if refusal(message.decode(message.Raw { kind: 1, bytes: ch.take(n - 1) })) != "tls message: malformed ClientHello extensions" {
     return test.fail("truncated");
   }
   let long = cat(ch.with(3, ch[3] + 1 as u8), [0 as u8]);
-  if (refusal(message.decode(one(long))) != "tls message: malformed ClientHello") {
+  if refusal(message.decode(one(long))) != "tls message: malformed ClientHello" {
     return test.fail("trailing byte");
   }
-  if (refusal(message.decode(one(ch.with(4, 3 as u8).with(5, 1 as u8)))) != "tls message: legacy_version 769 is not TLS 1.2's") {
+  if refusal(message.decode(one(ch.with(4, 3 as u8).with(5, 1 as u8)))) != "tls message: legacy_version 769 is not TLS 1.2's" {
     return test.fail("legacy_version");
   }
-  if (refusal(message.decode(one(ch.with(48, 1 as u8)))) != "tls message: illegal legacy_compression_methods") {
+  if refusal(message.decode(one(ch.with(48, 1 as u8)))) != "tls message: illegal legacy_compression_methods" {
     return test.fail("compression");
   }
-  if (refusal(message.decode(raw(8, "00080000000000000000"))) != "tls message: illegal repeated extension 0") {
+  if refusal(message.decode(raw(8, "00080000000000000000"))) != "tls message: illegal repeated extension 0" {
     return test.fail("repeated extension");
   }
-  if (refusal(message.decode(raw(24, "02"))) != "tls message: illegal request_update") {
+  if refusal(message.decode(raw(24, "02"))) != "tls message: illegal request_update" {
     return test.fail("request_update");
   }
-  if (refusal(message.decode(raw(3, ""))) != "tls message: unknown handshake message type 3") {
+  if refusal(message.decode(raw(3, ""))) != "tls message: unknown handshake message type 3" {
     return test.fail("unknown type");
   }
-  match (message.key_shares(__codec_bytes(hex.decode("000a001d000101001d000102")))) {
+  match message.key_shares(__codec_bytes(hex.decode("000a001d000101001d000102"))) {
     Ok(s) => {
       return test.fail("repeated key share accepted");
     },
@@ -469,7 +469,7 @@ function test_refusals(): test.TestOutcome {
 
 function test_retry(): test.TestOutcome {
   let h = message.ServerHello { random: __codec_bytes(hex.decode("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")), session_id: [], cipher_suite: 0x1301, extensions: [message.ext_selected_version(message.TLS13), message.ext_retry_group(0x11ec)] };
-  match (decoded(message.encode(message.ServerHelloMsg(h)))) {
+  match decoded(message.encode(message.ServerHelloMsg(h))) {
     message.ServerHelloMsg(back) => {
       return test.assert_eq(back.is_retry(), true);
     },
@@ -497,7 +497,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

@@ -28,7 +28,7 @@ function description(rate: f64, codec: string, flags: u64, bits: i32, channels: 
 function file(desc: [u8], table: [u8], data: [u8]): u8[] {
   let output: u8[] = [99, 97, 102, 102, 0, 1, 0, 0];
   output = join(output, chunk("desc", desc));
-  if (table.len() != 0) {
+  if table.len() != 0 {
     output = join(output, chunk("pakt", table));
   }
   return join(output, chunk("data", join([0u8, 0u8, 0u8, 0u8], data)));
@@ -93,7 +93,7 @@ function formats(): test.TestOutcome {
     let Ok(decoded) = caf.decode(zero, caf.default_limits()) else {
       return test.fail("G.711 with unspecified bits per channel");
     };
-    if (decoded.samples != expected.samples || decoded.format.bits_per_sample != 16) {
+    if decoded.samples != expected.samples || decoded.format.bits_per_sample != 16 {
       return test.fail("G.711 decoded PCM");
     }
     for changed in [field(good, 32, 4, 1u64), field(good, 48, 4, 16u64)] {
@@ -114,13 +114,13 @@ function high_aligned(): test.TestOutcome {
         let data: u8[] = [];
         for value in [minimum, maximum, 0, -1] {
           let word = value as u64 << (width * 8 - bits) as u64;
-          data = if (little) { wire.put_le(data, word, width) } else { wire.put_be(data, word, width) };
+          data = if little { wire.put_le(data, word, width) } else { wire.put_be(data, word, width) };
         }
-        let input = file(description(48000f64, "lpcm", if (little) { 2u64 } else { 0u64 }, bits, 2, width * 2), [], data);
+        let input = file(description(48000f64, "lpcm", if little { 2u64 } else { 0u64 }, bits, 2, width * 2), [], data);
         let Ok(index) = caf.inspect(input, caf.default_limits()) else {
           return test.fail("high-aligned stereo format");
         };
-        if (index.information().format.bits != bits || index.information().format.storage_bits != width * 8) {
+        if index.information().format.bits != bits || index.information().format.storage_bits != width * 8 {
           return test.fail("significant width or storage width");
         }
         let Ok(first) = index.read_integer(input, 0, 1, pcm.default_limits()) else {
@@ -129,7 +129,7 @@ function high_aligned(): test.TestOutcome {
         let Ok(last) = index.read_integer(input, 1, 1, pcm.default_limits()) else {
           return test.fail("second stereo frame");
         };
-        if (first.samples[0] != minimum || first.samples[1] != maximum || last.samples[0] != 0 || last.samples[1] != -1) {
+        if first.samples[0] != minimum || first.samples[1] != maximum || last.samples[0] != 0 || last.samples[1] != -1 {
           return test.fail("high-aligned stereo samples");
         }
       }
@@ -143,13 +143,13 @@ function trim(): test.TestOutcome {
   let Ok(index) = caf.inspect(input, caf.default_limits()) else {
     return test.fail("trim table");
   };
-  if (index.information().frames != 1) {
+  if index.information().frames != 1 {
     return test.fail("trim extent");
   }
   let Ok(block) = index.read_integer_into(input, 0, 1, [99, 71], pcm.default_limits()) else {
     return test.fail("trim read");
   };
-  if (block.frames != 1 || block.samples[0] != 0 || block.samples[1] != 71) {
+  if block.frames != 1 || block.samples[0] != 0 || block.samples[1] != 71 {
     return test.fail("trim PCM or suffix");
   }
   let empty = fixture(packet_table(3u64, 0u64, 3u64, 0u64));
@@ -159,7 +159,7 @@ function trim(): test.TestOutcome {
   let Ok(output) = end.read_integer_into(empty, 0, 0, [71], pcm.default_limits()) else {
     return test.fail("empty presentation read");
   };
-  if (end.information().frames != 0 || output.samples[0] != 71) {
+  if end.information().frames != 0 || output.samples[0] != 71 {
     return test.fail("empty presentation storage");
   }
   return test.pass();
@@ -194,7 +194,7 @@ function limits(): test.TestOutcome {
   let Ok(block) = index.read_integer(input, 2, 1, small.audio) else {
     return test.fail("bounded last frame");
   };
-  if (block.samples[0] != 32767) {
+  if block.samples[0] != 32767 {
     return test.fail("bounded last sample");
   }
   if let Err(pcm.Limit) = index.read_integer(input, 0, 2, small.audio) {} else {
@@ -206,7 +206,7 @@ function limits(): test.TestOutcome {
   let Ok(all) = caf.decode(edited, caf.default_limits()) else {
     return test.fail("unknown final data size");
   };
-  if (all.samples.len() != 3 || all.samples[0] != -32768 || all.samples[2] != 32767) {
+  if all.samples.len() != 3 || all.samples[0] != -32768 || all.samples[2] != 32767 {
     return test.fail("unknown final data extent");
   }
   return test.pass();
@@ -234,7 +234,7 @@ function layouts(): test.TestOutcome {
     descriptions = descriptions.append(0u8);
   }
   for valid in [mono, bitmap, descriptions] {
-    if (caf.inspect(join(fixture([]), chunk("chan", valid)), caf.default_limits()).is_err()) {
+    if caf.inspect(join(fixture([]), chunk("chan", valid)), caf.default_limits()).is_err() {
       return test.fail("valid mono channel layout");
     }
   }
@@ -251,7 +251,7 @@ function mutations(): test.TestOutcome {
   for at in 0..input.len() {
     let changed = input.with(at, input[at] ^ 255u8);
     if let Ok(index) = caf.inspect(changed, caf.default_limits()) {
-      let frames = if (index.information().frames < 8) { index.information().frames } else { 8 };
+      let frames = if index.information().frames < 8 { index.information().frames } else { 8 };
       let _ = index.read_float(changed, 0, frames, pcm.Limits { max_input_bytes: 1024, max_samples: 64 });
     }
   }

@@ -67,10 +67,10 @@ pub function lower_bound(rows: Row[], key: string): (i32, i32) {
   let lo = 0;
   let hi = rows.len();
   let comparisons = 0;
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
     comparisons += 1;
-    if (rows[mid].key < key) {
+    if rows[mid].key < key {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -80,20 +80,20 @@ pub function lower_bound(rows: Row[], key: string): (i32, i32) {
 }
 
 function put(rows: Row[], row: Row, insert_only: bool): Result[Row[], string] {
-  if (row.key.len() == 0 || row.key.len() > 128 || row.value.len() > 4096) {
+  if row.key.len() == 0 || row.key.len() > 128 || row.value.len() > 4096 {
     return Err("A key needs 1 to 128 bytes. A value has at most 4096 bytes.");
   }
   let (at, comparisons) = lower_bound(rows, row.key);
-  if (at < rows.len() && rows[at].key == row.key) {
-    if (insert_only) {
+  if at < rows.len() && rows[at].key == row.key {
+    if insert_only {
       return Err("The primary key already exists.");
     }
     return Ok(rows.with(at, row));
   }
-  if (!insert_only) {
+  if !insert_only {
     return Err("The primary key does not exist.");
   }
-  if (rows.len() >= 10000) {
+  if rows.len() >= 10000 {
     return Err("This database already has 10000 rows.");
   }
   return Ok(array.take(rows, at).append(row).concat(array.drop(rows, at)));
@@ -108,13 +108,13 @@ Bare keywords use ASCII lowercase conversion. The lexer rejects an incomplete qu
 ```fern
 <<SQL tokens>>=
 pub function tokens(sql: string): Result[string[], string] {
-  if (sql.len() > 12000) {
+  if sql.len() > 12000 {
     return Err("SQL exceeds 12000 bytes.");
   }
   let out: string[] = [];
   let at = 0;
-  while (at < sql.len()) {
-    match (sql[at]) {
+  while at < sql.len() {
+    match sql[at] {
       b' ' | b'\n' | b'\r' | b'\t' => {
         at += 1;
       },
@@ -122,17 +122,17 @@ pub function tokens(sql: string): Result[string[], string] {
         at += 1;
         let text = "";
         let closed = false;
-        while (at < sql.len()) {
+        while at < sql.len() {
           let start = at;
-          while (at < sql.len() && sql[at] != b'\'') {
+          while at < sql.len() && sql[at] != b'\'' {
             at += 1;
           }
           text += sql.drop(start).take(at - start);
-          if (at >= sql.len()) {
+          if at >= sql.len() {
             break;
           }
           at += 1;
-          if (at < sql.len() && sql[at] == b'\'') {
+          if at < sql.len() && sql[at] == b'\'' {
             text += "'";
             at += 1;
           } else {
@@ -140,7 +140,7 @@ pub function tokens(sql: string): Result[string[], string] {
             break;
           }
         }
-        if (!closed) {
+        if !closed {
           return Err("Close the quoted SQL string.");
         }
         out = out.append("'" + text);
@@ -151,7 +151,7 @@ pub function tokens(sql: string): Result[string[], string] {
       },
       _ => {
         let start = at;
-        while (at < sql.len() && sql[at] != b' ' && sql[at] != b'\n' && sql[at] != b'\r' && sql[at] != b'\t' && sql[at] != b'(' && sql[at] != b')' && sql[at] != b',' && sql[at] != b'=' && sql[at] != b';') {
+        while at < sql.len() && sql[at] != b' ' && sql[at] != b'\n' && sql[at] != b'\r' && sql[at] != b'\t' && sql[at] != b'(' && sql[at] != b')' && sql[at] != b',' && sql[at] != b'=' && sql[at] != b';' {
           at += 1;
         }
         out = out.append(sql.drop(start).take(at - start).to_ascii_lower());
@@ -162,7 +162,7 @@ pub function tokens(sql: string): Result[string[], string] {
 }
 
 function literal(token: string): Result[string, string] {
-  if (!token.starts_with("'")) {
+  if !token.starts_with("'") {
     return Err("Use single quotes around text values.");
   }
   return Ok(token.drop(1));
@@ -179,37 +179,37 @@ A scan returns the first 200 rows. The export route returns the complete databas
 <<Parse one statement>>=
 function statement(db: Database, t: string[]): Result[Execution, string] {
   let output = Output { rows: [] as Row[], plan: "", comparisons: 0, changed: false };
-  if (t.len() == 0) {
+  if t.len() == 0 {
     return Ok(Execution { database: db, output: output });
   }
-  if (t[0] == "explain") {
-    if (t.len() < 2 || t[1] != "select") {
+  if t[0] == "explain" {
+    if t.len() < 2 || t[1] != "select" {
       return Err("EXPLAIN supports SELECT statements.");
     }
     let result = statement(db, t.drop(1))?;
     return Ok(Execution { database: db, output: Output { ...result.output, rows: [] as Row[], changed: false } });
   }
-  if (t.len() >= 4 && t[0] == "select" && t[1] == "*" && t[2] == "from" && t[3] == "entries") {
-    if (t.len() == 4) {
+  if t.len() >= 4 && t[0] == "select" && t[1] == "*" && t[2] == "from" && t[3] == "entries" {
+    if t.len() == 4 {
       return Ok(Execution { database: db, output: Output { ...output, rows: db.rows.take(200), plan: "ORDERED SCAN entries PRIMARY KEY, first 200 rows", comparisons: db.rows.len().min(200) } });
     }
-    if (t.len() != 8 || t[4] != "where" || t[5] != "key" || t[6] != "=") {
+    if t.len() != 8 || t[4] != "where" || t[5] != "key" || t[6] != "=" {
       return Err("Use SELECT * FROM entries WHERE key = 'text'.");
     }
     let key = literal(t[7])?;
     let (at, comparisons) = lower_bound(db.rows, key);
-    let rows = if (at < db.rows.len() && db.rows[at].key == key) { [db.rows[at]] } else { [] as Row[] };
+    let rows = if at < db.rows.len() && db.rows[at].key == key { [db.rows[at]] } else { [] as Row[] };
     return Ok(Execution { database: db, output: Output { ...output, rows: rows, comparisons: comparisons, plan: "BINARY SEARCH entries PRIMARY KEY" } });
   }
-  if (t.len() == 9 && t[0] == "insert" && t[1] == "into" && t[2] == "entries" && t[3] == "values" && t[4] == "(" && t[6] == "," && t[8] == ")") {
+  if t.len() == 9 && t[0] == "insert" && t[1] == "into" && t[2] == "entries" && t[3] == "values" && t[4] == "(" && t[6] == "," && t[8] == ")" {
     let rows = put(db.rows, Row { key: literal(t[5])?, value: literal(t[7])? }, true)?;
     return Ok(Execution { database: Database { ...db, rows: rows }, output: Output { ...output, changed: true, plan: "UNIQUE PRIMARY KEY INSERT" } });
   }
-  if (t.len() == 10 && t[0] == "update" && t[1] == "entries" && t[2] == "set" && t[3] == "value" && t[4] == "=" && t[6] == "where" && t[7] == "key" && t[8] == "=") {
+  if t.len() == 10 && t[0] == "update" && t[1] == "entries" && t[2] == "set" && t[3] == "value" && t[4] == "=" && t[6] == "where" && t[7] == "key" && t[8] == "=" {
     let rows = put(db.rows, Row { key: literal(t[9])?, value: literal(t[5])? }, false)?;
     return Ok(Execution { database: Database { ...db, rows: rows }, output: Output { ...output, changed: true, plan: "PRIMARY KEY UPDATE" } });
   }
-  if (t.len() == 7 && t[0] == "delete" && t[1] == "from" && t[2] == "entries" && t[3] == "where" && t[4] == "key" && t[5] == "=") {
+  if t.len() == 7 && t[0] == "delete" && t[1] == "from" && t[2] == "entries" && t[3] == "where" && t[4] == "key" && t[5] == "=" {
     let key = literal(t[6])?;
     let rows = db.rows |> array.filter((row: Row): bool => row.key != key);
     return Ok(Execution { database: Database { ...db, rows: rows }, output: Output { ...output, changed: rows.len() != db.rows.len(), plan: "PRIMARY KEY DELETE" } });
@@ -234,10 +234,10 @@ pub function execute(database: Database, sql: string): Result[Execution, string]
   let changed = false;
   let count = 0;
   for token in input.append(";") {
-    if (token == ";") {
-      if (current.len() > 0) {
+    if token == ";" {
+      if current.len() > 0 {
         count += 1;
-        if (count > 128) {
+        if count > 128 {
           return Err("A transaction has at most 128 statements.");
         }
         let result = statement(db, current)?;
@@ -250,7 +250,7 @@ pub function execute(database: Database, sql: string): Result[Execution, string]
       current = current.append(token);
     }
   }
-  if (changed) {
+  if changed {
     db = Database { ...db, revision: database.revision + 1 };
   }
   return Ok(Execution { database: db, output: Output { ...last, changed: changed } });

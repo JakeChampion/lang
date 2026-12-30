@@ -4,13 +4,13 @@ import "../ssa";
 import "../util";
 
 function effect(name: string, op: ssa.SInst): bool {
-  if (name == "parent") {
+  if name == "parent" {
     return op.kind_tag == ssa.ST_AT;
   }
-  if (op.kind_tag != ssa.CALL) {
+  if op.kind_tag != ssa.CALL {
     return false;
   }
-  if (name == "replace") {
+  if name == "replace" {
     return op.str == "__fern_rc_inc";
   }
   return (name == "__sem_drop_Parent" || name == "__sem_release_Parent") && op.str == "__fern_rc_dec";
@@ -27,7 +27,7 @@ pub function damaged(row: ssaprepare.Emitted): ssaprepare.Emitted {
   for b in f.blocks {
     let insts: ssa.SInst[] = [];
     for op in b.insts {
-      if (!changed && effect(f.name, op)) {
+      if !changed && effect(f.name, op) {
         insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false });
         changed = true;
       } else {
@@ -35,26 +35,26 @@ pub function damaged(row: ssaprepare.Emitted): ssaprepare.Emitted {
       }
     }
     let term = b.term;
-    if (wrapper_return(f.name, term)) {
+    if wrapper_return(f.name, term) {
       term = ssa.STerm { ...term, value: 1 };
       changed = true;
     }
-    if (f.name == "require" && !changed) {
+    if f.name == "require" && !changed {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: f.nvals, args: [], imm: 0, str: "unknown_effect", counted: false });
       changed = true;
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
   }
-  if (!changed) {
+  if !changed {
     print("missing retained mutation: " + f.name);
     exit(67);
   }
-  let bad = ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if (f.name == "require") { 1 } else { 0 }) };
+  let bad = ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if f.name == "require" { 1 } else { 0 }) };
   return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: ssa.Formed { ...row.body.formed, f: bad } } };
 }
 
 function name_of(name: string, names: string[]): string {
-  return if (util.has_str(names, name)) { "bound_" + name } else { name };
+  return if util.has_str(names, name) { "bound_" + name } else { name };
 }
 
 pub function renamed(rows: ssaprepare.Emitted[], names: string[]): ssaprepare.Emitted[] {
@@ -65,7 +65,7 @@ pub function renamed(rows: ssaprepare.Emitted[], names: string[]): ssaprepare.Em
     for b in f.blocks {
       let insts: ssa.SInst[] = [];
       for op in b.insts {
-        insts = insts.append(if (op.kind_tag == ssa.CALL) { ssa.SInst { ...op, str: name_of(op.str, names) } } else { op });
+        insts = insts.append(if op.kind_tag == ssa.CALL { ssa.SInst { ...op, str: name_of(op.str, names) } } else { op });
       }
       blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
     }
