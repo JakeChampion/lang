@@ -2011,7 +2011,10 @@ function frame(own s: App, ns: i64): App {
   }
   let lit_frames = if (s.lit_frames > 0) { s.lit_frames - 1 } else { 0 };
   let lit = if (lit_frames > 0) { s.lit } else { 0 };
-  return App { ...wound(s, m), last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: true };
+  // A display faster than the machine gets frames with no new picture.
+  let changed = console.frames(m) != before || lit != s.lit;
+  let t = wound(s, m);
+  return App { ...t, last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: t.dirty || changed };
 }
 
 // The page of the game of two persons shows, and the search for a phone

@@ -255,7 +255,7 @@ function test_list_shows(): test.TestOutcome {
 }
 
 // A tap on DEMO starts the machine: it runs for each frame of the display,
-// draws its picture, gives its sound, and keeps the screen on.
+// draws each new picture, gives its sound, and keeps the screen on.
 function test_demo_runs(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
@@ -270,8 +270,25 @@ function test_demo_runs(): test.TestOutcome {
   // The stem of the F of FERN on the display, and the corner of the display.
   let dark = f.pixel(lay.lcd.x + 49 * lay.scale + 1, lay.lcd.y + 17 * lay.scale + 1) == draw.rgb(0, 0, 0);
   let light = f.pixel(lay.lcd.x, lay.lcd.y) == draw.rgb(255, 255, 255);
-  got += (pictures(s) >= 29 && pictures(s) <= 31).to_string() + " " + (l.posted.get() - before).to_string() + " " + l.sounds.get().to_string() + " " + l.asked.get().to_string() + " " + dark.to_string() + " " + light.to_string() + " " + s.name;
-  return test.assert_eq(got, "1 1 true 0 true 30 30 31 true true ");
+  got += (pictures(s) >= 29 && pictures(s) <= 31).to_string() + " " + (l.posted.get() - before == pictures(s)).to_string() + " " + l.sounds.get().to_string() + " " + l.asked.get().to_string() + " " + dark.to_string() + " " + light.to_string() + " " + s.name;
+  return test.assert_eq(got, "1 1 true 0 true true 30 31 true true ");
+}
+
+// A display of 120 Hz gets a frame of the app only for a new picture of
+// the machine.
+function test_fast_display(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 2);
+  defer free_machine(s);
+  let before = l.posted.get();
+  let made = pictures(s);
+  for k in 0..60 {
+    s = at(s, android.Vsync(2i64 * FRAME_NS + (k + 1) as i64 * (FRAME_NS / 2i64)));
+  }
+  let shown = l.posted.get() - before;
+  return test.assert_eq(f"{shown == pictures(s) - made} {shown >= 29 && shown <= 31}", "true true");
 }
 
 // A machine that got no frame for a long time runs for a short time only.
@@ -1259,6 +1276,7 @@ function main(): i32 {
   let r = test.new("android gb control");
   r = r.it("the list shows", test_list_shows);
   r = r.it("the ROM of the app runs", test_demo_runs);
+  r = r.it("a display of 120 Hz shows each picture one time", test_fast_display);
   r = r.it("a long frame", test_long_frame);
   r = r.it("the sound that waits sets the speed", test_sound_paces);
   r = r.it("the pad moves the ball", test_pad_moves_the_ball);
