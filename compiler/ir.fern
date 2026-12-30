@@ -6255,7 +6255,8 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
       stored = stored.with(ops[j].i32_imm, true);
     }
   }
-  let moved = __alloc_bool(ops.len());
+  // For each op of the loop, whether it moves.
+  let moved = __alloc_bool(end - loop_idx);
   let pre: Op[] = [];
   let j = loop_idx + 1;
   while (j < end) {
@@ -6270,7 +6271,7 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
     let n = st - j + 1;
     for k in j..j + n {
       pre = pre.append(ops[k]);
-      moved = moved.with(k, true);
+      moved = moved.with(k - loop_idx, true);
     }
     stored = stored.with(ops[j + n - 1].i32_imm, false);
     j += n;
@@ -6286,7 +6287,7 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
     out = out.append(p);
   }
   for k in loop_idx..ops.len() {
-    if (!moved[k]) {
+    if (k >= end || !moved[k - loop_idx]) {
       out = out.append(ops[k]);
     }
   }

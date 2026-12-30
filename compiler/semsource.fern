@@ -5743,16 +5743,16 @@ function write_of(st: ast.Stmt, own acc: string[]): string[] {
 
 // The positions of the visible bindings that `writes` names, in order.
 function written_at(s: State, count: i32, writes: string[]): i32[] {
-  let written = __alloc_bool(count);
+  let found: i32[] = [];
   for name in writes {
     let i = s.by_name.find(s.names, name);
-    if (i >= 0) {
-      written = written.with(i, true);
+    if (i >= 0 && i < count) {
+      found = found.append(i);
     }
   }
   let at: i32[] = [];
-  for i in 0..count {
-    if (written[i]) {
+  for i in util.sorted_by(found, (a: i32, b: i32): bool => a > b) {
+    if (at.len() == 0 || at[at.len() - 1] != i) {
       at = at.append(i);
     }
   }
