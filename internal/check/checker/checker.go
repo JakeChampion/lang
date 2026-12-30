@@ -6897,7 +6897,7 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 	for _, td := range prog.Traits {
 		// The load keeps a trait of another module, but not each type that
 		// the trait names.
-		if td.SourceModule != "" && td.SourceModule != c.entryModule {
+		if prog.Monomorphized || td.SourceModule != "" && td.SourceModule != c.entryModule {
 			continue
 		}
 		known := withSelf(typeParamSet(td.TypeParams), td.AssocTypes...)

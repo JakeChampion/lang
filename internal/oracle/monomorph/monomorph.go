@@ -593,6 +593,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 
 	info.GenericFuncs = map[string]*ast.FuncDecl{}
 	info.GenericStructs = map[string]*ast.StructDecl{}
+	prog.Monomorphized = true
 	newInfo, err := checker.CheckTarget(prog, info.Target)
 	if len(refused) > 0 {
 		// The generic functions of the refused calls are not instances, so
@@ -1344,7 +1345,7 @@ func implBoundsHold(info *checker.Info, impl *ast.ImplDecl, sub map[string]ast.T
 
 func containsParamType(t ast.Type) bool {
 	switch x := t.(type) {
-	case ast.ParamType:
+	case ast.ParamType, ast.SelfType:
 		return true
 	case ast.StructType:
 		return hasParamType(x.Args)
@@ -1475,6 +1476,21 @@ func rewriteGenericStructTypes(prog *ast.Program, info *checker.Info, into map[i
 			for pi := range ed.Variants[vi].Payloads {
 				rewrite(&ed.Variants[vi].Payloads[pi])
 			}
+		}
+	}
+	// A type that names a type parameter or `Self` has no instance here.
+	rewriteClosed := func(slot *ast.Type) {
+		if *slot != nil && !containsParamType(*slot) {
+			rewrite(slot)
+		}
+	}
+	for _, td := range prog.Traits {
+		for mi := range td.Methods {
+			m := &td.Methods[mi]
+			for i := range m.Params {
+				rewriteClosed(&m.Params[i].Type)
+			}
+			rewriteClosed(&m.Result)
 		}
 	}
 }
