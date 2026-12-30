@@ -1,0 +1,497 @@
+// The sound chip of the SNES machine: 8 voices that play compressed
+// samples from the memory of the sound processor, the noise, and the echo.
+// It makes 32000 frames of sound a second, and a curve makes the frames of
+// the phone from them.
+import "std/f64";
+import "../block";
+import "./state";
+
+// The words of a voice. BUFFER holds the last 12 samples.
+const ADDRESS: i32 = 0;
+
+const BYTE: i32 = 1;
+
+const PLACE: i32 = 2;
+
+const PART: i32 = 3;
+
+const LEVEL: i32 = 4;
+
+const HIDDEN: i32 = 5;
+
+const PHASE: i32 = 6;
+
+const DELAY: i32 = 7;
+
+const OUTPUT: i32 = 8;
+
+const BUFFER: i32 = 10;
+
+const VOICE_WORDS: i32 = 24;
+
+// The phases of the level of a voice.
+const RELEASE: i32 = 0;
+
+const ATTACK: i32 = 1;
+
+const DECAY: i32 = 2;
+
+const SUSTAIN: i32 = 3;
+
+// The words of all the voices.
+const CLOCK: i32 = state.MIXER;
+
+const NOISE: i32 = state.MIXER + 1;
+
+const EVEN: i32 = state.MIXER + 2;
+
+const KEYS_ON: i32 = state.MIXER + 3;
+
+const STARTS: i32 = state.MIXER + 4;
+
+const ECHO_AT: i32 = state.MIXER + 5;
+
+const ECHO_LENGTH: i32 = state.MIXER + 6;
+
+const ECHO_PLACE: i32 = state.MIXER + 7;
+
+const LEFT: i32 = state.MIXER + 8;
+
+const RIGHT: i32 = state.MIXER + 9;
+
+const ECHO_LEFT: i32 = state.MIXER + 10;
+
+const ECHO_RIGHT: i32 = state.MIXER + 11;
+
+pub const WAITING: i32 = state.MIXER + 12;
+
+pub const RATE: i32 = state.MIXER + 13;
+
+const TIME: i32 = state.MIXER + 14;
+
+// The last 4 frames of sound, left then right, and the last 8 frames of
+// the echo.
+const LAST: i32 = state.MIXER + 16;
+
+const HISTORY: i32 = state.MIXER + 24;
+
+// The frames of sound of the chip in a second.
+const FRAMES: i32 = 32040;
+
+const RATES: i32[] = [0, 2048, 1536, 1280, 1024, 768, 640, 512, 384, 320, 256, 192, 160, 128, 96, 80, 64, 48, 40, 32, 24, 20, 16, 12, 10, 8, 6, 5, 4, 3, 2, 1];
+
+const PHASES: i32[] = [0, 1040, 536];
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): void {
+  block.set(g, word, v);
+}
+
+function reg(g: block.Block, r: i32): i32 {
+  return block.byte(g, state.SOUND_REGS + r);
+}
+
+function signed_reg(g: block.Block, r: i32): i32 {
+  return reg(g, r) << 24 >> 24;
+}
+
+function ram(g: block.Block, a: i32): i32 {
+  return block.byte(g, state.SOUND_RAM + (a & 0xFFFF));
+}
+
+function ram16(g: block.Block, a: i32): i32 {
+  return ram(g, a) | ram(g, a + 1) << 8;
+}
+
+function half(v: i32): i32 {
+  return v << 16 >> 16;
+}
+
+function limited(v: i32): i32 {
+  return if (v > 32767) { 32767 } else if (v < -32768) { -32768 } else { v };
+}
+
+// It is the time of a step at the rate `rate`.
+function due(g: block.Block, rate: i32): bool {
+  if (rate == 0) {
+    return false;
+  }
+  return (get(g, CLOCK) + PHASES[(rate - 1) % 3]) % RATES[rate] == 0;
+}
+
+pub function read(g: block.Block, r: i32): i32 {
+  return reg(g, r & 0x7F);
+}
+
+pub function write(g: block.Block, r: i32, v: i32): void {
+  if (r > 0x7F) {
+    return;
+  }
+  block.set_byte(g, state.SOUND_REGS + r, if (r == 0x7C) { 0 } else { v });
+  if (r == 0x4C) {
+    set(g, KEYS_ON, v);
+  }
+}
+
+// The sample that a group of 4 bits stands for, before its filter.
+function unpacked(bits: i32, shift: i32): i32 {
+  let v = bits << 28 >> 28;
+  if (shift > 12) {
+    return if (v < 0) { -2048 } else { 0 };
+  }
+  return v << shift >> 1;
+}
+
+// Adds a part of the two samples before to `v`, in one of 4 ways.
+function filtered(v: i32, one: i32, two: i32, way: i32): i32 {
+  let half_two = two >> 1;
+  return match (way) {
+    0 => v,
+    1 => v + (one >> 1) + (-one >> 5),
+    2 => v + one - half_two + (half_two >> 4) + (one * -3 >> 6),
+    _ => v + one - half_two + (one * -13 >> 7) + (half_two * 3 >> 4),
+  };
+}
+
+// The next 4 samples of the voice at `w` go in its buffer. After a block
+// of 9 bytes, the voice goes to the next block or to its loop.
+function decoded(g: block.Block, w: i32, n: i32): void {
+  let a = get(g, w + ADDRESS);
+  let at = get(g, w + BYTE);
+  let head = ram(g, a);
+  let bits = ram(g, a + at) << 8 | ram(g, a + at + 1);
+  let place = get(g, w + PLACE);
+  for k in 0..4 {
+    let one = get(g, w + BUFFER + (place + 11) % 12);
+    let two = get(g, w + BUFFER + (place + 10) % 12);
+    let v = filtered(unpacked(bits >> 12 - k * 4 & 15, head >> 4), one, two, head >> 2 & 3);
+    set(g, w + BUFFER + place, half(limited(v) * 2));
+    place = (place + 1) % 12;
+  }
+  set(g, w + PLACE, place);
+  if (at < 7) {
+    set(g, w + BYTE, at + 2);
+    return;
+  }
+  set(g, w + BYTE, 1);
+  set(g, w + ADDRESS, a + 9 & 0xFFFF);
+  if ((head & 1) != 0) {
+    set(g, w + ADDRESS, ram16(g, sample_entry(g, n) + 2));
+    block.set_byte(g, state.SOUND_REGS + 0x7C, reg(g, 0x7C) | 1 << n);
+  }
+}
+
+// The place of the two addresses of the sample of the voice `n`.
+function sample_entry(g: block.Block, n: i32): i32 {
+  return (reg(g, 0x5D) << 8) + reg(g, n * 16 + 4) * 4;
+}
+
+function curve(g: block.Block, k: i32): i32 {
+  return block.half(g, state.CURVE + k * 2);
+}
+
+// The level of the voice at `w` between its samples.
+function between(g: block.Block, w: i32): i32 {
+  let part = get(g, w + PART);
+  let k = part >> 4 & 0xFF;
+  let at = get(g, w + PLACE) + (part >> 12);
+  let sum = curve(g, 255 - k) * get(g, w + BUFFER + at % 12) >> 11;
+  sum += curve(g, 511 - k) * get(g, w + BUFFER + (at + 1) % 12) >> 11;
+  sum += curve(g, 256 + k) * get(g, w + BUFFER + (at + 2) % 12) >> 11;
+  sum = half(sum) + (curve(g, k) * get(g, w + BUFFER + (at + 3) % 12) >> 11);
+  return limited(sum) & ~1;
+}
+
+// The level after a step by the two registers of the attack, and the rate
+// of the step, from the bit 16.
+function by_phases(g: block.Block, w: i32, r: i32, level: i32): i32 {
+  let first = reg(g, r + 5);
+  if (get(g, w + PHASE) >= DECAY) {
+    let to = level - 1;
+    to -= to >> 8;
+    let rate = if (get(g, w + PHASE) == DECAY) { (first >> 3 & 14) + 16 } else { reg(g, r + 6) & 31 };
+    return rate << 16 | to & 0xFFFF;
+  }
+  let rate = (first & 15) * 2 + 1;
+  return rate << 16 | level + (if (rate < 31) { 0x20 } else { 0x400 });
+}
+
+// The same for the register of the gain.
+function by_gain(g: block.Block, w: i32, gain: i32, level: i32): i32 {
+  let rate = (gain & 31) << 16;
+  let less = level - 1;
+  return match (gain >> 5) {
+    4 => rate | level - 0x20 & 0xFFFF,
+    5 => rate | less - (less >> 8) & 0xFFFF,
+    6 => rate | level + 0x20,
+    7 => rate | level + (if (get(g, w + HIDDEN) >= 0x600) { 8 } else { 0x20 }),
+    _ => 31 << 16 | gain * 16,
+  };
+}
+
+// The level `to` of the voice at `w` in its limits. The attack ends at a
+// limit.
+function phase_limited(g: block.Block, w: i32, to: i32): i32 {
+  if (to >= 0 && to <= 0x7FF) {
+    return to;
+  }
+  if (get(g, w + PHASE) == ATTACK) {
+    set(g, w + PHASE, DECAY);
+  }
+  return if (to < 0) { 0 } else { 0x7FF };
+}
+
+// The level of the voice at `w`, with its registers from `r`, goes on.
+function enveloped(g: block.Block, w: i32, r: i32): void {
+  let level = get(g, w + LEVEL);
+  if (get(g, w + PHASE) == RELEASE) {
+    set(g, w + LEVEL, if (level < 8) { 0 } else { level - 8 });
+    return;
+  }
+  let phased = (reg(g, r + 5) & 0x80) != 0;
+  let step = if (phased) { by_phases(g, w, r, level) } else { by_gain(g, w, reg(g, r + 7), level) };
+  let to = half(step);
+  let limit = reg(g, if (phased) { r + 6 } else { r + 7 }) >> 5;
+  if (to >> 8 == limit && get(g, w + PHASE) == DECAY) {
+    set(g, w + PHASE, SUSTAIN);
+  }
+  set(g, w + HIDDEN, to);
+  to = phase_limited(g, w, to);
+  if (due(g, step >> 16)) {
+    set(g, w + LEVEL, to);
+  }
+}
+
+// The first frames of a voice: it reads its address and fills its buffer.
+function voice_starts(g: block.Block, w: i32, n: i32): void {
+  let delay = get(g, w + DELAY);
+  if (delay == 5) {
+    set(g, w + ADDRESS, ram16(g, sample_entry(g, n)));
+    set(g, w + BYTE, 1);
+    set(g, w + PLACE, 0);
+  }
+  delay -= 1;
+  set(g, w + DELAY, delay);
+  set(g, w + LEVEL, 0);
+  set(g, w + HIDDEN, 0);
+  set(g, w + PART, if ((delay & 3) != 0) { 0x4000 } else { 0 });
+}
+
+// The keys of the voice `n` change at each second frame.
+function keyed(g: block.Block, w: i32, n: i32): void {
+  if (get(g, EVEN) == 0) {
+    return;
+  }
+  if ((reg(g, 0x5C) >> n & 1) != 0) {
+    set(g, w + PHASE, RELEASE);
+  }
+  if ((get(g, STARTS) >> n & 1) != 0) {
+    set(g, w + DELAY, 5);
+    set(g, w + PHASE, ATTACK);
+  }
+}
+
+// The step of the voice `n` in its samples. The voice before can change it.
+function pitch(g: block.Block, n: i32): i32 {
+  let r = n * 16;
+  let step = (reg(g, r + 2) | reg(g, r + 3) << 8) & 0x3FFF;
+  if (n > 0 && (reg(g, 0x2D) >> n & 1) != 0) {
+    let before = get(g, state.VOICES + (n - 1) * VOICE_WORDS + OUTPUT);
+    step += (before >> 5) * step >> 10;
+  }
+  return step;
+}
+
+// Adds the output `out` of the voice `n` to the two sides, and to the
+// echo.
+function voice_heard(g: block.Block, n: i32, out: i32): void {
+  let left = out * signed_reg(g, n * 16) >> 7;
+  let right = out * signed_reg(g, n * 16 + 1) >> 7;
+  set(g, LEFT, limited(get(g, LEFT) + left));
+  set(g, RIGHT, limited(get(g, RIGHT) + right));
+  if ((reg(g, 0x4D) >> n & 1) != 0) {
+    set(g, ECHO_LEFT, limited(get(g, ECHO_LEFT) + left));
+    set(g, ECHO_RIGHT, limited(get(g, ECHO_RIGHT) + right));
+  }
+}
+
+// The output of the voice `n`: the noise or its sample, at its level.
+function voice_level(g: block.Block, w: i32, n: i32): i32 {
+  let level = get(g, w + LEVEL);
+  if (level == 0) {
+    return 0;
+  }
+  let raw = if ((reg(g, 0x3D) >> n & 1) != 0) { half(get(g, NOISE) * 2) } else { between(g, w) };
+  return raw * level >> 11 & ~1;
+}
+
+// One frame of the voice `n`.
+function voice(g: block.Block, n: i32): void {
+  let w = state.VOICES + n * VOICE_WORDS;
+  let step = pitch(g, n);
+  if (get(g, w + DELAY) > 0) {
+    voice_starts(g, w, n);
+    step = 0;
+  }
+  let out = voice_level(g, w, n);
+  set(g, w + OUTPUT, out);
+  block.set_byte(g, state.SOUND_REGS + n * 16 + 8, get(g, w + LEVEL) >> 4);
+  block.set_byte(g, state.SOUND_REGS + n * 16 + 9, out >> 8);
+  if ((reg(g, 0x6C) & 0x80) != 0 || get(g, w + DELAY) != 4 && (ram(g, get(g, w + ADDRESS)) & 3) == 1) {
+    set(g, w + PHASE, RELEASE);
+    set(g, w + LEVEL, 0);
+  }
+  keyed(g, w, n);
+  if (get(g, w + DELAY) == 0) {
+    enveloped(g, w, n * 16);
+  }
+  let part = get(g, w + PART);
+  if (part >= 0x4000) {
+    decoded(g, w, n);
+  }
+  part = (part & 0x3FFF) + step;
+  set(g, w + PART, if (part > 0x7FFF) { 0x7FFF } else { part });
+  voice_heard(g, n, out);
+}
+
+// The echo of one side: the last 8 frames of it through 8 numbers.
+function echo_side(g: block.Block, side: i32): i32 {
+  let place = get(g, ECHO_PLACE);
+  let sum = 0;
+  for k in 0..7 {
+    sum += get(g, HISTORY + (place + 1 + k & 7) * 2 + side) * signed_reg(g, k * 16 + 15) >> 6;
+  }
+  let newest = get(g, HISTORY + place * 2 + side) * signed_reg(g, 0x7F) >> 6;
+  return limited(half(sum) + newest) & ~1;
+}
+
+function echo_written(g: block.Block, a: i32, side: i32, sum: i32, heard: i32): void {
+  let v = limited(sum + (heard * signed_reg(g, 0x0D) >> 7)) & ~1;
+  block.set_byte(g, state.SOUND_RAM + (a + side * 2 & 0xFFFF), v);
+  block.set_byte(g, state.SOUND_RAM + (a + side * 2 + 1 & 0xFFFF), v >> 8);
+}
+
+// The echo reads a frame from its ring in the memory, and writes a new one
+// there. The result has the two sides of the output, 16 bits each.
+function echo(g: block.Block): void {
+  let a = (reg(g, 0x6D) << 8) + get(g, ECHO_AT);
+  let place = get(g, ECHO_PLACE) + 1 & 7;
+  set(g, ECHO_PLACE, place);
+  set(g, HISTORY + place * 2, half(ram16(g, a)) >> 1);
+  set(g, HISTORY + place * 2 + 1, half(ram16(g, a + 2)) >> 1);
+  let left = echo_side(g, 0);
+  let right = echo_side(g, 1);
+  set(g, LEFT, limited((get(g, LEFT) * signed_reg(g, 0x0C) >> 7) + (left * signed_reg(g, 0x2C) >> 7)));
+  set(g, RIGHT, limited((get(g, RIGHT) * signed_reg(g, 0x1C) >> 7) + (right * signed_reg(g, 0x3C) >> 7)));
+  if ((reg(g, 0x6C) & 0x20) == 0) {
+    echo_written(g, a, 0, get(g, ECHO_LEFT), left);
+    echo_written(g, a, 1, get(g, ECHO_RIGHT), right);
+  }
+  if (get(g, ECHO_AT) == 0) {
+    set(g, ECHO_LENGTH, (reg(g, 0x7D) & 15) << 11);
+  }
+  let next = get(g, ECHO_AT) + 4;
+  set(g, ECHO_AT, if (next >= get(g, ECHO_LENGTH)) { 0 } else { next });
+}
+
+// The work of each frame that the voices share.
+function shared(g: block.Block): void {
+  let clock = get(g, CLOCK);
+  set(g, CLOCK, if (clock == 0) { 0x77FF } else { clock - 1 });
+  let even = get(g, EVEN) ^ 1;
+  set(g, EVEN, even);
+  if (even != 0) {
+    let keys = get(g, KEYS_ON) & ~get(g, STARTS);
+    set(g, KEYS_ON, keys);
+    set(g, STARTS, keys);
+  }
+  if (due(g, reg(g, 0x6C) & 31)) {
+    let n = get(g, NOISE);
+    set(g, NOISE, n >> 1 & 0x3FFF | ((n ^ n >> 1) & 1) << 14);
+  }
+}
+
+// The level at `t` between the second and the third of 4 frames. `t` goes
+// from 0 to RATE.
+function smooth(g: block.Block, side: i32, t: f64): i32 {
+  let a = get(g, LAST + side) as f64;
+  let b = get(g, LAST + 2 + side) as f64;
+  let c = get(g, LAST + 4 + side) as f64;
+  let d = get(g, LAST + 6 + side) as f64;
+  let slope = (c - a) * 0.5;
+  let bend = a - b * 2.5 + c * 2.0 - d * 0.5;
+  let twist = (d - a) * 0.5 + (b - c) * 1.5;
+  return limited((((twist * t + bend) * t + slope) * t + b) as i32);
+}
+
+// A frame of the chip goes to the phone: it makes 0, 1 or more frames.
+function heard(g: block.Block): void {
+  for k in 0..6 {
+    set(g, LAST + k, get(g, LAST + k + 2));
+  }
+  let quiet = (reg(g, 0x6C) & 0x40) != 0;
+  set(g, LAST + 6, if (quiet) { 0 } else { get(g, LEFT) });
+  set(g, LAST + 7, if (quiet) { 0 } else { get(g, RIGHT) });
+  let time = get(g, TIME);
+  let rate = get(g, RATE);
+  while (time < rate) {
+    let t = time as f64 / (rate as f64);
+    block.hear(g, state.SOUND, WAITING, smooth(g, 0, t), smooth(g, 1, t));
+    time += FRAMES;
+  }
+  set(g, TIME, time - rate);
+}
+
+// The chip makes one frame of sound.
+pub function frame(g: block.Block): void {
+  shared(g);
+  set(g, LEFT, 0);
+  set(g, RIGHT, 0);
+  set(g, ECHO_LEFT, 0);
+  set(g, ECHO_RIGHT, 0);
+  for n in 0..8 {
+    voice(g, n);
+  }
+  echo(g);
+  heard(g);
+}
+
+const TURN: f64 = 3.141592653589793;
+
+// The height of the curve between the samples at `k`, from 0 to 511.
+function height(k: i32): f64 {
+  let x = 511.5 - k as f64;
+  let s = (TURN * x * 1.28 / 1024.0).sin();
+  let t = ((TURN * x * 2.0 / 1023.0).cos() - 1.0) * 0.5;
+  let u = ((TURN * x * 4.0 / 1023.0).cos() - 1.0) * 0.08;
+  return s * (t + u + 1.0) / x;
+}
+
+// Makes the curve. The 4 numbers that one place between two samples uses
+// have the sum 2048.
+function curve_made(g: block.Block): void {
+  for k in 0..128 {
+    let places = [k, k + 256, 511 - k, 255 - k];
+    let sum = 0.0;
+    for at in places {
+      sum += height(at);
+    }
+    for at in places {
+      block.set_half(g, state.CURVE + at * 2, (height(at) * 2048.0 / sum + 0.5) as i32);
+    }
+  }
+}
+
+// The chip starts quiet, and it makes `rate` frames a second.
+pub function start(g: block.Block, rate: i32): void {
+  set(g, RATE, rate);
+  set(g, NOISE, 0x4000);
+  block.set_byte(g, state.SOUND_REGS + 0x6C, 0xE0);
+  for n in 0..8 {
+    set(g, state.VOICES + n * VOICE_WORDS + BYTE, 1);
+  }
+  curve_made(g);
+}

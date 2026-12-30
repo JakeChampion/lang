@@ -1,0 +1,286 @@
+// The registers of the display of the SNES machine, from 2100 to 213F, and
+// its three memories. draw.fern makes the lines from them.
+import "../block";
+import "./state";
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): void {
+  block.set(g, word, v);
+}
+
+// The last byte that the program wrote in the register `r`.
+pub function last(g: block.Block, r: i32): i32 {
+  return block.byte(g, state.REGS + r);
+}
+
+// The lines of the picture that the program chose.
+pub function rows(g: block.Block): i32 {
+  return if ((last(g, 0x33) & 4) != 0) { 239 } else { 224 };
+}
+
+function dark(g: block.Block): bool {
+  return (last(g, 0) & 0x80) != 0;
+}
+
+// The offset in the memory of the display of the address of the program.
+// A program can turn the low bits, to write a picture tile by tile.
+function video_at(g: block.Block): i32 {
+  let a = get(g, state.V_ADDRESS);
+  let turn = last(g, 0x15) >> 2 & 3;
+  if (turn != 0) {
+    let bits = 7 + turn;
+    let low = a & (1 << bits) - 1;
+    a = a & ~((1 << bits) - 1) | low << 3 & (1 << bits) - 1 | low >> bits - 3;
+  }
+  return state.VRAM + (a & 0x7FFF) * 2;
+}
+
+const STEPS: i32[] = [1, 32, 128, 128];
+
+// The address goes on after the byte that VMAIN tells.
+function video_next(g: block.Block, high: bool): void {
+  let mode = last(g, 0x15);
+  if ((mode & 0x80) != 0 == high) {
+    set(g, state.V_ADDRESS, get(g, state.V_ADDRESS) + STEPS[mode & 3] & 0xFFFF);
+  }
+}
+
+function video_write(g: block.Block, high: bool, v: i32): void {
+  block.set_byte(g, video_at(g) + (if (high) { 1 } else { 0 }), v);
+  video_next(g, high);
+}
+
+// A read gives the word that the last read or the last address took.
+function video_read(g: block.Block, high: bool): i32 {
+  let held = get(g, state.V_HELD);
+  if ((last(g, 0x15) & 0x80) != 0 == high) {
+    set(g, state.V_HELD, block.half(g, video_at(g)));
+  }
+  video_next(g, high);
+  return if (high) { held >> 8 } else { held & 0xFF };
+}
+
+function video_address(g: block.Block, high: bool, v: i32): void {
+  let a = get(g, state.V_ADDRESS);
+  set(g, state.V_ADDRESS, if (high) { a & 0xFF | v << 8 } else { a & 0xFF00 | v });
+  set(g, state.V_HELD, block.half(g, video_at(g)));
+}
+
+// The memory of the objects has 512 bytes for the places and the tiles,
+// and 32 bytes for the sizes.
+function object_at(a: i32): i32 {
+  return state.OAM + (if (a >= 0x200) { 0x200 | a & 0x1F } else { a });
+}
+
+function object_write(g: block.Block, v: i32): void {
+  let a = get(g, state.O_ADDRESS);
+  if (a >= 0x200) {
+    block.set_byte(g, object_at(a), v);
+  } else if ((a & 1) == 0) {
+    set(g, state.O_HELD, v);
+  } else {
+    block.set_byte(g, object_at(a - 1), get(g, state.O_HELD));
+    block.set_byte(g, object_at(a), v);
+  }
+  set(g, state.O_ADDRESS, a + 1 & 0x3FF);
+}
+
+function object_address(g: block.Block): void {
+  set(g, state.O_ADDRESS, (last(g, 2) | (last(g, 3) & 1) << 8) * 2);
+}
+
+function color_write(g: block.Block, v: i32): void {
+  let a = get(g, state.C_ADDRESS);
+  if ((a & 1) == 0) {
+    set(g, state.C_HELD, v);
+  } else {
+    block.set_half(g, state.CGRAM + a - 1, get(g, state.C_HELD) | (v & 0x7F) << 8);
+  }
+  set(g, state.C_ADDRESS, a + 1 & 0x1FF);
+}
+
+// The registers of the scroll take two writes. The console keeps parts of
+// the writes before.
+function scroll_write(g: block.Block, r: i32, v: i32): void {
+  let n = r - 0x0D >> 1;
+  let old = get(g, state.LAST_1);
+  if ((r - 0x0D & 1) == 0) {
+    set(g, state.H_SCROLL + n, (v << 8 | old & ~7 | get(g, state.LAST_2) & 7) & 0x3FF);
+    set(g, state.LAST_2, v);
+  } else {
+    set(g, state.V_SCROLL + n, (v << 8 | old) & 0x3FF);
+  }
+  set(g, state.LAST_1, v);
+  if (n == 0) {
+    turn_write(g, if (r == 0x0D) { state.TURN_H } else { state.TURN_V }, v);
+  }
+}
+
+// The registers of the mode 7 take two writes also.
+function turn_write(g: block.Block, word: i32, v: i32): void {
+  set(g, word, (v << 8 | get(g, state.TURN_LAST)) << 16 >> 16);
+  set(g, state.TURN_LAST, v);
+}
+
+// The product of two numbers of the mode 7, for a program that has no use
+// for that mode.
+function product(g: block.Block): i32 {
+  return get(g, state.TURN) * (get(g, state.TURN + 1) >> 8);
+}
+
+function fixed_write(g: block.Block, v: i32): void {
+  let c = get(g, state.FIXED);
+  for k in 0..3 {
+    if ((v >> k + 5 & 1) != 0) {
+      c = c & ~(31 << k * 5) | (v & 31) << k * 5;
+    }
+  }
+  set(g, state.FIXED, c);
+}
+
+// A write of `v` to the register 2100 + `r`.
+// fern-lint: allow cyclomatic-complexity
+pub function write(g: block.Block, r: i32, v: i32): void {
+  block.set_byte(g, state.REGS + r, v);
+  match (r) {
+    0x02 | 0x03 => {
+      object_address(g);
+    },
+    0x04 => {
+      object_write(g, v);
+    },
+    0x0D | 0x0E | 0x0F | 0x10 | 0x11 | 0x12 | 0x13 | 0x14 => {
+      scroll_write(g, r, v);
+    },
+    0x16 => {
+      video_address(g, false, v);
+    },
+    0x17 => {
+      video_address(g, true, v);
+    },
+    0x18 => {
+      video_write(g, false, v);
+    },
+    0x19 => {
+      video_write(g, true, v);
+    },
+    0x1B | 0x1C | 0x1D | 0x1E | 0x1F | 0x20 => {
+      turn_write(g, state.TURN + r - 0x1B, v);
+    },
+    0x21 => {
+      set(g, state.C_ADDRESS, v * 2);
+    },
+    0x22 => {
+      color_write(g, v);
+    },
+    0x32 => {
+      fixed_write(g, v);
+    },
+    _ => {}
+  }
+}
+
+// Keeps the place of the display for the registers 213C and 213D.
+pub function latch(g: block.Block): void {
+  set(g, state.H_LATCH, get(g, state.H) / 4);
+  set(g, state.V_LATCH, get(g, state.LINE));
+  set(g, state.LATCHED, 0x40);
+}
+
+// The two halves of a place, one at each read. `bit` is the bit of the
+// place in HIGH_READ.
+function place_read(g: block.Block, word: i32, bit: i32): i32 {
+  let high = get(g, state.HIGH_READ);
+  set(g, state.HIGH_READ, high ^ bit);
+  return if ((high & bit) != 0) { get(g, word) >> 8 & 1 } else { get(g, word) & 0xFF };
+}
+
+function object_read(g: block.Block): i32 {
+  let a = get(g, state.O_ADDRESS);
+  set(g, state.O_ADDRESS, a + 1 & 0x3FF);
+  return block.byte(g, object_at(a));
+}
+
+function color_read(g: block.Block): i32 {
+  let a = get(g, state.C_ADDRESS);
+  set(g, state.C_ADDRESS, a + 1 & 0x1FF);
+  return block.byte(g, state.CGRAM + a);
+}
+
+// The status of the display. A read frees the place that latch kept.
+function status(g: block.Block): i32 {
+  let out = get(g, state.LATCHED) | get(g, state.FIELD) << 7 | get(g, state.SLOW) << 4 | 3;
+  set(g, state.LATCHED, 0);
+  set(g, state.HIGH_READ, 0);
+  return out;
+}
+
+// The byte that the register 2100 + `r` gives.
+// fern-lint: allow cyclomatic-complexity
+pub function read(g: block.Block, r: i32): i32 {
+  match (r) {
+    0x34 | 0x35 | 0x36 => {
+      return product(g) >> (r - 0x34) * 8 & 0xFF;
+    },
+    0x37 => {
+      latch(g);
+      return get(g, state.BUS);
+    },
+    0x38 => {
+      return object_read(g);
+    },
+    0x39 => {
+      return video_read(g, false);
+    },
+    0x3A => {
+      return video_read(g, true);
+    },
+    0x3B => {
+      return color_read(g);
+    },
+    0x3C => {
+      return place_read(g, state.H_LATCH, 1);
+    },
+    0x3D => {
+      return place_read(g, state.V_LATCH, 2);
+    },
+    0x3E => {
+      return get(g, state.OBJECT_FLAGS) | 1;
+    },
+    0x3F => {
+      return status(g);
+    },
+    _ => {
+      return get(g, state.BUS);
+    }
+  }
+}
+
+// A picture starts.
+pub function started(g: block.Block): void {
+  set(g, state.OBJECT_FLAGS, 0);
+}
+
+// The lines of a picture are over: the picture shows.
+pub function ended(g: block.Block): void {
+  block.copy(g, state.FRONT, state.BACK, state.LCD_W * state.LCD_H * 2);
+  set(g, state.FRAMES, get(g, state.FRAMES) + 1);
+  if (!dark(g)) {
+    object_address(g);
+  }
+}
+
+// The display starts dark.
+pub function start(g: block.Block): void {
+  block.set_byte(g, state.REGS, 0x80);
+  for b in 0..256 {
+    let word = 0;
+    for k in 0..8 {
+      word |= (b >> 7 - k & 1) << k * 4;
+    }
+    set(g, state.SPREAD / 4 + b, word);
+  }
+}

@@ -45,8 +45,9 @@ pub const LOAD: i32 = 4;
 // `fast`, `save` and `load` are the buttons of the bar. `lcd` is
 // the display, with `scale` pixels of the window for each of its pixels.
 // The pad is a circle at `pad_x` and `pad_y` of radius `pad_r`. A and B are
-// circles of radius `btn_r`. `shoulders` tells that the machine has the
-// buttons L and R, which are at `left` and `right`.
+// circles of radius `btn_r`, and X and Y also if `four` tells that the
+// machine has them. `shoulders` tells that the machine has the buttons L
+// and R, which are at `left` and `right`.
 pub struct Layout {
   menu: look.Rect,
   fast: look.Rect,
@@ -61,6 +62,11 @@ pub struct Layout {
   a_y: i32,
   b_x: i32,
   b_y: i32,
+  x_x: i32,
+  x_y: i32,
+  y_x: i32,
+  y_y: i32,
+  four: bool,
   btn_r: i32,
   select: look.Rect,
   start: look.Rect,
@@ -78,14 +84,15 @@ function least(a: i32, b: i32): i32 {
 
 // The layout of a window of `w` by `h` for the first machine.
 pub function layout(w: i32, h: i32, top: i32): Layout {
-  return layout_for(w, h, top, 160, 144, false);
+  return layout_for(w, h, top, 160, 144, false, false);
 }
 
 // The layout of a window of `w` by `h` for a display of `lcd_w` by `lcd_h`
 // pixels: the display is as large as a whole count of pixels lets it be,
 // in the upper half, and the pad and the buttons are below it.
-// `shoulders` tells that the machine has the buttons L and R.
-pub function layout_for(w: i32, h: i32, top: i32, lcd_w: i32, lcd_h: i32, shoulders: bool): Layout {
+// `shoulders` tells that the machine has the buttons L and R, and `four`
+// that it has X and Y. The four buttons are at the points of a square.
+pub function layout_for(w: i32, h: i32, top: i32, lcd_w: i32, lcd_h: i32, shoulders: bool, four: bool): Layout {
   let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
   let bar_h = arcade.dp(w, h, 44);
   let scale = arcade.at_least(least((w - 2 * arcade.dp(w, h, 8)) / lcd_w, h / 2 / lcd_h), 1);
@@ -98,7 +105,9 @@ pub function layout_for(w: i32, h: i32, top: i32, lcd_w: i32, lcd_h: i32, should
   let ah = h - ay - arcade.dp(w, h, 24);
   let pad_r = arcade.at_least(least(w * 18 / 100, ah * 30 / 100), 4);
   let pad_y = ay + ah * 40 / 100;
-  let btn_r = pad_r * 48 / 100;
+  let btn_r = pad_r * (if (four) { 38 } else { 48 }) / 100;
+  let mid = w * 76 / 100;
+  let arm = pad_r * 82 / 100;
   let py = ay + ah * 84 / 100;
   let gap = arcade.dp(w, h, 16);
   let mh = arcade.dp(w, h, 32);
@@ -116,10 +125,15 @@ pub function layout_for(w: i32, h: i32, top: i32, lcd_w: i32, lcd_h: i32, should
     pad_x: w * 25 / 100,
     pad_y: pad_y,
     pad_r: pad_r,
-    a_x: w * 86 / 100,
-    a_y: pad_y - btn_r * 8 / 10,
-    b_x: w * 65 / 100,
-    b_y: pad_y + btn_r * 8 / 10,
+    a_x: if (four) { mid + arm } else { w * 86 / 100 },
+    a_y: if (four) { pad_y } else { pad_y - btn_r * 8 / 10 },
+    b_x: if (four) { mid } else { w * 65 / 100 },
+    b_y: pad_y + (if (four) { arm } else { btn_r * 8 / 10 }),
+    x_x: mid,
+    x_y: pad_y - arm,
+    y_x: mid - arm,
+    y_y: pad_y,
+    four: four,
     btn_r: btn_r,
     select: look.Rect { x: w / 2 - gap / 2 - pw, y: py, w: pw, h: ph },
     start: look.Rect { x: w / 2 + gap / 2, y: py, w: pw, h: ph },
@@ -164,9 +178,9 @@ function grown(r: look.Rect, by: i32): look.Rect {
   return look.Rect { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by };
 }
 
-// The buttons that a finger at (`x`, `y`) holds.
-function finger_keys(l: Layout, x: f32, y: f32): i32 {
-  let keys = pad_keys(l, x, y);
+// The round buttons that a finger at (`x`, `y`) holds.
+function round_keys(l: Layout, x: f32, y: f32): i32 {
+  let keys = 0;
   let reach = (l.btn_r * l.btn_r) as f32 * 2.25f32;
   if (far2(x, y, l.a_x, l.a_y) <= reach) {
     keys |= console.A;
@@ -174,6 +188,18 @@ function finger_keys(l: Layout, x: f32, y: f32): i32 {
   if (far2(x, y, l.b_x, l.b_y) <= reach) {
     keys |= console.B;
   }
+  if (l.four && far2(x, y, l.x_x, l.x_y) <= reach) {
+    keys |= console.X;
+  }
+  if (l.four && far2(x, y, l.y_x, l.y_y) <= reach) {
+    keys |= console.Y;
+  }
+  return keys;
+}
+
+// The buttons that a finger at (`x`, `y`) holds.
+function finger_keys(l: Layout, x: f32, y: f32): i32 {
+  let keys = pad_keys(l, x, y) | round_keys(l, x, y);
   if (look.contains(grown(l.select, l.select.h / 3), x, y)) {
     keys |= console.SELECT;
   }
@@ -297,6 +323,10 @@ function controls(f: draw.Frame, l: Layout, keys: i32): void {
   arm(f, l, 0, 1, (keys & console.DOWN) != 0);
   round_button(f, l.a_x, l.a_y, l.btn_r, "A", (keys & console.A) != 0);
   round_button(f, l.b_x, l.b_y, l.btn_r, "B", (keys & console.B) != 0);
+  if (l.four) {
+    round_button(f, l.x_x, l.x_y, l.btn_r, "X", (keys & console.X) != 0);
+    round_button(f, l.y_x, l.y_y, l.btn_r, "Y", (keys & console.Y) != 0);
+  }
   pill_button(f, l.select, "SELECT", (keys & console.SELECT) != 0);
   pill_button(f, l.start, "START", (keys & console.START) != 0);
   if (l.shoulders) {
@@ -308,7 +338,7 @@ function controls(f: draw.Frame, l: Layout, keys: i32): void {
 // The layout of a window of `w` by `h` for the machine `machine`.
 pub function layout_of(w: i32, h: i32, top: i32, machine: Option[console.Console]): Layout {
   if let Some(m) = machine {
-    return layout_for(w, h, top, console.width(m), console.height(m), console.shoulders(m));
+    return layout_for(w, h, top, console.width(m), console.height(m), console.shoulders(m), console.four_buttons(m));
   }
   return layout(w, h, top);
 }
